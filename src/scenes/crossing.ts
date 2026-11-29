@@ -1,4 +1,4 @@
-import { chooseCrossing, crossingSearches, HERD_WAIT_HOURS, type CrossingRoute } from '../core/crossing';
+import { chooseCrossing, crossingSearches, HERD_DAWN_HOURS, HERD_WAIT_HOURS, type CrossingRoute } from '../core/crossing';
 import { DAY_HOURS } from '../core/data/locations';
 import type { LocationId } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -106,8 +106,10 @@ export class CrossingScene implements Scene {
     drawPlate(ctx, 'plate_crossing');
     this.drawHerd(ctx);
     if (!this.still) this.drawCoffee(ctx);
-    const daylight = this.app.state?.hoursLeft ?? DAY_HOURS;
-    applyDayGrade(ctx, FRAME, 1 - daylight / DAY_HOURS);
+    const hour = DAY_HOURS - (this.app.state?.hoursLeft ?? DAY_HOURS);
+    // The herd crosses at either end of the day. Early on, the sun is as low as it will be late.
+    const dawn = 0.8 * Math.max(0, 1 - hour / HERD_DAWN_HOURS);
+    applyDayGrade(ctx, FRAME, Math.max(hour / DAY_HOURS, dawn));
   }
 
   private drawHerd(ctx: CanvasRenderingContext2D): void {

@@ -18,7 +18,7 @@ import { applyDayGrade, calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
-import { costLine, drawPlate, oneArmed, platePoint, tripLine } from './common';
+import { costLine, drawPlate, oneArmed, platePoint, shellChip, tripLine } from './common';
 
 const HOLD_SECONDS = 3.2;
 const OUTBOUND_ROAD_SECONDS = 1.95;
@@ -99,6 +99,8 @@ export interface TravelOptions {
   readonly ignitionAt?: number;
   /** What is in the boot, when driving home. */
   readonly loot?: Cost;
+  /** Shotgun shells in the boot with it. */
+  readonly shells?: number;
   readonly mopedDisplaced?: Cost;
   /** What the outing handed over or had taken on the way. */
   readonly lost?: Cost;
@@ -140,7 +142,7 @@ export class TravelScene implements Scene {
   }
 
   enter(): void {
-    const { title, sub, loot, lost, mopedDisplaced, note, departure } = this.options;
+    const { title, sub, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
     if (departure) {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
       if (this.firstBreak) void audio.prepareSample('vo_car_crush');
@@ -188,7 +190,7 @@ export class TravelScene implements Scene {
         bike,
         s.encounter.arrival.mopedOnBoard,
       ]) : null,
-      some(loot) ? el('p', {}, [`${s.loc.trunk} : `, costLine(loot, undefined, '+')]) : loot && !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
+      some(loot) || shells ? el('p', {}, [`${s.loc.trunk} : `, costLine(loot ?? {}, undefined, '+'), shells ? shellChip(`+${shells}`) : null]) : loot && !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
       some(mopedDisplaced) ? el('p', { class: 'lost' }, [s.encounter.arrival.mopedLeft + ' · ', costLine(mopedDisplaced, undefined, '−')]) : null,
       some(lost) ? el('p', { class: 'lost' }, [`${s.encounter.arrival.lost} : `, costLine(lost, undefined, '−')]) : null,
       note ? el('p', { class: 'muted', text: note }) : null,

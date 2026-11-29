@@ -10,8 +10,17 @@ import {
   chartOf,
   chordRate,
   chordsOf,
+  dawnLinesOn,
+  dawnSongOf,
   endingsOf,
+  fallenHouseOf,
   finaleOf,
+  HELPED,
+  helpedOf,
+  keptOnLeaving,
+  LEAVING_LINE,
+  leftBeforeSong,
+  mayorAtDawn,
   parseRecord,
   planOf,
   playsTheSong,
@@ -19,6 +28,7 @@ import {
   recordMode,
   sectionAt,
   settle,
+  songStarted,
   startJam,
   strum,
   type Jam,
@@ -27,31 +37,264 @@ import {
   type Note,
   type SectionKind,
 } from '../src/core/finale';
-import { newGame } from '../src/core/game';
-import type { GameState } from '../src/core/types';
+import { BOSS_NIGHT } from '../src/core/data/locations';
+import { LAST_NIGHT } from '../src/core/data/waves';
+import { markEpic } from '../src/core/epics';
+import { concludeNight, newGame, startNight } from '../src/core/game';
+import { NightSim } from '../src/core/night';
+import type { GameState, NeighborId, NightReport } from '../src/core/types';
+import { linesFor } from '../src/engine/voice';
+import { DAWN_SPRITES } from '../src/render/finale-dawn';
+import manifest from '../public/assets/manifest.json';
+import { en } from '../src/i18n/en';
+import { fr } from '../src/i18n/fr';
 
 const CHORDS = chordsOf('hard');
 
 const lost = (day: number, patch: Partial<GameState> = {}): GameState => ({ ...newGame(1), day, phase: 'lost', ...patch });
 
+/** What a lost night left behind: its report, as the simulation writes it. */
+const fallen = (night: number, extra: Partial<NightReport> = {}): NightReport => ({
+  night,
+  survived: false,
+  kills: {},
+  breaches: 1,
+  houseDamage: 100,
+  devicesBroken: 0,
+  barricadeDamage: { portail: 0, grange: 0, arriere: 0, verger: 0 },
+  triggers: 0,
+  autoTriggers: 0,
+  bossDefeated: null,
+  durationSeconds: 90,
+  cameraLost: null,
+  traps: {},
+  ...extra,
+});
+const NEIGHBOR_OF: Readonly<Record<number, NeighborId>> = Object.fromEntries((Object.keys(BOSS_NIGHT) as NeighborId[]).map((id) => [BOSS_NIGHT[id], id]));
+
 describe('the end: which one', () => {
-  it('is the desk for a house lost on the first four nights, the shed from the fifth', () => {
-    expect([1, 2, 3, 4].map((night) => finaleOf(lost(night)))).toEqual(['desk', 'desk', 'desk', 'desk']);
-    expect([5, 6, 7].map((night) => finaleOf(lost(night)))).toEqual(['rampage', 'rampage', 'rampage']);
+  it('is the desk for a house lost on any night, the seventh included: the mower is not a way out of a fallen house', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map((night) => finaleOf(lost(night)))).toEqual(['desk', 'desk', 'desk', 'desk', 'desk', 'desk', 'desk']);
+    for (const night of [1, 2, 3, 4, 5, 6, 7]) expect(endingsOf(finaleOf(lost(night)) ?? 'dawn', true)).toEqual(['finale.desk']);
   });
 
-  it('is the shed as well for a run that held the seventh night: the dawn does not send them home', () => {
+  it('is the desk for a house the simulation lost on the fifth night', () => {
+    let state: GameState = { ...newGame(3), day: 5 };
+    const night = startNight(state);
+    if (!night.ok) throw new Error('night 5 did not start');
+    const sim = new NightSim(5, { ...night.value.yard, devices: [] }, 3);
+    for (let t = 0; t < 900 * 60 && sim.outcome === 'ongoing'; t++) sim.step(1 / 60);
+    state = concludeNight(night.value, sim);
+    expect(state.phase).toBe('lost');
+    expect(finaleOf(state)).toBe('desk');
+    expect(playsTheSong('desk')).toBe(false);
+  });
+
+  it('is the shed only for a run that held the seventh night: the dawn does not send them home', () => {
     const held: GameState = { ...newGame(1), day: 7, phase: 'held' };
     expect(finaleOf(held)).toBe('dawn');
     expect(playsTheSong('dawn')).toBe(true);
-    expect(playsTheSong('rampage')).toBe(true);
     expect(playsTheSong('desk')).toBe(false);
   });
 
   it('is none for a run that is not over, or that the orchard ended', () => {
     expect(finaleOf(newGame(1))).toBeNull();
-    expect(finaleOf({ ...newGame(1), day: 3, phase: 'morning' })).toBeNull();
+    const morning: GameState = { ...newGame(1), day: 3, phase: 'morning' };
+    expect(finaleOf(morning)).toBeNull();
     expect(finaleOf(lost(2, { orchard: 'cut', fate: 'throat' }))).toBeNull();
+  });
+});
+
+describe('the end: what a fallen house says', () => {
+  const after = (night: number, extra: Partial<NightReport> = {}, patch: Partial<GameState> = {}): GameState => lost(night, { lastNight: fallen(night, extra), ...patch });
+
+  it('gives the last sentence to the neighbour of the night, when he was in the yard and still standing', () => {
+    for (const [night, id] of Object.entries(NEIGHBOR_OF)) {
+      expect(fallenHouseOf(after(Number(night), { bossArrived: id }))).toMatchObject({ night: Number(night), neighbor: id });
+    }
+    expect(Object.keys(NEIGHBOR_OF).map(Number).sort()).toEqual([2, 4, 5, 6, 7]);
+  });
+
+  it('gives it to nobody when the house fell before he came, or on a night that is nobody’s', () => {
+    for (const night of [1, 2, 3, 4, 5, 6, 7]) expect(fallenHouseOf(after(night)).neighbor).toBeNull();
+    // Somebody else's name in the report is not this night's neighbour.
+    expect(fallenHouseOf(after(3, { bossArrived: 'mower' })).neighbor).toBeNull();
+    expect(fallenHouseOf(after(5, { bossArrived: 'mayor' })).neighbor).toBeNull();
+  });
+
+  it('gives it to nobody when he was stopped before the house fell', () => {
+    expect(fallenHouseOf(after(2, { bossArrived: 'mower', bossDefeated: 'mower' })).neighbor).toBeNull();
+    expect(fallenHouseOf(after(7, { bossArrived: 'mayor', bossDefeated: 'mayor' })).neighbor).toBeNull();
+  });
+
+  it('reads a save made before arrivals were recorded as nobody’s sentence', () => {
+    const { bossArrived: _never, ...old } = fallen(5, { bossArrived: 'mail' });
+    expect(fallenHouseOf(lost(5, { lastNight: old }))).toMatchObject({ night: 5, neighbor: null });
+    expect(fallenHouseOf(lost(6, { lastNight: null }))).toMatchObject({ night: 6, neighbor: null });
+    // The night is the report's own: the day counter is only read when there is no report.
+    expect(fallenHouseOf({ day: 5, shed: 'quiet', lastNight: fallen(4, { bossArrived: 'mechanic' }) })).toMatchObject({ night: 4, neighbor: 'mechanic' });
+  });
+
+  it('mentions the tarp from the fifth night on, and only once the shed has been visited', () => {
+    for (const shed of ['freed', 'finished', 'chained', 'emptied'] as const) {
+      expect([1, 2, 3, 4].map((night) => fallenHouseOf(after(night, {}, { shed })).tarp)).toEqual([false, false, false, false]);
+      expect([5, 6, 7].map((night) => fallenHouseOf(after(night, {}, { shed })).tarp)).toEqual([true, true, true]);
+    }
+    for (const shed of ['quiet', 'waiting'] as const) expect([5, 6, 7].map((night) => fallenHouseOf(after(night, {}, { shed })).tarp)).toEqual([false, false, false]);
+    expect(fallenHouseOf(after(6, { bossArrived: 'chief' }, { shed: 'chained' }))).toEqual({ night: 6, neighbor: 'chief', tarp: true, dry: false });
+  });
+
+  it('has a sentence for every neighbour, the generic one and the tarp, in both languages', () => {
+    for (const table of [fr, en]) {
+      for (const id of Object.keys(BOSS_NIGHT) as NeighborId[]) expect(table.end.lostTo[id]).toContain('{n}');
+      expect(table.end.lostText).toContain('{n}');
+      expect(table.end.lostTarp).toBeTruthy();
+    }
+    expect(fr.end.lostTo.mower.replace('{n}', '2')).toBe('Nuit 2. Il a tondu tout droit, du portail au bureau. La bande est impeccable.');
+    expect(fr.end.lostTo.mayor.replace('{n}', '7')).toBe('Nuit 7. Elle a fini son discours dans le bureau. Tu as voté pour la stabilité.');
+  });
+
+  it('is written by the simulation: the neighbour is recorded once he comes into the yard, not before', () => {
+    const yard = newGame(1).yard;
+    const doors = { hp: 1e9, level: 1 } as const;
+    const held = { ...yard, devices: [], barricades: { portail: doors, grange: doors, arriere: doors, verger: doors } };
+    const early = new NightSim(2, held, 1);
+    for (let t = 0; t < 60; t++) early.step(1 / 60);
+    expect(early.report().bossArrived).toBeUndefined();
+    const whole = new NightSim(2, held, 1);
+    for (let t = 0; t < 900 * 60 && whole.outcome === 'ongoing'; t++) whole.step(1 / 60);
+    expect(whole.report()).toMatchObject({ bossArrived: 'mower', bossDefeated: null });
+    const nobody = new NightSim(1, held, 1);
+    for (let t = 0; t < 900 * 60 && nobody.outcome === 'ongoing'; t++) nobody.step(1 / 60);
+    expect(nobody.report().bossArrived).toBeUndefined();
+  });
+});
+
+describe('the end: the seventh dawn', () => {
+  it('never has Hugo say they are leaving: that line is out of the pool on the last night, and only then', () => {
+    expect(fr.voice[LEAVING_LINE]).toBe('Il fait jour. Ils s’en vont.');
+    for (const oneArmed of [false, true]) {
+      const usual = linesFor('dawn', oneArmed);
+      expect(usual).toContain(LEAVING_LINE);
+      for (const night of [1, 2, 3, 4, 5, 6]) expect(dawnLinesOn(night, usual)).toEqual(usual);
+      const last = dawnLinesOn(LAST_NIGHT, usual);
+      expect(last).not.toContain(LEAVING_LINE);
+      expect(last).toHaveLength(usual.length - 1);
+      expect(last.length).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('shows the day and the hour of the complaint in the registered letter', () => {
+    expect(fr.finale.calm.when).toBe('Dimanche. 7 h 12.');
+    expect(en.finale.calm.when).toBe('Sunday. 7:12 a.m.');
+    expect(fr.registeredLetter.complaint).toContain('dimanche à 7 h 12');
+  });
+});
+
+describe('the end: left from the pause menu', () => {
+  it('counts the ending wherever it is left, and the song only once it is being played', () => {
+    expect(keptOnLeaving('letter')).toEqual({ ending: true, song: false });
+    expect(keptOnLeaving('shed')).toEqual({ ending: true, song: false });
+    expect(keptOnLeaving('jam')).toEqual({ ending: true, song: true });
+  });
+
+  it('counts the dawn and never the last chord: a song that was left was not played out', () => {
+    for (const stage of ['letter', 'shed', 'jam'] as const) expect(keptOnLeaving(stage).ending).toBe(true);
+    expect(endingsOf('dawn', false)).toEqual(['finale.dawn']);
+    expect(endingsOf('dawn', true)).toEqual(['finale.dawn', 'finale.chord']);
+  });
+
+  it('says the song was given only once its first note was played', () => {
+    const held = { ...newGame(7), phase: 'held' as const };
+    // An older save, or a song played whole or cut short: the sentence it always had.
+    expect(dawnSongOf(held)).toBe('given');
+    expect(dawnSongOf(leftBeforeSong(held, 'jam', false))).toBe('given');
+    for (const stage of ['letter', 'shed'] as const) expect(dawnSongOf(leftBeforeSong(held, stage, false))).toBe('unplayed');
+    // The song again from the end screen, left in the shed, changes nothing either way.
+    expect(dawnSongOf(leftBeforeSong(held, 'shed', true))).toBe('given');
+    const unplayed = leftBeforeSong(held, 'letter', false);
+    expect(dawnSongOf(leftBeforeSong(unplayed, 'shed', true))).toBe('unplayed');
+    // The first note, encore or not, clears it for good.
+    expect(dawnSongOf(songStarted(unplayed))).toBe('given');
+    expect(songStarted(held)).toBe(held);
+    expect(songStarted(unplayed).flags).toEqual(held.flags);
+  });
+
+  it('has a dawn sentence for a song never played, in both languages, that keeps the opening', () => {
+    expect(fr.end.dawn.unplayed.startsWith(fr.end.dawn.text.replace('Tu le leur as donné.', ''))).toBe(true);
+    expect(en.end.dawn.unplayed.startsWith(en.end.dawn.text.replace('You gave them one.', ''))).toBe(true);
+    expect(fr.end.dawn.unplayed).not.toContain('donné');
+  });
+
+  it('weighs a song left halfway against the record like any other', () => {
+    const left = { mode: 'soft' as const, mown: 41, best: 6, perfect: 3, full: false };
+    expect(recordAfter(null, left)).toMatchObject({ record: { mown: 41, best: 6 }, beaten: false, previous: null });
+    expect(recordAfter({ mown: 30, best: 9 }, left)).toMatchObject({ record: { mown: 41, best: 9 }, beaten: true });
+  });
+});
+
+describe('the end: la Maire at the seventh dawn', () => {
+  const dawn = (night: number, extra: Partial<NightReport> = {}): GameState => ({ ...newGame(1), day: night, phase: 'held', lastNight: { ...fallen(night, extra), survived: true } });
+
+  it('finds her stopped when the last night stopped her, and standing when she came and it did not', () => {
+    expect(BOSS_NIGHT.mayor).toBe(LAST_NIGHT);
+    expect(mayorAtDawn(dawn(LAST_NIGHT, { bossArrived: 'mayor', bossDefeated: 'mayor' }))).toBe('stopped');
+    expect(mayorAtDawn(dawn(LAST_NIGHT, { bossArrived: 'mayor' }))).toBe('standing');
+  });
+
+  it('says nothing of her when she never came into the yard, or when the report is not of her night', () => {
+    expect(mayorAtDawn(dawn(LAST_NIGHT))).toBeNull();
+    expect(mayorAtDawn(dawn(6, { bossArrived: 'chief' }))).toBeNull();
+    expect(mayorAtDawn({ lastNight: null })).toBeNull();
+  });
+
+  it('reads a save made before arrivals were recorded as the dawn that was always shown, unless she was stopped', () => {
+    const { bossArrived: _never, ...old } = fallen(LAST_NIGHT, { bossArrived: 'mayor' });
+    expect(mayorAtDawn({ lastNight: old })).toBeNull();
+    expect(mayorAtDawn({ lastNight: { ...old, bossDefeated: 'mayor' } })).toBe('stopped');
+  });
+
+  it('has her after-line for the lectern in the grass, and a line of its own for the lectern she still stands at', () => {
+    // Plain text, never recorded: it is shown, not played.
+    expect(fr.neighbor.mayor.defeated).toContain('La campagne est terminée.');
+    expect(Object.values(fr.voice)).not.toContain(fr.neighbor.mayor.defeated);
+    for (const table of [fr, en]) {
+      expect(table.finale.mayorStanding.length).toBeGreaterThan(0);
+      expect(table.finale.mayorStanding).not.toBe(table.neighbor.mayor.defeated);
+    }
+  });
+});
+
+describe('the end: those Hugo helped', () => {
+  const held = (patch: Partial<GameState> = {}): GameState => ({ ...newGame(1), day: LAST_NIGHT, phase: 'held', ...patch });
+
+  it('shows nobody for a week in which nobody was helped, and for a save that has none of the flags', () => {
+    expect(helpedOf(held())).toEqual([]);
+    expect(helpedOf(held({ flags: {}, shed: 'quiet' }))).toEqual([]);
+  });
+
+  it('shows the man across the street once he was brought home, and the family once the boy got through', () => {
+    expect(helpedOf(markEpic(held(), 'neighbor'))).toEqual(['neighbour']);
+    expect(helpedOf(markEpic(held(), 'cub'))).toEqual(['family']);
+    // A walk that was started and lost, or a pact that was refused, helped nobody.
+    expect(helpedOf(markEpic(held(), 'gardenWalk'))).toEqual([]);
+    expect(helpedOf(markEpic(held(), 'moonPact', 2))).toEqual([]);
+  });
+
+  it('shows the baker only when he was let off his chain', () => {
+    expect(helpedOf(held({ shed: 'freed' }))).toEqual(['baker']);
+    for (const shed of ['quiet', 'waiting', 'chained', 'finished', 'emptied'] as const) expect(helpedOf(held({ shed }))).toEqual([]);
+  });
+
+  it('ships every figure it lays in the garden', () => {
+    const shipped = manifest as Record<string, { file: string } | undefined>;
+    expect(DAWN_SPRITES).toEqual(['boss_mayor_back', 'shed_baker_more_stand', 'finale_family']);
+    for (const key of DAWN_SPRITES) expect(shipped[key]?.file).toMatch(/^sprites\//);
+  });
+
+  it('shows all three together, in one order', () => {
+    expect(helpedOf(markEpic(markEpic(held({ shed: 'freed' }), 'cub'), 'neighbor'))).toEqual(HELPED);
+    expect(HELPED).toEqual(['neighbour', 'baker', 'family']);
   });
 });
 
@@ -368,7 +611,7 @@ describe('the end: what is kept of the song', () => {
   it('counts the endings it reached: the scene, and the last chord when the song was played out', () => {
     expect(endingsOf('desk', false)).toEqual(['finale.desk']);
     expect(endingsOf('desk', true)).toEqual(['finale.desk']);
-    expect(endingsOf('rampage', false)).toEqual(['finale.rampage']);
+    expect(endingsOf('dawn', false)).toEqual(['finale.dawn']);
     expect(endingsOf('dawn', true)).toEqual(['finale.dawn', 'finale.chord']);
   });
 });

@@ -1,18 +1,20 @@
 // How a run ends. Every run ends with the village in the garden; what changes is how it is left.
 //
-// A house that falls early is left at the desk: the door of the control room gives way. From the
-// fifth night — and at the seventh dawn, when they do not leave — there is a ride-on mower in the
-// shed with a blade on the front and two amplifier stacks on the back, and a keyboard to play it like
-// a guitar. Nothing played there changes how it ends; it only decides how loud. This module holds the
-// rules of that jam: the shape of the song, the chart laid on it, what a strum is worth, and what is
-// kept of it afterwards.
+// A house that falls, whichever night, is left at the desk: the door of the control room gives way.
+// Only the seventh dawn, when they do not leave, goes out through the shed: a ride-on mower with a
+// blade on the front and two amplifier stacks on the back, and a keyboard to play it like a guitar.
+// Nothing played there changes how it ends; it only decides how loud. This module holds which end a
+// run leads to and what its end screen says, and the rules of that jam: the shape of the song, the
+// chart laid on it, what a strum is worth, and what is kept of it afterwards.
 
+import { BOSS_NIGHT } from './data/locations';
+import { LAST_NIGHT } from './data/waves';
 import { endingId, type EndingId } from './endings';
-import type { GameState } from './types';
+import { epicFlag } from './epics';
+import { SHED } from './shed';
+import type { GameState, NeighborId } from './types';
 
 export const FINALE = {
-  /** From this night on, losing the house leads to the shed instead of the desk. */
-  rampageFromNight: 5,
   /** The track: its tempo, where its first beat falls and how long it runs (measured, see tools/beat.mjs). */
   bpm: 150,
   offset: 0.13,
@@ -52,19 +54,120 @@ export const JAM: Readonly<Record<JamMode, JamRules>> = {
 /** How many chord keys a mode plays with. */
 export const chordsOf = (mode: JamMode): number => JAM[mode].semitones.length;
 
-/** At the desk (a house lost early), on the mower (a house lost from the fifth night), on the mower at the seventh dawn. */
-export type FinaleKind = 'desk' | 'rampage' | 'dawn';
+/** At the desk (a house lost, whichever night), or on the mower at the seventh dawn. */
+export type FinaleKind = 'desk' | 'dawn';
 
-/** Which end a finished run leads to. Null while it is still going, and when the orchard ended it. */
-export function finaleOf(state: Pick<GameState, 'phase' | 'fate' | 'day'>): FinaleKind | null {
+/** Which end a finished run leads to. Null while it is still going, and when a chapter ended it. */
+export function finaleOf(state: Pick<GameState, 'phase' | 'fate'>): FinaleKind | null {
   if (state.fate !== null) return null;
   if (state.phase === 'held') return 'dawn';
-  if (state.phase !== 'lost') return null;
-  return state.day >= FINALE.rampageFromNight ? 'rampage' : 'desk';
+  return state.phase === 'lost' ? 'desk' : null;
 }
 
 /** Whether that end goes out through the shed, with the song. */
-export const playsTheSong = (kind: FinaleKind): boolean => kind !== 'desk';
+export const playsTheSong = (kind: FinaleKind): boolean => kind === 'dawn';
+
+// ───────────────────────────── A house that fell ─────────────────────────────
+
+/** What the end screen of a fallen house says. */
+export interface FallenHouse {
+  readonly night: number;
+  /** The neighbour of that night, when the last sentence is his: he was in the yard, and still standing, when the house fell. */
+  readonly neighbor: NeighborId | null;
+  /** The tarp at the back of the shed was seen at the dawn of day 5, and nothing has moved it since. */
+  readonly tarp: boolean;
+  /**
+   * The shotgun was empty when they got in. The neighbour's sentence still carries the death when he was in the yard:
+   * the empty gun is how, said after it; without him, the plain sentence says it instead (core/shells.ts).
+   */
+  readonly dry: boolean;
+}
+
+/**
+ * Reads the end of a fallen house off the campaign. A night report written before neighbours were
+ * recorded as arriving has no `bossArrived`: the sentence is then nobody's.
+ */
+export function fallenHouseOf(state: Pick<GameState, 'lastNight' | 'day' | 'shed'>): FallenHouse {
+  const report = state.lastNight;
+  const night = report?.night ?? state.day;
+  const due = (Object.keys(BOSS_NIGHT) as NeighborId[]).find((id) => BOSS_NIGHT[id] === night) ?? null;
+  const came = due !== null && report?.bossArrived === due && report.bossDefeated !== due;
+  const shedPlayed = state.shed !== 'quiet' && state.shed !== 'waiting';
+  return { night, neighbor: came ? due : null, tarp: night > SHED.night && shedPlayed, dry: report?.dry === true };
+}
+
+// ───────────────────────────── The seventh dawn ─────────────────────────────
+
+/** Said at first light on other mornings: « Il fait jour. Ils s’en vont. » At the seventh dawn they do not. */
+export const LEAVING_LINE = 'vo_dawn_3';
+
+/** The lines Hugo may say at the dawn that closes `night`: at the seventh, not the one that sends them home. */
+export const dawnLinesOn = <T extends string>(night: number, lines: readonly T[]): T[] =>
+  lines.filter((id) => night < LAST_NIGHT || id !== LEAVING_LINE);
+
+/** The pictures of the last scene that can be left from the pause menu. */
+export type LeftStage = 'letter' | 'shed' | 'jam';
+
+/**
+ * What is kept when the last scene is left from the pause menu. The run is over either way, so the
+ * ending counts as seen; a song is only weighed against the record once it has started.
+ */
+export const keptOnLeaving = (stage: LeftStage): { readonly ending: true; readonly song: boolean } => ({ ending: true, song: stage === 'jam' });
+
+/** Set on a run whose last scene was left before the song's first note. Absent, as in every older save, the song was given. */
+export const UNPLAYED_FLAG = 'finale.unplayed';
+
+/** What the end text of the seventh dawn says of the song: `given`, whole or cut short, or `unplayed`. */
+export type DawnSong = 'given' | 'unplayed';
+
+export const dawnSongOf = (state: Pick<GameState, 'flags'>): DawnSong => (state.flags[UNPLAYED_FLAG] ? 'unplayed' : 'given');
+
+/**
+ * The run as the last scene leaves it from the pause menu. Left at the letter or in the shed, the song
+ * was not played; the song again from the end screen leaves the run as it was, since what was given
+ * before stays given.
+ */
+export function leftBeforeSong<T extends Pick<GameState, 'flags'>>(state: T, stage: LeftStage, encore: boolean): T {
+  if (encore || keptOnLeaving(stage).song) return state;
+  return { ...state, flags: { ...state.flags, [UNPLAYED_FLAG]: 1 } };
+}
+
+/** The first note clears the mark: from then on the song was given, even if the engine is cut early. */
+export function songStarted<T extends Pick<GameState, 'flags'>>(state: T): T {
+  if (!state.flags[UNPLAYED_FLAG]) return state;
+  return { ...state, flags: Object.fromEntries(Object.entries(state.flags).filter(([key]) => key !== UNPLAYED_FLAG)) };
+}
+
+/** La Maire as the seventh dawn finds her: `stopped` in the yard during the last night, or still `standing` at her lectern. */
+export type MayorAtDawn = 'stopped' | 'standing';
+
+/**
+ * Her ending, read off the report of the last night: nothing is reported after it, so the garden of
+ * the seventh dawn is where it shows. Null when the report is not of her night, when she never came
+ * into the yard, and for a report written before arrivals were recorded: the dawn is then the
+ * painting as it always was, and nothing is said of her.
+ */
+export function mayorAtDawn(state: Pick<GameState, 'lastNight'>): MayorAtDawn | null {
+  const report = state.lastNight;
+  if (!report || report.night !== BOSS_NIGHT.mayor) return null;
+  if (report.bossDefeated === 'mayor') return 'stopped';
+  return report.bossArrived === 'mayor' ? 'standing' : null;
+}
+
+/**
+ * Those Hugo helped during the week, whom the last pictures show: the man across the street, brought
+ * home on night 3, at his lit window; the baker let off his chain, standing apart from the others;
+ * the family of the full moon, whose boy got through, at the back of the garden.
+ */
+export type Helped = 'neighbour' | 'baker' | 'family';
+export const HELPED: readonly Helped[] = ['neighbour', 'baker', 'family'];
+
+/** Who of them the end of this run shows, in the order above. A save without the flag shows nobody. */
+export function helpedOf(state: GameState): Helped[] {
+  const flag = (key: string): boolean => epicFlag(state, key) > 0;
+  const there: Readonly<Record<Helped, boolean>> = { neighbour: flag('neighbor'), baker: state.shed === 'freed', family: flag('cub') };
+  return HELPED.filter((who) => there[who]);
+}
 
 // ───────────────────────────── The song ─────────────────────────────
 

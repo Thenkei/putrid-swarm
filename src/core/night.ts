@@ -1,14 +1,15 @@
 // The night defense simulation. One authoritative, deterministic state: cameras only look at it.
 // Mutable on purpose (it steps 60 times a second); everything it reports back is a snapshot.
 
-import { BARRICADE, COMBAT, DEVICES, isManual, isTrap } from './data/devices';
+import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { NIGHT_LEAD_IN, planForNight, type SirenSector, type SpawnGroup } from './data/waves';
+import { NIGHT_LEAD_IN, PACING, planForNight, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
 import { ENTRIES, GRID_H, GRID_W, LANES, SPAWN_CELLS, idx, inGrid, isStaticBlocked, sectorOf } from './map';
 import type { CameraOutage } from './orchard';
 import type { Ally } from './radio';
+import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
 import { computeField, nextStep, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
@@ -44,6 +45,8 @@ export type EnemyAction = 'walk' | 'crawl' | 'attack' | 'windup' | 'charge' | 'r
 
 export const HIT_REACTION_SECONDS = 0.36;
 export const BLOW_RECOVERY_SECONDS = 0.32;
+/** How long a burst of flame from the doorstep keeps the infected slowed, as the floodlight does. */
+export const FLAME_DAZZLE_SECONDS = 2.5;
 /** Time from releasing the rope to the bottom of the timber's swing. */
 export const LOG_CONTACT_SECONDS = 0.20;
 
@@ -56,7 +59,21 @@ interface BossRuntime {
   knocks: number;
   ability: number;
   speechTarget: SectorId | null;
+  /** He has done, once tonight, what he came to do: a bolt in him now drops him at once. */
+  gesture?: true;
 }
+
+/**
+ * What a crossbow bolt did: an infected dropped; a neighbour's first bolt planted in him (he stops, then walks on);
+ * his second, marking him to fall once his gesture is done, or felling him at once; or nothing.
+ */
+export type BoltHit = 'killed' | 'planted' | 'marked' | 'felled' | 'none';
+/** A neighbour takes two bolts to fall; an ordinary infected, one. */
+export const NEIGHBOUR_BOLTS = 2;
+/** How long the first bolt in a neighbour holds him where he stands, as a log's swing does but longer. */
+export const BOLT_STOP_SECONDS = 10;
+/** La Factrice turns from the door with the letter under it and falls a few strides down the lane. */
+const MAIL_LANE_SECONDS = 0.6;
 
 export interface Enemy {
   readonly id: number;
@@ -91,6 +108,10 @@ export interface Enemy {
   lureFor: number;
   lureDevice: number | null;
   lit: boolean;
+  /** Seconds left after a burst of flame: light bothers them, so they walk as if lit. */
+  dazzledFor?: number;
+  /** Standing still after one blast of the whistle, until the second. */
+  waitFor?: number;
   shielded: boolean;
   /** Position in the three-person column entering with the Chief. */
   fileRank?: number;
@@ -104,6 +125,15 @@ export interface Enemy {
   readonly trampled: Set<number>;
   boss: BossRuntime | null;
   alive: boolean;
+  /**
+   * Bolts in him, kept for his night only as his gesture is. Below `NEIGHBOUR_BOLTS` he walks on with them; at it he
+   * falls at `fallAt`, or once his gesture is done while it is null.
+   */
+  bolt?: { hits: number; fallAt: number | null };
+  /** When his first bolt stopped him: the cameras show that stop by the bolt in him, not by a log's stars. */
+  boltStoppedAt?: number;
+  /** His wave is spent: he goes back to the hedge he came through, and off the lot. */
+  ebb?: true;
 }
 
 export type TelegraphKind = 'mower' | 'ram' | 'hoist' | 'speech' | 'watch' | 'whistle' | 'boar';
@@ -112,6 +142,11 @@ export type TelegraphKind = 'mower' | 'ram' | 'hoist' | 'speech' | 'watch' | 'wh
 export function hoistAge(e: Enemy): number | null {
   return e.alive && e.type === 'mechanic' && e.action === 'windup' && e.windup > 0
     ? e.def.windupSeconds - e.windup : null;
+}
+
+/** Still standing, and not yet holding all the bolts he can take. */
+export function takesBolt(e: Pick<Enemy, 'alive' | 'bolt'>): boolean {
+  return e.alive && (e.bolt?.hits ?? 0) < NEIGHBOUR_BOLTS;
 }
 
 /** Position and approach at the instant of impact, before a shove or the end-of-step sweep. */
@@ -138,6 +173,12 @@ function impactPose(enemy: Enemy): EnemyImpact {
 
 export type SimEvent = (
   | { readonly type: 'wave'; readonly index: number; readonly total: number }
+  /** The yard has settled after an assault: wave `next` comes in `seconds` unless someone comes back to a door. */
+  | { readonly type: 'breath'; readonly next: number; readonly seconds: number }
+  /** Someone came back to a door during the breath: it starts again once the yard settles. */
+  | { readonly type: 'stir'; readonly next: number }
+  /** The last few of a spent wave give up and turn back to the hedge: `count` of them. Once per gap between two waves. */
+  | { readonly type: 'ebb'; readonly count: number }
   | { readonly type: 'spawn'; readonly enemy: EnemyTypeId; readonly sector: SectorId }
   | { readonly type: 'rattle'; readonly sector: SectorId }
   | { readonly type: 'moped_blast'; readonly sector: SectorId; readonly kills: number }
@@ -145,18 +186,23 @@ export type SimEvent = (
   | { readonly type: 'moped_blade_contact' }
   | { readonly type: 'boss_spawn'; readonly boss: NeighborId; readonly sector: SectorId }
   | { readonly type: 'boss_dead'; readonly boss: NeighborId; readonly x: number; readonly y: number }
+  /** A neighbour with a bolt in him has finished his gesture and falls. */
+  | { readonly type: 'bolt_fell'; readonly id: number; readonly boss: NeighborId; readonly x: number; readonly y: number }
   | { readonly type: 'trigger'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number; readonly hits: number; readonly kills: number; readonly auto: boolean }
   | { readonly type: 'log_release'; readonly contactAt: number; readonly sweeps: readonly LogSweep[] }
   | { readonly type: 'log_contact'; readonly x: number; readonly y: number; readonly target?: LogTarget }
   | { readonly type: 'trigger_denied'; readonly deviceId: number; readonly reason: TriggerError }
   | { readonly type: 'device_ready'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number }
   | { readonly type: 'device_broken'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number }
-  | { readonly type: 'enemy_hit'; readonly x: number; readonly y: number; readonly amount: number; readonly pose: EnemyImpact }
+  | { readonly type: 'enemy_hit'; readonly x: number; readonly y: number; readonly amount: number; readonly pose: EnemyImpact; /** A crossbow bolt: its own sound has already been heard at the opening. */ readonly bolt?: true }
   | { readonly type: 'enemy_dead'; readonly id: number; readonly enemy: EnemyTypeId; readonly x: number; readonly y: number; readonly fx: number; readonly fy: number; readonly pose: EnemyImpact; readonly stain?: Decal }
   | { readonly type: 'barricade_hit'; readonly sector: SectorId }
   | { readonly type: 'breach'; readonly sector: SectorId }
   | { readonly type: 'house_defense'; readonly sector: SectorId }
-  | { readonly type: 'house_shot'; readonly sector: SectorId }
+  /** One blast, one shell, one of them down: `shells` is what is left after it. */
+  | { readonly type: 'house_shot'; readonly sector: SectorId; readonly shells: number }
+  /** The trigger on an empty chamber, as someone gets in: the house is theirs. */
+  | { readonly type: 'house_dry'; readonly sector: SectorId }
   | { readonly type: 'desk_return' }
   | { readonly type: 'entered'; readonly sector: SectorId; readonly enemy: EnemyTypeId; readonly damage: number }
   | { readonly type: 'telegraph'; readonly kind: TelegraphKind; readonly enemyId: number; readonly x: number; readonly y: number; readonly sector: SectorId; readonly seconds: number }
@@ -241,6 +287,8 @@ export type Outcome = 'ongoing' | 'survived' | 'overrun';
 interface PendingSpawn {
   time: number;
   readonly wave: number;
+  /** When its pack is due in the wave: the packs due after a neighbour's own come in after him. */
+  readonly delay: number;
   readonly sector: SectorId;
   readonly type: EnemyTypeId;
   readonly approach?: SpawnGroup['approach'];
@@ -251,6 +299,8 @@ export interface SectorThreat {
   readonly count: number;
   readonly atDoor: number;
   readonly boss: NeighborId | null;
+  /** The neighbour himself is at the door, not only in the sector. */
+  readonly bossAtDoor: boolean;
   readonly breached: boolean;
 }
 
@@ -268,11 +318,9 @@ const FENCE_BLOW_FACTOR = 2.5;
 const TRAMPLE_DAMAGE = 45;
 const LURE_GNAW_DPS = 2;
 const GRACE_AFTER_CLEAR = 2;
-const FAST_FORWARD_GAP = 3;
 const MAX_DECALS = 90;
-/** Seconds after the last arrival before first light: whatever is still standing wanders off. */
-const DAWN_MARGIN = 55;
 
+/** A sortie's blasts, seconds after he got up, the pump worked in between: one shell puts one down, three at most. */
 const HOUSE_ROUNDS = [2.5, 3.35, 4.2] as const;
 export const HOUSE_RETURN_SECONDS = 4.95;
 const DESK_RECOVERY_SECONDS = 12;
@@ -320,13 +368,6 @@ export class NightSim {
   settlePack(choice: PackChoice): void {
     if (this.moonStart === null || this.packChoice) return;
     this.packChoice = choice;
-    // Keep the following wave's spacing when the pursuit outlasts its planned start.
-    const next=this.pending[0];
-    if(next && next.wave>2 && next.time<this.time) {
-      const delay=this.time-next.time;
-      for(const spawn of this.pending)spawn.time+=delay;
-      this.dawnAt+=delay;
-    }
     if (choice === 'allied') {
       for (const enemy of this.enemies) if (enemy.alive) this.packKill(enemy);
     }
@@ -342,14 +383,37 @@ export class NightSim {
   private nextEnemyId = 1;
   private clearFor = 0;
   private closingOutcome: 'survived' | 'overrun' | null = null;
-  /** Simulation time at which dawn breaks. Moves earlier when quiet gaps are skipped. */
-  dawnAt = 0;
-  private readonly nightLength: number;
+  /** Simulation time at which dawn breaks: known once the last wave is all on the lot, never before. */
+  dawnAt = Infinity;
+  private readonly plan: NightPlan;
+  /** Waves launched so far; the next one to come is `launched + 1`. */
+  private launched = 0;
+  /** The last planned arrival of the running wave: the hold before the next one counts from it. */
+  private lastSpawnAt = 0;
+  /** The last arrival of any kind, la Maire's reinforcements included: the ebb waits for it. */
+  private lastArrivalAt = 0;
+  /** The yard has settled between two assaults: a neighbour on the lot draws back and waits. */
+  private lull = false;
+  /** The running wave is spent (its last few ebbing, or none left): its assault is over, the breath is coming. */
+  private waveSpent = false;
+  /** Something of the running wave has met a trap or a door: its neighbour may come in. */
+  private engaged = false;
+  /** When the neighbour's time came, while he waits at the edge for his moment. */
+  private neighbourDueAt: number | null = null;
+  private lastBreachAt = -Infinity;
+  /** Seconds the yard has stayed settled since the breath began; null while it is not settled. */
+  private settledFor: number | null = null;
+  /** 0 at dusk, 1 at dawn: the desk clock, which only ever moves forward. */
+  private clock = 0;
   private fences = new Set<number>();
   private raised = new Set<number>();
   private walkFields!: Record<SectorId, Field>;
   private breachFields!: Record<SectorId, Field>;
   private readonly lureFields = new Map<number, Field>();
+  /** Routes to the cells of the moped's line, built as the infected it draws need them. */
+  private readonly engineFields = new Map<number, Field>();
+  /** Routes back to the hedge for a spent wave's stragglers, by door and by walker. */
+  private readonly exitFields = new Map<string, Field>();
   private lightDetours: LightDetours | null = null;
   private fieldsDirty = true;
 
@@ -365,6 +429,11 @@ export class NightSim {
   get deskReturnIn(): number {
     return this.defense ? Math.max(0, this.defense.started + HOUSE_RETURN_SECONDS - this.time) : 0;
   }
+  /** Shells left in the house. Unlimited unless the night is given a count (the game always gives one). */
+  shells: number;
+  private shellsFired = 0;
+  /** The shotgun was empty when someone got in. */
+  private dry = false;
   firstHouseDefense: DefenseTake | undefined;
   private highlight: NightHighlight | undefined;
   private breaches = 0;
@@ -379,11 +448,18 @@ export class NightSim {
   private chiefFellAt?: GroundContact;
   private readonly chiefTracks: Cell[] = [];
   private bossDefeated: NeighborId | null = null;
+  private bossArrived: NeighborId | null = null;
   /** A camera that stopped sending. The lot goes on without it: only the desk is blind. */
   cameraLost: SectorId | null = null;
   private outageAt: number | null = null;
   /** Someone is holding this door from inside: until they turn, if they do. */
   heldDoor: SectorId | null;
+  /** The door a lamp across the street stays on, once the relay of the last night is connected. */
+  lampDoor: SectorId | null = null;
+  /** People passing on the road by that gate: until then, the lot stands turned after them. */
+  private passage: { until: number; gate: Cell } | null = null;
+  /** When the whistle was blown from the house; it is blown once. */
+  whistledAt: number | null = null;
   private readonly barricadeStart: Record<SectorId, number>;
   private readonly houseStart: number;
 
@@ -403,7 +479,9 @@ export class NightSim {
     private readonly ally: Ally | null = null,
     siren: SirenSector | null = null,
     readonly rattleSector: SectorId | null = null,
+    shells = Infinity,
   ) {
+    this.shells = shells;
     this.hand = oneHand ? { row: null, at: -Infinity, queue: [] } : null;
     this.heldDoor = ally?.sector ?? null;
     this.night = night;
@@ -436,21 +514,8 @@ export class NightSim {
       verger: yard.barricades.verger.hp,
     };
 
-    const plan = planForNight(night, siren);
-    this.waveCount = plan.waves.length;
-    let waveStart = NIGHT_LEAD_IN;
-    plan.waves.forEach((wave, waveIndex) => {
-      waveStart += wave.after;
-      for (const group of wave.groups) {
-        for (let n = 0; n < group.count; n++) {
-          this.pending.push({ time: waveStart + group.delay + n * group.every, wave: waveIndex + 1, sector: group.sector,
-            type: group.type, approach: group.approach, ...(group.approach === 'file' && !ENEMIES[group.type].boss && { fileRank: n + 1 }) });
-        }
-      }
-    });
-    this.pending.sort((a, b) => a.time - b.time);
-    this.dawnAt = (this.pending.at(-1)?.time ?? 0) + DAWN_MARGIN;
-    this.nightLength = this.dawnAt;
+    this.plan = planForNight(night, siren);
+    this.waveCount = this.plan.waves.length;
     this.rebuildFields();
   }
 
@@ -466,39 +531,88 @@ export class NightSim {
     return this.devices.find((d) => d.id === id);
   }
 
-  /** Manual devices watched by a camera, in a stable order (drives the hotkey bar). */
+  /**
+   * Devices the desk fires on a camera, in a stable order (drives the hotkey bar): the manual ones,
+   * then any automatic trap held back for an order, so that the keys of the manual ones never move.
+   */
   manualDevicesIn(sector: SectorId): DeviceRuntime[] {
-    return this.devices
-      .filter((d) => isManual(d.type) && sectorOf(d.x, d.y) === sector)
-      .sort((a, b) => a.id - b.id);
+    const held = this.signatureSector() === sector;
+    const mine = (d: DeviceRuntime): boolean => sectorOf(d.x, d.y) === sector;
+    const manual = this.devices.filter((d) => isManual(d.type) && mine(d)).sort((a, b) => a.id - b.id);
+    if (!held) return manual;
+    return [...manual, ...this.devices.filter((d) => isAuto(d.type) && mine(d)).sort((a, b) => a.id - b.id)];
+  }
+
+  /** The door where the mail carrier holds out her pen, for as long as she waits there. */
+  private signatureSector(): SectorId | null {
+    for (const e of this.enemies) if (e.alive && e.type === 'mail' && e.boss?.phase === 'signature') return e.boss.sector;
+    return null;
+  }
+
+  /** Whether the desk can fire this one: a manual trap, or an automatic one waiting for an order at her door. */
+  takesOrder(deviceId: number): boolean {
+    const device = this.device(deviceId);
+    if (!device) return false;
+    return isManual(device.type) || (isAuto(device.type) && this.signatureSector() === sectorOf(device.x, device.y));
+  }
+
+  /** Her call asks for the signature: once the letter is under the door, only her two knocks are left. */
+  bossCalls(boss: NeighborId): boolean {
+    return !(boss === 'mail' && this.letterDelivered);
   }
 
   threat(sector: SectorId): SectorThreat {
     let count = 0;
     let atDoor = 0;
     let boss: NeighborId | null = null;
+    let bossAtDoor = false;
     const entry = ENTRIES[sector];
     for (const e of this.enemies) {
       if (!e.alive || sectorOf(Math.floor(e.x), Math.floor(e.y)) !== sector) continue;
       count++;
       if (e.def.boss) boss = e.def.boss;
-      if (Math.hypot(e.x - (entry.x + 0.5), e.y - (entry.y + 0.5)) < DOOR_REACH + 0.4) atDoor++;
+      if (Math.hypot(e.x - (entry.x + 0.5), e.y - (entry.y + 0.5)) < DOOR_REACH + 0.4) {
+        atDoor++;
+        if (e.def.boss) bossAtDoor = true;
+      }
     }
-    return { count, atDoor, boss, breached: this.barricades[sector].hp <= 0 };
+    return { count, atDoor, boss, bossAtDoor, breached: this.barricades[sector].hp <= 0 };
   }
 
-  /** 0 at dusk, 1 at dawn. Drives the night clock on the camera desk. */
+  /** 0 at dusk, 1 at dawn. Drives the night clock on the camera desk: it never stands still and never goes back. */
   progress(): number {
-    return Math.min(1, Math.max(0, 1 - (this.dawnAt - this.time) / this.nightLength));
+    return this.clock;
   }
 
+  /** Arrivals still to come tonight, in the running wave and in those not yet started. */
   remainingSpawns(): number {
-    return this.pending.length;
+    let count = this.pending.length;
+    for (const wave of this.plan.waves.slice(this.launched)) for (const group of wave.groups) count += group.count;
+    return count;
   }
 
+  /** Seconds to the next arrival when it is known: in a wave, or once a breath has begun. */
   secondsToNextSpawn(): number | null {
     const next = this.pending[0];
-    return next ? Math.max(0, next.time - this.time) : null;
+    if (next) return Math.max(0, next.time - this.time);
+    const calm = this.calm();
+    return calm ? calm.left + this.firstDelay(this.launched) : null;
+  }
+
+  /**
+   * The quiet before wave `next`: at dusk, or between two waves once the yard has settled. `left` is the
+   * longest it can still last; someone back at a door ends it early. Null while an assault is on.
+   */
+  calm(): { readonly next: number; readonly left: number } | null {
+    if (this.launched >= this.waveCount || this.pending.length > 0) return null;
+    if (this.launched === 0) return { next: 1, left: Math.max(0, NIGHT_LEAD_IN - this.time) };
+    if (this.settledFor === null) return null;
+    return { next: this.launched + 1, left: Math.max(0, this.plan.breath - this.settledFor) };
+  }
+
+  private firstDelay(wave: number): number {
+    const groups = this.plan.waves[wave]?.groups ?? [];
+    return groups.length ? Math.min(...groups.map((group) => group.delay)) : 0;
   }
 
   /** The lane a revving mower is about to charge down, for the camera overlay. */
@@ -520,7 +634,7 @@ export class NightSim {
    * presses are carried out in the order they were made.
    */
   act(press: DeskPress): DeskOutcome {
-    if (this.awayFromDesk) return 'refused';
+    if (this.awayFromDesk || this.operatorOutside) return 'refused';
     const hand = this.hand;
     if (!hand || !this.oneHand) {
       this.carryOut(press);
@@ -608,8 +722,8 @@ export class NightSim {
     if (!device) return deny('unknown');
     const def = DEVICES[device.type];
     if (def.mode === 'passive') return deny('passive');
-    if (def.mode === 'auto') return deny('automatic');
-    if (this.awayFromDesk) return deny('away');
+    if (def.mode === 'auto' && !this.takesOrder(deviceId)) return deny('automatic');
+    if (this.awayFromDesk || this.operatorOutside) return deny('away');
     if (device.state === 'broken') return deny('broken');
     if (device.state === 'active') return deny('busy');
     if (device.state === 'rearming') return deny('rearming');
@@ -623,6 +737,7 @@ export class NightSim {
   /** An armed trap goes off: by hand from the desk, or by itself for an automatic one. */
   private fire(device: DeviceRuntime, auto: boolean): void {
     const def = DEVICES[device.type];
+    this.engaged = true;
     this.energy -= def.energy;
     device.state = 'active';
     device.timer = def.activeSeconds;
@@ -717,7 +832,6 @@ export class NightSim {
             nearest = distance;
             device.logTarget = { id: before.id, ...impactPose(before) };
           }
-          if (this.night === BOSS_NIGHT.mechanic && e.boss && hoistAge(e) !== null) this.mechanicStoppedAt ??= e.boss.sector;
           this.interrupt(e);
           const control = e.def.boss ? COMBAT.bossControlFactor : 1;
           e.stunnedFor = Math.max(e.stunnedFor, COMBAT.logStunSeconds * control);
@@ -763,7 +877,8 @@ export class NightSim {
       return;
     }
     if ((this.moonAge ?? 0) >= CUB_REACHES_WOOD + 1) this.settlePack('neutral');
-    this.spawnDue();
+    this.advanceWaves(dt);
+    this.tickClock(dt);
     if (this.outage && this.outageAt !== null && this.time >= this.outageAt) {
       this.outageAt = null;
       this.cameraLost = this.outage.sector;
@@ -787,37 +902,148 @@ export class NightSim {
         enemy.crawlLog = null;
       }
     }
+    this.settleBolts();
     this.separate();
     if (this.houseHp > 0) this.advanceHouseDefense();
     this.resolveOutcome(dt);
   }
 
-  private spawnDue(): void {
-    // If the lot is clear, do not make the player wait out the rest of the gap.
-    const alive = this.enemies.some((e) => e.alive);
-    const next = this.pending[0];
-    if (this.moonAge === null && !alive && next && next.time - this.time > FAST_FORWARD_GAP) {
-      const skip = next.time - this.time - FAST_FORWARD_GAP;
-      for (const p of this.pending) p.time -= skip;
-      this.dawnAt -= skip;
+  /** Brings in what is due: the running wave's arrivals; between waves, the ebb, the breath and the next wave. */
+  private advanceWaves(dt: number): void {
+    if (this.launched === 0) {
+      if (this.time >= NIGHT_LEAD_IN) this.launchWave();
+    } else if (this.pending.length === 0 && this.launched < this.waveCount) {
+      this.betweenWaves(dt);
+    }
+    this.releaseDue(dt);
+  }
+
+  private launchWave(): void {
+    const wave = this.plan.waves[this.launched];
+    if (!wave) return;
+    this.launched++;
+    this.waveIndex = this.launched;
+    this.engaged = false;
+    this.lull = false;
+    this.waveSpent = false;
+    this.settledFor = null;
+    this.neighbourDueAt = null;
+    for (const group of wave.groups) {
+      for (let n = 0; n < group.count; n++) {
+        this.pending.push({ time: this.time + group.delay + n * group.every, wave: this.launched, delay: group.delay, sector: group.sector,
+          type: group.type, approach: group.approach, ...(group.approach === 'file' && !ENEMIES[group.type].boss && { fileRank: n + 1 }) });
+      }
+    }
+    this.pending.sort((a, b) => a.time - b.time);
+    if (this.night === MOON_NIGHT && this.launched === MOON_WAVE) {
+      this.moonStart = this.time;
+      this.cubRun = planCubRun(this.devices.filter(d=>d.state!=='broken'));
+    }
+    this.events.push({ type: 'wave', index: this.launched, total: this.waveCount });
+    if (this.outage && this.launched === this.outage.wave && this.cameraLost === null) this.outageAt = this.time + this.outage.delay;
+    if (this.ally && this.heldDoor !== null && this.launched === this.ally.turnsAtWave) this.allyTurns(this.ally);
+  }
+
+  private releaseDue(dt: number): void {
+    const neighbour = this.pending.find((spawn) => ENEMIES[spawn.type].boss);
+    if (neighbour && neighbour.time <= this.time && !this.neighbourMayEnter()) {
+      // The packs due after his own come in after him: they wait with him. Those already coming keep coming.
+      for (const spawn of this.pending) if (spawn.delay >= neighbour.delay) spawn.time += dt;
+      this.pending.sort((a, b) => a.time - b.time);
     }
     while (this.pending.length > 0 && (this.pending[0] as PendingSpawn).time <= this.time) {
-      if (this.moonAge !== null && this.pending[0]!.wave > MOON_WAVE) break;
       const spawn = this.pending.shift() as PendingSpawn;
-      if (spawn.wave > this.waveIndex) {
-        this.waveIndex = spawn.wave;
-        if (this.night === MOON_NIGHT && spawn.wave === MOON_WAVE) {
-          this.moonStart = this.time;
-          this.cubRun = planCubRun(this.devices.filter(d=>d.state!=='broken'));
-        }
-        this.events.push({ type: 'wave', index: spawn.wave, total: this.waveCount });
-        if (this.outage && spawn.wave === this.outage.wave && this.cameraLost === null) this.outageAt = this.time + this.outage.delay;
-        if (this.ally && this.heldDoor !== null && spawn.wave === this.ally.turnsAtWave) this.allyTurns(this.ally);
-      }
       const enemy = this.spawn(spawn.type, spawn.sector, true, spawn);
+      this.lastSpawnAt = this.time;
+      if (this.pending.length === 0 && this.launched === this.waveCount) this.dawnAt = this.time + this.plan.dawn;
       // The wolves drive off the pursuit. The Chief and his column arrive afterwards.
       if (this.packChoice === 'allied' && spawn.wave <= MOON_WAVE) this.packKill(enemy);
     }
+  }
+
+  /**
+   * A neighbour comes in once his wave's first pack is at work on the yard, not on its first frame; never while
+   * Hugo is in the house, and not on the heels of a door giving way. He waits at the edge, but not for long.
+   */
+  private neighbourMayEnter(): boolean {
+    if (this.defense) return false;
+    const waited = this.time - (this.neighbourDueAt ??= this.time);
+    const patience = PACING.engageWait + PACING.edgeWait;
+    if (!this.engaged && waited < PACING.engageWait) return false;
+    if (this.operatorOutside && waited < patience) return false;
+    return this.time - this.lastBreachAt >= PACING.breachQuiet || waited >= patience;
+  }
+
+  /**
+   * Once a wave is all on the lot: when only a few of it are left, they give up and go back to the hedge; once
+   * nobody is at a door the breath runs, and the next wave comes when it is over, or, while the yard has not
+   * settled, when the hold runs out.
+   * A neighbour never counts among the few: he draws back off the doorstep as the yard settles, and the breath
+   * waits for him to be off it. The hold keeps a door he will not leave from stopping the night.
+   */
+  private betweenWaves(dt: number): void {
+    // The pursuit is its own wave: nothing follows it before it is settled.
+    if (this.moonAge !== null) return;
+    let left = 0;
+    let atDoor = false;
+    let neighbourAtDoor = false;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      const door = this.standsAtDoor(e);
+      if (e.def.boss) neighbourAtDoor ||= door;
+      else {
+        left++;
+        atDoor ||= door;
+      }
+    }
+    const spent = left === 0 || (this.time - this.lastArrivalAt >= PACING.ebbAfter && left <= PACING.stragglers);
+    if (spent) for (const e of this.enemies) if (e.alive && !e.def.boss) e.ebb = true;
+    if (spent && !this.waveSpent && left > 0) this.events.push({ type: 'ebb', count: left });
+    this.waveSpent ||= spent;
+    this.lull = spent && !atDoor;
+    const sinceLast = this.time - this.lastSpawnAt;
+    if (this.lull && !neighbourAtDoor) {
+      if (this.settledFor === null) {
+        this.settledFor = 0;
+        this.events.push({ type: 'breath', next: this.launched + 1, seconds: this.plan.breath });
+      } else {
+        this.settledFor += dt;
+      }
+    } else if (this.settledFor !== null) {
+      this.settledFor = null;
+      this.events.push({ type: 'stir', next: this.launched + 1 });
+    }
+    // The hold is for a yard that never settles: a breath that has begun is had whole.
+    if (this.settledFor !== null ? this.settledFor >= this.plan.breath : sinceLast >= this.plan.hold) this.launchWave();
+  }
+
+  /** Within reach of the door of the side he stands on, as the desk counts it. */
+  private standsAtDoor(e: Enemy): boolean {
+    const entry = ENTRIES[sectorOf(Math.floor(e.x), Math.floor(e.y))];
+    return Math.hypot(e.x - (entry.x + 0.5), e.y - (entry.y + 0.5)) < DOOR_REACH + 0.4;
+  }
+
+  /** The desk clock gains on dawn at the rate of what is left of the night, so a late wave slows it, never stops it. */
+  private tickClock(dt: number): void {
+    const left = this.timeToDawn();
+    this.clock = left <= dt ? 1 : Math.min(1, this.clock + (dt * (1 - this.clock)) / left);
+  }
+
+  /** Seconds to first light: exact once the last wave is all on the lot, before that reckoned from the plan. */
+  private timeToDawn(): number {
+    if (Number.isFinite(this.dawnAt)) return this.dawnAt - this.time;
+    const last = this.pending.at(-1);
+    let left = this.plan.dawn + (last ? Math.max(0, last.time - this.time) : 0);
+    for (let wave = this.launched; wave < this.waveCount; wave++) {
+      const gap = wave === 0 ? NIGHT_LEAD_IN : this.plan.breath + PACING.gapGuess;
+      const gone = wave > this.launched || last ? 0 : wave === 0 ? this.time : this.time - this.lastSpawnAt;
+      left += Math.max(1, gap - gone) + this.waveSpan(wave);
+    }
+    return left;
+  }
+
+  private waveSpan(wave: number): number {
+    return Math.max(0, ...(this.plan.waves[wave]?.groups ?? []).map((group) => group.delay + (group.count - 1) * group.every));
   }
 
   private spawn(type: EnemyTypeId, sector: SectorId, announce = true, group?: PendingSpawn): Enemy {
@@ -862,22 +1088,28 @@ export class NightSim {
       alive: true,
     };
     if (def.boss) {
+      const grace = PACING.arrivalGrace;
       enemy.boss = {
-        phase: type === 'mower' ? 'rev' : 'advance',
-        timer: type === 'mower' ? def.windupSeconds : 0,
+        // The mower idles at the end of his lane before he first revs: he is seen before he charges.
+        phase: type === 'mower' ? 'arrive' : 'advance',
+        timer: type === 'mower' ? grace : 0,
         sector,
         laneIndex: 0,
         waypoints: [],
         knocks: 0,
-        ability: type === 'mayor' ? BOSS.mayor.speechEvery * 0.6 : type === 'chief' ? BOSS.chief.whistleEvery * 0.5 : 0,
+        ability: type === 'mayor' ? grace
+          : type === 'chief' ? Math.max(grace + BOSS.chief.watchLead, BOSS.chief.whistleEvery * 0.5) : 0,
         speechTarget: null,
       };
+      // No knock and no blow in his first seconds either.
+      enemy.cooldown = grace;
+      this.bossArrived = def.boss;
       this.events.push({ type: 'boss_spawn', boss: def.boss, sector });
-      if (type === 'mower') this.telegraph('mower', enemy, sector, def.windupSeconds);
     } else {
       enemy.target = this.chooseTarget(enemy, sector);
     }
     this.enemies.push(enemy);
+    this.lastArrivalAt = this.time;
     // The wire spans the entry hedge. Use the edge the creature crossed, even when it flanks a different door.
     // Save the audible warning for the blind feed. Older saves can have a wire on another hedge.
     if (sector === this.rattleSector && this.rattleAt === null && (this.outage?.sector !== sector || this.cameraLost === sector)) {
@@ -930,13 +1162,18 @@ export class NightSim {
       const device = this.device(id);
       if (device) this.lureFields.set(id, computeField({ x: device.x, y: device.y }, { blocked: this.fences }));
     }
+    this.engineFields.clear();
+    this.exitFields.clear();
     this.moonField = null;
     this.fieldsDirty = false;
   }
 
   private updateDevices(dt: number): void {
+    const held = this.signatureSector();
     for (const device of this.devices) {
       if (device.state === 'armed' && DEVICES[device.type].mode === 'auto') {
+        // She is waiting for a signature: at that door, refusing it has to be a gesture, not a trap laid the day before.
+        if (held !== null && sectorOf(device.x, device.y) === held) continue;
         const { count, pressing } = this.underTrap(device);
         if (count >= DEVICES[device.type].targets || pressing) {
           this.autoTriggers++;
@@ -966,9 +1203,11 @@ export class NightSim {
     this.updateLightDetours(lights);
     const horns = this.devices.filter((d) => d.type === 'horn' && d.state === 'active');
     const chiefs = this.enemies.filter((e) => e.alive && e.type === 'chief');
+    const lamp = this.lampDoor ? ENTRIES[this.lampDoor] : null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      e.lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius);
+      e.lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
+        || (lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius);
       e.shielded = !e.def.boss && chiefs.some((c) => Math.hypot(e.x - c.x, e.y - c.y) <= BOSS.chief.auraRadius);
       if (e.shielded && e.lureDevice !== null) {
         e.lureDevice = null;
@@ -1015,6 +1254,8 @@ export class NightSim {
     e.blowRecovery = Math.max(0, e.blowRecovery - dt);
     if (e.blowRecovery === 0) e.gripTarget = null;
     e.hasteFor = Math.max(0, e.hasteFor - dt);
+    if (e.dazzledFor) e.dazzledFor = Math.max(0, e.dazzledFor - dt);
+    if (e.waitFor) e.waitFor = Math.max(0, e.waitFor - dt);
     e.lureFor = Math.max(0, e.lureFor - dt);
     e.cooldown = Math.max(0, e.cooldown - dt);
     if (e.lureFor <= 0) e.lureDevice = null;
@@ -1026,6 +1267,14 @@ export class NightSim {
       if (e.boss && e.type === 'mower' && e.boss.phase === 'charge') this.jamMower(e);
       if (!(e.boss && e.type === 'mower')) e.action = 'idle';
       if (!e.boss || e.type !== 'mower') return;
+    }
+
+    if (e.waitFor) {
+      // In line where the first blast found them. The second never comes.
+      e.windup = 0;
+      e.gripTarget = null;
+      e.action = 'idle';
+      return;
     }
 
     this.trample(e);
@@ -1044,6 +1293,12 @@ export class NightSim {
       return;
     }
 
+    if (e.ebb) {
+      this.walkOut(e, dt);
+      return;
+    }
+
+    if (e.boss && this.holdBack(e, e.boss, dt)) return;
     if (e.boss) {
       switch (e.type) {
         case 'mower':
@@ -1063,9 +1318,71 @@ export class NightSim {
       }
     }
 
+    if (this.followPassage(e)) return;
     if (e.lureDevice !== null && this.followLure(e, dt)) return;
+    if (this.followEngine(e, dt)) return;
     if (e.fileRank && e.shielded && this.followChief(e, e.fileRank, dt)) return;
     this.advance(e, dt);
+  }
+
+  /** A straggler of a spent wave goes back down the lane of his door to the hedge, and off the lot. */
+  private walkOut(e: Enemy, dt: number): void {
+    const cx = Math.floor(e.x);
+    const cy = Math.floor(e.y);
+    let breaker = Boolean(e.def.breaksFences || e.def.jumps);
+    let field = this.exitField(e.target, breaker);
+    // Fenced in on this side: out through the palisade, as a breaker would.
+    if (!breaker && !Number.isFinite(field[idx(cx, cy)] as number)) {
+      breaker = true;
+      field = this.exitField(e.target, true);
+    }
+    if (field[idx(cx, cy)] === 0) {
+      e.alive = false;
+      return;
+    }
+    const step = nextStep(field, cx, cy, breaker ? undefined : this.fences);
+    if (step) this.followStep(e, step, dt);
+    else e.action = 'idle';
+  }
+
+  private exitField(sector: SectorId, breaker: boolean): Field {
+    const key = `${sector}:${breaker ? 'b' : 'w'}`;
+    let field = this.exitFields.get(key);
+    if (!field) {
+      const exit = LANES[sector][0] as Cell;
+      field = breaker ? computeField(exit, { costly: this.fences, costlyPenalty: 3 }) : computeField(exit, { blocked: this.fences });
+      this.exitFields.set(key, field);
+    }
+    return field;
+  }
+
+  /**
+   * Between two assaults a neighbour draws back off the doorstep and waits, his own business on hold, unless he is
+   * in the middle of it: a signature, a speech, a charge, a blow already raised.
+   */
+  private holdBack(e: Enemy, boss: BossRuntime, dt: number): boolean {
+    if (!this.lull || this.midGesture(e, boss)) return false;
+    const here = sectorOf(Math.floor(e.x), Math.floor(e.y));
+    const entry = ENTRIES[here];
+    e.gripTarget = null;
+    if (Math.hypot(e.x - (entry.x + 0.5), e.y - (entry.y + 0.5)) < DOOR_REACH + 1) {
+      const lane = LANES[here];
+      const back = lane[Math.max(0, lane.length - 4)] as Cell;
+      e.action = 'walk';
+      this.moveToward(e, back.x + 0.5, back.y + 0.5, e.def.speed, dt);
+      return true;
+    }
+    e.action = 'idle';
+    this.face(e, entry.x + 0.5, entry.y + 0.5);
+    return true;
+  }
+
+  private midGesture(e: Enemy, boss: BossRuntime): boolean {
+    if (e.windup > 0) return true;
+    if (e.type === 'mail') return boss.phase === 'signature';
+    if (e.type === 'mayor') return boss.phase === 'speech';
+    if (e.type === 'mower') return boss.phase !== 'relocate';
+    return false;
   }
 
   /** Walk in the Chief's own footprints. Yield to ordinary pathfinding around obstructions
@@ -1140,7 +1457,7 @@ export class NightSim {
 
   private speedOf(e: Enemy): number {
     let speed = e.def.speed;
-    if (e.lit) speed *= COMBAT.litSpeedMultiplier;
+    if (e.lit || e.dazzledFor) speed *= COMBAT.litSpeedMultiplier;
     if (e.hasteFor > 0) speed *= BOSS.chief.whistleSpeed;
     return speed;
   }
@@ -1223,8 +1540,13 @@ export class NightSim {
   }
 
   private enterHouse(type: EnemyTypeId, sector: SectorId, damage: number): void {
+    // Nothing left in the shotgun: whoever gets in takes the house.
+    if (this.shells <= 0) {
+      this.takeHouse(sector);
+      return;
+    }
     // The first intruder gets through. Once the hero is inside, he can intercept
-    // one more intruder for each unclaimed shot left in this short sortie.
+    // one more intruder for each unclaimed blast left in this short sortie.
     const defense = this.defense;
     if (defense && defense.intruders.length < HOUSE_ROUNDS.length - defense.nextRound) {
       defense.intruders.push({ type, sector });
@@ -1254,11 +1576,18 @@ export class NightSim {
       defense.nextRound++;
       const target = defense.intruders.shift();
       if (!target) continue;
+      // The trigger on an empty chamber: the one still standing in the corridor takes the house.
+      if (this.shells <= 0) {
+        this.takeHouse(target.sector);
+        return;
+      }
+      this.shells--;
+      this.shellsFired++;
       this.kills[target.type] = (this.kills[target.type] ?? 0) + 1;
       this.killCount++;
       this.indoorKills++;
       this.lastHouseShot = { at: this.time, sector: target.sector };
-      this.events.push({ type: 'house_shot', sector: target.sector, showAt: this.time });
+      this.events.push({ type: 'house_shot', sector: target.sector, showAt: this.time, shells: this.shells });
     }
     if (age >= HOUSE_RETURN_SECONDS) {
       this.defense = null;
@@ -1309,19 +1638,31 @@ export class NightSim {
     this.hitBarricade(ally.sector, barricade.hp - Math.round(barricade.hp * (1 - ally.loss)), false);
   }
 
-  private hitBarricade(sector: SectorId, amount: number, announce: boolean): void {
+  private hitBarricade(sector: SectorId, amount: number, announce: boolean, fromInside = false): void {
     const barricade = this.barricades[sector];
     if (barricade.hp <= 0) return;
     // Someone on the other side of the planks, leaning on them.
-    if (this.ally && this.heldDoor === sector) amount *= this.ally.factor;
+    if (this.ally && this.heldDoor === sector && !fromInside) amount *= this.ally.factor;
+    // Dazzled from across the street, they find the planks less often.
+    if (this.lampDoor === sector && !fromInside) amount *= LAST_WATCH.lamp.blows;
     barricade.hp = Math.max(0, barricade.hp - amount);
+    this.engaged = true;
     if (announce) this.events.push({ type: 'barricade_hit', sector });
     if (barricade.hp <= 0) {
       this.breaches++;
+      this.lastBreachAt = this.time;
       if (this.highlight?.kind !== 'breach') this.highlight = { kind: 'breach', sector };
       this.events.push({ type: 'breach', sector });
       this.addDecal('debris', ENTRIES[sector].x, ENTRIES[sector].y);
     }
+  }
+
+  /** Someone got in and there was nothing left to stop him: the night is lost at once, by the usual way out. */
+  private takeHouse(sector: SectorId): void {
+    if (this.houseHp <= 0) return;
+    this.dry = true;
+    this.events.push({ type: 'house_dry', sector });
+    this.loseHouse(this.houseHp);
   }
 
   private loseHouse(amount: number): void {
@@ -1389,6 +1730,32 @@ export class NightSim {
     return true;
   }
 
+  /**
+   * The infected go to noise. From its release to its blast, the moped's engine draws its sector
+   * onto its line the way a horn draws its radius: same routes, same deaf ears.
+   */
+  private followEngine(e: Enemy, dt: number): boolean {
+    const ride = this.mopedRide;
+    if (!ride || ride.blastAt !== null || e.def.boss || e.shielded) return false;
+    const cx = Math.floor(e.x);
+    const cy = Math.floor(e.y);
+    if (sectorOf(cx, cy) !== ride.sector) return false;
+    const [from, to] = ride.path;
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const along = Math.max(0, Math.min(1, ((e.x - from.x) * dx + (e.y - from.y) * dy) / (dx * dx + dy * dy)));
+    const goal = { x: Math.floor(from.x + along * dx), y: Math.floor(from.y + along * dy) };
+    let field = this.engineFields.get(idx(goal.x, goal.y));
+    if (!field) {
+      field = computeField(goal, { blocked: this.fences });
+      this.engineFields.set(idx(goal.x, goal.y), field);
+    }
+    // Already on the line: carry on toward the door the engine is coming from.
+    const step = nextStep(field, cx, cy, this.fences);
+    if (!step) return false;
+    this.followStep(e, step, dt);
+    return true;
+  }
+
   // ───────────────────────────── Bosses ─────────────────────────────
 
   private updateMower(e: Enemy, boss: BossRuntime, dt: number): void {
@@ -1398,6 +1765,17 @@ export class NightSim {
       return;
     }
     switch (boss.phase) {
+      case 'arrive': {
+        e.action = 'idle';
+        const entry = ENTRIES[boss.sector];
+        this.face(e, entry.x + 0.5, entry.y + 0.5);
+        boss.timer -= dt;
+        if (boss.timer > 0) return;
+        boss.phase = 'rev';
+        boss.timer = e.def.windupSeconds;
+        this.telegraph('mower', e, boss.sector, e.def.windupSeconds);
+        return;
+      }
       case 'relocate': {
         e.action = 'walk';
         const waypoint = boss.waypoints[0];
@@ -1455,6 +1833,8 @@ export class NightSim {
             this.events.push({ type: 'entered', sector: boss.sector, enemy: e.type, damage: e.def.houseDamage });
           }
           this.jamMower(e);
+          // One strip mown to the door.
+          boss.gesture = true;
         }
         return;
       }
@@ -1506,6 +1886,7 @@ export class NightSim {
       if (boss.timer <= 0) {
         this.letterDelivered = true;
         this.events.push({ type: 'registered_letter', stage: 'delivered' });
+        boss.gesture = true;
         boss.phase = 'round';
         boss.sector = nextSector(boss.sector);
       }
@@ -1537,6 +1918,8 @@ export class NightSim {
         boss.timer = BOSS.mail.signatureSeconds;
         this.events.push({ type: 'registered_letter', stage: 'waiting' });
       } else {
+        // Off her delivery night, two knocks at a door are her whole errand.
+        if (this.night !== BOSS.mail.deliveryNight) boss.gesture = true;
         boss.sector = nextSector(boss.sector);
       }
     }
@@ -1554,9 +1937,11 @@ export class NightSim {
         for (let n = 0; n < count; n++) this.spawn(type, sector, false);
       }
       this.events.push({ type: 'reinforcements', sector });
+      boss.gesture = true;
       return false;
     }
-    boss.ability -= dt;
+    // She campaigns for as long as an assault is on, from a wave's start to its ebb; in a breath she waits (holdBack).
+    if (!this.waveSpent) boss.ability -= dt;
     if (boss.ability > 0) return false;
     boss.ability = BOSS.mayor.speechEvery;
     boss.phase = 'speech';
@@ -1565,6 +1950,38 @@ export class NightSim {
     boss.speechTarget = this.rng.pick(others);
     this.telegraph('speech', e, boss.speechTarget, e.def.windupSeconds);
     return true;
+  }
+
+  /** Whoever answered the relay on the last night takes a door: a lamp on the back one until dawn, a passage at the gate, once. */
+  keepWatch(watch: RelayWatch): void {
+    if (this.outcome !== 'ongoing') return;
+    if (watch.back) this.lampDoor = LAST_WATCH.lamp.door;
+    if (watch.gate && !this.passage) this.passage = { until: this.time + LAST_WATCH.passage.seconds, gate: LANES[LAST_WATCH.passage.door][0]! };
+  }
+
+  /** Anything alive draws them, as the cub did: while the people on the road are in sight, the whole lot stands turned towards the gate. La Maire does not turn. */
+  private followPassage(e: Enemy): boolean {
+    const passage = this.passage;
+    if (!passage || this.time >= passage.until || e.def.boss) return false;
+    // They only look: sending them to the gate would walk them back through the yard's own palisades.
+    e.windup = 0;
+    e.gripTarget = null;
+    e.action = 'idle';
+    this.face(e, passage.gate.x + 0.5, passage.gate.y + 0.5);
+    return true;
+  }
+
+  /** One blast from the house, once a night: the villagers on the lot stand and wait for the second. Returns how many stopped. */
+  blowWhistle(): number {
+    if (this.outcome !== 'ongoing' || this.closingOutcome || this.whistledAt !== null) return 0;
+    this.whistledAt = this.time;
+    let stopped = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || !obeysWhistle(e.type)) continue;
+      e.waitFor = LAST_WATCH.whistle.seconds;
+      stopped++;
+    }
+    return stopped;
   }
 
   private updateChiefWhistle(e: Enemy, boss: BossRuntime, dt: number): void {
@@ -1583,6 +2000,7 @@ export class NightSim {
       if (other.alive && !other.def.boss && Math.hypot(other.x - e.x, other.y - e.y) <= BOSS.chief.auraRadius) other.hasteFor = BOSS.chief.whistleSeconds;
     }
     this.telegraph('whistle', e, sectorOf(Math.floor(e.x), Math.floor(e.y)), BOSS.chief.whistleSeconds);
+    boss.gesture = true;
   }
 
   // ───────────────────────────── Combat helpers ─────────────────────────────
@@ -1603,6 +2021,11 @@ export class NightSim {
   /** Cancels a wind-up or a speech in progress. */
   private interrupt(e: Enemy): void {
     const wasWinding = e.windup > 0 || (e.boss?.phase === 'speech' && e.type === 'mayor');
+    // Whichever trap stops the armed hoist, the slip stays on the door it was raised against.
+    if (this.night === BOSS_NIGHT.mechanic && e.boss && hoistAge(e) !== null) {
+      this.mechanicStoppedAt ??= e.boss.sector;
+      e.boss.gesture = true;
+    }
     e.windup = 0;
     if (e.boss && e.type === 'mayor' && e.boss.phase === 'speech') {
       e.boss.phase = 'advance';
@@ -1644,7 +2067,7 @@ export class NightSim {
   }
 
   launchMoped(sector: SectorId): boolean {
-    if (this.awayFromDesk || this.mopedRide || this.outcome !== 'ongoing') return false;
+    if (this.awayFromDesk || this.operatorOutside || this.mopedRide || this.outcome !== 'ongoing') return false;
     const [origin, impact] = mopedPath(sector);
     this.mopedRide = { sector, start: this.time, path: [origin, impact], impact, hit: new Set(), departed: false, blastAt: null, bladeKills: 0, blastKills: 0 };
     return true;
@@ -1696,22 +2119,97 @@ export class NightSim {
     for (const e of this.enemies) {
       if (!e.alive || (targets && !targets.has(e.id)) || sectorOf(Math.floor(e.x), Math.floor(e.y)) !== sector) continue;
       this.damage(e, kind === 'flame' ? 36 : 95);
+      if (kind === 'flame') e.dazzledFor = FLAME_DAZZLE_SECONDS;
       hits++;
     }
     return hits;
   }
 
-  private damage(e: Enemy, amount: number, contact?: EnemyImpact): void {
-    if (!e.alive) return;
+  /**
+   * A crossbow bolt into one entry of the lot, chosen by id: nothing that is not one can be hit.
+   * An infected drops. A neighbour stops under his first and walks on with it in him; at his second he finishes once
+   * what he came to do, then falls, at once if that is done already.
+   */
+  boltKill(id: number): BoltHit {
+    const e = this.enemies.find((enemy) => enemy.id === id);
+    if (!e || !takesBolt(e) || this.outcome !== 'ongoing' || this.closingOutcome) return 'none';
+    if (!e.def.boss) {
+      this.pierce(e);
+      return 'killed';
+    }
+    const hits = (e.bolt?.hits ?? 0) + 1;
+    if (hits < NEIGHBOUR_BOLTS) {
+      e.bolt = { hits, fallAt: null };
+      this.plantBolt(e);
+      return 'planted';
+    }
+    e.bolt = { hits, fallAt: e.boss?.gesture ? this.time : null };
+    this.settleBolt(e);
+    return e.alive ? 'marked' : 'felled';
+  }
+
+  /** The first bolt in a neighbour: what a log's swing does to his wind-up, a longer stop, and no harm he would not walk off. */
+  private plantBolt(e: Enemy): void {
+    this.interrupt(e);
+    e.stunnedFor = Math.max(e.stunnedFor, BOLT_STOP_SECONDS);
+    e.boltStoppedAt = this.time;
+    e.hitFlash = HIT_REACTION_SECONDS;
+    e.hitCrawlDepth = e.crawlDepth;
+    const pose = impactPose(e);
+    // Not `damage`: a blow at la Factrice's door while she waits would count as refusing the letter.
+    this.events.push({ type: 'enemy_hit', x: pose.x, y: pose.y, amount: 0, pose, bolt: true });
+  }
+
+  /** Hugo pushed back in from a doorway: the bar goes back crooked and that door loses `amount`. */
+  crookedBar(sector: SectorId, amount: number): void {
+    this.hitBarricade(sector, amount, true, true);
+  }
+
+  private settleBolts(): void {
+    for (const e of this.enemies) if (e.alive && e.bolt) this.settleBolt(e);
+  }
+
+  /** Lets a marked neighbour finish his gesture, then drops him where it ends. */
+  private settleBolt(e: Enemy): void {
+    const bolt = e.bolt;
+    if (!bolt || bolt.hits < NEIGHBOUR_BOLTS || !e.boss) return;
+    // Gérard falls as the chain goes taut: an armed hoist stopped, so his slip stays on the door.
+    const pull = hoistAge(e);
+    if (e.type === 'mechanic' && pull !== null && pull >= BOSS.mechanic.chainSeconds) {
+      this.interrupt(e);
+      e.boss.gesture = true;
+    }
+    if (bolt.fallAt === null && e.boss.gesture) bolt.fallAt = this.time + (e.type === 'mail' ? MAIL_LANE_SECONDS : 0);
+    if (bolt.fallAt === null || this.time < bolt.fallAt) return;
+    const { x, y } = e;
+    this.pierce(e);
+    if (e.def.boss) this.events.push({ type: 'bolt_fell', id: e.id, boss: e.def.boss, x, y });
+  }
+
+  /** Exactly what is left of him, whatever he is standing in. */
+  private pierce(e: Enemy): void {
+    this.damage(e, e.hp / this.damageTaken(e, 1) + 1, undefined, true);
+  }
+
+  /** How much of a blow of `amount` this enemy takes, as he stands now. */
+  private damageTaken(e: Enemy, amount: number): number {
     let dealt = amount;
     if (e.nettedFor > 0) dealt *= COMBAT.nettedDamageMultiplier;
     if (e.lit) dealt *= COMBAT.litDamageMultiplier;
     if (e.shielded) dealt *= BOSS.chief.auraDamageTaken;
     if (e.type === 'chief' && e.nettedFor <= 0 && !e.lit) dealt *= BOSS.chief.selfDamageTaken;
     if (e.type === 'mower' && e.boss?.phase === 'jam') dealt *= 1.5;
+    return dealt;
+  }
+
+  private damage(e: Enemy, amount: number, contact?: EnemyImpact, bolt = false): void {
+    if (!e.alive) return;
+    const dealt = this.damageTaken(e, amount);
     if (e.type === 'mail' && e.boss?.phase === 'signature') {
       e.boss.phase = 'round';
       e.boss.sector = nextSector(e.boss.sector);
+      // Her errand at the door is over, letter or not.
+      e.boss.gesture = true;
       this.events.push({ type: 'registered_letter', stage: 'missed' });
     }
     e.hp -= dealt;
@@ -1719,7 +2217,7 @@ export class NightSim {
     e.hitCrawlDepth = e.crawlDepth;
     const pose = impactPose(e);
     const { x, y, fx, fy, type } = pose;
-    this.events.push({ type: 'enemy_hit', x: contact?.x ?? x, y: contact?.y ?? y, amount: Math.round(dealt), pose: contact ?? pose });
+    this.events.push({ type: 'enemy_hit', x: contact?.x ?? x, y: contact?.y ?? y, amount: Math.round(dealt), pose: contact ?? pose, ...(bolt && { bolt: true as const }) });
     if (e.hp > 0) return;
     e.hp = 0;
     e.alive = false;
@@ -1807,7 +2305,7 @@ export class NightSim {
     // Sweep the dead out so long nights do not accumulate them.
     for (let i = this.enemies.length - 1; i >= 0; i--) if (!(this.enemies[i] as Enemy).alive) this.enemies.splice(i, 1);
 
-    if (this.pending.length === 0 && this.enemies.length === 0) this.clearFor += dt;
+    if (this.launched >= this.waveCount && this.pending.length === 0 && this.enemies.length === 0) this.clearFor += dt;
     else this.clearFor = 0;
     if (this.houseHp <= 0) this.closingOutcome = 'overrun';
     else if (!this.defense && (this.clearFor >= GRACE_AFTER_CLEAR || this.time >= this.dawnAt)) this.closingOutcome = 'survived';
@@ -1838,7 +2336,10 @@ export class NightSim {
       triggers: this.triggers,
       autoTriggers: this.autoTriggers,
       ...(this.indoorKills > 0 && { indoorKills: this.indoorKills }),
+      ...(this.shellsFired > 0 && { shellsFired: this.shellsFired }),
+      ...(this.dry && { dry: true as const }),
       bossDefeated: this.bossDefeated,
+      ...(this.bossArrived && { bossArrived: this.bossArrived }),
       ...(this.letterDelivered && { letterDelivered: true as const }),
       ...(this.mechanicStoppedAt && { mechanicStoppedAt: this.mechanicStoppedAt }),
       ...(this.chiefFellAt && { chiefFellAt: this.chiefFellAt }),

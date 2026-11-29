@@ -3,11 +3,6 @@
 .moon-feed-id { left: 14px; top: 12px; }
 .moon-evidence { right: 14px; top: 12px; }
 .moon-caption { bottom: 12px; left: 14px; max-width: 85%; }
-.moon-contacts { position:absolute; top:54px; right:14px; display:flex; gap:4px; pointer-events:none; }
-.moon-print { position:relative; background:#273749; width:57px; aspect-ratio:92/55; border:2px solid #c1c2a6; border-bottom-width:5px; box-shadow:0 2px 5px #070e15ab; }
-.moon-print small { position:absolute; bottom:0; right:0; background:#0b1724bb; color:#f6e5bb; padding:0 2px; font-size:10px; }
-.moon-screen .moon-print canvas { display:block; width:100%; height:100%; }
-.moon-screen[data-phase="winch"] .moon-contacts { display:none; }
 .epic-actions button[aria-pressed="true"] { outline: 2px solid #c9ba8a; outline-offset: -2px; }
 
 @media (max-width: 880px), (pointer: coarse) {
@@ -18,16 +13,12 @@
 
   .moon-feed-id { top: 4px; left: 4px; }
   .moon-evidence { top: 4px; right: 4px; }
-  .moon-contacts { top:25px; right:4px; }
-  .moon-print { width:34px; border-width:1px; border-bottom-width:3px; }
-  .moon-print small { font-size:8px; }
 
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .epic-field .moon-screen { height: auto; width: 100%; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   .epic-night:has(.moon-screen, .garden-feed) .epic-actions button { flex-grow: 1; }
 }
-.moon-contacts .moon-print { pointer-events:auto; cursor:zoom-in; padding:0; min-width:44px; min-height:44px; }
 .moon-album-image { aspect-ratio:900/420; background-size:100% 100%; }
 #ui .moon-album-image :is(canvas,img) { display:block; width:100%; height:100%; object-fit:contain; }
 .moon-album .find-actions { margin-top:10px; }
@@ -36,35 +27,15 @@
 /* Keep the native controls registered to the 900 × 420 camera frame. */
 .epic-field:has(.moon-screen) { container-type:size; background:#101717 !important; }
 #ui .epic-field .moon-screen { inset:auto; left:50%; top:50%; transform:translate(-50%,-50%); width:min(100cqw,calc(100cqh * 15 / 7)); height:auto; aspect-ratio:15/7; }
-.moon-gesture { position:absolute; left:73%; top:63%; transform:translate(-50%,-50%); touch-action:none;
-  width:48px; height:48px; padding:0; border:2px solid #c1b49a; border-radius:50%; background:#1a211fe3;
-  color:#e3dac4; font:700 27px/1 system-ui; cursor:pointer; box-shadow:0 2px 5px #080a09aa; }
 
 
-.moon-gesture[data-ready=true] { background:#e7bf72; color:#201d17; border-color:#fff0c4; box-shadow:0 0 0 4px #cfa76563; }
-.moon-gesture:focus-visible { outline:2px dashed #fff5d9; outline-offset:4px; }
-.moon-screen[data-pass=lost] .moon-gesture { opacity:.55; }
 .moon-screen[data-phase=trail] > canvas { cursor:default; }
-@media(max-width:600px) { .moon-gesture { width:44px; height:44px; font-size:23px; } }
 
-.moon-sheet-edge, .moon-handle {
-  position:absolute; padding:0; border:0; background:transparent; appearance:none;
-  min-width:calc(44px / var(--stage-scale, 1)); min-height:calc(44px / var(--stage-scale, 1));
-  touch-action:none; -webkit-tap-highlight-color:transparent;
-}
-.moon-sheet-edge { top:71%; height:23%; transform:translateY(-50%); cursor:pointer; border-radius:16%; }
-.moon-handle { width:4.6%; aspect-ratio:1; transform:translate(-50%,-50%); cursor:grab; border-radius:50%; }
-.moon-handle:active { cursor:grabbing; }
-.moon-handle:focus-visible::after, .moon-sheet-edge:focus-visible::after {
-  position:absolute; content:''; inset:12%; outline:2px dashed #fff1c8; outline-offset:2px; border-radius:inherit;
-}
-#ui .moon-screen :is(.moon-handle,.moon-sheet-edge):focus { outline:none; }
 .moon-material { position:absolute; transform:translate(-50%,-50%); width:9%; height:18%; min-width:44px; min-height:44px; background:transparent; border:0; border-radius:35%; cursor:pointer; }
 .moon-material:focus-visible { outline:2px dashed #e9dbb8; }
 .moon-caption:empty { display:none; }
 .moon-evidence:empty { display:none; }
 .moon-screen[data-danger=true] .moon-evidence { color:#ffcc9a; border-left:3px solid #dd8252; }
-.moon-screen .moon-sheet-edge { transform:translate(-50%,-50%); }
 .moon-observe { position:absolute; transform:translate(-50%,-50%); background:transparent; border:0; min-width:44px; min-height:44px; width:15%; height:18%; border-radius:14%; cursor:zoom-in; }
 .moon-observe:focus-visible { outline:2px dashed #ffe7af; }
 .moon-door { position:absolute; transform:translate(-50%,-50%); min-width:calc(44px / var(--stage-scale, 1)); min-height:calc(44px / var(--stage-scale, 1)); width:5%; height:13%; background:transparent; border:0; border-radius:10%; cursor:pointer; }
@@ -110,9 +81,6 @@
   #ui .epic-field .moon-screen[data-phase=forest] { aspect-ratio:1.48; clip-path:inset(0 0 -34px); }
   .moon-screen[data-phase=forest] .moon-picture { width:auto; aspect-ratio:15/7; right:auto; }
   .moon-screen[data-phase=forest][data-route=track] .moon-picture { left:auto; right:0; }
-}
-@media (max-width:880px), (pointer:coarse) {
-  .moon-handle, .moon-sheet-edge { min-width:44px; min-height:44px; }
 }
 
 /* A single illustrated stage, with every gameplay prompt pinned inside the picture. */

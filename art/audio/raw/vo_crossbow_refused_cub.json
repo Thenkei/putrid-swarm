@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_refused_cub",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quietly, firm] Pas ce soir. Pas tant que le petit court.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:05.522Z",
+  "bytes": 41838,
+  "sha256": "4e06f2d7c319954514fd1a0d78d05e5461128b7cfbe8ba10124f5584093038d9"
+}

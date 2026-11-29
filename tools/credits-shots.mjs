@@ -56,7 +56,7 @@ await page.evaluate(
   ([lang, seen]) => {
     localStorage.setItem('putrid-swarm.lang', lang);
     localStorage.setItem('putrid-swarm.sound', 'off');
-    if (seen) localStorage.setItem('putrid-swarm.endings', JSON.stringify(['finale.rampage']));
+    if (seen) localStorage.setItem('putrid-swarm.endings', JSON.stringify(['finale.dawn']));
   },
   [LANG, process.env.PS_SEEN === '1'],
 );

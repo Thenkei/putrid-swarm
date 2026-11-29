@@ -2,15 +2,16 @@ import { discover } from './scene-evidence';
 import { chapterLook } from './chapter-look';
 // The end of a run: every run ends with the village in the garden.
 //
-// A house lost before the fifth night is brief: the control room door gives way. From the fifth night
-// on — and at the seventh dawn, when they do not leave — it goes out through the shed: a ride-on mower
-// with a blade on the front and two amplifier stacks on the back, and the keyboard played like a
-// guitar: a top-row key holds a chord, Space hits the strings. core/finale.ts holds the song, its chart
-// and what a strum is worth; nothing played here changes how it ends. What it was worth is handed to
-// the end screen, which is the last picture of this scene held still.
+// A lost house is brief, whichever night it fell: the control room door gives way. Only the seventh
+// dawn, when they do not leave, goes out through the shed: a ride-on mower with a blade on the front
+// and two amplifier stacks on the back, and the keyboard played like a guitar: a top-row key holds a
+// chord, Space hits the strings. core/finale.ts holds the song, its chart and what a strum is worth;
+// nothing played here changes how it ends. What it was worth is handed to the end screen, which is
+// the last picture of this scene held still.
 
-import { endingsOf, FINAL_CHORD, FINALE, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, finaleOf, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Jam, type JamMode, type Note, type Verdict } from '../core/finale';
+import { endingsOf, FINAL_CHORD, FINALE, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
 import { hasLeftArm } from '../core/orchard';
+import { fallenDeskArm, fallenDeskPicture, type Picture } from '../core/pictures';
 import { epicFlag } from '../core/epics';
 import { guestOf } from '../core/radio';
 import type { GameState } from '../core/types';
@@ -23,6 +24,7 @@ import { keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
+import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
 import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
 import { drawPlate } from './common';
@@ -31,7 +33,7 @@ import { goEnd } from './flow';
 import { PauseMenu } from './pause';
 
 type Stage = 'dawn' | 'fall' | 'devoured' | 'letter' | 'shed' | 'jam' | 'swarm';
-type JamCue = 'vo_finale_shed_dawn' | 'vo_finale_shed' | 'vo_finale_one_arm' | 'vo_finale_go';
+type JamCue = 'vo_finale_shed_dawn' | 'vo_finale_one_arm' | 'vo_finale_go';
 
 const SECONDS: Readonly<Record<Exclude<Stage, 'jam'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, letter: LETTER.end, shed: 9, swarm: 9 };
 /** The seventh dawn: the quiet picture, then the same picture with everyone in it. */
@@ -105,15 +107,22 @@ interface Pop {
 
 const CENTRE = { x: STAGE_W / 2, y: STAGE_H / 2 } as const;
 const popLife = (pop: Pop): number => (pop.big ? 1.4 : 0.7);
-/** The horde picture of each ending, and how dark it ends: the end screen takes it up from there. */
-export const SWARMED = { night: 'plate_finale_swarmed', dawn: 'plate_finale_swarmed_dawn', veil: 0.6, zoom: (t: number): number => 1.03 + t * 0.012 } as const;
+/** The horde picture the song ends on, and how dark it ends: the end screen takes it up from there. */
+export const SWARMED = { plate: 'plate_finale_swarmed_dawn', veil: 0.6, zoom: (t: number): number => 1.03 + t * 0.012 } as const;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class FinaleScene implements Scene {
   private readonly kind: FinaleKind;
   private readonly oneArmed: boolean;
+  /** Who comes through the door depends on the night: nobody who was still alive that day. */
+  private readonly deskPlate: Picture;
+  /** And whose sleeves reach in after them: the same rule, arm by arm. */
+  private readonly grabs: readonly { key: string; tip: { x: number; y: number }; lean: number; at: number }[];
   private readonly carriesLetter: boolean;
+  /** What the seventh dawn shows of la Maire, and of those Hugo helped: null and nobody when the house fell. */
+  private readonly mayor: MayorAtDawn | null;
+  private readonly helped: readonly Helped[];
   private stage: Stage = 'fall';
   private opening?: ReturnType<typeof chapterLook>;
   private time = 0;
@@ -176,7 +185,12 @@ export class FinaleScene implements Scene {
     // A run that is not over has no business here; it is shown the short way out.
     this.kind = finaleOf(state) ?? 'desk';
     this.oneArmed = !hasLeftArm(state);
-    this.carriesLetter = this.kind !== 'desk' && !options.encore && Boolean(epicFlag(state, 'readComplaint'));
+    const fellOn = fallenHouseOf(state).night;
+    this.deskPlate = fallenDeskPicture(fellOn);
+    this.grabs = GRABS.map((grab) => ({ ...grab, key: fallenDeskArm(grab.key, fellOn) }));
+    this.carriesLetter = this.kind === 'dawn' && !options.encore && Boolean(epicFlag(state, 'readComplaint'));
+    this.mayor = this.kind === 'dawn' ? mayorAtDawn(state) : null;
+    this.helped = this.kind === 'dawn' ? helpedOf(state) : [];
   }
 
   private get dawn(): boolean {
@@ -208,19 +222,16 @@ export class FinaleScene implements Scene {
     this.root.tabIndex = -1;
     this.pauseMenu = new PauseMenu(this.overlay, this.root);
     this.app.ui.append(this.root, this.overlay);
-    if (this.options.encore && this.kind !== 'desk') {
-      this.go('shed');
-      return;
-    }
     if (this.dawn) {
-      this.go('dawn');
+      prepareFinaleDawn();
+      this.go(this.options.encore ? 'shed' : 'dawn');
       return;
     }
     audio.play('breach');
     this.shake = 20;
     this.red = 0.8;
     this.after(0.5, () => audio.play('inside'));
-    this.after(0.7, () => say(this.kind === 'desk' ? 'vo_finale_desk' : 'vo_finale_no', { interrupt: true }));
+    this.after(0.7, () => say('vo_finale_desk', { interrupt: true }));
     this.skipNote();
   }
 
@@ -250,12 +261,15 @@ export class FinaleScene implements Scene {
         // The quiet that winning used to be: its picture, its music, its line. Then they are all there.
         audio.setMusic('won');
         this.after(0.9, () => say('vo_won', { interrupt: true }));
-        const card = (text: { title: string; sub: string }): HTMLElement => el('div', { class: 'finale-title dawn' }, [el('h1', { text: text.title }), el('p', { text: text.sub })]);
-        this.root.replaceChildren(card(s.finale.calm), el('div', { class: 'finale-skip', text: s.finale.skip }));
+        const card = (text: { title: string; sub: string }, when?: string, mayor?: string): HTMLElement =>
+          el('div', { class: 'finale-title dawn' }, [when ? el('p', { class: 'finale-when', text: when }) : null, el('h1', { text: text.title }), el('p', { text: text.sub }), mayor ? el('p', { class: 'finale-mayor', text: mayor }) : null]);
+        // The day and the hour of the complaint in the registered letter, before anyone is in the picture.
+        // Her ending is said here, nothing being reported after her night: stopped, over the lectern in the grass; standing, once she is seen.
+        this.root.replaceChildren(card(s.finale.calm, s.finale.calm.when, this.mayor === 'stopped' ? s.neighbor.mayor.defeated : undefined), el('div', { class: 'finale-skip', text: s.finale.skip }));
         this.after(DAWN.reveal, () => {
           audio.setMusic('none');
           audio.play('groan');
-          this.root.replaceChildren(card(s.finale.still), el('div', { class: 'finale-skip', text: s.finale.skip }));
+          this.root.replaceChildren(card(s.finale.still, undefined, this.mayor === 'standing' ? s.finale.mayorStanding : undefined), el('div', { class: 'finale-skip', text: s.finale.skip }));
         });
         this.after(DAWN.reveal + 0.9, () => audio.play('groan', 0.7));
         this.after(DAWN.line, () => say('vo_finale_dawn', { interrupt: true }));
@@ -291,7 +305,9 @@ export class FinaleScene implements Scene {
         audio.setMusic('none');
         if (!this.carriesLetter) audio.play('shed_door');
         this.shake = 10;
-        this.after(0.9, () => this.speakCue(this.dawn ? 'vo_finale_shed_dawn' : 'vo_finale_shed'));
+        // The camper who turned in there overnight: his one knock from inside, before Hugo says a word.
+        if (this.app.state && guestOf(this.app.state) === 'turned') this.after(0.35, () => audio.play('camper_inside_knock'));
+        this.after(0.9, () => this.speakCue('vo_finale_shed_dawn'));
         this.after(1.6, () => audio.play('amp_on'));
         if (!this.carriesLetter) this.after(3.4, () => audio.play('mower_start'));
         if (this.oneArmed) this.after(3.6, () => this.speakCue('vo_finale_one_arm'));
@@ -324,6 +340,10 @@ export class FinaleScene implements Scene {
         break;
       case 'jam':
         this.startJam();
+        if (this.app.state && songStarted(this.app.state) !== this.app.state) {
+          this.app.state = songStarted(this.app.state);
+          this.app.save();
+        }
         break;
       case 'swarm': {
         hush();
@@ -331,7 +351,7 @@ export class FinaleScene implements Scene {
         audio.play('amp_die');
         audio.play('horde');
         this.shake = 14;
-        const last = this.dawn ? 'vo_finale_end_dawn' : 'vo_finale_end';
+        const last = 'vo_finale_end_dawn';
         this.after(1.8, () => say(last, { subtitle: false }));
         this.after(4.2, () => audio.play('devour', 0.7));
         this.keepSong();
@@ -407,7 +427,7 @@ export class FinaleScene implements Scene {
         this.go(this.carriesLetter ? 'letter' : 'shed');
         break;
       case 'fall':
-        this.go(this.kind === 'desk' ? 'devoured' : this.carriesLetter ? 'letter' : 'shed');
+        this.go('devoured');
         break;
       case 'letter':
         if (this.stageTime < LETTER.turn) audio.play('mower_start');
@@ -705,10 +725,21 @@ export class FinaleScene implements Scene {
       });
       return;
     }
-    this.pauseMenu.open(() => this.resume(), () => {
-      this.left = true;
-      goEnd(this.app);
-    }, auto, S().finale.leaveSong);
+    this.pauseMenu.open(() => this.resume(), () => this.leave(), auto, S().finale.leaveSong);
+  }
+
+  /** Out through the pause menu. The run is over all the same: the end screen gets what was reached. */
+  private leave(): void {
+    const stage = this.stage as LeftStage;
+    if (keptOnLeaving(stage).song) this.keepSong();
+    else this.ending = { firstTime: this.remember() };
+    // The end text, even reopened later, must know whether the song was ever played.
+    if (this.app.state && leftBeforeSong(this.app.state, stage, Boolean(this.options.encore)) !== this.app.state) {
+      this.app.state = leftBeforeSong(this.app.state, stage, Boolean(this.options.encore));
+      this.app.save();
+    }
+    this.left = true;
+    goEnd(this.app, this.ending);
   }
 
   private speakCue(id: JamCue): void {
@@ -846,8 +877,7 @@ export class FinaleScene implements Scene {
       ctx.drawImage(art.img, 0, 0, width, height);
       ctx.restore();
     }
-    if (this.dawn) this.daybreak(ctx, 0.75);
-    else this.veil(ctx, '#06070d', 0.22);
+    this.daybreak(ctx, 0.75);
 
     // Headlights.
     const cone = ctx.createLinearGradient(BLADE_X - 60, 0, BLADE_X + 620, 0);
@@ -1022,9 +1052,14 @@ export class FinaleScene implements Scene {
         // The same garden twice: empty, then — without a cut — full.
         const zoom = 1.02 + t * 0.008;
         const full = clamp01((t - DAWN.reveal) / DAWN.dissolve);
+        const there = full * full * (3 - 2 * full);
         smeared(() => {
-          drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
-          if (full > 0) drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: full * full * (3 - 2 * full) });
+          const quiet = drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
+          const plate = (full > 0 ? drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: there }) : null) ?? quiet;
+          if (!plate) return;
+          // Both paintings have her lectern on its side: not when she is still standing at it.
+          if (this.mayor === 'standing') clearLectern(ctx, plate, 1 - there);
+          drawDawnCrowd(ctx, plate, this.mayor, this.helped, there);
         });
         break;
       }
@@ -1034,9 +1069,9 @@ export class FinaleScene implements Scene {
         break;
       case 'devoured': {
         // Turned round in the chair, and they are already at arm's length.
-        smeared(() => drawPlate(ctx, 'plate_finale_desk', { zoom: 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
+        smeared(() => drawPlate(ctx, this.deskPlate, { zoom: 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
         this.atmo.drawFront(ctx);
-        for (const grab of GRABS) {
+        for (const grab of this.grabs) {
           const since = t - grab.at;
           if (since <= 0) continue;
           // In fast, then closer and closer.
@@ -1048,12 +1083,15 @@ export class FinaleScene implements Scene {
       }
       case 'letter':
         if (!drawFinaleLetter(ctx, t)) drawPlate(ctx, 'plate_finale_shed');
-        if (this.dawn) this.daybreak(ctx, .22);
+        this.daybreak(ctx, .22);
         break;
       case 'shed': {
         const start = this.carriesLetter ? 1 : clamp01((t - 3.5) / 0.6);
-        smeared(() => drawPlate(ctx, 'plate_finale_shed', { zoom: 1.2 - Math.min(1, t / 5) * 0.16, focusX: 0.55, focusY: 0.55 }));
-        if (this.dawn) this.daybreak(ctx, 0.6);
+        smeared(() => {
+          const plate = drawPlate(ctx, 'plate_finale_shed', { zoom: 1.2 - Math.min(1, t / 5) * 0.16, focusX: 0.55, focusY: 0.55 });
+          if (plate && this.helped.includes('neighbour')) drawWatchingWindow(ctx, plate);
+        });
+        this.daybreak(ctx, 0.6);
         // The headlights come up with the engine.
         if (start > 0) this.veil(ctx, '#ffdf9a', start * (0.1 + Math.sin(this.time * 38) * 0.03));
         this.atmo.drawFront(ctx);
@@ -1070,7 +1108,7 @@ export class FinaleScene implements Scene {
         this.drawJam(ctx);
         break;
       case 'swarm':
-        drawPlate(ctx, this.dawn ? SWARMED.dawn : SWARMED.night, { zoom: SWARMED.zoom(t), focusY: 0.5, oneArmed: this.oneArmed });
+        drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(t), focusY: 0.5, oneArmed: this.oneArmed });
         this.atmo.drawFront(ctx);
         break;
     }

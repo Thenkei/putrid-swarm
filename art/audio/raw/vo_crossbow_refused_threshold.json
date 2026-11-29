@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_refused_threshold",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, quietly] Ils sont sur le seuil.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:05.404Z",
+  "bytes": 25538,
+  "sha256": "9093cb97f2a47e60fdc0a92f403c5d916c93392d69ed404ee36604c00762d42f"
+}

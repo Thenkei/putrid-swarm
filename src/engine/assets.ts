@@ -10,6 +10,9 @@ export interface Sprite {
   /** Ground contact in normalized image coordinates, measured from the top left. */
   readonly footX?: number;
   readonly footY?: number;
+  /** A picture laid over a plate: where its top left corner goes, in pixels of that plate. */
+  readonly x?: number;
+  readonly y?: number;
 }
 
 interface ManifestEntry {
@@ -18,6 +21,8 @@ interface ManifestEntry {
   readonly h: number;
   readonly footX?: number;
   readonly footY?: number;
+  readonly x?: number;
+  readonly y?: number;
 }
 
 const sprites = new Map<string, Sprite>();
@@ -59,7 +64,7 @@ export async function loadAssets(onProgress: (done: number, total: number) => vo
     await Promise.all(batch.map(async ([key, entry]) => {
       try {
         const img = await loadImage(BASE + entry.file);
-        sprites.set(key, { img, w: entry.w, h: entry.h, footX: entry.footX ?? 0.5, footY: entry.footY ?? 1 });
+        sprites.set(key, { img, w: entry.w, h: entry.h, footX: entry.footX ?? 0.5, footY: entry.footY ?? 1, ...(entry.x !== undefined && { x: entry.x, y: entry.y ?? 0 }) });
       } catch (error) {
         failed.push(key);
         console.warn(`[assets] ${key}`, error);

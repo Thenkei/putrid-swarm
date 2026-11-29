@@ -45,9 +45,9 @@ const day = (c: Call, standing: GameState['people'], ending: Ending, answer: Ans
   if (!settled.ok) throw new Error('could not settle');
   return settled.value;
 };
-/** The last evening with nothing left standing: the house falls within seconds, the mower comes out. */
-const door = { hp: 1, level: 0 } as const;
-const doomed = (state: GameState): GameState => ({ ...state, hoursLeft: 0, yard: { ...state.yard, devices: [], houseHp: 4, barricades: { portail: door, grange: door, arriere: door, verger: door } } });
+/** The last evening with a house that cannot fall: the night is held whatever happens, and the mower comes out at the seventh dawn. */
+const door = { hp: 100000, level: 1 } as const;
+const held = (state: GameState): GameState => ({ ...state, hoursLeft: 0, yard: { ...state.yard, houseHp: 100000, barricades: { portail: door, grange: door, arriere: door, verger: door } } });
 const shedDay = day(call('camper_owes', true), people(null, 'owes'), 'bargained', 'shed');
 const lostLast: GameState = { ...day(call('camper_owes', false), people(null, 'owes'), 'trusted', 'shelter'), phase: 'lost', lastNight: { ...report, night: LAST_NIGHT, survived: false } };
 
@@ -65,7 +65,7 @@ console.log(
     dayAlly: serialize(day(call('camper_owes', true), people(null, 'owes'), 'trusted', 'shelter')),
     eveningAlly: serialize({ ...day(call('camper_owes', true), people(null, 'owes'), 'trusted', 'shelter'), hoursLeft: 0 }),
     dayGuest: serialize(shedDay),
-    doomedGuest: serialize(doomed(shedDay)),
+    heldGuest: serialize(held(shedDay)),
     endHeld: serialize(lostLast),
   }),
 );

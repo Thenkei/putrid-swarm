@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_almost_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, low] Elles se touchent presque.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:34.463Z",
+  "bytes": 33061,
+  "sha256": "c8cd88faeee6c3daf0cb0800e54120554f7f6f055a2ecbc1a4bcb1dc6eaf18d1"
+}

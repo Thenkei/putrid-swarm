@@ -2,17 +2,20 @@ import type { GardenEscort } from '../core/garden-escort';
 import { lightPool, patrolCel } from './epic-night-light';
 import { drawGardenGesture, gardenLaundry, paintGardenPlate, sheetContact, signalWindow, windowIsRight } from './garden-scenery';
 import { applyCctv, calmMotion, drawRetune } from './lighting';
+import { celPlace, NEIGHBOUR_CELS, palmReach, poseReach } from './neighbour-cels';
 import neighbourArt from './epic-neighbour.webp';
 
 const WIDTH = 900;
 const HEIGHT = 390;
 const TRACK = 295;
 const PICTURE = { x: 0, y: 16, w: WIDTH, h: 328 };
+// The chevron that follows him floats this far above whatever is highest in his pose.
+const MARKER_GAP = 5;
 let neighbourSheet: HTMLImageElement | undefined;
 const escortPose = new WeakMap<GardenEscort, { walking: boolean; garden: number; changed: number }>();
 const walkFrames = [0, 1, 2, 1] as const;
 
-/** All six painted poses share the same scale, but the kneeling boots sit higher in the sheet. */
+/** All six painted poses are baked onto one anchor and one boot row, so only the cel changes from pose to pose. */
 function paintedNeighbour(ctx: CanvasRenderingContext2D, x: number, game: GardenEscort, still: boolean, lifting: boolean, acknowledging: boolean): number | null {
   if (!neighbourSheet) {
     neighbourSheet = new Image();
@@ -32,20 +35,18 @@ function paintedNeighbour(ctx: CanvasRenderingContext2D, x: number, game: Garden
   const settling = !still && game.time - pose.changed < .16;
   const walk = still ? 1 : walkFrames[Math.floor(game.position * 2.7) % walkFrames.length]!;
   const frame = settling ? 3 : game.walking ? walk : game.watched || game.alert > .12 ? 5 : 4;
-  const anchorX = [131, 115, 123, 127, 110, 112][frame]!;
-  const anchorY = frame < 3 ? 254 : 236;
-  const scale = .335;
   const sway = game.walking && !still ? Math.sin(game.position * 8) * .8 : 0;
   lightPool(ctx, x, TRACK + 1, game.walking ? 22 : 24, 5, '#0a1316cf');
   lightPool(ctx, x, TRACK - (game.walking ? 45 : 28), 33, 34, '#e0d1a42b');
   const looking = !game.walking && !game.watched && !settling;
   const gesture = acknowledging ? 1 : lifting ? 2 : looking ? 0 : -1;
   if (gesture >= 0 && drawGardenGesture(ctx, gesture, x, TRACK, windowIsRight(game.garden, x), still ? 0 : game.position * 4.25)) {
-    return TRACK - (gesture === 2 ? 87 : 75);
+    return TRACK - poseReach('gestures', gesture) - MARKER_GAP;
   }
-  ctx.drawImage(neighbourSheet, frame % 3 * 256, Math.floor(frame / 3) * 256, 256, 256,
-    x - anchorX * scale, TRACK - anchorY * scale + sway, 256 * scale, 256 * scale);
-  return TRACK - (settling ? 74 : game.walking ? 89 : 66);
+  const { cel } = NEIGHBOUR_CELS;
+  const place = celPlace(x, TRACK + sway);
+  ctx.drawImage(neighbourSheet, frame % 3 * cel, Math.floor(frame / 3) * cel, cel, cel, place.x, place.y, place.size, place.size);
+  return TRACK - poseReach('walk', frame) - MARKER_GAP;
 }
 
 function line(ctx: CanvasRenderingContext2D, points: number[], color: string, width: number) {
@@ -73,12 +74,13 @@ function neighbour(ctx: CanvasRenderingContext2D, x: number, walking: boolean, t
   }
   ctx.translate(walking?0:3,crouch*.78);
   ctx.rotate(walking?-.04:.12);
-  const coat=ctx.createLinearGradient(-8,0,10,0);coat.addColorStop(0,'#a47437');coat.addColorStop(.35,'#dab05f');coat.addColorStop(1,'#af843f');
-  ctx.fillStyle=coat;ctx.strokeStyle='#5c553b';ctx.lineWidth=1;
+  // Off-white with grey folds, as on the painted sheet: Hugo is the one in yellow.
+  const jacket=ctx.createLinearGradient(-8,0,10,0);jacket.addColorStop(0,'#8e949b');jacket.addColorStop(.35,'#e1e2df');jacket.addColorStop(1,'#a1a6ac');
+  ctx.fillStyle=jacket;ctx.strokeStyle='#4b4f53';ctx.lineWidth=1;
   const body=new Path2D('M-7 -18 Q-7 -28 -2 -35 Q1 -40 8 -36 L10 -30 6 -20 5 -15 Q-2 -14 -9 -16 Z');
   ctx.fill(body);ctx.stroke(body);
-  line(ctx,[-4,-32,-6,-25,-8,-21],'#e6c775',1);
-  line(ctx,[4,-32,2+swing*.6,-24,7+swing,-22],'#9b733a',5.4);
+  line(ctx,[-4,-32,-6,-25,-8,-21],'#f3f2ec',1);
+  line(ctx,[4,-32,2+swing*.6,-24,7+swing,-22],'#a9adb2',5.4);
   line(ctx,[7+swing,-22,10+swing,-22.5],'#bba184',2.8);
   ctx.fillStyle='#dac6a4';ctx.fill(new Path2D('M3 -38 Q2 -45 9 -45 Q14 -45 14 -41 L16 -39 14 -37 12 -34 7 -35 Z'));
   ctx.fillStyle='#5a4d42';ctx.fill(new Path2D('M2 -41 Q0 -49 9 -49 Q14 -49 14 -45 L18 -43 14 -42 8 -44 4 -40 Z'));
@@ -103,11 +105,12 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   const pushOff = game.lamp && game.advance ? Math.max(0, Math.min(1, (elapsed - .13) / .15)) : 1;
   const cx = x(pushOff === 1 ? game.position : game.signalPosition + (game.position - game.signalPosition) * pushOff);
   const coverDepth = Math.max(0, Math.min(1, game.position - shelter[0], shelter[1] - game.position));
-  const handX = cx + 39;
+  const palm = palmReach();
+  const handX = cx + palm.ahead;
   const acknowledging = game.advance && (game.lamp ? elapsed < .23 : elapsed >= .10 && elapsed < .40);
   const lifting = !acknowledging && game.garden === 1 && game.walking && sheetContact(handX) > 0;
   if (game.advance) signalWindow(ctx, game.garden, game.lamp);
-  gardenLaundry(ctx, game.garden, handX, TRACK - coverDepth * 16 - 81, lifting, time);
+  gardenLaundry(ctx, game.garden, handX, TRACK - coverDepth * 16 - palm.above, lifting, time);
   // Match the cool exposure of the main yard cameras before drawing lit subjects.
   ctx.fillStyle = 'rgba(12, 27, 40, .22)';
   ctx.fillRect(0, 16, WIDTH, 328);
@@ -169,7 +172,7 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   line(ctx, [cx - 4, marker, cx, marker + 3, cx + 4, marker], '#21251f', 4);
   line(ctx, [cx - 4, marker, cx, marker + 3, cx + 4, marker], '#f0d898', 2);
   if (game.alert > .035) {
-    // Keep the buildup close to the coat so an operator watching the feet can still react.
+    // Keep the buildup close to the jacket so an operator watching the feet can still react.
     const left = cx - 15, y = marker - 7;
     ctx.fillStyle = '#161a18';
     ctx.fillRect(left - 1, y - 1, 32, 5);

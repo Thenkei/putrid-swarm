@@ -2,21 +2,22 @@
 
 import { epicFlag, mopedCargo } from '../core/epics';
 import { hasLeftArm } from '../core/orchard';
+import type { Picture } from '../core/pictures';
 import type { Cost, GameState, Inventory, ResourceId } from '../core/types';
 import { RESOURCE_IDS } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { assetUrl, sprite, type Sprite } from '../engine/assets';
 import type { Sfx } from '../engine/audio';
 import { sayAny } from '../engine/voice';
 import { el } from '../engine/dom';
 import { S, isSingular } from '../engine/i18n';
+import './shells.css';
 
 // ───────────────────────────── The protagonist as he is ─────────────────────────────
 
 /** Pictures the protagonist is in that have a twin with his left sleeve empty and knotted, `<key>_one_arm`. */
 const ONE_ARMED_TWINS: ReadonlySet<string> = new Set([
   'plate_control_room',
-  'plate_morning',
   'plate_loc_garage',
   'plate_town',
   'plate_trunk',
@@ -39,12 +40,44 @@ export function heroArt(key: string, armless: boolean): string {
   return sprite(twin) ? twin : key;
 }
 
+/** Paintings flattened with their layers, by what is in them. A scene shows one at a time, so only the last few are kept. */
+const flattened = new Map<string, HTMLCanvasElement>();
+const FLATTENED_KEPT = 3;
+
+/**
+ * A painting with its layers laid over it, as one image of the painting's own size, or undefined while the
+ * painting is not loaded. A layer that is missing is left out: the picture then shows less, never something else.
+ */
+export function pictureArt(picture: Picture): { readonly img: CanvasImageSource; readonly w: number; readonly h: number } | undefined {
+  const plate = sprite(picture.plate);
+  if (!plate) return undefined;
+  const layers = picture.over.map((key) => sprite(key)).filter((layer): layer is Sprite => layer !== undefined);
+  if (!layers.length) return plate;
+  const id = [picture.plate, ...picture.over].join('+');
+  let canvas = layers.length === picture.over.length ? flattened.get(id) : undefined;
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.width = plate.w; canvas.height = plate.h;
+    const flat = canvas.getContext('2d');
+    if (!flat) return plate;
+    flat.drawImage(plate.img, 0, 0, plate.w, plate.h);
+    for (const layer of layers) flat.drawImage(layer.img, layer.x ?? 0, layer.y ?? 0, layer.w, layer.h);
+    // Only a picture with all its layers is kept: one still loading is flattened again next time.
+    if (layers.length === picture.over.length) {
+      flattened.set(id, canvas);
+      if (flattened.size > FLATTENED_KEPT) flattened.delete(flattened.keys().next().value as string);
+    }
+  }
+  return { img: canvas, w: plate.w, h: plate.h };
+}
+
 /**
  * Draws a plate so it covers the stage, with an optional slow push-in. `focusY` picks the vertical crop (0 top … 1 bottom).
  * `oneArmed` shows the protagonist as he is once the orchard has taken his arm, in the pictures he is in.
+ * A painting with layers (core/pictures.ts) is drawn as one picture, so a fade fades all of it together.
  */
-export function drawPlate(ctx: CanvasRenderingContext2D, key: string, options: { zoom?: number; focusX?: number; focusY?: number; alpha?: number; oneArmed?: boolean } = {}) {
-  const art = sprite(heroArt(key, options.oneArmed ?? false));
+export function drawPlate(ctx: CanvasRenderingContext2D, key: string | Picture, options: { zoom?: number; focusX?: number; focusY?: number; alpha?: number; oneArmed?: boolean } = {}) {
+  const art = typeof key === 'string' ? sprite(heroArt(key, options.oneArmed ?? false)) : pictureArt(key);
   if (!art) {
     ctx.fillStyle = '#1b1610';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
@@ -114,11 +147,31 @@ export function costLine(cost: Cost, inventory?: Inventory, prefix = ''): HTMLEl
   return el('span', { class: 'cost' }, chips.length > 0 ? chips : [el('span', { class: 'muted', text: S().day.nothing })]);
 }
 
-export function inventoryBar(inventory: Inventory): HTMLElement {
+// Two shotgun shells drawn in ink, red hull and brass head: there is no painted icon for them.
+const SHELL_ICON = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36">' +
+  '<g stroke="#20140c" stroke-width="1.6" stroke-linejoin="round">' +
+  '<g transform="rotate(-14 13 18)"><rect x="8" y="3" width="11" height="20" rx="2.2" fill="#a3362a"/><path d="M10.5 5v15" stroke="#d8755f" stroke-width="1.4"/>' +
+  '<rect x="7.4" y="22" width="12.2" height="8" rx="1" fill="#c79a45"/><rect x="6.6" y="29.2" width="13.8" height="3" rx="1" fill="#a87a30"/></g>' +
+  '<g transform="rotate(9 27 19)"><rect x="21.5" y="4" width="11" height="20" rx="2.2" fill="#8f2d24"/><path d="M24 6v15" stroke="#cf6b55" stroke-width="1.4"/>' +
+  '<rect x="20.9" y="23" width="12.2" height="8" rx="1" fill="#c79a45"/><rect x="20.1" y="30.2" width="13.8" height="3" rx="1" fill="#a87a30"/></g>' +
+  '</g></svg>',
+)}`;
+
+/** The shells as a chip, beside the resources wherever the stock is counted. */
+export function shellChip(amount: number | string, extraClass = ''): HTMLElement {
+  const icon = new Image();
+  icon.src = SHELL_ICON;
+  icon.alt = S().shells.name;
+  return el('span', { class: `res shells ${extraClass}`.trim(), title: S().shells.name }, [icon, String(amount)]);
+}
+
+/** The stock as chips; with `shells`, the shotgun's count closes the row. */
+export function inventoryBar(inventory: Inventory, shells?: number): HTMLElement {
   return el(
     'span',
     { class: 'cost' },
-    RESOURCE_IDS.map((id) => resourceChip(id, inventory[id])),
+    [...RESOURCE_IDS.map((id) => resourceChip(id, inventory[id])), shells === undefined ? null : shellChip(shells)],
   );
 }
 
@@ -128,7 +181,7 @@ export function returnCargoBar(state: GameState): HTMLElement | null {
   const s = S();
   return el('div', { class: 'cargo-stock' }, [
     el('span', { class: 'muted', text: withMoped ? s.encounter.arrival.withMoped : s.loc.trunk }),
-    inventoryBar(withMoped ? mopedCargo(state.outing.trunk).kept : state.outing.trunk),
+    inventoryBar(withMoped ? mopedCargo(state.outing.trunk).kept : state.outing.trunk, state.outing.shells || undefined),
   ]);
 }
 

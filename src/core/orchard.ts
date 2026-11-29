@@ -44,6 +44,8 @@ export const ORCHARD = {
 
   /** Daylight lost on the day itself, lying in the grass. */
   faintHours: 3,
+  /** The walk to the pole and the splice, when nothing worse happened: the scene is dated ten past seven. */
+  sparedHours: 0.25,
   /** Daylight lost every morning afterwards: a dressing takes two hands, and there is one. */
   dressingHours: 1.5,
 } as const;
@@ -70,6 +72,14 @@ export const daylight = (state: Pick<GameState, 'orchard'>): number => (hasLeftA
 
 /** How the night's desk is worked: with one hand, once the orchard has taken the other. Null is two hands. */
 export const deskFor = (state: Pick<GameState, 'orchard'>): OneHand | null => (hasLeftArm(state) ? null : ONE_HAND);
+
+const HAND_COACHED = 'hand:coached';
+
+/** Whether the one-handed desk has been explained in this run. A save from before this was kept reads as not yet. */
+export const handCoached = (state: Pick<GameState, 'flags'>): boolean => state.flags[HAND_COACHED] === 1;
+
+/** The run with that explanation given: it is kept with the save, so every run that loses the arm gets it once. */
+export const withHandCoached = (state: GameState): GameState => (handCoached(state) ? state : { ...state, flags: { ...state.flags, [HAND_COACHED]: 1 } });
 
 // ───────────────────────────── The scene ─────────────────────────────
 

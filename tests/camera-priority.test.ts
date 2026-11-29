@@ -5,7 +5,7 @@ import type { SectorId } from '../src/core/types';
 type Camera = Parameters<typeof cameraPriority>[0][number];
 
 function camera(sector: SectorId, status: Partial<Omit<Camera, 'sector' | 'threat'>> = {}, threat: Partial<Camera['threat']> = {}): Camera {
-  return { sector, doorRatio: 1, dark: false, cue: false, ...status, threat: { count: 0, atDoor: 0, boss: null, breached: false, ...threat } };
+  return { sector, doorRatio: 1, dark: false, cue: false, ...status, threat: { count: 0, atDoor: 0, boss: null, bossAtDoor: false, breached: false, ...threat } };
 }
 
 describe('night camera priority', () => {

@@ -3,6 +3,7 @@ import windowUrl from './garden-window.webp';
 import gestureUrl from './garden-neighbour-gestures.webp';
 import laundryUrl from './garden-striped-sheet.webp';
 import { sprite } from '../engine/assets';
+import { NEIGHBOUR_CELS } from './neighbour-cels';
 
 let cameras: HTMLImageElement | undefined;
 let kitchen: HTMLImageElement | undefined;
@@ -52,30 +53,31 @@ export function signalWindow(ctx: CanvasRenderingContext2D, garden: number, lamp
 
 export function drawGardenGesture(ctx: CanvasRenderingContext2D, frame: number, feetX: number, feetY: number, faceWindowRight: boolean, stride: number) {
   if (!gestures?.complete || !gestures.naturalWidth) return false;
-  const anchor = [113, 97, 119][frame]!;
+  const { cel, anchor, feet, scale } = NEIGHBOUR_CELS;
   ctx.save();
   ctx.translate(feetX, feetY);
+  // He stands on the anchor column, so turning him to the other window leaves his boots where they were.
   if (faceWindowRight && frame !== 2) ctx.scale(-1, 1);
-  const scale = .335;
   ctx.scale(scale, scale);
-  ctx.translate(-anchor, -250);
+  ctx.translate(-anchor, -feet);
   if (frame !== 2 || stride === 0) {
-    ctx.drawImage(gestures, frame * 256, 0, 256, 256, 0, 0, 256, 256);
+    ctx.drawImage(gestures, frame * cel, 0, cel, cel, 0, 0, cel, cel);
   } else {
-    // His palm stays on the hem while his boots take turns clearing the path.
-    // At row 179 the coat ends and there is clear air between the two trouser legs.
-    const knee = 179, shin = 250 - knee;
+    // His palm stays on the hem while his boots take turns clearing the path. Each leg swings about the
+    // measured row under the crotch, either side of the column of clear air between the two trouser legs.
+    const [gap, knee] = NEIGHBOUR_CELS.gestures.split as [number, number];
+    const shin = feet - knee;
     for (const side of [-1, 1]) {
-      const left = side < 0 ? 0 : 106, width = side < 0 ? 106 : 150;
+      const left = side < 0 ? 0 : gap, width = side < 0 ? gap : cel - gap;
       const shift = 22 * Math.sin(stride) * side;
       const lift = -6 * Math.max(0, Math.cos(stride) * side);
       ctx.save();
       ctx.translate(0, knee);
       ctx.transform(1, 0, shift / shin, 1 + lift / shin, 0, 0);
-      ctx.drawImage(gestures, 512 + left, knee, width, 256 - knee, left, 0, width, 256 - knee);
+      ctx.drawImage(gestures, 2 * cel + left, knee, width, cel - knee, left, 0, width, cel - knee);
       ctx.restore();
     }
-    ctx.drawImage(gestures, 512, 0, 256, knee + 1, 0, 0, 256, knee + 1);
+    ctx.drawImage(gestures, 2 * cel, 0, cel, knee + 1, 0, 0, cel, knee + 1);
   }
   ctx.restore();
   return true;

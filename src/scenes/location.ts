@@ -5,9 +5,12 @@ import { drawEpicFind, epicFind } from './epic-finds';
 
 import { epicObject } from './epic-day';
 import { loadedGarageBoot } from './garage-boot';
-import { type GarageFind, garageFinds, parkedGarageMoped, searchGarageKeys } from './garage-keys';
+import { garageEmptyPlace } from './garage-empty-place';
+import { closedGarageDrawer, type GarageFind, garageFinds, parkedGarageMoped, pullGarageDrawer, searchGarageKeys } from './garage-keys';
+import { canOpenGarageDrawer, garageDrawerOpen } from '../core/garage-drawer';
 import { MOPED_UNLOCK_DAY } from '../core/garage-ignition';
-import { epicFlag } from '../core/epics';
+import { epicFlag, markEpic } from '../core/epics';
+import { familyAtGrocery } from '../core/moon-family';
 import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
@@ -15,33 +18,48 @@ import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS,
 import { gradeFinish, type Finish } from '../core/finish';
 import { clockLabel, concealableSpots, concealSpot, leaveLocation, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
+import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
+import { mechanicInvoice, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
+import { chiefGreeting, mailDayNote, mowerGoneNote, mowerReturnLine, neighborDay, type NeighborNote } from '../core/neighbor-day';
 import { spotRng, type Puzzle } from '../core/scavenge';
 import { puzzleLevel } from '../core/difficulty';
+import { locationPlate, spotAt } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
 import { makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
-import type { Cost, Dispute, GameState, LocationId } from '../core/types';
+import type { Cost, Dispute, GameState, LocationId, NeighborId } from '../core/types';
 import { RESOURCE_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel } from '../engine/i18n';
+import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
-import { heroArt, costLine, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar } from './common';
+import { heroArt, costLine, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
+import { shellsOf } from '../core/shells';
 import { EncounterPanel, memoryLine, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
-import { hasCrossbow } from '../core/crossbow';
+import { caseOpened, hasCrossbow } from '../core/crossbow';
+import { caseAnswersLeft, crossbowChip, recordCaseAnswer, recordSealMissed, sealNumber } from '../core/crossbow-search';
 import { hasDetector } from '../core/dead-channel';
 import { hasSiren } from '../core/siren';
-import { shouldStopAtDusk } from '../core/crossbow-road';
+import { openRack, openRegister, policeProps, receiptPaper } from './seal-rack';
 
 const SEARCH_DUST_SECONDS = 0.78;
 
 const LOOTING_GRUMBLES = ['vo_looted_again', 'vo_looted_again_2', 'vo_looted_again_3'] as const;
+
+/** The note under a neighbour's first line: the usual one, or the one of the day of his night. */
+function neighborNote(id: NeighborId, note: NeighborNote, day?: number): string {
+  const lines = S().neighbor[id];
+  if (note === 'lastDay') return lines.lastDayNote;
+  // The mail carrier has a line of her own on each day before her last.
+  const own = id === 'mail' && day !== undefined ? mailDayNote(day) : null;
+  return own ? S().neighbor.mail.dayNote[own] : lines.firstNote;
+}
 
 export class LocationScene implements Scene {
   private hud!: HTMLElement;
@@ -49,6 +67,10 @@ export class LocationScene implements Scene {
   private panel!: EncounterPanel;
   private puzzle: ScavengePanel | null = null;
   private mechanicVisit: MechanicVisit | null = null;
+  /** Gérard was at his bench the last time this visit looked. */
+  private mechanicIn = false;
+  /** The tow truck left during this visit: the place says so until Hugo drives off. */
+  private towTruckLeft = false;
   private chiefStation: ChiefStation | null = null;
   private concealing = false;
   private readonly roomLife: ShopLife;
@@ -97,12 +119,50 @@ export class LocationScene implements Scene {
       // Before anything is engaged, the rest of the place can be searched first.
       later: () => this.refresh(),
     });
+    this.mechanicIn = this.id === 'garage' && mechanicAtBench(this.state);
     this.refresh();
     const lootNotice = this.state.outing?.lootNotice;
     if (lootNotice) void this.reactToLooting(lootNotice);
+    const settle = (): void => {
+      if (this.dispute) this.panel.show();
+      else this.checkEscort();
+    };
     if (this.meeting) this.showMeeting(this.meeting);
-    else if (this.dispute) this.panel.show();
-    else this.checkEscort();
+    else if (familyAtGrocery(this.state, this.id)) this.showFamily(settle);
+    else settle();
+  }
+
+  /** Three people crossed on the grocery's doorstep, once: a card, no word from them, no daylight lost. */
+  private showFamily(then: () => void): void {
+    this.app.state = markEpic(this.state, 'familySeen', this.state.day);
+    this.app.save();
+    const portrait = el('img', { class: 'portrait' });
+    const url = assetUrl('por_family');
+    if (url) portrait.src = url;
+    const modal = el('div', { class: 'modal' }, [
+      el('div', { class: 'card dialogue' }, [
+        portrait,
+        el('div', { class: 'body' }, [
+          el('h2', { text: line('Devant l’épicerie', 'Outside the grocery') }),
+          el('p', { text: line('Un couple sort de l’épicerie, un petit entre eux. Lui porte un cageot de conserves, elle un filet de pommes de terre. Le petit a une mèche claire sur le front.',
+            'A couple comes out of the grocery, a little boy between them. He carries a crate of tins, she a net of potatoes. The boy has a pale lock on his forehead.') }),
+          el('p', { class: 'note', text: line('Ils vous saluent du menton, sans un mot, et repartent à vélo, le petit au milieu.',
+            'They nod to you without a word and ride off on their bicycles, the boy in the middle.') }),
+          el('div', { class: 'actions' }, [
+            el('button', {
+              class: 'btn btn-primary',
+              text: 'OK',
+              onClick: () => {
+                audio.play('click');
+                modal.remove();
+                then();
+              },
+            }),
+          ]),
+        ]),
+      ]),
+    ]);
+    this.overlay.append(modal);
   }
 
   private async reactToLooting(notice: number): Promise<void> {
@@ -117,7 +177,26 @@ export class LocationScene implements Scene {
     this.app.save();
   }
 
+  /** A search or a cover has just taken the clock past the tow truck's hour: said once, as it happens. */
+  private noticeTowTruck(): void {
+    if (!this.mechanicIn || mechanicAtBench(this.state)) return;
+    this.mechanicIn = false;
+    this.towTruckLeft = true;
+    // His card holds the clock while it is up. Should that ever change, it does not outstay him.
+    this.dismissMechanic();
+    this.app.toast(S().neighbor.mechanic.leaves);
+  }
+
+  private dismissMechanic(): void {
+    if (!this.mechanicVisit) return;
+    this.mechanicVisit.close();
+    this.mechanicVisit = null;
+    this.meeting = null;
+    this.hud.inert = false;
+  }
+
   private refresh(): void {
+    this.noticeTowTruck();
     const s = S();
     const state = this.state;
     const location = LOCATIONS[this.id];
@@ -132,16 +211,17 @@ export class LocationScene implements Scene {
       el('span', { text: clockLabel(state.hoursLeft) }),
       el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]),
       el('span', { class: 'muted', text: fmt(s.day.hoursLeft, { duration: durationLabel(state.hoursLeft) }) }),
-      hasCrossbow(state) ? el('span', { class: 'equipment-chip', text: s.scavenge.crossbow.name }) : null,
+      this.crossbowChip(),
       notebookButton(this.app),
     ]);
     // What is already safe at home, to judge what this trip still has to bring back.
-    const stash = el('div', { class: 'stash' }, [el('span', { class: 'muted', text: s.encounter.stash }), inventoryBar(state.inventory)]);
+    const stash = el('div', { class: 'stash' }, [el('span', { class: 'muted', text: s.encounter.stash }), inventoryBar(state.inventory, shellsOf(state))]);
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
     const spots = location.spots.map((spot, index) => {
       if (!spotRevealed(state, spot)) return null;
-      const p = platePoint(location.plate, spot.x, spot.y);
+      const at = spotAt(this.id, spot, state.day);
+      const p = platePoint(location.plate, at.x, at.y);
       const name = spotNames[spot.key] ?? spot.key;
       if (dispute?.spot === index) {
         const url = assetUrl(`por_rival_${dispute.rival}`);
@@ -167,12 +247,12 @@ export class LocationScene implements Scene {
       const hint = el(
         'span',
         { class: 'cost' },
-        RESOURCE_IDS.filter((id) => spot.loot[id]).map((id) => {
+        [...RESOURCE_IDS.filter((id) => spot.loot[id]).map((id) => {
           const url = assetUrl(`icons_${id}`);
           const img = el('img', { style: { width: '20px', height: '18px', objectFit: 'contain' } });
           if (url) img.src = url;
           return img;
-        }),
+        }), spot.shells ? shellChip('', 'spot-shells') : null],
       );
       return el(
         'button',
@@ -198,24 +278,21 @@ export class LocationScene implements Scene {
 
     const neighbor = location.neighbor;
     const gone = neighbor && neighborStatus(neighbor, state.day) === 'gone';
+    // Alive but out with the tow truck: found so on arrival, or seen leaving during the visit.
+    const away = neighbor === 'mechanic' && mechanicOnRoad(state)
+      ? this.towTruckLeft ? s.neighbor.mechanic.leaves : s.neighbor.mechanic.out : null;
     const claimedSpot = dispute ? (spotNames[location.spots[dispute.spot]?.key ?? ''] ?? '') : '';
-    const hoursOnReturn = state.hoursLeft - location.travelHours;
-    const dusk = shouldStopAtDusk(state, hoursOnReturn);
-    const lastSearchBeforeDusk =
-      !dusk && canStillSearch && this.stop === null &&
-      shouldStopAtDusk(state, hoursOnReturn - SEARCH_HOURS) &&
-      spots.some((spot, index) => spot !== null && index !== dispute?.spot && !progress.searched.includes(index) && !hasViceLeftovers(state, this.id, index));
     const title = el('div', { class: 'panel loc-title' }, [
       el('p', {
         text: this.concealing ? s.stashCover.choose : dispute
           ? fmt(s.encounter.spotted, { spot: claimedSpot })
           : gone && neighbor
-            ? s.neighbor[neighbor].gone
-            : this.stop
+            ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
+            : away ?? (this.stop
               ? this.stopLine
               : !canStillSearch
                 ? s.loc.noTime
-                : fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) }),
+                : fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) })),
       }),
       coverTargets.length > 0 || this.concealing ? el('button', {
         class: 'btn conceal-button',
@@ -227,26 +304,41 @@ export class LocationScene implements Scene {
     const arrival = fmt(s.loc.arrival, { clock: this.returnClock(state.hoursLeft) });
     const leaveNote = dispute ? `${arrival} · ${fmt(s.encounter.leaveKeeps, { name: nameOf(dispute.rival) })}` : arrival;
     const leave = el('div', { class: 'loc-leave' }, [el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
-      s.loc.leave, el('small', { text: leaveNote }), dusk ? el('small', { class: 'road-warning', text: s.crossbowRoad.warning }) : null,
+      s.loc.leave, el('small', { text: leaveNote }),
     ])]);
-    const thought = lastSearchBeforeDusk ? el('p', { class: 'panel last-search-thought', text: s.crossbowRoad.lastSearch }) : null;
     this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state), stash]);
-    const status = el('div', { class: 'location-status' }, [
-      this.readouts,
-      thought,
-    ]);
+    const status = el('div', { class: 'location-status' }, [this.readouts]);
 
     this.hud.replaceChildren(topbar, status, ...spots.filter(spot => spot !== null), title, leave);
     this.updateNoiseGauge();
     if (this.id === 'garage' && epicFlag(state, 'loaded')) {
       this.hud.prepend(loadedGarageBoot(this.app));
     }
+    if (this.id === 'garage' && epicFlag(state, 'moped') > 0) this.hud.append(garageEmptyPlace(mechanicAtBench(state)));
+    // Gérard's drawer is scenery before it is a find: shut until somebody pulls it, whatever became of the moped.
+    const drawerShut = this.id === 'garage' && !garageDrawerOpen(state);
+    // The canvas veils the room toward dusk (see render): the picture of the shut drawer takes the same veil, or it would glow.
+    if (drawerShut) this.hud.prepend(closedGarageDrawer(Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5));
     if (this.id === 'garage' && state.day >= MOPED_UNLOCK_DAY && !epicFlag(state, 'loaded') && !epicFlag(state, 'moped')) {
-      const searching = !epicFlag(state, 'garageKey') && !epicFlag(state, 'garageStarterBroken') && !this.stop && !this.concealing;
+      // While Gérard is at his bench the moped is only looked at: no close-up, no key, no try.
+      const watched = mechanicAtBench(state);
+      const searching = !watched && !epicFlag(state, 'garageKey') && !epicFlag(state, 'garageStarterBroken') && !this.stop && !this.concealing;
       const inspect = (place: GarageFind) => searchGarageKeys(this.app, place,
         assetUrl(heroArt(location.plate, oneArmed(state))), searching, () => this.refresh());
-      this.hud.append(parkedGarageMoped(this.app, () => inspect('model')));
-      if (searching) this.hud.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect));
+      this.hud.append(parkedGarageMoped(this.app, () => inspect('model'), watched));
+      const pull = canOpenGarageDrawer(state) ? () => pullGarageDrawer(this.app, () => this.refresh()) : undefined;
+      if (searching) this.hud.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect, { shut: drawerShut, pull }));
+    }
+    if (this.id === 'police' && !this.concealing) {
+      const veil = Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5;
+      const reopen = (kind: 'register' | 'rack') => () => {
+        this.refresh();
+        this.hud.querySelector<HTMLButtonElement>(`[data-seal="${kind}"]`)?.focus({ preventScroll: true });
+      };
+      this.hud.prepend(...policeProps(this.app, {
+        register: () => openRegister(this.app, reopen('register')),
+        rack: () => openRack(this.app, () => this.refresh(), () => { reopen('rack')(); this.checkEscort(); }),
+      }, location.plate, veil));
     }
     const curiosity = !this.concealing && (epicFind(this.app, !!this.stop, ctx => this.render(ctx)) ?? (!this.stop && epicObject(this.app, () => this.refresh())));
     if (curiosity) this.hud.append(curiosity);
@@ -328,45 +420,56 @@ export class LocationScene implements Scene {
   private showMeeting(meeting: NeighborMeeting): void {
     if (meeting.neighbor === 'chief') {
       const chief = S().neighbor.chief;
-      this.showChief(meeting.first ? chief.first : chief.later);
+      this.showChief(chief[chiefGreeting(meeting.first, neighborDay('chief', this.state.day).lastDay)]);
       return;
     }
+    const today = neighborDay(meeting.neighbor, this.state.day);
+    const note = neighborNote(meeting.neighbor, today.note, this.state.day);
     if (meeting.neighbor === 'mechanic') {
       this.hud.inert = true;
-      const close = () => {
-        this.mechanicVisit?.close();
-        this.mechanicVisit = null;
-        this.meeting = null;
-        this.hud.inert = false;
+      const mechanic = S().neighbor.mechanic;
+      // Under the day's note: the moped he misses or where he has asked about it, each said once, then the hour he leaves at.
+      const moped = meeting.missesMoped ? mechanic.mopedMissed : meeting.askedRound ? mechanic.mopedAskedRound : null;
+      const notes = [note, moped, mechanic.towNote].filter(Boolean).join(' ');
+      const answers = (left: readonly number[], all: readonly string[]) => left.map(index => all[index]).filter(answer => answer !== undefined);
+      // Asking costs no daylight: each answer is only counted, so that he never gives it twice.
+      const count = (record: (state: GameState) => GameState) => () => {
+        this.app.state = record(this.state);
+        this.app.save();
       };
       this.mechanicVisit = new MechanicVisit(this.overlay, meeting, () => {
-        close();
+        this.dismissMechanic();
         this.hud.querySelector<HTMLButtonElement>('.spot:not(.done,.blocked)')?.focus({ preventScroll: true });
-      }, () => { close(); this.leave(); });
+      }, () => { this.dismissMechanic(); this.leave(); }, epicFlag(this.state, 'moped') > 0, notes, today.lastDay, [
+        { label: line('Demander pour la mob', 'Ask about the moped'), answers: answers(mopedAnswersLeft(this.state), mechanic.mopedAnswers), heard: count(recordMopedAnswer) },
+        { label: line('Demander pour la housse', 'Ask about the case'), answers: answers(caseAnswersLeft(this.state), mechanic.caseAnswers), heard: count(recordCaseAnswer) },
+      ]);
       return;
     }
     const s = S();
     const lines = s.neighbor[meeting.neighbor];
     const url = assetUrl(`por_${meeting.neighbor}_alive`);
-    const portrait = el('img', { class: 'portrait' });
+    const portrait = el('img', { class: today.lastDay ? 'portrait pale' : 'portrait' });
     if (url) portrait.src = url;
     const hasGift = Object.keys(meeting.gift).length > 0;
     let firstNote: HTMLElement | null = null;
-    if (meeting.first && meeting.neighbor === 'mower') {
+    let later: string = lines.later;
+    if (meeting.neighbor === 'mower') {
+      const mower = s.neighbor.mower;
+      // His note continues the lead in bold: the time the tour took, or that there was none to give it.
       const minutes = Math.round(meeting.hoursLost * 60);
-      if (minutes > 0) {
-        const loss = fmt(s.neighbor.mower.timeLost, { duration: durationLabel(meeting.hoursLost), minutes });
-        firstNote = el('p', { class: 'note' }, [el('strong', { text: loss }), ' ', lines.firstNote]);
-      }
+      const lead = minutes > 0 ? fmt(mower.timeLost, { duration: durationLabel(meeting.hoursLost), minutes }) : mower.noTime;
+      if (meeting.first) firstNote = el('p', { class: 'note' }, [el('strong', { text: lead }), ' ', note]);
+      later = [mower.later, mower.laterNext][mowerReturnLine(this.state.day, meeting.visit)] ?? mower.later;
     } else if (meeting.first) {
-      firstNote = el('p', { class: 'note', text: lines.firstNote });
+      firstNote = el('p', { class: 'note', text: note });
     }
     const modal = el('div', { class: 'modal' }, [
       el('div', { class: 'card dialogue' }, [
         portrait,
         el('div', { class: 'body' }, [
           el('h2', { text: lines.name }),
-          el('p', { text: meeting.first ? lines.first : lines.later }),
+          el('p', { text: meeting.first ? lines.first : later }),
           firstNote,
           hasGift ? el('p', {}, [costLine(meeting.gift, undefined, '+')]) : null,
           el('div', { class: 'actions' }, [
@@ -395,7 +498,16 @@ export class LocationScene implements Scene {
       this.meeting = null;
       this.hud.inert = false;
     };
-    this.chiefStation = new ChiefStation(this.overlay, greeting, () => {
+    const today = neighborDay('chief', this.state.day);
+    let note = neighborNote('chief', today.note);
+    // He finds the seal gone at the first visit after it was broken, and says so once.
+    const noticed = greeting !== null ? recordSealMissed(this.state) : this.state;
+    if (noticed !== this.state) {
+      this.app.state = noticed;
+      this.app.save();
+      note = `${note} ${fmt(S().neighbor.chief.sealMissed, { n: sealNumber(this.state.seed) })}`;
+    }
+    this.chiefStation = new ChiefStation(this.overlay, greeting, note, today.lastDay, () => {
       close();
       const target = greeting ? '.spot:not(.done,.blocked)' : '.loc-leave button';
       this.hud.querySelector<HTMLButtonElement>(target)?.focus({ preventScroll: true });
@@ -458,7 +570,7 @@ export class LocationScene implements Scene {
       return next;
     };
     this.puzzle = new ScavengePanel(
-      puzzle, names[spot.key]!, spot, heroArt(location.plate, oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
+      puzzle, names[spot.key]!, { ...spot, ...spotAt(this.id, spot, this.state.day) }, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => {
         close();
         const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
@@ -544,9 +656,11 @@ export class LocationScene implements Scene {
   }
 
   private collect(result: SearchOutcome, at: { x: number; y: number }, finish: Finish = 'plain'): void {
-    const foundCrossbow = !hasCrossbow(this.state) && hasCrossbow(result.state);
+    const foundCrossbow = !caseOpened(this.state) && caseOpened(result.state);
     const foundDetector = !hasDetector(this.state) && hasDetector(result.state);
     const foundSiren = !hasSiren(this.state) && hasSiren(result.state);
+    // Gérard was still at his bench when this lot was taken, and has counted it.
+    const pencilled = mechanicInvoice(result.state).supplies > mechanicInvoice(this.state).supplies;
     audio.play('rummage');
     const found = lootSfx(result.loot);
     if (found) this.app.playSceneCue(found, 380);
@@ -554,6 +668,9 @@ export class LocationScene implements Scene {
     this.app.save();
     this.refresh();
     if (!calmMotion()) this.searchDust = { ...at, age: 0 };
+    const pencil = () => this.app.toast(line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
+    // Over the reveal card it would cover the title: Gérard's pencil is heard once the card is put away.
+    if (pencilled && !foundCrossbow) pencil();
     if (foundDetector) {
       audio.play('tracker_ping');
       this.app.toast(S().night.detector.found, 'good');
@@ -565,33 +682,48 @@ export class LocationScene implements Scene {
       return;
     }
     if (foundCrossbow) {
-      this.revealCrossbow();
+      this.revealCrossbow(pencilled ? pencil : undefined);
       return;
     }
     // A clean finish says so, so the top of the range reads as earned rather than lucky.
     const clean = finish === 'clean' ? el('small', { class: 'loot-clean', text: S().scavenge.cleanJob }) : null;
-    const pop = found && el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [costLine(result.loot, undefined, '+'), clean]);
+    const pop = found && el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [costLine(result.loot, undefined, '+'), result.shells ? shellChip(`+${result.shells}`) : null, clean]);
     if (pop) {
       this.hud.append(pop);
       window.setTimeout(() => pop.remove(), 1900);
     }
   }
 
-  private revealCrossbow(): void {
+  /** The bolts alone once the case is opened; the crossbow and what is left of them once it is out of its seal; none yet without the case. */
+  private crossbowChip(): HTMLElement | null {
+    const chip = crossbowChip(this.state);
+    if (!chip) return null;
+    const text = chip.kind === 'bolts'
+      ? fmt(line('{n} {n:carreau|carreaux} · pas d’arbalète', '{n} {n:bolt|bolts} · no crossbow'), { n: chip.bolts })
+      : chip.kind === 'crossbowOnly' ? line('Arbalète · pas de carreaux', 'Crossbow · no bolts')
+      : chip.bolts > 0 ? fmt(line('Arbalète · {n} {n:carreau|carreaux}', 'Crossbow · {n} {n:bolt|bolts}'), { n: chip.bolts })
+      : line('Arbalète · plus de carreaux', 'Crossbow · no bolts left');
+    return el('span', { class: 'equipment-chip', text, title: S().scavenge.crossbow.name });
+  }
+
+  private revealCrossbow(closed?: () => void): void {
     const s = S().scavenge.crossbow;
     const art = assetUrl('plate_crossbow');
     const close = el('button', { class: 'btn btn-primary', text: s.take, onClick: () => {
       audio.play('click');
       reveal.remove();
+      closed?.();
       this.hud.inert = false;
       this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus();
     } });
     const panel = el('div', { class: 'crossbow-reveal' }, [
       art ? el('img', { class: 'crossbow-art' }) : null,
+      receiptPaper(this.state.seed),
       el('div', { class: 'crossbow-caption' }, [
         el('p', { class: 'crossbow-kicker', text: s.title }),
         el('h2', { text: s.name }),
         el('p', { text: s.text }),
+        el('p', { class: 'crossbow-tips', text: s.tips }),
         close,
       ]),
     ]);
@@ -612,6 +744,11 @@ export class LocationScene implements Scene {
     this.overlay.append(reveal);
     audio.play('loot');
     close.focus();
+    // Hugo's thought over the case. With the crossbow already in hand there is no idea left to have.
+    const thought = hasCrossbow(this.state) ? 'vo_crossbow_case_bolts' : 'vo_crossbow_case_idea';
+    void audio.prepareSample(thought).then(() => {
+      if (reveal.isConnected) say(thought, { interrupt: true });
+    });
   }
 
   private leave(): void {
@@ -659,7 +796,7 @@ export class LocationScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    drawPlate(ctx, LOCATIONS[this.id].plate, { oneArmed: oneArmed(this.app.state) });
+    drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
     drawEpicFind(ctx, this.state);
     this.roomLife.draw(ctx, calmMotion());
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;

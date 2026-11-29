@@ -7,9 +7,11 @@ export const scavengeFr = {
   liftWarning: 'Danger mortel · Si vous tirez au mauvais moment, la voiture vous tombe dessus.',
   crossbow: {
     name: 'Le Motard silencieux',
-    title: 'Arbalète trouvée',
-    text: 'Deux ailes délavées sur la sangle. Trois carreaux dans la housse. Celui qui roulait avec aimait passer sans bruit.',
-    take: 'Ranger dans le break',
+    title: 'Trois carreaux, pas d’arbalète',
+    text: 'Deux ailes délavées sur la sangle. Trois carreaux dans la housse. La toile garde le creux d’une arbalète. Celui qui roulait avec aimait passer sans bruit. Au fond, un reçu rose.',
+    /** Under the text, on its own: the one detail of the tips, never explained. */
+    tips: 'Tout rouille dans cet atelier. Pas les trois pointes.',
+    take: 'Garder les carreaux',
   },
   scale: 'Choisissez deux étiquettes dont la somme donne le chiffre demandé. Retouchez une étiquette pour la reposer.',
   circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.', tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
@@ -59,7 +61,7 @@ export const scavengeFr = {
     },
     garage: {
       workbench: timing('L’étau a le hoquet', 'Une batterie est restée serrée dans l’étau. À chaque hoquet du compresseur, les mâchoires lâchent d’un cran. Tirez-la au bon hoquet, puis le paquet de ressorts coincé derrière.', 'Tirer'),
-      locker: padlock('Trois clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et ses bobines de fil.'),
+      locker: padlock('Trois clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée.'),
       storeroom: scale('Inventaire au kilo', 'La réserve est en mezzanine. Le vieux monte-charge refuse de descendre sans sa charge exacte, notée sur la grille. Chargez-le de deux cartons étiquetés.', 'kg', 'Charge du monte-charge'),
       shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
       toolchest: circuit('Le dédale à douilles', 'Des coudes de clé à douille coincent le tiroir. Alignez-les pour laisser passer la tige de la poignée.'),
@@ -71,7 +73,7 @@ export const scavengeFr = {
       meshrolls: circuit('Défaire les spires', 'Le grillage s’est enroulé de travers sur son dévidoir. Tournez les spires une à une pour qu’un seul brin file du dévidoir jusqu’à la pince.'),
       springbin: timing('Le couvercle à ressort', 'Le couvercle du bac pend à un ressort de rappel et ne cesse de se soulever et de retomber. Plongez la main quand il est en haut. Deux poignées, sans vous faire pincer.', 'Plonger la main', 'rise'),
       shelves: padlock('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, le blister encore ouvert. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
-      counter: timing('Aucune vente', 'La caisse est bloquée sur « Aucune vente ». À chaque coup sur le comptoir, le tiroir saute d’un cran puis claque. Prenez la pile de secours au premier bon saut, la ferraille au second.', 'Saisir'),
+      counter: timing('Aucune vente', 'La caisse est bloquée sur « Aucune vente ». À chaque coup sur le comptoir, le tiroir saute d’un cran puis claque. Prenez la pile de secours au premier bon saut, la boîte de cartouches au second.', 'Saisir'),
       detector: circuit('Canal mort', 'Le chef a déposé son détecteur de mouvement en réparation. Deux contacts sont repérés sur le circuit fendu. Reliez-les pour rallumer le petit écran ambré.'),
     },
     grocery: {
@@ -98,14 +100,14 @@ export const scavengeFr = {
     police: {
       radios: circuit('Veuillez patienter', 'Le râtelier de charge a disjoncté. Les batteries des talkies-walkies restent verrouillées tant qu’il n’est pas alimenté. Reliez ses deux prises à travers la carte grillée pour qu’il les éjecte.'),
       barriers: scale('Maintien de l’ordre à deux', 'La remorque prend deux barrières. Leurs longueurs doivent couvrir tout le trait de craie.', 'm', 'Trait de craie'),
-      locker: rummage('Sous scellés', 'Le casier à scellés est ouvert, plein de sachets plastique. Deux contiennent de la tôle et du fil. Le plastique crisse sous les doigts, et la rue n’est pas loin.', 'Palper', ['Sachet à bulles', 'Sac kraft', 'Scellé n° 14', 'Scellé n° 27', 'Scellé n° 31', 'Scellé n° 48'], 'Du métal sous le plastique', ['Du tissu', 'Des papiers'], 'feel'),
+      locker: rummage('Sous scellés', 'Le casier à scellés est ouvert, plein de sachets plastique. Deux contiennent de la tôle et des cartouches de chasse. Le plastique crisse sous les doigts, et la rue n’est pas loin.', 'Palper', ['Sachet à bulles', 'Sac kraft', 'Scellé B-102', 'Scellé B-205', 'Scellé B-307', 'Scellé B-409'], 'Du métal sous le plastique', ['Du tissu', 'Des papiers'], 'feel'),
       cell: timing('Extinction des feux', 'La couchette de la cellule est relevée contre le mur, retenue par une chaîne au maillon tordu. Elle descend par à-coups. Accrochez la chaîne deux fois au bon maillon, et la couchette vous livre ses ressorts.', 'Accrocher la chaîne', 'rise'),
       desk: timing('Le coup de tampon', 'Le dateur automatique du chef tape toujours, posé sur le boîtier à piles qui l’alimente. Glissez la main entre deux coups pour prendre le boîtier, puis tirez son câble.', 'Tirer', 'rise'),
     },
     townhall: {
       boards: scale('Gouvernement de coalition', 'Deux panneaux de campagne couvriront la fenêtre cassée. Pour une fois, les candidats doivent tomber juste.', 'dm', 'Fenêtre'),
-      pa: circuit('Une minute de larsen', 'La sono du maire est restée allumée et hurle en larsen. Tant qu’elle hurle, la rue écoute. Ramenez le câble à sa charge de test pour la faire taire, puis démontez la batterie.'),
-      sideboard: padlock('L’argenterie', 'Le maire a cadenassé son buffet d’apparat pour protéger l’argenterie. Dedans, surtout des rallonges et les guirlandes du 14 Juillet, roulées avec soin.'),
+      pa: circuit('Une minute de larsen', 'La sono de la Maire est restée allumée et hurle en larsen. Tant qu’elle hurle, la rue écoute. Ramenez le câble à sa charge de test pour la faire taire, puis démontez la batterie.'),
+      sideboard: padlock('L’argenterie', 'La Maire a cadenassé son buffet d’apparat pour protéger l’argenterie. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
       chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises pliantes tangue dès qu’on y touche. Tirez une goupille de charnière chaque fois que les assises s’alignent, sans faire tomber la pile.', 'Tirer la goupille', 'swing'),
       leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
       siren: circuit('L’essai du mercredi', 'Le calendrier des essais est encore collé au boîtier. Reliez les deux contacts en laiton sur le circuit endommagé pour le récupérer.'),

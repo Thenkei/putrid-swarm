@@ -1,0 +1,19 @@
+{
+  "id": "vo_ebb_again_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[wary] Ils repartent. Ça va revenir.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:22.365Z",
+  "bytes": 39331,
+  "sha256": "55e4d23095b7c8a61305b3b6a48fcb030b8c77bce357f7d1c5e5ff5af2428d00"
+}

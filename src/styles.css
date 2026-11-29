@@ -15,6 +15,8 @@
   --paper-ink: #3a2714;
   --hud-font: 'DIN Condensed', 'Bahnschrift Condensed', 'Roboto Condensed', 'Arial Narrow', 'Helvetica Neue', sans-serif;
   --slab-font: 'Rockwell', 'Rockwell Nova', 'Roboto Slab', 'Georgia', serif;
+  /* A neighbour on the day of his night: the same drawing, the blood gone from the skin, a little colder and darker. */
+  --pallor: invert(1) sepia(0.3) invert(1) saturate(0.85) brightness(0.95);
 }
 
 * {
@@ -878,6 +880,10 @@ button:disabled {
   filter: drop-shadow(0 3px 4px rgba(60, 30, 0, 0.5));
 }
 
+.dialogue img.portrait.pale {
+  filter: var(--pallor) drop-shadow(0 3px 4px rgba(60, 30, 0, 0.5));
+}
+
 .dialogue .body {
   flex: 1;
   display: flex;
@@ -1179,9 +1185,19 @@ button:disabled {
   flex-direction: column;
   gap: 8px;
   width: 262px;
+  /* Never above the doors panel (top 100, five rows, bottom 258): a longer card scrolls instead of covering the house repair. */
+  max-height: 442px;
+}
+
+.day-actions > .tonight {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 .day-actions > .btn {
+  flex: none;
   min-height: 52px;
   font-size: 25px;
   flex-direction: column;
@@ -1792,15 +1808,6 @@ button:disabled {
   font-size: 24px;
 }
 
-.last-search-thought {
-  width: fit-content;
-  margin: 6px 0 0;
-  padding: 7px 10px;
-  color: #ffda99;
-  font-size: 17px;
-  line-height: 1.15;
-}
-
 /* ───────── Night ───────── */
 
 .night-top {
@@ -2129,9 +2136,10 @@ button:disabled {
   flex: 1 1 0;
   max-width: 200px;
   min-width: 0;
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: 62px 1fr;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 0 6px;
   align-items: center;
   padding: 6px 8px 6px;
@@ -2177,14 +2185,16 @@ button:disabled {
 
 .trap .status {
   justify-self: start;
+  max-width: 100%;
   padding: 3px 9px 1px;
   font-size: 20px;
+  line-height: 1.1;
   letter-spacing: 0.07em;
   text-transform: uppercase;
+  text-wrap: balance;
   background: #171411;
   border-radius: 5px;
   color: #b9b2a5;
-  white-space: nowrap;
 }
 
 .trap .fill {
@@ -2257,6 +2267,20 @@ button:disabled {
   background: #201405;
   color: #ffd23c;
   font-weight: 700;
+}
+
+/* Five or more keys share the bar: the picture gives way so that every status is read whole. */
+@container (max-width: 170px) {
+  .trap img { width: 46px; }
+  .trap .status { padding-inline: 6px; font-size: 17px; letter-spacing: 0.03em; }
+  .trap.now .status { font-size: 16px; letter-spacing: 0.02em; }
+}
+
+@container (max-width: 135px) {
+  .trap .key { font-size: 19px; }
+  .trap img { grid-column: 1 / -1; justify-self: center; width: 100%; height: 100%; min-height: 0; }
+  .trap .status { grid-column: 1 / -1; grid-row: 3; justify-self: center; margin-bottom: 4px; text-align: center; font-size: 16px; }
+  .trap .power-cost { top: 34px; bottom: auto; }
 }
 
 @keyframes trap-now {
@@ -2617,55 +2641,44 @@ button:disabled {
   }
 }
 
-.boss-card {
-  position: absolute;
-  left: 24px;
-  top: 150px;
-  width: 540px;
-  display: flex;
-  gap: 14px;
-  padding: 12px 16px 10px;
-  animation: boss-card 7s ease-out forwards;
-  pointer-events: none;
-}
-
-.boss-card img {
-  width: 120px;
-  height: 120px;
-  object-fit: contain;
-  flex: none;
-}
-
-/* Keep the remaining reading time when the desk is behind the pause dialog. */
-[inert] .banner div,
-[inert] .boss-card {
+/* Keep the remaining reading time when the desk is behind the pause dialog or a held moment. */
+[inert] .banner div {
   animation-play-state: paused;
 }
 
-.boss-card h2 {
-  font-size: 28px;
+/* One banner at a time: the one stepping down for the next fades where it stood, under it. */
+.banner div {
+  position: relative;
 }
 
-.boss-card p {
-  font-size: 18px;
-  margin: 4px 0 0;
+.banner div.leaving {
+  position: absolute;
+  animation: banner-out 0.18s ease-in forwards;
 }
 
-@keyframes boss-card {
-  0% {
-    opacity: 0;
-    transform: translateX(-30px);
-  }
-  6% {
-    opacity: 1;
-    transform: none;
-  }
-  88% {
+@keyframes banner-out {
+  from {
     opacity: 1;
   }
-  100% {
+  to {
     opacity: 0;
   }
+}
+
+/* The wave number's cell has room around it for the mark it gets when the number changes. */
+.night-top .wave-cell {
+  margin: 0 -8px;
+  padding: 3px 8px 1px;
+  border-radius: 5px;
+}
+
+/* At dusk and in a breath the cell says the quiet, in a cooler, softer ink. */
+.night-top .wave-cell .label-strong {
+  transition: color 1.2s ease;
+}
+
+.night-top .wave-cell.calm .label-strong {
+  color: #b8c7c9;
 }
 
 .pause {
@@ -2763,7 +2776,25 @@ button:disabled {
   padding: 18px 22px 16px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+/* The card keeps its height: what does not fit scrolls here, and the action row below stays on the card. */
+.report-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6a3e transparent;
+}
+
+.report-body.scrolls {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent);
+}
+
+.report .actions {
+  flex: none;
 }
 
 #ui .postal-paper {
@@ -3981,8 +4012,17 @@ button:disabled {
   margin-top: 3px;
 }
 
+.tonight .brief-figures {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* The door runs into its list: four doors told one by one still fit under the doors panel. */
 .tonight .brief-row b {
+  display: inline;
   margin-right: 6px;
+  font-size: 16px;
+  letter-spacing: 0.06em;
   color: var(--amber);
   font-weight: 400;
 }
@@ -4671,6 +4711,19 @@ button:disabled {
   color: #ffe9c8;
 }
 
+/* The day and the hour, over the title of the calm shot. Not capitalised: « 7 h 12 » keeps its small h. */
+.finale-title.dawn .finale-when {
+  margin: 0 auto 6px;
+  font-size: 24px;
+  letter-spacing: 0.14em;
+}
+
+/* What became of la Maire, under the card of the shot that shows it: a line apart, a little smaller. */
+.finale-title.dawn .finale-mayor {
+  margin-top: 16px;
+  font-size: 21px;
+}
+
 /* ───────── The end screen: the last picture held still, and what the song was worth ───────── */
 
 .center-col.end {
@@ -4824,6 +4877,27 @@ button:disabled {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: rgba(216, 242, 232, 0.5);
+}
+
+/* The build, fainter than the endings tally: in the glass's corner, or on the line above any small print already there. */
+.crt-version {
+  position: absolute;
+  right: 20px;
+  bottom: 14px;
+  font-family: 'Courier New', 'Menlo', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(216, 242, 232, 0.5);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.crt-endings ~ .crt-version,
+.crt-note:not(:empty) ~ .crt-version {
+  bottom: 31px;
 }
 
 /* ───────── Before the game: what it shows, and what it needs ───────── */
@@ -5214,79 +5288,6 @@ button:disabled {
   text-transform: uppercase;
 }
 
-/* Last Light. The lower panel sits on the dashboard and leaves the windscreen interactive. */
-.road-hud { position: absolute; inset: 0; }
-.road-card {
-  position: absolute;
-  left: 50%;
-  bottom: 22px;
-  width: min(810px, 88%);
-  padding: 16px 24px 15px;
-  transform: translateX(-50%);
-  border: 1px solid #a9c4c74f;
-  border-top-color: #e9c7939e;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #172324f7, #0c1214fa);
-  box-shadow: 0 12px 35px #000b;
-  color: #f5e7c7;
-  text-align: center;
-}
-.road-card:not([data-beat]) { width: 720px; padding: 22px 32px 23px; }
-.road-card:focus { outline: none; }
-.road-card h1, .road-card h2 { margin: 0; font: bold 32px/1.1 var(--slab-font); }
-.road-card h1 { font-size: 54px; }
-.road-card h2 { font-size: 25px; }
-.road-card p { margin: 7px 0; font-size: 20px; line-height: 1.25; }
-.road-card .road-kicker { color: #ffd598; font-size: 15px; text-transform: uppercase; letter-spacing: 0.15em; }
-.road-card .road-note { color: #d0d8cd; font-size: 18px; }
-.road-actions { display: flex; justify-content: center; gap: 12px; margin-top: 13px; }
-.road-card .btn { margin-top: 5px; }
-.road-card[data-beat='aim'], .road-card[data-beat='impact'], .road-card[data-beat='reveal'] {
-  width: min(610px, 75%);
-  padding-block: 12px;
-}
-.road-card[data-beat='aim'] p { margin-block: 5px; font-size: 18px; }
-.road-pause {
-  position: absolute;
-  top: 18px;
-  right: 21px;
-  min-width: 76px;
-  min-height: 40px;
-  border: 1px solid #a9c4c77a;
-  border-radius: 4px;
-  background: #121a1cdd;
-  font-size: 17px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-.road-card button:focus-visible, .road-pause:focus-visible { outline: 2px solid #ffdd9e; outline-offset: 3px; }
-.road-ignition, .road-time {
-  --road-progress: 0;
-  position: relative;
-  overflow: hidden;
-  width: 360px;
-  height: 18px;
-  margin: 11px auto;
-  border: 1px solid #a9c4c77a;
-  border-radius: 4px;
-  background: #0b1213;
-}
-.road-window {
-  position: absolute;
-  inset-block: 0;
-  background: repeating-linear-gradient(135deg, #ad7734 0 5px, #e2ad64 5px 10px);
-}
-.road-ignition i {
-  position: absolute;
-  inset-block: 0;
-  left: clamp(0px, calc(var(--road-progress) * 100% - 2px), calc(100% - 4px));
-  width: 4px;
-  background: #fff9e1;
-  box-shadow: 0 0 7px #fff9e1;
-}
-.road-time { width: min(420px, 92%); height: 5px; margin: 8px auto 0; }
-.road-time i { display: block; width: calc(var(--road-progress) * 100%); height: 100%; background: #ebbb78; }
-.loc-leave .road-warning { color: #522915; }
 .crossing-card {
   position: absolute;
   left: 50%;
@@ -5310,8 +5311,6 @@ button:disabled {
 .crossing-routes .crossing-searches { font-weight: 700; }
 .crossing-back { margin-top: 12px; padding: 3px 10px; font-size: 17px; text-decoration: underline; text-underline-offset: 3px; }
 .crossing-card button:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 3px; }
-.road-card .cost { display: inline-flex; vertical-align: middle; }
-#stage:has(.road-card[data-beat='aim']) #game { cursor: crosshair; touch-action: none; }
 
 .salvage-case {
   display: grid;

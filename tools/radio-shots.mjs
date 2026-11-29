@@ -270,14 +270,15 @@ for (const branch of BRANCHES) {
     await shot('j-02-turned');
   }
   if (branch === 'finale') {
-    await open(saves.doomedGuest);
+    await open(saves.heldGuest);
     await wait(1200);
     await page.getByText(T.night, { exact: true }).click();
     await wait(1200);
     await page.getByText(T.begin, { exact: true }).click();
     await wait(1500);
     await page.keyboard.press('F4');
-    await page.waitForSelector('.finale-title', { state: 'attached', timeout: 120000 });
+    // The seventh dawn comes first; the shed is the picture with the choice of how to play.
+    await page.waitForSelector('.jam-modes', { state: 'attached', timeout: 240000 });
     await wait(1500);
     await shot('k-01-shed');
     console.log('shed:', (await page.locator('.finale-title').innerText()).replace(/\n+/g, ' | '));

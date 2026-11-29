@@ -92,7 +92,7 @@ async function refuge(day, phone) {
   await shot(p, 'refuge-' + day + '-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
   await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre' }).click();
-  assert.equal(await d.locator('.room-point').count(), stove ? 1 : 2);
+  assert.equal(await d.locator('.room-point').count(), 2);
   await p.close();
 }
 try {

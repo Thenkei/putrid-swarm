@@ -1,0 +1,19 @@
+{
+  "id": "vo_shells_low_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense] Il m’en reste plus des masses.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:11.387Z",
+  "bytes": 33061,
+  "sha256": "e6a17c9d3c12c0191e15a282133813da85cdb92c5657ee1137cce34a1f475ac1"
+}

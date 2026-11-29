@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_almost_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, low] Encore un cran.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:33.197Z",
+  "bytes": 25538,
+  "sha256": "053d67da43e4e7d2d8ef5a8e1f86594b42a0a8c252b6883c7c99624f35bff18d"
+}

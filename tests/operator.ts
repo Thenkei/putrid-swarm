@@ -167,6 +167,8 @@ interface Spot {
   readonly units: number;
   readonly hours: number;
   readonly from: number;
+  /** Shotgun shells it holds on average, beside its units. */
+  readonly shells: number;
 }
 
 /** Every spot of the village, richest per hour first. Places are emptied for good, so this is all there is. */
@@ -176,6 +178,7 @@ const SPOTS: readonly Spot[] = Object.values(LOCATIONS)
       units: Object.values(spot.loot).reduce((sum, [min, max]) => sum + (min + max) / 2, 0),
       hours: SEARCH_HOURS + (location.travelHours * 2) / location.spots.length,
       from: location.unlockDay,
+      shells: spot.shells ? (spot.shells[0] + spot.shells[1]) / 2 : 0,
     })),
   )
   .sort((a, b) => b.units / b.hours - a.units / a.hours);
@@ -185,16 +188,28 @@ const SPOTS: readonly Spot[] = Object.values(LOCATIONS)
  * less the upkeep, goes into searching the richest spots open that day and building the reference
  * order as soon as there is enough to build the next piece. Resources are counted as interchangeable
  * units; encounters and the boot's limits are left out. The yard is whole every evening, so this is
- * the best case — for both runs alike.
+ * the best case — for both runs alike. With `hunt`, the player goes for the shells: each spot that
+ * holds some is searched first thing on the first day it is open, its drive shared like any other.
+ * `shells` is what was found by that evening, on purpose or along the way.
  */
-export function yardBy(base: GameState, days: readonly number[], night: number): { state: GameState; steps: number; units: number } {
+export function yardBy(base: GameState, days: readonly number[], night: number, hunt = false): { state: GameState; steps: number; units: number; shells: number } {
   let s: GameState = { ...base, inventory: { ...RICH }, hoursLeft: 999 };
   const left = [...SPOTS];
   let stock = 0;
   let steps = 0;
   let found = 0;
+  let shells = 0;
   for (let day = 1; day <= night; day++) {
     let hours = ((days[day - 1] ?? DAY_HOURS) - (day > 1 ? UPKEEP_HOURS : 0)) * USEFUL_SHARE;
+    for (let i = left.length - 1; hunt && i >= 0; i--) {
+      const spot = left[i] as Spot;
+      if (spot.shells === 0 || spot.from > day || spot.hours > hours) continue;
+      left.splice(i, 1);
+      stock += spot.units;
+      found += spot.units;
+      shells += spot.shells;
+      hours -= spot.hours;
+    }
     for (;;) {
       const step = BUILD_ORDER[steps];
       const next = step ? apply(s, step) : null;
@@ -210,10 +225,11 @@ export function yardBy(base: GameState, days: readonly number[], night: number):
       const [taken] = left.splice(spot, 1) as [Spot];
       stock += taken.units;
       found += taken.units;
+      shells += taken.shells;
       hours -= taken.hours;
     }
   }
-  return { state: { ...s, inventory: base.inventory, hoursLeft: base.hoursLeft }, steps, units: Math.round(found) };
+  return { state: { ...s, inventory: base.inventory, hoursLeft: base.hoursLeft }, steps, units: Math.round(found), shells };
 }
 
 /** How far along the reference tiers a number of build steps is, as "tier 3 + 2". */

@@ -1,3 +1,6 @@
+import { epicFlag } from './epics';
+import type { GameState } from './types';
+
 /** Positions are metres along the neighbour's route. Each camera watches one garden. */
 export const GARDENS = [
   { length: 18, shelter: [7.2, 10.1], patrols: [{ from: 3.8, to: 15.6, period: 6.5, phase: 0.13, width: 3.6 }] },
@@ -77,4 +80,16 @@ export class GardenEscort {
     this.position = this.checkpoint = this.time = this.alert = 0;
     return 'next';
   }
+}
+
+export type GardenDawn = 'home' | 'fled' | 'shut';
+
+/** What the house across the street shows at the dawn after the escort. A crossing outranks a refusal. */
+export function gardenDawn(state: GameState, night: number): GardenDawn | undefined {
+  // Earlier campaigns played the escort on night six.
+  if (night !== (epicFlag(state, 'gardenNight') || 6)) return;
+  if (epicFlag(state, 'neighbor')) return 'home';
+  if (epicFlag(state, 'gardenWalk')) return 'fled';
+  // Saves from before the refusal was recorded carry no flag and show nothing, as they always did.
+  if (epicFlag(state, 'gardenShut')) return 'shut';
 }

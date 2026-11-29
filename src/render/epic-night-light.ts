@@ -17,8 +17,8 @@ export function lightPool(ctx: CanvasRenderingContext2D, x: number, y: number, r
 export function patrolCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, facing: number, time: number) {
   const atlas = sprite('mob_gait_shambler');
   if (!atlas) return false;
-  // The patrol is on the unlit side of the fence. Grade the sheet once so the
-  // shambler's ochre jacket cannot be mistaken for the neighbour's yellow coat.
+  // The patrol is on the unlit side of the fence. Grade the sheet once, dim and
+  // cool, so no shambler can be mistaken for the neighbour in his white jacket.
   if (!nightPatrol) {
     const graded = document.createElement('canvas');
     graded.width = atlas.img.naturalWidth;

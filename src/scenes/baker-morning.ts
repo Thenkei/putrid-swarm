@@ -19,7 +19,7 @@ function painting(src: string) {
  * This is the player's view of that first visit, including on a restored day. */
 export function bakerMorning(freed: boolean) {
   const label = freed ? line('Un fagot au portail', 'A bundle at the gate')
-    : line('Apporter l’eau à la cabane', 'Take water to the shed');
+    : line('Apporter l’eau à la remise', 'Take water to the shed');
   const description = freed ? line('Le nœud est encore serré. Sur le morceau de sac, un épi et le tampon de la boulangerie.',
     'The knot is still tight. On the strip of flour sack, a wheat ear and the bakery stamp.')
     : line('Il pousse le bol vide jusqu’au seuil et retire sa main.', 'He pushes the empty bowl over to the sill and draws his hand back.');

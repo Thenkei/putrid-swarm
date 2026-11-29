@@ -1,0 +1,15 @@
+{
+  "id": "relay_power",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An old valve radio transmitter powering up after its switch is thrown: a low mains transformer hum swells softly from nothing, a faint thin whine rises as the tubes warm, a tiny relay tick inside the cabinet, then the hum settles steady and warm. Close, dry, no static bursts, no voice, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 2.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:09:58.673Z",
+  "bytes": 41838,
+  "sha256": "a8c4619ac7c32e4eb1fa52554a03602c1f5594c03be4a7499087c317e06eb8e7"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_far_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[annoyed, low] Là, je le perds.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:24.171Z",
+  "bytes": 33061,
+  "sha256": "2ad4a521434d689d5a9eed938bf0afc5eee174e195c1c115ee88f54f6cafa964"
+}

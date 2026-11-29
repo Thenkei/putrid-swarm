@@ -47,7 +47,7 @@ export function paintedRoom(url: string, ratio: number, description: string, poi
   });
   // A moving reflection follows the metal, not the hit area around it.
   for (const p of points) {
-    if (p.finding === 'latch' || p.finding === 'litSignal' || p.finding === 'curtain') {
+    if (p.finding === 'latch' || p.finding === 'litSignal' || p.finding === 'curtain' || p.finding === 'plectrum') {
       const mark = el('i', { class: 'room-material mark-' + p.finding });
       mark.setAttribute('aria-hidden', 'true');
       layer.append(mark);

@@ -12,25 +12,8 @@ import { S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
 
 export { cameraAwaitingHand } from '../core/night';
-
-const COACH_KEY = 'putrid-swarm.coach-hand';
-
-/** Whether the one-handed desk has already been explained on this machine. */
-export function handCoachSeen(): boolean {
-  try {
-    return localStorage.getItem(COACH_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markHandCoachSeen(): void {
-  try {
-    localStorage.setItem(COACH_KEY, '1');
-  } catch {
-    // Non-fatal: the explanation will simply be offered again.
-  }
-}
+// Whether the one-handed desk has been explained is kept per run, in the save (core/orchard.ts), not per browser.
+export { handCoached, withHandCoached } from '../core/orchard';
 
 /** What the desk will do for each waiting press, as the key that was pressed for it. */
 function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {

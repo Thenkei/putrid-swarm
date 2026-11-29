@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COMBAT, DEVICES } from '../src/core/data/devices';
 import { CONCEAL_HOURS, LOCATIONS } from '../src/core/data/locations';
 import { GARAGE_WORKBENCH, hasViceLeftovers } from '../src/core/garage-vice';
-import { NIGHTS } from '../src/core/data/waves';
+import { NIGHTS, NIGHT_LEAD_IN } from '../src/core/data/waves';
 import { arriveHome, concealSpot, concludeNight, leaveLocation, newGame, planVisit, prepareSearch, retryChapter, searchSpot, startNextDay, startNight, travelTo } from '../src/core/game';
 import { ENTRIES, SPAWN_CELLS, idx, isBuildable } from '../src/core/map';
 import { NightSim, type Enemy } from '../src/core/night';
@@ -560,14 +560,19 @@ describe('night simulation', () => {
     expect(sim.device(spikes.id)?.state).toBe('armed');
 
     const autoFires: number[] = [];
+    let allAuto = 0;
     run(sim, 60, (s) => {
-      for (const event of s.drainEvents()) if (event.type === 'trigger' && event.deviceId === spikes.id && event.auto) autoFires.push(s.time);
+      for (const event of s.drainEvents()) {
+        if (event.type !== 'trigger' || !event.auto) continue;
+        allAuto++;
+        if (event.deviceId === spikes.id) autoFires.push(s.time);
+      }
     });
     expect(autoFires.length).toBeGreaterThan(0);
     // Never faster than its own cycle: one effect per arming.
     const cycle = DEVICES.spikes.activeSeconds + DEVICES.spikes.rearmSeconds;
     for (let i = 1; i < autoFires.length; i++) expect(autoFires[i]! - autoFires[i - 1]!).toBeGreaterThanOrEqual(cycle - 0.05);
-    expect(sim.report().autoTriggers).toBe(autoFires.length);
+    expect(sim.report().autoTriggers).toBe(allAuto);
     expect(sim.report().triggers).toBe(0);
   });
 
@@ -885,7 +890,8 @@ describe('night simulation', () => {
       }
 
       function until(sim: NightSim, matches: (enemy: Enemy) => boolean): Enemy {
-        for (let step = 0; step < 1200; step++) {
+        // The first wave sets out once the quiet at dusk is over.
+        for (let step = 0; step < 60 * (NIGHT_LEAD_IN + 20); step++) {
           sim.step(1 / 60);
           const e = sim.enemies.find((enemy) => enemy.alive && matches(enemy));
           if (e) return e;

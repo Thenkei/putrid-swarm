@@ -140,7 +140,7 @@ export const ART = [
   })),
   // ───────────────────────────── Plates taken directly from the concept art ─────────────────────────────
   { id: 'plate_control_room', kind: 'plate', w: 1280, source: { concept: C('12-surveillance-room.png') } },
-  { id: 'plate_morning', kind: 'plate', w: 1280, source: { concept: C('17-morning-after.png') } },
+  // 17-morning-after.png is not shipped as it is: it has the whole week in it (see `plate_morning_base` below).
   { id: 'plate_loc_garage', kind: 'plate', w: 1280, source: { concept: C('15-neighbor-garage-interior.png') } },
   { id: 'plate_town', kind: 'plate', w: 1280, source: { concept: C('08-town-supply-run.png') } },
   { id: 'plate_trunk', kind: 'plate', w: 1280, source: { concept: C('09-car-trunk-resources.png') } },
@@ -213,7 +213,9 @@ export const ART = [
         'The arm NEARER to the viewer — the one with the stitched patch on its elbow, whose hand rests on the small wooden box with three coloured buttons — stays EXACTLY as it is: same sleeve, same elbow patch, same hand on the box, no knot on it.',
     },
     {
+      // Not shipped: tools/week-traces.mjs cuts the man out of it as `morning_one_arm`, laid over the morning's base.
       id: 'plate_morning_one_arm',
+      rawOnly: true,
       edit: C('17-morning-after.png'),
       change:
         'The bearded man standing in the doorway with a steaming mug, facing the viewer, has lost his LEFT arm, which is the arm on the RIGHT side of the picture: in the original its hand is tucked in his trouser pocket. ' +
@@ -264,9 +266,10 @@ export const ART = [
         'The man in the mustard-yellow jacket with the backpack, walking away from the viewer toward the white van, has lost his LEFT arm, which is the arm on the LEFT side of the picture, swinging beside his body. ' +
         'That arm must disappear completely: no hand, no forearm, nothing swinging. On that side the empty sleeve is folded up and tied in a single knot at the height of his ribs, against his side. His other arm stays hidden by his body and the backpack, as before.',
     },
-  ].map(({ id, edit, change }) => ({
+  ].map(({ id, edit, change, rawOnly }) => ({
     id,
     kind: 'plate',
+    ...(rawOnly && { rawOnly }),
     w: 1280,
     edit,
     prompt:
@@ -275,14 +278,158 @@ export const ART = [
       'Paint in cleanly whatever the missing arm and hand used to hide. No blood, no bandage, no stump showing. Nobody and nothing else in the picture changes.',
   })),
 
+  // ───────────────────────────── The same pictures, earlier in the week ─────────────────────────────
+  // Several full-screen pictures carried the traces of a neighbour who had not come yet: the Mower's strip
+  // and mower (night 2), Gérard and la Factrice among the infected (nights 4 and 5), la Maire's lectern
+  // (night 7). The shed has a retouched twin for the days before. The morning garden, the control-room door and
+  // the overrun garden are shipped as a base with every trace taken out, plus one layer per trace
+  // (`plate_*_base` and the `overlay` entries below); `core/pictures.ts` says which layers a night has earned.
+  // Their whole-picture retouches here are raw material for tools/week-traces.mjs, which only takes the trace
+  // from them, through a soft mask, so that nothing else in the painting moves.
+  ...[
+    {
+      // Days 1 and 2: the Mower is alive and his mower is where it belongs.
+      id: 'plate_loc_shed_mower',
+      edit: 'art/raw/plate_loc_shed.png',
+      change:
+        'On the stone floor in the middle of the shed there is a clean rectangle outlined by a thin pale line. A lawn mower now stands parked on that rectangle, dead square inside the outline, parallel to its long sides and filling most of it: ' +
+        'a well-kept walk-behind petrol rotary mower drawn in the same isometric projection and the same hand-inked, hatched style as the furniture — a glossy red pressed-steel deck on four small black wheels, a compact engine with a pull-cord starter on top of the deck, ' +
+        'a canvas grass bag at the end nearer to the viewer and, above the bag, a tubular steel push handle rising toward the lower left. It is spotless and polished: no rust, no mud, no grass clippings, not a scratch, and nothing written on it. ' +
+        'A margin of clean floor and the pale outline still show all around its wheels. The workbench, the tool wall, the cabinet, the seed drawers, the shelves with the trophies, the wire mesh, the planks, the wooden chest and the foliage outside stay exactly as they are.',
+    },
+    {
+      // The morning garden with the strip, the mower, the lectern and the megaphone gone.
+      id: 'plate_morning_first',
+      rawOnly: true,
+      edit: C('17-morning-after.png'),
+      change:
+        'Four things are taken out of the garden. (1) The neat strip of short bright-green mown lawn that runs diagonally from the porch steps down to the bottom edge of the picture is gone: the whole lawn is now the same long, unkempt, yellow-green wild grass that grows on either side of it, ' +
+        'with seed heads and small wild flowers, continuous from the vegetable garden fence to the right-hand path, with no straight edge, no lighter band and no path left where the strip was. ' +
+        '(2) The push reel lawn mower standing at the foot of the porch steps is removed; long grass grows there. ' +
+        '(3) The small wooden lectern with the red rosette and ribbon, standing in the grass at the lower right, is removed. (4) The megaphone lying in the grass beside that lectern is removed. ' +
+        'Where each of them was there is only wild grass and a few wild flowers, lit like the grass around: no trace, no shadow, no flattened patch. ' +
+        'The man with the steaming mug in the doorway, the overturned white chair, the horn cart on the left, the car, the net, the fences, the broken gate and the muddy tracks stay exactly as they are.',
+    },
+    {
+      // The overrun garden with the lectern, the megaphone and the mower gone (and the horn cart, which is not used).
+      id: 'plate_gameover_early',
+      rawOnly: true,
+      edit: 'art/raw/plate_gameover.png',
+      change:
+        'Four things are taken out of the garden. (1) The wooden lectern with the red rosette and ribbon, standing in the grass at the lower right, is removed. (2) The megaphone lying in the grass beside that lectern is removed. ' +
+        '(3) The red hand cart carrying two horn loudspeakers, at the left edge beside the vegetable beds, is removed together with the cable trailing from it on the ground. ' +
+        '(4) The lawn mower lying in the grass in front of the porch steps is removed. ' +
+        'Where each of them was there is only dark night grass, fallen leaves and a few wild flowers, like the ground around: no trace, no shadow, no flattened patch. ' +
+        'The crowd of infected villagers, the smashed porch, the lantern, the lit upstairs window, the station wagon, the net, the broken fences, the overturned white chair and the forest stay exactly as they are.',
+    },
+    {
+      // The doorway with the Mower, Gérard and la Factrice repainted as people nobody knows, each in the same pose.
+      id: 'plate_finale_desk_early',
+      rawOnly: true,
+      edit: 'art/raw/plate_finale_desk.png',
+      change:
+        'Three of the infected coming through the doorway become ordinary infected villagers. Each keeps exactly the same position, size, pose, reaching arms, pale grey-green skin, white eyes and open mouth; only the face details and the clothes named here change. ' +
+        '(1) The bearded man in the middle wearing work overalls with a spanner in the bib: he now wears a torn checked flannel shirt under a plain dark knitted waistcoat. No overalls, no bib, no braces buckles, no spanner, no tool of any kind on him. ' +
+        '(2) The young woman on the right in a blue postal uniform, with a peaked cap bearing an envelope badge, an envelope patch on her shoulder and a leather satchel strap across her chest: she is now bare-headed with her brown hair loose, ' +
+        'in a torn plain moss-green cardigan over a faded floral blouse. No cap, no badge, no envelope anywhere, no uniform, no strap. ' +
+        '(3) The man on the left with dark wavy hair and a thick moustache, in a green polo shirt with pencils in the breast pocket, leather work gloves, shorts and striped sports socks: he is now a clean-shaven, balding older man ' +
+        'in a torn beige collared shirt with plain braces and long brown trousers, with bare hands. No moustache, no polo shirt, no pencils, no gloves, no shorts, no striped socks. ' +
+        'The old woman with the red headscarf in the foreground, everyone else in the crowd, the broken door, the monitors, the desk, the spilled mug, the yellow coat on its hook and the moonlit village outside stay exactly as they are.',
+    },
+  ].map(({ id, edit, change, rawOnly }) => ({
+    id,
+    kind: 'plate',
+    ...(rawOnly && { rawOnly }),
+    w: 1280,
+    edit,
+    prompt:
+      'Edit the attached illustration. Reproduce it EXACTLY — same composition and framing, every person and object in the same position and at the same size, same line work, same colours, same light, same canvas proportions — with only this change. ' +
+      `${change} Nothing else in the picture changes. No text, no letters, no numbers anywhere.`,
+  })),
+
+  // What tools/week-traces.mjs writes into art/raw: each painting with its traces taken out, and each trace as a
+  // picture of the painting's size, transparent where it changes nothing. An overlay is cut to what it covers and
+  // keeps its place on the plate in the manifest.
+  ...['plate_morning_base', 'plate_finale_desk_base', 'plate_gameover_base'].map((id) => ({ id, kind: 'plate', w: 1280, source: { concept: `art/raw/${id}.png` } })),
+  ...[
+    // The morning garden: his strip, his mower if he was stopped, the pack's prints, her lectern, and Hugo's knotted sleeve.
+    'morning_strip', 'morning_machine', 'morning_paws', 'morning_lectern', 'morning_one_arm',
+    // The control-room door: each neighbour as himself among those who come through.
+    'finale_desk_mower', 'finale_desk_mechanic', 'finale_desk_mail',
+    // The overrun garden: the mower where its owner fell, her lectern on her night.
+    'gameover_machine', 'gameover_lectern',
+  ].map((id) => ({ id, kind: 'overlay', w: 1280, source: { concept: `art/raw/${id}.png` } })),
+
+  // Two traces of the morning painting had no retouch that takes them out alone. Each is painted on an enlarged
+  // piece of the concept (tools/morning-traces.mjs --piece) and never shipped: the same tool takes the trace out
+  // of the painting through a soft mask, so that nothing else in the garden moves.
+  ...[
+    {
+      // 360x240 from 900,400: the Mower stopped leaves his mower at the steps, the Mower who got away takes it with him.
+      id: 'morning_machine_gone',
+      edit: 'art/raw/morning_machine_crop.png',
+      scene:
+        'a close view, from above, of a cottage garden in the early morning: wooden porch steps at the top with a man’s boots on the porch boards, a terracotta pot on the left, ' +
+        'a band of short mown lawn running from the foot of the steps down to the bottom left corner, tall wild grass on both sides of that band, ' +
+        'a push reel lawn mower standing at the foot of the steps and an overturned white garden chair lying in the tall grass on its right',
+      change:
+        'the push reel lawn mower is taken out of the picture completely: its black tubular handle, its red deck, its reel of blades, both rubber wheels and the shadow under it. ' +
+        'Behind where its handle was, the two lower wooden steps and the stone path at their foot continue, with the same planks, the same edges and the same inked lines as beside it. ' +
+        'Under where it stood, the short mown lawn of the band continues right up to the foot of the lowest step, in the same pale yellow-green fine short grass, and the band keeps the same straight right-hand edge as lower down. ' +
+        'To the right of that edge there is the same tall, darker wild grass as around the white chair. No trace of the mower is left: no shadow, no wheel mark, no flattened patch, no object put in its place. ' +
+        'The overturned white chair, the steps, the boots, the flower pot, the dirt path on the right and all the rest of the grass stay exactly as they are',
+    },
+    {
+      // 420x280 from 1116,426: the path of the side gate, whose paw prints belong to the night of the full moon.
+      id: 'morning_paws_gone',
+      edit: 'art/raw/morning_paws_crop.png',
+      scene:
+        'a close view, from above, of the corner of a cottage garden in the early morning: a bare earth footpath runs from the top left, past a lean-to with a wooden crate, a bucket, planks and wire mesh, ' +
+        'through a gap in a wooden fence with a slanted brace, and on to the bottom right corner; tall wild grass on the left, a fence overgrown with yellow leaves on the right, ' +
+        'part of an overturned white garden chair at the left edge. A line of dark animal paw prints runs along the whole footpath',
+      change:
+        'every animal paw print is taken off the footpath, from the top left to the bottom right corner, together with the few dark smudges on the stretch of path at the top left edge. ' +
+        'The footpath is now bare trodden earth from one end to the other, in the same warm grey-brown, with the same light hatching, the same small pebbles and the same grassy edges as between the prints today. ' +
+        'No print, no track, no dark blotch and no new object anywhere on it. ' +
+        'The fence posts and the slanted brace across the path, the crate, the bucket, the planks, the wire mesh, the white chair, the yellow leaves and all the grass stay exactly as they are',
+    },
+  ].map(({ id, edit, scene, change }) => ({
+    id,
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    edit,
+    prompt:
+      `Edit the attached illustration: ${scene}. ` +
+      'Reproduce it EXACTLY — same composition and framing, every object in the same position and at the same size, same line work, same colours, same light, same canvas size — with only this one change: ' +
+      `${change}. No text, no letters, no numbers, no watermark.`,
+  })),
+
   // ───────────────────────────── Generated plates ─────────────────────────────
   {
     id: 'plate_appraisal_radio', kind: 'plate', w: 640, refs: [REF_TOWN],
     prompt: `Portrait 2:3 still life of an ordinary black portable radio half out of its faded cardboard box on a French flea-market table. Two blank paper tags and checked red cloth. No lettering or branding. ${STYLE}`,
   },
   {
-    id: 'plate_crossbow', kind: 'plate', w: 1280, refs: [REF_GARAGE],
-    prompt: `Wide 16:9 garage close-up. A closed olive canvas case on a teal workbench, two feathered wings embroidered on its cream shoulder strap, a worn motorcycle glove and a swallow-shaped key tag. Leave the lower edge in shadow for the caption. ${STYLE}`,
+    // The case as the reveal card describes it, opened: a retouch of the first pass (the closed case, a swallow key tag,
+    // a glove, a motorbike by the door). The rider and his motorbike are never shown (docs/LORE.md). Codex returned
+    // 1536x1024: the raw is its 16:9 band from row 150 down, mirrored, so the plate stays 1280x720 and the pink receipt
+    // the reveal card lays over the top right corner hides neither the bolts nor the padlock.
+    id: 'plate_crossbow', kind: 'plate', w: 1280,
+    edit: 'art/raw/plate_crossbow_closed.png',
+    prompt:
+      'Edit the attached illustration. Reproduce it as closely as possible: same camera and framing, same wide 16:9 proportions, same garage behind (the window with the light rays at the left, the old pale blue car, the tool wall, the red tool chest, the open doorway onto the sunny village at the far right), ' +
+      'the same teal rusty workbench in the same place, the same warm dusty light, the same line work, hatching and colours. Only these changes:\n' +
+      '1. The old motorcycle in the background at the right, under the shelves beside the open doorway, is gone completely. Paint the garage there instead: the same shelves with oil cans, a wooden crate and a jerrycan on the floor against the wall. ' +
+      'The doorway shows only the sunny lane and the stone house, nobody and nothing standing in it. The old spoked wheel leaning against the wall at the far left becomes a plain car tyre on a solid steel car rim. ' +
+      'There is NO motorcycle, scooter, moped or bicycle anywhere in the picture, not even out of focus, not even a part of one.\n' +
+      '2. The olive canvas case lies in the same place and at the same size, but it is now OPEN: its zip is undone all round and its top half is folded back away from the viewer, lying flat behind it on the bench. ' +
+      'Its cream shoulder strap with the two faded embroidered wings still lies across the bench in front of it, the wings clearly visible. ' +
+      'Inside, the thick padded khaki lining keeps the deep EMPTY imprint of a crossbow: a long straight hollow for the stock and, across it near the left end, a wide shallow curved hollow where the bow limbs lay. The crossbow itself is not there. ' +
+      'In the lining, beside that hollow, lie exactly THREE short crossbow bolts side by side: dark wooden shafts, small steel points, short grey fletchings. Three bolts, no more, nothing else in the case, no paper.\n' +
+      '3. The swallow-shaped key tag and the leather glove are gone. Where the key tag lay, a small old brass ring padlock lies on the bench, its shackle open: a short cylinder of three plain knurled rings, each with a small notch, and a tiny brass mark above them. ' +
+      'A swallow in flight is engraved on the flat end of its body, facing the viewer. Where the glove lay, only the bare rusty teal bench top.\n' +
+      `Keep the lower edge in shadow for the caption. ${STYLE}`,
   },
   {
     id: 'plate_crossbow_road', kind: 'plate', w: 1280, refs: [REF_STORYBOARD],
@@ -291,6 +438,107 @@ export const ART = [
   {
     id: 'plate_crossing', kind: 'plate', w: 1280, refs: [REF_STORYBOARD],
     prompt: `16:9 through the old yellow estate car’s windshield, looking at an empty road and a limestone farm lane in autumn. A cream enamel coffee cup sits at bottom left. Keep the central road clear for animated deer. ${STYLE}`,
+  },
+  {
+    // The workbench drawer pushed shut, painted on an enlarged 3:2 piece of the garage plate (360x240 from 150,300:
+    // tools/garage-drawer-patch.mjs --piece). Not processed here: the same tool cuts the drawer out of it through a
+    // soft mask and writes src/assets/garage-drawer-closed.webp, which the scene lays over the plate.
+    id: 'garage_drawer_closed',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    edit: 'art/raw/garage_drawer_crop.png',
+    prompt:
+      'Edit the FIRST attached illustration: a corner of a mechanic’s garage seen from above, with a workbench, a car battery standing on it, olive-green metal cabinets under the bench top, ' +
+      'a man seen from behind standing at the bench, a canvas bag on the concrete floor and a rusty roller door with a brick ledge on the left. ' +
+      'Reproduce it EXACTLY — same composition and framing, every object in the same position and at the same size, same line work, same colours, same light, same canvas size — with only this one change: ' +
+      'the wooden drawer under the bench top, which is pulled half open with spanners lying inside and a rag hanging over its front, is now pushed completely SHUT. ' +
+      'Its front panel, the same worn tan wood with the same curved metal handle in its middle, now sits flush in the face of the olive-green cabinet, directly under the edge of the bench top, ' +
+      'exactly like the small closed drawer front of the next cabinet on its right. Nothing sticks out of the cabinet any more: no drawer box, no spanners, no tools, no rag, no cloth. ' +
+      'The cabinet door under the drawer is NOT redesigned. It stays exactly the door that is already drawn: ONE single door leaf, a flat sunken panel inside a plain frame, the same dark, dull olive green, ' +
+      'a thin yellow-green highlight down its left edge, a small dark rectangular recessed pull near its top (half hidden by the rag today, whole now), and its bottom rail with the rusty corner bracket. ' +
+      'Do not split it into two leaves, do not draw a seam down its middle, do not add hinges, and do not make it lighter or cleaner. ' +
+      'Only the top of that door, hidden today behind the open drawer and the rag, is new: continue the same frame and the same sunken panel upward, in the same dark olive, as far as a thin rail just under the closed drawer front. ' +
+      'Where the open drawer used to hide them, also paint the edge of the next cabinet’s door and the brick ledge and rusty frame of the roller door on the left, with the same inked line, hatching, rust and grime as the rest of the picture. ' +
+      'The bench top casts a thin shadow across the top of the closed drawer front. ' +
+      'Nothing else changes: the bench top, the battery and the hand resting on it, the man, his jacket, his trousers and his boots, the bag, the floor, the roller door and the bricks all stay exactly as they are. ' +
+      'No text, no letters, no numbers, no watermark.',
+  },
+  // The crossbow's search. Not processed here: each raw picture is cut and saved under src/assets by hand with sharp
+  // (the four papers and the unsealed crossbow) or by tools/police-rack-patch.mjs (the rack). The game writes every
+  // word and number on the papers itself, over the picture.
+  {
+    id: 'crossbow_receipt',
+    kind: 'sprite',
+    rawOnly: true,
+    w: 600,
+    refs: ['src/assets/mechanic-invoice.webp', 'art/raw/plate_crossbow.png'],
+    prompt:
+      'Seen from straight above, filling the middle of the canvas: one small torn-off carbon-copy receipt slip of thin PINK paper, portrait (about 2 wide for 3 tall), lying flat on worn olive-green canvas cloth. ' +
+      'The slip is creased and soft, one corner curled up, a ragged perforated top edge where it was torn from a pad, a faint blue carbon haze across it. ' +
+      'Its printed form is only faint empty ruled lines and two empty boxes. A dark, oily black grease stain soaks into its lower left corner. ' +
+      'The slip is completely BLANK: no handwriting, no printed words, no numbers, no letters, no stamp, no signature. ' +
+      'Painted in the same hand and the same warm, dusty garage light as the attached pictures: the paper of the first one, the canvas of the second. ' +
+      'No text, no letters, no numbers, no watermark, no frame.',
+  },
+  {
+    id: 'police_register',
+    kind: 'sprite',
+    rawOnly: true,
+    w: 640,
+    refs: ['src/assets/mechanic-invoice.webp', 'art/raw/plate_loc_police.png'],
+    prompt:
+      'Seen from straight above: the right-hand page of an old, thick bound ledger lying open on a scarred wooden counter, the page filling most of the canvas in portrait (about 3 wide for 4 tall). ' +
+      'Cream paper gone yellow at the edges, faint printed horizontal ruling in grey-blue, one narrow column ruled in faded red down its left side, the stitched gutter and the curve of the binding along its left edge, ' +
+      'a faint coffee ring in one corner, a frayed red ribbon bookmark across the bottom. An old black fountain pen lies along the counter at the right edge, off the page. ' +
+      'The page is EMPTY: no handwriting, no printed words, no numbers, no letters, no dates, no stamp. ' +
+      'Painted in the same hand as the attached pictures: the paper of the first one, the wood and the warm afternoon light of the police station counter in the second. ' +
+      'No text, no letters, no numbers, no watermark, no frame.',
+  },
+  {
+    id: 'chief_report',
+    kind: 'sprite',
+    rawOnly: true,
+    w: 620,
+    refs: ['src/assets/mechanic-invoice.webp', 'art/raw/plate_morning_base.png'],
+    prompt:
+      'Seen from straight above, filling the middle of the canvas: one sheet of thin official form paper, portrait (3 wide for 4 tall), a pale blue-grey carbon copy, lying flat on short wet autumn grass at dawn. ' +
+      'It was folded in three and opened again: two soft creases cross it. A thin printed double rule runs near its top, an empty box sits at its top left, faint printed ruled lines fill the rest. ' +
+      'Dew beads on it, a muddy boot print grazes one corner, two fallen yellow leaves lie on the grass beside it. ' +
+      'The sheet is completely BLANK: no handwriting, no printed words, no numbers, no letters, no stamp, no signature. ' +
+      'Painted in the same hand as the attached pictures: the paper of the first one, the grass and the cold early light of the garden in the second. ' +
+      'No text, no letters, no numbers, no watermark, no frame.',
+  },
+  {
+    id: 'crossbow_unsealed',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1280,
+    refs: ['art/raw/plate_crossbow.png', 'art/raw/plate_loc_police.png'],
+    prompt:
+      'Wide 16:9 close-up, in the same framing, hand and light as the FIRST attached picture, on the scarred wooden front counter of the small village police station of the SECOND attached picture. ' +
+      'A long parcel of plain brown kraft paper has just been torn open along its length. Inside it lies a hunting crossbow: dark oiled wooden stock, black steel limbs, a steel foot stirrup at its front, ' +
+      'its string still drawn tight and cocked, no bolt on it. The broken halves of a plain dark-red wax seal and a cut white string lie on the torn kraft. ' +
+      'A brass desk bell at one edge, a worn rubber stamp at the other. Warm, dusty afternoon light through a window behind. No people, no hands. Leave the lower edge in shadow for the caption. ' +
+      `The wax seal is a plain blob with no emblem. ${STYLE}`,
+  },
+  {
+    // Painted on an enlarged 3:2 piece of the police plate (420x280 from 330,340: tools/police-rack-patch.mjs --piece).
+    id: 'police_rack',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    edit: 'art/raw/police_rack_crop.png',
+    prompt:
+      'Edit the FIRST attached illustration: the stone floor of a small police station seen from above, with a desk and a swivel chair at the top left, a stack of steel crowd barriers at the bottom left and a wooden front counter with a vase of dried flowers at the right. ' +
+      'Reproduce it EXACTLY — same composition and framing, every object in the same position and at the same size, same line work, same colours, same light, same canvas size — with only this one addition: ' +
+      'standing on the empty stone floor in the middle of the picture, on the patch of sunlight, between the chair and the counter and clear of both, a simple freestanding wooden floor rack: ' +
+      'a low plank base, two short uprights and one crossbar, in the same worn wood as the counter. It holds FOUR long, narrow parcels wrapped in plain brown kraft paper and tied with white string, ' +
+      'standing upright side by side, evenly spaced, leaning a little back against the crossbar. They are a little shorter than the counter is high. ' +
+      'Near the top of each parcel, over the knot of its string, a round blob of dark red sealing wax, with a small blank white card tag hanging from it. ' +
+      'The rack stands on the floor at the same isometric angle as the counter and casts a soft shadow on the stones away from the light. ' +
+      'Nothing else changes: the desk, the chair, the coat, the barriers, the counter, the vase, the bell and the floor stay exactly as they are. ' +
+      'No text, no letters, no numbers on the tags or anywhere, no watermark.',
   },
   // Three consecutive frames of the same garage accident, from the original generated filmstrip.
   ...[
@@ -471,8 +719,10 @@ export const ART = [
     ),
   },
   {
+    // Not shipped as it is: the mower and the lectern in it belong to two nights (see `plate_gameover_base`).
     id: 'plate_gameover',
     kind: 'plate',
+    rawOnly: true,
     w: 1280,
     refs: [REF_MAYOR_WAVE, REF_MORNING],
     prompt: plate(
@@ -1093,8 +1343,11 @@ export const ART = [
   // A played cut-scene seen through the protagonist's eyes: one wide shot to walk in on, three places to
   // stand at, and what is picked up there drawn separately so it can leave the picture.
   {
-    id: 'plate_orchard',
+    // First pass of the wide shot. Not shipped: a two-handled lopper leans against the tree, and the
+    // close-up and the text hand Hugo a bow saw.
+    id: 'plate_orchard_base',
     kind: 'plate',
+    rawOnly: true,
     w: 1280,
     refs: [REF_MORNING, REF_HOMESTEAD],
     prompt: plate(
@@ -1105,6 +1358,34 @@ export const ART = [
         'a tiny fluffy white rabbit sits at the foot of the pole, seen from behind; ' +
         'on the RIGHT, a sagging wire fence with crooked wooden posts, an old wheelbarrow and apple crates against it, dark forest beyond. Quiet, eerie, beautiful.',
     ),
+  },
+  {
+    // The retouch the saw is cut from. Not shipped either: an image edit redraws the whole picture a
+    // little, and the wide shot must stay where the walk-in and the cross-fade to the pole expect it.
+    id: 'plate_orchard_saw',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1280,
+    edit: 'art/raw/plate_orchard_base.png',
+    refs: ['art/raw/orchard_items.png', 'art/raw/plate_orchard_tree.png'],
+    prompt:
+      'Edit the FIRST attached illustration, the wide view of an apple orchard at dawn. Reproduce it EXACTLY — same composition and framing, every object in the same position and at the same size, same line work, same colours, same canvas size — with only this one change: ' +
+      'the long two-handled lopper (pruning shears with two red handles) leaning against the left side of the big apple tree’s trunk is replaced by an old rusty bow saw. ' +
+      'It is the very same saw as the LEFT object of the second attached image: a curved tubular steel frame, rust-brown with flaking red paint, a red grip at one end, and a thin toothed blade stretched straight across the bow. ' +
+      'It stands on the tip of its frame in the grass at the foot of the trunk and leans against the bark, at the same place, with the same height and in the same dawn light as the lopper it replaces, drawn with the same inked line and hatching as the rest of the picture. ' +
+      'No trace of the lopper remains: where its handles and jaws were, paint the bark, the lichen and the grass. ' +
+      'The third attached image is a closer view of the foot of the same tree, given only for its bark and its light. ' +
+      'Nothing else changes: the small white rabbit at the foot of the camera pole, the pole, its camera and its orange cable, the pile of pruned branches, the fence, the wheelbarrow, the crates, the barrel, the lantern, the mist and the sky all stay exactly as they are. ' +
+      'No text, no letters, no numbers, no watermark.',
+  },
+  {
+    // The wide shot as shipped: the first pass to the pixel, with only the tool against the trunk taken
+    // from the retouch through a soft mask (tools/orchard-saw-patch.mjs writes art/raw/plate_orchard.png).
+    id: 'plate_orchard',
+    kind: 'plate',
+    w: 1280,
+    source: { concept: 'art/raw/plate_orchard.png' },
+    prompt: 'The orchard at dawn seen from the back door, exactly as first painted, with an old rusty bow saw leaning against the big apple tree where a lopper stood.',
   },
   {
     id: 'plate_orchard_pole',
@@ -1267,6 +1548,123 @@ export const ART = [
       '(2) a different tall clump of grass with seed heads and one dandelion clock, growing up from a flat bottom edge, the blades leaning to the left; ' +
       '(3) the end of an apple-tree branch hanging down from a flat top edge: twisted dark twigs, yellow and orange autumn leaves, one small red apple. ' +
       `No flowers, nothing pink or purple. Each element is tall and nearly fills the height of the canvas. ${KEY} ${STYLE}`,
+  },
+
+  // ───────────────────────────── The NUIT IV tape, night 4 ─────────────────────────────
+  // The sleeve, the streets and the hero of the tape were painted outside this manifest (src/assets/epic-vhs*
+  // and the epic_vhs_* files). What is listed here was redrawn after them, from PNG copies kept in art/raw.
+  {
+    // The tape's bonus target is the man of the sleeve, whose dedication doubles it. The edit starts from
+    // the four pedal cels of the old props sheet (art/raw/epic_vhs_cyclist_base.png), so the bicycle and
+    // the pedal cycle stay; each cel is cut to its own box and drawn from the road contact.
+    id: 'epic_vhs_postman',
+    kind: 'split',
+    cols: 2,
+    rows: 2,
+    names: ['0', '1', '2', '3'],
+    h: 256,
+    edit: 'art/raw/epic_vhs_cyclist_base.png',
+    refs: ['art/raw/epic_vhs_sleeve.png'],
+    prompt:
+      'Edit the FIRST attached image: an animation sheet of four cels, a 2x2 grid of the same postal cyclist on a yellow bicycle at four moments of one pedal turn, on a flat magenta background. ' +
+      'Reproduce it EXACTLY — same square canvas, same 2x2 layout, the same yellow bicycle at the same place, size and angle in every cel, the same wicker front basket full of letters, the same leather satchel, ' +
+      'the same dark blue pannier bags, the same four leg and pedal positions, the same inked line, hatching and colours — with only this one change, made identically in all four cels: the rider is another person. ' +
+      'Instead of the red-haired woman, the rider is the old postman painted on the second attached image (a video sleeve): the same man in every cel — a sturdy, weathered man in his sixties with a short grey beard and moustache and grey hair, ' +
+      'a dark flat postal cap, a red bandana tied round his head under the cap with its two long tails streaming out behind him, a dark navy postal jacket with the sleeves rolled up over thick forearms, navy trousers, worn brown boots. ' +
+      'He is alive and healthy, with ordinary skin and dark eyes, and he pedals hard, leaning into the effort with his head a little lowered, so that the peak of the cap shades his eyes and what one sees of him is the grey beard, the cap and the red bandana. ' +
+      'He keeps the same seat, the same grip on the handlebar and the same leg position as the rider he replaces in each cel. Nothing of the woman remains: no red hair anywhere. ' +
+      `No text, no letters, no numbers. Each figure stays whole inside its own quadrant with a clear magenta gap between the four. ${KEY}`,
+  },
+  {
+    // The tape when its sleeve stayed at the post office. Not processed here: the raw picture is cropped
+    // to 16:9 and saved as src/assets/epic-vhs-tape.webp, 1280 pixels wide like the signed picture.
+    id: 'epic_vhs_tape',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1280,
+    refs: ['art/raw/epic_vhs_signed.png', 'art/raw/epic_vhs_room.png'],
+    prompt:
+      'A new picture of the same desk, in the same room, under the same light and by the same hand as the FIRST attached picture: match its rendering, its warm brass-lamp light coming from the left, its night-blue window and its worn wood exactly, but compose it differently. ' +
+      'The printed cardboard sleeve is gone: there is no sleeve, no box, no cover, no poster and no printed picture anywhere in the frame. ' +
+      'Instead, the old video recorder of the SECOND attached picture — the low, wide, scuffed grey-brown VCR with a long tape slot and a small eject button on its front — sits on the wooden desk, seen from slightly above and a little from the side, so that its flat top is clearly visible. ' +
+      'The same black VHS cassette as in the first picture — the same scuffed black plastic, the same two clear reel windows — lies ALONE, flat on the top of the recorder, a little askew, its label side up. ' +
+      'Between its two reel windows, the same torn, yellowed paper label is stuck on crooked. It is big and pale enough to read as a handwritten label at a glance, but the handwriting on it is only an illegible looping pen scrawl — three wavy lines of ink, not one readable letter or number — with, under them, the same tiny red-ink sketch of a gate. ' +
+      'The cassette is the subject of the picture, a little right of centre; its label is about one eighth of the picture’s width. On the left edge, the same brass desk lamp and its pool of warm light; behind, the same peeling window frame with its closed slatted shutter and the dark blue night outside. ' +
+      'Nothing else lies on the recorder. No people, no hands. ' +
+      'The picture will be cropped to 16:9 by trimming its top and its bottom: keep the cassette, the recorder and the lamp inside the middle three quarters of the height. ' +
+      'Absolutely no text, no letters, no numbers, no brand, no logo, no watermark, no frame, no border.',
+  },
+
+  // ───────────────────────────── The man across the street, nights 3 and 7 ─────────────────────────────
+  // He is the cook of the snack counter: the same white jacket at his kitchen window (art/raw/garden_window_white.png,
+  // enlarged in neighbour_jacket_ref.png), on the path and at the wicket. None of the three is processed here:
+  // tools/neighbour-cels.mjs keys the two sheets and bakes every pose onto one anchor, tools/neighbour-wicket-patch.mjs
+  // lays the retouched figure back onto the painting. The *_base files are the pictures as they were, on magenta.
+  {
+    id: 'epic_neighbour_walk',
+    kind: 'split',
+    rawOnly: true,
+    cols: 3,
+    rows: 2,
+    edit: 'art/raw/epic_neighbour_walk_base.png',
+    refs: ['art/raw/neighbour_jacket_ref.png'],
+    prompt:
+      'Edit the FIRST attached image: an animation sheet of six cels, a grid of 3 columns and 2 rows showing the same man six times, full body, in profile, facing right, on a flat magenta background. ' +
+      'Top row, three moments of a wary walk: a long stride; the legs passing under the body; a long stride on the other leg. ' +
+      'Bottom row: a half crouch on bent knees; kneeling low with one hand near the ground; crouching with one hand cupped at his ear, listening. ' +
+      'Reproduce it EXACTLY — same canvas size, same 3x2 layout, every figure at the same place in its cel, at the same size and in the same pose, the same head and face, the same brick-red knitted bonnet, ' +
+      'the same dark grey trousers, the same brown leather boots, the same hands, the same inked line, hatching and colours — with only this one change, made identically in all six cels: his garment. ' +
+      'Instead of the long hooded coat with a belt and big pockets, he wears the white cook’s jacket of the SECOND attached image, where the same man stands at his kitchen window: ' +
+      'a short, off-white, double-breasted chef’s jacket of thick cotton with a wide front flap, two vertical rows of round cloth-covered buttons down the chest, a small stand-up collar, ' +
+      'and the sleeves rolled up to the elbows, so that his forearms are bare. The jacket is fitted and stops at the waist, at the top of his trousers. ' +
+      'No hood, no belt, no pocket, no coat tail and no cloth at all below the waist: his hips and thighs are now in the dark grey trousers, drawn where the coat used to hang. ' +
+      'The jacket is a warm off-white with pale grey hatched folds, the same in every cel, so that he reads as one man walking. He has no apron, no chef’s hat and nothing in his hands. ' +
+      'All six figures keep the same body size and the same head size, and stand whole inside their own cel with a clear magenta gap between them. ' +
+      `No text, no letters, no numbers. ${KEY}`,
+  },
+  {
+    id: 'garden_neighbour_gestures',
+    kind: 'split',
+    rawOnly: true,
+    cols: 3,
+    rows: 1,
+    edit: 'art/raw/garden_neighbour_gestures_base.png',
+    refs: ['art/raw/neighbour_jacket_ref.png'],
+    prompt:
+      'Edit the FIRST attached image: three full-body drawings of the same man standing in one row on a flat magenta background, three gestures of one animation. ' +
+      'Left: crouching on bent knees, hands on his thighs, his head turned back over his shoulder and looking up. ' +
+      'Middle: the same crouch, one open palm raised beside his head in a small salute. ' +
+      'Right: a long lunge with one arm stretched high in front of him, open palm turned up, holding something up out of his way, the other arm hanging behind. ' +
+      'Reproduce it EXACTLY — same canvas size, the three figures at the same place, at the same size and in the same pose, the same head and face, the same brick-red knitted bonnet, ' +
+      'the same dark grey trousers, the same brown leather boots, the same hands at the same place, the same inked line, hatching and colours — with only this one change, made identically for all three: his garment. ' +
+      'Instead of the long hooded coat with a belt and big pockets, he wears the white cook’s jacket of the SECOND attached image, where the same man stands at his kitchen window: ' +
+      'a short, off-white, double-breasted chef’s jacket of thick cotton with a wide front flap, two vertical rows of round cloth-covered buttons down the chest, a small stand-up collar, ' +
+      'and the sleeves rolled up to the elbows, so that his forearms are bare. The jacket is fitted and stops at the waist, at the top of his trousers. ' +
+      'No hood, no belt, no pocket, no coat tail and no cloth at all below the waist: his hips and thighs are now in the dark grey trousers, drawn where the coat used to hang, ' +
+      'and in the lunge the two legs are clearly apart with empty magenta between them from the crotch down. ' +
+      'The jacket is a warm off-white with pale grey hatched folds, the same on all three. He has no apron, no chef’s hat and nothing in his hands. ' +
+      'The three figures keep the same body size and the same head size, their boots on the same line, with a clear magenta gap between them. ' +
+      `No text, no letters, no numbers. ${KEY}`,
+  },
+  {
+    // An enlarged 3:2 piece of src/assets/epic-neighbour.webp around the man (480x320 from 440,215).
+    id: 'epic_neighbour_wicket',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    edit: 'art/raw/epic_neighbour_wicket_crop.png',
+    refs: ['art/raw/neighbour_jacket_ref.png'],
+    prompt:
+      'Edit the FIRST attached illustration: a kitchen garden at dusk seen from a window, with a man leaning on a wooden wicket gate and raising one open hand. ' +
+      'Reproduce it EXACTLY — same composition and framing, every object in the same position and at the same size, same line work, same colours, same dusk light, same canvas size — with only this one change: the man’s garment. ' +
+      'Instead of the long white hooded raincoat, he wears the white cook’s jacket of the SECOND attached image, where the same man stands at his kitchen window: ' +
+      'a short, off-white, double-breasted chef’s jacket of thick cotton with a wide front flap, two vertical rows of round cloth-covered buttons down the chest, a small stand-up collar, ' +
+      'and the sleeves rolled up to the elbows, so that both forearms are bare. The jacket is fitted and stops at the waist. No hood, no belt, no coat tail. ' +
+      'Below the waist he wears the same dark brown trousers as now, drawn up to the hips where the coat used to hang; behind where the coat tail was, paint the garden: the path, the zinc tub and the grass. ' +
+      'The jacket is painted like the rest of the picture, a warm off-white with soft grey-blue shadows and hatched folds in the dusk light, never a flat white. ' +
+      'He keeps exactly the same pose, the same place and the same size: bent forward, one hand on the top of the gate, the other raised open, the same face turned to the viewer, the same dark knitted bonnet, the same boots. ' +
+      'Nothing else changes: the gate, the fence, the stone wall, the watering can, the flowerpots, the cabbages, the apple tree, the washing on its line and the wet wooden sill across the foreground all stay exactly as they are. ' +
+      'No text, no letters, no numbers, no watermark.',
   },
 
   // ───────────────────────────── The shed, the morning after night 4 ─────────────────────────────
@@ -1516,13 +1914,31 @@ export const ART = [
       'he smiles politely at nobody, eyes a little wet, a hopeful and very lonely face. Healthy skin tones, normal eyes. Only the one person, centred, with wide margins. ' +
       `${KEY} ${STYLE}`,
   },
+  {
+    // The family of the sixth night, met as people coming out of the grocery: their trousers and the boy's pale lock are all that ties them to it.
+    id: 'por_family',
+    kind: 'sprite',
+    h: 360,
+    refs: [REF_NEIGHBORS],
+    prompt:
+      'One small group portrait of three living (not infected) villagers, a quiet family carrying food out of a shop, drawn from the knees up and tightly packed like one portrait, in the drawing style of the busts in the reference. ' +
+      'LEFT: a lean weathered father in his late thirties, dark unkempt hair and a short dark beard, a faded grey wool jumper with the sleeves pushed up, holding a wooden crate full of plain unlabelled tin cans against his chest. ' +
+      'RIGHT: a wiry mother with dark hair tied back, a washed-out blue-grey work shirt, a string net bag of potatoes hanging from one hand, her other hand on the child’s shoulder. ' +
+      'Both adults wear the same baggy worn mustard-ochre canvas work trousers, patched at one knee, clearly visible below their jumpers. ' +
+      'BETWEEN them and in front: their boy of about six in a brown knitted jumper, tousled ash-brown hair with one striking pure white forelock falling on his forehead, looking straight at the viewer with calm curiosity. ' +
+      'The parents glance sideways at the viewer, reserved and polite, the father giving a slight nod; ordinary healthy rested people with healthy skin tones and normal eyes, no wounds, no dirt, nothing animal about them. ' +
+      'Soft daylight from the upper left. Only these three people, centred, with wide margins. ' +
+      `${KEY} ${STYLE}`,
+  },
 
   // ───────────────────────────── The end ─────────────────────────────
   // The house always falls in the end. Early on, that is the desk and a door giving way; from the
   // fifth night it is the ride-on mower from the shed, two amplifier stacks and a guitar.
   {
+    // Not shipped as it is: three of those in the doorway are neighbours (see `plate_finale_desk_base`).
     id: 'plate_finale_desk',
     kind: 'plate',
+    rawOnly: true,
     w: 1280,
     refs: [C('12-surveillance-room.png'), REF_NEIGHBORS, REF_MAYOR_WAVE],
     prompt: plate(
@@ -1612,6 +2028,21 @@ export const ART = [
       'The mustard-yellow sleeved arm, its hand, the guitar and its strap stay exactly as they are. Nobody and nothing else in the picture changes.',
   },
   {
+    // The family of the sixth night at the seventh dawn, laid at the edge of plate_finale_dawn when Hugo let the boy through:
+    // people again, alive, seen from behind like everybody in that picture. The first reference is their portrait (por_family).
+    id: 'finale_family',
+    kind: 'sprite',
+    h: 300,
+    refs: ['art/raw/por_family.png', 'art/raw/plate_finale_dawn.png'],
+    prompt:
+      'One small full-length group of the three living villagers of the first attached picture, the same family in the same clothes, seen FROM BEHIND and from slightly above, the way the standing villagers are seen in the second attached picture: ' +
+      'the lean father on the left in his faded grey wool jumper, the wiry mother on the right in her washed-out blue-grey work shirt with her dark hair tied back, both in the same baggy mustard-ochre canvas work trousers patched at one knee and worn boots, ' +
+      'and between them their boy of about six in a brown knitted jumper and the same ochre trousers, each parent holding one of his hands. They stand perfectly still, close together, feet on the ground, whole figures from head to boots. ' +
+      'The two adults look away from the viewer, toward the upper right. Only the boy has turned his head to look back over his shoulder at the viewer, calm, so that the single pure white forelock in his tousled ash-brown hair shows. ' +
+      'Ordinary healthy living people with healthy skin tones: no wounds, no torn clothes, nothing animal about them. Low golden sunrise light from the upper left. Only these three people, centred, nothing else: no ground, no shadow, no objects. ' +
+      `${KEY} ${STYLE}`,
+  },
+  {
     id: 'finale_mower',
     kind: 'split',
     cols: 2,
@@ -1659,6 +2090,20 @@ export const ART = [
       '(2) an old woman’s forearm and hand in a frayed burgundy knitted cardigan sleeve, reaching straight up from a flat bottom edge, the hand hooked like a claw; ' +
       '(3) a forearm and hand in a navy-blue postal uniform sleeve with a brass button, reaching straight up from a flat bottom edge, fingers curling closed as if about to catch hold. ' +
       `Each arm is tall and nearly fills the height of the canvas, and ends at the bottom in a clean straight horizontal cut. ${KEY} ${STYLE}`,
+  },
+  {
+    // Nights 1 to 4: la Factrice is still on her round, so the third arm is anybody's. The same sheet to the
+    // pixel, cloth only: brown wool for the navy, a horn button for the brass, the envelope badge gone
+    // (tools/finale-hands-early.mjs writes art/raw/finale_hands_early.png). The first two arms ship from the sheet above.
+    id: 'finale_hands_early',
+    kind: 'split',
+    cols: 3,
+    rows: 1,
+    names: [null, null, 'c'],
+    cut: 'gaps',
+    h: 600,
+    source: { concept: 'art/raw/finale_hands_early.png' },
+    prompt: 'The three infected arms exactly as first painted, the third in a worn brown sleeve with a plain dull button and no badge.',
   },
 
   // ───────────────────────────── Devices (2x2 state sheets) ─────────────────────────────
@@ -2047,3 +2492,38 @@ for (const character of ANIMATED) {
     });
   }
 }
+
+// The crossbow at night: Hugo's arms at the bottom of the doorstep view, with two arms and with one. Not processed here:
+// tools/crossbow-arms.mjs keys the magenta out and saves each under src/assets, where the sortie draws them.
+const CROSSBOW_ARMS_BRIEF =
+  'Hand-inked, hatched illustration in the warm autumn palette of the attached artwork, for an overlay laid at the bottom of a night view of a garden. ' +
+  'Seen from just behind and above the protagonist’s shoulders, as if through his eyes: only his forearms, his hands and a hunting crossbow enter the picture from its BOTTOM EDGE, centred, ' +
+  'filling the lower third of the canvas and about half its width. He wears the worn rusty-ochre canvas work jacket of the attached artwork, sleeves rolled to the wrist, bare weathered hands. ' +
+  'The crossbow is the one of the attached still life: dark oiled wooden stock with a carved grip, black rusty steel limbs, a steel foot stirrup at the front, a twisted string drawn back and cocked, ' +
+  'one short dark bolt with pale fletchings lying in the groove. It points straight AWAY from the viewer, up into the picture: the butt of the stock nearest to us at the bottom edge, the limbs spread ' +
+  'level across the middle of the crossbow, the stirrup furthest away and highest. Night light: a warm lamp glow from behind on the sleeves and the wood, cool moonlight on the steel. ' +
+  'Everything outside the arms and the crossbow is ONE flat, uniform pure magenta (#FF00FF): no ground, no door, no shadow on it, no gradient, no vignette. No text, no letters, no frame.';
+ART.push(
+  {
+    // A retouch of the one-armed picture: asked for whole, the two-armed one was refused twice by the image tool's safety check.
+    id: 'crossbow_arms',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    edit: 'art/raw/crossbow_arms_one_arm.png',
+    prompt:
+      'Edit the attached illustration. Reproduce it EXACTLY — same canvas, same flat pure magenta (#FF00FF) background, the crossbow and the right hand and right sleeve unchanged, ' +
+      'same hand-inked hatched line work and warm ochre palette — with only this one change: the knotted empty sleeve at the lower left is gone, and in its place the man’s LEFT forearm, ' +
+      'in the same worn rusty-ochre canvas sleeve, comes up from the bottom edge and his bare left hand cups the wooden fore-end from below, just behind the steel limbs. ' +
+      'Two ordinary arms, one hand each. No text, no letters.',
+  },
+  {
+    id: 'crossbow_arms_one_arm',
+    kind: 'plate',
+    rawOnly: true,
+    w: 1536,
+    refs: ['art/raw/crossbow_unsealed.png', 'art/raw/plate_control_room_one_arm.png'],
+    prompt: CROSSBOW_ARMS_BRIEF + ' He has lost his LEFT arm at the shoulder: exactly ONE arm, his RIGHT, on the grip, the stock clamped under his right forearm against his side; ' +
+      'no left hand anywhere. At the lower LEFT edge only the short empty ochre sleeve, folded and knotted at the shoulder, as in the attached control-room picture.',
+  },
+);

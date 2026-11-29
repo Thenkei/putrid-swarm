@@ -1,0 +1,14 @@
+.garage-empty-place { position: absolute; inset: 0; pointer-events: none; }
+/* The floor left of the foreground wall, where the parked moped's shadow showed. Its right edge is the wall's corner. */
+.garage-oil-stain { position: absolute; left: 77.6%; top: 77.8%; width: 4.2%; height: 5.8%; cursor: url('../cursors/inspect.svg') 12 12, pointer; }
+/* Old oil on concrete, as dark and as soft as the stains painted under the lift. It runs on behind the wall. */
+.garage-oil-stain::before {
+  content: ''; position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 36% 20% at 64% 50%, #1f1714a8 40%, transparent),
+    radial-gradient(ellipse 22% 12% at 32% 70%, #1f17148c 40%, transparent),
+    radial-gradient(ellipse 12% 10% at 90% 30%, #1f171480 40%, transparent),
+    radial-gradient(ellipse 6% 5% at 12% 86%, #1f171473 40%, transparent);
+  filter: blur(1.1px); clip-path: inset(-12px 0 -12px -12px);
+}
+.garage-oil-stain:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }

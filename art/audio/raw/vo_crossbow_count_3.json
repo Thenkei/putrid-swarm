@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_count_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[whispering] Trois. Plus rien.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:03.507Z",
+  "bytes": 31807,
+  "sha256": "5d38196b95cb1934004a13d316f5a8b3583c6b9458f0a8fb917823470e53baed"
+}

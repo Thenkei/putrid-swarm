@@ -1229,7 +1229,7 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
 }
 
 let sillCamper: HTMLImageElement | undefined;
-function doorSill(view: View, sector: SectorId): { x: number; y: number } {
+export function doorSill(view: View, sector: SectorId): { x: number; y: number } {
   const p = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
   const door = DOOR_OPENINGS[sector];
   const offset = houseOffset(view.rot, door.x + door.w / 2, door.y + door.h + door.rise / 2);

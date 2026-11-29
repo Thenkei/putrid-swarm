@@ -1,13 +1,18 @@
 // Where every run stops. There is no screen for a run that was won: the house falls, or the seventh
 // dawn comes and they do not leave — or, once, the orchard. After the mower, this is the last picture
-// of that scene held still, with what the song was worth written over it.
+// of that scene held still, with what the song was worth written over it. A fallen house is told in
+// one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
+import { keepBeatsSeen } from '../core/beats';
+import { keepEbbHeard } from '../core/ebb-lines';
+import { keepBoltsShot } from '../core/crossbow-night';
 import { epicFlag, markEpic } from '../core/epics';
-import { finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
+import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
-import { newGame, retryChapter } from '../core/game';
+import { neighborsStopped, newGame, retryChapter } from '../core/game';
+import { fallenGardenPicture } from '../core/pictures';
 import { hasLeftArm } from '../core/orchard';
 import { allyOf, epilogueOf } from '../core/radio';
 import type { GameState } from '../core/types';
@@ -56,7 +61,9 @@ export class EndScene implements Scene {
     if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'outside' || state.fate === 'werewolves')) {
       try {
         const raw = sessionStorage.getItem('putrid-swarm.evening');
-        const evening = raw ? (JSON.parse(raw) as GameState) : null;
+        const saved = raw ? (JSON.parse(raw) as GameState) : null;
+        // What that night spent for good stays spent: the moped's ride and the bolts shot. What it showed comes back short.
+        const evening = saved && keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state);
         this.retry = evening && epicFlag(state, 'spent') ? markEpic(evening, 'spent') : evening;
       } catch {
         this.retry = null;
@@ -105,7 +112,9 @@ export class EndScene implements Scene {
       );
     }
     // The song again, from the shed: the run stays where it ended, only the record can move.
-    if (this.kind === 'rampage' || dawn) buttons.push(primary(s.end.encore, () => goFinale(this.app, { encore: true })));
+    // Left before its first note, the song was never played: the same action plays it, not again.
+    const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
+    if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
     buttons.push(
       primary(s.end.newGame, () => {
         // A new run starts from a clean state: nothing of the previous one survives.
@@ -117,12 +126,12 @@ export class EndScene implements Scene {
       el('button', { class: 'btn', text: s.credits.menu, onClick: () => this.app.go(() => new CreditsScene(this.app)) }),
     );
 
-    const title = fate ? s.end.fate[fate].title : this.kind === 'dawn' ? s.end.dawn.title : this.kind === 'rampage' ? s.end.rampage.title : s.end.lostTitle;
+    const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
     const text = fate
       ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
-      : this.kind === 'dawn'
-        ? s.end.dawn.text
-        : fmt(this.kind === 'rampage' ? s.end.rampage.text : s.end.lostText, { n: night });
+      : dawn
+        ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
+        : this.fallenText(state, night);
     const endings = endingsTally();
     this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.recap = el('div', { class: `center-col end ${fate === 'lift' ? 'lift-ending' : this.kind ?? 'fate'}` }, [
@@ -142,6 +151,16 @@ export class EndScene implements Scene {
 
   exit(): void {
     this.left = true;
+  }
+
+  /** A fallen house: the sentence of that night's neighbour or the plain one, then the tarp nobody has lifted. */
+  private fallenText(state: GameState | null, night: number): string {
+    const s = S().end;
+    const fallen = state ? fallenHouseOf(state) : { night, neighbor: null, tarp: false, dry: false };
+    const plain = fallen.dry ? s.lostDry : s.lostText;
+    const sentence = fmt(fallen.neighbor ? s.lostTo[fallen.neighbor] : plain, { n: fallen.night });
+    const how = fallen.neighbor && fallen.dry ? `${sentence} ${s.lostDryTail}` : sentence;
+    return fallen.tarp ? `${how} ${s.lostTarp}` : how;
   }
 
   /** One line about the morning on the radio, if it led anywhere. */
@@ -206,11 +225,15 @@ export class EndScene implements Scene {
       return;
     }
     if (this.kind === 'desk' || this.kind === null) {
-      drawPlate(ctx, 'plate_gameover', { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+      // The garden of the night it fell on: her lectern only once she has come, his mower only if he was stopped.
+      const garden = fallenGardenPicture(state?.lastNight?.night ?? state?.day ?? 1, { stopped: state ? neighborsStopped(state) : [], arrived: state?.lastNight?.bossArrived ?? null });
+      drawPlate(ctx, garden, { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
       return;
     }
+    // Left before the first note: the garden where they wait, never the picture of a concert he has not seen.
+    if (state && dawnSongOf(state) === 'unplayed') drawPlate(ctx, 'plate_victory', { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
     // The last picture of the mower, where the scene left it: still closing in, very slowly.
-    drawPlate(ctx, this.kind === 'dawn' ? SWARMED.dawn : SWARMED.night, { zoom: SWARMED.zoom(SWARM_SECONDS + this.time * 0.25), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+    else drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(SWARM_SECONDS + this.time * 0.25), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
     ctx.globalAlpha = SWARMED.veil;
     ctx.fillStyle = '#0a0604';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

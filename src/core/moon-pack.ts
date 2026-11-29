@@ -1,7 +1,8 @@
 import { CLOTHESLINE, CLOTHESLINE_POSTS, idx, isStaticBlocked } from './map';
 import { computeField, traceRoute } from './pathing';
 import type { Enemy } from './night';
-import type { Cell, DeviceInstance } from './types';
+import { epicFlag } from './epics';
+import type { Cell, DeviceInstance, GameState } from './types';
 
 export type PackChoice = 'allied' | 'neutral' | 'hostile';
 export const canGrab = (e:Enemy) => e.alive && e.type!=='dog' && e.type!=='deer' && e.type!=='boar'
@@ -123,26 +124,20 @@ export function planCubRun(devices:readonly Obstacle[]): (age:number)=>CubPose {
   };
 }
 
-/** The cub reaches the threshold after the last infected passes and needs 1.2 seconds to cross. */
-export const PACK_CYCLE = 8;
-export const PACK_GAP = 3;
-export const PACK_RETURN = 7;
-export const CUB_CROSSING = 1.2;
+/** Seconds the trail stays readable: at the door once the cub has left the yard, then at each stop in the yard. */
+export const TRAIL_SECONDS = 12;
+/** A print chalked at the shed that day is known at a glance, so the trail holds a little longer. */
+export const CHALKED_TRAIL_SECONDS = 16;
+export const trailSeconds = (state: GameState) => epicFlag(state, 'trail') ? CHALKED_TRAIL_SECONDS : TRAIL_SECONDS;
 
-export const packPhase = (time: number): number => time % PACK_CYCLE;
+/** At the hollow oak the cub can only be reached while one straggler is not watching. */
+export const HOLLOW_OPENINGS = [[1.85, 3.65], [5.7, 7.35]] as const;
+export const HOLLOW_SECONDS = 8.4;
+/** Once both openings have passed the stragglers turn on Hugo: the time he has to save the cub's skin or his own. */
+export const CORNERED_SECONDS = 5;
+export const hollowOpen = (time: number) => HOLLOW_OPENINGS.some(([start, end]) => time >= start && time < end);
 
-/** A gap cannot be carried into the next cycle. Both instants belong to this opening. */
-export function gatePassage(openedAt: number, now: number): 'impact' | 'crossing' | 'through' {
-  const returnsAt = Math.floor(openedAt / PACK_CYCLE) * PACK_CYCLE + PACK_RETURN;
-  if (packPhase(openedAt) < PACK_GAP || now >= returnsAt) return 'impact';
-  return now >= openedAt + CUB_CROSSING ? 'through' : 'crossing';
-}
-
-// On each feed the cub noses around, breaks cover, then slips out of sight.
-export const TRAIL_BREAK = 1.05;
-export const TRAIL_LOST = 3.35;
-export const TRAIL_AGAIN = 4.65;
-
-export function trailPass(t: number) {
-  return t < TRAIL_BREAK ? 'waiting' : t < TRAIL_LOST ? 'running' : 'lost';
+/** Barring the path is only ever offered to a cornered man; when that time runs out too, he runs. */
+export function hollowStage(time: number): 'standoff' | 'cornered' | 'fled' {
+  return time < HOLLOW_SECONDS ? 'standoff' : time < HOLLOW_SECONDS + CORNERED_SECONDS ? 'cornered' : 'fled';
 }

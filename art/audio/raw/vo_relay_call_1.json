@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_call_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[into a microphone, steady] Ici le chemin du lavoir. Quelqu’un m’entend ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:42.381Z",
+  "bytes": 48526,
+  "sha256": "b14ad3c6e55dd8af1f15edd564e9892ee2d1017b242766657e7d7e565546dbbb"
+}

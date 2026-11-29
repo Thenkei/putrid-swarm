@@ -245,14 +245,15 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
         ctx.fillRect(x - size * .40, y - size * .53, size * .80, size * .46);
         ctx.fillStyle = '#d9a650';
         ctx.fillRect(x - size * .40, y - size * .53, size * .80, size * .10);
-      } else if (!paintedProp && t.kind !== 'cart') {
+      } else if (t.kind !== 'cart' && t.kind !== 'mail') {
+        // The cyclist has no stand-in: without the old postman's own cels, only his star crosses the road.
         ctx.save();
         ctx.translate(x, y);
         if (!still && t.kind === 'brute' && elapsed - t.struck < .12) {
           ctx.transform(1, 0, (1 - (elapsed - t.struck) / .12) * .14, 1, 0, 0);
         }
         if (!drawMobStride(ctx, t.kind, phase, size * .93)) {
-          const single = sprite(t.kind === 'mail' ? 'boss_mail_front' : 'en_' + t.kind + '_front');
+          const single = sprite('en_' + t.kind + '_front');
           if (single) ctx.drawImage(single.img, -size * .5, -size, size, size);
           else { ctx.fillStyle = '#b19472'; ctx.fillRect(-size * .18, -size * .8, size * .36, size * .8); }
         }

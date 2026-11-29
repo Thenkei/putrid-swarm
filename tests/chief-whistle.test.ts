@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
-import { blowChiefWhistle, whistleInGrass } from '../src/core/chief-whistle';
+import { blowChiefWhistle, hedgeAnswers, whistleInGrass } from '../src/core/chief-whistle';
+import { HERD_DAWN_HOURS } from '../src/core/crossing';
+import { DAY_HOURS } from '../src/core/data/locations';
 import { newGame, settleRadio, startNextDay } from '../src/core/game';
 import { sectorOf } from '../src/core/map';
 import { NightSim } from '../src/core/night';
@@ -74,6 +76,22 @@ it('leaves the whistle exactly where the Chief fell until the player actually bl
   const reloaded = deserialize(serialize(blown))!;
   expect(whistleInGrass(reloaded)).toBeNull();
   expect(blowChiefWhistle(reloaded)).toBe(reloaded);
+});
+
+it('has the two at the hedge answer only early in the morning, and lets the whistle be picked up all day', () => {
+  const settled = settleRadio(morning(), { ending: 'off', answer: null, sighted: [], hours: .5 });
+  if (!settled.ok) throw new Error('Radio never opened');
+  const early = { ...settled.value, hoursLeft: DAY_HOURS - HERD_DAWN_HOURS };
+  const late = { ...early, hoursLeft: DAY_HOURS - HERD_DAWN_HOURS - .25 };
+  const dusk = { ...early, hoursLeft: 1 };
+  expect(hedgeAnswers(early)).toBe(true);
+  expect(hedgeAnswers(late)).toBe(false);
+  expect(hedgeAnswers(dusk)).toBe(false);
+  for (const day of [early, late, dusk]) {
+    expect(whistleInGrass(day)).toEqual(at);
+    expect(blowChiefWhistle(day).flags.chiefWhistleBlown).toBe(1);
+  }
+  expect(hedgeAnswers(blowChiefWhistle(early))).toBe(false);
 });
 
 it('never invents a fall for an escape, defeat elsewhere or old save with only a boss name', () => {

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_crests_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[focused] Autant de crêtes. Maintenant, la phase.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:29.223Z",
+  "bytes": 46018,
+  "sha256": "231b00884a06932ffce0a9d028ceab37ddd5d642aedbb8fc6187e6a2fb2af36a"
+}

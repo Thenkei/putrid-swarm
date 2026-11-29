@@ -1,5 +1,6 @@
 import { LOCATIONS } from './data/locations';
 import { epicFlag, markEpic } from './epics';
+import { mechanicAtBench } from './mechanic-hours';
 import type { GameState } from './types';
 
 export const MOPED_UNLOCK_DAY = 2;
@@ -10,9 +11,20 @@ export const keyForGarageModel = (seed: number, model: number) => (model + (seed
 export const GARAGE_KEY_HOURS = .5;
 export const hasTimeForGarageKey = (state: GameState) => state.hoursLeft >= LOCATIONS.garage.travelHours + GARAGE_KEY_HOURS;
 
+/** Nothing about the moped is tried under Gérard's nose: it waits until he is out with the tow truck, or gone. */
 function canStart(state: GameState) {
-  return state.where === 'garage' && state.phase === 'day' && state.day >= MOPED_UNLOCK_DAY &&
+  return state.where === 'garage' && state.phase === 'day' && state.day >= MOPED_UNLOCK_DAY && !mechanicAtBench(state) &&
     !['garageStarterBroken', 'garageKey', 'loaded', 'moped'].some(flag => epicFlag(state, flag));
+}
+
+/** The steering unlocked on an earlier afternoon does not put the moped in the boot while he is at his bench. */
+export function canLoadMoped(state: GameState): boolean {
+  return state.where === 'garage' && state.phase === 'day' && !mechanicAtBench(state) &&
+    epicFlag(state, 'garageKey') > 0 && !['garageStarterBroken', 'loaded', 'moped'].some(flag => epicFlag(state, flag));
+}
+
+export function loadMoped(state: GameState): GameState {
+  return canLoadMoped(state) ? markEpic(state, 'loaded') : state;
 }
 
 export function tryGarageKey(state: GameState) {

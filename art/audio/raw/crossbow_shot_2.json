@@ -1,0 +1,15 @@
+{
+  "id": "crossbow_shot_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A heavy old hunting crossbow fired once at close range outdoors at night: a small trigger nut clicks, the thick string slaps forward with a hard dry thump and a brief woody hum of the bow, finished in under a second. Understated and muffled, nothing else. No gunshot, explosion, whoosh, arrow flight, impact, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.9,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:18.230Z",
+  "bytes": 15089,
+  "sha256": "c9a3f150a088f1f9cd7bd1e38ec140268b8fe018290ec8e169160ddf441fc8bb"
+}

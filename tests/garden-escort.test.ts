@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { GardenEscort } from '../src/core/garden-escort';
+import { gardenDawn, GardenEscort } from '../src/core/garden-escort';
+import { epicFlag, GARDEN_NIGHT, markEpic } from '../src/core/epics';
+import { concludeNight, newGame, startNight } from '../src/core/game';
+import { NightSim } from '../src/core/night';
+import { deserialize, serialize } from '../src/core/save';
+import { discoveredEvidence } from '../src/scenes/scene-evidence';
 
 it('predicts the approaching gaze using the remaining curtain delay', () => {
   for (const alreadyWalking of [false, true]) {
@@ -66,4 +71,50 @@ it('anchors the acknowledgement to the signal and releases the pose at the next 
   game.signal();
   expect(game.signalTime).toBe(0);
   expect(game.signalPosition).toBe(0);
+});
+
+const mark = (flags: Record<string, number>) => Object.entries(flags).reduce((state, [key, value]) => markEpic(state, key, value), newGame(7));
+
+it('shows the house across the street at the dawn after the escort night only', () => {
+  const home = mark({ gardenNight: GARDEN_NIGHT, neighbor: 1, gardenWalk: 1 });
+  expect(gardenDawn(home, GARDEN_NIGHT)).toBe('home');
+  expect(gardenDawn(home, GARDEN_NIGHT + 1)).toBeUndefined();
+  expect(gardenDawn(mark({ gardenNight: GARDEN_NIGHT, gardenWalk: 2 }), GARDEN_NIGHT)).toBe('fled');
+  expect(gardenDawn(mark({ gardenNight: GARDEN_NIGHT, gardenShut: 1 }), GARDEN_NIGHT)).toBe('shut');
+});
+
+it('lets a crossing outrank a refusal left by an abandoned attempt', () => {
+  expect(gardenDawn(mark({ gardenNight: GARDEN_NIGHT, gardenShut: 1, gardenWalk: 2 }), GARDEN_NIGHT)).toBe('fled');
+  expect(gardenDawn(mark({ gardenNight: GARDEN_NIGHT, gardenShut: 1, gardenWalk: 1, neighbor: 1 }), GARDEN_NIGHT)).toBe('home');
+});
+
+it('reads saves from before the refusal was recorded as it always did', () => {
+  // Nothing was written when the shutter was closed, so the morning stays silent.
+  expect(gardenDawn(newGame(7), GARDEN_NIGHT)).toBeUndefined();
+  expect(gardenDawn(newGame(7), 6)).toBeUndefined();
+  // Earlier campaigns played the escort on night six and never stored its night.
+  expect(gardenDawn(mark({ neighbor: 1 }), 6)).toBe('home');
+  expect(gardenDawn(mark({ gardenWalk: 2 }), 6)).toBe('fled');
+  expect(gardenDawn(mark({ neighbor: 1 }), GARDEN_NIGHT)).toBeUndefined();
+});
+
+it('keeps the refusal until dawn and forgets it when the night is replayed', () => {
+  const night = startNight({ ...newGame(54), day: GARDEN_NIGHT });
+  if (!night.ok) throw Error('night');
+  const shut = markEpic(markEpic(night.value, 'gardenNight', GARDEN_NIGHT), 'gardenShut');
+  const retry = deserialize(serialize(shut))!;
+  expect(retry).toMatchObject({ phase: 'day', day: GARDEN_NIGHT });
+  expect(epicFlag(retry, 'gardenShut')).toBe(0);
+  const sim = new NightSim(GARDEN_NIGHT, shut.yard, shut.seed);
+  sim.dawnAt = 0;
+  sim.step(1 / 60);
+  const morning = deserialize(serialize(concludeNight(shut, sim)))!;
+  expect(gardenDawn(morning, morning.lastNight!.night)).toBe('shut');
+  expect(epicFlag(morning, 'neighbor')).toBe(0);
+});
+
+it('writes the open wicket on the window page once the morning entry is opened', () => {
+  const pageOf = (flags: Record<string, number>) => discoveredEvidence(mark(flags)).filter(f => f.page === 'photo').map(f => f.text);
+  expect(pageOf({ gardenShut: 1 })).toEqual([]);
+  expect(pageOf({ gardenShut: 1, 'found.openWicket': 1 })).toEqual(['Son portillon est resté ouvert. Personne n’est passé le fermer.']);
 });

@@ -1,5 +1,6 @@
 // The seven-night campaign. Each night is a list of waves; a wave is a set of spawn groups.
-// Times are seconds from the start of the wave.
+// Times are seconds from the start of the wave. A wave starts once the yard has settled after the one
+// before it (src/core/night.ts), not on a clock: a night is assaults and the breaths between them.
 
 import type { EnemyTypeId, SectorId } from '../types';
 
@@ -9,24 +10,47 @@ export interface SpawnGroup {
   readonly count: number;
   /** Seconds between two spawns of the group. */
   readonly every: number;
-  /** Delay before the first spawn, from the wave start. */
+  /** Delay before the first spawn, from the wave start. A neighbour's is the earliest he may come in. */
   readonly delay: number;
   /** The Chief's ordered column comes down the track; the loose walkers come through the hedge. */
   readonly approach?: 'file' | 'verge';
 }
 
 export interface Wave {
-  /** Seconds after the previous wave started (the first wave starts after `NIGHT_LEAD_IN`). */
-  readonly after: number;
   readonly groups: readonly SpawnGroup[];
 }
 
 export interface NightPlan {
+  /** Seconds the yard stays settled (nobody at a door, at most a few left) before the next wave comes. */
+  readonly breath: number;
+  /** The longest the next wave waits after the last arrival of the one before, settled or not. */
+  readonly hold: number;
+  /** Seconds from the last arrival of the last wave to first light: whatever still stands then wanders off. */
+  readonly dawn: number;
   readonly waves: readonly Wave[];
 }
 
-export const NIGHT_LEAD_IN = 5;
+/** The quiet at dusk before the first wave: the night's own sequences open in it. */
+export const NIGHT_LEAD_IN = 12;
 export const LAST_NIGHT = 7;
+
+/** How a night breathes between its assaults and how a neighbour joins one. Read by src/core/night.ts. */
+export const PACING = {
+  /** Ordinary infected that may still be about when an assault is spent. */
+  stragglers: 5,
+  /** Seconds after the last arrival of a wave before its last few give up and go back to the hedge. */
+  ebbAfter: 12,
+  /** A neighbour joins his wave once its first pack is at work, or this long after his time regardless. */
+  engageWait: 8,
+  /** He waits at the edge of the lot while a door has just given way... */
+  breachQuiet: 3,
+  /** ...for no longer than this past his time. */
+  edgeWait: 6,
+  /** Nothing of his own business in his first seconds on the lot: he is seen before he acts. */
+  arrivalGrace: 6,
+  /** What the desk clock reckons a gap between two waves takes, before it knows. */
+  gapGuess: 10,
+} as const;
 
 const g = (sector: SectorId, type: EnemyTypeId, count: number, every: number, delay = 0): SpawnGroup => ({ sector, type, count, every, delay });
 
@@ -34,86 +58,107 @@ export const NIGHTS: readonly NightPlan[] = [
   // Night 1 — villagers only, almost all by the gate. The yard that is already in place holds it:
   // the point is to watch the automatic traps work and to drop the log once or twice.
   {
+    breath: 12, hold: 40, dawn: 35,
     waves: [
-      { after: 0, groups: [g('portail', 'shambler', 4, 3.2)] },
-      { after: 24, groups: [g('portail', 'shambler', 5, 2.6)] },
-      { after: 26, groups: [g('grange', 'shambler', 4, 2.8), g('portail', 'shambler', 4, 2.6, 6), g('portail', 'runner', 1, 1, 14)] },
+      { groups: [g('portail', 'shambler', 3, 3)] },
+      { groups: [g('portail', 'shambler', 4, 2.2), g('grange', 'shambler', 3, 2.2, 3), g('grange', 'runner', 3, 1.2, 8)] },
+      { groups: [g('portail', 'shambler', 6, 1.8), g('grange', 'shambler', 5, 1.8, 2), g('portail', 'runner', 3, 1.2, 7), g('grange', 'runner', 4, 1.2, 9)] },
     ],
   },
-  // Night 2 — Le Tondeur.
+  // Night 2 — the runners, and Le Tondeur for the finale. The orchard camera goes during the second wave.
   {
+    breath: 11, hold: 38, dawn: 32,
     waves: [
-      { after: 0, groups: [g('portail', 'shambler', 7, 2.2), g('verger', 'shambler', 4, 3, 4)] },
-      { after: 28, groups: [g('arriere', 'shambler', 6, 2.2), g('grange', 'runner', 4, 2.6, 3), g('portail', 'runner', 3, 3, 9)] },
-      { after: 30, groups: [g('portail', 'mower', 1, 1), g('portail', 'shambler', 6, 2.8, 4), g('verger', 'shambler', 5, 3, 8), g('arriere', 'runner', 3, 3.5, 14)] },
-    ],
-  },
-  // Night 3 — the forest joins in: prowlers, battering rams, jumpers.
-  {
-    waves: [
-      { after: 0, groups: [g('arriere', 'shambler', 6, 2.2), g('verger', 'dog', 4, 2.4, 3)] },
-      { after: 27, groups: [g('portail', 'shambler', 7, 2), g('arriere', 'boar', 2, 7, 4), g('grange', 'dog', 4, 2.2, 8)] },
-      { after: 30, groups: [g('verger', 'deer', 4, 2.8), g('arriere', 'shambler', 6, 2.1, 2), g('portail', 'boar', 2, 8, 6), g('grange', 'runner', 4, 2.4, 10)] },
-      { after: 30, groups: [g('portail', 'brute', 1, 1), g('portail', 'shambler', 6, 1.8, 2), g('verger', 'dog', 5, 1.8, 5), g('arriere', 'deer', 4, 2.4, 9)] },
-    ],
-  },
-  // Night 4 — Le Dépanneur and his palan.
-  {
-    waves: [
-      { after: 0, groups: [g('grange', 'shambler', 8, 1.9), g('portail', 'dog', 4, 2.2, 4), g('verger', 'shambler', 4, 2.8, 8)] },
-      { after: 28, groups: [g('arriere', 'boar', 2, 6), g('portail', 'shambler', 8, 1.8, 2), g('grange', 'runner', 5, 2.2, 6)] },
+      { groups: [g('portail', 'shambler', 6, 2.2), g('verger', 'shambler', 3, 3, 4)] },
+      { groups: [g('arriere', 'shambler', 6, 2), g('verger', 'shambler', 4, 2.4, 3), g('grange', 'runner', 4, 2.4, 6), g('portail', 'runner', 3, 2.6, 10)] },
       {
-        after: 30,
-        groups: [g('grange', 'mechanic', 1, 1), g('grange', 'shambler', 7, 2.4, 5), g('arriere', 'deer', 4, 2.6, 6), g('portail', 'brute', 1, 1, 10), g('verger', 'dog', 5, 2, 14)],
+        groups: [g('portail', 'shambler', 7, 2), g('arriere', 'runner', 4, 2.2, 4), g('portail', 'mower', 1, 1, 10), g('verger', 'shambler', 5, 2.4, 6),
+          g('grange', 'shambler', 4, 2.4, 12), g('arriere', 'runner', 3, 2.5, 16)],
       },
     ],
   },
-  // Night 5 — La Dernière Tournée.
+  // Night 3 — the forest joins in: prowlers, battering rams, jumpers, and a fourth wave.
   {
+    breath: 10, hold: 36, dawn: 34,
     waves: [
-      { after: 0, groups: [g('portail', 'runner', 6, 1.8), g('arriere', 'shambler', 8, 1.9, 3), g('verger', 'boar', 2, 6, 8)] },
-      { after: 28, groups: [g('grange', 'brute', 2, 8), g('grange', 'shambler', 7, 1.9, 3), g('verger', 'deer', 5, 2.2, 6), g('portail', 'dog', 5, 1.8, 10)] },
+      { groups: [g('arriere', 'shambler', 5, 2.2), g('verger', 'dog', 3, 2.4, 6)] },
+      { groups: [g('portail', 'shambler', 6, 1.9), g('arriere', 'boar', 1, 1, 4), g('grange', 'dog', 4, 2, 7)] },
+      { groups: [g('verger', 'deer', 4, 2.4), g('arriere', 'shambler', 6, 1.9, 2), g('portail', 'boar', 2, 6, 5), g('grange', 'runner', 4, 2.2, 9)] },
+      { groups: [g('portail', 'brute', 1, 1), g('portail', 'shambler', 6, 1.7, 2), g('verger', 'dog', 6, 1.6, 4), g('arriere', 'boar', 2, 4, 5), g('arriere', 'deer', 3, 2.2, 7), g('grange', 'boar', 1, 1, 10)] },
+    ],
+  },
+  // Night 4 — Le Dépanneur and his palan, back in the third wave.
+  {
+    breath: 8, hold: 34, dawn: 38,
+    waves: [
+      { groups: [g('grange', 'shambler', 6, 1.7), g('verger', 'shambler', 3, 2, 4), g('portail', 'dog', 3, 2, 5)] },
+      { groups: [g('arriere', 'boar', 1, 1), g('portail', 'shambler', 8, 1.6, 2), g('grange', 'runner', 5, 1.7, 5)] },
       {
-        after: 30,
-        // The faster carrier catches the villagers at the gate, within the same log sweep.
-        groups: [g('portail', 'mail', 1, 1, 6), g('portail', 'shambler', 8, 2), g('arriere', 'runner', 6, 2, 6), g('grange', 'boar', 2, 7, 10), g('verger', 'shambler', 6, 2.4, 14)],
+        // He comes up the barn track with his own crowd at his heels: the log's group cue (core/night.ts) is for them.
+        groups: [g('portail', 'shambler', 5, 1.8), g('grange', 'mechanic', 1, 1, 5), g('grange', 'shambler', 8, 2.4, 10), g('arriere', 'deer', 5, 2, 12),
+          g('portail', 'brute', 1, 1, 14), g('verger', 'dog', 5, 1.6, 16)],
+      },
+      {
+        groups: [g('portail', 'shambler', 9, 1.4), g('verger', 'shambler', 4, 1.7, 2), g('arriere', 'runner', 5, 1.6, 4), g('grange', 'boar', 2, 3, 6),
+          g('portail', 'brute', 1, 1, 8), g('arriere', 'boar', 1, 1, 10), g('verger', 'dog', 3, 1.6, 11)],
       },
     ],
   },
-  // Night 6 — Le Chef de la Police maintains order.
+  // Night 5 — La Dernière Tournée, in the third wave: two knocks at the gate, and the pen held out.
   {
+    breath: 7, hold: 33, dawn: 26,
     waves: [
-      { after: 0, groups: [g('verger', 'shambler', 7, 1.9), g('grange', 'dog', 5, 1.9, 3), g('arriere', 'brute', 1, 1, 8)] },
-      { after: 28, groups: [g('portail', 'boar', 1, 1), g('portail', 'shambler', 7, 1.9, 2), g('arriere', 'deer', 4, 2.4, 5), g('grange', 'runner', 5, 2.1, 9)] },
+      { groups: [g('portail', 'runner', 6, 1.8), g('arriere', 'shambler', 7, 1.6, 2), g('verger', 'shambler', 4, 1.7, 5)] },
+      { groups: [g('grange', 'brute', 1, 1), g('grange', 'shambler', 8, 1.6, 2), g('verger', 'deer', 5, 1.8, 4), g('portail', 'dog', 5, 1.6, 7)] },
       {
-        after: 30,
+        groups: [g('portail', 'shambler', 8, 1.6), g('arriere', 'runner', 6, 1.6, 3), g('portail', 'mail', 1, 1, 6), g('grange', 'boar', 2, 5, 8),
+          g('verger', 'shambler', 6, 1.7, 9), g('arriere', 'brute', 1, 1, 12)],
+      },
+      {
+        groups: [g('arriere', 'shambler', 9, 1.4), g('grange', 'runner', 6, 1.6, 2), g('verger', 'boar', 2, 4, 5), g('portail', 'brute', 1, 1, 7),
+          g('portail', 'dog', 6, 1.4, 9), g('grange', 'shambler', 6, 1.6, 11)],
+      },
+    ],
+  },
+  // Night 6 — the full moon in the second wave; Le Chef de la Police and his column after it. Five waves.
+  {
+    breath: 6, hold: 32, dawn: 56,
+    waves: [
+      { groups: [g('verger', 'shambler', 7, 1.5), g('portail', 'shambler', 5, 1.6, 1), g('grange', 'dog', 4, 1.5, 3), g('arriere', 'brute', 1, 1, 5)] },
+      { groups: [g('portail', 'boar', 1, 1), g('portail', 'shambler', 7, 1.7, 2), g('arriere', 'deer', 4, 2, 4), g('grange', 'runner', 5, 1.7, 6)] },
+      {
         groups: [
-          { ...g('portail', 'chief', 1, 1, 2), approach: 'file' },
-          { ...g('portail', 'shambler', 3, 1.2, 3), approach: 'file' },
-          { ...g('portail', 'shambler', 3, 2.4, 2.4), approach: 'verge' },
-          g('portail', 'brute', 1, 1, 9),
-          g('verger', 'dog', 4, 2, 9),
-          g('grange', 'shambler', 5, 2.4, 12),
-          g('arriere', 'boar', 1, 1, 16),
+          g('arriere', 'runner', 5, 1.4),
+          g('grange', 'dog', 4, 1.5, 1),
+          g('verger', 'shambler', 4, 1.8, 2),
+          { ...g('portail', 'chief', 1, 1, 6), approach: 'file' },
+          { ...g('portail', 'shambler', 3, 1.2, 7), approach: 'file' },
+          { ...g('portail', 'shambler', 3, 2.4, 8), approach: 'verge' },
+          g('portail', 'brute', 1, 1, 10),
+          g('verger', 'dog', 5, 1.5, 10),
+          g('grange', 'shambler', 5, 1.8, 12),
         ],
       },
+      { groups: [g('arriere', 'shambler', 6, 1.4), g('verger', 'runner', 5, 1.4), g('grange', 'dog', 5, 1.4, 2), g('portail', 'dog', 4, 1.4, 4), g('portail', 'shambler', 5, 1.4, 6)] },
+      {
+        groups: [g('portail', 'shambler', 8, 1.3), g('arriere', 'shambler', 6, 1.3), g('grange', 'runner', 6, 1.3), g('verger', 'deer', 5, 1.5),
+          g('arriere', 'brute', 1, 1, 4), g('verger', 'dog', 4, 1.4, 6), g('portail', 'boar', 1, 1, 8), g('verger', 'shambler', 5, 1.4, 9)],
+      },
     ],
   },
-  // Night 7 — Le Maire is still campaigning.
+  // Night 7 — La Maire is campaigning from the second wave to dawn. Door by door it is what the man on the hill
+  // says on the CB, and his words are recorded: mostly the gate, a lot by the back, fewer by the orchard, almost
+  // nothing by the barn. The table follows him, not the other way round (pinned in tests/radio.test.ts).
   {
+    breath: 5, hold: 30, dawn: 45,
     waves: [
-      { after: 0, groups: [g('portail', 'shambler', 8, 1.8), g('grange', 'runner', 5, 2), g('arriere', 'dog', 5, 1.9, 6), g('verger', 'boar', 2, 6, 9)] },
-      { after: 28, groups: [g('arriere', 'brute', 1, 1), g('arriere', 'shambler', 7, 1.9, 2), g('verger', 'deer', 5, 2.1, 5), g('grange', 'boar', 2, 6, 9), g('portail', 'runner', 5, 2, 12)] },
+      { groups: [g('portail', 'shambler', 7, 1.6), g('arriere', 'dog', 4, 1.7, 4), g('verger', 'boar', 1, 1, 6)] },
+      { groups: [g('portail', 'shambler', 7, 1.6), g('arriere', 'runner', 6, 1.5, 2), g('portail', 'mayor', 1, 1, 6), g('verger', 'dog', 3, 1.6, 6), g('portail', 'runner', 5, 1.5, 8)] },
+      { groups: [g('arriere', 'shambler', 6, 1.6), g('portail', 'dog', 4, 1.5, 2), g('verger', 'deer', 4, 1.6, 4), g('portail', 'runner', 5, 1.5, 6), g('grange', 'dog', 2, 1.7, 8)] },
+      { groups: [g('portail', 'shambler', 8, 1.4), g('arriere', 'runner', 6, 1.4, 2), g('verger', 'runner', 4, 1.6, 3), g('arriere', 'dog', 4, 1.5, 5), g('arriere', 'boar', 1, 1, 8)] },
       {
-        after: 32,
-        groups: [
-          g('portail', 'shambler', 6, 1.9),
-          g('portail', 'mayor', 1, 1, 4),
-          g('portail', 'brute', 1, 1, 8),
-          g('grange', 'dog', 5, 1.9, 9),
-          g('verger', 'shambler', 6, 2.2, 12),
-          g('arriere', 'runner', 5, 2.1, 16),
-        ],
+        groups: [g('portail', 'shambler', 9, 1.3), g('arriere', 'dog', 6, 1.4, 1), g('verger', 'deer', 4, 1.6, 2), g('arriere', 'shambler', 8, 1.4, 3),
+          g('portail', 'runner', 7, 1.3, 5), g('portail', 'brute', 1, 1, 7), g('arriere', 'boar', 1, 1, 9), g('verger', 'dog', 3, 1.5, 10)],
       },
     ],
   },
@@ -136,6 +181,7 @@ export const planForNight = (night: number, siren: SirenSector | null = null): N
   const moved = siren ? divertiblePack(plan) : null;
   if (!siren || !moved) return plan;
   return {
+    ...plan,
     waves: plan.waves.map((wave, index) => index + 1 === moved.wave
       ? { ...wave, groups: wave.groups.map((pack, group) => group === moved.group ? { ...pack, sector: siren } : pack) }
       : wave),

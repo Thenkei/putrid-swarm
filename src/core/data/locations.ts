@@ -10,6 +10,8 @@ export interface SearchSpot {
   readonly x: number;
   readonly y: number;
   readonly loot: LootTable;
+  /** Shotgun shells, a few at a time, in place of part of what the spot would otherwise hold (core/shells.ts). */
+  readonly shells?: readonly [min: number, max: number];
   readonly fatalMiss?: 'lift';
   readonly requiresDirectory?: true;
 }
@@ -72,7 +74,7 @@ const destinations = {
     neighbor: 'mechanic',
     spots: [
       { key: 'workbench', x: 0.3, y: 0.38, loot: { springs: [3, 4], battery: [1, 1] } },
-      { key: 'locker', x: 0.455, y: 0.24, loot: { scrap: [3, 4], wire: [2, 3] } },
+      { key: 'locker', x: 0.455, y: 0.24, loot: { scrap: [3, 4] }, shells: [2, 3] },
       { key: 'storeroom', x: 0.77, y: 0.22, loot: { battery: [2, 3], scrap: [2, 3] } },
       { key: 'shelves', x: 0.88, y: 0.31, loot: { scrap: [4, 5], springs: [1, 1] } },
       { key: 'toolchest', x: 0.83, y: 0.44, loot: { springs: [2, 3], scrap: [3, 3] } },
@@ -92,7 +94,7 @@ const destinations = {
       { key: 'meshrolls', x: 0.5, y: 0.25, loot: { wire: [4, 5] } },
       { key: 'springbin', x: 0.5, y: 0.72, loot: { springs: [3, 4], scrap: [1, 1] } },
       { key: 'shelves', x: 0.14, y: 0.3, loot: { scrap: [3, 4], wire: [1, 1] } },
-      { key: 'counter', x: 0.27, y: 0.58, loot: { battery: [1, 1], scrap: [2, 3] } },
+      { key: 'counter', x: 0.27, y: 0.58, loot: { battery: [1, 1] }, shells: [2, 3] },
       { key: 'detector', x: 0.38, y: 0.48, loot: {} },
     ],
   },
@@ -139,7 +141,7 @@ const destinations = {
     spots: [
       { key: 'radios', x: 0.12, y: 0.42, loot: { battery: [3, 4] } },
       { key: 'barriers', x: 0.26, y: 0.72, loot: { scrap: [4, 5], springs: [1, 1] } },
-      { key: 'locker', x: 0.52, y: 0.3, loot: { scrap: [3, 4], wire: [2, 3] } },
+      { key: 'locker', x: 0.52, y: 0.3, loot: { scrap: [3, 4] }, shells: [3, 4] },
       { key: 'cell', x: 0.74, y: 0.32, loot: { scrap: [3, 3], springs: [2, 3] } },
       { key: 'desk', x: 0.33, y: 0.4, loot: { battery: [1, 1], wire: [2, 3] } },
     ],

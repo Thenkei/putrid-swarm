@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_caught_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[relieved] Voilà. Elles tiennent.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:44:27.647Z",
+  "bytes": 33061,
+  "sha256": "ab316c75ca41c33185549096a77e633f45a0f2f7bccac10576608ceca10751b7"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_caught_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[satisfied] Là. Il accroche.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:12:01.375Z",
+  "bytes": 33061,
+  "sha256": "68bfff2ced6bdc29f8da840c4e6e812e830458b0773462b9de0c16c0e3cd3918"
+}

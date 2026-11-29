@@ -2,6 +2,8 @@
 
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
 import { clockLabel, isUnlocked, neighborStatus, planVisit, remainingSearches, roundTripHours, travelTo } from '../core/game';
+import { mechanicWhereabouts } from '../core/mechanic-hours';
+import { mowerGoneNote } from '../core/neighbor-day';
 import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
 import type { GameState, LocationId } from '../core/types';
 import { LOCATION_IDS, RESOURCE_IDS } from '../core/types';
@@ -9,7 +11,8 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt } from '../engine/i18n';
-import { drawPlate, inventoryBar, platePoint, resourceChip } from './common';
+import { drawPlate, inventoryBar, platePoint, resourceChip, shellChip } from './common';
+import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
@@ -56,7 +59,7 @@ export class MapScene implements Scene {
       el('span', { text: clockLabel(state.hoursLeft) }),
       el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]),
       el('span', { class: 'muted', text: fmt(s.day.hoursLeft, { duration: durationLabel(state.hoursLeft) }) }),
-      inventoryBar(state.inventory),
+      inventoryBar(state.inventory, shellsOf(state)),
     ]);
 
     const pins = LOCATION_IDS.map((id) => {
@@ -67,7 +70,10 @@ export class MapScene implements Scene {
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
       const neighbor = location.neighbor;
-      const note = neighbor && unlocked && neighborStatus(neighbor, state.day) === 'gone' ? s.neighbor[neighbor].gone : '';
+      // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
+      const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
+      const note = !neighbor || !unlocked ? '' : neighborStatus(neighbor, state.day) === 'gone' ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
+        : onRoad ? s.neighbor.mechanic.onRoad : '';
       const pin = el(
         'button',
         {
@@ -115,11 +121,12 @@ export class MapScene implements Scene {
     const spots = location.spots.filter((spot, index) =>
       spotRevealed(state, spot) && !state.locations[id].searched.includes(index));
     const loot = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
+    const shells = spots.some(spot => spot.shells);
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
       el('div', { class: 'map-loot' }, [
         el('span', { class: 'muted', text: s.map.loot }),
-        ...(loot.length ? loot.map(resource => resourceChip(resource, '')) : [s.map.noMaterials]),
+        ...(loot.length || shells ? [...loot.map(resource => resourceChip(resource, '')), shells ? shellChip('') : null] : [s.map.noMaterials]),
       ]),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     ];

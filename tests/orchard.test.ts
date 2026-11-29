@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAY_HOURS } from '../src/core/data/locations';
-import { concludeNight, newGame, retryOrchard, settleOrchard, startNextDay, startNight } from '../src/core/game';
+import { endingId } from '../src/core/endings';
+import { clockLabel, concludeNight, newGame, retryOrchard, settleOrchard, startNextDay, startNight } from '../src/core/game';
 import { NightSim, type SimEvent } from '../src/core/night';
 import {
   NOTHING_HELD,
   ORCHARD,
   awaitsOrchard,
   daylight,
+  deskFor,
+  handCoached,
   hasLeftArm,
   infectionPace,
   outageFor,
@@ -14,6 +17,7 @@ import {
   promptsOf,
   startOrchard,
   tick,
+  withHandCoached,
   type Cue,
   type Held,
   type Orchard,
@@ -21,6 +25,7 @@ import {
 } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
+import { rememberEnding } from '../src/engine/progress';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
@@ -385,10 +390,11 @@ describe('the orchard: in the campaign', () => {
     expect(startNextDay(state)).toBe(state);
   });
 
-  it('starts day 3 whole and on time when the rabbit was shooed off', () => {
+  it('starts day 3 a quarter of an hour in, after a scene dated ten past seven, when the rabbit was shooed off', () => {
     const { state } = dawnOfNight2();
     const day = unwrap(settleOrchard(state, 'spared'));
-    expect(day).toMatchObject({ phase: 'day', day: 3, orchard: 'spared', fate: null, hoursLeft: DAY_HOURS, where: 'home' });
+    expect(day).toMatchObject({ phase: 'day', day: 3, orchard: 'spared', fate: null, hoursLeft: DAY_HOURS - ORCHARD.sparedHours, where: 'home' });
+    expect(clockLabel(day.hoursLeft)).toBe('07:15');
     expect(hasLeftArm(day)).toBe(true);
     expect(outageFor(day)).toBeNull();
   });
@@ -450,5 +456,48 @@ describe('the orchard: in saves', () => {
     const report = { night: 1, survived: true, kills: {}, breaches: 0, houseDamage: 0, devicesBroken: 0, barricadeDamage: { portail: 0, grange: 0, arriere: 0, verger: 0 }, triggers: 0, autoTriggers: 0, bossDefeated: null, durationSeconds: 90 };
     const loaded = deserialize(JSON.stringify({ ...state, phase: 'morning', lastNight: report }));
     expect(loaded?.lastNight?.cameraLost).toBeNull();
+  });
+});
+
+describe('the orchard: the one hand at the desk, explained once per run', () => {
+  const dawnOfNight2: GameState = { ...newGame(11), day: ORCHARD.night, phase: 'morning', orchard: 'cut' };
+
+  it('has it unexplained in a run that has just lost the arm, and explained once it has been', () => {
+    const maimed = unwrap(settleOrchard(dawnOfNight2, 'maimed'));
+    expect(deskFor(maimed)).not.toBeNull();
+    expect(handCoached(maimed)).toBe(false);
+    const coached = withHandCoached(maimed);
+    expect(handCoached(coached)).toBe(true);
+    expect(handCoached(maimed)).toBe(false);
+    expect(withHandCoached(coached)).toBe(coached);
+  });
+
+  it('keeps it through the save and the following days, and forgets it with the run', () => {
+    const coached = withHandCoached(unwrap(settleOrchard(dawnOfNight2, 'maimed')));
+    const loaded = deserialize(serialize(coached));
+    expect(loaded && handCoached(loaded)).toBe(true);
+    expect(handCoached(startNextDay({ ...coached, phase: 'morning' }))).toBe(true);
+    // A second run in the same browser starts from a clean state: the notes and the line come again.
+    expect(handCoached(unwrap(settleOrchard({ ...dawnOfNight2, ...newGame(12), day: ORCHARD.night, phase: 'morning', orchard: 'cut' }, 'maimed')))).toBe(false);
+  });
+
+  it('reads a one-armed save made before this was kept as not yet explained', () => {
+    const old: GameState = { ...newGame(5), day: 4, orchard: 'maimed' };
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded && deskFor(loaded)).not.toBeNull();
+    expect(loaded && handCoached(loaded)).toBe(false);
+  });
+});
+
+describe('the orchard: endings seen', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // What the scene hands to the end screen, which writes "new ending" over a death seen for the first time.
+  it.each(['throat', 'turned', 'bled'] as const)('counts "%s" as new the first time it ends a run in this browser, and only then', (fate) => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+    expect(rememberEnding(endingId('orchard', fate))).toBe(true);
+    // « Retourner au verger », and the same death again.
+    expect(rememberEnding(endingId('orchard', fate))).toBe(false);
   });
 });

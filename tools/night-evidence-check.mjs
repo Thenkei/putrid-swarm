@@ -29,8 +29,8 @@ async function enter(page) {
   for (const name of ['Attendre la nuit','Prendre le poste']) await page.getByRole('button',{name,exact:true}).click();
   await page.locator('.epic-night').waitFor({timeout:90000});
 }
-async function start(day,phone) {
-  const page = await visit({ ...newGame(54), day, hoursLeft:0 }, phone);
+async function start(day,phone,flags={}) {
+  const page = await visit({ ...newGame(54), day, hoursLeft:0, flags }, phone);
   await enter(page);
   return page;
 }
@@ -41,7 +41,7 @@ try {
   const opening = newGame(54);
   for (const [chapter,day,props,go] of [
     ['orchard',2,{ orchard:'cut' },'Aller voir au verger'],
-    ['shed',4,{ shed:'waiting' },'Aller à la cabane'],
+    ['shed',4,{ shed:'waiting' },'Aller à la remise'],
     ['radio',6,{ radio:{...opening.radio,stage:'waiting'} },'Aller à la radio'],
     ['finale',7,{ phase:'held' },'Rejouer le morceau'],
   ]) {
@@ -68,7 +68,9 @@ try {
   }
   for (const [day, ids] of [[2,['latch','hob']], [3,['tongs','paper']], [4,['signature','rewind']], [3,['coat','curtain']]]) {
     const garden = ids.includes('coat');
-    const page = await start(day, garden);
+    // The dedication can only be read with the sleeve, which already wrote two lines on the tape page.
+    const sleeve = day === 4 ? 2 : 0;
+    const page = await start(day, garden, sleeve ? { 'epic.vhs':1 } : {});
     const button = name => page.getByRole('button',{name,exact:true});
     if (garden) {
       await button('Reprendre la veille').click();
@@ -79,7 +81,7 @@ try {
       await points.nth(i).press('Enter');
       await page.waitForFunction(id => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.'+id] === 1,id);
       await button('Carnet de terrain').click();
-      assert.equal(await page.locator('.notebook-leaf p').count(), i+1);
+      assert.equal(await page.locator('.notebook-leaf p').count(), sleeve+i+1);
       await page.locator('.notebook-crop img').first().evaluate(img => img.decode());
       if (i === 1) await shot(page,'carnet-nuit-'+(garden ? '3-jardins' : day));
       await button('Refermer').click();

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_family_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quietly, moved] Ils passent sur la route. Le petit et ses parents.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:44:30.772Z",
+  "bytes": 53541,
+  "sha256": "5367aa609218c045771f2c6dc9dd0778fc44fa718729efc61b82ebc837221b83"
+}

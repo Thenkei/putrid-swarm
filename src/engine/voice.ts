@@ -22,6 +22,11 @@ export const LINES = {
   dawn: numbered('vo_dawn', 4),
   houseVictory: ['vo_house_victory_1', 'vo_house_victory_2', 'vo_house_victory_3', 'vo_house_victory_4'],
   houseDefense: ['vo_house_shotgun_1', 'vo_house_shotgun_2', 'vo_house_shotgun_3'],
+  /** Back at the desk with few shells left, then with none (core/shells.ts). */
+  shellsLow: ['vo_shells_low_1', 'vo_shells_low_2', 'vo_shells_low_3'],
+  shellsLast: ['vo_shells_last_1', 'vo_shells_last_2', 'vo_shells_last_3'],
+  /** The last few of a wave turn back, once the first three ebbs of a run have been said (core/ebb-lines.ts). */
+  ebbAgain: ['vo_ebb_again_1', 'vo_ebb_again_2', 'vo_ebb_again_3', 'vo_ebb_again_4'],
   praise: ['vo_good_1', 'vo_good_2', 'vo_good_3'],
   smoke: ['vo_egg_smoke_1', 'vo_egg_smoke_2', 'vo_egg_smoke_3'],
   /** The break's horn, honked in the yard for no reason; a washer dropped down the well. */
@@ -37,6 +42,17 @@ export const LINES = {
   bakerLucid: ['vo_baker_lucid_1', 'vo_baker_lucid_2', 'vo_baker_lucid_3', 'vo_baker_lucid_4'],
   // The radio: the voice slipping off the dial, every time it does.
   radioLost: ['vo_radio_lost_1', 'vo_radio_lost_2', 'vo_radio_lost_3'],
+  // The relay of the last night: Hugo at the instrument as the hand gets nearer, the switch, and what answers.
+  relayAgain: ['vo_relay_again_1', 'vo_relay_again_2', 'vo_relay_again_3'],
+  relayFar: ['vo_relay_far_1', 'vo_relay_far_2', 'vo_relay_far_3'],
+  relayCloser: ['vo_relay_closer_1', 'vo_relay_closer_2', 'vo_relay_closer_3'],
+  relayCrests: ['vo_relay_crests_1', 'vo_relay_crests_2', 'vo_relay_crests_3'],
+  relayAlmost: ['vo_relay_almost_1', 'vo_relay_almost_2', 'vo_relay_almost_3'],
+  relayCaught: ['vo_relay_caught_1', 'vo_relay_caught_2', 'vo_relay_caught_3'],
+  relayEarly: ['vo_relay_early_1', 'vo_relay_early_2', 'vo_relay_early_3'],
+  relayCall: ['vo_relay_call_1', 'vo_relay_call_2', 'vo_relay_call_3'],
+  relayFamily: ['vo_relay_family_1', 'vo_relay_family_2', 'vo_relay_family_3'],
+  relayNobody: ['vo_relay_nobody_1', 'vo_relay_nobody_2', 'vo_relay_nobody_3'],
 } as const satisfies Record<string, readonly VoiceId[]>;
 
 /**

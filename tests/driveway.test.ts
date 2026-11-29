@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { departurePlan, drivewayImpacts, driveThroughYard, onDriveway } from '../src/core/driveway';
 import { carManeuver, departureTiming, type DepartureRoute } from '../src/core/car-path';
 import { chooseCrossing } from '../src/core/crossing';
+import { DAY_HOURS } from '../src/core/data/locations';
 import { arriveHome, newGame, travelTo } from '../src/core/game';
 import { deserialize, serialize } from '../src/core/save';
 import type { DeviceTypeId, GameState, Result } from '../src/core/types';
@@ -93,7 +94,8 @@ describe('the wagon crossing the prepared yard', () => {
 
   it('keeps the same consequences for the herd detour and a legacy save already driving home', () => {
     const away = unwrap(travelTo(home, 'garage')).state;
-    expect(chooseCrossing(home, 'grocery', 'garage')?.state.yard).toEqual(away.yard);
+    // The herd is only on the road early or late: this one is met first thing.
+    expect(chooseCrossing({ ...home, hoursLeft: DAY_HOURS }, 'grocery', 'garage')?.state.yard).toEqual(away.yard);
     expect(unwrap(arriveHome({ ...away, where: 'road', yard: home.yard })).state.yard).toEqual(away.yard);
     expect(travelTo({ ...home, hoursLeft: 0 }, 'garage').ok).toBe(false);
     expect(home.yard.devices.at(-4)?.broken).toBe(false);

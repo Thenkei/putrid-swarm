@@ -1,0 +1,15 @@
+{
+  "id": "seal_break_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Close foley of breaking an old red wax seal on a string-tied parcel: a brittle crack of hard wax under a thumb, the twine slipping free, then stiff brown kraft paper torn and peeled back off a long narrow package in one rough rip and a crinkle. About one and a half seconds, dry, quiet. No voice, music, scissors or room ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:29.996Z",
+  "bytes": 24702,
+  "sha256": "a482279273f472ce5d6ab8898bb97ec60054b4d48ca771a6015752e94a461168"
+}

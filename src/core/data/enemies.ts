@@ -89,7 +89,7 @@ export const ENEMIES: Readonly<Record<EnemyTypeId, EnemyDef>> = {
   mayor: {
     ...base,
     id: 'mayor',
-    hp: 950,
+    hp: 1500,
     speed: 0.45,
     barricadeDamage: 20,
     houseDamage: 8,
@@ -105,6 +105,6 @@ export const BOSS = {
   mower: { chargeSpeed: 5.2, jamSeconds: 2.6, relocateSpeed: 2.4 },
   mail: { deliveryNight: 5, knocksPerDoor: 2, knockInterval: 0.55, signatureSeconds: 6 },
   chief: { auraRadius: 3.6, auraDamageTaken: 0.72, selfDamageTaken: 0.6, whistleEvery: 11, watchLead: 0.85, whistleSeconds: 3.5, whistleSpeed: 1.35 },
-  mayor: { speechEvery: 13, reinforcements: { shambler: 4, runner: 1 } },
+  mayor: { speechEvery: 16, reinforcements: { shambler: 2, runner: 1 } },
   mechanic: { blowInterval: 3, chainSeconds: 0.72 },
 } as const;

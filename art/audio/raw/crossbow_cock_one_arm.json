@@ -1,0 +1,15 @@
+{
+  "id": "crossbow_cock_one_arm",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A heavy old crossbow cocked with one hand only: a boot pins the metal stirrup to the floorboards, the single hand hauls the thick string back in two slow strained pulls with a pause between them, the wooden bow creaking under the load, a small slip and scrape, then one crisp metallic click as the string seats on its latch. Slow and laboured, three seconds, close, dry, quiet. No voice, breathing, gunshot or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 3.4,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:24.688Z",
+  "bytes": 55631,
+  "sha256": "4b9c80f67c2461c25b7f5de81c41962894b088c06f51b0e5f3d321d917eeb47b"
+}

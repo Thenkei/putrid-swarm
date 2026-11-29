@@ -39,7 +39,7 @@ export function wreckSector(state: GameState): SectorId | undefined {
   return epicFlag(state, 'spent') ? SECTOR_IDS[epicFlag(state, 'lane') % SECTOR_IDS.length] : undefined;
 }
 
-export type PackTrail = 'together' | 'digging' | 'ditch' | 'fence' | 'woodland' | 'clothesline';
+export type PackTrail = 'woodland' | 'clothesline';
 
 /** Earlier campaigns may already have made the choice on night five. */
 export function moonResolvedNight(state: GameState): number {
@@ -53,12 +53,10 @@ export function packTrail(state: GameState): PackTrail | undefined {
   const resolved = moonResolvedNight(state);
   const night = resolved || MOON_NIGHT;
   if (!(state.day === night && state.phase === 'morning' || state.day === night + 1 && state.phase === 'day')) return;
-  if (epicFlag(state, 'moonPact') === 1) return 'woodland';
-  if (epicFlag(state, 'moonPact') === 2 || (!resolved && state.lastNight?.night === MOON_NIGHT)) return 'clothesline';
-  if (epicFlag(state, 'cub')) return 'together';
-  const exit = epicFlag(state, 'packExit');
-  if (exit === 1) return 'digging';
-  if (exit === 2) return 'ditch';
+  const pact = epicFlag(state, 'moonPact');
+  // Saves from the old gate route only recorded who got away: they read as the two trails of today.
+  if (pact === 1 || (!pact && epicFlag(state, 'cub'))) return 'woodland';
+  if (pact === 2 || (!pact && epicFlag(state, 'packExit')) || (!resolved && state.lastNight?.night === MOON_NIGHT)) return 'clothesline';
 }
 
 /** Preview the load that fits beside the moped without changing any goods on the road. */
@@ -78,5 +76,6 @@ export function unloadMoped(state: GameState, trunk: Inventory, parted: Inventor
   const { kept, displaced } = mopedCargo(trunk);
   const left = { ...parted };
   for (const id of RESOURCE_IDS) left[id] += displaced[id];
-  return { state: markEpic(markEpic(state, 'loaded', 0), 'moped'), trunk: kept, parted: left };
+  // The day is kept beside the flag: the mechanic only bills a moped that left before his last night.
+  return { state: markEpic(markEpic(markEpic(state, 'loaded', 0), 'moped'), 'mopedDay', state.day), trunk: kept, parted: left };
 }
