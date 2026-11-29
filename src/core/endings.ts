@@ -21,8 +21,9 @@ export const ENDINGS = {
   /** The morning after night 6: what was said into the CB — trusted, a deal, a lie, a no — or nothing, or the set switched off. */
   radio: ['trusted', 'bargained', 'lied', 'refused', 'silence', 'off'] satisfies readonly RadioEnding[],
   /**
-   * How the house is left: at the desk (nights 1–4), on the mower after the house fell (5–7), on the
-   * mower after the seventh dawn; and, whichever night it was, the song played to its last chord.
+   * How the house is left: at the desk (whichever night it fell), on the mower at the seventh dawn,
+   * and that song played to its last chord. `rampage` was the mower after a house lost on nights 5–7:
+   * it can no longer be reached (see `RETIRED`).
    */
   finale: ['desk', 'rampage', 'dawn', 'chord'],
   town: ['lift'],
@@ -37,8 +38,14 @@ export const CHAPTERS = Object.keys(ENDINGS) as readonly Chapter[];
 
 export const endingId = <C extends Chapter>(chapter: C, ending: EndingOf<C>): EndingId => `${chapter}.${ending}` as EndingId;
 
-/** Every ending of the game, chapter by chapter. */
+/** Every ending a browser may have stored, chapter by chapter: the ones that can no longer be reached included. */
 export const ALL_ENDINGS: readonly EndingId[] = CHAPTERS.flatMap((chapter) => (ENDINGS[chapter] as readonly string[]).map((ending) => `${chapter}.${ending}` as EndingId));
+
+/** Endings the game no longer leads to. A browser that saw one keeps it; no count asks for it. */
+export const RETIRED: readonly EndingId[] = ['finale.rampage'];
+
+/** The endings a run can still reach: what every count is out of. */
+export const REACHABLE_ENDINGS: readonly EndingId[] = ALL_ENDINGS.filter((id) => !RETIRED.includes(id));
 
 const isEndingId = (value: unknown): value is EndingId => typeof value === 'string' && (ALL_ENDINGS as readonly string[]).includes(value);
 
@@ -69,8 +76,8 @@ export interface Tally {
   readonly total: number;
 }
 
-/** How many have been seen, in one chapter or in the whole game. */
+/** How many have been seen, in one chapter or in the whole game, out of those that can still be reached. */
 export function tallyOf(seen: readonly EndingId[], chapter?: Chapter): Tally {
-  const pool = chapter ? ALL_ENDINGS.filter((id) => id.startsWith(`${chapter}.`)) : ALL_ENDINGS;
+  const pool = chapter ? REACHABLE_ENDINGS.filter((id) => id.startsWith(`${chapter}.`)) : REACHABLE_ENDINGS;
   return { seen: pool.filter((id) => seen.includes(id)).length, total: pool.length };
 }

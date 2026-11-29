@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { newGame, startNight } from '../src/core/game';
+import { NIGHT_LEAD_IN } from '../src/core/data/waves';
 import { NightSim, type SimEvent } from '../src/core/night';
 import { ORCHARD, outageFor } from '../src/core/orchard';
 import { rattleForNight, rigRattle } from '../src/core/rattle';
@@ -56,7 +57,8 @@ it('sounds once on the rigged hedge, even if a prowler flanks towards another do
   } };
   const sim = new NightSim(3, yard, state.seed, null, null, null, null, 'verger');
   const events: SimEvent[] = [];
-  while (sim.time < 17 && sim.outcome === 'ongoing') {
+  // The first wave's first packs, after the quiet at dusk.
+  while (sim.time < NIGHT_LEAD_IN + 12 && sim.outcome === 'ongoing') {
     sim.step(1 / 60);
     events.push(...sim.drainEvents());
   }

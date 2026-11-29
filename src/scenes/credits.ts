@@ -8,12 +8,13 @@
 // sofa is the game's own art, and only what the player has already met — the credits can be opened
 // from the title before the first night, and must not give the end away.
 
+import { creditsMayShow } from '../core/pictures';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
-import { endingsTally } from '../engine/progress';
+import { endingsTally, seenEndings } from '../engine/progress';
 import { hush } from '../engine/voice';
 import { Atmosphere } from './atmosphere';
 import { desk } from './desk';
@@ -115,8 +116,9 @@ export class CreditsScene implements Scene {
   private readonly cues: { readonly at: number; done: boolean; readonly run: () => void }[] = [];
 
   constructor(private readonly app: App) {
-    // Whoever has reached the end of a run may see where it was going.
-    this.pool = endingsTally('finale').seen > 0 ? [...IDEAS.slice(0, 3), ...IDEAS_SEEN, ...IDEAS.slice(3)] : IDEAS;
+    // Whoever has reached the end of a run may see where it was going; the mower only once it has been ridden.
+    const seen = seenEndings();
+    this.pool = endingsTally('finale').seen > 0 ? [...IDEAS.slice(0, 3), ...IDEAS_SEEN.filter((idea) => creditsMayShow(idea.art, seen)), ...IDEAS.slice(3)] : IDEAS;
   }
 
   enter(): void {

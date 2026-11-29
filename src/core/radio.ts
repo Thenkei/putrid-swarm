@@ -15,7 +15,7 @@
 
 import { GROUPS } from './data/rivals';
 import { LAST_NIGHT } from './data/waves';
-import { seize } from './encounters';
+import { NOBODY_AWAY, seize, type Away } from './encounters';
 import { createRng, type Rng } from './rng';
 import { nightBySector, type SectorCount } from './shed';
 import type { Cost, GameState, Inventory, NightReport, ResourceId, RivalId, SectorId, Standing } from './types';
@@ -505,6 +505,19 @@ export function allyFor(state: Pick<GameState, 'day' | 'radio'>): Ally | null {
   return allyOf(radio.call, radio.answer);
 }
 
+/**
+ * Who the call takes off the road for the last day: the camper who nails at the refuge or has a door to
+ * hold tonight is not in town, and the van people keep their word once the battery was left for them.
+ * A save from before `paid` was kept reads as nothing paid: they are out as they always were.
+ */
+export function offRoad(state: Pick<GameState, 'day' | 'radio'>): Away {
+  const { radio } = state;
+  if (state.day !== LAST_NIGHT || radio.stage !== 'done' || !radio.call) return NOBODY_AWAY;
+  const camper = rivalOf(radio.call.caller) === 'camper' && (guestOf(state) !== null || allyOf(radio.call, radio.answer) !== null);
+  const van = radio.call.caller === 'camper_grudge' && radio.answer === 'battery' && (radio.paid.battery ?? 0) >= 1;
+  return { rivals: camper ? ['camper'] : [], groups: van ? ['van'] : [] };
+}
+
 /** The camper locked in the shed tonight, and whether what bit him has done its work by the end. */
 export function guestOf(state: Pick<GameState, 'radio'>): 'guest' | 'turned' | null {
   const { radio } = state;
@@ -603,6 +616,8 @@ export interface Radio {
   readonly heard: readonly Heard[];
   readonly answer: AnswerId | null;
   readonly nudged: boolean;
+  /** An answer was said into the microphone too far off the voice: they never heard it. */
+  readonly unheard: boolean;
   /** 0..1 of the switch held down. */
   readonly off: number;
   readonly fading: number;
@@ -631,6 +646,7 @@ export const startRadio = (call: Call, oneArmed: boolean): Radio => ({
   heard: [],
   answer: null,
   nudged: false,
+  unheard: false,
   off: 0,
   fading: 0,
   noticed: [],
@@ -899,7 +915,7 @@ function talkInto(radio: Radio, dt: number, cues: Cue[]): Radio {
   }
   if (!said.reached) {
     // They did not hear it: still waiting, and asking right away whether anyone is there.
-    return { ...free, beat: 'answer', clock: Math.max(radio.clock, RADIO.nudgeAt), trail: step(free, 'missed') };
+    return { ...free, beat: 'answer', clock: Math.max(radio.clock, RADIO.nudgeAt), unheard: true, trail: step(free, 'missed') };
   }
   const chosen = optionOf(radio.call.caller, said.answer);
   return { ...free, beat: 'response', clock: 0, answer: said.answer, queue: chosen ? [...chosen.replies] : [], trail: step(free, 'answered') };
@@ -1037,6 +1053,12 @@ export interface RadioResult {
 
 /** Daylight spent at the set, to the quarter hour above. */
 export const hoursOnAir = (elapsed: number): number => Math.min(RADIO.maxHours, Math.ceil((RADIO.baseHours + elapsed * RADIO.hoursPerSecond) * 4 - 1e-9) / 4);
+
+/**
+ * The two ways a call ends in silence: the microphone was never taken again after the hello, or an answer
+ * was said that did not reach them. The card tells them apart.
+ */
+export const silenceOf = (radio: Pick<Radio, 'unheard'>): 'unanswered' | 'unheard' => (radio.unheard ? 'unheard' : 'unanswered');
 
 export function resultOf(radio: Radio): RadioResult | null {
   if (radio.ending === null) return null;

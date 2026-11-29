@@ -1,5 +1,5 @@
 // node --import tsx tools/relay-smoke.mjs
-// The last-watch presets arrive while the player can already be turning either dial.
+// The last-watch witnesses give their figures while the player turns the dials: nothing moves a dial but the player.
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import { newGame } from '../src/core/game.ts';
@@ -28,7 +28,13 @@ try {
   await p.keyboard.press('F4'); // Built-in development speed-up for the waves leading to the relay.
   const frequency = p.getByRole('slider', { name:'Frequency' });
   const phase = p.getByRole('slider', { name:'Phase' });
-  await frequency.waitFor({ timeout: 170000 });
+  // La Maire's arrival stops the night on its own pages (src/scenes/beat.ts): turn them as a player would.
+  for (const until = Date.now() + 170000; !(await frequency.isVisible()); ) {
+    if (Date.now() > until) throw new Error('the relay never opened');
+    const page = p.locator('.night-beat footer .btn');
+    if (await page.isVisible()) await page.click();
+    await p.waitForTimeout(250);
+  }
   assert.equal(await frequency.inputValue(), '1');
   assert.equal(await phase.inputValue(), '0');
   await frequency.press('ArrowRight');
@@ -36,11 +42,17 @@ try {
   await clue.filter({ hasText: 'Frequency 4' }).waitFor();
   assert.equal(await frequency.inputValue(), '2', 'the third flash moved the dial out of the player’s hand');
   await clue.filter({ hasText: 'Phase 2' }).waitFor();
-  assert.equal(await phase.inputValue(), '2', 'the cub should tune an untouched phase dial');
+  assert.equal(await phase.inputValue(), '0', 'the child’s steps moved a dial nobody touched');
+  await p.locator('.relay-rack label span').filter({ hasText: 'Frequency · 4' }).waitFor();
+  await p.locator('.relay-rack label span').filter({ hasText: 'Phase · 2' }).waitFor();
   assert.equal(await p.locator('.last-watch-state').getAttribute('data-locked'), 'false');
   await frequency.press('ArrowRight');
   await frequency.press('ArrowRight');
-  await button('Engage relay').click();
+  await phase.press('ArrowRight');
+  await phase.press('ArrowRight');
+  // The switch painted on the set, thrown up to OK.
+  await p.getByRole('switch', { name: /Relay switch/ }).click();
+  assert.equal(await p.getByRole('switch', { name: /Relay switch/ }).getAttribute('aria-checked'), 'true');
   await p.locator('.last-watch-state').filter({ hasText: 'Relay connected' }).waitFor();
   await button('Field notebook').click();
   const leaf = p.locator('.notebook-leaf');
@@ -51,7 +63,7 @@ try {
   await button('Back to the desk').click();
   await p.locator('.epic-night').waitFor({ state:'detached' });
   assert.deepEqual(errors, []);
-  console.log('Passed: a delayed relay preset preserves a manual turn, the other preset arrives, and the desk reconnects.');
+  console.log('Passed: both witnesses give their figure, the dials stay where the player put them, and the desk reconnects.');
 } finally {
   await browser.close();
   await server.close();

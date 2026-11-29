@@ -13,18 +13,21 @@ import { bakerMorning } from './baker-morning';
 import { pinnedInvoice } from '../core/mechanic-invoice';
 import { hitsInvoice } from '../render/pinned-invoice';
 import { invoiceDetail } from './mechanic-invoice';
-import { blowChiefWhistle, whistleInGrass } from '../core/chief-whistle';
+import { blowChiefWhistle, hedgeAnswers, whistleInGrass } from '../core/chief-whistle';
 import { hitsWhistle } from '../render/fallen-whistle';
 import { prepareWhistlePaintings, WhistleDawn } from './chief-whistle';
+import { chiefReport } from '../core/chief-report';
+import { chiefReportDetail } from './seal-rack';
 import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR, facingsOf, isTrap, turned } from '../core/data/devices';
 import { BOSS } from '../core/data/enemies';
 import { DAY_HOURS } from '../core/data/locations';
 import { ORCHARD, hasLeftArm, outageFor } from '../core/orchard';
-import { SHED, briefingFor, type Briefing } from '../core/shed';
+import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
 import { allyFor, guestOf, lookoutFor } from '../core/radio';
 import { canRigRattle, rattleForNight, RATTLE_COST, RATTLE_HOURS, rigRattle } from '../core/rattle';
 import { LAST_NIGHT, planForNight, SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { canPlanSiren, scheduleSiren, SIREN_COST, sirenForNight } from '../core/siren';
+import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, startNight } from '../core/game';
 import { ENTRIES, GRID_H, GRID_W, SPAWN_CELLS, idx, sectorOf } from '../core/map';
 import { computeField, traceRoute } from '../core/pathing';
@@ -72,6 +75,7 @@ import { FROG_RETURNS_AT, FROG_SPLASH_AT, SquirrelMotion } from '../render/homes
 import { calmMotion } from '../render/lighting';
 import { VISIBLE_DOORS } from '../render/house';
 import { costLine, describeCost, inventoryBar } from './common';
+import { shellsOf } from '../core/shells';
 import { goMap, goNightfall, goTitle } from './flow';
 
 const BUILD_CONTACT = 0.13;
@@ -248,6 +252,7 @@ export class DayScene implements Scene {
   private bakerVisit: ReturnType<typeof bakerMorning> | null = null;
   private invoice: ReturnType<typeof invoiceDetail> | null = null;
   private whistle: WhistleDawn | null = null;
+  private sealReport: ReturnType<typeof chiefReportDetail> | null = null;
   private cancelNight: (() => void) | null = null;
   private refundTag!: HTMLElement;
   private readonly buildIcons = new Map<DeviceTypeId, HTMLImageElement>();
@@ -310,7 +315,7 @@ export class DayScene implements Scene {
       this.root.inert = false;
       this.refresh();
       (this.root.querySelector<HTMLButtonElement>('.whistle-find') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
-    });
+    }, hedgeAnswers(this.state));
     this.app.ui.append(this.whistle.root);
     this.whistle.focus();
   }
@@ -338,7 +343,7 @@ export class DayScene implements Scene {
     const daylight = el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]);
     const houseMeter = el('span', { class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]);
     const topbar = el('div', { class: 'topbar' }, [
-      el('span', { class: 'label-strong', text: fmt(s.day.day, { n: state.day }) }),
+      el('span', { class: 'label-strong', text: fmt(s.day.day, { n: state.day, weekday: s.weekday[weekdayOf(state.day)] }) }),
       el('span', { class: 'sep' }),
       el('span', { text: clockLabel(state.hoursLeft) }),
       daylight,
@@ -346,7 +351,7 @@ export class DayScene implements Scene {
       hasLeftArm(state) ? null : el('span', { class: 'chip-arm', text: s.day.oneArm, title: fmt(s.day.oneArmNote, { duration: durationLabel(ORCHARD.dressingHours) }) }),
       state.shed === 'freed' ? el('span', { class: 'chip-arm chip-shed good', text: s.day.shedFreed, title: fmt(s.day.shedFreedNote, { n: SHED.delivery.wood ?? 0 }) }) : null,
       state.shed === 'chained' ? el('span', { class: 'chip-arm chip-shed', text: s.day.shedChained, title: fmt(s.day.shedChainedNote, { duration: durationLabel(SHED.upkeepHours) }) }) : null,
-      inventoryBar(state.inventory),
+      inventoryBar(state.inventory, shellsOf(state)),
       el('span', { class: 'sep' }),
       el('span', { text: s.day.house }),
       houseMeter,
@@ -554,9 +559,10 @@ export class DayScene implements Scene {
       this.zoom = Math.max(.94, this.zoom);
       this.showDoor(sector);
     });
-    if (state.day === SHED.night + 2 && (state.shed === 'freed' || state.shed === 'chained')) {
-      this.bakerVisit ??= bakerMorning(state.shed === 'freed');
-    } else this.bakerVisit = null;
+    // Every morning after the shed, not only the first: the picture is what says he is still there.
+    const visit = shedVisit(state);
+    if (visit) this.bakerVisit ??= bakerMorning(visit === 'bundle');
+    else this.bakerVisit = null;
     if (this.bakerVisit) {
       curiosity ??= el('div', { class: 'refuge-curiosities' });
       curiosity.prepend(this.bakerVisit.detail);
@@ -577,6 +583,16 @@ export class DayScene implements Scene {
       curiosity ??= el('div', { class: 'refuge-curiosities' });
       curiosity.prepend(el('button', { class: 'whistle-find', text: label, onClick: () => this.openWhistle() }));
     }
+    // The Chief's report lies where he fell, beside the whistle, or at the gate: read through the day after his night.
+    const report = chiefReport(state);
+    if (report) {
+      this.sealReport ??= chiefReportDetail(report, () => {
+        this.zoom = Math.max(1.08, this.zoom);
+        this.showDoor(report.sector, false);
+      });
+      curiosity ??= el('div', { class: 'refuge-curiosities' });
+      curiosity.append(this.sealReport.detail);
+    } else this.sealReport = null;
     if (curiosity) frame.append(curiosity);
     const side = el('div', { class: 'day-side' }, [doors]);
     this.closeBuildWheel();
@@ -702,7 +718,11 @@ export class DayScene implements Scene {
     const s = S();
     if (brief.kind === 'chief') {
       const c = brief.chief;
-      return el('div', { class: 'brief', text: fmt(s.day.briefChief, { every: decimalLabel(c.whistleEvery), haste: c.whistleHaste, secs: decimalLabel(c.whistleSeconds), radius: decimalLabel(c.auraRadius), aura: c.auraShield, self: c.selfShield }) });
+      // His own words first, as he said them in the shed. The figures are the small print.
+      return el('div', { class: 'brief' }, [
+        el('div', { text: s.day.briefBaker + ' ' + s.voice.vo_baker_chief }),
+        el('div', { class: 'brief-figures muted', text: fmt(s.day.briefChief, { every: decimalLabel(c.whistleEvery), haste: c.whistleHaste, secs: decimalLabel(c.whistleSeconds), radius: decimalLabel(c.auraRadius), aura: c.auraShield, self: c.selfShield }) }),
+      ]);
     }
     return el('div', { class: 'brief' }, [
       el('div', { text: s.day.briefTonight }),

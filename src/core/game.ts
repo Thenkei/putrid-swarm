@@ -2,9 +2,9 @@
 // Every transition is a pure function; scenes never mutate GameState.
 
 import { BARRICADE, HOUSE_MAX_HP } from './data/devices';
-import { recordMechanicGift } from './mechanic-invoice';
+import { mechanicAtBench } from './mechanic-hours';
+import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMechanicSearch, recordMopedAskedRound, recordMopedAtDoor, recordMopedMissed } from './mechanic-invoice';
 import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef } from './data/locations';
-import { shouldStopAtDusk } from './crossbow-road';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
 import type { NightSim } from './night';
@@ -12,7 +12,7 @@ import { NO_STOCK, rollAmbush, rollDispute, walkAway, type Resolution } from './
 import { ORCHARD, awaitsOrchard, isFate, type Ending } from './orchard';
 import { chapterWaiting, dawnOf, openChapters, type ChapterId } from './chapters';
 import { SHED, awaitsShed, isShedFate, type ShedResult } from './shed';
-import { QUIET_RADIO, aftermathOf, awaitsRadio, rivalOf, stockAfter, type RadioResult } from './radio';
+import { QUIET_RADIO, aftermathOf, awaitsRadio, offRoad, rivalOf, stockAfter, type RadioResult } from './radio';
 import { acquaintance } from './encounters';
 import { createRng, type Rng } from './rng';
 import { spotRevealed } from './planque';
@@ -23,6 +23,7 @@ import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationPr
 import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
 import { gain } from './yard';
+import { SHELLS, afterFiring, withShellsFound } from './shells';
 import { driveThroughYard } from './driveway';
 
 export type DayError =
@@ -70,6 +71,7 @@ export function newGame(seed: number): GameState {
     hoursLeft: DAY_HOURS,
     where: 'home',
     inventory: STARTING_INVENTORY,
+    shells: SHELLS.start,
     outing: null,
     encounter: null,
     people: {},
@@ -103,6 +105,21 @@ export const neighborStatus = (id: NeighborId, day: number): NeighborStatus => (
 export const bossOfNight = (night: number): NeighborId | null =>
   (Object.entries(BOSS_NIGHT).find(([, n]) => n === night)?.[0] as NeighborId | undefined) ?? null;
 
+/** Kept once a neighbour has been stopped in the yard: what he dropped lies where he fell for the rest of the week. */
+const stoppedFlag = (id: NeighborId): string => `stopped.${id}`;
+
+/** The flags after `report`: whether the neighbour due that night was stopped is decided by that night alone, replayed or not. */
+function withNeighborStopped(flags: GameState['flags'], report: NightReport): GameState['flags'] {
+  const due = bossOfNight(report.night);
+  if (!due) return flags;
+  const { [stoppedFlag(due)]: _before, ...others } = flags;
+  return report.bossDefeated === due ? { ...others, [stoppedFlag(due)]: 1 } : others;
+}
+
+/** The neighbours stopped in the yard so far. A campaign saved before this was kept only knows of last night's. */
+export const neighborsStopped = (state: Pick<GameState, 'flags' | 'lastNight'>): NeighborId[] =>
+  (Object.keys(BOSS_NIGHT) as NeighborId[]).filter((id) => state.flags[stoppedFlag(id)] === 1 || state.lastNight?.bossDefeated === id);
+
 // ───────────────────────────── Outings ─────────────────────────────
 
 export const isUnlocked = (location: LocationDef, day: number): boolean => day >= location.unlockDay;
@@ -117,6 +134,12 @@ export interface NeighborMeeting {
   readonly first: boolean;
   readonly gift: Cost;
   readonly hoursLost: number;
+  /** This meeting's rank among the day's meetings with that neighbour, from 1. */
+  readonly visit: number;
+  /** Gérard has just noticed the empty place where his moped stood. Said once. */
+  readonly missesMoped?: true;
+  /** A later day than the one he told it: Gérard says where he has asked about it. Said once. */
+  readonly askedRound?: true;
 }
 
 export interface TravelOutcome {
@@ -125,7 +148,8 @@ export interface TravelOutcome {
 }
 
 const flagKey = (kind: string, id: string, day: number): string => `${kind}:${id}:${day}`;
-const visitKeyFor = (state: GameState, id: LocationId): string => `${flagKey('searches', id, state.day)}:${state.locations[id].visits}`;
+/** Counts the paid searches of the current visit to a place: the Chief's allowance is read from it. */
+export const visitKeyFor = (state: GameState, id: LocationId): string => `${flagKey('searches', id, state.day)}:${state.locations[id].visits}`;
 
 /** Names the next paid search at the current location; it changes after every attempt, retries included. */
 export function searchAttemptKey(state: GameState): string {
@@ -282,16 +306,25 @@ export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome
 
   let meeting: NeighborMeeting | null = null;
   const neighbor = location.neighbor;
-  const neighborAtHome = neighbor !== null && neighborStatus(neighbor, state.day) === 'alive';
-  if (neighbor && neighborAtHome) {
+  const neighborAlive = neighbor !== null && neighborStatus(neighbor, state.day) === 'alive';
+  // Gérard is out with the tow truck all afternoon: nobody at the bench to meet, to hand a part over or to count.
+  const neighborIn = neighborAlive && (neighbor !== 'mechanic' || mechanicAtBench(next));
+  if (neighbor && neighborIn) {
     const key = flagKey('met', neighbor, state.day);
     const first = !next.flags[key];
+    const visit = (next.flags[key] ?? 0) + 1;
     let gift: Cost = {};
+    let missesMoped = false;
+    let askedRound = false;
     const hoursLost = greetingHours(state, location);
     if (first) {
       switch (neighbor) {
         case 'mechanic':
           gift = rng.chance(0.5) ? { springs: 1 } : { scrap: 2 };
+          missesMoped = mechanicMissesMoped(next);
+          askedRound = mechanicAskedRound(next);
+          if (missesMoped) next = { ...next, flags: recordMopedMissed(next.flags, next.day) };
+          if (askedRound) next = { ...next, flags: recordMopedAskedRound(next.flags) };
           next = { ...next, flags: recordMechanicGift(next.flags, gift) };
           break;
         case 'mail':
@@ -308,13 +341,14 @@ export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome
       ...next,
       outing: next.outing && { ...next.outing, trunk: gain(next.outing.trunk, gift), quiet: false },
       hoursLeft: next.hoursLeft - hoursLost,
-      flags: { ...next.flags, [key]: 1 },
+      // Counts the day's meetings. Earlier saves stopped at 1, which still reads as met.
+      flags: { ...next.flags, [key]: visit },
     };
-    meeting = { neighbor, first, gift, hoursLost };
+    meeting = { neighbor, first, gift, hoursLost, visit, ...(missesMoped && { missesMoped }), ...(askedRound && { askedRound }) };
   }
 
-  // Where nobody minds the place any more, somebody else may have had the same idea.
-  const dispute = rollDispute(next, location, neighborAtHome, rng);
+  // Where nobody minds the place any more, somebody else may have had the same idea. Gérard on the road still minds his.
+  const dispute = rollDispute(next, location, neighborAlive, rng, offRoad(next));
   next = { ...next, rng: rng.state() };
   if (dispute && next.outing) next = { ...next, encounter: dispute.encounter, flags: dispute.flags, outing: { ...next.outing, major: true, quiet: false } };
   return ok({ state: next, meeting });
@@ -330,6 +364,8 @@ export function takeSpringReceipt(state: GameState): GameState {
 export interface SearchOutcome {
   readonly state: GameState;
   readonly loot: Cost;
+  /** Shotgun shells found with it, if the spot holds any. */
+  readonly shells?: number;
 }
 
 /** While the chief still keeps order, he walks you out after two rummages per visit. */
@@ -380,6 +416,8 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
     const range = spot.loot[id];
     if (range) rolls.push({ id, range, roll: rng.int(range[0], range[1]) });
   }
+  // Rolled after the rest, so a spot without shells draws exactly what it always drew.
+  const shellRoll = spot.shells ? { range: spot.shells, roll: rng.int(spot.shells[0], spot.shells[1]) } : null;
   const rngAfter = rng.state();
   const paid: GameState = {
     ...state,
@@ -394,12 +432,16 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
   const graded = (finish: Finish): SearchOutcome => {
     const loot: Partial<Record<ResourceId, number>> = {};
     for (const { id, range, roll } of rolls) loot[id] = lootFor(finish, range, roll);
+    const shells = shellRoll ? lootFor(finish, shellRoll.range, shellRoll.roll) : 0;
     return {
       loot,
+      ...(shells > 0 && { shells }),
       state: {
         ...paid,
         rng: rngAfter,
-        outing: { ...outing, trunk: gain(outing.trunk, loot) },
+        // What leaves Gérard's shelves while he is at his bench goes on his bill: the hour is the one the lot is taken at.
+        flags: location.neighbor === 'mechanic' ? recordMechanicSearch(paid.flags, state.day, paid.hoursLeft) : paid.flags,
+        outing: { ...outing, trunk: gain(outing.trunk, loot), ...(shells > 0 && { shells: (outing.shells ?? 0) + shells }) },
         locations: {
           ...state.locations,
           [location.id]: { ...progress, searched: [...progress.searched, spotIndex], covered: progress.covered.filter((index) => index !== spotIndex), lootCheckedDay: state.day },
@@ -448,9 +490,8 @@ export function leaveLocation(state: GameState): Result<Departure, DayError> {
   }
 
   next = { ...next, where: 'road', hoursLeft: Math.max(0, next.hoursLeft - location.travelHours) };
-  if (next.outing && shouldStopAtDusk(next, next.hoursLeft)) next = { ...next, outing: { ...next.outing, crossbowStop: true, quiet: false } };
   const rng = createRng(next.rng);
-  const ambush = rollAmbush(next, rng);
+  const ambush = rollAmbush(next, rng, offRoad(next));
   next = { ...next, rng: rng.state() };
   if (ambush && next.outing) next = { ...next, encounter: ambush.encounter, flags: ambush.flags, outing: { ...next.outing, major: true, quiet: false } };
   return ok({ state: next, forfeit });
@@ -469,10 +510,10 @@ export interface Arrival {
 export function arriveHome(state: GameState): Result<Arrival, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'road' || !state.outing) return err({ code: 'not_on_road' });
-  if (state.encounter || state.outing.crossbowStop) return err({ code: 'encounter_pending' });
+  if (state.encounter) return err({ code: 'encounter_pending' });
   const { trunk, parted, state: unloaded } = unloadMoped(state, state.outing.trunk, state.outing.parted);
   return ok({
-    state: { ...unloaded, yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null },
+    state: { ...withShellsFound(unloaded, state.outing.shells ?? 0), yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null },
     brought: trunk,
     parted,
     marks: state.outing.marks,
@@ -485,7 +526,7 @@ export function arriveHome(state: GameState): Result<Arrival, DayError> {
 export function startNight(state: GameState): Result<GameState, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
-  return ok({ ...state, phase: 'night', hoursLeft: 0 });
+  return ok({ ...recordMopedAtDoor(state), phase: 'night', hoursLeft: 0 });
 }
 
 /**
@@ -499,8 +540,9 @@ export function concludeNight(state: GameState, sim: NightSim): GameState {
   // A night survived may leave something to go and see in the morning (see core/chapters.ts).
   const base: GameState = openChapters(
     {
-      ...state,
+      ...afterFiring(state, report.shellsFired ?? 0),
       yard: sim.toYard(state.yard),
+      flags: withNeighborStopped(state.flags, report),
       lastNight: report,
       totals: { ...state.totals, kills: state.totals.kills + kills, triggers: state.totals.triggers + report.triggers },
     },
@@ -535,7 +577,7 @@ export function settleOrchard(state: GameState, ending: Ending): Result<GameStat
   const settled: GameState = { ...state, orchard: ending };
   const day = startNextDay(settled);
   // The day it happens, part of the morning is spent face down in the grass.
-  return ok(ending === 'maimed' ? { ...day, hoursLeft: Math.max(0, day.hoursLeft - ORCHARD.faintHours) } : day);
+  return ok({ ...day, hoursLeft: Math.max(0, day.hoursLeft - (ending === 'maimed' ? ORCHARD.faintHours : ORCHARD.sparedHours)) });
 }
 
 /** A run a chapter ended goes back to that morning, the night before still won, the chapter waiting again. */

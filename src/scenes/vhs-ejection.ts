@@ -37,9 +37,13 @@ export function cassetteOnDesk() {
   return canvas;
 }
 
-/** All cues follow the desk clock. Leaving the insert discards the remaining beats. */
-export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanvasElement,
-  complete: boolean, fired: boolean, rightHand: boolean, result: string, hearKnock: () => void) {
+/**
+ * All cues follow the desk clock. Leaving the insert discards the remaining beats.
+ * `frame` is the tape's last picture and `result` its score, both null for a tape ejected unplayed.
+ * `hearKnock` is called when someone is at the door; null leaves the scene on the cassette.
+ */
+export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanvasElement | null,
+  complete: boolean, fired: boolean, rightHand: boolean, result: string | null, hearKnock: (() => void) | null) {
   const { room, hand, cassette } = warmVhsRoom();
   const canvas = el('canvas');
   canvas.className = 'vhs-room';
@@ -50,12 +54,14 @@ export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanva
   const ctx = canvas.getContext('2d')!;
   const caption = el('span');
   caption.setAttribute('role', 'status');
-  note.replaceChildren(document.createTextNode(result + ' · '), caption);
+  note.replaceChildren(...(result === null ? [] : [document.createTextNode(result + ' · ')]), caption);
   caption.textContent = complete
     ? L('Le portail rouge se fige. La bande accroche.', 'The red gate freezes. The tape snags.')
     : L('Tu cherches le bouton d’éjection.', 'You reach for the eject button.');
 
   const cut = complete ? .64 : 0, press = cut + .85, knock = press + .31;
+  // With nobody at the door the scene rests once the cassette is out and the hand is gone.
+  const settleAt = hearKnock ? knock + 1.95 : press + .65;
   const echoes = complete && fired ? [.06, .19, .51, .82, 1.13] : [];
   const cues = [
     ...echoes.map((at, i) => ({ at, play: () => audio.play('epic_tape', .63 - i * .085, 1 - i * .07) })),
@@ -63,20 +69,31 @@ export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanva
       audio.play('vhs_eject', .83);
       caption.textContent = L('Clac. La cassette ressort.', 'Clack. The cassette slides out.');
     } },
-    { at: knock, play: () => {
-      hearKnock();
-      audio.play('vhs_knock', .76);
-      caption.textContent = L('L’écran est noir. Ça cogne encore.', 'The screen is dark. The pounding carries on.');
-    } },
-    { at: knock + 1.05, play: () => {
-      audio.play('vhs_knock', .65, .94);
-      caption.textContent = L('Ça recommence. Quelqu’un cogne à la porte du refuge.', 'There it is again. Someone is knocking on the shelter door.');
-    } },
+    ...(hearKnock ? [
+      { at: knock, play: () => {
+        hearKnock();
+        audio.play('vhs_knock', .76);
+        // Nothing was playing when the cassette was ejected unread: the knocking is new, not still going.
+        caption.textContent = frame
+          ? L('L’écran est noir. Ça cogne encore.', 'The screen is dark. The pounding carries on.')
+          : L('L’écran est noir. On cogne à la porte.', 'The screen is dark. Someone is pounding on the door.');
+      } },
+      { at: knock + 1.05, play: () => {
+        audio.play('vhs_knock', .65, .94);
+        caption.textContent = L('Ça recommence. Trois coups du plat de la main, comme sur un établi.', 'There it is again. Three blows with the flat of the hand, as on a workbench.');
+      } },
+    ] : []),
   ];
   let elapsed = 0, cue = 0, settled = false;
   function draw() {
     const still = calmMotion();
     if (elapsed < cut || !room.complete || !room.naturalWidth) {
+      if (!frame) {
+        // An unplayed tape leaves the tube dark until the room has loaded.
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, w, h);
+        return;
+      }
       ctx.drawImage(frame, 0, 0, w, h);
       if (complete && !still && elapsed < cut) {
         const y = Math.floor((elapsed * 1.7 % 1) * (h - 14));
@@ -86,7 +103,7 @@ export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanva
     }
     ctx.drawImage(room, 0, 0, w, h);
     const ejected = elapsed - press;
-    if (ejected < .18) {
+    if (frame && ejected < .18) {
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(184, 51, 255, 184, 12);
@@ -117,7 +134,7 @@ export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanva
       ctx.restore();
     }
     const since = elapsed - knock;
-    if (!still && since >= 0 && since < 1.94) {
+    if (hearKnock && !still && since >= 0 && since < 1.94) {
       // Move the door leaf and its ironwork together against the fixed jamb.
       // The recording has three impacts, at 0, 320 and 620 milliseconds.
       const beat = since < 1.05 ? since : (since - 1.05) * .94;
@@ -126,7 +143,7 @@ export function ejectVhs(field: HTMLElement, note: HTMLElement, frame: HTMLCanva
       ctx.drawImage(room, room.naturalWidth * .749, 0, room.naturalWidth * .251, room.naturalHeight,
         719 + shift, 0, 243, h);
     }
-    if (since > 1.95 && cassette.complete && hand.complete) settled = true;
+    if (elapsed > settleAt && cassette.complete && hand.complete) settled = true;
   }
   draw();
   return (dt: number) => {

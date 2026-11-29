@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_count_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[counting] Un.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:08:12.575Z",
+  "bytes": 13835,
+  "sha256": "2c05c8bc79f93a579c08282a60ddf2a4220d3a450424ea96eb2dc265be5f0b8d"
+}

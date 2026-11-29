@@ -27,6 +27,8 @@ export type Sfx =
   | 'door'
   | 'breach'
   | 'house_shotgun' | 'tape_shot'
+  /** The trigger on an empty chamber, as someone gets in with no shell left. */
+  | 'shotgun_dry'
   | 'inside'
   | 'alert'
   | 'boss'
@@ -127,7 +129,11 @@ export type Sfx =
   | 'radio_knob'
   | 'radio_ptt'
   | 'radio_squelch'
-  | 'radio_off';
+  | 'radio_off'
+  /** The crossbow: its shot, a bolt going into someone, cocking it, a window shutter pulled open and nailed back, a seal on the police rack. */
+  | 'crossbow_shot' | 'bolt_hit' | 'crossbow_cock' | 'crossbow_cock_one_arm' | 'shutter_open' | 'shutter_close' | 'seal_break' | 'crossbow_lift'
+  /** The relay of the last night: its switch seated on OK, the switch springing back, the valves warming, the carrier caught. */
+  | 'relay_switch' | 'relay_spring' | 'relay_power' | 'relay_carrier';
 
 export type Ambience = 'none' | 'room' | 'day' | 'night' | 'car';
 export type Music = 'none' | 'title' | 'day' | 'night' | 'boss' | 'morning' | 'won' | 'orchard' | 'shed' | 'panic' | 'finale' | 'credits';
@@ -179,6 +185,7 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   loot_springs: numbered('loot_springs', 2, false),
   loot_wire: numbered('loot_wire', 2, false),
   loot_battery: numbered('loot_battery', 2, false),
+  shotgun_dry: numbered('shotgun_dry', 3, false),
   engine: numbered('engine', 5),
   engine_depart: ['engine_2'],
   engine_stop: numbered('engine_stop', 3, false),
@@ -208,9 +215,17 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   radio_knob: numbered('radio_knob', 3, false),
   radio_ptt: numbered('radio_ptt', 3, false),
   radio_squelch: numbered('radio_squelch', 3, false),
+  // Three bolts a week: one take of the shot and of the impact for each, none heard twice.
+  crossbow_shot: numbered('crossbow_shot', 3, false),
+  bolt_hit: numbered('bolt_hit', 3, false),
+  crossbow_cock: numbered('crossbow_cock', 2, false),
+  shutter_open: numbered('shutter_open', 2, false),
+  shutter_close: numbered('shutter_close', 2, false),
+  seal_break: numbered('seal_break', 2, false),
+  relay_spring: numbered('relay_spring', 3, false),
 };
 /** Effects heard many times in a row: a little pitch drift keeps them from sounding stamped. */
-const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06 };
+const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03 };
 /** Minimum seconds between two plays of the same effect. */
 const MIN_GAP: Partial<Record<Sfx, number>> = { hit: 0.09, kill: 0.14, door: 0.35, spikes: 0.08, groan: 1.5 };
 const LOOPING_MUSIC: ReadonlySet<Music> = new Set<Music>(['title', 'day', 'night', 'boss', 'orchard', 'shed', 'panic']);
@@ -241,7 +256,9 @@ interface Hum {
 }
 
 /** Sounds held at a level: the recording of the same name, or a synthesised stand-in. */
-export type HumId = 'radio_static' | 'radio_whistle';
+export type HumId = 'radio_static' | 'radio_whistle' | 'relay_hum';
+/** Seconds a held recording loops over, when its file is longer than its loop (tools/audio-manifest.mjs). */
+const HUM_LOOP_END: Partial<Record<HumId, number>> = { relay_hum: 5.7 };
 
 /** A voice heard through something, at a level that follows it: a radio, tuned or not. */
 interface Channel {
@@ -715,8 +732,11 @@ class AudioEngine {
       const source = this.ctx.createBufferSource();
       source.buffer = recorded.buffer;
       source.loop = true;
+      // Where the recording's loop really ends, before the silence the encoder pads its last frame with.
+      const end = HUM_LOOP_END[name];
+      if (end !== undefined && end < recorded.buffer.duration) source.loopEnd = end;
       source.connect(amp);
-      source.start(this.ctx.currentTime, Math.random() * recorded.buffer.duration);
+      source.start(this.ctx.currentTime, Math.random() * (end ?? recorded.buffer.duration));
       return { source, amp, base: recorded.entry.gain, pitch: null };
     }
     if (name === 'radio_whistle') {
@@ -727,6 +747,15 @@ class AudioEngine {
       osc.connect(amp);
       osc.start();
       return { source: osc, amp, base: 0.035, pitch: osc.frequency };
+    }
+    if (name === 'relay_hum') {
+      // Mains hum through a transformer, until the recording is there.
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 100;
+      osc.connect(amp);
+      osc.start();
+      return { source: osc, amp, base: 0.05, pitch: null };
     }
     if (!this.noiseBuffer) return null;
     const source = this.ctx.createBufferSource();
@@ -914,6 +943,10 @@ class AudioEngine {
 
   private synth(name: Sfx, rate = 1): void {
     switch (name) {
+      case 'shotgun_dry':
+        this.noise('bandpass', 2600, 1800, .12, .03);
+        this.noise('bandpass', 1200, 900, .1, .06, .22);
+        break;
       case 'house_shotgun':
         this.noise('lowpass', 3100, 180, .29, .48);
         this.tone('triangle', 154, 61, .26, .35);
@@ -1357,6 +1390,36 @@ class AudioEngine {
         this.noise('highpass', 2300, 4000, .16, .044);
         this.noise('bandpass', 2800, 900, .24, .049, .16, 2);
         break;
+      case 'crossbow_shot':
+        this.tone('triangle', 190, 70, .16, .12);
+        this.noise('bandpass', 900, 300, .09, .08, 0, 2);
+        break;
+      case 'bolt_hit':
+        this.tone('sine', 120, 55, .14, .16);
+        this.noise('lowpass', 700, 200, .1, .1);
+        break;
+      case 'crossbow_cock':
+      case 'crossbow_cock_one_arm': {
+        const latch = name === 'crossbow_cock' ? 1.38 : 2.97;
+        this.noise('bandpass', 600, 1300, latch - .2, .025, .1, 3);
+        this.tone('square', 2400, 1800, .03, .05, latch);
+        break;
+      }
+      case 'shutter_open':
+        for (let i = 0; i < 2; i++) this.noise('bandpass', 2600, 3400, .4, .03, .3 + i * 1.1, 6);
+        break;
+      case 'shutter_close':
+        this.tone('sine', 140, 70, .12, .12);
+        for (let i = 0; i < 4; i++) this.tone('triangle', 520, 300, .05, .06, .7 + i * .45);
+        break;
+      case 'seal_break':
+        this.noise('highpass', 3000, 4200, .05, .06);
+        this.noise('bandpass', 2400, 1100, .35, .05, .5, 1.5);
+        break;
+      case 'crossbow_lift':
+        this.noise('bandpass', 2200, 900, .5, .03);
+        this.tone('sine', 150, 90, .12, .05, .5);
+        break;
       case 'flour':
       case 'knead':
         for (let i = 0; i < 3; i++) this.noise('lowpass', 700, 300, 0.2, 0.14, i * (name === 'knead' ? 0.5 : 0.22));
@@ -1430,6 +1493,23 @@ class AudioEngine {
         this.tone('square', 300, 200, 0.04, 0.12);
         this.tone('sine', 1800, 120, 1.2, 0.06, 0.04);
         this.noise('bandpass', 1800, 300, 0.8, 0.18, 0.04, 0.6);
+        break;
+      case 'relay_switch':
+        this.tone('square', 260, 180, 0.05, 0.12);
+        this.noise('bandpass', 1600, 900, 0.06, 0.14, 0.01, 2);
+        break;
+      case 'relay_spring':
+        this.noise('bandpass', 1300, 900, 0.04, 0.08);
+        this.tone('square', 220, 160, 0.05, 0.1, 0.12);
+        this.tone('sine', 1900, 1500, 0.12, 0.03, 0.13);
+        break;
+      case 'relay_power':
+        this.tone('triangle', 60, 100, 1.6, 0.05);
+        this.tone('sine', 400, 1600, 1.4, 0.015, 0.2);
+        break;
+      case 'relay_carrier':
+        this.tone('sine', 2200, 60, 0.7, 0.04);
+        this.noise('bandpass', 2400, 1800, 0.6, 0.05, 0.7, 0.7);
         break;
     }
   }

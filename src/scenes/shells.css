@@ -1,0 +1,42 @@
+/* The shotgun's shells: a chip like the resources', and the count on the desk's top bar. */
+
+.night-top .shells-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.night-top .shells-cell .res {
+  font-size: inherit;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.night-top .shells-cell .res img {
+  width: 20px;
+  height: 18px;
+}
+
+/* Few left: a calm amber, nothing that beats. */
+.night-top .shells-cell.low .res {
+  color: #f0b45a;
+}
+
+.night-top .shells-cell.last .res,
+.night-top .shells-cell.empty .res {
+  color: #ff8a78;
+}
+
+.night-top .shells-cell.empty .res img {
+  opacity: 0.45;
+}
+
+.night-top .shells-mark {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 5px 0;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: #ff8a78;
+}

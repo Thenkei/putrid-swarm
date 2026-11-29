@@ -138,12 +138,18 @@ export interface NightReport {
   /** Traps that went off by themselves. */
   readonly autoTriggers: number;
   readonly indoorKills?: number;
+  /** Shells fired in the house. Absent on a night the shotgun stayed on its hook, and in older saves. */
+  readonly shellsFired?: number;
+  /** The shotgun was empty and someone got in: that is how the house fell. */
+  readonly dry?: true;
   readonly letterDelivered?: true;
   /** First sector where the log interrupted the mechanic's loaded hoist. */
   readonly mechanicStoppedAt?: SectorId;
   /** Final ground position of the fallen Chief, including the landing of a fatal log sweep. */
   readonly chiefFellAt?: GroundContact;
   readonly bossDefeated: NeighborId | null;
+  /** The neighbour of the night, once he has come into the yard. Absent in older saves, and on nights he never came. */
+  readonly bossArrived?: NeighborId;
   readonly durationSeconds: number;
   /** A camera that stopped sending during the night, and is still dark in the morning. */
   readonly cameraLost: SectorId | null;
@@ -284,10 +290,10 @@ export interface Outing {
   readonly marks: readonly OutingMark[];
   /** Whether the outing has gone without meeting anyone. Older saves may have no record. */
   readonly quiet?: boolean;
-  /** The last stretch is blocked by infected and must be played before unloading. */
-  readonly crossbowStop?: true;
   /** Pending arrival remark, numbered across the run. */
   readonly lootNotice?: number;
+  /** Shotgun shells found on this trip: in the boot until the refuge, like the rest. */
+  readonly shells?: number;
 }
 
 // ───────────────────────────── The orchard ─────────────────────────────
@@ -331,6 +337,8 @@ export interface GameState {
   readonly where: 'home' | LocationId | 'road';
   /** The refuge's stock. An outing can add to it on arrival and never takes from it. */
   readonly inventory: Inventory;
+  /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the twenty of a new run. */
+  readonly shells?: number;
   /** The trip in progress; null at the refuge. */
   readonly outing: Outing | null;
   /** The encounter in progress, at whatever stage it was left. */

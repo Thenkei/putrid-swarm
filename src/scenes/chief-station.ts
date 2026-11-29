@@ -26,7 +26,11 @@ export class ChiefStation {
   private time = 0;
   private watchStarted = false;
 
-  constructor(host: HTMLElement, greeting: string | null, dismiss: () => void, leave: () => void) {
+  constructor(host: HTMLElement, greeting: string | null,
+    /** What the day's note says under his greeting. */
+    note: string,
+    /** The day of his night: the same paintings, with the blood gone from them. */
+    pale: boolean, dismiss: () => void, leave: () => void) {
     const welcome = greeting !== null;
     this.pose = welcome ? 'welcome' : 'reflection';
     const stay = el('button', { class: welcome ? 'btn btn-primary' : 'btn',
@@ -36,7 +40,7 @@ export class ChiefStation {
     this.root = el('div', { class: 'modal chief-station' }, [el('div', { class: 'card chief-station-card' }, [
       this.frame, el('div', { class: 'chief-copy' }, [
         el('h2', { text: S().neighbor.chief.name }), this.caption,
-        welcome ? el('p', { class: 'chief-note', text: S().neighbor.chief.firstNote }) : null,
+        welcome ? el('p', { class: 'chief-note', text: note }) : null,
         el('div', { class: 'chief-actions' }, buttons),
       ]),
     ])]);
@@ -45,6 +49,7 @@ export class ChiefStation {
     this.root.setAttribute('aria-label', S().neighbor.chief.name);
     this.caption.setAttribute('role', 'status');
     this.frame.setAttribute('aria-hidden', 'true');
+    this.frame.classList.toggle('pale', pale);
     this.canvas.width = this.canvas.height = 512;
     const fallback = assetUrl('por_chief_alive');
     if (fallback) this.frame.style.backgroundImage = `url("${fallback}")`;

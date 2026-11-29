@@ -9,6 +9,7 @@ import { chapterLook, chapterReport } from './chapter-look';
 import { PLATE, OVER, pointOnShot, shotTransform, type Cam, type Shot, type ShotLayer } from './shot-camera';
 import { PauseMenu } from './pause';
 import { bindPromptPointer, promptLayer } from './prompt-pointer';
+import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
 import { settleOrchard } from '../core/game';
 import {
@@ -192,6 +193,8 @@ export class OrchardScene implements Scene {
   private workSound: 'tie' | 'splice' | null = null;
   private nextWorkStroke = 0;
   private ending: Ending | null = null;
+  /** Whether this browser had never seen that ending: the end screen says so, as for every other death. */
+  private firstTime = false;
 
   /** Mist, leaves and dust in the dawn light, and whatever gets thrown about. */
   private readonly atmo = new Atmosphere({ mist: 6, leaves: 12, motes: 28 });
@@ -229,7 +232,7 @@ export class OrchardScene implements Scene {
     audio.setAmbience('day');
     audio.setMusic('orchard');
     const s = S();
-    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.orchard.title }), el('p', { text: fmt(s.orchard.when, { n: this.state.day + 1 }) })]);
+    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.orchard.title }), el('p', { text: fmt(s.orchard.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.meterFill = el('i');
     this.meterTag = el('b', { text: s.orchard.tourniquet });
@@ -407,7 +410,7 @@ export class OrchardScene implements Scene {
     this.keys.clear();
     this.pointerHold = null;
     this.stopWorkSound();
-    rememberEnding(ending);
+    this.firstTime = rememberEnding(ending);
     switch (ending) {
       case 'spared':
         break;
@@ -448,7 +451,7 @@ export class OrchardScene implements Scene {
     }
     this.app.state = result.value;
     this.app.save();
-    if (result.value.phase === 'lost') goEnd(this.app);
+    if (result.value.phase === 'lost') goEnd(this.app, { firstTime: this.firstTime });
     else goDay(this.app);
   }
 
@@ -1198,7 +1201,8 @@ export class OrchardScene implements Scene {
     if (shown) {
       ctx.save();
       if (!calmMotion()) ctx.translate((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
-      if (this.phase === 'card' && this.ending === 'maimed') this.drawShot(ctx, WIDE, { zoom: 1.08 + this.phaseTime * 0.004, x: CX, y: CY }, 1);
+      // He comes to on his back under the apple tree: the branches, and no plate with the rabbit painted back in it.
+      if (this.phase === 'card' && this.ending === 'maimed') this.drawShot(ctx, CANOPY, { zoom: 1.08 + this.phaseTime * 0.004, x: CX, y: CY }, 1);
       else {
         if (this.canopy < 1) this.drawGround(ctx);
         if (this.canopy > 0) this.drawCanopy(ctx, this.canopy);

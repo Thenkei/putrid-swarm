@@ -5,6 +5,7 @@
 //   node tools/process-art.mjs --only en_dog,logo
 //
 // - plates   → resized opaque webp
+// - overlays → a picture laid over a plate: resized like it, cut to what it covers, its place kept in the manifest
 // - sprites  → magenta keyed out, trimmed, resized, webp with alpha
 // - splits   → cut into cells at the empty gaps, then as sprites
 // - textures → cut at exact fractions (inner crop), resized
@@ -297,6 +298,31 @@ async function processPlate(entry, source) {
   manifest[entry.id] = { file, w: info.width, h: info.height };
 }
 
+/**
+ * A picture laid over a plate (tools/week-traces.mjs): scaled exactly as the plate is, then cut to what it covers.
+ * Its place on the plate goes into the manifest, in pixels of the plate, so the game lays it back to the pixel.
+ */
+async function processOverlay(entry, source) {
+  const { data, info } = await sharp(source).ensureAlpha().resize({ width: entry.w, withoutEnlargement: true }).raw().toBuffer({ resolveWithObject: true });
+  let left = info.width, top = info.height, right = -1, bottom = -1;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (!data[(y * info.width + x) * 4 + 3]) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right < 0) throw new Error('nothing in the picture');
+  const file = `plates/${entry.id}.webp`;
+  const cut = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
+    .webp({ quality: 88, alphaQuality: 100, effort: 5 })
+    .toFile(join(OUT_DIR, file));
+  manifest[entry.id] = { file, w: cut.width, h: cut.height, x: left, y: top };
+}
+
 async function processSprite(entry, source) {
   const img = await keyed(source);
   const box = bbox(img, 0, 0, img.width, img.height);
@@ -457,7 +483,7 @@ async function processTexture(entry, source) {
 
 // ───────────────────────────── Main ─────────────────────────────
 
-const processors = { plate: processPlate, atlas: processPlate, sprite: processSprite, split: processSplit, texture: processTexture, poses: processPoses };
+const processors = { plate: processPlate, overlay: processOverlay, atlas: processPlate, sprite: processSprite, split: processSplit, texture: processTexture, poses: processPoses };
 const missing = [];
 const failed = [];
 

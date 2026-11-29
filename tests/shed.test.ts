@@ -19,6 +19,9 @@ import {
   pullOf,
   resultOf,
   shedDawn,
+  shedDoorBangs,
+  shedDoorSign,
+  shedVisit,
   startShed,
   tick,
   zoneOf,
@@ -377,6 +380,28 @@ describe('the shed: the current', () => {
     expect(promptsOf(player.shed).map((p) => p.id)).not.toContain('unlock');
   });
 
+  it('never uses him up without the current, however much flour he is given while he is there', () => {
+    const player = new Player().walkIn().sit().water().waitFlash().press('down').sit();
+    for (let handful = 0; handful < 4; handful++) {
+      player.fetch('flour').walkTo('post').crouch().press('act');
+      expect(player.shed.presence).toBeGreaterThan(SHED.breaking);
+      // Long enough above the breaking point to have emptied a man the current had gone through.
+      player.until((s) => s.presence <= SHED.breaking || s.beat !== 'play');
+      expect(player.shed).toMatchObject({ beat: 'play', remnant: 1, hurt: false, ending: null });
+    }
+    expect(player.shed.trail).not.toContain('emptied');
+  });
+
+  it('still wears with flour a man the current has already gone through, whose bar is on screen', () => {
+    const player = new Player().walkIn().wire().shock(0.8).waitFlash().shock(0.86).fetch('flour').walkTo('post').crouch().press('act');
+    // The bar the scene shows is tied to `hurt`: it was there before the handful.
+    expect(player.shed.hurt).toBe(true);
+    expect(player.shed.presence).toBeGreaterThan(SHED.breaking);
+    const before = player.shed.remnant;
+    player.hold(0.5);
+    expect(player.shed.remnant).toBeLessThan(before - 0.2);
+  });
+
   it('empties him when it is held too long', () => {
     const player = new Player().walkIn().wire().walkTo('bench').until((s) => s.beat !== 'play', { act: true }).waitFlash().until((s) => s.beat === 'over', { act: true });
     expect(player.shed.ending).toBe('emptied');
@@ -516,6 +541,18 @@ describe('the shed: in the campaign', () => {
     expect(day7.inventory.wood).toBe(day6.inventory.wood + (SHED.delivery.wood ?? 0));
   });
 
+  it('shows his bundle or his bowl every morning after, not only the first', () => {
+    for (const day of [SHED.night + 2, SHED.night + 3]) {
+      expect(shedVisit({ day, shed: 'freed' })).toBe('bundle');
+      expect(shedVisit({ day, shed: 'chained' })).toBe('bowl');
+      // The picture and what the morning gives or takes go together.
+      expect(shedDawn({ day, shed: 'freed' }).gift).toEqual(SHED.delivery);
+      expect(shedDawn({ day, shed: 'chained' }).hours).toBe(-SHED.upkeepHours);
+    }
+    for (const shed of ['freed', 'chained'] as const) expect(shedVisit({ day: SHED.night + 1, shed })).toBeNull();
+    for (const shed of ['quiet', 'waiting', 'finished', 'emptied'] as const) expect(shedVisit({ day: SHED.night + 2, shed })).toBeNull();
+  });
+
   it('does nothing to later mornings once he is dead', () => {
     for (const ending of ['finished', 'emptied'] as const) {
       expect(shedDawn({ day: SHED.night + 2, shed: ending })).toEqual({ hours: 0, gift: {} });
@@ -548,17 +585,56 @@ describe('the shed: in the campaign', () => {
   });
 });
 
+describe('the shed: the sign in the night before', () => {
+  it('bangs its door on the barn camera on night 4 only, and only while nobody is in it yet', () => {
+    expect(shedDoorSign({ day: SHED.night, shed: 'quiet' })).toEqual({ sector: 'grange', at: SHED.doorSign.at });
+    for (const day of [1, SHED.night - 1, SHED.night + 1, 7]) expect(shedDoorSign({ day, shed: 'quiet' })).toBeNull();
+    for (const shed of ['waiting', 'freed', 'chained', 'finished', 'emptied'] as const) expect(shedDoorSign({ day: SHED.night, shed })).toBeNull();
+  });
+
+  it('bangs once, on the step that crosses the mark, well inside the night', () => {
+    const sign = shedDoorSign({ day: SHED.night, shed: 'quiet' });
+    expect(SHED.doorSign.at).toBeGreaterThan(0.5);
+    expect(SHED.doorSign.at).toBeLessThan(0.9);
+    expect(shedDoorBangs(sign, 0.59, 0.61)).toBe(true);
+    // A quiet lot skips ahead: the mark is crossed in one stride and still counts once.
+    expect(shedDoorBangs(sign, 0.2, 0.95)).toBe(true);
+    expect(shedDoorBangs(sign, 0.61, 0.62)).toBe(false);
+    expect(shedDoorBangs(sign, 0.1, 0.2)).toBe(false);
+    expect(shedDoorBangs(null, 0.59, 0.61)).toBe(false);
+  });
+
+  it('is crossed by a held night 4 before dawn', () => {
+    const state = { ...layout(newGame(7), SHED.night), day: SHED.night, phase: 'night' as const };
+    const sim = new NightSim(SHED.night, state.yard, state.seed);
+    const sign = shedDoorSign(state);
+    let bangs = 0;
+    let before = sim.progress();
+    for (let tickN = 0; tickN < 400 * 60 && sim.outcome === 'ongoing'; tickN++) {
+      operate(sim);
+      sim.step(STEP);
+      sim.drainEvents();
+      const now = sim.progress();
+      if (shedDoorBangs(sign, before, now)) bangs++;
+      before = now;
+    }
+    expect(sim.outcome).toBe('survived');
+    expect(bangs).toBe(1);
+  });
+});
+
 describe('the shed: what he told, on the "tonight" card', () => {
   it('lays out night 5 door by door from the wave table itself', () => {
     const rows = nightBySector(SHED.night + 1);
     const portail = rows.find((r) => r.sector === 'portail');
     expect(portail?.boss).toEqual({ type: 'mail', wave: 3 });
     expect(portail?.kinds).toEqual([
+      { type: 'dog', count: 11 },
       { type: 'shambler', count: 8 },
       { type: 'runner', count: 6 },
-      { type: 'dog', count: 5 },
+      { type: 'brute', count: 1 },
     ]);
-    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(58);
+    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(90);
     // Busiest door first.
     expect(rows.map((r) => r.total)).toEqual([...rows.map((r) => r.total)].sort((a, b) => b - a));
   });

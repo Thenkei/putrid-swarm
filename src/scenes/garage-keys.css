@@ -53,6 +53,18 @@
 .garage-key-detail > .garage-key-rubbing { position: absolute; left: 3%; top: 8%; width: 29%; }
 .garage-print-photo { position: relative; background-position: center; }
 .garage-print-photo > .garage-door-ring { position: absolute; width: 23%; top: 31%; left: 59.5%; }
+/* The shut drawer covers (234,364)–(344,496) on the 1280 × 853 garage plate, which the 16:9 stage crops by 66.5 px above: left 234/1280, top (364 − 66.5)/720, width 110/1280, height 132/720. */
+.garage-drawer-closed {
+  position: absolute; left: 18.28125%; top: 41.31944%; width: 8.59375%; height: 18.33333%; pointer-events: none;
+  background: url('../assets/garage-drawer-closed.webp') center / 100% 100% no-repeat;
+}
+/* The dusk the canvas lays over the room, cut to the shape of the picture: without it the drawer would glow late in the day. */
+.garage-drawer-closed::after {
+  content: ''; position: absolute; inset: 0; background: rgba(40, 30, 90, var(--veil, 0));
+  mask: url('../assets/garage-drawer-closed.webp') center / 100% 100% no-repeat;
+}
+/* The closed front, centred on (287,401.5) of the plate. */
+.garage-key-spot[data-place=drawer] { left: 22.42%; top: 46.53%; width: 4.8%; height: 6.2%; }
 .garage-key-spot[data-place=notebook] { left: 22.15%; top: 47.15%; width: 5.5%; height: 6.5%; }
 /* Project the illustrated spread onto the bottom of the half-open drawer. */
 .garage-key-spot[data-place=notebook]::after {

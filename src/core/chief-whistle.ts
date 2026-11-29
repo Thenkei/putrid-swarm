@@ -1,3 +1,4 @@
+import { herdHour } from './crossing';
 import { BOSS_NIGHT } from './data/locations';
 import { GRID_H, GRID_W } from './map';
 import type { GameState, GroundContact, NightReport } from './types';
@@ -15,6 +16,11 @@ export function whistleInGrass(state: GameState): GroundContact | null {
   const morning = state.phase === 'morning' && state.day === BOSS_NIGHT.chief;
   const afterRadio = state.phase === 'day' && state.day === BOSS_NIGHT.chief + 1 && state.where === 'home' && state.radio.stage === 'done';
   return morning || afterRadio ? chiefFall(state.lastNight) : null;
+}
+
+/** The two at the hedge are stragglers of the night: they are only there to answer at the early end of the day, on the herd's own rule. */
+export function hedgeAnswers(state: GameState): boolean {
+  return whistleInGrass(state) !== null && herdHour(state.hoursLeft) === 'dawn';
 }
 
 export function blowChiefWhistle(state: GameState): GameState {

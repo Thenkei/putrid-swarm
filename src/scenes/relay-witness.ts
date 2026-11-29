@@ -1,6 +1,5 @@
-import type { MoonCamera } from '../render/moon-yard';
 import windowUrl from '../render/garden-window.webp';
-import { homewardPack } from '../render/moon-pack';
+import { relayWitnesses, type RelayWitness } from '../core/last-watch';
 import { smoothstep } from '../core/math';
 import { audio } from '../engine/audio';
 import { line as L } from '../engine/i18n';
@@ -8,6 +7,9 @@ import { el } from '../engine/dom';
 import { calmMotion } from '../render/lighting';
 
 const FLASHES = [.22, 1.04, 1.86];
+/** A child's run on the gravel, then two longer strides coming for him. */
+const CHILD_STEPS = [.30, .52, .74, .96];
+const ADULT_STEPS = [2.35, 2.72];
 function plate(url: string) {
   const art = new Image();
   art.decoding = 'async';
@@ -15,7 +17,7 @@ function plate(url: string) {
   return art;
 }
 
-/** A lamp reflected in the curved tube, followed by the gate camera coming through. */
+/** A lamp reflected in the curved tube. */
 function reflectedWindow(ctx: CanvasRenderingContext2D, image: HTMLImageElement, light: number) {
   ctx.save();
   // Mirror the neighbour's lamp and shutters as seen from the operator's desk.
@@ -46,82 +48,87 @@ function reflectedWindow(ctx: CanvasRenderingContext2D, image: HTMLImageElement,
   ctx.fillStyle = rim; ctx.fillRect(0, 119, 720, 111);
 }
 
-function gateCamera(ctx: CanvasRenderingContext2D, yard: HTMLCanvasElement, paintYard: MoonCamera, time: number, still: boolean) {
-  paintYard(yard, 'portail', layer => {
-    homewardPack(layer, time, still);
-  });
-  ctx.drawImage(yard,0,103,900,287.5,0,0,720,230);
-  ctx.font = 'bold 16px monospace'; ctx.fillStyle = '#ccd7c5';
-  ctx.fillText(L('CAM 01 · PORTAIL', 'CAM 01 · GATE'), 40, 30);
-}
-
-export function relayWitness(screen: HTMLElement, caption: HTMLElement, lamp: boolean, cub: boolean, paintYard: MoonCamera,
-  frequency: number, phase: number, receiveLamp: () => void, receiveCub: () => void, hearMower: () => void) {
-  const windowArt = lamp ? plate(windowUrl) : null;
-  const gateArt = cub ? el('canvas') : null;
-  if (gateArt) { gateArt.width=900; gateArt.height=420; }
-  const gateAt = lamp ? 2.68 : .12;
+/**
+ * Whoever gives a figure of the signal, one after the other: the neighbour's lamp in the glass, the child
+ * at the gate, heard and not seen (the night after the full moon the family are people again), and the
+ * mower behind the wall for the first setting nobody came to give.
+ */
+export function relayWitness(screen: HTMLElement, caption: HTMLElement, neighbour: boolean, child: boolean,
+  dials: { frequency: number; phase: number }, give: (setting: 'frequency' | 'phase', witness: RelayWitness) => void) {
+  const who = relayWitnesses(neighbour, child);
+  const mowerGives = who.frequency === 'mower' ? 'frequency' as const : who.phase === 'mower' ? 'phase' as const : null;
+  const windowArt = neighbour ? plate(windowUrl) : null;
+  const childAt = neighbour ? 2.68 : .12;
+  const childEnds = child ? childAt + 3.1 : childAt;
+  // Alone it coughs at once. After someone, it waits for them to finish.
+  const mowerAt = mowerGives === null ? null : neighbour || child ? childEnds + .5 : .36;
+  const ends = mowerAt !== null ? mowerAt + 1.04 : child ? childEnds : 2.64;
   const still = calmMotion();
   const canvas = el('canvas', { class: 'relay-witness' });
   canvas.width = 720; canvas.height = 230;
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d');
-  if (lamp || cub) screen.prepend(canvas);
+  if (neighbour) screen.prepend(canvas);
+  if (child) void audio.prepareSample('step_gravel');
   let time = 0, lastPaint = -1, lastCaption = '', done = false;
   function paint() {
-    if (!ctx || !canvas.isConnected) return;
+    if (!ctx || !canvas.isConnected || !windowArt) return;
     ctx.fillStyle = '#112020'; ctx.fillRect(0, 0, 720, 230);
-    if (gateArt && time >= gateAt) {
-      gateCamera(ctx, gateArt, paintYard, time - gateAt, still);
-    } else if (windowArt) {
-      let light = 0;
-      for (const at of FLASHES) {
-        const age = time - at;
-        if (still) light += .28 * Number(age >= 0);
-        else if (age >= 0 && age <= .66) light = Math.sin(age / .66 * Math.PI) ** 2;
-      }
-      reflectedWindow(ctx, windowArt, light);
+    let light = 0;
+    for (const at of FLASHES) {
+      const age = time - at;
+      if (still) light += .28 * Number(age >= 0);
+      else if (age >= 0 && age <= .66) light = Math.sin(age / .66 * Math.PI) ** 2;
     }
+    reflectedWindow(ctx, windowArt, light);
     const glass = ctx.createRadialGradient(364, 111, 89, 360, 119, 396);
     glass.addColorStop(0, '#13201d00'); glass.addColorStop(.80, '#10201c33'); glass.addColorStop(1, '#0b1a16d4');
     ctx.fillStyle = glass; ctx.fillRect(0, 0, 720, 230);
     ctx.fillStyle = '#09161030';
     for (let y = 1; y < 230; y += 4) ctx.fillRect(0, y, 720, 1);
   }
+  const figure = (setting: 'frequency' | 'phase') => (setting === 'frequency'
+    ? L('Fréquence ', 'Frequency ') + dials.frequency : L('Phase ', 'Phase ') + dials.phase) + '.';
   function describe() {
-    const text = cub && time >= gateAt + 2.35
-      ? L('Sous le lampadaire, le petit rejoint l’adulte.', 'Under the gate lamp, the cub catches up with the adult.')
-      : cub && time >= gateAt + .30 ? L('Un petit cri traverse le souffle du poste. Phase ', 'A small cry cuts through the static. Phase ') + phase + '.'
-      : lamp && time >= FLASHES[2]! ? L('Trois éclats dans le verre. Fréquence ', 'Three flashes in the glass. Frequency ') + frequency + '.'
-      : lamp ? L('Dans le verre du poste, la lampe du voisin se lève.', 'Reflected in the tube, your neighbour raises his lamp.')
-      : cub ? L('La caméra du portail sort du noir.', 'The gate feed comes out of the dark.')
-      : time >= .36 ? L('La tondeuse tousse une fois derrière la cloison.', 'The mower coughs once on the other side of the wall.') : '';
+    const text = mowerAt !== null && mowerGives && time >= mowerAt
+      ? L('La tondeuse tousse une fois derrière la cloison.', 'The mower coughs once on the other side of the wall.') + ' ' + figure(mowerGives)
+      : child && time >= childAt + ADULT_STEPS[0]! ? L('Des pas d’adulte le rejoignent. ', 'Grown-up steps catch up with him. ') + figure('phase')
+      : child && time >= childAt + CHILD_STEPS[0]! ? L('Au portail, des pas d’enfant sur le gravier. ', 'At the gate, a child’s steps on the gravel. ') + figure('phase')
+      : neighbour && time >= FLASHES[2]! ? L('Trois éclats dans le verre. ', 'Three flashes in the glass. ') + figure('frequency')
+      : neighbour ? L('Dans le verre du poste, la lampe du voisin se lève.', 'Reflected in the tube, your neighbour raises his lamp.')
+      : '';
     if (text !== lastCaption) { caption.textContent = text; lastCaption = text; }
   }
   describe();
   // A slow image download can finish after the scene's last animated frame.
   if (windowArt) void windowArt.decode().then(paint, () => {});
   return {
-    interference: () => !lamp || still || time >= FLASHES[2]! ? 0 : 6 * (1 - smoothstep(0, 2, time)),
+    interference: () => !neighbour || still || time >= FLASHES[2]! ? 0 : 6 * (1 - smoothstep(0, 2, time)),
+    /** Everything that can still sound when the panel closes. */
+    hush() {
+      audio.fadeOut('step_gravel', .12);
+      audio.fadeOut('mower_start', .12);
+    },
     tick(dt: number) {
       if (done) return false;
       const before = time;
       time += dt;
       const crossed = (at: number) => before < at && time >= at;
-      if (lamp && crossed(FLASHES[2]!)) receiveLamp();
-      if (cub && crossed(gateAt + .3)) {
-        receiveCub();
-        audio.play('epic_pack', .64, 1.04);
+      if (neighbour && crossed(FLASHES[2]!)) give('frequency', 'lamp');
+      if (child) {
+        if (crossed(childAt + CHILD_STEPS[0]!)) give('phase', 'child');
+        for (const at of CHILD_STEPS) if (crossed(childAt + at)) audio.play('step_gravel', .46, 1.38);
+        for (const at of ADULT_STEPS) if (crossed(childAt + at)) audio.play('step_gravel', .5, .9);
       }
-      if (!cub && !lamp && crossed(.36)) {
-        hearMower();
+      if (mowerAt !== null && mowerGives && crossed(mowerAt)) {
+        give(mowerGives, 'mower');
         audio.play('mower_start', .40, .82);
         // Stop on the starter's cough, even if the desk clock is paused mid-cue.
         audio.fadeOut('mower_start', .88);
       }
       describe();
-      done = time >= (cub ? gateAt + 3.1 : lamp ? 2.64 : 1.4);
-      if (!done && time - lastPaint < 1 / 30) return false;
+      done = time >= ends;
+      if (!windowArt || (!done && time - lastPaint < 1 / 30)) return false;
       lastPaint = time;
       paint();
       return true;

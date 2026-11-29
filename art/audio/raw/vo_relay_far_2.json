@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_far_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[muttering] Pas par là.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:22.645Z",
+  "bytes": 23030,
+  "sha256": "9edd0505c4eb2d337b70a0270c25430f8d04cca3d353ebc0ccb9f259dbe504bc"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "shotgun_dry_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "The trigger of an empty shotgun pulled in a narrow wooden hallway: a single dry metallic click, a short silence, then a second click. Close and dry. No gunshot, no voices, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:33:06.932Z",
+  "bytes": 20105,
+  "sha256": "77df5cdc86eeba9d46d53ff3a490ad6148ec761b5f042611c142ca0a7033df8f"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_family_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quietly, moved] Sur la route… Le petit et ses parents.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:47.404Z",
+  "bytes": 47272,
+  "sha256": "bca7bbbca9a33600a8c872b82e9b2b90f41e7eb20b597a441d92b42bfabd651d"
+}

@@ -36,6 +36,8 @@
 .epic-field { position:relative; overflow:hidden; background-size:cover; background-position:center; border:1px solid #736547; box-shadow:inset 0 0 54px #0009; }
 .epic-actions { display:flex; flex-wrap:wrap; gap:9px; }
 .btn.epic-launch { position:absolute; right:396px; bottom:176px; z-index:2; flex-direction:column; align-items:flex-start; gap:0; text-align:left; }
+/* The whistle takes the moped's place on the desk, or sits above it when both are there. */
+.btn.epic-launch:not(.epic-whistle) ~ .btn.epic-whistle { bottom:236px; }
 .btn.moped-illustrated { padding-left:68px; }
 .moped-illustrated::before { content:''; position:absolute; left:6px; top:0; bottom:0; width:55px; background:var(--moped-art) center / contain no-repeat; }
 .epic-launch small { display:block; margin-top:2px; font-size:14px; line-height:1.1; text-transform:none; letter-spacing:.02em; }
@@ -43,7 +45,6 @@
 .btn.epic-launch:disabled { opacity:1; color:#e3d4b5; background:#26221cec; border-color:#726348; }
 .morning-mail { position:absolute; top:44px; left:40px; display:grid; gap:5px; justify-items:start; }
 #ui .morning-mail .postal-paper { position:static; }
-.morning-track-detail { display:block; width:100%; max-width:310px; margin-top:8px; border:2px solid #a8997a; }
 .morning-mail canvas { width:100%; height:auto; }
 .bolts-after { position:relative; height:120px; }
 .bolts-after .kitchen-door-detail { gap:4px; padding:8px 16%; }
@@ -96,3 +97,20 @@
   .last-watch-scope label { grid-template-columns:minmax(62px,24%) 1fr 23px; gap:7px; }
   .last-watch-legend { gap:12px; }
 }
+/* The crossbow sits at the other corner of the feed from the moped and the whistle. */
+.btn.epic-launch.epic-crossbow { right:auto; left:24px; }
+.btn.epic-crossbow[data-stage=refused] small { color:#ffb09a; }
+/* The quiver on the control: a mark a bolt of the week, filled while it is left, its outline once shot. */
+.epic-crossbow .crossbow-ammo { display:flex; align-items:center; gap:10px; margin-top:5px; }
+.epic-crossbow .crossbow-ammo small { margin-top:0; }
+.epic-crossbow .crossbow-ammo small.crossbow-key { padding:1px 6px 0; border:1px solid currentColor; border-radius:4px; font-size:13px; opacity:.85; }
+.crossbow-quiver { display:inline-flex; align-items:flex-end; gap:5px; }
+.crossbow-bolt-mark svg { display:block; width:10px; height:30px; }
+.crossbow-bolt-mark path { fill:currentColor; stroke:currentColor; stroke-width:.5; stroke-linejoin:round; }
+.crossbow-bolt-mark.spent path { fill:none; stroke-width:1.3; opacity:.62; }
+/* The selector's words over the main feed: the choice, or where Hugo is while the desk stands empty. */
+.crossbow-band { position:absolute; left:262px; top:60px; max-width:520px; padding:5px 14px; border-left:3px solid #ffdb85;
+  background:#151610ea; color:#f1e6cf; font-size:19px; line-height:1.2; pointer-events:none; z-index:2; }
+.crossbow-band[hidden] { display:none; }
+.crossbow-band[data-state=away] { border-color:#e0a24f; color:#ffe7b7; }
+.btn.epic-crossbow[data-stage=picking] { background:#eac37c; color:#251d13; border-color:#ffdda0; }

@@ -19,6 +19,7 @@
   color:#483d35; font:400 21px/1.18 Kalam, 'Segoe Print', 'Bradley Hand', cursive;
 }
 .mechanic-invoice-sheet :is(th, td):last-child { text-align:right; }
+.mechanic-invoice-sheet td.mechanic-invoice-found { text-align:left; }
 .mechanic-invoice-sheet p { margin:8px 0 0; }
 .mechanic-invoice-sheet .mechanic-callout { margin:20px 0 0; }
 @media (prefers-reduced-motion:no-preference) {

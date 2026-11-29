@@ -40,6 +40,7 @@ describe('inside the house', () => {
     expect(take.feed).toBe(sim.camera);
     expect(take.feed).not.toBe('verger');
     const shots = advance(sim, HOUSE_RETURN_SECONDS + tick).filter(event => event.type === 'house_shot');
+    // One blast puts one down (core/shells.ts): 2.5 s after he got up.
     expect(shots).toHaveLength(1);
     expect(shots[0]!.showAt! - take.started).toBeCloseTo(2.5, 1);
   });
@@ -60,6 +61,7 @@ describe('inside the house', () => {
     expect(sim.trigger(log.id)).toEqual({ ok: false, error: 'away' });
     expect(sim.launchMoped('portail')).toBe(false);
     expect(advance(sim, 2).filter(e => e.type === 'house_shot')).toHaveLength(0);
+    expect(sim.deskReturnIn).toBeCloseTo(HOUSE_RETURN_SECONDS - 2 - tick, 1);
     const rest = advance(sim, HOUSE_RETURN_SECONDS - 2 + tick);
     expect(rest.filter(e => e.type === 'house_shot')).toHaveLength(3);
     expect(rest.filter(e => e.type === 'desk_return')).toHaveLength(1);

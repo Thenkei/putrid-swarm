@@ -2,6 +2,8 @@
 // Start → the news breaks in → a long drag, smoke fills the frame → "plus tard".
 
 import { newGame } from '../core/game';
+import { fallenDeskPicture } from '../core/pictures';
+import { shownVersion } from '../core/version';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
@@ -21,6 +23,17 @@ const SAVER_TINTS = ['#d8f2e8', '#f2a531', '#9fd8e3', '#e0725c', '#c8f08a', '#d9
 const MIRE_SECONDS = 7;
 /** Up, up, down, down, left, right, left, right, B, A — by position, so any layout types it. */
 const CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'KeyB', 'KeyA'] as const;
+
+/** The build in the glass's corner. A note, not a control: read by name, never focused or clicked. */
+function versionLabel(): HTMLElement {
+  const { title } = S();
+  const { stage, number } = shownVersion(__APP_VERSION__);
+  const label = fmt(title.version[stage], { n: number });
+  const node = el('div', { class: 'crt-version', text: label });
+  node.setAttribute('role', 'note');
+  node.setAttribute('aria-label', fmt(title.version.named, { label }));
+  return node;
+}
 
 export class TitleScene implements Scene {
   /** Scene time of the last sign of life from the player. */
@@ -63,7 +76,7 @@ export class TitleScene implements Scene {
     const now = performance.now();
     this.recentDrags = this.recentDrags.filter((at) => now - at < 30_000);
     this.recentDrags.push(now);
-    if (this.recentDrags.length === 5) this.whenReady(() => this.app.go(() => new TaranjaDeathScene(this.app)));
+    if (this.recentDrags.length === 5) this.whenReady(() => this.app.go(() => new AsleepAtDeskScene(this.app)));
   };
 
   private togglePower(): void {
@@ -261,7 +274,7 @@ export class TitleScene implements Scene {
     // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
     const endings = endingsTally();
     const seen = endings.seen > 0 && this.view !== 'confirm' ? el('div', { class: 'crt-endings', text: fmt(s.title.endings, { n: endings.seen, total: endings.total }) }) : null;
-    this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen]));
+    this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen, versionLabel()]));
     // Whatever was over the menu stays over it when the menu is redrawn.
     if (this.mire) this.root.append(this.mire.node);
     if (this.saver) this.root.append(this.saver.node);
@@ -318,7 +331,8 @@ export class TitleScene implements Scene {
   }
 }
 
-class TaranjaDeathScene implements Scene {
+/** Five drags in thirty seconds: he falls asleep at the desk, the evening before anything was boarded up. Not an ending that is counted. */
+class AsleepAtDeskScene implements Scene {
   constructor(private readonly app: App) {}
 
   enter(): void {
@@ -329,8 +343,8 @@ class TaranjaDeathScene implements Scene {
     const s = S();
     const back = el('button', { class: 'btn btn-primary', text: s.end.menu, onClick: () => goTitle(this.app) });
     this.app.ui.append(el('div', { class: 'center-col end' }, [
-      el('h1', { text: s.title.taranja.title }),
-      el('p', { text: s.title.taranja.text }),
+      el('h1', { text: s.title.asleep.title }),
+      el('p', { text: s.title.asleep.text }),
       el('div', { class: 'row' }, [back]),
     ]));
     back.focus();
@@ -339,7 +353,9 @@ class TaranjaDeathScene implements Scene {
   update(): void {}
 
   render(ctx: CanvasRenderingContext2D): void {
-    drawPlate(ctx, 'plate_gameover');
+    // Before the first night nothing is boarded up and every neighbour is alive: the door giving way
+    // on people nobody knows, framed right of the surveillance desk that does not exist yet.
+    drawPlate(ctx, fallenDeskPicture(0), { zoom: 1.2, focusX: 1, focusY: 0.35 });
   }
 }
 

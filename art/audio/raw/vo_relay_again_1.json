@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_again_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[matter-of-fact] Le relais. Le trait plein sur les pointillés.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:18.413Z",
+  "bytes": 51034,
+  "sha256": "5cfbc277ca84bf8f42990441bf242011871c0cfa7f52feab20c97e2829c067b4"
+}

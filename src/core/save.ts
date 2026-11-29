@@ -19,8 +19,8 @@ const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
 /** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
 const NIGHT_OUTCOMES: Readonly<Partial<Record<number, readonly string[]>>> = {
-  2: ['epic.sootyLock'],
-  [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight'],
+  2: ['epic.sootyLock', 'epic.stoveCarried'],
+  [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut'],
   [FORMER_MOON_NIGHT]: ['epic.cub', 'epic.packExit', 'epic.moonPact'],
 };
 
@@ -158,8 +158,8 @@ function parseOuting(v: unknown, onRoad: boolean): Outing | null {
   return {
     to: v['to'], trunk: v['trunk'], parted: v['parted'], major: v['major'] === true, marks: marks as Outing['marks'],
     ...(typeof v['quiet'] === 'boolean' ? { quiet: v['quiet'] } : {}),
-    ...(onRoad && v['crossbowStop'] === true ? { crossbowStop: true } : {}),
     ...(!onRoad && isCount(lootNotice) && lootNotice > 0 ? { lootNotice } : {}),
+    ...(isCount(v['shells']) && v['shells'] > 0 ? { shells: v['shells'] } : {}),
   };
 }
 
@@ -308,6 +308,8 @@ export function deserialize(raw: string): GameState | null {
     isRecord(print) && [0, 1, 2].includes(print.camera as number) && webp(print.image, 240000))
     ? moonPrints : [];
 
+  // A count that is not one is dropped: the run then has the twenty it started with (core/shells.ts).
+  if (!isCount(campaign['shells'])) delete campaign['shells'];
   const parsed = { ...campaign, ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.
   const lastNight = parsed.lastNight && {

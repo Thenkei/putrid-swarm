@@ -25,6 +25,7 @@ import {
   press,
   resultOf,
   rivalOf,
+  silenceOf,
   signalAt,
   startRadio,
   stockAfter,
@@ -40,6 +41,7 @@ import {
   type Radio,
   type Station,
 } from '../core/radio';
+import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
 import { RESOURCE_IDS, type Cost, type GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -291,7 +293,7 @@ export class RadioScene implements Scene {
     audio.setAmbience('room');
     audio.setMusic('none');
     const s = S();
-    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.radio.title }), el('p', { text: fmt(s.radio.when, { n: this.state.day + 1 }) })]);
+    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.radio.title }), el('p', { text: fmt(s.radio.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.logPrev = el('p', { class: 'prev' });
     this.logWho = el('b');
     this.logLine = el('p', { class: 'line' });
@@ -490,7 +492,7 @@ export class RadioScene implements Scene {
     const o = this.radio;
     const caller = o.call.caller;
     const state = this.state;
-    const said = result.answer ? (s.radio.said[caller] as Record<string, string>)[result.answer] ?? '' : this.ending === 'silence' ? s.radio.said.silence : s.radio.said.off;
+    const said = result.answer ? (s.radio.said[caller] as Record<string, string>)[result.answer] ?? '' : this.ending === 'silence' ? (silenceOf(o) === 'unheard' ? s.radio.said.unheard : s.radio.said.silence) : s.radio.said.off;
 
     // What came through of what they said: every line once answered, piece by piece.
     const script = SCRIPTS[caller];

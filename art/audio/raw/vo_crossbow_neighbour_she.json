@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_neighbour_she",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[whispering, grim] Elle a son compte. Elle finit d’abord.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:04.491Z",
+  "bytes": 43510,
+  "sha256": "0bcf8f9c8a29b44ccd5a1c5e27ff5657b9dd469dba1f2ec92d606e2523e5670f"
+}

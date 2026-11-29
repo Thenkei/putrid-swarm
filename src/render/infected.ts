@@ -3,7 +3,7 @@
 
 import { BOSS } from '../core/data/enemies';
 import { DEVICES } from '../core/data/devices';
-import { BLOW_RECOVERY_SECONDS, HIT_REACTION_SECONDS, hoistAge, type Enemy, type LogTarget } from '../core/night';
+import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAge, type Enemy, type LogTarget } from '../core/night';
 import type { EnemyTypeId, SectorId } from '../core/types';
 import { sprite, type Sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
@@ -66,6 +66,9 @@ const ART: Readonly<Record<EnemyTypeId, CharacterArt>> = {
   chief: { key: 'boss_chief', row: 9, height: 86, stride: 0.88, bounce: 0.021, heavy: true },
   mayor: { key: 'boss_mayor', row: 10, height: 96, stride: 2.0, bounce: 0.006, wheels: true, heavy: true },
 };
+
+/** How tall a figure of this kind stands at zoom 1, for whatever has to find it on screen. */
+export const figureHeight = (type: EnemyTypeId): number => ART[type].height;
 
 const CLIPS = ['walk', 'run', 'grip', 'hit', 'fall', 'dead'] as const;
 const CRAWL_CLIPS = ['kneel', 'crawlLeft', 'crawlGather', 'crawlRight'] as const;
@@ -727,7 +730,9 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   ctx.restore();
 
   const top = p.y - h * posture;
-  if (enemy.stunnedFor > 0) {
+  // A neighbour held by his first bolt shows the bolt standing in him (drawn over the feed), not a log's stars.
+  const boltHeld = enemy.boltStoppedAt !== undefined && frame.time - enemy.boltStoppedAt < BOLT_STOP_SECONDS;
+  if (enemy.stunnedFor > 0 && !boltHeld) {
     for (let i = 0; i < 3; i++) {
       const a = (reduced ? 0 : frame.time * 6) + (i * Math.PI * 2) / 3;
       ctx.fillStyle = '#ffe58a';

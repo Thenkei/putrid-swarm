@@ -19,7 +19,7 @@ export function observations(chapter: Chapter): Look[] {
     ];
     case 'finale': return [
       { x: .64, y: .64, label: L('Faire sonner les cordes', 'Sound the strings'), evidence: L('Trois accords et tes doigts retrouvent le manche. Avec les trois autres, il faudra changer de position en plein riff.', 'Three chords fall under your fingers. Add the other three and you’ll have to shift your hand mid-riff.') },
-      { x: .77, y: .37, label: L('Examiner les amplis', 'Inspect the amps'), evidence: L('Les sangles tiennent. Ces deux murs de haut-parleurs porteront le morceau bien au-delà de la cabane.', 'The straps hold. Those two walls of speakers will carry the song far beyond the shed.') },
+      { x: .77, y: .37, label: L('Examiner les amplis', 'Inspect the amps'), evidence: L('Les sangles tiennent. Ces deux murs de haut-parleurs porteront le morceau bien au-delà de la remise.', 'The straps hold. Those two walls of speakers will carry the song far beyond the shed.') },
     ];
   }
 }

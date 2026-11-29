@@ -265,7 +265,8 @@ async function mopedCargo(profile, packed, loaded = true) {
 }
 
 async function arcade(profile, motion, armless = false) {
-  const save = {...newGame(37),day:4,hoursLeft:0,orchard:armless ? 'maimed' : 'quiet',flags:{'epic.vhs':1}};
+  // Someone only knocks after the tape if the moped left the garage: here it is already a wreck in the yard.
+  const save = {...newGame(37),day:4,hoursLeft:0,orchard:armless ? 'maimed' : 'quiet',flags:{'epic.vhs':1,'epic.moped':1,'epic.spent':1}};
   const {page,click,btn,shot,finish} = await openSave(profile,save,motion);
   await click(btn('Attendre la nuit'));
   await click(btn('Prendre le poste'));
@@ -326,7 +327,7 @@ async function arcade(profile, motion, armless = false) {
   }
   if (profile === 'desktop' && motion === 'no-preference' && !armless) {
     await page.locator('.vhs-room').waitFor({timeout:40000});
-    await page.getByRole('status').filter({hasText:'porte du refuge'}).waitFor();
+    await page.getByRole('status').filter({hasText:'comme sur un établi'}).waitFor();
     await shot('vhs-door');
   } else {
     await click(btn('Éjecter'));

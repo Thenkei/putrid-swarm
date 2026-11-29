@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_call_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[into a microphone, steady] Chemin du lavoir. S’il y a quelqu’un, répondez.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:44.195Z",
+  "bytes": 61065,
+  "sha256": "0c8f7080e1ee9a587d76db94ab3a7c7bb503a0d52fd13088903578dc9bcdfaba"
+}

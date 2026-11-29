@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, travelTo } from '../src/core/game';
 import { epicFlag, markEpic } from '../src/core/epics';
-import { forceGarageKey, garageModel, keyForGarageModel, tryGarageKey } from '../src/core/garage-ignition';
-import { LOCATIONS } from '../src/core/data/locations';
+import { canLoadMoped, forceGarageKey, garageModel, keyForGarageModel, loadMoped, tryGarageKey } from '../src/core/garage-ignition';
+import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations';
 import { deserialize, serialize } from '../src/core/save';
 
-const trip = travelTo({ ...newGame(587), day: 2 }, 'garage');
+// Pulls up at 14 h: Gérard has just left with the tow truck.
+const trip = travelTo({ ...newGame(587), day: 2, hoursLeft: 5.5 }, 'garage');
 if (!trip.ok) throw Error('Garage unreachable');
 const start = trip.value.state;
 const correct = keyForGarageModel(start.seed, garageModel(start.seed));
@@ -47,5 +48,36 @@ describe('Gérard’s ignition', () => {
     expect(epicFlag(resumed, 'garageStarterBroken')).toBe(1);
     expect(epicFlag(resumed, 'garageKey')).toBe(0);
     expect(tryGarageKey(markEpic(resumed, 'garageHeldKey', take(0))).result).toBe('unavailable');
+  });
+
+  it('refuses every key while Gérard is at his bench and accepts once he is out', () => {
+    const held = markEpic(start, 'garageHeldKey', take(0));
+    for (const hoursLeft of [DAY_HOURS, 5.25]) {
+      const watched = { ...held, hoursLeft };
+      expect(tryGarageKey(watched)).toEqual({ state: watched, result: 'unavailable' });
+    }
+    expect(tryGarageKey({ ...held, hoursLeft: 5 }).result).toBe('started');
+    // After his night nobody is at the bench at any hour.
+    expect(tryGarageKey({ ...held, day: 5, hoursLeft: DAY_HOURS }).result).toBe('started');
+    expect(tryGarageKey({ ...held, day: 4, hoursLeft: DAY_HOURS }).result).toBe('unavailable');
+
+    const strained = tryGarageKey(markEpic(tryGarageKey(markEpic(start, 'garageHeldKey', take(1))).state, 'garageHeldKey', take(2))).state;
+    const morning = { ...strained, day: 3, hoursLeft: DAY_HOURS };
+    expect(forceGarageKey(morning)).toBe(morning);
+    expect(epicFlag(forceGarageKey({ ...morning, hoursLeft: 5 }), 'garageStarterBroken')).toBe(1);
+  });
+
+  it('keeps an unlocked moped out of the boot until he has left', () => {
+    const unlocked = tryGarageKey(markEpic(start, 'garageHeldKey', take(0))).state;
+    const morning = { ...unlocked, day: 3, hoursLeft: DAY_HOURS };
+    expect(canLoadMoped(morning)).toBe(false);
+    expect(loadMoped(morning)).toBe(morning);
+    const afternoon = { ...morning, hoursLeft: 5 };
+    expect(canLoadMoped(afternoon)).toBe(true);
+    const loaded = loadMoped(afternoon);
+    expect(epicFlag(loaded, 'loaded')).toBe(1);
+    expect(loadMoped(loaded)).toBe(loaded);
+    expect(canLoadMoped(start)).toBe(false);
+    expect(canLoadMoped({ ...afternoon, where: 'home' })).toBe(false);
   });
 });

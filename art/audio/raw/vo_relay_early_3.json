@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_early_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[annoyed, dry] Il décroche. D’abord caler.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:40.711Z",
+  "bytes": 39331,
+  "sha256": "de264cce349d2801327d10e920b6460b7fafe314a181b045026320e38bfcaf31"
+}

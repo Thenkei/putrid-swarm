@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { radioAppraisal } from '../src/core/appraisal';
 import { HARDWARE_SPRING_BIN, LOCATIONS } from '../src/core/data/locations';
 import { ENCOUNTER, WASHERS } from '../src/core/data/rivals';
-import { NO_STOCK, act, choicesOf, fightHours, greetingOf, seize, splitLot, units, washerScore, type Action, type Step } from '../src/core/encounters';
+import { NO_STOCK, act, choicesOf, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, units, washerScore, type Action, type Away, type Step } from '../src/core/encounters';
 import { arriveHome, leaveLocation, newGame, searchSpot, startNextDay, takeSpringReceipt, travelTo } from '../src/core/game';
+import { QUIET_RADIO, type Call, type RadioChapter } from '../src/core/radio';
+import { createRng } from '../src/core/rng';
 import { deserialize, serialize } from '../src/core/save';
 import type { Ambush, Dispute, Fight, GameState, Inventory, Stance } from '../src/core/types';
 import { RESOURCE_IDS } from '../src/core/types';
@@ -544,6 +546,46 @@ describe('the load is not safe until the refuge', () => {
     const elsewhere = deserialize(JSON.stringify({ ...disputed(), where: 'grocery' }));
     expect(elsewhere?.encounter).toBeNull();
     expect(deserialize(JSON.stringify({ ...road, outing: { ...road.outing, trunk: { wood: -1 } } }))).toMatchObject({ where: 'home', outing: null });
+  });
+
+  it('whoever the morning’s call keeps at the refuge is neither at a lot nor at a roadblock, and a group that was settled with stays in', () => {
+    const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);
+    const camperAway: Away = { rivals: ['camper'], groups: [] };
+    const vanAway: Away = { rivals: [], groups: ['van'] };
+
+    // At a lot, on a day when both could be there.
+    const town: GameState = { ...newGame(3), day: 7, flags: { disputes: 1 }, totals: { kills: 0, triggers: 0, searches: 4 } };
+    const atLot = (away?: Away) => SEEDS.map((seed) => rollDispute(town, LOCATIONS.hardware, false, createRng(seed), away)?.encounter.rival ?? null);
+    expect(atLot()).toContain('camper');
+    expect(atLot(camperAway)).not.toContain('camper');
+    expect(atLot(camperAway)).toContain('dealer');
+    expect(atLot(vanAway)).toContain('camper');
+
+    // On the road home, once the first roadblock is behind.
+    const road = loaded({ wood: 6, springs: 3 }, { day: 7, flags: { ambushes: 1 }, people: { camper: { standing: 'grudge', met: 1, fought: false } } });
+    const barred = (away?: Away) => SEEDS.map((seed) => rollAmbush({ ...road, where: 'road' }, createRng(seed), away)?.encounter ?? null);
+    const vans = barred().filter((a) => a?.group === 'van');
+    expect(vans.length).toBeGreaterThan(0);
+    expect(vans.every((a) => a?.member === 'camper' && a.toll === 4)).toBe(true);
+    expect(barred(vanAway).some((a) => a?.group === 'van')).toBe(false);
+    expect(barred(vanAway).some((a) => a?.group === 'committee')).toBe(true);
+    // He is nailing at the refuge: the van may still bar the road, without him and without his grudge in the price.
+    const without = barred(camperAway).filter((a) => a?.group === 'van');
+    expect(without.length).toBeGreaterThan(0);
+    expect(without.every((a) => a?.member === null && a.toll === 3)).toBe(true);
+  });
+
+  it('reads who is away from the call itself when the break leaves a place on the last day', () => {
+    const call: Call = { caller: 'camper_grudge', secret: false, at: 0.7, phase: 0, news: 0.26, baker: null };
+    const dealt: RadioChapter = { ...QUIET_RADIO, stage: 'done', call, ending: 'bargained', answer: 'battery', paid: { battery: 1 } };
+    const leaving = (seed: number, radio: RadioChapter) => unwrap(leaveLocation({ ...loaded({ wood: 6, springs: 3 }, { day: 7, flags: { ambushes: 1 }, radio }), rng: createRng(seed).state() })).state.encounter;
+    const SEEDS = Array.from({ length: 80 }, (_, i) => i + 1);
+    const group = (radio: RadioChapter) => SEEDS.map((seed) => { const e = leaving(seed, radio); return e?.kind === 'ambush' ? e.group : null; });
+    expect(group(QUIET_RADIO)).toContain('van');
+    expect(group(dealt)).not.toContain('van');
+    expect(group(dealt)).toContain('committee');
+    // Promised but not there to leave: they came to the gate and helped themselves, and nothing holds them back.
+    expect(group({ ...dealt, paid: {} })).toContain('van');
   });
 
   it('a new day starts at the refuge with no trip in progress', () => {

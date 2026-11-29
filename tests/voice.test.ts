@@ -62,3 +62,22 @@ describe('what the protagonist says once the arm is gone', () => {
     expect(recorded['vo_one_hand']).toBeDefined();
   });
 });
+
+it('gives the crossbow its own recordings, the shot and the impact one per bolt, all mixed under the shotgun', () => {
+  const pools = { crossbow_shot: 3, bolt_hit: 3, crossbow_cock: 2, shutter_open: 2, shutter_close: 2, seal_break: 2 };
+  const shotgun = recorded['house_shotgun'] as { gain: number };
+  for (const [stem, count] of Object.entries(pools)) {
+    for (let i = 1; i <= count; i++) {
+      const entry = recorded[`${stem}_${i}`] as { kind: string; gain: number } | undefined;
+      expect(entry, `${stem}_${i}`).toMatchObject({ kind: 'sfx', file: `${stem}_${i}.mp3` });
+      expect(entry!.gain).toBeLessThan(shotgun.gain);
+    }
+  }
+  for (const id of ['crossbow_cock_one_arm', 'crossbow_lift']) expect(recorded[id]).toMatchObject({ kind: 'sfx', file: id + '.mp3' });
+  for (const id of ['vo_crossbow_first', 'vo_crossbow_count_1', 'vo_crossbow_count_2', 'vo_crossbow_count_3', 'vo_crossbow_neighbour_he', 'vo_crossbow_neighbour_she',
+    'vo_crossbow_refused_breached', 'vo_crossbow_refused_threshold', 'vo_crossbow_refused_cub', 'vo_crossbow_case_bolts', 'vo_crossbow_case_idea'] as const) {
+    expect(recorded[id]).toMatchObject({ kind: 'voice', file: id + '.mp3' });
+    expect(fr.voice[id]).toBeTruthy();
+    expect(en.voice[id]).toBeTruthy();
+  }
+});

@@ -34,15 +34,15 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
       signal.textContent = command;
       signal.setAttribute('aria-pressed', String(game.advance));
     }
-    const situation = game.watched ? L('Regard sur le sentier', 'Patrol watching the path')
+    const situation = game.watched ? L('Ils écoutent le sentier', 'They are listening to the path')
       : game.hidden ? L('À couvert', 'In cover')
-      : game.closingIn ? L('Le regard approche', 'Gaze closing in') : L('Passage libre', 'Path clear');
+      : game.closingIn ? L('Ils se rapprochent', 'They are closing in') : L('Passage libre', 'Path clear');
     const alert = Math.round(game.alert / .93 * 10) * 10;
-    // Announce changes in exposure, not every point accumulated by the suspicion meter.
+    // Announce changes in exposure, not every point accumulated by the noise meter.
     const report = names[game.garden] + ' · ' + situation + (feedbackFor > 0 ? ' · ' + feedback : '');
     if (report !== voice.textContent) voice.textContent = report;
     const pending = game.advance !== game.walking ? L(' · Il réagit…', ' · Signal travelling…') : '';
-    const status = names[game.garden] + ' · ' + (game.garden + 1) + '/3 · ' + situation + pending + ' · ' + L('Soupçon ', 'Suspicion ') + alert + '%' + (feedbackFor > 0 ? ' · ' + feedback : '');
+    const status = names[game.garden] + ' · ' + (game.garden + 1) + '/3 · ' + situation + pending + ' · ' + L('Bruit ' + alert + ' %', 'Noise ' + alert + '%') + (feedbackFor > 0 ? ' · ' + feedback : '');
     if (status !== last) { note.textContent = status; last = status; }
     drawGarden(canvas, game, names[game.garden]!);
   };
@@ -63,13 +63,13 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
       }
       if (event === 'caught') {
         audio.play('scuffle', 0.55);
-        feedback = L('Repéré ! Il se replie. Encore une alerte et il rentre seul.', 'Spotted! He falls back. One more scare and he turns back.');
+        feedback = L('Ils l’ont entendu ! Il se replie. Encore une fois et il renonce.', 'They heard him! He falls back. Once more and he gives up.');
         feedbackFor = 4;
       }
       if (event === 'next') {
         audio.play('car_latch', 0.33, 1.15);
         audio.play('camera', 0.4);
-        feedback = L('Au portail. Il attend ton signal.', 'At the gate. He waits for your signal.');
+        feedback = L('Au portillon. Il attend ton signal.', 'At the wicket. He waits for your signal.');
         feedbackFor = 3;
       }
     }

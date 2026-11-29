@@ -1,0 +1,15 @@
+{
+  "id": "crossbow_lift",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An old heavy wooden crossbow lifted out of torn brown kraft paper in both hands: paper rustles and falls away, the wooden stock knocks softly against a counter, the drawn string gives a faint low creak under its tension. About one second, close, quiet, dry. No firing, click, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:31.245Z",
+  "bytes": 20105,
+  "sha256": "8f42e43339d95cf95bf8ac9d1e0cf96fb17f036ebb2b3674654042aebf821686"
+}

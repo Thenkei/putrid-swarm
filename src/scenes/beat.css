@@ -1,0 +1,199 @@
+/* A moment the night stops for: a card over the thumbnail column, beside the main monitor, never on it. */
+#ui .night-beat {
+  position: absolute;
+  left: 903px;
+  top: 51px;
+  width: 368px;
+  height: 503px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 14px;
+  overflow: auto;
+  color: var(--cream);
+  background: linear-gradient(180deg, #2b2319 0%, #17120d 100%);
+  border: 3px solid #4a4138;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #0c0a08, 0 0 0 2px #0c0a08, 0 10px 28px #000c;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 40;
+  animation: night-beat-in 0.28s ease-out;
+}
+
+#ui .night-beat [hidden] {
+  display: none;
+}
+
+/* The page sits in the middle of the card; the way on stays at its foot. */
+.night-beat .beat-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+}
+
+/* A line still running from before the night stopped keeps its words, at the top of the monitor:
+   clear of the card, of the camcorder caption at the foot of the frozen picture and of the PAUSE mark. */
+#stage:has(.night-beat) #subtitle {
+  left: 454px;
+  top: 132px;
+  bottom: auto;
+  max-width: 700px;
+}
+
+.night-beat .beat-portrait {
+  align-self: center;
+  width: 100%;
+  max-height: 196px;
+  object-fit: contain;
+  flex: none;
+}
+
+.night-beat h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.05;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffe2b0;
+}
+
+.night-beat .beat-camera {
+  margin: -4px 0 0;
+  font-family: 'Courier New', monospace;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ff9a88;
+}
+
+.night-beat .beat-line {
+  margin: 4px 0 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--amber);
+  font-family: var(--slab-font);
+  font-size: 23px;
+  line-height: 1.3;
+  color: #fff6e0;
+}
+
+.night-beat .beat-text {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.3;
+}
+
+/* What Hugo saw of it by day, under the account it recalls. */
+.night-beat .beat-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.night-beat footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.night-beat footer .btn {
+  min-width: 150px;
+  font-size: 22px;
+}
+
+.night-beat footer small {
+  flex: 1 1 100%;
+  order: 2;
+  font-size: 14px;
+  color: var(--cream-dim);
+}
+
+.night-beat .beat-count {
+  margin-left: auto;
+  font-family: 'Courier New', monospace;
+  font-size: 16px;
+  color: var(--cream-dim);
+}
+
+/* The desk behind the card waits: its passing notes are not part of the moment. */
+.night-held .banner,
+.night-held .coach,
+.night-held .hoist-caption,
+.night-held .rattle-caption {
+  visibility: hidden;
+}
+
+/* The frozen camera is the tape's picture alone: the desk's controls drawn over the monitor step aside. */
+.night-frozen .btn.epic-launch {
+  visibility: hidden;
+}
+
+.night-held .trap-bar {
+  filter: saturate(0.3) brightness(0.55);
+}
+
+.night-held .trap-bar * {
+  animation-play-state: paused !important;
+}
+
+.night-held .cam-frame .rec {
+  animation: none;
+  opacity: 0.35;
+}
+
+/* The control a page is about, lit while the rest of the desk waits. */
+.beat-pointed {
+  opacity: 1 !important;
+  outline: 3px solid var(--amber);
+  outline-offset: 3px;
+  animation: beat-point 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes beat-point {
+  to {
+    outline-color: #fff1c4;
+  }
+}
+
+@keyframes night-beat-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #ui .night-beat,
+  .beat-pointed {
+    animation: none;
+  }
+}
+
+/* A small window shrinks the whole desk; the card's words do not shrink with it below a readable size. */
+@media (max-width: 880px), (max-height: 500px) {
+  #ui .night-beat {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .night-beat .beat-portrait {
+    max-height: 120px;
+  }
+  .night-beat h2 {
+    font-size: 34px;
+  }
+  .night-beat .beat-line {
+    font-size: 27px;
+  }
+  .night-beat .beat-text {
+    font-size: 25px;
+  }
+  .night-beat footer small {
+    display: none;
+  }
+}

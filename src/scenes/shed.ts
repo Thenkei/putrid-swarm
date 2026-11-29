@@ -40,6 +40,7 @@ import {
   type Shed,
   type Zone,
 } from '../core/shed';
+import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
 import { endingsTally, rememberEnding as remember } from '../engine/progress';
 import type { GameState } from '../core/types';
@@ -359,7 +360,7 @@ export class ShedScene implements Scene {
     audio.setAmbience('day');
     audio.setMusic('shed');
     const s = S();
-    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: fmt(s.shed.when, { n: this.state.day + 1 }) })]);
+    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: fmt(s.shed.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.needleEl = el('i', { class: 'needle' });
     this.zoneEl = el('b');

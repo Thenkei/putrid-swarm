@@ -16,7 +16,6 @@ import { DayScene, type DayOptions } from './day';
 import { EndScene, type EndOptions } from './end';
 import { FinaleScene, type FinaleOptions } from './finale';
 import { AmbushScene } from './encounter';
-import { CrossbowRoadScene } from './crossbow-road';
 import { CrossingScene } from './crossing';
 import { LocationScene } from './location';
 import { MapScene } from './map';
@@ -76,10 +75,6 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
     goDay(app);
     return;
   }
-  if (outing.crossbowStop) {
-    app.go(() => new CrossbowRoadScene(app, sub));
-    return;
-  }
   const s = S();
   const moped = epicFlag(state, 'loaded') ? mopedCargo(outing.trunk) : undefined;
   const cargo = moped?.kept ?? outing.trunk;
@@ -90,6 +85,7 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
     sub: sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : ''),
     ...(ignitionAt !== undefined && { ignitionAt }),
     loot: cargo,
+    ...(outing.shells && { shells: outing.shells }),
     lost: outing.parted,
     ...(moped && { mopedDisplaced: moped.displaced }),
     note: buildable.length > 0 ? fmt(s.encounter.arrival.canBuild, { list: buildable.join(', ') }) : s.encounter.arrival.cannotBuild,
@@ -106,7 +102,7 @@ export function resumeGame(app: App, state: GameState): void {
       // Resume unfinished road encounters and show the load before delivering the moped.
       else if (state.where === 'road') {
         if (state.encounter) goAmbush(app);
-        else if (state.outing?.crossbowStop || epicFlag(state, 'loaded')) goHomeStretch(app);
+        else if (epicFlag(state, 'loaded')) goHomeStretch(app);
         else unload(app);
       }
       else goLocation(app, state.where, null);

@@ -16,6 +16,9 @@ const IN_LINE = 3.05;
 const POCKET = IN_LINE + 2.85;
 const TUCKED = POCKET + .94;
 const GRASS_STEPS = [1.80, 2.50] as const;
+/** Later in the day the hedge is empty: one look at it, then the pocket. */
+const NOBODY = 1.5;
+const LATE_POCKET = 3.6;
 
 /** Use the flat cap and shuffling gait the player saw behind the shield. */
 function drawFollower(ctx: CanvasRenderingContext2D, age: number, leadX: number, feet: number, reduced: boolean): void {
@@ -78,8 +81,14 @@ export class WhistleDawn {
   private age: number | null = null;
   private sounding = false;
   private figureReady = false;
+  private readonly pocketAt: number;
+  private readonly tuckedAt: number;
 
-  constructor(start: () => boolean, close: () => void) {
+  constructor(start: () => boolean, close: () => void,
+    /** Whether the stragglers are still at the hedge to hear it: the early end of the day only. */
+    private readonly answered = true) {
+    this.pocketAt = answered ? POCKET : LATE_POCKET;
+    this.tuckedAt = this.pocketAt + (TUCKED - POCKET);
     for (const id of ['chief_pocket', 'step_grass_1', 'step_grass_2']) void audio.prepareSample(id);
     this.blow = el('button', { class: 'btn btn-primary', text: line('Souffler dans le sifflet', 'Blow the whistle'), disabled: true, onClick: () => {
       if (this.blow.disabled || this.age !== null || !start()) return;
@@ -122,7 +131,9 @@ export class WhistleDawn {
       if (!this.root.isConnected) return;
       this.frame.hidden = plate.status === 'rejected';
       this.figureReady = figure.status === 'fulfilled';
-      this.caption.textContent = line('De la rosée perle sur le laiton. La lanière est encore nouée.', 'Dew beads on the brass. The leather cord is still knotted.');
+      this.caption.textContent = this.answered
+        ? line('De la rosée perle sur le laiton. La lanière est encore nouée.', 'Dew beads on the brass. The leather cord is still knotted.')
+        : line('Le jour est levé depuis des heures. La lanière est encore nouée.', 'The day has been up for hours. The leather cord is still knotted.');
       this.paint();
       this.blow.disabled = false;
       if (document.activeElement === this.root) this.focus();
@@ -135,25 +146,30 @@ export class WhistleDawn {
     if (this.age === null || this.sounding) return;
     if (this.age < HEAD_TURNS) {
       audio.play('chief_dawn_whistle', .9, 1, this.age);
-    } else if (this.age >= POCKET && this.age < POCKET + .85) {
-      audio.play('chief_pocket', .55, 1, this.age - POCKET);
+    } else if (this.age >= this.pocketAt && this.age < this.pocketAt + .85) {
+      audio.play('chief_pocket', .55, 1, this.age - this.pocketAt);
     } else return;
     this.sounding = true;
   }
 
   update(dt: number): void {
-    if (this.age === null || this.age >= TUCKED || document.hidden || !document.hasFocus()) return;
+    if (this.age === null || this.age >= this.tuckedAt || document.hidden || !document.hasFocus()) return;
     this.sound();
     const before = this.age;
     this.age += dt;
-    for (const step of GRASS_STEPS) {
+    for (const step of this.answered ? GRASS_STEPS : []) {
       if (before < step && this.age >= step) audio.play('step_grass', .20, .92);
     }
-    if (before < POCKET && this.age >= POCKET) {
+    if (before < this.pocketAt && this.age >= this.pocketAt) {
       this.root.dataset.shot = 'pocket';
       this.caption.textContent = line('Hugo glisse le sifflet dans sa poche.', 'Hugo slips the whistle into his pocket.');
       this.sounding = false;
       this.sound();
+    } else if (!this.answered) {
+      if (before < NOBODY && this.age >= NOBODY) {
+        this.caption.textContent = line('Rien ne bouge dans la haie. À cette heure, il n’y a personne pour l’entendre.',
+          'Nothing stirs in the hedge. At this hour there is nobody to hear it.');
+      }
     } else if (before < IN_LINE && this.age >= IN_LINE) {
       this.root.dataset.shot = 'file';
       this.caption.textContent = line('Les deux infectés se mettent en file comme au portail. Ils attendent le deuxième coup.',
@@ -163,7 +179,7 @@ export class WhistleDawn {
       this.caption.textContent = line('Au premier coup, un infecté se retourne. Un autre sort de la haie.',
         'At the first blast, a walker turns. Another steps out of the hedge.');
     }
-    if (before < IN_LINE || this.age >= POCKET) this.paint();
+    if (before < IN_LINE || this.age >= this.pocketAt) this.paint();
   }
 
   pause(): void {
@@ -184,7 +200,7 @@ export class WhistleDawn {
     if (this.root.dataset.shot === 'pocket' && pocket.complete && pocket.naturalWidth) {
       this.frame.hidden = false;
       const sh = pocket.naturalHeight / 2;
-      const settled = Math.min(1, Math.max(0, ((this.age ?? POCKET) - (TUCKED - .16)) / .16));
+      const settled = Math.min(1, Math.max(0, ((this.age ?? this.pocketAt) - (this.tuckedAt - .16)) / .16));
       ctx.drawImage(pocket, 0, 0, pocket.naturalWidth, sh, 0, 0, w, h);
       if (settled > 0) {
         ctx.save(); ctx.globalAlpha = calmMotion() ? (settled >= 1 ? 1 : 0) : settled;
@@ -201,7 +217,10 @@ export class WhistleDawn {
     const ease = Math.min(1, this.age / IN_LINE);
     const zoom = reduced ? 1.24 : 1.15 + .09 * ease * ease * (3 - 2 * ease);
     ctx.translate(w * .66, h * .58); ctx.scale(zoom, zoom); ctx.translate(-w * .66, -h * .58);
+    // The painting is a dawn. Later in the day the same hedge is shown in flat light, with nobody in it.
+    if (!this.answered) ctx.filter = 'saturate(0.55) brightness(1.12)';
     ctx.drawImage(plate, 0, ph, pw, ph, 0, 0, w, h);
+    if (!this.answered) { ctx.restore(); return; }
     const feet = h * .69, leadX = w * .715;
     drawFollower(ctx, this.age, leadX, feet, reduced);
     if (!this.figureReady) { ctx.restore(); return; }

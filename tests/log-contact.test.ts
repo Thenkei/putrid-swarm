@@ -3,6 +3,7 @@ import { newGame } from '../src/core/game';
 import type { DeviceTypeId } from '../src/core/types';
 import { HIT_REACTION_SECONDS, LOG_CONTACT_SECONDS, NightSim, type Enemy } from '../src/core/night';
 import { build } from '../src/core/yard';
+import { NIGHT_LEAD_IN } from '../src/core/data/waves';
 import { LogReactions } from '../src/render/log-sweep';
 
 it('keeps the captured runner flat until nearby spikes rearm under the net', () => {
@@ -18,9 +19,10 @@ it('keeps the captured runner flat until nearby spikes rearm under the net', () 
   const [log, , spikes] = sim.devices;
   // The stakes are resetting from a previous activation as the runner arrives.
   spikes!.state = 'rearming';
-  spikes!.timer = 8.2;
+  spikes!.timer = NIGHT_LEAD_IN + 5.2;
   let caughtAt: number | undefined;
-  for (let i = 0; i < 600; i++) {
+  // The first wave sets out once the quiet at dusk is over.
+  for (let i = 0; i < 60 * (NIGHT_LEAD_IN + 8); i++) {
     sim.step(1 / 60);
     const runner = sim.enemies.find(e => e.id === 1);
     if (runner && runner.nettedFor > 0) {
@@ -44,8 +46,10 @@ describe('overlapping swings', () => {
     const game = newGame(42);
     const logs = [10, 12].map((x, i) => ({ id: i + 1, type: 'log' as const, x, y: 2, hp: 130, facing: 0 as const, broken: false }));
     const sim = new NightSim(6, { ...game.yard, devices: logs }, 42);
-    while (sim.time < 30 && !sim.enemies.some(e => e.type === 'brute' && e.y >= 2.4)) sim.step(1 / 60);
+    while (sim.time < NIGHT_LEAD_IN + 25 && !sim.enemies.some(e => e.type === 'brute' && e.y >= 2.4)) sim.step(1 / 60);
     const brute = sim.enemies.find(e => e.type === 'brute')!;
+    // Wherever he came through the hedge, he walks on between the two timbers.
+    brute.x = 11.5;
     const reactions = new LogReactions();
     const hit = (id: number) => {
       expect(sim.trigger(id).ok).toBe(true);
@@ -89,7 +93,7 @@ function crossingSim(type: 'runner' | 'dog') {
 
 function crossing(type: 'runner' | 'dog') {
   const sim = crossingSim(type);
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 60 * (NIGHT_LEAD_IN + 15); i++) {
     sim.step(1 / 60);
     const crawler = sim.enemies.find(e => e.type === type && e.crawlDepth === 1);
     if (crawler) return { sim, crawler };
@@ -103,8 +107,12 @@ describe('log impact on camera', () => {
     const log = sim.devices[0]!;
     // Release before this actor enters the sweep. The whole traversal then takes
     // place under a load that is slowly being hoisted back up.
-    const approaching = () => sim.enemies.find(e => e.type === type && Math.hypot(e.x - log.x - 0.5, e.y - log.y - 0.5) < 2.2);
-    for (let i = 0; i < 1200 && !approaching(); i++) sim.step(1 / 60);
+    // The first of them comes through the hedge at the head of the gate's lane, so its walk crosses the rig.
+    for (let i = 0; i < 60 * (NIGHT_LEAD_IN + 15) && !sim.enemies.some(e => e.type === type); i++) sim.step(1 / 60);
+    const first = sim.enemies.find(e => e.type === type);
+    if (first) first.x = log.x + 0.5;
+    const approaching = () => sim.enemies.find(e => e === first && Math.hypot(e.x - log.x - 0.5, e.y - log.y - 0.5) < 2.2);
+    for (let i = 0; i < 60 * (NIGHT_LEAD_IN + 15) && !approaching(); i++) sim.step(1 / 60);
     const crawler = approaching();
     if (!crawler) throw Error('No crawler approached the winch');
     expect(sim.trigger(log.id).ok).toBe(true);

@@ -1,10 +1,11 @@
-import { refugeRoom } from './refuge-room';
+import { refugeRoom, stoveWaiting } from './refuge-room';
 import './epic.css';
 import { showGarageBoot } from './garage-boot';
 import { noteWhenOpened } from './scene-evidence';
 import { stoveMorning } from './stove-return';
 import { epicFlag, GARDEN_NIGHT, markEpic } from '../core/epics';
-import { MOPED_UNLOCK_DAY } from '../core/garage-ignition';
+import { kitchenView } from '../core/stove';
+import { canLoadMoped, loadMoped } from '../core/garage-ignition';
 import { SECTOR_IDS, type SectorId } from '../core/types';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
@@ -36,15 +37,15 @@ export function epicObject(app: App, refresh: () => void, aimMoped?: (sector: Se
     return details;
   };
   const { where, day } = state;
-  if (where === 'garage' && day >= MOPED_UNLOCK_DAY && !flag('moped')) {
-    if (flag('garageStarterBroken') || flag('loaded')) return null;
-    if (flag('garageKey')) {
+  if (where === 'garage') {
+    // The moped only goes into the boot while Gérard is out: the rule is the core's.
+    if (canLoadMoped(state)) {
       void audio.prepareSample('vo_moped_load');
       void audio.prepareSample('crate_1');
       const summary = el('summary', { text: line('Antivol ouvert', 'Steering unlocked') });
       const note = el('p', { text: line('Avec la mob, tu ramènes un objet par paire de même type. Les objets seuls restent ici.', 'With the moped aboard, you keep one item per matching pair. Single items stay here.') });
       const load = el('button', { class: 'garage-load-button', text: line('Charger dans le break', 'Load into the wagon'), onClick: () => {
-        app.state = markEpic(app.state!, 'loaded');
+        app.state = loadMoped(app.state!);
         app.save();
         refresh();
         const cargo = app.ui.querySelector<HTMLButtonElement>('.garage-boot-inspect');
@@ -83,11 +84,13 @@ export function epicObject(app: App, refresh: () => void, aimMoped?: (sector: Se
     });
     objects.append(moped);
   }
-  if (day === 3 && flag('stove')) {
+  const kitchen = kitchenView(state);
+  if (kitchen === 'cold') {
     const soot = !!flag('sootyLock');
     const scene = stoveMorning(soot);
     objects.append(soot ? noteWhenOpened(app, scene, 'coldTin', 'sootMark') : noteWhenOpened(app, scene, 'coldTin'));
   }
+  if (kitchen === 'waiting') objects.append(stoveWaiting());
   for (const detail of objects.querySelectorAll('details')) detail.name = 'refuge-curiosity';
   return objects.childElementCount ? objects : null;
 }

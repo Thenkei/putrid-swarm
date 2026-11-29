@@ -9,9 +9,10 @@ export const fr = {
   lang: 'Français',
   title: {
     mire: 'Fin des programmes',
-    taranja: {
+    // Five drags in thirty seconds at the desk: the evening before day 1, and nothing is boarded up yet.
+    asleep: {
       title: 'Mort avant le tuto',
-      text: 'À la cinquième taffe, vous tombez raide mort, le nez sur la touche du micro. Taranja demande une minute de silence. Puis on l’entend marmonner « Quelqu’un peut mute le mort ? »',
+      text: 'À la cinquième taffe, vous vous endormez sur le clavier. Rien n’est cloué. Ils sont entrés sans frapper.',
     },
     start: 'Commencer',
     continue: 'Continuer',
@@ -32,6 +33,8 @@ export const fr = {
     back: 'Retour',
     confirmNew: 'Une partie est en cours. Recommencer depuis le début ?',
     endings: 'Fins vues {n}/{total}',
+    // The build, in a corner of the screen: {n} is read from package.json (core/version.ts).
+    version: { alpha: 'Alpha {n}', beta: 'Bêta {n}', rc: 'RC {n}', release: '{n}', named: 'Version {label}' },
     yes: 'Recommencer',
     no: 'Annuler',
     loading: 'Chargement',
@@ -40,7 +43,7 @@ export const fr = {
   intro: {
     channel: 'TÉLÉ VALLÉE · INFO',
     live: 'DIRECT',
-    headline: 'PATIENT ZÉRO IDENTIFIÉ',
+    headline: 'UN PREMIER CAS ÉVOQUÉ',
     broadcast:
       'Bonsoir. Nous interrompons nos programmes. Des agressions d’une violence inhabituelle sont signalées ce soir dans plusieurs communes de la vallée. Les autorités évoquent un premier cas, un « patient zéro », sans confirmer l’origine de la contamination. Il est demandé à chacun de rester chez soi, portes et volets fermés. Et de n’ouvrir à personne. Même à un voisin.',
     later: 'Plus tard',
@@ -49,6 +52,14 @@ export const fr = {
   res: { wood: 'Planches', scrap: 'Ferraille', springs: 'Ressorts', wire: 'Grillage & câbles', battery: 'Batteries' },
   /** The same, for exactly one of them in a sentence (« 1 batterie »). */
   resOne: { wood: 'planche', scrap: 'ferraille', springs: 'ressort', wire: 'grillage & câbles', battery: 'batterie' },
+  /** The pump shotgun's shells (core/shells.ts): at the refuge, in the boot, on the desk at night. */
+  shells: {
+    name: 'Cartouches',
+    /** The count on the desk, on hover: what one of them in the house costs. */
+    desk: 'Cartouches du fusil · une pour chacun qui entre',
+    last: 'Dernière',
+    empty: 'Vide',
+  },
   sector: { portail: 'Portail', grange: 'Grange', arriere: 'Arrière', verger: 'Verger' },
   device: {
     fence: { name: 'Palissade', desc: 'Bloque les marcheurs et dessine leur chemin. Les béliers passent à travers, les sauteurs par-dessus.' },
@@ -68,28 +79,49 @@ export const fr = {
     deer: 'Sauteur',
     mower: 'Le Tondeur',
     mechanic: 'Le Dépanneur',
-    mail: 'La Dernière Tournée',
+    mail: 'La Factrice',
     chief: 'Le Chef de la Police',
-    mayor: 'Le Maire',
+    mayor: 'La Maire',
   },
   neighbor: {
     mower: {
       name: 'Le Tondeur',
       first: '« Vos pneus. Sur MA bordure. Venez donc voir ce qu’est une pelouse tenue. »',
-      firstNote: 'à regarder les bandes parfaitement droites de sa pelouse.',
+      firstNote: 'à regarder les bandes parfaitement droites de sa pelouse. “Quatorze. Chez vous, j’en compte neuf et demie. Je vous ai écrit.”',
+      lastDayNote: 'à regarder treize bandes droites et une quatorzième piétinée, dont il ne dit rien. Il est gris, il renifle, il garde un gant. “Le rhume des foins.” Les feuilles tombent.',
       timeLost: '{duration} de {minutes:perdue|perdues}',
+      noTime: 'Pas le temps de rester',
       later: '« Ne touchez pas au râteau numéro trois. »',
-      gone: 'La tondeuse n’est plus à sa place. Le rectangle propre sur le sol, si.',
+      laterNext: '« Le sécateur se range lames fermées. Je recompterai. »',
+      /** The morning after his night only; from the next day on, `gone`. */
+      goneNextDay: 'La tondeuse n’est plus à sa place. Le rectangle propre sur le sol, si. Une bande tondue sort du cabanon, coupe sa bordure et file droit vers le chemin du lavoir.',
+      gone: 'La tondeuse n’est plus à sa place. Le rectangle propre sur le sol, si. Sur l’établi, deux accusés de réception signés de votre main.',
       boss: 'Il tond toujours parfaitement droit, d’une porte à l’autre. Coupez-lui la route : un filet dans son couloir, ou la barrière levée au bon moment.',
       defeated: 'Une bande de pelouse est impeccable. Le reste du jardin, moins.',
-      escaped: 'Le Tondeur est reparti à l’aube. Il lui restait une bordure à finir.',
+      escaped: 'Le Tondeur est reparti à l’aube. Il lui restait une bordure à finir : la vôtre.',
     },
     mechanic: {
       name: 'Le Dépanneur',
       first: '« Prenez, prenez. Je vous mets ça sur la facture. »',
       firstNote: 'La facture rejoint les autres sur le pique-notes.',
+      lastDayNote: 'Il additionne, une main à plat sur l’établi pour tenir debout. Il est blanc sous le cambouis. “Un coup de froid. Ça se facture pas.”',
       later: '« La facture court toujours, hein. »',
       gone: 'Le palan n’est plus dans l’atelier. Le carnet de factures non plus.',
+      towNote: 'À quatorze heures, il sort la dépanneuse. L’atelier reste ouvert.',
+      mopedMissed: 'Il montre la place vide contre le mur. “Vous n’allez pas le croire. On m’a tiré ma mobylette. Je l’avais depuis toujours.”',
+      mopedAskedRound: 'Un coup de menton vers le mur. “J’ai demandé au bar, à l’épicerie. Personne a rien vu. Ce soir, je fais les maisons.”',
+      mopedAnswers: [
+        '“Pendant ma tournée. Je ferme jamais. J’ai jamais fermé.”',
+        '“Celle-là, je sais pas à qui la facturer.”',
+      ],
+      /** Asked about the canvas case once it is opened, at his bench only. */
+      caseAnswers: [
+        '“Le motard ? Il est reparti à pied entre deux agents. À la pleine lune.”',
+        '“La housse, il me la doit encore.”',
+      ],
+      out: 'L’établi est vide. La dépanneuse n’est pas dans la cour.',
+      leaves: 'Quatorze heures. La dépanneuse démarre dans la cour. Gérard est sur la route jusqu’au soir.',
+      onRoad: 'Gérard est sur la route. L’atelier est ouvert.',
       boss: 'Il a gardé ses bottes de travail. Au bout du palan, un bloc moteur se balance à hauteur de porte.',
       defeated: 'La facture était encore accrochée au palan. Elle est à votre nom.',
       escaped: 'Le Dépanneur a remballé à l’aube. Il repassera pour la facture.',
@@ -98,31 +130,42 @@ export const fr = {
       name: 'La Factrice',
       first: '« Un colis pour vous. Signature ici. Et là. Et encore là. »',
       firstNote: 'Le colis contient exactement ce qu’il vous fallait. Ou presque.',
+      /** Under her first line on the days before her last, in place of `firstNote`: the stop, the neighbour’s parcel, the registered letter. */
+      dayNote: {
+        day2: 'Sur la fiche du titulaire, elle a ajouté une ligne à votre arrêt : “13. Fenêtres clouées. Boîte accessible.”',
+        day3: 'Le colis était pour l’arrêt 12. Elle a barré le nom, écrit le vôtre dessous et coché une case : “Remis au voisin.”',
+        day4: 'Un recommandé à votre nom dépasse de la sacoche, au crochet. Elle rabat le cuir. “Pas au guichet. Au portail, en main propre.”',
+      },
+      lastDayNote: 'Sur sa feuille de tournée, à la dernière ligne d’hier soir, un seul mot : “Chien.” Elle garde le coude dessus et ne se lève pas du tabouret. Elle est blanche comme un accusé de réception. “La crève. Ça n’empêche pas de distribuer.”',
       later: '« Je finis ma tournée, quoi qu’il arrive. »',
       gone: 'La sacoche n’est plus au crochet. La tournée continue, quelque part.',
-      boss: 'Deux coups secs à chaque porte, puis la suivante. Elle exploite la moindre brèche. Un filet sur son trajet la retient à peine.',
+      boss: 'Deux coups secs à chaque porte, puis la suivante. Elle exploite la moindre brèche. Un filet sur son trajet la retient à peine. Au portail, après ses deux coups, elle attend quelque chose de vous.',
       defeated: 'La sacoche s’est ouverte dans l’allée. Des enveloppes collent aux graviers.',
       escaped: 'La Factrice a fini sa tournée à l’aube. La sacoche bat encore contre sa hanche.',
     },
     chief: {
       name: 'Le Chef de la Police',
-      first: '« Circulez. Deux minutes, pas une de plus, et je vous raccompagne. »',
+      first: '« Circulez. Deux endroits, pas un de plus, et je vous raccompagne. »',
       firstNote: 'Il vous laisse fouiller deux endroits, montre en main.',
+      lastDayNote: 'Deux endroits, montre en main. Sur le sous-main, il a souligné 19 h deux fois et pose la montre dessus. Il est livide, le col boutonné jusqu’en haut. “Je ne suis pas souffrant. Circulez.”',
       later: '« L’ordre sera maintenu. »',
+      /** The first visit after the crossbow left its seal, once, under his line. */
+      sealMissed: '“Il me manque un scellé. Le {n}.” Il regarde vos mains.',
       gone: 'Le sifflet n’est plus sur le bureau.',
       boss: 'Près de lui, la file encaisse mieux et n’écoute plus le klaxon. Éblouissez-le ou prenez-le au filet : son bouclier tombe.',
       defeated: 'Un sifflet dans l’herbe. Plus personne pour maintenir l’ordre.',
       escaped: 'Le Chef a dispersé la file à l’aube. Réglementairement.',
     },
     mayor: {
-      name: 'Le Maire',
+      name: 'La Maire',
       first: '« Prenez donc un panneau, ça fait d’excellentes planches. Et votez pour la stabilité ! »',
       firstNote: 'Vous repartez avec deux panneaux électoraux.',
+      lastDayNote: 'Deux panneaux, et une procuration déjà signée : la sienne. Mandataire : vous. “Au cas où je serais empêchée.” Trop de fond de teint, un bras glissé dans l’écharpe tricolore. “Une fatigue de campagne.”',
       later: '« Je compte sur votre voix. »',
       gone: 'Le pupitre a quitté la salle des fêtes. Les tracts, non.',
       boss: 'Chaque discours amène des renforts dans un autre secteur. Coupez-lui la parole : lâchez le rondin pendant qu’elle parle.',
       defeated: 'Le mégaphone grésille encore dans l’herbe. La campagne est terminée.',
-      escaped: 'Le Maire a levé la séance à l’aube.',
+      escaped: 'La Maire a levé la séance à l’aube.',
     },
   },
   location: {
@@ -155,54 +198,28 @@ export const fr = {
     noSearches: 'Aucune fouille sur ce trajet',
     back: 'Faire demi-tour vers le refuge',
   },
-  crossbowRoad: {
-    warning: 'Retour au crépuscule · Ça bouge dans les haies',
-    lastSearch: 'Encore une fouille et je rentrerai à la nuit tombante.',
-    kicker: 'La route du retour',
-    title: 'Dernière lueur',
-    intro: 'Le moteur s’éteint dans le virage. Quelque chose bouge dans les phares. L’arbalète est sur le siège passager.',
-    controls: 'Tournez la clé, puis cliquez ou touchez un infecté pour tirer. Au clavier, visez avec les flèches et tirez avec Espace. Chaque raté peut coûter une pièce du chargement.',
-    start: 'Essayer le démarreur',
-    assist: 'Jouer sans chrono',
-    pause: 'Pause',
-    ignition: 'Relancer le moteur',
-    catch: 'Tournez la clé quand l’aiguille passe dans la zone marquée.',
-    assistedIgnition: 'L’aiguille est dans la zone marquée. Tournez la clé quand vous voulez.',
-    turn: 'Tourner la clé · Espace',
-    started: 'Le moteur repart',
-    stall: 'Le démarreur cale',
-    approach: 'Les haies se mettent à bouger.',
-    bolts: '{n} {n:carreau|carreaux} en réserve',
-    aim: 'Alignez le viseur sur le cercle. Cliquez, touchez ou appuyez sur Espace pour tirer.',
-    hit: 'Infecté à terre',
-    miss: 'Le carreau passe à côté',
-    late: 'Trop près',
-    clear: 'La route est dégagée',
-    escape: 'Vous êtes passé',
-    tally: '{n} / {total} infectés à terre',
-    lost: 'Chargement perdu',
-    delay: 'Temps perdu à redémarrer le break : {duration}',
-    home: 'Reprendre la route',
-  },
+  /** The days of the run: day 1 is a Sunday (core/calendar.ts). */
+  weekday: { sunday: 'dimanche', monday: 'lundi', tuesday: 'mardi', wednesday: 'mercredi', thursday: 'jeudi', friday: 'vendredi', saturday: 'samedi' },
   day: {
-    day: 'Jour {n}',
+    day: 'Jour {n} · {weekday}',
     hoursLeft: '{duration} avant la nuit',
     oneArm: 'Un bras',
     oneArmNote: 'Bras gauche perdu au verger. Chaque matin, {duration} de jour part dans le pansement.',
     shedFreed: 'Fagot',
     shedFreedNote: 'Le boulanger fait sa tournée. Chaque matin, un fagot de bois de four devant le portail : +{n} planches.',
     shedChained: 'La chaîne',
-    shedChainedNote: 'Le boulanger est toujours dans la cabane. Chaque matin, {duration} pour lui porter de l’eau.',
+    shedChainedNote: 'Le boulanger est toujours dans la remise. Chaque matin, {duration} pour lui porter de l’eau.',
     /** The last day, after the morning on the radio. */
     briefLookout: 'Le radioamateur l’a dit, porte par porte :',
     briefLookoutMissed: '{n} {n:porte perdue|portes perdues} dans le grésillement.',
     briefLookoutNone: 'Il a dit par où ils viendraient. La radio a tout mangé.',
     briefAlly: '{name} tient la porte {sector} cette nuit.',
-    briefGuest: '{name} dort dans la cabane, fermée à clé.',
+    briefGuest: '{name} dort dans la remise, fermée à clé.',
     briefTonight: 'Le boulanger l’a dit : la tournée, porte par porte.',
     briefSector: '{sector} · {n}',
     briefBoss: '{name}, vague {w}',
-    briefChief: 'Le boulanger l’a dit : il siffle toutes les {every} s, et sa file va {haste} % plus vite pendant {secs} s. À {radius} cases de lui, elle encaisse {aura} % de moins ; lui, {self} % de moins, sauf ébloui ou pris au filet.',
+    briefBaker: 'Le boulanger l’a dit :',
+    briefChief: 'Un coup de sifflet toutes les {every} s : sa file va {haste} % plus vite pendant {secs} s. À {radius} cases de lui, elle encaisse {aura} % de moins ; lui, {self} % de moins, sauf ébloui ou pris au filet.',
     build: 'Construire',
     tools: 'Entretien',
     repair: 'Réparer',
@@ -229,7 +246,7 @@ export const fr = {
     nothing: 'rien',
     tonight: 'Cette nuit',
     tonightUnknown: 'Rien d’annoncé. Ce n’est pas rassurant.',
-    tonightBoss: '{name} n’a pas été vu aujourd’hui.',
+    tonightBoss: '{name} a passé la nuit dehors.',
     tonightFrom: 'Traces fraîches côté {sectors}.',
     covered: '{n} piège(s) sur le passage',
     uncovered: 'aucun piège sur le passage',
@@ -369,7 +386,7 @@ export const fr = {
     readSlip: 'Lire le courrier',
     putAway: 'Ranger l’avis',
     slip: 'Avis de passage',
-    notice: 'La pluie a effacé le nom de l’expéditeur. Le vôtre est encore lisible. « Deuxième présentation demain. Remise en main propre au portail. »',
+    notice: 'La pluie a effacé le nom de l’expéditeur. Le vôtre est encore lisible. « Tournée B, arrêt 13 et dernier. Deuxième présentation demain. Remise en main propre au portail. »',
     waiting: 'Portail · Deux coups. Elle tend son stylo.',
     delivered: 'Elle glisse le pli sous la porte, coche sa case et repart.',
     missed: 'Le pli tombe dans la boue. On ne voit plus l’adresse.',
@@ -408,6 +425,9 @@ export const fr = {
     },
     night: 'Nuit {n}',
     wave: 'Vague {i} / {n}',
+    /** The top bar at dusk, before the first wave, and in a breath between two waves. */
+    waveComing: 'Vague {i} / {n} en approche',
+    breath: 'Répit · vague {i} / {n} en approche',
     energy: 'Énergie {p} %',
     powerCost: '−{p} %',
     doorContact: { label: 'Contact porte', closed: 'Fermé', hit: 'Impact', open: 'Ouvert' },
@@ -447,6 +467,10 @@ export const fr = {
     noSignal: 'SIGNAL PERDU',
     blind: 'À l’aveugle',
     cameraLost: 'CAM {i} · {name} — plus de signal',
+    /** Night 4, once: the only sign of what the morning finds in the shed. */
+    shedDoor: '{sector} · La porte de la remise claque.',
+    /** On the key of an automatic trap held back at the door where she waits for a signature. */
+    awaitsOrder: 'Attend un ordre',
     denied: { away: 'Poste inoccupé', busy: 'Déjà actif', rearming: 'Pas encore réarmé', broken: 'Cassé', no_energy: 'Batterie à plat', automatic: 'Automatique', passive: '', unknown: '', over: '' },
     /** The desk with one hand left. */
     hand: {
@@ -462,6 +486,72 @@ export const fr = {
     ally: '{name} tient la porte {sector}. Sa veste rouille dépasse du battant.',
     allyAtSill: '{name} veille au seuil {sector}, une main sur le montant brisé.',
     allyTurned: '{sector} · {name} cogne de l’intérieur.',
+  },
+  /** The crossbow at night: out to an opening of the house, one bolt at a time. Hugo's lines here are captions: none is recorded. */
+  crossbowNight: {
+    go: 'Sortir tirer · {sector}',
+    /** Under the control, beside the quiver: the key. */
+    key: 'C',
+    /** The quiver on the control, read aloud: the three bolts of the week, those left. */
+    quiver: 'Carreaux : {n} sur {total}',
+    empty: 'Plus de carreaux',
+    opening: { portail: 'La porte d’entrée', grange: 'La fenêtre au-dessus de la grange', arriere: 'La porte de derrière', verger: 'La porte-fenêtre du verger' },
+    going: { door: 'Tu lèves la barre.', window: 'Tu décloues le volet.' },
+    stance: { door: 'Un pied sur le seuil, une main sur la porte.', window: 'Le volet ouvert, un genou sur l’appui.' },
+    returning: { door: 'Tu remets la barre.', window: 'Tu recloues le volet.' },
+    cockingOneArm: 'Le pied dans l’étrier, tu réarmes d’une main.',
+    pushed: 'Une main sur le battant. Tu rentres, la barre de travers.',
+    /** After the count, over a neighbour's first bolt: read only, never said. */
+    planted: { he: 'Le carreau est planté. Il marche encore.', she: 'Le carreau est planté. Elle marche encore.' },
+    /** The selector: the target picked on the camera, Hugo away from the desk for the trip. Narration, never said. */
+    pick: {
+      choose: 'Choisis ta cible : clic, ou ← → puis Espace. C ou Échap : annuler.',
+      none: 'Personne à viser de ce côté.',
+      gone: 'Plus personne à viser. Tu gardes le carreau.',
+      /** The one chosen gone, Hugo turns to the nearest infected on that side. */
+      turned: 'Ta cible n’est plus là. Tu prends la plus proche.',
+      away: 'HORS DU POSTE',
+    },
+  },
+  /** A moment the night stops for (core/beats.ts): read at the player's pace, the desk held behind it. */
+  beat: {
+    next: 'Suite',
+    keys: 'Clic, Espace ou Entrée · Échap : pause',
+    /** The first night with the crossbow and its bolts at the desk. Narration, never said. */
+    crossbow: {
+      title: 'L’arbalète',
+      bolts: 'Trois carreaux pour toute la semaine. Aucun ne revient.',
+      sortie: '« Sortir tirer » ou C, puis choisis ta cible sur la caméra. Tu quittes le poste quelques secondes : pendant ce temps, tu ne peux déclencher aucun piège.',
+      hits: 'Un carreau abat un infecté. Un voisin en prend deux.',
+    },
+    /** A neighbour walking in (core/beats.ts ARRIVALS): what the camera shows, his account with Hugo, and what Hugo saw of it by day. Narration, never said. */
+    arrival: {
+      mower: {
+        see: 'Une bande tondue sort de son cabanon, coupe sa bordure et arrive droit sur la maison. Il est au bout.',
+        account: 'Quatorze bandes chez lui. Neuf et demie chez vous. Il vient finir.',
+        if: 'Il vous avait écrit. La lettre n’est pas encore arrivée. Lui, si.',
+      },
+      mechanic: {
+        see: 'La dépanneuse est restée au bout du chemin, portière ouverte. Il a continué à pied, avec le palan.',
+        account: 'Le carnet de factures dépasse de sa poche. Tout ce qui est parti “sur la facture” y est.',
+        if: 'Sa mobylette est dans votre cour. Celle-là, il sait maintenant à qui la facturer.',
+      },
+      mail: {
+        see: 'Arrêt 12 : deux coups, personne. Elle coche. Arrêt 13, le dernier : c’est ici.',
+        account: 'Un recommandé à votre nom. En main propre, contre signature.',
+        if: '“Pas au guichet. Au portail.” Elle y est. La manche de l’uniforme est déchirée au coude.',
+      },
+      chief: {
+        see: 'Il arrive par le milieu du chemin, un bras levé. Derrière lui, ils se sont mis en file.',
+        account: 'Le col boutonné jusqu’en haut, la montre au poignet. Sur son sous-main, 19 h était souligné deux fois. Il regarde encore sa montre.',
+        if: 'Dans le registre, à la ligne du scellé manquant : “Se rendre chemin du lavoir.” Il s’y rend.',
+      },
+      mayor: {
+        see: 'On a roulé son pupitre jusqu’au portail. Elle tapote le mégaphone. Il marche.',
+        account: 'Demain, on vote. Il lui manque une voix : la vôtre.',
+        if: 'Sa procuration est chez vous, signée. Elle vient s’assurer que vous irez.',
+      },
+    },
   },
   cassette: {
     title: 'La cassette du dimanche',
@@ -481,6 +571,8 @@ export const fr = {
     kills: 'Infectés arrêtés',
     triggers: 'Déclenchés à la main',
     indoorKills: 'Au fusil dans la maison',
+    /** What is left in the shotgun, and what the night took. */
+    shells: 'Cartouches',
     autoTriggers: 'Pièges automatiques',
     breaches: 'Portes enfoncées',
     house: 'Maison',
@@ -539,13 +631,25 @@ export const fr = {
   end: {
     lostTitle: 'La maison est tombée',
     lostText: 'Nuit {n}. Ils sont entrés. Les écrans sont restés allumés un moment.',
-    rampage: {
-      title: 'Fin du concert',
-      text: 'Nuit {n}. La maison est tombée ; toi, tu es sorti par la cabane, sur la tondeuse, le volume à fond. Tu n’es pas allé loin. Tout le village t’a entendu.',
+    /** The house fell on a neighbour's night, and he was in the yard: the last sentence is his. */
+    lostTo: {
+      mower: 'Nuit {n}. Il a tondu tout droit, du portail au bureau. La bande est impeccable.',
+      mechanic: 'Nuit {n}. Il a posé l’addition sur le bureau, sous la clé plate. Déplacement compris.',
+      mail: 'Nuit {n}. Deux coups, puis la porte. Elle t’a tendu le stylo. Signature ici. Et là. Et encore là.',
+      chief: 'Nuit {n}. Un coup de sifflet dans le couloir. Ils sont entrés en file, et tu as circulé avec eux.',
+      mayor: 'Nuit {n}. Elle a fini son discours dans le bureau. Tu as voté pour la stabilité.',
     },
+    /** After either sentence, from night 5 on, once the shed has been visited. */
+    lostTarp: 'Au fond du jardin, la bâche n’a pas bougé.',
+    /** The house fell because the shotgun was empty, on a night nobody's sentence is told. */
+    lostDry: 'Nuit {n}. Ils sont entrés, et le fusil a fait clic. Les écrans sont restés allumés un moment.',
+    /** The same, after the sentence of that night's neighbour. */
+    lostDryTail: 'Dans le couloir, le fusil a fait clic.',
     dawn: {
       title: 'La septième aube',
       text: 'Sept nuits tenues. Au matin, ils ne sont pas repartis : le village entier attendait dans le jardin, comme on attend un rappel. Tu le leur as donné.',
+      /** Left at the letter or in the shed, before the first note. */
+      unplayed: 'Sept nuits tenues. Au matin, ils ne sont pas repartis : le village entier attendait dans le jardin, comme on attend un rappel. Tu ne l’as pas joué. Ils attendent encore.',
     },
     stats: '{held} {held:nuit tenue|nuits tenues} · {kills} infectés arrêtés · {triggers} déclenchements · {searches} fouilles',
     jam: {
@@ -561,6 +665,8 @@ export const fr = {
     newEnding: 'Nouvelle fin',
     seen: 'Fins vues : {n} sur {total}',
     encore: 'Rejouer le morceau',
+    /** The same button when the song was left before its first note: it was never played. */
+    encoreFirst: 'Jouer le morceau',
     retryNight: 'Rejouer cette nuit',
     newGame: 'Nouvelle partie',
     menu: 'Menu',
@@ -569,8 +675,8 @@ export const fr = {
     radio: {
       held: 'Le campeur a tenu la porte {sector} jusqu’au bout. Il avait apporté ses chips.',
       turned: 'Le campeur était mordu. Il l’avait dit, quelque part dans le grésillement.',
-      guest: 'Le campeur a passé la nuit dans la cabane, fermée à clé. Il a tout entendu.',
-      guest_turned: 'Dans la cabane, le campeur ne frappait plus à la porte. Il grattait.',
+      guest: 'Le campeur a passé la nuit dans la remise, fermée à clé. Il a tout entendu.',
+      guest_turned: 'Dans la remise, le campeur ne frappait plus à la porte. Il grattait.',
       lookout: 'Sur la colline, quelqu’un regardait avec ses jumelles.',
       silence: 'La CB a grésillé toute la nuit. Personne n’a rappelé.',
       lied: 'Quelque part, quelqu’un croit encore ce que tu as dit à la radio.',
@@ -841,7 +947,7 @@ export const fr = {
   },
   orchard: {
     title: 'Le verger',
-    when: 'Jour {n} · 7 h 10',
+    when: 'Jour {n} · {weekday} · 7 h 10',
     later: 'Plus tard.',
     place: { tree: 'le pommier', pole: 'le poteau', fence: 'la clôture' },
     key: { space: 'ESPACE', left: '←', right: '→', up: '↑', down: '↓' },
@@ -882,7 +988,7 @@ export const fr = {
       spared: {
         title: 'Un lapin',
         text: 'Tu as tapé une fois dans tes mains et il a filé dans la brume sans se retourner. Tu n’as jamais vu sa tête. Le câble est raccordé : la caméra 4 renvoie une image.',
-        cost: 'Rien perdu. Douze heures de jour devant toi.',
+        cost: 'Un quart d’heure de perdu. Le jour est devant toi.',
       },
       maimed: {
         title: 'Un bras',
@@ -901,9 +1007,9 @@ export const fr = {
       retry: 'Retourner au verger',
     },
     shed: {
-      note: 'L’un d’eux s’est fait enfermer dans la cabane cette nuit. À l’aube, tu l’as enchaîné au poteau. Il attend.',
-      go: 'Aller à la cabane',
-      retry: 'Retourner à la cabane',
+      note: 'L’un d’eux est entré dans la remise cette nuit. La porte a claqué derrière lui et le loquet est retombé. À l’aube, il ne bougeait plus, le front contre les planches. Tu lui as passé le fer à la cheville et cadenassé la chaîne au poteau. Il attend.',
+      go: 'Aller à la remise',
+      retry: 'Retourner à la remise',
     },
     radio: {
       note: 'La CB du bureau, qui n’a jamais fait que grésiller : ce matin, une voix. Quelqu’un appelle.',
@@ -912,8 +1018,8 @@ export const fr = {
     },
   },
   shed: {
-    title: 'La cabane',
-    when: 'Jour {n} · 6 h 50',
+    title: 'La remise',
+    when: 'Jour {n} · {weekday} · 6 h 50',
     later: 'Plus tard.',
     place: { bench: 'l’établi', post: 'le poteau', shelf: 'l’étagère' },
     prompt: {
@@ -978,22 +1084,22 @@ export const fr = {
       freed: {
         title: 'Sa tournée',
         text: 'Le cadenas a cédé. Il s’est levé, s’est essuyé les mains sur son tablier et il est parti vers le village, sans courir. Il avait une fournée en retard.',
-        cost: 'La cabane a pris {duration}. Chaque matin, un fagot devant le portail : +{n} planches.',
+        cost: 'La remise a pris {duration}. Chaque matin, un fagot devant le portail : +{n} planches.',
       },
       finished: {
         title: 'Le marteau',
-        text: 'Tu as regardé le mur. Un seul coup. Après, il a fallu creuser derrière la cabane. Ça a pris plus longtemps que le reste.',
-        cost: 'La cabane a pris {duration}, le trou compris.',
+        text: 'Tu as regardé le mur. Un seul coup. Après, il a fallu creuser derrière la remise. Ça a pris plus longtemps que le reste.',
+        cost: 'La remise a pris {duration}, le trou compris.',
       },
       chained: {
         title: 'La chaîne',
         text: 'Tu as refermé la porte. Derrière, il pétrit l’air, assis contre le poteau. Il sera encore là demain.',
-        cost: 'La cabane a pris {duration}. Chaque matin, {upkeep} pour lui porter de l’eau.',
+        cost: 'La remise a pris {duration}. Chaque matin, {upkeep} pour lui porter de l’eau.',
       },
       emptied: {
         title: 'Plus personne',
         text: 'Le courant a tout pris. Ce qui restait de lui est parti avant le reste. Tu as fini le travail en regardant le mur.',
-        cost: 'La cabane a pris {duration}, le trou compris.',
+        cost: 'La remise a pris {duration}, le trou compris.',
       },
     },
     paths: 'Fins vues : {n} sur {total}',
@@ -1001,7 +1107,7 @@ export const fr = {
   },
   radio: {
     title: 'La radio',
-    when: 'Jour {n} · 6 h 40',
+    when: 'Jour {n} · {weekday} · 6 h 40',
     later: 'Plus tard.',
     mhz: 'MHz',
     signal: 'Signal',
@@ -1062,7 +1168,7 @@ export const fr = {
       hours: '{duration} de jour au portail et sur la route.',
       helper: 'Il cloue avec toi toute la journée : +{duration}.',
       ally: 'Ce soir, {name} tient la porte {sector}.',
-      guest: '{name} dormira dans la cabane, fermée à clé.',
+      guest: '{name} dormira dans la remise, fermée à clé.',
       lookout: 'Cette nuit, porte par porte : sur la carte « Cette nuit ».',
       lookoutNone: 'Il a dit par où ils viendraient. La radio a tout mangé.',
       quits: 'Vous êtes quittes avec {name}.',
@@ -1087,7 +1193,7 @@ export const fr = {
       },
       camper_owes: {
         shelter: 'Tu lui as dit de venir tenir une porte. Il arrive avant la nuit, avec ses chips.',
-        shed: 'Tu lui as dit de venir, et de dormir dans la cabane, fermée à clé.',
+        shed: 'Tu lui as dit de venir, et de dormir dans la remise, fermée à clé.',
         no: 'Tu lui as dit non. Il va essayer quelqu’un d’autre.',
       },
       dealer_grudge: {
@@ -1105,7 +1211,8 @@ export const fr = {
         info: 'Tu lui as demandé seulement par où ils viendraient. Il a répondu, poliment.',
         many: 'Tu lui as dit que vous étiez nombreux. Il a eu l’air soulagé.',
       },
-      silence: 'Tu as écouté jusqu’au bout sans toucher au micro. À l’autre bout, on a attendu, puis raccroché. Tu as répondu après.',
+      silence: 'Tu as dit « Allô », puis tu as écouté jusqu’au bout sans reprendre le micro. À l’autre bout, on a attendu, puis raccroché. Tu as répondu après.',
+      unheard: 'Tu as parlé trop loin du bouton : rien n’est passé. À l’autre bout, on a attendu, puis raccroché. Tu as répondu après.',
       off: 'Un clac, et le grésillement s’est tu avec la voix. Le café était encore chaud.',
     },
     missed: 'Trop loin du bouton : ils n’ont rien entendu.',
@@ -1144,8 +1251,11 @@ export const fr = {
     swarmEarly: 'Tu coupes le moteur au milieu d’eux. Le dernier accord sonne encore quand ils se referment.',
     swarmFull: 'Le morceau est fini, le réservoir aussi. Ils sont tous venus écouter.',
     // The seventh dawn: first the quiet, then who is standing in it.
-    calm: { title: 'Le village est calme', sub: 'Septième aube.' },
-    still: { title: 'Sept heures du matin', sub: 'Le village entier est dans le jardin. Personne ne bouge.' },
+    // `when` is the day and the hour of the complaint in the registered letter (registeredLetter.complaint).
+    calm: { when: 'Dimanche. 7 h 12.', title: 'Le village est calme', sub: 'Septième aube.' },
+    still: { title: 'Sept heures douze', sub: 'Le village entier est dans le jardin. Personne ne bouge.' },
+    // La Maire, when she was not stopped on the last night: under the card above. Stopped, the calm card takes neighbor.mayor.defeated.
+    mayorStanding: 'La Maire est à son pupitre, le mégaphone levé. « Pas un mot. C’est vrai qu’on vote, aujourd’hui. »',
     solo: 'SOLO',
     last: 'DERNIER ACCORD',
   },
@@ -1158,6 +1268,39 @@ export const fr = {
     vo_moon_threshold: 'Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. Et moi… est-ce que j’ai envie de mourir ce soir ?',
     vo_epic_neighbor: 'Ça y est. Il a rallumé sa cuisine.',
     vo_epic_neighbor_relay: 'Je te reçois. De ma fenêtre, je vois ta porte arrière. Je veille.',
+    // The relay of the last night: Hugo at the instrument, from the moment it opens to whoever answers.
+    vo_relay_open: 'Le relais de la ferme du haut. Dernière nuit. Si quelqu’un écoute encore, c’est maintenant.',
+    vo_relay_how: 'Le trait plein, c’est moi. Je le cale sur les pointillés, et je bascule sur OK.',
+    vo_relay_again_1: 'Le relais. Le trait plein sur les pointillés.',
+    vo_relay_again_2: 'Encore le relais. On cale, et on bascule.',
+    vo_relay_again_3: 'Le relais. Deux curseurs, un interrupteur.',
+    vo_relay_far_1: 'Non. Ça s’éloigne.',
+    vo_relay_far_2: 'Pas par là.',
+    vo_relay_far_3: 'Là, je le perds.',
+    vo_relay_closer_1: 'Ça se rapproche.',
+    vo_relay_closer_2: 'Mieux, déjà.',
+    vo_relay_closer_3: 'Voilà. Ça vient.',
+    vo_relay_crests_1: 'Autant de crêtes. Maintenant, la phase.',
+    vo_relay_crests_2: 'Les crêtes y sont. Reste à les faire glisser.',
+    vo_relay_crests_3: 'Le compte y est. Reste la phase.',
+    vo_relay_almost_1: 'Presque. Un cran.',
+    vo_relay_almost_2: 'Encore un cran.',
+    vo_relay_almost_3: 'Elles se touchent presque.',
+    vo_relay_caught_1: 'Là. Il accroche.',
+    vo_relay_caught_2: 'Ça y est. Plus qu’à basculer.',
+    vo_relay_caught_3: 'Voilà. Elles tiennent.',
+    vo_relay_early_1: 'Pas encore.',
+    vo_relay_early_2: 'Trop tôt.',
+    vo_relay_early_3: 'Il décroche. D’abord caler.',
+    vo_relay_call_1: 'Ici le chemin du lavoir. Quelqu’un m’entend ?',
+    vo_relay_call_2: 'Chemin du lavoir. S’il y a quelqu’un, répondez.',
+    vo_relay_call_3: 'Chemin du lavoir, à qui m’entend.',
+    vo_relay_family_1: 'Des pas sur la route. Le petit, avec ses parents.',
+    vo_relay_family_2: 'Sur la route… Le petit et ses parents.',
+    vo_relay_family_3: 'Ils passent sur la route. Le petit et ses parents.',
+    vo_relay_nobody_1: 'Personne. Bon.',
+    vo_relay_nobody_2: 'Rien. On aura essayé.',
+    vo_relay_nobody_3: 'Personne. Juste le poste qui grésille.',
     vo_later: 'Bon. La maison tient. Le break démarre encore. C’est déjà ça.',
     vo_coffee_1: 'Tout va bien.',
     vo_coffee_2: 'Mais d’abord, un café.',
@@ -1239,6 +1382,21 @@ export const fr = {
     vo_house_shotgun_2: 'Putain, mais je vais tous vous exploser !',
     vo_house_shotgun_3: 'C’est chez moi, ici ! Essuyez-vous les pieds, au moins !',
     vo_inside: 'Ils sont dedans !',
+    // The shotgun's count: few left, then the last one gone.
+    vo_shells_low_1: 'Ça baisse, les cartouches.',
+    vo_shells_low_2: 'Il m’en reste plus des masses.',
+    vo_shells_low_3: 'Va falloir compter, maintenant.',
+    vo_shells_last_1: 'C’était la dernière.',
+    vo_shells_last_2: 'Plus rien dans le fusil.',
+    vo_shells_last_3: 'Vide. Plus personne ne rentre, alors.',
+    // The last few of a wave turn back: Hugo works the rule out as it happens.
+    vo_ebb_1: 'Ah. Ils repartent.',
+    vo_ebb_2: 'Ils repartent encore. Dès qu’ils sont trop peu.',
+    vo_ebb_3: 'Seuls, ils ne tiennent pas. Ils retournent chercher les autres.',
+    vo_ebb_again_1: 'Ils repartent. Ça va revenir.',
+    vo_ebb_again_2: 'C’est ça. Allez chercher les copains.',
+    vo_ebb_again_3: 'Demi-tour. Je souffle.',
+    vo_ebb_again_4: 'Ils reviendront avec les autres. Ils reviennent toujours avec les autres.',
     vo_battery: 'Plus de batterie.',
     vo_trap_broken: 'Ils m’ont cassé un piège.',
     vo_boss_mower: 'C’est… le voisin ? Il tond. À cette heure-ci.',
@@ -1272,6 +1430,18 @@ export const fr = {
     vo_orchard_cut: 'C’est fait… C’est fait.',
     vo_orchard_mended: 'Raccordé. Quatre écrans. Comme avant.',
     vo_orchard_one_arm: 'Un bras. Quatre écrans. Cinq nuits. Ça se tente.',
+    // The crossbow: at the opening at night, and over the case at the garage.
+    vo_crossbow_first: 'Le fusil, ça les appelle. Ça, non.',
+    vo_crossbow_count_1: 'Un.',
+    vo_crossbow_count_2: 'Deux.',
+    vo_crossbow_count_3: 'Trois. Plus rien.',
+    vo_crossbow_neighbour_he: 'Il a son compte. Il finit d’abord.',
+    vo_crossbow_neighbour_she: 'Elle a son compte. Elle finit d’abord.',
+    vo_crossbow_refused_breached: 'Par là, ils entrent.',
+    vo_crossbow_refused_threshold: 'Ils sont sur le seuil.',
+    vo_crossbow_refused_cub: 'Pas ce soir. Pas tant que le petit court.',
+    vo_crossbow_case_bolts: 'Trois carreaux. Juste ce qu’il manquait à l’arbalète.',
+    vo_crossbow_case_idea: 'Trois carreaux, et pas d’arbalète. Un reçu du Chef… Si elle dort encore au poste, ça me donne une idée.',
     vo_shed_arrive: 'Il est toujours là. La chaîne aussi.',
     vo_shed_see: 'Le boulanger. Il me rendait la monnaie en centimes.',
     vo_shed_tarp: 'Toi, tu restes sous ta bâche. Pour l’instant.',

@@ -1,0 +1,150 @@
+@font-face {
+  font-family:Kalam; src:url('/assets/fonts/kalam/kalam-latin-regular.woff2') format('woff2');
+  font-style:normal; font-weight:400; font-display:swap;
+}
+/* The rack covers (476,408)–(598,546) on the 1280 × 853 police plate, which the 16:9 stage crops by 66.5 px above: left 476/1280, top (408 − 66.5)/720, width 122/1280, height 138/720. */
+.police-rack {
+  position: absolute; left: 37.1875%; top: 47.43056%; width: 9.53125%; height: 19.16667%; pointer-events: none;
+  background: url('../assets/police-rack.webp') center / 100% 100% no-repeat;
+}
+/* The dusk the canvas lays over the room, cut to the shape of the picture: without it the rack would glow late in the day. */
+.police-rack::after {
+  content: ''; position: absolute; inset: 0; background: rgba(40, 30, 90, var(--veil, 0));
+  mask: url('../assets/police-rack.webp') center / 100% 100% no-repeat;
+}
+
+.seal-dialog {
+  width: min(560px, 95vw);
+  max-height: 96dvh;
+  margin: auto;
+  padding: clamp(10px, 1.8vw, 20px);
+  overflow: auto;
+  border: 1px solid #96734d;
+  background: #211d18;
+  color: var(--cream);
+  font-family: var(--hud-font);
+  box-shadow: 0 12px 52px #000b;
+}
+.seal-dialog::backdrop { background: #100d0ae6; }
+#ui > .seal-dialog { pointer-events: auto; }
+.seal-dialog h2 { margin: 0 0 10px; font: 600 clamp(21px, 3.4vh, 30px) var(--slab-font); }
+.seal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.seal-actions .btn[hidden] { display: none; }
+.seal-status { margin: 10px 0 0; font-size: 17px; line-height: 1.3; min-height: 2.6em; }
+
+/* Papers: the picture carries no word; every line is written over it. */
+.seal-paper {
+  position: relative; box-sizing: border-box; margin: 0 auto;
+  background: #ddbc83 center / 100% 100% no-repeat;
+  color: #3a2e28; box-shadow: 2px 5px 14px #130e0ace;
+  font: 400 19px/1.3 Kalam, 'Segoe Print', 'Bradley Hand', cursive;
+}
+.seal-paper p, .seal-paper li { margin: 0; }
+.seal-stamp {
+  display: inline-block; padding: 2px 6px; border: 1px solid currentColor; transform: rotate(-3deg);
+  color: #5b3550; font: 700 11px/1.3 Georgia, serif; letter-spacing: .12em; text-transform: uppercase;
+}
+.seal-blot {
+  display: inline-block; width: .8em; margin: 0 2px 0 3px; color: transparent; border-radius: 45% 55% 50% 40%;
+  background: radial-gradient(circle at 45% 50%, #1d1613 0 38%, #2a201bd9 52%, #2a201b00 72%);
+  transform: rotate(-8deg) scale(1.25, 1.1);
+}
+
+/* The pink carbon: its ruled lines start under a third of the way down; the grease sits in the lower left corner. */
+.seal-receipt { width: min(300px, 80vw); aspect-ratio: 500 / 763; padding: 13% 9% 0 11%; font-size: 18px; line-height: 1.55; color: #3b2b35; }
+.seal-receipt .seal-stamp { margin: 0 0 4px; }
+.seal-receipt .seal-printed { font: 700 15px/1.6 Georgia, serif; letter-spacing: .08em; text-transform: uppercase; color: #5b3550; }
+.crossbow-reveal > .seal-receipt {
+  position: absolute; right: 34px; top: 26px; width: 214px; padding: 30px 18px 0 24px; font-size: 15px; line-height: 1.5;
+  transform: rotate(3deg); box-shadow: 4px 9px 22px #000c;
+}
+.crossbow-reveal > .seal-receipt .seal-printed { font-size: 12px; }
+
+/* The register's page: the red margin a fifth of the way in, a ruled line every thirtieth of the height. */
+.seal-register { width: min(440px, 88vw); aspect-ratio: 640 / 808; padding: 7% 10% 0 21%; font-size: clamp(14px, 4vw, 18px); line-height: 1.6; }
+.seal-register h3 { margin: 0 0 6px; color: #5a3d2c; font: 700 22px/1.2 Georgia, serif; }
+.seal-register ol { margin: 0; padding: 0; list-style: none; }
+.seal-register li + li { margin-top: .8em; }
+.seal-register .seal-register-late { color: #24324f; }
+
+/* The rack, at the size of its retouch; the numbers are written on its four blank tags. */
+.seal-rack {
+  position: relative; width: min(400px, 86vw, calc(58dvh * 460 / 520)); aspect-ratio: 460 / 520; margin: 0 auto;
+  background: #332b22 center / 100% 100% no-repeat; container-type: inline-size;
+}
+.seal-parcel {
+  position: absolute; top: 6%; width: 14%; height: 64%; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  transform: translateX(-50%); cursor: url('../cursors/inspect.svg') 12 12, pointer;
+}
+/* Each tag's centre, measured on the retouch: (30.3%, 30.4%), (45.1%, 33.3%), (60%, 35.9%), (75.1%, 38.8%) of the close-up. */
+.seal-parcel[data-parcel="0"] { left: 30.3%; --tag: 38.7%; }
+.seal-parcel[data-parcel="1"] { left: 45.1%; --tag: 42.6%; }
+.seal-parcel[data-parcel="2"] { left: 60%; --tag: 46.7%; }
+.seal-parcel[data-parcel="3"] { left: 75.1%; --tag: 51.2%; }
+.seal-tag {
+  position: absolute; left: 50%; top: var(--tag); transform: translate(-50%, -50%) rotate(-4deg);
+  color: #2b211b; font: 700 3.6cqw/1 Kalam, 'Segoe Print', cursive; white-space: nowrap; pointer-events: none;
+}
+.seal-parcel:is(:hover, :focus-visible, [aria-pressed="true"]):not(:disabled) { box-shadow: 0 0 0 2px #ffe3a4, 0 0 14px #ffe3a466; }
+.seal-parcel:focus-visible { outline: none; }
+.seal-parcel.broken { cursor: default; }
+
+/* An opened parcel, laid along its own lean: top centre (--x, --y) and length --len in pixels of the 460 × 520 close-up. */
+.seal-open {
+  position: absolute; left: calc(var(--x) / 460 * 100%); top: calc(var(--y) / 520 * 100%);
+  width: 12.4%; height: calc(var(--len) / 520 * 100%);
+  transform: translateX(-50%) rotate(var(--lean)); transform-origin: 50% 0;
+  pointer-events: none;
+  /* Inked like the picture: a hairline of dark brown round every piece, then the shadow it casts. */
+  filter: drop-shadow(0 0 .5px #2a1a0e) drop-shadow(0 0 .5px #2a1a0e) drop-shadow(1px 3px 2px #000a);
+}
+.seal-open[hidden] { display: none; }
+.seal-open[data-open="0"] { --x: 167; --y: 38; --len: 324; --lean: 11.2deg; }
+.seal-open[data-open="1"] { --x: 237; --y: 49; --len: 331; --lean: 11.8deg; }
+.seal-open[data-open="2"] { --x: 306; --y: 62; --len: 333; --lean: 12.1deg; }
+.seal-open[data-open="3"] { --x: 375; --y: 76; --len: 336; --lean: 12.2deg; }
+.seal-open > span { position: absolute; display: block; }
+/* The end of the parcel, torn open on nothing. */
+.seal-mouth {
+  left: 2%; top: -1.5%; width: 96%; height: 8%; border-radius: 46% 46% 40% 40%;
+  background: radial-gradient(ellipse at 50% 62%, #0b0704 0 42%, #24170d 66%, #3a2715 100%);
+  box-shadow: inset 0 0 0 2px #a8804b;
+}
+/* The front of the kraft folded back down over the string: the paper's paler inside, a crease along the fold. */
+.seal-flap {
+  left: -5%; top: 4.5%; width: 110%; height: 19%;
+  background:
+    linear-gradient(#6b4b2a, #6b4b2a) top / 100% 2px no-repeat,
+    linear-gradient(100deg, #0000 30%, #fff2 46%, #0000 60%),
+    linear-gradient(64deg, #0000 47%, #6b4b2a66 48% 49%, #0000 50%),
+    linear-gradient(118deg, #0000 58%, #6b4b2a55 59% 60%, #0000 61%),
+    linear-gradient(#c58f55, #ab7a43 70%, #8a5f33);
+  clip-path: polygon(0 0, 100% 0, 97% 62%, 86% 84%, 70% 76%, 54% 96%, 38% 82%, 20% 100%, 3% 74%);
+}
+/* The wax, split in two on the cut string. */
+.seal-wax { left: 10%; top: 21%; width: 72%; height: 7%; }
+.seal-wax::before, .seal-wax::after {
+  content: ''; position: absolute; top: 0; width: 46%; height: 100%;
+}
+.seal-wax::before { background: radial-gradient(circle at 100% 50%, #6d150f 0 34%, #c2483a 37% 46%, #8a1f17 50% 74%, #5a110c 78%);
+  left: 0; border-radius: 100% 0 0 100% / 50% 0 0 50%; clip-path: polygon(0 0, 100% 0, 80% 30%, 100% 55%, 78% 78%, 100% 100%, 0 100%); transform: rotate(-24deg) translate(-6%, 8%); }
+.seal-wax::after { background: radial-gradient(circle at 0 50%, #6d150f 0 34%, #c2483a 37% 46%, #8a1f17 50% 74%, #5a110c 78%);
+  right: 0; border-radius: 0 100% 100% 0 / 0 50% 50% 0; clip-path: polygon(0 0, 22% 30%, 0 55%, 24% 78%, 0 100%, 100% 100%, 100% 0); transform: rotate(18deg) translate(8%, 26%); }
+.seal-parcel:disabled:not(.broken) { cursor: default; }
+
+.seal-spot .tag small { display: block; }
+
+/* The report at dawn, the twin of Gérard's nailed slip. */
+.chief-report { pointer-events: auto; width: fit-content; color: #f3e8ca; font-size: 15px; }
+.chief-report summary { cursor: pointer; width: fit-content; padding: 6px 10px; background: #27221ceb; border-left: 3px solid #8fa3b8; }
+.chief-report summary:focus-visible { outline: 2px solid #f2d39b; }
+.chief-report-sheet { width: 300px; aspect-ratio: 620 / 855; padding: 9% 9% 0; color: #23303d; font-size: 18px; line-height: 1.38; }
+.chief-report-sheet .seal-stamp { color: #2f4157; }
+.chief-report-sheet h3 { margin: 8px 0 8px; color: inherit; font: bold 25px/1 Georgia, serif; }
+.chief-report-sheet ul { margin: 0; padding: 0; list-style: none; }
+.chief-report-sheet li + li { margin-top: 5px; }
+.chief-report-close { margin-top: 12px !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .chief-report[open] .chief-report-sheet { transform-origin: 50% 2%; animation: chief-report-settles .35s ease-out; }
+}
+@keyframes chief-report-settles { from { transform: perspective(520px) rotateX(-8deg); } to { transform: perspective(520px) rotateX(0); } }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLOTHESLINE, CLOTHESLINE_POSTS, isStaticBlocked, terrainAt } from '../src/core/map';
-import { CUB_LEAVES_LINE, CUB_REACHES_WOOD, planCubRun, porchTraffic, CUB_CROSSING, gatePassage, PACK_CYCLE } from '../src/core/moon-pack';
+import { CHALKED_TRAIL_SECONDS, CORNERED_SECONDS, CUB_LEAVES_LINE, CUB_REACHES_WOOD, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowOpen, hollowStage, planCubRun, porchTraffic, TRAIL_SECONDS, trailSeconds } from '../src/core/moon-pack';
+import { FAMILY_FIRST_DAY, FAMILY_LAST_DAY, FAMILY_TYRES_NIGHT, familyAtGrocery, familyTyres } from '../src/core/moon-family';
 import { THRESHOLDS } from '../src/house-layout';
 import { markEpic, MOON_NIGHT, packTrail } from '../src/core/epics';
 import { newGame, startNextDay } from '../src/core/game';
@@ -10,31 +11,61 @@ import { NightSim } from '../src/core/night';
 import { serialize, deserialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
 
-describe('moonlit gate', () => {
-  it('allows the cub through only after it crosses completely', () => {
-    expect(gatePassage(3.1, 3.1)).toBe('crossing');
-    expect(gatePassage(3.1, 4.0)).toBe('crossing');
-    expect(gatePassage(3.1, 4.4)).toBe('through');
+describe('the print chalked at the shed', () => {
+  const evening: GameState = { ...newGame(54), day: MOON_NIGHT, phase: 'night' };
+  it('keeps the trail readable four seconds longer that night', () => {
+    expect(trailSeconds(evening)).toBe(TRAIL_SECONDS);
+    expect(TRAIL_SECONDS).toBe(12);
+    expect(trailSeconds(markEpic(evening, 'trail'))).toBe(CHALKED_TRAIL_SECONDS);
+    expect(CHALKED_TRAIL_SECONDS).toBe(16);
   });
-  it('leaves a second opening for a player who waits or lowers early', () => {
-    expect(gatePassage(11.1, 12.4)).toBe('through');
+  it('gives nothing for a print only looked at, and survives the save made during the day', () => {
+    const looked = markEpic(markEpic(evening, 'notes.trail', 3), 'examined.trail', 2);
+    expect(trailSeconds(looked)).toBe(TRAIL_SECONDS);
+    const chalked = deserialize(serialize(markEpic({ ...evening, phase: 'day' }, 'trail')))!;
+    expect(trailSeconds(chalked)).toBe(CHALKED_TRAIL_SECONDS);
   });
-  it('registers early, late and held-open impacts, including across a cycle', () => {
-    expect(gatePassage(2.8, 4.5)).toBe('impact');
-    expect(gatePassage(6.3, 7.0)).toBe('impact');
-    expect(gatePassage(3.1, 11.4)).toBe('impact');
-    expect(gatePassage(7.5, 7.5)).toBe('impact');
-  });
-  it('preserves a completed crossing when the next update also includes the impact', () => {
-    for (const cycle of [0, 1, 4]) {
-      const start = cycle * PACK_CYCLE;
-      expect(gatePassage(start + 5.79, start + 7.01)).toBe('impact');
-      expect(gatePassage(start + 5.79, start + 5.79 + CUB_CROSSING)).toBe('through');
-      for (const offset of [2.99, 5.80, 5.81, 7.15]) {
-        const opened = start + offset;
-        expect(gatePassage(opened, opened + CUB_CROSSING)).toBe('impact');
-      }
+});
+
+describe('the hollow oak', () => {
+  it('opens twice, and both openings close before the time is gone', () => {
+    expect(HOLLOW_OPENINGS).toHaveLength(2);
+    for (const [start, end] of HOLLOW_OPENINGS) {
+      expect(hollowOpen(start)).toBe(true);
+      expect(hollowOpen(end)).toBe(false);
+      expect(end).toBeLessThan(HOLLOW_SECONDS);
     }
+    expect(hollowOpen(0)).toBe(false);
+    expect(hollowOpen(4.5)).toBe(false);
+  });
+  it('only corners Hugo once the time is gone, then lets him run', () => {
+    expect(hollowStage(0)).toBe('standoff');
+    expect(hollowStage(HOLLOW_SECONDS - .01)).toBe('standoff');
+    expect(hollowStage(HOLLOW_SECONDS)).toBe('cornered');
+    expect(hollowStage(HOLLOW_SECONDS + CORNERED_SECONDS - .01)).toBe('cornered');
+    expect(hollowStage(HOLLOW_SECONDS + CORNERED_SECONDS)).toBe('fled');
+    expect(CORNERED_SECONDS).toBe(5);
+  });
+});
+
+describe('the family before its night', () => {
+  const day = (n: number, flags: GameState['flags'] = {}): GameState => ({ ...newGame(54), day: n, phase: 'day', flags });
+  it('is crossed at the grocery from the day it opens to the fourth day, and nowhere else', () => {
+    expect(FAMILY_FIRST_DAY).toBe(2);
+    expect(FAMILY_LAST_DAY).toBe(4);
+    expect([1, 2, 3, 4, 5, 6, 7].filter(n => familyAtGrocery(day(n), 'grocery'))).toEqual([2, 3, 4]);
+    expect(familyAtGrocery(day(3), 'post')).toBe(false);
+    expect(familyAtGrocery({ ...day(3), phase: 'night' }, 'grocery')).toBe(false);
+  });
+  it('is crossed once, and the meeting is kept by the save', () => {
+    const seen = markEpic(day(2), 'familySeen', 2);
+    expect(familyAtGrocery(seen, 'grocery')).toBe(false);
+    expect(familyAtGrocery({ ...deserialize(serialize(seen))!, day: 4 }, 'grocery')).toBe(false);
+  });
+  it('leaves its tyre tracks on one morning, before the day of the full moon', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].filter(familyTyres)).toEqual([FAMILY_TYRES_NIGHT]);
+    expect(FAMILY_TYRES_NIGHT).toBeGreaterThanOrEqual(FAMILY_LAST_DAY);
+    expect(FAMILY_TYRES_NIGHT + 1).toBeLessThan(MOON_NIGHT);
   });
 });
 
@@ -177,8 +208,8 @@ describe('the tracks at the refuge', () => {
   const report = { ...new NightSim(5, game.yard, game.seed).report(), survived: true };
   const dawn: GameState = { ...game, phase: 'morning', day: 5, lastNight: report };
   it.each([
-    ['cub', 1, 'together'], ['packExit', 1, 'digging'], ['packExit', 2, 'ditch'],
-  ] as const)('keeps %s=%i on the morning and in a reloaded day-six yard', (flag, value, trail) => {
+    ['cub', 1, 'woodland'], ['packExit', 1, 'clothesline'], ['packExit', 2, 'clothesline'],
+  ] as const)('reads %s=%i from the old gate route as one of today’s two trails, through a reload', (flag, value, trail) => {
     const result = markEpic(dawn, flag, value);
     expect(packTrail(result)).toBe(trail);
     const day = startNextDay(result);
@@ -188,7 +219,7 @@ describe('the tracks at the refuge', () => {
   });
   it('keeps only the evidence a legacy save can establish', () => {
     expect(packTrail(dawn)).toBeUndefined();
-    expect(packTrail(markEpic(dawn, 'cub'))).toBe('together');
+    expect(packTrail(markEpic(dawn, 'cub'))).toBe('woodland');
     expect(packTrail({ ...dawn, lastNight: null })).toBeUndefined();
     expect(packTrail({ ...dawn, phase: 'night' })).toBeUndefined();
   });

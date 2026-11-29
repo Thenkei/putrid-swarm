@@ -1,5 +1,8 @@
 import { epicFlag } from '../core/epics';
 import { garageModel, garageModels } from '../core/garage-ignition';
+import { caseOpened } from '../core/crossbow';
+import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
+import { parcelContent } from './seal-rack';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
@@ -38,22 +41,29 @@ function pagesFor(state: GameState): Page[] {
     else if (copied & (1 << index)) garage.push(L('Calque déjà relevé', 'Previously traced') + ' · ' + model);
   });
   if (garage.length) pages.push({ id: 'garage', title: L('Chez Gérard', 'Gérard’s garage'), notes: garage });
-  find('vhs', L('La poste', 'Post office'));
+  // The two halves of the seal, kept as they were read, so that the receipt of day 1 meets the register of day 3.
+  const seals = [];
+  if (caseOpened(state)) seals.push(L('Reçu rose, au fond de la housse', 'Pink receipt, at the bottom of the case') + ' · ' + L('Scellé n° ▒', 'Seal no. ▒') + receiptDigit(state.seed));
+  if (registerRead(state)) seals.push(L('Main courante du poste', 'Station day register') + ' · ' + L('Scellé n° ', 'Seal no. ') + registerDigit(state.seed) + '▒');
+  rackParcels(state.seed).forEach((parcel, index) => {
+    if (!parcelBroken(state, index)) return;
+    seals.push(L('Colis n° ', 'Parcel no. ') + parcel.number + ' · ' + (parcel.content === 'crossbow' ? L('L’arbalète.', 'The crossbow.') : parcelContent(parcel.content)));
+  });
+  if (seals.length) pages.push({ id: 'seals', title: L('Les scellés', 'The seals'), notes: seals });
+  find('vhs', L('La cassette', 'The tape'));
   find('trail', L('Le cabanon du tondeur', 'The mower shed'));
   const prints = state.moonPrints ?? [];
-  const pact = epicFlag(state,'moonPact');
-  const outcome = pact === 1 ? L('Au chêne creux, le petit a retrouvé ses parents. La meute a chassé les vagues suivantes.', 'At the hollow oak the cub found its parents. The pack hunted down the remaining waves.')
+  // Saves from the old gate route carry no pact: a rescued cub and a lost trail read as they do today.
+  const pact = epicFlag(state,'moonPact') || (epicFlag(state, 'cub') ? 1 : epicFlag(state, 'packExit') ? 2 : 0);
+  const outcome = pact === 1 ? L('Au chêne creux, le petit a retrouvé ses parents. Ils ont dispersé les rôdeurs et disparu dans le bois. Il restait le Chef et sa file, et tout ce qui venait derrière.', 'At the hollow oak the cub found its parents. They scattered the stragglers and vanished into the woods. The Chief and his column were still to come, and everything behind them.')
     : pact === 2 ? L('Je les ai laissés passer. La meute a gardé ses distances.', 'I let them pass. The pack kept its distance.')
-    : pact === 3 ? L('Le cri du petit s’est tu sous les racines.', 'The cub fell silent under the roots.')
-    : epicFlag(state, 'cub') ? L('La grille est retombée derrière le petit. Les adultes l’ont rejoint.', 'The gate dropped behind the cub. The adults joined it.')
-    : [undefined, L('J’ai gardé la grille fermée. Les adultes ont creusé à la lisière.', 'I kept the gate shut. The adults dug at the treeline.'),
-      L('Un choc dans la grille. Les bêtes ont filé par le fossé.', 'A blow against the gate. The animals fled along the ditch.')][epicFlag(state, 'packExit')];
+    : pact === 3 ? L('Le cri du petit s’est tu sous les racines.', 'The cub fell silent under the roots.') : undefined;
   if (prints.length || outcome) {
     const notes = [];
     if (prints.length) notes.push(L('Même pointe claire au bout de la queue. Je reconnaîtrais ce petit jusque dans le noir.', 'Same pale tip on the tail. I’d know that cub even in the dark.'));
     if (outcome) notes.push(outcome);
     const cameras = cameraNames();
-    pages.push({ id: 'moon', title: L('La pleine lune', 'Full moon'), notes, pictures: prints.map(p => ({ url: p.image, caption: p.camera === 1 && epicFlag(state,'found.cubLine') ? L('L’étendoir','The clothesline') : p.camera === 2 && pact === 1 ? L('Le chêne creux','The hollow oak') : p.camera === 2 && epicFlag(state, 'found.cubWinch') && epicFlag(state, 'cub') ? L('Au coude de la haie', 'At the bend') : cameras[p.camera]! })) });
+    pages.push({ id: 'moon', title: L('La pleine lune', 'Full moon'), notes, pictures: prints.map(p => ({ url: p.image, caption: p.camera === 1 && epicFlag(state,'found.cubLine') ? L('L’étendoir','The clothesline') : p.camera === 2 && pact === 1 ? L('Le chêne creux','The hollow oak') : cameras[p.camera]! })) });
   }
   find('photo', L('La fenêtre', 'The window'));
   const chapters = { orchard: L('Au verger', 'In the orchard'), shed: L('Au poteau', 'At the post'), radio: L('À la radio', 'On the radio'), finale: L('Les amplis', 'The amps') };

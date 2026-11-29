@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { epicFlag, markEpic, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS, unloadMoped } from '../src/core/epics';
+import { epicFlag, markEpic, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS, mopedPath, unloadMoped } from '../src/core/epics';
 import { THRESHOLDS } from '../src/house-layout';
 import { mopedDoorOpen, mopedStruckPose } from '../src/render/moped';
 import { ENTRIES, LANES } from '../src/core/map';
@@ -101,7 +101,8 @@ describe('daily epics', () => {
     const state = newGame(11);
     const sim = new NightSim(3, state.yard, state.seed);
     expect(sim.mopedTargets('portail')).toBe(0);
-    while (sim.time < 45 && (sim.awayFromDesk || sim.mopedTargets('portail') < 3)) sim.step(1 / 60);
+    // The gate's first group of the night comes with the second wave.
+    while (sim.time < 120 && (sim.awayFromDesk || sim.mopedTargets('portail') < 3)) sim.step(1 / 60);
     expect(sim.mopedTargets('portail')).toBeGreaterThanOrEqual(3);
     expect(sim.launchMoped('portail')).toBe(true);
     for (let i = 0; i < 160; i++) sim.step(1 / 60);
@@ -118,6 +119,43 @@ describe('daily epics', () => {
     expect(sim.drainEvents().some(e => e.type === 'moped_blade_contact')).toBe(false);
   });
 
+  it('draws the infected of the targeted sector onto the moped line from its release to its blast', () => {
+    const [from, end] = mopedPath('portail');
+    const offLine = (e: { x: number; y: number }) =>
+      Math.abs((end.x - from.x) * (e.y - from.y) - (end.y - from.y) * (e.x - from.x)) / Math.hypot(end.x - from.x, end.y - from.y);
+    const night = (launch: boolean) => {
+      const s = newGame(3);
+      const sim = new NightSim(3, { ...s.yard, devices: [] }, s.seed);
+      while (!sim.enemies.length) sim.step(1/60);
+      const template = sim.enemies[0]!;
+      const at = (id: number, x: number, y: number, extra: object = {}) => ({ ...template, id, hp: 999, x, y, trampled: new Set<number>(), ...extra });
+      // Two walkers beside the gate lane, a boss among them, one in the orchard, and one held still on the line.
+      const drawn = at(-1, 14.5, 18.5);
+      const boss = at(-2, 6.5, 18.5, { def: { ...template.def, boss: true } });
+      const elsewhere = at(-3, 3.5, 11.5, { target: 'verger' });
+      const onLine = at(-4, (from.x + end.x) / 2, (from.y + end.y) / 2, { stunnedFor: 20 });
+      sim.enemies.splice(0, sim.enemies.length, drawn, boss, elsewhere, onLine);
+      if (launch) expect(sim.launchMoped('portail')).toBe(true);
+      for (let i = 0; i < 60; i++) sim.step(1/60);
+      return { sim, drawn, boss, elsewhere, onLine };
+    };
+    const quiet = night(false), ride = night(true);
+    // Left alone it walks up its own route, parallel to the lane; the engine turns it across.
+    expect(offLine(quiet.drawn)).toBeGreaterThan(3.9);
+    expect(offLine(ride.drawn)).toBeLessThan(3.6);
+    expect(Math.abs(ride.drawn.y - 18.5)).toBeLessThan(Math.abs(quiet.drawn.y - 18.5));
+    // The same deaf ears as for the horn, and no pull outside the targeted sector.
+    expect([ride.boss.x, ride.boss.y]).toEqual([quiet.boss.x, quiet.boss.y]);
+    expect([ride.elsewhere.x, ride.elsewhere.y]).toEqual([quiet.elsewhere.x, quiet.elsewhere.y]);
+    for (let i = 0; i < Math.ceil(impactSeconds * 60) - 58; i++) ride.sim.step(1/60);
+    expect(ride.sim.mopedRide!.blastAt).not.toBeNull();
+    // Blades and blast hit as hard as before.
+    expect(ride.onLine.hp).toBe(999 - 95 - 190);
+    // Once it has blown, the noise is over: the walker goes back to its door.
+    const y = ride.drawn.y;
+    for (let i = 0; i < 60; i++) ride.sim.step(1/60);
+    expect(y - ride.drawn.y).toBeGreaterThan(0.5);
+  });
   it('lets the moped reach the hedge and show its impact when launched just before dawn', () => {
     const state = newGame(3);
     const sim = new NightSim(3, state.yard, state.seed);

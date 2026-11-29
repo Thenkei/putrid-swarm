@@ -2,12 +2,17 @@ import { discover } from './scene-evidence';
 import { audio } from '../engine/audio';
 import type { App } from '../engine/app';
 import { epicFlag, markEpic } from '../core/epics';
+import { garageDrawerOpen, openGarageDrawer } from '../core/garage-drawer';
 import { forceGarageKey, garageModel, garageModels, hasTimeForGarageKey, keyForGarageModel, tryGarageKey } from '../core/garage-ignition';
 import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
+import closedDrawerArt from '../assets/garage-drawer-closed.webp';
 import './garage-keys.css';
+
+// The plate is painted with the drawer open: its shut front is fetched with the scene, before the garage is ever shown.
+if (typeof Image !== 'undefined') new Image().src = closedDrawerArt;
 
 // Positions of the cuts along each blade. The rubbing and the corresponding key
 // share the same outline so the player can solve the puzzle by sight.
@@ -36,12 +41,19 @@ function mopedProp(seed: number, inspect?: () => void) {
   return el('div', { class: 'garage-moped-occlusion' }, [bike]);
 }
 
-export function parkedGarageMoped(app: App, inspect: () => void) {
-  const caption = el('span', { class: 'garage-moped-memory', text: S().voice.vo_moped_discovery });
-  if (!epicFlag(app.state!, 'garageNoticed')) void audio.prepareSample('vo_moped_discovery');
+export function parkedGarageMoped(app: App, inspect: () => void,
+  /** Gérard is at his bench: the moped is looked at and left alone, and Hugo keeps his idea for later. */
+  watched = false) {
+  const caption = el('span', { class: 'garage-moped-memory',
+    text: watched ? L('Pas sous son nez.', 'Not under his nose.') : S().voice.vo_moped_discovery });
+  if (!watched && !epicFlag(app.state!, 'garageNoticed')) void audio.prepareSample('vo_moped_discovery');
   caption.id = 'garage-moped-memory';
   caption.hidden = true;
   const prop = mopedProp(app.state!.seed, () => {
+    if (watched) {
+      showCaption(true);
+      return;
+    }
     if (epicFlag(app.state!, 'garageNoticed')) {
       showCaption(false);
       inspect();
@@ -55,6 +67,7 @@ export function parkedGarageMoped(app: App, inspect: () => void) {
     });
   });
   const bike = prop.querySelector('button')!;
+  if (watched) caption.setAttribute('role', 'status');
   bike.setAttribute('aria-controls', caption.id);
   function showCaption(open: boolean) {
     caption.hidden = !open;
@@ -65,20 +78,47 @@ export function parkedGarageMoped(app: App, inspect: () => void) {
   return el('div', { class: 'garage-moped-prop' }, [prop, caption]);
 }
 
-export function garageFinds(seed: number, held: number, inspect: (place: GarageFind) => void) {
-  const buttons = (['notebook', 'pocket', 'cart'] as const).map(place => {
-    const label = place === 'notebook' ? L('Tiroir entrouvert de l’établi', 'Open workbench drawer')
+/** The drawer pushed shut, laid over the open one of the plate. `veil` is the dusk the canvas has drawn over the room. */
+export function closedGarageDrawer(veil = 0) {
+  const drawer = el('span', { class: 'garage-drawer-closed' });
+  if (veil > 0) drawer.style.setProperty('--veil', veil.toFixed(3));
+  return drawer;
+}
+
+/** Pulls the shut drawer open, and hands the focus to the notebook it shows. */
+export function pullGarageDrawer(app: App, refresh: () => void) {
+  const next = openGarageDrawer(app.state!);
+  if (next === app.state) return;
+  app.state = next;
+  app.save();
+  refresh();
+  audio.play('bolt_slide', .3, .8);
+  app.ui.querySelector<HTMLButtonElement>('.garage-key-spot[data-place="notebook"]')?.focus();
+  app.toast(L('Tu tires le tiroir de l’établi. Un carnet, posé sur les clés plates.', 'You pull the bench drawer open. A notebook, lying on the spanners.'));
+}
+
+export function garageFinds(seed: number, held: number, inspect: (place: GarageFind) => void,
+  /** A shut drawer hides the notebook: it is pulled open first, when there is nobody at the bench to see it done. */
+  drawer: { readonly shut: boolean; readonly pull?: (() => void) | undefined } = { shut: false }) {
+  const pull = drawer.pull;
+  if (drawer.shut && pull) void audio.prepareSample('bolt_slide');
+  const inDrawer = !drawer.shut ? ['notebook'] as const : pull ? ['drawer'] as const : [];
+  const buttons = ([...inDrawer, 'pocket', 'cart'] as const).map(place => {
+    const label = place === 'drawer' ? L('Tiroir de l’établi', 'Workbench drawer')
+      : place === 'notebook' ? L('Tiroir entrouvert de l’établi', 'Open workbench drawer')
       : place === 'pocket' ? L('Poche du bleu de travail', 'Coverall pocket') : L('Flanc de la servante', 'Side of the tool chest');
-    const button = el('button', { class: 'garage-key-spot', data: { place }, onClick: () => inspect(place) });
-    if (place !== 'notebook') button.append(garageRing(seed, place, held));
+    const button = el('button', { class: 'garage-key-spot', data: { place }, onClick: () => place === 'drawer' ? pull?.() : inspect(place) });
+    if (place === 'pocket' || place === 'cart') button.append(garageRing(seed, place, held));
     button.setAttribute('aria-label', label);
     return button;
   });
   return el('div', { class: 'garage-finds' }, buttons);
 }
 
-export function garageView(plate: string | null | undefined, seed: number) {
-  const scene = el('div', { class: 'garage-key-scene' }, [mopedProp(seed)]);
+export function garageView(plate: string | null | undefined, seed: number,
+  /** The room as it stands: the first frames of a lean-in must not show an open drawer over a shut one. */
+  drawerShut = false) {
+  const scene = el('div', { class: 'garage-key-scene' }, [drawerShut ? closedGarageDrawer() : null, mopedProp(seed)]);
   if (plate) scene.style.backgroundImage = 'url("' + plate + '")';
   return scene;
 }
@@ -167,7 +207,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
   status.setAttribute('role', 'status');
   const detail = el('div', { class: 'garage-key-detail', data: { view: place } });
   // This view only supplies the first frames of the lean-in. The playable garage stays underneath the dialog.
-  const approach = garageView(plate, seed);
+  const approach = garageView(plate, seed, !garageDrawerOpen(state));
   approach.setAttribute('aria-hidden', 'true');
   const frame = el('div', { class: 'garage-key-frame' }, [approach, detail]);
   const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });

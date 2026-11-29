@@ -194,6 +194,16 @@ function priceFor(rival: RivalId, lot: Cost, standing: Standing): Cost {
   return { [wanted]: pieces };
 }
 
+/**
+ * Who is not on the road today, whatever the dice say: handed in by the campaign from the morning's call
+ * (`offRoad` in core/radio.ts), since the radio already builds on this module and not the other way round.
+ */
+export interface Away {
+  readonly rivals: readonly RivalId[];
+  readonly groups: readonly GroupId[];
+}
+export const NOBODY_AWAY: Away = { rivals: [], groups: [] };
+
 export interface Meeting<E extends Encounter> {
   readonly encounter: E;
   readonly flags: GameState['flags'];
@@ -203,7 +213,7 @@ export interface Meeting<E extends Encounter> {
  * Decides whether someone is already there when the break pulls up, and who claims what.
  * Rivals keep to places with nobody left to mind them: a neighbour still at home is encounter enough.
  */
-export function rollDispute(state: GameState, location: LocationDef, neighborAtHome: boolean, rng: Rng): Meeting<Dispute> | null {
+export function rollDispute(state: GameState, location: LocationDef, neighborAtHome: boolean, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Dispute> | null {
   const { day, flags } = state;
   if (neighborAtHome) return null;
   if (state.totals.searches < ENCOUNTER.searchesBeforeFirst) return null;
@@ -216,7 +226,7 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
     && !hasViceLeftovers(state, location.id, index) && expectedWorth(spot) > 0);
   if (open.length === 0) return null;
 
-  const candidates = RIVAL_IDS.filter((id) => RIVALS[id].fromDay <= day && !flags[flagToday('rival', id, day)]);
+  const candidates = RIVAL_IDS.filter((id) => RIVALS[id].fromDay <= day && !flags[flagToday('rival', id, day)] && !away.rivals.includes(id));
   if (candidates.length === 0) return null;
 
   // The first one is certain, and is the dealer: she is the one who offers every way out.
@@ -268,7 +278,7 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
 }
 
 /** Decides whether a group bars the road as the break leaves with what it loaded. */
-export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
+export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Ambush> | null {
   const { day, flags, outing } = state;
   if (!outing || outing.major) return null;
   if (day < ENCOUNTER.ambushFromDay) return null;
@@ -277,7 +287,7 @@ export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
   if ((flags[majorsKey(day)] ?? 0) >= ENCOUNTER.majorsPerDay) return null;
   if (flags[`ambush:${day}`]) return null;
 
-  const candidates = GROUP_IDS.filter((id) => GROUPS[id].fromDay <= day);
+  const candidates = GROUP_IDS.filter((id) => GROUPS[id].fromDay <= day && !away.groups.includes(id));
   if (candidates.length === 0) return null;
   const first = !flags['ambushes'];
   if (!first && !rng.chance(ENCOUNTER.ambushChance)) return null;
@@ -286,7 +296,8 @@ export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
   const def = GROUPS[group];
 
   const known = acquaintance(state, def.member);
-  const member = known.met > 0 ? def.member : null;
+  // Someone who is at the refuge today cannot be standing with them.
+  const member = known.met > 0 && !away.rivals.includes(def.member) ? def.member : null;
   const asked = Math.min(ENCOUNTER.tollMax, Math.max(ENCOUNTER.tollMin, Math.ceil(load * ENCOUNTER.tollShare - EPS)));
   // Someone in the group remembers being pushed around.
   const toll = Math.min(load, asked + (member && known.standing === 'grudge' ? 1 : 0));

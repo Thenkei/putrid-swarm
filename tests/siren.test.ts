@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { LOCATIONS } from '../src/core/data/locations';
-import { planForNight, SIREN_SECTORS, sirenPackFor } from '../src/core/data/waves';
+import { NIGHT_LEAD_IN, planForNight, SIREN_SECTORS, sirenPackFor } from '../src/core/data/waves';
 import { arriveHome, leaveLocation, newGame, searchSpot, travelTo } from '../src/core/game';
 import { NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
@@ -46,6 +46,7 @@ it('moves the forecasted pack only and feeds the selected side to the night simu
 
   const { yard, seed } = newGame(12);
   const sim = new NightSim(4, yard, seed, null, null, null, 'verger');
-  for (let i = 0; i < 360; i++) sim.step(1 / 60);
+  // The first wave's first pack, which the siren moved, once the quiet at dusk is over.
+  for (let i = 0; i < 60 * (NIGHT_LEAD_IN + 1); i++) sim.step(1 / 60);
   expect(sim.drainEvents().find(event => event.type === 'spawn')).toEqual({ type: 'spawn', enemy: 'shambler', sector: 'verger' });
 });

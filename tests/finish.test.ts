@@ -48,15 +48,18 @@ describe('graded searches', () => {
   const garage = visit(newGame(21), 'garage');
   const locker = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'locker');
   const range = LOCATIONS.garage.spots[locker]!.loot;
+  // Gérard's locker holds a box of shells beside his offcuts: graded like the rest, into the boot beside it.
+  const shells = LOCATIONS.garage.spots[locker]!.shells!;
 
   it('loads the ends of each range into the boot and moves the campaign RNG the same way', () => {
     const attempt = unwrap(prepareSearch(garage, locker));
     const top = attempt.graded('clean');
     const bottom = attempt.graded('rough');
-    expect(top.loot).toEqual({ scrap: range.scrap![1], wire: range.wire![1] });
-    expect(bottom.loot).toEqual({ scrap: range.scrap![0], wire: range.wire![0] });
+    expect(top.loot).toEqual({ scrap: range.scrap![1] });
+    expect(bottom.loot).toEqual({ scrap: range.scrap![0] });
+    expect([top.shells, bottom.shells]).toEqual([shells[1], shells[0]]);
     expect(top.state.outing!.trunk.scrap).toBe(garage.outing!.trunk.scrap + range.scrap![1]);
-    expect(bottom.state.outing!.trunk.wire).toBe(garage.outing!.trunk.wire + range.wire![0]);
+    expect(bottom.state.outing!.shells).toBe(shells[0]);
     for (const finish of FINISHES) expect(attempt.graded(finish).state.rng).toBe(attempt.success.state.rng);
   });
 

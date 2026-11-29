@@ -1,0 +1,15 @@
+{
+  "id": "relay_spring_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A heavy toggle switch on an old metal radio set is pushed up but not far enough and snaps back down: a short scrape, a dull metal clack and a tiny twang of its return spring. Very close, dry, under half a second. No hum, no voice, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:09:52.852Z",
+  "bytes": 10492,
+  "sha256": "118096c1a091aa5b80acd6a25e61b3053ee630764c37534f0ee098736de14e6e"
+}

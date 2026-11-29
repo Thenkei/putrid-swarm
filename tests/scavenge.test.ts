@@ -6,7 +6,7 @@ import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../s
 import { probeCost, Rummage, RUMMAGE, type LoudCost, type RummageShape, type TakeResult } from '../src/core/rummage';
 import { circuitTiles, scaleWeights, spotRng, traceCircuit, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
 import { LAST_NIGHT } from '../src/core/data/waves';
-import { hasCrossbow } from '../src/core/crossbow';
+import { caseOpened } from '../src/core/crossbow';
 import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations';
 import { GATE_WINDOW, gateResult } from '../src/core/fairground';
 import { newGame, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game';
@@ -26,11 +26,11 @@ it('grants the garage crossbow once, only on a successful search, and keeps it a
   const index = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'crossbow');
   const attempt = prepareSearch(garage, index);
   if (!attempt.ok) throw new Error('The canvas case is searchable');
-  expect(hasCrossbow(garage)).toBe(false);
-  expect(hasCrossbow(attempt.value.failure)).toBe(false);
+  expect(caseOpened(garage)).toBe(false);
+  expect(caseOpened(attempt.value.failure)).toBe(false);
   expect(attempt.value.success.loot).toEqual({});
   const loaded = deserialize(serialize(attempt.value.success.state))!;
-  expect(hasCrossbow(loaded)).toBe(true);
+  expect(caseOpened(loaded)).toBe(true);
   expect(prepareSearch(loaded, index)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
 });
 

@@ -248,7 +248,8 @@ describe('the desk operator', () => {
   it('costs a one-armed run house it would have kept with two, and still sees it through', () => {
     let two = 0;
     let one = 0;
-    for (const n of [5, 7]) {
+    // Every night after the orchard, where the one hand pays for each change of row.
+    for (const n of [3, 4, 5, 6, 7]) {
       for (const seed of [11, 22, 33]) {
         const a = night(n, 2, seed);
         const b = night(n, 1, seed);

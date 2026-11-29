@@ -54,6 +54,39 @@
 .relay-carrier-meter::before { content:""; display:block; width:100%; height:100%; transform-origin:left;
   clip-path:inset(0 calc((1 - var(--strength)) * 100%) 0 0);
   background:repeating-linear-gradient(90deg,transparent 0 2px,#9cc4a0 2px 6px); opacity:.84; }
+/* The toggle painted on the set, made to work (relay-switch.ts draws it over its own patch of the painting: x 1344, y 372, 120 × 196 of 1600 × 734). */
+#ui .relay-rack .relay-switch {
+  position:absolute; left:84%; top:50.68%; width:7.5%; height:26.7%; min-height:0; margin:0; padding:0;
+  border:0; border-radius:6px; background:transparent; box-shadow:none; cursor:ns-resize; touch-action:none; z-index:2;
+}
+#ui .relay-rack .relay-switch canvas { display:block; width:100%; height:100%; }
+#ui .relay-rack .relay-switch-tape {
+  position:absolute; right:50%; top:37%; transform:rotate(-3deg); pointer-events:none;
+  font-family:"Consolas",monospace; font-weight:bold; font-size:clamp(11px,1.15vw,16px); line-height:1.06; color:#22251d;
+  padding:2px 4px; background:#c1b390; box-shadow:1px 1px 2px #181c17;
+}
+#ui .relay-rack .relay-switch[aria-checked=true] .relay-switch-tape { background:#b9d9b0; }
+#ui .relay-rack .relay-switch:focus-visible { outline:2px solid #ffe2a3; outline-offset:1px; }
+#ui .relay-rack .relay-switch[aria-checked=true] { cursor:default; }
+/* The control the hand is wanted on next breathes: a slider's knob, then the switch. */
+@keyframes relay-want { 0%,100% { box-shadow:0 0 0 0 #ffe2a300, inset 0 0 0 1px #ffe2a333; } 50% { box-shadow:0 0 14px 3px #ffe2a3aa, inset 0 0 0 2px #ffe2a3cc; } }
+@keyframes relay-want-thumb { 0%,100% { filter:none; } 50% { filter:drop-shadow(0 0 6px #ffe2a3) brightness(1.25); } }
+#ui .relay-rack .relay-switch[data-want=true] { animation:relay-want 1.3s ease-in-out infinite; }
+#ui .relay-rack[data-want=frequency] label:first-of-type input::-webkit-slider-thumb,
+#ui .relay-rack[data-want=phase] label:last-of-type input::-webkit-slider-thumb { animation:relay-want-thumb 1.3s ease-in-out infinite; }
+#ui .relay-rack[data-want=frequency] label:first-of-type span,
+#ui .relay-rack[data-want=phase] label:last-of-type span { outline:2px solid #ffe2a3aa; }
+/* The two traces are named on the glass: the farm's dotted, the set's solid. */
+#ui .relay-rack .last-watch-legend span { white-space:nowrap; }
+/* On: the meter fills and brightens as the carrier is caught. */
+#ui .relay-rack[data-on=true] .relay-carrier-meter::before { transition:clip-path .9s ease-out; }
+#ui .relay-rack .relay-carrier-meter[data-caught=true]::before { opacity:1; filter:drop-shadow(0 0 4px #9cf0b4); background:repeating-linear-gradient(90deg,transparent 0 2px,#b8f5c4 2px 6px); }
+#ui .relay-rack[data-on=true] .last-watch-state::before { background:#7dff8e; box-shadow:0 0 9px #57d877; }
+@media (prefers-reduced-motion: reduce) {
+  #ui .relay-rack .relay-switch[data-want=true] { animation:none; box-shadow:0 0 0 2px #ffe2a3cc; }
+  #ui .relay-rack[data-want] input::-webkit-slider-thumb { animation:none !important; }
+  #ui .relay-rack[data-on=true] .relay-carrier-meter::before { transition:none; }
+}
 @media (pointer:coarse) and (orientation:landscape) {
   #ui .relay-rack input { position:absolute; height:44px; top:50%; transform:translateY(-50%); }
 }
@@ -73,4 +106,6 @@
   #ui .relay-rack label span, #ui .relay-rack output { bottom:12px; }
   #ui .relay-rack input { height:44px; position:absolute; top:-22px; }
   #ui .relay-carrier-meter { left:20%; width:52%; top:51.4%; height:1.8%; }
+  #ui .relay-rack .relay-switch { left:auto; right:2%; top:68%; width:13%; height:auto; aspect-ratio:120 / 196; }
+  #ui .relay-rack label { width:72%; }
 }

@@ -18,6 +18,8 @@ import { SECTOR_IDS } from './types';
 export const SHED = {
   /** He is found the morning after this night. */
   night: 4,
+  /** That night, past its middle, the shed door bangs once on the barn camera: the only sign before the morning. */
+  doorSign: { sector: 'grange' as SectorId, at: 0.6 },
 
   /** From the shed door to the post. */
   walkInSeconds: 2.6,
@@ -61,7 +63,7 @@ export const SHED = {
   /** The current through the chain: fast, with no ceiling, and paid for with what is left of him. */
   shockRate: 0.55,
   shockWear: 0.22,
-  /** Wear per second spent above `breaking`. */
+  /** Wear per second spent above `breaking`, for a man the current has gone through: flour alone never uses him up. */
   breakWear: 0.6,
 
   /** The first time he is there, he says something nobody asked for. */
@@ -110,6 +112,20 @@ export function shedDawn(state: Pick<GameState, 'day' | 'shed'>): { hours: numbe
   if (state.shed === 'freed') return { hours: 0, gift: SHED.delivery };
   return { hours: 0, gift: {} };
 }
+
+/** The picture a later morning opens on: his bundle at the gate, or the bowl he pushes back. Every morning, not only the first. */
+export function shedVisit(state: Pick<GameState, 'day' | 'shed'>): 'bundle' | 'bowl' | null {
+  if (state.day <= SHED.night + 1) return null;
+  return state.shed === 'freed' ? 'bundle' : state.shed === 'chained' ? 'bowl' : null;
+}
+
+/** Whether tonight is the night the shed door bangs, and on which camera at what share of the night. */
+export const shedDoorSign = (state: Pick<GameState, 'day' | 'shed'>): { readonly sector: SectorId; readonly at: number } | null =>
+  state.day === SHED.night && state.shed === 'quiet' ? SHED.doorSign : null;
+
+/** True on the one step that takes the night across the sign. `before` and `now` are the night's progress, 0 at dusk, 1 at dawn. */
+export const shedDoorBangs = (sign: { readonly at: number } | null, before: number, now: number): boolean =>
+  sign !== null && before < sign.at && now >= sign.at;
 
 /** What he said that is still worth something today, if anything. */
 export type Briefing = { readonly kind: 'tonight'; readonly sectors: readonly SectorCount[] } | { readonly kind: 'chief'; readonly chief: ChiefNotes };
@@ -459,7 +475,8 @@ function playing(shed: Shed, held: Held, dt: number): Turn {
     presence = clamp01(presence + SHED.shockRate * dt);
     remnant -= SHED.shockWear * dt;
   } else presence = clamp01(presence - pullOf(shed) * dt);
-  if (presence > SHED.breaking) remnant -= SHED.breakWear * dt;
+  // Only the current breaks him: the ending it leads to says so, and its bar is on screen from the first shock.
+  if (presence > SHED.breaking && (shed.hurt || now === 'current')) remnant -= SHED.breakWear * dt;
   remnant = Math.max(0, remnant);
   next = { ...next, presence, remnant };
   if (now === 'silence') next = { ...next, trail: step(next, 'sat') };

@@ -1,0 +1,15 @@
+{
+  "id": "shotgun_dry_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A pump-action shotgun dry-fired on an empty chamber inside a wooden house: one sharp metallic trigger click, then the slide racked back and forward on nothing, a hollow empty clack. Close and dry. No gunshot, no voices, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:33:05.430Z",
+  "bytes": 20105,
+  "sha256": "ecb2cd59e1364e00cd7a60ddfefa6cde3ab4b288e5372ea9b3f70a71ea5eecad"
+}

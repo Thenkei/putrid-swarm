@@ -2,19 +2,35 @@
 //   pnpm balance             every night against every reference tier
 //   pnpm balance --arm       two arms against one, night by night, each with the yard its daylight pays for
 //   pnpm balance --radio     the last night with nobody, a door held by someone from the radio, and one held by someone bitten
+//   pnpm balance --relay     the last night with what answers the relay: nobody, the neighbour's lamp, the family at the gate, the whistle
+//   pnpm balance --bolt      nights 4 to 7 with no crossbow, one bolt in an ordinary infected, one bolt in the neighbour, and two,
+//                            each picked on the camera and taken in a trip of its own
+//                            (`--tier N` plays a reference yard instead of the one each night's daylight pays for)
+//   pnpm balance --shells    the week chained, the shotgun's shells carried from night to night: used each night and left at
+//                            each dawn, for the yards daylight pays for and the reference tiers, without finds and with a route
+//                            that goes for them
 import { ONE_HAND } from '../src/core/data/desk';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { newGame } from '../src/core/game';
-import { NightSim, type OneHand } from '../src/core/night';
+import { LAST_WATCH, type RelayWatch } from '../src/core/last-watch';
+import { BOLT_STOP_SECONDS, NEIGHBOUR_BOLTS, NightSim, takesBolt, type OneHand } from '../src/core/night';
+import { sortieRefusal } from '../src/core/crossbow-night';
+import { Trip } from '../src/core/crossbow-pick';
+import { bossOfNight } from '../src/core/game';
+import { sectorOf } from '../src/core/map';
 import { ORCHARD } from '../src/core/orchard';
 import { RADIO, type Ally } from '../src/core/radio';
-import type { YardState } from '../src/core/types';
+import { SHELLS } from '../src/core/shells';
+import { SECTOR_IDS, type YardState } from '../src/core/types';
 import { UPKEEP_HOURS, daylightOfDays, layout, layoutCost, operate, operateDesk, tierOf, yardBy, type Tier } from '../tests/operator';
 
 const MAX_TICKS = 60 * 900;
 
 if (process.argv.includes('--arm')) armSweep();
 else if (process.argv.includes('--radio')) radioSweep();
+else if (process.argv.includes('--relay')) relaySweep();
+else if (process.argv.includes('--bolt')) boltSweep();
+else if (process.argv.includes('--shells')) shellSweep();
 else tierSweep();
 
 function tierSweep(): void {
@@ -118,5 +134,251 @@ function radioSweep(): void {
     const yard = (seed: number) => yardBy(newGame(seed), days, LAST_NIGHT).state.yard;
     const hand = arms === 1 ? ONE_HAND : null;
     console.log(`  ${arms}  | ${cell(play(LAST_NIGHT, yard, hand, seeds))}| ${cell(play(LAST_NIGHT, yard, hand, seeds, held))}| ${cell(play(LAST_NIGHT, yard, hand, seeds, turned))}`);
+  }
+}
+
+/** What the last night's relay and the Chief's whistle are worth, one at a time and together. */
+interface RelayCase {
+  readonly name: string;
+  readonly watch: RelayWatch | null;
+  readonly whistle: boolean;
+  /** The reward the relay gave before anyone watched a door. */
+  readonly energy?: number;
+}
+
+function playRelay(yard: (seed: number) => YardState, desk: boolean, seeds: readonly number[], relay: RelayCase): Outcome {
+  let wins = 0;
+  let house = 0;
+  let worst = Infinity;
+  for (const seed of seeds) {
+    const sim = new NightSim(LAST_NIGHT, yard(seed), seed);
+    let answered = false;
+    for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
+      if (!answered && sim.progress() >= LAST_WATCH.opensAt) {
+        answered = true;
+        if (relay.watch) sim.keepWatch(relay.watch);
+        if (relay.energy) sim.energy = Math.min(100, sim.energy + relay.energy);
+      }
+      // Blown the way a player would: in the last assault, once enough of them are at the doors, or before it is too late to use.
+      if (relay.whistle && answered && sim.whistledAt === null &&
+        (SECTOR_IDS.reduce((n, sector) => n + sim.threat(sector).atDoor, 0) >= 5 || sim.progress() >= 0.9)) sim.blowWhistle();
+      if (desk) operateDesk(sim);
+      else operate(sim);
+      sim.step(1 / 60);
+    }
+    if (sim.outcome === 'survived') wins++;
+    house += Math.round(sim.houseHp);
+    worst = Math.min(worst, Math.round(sim.houseHp));
+  }
+  return { wins, house: Math.round(house / seeds.length), worst };
+}
+
+function relaySweep(): void {
+  const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
+  const cases: RelayCase[] = [
+    { name: 'nobody', watch: null, whistle: false },
+    { name: '+12 energy (before)', watch: null, whistle: false, energy: 12 },
+    { name: 'neighbour', watch: { back: true, gate: false }, whistle: false },
+    { name: 'family', watch: { back: false, gate: true }, whistle: false },
+    { name: 'whistle', watch: null, whistle: true },
+    { name: 'all three', watch: { back: true, gate: true }, whistle: true },
+  ];
+  const cell = (r: Outcome) => `${r.wins}/${seeds.length} ⌂${String(r.house).padStart(3)} ≥${String(r.worst).padStart(3)}`.padEnd(20);
+  console.log(`night ${LAST_NIGHT}, relay at ${LAST_WATCH.opensAt * 100} % of the night · lamp ${LAST_WATCH.lamp.radius} cells, blows ×${LAST_WATCH.lamp.blows} · passage ${LAST_WATCH.passage.seconds} s · whistle ${LAST_WATCH.whistle.seconds} s · ${seeds.length} seeds`);
+  console.log('yard        | ' + cases.map((c) => c.name.padEnd(20)).join('| '));
+  for (const tier of [1, 2, 3, 4] as Tier[]) {
+    console.log(`tier ${tier}      | ` + cases.map((c) => cell(playRelay((seed) => layout(newGame(seed), tier).yard, false, seeds, c))).join('| '));
+  }
+  const days = daylightOfDays(2, LAST_NIGHT);
+  console.log('own daylight| ' + cases.map((c) => cell(playRelay((seed) => yardBy(newGame(seed), days, LAST_NIGHT).state.yard, true, seeds, c))).join('| '));
+}
+
+/** What one night with the crossbow came to, over the seeds. */
+interface BoltOutcome extends Outcome {
+  /** Seeds where Hugo put every bolt he went out to put. */
+  readonly shot: number;
+  /** Seeds where the neighbour fell to the bolts. */
+  readonly felled: number;
+  /** Seeds where what his night is read for afterwards was there at dawn: the slip, the letter, the whistle in the grass, a speech heard to its end. */
+  readonly kept: number;
+  /** Seconds away from the desk, on average over the seeds where he went out. */
+  readonly away: number;
+  /** Seconds the neighbour stood held by a bolt, on average over the seeds where he went out. */
+  readonly held: number;
+  /** Seconds the house held on the nights it fell, on average: the time the bolts bought. */
+  readonly lasted: number;
+  /** Trips made over all the seeds; those where the one picked was gone and he turned to another; those that came back with the bolt. */
+  readonly trips: number;
+  readonly turned: number;
+  readonly empty: number;
+  /** Shotgun shells fired in the house, on average over the seeds: what the bodies the bolts took would have cost. */
+  readonly shells: number;
+}
+
+/** Where the bolts go: nowhere, one into the ordinary infected nearest the neighbour, or `n` into the neighbour. */
+type BoltPlan = { readonly into: 'none' } | { readonly into: 'other' } | { readonly into: 'neighbour'; readonly n: number };
+
+/**
+ * One night at the desk, the operator getting up as soon as the neighbour is on the lot: the plan's target picked on the
+ * camera of his side, out by that side's opening if it lets him, one bolt, back; out again until the plan is shot.
+ */
+function playBolt(night: number, yard: (seed: number) => YardState, seeds: readonly number[], plan: BoltPlan): BoltOutcome {
+  const boss = bossOfNight(night);
+  const want = plan.into === 'none' ? 0 : plan.into === 'other' ? 1 : plan.n;
+  let wins = 0, house = 0, worst = Infinity, shot = 0, felled = 0, kept = 0, away = 0, held = 0, lasted = 0, trips = 0, turned = 0, empty = 0, shells = 0;
+  for (const seed of seeds) {
+    const sim = new NightSim(night, yard(seed), seed);
+    let trip: Trip | null = null;
+    let put = 0;
+    let neighbourId = -1;
+    let speeches = 0;
+    for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
+      const him = sim.enemies.find((e) => e.alive && e.def.boss === boss);
+      if (him) neighbourId = him.id;
+      const done = put >= want || (plan.into === 'neighbour' && put > 0 && !him);
+      if (!done && !trip && him) {
+        const side = sectorOf(Math.floor(him.x), Math.floor(him.y));
+        const inSide = (x: number, y: number) => sectorOf(Math.floor(x), Math.floor(y)) === side;
+        const near = (e: { x: number; y: number }) => Math.hypot(e.x - him.x, e.y - him.y);
+        const other = sim.enemies.filter((e) => takesBolt(e) && !e.def.boss && inSide(e.x, e.y)).sort((a, b) => near(a) - near(b))[0];
+        const into = plan.into === 'neighbour' ? (takesBolt(him) ? him : undefined) : other;
+        if (into && sortieRefusal(sim, side, 1) === null) {
+          trip = new Trip(sim, side, into.id, false, inSide);
+          trips++;
+        }
+      }
+      if (trip) {
+        const event = trip.tick(sim, (id) => sim.boltKill(id));
+        if (event === 'shot') put++;
+        if (event === 'retargeted') turned++;
+        if (event === 'gone') empty++;
+        if (trip.away) away += 1 / 60;
+        else trip = null;
+      } else if (!sim.enemies.some((e) => e.alive && e.type === 'mail' && e.boss?.phase === 'signature')) {
+        // The operator signs: no hand-fired trap at her door while she waits, so the letter is never lost to a refusal by hand.
+        operateDesk(sim);
+      }
+      if (him?.bolt && him.stunnedFor > 0) held += 1 / 60;
+      sim.step(1 / 60, trip?.away ?? false);
+      for (const event of sim.drainEvents()) {
+        if (event.type === 'bolt_fell' && event.id === neighbourId) felled++;
+        if (event.type === 'reinforcements') speeches++;
+      }
+    }
+    if (want > 0 && put >= want) shot++;
+    const report = sim.report();
+    shells += report.shellsFired ?? 0;
+    if (boss === 'mechanic' ? report.mechanicStoppedAt : boss === 'mail' ? report.letterDelivered : boss === 'chief' ? report.chiefFellAt : speeches > 0) kept++;
+    if (sim.outcome === 'survived') wins++;
+    else lasted += sim.time;
+    house += Math.round(sim.houseHp);
+    worst = Math.min(worst, Math.round(sim.houseHp));
+  }
+  const lost = seeds.length - wins;
+  const per = (total: number) => (shot ? Math.round(total / shot * 10) / 10 : 0);
+  return { wins, house: Math.round(house / seeds.length), worst, shot, felled, kept, away: per(away), held: per(held), lasted: lost ? Math.round(lasted / lost) : 0, trips, turned, empty, shells: Math.round(shells / seeds.length * 10) / 10 };
+}
+
+function boltSweep(): void {
+  const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
+  const days = daylightOfDays(2, LAST_NIGHT);
+  const at = process.argv.indexOf('--tier');
+  const tier = at >= 0 ? (Number(process.argv[at + 1]) as Tier) : null;
+  const plans: readonly [string, BoltPlan][] = [
+    ['no crossbow', { into: 'none' }],
+    ['1 bolt elsewhere', { into: 'other' }],
+    ['1 in the neighbour', { into: 'neighbour', n: 1 }],
+    [`${NEIGHBOUR_BOLTS} in the neighbour`, { into: 'neighbour', n: NEIGHBOUR_BOLTS }],
+  ];
+  const width = 34;
+  const cell = (r: BoltOutcome) => `${r.wins}/${seeds.length} ⌂${String(r.house).padStart(3)} ≥${String(r.worst).padStart(3)}${r.lasted ? ` · lost at ${r.lasted} s` : ''}`.padEnd(width);
+  const tally = (r: BoltOutcome) => `kept ${r.kept} · shells ${r.shells}${r.shot ? ` · shot ${r.shot} · fell ${r.felled} · out ${r.away} s${r.held ? ` · held ${r.held} s` : ''}` : ''}`.padEnd(width);
+  const travels = (r: BoltOutcome) => (r.trips ? `${r.trips} trips · ${r.turned} turned · ${r.empty} empty` : '').padEnd(width);
+  console.log(`two arms, ${tier !== null ? `the tier ${tier} yard` : 'the yard each night\'s daylight pays for'} · a neighbour takes ${NEIGHBOUR_BOLTS} bolts, the first holds him ${BOLT_STOP_SECONDS} s · ${seeds.length} seeds`);
+  console.log('night | neighbour | ' + plans.map(([name]) => name.padEnd(width)).join('| '));
+  for (let night = 4; night <= LAST_NIGHT; night++) {
+    const yard = (seed: number) => tier !== null ? layout(newGame(seed), tier).yard : yardBy(newGame(seed), days, night).state.yard;
+    const results = plans.map(([, plan]) => playBolt(night, yard, seeds, plan));
+    console.log(`  ${night}   | ${String(bossOfNight(night)).padEnd(9)} | ${results.map(cell).join('| ')}`);
+    console.log(`      |           | ${results.map(tally).join('| ')}`);
+    console.log(`      |           | ${results.map(travels).join('| ')}`);
+  }
+}
+
+/** One yard over the week for the shell sweep: the yard of each evening, the shells found by then, one arm or two. */
+interface ShellRun {
+  readonly name: string;
+  readonly finds: string;
+  readonly yard: (seed: number, night: number) => YardState;
+  readonly found: (night: number) => number;
+  readonly hand: boolean;
+}
+
+/**
+ * The week played in a row, the shells left at one dawn being what the next evening starts with, plus what was found by
+ * then. A night lost ends that seed's week: played again from its evening it would have the same shells. Per night:
+ * seeds still in the week, shells fired, shells left at dawn (over the seeds that saw it), and the nights lost with the
+ * shotgun empty (dry) or the house beaten down with shells left (fell).
+ */
+function shellSweep(): void {
+  const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
+  const two = daylightOfDays(2, LAST_NIGHT);
+  const one = daylightOfDays(1, LAST_NIGHT);
+  // What the hunting route has found by each evening: the same for every yard that follows it.
+  const route = (night: number) => Math.floor(yardBy(newGame(1), two, night, true).shells);
+  const none = () => 0;
+  const runs: ShellRun[] = [
+    { name: 'own, 2 arms', finds: 'none', yard: (seed, night) => yardBy(newGame(seed), two, night).state.yard, found: (night) => Math.floor(yardBy(newGame(1), two, night).shells), hand: false },
+    { name: 'own, 2 arms', finds: 'route', yard: (seed, night) => yardBy(newGame(seed), two, night, true).state.yard, found: route, hand: false },
+    { name: 'own, 1 arm', finds: 'none', yard: (seed, night) => yardBy(newGame(seed), one, night).state.yard, found: (night) => Math.floor(yardBy(newGame(1), one, night).shells), hand: true },
+    { name: 'own, 1 arm', finds: 'route', yard: (seed, night) => yardBy(newGame(seed), one, night, true).state.yard, found: (night) => Math.floor(yardBy(newGame(1), one, night, true).shells), hand: true },
+    ...([0, 1, 2, 3, 4, 5, 6] as Tier[]).flatMap((tier): ShellRun[] => [
+      { name: `tier ${tier}`, finds: 'none', yard: (seed) => layout(newGame(seed), tier).yard, found: none, hand: false },
+      { name: `tier ${tier}`, finds: 'route', yard: (seed) => layout(newGame(seed), tier).yard, found: route, hand: false },
+    ]),
+  ];
+  const width = 22;
+  console.log(`${SHELLS.start} shells at the start, one a body, the desk marks ${SHELLS.low} and fewer · the route finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · ${seeds.length} seeds`);
+  console.log('cell: seeds that held / fired on average −n / left at dawn →n, then nights lost dry (empty gun) or fell (house beaten down)');
+  console.log('yard        | finds | ' + Array.from({ length: LAST_NIGHT }, (_, i) => `night ${i + 1}`.padEnd(width)).join('| ') + '| week held');
+  for (const run of runs) {
+    const held = Array<number>(LAST_NIGHT + 1).fill(0);
+    const fired = Array<number>(LAST_NIGHT + 1).fill(0);
+    const left = Array<number>(LAST_NIGHT + 1).fill(0);
+    const dry = Array<number>(LAST_NIGHT + 1).fill(0);
+    const fell = Array<number>(LAST_NIGHT + 1).fill(0);
+    const played = Array<number>(LAST_NIGHT + 1).fill(0);
+    for (const seed of seeds) {
+      let shells = SHELLS.start;
+      let foundBefore = 0;
+      for (let night = 1; night <= LAST_NIGHT; night++) {
+        const found = run.found(night);
+        shells += found - foundBefore;
+        foundBefore = found;
+        const hand = run.hand && night > ORCHARD.night ? ONE_HAND : null;
+        const sim = new NightSim(night, run.yard(seed, night), seed, null, hand, null, null, null, shells);
+        for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
+          operateDesk(sim);
+          sim.step(1 / 60);
+        }
+        const report = sim.report();
+        played[night]++;
+        fired[night] += report.shellsFired ?? 0;
+        if (sim.outcome !== 'survived') {
+          if (report.dry) dry[night]++;
+          else fell[night]++;
+          break;
+        }
+        shells = sim.shells;
+        held[night]++;
+        left[night] += shells;
+      }
+    }
+    const cell = (night: number) => {
+      const avg = (total: number, n: number) => (n ? (total / n).toFixed(1) : '-');
+      const lost = `${dry[night] ? ` dry${dry[night]}` : ''}${fell[night] ? ` fell${fell[night]}` : ''}`;
+      return `${held[night]}/${seeds.length} −${avg(fired[night], played[night])} →${avg(left[night], held[night])}${lost}`.padEnd(width);
+    };
+    console.log(`${run.name.padEnd(11)} | ${run.finds.padEnd(5)} | ${Array.from({ length: LAST_NIGHT }, (_, i) => cell(i + 1)).join('| ')}| ${held[LAST_NIGHT]}/${seeds.length}`);
   }
 }

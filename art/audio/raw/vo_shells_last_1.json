@@ -1,0 +1,19 @@
+{
+  "id": "vo_shells_last_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[out of breath] C’était la dernière.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:14.175Z",
+  "bytes": 39331,
+  "sha256": "8ddf2ee8f2b75f86e33661d4808795dc6dbfc1d62323343fbc1e8b560f17e0c9"
+}

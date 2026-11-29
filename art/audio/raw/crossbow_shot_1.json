@@ -1,0 +1,15 @@
+{
+  "id": "crossbow_shot_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One single release of a heavy old wooden crossbow, close and dry. A taut thick string snaps forward with a deep dull thwack against the wooden stock and a short low twang of the bow limbs, then silence. Quiet and compact, under one second. No gunshot, no whoosh, no arrow flight, no impact, no echo, music or voice.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.9,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:17.975Z",
+  "bytes": 15089,
+  "sha256": "627968451ff06936145ab7eb8ce044f5e04b2a64838fd3e6ea6c1620fde4c48a"
+}

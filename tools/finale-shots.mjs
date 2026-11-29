@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Dev aid: ends runs on purpose and plays what follows, saving a screenshot at every stage.
-//   node tools/finale-shots.mjs <outDir> [desk,rampage,onearm,dawn,fates,title] [baseUrl]
+//   node tools/finale-shots.mjs <outDir> [desk,late,onearm,dawn,fates,title] [baseUrl]
 // PS_LANG=en for English, PS_JAM=soft for the gentle chart (hard by default). The jam is played by reading the chart.
 //   desk     a house lost on night 3: the desk, then the end screen
-//   rampage  a house lost on night 5: the shed, the song left once leaving is offered, the horde, the end screen
-//   onearm   the same with one arm, the first twelve seconds of the song
+//   late     a house lost on night 5: the desk all the same, and the end screen's sentence for that night
+//   onearm   the same with one arm
 //   dawn     the seventh night held: the dawn that does not send them home, the song left early (a first
 //            record), then played again from the end screen to its last chord (a new record)
 //   fates    the end screens of the orchard's three deaths, and a run saved as `won` before there was no winning
@@ -19,7 +19,7 @@ import { launch } from './browser.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = resolve(process.argv[2] ?? 'shots');
-const BRANCHES = (process.argv[3] ?? 'desk,rampage,onearm,dawn,fates,title').split(',');
+const BRANCHES = (process.argv[3] ?? 'desk,late,onearm,dawn,fates,title').split(',');
 const URL = process.argv[4] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const LANG = process.env.PS_LANG ?? 'fr';
 const JAM = process.env.PS_JAM === 'soft' ? 'soft' : 'hard';
@@ -153,40 +153,25 @@ async function swarmAndEnd(tag) {
   console.log('end:', (await page.locator('.center-col').innerText()).replace(/\n+/g, ' | '));
 }
 
+/** A lost night, whichever it is: the door of the control room gives way, then the end screen. */
+async function deskAndEnd(tag, save) {
+  await night(save);
+  await wait(1200);
+  await shot(`${tag}-01-desk-fall`);
+  await wait(3000);
+  await shot(`${tag}-02-devoured`);
+  await wait(2200);
+  await shot(`${tag}-03-devoured-late`);
+  await page.waitForFunction(() => document.querySelector('.finale') === null, null, { timeout: 15000 });
+  await wait(2000);
+  await shot(`${tag}-04-end`);
+  console.log('end:', (await page.locator('.center-col').innerText()).replace(/\n+/g, ' | '));
+}
+
 for (const branch of BRANCHES) {
-  if (branch === 'desk') {
-    await night(saves.doomedEarly);
-    await wait(1200);
-    await shot('f-01-desk-fall');
-    await wait(3000);
-    await shot('f-02-devoured');
-    await wait(2200);
-    await shot('f-03-devoured-late');
-    await page.waitForFunction(() => document.querySelector('.finale') === null, null, { timeout: 15000 });
-    await wait(2000);
-    await shot('f-04-end');
-    console.log('end:', (await page.locator('.center-col').innerText()).replace(/\n+/g, ' | '));
-  }
-  if (branch === 'rampage' || branch === 'onearm') {
-    const tag = branch === 'rampage' ? 'g' : 'h';
-    await night(branch === 'rampage' ? saves.doomedLate : saves.doomedOneArm);
-    await wait(1500);
-    await shot(`${tag}-01-fall`);
-    await page.waitForSelector('.finale-title', { state: 'attached', timeout: 10000 });
-    await wait(2600);
-    await shot(`${tag}-02-shed`);
-    const start = await songStarts();
-    await wait(1500);
-    await shot(`${tag}-03-jam-start`);
-    await play(start, branch === 'rampage' ? 34 : 12, [
-      { at: 9, name: `${tag}-04-jam` },
-      { at: 24, name: `${tag}-05-jam-later` },
-    ]);
-    if (branch === 'rampage') {
-      await bowOut('g-06');
-      await swarmAndEnd('g-07');
-    }
-  }
+  if (branch === 'desk') await deskAndEnd('f', saves.doomedEarly);
+  if (branch === 'late') await deskAndEnd('g', saves.doomedLate);
+  if (branch === 'onearm') await deskAndEnd('h', saves.doomedOneArm);
   if (branch === 'dawn') {
     await night(saves.lastEvening);
     await wait(1200);

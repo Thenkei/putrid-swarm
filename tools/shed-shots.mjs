@@ -82,7 +82,7 @@ async function open(save) {
   await wait(1200);
 }
 
-const T = LANG === 'fr' ? { toShed: 'Aller à la cabane', retry: 'Retourner à la cabane' } : { toShed: 'Go to the shed', retry: 'Back to the shed' };
+const T = LANG === 'fr' ? { toShed: 'Aller à la remise', retry: 'Retourner à la remise' } : { toShed: 'Go to the shed', retry: 'Back to the shed' };
 
 /** From the morning report to the post. */
 async function walkIn(tag, save = saves.morning) {

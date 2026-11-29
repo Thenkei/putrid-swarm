@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_far_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[muttering] Non. Ça s’éloigne.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:21.653Z",
+  "bytes": 36823,
+  "sha256": "594a52c02eeeeb3a8ae7d597ec5d0d9f66b4caa53d078bbaaaed65f8797dfb51"
+}

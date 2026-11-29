@@ -4,11 +4,6 @@
     "w": 1280,
     "h": 853
   },
-  "plate_morning": {
-    "file": "plates/plate_morning.webp",
-    "w": 1280,
-    "h": 853
-  },
   "plate_loc_garage": {
     "file": "plates/plate_loc_garage.webp",
     "w": 1280,
@@ -101,11 +96,6 @@
   },
   "plate_loc_townhall": {
     "file": "plates/plate_loc_townhall.webp",
-    "w": 1280,
-    "h": 853
-  },
-  "plate_gameover": {
-    "file": "plates/plate_gameover.webp",
     "w": 1280,
     "h": 853
   },
@@ -1179,11 +1169,6 @@
     "w": 228,
     "h": 640
   },
-  "plate_finale_desk": {
-    "file": "plates/plate_finale_desk.webp",
-    "w": 1280,
-    "h": 853
-  },
   "plate_finale_shed": {
     "file": "plates/plate_finale_shed.webp",
     "w": 1280,
@@ -1306,11 +1291,6 @@
   },
   "plate_van_one_arm": {
     "file": "plates/plate_van_one_arm.webp",
-    "w": 1280,
-    "h": 853
-  },
-  "plate_morning_one_arm": {
-    "file": "plates/plate_morning_one_arm.webp",
     "w": 1280,
     "h": 853
   },
@@ -2203,10 +2183,26 @@
     "w": 1152,
     "h": 768
   },
-  "epic_vhs_market": { "file": "plates/epic_vhs_market.webp", "w": 1280, "h": 550 },
-  "epic_vhs_cinema": { "file": "plates/epic_vhs_cinema.webp", "w": 1280, "h": 550 },
-  "epic_vhs_underpass": { "file": "plates/epic_vhs_underpass.webp", "w": 1280, "h": 550 },
-  "epic_vhs_garage": { "file": "plates/epic_vhs_garage.webp", "w": 1280, "h": 550 },
+  "epic_vhs_market": {
+    "file": "plates/epic_vhs_market.webp",
+    "w": 1280,
+    "h": 550
+  },
+  "epic_vhs_cinema": {
+    "file": "plates/epic_vhs_cinema.webp",
+    "w": 1280,
+    "h": 550
+  },
+  "epic_vhs_underpass": {
+    "file": "plates/epic_vhs_underpass.webp",
+    "w": 1280,
+    "h": 550
+  },
+  "epic_vhs_garage": {
+    "file": "plates/epic_vhs_garage.webp",
+    "w": 1280,
+    "h": 550
+  },
   "epic_vhs_hero_left": {
     "file": "sprites/epic_vhs_hero_left.webp",
     "w": 1152,
@@ -2296,5 +2292,130 @@
     "file": "sprites/rattle_tins.webp",
     "w": 117,
     "h": 144
+  },
+  "epic_vhs_postman_0": {
+    "file": "sprites/epic_vhs_postman_0.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_1": {
+    "file": "sprites/epic_vhs_postman_1.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_2": {
+    "file": "sprites/epic_vhs_postman_2.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_3": {
+    "file": "sprites/epic_vhs_postman_3.webp",
+    "w": 233,
+    "h": 256
+  },
+  "plate_loc_shed_mower": {
+    "file": "plates/plate_loc_shed_mower.webp",
+    "w": 1280,
+    "h": 853
+  },
+  "finale_hands_early_c": {
+    "file": "sprites/finale_hands_early_c.webp",
+    "w": 267,
+    "h": 600
+  },
+  "por_family": {
+    "file": "sprites/por_family.webp",
+    "w": 315,
+    "h": 360
+  },
+  "finale_family": {
+    "file": "sprites/finale_family.webp",
+    "w": 217,
+    "h": 300
+  },
+  "plate_morning_base": {
+    "file": "plates/plate_morning_base.webp",
+    "w": 1280,
+    "h": 853
+  },
+  "plate_finale_desk_base": {
+    "file": "plates/plate_finale_desk_base.webp",
+    "w": 1280,
+    "h": 853
+  },
+  "plate_gameover_base": {
+    "file": "plates/plate_gameover_base.webp",
+    "w": 1280,
+    "h": 853
+  },
+  "morning_strip": {
+    "file": "plates/morning_strip.webp",
+    "w": 520,
+    "h": 457,
+    "x": 431,
+    "y": 396
+  },
+  "morning_machine": {
+    "file": "plates/morning_machine.webp",
+    "w": 127,
+    "h": 158,
+    "x": 825,
+    "y": 363
+  },
+  "morning_paws": {
+    "file": "plates/morning_paws.webp",
+    "w": 343,
+    "h": 211,
+    "x": 937,
+    "y": 380
+  },
+  "morning_lectern": {
+    "file": "plates/morning_lectern.webp",
+    "w": 187,
+    "h": 179,
+    "x": 965,
+    "y": 532
+  },
+  "morning_one_arm": {
+    "file": "plates/morning_one_arm.webp",
+    "w": 85,
+    "h": 164,
+    "x": 847,
+    "y": 213
+  },
+  "finale_desk_mower": {
+    "file": "plates/finale_desk_mower.webp",
+    "w": 470,
+    "h": 499,
+    "x": 119,
+    "y": 187
+  },
+  "finale_desk_mechanic": {
+    "file": "plates/finale_desk_mechanic.webp",
+    "w": 352,
+    "h": 391,
+    "x": 498,
+    "y": 115
+  },
+  "finale_desk_mail": {
+    "file": "plates/finale_desk_mail.webp",
+    "w": 265,
+    "h": 295,
+    "x": 828,
+    "y": 165
+  },
+  "gameover_machine": {
+    "file": "plates/gameover_machine.webp",
+    "w": 136,
+    "h": 157,
+    "x": 838,
+    "y": 474
+  },
+  "gameover_lectern": {
+    "file": "plates/gameover_lectern.webp",
+    "w": 190,
+    "h": 181,
+    "x": 952,
+    "y": 595
   }
 }
