@@ -244,7 +244,7 @@ export class OrchardScene implements Scene {
     this.root = el('div', { class: 'orchard orchard-run' }, [this.titleEl, this.promptsEl, this.meterEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.orchard.title);
-    this.pauseMenu = new PauseMenu(pauseOverlay, this.root);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
     this.opening = chapterLook(this.app, 'orchard');
     this.opening.layer.hidden = true;
     this.root.append(this.opening.layer);

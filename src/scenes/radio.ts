@@ -309,7 +309,7 @@ export class RadioScene implements Scene {
     this.noteEl = el('div', { class: 'orchard-note' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(pauseOverlay);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay);
     this.root = el('div', { class: 'orchard radio' }, [this.titleEl, this.logEl, this.answersEl, this.waitEl, this.weakEl, this.promptsEl, this.noteEl, this.overlay, pauseOverlay]);
     this.opening = chapterLook(this.app, 'radio');
     this.opening.layer.hidden = true;

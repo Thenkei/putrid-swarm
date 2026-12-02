@@ -384,7 +384,7 @@ export class NightScene implements Scene {
     this.banners = el('div', { class: 'banner' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(pauseOverlay, pauseButton);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, pauseButton);
     this.coachEl = el('div', { class: 'coach' });
     this.root = el('div', {}, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.banners, this.coachEl, this.overlay]);
     this.app.ui.append(this.root, pauseOverlay);

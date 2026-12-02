@@ -53,7 +53,7 @@ const findings = {
   greenhouse: note('photo', 'La serre lui offre un dernier abri avant sa fenêtre.', 'The greenhouse offers one last shelter before his window.'),
   stuntDouble: note('vhs', 'Sur la jaquette, le facteur. À l’écran, celui qui tire n’est qu’un dos et un bandeau rouge. Le facteur, lui, passe à vélo. « Cachet double » : un pour lui, un pour sa doublure.', 'On the sleeve, the postman. On screen, the one who shoots is only a back and a red bandana. The postman himself rides past on his bicycle. “Double fee”: one for him, one for his double.'),
   knock: note('vhs', 'La cassette est sortie. On cogne à la porte du refuge, du plat de la main.', 'The tape is out. Someone is pounding on the shelter door with the flat of the hand.'),
-  sunday: note('finale', 'Le recommandé dit « dimanche à 7 h 12 ». Hugo le glisse sous la sangle.', 'The registered letter says “Sunday at 7:12”. Hugo slips it under the strap.'),
+  sunday: note('finale', '« Dimanche à 7 h 12. » J’ai glissé le recommandé sous la sangle.', '“Sunday at 7:12.” I slipped the letter under the strap.'),
   boltsSeated: note('menu', 'Au matin, les deux pênes sont encore dans leurs gâches.', 'In the morning both bolts are still seated in their keepers.'),
   sootMark: note('menu', 'Une empreinte de suie sur la serrure de la porte d’entrée.', 'A sooty print on the front-door lock.'),
   spentTape: note('vhs', 'Au matin, la cassette dépasse encore du lecteur.', 'In the morning the cassette is still sticking out of the VCR.'),
@@ -100,6 +100,6 @@ export function discoveredEvidence(state: GameState) {
     if (id === 'cry') text += phase;
     // The mower coughs for the first setting nobody came to give.
     if (id === 'cough') text += relayWitnesses(epicFlag(state, 'neighbor') > 0, epicFlag(state, 'cub') > 0).frequency === 'mower' ? frequency : phase;
-    return { page: f.page, text, picture: id === 'rewind' && !sleeveKept(state) ? loneLabel : f.picture };
+    return { id, page: f.page, text, picture: id === 'rewind' && !sleeveKept(state) ? loneLabel : f.picture };
   });
 }

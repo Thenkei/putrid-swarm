@@ -85,6 +85,7 @@ export function newGame(seed: number): GameState {
     locations,
     springReceipt: 'none',
     flags: {},
+    journal: [],
     lastNight: null,
     orchard: 'quiet',
     shed: 'quiet',

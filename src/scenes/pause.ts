@@ -1,11 +1,13 @@
 import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
+import type { App } from '../engine/app';
+import { notebookButton } from './field-notebook';
 
 export class PauseMenu {
   private previousFocus: HTMLElement | null = null;
   private blocked: HTMLElement[] = [];
 
-  constructor(private readonly overlay: HTMLElement, private readonly fallbackFocus?: HTMLElement) {}
+  constructor(private readonly app: App, private readonly overlay: HTMLElement, private readonly fallbackFocus?: HTMLElement) {}
 
   open(onResume: () => void, onLeave: () => void, auto: boolean, leaveLabel = S().night.leaveToTitle,
     choice?: { title: string; note: string; resume: string }): void {
@@ -22,7 +24,8 @@ export class PauseMenu {
     const resume = el('button', { class: 'btn btn-primary', text: choice?.resume ?? s.resume, onClick: onResume });
     const leave = el('button', { class: 'btn', text: leaveLabel, onClick: onLeave });
     const note = auto || choice ? el('p', { class: 'pause-reason', text: choice?.note ?? s.away }) : null;
-    const dialog = el('div', { class: 'modal pause' }, [title, note, resume, leave]);
+    const actions = choice ? [resume, leave] : [resume, notebookButton(this.app), leave];
+    const dialog = el('div', { class: 'modal pause' }, [title, note, ...actions]);
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', title.id);
@@ -33,7 +36,8 @@ export class PauseMenu {
     dialog.addEventListener('keydown', event => {
       if (event.code !== 'Tab') return;
       event.preventDefault();
-      (document.activeElement === resume ? leave : resume).focus();
+      const current = actions.findIndex(button => button === document.activeElement);
+      actions[(current + (event.shiftKey ? -1 : 1) + actions.length) % actions.length]!.focus();
     });
     this.overlay.replaceChildren(dialog);
     resume.focus();

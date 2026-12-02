@@ -224,7 +224,7 @@ export class FinaleScene implements Scene {
     }
     this.root = el('div', { class: 'finale' });
     this.root.tabIndex = -1;
-    this.pauseMenu = new PauseMenu(this.overlay, this.root);
+    this.pauseMenu = new PauseMenu(this.app, this.overlay, this.root);
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
       prepareStrummingRider();
