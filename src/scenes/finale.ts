@@ -23,6 +23,8 @@ import { S, fmt, line } from '../engine/i18n';
 import { keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
+import { drawStrummingRider, prepareStrummingRider } from '../render/finale-strum';
+import { calmMotion } from '../render/lighting';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
 import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
@@ -157,6 +159,8 @@ export class FinaleScene implements Scene {
   private passive = 0;
   private scroll = 0;
   private punch = 0;
+  private lastStroke = -Infinity;
+  private strokeStrength = 0;
   private flash = 0;
   private playedOut = false;
   /** Every way the song was played this time: switching halfway decides which record it counts for. */
@@ -223,6 +227,7 @@ export class FinaleScene implements Scene {
     this.pauseMenu = new PauseMenu(this.overlay, this.root);
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
+      prepareStrummingRider();
       prepareFinaleDawn();
       this.go(this.options.encore ? 'shed' : 'dawn');
       return;
@@ -521,6 +526,8 @@ export class FinaleScene implements Scene {
     const result = strum(this.jam, this.chart, this.now, chord, this.mode);
     this.jam = result.jam;
     const verdict: Verdict = result.verdict;
+    this.lastStroke = this.time;
+    this.strokeStrength = verdict === 'perfect' ? 1 : verdict === 'good' ? .8 : .38;
     const s = S();
     this.spaceEl.classList.add('hit');
     window.setTimeout(() => this.spaceEl.classList.remove('hit'), 90);
@@ -537,22 +544,30 @@ export class FinaleScene implements Scene {
 
     // The amplifiers do the rest: the better the note, the further it carries.
     const reach = verdict === 'perfect' ? Math.min(620, 400 + this.jam.combo * 3) : verdict === 'good' ? 330 : 230;
+    this.after(.075, () => this.pulseAmp(color, reach, verdict));
+    this.after(.12, () => this.scatterCrowd(reach, verdict, result.mown));
+    const text = s.finale.verdict[verdict];
+    if (text) this.pops.push({ text, color: verdict === 'wrong' ? '#ff9a88' : color, age: 0 });
+  }
+
+  private pulseAmp(color: string, reach: number, verdict: Verdict): void {
     this.rings.push({ x: MOWER.x - 60, y: GROUND - 150, color, reach, age: 0 });
     this.punch = verdict === 'perfect' ? 1 : 0.6;
     // The valves spit when they are pushed that hard.
     if (verdict === 'perfect') this.atmo.spray(MOWER.x - 120, GROUND - 290, 8, color, { angle: -Math.PI / 2, spread: 2, speed: 380, size: 2.6, gravity: 600, life: 0.6 });
     this.shake = Math.max(this.shake, verdict === 'perfect' ? 9 : 5);
     this.flash = verdict === 'perfect' ? 0.22 : 0.1;
+  }
+
+  private scatterCrowd(reach: number, verdict: Verdict, mown: number): void {
     // However good the note, there are always more of them than it knocks over.
-    let toThrow = Math.min(result.mown, 7);
+    let toThrow = Math.min(mown, 7);
     for (const walker of [...this.walkers].sort((a, b) => a.x - b.x)) {
       if (toThrow <= 0) break;
       if (walker.thrown || walker.x > BLADE_X + reach) continue;
       this.throwWalker(walker, verdict === 'perfect' ? 1.25 : 1);
       toThrow--;
     }
-    const text = s.finale.verdict[verdict];
-    if (text) this.pops.push({ text, color: verdict === 'wrong' ? '#ff9a88' : color, age: 0 });
   }
 
   private updateJam(dt: number): void {
@@ -937,7 +952,7 @@ export class FinaleScene implements Scene {
       ctx.beginPath();
       ctx.ellipse(10, -4, w * 0.44, 12, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.drawImage(rider.img, -w / 2, -h, w, h);
+      drawStrummingRider(ctx, rider, this.oneArmed, w, h, this.time - this.lastStroke, this.strokeStrength, calmMotion());
       ctx.restore();
     }
     ahead.forEach(walking);

@@ -166,13 +166,25 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   // An opened parcel: its end gaping, the kraft folded back over the front, the wax split on the cut string, the tag left on.
   const opened = parcels.map((_, index) => {
     const mark = el('span', { class: 'seal-open', data: { open: String(index) } }, [
-      el('span', { class: 'seal-mouth' }), el('span', { class: 'seal-flap' }), el('span', { class: 'seal-wax' }),
+      el('span', { class: 'seal-mouth' }), el('span', { class: 'seal-string' }),
+      el('span', { class: 'seal-flap' }), el('span', { class: 'seal-wax' }),
     ]);
     mark.setAttribute('aria-hidden', 'true');
     return mark;
   });
   picture.append(...opened, ...tags);
-  const { dialog, back } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [picture, status, breakButton], closed);
+  let revealTimer: number | undefined;
+  const { dialog, back } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [picture, status, breakButton], () => {
+    if (revealTimer !== undefined) {
+      window.clearTimeout(revealTimer);
+      if (app.state?.where === 'police' && !app.ui.inert) {
+        audio.play('crossbow_lift', .8);
+        revealUnsealed(app, closed);
+        return;
+      }
+    }
+    closed();
+  });
   dialog.querySelector('.seal-actions')!.prepend(breakButton);
   paint();
 
@@ -201,19 +213,25 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   }
 
   function crack() {
-    if (chosen < 0) return;
+    if (chosen < 0 || breakButton.hidden) return;
     const outcome = breakSeal(app.state!, chosen);
     if (outcome.result === 'refused') { audio.play('deny', .3); return; }
     app.state = outcome.state;
     app.save();
     refresh();
     breakButton.hidden = true;
+    paint();
+    opened[chosen]!.classList.add('unwrapping');
     // The wax cracks, the string goes, the kraft comes off a long parcel.
     audio.play('seal_break', .8);
     if (outcome.result === 'crossbow') {
-      app.playSceneCue('crossbow_lift', CROSSBOW_LIFT_AFTER_MS);
-      dialog.close();
-      revealUnsealed(app);
+      tags.forEach(tag => { tag.disabled = true; });
+      status.textContent = L('La cire se fend. La ficelle retombe.', 'The wax splits. The string falls slack.');
+      back.textContent = L('Déballer le colis', 'Unwrap the parcel');
+      back.focus({ preventScroll: true });
+      revealTimer = window.setTimeout(() => {
+        if (dialog.isConnected && dialog.open) dialog.close();
+      }, CROSSBOW_LIFT_AFTER_MS);
       return;
     }
     const content = parcelContent(outcome.parcel.content as Exclude<ParcelContent, 'crossbow'>);
@@ -227,15 +245,17 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
       back.textContent = L('Sortir', 'Leave the desk');
     } else {
       status.textContent = content;
-      paint();
     }
     back.focus({ preventScroll: true });
   }
 }
 
 /** The second reveal: the crossbow out of its kraft. */
-function revealUnsealed(app: App): void {
-  const close = el('button', { class: 'btn btn-primary', text: L('Prendre l’arbalète', 'Take the crossbow'), onClick: () => reveal.remove() });
+function revealUnsealed(app: App, closed: () => void): void {
+  const close = el('button', { class: 'btn btn-primary', text: L('Prendre l’arbalète', 'Take the crossbow'), onClick: () => {
+    reveal.remove();
+    closed();
+  } });
   const art = el('img', { class: 'crossbow-art' });
   art.src = unsealedArt;
   art.alt = '';

@@ -104,6 +104,30 @@
 .seal-open[data-open="2"] { --x: 306; --y: 62; --len: 333; --lean: 12.1deg; }
 .seal-open[data-open="3"] { --x: 375; --y: 76; --len: 336; --lean: 12.2deg; }
 .seal-open > span { position: absolute; display: block; }
+.seal-string {
+  left: -2%; top: 21%; width: 100%; height: 7%; border-bottom: 2px solid #d5b17b;
+  border-radius: 0 0 55% 45%; transform: rotate(12deg); transform-origin: left center;
+  filter: drop-shadow(0 1px 0 #4b321f);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .unwrapping .seal-wax::before, .unwrapping .seal-wax::after {
+    animation: wax-cracks .19s ease-out both;
+  }
+  .unwrapping .seal-string { animation: string-drops .34s .12s both; }
+  .unwrapping .seal-mouth { animation: kraft-mouth .22s .32s ease-out both; }
+  .unwrapping .seal-flap { transform-origin: top; animation: kraft-unfolds .48s .32s ease-out both; }
+}
+@keyframes wax-cracks { from { transform: none; } }
+@keyframes string-drops {
+  from { transform: rotate(-7deg) scaleY(.1); }
+  70% { transform: rotate(18deg) scaleY(1.2); }
+}
+@keyframes kraft-mouth { from { transform: scaleY(0); } }
+@keyframes kraft-unfolds {
+  from { transform: perspective(160px) rotateX(-90deg); }
+  75% { transform: perspective(160px) rotateX(12deg); }
+  to { transform: perspective(160px) rotateX(0); }
+}
 /* The end of the parcel, torn open on nothing. */
 .seal-mouth {
   left: 2%; top: -1.5%; width: 96%; height: 8%; border-radius: 46% 46% 40% 40%;
