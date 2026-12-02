@@ -9,7 +9,7 @@ import { drawMopedTarget, mopedDoorOpen } from '../render/moped';
 import { project } from '../render/projection';
 import { EpicNight } from './epic-night';
 import { NightBeat, type BeatFeed } from './beat';
-import { chiefEntranceShot } from '../render/chief-entrance';
+import { CHIEF_ENTRANCE, chiefEntranceShot } from '../render/chief-entrance';
 import { BannerQueue, BreathLines, BREACH_LINE_GRACE, DoorAlerts, voiceOrder, WarningGate, type Banner } from './night-pacing';
 import { arrivalShowsNow, beatSteps, crossbowBeatDue, withBeatSeen, type BeatId } from '../core/beats';
 import { CassetteRecorder, defenseTapeView } from '../render/cassette';
@@ -338,7 +338,10 @@ export class NightScene implements Scene {
     }
     if (this.sim.night === BOSS_NIGHT.mechanic) void audio.prepareSample('mechanic_chain');
     if (this.sim.night === MOON_NIGHT) void audio.prepareSample('vo_moon_threshold');
-    if (this.sim.night === BOSS_NIGHT.chief) void audio.prepareSample('chief_watch');
+    if (this.sim.night === BOSS_NIGHT.chief) {
+      void audio.prepareSample('chief_watch');
+      void audio.prepareSample('chief_dawn_whistle');
+    }
     if (this.sim.rattleSector) {
       this.rattleCaption = el('span', { class: 'rattle-caption' });
       this.rattleCaption.setAttribute('role', 'status');
@@ -591,6 +594,7 @@ export class NightScene implements Scene {
       control: name => (name === 'crossbow' ? this.root.querySelector<HTMLElement>('.epic-crossbow') : null),
       onDone: () => this.endBeat(then),
     });
+    this.root.classList.toggle('shot-monitor', this.beat.hasShot);
     return true;
   }
 
@@ -599,7 +603,8 @@ export class NightScene implements Scene {
     if (!beat) return;
     this.beat = null;
     this.root.inert = false;
-    this.root.classList.remove('night-held', 'night-frozen');
+    this.root.classList.remove('night-held', 'night-frozen', 'shot-monitor');
+    if (beat.hasShot) this.retuneAt = this.time;
     beat.dispose();
     then();
     this.app.refreshPointer();
@@ -621,11 +626,14 @@ export class NightScene implements Scene {
     const camera = fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(sector) + 1).padStart(2, '0'), name: s.sector[sector] });
     // The monitor cuts to his camera and the tape stops on him.
     audio.play('camera');
-    audio.play('boss');
     setText(this.camLabel, camera);
     this.camFrame.classList.toggle('no-link', this.isDark(sector));
     const shot = boss === 'chief' && sector === 'portail' && !this.isDark(sector) && chiefEntranceShot();
-    const feed = shot ? { drawShot: shot } : this.stillOf(sector, enemy, [s.enemy[boss], camera]);
+    if (!shot) audio.play('boss');
+    const feed: BeatFeed = shot ? { drawShot: shot, hintAt: CHIEF_ENTRANCE.signal + .65, cues: [
+      { at: CHIEF_ENTRANCE.watch, sound: 'chief_watch', volume: .76 },
+      { at: CHIEF_ENTRANCE.signal, sound: 'chief_dawn_whistle', volume: .62 },
+    ] } : this.stillOf(sector, enemy, [s.enemy[boss], camera]);
     // The bar under the frozen monitor is that camera's, dimmed: what the desk will have under him when it goes on.
     this.showTrapsOf(sector);
     const shown = this.playBeat(`arrival:${boss}`, feed, () => this.arrivalOver(boss, sector, true), camera);
@@ -1918,6 +1926,10 @@ export class NightScene implements Scene {
     // An opaque insert owns the screen while the simulation is held. The live porch
     // still records the yard for the morning replay.
     if (this.epic.holdsDesk) return;
+    if (this.beat?.hasShot) {
+      this.beat.drawFeed(ctx, { x: 0, y: 0, w: STAGE_W, h: STAGE_H });
+      return;
+    }
 
     // Main feed: held on a neighbour's camera while his arrival is read, live otherwise.
     if (this.beat?.hasFeed) this.beat.drawFeed(ctx, MAIN);

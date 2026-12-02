@@ -149,7 +149,17 @@ async function run(mode) {
     await click(button('Refermer'));await click(button('Reprendre la veille'));
     const arrival=page.locator('.night-beat footer button');
     await arrival.waitFor({timeout:90000});
-    while(await arrival.isVisible())await click(arrival);
+    if(mode==='keys'){
+      const shot=page.getByRole('dialog',{name:'Le Chef de la Police',exact:true});
+      await shot.waitFor();
+      await shot.locator('.beat-text').filter({hasText:'filet'}).waitFor();
+      await page.locator('.shot-caption[data-ordered=true]').waitFor();
+      await page.keyboard.press('Enter');
+      await shot.waitFor({state:'detached'});
+      assert.equal(await page.locator('.shot-monitor').count(),0);
+    }else{
+      while(await arrival.isVisible())await click(arrival);
+    }
     if(await page.evaluate(()=>Boolean(window.__app))) await page.keyboard.press('F4');
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).phase==='morning',null,{timeout:260000});
     assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).moonPrints.some(p=>p.camera===2)));
