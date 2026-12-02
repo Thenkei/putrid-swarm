@@ -25,6 +25,11 @@ async function run(mode) {
       assert.ok(trap.ok);
       state={...trap.value,hoursLeft:0};
     }
+    if(['noise','keys','track'].includes(mode)) {
+      // These routes check the saved reunion at dawn, with nobody operating traps after the rescue.
+      for (const door of Object.values(state.yard.barricades)) door.hp=100000;
+      state.yard.houseHp=100000;
+    }
     await page.addInitScript(state=>{
       if(sessionStorage.getItem('started'))return;
       sessionStorage.setItem('started','1');
@@ -132,12 +137,22 @@ async function run(mode) {
       await page.locator('[data-phase=forest][data-window=open]').waitFor();
       await page.keyboard.down('Space');await page.locator('[data-outcome=allied]').waitFor({timeout:3200});await page.keyboard.up('Space');
     }
+    assert.equal(await button('Reprendre la veille').count(),0);
+    await page.waitForTimeout(1000);await shot('charge');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).moonPrints?.some(p=>p.camera===2));
+    await shot('famille');
     await button('Reprendre la veille').waitFor();
+    await page.getByText(/Tous trois ont disparu derrière le chêne/).waitFor();
     await shot('meute');
     await click(button('Carnet de terrain'));
     await page.getByText(/Le petit s’abrite entre les racines/).waitFor();
     await click(button('Refermer'));await click(button('Reprendre la veille'));
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).phase==='morning',null,{timeout:120000});
+    const arrival=page.locator('.night-beat footer button');
+    await arrival.waitFor({timeout:90000});
+    while(await arrival.isVisible())await click(arrival);
+    if(await page.evaluate(()=>Boolean(window.__app))) await page.keyboard.press('F4');
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).phase==='morning',null,{timeout:260000});
+    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).moonPrints.some(p=>p.camera===2)));
     await shot('matin');
   } catch(e){await shot('debug');console.error(mode,(await page.locator('body').innerText()).slice(-900));throw e;}
   finally{await page.close();}

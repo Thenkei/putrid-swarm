@@ -5,6 +5,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { cub, wolf } from '../render/moon-pack';
+import { drawPackRescue, PACK_GONE_AT, REUNION_AT } from '../render/pack-rescue';
 import { lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
 import type { Enemy } from '../core/night';
 import { heroApproachShot, sampleApproach, type ApproachingHero } from '../render/hero-approach';
@@ -292,8 +293,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     resultFrom=shot;voiceUntil=0;
     outcome=result; hunt.setLive(false); hunt.decide(result);
     view('result',result==='allied'?L('La meute répond','The pack answers'):result==='neutral'?L('Le bois se referme','The woods fall quiet'):L('Un cri sous les racines','A cry beneath the roots'),
-      result==='allied'?L('Le petit rejoint ses parents. Les deux adultes chargent et dispersent les rôdeurs. Tous trois disparaissent dans le bois. Il reste le Chef et sa file, et tout ce qui vient derrière.',
-        'The cub reaches its parents. Both adults charge, scattering the stragglers. All three vanish into the woods. The Chief and his column are still coming, and everything behind them.')
+      result==='allied'?''
       :result==='neutral'?L('Les traces se perdent dans les feuilles. La meute garde ses distances. La veille continue.',
         'The tracks vanish in the leaves. The pack keeps its distance. The watch continues.')
       :L('Les rôdeurs se pressent contre le chêne. Le petit se tait. Un hurlement, puis un autre, beaucoup plus près de la maison.',
@@ -302,7 +302,6 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     if(result!=='neutral') audio.play('epic_pack',.72);
   }
   function wood() {
-    frame(forest);
     const alliance=shot==='result' && outcome==='allied', hostile=shot==='result' && outcome==='hostile';
     const standOff=shot==='forest'||shot==='warning';
     const clock=forestTime+(standOff?0:time);
@@ -312,31 +311,34 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     const pause=(start:number,end:number)=>Math.max(0,Math.min(end,forestTime)-start);
     const stopped=HOLLOW_OPENINGS.reduce((sum,[start,end])=>sum+pause(start,end),0);
     const call=cubApproach;
-    const neutral=!standOff&&!hostile&&!alliance;
-    if (!neutral || progress<1) {
-      const x=687-56*call+(neutral?43*progress:alliance?(route==='noise'?61:-106)*progress:0);
-      pup(x,261+12*call-(neutral?31*progress:0),.76*(neutral?1-.68*progress:1),
-        call>0 || (alliance && route==='track')?-1:1,t,call>0||(!standOff&&progress<1),standOff&&!ready()?1:0);
-    }
-    if(!hostile && !neutral) wolf(ctx,782-(alliance?148*progress:0),244+(alliance?32*progress:0),.55+.15*(alliance?progress:0),-1,t,alliance?2:1);
-    for(let i=2;i>=0;i--){
+    const walkerAt=(i:number)=>{
       const walk=Math.min(forestTime,HOLLOW_SECONDS)-(i===lead?stopped:0);
-      const start=(route==='noise'?320:458)-i*65+walk*23;
+      return {walk, x:(route==='noise'?320:458)-i*65+walk*23-faced*(26+i*4), y:287-i*8+faced*5, height:85-i*5+faced*5};
+    };
+    if(alliance){
+      drawPackRescue(ctx,time,[walkerAt(2),walkerAt(1),walkerAt(0)],687-56*call,calmMotion(),
+        window.matchMedia('(orientation: portrait)').matches,()=>frame(forest));
+      return;
+    }
+    frame(forest);
+    const neutral=!standOff&&!hostile;
+    if (!neutral || progress<1) {
+      const x=687-56*call+(neutral?43*progress:0);
+      pup(x,261+12*call-(neutral?31*progress:0),.76*(neutral?1-.68*progress:1),
+        call>0?-1:1,t,call>0||(!standOff&&progress<1),standOff&&!ready()?1:0);
+    }
+    if(!hostile && !neutral) wolf(ctx,782,244,.55,-1,t,1);
+    for(let i=2;i>=0;i--){
+      const {walk,x:fromX,y:fromY,height}=walkerAt(i);
       // Cornered, they leave the hollow and close on the man in the foreground.
-      const fromX=start-faced*(26+i*4), fromY=287-i*8+faced*5;
-      // The charging parent meets each walker at its current position.
-      const meet=(start-25)/(310+45);
-      const fall=Math.min(1,Math.max(0,(time-meet)/.32));
-      const x=hostile?fromX+(710-fromX)*progress:alliance?start-45*Math.min(time,meet):fromX+(neutral?46*progress:0);
+      const x=hostile?fromX+(710-fromX)*progress:fromX+(neutral?46*progress:0);
       const y=fromY+(hostile?(252-fromY)*progress:0);
       const listening=standOff && i===lead && (ready() || heldSince!==null);
       ctx.save(); ctx.translate(x,y);
       ctx.fillStyle='#15171366';ctx.beginPath();ctx.ellipse(0,1,18,4,0,0,2*Math.PI);ctx.fill();
-      if(alliance)ctx.rotate(1.36*fall);
-      patrolCel(ctx,0,0,85-i*5+faced*5,listening||alliance||(faced>0&&!hostile)?-1:1,calmMotion()?0:walk+i+faced+(standOff?0:time));
+      patrolCel(ctx,0,0,height,listening||(faced>0&&!hostile)?-1:1,calmMotion()?0:walk+i+faced+(standOff?0:time));
       ctx.restore();
     }
-    if(alliance) wolf(ctx,25+Math.min(time*310,560),284+11*progress,.92,1,t,progress<.76?2:1);
   }
 
   field.replaceChildren(screen);
@@ -448,9 +450,12 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         view('revenge',L('Avant l’aube','Before dawn'),L('Tu refermes derrière toi. De l’autre côté de la porte, deux souffles.','You shut the door behind you. On the other side, two breaths.'));
         audio.play('door',.7);
       } else if(outcome==='neutral' && time>=3.2) leave();
-      else if(outcome==='allied' && time>=2.5 && !spotted){
+      else if(outcome==='allied' && time>=REUNION_AT && !spotted){
         spotted=true; photo(2);
-        choice(L('Reprendre la veille','Back to the desk'),29,76,'ArrowDown',leave,L('Rentrer','Go home')).focus({preventScroll:true});
+      } else if(outcome==='allied' && time>=PACK_GONE_AT && !gesture){
+        speech.textContent=L('Tous trois ont disparu derrière le chêne. Il reste le Chef et sa file.','All three have slipped behind the oak. The Chief and his column are still coming.');
+        gesture=choice(L('Reprendre la veille','Back to the desk'),29,76,'ArrowDown',leave,L('Rentrer','Go home'));
+        gesture.focus({preventScroll:true});
       }
     } else {
       frame(house);
