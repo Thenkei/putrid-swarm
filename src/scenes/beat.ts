@@ -11,7 +11,7 @@ import { calmMotion } from '../render/lighting';
 import './beat.css';
 
 /** The camera frozen on the instant a neighbour came in. */
-export interface BeatFeed {
+interface StillFeed {
   /** The main monitor's picture of that camera, at device pixels. */
   readonly still: HTMLCanvasElement;
   /** Where he stands on it, in monitor units. */
@@ -19,6 +19,10 @@ export interface BeatFeed {
   /** The camcorder caption: his name, then the camera. */
   readonly caption: readonly [string, string];
 }
+
+export type BeatFeed = StillFeed | {
+  readonly drawShot: (ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, elapsed: number, calm: boolean) => void;
+};
 
 export interface BeatOptions {
   readonly steps: readonly BeatStep[];
@@ -174,7 +178,7 @@ export class NightBeat {
 
   private captionWritten(): boolean {
     const feed = this.options.feed;
-    if (!feed) return true;
+    if (!feed || 'drawShot' in feed || (this.options.steps.length === 1 && this.options.steps[0]?.camera)) return true;
     const [who, where] = feed.caption;
     return this.captionShown(this.elapsed) >= who.length + where.length;
   }
@@ -191,6 +195,10 @@ export class NightBeat {
     if (!feed) return;
     const calm = calmMotion();
     const t = this.elapsed;
+    if ('drawShot' in feed) {
+      feed.drawShot(ctx, rect, t, calm);
+      return;
+    }
     const k = 1 + (calm ? PUSH.calm : PUSH.zoom * ease(Math.min(1, t / PUSH.seconds)));
     const pull = calm ? 1 : ease(Math.min(1, t / PUSH.seconds));
     const w = rect.w / k;
@@ -211,7 +219,7 @@ export class NightBeat {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     this.pauseNoise(ctx, rect, t, field);
     if (!calm && t < 0.4) tear(ctx, rect, 1 - t / 0.4);
-    this.osd(ctx, rect, t, calm);
+    this.osd(ctx, rect, t, calm, feed.caption);
     ctx.restore();
   }
 
@@ -234,8 +242,7 @@ export class NightBeat {
   }
 
   /** The deck's own words on the picture: PAUSE in a corner, the camcorder title typed in at the bottom. */
-  private osd(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, t: number, calm: boolean): void {
-    const feed = this.options.feed!;
+  private osd(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, t: number, calm: boolean, caption: readonly [string, string]): void {
     ctx.font = "700 22px 'Courier New', monospace";
     ctx.textBaseline = 'top';
     ctx.textAlign = 'right';
@@ -243,7 +250,7 @@ export class NightBeat {
     const pause = `❚❚ ${S().night.paused.toUpperCase()}`;
     if (calm || Math.floor(t * 1.6) % 4 !== 3) outlined(ctx, pause, rect.x + rect.w - 18, rect.y + 44);
     const shown = this.captionShown(t);
-    const [who, where] = feed.caption;
+    const [who, where] = caption;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.font = "700 34px 'Courier New', monospace";

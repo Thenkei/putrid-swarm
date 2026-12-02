@@ -1,4 +1,5 @@
 import { epicFlag } from '../core/epics';
+import { chiefNotebookNotes } from '../core/beats';
 import { garageModel, garageModels } from '../core/garage-ignition';
 import { caseOpened } from '../core/crossbow';
 import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
@@ -6,7 +7,7 @@ import { parcelContent } from './seal-rack';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
-import { line as L } from '../engine/i18n';
+import { line as L, S } from '../engine/i18n';
 import { observations } from './chapter-observations';
 import { discoveredEvidence, type EvidencePicture } from './scene-evidence';
 import { papers, seenFind, story, type Find } from './find-notes';
@@ -50,6 +51,9 @@ function pagesFor(state: GameState): Page[] {
     seals.push(L('Colis n° ', 'Parcel no. ') + parcel.number + ' · ' + (parcel.content === 'crossbow' ? L('L’arbalète.', 'The crossbow.') : parcelContent(parcel.content)));
   });
   if (seals.length) pages.push({ id: 'seals', title: L('Les scellés', 'The seals'), notes: seals });
+  const s = S();
+  const chief = chiefNotebookNotes(state, s.beat.arrival.chief);
+  if (chief.length) pages.push({ id: 'chief', title: s.enemy.chief, notes: [...chief, s.voice.vo_boss_chief, s.neighbor.chief.boss] });
   find('vhs', L('La cassette', 'The tape'));
   find('trail', L('Le cabanon du tondeur', 'The mower shed'));
   const prints = state.moonPrints ?? [];

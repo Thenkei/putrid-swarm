@@ -9,6 +9,7 @@ import { drawMopedTarget, mopedDoorOpen } from '../render/moped';
 import { project } from '../render/projection';
 import { EpicNight } from './epic-night';
 import { NightBeat, type BeatFeed } from './beat';
+import { chiefEntranceShot } from '../render/chief-entrance';
 import { BannerQueue, BreathLines, BREACH_LINE_GRACE, DoorAlerts, voiceOrder, WarningGate, type Banner } from './night-pacing';
 import { arrivalShowsNow, beatSteps, crossbowBeatDue, withBeatSeen, type BeatId } from '../core/beats';
 import { CassetteRecorder, defenseTapeView } from '../render/cassette';
@@ -623,10 +624,11 @@ export class NightScene implements Scene {
     audio.play('boss');
     setText(this.camLabel, camera);
     this.camFrame.classList.toggle('no-link', this.isDark(sector));
-    const still = this.stillOf(sector, enemy, [s.enemy[boss], camera]);
+    const shot = boss === 'chief' && sector === 'portail' && !this.isDark(sector) && chiefEntranceShot();
+    const feed = shot ? { drawShot: shot } : this.stillOf(sector, enemy, [s.enemy[boss], camera]);
     // The bar under the frozen monitor is that camera's, dimmed: what the desk will have under him when it goes on.
     this.showTrapsOf(sector);
-    const shown = this.playBeat(`arrival:${boss}`, still, () => this.arrivalOver(boss, sector, true), camera);
+    const shown = this.playBeat(`arrival:${boss}`, feed, () => this.arrivalOver(boss, sector, true), camera);
     if (!shown) this.arrivalOver(boss, sector, false);
     return shown;
   }
