@@ -147,8 +147,9 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
         } });
         leaf.append(write);
       }
-      requestAnimationFrame(() => {
-        if (!dialog.open) return;
+      requestAnimationFrame(async () => {
+        await document.fonts.ready;
+        if (!dialog.open || !heading.isConnected) return;
         leaf.querySelectorAll('textarea').forEach(size);
         if (target) target.scrollIntoView({ block: 'nearest' });
         else leaf.scrollTop = 0;
