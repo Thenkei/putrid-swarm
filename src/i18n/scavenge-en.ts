@@ -5,7 +5,11 @@ export const scavengeEn: typeof scavengeFr = {
   back: 'Leave it', cost: '{duration} per attempt · paid on your first move', loaded: 'Total',
   retry: 'Retry · {duration}', spent: 'Attempt lost · {duration} spent.', routeTest: 'Test the route', routeBroken: 'The line breaks before the exit.',
   cleanJob: 'Clean job · the best of the lot',
-  liftWarning: 'Fatal risk · A mistimed pull drops the car on you.',
+  liftWarning: 'The ratchet creaks. With every shudder, the top crate slips a little further.',
+  benchListen: 'Shake a box. Listen.',
+  benchHeard: 'The mower falls silent. Footsteps crunch behind the shed.',
+  benchQuiet: 'The rattle echoes through the empty shed.',
+  benchLeave: 'Leave with this box and give up the rest',
   crossbow: {
     name: 'The Quiet Rider',
     title: 'Three bolts, no crossbow',
@@ -54,7 +58,7 @@ export const scavengeEn: typeof scavengeFr = {
     shed: {
       planks: scale('Measure twice, nick once', 'The pile leans on a wobbly sawhorse. Wedge it with two offcuts that exactly fill the gap pencilled on the leg, and the rest slides free without collapsing.', 'dm', 'Gap'),
       mesh: circuit('Follow the loose end', 'Three rolls tangled as they fell. Turn the loops until one strand runs clear from edge to edge, and the first roll unwinds.'),
-      bench: rummage('The bench drawer', 'The bench drawer is crammed with old tins and jars. Two hide the Mower’s scrap and springs. Shake before you take: every shake carries to the road.', 'Shake', ['Tin box', 'Glass jar', 'Cigar box', 'Shoebox', 'Canvas bag', 'Card folder'], 'It rattles: springs', ['Seeds hissing', 'Nothing at all'], 'shake'),
+      bench: rummage('The bench drawer', 'Two boxes of spare parts are buried among the old seeds.', 'Shake', ['Tin box', 'Glass jar', 'Cigar box', 'Shoebox', 'Canvas bag', 'Card folder'], 'It rattles: springs', ['Seeds hissing', 'Nothing at all'], 'shake'),
       drawers: padlock('Seeds under lock and key', 'The Mower padlocked his seed cabinet against the field mice. Behind the packets he keeps his springs and a spool of wire. The ring padlock is rusty, but it still turns.'),
       toolwall: timing('Hanging by a nail', 'The pegboard is down to one nail and swings at the slightest touch. Lift a tool off each time its hook swings back level with your hand. Twice, before the lot comes down.', 'Lift off', 'swing'),
       'parcel-cache': scale('Sorry we missed you', 'The parcel from route B, stop 12, is wedged under the full rain barrel. Slide two chocks under the rim to lift it by the height on the delivery slip. Any higher and the barrel tips over.', 'cm', 'Height'),

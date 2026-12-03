@@ -7,14 +7,14 @@ import { line as L } from '../engine/i18n';
 import './garage-print.css';
 
 /** The paper develops on the night clock so pausing also holds the exposure. */
-export function developGaragePrint(field: HTMLElement, note: HTMLElement, actions: HTMLElement, seed: number, onSharp: () => void, finish: (readable: boolean) => void) {
+export function developGaragePrint(field: HTMLElement, note: HTMLElement, actions: HTMLElement, seed: number, onSharp: () => void, finish: (outcome: 'early' | 'sharp' | 'spoiled') => void) {
   void audio.prepareSample('photo_dip');
   void audio.prepareSample('photo_lift');
-  const photo = el('div', { class: 'garage-print-photo' });
+  const photo = el('span', { class: 'garage-print-photo' });
   photo.style.backgroundImage = 'url("' + pocketPlate + '")';
   photo.append(garageRing(seed, 'pocket'));
-  const frame = el('div', { class: 'garage-print-paper' }, [photo]);
-  frame.setAttribute('aria-hidden', 'true');
+  const frame = el('button', { class: 'garage-print-paper' }, [photo]);
+  frame.setAttribute('aria-label', L('Plonger le papier', 'Dip the paper'));
   const bath = el('div', { class: 'garage-print-bath' }, [frame]);
   const ripple = el('i', { class: 'garage-print-ripple' });
   ripple.setAttribute('aria-hidden', 'true');
@@ -39,23 +39,23 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
   const takeOut = (readable: boolean) => {
     if (finished || lifting !== null) return;
     lifting = readable;
-    dip.disabled = true;
+    frame.disabled = true;
     audio.fadeOut('photo_dip', .045);
     audio.play('photo_lift');
     status.value = L('Le tirage s’égoutte', 'The print is draining');
   };
-  const dip = el('button', { class: 'btn', text: L('Plonger le papier', 'Dip the paper'), onClick: () => {
+  frame.addEventListener('click', () => {
     if (dipped) { takeOut(stage === 2); return; }
     dipped = true;
     audio.play('photo_dip');
-    dip.textContent = L('Retirer le tirage', 'Lift the print');
-  } });
+    frame.setAttribute('aria-label', L('Retirer le tirage', 'Lift the print'));
+  });
   status.value = stages[0]!;
   field.replaceChildren(el('div', { class: 'garage-print-tray' }, [bath, status]));
-  actions.replaceChildren(dip);
-  note.textContent = L('Plonge le papier, puis retire-le quand les détails sont nets. Une exposition trop longue efface les ombres.',
-    'Dip the paper, then lift it when the details are sharp. Leave it too long and the shadows fill in.');
-  dip.focus();
+  actions.replaceChildren();
+  note.textContent = L('Touche le papier pour le plonger, puis retire-le quand les détails sont nets. Une exposition trop longue efface les ombres.',
+    'Touch the paper to dip it, then lift it when the details are sharp. Leave it too long and the shadows fill in.');
+  frame.focus();
   return (dt: number) => {
     if (!dipped || finished) return;
     if (lifting !== null) {
@@ -67,7 +67,7 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
       if (liftTime >= (still ? .20 : .70)) {
         finished = true;
         audio.play(lifting ? 'ready' : 'deny', .40);
-        finish(lifting);
+        finish(lifting ? 'sharp' : stage >= 2 ? 'spoiled' : 'early');
       }
       return;
     }
@@ -85,13 +85,7 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
       status.value = stages[stage]!;
       if (stage === 2) {
         onSharp();
-        frame.removeAttribute('aria-hidden');
-        frame.setAttribute('role', 'img');
-        frame.setAttribute('aria-label', L('Un anneau de laiton dépasse de la poche du bleu de travail.', 'A brass ring peeks out of the coverall pocket.'));
-      } else {
-        frame.setAttribute('aria-hidden', 'true');
-        frame.removeAttribute('aria-label');
-        frame.removeAttribute('role');
+        status.value += L(' · Un anneau de laiton dépasse de la poche.', ' · A brass ring peeks out of the pocket.');
       }
     }
     photo.style.opacity = String(Math.min(1, elapsed / 2.6));

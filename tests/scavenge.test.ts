@@ -34,6 +34,21 @@ it('grants the garage crossbow once, only on a successful search, and keeps it a
   expect(prepareSearch(loaded, index)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
 });
 
+it('banks only one box when Hugo leaves the mower drawer early, including across reload', () => {
+  const visit = travelTo(newGame(11), 'shed');
+  if (!visit.ok) throw new Error('Shed is reachable');
+  const index = LOCATIONS.shed.spots.findIndex(spot => spot.key === 'bench');
+  const attempt = prepareSearch({ ...visit.value.state, encounter: null }, index);
+  if (!attempt.ok) throw new Error('Drawer is searchable');
+  const one = attempt.value.graded('clean', 'oneBox');
+  expect(one.loot).toEqual({ scrap: 1, springs: 1 });
+  expect(attempt.value.graded('clean').loot).toEqual({ scrap: 3, springs: 3 });
+  const loaded = deserialize(serialize(one.state))!;
+  expect(loaded.outing?.trunk).toMatchObject(one.loot);
+  expect(loaded.hoursLeft).toBe(attempt.value.paid.hoursLeft);
+  expect(prepareSearch(loaded, index)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
+});
+
 describe('salvage circuits', () => {
   it('only powers pieces joined to the inlet and stops at a broken connection', () => {
     const board: CircuitBoard = { side: 3, tiles: [3, 6, 3, 10, 10, 10, 5, 3, 6], inlet: 1, outlet: 1 };

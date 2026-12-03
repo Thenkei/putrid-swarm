@@ -34,10 +34,10 @@ import type { EndOptions } from './end';
 import { goEnd } from './flow';
 import { PauseMenu } from './pause';
 
-type Stage = 'dawn' | 'fall' | 'devoured' | 'letter' | 'shed' | 'jam' | 'swarm';
+type Stage = 'dawn' | 'fall' | 'devoured' | 'letter' | 'shed' | 'practice' | 'jam' | 'swarm';
 type JamCue = 'vo_finale_shed_dawn' | 'vo_finale_one_arm' | 'vo_finale_go';
 
-const SECONDS: Readonly<Record<Exclude<Stage, 'jam'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, letter: LETTER.end, shed: 9, swarm: 9 };
+const SECONDS: Readonly<Record<Exclude<Stage, 'jam' | 'practice'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, letter: LETTER.end, shed: 9, swarm: 9 };
 /** The seventh dawn: the quiet picture, then the same picture with everyone in it. */
 const DAWN = { reveal: 4.4, dissolve: 1.8, line: 6.4 } as const;
 
@@ -343,6 +343,10 @@ export class FinaleScene implements Scene {
         this.pickMode(this.mode);
         if (document.hidden || !document.hasFocus()) this.pause(true);
         break;
+      case 'practice':
+        this.buildPractice();
+        this.root.focus();
+        break;
       case 'jam':
         this.startJam();
         if (this.app.state && songStarted(this.app.state) !== this.app.state) {
@@ -439,7 +443,7 @@ export class FinaleScene implements Scene {
         this.go('shed');
         break;
       case 'shed':
-        this.go('jam');
+        this.go('practice');
         break;
       case 'jam':
         this.go('swarm');
@@ -453,6 +457,30 @@ export class FinaleScene implements Scene {
   }
 
   // ───────────────────────────── The jam ─────────────────────────────
+
+  /** A stationary first chord. Only the song itself owns a clock, a score and a record. */
+  private buildPractice(): void {
+    const s = S().finale;
+    const label = trapKeyLabels()[0]!;
+    const pad = el('button', { text: label, onClick: () => this.playPractice() });
+    pad.setAttribute('aria-label', fmt(s.playChord, { key: label }));
+    this.spaceEl = el('kbd', { class: 'space', text: s.space });
+    this.root.replaceChildren(el('div', { class: 'jam-practice' }, [
+      el('h2', { text: s.practice }),
+      el('p', {}, [el('span', { class: 'jam-key-hint', text: fmt(s.practiceKey, { key: label, space: s.space }) }),
+        el('span', { class: 'jam-touch-hint', text: s.practiceTap })]),
+      el('div', { class: 'jam-keys' }, [pad, this.spaceEl]),
+      el('button', { class: 'btn', text: s.pause, onClick: () => this.pause(false) }),
+    ]));
+    this.spaceEl.classList.toggle('hit', this.chords.includes(0));
+  }
+
+  private playPractice(): void {
+    if (this.stage !== 'practice' || this.pausedAt !== null) return;
+    audio.play('chord', 1, chordRate(0, this.mode));
+    this.chords.length = 0;
+    this.go('jam');
+  }
 
   private startJam(): void {
     audio.setMusic('finale');
@@ -670,6 +698,20 @@ export class FinaleScene implements Scene {
       }
       return;
     }
+    if (this.stage === 'practice') {
+      if (code === TRAP_KEY_CODES[0]) {
+        event.preventDefault();
+        if (!this.chords.includes(0)) this.chords.push(0);
+        this.spaceEl.classList.add('hit');
+      } else if (code === 'Space' && (this.chords.includes(0) || event.target === this.root)) {
+        event.preventDefault();
+        if (this.chords.includes(0)) this.playPractice();
+      } else if (code === 'Escape') {
+        event.preventDefault();
+        this.pause(false);
+      }
+      return;
+    }
     if (this.stage === 'letter' && (code === 'Escape' || code === 'KeyP')) {
       event.preventDefault();
       this.pause(false);
@@ -716,16 +758,18 @@ export class FinaleScene implements Scene {
     const chord = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
     const held = this.chords.indexOf(chord);
     if (held >= 0) this.chords.splice(held, 1);
+    if (this.stage === 'practice' && chord === 0) this.spaceEl.classList.remove('hit');
   }
 
   onBlur(): void {
-    if (this.stage === 'jam' || this.stage === 'shed' || this.stage === 'letter') this.pause(true);
+    if (this.stage === 'jam' || this.stage === 'shed' || this.stage === 'practice' || this.stage === 'letter') this.pause(true);
   }
 
   private pause(auto: boolean, finishSong = false): void {
     if (this.left || this.pausedAt !== null) return;
     this.pausedAt = performance.now();
     this.chords.length = 0;
+    if (this.stage === 'practice') this.spaceEl.classList.remove('hit');
     this.keyEls.forEach(key => key.classList.remove('held'));
     if (this.stage === 'jam') audio.setMusicPaused(true);
     hush();
@@ -779,6 +823,7 @@ export class FinaleScene implements Scene {
   }
 
   onKeyLabels(): void {
+    if (this.stage === 'practice') { this.buildPractice(); return; }
     if (this.stage !== 'jam') return;
     if (this.pausedAt !== null) this.labelsChanged = true;
     else this.buildJamHud();
@@ -801,7 +846,7 @@ export class FinaleScene implements Scene {
       }
     }
     if (this.stage === 'jam') this.updateJam(dt);
-    else if (this.stageTime >= SECONDS[this.stage]) this.advance();
+    else if (this.stage !== 'practice' && this.stageTime >= SECONDS[this.stage]) this.advance();
     // The door goes on being hit while it holds.
     if (this.stage === 'fall' && Math.floor(this.stageTime / 0.55) !== Math.floor((this.stageTime - dt) / 0.55)) {
       audio.play('door');
@@ -1119,6 +1164,9 @@ export class FinaleScene implements Scene {
         }
         break;
       }
+      case 'practice':
+        drawPlate(ctx, 'plate_finale_shed', { zoom: 1.04, focusX: .55, focusY: .55 });
+        break;
       case 'jam':
         this.drawJam(ctx);
         break;

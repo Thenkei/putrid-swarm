@@ -63,6 +63,21 @@ async function run(sound, touch = false) {
     await dialog.getByRole('button').first().click();
     assert.equal(await page.locator('#subtitle.on').textContent(), cue);
     await page.keyboard.press('Enter');
+    const practice = page.locator('.jam-practice');
+    await practice.waitFor();
+    await page.keyboard.press('Space');
+    assert.ok(await practice.isVisible(), 'A strum without the chord waits for the player');
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button').last().click();
+    await encore.waitFor();
+    const records = () => Object.keys(localStorage).filter(k => k.includes('jam.record')).length;
+    assert.equal(await page.evaluate(records), 0, 'Leaving the soundcheck keeps no song record');
+    await encore.click();
+    await practice.waitFor();
+    await page.keyboard.down('KeyQ');
+    await page.locator('.jam-practice .space.hit').waitFor({ state: 'attached' });
+    await page.keyboard.press('Space');
+    await page.keyboard.up('KeyQ');
     await page.waitForFunction(() => window.beatTime > 0.8);
     if (sound) await page.waitForFunction(() => window.song?.currentTime > 0.3);
 
@@ -81,7 +96,7 @@ async function run(sound, touch = false) {
     assert.equal(await page.locator('.pause-reason').count(), sound ? 1 : 0);
     assert.equal(await page.locator('.jam-keys .held').count(), 0);
     await page.keyboard.press('KeyW');
-    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
     const leave = dialog.getByRole('button').last();
     assert.ok(await leave.evaluate(node => document.activeElement === node));
     const read = () => page.evaluate(() => ({
@@ -114,7 +129,7 @@ async function run(sound, touch = false) {
       await leave.tap();
     } else await leave.click();
     await encore.waitFor();
-    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.includes('jam.record')).length), 0);
+    assert.equal(await page.evaluate(records), 1, 'Leaving the scored song keeps its record');
     assert.deepEqual(errors, []);
     console.log((sound ? 'FR with music' : 'EN muted') + ': shed cue, held chord, pause, resume, mode switch and exit verified');
   } finally { await page.close(); }

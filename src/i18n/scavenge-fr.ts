@@ -4,7 +4,11 @@ export const scavengeFr = {
   back: 'Laisser tomber', cost: '{duration} par tentative · dès le premier geste', loaded: 'Total',
   retry: 'Réessayer · {duration}', spent: 'Tentative ratée · −{duration}', routeTest: 'Tester le passage', routeBroken: 'Le passage est coupé avant la sortie.',
   cleanJob: 'Travail propre · le meilleur du lot',
-  liftWarning: 'Danger mortel · Si vous tirez au mauvais moment, la voiture vous tombe dessus.',
+  liftWarning: 'Le cliquet grince. À chaque secousse, la caisse du haut glisse un peu plus.',
+  benchListen: 'Secouez une boîte. Écoutez.',
+  benchHeard: 'La tondeuse se tait. Des pas crissent derrière le cabanon.',
+  benchQuiet: 'Le bruit de la boîte résonne dans le cabanon vide.',
+  benchLeave: 'Partir avec cette boîte et laisser le reste',
   crossbow: {
     name: 'Le Motard silencieux',
     title: 'Trois carreaux, pas d’arbalète',
@@ -54,7 +58,7 @@ export const scavengeFr = {
     shed: {
       planks: scale('Mesurer deux fois, piquer une fois', 'Le tas s’appuie sur un tréteau bancal. Calez-le avec deux chutes qui comblent exactement l’écart noté au crayon sur le pied, et le reste glisse sans s’effondrer.', 'dm', 'Écart'),
       mesh: circuit('Ça ne tient qu’à un fil', 'Trois rouleaux se sont emmêlés en tombant. Tournez les boucles pour dégager un brin continu d’un bord à l’autre, et le premier rouleau se déroule.'),
-      bench: rummage('Le tiroir de l’établi', 'Le tiroir de l’établi déborde de boîtes de récupération. Deux cachent la ferraille et les ressorts du Tondeur. Secouez avant de prendre : chaque secousse s’entend jusqu’à la route.', 'Secouer', ['Boîte en fer', 'Bocal en verre', 'Boîte à cigares', 'Boîte à chaussures', 'Sac en toile', 'Pochette en carton'], 'Ça cliquette : des ressorts', ['Des graines qui crissent', 'Rien du tout'], 'shake'),
+      bench: rummage('Le tiroir de l’établi', 'Deux boîtes de pièces se cachent parmi les vieilles graines.', 'Secouer', ['Boîte en fer', 'Bocal en verre', 'Boîte à cigares', 'Boîte à chaussures', 'Sac en toile', 'Pochette en carton'], 'Ça cliquette : des ressorts', ['Des graines qui crissent', 'Rien du tout'], 'shake'),
       drawers: padlock('Graines sous clé', 'Le Tondeur a cadenassé son meuble à graines contre les mulots. Derrière les sachets, il range ses ressorts et une bobine de fil. Le cadenas à bagues est rouillé, mais il tourne encore.'),
       toolwall: timing('Pendu à un clou', 'Le panneau perforé ne tient plus qu’à un clou et se balance au moindre geste. Décrochez un outil chaque fois que son crochet repasse à hauteur de main. Deux fois, avant que tout tombe.', 'Décrocher', 'swing'),
       'parcel-cache': scale('Désolé de vous avoir manqué', 'Le colis de la tournée B, arrêt 12, est coincé sous le récupérateur d’eau plein. Glissez deux cales sous le bord pour le soulever de la hauteur notée sur l’avis de passage. Plus haut, le baril se renverse.', 'cm', 'Hauteur'),

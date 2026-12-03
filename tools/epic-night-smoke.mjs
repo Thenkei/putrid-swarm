@@ -36,7 +36,7 @@ try {
   await tap('Take the desk');
   await tap('Develop the print');
   await tap('Dip the paper');
-  await page.getByText('Details are sharp', { exact: true }).waitFor();
+  await page.getByText(/^Details are sharp/).waitFor();
   await page.keyboard.press('Escape');
   const resume = page.getByRole('button', { name: 'Resume', exact: true });
   assert.ok(await resume.evaluate(el => el === document.activeElement));
@@ -68,7 +68,7 @@ try {
   for (const name of ['Wait for night', 'Take the desk', 'Develop the print', 'Dip the paper']) {
     await spoiled.getByRole('button', { name, exact: true }).tap();
   }
-  await spoiled.getByText(/The print is unreadable/).waitFor();
+  await spoiled.getByText(/The print went dark.*saw the ring/).waitFor();
   await spoiled.getByRole('button', { name: 'Field notebook', exact: true }).tap();
   await spoiled.getByText(/A ring peeks out of Gérard/).waitFor();
   const darkroomFlags = await spoiled.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags);

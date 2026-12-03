@@ -15,6 +15,8 @@ import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
+import { BARRICADE } from '../core/data/devices';
+import { barricadeMaxHp } from '../core/yard';
 import { gradeFinish, type Finish } from '../core/finish';
 import { clockLabel, concealableSpots, concealSpot, leaveLocation, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
@@ -26,8 +28,8 @@ import { puzzleLevel } from '../core/difficulty';
 import { locationPlate, spotAt } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
 import { makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
-import type { Cost, Dispute, GameState, LocationId, NeighborId } from '../core/types';
-import { RESOURCE_IDS } from '../core/types';
+import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
+import { RESOURCE_IDS, SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
@@ -99,6 +101,21 @@ export class LocationScene implements Scene {
 
   private returnClock(hoursLeft: number): string {
     return clockLabel(Math.max(0, hoursLeft - LOCATIONS[this.id].travelHours));
+  }
+
+  /** The last paid search may spend the quarter-hour a damaged door needs. */
+  private repairWarning(afterSearch: number): string {
+    const travel = LOCATIONS[this.id].travelHours;
+    if (this.state.hoursLeft - travel + 1e-9 < BARRICADE.repairHours ||
+        afterSearch - travel + 1e-9 >= BARRICADE.repairHours) return '';
+    const doors = this.state.yard.barricades;
+    const health = (sector: SectorId) => doors[sector].hp / barricadeMaxHp(doors[sector].level);
+    const weakest = SECTOR_IDS.reduce((a, b) => health(a) <= health(b) ? a : b);
+    return health(weakest) < 1 ? fmt(S().loc.repairWindowLost, { sector: S().sector[weakest] }) : '';
+  }
+
+  private searchForecast(hoursLeft: number): string {
+    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), this.repairWarning(hoursLeft)].filter(Boolean).join(' · ');
   }
 
   /** Whoever claims a lot here, while that is not settled. */
@@ -218,6 +235,7 @@ export class LocationScene implements Scene {
     const stash = el('div', { class: 'stash' }, [el('span', { class: 'muted', text: s.encounter.stash }), inventoryBar(state.inventory, shellsOf(state))]);
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
+    const afterSearch = state.hoursLeft - SEARCH_HOURS;
     const spots = location.spots.map((spot, index) => {
       if (!spotRevealed(state, spot)) return null;
       const at = spotAt(this.id, spot, state.day);
@@ -260,7 +278,7 @@ export class LocationScene implements Scene {
           class: `spot ${done ? 'done' : ''} ${looted ? 'looted' : ''} ${blocked ? 'blocked' : ''} ${receipt ? 'has-receipt' : ''} ${covered ? 'covered' : ''} ${coverTarget ? 'cover-target' : ''} ${opened ? 'vice-leftovers' : ''}`,
           style: { left: `${p.x}px`, top: `${p.y}px` },
           title: status ?? (done ? s.loc.searched : blocked ? this.stop ? this.stopLine : s.loc.noTime
-            : fmt(s.loc.afterSearch, { clock: this.returnClock(state.hoursLeft - SEARCH_HOURS) })),
+            : this.searchForecast(afterSearch)),
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
@@ -294,6 +312,9 @@ export class LocationScene implements Scene {
                 ? s.loc.noTime
                 : fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) })),
       }),
+      !this.concealing && !this.stop && canStillSearch && this.repairWarning(afterSearch) && location.spots.some((spot, i) =>
+        spotRevealed(state, spot) && !progress.searched.includes(i) && !hasViceLeftovers(state, this.id, i) && dispute?.spot !== i)
+        ? el('strong', { class: 'search-warning', text: this.searchForecast(afterSearch) }) : null,
       coverTargets.length > 0 || this.concealing ? el('button', {
         class: 'btn conceal-button',
         text: this.concealing ? s.stashCover.cancel : fmt(s.stashCover.start, { n: CONCEAL_HOURS * 60 }),
@@ -553,7 +574,7 @@ export class LocationScene implements Scene {
     const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const names: Readonly<Record<string, string>> = s.spot[this.id];
     const close = (): void => {
-      this.puzzle?.root.remove();
+      this.puzzle?.close();
       this.puzzle = null;
       this.updateNoiseGauge();
       this.roomLife.disturbed();
@@ -569,16 +590,17 @@ export class LocationScene implements Scene {
       heard = 0;
       return next;
     };
+    const collect = (portion?: 'oneBox') => {
+      close();
+      const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
+      const success = attempt.graded(finish, portion);
+      this.collect({ ...success, state: withNoise(success.state) }, at, portion ? 'plain' : finish);
+      this.noticeLostSearch(attempt.paid);
+      this.checkEscort();
+    };
     this.puzzle = new ScavengePanel(
       puzzle, names[spot.key]!, { ...spot, ...spotAt(this.id, spot, this.state.day) }, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
-      () => {
-        close();
-        const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
-        const success = attempt.graded(finish);
-        this.collect({ ...success, state: withNoise(success.state) }, at, finish);
-        this.noticeLostSearch(attempt.paid);
-        this.checkEscort();
-      },
+      () => collect(),
       () => {
         if (heard > 0) {
           this.refresh();
@@ -608,7 +630,7 @@ export class LocationScene implements Scene {
         if (next.ok) this.puzzle?.showFailure(message, () => {
           close();
           this.search(index, at, true);
-        }, this.returnClock(next.value.paid.hoursLeft));
+        }, this.searchForecast(next.value.paid.hoursLeft));
         else {
           const reason = next.error.code === 'escorted_out' ? this.stopLine : s.loc.noTime;
           this.puzzle?.showFailure(`${message} ${reason}`, null);
@@ -621,7 +643,9 @@ export class LocationScene implements Scene {
         this.app.save();
         this.updateNoiseGauge();
       },
-      this.returnClock(attempt.paid.hoursLeft),
+      { forecast: this.searchForecast(attempt.paid.hoursLeft),
+        mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
+        takeBox: () => collect('oneBox') },
     );
     this.hud.inert = true;
     this.overlay.append(this.puzzle.root);
@@ -790,6 +814,7 @@ export class LocationScene implements Scene {
   }
 
   exit(): void {
+    this.puzzle?.close();
     this.chiefStation?.close();
     this.mechanicVisit?.close();
     this.panel.hide();

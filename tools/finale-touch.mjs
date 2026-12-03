@@ -16,14 +16,15 @@ try {
       localStorage.setItem('putrid-swarm.sound', 'off');
       localStorage.setItem('putrid-swarm.save.v1', JSON.stringify(save));
       localStorage.setItem('putrid-swarm.jam', mode);
-    }, { save: { ...newGame(8), day: 6, phase: 'lost', orchard: hard ? 'maimed' : 'spared' }, mode: hard ? 'hard' : 'soft' });
+    }, { save: { ...newGame(8), day: 7, phase: 'held', orchard: hard ? 'maimed' : 'spared' }, mode: hard ? 'hard' : 'soft' });
     await page.goto(process.argv[2] ?? 'http://localhost:5173/');
     await page.locator('.gate button').tap();
     for (const name of ['Continue', 'Play the song again']) await page.getByRole('button', { name, exact: true }).tap();
     const mode = page.locator('.jam-mode').nth(hard ? 1 : 0);
     await mode.tap();
     assert.equal(await mode.getAttribute('aria-pressed'), 'true');
-    assert.ok(await page.getByText('Tap a mode. The song starts in a few seconds.').isVisible());
+    assert.ok(await page.getByText('Choose a mode for the soundcheck.').isVisible());
+    await page.locator('.jam-practice .jam-keys button').tap();
     const pads = page.getByRole('button', { name: /^Play chord / });
     await pads.first().waitFor();
     assert.equal(await pads.count(), hard ? 6 : 3);
@@ -51,6 +52,7 @@ try {
       const box = await exit.boundingBox();
       assert.ok(box && box.width >= 43.9 && box.height >= 43.9);
       await exit.tap();
+      await page.getByRole('button', { name: 'Cut the engine', exact: true }).tap();
       await page.locator('.finale-swarm').waitFor();
     }
     console.log(hard ? 'Hard / one arm' : 'Soft', jam);
