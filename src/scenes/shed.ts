@@ -380,7 +380,7 @@ export class ShedScene implements Scene {
     this.gestureStatus.setAttribute('role', 'status');
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(pauseOverlay);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay);
     this.root = el('div', { class: 'orchard shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.promptsEl, this.noteEl, this.gestureStatus, this.overlay, pauseOverlay]);
     this.opening = chapterLook(this.app, 'shed');
     this.opening.layer.hidden = true;

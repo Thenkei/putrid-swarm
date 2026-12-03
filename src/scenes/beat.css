@@ -197,3 +197,60 @@
     display: none;
   }
 }
+
+/* The gate camera takes the whole screen until the player returns to the desk. */
+.shot-monitor > :not(.cam-frame), .shot-monitor .cam-frame > :not(.cam-label, .cam-clock) {
+  visibility: hidden;
+}
+.shot-monitor .cam-frame {
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  border: 0;
+  box-shadow: none;
+}
+.shot-monitor .cam-label { left: 28px; top: 20px; }
+.shot-monitor .cam-clock { right: 28px; top: 24px; }
+#ui .night-beat.shot-caption {
+  inset: auto 0 0;
+  width: auto;
+  height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 24px;
+  padding: 38px 30px 19px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: linear-gradient(transparent, rgba(7, 12, 14, .88) 43%, #090e10);
+  animation: none;
+}
+.shot-caption .beat-page { gap: 0; }
+.shot-caption .beat-camera, .shot-caption .beat-count { display: none; }
+.shot-caption h2 { font-size: 34px; color: #f0ede3; text-shadow: 0 2px 6px #000; }
+.shot-caption .beat-text { opacity: 0; font-size: 23px; transition: opacity .18s ease-out; }
+.shot-caption[data-ordered=true] .beat-text { opacity: 1; }
+.shot-caption footer { display: grid; justify-items: end; gap: 3px; }
+.shot-caption footer small { font-size: 13px; }
+#stage:has(.shot-caption) #subtitle { left: 50%; top: 64px; }
+@media (prefers-reduced-motion: reduce) {
+  .shot-caption .beat-text { transition: none; }
+}
+@media (max-width: 880px) and (orientation: portrait) {
+  #stage:has(.shot-caption) { overflow: visible; }
+  #ui .night-beat.shot-caption {
+    inset: 100% 0 auto;
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: calc(10px / var(--stage-scale));
+    padding: calc(12px / var(--stage-scale));
+    background: #090e10;
+    max-height: calc((100dvh / var(--stage-scale) - 720px) / 2);
+  }
+  .shot-caption h2 { font-size: calc(22px / var(--stage-scale)); }
+  .shot-caption .beat-text { font-size: calc(16px / var(--stage-scale)); }
+  .shot-caption footer .btn { font-size: calc(16px / var(--stage-scale)); min-height: calc(44px / var(--stage-scale)); }
+  .shot-monitor .cam-label { font-size: calc(13px / var(--stage-scale)); }
+  .shot-monitor .cam-clock { font-size: calc(12px / var(--stage-scale)); }
+}

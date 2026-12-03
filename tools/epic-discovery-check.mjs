@@ -47,7 +47,11 @@ async function dayFind(day, where, kind, phone) {
   await first.click();
   await d.getByRole('button', { name: 'Carnet de terrain' }).click();
   const book = p.locator('.field-notebook');
-  assert.equal(await book.locator('.notebook-leaf p').count(), 1);
+  const findings = book.locator('[data-topic="' + kind + '"] p');
+  assert.equal(await findings.count(), 1);
+  const myNote = 'Revenir ici avant la nuit.';
+  await book.getByRole('button', { name: 'Écrire une ligne' }).click();
+  await book.getByRole('textbox', { name: 'Ma note personnelle' }).fill(myNote);
   await book.getByRole('button', { name: 'Refermer' }).press('Enter');
   await book.waitFor({ state: 'detached' });
   await second.focus();
@@ -71,8 +75,11 @@ async function dayFind(day, where, kind, phone) {
   await second.press('Enter');
   assert.equal(await d.locator('.find-actions button').count(), 1);
   await d.getByRole('button', { name: 'Carnet de terrain' }).click();
-  assert.equal(await book.locator('.notebook-leaf p').count(), 3);
-  assert.equal(await book.locator('.notebook-index button').count(), 1);
+  assert.equal(await findings.count(), 3);
+  assert.equal(await book.locator('.notebook-index [aria-pressed=true]').getAttribute('data-day'), String(day));
+  assert.equal(await book.getByRole('textbox').inputValue(), myNote);
+  const sequence = await book.locator('[data-topic="' + kind + '"], [data-topic="ink"]').evaluateAll(nodes => nodes.map(n => n.dataset.entry));
+  assert.ok(sequence[0] === kind+'.first' && sequence[1].startsWith('ink.') && sequence[2] === kind+'.clue');
   if (kind === 'trail') await shot(p, 'carnet-cabanon-' + (phone ? 'mobile' : 'bureau'));
   await book.getByRole('button', { name: 'Refermer' }).click();
   console.log('Day', day, phone ? 'phone' : 'desktop', label);

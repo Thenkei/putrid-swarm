@@ -325,6 +325,8 @@ export const INTEL_IDS = ['stash', 'tonight', 'chief'] as const;
 export type Intel = (typeof INTEL_IDS)[number];
 
 export interface GameState {
+  /** Discovery order in this run. Day zero is an undated page from an older save. */
+  readonly journal?: readonly JournalLine[];
   readonly version: 1;
   readonly seed: number;
   /** Serialised RNG cursor so reloads do not re-roll loot. */
@@ -365,4 +367,11 @@ export interface GameState {
     readonly triggers: number;
     readonly searches: number;
   };
+}
+
+export interface JournalLine {
+  readonly id: string;
+  readonly day: number;
+  readonly night: boolean;
+  readonly words?: string;
 }

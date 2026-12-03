@@ -6,6 +6,7 @@
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
 import { keepBeatsSeen } from '../core/beats';
+import { journalAfterRetry } from '../core/journal';
 import { keepEbbHeard } from '../core/ebb-lines';
 import { keepBoltsShot } from '../core/crossbow-night';
 import { epicFlag, markEpic } from '../core/epics';
@@ -63,7 +64,7 @@ export class EndScene implements Scene {
         const raw = sessionStorage.getItem('putrid-swarm.evening');
         const saved = raw ? (JSON.parse(raw) as GameState) : null;
         // What that night spent for good stays spent: the moped's ride and the bolts shot. What it showed comes back short.
-        const evening = saved && keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state);
+        const evening = saved && journalAfterRetry(keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state), state);
         this.retry = evening && epicFlag(state, 'spent') ? markEpic(evening, 'spent') : evening;
       } catch {
         this.retry = null;

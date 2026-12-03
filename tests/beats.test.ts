@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARRIVAL_RECALLS, ARRIVALS, arrivalShowsNow, beatOf, beatSeen, beatSteps, CROSSBOW_BEAT, crossbowBeatDue, keepBeatsSeen, textAt, withBeatSeen, type Beat, type BeatId, type Watch } from '../src/core/beats';
+import { ARRIVAL_RECALLS, ARRIVALS, arrivalShowsNow, beatOf, beatSeen, beatSteps, chiefNotebookNotes, CROSSBOW_BEAT, crossbowBeatDue, keepBeatsSeen, textAt, withBeatSeen, type Beat, type BeatId, type Watch } from '../src/core/beats';
 import { spendBolt, takeCrossbow, QUIVER } from '../src/core/crossbow';
 import { breakSeal, rackParcels, recordSealMissed } from '../src/core/crossbow-search';
 import { BOSS_NIGHT, DAY_HOURS, LOCATIONS } from '../src/core/data/locations';
@@ -16,6 +16,7 @@ import sounds from '../public/assets/audio/manifest.json';
 
 const CASE = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'crossbow');
 const IDS: BeatId[] = ['crossbow', ...NEIGHBOR_IDS.map(boss => `arrival:${boss}` as const)];
+const cardArrivals = NEIGHBOR_IDS.filter(boss => boss !== 'chief');
 
 /** Hugo with the crossbow out of its seal and the case's three bolts. */
 function armed(): GameState {
@@ -24,7 +25,7 @@ function armed(): GameState {
 }
 
 describe('what a neighbour’s arrival shows', () => {
-  it.each(NEIGHBOR_IDS)('%s: his name and what the camera shows, his account, Hugo’s line, then his card; the card alone on a night played again', boss => {
+  it.each(cardArrivals)('%s: his name and what the camera shows, his account, Hugo’s line, then his card; the card alone on a night played again', boss => {
     const beat = ARRIVALS[boss];
     expect(beat.full).toEqual([
       { title: `enemy.${boss}`, camera: true, text: `beat.arrival.${boss}.see` },
@@ -36,11 +37,27 @@ describe('what a neighbour’s arrival shows', () => {
   });
 
   it('says each recorded line once, in the first showing only', () => {
-    for (const boss of NEIGHBOR_IDS) {
+    for (const boss of cardArrivals) {
       const voices = (steps: Beat['full']) => steps.filter(step => step.voice).length;
       expect(voices(ARRIVALS[boss].full)).toBe(1);
       expect(voices(ARRIVALS[boss].again)).toBe(0);
     }
+  });
+
+  it('gives the Chief one camera cue on his first visit and on a replay', () => {
+    const state = newGame(11);
+    const cue = [{ title: 'enemy.chief', camera: true, text: 'beat.arrival.chief.tip' }];
+    expect(beatSteps(state, 'arrival:chief')).toEqual(cue);
+    expect(beatSteps(withBeatSeen(state, 'arrival:chief'), 'arrival:chief')).toEqual(cue);
+  });
+
+  it('unlocks the Chief’s notebook page from a pre-existing arrival flag after loading a save', () => {
+    const saved = newGame(11);
+    const old = { ...saved, flags: { ...saved.flags, 'beat:arrival:chief': 1 } };
+    const loaded = deserialize(serialize(old))!;
+    const entry = en.beat.arrival.chief;
+    expect(chiefNotebookNotes(loaded, entry)).toEqual([entry.see, entry.account]);
+    expect(beatSteps(loaded, 'arrival:chief')).toEqual(ARRIVALS.chief.again);
   });
 });
 
@@ -65,7 +82,7 @@ const withRecall = (boss: NeighborId): string[][] =>
 describe('the « si… » line under a neighbour’s account', () => {
   const fresh = newGame(11);
 
-  it.each(NEIGHBOR_IDS)('%s: four pages, and none of the line when nothing was seen by day', boss => {
+  it.each(cardArrivals)('%s: four pages, and none of the line when nothing was seen by day', boss => {
     expect(pages(fresh, boss)).toEqual(without(boss));
   });
 
@@ -92,11 +109,16 @@ describe('the « si… » line under a neighbour’s account', () => {
   it('the Chief: he missed the seal at a later visit and wrote it in the register; broken at his last visit, never missed', () => {
     const right = rackParcels(fresh.seed).findIndex(parcel => parcel.content === 'crossbow');
     const taken = breakSeal(visit(fresh, 3, 'police'), right).state;
-    expect(pages(taken, 'chief')).toEqual(without('chief'));
     const missed = recordSealMissed(visit(home(taken), 4, 'police'));
-    expect(pages(missed, 'chief')).toEqual(withRecall('chief'));
     const lastVisit = breakSeal(visit(fresh, BOSS_NIGHT.chief, 'police'), right).state;
-    expect(pages(home(lastVisit), 'chief')).toEqual(without('chief'));
+    for (const { beat } of [fr, en]) {
+      const entry = beat.arrival.chief;
+      const notebook = (state: GameState) => chiefNotebookNotes(withBeatSeen(state, 'arrival:chief'), entry);
+      expect(chiefNotebookNotes(missed, entry)).toEqual([]);
+      expect(notebook(taken)).toEqual([entry.see, entry.account]);
+      expect(notebook(missed)).toEqual([entry.see, entry.account, entry.if]);
+      expect(notebook(home(lastVisit))).toEqual([entry.see, entry.account]);
+    }
   });
 
   it('la Maire: met at the town hall on day 7, the day she hands over her proxy', () => {

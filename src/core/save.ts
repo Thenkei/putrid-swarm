@@ -3,6 +3,7 @@
 
 import type { Acquaintance, Ambush, Cost, DeviceInstance, Dispute, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
 import { isMorningTape } from './cassette';
+import { restoreJournal } from './journal';
 import { chiefFall } from './chief-whistle';
 import { chapterOfFate, chapterWaiting } from './chapters';
 import { CALLERS, ENDINGS as RADIO_ENDINGS, QUIET_RADIO, optionOf, rollCall, type AnswerId, type Call, type CallerId, type Ending as RadioEnding, type RadioStage } from './radio';
@@ -300,7 +301,8 @@ export function deserialize(raw: string): GameState | null {
 
   const receipt = data['springReceipt'];
   const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
-  const { morningTape, moonPrints, chapterPrints, ...campaign } = data;
+  const { morningTape, moonPrints, chapterPrints, journal: savedJournal, ...campaign } = data;
+  const journal = restoreJournal(savedJournal);
   const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
   const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
     ([id, value]) => /^(orchard|shed|radio|finale)[01]$/.test(id) && webp(value, 95000))) : {};
@@ -310,7 +312,7 @@ export function deserialize(raw: string): GameState | null {
 
   // A count that is not one is dropped: the run then has the twenty it started with (core/shells.ts).
   if (!isCount(campaign['shells'])) delete campaign['shells'];
-  const parsed = { ...campaign, ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
+  const parsed = { ...campaign, ...(journal && { journal }), ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.
   const lastNight = parsed.lastNight && {
     ...parsed.lastNight,

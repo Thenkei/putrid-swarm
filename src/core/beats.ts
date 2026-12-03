@@ -74,6 +74,7 @@ const account = (boss: NeighborId): BeatStep =>
 const sighting = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, voice: `vo_boss_${boss}` });
 const tip = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, portrait: `por_${boss}_infected`, text: `neighbor.${boss}.boss` });
 const arrival = (boss: NeighborId): Beat => ({ full: [name(boss), account(boss), sighting(boss), tip(boss)], again: [tip(boss)] });
+const chiefCue: BeatStep = { title: 'enemy.chief', camera: true, text: 'beat.arrival.chief.tip' };
 
 /**
  * A neighbour comes in: his name and what the camera shows, the account he comes to settle (and under it what Hugo saw
@@ -83,7 +84,7 @@ export const ARRIVALS: Readonly<Record<NeighborId, Beat>> = {
   mower: arrival('mower'),
   mechanic: arrival('mechanic'),
   mail: arrival('mail'),
-  chief: arrival('chief'),
+  chief: { full: [chiefCue], again: [chiefCue] },
   mayor: arrival('mayor'),
 };
 
@@ -115,6 +116,13 @@ export function keepBeatsSeen(evening: GameState, lost: Pick<GameState, 'flags'>
 
 const holds = (flags: GameState['flags'], test: FlagTest): boolean =>
   (typeof test.flag === 'string' ? [test.flag] : test.flag).some(flag => (flags[flag] ?? 0) >= (test.atLeast ?? 1));
+
+export function chiefNotebookNotes(state: Pick<GameState, 'flags'>, entry: { see: string; account: string; if: string }): string[] {
+  if (!beatSeen(state, 'arrival:chief')) return [];
+  const notes = [entry.see, entry.account];
+  if (holds(state.flags, ARRIVAL_RECALLS.chief)) notes.push(entry.if);
+  return notes;
+}
 
 const allowed = (flags: GameState['flags'], shown: Pick<BeatStep, 'when' | 'unless'>): boolean =>
   (!shown.when || holds(flags, shown.when)) && (!shown.unless || !holds(flags, shown.unless));

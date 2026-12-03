@@ -522,7 +522,8 @@ export const en: Strings = {
       },
       chief: {
         see: 'He comes up the middle of the lane, one arm raised. Behind him, they have fallen into line.',
-        account: 'Collar buttoned to the top, watch on his wrist. On his blotter, 7 p.m. was underlined twice. He is still checking his watch.',
+        tip: 'Dazzle or net the Chief to break the column’s protection.',
+        account: 'Collar buttoned to the top, watch in hand. On his blotter, 7 p.m. was underlined twice. He is still checking his watch.',
         if: 'In the register, on the line of the missing seal: “Call at chemin du lavoir.” He is calling.',
       },
       mayor: {

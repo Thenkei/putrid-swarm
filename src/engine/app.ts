@@ -43,7 +43,9 @@ export class App {
   readonly ui: HTMLElement;
   readonly pointer: Pointer = { x: 0, y: 0, down: false, overCanvas: false };
   /** The campaign. Null until a run is started or loaded. */
-  state: GameState | null = null;
+  private campaign: GameState | null = null;
+  get state(): GameState | null { return this.campaign; }
+  set state(next: GameState | null) { this.campaign = next && this.recordDiscoveries(next); }
   time = 0;
 
   private scene: Scene | null = null;
@@ -60,7 +62,7 @@ export class App {
   private canvasPointer: { id: number; button: number; buttons: number } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
 
-  constructor() {
+  constructor(private readonly recordDiscoveries: (state: GameState) => GameState) {
     this.canvas = document.getElementById('game') as HTMLCanvasElement;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not available');

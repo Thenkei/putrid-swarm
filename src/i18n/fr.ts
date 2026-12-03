@@ -543,7 +543,8 @@ export const fr = {
       },
       chief: {
         see: 'Il arrive par le milieu du chemin, un bras levé. Derrière lui, ils se sont mis en file.',
-        account: 'Le col boutonné jusqu’en haut, la montre au poignet. Sur son sous-main, 19 h était souligné deux fois. Il regarde encore sa montre.',
+        tip: 'Éblouissez le Chef ou prenez-le au filet pour briser la protection de sa file.',
+        account: 'Le col boutonné jusqu’en haut, la montre à la main. Sur son sous-main, 19 h était souligné deux fois. Il regarde encore sa montre.',
         if: 'Dans le registre, à la ligne du scellé manquant : “Se rendre chemin du lavoir.” Il s’y rend.',
       },
       mayor: {

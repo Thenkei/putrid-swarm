@@ -3,7 +3,7 @@
 
 import { textAt, type BeatStep } from '../core/beats';
 import { assetUrl } from '../engine/assets';
-import { audio } from '../engine/audio';
+import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
@@ -11,7 +11,7 @@ import { calmMotion } from '../render/lighting';
 import './beat.css';
 
 /** The camera frozen on the instant a neighbour came in. */
-export interface BeatFeed {
+interface StillFeed {
   /** The main monitor's picture of that camera, at device pixels. */
   readonly still: HTMLCanvasElement;
   /** Where he stands on it, in monitor units. */
@@ -19,6 +19,12 @@ export interface BeatFeed {
   /** The camcorder caption: his name, then the camera. */
   readonly caption: readonly [string, string];
 }
+
+export type BeatFeed = StillFeed | {
+  readonly drawShot: (ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, elapsed: number, calm: boolean) => void;
+  readonly hintAt: number;
+  readonly cues: readonly { at: number; sound: Sfx; volume: number }[];
+};
 
 export interface BeatOptions {
   readonly steps: readonly BeatStep[];
@@ -56,6 +62,7 @@ export class NightBeat {
   private readonly spoken = new Set<number>();
   private index = 0;
   private elapsed = 0;
+  private shotSound: Sfx | null = null;
   private pointed: HTMLElement | null = null;
   private quietened = false;
   private done = false;
@@ -75,6 +82,11 @@ export class NightBeat {
     this.panel.setAttribute('role', 'dialog');
     this.panel.setAttribute('aria-modal', 'true');
     this.panel.setAttribute('aria-labelledby', this.title.id);
+    if (this.hasShot) {
+      this.panel.classList.add('shot-caption');
+      this.body.id = 'night-shot-hint';
+      this.panel.setAttribute('aria-describedby', this.body.id);
+    }
     // One click anywhere on the card turns the page; the button is the same click.
     this.panel.addEventListener('click', () => this.advance());
     host.append(this.panel);
@@ -85,9 +97,24 @@ export class NightBeat {
     return this.options.feed !== undefined;
   }
 
+  get hasShot(): boolean {
+    return !!this.options.feed && 'drawShot' in this.options.feed;
+  }
+
   /** Real time while the card is up (not while the pause menu covers it): the push-in and the hiss. */
   update(dt: number): void {
+    const previous = this.elapsed;
     this.elapsed += dt;
+    const feed = this.options.feed;
+    if (feed && 'drawShot' in feed) {
+      if (previous < feed.hintAt && this.elapsed >= feed.hintAt) this.panel.dataset.ordered = 'true';
+      for (const cue of feed.cues) {
+        if (previous < cue.at && this.elapsed >= cue.at) {
+          audio.play(cue.sound, cue.volume);
+          this.shotSound = cue.sound;
+        }
+      }
+    }
     this.quietened = false;
     audio.hum('radio_static', this.hasFeed ? HISS : 0);
     if (this.pendingVoice && !audio.speaking) this.speak(this.pendingVoice);
@@ -98,6 +125,10 @@ export class NightBeat {
     if (this.quietened) return;
     this.quietened = true;
     audio.hum('radio_static', 0);
+    if (this.shotSound) {
+      audio.fadeOut(this.shotSound, .035);
+      this.shotSound = null;
+    }
   }
 
   /** Space or Enter turn the page; Escape and P are left to the night (its pause menu). Everything else waits. */
@@ -174,7 +205,7 @@ export class NightBeat {
 
   private captionWritten(): boolean {
     const feed = this.options.feed;
-    if (!feed) return true;
+    if (!feed || 'drawShot' in feed || (this.options.steps.length === 1 && this.options.steps[0]?.camera)) return true;
     const [who, where] = feed.caption;
     return this.captionShown(this.elapsed) >= who.length + where.length;
   }
@@ -191,6 +222,10 @@ export class NightBeat {
     if (!feed) return;
     const calm = calmMotion();
     const t = this.elapsed;
+    if ('drawShot' in feed) {
+      feed.drawShot(ctx, rect, t, calm);
+      return;
+    }
     const k = 1 + (calm ? PUSH.calm : PUSH.zoom * ease(Math.min(1, t / PUSH.seconds)));
     const pull = calm ? 1 : ease(Math.min(1, t / PUSH.seconds));
     const w = rect.w / k;
@@ -211,7 +246,7 @@ export class NightBeat {
     ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
     this.pauseNoise(ctx, rect, t, field);
     if (!calm && t < 0.4) tear(ctx, rect, 1 - t / 0.4);
-    this.osd(ctx, rect, t, calm);
+    this.osd(ctx, rect, t, calm, feed.caption);
     ctx.restore();
   }
 
@@ -234,8 +269,7 @@ export class NightBeat {
   }
 
   /** The deck's own words on the picture: PAUSE in a corner, the camcorder title typed in at the bottom. */
-  private osd(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, t: number, calm: boolean): void {
-    const feed = this.options.feed!;
+  private osd(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, t: number, calm: boolean, caption: readonly [string, string]): void {
     ctx.font = "700 22px 'Courier New', monospace";
     ctx.textBaseline = 'top';
     ctx.textAlign = 'right';
@@ -243,7 +277,7 @@ export class NightBeat {
     const pause = `❚❚ ${S().night.paused.toUpperCase()}`;
     if (calm || Math.floor(t * 1.6) % 4 !== 3) outlined(ctx, pause, rect.x + rect.w - 18, rect.y + 44);
     const shown = this.captionShown(t);
-    const [who, where] = feed.caption;
+    const [who, where] = caption;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     ctx.font = "700 34px 'Courier New', monospace";
@@ -254,7 +288,7 @@ export class NightBeat {
 
   dispose(): void {
     this.done = true;
-    audio.hum('radio_static', 0);
+    this.quiet();
     this.point(undefined);
     this.panel.remove();
     const back = this.previousFocus;
