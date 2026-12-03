@@ -356,7 +356,6 @@ export class DayScene implements Scene {
       el('span', { text: s.day.house }),
       houseMeter,
       el('button', { class: 'btn icon-btn', text: '☰', title: s.end.menu, onClick: () => goTitle(this.app) }),
-      notebookButton(this.app),
     ]);
 
     // Build menu.
@@ -594,7 +593,7 @@ export class DayScene implements Scene {
       curiosity.append(this.sealReport.detail);
     } else this.sealReport = null;
     if (curiosity) frame.append(curiosity);
-    const side = el('div', { class: 'day-side' }, [doors]);
+    const side = el('div', { class: 'day-side' }, [doors, notebookButton(this.app, undefined, undefined, 'shelf')]);
     this.closeBuildWheel();
     this.root.replaceChildren(frame, topbar, panel, viewTools, side, actions, this.info);
     this.panelDoor = SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null;

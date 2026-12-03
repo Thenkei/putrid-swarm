@@ -52,9 +52,11 @@ function print(p: EvidencePicture, fallback: string) {
   return figure;
 }
 
-export function notebookButton(app: App, preferred?: string, onRead?: (open: boolean) => void) {
+export function notebookButton(app: App, preferred?: string, onRead?: (open: boolean) => void, presentation: 'button' | 'shelf' = 'button') {
   const title = L('Carnet de terrain', 'Field notebook');
-  const button = el('button', { class: 'btn notebook-open', text: L('Carnet', 'Notebook'), onClick: open });
+  const shelf = presentation === 'shelf';
+  const button = el('button', { class: shelf ? 'notebook-open notebook-shelf' : 'btn notebook-open',
+    title, text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
   button.setAttribute('aria-label', title);
   button.setAttribute('aria-haspopup', 'dialog');
 
@@ -79,7 +81,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     index.setAttribute('aria-label', L('Pages du carnet', 'Notebook pages'));
     const leaf = el('article', { class: 'notebook-leaf' });
     const bookmark = el('aside', { class: 'notebook-binding' }, [el('h2', { text: L('Mon carnet', 'My notebook') }), el('span', { class: 'notebook-owner', text: 'Hugo' }), index]);
-    const dialog = el('dialog', { class: 'field-notebook' }, [bookmark, close, leaf]);
+    const dialog = el('dialog', { class: shelf ? 'field-notebook from-shelf' : 'field-notebook' }, [bookmark, close, leaf]);
     dialog.setAttribute('aria-label', title);
     const dayName = (day: number) => day ? s.weekday[weekdayOf(day)] : L('Sans date', 'Undated');
     const dayLabel = (day: number) => day ? L('Jour ', 'Day ') + day : dayName(day);
@@ -163,7 +165,15 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     app.ui.append(dialog);
     onRead?.(true);
     dialog.showModal();
-    const recent = preferred ? [...lines()].reverse().find(l => entries.get(l.id)?.topic === preferred) : undefined;
+    if (shelf && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const source = button.getBoundingClientRect();
+      const page = dialog.getBoundingClientRect();
+      const x = source.left + source.width * 0.4 - page.left - page.width / 2;
+      const y = source.top + source.height / 2 - page.top - page.height / 2;
+      dialog.animate([{ transform: `translate(${x}px,${y}px) scale(${source.height / page.height})` }, { transform: 'none' }],
+        { duration: 380, easing: 'ease-out' });
+    }
+    const recent = [...lines()].reverse().find(l => preferred ? entries.get(l.id)?.topic === preferred : shelf && readable(l));
     const fresh = recent ?? lines().at(-1);
     turn(recent?.day ?? today.day, recent?.id, fresh?.day === today.day ? fresh : undefined);
     close.focus({ preventScroll: true });
