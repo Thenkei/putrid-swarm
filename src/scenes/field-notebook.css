@@ -1,6 +1,6 @@
 .find-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .find-heading h2 { margin:0; }
-.notebook-shelf { align-self:flex-end; width:144px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
+.notebook-shelf { align-self:flex-end; width:108px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
   background:transparent url('../assets/refuge-notebook.webp') center / contain no-repeat; cursor:pointer; }
 .notebook-shelf:is(:hover,:focus-visible) { filter:brightness(1.16); }
 .notebook-shelf:focus-visible { outline:2px solid #f1d997; }
@@ -80,7 +80,7 @@
 /* In portrait the world is letterboxed. Use the margin above it for the pocket book. */
 @media(max-width:880px) and (orientation:portrait) {
   #stage:has(.notebook-shelf) { overflow:visible; }
-  .day-side .notebook-shelf { position:absolute; right:0; bottom:calc(100% + 100px + 6px / var(--stage-scale)); width:calc(92px / var(--stage-scale)); }
+  .day-side .notebook-shelf { position:absolute; right:0; bottom:calc(100% + 100px + 6px / var(--stage-scale)); width:calc(72px / var(--stage-scale)); }
   .field-notebook.from-shelf[open]::after { left:0; }
 }
 .notebook-crop { position:relative; overflow:hidden; }
