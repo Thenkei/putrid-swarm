@@ -1785,6 +1785,7 @@ button:disabled {
   pointer-events: none;
 }
 
+.loc-title .search-warning { display: block; color: #ffd58c; margin: 4px 0; }
 .loc-title p {
   margin: 0;
   font-size: 18px;
@@ -4437,6 +4438,17 @@ button:disabled {
   transform: translateY(3px);
 }
 
+.jam-practice {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(840px, 85%); padding: 22px; text-align: center;
+  background: #171610ed; color: var(--cream); border: 1px solid #a48c68;
+}
+.jam-practice h2 { margin: 0; font: bold 38px var(--slab-font); }
+.jam-practice p { margin: 12px 0; font-size: max(24px, calc(14px / var(--stage-scale,1))); }
+.jam-practice .jam-keys { position: static; margin: 16px 0; }
+.jam-practice button { min-height: max(46px, calc(44px / var(--stage-scale,1))); }
+.jam-practice .jam-keys button { min-width: max(56px, calc(44px / var(--stage-scale,1))); border-color: var(--amber); }
+.jam-practice .btn { font-size: max(18px, calc(13px / var(--stage-scale,1))); }
 .jam-hint {
   position: absolute;
   left: 0;
@@ -5329,6 +5341,13 @@ button:disabled {
   background-size: auto 135%;
   border-right: 4px solid #523a23;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .salvage-photo.lift-shudder { animation: lift-settles .8s ease-out; }
+  @keyframes lift-settles {
+    25%, 52% { background-position: 54% calc(50% + 6px); }
+    38%, 66% { background-position: 54% calc(50% - 2px); }
+  }
+}
 .salvage-caption {
   width: 100%;
   padding: 48px 18px 20px;
@@ -5541,7 +5560,10 @@ button:disabled {
 }
 
 .board-timing { text-align: center; }
-.catch-track { position: relative; }
+.board-timing .catch-action { display: block; width: 100%; background: transparent; }
+.catch-track { display: block; position: relative; }
+.rummage-item > button:first-child { width: 100%; }
+.rummage-item > button:first-child ~ .rummage-actions { grid-template-columns: 1fr; }
 .catch-band { position: absolute; background: repeating-linear-gradient(135deg, #80945a 0 5px, #52673e 5px 9px); }
 .catch-needle { position: absolute; background: #ffcf72; box-shadow: 0 0 0 1px #382512; }
 /* Along a bench: the band and needle run left to right. */

@@ -106,7 +106,7 @@ export const dawnLinesOn = <T extends string>(night: number, lines: readonly T[]
   lines.filter((id) => night < LAST_NIGHT || id !== LEAVING_LINE);
 
 /** The pictures of the last scene that can be left from the pause menu. */
-export type LeftStage = 'letter' | 'shed' | 'jam';
+export type LeftStage = 'letter' | 'shed' | 'practice' | 'jam';
 
 /**
  * What is kept when the last scene is left from the pause menu. The run is over either way, so the

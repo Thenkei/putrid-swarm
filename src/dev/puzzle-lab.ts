@@ -44,13 +44,13 @@ function say(text: string, ok: boolean): void {
 }
 
 function close(): void {
-  panel?.root.remove();
+  panel?.close();
   panel = null;
   render();
 }
 
 function open(location: LocationId, index: number): void {
-  panel?.root.remove();
+  panel?.close();
   const s = S();
   const def = LOCATIONS[location];
   const spot = def.spots[index]!;
@@ -64,6 +64,7 @@ function open(location: LocationId, index: number): void {
     close,
     () => {},
     message => current.showFailure(message, () => open(location, index)),
+    undefined, { mowerPresent: level === 0, takeBox: () => { say(s.scavenge.benchLeave, true); close(); } },
   );
   panel = current;
   ui.append(current.root);

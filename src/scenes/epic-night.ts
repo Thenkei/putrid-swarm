@@ -283,14 +283,16 @@ export class EpicNight {
     }
     const develop = () => {
       this.page(title, '');
-      this.clock = developGaragePrint(this.field, this.note, this.actions, this.app.state!.seed, () => discover(this.app, 'pocket'), readable => {
-        if (readable) this.mark('garagePrint');
-        this.page(title, readable
+      this.clock = developGaragePrint(this.field, this.note, this.actions, this.app.state!.seed, () => discover(this.app, 'pocket'), outcome => {
+        if (outcome === 'sharp') this.mark('garagePrint');
+        this.page(title, outcome === 'sharp'
           ? L('Sur le tirage, un reflet de laiton au bord d’une poche. Tu reconnais le bleu de travail de Gérard.', 'In the print, brass glints at the edge of a pocket. You recognise Gérard’s coveralls.')
-          : L('Impossible de lire le tirage. À la prochaine sortie, il faudra fouiller le garage à la lumière du jour.', 'The print is unreadable. You’ll have to search the garage in daylight on your next outing.'));
+          : outcome === 'spoiled'
+            ? L('Le tirage a noirci. Tu as quand même vu l’anneau dépasser du bleu de Gérard.', 'The print went dark. You still saw the ring sticking out of Gérard’s coveralls.')
+            : L('Retiré trop tôt. La poche est encore blanche. Tu pourras regarder au garage en plein jour.', 'Lifted too soon. The pocket is still blank. You can look in the garage by daylight.'));
       });
     };
-    this.page(title, L('Le klaxon a déclenché la caméra du garage. Il reste une feuille dans le bac de la chambre noire.', 'The horn tripped the garage camera. One sheet of paper remains in the darkroom tray.'),
+    this.page(title, L('La caméra a gardé une image de l’atelier de Gérard. Il reste une feuille pour la tirer. La veille est en pause.', 'The camera saved a frame of Gérard’s workshop. There’s one sheet left to print it. The watch is paused.'),
       button(L('Développer le cliché', 'Develop the print'), develop), button(L('Reprendre la veille', 'Back to the desk'), this.close));
     this.inspectPainting(darkroomPlate, 16 / 9, [
       { finding: 'tongs', x: 17, y: 68, label: L('Examiner la pince', 'Inspect the tongs'), read: L('Les mors sont encore humides. Juste assez larges pour prendre un coin.', 'The tips are still wet. Just wide enough to grip one corner.') },

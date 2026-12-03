@@ -541,13 +541,28 @@ function drawDesk(ctx: CanvasRenderingContext2D, time: number): void {
   const mug = sprite('desk_mug');
   const joint = sprite('desk_joint');
 
-  // The mug where it stands, its shadow and its steam.
+  // The ashtray is painted into the desk. Its back rim hides the resting mug and its shadow.
   if (mug && inHand !== 'mug') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(MUG.x, MUG.y);
+    ctx.lineTo(1100, MUG.y);
+    ctx.lineTo(1100, 513);
+    ctx.lineTo(1087, 513);
+    ctx.bezierCurveTo(1081, 513, 1084, 527, 1081, 529);
+    ctx.lineTo(1073, 529);
+    ctx.bezierCurveTo(1073, 522, 1073, 513, 1067, 513);
+    ctx.bezierCurveTo(1040, 513, 1000, 522, 1000, 538);
+    ctx.lineTo(1000, 545);
+    ctx.lineTo(MUG.x, 545);
+    ctx.closePath();
+    ctx.clip();
     ctx.fillStyle = 'rgba(20, 10, 6, 0.38)';
     ctx.beginPath();
     ctx.ellipse(REST.mug.x + 8, REST.mug.y + HEIGHT.mug / 2 - 3, 68, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     drawAnchored(ctx, mug, HEIGHT.mug, { fx: 0.5, fy: 0.5 }, REST.mug);
+    ctx.restore();
   }
   // The joint on the rim of the ashtray, its ember breathing.
   let ember: Point | null = null;

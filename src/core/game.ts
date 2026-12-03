@@ -382,7 +382,7 @@ export interface SearchAttempt {
   /** An earlier attempt at this spot failed during the current visit (see core/finish.ts). */
   readonly slipped: boolean;
   /** The success as graded by the puzzle. Every finish leaves the same RNG state behind. */
-  readonly graded: (finish: Finish) => SearchOutcome;
+  readonly graded: (finish: Finish, portion?: 'oneBox') => SearchOutcome;
 }
 
 export function prepareSearch(state: GameState, spotIndex: number): Result<SearchAttempt, DayError> {
@@ -430,9 +430,12 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
     },
   };
   const failed = recordSlip(makeNoise(paid, FAILED_ATTEMPT_NOISE), location.id, spotIndex);
-  const graded = (finish: Finish): SearchOutcome => {
+  const graded = (finish: Finish, portion?: 'oneBox'): SearchOutcome => {
     const loot: Partial<Record<ResourceId, number>> = {};
-    for (const { id, range, roll } of rolls) loot[id] = lootFor(finish, range, roll);
+    for (const { id, range, roll } of rolls) {
+      const amount = lootFor(finish, range, roll);
+      loot[id] = portion === 'oneBox' && location.id === 'shed' && spot.key === 'bench' ? Math.floor(amount / 2) : amount;
+    }
     const shells = shellRoll ? lootFor(finish, shellRoll.range, shellRoll.roll) : 0;
     return {
       loot,

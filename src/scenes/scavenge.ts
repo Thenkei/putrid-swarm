@@ -20,6 +20,7 @@ export class ScavengePanel {
   private readonly returnPreview = el('small', { class: 'search-return' });
   private advance: ((dt: number) => void) | null = null;
 
+  private mowerRunning = false;
   private started = false;
   private finished = false;
   private coursePaused = false;
@@ -33,17 +34,21 @@ export class ScavengePanel {
      * backing out included (see core/street-noise.ts); a failure's own noise is the caller's.
      */
     private readonly onNoise: (amount: number) => void = () => {},
-    returnClock?: string,
+    private readonly options: { forecast?: string; mowerPresent?: boolean; takeBox?: () => void } = {},
   ) {
     const s = S().scavenge;
-    this.setReturnClock(returnClock);
+    this.setForecast(options.forecast);
     const cost = el('small', { text: fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) }) });
     const photo = el('aside', { class: 'salvage-photo', style: { backgroundPosition: `${spot.x * 100}% ${spot.y * 100}%` } }, [
       el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]),
     ]);
     const closeUp = puzzle.kind === 'records' ? 'plate_records' : spot.fatalMiss === 'lift' ? 'plate_lift_raised' : null;
     const url = (closeUp && assetUrl(closeUp)) || assetUrl(plate);
-    if (spot.fatalMiss === 'lift') photo.style.backgroundPosition = '54% center';
+    if (spot.fatalMiss === 'lift') {
+      photo.style.backgroundPosition = '54% center';
+      photo.classList.add('lift-shudder');
+      audio.play('shed_door', .45, .68);
+    }
     if (puzzle.kind === 'records') {
       photo.style.backgroundPosition = 'center';
       photo.classList.add('records-photo');
@@ -69,11 +74,16 @@ export class ScavengePanel {
       case 'circuit': this.circuit(tuning.circuit, rng); break;
       case 'padlock': this.padlock(tuning.ringPace, rng); break;
       case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng); break;
-      case 'rummage': this.rummage(puzzle, tuning.rummage, rng); break;
+      case 'rummage': this.rummage(puzzle, tuning.rummage, rng, spot.key === 'bench'); break;
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
     }
+  }
+
+  close(): void {
+    if (this.mowerRunning) audio.fadeOut('mower', .12);
+    this.root.remove();
   }
 
   start(): void {
@@ -82,14 +92,14 @@ export class ScavengePanel {
     this.onStart();
   }
 
-  private setReturnClock(clock?: string): void {
-    this.returnPreview.textContent = clock ? fmt(S().loc.afterSearch, { clock }) : '';
-    this.returnPreview.hidden = !clock;
+  private setForecast(forecast?: string): void {
+    this.returnPreview.textContent = forecast ?? '';
+    this.returnPreview.hidden = !forecast;
   }
 
-  showFailure(message: string, retry: (() => void) | null, retryClock?: string): void {
+  showFailure(message: string, retry: (() => void) | null, retryForecast?: string): void {
     const s = S().scavenge;
-    this.setReturnClock(retryClock);
+    this.setForecast(retryForecast);
     this.board.replaceChildren(el('strong', { text: fmt(s.spent, { duration: durationLabel(SEARCH_HOURS) }) }));
     this.board.className = 'salvage-board';
     this.status.textContent = message;
@@ -126,6 +136,8 @@ export class ScavengePanel {
   }
 
   private miss(message: string): void {
+    if (this.mowerRunning) audio.fadeOut('mower', .08);
+    this.mowerRunning = false;
     this.finished = true;
     this.advance = null;
     audio.play('deny');
@@ -410,7 +422,7 @@ export class ScavengePanel {
     const s = S().scavenge;
     const needle = el('i', { class: 'catch-needle' });
     const band = el('i', { class: 'catch-band' });
-    const track = el('div', { class: `catch-track catch-${motion}` }, [band, needle]);
+    const track = el('span', { class: `catch-track catch-${motion}` }, [band, needle]);
     track.setAttribute('aria-hidden', 'true');
     const bands = catchBands(rng, width);
     let count = 0;
@@ -436,7 +448,7 @@ export class ScavengePanel {
     this.advance(0);
     placeBand();
     this.status.textContent = fmt(s.caught, { n: 0 });
-    this.board.append(track, this.button(action, () => {
+    const grab = this.button(action, () => {
       if (!inBand(position, bands[count]!, width)) {
         this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion]}`);
         return;
@@ -444,13 +456,33 @@ export class ScavengePanel {
       if (++count === bands.length) return this.solved();
       placeBand();
       this.status.textContent = fmt(s.caught, { n: count });
-    }));
+    });
+    grab.classList.add('catch-action');
+    grab.prepend(track);
+    this.board.append(grab);
   }
 
-  private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng): void {
+  private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean): void {
     const s = S().scavenge;
     const pile = new Rummage(rng, shape);
-    this.instruction.textContent = fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] });
+    this.instruction.textContent = bench ? s.benchListen : fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] });
+    let footstep = 0;
+    let elapsed = 0;
+    this.mowerRunning = bench && this.options.mowerPresent === true;
+    if (this.mowerRunning) audio.play('mower', .32);
+    if (bench) this.instruction.setAttribute('role', 'status');
+    if (bench) this.advance = dt => {
+      elapsed += dt;
+      if (this.mowerRunning && elapsed >= 1.4) {
+        audio.play('mower', .32);
+        elapsed = 0;
+      } else if (footstep > 0 && elapsed >= .45) {
+        audio.play('step_gravel', footstep === 2 ? .4 : .62);
+        footstep--;
+        elapsed = 0;
+      }
+    };
+    const leaveWithBox = bench && this.options.takeBox ? this.button(s.benchLeave, this.options.takeBox) : null;
     const heard = (): number => rummageNoise(pile.noiseUsed, shape.noise);
     const meter = el('span', { class: 'rummage-noise' });
     const grid = el('div', { class: 'rummage-pile' });
@@ -466,7 +498,17 @@ export class ScavengePanel {
       // A loud container's cost rides on its tag, not its button: the button stays one line at every width.
       const probe = this.button(puzzle.probe, () => {
         const before = heard();
+        const firstShake = pile.noiseUsed === 0;
         if (!pile.probe(item)) return;
+        if (bench && firstShake) {
+          this.instruction.textContent = this.mowerRunning ? s.benchHeard : s.benchQuiet;
+          if (this.mowerRunning) {
+            audio.fadeOut('mower', .08);
+            this.mowerRunning = false;
+            elapsed = 0;
+            footstep = 2;
+          }
+        }
         const louder = heard() - before;
         if (louder > 0) this.onNoise(louder);
         // The spot's own gesture, louder for the containers the game calls loud.
@@ -487,6 +529,12 @@ export class ScavengePanel {
         el('strong', { text: name }), loud ? el('em', { class: 'rummage-loud', text: `${s.rummageLoud} ${'●'.repeat(cost)}` }) : null, reveal,
         el('div', { class: 'rummage-actions' }, [probe, take]),
       ]);
+      if (bench) {
+        const label = card.querySelector('strong')!;
+        probe.replaceChildren(label);
+        probe.title = puzzle.probe;
+        card.prepend(probe);
+      }
       return { item, card, reveal, probe, take };
     });
     const paint = (): void => {
@@ -498,6 +546,7 @@ export class ScavengePanel {
         // Something already heard to be junk is not worth a grab.
         take.disabled = pile.isTaken(item) || (known && !pile.reveal(item).good);
       }
+      if (leaveWithBox) leaveWithBox.hidden = pile.found !== 1;
       const used = pile.noiseUsed;
       meter.textContent = `${fmt(s.rummageNoise, { n: used, max: shape.noise })} ${'●'.repeat(used)}${'○'.repeat(pile.noiseLeft)}`;
       const stuck = cards.every(({ item }) => !pile.canProbe(item));
@@ -506,5 +555,6 @@ export class ScavengePanel {
     grid.append(...cards.map(({ card }) => card));
     paint();
     this.board.append(meter, grid);
+    if (leaveWithBox) this.board.append(leaveWithBox);
   }
 }

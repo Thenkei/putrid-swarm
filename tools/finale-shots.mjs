@@ -109,6 +109,7 @@ async function play(start, until, marks = []) {
 
 /** Waits for the song to start; its clock starts then. */
 async function songStarts() {
+  await page.locator('.jam-practice .jam-keys button').click();
   await page.waitForSelector('.jam', { state: 'attached', timeout: 20000 });
   // Frames drawn while the song is played: a slow browser misses notes for that reason alone.
   await page.evaluate(() => {
