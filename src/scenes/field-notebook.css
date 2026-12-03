@@ -1,6 +1,19 @@
 .find-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .find-heading h2 { margin:0; }
-.topbar .notebook-open { margin-inline-start:auto; font-size:inherit; min-height:28px; padding:2px 10px; }
+.notebook-shelf { align-self:flex-end; width:108px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
+  background:transparent url('../assets/refuge-notebook.webp') center / contain no-repeat; cursor:pointer; }
+.notebook-shelf:is(:hover,:focus-visible) { filter:brightness(1.16); }
+.notebook-shelf:focus-visible { outline:2px solid #f1d997; }
+@media(prefers-reduced-motion:no-preference) {
+  .field-notebook.from-shelf[open]::after { content:''; position:absolute; inset:0 0 0 26.8%; pointer-events:none;
+    background:#404732 url('../assets/refuge-notebook-cover.webp') center / 100% 100%; transform-origin:left center;
+    animation:lift-notebook-cover 540ms ease-in-out forwards; }
+  @keyframes lift-notebook-cover {
+    0%,18% { transform:perspective(1000px) rotateY(0); }
+    65% { transform:perspective(1000px) rotateY(-80deg); opacity:1; }
+    100% { transform:perspective(1000px) rotateY(-160deg); opacity:0; visibility:hidden; }
+  }
+}
 .find-view[data-kind=trail] .find-target { width:27%; height:38%; border-color:transparent; }
 .find-view[data-kind=trail] .find-left { left:28%; top:45%; }
 .find-view[data-kind=trail] .find-right { left:68%; top:54%; }
@@ -66,9 +79,9 @@
 }
 /* In portrait the world is letterboxed. Use the margin above it for the pocket book. */
 @media(max-width:880px) and (orientation:portrait) {
-  #stage:has(.topbar .notebook-open) { overflow:visible; }
-  .topbar .notebook-open { position:absolute; right:0; bottom:calc(100% + 9px / var(--stage-scale));
-    min-height:calc(44px / var(--stage-scale)); padding:0 calc(12px / var(--stage-scale)); font-size:calc(16px / var(--stage-scale)); }
+  #stage:has(.notebook-shelf) { overflow:visible; }
+  .day-side .notebook-shelf { position:absolute; right:0; bottom:calc(100% + 100px + 6px / var(--stage-scale)); width:calc(72px / var(--stage-scale)); }
+  .field-notebook.from-shelf[open]::after { left:0; }
 }
 .notebook-crop { position:relative; overflow:hidden; }
 .notebook-crop img { position:absolute; max-width:none; }
