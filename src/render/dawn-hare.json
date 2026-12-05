@@ -1,0 +1,28 @@
+{
+  "sprite": "dawn_wildlife_moves",
+  "columns": 8,
+  "cellW": 256,
+  "cellH": 208,
+  "footX": 128,
+  "footY": 186,
+  "olderCelW": 224,
+  "olderCelH": 196,
+  "sequences": {
+    "bound": [
+      2,
+      4,
+      3,
+      5,
+      6,
+      2
+    ],
+    "rise": [
+      0,
+      7,
+      1,
+      0,
+      8,
+      2
+    ]
+  }
+}

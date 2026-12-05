@@ -1,4 +1,7 @@
+import cels from './chief-cels.json';
 import { smoothstep } from './noise';
+
+const pocketCels = cels.pocket;
 
 type Point = readonly [x: number, y: number];
 type Face = readonly [a: number, b: number, c: number];
@@ -69,14 +72,39 @@ function warpPanel(ctx: CanvasRenderingContext2D, art: HTMLImageElement, panel: 
   ctx.restore();
 }
 
+/** Which frame of the painted pocket cels shows at `t` (0 to 1 through the movement), and how far toward the next. */
+export function pocketFrame(t: number): { frame: number; toward: number } {
+  const at = Math.min(1, Math.max(0, t)) * (pocketCels.frames - 1);
+  const frame = Math.min(pocketCels.frames - 2, Math.floor(at));
+  return { frame, toward: at - frame };
+}
+
+function paintCel(ctx: CanvasRenderingContext2D, cels: HTMLImageElement, frame: number, w: number, h: number): void {
+  const { columns, cellW, cellH } = pocketCels;
+  ctx.drawImage(cels, frame % columns * cellW, Math.floor(frame / columns) * cellH, cellW, cellH, 0, 0, w, h);
+}
+
+/**
+ * The whistle going into the pocket. With its painted cels (tools/chief-cels.py: five drawings between the two
+ * panels, and the frames between them drawn along their optical flow) the hand plays through them; without them the two panels are warped into each other. Both start on the lifted
+ * panel and end on the tucked one, and reduced motion cuts from one to the other.
+ */
 export function drawWhistlePocket(ctx: CanvasRenderingContext2D, blendLayer: CanvasRenderingContext2D | null,
-  art: HTMLImageElement, age: number, duration: number, still: boolean): void {
+  art: HTMLImageElement, age: number, duration: number, still: boolean, cels?: HTMLImageElement | null): void {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const t = smoothstep(.07, duration * .88, age);
-  if (!blendLayer || still || t <= 0 || t >= 1) {
+  if (still || t <= 0 || t >= 1 || (!blendLayer && !cels?.naturalWidth)) {
     paintPanel(ctx, art, (still ? age >= duration : t >= 1) ? 1 : 0, w, h);
     return;
   }
+  if (cels?.naturalWidth) {
+    // Each frame is held, as drawn animation is: dissolving one into the next would draw the brass twice where
+    // a frame hands over from one painted key to the next.
+    const { frame, toward } = pocketFrame(t);
+    paintCel(ctx, cels, frame + Math.round(toward), w, h);
+    return;
+  }
+  if (!blendLayer) return;
   const points = lifted.map(([x, y], i): Point => {
     const [nx, ny] = tucked[i]!;
     return [x + (nx - x) * t, y + (ny - y) * t];

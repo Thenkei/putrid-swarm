@@ -23,7 +23,8 @@ import { S, fmt, line } from '../engine/i18n';
 import { keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
-import { drawStrummingRider, prepareStrummingRider } from '../render/finale-strum';
+import { fallCel, mobFallAssetKey, mobFallLayout } from '../render/mob-falls';
+import { drawStrummingRider, riderFrame, strokeAt, STRUM, type Stroke } from '../render/finale-strum';
 import { calmMotion } from '../render/lighting';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
 import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
@@ -88,7 +89,7 @@ interface Walker {
   readonly groundY: number;
   phase: number;
   /** Null while on its feet; once hit it is a thing in the air. */
-  thrown: { y: number; vx: number; vy: number; spin: number; angle: number } | null;
+  thrown: { y: number; vx: number; vy: number; spin: number; angle: number; age: number } | null;
 }
 
 interface Ring {
@@ -105,6 +106,29 @@ interface Pop {
   age: number;
   /** A moment of the song rather than a verdict: larger, and longer on screen. */
   readonly big?: boolean;
+}
+
+/** Of the spin a blow gives a body, what a painted fall shows: the drawings do most of the tumbling. */
+const PAINTED_SPIN = 0.3;
+
+/**
+ * A walker in the air, at (0, 0): its painted fall (the struck painting, the reel, the crumple, the limp body,
+ * tools/mob-falls.py) played from the blow, turning a little about its middle. False without that atlas.
+ */
+function drawThrown(ctx: CanvasRenderingContext2D, type: Walker['kind']['type'], thrown: NonNullable<Walker['thrown']>, standing: number): boolean {
+  const atlas = sprite(mobFallAssetKey(type));
+  const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
+  if (!atlas || atlas.img.naturalWidth !== frames * sw) return false;
+  // Reduced motion keeps the struck painting, turned no further than it was thrown.
+  const still = calmMotion();
+  const frame = still ? 0 : fallCel(type, true, thrown.age)?.frame ?? frames - 1;
+  // The cels are drawn as the yard draws them: twice the standing height wide, feet on the bottom edge.
+  const w = 2 * standing;
+  const h = (w * sh) / sw;
+  ctx.translate(0, -h / 2);
+  if (!still) ctx.rotate(thrown.angle * PAINTED_SPIN);
+  ctx.drawImage(atlas.img, frame * sw, 0, sw, sh, -w / 2, -h / 2, w, h);
+  return true;
 }
 
 const CENTRE = { x: STAGE_W / 2, y: STAGE_H / 2 } as const;
@@ -160,7 +184,8 @@ export class FinaleScene implements Scene {
   private scroll = 0;
   private punch = 0;
   private lastStroke = -Infinity;
-  private strokeStrength = 0;
+  /** The rider's last stroke on the strings, in beats of the song: his picking hand follows the player's. */
+  private stroke: Stroke | null = null;
   private flash = 0;
   private playedOut = false;
   /** Every way the song was played this time: switching halfway decides which record it counts for. */
@@ -227,7 +252,6 @@ export class FinaleScene implements Scene {
     this.pauseMenu = new PauseMenu(this.app, this.overlay, this.root);
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
-      prepareStrummingRider();
       prepareFinaleDawn();
       this.go(this.options.encore ? 'shed' : 'dawn');
       return;
@@ -491,6 +515,7 @@ export class FinaleScene implements Scene {
     this.shake = 12;
     this.chart = chartOf(this.mode);
     this.jam = startJam();
+    this.stroke = null;
     this.played.clear();
     this.played.add(this.mode);
     this.buildJamHud();
@@ -547,7 +572,7 @@ export class FinaleScene implements Scene {
   }
 
   private throwWalker(walker: Walker, power: number): void {
-    walker.thrown = { y: walker.groundY, vx: 160 + Math.random() * 420 * power, vy: -(420 + Math.random() * 520) * power, spin: (Math.random() * 2 - 1) * 14, angle: 0 };
+    walker.thrown = { y: walker.groundY, vx: 160 + Math.random() * 420 * power, vy: -(420 + Math.random() * 520) * power, spin: (Math.random() * 2 - 1) * 14, angle: 0, age: 0 };
   }
 
   private hitStrings(chord = this.chords.at(-1) ?? null): void {
@@ -555,7 +580,7 @@ export class FinaleScene implements Scene {
     this.jam = result.jam;
     const verdict: Verdict = result.verdict;
     this.lastStroke = this.time;
-    this.strokeStrength = verdict === 'perfect' ? 1 : verdict === 'good' ? .8 : .38;
+    this.stroke = strokeAt(this.stroke, (this.now - FINALE.offset) / (60 / FINALE.bpm));
     const s = S();
     this.spaceEl.classList.add('hit');
     window.setTimeout(() => this.spaceEl.classList.remove('hit'), 90);
@@ -625,6 +650,7 @@ export class FinaleScene implements Scene {
         walker.thrown.vy += GRAVITY * dt;
         walker.x += walker.thrown.vx * dt;
         walker.thrown.angle += walker.thrown.spin * dt;
+        walker.thrown.age += dt;
         if (walker.thrown.y > STAGE_H + 220 || walker.x > STAGE_W + 300) this.walkers.splice(i, 1);
         continue;
       }
@@ -976,6 +1002,10 @@ export class FinaleScene implements Scene {
           return;
         }
       }
+      if (walker.thrown && drawThrown(ctx, walker.kind.type, walker.thrown, standing)) {
+        ctx.restore();
+        return;
+      }
       ctx.translate(0, -lift - h / 2);
       if (walker.thrown) ctx.rotate(walker.thrown.angle);
       ctx.drawImage(pose.img, -w / 2, -h / 2, w, h);
@@ -985,19 +1015,23 @@ export class FinaleScene implements Scene {
     const ahead = this.walkers.filter((w) => !w.thrown && w.groundY > GROUND + 6).sort((a, b) => a.groundY - b.groundY);
     behind.forEach(walking);
 
-    // The mower: shaking with its engine, nodding with the beat, kicked forward by a good chord.
-    const rider = sprite(this.oneArmed ? 'finale_mower_rider_one_arm' : 'finale_mower_rider');
-    if (rider) {
+    // The mower: shaking with its engine, kicked forward by a good chord. Its rider strikes the strings when the
+    // player does, painted cel by cel, and waits with his hand raised when the player does not; without that
+    // atlas, the still painting.
+    const atlas = sprite('finale_strum_atlas');
+    const rider = atlas ? null : sprite(this.oneArmed ? 'finale_mower_rider_one_arm' : 'finale_mower_rider');
+    if (atlas || rider) {
       const h = MOWER.height * (1 + this.punch * 0.035);
-      const w = (rider.w / rider.h) * h;
+      const w = rider ? (rider.w / rider.h) * h : (STRUM.mower.w / STRUM.mower.h) * h;
       ctx.save();
       ctx.translate(MOWER.x + this.punch * 10, GROUND + 14 + Math.sin(this.time * 46) * 1.4);
-      ctx.rotate(-0.012 * onBeat * onBeat - this.punch * 0.02);
+      ctx.rotate(-this.punch * 0.02);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.beginPath();
       ctx.ellipse(10, -4, w * 0.44, 12, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawStrummingRider(ctx, rider, this.oneArmed, w, h, this.time - this.lastStroke, this.strokeStrength, calmMotion());
+      if (atlas) drawStrummingRider(ctx, atlas, this.oneArmed, h, riderFrame(this.stroke, (now - FINALE.offset) / beat, calmMotion(), this.time - this.lastStroke));
+      else if (rider) ctx.drawImage(rider.img, -w / 2, -h, w, h);
       ctx.restore();
     }
     ahead.forEach(walking);

@@ -1,0 +1,51 @@
+{
+  "sprite": "night_owl_moves",
+  "columns": 8,
+  "cellW": 288,
+  "cellH": 288,
+  "breastX": 144,
+  "breastY": 150,
+  "feetY": 210,
+  "unit": 4.266666666666667,
+  "landingWidth": 60,
+  "sequences": {
+    "land": [
+      0,
+      5,
+      6,
+      7,
+      8,
+      4
+    ],
+    "takeoff": [
+      4,
+      9,
+      10,
+      11,
+      12,
+      0
+    ],
+    "call": [
+      4,
+      13,
+      14,
+      15
+    ],
+    "beat_a": [
+      0,
+      16,
+      3,
+      3,
+      17,
+      1
+    ],
+    "beat_b": [
+      1,
+      18,
+      2,
+      2,
+      19,
+      0
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import sweep from './wagon-turn.json';
+import ACTS from './hero-acts.json';
 import { carManeuver, departureTiming, PARKED, type DepartureRoute } from '../core/car-path';
 import { sprite, type Sprite } from '../engine/assets';
 import { clamp01, smoothstep } from './noise';
@@ -11,6 +12,13 @@ export { carManeuver } from '../core/car-path';
 // With one hand he has to turn, brace and change his grip before the door can close.
 const BOARDING = [0.36, 0.65, 0.98, 1.25] as const;
 const BOARDING_ONE_ARM = [0.53, 1.22, 1.94, 2.37] as const;
+/**
+ * The painted boarding (hero_board, tools/hero-acts.py): when each of its eight keys is reached, from his halt where
+ * the walk leaves him (turned to the door, at the handle, the door opening, stepping in, sitting down, pulling it,
+ * shut) to the latch, which sounds on the last. With one arm it takes him as long as the older poses did.
+ */
+const BOARD_KEYS = [0, .2, .34, .5, .68, .86, 1.05, BOARDING[3]] as const;
+const BOARD_KEYS_ONE_ARM = [0, .3, .52, .8, 1.15, 1.55, 1.98, BOARDING_ONE_ARM[3]] as const;
 const IGNITION_DELAY = 0.1;
 const ROLL_DELAY = 0.45;
 // Two patches on the near shoulder. Place each leaf at the rear wheel's actual
@@ -53,10 +61,23 @@ interface CarArt {
   readonly body: readonly [number, number, number, number];
 }
 
+/** The painted boarding: the car and him in one cel, the car sprite inside it where ACTS.board.car puts it. */
+interface BoardArt {
+  readonly art: Sprite;
+  readonly oneArmed: boolean;
+  /** How many runs the atlas holds: two-armed, then one-armed. */
+  readonly variants: number;
+  readonly keys: readonly number[];
+}
+
 interface DepartureShot {
   readonly route: DepartureRoute;
   readonly reverseEnd: number;
   readonly boarding: CarArt;
+  /** Without it the four older poses are switched as before. */
+  readonly board: BoardArt | undefined;
+  /** His turn round to the door when he arrives facing the camera (hero_board_turn): halt, quarter, three quarters. */
+  readonly turnRound: Sprite | undefined;
   readonly turn: Sprite;
   readonly poseEnds: readonly number[];
   readonly latchAt: number;
@@ -67,7 +88,7 @@ interface DepartureShot {
 }
 
 export type DepartingCar = { readonly position: Point } & (
-  | { readonly kind: 'boarding'; readonly picture: CarArt; readonly pose: number }
+  | { readonly kind: 'boarding'; readonly picture: CarArt; readonly pose: number; readonly board?: BoardArt; readonly cel?: number; readonly turning?: Sprite }
   | { readonly kind: 'driving'; readonly brake: number; readonly pitch: number; readonly steer: number; readonly distance: number; readonly turn: Sprite; readonly yaw: number; readonly shake: number; readonly headlights: number }
 );
 
@@ -79,8 +100,15 @@ export function carDepartureShot(oneArmed: boolean, route: DepartureRoute = 'rev
   const latchAt = poseEnds[3];
   const timing = departureTiming(route);
   const rollAt = latchAt + ROLL_DELAY + (checkingBehind ? .8 : 0);
+  // Two-armed rows first, then one-armed ones: an atlas baked before the one-armed sheet was painted has only the first.
+  const painted = sprite('hero_board');
+  const variants = painted ? Math.round(painted.h / (ACTS.board.rowsPerVariant * ACTS.board.cellHeight)) : 0;
+  const board = painted && variants > (oneArmed ? 1 : 0)
+    ? { art: painted, oneArmed, variants, keys: oneArmed ? BOARD_KEYS_ONE_ARM : BOARD_KEYS } : undefined;
+  const turning = sprite('hero_board_turn');
+  const turnRound = board && turning && ACTS.boardTurn.variants > (oneArmed ? 1 : 0) ? turning : undefined;
   return {
-    route, reverseEnd: timing.reverseEnd,
+    route, reverseEnd: timing.reverseEnd, board, turnRound,
     boarding: {
       art: boarding,
       // The retouched right-hand poses start 32 px left of the atlas midpoint.
@@ -97,7 +125,35 @@ export function carDepartureShot(oneArmed: boolean, route: DepartureRoute = 'rev
   };
 }
 
-export function departingCar(shot: DepartureShot, time: number, dusk: number): DepartingCar {
+/**
+ * The cel of the painted boarding at a time of it: the last one at or before the key reached, keys being numbered
+ * from 0 (his halt) to 7 (the door shut), fractional between two of their times.
+ */
+export function boardCel(keys: readonly number[], time: number): number {
+  const next = keys.findIndex(at => at > time);
+  const key = next < 0 ? keys.length - 1 : next === 0 ? 0 : next - 1 + (time - keys[next - 1]!) / (keys[next]! - keys[next - 1]!);
+  let cel = 0;
+  ACTS.board.keys.forEach((at, i) => { if (at <= key + 1e-6) cel = i; });
+  return cel;
+}
+
+/** How far into the time before his first step to the door each cel of his turn round to it begins. */
+const TURN_ROUND = [0, .2, .6] as const;
+
+/**
+ * `arrived` is the way the walk to the car ended on: from the barn he comes down-left, facing the camera, and turns
+ * round to the door in the time the boarding gives his halt before that first step, instead of its halt seen from behind.
+ */
+export function departingCar(shot: DepartureShot, time: number, dusk: number, arrived?: string | null): DepartingCar {
+  if (shot.board && shot.turnRound && arrived === 'left' && time < shot.board.keys[1]!) {
+    const progress = time / shot.board.keys[1]!;
+    const cel = TURN_ROUND.filter(at => at <= progress).length - 1;
+    return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose: 0, board: shot.board, cel, turning: shot.turnRound };
+  }
+  // The painted boarding holds its last cel, the door shut on him, from the latch until the engine turns over.
+  if (shot.board && time < shot.ignitionAt) {
+    return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose: 0, board: shot.board, cel: boardCel(shot.board.keys, time) };
+  }
   const pose = shot.poseEnds.findIndex((end) => time < end);
   if (pose >= 0) return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose };
   const crank = time - shot.ignitionAt;
@@ -144,6 +200,11 @@ export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCa
     drawDrivingCar(ctx, car, root, height);
     return;
   }
+  if (car.board && car.cel !== undefined) {
+    drawBoardCel(ctx, car.turning ? { ...car.board, art: car.turning, variants: ACTS.boardTurn.variants } : car.board, car.cel, root, height,
+      car.turning ? ACTS.boardTurn.cels : ACTS.board.columns, car.turning ? 1 : ACTS.board.rowsPerVariant);
+    return;
+  }
   const { art, columnCut, body } = car.picture;
   const [left, top, width, bodyHeight] = body;
   const [footX, footY] = PROP_FEET.car[0];
@@ -155,6 +216,25 @@ export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCa
   const x = root.x - (left + width * footX) * scale;
   const y = root.y - (top + bodyHeight * footY) * scale;
   ctx.drawImage(art.img, sourceX, sourceY, art.w * cellW / 1536, art.h / 2, x, y, cellW * scale, 512 * scale);
+}
+
+/**
+ * One cel of the painted boarding. The parked car sprite lies inside it at its own registration, so the car is
+ * drawn exactly where and as large as the parked car is, and he stands where his walk left him.
+ */
+function drawBoardCel(ctx: CanvasRenderingContext2D, board: BoardArt, cel: number, root: Point, height: number,
+  columns: number, rowsPerVariant: number): void {
+  // The turn round is laid on the same car, at the same size, as the boarding.
+  const { cellWidth, cellHeight, car } = ACTS.board;
+  const [left, top, k, carW, carH] = car as [number, number, number, number, number];
+  const [footX, footY] = PROP_FEET.car[0];
+  const scale = height / (carH * k);
+  const x = root.x - (left + carW * k * footX) * scale;
+  const y = root.y - (top + carH * k * footY) * scale;
+  const row = (board.oneArmed ? rowsPerVariant : 0) + Math.floor(cel / columns);
+  const sx = board.art.w / (columns * cellWidth), sy = board.art.h / (board.variants * rowsPerVariant * cellHeight);
+  ctx.drawImage(board.art.img, (cel % columns) * cellWidth * sx, row * cellHeight * sy, cellWidth * sx, cellHeight * sy,
+    x, y, cellWidth * scale, cellHeight * scale);
 }
 
 /** Every baked direction has the same ground pivot and pixel scale. */

@@ -536,7 +536,8 @@ def main():
             report(f"{kind} {view}", cels, keys, held)
         if sheet_dir and rows:
             contact_sheet(rows, sheet_dir / f"{kind}.png")
-        strike = profile.get("strike")
+        # A boss's blow starts and ends on the pictures around it: tools/boss-strikes.py bakes it.
+        strike = profile.get("strike") if kind not in BOSSES else None
         rows = []
         for view in ("front", "back") if strike else ():
             source = RAW / f"strike_{key}_{view}.png"
@@ -573,6 +574,12 @@ def main():
             (top, left), (bottom, right) = filled.min(0), filled.max(0) + 1
             older.append(cel[top:bottom, left:right])
         cels, keys, held = bake(RAW / "gait_epic_cub.png", CUB["keys"], CUB["order"], older, CUB["scale"], "mass", frames=CUB["frames"])
+        # The magenta left in the fur (a violet rim on the tail) comes out as in the adults' bake, tools/pack-run.py.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("pack_run", ROOT / "tools/pack-run.py")
+        pack_run = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(pack_run)
+        cels, _ = pack_run.despill(cels, older)
         strip = Image.fromarray(np.concatenate(cels, axis=1), "RGBA")
         strip.save(OUT / "cub_side.png")
         columns = CUB["frames"] // 2

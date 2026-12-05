@@ -1,5 +1,7 @@
 import { sprite, type Sprite } from '../engine/assets';
+import cels from './chief-cels.json';
 import { lightPool, patrolCel } from './epic-night-light';
+import gait from './mob-gaits.json';
 import { applyCctv } from './lighting';
 import { smoothstep } from './noise';
 import type { View } from './projection';
@@ -38,6 +40,65 @@ function plantedSignal(raised: Sprite, watch: Sprite) {
   return cel;
 }
 
+/**
+ * The signal's painted cels (tools/chief-cels.py): watching, the hand leaving the watch, the arm swinging out, the
+ * reach on planted boots, the palm rising, the raised palm. The first and last are the pictures held before and
+ * after it, so those are drawn from their own sprites. `at` is when each cel comes on.
+ */
+const SIGNAL_CELS = [0, .86, .98, 1.1, 1.23, CHIEF_ENTRANCE.signal] as const;
+/** The cel of the reach, where the older reaching painting stood. */
+const REACH = 3;
+
+export function signalCel(action: number): number {
+  let cel = 0;
+  while (cel + 1 < SIGNAL_CELS.length && action >= SIGNAL_CELS[cel + 1]!) cel++;
+  return cel;
+}
+
+/** A straggler turning round on the spot to face the other way takes this long, on two painted cels. */
+export const FOLLOWER_TURN = .2;
+
+/** Where a straggler is in a turn: the way it faced before, and the painted turn cel (0 or 1), or null when not turning. */
+export function followerTurn(rank: number, t: number): { from: number; cel: number } | null {
+  const f = FILE[rank]!;
+  const crossing = Math.sign(f.toX - f.x);
+  // It turns from its wander to the crossing when it hears the order, and to the front when it takes its place.
+  for (const [at, from, to] of [[f.hears, f.facing, crossing], [f.stops, crossing, 1]] as const) {
+    if (from !== to && t >= at && t < at + FOLLOWER_TURN) return { from, cel: t - at < FOLLOWER_TURN / 2 ? 0 : 1 };
+  }
+  return null;
+}
+
+let gradedTurn: HTMLCanvasElement | undefined;
+
+/** A turn cel, graded and laid out as patrolCel lays the walk it turns from. */
+function turnCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, facing: number, cel: number) {
+  const art = sprite('chief_turn_atlas');
+  if (!art) return false;
+  if (!gradedTurn) {
+    const graded = document.createElement('canvas');
+    graded.width = art.img.naturalWidth;
+    graded.height = art.img.naturalHeight;
+    const ink = graded.getContext('2d');
+    if (!ink) return false;
+    ink.filter = 'saturate(.23) brightness(.92)';
+    ink.drawImage(art.img, 0, 0);
+    ink.filter = 'none';
+    ink.globalCompositeOperation = 'source-atop';
+    ink.fillStyle = '#516b772e';
+    ink.fillRect(0, 0, graded.width, graded.height);
+    gradedTurn = graded;
+  }
+  const { cellW, cellH } = cels.turn;
+  const scale = height / gait.inkHeight;
+  ctx.save();
+  // Painted turning from facing screen left to screen right; mirrored for the other way, as the walk is.
+  ctx.translate(x, y); ctx.scale(-facing * scale, scale);
+  ctx.drawImage(gradedTurn, cel * cellW, 0, cellW, cellH, -cellW / 2, -(cellH - gait.groundInset), cellW, cellH);
+  ctx.restore();
+  return true;
+}
+
 function groundShadow(ctx: CanvasRenderingContext2D, x: number, y: number, height: number) {
   lightPool(ctx, x, y, height * .23, height * .045, 'rgba(5, 9, 14, .72)');
 }
@@ -59,7 +120,10 @@ function follower(ctx: CanvasRenderingContext2D, rank: number, elapsed: number, 
   if (!calm && t >= starts && t < f.stops) distance = Math.hypot(x - f.x, y - f.y);
   const height = f.h + (y - f.y) * .48;
   groundShadow(ctx, x, y, height);
-  patrolCel(ctx, x, y, height, face, distance);
+  // Reduced motion keeps the locked shots: no turn is played between them.
+  const turn = calm ? null : followerTurn(rank, t);
+  if (turn && turnCel(ctx, x, y, height, turn.from, turn.cel)) return;
+  patrolCel(ctx, x, y, height, face, turn ? null : distance);
 }
 
 /** A real-time gate-camera insert. The simulation owns its own actors and remains held. */
@@ -70,6 +134,7 @@ export function chiefEntranceShot() {
   const raised = sprite('boss_chief_front');
   if (!road || !watch || !reach || !raised || !sprite('mob_gait_shambler')) return undefined;
   const planted = plantedSignal(raised, watch);
+  const moving = sprite('chief_signal_atlas');
 
   return (ctx: CanvasRenderingContext2D, rect: Screen, elapsed: number, calm: boolean) => {
     const t = Math.min(elapsed, CHIEF_ENTRANCE.formed);
@@ -99,16 +164,22 @@ export function chiefEntranceShot() {
     lightPool(ctx, 434 + drift * 12, 306, 242, 50, 'rgba(149, 181, 194, .19)');
     lightPool(ctx, 564 + drift * 8, 328, 144, 32, 'rgba(164, 184, 187, .12)');
 
-    const pose = action < 1.12 ? watch : action < CHIEF_ENTRANCE.signal ? reach : raised;
-    // Register the shoulder and shield through the painted poses. The hand rises in the same piece of sky.
-    const x = pose === reach ? 518 : 560;
-    const y = pose === raised ? 126 : 134;
+    // The painted cels carry the arm from the watch to the raised palm. Reduced motion cuts from one to the other
+    // (its action jumps), and without the cels the older reaching painting stands between them.
+    const last = SIGNAL_CELS.length - 1;
+    const cel = moving ? signalCel(action) : action >= CHIEF_ENTRANCE.signal ? last : action < 1.12 ? 0 : REACH;
     groundShadow(ctx, 650, 388, 310);
-    if (pose === raised) {
+    if (cel === last) {
       groundShadow(ctx, 585, 380, 110);
       groundShadow(ctx, 722, 388, 138);
     }
-    ctx.drawImage(pose === raised ? planted : pose.img, x, y);
+    // The cels share the camera's units, so each is drawn at the box it was baked in.
+    if (cel === 0) ctx.drawImage(watch.img, 560, 134);
+    else if (cel === last) ctx.drawImage(planted, 560, 126);
+    else if (moving) {
+      const { x, y, cellW, cellH } = cels.signal;
+      ctx.drawImage(moving.img, cel * cellW, 0, cellW, cellH, x, y, cellW, cellH);
+    } else ctx.drawImage(reach.img, 518, 134);
     ctx.fillStyle = 'rgba(24, 42, 60, .15)';
     ctx.fillRect(0, 0, W, H);
 

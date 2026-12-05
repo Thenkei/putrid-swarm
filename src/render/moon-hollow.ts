@@ -1,7 +1,9 @@
 import { CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowGaze } from '../core/moon-pack';
 import { clamp01, smoothstep } from '../core/math';
 import { lightPool, patrolCel } from './epic-night-light';
-import { cub, wolf, wolfMoves, wolfStride, type WolfStride } from './moon-pack';
+import { sprite } from '../engine/assets';
+import { calmMotion } from './lighting';
+import { cub, CUB_MOVES, cubCrouchCel, cubRisingCel, heldStride, wolf, WOLF_LEAP, wolfMoves, type WolfStride } from './moon-pack';
 import { hash2 } from './noise';
 
 // The clearing of the hollow oak, in the 900 × 420 units of its painting. Everything here is a
@@ -147,18 +149,77 @@ export function glints(ctx: CanvasRenderingContext2D, x: number, y: number, gap:
   ctx.restore();
 }
 
-export function straggler(ctx: CanvasRenderingContext2D, body: Body, alpha = 1) {
+// A struck straggler goes down on painted cels, graded as the patrol's walk is (patrolCel) so it stays the same man:
+// thrown on its back (tools/pack-run.py `thrown`), or pitched forward on the shambler's own fall (mob_fall_shambler,
+// its front row). Both are 224 × 144 cels at the pixel size of the walk, the feet on FALL_FEET.
+export const STRUCK = { thrown: { sheet: 'epic_thrown_shambler', cels: 8 }, felled: { sheet: 'mob_fall_shambler', cels: 14 } } as const;
+const FALL_W = 224, FALL_H = 144, FALL_FEET = 141, WALK_INK = 110;
+const graded = new Map<string, HTMLCanvasElement>();
+function gradedSheet(key: string): HTMLCanvasElement | undefined {
+  const atlas = sprite(key);
+  if (!atlas) return undefined;
+  let out = graded.get(key);
+  if (!out) {
+    out = document.createElement('canvas');
+    out.width = atlas.img.naturalWidth; out.height = atlas.img.naturalHeight;
+    const ink = out.getContext('2d');
+    if (!ink) return undefined;
+    ink.filter = 'saturate(.23) brightness(.92)';
+    ink.drawImage(atlas.img, 0, 0);
+    ink.filter = 'none';
+    ink.globalCompositeOperation = 'source-atop';
+    ink.fillStyle = '#516b772e';
+    ink.fillRect(0, 0, out.width, out.height);
+    graded.set(key, out);
+  }
+  return out;
+}
+
+/** A painted fall of a straggler, or undefined when its sheet is missing or motion is reduced. */
+export interface Struck { readonly sheet: keyof typeof STRUCK; readonly cel: number }
+
+export function straggler(ctx: CanvasRenderingContext2D, body: Body, alpha = 1, struck?: Struck) {
+  const fall = struck && !calmMotion() ? gradedSheet(STRUCK[struck.sheet].sheet) : undefined;
   ctx.save();
   ctx.globalAlpha *= alpha;
   lightPool(ctx, body.x, body.y + 1, body.height * .25, body.height * .055, '#0d1011b0');
+  if (fall && struck) {
+    // The painting carries the whole of the fall: no lean.
+    const scale = body.height / WALK_INK;
+    ctx.translate(body.x, body.y); ctx.scale(-body.face * body.turn * scale, scale);
+    ctx.drawImage(fall, Math.min(STRUCK[struck.sheet].cels - 1, struck.cel) * FALL_W, 0, FALL_W, FALL_H, -FALL_W / 2, -FALL_FEET, FALL_W, FALL_H);
+    ctx.restore();
+    return;
+  }
   ctx.translate(body.x, body.y); ctx.rotate(body.lean); ctx.scale(body.turn, 1);
   patrolCel(ctx, 0, 0, body.height, body.face, body.stride);
   ctx.restore();
   if (alpha === 1 && Math.abs(body.lean) < .5) glints(ctx, body.x + body.face * body.height * .05, body.y - body.height * .875, body.height * .034, body.eyes, '#cfe0c6');
 }
 
+// The crouch the scenes ask for comes in steps (standing, half down, flat): the cub goes there at its own pace.
+// One cub is drawn at a time; a clock that jumps (another scene, a replay) starts it where it is asked to be.
+let crouching = { time: -1, shown: 0 };
+function crouchShown(time: number, target: number): number {
+  const dt = time - crouching.time;
+  if (crouching.time < 0 || dt < 0 || dt > .5) crouching = { time, shown: target };
+  else if (dt > 0) crouching = { time, shown: target + (crouching.shown - target) * Math.exp(-6 * dt) };
+  return crouching.shown;
+}
+
 /** The cub, feet at the given point: flattened when it hides, shivering when they are close. */
 export function pup(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, time: number, moving: boolean, crouch = 0, shiver = 0) {
+  if (!calmMotion() && sprite(CUB_MOVES.sheet)) {
+    // Painted: the crouch eases down and up through its drawings, the shiver is the bristling one, and a cub that
+    // sets off from low gets up on its own drawings before its run takes over.
+    const shown = crouchShown(time, moving ? 0 : crouch);
+    const pose = moving ? (shown > .08 ? cubRisingCel(shown) : undefined) : cubCrouchCel(shown, shiver > .5, time);
+    ctx.save();
+    ctx.translate(at.x, at.y); ctx.scale(scale, scale); ctx.translate(0, -338);
+    cub(ctx, 0, face, time, moving, 0, pose);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.translate(at.x + shiver * 1.3 * Math.sin(time * 43), at.y);
   ctx.scale(scale, scale * (1 - .26 * crouch)); ctx.translate(0, -338);
@@ -179,22 +240,26 @@ export function ownGround(distance: number, from: number, to: number, share: num
 }
 
 /** Where a parent is in its stride `seconds` into a move that eases from 0 to 1 over `span` seconds along a straight
- * line of `distance` units of the painting, its scale going from `from` to `to`. */
-export function moveStride(distance: number, from: number, to: number, span: number, seconds: number): WolfStride {
-  return wolfStride(s => ownGround(distance, from, to, smoothstep(0, span, s)), seconds);
+ * line of `distance` units of the painting, its scale going from `from` to `to`; `ends` are the older poses it
+ * leaves at the start and settles into at the end (see heldStride). */
+export function moveStride(distance: number, from: number, to: number, span: number, seconds: number,
+  ends: { readonly from?: number; readonly to?: number } = {}): WolfStride {
+  return heldStride(s => ownGround(distance, from, to, smoothstep(0, span, s)), span, seconds, ends);
 }
 
 /** A parent: feet at the point, squashed on landing, lifted in a bound. The shadow stays on the ground.
  * A `stride` (see moveStride) puts a parent that is crossing the ground on its prowl or its run, whose paws carry it:
  * the hops and the landing squash that stand in for steps on the older cels are then left out. */
-export function parent(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, pose: number, time: number, lift = 0, squash = 0, tilt = 0, stride?: WolfStride) {
+export function parent(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, pose: number, time: number, lift = 0, squash = 0, tilt = 0, stride?: WolfStride, leap?: number) {
   if (stride && wolfMoves(stride.gait)) lift = squash = 0;
+  // A painted leap carries its own lean and landing: only the arc stays.
+  if (leap !== undefined && !calmMotion() && sprite(WOLF_LEAP.sheet)) squash = tilt = 0;
   lightPool(ctx, at.x, at.y, Math.max(8, 30 - lift * .22) * scale, 5 * scale, '#0c1112a0');
   ctx.save();
   ctx.translate(at.x, at.y - lift);
   ctx.rotate(tilt * face);
   ctx.scale(1 + .12 * squash, 1 - .24 * squash);
-  wolf(ctx, 0, 0, scale, face, time, pose, stride);
+  wolf(ctx, 0, 0, scale, face, time, pose, stride, leap);
   ctx.restore();
 }
 
@@ -277,19 +342,42 @@ export function drawWatchers(ctx: CanvasRenderingContext2D, seconds: number) {
   }
 }
 
+// The car parked in the yard of the house painting, from the roof rack to the bumper, as a silhouette in FRAME
+// units, and its windows: a parent that passes behind it is drawn first and the car's piece of the painting over it,
+// the windows only half over, so that it shows through the glass.
+const CAR = [[0, 214], [72, 214], [78, 236], [104, 241], [108, 256], [150, 294], [200, 303], [236, 321], [247, 330],
+  [247, 362], [238, 372], [200, 380], [190, 420], [0, 420]] as const;
+const GLASS = [[0, 259], [102, 257], [143, 294], [0, 302]] as const;
+function outline(ctx: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]) {
+  ctx.moveTo(points[0]![0], points[0]![1]);
+  for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+  ctx.closePath();
+}
+
 /** Before dawn at the house: two parents come to the door their cub will not come back through. */
 export function drawAtTheDoor(ctx: CanvasRenderingContext2D, image: HTMLImageElement, seconds: number, clock: number, still: boolean) {
   plate(ctx, image);
   const t = still ? 3.4 : seconds;
-  const arrive = (from: Spot, to: Spot, start: number, face: number, scale: number) => {
+  const arrive = (from: Spot, to: Spot, start: number, face: number, scale: number, behindCar = false) => {
     const way = smoothstep(start, start + 2.5, t), bounds = way * 3;
     const hop = way < 1 ? Math.abs(Math.sin(bounds * Math.PI)) : 0;
     const at = between(from, to, way);
-    const running = way > 0 && way < 1 ? moveStride(Math.hypot(to.x - from.x, to.y - from.y), scale, scale, 2.5, t - start) : undefined;
+    const running = way > 0 && way < 1 ? moveStride(Math.hypot(to.x - from.x, to.y - from.y), scale, scale, 2.5, t - start, { to: 1 }) : undefined;
     parent(ctx, at, scale, face, way >= 1 ? 1 : hop > .45 ? 2 : 1, clock, 16 * hop * scale, way < 1 ? .5 * (1 - hop) : 0, 0, running);
+    if (behindCar && image.naturalWidth) {
+      ctx.save();
+      ctx.beginPath(); outline(ctx, CAR); outline(ctx, GLASS); ctx.clip('evenodd');
+      ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
+      ctx.restore();
+      ctx.save();
+      ctx.beginPath(); outline(ctx, GLASS); ctx.clip();
+      ctx.globalAlpha = .6; ctx.drawImage(image, 0, 0, FRAME.w, FRAME.h);
+      ctx.restore();
+    }
     if (way >= 1) glints(ctx, at.x + face * 33 * scale, at.y - 118 * scale, 3.4 * scale, 1, '#f0b04a');
   };
-  arrive({ x: -70, y: 352 }, { x: 150, y: 300 }, .2, 1, 1.02);
+  // The first comes along the far side of the car, on the gravel between it and the house, to the foot of the steps.
+  arrive({ x: -70, y: 292 }, { x: 150, y: 300 }, .2, 1, 1.02, true);
   arrive({ x: 640, y: 344 }, { x: 318, y: 302 }, .7, -1, .96);
   // The lantern by the door gutters as they reach it.
   const gutter = still ? .5 : smoothstep(2.9, 3.6, t) * (.55 + .45 * Math.sin(t * 31));

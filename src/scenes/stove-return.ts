@@ -4,6 +4,7 @@ import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line } from '../engine/i18n';
+import HANDS from '../render/fp-hands.json';
 import { calmMotion } from '../render/lighting';
 import { hash2, valueNoise } from '../render/noise';
 import './stove-return.css';
@@ -52,6 +53,28 @@ export function stoveMorning(soot: boolean): HTMLDetailsElement {
   return detail;
 }
 
+/** Darkens finger pads given as ellipses (fractions of the picture), stippled into its painted shadows. */
+function soot(ctx: CanvasRenderingContext2D, w: number, h: number, deposits: ReadonlyArray<readonly [number, number, number, number]>, depth: number) {
+  const skin = ctx.getImageData(0, 0, w, Math.ceil(h * depth));
+  for (let y = 0; y < skin.height; y++) for (let x = 0; x < skin.width; x++) {
+    const i = 4 * (y * w + x);
+    if (!skin.data[i + 3]) continue;
+    let coverage = 0;
+    for (const [cx, cy, rx, ry] of deposits) {
+      const dx = (x / w - cx) / rx, dy = (y / h - cy) / ry;
+      coverage = Math.max(coverage, 1 - dx * dx - dy * dy);
+    }
+    if (coverage === 0) continue;
+    const grit = valueNoise(x * .13, y * .065, 63) * .56 + hash2(x, y, 91) * .44;
+    const density = Math.min(.93, coverage * (.5 + grit * .77));
+    for (let c = 0; c < 3; c++) {
+      const value = skin.data[i + c]!;
+      skin.data[i + c] = value + (value * .09 + 14 - value) * density;
+    }
+  }
+  ctx.putImageData(skin, 0, 0);
+}
+
 function handSprite(gripping: boolean, blackened: boolean) {
   const hand = el('canvas', { class: 'stove-hand' });
   const art = sprite(gripping ? 'shed_hands_key' : 'desk_hand_open');
@@ -64,28 +87,40 @@ function handSprite(gripping: boolean, blackened: boolean) {
   if (!blackened) return hand;
   // Stipple the finger pads into the existing painted shadows. The direction of
   // the long streak over the knuckles changes when the hand closes.
-  const deposits: Array<[number, number, number, number]> = gripping
+  soot(ctx, art.w, art.h, gripping
     ? [[.22,.164,.17,.047], [.46,.151,.20,.045], [.65,.203,.17,.052], [.59,.277,.095,.054]]
-    : [[.32,.028,.23,.075], [.48,.053,.19,.051], [.68,.085,.18,.057], [.81,.14,.13,.046], [.09,.14,.17,.055], [.48,.293,.07,.048]];
-  const skin = ctx.getImageData(0, 0, art.w, Math.ceil(art.h * .37));
-  for (let y = 0; y < skin.height; y++) for (let x = 0; x < skin.width; x++) {
-    const i = 4 * (y * art.w + x);
-    if (!skin.data[i + 3]) continue;
-    let coverage = 0;
-    for (const [cx, cy, rx, ry] of deposits) {
-      const dx = (x / art.w - cx) / rx, dy = (y / art.h - cy) / ry;
-      coverage = Math.max(coverage, 1 - dx * dx - dy * dy);
-    }
-    if (coverage === 0) continue;
-    const grit = valueNoise(x * .13, y * .065, 63) * .56 + hash2(x, y, 91) * .44;
-    const density = Math.min(.93, coverage * (.5 + grit * .77));
-    for (let c = 0; c < 3; c++) {
-      const value = skin.data[i + c]!;
-      skin.data[i + c] = value + (value * .09 + 14 - value) * density;
-    }
-  }
-  ctx.putImageData(skin, 0, 0);
+    : [[.32,.028,.23,.075], [.48,.053,.19,.051], [.68,.085,.18,.057], [.81,.14,.13,.046], [.09,.14,.17,.055], [.48,.293,.07,.048]], .37);
   return hand;
+}
+
+/**
+ * The catch between the open hand and the grip, painted key by key (tools/fp-hands.py): the fingers close
+ * on the ring where the key hangs, then pull it free and turn it up. Each cel is placed by the grip's pivot,
+ * at the size of the door's height (the hands are sized by it), and follows the grip's pose.
+ */
+const CATCH = HANDS.stove_catch;
+const CATCH_SECONDS = .14;
+/** The grip's turn when it takes the key over, in degrees: the guide's. */
+const GRIP_ANGLE = -26;
+/** The finger pads of each cel, for sooted fingertips (thumb, index, middle), and the smear on the back of the hand. */
+const CATCH_SOOT: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
+  [[.14,.2,.07,.045], [.17,.05,.08,.04], [.36,.05,.08,.04], [.58,.42,.08,.05]],
+  [[.34,.28,.07,.06], [.4,.12,.08,.06], [.56,.1,.08,.06], [.64,.46,.09,.06]],
+];
+
+function catchCels(blackened: boolean): HTMLCanvasElement[] {
+  const atlas = sprite('stove_catch');
+  if (!atlas) return [];
+  return CATCH.cels.map((cel, index) => {
+    const canvas = el('canvas');
+    canvas.width = cel.w;
+    canvas.height = cel.h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
+    ctx.drawImage(atlas.img, cel.x, cel.y, cel.w, cel.h, 0, 0, cel.w, cel.h);
+    if (blackened) soot(ctx, cel.w, cel.h, CATCH_SOOT[index] ?? [], .6);
+    return canvas;
+  });
 }
 
 function danglingKey(): HTMLCanvasElement {
@@ -133,7 +168,10 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
   open.classList.add('stove-hand-open');
   const grip = handSprite(true, blackened);
   grip.hidden = true;
-  const door = el('div', { class: 'epic-key-door stove-return', data: { beat: 'fumble' } }, [plate, cord, key, open, grip, gauge]);
+  const closing = el('canvas', { class: 'stove-catch' });
+  closing.hidden = true;
+  const cels = catchCels(blackened);
+  const door = el('div', { class: 'epic-key-door stove-return', data: { beat: 'fumble' } }, [plate, cord, key, open, grip, closing, gauge]);
   door.setAttribute('aria-hidden', 'true');
   field.append(door);
   const fumble = reduced ? .28 : .71;
@@ -151,6 +189,27 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
     layer.style.left = x + '%';
     layer.style.top = y + '%';
     layer.style.setProperty('--hand-angle', angle + 'deg');
+  }
+  /** One cel of the catch, its guide's grip pivot on the grip's pose now (percent of the door, degrees). */
+  function drawCatch(index: number, x: number, y: number, angle: number) {
+    const cel = CATCH.cels[index], art = cels[index];
+    const g = closing.getContext('2d');
+    const width = door.clientWidth, height = door.clientHeight;
+    if (!cel || !art || !g || !width || !height) return false;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    if (closing.width !== Math.round(width * ratio) || closing.height !== Math.round(height * ratio)) {
+      closing.width = Math.round(width * ratio);
+      closing.height = Math.round(height * ratio);
+    }
+    // The hands are sized by the door's height: so is the catch, whatever the door's shape.
+    const unit = height / (CATCH.door[1] ?? 405);
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, width, height);
+    g.translate(x / 100 * width, y / 100 * height);
+    g.rotate((angle - GRIP_ANGLE) * Math.PI / 180);
+    g.scale(unit / CATCH.scale, unit / CATCH.scale);
+    g.drawImage(art, -cel.ax, -cel.ay);
+    return true;
   }
   function openPose(next: typeof restingHand) {
     hand = next;
@@ -192,17 +251,22 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
           y: reachStart.y + (y + 3 - reachStart.y) * reach, angle: reachStart.angle + 6 * reach });
         return;
       }
-      if (grip.hidden) {
+      if (!open.hidden) {
         open.hidden = key.hidden = cord.hidden = true;
-        grip.hidden = false;
         audio.play('shop_keys', .38);
       }
       const insert = smoothstep(grabTime, insertTime, age);
       const turn = smoothstep(insertTime, unlockTime + .04, age);
       const withdraw = smoothstep(.57, finishTime, age);
+      const gx = x + (50 - x) * insert + 1.8 * withdraw, gy = y + (51 - y) * insert + 7 * withdraw;
+      const angle = GRIP_ANGLE + 9 * insert + 25 * turn - 8 * withdraw;
+      // The fingers close on the ring and turn the key up before the grip's own picture takes over.
+      const closingCel = !reduced && age < grabTime + CATCH_SECONDS ? Math.min(1, Math.floor((age - grabTime) / CATCH_SECONDS * 2)) : -1;
+      const caught = closingCel >= 0 && drawCatch(closingCel, gx, gy, angle);
+      closing.hidden = !caught;
+      grip.hidden = caught;
       if (reduced) pose(grip, age < insertTime ? x : 50, age < insertTime ? y : 51, age < unlockTime ? -18 : 8);
-      else pose(grip, x + (50 - x) * insert + 1.8 * withdraw,
-        y + (51 - y) * insert + 7 * withdraw, -26 + 9 * insert + 25 * turn - 8 * withdraw);
+      else pose(grip, gx, gy, angle);
       if (age >= unlockTime && door.dataset.beat !== 'unlock') {
         door.dataset.beat = 'unlock';
         audio.play('door', .7);

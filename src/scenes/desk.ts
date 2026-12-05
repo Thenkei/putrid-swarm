@@ -11,6 +11,7 @@ import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
 import { say, sayAny, type VoiceId } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
+import HANDS from '../render/fp-hands.json';
 import { hash2, smoothstep } from '../render/noise';
 import { drawPlate } from './common';
 
@@ -57,11 +58,8 @@ const NOTE: readonly Point[] = [
 
 type Item = 'joint' | 'mug';
 
-/**
- * Heights the sprites are drawn at. They keep the proportions they have on their sheet (0.8 stage
- * pixel per sheet pixel), so the mug in the hand is the size of the mug on the desk.
- */
-const HEIGHT = { mug: 146, joint: 86, handOpen: 590, handJoint: 604, handMug: 555 } as const;
+/** Heights the two things are drawn at on the desk, in stage pixels. */
+const HEIGHT = { mug: 146, joint: 86 } as const;
 
 interface Anchor {
   /** Fractions of the sprite's width and height. */
@@ -69,23 +67,44 @@ interface Anchor {
   readonly fy: number;
 }
 
-const PALM_OPEN: Anchor = { fx: 0.49, fy: 0.19 };
-
-interface Holding {
-  readonly key: string;
-  readonly height: number;
-  /** Centre of the thing held, and of the palm holding it. */
-  readonly grip: Anchor;
-  readonly palm: Anchor;
-}
-
-const HOLDING: Readonly<Record<Item, Holding>> = {
-  joint: { key: 'desk_hand_joint', height: HEIGHT.handJoint, grip: { fx: 0.14, fy: 0.056 }, palm: { fx: 0.465, fy: 0.21 } },
-  mug: { key: 'desk_hand_mug', height: HEIGHT.handMug, grip: { fx: 0.22, fy: 0.128 }, palm: { fx: 0.64, fy: 0.123 } },
-};
-/** The lit end of the joint, in the sprite of the hand holding it and in the joint's own. */
-const EMBER_HELD: Anchor = { fx: 0.064, fy: 0.012 };
+/** The lit end of the joint, in the joint's own sprite. */
 const EMBER_LYING: Anchor = { fx: 0.88, fy: 0.1 };
+/** The mug stands with its handle toward the hand that takes it: its sprite is drawn mirrored. */
+const MUG_MIRRORED = true;
+
+/**
+ * The hand is painted key by key (`tools/fp-hands.py`): the cels of each gesture, where they lie in the
+ * `desk_hands` atlas, and for each the point of the cel that is the centre of the thing held. The grasp
+ * cels hold the very sprite the desk shows, at the place it rests.
+ */
+const ATLAS = 'desk_hands';
+const CELS = HANDS.desk_hands as HandAtlas;
+interface HandCel {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  /** The thing's centre in the cel. */
+  readonly ax: number;
+  readonly ay: number;
+  /** The joint's ember in the cel, where it shows. */
+  readonly ember?: readonly number[];
+}
+interface HandAtlas {
+  /** Atlas pixels per stage pixel at a pose's scale 1. */
+  readonly scale: number;
+  readonly cels: readonly HandCel[];
+  readonly mug: HandGesture;
+  readonly joint: HandGesture;
+}
+interface HandGesture {
+  /** The open hand on its way, without the thing. */
+  readonly travel: number;
+  /** Fingers closing on the thing where it rests. */
+  readonly grasp: readonly number[];
+  /** From the desk to the mouth. */
+  readonly lift: readonly number[];
+}
 
 interface Pose {
   readonly x: number;
@@ -100,19 +119,30 @@ const REST: Readonly<Record<Item, Pose>> = {
   joint: { x: 1128, y: 532, scale: 1, angle: 0.42 },
   mug: { x: 1012, y: 451, scale: 1, angle: 0 },
 };
-const ARM_REST: Readonly<Record<Item, number>> = { joint: -0.3, mug: -0.36 };
+/** Where the centre of the thing held is at the mouth. The painted keys already turn it toward the eye. */
 const MOUTH: Readonly<Record<Item, Pose>> = {
-  joint: { x: 650, y: 585, scale: 2.1, angle: -0.1 },
-  mug: { x: 640, y: 690, scale: 2.2, angle: -0.34 },
+  joint: { x: 640, y: 560, scale: 2, angle: -0.08 },
+  mug: { x: 600, y: 650, scale: 2, angle: 0 },
 };
-const OFFSTAGE: Pose = { x: 1380, y: 900, scale: 1, angle: -0.55 };
+/** Where the open hand comes from and goes back to, below the right edge of the picture. */
+const OFFSTAGE: Readonly<Record<Item, Pose>> = {
+  joint: { x: 1330, y: 930, scale: 1, angle: -0.22 },
+  mug: { x: 1250, y: 900, scale: 1, angle: -0.22 },
+};
 
-/** Seconds of each part of the gesture: reach, lift to the mouth, stay, put back, withdraw. */
-const REACH = 0.42;
+/**
+ * Seconds of each part of the gesture: the open hand on its way, the fingers closing, the lift to the
+ * mouth, the stay, the lift back, the fingers opening, the hand going.
+ */
+const TRAVEL = 0.34;
+const GRASP = 0.24;
 const LIFT = 0.62;
 const STAY: Readonly<Record<Item, number>> = { joint: 1.7, mug: 1.3 };
 const BACK = 0.6;
-const LEAVE = 0.42;
+const RELEASE = 0.22;
+const LEAVE = 0.36;
+/** From the start of a gesture to the thing at the mouth, and to it back on the desk. */
+const AT_MOUTH = TRAVEL + GRASP + LIFT;
 
 const REMARK_CHANCE_LATER = 0.4;
 const MEME_SECONDS = 3.2;
@@ -273,39 +303,50 @@ const mix = (a: Pose, b: Pose, t: number): Pose => ({
 });
 
 interface GestureFrame {
-  /** Whether the hand has the thing (drawn as one sprite) or reaches empty-handed. */
-  readonly holding: boolean;
-  /** Where the thing is (holding), or where the empty palm is. */
+  /** The cel of `desk_hands` drawn, its thing's centre on `pose`. */
+  readonly cel: number;
   readonly pose: Pose;
+  /** The thing still rests on the desk (drawn there by itself while the empty hand travels). */
+  readonly onDesk: boolean;
+  /** The hand is at the desk: the thing, in the cel or not, still stands where it rests. */
+  readonly atDesk: boolean;
   /** 0..1 while at the mouth. */
   readonly atMouth: number;
 }
 
+/** The cel `u` (0..1) of the way through a run of cels. */
+const celAt = (cels: readonly number[], u: number): number => cels[Math.min(cels.length - 1, Math.max(0, Math.floor(u * cels.length)))]!;
+
 function gestureFrame(gesture: Gesture, time: number): GestureFrame | null {
   const t = time - gesture.at;
   const { item } = gesture;
+  const cels = CELS[item];
   const stay = STAY[item];
-  const atDesk: Pose = { ...REST[item], angle: ARM_REST[item] };
-  // The empty hand goes where the palm will be once it holds the thing.
-  const holding = HOLDING[item];
-  const art = sprite(holding.key);
-  const width = art ? (art.w / art.h) * holding.height : 0;
-  const dx = (holding.palm.fx - holding.grip.fx) * width;
-  const dy = (holding.palm.fy - holding.grip.fy) * holding.height;
-  const cos = Math.cos(atDesk.angle);
-  const sin = Math.sin(atDesk.angle);
-  const palmAtDesk: Pose = { ...atDesk, x: atDesk.x + dx * cos - dy * sin, y: atDesk.y + dx * sin + dy * cos };
+  // At the desk the cels are drawn upright: the keys are painted turned the way the arm comes in.
+  const atRest: Pose = { ...REST[item], angle: 0 };
+  const mouth = MOUTH[item];
+  const back = AT_MOUTH + stay;
+  const desk = { atDesk: true, atMouth: 0 };
 
-  if (t < REACH) return { holding: false, pose: mix(OFFSTAGE, palmAtDesk, ease(t / REACH)), atMouth: 0 };
-  if (t < REACH + LIFT) return { holding: true, pose: mix(atDesk, MOUTH[item], ease((t - REACH) / LIFT)), atMouth: 0 };
-  if (t < REACH + LIFT + stay) {
-    const into = (t - REACH - LIFT) / stay;
-    // The mug tips a little further as it is drunk from; the joint barely moves.
-    const tip = item === 'mug' ? Math.sin(into * Math.PI) * -0.16 : Math.sin(into * Math.PI * 2) * 0.015;
-    return { holding: true, pose: { ...MOUTH[item], angle: MOUTH[item].angle + tip, y: MOUTH[item].y + Math.sin(into * Math.PI) * 6 }, atMouth: Math.sin(into * Math.PI) };
+  if (t < TRAVEL) return { ...desk, cel: cels.travel, pose: mix(OFFSTAGE[item], atRest, ease(t / TRAVEL)), onDesk: true };
+  if (t < TRAVEL + GRASP) return { ...desk, cel: celAt(cels.grasp, (t - TRAVEL) / GRASP), pose: atRest, onDesk: false };
+  if (t < AT_MOUTH) {
+    const u = ease((t - TRAVEL - GRASP) / LIFT);
+    return { cel: celAt(cels.lift, u), pose: mix(atRest, mouth, u), onDesk: false, atDesk: false, atMouth: 0 };
   }
-  if (t < REACH + LIFT + stay + BACK) return { holding: true, pose: mix(MOUTH[item], atDesk, ease((t - REACH - LIFT - stay) / BACK)), atMouth: 0 };
-  if (t < REACH + LIFT + stay + BACK + LEAVE) return { holding: false, pose: mix(palmAtDesk, OFFSTAGE, ease((t - REACH - LIFT - stay - BACK) / LEAVE)), atMouth: 0 };
+  if (t < back) {
+    const into = (t - AT_MOUTH) / stay;
+    // The mug tips a little further as it is drunk from; the joint barely moves.
+    const tip = item === 'mug' ? Math.sin(into * Math.PI) * -0.1 : Math.sin(into * Math.PI * 2) * 0.015;
+    const pose = { ...mouth, angle: mouth.angle + tip, y: mouth.y + Math.sin(into * Math.PI) * 6 };
+    return { cel: cels.lift[cels.lift.length - 1]!, pose, onDesk: false, atDesk: false, atMouth: Math.sin(into * Math.PI) };
+  }
+  if (t < back + BACK) {
+    const u = ease((t - back) / BACK);
+    return { cel: celAt(cels.lift, 1 - u), pose: mix(mouth, atRest, u), onDesk: false, atDesk: false, atMouth: 0 };
+  }
+  if (t < back + BACK + RELEASE) return { ...desk, cel: celAt(cels.grasp, 1 - (t - back - BACK) / RELEASE), pose: atRest, onDesk: false };
+  if (t < back + BACK + RELEASE + LEAVE) return { ...desk, cel: cels.travel, pose: mix(atRest, OFFSTAGE[item], ease((t - back - BACK - RELEASE) / LEAVE)), onDesk: true };
   return null;
 }
 
@@ -321,7 +362,7 @@ function updateDesk(time: number, onExhale?: () => void): void {
   while (state.exhales[0] && time - state.exhales[0].at >= HAZE_SECONDS) state.exhales.shift();
   const gesture = state.gesture;
   if (!gesture) return;
-  const mouth = REACH + LIFT;
+  const mouth = AT_MOUTH;
   const down = mouth + STAY[gesture.item] + BACK;
   if (gesture.item === 'joint') {
     // The recording is one long drag, then the breath out.
@@ -346,7 +387,7 @@ function updateDesk(time: number, onExhale?: () => void): void {
       state.sippedAt = time;
     });
   }
-  if (time - gesture.at >= down + LEAVE + 0.55) state.gesture = null;
+  if (time - gesture.at >= down + RELEASE + LEAVE + 0.4) state.gesture = null;
 }
 
 /** A grade on the desk picture, keyed to the same breath as the visible smoke. */
@@ -385,14 +426,40 @@ function bulbLevel(time: number): { level: number; dip: number; faltering: boole
 }
 
 /** Draws a sprite so that `anchor` lands on the pose's point, turned and scaled about it. */
-function drawAnchored(ctx: CanvasRenderingContext2D, art: Sprite, height: number, anchor: Anchor, pose: Pose): void {
+function drawAnchored(ctx: CanvasRenderingContext2D, art: Sprite, height: number, anchor: Anchor, pose: Pose, mirror = false): void {
   const width = (art.w / art.h) * height;
   ctx.save();
   ctx.translate(pose.x, pose.y);
   ctx.rotate(pose.angle);
-  ctx.scale(pose.scale, pose.scale);
+  ctx.scale(mirror ? -pose.scale : pose.scale, pose.scale);
   ctx.drawImage(art.img, -anchor.fx * width, -anchor.fy * height, width, height);
   ctx.restore();
+}
+
+/** Draws a cel of the hand with the centre of the thing it holds on the pose's point. */
+function drawCel(ctx: CanvasRenderingContext2D, atlas: Sprite, index: number, pose: Pose): void {
+  const cel = CELS.cels[index];
+  if (!cel) return;
+  const k = pose.scale / CELS.scale;
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.rotate(pose.angle);
+  ctx.scale(k, k);
+  ctx.drawImage(atlas.img, cel.x, cel.y, cel.w, cel.h, -cel.ax, -cel.ay, cel.w, cel.h);
+  ctx.restore();
+}
+
+/** Where the ember of the joint held in a cel is on the stage, if it shows. */
+function celEmber(index: number, pose: Pose): Point | null {
+  const cel = CELS.cels[index];
+  const ember = cel?.ember;
+  if (!cel || !ember) return null;
+  const k = pose.scale / CELS.scale;
+  const dx = (ember[0]! - cel.ax) * k;
+  const dy = (ember[1]! - cel.ay) * k;
+  const cos = Math.cos(pose.angle);
+  const sin = Math.sin(pose.angle);
+  return { x: pose.x + dx * cos - dy * sin, y: pose.y + dx * sin + dy * cos };
 }
 
 /** Where a point of an anchored sprite ends up on the stage. */
@@ -514,6 +581,23 @@ function drawVolume(ctx: CanvasRenderingContext2D): void {
   }
 }
 
+/** Clips to what of the resting mug shows over the back rim of the ashtray painted into the desk. */
+function clipMugSeen(ctx: CanvasRenderingContext2D): void {
+  ctx.beginPath();
+  ctx.moveTo(MUG.x, MUG.y);
+  ctx.lineTo(1100, MUG.y);
+  ctx.lineTo(1100, 513);
+  ctx.lineTo(1087, 513);
+  ctx.bezierCurveTo(1081, 513, 1084, 527, 1081, 529);
+  ctx.lineTo(1073, 529);
+  ctx.bezierCurveTo(1073, 522, 1073, 513, 1067, 513);
+  ctx.bezierCurveTo(1040, 513, 1000, 522, 1000, 538);
+  ctx.lineTo(1000, 545);
+  ctx.lineTo(MUG.x, 545);
+  ctx.closePath();
+  ctx.clip();
+}
+
 function drawLamp(ctx: CanvasRenderingContext2D, time: number): void {
   // Only what the lamp lights follows it, and barely: more felt than seen.
   const bulb = bulbLevel(time);
@@ -567,43 +651,42 @@ function drawDesk(ctx: CanvasRenderingContext2D, time: number): void {
   }
 
   const gesture = state.gesture;
-  const frame = gesture ? gestureFrame(gesture, time) : null;
-  const inHand = frame?.holding ? gesture?.item : undefined;
+  const hands = sprite(ATLAS);
+  // Without the hand's atlas the thing stays where it is and no hand comes.
+  const frame = gesture && hands ? gestureFrame(gesture, time) : null;
+  /** The thing the hand has, in its cel: no longer drawn by itself. */
+  const inHand = frame && !frame.onDesk ? gesture?.item : undefined;
+  /** The thing still stands where it rests, by itself or in the hand closing on it. */
+  const standing = (item: Item): boolean => inHand !== item || frame?.atDesk === true;
   const mug = sprite('desk_mug');
   const joint = sprite('desk_joint');
 
+  // The mug's shadow stays while the fingers close on it.
+  if (mug && standing('mug')) {
+    ctx.save();
+    clipMugSeen(ctx);
+    ctx.fillStyle = 'rgba(20, 10, 6, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(REST.mug.x - 8, REST.mug.y + HEIGHT.mug / 2 - 3, 68, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
   // The ashtray is painted into the desk. Its back rim hides the resting mug and its shadow.
   if (mug && inHand !== 'mug') {
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(MUG.x, MUG.y);
-    ctx.lineTo(1100, MUG.y);
-    ctx.lineTo(1100, 513);
-    ctx.lineTo(1087, 513);
-    ctx.bezierCurveTo(1081, 513, 1084, 527, 1081, 529);
-    ctx.lineTo(1073, 529);
-    ctx.bezierCurveTo(1073, 522, 1073, 513, 1067, 513);
-    ctx.bezierCurveTo(1040, 513, 1000, 522, 1000, 538);
-    ctx.lineTo(1000, 545);
-    ctx.lineTo(MUG.x, 545);
-    ctx.closePath();
-    ctx.clip();
-    ctx.fillStyle = 'rgba(20, 10, 6, 0.38)';
-    ctx.beginPath();
-    ctx.ellipse(REST.mug.x + 8, REST.mug.y + HEIGHT.mug / 2 - 3, 68, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawAnchored(ctx, mug, HEIGHT.mug, { fx: 0.5, fy: 0.5 }, REST.mug);
+    clipMugSeen(ctx);
+    drawAnchored(ctx, mug, HEIGHT.mug, { fx: 0.5, fy: 0.5 }, REST.mug, MUG_MIRRORED);
     ctx.restore();
   }
-  // The joint on the rim of the ashtray, its ember breathing.
+  // The joint on the rim of the ashtray, its ember breathing; it goes on smoking while the fingers close on it.
   let ember: Point | null = null;
   if (joint && inHand !== 'joint') {
     drawAnchored(ctx, joint, HEIGHT.joint, { fx: 0.5, fy: 0.5 }, REST.joint);
     ember = anchoredPoint(joint, HEIGHT.joint, { fx: 0.5, fy: 0.5 }, REST.joint, EMBER_LYING);
     drawEmber(ctx, ember, 0.28 + 0.12 * Math.sin(airTime * 2.3), 14);
-  }
+  } else if (frame?.atDesk) ember = celEmber(frame.cel, frame.pose);
 
-  const steaming = mug !== undefined && inHand !== 'mug';
+  const steaming = mug !== undefined && standing('mug');
   const soft = ember || steaming ? softLayer() : null;
   // Without a buffer the ribbons go straight on the stage: sharper, but still there.
   const air = soft ?? ctx;
@@ -621,12 +704,13 @@ function drawDesk(ctx: CanvasRenderingContext2D, time: number): void {
     // Coffee steam: paler, lower, and livelier for a moment after a sip.
     const sipped = state.sippedAt >= 0 ? Math.max(0, 1 - (time - state.sippedAt) / SIP_STEAM_SECONDS) : 0;
     const top = REST.mug.y - HEIGHT.mug / 2 + 12;
+    // Over the cup, which the mirrored sprite has left of its middle, the handle being on the right.
     for (const [offset, seed, height] of [
-      [-10, 5.1, 120],
-      [14, 7.7, 145],
-      [36, 9.4, 105],
+      [10, 5.1, 120],
+      [-14, 7.7, 145],
+      [-36, 9.4, 105],
     ] as const) {
-      drawWisp(air, airTime * .8, REST.mug.x + offset, top, seed, height * (1 + sipped * 0.35), 0.3 + sipped * 0.24, 10);
+      drawWisp(air, airTime * .8, REST.mug.x + (MUG_MIRRORED ? offset : -offset), top, seed, height * (1 + sipped * 0.35), 0.3 + sipped * 0.24, 10);
     }
   }
   air.restore();
@@ -635,22 +719,12 @@ function drawDesk(ctx: CanvasRenderingContext2D, time: number): void {
   drawExhales(ctx, time, still, false);
 
   // The hand cuts across the distant smoke.
-  if (gesture && frame) {
-    if (frame.holding) {
-      const holding = HOLDING[gesture.item];
-      const art = sprite(holding.key);
-      if (art) {
-        drawAnchored(ctx, art, holding.height, holding.grip, frame.pose);
-        if (gesture.item === 'joint') {
-          const lit = anchoredPoint(art, holding.height, holding.grip, frame.pose, EMBER_HELD);
-          // It flares while it is drawn on.
-          drawEmber(ctx, lit, 0.35 + 0.6 * frame.atMouth * (0.75 + 0.25 * Math.sin(airTime * 9)), (14 + 16 * frame.atMouth) * frame.pose.scale);
-        }
-      }
-    } else {
-      const art = sprite('desk_hand_open');
-      if (art) drawAnchored(ctx, art, HEIGHT.handOpen, PALM_OPEN, frame.pose);
-    }
+  if (gesture && frame && hands) {
+    drawCel(ctx, hands, frame.cel, frame.pose);
+    const lit = gesture.item === 'joint' ? celEmber(frame.cel, frame.pose) : null;
+    // On the desk it breathes as it did lying there; it flares while it is drawn on.
+    if (lit && frame.atDesk) drawEmber(ctx, lit, 0.28 + 0.12 * Math.sin(airTime * 2.3), 14);
+    else if (lit) drawEmber(ctx, lit, 0.35 + 0.6 * frame.atMouth * (0.75 + 0.25 * Math.sin(airTime * 9)), (14 + 16 * frame.atMouth) * frame.pose.scale);
   }
 
   drawExhales(ctx, time, still, true);

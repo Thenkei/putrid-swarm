@@ -7,7 +7,7 @@ import { markEpic, MOON_NIGHT, packTrail } from '../src/core/epics';
 import { newGame, startNextDay } from '../src/core/game';
 import { build, placementProblem } from '../src/core/yard';
 import { zombieClothContacts } from '../src/render/moon-laundry';
-import { WOLF_RUN, WOLF_WALK, wolfCel, wolfMoves, wolfStride } from '../src/render/moon-pack';
+import { CUB_MOVES, cubCrouchCel, cubRisingCel, cubVaultCel, heldStride, WOLF_LEAP, wolfLeapCel, WOLF_RUN, WOLF_SETTLE, WOLF_SETTLE_SECONDS, WOLF_WALK, wolfCel, wolfMoves, wolfStride } from '../src/render/moon-pack';
 import { ownGround } from '../src/render/moon-hollow';
 import { NightSim } from '../src/core/night';
 import { serialize, deserialize } from '../src/core/save';
@@ -341,22 +341,32 @@ describe('the prowl and the run of the grown wolves', () => {
   const [listing] = Object.values(import.meta.glob<Record<string, { file: string; w: number; h: number }>>('../public/assets/manifest.json', { eager: true, import: 'default' }));
   const shipped = Object.keys(import.meta.glob('../public/assets/sprites/*.webp'));
   const both = { walk: true, run: true };
-  it.each([WOLF_RUN, WOLF_WALK])('ships the $sheet sheet laid out as the game cuts it', cycle => {
+  const settleFrames = { ...WOLF_SETTLE, frames: 6 };
+  it.each([WOLF_RUN, WOLF_WALK, settleFrames, { ...WOLF_LEAP, frames: 8 }, { ...CUB_MOVES, frames: 12 }])('ships the $sheet sheet laid out as the game cuts it', cycle => {
     const entry = listing?.[cycle.sheet];
     if (!entry) throw new Error(`no ${cycle.sheet} in the manifest`);
     expect(entry.file).toBe(`sprites/${cycle.sheet}.webp`);
     expect(entry.w).toBe(cycle.columns * cycle.width);
-    expect(entry.h).toBe(cycle.frames / cycle.columns * cycle.height);
+    expect(entry.h).toBe(Math.ceil(cycle.frames / cycle.columns) * cycle.height);
     expect(shipped).toContain(`../public/assets/${entry.file}`);
     expect(cycle.ground).toBeLessThan(cycle.height);
   });
-  it('steps through all sixteen cels once per stride, in order, whichever way it is counted from', () => {
-    const cels = Array.from({ length: 64 }, (_, i) => wolfCel(i / 64));
-    expect(new Set(cels).size).toBe(WOLF_RUN.frames);
-    for (let i = 1; i < cels.length; i++) expect(cels[i]! - cels[i - 1]!).toBeGreaterThanOrEqual(0);
+  it.each([WOLF_RUN, WOLF_WALK])('times every cel of $sheet, in order, over one stride', cycle => {
+    expect(cycle.starts[0]).toBe(0);
+    for (let i = 1; i < cycle.frames; i++) expect(cycle.starts[i]!).toBeGreaterThan(cycle.starts[i - 1]!);
+    expect(cycle.starts[cycle.frames - 1]!).toBeLessThan(1);
+    expect(cycle.stride).toBeGreaterThan(0);
+  });
+  it('steps through every cel once per stride, in order, whichever way it is counted from', () => {
+    for (const cycle of [WOLF_RUN, WOLF_WALK]) {
+      const cels = Array.from({ length: 2048 }, (_, i) => wolfCel(i / 2048, cycle.starts));
+      expect(new Set(cels).size).toBe(cycle.frames);
+      for (let i = 1; i < cels.length; i++) expect(cels[i]! - cels[i - 1]!).toBeGreaterThanOrEqual(0);
+      expect(wolfCel(1 - 1e-9, cycle.starts)).toBe(cycle.frames - 1);
+    }
     expect(wolfCel(3.25)).toBe(wolfCel(.25));
     expect(wolfCel(-.25)).toBe(wolfCel(.75));
-    expect(wolfCel(1 - 1e-9)).toBe(WOLF_RUN.frames - 1);
+    expect(wolfCel(0)).toBe(0);
   });
   it('prowls a slow move and runs a fast one, a stride per stride of ground', () => {
     const slow = wolfStride(s => s * 100, 2, both), fast = wolfStride(s => s * 400, 2, both);
@@ -385,6 +395,63 @@ describe('the prowl and the run of the grown wolves', () => {
     const at = (u: number) => ownGround(390, 1.06, .56, u), scale = (u: number) => 1.06 - .5 * u;
     for (const u of [0, .3, .7, .99]) expect((at(u + 1e-5) - at(u)) / 1e-5).toBeCloseTo(390 / scale(u), 1);
     expect(at(0)).toBeCloseTo(0);
+  });
+  describe('a parent setting off from a pose and settling into one', () => {
+    const sheets = { walk: true, run: true, settle: true };
+    // 120 own sizes in 1.1 seconds, eased, as the father crosses to his post.
+    const ease = (s: number) => 120 * Math.min(1, 3 * (s / 1.1) ** 2 - 2 * (s / 1.1) ** 3);
+    const at = (s: number, ends: { from?: number; to?: number }) => heldStride(ease, 1.1, s, ends, sheets);
+    const window = Math.min(WOLF_SETTLE_SECONDS, 1.1 / 5);
+    it('leaves the pose, prowls from its contact cel, and settles back through the stop drawings', () => {
+      expect(at(0, { from: 2, to: 0 }).settle).toEqual({ pose: 2, share: 1 });
+      expect(at(window * .99, { from: 2, to: 0 }).settle?.share).toBeLessThan(.02);
+      expect(at(window + 1e-6, { from: 2, to: 0 })).toMatchObject({ gait: 'walk' });
+      expect(at(window + 1e-6, { from: 2, to: 0 }).settle).toBeUndefined();
+      expect(at(window + 1e-6, { from: 2, to: 0 }).phase).toBeLessThan(.01);
+      expect(at(1.1 - window, { from: 2, to: 0 }).settle).toEqual({ pose: 0, share: 0 });
+      expect(at(1.1, { from: 2, to: 0 }).settle?.pose).toBe(0);
+      expect(at(1.1, { from: 2, to: 0 }).settle?.share).toBeCloseTo(1);
+    });
+    it('reaches the stop on the contact cel, whether it set off from a pose or came on already moving', () => {
+      for (const ends of [{ from: 2, to: 0 }, { to: 1 }]) {
+        const last = at(1.1 - window - 1e-4, ends);
+        expect(last.gait).toBe('walk');
+        const left = 1 - (last.phase % 1);
+        expect(Math.min(left, 1 - left)).toBeLessThan(.02);
+      }
+    });
+    it('keeps a steady stride between the two settles', () => {
+      const frames = Array.from({ length: 67 }, (_, i) => at(i / 60, { from: 2, to: 0 })).filter(f => !f.settle);
+      for (let i = 1; i < frames.length; i++) {
+        expect(frames[i]!.phase).toBeGreaterThanOrEqual(frames[i - 1]!.phase);
+        expect(frames[i]!.phase - frames[i - 1]!.phase).toBeLessThan(.12);
+      }
+    });
+    it('is a plain stride without the stop drawings', () => {
+      expect(heldStride(ease, 1.1, .05, { from: 2, to: 0 }, { ...sheets, settle: false })).toEqual(wolfStride(ease, .05, sheets));
+    });
+  });
+  it('leaps through the painted drawings in order and lands on the older crouch, then hands back', () => {
+    const cels = [...Array.from({ length: 50 }, (_, i) => wolfLeapCel(i / 50)), ...Array.from({ length: 20 }, (_, i) => wolfLeapCel(1, i / 20))];
+    for (let i = 1; i < cels.length; i++) expect(cels[i]!).toBeGreaterThanOrEqual(cels[i - 1]!);
+    expect(new Set(cels)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+    expect(wolfLeapCel(1, 1)).toBeUndefined();
+  });
+  it('hides the cub through its drawings and gets it up the same way, shivering only when flat', () => {
+    const down = Array.from({ length: 21 }, (_, i) => cubCrouchCel(i / 20, false, 0));
+    for (let i = 1; i < down.length; i++) expect(down[i]!).toBeGreaterThanOrEqual(down[i - 1]!);
+    expect(down[0]).toBe(0);
+    expect(new Set(Array.from({ length: 20 }, (_, i) => cubCrouchCel(1, true, i / 20))).size).toBe(2);
+    expect(cubCrouchCel(.3, true, 1 / 7)).toBe(cubCrouchCel(.3, false, 1 / 7));
+    const up = [1, .8, .5, .2].map(cubRisingCel);
+    for (let i = 1; i < up.length; i++) expect(up[i]!).toBeGreaterThanOrEqual(up[i - 1]!);
+  });
+  it('vaults on its own drawings in the air and leaves the ground to its run', () => {
+    expect(cubVaultCel(5, true)).toBeUndefined();
+    const arc = Array.from({ length: 41 }, (_, i) => 400 * (i / 40) * (1 - i / 40));
+    const cels = arc.map((lift, i) => cubVaultCel(lift, i < 20)).filter((c): c is number => c !== undefined);
+    for (let i = 1; i < cels.length; i++) expect(cels[i]!).toBeGreaterThanOrEqual(cels[i - 1]!);
+    expect(new Set(cels).size).toBe(4);
   });
   it('leaves the older cels in charge until the sheets are loaded', () => {
     expect(wolfMoves('run')).toBe(false);

@@ -1,12 +1,13 @@
+import movesUrl from '../assets/mechanic-workshop-moves.webp';
 import paintingUrl from '../assets/mechanic-workshop.webp';
 import { BOSS } from '../core/data/enemies';
 import type { NeighborMeeting } from '../core/game';
-import { smoothstep } from '../core/math';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
+import MOVES from '../render/mechanic-visit-cels.json';
 import { costLine } from './common';
 import './mechanic-visit.css';
 
@@ -18,15 +19,30 @@ const STAIN_SECONDS = 2.6;
 const GIFT_SECONDS = 1.5;
 const CHAIN_SETTLE = .36;
 const PENCIL_SECONDS = .55;
+/** How long his hand takes to bring the gift to where it lies. */
+const GIFT_MOVE_SECONDS = .79;
 type Pose = 'stop' | 'drag' | 'taut' | 'gift' | 'invoice';
 
-/** Fixed margins around the painted chain, hand and pencil. Only the pixels inside each margin deform. */
-const PATCH = {
-  drag: { top: .27, full: .82, outerLeft: .33, left: .42, right: .73, outerRight: .86 },
-  taut: { top: .28, full: .93, outerLeft: .37, left: .43, right: .62, outerRight: .70 },
-  gift: { top: .29, full: .70, outerLeft: .015, left: .11, right: .81, outerRight: .9 },
-  invoice: { top: .38, full: .76, outerLeft: .02, left: .15, right: .41, outerRight: .47 },
-} as const;
+/** A painted move between two of the six paintings (tools/mechanic-visit-cels.py): its row of cels in the moves sheet. */
+export interface MechanicMove {
+  readonly row: number;
+  readonly cels: number;
+  /** When each cel starts, in seconds from the start of the move. */
+  readonly times: readonly number[];
+  /** When the painting the move ends on takes over. */
+  readonly end: number;
+}
+export type MechanicMoveName = 'chain' | 'springs' | 'scrap' | 'invoice';
+export const MECHANIC_MOVES: { readonly cellW: number; readonly cellH: number; readonly moves: Readonly<Record<MechanicMoveName, MechanicMove>> } = MOVES;
+
+/** The cel of `move` shown `t` seconds into it, or null where the painting itself stands (before its first cel, from its end). */
+export function mechanicMoveCel(move: MechanicMove, t: number): number | null {
+  if (t >= move.end || t < move.times[0]!) return null;
+  let cel = 0;
+  while (cel + 1 < move.times.length && t >= move.times[cel + 1]!) cel += 1;
+  return cel;
+}
+
 /** Something Hugo can ask him about: the moped, the canvas case. Each answer is said once, in order. */
 export interface MechanicQuestion {
   readonly label: string;
@@ -51,6 +67,8 @@ function hushMechanicBill(): void {
 /** A visit is already booked at arrival. These gestures only show what the mechanic did. */
 export class MechanicVisit {
   private readonly painting = new Image();
+  /** The moves painted between the paintings, one row of cels per move. */
+  private readonly moves = new Image();
   private readonly canvas = el('canvas', { class: 'mechanic-cels' });
   private readonly frame = el('div', { class: 'mechanic-frame' }, [this.canvas]);
   private readonly caption = el('p', { class: 'mechanic-caption' });
@@ -108,6 +126,7 @@ export class MechanicVisit {
     if (portrait) this.frame.style.backgroundImage = `url("${portrait}")`;
     this.painting.addEventListener('load', () => this.draw(), { once: true });
     this.painting.src = paintingUrl;
+    this.moves.src = movesUrl;
     if (meeting.first) {
       this.cargo.append(costLine(meeting.gift, undefined, '+'));
       this.note.textContent = note;
@@ -201,51 +220,37 @@ export class MechanicVisit {
       : this.age < this.handover || !this.meeting.first ? 'taut' : this.age < this.invoice ? 'gift' : 'invoice';
     if (pose !== this.pose) this.show(pose);
     else if (!this.still && (pose === 'drag' || (pose === 'taut' && before < CHAIN_STILL + CHAIN_SETTLE)
-      || (pose === 'gift' && before < this.handover + .79) || pose === 'invoice')) this.draw();
+      || (pose === 'gift' && before < this.handover + GIFT_MOVE_SECONDS) || pose === 'invoice')) this.draw();
+  }
+
+  /** The painted move under way and how far into it, if any. */
+  private move(): { readonly name: MechanicMoveName; readonly t: number } | null {
+    switch (this.pose) {
+      case 'drag':
+      case 'taut': return { name: 'chain', t: this.age - CHAIN_START };
+      case 'gift': return { name: this.meeting.gift.springs ? 'springs' : 'scrap', t: this.age - this.handover };
+      case 'invoice': return { name: 'invoice', t: this.age - this.invoice };
+      default: return null;
+    }
   }
 
   private draw(): void {
     const ctx = this.canvas.getContext('2d');
     if (!ctx || !this.painting.complete || !this.painting.naturalWidth) return;
-    const cel = this.pose === 'stop' ? 0 : this.pose === 'drag' ? 1 : this.pose === 'taut' ? 2
-      : this.pose === 'invoice' ? 5 : this.meeting.gift.springs ? 3 : 4;
     const w = this.canvas.width, h = this.canvas.height;
+    const under = this.still ? null : this.move();
+    const move = under ? MECHANIC_MOVES.moves[under.name] : null;
+    const cel = under && move ? mechanicMoveCel(move, under.t) : null;
+    if (move && cel !== null && this.moves.complete && this.moves.naturalWidth) {
+      const { cellW, cellH } = MECHANIC_MOVES;
+      ctx.drawImage(this.moves, cel * cellW, move.row * cellH, cellW, cellH, 0, 0, w, h);
+      return;
+    }
+    // The paintings themselves: before a move, after it, in reduced motion, or while the moves are still loading.
+    const index = this.pose === 'stop' ? 0 : this.pose === 'drag' ? 1 : this.pose === 'taut' ? 2
+      : this.pose === 'invoice' ? 5 : this.meeting.gift.springs ? 3 : 4;
     const sw = this.painting.naturalWidth / 3, sh = this.painting.naturalHeight / 2;
-    const x = cel % 3 * sw, y = Math.floor(cel / 3) * sh;
-    ctx.drawImage(this.painting, x, y, sw, sh, 0, 0, w, h);
-    if (this.still || this.pose === 'stop') return;
-    let shift = 0;
-    if (this.pose === 'drag') {
-      const age = this.age - CHAIN_START;
-      const pull = smoothstep(0, BOSS.mechanic.chainSeconds, age);
-      shift = -37 * pull + 10 * Math.sin(age * 21) * (1 - pull);
-    } else if (this.pose === 'taut') {
-      const age = this.age - CHAIN_STILL;
-      shift = 9 * Math.sin(age * 27) * (1 - smoothstep(0, CHAIN_SETTLE, age));
-    } else if (this.pose === 'gift') {
-      const age = this.age - this.handover;
-      shift = -43 * (1 - smoothstep(.02, .55, age))
-        + (this.meeting.gift.springs ? 8 : 3) * Math.sin(Math.PI * smoothstep(.33, .79, age));
-    } else {
-      const ink = smoothstep(.06, PENCIL_SECONDS, this.age - this.invoice);
-      shift = -6 * (1 - ink) + 1.5 * Math.sin(ink * Math.PI * 6);
-    }
-    if (Math.abs(shift) < .2) return;
-    const patch = PATCH[this.pose];
-    // The seams of the patch stay anchored to the painting. Strips taper the motion back to those seams.
-    const sourceCuts = [patch.outerLeft, patch.left, patch.right, patch.outerRight];
-    for (let row = Math.ceil(patch.top * h); row < h; row += 5) {
-      const height = Math.min(5, h - row);
-      const amount = shift * smoothstep(patch.top, patch.full, row / h);
-      const sy = y + row / h * sh, rh = height / h * sh;
-      const destCuts = [Math.round(patch.outerLeft * w), Math.round(patch.left * w + amount),
-        Math.round(patch.right * w + amount), Math.round(patch.outerRight * w)];
-      for (let i = 0; i < 3; i++) {
-        const from = sourceCuts[i]!, to = sourceCuts[i + 1]!;
-        const left = destCuts[i]!, right = destCuts[i + 1]!;
-        ctx.drawImage(this.painting, x + from * sw, sy, (to - from) * sw, rh, left, row, right - left, height);
-      }
-    }
+    ctx.drawImage(this.painting, index % 3 * sw, Math.floor(index / 3) * sh, sw, sh, 0, 0, w, h);
   }
 
   pause(): void {

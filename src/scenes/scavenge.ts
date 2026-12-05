@@ -11,6 +11,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, S, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
+import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
@@ -180,11 +181,18 @@ export class ScavengePanel {
   private vachette(): void {
     const { fairground: s, take } = S().scavenge;
     const arenaArt = assetUrl('plate_vachette');
+    // She walks on her painted cels (src/render/vachette-cow.ts); without them her older painting slides.
+    const cowCels = assetUrl('vachette_cow_cels');
     const cowArt = assetUrl('vachette_cow');
-    const cow = cowArt ? el('img', { class: 'vachette-cow' }) : null;
-    if (cow && cowArt) {
-      cow.src = cowArt;
-      cow.alt = '';
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let cow: HTMLElement | null = null;
+    if (cowCels) {
+      cow = el('div', { class: 'vachette-cow', style: { backgroundImage: `url("${cowCels}")`, backgroundSize: COW_ATLAS_SIZE } });
+    } else if (cowArt) {
+      const picture = el('img', { class: 'vachette-cow' });
+      picture.src = cowArt;
+      picture.alt = '';
+      cow = picture;
     }
     const marker = el('i', { class: 'vachette-marker' });
     const gates = COURSE.map(gate => {
@@ -202,11 +210,26 @@ export class ScavengePanel {
     let index = 0;
     let elapsed = -leadIn;
     let untimed = false;
+    let running = false;
+    let markerAt: number = COURSE[0]!.from;
+    // The marker is the game; the heifer follows it on foot, by the ground she covers.
+    const walk = new CowWalk(markerAt);
+    const markerSpeed = (): number => {
+      const gate = COURSE[index]!;
+      return running && elapsed >= 0 ? (gate.to - gate.from) / gate.seconds : 0;
+    };
+    const stepCow = (dt: number): void => {
+      if (!cowCels || !cow) return;
+      if (!still) walk.update(dt, markerAt, markerSpeed());
+      const { cel, x } = still ? { cel: COW_STILL, x: markerAt } : walk.frame();
+      cow.style.backgroundPosition = cowCelPosition(cel);
+      arena.style.setProperty('--vachette-cow', `${x}%`);
+    };
 
     const paint = (progress: number): void => {
       const gate = COURSE[index]!;
-      const position = gate.from + (gate.to - gate.from) * Math.max(0, Math.min(1, progress));
-      arena.style.setProperty('--vachette-position', `${position}%`);
+      markerAt = gate.from + (gate.to - gate.from) * Math.max(0, Math.min(1, progress));
+      arena.style.setProperty('--vachette-position', `${markerAt}%`);
       arena.dataset.inBand = String(gateResult(progress) === 'caught');
     };
     const setGate = (): void => {
@@ -214,6 +237,7 @@ export class ScavengePanel {
       this.status.textContent = fmt(s.gate, { n: index + 1, total: COURSE.length });
       gates.forEach((gate, i) => { gate.dataset.state = i < index ? 'closed' : i === index ? 'active' : 'pending'; });
       paint(untimed ? (GATE_WINDOW.opens + GATE_WINDOW.closes) / 2 : 0);
+      stepCow(0);
     };
     const action = this.button(s.close, () => {
       if (!untimed && elapsed < 0) return;
@@ -225,9 +249,13 @@ export class ScavengePanel {
         setGate();
         return;
       }
-      this.advance = null;
+      // She walks on into the pen and halts there.
+      running = false;
+      markerAt = gate.to;
+      this.advance = stepCow;
       arena.dataset.inBand = 'false';
       arena.style.setProperty('--vachette-position', `${gate.to}%`);
+      stepCow(0);
       this.status.textContent = s.clear;
       const collect = this.button(take, this.solved);
       controls.replaceChildren(collect);
@@ -235,6 +263,7 @@ export class ScavengePanel {
     });
     const begin = (withoutTimer: boolean): void => {
       untimed = withoutTimer;
+      running = !untimed;
       controls.replaceChildren(action);
       action.focus();
       setGate();
@@ -249,10 +278,14 @@ export class ScavengePanel {
           const progress = elapsed / COURSE[index]!.seconds;
           if (progress >= 1) return this.miss(s.late);
           paint(progress);
+          stepCow(dt);
         };
       }
     };
     paint(0);
+    stepCow(0);
+    // Untimed, and before the start, she still walks to where the marker is set.
+    this.advance = stepCow;
     controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
     this.board.append(arena, controls);
   }

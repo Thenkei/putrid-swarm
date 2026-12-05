@@ -1,3 +1,4 @@
+import glareUrl from '../assets/chief-station-glare.webp';
 import paintingUrl from '../assets/chief-station.webp';
 import { BOSS } from '../core/data/enemies';
 import { smoothstep } from '../core/math';
@@ -18,6 +19,8 @@ const GLARE_SWEEP = .49;
 const LID_START = SNAP - .23;
 const WATCH_TAIL = SNAP + .16;
 const HINGE_X = 191;
+/** When each painted cel between the reflection and the glare comes on, as a share of the sweep; then the glare. */
+const GLARE_CELS = [.2, .38, .56] as const;
 
 /** The inside of the painted lid in the open watch close-up. */
 function lidOutline(ctx: CanvasRenderingContext2D) {
@@ -51,6 +54,8 @@ export class ChiefStation {
   private readonly canvas = el('canvas', { class: 'chief-cel' });
   private readonly frame = el('div', { class: 'chief-frame' }, [this.canvas]);
   private readonly painting = new Image();
+  /** The lamp swinging round, once decoded. */
+  private turning: HTMLImageElement | null = null;
   private readonly caption = el('p', { class: 'chief-caption' });
   private readonly root: HTMLElement;
   private readonly still = calmMotion();
@@ -91,6 +96,11 @@ export class ChiefStation {
       this.paintingState = 'ready';
       if (this.root.isConnected) this.draw();
     }, () => { this.paintingState = 'missing'; });
+    if (!this.still) {
+      const turning = new Image();
+      turning.src = glareUrl;
+      void turning.decode().then(() => { this.turning = turning; }, () => undefined);
+    }
     this.show(this.pose, greeting);
     this.root.addEventListener('keydown', event => {
       if (event.key === 'Escape') { event.stopPropagation(); dismiss(); }
@@ -147,7 +157,14 @@ export class ChiefStation {
     if (this.still) { cel(CEL[this.pose]); return; }
     if (this.pose === 'glare') {
       const age = this.time - GLARE;
-      cel(age < GLARE_SWEEP * .46 ? CEL.reflection : CEL.glare);
+      // The lamp swings up and the reflection turns from it on two painted cels between the two paintings
+      // (tools/chief-cels.py), under the sweep; without them the sweep covers a cut.
+      const step = GLARE_CELS.filter(at => age >= at * GLARE_SWEEP).length;
+      if (!this.turning) cel(age < GLARE_SWEEP * .46 ? CEL.reflection : CEL.glare);
+      else if (step === 0) cel(CEL.reflection);
+      else if (step > GLARE_CELS.length - 1) cel(CEL.glare);
+      // Cut with the same 2 px inset as the paintings' cels, so the window does not move by a pixel.
+      else ctx.drawImage(this.turning, (step - 1) * 512 + 2, 2, 508, 508, 0, 0, 512, 512);
       if (age < GLARE_SWEEP) lampSweep(ctx, age);
       return;
     }

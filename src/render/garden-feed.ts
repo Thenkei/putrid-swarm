@@ -1,10 +1,14 @@
-import { GATEPOST, GATE_SECONDS, HEARING, roundAt, WALK_SPEED, type GardenEscort } from '../core/garden-escort';
+import { GATEPOST, GATE_SECONDS, HEARING, roundAt, type GardenEscort } from '../core/garden-escort';
 import { lightPool, patrolCel } from './epic-night-light';
-import { drawGardenGesture, gardenLaundry, paintGardenPlate, sheetContact, sheetSpan, signalWindow, windowIsRight } from './garden-scenery';
+import { gardenLaundry, paintGardenPlate, sheetContact, sheetSpan, signalWindow, windowIsRight } from './garden-scenery';
 import { applyCctv, calmMotion, drawRetune } from './lighting';
-import { celPlace, NEIGHBOUR_CELS, palmReach, poseReach } from './neighbour-cels';
+import { celPlace, NEIGHBOUR_CELS, palmReach } from './neighbour-cels';
+import { LIFT_HEADROOM, MOVES, startMotion, stepMotion, stillFrame, type Drawn, type Hold, type Motion, type Want } from './neighbour-moves';
 import { seeded } from './noise';
-import neighbourArt from './epic-neighbour.webp';
+import gait from './mob-gaits.json';
+import movesArt from './neighbour-moves.webp';
+import liftArt from './neighbour-lift.webp';
+import turnArt from './garden-prowler-turn.webp';
 
 const WIDTH = 900;
 const HEIGHT = 390;
@@ -23,17 +27,17 @@ const PROWLER_HEIGHT = 82;
 const TUCK = 21;
 /** The scrap he is drawn on before the shade of his cover is laid over him: its size, and where his boots stand in it. */
 const FIGURE = { w: 220, h: 200, x: 110, y: 186 };
-/** One footfall of his run, in metres: the walk sheet's four cels cover two of them. */
-const STRIDE = .74;
 const BREATH_SECONDS = 3.1;
 const LEAVES = ['#d98a2b', '#c9561f', '#e0b23a', '#a8662a'] as const;
 
 let neighbourSheet: HTMLImageElement | undefined;
+let liftSheet: HTMLImageElement | undefined;
+let turnSheet: HTMLImageElement | undefined;
+let turnInk: HTMLCanvasElement | undefined;
 let prowlerInk: HTMLCanvasElement | undefined;
 let prowlerRim: HTMLCanvasElement | undefined;
 let figure: HTMLCanvasElement | undefined;
 const tufts = new Map<number, HTMLCanvasElement>();
-const walkFrames = [0, 1, 2, 1] as const;
 
 /** What the picture remembers from one frame to the next: it only ever reads the escort's own clock. */
 interface Shot {
@@ -41,13 +45,17 @@ interface Shot {
   earshot: boolean;
   /** When the last of them went out of his hearing while he held still: he lets his breath go. */
   relief: number;
+  /** What his painted body is doing, from one frame to the next. */
+  motion: Motion | null;
+  /** The cel he was last drawn on. */
+  drawn: Drawn | null;
 }
 const shots = new WeakMap<GardenEscort, Shot>();
 
 function remember(game: GardenEscort): Shot {
   let shot = shots.get(game);
   if (!shot || shot.garden !== game.garden) {
-    shot = { garden: game.garden, earshot: false, relief: -Infinity };
+    shot = { garden: game.garden, earshot: false, relief: -Infinity, motion: null, drawn: null };
     shots.set(game, shot);
   }
   const earshot = game.inEarshot;
@@ -56,75 +64,70 @@ function remember(game: GardenEscort): Shot {
   return shot;
 }
 
+function load(url: string) {
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = url;
+  return image;
+}
+
+/** The cel and column the neighbour was last drawn on in this escort's feed, for tools that check his motion. */
+export function drawnNeighbour(game: GardenEscort): Drawn | null {
+  return shots.get(game)?.drawn ?? null;
+}
+
 function sheet() {
-  if (!neighbourSheet) {
-    neighbourSheet = new Image();
-    neighbourSheet.decoding = 'async';
-    neighbourSheet.src = neighbourArt;
-  }
+  neighbourSheet ??= load(movesArt);
+  liftSheet ??= load(liftArt);
   return neighbourSheet.complete && neighbourSheet.naturalWidth ? neighbourSheet : null;
 }
 
-type Pose =
-  | { sheet: 'walk'; frame: number; flip?: boolean; lift?: number }
-  | { sheet: 'gestures'; frame: number; stride?: number };
-
 /**
- * Which painted pose he is in. He looks up for the signal, raises a palm to it, sinks before he breaks cover, runs,
- * drops, listens with a hand at his ear while they are near, gives ground crouched, and bolts back the other way.
+ * What the escort asks of the man this frame, on its point in feed pixels. He understands a lamp at once and answers
+ * it with a raised hand for a moment, held still or already on his way.
  */
-function poseOf(game: GardenEscort, still: boolean, lifting: boolean, acknowledging: boolean): Pose {
-  const since = game.time - game.paceTime;
-  if (game.mode === 'gate') {
-    const at = game.time - game.gateTime;
-    // The last stride to the latch, then a look back up at the window that brought him this far.
-    if (at < .16 && !still) return { sheet: 'walk', frame: 2 };
-    return { sheet: 'gestures', frame: at < GATE_SECONDS * .55 ? 1 : 0 };
-  }
-  if (game.mode === 'bolt') {
-    // He starts from where the noise caught him, then runs for the shelter with his back to them.
-    if (game.time - game.caughtTime < .12 && !still) return { sheet: 'walk', frame: 3, lift: 5 };
-    return { sheet: 'walk', frame: still ? 1 : walkFrames[Math.floor(game.position / STRIDE * 2) % walkFrames.length]!, flip: true };
-  }
-  if (acknowledging) return { sheet: 'gestures', frame: 1 };
-  if (game.walking) {
-    if (lifting) return { sheet: 'gestures', frame: 2, stride: still ? 0 : game.position * 4.25 };
-    // He sinks on his back leg before the first stride.
-    if (since < .14 && !still) return { sheet: 'walk', frame: 3 };
-    return { sheet: 'walk', frame: still ? 1 : walkFrames[Math.floor(game.position / STRIDE * 2) % walkFrames.length]! };
-  }
-  if (since < .13 && !still) return { sheet: 'walk', frame: 3 };
-  if (game.outcome === 'fled') return { sheet: 'walk', frame: 4 };
-  if (game.backing) return { sheet: 'walk', frame: still ? 4 : 3 + Math.floor(game.position / .36) % 2 };
-  if (game.found || game.pinned || game.closingIn || game.alert > .12) return { sheet: 'walk', frame: 5 };
-  // Hidden with the way clear, he looks up at the window for the signal.
-  if (game.inCover) return { sheet: 'gestures', frame: 0 };
-  return { sheet: 'walk', frame: 4 };
+export function neighbourWant(game: GardenEscort): Want {
+  const point = 52 + game.position / game.layout.length * 790;
+  const elapsed = game.time - game.signalTime;
+  const acknowledging = game.mode === 'path' && game.advance && (game.lamp ? elapsed < .23 : elapsed >= .10 && elapsed < .40);
+  const lifting = !acknowledging && game.garden === 1 && game.walking && sheetContact(point + palmReach().ahead) > 0;
+  return wantOf(game, point, acknowledging, lifting);
 }
 
-/** Both sheets are baked onto one anchor and one boot row, so only the cel changes from pose to pose. */
-function paintedNeighbour(ctx: CanvasRenderingContext2D, x: number, game: GardenEscort, pose: Pose, still: boolean): number | null {
-  const art = sheet();
-  if (!art) return null;
-  const running = game.walking || game.mode === 'bolt';
-  if (pose.sheet === 'gestures') {
-    if (!drawGardenGesture(ctx, pose.frame, x, TRACK, windowIsRight(game.garden, x), pose.stride ?? 0)) return null;
-    return TRACK - poseReach('gestures', pose.frame) - MARKER_GAP;
-  }
-  // A run has weight: he dips on each footfall and leans into it.
-  const footfall = game.position / STRIDE % 1;
-  const dip = running && !still ? Math.sin(footfall * Math.PI) * 1.8 : 0;
-  // His hand shakes at his ear while they are on him.
-  const shake = !still && pose.frame === 5 && game.watched ? Math.sin(game.time * 46) * .8 : 0;
+/** The pose he holds when he is not covering ground, and which way he covers it. */
+function wantOf(game: GardenEscort, x: number, acknowledging: boolean, lifting: boolean): Want {
+  const side = windowIsRight(game.garden, x) ? 'R' : 'L';
+  let hold: Hold;
+  if (game.mode === 'gate') {
+    // At the latch he looks back up at the window that brought him this far, and thanks it.
+    hold = game.time - game.gateTime < GATE_SECONDS * .55 ? `salute${side}` : `look${side}`;
+  } else if (acknowledging) hold = `salute${side}`;
+  else if (game.outcome === 'fled') hold = 'kneel';
+  else if (game.found || game.pinned || game.closingIn || game.alert > .12) hold = 'listen';
+  // Hidden with the way clear, he looks up at the window for the signal.
+  else if (game.inCover) hold = `look${side}`;
+  else hold = 'kneel';
+  const moving = game.mode === 'bolt' ? 'bolt'
+    : game.mode === 'path' && game.walking ? 'run'
+    : game.mode === 'path' && game.backing ? 'back'
+    : null;
+  return { time: game.time, x, moving, hold, lifting, saluting: acknowledging };
+}
+
+/** One cel of his atlas, on the registration every cel is baked on. */
+function paintCel(ctx: CanvasRenderingContext2D, art: HTMLImageElement, frame: Drawn) {
   const { cel } = NEIGHBOUR_CELS;
-  ctx.save();
-  ctx.translate(x + shake, TRACK - dip - (pose.lift ?? 0));
-  if (pose.flip) ctx.scale(-1, 1);
-  if (running && !still && pose.frame < 3) ctx.rotate(.045);
   const place = celPlace(0, 0);
-  ctx.drawImage(art, pose.frame % 3 * cel, Math.floor(pose.frame / 3) * cel, cel, cel, place.x, place.y, place.size, place.size);
+  ctx.save();
+  ctx.translate(frame.x, TRACK);
+  if (frame.flip) ctx.scale(-1, 1);
+  if (frame.lifted !== undefined && liftSheet?.complete && liftSheet.naturalWidth) {
+    // His arm up: the lifting atlas's cel, taller by its headroom, with his feet on the same row.
+    const tall = cel + LIFT_HEADROOM;
+    const k = frame.lifted;
+    ctx.drawImage(liftSheet, k % MOVES.columns * cel, Math.floor(k / MOVES.columns) * tall, cel, tall, place.x, place.y - LIFT_HEADROOM * NEIGHBOUR_CELS.scale, place.size, tall * NEIGHBOUR_CELS.scale);
+  } else ctx.drawImage(art, frame.cel % MOVES.columns * cel, Math.floor(frame.cel / MOVES.columns) * cel, cel, cel, place.x, place.y, place.size, place.size);
   ctx.restore();
-  return TRACK - dip - poseReach('walk', pose.frame) - MARKER_GAP;
 }
 
 function line(ctx: CanvasRenderingContext2D, points: number[], color: string, width: number) {
@@ -175,7 +178,46 @@ function neighbour(ctx: CanvasRenderingContext2D, x: number, walking: boolean, t
  * One of them, as a dark body on the lane. The gait sheet is pale; it is inked down on a scrap canvas and given a
  * thin cold edge, so that it stands out of hedge and mud alike and the only light figure is the white jacket.
  */
-function prowler(ctx: CanvasRenderingContext2D, x: number, facing: number, distance: number | null, lean: number, squash: number, roused: number) {
+/**
+ * One of the two painted cels of a prowler turning round through facing the camera (tools/garden-moves.py), on the
+ * gait atlas's cell and graded as patrolCel grades it. They are painted turning from facing left to facing right.
+ */
+function turnCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, cel: number, flip: boolean) {
+  turnSheet ??= load(turnArt);
+  if (!turnSheet.complete || !turnSheet.naturalWidth) return false;
+  if (!turnInk) {
+    const graded = document.createElement('canvas');
+    graded.width = turnSheet.naturalWidth;
+    graded.height = turnSheet.naturalHeight;
+    const ink = graded.getContext('2d');
+    if (!ink) return false;
+    ink.filter = 'saturate(.23) brightness(.92)';
+    ink.drawImage(turnSheet, 0, 0);
+    ink.filter = 'none';
+    ink.globalCompositeOperation = 'source-atop';
+    ink.fillStyle = '#516b772e';
+    ink.fillRect(0, 0, graded.width, graded.height);
+    turnInk = graded;
+  }
+  const scale = height / gait.inkHeight;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale((flip ? -1 : 1) * scale, scale);
+  ctx.drawImage(turnInk, cel * gait.cellWidth, 0, gait.cellWidth, gait.cellHeight, -gait.cellWidth / 2, -(gait.cellHeight - gait.groundInset), gait.cellWidth, gait.cellHeight);
+  ctx.restore();
+  return true;
+}
+
+/** Which painted turning cel a prowler standing at the end of its round is on, if it is turning. */
+export function turnStage(rest: number, end: number): { cel: number; flip: boolean } | null {
+  // The pause's turn runs over this share of it; facing() swaps sides at its middle.
+  const at = (rest - .52) / .2;
+  if (at < .25 || at >= .75) return null;
+  // Painted from facing left: one that came walking right turns the mirrored way.
+  return { cel: at < .5 ? 0 : 1, flip: end === 1 };
+}
+
+function prowler(ctx: CanvasRenderingContext2D, x: number, facing: number, distance: number | null, lean: number, turn: { cel: number; flip: boolean } | null, roused: number) {
   const feet = TRACK - LANE_BACK;
   lightPool(ctx, x, feet + 1, 25, 5.5, '#070a0af2');
   const size = 144, ground = size - 14;
@@ -186,7 +228,8 @@ function prowler(ctx: CanvasRenderingContext2D, x: number, facing: number, dista
   if (!ink || !rim) return;
   ink.globalCompositeOperation = 'source-over';
   ink.clearRect(0, 0, size, size);
-  if (!patrolCel(ink, size / 2, ground, PROWLER_HEIGHT, facing, distance)) return;
+  const drawn = turn ? turnCel(ink, size / 2, ground, PROWLER_HEIGHT, turn.cel, turn.flip) : false;
+  if (!drawn && !patrolCel(ink, size / 2, ground, PROWLER_HEIGHT, facing, distance)) return;
   rim.globalCompositeOperation = 'source-over';
   rim.clearRect(0, 0, size, size);
   rim.drawImage(prowlerInk, 0, 0);
@@ -200,7 +243,6 @@ function prowler(ctx: CanvasRenderingContext2D, x: number, facing: number, dista
   ctx.save();
   ctx.translate(x, feet);
   ctx.rotate(lean);
-  ctx.scale(squash, 1);
   for (const [dx, dy] of [[-1.3, 0], [1.3, 0], [0, -1.3]] as const) ctx.drawImage(prowlerRim, -size / 2 + dx, -ground + dy);
   ctx.drawImage(prowlerInk, -size / 2, -ground);
   ctx.restore();
@@ -243,6 +285,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   const still = calmMotion();
   const time = still ? 0 : game.time;
   const shot = remember(game);
+  // The prowlers' turning cels are fetched with the feed's first frame, so that the first turn already has them.
+  turnSheet ??= load(turnArt);
   ctx.fillStyle = '#131713';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -260,23 +304,25 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
 
   paintGardenPlate(ctx, game.garden);
   const elapsed = game.time - game.signalTime;
-  // He understands a lamp at once. His back foot stays planted for the raised palm,
-  // then catches up during the first stride. The progress strip always uses real metres.
-  const pushOff = !still && game.lamp && game.advance ? Math.max(0, Math.min(1, (elapsed - .13) / .15)) : 1;
-  const cx = x(pushOff === 1 ? game.position : game.signalPosition + (game.position - game.signalPosition) * pushOff);
+  const point = x(game.position);
   const coverDepth = game.mode === 'path' ? Math.max(0, Math.min(1, game.position - cover[0], cover[1] - game.position)) : 0;
   const palm = palmReach();
-  const handX = cx + palm.ahead;
-  const acknowledging = game.mode === 'path' && game.advance && (game.lamp ? elapsed < .23 : elapsed >= .10 && elapsed < .40);
-  const lifting = !acknowledging && game.garden === 1 && game.walking && sheetContact(handX) > 0;
+  const handX = point + palm.ahead;
+  const want = neighbourWant(game);
+  const { lifting } = want;
+  shot.motion ??= startMotion(point, want.hold);
+  const frame = still ? stillFrame(want) : stepMotion(shot.motion, want);
+  shot.drawn = frame;
+  const cx = frame.x;
   const rise = still ? 1 : Math.max(0, Math.min(1, elapsed / (game.lamp ? .16 : .28)));
   const intensity = game.advance ? rise : 1 - rise;
   if (intensity > 0) signalWindow(ctx, game.garden, game.lamp, intensity);
-  const pose = poseOf(game, still, lifting, acknowledging);
   const [sheetLeft, sheetRight] = sheetSpan();
   // Crouched under the washing, the sheet hangs between him and the lens.
   const veiled = game.garden === 1 && game.hidden && cx > sheetLeft + 6 && cx < sheetRight - 6;
-  const laundry = () => gardenLaundry(ctx, game.garden, handX, TRACK - coverDepth * TUCK - palm.above, lifting, time);
+  // The washing rests on the palm he holds it up with, as his painted cel has it.
+  const held = frame.palm ? { x: cx + frame.palm[0] * NEIGHBOUR_CELS.scale, above: frame.palm[1] * NEIGHBOUR_CELS.scale } : { x: handX, above: palm.above };
+  const laundry = () => gardenLaundry(ctx, game.garden, held.x, TRACK - coverDepth * TUCK - held.above, lifting, time);
   if (!veiled) laundry();
   // Match the cool exposure of the main yard cameras before drawing lit subjects.
   ctx.fillStyle = 'rgba(12, 27, 40, .22)';
@@ -351,32 +397,27 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
         : walkingRound ? Math.abs(px - x(patrol.from)) + 40
         : returning || (turned && game.watched && Math.abs(lure) > .02) ? Math.abs(lure) * metre + 40
         : null;
-      // Standing at an end it sways, then swings round: the tell that it is coming back.
-      const turnAt = (round.rest - .52) / .2;
-      const squash = !still && !listening && round.heading === 0 && turnAt > 0 && turnAt < 1 ? Math.max(.22, Math.abs(Math.cos(turnAt * Math.PI))) : 1;
+      // Standing at an end it sways, then turns round to face the camera and the other way: the tell that it is coming back.
+      const turn = !still && !listening && lure === 0 && round.heading === 0 ? turnStage(round.rest, round.end) : null;
       const sway = still || distance !== null ? 0 : Math.sin(game.time * 1.7 + i * 2.3) * .03;
       const lean = turned ? facing * .14 : sway;
-      prowler(ctx, px, facing, distance, lean, squash, turned ? (game.watched ? 1 : .55) : 0);
+      prowler(ctx, px, facing, distance, turn ? 0 : lean, turn, turned ? (game.watched ? 1 : .55) : 0);
     }
   };
   // Tucked into cover he is behind them: they walk by in front of him.
   const tucked = coverDepth > .45;
   if (!tucked) theirs();
 
-  // Bootprints stay where he trod; dust lifts off the last footfalls of a run.
-  const strides = Math.floor(game.position / STRIDE);
-  for (let i = 1; i <= 6 && strides - i >= 0; i++) {
-    ctx.fillStyle = `rgba(38, 33, 28, ${.62 - i * .08})`;
-    ellipse(ctx, x((strides - i) * STRIDE) - 3, TRACK + (i + strides) % 2 * 2, 3, 1.5);
+  // Bootprints stay where his boots came down; dust lifts off the last footfalls of a run.
+  const prints = shot.motion?.prints ?? [];
+  for (const [i, print] of [...prints].reverse().slice(0, 6).entries()) {
+    ctx.fillStyle = `rgba(38, 33, 28, ${.62 - (i + 1) * .08})`;
+    ellipse(ctx, print.x, TRACK + (prints.length - i) % 2 * 2, 3, 1.5);
     ctx.fill();
-  }
-  if (!still && (game.walking || game.mode === 'bolt')) {
-    const back = game.mode === 'bolt' ? -1 : 1;
-    for (let i = 0; i < 3; i++) {
-      const footfall = (back > 0 ? strides - i : strides + 1 + i) * STRIDE;
-      const age = Math.abs(game.position - footfall) / WALK_SPEED;
-      if (footfall < 0 || age > .55) continue;
-      lightPool(ctx, x(footfall) - back * 5, TRACK - 1 - age * 9, 5 + age * 22, 3 + age * 9, `rgba(150, 140, 122, ${.2 * (1 - age / .55)})`);
+    const age = game.time - print.time;
+    if (!still && age >= 0 && age < .55) {
+      const back = game.mode === 'bolt' ? -1 : 1;
+      lightPool(ctx, print.x - back * 5, TRACK - 1 - age * 9, 5 + age * 22, 3 + age * 9, `rgba(150, 140, 122, ${.2 * (1 - age / .55)})`);
     }
   }
   if (!still && game.heard) {
@@ -405,8 +446,11 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
     cel.globalCompositeOperation = 'source-over';
     cel.clearRect(0, 0, FIGURE.w, FIGURE.h);
     cel.setTransform(1, 0, 0, 1, FIGURE.x - cx, FIGURE.y - TRACK);
-    headY = paintedNeighbour(cel, cx, game, pose, still);
-    if (headY === null) neighbour(cel, cx, game.walking && !still, time);
+    const art = sheet();
+    if (art) {
+      paintCel(cel, art, frame);
+      headY = TRACK - (frame.palm ? frame.palm[1] : NEIGHBOUR_CELS.feet - frame.top) * NEIGHBOUR_CELS.scale - MARKER_GAP;
+    } else neighbour(cel, cx, game.walking && !still, time);
     // Still in his cover he is in its shade: the white jacket goes out, and that is what hides him.
     const settled = still ? 1 : Math.max(0, Math.min(1, (game.time - game.paceTime) / .3));
     const shade = game.hidden && game.position > GATEPOST ? .5 * settled : 0;
@@ -425,8 +469,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   }
   if (!still && game.mode === 'path' && !game.walking && headY !== null) {
     // His breath shows in the cold. He holds it while one of them is within hearing and lets it go after.
-    const crouched = pose.sheet === 'walk' && pose.frame >= 3;
-    const mouth = { x: cx + (crouched ? 21 : 13), y: TRACK - (crouched ? 46 : 60) };
+    // His mouth is a little below the top of his bonnet and ahead of his body.
+    const mouth = { x: cx + (frame.crouched ? 19 : 13), y: headY + MARKER_GAP + 13 };
     const held = game.inEarshot || game.watched;
     const out = game.time - shot.relief;
     const puff = out < 1.3 ? out / 1.3 : held ? -1 : (game.time % BREATH_SECONDS) / 1.1;

@@ -3,13 +3,14 @@
   "columns": 8,
   "cellWidth": 288,
   "cellHeight": 352,
+  "haltFrames": 8,
   "right": {
     "footX": 165.2,
     "footY": 322.2,
     "height": 304.5,
     "step": [
-      110.8,
-      40.0
+      -110.8,
+      -40.0
     ]
   },
   "left": {
@@ -18,7 +19,34 @@
     "height": 305.0,
     "step": [
       66.1,
-      43.8
+      -43.8
+    ]
+  },
+  "down": {
+    "footX": 138.6,
+    "footY": 322.5,
+    "height": 304.5,
+    "step": [
+      3.6,
+      -45.0
+    ]
+  },
+  "up": {
+    "footX": 137.0,
+    "footY": 322.0,
+    "height": 303.0,
+    "step": [
+      -108.5,
+      42.5
+    ]
+  },
+  "up_left": {
+    "footX": 151.2,
+    "footY": 322.0,
+    "height": 303.0,
+    "step": [
+      108.5,
+      42.5
     ]
   }
 }

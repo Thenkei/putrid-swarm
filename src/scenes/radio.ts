@@ -10,6 +10,7 @@ import { chapterLook, chapterReport } from './chapter-look';
 import { PauseMenu } from './pause';
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { calmMotion } from '../render/lighting';
+import HANDS from '../render/fp-hands.json';
 import { settleRadio } from '../core/game';
 import { hasLeftArm } from '../core/orchard';
 import { createRng } from '../core/rng';
@@ -201,6 +202,61 @@ const PANEL_HAND = 730;
 const NEAR_HAND = 860;
 /** Fraction of the trip to the mouth at which the fingers close around the hanging mic. */
 const MIC_PICKUP = 0.36;
+/** With one hand: the fingers leave the knob over this first part of the trip, before the hand travels. */
+const KNOB_RELEASE = 0.14;
+/** The microphone is in the fist and leaves the hook here. */
+const MIC_TAKEN = 0.55;
+
+/**
+ * The hands are painted key by key (`tools/fp-hands.py`): on the knob, five holds through a turn and the
+ * fingers taking it again; at the microphone, the hand arriving, closing on it and lifting it off. Each cel
+ * is placed by its anchor, the centre of the knob or of the microphone, in plate pixels times the zoom.
+ */
+const HAND_ATLAS = 'radio_hands_cels';
+interface HandCel {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly ax: number;
+  readonly ay: number;
+  /** The middle of the hand, to hand a gesture over from one prop to the other. */
+  readonly hx: number;
+  readonly hy: number;
+}
+const CELS = HANDS.radio_hands_cels as {
+  readonly scale: number;
+  readonly cels: readonly HandCel[];
+  readonly dial: { readonly turn: readonly number[]; readonly regrip: readonly number[]; readonly arrive: readonly number[] };
+  readonly mic: { readonly travel: number; readonly grasp: readonly number[] };
+};
+/** The part of a turn of the knob the fingers hold it, the rest being spent taking it again. */
+const HOLD = 0.8;
+const pick = (cels: readonly number[], u: number): number => cels[Math.round(clamp01(u) * (cels.length - 1))]!;
+/** Height of the hanging microphone, in plate pixels. */
+const MIC_HEIGHT = 252;
+
+/** Draws a hand cel with its anchor on `at`, `zoom` stage pixels per plate pixel, turned and mirrored about it. */
+function drawHandCel(ctx: CanvasRenderingContext2D, atlas: { img: CanvasImageSource }, index: number, at: Point, zoom: number, lean = 0, mirror = false): void {
+  const cel = CELS.cels[index];
+  if (!cel) return;
+  const k = zoom / CELS.scale;
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate(lean);
+  ctx.scale(mirror ? -k : k, k);
+  ctx.drawImage(atlas.img, cel.x, cel.y, cel.w, cel.h, -cel.ax, -cel.ay, cel.w, cel.h);
+  ctx.restore();
+}
+
+/** Where to put the anchor of cel `to` so that its hand is where the hand of cel `from`, anchored on `at`, is. */
+function handOver(from: number, to: number, at: Point, zoom: number): Point {
+  const a = CELS.cels[from];
+  const b = CELS.cels[to];
+  if (!a || !b) return at;
+  const k = zoom / CELS.scale;
+  return { x: at.x + (a.hx - a.ax - (b.hx - b.ax)) * k, y: at.y + (a.hy - a.ay - (b.hy - b.ay)) * k };
+}
 const rememberEnding = (ending: Ending): boolean => remember(endingId('radio', ending));
 
 type Phase = 'intro' | 'play' | 'outro' | 'card';
@@ -1105,13 +1161,15 @@ export class RadioScene implements Scene {
   private drawMic(ctx: CanvasRenderingContext2D): void {
     const art = sprite('radio_parts_mic');
     if (!art || this.micTravel >= MIC_PICKUP) return;
-    const height = 252;
+    const height = MIC_HEIGHT;
     const width = (art.w / art.h) * height;
     const sway = calmMotion() ? 0 : Math.sin(this.time * 1.3) * 0.009;
     const top = { x: SPOT.hook.x, y: SPOT.hook.y - 20 };
     ctx.save();
     ctx.translate(top.x, top.y);
     ctx.rotate(sway);
+    // With two arms the left hand takes it, painted as the right hand mirrored: so is the microphone it holds.
+    if (!this.oneArm && sprite(HAND_ATLAS)) ctx.scale(-1, 1);
     ctx.drawImage(art.img, -width / 2, 0, width, height);
     ctx.restore();
   }
@@ -1143,6 +1201,73 @@ export class RadioScene implements Scene {
   /** The hands that come into the picture. */
   private drawBody(ctx: CanvasRenderingContext2D): void {
     if (this.phase === 'card') return;
+    const atlas = sprite(HAND_ATLAS);
+    if (!atlas) {
+      this.drawBodyRigid(ctx);
+      return;
+    }
+    const zoom = this.cam.zoom;
+    const knob = this.onScreen(SPOT.knob);
+    if ((!this.oneArm || this.micTravel === 0) && this.dialReach > 0.01) {
+      const { cel, at } = this.dialCel(knob);
+      drawHandCel(ctx, atlas, cel, at, zoom);
+    }
+    if (this.micTravel > 0) this.drawMicCel(ctx, atlas, knob, zoom);
+  }
+
+  /** The cel of the hand on the knob, and where its anchor goes. */
+  private dialCel(knob: Point): { cel: number; at: Point } {
+    const { turn, regrip, arrive } = CELS.dial;
+    const reach = this.dialReach;
+    if (reach < 0.985) {
+      // Coming in from below, along the forearm, and taking the knob at the end.
+      const away = (1 - reach) * 760;
+      return { cel: pick(arrive, (reach - 0.7) / 0.28), at: { x: knob.x + away * 0.31, y: knob.y + away * 0.95 } };
+    }
+    // Eight detents with the fingers on the rim, the knob and the hand turning together; then the fingers let
+    // go, the hand turns back and they take the rim again. Turned the other way the same cels run backwards.
+    const phase = (this.radio.dial / (10 * DETENT)) % 1;
+    return { cel: phase < HOLD ? pick(turn, phase / HOLD) : pick(regrip, (phase - HOLD) / (1 - HOLD)), at: knob };
+  }
+
+  /**
+   * The hand that takes the microphone: with one arm the hand leaves the knob for it, with two the left hand
+   * comes up from below (the right hand's cels, mirrored). It closes on the microphone on its hook, lifts it
+   * off and brings it to the mouth.
+   */
+  private drawMicCel(ctx: CanvasRenderingContext2D, atlas: { img: CanvasImageSource }, knob: Point, zoom: number): void {
+    const t = this.micTravel;
+    const left = !this.oneArm;
+    const { travel, grasp } = CELS.mic;
+    const dock = this.onScreen({ x: SPOT.hook.x, y: SPOT.hook.y - 20 + MIC_HEIGHT / 2 });
+    if (t >= MIC_TAKEN) {
+      // Off the hook, toward the mouth.
+      const u = smooth((t - MIC_TAKEN) / (1 - MIC_TAKEN));
+      const end = left ? { x: lerp(360, 520, this.micRaised), y: lerp(560, 430, this.micRaised) }
+        : { x: lerp(640, 610, this.micRaised), y: lerp(500, 440, this.micRaised) };
+      const at = { x: lerp(dock.x, end.x, u), y: lerp(dock.y, end.y, u) - Math.sin(u * Math.PI) * 40 };
+      const lean = u * (left ? lerp(0.22, 0.1, this.micRaised) : lerp(-0.12, -0.05, this.micRaised));
+      drawHandCel(ctx, atlas, grasp[grasp.length - 1]!, at, zoom * lerp(1, NEAR_HAND / PANEL_HAND, u), lean, left);
+      return;
+    }
+    if (t >= MIC_PICKUP) {
+      drawHandCel(ctx, atlas, pick(grasp, (t - MIC_PICKUP) / (MIC_TAKEN - MIC_PICKUP)), dock, zoom, 0, left);
+      return;
+    }
+    if (!left && t < KNOB_RELEASE) {
+      // The fingers let go of the knob.
+      drawHandCel(ctx, atlas, pick(CELS.dial.arrive, 1 - t / KNOB_RELEASE), knob, zoom);
+      return;
+    }
+    // On the way, open, the hand where the last cel left it; with one arm it goes under the microphone, not across it.
+    const from = left ? { x: 770, y: STAGE_H + 200 } : handOver(CELS.dial.arrive[0]!, travel, knob, zoom);
+    const u = smooth((t - (left ? 0 : KNOB_RELEASE)) / (MIC_PICKUP - (left ? 0 : KNOB_RELEASE)));
+    const at = { x: lerp(from.x, dock.x, u), y: lerp(from.y, dock.y, u) + Math.sin(u * Math.PI) * (left ? 0 : 110) };
+    drawHandCel(ctx, atlas, travel, at, zoom, 0, left);
+  }
+
+  /** The hands as they were before they were painted key by key: rigid pictures turned and slid. */
+  private drawBodyRigid(ctx: CanvasRenderingContext2D): void {
     const knob = this.onScreen(SPOT.knob);
     // Turn through eight detents with the knob, then slide the fingers back around its rim.
     const phase = (this.radio.dial / (10 * DETENT)) % 1;

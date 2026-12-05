@@ -2091,7 +2091,7 @@
   "boss_mower_gait": {
     "file": "sprites/boss_mower_gait.webp",
     "w": 1920,
-    "h": 1944
+    "h": 1728
   },
   "car_boarding": {
     "file": "sprites/car_boarding.webp",
@@ -2166,7 +2166,17 @@
   "hero_walk": {
     "file": "sprites/hero_walk.webp",
     "w": 2304,
-    "h": 2816
+    "h": 7040
+  },
+  "hero_halt": {
+    "file": "sprites/hero_halt.webp",
+    "w": 2304,
+    "h": 7040
+  },
+  "hero_tin": {
+    "file": "sprites/hero_tin.webp",
+    "w": 4032,
+    "h": 704
   },
   "epic_pack_art": {
     "file": "sprites/epic_pack_art.webp",
@@ -2436,7 +2446,7 @@
   "epic_wolf_run": {
     "file": "sprites/epic_wolf_run.webp",
     "w": 2560,
-    "h": 448
+    "h": 896
   },
   "mob_fall_shambler": {
     "file": "sprites/mob_fall_shambler.webp",
@@ -2496,6 +2506,391 @@
   "epic_wolf_walk": {
     "file": "sprites/epic_wolf_walk.webp",
     "w": 2560,
-    "h": 448
+    "h": 672
+  },
+  "epic_wolf_settle": {
+    "file": "sprites/epic_wolf_settle.webp",
+    "w": 640,
+    "h": 864
+  },
+  "mob_recoil_mower": {
+    "file": "sprites/mob_recoil_mower.webp",
+    "w": 1920,
+    "h": 432
+  },
+  "mob_recoil_mechanic": {
+    "file": "sprites/mob_recoil_mechanic.webp",
+    "w": 1536,
+    "h": 304
+  },
+  "mob_recoil_mail": {
+    "file": "sprites/mob_recoil_mail.webp",
+    "w": 1536,
+    "h": 304
+  },
+  "mob_recoil_chief": {
+    "file": "sprites/mob_recoil_chief.webp",
+    "w": 1536,
+    "h": 304
+  },
+  "mob_recoil_mayor": {
+    "file": "sprites/mob_recoil_mayor.webp",
+    "w": 1536,
+    "h": 304
+  },
+  "epic_wolf_leap": {
+    "file": "sprites/epic_wolf_leap.webp",
+    "w": 2560,
+    "h": 1122
+  },
+  "epic_cub_moves": {
+    "file": "sprites/epic_cub_moves.webp",
+    "w": 768,
+    "h": 456
+  },
+  "epic_thrown_shambler": {
+    "file": "sprites/epic_thrown_shambler.webp",
+    "w": 1792,
+    "h": 144
+  },
+  "orchard_cels_turn": {
+    "file": "sprites/orchard_cels_turn.webp",
+    "w": 1536,
+    "h": 1024
+  },
+  "orchard_cels_chew": {
+    "file": "sprites/orchard_cels_chew.webp",
+    "w": 2048,
+    "h": 512
+  },
+  "orchard_cels_bound": {
+    "file": "sprites/orchard_cels_bound.webp",
+    "w": 1536,
+    "h": 1024
+  },
+  "orchard_cels_leap": {
+    "file": "sprites/orchard_cels_leap.webp",
+    "w": 2868,
+    "h": 1434
+  },
+  "epic_vhs_hero_moves": {
+    "file": "sprites/epic_vhs_hero_moves.webp",
+    "w": 2304,
+    "h": 2304
+  },
+  "desk_hands": {
+    "file": "sprites/desk_hands.webp",
+    "w": 1965,
+    "h": 2421
+  },
+  "mob_strike_mower": {
+    "file": "sprites/mob_strike_mower.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "orchard_cels_tumble": {
+    "file": "sprites/orchard_cels_tumble.webp",
+    "w": 2048,
+    "h": 1024
+  },
+  "orchard_cels_clap": {
+    "file": "sprites/orchard_cels_clap.webp",
+    "w": 1536,
+    "h": 660
+  },
+  "orchard_cels_reach": {
+    "file": "sprites/orchard_cels_reach.webp",
+    "w": 980,
+    "h": 900
+  },
+  "orchard_cels_tie": {
+    "file": "sprites/orchard_cels_tie.webp",
+    "w": 885,
+    "h": 900
+  },
+  "orchard_cels_guard": {
+    "file": "sprites/orchard_cels_guard.webp",
+    "w": 1054,
+    "h": 640
+  },
+  "finale_strum_atlas": {
+    "file": "sprites/finale_strum_atlas.webp",
+    "w": 2144,
+    "h": 2232
+  },
+  "shed_baker_cels": {
+    "file": "sprites/shed_baker_cels.webp",
+    "w": 4096,
+    "h": 3140
+  },
+  "radio_hands_cels": {
+    "file": "sprites/radio_hands_cels.webp",
+    "w": 1980,
+    "h": 2604
+  },
+  "epic_vhs_postman_01": {
+    "file": "sprites/epic_vhs_postman_01.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_12": {
+    "file": "sprites/epic_vhs_postman_12.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_23": {
+    "file": "sprites/epic_vhs_postman_23.webp",
+    "w": 233,
+    "h": 256
+  },
+  "epic_vhs_postman_30": {
+    "file": "sprites/epic_vhs_postman_30.webp",
+    "w": 233,
+    "h": 256
+  },
+  "chief_signal_atlas": {
+    "file": "sprites/chief_signal_atlas.webp",
+    "w": 1800,
+    "h": 300
+  },
+  "chief_turn_atlas": {
+    "file": "sprites/chief_turn_atlas.webp",
+    "w": 384,
+    "h": 152
+  },
+  "break_door_crack": {
+    "file": "sprites/break_door_crack.webp",
+    "w": 856,
+    "h": 486
+  },
+  "break_door_fall": {
+    "file": "sprites/break_door_fall.webp",
+    "w": 856,
+    "h": 486
+  },
+  "break_door_strip": {
+    "file": "sprites/break_door_strip.webp",
+    "w": 856,
+    "h": 486
+  },
+  "break_fence_front": {
+    "file": "sprites/break_fence_front.webp",
+    "w": 872,
+    "h": 382
+  },
+  "break_fence_back": {
+    "file": "sprites/break_fence_back.webp",
+    "w": 868,
+    "h": 376
+  },
+  "break_fence_flat_front": {
+    "file": "sprites/break_fence_flat_front.webp",
+    "w": 1164,
+    "h": 366
+  },
+  "break_fence_flat_back": {
+    "file": "sprites/break_fence_flat_back.webp",
+    "w": 1124,
+    "h": 366
+  },
+  "break_fence_deep_front": {
+    "file": "sprites/break_fence_deep_front.webp",
+    "w": 644,
+    "h": 366
+  },
+  "break_fence_deep_back": {
+    "file": "sprites/break_fence_deep_back.webp",
+    "w": 484,
+    "h": 366
+  },
+  "vachette_cow_cels": {
+    "file": "sprites/vachette_cow_cels.webp",
+    "w": 1800,
+    "h": 1800
+  },
+  "yard_cat_moves": {
+    "file": "sprites/yard_cat_moves.webp",
+    "w": 1920,
+    "h": 880
+  },
+  "mob_gait_chief_exposed": {
+    "file": "sprites/mob_gait_chief_exposed.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_gait_chief_raise": {
+    "file": "sprites/mob_gait_chief_raise.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "stove_catch": {
+    "file": "sprites/stove_catch.webp",
+    "w": 660,
+    "h": 362
+  },
+  "mob_vault_deer": {
+    "file": "sprites/mob_vault_deer.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_brace_mower": {
+    "file": "sprites/mob_brace_mower.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_brace_mechanic": {
+    "file": "sprites/mob_brace_mechanic.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_brace_mail": {
+    "file": "sprites/mob_brace_mail.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "night_owl_moves": {
+    "file": "sprites/night_owl_moves.webp",
+    "w": 2304,
+    "h": 864
+  },
+  "mob_brace_mayor": {
+    "file": "sprites/mob_brace_mayor.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "shed_hands_cels": {
+    "file": "sprites/shed_hands_cels.webp",
+    "w": 1979,
+    "h": 1285
+  },
+  "mob_rev_mower": {
+    "file": "sprites/mob_rev_mower.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_speech_mayor": {
+    "file": "sprites/mob_speech_mayor.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_crawl_runner": {
+    "file": "sprites/mob_crawl_runner.webp",
+    "w": 2816,
+    "h": 1216
+  },
+  "mob_crawl_dog": {
+    "file": "sprites/mob_crawl_dog.webp",
+    "w": 2816,
+    "h": 1216
+  },
+  "mob_flinch_shambler": {
+    "file": "sprites/mob_flinch_shambler.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_flinch_runner": {
+    "file": "sprites/mob_flinch_runner.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_flinch_brute": {
+    "file": "sprites/mob_flinch_brute.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_rise_mayor": {
+    "file": "sprites/mob_rise_mayor.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_struggle_shambler": {
+    "file": "sprites/mob_struggle_shambler.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "dawn_wildlife_moves": {
+    "file": "sprites/dawn_wildlife_moves.webp",
+    "w": 2048,
+    "h": 416
+  },
+  "mob_struggle_runner": {
+    "file": "sprites/mob_struggle_runner.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_struggle_brute": {
+    "file": "sprites/mob_struggle_brute.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_struggle_dog": {
+    "file": "sprites/mob_struggle_dog.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_struggle_boar": {
+    "file": "sprites/mob_struggle_boar.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_struggle_deer": {
+    "file": "sprites/mob_struggle_deer.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_file_shambler": {
+    "file": "sprites/mob_file_shambler.webp",
+    "w": 1536,
+    "h": 608
+  },
+  "mob_haul_mechanic": {
+    "file": "sprites/mob_haul_mechanic.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_jam_mower": {
+    "file": "sprites/mob_jam_mower.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_whistle_chief": {
+    "file": "sprites/mob_whistle_chief.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_settle_mail": {
+    "file": "sprites/mob_settle_mail.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_depart_mail": {
+    "file": "sprites/mob_depart_mail.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "mob_offer_mail": {
+    "file": "sprites/mob_offer_mail.webp",
+    "w": 2816,
+    "h": 608
+  },
+  "hero_board": {
+    "file": "sprites/hero_board.webp",
+    "w": 4800,
+    "h": 1776
+  },
+  "hero_window": {
+    "file": "sprites/hero_window.webp",
+    "w": 2400,
+    "h": 4880
+  },
+  "hero_fall": {
+    "file": "sprites/hero_fall.webp",
+    "w": 4800,
+    "h": 1408
+  },
+  "hero_board_turn": {
+    "file": "sprites/hero_board_turn.webp",
+    "w": 1800,
+    "h": 888
   }
 }

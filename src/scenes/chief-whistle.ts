@@ -1,10 +1,12 @@
 import dawnUrl from '../assets/chief-whistle-dawn.webp';
-import figureUrl from '../assets/chief-hedge-turn.webp';
+import figureUrl from '../assets/chief-hedge-turn-cels.webp';
+import pocketCelsUrl from '../assets/chief-whistle-pocket-cels.webp';
 import pocketUrl from '../assets/chief-whistle-pocket.webp';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line } from '../engine/i18n';
+import cels from '../render/chief-cels.json';
 import { calmMotion } from '../render/lighting';
 import { mobGaitAssetKey } from '../render/mob-cycles';
 import gait from '../render/mob-gaits.json';
@@ -18,6 +20,7 @@ const IN_LINE = 3.05;
 const POCKET = IN_LINE + 2.85;
 const TUCKED = POCKET + .94;
 const GRASS_STEPS = [1.80, 2.50] as const;
+const HEDGE_CELS = cels.hedge.frames;
 /** Later in the day the hedge is empty: one look at it, then the pocket. */
 const NOBODY = 1.5;
 const LATE_POCKET = 3.6;
@@ -59,11 +62,14 @@ function drawFollower(ctx: CanvasRenderingContext2D, age: number, leadX: number,
 }
 
 function loadPaintings() {
-  const plate = new Image(), figure = new Image(), pocket = new Image();
+  const plate = new Image(), figure = new Image(), pocket = new Image(), pocketCels = new Image();
   plate.src = dawnUrl;
   figure.src = figureUrl;
   pocket.src = pocketUrl;
-  return { plate, figure, pocket, pocketReady: pocket.decode().then(() => true, () => false),
+  // The movement between the two pocket panels. Until it has decoded, drawWhistlePocket warps the panels instead.
+  pocketCels.src = pocketCelsUrl;
+  void pocketCels.decode().catch(() => undefined);
+  return { plate, figure, pocket, pocketCels, pocketReady: pocket.decode().then(() => true, () => false),
     ready: Promise.allSettled([plate.decode(), figure.decode()]) };
 }
 
@@ -209,8 +215,9 @@ export class WhistleDawn {
       // Keep the last shot visible while the pocket panel is still decoding.
       if (!pocket.complete || !pocket.naturalWidth) return;
       this.frame.hidden = false;
+      const cels = this.paintings.pocketCels;
       drawWhistlePocket(ctx, this.pocketBlend, pocket, (this.age ?? this.pocketAt) - this.pocketAt,
-        this.tuckedAt - this.pocketAt, reduced);
+        this.tuckedAt - this.pocketAt, reduced, cels.complete ? cels : null);
       return;
     }
     if (this.frame.hidden || !plate.naturalWidth) return;
@@ -228,11 +235,14 @@ export class WhistleDawn {
     drawFollower(ctx, this.age, leadX, feet, reduced);
     if (!this.figureReady) { ctx.restore(); return; }
     const progress = Math.min(1, Math.max(0, (this.age - HEAD_TURNS) / (SHOULDERS_SETTLE - HEAD_TURNS)));
-    const pose = reduced ? (progress < 1 ? 0 : 2) : Math.min(2, Math.floor(progress * 3));
-    const sw = figure.naturalWidth / 3, sh = figure.naturalHeight;
+    // Painted cels (tools/chief-cels.py): walking, the head turning, the body coming round on its planted foot,
+    // the other foot coming down, standing. Reduced motion shows the first and the last.
+    const last = HEDGE_CELS - 1;
+    const pose = reduced ? (progress < 1 ? 0 : last) : Math.min(last, Math.floor(progress * HEDGE_CELS));
+    const sw = figure.naturalWidth / HEDGE_CELS, sh = figure.naturalHeight;
     const tall = 65, wide = tall * sw / sh;
     const x = leadX - wide / 2;
-    // Bottom blades in the bright opening hide his shoes; all three cels share one planted heel.
+    // Bottom blades in the bright opening hide his shoes; every cel shares one planted heel.
     ctx.beginPath(); ctx.moveTo(x, feet - tall); ctx.lineTo(x + wide, feet - tall);
     ctx.lineTo(x + wide, feet - 4); ctx.lineTo(x + wide * .8, feet - 7);
     ctx.lineTo(x + wide * .68, feet - 3); ctx.lineTo(x + wide * .59, feet - 8);

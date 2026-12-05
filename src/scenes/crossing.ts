@@ -38,22 +38,21 @@ const GALLOP = { key: 'crossing_deer_gallop', frames: 16, columns: 4, cellW: 304
 const GALLOP_STRIDE = deerGait.stride;
 const GALLOP_LIFT = .13;
 const GALLOP_TAKEOFF = .36;
-/** How far the body moves from each cel to the next, in pixels of the painted cel. On the ground, as far
- * as the hoof it stands on moves back across the painting (tools/crossing-herd.mjs measures it), so the
- * hoof stays where it came down: from the last cel, whose forefeet are within two pixels of the road
- * and do not move into the first, to the push-off on the eighth. `null` where the forefoot lifts as
- * the hind foot lands and no hoof is shared: the mean pace of the stance. `'leap'` in the air, where
- * the body covers the rest of the stride at an even pace. The painting has the body all but still
- * over its planted feet, so the stag checks on landing and makes up the stride in the leap: a deer
- * bounding over a road rather than a horse at full gallop. */
-const PACE: readonly (number | null | 'leap')[] = [11, 12, 1, null, 0, 3, 9, ...Array<'leap'>(8).fill('leap'), 0];
-/** Where a hoof comes down in the painted stride (tools/crossing-herd.mjs prints the contacts of
- * every cel). The forefeet land out of the leap on the first cel, the only one the lift is back to
- * zero on, about 62 pixels ahead of the centre line; the hind feet plant under the belly on the
- * fifth, 37 behind it. The landing is the beat heard and seen in the coffee. */
+/** How far the body moves from each cel to the next, in pixels of the cel. On the ground, as far as the
+ * hoof it stands on moves back across the cel (tools/crossing-herd.mjs measures it), so the hoof stays
+ * where it came down: from the last cel, whose forefeet are within two pixels of the road and do not
+ * move into the first, to the push-off on the eighth. `null` where one foot lifts as another lands and
+ * no hoof is shared: the mean pace of the stance. `'leap'` in the air, where the body covers the rest
+ * of the stride evenly. The tool sweeps the planted legs back under the body by as much as 90 % of an
+ * even pace needs, so the stag gallops within about a tenth of its mean speed. */
+const PACE: readonly (number | null | 'leap')[] = [20, 20, 20, 20, 20, 20, 20, ...Array<'leap'>(8).fill('leap'), 20];
+/** Where a hoof comes down in the stride (tools/crossing-herd.mjs prints the contacts of every cel).
+ * The forefeet land out of the leap on the first cel, the only one the lift is back to zero on, about
+ * 75 pixels ahead of the centre line; the hind feet plant under the belly on the fifth, 17 behind it.
+ * The landing is the beat heard and seen in the coffee. */
 const STRIKES = [
-  { phase: 0, x: 62 / GALLOP.inkHeight, dust: 1 },
-  { phase: 4 / GALLOP.frames, x: -37 / GALLOP.inkHeight, dust: .6 },
+  { phase: 0, x: 75 / GALLOP.inkHeight, dust: 1 },
+  { phase: 4 / GALLOP.frames, x: -17 / GALLOP.inkHeight, dust: .6 },
 ] as const;
 const DUST_SECONDS = .34;
 

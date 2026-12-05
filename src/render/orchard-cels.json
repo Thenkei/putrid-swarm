@@ -1,0 +1,98 @@
+{
+  "turn": {
+    "frames": 8,
+    "cellW": 384,
+    "cellH": 512,
+    "footX": 192,
+    "footY": 456,
+    "unit": 2.0,
+    "sprite": "orchard_cels_turn",
+    "columns": 4
+  },
+  "chew": {
+    "frames": 4,
+    "cellW": 512,
+    "cellH": 512,
+    "footX": 256,
+    "footY": 456,
+    "unit": 2.4,
+    "sprite": "orchard_cels_chew",
+    "columns": 4
+  },
+  "bound": {
+    "frames": 8,
+    "cellW": 384,
+    "cellH": 512,
+    "footX": 192,
+    "footY": 456,
+    "unit": 1.8,
+    "sprite": "orchard_cels_bound",
+    "columns": 4
+  },
+  "leap": {
+    "frames": 6,
+    "cellW": 717,
+    "cellH": 717,
+    "centreX": 358,
+    "centreY": 358,
+    "height": 462,
+    "sprite": "orchard_cels_leap",
+    "columns": 4
+  },
+  "tumble": {
+    "frames": 6,
+    "cellW": 512,
+    "cellH": 512,
+    "guardBox": [
+      2,
+      88,
+      309,
+      547
+    ],
+    "cellScale": 0.8278867102396514,
+    "cellLeft": 129,
+    "cellTop": 66,
+    "centreX": 256,
+    "centreY": 256,
+    "sprite": "orchard_cels_tumble",
+    "columns": 4
+  },
+  "clap": {
+    "frames": 6,
+    "cellW": 512,
+    "cellH": 330,
+    "keys": [
+      0.12,
+      0.19,
+      0.25,
+      0.3,
+      0.4,
+      0.52
+    ],
+    "sprite": "orchard_cels_clap",
+    "columns": 3
+  },
+  "reach": {
+    "frames": 4,
+    "cellW": 245,
+    "cellH": 900,
+    "contactX": 0.5,
+    "contactY": 0.04,
+    "sprite": "orchard_cels_reach",
+    "columns": 4
+  },
+  "tie": {
+    "frames": 3,
+    "cellW": 295,
+    "cellH": 900,
+    "sprite": "orchard_cels_tie",
+    "columns": 3
+  },
+  "guard": {
+    "frames": 2,
+    "cellW": 527,
+    "cellH": 640,
+    "sprite": "orchard_cels_guard",
+    "columns": 2
+  }
+}

@@ -1,6 +1,7 @@
 import type { Enemy } from '../core/night';
 import type { Cell, NeighborId } from '../core/types';
 import type { Sfx } from '../engine/audio';
+import { arrivalTravel } from './boss-acts';
 import type { MobGesture } from './mob-signatures';
 import { smoothstep } from './noise';
 import { unproject, type View } from './projection';
@@ -24,11 +25,13 @@ export interface EntrancePerformance {
   readonly id: number;
   readonly walking: boolean;
   readonly bracing: number;
+  /** Seconds since he stopped: his painted stop (src/render/boss-acts.ts) plays from there. */
+  readonly age: number;
   readonly gesture?: MobGesture;
 }
 
 /** A staged approach ending on the exact initial live position. Nothing is stepped or mutated. */
-export function neighborEntranceAt<T extends Pick<Enemy, 'id' | 'x' | 'y' | 'fx' | 'fy' | 'travel'>>(
+export function neighborEntranceAt<T extends Pick<Enemy, 'id' | 'x' | 'y' | 'fx' | 'fy' | 'travel'> & { readonly type?: Enemy['type'] }>(
   boss: NeighborId, actor: T, entry: Cell, elapsed: number, reduced: boolean,
 ) {
   const entrance = NEIGHBOR_ENTRANCES[boss];
@@ -44,15 +47,17 @@ export function neighborEntranceAt<T extends Pick<Enemy, 'id' | 'x' | 'y' | 'fx'
   const time = entrance.gesture === 'registered' ? .62 * bracing : Math.min(age, 2.45);
   const force = entrance.gesture === 'hoist' || entrance.gesture === 'registered' ? bracing : bracing * (1 - smoothstep(1.35, 2.45, age));
   const walking = progress < 1;
+  // The approach ends on the first cel of his walk, which a painted stop starts from.
+  const arrived = actor.type === undefined ? actor.travel + entrance.stride : arrivalTravel(actor.type, actor.id, actor.travel + entrance.stride);
   const performance: EntrancePerformance = {
-    id: actor.id, walking, bracing,
+    id: actor.id, walking, bracing, age,
     ...(bracing > 0 && (!reduced || entrance.gesture === 'registered' || entrance.gesture === 'hoist') && {
       gesture: { kind: entrance.gesture, time, force },
     }),
   };
   return {
     actor: { ...actor, x: actor.x - fx * offset, y: actor.y - fy * offset, fx, fy,
-      travel: walking ? actor.travel + entrance.stride * progress : actor.travel, action: walking ? 'walk' as const : 'idle' as const },
+      travel: walking ? arrived - offset : actor.travel, action: walking ? 'walk' as const : 'idle' as const },
     performance,
   };
 }
