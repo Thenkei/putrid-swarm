@@ -10,7 +10,7 @@ import { line as L } from '../engine/i18n';
 import kitchenDay from '../assets/epic-kitchen-day.webp';
 import kitchenStoveAtDoor from '../assets/epic-kitchen-stove-door.webp';
 import neighbourWindow from '../assets/epic-neighbour.webp';
-import { paintedRoom, type Detail } from './painted-room';
+import { lightRoomWindow, paintedRoom, type Detail } from './painted-room';
 
 type Keepsake = 'stove' | 'lamp';
 interface Room {
@@ -66,7 +66,7 @@ function windowView(done: boolean): Room {
       // The plectrum in the ash is drawn over the painting (painted-room.css): the only thing in the house that says he plays.
       { x: 16, y: 90, label: L('Examiner le cendrier', 'Inspect the ashtray'), finding: 'plectrum', read: L('L’éclat est du côté de la rue. Sur la photo aussi. C’est bien ce rebord-là qu’on aperçoit d’en face. Dans la cendre, un médiator.', 'The chip faces the street. In the photo, too. This is the sill they can see from across the road. In the ash, a plectrum.') },
       {
-        x: 9, y: 57, label: L('Examiner la lampe', 'Inspect the lamp'), read: done ? opening : L('La vitre renvoie un reflet de l’abat-jour juste au-dessus de la brûlure.', 'The shade reflects in the pane just above the burn mark.'),
+        x: 9, y: 57, closeup: { y: 85, scale: 1.34 }, label: L('Examiner la lampe', 'Inspect the lamp'), read: done ? opening : L('La vitre renvoie un reflet de l’abat-jour juste au-dessus de la brûlure.', 'The shade reflects in the pane just above the burn mark.'),
         action: done ? undefined : L('Poser la lampe à la fenêtre', 'Set the lamp in the window')
       },
     ]
@@ -93,26 +93,33 @@ export function refugeRoom(app: App, key: Keepsake) {
       trigger.focus({ preventScroll: true });
     }, { once: true });
 
-    function commit() {
+    function commit(refresh: () => void) {
       if (epicFlag(app.state!, key)) return;
       app.state = stove ? reserveStove(app.state!) : markEpic(app.state!, key);
       app.save();
       audio.play(stove ? 'crate' : 'bulb', .5);
-      show();
+      refresh();
       leave.focus();
     }
 
     function show() {
       const done = Boolean(epicFlag(app.state!, key));
       const view = stove ? kitchenRoom(done, Boolean(epicFlag(app.state!, 'menu'))) : windowView(done);
-      if (!stove) dialog.dataset.lit = String(done);
       const room = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
-        const point = index === null ? undefined : view.points[index];
+        const current = !stove && epicFlag(app.state!, key) ? windowView(true) : view;
+        const point = index === null ? undefined : current.points[index];
         if (index !== null) discover(app, stove ? (index === 0 ? 'table' : 'dial') : index === 0 ? 'ashtray' : 'shade');
-        note.textContent = point?.read ?? view.opening;
+        note.textContent = point?.read ?? current.opening;
         actions.replaceChildren(room.back, leave);
-        if (point?.action) actions.insertBefore(el('button', { class: 'btn', text: point.action, onClick: commit }), leave);
+        if (point?.action) actions.insertBefore(el('button', { class: 'btn', text: point.action, onClick: () => commit(stove ? show : () => {
+          const lit = windowView(true).opening;
+          lightRoomWindow(room.image, true);
+          room.image.alt = lit;
+          note.textContent = lit;
+          actions.replaceChildren(room.back, leave);
+        }) }), leave);
       });
+      if (!stove) lightRoomWindow(room.image, done);
       frame.style.setProperty('--room-ratio', String(view.ratio));
       frame.replaceChildren(room.host);
       actions.replaceChildren(room.back, leave);

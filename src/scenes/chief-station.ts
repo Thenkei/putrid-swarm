@@ -1,5 +1,6 @@
 import paintingUrl from '../assets/chief-station.webp';
 import { BOSS } from '../core/data/enemies';
+import { smoothstep } from '../core/math';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -13,6 +14,37 @@ const GLARE = .64;
 const WATCH = 1.94;
 const SNAP = 2.72;
 const WATCH_SOUND = SNAP - .10;
+const GLARE_SWEEP = .49;
+const LID_START = SNAP - .23;
+const WATCH_TAIL = SNAP + .16;
+const HINGE_X = 191;
+
+/** The inside of the painted lid in the open watch close-up. */
+function lidOutline(ctx: CanvasRenderingContext2D) {
+  ctx.beginPath();
+  ctx.moveTo(106, 77);
+  ctx.bezierCurveTo(145, 71, 178, 134, 190, 204);
+  ctx.bezierCurveTo(202, 260, 183, 295, 154, 298);
+  ctx.bezierCurveTo(116, 303, 77, 233, 70, 170);
+  ctx.bezierCurveTo(61, 123, 73, 84, 106, 77);
+  ctx.closePath();
+}
+
+/** The lamp crosses the glass in one sweep. Its brightest reflection covers the cut between poses. */
+function lampSweep(ctx: CanvasRenderingContext2D, age: number) {
+  const sweep = smoothstep(0, GLARE_SWEEP, age);
+  const strength = Math.sin(Math.PI * sweep);
+  const x = 181 + 143 * sweep, y = 405 - 183 * sweep;
+  const spill = ctx.createRadialGradient(x, y, 4, x, y, 182);
+  spill.addColorStop(0, `rgba(255,235,184,${.51 * strength})`);
+  spill.addColorStop(.52, `rgba(238,165,83,${.17 * strength})`);
+  spill.addColorStop(1, '#eab27900');
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = spill;
+  ctx.fillRect(x - 182, y - 182, 364, 364);
+  ctx.restore();
+}
 
 /** The watch belongs to the second paid search. Reading the scene spends no daylight. */
 export class ChiefStation {
@@ -21,10 +53,11 @@ export class ChiefStation {
   private readonly painting = new Image();
   private readonly caption = el('p', { class: 'chief-caption' });
   private readonly root: HTMLElement;
+  private readonly still = calmMotion();
   private pose: Pose;
   private paintingState: 'loading' | 'ready' | 'missing' = 'loading';
   private time = 0;
-  private watchStarted = false;
+  private watchAudible = false;
 
   constructor(host: HTMLElement, greeting: string | null,
     /** What the day's note says under his greeting. */
@@ -91,16 +124,18 @@ export class ChiefStation {
 
   update(dt: number): void {
     if (this.pose === 'welcome' || this.pose === 'door' || this.paintingState === 'loading' || document.hidden || !document.hasFocus()) return;
+    const before = this.time;
     this.time += dt;
     const pose = this.time < GLARE ? 'reflection' : this.time < WATCH ? 'glare'
       : this.time < SNAP ? 'watch' : this.time < WATCH_SOUND + BOSS.chief.watchLead ? 'snap' : 'door';
     // The sample begins with the lid moving. Its metal tick lands a tenth of a second later.
-    if (!this.watchStarted && this.time >= WATCH_SOUND && this.time < SNAP + .11) {
-      audio.play('chief_watch', .91, 1, Math.max(0, this.time - WATCH_SOUND - dt));
-      this.watchStarted = true;
+    if (!this.watchAudible && this.time >= WATCH_SOUND && before < SNAP && this.time < WATCH_TAIL) {
+      audio.play('chief_watch', .91, 1, Math.max(0, before - WATCH_SOUND));
+      this.watchAudible = true;
     }
     if (pose !== this.pose) this.show(pose);
-    else if (pose === 'glare' && this.time - GLARE < .46) this.draw();
+    else if (!this.still && ((pose === 'glare' && before < GLARE + GLARE_SWEEP)
+      || (pose === 'watch' && this.time >= LID_START) || (pose === 'snap' && before < WATCH_TAIL))) this.draw();
   }
 
   private draw(): void {
@@ -109,19 +144,48 @@ export class ChiefStation {
     if (!ctx) return;
     const sw = this.painting.naturalWidth / 3, sh = this.painting.naturalHeight / 2;
     const cel = (index: number) => ctx.drawImage(this.painting, index % 3 * sw + 2, Math.floor(index / 3) * sh + 2, sw - 4, sh - 4, 0, 0, 512, 512);
-    if (this.pose === 'glare' && !calmMotion() && this.time - GLARE < .44) {
-      const t = Math.max(0, (this.time - GLARE) / .44);
-      cel(CEL.reflection);
+    if (this.still) { cel(CEL[this.pose]); return; }
+    if (this.pose === 'glare') {
+      const age = this.time - GLARE;
+      cel(age < GLARE_SWEEP * .46 ? CEL.reflection : CEL.glare);
+      if (age < GLARE_SWEEP) lampSweep(ctx, age);
+      return;
+    }
+    cel(CEL[this.pose]);
+    if (this.pose === 'watch' && this.time > LID_START) {
+      const swing = smoothstep(LID_START, SNAP, this.time);
+      // The window onto the open lid is replaced with the registered closed plate as the lid leaves it.
       ctx.save();
-      ctx.globalAlpha = t * t * (3 - 2 * t);
-      cel(CEL.glare);
+      lidOutline(ctx); ctx.clip();
+      cel(CEL.snap);
       ctx.restore();
-    } else cel(CEL[this.pose]);
+      ctx.save();
+      ctx.translate(HINGE_X, 0);
+      ctx.scale(Math.max(.035, Math.abs(Math.cos(Math.PI * swing))), 1);
+      ctx.translate(-HINGE_X, 0);
+      if (swing < .5) lidOutline(ctx);
+      else {
+        ctx.beginPath();
+        ctx.ellipse(304, 211, 105, 113, -.035, 0, Math.PI * 2);
+      }
+      ctx.clip();
+      cel(swing < .5 ? CEL.watch : CEL.snap);
+      ctx.restore();
+      return;
+    }
+    if (this.pose === 'snap' && this.time < WATCH_TAIL) {
+      const age = this.time - SNAP;
+      ctx.strokeStyle = `rgba(255,235,171,${.62 * (1 - smoothstep(0, WATCH_TAIL - SNAP, age))})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(305, 211, 97, 104, -.035, 3.75 - age * 5, 4.86 - age * 5);
+      ctx.stroke();
+    }
   }
 
   pause(): void {
     audio.fadeOut('chief_watch', .025);
-    this.watchStarted = false;
+    this.watchAudible = false;
     if (this.pose === 'door') audio.fadeOut('whistle', .04);
   }
 

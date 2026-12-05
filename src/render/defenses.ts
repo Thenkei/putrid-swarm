@@ -61,6 +61,7 @@ interface Wear {
   hp: number;
   pose: Pose;
   hitAt: number;
+  beforeHitHp: number;
   brokeAt: number;
   beforeBreak: Pose;
   beforeBreakHp: number;
@@ -122,12 +123,13 @@ export class DefenseMotion {
   private sample(id: number | SectorId, hp: number, pose: Pose, state: DeviceRuntimeState | 'idle', timer: number): void {
     const w = this.wear.get(id);
     if (!w) {
-      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0 });
+      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, beforeHitHp: hp, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0 });
       return;
     }
     // Bites can deal damage on every fixed tick. Let each recoil settle before the next.
     if (hp < w.hp && (this.time - w.hitAt > 0.36 || hp === 0)) {
       w.hitAt = this.time;
+      w.beforeHitHp = w.hp;
       w.strikes++;
       if (hp === 0) {
         w.brokeAt = this.time;

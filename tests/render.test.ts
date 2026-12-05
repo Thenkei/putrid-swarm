@@ -14,6 +14,7 @@ import { cameraView, depthOf, groundMatrix, project, TH, TW, unproject, viewBoun
 import { TREES, TREE_ROWS, treesIn } from '../src/render/scenery';
 import { FIELD_MARGIN, GROUND_TERRAINS, buildTerrainField, groundTerrainAt, layerAlpha, onTrack, roadCentre, vergeCover, weightAt } from '../src/render/terrainfield';
 import { drawBarrierFootprint, drawParticle, pickDoor, propSpriteKey } from '../src/render/world';
+import { drawHornWaves, netFlightAt, netWrapAt } from '../src/render/trap-fx';
 import { castSilhouette } from '../src/render/shadows';
 import { DOOR_OPENINGS, VISIBLE_DOORS, THRESHOLDS, doorStance } from '../src/render/house';
 import { HOUSE_PAINT_SCALE, PROP_FEET, houseOffset, propRoot, spriteRect } from '../src/render/registration';
@@ -314,8 +315,8 @@ describe('sprite registration through a camera change', () => {
     }
   });
 
-  it('lands the seven spike fragments on the same world points after a half turn', () => {
-    const p = { kind: 'burst', x: 8.5, y: 9.5, age: 1, life: 1 } as const;
+  it.each(['spikes', 'barrier'] as const)('scatters %s grit on the same ground after a half turn', rig => {
+    const p = { kind: 'burst', rig, facing: 1, x: 8.5, y: 9.5, age: 1, life: 1 } as const;
     const landings = ([0, 1] as const).map(rot => {
       const v = view(rot, rot ? .69 : 1.45, 7.1, 10.2);
       const root = project(v, p.x, p.y);
@@ -323,12 +324,46 @@ describe('sprite registration through a camera change', () => {
       const ctx = { save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {},
         scale() {}, rotate() {}, translate(x: number, y: number) { offsets.push({ x, y }); } };
       drawParticle(ctx as unknown as CanvasRenderingContext2D, v, p);
-      return offsets.slice(1).map(offset => unproject(v, root.x + (rot ? -1 : 1) * v.zoom * offset.x, root.y + v.zoom * offset.y));
+      return offsets.slice(1).map(offset => unproject(v, root.x + v.zoom * offset.x, root.y + v.zoom * offset.y));
     });
     expect(landings[0]).toHaveLength(7);
     for (const [i, point] of landings[0]!.entries()) {
       expect(landings[1]![i]!.gx).toBeCloseTo(point.gx);
       expect(landings[1]![i]!.gy).toBeCloseTo(point.gy);
+    }
+  });
+
+  it('sends the net from its trap to the victim before the ropes settle, and keeps the reduced-motion catch readable', () => {
+    const target = { x: 10.1, y: 7.7, nettedFor: 4, netCatch: { x: 8.5, y: 8.5, at: 20 } };
+    expect(netFlightAt(target, 19.99)).toBeNull();
+    expect(netFlightAt(target, 20)).toMatchObject({ x: 8.5, y: 8.5 });
+    const halfway = netFlightAt(target, 20.15)!;
+    expect(halfway.x).toBeCloseTo(9.3);
+    expect(halfway.y).toBeCloseTo(8.1);
+    expect(halfway.lift).toBeGreaterThan(35);
+    expect(netWrapAt(target, 20.09, false)).toBe(0);
+    expect(netWrapAt(target, 20.09, true)).toBe(1);
+    expect(netWrapAt(target, 20.27, false)).toBeGreaterThan(0);
+    expect(netFlightAt(target, 20.31)).toBeNull();
+    expect(netWrapAt({ ...target, nettedFor: .12 }, 23, false)).toBeLessThan(.5);
+    expect(netWrapAt({ ...target, nettedFor: 0 }, 24, true)).toBe(0);
+  });
+
+  it('puts the horn reach at the same world anchor and radius in reduced motion', () => {
+    const frames = ([0, 1] as const).map(rot => {
+      const v = view(rot, rot ? .7 : 1.4);
+      const bounds: [number, number, number][] = [];
+      const ctx = { beginPath() {}, stroke() {}, save() {}, restore() {}, setLineDash() {},
+        ellipse(x: number, y: number, r: number) { bounds.push([x, y, r]); } };
+      drawHornWaves(ctx as unknown as CanvasRenderingContext2D, v, 8.5, 9.5, 7, .8, 6, true);
+      expect(bounds).toHaveLength(1);
+      const [x, y, r] = bounds[0]!;
+      return { ...unproject(v, x, y), radius: r / v.zoom / (Math.SQRT2 * TW / 2) };
+    });
+    for (const pulse of frames) {
+      expect(pulse.gx).toBeCloseTo(8.5);
+      expect(pulse.gy).toBeCloseTo(9.5);
+      expect(pulse.radius).toBeCloseTo(7);
     }
   });
 

@@ -152,6 +152,17 @@ const flagKey = (kind: string, id: string, day: number): string => `${kind}:${id
 /** Counts the paid searches of the current visit to a place: the Chief's allowance is read from it. */
 export const visitKeyFor = (state: GameState, id: LocationId): string => `${flagKey('searches', id, state.day)}:${state.locations[id].visits}`;
 
+/**
+ * Daylight lost on the spot, over and above what a search costs (feeling one's way round a circuit board).
+ * It never takes the drive home: once only that is left, there is nothing more to lose.
+ */
+export function loseDaylight(state: GameState, minutes: number): GameState {
+  if (minutes <= 0 || state.where === 'home' || state.where === 'road') return state;
+  const floor = Math.min(state.hoursLeft, LOCATIONS[state.where].travelHours);
+  const hoursLeft = Math.max(floor, state.hoursLeft - minutes / 60);
+  return hoursLeft === state.hoursLeft ? state : { ...state, hoursLeft };
+}
+
 /** Names the next paid search at the current location; it changes after every attempt, retries included. */
 export function searchAttemptKey(state: GameState): string {
   if (state.where === 'home' || state.where === 'road') return '';

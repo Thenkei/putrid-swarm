@@ -3,8 +3,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import layout from '../src/render/mob-gaits.json' with { type: 'json' };
 
-const { frames, columns, cellWidth: w, cellHeight: h, inkHeight } = layout;
-const ground = h - 4;
+const { frames, columns, cellWidth: w, cellHeight: h, inkHeight, groundInset } = layout;
+const ground = h - groundInset;
 const profiles = new URL('../src/render/mob-cycles/', import.meta.url);
 const bosses = new Set(['mechanic', 'mail', 'chief', 'mayor']);
 const animals = new Set(['dog', 'boar', 'deer']);

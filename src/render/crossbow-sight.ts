@@ -91,36 +91,51 @@ export function drawPlantedBolts(ctx: CanvasRenderingContext2D, view: View, draw
   ctx.restore();
 }
 
-/** How long the bolt's streak and its impact stay on a camera, where they are much smaller than at the opening. */
-export const FEED_BOLT_SECONDS = 0.34;
+/** The CCTV retains a short trace after the simulation has registered contact. */
+const FEED_BOLT_SECONDS = 0.23;
 export const FEED_IMPACT_SECONDS = 0.7;
 
 /** The bolt crossing a camera's picture from the opening to whoever it is for, `age` seconds after it left. */
 export function drawFeedBolt(ctx: CanvasRenderingContext2D, from: Point, to: Point, age: number): void {
   if (age < 0 || age >= FEED_BOLT_SECONDS) return;
-  const travel = Math.min(1, age / (FEED_BOLT_SECONDS * 0.7));
-  const trail = Math.max(0, travel - 0.4);
+  const t = age / FEED_BOLT_SECONDS;
+  const trail = 1 - (1 - t) ** 2;
   ctx.save();
   ctx.lineCap = 'round';
   ctx.shadowColor = '#000';
   ctx.shadowBlur = 4;
-  ctx.lineWidth = lerp(4, 2, travel);
-  ctx.strokeStyle = '#ffe1a2';
-  ctx.globalAlpha = 1 - Math.max(0, age - FEED_BOLT_SECONDS * 0.7) / (FEED_BOLT_SECONDS * 0.3);
+  ctx.lineWidth = lerp(3, 1, t);
+  const wake = ctx.createLinearGradient(lerp(from.x, to.x, trail), lerp(from.y, to.y, trail), to.x, to.y);
+  wake.addColorStop(0, 'rgba(255,215,145,.05)');
+  wake.addColorStop(.72, '#dfc7a6');
+  wake.addColorStop(1, '#ffefc0');
+  ctx.strokeStyle = wake;
+  ctx.globalAlpha = (1 - t) ** 1.4;
   ctx.beginPath();
   ctx.moveTo(lerp(from.x, to.x, trail), lerp(from.y, to.y, trail));
-  ctx.lineTo(lerp(from.x, to.x, travel), lerp(from.y, to.y, travel));
+  ctx.lineTo(to.x, to.y);
   ctx.stroke();
   ctx.restore();
 }
 
 /** Where the bolt went in: a ring that opens and fades, so the hit reads on a camera from across the yard. */
-export function drawImpact(ctx: CanvasRenderingContext2D, at: Point, age: number, scale: number, still = false): void {
+export function drawImpact(ctx: CanvasRenderingContext2D, at: Point, age: number, scale: number, still = false, staysUp = false): void {
   if (age < 0 || age >= FEED_IMPACT_SECONDS) return;
-  const t = still ? 0.4 : age / FEED_IMPACT_SECONDS;
+  const t = still ? 0.4 : 1 - (1 - age / FEED_IMPACT_SECONDS) ** 2;
+  const color = staysUp ? '#edba72' : '#f1ead3';
   ctx.save();
-  ctx.globalAlpha = 1 - age / FEED_IMPACT_SECONDS;
-  drawReticle(ctx, at, (7 + t * 16) * scale, '#ffd27a');
+  ctx.globalAlpha = still ? .9 : 1 - age / FEED_IMPACT_SECONDS;
+  const radius = (7 + t * 9) * scale;
+  drawReticle(ctx, at, radius, color);
+  const spread = radius + 3 * scale;
+  ctx.lineWidth = Math.max(1.3, scale * 1.55);
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    ctx.moveTo(at.x + x * radius * .55, at.y + y * radius * .55);
+    ctx.lineTo(at.x + x * spread * .8, at.y + y * spread * .8);
+  }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -156,6 +171,14 @@ export function drawPickMark(ctx: CanvasRenderingContext2D, at: Point, radius: n
 /** Width of a tick above a head, and the least room between two ticks in a row. */
 export const TICK_WIDTH = 10;
 const TICK_GAP = 15;
+
+/** Match the drawn row of pointers before falling back to body geometry. */
+export function pickTickAt(point: Point, ticks: ReadonlyMap<number, Point>): number | null {
+  for (const [id, at] of ticks) {
+    if (Math.abs(point.x - at.x) < TICK_GAP / 2 && point.y >= at.y - 12 && point.y <= at.y + 3) return id;
+  }
+  return null;
+}
 
 /**
  * Where the ticks above the heads go: over each head, except where heads crowd together, there the ticks of that

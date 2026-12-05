@@ -15,6 +15,7 @@ import { say } from '../engine/voice';
 import { carDepartureShot, carManeuver, departingCar } from '../render/car-departure';
 import { approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
 import { applyDayGrade, calmMotion } from '../render/lighting';
+import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
@@ -93,6 +94,8 @@ export interface TravelOptions {
   readonly plate: string;
   readonly title: string;
   readonly sub: string;
+  /** Arrival clock for an outbound drive that already has a committed destination. */
+  readonly arrival?: string;
   /** Refuge state before the drive uses any daylight. */
   readonly departure?: GameState;
   /** App clock when the return starter follows the door slam at the location. */
@@ -142,7 +145,7 @@ export class TravelScene implements Scene {
   }
 
   enter(): void {
-    const { title, sub, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
+    const { title, sub, arrival, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
     if (departure) {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
       if (this.firstBreak) void audio.prepareSample('vo_car_crush');
@@ -186,6 +189,7 @@ export class TravelScene implements Scene {
       el('h1', { text: title }),
       sub ? el('p', { text: sub }) : null,
       this.impacts.size ? el('p', { text: fmt(s.day.drivewayReport, { broken, horns: this.impacts.size - broken }) }) : null,
+      arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
       mopedDisplaced ? el('p', { class: 'moped-delivery' }, [
         bike,
         s.encounter.arrival.mopedOnBoard,
@@ -198,7 +202,7 @@ export class TravelScene implements Scene {
     this.summary = el('div', { class: 'travel-summary' }, [summary]);
     this.summary.hidden = this.shot !== null;
     this.app.ui.append(this.summary);
-    if (departure) this.app.ui.append(el('button', { class: 'btn skip', text: s.map.skipTravel, onClick: () => this.finish() }));
+    if (departure) this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
   }
 
   private startEngine(): void {
@@ -330,10 +334,11 @@ export class TravelScene implements Scene {
         if (!hit || this.stills) return dayDeviceVisual(device);
         const age = boardingTime - shot.rollAt - hit.at;
         if (age < 0) return dayDeviceVisual(device);
-        if (age < .4) particles.push({
-          kind: hit.after.broken ? 'burst' : 'dust',
-          x: device.x + .5, y: device.y + .5, age, life: .4, radius: .62,
-        });
+        // Planks and beams go down along their length; a mast or a lamp throws its grit up from the foot.
+        const timber = device.type === 'fence' || device.type === 'barrier' || device.type === 'log';
+        if (age < .4) particles.push(hit.after.broken
+          ? { kind: 'burst', x: device.x + .5, y: device.y + .5, age, life: .4, facing: device.facing, ...(timber && { rig: 'barrier' as const }) }
+          : { kind: 'dust', x: device.x + .5, y: device.y + .5, age, life: .4, radius: .62 });
         const visual = dayDeviceVisual(hit.after);
         if (!hit.after.broken && age < .32) {
           const t = 1 - (1 - age / .32) ** 2;
@@ -369,8 +374,10 @@ export class TravelScene implements Scene {
     const roadTime = this.time - this.roadStart;
     const state = this.app.state;
     const reduced = calmMotion();
+    const cabin = this.plate === 'plate_drive_cabin' && sprite(this.plate);
     const zoom = this.plate === RADIO_PLATE ? 1 : 1.04 + (reduced ? 0 : roadTime * 0.012);
-    drawPlate(ctx, this.plate, { zoom, oneArmed: oneArmed(state) });
+    if (cabin && !reduced) drawDrivingCabin(ctx, cabin, roadTime / OUTBOUND_ROAD_SECONDS);
+    else drawPlate(ctx, this.plate, { zoom: cabin ? 1 : zoom, oneArmed: oneArmed(state) });
     if (state && DAYLIGHT_PLATES.has(this.plate)) {
       applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
     }

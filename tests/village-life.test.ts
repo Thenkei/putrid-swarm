@@ -7,7 +7,7 @@ import { wagonLeaves } from '../src/render/car-departure';
 import { drawClockPigeons } from '../src/render/clock-pigeons';
 import { defenseTapeView } from '../src/render/cassette';
 import { deviceArt, logLayerDepth } from '../src/render/defenses';
-import { drawGlowworms, drawPropLife, drawSquirrelCache, FROG_SPLASH_AT, FROG_RETURNS_AT, groundLifeDrawable, SquirrelMotion, squirrelRun } from '../src/render/homestead-life';
+import { drawGlowworms, drawPropLife, drawSquirrelCache, FROG_LANDS_AT, FROG_SPLASH_AT, FROG_RETURNS_AT, groundLifeDrawable, ROBIN_SETTLED_AT, SquirrelMotion, squirrelRun } from '../src/render/homestead-life';
 import type { DeviceVisual } from '../src/render/world';
 import { ShopLife } from '../src/scenes/shop-life';
 import type { Enemy } from '../src/core/night';
@@ -25,7 +25,7 @@ const squirrelDevice = (type: DeviceTypeId, x = 15, y = 8, broken = false): Devi
 const squirrelAt = (time: number, devices: DeviceVisual[], still = false) => squirrelRun(woodpile, { day: 1 }, time, still, devices);
 function canvas() {
   const noop = () => {};
-  return { save: noop, restore: noop, translate: vi.fn(), rotate: noop, scale: noop, beginPath: noop, fill: noop, stroke: noop,
+  return { save: noop, restore: noop, translate: vi.fn(), rotate: vi.fn(), scale: noop, beginPath: noop, arc: noop, fill: noop, stroke: noop,
     ellipse: vi.fn(), fillRect: vi.fn(), globalAlpha: 1, createRadialGradient: () => ({ addColorStop: noop }) } as unknown as CanvasRenderingContext2D;
 }
 beforeEach(() => vi.clearAllMocks());
@@ -42,6 +42,25 @@ describe('life in the homestead and shops', () => {
     expect(positions(-1, true)).toEqual(positions(-1, false));
     expect(positions(-1, true)).not.toEqual(settled);
     expect(positions(0, true)).toEqual(settled);
+  });
+
+  it('scatters the pigeons from one roof slope and brakes before the feet settle on the other', () => {
+    const positions = (age: number) => {
+      vi.mocked(drawAnimal).mockClear();
+      drawClockPigeons(canvas(), { x: 926, y: 159 }, { x: 538, y: 266 }, age, false);
+      return vi.mocked(drawAnimal).mock.calls.map(([, , pose, x, y]) => ({ pose, x, y }));
+    };
+    const perched = positions(0);
+    const launching = positions(.2);
+    expect(launching[0]!.pose).toBe(1);
+    expect(launching[0]!.y).toBeLessThan(perched[0]!.y);
+    expect(launching.slice(1)).toEqual(perched.slice(1));
+    expect(positions(1.38).every(bird => bird.x < 926 && bird.y < 159)).toBe(true);
+    const braking = positions(3.1);
+    const landed = positions(4.5);
+    expect(braking[0]!.pose).toBe(1);
+    expect(braking[0]!.y).toBeLessThan(landed[0]!.y);
+    expect(landed.every(bird => bird.pose === 0 && bird.x >= 505 && bird.x <= 546 && bird.y >= 269 && bird.y <= 281)).toBe(true);
   });
 
   it('keeps the squirrel, its buried cache, and the rolling apple at the same world positions in either camera', () => {
@@ -168,11 +187,20 @@ describe('life in the homestead and shops', () => {
   it('sends the startled robin along the same flight path after a camera turn', () => {
     const prop = { kind: 'mailbox', x: 12, y: 19, w: 1, h: 1 } as const;
     const flight = ([0, 1] as const).map(rot => {
-      const draw = (hornAge: number) => {
-        drawPropLife(canvas(), prop, { x: 0, y: 0, w: 40 }, 52, { ...view, rot }, { day: 1, hornAge }, 3, false);
-        return vi.mocked(drawAnimal).mock.lastCall!;
+      const draw = (hornAge: number, still = false) => {
+        vi.mocked(drawAnimal).mockClear();
+        drawPropLife(canvas(), prop, { x: 0, y: 0, w: 40 }, 52, { ...view, rot }, { day: 1, hornAge }, 3, still);
+        return vi.mocked(drawAnimal).mock.lastCall;
       };
-      const resting = draw(-1), flying = draw(.6);
+      const resting = draw(-1)!, flying = draw(.6)!, landing = draw(4.4)!;
+      expect(draw(.05)?.slice(2, 5)).toEqual([1, resting[3], resting[4]]);
+      expect(draw(2)).toBeUndefined();
+      expect(draw(4.2)?.[6]).toBe(landing[6]);
+      expect(landing.slice(2, 5)).toEqual([1, resting[3], resting[4]]);
+      expect(draw(ROBIN_SETTLED_AT)?.slice(2)).toEqual(resting.slice(2));
+      expect(draw(.6, true)?.slice(2)).toEqual(resting.slice(2));
+      expect(draw(4.2, true)).toBeUndefined();
+      expect(draw(4.4, true)?.slice(2)).toEqual(resting.slice(2));
       return { dx: flying[3] - resting[3], dy: flying[4] - resting[4], mirror: flying[6] };
     });
     expect(flight[0]!.dx).toBeLessThan(-35);
@@ -193,17 +221,21 @@ describe('life in the homestead and shops', () => {
 
   it('keeps the frog under the water after the washer, then brings it back to the same lip in both views', () => {
     for (const rot of [0, 1] as const) {
-      const draw = (wellAge: number) => {
+      const draw = (wellAge: number, still = false) => {
+        const ctx = canvas();
         vi.mocked(drawAnimal).mockClear();
-        drawPropLife(canvas(), { kind: 'well', x: 15, y: 6, w: 1, h: 1 }, { x: 240, y: 280, w: 110 }, 86,
-          { ...view, rot }, { day: 1, wellAge }, 4, false);
+        drawPropLife(ctx, { kind: 'well', x: 15, y: 6, w: 1, h: 1 }, { x: 240, y: 280, w: 110 }, 86,
+          { ...view, rot }, { day: 1, wellAge }, 4, still);
         return vi.mocked(drawAnimal).mock.lastCall;
       };
-      const resting = draw(-1)!;
+      const resting = draw(-1)!, rising = draw(FROG_RETURNS_AT + .1);
       expect(draw(FROG_SPLASH_AT - .1)?.[2]).toBe(2);
-      expect(draw(FROG_SPLASH_AT + .1)).toBeUndefined();
-      expect(draw(FROG_RETURNS_AT + .1)?.[2]).toBe(2);
-      expect(draw(FROG_RETURNS_AT + .5)?.slice(3, 5)).toEqual(resting.slice(3, 5));
+      expect(draw(FROG_SPLASH_AT + .18)).toBeUndefined();
+      expect(rising?.[2]).toBe(2);
+      expect(draw(FROG_LANDS_AT + .01)?.slice(2, 5)).toEqual([3, resting[3], resting[4]]);
+      expect(draw(FROG_LANDS_AT + .01)?.[6]).toBe(rising?.[6]);
+      expect(draw(FROG_RETURNS_AT + .1, true)).toBeUndefined();
+      expect(draw(FROG_LANDS_AT + .01, true)?.slice(2)).toEqual(resting.slice(2));
     }
   });
 
@@ -241,10 +273,36 @@ describe('life in the homestead and shops', () => {
     const shop = new ShopLife('hardware');
     shop.update(.27, pointer, false); shop.update(2, pointer, false);
     expect(audio.play).toHaveBeenCalledTimes(1);
-    shop.disturbed(); shop.update(.22, pointer, false);
+    const angle = () => {
+      const ctx = canvas();
+      shop.draw(ctx, false);
+      return vi.mocked(ctx.rotate).mock.calls[0]![0];
+    };
+    const before = angle();
+    shop.disturbed(pointer);
+    expect(angle()).toBeCloseTo(before, 8);
+    shop.update(.22, pointer, false);
     expect(audio.play).toHaveBeenCalledTimes(1);
     shop.update(.08, pointer, false);
     expect(audio.play).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the oil and post only when a nearby search disturbs them', () => {
+    const at = (x: number, y: number) => ({ x: x * 1280, y: y * 853 - 66.5 });
+    const near = [at(.547, .783), at(.31, .373)];
+    const shopFrames = (id: 'garage' | 'post', point: { x: number; y: number }, still: boolean) => {
+      const shop = new ShopLife(id), ctx = canvas();
+      shop.update(4, pointer, still);
+      shop.disturbed(point);
+      shop.update(.11, pointer, still);
+      shop.draw(ctx, still);
+      return { ripples: vi.mocked(ctx.ellipse).mock.calls.length, angles: vi.mocked(ctx.rotate).mock.calls };
+    };
+    const far = at(0, 0);
+    expect(shopFrames('garage', near[0]!, false).ripples).toBeGreaterThan(shopFrames('garage', far, false).ripples);
+    expect(shopFrames('post', near[1]!, false).angles).not.toEqual(shopFrames('post', far, false).angles);
+    expect(shopFrames('garage', near[0]!, true)).toEqual(shopFrames('garage', far, true));
+    expect(shopFrames('post', near[1]!, true)).toEqual(shopFrames('post', far, true));
   });
 
   it('lets a startled mouse reach cover before starting its next foray', () => {

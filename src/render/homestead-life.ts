@@ -6,6 +6,9 @@ import { drawAnimal, drawSmallProp } from './life-art';
 import { clamp01, smoothstep } from './noise';
 import { depthOf, project, type Rot, type View } from './projection';
 import type { DeviceVisual } from './world';
+import { FROG_LANDS_AT, FROG_RETURNS_AT, FROG_SPLASH_AT, WELL_WATER } from './well-water';
+
+export { FROG_LANDS_AT, FROG_RETURNS_AT, FROG_SPLASH_AT } from './well-water';
 
 export interface HomesteadLife {
   readonly day: number;
@@ -15,14 +18,16 @@ export interface HomesteadLife {
 }
 
 const DIVE_AT = .91;
-export const FROG_SPLASH_AT = 1.34;
-export const FROG_RETURNS_AT = 3.2;
+const ROBIN_TAKES_OFF_AT = .11;
+const ROBIN_LEAVES_AT = 1;
+const ROBIN_RETURNS_AT = 3.6;
+const ROBIN_LANDS_AT = 4.38;
+export const ROBIN_SETTLED_AT = 4.65;
 
 // Landmarks on the front and reverse paintings. The far rim is visible
 // behind the opening when looking back at the frog's perch.
 export const MAILBOX_PERCH = [[.605,.035], [.43,.035]] as const;
 const WELL_LIP = [[.30,.692], [.66,.555]] as const;
-export const WELL_WATER = [[.455,.668], [.50,.665]] as const;
 
 function shadow(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, alpha = .25): void {
   ctx.fillStyle = `rgba(41,28,16,${alpha})`;
@@ -36,19 +41,28 @@ function robin(ctx: CanvasRenderingContext2D, w: number, h: number, time: number
   ctx.fillStyle = '#d1b275';
   ctx.fillRect(x + beakSide * 4.5, y - .8, 1.4, .8);
   ctx.fillRect(x + beakSide * 6.2, y + .25, 1.2, .8);
-  if (horn >= 1.0 && horn < 3.6) return;
-  if (horn >= 0 && horn < 4.65 && !still) {
-    const leaving = horn < 1;
-    const t = leaving ? horn : (4.65 - horn) / 1.05;
-    const f = smoothstep(0, .95, t);
-    ctx.globalAlpha *= 1 - smoothstep(.65, .98, t);
-    drawAnimal(ctx, 0, 2 + Math.floor(horn * 12) % 2, x + beakSide * 75 * f, y - 36 * Math.sin(f * 1.45), 30, !leaving !== !!rot);
+  if (horn >= ROBIN_LEAVES_AT && horn < (still ? ROBIN_LANDS_AT : ROBIN_RETURNS_AT)) return;
+  if (!still && horn >= ROBIN_TAKES_OFF_AT && horn < ROBIN_LANDS_AT) {
+    const leaving = horn < ROBIN_LEAVES_AT;
+    const t = leaving ? (horn - ROBIN_TAKES_OFF_AT) / (ROBIN_LEAVES_AT - ROBIN_TAKES_OFF_AT)
+      : (horn - ROBIN_RETURNS_AT) / (ROBIN_LANDS_AT - ROBIN_RETURNS_AT);
+    const distance = leaving ? smoothstep(0, .96, t) : (1 - t) ** 1.6;
+    const lift = leaving ? 37 * Math.sin(distance * 1.45) : 33 * Math.sin(distance * 1.45) + 10 * Math.sin(Math.PI * t);
+    const contact = 1 - smoothstep(0, .24, distance);
+    if (contact > 0) shadow(ctx, x, y, 3.7, .25 * contact);
+    ctx.globalAlpha *= 1 - smoothstep(.67, 1, distance);
+    const wings = !leaving && t > .76 ? 3 : 2 + (Math.floor(t * 11) % 2);
+    drawAnimal(ctx, 0, wings, x + beakSide * 75 * distance, y - lift, 30, !leaving !== !!rot);
     return;
   }
   shadow(ctx, x, y, 3.7);
   const beat = time % 4.9;
-  const peck = !still && ((beat > 1.5 && beat < 1.69) || (beat > 1.91 && beat < 2.08));
-  drawAnimal(ctx, 0, peck ? 1 : 0, x, y, 30, !!rot);
+  const bracing = horn >= 0 && horn < ROBIN_TAKES_OFF_AT;
+  const settling = horn >= ROBIN_LANDS_AT && horn < ROBIN_SETTLED_AT;
+  const touchingDown = settling && horn < ROBIN_LANDS_AT + .13;
+  const peck = (beat > 1.5 && beat < 1.69) || (beat > 1.91 && beat < 2.08);
+  const tucked = !still && (bracing || touchingDown || (!settling && peck));
+  drawAnimal(ctx, 0, tucked ? 1 : 0, x, y, 30, Boolean(rot) !== (!still && touchingDown));
 }
 
 function lifeTime(life: HomesteadLife, clock: number, still: boolean): number {
@@ -169,28 +183,21 @@ function squirrel(ctx: CanvasRenderingContext2D, t: number, rot: Rot, lift: numb
 function frog(ctx: CanvasRenderingContext2D, w: number, h: number, age: number, time: number, rot: Rot, still: boolean): void {
   const lip = w * WELL_LIP[rot][0], y = h * WELL_LIP[rot][1];
   const water = w * WELL_WATER[rot][0], surface = h * WELL_WATER[rot][1];
-  if (age >= FROG_SPLASH_AT && age < FROG_RETURNS_AT) {
-    const t = clamp01((age - FROG_SPLASH_AT) / .7);
-    if (t < 1 && !still) {
-      ctx.strokeStyle = `rgba(190,218,183,${.85 * (1 - t)})`; ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.ellipse(water, surface, 2 + 8 * t, 1 + 2.4 * t, 0, 0, 2 * Math.PI); ctx.stroke();
-      for (let i = -1; i <= 1; i++) {
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.fillRect(water + i * t * 10, surface - (8 - 2 * Math.abs(i)) * Math.sin(t * Math.PI), 1.4, 1.6);
-      }
-    }
-    return;
-  }
+  if (age >= FROG_SPLASH_AT && age < (still ? FROG_LANDS_AT : FROG_RETURNS_AT)) return;
   const outward = age >= DIVE_AT && age < FROG_SPLASH_AT;
-  const returning = age >= FROG_RETURNS_AT && age < FROG_RETURNS_AT + .38;
+  const returning = age >= FROG_RETURNS_AT && age < FROG_LANDS_AT;
   if (!still && (outward || returning)) {
-    const t = outward ? (age - DIVE_AT) / (FROG_SPLASH_AT - DIVE_AT) : 1 - (age - FROG_RETURNS_AT) / .38;
-    drawAnimal(ctx, 2, 2, lip + (water - lip) * t, y + (surface - y) * t - 16 * Math.sin(t * Math.PI), 28, returning === !!rot);
+    const t = outward ? (age - DIVE_AT) / (FROG_SPLASH_AT - DIVE_AT) : (age - FROG_RETURNS_AT) / (FROG_LANDS_AT - FROG_RETURNS_AT);
+    const position = outward ? t ** 1.3 : 1 - smoothstep(0, 1, t);
+    const lift = outward ? 15 * Math.sin(Math.PI * t) : 19 * Math.sin(Math.PI * t ** .72);
+    drawAnimal(ctx, 2, returning && t < .17 ? 3 : 2, lip + (water - lip) * position,
+      y + (surface - y) * position - lift, 28, returning === !!rot);
   } else {
     shadow(ctx, lip, y, 4);
-    const settling = age >= FROG_RETURNS_AT + .38 && age < FROG_RETURNS_AT + .68;
-    const pose = settling ? 3 : age >= 0 && age < DIVE_AT || time % 7 > 5.7 ? 1 : 0;
-    drawAnimal(ctx, 2, pose, lip, y, 27, !rot);
+    const settling = age >= FROG_LANDS_AT && age < FROG_LANDS_AT + .30;
+    const bracing = age >= DIVE_AT - .38 && age < DIVE_AT;
+    const pose = still ? 0 : settling ? 3 : bracing || time % 7 > 5.7 ? 1 : 0;
+    drawAnimal(ctx, 2, pose, lip, y, 27, Boolean(rot) === (!still && settling));
   }
 }
 
@@ -200,7 +207,7 @@ let rearFrog: { layer: CanvasRenderingContext2D; cover: Path2D } | undefined;
 function rearWellFrog(ctx: CanvasRenderingContext2D, w: number, h: number, age: number, time: number, still: boolean): void {
   const well = sprite('yard_rear_well');
   if (!well) return frog(ctx, w, h, age, time, 1, still);
-  if (age >= FROG_SPLASH_AT && age < FROG_RETURNS_AT && (still || age >= FROG_SPLASH_AT + .7)) return;
+  if (age >= FROG_SPLASH_AT && age < (still ? FROG_LANDS_AT : FROG_RETURNS_AT)) return;
   // The foreground landmarks are in the 238 × 320 rear painting. Below the axle,
   // only the hanging rope, the near upright and the front arc of coping cross the frog.
   if (!rearFrog) {

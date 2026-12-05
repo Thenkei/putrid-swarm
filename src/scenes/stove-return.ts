@@ -1,4 +1,5 @@
 import morningPlate from '../assets/epic-stove-morning.webp';
+import { smoothstep } from '../core/math';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -127,54 +128,82 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
   cord.width = 900;
   cord.height = 450;
   const ctx = cord.getContext('2d');
+  const plate = el('div', { class: 'stove-door-plate' });
   const open = handSprite(false, blackened);
+  open.classList.add('stove-hand-open');
   const grip = handSprite(true, blackened);
   grip.hidden = true;
-  const door = el('div', { class: 'epic-key-door stove-return', data: { beat: 'fumble' } }, [cord, key, open, grip, gauge]);
+  const door = el('div', { class: 'epic-key-door stove-return', data: { beat: 'fumble' } }, [plate, cord, key, open, grip, gauge]);
   door.setAttribute('aria-hidden', 'true');
   field.append(door);
   const fumble = reduced ? .28 : .71;
-  let t = 0, missedAt = -2, caughtAt = -1, catchX = 50, catchY = 50;
+  const restingHand = { x: 48, y: 71, angle: -30 };
+  const grabTime = .10, insertTime = .31, unlockTime = .41, finishTime = .72;
+  let t = 0, missedAt = -2, caughtAt = -1, catchSwing = 0, missSwing = 0;
+  let hand = restingHand, reachStart = restingHand;
   let previouslyAligned = false;
+  let finished = false;
   const swingAt = () => Math.sin(Math.max(0, t - fumble) * (reduced ? 1.7 : 3) - Math.PI / 2);
   const aligned = () => Math.abs(swingAt()) < tolerance;
   const keyX = (swing: number) => 50 + 32 * swing;
   const keyY = (swing: number) => 50 - 10 * swing * swing;
-  function pose(hand: HTMLElement, x: number, y: number, angle: number) {
-    hand.style.left = x + '%';
-    hand.style.top = y + '%';
-    hand.style.transform = 'translateX(' + (hand === grip ? '-9%' : '-23%') + ') rotate(' + angle + 'deg)';
+  function pose(layer: HTMLElement, x: number, y: number, angle: number) {
+    layer.style.left = x + '%';
+    layer.style.top = y + '%';
+    layer.style.setProperty('--hand-angle', angle + 'deg');
   }
+  function openPose(next: typeof restingHand) {
+    hand = next;
+    pose(open, hand.x, hand.y, hand.angle);
+  }
+  note.setAttribute('aria-live', 'polite');
+  tap.classList.add('stove-catch');
   tap.setAttribute('aria-disabled', 'true');
   tap.addEventListener('click', () => {
     if (t < fumble || caughtAt >= 0) return;
     if (aligned()) {
       caughtAt = t;
-      catchX = keyX(swingAt());
-      catchY = keyY(swingAt());
+      catchSwing = swingAt();
+      reachStart = hand;
       door.dataset.beat = 'caught';
-      open.hidden = key.hidden = cord.hidden = true;
-      grip.hidden = false;
       gauge.hidden = true;
       tap.setAttribute('aria-disabled', 'true');
       windowExit.disabled = true;
       note.textContent = line('Cette fois, tu la tiens.', 'Got it this time.');
-      audio.play('shop_keys', .38);
     } else {
       missedAt = t;
+      missSwing = swingAt();
+      reachStart = hand;
       onMiss();
       audio.play('tin', .25, .8);
       note.textContent = line('Raté. La porte encaisse. Vise le centre ou passe par la fenêtre.', 'Missed. The door takes a hit. Aim for the middle or use the window.');
     }
   });
   function draw(dt: number) {
+    if (finished) return;
     t += dt;
     if (caughtAt >= 0) {
-      const approach = Math.min(1, (t - caughtAt) / .24);
-      const ease = approach * approach * (3 - 2 * approach);
-      const turn = Math.min(1, Math.max(0, (t - caughtAt - .24) / .34));
-      pose(grip, catchX + (50 - catchX) * ease, catchY + (50 - catchY) * ease, reduced ? -20 : -24 + 28 * turn);
-      if (turn > .48 && door.dataset.beat !== 'unlock') {
+      const age = t - caughtAt;
+      const x = keyX(catchSwing), y = keyY(catchSwing);
+      plate.style.removeProperty('transform');
+      if (!reduced && age < grabTime) {
+        const reach = smoothstep(0, grabTime, age);
+        openPose({ x: reachStart.x + (x - reachStart.x) * reach,
+          y: reachStart.y + (y + 3 - reachStart.y) * reach, angle: reachStart.angle + 6 * reach });
+        return;
+      }
+      if (grip.hidden) {
+        open.hidden = key.hidden = cord.hidden = true;
+        grip.hidden = false;
+        audio.play('shop_keys', .38);
+      }
+      const insert = smoothstep(grabTime, insertTime, age);
+      const turn = smoothstep(insertTime, unlockTime + .04, age);
+      const withdraw = smoothstep(.57, finishTime, age);
+      if (reduced) pose(grip, age < insertTime ? x : 50, age < insertTime ? y : 51, age < unlockTime ? -18 : 8);
+      else pose(grip, x + (50 - x) * insert + 1.8 * withdraw,
+        y + (51 - y) * insert + 7 * withdraw, -26 + 9 * insert + 25 * turn - 8 * withdraw);
+      if (age >= unlockTime && door.dataset.beat !== 'unlock') {
         door.dataset.beat = 'unlock';
         audio.play('door', .7);
         if (blackened) {
@@ -182,11 +211,14 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
           rememberPrint();
         }
       }
-      if (t - caughtAt >= .72) finish();
+      if (age >= finishTime) {
+        finished = true;
+        finish();
+      }
       return;
     }
     const intro = Math.min(1, t / fumble);
-    const swing = intro < 1 ? -.64 - .36 * intro : swingAt();
+    const swing = intro < 1 ? -.64 - .36 * smoothstep(0, 1, intro) : swingAt();
     const x = keyX(swing), y = keyY(swing);
     key.style.left = x + '%';
     key.style.top = y + '%';
@@ -209,14 +241,27 @@ export function stoveReturn(field: HTMLElement, note: HTMLElement, tap: HTMLButt
     slot.dataset.aligned = String(ready);
     marker.style.left = 50 + 39 * swing + '%';
     if (intro < 1) {
-      const reach = reduced ? .4 : Math.sin(intro * Math.PI);
-      pose(open, 42 - 13 * reach, 70 - 24 * reach, -36 + reach * 7);
+      const reach = reduced ? 0 : Math.sin(intro * Math.PI);
+      openPose({ x: restingHand.x - 19 * reach, y: restingHand.y - 22 * reach, angle: restingHand.angle + reach });
     } else {
-      tap.removeAttribute('aria-disabled');
-      const retry = Math.max(0, 1 - (t - missedAt) / .36);
-      door.dataset.beat = retry ? 'missed' : 'wait';
-      const reach = reduced ? 0 : Math.sin(retry * Math.PI);
-      pose(open, 48 + (x - 48) * reach, 71 - 19 * reach, -30 + 8 * reach);
+      if (tap.hasAttribute('aria-disabled')) tap.removeAttribute('aria-disabled');
+      const age = t - missedAt;
+      door.dataset.beat = age < .36 ? 'missed' : 'wait';
+      if (reduced || age >= .36) {
+        if (hand !== restingHand) openPose(restingHand);
+        if (plate.style.transform) plate.style.removeProperty('transform');
+        return;
+      }
+      const reaching = age < .11;
+      const progress = reaching ? smoothstep(0, .11, age) : smoothstep(.11, .36, age);
+      const contact = { x: keyX(missSwing), y: keyY(missSwing) + 10, angle: -18 };
+      const from = reaching ? reachStart : contact;
+      const to = reaching ? contact : restingHand;
+      const recoil = reaching ? 0 : Math.sin(progress * Math.PI);
+      openPose({ x: from.x + (to.x - from.x) * progress + 2.8 * recoil,
+        y: from.y + (to.y - from.y) * progress + 4 * recoil, angle: from.angle + (to.angle - from.angle) * progress - 9 * recoil });
+      const rattle = Math.cos(age * 56) * (1 - smoothstep(0, .27, age)) * .55;
+      plate.style.transform = `translateX(${rattle}%) scale(${1 + Math.abs(rattle) * .027})`;
     }
   }
   draw(0);

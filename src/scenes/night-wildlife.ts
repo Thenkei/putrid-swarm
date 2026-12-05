@@ -3,11 +3,15 @@ type YardSound = 'owl_call' | 'hedge_leaves' | 'hedge_twig';
 export interface NightOwl {
   age: number;
   opacity: number;
+  calledAt: number | null;
   /** Seconds since the bird started pushing off the mailbox. */
   flightAge: number | null;
 }
 
 const FLIGHT_SECONDS = 2.85;
+const PERCH_SECONDS = 5.1;
+export const OWL_LANDS_AT = .42;
+export const OWL_CALL_AT = .52;
 
 /** Runs on the watch clock. All cameras share one bird and one sound schedule. */
 export class NightWildlife {
@@ -19,10 +23,9 @@ export class NightWildlife {
   private nextVisit = 0;
   private nextTexture: number;
   private twigNext: boolean;
-  private called = false;
   private active = false;
 
-  constructor(private readonly random: () => number = Math.random) {
+  constructor(private readonly random: () => number) {
     this.nextTexture = 4 + random() * 5;
     this.twigNext = random() < .35;
   }
@@ -31,6 +34,12 @@ export class NightWildlife {
     if (!this.owl) return;
     this.owl.flightAge = (this.owl.flightAge ?? 0) + dt;
     if (this.owl.flightAge >= FLIGHT_SECONDS) this.owl = null;
+  }
+
+  startle(): void {
+    this.clearFor = 0;
+    this.nextVisit = Math.max(this.nextVisit, this.clock + 8);
+    this.fly(0);
   }
 
   hush(dt = 0): boolean {
@@ -54,17 +63,16 @@ export class NightWildlife {
     this.clock += dt;
     this.clearFor = outside ? 0 : this.clearFor + dt;
     const room = nextSpawn ?? Infinity;
-    if (this.owl && (outside || room <= .45 || this.owl.flightAge !== null)) this.fly(dt);
+    if (this.owl && (outside || room <= .45 || this.owl.flightAge !== null || this.owl.age >= PERCH_SECONDS)) this.fly(dt);
     else if (!outside && !this.owl && this.clearFor >= .30 && this.clock >= this.nextVisit && room > 1.55) {
-      this.owl = { age: 0, opacity: 0, flightAge: null };
-      this.called = false;
+      this.owl = { age: 0, opacity: 0, calledAt: null, flightAge: null };
       this.nextVisit = this.clock + 14 + this.random() * 12;
     }
     if (this.owl?.flightAge === null) {
       this.owl.age += dt;
       this.owl.opacity = Math.min(1, this.owl.age / .18);
-      if (!this.called && this.owl.age >= .16 && room > 1.32) {
-        this.called = true;
+      if (this.owl.calledAt === null && this.owl.age >= OWL_CALL_AT && room > 1.32) {
+        this.owl.calledAt = this.owl.age;
         this.nextTexture = Math.max(this.nextTexture, this.clock + 2.2);
         return 'owl_call';
       }

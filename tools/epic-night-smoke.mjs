@@ -35,12 +35,17 @@ try {
   await tap('Wait for night'); // Restored nights restart at the refuge at dusk.
   await tap('Take the desk');
   await tap('Develop the print');
+  const emulsion = page.locator('.garage-print-emulsion');
+  const paper = page.locator('.garage-print-paper');
+  await emulsion.evaluate(img => img.decode());
   await tap('Dip the paper');
   await page.getByText(/^Details are sharp/).waitFor();
+  const sharpFrame = await paper.evaluate(el => [el.getAttribute('style'), el.querySelector('.garage-print-photo').getAttribute('style')]);
   await page.keyboard.press('Escape');
   const resume = page.getByRole('button', { name: 'Resume', exact: true });
   assert.ok(await resume.evaluate(el => el === document.activeElement));
   await page.waitForTimeout(3200); // longer than the entire sharp exposure window
+  assert.deepEqual(await paper.evaluate(el => [el.getAttribute('style'), el.querySelector('.garage-print-photo').getAttribute('style')]), sharpFrame);
   await resume.tap();
   assert.ok(await page.getByRole('button', { name: 'Lift the print' }).evaluate(el => el === document.activeElement));
   if (out) await page.screenshot({ path: join(out, 'garage-print-portrait.png') });

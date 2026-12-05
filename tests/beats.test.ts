@@ -11,6 +11,8 @@ import { deserialize, serialize } from '../src/core/save';
 import { NEIGHBOR_IDS, type GameState, type LocationId, type NeighborId, type Result } from '../src/core/types';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
+import { NEIGHBOR_ENTRANCES, neighborEntranceAt, neighborEntranceView } from '../src/render/neighbor-entrance';
+import { cameraView, project } from '../src/render/projection';
 import sprites from '../public/assets/manifest.json';
 import sounds from '../public/assets/audio/manifest.json';
 
@@ -261,5 +263,38 @@ describe('when an arrival is shown', () => {
     ['the night decided', { over: true }],
   ] as const)('not while he is %s: it waits', (_, change) => {
     expect(arrivalShowsNow({ ...at, ...change })).toBe(false);
+  });
+});
+
+describe('the staged arrivals', () => {
+  it.each(NEIGHBOR_IDS)('%s performs the gesture and ends at the live feet without changing the actor', boss => {
+    const actor = Object.freeze({ id: 8, x: 11.5, y: 18.5, fx: 0, fy: -1, travel: .17 });
+    const entry = { x: 10, y: 12 };
+    const take = NEIGHBOR_ENTRANCES[boss];
+    const approach = neighborEntranceAt(boss, actor, entry, 0, false);
+    expect(approach.actor.y).toBeGreaterThan(actor.y);
+    expect(approach.performance.walking).toBe(true);
+    const held = neighborEntranceAt(boss, actor, entry, take.approach + .68, false);
+    expect(held.actor).toMatchObject({ ...actor, action: 'idle' });
+    expect(held.performance.gesture?.kind).toBe(take.gesture);
+    const calm = neighborEntranceAt(boss, actor, entry, 0, true);
+    expect(calm.actor).toMatchObject(actor);
+    expect(calm.performance.walking).toBe(false);
+    expect(calm.performance.gesture).toBeUndefined();
+    expect(take.cues.every(cue => cue.sound in sounds)).toBe(true);
+  });
+
+  it('keeps the subject in frame on either side of the house', () => {
+    const rect = { x: 12, y: 54, w: 884, h: 497 };
+    const boots = { x: 11.5, y: 18.5 };
+    for (const sector of ['portail', 'arriere'] as const) {
+      const live = cameraView(sector, rect, 1.22);
+      const close = neighborEntranceView(live, boots, 92, 3, false);
+      const framed = project(close, boots.x, boots.y);
+      expect(framed.x).toBeCloseTo(rect.x + rect.w / 2);
+      expect(framed.y).toBeGreaterThan(rect.y + rect.h / 2);
+      expect(framed.y).toBeLessThan(rect.y + rect.h - 84);
+      expect(neighborEntranceView(live, boots, 92, 0, true)).toEqual(neighborEntranceView(live, boots, 92, 3, true));
+    }
   });
 });

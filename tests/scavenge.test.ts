@@ -4,12 +4,12 @@ import { createRng } from '../src/core/rng';
 import { catchBands, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
 import { probeCost, Rummage, RUMMAGE, type LoudCost, type RummageShape, type TakeResult } from '../src/core/rummage';
-import { circuitTiles, scaleWeights, spotRng, traceCircuit, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, scaleWeights, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { caseOpened } from '../src/core/crossbow';
 import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations';
 import { GATE_WINDOW, gateResult } from '../src/core/fairground';
-import { newGame, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game';
+import { loseDaylight, newGame, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game';
 import { deserialize, serialize } from '../src/core/save';
 import { scavengeEn } from '../src/i18n/scavenge-en';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
@@ -51,7 +51,7 @@ it('banks only one box when Hugo leaves the mower drawer early, including across
 
 describe('salvage circuits', () => {
   it('only powers pieces joined to the inlet and stops at a broken connection', () => {
-    const board: CircuitBoard = { side: 3, tiles: [3, 6, 3, 10, 10, 10, 5, 3, 6], inlet: 1, outlet: 1 };
+    const board: CircuitBoard = { side: 3, tiles: [3, 6, 3, 10, 10, 10, 5, 3, 6], inlet: 1, outlet: 1, par: 0 };
     expect(traceCircuit(board)).toEqual({ lit: new Set([3, 4, 5]), complete: true });
     board.tiles[4] = 5;
     expect(traceCircuit(board)).toEqual({ lit: new Set([3]), complete: false });
@@ -59,14 +59,14 @@ describe('salvage circuits', () => {
 
   it('follows a route that doubles back between terminals on different rows', () => {
     // Top-left in, down the left column, along the bottom, then back up into the middle-right outlet.
-    const board: CircuitBoard = { side: 3, tiles: [12, 3, 3, 5, 3, 6, 3, 10, 9], inlet: 0, outlet: 1 };
+    const board: CircuitBoard = { side: 3, tiles: [12, 3, 3, 5, 3, 6, 3, 10, 9], inlet: 0, outlet: 1, par: 0 };
     expect(traceCircuit(board)).toEqual({ lit: new Set([0, 3, 6, 7, 8, 5]), complete: true });
     board.tiles[5] = 3;
     expect(traceCircuit(board)).toEqual({ lit: new Set([0, 3, 6, 7, 8]), complete: false });
   });
 
   it('reaches the outlet column on a four-by-four board', () => {
-    const board: CircuitBoard = { side: 4, tiles: [5, 5, 5, 5, 10, 10, 10, 10, 5, 5, 5, 5, 5, 5, 5, 5], inlet: 1, outlet: 1 };
+    const board: CircuitBoard = { side: 4, tiles: [5, 5, 5, 5, 10, 10, 10, 10, 5, 5, 5, 5, 5, 5, 5, 5], inlet: 1, outlet: 1, par: 0 };
     expect(traceCircuit(board)).toEqual({ lit: new Set([4, 5, 6, 7]), complete: true });
     expect(traceCircuit({ ...board, outlet: 2 }).complete).toBe(false);
   });
@@ -95,6 +95,34 @@ describe('salvage circuits', () => {
     expect(routes.size).toBeGreaterThan(variety);
   });
 
+  it.each(PUZZLE_LEVELS)('counts the turns a board needs, and charges a minute for each one past them and one overshoot at level %i', level => {
+    const shape = PUZZLE_CURVE[level].circuit;
+    for (let seed = 0; seed < 300; seed++) {
+      const board = circuitTiles(createRng(seed), shape);
+      // Every piece turned up to four times: the cheapest way to a closed line can never cost more than par.
+      const cheapest = fewestTurns(board);
+      expect(cheapest).toBeGreaterThan(0);
+      expect(cheapest).toBeLessThanOrEqual(board.par);
+      expect(board.par).toBeLessThanOrEqual(3 * shape.side * shape.side);
+      const free = circuitFreeTurns(board);
+      expect(free).toBe(board.par + CIRCUIT_FUMBLE.spareTurns);
+      expect(circuitTurnMinutes(board, free)).toBe(0);
+      expect(circuitTurnMinutes(board, free + 1)).toBe(CIRCUIT_FUMBLE.minutesPerTurn);
+    }
+  });
+
+  it('takes fumbled minutes out of the daylight on the spot, and never out of the drive home', () => {
+    const visit = travelTo(newGame(7), 'hardware');
+    if (!visit.ok) throw new Error('The hardware store is reachable on day one');
+    const town = visit.value.state;
+    expect(loseDaylight(town, 6).hoursLeft).toBeCloseTo(town.hoursLeft - 0.1);
+    expect(loseDaylight(town, 0)).toBe(town);
+    const late = { ...town, hoursLeft: LOCATIONS.hardware.travelHours + 2 / 60 };
+    expect(loseDaylight(late, 5).hoursLeft).toBe(LOCATIONS.hardware.travelHours);
+    expect(loseDaylight(loseDaylight(late, 5), 5).hoursLeft).toBe(LOCATIONS.hardware.travelHours);
+    expect(loseDaylight(newGame(7), 5)).toEqual(newGame(7));
+  });
+
   it('deals a new board for a retry, but not for reopening the same attempt', () => {
     const visit = travelTo(newGame(7), 'hardware');
     if (!visit.ok) throw new Error('The hardware store is reachable on day one');
@@ -107,6 +135,44 @@ describe('salvage circuits', () => {
     expect(deal(attempt.value.failure)).not.toEqual(deal(town));
   });
 });
+
+/** Fewest single-piece turns that close a line on the board, over every line there is: a search, not the generator's count. */
+function fewestTurns(board: CircuitBoard): number {
+  const { side, tiles, inlet, outlet } = board;
+  const goal = outlet * side + side - 1;
+  const turnsTo = (cell: number, want: number): number => {
+    let tile = tiles[cell]!;
+    for (let n = 0; n < 4; n++) {
+      if (tile === want) return n;
+      tile = turnTile(tile);
+    }
+    return Infinity;
+  };
+  const neighbour = (cell: number, port: number): number | null => {
+    const row = Math.floor(cell / side), col = cell % side;
+    if (port === 1) return row > 0 ? cell - side : null;
+    if (port === 4) return row < side - 1 ? cell + side : null;
+    if (port === 2) return col < side - 1 ? cell + 1 : null;
+    return col > 0 ? cell - 1 : null;
+  };
+  const back = (port: number): number => ((port << 2) | (port >> 2)) & 15;
+  let best = Infinity;
+  const walk = (cell: number, entry: number, seen: Set<number>, cost: number): void => {
+    if (cost >= best) return;
+    for (const exit of [1, 2, 4, 8]) {
+      if (exit === entry) continue;
+      const here = cost + turnsTo(cell, entry | exit);
+      if (cell === goal && exit === 2) best = Math.min(best, here);
+      const next = neighbour(cell, exit);
+      if (next === null || seen.has(next)) continue;
+      seen.add(next);
+      walk(next, back(exit), seen, here);
+      seen.delete(next);
+    }
+  };
+  walk(inlet * side, 8, new Set([inlet * side]), 0);
+  return best;
+}
 
 /** First rotatable route from inlet to outlet, as the ordered cells it lights. */
 function solve({ side, tiles, inlet, outlet }: CircuitBoard): number[] {
@@ -388,8 +454,8 @@ describe('the puzzle difficulty curve', () => {
   it('deals the opening days exactly the boards they had before the curve', () => {
     // Recorded from the generators before they took a difficulty.
     const opening = PUZZLE_CURVE[0];
-    expect(circuitTiles(createRng(1), opening.circuit)).toEqual({ side: 3, tiles: [5, 9, 5, 6, 10, 10, 3, 3, 3], inlet: 1, outlet: 0 });
-    expect(circuitTiles(createRng(2), opening.circuit)).toEqual({ side: 3, tiles: [10, 3, 10, 3, 9, 10, 12, 5, 3], inlet: 2, outlet: 0 });
+    expect(circuitTiles(createRng(1), opening.circuit)).toMatchObject({ side: 3, tiles: [5, 9, 5, 6, 10, 10, 3, 3, 3], inlet: 1, outlet: 0 });
+    expect(circuitTiles(createRng(2), opening.circuit)).toMatchObject({ side: 3, tiles: [10, 3, 10, 3, 9, 10, 12, 5, 3], inlet: 2, outlet: 0 });
     expect(catchBands(createRng(1), opening.catchWidth)).toEqual([0.28, 0.59]);
     expect(new Padlock(createRng(1), opening.ringPace)).toMatchObject({ angles: [209, 65, 186], speeds: [94, -116, 142] });
     expect(scaleWeights(createRng(1), opening.scale)).toEqual({ weights: [5, 3, 7, 2, 8], target: 5 });

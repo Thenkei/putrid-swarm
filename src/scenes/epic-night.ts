@@ -1,8 +1,11 @@
 import type { MoonCamera } from '../render/moon-yard';
-import { porchContact, porchFlame, type PorchBurst } from '../render/porch-flame';
-import { paintedRoom, type Detail } from './painted-room';
+import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchContact, porchFlame, type PorchBurst } from '../render/porch-flame';
+import { calmMotion, drawRetune, MONITOR_RETUNE_SECONDS } from '../render/lighting';
+import { THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
+import { windAt } from '../render/wind';
+import { lightRoomWindow, paintedRoom, type Detail } from './painted-room';
 import { stoveReturn } from './stove-return';
-import { kitchenBolts } from './kitchen-bolts';
+import { kitchenBolts, watchKitchenDoor } from './kitchen-bolts';
 import darkroomPlate from '../assets/darkroom-paper.webp';
 import kitchenPlate from '../assets/epic-kitchen.webp';
 import mopedReadyPlate from '../assets/epic-moped-ready.webp';
@@ -15,7 +18,8 @@ import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { BARRICADE } from '../core/data/devices';
 import { escortFeed } from './garden-escort';
-import { warmGardenArt } from '../render/garden-scenery';
+import { gardenAftermath, gardenShutter, warmGardenArt } from '../render/garden-scenery';
+import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
 import { ejectVhs, warmVhsRoom } from './vhs-ejection';
 import { rememberEnding } from '../engine/progress';
@@ -67,7 +71,7 @@ export class EpicNight {
   }
 
   constructor(private app: App, private sim: NightSim, private desk: HTMLElement,
-    private paintYard: (canvas: HTMLCanvasElement, sector: SectorId, burst?: PorchBurst) => { id: number; x: number; y: number }[] | undefined,
+    private paintYard: (canvas: HTMLCanvasElement, sector: SectorId, bursts?: readonly PorchBurst[]) => { id: number; x: number; y: number }[] | undefined,
     private tuneCamera: (sector: SectorId) => void, private pause: () => void, private readonly moonCamera: MoonCamera) {
     this.lane = this.flag('lane') % 4;
     if (this.flag('moped') && !this.flag('spent')) {
@@ -253,6 +257,7 @@ export class EpicNight {
     });
     this.field.append(room.host);
     this.actions.prepend(room.back);
+    return room.image;
   }
 
   private garage() {
@@ -304,6 +309,7 @@ export class EpicNight {
     // Leave any bark from the yard behind when we lean in to listen to the receiver.
     hush();
     const watch = relayWatch(this.app.state!);
+    let preview: { canvas: HTMLCanvasElement; at: number } | null = null;
     const clue = el('span', { class: 'relay-clue' });
     clue.setAttribute('role', 'status');
     const leave = () => {
@@ -337,11 +343,14 @@ export class EpicNight {
       feed.height = 420;
       const review = button(S().sector[target] + ' · ' + L('Voir la caméra', 'View camera'), () => {
         if (feed.isConnected) {
+          preview = null;
           this.field.replaceChildren(rack);
           review.textContent = S().sector[target] + ' · ' + L('Voir la caméra', 'View camera');
         } else {
           this.paintYard(feed, target);
           this.field.replaceChildren(feed);
+          if (!calmMotion()) preview = { canvas: feed, at: this.elapsed };
+          audio.play('camera', .28);
           review.textContent = L('Revoir le relais', 'Inspect the relay');
         }
       });
@@ -360,7 +369,16 @@ export class EpicNight {
       seed: this.app.state!.seed, neighbour: watch.back, child: watch.gate, explain, answers: relayAnswers(watch),
       observe: id => discover(this.app, id), engage, answered,
     });
-    this.clock = receiver.tick;
+    this.clock = dt => {
+      receiver.tick(dt);
+      if (!preview?.canvas.isConnected) return;
+      const { canvas, at } = preview;
+      const age = this.elapsed - at;
+      this.paintYard(canvas, target);
+      const ctx = canvas.getContext('2d');
+      if (ctx) drawRetune(ctx, { x: 0, y: 0, w: canvas.width, h: canvas.height }, age);
+      if (age >= MONITOR_RETUNE_SECONDS) preview = null;
+    };
   }
 
   private kitchen() {
@@ -378,19 +396,18 @@ export class EpicNight {
       yard.width = 896;
       yard.height = 420;
       yard.tabIndex = 0;
-      let aim = 448, hitCount = 0, firedAim = 448;
-      let contacts: { x: number; y: number }[] = [];
-      let firedSector: SectorId | null = null;
+      let aim = 448, hitCount = 0;
+      const recent: (Omit<PorchBurst, 'age'> & { readonly at: number; readonly sector: SectorId })[] = [];
       const fire = () => {
         if (fuel <= 0 || this.elapsed < flameUntil) return;
         const seen = this.paintYard(yard, facing) ?? [];
-        const caught = seen.filter(p => porchContact(aim, p));
-        contacts = caught;
-        hitCount = this.sim.epicStrike(facing, 'flame', new Set(caught.map(p => p.id)));
+        const contacts = seen.filter(p => porchContact(aim, p));
+        hitCount = this.sim.epicStrike(facing, 'flame', new Set(contacts.map(p => p.id)));
         audio.play('epic_flare');
-        firedAim = aim;
-        firedSector = facing;
-        flameUntil = this.elapsed + 0.45;
+        const sill = THRESHOLDS[facing];
+        const wind = windAt(this.sim.time, sill.gx, sill.gy, .56, VISIBLE_DOORS[0].includes(facing) ? 0 : 1);
+        recent.push({ at: this.elapsed, sector: facing, aim, contacts, wind });
+        flameUntil = this.elapsed + PORCH_BURST_SECONDS;
         fuel--;
       };
       const burners = SECTOR_IDS.map(s => button(S().sector[s], () => { facing = s; yard.focus(); }));
@@ -421,10 +438,11 @@ export class EpicNight {
       this.outside = true;
       this.clock = () => {
         if ((fuel === 0 || this.elapsed >= 18 || this.sim.waveIndex > startWave) && this.elapsed >= flameUntil) { headBack(); return; }
-        const age = facing === firedSector ? this.elapsed - flameUntil + .45 : -1;
-        this.paintYard(yard, facing, age >= 0 && age < 1.05 ? { age, aim: firedAim, contacts } : undefined);
+        while (recent.length && this.elapsed - recent[0]!.at >= PORCH_RESIDUE_SECONDS) recent.shift();
+        const bursts = recent.filter(burst => burst.sector === facing).map(({ at, aim, contacts, wind }) => ({ age: this.elapsed - at, aim, contacts, wind }));
+        this.paintYard(yard, facing, bursts);
         const ctx = yard.getContext('2d');
-        if (ctx) porchFlame(ctx, aim, firedAim, age, contacts);
+        if (ctx) porchFlame(ctx, aim, bursts, recent.length ? this.elapsed - recent.at(-1)!.at : Infinity);
         this.note.textContent = hints + ' · ' + S().sector[facing] + ' · ' + fuel + '/8 · ' + hitCount + L(' touchés', ' hit');
         burners.forEach((b, i) => {
           const s = SECTOR_IDS[i]!;
@@ -451,10 +469,11 @@ export class EpicNight {
     this.page(title, L('Les corps masquent la caméra de la porte d’entrée. La poignée tourne.', 'Bodies block the front-door feed. The handle turns.'),
       ...(reserved ? [button(L('Sortir avec la gazinière 🔥', 'Take the stove outside 🔥'), outside)] : []),
       button(L('Tirer les verrous', 'Slide the bolts'), bolt), button(L('Reprendre la veille', 'Back to the desk'), this.close));
-    this.inspectPainting(kitchenPlate, 1280 / 540, [
+    const kitchen = this.inspectPainting(kitchenPlate, 1280 / 540, [
       { finding: 'latch', x: 89.5, y: 47, label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
       { finding: this.flag('stove') ? 'stoveOut' : 'hob', x: 14, y: 53, label: L('Regarder la gazinière', 'Look at the stove'), read: this.flag('stove') ? L('Le perron est juste derrière la porte. Huit flambées devront suffire.', 'The porch is just beyond the door. Eight bursts will have to do.') : L('La vieille reste à sa place. Le couvercle tressaute à chaque coup.', 'The old stove is staying put. Its lid jumps at every knock.') }
     ]);
+    this.clock = watchKitchenDoor(kitchen);
   }
 
   private keys(blackened: boolean) {
@@ -501,14 +520,9 @@ export class EpicNight {
 
   private ejectUnplayed() {
     const knock = this.knockAtDoor();
-    // With nobody at the door, an unplayed tape has nothing more to show.
-    if (!knock) {
-      audio.play('vhs_eject');
-      this.close();
-      return;
-    }
     this.page(L('NUIT IV · Édition vidéo', 'NIGHT IV · Video edition'), '');
-    this.clock = ejectVhs(this.field, this.note, null, false, false, oneArmed(this.app.state), null, knock);
+    this.clock = ejectVhs(this.field, this.note, null, false, false, oneArmed(this.app.state), null, knock,
+      knock ? undefined : this.close);
   }
 
   private arcade() {
@@ -541,6 +555,7 @@ export class EpicNight {
     this.clock = moonWatch(this.field, this.note, this.actions, this.app, this.moonCamera, {
       age: () => this.sim.moonAge ?? 0,
       cub: () => this.sim.moonCub,
+      cubAt: age => this.sim.sampleMoonCub(age),
       setLive: live => { this.outside = live; },
       caughtAtDoor: () => {
         firstTime = rememberEnding('moon.outside');
@@ -566,7 +581,8 @@ export class EpicNight {
     });
   }
 
-  private windows() {
+  /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
+  private windows(briefed = false) {
     warmGardenArt();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
     this.field.style.backgroundImage = 'url("' + neighbourPlate + '")';
@@ -574,10 +590,28 @@ export class EpicNight {
     const method = lamp
       ? L('La veste blanche lève le nez vers ta lampe. Il attend au portillon.', 'The white jacket looks up at your lamp and waits by the wicket.')
       : L('Le rideau bouge. En bas, un homme en veste blanche s’arrête, la main sur le loquet.', 'The curtain stirs. Below, a man in a white jacket stops with his hand on the latch.');
+    const told = (path: string) => textAt(S(), path) ?? '';
+    // A night played again, or the shutter left open after all, goes straight to the choice.
+    const steps = briefed ? [] : beatSteps(this.app.state!, 'garden');
+    if (steps.length) {
+      this.app.state = withBeatSeen(this.app.state!, 'garden');
+      const turn = (index: number) => {
+        const step = steps[index];
+        if (!step) { this.windows(true); return; }
+        const words = [index === 0 ? method : '', told(step.text ?? ''), ...(step.more ?? []).map(more => told(more.text))].filter(Boolean).join(' ');
+        this.page(title, words, button(S().beat.next, () => turn(index + 1)));
+        const view = this.inspectPainting(neighbourPlate, 1280 / 540, []);
+        lightRoomWindow(view, lamp);
+        // The first page is his: the painting is held on the white jacket at the wicket.
+        if (index === 0) Object.assign(view.parentElement!.style, { transformOrigin: '53% 66%', transform: 'scale(1.7)' });
+      };
+      turn(0);
+      return;
+    }
     const play = () => {
       const signal = el('button', { class: 'btn' });
       this.page(title, '', signal);
-      this.clock = escortFeed(this.field, this.note, signal, lamp, this.app.state!.seed, id => discover(this.app, id), (home) => {
+      this.clock = escortFeed(this.field, this.note, signal, lamp, this.app.state!.seed, id => discover(this.app, id), (home, canvas) => {
         if (home) {
           this.mark('neighbor');
           say('vo_epic_neighbor', { interrupt: true });
@@ -588,21 +622,32 @@ export class EpicNight {
         this.page(title, home
           ? L('La cuisine d’en face s’allume. Derrière la vitre, le voisin lève sa lampe pour te répondre.', 'The kitchen across the street lights up. Your neighbour raises his lamp to answer you.')
           : L('Ils l’ont entendu une deuxième fois. Il rebrousse chemin jusqu’à l’abri. Sa fenêtre reste noire.', 'They heard him a second time. He doubles back to shelter. His window stays dark.'));
+        this.field.append(canvas);
+        this.clock = gardenAftermath(canvas, home, true);
       });
     };
     const shutter = () => this.page(title, L('Sa main reste sur le loquet. Si tu fermes, il n’aura plus personne pour le guider ce soir.', 'His hand is still on the latch. Close up and he will have no one to guide him tonight.'),
-      button(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows()),
+      button(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows(true)),
       button(L('Fermer pour la nuit', 'Shut it for the night'), () => {
         // The refusal is kept with its night so the next dawn can show what he left behind.
         this.mark('gardenNight', GARDEN_NIGHT);
         this.mark('gardenShut');
         this.app.save();
-        this.close();
+        audio.play('shutter_close', .7);
+        // Refusing has its own last picture: his shutter coming to on the man at the wicket.
+        this.page(title, L('Tu tires le volet. Par la fente, la veste blanche reste un moment au portillon.', 'You pull the shutter to. Through the gap, the white jacket stays a while at the wicket.'));
+        const view = el('canvas', { class: 'garden-feed' });
+        view.width = 900;
+        view.height = 390;
+        this.field.append(view);
+        this.clock = gardenShutter(view);
       }));
-    this.page(title, method, button(L('Prendre le relais', 'Take the watch'), play), button(L('Fermer le volet', 'Close the shutter'), shutter));
-    this.inspectPainting(neighbourPlate, 1280 / 540, [
+    this.page(title, told(lamp ? 'beat.garden.lamp' : 'beat.garden.curtain') + ' ' + told('beat.garden.cost'),
+      button(L('Lui faire signe', 'Signal him'), play), button(L('Fermer le volet', 'Close the shutter'), shutter));
+    const window = this.inspectPainting(neighbourPlate, 1280 / 540, [
       { finding: 'coat', x: 53, y: 63, label:L('Observer la veste blanche', 'Watch the white jacket'), read:L('Il attend qu’on lui fasse signe. Quand une silhouette passe devant lui, il baisse la tête derrière la haie.', 'He waits for a sign. When a figure crosses ahead of him he ducks behind the hedge.') },
       { finding: lamp ? 'litSignal' : 'curtain', x: 9, y: 51, label:L('Regarder le reflet', 'Inspect the reflection'), read:lamp ? L('L’ampoule se reflète sur le loquet. Il voit ta main dès qu’elle passe devant la lampe. Tu la tiens basse, derrière le rideau : un éclat pour lui, rien pour la rue.', 'The bulb shines on the latch. He sees your hand as soon as it crosses the lamp. You hold it low, behind the curtain: a glint for him, nothing for the street.') : L('Le rideau fait une ombre jusque sur le sentier. Il lui faut un instant pour lever les yeux.', 'The curtain casts a shadow all the way to the path. It takes him a moment to look up.') }
     ]);
+    lightRoomWindow(window, lamp);
   }
 }

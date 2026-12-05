@@ -136,7 +136,7 @@ export function resourceChip(id: ResourceId, amount: number | string, extraClass
     icon.src = url;
     icon.alt = S().res[id];
   }
-  return el('span', { class: `res ${extraClass}`.trim(), title: S().res[id] }, [icon, String(amount)]);
+  return el('span', { class: `res ${extraClass}`.trim(), title: S().res[id], data: { resource: id, amount: String(amount) } }, [icon, String(amount)]);
 }
 
 /** A cost line; resources the inventory cannot cover are marked. */
@@ -163,7 +163,7 @@ export function shellChip(amount: number | string, extraClass = ''): HTMLElement
   const icon = new Image();
   icon.src = SHELL_ICON;
   icon.alt = S().shells.name;
-  return el('span', { class: `res shells ${extraClass}`.trim(), title: S().shells.name }, [icon, String(amount)]);
+  return el('span', { class: `res shells ${extraClass}`.trim(), title: S().shells.name, data: { resource: 'shells', amount: String(amount) } }, [icon, String(amount)]);
 }
 
 /** The stock as chips; with `shells`, the shotgun's count closes the row. */

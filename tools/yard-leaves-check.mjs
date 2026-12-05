@@ -20,7 +20,7 @@ try {
     const drawImage = ctx.drawImage.bind(ctx), fill = ctx.fill.bind(ctx);
     const colours = new Set(['#d98a2b', '#c9561f', '#e0b23a', '#a8662a', '#8f3b1c']);
     const flowers = sprite('dawn_wildlife');
-    let tree, leafBatch, flowerMirror, oakDrawn;
+    let tree, leafBatch, flowerMirror, oakDrawn, facing;
     ctx.drawImage = (image, ...args) => {
       if (image === tree.img || image === paintingImage(tree)) oakDrawn = true;
       if (image === flowers.img && args[1] === flowers.h * 3 / 4) flowerMirror = ctx.getTransform().a < 0;
@@ -31,14 +31,15 @@ try {
         // Colour, opacity and signed orientation distinguish leaves at the same instant.
         // Depth is deliberately absent, so a draw-order change cannot change the pairing.
         const m = ctx.getTransform();
-        const id = [ctx.fillStyle, ctx.globalAlpha, m.a.toFixed(5)].join('/');
+        const sign = facing ? -1 : 1;
+        const id = [ctx.fillStyle, ctx.globalAlpha, (sign * m.a).toFixed(5), (sign * m.b).toFixed(5)].join('/');
         leafBatch.set(id, { x: m.e, y: m.f, afterOak: oakDrawn });
       }
       fill(...args);
     };
     const frame = { night: false, carPresent: true, houseHpRatio: 1, devices: [], enemies: [], particles: [], decals: [],
       barricades: Object.fromEntries(['portail', 'grange', 'arriere', 'verger'].map(s => [s, { hp: 100, level: 0 }])) };
-    const counts = { behind: 0, ahead: 0 };
+    const counts = { behind: 0, ahead: 0, grounded: 0 };
     const errors = [];
     for (const zoom of [.8, 1.45]) {
       for (const time of [2.13, 9.42, 27.67, 51.8]) {
@@ -46,6 +47,7 @@ try {
         for (const rot of [0, 1]) {
           const view = { rot, zoom, cx: oak.x + .5, cy: oak.y + .5, x: 0, y: 0, w: canvas.width, h: canvas.height };
           tree = sprite(propSpriteKey('oak', rot));
+          facing = rot;
           oakDrawn = false;
           flowerMirror = undefined;
           leafBatch = new Map();
@@ -60,6 +62,12 @@ try {
         for (const [id, front] of pair[0]) {
           const rear = pair[1].get(id);
           if (!rear || Math.abs(front.x + rear.x - canvas.width) > .1) continue;
+          const height = (canvas.height - front.y - rear.y) / (2 * zoom);
+          if (Math.abs(height) < .001) {
+            counts.grounded++;
+            if (front.afterOak || rear.afterOak) errors.push({ time, height });
+            continue;
+          }
           // The vertical fall distance cancels between views. The remaining displacement
           // gives the ground depth relative to the oak, which stands at the camera centre.
           const depth = (front.y - rear.y) / (TH * zoom);
@@ -73,6 +81,7 @@ try {
     return { ...counts, errors };
   });
   assert.ok(result.behind > 5 && result.ahead > 5, 'Sample leaves on both sides of the oak');
+  assert.ok(result.grounded > 10, 'Sample settled leaves under both views');
   assert.deepEqual(result.errors, []);
   const canopyChecks = await page.evaluate(async () => {
     const { drawForest, projectStand } = await import('/src/render/forest.ts');

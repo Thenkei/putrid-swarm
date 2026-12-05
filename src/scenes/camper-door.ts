@@ -7,6 +7,8 @@ import './camper-door.css';
 
 type DoorPose = 'holding' | 'bracing' | 'watching' | 'stepping' | 'inside' | 'empty';
 const CEL: Record<DoorPose, number> = { holding: 0, bracing: 1, watching: 0, stepping: 1, inside: 2, empty: 3 };
+const WIDTH = 420, HEIGHT = 280;
+const IMPACT_SECONDS = .42;
 
 /** The exterior and the interior insert share one impact clock, even when the feed is a thumbnail. */
 function camperDoorPose(held: boolean, intact: boolean, hitAge: number, turnAge: number): DoorPose | null {
@@ -40,8 +42,8 @@ export class CamperDoorFeed {
   constructor() {
     this.painting.src = doorUrl;
     this.broken.src = sillUrl;
-    this.canvas.width = 420;
-    this.canvas.height = 280;
+    this.canvas.width = WIDTH;
+    this.canvas.height = HEIGHT;
     this.monitor.setAttribute('role', 'img');
   }
 
@@ -65,23 +67,57 @@ export class CamperDoorFeed {
     }
     const art = intact ? this.painting : this.broken;
     if (!this.ctx || !art.complete || !art.naturalWidth) return;
-    // A short camera tremor originates at real contact. In steady motion mode the four poses carry it alone.
-    const age = pose === 'inside' ? turnAge : pose === 'bracing' ? hitAge : Infinity;
+    const age = pose === 'inside' ? turnAge : pose === 'bracing' || pose === 'stepping' ? hitAge : Infinity;
     const still = calmMotion();
-    const kick = age < .32 && !still ? Math.round(Math.sin(age * 47) * (1 - age / .32) * 3) : 0;
+    const impact = age < IMPACT_SECONDS && !still ? Math.floor(age * 30) : -1;
     const mix = this.previous && !still ? Math.min(1, Math.round((time - this.changedAt) * 30) / (pose === 'empty' ? 6 : 3)) : 1;
-    const frame = door + pose + kick + '/' + mix;
+    const frame = door + pose + impact + '/' + mix;
     if (frame === this.lastFrame) return;
     this.lastFrame = frame;
-    if (this.previous && mix < 1) this.draw(art, this.ctx, this.previous, 0);
+    if (this.previous && mix < 1) this.draw(art, this.ctx, this.previous, intact, -1);
     this.ctx.globalAlpha = mix;
-    this.draw(art, this.ctx, pose, kick);
+    this.draw(art, this.ctx, pose, intact, impact);
     this.ctx.globalAlpha = 1;
   }
 
-  private draw(art: HTMLImageElement, ctx: CanvasRenderingContext2D, pose: DoorPose, kick: number) {
+  private draw(art: HTMLImageElement, ctx: CanvasRenderingContext2D, pose: DoorPose, intact: boolean, impact: number) {
     const col = CEL[pose] % 2, row = Math.floor(CEL[pose] / 2);
     const width = art.naturalWidth / 2, height = art.naturalHeight / 2;
-    ctx.drawImage(art, col * width + 4 + kick, row * height + 3, width - 8, height - 6, 0, 0, this.canvas.width, this.canvas.height);
+    ctx.drawImage(art, col * width + 4, row * height + 3, width - 8, height - 6, 0, 0, WIDTH, HEIGHT);
+    if (impact < 0) return;
+    const age = impact / 30;
+    const fade = 1 - age / IMPACT_SECONDS;
+    if (intact) {
+      // The boards yield at the bolt. The jamb, the Camper and the far wall stay registered.
+      const kick = Math.round(Math.cos(age * 36) * fade ** 2 * (pose === 'inside' ? -5 : 4));
+      if (kick) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(326, 46);
+        ctx.lineTo(396, 31);
+        ctx.lineTo(397, 264);
+        ctx.lineTo(320, 260);
+        ctx.closePath();
+        ctx.clip();
+        ctx.drawImage(art, col * width + 4, row * height + 3, width - 8, height - 6, kick, 0, WIDTH, HEIGHT);
+        ctx.restore();
+      }
+      // The slit of outdoor light tightens and opens again as the plank settles.
+      ctx.fillStyle = `rgba(131, 171, 197, ${.55 * fade ** 2})`;
+      ctx.beginPath();
+      ctx.moveTo(285, 246);
+      ctx.lineTo(391, 262);
+      ctx.lineTo(391, 265 + 2 * fade);
+      ctx.lineTo(302, 251);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // On the broken feed the same impulse shows only in dust at the open sill.
+    for (let i = 0; i < 7; i++) {
+      const x = 324 + i * 10 + age * (i % 3 - 1) * 35;
+      const y = 247 + i % 4 * 3 - age * (42 + i * 11) + 52 * age ** 2;
+      ctx.fillStyle = `rgba(${intact ? '213, 168, 109' : '155, 175, 179'}, ${.53 * fade})`;
+      ctx.fillRect(Math.round(x), Math.round(y), i % 2 ? 3 : 2, 2);
+    }
   }
 }

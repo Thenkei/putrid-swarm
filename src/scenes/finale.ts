@@ -451,7 +451,7 @@ export class FinaleScene implements Scene {
       case 'devoured':
       case 'swarm':
         this.left = true;
-        goEnd(this.app, this.ending);
+        goEnd(this.app, { ...this.ending, ...(this.stage === 'swarm' && this.stageTime >= SECONDS.swarm && { swarmTime: this.stageTime }) });
         break;
     }
   }
@@ -517,7 +517,7 @@ export class FinaleScene implements Scene {
       return key;
     });
     this.spaceEl = el('kbd', { class: 'space', text: s.finale.space });
-    this.countEl = el('b', { text: '0' });
+    this.countEl = el('b', { text: String(this.tally) });
     this.comboEl = el('div', { class: 'jam-combo' });
     this.hintEl = el('div', { class: 'jam-hint' }, [
       el('span', { class: 'jam-key-hint', text: fmt(s.finale.hint, { keys: labels.slice(0, this.chordCount).join(' '), space: s.finale.space }) }),
@@ -1087,12 +1087,17 @@ export class FinaleScene implements Scene {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     ctx.save();
-    if (this.pausedAt === null) ctx.translate((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
+    const still = calmMotion();
+    if (!still && this.shake > 0) {
+      const x = .68 * Math.sin(this.time * 38) + .28 * Math.sin(this.time * 57);
+      const y = .57 * Math.sin(this.time * 47 + .5);
+      ctx.translate(x * this.shake, y * this.shake);
+    }
     const t = this.stageTime;
     // Leaving the desk (or the garden at dawn) and landing on the next picture is one turn of the head, not a cut.
     const out = this.stage === 'fall' || this.stage === 'dawn' ? clamp01((t - (SECONDS[this.stage] - WHIP)) / WHIP) : 0;
     const into = this.stage === 'devoured' || this.stage === 'shed' ? 1 - clamp01(t / WHIP) : 0;
-    const whip = out > 0 ? -out * out * STAGE_W : into * into * STAGE_W;
+    const whip = still ? 0 : out > 0 ? -out * out * STAGE_W : into * into * STAGE_W;
     const smeared = (draw: () => void): void => {
       if (whip === 0) {
         draw();
@@ -1110,7 +1115,7 @@ export class FinaleScene implements Scene {
     switch (this.stage) {
       case 'dawn': {
         // The same garden twice: empty, then — without a cut — full.
-        const zoom = 1.02 + t * 0.008;
+        const zoom = still ? 1.02 : 1.02 + t * 0.008;
         const full = clamp01((t - DAWN.reveal) / DAWN.dissolve);
         const there = full * full * (3 - 2 * full);
         smeared(() => {
@@ -1124,20 +1129,21 @@ export class FinaleScene implements Scene {
         break;
       }
       case 'fall':
-        smeared(() => drawPlate(ctx, 'plate_control_room', { zoom: 1.06 + t * 0.02, focusY: 0.42, oneArmed: this.oneArmed }));
+        smeared(() => drawPlate(ctx, 'plate_control_room', { zoom: still ? 1.06 : 1.06 + t * 0.02, focusY: 0.42, oneArmed: this.oneArmed }));
         this.atmo.drawFront(ctx);
         break;
       case 'devoured': {
         // Turned round in the chair, and they are already at arm's length.
-        smeared(() => drawPlate(ctx, this.deskPlate, { zoom: 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
+        smeared(() => drawPlate(ctx, this.deskPlate, { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
         this.atmo.drawFront(ctx);
         for (const grab of this.grabs) {
           const since = t - grab.at;
           if (since <= 0) continue;
-          // In fast, then closer and closer.
-          const reach = 1 - Math.pow(1 - clamp01(since / 0.32), 3);
-          const closing = Math.min(1, since / 3);
-          drawArm(ctx, sprite(grab.key), { x: lerp(grab.tip.x, CENTRE.x, closing * 0.5) + Math.sin(this.time * 31 + grab.at * 9) * 4, y: lerp(grab.tip.y, CENTRE.y, closing * 0.4) }, { height: 720 + closing * 520, lean: grab.lean, reach, travel: 900 });
+          // In fast, then closer and closer, with a held gesture in reduced motion.
+          const reach = still ? 1 : 1 - Math.pow(1 - clamp01(since / 0.32), 3);
+          const closing = still ? .46 : Math.min(1, since / 3);
+          const tremor = still ? 0 : Math.sin(this.time * 31 + grab.at * 9) * 4;
+          drawArm(ctx, sprite(grab.key), { x: lerp(grab.tip.x, CENTRE.x, closing * 0.5) + tremor, y: lerp(grab.tip.y, CENTRE.y, closing * 0.4) }, { height: 720 + closing * 520, lean: grab.lean, reach, travel: 900 });
         }
         break;
       }
@@ -1148,15 +1154,16 @@ export class FinaleScene implements Scene {
       case 'shed': {
         const start = this.carriesLetter ? 1 : clamp01((t - 3.5) / 0.6);
         smeared(() => {
-          const plate = drawPlate(ctx, 'plate_finale_shed', { zoom: 1.2 - Math.min(1, t / 5) * 0.16, focusX: 0.55, focusY: 0.55 });
+          const zoom = still ? 1.04 : 1.2 - Math.min(1, t / 5) * 0.16;
+          const plate = drawPlate(ctx, 'plate_finale_shed', { zoom, focusX: 0.55, focusY: 0.55 });
           if (plate && this.helped.includes('neighbour')) drawWatchingWindow(ctx, plate);
         });
         this.daybreak(ctx, 0.6);
         // The headlights come up with the engine.
-        if (start > 0) this.veil(ctx, '#ffdf9a', start * (0.1 + Math.sin(this.time * 38) * 0.03));
+        if (start > 0) this.veil(ctx, '#ffdf9a', start * (still ? .1 : .1 + Math.sin(this.time * 38) * .03));
         this.atmo.drawFront(ctx);
         // The two doors, thrown open from the middle.
-        const open = 1 - Math.pow(1 - clamp01((t - 0.15) / 0.55), 3);
+        const open = still ? Number(t >= .34) : 1 - Math.pow(1 - clamp01((t - 0.15) / 0.55), 3);
         if (!this.carriesLetter && open < 1) {
           ctx.fillStyle = '#060403';
           ctx.fillRect(0, 0, CENTRE.x * (1 - open), STAGE_H);
@@ -1171,12 +1178,12 @@ export class FinaleScene implements Scene {
         this.drawJam(ctx);
         break;
       case 'swarm':
-        drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(t), focusY: 0.5, oneArmed: this.oneArmed });
-        this.atmo.drawFront(ctx);
+        drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(still ? SECONDS.swarm : t), focusY: 0.5, oneArmed: this.oneArmed });
+        if (!still) this.atmo.drawFront(ctx, 0, clamp01((SECONDS.swarm - t) / .85));
         break;
     }
     ctx.restore();
-    this.veil(ctx, '#000', this.flicker * 0.5);
+    if (!still) this.veil(ctx, '#000', this.flicker * 0.5);
 
     this.veil(ctx, '#7a0d06', this.red * 0.55);
     if (this.stage === 'devoured') {

@@ -21,6 +21,9 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt } from '../engine/i18n';
+import { calmMotion } from '../render/lighting';
+import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
+import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
 import { endingsTally } from '../engine/progress';
 import { drawPlate, oneArmed } from './common';
@@ -34,17 +37,18 @@ export interface EndOptions {
   /** This ending had never been seen in this browser. */
   readonly firstTime?: boolean;
   readonly playLiftCollapse?: boolean;
+  /** The montage has reached its last frame, which the recap can share without a fade through black. */
+  readonly swarmTime?: number;
 }
 
 /** The swarm picture fades in from where the last scene left it: this many seconds into it. */
 const SWARM_SECONDS = 9;
-const LIFT_DROP = 0.85;
-const LIFT_IMPACT = 1.18;
-const LIFT_RECAP = 2.8;
 
 export class EndScene implements Scene {
   private time = 0;
-  private left = false;
+  private recapAt = 0;
+  private skip: HTMLButtonElement | null = null;
+  private stamped = false;
   private collapse = false;
   private recap!: HTMLElement;
   /** Null when the orchard ended the run. */
@@ -134,24 +138,28 @@ export class EndScene implements Scene {
         ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
         : this.fallenText(state, night);
     const endings = endingsTally();
-    this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !calmMotion();
+    this.recapAt = this.collapse ? LIFT_RECAP : 0;
+    const heading = el('h1', { text: title });
+    heading.tabIndex = -1;
     this.recap = el('div', { class: `center-col end ${fate === 'lift' ? 'lift-ending' : this.kind ?? 'fate'}` }, [
-      this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
-      el('h1', { text: title }),
-      el('p', { text }),
-      this.songCard(),
-      this.radioLine(state),
-      el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
-      el('div', { class: 'row' }, buttons),
+      el('div', { class: 'end-details' }, [
+        this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
+        heading,
+        el('p', { class: 'end-story', text }),
+        this.songCard(),
+        this.radioLine(state),
+        el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
+      ]),
+      el('div', { class: 'row end-actions' }, buttons),
       el('p', { class: 'end-seen', text: fmt(s.end.seen, { n: endings.seen, total: endings.total }) }),
     ]);
     this.recap.hidden = this.collapse;
     this.app.ui.append(this.recap);
-    if (this.options.song?.record.beaten) window.setTimeout(() => !this.left && audio.play('blast'), 900);
-  }
-
-  exit(): void {
-    this.left = true;
+    if (this.collapse) {
+      this.skip = el('button', { class: 'btn ending-skip', text: s.end.recap, onClick: () => this.showRecap() });
+      this.app.ui.append(this.skip);
+    }
   }
 
   /** A fallen house: the sentence of that night's neighbour or the plain one, then the tarp nobody has lifted. */
@@ -199,22 +207,41 @@ export class EndScene implements Scene {
     const previous = this.time;
     this.time += dt;
     if (this.collapse) {
-      if (previous < LIFT_IMPACT && this.time >= LIFT_IMPACT) audio.play('thud');
-      if (this.time >= LIFT_RECAP) {
-        this.collapse = false;
-        this.recap.hidden = false;
+      if (calmMotion()) this.showRecap();
+      else {
+        if (previous < LIFT_FALL - .14 && this.time >= LIFT_FALL - .14) audio.play('tin', .46);
+        if (previous < LIFT_IMPACT && this.time >= LIFT_IMPACT) audio.play('thud');
+        if (this.time >= LIFT_RECAP) this.showRecap();
       }
     }
+    if (!this.stamped && this.options.song?.record.beaten && this.time >= this.recapAt + .90) {
+      this.stamped = true;
+      audio.play('blast');
+    }
+  }
+
+  private showRecap(): void {
+    const focused = document.activeElement === this.skip;
+    this.skip?.remove();
+    this.skip = null;
+    this.collapse = false;
+    this.recapAt = this.time;
+    this.recap.hidden = false;
+    if (focused) this.recap.querySelector('h1')?.focus({ preventScroll: true });
+  }
+
+  onKeyDown(code: string, event: KeyboardEvent): void {
+    if (!this.collapse || !['Space', 'Enter', 'Escape'].includes(code)) return;
+    event.preventDefault();
+    this.showRecap();
   }
 
   render(ctx: CanvasRenderingContext2D): void {
     const state = this.app.state;
+    const still = calmMotion();
+    const settle = still ? 0 : smoothstep(0, 1.6, this.time);
     if (state?.fate === 'lift') {
-      if (this.collapse && this.time < LIFT_DROP) drawPlate(ctx, 'plate_lift_raised');
-      else if (this.collapse && this.time < LIFT_IMPACT) {
-        // Punch in on the falling car for a run where the survivor has already lost an arm.
-        drawPlate(ctx, 'plate_lift_fall', oneArmed(state) ? { zoom: 1.8, focusX: 1, focusY: 0 } : {});
-      } else drawPlate(ctx, 'plate_lift_end');
+      drawLiftEnding(ctx, this.time, oneArmed(state), !this.collapse || still);
       return;
     }
     if (state?.fate === 'outside' || state?.fate === 'werewolves') {
@@ -222,19 +249,23 @@ export class EndScene implements Scene {
       return;
     }
     if (state?.fate) {
-      drawPlate(ctx, chapterEndPlate(chapterOfFate(state.fate)), { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+      drawPlate(ctx, chapterEndPlate(chapterOfFate(state.fate)), { zoom: 1.02 + settle * .012, focusY: 0.45 });
       return;
     }
     if (this.kind === 'desk' || this.kind === null) {
       // The garden of the night it fell on: her lectern only once she has come, his mower only if he was stopped.
       const garden = fallenGardenPicture(state?.lastNight?.night ?? state?.day ?? 1, { stopped: state ? neighborsStopped(state) : [], arrived: state?.lastNight?.bossArrived ?? null });
-      drawPlate(ctx, garden, { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+      drawPlate(ctx, garden, { zoom: 1.02 + settle * .012, focusY: 0.45 });
       return;
     }
     // Left before the first note: the garden where they wait, never the picture of a concert he has not seen.
-    if (state && dawnSongOf(state) === 'unplayed') drawPlate(ctx, 'plate_victory', { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+    if (state && dawnSongOf(state) === 'unplayed') drawPlate(ctx, 'plate_victory', { zoom: 1.02 + settle * .012, focusY: 0.45 });
     // The last picture of the mower, where the scene left it: still closing in, very slowly.
-    else drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(SWARM_SECONDS + this.time * 0.25), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+    else {
+      const last = still ? SWARM_SECONDS : this.options.swarmTime ?? SWARM_SECONDS;
+      const coast = still ? 0 : .4 * (1 - Math.exp(-this.time / .4));
+      drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(last + coast), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+    }
     ctx.globalAlpha = SWARMED.veil;
     ctx.fillStyle = '#0a0604';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

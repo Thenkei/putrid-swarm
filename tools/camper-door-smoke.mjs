@@ -69,9 +69,12 @@ try {
     if (!absent) await p.waitForFunction(key => key in window.doorFrames, broken ? 'broken/stepping' : 'boarded/bracing', { timeout: 60000 });
     await p.locator('.night-top').filter({ hasText: /Wave 2/i }).waitFor({ timeout: 90000 });
     if (bitten) {
-      await p.getByText(/strikes from inside/i).waitFor();
-      if (broken || branch === 'last-plank') {
-        await p.waitForFunction(() => 'broken/inside' in window.doorFrames);
+      // The alert can already be fading when fast-forward reaches the wave label.
+      // The monitor records the actual pose change even if the banner is offscreen.
+      await p.getByText(/strikes from inside/i).waitFor({ state: 'attached' });
+      const inside = broken || branch === 'last-plank' ? 'broken/inside' : 'boarded/inside';
+      await p.waitForFunction(key => key in window.doorFrames, inside);
+      if (inside === 'broken/inside') {
         assert.match(await p.evaluate(() => window.doorFrames['broken/inside']), /splintered jamb/);
       }
       await feed.waitFor({ state: 'detached' });

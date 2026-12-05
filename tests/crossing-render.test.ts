@@ -29,7 +29,9 @@ it('keeps the crossing stag’s antlers at one scale while its gathered hooves c
     }
     let road = 0, translateY = 0;
     const ctx = {
-      save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {},
+      save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, fill() {}, stroke() {},
+      moveTo() {}, lineTo() {}, quadraticCurveTo() {}, scale() {}, fillRect() {},
+      createRadialGradient: () => ({ addColorStop() {} }),
       ellipse(_x: number, y: number, radius: number) { if (road === 0) { road = y; shadows.push(radius); } },
       translate(_x: number, y: number) { translateY = y; },
       drawImage(img: { key: string }, x: number, top: number, w: number, h: number) {

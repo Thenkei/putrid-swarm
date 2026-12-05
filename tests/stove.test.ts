@@ -5,6 +5,8 @@ import { newGame } from '../src/core/game';
 import { FLAME_DAZZLE_SECONDS, NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import { carryStoveOut, kitchenView, reserveStove } from '../src/core/stove';
+import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchLights } from '../src/render/porch-flame';
+import { cameraView, project } from '../src/render/projection';
 import { sectorOf } from '../src/core/map';
 import type { GameState } from '../src/core/types';
 
@@ -44,6 +46,21 @@ describe('the kitchen at the refuge', () => {
 });
 
 describe('a burst of flame on the doorstep', () => {
+  it('lights the yard as the plume arrives, then holds a short reflection at the contact', () => {
+    const view = cameraView('portail', { x: 0, y: 0, w: 896, h: 420 }, 1.1);
+    const contact = { x: 638, y: 130 };
+    const burst = { aim: 638, wind: .5, contacts: [contact] };
+    const sources = (age: number) => porchLights(view, { ...burst, age });
+    expect(sources(.015).length).toBeLessThan(sources(.12).length);
+    expect(sources(.06).some(light => light.lift === 14)).toBe(false);
+    const reflected = sources(.15).find(light => light.lift === 14)!;
+    const hit = project(view, reflected.gx, reflected.gy);
+    expect(hit.x).toBeCloseTo(contact.x);
+    expect(hit.y).toBeCloseTo(contact.y);
+    expect(sources(PORCH_BURST_SECONDS + .09)).toHaveLength(2);
+    expect(sources(PORCH_RESIDUE_SECONDS)).toEqual([]);
+  });
+
   // Two nights from the same seed walk in step until one of them is caught in the burst.
   function twins() {
     const state = newGame(8);

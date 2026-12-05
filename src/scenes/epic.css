@@ -46,6 +46,24 @@
 .morning-mail { position:absolute; top:44px; left:40px; display:grid; gap:5px; justify-items:start; }
 #ui .morning-mail .postal-paper { position:static; }
 .morning-mail canvas { width:100%; height:auto; }
+@media (max-width: 680px) and (orientation: portrait) {
+  #stage:has(.morning-mail) { overflow: visible; }
+  #ui .morning-mail {
+    top: auto;
+    bottom: calc(100% + 8px / var(--stage-scale, 1));
+    left: 50%;
+    width: min(94vw, 350px);
+    grid-template-columns: minmax(0, 1fr);
+    max-height: calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 12px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    transform-origin: bottom left;
+    transform: scale(calc(1 / var(--stage-scale, 1))) translateX(-50%);
+  }
+  #ui .morning-mail .postal-paper { width: fit-content; max-width: 100%; }
+  #ui .morning-mail summary { min-height: 44px; }
+}
 .bolts-after { position:relative; height:120px; }
 .bolts-after .kitchen-door-detail { gap:4px; padding:8px 16%; }
 .bolts-after .kitchen-bolt { height:35px; }
@@ -69,15 +87,26 @@
 
 .kitchen-door-detail { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; gap:30px; align-content:center; padding:6% 16%; background:
   linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen.webp') right 68% / 210% auto; }
+.epic-field canvas.kitchen-door-watch { position:absolute; top:0; width:17.5%; height:84.074%; object-fit:fill; pointer-events:none; }
 .kitchen-bolt { position:relative; width:100%; max-width:465px; height:70px; margin:auto; border-radius:7px; border:4px ridge #80755d; background:linear-gradient(160deg,#585245,#272a24 60%,#524a39); box-shadow:1px 4px 7px #100d09; }
 .kitchen-bolt::before,.kitchen-bolt::after { position:absolute; content:""; width:9px; height:9px; border-radius:50%; top:8px; left:8px; background:linear-gradient(128deg,#a89976 40%,#37372e 44% 57%,#81765b 60%); }
 .kitchen-bolt::after { top:auto; left:auto; right:8px; bottom:8px; }
 .bolt-rail { position:absolute; left:9%; right:20%; top:26%; height:44%; background:#171a16; border:2px groove #77735b; }
-.bolt-shaft { position:absolute; top:33%; left:10%; width:54%; height:30%; border-radius:6px; background:linear-gradient(#5b5d4f,#999780 18%,#c1bba0 31%,#817c66 49%,#41483c 86%); transform:translateX(calc(var(--slide,0%) * .42)); box-shadow:0 3px 2px #131510aa; }
+.bolt-shaft { position:absolute; top:33%; left:10%; width:54%; height:30%; border-radius:6px; background:linear-gradient(#5b5d4f,#999780 18%,#c1bba0 31%,#817c66 49%,#41483c 86%); transform:translateX(calc(var(--slide,0%) * .42 - var(--rail-play,0px))); box-shadow:0 3px 2px #131510aa; }
 .bolt-shaft::after { content:""; position:absolute; top:-14px; left:28%; width:18px; height:31px; border-radius:40%; background:linear-gradient(90deg,#5c5b48,#b3a886,#6c674f); box-shadow:0 2px 3px #191913; }
 .bolt-catch { position:absolute; left:73%; width:17%; top:16%; height:65%; border-radius:4px; border:3px ridge #756e57; background:linear-gradient(100deg,#474a3d,#716f59,#45483d); }
 .kitchen-bolt[data-active=true] { outline:2px solid #d4c393; }
 .kitchen-door-detail[data-pressure=true] .kitchen-bolt[data-active=true] { outline-style:dashed; outline-color:#c59867; }
+.kitchen-bolt[data-active=true] { --rail-play:var(--bolt-recoil,0px); }
+.kitchen-bolt { transform:translateX(calc(var(--bolt-recoil,0px) * .35)); }
+@media (prefers-reduced-motion:no-preference) {
+  .kitchen-bolt[data-seated=true] .bolt-catch { animation:bolt-seat .3s ease-out; }
+}
+@keyframes bolt-seat {
+  0% { translate:3px 0; box-shadow:inset 4px 0 #e1be8370; }
+  32% { translate:-1px 0; }
+  100% { translate:0 0; box-shadow:none; }
+}
 .epic-night progress { width:148px; height:12px; vertical-align:middle; margin-left:18px; accent-color:#e2c481; }
 .epic-actions button[aria-pressed=true] { box-shadow:inset 0 -3px #e1bb78; }
 .epic-field canvas.garden-feed { object-fit:contain; display:block; background:#101815; }
@@ -114,3 +143,43 @@
 .crossbow-band[hidden] { display:none; }
 .crossbow-band[data-state=away] { border-color:#e0a24f; color:#ffe7b7; }
 .btn.epic-crossbow[data-stage=picking] { background:#eac37c; color:#251d13; border-color:#ffdda0; }
+.crossbow-actions {
+  position:absolute; z-index:3; left:320px; bottom:174px;
+  display:flex; gap:5px; padding:5px;
+  border:1px solid #62533d; border-radius:5px; background:#17140eef;
+}
+.crossbow-actions[hidden] { display:none; }
+.crossbow-actions .btn { min-width:38px; min-height:38px; }
+.crossbow-actions .btn:focus-visible { outline:2px solid #ffdb85; outline-offset:2px; }
+@media (pointer:coarse) {
+  .crossbow-actions .btn {
+    min-width:calc(44px / var(--stage-scale,1)); min-height:calc(44px / var(--stage-scale,1));
+  }
+}
+@media (pointer:coarse) and (orientation:portrait) {
+  #stage:has(.epic-crossbow) { overflow:visible; }
+  .btn.epic-launch.epic-crossbow {
+    left:10px; top:auto; bottom:calc(100% + 6px / var(--stage-scale,1)); transform-origin:bottom left;
+    transform:scale(calc(1 / var(--stage-scale,1))); min-height:44px; max-width:76vw;
+  }
+  .epic-crossbow .crossbow-bolt-mark svg { height:16px; }
+  .crossbow-band {
+    left:50%; top:auto; bottom:calc(100% + 77px / var(--stage-scale,1));
+    width:max-content; max-width:94vw; transform-origin:bottom left;
+    transform:scale(calc(1 / var(--stage-scale,1))) translateX(-50%);
+    font-size:15px;
+  }
+  .crossbow-actions {
+    left:50%; bottom:auto; top:calc(100% + 8px / var(--stage-scale,1));
+    max-width:96vw; transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale,1))) translateX(-50%);
+    gap:4px;
+  }
+  .crossbow-actions .btn { min-width:44px; min-height:44px; padding:4px 8px; }
+  .desk-away.crossbow-away {
+    inset:calc(100% + 8px / var(--stage-scale,1)) auto auto 50%; width:max-content; max-width:94vw; height:auto;
+    transform-origin:top left; transform:scale(calc(1 / var(--stage-scale,1))) translateX(-50%);
+    gap:4px; padding:8px 10px; font-size:15px;
+  }
+  #stage:has(.coach.on) :is(.crossbow-actions, .crossbow-away) { top:calc(100% + 76px / var(--stage-scale,1)); }
+}

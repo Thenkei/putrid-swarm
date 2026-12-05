@@ -4,7 +4,8 @@ import { THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
 import { clipAtSill, doorSwing, outsideSillDepth } from './house';
 import { calmMotion } from './lighting';
 import { smoothstep } from '../core/math';
-import { depthOf, project, TW, TH, type View } from './projection';
+import { depthOf, groundMatrix, project, TW, TH, type View } from './projection';
+import { windAt } from './wind';
 
 import { MOPED_RUN_SECONDS, MOPED_EXIT_SECONDS, MOPED_BLAST_RADIUS, mopedImpact } from '../core/epics';
 import type { SectorId } from '../core/types';
@@ -152,6 +153,34 @@ export function mopedDoorOpen(age: number): number {
   return doorSwing(age, 1.05, 1.40);
 }
 
+/** The headlamp lands on the ground along its lane, below bodies and yard objects. */
+export function drawMopedHeadlamp(ctx: CanvasRenderingContext2D, view: View, gx: number, gy: number, heading: number, strength: number) {
+  if (strength <= 0) return;
+  ctx.save();
+  ctx.transform(...groundMatrix(view));
+  ctx.translate(gx, gy);
+  ctx.rotate(heading);
+  ctx.translate(.64, 0);
+  ctx.scale(2.15, .55);
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha *= strength;
+  const pool = ctx.createRadialGradient(.49, 0, 0, .74, 0, .78);
+  pool.addColorStop(0, '#ffdf9a9c');
+  pool.addColorStop(.38, '#ffc37253');
+  pool.addColorStop(1, '#ed944800');
+  ctx.fillStyle = pool;
+  ctx.fillRect(-.04, -.78, 1.56, 1.56);
+  ctx.restore();
+}
+
+export function drawMopedLens(ctx: CanvasRenderingContext2D, painted: boolean, strength = 1) {
+  ctx.save();
+  ctx.globalAlpha *= strength;
+  ctx.fillStyle = '#fff2bf';
+  ctx.fillRect(painted ? 20 : 10, painted ? -24 : -14, painted ? 3 : 2, 1.8);
+  ctx.restore();
+}
+
 /** A mark on the monitor glass, registered to the footprint of the blast on the ground. */
 export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, crowd: boolean) {
   const end = mopedImpact(sector);
@@ -190,33 +219,73 @@ export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, secto
   ctx.restore();
 }
 
-export function mopedRideDrawable(ctx: CanvasRenderingContext2D, view: View, ride: Ride, time: number) {
-  const age = time - ride.start;
-  if (age < .22 || ride.blastAt !== null) return;
-  const front = VISIBLE_DOORS[view.rot].includes(ride.sector);
-  if (!front && age < MOPED_EXIT_SECONDS) return;
+const FIRST_ROLL = .22;
+
+function mopedPosition(ride: Ride, age: number) {
   const sill = THRESHOLDS[ride.sector];
   const [start, next] = ride.path;
+  const dx = next.x - start.x, dy = next.y - start.y;
   const progress = Math.min(1, Math.max(0, (age - MOPED_EXIT_SECONDS) / MOPED_RUN_SECONDS));
   // Move along the same line through the painted sill and onto the simulated blade path.
-  const t = Math.min(1, (age - .22) / (MOPED_EXIT_SECONDS - .22));
+  const t = Math.min(1, Math.max(0, (age - FIRST_ROLL) / (MOPED_EXIT_SECONDS - FIRST_ROLL)));
   const emergence = 2.25 * t * t * (1.8 - .8 * t) - 1.25;
+  return {
+    gx: sill.gx + (start.x - sill.gx) * emergence + dx * progress,
+    gy: sill.gy + (start.y - sill.gy) * emergence + dy * progress,
+    distance: (emergence + 1.25) * Math.hypot(start.x - sill.gx, start.y - sill.gy) + progress * Math.hypot(dx, dy),
+  };
+}
+
+/** Revisit each tyre contact from the ride clock so the dust stays behind when the bike leaves. */
+export function mopedTyreDust(ride: Ride, time: number) {
+  const age = time - ride.start;
+  const firstContact = .72;
+  if (age < firstContact || calmMotion()) return [];
+  const [start, end] = ride.path;
+  const distance = Math.hypot(end.x - start.x, end.y - start.y);
+  const ux = (end.x - start.x) / distance, uy = (end.y - start.y) / distance;
+  const period = .13, life = .65;
+  const last = Math.floor((Math.min(age, MOPED_EXIT_SECONDS + MOPED_RUN_SECONDS) - firstContact) / period);
+  const first = Math.max(0, Math.ceil((age - firstContact - life) / period));
+  const dust = [];
+  for (let i = first; i <= last; i++) {
+    const at = firstContact + i * period;
+    const since = age - at;
+    const p = mopedPosition(ride, at);
+    const breeze = windAt(ride.start + at, p.gx, p.gy, .31, 0) * since * .48;
+    dust.push({ kind: 'dust' as const, age: since, life, radius: .72,
+      x: p.gx - .38 * ux + breeze, y: p.gy - .38 * uy - breeze * .5 });
+  }
+  return dust;
+}
+
+export function mopedRideDrawable(ctx: CanvasRenderingContext2D, view: View, ride: Ride, time: number) {
+  const age = time - ride.start;
+  if (age < FIRST_ROLL || ride.blastAt !== null) return;
+  const front = VISIBLE_DOORS[view.rot].includes(ride.sector);
+  if (!front && age < MOPED_EXIT_SECONDS) return;
+  const [start, next] = ride.path;
+  const position = mopedPosition(ride, age);
   const contact = ride.contact;
   const contactAge = contact ? time - contact.at : Infinity;
-  const kick = contactAge < .37 && !calmMotion()
+  const still = calmMotion();
+  const kick = contactAge < .37 && !still
     ? smoothstep(0, .06, contactAge) * (1 - smoothstep(.06, .37, contactAge)) : 0;
-  const gx = sill.gx + (start.x - sill.gx) * emergence + (next.x - start.x) * progress - (contact?.pushX ?? 0) * kick * .18;
-  const gy = sill.gy + (start.y - sill.gy) * emergence + (next.y - start.y) * progress - (contact?.pushY ?? 0) * kick * .18;
+  const gx = position.gx - (contact?.pushX ?? 0) * kick * .18;
+  const gy = position.gy - (contact?.pushY ?? 0) * kick * .18;
   const { x, y } = project(view, gx, gy);
-  const radius = 85 * view.zoom;
+  const radius = 220 * view.zoom;
   if (x + radius < view.x || x - radius > view.x + view.w || y + radius < view.y || y - radius > view.y + view.h) return;
   const origin = project(view, start.x, start.y);
   const end = project(view, next.x, next.y);
   const facing = end.x >= origin.x ? 1 : -1;
   const angle = Math.atan2(end.y - origin.y, end.x - origin.x);
   const depth = depthOf(view.rot, gx, gy);
+  const heading = Math.atan2(next.y - start.y, next.x - start.x);
+  const beam = smoothstep(.56, .87, age) * (1 - .25 * kick);
   return {
     depth: front ? outsideSillDepth(view.rot, depth) : depth,
+    drawGround: () => drawMopedHeadlamp(ctx, view, gx, gy, heading, beam),
     draw: () => {
       ctx.save();
       ctx.beginPath(); ctx.rect(view.x, view.y, view.w, view.h); ctx.clip();
@@ -224,25 +293,14 @@ export function mopedRideDrawable(ctx: CanvasRenderingContext2D, view: View, rid
       ctx.translate(x, y); ctx.scale(view.zoom, view.zoom);
       const painted = !!sprite('epic_moped_art');
       ctx.transform(...mopedMount(angle, painted));
-      drawRiderlessMoped(ctx, age, progress, emergence, kick, contactAge, painted);
+      drawRiderlessMoped(ctx, age, position.distance, kick, contactAge, painted, still);
       ctx.restore();
     },
   };
 }
 
-function drawRiderlessMoped(ctx: CanvasRenderingContext2D, age: number, progress: number, emergence: number, kick: number, contactAge: number, painted: boolean) {
-  const still = calmMotion();
+function drawRiderlessMoped(ctx: CanvasRenderingContext2D, age: number, distance: number, kick: number, contactAge: number, painted: boolean, still: boolean) {
   const tyres = painted ? paintedTyres : fallbackTyres;
-  // Exhaust and kick-up stay low enough to leave the infected visible on every feed.
-  if (!still) {
-    for (let i = 0; i < 4; i++) {
-      const phase = (age * 2 + i / 4) % 1;
-      ctx.fillStyle = 'rgba(144,132,111,' + ((1 - phase) * .29) + ')';
-      ctx.beginPath();
-      ctx.ellipse(-12 - phase * 34, 1 - phase * 6, 2.5 + phase * 5, 1.2 + phase * 2.1, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
   ctx.fillStyle = '#17141078';
   ctx.beginPath();
   ctx.ellipse((tyres.rear + tyres.front) / 2, tyres.y, 18, 3.8, 0, 0, Math.PI * 2);
@@ -255,34 +313,18 @@ function drawRiderlessMoped(ctx: CanvasRenderingContext2D, age: number, progress
     ctx.rotate(lift + (kick > 0 ? Math.sin(contactAge * 26) * kick * .13 : 0));
     ctx.translate(-tyres.rear, -tyres.y);
   }
-  // A headlamp illuminates the path long enough for the player to follow a single launch.
-  const lampX = painted ? 21 : 11, lampY = painted ? -24 : -13;
-  ctx.save();
-  if (kick) compressFork(ctx, kick);
-  const beam = ctx.createLinearGradient(lampX, lampY, lampX + 65, lampY);
-  beam.addColorStop(0, '#ffe7a15f');
-  beam.addColorStop(1, '#ffe7a100');
-  ctx.fillStyle = beam;
-  ctx.beginPath();
-  ctx.moveTo(lampX, lampY);
-  ctx.lineTo(lampX + 66, lampY - 13);
-  ctx.lineTo(lampX + 66, lampY + 19);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-
-  const turn = still ? 0 : (emergence + 1.25) * 2 + progress * 17;
+  const turn = still ? 0 : distance / .23;
   if (!drawPaintedMoped(ctx, turn, kick)) {
     drawFallbackFrame(ctx, turn);
   }
 
+  if (kick && painted) compressFork(ctx, kick);
+  drawMopedLens(ctx, painted, .68 + .32 * smoothstep(.32, .67, age));
   if (!still && painted) {
-    if (kick) compressFork(ctx, kick);
     ctx.translate(20.8, -4.5);
     ctx.strokeStyle = '#fce8b1b8';
     ctx.lineWidth = 1.2;
-    const spin = age * 11;
-    for (const a of [spin, spin + Math.PI]) {
+    for (const a of [turn, turn + Math.PI]) {
       ctx.beginPath(); ctx.arc(0,0,14.2,a,a+.58); ctx.stroke();
     }
   }
@@ -356,10 +398,20 @@ function blastCel(ctx: CanvasRenderingContext2D, cel: 0 | 1 | 2, width: number,
   alpha: number, drift = 0, lift = 0) {
   if (!blastArt?.complete || !blastArt.naturalWidth || alpha <= 0) return;
   const [x, y] = blastFeet[cel];
-  ctx.globalAlpha = Math.min(1, alpha);
+  const inherited = ctx.globalAlpha;
+  ctx.globalAlpha = inherited * Math.min(1, alpha);
   ctx.drawImage(blastArt, (cel % 2) * 384, Math.floor(cel / 2) * 384, 384, 384,
     drift - x * width / 384, -lift - y * width / 384, width, width);
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = inherited;
+}
+
+/** The ignition and the flame share one light envelope on the ground and across the CCTV feeds. */
+export function mopedBlastLight(age: number, still: boolean): number {
+  if (age < 0) return 0;
+  if (still) return .38 * (1 - smoothstep(.5, 1.45, age));
+  const flash = 1 - smoothstep(.06, .33, age);
+  const fire = smoothstep(.035, .17, age) * (1 - smoothstep(.26, 1.12, age));
+  return .8 * flash + .2 * fire;
 }
 
 /** The flash falls on the ground. The upright fire and smoke sort with their impact point. */
@@ -375,7 +427,7 @@ export function mopedBlastDrawable(ctx: CanvasRenderingContext2D, view: View, ri
   return {
     depth: depthOf(view.rot, ride.impact.x, ride.impact.y),
     drawGround() {
-      const light = still ? .36 : Math.max(0, 1 - age / 1.1);
+      const light = mopedBlastLight(age, still);
       if (light <= 0) return;
       ctx.save();
       ctx.translate(x, y);
@@ -398,8 +450,10 @@ export function mopedBlastDrawable(ctx: CanvasRenderingContext2D, view: View, ri
         blastCel(ctx, 0, width * (.42 + .32 * swell), Math.max(0, 1 - age / .30));
         const fire = Math.min(1, age / .16) * Math.max(0, Math.min(1, (1.05 - age) / .50));
         blastCel(ctx, 1, width * (.49 + .39 * swell), fire);
-        const smoke = Math.min(1, Math.max(0, (age - .47) / .51)) * Math.min(1, (2.75 - age) / 1.48);
-        blastCel(ctx, 2, width * (.55 + Math.min(age, 2) * .105), smoke * .81, age * 5, age * 5);
+        const smoke = smoothstep(.41, .99, age) * (1 - smoothstep(1.25, 2.75, age));
+        const breeze = windAt(time - .18, ride.impact.x, ride.impact.y, .41, 0);
+        const rise = Math.max(0, age - .42);
+        blastCel(ctx, 2, width * (.55 + Math.min(rise, 2) * .105), smoke * .81, rise * (7 + breeze * 31), rise * 19);
       }
       ctx.restore();
     },

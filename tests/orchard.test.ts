@@ -231,9 +231,11 @@ describe('the orchard: going up to it', () => {
   });
 
   it('takes the bite on the left arm when the arm comes up in time', () => {
-    const player = new Player().goUpToIt().hold(ORCHARD.guardSeconds * 0.8).press('act');
+    const player = new Player().goUpToIt().hold(ORCHARD.guardSeconds * 0.8);
+    const contact = player.orchard.clock;
+    player.press('act');
     expect(player.orchard.beat).toBe('clamped');
-    expect(player.said('guarded')).toBe(true);
+    expect(player.cues).toContainEqual({ type: 'guarded', at: contact });
     expect(infectionPace(player.orchard)).toBeGreaterThan(0);
   });
 

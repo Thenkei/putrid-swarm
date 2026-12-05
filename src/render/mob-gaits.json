@@ -3,5 +3,6 @@
   "columns": 8,
   "cellWidth": 192,
   "cellHeight": 152,
-  "inkHeight": 110
+  "inkHeight": 110,
+  "groundInset": 4
 }

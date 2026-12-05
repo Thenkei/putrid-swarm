@@ -238,7 +238,27 @@
   .shot-caption .beat-text { transition: none; }
 }
 @media (max-width: 880px) and (orientation: portrait) {
-  #stage:has(.shot-caption) { overflow: visible; }
+  #stage:has(.night-beat) { overflow: visible; }
+  #ui .night-beat:not(.shot-caption) {
+    inset: 100% 0 auto;
+    width: auto;
+    height: auto;
+    max-height: calc((100dvh / var(--stage-scale) - 720px) / 2);
+    padding: calc(12px / var(--stage-scale));
+    gap: calc(10px / var(--stage-scale));
+    border-radius: 0;
+    animation: none;
+  }
+  .night-beat:not(.shot-caption) .beat-page {
+    flex: 1 0 auto;
+    gap: calc(6px / var(--stage-scale));
+  }
+  .night-beat:not(.shot-caption) h2 { font-size: calc(21px / var(--stage-scale)); }
+  .night-beat:not(.shot-caption) :is(.beat-text, .beat-line) { font-size: calc(16px / var(--stage-scale)); }
+  .night-beat:not(.shot-caption) :is(.beat-camera, .beat-count) { font-size: calc(13px / var(--stage-scale)); }
+  .night-beat:not(.shot-caption) .beat-portrait { max-height: calc(72px / var(--stage-scale)); }
+  .night-beat:not(.shot-caption) footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .night-beat:not(.shot-caption) footer .btn { font-size: calc(16px / var(--stage-scale)); min-height: calc(46px / var(--stage-scale)); }
   #ui .night-beat.shot-caption {
     inset: 100% 0 auto;
     grid-template-columns: 1fr;

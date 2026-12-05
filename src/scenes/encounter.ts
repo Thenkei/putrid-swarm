@@ -64,6 +64,19 @@ export function memoryLine(resolution: Resolution): string | null {
 
 const portraitOf = (who: RivalId | GroupId): string | undefined => assetUrl(isRival(who) ? `por_rival_${who}` : `por_group_${who}`);
 
+type Reaction = 'brace' | 'offer' | 'release' | 'receipt' | 'hit' | 'opening' | '';
+
+function resultReaction(outcome: Resolution['outcome']): Reaction {
+  switch (outcome) {
+    case 'shared': case 'traded': case 'favor': case 'paid': case 'bargained':
+      return 'offer';
+    case 'conceded': case 'backed_down': case 'detour': case 'waved': case 'scared':
+      return 'release';
+    default:
+      return '';
+  }
+}
+
 /** The cheapest way to make up a payment, as a starting point the player then adjusts. */
 function cheapestPayment(ambush: Ambush, trunk: Readonly<Record<ResourceId, number>>): Record<ResourceId, number> {
   const payment: Record<ResourceId, number> = { wood: 0, scrap: 0, springs: 0, wire: 0, battery: 0 };
@@ -83,12 +96,15 @@ export class EncounterPanel {
   private payment: Record<ResourceId, number> | null = null;
   private board: WashersBoard | null = null;
   private pocket: CamperPocket | null = null;
+  private backgroundWasInert = false;
+  private previousFocus: HTMLElement | null = null;
   /** What the number keys do in the view on screen. */
   private keys: (() => void)[] = [];
 
   constructor(
     private readonly app: App,
     private readonly parent: HTMLElement,
+    private readonly background: HTMLElement,
     private readonly host: PanelHost,
   ) {}
 
@@ -109,7 +125,12 @@ export class EncounterPanel {
 
   hide(): void {
     this.onBlur();
-    this.modal?.remove();
+    if (this.modal) {
+      this.modal.remove();
+      this.background.inert = this.backgroundWasInert;
+      if (this.previousFocus?.isConnected) this.previousFocus.focus({ preventScroll: true });
+      this.previousFocus = null;
+    }
     this.modal = null;
     this.board = null;
     this.keys = [];
@@ -125,15 +146,18 @@ export class EncounterPanel {
   }
 
   /** Returns true when the key was for the panel. */
-  onKeyDown(code: string): boolean {
+  onKeyDown(code: string, event: KeyboardEvent): boolean {
     if (!this.modal) return false;
+    if (event.defaultPrevented) return true;
+    const activate = code === 'Space' || code === 'Enter' || code === 'NumpadEnter';
+    if (activate && event.target instanceof HTMLButtonElement && this.modal.contains(event.target)) return true;
     if (this.board) {
-      if (code === 'Space' || code === 'Enter') this.board.throw();
+      if (activate) { event.preventDefault(); this.board.throw(); }
       return true;
     }
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
-    const handler = digit ? this.keys[Number(digit[1]) - 1] : (code === 'Enter' || code === 'Space') && this.resolution ? this.keys[0] : undefined;
-    handler?.();
+    const handler = digit ? this.keys[Number(digit[1]) - 1] : activate && this.resolution ? this.keys[0] : undefined;
+    if (handler) { event.preventDefault(); handler(); }
     return true;
   }
 
@@ -170,7 +194,8 @@ export class EncounterPanel {
     this.exchange = step.exchange;
     this.resolution = step.resolution;
     this.sound(choice, step);
-    this.render();
+    const brace = choice.id === 'threaten' || choice.id === 'fight' || choice.id === 'defend';
+    this.render(choice.id === 'showReceipt' ? 'receipt' : brace ? 'brace' : '');
     if (choice.id === 'showReceipt') this.modal?.querySelector<HTMLElement>('.receipt-answer')?.focus();
   }
 
@@ -179,7 +204,8 @@ export class EncounterPanel {
     if (exchange) {
       if (exchange.blows > 0) audio.play('hit');
       if (exchange.move !== 'wait' && exchange.move !== 'yield') audio.play('scuffle');
-    } else if (choice.id === 'threaten' && !resolution) audio.play('deny');
+    } else if (choice.id === 'showReceipt') audio.play('letter_fold', .62);
+    else if (choice.id === 'threaten' && !resolution) audio.play('deny');
     else audio.play('click');
     if (!resolution) return;
     const found = lootSfx(resolution.gained);
@@ -200,33 +226,36 @@ export class EncounterPanel {
 
   // ───────────────────────────── Views ─────────────────────────────
 
-  private render(): void {
+  private render(reaction: Reaction = ''): void {
     const encounter = this.state.encounter;
-    if (this.resolution) return this.mount(this.resolution.who, this.resultView(this.resolution));
+    const exchange = this.exchange?.blows ? 'hit' : this.exchange?.opening ? 'opening' : '';
+    if (this.resolution) return this.mount(this.resolution.who, this.resultView(this.resolution), exchange || resultReaction(this.resolution.outcome));
     if (!encounter) return this.hide();
     if (encounter.kind === 'dispute') {
       if (encounter.stage === 'game') {
         // The table keeps its own animation: it is built once and left alone.
-        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), 'wide');
+        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), '', 'wide');
         return;
       }
       if (encounter.stage === 'price') {
-        this.mount(encounter.rival, this.appraisalView(encounter), 'wide');
+        this.mount(encounter.rival, this.appraisalView(encounter), '', 'wide');
         this.modal?.querySelector<HTMLButtonElement>('button')?.focus();
         return;
       }
-      if (encounter.stage === 'fight') return this.mount(encounter.rival, this.fightView(encounter.rival, encounter.fight, 'dispute'));
-      return this.mount(encounter.rival, this.disputeView(encounter));
+      if (encounter.stage === 'fight') return this.mount(encounter.rival, this.fightView(encounter.rival, encounter.fight, 'dispute'), exchange || reaction);
+      return this.mount(encounter.rival, this.disputeView(encounter), reaction);
     }
-    if (encounter.stage === 'fight') return this.mount(encounter.group, this.fightView(encounter.group, encounter.fight, 'ambush'));
-    return this.mount(encounter.group, this.payment ? this.payView(encounter, this.payment) : this.ambushView(encounter));
+    if (encounter.stage === 'fight') return this.mount(encounter.group, this.fightView(encounter.group, encounter.fight, 'ambush'), exchange || reaction);
+    return this.mount(encounter.group, this.payment ? this.payView(encounter, this.payment) : this.ambushView(encounter), reaction);
   }
 
-  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], layout: 'side' | 'wide' = 'side'): void {
+  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], reaction: Reaction, layout: 'side' | 'wide' = 'side'): void {
+    const opening = !this.modal;
     const encounter = this.state.encounter;
     const guarded = who === 'camper' && (encounter?.stage === 'refused' || acquaintance(this.state, 'camper').standing === 'grudge');
     const url = guarded ? guardedCamperUrl : portraitOf(who);
     const portrait = el('img', { class: 'portrait' });
+    portrait.alt = '';
     if (url) portrait.src = url;
     let illustration: HTMLElement = portrait;
     if (who === 'camper' && encounter?.kind === 'dispute' && (encounter.stage === 'open' || encounter.stage === 'refused')) {
@@ -244,12 +273,33 @@ export class EncounterPanel {
       // The deal can be taken immediately. His hands finish their gesture on the receipt.
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
-    const card = el('div', { class: `card dialogue encounter ${layout}` }, [layout === 'side' ? illustration : null, el('div', { class: 'body' }, body)]);
+    const card = el('div', { class: `card dialogue encounter ${layout}`, data: { motion: opening ? 'enter' : reaction } },
+      [layout === 'side' ? illustration : null, el('div', { class: 'body' }, body)]);
+    card.tabIndex = -1;
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', card.querySelector('h2')?.textContent ?? nameOf(who));
+    card.addEventListener('keydown', event => {
+      if (event.code !== 'Tab') return;
+      const buttons = card.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey ? active === first || active === card : active === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    });
     if (this.pocket && !card.contains(this.pocket.figure)) this.pocket.pause();
     const modal = el('div', { class: 'modal' }, [card]);
+    if (opening) {
+      this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.backgroundWasInert = this.background.inert;
+      this.background.inert = true;
+    }
     this.modal?.remove();
     this.modal = modal;
     this.parent.append(modal);
+    (this.resolution ? card.querySelector('button') ?? card : card).focus({ preventScroll: true });
   }
 
   private timeLabel(choice: Choice): string {
@@ -368,15 +418,18 @@ export class EncounterPanel {
       audio.play('click');
       payment[id] = next;
       this.render();
+      const same = this.modal?.querySelector<HTMLButtonElement>(`[data-pay-adjust="${id}:${by}"]:enabled`);
+      const reverse = this.modal?.querySelector<HTMLButtonElement>(`[data-pay-adjust="${id}:${-by}"]:enabled`);
+      (same ?? reverse)?.focus();
     };
     const rows = RESOURCE_IDS.filter((id) => trunk[id] > 0).map((id) => {
       const accepted = ambush.accepts.includes(id);
       return el('div', { class: `pay-row ${accepted ? '' : 'refused'}` }, [
         resourceChip(id, trunk[id]),
         el('span', { class: 'name', text: S().res[id] }),
-        el('button', { class: 'btn step', text: '−', disabled: !accepted || payment[id] <= 0, onClick: () => nudge(id, -1) }),
+        el('button', { class: 'btn step', text: '−', data: { payAdjust: `${id}:-1` }, disabled: !accepted || payment[id] <= 0, onClick: () => nudge(id, -1) }),
         el('span', { class: 'count', text: String(payment[id]) }),
-        el('button', { class: 'btn step', text: '+', disabled: !accepted || payment[id] >= trunk[id] || picked >= ambush.toll, onClick: () => nudge(id, 1) }),
+        el('button', { class: 'btn step', text: '+', data: { payAdjust: `${id}:1` }, disabled: !accepted || payment[id] >= trunk[id] || picked >= ambush.toll, onClick: () => nudge(id, 1) }),
       ]);
     });
     const confirm = (): void => {
@@ -518,7 +571,8 @@ export class EncounterPanel {
         },
         onLanded: (side: Side, landing: Landing) => {
           landed[side]++;
-          audio.play(landing === 'tin' ? 'tin' : 'washer');
+          if (landing === 'off') audio.play('washer', .45, .84);
+          else audio.play(landing === 'tin' ? 'tin' : 'washer');
           status.textContent = s.game.scored[landing];
           refreshScore(...totals(), board.roundIndex);
         },
@@ -559,15 +613,19 @@ export class EncounterPanel {
       ? (s.rival[who].result as Readonly<Record<string, string>>)[resolution.outcome]
       : (s.group[who].result as Readonly<Record<string, string>>)[resolution.outcome];
     const memory = memoryLine(resolution);
-    const row = (label: string, cost: Cost, sign: string): HTMLElement | null => (units(cost) > 0 ? el('p', { class: 'stake' }, [el('b', { text: label }), costLine(cost, undefined, sign)]) : null);
+    const row = (label: string, cost: Cost, transfer: 'gained' | 'lost' | 'kept'): HTMLElement | null => {
+      if (units(cost) <= 0) return null;
+      const sign = transfer === 'gained' ? '+' : transfer === 'lost' ? '−' : '';
+      return el('p', { class: 'stake', data: { transfer } }, [el('b', { text: label }), costLine(cost, undefined, sign)]);
+    };
     const close = (): void => this.dismiss();
     this.keys = [close];
     return [
       el('h2', { text: s.outcome[resolution.outcome] }),
       resolution.appraisal ? el('p', { text: fmt(s.appraisal.reveal, { ...resolution.appraisal }) }) : text ? el('p', { text }) : null,
-      row(s.result.gained, resolution.gained, '+'),
-      row(s.result.lost, resolution.lost, '−'),
-      row(fmt(s.result.theirs, { name }), resolution.theirs, ''),
+      row(s.result.gained, resolution.gained, 'gained'),
+      row(s.result.lost, resolution.lost, 'lost'),
+      row(fmt(s.result.theirs, { name }), resolution.theirs, 'kept'),
       resolution.hours > 0 ? el('p', { class: 'note', text: fmt(s.result.time, { duration: durationLabel(resolution.hours) }) }) : null,
       memory ? el('p', { class: 'memory', text: memory }) : null,
       el('div', { class: 'actions' }, [el('button', { class: 'btn btn-primary', text: s.ok, onClick: close })]),
@@ -604,7 +662,7 @@ export class AmbushScene implements Scene {
     this.hud = el('div');
     const overlay = el('div');
     this.app.ui.append(this.hud, overlay);
-    this.panel = new EncounterPanel(this.app, overlay, {
+    this.panel = new EncounterPanel(this.app, overlay, this.hud, {
       changed: () => this.refresh(),
       closed: () => goHomeStretch(this.app),
     });
@@ -639,7 +697,7 @@ export class AmbushScene implements Scene {
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
   }
 
-  onKeyDown(code: string): void {
-    this.panel.onKeyDown(code);
+  onKeyDown(code: string, event: KeyboardEvent): void {
+    this.panel.onKeyDown(code, event);
   }
 }

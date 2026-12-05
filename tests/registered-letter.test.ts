@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { concludeNight, newGame } from '../src/core/game';
 import { BOSS } from '../src/core/data/enemies';
-import { NightSim } from '../src/core/night';
+import { LOG_CONTACT_SECONDS, NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import { sectorOf } from '../src/core/map';
+import { THRESHOLDS } from '../src/house-layout';
 import { layout, operate } from './operator';
 
 it.each([false, true])('plays the night-five delivery with the gate log fired = %s', (fireAtPostman) => {
@@ -30,6 +31,12 @@ it.each([false, true])('plays the night-five delivery with the gate log fired = 
       }
       if (event.type !== 'registered_letter') continue;
       stages.push(event.stage);
+      if (event.stage === 'delivered' || event.stage === 'missed') {
+        const sill = THRESHOLDS.portail;
+        expect(Math.hypot(event.from.x - sill.gx, event.from.y - sill.gy)).toBeLessThan(1);
+        if (event.stage === 'delivered') expect(event.from.offer).toBe(1);
+        else expect(event.showAt).toBeCloseTo(event.at + LOG_CONTACT_SECONDS, 8);
+      }
       if (event.stage === 'waiting') {
         waitedAt = sim.time;
         expect(sim.report().letterDelivered).toBeUndefined();

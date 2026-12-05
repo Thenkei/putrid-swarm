@@ -49,6 +49,8 @@ export const BLOW_RECOVERY_SECONDS = 0.32;
 export const FLAME_DAZZLE_SECONDS = 2.5;
 /** Time from releasing the rope to the bottom of the timber's swing. */
 export const LOG_CONTACT_SECONDS = 0.20;
+/** How long a flinch at the lamp is left to settle before the edge of the beam can start another. */
+export const GLARE_SETTLE_SECONDS = 0.64;
 
 interface BossRuntime {
   phase: string;
@@ -103,11 +105,15 @@ export interface Enemy {
   /** The door or device actually being gripped, including the recovery from a single blow. */
   gripTarget: SectorId | number | null;
   nettedFor: number;
+  /** The reel that first caught this enemy during its current restraint. */
+  netCatch?: { readonly x: number; readonly y: number; readonly at: number };
   stunnedFor: number;
   hasteFor: number;
   lureFor: number;
   lureDevice: number | null;
   lit: boolean;
+  /** First contact with the lamp, held briefly to let a flinch settle across the edge of its beam. */
+  glareAt?: number;
   /** Seconds left after a burst of flame: light bothers them, so they walk as if lit. */
   dazzledFor?: number;
   /** Standing still after one blast of the whistle, until the second. */
@@ -151,7 +157,7 @@ export function takesBolt(e: Pick<Enemy, 'alive' | 'bolt'>): boolean {
 
 /** Position and approach at the instant of impact, before a shove or the end-of-step sweep. */
 export type EnemyImpact = Pick<Enemy, 'x' | 'y' | 'fx' | 'fy' | 'type' | 'def' | 'target' | 'action' | 'offsetX' | 'offsetY' | 'lureDevice' | 'crawlDepth' | 'mailExit'>
-  & Partial<Pick<Enemy, 'travel' | 'gripTarget'>>;
+  & Partial<Pick<Enemy, 'travel' | 'gripTarget' | 'nettedFor'>>;
 
 const clearsLog = (e: Enemy, log: DeviceRuntime): boolean =>
   e.action === 'crawl' && e.crawlLog === log && e.crawlDepth >= 1 && e.nettedFor <= 0 && e.stunnedFor <= 0;
@@ -164,11 +170,19 @@ export interface LogSweep {
 
 export type LogTarget = EnemyImpact & Pick<Enemy, 'id'>;
 
+export type LetterCarrier = Readonly<Pick<Enemy, 'id' | 'x' | 'y' | 'fx' | 'fy'>> & { readonly offer: number };
+
 function impactPose(enemy: Enemy): EnemyImpact {
   const { x, y, fx, fy, type, def, action, offsetX, offsetY, lureDevice, crawlDepth } = enemy;
   const target = type === 'mower' && enemy.boss ? enemy.boss.sector : enemy.target;
   return { x, y, fx, fy, type, def, action, offsetX, offsetY, lureDevice, crawlDepth, target,
+    ...(enemy.nettedFor > 0 && { nettedFor: enemy.nettedFor }),
     ...(enemy.mailExit && { mailExit: enemy.mailExit, travel: enemy.travel, gripTarget: enemy.gripTarget }) };
+}
+
+function letterCarrier(enemy: Enemy, offer: number, contact = impactPose(enemy)): LetterCarrier {
+  const { x, y, fx, fy } = doorStance(contact);
+  return { id: enemy.id, x, y, fx, fy, offer };
 }
 
 export type SimEvent = (
@@ -207,7 +221,8 @@ export type SimEvent = (
   | { readonly type: 'entered'; readonly sector: SectorId; readonly enemy: EnemyTypeId; readonly damage: number }
   | { readonly type: 'telegraph'; readonly kind: TelegraphKind; readonly enemyId: number; readonly x: number; readonly y: number; readonly sector: SectorId; readonly seconds: number }
   | { readonly type: 'interrupt'; readonly x: number; readonly y: number; readonly pose: EnemyImpact }
-  | { readonly type: 'registered_letter'; readonly stage: 'knock' | 'waiting' | 'delivered' | 'missed' }
+  | { readonly type: 'registered_letter'; readonly stage: 'knock' | 'waiting' }
+  | { readonly type: 'registered_letter'; readonly stage: 'delivered' | 'missed'; readonly at: number; readonly from: LetterCarrier }
   | { readonly type: 'reinforcements'; readonly sector: SectorId }
   | { readonly type: 'jump'; readonly x: number; readonly y: number }
   | { readonly type: 'camera_lost'; readonly sector: SectorId }
@@ -323,7 +338,8 @@ const MAX_DECALS = 90;
 /** A sortie's blasts, seconds after he got up, the pump worked in between: one shell puts one down, three at most. */
 const HOUSE_ROUNDS = [2.5, 3.35, 4.2] as const;
 export const HOUSE_RETURN_SECONDS = 4.95;
-const DESK_RECOVERY_SECONDS = 12;
+/** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one. */
+export const DESK_RECOVERY_SECONDS = 12;
 
 interface HouseDefense {
   readonly started: number;
@@ -422,10 +438,18 @@ export class NightSim {
   private indoorKills = 0;
   private defense: HouseDefense | null = null;
   private nextDefenseAt = 0;
+  /** Got in and not met yet: each has cost the house, and each is owed a shell at the next sortie. */
+  private readonly inside: { type: EnemyTypeId; sector: SectorId }[] = [];
   private operatorOutside = false;
   lastHouseShot: { at: number; sector: SectorId } | null = null;
 
   get awayFromDesk(): boolean { return this.defense !== null; }
+  /** Those in the house nobody has gone down for yet. */
+  get intrudersInside(): number { return this.inside.length; }
+  /** Seconds before he has his breath back and goes down for them; 0 when nothing but the crossbow keeps him. */
+  get sortieIn(): number {
+    return this.defense || this.inside.length === 0 ? 0 : Math.max(0, this.nextDefenseAt - this.time);
+  }
   get deskReturnIn(): number {
     return this.defense ? Math.max(0, this.defense.started + HOUSE_RETURN_SECONDS - this.time) : 0;
   }
@@ -848,6 +872,7 @@ export class NightSim {
       case 'net':
         for (const e of inRange) {
           this.interrupt(e);
+          if (e.nettedFor <= 0) e.netCatch = { x: cx, y: cy, at: this.time };
           e.nettedFor = Math.max(e.nettedFor, def.activeSeconds * (e.def.boss ? COMBAT.bossControlFactor : 1));
         }
         return inRange.length;
@@ -1206,8 +1231,10 @@ export class NightSim {
     const lamp = this.lampDoor ? ENTRIES[this.lampDoor] : null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      e.lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
+      const lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
         || (lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius);
+      if (lit && !e.lit && this.time - (e.glareAt ?? -Infinity) >= GLARE_SETTLE_SECONDS) e.glareAt = this.time;
+      e.lit = lit;
       e.shielded = !e.def.boss && chiefs.some((c) => Math.hypot(e.x - c.x, e.y - c.y) <= BOSS.chief.auraRadius);
       if (e.shielded && e.lureDevice !== null) {
         e.lureDevice = null;
@@ -1263,6 +1290,7 @@ export class NightSim {
     if (e.nettedFor > 0 || e.stunnedFor > 0) {
       delete e.vault;
       e.nettedFor = Math.max(0, e.nettedFor - dt);
+      if (e.nettedFor === 0) delete e.netCatch;
       e.stunnedFor = Math.max(0, e.stunnedFor - dt);
       if (e.boss && e.type === 'mower' && e.boss.phase === 'charge') this.jamMower(e);
       if (!(e.boss && e.type === 'mower')) e.action = 'idle';
@@ -1554,10 +1582,37 @@ export class NightSim {
     }
     this.loseHouse(damage);
     this.events.push({ type: 'entered', sector, enemy: type, damage });
-    if (defense || this.houseHp <= 0 || this.time < this.nextDefenseAt || this.operatorOutside) return;
+    if (this.houseHp <= 0) return;
+    // Nobody is left to the house: whoever he could not meet waits inside for the next sortie, and its shell.
+    this.inside.push({ type, sector });
+    this.answerIntruders();
+  }
 
+  /**
+   * Whether one more can get in: into the corridor while a blast of this sortie is still unclaimed, else among
+   * those who wait in the house, as many as one sortie can answer. With the gun empty nothing holds anyone back.
+   */
+  private houseHasRoom(): boolean {
+    if (this.shells <= 0) return true;
+    const defense = this.defense;
+    if (defense && defense.intruders.length < HOUSE_ROUNDS.length - defense.nextRound) return true;
+    return this.inside.length < HOUSE_ROUNDS.length;
+  }
+
+  /** He goes down for whoever is in the house, as soon as he has his breath and is not out with the crossbow. */
+  private answerIntruders(): void {
+    if (this.defense || this.inside.length === 0 || this.houseHp <= 0 || this.closingOutcome) return;
+    // He came back up empty and someone is still in there.
+    if (this.shells <= 0) {
+      this.takeHouse(this.inside[0]!.sector);
+      return;
+    }
+    if (this.time < this.nextDefenseAt || this.operatorOutside) return;
+
+    const intruders = this.inside.splice(0, HOUSE_ROUNDS.length);
+    const { sector } = intruders[0]!;
     this.lastHouseShot = null;
-    this.defense = { started: this.time, nextRound: 0, intruders: [{ type, sector }] };
+    this.defense = { started: this.time, nextRound: 0, intruders };
     if (this.hand) this.hand.queue.length = 0;
     // Leave a live picture of the breach on the monitor as the operator gets up.
     let feed = sector;
@@ -1570,7 +1625,10 @@ export class NightSim {
 
   private advanceHouseDefense(): void {
     const defense = this.defense;
-    if (!defense) return;
+    if (!defense) {
+      this.answerIntruders();
+      return;
+    }
     const age = this.time - defense.started;
     while (defense.nextRound < HOUSE_ROUNDS.length && age >= HOUSE_ROUNDS[defense.nextRound]!) {
       defense.nextRound++;
@@ -1612,6 +1670,11 @@ export class NightSim {
 
     // The door is open.
     if (!e.def.boss) {
+      // The corridor is full: the rest jam the doorway and wait their turn in the yard, where the traps still reach them.
+      if (!this.houseHasRoom()) {
+        e.action = 'idle';
+        return;
+      }
       e.alive = false;
       this.enterHouse(e.type, sector, e.def.houseDamage);
       return;
@@ -1885,7 +1948,7 @@ export class NightSim {
       boss.timer -= dt;
       if (boss.timer <= 0) {
         this.letterDelivered = true;
-        this.events.push({ type: 'registered_letter', stage: 'delivered' });
+        this.events.push({ type: 'registered_letter', stage: 'delivered', at: this.time, from: letterCarrier(e, 1) });
         boss.gesture = true;
         boss.phase = 'round';
         boss.sector = nextSector(boss.sector);
@@ -2206,11 +2269,13 @@ export class NightSim {
     if (!e.alive) return;
     const dealt = this.damageTaken(e, amount);
     if (e.type === 'mail' && e.boss?.phase === 'signature') {
+      const offer = 1 - e.boss.timer / BOSS.mail.signatureSeconds;
+      const from = letterCarrier(e, offer, contact);
       e.boss.phase = 'round';
       e.boss.sector = nextSector(e.boss.sector);
       // Her errand at the door is over, letter or not.
       e.boss.gesture = true;
-      this.events.push({ type: 'registered_letter', stage: 'missed' });
+      this.events.push({ type: 'registered_letter', stage: 'missed', at: this.time, from });
     }
     e.hp -= dealt;
     e.hitFlash = HIT_REACTION_SECONDS;
@@ -2307,8 +2372,11 @@ export class NightSim {
 
     if (this.launched >= this.waveCount && this.pending.length === 0 && this.enemies.length === 0) this.clearFor += dt;
     else this.clearFor = 0;
+    const over = this.clearFor >= GRACE_AFTER_CLEAR || this.time >= this.dawnAt;
     if (this.houseHp <= 0) this.closingOutcome = 'overrun';
-    else if (!this.defense && (this.clearFor >= GRACE_AFTER_CLEAR || this.time >= this.dawnAt)) this.closingOutcome = 'survived';
+    // Nothing is left to watch from the desk: he goes down at once for whoever is still in the house, breath or not.
+    else if (over && !this.defense && this.inside.length > 0) this.nextDefenseAt = Math.min(this.nextDefenseAt, this.time);
+    else if (!this.defense && over) this.closingOutcome = 'survived';
     if (this.closingOutcome) this.defense = null;
     if (!this.closingOutcome || this.mopedRide?.blastAt === null) return;
     this.outcome = this.closingOutcome;

@@ -7,13 +7,19 @@ import { platePoint } from './common';
 
 const mouseNest = { x: .286, y: .846 };
 const crumb = { x: .469, y: .766 };
+const oilTray = { x: .547, y: .783 };
+const letterParcel = { x: .310, y: .373 };
+const KEY_RING_SECONDS = 4.5;
+const LETTER_START = 1.1;
+const LETTER_FALL = 2.35;
 
 /** Time in the room stops during close-up searches and conversations. */
 export class ShopLife {
   private time = 0;
-  private keySwing = 0;
+  private readonly keySwings = [0];
   private mouseTime = 0;
   private escape: { at: number; from: number } | null = null;
+  private nearbyWork: { at: number; strength: number } | null = null;
 
   constructor(private readonly room: LocationId) {}
 
@@ -28,15 +34,26 @@ export class ShopLife {
     if (!this.escape && from > .13) this.escape = { at: this.mouseTime, from };
   }
 
-  disturbed(): void {
-    if (this.room === 'hardware') this.keySwing = this.time;
+  disturbed(at: { x: number; y: number }): void {
+    if (this.room === 'hardware' && this.keySwings.at(-1) !== this.time) this.keySwings.push(this.time);
     if (this.room === 'grocery') this.shooMouse();
+    if (this.room === 'garage' || this.room === 'post') {
+      const garage = this.room === 'garage';
+      const prop = garage ? oilTray : letterParcel;
+      const anchor = platePoint(garage ? 'plate_loc_garage' : 'plate_loc_post', prop.x, prop.y);
+      const strength = 1 - smoothstep(45, garage ? 640 : 490, Math.hypot(anchor.x - at.x, anchor.y - at.y));
+      if (strength > 0) this.nearbyWork = { at: this.time, strength };
+    }
   }
 
   update(dt: number, pointer: Pointer, still: boolean): void {
     const before = this.time;
     this.time += dt;
-    if (this.room === 'hardware' && before < this.keySwing + .26 && this.time >= this.keySwing + .26 && !still) audio.play('shop_keys', .58);
+    if (this.room === 'hardware') {
+      const strike = (this.keySwings.at(-1) ?? -Infinity) + .26;
+      if (!still && before < strike && this.time >= strike) audio.play('shop_keys', .58);
+      while (this.keySwings.length && this.time - this.keySwings[0]! > KEY_RING_SECONDS) this.keySwings.shift();
+    }
     if (this.room !== 'grocery' || still) return;
     this.mouseTime += dt;
     if (this.escape && this.mouseTime - this.escape.at > 4.5) {
@@ -60,7 +77,7 @@ export class ShopLife {
 
   private oil(ctx: CanvasRenderingContext2D, still: boolean): void {
     const lip = platePoint('plate_loc_garage', .547, .653);
-    const pan = platePoint('plate_loc_garage', .547, .783);
+    const pan = platePoint('plate_loc_garage', oilTray.x, oilTray.y);
     const t = still ? 0 : (this.time + .55) % 3.2;
     ctx.fillStyle = 'rgba(45,27,18,.34)';
     ctx.beginPath(); ctx.ellipse(pan.x + 3, pan.y + 14, 37, 9, -.04, 0, Math.PI * 2); ctx.fill();
@@ -77,14 +94,27 @@ export class ShopLife {
       ctx.strokeStyle = `rgba(193,165,126,${.84 * (1 - ripple)})`; ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.ellipse(pan.x, pan.y + 1, 1 + 18 * ripple, 1 + 4.5 * ripple, -.04, 0, Math.PI * 2); ctx.stroke();
     }
+    if (!still && this.nearbyWork) {
+      const age = this.time - this.nearbyWork.at;
+      for (const delay of [0, .13]) {
+        const ring = (age - delay) / .56;
+        if (ring <= 0 || ring >= 1) continue;
+        ctx.strokeStyle = `rgba(204,179,134,${.62 * this.nearbyWork.strength * (1 - ring)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.ellipse(pan.x + 5, pan.y + 1, 5 + ring * 22, 1.2 + ring * 4.8, -.04, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
   }
 
   private keys(ctx: CanvasRenderingContext2D, still: boolean): void {
     const hook = platePoint('plate_loc_hardware', .698, .235);
-    const age = this.time - this.keySwing;
+    const swing = this.keySwings.reduce((rotation, at) => {
+      const age = this.time - at;
+      return rotation + .47 * Math.exp(-1.05 * age) * Math.sin(6.4 * age);
+    }, 0);
     ctx.translate(hook.x, hook.y);
     ctx.fillStyle = '#352d23'; ctx.beginPath(); ctx.arc(0, 0, 2.8, 0, Math.PI * 2); ctx.fill();
-    ctx.rotate(still ? -.06 : -.06 + .47 * Math.exp(-1.05 * age) * Math.sin(6.4 * age));
+    ctx.rotate(-.06 + (still ? 0 : Math.max(-.68, Math.min(.68, swing))));
     drawSmallProp(ctx, 2, -17, -2, 34, 47);
     ctx.fillStyle = '#c0a178'; ctx.fillRect(-1.5, -.7, 3, 1.4);
   }
@@ -115,16 +145,22 @@ export class ShopLife {
 
   private letter(ctx: CanvasRenderingContext2D, still: boolean): void {
     const ledge = platePoint('plate_loc_post', .203, .316);
-    const parcel = platePoint('plate_loc_post', .310, .373);
-    const t = still ? 1 : clamp01((this.time - 1.1) / 2.35);
+    const parcel = platePoint('plate_loc_post', letterParcel.x, letterParcel.y);
+    const t = still ? 1 : clamp01((this.time - LETTER_START) / LETTER_FALL);
     const drift = smoothstep(0, 1, t), wave = Math.sin(Math.PI * t);
     const x = ledge.x + (parcel.x - ledge.x) * drift + 22 * wave * Math.sin(8.7 * t);
     const y = ledge.y + (parcel.y - ledge.y) * t * t - 21 * wave;
-    ctx.translate(x, y); ctx.rotate(-.19 + .27 * Math.sin(10 * t) * wave);
+    const reaction = !still && t === 1 ? this.nearbyWork : null;
+    const age = reaction ? Math.max(0, this.time - Math.max(reaction.at, LETTER_START + LETTER_FALL)) : 0;
+    const flutter = reaction && age < 1.45 ? reaction.strength * Math.exp(-2.8 * age) * Math.sin(14 * age) : 0;
+    const lift = Math.abs(flutter);
+    ctx.translate(Math.round(x), Math.round(y));
+    ctx.fillStyle = `rgba(65,43,25,${.22 * (1 - wave) * (1 - lift * .6)})`;
+    ctx.beginPath(); ctx.ellipse(1, 2, 26 + lift * 4, 6, -.19, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(0, -Math.round(lift * 9));
+    ctx.rotate(-.19 + .27 * Math.sin(10 * t) * wave + .22 * flutter);
     const turn = 1 - .72 * wave * (.5 + .5 * Math.cos(17 * t));
-    ctx.scale(1, turn);
-    ctx.fillStyle = `rgba(65,43,25,${.22 * (1 - wave)})`;
-    ctx.fillRect(-22, -5, 48, 15);
+    ctx.scale(1, turn * (1 - .24 * lift));
     drawSmallProp(ctx, 3, -25, -11, 50, 22);
   }
 }

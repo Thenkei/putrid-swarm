@@ -74,7 +74,9 @@ try {
     const button = name => page.getByRole('button',{name,exact:true});
     if (garden) {
       await button('Reprendre la veille').click();
-      await button('Prendre le relais').waitFor({timeout:45000});
+      // Two pages say who is at the wicket before the choice and its painting.
+      for (let i = 0; i < 2; i++) await button('Suite').click({timeout:45000});
+      await button('Lui faire signe').waitFor({timeout:45000});
     }
     const points = page.locator('.epic-field .room-point');
     for (const [i,id] of ids.entries()) {
@@ -107,11 +109,16 @@ try {
   await button('Descendre de la maison').click();
   await button('Suivre le louveteau').click();
   await button('Entrer dans le bois').click();
-  await p.locator('[data-phase=forest][data-window=open]').waitFor();
+  await button('Suite').click({timeout:15000});
   await button('Appeler le petit au creux du chêne').focus();
-  await p.keyboard.down('Space');
+  // The call is held only while the last straggler has his back turned: it takes two openings.
+  for (let held = 0; held < 4 && !(await p.locator('[data-outcome=allied]').count()); held++) {
+    await p.locator('[data-phase=forest][data-window=open]').waitFor();
+    await p.keyboard.down('Space');
+    await p.waitForTimeout(1050);
+    await p.keyboard.up('Space');
+  }
   await p.locator('[data-outcome=allied]').waitFor();
-  await p.keyboard.up('Space');
   await button('Reprendre la veille').waitFor();
   await shot(p,'retrouvailles');
   await p.close();

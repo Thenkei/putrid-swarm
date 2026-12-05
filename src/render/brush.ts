@@ -2,9 +2,12 @@ import { GRID_H, GRID_W } from '../core/map';
 import type { Enemy } from '../core/night';
 import { hash2, smoothstep } from './noise';
 import type { Rot } from './projection';
+import { settleLeaf } from './yard-leaves';
+import { windAt } from './wind';
 
 const SETTLED = 0.82;
-const LEAF_LIFE = 1.18;
+const LEAF_REST = .56;
+const LEAF_LIFE = 1.76;
 const edgeDistance = (x: number, y: number) => Math.min(x, y, GRID_W - x, GRID_H - y);
 
 interface BrushContact {
@@ -65,20 +68,24 @@ export class BrushPassage {
   *leaves(time: number) {
     for (const burst of this.bursts) {
       for (let i = 0; i < 7; i++) {
-        const t = (time - burst.at - 0.07 - i * 0.018) / (0.72 + hash2(burst.id, i, 2) * 0.27);
-        if (t <= 0 || t >= 1) continue;
-        const drift = ((i - 3) * 0.43 + hash2(burst.id, i, 3) * 0.3) * t + Math.sin(t * 9 + i) * 0.18 * t;
+        const age = time - burst.at - .07 - i * .018;
+        const flight = .72 + hash2(burst.id, i, 2) * .27;
+        if (age <= 0 || age >= flight + LEAF_REST) continue;
+        const t = Math.min(1, age / flight);
+        const breeze = windAt(burst.at + t * flight * .62, burst.x, burst.y, i / 7, 0);
+        const drift = ((i - 3) * 0.43 + hash2(burst.id, i, 3) * 0.3 + breeze * .26) * t + Math.sin(t * 9 + i) * 0.18 * t;
         const inward = (1.75 + hash2(burst.id, i, 4) * 1.65) * (1 - (1 - t) ** 2);
-        yield {
+        const leaf = {
           x: burst.x + burst.dx * inward - burst.dy * drift,
           y: burst.y + burst.dy * inward + burst.dx * drift,
           height: (1 - t) * (27 + hash2(burst.id, i, 5) * 21 + 45 * t),
           size: 2.4 + hash2(burst.id, i, 6) * 1.7,
           angle: i + t * (7 + hash2(burst.id, i, 7) * 8),
           turning: 0.35 + Math.abs(Math.sin(t * 12 + i)) * 0.65,
-          alpha: smoothstep(0, 0.09, t) * (1 - smoothstep(0.73, 1, t)),
+          alpha: .9 * smoothstep(0, .09, t),
           colour: i,
         };
+        yield age < flight ? leaf : settleLeaf(leaf, age - flight, burst.dx * .38, burst.dy * .38, LEAF_REST);
       }
     }
   }

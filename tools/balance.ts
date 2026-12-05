@@ -338,7 +338,11 @@ function shellSweep(): void {
     ]),
   ];
   const width = 22;
-  console.log(`${SHELLS.start} shells at the start, one a body, the desk marks ${SHELLS.low} and fewer · the route finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · ${seeds.length} seeds`);
+  // `--start n` replays the week with another count in the gun, to weigh a change to SHELLS.start before making it.
+  const startAt = process.argv.indexOf('--start');
+  const start = startAt >= 0 ? Number(process.argv[startAt + 1]) : SHELLS.start;
+  if (!Number.isInteger(start) || start < 0) throw new Error('--start takes a whole number of shells');
+  console.log(`${start} shells at the start, one a body, the desk marks ${SHELLS.low} and fewer · the route finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · ${seeds.length} seeds`);
   console.log('cell: seeds that held / fired on average −n / left at dawn →n, then nights lost dry (empty gun) or fell (house beaten down)');
   console.log('yard        | finds | ' + Array.from({ length: LAST_NIGHT }, (_, i) => `night ${i + 1}`.padEnd(width)).join('| ') + '| week held');
   for (const run of runs) {
@@ -349,7 +353,7 @@ function shellSweep(): void {
     const fell = Array<number>(LAST_NIGHT + 1).fill(0);
     const played = Array<number>(LAST_NIGHT + 1).fill(0);
     for (const seed of seeds) {
-      let shells = SHELLS.start;
+      let shells = start;
       let foundBefore = 0;
       for (let night = 1; night <= LAST_NIGHT; night++) {
         const found = run.found(night);

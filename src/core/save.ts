@@ -310,7 +310,7 @@ export function deserialize(raw: string): GameState | null {
     isRecord(print) && [0, 1, 2].includes(print.camera as number) && webp(print.image, 240000))
     ? moonPrints : [];
 
-  // A count that is not one is dropped: the run then has the twenty it started with (core/shells.ts).
+  // A count that is not one is dropped: the run then has what a new one starts with (core/shells.ts).
   if (!isCount(campaign['shells'])) delete campaign['shells'];
   const parsed = { ...campaign, ...(journal && { journal }), ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.

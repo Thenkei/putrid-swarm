@@ -3,6 +3,7 @@ import type { Enemy } from '../core/night';
 import { sprite } from '../engine/assets';
 import { smoothstep } from './noise';
 import { world, type Rot } from './projection';
+import { windAt } from './wind';
 import postUrl from '../assets/laundry-timber-post.webp';
 
 /** Local painting coordinates shared with the cub moving beneath the hem. */
@@ -41,6 +42,16 @@ function wireY(line: typeof carryingLine, x: number) {
   return line.from.y + (line.to.y-line.from.y)*t + 4*line.sag*t*(1-t);
 }
 
+function drawPeg(ctx: CanvasRenderingContext2D, x: number, tilt: number) {
+  ctx.save();
+  ctx.translate(x, wireY(carryingLine, x));
+  ctx.rotate(tilt);
+  ctx.fillStyle = '#544333'; ctx.fillRect(-2, -4, 4.5, 11);
+  ctx.fillStyle = '#d7ba84'; ctx.fillRect(-1.6, -4, 2.7, 9);
+  ctx.fillStyle = '#6e6c62'; ctx.fillRect(-2, .5, 4.5, 1.4);
+  ctx.restore();
+}
+
 function drawPost(ctx: CanvasRenderingContext2D, post: Post) {
   ctx.fillStyle = '#26221852';
   ctx.beginPath();
@@ -74,7 +85,7 @@ export function zombieClothContacts(enemies: readonly Pick<Enemy,'x'|'y'|'alive'
   return contacts;
 }
 
-export function drawBarnLaundry(ctx: CanvasRenderingContext2D, cubX: number | null, trailingX: number, air: number, pressure: number, sheet = true, bodies: readonly ClothContact[] = [], rot: Rot = 0) {
+export function drawBarnLaundry(ctx: CanvasRenderingContext2D, cubX: number | null, trailingX: number, time: number, pressure: number, sheet = true, bodies: readonly ClothContact[] = [], rot: Rot = 0) {
   if (!timber) { timber = new Image(); timber.src = postUrl; }
   const cloth = sprite('moon_laundry');
   const { left, right, top, hem } = laundry;
@@ -93,16 +104,14 @@ export function drawBarnLaundry(ctx: CanvasRenderingContext2D, cubX: number | nu
   // The spare pegs stay clipped together at the end nearest the house.
   for (const offset of [12,20,29]) {
     const x = rot === 0 ? farPost.x+offset : nearPost.x-offset;
-    ctx.save(); ctx.translate(x,wireY(carryingLine,x)); ctx.rotate((offset-20)*.012);
-    ctx.fillStyle='#544333'; ctx.fillRect(-2,-4,4.5,11);
-    ctx.fillStyle='#d7ba84'; ctx.fillRect(-1.6,-4,2.7,9);
-    ctx.fillStyle='#6e6c62'; ctx.fillRect(-2,.5,4.5,1.4);
-    ctx.restore();
+    drawPeg(ctx, x, (offset - 20) * .012);
   }
   if (!sheet || !cloth) { ctx.restore(); return; }
-  // Keep both pegs on the sagging line. The shoulder pushes a ridge through the
-  // weave; its wake falls a little later. Most of the motion stays below mid-height.
-  const strips = 64, seam = .42;
+  // The thread on the wire stays pinned. The lower fabric catches the yard's gust a beat later.
+  const strips = 64, seam = .42, overlap = 1.2;
+  const w = width / strips, sw = cloth.w / strips, sh = cloth.h * seam;
+  const sign = rot === 0 ? 1 : -1;
+  const [first, last] = CLOTHESLINE_POSTS;
   function profile(x: number) {
     const contact = cubX === null ? 0 : 1 - smoothstep(6, 55, Math.abs(x - cubX));
     const trailing = cubX === null ? 0 : 1 - smoothstep(3, 47, Math.abs(x - trailingX));
@@ -112,29 +121,41 @@ export function drawBarnLaundry(ctx: CanvasRenderingContext2D, cubX: number | nu
       shoulder = Math.max(shoulder,body.pressure*bulge);
     }
     const lift = Math.max(pressure*Math.max(37*contact,24*trailing), 68*shoulder);
-    const fullness = Math.sin(Math.PI * (x-left) / width);
-    const ripple = fullness * (2.2*Math.sin(air*1.7+(x-left)*.031) + 1.2*Math.sin(air*.82));
+    const u = (x - farPost.x) / span;
+    const gx = first.x + (last.x - first.x) * (rot === 0 ? u : 1 - u);
+    const breeze = windAt(time, gx, CLOTHESLINE.y, .46, 0);
+    const hemBreeze = windAt(time - .17, gx, CLOTHESLINE.y, .46, 0);
+    const fullness = Math.sin(Math.PI * (x - left) / width);
+    const drag = sign * (13 * hemBreeze + 3 * breeze) * (.55 + .45 * fullness);
     const pinnedY = wireY(carryingLine,x) - 4;
-    return { pin: pinnedY, fold: pinnedY + height * seam - lift * .12 - 14*shoulder, hem: pinnedY + height - lift + ripple };
+    return {
+      pin: { x, y: pinnedY },
+      fold: { x: x + drag * .25, y: pinnedY + height * seam - lift * .12 - 14 * shoulder },
+      hem: { x: x + drag, y: pinnedY + height - lift - fullness * (4 * Math.abs(hemBreeze) + 2 * (breeze - hemBreeze)) },
+    };
   }
   let a = profile(left);
   for (let i = 0; i < strips; i++) {
-    const sx = i * cloth.w / strips, sw = cloth.w / strips;
-    const w = width / strips, x = left + i * w;
-    const b = profile(x + w);
-    // Sample one extra destination pixel from the neighbouring yarns; fractional
-    // transforms would otherwise leave fine transparent lines in the linen.
-    const overlap = 1.2, sampled = sw + overlap * cloth.w / width;
-    ctx.save(); ctx.transform(1, (b.pin-a.pin)/w, 0, 1, x, a.pin);
-    ctx.drawImage(cloth.img, sx, 0, sampled, cloth.h * seam, 0, 0, w + overlap, Math.max(a.fold-a.pin,b.fold-b.pin)+.8);
+    const b = profile(left + (i + 1) * w);
+    const covered = i < strips - 1 ? w + overlap : w;
+    const sampled = covered * cloth.w / width;
+    // Let neighbouring ribbons overlap by a thread so fractional transforms don't open seams.
+    ctx.save();
+    ctx.transform((b.pin.x - a.pin.x) / w, (b.pin.y - a.pin.y) / w,
+      (a.fold.x + b.fold.x - a.pin.x - b.pin.x) / (2 * sh),
+      (Math.max(a.fold.y - a.pin.y, b.fold.y - b.pin.y) + .8) / sh, a.pin.x, a.pin.y);
+    ctx.drawImage(cloth.img, i * sw, 0, sampled, sh, 0, 0, covered, sh);
     ctx.restore();
-    // Shear the bottom ribbon along the hem tangent. Adjacent pieces meet at
-    // the same point, including the steep side where the shoulders lift it.
-    ctx.save(); ctx.transform(1, (b.hem-a.hem)/w, 0, 1, x, a.hem);
-    const lowerHeight = Math.max(a.hem-a.fold, b.hem-b.fold) + .8;
-    ctx.drawImage(cloth.img, sx, cloth.h * seam, sampled, cloth.h * (1-seam), 0, -lowerHeight, w + overlap, lowerHeight);
+    const lower = cloth.h - sh;
+    ctx.save();
+    ctx.transform((b.hem.x - a.hem.x) / w, (b.hem.y - a.hem.y) / w,
+      (a.hem.x + b.hem.x - a.fold.x - b.fold.x) / (2 * lower),
+      (Math.max(a.hem.y - a.fold.y, b.hem.y - b.fold.y) + .8) / lower, a.hem.x, a.hem.y);
+    ctx.drawImage(cloth.img, i * sw, sh, sampled, lower, 0, -lower, covered, lower);
     ctx.restore();
     a = b;
   }
+  drawPeg(ctx, left + 4, -.14);
+  drawPeg(ctx, right - 4, .11);
   ctx.restore();
 }

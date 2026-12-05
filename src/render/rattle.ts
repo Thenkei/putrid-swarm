@@ -2,6 +2,7 @@ import { ENTRIES, LANES } from '../core/map';
 import type { SectorId } from '../core/types';
 import { sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
+import { smoothstep } from './noise';
 import { project, type View } from './projection';
 import { castShadow } from './shadows';
 
@@ -17,6 +18,18 @@ export function rattlePoint(sector: SectorId) {
   return { x: edge.x + 0.5 + inward.x * 1.7, y: edge.y + 0.5 + inward.y * 1.7, inward };
 }
 
+/** A taut wire drops under the pull, then rings out with the tins still tied to it. */
+export function rattleMotion(age: number, still: boolean) {
+  if (age < 0) return { slack: 0, angle: 0, width: 1 };
+  if (still || age >= 1.3) return { slack: 6, angle: .22, width: 1 };
+  const drop = smoothstep(0, .26, age);
+  const ringing = 1 - smoothstep(.10, 1.3, age);
+  const wire = Math.sin(age * 20) * smoothstep(0, .09, age) * Math.exp(-3.2 * age);
+  const sway = Math.sin(age * 24) * Math.exp(-2.2 * age) * ringing;
+  return { slack: Math.max(0, 6 * drop + 3.4 * wire * ringing), angle: .22 * drop + .71 * sway,
+    width: 1 - .16 * sway ** 2 };
+}
+
 /** A tin at the hedge, hung on a short post where it can be inspected from the yard. */
 export function drawRattle(ctx: CanvasRenderingContext2D, view: View, rattle: RattleVisual, time: number): void {
   const stake = sprite('rattle_stake'), tins = sprite('rattle_tins');
@@ -27,8 +40,7 @@ export function drawRattle(ctx: CanvasRenderingContext2D, view: View, rattle: Ra
   const neighbour = project(view, point.x - inward.y * 0.92, point.y + inward.x * 0.92);
   const z = view.zoom;
   const age = rattle.struckAt === null ? -1 : time - rattle.struckAt;
-  const swing = age >= 0 && age < 1.3 && !calmMotion() ? Math.sin(age * 24) * (1 - age / 1.3) * 0.72 : 0;
-  const slack = age >= 0 ? 6 : 0;
+  const { slack, angle, width } = rattleMotion(age, calmMotion());
   ctx.save();
   ctx.translate(root.x, root.y);
   ctx.scale(z, z);
@@ -56,7 +68,8 @@ export function drawRattle(ctx: CanvasRenderingContext2D, view: View, rattle: Ra
   // The tie is fixed partway along the wire, including after the wire goes slack.
   const t = 0.43, s = 1 - t;
   ctx.translate(x * t, s * s * startY + 2 * s * t * controlY + t * t * endY);
-  ctx.rotate(side * (swing + (slack ? 0.22 : 0)));
+  ctx.rotate(side * angle);
+  ctx.scale(width, 1);
   const tinHeight = 19, tinWidth = tinHeight * tins.w / tins.h;
   // The eye of the hanging loop sits slightly right of centre in the painting.
   ctx.drawImage(tins.img, -tinWidth * 0.56, -tinHeight * 0.045, tinWidth, tinHeight);

@@ -3,17 +3,20 @@
 
 import { BOSS } from '../core/data/enemies';
 import { DEVICES } from '../core/data/devices';
-import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAge, type Enemy, type LogTarget } from '../core/night';
+import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAge, type Enemy, type LetterCarrier, type LogTarget } from '../core/night';
 import type { EnemyTypeId, SectorId } from '../core/types';
 import { sprite, type Sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
 import { mobCycle, mobGaitAssetKey } from './mob-cycles';
 import mobGaits from './mob-gaits.json';
 import { drawHoist, drawMobGesture, type MobGesture } from './mob-signatures';
+import type { EntrancePerformance } from './neighbor-entrance';
 import mowerGait from './mower-gait.json';
 import { smoothstep } from './noise';
 import { project, TH, TW, type View } from './projection';
+import { registeredGrip, registeredLean, type LetterOrigin } from './registered-paper';
 import { contactShadow } from './shadows';
+import { netWrapAt } from './trap-fx';
 import type { DeviceVisual } from './world';
 
 export interface Fallen {
@@ -25,6 +28,7 @@ export interface Fallen {
   readonly fx: number;
   readonly fy: number;
   readonly crawlDepth?: number;
+  readonly nettedFor?: number;
   age: number;
 }
 
@@ -143,7 +147,7 @@ const mowerCels: Figure[] = [];
 const gaitCels = new Map<string, Figure>();
 
 function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase: number): Figure | undefined {
-  const { frames, columns, cellWidth: sw, cellHeight: sh, inkHeight } = mobGaits;
+  const { frames, columns, cellWidth: sw, cellHeight: sh, inkHeight, groundInset } = mobGaits;
   const index = (front ? 0 : frames) + Math.floor(phase * frames);
   const key = `${type}:${index}`;
   const cached = gaitCels.get(key);
@@ -153,7 +157,8 @@ function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase:
   if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * rows) return;
   const figure = {
     source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
-    sw, sh, width: sw / inkHeight, height: sh / inkHeight, reverse: front && reverseFront(art),
+    sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
+    reverse: front && reverseFront(art),
   };
   gaitCels.set(key, figure);
   return figure;
@@ -235,6 +240,28 @@ function facing(view: View, fx: number, fy: number) {
   // the continuous grid heading, including straight toward or across the camera.
   const length = Math.hypot(fx, fy) || 1;
   return { front, flip: front ? dir > 0 : dir < 0, forwardX: dx / length, forwardY: dy / length * TH / TW };
+}
+
+/** Match the registered-letter hand before the carrier leaves her waiting pose. */
+export function letterOrigin(view: View, carrier: LetterCarrier): LetterOrigin {
+  const art = ART.mail;
+  const { front, flip, forwardX } = facing(view, carrier.fx, carrier.fy);
+  const point = project(view, carrier.x, carrier.y);
+  const figure = figureFor(art, front, 'grip');
+  const height = art.height * view.zoom * stature(art, carrier.id);
+  const hand = registeredGrip(front, carrier.offer);
+  const side = flip !== (figure?.reverse ?? false) ? -1 : 1;
+  const lean = forwardX * registeredLean(carrier.offer);
+  const x = side * hand.x * height, y = hand.y * height;
+  const padding = figure?.groundPadding === undefined ? 3 * view.zoom : figure.groundPadding * height;
+  return {
+    x: point.x + x * Math.cos(lean) - y * Math.sin(lean),
+    y: point.y + padding + x * Math.sin(lean) + y * Math.cos(lean),
+    angle: lean + side * hand.angle,
+    w: height * .13,
+    h: height * .078,
+    mirrored: (side < 0) !== !front,
+  };
 }
 
 // The rear painting includes the distance from the near boot to the far shoulder.
@@ -385,6 +412,13 @@ function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): voi
   }
 }
 
+/** How far over a fence an enemy is, or undefined with both feet on the ground. */
+function vaultProgress(e: Enemy): number | undefined {
+  if (!e.vault) return undefined;
+  const progress = (e.travel - e.vault.start) / e.vault.length;
+  return progress >= 0 && progress < 1 ? progress : undefined;
+}
+
 function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, horn?: DeviceVisual): Movement {
   const m = { ...grounded };
   // Their passing pose gathers every boot or paw in the air. A stopped actor
@@ -424,7 +458,7 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
   } else if (e.type === 'mail' && e.boss?.phase === 'signature' && e.blowRecovery <= 0) {
     const progress = 1 - e.boss.timer / BOSS.mail.signatureSeconds;
     m.pose = 'grip';
-    m.lean = 0.045 * smoothstep(0.85, 0.94, progress);
+    m.lean = registeredLean(progress);
     m.signature = { kind: 'registered', time: reduced ? 0 : progress, force: 1 };
   } else if (e.type === 'chief' && e.lit) {
     m.pose = 'exposed';
@@ -483,9 +517,18 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.squash = 1 - 0.16 * press;
     m.lean = 0.12 * press;
     m.forward = 0.045 * press;
+  } else if (horn && e.lureDevice === horn.id && (e.action === 'walk' || e.action === 'idle')
+    // One caught by the horn halfway over a fence finishes the jump first: it is not walking through the posts.
+    && !(enhanced && e.action === 'walk' && vaultProgress(e) !== undefined)) {
+    // Turn toward the sound, shoulders following the head before the new stride takes over.
+    const recoil = Math.sin(Math.PI * smoothstep(0, .54, horn.activeAge ?? 0));
+    if (e.action === 'walk') locomotion(e, art, m, reduced);
+    else m.pose = planted;
+    m.lean += .087 * recoil;
+    m.squash *= 1 - .042 * recoil;
   } else if (e.action === 'walk' || e.action === 'charge') {
-    const vault = e.vault && (e.travel - e.vault.start) / e.vault.length;
-    if (enhanced && vault !== undefined && vault >= 0 && vault < 1) {
+    const vault = enhanced ? vaultProgress(e) : undefined;
+    if (vault !== undefined) {
       m.pose = vault < 0.15 ? 'x' : vault < 0.74 ? 'a' : 'b';
       const takeoff = smoothstep(0.05, 0.58, vault);
       const landing = smoothstep(0.58, 0.99, vault);
@@ -507,6 +550,38 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
 
 function paintCel(ctx: CanvasRenderingContext2D, f: Figure, x: number, y: number, w: number, h: number): void {
   ctx.drawImage(f.source.img, f.sx, f.sy, f.sw, f.sh, x, y, w, h);
+}
+
+/** Props and feet use the same poses as the live neighbor, paced for the close-up. */
+function arrivalMotion(enemy: Enemy, art: CharacterArt, reduced: boolean, arrival: EntrancePerformance): Movement {
+  const m = { ...grounded };
+  if (arrival.walking) {
+    locomotion(enemy, art, m, reduced);
+    return m;
+  }
+  const brace = arrival.bracing;
+  m.pose = brace < .48 ? 'p' : enemy.type === 'mail' ? 'grip' : 'x';
+  if (brace < .48) return m;
+  if (arrival.gesture) m.signature = arrival.gesture;
+  if (reduced) return m;
+  switch (enemy.type) {
+    case 'mower': {
+      const rev = arrival.gesture;
+      m.lean = -.035 * brace - (rev ? Math.sin(rev.time * 29) * .026 * rev.force : 0);
+      break;
+    }
+    case 'mechanic':
+      m.forward = -.017 * brace;
+      break;
+    case 'mail':
+      m.forward = .023 * brace;
+      m.lean = .057 * brace;
+      break;
+    case 'mayor':
+      m.lean = .039 * brace;
+      break;
+  }
+  return m;
 }
 
 /** Rope lies on the cutout under the head. Pre-mask it per cel so a crowd never becomes a stack of cages. */
@@ -547,7 +622,7 @@ function netOverlay(f: Figure): HTMLCanvasElement {
 
 // The infrared exposure is fixed for a live or fallen character. Bake the small source
 // rectangle once, so each camera can blit the figure with one ordinary source-over draw.
-type Exposure = 'live' | 'door' | 'net' | 'fallen';
+type Exposure = 'live' | 'door' | 'fallen';
 const cameraCels = new WeakMap<Figure, Partial<Record<Exposure, HTMLCanvasElement>>>();
 function cameraCel(f: Figure, exposure: Exposure): HTMLCanvasElement | undefined {
   let cels = cameraCels.get(f);
@@ -574,7 +649,6 @@ function cameraCel(f: Figure, exposure: Exposure): HTMLCanvasElement | undefined
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }
-  if (exposure === 'net') ctx.drawImage(netOverlay(f), 0, 0, canvas.width, canvas.height);
   if (exposure === 'door') {
     // The lamp and the villager's coat share the wood's ochre. Keep the wrist
     // and shoulder legible against the grain with a narrow warm ink contour.
@@ -623,7 +697,7 @@ function pressIntoBoard(ctx: CanvasRenderingContext2D, front: boolean, press: nu
 
 function drawFigure(
   ctx: CanvasRenderingContext2D, f: Figure, height: number, exposure: Exposure, night: boolean,
-  flash = 0, front = false, signature?: MobGesture, crawlDepth = 0, palmPress = 0,
+  flash = 0, front = false, signature?: MobGesture, crawlDepth = 0, palmPress = 0, netWrap = 0,
 ): void {
   const w = f.width * height;
   const h = f.height * height;
@@ -642,9 +716,12 @@ function drawFigure(
       else paintCel(ctx, f, -w / 2, -h, w, h);
     });
   } else if (baked) ctx.drawImage(baked, -w / 2, -h, w, h);
-  else {
-    paintCel(ctx, f, -w / 2, -h, w, h);
-    if (exposure === 'net') ctx.drawImage(netOverlay(f), -w / 2, -h, w, h);
+  else paintCel(ctx, f, -w / 2, -h, w, h);
+  if (netWrap > 0) {
+    ctx.save();
+    ctx.globalAlpha *= netWrap;
+    ctx.drawImage(netOverlay(f), -w / 2, -h, w, h);
+    ctx.restore();
   }
   if (signature) drawMobGesture(ctx, front, height, signature);
   if (flash > 0) {
@@ -663,7 +740,7 @@ export function drawMobStride(ctx: CanvasRenderingContext2D, type: EnemyTypeId, 
   ctx.save();
   const airborne = type === 'runner' || type === 'dog';
   const lift = reduced ? 0 : Math.sin(Math.PI * (type === 'dog' ? phase : (2 * phase) % 1)) ** 2;
-  ctx.translate(0, -height * lift * (airborne ? 0.075 : 0.016));
+  ctx.translate(0, height * ((f.groundPadding ?? 0) - lift * (airborne ? 0.075 : 0.016)));
   drawFigure(ctx, f, height, 'live', false);
   ctx.restore();
   return true;
@@ -671,7 +748,44 @@ export function drawMobStride(ctx: CanvasRenderingContext2D, type: EnemyTypeId, 
 
 interface Moment { readonly time: number; readonly night: boolean }
 
-export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Moment & { devices: readonly DeviceVisual[] },
+/** Count down from the same clock that releases the attack, including a held mower rev. */
+function attackWarning(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, top: number, zoom: number): void {
+  const boss = enemy.boss;
+  const remaining = boss?.phase === 'rev' || boss?.phase === 'speech' ? boss.timer : enemy.windup;
+  if (remaining <= 0 || enemy.def.windupSeconds <= 0) return;
+  const fraction = Math.min(1, remaining / enemy.def.windupSeconds);
+  const ink = '#171a19';
+  const amber = fraction <= .3 ? '#ffae64' : '#ffe08a';
+  const radius = 10 * zoom;
+  const size = 10 * zoom;
+  ctx.save();
+  ctx.translate(x, top - 22 * zoom);
+
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, TAU);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(2, 3 * zoom);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + fraction * TAU);
+  ctx.strokeStyle = amber;
+  ctx.lineWidth = Math.max(1.25, 1.5 * zoom);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = amber;
+  ctx.fillRect(-size / 2, -size / 2, size, size);
+  ctx.rotate(-Math.PI / 4);
+  ctx.fillStyle = ink;
+  ctx.font = `700 ${12 * zoom}px "DIN Condensed","Arial Narrow",sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 0, .6 * zoom);
+  ctx.restore();
+}
+
+export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Moment & { devices: readonly DeviceVisual[]; entrance?: EntrancePerformance },
   enemy: Enemy & { threshold?: SectorId }, chief?: Enemy): void {
   const z = view.zoom;
   const art = ART[enemy.type];
@@ -679,7 +793,7 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   if (p.x < view.x - 110 * z || p.x > view.x + view.w + 110 * z || p.y < view.y - 25 * z || p.y > view.y + view.h + 125 * z) return;
   const leader = enemy.fileRank && enemy.shielded && chief?.action === 'walk' && (enemy.action === 'walk' || enemy.action === 'idle') &&
     enemy.nettedFor <= 0 && enemy.stunnedFor <= 0 && enemy.hitFlash <= 0 ? chief : undefined;
-  const horn = chief && (leader || enemy.lureDevice !== null) ? frame.devices.find(d => d.type === 'horn' && d.state === 'active' &&
+  const horn = leader || enemy.lureDevice !== null ? frame.devices.find(d => d.type === 'horn' && d.state === 'active' &&
     (d.activeAge ?? Infinity) < 0.8 && (enemy.lureDevice === d.id || (leader &&
       Math.hypot(enemy.x - d.x - 0.5, enemy.y - d.y - 0.5) <= DEVICES.horn.radius))) : undefined;
   const facingTarget = horn && enemy.lureDevice === horn.id ? horn : undefined;
@@ -690,8 +804,24 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     : facing(view, leader?.fx ?? enemy.fx, leader?.fy ?? enemy.fy);
   const h = art.height * z * stature(art, enemy.id);
   const reduced = calmMotion();
-  const gait = enemy.type === 'mower' ? mowerFigure(enemy, front, reduced) : undefined;
-  const movement = gait ? grounded : motion(enemy, art, reduced, leader, horn);
+  const arrival = frame.entrance?.id === enemy.id ? frame.entrance : undefined;
+  const gait = enemy.type === 'mower' && (!arrival || arrival.walking) ? mowerFigure(enemy, front, reduced) : undefined;
+  const movement = gait ? grounded : arrival ? arrivalMotion(enemy, art, reduced, arrival) : motion(enemy, art, reduced, leader, horn);
+  const glareAge = frame.time - (enemy.glareAt ?? -Infinity);
+  if (!gait && !arrival && enemy.type !== 'chief' && enemy.lit && glareAge < .40 && enemy.hitFlash <= 0 && enemy.nettedFor <= 0 &&
+    enemy.stunnedFor <= 0 && enemy.crawlDepth <= 0 && (enemy.action === 'walk' || enemy.action === 'idle')) {
+    const recoil = smoothstep(0, .08, glareAge) * (1 - smoothstep(.16, .40, glareAge));
+    if (!reduced) {
+      movement.lean -= recoil * (art.animal ? .11 : .15);
+      movement.forward -= recoil * .047;
+      movement.up *= 1 - recoil;
+      movement.squash *= 1 - recoil * .09;
+    }
+    if (recoil > .52 && !art.animal) {
+      movement.pose = 'x';
+      delete movement.gait;
+    }
+  }
   const moveCel = movement.gait === undefined ? undefined : gaitFigure(enemy.type, art, front, movement.gait);
   const f = gait ?? moveCel ?? figureFor(art, front, movement.pose);
   const crouching = CRAWL_CLIPS.includes(movement.pose as CrawlClip);
@@ -720,7 +850,7 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
   ctx.rotate(forwardX * movement.lean);
   ctx.scale(flip ? -1 : 1, posture * movement.squash);
-  if (f) drawFigure(ctx, f, h, enemy.nettedFor > 0 ? 'net' : enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress);
+  if (f) drawFigure(ctx, f, h, enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress, netWrapAt(enemy, frame.time, reduced));
   else {
     ctx.fillStyle = enemy.def.boss ? '#a8433a' : '#7d9a58';
     ctx.beginPath();
@@ -728,6 +858,7 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     ctx.fill();
   }
   ctx.restore();
+  if (arrival) return;
 
   const top = p.y - h * posture;
   // A neighbour held by his first bolt shows the bolt standing in him (drawn over the feed), not a log's stars.
@@ -742,26 +873,7 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     }
   }
 
-  // Telegraphs: anything about to hit hard says so first.
-  if (enemy.action === 'windup' || enemy.action === 'rev' || enemy.action === 'speech') {
-    const blink = reduced || Math.sin(frame.time * 10) > 0;
-    ctx.fillStyle = blink ? '#ffd23a' : '#e0432e';
-    ctx.strokeStyle = '#1a1206';
-    ctx.lineWidth = 1.5;
-    const s = 11 * z;
-    ctx.save();
-    ctx.translate(p.x, top - 16 * z);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillRect(-s / 2, -s / 2, s, s);
-    ctx.strokeRect(-s / 2, -s / 2, s, s);
-    ctx.restore();
-    ctx.save();
-    ctx.fillStyle = '#1a1206';
-    ctx.font = `700 ${12 * z}px "DIN Condensed","Arial Narrow",sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('!', p.x, top - 12 * z);
-    ctx.restore();
-  }
+  attackWarning(ctx, enemy, p.x, top, z);
   if (enemy.hasteFor > 0) {
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.lineWidth = 1.2 * z;
@@ -844,6 +956,7 @@ export function drawFallen(ctx: CanvasRenderingContext2D, view: View, frame: Mom
     const pixel = 2 * h / 224;
     ctx.translate((112 - cx) * pixel * prone, (144 - cy) * pixel * prone);
   }
-  drawFigure(ctx, cel, h, 'fallen', frame.night, 0, front, undefined, support);
+  const netWrap = smoothstep(0, .32, (body.nettedFor ?? 0) - age);
+  drawFigure(ctx, cel, h, 'fallen', frame.night, 0, front, undefined, support, 0, netWrap);
   ctx.restore();
 }

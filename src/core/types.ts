@@ -339,7 +339,7 @@ export interface GameState {
   readonly where: 'home' | LocationId | 'road';
   /** The refuge's stock. An outing can add to it on arrival and never takes from it. */
   readonly inventory: Inventory;
-  /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the twenty of a new run. */
+  /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the count of a new run. */
   readonly shells?: number;
   /** The trip in progress; null at the refuge. */
   readonly outing: Outing | null;

@@ -10,6 +10,7 @@ import './camper-pocket.css';
 const SECOND_PULL = .4;
 const SHOW_TERMINAL = 1.06;
 const CELS = ['covered', 'caught', 'open', 'terminal'] as const;
+const ZIP_FOCUS = ['44% 24%', '87% 24%', '26% 74%', '73% 73%'] as const;
 
 export class CamperPocket {
   readonly figure: HTMLElement;
@@ -17,7 +18,6 @@ export class CamperPocket {
   private readonly painting = el('img');
   private readonly caption = el('figcaption');
   private readonly beforePull: number;
-  private readonly still = calmMotion();
   private age = 0;
   private cel = -1;
   private started = false;
@@ -44,6 +44,7 @@ export class CamperPocket {
     this.figure.dataset.pose = CELS[cel];
     this.painting.style.left = cel % 2 ? '-100%' : '0';
     this.painting.style.top = cel >= 2 ? '-100%' : '0';
+    this.painting.style.transformOrigin = ZIP_FOCUS[cel]!;
     const words = this.standing === 'grudge'
       ? line('Sa paume reste à plat sur la poche.', 'His palm stays flat over his pocket.')
       : cel === 3 ? line('La cosse du camping-car. Il vous montre le fil rompu.', 'The terminal from his camper van. He shows you the broken wire.')
@@ -82,10 +83,11 @@ export class CamperPocket {
     }
     const cel = pull < SECOND_PULL ? 1 : pull < SHOW_TERMINAL ? 2 : 3;
     this.pose(cel);
-    // A slight catch in the chest before the slider lets go on the second pull.
-    if (!this.still) {
-      const strain = cel === 1 ? Math.sin(Math.PI * pull / SECOND_PULL) : 0;
-      this.painting.style.transform = `translateX(${(-1.5 * strain).toFixed(2)}px)`;
-    }
+    const strain = cel === 1 ? Math.sin(Math.PI * pull / SECOND_PULL) : 0;
+    const release = cel === 2 ? Math.max(0, 1 - (pull - SECOND_PULL) / .30) : 0;
+    const force = calmMotion() ? 0 : strain + .6 * release;
+    // The hand pulls the fleece taut before the teeth give. Only the metal catches the light.
+    this.painting.style.transform = force ? `translateX(${-force * 1.5}px) scale(${1 + .022 * force})` : '';
+    this.window.style.setProperty('--zip-glint', String(calmMotion() ? 0 : .24 * strain + .58 * release));
   }
 }

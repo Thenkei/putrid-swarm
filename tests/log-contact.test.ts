@@ -16,7 +16,7 @@ it('keeps the captured runner flat until nearby spikes rearm under the net', () 
     state = placed.value;
   }
   const sim = new NightSim(5, state.yard, 42);
-  const [log, , spikes] = sim.devices;
+  const [log, net, spikes] = sim.devices;
   // The stakes are resetting from a previous activation as the runner arrives.
   spikes!.state = 'rearming';
   spikes!.timer = NIGHT_LEAD_IN + 5.2;
@@ -29,11 +29,13 @@ it('keeps the captured runner flat until nearby spikes rearm under the net', () 
       caughtAt ??= sim.time;
       expect(runner.crawlDepth).toBe(1);
       expect(runner.crawlLog).toBe(log);
+      expect(runner.netCatch).toMatchObject({ x: net!.x + .5, y: net!.y + .5, at: caughtAt });
       expect(sim.opportunity(log!.id).targets).toBeGreaterThan(0);
     }
     const death = sim.drainEvents().find(e => e.type === 'enemy_dead' && e.id === 1);
     if (death?.type === 'enemy_dead') {
       expect(death.pose.crawlDepth).toBe(1);
+      expect(death.pose.nettedFor).toBeGreaterThan(0);
       expect(sim.time - caughtAt!).toBeGreaterThan(0.5);
       return;
     }

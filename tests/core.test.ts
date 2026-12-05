@@ -662,6 +662,8 @@ describe('night simulation', () => {
     const log = state.yard.devices[1]!;
     const besideLane = state.yard.devices[2]!;
     const sim = new NightSim(2, state.yard, 1);
+    // The lane is what is tested: nobody gets in, so nothing calls the operator away from the log's key.
+    for (const barricade of Object.values(sim.barricades)) barricade.hp = 1e6;
     const inLane = sim.device(log.id)!;
     const triggerAt = logState === 'active' ? 'charge' : 'rev';
     let reachedLog = false;
@@ -820,8 +822,11 @@ describe('night simulation', () => {
       expect(sim.trigger(device.id).ok).toBe(true);
       sim.step(1 / 60);
       expect(target.lit).toBe(true);
+      const firstContact = sim.time;
+      expect(target.glareAt).toBe(firstContact);
       const from = { x: target.x, y: target.y };
       run(sim, 2);
+      expect(target.glareAt).toBe(firstContact);
       const litDistance = Math.hypot(target.x - from.x, target.y - from.y);
       expect(litDistance).toBeLessThan(target.def.speed * 2 * 0.7);
       expect(litDistance).toBeGreaterThan(0.2);

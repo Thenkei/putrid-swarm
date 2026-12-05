@@ -50,8 +50,10 @@ it('scatters the same leaves into the lot once per heavy arrival, then lets them
   brute.travel += 0.5;
   brush.update(0.45, [brute]);
   expect([...brush.leaves(0.45)]).toEqual(falling);
-  brush.update(1.2, [brute]);
-  expect([...brush.leaves(1.2)]).toEqual([]);
+  brush.update(1.3, [brute]);
+  expect([...brush.leaves(1.3)].some(leaf => leaf.height === 0 && leaf.alpha > 0)).toBe(true);
+  brush.update(1.8, [brute]);
+  expect([...brush.leaves(1.8)]).toEqual([]);
 });
 
 it('keeps the same opening in the brush while the log shows an arriving infected before impact', () => {

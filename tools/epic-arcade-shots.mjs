@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Verify the garage retrieval, bladed wheel and arcade via the regular title and save flow.
- * Run against a dev or preview server: node tools/epic-arcade-shots.mjs <outDir> [URL]
+ * Run against a dev or preview server: node tools/epic-arcade-shots.mjs <outDir> [URL] [--arcade-only]
  * Chrome additionally exercises real touch swipes through its input protocol. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -278,10 +278,13 @@ async function arcade(profile, motion, armless = false) {
   await page.evaluate(() => {
     window.vhsFrames = {};
     window.vhsAngles = {};
+    window.vhsTracking = [];
     const draw = CanvasRenderingContext2D.prototype.drawImage;
     CanvasRenderingContext2D.prototype.drawImage = function(image, ...args) {
       draw.call(this, image, ...args);
-      if (!this.canvas.matches?.('.vhs-track') || !image.src?.includes('epic_vhs_hero') || args.length !== 8) return;
+      if (!this.canvas.matches?.('.vhs-track') || args.length !== 8) return;
+      if (image === this.canvas) window.vhsTracking.push({ row: args[1], shift: args[4], height: args[3] });
+      if (!image.src?.includes('epic_vhs_hero')) return;
       const [x,y,w,h] = args;
       const id = (y / h) + '-' + (x / w);
       const name = image.src.split('/').pop().split('.')[0];
@@ -328,8 +331,15 @@ async function arcade(profile, motion, armless = false) {
   if (profile === 'desktop' && motion === 'no-preference' && !armless) {
     await page.locator('.vhs-room').waitFor({timeout:40000});
     await page.getByRole('status').filter({hasText:'comme sur un établi'}).waitFor();
+    const tracking = await page.evaluate(() => window.vhsTracking);
+    assert.ok(tracking.length > 0);
+    assert.ok(tracking.every(({row,shift,height}) => row > 50 && row + height < 412 && Math.abs(shift) <= 16));
     await shot('vhs-door');
   } else {
+    if (motion === 'reduce') {
+      await status.filter({ hasText: / · (20|1\d) s(?: · |$)/ }).waitFor();
+      assert.equal(await page.evaluate(() => window.vhsTracking.length), 0);
+    }
     await click(btn('Éjecter'));
     await page.locator('.vhs-room').waitFor();
   }
@@ -341,16 +351,22 @@ async function arcade(profile, motion, armless = false) {
 }
 
 try {
-  await garage('desktop');
-  await mopedCargo('desktop', {springs:1});
-  await mopedCargo('phone-wide', {wood:5,scrap:3,battery:1});
-  await mopedCargo('desktop', {springs:1}, false);
+  const arcadeOnly = process.argv.includes('--arcade-only');
+  if (!arcadeOnly) {
+    await garage('desktop');
+    await mopedCargo('desktop', {springs:1});
+    await mopedCargo('phone-wide', {wood:5,scrap:3,battery:1});
+    await mopedCargo('desktop', {springs:1}, false);
+  }
   if (!process.argv.includes('--cargo-only')) {
     await arcade('desktop','no-preference');
     await arcade('desktop','no-preference',true);
     await arcade('desktop','reduce');
     if(BROWSER==='chrome') {
-      for (const phone of ['phone','phone-wide']) { await garage(phone); await arcade(phone,'reduce'); }
+      for (const phone of ['phone','phone-wide']) {
+        if (!arcadeOnly) await garage(phone);
+        await arcade(phone,'reduce');
+      }
     }
   }
 } finally { await browser.close(); }

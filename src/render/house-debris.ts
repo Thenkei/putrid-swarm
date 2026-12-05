@@ -3,6 +3,7 @@ import { facadeForStage } from './house';
 import { calmMotion } from './lighting';
 import { smoothstep } from './noise';
 import type { Rot } from './projection';
+import { drawWorkChips, type RepairWork } from './yard-work';
 
 export interface HouseBreak {
   readonly from: number;
@@ -21,6 +22,14 @@ const joints = [
   [[0.76, 0.57], [0.72, 0.50]],
   [[0.46, 0.30], [0.40, 0.29]],
 ] as const;
+
+export function drawHouseRepair(ctx: CanvasRenderingContext2D, work: RepairWork, stage: number,
+  rot: Rot, art: Sprite, left: number, top: number, width: number, zoom: number): void {
+  const joint = joints[Math.max(0, stage - 1)]?.[rot];
+  if (!joint) return;
+  const height = width * art.h / art.w;
+  drawWorkChips(ctx, left + width * joint[0], top + height * joint[1], zoom, work.age, 'stone', stage + 350);
+}
 
 export function drawHouseDebris(
   ctx: CanvasRenderingContext2D, breaks: readonly HouseBreak[], rot: Rot, key: string,

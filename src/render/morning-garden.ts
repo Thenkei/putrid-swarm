@@ -1,5 +1,5 @@
 import { clamp01, hash2, smoothstep } from './noise';
-import { dawnCel, flowerPose, gateHare } from './sunrise';
+import { dawnCel, FLOWER_STAGGER, flowerPose, gateHare } from './sunrise';
 import type { PackTrail } from '../core/epics';
 import { paintedPackTrail } from './pack-tracks';
 
@@ -91,31 +91,33 @@ function hareAtGate(ctx: CanvasRenderingContext2D, time: number, still: boolean)
   ctx.restore();
 }
 
-function flowerHead(patch: number): Point {
+function flowerLean(patch: number, time: number, still: boolean): number {
+  return still ? 0 : .027 * Math.sin(time * 1.6 + patch);
+}
+
+/** Rotate the landing point around the same roots as the flower painting. */
+export function flowerHead(patch: number, time: number, still: boolean): Point {
   const p = PATCHES[patch]!;
-  return { x: p.x, y: p.y - p.size * .56 };
+  const lean = flowerLean(patch, time, still), stem = p.size * .56;
+  return { x: p.x + stem * Math.sin(lean), y: p.y - stem * Math.cos(lean) };
 }
 
 export class MorningGarden {
   private bounds?: Bounds;
-  private leftFlowerAt: number | null = null;
-  private fromPatch: number;
+  private flight: { at: number; from: Point; destination: number } | null = null;
   private readonly firstPatch: number;
-  private readonly hareDelay: number;
 
-  constructor(night: number, private readonly trail?: PackTrail) {
+  constructor(night: number, private readonly dawnAge: number, private readonly trail?: PackTrail) {
     this.firstPatch = (night - 1) % PATCHES.length;
-    this.fromPatch = this.firstPatch;
-    this.hareDelay = (night - 1) % 3 * .28;
   }
 
   disturb(x: number, y: number, time: number): void {
     if (!this.bounds || time < FIRST_LANDING) return;
-    if (this.leftFlowerAt !== null && time < this.leftFlowerAt + SECOND_FLIGHT + .35) return;
-    const patch = this.leftFlowerAt === null ? this.firstPatch : 1 - this.fromPatch;
-    const head = flowerHead(patch), b = this.bounds;
+    if (this.flight && time < this.flight.at + SECOND_FLIGHT + .35) return;
+    const patch = this.flight?.destination ?? this.firstPatch;
+    const head = flowerHead(patch, this.dawnAge + time, false), b = this.bounds;
     if (Math.hypot((x - b.x) * PAPER_W / b.w - head.x, (y - b.y) * PAPER_H / b.h - head.y) > 19) return;
-    this.fromPatch = patch; this.leftFlowerAt = time;
+    this.flight = { at: time, from: head, destination: 1 - patch };
   }
 
   draw(ctx: CanvasRenderingContext2D, bounds: Bounds, time: number, still: boolean): void {
@@ -125,12 +127,13 @@ export class MorningGarden {
     if (this.trail) paintedPackTrail(ctx, this.trail);
     kitchenGardenMist(ctx, time, still);
     gateWeb(ctx, time, still);
-    hareAtGate(ctx, time - this.hareDelay, still);
+    const dawn = this.dawnAge + time;
+    hareAtGate(ctx, dawn, still);
     for (const [i, p] of PATCHES.entries()) {
-      const local = time - i * .48;
+      const local = dawn - i * FLOWER_STAGGER;
       const pose = flowerPose(local, still);
       ctx.save(); ctx.translate(p.x, p.y);
-      ctx.rotate(still ? 0 : .027 * Math.sin(time * 1.6 + i));
+      ctx.rotate(flowerLean(i, dawn, still));
       dawnCel(ctx, 'daisies', pose, 0, 0, p.size);
       ctx.restore();
     }
@@ -140,19 +143,20 @@ export class MorningGarden {
 
   private butterfly(ctx: CanvasRenderingContext2D, time: number, still: boolean): void {
     if (!still && time < 4.75) return;
-    const shooed = !still && this.leftFlowerAt !== null;
-    const from = shooed ? flowerHead(this.fromPatch) : { x: 178, y: 277 };
-    const to = flowerHead(shooed ? 1 - this.fromPatch : this.firstPatch);
-    const t = still ? 1 : shooed ? clamp01((time - this.leftFlowerAt!) / SECOND_FLIGHT) : clamp01((time - 4.75) / (FIRST_LANDING - 4.75));
+    const flight = still ? null : this.flight;
+    const from = flight?.from ?? { x: 178, y: 277 };
+    const to = flowerHead(flight?.destination ?? this.firstPatch, this.dawnAge + time, still);
+    const t = still ? 1 : flight ? clamp01((time - flight.at) / SECOND_FLIGHT) : clamp01((time - 4.75) / (FIRST_LANDING - 4.75));
     const bend = Math.sin(t * Math.PI), f = smoothstep(0, 1, t);
     const x = from.x + (to.x - from.x) * f + 9 * bend * Math.sin(t * 11);
-    const y = from.y + (to.y - from.y) * f - (shooed ? 32 : 21) * bend + 6 * bend * Math.cos(t * 15);
+    const y = from.y + (to.y - from.y) * f - (flight ? 32 : 21) * bend + 6 * bend * Math.cos(t * 15);
     const flapping = [0, 1, 2, 3][Math.floor(time * 10) % 4]!;
     const pose = still ? 1 : t < 1 ? flapping : Math.sin(time * 2.3) > .84 ? 1 : 2;
     ctx.save(); ctx.translate(x, y);
-    if (!shooed && !still) ctx.globalAlpha *= smoothstep(0, .18, t);
+    if (!flight && !still) ctx.globalAlpha *= smoothstep(0, .18, t);
     ctx.rotate(bend * Math.sin(10 * t) * .42);
-    dawnCel(ctx, 'butterfly', pose, 0, 0, t < 1 ? 29 : 24, to.x < from.x);
+    const width = 24 + 5 * (flight ? smoothstep(0, .15, t) : 1) * (1 - smoothstep(.72, 1, t));
+    dawnCel(ctx, 'butterfly', pose, 0, 0, width, to.x < from.x);
     ctx.restore();
   }
 }

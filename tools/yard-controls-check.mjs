@@ -589,6 +589,7 @@ try {
   }, gate.id);
   await page.mouse.up();
   assert.deepEqual(pinned, ['grange', true, 'active', 'armed'], 'A queued click retains the original camera and trap while held');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   const timberLayers = await page.evaluate(async () => {
     const { drawWorld } = await import('/src/render/world.ts');
     const { newGame } = await import('/src/core/game.ts');
@@ -626,6 +627,7 @@ try {
     assert.ok(exposed > 3, 'The exposed part of the log frame stays visible');
     assert.equal(covered, 0, 'A construction or removal preview cannot paint over the scenery covering the installed frame');
   }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const timberHits = await page.evaluate(async () => {
     const { pickDevice, cameraView, project } = await import('/src/render/world.ts');
     const hits = [];

@@ -45,7 +45,7 @@ export interface Beat {
   readonly again: readonly BeatStep[];
 }
 
-export type BeatId = 'crossbow' | `arrival:${NeighborId}`;
+export type BeatId = 'crossbow' | 'garden' | `arrival:${NeighborId}`;
 
 /** A neighbour met alive at his place on that day, as `travelTo` (core/game.ts) counts it. */
 const met = (boss: NeighborId, day: number): string => `met:${boss}:${day}`;
@@ -98,7 +98,21 @@ export const CROSSBOW_BEAT: Beat = {
   again: [],
 };
 
-export const beatOf = (id: BeatId): Beat => (id === 'crossbow' ? CROSSBOW_BEAT : ARRIVALS[id.slice('arrival:'.length) as NeighborId]);
+/**
+ * The man at the wicket on the night of the gardens, before the choice: who he is (and, once the photograph was found,
+ * that it was his), then what stands between him and his kitchen and why it matters. Read on the window page of
+ * that night (scenes/epic-night.ts), which goes on to say how he is guided. Once a run.
+ */
+export const GARDEN_BEAT: Beat = {
+  full: [
+    { text: 'beat.garden.friend', more: [{ text: 'beat.garden.print', when: { flag: 'epic.photo' } }] },
+    { text: 'beat.garden.gardens', more: [{ text: 'beat.garden.watch' }] },
+  ],
+  again: [],
+};
+
+export const beatOf = (id: BeatId): Beat =>
+  (id === 'crossbow' ? CROSSBOW_BEAT : id === 'garden' ? GARDEN_BEAT : ARRIVALS[id.slice('arrival:'.length) as NeighborId]);
 
 const flagKey = (id: BeatId): string => `beat:${id}`;
 

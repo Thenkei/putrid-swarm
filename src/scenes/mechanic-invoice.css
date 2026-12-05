@@ -23,6 +23,10 @@
 .mechanic-invoice-sheet p { margin:8px 0 0; }
 .mechanic-invoice-sheet .mechanic-callout { margin:20px 0 0; }
 @media (prefers-reduced-motion:no-preference) {
-  .mechanic-invoice[open] .mechanic-invoice-sheet { transform-origin:50% 2%; animation:mechanic-paper-settles .35s ease-out; }
+  .mechanic-invoice[open] .mechanic-invoice-sheet { transform-origin:50% 2%; animation:mechanic-paper-settles .35s ease-out both; }
 }
-@keyframes mechanic-paper-settles { from { transform:perspective(520px) rotateX(-8deg); } to { transform:perspective(520px) rotateX(0); } }
+@keyframes mechanic-paper-settles {
+  from { transform:perspective(520px) rotateX(-17deg); }
+  70% { transform:perspective(520px) rotateX(2deg); }
+  to { transform:none; }
+}

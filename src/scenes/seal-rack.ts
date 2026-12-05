@@ -75,8 +75,8 @@ export function registerPaper(state: GameState): HTMLElement {
   return paper;
 }
 
-function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void) {
-  const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
+function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
+  const back = el('button', { class: 'btn', text: backLabel, onClick: () => dialog.close() });
   const dialog = el('dialog', { class: 'seal-dialog' }, [el('h2', { text: heading }), ...body, el('div', { class: 'seal-actions' }, [back])]);
   dialog.setAttribute('aria-label', heading);
   dialog.addEventListener('keydown', event => event.stopPropagation());
@@ -145,6 +145,9 @@ function rackStatus(state: GameState): string {
  */
 export function openRack(app: App, refresh: () => void, closed: () => void): void {
   if (!rackVisible(app.state!)) return;
+  // Load the counter close-up while Hugo is looking at the seals.
+  new Image().src = unsealedArt;
+  for (const sample of ['seal_break_1', 'seal_break_2', 'crossbow_lift', 'chief_watch']) void audio.prepareSample(sample);
   const parcels = rackParcels(app.state!.seed);
   const status = el('p', { class: 'seal-status', text: rackStatus(app.state!) });
   status.setAttribute('role', 'status');
@@ -166,8 +169,9 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   // An opened parcel: its end gaping, the kraft folded back over the front, the wax split on the cut string, the tag left on.
   const opened = parcels.map((_, index) => {
     const mark = el('span', { class: 'seal-open', data: { open: String(index) } }, [
-      el('span', { class: 'seal-mouth' }), el('span', { class: 'seal-string' }),
-      el('span', { class: 'seal-flap' }), el('span', { class: 'seal-wax' }),
+      el('span', { class: 'seal-mouth' }), el('span', { class: 'seal-wax-bed' }),
+      el('span', { class: 'seal-string' }), el('span', { class: 'seal-flap' }),
+      el('span', { class: 'seal-wax' }), el('span', { class: 'seal-chips' }),
     ]);
     mark.setAttribute('aria-hidden', 'true');
     return mark;
@@ -236,7 +240,8 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
     }
     const content = parcelContent(outcome.parcel.content as Exclude<ParcelContent, 'crossbow'>);
     if (outcome.chief) {
-      audio.play('chief_watch', .8);
+      // The watch closes after the string falls so its click is distinct from the wax.
+      window.setTimeout(() => { if (dialog.isConnected && dialog.open) audio.play('chief_watch', .8); }, 440);
       const chief = L('Le Chef referme sa montre. “Circulez.”', 'The Chief snaps his watch shut. “Move along.”');
       const after = outcome.chief === 'warned' ? L('“Encore un, et je mets tout au coffre.”', '“One more, and it all goes under lock.”')
         : L('Il emporte le râtelier dans la cellule et donne deux tours de clé.', 'He carries the rack into the cell and turns the key twice.');
@@ -252,30 +257,18 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
 
 /** The second reveal: the crossbow out of its kraft. */
 function revealUnsealed(app: App, closed: () => void): void {
-  const close = el('button', { class: 'btn btn-primary', text: L('Prendre l’arbalète', 'Take the crossbow'), onClick: () => {
-    reveal.remove();
-    closed();
-  } });
-  const art = el('img', { class: 'crossbow-art' });
-  art.src = unsealedArt;
+  const art = el('img');
   art.alt = '';
-  const panel = el('div', { class: 'crossbow-reveal' }, [art, el('div', { class: 'crossbow-caption' }, [
-    el('p', { class: 'crossbow-kicker', text: L('Scellé n° ', 'Seal no. ') + sealNumber(app.state!.seed) }),
-    el('h2', { text: S().scavenge.crossbow.name }),
-    el('p', { text: L('Sous le kraft, une arbalète. La corde est restée tendue.', 'Under the kraft, a crossbow. The string has stayed drawn.') }),
-    close,
-  ])]);
-  const reveal = el('div', { class: 'modal crossbow-modal' }, [panel]);
-  reveal.setAttribute('role', 'dialog');
-  reveal.setAttribute('aria-modal', 'true');
-  reveal.setAttribute('aria-label', S().scavenge.crossbow.name);
-  reveal.addEventListener('keydown', event => {
-    event.stopPropagation();
-    if (event.code === 'Escape') close.click();
-    if (event.code === 'Tab') event.preventDefault();
-  });
-  app.ui.append(reveal);
-  close.focus();
+  const picture = el('figure', { class: 'seal-counter' }, [art]);
+  art.addEventListener('load', () => { picture.dataset.ready = 'true'; }, { once: true });
+  art.src = unsealedArt;
+  const { dialog, back } = sealDialog(app, S().scavenge.crossbow.name, [
+    picture,
+    el('p', { class: 'seal-caption', text: L('Scellé n° ', 'Seal no. ') + sealNumber(app.state!.seed) + ' · ' +
+      L('Sous le kraft, une arbalète. La corde est restée tendue.', 'Under the kraft, a crossbow. The string has stayed drawn.') }),
+  ], closed, L('Prendre l’arbalète', 'Take the crossbow'));
+  dialog.classList.add('seal-reveal-dialog');
+  back.classList.add('btn-primary');
 }
 
 /** The report he left: read at dawn and through the next day, beside his whistle or at the gate. */

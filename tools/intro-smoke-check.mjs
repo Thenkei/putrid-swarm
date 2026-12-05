@@ -23,13 +23,15 @@ try {
     for (const hz of [30, 60, 144]) {
       const result = await page.evaluate(async hz => {
         const { IntroScene } = await import('/src/scenes/title.ts');
+        const { openingSmoke } = await import('/src/render/opening-smoke.ts');
         const canvas = document.createElement('canvas');
         canvas.width = 1280; canvas.height = 720;
         const ctx = canvas.getContext('2d');
         const draw = ctx.drawImage.bind(ctx);
         let count = 0;
+        const smoke = openingSmoke();
         ctx.drawImage = (image, ...args) => {
-          if (image.src?.endsWith('/fx_smoke.webp')) count++;
+          if (image === smoke) count++;
           draw(image, ...args);
         };
         const ui = document.createElement('div');
@@ -46,7 +48,7 @@ try {
           function advance(seconds, target = scene) {
             for (let frame = 0; frame < Math.round(seconds * hz); frame++) target.update((frame + 1) / hz - frame / hz);
           }
-          function paint() { count = 0; scene.render(ctx); return count; }
+          function paint(target = scene) { count = 0; target.render(ctx); return count; }
           paint(); const opening = canvas.toDataURL();
           advance(1); paint(); const still = opening === canvas.toDataURL();
           advance(2); const clouds = paint(), image = canvas.toDataURL();
@@ -63,9 +65,10 @@ try {
           advance(4.9, cut);
           const before = !ui.querySelector('.later');
           advance(.2, cut); const automatic = !!ui.querySelector('.later');
-          count = 0; cut.render(ctx); const automaticClouds = count;
+          const automaticClouds = paint(cut);
           advance(5, cut); const held = !fixture.started;
-          advance(.3, cut);
+          // The card holds until Hugo's line is over (0.9 s in, about 5 s long), then a breath.
+          advance(1.4, cut);
           return { clouds, image, still, skipped, cleared, card, clean, before, automatic, automaticClouds, held, started: !!fixture.started };
         } finally { Math.random = rand; }
       }, hz);

@@ -4,7 +4,7 @@ import { ONE_HAND } from '../src/core/data/desk';
 import { fallenHouseOf } from '../src/core/finale';
 import { arriveHome, concludeNight, leaveLocation, newGame, prepareSearch, startNight, travelTo } from '../src/core/game';
 import { ENTRIES } from '../src/core/map';
-import { HOUSE_RETURN_SECONDS, NightSim, type SimEvent } from '../src/core/night';
+import { DESK_RECOVERY_SECONDS, HOUSE_RETURN_SECONDS, NightSim, type SimEvent } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import { SHELLS, afterFiring, deskReturnRemark, shellStage, shellsOf, withShellsFound } from '../src/core/shells';
 import type { GameState, LocationId, Result } from '../src/core/types';
@@ -42,23 +42,23 @@ function atOpenDoor(count: number, shells: number, hand = false): NightSim {
 }
 
 describe('the shotgun’s shells', () => {
-  it('starts a run with twenty, and gives a save written before shells existed the same twenty', () => {
+  it('starts a run with twenty-eight, and gives a save written before shells existed the same count', () => {
     const fresh = newGame(1);
     expect(fresh.shells).toBe(SHELLS.start);
-    expect(SHELLS.start).toBe(20);
+    expect(SHELLS.start).toBe(28);
     const { shells: _none, ...older } = fresh;
     const loaded = deserialize(JSON.stringify(older))!;
     expect(loaded.shells).toBeUndefined();
-    expect(shellsOf(loaded)).toBe(20);
+    expect(shellsOf(loaded)).toBe(28);
     expect(shellsOf(deserialize(serialize({ ...fresh, shells: 7 }))!)).toBe(7);
-    // Not a count: dropped, and the run has its twenty.
-    expect(shellsOf(deserialize(JSON.stringify({ ...fresh, shells: -3 }))!)).toBe(20);
+    // Not a count: dropped, and the run has what it started with.
+    expect(shellsOf(deserialize(JSON.stringify({ ...fresh, shells: -3 }))!)).toBe(28);
   });
 
   it('reads the count as plenty, few, the last one and none', () => {
-    expect([20, 6, 5, 2, 1, 0].map(shellStage)).toEqual(['plenty', 'plenty', 'low', 'low', 'last', 'empty']);
+    expect([28, 8, 7, 2, 1, 0].map(shellStage)).toEqual(['plenty', 'plenty', 'low', 'low', 'last', 'empty']);
     expect(afterFiring({ shells: 3 }, 5).shells).toBe(0);
-    expect(withShellsFound({} as { shells?: number }, 3).shells).toBe(23);
+    expect(withShellsFound({} as { shells?: number }, 3).shells).toBe(31);
   });
 
   it('costs one shell a body: one blast puts one down, and the sortie stops three with three', () => {
@@ -86,13 +86,18 @@ describe('the shotgun’s shells', () => {
     }
   });
 
-  it('lets a fourth who gets in during a sortie cost the house, not a shell', () => {
+  it('lets a fourth who gets in during a sortie cost the house first, then a shell when he goes down again', () => {
     const sim = atOpenDoor(4, 20);
     const damage = sim.enemies[0]!.def.houseDamage;
     advance(sim, 10);
     expect(sim.houseHp).toBe(100 - 2 * damage);
     expect(sim.shells).toBe(17);
     expect(sim.report().shellsFired).toBe(3);
+    expect(sim.intrudersInside).toBe(1);
+    advance(sim, DESK_RECOVERY_SECONDS + HOUSE_RETURN_SECONDS);
+    expect(sim.houseHp).toBe(100 - 2 * damage);
+    expect(sim.shells).toBe(16);
+    expect(sim.intrudersInside).toBe(0);
   });
 
   it('fires the same with one arm: nothing in the rules slows the pump', () => {
@@ -169,7 +174,7 @@ describe('the shotgun’s shells', () => {
     const sim = atOpenDoor(2, shellsOf(evening));
     advance(sim, 8);
     const morning = concludeNight(evening, sim);
-    expect(morning.shells).toBe(18);
+    expect(morning.shells).toBe(SHELLS.start - 2);
     expect(morning.lastNight?.shellsFired).toBe(2);
   });
 
@@ -224,10 +229,10 @@ describe('shells found by day', () => {
     const clean = attempt.graded('clean');
     expect(clean.shells).toBe(LOCATIONS.hardware.spots[counter]!.shells![1]);
     expect(clean.state.outing?.shells).toBe(clean.shells);
-    expect(shellsOf(clean.state)).toBe(20);
+    expect(shellsOf(clean.state)).toBe(SHELLS.start);
     const road = unwrap(leaveLocation(clean.state)).state;
     const home = unwrap(arriveHome({ ...road, encounter: null }));
-    expect(shellsOf(home.state)).toBe(20 + clean.shells!);
+    expect(shellsOf(home.state)).toBe(SHELLS.start + clean.shells!);
     // A spot without shells rolls exactly what it rolled before.
     const timber = LOCATIONS.hardware.spots.findIndex((spot) => spot.key === 'timber');
     expect(unwrap(prepareSearch(shop, timber)).success.shells).toBeUndefined();

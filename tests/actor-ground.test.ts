@@ -7,6 +7,7 @@ import { mopedBlastDrawable, mopedMount } from '../src/render/moped';
 import { hitsMopedWreck } from '../src/render/moped-wreck';
 import * as masks from '../src/render/painted-pixel';
 import { depthOf, project, unproject, type Rot, type View } from '../src/render/projection';
+import { windAt } from '../src/render/wind';
 
 vi.mock('../src/engine/assets', () => ({
   sprite: (key: string) => key === 'defense_mob_poses' ? { w: 2688, h: 1584, img: {} }
@@ -95,9 +96,11 @@ describe('actor and vehicle contacts under a camera turn', () => {
         drawImage(_: unknown, left: number, top: number, sw: number, sh: number, x: number, y: number, w: number, h: number) {
           paintedCels++;
           const cel = left / sw + 2 * top / sh, [cx, cy] = feet[cel]!;
-          const drift = cel === 2 ? 5 * age : 0;
+          const rise = cel === 2 ? Math.max(0, age - .42) : 0;
+          const breeze = windAt(ride.blastAt + age - .18, impact.x, impact.y, .41, 0);
+          const drift = rise * (7 + breeze * 31);
           expect(Math.abs((tx + scaleX * (x + cx * w / sw) - centre.x) / v.zoom - (rot ? -drift : drift))).toBeLessThan(4);
-          expect(Math.abs((ty + scaleY * (y + cy * h / sh) - centre.y) / v.zoom + drift)).toBeLessThan(3);
+          expect(Math.abs((ty + scaleY * (y + cy * h / sh) - centre.y) / v.zoom + rise * 19)).toBeLessThan(3);
           seen.add(cel);
         } };
       const blast = mopedBlastDrawable(ctx as unknown as CanvasRenderingContext2D, v, ride, 1 + age)!;

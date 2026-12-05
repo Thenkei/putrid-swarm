@@ -1,0 +1,15 @@
+{
+  "id": "wolf_howl",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One adult wolf howls once in a forest at night, some distance away: a single long low howl that rises, holds and falls away among the trees. Lonely and natural, no pack answering. Clean isolated animal recording. No whine, bark, wind, crickets, music or voice.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 4,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-05T11:59:08.158Z",
+  "bytes": 65244,
+  "sha256": "458a4f4ec01ba672f89ca1379d578d0a6b460d5071ac6df7628db8d6a74b56c0"
+}

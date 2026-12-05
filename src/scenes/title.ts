@@ -9,7 +9,6 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, getLang, setLang } from '../engine/i18n';
-import { haze } from '../engine/haze';
 import { endingsTally } from '../engine/progress';
 import { hush, say, sayOnce } from '../engine/voice';
 import { SAVER_AFTER, SAVER_CORNER_AT, saverAt } from '../engine/saver';
@@ -18,6 +17,7 @@ import { CreditsScene } from './credits';
 import { JOINT, MUG, POWER, SPEAKER, VOLUME_STEP_CLICK, VOLUME_STEP_WHEEL, desk, inside } from './desk';
 import { goDay, goTitle, resumeGame } from './flow';
 import { calmMotion } from '../render/lighting';
+import { openingSmoke } from '../render/opening-smoke';
 
 const SAVER_TINTS = ['#d8f2e8', '#f2a531', '#9fd8e3', '#e0725c', '#c8f08a', '#d9a8e6'] as const;
 const MIRE_SECONDS = 7;
@@ -63,10 +63,9 @@ export class TitleScene implements Scene {
   exit(): void {
     this.alive = false;
     this.app.canvas.style.cursor = '';
+    this.app.canvas.style.filter = '';
     // Whatever the hand was doing, the news finds the desk as it was.
     desk.reset();
-    // The game itself is read by its colours (the firing cue, door health): the haze stays at the desk.
-    haze.settle();
   }
 
   // ───────────────────────────── Easter eggs ─────────────────────────────
@@ -299,6 +298,8 @@ export class TitleScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     desk.draw(ctx, this.time);
+    const grade = desk.grade(this.time);
+    if (grade !== this.app.canvas.style.filter) this.app.canvas.style.filter = grade;
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
@@ -375,9 +376,13 @@ interface Puff {
 
 /** Reading speed of the broadcast caption when there is no recording to follow. */
 const CAPTION_CHARS_PER_SECOND = 17;
+const ANCHOR_CUE = 1.5;
 const NEWS_TAIL_SECONDS = 1.4;
 const SMOKE_SECONDS = 5;
 const LATER_SECONDS = 5.2;
+const LATER_VOICE_CUE = .9;
+/** A breath between Hugo's last word and the yard. */
+const LATER_VOICE_TAIL = .3;
 const SMOKE_CLEAR_SECONDS = .75;
 
 function smokeVeil(elapsed: number): number {
@@ -391,10 +396,16 @@ export class IntroScene implements Scene {
   private time = 0;
   private root!: HTMLElement;
   private caption!: HTMLElement;
+  private advanceButton!: HTMLButtonElement;
+  private broadcast = '';
+  private sentences: RegExpMatchArray[] = [];
   private readonly puffs: Puff[] = [];
   private emitted = 0;
   private cutAt = 0;
   private done = false;
+  private voiced = false;
+  /** When the card gives way to the yard: never before Hugo has finished his line. */
+  private laterEnds = LATER_SECONDS;
   /** How long the anchor speaks: the caption is paced on it. */
   private newsSeconds = 0;
 
@@ -404,14 +415,12 @@ export class IntroScene implements Scene {
     audio.setAmbience('room');
     audio.setMusic('none');
     audio.play('news');
+    void audio.prepareSample('vo_broadcast');
+    void audio.prepareSample('vo_later');
     const s = S();
-    // The anchor comes in under the end of the jingle. Without a recording the caption sets the pace.
-    this.newsSeconds = s.intro.broadcast.length / CAPTION_CHARS_PER_SECOND;
-    window.setTimeout(() => {
-      if (this.phase !== 'news') return;
-      const spoken = audio.say('vo_broadcast', true);
-      if (spoken > 0) this.newsSeconds = this.phaseTime + spoken;
-    }, 1500);
+    this.broadcast = s.intro.broadcast;
+    this.sentences = [...this.broadcast.matchAll(/\S[^.!?]*[.!?]+|\S[^.!?]*$/g)];
+    this.newsSeconds = ANCHOR_CUE + this.broadcast.length / CAPTION_CHARS_PER_SECOND;
     const newsUrl = assetUrl('plate_news');
     const news = el('div', { class: 'news' }, [
       el('div', { class: 'channel', text: s.intro.channel }),
@@ -419,38 +428,49 @@ export class IntroScene implements Scene {
       el('div', { class: 'headline', text: s.intro.headline }),
     ]);
     if (newsUrl) news.style.backgroundImage = `url(${newsUrl})`;
-    this.caption = el('div', { class: 'caption' });
-    // One full-stage click target: the HUD layer sits above the canvas, so skipping is handled here.
-    this.root = el('div', { class: 'hit', style: { position: 'absolute', inset: '0' }, onClick: () => this.next() }, [
-      el('div', { class: 'crt' }, [news]),
-      this.caption,
-      el('div', { class: 'skip', text: s.title.skip }),
+    this.caption = el('div', { class: 'caption', text: this.sentences[0]?.[0] ?? '' });
+    this.caption.setAttribute('aria-hidden', 'true');
+    this.advanceButton = el('button', { class: 'skip', text: s.intro.continue, onClick: event => {
+      event.stopPropagation();
+      this.next();
+    } });
+    this.root = el('div', { class: 'intro hit', data: { phase: this.phase }, onClick: () => this.next() }, [
+      el('div', { class: 'crt intro-crt' }, [news]),
+      el('p', { class: 'intro-transcript', text: this.broadcast }),
+      this.caption, this.advanceButton,
     ]);
     desk.mountNote(this.root);
     this.app.ui.append(this.root);
   }
 
+  exit(): void {
+    hush();
+  }
+
+  private showPhase(phase: IntroPhase, ...content: HTMLElement[]): void {
+    const focused = document.activeElement === this.advanceButton;
+    this.phase = phase;
+    this.phaseTime = 0;
+    this.voiced = false;
+    this.root.dataset.phase = phase;
+    this.advanceButton.textContent = phase === 'later' ? S().intro.enterYard : S().intro.continue;
+    this.root.replaceChildren(...content, this.advanceButton);
+    if (focused) this.advanceButton.focus({ preventScroll: true });
+  }
+
   private next(): void {
     if (this.done) return;
     if (this.phase === 'news') {
-      this.phase = 'smoke';
-      this.phaseTime = 0;
-      this.root.replaceChildren(el('div', { class: 'skip', text: S().title.skip }));
+      this.showPhase('smoke');
       hush();
       audio.play('exhale');
     } else if (this.phase === 'smoke') {
       this.cutAt = Math.min(this.phaseTime, SMOKE_SECONDS);
       if (smokeVeil(this.cutAt) === 1) this.puffs.length = 0;
-      this.phase = 'later';
-      this.phaseTime = 0;
       const s = S();
-      this.root.replaceChildren(el('div', { class: 'later' }, [el('h1', { text: s.intro.later }), el('p', { text: s.intro.laterSub })]));
+      this.showPhase('later', el('div', { class: 'later' }, [el('h1', { text: s.intro.later }), el('p', { text: s.intro.laterSub })]));
       audio.setAmbience('none');
       audio.play('engine');
-      // The line is the one written on screen.
-      window.setTimeout(() => {
-        if (this.phase === 'later' && !this.done) say('vo_later', { subtitle: false, interrupt: true });
-      }, 900);
     } else {
       this.done = true;
       hush();
@@ -461,14 +481,23 @@ export class IntroScene implements Scene {
   }
 
   update(dt: number): void {
+    if (this.done) return;
     this.time += dt;
     this.phaseTime += dt;
 
     if (this.phase === 'news') {
-      // The anchor's words arrive at reading speed.
-      const text = S().intro.broadcast;
-      const shown = Math.min(text.length, Math.floor((Math.max(0, this.phaseTime - 1.5) / Math.max(1, this.newsSeconds - 1.5)) * text.length));
-      if (this.caption.textContent?.length !== shown) this.caption.textContent = text.slice(0, shown);
+      if (!this.voiced && this.phaseTime >= ANCHOR_CUE) {
+        this.voiced = true;
+        const spoken = audio.say('vo_broadcast', true);
+        if (spoken > 0) this.newsSeconds = ANCHOR_CUE + spoken;
+      }
+      const progress = (this.phaseTime - ANCHOR_CUE) / (this.newsSeconds - ANCHOR_CUE);
+      let caption = this.sentences[0];
+      for (const sentence of this.sentences) {
+        if ((sentence.index ?? 0) > progress * this.broadcast.length) break;
+        caption = sentence;
+      }
+      if (caption && this.caption.textContent !== caption[0]) this.caption.textContent = caption[0];
       if (this.phaseTime > this.newsSeconds + NEWS_TAIL_SECONDS) this.next();
     } else if (this.phase === 'smoke') {
       // The drag: smoke rolls in from the right until nothing else is left.
@@ -481,22 +510,32 @@ export class IntroScene implements Scene {
       }
       while (this.emitted < count) {
         this.emitted++;
+        const born = (Math.sqrt(100 + 28 * this.emitted) - 10) / 14;
+        // The narrow breath becomes a rolling cloud. The ember feeds the slower, upright plume.
+        const ember = this.emitted % 4 === 0;
+        const spread = Math.min(1, born / 2.4);
         this.puffs.push({
-          born: (Math.sqrt(100 + 28 * this.emitted) - 10) / 14,
-          x: STAGE_W * (0.55 + Math.random() * 0.55),
-          y: STAGE_H * (0.25 + Math.random() * 0.75),
-          vx: -(40 + Math.random() * 120),
-          vy: -(10 + Math.random() * 40),
-          size: 120 + Math.random() * 160,
-          grow: 60 + Math.random() * 90,
+          born,
+          x: (ember ? .408 : .371) + spread * Math.random() * .28,
+          y: (ember ? .449 : .303) + spread * (Math.random() - .56) * .44,
+          vx: ember ? 13 + Math.random() * 68 : 82 + Math.random() * 133,
+          vy: -(27 + Math.random() * 66),
+          size: 25 + Math.random() * 45 + spread * 70,
+          grow: 70 + Math.random() * 88,
           rotation: Math.random() * Math.PI * 2,
           spin: (Math.random() - 0.5) * 0.5,
         });
       }
       if (this.phaseTime > SMOKE_SECONDS) this.next();
     } else {
+      if (!this.voiced && this.phaseTime >= LATER_VOICE_CUE) {
+        this.voiced = true;
+        // The line starts after the engine and runs past the card's own length: the scene change would cut its last words.
+        const spoken = say('vo_later', { subtitle: false, interrupt: true });
+        this.laterEnds = Math.max(LATER_SECONDS, this.phaseTime + spoken + LATER_VOICE_TAIL);
+      }
       if (this.phaseTime >= SMOKE_CLEAR_SECONDS || calmMotion()) this.puffs.length = 0;
-      if (this.phaseTime > LATER_SECONDS) this.next();
+      if (this.phaseTime > this.laterEnds) this.next();
     }
   }
 
@@ -505,33 +544,43 @@ export class IntroScene implements Scene {
       desk.draw(ctx, this.time);
       return;
     }
+    const elapsed = this.phase === 'later' ? this.cutAt : this.phaseTime;
+    const zoom = calmMotion() ? 1 : 1 + elapsed * .012;
+    const art = sprite('plate_smoke');
+    const w = Math.max(STAGE_W, STAGE_H * ((art?.w ?? STAGE_W) / (art?.h ?? STAGE_H))) * zoom;
+    const h = w * ((art?.h ?? STAGE_H) / (art?.w ?? STAGE_W));
+    const x = (STAGE_W - w) * .5;
+    const y = (STAGE_H - h) * .35;
     if (this.phase === 'smoke') {
-      // Cut from the screen to the man in front of it.
-      drawPlate(ctx, 'plate_smoke', { zoom: calmMotion() ? 1 : 1 + this.phaseTime * 0.012, focusY: 0.35 });
+      drawPlate(ctx, 'plate_smoke', { zoom, focusY: .35 });
+      if (!calmMotion()) {
+        const emberX = x + w * .408;
+        const emberY = y + h * .449;
+        const glow = ctx.createRadialGradient(emberX, emberY, 1, emberX, emberY, 11 * zoom);
+        const drag = Math.max(0, 1 - elapsed / 1.2);
+        glow.addColorStop(0, `rgba(255, 161, 68, ${.16 + drag * .36})`);
+        glow.addColorStop(1, 'rgba(255, 98, 28, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(emberX - 12 * zoom, emberY - 12 * zoom, 24 * zoom, 24 * zoom);
+      }
     } else {
       ctx.fillStyle = '#cfc7b8';
       ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     }
 
-    const smoke = sprite('fx_smoke');
     const onCard = this.phase === 'later';
-    const elapsed = this.phaseTime + (onCard ? this.cutAt : 0);
     // Skipping early can carry a little haze into the card. A fully veiled cut stays clear.
-    const opacity = onCard ? .22 * (1 - smokeVeil(this.cutAt)) * Math.max(0, 1 - this.phaseTime / SMOKE_CLEAR_SECONDS) : 1;
+    const opacity = onCard ? .35 * (1 - smokeVeil(this.cutAt)) * Math.max(0, 1 - this.phaseTime / SMOKE_CLEAR_SECONDS) : 1;
+    const smoke = this.puffs.length ? openingSmoke() : undefined;
     for (const puff of this.puffs) {
-      const age = Math.max(0, elapsed - puff.born);
-      const size = puff.size + puff.grow * age;
+      if (!smoke) break;
+      const age = Math.max(0, elapsed + (onCard ? this.phaseTime : 0) - puff.born);
+      const size = (puff.size + puff.grow * age) * zoom;
       ctx.save();
-      ctx.translate(puff.x + puff.vx * age, puff.y + puff.vy * age);
+      ctx.translate(x + puff.x * w + puff.vx * age * zoom, y + puff.y * h + puff.vy * age * zoom);
       ctx.rotate(puff.rotation + puff.spin * age);
-      ctx.globalAlpha = opacity * Math.min(.5, age * .5);
-      if (smoke) ctx.drawImage(smoke.img, -size / 2, -size / 2, size, size);
-      else {
-        ctx.fillStyle = '#d8d2c6';
-        ctx.beginPath();
-        ctx.arc(0, 0, size / 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.globalAlpha = opacity * Math.min(.19, age * .23);
+      ctx.drawImage(smoke, -size / 2, -size / 2, size, size);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -541,7 +590,9 @@ export class IntroScene implements Scene {
     }
   }
 
-  onKeyDown(code: string): void {
-    if (code === 'Space' || code === 'Enter' || code === 'Escape') this.next();
+  onKeyDown(code: string, event?: KeyboardEvent): void {
+    if (code !== 'Space' && code !== 'Enter' && code !== 'Escape') return;
+    event?.preventDefault();
+    this.next();
   }
 }

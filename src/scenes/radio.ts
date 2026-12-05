@@ -8,7 +8,8 @@ import { chapterLook, chapterReport } from './chapter-look';
 // except `settle`, once, at the very end.
 
 import { PauseMenu } from './pause';
-import { bindPromptPointer, promptLayer } from './prompt-pointer';
+import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
+import { calmMotion } from '../render/lighting';
 import { settleRadio } from '../core/game';
 import { hasLeftArm } from '../core/orchard';
 import { createRng } from '../core/rng';
@@ -227,6 +228,7 @@ export class RadioScene implements Scene {
 
   private readonly keys = new Set<string>();
   private pointerHold: keyof Held | null = null;
+  private keyHold: { code: string; action: keyof Held } | null = null;
 
   private readonly cam: Cam = { zoom: 1.04, x: CX, y: CY };
   private shake = 0;
@@ -252,6 +254,8 @@ export class RadioScene implements Scene {
 
   private readonly atmo = new Atmosphere({ motes: 70 });
   private dialReach = 0;
+  private displayPower = 0;
+  private transmit = 0;
   /** 0 at the dial (left hand offscreen), 1 holding the mic, in either direction. */
   private micTravel = 0;
   private micRaised = 0;
@@ -273,6 +277,7 @@ export class RadioScene implements Scene {
   private noteEl!: HTMLElement;
   private overlay!: HTMLElement;
   private pauseMenu!: PauseMenu;
+  private pauseButton!: HTMLButtonElement;
   private promptSignature = '';
   private readonly promptEls = new Map<PromptId, HTMLElement>();
 
@@ -309,8 +314,11 @@ export class RadioScene implements Scene {
     this.noteEl = el('div', { class: 'orchard-note' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(this.app, pauseOverlay);
-    this.root = el('div', { class: 'orchard radio' }, [this.titleEl, this.logEl, this.answersEl, this.waitEl, this.weakEl, this.promptsEl, this.noteEl, this.overlay, pauseOverlay]);
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
+    this.root = el('div', { class: 'orchard orchard-run radio' }, [this.titleEl, this.logEl, this.answersEl, this.waitEl, this.weakEl, this.promptsEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
+    this.root.tabIndex = -1;
+    this.root.setAttribute('aria-label', s.radio.title);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
     this.opening = chapterLook(this.app, 'radio');
     this.opening.layer.hidden = true;
     this.root.append(this.opening.layer);
@@ -349,7 +357,7 @@ export class RadioScene implements Scene {
   }
 
   private held(): Held {
-    const down = (name: keyof Held): boolean => this.pointerHold === name || [...this.keys].some((code) => KEY_OF[code] === name);
+    const down = (name: keyof Held): boolean => this.pointerHold === name || this.keyHold?.action === name || [...this.keys].some((code) => KEY_OF[code] === name);
     return { forward: down('forward'), back: down('back'), left: down('left'), right: down('right') };
   }
 
@@ -447,6 +455,7 @@ export class RadioScene implements Scene {
     this.phaseTime = 0;
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     rememberEnding(ending);
     this.hungUp = this.radio.trail.includes('hung_up') || ending === 'off';
     if (this.hungUp) {
@@ -558,6 +567,7 @@ export class RadioScene implements Scene {
       return;
     }
     if (this.paused) return;
+    if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
     const name = KEY_OF[code];
     if (!name) return;
     event.preventDefault();
@@ -575,21 +585,27 @@ export class RadioScene implements Scene {
 
   onKeyUp(code: string): void {
     this.keys.delete(code);
+    if (this.keyHold?.code === code) this.keyHold = null;
   }
 
   onBlur(): void {
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     if (!this.paused) this.togglePause(true);
   }
 
-  private promptDown(id: PromptId, event: PointerEvent): void {
+  private promptDown(id: PromptId, code?: string): void {
+    if (this.paused || this.phase !== 'play') return;
     const spec = SPEC[id];
-    if (id === 'tune') {
-      const leftKey = (event.currentTarget as HTMLElement).querySelector('.key-left');
-      this.pointerHold = leftKey && event.clientX <= leftKey.getBoundingClientRect().right ? 'left' : 'right';
-    } else if (spec.hold) this.pointerHold = spec.hold;
+    if (spec.hold) this.holdPrompt(spec.hold, code);
     else if (spec.tap) this.send(spec.tap);
+  }
+
+  private holdPrompt(action: keyof Held, code?: string): void {
+    if (this.paused || this.phase !== 'play') return;
+    if (code) this.keyHold = { code, action };
+    else this.pointerHold = action;
   }
 
   private togglePause(auto = false): void {
@@ -597,6 +613,7 @@ export class RadioScene implements Scene {
     this.paused = !this.paused;
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     if (!this.paused) {
       this.pauseMenu.close();
       if (this.radio.on && this.pausedCallerAt !== null) {
@@ -670,12 +687,21 @@ export class RadioScene implements Scene {
     if (this.paused || this.left || this.phase === 'card') return;
     const o = this.radio;
     const signal = signalAt(o, o.dial);
-    const glowTarget = this.dead ? 0 : this.phase === 'intro' ? 0 : signal;
+    const still = calmMotion();
+    const powered = !this.dead && this.phase !== 'intro';
+    this.displayPower = lerp(this.displayPower, powered ? 1 : 0, 1 - Math.exp(-dt * (powered ? 9 : 13)));
+    this.transmit = lerp(this.transmit, powered && o.said ? 1 : 0, 1 - Math.exp(-dt * 22));
+    const glowTarget = powered ? signal : 0;
     this.glow = lerp(this.glow, glowTarget, 1 - Math.exp(-dt * 6));
-    // The needle has weight: it overshoots a little and settles, and static makes it tremble.
-    const target = this.dead ? 0 : clamp01(signal * 0.94 + (1 - signal) * 0.06 * Math.random());
-    this.needleSpeed += (target - this.needle) * 70 * dt - this.needleSpeed * 9 * dt;
-    this.needle = clamp(this.needle + this.needleSpeed * dt, 0, 1.05);
+    const noise = still ? 0 : Math.sin(this.time * 17) * .023 + Math.sin(this.time * 31) * .009;
+    const target = powered ? clamp01(signal * .94 + (1 - signal) * (.025 + noise)) : 0;
+    if (still) {
+      this.needle = lerp(this.needle, target, 1 - Math.exp(-dt * 9));
+      this.needleSpeed = 0;
+    } else {
+      this.needleSpeed += (target - this.needle) * 70 * dt - this.needleSpeed * 9 * dt;
+      this.needle = clamp(this.needle + this.needleSpeed * dt, 0, 1.05);
+    }
     if (this.dead) return;
 
     const intro = this.phase === 'intro' ? clamp01(this.phaseTime / 1.6) * 0.7 : 1;
@@ -684,7 +710,8 @@ export class RadioScene implements Scene {
     const near = Math.max(...(['caller', 'news', 'baker'] as const).map((station) => strength(o, station)));
     const whistle = near > 0.03 && near < 0.75 ? near * (1 - near) * 1.6 : 0;
     audio.hum('radio_whistle', whistle * intro, 180 + (1 - near) * 1500);
-    if (Math.random() < dt * (1 - signal) * 2.5) this.crackle = 0.6 + Math.random() * 0.4;
+    const noiseTick = Math.floor(this.time * 12);
+    if (!still && noiseTick !== Math.floor((this.time - dt) * 12) && createRng(noiseTick).next() < (1 - signal) * .17) this.crackle = .86;
 
     audio.levelOn('caller', this.voiceLevel());
     if (this.foley) audio.levelOn('radio-foley', this.voiceLevel());
@@ -713,7 +740,8 @@ export class RadioScene implements Scene {
       }
     } else {
       const pickup = onSet && o.beat !== 'search';
-      this.micTravel = clamp01(this.micTravel + (pickup ? dt : -dt) / RADIO.crossSeconds);
+      const duration = pickup && o.said ? .24 : RADIO.crossSeconds;
+      this.micTravel = clamp01(this.micTravel + (pickup ? dt : -dt) / duration);
     }
     const atDesk = onSet || (this.oneArm && this.micTravel > 0);
     this.dialReach = lerp(this.dialReach, atDesk ? 1 : 0, 1 - Math.exp(-dt * 7));
@@ -723,7 +751,8 @@ export class RadioScene implements Scene {
   /** The camera eases toward where the moment wants it. */
   private follow(dt: number): void {
     const o = this.radio;
-    const target: Cam = { zoom: 1.04, x: CX + Math.sin(this.time * 0.4) * 5, y: CY + Math.cos(this.time * 0.31) * 3 };
+    const still = calmMotion();
+    const target: Cam = { zoom: 1.04, x: CX + (still ? 0 : Math.sin(this.time * 0.4) * 5), y: CY + (still ? 0 : Math.cos(this.time * 0.31) * 3) };
     if (o.beat === 'talk' || o.beat === 'response') {
       // Leaning in to a voice that comes through.
       target.zoom = 1.06 + 0.06 * this.glow;
@@ -731,8 +760,8 @@ export class RadioScene implements Scene {
     }
     if (o.beat === 'answer') target.zoom = 1.03;
     if (this.phase === 'outro') {
-      target.zoom = 1.04 + this.phaseTime * 0.012;
-      target.x = lerp(target.x, SPOT.meter.x + 200, clamp01(this.phaseTime / 4));
+      target.zoom = 1.04 + (still ? 0 : this.phaseTime * 0.012);
+      if (!still) target.x = lerp(target.x, SPOT.meter.x + 200, clamp01(this.phaseTime / 4));
     }
     const k = 1 - Math.exp(-dt * 2.5);
     this.cam.zoom = lerp(this.cam.zoom, target.zoom, k);
@@ -758,7 +787,7 @@ export class RadioScene implements Scene {
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
-      this.promptsEl.replaceChildren(...prompts.map((prompt) => this.buildPrompt(prompt)));
+      replacePrompts(this.promptsEl, prompts.map((prompt) => this.buildPrompt(prompt)), this.root);
     }
     const held = this.held();
     for (const prompt of prompts) {
@@ -847,17 +876,30 @@ export class RadioScene implements Scene {
     const s = S();
     const spec = SPEC[prompt.id];
     const label = prompt.answer ? s.radio.answer[prompt.answer] : s.radio.prompt[prompt.id as keyof typeof s.radio.prompt];
+    if (prompt.id === 'tune') {
+      const buttons = (['left', 'right'] as const).map(direction => {
+        const label = direction === 'left' ? line('Baisser la fréquence', 'Tune to a lower frequency') : line('Monter la fréquence', 'Tune to a higher frequency');
+        const button = el('button', { class: 'qte radio-direction' }, [el('kbd', { class: `key-${direction}`, text: s.orchard.key[direction] })]);
+        button.setAttribute('aria-label', label);
+        bindPromptButton(button, this.promptsEl, `tune-${direction}`, true, code => this.holdPrompt(direction, code));
+        return button;
+      });
+      const node = el('div', { class: 'qte-tune radio-tuning', style: { left: `${spec.at.x}px`, top: `${spec.at.y}px` } }, [...buttons, el('span', { class: 'what', text: label })]);
+      this.promptEls.set(prompt.id, node);
+      return node;
+    }
     const keys = spec.keys.map((key) => el('kbd', { class: `key-${key}`, text: key in s.orchard.key ? s.orchard.key[key as keyof typeof s.orchard.key] : key }));
     const row = spec.ask ? Number(prompt.id.slice(-1)) - 1 : 0;
     const node = el(
-      'button',
+      prompt.id === 'hand' ? 'div' : 'button',
       {
-        class: `qte qte-${prompt.id}${spec.how ? ` how-${spec.how}` : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}${prompt.id === 'tune' ? ' how-both' : ''}`,
+        class: `qte qte-${prompt.id}${spec.how || prompt.id === 'hand' ? ' how-hold' : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}`,
         style: { left: `${spec.at.x}px`, top: `${spec.ask ? askAt(row).y : spec.at.y}px` },
       },
       [keys.length > 0 ? el('span', { class: 'keys' }, keys) : null, el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how.hold }) : null])],
     );
-    bindPromptPointer(node, this.promptsEl, !!spec.hold || prompt.id === 'tune', event => this.promptDown(prompt.id, event));
+    if (node instanceof HTMLButtonElement) bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
+    else node.setAttribute('role', 'status');
     this.promptEls.set(prompt.id, node);
     return node;
   }
@@ -893,7 +935,7 @@ export class RadioScene implements Scene {
     ctx.clip();
     // The lamp behind the face, brighter as the voice comes in.
     const light = ctx.createRadialGradient(x, y + r * 0.2, r * 0.1, x, y, r);
-    light.addColorStop(0, `rgba(255, 214, 140, ${0.18 + this.glow * 0.45})`);
+    light.addColorStop(0, `rgba(255, 214, 140, ${this.displayPower * (0.18 + this.glow * 0.45)})`);
     light.addColorStop(1, 'rgba(255, 190, 110, 0)');
     ctx.fillStyle = light;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -967,7 +1009,9 @@ export class RadioScene implements Scene {
     ctx.clip();
     ctx.fillStyle = 'rgba(4, 10, 6, 0.55)';
     ctx.fillRect(a.x, a.y, w, h);
-    if (!this.dead && this.phase !== 'intro') {
+    if (this.displayPower > .015) {
+      ctx.save();
+      ctx.globalAlpha *= this.displayPower;
       // A span of the band either side of the dial: peaks are stations.
       const span = 0.16;
       const base = a.y + h * 0.84;
@@ -982,7 +1026,7 @@ export class RadioScene implements Scene {
         const f = i / steps;
         const band = o.dial - span / 2 + f * span;
         const level = band < 0 || band > 1 ? 0 : signalAt(o, band);
-        const grass = (this.grain() - 0.5) * (0.06 + (1 - level) * 0.08);
+        const grass = (this.grain() - 0.5) * (0.06 + (1 - level) * 0.08) * (1 - this.transmit * .65);
         const py = base - (level * 0.9 + 0.05 + grass) * tall;
         if (i === 0) ctx.moveTo(a.x + f * w, py);
         else ctx.lineTo(a.x + f * w, py);
@@ -1002,14 +1046,18 @@ export class RadioScene implements Scene {
       ctx.textBaseline = 'top';
       ctx.fillText(`${mhz(o.dial)} ${S().radio.mhz}`, b.x - 10, a.y + 6);
       ctx.textAlign = 'left';
-      ctx.fillStyle = `rgba(255, 176, 64, ${0.35 + this.glow * 0.6})`;
+      const onAir = this.transmit;
+      ctx.fillStyle = `rgba(255, ${Math.round(176 + onAir * 28)}, ${Math.round(64 + onAir * 46)}, ${Math.max(onAir, .38 + this.glow * .58)})`;
+      ctx.shadowColor = '#f6ac54';
+      ctx.shadowBlur = onAir * 9;
       ctx.fillText(o.said ? 'TX' : 'RX', a.x + 10, a.y + 6);
+      ctx.restore();
     }
     // The glass, and the grain of a cheap tube on it.
     ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.fillRect(a.x, a.y, w, h * 0.35);
-    if (!this.dead) {
-      ctx.fillStyle = 'rgba(200, 255, 210, 0.08)';
+    if (this.displayPower > .015) {
+      ctx.fillStyle = `rgba(200, 255, 210, ${this.displayPower * .08})`;
       for (let i = 0; i < 26; i++) ctx.fillRect(a.x + this.grain() * w, a.y + this.grain() * h, 2, 1);
     }
     ctx.restore();
@@ -1059,7 +1107,7 @@ export class RadioScene implements Scene {
     if (!art || this.micTravel >= MIC_PICKUP) return;
     const height = 252;
     const width = (art.w / art.h) * height;
-    const sway = Math.sin(this.time * 1.3) * 0.02;
+    const sway = calmMotion() ? 0 : Math.sin(this.time * 1.3) * 0.009;
     const top = { x: SPOT.hook.x, y: SPOT.hook.y - 20 };
     ctx.save();
     ctx.translate(top.x, top.y);
@@ -1127,13 +1175,14 @@ export class RadioScene implements Scene {
     const dock = { x: hook.x + (left ? -1 : 1) * panelHeight * 0.067, y: hook.y + panelHeight * 0.04 };
     const held = t >= MIC_PICKUP;
     const start = left ? { x: 770, y: STAGE_H + 100 } : dial;
-    const end = left ? { x: lerp(330, 500, this.micRaised), y: lerp(554, 405, this.micRaised) } : { x: 580, y: 405 };
+    const end = left ? { x: lerp(330, 500, this.micRaised), y: lerp(554, 405, this.micRaised) }
+      : { x: lerp(605, 580, this.micRaised), y: lerp(462, 405, this.micRaised) };
     const from = held ? dock : start;
     const to = held ? end : dock;
     const turn = smooth(held ? (t - MIC_PICKUP) / (1 - MIC_PICKUP) : t / MIC_PICKUP);
     const height = held ? lerp(panelHeight, NEAR_HAND, turn) : panelHeight;
     const tip = { x: lerp(from.x, to.x, turn), y: lerp(from.y, to.y, turn) - Math.sin(turn * Math.PI) * (held ? 52 : 20) };
-    const lean = held ? lerp(0, left ? lerp(0.42, 0.16, this.micRaised) : -0.12, turn) : lerp(left ? 0.70 : dialLean, 0, turn);
+    const lean = held ? lerp(0, left ? lerp(.42, .16, this.micRaised) : lerp(-.18, -.07, this.micRaised), turn) : lerp(left ? .7 : dialLean, 0, turn);
     const art = sprite(held ? 'radio_hands_mic' : left ? 'desk_hand_open' : 'radio_hands_dial') ?? sprite('desk_hand_open');
     drawArm(ctx, art, tip, { height, lean, mirror: left });
   }
@@ -1177,11 +1226,12 @@ export class RadioScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     // Sample the tube noise at a fixed rate. A paused scene redraws exactly the same glass and static.
-    this.grain = createRng(Math.floor(this.time * 30)).next;
+    const still = calmMotion();
+    this.grain = createRng(still ? 0 : Math.floor(this.time * 24)).next;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     ctx.save();
-    ctx.translate((this.grain() * 2 - 1) * this.shake, (this.grain() * 2 - 1) * this.shake);
+    if (!still) ctx.translate((this.grain() * 2 - 1) * this.shake, (this.grain() * 2 - 1) * this.shake);
     this.drawGround(ctx);
     this.atmo.drawFront(ctx, -(this.cam.x - CX) * 0.4, 0.8);
     ctx.restore();

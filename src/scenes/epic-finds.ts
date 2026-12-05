@@ -5,11 +5,17 @@ import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
+import { calmMotion } from '../render/lighting';
+import { smoothstep } from '../render/noise';
 import './epic-finds.css';
 
 import { papers, story, seenFind, type Find } from './find-notes';
 import trailUrl from '../assets/shed-muddy-trail.webp';
 const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
+const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
+const PAPER_W = 29;
+const PAPER_H = 34;
+const MENU_STUB = .11;
 
 function findAt(s: GameState): Find | undefined {
   if (s.where === 'grocery' && s.day === 2) return 'menu';
@@ -29,21 +35,51 @@ function pictureFor(url: string) {
   return picture;
 }
 
+/** Each object leaves the counter from the same registered position as its resting paint. */
+function liftPaper(c: CanvasRenderingContext2D, art: HTMLImageElement, kind: Exclude<Find, 'trail'>, t: number): void {
+  const lift = smoothstep(0, .35, t);
+  const leave = smoothstep(.22, 1, t);
+  const torn = kind === 'menu' ? MENU_STUB : 0;
+  const top = -17 + PAPER_H * torn;
+  c.save();
+  c.translate(8 + (kind === 'vhs' ? 23 * lift + 19 * leave : 18 * leave), top - 13 * lift + 65 * leave);
+  c.rotate(kind === 'vhs' ? .19 * lift : -.29 * lift + .21 * leave);
+  c.scale(1 - .21 * leave, 1 - (kind === 'menu' ? .59 * lift : .18 * lift));
+  c.translate(-8, -top);
+  c.globalAlpha *= 1 - smoothstep(.58, 1, t);
+  c.shadowBlur = 1.1 + 3.1 * lift;
+  c.shadowOffsetY = .7 + 4 * lift;
+  c.drawImage(art, 0, art.naturalHeight * torn, art.naturalWidth, art.naturalHeight * (1 - torn), -6, top, PAPER_W, PAPER_H * (1 - torn));
+  if (kind === 'photo' && t > .10 && t < .55) {
+    const glintAt = -17 + 50 * smoothstep(.10, .55, t);
+    const glint = c.createLinearGradient(-7, glintAt - 5, 14, glintAt + 4);
+    glint.addColorStop(0, 'transparent');
+    glint.addColorStop(.5, 'rgba(255,235,195,.33)');
+    glint.addColorStop(1, 'transparent');
+    c.shadowColor = 'transparent';
+    c.fillStyle = glint;
+    c.fillRect(-4, -15, 25, 30);
+  }
+  c.restore();
+}
+
 // Painted in stage coordinates after the shop foreground and before the dusk wash.
 // The inspection uses the same rendered frame, including dust, occlusion and shadows.
-export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState) {
+export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, actionAge?: number) {
   const kind = findAt(state);
   if (!kind) return;
   const [x, y] = positions[kind];
   const kept = epicFlag(state, kind);
+  const phase = actionAge === undefined ? 1 : actionAge / actionSeconds[kind];
   c.save();
   c.translate(x, y);
   if (kind === 'trail') {
     const ground = pictureFor(trailUrl);
     if (ground.naturalWidth) c.drawImage(ground, -117, -58.5, 234, 117);
-    if (kept) {
+    const traced = smoothstep(0, .86, phase);
+    if (kept && traced > 0) {
       c.beginPath();
-      c.ellipse(41, 4, 10, 6, -.5, .4, 4.1);
+      c.ellipse(41, 4, 10, 6, -.5, .4, .4 + 3.7 * traced);
       c.strokeStyle = '#ddd1b3cf';
       c.lineWidth = .95;
       c.setLineDash([3.3, .48, 1.3, .32]);
@@ -59,9 +95,10 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState) {
     if (under?.naturalWidth) c.drawImage(under, -27, -16, 34, 33);
     if (loose?.naturalWidth) {
       c.rotate(.1);
-      if (!kept) c.drawImage(loose, -6, -17, 29, 34);
-      else if (kind === 'menu') {
-        c.drawImage(loose, 0, 0, loose.width, loose.height * .11, -6, -17, 29, 3.7);
+      if (!kept) c.drawImage(loose, -6, -17, PAPER_W, PAPER_H);
+      else {
+        if (kind === 'menu') c.drawImage(loose, 0, 0, loose.naturalWidth, loose.naturalHeight * MENU_STUB, -6, -17, PAPER_W, PAPER_H * MENU_STUB);
+        if (phase < 1) liftPaper(c, loose, kind, phase);
       }
     }
   }
@@ -75,24 +112,29 @@ function evidenceInsert(kind: Find) {
   return paper;
 }
 
-export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: CanvasRenderingContext2D) => void): HTMLElement | null {
+export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: CanvasRenderingContext2D, actionAge?: number) => void) {
   const kind = findAt(app.state!);
   if (!kind) return null;
   const [x, y] = positions[kind], words = story(kind);
+  let activeDialog: HTMLDialogElement | null = null;
+  let advance: ((dt: number) => void) | undefined;
   const spot = el('button', { class: 'epic-find', style: { left: x + 'px', top: y + 'px' }, onClick: () => inspect(kind) });
   spot.setAttribute('aria-label', words.title);
   spot.setAttribute('aria-haspopup', 'dialog');
   function inspect(kind: Find) {
+    const duration = actionSeconds[kind];
+    let actionAge: number = duration;
     const frame = el('canvas');
     frame.width = 720;
     frame.height = 360;
     // Redraw the room at inspection resolution with its foreground and dusk grade.
     const paint = () => {
-      const ctx = frame.getContext('2d')!;
+      const ctx = frame.getContext('2d');
+      if (!ctx) return;
       ctx.save();
       ctx.scale(frame.width / 234, frame.height / 117);
       ctx.translate(117 - x, 58.5 - y);
-      renderRoom(ctx);
+      renderRoom(ctx, actionAge < duration ? actionAge : undefined);
       ctx.restore();
     };
     paint();
@@ -109,6 +151,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         app.state = markEpic(app.state!, kind);
         app.save();
         audio.play(kind === 'trail' ? 'click' : 'letter_fold', .42);
+        actionAge = calmMotion() ? duration : 0;
         read.textContent = words.result + ' ' + L('Noté dans le carnet.', 'Written in the notebook.');
         detail.remove();
         second.focus();
@@ -149,11 +192,31 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     dialog.setAttribute('aria-label', words.title);
     dialog.addEventListener('keydown', e => e.stopPropagation());
     dialog.addEventListener('close', () => {
+      if (activeDialog === dialog) {
+        activeDialog = null;
+        advance = undefined;
+      }
       dialog.remove();
-      spot.focus({ preventScroll: true });
+      if (spot.isConnected && !activeDialog) spot.focus({ preventScroll: true });
     }, { once: true });
+    activeDialog = dialog;
+    advance = dt => {
+      if (actionAge >= duration) return;
+      actionAge = calmMotion() ? duration : Math.min(duration, actionAge + dt);
+      paint();
+    };
     app.ui.append(dialog);
     dialog.showModal();
+    // A close-up can be opened before its heavy illustration finishes decoding.
+    const art = kind === 'trail' ? [trailUrl] : papers[kind];
+    void Promise.allSettled(art.map(url => pictureFor(url).decode())).then(() => {
+      if (dialog.open && dialog.isConnected) paint();
+    });
   }
-  return spot;
+  return {
+    spot,
+    get open() { return activeDialog?.open ?? false; },
+    update(dt: number) { if (activeDialog?.open) advance?.(dt); },
+    close() { activeDialog?.close(); },
+  };
 }

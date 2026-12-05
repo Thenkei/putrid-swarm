@@ -130,14 +130,86 @@ export const TRAIL_SECONDS = 12;
 export const CHALKED_TRAIL_SECONDS = 16;
 export const trailSeconds = (state: GameState) => epicFlag(state, 'trail') ? CHALKED_TRAIL_SECONDS : TRAIL_SECONDS;
 
-/** At the hollow oak the cub can only be reached while one straggler is not watching. */
-export const HOLLOW_OPENINGS = [[1.85, 3.65], [5.7, 7.35]] as const;
-export const HOLLOW_SECONDS = 8.4;
-/** Once both openings have passed the stragglers turn on Hugo: the time he has to save the cub's skin or his own. */
+/**
+ * At the hollow oak the cub can only be reached while one straggler is not watching: on the tracks the last one
+ * looks away, by the pail the first one stops to listen. Four times, each shorter than the one before.
+ */
+export const HOLLOW_OPENINGS = [[1.6, 3.6], [5.2, 7], [8.6, 10.2], [11.6, 12.8]] as const;
+/** The stragglers reach the hollow. */
+export const HOLLOW_SECONDS = 13.5;
+/** Once every opening has passed the stragglers turn on Hugo: the time he has to save the cub's skin or his own. */
 export const CORNERED_SECONDS = 5;
+/** The watcher starts to turn back this long before an opening ends: the moment to fall silent. */
+export const HOLLOW_TELL = .5;
+/** He turns away over this long before an opening begins, so his back is seen before it counts. */
+export const HOLLOW_TURN = .3;
+/** A call already in the air when an opening closes is not heard for this long. */
+export const HOLLOW_GRACE = .15;
+/** Nothing counts while the shot settles. */
+export const HOLLOW_SETTLE = .6;
+/** Calling it takes to bring the cub all the way, added up over the openings. */
+export const CALL_SECONDS = 2;
+/** Strikes on the pail, each heard, that bring the stragglers all the way to Hugo. */
+export const PAIL_STRIKES = 3;
+/** The arm comes back up between two strikes, heard or not. */
+export const STRIKE_RECOVERY = .7;
+/** A call the watcher hears: nobody moves for a while, the cub gives ground and the stragglers gain some. */
+export const STARTLE = { seconds: .9, setback: .25, cost: 1 } as const;
+
 export const hollowOpen = (time: number) => HOLLOW_OPENINGS.some(([start, end]) => time >= start && time < end);
+
+/** 0 while the watcher faces Hugo, 1 while his back is turned: the turn away ends as an opening begins, the turn back as it ends. */
+export function hollowGaze(time: number): number {
+  let gaze = 0;
+  for (const [start, end] of HOLLOW_OPENINGS) {
+    const away = Math.min(1, Math.max(0, (time - start + HOLLOW_TURN) / HOLLOW_TURN));
+    const back = Math.min(1, Math.max(0, (time - end + HOLLOW_TELL) / HOLLOW_TELL));
+    gaze = Math.max(gaze, away - back);
+  }
+  return gaze;
+}
 
 /** Barring the path is only ever offered to a cornered man; when that time runs out too, he runs. */
 export function hollowStage(time: number): 'standoff' | 'cornered' | 'fled' {
   return time < HOLLOW_SECONDS ? 'standoff' : time < HOLLOW_SECONDS + CORNERED_SECONDS ? 'cornered' : 'fled';
+}
+
+export interface Hollow {
+  /** The stragglers' clock. */
+  readonly time: number;
+  /** 0 to 1: how far the cub has come to Hugo on the tracks, or the stragglers to the pail. */
+  readonly gained: number;
+  /** Nothing Hugo does counts before this moment of the clock. */
+  readonly deafUntil: number;
+  /** A call that was heard has to be let go before another begins. */
+  readonly spent: boolean;
+  readonly calling: boolean;
+  /** Calls the watcher heard, strikes the leader heard, strikes drowned by their steps. */
+  readonly heard: number;
+  readonly strikes: number;
+  readonly wasted: number;
+}
+export const HOLLOW_START: Hollow = { time: 0, gained: 0, deafUntil: HOLLOW_SETTLE, spent: false, calling: false, heard: 0, strikes: 0, wasted: 0 };
+export const hollowWon = (hollow: Hollow) => hollow.gained >= 1;
+
+/** One step of the stand-off, `calling` being whether Hugo is calling the cub (never on the pail route). */
+export function watchHollow(hollow: Hollow, dt: number, calling: boolean): Hollow {
+  const time = hollow.time + dt;
+  if (!calling) return { ...hollow, time, calling: false, spent: false };
+  if (hollow.spent || hollow.time < hollow.deafUntil) return { ...hollow, time, calling: false };
+  if (hollowOpen(hollow.time)) return { ...hollow, time, calling: true, gained: Math.min(1, hollow.gained + dt / CALL_SECONDS) };
+  const closed = Math.max(...HOLLOW_OPENINGS.map(([, end]) => end <= hollow.time ? end : -Infinity));
+  if (hollow.calling && hollow.time - closed < HOLLOW_GRACE) return { ...hollow, time, calling: true };
+  const after = time + STARTLE.cost;
+  return { ...hollow, time: after, calling: false, spent: true, deafUntil: after + STARTLE.seconds,
+    gained: Math.max(0, hollow.gained - STARTLE.setback), heard: hollow.heard + 1 };
+}
+
+/** One strike on the pail: it only carries while the leader has stopped to listen. */
+export function strikePail(hollow: Hollow): Hollow {
+  if (hollow.time < hollow.deafUntil) return hollow;
+  const next = { ...hollow, deafUntil: hollow.time + STRIKE_RECOVERY };
+  if (!hollowOpen(hollow.time)) return { ...next, wasted: hollow.wasted + 1 };
+  const strikes = hollow.strikes + 1;
+  return { ...next, strikes, gained: Math.min(1, strikes / PAIL_STRIKES) };
 }

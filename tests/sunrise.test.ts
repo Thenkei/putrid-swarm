@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { flowerHead } from '../src/render/morning-garden';
 import { firstSwallows, flowerPose, gateHare, projectSwallow, sunlight, SUNRISE_SECONDS } from '../src/render/sunrise';
 import { project } from '../src/render/projection';
 import { SHADOW_REACH } from '../src/render/shadows';
@@ -50,5 +51,15 @@ describe('the return of daylight', () => {
     expect([...new Set(Array.from({ length: 50 }, (_, i) => flowerPose(i / 10, false)))]).toEqual([0, 1, 2, 3]);
     expect(flowerPose(50, false)).toBe(3);
     expect(flowerPose(0, true)).toBe(3);
+  });
+
+  it('moves the butterfly landing point around the flower’s planted roots', () => {
+    const root = { x: 272, y: 353 };
+    const right = flowerHead(0, Math.PI / (2 * 1.6), false);
+    const left = flowerHead(0, 3 * Math.PI / (2 * 1.6), false);
+    const held = flowerHead(0, 10, true);
+    expect(right.x).toBeGreaterThan(held.x);
+    expect(left.x).toBeLessThan(held.x);
+    for (const head of [left, right, held]) expect(Math.hypot(head.x - root.x, head.y - root.y)).toBeCloseTo(42 * .56);
   });
 });

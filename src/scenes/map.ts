@@ -8,25 +8,33 @@ import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
 import type { GameState, LocationId } from '../core/types';
 import { LOCATION_IDS, RESOURCE_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
+import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt } from '../engine/i18n';
-import { drawPlate, inventoryBar, platePoint, resourceChip, shellChip } from './common';
+import { inventoryBar, resourceChip, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
 import { driveThroughYard } from '../core/driveway';
 import { goCrossing, goDay, goLocation, goTravel } from './flow';
+import { drawVillageRoad } from '../render/village-roads';
 
 const MAP_PLATE = 'plate_map';
-const MAP_FOCUS_Y = 0.25;
+const MAP_HEIGHT = 652;
+const MAP_WIDTH = MAP_HEIGHT * STAGE_W / 853;
 const BELL_AT = 1.35;
 const lastToll = new WeakMap<App, string>();
 
 export class MapScene implements Scene {
   private root!: HTMLElement;
+  private plan!: HTMLElement;
+  private home!: HTMLButtonElement;
+  private readonly pins = new Map<LocationId, HTMLButtonElement>();
+  private readonly portrait = window.matchMedia('(pointer:coarse) and (orientation:portrait)');
   private selected: LocationId | null = null;
+  private pickedAt = 0;
   private time = 0;
   private readonly hour: string;
   private toll = false;
@@ -44,12 +52,32 @@ export class MapScene implements Scene {
     this.toll = lastToll.get(this.app) !== this.hour;
     audio.setAmbience('day');
     audio.setMusic('day');
-    this.root = el('div');
+    this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
-    this.refresh();
+    this.build();
+    this.portrait.addEventListener('change', this.positionPins);
   }
 
-  private refresh(): void {
+  exit(): void {
+    this.portrait.removeEventListener('change', this.positionPins);
+  }
+
+  private get mapFrame() {
+    return { x: this.portrait.matches ? (STAGE_W - MAP_WIDTH) / 2 : 12, y: 56, w: MAP_WIDTH, h: MAP_HEIGHT };
+  }
+
+  private positionPins = () => {
+    const frame = this.mapFrame;
+    for (const [id, pin] of this.pins) {
+      const { x, y } = LOCATIONS[id].pin;
+      pin.style.left = `${frame.x + x * frame.w}px`;
+      pin.style.top = `${frame.y + y * frame.h}px`;
+    }
+    this.home.style.left = `${frame.x + HOME_PIN.x * frame.w}px`;
+    this.home.style.top = `${frame.y + HOME_PIN.y * frame.h}px`;
+  };
+
+  private build(): void {
     const s = S();
     const state = this.state;
 
@@ -64,7 +92,6 @@ export class MapScene implements Scene {
 
     const pins = LOCATION_IDS.map((id) => {
       const location = LOCATIONS[id];
-      const p = platePoint(MAP_PLATE, location.pin.x, location.pin.y, MAP_FOCUS_Y);
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
@@ -77,42 +104,51 @@ export class MapScene implements Scene {
       const pin = el(
         'button',
         {
-          class: `pin ${unlocked ? '' : 'locked'} ${this.selected === id ? 'sel' : ''}`,
+          class: unlocked ? 'pin' : 'pin locked',
           data: { pin: id },
           title: [note, cache ? s.scavenge.directoryCache : ''].filter(Boolean).join('\n'),
-          style: { left: `${p.x}px`, top: `${p.y}px` },
-          onClick: () => {
-            audio.play('click');
-            this.selected = id;
-            this.refresh();
-            this.root.querySelector<HTMLButtonElement>(`[data-pin="${id}"]`)?.focus({ preventScroll: true });
-          },
+          onClick: () => this.select(id),
         },
         [
           el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), cache ? el('small', { class: 'map-cache', text: s.spot.shed['parcel-cache'] }) : null]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
-      pin.setAttribute('aria-pressed', String(this.selected === id));
+      pin.setAttribute('aria-pressed', 'false');
+      this.pins.set(id, pin);
       return pin;
     });
-    const home = platePoint(MAP_PLATE, HOME_PIN.x, HOME_PIN.y, MAP_FOCUS_Y);
-    pins.push(
-      el('button', { class: 'pin home', style: { left: `${home.x}px`, top: `${home.y}px` }, onClick: () => goDay(this.app) }, [
-        el('span', { class: 'tag' }, [s.location.home, el('small', { text: s.map.stayHome })]),
-        el('span', { class: 'stem' }),
-        el('span', { class: 'dot' }),
-      ]),
-    );
+    this.home = el('button', { class: 'pin home', onClick: () => goDay(this.app) }, [
+      el('span', { class: 'tag' }, [s.location.home, el('small', { text: s.map.stayHome })]),
+      el('span', { class: 'stem' }), el('span', { class: 'dot' }),
+    ]);
+    this.plan = this.card();
+    this.root.replaceChildren(topbar, el('div', { class: 'map-pins' }, [...pins, this.home]), this.plan);
+    this.positionPins();
+  }
 
-    this.root.replaceChildren(topbar, ...pins, this.card());
+  private select(id: LocationId): void {
+    if (this.selected === id) return;
+    audio.play('click');
+    this.selected = id;
+    this.pickedAt = this.time;
+    for (const [place, pin] of this.pins) {
+      pin.classList.toggle('sel', place === id);
+      pin.setAttribute('aria-pressed', String(place === id));
+    }
+    const card = this.card();
+    this.plan.replaceWith(card);
+    this.plan = card;
   }
 
   private card(): HTMLElement {
     const s = S();
     const state = this.state;
     const back = el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
-    if (!this.selected) return el('div', { class: 'panel map-card' }, [el('p', { text: s.map.choose }), back]);
+    if (!this.selected) return el('div', { class: 'panel map-card' }, [
+      el('div', { class: 'map-details' }, [el('p', { text: s.map.choose })]),
+      el('div', { class: 'map-actions' }, [back]),
+    ]);
 
     const location = LOCATIONS[this.selected];
     const id = location.id;
@@ -125,8 +161,9 @@ export class MapScene implements Scene {
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
       el('div', { class: 'map-loot' }, [
-        el('span', { class: 'muted', text: s.map.loot }),
-        ...(loot.length || shells ? [...loot.map(resource => resourceChip(resource, '')), shells ? shellChip('') : null] : [s.map.noMaterials]),
+        el('span', { class: 'muted', text: loot.length || shells ? s.map.loot : s.map.noMaterials }),
+        ...loot.map(resource => resourceChip(resource, '')),
+        shells ? shellChip('') : null,
       ]),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     ];
@@ -135,26 +172,42 @@ export class MapScene implements Scene {
     else {
       const { searches, hoursAfterReturn } = planVisit(state, location);
       const atDusk = hoursAfterReturn < 1e-9;
-      const clockIcon = el('span', { class: 'map-return-icon', text: '↶◷' });
-      clockIcon.setAttribute('aria-hidden', 'true');
+      const oneWay = location.travelHours;
+      const work = Math.max(0, state.hoursLeft - roundTripHours(location) - hoursAfterReturn);
+      const phases = [
+        { hours: oneWay, label: s.map.outbound, class: 'outbound' },
+        { hours: work, label: s.map.atStop, class: 'at-stop' },
+        { hours: oneWay, label: s.map.homebound, class: 'homebound' },
+        { hours: hoursAfterReturn, label: s.map.prepTime, class: 'at-home' },
+      ].filter(phase => phase.hours > 1e-9);
+      const budget = el('div', { class: 'map-budget' }, phases.map(phase => el('span', {
+        class: phase.class, title: `${phase.label} · ${durationLabel(phase.hours)}`,
+        style: { flexGrow: String(phase.hours) },
+      })));
+      budget.setAttribute('role', 'img');
+      budget.setAttribute('aria-label', phases.map(phase => `${phase.label} · ${durationLabel(phase.hours)}`).join(', '));
       lines.push(el('section', { class: 'map-plan' }, [
         el('h4', { text: searches ? fmt(s.map.searchBudget, { n: searches }) : s.map.noSearches }),
+        budget,
         el('dl', { class: atDusk ? 'return-at-dusk' : '' }, [
-          el('div', {}, [el('dt', { text: s.map.returnEstimate }), el('dd', {}, [clockIcon, clockLabel(hoursAfterReturn)])]),
+          el('div', {}, [el('dt', { text: s.map.arrival }), el('dd', { text: clockLabel(state.hoursLeft - oneWay) })]),
+          el('div', {}, [el('dt', { text: s.map.returnEstimate }), el('dd', { text: clockLabel(hoursAfterReturn) })]),
           el('div', {}, [el('dt', { text: s.map.prepTime }), el('dd', { text: atDusk ? s.map.dusk : durationLabel(hoursAfterReturn) })]),
         ]),
       ]));
     }
-    lines.push(el('div', { class: 'map-actions' }, [
-      el('button', {
-        class: 'btn btn-primary',
-        text: s.map.drive,
-        disabled: !unlocked || !enough,
-        onClick: () => this.drive(id),
-      }),
-      back,
-    ]));
-    return el('div', { class: 'panel map-card' }, lines);
+    return el('div', { class: 'panel map-card' }, [
+      el('div', { class: 'map-details' }, lines),
+      el('div', { class: 'map-actions' }, [
+        el('button', {
+          class: 'btn btn-primary',
+          text: s.map.drive,
+          disabled: !unlocked || !enough,
+          onClick: () => this.drive(id),
+        }),
+        back,
+      ]),
+    ]);
   }
 
   private drive(id: LocationId): void {
@@ -177,16 +230,17 @@ export class MapScene implements Scene {
     }
     this.app.state = result.value.state;
     this.app.save();
-    this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting));
+    this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting), departure.hoursLeft - LOCATIONS[id].travelHours);
   }
 
-  private travel(id: LocationId, departure: GameState, next: () => void): void {
+  private travel(id: LocationId, departure: GameState, next: () => void, arrival?: number): void {
     const s = S();
     goTravel(this.app, {
       // The village illustration in the rotation depends on the destination.
       plate: LOCATION_IDS.indexOf(id) % 2 === 0 ? 'plate_village' : 'plate_town',
       title: s.location[id].name,
       sub: fmt(s.map.travel, { duration: durationLabel(LOCATIONS[id].travelHours) }),
+      ...(arrival !== undefined && { arrival: fmt(s.map.arrivalClock, { clock: clockLabel(arrival) }) }),
       departure,
       next,
     });
@@ -202,13 +256,47 @@ export class MapScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    drawPlate(ctx, MAP_PLATE, { focusY: MAP_FOCUS_Y });
-    drawClockPigeons(ctx, platePoint(MAP_PLATE, .934, .158, MAP_FOCUS_Y),
-      platePoint(MAP_PLATE, .538, .322, MAP_FOCUS_Y), this.toll ? this.time - BELL_AT : 6, calmMotion());
+    ctx.fillStyle = '#17120d';
+    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    const art = sprite(MAP_PLATE);
+    if (!art) return;
+    const frame = this.mapFrame;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(frame.x, frame.y, frame.w, frame.h, 6);
+    ctx.clip();
+    ctx.drawImage(art.img, frame.x, frame.y, frame.w, frame.h);
+    const still = calmMotion();
+    drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
+      { x: frame.x + frame.w * .538, y: frame.y + frame.h * .322 }, this.toll ? this.time - BELL_AT : 6, still);
     // Late light as the day runs out.
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.55})`;
-    ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
+    if (this.selected) {
+      const location = LOCATIONS[this.selected];
+      const available = isUnlocked(location, this.state.day) && this.state.hoursLeft + 1e-9 >= roundTripHours(location);
+      drawVillageRoad(ctx, location.id, frame, this.time - this.pickedAt, available, still);
+    }
+    if (this.portrait.matches) {
+      for (const id of LOCATION_IDS) {
+        const location = LOCATIONS[id];
+        const p = location.pin;
+        ctx.beginPath();
+        ctx.arc(frame.x + p.x * frame.w, frame.y + p.y * frame.h, id === this.selected ? 9 : 6, 0, Math.PI * 2);
+        ctx.fillStyle = id === this.selected ? '#ffeda9' : isUnlocked(location, this.state.day) ? '#daaa63' : '#9a8872';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#25190e';
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#735638';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(frame.x, frame.y, frame.w, frame.h, 6);
+    ctx.stroke();
   }
 
   onKeyDown(code: string): void {
