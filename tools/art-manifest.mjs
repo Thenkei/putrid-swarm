@@ -2597,8 +2597,43 @@ for (const character of ANIMATED) {
         mids.map((key, i) => `In-between ${i + 1} (row ${i < cols ? 1 : 2}, column ${i % cols + 1}), between key ${i + 1} and key ${(i + 1) % mids.length + 1}: ${key}`).join(' ') +
         ` ${ISO} ${KEY} ${STYLE}`,
     });
+    // The same in-betweens one picture at a time, each painted from its own two keys alone (the pair pictures
+    // come from `python tools/gait-inbetween.py <type> --pairs`): shown only where it is going from and to, the
+    // painter draws the moment between instead of repeating a key. The baker prefers these when all are there.
+    for (const [i, key] of mids.entries()) {
+      ART.push({
+        id: `gait_${character.base}_${view}_mid${i + 1}`,
+        kind: 'sprite',
+        rawOnly: true,
+        sheet: `art/refs/gait-pairs/${character.base}_${view}_${i + 1}.png`,
+        refs: [],
+        prompt:
+          `One animation frame for a game sprite. The attached image shows two consecutive key frames of the SAME character's sprint: the EARLIER one on the left, the LATER one on the right. ` +
+          `Draw exactly ONE figure: the in-between frame at the moment halfway in time between them. Every part of the body is halfway along its path from the left pose to the right pose: ` +
+          `each foot, each knee, each hand and each elbow sits midway between where it is on the left and where it is on the right, and the body is at the height halfway between the two. ` +
+          `It must be a new pose, visibly different from both: do not redraw the left figure and do not redraw the right figure. For guidance, the moment is: ${key} ` +
+          `Same character exactly — same face, hair, clothes, colours, what is carried, proportions, line weight — seen from the same angle and drawn at the same size as each of the two figures in the attached image. ` +
+          `One single figure, whole, centred, with wide empty margins. ${KEY} ${STYLE}`,
+      });
+    }
   }
 }
+
+// La Maire's front sheet came out with a third arm on its pointing key: that one frame is retouched, the seven
+// others kept as they are. The baker reads the retouch when it is there.
+ART.push({
+  id: 'gait_boss_mayor_front_retouch',
+  kind: 'split',
+  rawOnly: true,
+  cols: 4,
+  rows: 2,
+  edit: 'art/raw/gait_boss_mayor_front.png',
+  prompt:
+    'Retouch ONE figure of this sprite sheet and leave the seven others exactly as they are, pixel for pixel, in the same places. ' +
+    'In the bottom row, third column, the woman leaning over the lectern and pointing has three arms. Redraw that figure so she has exactly two: ' +
+    'one arm hangs at her side holding the megaphone lowered, as in the other frames, and her other arm is stretched out over the lectern, pointing with the index finger. ' +
+    'No hand rests on the lectern in that frame. Same woman, same cart, same lectern, same size, same position in the cell, same flat magenta background.',
+});
 
 // What the three who lay hands on a board do there, key by key: the blow from the ready stance to the slam, the
 // weight leaned in, the hands coming off. Painted like a gait, on planted feet, and baked the same way.
@@ -2705,12 +2740,12 @@ const FALL_KEYS = {
 // What a boss's machine or prop does while the body goes down, so that the last frame lands on the older resting
 // painting, where it lies apart from him; and, by view, a prop that the first sheet painted in the wrong place.
 const FALL_NOTES = {
-  boss_mower: 'His mower is no longer pushed in this fall: he lets go of its handle at the blow, and the mower stays upright on its wheels, rolling a short way to where it stands in the last pose of the strip, then standing still. It is the same rusty red reel mower, same size and shape, in every frame; only the man falls.',
+  boss_mower: 'His mower is no longer pushed in this fall: he lets go of its handle at the blow, and the mower stays upright on its wheels until his falling body knocks it over: it ends tipped flat on the ground in front of him, exactly as in the last pose of the strip. It is the same rusty red reel mower, same size and shape, in every frame; only the man falls.',
   boss_mechanic: 'His engine hoist goes down with him: it stands upright at the blow, rocks under the swinging engine block, then tips over and crashes onto its side, ending exactly where and how it lies in the last pose of the strip. It is the same hoist, chain and engine block, same size and shape, in every frame.',
   boss_mayor: 'She topples off her cart: the cart and its lectern rock under her, then tip over and come to rest exactly as they lie in the last pose of the strip. It is the same cart, lectern, ribbon and battery, same size and shape, in every frame, and the megaphone falls from her hand.',
   boss_chief: 'He lets go of his riot shield at the blow: it tips and falls flat to the ground beside him, ending where it lies in the last pose of the strip; the same shield, same size, in every frame.',
   boss_mail: 'The parcel flies from her hands and drops to the ground where it lies in the last pose of the strip; the satchel stays on her.',
-  boss_mayor_back: 'She does NOT stay on the cart: from frame 3 she slides off its far side onto the ground, the cart tipping over behind her; from frame 5 she is on the ground, no longer on the cart, and in frames 7 and 8 she lies face down on the ground with the overturned cart, its wheels in the air, against her legs, exactly as in the last pose of the strip.',
+  boss_mayor_back: 'She is NEVER on the cart in this fall: it stays upright on its four wheels on the LEFT of the picture until she falls, then tips over in front of her hips as in the last pose of the strip. In frame 1 she stands on the ground to the RIGHT of the cart, one arm flung up, the megaphone in the other hand, exactly as in the first pose of the strip. She staggers, her knees give way and she falls forward, away from the viewer and a little to the right, so that from frame 6 she lies face down on the ground BEYOND the cart, the tipped cart between her and the viewer, her feet at the left, her head at the right, the megaphone dropped on the ground at the right; frames 7 and 8 are exactly the last pose of the strip.',
   en_runner_back: 'The bent bicycle wheel stays exactly where the strip has it: in frames 1 to 4 it hangs from the shoulder at the left side of his body, large and upright, as in the first pose; as he goes down it swings onto his back, and in frames 7 and 8 it lies flat across his back and hips as in the last pose.',
 };
 export const FALLS = ['en_shambler', 'en_runner', 'en_brute', 'en_dog', 'en_boar', 'en_deer', 'boss_mower', 'boss_mechanic', 'boss_mail', 'boss_chief', 'boss_mayor'];
@@ -2744,6 +2779,50 @@ for (const character of ANIMATED) {
     });
   }
 }
+// Where a boss's sheet ended on a resting pose of its own, its last keys are repainted over an edit of that sheet
+// (art/raw/fall_edit_*, written by `python tools/mob-falls.py ends`): frames 1 to 4 kept, the older resting painting
+// itself in frame 8, frames 5 to 7 empty. Each brief says how frame 4 becomes frame 8.
+const FALL_ENDS = {
+  boss_mower_front: {
+    last: 'he lies face down with his head at the LEFT and his boots at the upper RIGHT, and his red reel mower lies tipped over flat on the ground in front of him (nearer the viewer), below his chest and legs, its roller at the left near his hand and its handle flat on the ground pointing to the right',
+    path: 'In frame 4 he kneels to the right of his mower, which stands upright at the left. In frame 5 he pitches forward to the left, his shoulder knocking the mower, which starts to tip over toward the viewer; in frame 6 he lands on his chest, head at the left, while the mower falls onto its side and swings round in front of him; in frame 7 he lies almost as in frame 8, the mower lying flat in front of him almost where it lies in frame 8.',
+  },
+  boss_mower_back: {
+    last: 'he lies face down, his boots at the lower LEFT nearest the viewer, his head at the upper RIGHT, and his red reel mower lies tipped over flat on the ground in front of him (nearer the viewer), by his hips and knees, its roller at the left and its handle flat on the ground pointing to the right',
+    path: 'In frame 4 he kneels to the left of his mower, which stands upright at the right. In frame 5 he pitches forward away from the viewer, his hip knocking the mower, which starts to tip over toward the viewer; in frame 6 he lands on his chest, boots at the lower left and head at the upper right, while the mower falls onto its side in front of him; in frame 7 he lies almost as in frame 8, the mower lying flat in front of him almost where it lies in frame 8.',
+  },
+  boss_mechanic_front: {
+    last: 'he lies face down diagonally, his head at the lower RIGHT nearest the viewer and his boots at the upper LEFT, and his red engine hoist has fallen flat on the ground under and behind him: its red frame lies flat beneath his legs on the left, its boom flat on the ground pointing left, the engine block and its chain lying on the ground at the far left',
+    path: 'In frame 4 he kneels to the right of his hoist, which stands upright at the left with the engine block hanging from it. In frame 5 the hoist tips over away from him to the left as he pitches forward onto it; in frame 6 the hoist crashes flat on the ground, the engine block dropping at its left end, and he falls across its frame, head toward the lower right; in frame 7 he lies almost as in frame 8, across the flat hoist.',
+  },
+  boss_mechanic_back: {
+    last: 'he lies face down, his boots at the lower LEFT nearest the viewer and his head at the upper RIGHT, and his red engine hoist lies flat on the ground in front of him (nearer the viewer), its red frame flat across in front of his legs and hips, the engine block and its chain on the ground at the right end of the frame',
+    path: 'In frame 4 he kneels to the left of his hoist, which stands upright at the right with the engine block hanging from it. In frame 5 the hoist tips over toward the viewer while he pitches forward away from the viewer; in frame 6 the hoist crashes flat on the ground in front of him, the engine block dropping at its right end, and he lands on his chest, boots at the lower left and head at the upper right; in frame 7 he lies almost as in frame 8, the flat hoist in front of him.',
+  },
+  boss_mayor_back: {
+    last: 'she lies face down, her feet at the lower LEFT nearest the viewer and her head at the upper RIGHT, one arm reaching forward, and her small cart has tipped over and lies on the ground in front of her hips (nearer the viewer), at the right, the lectern box on it and the handle toward the lower left; the megaphone lies on the ground at the right by her shoulder',
+    path: 'In frame 4 she kneels to the RIGHT of her cart, which stands upright at the left. In frame 5 she is STILL to the RIGHT of the cart, exactly where she knelt in frame 4, pitching forward away from the viewer toward the upper right, one hand dragging the cart by its handle so that the cart starts to tip over toward the viewer and slides a little to the right, toward the front of her knees; she is NEVER to the left of the cart. In frame 6 she lands on her chest, her head at the upper right and her legs stretched back toward the lower left, while the cart falls onto its side in front of her hips; in frame 7 she lies almost as in frame 8, the tipped cart in front of her almost where it lies in frame 8.',
+  },
+};
+for (const [base, { last, path }] of Object.entries(FALL_ENDS)) {
+  ART.push({
+    id: `fall_end_${base}`,
+    kind: 'split',
+    rawOnly: true,
+    edit: `art/raw/fall_edit_${base}.png`,
+    cols: 4,
+    rows: 2,
+    prompt:
+      'This picture is an animation sprite sheet for a game on a flat magenta #FF00FF background: ONE fall of the same character, struck down, as 8 key frames in a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row. Frames 1 to 4 (the whole top row) and frame 8 (bottom row, last column) are finished: keep them EXACTLY as they are, same place, same size, same pose. ' +
+      `Frame 8 is the exact last pose of the fall: ${last}. ` +
+      'Paint the three EMPTY cells of the bottom row, frames 5, 6 and 7 (row 2, columns 1, 2 and 3), so that the fall goes from frame 4 to frame 8 in small, even steps. ' +
+      `${path} ` +
+      'From frame 6 on, the body lies the same way round as in frame 8 (head where its head is, feet where its feet are) and the machine is on the same side of him as in frame 8, lying the same way. ' +
+      'Same character, same machine, same clothes, palette, line weight and size as in frames 4 and 8. One figure per cell, centred in its own cell with wide empty margins, its lowest point on the same baseline as in the other cells of its row. ' +
+      `Nothing but the figure on the flat magenta background: no ground, no dust, no shadow, no motion lines, no impact marks. ${KEY}`,
+  });
+}
 
 // The cub of the sixth night runs on three cels (art/raw/epic_cub_ref.png, cut from the committed pack sheet):
 // its whole bound, painted as six keys in the same soft hand, for tools/gait-inbetween.py to fill.
@@ -2765,13 +2844,15 @@ ART.push({
 
 // Its parents share one painting, three cels that stand, sniff and crouch (art/raw/epic_wolf_ref.png, cut from the
 // same sheet by `python tools/pack-run.py --ref`). They run upright as those cels stand: a sprint painted as eight
-// keys, then the eight frames between them, baked into epic_wolf_run by tools/pack-run.py.
-const WOLF_LOOK =
+// keys, then the eight frames between them, baked into epic_wolf_run by tools/pack-run.py. Slower than a run they
+// prowl: a walk painted as eight keys (gait_epic_wolf_walk), baked into epic_wolf_walk by the same tool.
+const wolfLook = (going = 'running') =>
   'reproduce exactly that creature in every frame — a tall wolf-headed man-beast on two digitigrade legs, shaggy charcoal-grey fur painted with fine brush strokes, ' +
   'paler grey chest and muzzle, pointed ears, amber eye, long clawed hands, big clawed hind paws, a bushy dark tail, and the same torn ochre-mustard knee-length trousers with their dark holes — same proportions, same palette. ' +
-  'Strict side view, running toward the RIGHT, hunched forward with the head low and thrust ahead like the crouched figure on the right of the reference, drawn at exactly the same scale in every frame, ' +
+  `Strict side view, ${going} toward the RIGHT, hunched forward with the head low and thrust ahead like the crouched figure on the right of the reference, drawn at exactly the same scale in every frame, ` +
   'the head at the same height in its cell and the paws on the same baseline in its cell, so that only the limbs and the weight change from one frame to the next. ' +
   'The leg and arm nearer the viewer are painted in full light, the farther ones a little darker. ';
+const WOLF_LOOK = wolfLook();
 const WOLF_STYLE = ` ${KEY} Art style: exactly that of the attached image, a soft hand-painted storybook illustration; no heavy black ink, no hatching. No text, no letters, no numbers, no labels, no frame.`;
 ART.push(
   {
@@ -2802,6 +2883,21 @@ ART.push(
       'Reproduce exactly the creature of the attached sheet, at exactly the same scale and the same place in the cell: ' + WOLF_LOOK +
       'Only the legs, the arms and the height of the body differ from the neighbouring keys; the head, the torso and the trousers are drawn as in the keys. Do not copy a key frame: every in-between is a new drawing. ' +
       GAIT_MIDS.run.map((key, i) => `In-between ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}), between key ${i + 1} and key ${(i + 1) % 8 + 1}: ${key}`).join(' ') + WOLF_STYLE,
+  },
+  {
+    id: 'gait_epic_wolf_walk',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    sheet: 'art/raw/epic_wolf_ref.png',
+    prompt:
+      'Animation sprite sheet for a game: ONE complete walk cycle of the SAME creature as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ' +
+      'The attached image shows this creature three times: ' + wolfLook('prowling') +
+      'It prowls, slow and heavy, like a wolf closing in: knees always bent, the body low and level, short deliberate steps with the paws staying close under the body, the clawed hands hanging loose and swinging a little opposite to the legs, the head steady. ' +
+      'Each frame differs clearly from the one before it, and the frames progress in order. ' +
+      GAIT_KEYS.walk.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') + WOLF_STYLE,
   },
 );
 

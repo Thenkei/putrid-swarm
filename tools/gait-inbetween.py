@@ -38,6 +38,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "art/raw"
 OUT = ROOT / "art/cels/gait"
+PAIRS = ROOT / "art/refs/gait-pairs"
 SPRITES = ROOT / "public/assets/sprites"
 PROFILES = ROOT / "src/render/mob-cycles"
 LAYOUT = json.loads((ROOT / "src/render/mob-gaits.json").read_text())
@@ -122,6 +123,22 @@ def cut_keys(path, cols, rows):
         # The row is painted on one baseline: a figure that ends above the lowest one is off the ground.
         lifts += [max(bottoms) - bottom for bottom in bottoms]
     return keys, lifts
+
+
+def pair_sheets(key, view, count):
+    """One picture per pair of consecutive keys, the earlier on the left: what the painter of an in-between is shown.
+    Written to art/refs/gait-pairs/<key>_<view>_<n>.png, n counting from 1."""
+    keys, lifts = cut_keys(RAW / f"gait_{key}_{view}.png", count // 2, 2)
+    PAIRS.mkdir(parents=True, exist_ok=True)
+    for n in range(count):
+        sheet = np.zeros((1024, 1536, 4), np.float32)
+        sheet[...] = (255, 0, 255, 255)
+        for side, i in enumerate((n, (n + 1) % count)):
+            figure, (height, width) = keys[i], keys[i].shape[:2]
+            left, top = 384 + side * 768 - width // 2, 900 - height - round(lifts[i])
+            alpha = figure[..., 3:] / 255
+            sheet[top:top + height, left:left + width, :3] = figure[..., :3] * alpha + sheet[top:top + height, left:left + width, :3] * (1 - alpha)
+        Image.fromarray(sheet[..., :3].astype(np.uint8), "RGB").save(PAIRS / f"{key}_{view}_{n + 1}.png")
 
 
 def trunk_centre(figure, animal):
@@ -378,15 +395,24 @@ def bake(sheet, phases, order, older, older_scale, register="trunk", airborne=0,
     area = inked(keys)
     sizes = [1.0] * len(keys)
     if mids:
-        # Painted in a picture of their own, the in-betweens are brought to the size of the keys, then take their
+        # Painted in pictures of their own, the in-betweens are brought to the size of the keys, then take their
         # places between them: each halfway from its key to the next, in phase as in the drawing.
-        between, between_lifts = cut_keys(mids, cols, 2)
-        between, between_lifts = [between[i] for i in order], [between_lifts[i] for i in order]
-        size = (area / inked(between)) ** 0.5
+        count = len(keys)
+        if isinstance(mids, list):
+            # One picture per in-between, each painted from its two keys: it is sized after them and leaves the
+            # ground as much as they do, a picture of one figure having no baseline to measure a lift from.
+            between = [cut_keys(path, 1, 1)[0][0] for path in mids]
+            between = [between[i] for i in order]
+            mid_sizes = [((inked([keys[i]]) + inked([keys[(i + 1) % count]])) / 2 / inked([between[i]])) ** 0.5 for i in range(count)]
+            between_lifts = [(lifts[i] + lifts[(i + 1) % count]) / 2 / mid_sizes[i] for i in range(count)]
+        else:
+            between, between_lifts = cut_keys(mids, cols, 2)
+            between, between_lifts = [between[i] for i in order], [between_lifts[i] for i in order]
+            mid_sizes = [(area / inked(between)) ** 0.5] * count
         ends = [*phases[1:], 1.0]
         keys = [figure for pair in zip(keys, between) for figure in pair]
         lifts = [lift for pair in zip(lifts, between_lifts) for lift in pair]
-        sizes = [1.0, size] * len(between)
+        sizes = [size for mid in mid_sizes for size in (1.0, mid)]
         phases = [at for pair in zip(phases, [(a + b) / 2 for a, b in zip(phases, ends)]) for at in pair]
         order = [label for i in order for label in (i, f"{i}½")]
     keys = match_palette(keys, older)
@@ -469,6 +495,8 @@ def main():
         sheet_dir.mkdir(parents=True, exist_ok=True)
         del args[at:at + 2]
     OUT.mkdir(parents=True, exist_ok=True)
+    flags = {arg for arg in args if arg.startswith("--")}
+    args = [arg for arg in args if not arg.startswith("--")]
 
     def report(name, cels, keys, held):
         print(f"✓ {name}: {len(keys)} keys, {len(cels)} cels" + (f"; leaning on a key at cel {', '.join(held)}" if held else ""))
@@ -489,11 +517,20 @@ def main():
             if not source.exists():
                 print(f"- {kind} {view}: no painted keys at {source.relative_to(ROOT)}")
                 break
+            # A sheet with one figure put right afterwards is read in its retouched form.
+            retouch = RAW / f"gait_{key}_{view}_retouch.png"
+            source = retouch if retouch.exists() else source
             # A view may list its keys in another order than they were painted in (`order`), or drop one.
             order = profile.get("order", {}).get(view, list(range(len(phases))))
-            between = RAW / f"gait_{key}_{view}_mid.png"
+            # A sprint's in-betweens: one picture each when they are all there, else the sheet that holds the eight.
+            singles = [RAW / f"gait_{key}_{view}_mid{n + 1}.png" for n in range(len(phases))]
+            between = singles if all(path.exists() for path in singles) else RAW / f"gait_{key}_{view}_mid.png"
+            if not profile.get("mids") or not (isinstance(between, list) or between.exists()):
+                between = None
+            if "--pairs" in flags and profile.get("mids"):
+                pair_sheets(key, view, len(phases))
             cels, keys, held = bake(source, phases, order, *older_poses(key, view), register, profile.get("airborne", 0), profile.get("hold", False),
-                                    mids=between if profile.get("mids") and between.exists() else None)
+                                    mids=between)
             Image.fromarray(np.concatenate(cels, axis=1), "RGBA").save(OUT / f"{kind}_{view}.png")
             rows += [keys, cels[:len(cels) // 2], cels[len(cels) // 2:]]
             report(f"{kind} {view}", cels, keys, held)

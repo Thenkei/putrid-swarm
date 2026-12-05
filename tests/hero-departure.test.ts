@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOOR_OUTWARD, THRESHOLDS } from '../src/house-layout';
-import { heroApproachShot, sampleApproach, walkPhase } from '../src/render/hero-approach';
+import { footfalls, heroApproachShot, sampleApproach, walkedStrides, walkPhase } from '../src/render/hero-approach';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../src/render/yard-cat';
 import { groundTerrainAt } from '../src/render/terrainfield';
 import { carManeuver } from '../src/render/car-departure';
@@ -90,6 +90,39 @@ describe('the walk from the house to the wagon', () => {
       expect(walkPhase(pace - previous)).toBeLessThan(1 / 16);
       previous = pace;
     }
+  });
+
+  it('sounds a step on every painted heel strike of a yard walk, and none once he stands still', () => {
+    // A route like the full-moon night's: down the yard, down-left to the tracks, then off down-right.
+    const route = [{ x: 12.4, y: 13.1 }, { x: 10.5, y: 14.7 }, { x: 10.5, y: 16.8 }, { x: 13.2, y: 17.4 }];
+    const lengths = route.slice(1).map((p, i) => Math.hypot(p.x - route[i]!.x, p.y - route[i]!.y));
+    const total = lengths.reduce((a, b) => a + b, 0);
+    const along = (p: { x: number; y: number }) => {
+      let walked = 0;
+      for (let i = 1; i < route.length; i++) {
+        const a = route[i - 1]!, b = route[i]!;
+        const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / lengths[i - 1]! ** 2;
+        if (t >= -1e-9 && t <= 1 + 1e-9 && Math.hypot(a.x + (b.x - a.x) * t - p.x, a.y + (b.y - a.y) * t - p.y) < 1e-6) return walked + t * lengths[i - 1]!;
+        walked += lengths[i - 1]!;
+      }
+      throw new Error('off the route');
+    };
+    // Frame by frame at the scene's 4.4 tiles a second, and on for a second after he has arrived.
+    const heard: { x: number; y: number }[] = [];
+    let last = 0;
+    for (let frame = 1; frame <= Math.ceil((total / 4.4 + 1) * 60); frame++) {
+      const distance = frame / 60 * 4.4;
+      heard.push(...footfalls(route, last, distance));
+      last = distance;
+    }
+    expect(heard.length).toBe(Math.floor(2 * walkedStrides(route, total)));
+    expect(heard.length).toBeGreaterThan(6);
+    for (const fall of heard) {
+      const half = 2 * walkedStrides(route, along(fall));
+      expect(Math.abs(half - Math.round(half))).toBeLessThan(1e-6);
+    }
+    expect(footfalls(route, total, total + 5)).toEqual([]);
+    expect(footfalls(route, 3, 3)).toEqual([]);
   });
 
   it('lands continuously on the bonnet and on the ground, then sits clear of the moving wagon', () => {

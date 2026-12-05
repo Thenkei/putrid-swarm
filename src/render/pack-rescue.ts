@@ -1,5 +1,5 @@
 import { clamp01, smoothstep } from '../core/math';
-import { blend, FRAME, glints, ownGround, parent, plate, pup, straggler, WIDE, type Body, type Shot, type Spot } from './moon-hollow';
+import { blend, FRAME, glints, moveStride, parent, plate, pup, straggler, WIDE, type Body, type Shot, type Spot } from './moon-hollow';
 
 // The parents take the three stragglers apart, the family meets, and goes. One clock runs it all:
 // two blows each hold the picture for an instant, then the wide shot, a close one, and the wide shot again.
@@ -121,8 +121,9 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const stood = { x: landing.x + 20 - 64 * chase, y: landing.y };
     const at = along(along(along(lair, landing, leap), stood, smoothstep(RESCUE.hit, RESCUE.hit + .3, t)), met.father, guard);
     const exit = { x: 842, y: 226 }, gone = along(at, exit, out);
-    // Crossing to his post and leaving, he runs: the ground he has covered picks the cel of the run.
-    const running = out > 0 ? ownGround(apart(met.father, exit), 1.06, .56, out) : guard > 0 && guard < 1 ? ownGround(apart(stood, met.father), 1.06, 1.06, guard) : undefined;
+    // Crossing to his post and leaving, the ground he covers picks his gait and its cel.
+    const running = out > 0 ? moveStride(apart(met.father, exit), 1.06, .56, 1.5, d)
+      : guard > 0 && guard < 1 ? moveStride(apart(stood, met.father), 1.06, 1.06, 1.1, t - (RESCUE.gather - .2)) : undefined;
     const lift = 78 * hop(leap) * (leap < 1 ? 1 : 0) + 26 * hop(chase) * (chase < 1 ? 1 : 0) + 9 * Math.abs(Math.sin(guard * Math.PI * 3)) * (guard < 1 ? 1 : 0)
       + 12 * Math.abs(Math.sin(out * Math.PI * 4)) * (out > 0 && out < 1 ? 1 : 0);
     const squash = leap >= 1 ? 1 - smoothstep(RESCUE.hit, RESCUE.hit + .34, t) : 0;
@@ -140,7 +141,8 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const out = leaving ? smoothstep(.25, 1.8, d) : 0;
     const exit = { x: 836, y: 228 };
     const at = along(along(along(mouth, strike, burst), met.mother, settle), exit, out);
-    const running = out > 0 ? ownGround(apart(met.mother, exit), .98, .5, out) : settle > 0 && settle < 1 ? ownGround(apart(strike, met.mother), .98, .98, settle) : undefined;
+    const running = out > 0 ? moveStride(apart(met.mother, exit), .98, .5, 1.55, d - .25)
+      : settle > 0 && settle < 1 ? moveStride(apart(strike, met.mother), .98, .98, RESCUE.gather + .15 - RESCUE.second, t - (RESCUE.second + .35)) : undefined;
     const scale = mix(mix(.44, .98, burst), .5, out);
     const lift = 44 * hop(burst) * (burst < 1 ? 1 : 0) + 8 * Math.abs(Math.sin(settle * Math.PI * 3)) * (settle < 1 ? 1 : 0)
       + 10 * Math.abs(Math.sin(out * Math.PI * 4)) * (out > 0 && out < 1 ? 1 : 0);

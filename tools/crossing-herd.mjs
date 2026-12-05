@@ -9,7 +9,8 @@
 //
 // The cut keeps each cel's centre line and ground line where tools/gait-inbetween.py registered them,
 // so `GALLOP` in src/scenes/crossing.ts can place every cel the same way. It prints where the hooves
-// meet the ground on each cel: the strikes that scene times its thuds, dust and ripples on.
+// meet the ground on each cel, the strikes that scene times its thuds, dust and ripples on, and the
+// body's travel from each grounded cel to the next (`PACE` there), which keeps a planted hoof in place.
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -83,6 +84,30 @@ for (let cel = 0; cel < FRAMES; cel++) {
   const offsets = hooves.map(([a, b]) => Math.round(((a + b) / 2 - CEL.w / 2) * (mirror ? -1 : 1)));
   console.log(`  cel ${String(cel).padStart(2)}: ground contact at ${offsets.map((x) => (x > 0 ? '+' : '') + x).join(', ')}`);
 }
+
+// How far the body has to move from each cel the stag stands on to the next for the hoof it stands on
+// to stay put: the shift that lines up most of the ground contacts of the two cels. The stag is on the
+// ground from the last cel (its forefeet within two pixels of the road under the deer's lift) to the
+// push-off on the seventh; in between, a foot moving forward across the painting counts as none, since
+// the body should not step back. Where no contact lines up, one foot lifts as another lands.
+const GROUNDED = [15, 0, 1, 2, 3, 4, 5, 6];
+const contactMask = (cel) => Array.from({ length: CEL.w }, (_, x) => {
+  for (let y = CEL.ground - 6; y <= CEL.ground; y++) if (alpha(cel, x, y) >= OPAQUE) return true;
+  return false;
+});
+const pace = Array.from({ length: FRAMES }, () => "'leap'");
+for (const cel of GROUNDED) {
+  const from = contactMask(cel), to = contactMask((cel + 1) % FRAMES);
+  let best = 0, shift = 0;
+  for (let d = -20; d <= 20; d++) {
+    let overlap = 0;
+    for (let x = 0; x < CEL.w; x++) if (from[x] && to[x + d]) overlap++;
+    if (overlap > best || (overlap === best && Math.abs(d) < Math.abs(shift))) { best = overlap; shift = d; }
+  }
+  const size = Math.min(from.filter(Boolean).length, to.filter(Boolean).length);
+  pace[cel] = best > 0 && best >= size / 2 ? String(Math.max(0, mirror ? shift : -shift)) : 'null';
+}
+console.log(`crossing-herd: body travel per cel on the ground (PACE in src/scenes/crossing.ts): [${pace.join(', ')}]`);
 
 const rows = Math.ceil(FRAMES / COLUMNS);
 const cels = await Promise.all(Array.from({ length: FRAMES }, async (_, cel) => {

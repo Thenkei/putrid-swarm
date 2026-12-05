@@ -394,6 +394,29 @@ describe('infected registration on the yard', () => {
       };
       expect(unlike(0, 3)).toBeLessThan(1);
       expect(unlike(frames - 1, 5)).toBeLessThan(1);
+      // Where the painted keys meet the older paintings, nothing may pop: little of one cel's ink may lie farther than
+      // six pixels from any solid pixel of the cel beside it (a machine that jumps elsewhere, or a body redrawn larger).
+      const stray = (from: number, to: number) => {
+        const near = new Uint8Array(sw * sh);
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+          if (alpha(fall, from * sw + x, row + y) <= 64) continue;
+          for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (dx * dx + dy * dy <= 36 && nx >= 0 && ny >= 0 && nx < sw && ny < sh) near[ny * sw + nx] = 1;
+          }
+        }
+        let away = 0, ink = 0;
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+          const a = alpha(fall, to * sw + x, row + y);
+          ink += a;
+          if (!near[y * sw + x]) away += a;
+        }
+        return away / ink;
+      };
+      // The ending is held tighter than the start: the last keys are painted into the very resting painting.
+      for (const [at, bound] of [[0, 0.12], [frames - 3, 0.08], [frames - 2, 0.08]] as const) {
+        expect(Math.max(stray(at, at + 1), stray(at + 1, at)), `cels ${at} and ${at + 1}`).toBeLessThan(bound);
+      }
       const shown = new Set<number>();
       let previous = 0;
       for (let age = 0; age < seconds; age += seconds / 64) {

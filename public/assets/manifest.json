@@ -2492,5 +2492,10 @@
     "file": "sprites/mob_fall_mayor.webp",
     "w": 3136,
     "h": 288
+  },
+  "epic_wolf_walk": {
+    "file": "sprites/epic_wolf_walk.webp",
+    "w": 2560,
+    "h": 448
   }
 }

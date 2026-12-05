@@ -11,7 +11,7 @@ import { blend, closing, cubCrossing, DEN, drawAtTheDoor, drawGivenUp, drawStand
 import { drawRescue, drawReunion, PACK_GONE_AT, RESCUE, rescueBlows, rescueMoment, rescueShot, REUNION_AT, type RescueStart } from '../render/pack-rescue';
 import { cubSpoor, easeLens, lotLens, lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
 import type { Enemy } from '../core/night';
-import { heroApproachShot, sampleApproach, walkedStrides, type ApproachingHero } from '../render/hero-approach';
+import { footfalls, footstepSound, heroApproachShot, sampleApproach, walkedStrides, type ApproachingHero } from '../render/hero-approach';
 import { project, unproject, type Point, type View } from '../render/projection';
 import { THRESHOLDS } from '../house-layout';
 import { say } from '../engine/voice';
@@ -593,7 +593,13 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       const point=walkRoute(steps,distance), ahead=walkRoute(steps,distance+2.4);
       // The painted stride follows the ground he covers; the four older cels keep their own beat as the fallback.
       pose(point,point.fx,point.fy,Math.floor(distance/.54)%4,walkedStrides(steps,distance));
-      if(!point.done && Math.floor(distance/1.08)>lastStep){lastStep=Math.floor(distance/1.08);audio.play('step_gravel',.35);}
+      // A step sounds where a painted heel comes down, on the ground under it (as on the way to the car): the grass
+      // and the path deal their four recordings, the lone gravel one is pitched a little each time. None once he stops.
+      for(const fall of footfalls(steps,lastStep,distance)){
+        const sound=footstepSound(fall);
+        audio.play(sound,.35,sound==='step_gravel'?1+.06*Math.sin((fall.x+fall.y)*11):1);
+      }
+      lastStep=distance;
       // Running from a yard he has just woken, the camera stays back enough to keep them in the frame.
       aim(lotLens({x:clamp((point.x+ahead.x)/2,5.5,17.5),y:clamp((point.y+ahead.y)/2,5,18)},walkEnd==='wood'&&struck!==null?1.08:1.3),dt,3,point);
       if(point.done){

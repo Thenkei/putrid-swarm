@@ -49,6 +49,17 @@ function paint(scene: CrossingScene): Event[] {
   return events;
 }
 
+/** The shift of the screen that best lines up two sets of ground contacts, if most of them match. */
+function matchContacts(before: ReadonlySet<number>, after: ReadonlySet<number>): number | undefined {
+  let best = 0, shift = 0;
+  for (let d = -15; d <= 15; d++) {
+    let overlap = 0;
+    for (const x of before) if (after.has(x + d)) overlap++;
+    if (overlap > best || (overlap === best && Math.abs(d) < Math.abs(shift))) { best = overlap; shift = d; }
+  }
+  return best >= .5 * Math.min(before.size, after.size) && best > 0 ? shift : undefined;
+}
+
 async function pixels(file: string) {
   const { data, info } = await sharp('public/assets/' + file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, opaque: (x: number, y: number) => data[(y * info.width + x) * 4 + 3]! >= 160 };
@@ -71,12 +82,17 @@ it('gallops the herd on the sixteen painted cels, landing where the thuds, the d
     let head = 0, count = 0;
     for (let y = top; y < top + (bottom - top) / 4; y++) for (let x = 0; x < sw; x++) if (atlas.opaque(sx + x, sy + y)) { head += x; count++; }
     const screenX = (x: number) => draw.x + dx + (x + .5) * dw / sw;
+    // Where the cel touches the ground, to the pixel of the screen.
+    const contacts = new Set<number>();
+    for (let x = 0; x < sw; x++) {
+      for (let y = bottom - 6; y <= bottom; y++) if (atlas.opaque(sx + x, sy + y)) { contacts.add(Math.round(screenX(x))); break; }
+    }
     const shadow = events.find((e): e is Extract<Event, { kind: 'ellipse' }> => e.kind === 'ellipse')!;
     return {
       cel: `${sx},${sy}`, scale: dw / sw, enlarged: dh > sh, shadow,
       // How far the lowest hoof is above the road the shadow lies on.
       clearance: shadow.y - (draw.y + dy + (bottom + 1) * dh / sh),
-      hooves: hooves.map(screenX), centre: draw.x, head: screenX(head / count),
+      hooves: hooves.map(screenX), contacts, centre: draw.x, head: screenX(head / count),
       after: events.slice(events.indexOf(draw) + 1),
     };
   };
@@ -119,7 +135,32 @@ it('gallops the herd on the sixteen painted cels, landing where the thuds, the d
       expect(deer.head).toBeGreaterThan(deer.centre);
     }
     expect(gallop(frameAt(landing + (next - landing) * .68)).clearance).toBeGreaterThan(12);
+
+    // A hoof stays where it came down. Frame to frame at 60 fps, while the stag is on the ground, the
+    // contacts of one frame are matched to the next by the shift that lines most of them up: that
+    // shift is how far a planted hoof slid along the road. A frame whose contacts match none of the
+    // last (one foot lifting as another lands) adds nothing. With the body at an even pace the
+    // forefeet slid 62 to 72 pixels a stride, up to 11 in one frame.
+    let slid = 0, worst = 0, matched = 0;
+    let previous: ReturnType<typeof gallop> | undefined;
+    for (let time = landing; time < next; time += 1 / 60) {
+      const deer = gallop(frameAt(time));
+      const shift = previous && previous.clearance < 1 && deer.clearance < 1 ? matchContacts(previous.contacts, deer.contacts) : undefined;
+      if (shift !== undefined) {
+        slid += Math.abs(shift);
+        worst = Math.max(worst, Math.abs(shift));
+        matched++;
+      }
+      previous = deer;
+    }
+    // Most of a stance is on the ground, so the measure has frames to compare.
+    expect(matched).toBeGreaterThanOrEqual(5);
+    expect(slid).toBeLessThanOrEqual(4);
+    expect(worst).toBeLessThanOrEqual(2);
   }
+  // The pace within a bound changed, not the crossing: the stag still reaches the far side as it fades.
+  const leaving = frameAt(1.5 + 2.17 * .995).find((e): e is Extract<Event, { kind: 'draw' }> => e.kind === 'draw')!;
+  expect(leaving.x).toBeGreaterThan(1235);
   expect(cels.size).toBe(16);
   expect(scales.size).toBe(1);
   expect(shadows.size).toBe(1);

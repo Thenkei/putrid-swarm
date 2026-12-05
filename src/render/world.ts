@@ -1,4 +1,4 @@
-import { wolf } from './moon-pack';
+import { wolf, wolfStride } from './moon-pack';
 import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-yard';
 // Isometric renderer for the homestead. It draws whatever state it is handed; it owns no game logic.
 // One renderer serves the daytime yard and all four night cameras, so the views cannot disagree.
@@ -550,8 +550,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawables.push({depth:depthOf(view.rot,p.x,p.y)+.02, draw() {
       ctx.save(); ctx.globalAlpha = Math.min(1,(1.1-age)*4);
       const stride = calmMotion() ? 0 : (age-.35)*65;
-      // It runs on its painted cels, which follow the 65 units a second it covers, at its own size, so its paws hold the lawn.
-      wolf(ctx,foot.x+p.side*stride*view.zoom,foot.y,.46*view.zoom,p.side,calmMotion()?0:age,2,age*65/.46);
+      // Its painted cels follow the 65 units a second it covers, at its own size, so its paws hold the lawn.
+      wolf(ctx,foot.x+p.side*stride*view.zoom,foot.y,.46*view.zoom,p.side,calmMotion()?0:age,2,wolfStride(s=>s*65/.46,age));
       ctx.restore();
     }});
   }

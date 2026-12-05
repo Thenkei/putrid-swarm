@@ -80,6 +80,38 @@ export function walkedStrides(route: readonly Point[], distance: number): number
   return strides;
 }
 
+type StepSound = 'step_gravel' | 'step_shed' | 'step_grass';
+/** The footstep of the ground a boot comes down on. */
+export function footstepSound(at: Point): StepSound {
+  const surface = groundTerrainAt(at.x, at.y);
+  return surface === 'gravel' ? 'step_gravel' : surface === 'path' ? 'step_shed' : 'step_grass';
+}
+
+/**
+ * Where his heels come down along a route between two distances walked on it: one point per contact of the
+ * painted stride (every half stride, see walkedStrides) passed after `from` and up to `to`. Nothing once he has
+ * stopped, since the strides stop with the route.
+ */
+export function footfalls(route: readonly Point[], from: number, to: number): Point[] {
+  const falls: Point[] = [];
+  let next = Math.floor(2 * walkedStrides(route, from)) / 2 + .5;
+  let strides = 0, walked = 0;
+  for (let i = 1; i < route.length && walked < to; i++) {
+    const a = route[i - 1]!, b = route[i]!;
+    const dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    const rate = screenLength(dx, dy) / length / stridePx(dx < dy);
+    const end = Math.min(length, to - walked);
+    for (; next <= strides + end * rate + 1e-9; next += .5) {
+      const along = (next - strides) / rate;
+      falls.push({ x: a.x + dx * along / length, y: a.y + dy * along / length });
+    }
+    strides += length * rate;
+    walked += length;
+  }
+  return falls;
+}
+
 interface WalkSegment {
   readonly from: Point;
   readonly to: Point;
@@ -173,8 +205,7 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
       ? duration - TURN_AT_CAR - Math.sqrt(2 * SLOW_AT_CAR * remaining / WALK_SPEED)
       : intro + stride / WALK_SPEED;
     const { position } = sampleApproach(shot, at);
-    const surface = groundTerrainAt(position.x, position.y);
-    cues.push({ at, position, sound: surface === 'gravel' ? 'step_gravel' : surface === 'path' ? 'step_shed' : 'step_grass' });
+    cues.push({ at, position, sound: footstepSound(position) });
   }
   return shot;
 }

@@ -11,3 +11,4 @@ art/logs/
 
 # Python bakers (tools/*.py)
 __pycache__/
+art/refs/gait-pairs/

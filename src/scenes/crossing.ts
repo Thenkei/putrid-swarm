@@ -33,11 +33,20 @@ const APPROACH = [.65, 1.32];
  * bottom edge, the standing figure `inkHeight` tall. */
 const GALLOP = { key: 'crossing_deer_gallop', frames: 16, columns: 4, cellW: 304, cellH: 236, groundInset: 8, inkHeight: 220 } as const;
 // The stride and the leap are the ones the deer runs with on the night grid (`stride` in its profile,
-// the `deer` lift in src/render/infected.ts): the cels advance with the distance covered, so a
-// smaller, farther deer takes shorter strides at a quicker beat, and the herd never treads on the spot.
+// the `deer` lift in src/render/infected.ts), the stride rounded so each deer crosses in whole bounds:
+// a smaller, farther deer takes shorter strides at a quicker beat.
 const GALLOP_STRIDE = deerGait.stride;
 const GALLOP_LIFT = .13;
 const GALLOP_TAKEOFF = .36;
+/** How far the body moves from each cel to the next, in pixels of the painted cel. On the ground, as far
+ * as the hoof it stands on moves back across the painting (tools/crossing-herd.mjs measures it), so the
+ * hoof stays where it came down: from the last cel, whose forefeet are within two pixels of the road
+ * and do not move into the first, to the push-off on the eighth. `null` where the forefoot lifts as
+ * the hind foot lands and no hoof is shared: the mean pace of the stance. `'leap'` in the air, where
+ * the body covers the rest of the stride at an even pace. The painting has the body all but still
+ * over its planted feet, so the stag checks on landing and makes up the stride in the leap: a deer
+ * bounding over a road rather than a horse at full gallop. */
+const PACE: readonly (number | null | 'leap')[] = [11, 12, 1, null, 0, 3, 9, ...Array<'leap'>(8).fill('leap'), 0];
 /** Where a hoof comes down in the painted stride (tools/crossing-herd.mjs prints the contacts of
  * every cel). The forefeet land out of the leap on the first cel, the only one the lift is back to
  * zero on, about 62 pixels ahead of the centre line; the hind feet plant under the belly on the
@@ -55,8 +64,42 @@ const PLANTED_FRAME = 1;
 const FLIPBOOK_FOOTFALLS = [...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
 
 const roadY = (deer: Deer, advance: number): number => 492 - advance * 32 - deer.farSide;
-const strides = (deer: Deer): number => ROAD_RUN / (GALLOP_STRIDE * deer.height);
+const strides = (deer: Deer): number => Math.max(1, Math.round(ROAD_RUN / (GALLOP_STRIDE * deer.height)));
+/** Strides run since the deer came out, plus where it entered in its stride: the time of the gallop.
+ * The beat is even, so a crossing still takes `seconds`. */
 const gallopCycles = (deer: Deer, advance: number): number => advance * strides(deer) + deer.phase;
+
+/** Per deer, where the body is at the start of each cel, as a share of its stride (17 entries, 0 to 1). */
+const paces = new Map<Deer, readonly number[]>();
+function pace(deer: Deer): readonly number[] {
+  const known = paces.get(deer);
+  if (known) return known;
+  const stride = ROAD_RUN / strides(deer) * GALLOP.inkHeight / deer.height;
+  const measured = PACE.filter((step): step is number => typeof step === 'number');
+  const mean = measured.reduce((sum, step) => sum + step, 0) / measured.length;
+  const ground = PACE.filter(step => step !== 'leap').length;
+  const leap = (stride - measured.reduce((sum, step) => sum + step, 0) - (ground - measured.length) * mean) / (GALLOP.frames - ground);
+  const starts = [0];
+  for (const [cel, step] of PACE.entries()) starts.push(starts[cel]! + (step === 'leap' ? leap : step ?? mean) / stride);
+  paces.set(deer, starts);
+  return starts;
+}
+
+/** How many strides of road the body has covered at a given time of the gallop. Over a planted cel the
+ * body holds still and steps on with the next cel, the hoof under it staying put; in the leap it
+ * glides. Whole strides take whole strides of road, so the crossing still ends where it did. */
+function gallopDistance(deer: Deer, cycles: number): number {
+  const starts = pace(deer);
+  const stride = Math.floor(cycles);
+  const within = (cycles - stride) * GALLOP.frames;
+  const cel = Math.min(GALLOP.frames - 1, Math.floor(within));
+  const glide = PACE[cel] === 'leap' ? within - cel : 0;
+  return stride + starts[cel]! + glide * (starts[cel + 1]! - starts[cel]!);
+}
+
+/** Pixels from where the deer came out to where its body is at a given time of the gallop. */
+const gallopRun = (deer: Deer, cycles: number): number =>
+  (gallopDistance(deer, cycles) - gallopDistance(deer, deer.phase)) * ROAD_RUN / strides(deer);
 
 /** Every landing of the lead stag while it is in full view, then nothing until it is gone. */
 const GALLOP_FOOTFALLS = (() => {
@@ -232,12 +275,14 @@ export class CrossingScene implements Scene {
     ctx.restore();
   }
 
-  /** One deer on its painted gallop: the cel is chosen by the distance it has run, so its hooves keep
-   * pace with the road, and it leaves the ground between push-off and landing. */
+  /** One deer on its painted gallop: an even beat of cels, the body paced on them so a planted hoof
+   * keeps its place on the road, and off the ground between push-off and landing. `advance`, the share
+   * of its crossing time gone, still fades it in and out. */
   private drawGallop(ctx: CanvasRenderingContext2D, atlas: Sprite, deer: Deer, age: number, advance: number): void {
-    const x = ROAD_X + advance * ROAD_RUN;
-    const y = roadY(deer, advance);
     const cycles = gallopCycles(deer, advance);
+    const run = gallopRun(deer, cycles);
+    const x = ROAD_X + run;
+    const y = roadY(deer, run / ROAD_RUN);
     const phase = cycles - Math.floor(cycles);
     const cel = Math.min(GALLOP.frames - 1, Math.floor(phase * GALLOP.frames));
     // Every cel stands on the ground line it was registered on. The leap is lifted here, from the
@@ -258,12 +303,13 @@ export class CrossingScene implements Scene {
     ctx.restore();
     // Dust rises where the hooves came down, and stays there as the deer runs on.
     for (const strike of STRIKES) {
-      const landing = (Math.floor(cycles - strike.phase) + strike.phase - deer.phase) / strides(deer);
-      const dustAge = age - landing * deer.seconds;
-      if (landing <= 0 || dustAge >= DUST_SECONDS) continue;
+      const struck = Math.floor(cycles - strike.phase) + strike.phase;
+      const dustAge = age - (struck - deer.phase) / strides(deer) * deer.seconds;
+      if (struck <= deer.phase || dustAge >= DUST_SECONDS) continue;
       const spread = dustAge / DUST_SECONDS;
       const size = deer.height / 148 * strike.dust;
-      lightPool(ctx, ROAD_X + landing * ROAD_RUN + strike.x * deer.height - dustAge * 29, roadY(deer, landing) - spread * 4,
+      const landed = gallopRun(deer, struck);
+      lightPool(ctx, ROAD_X + landed + strike.x * deer.height - dustAge * 29, roadY(deer, landed / ROAD_RUN) - spread * 4,
         (11 + spread * 24) * size, (3 + spread * 4) * size, `rgba(211, 176, 122, ${(1 - spread) * .29 * strike.dust})`);
     }
   }
