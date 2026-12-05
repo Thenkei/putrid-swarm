@@ -20,10 +20,17 @@ interface StillFeed {
   readonly caption: readonly [string, string];
 }
 
+type FeedRect = { x: number; y: number; w: number; h: number };
+type FeedCue = { readonly at: number; readonly sound: Sfx; readonly volume: number };
+
 export type BeatFeed = StillFeed | {
-  readonly drawShot: (ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, elapsed: number, calm: boolean) => void;
+  readonly drawMonitor: (ctx: CanvasRenderingContext2D, rect: FeedRect, elapsed: number, calm: boolean) => void;
+  readonly caption: StillFeed['caption'];
+  readonly cues: readonly FeedCue[];
+} | {
+  readonly drawShot: (ctx: CanvasRenderingContext2D, rect: FeedRect, elapsed: number, calm: boolean) => void;
   readonly hintAt: number;
-  readonly cues: readonly { at: number; sound: Sfx; volume: number }[];
+  readonly cues: readonly FeedCue[];
 };
 
 export interface BeatOptions {
@@ -62,7 +69,7 @@ export class NightBeat {
   private readonly spoken = new Set<number>();
   private index = 0;
   private elapsed = 0;
-  private shotSound: Sfx | null = null;
+  private readonly playingCues = new Set<Sfx>();
   private pointed: HTMLElement | null = null;
   private quietened = false;
   private done = false;
@@ -106,12 +113,12 @@ export class NightBeat {
     const previous = this.elapsed;
     this.elapsed += dt;
     const feed = this.options.feed;
-    if (feed && 'drawShot' in feed) {
-      if (previous < feed.hintAt && this.elapsed >= feed.hintAt) this.panel.dataset.ordered = 'true';
+    if (feed && 'cues' in feed) {
+      if ('hintAt' in feed && previous < feed.hintAt && this.elapsed >= feed.hintAt) this.panel.dataset.ordered = 'true';
       for (const cue of feed.cues) {
         if (previous < cue.at && this.elapsed >= cue.at) {
           audio.play(cue.sound, cue.volume);
-          this.shotSound = cue.sound;
+          this.playingCues.add(cue.sound);
         }
       }
     }
@@ -125,10 +132,8 @@ export class NightBeat {
     if (this.quietened) return;
     this.quietened = true;
     audio.hum('radio_static', 0);
-    if (this.shotSound) {
-      audio.fadeOut(this.shotSound, .035);
-      this.shotSound = null;
-    }
+    for (const sound of this.playingCues) audio.fadeOut(sound, .035);
+    this.playingCues.clear();
   }
 
   /** Space or Enter turn the page; Escape and P are left to the night (its pause menu). Everything else waits. */
@@ -205,7 +210,7 @@ export class NightBeat {
 
   private captionWritten(): boolean {
     const feed = this.options.feed;
-    if (!feed || 'drawShot' in feed || (this.options.steps.length === 1 && this.options.steps[0]?.camera)) return true;
+    if (!feed || !('still' in feed) || this.options.steps.length === 1) return true;
     const [who, where] = feed.caption;
     return this.captionShown(this.elapsed) >= who.length + where.length;
   }
@@ -217,13 +222,18 @@ export class NightBeat {
   }
 
   /** The frozen camera over the main monitor: pushed in on him, the tape's pause noise, the camcorder caption. */
-  drawFeed(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }): void {
+  drawFeed(ctx: CanvasRenderingContext2D, rect: FeedRect): void {
     const feed = this.options.feed;
     if (!feed) return;
     const calm = calmMotion();
     const t = this.elapsed;
     if ('drawShot' in feed) {
       feed.drawShot(ctx, rect, t, calm);
+      return;
+    }
+    if ('drawMonitor' in feed) {
+      feed.drawMonitor(ctx, rect, t, calm);
+      this.osd(ctx, rect, t, calm, feed.caption, true);
       return;
     }
     const k = 1 + (calm ? PUSH.calm : PUSH.zoom * ease(Math.min(1, t / PUSH.seconds)));
@@ -269,14 +279,15 @@ export class NightBeat {
   }
 
   /** The deck's own words on the picture: PAUSE in a corner, the camcorder title typed in at the bottom. */
-  private osd(ctx: CanvasRenderingContext2D, rect: { x: number; y: number; w: number; h: number }, t: number, calm: boolean, caption: readonly [string, string]): void {
+  private osd(ctx: CanvasRenderingContext2D, rect: FeedRect, t: number, calm: boolean, caption: StillFeed['caption'], livePicture = false): void {
+    ctx.save();
     ctx.font = "700 22px 'Courier New', monospace";
     ctx.textBaseline = 'top';
     ctx.textAlign = 'right';
     ctx.lineJoin = 'round';
     const pause = `❚❚ ${S().night.paused.toUpperCase()}`;
-    if (calm || Math.floor(t * 1.6) % 4 !== 3) outlined(ctx, pause, rect.x + rect.w - 18, rect.y + 44);
-    const shown = this.captionShown(t);
+    if (!livePicture && (calm || Math.floor(t * 1.6) % 4 !== 3)) outlined(ctx, pause, rect.x + rect.w - 18, rect.y + 44);
+    const shown = livePicture ? Infinity : this.captionShown(t);
     const [who, where] = caption;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
@@ -284,6 +295,7 @@ export class NightBeat {
     outlined(ctx, who.toUpperCase().slice(0, shown), rect.x + 22, rect.y + rect.h - 52);
     ctx.font = "700 20px 'Courier New', monospace";
     outlined(ctx, where.toUpperCase().slice(0, Math.max(0, shown - who.length)), rect.x + 24, rect.y + rect.h - 24);
+    ctx.restore();
   }
 
   dispose(): void {

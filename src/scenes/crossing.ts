@@ -8,11 +8,11 @@ import { el } from '../engine/dom';
 import { S, fmt, durationLabel } from '../engine/i18n';
 import { hush } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
+import { lightPool } from '../render/epic-night-light';
 import { drawPlate } from './common';
 import { goLocation, goMap } from './flow';
 
 const FRAME = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
-const FOOTFALLS = [0.65, 1.32, 2.04, 2.83];
 const CHOICES_AT = 3.75;
 const HERD = [
   { start: 1.5, seconds: 2.17, height: 148, farSide: 0 },
@@ -20,6 +20,9 @@ const HERD = [
   { start: 3.35, seconds: 3.1, height: 88, farSide: 48 },
 ] as const;
 const GAIT = ['_p', '_a', '_b', ''] as const;
+const GAIT_SPEED = 7;
+const PLANTED_FRAME = 1;
+const FOOTFALLS = [.65, 1.32, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
 
 export class CrossingScene implements Scene {
   private readonly card = el('section', { class: 'crossing-card' });
@@ -63,7 +66,7 @@ export class CrossingScene implements Scene {
     this.time += dt;
     const beat = FOOTFALLS[this.footfall];
     if (beat !== undefined && this.time >= beat) {
-      audio.play('thud', 0.21 + this.footfall * 0.11, 0.64);
+      audio.play('thud', Math.min(.54, .21 + this.footfall * .11), 0.64);
       this.footfall++;
     }
     if (this.time >= CHOICES_AT && this.card.hidden) this.reveal();
@@ -114,11 +117,21 @@ export class CrossingScene implements Scene {
 
   private drawHerd(ctx: CanvasRenderingContext2D): void {
     const standing = sprite('en_deer_front_a') ?? sprite('en_deer_front');
+    ctx.save();
+    // Both pillars and the lip of the bonnet sit in front of the road.
+    ctx.beginPath();
+    ctx.moveTo(6, 12); ctx.lineTo(1277, 12); ctx.lineTo(1277, 418);
+    ctx.quadraticCurveTo(1260, 486, 1237, 536);
+    ctx.quadraticCurveTo(1010, 498, 682, 507);
+    ctx.quadraticCurveTo(258, 505, 117, 550);
+    ctx.quadraticCurveTo(61, 514, 6, 12);
+    ctx.closePath();
+    ctx.clip();
     for (const [index, deer] of HERD.entries()) {
       const age = this.time - deer.start;
       const advance = this.still ? 0.21 + (2 - index) * 0.21 : age / deer.seconds;
       if (advance <= 0 || advance >= 1) continue;
-      const pose = this.still ? '' : GAIT[Math.floor(age * 7) % GAIT.length];
+      const pose = this.still ? '' : GAIT[Math.floor(age * GAIT_SPEED) % GAIT.length];
       const art = sprite(`en_deer_front${pose}`) ?? sprite('en_deer_front');
       if (!art) continue;
       const x = 45 + advance * 1210;
@@ -138,7 +151,21 @@ export class CrossingScene implements Scene {
       ctx.filter = 'brightness(0.86) saturate(0.81)';
       ctx.drawImage(art.img, -w / 2, -deer.height, w, h);
       ctx.restore();
+      if (!this.still) {
+        const step = Math.floor((age * GAIT_SPEED - PLANTED_FRAME) / GAIT.length);
+        const contact = (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED;
+        const dustAge = age - contact;
+        if (contact > 0 && dustAge < .34) {
+          const progress = contact / deer.seconds;
+          const dustX = 45 + progress * 1210 - dustAge * 29;
+          const dustY = 492 - progress * 32 - deer.farSide;
+          const spread = dustAge / .34;
+          lightPool(ctx, dustX, dustY - spread * 4, (11 + spread * 24) * deer.height / 148, 3 + spread * 4,
+            `rgba(211, 176, 122, ${(1 - spread) * .29})`);
+        }
+      }
     }
+    ctx.restore();
   }
 
   private drawCoffee(ctx: CanvasRenderingContext2D): void {

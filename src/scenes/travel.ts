@@ -2,7 +2,7 @@
 
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
-import { departurePlan, drivewayImpacts, type DrivewayImpact } from '../core/driveway';
+import { departurePlan, drivewayImpacts } from '../core/driveway';
 import type { DepartureRoute } from '../core/car-path';
 import { DAY_HOURS } from '../core/data/locations';
 import type { Cost, GameState } from '../core/types';
@@ -10,11 +10,11 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt } from '../engine/i18n';
-import { say } from '../engine/voice';
+import { S } from '../engine/i18n';
 import { carDepartureShot, carManeuver, departingCar } from '../render/car-departure';
 import { approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
 import { applyDayGrade, calmMotion } from '../render/lighting';
+import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
@@ -93,6 +93,8 @@ export interface TravelOptions {
   readonly plate: string;
   readonly title: string;
   readonly sub: string;
+  /** Arrival clock for an outbound drive that already has a committed destination. */
+  readonly arrival?: string;
   /** Refuge state before the drive uses any daylight. */
   readonly departure?: GameState;
   /** App clock when the return starter follows the door slam at the location. */
@@ -121,12 +123,8 @@ export class TravelScene implements Scene {
   private summary!: HTMLElement;
   private engineStarted = false;
   private plate: string;
-  private readonly impacts: Map<number, DrivewayImpact>;
-  private readonly plan: ReturnType<typeof departurePlan> | null;
+  private readonly route: DepartureRoute | undefined;
   private readonly outings: number;
-  private readonly firstBreak: DrivewayImpact | undefined;
-  private reactionEnds = 0;
-  private crushPending = false;
 
   constructor(
     private readonly app: App,
@@ -135,24 +133,19 @@ export class TravelScene implements Scene {
     this.plate = options.plate;
     const departure = options.departure;
     this.outings = departure ? Object.values(departure.locations).reduce((n, loc) => n + loc.visits, 0) : 0;
-    this.plan = departure ? departurePlan(departure.yard, this.outings) : null;
-    const hits = departure && this.plan ? drivewayImpacts(departure.yard, this.plan.route) : [];
-    this.impacts = new Map(hits.map(hit => [hit.before.id, hit]));
-    this.firstBreak = hits.find(hit => hit.after.broken);
+    this.route = departure && departurePlan(departure.yard, this.outings).route;
   }
 
   enter(): void {
-    const { title, sub, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
+    const { title, sub, arrival, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
     if (departure) {
-      if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
-      if (this.firstBreak) void audio.prepareSample('vo_car_crush');
       // Every confirmed outing already increments a persisted visit count.
       const outings = this.outings;
       const variants = [...OUTBOUND_PLATES, this.options.plate];
       const plate = variants[outings % variants.length];
       if (plate && sprite(plate)) this.plate = plate;
       const armless = oneArmed(departure);
-      this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      this.shot = carDepartureShot(armless, this.route);
       if (this.shot) {
         this.stills = calmMotion();
         this.approach = heroApproachShot(this.stills ? 0 : outings, armless, departure.yard.houseHp / HOUSE_MAX_HP);
@@ -161,7 +154,10 @@ export class TravelScene implements Scene {
       }
       if (this.shot) {
         this.boardingStart = this.stills ? STILL_BOARD : this.approach?.duration ?? 0;
-        this.roadStart = this.stills ? STILL_ROAD : this.boardingStart + this.shot.duration;
+        // Cut to the road before the wagon meets any defenses. The yard reveals what happened later.
+        const contact = drivewayImpacts(departure.yard, this.shot.route)[0];
+        const lastFrame = contact ? Math.min(this.shot.duration, this.shot.rollAt + contact.at - .08) : this.shot.duration;
+        this.roadStart = this.stills ? STILL_ROAD : this.boardingStart + lastFrame;
         if (this.stills) prepareWorld(STILL_VIEW);
         else if (this.approach) prepareWorld(approachView(this.approach, 0, BOARDING_VIEW), BOARDING_VIEW, EXIT_VIEW);
         else prepareWorld(BOARDING_VIEW, EXIT_VIEW);
@@ -169,8 +165,7 @@ export class TravelScene implements Scene {
         audio.play('car_latch');
         this.startEngine();
       }
-      if (!this.approach) this.departureLine(departure);
-      if (this.firstBreak && !this.shot) this.reactToBreak();
+      if (!this.approach) tripLine('car', departure);
     }
     if (!this.shot) audio.setAmbience('car', ROAD_AUDIO_FADE_IN);
     const some = (cost: Cost | undefined): cost is Cost => cost !== undefined && Object.values(cost).some((n) => (n ?? 0) > 0);
@@ -181,11 +176,10 @@ export class TravelScene implements Scene {
       bike.src = bikeArt;
       bike.alt = '';
     }
-    const broken = [...this.impacts.values()].filter(hit => hit.after.broken).length;
     const summary = el('div', { class: 'center-col hit', onClick: () => this.finish() }, [
       el('h1', { text: title }),
       sub ? el('p', { text: sub }) : null,
-      this.impacts.size ? el('p', { text: fmt(s.day.drivewayReport, { broken, horns: this.impacts.size - broken }) }) : null,
+      arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
       mopedDisplaced ? el('p', { class: 'moped-delivery' }, [
         bike,
         s.encounter.arrival.mopedOnBoard,
@@ -198,26 +192,12 @@ export class TravelScene implements Scene {
     this.summary = el('div', { class: 'travel-summary' }, [summary]);
     this.summary.hidden = this.shot !== null;
     this.app.ui.append(this.summary);
-    if (departure) this.app.ui.append(el('button', { class: 'btn skip', text: s.map.skipTravel, onClick: () => this.finish() }));
+    if (departure) this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
   }
 
   private startEngine(): void {
     audio.play('engine_depart');
     this.engineStarted = true;
-  }
-
-  private departureLine(departure: GameState): void {
-    if (this.plan?.warning) this.reactionEnds = this.time + say(this.plan.warning, { interrupt: true });
-    else if (!this.firstBreak) tripLine('car', departure);
-  }
-
-  private reactToBreak(): void {
-    if (this.time < this.reactionEnds) {
-      this.crushPending = true;
-      return;
-    }
-    this.crushPending = false;
-    this.reactionEnds = this.time + say('vo_car_crush', { interrupt: true });
   }
 
   private finish(): void {
@@ -241,7 +221,6 @@ export class TravelScene implements Scene {
     if (this.done) return;
     const previous = this.time;
     this.time += dt;
-    if (this.crushPending && this.time >= this.reactionEnds) this.reactToBreak();
     if (!this.engineStarted && this.options.ignitionAt !== undefined && this.app.time >= this.options.ignitionAt) {
       audio.play('engine');
       this.engineStarted = true;
@@ -261,25 +240,13 @@ export class TravelScene implements Scene {
         if (crossed(this.catWake + CAT_BONNET_AT)) audio.play('cat_bonnet', .65);
         if (crossed(this.catWake + CAT_LANDS_AT)) audio.play('step_gravel', .30, 1.32);
       }
-      if (this.options.departure && crossed(boardingStart)) this.departureLine(this.options.departure);
+      if (this.options.departure && crossed(boardingStart)) tripLine('car', this.options.departure);
     }
     if (shot) {
       if (crossed(this.stills ? STILL_SEATED : boardingStart + shot.latchAt)) audio.play('car_latch');
       if (crossed(this.stills ? STILL_SEATED + .12 : boardingStart + shot.ignitionAt)) this.startEngine();
-      if (crossed(this.stills ? STILL_ROAD : boardingStart + shot.forwardAt)) audio.setAmbience('car', 1);
-      if (!this.stills) {
-        for (const hit of this.impacts.values()) {
-          if (crossed(boardingStart + shot.rollAt + hit.at)) {
-            if (hit.after.broken) audio.play('broken', .8);
-            else audio.play('horn', .42);
-            if (hit === this.firstBreak) this.reactToBreak();
-          }
-        }
-      }
-      if (crossed(roadStart)) {
-        this.summary.hidden = false;
-        if (this.stills && this.firstBreak) this.reactToBreak();
-      }
+      if (crossed(Math.min(roadStart, this.stills ? STILL_ROAD : boardingStart + shot.forwardAt))) audio.setAmbience('car', 1);
+      if (crossed(roadStart)) this.summary.hidden = false;
       if (this.time >= roadStart && previous < roadStart + ROAD_FADE_IN) {
         this.summary.style.opacity = String(smoothstep(0, ROAD_FADE_IN, this.time - roadStart));
       }
@@ -289,7 +256,7 @@ export class TravelScene implements Scene {
       if (crossed(roadStart + RADIO_STOPS[1])) audio.play('radio_squelch', 0.16, 1.3);
     }
     const duration = this.options.mopedDisplaced ? 6 : this.stills || !shot ? HOLD_SECONDS : roadStart + OUTBOUND_ROAD_SECONDS;
-    if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
+    if (this.time >= duration) this.finish();
   }
 
   render(ctx: CanvasRenderingContext2D): void {
@@ -325,23 +292,6 @@ export class TravelScene implements Scene {
           particles.push({ kind: 'dust', x: landing.x, y: landing.y, age, life: .23, radius: .22 });
         }
       }
-      const devices = yard.devices.map(device => {
-        const hit = this.impacts.get(device.id);
-        if (!hit || this.stills) return dayDeviceVisual(device);
-        const age = boardingTime - shot.rollAt - hit.at;
-        if (age < 0) return dayDeviceVisual(device);
-        if (age < .4) particles.push({
-          kind: hit.after.broken ? 'burst' : 'dust',
-          x: device.x + .5, y: device.y + .5, age, life: .4, radius: .62,
-        });
-        const visual = dayDeviceVisual(hit.after);
-        if (!hit.after.broken && age < .32) {
-          const t = 1 - (1 - age / .32) ** 2;
-          return { ...visual, x: device.x + (visual.x - device.x) * t, y: device.y + (visual.y - device.y) * t,
-            placementLift: 9 * Math.sin(Math.PI * t) };
-        }
-        return visual;
-      });
       drawWorld(ctx, view, {
         time: this.app.time,
         night: false,
@@ -356,7 +306,7 @@ export class TravelScene implements Scene {
         ...(cat && { yardCat: cat }),
         ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk) }),
         ...(hero && hero.shot.start !== 'window' && hero.opening > 0 && { houseDoor: { sector: hero.shot.start, open: hero.opening } }),
-        devices,
+        devices: yard.devices.map(device => dayDeviceVisual(device)),
         barricades: yard.barricades,
         decals: yard.decals,
         enemies: [],
@@ -369,8 +319,10 @@ export class TravelScene implements Scene {
     const roadTime = this.time - this.roadStart;
     const state = this.app.state;
     const reduced = calmMotion();
+    const cabin = this.plate === 'plate_drive_cabin' && sprite(this.plate);
     const zoom = this.plate === RADIO_PLATE ? 1 : 1.04 + (reduced ? 0 : roadTime * 0.012);
-    drawPlate(ctx, this.plate, { zoom, oneArmed: oneArmed(state) });
+    if (cabin && !reduced) drawDrivingCabin(ctx, cabin, roadTime / OUTBOUND_ROAD_SECONDS);
+    else drawPlate(ctx, this.plate, { zoom: cabin ? 1 : zoom, oneArmed: oneArmed(state) });
     if (state && DAYLIGHT_PLATES.has(this.plate)) {
       applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
     }

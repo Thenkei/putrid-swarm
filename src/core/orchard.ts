@@ -177,7 +177,7 @@ export type Cue =
   | { readonly type: 'clapped' }
   | { readonly type: 'turned' }
   | { readonly type: 'lunge' }
-  | { readonly type: 'guarded' }
+  | { readonly type: 'guarded'; readonly at: number }
   | { readonly type: 'tug'; readonly left: number }
   | { readonly type: 'torn' }
   | { readonly type: 'took'; readonly what: 'saw' | 'rope' }
@@ -326,7 +326,7 @@ export function press(orchard: Orchard, key: Press): Turn {
     }
     case 'guard':
       if (key !== 'act') return same(orchard);
-      return { orchard: { ...orchard, beat: 'clamped', clock: 0, hold: 0, trail: [...orchard.trail, 'guarded'] }, cues: [{ type: 'guarded' }] };
+      return { orchard: { ...orchard, beat: 'clamped', clock: 0, hold: 0, trail: [...orchard.trail, 'guarded'] }, cues: [{ type: 'guarded', at: orchard.clock }] };
     case 'clamped': {
       if (key !== 'act') return same(orchard);
       const tugs = orchard.tugs + 1;

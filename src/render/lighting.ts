@@ -5,8 +5,9 @@
 // Everything is a function of the time it is handed, never of a clock of its own: the four
 // cameras show the same mist in the same place, and a paused night stands still.
 
-import { periodicFbm, smoothstep, valueNoise } from './noise';
-import { TH, TW, groundMatrix, project, viewBounds, type View } from './projection';
+import { HOUSE_CENTER } from '../core/map';
+import { hash2, periodicFbm, seeded, smoothstep, valueNoise } from './noise';
+import { TH, TW, groundMatrix, project, viewBounds, type Point, type View } from './projection';
 
 export interface Light {
   readonly gx: number;
@@ -57,6 +58,10 @@ export function floodlightOutput(age: number) {
 // The desk alternates between the main monitor and a thumbnail every frame. Each size keeps
 // its backing store so switching feeds doesn't clear and reallocate the other monitor's surface.
 const lightMaps = new Map<string, HTMLCanvasElement>();
+const dawnLight = { x: HOUSE_CENTER.x + 7, y: HOUSE_CENTER.y - 11 };
+const sunsetLight = { x: HOUSE_CENTER.x - 6, y: HOUSE_CENTER.y + 11 };
+const brightSky = { x: HOUSE_CENTER.x - 12, y: HOUSE_CENTER.y - 4 };
+const darkSky = { x: HOUSE_CENTER.x + 12, y: HOUSE_CENTER.y + 4 };
 
 /** Multiplies a light map over a view that has just been drawn: blue night, warm pools of light, then the lamps themselves. */
 export function applyNight(ctx: CanvasRenderingContext2D, view: View, lights: readonly Light[], time = 0, sunrise = 0): void {
@@ -74,17 +79,21 @@ export function applyNight(ctx: CanvasRenderingContext2D, view: View, lights: re
   const lctx = lightCanvas.getContext('2d') as CanvasRenderingContext2D;
   lctx.globalCompositeOperation = 'source-over';
   lctx.globalAlpha = 1;
-  // What little light the sky gives comes from one side.
-  const sky = lctx.createLinearGradient(0, 0, w, h);
+  // Both sides of the house see the same skylight and sunrise over the same ground.
+  const groundGradient = (from: Point, to: Point) => {
+    const a = project(view, from.x, from.y);
+    const b = project(view, to.x, to.y);
+    return lctx.createLinearGradient((a.x - view.x) * scale, (a.y - view.y) * scale,
+      (b.x - view.x) * scale, (b.y - view.y) * scale);
+  };
+  const sky = groundGradient(brightSky, darkSky);
   sky.addColorStop(0, '#a7bbd1');
   sky.addColorStop(0.58, '#8ba3bd');
   sky.addColorStop(1, '#738aaa');
   lctx.fillStyle = sky;
   lctx.fillRect(0, 0, w, h);
   if (sunrise > 0) {
-    // The gate and orchard cameras face opposite ways. The eastern light stays on the same land.
-    const east = view.rot === 0 ? w : 0;
-    const firstLight = lctx.createLinearGradient(east, 0, w - east, h);
+    const firstLight = groundGradient(dawnLight, sunsetLight);
     firstLight.addColorStop(0, '#ffe6ba');
     firstLight.addColorStop(.50, '#f9d9b6');
     firstLight.addColorStop(1, '#c4b9bb');
@@ -164,7 +173,7 @@ export function applyDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, '
   paintDayGrade(ctx, frame, dusk, smoothstep(0.88, 1, dusk));
 }
 
-function paintDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y' | 'w' | 'h'>, dusk: number, blue: number): void {
+function paintDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y' | 'w' | 'h'>, dusk: number, blue: number, yardView?: View): void {
   ctx.save();
   // The colour of the light, multiplied in: white at noon, amber late, slate at the very end.
   const gold = smoothstep(0.3, 0.86, dusk);
@@ -175,11 +184,13 @@ function paintDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y
   ctx.fillStyle = `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
   ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
 
-  // A low sun rakes in from the upper left.
+  // The setting sun comes from the opposite side of the yard to the dawn.
   const sun = gold * (1 - blue);
   if (sun > 0.01) {
     ctx.globalCompositeOperation = 'lighter';
-    const rake = ctx.createLinearGradient(frame.x, frame.y, frame.x + frame.w * 0.75, frame.y + frame.h);
+    const source = yardView ? project(yardView, sunsetLight.x, sunsetLight.y) : frame;
+    const farSide = yardView ? project(yardView, dawnLight.x, dawnLight.y) : { x: frame.x + frame.w * 0.75, y: frame.y + frame.h };
+    const rake = ctx.createLinearGradient(source.x, source.y, farSide.x, farSide.y);
     rake.addColorStop(0, `rgba(255, 150, 60, ${0.2 * sun})`);
     rake.addColorStop(0.55, `rgba(255, 120, 50, ${0.05 * sun})`);
     rake.addColorStop(1, 'rgba(255, 110, 40, 0)');
@@ -201,7 +212,7 @@ export function applyDaylight(ctx: CanvasRenderingContext2D, view: View, dusk: n
   ctx.clip();
 
   const blue = smoothstep(0.88, 1, dusk);
-  paintDayGrade(ctx, view, dusk, blue);
+  paintDayGrade(ctx, view, dusk, blue, view);
   drawGlows(ctx, view, lamps, time, dusk);
 
   // The corners fall off a little, as they do through any lens.
@@ -295,12 +306,13 @@ function grainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   canvas.height = size;
   const gctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const image = gctx.createImageData(size, size);
+  const noise = seeded(2461);
   for (let i = 0; i < size * size; i++) {
-    const light = Math.random() < 0.5 ? 255 : 0;
+    const light = noise() < 0.5 ? 255 : 0;
     image.data[i * 4] = light;
     image.data[i * 4 + 1] = light;
     image.data[i * 4 + 2] = light;
-    image.data[i * 4 + 3] = Math.random() * Math.random() * 150;
+    image.data[i * 4 + 3] = noise() * noise() * 150;
   }
   gctx.putImageData(image, 0, 0);
   grain = ctx.createPattern(canvas, 'repeat');
@@ -315,10 +327,11 @@ export function applyCctv(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 
   ctx.clip();
 
   // Sample the sensor at 12 Hz, independently of display refresh and how often a feed is drawn.
-  const exposure = calmMotion() ? 0 : Math.floor(time * 12);
+  const still = calmMotion();
+  const exposure = still ? 0 : Math.floor(time * 12);
   const noise = grainPattern(ctx);
   if (noise) {
-    noise.setTransform(new DOMMatrix().translate((exposure * 47) % 128, (exposure * 71) % 128));
+    noise.setTransform(new DOMMatrix().translate(view.x + (exposure * 47) % 128, view.y + (exposure * 71) % 128));
     ctx.fillStyle = noise;
     ctx.globalAlpha = 0.075 * strength;
     ctx.fillRect(view.x, view.y, view.w, view.h);
@@ -342,13 +355,14 @@ export function applyCctv(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 
   }
 
   // A slow bright band rolling down the tube.
-  const band = view.y + (((calmMotion() ? 0 : time) * 46) % (view.h + 120)) - 60;
-  const roll = ctx.createLinearGradient(0, band - 40, 0, band + 40);
+  const band = view.y + view.h * (1.24 * (((still ? 0 : time) * .075) % 1) - .12);
+  const halfBand = view.h * .08;
+  const roll = ctx.createLinearGradient(0, band - halfBand, 0, band + halfBand);
   roll.addColorStop(0, 'rgba(255,255,255,0)');
   roll.addColorStop(0.5, `rgba(255,255,255,${0.045 * strength})`);
   roll.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = roll;
-  ctx.fillRect(view.x, band - 40, view.w, 80);
+  ctx.fillRect(view.x, band - halfBand, view.w, 2 * halfBand);
 
   const vignette = ctx.createRadialGradient(view.x + view.w / 2, view.y + view.h / 2, view.h * 0.35, view.x + view.w / 2, view.y + view.h / 2, view.w * 0.72);
   vignette.addColorStop(0, 'rgba(0,0,0,0)');
@@ -358,11 +372,93 @@ export function applyCctv(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 
   ctx.restore();
 }
 
+export const SIGNAL_BREAKUP_SECONDS = .30;
+
+/** Hold the last picture in displaced strips as the receiver loses horizontal sync. */
+function breakUpSignal(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 'y' | 'w' | 'h'>, picture: HTMLCanvasElement, age: number): void {
+  const { x, y, w, h } = view;
+  const field = Math.floor(age * 24);
+  const loss = smoothstep(0, SIGNAL_BREAKUP_SECONDS, age);
+  const height = w * picture.height / picture.width;
+  const top = y + (h - height) / 2;
+  let start = 0;
+  const inherited = ctx.globalAlpha;
+  for (const [strip, end] of [.22, .45, .57, .81, 1].entries()) {
+    const skew = 2 * hash2(field, strip, 4291) - 1;
+    const shift = Math.round(w * (.013 + loss * .051) * skew);
+    // The lower scan bands lose their picture first, while the top field drags sideways.
+    const fade = 1 - smoothstep(.18 + .26 * (1 - start), 1, loss);
+    ctx.globalAlpha = inherited * fade * (1 - .2 * hash2(field, strip, 689));
+    ctx.drawImage(picture, 0, start * picture.height, picture.width, (end - start) * picture.height,
+      x + shift, top + start * height, w, (end - start) * height);
+    start = end;
+  }
+  ctx.globalAlpha = inherited;
+}
+
+/** The receiver loses sync once, then holds a readable outage label over its own raster. */
+export function drawNoSignal(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 'y' | 'w' | 'h'>, time: number,
+  label: string, fontPx: number, lossAge: number, picture?: HTMLCanvasElement, retuneAge = Infinity): void {
+  const { x, y, w, h } = view;
+  const still = calmMotion();
+  const field = still ? 0 : Math.floor(time * 12);
+  const collapse = still ? 0 : 1 - smoothstep(0, .58, lossAge);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = '#091116';
+  ctx.fillRect(x, y, w, h);
+  if (!still && picture && lossAge >= 0 && lossAge < SIGNAL_BREAKUP_SECONDS) breakUpSignal(ctx, view, picture, lossAge);
+
+  const snow = grainPattern(ctx);
+  if (snow) {
+    snow.setTransform(new DOMMatrix().translate(x + (field * 47) % 128, y + (field * 71) % 128).scale(2.8, 1.15));
+    ctx.fillStyle = snow;
+    ctx.globalAlpha = .32 + .22 * collapse;
+    ctx.fillRect(x, y, w, h);
+    ctx.globalAlpha = 1;
+  }
+
+  if (!still) {
+    const height = h * .17;
+    const yBar = y + Math.round((time * h * .23) % (h + height)) - height;
+    const bar = ctx.createLinearGradient(0, yBar, 0, yBar + height);
+    bar.addColorStop(0, 'transparent');
+    bar.addColorStop(.55, '#a2c9bd26');
+    bar.addColorStop(1, 'transparent');
+    ctx.fillStyle = bar;
+    ctx.fillRect(x, yBar, w, height);
+  }
+  if (collapse > 0) {
+    const seam = y + Math.round(h * (.22 + (1 - collapse) * .67));
+    ctx.fillStyle = `rgba(2, 8, 12, ${.66 * collapse})`;
+    ctx.fillRect(x, seam - 5, w, 10);
+    ctx.fillStyle = `rgba(181, 220, 207, ${.38 * collapse})`;
+    ctx.fillRect(x, seam, w, 2);
+  }
+  drawRetune(ctx, view, retuneAge);
+
+  ctx.font = `700 ${fontPx}px 'Courier New', monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const width = ctx.measureText(label).width + fontPx * 1.2;
+  ctx.fillStyle = '#070d10e6';
+  ctx.fillRect(cx - width / 2, cy - fontPx * .9, width, fontPx * 1.8);
+  ctx.fillStyle = '#d9e9e2';
+  ctx.fillText(label, cx, cy + 1);
+  ctx.restore();
+}
+
+export const MONITOR_RETUNE_SECONDS = 0.2;
+
 /** One roll as the monitor locks onto the new feed. The picture underneath is already live. */
 export function drawRetune(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 'y' | 'w' | 'h'>, age: number): void {
-  const duration = 0.2;
+  const duration = MONITOR_RETUNE_SECONDS;
   if (age < 0 || age >= duration || calmMotion()) return;
-  const thickness = 58;
+  const thickness = view.h * .116;
   const y = view.y - thickness + (view.h + thickness * 2) * age / duration;
   const top = Math.max(view.y, y - thickness);
   const bottom = Math.min(view.y + view.h, y + thickness);

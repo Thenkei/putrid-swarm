@@ -2,7 +2,7 @@ import type { SectorId } from '../core/types';
 import { HOUSE_CENTER } from '../core/map';
 import { paintingImage, sprite, type Sprite } from '../engine/assets';
 import { depthOf, project, type Rot, type View } from './projection';
-import { HOUSE_PAINT_SCALE } from './registration';
+import { houseOffset, HOUSE_PAINT_SCALE } from './registration';
 import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
 import { smoothstep } from './noise';
 
@@ -121,6 +121,17 @@ function wornFacade(rot: Rot, intact: Sprite, damage: Sprite): HTMLCanvasElement
 export interface HouseDoor {
   readonly sector: SectorId;
   readonly open: number;
+  readonly overBarn?: boolean;
+}
+
+// Window in the front painting above the cart doors, measured inside the frame.
+const BARN_WINDOW = { x: 513, y: 342, w: 49, h: 63, rise: -17 } as const;
+
+export function barnWindowPoint(view: View): { x: number; y: number } {
+  const { x, y, w, h, rise } = BARN_WINDOW;
+  const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+  const point = houseOffset(view.rot, x + w * .5, y + rise * .5 + h * .54);
+  return { x: root.x + point.dx * view.zoom, y: root.y - point.lift * view.zoom };
 }
 
 export function doorSwing(age: number, closeAt: number, shutAt: number): number {
@@ -182,8 +193,8 @@ export function hingedLeaves(ctx: CanvasRenderingContext2D, sector: SectorId, op
 
 /** The hall, floor reflection and original leaf all use the measured corners of this facade. */
 function launchOpening(ctx: CanvasRenderingContext2D, sector: SectorId, open: number,
-  facade: CanvasImageSource, intact: boolean) {
-  const d = DOOR_OPENINGS[sector];
+  facade: CanvasImageSource, intact: boolean, overBarn = false) {
+  const d = overBarn ? BARN_WINDOW : DOOR_OPENINGS[sector];
   const { x, y, w, h, rise } = d;
   ctx.save();
   ctx.transform(1, rise / w, 0, 1, x, y);
@@ -207,12 +218,14 @@ function launchOpening(ctx: CanvasRenderingContext2D, sector: SectorId, open: nu
   ctx.fillStyle = '#d6ae77'; ctx.fillRect(0, h - 3, w, 3);
   ctx.restore();
   // Spill travels away from the threshold and is occluded by the barricade and vehicle above it.
-  ctx.globalAlpha = Math.min(1, open);
-  const spill = ctx.createLinearGradient(0, h, 0, h + 47);
-  spill.addColorStop(0, '#ffdc8b85'); spill.addColorStop(1, '#e4ae5b00');
-  ctx.fillStyle = spill;
-  const drift = rise > 0 ? -32 : 32;
-  ctx.beginPath(); ctx.moveTo(2, h); ctx.lineTo(w - 2, h); ctx.lineTo(w + drift + 13, h + 47); ctx.lineTo(drift - 12, h + 47); ctx.fill();
+  if (!overBarn) {
+    ctx.globalAlpha = Math.min(1, open);
+    const spill = ctx.createLinearGradient(0, h, 0, h + 47);
+    spill.addColorStop(0, '#ffdc8b85'); spill.addColorStop(1, '#e4ae5b00');
+    ctx.fillStyle = spill;
+    const drift = rise > 0 ? -32 : 32;
+    ctx.beginPath(); ctx.moveTo(2, h); ctx.lineTo(w - 2, h); ctx.lineTo(w + drift + 13, h + 47); ctx.lineTo(drift - 12, h + 47); ctx.fill();
+  }
   ctx.restore();
 
   if (intact) hingedLeaves(ctx, sector, open, x, w, rise / w, () => {
@@ -277,7 +290,7 @@ export function paintHouse(ctx: CanvasRenderingContext2D, rot: Rot, key: string,
   const visible = VISIBLE_DOORS[rot];
   for (const sector of visible) if (barricades[sector].hp <= 0) breachedDoor(ctx, sector);
   if (door && door.open > 0 && visible.includes(door.sector)) {
-    launchOpening(ctx, door.sector, door.open, image, barricades[door.sector].hp > 0);
+    launchOpening(ctx, door.sector, door.open, image, door.overBarn || barricades[door.sector].hp > 0, door.overBarn);
   }
   ctx.restore();
 }

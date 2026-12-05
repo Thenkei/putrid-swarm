@@ -10,6 +10,7 @@ import { sprite } from '../engine/assets';
 import type { ApproachingHero } from './hero-approach';
 import { groundPaw } from './pack-tracks';
 import { drawBarnLaundry, laundryMount, laundryX, zombieClothContacts } from './moon-laundry';
+import { smoothstep } from './noise';
 
 export const moonSectors = ['verger', 'grange', 'portail'] as const;
 export type MoonSector = typeof moonSectors[number];
@@ -139,9 +140,11 @@ export function moonScenery(ctx: CanvasRenderingContext2D, view: View, sheet: bo
       ctx.translate(p.x,p.y); ctx.scale(active && reversed ? -k : k,k); ctx.translate(-s.x,-s.y);
       if (active) action.paint(ctx);
       else {
-        const underLine = pup && Math.abs(pup.y - s.gy) < .65 && Math.abs(pup.x - s.gx) < 1.8;
-        const localX = underLine ? laundryX(pup.x, view.rot) : null;
-        drawBarnLaundry(ctx, localX, (localX ?? 0) + (view.rot === 0 ? -17 : 17), calmMotion() ? 0 : time, underLine ? 1 : 0, sheet,
+        const pressure = pup ? (1 - smoothstep(.45, .82, Math.abs(pup.y - s.gy))) *
+          (1 - smoothstep(1.35, 1.9, Math.abs(pup.x - s.gx))) : 0;
+        const localX = pup && pressure > 0 ? laundryX(pup.x, view.rot) : null;
+        const facing = (pup?.facing ?? 0) * (view.rot === 0 ? 1 : -1);
+        drawBarnLaundry(ctx, localX, (localX ?? 0) - 17 * facing, time, pressure, sheet,
           sheet ? zombieClothContacts(enemies, view.rot) : [], view.rot);
       }
       ctx.restore();

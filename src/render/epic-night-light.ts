@@ -13,8 +13,8 @@ export function lightPool(ctx: CanvasRenderingContext2D, x: number, y: number, r
   ctx.restore();
 }
 
-/** Reuse the same painted, foot-registered walk cycle as the desk view. */
-export function patrolCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, facing: number, time: number) {
+/** Walk by distance travelled in the shot. A held pose uses the atlas's compact stance. */
+export function patrolCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, facing: number, distance: number | null) {
   const atlas = sprite('mob_gait_shambler');
   if (!atlas) return false;
   // The patrol is on the unlit side of the fence. Grade the sheet once, dim and
@@ -34,13 +34,14 @@ export function patrolCel(ctx: CanvasRenderingContext2D, x: number, y: number, h
       nightPatrol = graded;
     }
   }
-  const frame = Math.floor(time * 14) % gait.frames;
+  const stride = height * .78;
+  const frame = distance === null ? 5 : Math.floor(distance / stride * gait.frames) % gait.frames;
   const scale = height / gait.inkHeight;
   ctx.save();
   // The front shambler painting steps to screen left.
   ctx.translate(x, y); ctx.scale(-facing * scale, scale);
   ctx.drawImage(nightPatrol ?? atlas.img, (frame % gait.columns) * gait.cellWidth, Math.floor(frame / gait.columns) * gait.cellHeight,
-    gait.cellWidth, gait.cellHeight, -gait.cellWidth / 2, -gait.cellHeight + 11, gait.cellWidth, gait.cellHeight);
+    gait.cellWidth, gait.cellHeight, -gait.cellWidth / 2, -(gait.cellHeight - gait.groundInset), gait.cellWidth, gait.cellHeight);
   ctx.restore();
   return true;
 }

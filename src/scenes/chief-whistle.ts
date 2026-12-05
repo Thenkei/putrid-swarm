@@ -8,6 +8,8 @@ import { line } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { mobGaitAssetKey } from '../render/mob-cycles';
 import gait from '../render/mob-gaits.json';
+import { smoothstep } from '../render/noise';
+import { drawWhistlePocket } from '../render/whistle-pocket';
 import './chief-whistle.css';
 
 const HEAD_TURNS = .94;
@@ -27,7 +29,7 @@ function drawFollower(ctx: CanvasRenderingContext2D, age: number, leadX: number,
   if ((!atlas && !stance) || age < SHOULDERS_SETTLE) return;
   const walk = Math.min(1, (age - SHOULDERS_SETTLE) / (IN_LINE - SHOULDERS_SETTLE));
   // Two stills tell the same story when camera and walking motion are reduced.
-  const travel = reduced ? (walk < 1 ? 0 : 1) : walk;
+  const travel = reduced ? (walk < 1 ? 0 : 1) : smoothstep(0, 1, walk);
   const x = leadX + 19 + 46 * (1 - travel);
   const y = feet - 9 - 6 * (1 - travel);
   const frame = Math.floor(travel * (gait.frames * 2 + 3)) % gait.frames;
@@ -74,6 +76,7 @@ export function prepareWhistlePaintings() {
 export class WhistleDawn {
   private readonly paintings = prepareWhistlePaintings();
   private readonly frame = el('canvas', { class: 'whistle-shot' });
+  private readonly pocketBlend: CanvasRenderingContext2D | null;
   private readonly caption = el('p', { class: 'whistle-caption' });
   private readonly blow: HTMLButtonElement;
   private readonly closeButton: HTMLButtonElement;
@@ -106,6 +109,10 @@ export class WhistleDawn {
     this.caption.textContent = line('Hugo se penche dans l’herbe…', 'Hugo bends down into the grass…');
     this.caption.setAttribute('role', 'status');
     this.frame.width = 960; this.frame.height = 480;
+    const pocketLayer = el('canvas');
+    pocketLayer.width = this.frame.width;
+    pocketLayer.height = this.frame.height;
+    this.pocketBlend = pocketLayer.getContext('2d');
     this.frame.setAttribute('aria-hidden', 'true');
     this.frame.hidden = true;
     this.root = el('div', { class: 'modal whistle-dawn', data: { shot: 'grass' } }, [
@@ -156,7 +163,7 @@ export class WhistleDawn {
     if (this.age === null || this.age >= this.tuckedAt || document.hidden || !document.hasFocus()) return;
     this.sound();
     const before = this.age;
-    this.age += dt;
+    this.age = Math.min(this.tuckedAt, this.age + dt);
     for (const step of this.answered ? GRASS_STEPS : []) {
       if (before < step && this.age >= step) audio.play('step_grass', .20, .92);
     }
@@ -196,24 +203,20 @@ export class WhistleDawn {
     const { plate, figure } = this.paintings;
     if (!ctx) return;
     const w = this.frame.width, h = this.frame.height;
+    const reduced = calmMotion();
     const pocket = this.paintings.pocket;
-    if (this.root.dataset.shot === 'pocket' && pocket.complete && pocket.naturalWidth) {
+    if (this.root.dataset.shot === 'pocket') {
+      // Keep the last shot visible while the pocket panel is still decoding.
+      if (!pocket.complete || !pocket.naturalWidth) return;
       this.frame.hidden = false;
-      const sh = pocket.naturalHeight / 2;
-      const settled = Math.min(1, Math.max(0, ((this.age ?? this.pocketAt) - (this.tuckedAt - .16)) / .16));
-      ctx.drawImage(pocket, 0, 0, pocket.naturalWidth, sh, 0, 0, w, h);
-      if (settled > 0) {
-        ctx.save(); ctx.globalAlpha = calmMotion() ? (settled >= 1 ? 1 : 0) : settled;
-        ctx.drawImage(pocket, 0, sh, pocket.naturalWidth, sh, 0, 0, w, h);
-        ctx.restore();
-      }
+      drawWhistlePocket(ctx, this.pocketBlend, pocket, (this.age ?? this.pocketAt) - this.pocketAt,
+        this.tuckedAt - this.pocketAt, reduced);
       return;
     }
     if (this.frame.hidden || !plate.naturalWidth) return;
     const pw = plate.naturalWidth, ph = plate.naturalHeight / 2;
     if (this.age === null) { ctx.drawImage(plate, 0, 0, pw, ph, 0, 0, w, h); return; }
     ctx.save();
-    const reduced = calmMotion();
     const ease = Math.min(1, this.age / IN_LINE);
     const zoom = reduced ? 1.24 : 1.15 + .09 * ease * ease * (3 - 2 * ease);
     ctx.translate(w * .66, h * .58); ctx.scale(zoom, zoom); ctx.translate(-w * .66, -h * .58);
@@ -225,8 +228,7 @@ export class WhistleDawn {
     drawFollower(ctx, this.age, leadX, feet, reduced);
     if (!this.figureReady) { ctx.restore(); return; }
     const progress = Math.min(1, Math.max(0, (this.age - HEAD_TURNS) / (SHOULDERS_SETTLE - HEAD_TURNS)));
-    const pose = reduced ? (progress < 1 ? 0 : 2) : progress * 2;
-    const index = Math.floor(pose);
+    const pose = reduced ? (progress < 1 ? 0 : 2) : Math.min(2, Math.floor(progress * 3));
     const sw = figure.naturalWidth / 3, sh = figure.naturalHeight;
     const tall = 65, wide = tall * sw / sh;
     const x = leadX - wide / 2;
@@ -236,9 +238,7 @@ export class WhistleDawn {
     ctx.lineTo(x + wide * .68, feet - 3); ctx.lineTo(x + wide * .59, feet - 8);
     ctx.lineTo(x + wide * .48, feet - 4); ctx.lineTo(x + wide * .26, feet - 6); ctx.lineTo(x, feet - 3);
     ctx.closePath(); ctx.clip();
-    const draw = (cel: number) => ctx.drawImage(figure, sw * cel, 0, sw, sh, x, feet - tall, wide, tall);
-    draw(index);
-    if (pose > index) { ctx.globalAlpha = pose - index; draw(index + 1); }
+    ctx.drawImage(figure, sw * pose, 0, sw, sh, x, feet - tall, wide, tall);
     ctx.restore();
   }
 }

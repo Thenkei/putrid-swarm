@@ -1,9 +1,9 @@
 import type { SectorId } from '../core/types';
 import { HOUSE_CENTER } from '../core/map';
-import { DOOR_OPENINGS, VISIBLE_DOORS } from '../house-layout';
-import { depthOf, project, type View } from './projection';
+import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
+import { depthOf, project, type Rot, type View } from './projection';
 import { houseOffset } from './registration';
-import { calmMotion } from './lighting';
+import { windAt } from './wind';
 
 // A sound barricade takes the nail in the upper crosspiece. At a breached
 // opening a surviving jamb still holds it; never hang a sheet in mid-air.
@@ -21,31 +21,45 @@ export function hitsInvoice(view: View, sector: SectorId, breached: boolean, x: 
   const dx = (x - nail.x) / view.zoom, dy = (y - nail.y) / view.zoom;
   const slope = DOOR_OPENINGS[sector].rise / DOOR_OPENINGS[sector].w + .08;
   const py = (dy - slope * dx) / (1 + .06 * slope), px = dx + .06 * py;
-  const curl = invoiceCurl(time);
-  const right = py <= 12 ? 7 + curl * (py + 2) / 14 : 4 + (3 + curl) * (15 - py) / 3;
-  return py >= -2.5 && py <= 15.5 && px >= -7 && px <= right + .5
+  const { points } = invoiceShape(sector, view.rot, time);
+  return points.every(([sx, sy], i) => {
+    const [ex, ey] = points[(i + 1) % points.length]!;
+    const dx = ex - sx, dy = ey - sy;
+    return dx * (py - sy) - dy * (px - sx) >= -.5 * Math.hypot(dx, dy);
+  })
     && (visible?.(depthOf(view.rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.3) ?? true);
 }
 
-const invoiceCurl = (time: number): number => calmMotion() ? .6 : .6 + .6 * Math.sin(time * 2.4);
+/** Wind catches the corners while the upper edge and nail stay on the boards. */
+function invoiceShape(sector: SectorId, rot: Rot, time: number) {
+  const door = THRESHOLDS[sector];
+  const wind = windAt(time, door.gx, door.gy, .46, rot);
+  const curl = .6 + 1.8 * wind;
+  const lift = 1.8 * Math.abs(wind);
+  const points = [[-6.5, -2], [7, -2], [7 + curl, 12 - lift], [4 + wind, 15 - lift], [-6 + wind, 14 - lift * .45]] as const;
+  return { points, curl, lift };
+}
 
 export function drawPinnedInvoice(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, breached: boolean, time: number) {
   const nail = invoiceNail(view, sector, breached);
   const slope = DOOR_OPENINGS[sector].rise / DOOR_OPENINGS[sector].w;
-  const curl = invoiceCurl(time);
+  const { points, curl, lift } = invoiceShape(sector, view.rot, time);
   ctx.save();
   ctx.translate(nail.x, nail.y);
   ctx.scale(view.zoom, view.zoom);
   ctx.transform(1, slope + .08, -.06, 1, 0, 0);
   const paper = () => {
-    ctx.beginPath(); ctx.moveTo(-6.5, -2); ctx.lineTo(7, -2);
-    ctx.lineTo(7 + curl, 12); ctx.lineTo(4, 15); ctx.lineTo(-6, 14); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for (const [x, y] of points.slice(1)) ctx.lineTo(x, y);
+    ctx.closePath();
+    ctx.fill();
   };
-  ctx.save(); ctx.translate(1.2 + curl, 1.5); ctx.fillStyle = '#2d241ad4'; paper(); ctx.restore();
+  ctx.save(); ctx.translate(1.2 + curl * .55, 1.5 + lift * .45); ctx.fillStyle = '#2d241ad4'; paper(); ctx.restore();
   ctx.fillStyle = '#edce8b'; paper();
   ctx.fillStyle = '#856148'; ctx.fillRect(-4, 2, 7, 1.6);
   ctx.fillStyle = '#aa8254'; ctx.fillRect(-4, 6, 8.5, .8); ctx.fillRect(-4, 8.5, 6, .8);
-  ctx.fillStyle = '#bc9564'; ctx.beginPath(); ctx.moveTo(4, 15); ctx.lineTo(4.5, 11.5); ctx.lineTo(7 + curl, 12); ctx.fill();
+  ctx.fillStyle = '#bc9564'; ctx.beginPath(); ctx.moveTo(...points[3]); ctx.lineTo(4.5 + curl * .3, 11.5 - lift); ctx.lineTo(...points[2]); ctx.fill();
   ctx.fillStyle = '#493a2d'; ctx.fillRect(-.9, -.8, 1.8, 1.8);
   ctx.restore();
 }

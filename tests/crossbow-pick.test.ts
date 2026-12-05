@@ -9,7 +9,7 @@ import { NEIGHBOUR_BOLTS, NightSim, type BoltHit, type Enemy } from '../src/core
 import { SECTOR_IDS, type GameState, type SectorId, type YardState } from '../src/core/types';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
-import { spreadTicks, TICK_WIDTH } from '../src/render/crossbow-sight';
+import { pickTickAt, spreadTicks, TICK_WIDTH } from '../src/render/crossbow-sight';
 
 const STEP = 1 / 60;
 const CASE = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'crossbow');
@@ -182,6 +182,8 @@ describe('a crowd at a door', () => {
     for (let i = 1; i < row.length; i++) expect(row[i]!.x - row[i - 1]!.x).toBeGreaterThan(TICK_WIDTH);
     expect(new Set(row.map(p => p.y))).toEqual(new Set([210]));
     expect((row[0]!.x + row[3]!.x) / 2).toBeCloseTo((314 * 3 + 322) / 4);
+    for (const [id, point] of huddle) expect(pickTickAt({ x: point.x, y: point.y - 6 }, huddle)).toBe(id);
+    expect(pickTickAt({ ...row[0]!, y: row[0]!.y - 16 }, huddle)).toBeNull();
   });
 
   it('a camera crowd of ordinary infected is all pickable, each once', () => {

@@ -12,3 +12,18 @@
 .whistle-caption { margin: 3px 0 9px; font-size: 19px; }
 .whistle-actions { display: flex; gap: 12px; }
 .whistle-shot[hidden], .whistle-actions button[hidden] { display: none; }
+
+@media (max-width: 880px), (pointer: coarse) {
+  #stage:has(.whistle-dawn) { overflow: visible; }
+  .whistle-card {
+    width: min(94vw, 145dvh, 888px);
+    max-height: 92dvh;
+    overflow: auto;
+    transform: scale(calc(1 / var(--stage-scale, 1)));
+  }
+  .whistle-shot { max-height: 52dvh; object-fit: contain; }
+  .whistle-strip { padding: 12px 14px 14px; }
+  .whistle-caption { font-size: 17px; }
+  .whistle-actions { flex-wrap: wrap; gap: 8px; }
+  .whistle-actions .btn { min-height: 44px; font-size: 16px; }
+}

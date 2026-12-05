@@ -1,10 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEVICES } from '../src/core/data/devices';
+import { newGame } from '../src/core/game';
 import { SECTOR_IDS } from '../src/core/types';
 import { THRESHOLDS, VISIBLE_DOORS } from '../src/house-layout';
-import { applyNight } from '../src/render/lighting';
+import { applyDayGrade, applyDaylight, applyNight } from '../src/render/lighting';
+import { BarnMoth } from '../src/render/house-reactions';
 import { project } from '../src/render/projection';
-import { indoorShotLights } from '../src/render/world';
+import { houseOffset } from '../src/render/registration';
+import { houseLights, indoorShotLights } from '../src/render/world';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +33,38 @@ it('projects the floodlight pool out to the same world radius along both screen 
   }
 });
 
+it('keeps skylight, dawn and sunset at the same yard point across camera cuts', () => {
+  type Gradient = [number, number, number, number];
+  const gradient = () => ({ addColorStop: vi.fn() });
+  const linear = () => vi.fn((..._ends: Gradient) => gradient());
+  const map = { createLinearGradient: linear(), fillRect: vi.fn() };
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => map }) });
+  const output = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), drawImage: vi.fn(),
+    createLinearGradient: linear(), createRadialGradient: gradient, fillRect: vi.fn() };
+  const ctx = output as unknown as CanvasRenderingContext2D;
+  const positions: number[][] = [];
+  const amount = ([x0, y0, x1, y1]: Gradient, x: number, y: number) => {
+    const dx = x1 - x0, dy = y1 - y0;
+    return ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy);
+  };
+  for (const [rot, cx, cy, zoom] of [[0, 10, 4, .72], [0, 14, 16, 1.22], [1, 8, 12, 1.1], [1, 12, 9, .88]] as const) {
+    const view = { rot, zoom, cx, cy, x: 25, y: 30, w: 602, h: 396 };
+    applyNight(ctx, view, [], 0, 1);
+    const [sky, dawn] = map.createLinearGradient.mock.calls.slice(-2);
+    applyDaylight(ctx, view, .82, []);
+    const dusk = output.createLinearGradient.mock.lastCall!;
+    const point = project(view, 8.5, 14.5);
+    const x = (point.x - view.x) * .5, y = (point.y - view.y) * .5;
+    positions.push([amount(sky!, x, y), amount(dawn!, x, y), amount(dusk, point.x, point.y)]);
+    applyDayGrade(ctx, view, .82);
+    expect(output.createLinearGradient.mock.lastCall).toEqual([view.x, view.y, view.x + .75 * view.w, view.y + view.h]);
+  }
+  for (const position of positions) {
+    position.forEach((value, i) => expect(value).toBeCloseTo(positions[0]![i]!, 9));
+    expect(position[1]! + position[2]!).toBeCloseTo(1);
+  }
+});
+
 it('lights an indoor shot at its own painted doorway on the feeds that can see it', () => {
   for (const sector of SECTOR_IDS) for (const rot of [0, 1] as const) {
     const lights = indoorShotLights(rot, sector, .10, false);
@@ -42,4 +77,15 @@ it('lights an indoor shot at its own painted doorway on the feeds that can see i
     }
     expect(indoorShotLights(rot, sector, .7, true)).toEqual([]);
   }
+});
+
+it('projects the light from the moving barn glass on the facade that owns it', () => {
+  const { barricades } = newGame(8).yard;
+  const visitor = new BarnMoth();
+  visitor.knock(3);
+  const swing = visitor.lantern(3.08, false);
+  const lamp = houseLights(0, barricades, 1, swing).find(light => light.intensity !== undefined);
+  expect(lamp).toMatchObject({ ...houseOffset(0, swing.x, swing.y), intensity: swing.intensity });
+  expect(lamp?.dx).not.toBe(houseLights(0, barricades).at(-1)?.dx);
+  expect(houseLights(1, barricades, 1, swing)).toEqual(houseLights(1, barricades));
 });

@@ -11,7 +11,7 @@ import { PauseMenu } from './pause';
 import leadSleeves from '../render/shed-lead-sleeves.webp';
 import bakerHands from '../assets/baker-hands.webp';
 import { calmMotion } from '../render/lighting';
-import { bindPromptPointer, promptLayer } from './prompt-pointer';
+import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { settleShed } from '../core/game';
 import { hasLeftArm } from '../core/orchard';
@@ -119,12 +119,12 @@ const SPOT = {
   far: at(WIDE, 0.47, 0.74),
   /** His feet, in front of the post. */
   seat: at(SHOT.post, 0.53, 0.86),
-  /** The foot of the post, where his chain goes round it. */
-  postFoot: at(SHOT.post, 0.47, 0.43),
   /** The padlock on the post. */
   padlock: at(SHOT.post, 0.6, 0.33),
   /** The loose end of the chain on the floor, where the leads are clipped. */
   coil: at(SHOT.post, 0.08, 0.6),
+  /** The inside edge of the last painted link, where the tether takes over. */
+  tether: at(SHOT.post, 0.126, 0.616),
   /** The battery on the bench, where the leads come from. */
   battery: at(SHOT.bench, 0.18, 0.47),
   /** The jerrycan's tap and the flour sack. */
@@ -192,7 +192,7 @@ const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
   strike: { keys: ['space'], tap: 'act', at: { x: 560, y: LOW } },
   unlock: { keys: ['space'], how: 'hold', hold: 'act', at: { x: 560, y: LOW } },
   step_back: { keys: ['down'], tap: 'down', at: { x: 960, y: LOW } },
-  dodge: { keys: ['down'], how: 'now', tap: 'down', at: { x: MID, y: 330 }, big: true },
+  dodge: { keys: ['down'], how: 'now', tap: 'down', at: { x: 1014, y: 454 }, big: true },
   ask_stash: { keys: ['1'], tap: 'ask_stash', at: askAt(0), ask: true },
   ask_tonight: { keys: ['2'], tap: 'ask_tonight', at: askAt(1), ask: true },
   ask_chief: { keys: ['3'], tap: 'ask_chief', at: askAt(2), ask: true },
@@ -234,6 +234,7 @@ const INTRO_SECONDS = 2.8;
 const TAKE_SECONDS = 0.5;
 const FLOUR_INSERT = 2.65;
 const POSE_FADE = 0.22;
+const RECOIL_SECONDS = 0.56;
 const OUTRO: Readonly<Record<Ending, number>> = { freed: 6.2, finished: 4.2, chained: 3.4, emptied: 5.6, bitten: 2.6 };
 const rememberEnding = (ending: Ending): boolean => remember(endingId('shed', ending));
 
@@ -264,6 +265,8 @@ const SHACKLE: Readonly<Record<Pose, Point>> = {
 const MOUTH = 0.8;
 const LAP = 0.36;
 
+const lungeExtension = (seconds: number): number => Math.pow(clamp01(seconds / SHED.lungeSeconds), 1.6);
+
 type Phase = 'intro' | 'play' | 'outro' | 'card';
 
 export class ShedScene implements Scene {
@@ -284,10 +287,11 @@ export class ShedScene implements Scene {
    */
   private readonly latched = new Set<keyof Held>();
   private pointerHold: keyof Held | null = null;
+  private keyHold: { code: string; action: keyof Held } | null = null;
 
   private readonly cam: Cam = { zoom: 1.04, x: CX, y: CY };
   private stride = 0;
-  private walking = false;
+  private gaitWeight = 0;
   private shake = 0;
   private white = 0;
   private red = 0;
@@ -303,8 +307,7 @@ export class ShedScene implements Scene {
   /** Seconds since flour went into his hands; null before. */
   private flourInsert: number | null = null;
   private readonly bakerHands = new Image();
-  /** Seconds since he went for us; null otherwise. */
-  private lunging: number | null = null;
+  private recoil: { time: number; extension: number } | null = null;
   private lastDoing: ReturnType<typeof doing> = null;
   private take: { what: Item; t: number } | null = null;
 
@@ -342,6 +345,7 @@ export class ShedScene implements Scene {
   private gestureStatus!: HTMLElement;
   private overlay!: HTMLElement;
   private pauseMenu!: PauseMenu;
+  private pauseButton!: HTMLButtonElement;
   private promptSignature = '';
   private readonly promptEls = new Map<PromptId, HTMLElement>();
 
@@ -380,8 +384,11 @@ export class ShedScene implements Scene {
     this.gestureStatus.setAttribute('role', 'status');
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseMenu = new PauseMenu(this.app, pauseOverlay);
-    this.root = el('div', { class: 'orchard shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.promptsEl, this.noteEl, this.gestureStatus, this.overlay, pauseOverlay]);
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
+    this.root = el('div', { class: 'orchard orchard-run shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
+    this.root.tabIndex = -1;
+    this.root.setAttribute('aria-label', s.shed.title);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
     this.opening = chapterLook(this.app, 'shed');
     this.opening.layer.hidden = true;
     this.root.append(this.opening.layer);
@@ -413,7 +420,7 @@ export class ShedScene implements Scene {
   }
 
   private held(): Held {
-    const down = (name: keyof Held): boolean => this.pointerHold === name || (!this.latched.has(name) && [...this.keys].some((code) => KEY_OF[code] === name));
+    const down = (name: keyof Held): boolean => this.pointerHold === name || this.keyHold?.action === name || (!this.latched.has(name) && [...this.keys].some((code) => KEY_OF[code] === name));
     return { forward: down('forward'), back: down('back'), left: down('left'), right: down('right'), act: down('act') };
   }
 
@@ -520,16 +527,16 @@ export class ShedScene implements Scene {
         break;
       case 'lunge':
         hush();
-        this.lunging = 0;
-        audio.play('chain_snap');
+        this.recoil = null;
+        audio.play('chain', 0.65);
         audio.play('snarl');
         this.shake = 14;
         this.red = 0.5;
         break;
       case 'dodged':
-        this.lunging = null;
-        this.shake = 18;
-        audio.play('chain_snap', 0.8);
+        this.recoil = { time: 0, extension: lungeExtension(cue.at) };
+        this.shake = 8;
+        audio.play('chain_snap', 0.55 + this.recoil.extension * .35);
         if (cue.dropped === 'bowl') audio.play('tin', 0.7);
         this.after(0.5, () => sayAny('shedDodge', { interrupt: true }));
         break;
@@ -544,7 +551,9 @@ export class ShedScene implements Scene {
     this.phase = 'outro';
     this.phaseTime = 0;
     this.keys.clear();
+    this.keyHold = null;
     this.pointerHold = null;
+    this.gaitWeight = 0;
     audio.fadeOut('zap', 0.3);
     rememberEnding(ending);
     switch (ending) {
@@ -653,6 +662,7 @@ export class ShedScene implements Scene {
       return;
     }
     if (this.paused) return;
+    if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
     const name = KEY_OF[code];
     if (!name) return;
     event.preventDefault();
@@ -673,6 +683,7 @@ export class ShedScene implements Scene {
 
   onKeyUp(code: string): void {
     this.keys.delete(code);
+    if (this.keyHold?.code === code) this.keyHold = null;
     const name = KEY_OF[code];
     if (name && isHeld(name) && ![...this.keys].some((other) => KEY_OF[other] === name)) this.latched.delete(name);
   }
@@ -681,20 +692,26 @@ export class ShedScene implements Scene {
     this.keys.clear();
     this.latched.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     if (!this.paused) this.togglePause(true);
   }
 
-  private promptDown(id: PromptId): void {
+  private promptDown(id: PromptId, code?: string): void {
+    if (this.paused || this.phase !== 'play' || this.flourInsert !== null) return;
     const spec = SPEC[id];
-    if (spec.hold) this.pointerHold = spec.hold;
-    else if (spec.tap) this.send(spec.tap);
+    if (spec.hold) {
+      if (code) this.keyHold = { code, action: spec.hold };
+      else this.pointerHold = spec.hold;
+    } else if (spec.tap) this.send(spec.tap);
   }
 
   private togglePause(auto = false): void {
     if (this.phase === 'card' || this.left) return;
     this.paused = !this.paused;
     this.keys.clear();
+    this.latched.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     if (!this.paused) {
       this.pauseMenu.close();
       return;
@@ -723,7 +740,7 @@ export class ShedScene implements Scene {
     this.red = Math.max(0, this.red - dt * 2.2);
     this.flicker = Math.max(0, this.flicker - dt * 3);
     if (this.take && (this.take.t += dt) >= TAKE_SECONDS) this.take = null;
-    if (this.lunging !== null) this.lunging += dt;
+    if (this.recoil && (this.recoil.time += dt) >= RECOIL_SECONDS) this.recoil = null;
     this.atmo.update(dt);
 
     if (this.phase === 'intro' && this.phaseTime >= INTRO_SECONDS) {
@@ -759,14 +776,16 @@ export class ShedScene implements Scene {
       return;
     }
 
-    // Feet: whatever is held and actually gets somewhere.
-    const moving = (o.beat === 'arrive' && held.forward) || (o.heading !== null && o.walk > before.walk) || (o.place !== before.place && before.heading !== null) || o.near > before.near;
-    this.walking = moving;
-    if (moving) {
-      const steps = Math.floor(this.stride);
-      this.stride += dt * 2.3;
-      if (Math.floor(this.stride) !== steps) audio.play('step_shed', o.near > 0 ? 0.5 : 1);
-    }
+    const arriving = before.beat === 'arrive';
+    const crouching = before.near !== o.near;
+    const distance = arriving ? ((o.beat === 'arrive' ? o.walk : 1) - before.walk) * SHED.walkInSeconds
+      : crouching ? (o.near - before.near) * SHED.approachSeconds
+      : ((o.place === before.place ? o.walk : 1) - before.walk) * SHED.walkSeconds;
+    const travelled = Math.min(Math.abs(distance), dt * SHED.retreat);
+    const steps = Math.floor(this.stride);
+    this.stride += travelled * 2.3;
+    this.gaitWeight = lerp(this.gaitWeight, Math.min(1, travelled / dt), 1 - Math.exp(-dt * 10));
+    if (Math.floor(this.stride) > steps) audio.play('step_shed', crouching ? 0.5 : distance < 0 ? 0.72 : 1);
 
     // What is being done with held keys, started and stopped.
     const doingNow = o.beat === 'play' ? now : null;
@@ -788,8 +807,6 @@ export class ShedScene implements Scene {
       this.lastDoing = doingNow;
     }
     if (doingNow === 'current') {
-      this.flicker = Math.max(this.flicker, 0.2 + Math.random() * 0.4);
-      if (Math.random() < dt * 9) this.atmo.spray(120 + Math.random() * 60, STAGE_H - 70, 6, '#ffe6a0', { angle: -1.2, spread: 1.4, speed: 420, size: 2.2, gravity: 900, life: 0.5 });
       if (this.time >= this.nextCry) {
         this.nextCry = this.time + 1.7;
         audio.play('cry', 0.9);
@@ -834,7 +851,7 @@ export class ShedScene implements Scene {
     if (o.remnant < 0.35 && zone !== 'lucid') next = 'slump';
     if (this.lastDoing === 'drinking') next = 'drink';
     if (this.flourInsert !== null && zone !== 'feral') next = 'knead';
-    if (o.beat === 'lunge' || this.ending === 'bitten') next = 'lunge';
+    if (o.beat === 'lunge' || this.ending === 'bitten' || (this.recoil && this.recoil.time < .32 && !calmMotion())) next = 'lunge';
     if (this.ending === 'emptied') next = 'slump';
     if (this.ending === 'freed') next = this.phaseTime > 1.4 ? 'stand' : 'lucid';
     if (next !== this.pose) {
@@ -891,7 +908,7 @@ export class ShedScene implements Scene {
       }
     } else if (o.holding && this.phase === 'play' && o.beat !== 'lunge') {
       // Carried, low in the frame.
-      wanted = { tip: { x: 930, y: 610 + (this.walking ? Math.sin(this.stride * Math.PI) * 12 : 0) }, lean: -0.32, art: art(o.holding), reach: 0.62 };
+      wanted = { tip: { x: 930, y: 610 + (calmMotion() ? 0 : this.gaitWeight * Math.sin(this.stride * Math.PI) * 12) }, lean: -0.32, art: art(o.holding), reach: 0.62 };
     } else if (this.lastDoing === 'current') {
       wanted = { tip: { x: 150 + Math.sin(this.time * 40) * 3, y: 640 }, lean: 0.35, art: art('leads'), reach: 0.5 };
     }
@@ -911,7 +928,8 @@ export class ShedScene implements Scene {
   /** The camera eases toward where the moment wants it. */
   private follow(dt: number): void {
     const o = this.shed;
-    const target: Cam = { zoom: 1.05, x: CX + Math.sin(this.time * 0.45) * 6, y: CY + Math.cos(this.time * 0.33) * 4 };
+    const still = calmMotion();
+    const target: Cam = { zoom: 1.05, x: CX + (still ? 0 : Math.sin(this.time * 0.45) * 6), y: CY + (still ? 0 : Math.cos(this.time * 0.33) * 4) };
     const sitting = this.lastDoing === 'silence';
     this.seated = clamp01(this.seated + (sitting ? dt * 1.6 : -dt * 2.4));
     if (this.phase === 'outro' && this.ending === 'freed') {
@@ -922,7 +940,7 @@ export class ShedScene implements Scene {
       const face = this.mouth();
       const n = smooth(o.near);
       if (o.beat === 'lunge' || this.ending === 'bitten') {
-        target.zoom = 1.5;
+        target.zoom = still ? 1.31 : 1.5;
         target.x = face.x;
         target.y = face.y + 60;
       } else if (o.beat === 'answer' || o.beat === 'flash') {
@@ -938,7 +956,7 @@ export class ShedScene implements Scene {
       target.y -= this.seated * 46;
       target.zoom -= this.seated * 0.03;
     }
-    const k = 1 - Math.exp(-dt * (o.beat === 'lunge' ? 10 : 4.5));
+    const k = 1 - Math.exp(-dt * (!still && (o.beat === 'lunge' || this.recoil) ? 10 : 4.5));
     this.cam.zoom = lerp(this.cam.zoom, target.zoom, k);
     this.cam.x = lerp(this.cam.x, target.x, k);
     this.cam.y = lerp(this.cam.y, target.y, k);
@@ -963,7 +981,7 @@ export class ShedScene implements Scene {
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
-      this.promptsEl.replaceChildren(...prompts.map((prompt) => this.buildPrompt(prompt)));
+      replacePrompts(this.promptsEl, prompts.map((prompt) => this.buildPrompt(prompt)), this.root);
     }
     const held = this.held();
     for (const prompt of prompts) {
@@ -1017,7 +1035,7 @@ export class ShedScene implements Scene {
       },
       [el('span', { class: 'keys' }, keys), el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how[spec.how] }) : null])],
     );
-    bindPromptPointer(node, this.promptsEl, !!spec.hold, () => this.promptDown(prompt.id));
+    bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
     this.promptEls.set(prompt.id, node);
     return node;
   }
@@ -1063,28 +1081,34 @@ export class ShedScene implements Scene {
   }
 
   /** A chain from one point to another, link by link, slack or taut. */
-  private drawChain(ctx: CanvasRenderingContext2D, from: Point, to: Point, sag: number, scale = 1): void {
+  private drawChain(ctx: CanvasRenderingContext2D, from: Point, to: Point, sag: number, ring: number): void {
     const length = Math.hypot(to.x - from.x, to.y - from.y);
-    const links = Math.max(3, Math.round(length / (15 * scale)));
+    const links = Math.max(3, Math.round(length / 15));
+    const curve = (t: number): number => lerp(from.y, to.y, t) + Math.sin(t * Math.PI) * (sag + ring * Math.sin(t * Math.PI * 3));
     ctx.save();
-    ctx.lineWidth = 4.5 * scale;
     for (let i = 0; i < links; i++) {
       const t = (i + 0.5) / links;
       const x = lerp(from.x, to.x, t);
-      const y = lerp(from.y, to.y, t) + Math.sin(t * Math.PI) * sag;
-      const next = (i + 1.5) / links;
-      const angle = Math.atan2(lerp(from.y, to.y, next) + Math.sin(next * Math.PI) * sag - y, lerp(from.x, to.x, next) - x);
+      const y = curve(t);
+      const next = Math.min(1, t + 0.5 / links);
+      const angle = Math.atan2(curve(next) - y, lerp(from.x, to.x, next) - x);
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(angle);
-      ctx.strokeStyle = '#3b2414';
+      ctx.strokeStyle = '#321a10';
+      ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 10 * scale, (i % 2 === 0 ? 5.5 : 2) * scale, 0, 0, Math.PI * 2);
+      const wide = i % 2 === 0;
+      ctx.ellipse(0, 0, 10, wide ? 5.5 : 2, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = i % 2 === 0 ? '#9a5a2c' : '#7a4320';
-      ctx.lineWidth = 2.4 * scale;
+      ctx.strokeStyle = wide ? '#9e6139' : '#74482b';
+      ctx.lineWidth = 3.8;
       ctx.stroke();
-      ctx.lineWidth = 4.5 * scale;
+      ctx.strokeStyle = wide ? '#d19a5e' : '#b68047';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10, wide ? 5.5 : 2, 0, Math.PI * 1.06, Math.PI * 1.63);
+      ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
@@ -1143,55 +1167,81 @@ export class ShedScene implements Scene {
       if (bench) ctx.drawImage(this.leadPainting, 0, 0, 363, 336, 366, 517, 363, 336);
       else ctx.drawImage(this.leadPainting, 363, 0, 180, 82, -62, 497, 180, 82);
     }
-    if (live && Math.random() < 0.5) {
-      const from = bench ? { x: SPOT.battery.x, y: SPOT.battery.y + OVER * SHOT.bench.focusY }
-        : { x: SPOT.coil.x, y: SPOT.coil.y + OVER * SHOT.post.focusY };
-      ctx.fillStyle = '#fff1b0';
-      for (let i = 0; i < 4; i++) ctx.fillRect(from.x + (Math.random() - 0.5) * 30, from.y + (Math.random() - 0.5) * 20, 3, 3);
-    }
+    if (live) this.drawContact(ctx, bench ? { x: 378, y: 539 } : { x: 102, y: 516 });
+    ctx.restore();
+  }
+
+  private drawContact(ctx: CanvasRenderingContext2D, point: Point): void {
+    const still = calmMotion();
+    const cycle = (this.time * 4) % 1;
+    const pulse = still ? .52 : .28 + .72 * Math.max(0, 1 - cycle * 4) ** 2;
+    const halo = ctx.createRadialGradient(point.x, point.y, 0, point.x, point.y, 42);
+    halo.addColorStop(0, `rgba(255, 222, 130, ${pulse * .58})`);
+    halo.addColorStop(1, 'rgba(255, 182, 91, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(point.x - 42, point.y - 42, 84, 84);
+    if (still || cycle > .29) return;
+    ctx.save();
+    ctx.globalAlpha *= pulse;
+    ctx.strokeStyle = '#fff1b5';
+    ctx.lineWidth = 2.2;
+    const sway = Math.sin(Math.floor(this.time * 4) * 2.7) * 8;
+    ctx.beginPath();
+    ctx.moveTo(point.x - 6, point.y + 3);
+    ctx.lineTo(point.x - 1, point.y - 8 - sway);
+    ctx.lineTo(point.x + 5, point.y + 3 + sway * .5);
+    ctx.lineTo(point.x + 12, point.y - 7);
+    ctx.stroke();
     ctx.restore();
   }
 
   /** Him, where he sits: the pose of the moment, crossfading from the last. */
   private drawBaker(ctx: CanvasRenderingContext2D, base: Point, height: number, chainFrom: Point | null): void {
     const o = this.shed;
-    const fade = clamp01((this.time - this.poseAt) / POSE_FADE);
+    const still = calmMotion();
+    const fade = still ? 1 : smooth((this.time - this.poseAt) / POSE_FADE);
     const zone = zoneOf(o.presence);
-    const breathe = Math.sin(this.time * (zone === 'feral' ? 3.4 : 1.6)) * 0.008;
-    const jitter = zone === 'feral' ? Math.sin(this.time * 31) * 1.6 : 0;
+    const breathe = still ? 0 : Math.sin(this.time * (zone === 'feral' ? 3.4 : 1.6)) * 0.008;
+    const jitter = !still && zone === 'feral' ? Math.sin(this.time * 31) * 1.6 : 0;
     // Kneading: the shoulders roll with the hands.
-    const knead = this.pose === 'drift' || this.pose === 'knead' ? Math.sin(this.time * 5.2) * 0.012 : 0;
+    const knead = !still && (this.pose === 'drift' || this.pose === 'knead') ? Math.sin(this.time * 5.2) * 0.012 : 0;
     let x = base.x + jitter;
     let y = base.y;
     let h = height * (1 + breathe);
     let alpha = 1;
-    if (this.pose === 'lunge') {
-      // Off the floor and at us, until the chain stops him.
-      const t = this.lunging !== null ? this.lunging / SHED.lungeSeconds : this.ending === 'bitten' ? 1 + this.phaseTime * 2 : 1;
-      const e = Math.pow(clamp01(t), 1.6) + Math.max(0, t - 1);
-      h = lerp(height * 0.95, height * 2.5, e);
-      y = lerp(base.y, base.y + height * 0.9, e);
-      x = base.x + Math.sin(this.time * 41) * 6;
+    const recoil = this.recoil ? clamp01(this.recoil.time / RECOIL_SECONDS) : 1;
+    let extension = 0;
+    if (o.beat === 'lunge') extension = still ? .16 : lungeExtension(o.clock);
+    else if (this.ending === 'bitten') extension = still ? .16 : 1 + this.phaseTime * 2;
+    else if (!still && this.recoil) extension = this.recoil.extension * (1 - smooth(recoil / .75));
+    if (extension > 0) {
+      h = height * (1 + extension * 1.5);
+      y = base.y + height * .9 * extension;
+      if (!still) x += Math.sin(this.time * 23) * 5 * Math.min(1, extension);
     }
     if (this.pose === 'stand') {
       // Up, a nod, then past us toward the door.
       const t = clamp01((this.phaseTime - 3.6) / 2);
-      h = height * 1.12 * lerp(1, 2.6, t * t);
+      const rise = still ? 1 : smooth((this.phaseTime - 1.4) / .52);
+      h = height * lerp(1, 1.12, rise) * lerp(1, still ? 1.36 : 2.6, t * t);
       y = base.y + lerp(0, height * 1.4, t * t);
       x = base.x + lerp(0, 560, t * t);
       alpha = 1 - clamp01((t - 0.6) / 0.4);
     }
     if (chainFrom && this.pose !== 'stand') {
-      const shackle = SHACKLE[this.pose];
-      const art = sprite(POSE_SPRITE[this.pose]);
-      const w = art ? (art.w / art.h) * h : h * 0.8;
-      const end = { x: x - w / 2 + shackle.x * w, y: y - h + shackle.y * h };
-      const taut = this.pose === 'lunge' ? 0 : 26;
-      this.drawChain(ctx, chainFrom, end, taut, this.pose === 'lunge' ? 1.4 : 1);
+      const attach = (pose: Pose): Point => {
+        const art = sprite(POSE_SPRITE[pose]);
+        const w = art ? (art.w / art.h) * h : h * .8;
+        return { x: x + (SHACKLE[pose].x - .5) * w, y: y + (SHACKLE[pose].y - 1) * h };
+      };
+      const from = attach(this.prevPose);
+      const to = attach(this.pose);
+      const ring = still ? 0 : Math.sin(recoil * Math.PI * 6) * (1 - recoil) ** 2 * 24;
+      this.drawChain(ctx, chainFrom, { x: lerp(from.x, to.x, fade), y: lerp(from.y, to.y, fade) }, lerp(26, 0, clamp01(extension * 1.6)), ring);
     }
     if (this.pose === 'stand') {
       // The chain he leaves behind, on the floor.
-      this.drawChain(ctx, SPOT.postFoot, { x: base.x + 150, y: base.y - 8 }, 24);
+      this.drawChain(ctx, SPOT.tether, { x: SPOT.tether.x + 146, y: SPOT.tether.y + 26 }, 28, 0);
     }
     this.shadow(ctx, base.x, base.y - 4, height * 0.42, height * 0.06, 0.45);
     if (fade < 1) this.drawSprite(ctx, POSE_SPRITE[this.prevPose], x, y, h, { alpha: (1 - fade) * alpha, rot: knead });
@@ -1204,7 +1254,7 @@ export class ShedScene implements Scene {
       const o = this.shed;
       if (place === 'post') {
         if (o.wired) this.drawLeads(ctx, 'post', this.lastDoing === 'current');
-        this.drawBaker(ctx, SPOT.seat, SEATED, SPOT.postFoot);
+        this.drawBaker(ctx, SPOT.seat, SEATED, SPOT.tether);
       }
       if (place === 'bench') {
         // The picture has the leads and the hammer lying on the bench: not once they have been taken.
@@ -1232,7 +1282,9 @@ export class ShedScene implements Scene {
 
   private groundShots(): ShotLayer<Place>[] {
     const o = this.shed;
-    const bob = this.walking ? Math.sin(this.stride * Math.PI) * 6 : 0;
+    const still = calmMotion();
+    const step = still ? 0 : this.gaitWeight * Math.sin(this.stride * Math.PI);
+    const bob = step * 6;
 
     if (this.phase === 'intro' || o.beat === 'arrive') {
       // In at the door, toward the shape against the post.
@@ -1245,7 +1297,7 @@ export class ShedScene implements Scene {
       return shots;
     }
 
-    const roll = this.walking ? Math.sin(this.stride * Math.PI) * 0.006 : this.lastDoing === 'current' ? Math.sin(this.time * 23) * 0.004 : 0;
+    const roll = step * .006;
     const cam: Cam = { zoom: this.cam.zoom + Math.abs(roll) * 2.4, x: this.cam.x, y: this.cam.y + bob, roll };
     if (o.heading !== null && o.walk > 0) {
       const direction = Math.sign(PLACES.indexOf(o.heading) - PLACES.indexOf(o.place));
@@ -1269,15 +1321,17 @@ export class ShedScene implements Scene {
   /** The bare wall, and his shadow on it: what is seen of the current, and of the hammer. */
   private drawWall(ctx: CanvasRenderingContext2D, alpha: number): void {
     if (alpha <= 0) return;
+    const still = calmMotion();
     const pan = (1 - smooth(alpha)) * 220;
-    this.drawShot(ctx, WALL, { zoom: 1.08 + Math.sin(this.time * 0.6) * 0.01, x: CX + pan + Math.sin(this.time * 0.7) * 8, y: CY }, alpha, () => {
+    this.drawShot(ctx, WALL, { zoom: 1.08 + (still ? 0 : Math.sin(this.time * 0.6) * 0.01), x: CX + pan, y: CY }, alpha, () => {
       const hammer = this.ending === 'finished' || this.ending === 'emptied';
       const live = this.lastDoing === 'current';
       if (!live && !hammer) return;
       const key = hammer ? POSE_SPRITE.slump : this.shed.presence > SHED.breaking ? POSE_SPRITE.lunge : POSE_SPRITE.feral;
-      const jolt = live ? (Math.random() - 0.5) * 18 : 0;
+      const jolt = live && !still ? Math.sin(this.time * 28) * 5 + Math.sin(this.time * 43) * 2 : 0;
       const struck = hammer && this.phaseTime > (this.ending === 'finished' ? 1.9 : 3.6);
-      this.drawSilhouette(ctx, key, 580 + jolt, 760, 540, live ? (Math.random() - 0.5) * 0.08 : struck ? 0.5 : 0, 0.42 * alpha * (struck ? 1 - clamp01((this.phaseTime - 2.2) / 1.4) : 1));
+      const fall = struck ? smooth((this.phaseTime - (this.ending === 'finished' ? 1.9 : 3.6)) / .36) : 0;
+      this.drawSilhouette(ctx, key, 580 + jolt, 760 + fall * 84, 540, live ? jolt * .004 : fall * .38, 0.42 * (1 - fall * .6));
     });
   }
 
@@ -1314,8 +1368,9 @@ export class ShedScene implements Scene {
     const o = this.shed;
     const alpha = 1 - this.away;
     if (alpha <= 0) return;
-    const sway = Math.sin(this.time * 0.9) * 0.02;
-    const bob = this.walking ? Math.sin(this.stride * Math.PI) * 10 : 0;
+    const still = calmMotion();
+    const sway = still ? 0 : Math.sin(this.time * 0.9) * 0.02;
+    const bob = still ? 0 : this.gaitWeight * Math.sin(this.stride * Math.PI) * 10;
     const arriving = this.phase === 'intro' || o.beat === 'arrive';
     const push = arriving ? smooth(o.walk) * 520 : (this.cam.zoom - 1.05) * 480;
     const drag = arriving ? 0 : -(this.cam.x - CX) * 1.5;
@@ -1350,6 +1405,7 @@ export class ShedScene implements Scene {
 
   private drawVeil(ctx: CanvasRenderingContext2D): void {
     const o = this.shed;
+    const still = calmMotion();
     const edge = (r: number, g: number, b: number, alpha: number, inner: number): void => {
       if (alpha <= 0) return;
       const gradient = ctx.createRadialGradient(CX, CY, STAGE_H * inner, CX, CY, STAGE_W * 0.62);
@@ -1371,10 +1427,13 @@ export class ShedScene implements Scene {
     edge(10, 8, 4, 0.42, 0.42);
     if (o.beat !== 'arrive' && o.place === 'post') edge(8, 22, 10, zone === 'feral' ? 0.4 : zone === 'drift' ? 0.18 : 0, 0.45);
     // Warmer while he is there.
-    if (zone === 'lucid' && o.place === 'post') flat('#ffcf7a', 0.05 + Math.sin(this.time * 1.4) * 0.015);
+    if (zone === 'lucid' && o.place === 'post') flat('#ffcf7a', 0.05 + (still ? 0 : Math.sin(this.time * 1.4) * 0.015));
     edge(150, 12, 8, this.red * 0.75 + (o.beat === 'lunge' ? 0.3 : 0), 0.3);
-    flat('#fff3cc', this.flicker * 0.18);
-    flat('#fff', this.white);
+    if (still) edge(248, 212, 153, this.flicker * .14 + this.white * .3, .45);
+    else {
+      flat('#fff3cc', this.flicker * 0.18);
+      flat('#fff', this.white);
+    }
 
     if (this.phase === 'intro') flat('#000', 1 - this.phaseTime / 1.4);
     if (this.phase === 'outro' && this.ending) {
@@ -1407,8 +1466,9 @@ export class ShedScene implements Scene {
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
 
     ctx.save();
-    ctx.translate((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
-    if (this.phase === 'card') this.drawShot(ctx, SHOT.post, { zoom: 1.06 + this.phaseTime * 0.004, x: CX, y: CY }, 1, this.ending === 'chained' || this.ending === 'freed' ? this.propsOf('post') : undefined);
+    const still = calmMotion();
+    if (!still) ctx.translate(Math.sin(this.time * 39) * this.shake, Math.sin(this.time * 53) * this.shake * .65);
+    if (this.phase === 'card') this.drawShot(ctx, SHOT.post, { zoom: 1.06 + (still ? 0 : Math.min(this.phaseTime, 2) * 0.004), x: CX, y: CY }, 1, this.ending === 'chained' || this.ending === 'freed' ? this.propsOf('post') : undefined);
     else {
       if (this.away < 1) this.drawGround(ctx);
       this.drawWall(ctx, this.away);
@@ -1422,7 +1482,6 @@ export class ShedScene implements Scene {
     this.drawVeil(ctx);
     if (this.flourInsert !== null && this.bakerHands.complete && this.bakerHands.naturalWidth) {
       const t = this.flourInsert;
-      const still = calmMotion();
       const pose = t < .48 ? 0 : t < 1.14 ? 1 : t < 1.83 ? 2 : 3;
       const sw = this.bakerHands.naturalWidth / 2, sh = this.bakerHands.naturalHeight / 2;
       const push = still ? 1 : 1 + .045 * smooth(t / FLOUR_INSERT);

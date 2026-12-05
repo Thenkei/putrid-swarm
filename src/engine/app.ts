@@ -59,6 +59,7 @@ export class App {
   private fade = 0;
   private fadeTarget = 0;
   private pendingScene: (() => Scene) | null = null;
+  private cutPending = false;
   private canvasPointer: { id: number; button: number; buttons: number } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
 
@@ -216,11 +217,12 @@ export class App {
   }
 
   /** Switches scene behind a short fade to black. */
-  go(factory: () => Scene): void {
+  go(factory: () => Scene, transition: 'fade' | 'cut' = 'fade'): void {
     if (this.pendingScene) return;
     this.pendingScene = factory;
     this.ui.inert = true;
-    this.fadeTarget = 1;
+    this.cutPending = transition === 'cut';
+    this.fadeTarget = this.cutPending ? 0 : 1;
   }
 
   private swap(scene: Scene): void {
@@ -242,9 +244,10 @@ export class App {
         this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + step) : Math.max(this.fadeTarget, this.fade - step);
       }
       // A scene may request its successor during enter(), while the screen is already black.
-      if (this.fade === 1 && this.pendingScene) {
+      if (this.pendingScene && (this.fade === 1 || this.cutPending)) {
         const factory = this.pendingScene;
         this.pendingScene = null;
+        this.cutPending = false;
         this.fadeTarget = 0;
         this.swap(factory());
       }

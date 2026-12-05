@@ -16,6 +16,8 @@ import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
 import { endingsTally, seenEndings } from '../engine/progress';
 import { hush } from '../engine/voice';
+import { calmMotion } from '../render/lighting';
+import { hash2 } from '../render/noise';
 import { Atmosphere } from './atmosphere';
 import { desk } from './desk';
 import { goTitle } from './flow';
@@ -112,7 +114,12 @@ export class CreditsScene implements Scene {
   private root!: HTMLElement;
   private monitor!: HTMLElement;
   private roll!: HTMLElement;
+  private rollPages: HTMLElement[] = [];
   private rollHeight = 0;
+  private date!: HTMLElement;
+  private thanks!: HTMLElement;
+  private photo: HTMLImageElement | null = null;
+  private photoAt: number | null = null;
   private readonly cues: { readonly at: number; done: boolean; readonly run: () => void }[] = [];
 
   constructor(private readonly app: App) {
@@ -128,32 +135,32 @@ export class CreditsScene implements Scene {
     audio.setMusic('credits');
     const s = S().credits;
 
-    const date = el('div', { class: 'credits-date' });
+    this.date = el('div', { class: 'credits-date' });
     const lines = s.lines.map((text) => el('p', { class: 'credits-line', text }));
     const names = el('div', { class: 'credits-names' }, [el('small', { text: s.sofa.title }), el('div', {}, s.sofa.names.map((name) => el('b', { text: name })))]);
     const later = el('div', { class: 'credits-later' }, [el('h1', { text: s.later })]);
-    this.roll = el(
-      'div',
-      { class: 'credits-roll' },
-      [
-        el('h2', { text: 'Putrid Swarm' }),
-        ...s.roll.map((entry) => el('section', {}, [el('small', { text: entry.role }), ...entry.names.map((name) => el('b', { text: name }))])),
-        el('p', { text: s.disclaimer }),
-      ],
-    );
+    const roles = s.roll.map(entry => el('section', {}, [el('small', { text: entry.role }), ...entry.names.map(name => el('b', { text: name }))]));
+    for (let i = 0; i < roles.length; i += 2) {
+      this.rollPages.push(el('div', { class: 'credits-roll-page' }, [
+        i === 0 ? el('h2', { text: 'Putrid Swarm' }) : null,
+        ...roles.slice(i, i + 2),
+        i + 2 >= roles.length ? el('p', { text: s.disclaimer }) : null,
+      ]));
+    }
+    this.roll = el('div', { class: 'credits-roll' }, this.rollPages);
     // That summer, as it was: the one real picture in the game.
     const photoUrl = assetUrl(PHOTO);
-    const photo = photoUrl ? el('img', { class: 'credits-photo' }) : null;
-    if (photo && photoUrl) {
-      photo.src = photoUrl;
-      photo.alt = s.photoAlt;
+    this.photo = photoUrl ? el('img', { class: 'credits-photo' }) : null;
+    if (this.photo && photoUrl) {
+      this.photo.src = photoUrl;
+      this.photo.alt = s.photoAlt;
     }
-    const thanks = el('div', { class: 'credits-thanks' }, [photo, photo ? el('small', { text: s.summer }) : null, el('h2', { text: s.thanks }), el('span', { text: s.sign })]);
-    const crt = el('div', { class: 'crt' }, [el('div', { class: 'crt-menu' }, [this.roll, thanks])]);
+    this.thanks = el('div', { class: 'credits-thanks' }, [this.photo, this.photo ? el('small', { text: s.summer }) : null, el('h2', { text: s.thanks }), el('span', { text: s.sign })]);
+    const crt = el('div', { class: 'crt' }, [el('div', { class: 'crt-menu' }, [this.roll, this.thanks])]);
     this.monitor = el('div', { class: 'credits-monitor' }, [crt]);
     desk.mountNote(this.monitor);
     const skip = el('button', { class: 'credits-skip', text: s.skip, onClick: () => this.leave() });
-    this.root = el('div', { class: 'credits' }, [date, ...lines, names, later, skip]);
+    this.root = el('div', { class: 'credits' }, [this.date, ...lines, names, later, skip]);
     this.app.ui.append(this.monitor, this.root);
     this.rollHeight = this.roll.offsetHeight;
 
@@ -161,13 +168,12 @@ export class CreditsScene implements Scene {
       this.cue(from, () => node.classList.add('on'));
       this.cue(to, () => node.classList.remove('on'));
     };
-    this.cue(AT.date, () => this.type(date, s.date));
-    this.cue(AT.leave - 1.4, () => date.classList.remove('on'));
+    show(this.date, AT.date, AT.leave - 1.4);
     lines.forEach((line, index) => show(line, AT.lines[index] ?? AT.names, (AT.lines[index + 1] ?? AT.names) - 0.5));
     show(names, AT.names, AT.leave - 0.9);
     show(later, AT.later, AT.desk);
     this.cue(CAMERA_AT_DESK, () => this.monitor.classList.add('on'));
-    this.cue(AT.thanks, () => thanks.classList.add('on'));
+    this.cue(AT.thanks, () => this.thanks.classList.add('on'));
     this.cue(AT.fade, () => {
       this.root.classList.add('out');
       this.monitor.classList.remove('on');
@@ -182,19 +188,6 @@ export class CreditsScene implements Scene {
 
   private cue(at: number, run: () => void): void {
     this.cues.push({ at, done: false, run });
-  }
-
-  /** The date, written the way the news captions are: one letter at a time. */
-  private type(node: HTMLElement, text: string): void {
-    node.classList.add('on');
-    const started = this.time;
-    const step = (): void => {
-      if (this.left) return;
-      const shown = Math.min(text.length, Math.floor((this.time - started) * 22));
-      node.textContent = text.slice(0, shown);
-      if (shown < text.length) requestAnimationFrame(step);
-    };
-    step();
   }
 
   private leave(): void {
@@ -212,8 +205,11 @@ export class CreditsScene implements Scene {
 
   update(dt: number): void {
     this.time += dt;
-    desk.update(this.time);
-    this.air.update(dt);
+    const still = calmMotion();
+    if (!still) {
+      desk.update(this.time);
+      this.air.update(dt);
+    }
     for (const cue of this.cues) {
       if (cue.done || this.time < cue.at) continue;
       cue.done = true;
@@ -223,16 +219,46 @@ export class CreditsScene implements Scene {
       while (this.time >= this.nextIdea && this.nextIdea < AT.leave - 3) {
         const pick = this.pool[this.ideaCount % this.pool.length] as (typeof this.pool)[number];
         // Each head in turn, the middle one first: it is the one pointing at the screen.
-        this.ideas.push({ ...pick, head: [1, 0, 2][this.ideaCount % 3] as number, born: this.nextIdea, sway: Math.random() * 6 });
+        this.ideas.push({ ...pick, head: [1, 0, 2][this.ideaCount % 3] as number, born: this.nextIdea, sway: hash2(this.ideaCount, 0, 2013) * 6 });
         this.ideaCount++;
         this.nextIdea += IDEA_EVERY;
       }
     }
     while (this.ideas.length > 0 && this.time - (this.ideas[0] as Idea).born > IDEA_LIFE) this.ideas.shift();
-    // The names climb the glass at a reader's pace and are gone when the last words come up.
+    const text = S().credits.date;
+    if (this.time >= AT.date && this.time < AT.leave) {
+      const written = still ? text : text.slice(0, Math.floor((this.time - AT.date) * 22));
+      if (written !== this.date.textContent) this.date.textContent = written;
+    }
+    this.updateRoll(still);
+    if (this.time >= AT.thanks) this.updatePhoto(still);
+  }
+
+  private updateRoll(still: boolean): void {
+    // The same names can climb the glass or be read as two held pages.
+    this.roll.classList.toggle('still', still);
+    const page = this.time >= AT.roll && this.time < AT.thanks
+      ? Math.floor((this.time - AT.roll) / (AT.thanks - AT.roll) * this.rollPages.length) : -1;
+    this.rollPages.forEach((card, i) => { card.hidden = still && i !== page; });
+    if (still) {
+      this.roll.style.transform = '';
+      return;
+    }
     const travel = ramp(this.time, AT.roll, AT.thanks + 0.4);
     const linear = clamp01((this.time - AT.roll) / (AT.thanks + 0.4 - AT.roll));
     this.roll.style.transform = `translateY(${Math.round(399 - (travel * 0.25 + linear * 0.75) * (this.rollHeight + 399))}px)`;
+  }
+
+  private updatePhoto(still: boolean): void {
+    if (this.photo?.complete && this.photo.naturalWidth) this.photoAt ??= this.time;
+    const age = this.photoAt === null ? -1 : this.time - this.photoAt;
+    const scan = age < 0 ? 0 : still ? 1 : Math.min(1, Math.floor(age * 20) / 18);
+    this.thanks.style.setProperty('--photo-unlit', `${Math.round((1 - scan) * 100)}%`);
+    this.thanks.style.setProperty('--photo-light', String(1.08 + (still ? 0 : .48 * (1 - smooth(age / 1.85)))));
+    const unavailable = !this.photo || (this.photo.complete && !this.photo.naturalWidth);
+    const words = unavailable || (still ? age >= 0 : age >= 2.45) || this.time >= AT.fade - 2;
+    this.thanks.classList.toggle('photo-ready', age >= 0);
+    this.thanks.classList.toggle('words-on', words);
   }
 
   private get inSummer(): boolean {
@@ -241,11 +267,12 @@ export class CreditsScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     const t = this.time;
+    const still = calmMotion();
     ctx.fillStyle = '#0d0b09';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
 
-    if (this.inSummer) this.drawSummer(ctx, t);
-    else this.drawDesk(ctx, t);
+    if (this.inSummer) this.drawSummer(ctx, t, still);
+    else this.drawDesk(ctx, t, still);
 
     // Through the note and back: its yellow takes the picture, the cut happens underneath.
     const wash = t < AT.later ? ramp(t, AT.atNote - 0.7, AT.summer) * (1 - ramp(t, AT.summer, AT.summer + 1.6)) + ramp(t, AT.leave, AT.later) : 1 - ramp(t, AT.desk - 0.2, AT.desk + 1.8);
@@ -264,9 +291,10 @@ export class CreditsScene implements Scene {
   }
 
   /** The desk, from the chair or from very close to the note. */
-  private drawDesk(ctx: CanvasRenderingContext2D, t: number): void {
+  private drawDesk(ctx: CanvasRenderingContext2D, t: number, still: boolean): void {
     // In before the summer, out after it: the same move, played backwards.
-    const close = t < AT.summer ? ramp(t, AT.toNote, AT.atNote) : 1 - ramp(t, AT.desk + 0.4, CAMERA_AT_DESK);
+    const close = still ? Number(t >= AT.atNote && t < AT.desk)
+      : t < AT.summer ? ramp(t, AT.toNote, AT.atNote) : 1 - ramp(t, AT.desk + 0.4, CAMERA_AT_DESK);
     const zoom = 1 + (NOTE.zoom - 1) * close;
     const x = CX + (NOTE.x - CX) * close;
     const y = CY + (NOTE.y - CY) * close;
@@ -275,14 +303,14 @@ export class CreditsScene implements Scene {
     ctx.scale(zoom, zoom);
     // Never past the edge of the picture: the note is in its corner.
     ctx.translate(-Math.max(CX / zoom, Math.min(STAGE_W - CX / zoom, x)), -Math.max(CY / zoom, Math.min(STAGE_H - CY / zoom, y)));
-    desk.draw(ctx, t);
+    desk.draw(ctx, still ? 0 : t);
     ctx.restore();
   }
 
   /** One summer, on a sofa. The room and the sofa are two layers: the camera leans in between them. */
-  private drawSummer(ctx: CanvasRenderingContext2D, t: number): void {
-    const push = ramp(t, AT.summer, AT.leave);
-    const drift = Math.sin((t - AT.summer) * 0.21) * 14;
+  private drawSummer(ctx: CanvasRenderingContext2D, t: number, still: boolean): void {
+    const push = still ? 0 : ramp(t, AT.summer, AT.leave);
+    const drift = still ? 0 : Math.sin((t - AT.summer) * 0.21) * 14;
 
     const room = sprite(FLAT.plate);
     const zoom = 1.03 + push * 0.09;
@@ -304,7 +332,7 @@ export class CreditsScene implements Scene {
       ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     }
     // The television: whatever is on, it flickers, and the whole room takes its light.
-    const flicker = 0.5 + 0.22 * Math.sin(t * 11.3) + 0.16 * Math.sin(t * 27.1 + 1) + 0.12 * Math.sin(t * 3.7);
+    const flicker = still ? .5 : 0.5 + 0.22 * Math.sin(t * 11.3) + 0.16 * Math.sin(t * 27.1 + 1) + 0.12 * Math.sin(t * 3.7);
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = `rgba(150, 200, 255, ${0.1 + 0.12 * flicker})`;
     ctx.fillRect(tv.x, tv.y, tv.w, tv.h);
@@ -316,15 +344,15 @@ export class CreditsScene implements Scene {
     ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
 
-    this.air.drawFront(ctx, drift, 0.8);
+    if (!still) this.air.drawFront(ctx, drift, 0.8);
 
     // The sofa is nearer: it grows faster, slides further and sinks as the camera passes over it.
     const sofa = sprite(SOFA.art);
     const near = 1 + push * 0.2;
-    const laugh = Math.max(0, Math.sin(t * 0.9 + 1)) ** 6 * Math.sin(t * 17) * 0.006;
+    const laugh = still ? 0 : Math.max(0, Math.sin(t * 0.9 + 1)) ** 6 * Math.sin(t * 17) * 0.006;
     ctx.save();
     ctx.translate(CX + drift * 1.5, STAGE_H + SOFA.sink + push * 70);
-    ctx.scale(near, near * (1 + Math.sin(t * 1.3) * 0.004));
+    ctx.scale(near, near * (1 + (still ? 0 : Math.sin(t * 1.3) * 0.004)));
     ctx.rotate(laugh);
     if (sofa) {
       const height = (sofa.h / sofa.w) * SOFA.width;
@@ -332,7 +360,7 @@ export class CreditsScene implements Scene {
     }
     ctx.restore();
 
-    if (sofa) {
+    if (sofa && !still) {
       const width = SOFA.width * near;
       const height = (sofa.h / sofa.w) * width;
       const feet = STAGE_H + SOFA.sink + push * 70;

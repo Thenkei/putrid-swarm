@@ -96,7 +96,15 @@ async function run(sound, touch = false) {
     assert.equal(await page.locator('.pause-reason').count(), sound ? 1 : 0);
     assert.equal(await page.locator('.jam-keys .held').count(), 0);
     await page.keyboard.press('KeyW');
-    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    const notebookButton = dialog.locator('.notebook-open');
+    assert.ok(await notebookButton.evaluate(node => document.activeElement === node));
+    await page.keyboard.press('Enter');
+    await page.locator('.field-notebook[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.field-notebook').waitFor({ state: 'detached' });
+    await page.locator('.pause .notebook-open:focus').waitFor();
+    await page.keyboard.press('Tab');
     const leave = dialog.getByRole('button').last();
     assert.ok(await leave.evaluate(node => document.activeElement === node));
     const read = () => page.evaluate(() => ({
@@ -120,9 +128,16 @@ async function run(sound, touch = false) {
       assert.ok(Math.abs(resumed.beat - resumed.song) < 0.2, 'Song and notes should still agree');
     }
 
-    await page.keyboard.press('Tab');
+    // Both actions can happen before the next animation frame. A rebuilt HUD must already show the score.
+    const [beforeSwitch, lastTally] = await page.evaluate(() => {
+      const score = () => Number(document.querySelector('.jam-count b')?.textContent);
+      const before = score();
+      for (const key of ['Tab', 'Escape']) window.dispatchEvent(new KeyboardEvent('keydown', { code: key, key, cancelable: true }));
+      return [before, score()];
+    });
     assert.equal(await page.locator('.jam-keys > :not(.space)').count(), 6);
-    await page.keyboard.press('Escape');
+    assert.ok(lastTally > 0);
+    assert.equal(lastTally, beforeSwitch);
     if (touch) {
       const box = await leave.boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);
@@ -130,6 +145,8 @@ async function run(sound, touch = false) {
     } else await leave.click();
     await encore.waitFor();
     assert.equal(await page.evaluate(records), 1, 'Leaving the scored song keeps its record');
+    const record = await page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.jam.record.soft') ?? 'null'));
+    assert.equal(record?.mown, lastTally);
     assert.deepEqual(errors, []);
     console.log((sound ? 'FR with music' : 'EN muted') + ': shed cue, held chord, pause, resume, mode switch and exit verified');
   } finally { await page.close(); }

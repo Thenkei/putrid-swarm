@@ -3,9 +3,9 @@ import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-y
 // Isometric renderer for the homestead. It draws whatever state it is handed; it owns no game logic.
 // One renderer serves the daytime yard and all four night cameras, so the views cannot disagree.
 
-import { BARRICADE, DEVICES } from '../core/data/devices';
+import { BARRICADE, DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
 import { PARKED } from '../core/car-path';
-import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, PROPS, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
+import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
 import type { DeviceRuntimeState, Enemy, LogTarget, NightSim } from '../core/night';
 import type { Cell, Decal, DeviceInstance, DeviceTypeId, Facing, GroundContact, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
@@ -19,18 +19,23 @@ import sillCamperUrl from '../assets/camper-sill-figure.webp';
 import { paintingImage, preparePaintings, sprite, type Sprite } from '../engine/assets';
 import { defensePaintMatrix, deviceArt, deviceLean, devicePose, doorPose, drawDefense, drawDeviceCast, floodlightEmitter, logAim, logLayerDepth, stillLogLayer, type DefenseArt, type DefenseMotion, type LogLayer } from './defenses';
 import { drawDecals, drawDoorstepDecals, type DoorstepDecals } from './aftermath';
-import { drawEnemy, drawFallen, FALL_SECONDS, type Fallen } from './infected';
+import { drawYardRouteChange, type YardRouteChange } from './yard-route-change';
+import type { EntrancePerformance } from './neighbor-entrance';
+import { drawHornWaves, drawNetFlight, drawTrapGrit, netFlightAt } from './trap-fx';
+import { drawEnemy, drawFallen, FALL_SECONDS, letterOrigin, type Fallen } from './infected';
+import { drawLetterTransfer, LETTER_DELIVERY_SECONDS, type LetterTransfer } from './registered-paper';
 import { drawGround, drawWoodlandShade, prepareGround, setGroundDresser } from './ground';
-import { barnLamp, curtainShadow, type IndoorPassage, type BarnMoth } from './house-reactions';
+import { BARN_GLASS, barnLamp, curtainShadow, type BarnLanternPose, type BarnMoth, type IndoorPassage } from './house-reactions';
 import type { GateHedge } from './gate-hedge';
 import { foxHedge } from './fox-passage';
 import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS, damagedFacade, doorStance, facadeForStage, hingedLeaves, houseDamageStage, outsideSillDepth, paintHouse, type HouseDoor } from './house';
-import { drawMopedScorch, mopedBlastDrawable, mopedRideDrawable, mopedStruckPose } from './moped';
+import { drawMopedScorch, mopedBlastDrawable, mopedRideDrawable, mopedStruckPose, mopedTyreDust } from './moped';
 import { drawMowerClippings, drawMowerTrails, drawMowerWarning } from './mower-trail';
 import { drawMopedTracks, mopedParkingSpot, parkedMopedDrawable, trackOpacity, type ParkedMoped } from './parked-moped';
 import { mopedPath, type PackTrail } from '../core/epics';
 import { yardPackTrail } from './pack-tracks';
-import { drawHouseDebris, type HouseBreak } from './house-debris';
+import { drawHouseDebris, drawHouseRepair, type HouseBreak } from './house-debris';
+import { DISMANTLE_SECONDS, drawWorkChips, showRepairGain, workDone, WORK_CONTACT, type DeviceWork, type DoorWork, type RepairWork } from './yard-work';
 import { calmMotion, drawCloudShadows, drawLampHalo, drawMist, floodlightOutput, type Light } from './lighting';
 import { hash2, smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
@@ -39,6 +44,7 @@ import { DEPTH_SORTED_TREES } from './scenery';
 import { drawStand, prepareForest, projectStand, standAt } from './forest';
 import { windAt } from './wind';
 import type { BrushPassage } from './brush';
+import { fallingLeaves, paintLeaf, type YardLeaf } from './yard-leaves';
 import { castShadow, contactShadow, groundPatch, shadowOutline } from './shadows';
 import type { DepartureRoute } from '../core/car-path';
 import { drawDepartingCar, drawHeadlightPools, wagonLeaves, type DepartingCar } from './car-departure';
@@ -46,8 +52,9 @@ import { drawApproachWindow, drawApproachingHero, type ApproachingHero } from '.
 import type { NightOwl } from '../scenes/night-wildlife';
 import { owlDrawable } from './night-owl';
 import { drawYardCat, type YardCatPose } from './yard-cat';
-import { drawGlowworms, drawPropLife, drawSquirrelCache, groundLifeDrawable, squirrelRun, MAILBOX_PERCH, WELL_WATER, type HomesteadLife } from './homestead-life';
-import { dawnCel, firstSwallows, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
+import { drawGlowworms, drawPropLife, drawSquirrelCache, groundLifeDrawable, squirrelRun, MAILBOX_PERCH, type HomesteadLife } from './homestead-life';
+import { drawWellWasher, drawWellWater } from './well-water';
+import { dawnCel, firstSwallows, FLOWER_STAGGER, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
 import { drawRattle, rattlePoint, type RattleVisual } from './rattle';
 
 export { TH, TW, cameraView, inView, project, unproject, type Rot, type View } from './projection';
@@ -72,6 +79,7 @@ export interface DeviceVisual {
   readonly highlight?: boolean;
   /** Daytime repair forecast. Restored art without committing the repair. */
   readonly repairPreview?: boolean;
+  readonly repair?: DeviceWork;
   /** Manual trap with enough under it to be worth firing now: drawn so it cannot be missed. */
   readonly cue?: boolean;
   /** By day: a working trap that never went off last night. Marked, so the yard says which ones to move. */
@@ -86,7 +94,7 @@ export function dayDeviceVisual(d: DeviceInstance, highlight = false, silent = f
 }
 
 export interface Particle {
-  kind: 'burst' | 'dust' | 'ring' | 'text';
+  kind: 'burst' | 'dust' | 'text';
   x: number;
   y: number;
   threshold?: SectorId;
@@ -95,6 +103,8 @@ export interface Particle {
   radius?: number;
   text?: string;
   color?: string;
+  facing?: Facing;
+  rig?: 'spikes' | 'barrier';
 }
 
 export { FALL_SECONDS, type Fallen } from './infected';
@@ -109,7 +119,6 @@ export interface Ghost {
   readonly idle?: boolean;
 }
 
-export const WELL_CLINK_AT = 0.9;
 export interface SceneryAction {
   readonly kind: 'car' | 'well';
   readonly startedAt: number;
@@ -123,6 +132,7 @@ export interface WorldFrame {
   readonly moonAction?: MoonAction;
   readonly moonLot?: MoonLot;
   readonly mailboxSlip?: boolean;
+  readonly registeredLetter?: LetterTransfer;
   readonly treePointer?: { readonly x: number; readonly y: number } | null;
   readonly indoorPassage?: IndoorPassage;
   readonly barnMoth?: BarnMoth;
@@ -149,6 +159,7 @@ export interface WorldFrame {
   readonly nightOwl?: NightOwl;
   readonly homesteadLife?: HomesteadLife;
   readonly sunriseAge?: number;
+  readonly entrance?: EntrancePerformance;
   readonly departingCar?: DepartingCar;
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
@@ -158,6 +169,8 @@ export interface WorldFrame {
   readonly devices: readonly DeviceVisual[];
   /** A removed piece is briefly drawn over its old tile without casting a shadow or occupying the lot. */
   readonly dismantling?: readonly { readonly device: DeviceVisual; readonly progress: number }[];
+  readonly doorWork?: ReadonlyMap<SectorId, DoorWork>;
+  readonly houseWork?: RepairWork;
   readonly defenseMotion?: DefenseMotion;
   readonly barricades: Readonly<Record<SectorId, { hp: number; level: 0 | 1 }>>;
   readonly decals: readonly Decal[];
@@ -169,6 +182,7 @@ export interface WorldFrame {
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
   readonly routes?: readonly (readonly Cell[])[];
+  readonly routeChange?: YardRouteChange;
   /** Predicted footfall per cell (grid index → number of routes), painted as worn ground under the routes. */
   readonly traffic?: ReadonlyMap<number, number>;
   readonly lanes?: Readonly<ReturnType<NightSim['telegraphedLanes']>>;
@@ -235,7 +249,7 @@ const HOUSE_ART: Readonly<Record<Rot, { readonly key: string; readonly chimney: 
       { x: 242, y: 321, radius: 1.5, strength: 0.5, glow: 0.45, flicker: 0.25, twilight: [0.64, 0.82], atticWindow: true },
       { x: 533, y: 364, radius: 1.5, strength: 0.5, glow: 0.45, flicker: 0.25, twilight: [0.51, 0.69] },
       // The lantern by the barn door.
-      { x: 472, y: 562, radius: 2.3, strength: 0.85, glow: 0.9, flicker: 0.55, twilight: [0.79, 0.97], barnLantern: true },
+      { ...BARN_GLASS, radius: 2.3, strength: 0.85, glow: 0.9, flicker: 0.55, twilight: [0.79, 0.97], barnLantern: true },
     ],
   },
   1: {
@@ -250,22 +264,23 @@ const HOUSE_ART: Readonly<Record<Rot, { readonly key: string; readonly chimney: 
 };
 
 /** The lit windows and the lantern of the house, for the side a view looks from. */
-export function houseLights(rot: Rot, barricades: WorldFrame['barricades'], houseHpRatio = 1, barnLanternIntensity = 1): readonly Light[] {
+export function houseLights(rot: Rot, barricades: WorldFrame['barricades'], houseHpRatio = 1, lantern?: BarnLanternPose): readonly Light[] {
   const stage = houseDamageStage(houseHpRatio);
   const lights: Light[] = [];
   for (const lamp of HOUSE_ART[rot].lamps) {
     if ((lamp.glazedDoor && barricades[lamp.glazedDoor].hp <= 0) || (lamp.atticWindow && stage === 5)) continue;
     const halfPane = lamp.atticWindow && stage === 4;
+    const source = lamp.barnLantern && lantern ? lantern : lamp;
     lights.push({
       gx: HOUSE_CENTER.x,
       gy: HOUSE_CENTER.y,
-      ...houseOffset(rot, lamp.x, lamp.y + (halfPane ? 16 : 0)),
+      ...houseOffset(rot, source.x, source.y + (halfPane ? 16 : 0)),
       radius: lamp.radius * (halfPane ? 0.8 : 1),
       color: `rgba(255, 198, 118, ${lamp.strength * (halfPane ? 0.6 : 1)})`,
       glow: lamp.glow * (halfPane ? 0.55 : 1),
       flicker: lamp.flicker,
       twilight: lamp.twilight,
-      ...(lamp.barnLantern && { intensity: barnLanternIntensity }),
+      ...(lamp.barnLantern && { intensity: lantern?.intensity ?? 1 }),
       round: true,
     });
   }
@@ -386,59 +401,26 @@ function drawSprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: nu
   return art ? drawPicture(ctx, art, x, y, height, flip, alpha, lean, foot, paintingImage(art)) : null;
 }
 
-/** Coordinates are relative to the top left of the painted prop, before camera zoom. */
-function drawSceneryAction(ctx: CanvasRenderingContext2D, kind: SceneryAction['kind'], w: number, h: number, age: number, rot: Rot): void {
+/** Coordinates are relative to the top left of the painted car, before camera zoom. */
+function drawHornPulse(ctx: CanvasRenderingContext2D, w: number, h: number, age: number, rot: Rot): void {
+  if (age >= .75) return;
   const still = calmMotion();
   ctx.lineCap = 'round';
-  if (kind === 'car') {
-    if (age >= 0.75) return;
-    // The bonnet faces the opposite corner in the reverse painting.
-    ctx.translate(w * (rot === 0 ? 0.13 : 0.894), h * (rot === 0 ? 0.79 : 0.32));
-    ctx.rotate(rot === 0 ? 2.85 : -0.38);
-    for (let i = 0; i < 2; i++) {
-      const t = (age - i * 0.13) / 0.62;
-      if (t < 0 || t >= 1) continue;
-      const radius = 7 + (still ? 7 + 6 * i : 23 * t);
-      ctx.globalAlpha = (1 - t) * 0.9;
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, -0.56, 0.56);
-      ctx.lineWidth = 3.8;
-      ctx.strokeStyle = '#392d23';
-      ctx.stroke();
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = '#f3d898';
-      ctx.stroke();
-    }
-    return;
-  }
-
-  const mouthX = w * WELL_WATER[rot][0], mouthY = h * WELL_WATER[rot][1];
-  if (age < 0.48) {
-    const t = age / 0.48;
-    // The washer comes in under the roof and passes behind the near lip of the masonry.
+  // The bonnet faces the opposite corner in the reverse painting.
+  ctx.translate(w * (rot === 0 ? 0.13 : 0.894), h * (rot === 0 ? 0.79 : 0.32));
+  ctx.rotate(rot === 0 ? 2.85 : -0.38);
+  for (let i = 0; i < 2; i++) {
+    const t = (age - i * 0.13) / 0.62;
+    if (t < 0 || t >= 1) continue;
+    const radius = 7 + (still ? 7 + 6 * i : 23 * t);
+    ctx.globalAlpha = (1 - t) * 0.9;
     ctx.beginPath();
-    ctx.rect(-w, -h, 3 * w, h + mouthY + h * 0.036);
-    ctx.clip();
-    const approach = (rot === 0 ? -1 : 1) * (1 - t) ** 2 * w * (still ? 0.13 : 0.69);
-    ctx.translate(mouthX + approach, mouthY + h * (0.12 * t * t - (still ? 0.09 : 0.25) * 4 * t * (1 - t)));
-    ctx.rotate(still ? 0 : t * 3.8);
-    ctx.scale(1, still ? 0.8 : 0.5 + 0.5 * Math.abs(Math.cos(t * 5)));
-    ctx.beginPath();
-    ctx.arc(0, 0, 3.1, 0, Math.PI * 2);
-    ctx.lineWidth = 3.1;
-    ctx.strokeStyle = '#382a1e';
+    ctx.arc(0, 0, radius, -0.56, 0.56);
+    ctx.lineWidth = 3.8;
+    ctx.strokeStyle = '#392d23';
     ctx.stroke();
-    ctx.lineWidth = 1.65;
-    ctx.strokeStyle = '#efdba9';
-    ctx.stroke();
-  } else if (age >= WELL_CLINK_AT && age < WELL_CLINK_AT + 0.36) {
-    const t = (age - WELL_CLINK_AT) / 0.36;
-    const r = still ? 6 : 3 + 8 * t;
-    ctx.globalAlpha = 0.85 * (1 - t);
-    ctx.strokeStyle = '#e7d7b2';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(mouthX, mouthY, r, r * 0.34, 0, 0.1, Math.PI * 1.84);
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#f3d898';
     ctx.stroke();
   }
 }
@@ -653,6 +635,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
     const art = sprite(side.key);
     const depth = houseDepth(view.rot);
+    const reduced = calmMotion();
+    const houseWork = frame.houseWork;
+    const houseHp = frame.houseHpRatio;
+    let visibleBarricades = frame.barricades;
+    if (frame.doorWork) {
+      for (const sector of VISIBLE_DOORS[view.rot]) {
+        const work = frame.doorWork.get(sector);
+        if (work && !workDone(work.age, reduced)) {
+          visibleBarricades = { ...visibleBarricades, [sector]: { hp: work.from, level: work.fromLevel } };
+        }
+      }
+    }
     drawables.push({
       depth,
       draw: () => {
@@ -661,7 +655,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
           const origin = houseOffset(view.rot, 0, 0);
           const left = root.x + origin.dx * z;
           const top = root.y - origin.lift * z;
-          paintHouse(ctx, view.rot, side.key, art, left, top, w, frame.houseHpRatio, frame.barricades, frame.houseDoor);
+          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
           drawDoorstepDecals(ctx, view, doorsteps);
           if (frame.indoorShot && VISIBLE_DOORS[view.rot].includes(frame.indoorShot.sector)) {
             drawLitDoorway(ctx, frame.indoorShot.sector, frame.indoorShot.age, left, top, w / art.w);
@@ -680,12 +674,22 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
           }
           if (frame.approachingHero && view.rot === 0) drawApproachWindow(ctx, frame.approachingHero, root, z);
           if (frame.houseBreaks?.length) drawHouseDebris(ctx, frame.houseBreaks, view.rot, side.key, art, left, top, w);
+          if (houseWork) {
+            const from = houseWork.from / HOUSE_MAX_HP;
+            if (!reduced) drawHouseRepair(ctx, houseWork, houseDamageStage(from), view.rot, art, left, top, w, z);
+            const barW = 74 * z;
+            const barX = left + (w - barW) * .5;
+            const barY = top + 8 * z;
+            meter(ctx, barX, barY, barW, 5 * z, houseHp, '#9fcf5a');
+            showRepairGain(ctx, barX, barY, barW, 5 * z, from, houseHp, houseWork.age, reduced);
+          }
           const chimney = houseOffset(view.rot, side.chimney.x, side.chimney.y);
           drawChimneySmoke(ctx, root.x + chimney.dx * z, root.y - chimney.lift * z, view, frame.time);
           if (frame.night && !calmMotion()) {
             for (const lamp of side.lamps) {
               if (!lamp.barnLantern) continue;
-              const point = houseOffset(view.rot, lamp.x, lamp.y);
+              const source = frame.barnMoth?.lantern(frame.time, false) ?? lamp;
+              const point = houseOffset(view.rot, source.x, source.y);
               drawLanternMoths(ctx, root.x + point.dx * z, root.y - point.lift * z, z, frame.time, frame.barnMoth);
             }
           }
@@ -695,7 +699,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
         }
       },
     });
-    for (const sector of SECTOR_IDS) drawables.push(...barricadeDrawables(ctx, view, frame, sector, barricadeDepth(view.rot)));
+    for (const sector of VISIBLE_DOORS[view.rot]) {
+      drawables.push(...barricadeDrawables(ctx, view, frame, sector, visibleBarricades[sector], barricadeDepth(view.rot)));
+    }
   }
 
   // Scenery.
@@ -761,16 +767,26 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
         const drawn = drawSprite(ctx, key, p.x, p.y, art.h * z, false, opacity, lean, foot);
         if (!drawn) placeholder(ctx, p.x, p.y, 40 * z, 40 * z, '#5a6a4a', prop.kind);
         if (hasEnvelope && view.rot === 0) drawMailboxPaper(ctx, view);
+        const action = frame.sceneryAction;
+        if (drawn && prop.kind === 'well') {
+          const age = action?.kind === 'well' ? frame.time - action.startedAt : -1;
+          const w = drawn.w / z;
+          const still = calmMotion();
+          ctx.save();
+          ctx.translate(drawn.x, drawn.y); ctx.scale(z, z);
+          drawWellWater(ctx, w, art.h, view.rot, frame.time, age, frame.homesteadLife?.wellAge ?? -1, still);
+          drawWellWasher(ctx, w, art.h, view.rot, age, still);
+          ctx.restore();
+        }
         if (drawn && frame.homesteadLife) drawPropLife(ctx, prop, drawn, art.h, view, frame.homesteadLife, frame.time, calmMotion());
         if (drawn && prop.kind === 'car' && frame.exhaustAge !== undefined) {
           drawExhaust(ctx, drawn, view.rot, z, frame.exhaustAge);
         }
-        const action = frame.sceneryAction;
-        if (drawn && action?.kind === prop.kind) {
+        if (drawn && prop.kind === 'car' && action?.kind === 'car') {
           ctx.save();
           ctx.translate(drawn.x, drawn.y);
           ctx.scale(z, z);
-          drawSceneryAction(ctx, action.kind, drawn.w / z, art.h, frame.time - action.startedAt, view.rot);
+          drawHornPulse(ctx, drawn.w / z, art.h, frame.time - action.startedAt, view.rot);
           ctx.restore();
         }
         if (fit) ctx.restore();
@@ -797,10 +813,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawables.push({ depth: surfaceDepth + .42, draw: () => drawYardCat(ctx, view, cat) });
   }
   // The same daisies stand at the mailbox through the night, the inspection and the playable day.
-  for (const [gx, gy, width] of [[12.85, 19.78, 27], [12.62, 19.94, 20]] as const) {
+  for (const [i, [gx, gy, width]] of ([[12.85, 19.78, 27], [12.62, 19.94, 20]] as const).entries()) {
     const p = project(view, gx, gy);
     if (!onScreen(p, width)) continue;
-    const pose = !frame.night ? 3 : frame.sunriseAge === undefined ? 0 : flowerPose(frame.sunriseAge, calmMotion());
+    const pose = !frame.night ? 3 : frame.sunriseAge === undefined ? 0 : flowerPose(frame.sunriseAge - i * FLOWER_STAGGER, calmMotion());
     drawables.push({ depth: depthOf(view.rot, gx, gy) + .54, draw: () => dawnCel(ctx, 'daisies', pose, p.x, p.y, width * z, view.rot === 1) });
   }
   if (frame.sunriseAge !== undefined) {
@@ -843,7 +859,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   }
 
   // Devices.
-  for (const device of frame.devices) {
+  for (const placed of frame.devices) {
+    const device = deviceDuringRepair(placed);
     const p = project(view, device.x + 0.5, device.y + 0.5);
     if (!onScreen(p, 125)) continue;
     const broken = device.state === 'broken';
@@ -855,7 +872,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       drawDevice(ctx, view, frame, device, p, layer);
       if (cutaway) ctx.restore();
     }, cutaway);
-    contacts.push({ gx: device.x + 0.5, gy: device.y + 0.5, rx: 0.56, ry: 0.56, alpha: device.type === 'fence' ? 0.3 : broken ? 0.3 : 0.42 });
+    const clearance = smoothstep(0, 40, device.placementLift ?? 0);
+    contacts.push({ gx: device.x + 0.5, gy: device.y + 0.5, rx: 0.56, ry: 0.56, alpha: (device.type === 'fence' || broken ? .3 : .42) * (1 - .5 * clearance) });
     const wear = broken ? frame.defenseMotion?.at(device.id) : undefined;
     const remaining = wear && !calmMotion() ? Math.max(0, 1 - (frame.time - wear.brokeAt) / 0.52) : 0;
     const cast = DEVICE_CAST[device.type] * (broken ? remaining : 1);
@@ -873,12 +891,26 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   for (const { device, progress } of frame.dismantling ?? []) {
     const foot = project(view, device.x + 0.5, device.y + 0.5);
     if (!onScreen(foot, 125)) continue;
-    const lift = 22 * (1 - (1 - progress) ** 2) * z;
-    const raised = { x: foot.x, y: foot.y - lift };
+    const reduced = calmMotion();
+    const lift = 22 * smoothstep(.1, .95, progress) * z;
+    const raised = { x: foot.x + (view.rot === 0 ? 1 : -1) * .35 * lift, y: foot.y - lift };
     queueDeviceLayers(drawables, view, device, layer => {
       ctx.save();
-      ctx.globalAlpha *= 1 - smoothstep(0.16, 1, progress);
-      drawDevice(ctx, view, frame, device, raised, layer);
+      if (reduced) {
+        if (layer !== 'near') {
+          diamond(ctx, view, device.x, device.y, .07);
+          ctx.setLineDash([4 * z, 3 * z]);
+          ctx.strokeStyle = '#ffaf8a';
+          ctx.lineWidth = 2 * z;
+          ctx.stroke();
+        }
+      } else {
+        ctx.globalAlpha *= 1 - smoothstep(.2, 1, progress);
+        drawDevice(ctx, view, frame, device, raised, layer);
+        if (layer !== 'far' && progress > 0) {
+          drawWorkChips(ctx, foot.x, foot.y - 5 * z, z, WORK_CONTACT + progress * DISMANTLE_SECONDS, workMaterial(device.type), device.id);
+        }
+      }
       ctx.restore();
     });
   }
@@ -913,13 +945,29 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   // Infected.
   const outsideWall = depthOf(view.rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.32;
   const chief = actors.find(e => e.type === 'chief');
+  const still = calmMotion();
   for (const enemy of actors) {
     let depth = depthOf(view.rot, enemy.x, enemy.y);
     if (enemy.threshold && VISIBLE_DOORS[view.rot].includes(enemy.threshold)) depth = Math.max(depth, outsideWall);
-    if (enemy.type === 'mower' && enemy.action === 'charge' && !calmMotion()) {
+    if (enemy.type === 'mower' && enemy.action === 'charge' && !still) {
       drawables.push({ depth, draw: () => drawMowerClippings(ctx, view, enemy) });
     }
     drawables.push({ depth, draw: () => drawEnemy(ctx, view, frame, enemy, chief) });
+    const net = !still && netFlightAt(enemy, frame.time);
+    if (net && onScreen(project(view, net.x, net.y), 95)) {
+      const airborne = depthOf(view.rot, net.x, net.y) + .11;
+      drawables.push({ depth: net.spread > .8 && enemy.threshold ? Math.max(depth, airborne) : airborne,
+        draw: () => drawNetFlight(ctx, view, net) });
+    }
+  }
+  const letter = frame.registeredLetter;
+  if (letter && VISIBLE_DOORS[view.rot].includes('portail')) {
+    const age = frame.time - letter.at;
+    if (letter.stage === 'missed' || age < LETTER_DELIVERY_SECONDS) {
+      const depth = depthOf(view.rot, letter.from.x, letter.from.y);
+      drawables.push({ depth: Math.max(depth, outsideWall) + .008,
+        draw: () => drawLetterTransfer(ctx, view, letterOrigin(view, letter.from), letter, age, still) });
+    }
   }
 
   for (const fallen of bodies ?? []) {
@@ -929,27 +977,30 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   }
 
   // Particles that stand up from the ground.
-  for (const particle of frame.particles) {
-    if (particle.kind === 'ring') continue;
+  const particles: readonly Particle[] = frame.mopedRide
+    ? [...frame.particles, ...mopedTyreDust(frame.mopedRide, frame.time)] : frame.particles;
+  for (const particle of particles) {
+    if (!onScreen(project(view, particle.x, particle.y), 95)) continue;
     let depth = depthOf(view.rot, particle.x, particle.y) + 0.6;
     if (particle.threshold && VISIBLE_DOORS[view.rot].includes(particle.threshold)) depth = Math.max(depth, outsideWall);
     drawables.push({ depth, draw: () => drawParticle(ctx, view, particle) });
   }
-  const addLeaves = (leaves: Iterable<YardLeaf>, withContactShadows = false) => {
+  const groundLeaves: Array<() => void> = [];
+  const addLeaves = (leaves: Iterable<YardLeaf>) => {
     for (const leaf of leaves) {
       const p = project(view, leaf.x, leaf.y);
       const y = p.y - leaf.height * z;
-      if (!onScreen({ x: p.x, y }, 10)) continue;
-      if (withContactShadows && leaf.height > 0) {
-        contacts.push({ gx: leaf.x, gy: leaf.y, rx: .095, ry: .055, alpha: .28 * (1 - leaf.height / 32) });
+      if (leaf.alpha <= 0 || !onScreen({ x: p.x, y }, 10)) continue;
+      const contactAlpha = .24 * leaf.alpha * (1 - smoothstep(0, 40, leaf.height));
+      if (contactAlpha > 0) {
+        contacts.push({ gx: leaf.x, gy: leaf.y, rx: .095, ry: .055, alpha: contactAlpha });
       }
-      drawables.push({
-        depth: depthOf(view.rot, leaf.x, leaf.y),
-        draw: () => paintLeaf(ctx, p.x, y, leaf, z),
-      });
+      const draw = () => paintLeaf(ctx, p.x, y, leaf, z, view.rot);
+      if (leaf.height === 0) groundLeaves.push(draw);
+      else drawables.push({ depth: depthOf(view.rot, leaf.x, leaf.y), draw });
     }
   };
-  if (frame.secondsSinceCarRoll !== undefined) addLeaves(wagonLeaves(frame.secondsSinceCarRoll, frame.departureRoute), true);
+  if (frame.secondsSinceCarRoll !== undefined) addLeaves(wagonLeaves(frame.secondsSinceCarRoll, frame.departureRoute));
   else if (passage) addLeaves(passage.leaves(frame.time));
   if (!frame.night && !calmMotion()) addLeaves(fallingLeaves(frame.time));
 
@@ -961,6 +1012,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   for (const cast of casts) cast();
 
   drawDecals(ctx, view, frame.decals, doorsteps);
+  for (const draw of groundLeaves) draw();
   if (frame.mopedWreck) drawMopedScorch(ctx, view, frame.mopedWreck);
   const blast = frame.mopedRide && mopedBlastDrawable(ctx, view, frame.mopedRide, frame.time);
   if (blast) {
@@ -969,17 +1021,20 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   }
   if (frame.packTrail) yardPackTrail(ctx, view, frame.packTrail);
   if (frame.departingCar) drawHeadlightPools(ctx, view, frame.departingCar);
-  drawGroundOverlays(ctx, view, frame, coveredPlacement);
-  if (frame.parkedMoped) {
-    drawMopedTracks(ctx, view, frame.parkedMoped);
-    drawables.push(parkedMopedDrawable(ctx, view, frame.parkedMoped));
+  const bike = frame.mopedRide && mopedRideDrawable(ctx, view, frame.mopedRide, frame.time);
+  if (bike) {
+    bike.drawGround();
+    drawables.push(bike);
   }
+  if (frame.parkedMoped) {
+    const parked = parkedMopedDrawable(ctx, view, frame.parkedMoped);
+    parked.drawGround();
+    drawMopedTracks(ctx, view, frame.parkedMoped);
+    drawables.push(parked);
+  }
+  drawGroundOverlays(ctx, view, frame, coveredPlacement);
   if (frame.night) drawGlowworms(ctx, view, frame.enemies, frame.time, calmMotion(), 1 - sunlight(frame.sunriseAge));
 
-  if (frame.mopedRide) {
-    const bike = mopedRideDrawable(ctx, view, frame.mopedRide, frame.time);
-    if (bike) drawables.push(bike);
-  }
   if (frame.mopedWreck) {
     const blastAt = frame.mopedRide?.blastAt;
     drawables.push(wreckDrawable(ctx, view, frame.mopedWreck, blastAt == null ? Infinity : frame.time - blastAt));
@@ -1085,57 +1140,6 @@ function drawLanternMoths(ctx: CanvasRenderingContext2D, x: number, y: number, z
   ctx.restore();
 }
 
-const LEAF_COLORS = ['#d98a2b', '#c9561f', '#e0b23a', '#a8662a', '#8f3b1c'] as const;
-const LEAVES = 18;
-
-interface YardLeaf {
-  x: number;
-  y: number;
-  height: number;
-  size: number;
-  angle: number;
-  turning: number;
-  alpha: number;
-  colour: number;
-}
-
-/** The breeze carries each leaf across the ground while it falls between the standing trees. */
-function* fallingLeaves(time: number): Generator<YardLeaf> {
-  for (let i = 0; i < LEAVES; i++) {
-    const period = 7 + hash2(i, 1, 9) * 6;
-    const t = time / period + hash2(i, 2, 9) * 10;
-    const fallIndex = Math.floor(t);
-    const fall = t - fallIndex;
-    const gx = -3 + hash2(i, fallIndex, 11) * (GRID_W + 6);
-    const gy = -3 + hash2(fallIndex, i + 37, 12) * (GRID_H + 6);
-    const up = 1 - fall;
-    const drift = up * (Math.sin(fall * 9 + i) * 9 - 54) / TW;
-    yield {
-      x: gx + drift, y: gy - drift, height: up * 190, size: 2.2 + hash2(i, 3, 9) * 1.8,
-      angle: fall * (5 + hash2(i, 4, 9) * 9) + i, turning: 0.35 + Math.abs(Math.sin(fall * 13 + i)) * 0.65,
-      alpha: Math.min(1, fall / 0.08) * Math.min(1, up / 0.1) * 0.9, colour: i,
-    };
-  }
-}
-
-function paintLeaf(ctx: CanvasRenderingContext2D, x: number, y: number, leaf: YardLeaf, zoom: number): void {
-  const size = leaf.size * zoom;
-  ctx.save();
-  ctx.globalAlpha *= leaf.alpha;
-  ctx.translate(x, y);
-  // A settled blade lies on the ground plane. A half-turn preserves its diagonal in either view.
-  ctx.scale(1, TH / TW + (1 - TH / TW) * smoothstep(0, 12, leaf.height));
-  ctx.rotate(leaf.angle);
-  ctx.scale(1, leaf.turning);
-  ctx.fillStyle = LEAF_COLORS[leaf.colour % LEAF_COLORS.length]!;
-  ctx.beginPath();
-  ctx.moveTo(-size, 0);
-  ctx.quadraticCurveTo(0, -size * 0.75, size, 0);
-  ctx.quadraticCurveTo(0, size * 0.75, -size, 0);
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawBuildTile(ctx: CanvasRenderingContext2D, view: View, cell: Cell, ghost: WorldFrame['ghost']): void {
   diamond(ctx, view, cell.x, cell.y, 0.03);
   const tone = !ghost ? 'none' : !ghost.ok ? 'bad' : ghost.idle ? 'idle' : 'good';
@@ -1208,21 +1212,17 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     }
     ctx.setLineDash([]);
   }
+  if (frame.routeChange) drawYardRouteChange(ctx, view, frame.routeChange);
 
   for (const lane of frame.lanes ?? []) {
     const mower = frame.enemies.find(enemy => enemy.alive && enemy.type === 'mower' && enemy.boss?.sector === lane.sector);
     drawMowerWarning(ctx, view, lane, frame.time, calmMotion(), mower);
   }
 
-  for (const particle of frame.particles) {
-    if (particle.kind === 'ring') {
-      const t = particle.age / particle.life;
-      groundRing(ctx, view, particle.x, particle.y, (particle.radius ?? 1) * (0.25 + 0.75 * Math.min(1, t * 2.2)));
-      ctx.strokeStyle = particle.color ?? '#f2a531';
-      ctx.globalAlpha = 1 - t;
-      ctx.lineWidth = 1.6 * z;
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+  if (frame.night) for (const device of frame.devices) {
+    if (device.type === 'horn' && device.state === 'active') {
+      const age = device.activeAge ?? 0;
+      drawHornWaves(ctx, view, device.x + .5, device.y + .5, DEVICES.horn.radius, age, DEVICES.horn.activeSeconds, calmMotion());
     }
   }
   if (frame.hoverCell && frame.hoverBarrier !== undefined) drawBarrierFootprint(ctx, view, frame.hoverCell, frame.hoverBarrier);
@@ -1236,12 +1236,13 @@ export function doorSill(view: View, sector: SectorId): { x: number; y: number }
   return { x: p.x + offset.dx * view.zoom, y: p.y - offset.lift * view.zoom };
 }
 
-function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, sector: SectorId, depth: number): Drawable[] {
-  if (!VISIBLE_DOORS[view.rot].includes(sector)) return [];
-  const barricade = frame.barricades[sector];
+function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame,
+  sector: SectorId, barricade: WorldFrame['barricades'][SectorId], depth: number): Drawable[] {
   const max = BARRICADE.maxHp[barricade.level];
   const ratio = barricade.hp / max;
   const reinforcing = frame.doorReinforcement === sector;
+  const work = frame.doorWork?.get(sector);
+  const upgraded = work?.fromLevel === 0 && frame.barricades[sector].level === 1;
   const state = doorPose(ratio, reinforcing ? 1 : barricade.level);
   const door = DOOR_OPENINGS[sector];
   const onLeftFace = door.rise > 0;
@@ -1262,7 +1263,7 @@ function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: Wo
         const previous = (pose: ReturnType<typeof doorPose>) => ({ key: `dev_barricade_${pose}`, h, lift: h * 0.095, foot: [0.5, 0.905] as const, flip: onLeftFace });
         ctx.save();
         ctx.translate(p.x, p.y);
-        const open = frame.houseDoor?.sector === sector && barricade.hp > 0 ? frame.houseDoor.open : 0;
+        const open = frame.houseDoor?.sector === sector && !frame.houseDoor.overBarn && barricade.hp > 0 ? frame.houseDoor.open : 0;
         const jambWidth = door.w * k * z;
         hingedLeaves(ctx, sector, open, -jambWidth / 2, jambWidth, door.rise / door.w, () => {
           ctx.save();
@@ -1275,11 +1276,19 @@ function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: Wo
             ctx.save(); ctx.translate(2 * z, z); ctx.scale(art.flip ? -1 : 1, 1); ctx.globalAlpha *= 0.43;
             ctx.drawImage(shade, -sw / 2, art.lift * z - sh, sw, sh); ctx.restore();
           }
-          if (reinforcing) ctx.globalAlpha *= 0.78;
+          if (reinforcing && !work) ctx.globalAlpha *= 0.78;
           const drawn = drawDefense(ctx, 0, 0, z, { kind: 'barricade', art, rot: view.rot, previous, hpRatio: ratio, maxHp: max, id: sector, time: frame.time, motion: frame.defenseMotion });
           ctx.restore();
           if (!drawn) placeholder(ctx, 0, 0, 30 * z, 50 * z, '#7a5a35', 'door');
         });
+        if (work && !calmMotion()) {
+          ctx.transform(1, door.rise / door.w, 0, 1, 0, 0);
+          const reach = jambWidth * .32;
+          const joint = -(door.h * k * z) * .5;
+          const seed = SECTOR_IDS.indexOf(sector) + 71;
+          drawWorkChips(ctx, -reach, joint, z, work.age, upgraded ? 'metal' : 'wood', seed);
+          if (upgraded) drawWorkChips(ctx, reach, joint, z, work.age - .1, 'metal', seed + 9);
+        }
         ctx.restore();
         if (frame.pinnedInvoice === sector) drawPinnedInvoice(ctx, view, sector, barricade.hp <= 0, frame.time);
         if (sector === 'arriere' && frame.camperAtRearDoor && barricade.hp <= 0) {
@@ -1314,11 +1323,12 @@ function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: Wo
         }
         // Door health: always in sight by night, it is the thing being defended. By day a sound
         // door needs no bar; the panel has the figures.
-        if (frame.night || ratio < 0.999 || frame.doorHighlight === sector) {
+        if (frame.night || ratio < 0.999 || frame.doorHighlight === sector || work) {
           const barW = 46 * z;
           const barY = p.y - (h + 3) * z;
           meter(ctx, p.x - barW / 2, barY, barW, 4 * z, ratio, ratio > 0.5 ? '#9fcf5a' : ratio > 0.2 ? '#f2a531' : '#e0432e');
-          if (frame.doorHighlight === sector && frame.doorRepairHp != null) {
+          if (work) showRepairGain(ctx, p.x - barW / 2, barY, barW, 4 * z, work.from / max, ratio, work.age, calmMotion(), upgraded);
+          if (!work && frame.doorHighlight === sector && frame.doorRepairHp != null) {
             ctx.save();
             ctx.setLineDash([2, 2]);
             ctx.strokeStyle = '#e4f5ac';
@@ -1359,8 +1369,20 @@ function drawDevicePose(ctx: CanvasRenderingContext2D, x: number, y: number, vie
   });
 }
 
+function workMaterial(type: DeviceTypeId): 'wood' | 'metal' {
+  return type === 'log' || type === 'fence' || type === 'spikes' ? 'wood' : 'metal';
+}
+
+function deviceDuringRepair(device: DeviceVisual): DeviceVisual {
+  const work = device.repair;
+  if (!work || device.repairPreview || workDone(work.age, calmMotion())) return device;
+  return { ...device, hpRatio: work.from / DEVICES[device.type].maxHp, state: work.wasBroken ? 'broken' : device.state };
+}
+
 function drawDevice(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, device: DeviceVisual, p: { x: number; y: number }, logLayer?: LogLayer): void {
   const z = view.zoom;
+  const work = device.repair;
+  const previous = work ? work.from / DEVICES[device.type].maxHp : device.hpRatio;
   const state = devicePose(device);
   const art = deviceArt(device.type, device.facing, state, view.rot);
   const removing = frame.dismantleTarget === device.id;
@@ -1395,9 +1417,15 @@ function drawDevice(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame
   }
 
   const bounds = deviceBounds(art);
-  if (device.type !== 'fence' && device.hpRatio < 0.999 && state !== 'broken') {
+  if (work && !calmMotion()) {
+    drawWorkChips(ctx, p.x + 5 * z, p.y + bounds.top * z * .50, z, work.age, workMaterial(device.type), device.id + 19);
+  }
+  if (work || (device.type !== 'fence' && device.hpRatio < 0.999 && state !== 'broken')) {
     const barW = 28 * z;
-    meter(ctx, p.x - barW / 2, p.y + (bounds.bottom + 3) * z, barW, 3 * z, device.hpRatio, '#d98f3a');
+    const barX = p.x - barW / 2;
+    const barY = p.y + (bounds.bottom + 3) * z;
+    meter(ctx, barX, barY, barW, 3 * z, device.hpRatio, work ? '#9fcf5a' : '#d98f3a');
+    if (work) showRepairGain(ctx, barX, barY, barW, 3 * z, previous, device.hpRatio, work.age, calmMotion());
   }
 
   if (!frame.night) {
@@ -1526,6 +1554,10 @@ function cross(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): 
 }
 
 export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle: Particle): void {
+  if (particle.kind === 'burst') {
+    drawTrapGrit(ctx, view, particle, calmMotion());
+    return;
+  }
   const z = view.zoom;
   const t = particle.age / particle.life;
   const p = project(view, particle.x, particle.y);
@@ -1542,10 +1574,9 @@ export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle
     ctx.globalAlpha = 1;
     return;
   }
-  // Dust leaves the point of contact along the ground. Heavier grains arc up, land, and settle.
+  // Dust leaves the point of contact and hugs the ground.
   const force = particle.radius ?? 1;
   const rotation = view.rot === 0 ? 1 : -1;
-  const seed = Math.floor(particle.x * 37 + particle.y * 101);
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(rotation * z, z);
@@ -1557,25 +1588,6 @@ export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle
       const spread = side * force * (3 + 13 * Math.sin(t * Math.PI / 2));
       ctx.globalAlpha = Math.min(1, t * 14) * (1 - t) ** 1.6 * 0.62;
       ctx.drawImage(dust.img, spread - width / 2, -height - 3 * t, width, height);
-    }
-  }
-  if (particle.kind === 'burst') {
-    for (let i = 0; i < 7; i++) {
-      const angle = (i + hash2(i, seed, 21) * 0.7) * Math.PI * 2 / 7;
-      const travel = force * (12 + hash2(i, seed, 22) * 11) * t;
-      const lift = force * (9 + hash2(i, seed, 23) * 12) * 4 * t * (1 - t);
-      ctx.save();
-      ctx.translate(Math.cos(angle) * travel, rotation * Math.sin(angle) * travel * TH / TW - lift);
-      ctx.rotate(angle + t * 3);
-      ctx.globalAlpha = Math.min(1, (1 - t) * 4);
-      ctx.fillStyle = i % 2 === 0 ? '#d3ba87' : '#978260';
-      ctx.beginPath();
-      ctx.moveTo(-2, 0);
-      ctx.lineTo(1, -1.3);
-      ctx.lineTo(2.6, 0.4);
-      ctx.lineTo(0, 1.2);
-      ctx.fill();
-      ctx.restore();
     }
   }
   ctx.restore();
@@ -1682,7 +1694,8 @@ function devicePixel(device: DeviceVisual, view: View, p: { x: number; y: number
 function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: number, sy: number, nightControls: boolean, frame: DeviceFrame = { time: 0 }) {
   let best: DeviceVisual | null = null;
   let bestDepth = -Infinity;
-  for (const device of devices) {
+  for (const placed of devices) {
+    const device = deviceDuringRepair(placed);
     const art = deviceArt(device.type, device.facing, devicePose(device), view.rot);
     const centre = depthOf(view.rot, device.x + 0.5, device.y + 0.5);
     const splitLog = device.type === 'log' && device.state !== 'broken';
@@ -1755,6 +1768,14 @@ function behindScenery(view: View, sx: number, sy: number, depth: number, houseH
     && !revealedProps?.has(prop)
     && depth < propDepth(view.rot, prop.x + prop.w / 2, prop.y + prop.h / 2)
     && propPaintedAt(view, prop, sx, sy, daylightTime === undefined ? 0 : propLean(prop, daylightTime, view.rot)));
+}
+
+/** Fighting figures reveal thinning foliage, but a solid house or prop still hides a figure on the feed. */
+export function cameraFigureVisible(view: View, enemy: Pick<Enemy, 'x' | 'y'> & { threshold?: SectorId },
+  x: number, y: number, houseHealth: number): boolean {
+  const ground = depthOf(view.rot, enemy.x, enemy.y);
+  const depth = enemy.threshold && VISIBLE_DOORS[view.rot].includes(enemy.threshold) ? outsideSillDepth(view.rot, ground) : ground;
+  return !behindScenery(view, x, y, depth, houseHealth);
 }
 
 /** A keepsake can be seen through a gap in a raised trap or tree, or from its other side. */

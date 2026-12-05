@@ -2,7 +2,7 @@
 // and the pilot lamp above it. Drawn over its own patch of the painting so that it sits in the picture.
 
 import rackUrl from '../render/epic-relay-rack.webp';
-import { smoothstep } from '../core/math';
+import { clamp01, smoothstep } from '../core/math';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
@@ -30,7 +30,7 @@ export interface RelaySwitch {
   tick(dt: number): void;
 }
 
-/** `thrown` is asked whether the lever may stay up; the switch then springs back or holds by itself. */
+/** `thrown` selects whether the lever springs back or holds. */
 export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitch {
   const still = calmMotion();
   const art = new Image();
@@ -51,7 +51,11 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
   root.setAttribute('aria-describedby', describedBy);
   const ctx = canvas.getContext('2d');
   /** 0 down, 1 up on OK. */
-  let lift = 0, lamp = 0, held = false, springAt = -1, holdAt = -1, time = 0, drag: { y: number; from: number } | null = null, swallowClick = false;
+  let lift = 0, lamp = 0, held = false, time = 0;
+  let spring: { at: number; from: number; peak: number } | null = null;
+  let seat: { at: number; from: number } | null = null;
+  let drag: { pointerId: number; y: number } | null = null;
+  let dragged = false;
 
   function leverTip(at: number): { x: number; y: number; reach: number } {
     // Seen from the front, the lever shortens as it passes through the middle, then grows again on the other side.
@@ -62,6 +66,7 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
   function paint() {
     if (!ctx || !art.complete || !art.naturalWidth) return;
     ctx.setTransform(SCALE, 0, 0, SCALE, -AREA.x * SCALE, -AREA.y * SCALE);
+    ctx.clearRect(AREA.x, AREA.y, AREA.w, AREA.h);
     ctx.drawImage(art, AREA.x, AREA.y, AREA.w, AREA.h, AREA.x, AREA.y, AREA.w, AREA.h);
     // The painted lever is always up: a strip of bare panel from beside it goes over it, feathered in three passes.
     for (const [inset, alpha] of [[0, .45], [2, .7], [4, 1]] as const) {
@@ -125,11 +130,11 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
   }
 
   const throwIt = () => {
-    if (held || springAt >= 0) return;
+    if (held || spring || drag) return;
     thrown();
   };
-  root.addEventListener('click', () => {
-    if (swallowClick) { swallowClick = false; return; }
+  root.addEventListener('click', event => {
+    if (dragged && event.detail > 0) return;
     throwIt();
   });
   root.addEventListener('keydown', event => {
@@ -138,28 +143,30 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
     throwIt();
   });
   root.addEventListener('pointerdown', event => {
-    if (held || springAt >= 0 || event.button !== 0) return;
-    drag = { y: event.clientY, from: lift };
-    root.setPointerCapture(event.pointerId);
+    if (held || spring || drag || !event.isPrimary || event.button !== 0) return;
+    dragged = false;
+    drag = { pointerId: event.pointerId, y: event.clientY };
+    if (event.pointerType === 'mouse') root.setPointerCapture(event.pointerId);
   });
   root.addEventListener('pointermove', event => {
-    if (!drag) return;
-    lift = Math.max(0, Math.min(1, drag.from + (drag.y - event.clientY) / DRAG_TRAVEL));
+    if (drag?.pointerId !== event.pointerId) return;
+    lift = clamp01((drag.y - event.clientY) / DRAG_TRAVEL);
     paint();
   });
-  const release = (event: PointerEvent) => {
-    if (!drag) return;
-    const moved = Math.abs(drag.y - event.clientY) > 4;
+  function release(event: PointerEvent, submitted: boolean) {
+    if (drag?.pointerId !== event.pointerId) return;
+    const distance = drag.y - event.clientY;
     drag = null;
-    if (!moved) return;
-    // A drag is its own gesture: the click that follows it is not a second throw.
-    swallowClick = true;
-    window.setTimeout(() => { swallowClick = false; }, 0);
+    dragged = !submitted || Math.abs(distance) > 4;
+    lift = submitted && dragged ? clamp01(distance / DRAG_TRAVEL) : 0;
     if (lift >= .5) throwIt();
-    else { lift = 0; paint(); }
-  };
-  root.addEventListener('pointerup', release);
-  root.addEventListener('pointercancel', release);
+    else if (!still && lift > 0) spring = { at: time - .09, from: lift, peak: lift };
+    else lift = 0;
+    paint();
+  }
+  root.addEventListener('pointerup', event => release(event, true));
+  root.addEventListener('pointercancel', event => release(event, false));
+  root.addEventListener('lostpointercapture', event => release(event, false));
   if (art.complete) paint();
   else void art.decode().then(paint, () => {});
 
@@ -167,13 +174,12 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
     root,
     want(wanted) { root.dataset.want = String(wanted && !held); },
     spring() {
-      springAt = time;
-      root.dataset.sprung = 'true';
-      if (still) { lift = 0; springAt = -1; paint(); }
+      if (still) { lift = 0; paint(); return; }
+      spring = { at: time, from: lift, peak: Math.max(lift, .66) };
     },
     hold() {
       held = true;
-      holdAt = time;
+      if (!still) seat = { at: time, from: lift };
       root.dataset.want = 'false';
       root.setAttribute('aria-checked', 'true');
       root.setAttribute('aria-disabled', 'true');
@@ -181,24 +187,21 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
     },
     tick(dt) {
       time += dt;
-      let changed = false;
-      if (springAt >= 0) {
-        // Up to two thirds of its travel in a tenth of a second, then slapped back past its rest and settling.
-        const age = time - springAt;
-        lift = age < .1 ? (drag ? lift : Math.max(lift, .66 * age / .1)) : age < .36 ? .66 * (1 - smoothstep(.1, .3, age)) - .06 * Math.sin(Math.PI * smoothstep(.22, .36, age)) : 0;
-        lift = Math.max(0, lift);
-        if (age >= .36) { springAt = -1; delete root.dataset.sprung; }
-        changed = true;
+      if (spring) {
+        const age = time - spring.at;
+        const peak = spring.peak;
+        const bounce = .085 * Math.sin(Math.PI * smoothstep(.21, .36, age));
+        lift = age < .09 ? spring.from + (peak - spring.from) * smoothstep(0, .09, age)
+          : peak * (1 - smoothstep(.09, .25, age)) + bounce;
+        if (age >= .36) spring = null;
+        paint();
+      } else if (seat) {
+        const age = time - seat.at;
+        lift = seat.from + (1 - seat.from) * smoothstep(0, .11, age);
+        lamp = .28 * smoothstep(.11, .26, age) + .72 * smoothstep(.32, .67, age);
+        if (age >= .67) seat = null;
+        paint();
       }
-      if (held && holdAt >= 0 && !still) {
-        const age = time - holdAt;
-        lift = Math.min(1, Math.max(lift, age / .07));
-        // The filament takes: a catch, a dip, then steady.
-        lamp = age < .12 ? 0 : age < .2 ? .55 : age < .3 ? .25 : Math.min(1, .25 + (age - .3) / .35);
-        if (age > .7) holdAt = -1;
-        changed = true;
-      }
-      if (changed) paint();
     },
   };
 }

@@ -313,7 +313,8 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     const call=cubApproach;
     const walkerAt=(i:number)=>{
       const walk=Math.min(forestTime,HOLLOW_SECONDS)-(i===lead?stopped:0);
-      return {walk, x:(route==='noise'?320:458)-i*65+walk*23-faced*(26+i*4), y:287-i*8+faced*5, height:85-i*5+faced*5};
+      const startX = (route === 'noise' ? 320 : 458) - i * 65;
+      return {startX, x:startX+walk*23-faced*(26+i*4), y:287-i*8+faced*5, height:85-i*5+faced*5};
     };
     if(alliance){
       drawPackRescue(ctx,time,[walkerAt(2),walkerAt(1),walkerAt(0)],687-56*call,calmMotion(),
@@ -329,14 +330,15 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     }
     if(!hostile && !neutral) wolf(ctx,782,244,.55,-1,t,1);
     for(let i=2;i>=0;i--){
-      const {walk,x:fromX,y:fromY,height}=walkerAt(i);
+      const {startX,x:fromX,y:fromY,height}=walkerAt(i);
       // Cornered, they leave the hollow and close on the man in the foreground.
       const x=hostile?fromX+(710-fromX)*progress:fromX+(neutral?46*progress:0);
       const y=fromY+(hostile?(252-fromY)*progress:0);
       const listening=standOff && i===lead && (ready() || heldSince!==null);
       ctx.save(); ctx.translate(x,y);
       ctx.fillStyle='#15171366';ctx.beginPath();ctx.ellipse(0,1,18,4,0,0,2*Math.PI);ctx.fill();
-      patrolCel(ctx,0,0,height,listening||(faced>0&&!hostile)?-1:1,calmMotion()?0:walk+i+faced+(standOff?0:time));
+      const planted = calmMotion() || listening || (standOff ? forestTime >= HOLLOW_SECONDS : progress === 1);
+      patrolCel(ctx,0,0,height,listening||(faced>0&&!hostile)?-1:1,planted ? null : Math.hypot(x-startX,y-(287-i*8)));
       ctx.restore();
     }
   }

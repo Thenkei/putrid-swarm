@@ -28,3 +28,7 @@
 }
 .mini .camper-door { width: 68px; left: 7px; bottom: 11px; border-width: 1px; }
 .mini .camper-door figcaption { display: none; }
+@media (max-width:680px) and (orientation:portrait) {
+  .cam-frame .camper-door { width:clamp(204px,calc(112px / var(--stage-scale,1)),400px); }
+  .cam-frame .camper-door figcaption { font-size:clamp(12px,calc(8px / var(--stage-scale,1)),27px); }
+}

@@ -102,22 +102,25 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   const elapsed = game.time - game.signalTime;
   // He understands a lamp at once. His back foot stays planted for the raised palm,
   // then catches up during the first stride. The progress strip always uses real metres.
-  const pushOff = game.lamp && game.advance ? Math.max(0, Math.min(1, (elapsed - .13) / .15)) : 1;
+  const pushOff = !still && game.lamp && game.advance ? Math.max(0, Math.min(1, (elapsed - .13) / .15)) : 1;
   const cx = x(pushOff === 1 ? game.position : game.signalPosition + (game.position - game.signalPosition) * pushOff);
   const coverDepth = Math.max(0, Math.min(1, game.position - shelter[0], shelter[1] - game.position));
   const palm = palmReach();
   const handX = cx + palm.ahead;
   const acknowledging = game.advance && (game.lamp ? elapsed < .23 : elapsed >= .10 && elapsed < .40);
   const lifting = !acknowledging && game.garden === 1 && game.walking && sheetContact(handX) > 0;
-  if (game.advance) signalWindow(ctx, game.garden, game.lamp);
+  const rise = still ? 1 : Math.max(0, Math.min(1, elapsed / (game.lamp ? .16 : .28)));
+  const intensity = game.advance ? rise : 1 - rise;
+  if (intensity > 0) signalWindow(ctx, game.garden, game.lamp, intensity);
   gardenLaundry(ctx, game.garden, handX, TRACK - coverDepth * 16 - palm.above, lifting, time);
   // Match the cool exposure of the main yard cameras before drawing lit subjects.
   ctx.fillStyle = 'rgba(12, 27, 40, .22)';
   ctx.fillRect(0, 16, WIDTH, 328);
 
   // A signal comes from the operator's window. Wet earth picks it up across the lane.
-  if (game.advance) {
+  if (intensity > 0) {
     ctx.save();
+    ctx.globalAlpha = intensity;
     ctx.globalCompositeOperation = 'screen';
     lightPool(ctx, WIDTH * .5, TRACK + 14, 450, 28, game.lamp ? '#eabe663d' : '#cdc4a51c');
     ctx.restore();
@@ -126,7 +129,9 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
     const centre = game.patrolAt(index);
     const facing = game.patrolAt(index, .001) >= centre ? 1 : -1;
     // The patrol walks behind its gaze. Close the gap as it turns at either end.
-    const toTurn = Math.min(x(centre) - x(patrol.from), x(patrol.to) - x(centre));
+    const from = x(patrol.from);
+    const to = x(patrol.to);
+    const toTurn = Math.min(x(centre) - from, to - x(centre));
     const feet = x(centre) - facing * Math.min(38, Math.max(0, toTurn) * .5);
     const back = TRACK - 23;
     lightPool(ctx, feet, back, 20, 4, '#111412c9');
@@ -134,7 +139,8 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
     ctx.shadowColor = '#b4c3c4';
     ctx.shadowBlur = 1.2;
     ctx.shadowOffsetX = -0.8;
-    patrolCel(ctx, feet, back, 64, facing, time + index);
+    const distance = still || toTurn < 2 ? null : Math.abs(feet - (facing > 0 ? from : to));
+    patrolCel(ctx, feet, back, 64, facing, distance);
     ctx.restore();
     const left = x(centre - patrol.width / 2);
     const right = x(centre + patrol.width / 2);
@@ -167,17 +173,26 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   ctx.save();
   ctx.translate(0, -coverDepth * 16);
   const headY = paintedNeighbour(ctx, cx, game, still, lifting, acknowledging);
-  if (headY === null) neighbour(ctx, cx, game.walking, time);
+  if (headY === null) neighbour(ctx, cx, game.walking && !still, time);
   const marker = headY ?? TRACK - 72;
-  line(ctx, [cx - 4, marker, cx, marker + 3, cx + 4, marker], '#21251f', 4);
-  line(ctx, [cx - 4, marker, cx, marker + 3, cx + 4, marker], '#f0d898', 2);
+  // The text and the mark over the neighbour report the same incoming gaze.
+  const watched = game.watched;
+  const approaching = !watched && !game.hidden && game.closingIn;
+  const mark = [cx - 4, marker, cx, marker + 3, cx + 4, marker];
+  line(ctx, mark, '#21251f', 4);
+  line(ctx, mark, watched ? '#ffa96e' : '#f0d898', 2);
+  if (approaching) {
+    const upperMark = [cx - 4, marker - 5, cx, marker - 2, cx + 4, marker - 5];
+    line(ctx, upperMark, '#21251f', 4);
+    line(ctx, upperMark, '#f0d898', 2);
+  }
   if (game.alert > .035) {
     // Keep the buildup close to the jacket so an operator watching the feet can still react.
-    const left = cx - 15, y = marker - 7;
+    const left = cx - 15, y = marker - (approaching ? 13 : 7);
     ctx.fillStyle = '#161a18';
     ctx.fillRect(left - 1, y - 1, 32, 5);
     ctx.fillStyle = '#f0af69';
-    ctx.fillRect(left, y, 30 * Math.min(1, game.alert / .93), 3);
+    ctx.fillRect(left, y, 30 * game.noiseLevel, 3);
   }
   ctx.restore();
 

@@ -103,11 +103,15 @@ export interface Enemy {
   /** The door or device actually being gripped, including the recovery from a single blow. */
   gripTarget: SectorId | number | null;
   nettedFor: number;
+  /** The reel that first caught this enemy during its current restraint. */
+  netCatch?: { readonly x: number; readonly y: number; readonly at: number };
   stunnedFor: number;
   hasteFor: number;
   lureFor: number;
   lureDevice: number | null;
   lit: boolean;
+  /** First contact with the lamp, held briefly to let a flinch settle across the edge of its beam. */
+  glareAt?: number;
   /** Seconds left after a burst of flame: light bothers them, so they walk as if lit. */
   dazzledFor?: number;
   /** Standing still after one blast of the whistle, until the second. */
@@ -151,7 +155,7 @@ export function takesBolt(e: Pick<Enemy, 'alive' | 'bolt'>): boolean {
 
 /** Position and approach at the instant of impact, before a shove or the end-of-step sweep. */
 export type EnemyImpact = Pick<Enemy, 'x' | 'y' | 'fx' | 'fy' | 'type' | 'def' | 'target' | 'action' | 'offsetX' | 'offsetY' | 'lureDevice' | 'crawlDepth' | 'mailExit'>
-  & Partial<Pick<Enemy, 'travel' | 'gripTarget'>>;
+  & Partial<Pick<Enemy, 'travel' | 'gripTarget' | 'nettedFor'>>;
 
 const clearsLog = (e: Enemy, log: DeviceRuntime): boolean =>
   e.action === 'crawl' && e.crawlLog === log && e.crawlDepth >= 1 && e.nettedFor <= 0 && e.stunnedFor <= 0;
@@ -164,11 +168,19 @@ export interface LogSweep {
 
 export type LogTarget = EnemyImpact & Pick<Enemy, 'id'>;
 
+export type LetterCarrier = Readonly<Pick<Enemy, 'id' | 'x' | 'y' | 'fx' | 'fy'>> & { readonly offer: number };
+
 function impactPose(enemy: Enemy): EnemyImpact {
   const { x, y, fx, fy, type, def, action, offsetX, offsetY, lureDevice, crawlDepth } = enemy;
   const target = type === 'mower' && enemy.boss ? enemy.boss.sector : enemy.target;
   return { x, y, fx, fy, type, def, action, offsetX, offsetY, lureDevice, crawlDepth, target,
+    ...(enemy.nettedFor > 0 && { nettedFor: enemy.nettedFor }),
     ...(enemy.mailExit && { mailExit: enemy.mailExit, travel: enemy.travel, gripTarget: enemy.gripTarget }) };
+}
+
+function letterCarrier(enemy: Enemy, offer: number, contact = impactPose(enemy)): LetterCarrier {
+  const { x, y, fx, fy } = doorStance(contact);
+  return { id: enemy.id, x, y, fx, fy, offer };
 }
 
 export type SimEvent = (
@@ -207,7 +219,8 @@ export type SimEvent = (
   | { readonly type: 'entered'; readonly sector: SectorId; readonly enemy: EnemyTypeId; readonly damage: number }
   | { readonly type: 'telegraph'; readonly kind: TelegraphKind; readonly enemyId: number; readonly x: number; readonly y: number; readonly sector: SectorId; readonly seconds: number }
   | { readonly type: 'interrupt'; readonly x: number; readonly y: number; readonly pose: EnemyImpact }
-  | { readonly type: 'registered_letter'; readonly stage: 'knock' | 'waiting' | 'delivered' | 'missed' }
+  | { readonly type: 'registered_letter'; readonly stage: 'knock' | 'waiting' }
+  | { readonly type: 'registered_letter'; readonly stage: 'delivered' | 'missed'; readonly at: number; readonly from: LetterCarrier }
   | { readonly type: 'reinforcements'; readonly sector: SectorId }
   | { readonly type: 'jump'; readonly x: number; readonly y: number }
   | { readonly type: 'camera_lost'; readonly sector: SectorId }
@@ -848,6 +861,7 @@ export class NightSim {
       case 'net':
         for (const e of inRange) {
           this.interrupt(e);
+          if (e.nettedFor <= 0) e.netCatch = { x: cx, y: cy, at: this.time };
           e.nettedFor = Math.max(e.nettedFor, def.activeSeconds * (e.def.boss ? COMBAT.bossControlFactor : 1));
         }
         return inRange.length;
@@ -1206,8 +1220,10 @@ export class NightSim {
     const lamp = this.lampDoor ? ENTRIES[this.lampDoor] : null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      e.lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
+      const lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
         || (lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius);
+      if (lit && !e.lit && this.time - (e.glareAt ?? -Infinity) >= .64) e.glareAt = this.time;
+      e.lit = lit;
       e.shielded = !e.def.boss && chiefs.some((c) => Math.hypot(e.x - c.x, e.y - c.y) <= BOSS.chief.auraRadius);
       if (e.shielded && e.lureDevice !== null) {
         e.lureDevice = null;
@@ -1263,6 +1279,7 @@ export class NightSim {
     if (e.nettedFor > 0 || e.stunnedFor > 0) {
       delete e.vault;
       e.nettedFor = Math.max(0, e.nettedFor - dt);
+      if (e.nettedFor === 0) delete e.netCatch;
       e.stunnedFor = Math.max(0, e.stunnedFor - dt);
       if (e.boss && e.type === 'mower' && e.boss.phase === 'charge') this.jamMower(e);
       if (!(e.boss && e.type === 'mower')) e.action = 'idle';
@@ -1885,7 +1902,7 @@ export class NightSim {
       boss.timer -= dt;
       if (boss.timer <= 0) {
         this.letterDelivered = true;
-        this.events.push({ type: 'registered_letter', stage: 'delivered' });
+        this.events.push({ type: 'registered_letter', stage: 'delivered', at: this.time, from: letterCarrier(e, 1) });
         boss.gesture = true;
         boss.phase = 'round';
         boss.sector = nextSector(boss.sector);
@@ -2206,11 +2223,13 @@ export class NightSim {
     if (!e.alive) return;
     const dealt = this.damageTaken(e, amount);
     if (e.type === 'mail' && e.boss?.phase === 'signature') {
+      const offer = 1 - e.boss.timer / BOSS.mail.signatureSeconds;
+      const from = letterCarrier(e, offer, contact);
       e.boss.phase = 'round';
       e.boss.sector = nextSector(e.boss.sector);
       // Her errand at the door is over, letter or not.
       e.boss.gesture = true;
-      this.events.push({ type: 'registered_letter', stage: 'missed' });
+      this.events.push({ type: 'registered_letter', stage: 'missed', at: this.time, from });
     }
     e.hp -= dealt;
     e.hitFlash = HIT_REACTION_SECONDS;

@@ -68,25 +68,91 @@ export function curtainShadow(ctx: CanvasRenderingContext2D, rot: Rot, passage: 
 }
 
 export const MOTH_CONTACT = 2.2;
+export const BARN_GLASS = { x: 472, y: 562 } as const;
+const BARN_HOOK_Y = 528;
+const LANTERN_FREQUENCY = 18;
+const LANTERN_DAMPING = 3.2;
+const MOTH_ESCAPE = 1.18;
+
+export interface BarnLanternPose {
+  readonly x: number;
+  readonly y: number;
+  readonly angle: number;
+  readonly intensity: number;
+}
+
 /** A knock starts a single departure; successive knocks only postpone the return. */
 export class BarnMoth {
   constructor(public start = 0) { }
   flight: number | null = null;
   lastKnock = -Infinity;
+  private swingAngle = 0;
+  private swingRate = 0;
+  private launchGlass: BarnLanternPose | null = null;
   private tapped = false;
+
+  private swing(time: number) {
+    const age = time - this.lastKnock;
+    if (age < 0 || age > 2.2) return { angle: 0, rate: 0 };
+    const cosine = Math.cos(LANTERN_FREQUENCY * age), sine = Math.sin(LANTERN_FREQUENCY * age);
+    const b = (this.swingRate + LANTERN_DAMPING * this.swingAngle) / LANTERN_FREQUENCY;
+    const decay = Math.exp(-LANTERN_DAMPING * age);
+    const angle = decay * (this.swingAngle * cosine + b * sine);
+    const rate = decay * LANTERN_FREQUENCY * (b * cosine - this.swingAngle * sine) - LANTERN_DAMPING * angle;
+    return { angle, rate };
+  }
+
+  lantern(time: number, still: boolean): BarnLanternPose {
+    const angle = still ? 0 : this.swing(time).angle;
+    const radius = BARN_GLASS.y - BARN_HOOK_Y;
+    return { x: BARN_GLASS.x - radius * Math.sin(angle), y: BARN_HOOK_Y + radius * Math.cos(angle), angle,
+      intensity: still ? 1 : .56 + .44 * smoothstep(0, .34, time - this.lastKnock) };
+  }
+
   knock(now: number) {
-    this.flight ??= now;
+    if (now === this.lastKnock) return;
+    if (this.flight === null) {
+      this.launchGlass = this.lantern(now, false);
+      this.flight = now;
+    }
+    const { angle, rate } = this.swing(now);
+    this.swingAngle = angle;
+    this.swingRate = Math.min(5.2, rate + 4.1);
     this.lastKnock = now;
   }
+
   step(now: number): boolean {
     if (this.flight !== null && now - this.lastKnock > 15) {
       this.start = now;
       this.flight = null;
+      this.launchGlass = null;
       this.tapped = false;
     }
     if (this.flight !== null || this.tapped || now - this.start < MOTH_CONTACT) return false;
     this.tapped = true;
     return true;
+  }
+
+  pose(time: number, still: boolean) {
+    const launch = this.flight;
+    const age = (launch ?? time) - this.start;
+    const escaping = launch !== null;
+    const flight = launch === null ? 0 : time - launch;
+    if (age < 0 || flight >= MOTH_ESCAPE || (still && escaping)) return null;
+    const centre = this.launchGlass ?? this.lantern(time, still);
+    const approach = 1 - smoothstep(.08, MOTH_CONTACT, age);
+    const recoil = Math.sin(Math.PI * smoothstep(MOTH_CONTACT, MOTH_CONTACT + .45, age));
+    const x = centre.x + 16 + (still ? 0 : 41 * Math.cos(age * 6) * approach + 12 * recoil);
+    const y = centre.y - 5 + (still ? 0 : 27 * Math.sin(age * 6) * approach - 9 * recoil);
+    const release = smoothstep(0, .66, flight);
+    const flutter = escaping || age < MOTH_CONTACT + .45;
+    return {
+      x: x + flight * (57 + 58 * release),
+      y: y - flight * (63 + 24 * release) + 6 * Math.sin(flight * 17) * release,
+      alpha: (still ? 1 : smoothstep(0, .36, age)) * (1 - smoothstep(.8, MOTH_ESCAPE, flight)),
+      spread: flutter && !still ? .5 + .5 * Math.cos(time * 38) : .22,
+      angle: -.48 + flight * .9,
+    };
   }
 }
 
@@ -94,38 +160,28 @@ export class BarnMoth {
 let lantern: Path2D | undefined;
 const lanternOutline = 'M469 528 Q472 526 478 531 L479 535 Q485 538 490 544 Q492 550 485 553 L485 575 Q492 579 487 582 L477 587 L474 591 L469 588 L457 582 Q451 579 457 575 L457 553 Q448 551 452 545 Q457 539 466 535 Z';
 export function barnLamp(ctx: CanvasRenderingContext2D, painted: CanvasImageSource, time: number, moth: BarnMoth, still: boolean) {
-  const hit = time - moth.lastKnock;
-  const swing = still || hit > 1.5 ? 0 : Math.sin(hit * 18) * Math.exp(-3 * hit) * .23;
-  if (Math.abs(swing) > .002) {
+  const { angle } = moth.lantern(time, still);
+  if (Math.abs(angle) > .002) {
     lantern ??= new Path2D(lanternOutline);
     ctx.save();
     ctx.clip(lantern);
     ctx.drawImage(painted, 444, 600, 37, 34, 448, 526, 45, 68);
     ctx.restore();
     ctx.save();
-    ctx.translate(472, 528);
-    ctx.rotate(swing);
-    ctx.translate(-472, -528);
+    ctx.translate(BARN_GLASS.x, BARN_HOOK_Y);
+    ctx.rotate(angle);
+    ctx.translate(-BARN_GLASS.x, -BARN_HOOK_Y);
     ctx.clip(lantern);
     ctx.drawImage(painted, 0, 0);
     ctx.restore();
   }
-  const age = (moth.flight ?? time) - moth.start, flight = moth.flight === null ? null : time - moth.flight;
-  if (age < 0 || (flight !== null && flight >= 1.18)) return;
-  const orbit = 1 - smoothstep(0, MOTH_CONTACT, age);
-  const recoil = age > MOTH_CONTACT ? Math.max(0, 1 - (age - MOTH_CONTACT) / .76) : 0;
-  const bounce = Math.sin(recoil * Math.PI);
-  const side = 488 + (still ? 0 : (41 * Math.cos(age * 6) * orbit + 12 * bounce));
-  const high = 557 + (still ? 0 : (27 * Math.sin(age * 6) * orbit - 9 * bounce));
-  const f = flight ?? 0;
+  const pose = moth.pose(time, still);
+  if (!pose) return;
   ctx.save();
-  ctx.translate(side + f * 114, high - f * 84 + (still ? 0 : Math.sin(f * 15) * 8));
-  ctx.globalAlpha *= smoothstep(0, .36, age);
-  if (f > .8) ctx.globalAlpha *= 1 - smoothstep(.8, 1.18, f);
-  const moving = flight !== null || age < MOTH_CONTACT + .76;
-  const spread = moving && !still ? .5 + .5 * Math.cos(time * 38) : .22;
-  ctx.rotate(-.48 + f * .9);
-  ctx.scale(1.03 + spread * .7, 1.13);
+  ctx.translate(pose.x, pose.y);
+  ctx.globalAlpha *= pose.alpha;
+  ctx.rotate(pose.angle);
+  ctx.scale(1.03 + pose.spread * .7, 1.13);
   ctx.fillStyle = '#453d35';
   ctx.strokeStyle = '#49382d';
   ctx.lineWidth = 1.2;

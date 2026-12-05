@@ -26,6 +26,7 @@ export interface LastWatchOptions {
 
 /** After the switch holds, in seconds: the hum rising, the carrier caught, Hugo on the microphone, the first answer after him. */
 const POWER = { humFrom: .3, humFull: 1.9, carrier: 1.1, settled: 1.9, call: 2.1, answerGap: .6, silence: 1.4 } as const;
+const TUNED_METER = .62;
 /** The hum keeps under a voice. */
 const HUM_UNDER_VOICE = .55;
 /** A cue that cannot wait still lets the line being said have its first second. */
@@ -153,7 +154,8 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     const later = +shift.input.value < dials.phase;
     freq.root.dataset.matched = String(+freq.input.value === dials.frequency);
     shift.root.dataset.matched = String(+shift.input.value === dials.phase);
-    receiver.style.setProperty('--strength', String(Math.max(.08, 1 - (Math.abs(+freq.input.value - dials.frequency) + Math.abs(+shift.input.value - dials.phase)) / 12)));
+    const error = Math.abs(+freq.input.value - dials.frequency) + Math.abs(+shift.input.value - dials.phase);
+    meter.style.setProperty('--strength', String(TUNED_METER * Math.max(.15, 1 - error / 12)));
     status.dataset.locked = String(locked());
     // The control the hand is wanted on next pulses; the switch only once the traces are one.
     const wanted = relayControl(setting(), dials);
@@ -172,7 +174,7 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     if (status.textContent !== message) status.textContent = message;
   };
   /** 0 until the switch holds; then seconds since. */
-  let on = -1, elapsed = 0;
+  let on = -1, elapsed = 0, connected = '';
   const paint = () => {
     const ctx = scope.getContext('2d');
     if (!ctx) return;
@@ -184,6 +186,17 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     for (let x = 0; x < 720; x += 30) { ctx.moveTo(x, 0); ctx.lineTo(x, 200); }
     for (let y = 0; y < 200; y += 25) { ctx.moveTo(0, y); ctx.lineTo(720, y); }
     ctx.stroke();
+    if (!still && on >= 0 && on < POWER.carrier) {
+      const sweep = smoothstep(.16, POWER.carrier, on);
+      const bright = smoothstep(.08, .28, on) * (1 - smoothstep(.8, 1, sweep));
+      const y = sweep * 200;
+      const beam = ctx.createLinearGradient(0, y - 25, 0, y + 9);
+      beam.addColorStop(0, '#78cca500');
+      beam.addColorStop(.68, `rgba(120,204,165,${.18 * bright})`);
+      beam.addColorStop(1, '#78cca500');
+      ctx.fillStyle = beam;
+      ctx.fillRect(0, y - 25, 720, 34);
+    }
     const trace = (f: number, p: number, color: string, dash: number[], wobble = 0, width = 3, glow = 6) => {
       ctx.beginPath(); ctx.strokeStyle = color; ctx.setLineDash(dash); ctx.lineWidth = width;
       for (let x = 0; x <= 720; x += 2) {
@@ -194,17 +207,21 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
       ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = glow; ctx.stroke(); ctx.restore();
       ctx.setLineDash([]);
     };
-    const since = on < 0 ? -1 : on;
-    // Once on, the set warms: the solid trace shivers, then settles on the dotted one as the carrier is caught.
-    const settling = since < 0 || still ? 0 : 1 - smoothstep(POWER.carrier, POWER.settled, since);
-    const caught = since >= POWER.carrier || (since >= 0 && still);
+    // Both traces converge as the tube warms, then the received signal settles to a steady line.
+    const caught = on >= POWER.carrier;
+    let interference = locked() ? 0 : witness.interference();
+    if (on >= 0 && !still) interference = 3.4 * smoothstep(0, .22, on) * (1 - smoothstep(.28, POWER.carrier, on));
     // The first time, the target is shown on the glass: the dotted trace breathes under a halo until the traces are one.
-    if (options.explain && since < 0 && !locked()) {
+    if (options.explain && on < 0 && !locked()) {
       const breath = still ? .5 : .5 + .5 * Math.sin(elapsed * 3.2);
       trace(dials.frequency, dials.phase, `rgba(170,230,210,${.16 + .26 * breath})`, [], 0, 13, 22);
     }
-    trace(dials.frequency, dials.phase, caught ? '#9cf0b4' : '#9ad4c2', caught ? [] : [6, 6], 0, 3, caught ? 12 : 6);
-    if (!caught) trace(+freq.input.value, +shift.input.value, '#e6aa61', [], locked() ? 3 * settling : witness.interference());
+    const afterglow = caught && !still ? 1 - smoothstep(POWER.carrier, POWER.settled, on) : 0;
+    trace(dials.frequency, dials.phase, caught ? '#9cf0b4' : '#9ad4c2', caught ? [] : [6, 6], 0, 3, caught ? 7 + 7 * afterglow : 6);
+    if (!caught) {
+      const opacity = still ? 1 : 1 - smoothstep(.72, POWER.carrier, on);
+      trace(+freq.input.value, +shift.input.value, `rgba(230,170,97,${opacity})`, [], interference);
+    }
   };
   const tags = el('div', { class: 'last-watch-legend' }, [
     el('span', { text: fr ? 'La ferme du haut' : 'The hill farm' }), el('span', { text: fr ? 'Ton poste' : 'Your set' }),
@@ -245,9 +262,10 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     audio.play('relay_switch', .9);
     audio.play('relay_power', .7);
     freq.input.disabled = shift.input.disabled = true;
-    receiver.dataset.on = 'true';
     receiver.dataset.want = 'none';
-    status.textContent = options.engage();
+    receiver.dataset.carrier = 'false';
+    connected = options.engage();
+    status.textContent = fr ? 'Accrochage de la porteuse…' : 'Acquiring carrier…';
     void audio.prepareSample('relay_hum');
     // Hugo keys the microphone once the carrier is caught; then whoever answers, one after the other; alone, a silence first.
     lines.drop();
@@ -260,7 +278,7 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
     ));
   }
 
-  let carried = false, duck = 1;
+  let duck = 1;
   return {
     statusId: status.id,
     switch: toggle.root,
@@ -277,18 +295,27 @@ export function lastWatchDesk(field: HTMLElement, caption: HTMLElement, options:
         // The call waits for the set to be on: the queue is only let through once the carrier is caught.
         const before = on;
         on += dt;
-        if (before < POWER.carrier && on >= POWER.carrier && !carried) {
-          carried = true;
+        if (before < POWER.carrier && on >= POWER.carrier) {
           audio.play('relay_carrier', .75);
           meter.dataset.caught = 'true';
+          receiver.dataset.carrier = 'true';
+          meter.style.setProperty('--strength', '1');
+          status.textContent = connected;
+          dirty = true;
+        } else if (!still && on < POWER.carrier) {
+          const power = smoothstep(.22, POWER.carrier, on);
+          meter.style.setProperty('--strength', String(TUNED_METER + (1 - TUNED_METER) * power));
         }
         duck += ((audio.speaking ? HUM_UNDER_VOICE : 1) - duck) * Math.min(1, dt / .35);
         audio.hum('relay_hum', smoothstep(POWER.humFrom, POWER.humFull, on) * duck);
-        dirty = dirty || on < POWER.settled + .1 || !still;
+        dirty = dirty || (!still && before < POWER.settled);
         if (on >= POWER.call) lines.tick();
       } else {
         lines.tick();
-        if (options.explain && !locked() && !still) dirty = true;
+        if (!still) {
+          receiver.style.setProperty('--relay-guide', String(.5 - .5 * Math.cos(elapsed * 2 * Math.PI / 1.3)));
+          if (options.explain && !locked()) dirty = true;
+        }
       }
       if (dirty) paint();
     },

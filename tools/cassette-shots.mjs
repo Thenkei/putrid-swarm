@@ -27,44 +27,54 @@ try {
   });
   await page.waitForFunction(() => window.__app.scene.sim);
   const tapeDrift = await page.evaluate(async () => {
+    const { TAPE } = await import('/src/core/cassette.ts');
     const { project } = await import('/src/render/projection.ts');
-    const app = window.__app, scene = app.scene, sector = scene.cam;
-    const thumbnail = scene.minis.get(sector), points = [];
-    const cameraView = scene.viewFor, record = scene.recorder.record;
-    let main, mini;
+    const app = window.__app, scene = app.scene, originalSector = scene.cam;
+    window.tapeNightScene = scene;
+    const canvas = document.createElement('canvas');
+    canvas.width = TAPE.width; canvas.height = TAPE.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const paint = scene.drawLiveCamera, record = scene.recorder.record;
+    const exposures = new Map();
     try {
-      scene.viewFor = function (id, rect, zoom) {
-        const view = cameraView.call(this, id, rect, zoom);
-        if (id === sector) {
-          if (rect.x > 0) main = view;
-          else mini = view;
-        }
-        return view;
+      scene.drawLiveCamera = function (dest, id, view, frame) {
+        paint.call(this, dest, id, view, frame);
+        if (dest !== ctx) return;
+        const frames = exposures.get(id) ?? [];
+        frames.push({ time: frame.time, mark: project(view, view.cx - 4, view.cy - 4), pixels: ctx.getImageData(0, 0, canvas.width, canvas.height).data });
+        exposures.set(id, frames);
       };
       scene.recorder.record = (_time, _highlight, _sector, _away, copy) => {
-        copy(sector, { drawImage(source, ...args) {
-          const view = source === thumbnail ? mini : main;
-          const scale = source === thumbnail ? thumbnail.width / mini.w : app.pixelRatio;
-          const mark = project(view, view.cx - 4, view.cy - 4);
-          const [sx, sy, sw, sh, dx, dy, dw, dh] = args.length === 8 ? args : [0, 0, source.width, source.height, ...args];
-          points.push({ x: dx + (mark.x * scale - sx) * dw / sw, y: dy + (mark.y * scale - sy) * dh / sh });
-        } }, 0, 0);
+        for (const id of scene.minis.keys()) copy(id, ctx, 0, 0);
       };
       scene.render(app.canvas.getContext('2d'));
-      scene.switchCam(sector === 'grange' ? 'portail' : 'grange');
+      scene.switchCam(originalSector === 'grange' ? 'portail' : 'grange');
       scene.render(app.canvas.getContext('2d'));
-      return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      return [...exposures].map(([sector, [before, after]]) => {
+        let changed = 0;
+        for (let i = 0; i < before.pixels.length; i++) changed += Number(Math.abs(before.pixels[i] - after.pixels[i]) > 1);
+        return { sector, changed, sameTime: before.time === after.time,
+          drift: Math.hypot(before.mark.x - after.mark.x, before.mark.y - after.mark.y) };
+      });
     } finally {
       scene.recorder.record = record;
-      scene.viewFor = cameraView;
-      scene.switchCam(sector);
+      scene.drawLiveCamera = paint;
+      scene.switchCam(originalSector);
     }
   });
-  assert.ok(tapeDrift < .01, `A fixed yard landmark moved ${tapeDrift}px on tape after switching monitors`);
+  assert.equal(tapeDrift.length, 4);
+  // Allow a few channel-rounding differences at antialiased edges in the browser rasterizer.
+  for (const feed of tapeDrift) assert.ok(feed.drift < .01 && feed.changed < 36 && feed.sameTime, JSON.stringify(feed));
   await page.keyboard.press('Digit4');
   await page.keyboard.press('F4');
   const launchTape = page.locator('.tape-launch');
   await launchTape.waitFor({ timeout: 120000 });
+  const daybreak = await page.evaluate(async () => {
+    const { SUNRISE_SECONDS } = await import('/src/render/sunrise.ts');
+    return { outgoing: window.tapeNightScene.sunriseAge, incoming: window.__app.scene.garden.dawnAge, duration: SUNRISE_SECONDS };
+  });
+  assert.ok(daybreak.outgoing >= daybreak.duration);
+  assert.equal(daybreak.incoming, daybreak.outgoing, 'the report started the garden on a different daybreak frame');
   await launchTape.click();
   await page.screenshot({ path: join(out, '01-birthday.png') });
   await page.waitForFunction(() => Number(document.querySelector('.vcr-deck input').value) > 2);

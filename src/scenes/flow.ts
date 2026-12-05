@@ -36,8 +36,9 @@ export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
 export const goNightfall = (app: App): void => app.go(() => new NightfallScene(app));
 export const goNight = (app: App): void => app.go(() => new NightScene(app));
-export const goMorning = (app: App): void => app.go(() => new MorningScene(app));
-export const goEnd = (app: App, options: EndOptions = {}): void => app.go(() => new EndScene(app, options));
+export const goMorning = (app: App, dawnAge?: number): void => app.go(() => new MorningScene(app, dawnAge));
+export const goEnd = (app: App, options: EndOptions = {}): void =>
+  app.go(() => new EndScene(app, options), options.swarmTime === undefined ? 'fade' : 'cut');
 export const goOrchard = (app: App): void => app.go(() => new OrchardScene(app));
 
 /** The played chapters: the scene each one is, and the picture a run it ended is remembered by. */

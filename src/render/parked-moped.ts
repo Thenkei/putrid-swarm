@@ -5,7 +5,7 @@ import { VISIBLE_DOORS } from '../house-layout';
 import { outsideSillDepth } from './house';
 import { sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
-import { drawFallbackFrame, drawPaintedMoped, mopedMount } from './moped';
+import { drawFallbackFrame, drawMopedHeadlamp, drawMopedLens, drawPaintedMoped, mopedMount } from './moped';
 import { depthOf, project, type View } from './projection';
 
 export interface ParkedMoped {
@@ -30,7 +30,7 @@ function track(view: View, sector: SectorId) {
   const [start, end] = mopedPath(sector);
   const from = project(view, start.x, start.y);
   const to = project(view, end.x, end.y);
-  return { start, from, to, angle: Math.atan2(to.y - from.y, to.x - from.x) };
+  return { from, to, angle: Math.atan2(to.y - from.y, to.x - from.x), heading: Math.atan2(end.y - start.y, end.x - start.x) };
 }
 
 /** A single tyre's chevrons between the actual starting point and the hedge. */
@@ -65,20 +65,21 @@ export function drawMopedTracks(ctx: CanvasRenderingContext2D, view: View, moped
 }
 
 export function parkedMopedDrawable(ctx: CanvasRenderingContext2D, view: View, moped: ParkedMoped) {
-  const { angle } = track(view, moped.sector);
+  const { angle, heading } = track(view, moped.sector);
   const start = mopedParkingSpot(moped.sector);
   const from = project(view, start.x, start.y);
   const depth = depthOf(view.rot, start.x, start.y);
   const painted = !!sprite('epic_moped_art');
   const mount = mopedMount(angle, painted);
-  let beamAngle = angle;
+  let beamHeading = heading;
   if (moped.previous && moped.aimAge < .48 && !calmMotion()) {
-    const before = track(view, moped.previous).angle;
-    const turn = Math.atan2(Math.sin(angle - before), Math.cos(angle - before));
-    beamAngle = before + turn * smoothstep(0, .48, moped.aimAge);
+    const before = track(view, moped.previous).heading;
+    const turn = Math.atan2(Math.sin(heading - before), Math.cos(heading - before));
+    beamHeading = before + turn * smoothstep(0, .48, moped.aimAge);
   }
   return {
     depth: VISIBLE_DOORS[view.rot].includes(moped.sector) ? outsideSillDepth(view.rot, depth) : depth,
+    drawGround: () => drawMopedHeadlamp(ctx, view, start.x, start.y, beamHeading, .84),
     draw: () => {
       ctx.save();
       ctx.translate(from.x, from.y);
@@ -87,21 +88,9 @@ export function parkedMopedDrawable(ctx: CanvasRenderingContext2D, view: View, m
       ctx.beginPath();
       ctx.ellipse(0, 0, 27, 6.5, angle, 0, Math.PI * 2);
       ctx.fill();
-      ctx.save();
-      const lampX = painted ? 21 : 11, lampY = painted ? -24 : -13;
-      ctx.translate(mount[0] * lampX + mount[4], mount[1] * lampX + lampY + mount[5]);
-      ctx.rotate(beamAngle);
-      const light = ctx.createLinearGradient(0, 0, 110, 0);
-      light.addColorStop(0, '#fff1bcb8');
-      light.addColorStop(.4, '#ffd66a5c');
-      light.addColorStop(1, '#f9ce6800');
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.moveTo(0, -1.5); ctx.lineTo(110, -11); ctx.lineTo(110, 16); ctx.lineTo(0, 1.5);
-      ctx.fill();
-      ctx.restore();
       ctx.transform(...mount);
       if (!drawPaintedMoped(ctx)) drawFallbackFrame(ctx, 0);
+      drawMopedLens(ctx, painted);
       ctx.restore();
     },
   };

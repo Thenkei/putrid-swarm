@@ -30,6 +30,18 @@
   max-width: none;
   object-fit: fill;
 }
+.camper-pocket-window::after {
+  content: '';
+  position: absolute;
+  left: var(--zip-left,72%);
+  top: 46%;
+  width: 10%;
+  height: 7%;
+  background: radial-gradient(ellipse, #ffe2a6, transparent 70%);
+  opacity: var(--zip-glint,0);
+  pointer-events: none;
+}
+.camper-pocket[data-pose=open] .camper-pocket-window { --zip-left: 46%; }
 .camper-pocket figcaption {
   margin-top: 8px;
   padding-inline: 3px;

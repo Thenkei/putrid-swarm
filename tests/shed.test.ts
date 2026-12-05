@@ -218,9 +218,11 @@ describe('the shed: getting close', () => {
   });
 
   it('misses whoever steps back, and what was in hand goes flying', () => {
-    const player = new Player().walkIn().fetch('bowl').walkTo('post').crouch().hold(SHED.lungeSeconds * 0.6).press('down');
+    const player = new Player().walkIn().fetch('bowl').walkTo('post').crouch().hold(SHED.lungeSeconds * 0.6);
+    const dodgeAt = player.shed.clock;
+    player.press('down');
     expect(player.shed).toMatchObject({ beat: 'play', close: false, near: 0, holding: null, water: 0 });
-    expect(player.cues).toContainEqual({ type: 'dodged', dropped: 'bowl' });
+    expect(player.cues).toContainEqual({ type: 'dodged', dropped: 'bowl', at: dodgeAt });
   });
 
   it('calms down for someone who sits still out of reach, but not as far as coming back', () => {

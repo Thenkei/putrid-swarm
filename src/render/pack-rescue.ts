@@ -56,7 +56,8 @@ export function drawPackRescue(ctx: CanvasRenderingContext2D, elapsed: number, w
     ctx.save(); ctx.translate(x, y);
     lightPool(ctx, 0, 0, 18, 4, '#16191888');
     ctx.rotate(.72 * stumble);
-    patrolCel(ctx, 0, 0, walker.height, t < 1.1 + i * .12 ? 1 : -1, still ? i : t * (flight > 0 ? 1.8 : 1) + i);
+    const stride = still || flight === 0 ? null : Math.hypot((walker.x + 85) * flight, y - walker.y);
+    patrolCel(ctx, 0, 0, walker.height, t < 1.1 + i * .12 ? 1 : -1, stride);
     ctx.restore();
   }
   if (t < PACK_GONE_AT) {

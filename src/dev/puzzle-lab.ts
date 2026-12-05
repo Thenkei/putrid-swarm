@@ -63,7 +63,7 @@ function open(location: LocationId, index: number): void {
     () => { say(getLang() === 'fr' ? 'Réussi' : 'Solved', true); close(); },
     close,
     () => {},
-    message => current.showFailure(message, () => open(location, index)),
+    (message, present = show => show()) => present(() => current.showFailure(message, () => open(location, index))),
     undefined, { mowerPresent: level === 0, takeBox: () => { say(s.scavenge.benchLeave, true); close(); } },
   );
   panel = current;

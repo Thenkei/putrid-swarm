@@ -5,7 +5,7 @@ import { drawMobStride } from '../render/infected';
 import { calmMotion } from '../render/lighting';
 import { CASE_LIFETIME, drawVhsCasesAndSmoke, drawVhsMuzzle, drawVhsRoadLight, type VhsShot } from '../render/vhs-gunfire';
 import { VhsImpacts } from '../render/vhs-impacts';
-import { drawVhsStreet, streetName, vhsStreet } from '../render/vhs-street';
+import { drawVhsRaster, drawVhsStreet, streetName, VHS_DURATION as DURATION, vhsStreet } from '../render/vhs-street';
 import { drawVhsRoadProp } from '../render/vhs-road-props';
 import { line as L } from '../engine/i18n';
 import { heroArt } from './common';
@@ -14,7 +14,6 @@ import './vhs-arcade.css';
 type Target = { lane: number; depth: number; speed: number; kind: 'runner' | 'brute' | 'cart' | 'mail'; hp: number; struck: number };
 type Impact = { x: number; y: number; at: number; points: number; armor: boolean };
 const PATTERN = [0, -1, 1, 0, 1, -1, 0, -1, 1, -1, 0, 1] as const;
-const DURATION = 28;
 const W = 960, H = 412;
 const perspective = (depth: number) => .11 + .89 * depth * (.40 + .60 * depth);
 const targetHeight = (depth: number) => 138 * perspective(depth);
@@ -61,7 +60,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   let fireAt = 0, lastShot = -Infinity, round = 0, hitTime = 0, score = 0, combo = 0, misses = 0;
   let keyFire = false, pointerFire = false, auto = false, done = false;
   let tapped = false;
-  let stride = 0;
+  let stride = 0, weight = 0;
   let frame = vhsStreet(0, 0, calmMotion());
   const foot = (depth: number) => frame.street.skyline + (H - 24 - frame.street.skyline) * perspective(depth);
   const across = (track: number, depth: number) => frame.center + (W / 2 + track * 243 - frame.center) * perspective(depth);
@@ -104,13 +103,14 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     pointerFire = tapped = true;
   }, opts);
   canvas.addEventListener('pointermove', (e) => { if (pointerFire && e.isPrimary) steer(e); }, opts);
+  canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) pointerFire = false; }, opts);
   canvas.addEventListener('pointercancel', () => { pointerFire = tapped = false; }, opts);
   canvas.addEventListener('lostpointercapture', () => { pointerFire = false; }, opts);
   canvas.focus();
 
   function spawn() {
     // A staggered file rewards a held burst. Its wing gives the player somewhere to sweep.
-    const camera = Math.floor(elapsed / 7);
+    const camera = frame.camera;
     const kind = serial % 8 === 6 ? 'mail' : serial % 4 === 3 ? 'cart' : serial % 5 === 4 ? 'brute' : 'runner';
     const lead = PATTERN[serial % PATTERN.length]!;
     const wing = lead === 0 ? (serial % 2 ? 1 : -1) : 0;
@@ -128,12 +128,15 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     if (done) return;
     elapsed += dt;
     if (elapsed >= DURATION) { end(); return; }
-    if (elapsed >= nextSpawn) spawn();
+    const direction = Math.sign(lane - position);
     const distance = Math.min(Math.abs(lane - position), dt * 5);
-    position += Math.sign(lane - position) * distance;
+    position += direction * distance;
     stride += distance;
+    const drive = distance > 0 ? direction : 0;
+    weight += (drive - weight) * (1 - Math.exp(-13 * dt));
     const lastCamera = frame.camera;
     frame = vhsStreet(elapsed, position, calmMotion());
+    if (elapsed >= nextSpawn) spawn();
     if (frame.camera !== lastCamera) {
       audio.play('camera', .28);
       // A hard edit cuts away from marks on the previous street.
@@ -210,19 +213,21 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     const pose = moving && !still ? (Math.floor(stride * 3) % 2 ? 2 : 1) : age < ROUND_INTERVAL + .06 ? 3 : 0;
     const row = armless ? 1 : 0;
     const kick = still ? 0 : Math.max(0, 1 - age / .085);
-    const height = HERO_HEIGHT - 2.6 * kick;
+    const swing = still ? 0 : Math.abs(weight);
+    const stepLift = swing * 3.8 * Math.sin(stride * 3 * Math.PI) ** 2;
+    const height = HERO_HEIGHT + stepLift - 2.6 * kick;
     const left = across(position, 1) - HERO_WIDTH * .51 - 21 * (1 - Math.abs(position));
     const top = H - 5 - height * .965;
     // Anchor the shear at the soles. Belt, receiver and flash move with the shoulder.
     const desired = facings[Math.round(position) + 1]!;
     const facing = desired.art ? desired : facings[0]!;
-    const lean = .026 * Math.cos(facing.angle) * kick;
+    const lean = (still ? 0 : -.052 * weight) + .026 * Math.cos(facing.angle) * kick;
     const [mx, my, px, py] = facing.mounts[pose]!;
     const muzzleX = left + HERO_WIDTH * mx + (my - .965) * height * lean;
     const muzzleY = top + height * my;
     const portX = left + HERO_WIDTH * px + (py - .965) * height * lean;
     const portY = top + height * py;
-    return { row, pose, moving, left, top, height, lean, muzzleX, muzzleY, portX, portY, facing };
+    return { row, pose, swing, left, top, height, lean, muzzleX, muzzleY, portX, portY, facing };
   }
 
   function draw() {
@@ -230,7 +235,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     ctx.clearRect(0, 0, W, H);
     const camera = frame.camera;
     drawVhsStreet(ctx, frame, elapsed, still);
-    const { row, pose, moving, left, top, height, lean, muzzleX, muzzleY, facing } = heroPose(still);
+    const { row, pose, swing, left, top, height, lean, muzzleX, muzzleY, facing } = heroPose(still);
     if (!still) drawVhsRoadLight(ctx, muzzleX, H - 28, elapsed - lastShot);
     for (const t of [...targets].sort((a, b) => a.depth - b.depth)) {
       const x = across(t.lane, t.depth), y = foot(t.depth), size = targetHeight(t.depth);
@@ -292,7 +297,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     debris.draw(ctx);
     ctx.fillStyle = '#16142088';
     ctx.beginPath();
-    ctx.ellipse(left + HERO_WIDTH * .49, H - 6, moving ? 27 : 36, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(left + HERO_WIDTH * .49, H - 6, 36 - 9 * swing, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.transform(1, 0, lean, 1, left - lean * height * .965, top);
@@ -330,6 +335,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       ctx.lineWidth = 8;
       ctx.strokeRect(4, 4, W - 8, H - 8);
     }
+    drawVhsRaster(ctx, frame, still);
     ctx.textAlign = 'left';
     ctx.font = 'bold 15px monospace';
     ctx.fillStyle = '#16131dda';

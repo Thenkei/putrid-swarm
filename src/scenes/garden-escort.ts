@@ -2,7 +2,6 @@ import { GardenEscort } from '../core/garden-escort';
 import { el } from '../engine/dom';
 import { audio } from '../engine/audio';
 import { drawGarden } from '../render/garden-feed';
-import { gardenAftermath } from '../render/garden-scenery';
 import { line as L } from '../engine/i18n';
 
 const gardenNames = () => [
@@ -12,7 +11,7 @@ const gardenNames = () => [
 ];
 
 /** The caller owns the simulation clock, so pausing or leaving night also stops the patrol. */
-export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLButtonElement, lamp: boolean, seed: number, shelter: (id: 'hedge' | 'laundry' | 'greenhouse') => void, finish: (home: boolean) => void) {
+export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLButtonElement, lamp: boolean, seed: number, shelter: (id: 'hedge' | 'laundry' | 'greenhouse') => void, finish: (home: boolean, canvas: HTMLCanvasElement) => void) {
   const game = new GardenEscort(lamp, seed);
   const names = gardenNames();
   const canvas = el('canvas', { class: 'garden-feed' });
@@ -37,7 +36,7 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
     const situation = game.watched ? L('Ils écoutent le sentier', 'They are listening to the path')
       : game.hidden ? L('À couvert', 'In cover')
       : game.closingIn ? L('Ils se rapprochent', 'They are closing in') : L('Passage libre', 'Path clear');
-    const alert = Math.round(game.alert / .93 * 10) * 10;
+    const alert = Math.round(game.noiseLevel * 10) * 10;
     // Announce changes in exposure, not every point accumulated by the noise meter.
     const report = names[game.garden] + ' · ' + situation + (feedbackFor > 0 ? ' · ' + feedback : '');
     if (report !== voice.textContent) voice.textContent = report;
@@ -56,9 +55,7 @@ export function escortFeed(field: HTMLElement, note: HTMLElement, signal: HTMLBu
       feedbackFor -= tick;
       const event = game.step(tick);
       if (event === 'home' || event === 'fled') {
-        finish(event === 'home');
-        field.replaceChildren(canvas);
-        gardenAftermath(canvas, event === 'home');
+        finish(event === 'home', canvas);
         return;
       }
       if (event === 'caught') {

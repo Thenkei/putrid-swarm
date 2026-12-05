@@ -1,5 +1,5 @@
 import { sprite, type Sprite } from '../engine/assets';
-import { patrolCel } from './epic-night-light';
+import { lightPool, patrolCel } from './epic-night-light';
 import { applyCctv } from './lighting';
 import { smoothstep } from './noise';
 import type { View } from './projection';
@@ -39,28 +39,27 @@ function plantedSignal(raised: Sprite, watch: Sprite) {
 }
 
 function groundShadow(ctx: CanvasRenderingContext2D, x: number, y: number, height: number) {
-  ctx.fillStyle = 'rgba(8, 12, 16, .43)';
-  ctx.beginPath();
-  ctx.ellipse(x, y - 2, height * .21, height * .032, -.06, 0, 2 * Math.PI);
-  ctx.fill();
+  lightPool(ctx, x, y, height * .23, height * .045, 'rgba(5, 9, 14, .72)');
 }
 
 function follower(ctx: CanvasRenderingContext2D, rank: number, elapsed: number, calm: boolean) {
   const f = FILE[rank]!;
   const t = calm ? (elapsed < f.stops ? 0 : f.stops) : elapsed;
+  const starts = f.hears + .18;
   // Before their turn each wanders past the order for another pace. Then the feet stop,
   // the shoulders turn and only then does the walker cross to its place behind the shield.
-  const approach = smoothstep(f.hears + .18, f.stops, t);
+  const approach = smoothstep(starts, f.stops, t);
   const wander = calm ? 0 : (Math.min(t, f.hears) - f.hears) * 11 * f.facing;
   const x = f.x + wander + (f.toX - f.x) * approach;
   const y = f.y + (f.toY - f.y) * approach;
   const crossing = Math.sign(f.toX - f.x);
-  const face = t < f.hears ? f.facing : approach < .94 ? crossing : 1;
-  const distance = Math.abs(f.toX - f.x) * approach;
-  const stride = calm ? 0 : rank * .18 + Math.min(t, f.hears) * .52 + distance / (f.h * .57);
+  const face = t < f.hears ? f.facing : t < f.stops ? crossing : 1;
+  let distance: number | null = null;
+  if (!calm && t < f.hears) distance = t * 11 + rank * f.h * .24;
+  if (!calm && t >= starts && t < f.stops) distance = Math.hypot(x - f.x, y - f.y);
   const height = f.h + (y - f.y) * .48;
   groundShadow(ctx, x, y, height);
-  patrolCel(ctx, x, y, height, face, stride);
+  patrolCel(ctx, x, y, height, face, distance);
 }
 
 /** A real-time gate-camera insert. The simulation owns its own actors and remains held. */
@@ -92,13 +91,23 @@ export function chiefEntranceShot() {
     ctx.translate(-centreX, -centreY);
     // The part of the lane below the rear-view mirror and above the dashboard.
     ctx.drawImage(road.img, road.w * .17, road.h * .17, road.w * .66, road.h * .55, 0, 0, W, H);
+    // The distant haze stays anchored to the bend during the pullback. A lower sheet
+    // drifts across the followers' boots and stays behind the Chief and his shield.
+    const drift = calm ? 0 : t;
+    lightPool(ctx, 445 + drift * 3, 227, 247, 105, 'rgba(127, 163, 183, .28)');
     for (let rank = FILE.length - 1; rank >= 0; rank--) follower(ctx, rank, action, calm);
+    lightPool(ctx, 434 + drift * 12, 306, 242, 50, 'rgba(149, 181, 194, .19)');
+    lightPool(ctx, 564 + drift * 8, 328, 144, 32, 'rgba(164, 184, 187, .12)');
 
     const pose = action < 1.12 ? watch : action < CHIEF_ENTRANCE.signal ? reach : raised;
     // Register the shoulder and shield through the painted poses. The hand rises in the same piece of sky.
     const x = pose === reach ? 518 : 560;
     const y = pose === raised ? 126 : 134;
-    groundShadow(ctx, 634, 390, 258);
+    groundShadow(ctx, 650, 388, 310);
+    if (pose === raised) {
+      groundShadow(ctx, 585, 380, 110);
+      groundShadow(ctx, 722, 388, 138);
+    }
     ctx.drawImage(pose === raised ? planted : pose.img, x, y);
     ctx.fillStyle = 'rgba(24, 42, 60, .15)';
     ctx.fillRect(0, 0, W, H);

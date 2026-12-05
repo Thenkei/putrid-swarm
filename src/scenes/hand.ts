@@ -10,6 +10,8 @@ import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
+import { calmMotion } from '../render/lighting';
+import { smoothstep } from '../render/noise';
 
 export { cameraAwaitingHand } from '../core/night';
 // Whether the one-handed desk has been explained is kept per run, in the save (core/orchard.ts), not per browser.
@@ -52,18 +54,7 @@ export function trapsAwaitingHand(view: HandView | null, sim: NightSim): Set<num
   return ids;
 }
 
-/** Where the hand is drawn along the gauge: 0 over the traps, 1 over the cameras, ½ when it is free for either. */
-function position(view: HandView): number {
-  const side = (row: HandRow): number => (row === 'traps' ? 0 : 1);
-  const head = view.queue[0];
-  if (view.row === null) return 0.5;
-  const from = side(view.row);
-  if (head) {
-    const to = side(head.kind === 'look' ? 'cameras' : 'traps');
-    return from + (to - from) * view.ready;
-  }
-  return view.ready >= 1 ? 0.5 : from;
-}
+const side = (row: HandRow): number => row === 'traps' ? 0 : 1;
 
 /** The gauge on the trap bar. Kept as one element so the bar can be rebuilt around it. */
 export class HandGauge {
@@ -74,6 +65,9 @@ export class HandGauge {
   private readonly meter: HTMLElement;
   private readonly queue: HTMLElement;
   private signature = '';
+  private position = .5;
+  private reach: { origin: HandRow; target: HandRow; from: number; ready: number } | null = null;
+  private refusedAt = -Infinity;
 
   constructor() {
     const s = S().night.hand;
@@ -93,13 +87,37 @@ export class HandGauge {
   }
 
   sync(view: HandView, sim: NightSim): void {
-    const waiting = view.queue.length > 0;
+    const head = view.queue[0];
+    const target: HandRow | null = head ? (head.kind === 'look' ? 'cameras' : 'traps') : null;
     const free = view.row === null || view.ready >= 1;
-    this.root.classList.toggle('wait', waiting);
+    this.root.classList.toggle('wait', !!head);
+    this.root.classList.toggle('full', sim.time - this.refusedAt < .26);
     this.traps.classList.toggle('on', free || view.row === 'traps');
     this.cameras.classList.toggle('on', free || view.row === 'cameras');
-    // From the middle of one pad to the middle of the other.
-    this.glyph.style.left = `${25 + position(view) * 50}%`;
+    this.traps.classList.toggle('next', target === 'traps');
+    this.cameras.classList.toggle('next', target === 'cameras');
+    const still = calmMotion();
+    const resting = view.row ? side(view.row) : .5;
+    let lift = 0;
+    let tilt = 0;
+    if (view.row && target) {
+      if (this.reach?.origin !== view.row || this.reach.target !== target || view.ready < this.reach.ready) {
+        const from = this.reach?.target === view.row ? side(view.row) : this.position;
+        this.reach = { origin: view.row, target, from, ready: view.ready };
+      }
+      const { from, ready } = this.reach;
+      const travel = ready < 1 ? smoothstep(ready, 1, view.ready) : 1;
+      this.position = from + (side(target) - from) * travel;
+      lift = Math.sin(Math.PI * travel);
+      tilt = (target === 'cameras' ? 1 : -1) * lift;
+    } else {
+      this.reach = null;
+      this.position = resting + (.5 - resting) * smoothstep(.64, 1, view.ready);
+    }
+    const shown = still ? (free ? .5 : resting) : this.position;
+    this.glyph.style.left = `${25 + shown * 50}%`;
+    this.glyph.style.setProperty('--hand-lift', `${still ? 0 : -Math.round(lift * 9)}px`);
+    this.glyph.style.setProperty('--hand-tilt', `${still ? 0 : Math.round(tilt * 12)}deg`);
     this.meter.style.width = `${(free ? 1 : view.ready) * 100}%`;
     let camera = sim.camera;
     const keys = view.queue.map(press => {
@@ -114,8 +132,8 @@ export class HandGauge {
   }
 
   /** Too much was already waiting: the gauge says it, briefly. */
-  refuse(): void {
+  refuse(time: number): void {
+    this.refusedAt = time;
     this.root.classList.add('full');
-    window.setTimeout(() => this.root.classList.remove('full'), 260);
   }
 }

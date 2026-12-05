@@ -39,7 +39,7 @@ import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
-import { heroArt, costLine, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
+import { heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { EncounterPanel, memoryLine, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
@@ -68,6 +68,7 @@ export class LocationScene implements Scene {
   private overlay!: HTMLElement;
   private panel!: EncounterPanel;
   private puzzle: ScavengePanel | null = null;
+  private find: ReturnType<typeof epicFind> = null;
   private mechanicVisit: MechanicVisit | null = null;
   /** Gérard was at his bench the last time this visit looked. */
   private mechanicIn = false;
@@ -78,6 +79,7 @@ export class LocationScene implements Scene {
   private readonly roomLife: ShopLife;
   private readouts!: HTMLElement;
   private readonly gauge = el('span', { class: 'street-noise' });
+  private readonly lootAnnouncement = el('span', { class: 'location-live' });
   private searchDust: { readonly x: number; readonly y: number; age: number } | null = null;
   /** Whether this visit's searching is over, and why. */
   private get stop(): SearchStop | null {
@@ -129,12 +131,17 @@ export class LocationScene implements Scene {
     audio.setMusic('day');
     this.hud = el('div');
     this.overlay = el('div');
-    this.app.ui.append(this.hud, this.overlay);
-    this.panel = new EncounterPanel(this.app, this.overlay, {
+    this.lootAnnouncement.setAttribute('role', 'status');
+    this.app.ui.append(this.hud, this.overlay, this.lootAnnouncement);
+    const returnToRoom = () => {
+      this.refresh();
+      this.focusSearch();
+    };
+    this.panel = new EncounterPanel(this.app, this.overlay, this.hud, {
       changed: () => this.refresh(),
-      closed: () => this.refresh(),
+      closed: returnToRoom,
       // Before anything is engaged, the rest of the place can be searched first.
-      later: () => this.refresh(),
+      later: returnToRoom,
     });
     this.mechanicIn = this.id === 'garage' && mechanicAtBench(this.state);
     this.refresh();
@@ -149,6 +156,10 @@ export class LocationScene implements Scene {
     else settle();
   }
 
+  private focusSearch(): void {
+    this.hud.querySelector<HTMLButtonElement>('.spot:not(.done,.blocked,.claimed):enabled, .loc-leave button')?.focus({ preventScroll: true });
+  }
+
   /** Three people crossed on the grocery's doorstep, once: a card, no word from them, no daylight lost. */
   private showFamily(then: () => void): void {
     this.app.state = markEpic(this.state, 'familySeen', this.state.day);
@@ -156,30 +167,37 @@ export class LocationScene implements Scene {
     const portrait = el('img', { class: 'portrait' });
     const url = assetUrl('por_family');
     if (url) portrait.src = url;
-    const modal = el('div', { class: 'modal' }, [
-      el('div', { class: 'card dialogue' }, [
-        portrait,
-        el('div', { class: 'body' }, [
-          el('h2', { text: line('Devant l’épicerie', 'Outside the grocery') }),
-          el('p', { text: line('Un couple sort de l’épicerie, un petit entre eux. Lui porte un cageot de conserves, elle un filet de pommes de terre. Le petit a une mèche claire sur le front.',
-            'A couple comes out of the grocery, a little boy between them. He carries a crate of tins, she a net of potatoes. The boy has a pale lock on his forehead.') }),
-          el('p', { class: 'note', text: line('Ils vous saluent du menton, sans un mot, et repartent à vélo, le petit au milieu.',
-            'They nod to you without a word and ride off on their bicycles, the boy in the middle.') }),
-          el('div', { class: 'actions' }, [
-            el('button', {
-              class: 'btn btn-primary',
-              text: 'OK',
-              onClick: () => {
-                audio.play('click');
-                modal.remove();
-                then();
-              },
-            }),
-          ]),
-        ]),
+    portrait.alt = '';
+    const title = line('Devant l’épicerie', 'Outside the grocery');
+    const close = el('button', { class: 'btn btn-primary', text: 'OK', onClick: () => {
+      audio.play('click');
+      modal.remove();
+      this.hud.inert = false;
+      then();
+      if (!this.hud.inert) this.focusSearch();
+    } });
+    const card = el('div', { class: 'card dialogue', data: { motion: 'enter' } }, [
+      portrait,
+      el('div', { class: 'body' }, [
+        el('h2', { text: title }),
+        el('p', { text: line('Un couple sort de l’épicerie, un petit entre eux. Lui porte un cageot de conserves, elle un filet de pommes de terre. Le petit a une mèche claire sur le front.',
+          'A couple comes out of the grocery, a little boy between them. He carries a crate of tins, she a net of potatoes. The boy has a pale lock on his forehead.') }),
+        el('p', { class: 'note', text: line('Ils vous saluent du menton, sans un mot, et repartent à vélo, le petit au milieu.',
+          'They nod to you without a word and ride off on their bicycles, the boy in the middle.') }),
+        el('div', { class: 'actions' }, [close]),
       ]),
     ]);
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    card.setAttribute('aria-label', title);
+    card.addEventListener('keydown', event => {
+      if (event.code === 'Tab' || event.code === 'Escape') event.preventDefault();
+      if (event.code === 'Escape') close.click();
+    });
+    const modal = el('div', { class: 'modal' }, [card]);
+    this.hud.inert = true;
     this.overlay.append(modal);
+    close.focus();
   }
 
   private async reactToLooting(notice: number): Promise<void> {
@@ -213,6 +231,7 @@ export class LocationScene implements Scene {
   }
 
   private refresh(): void {
+    this.find?.close();
     this.noticeTowTruck();
     const s = S();
     const state = this.state;
@@ -282,8 +301,8 @@ export class LocationScene implements Scene {
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
-            if (this.concealing) this.hideStash(index);
-            else if (receipt) this.showSpringReceipt();
+            if (this.concealing) this.hideStash(index, p);
+            else if (receipt) this.showSpringReceipt(p);
             else this.search(index, p);
           },
         },
@@ -361,11 +380,12 @@ export class LocationScene implements Scene {
         rack: () => openRack(this.app, () => this.refresh(), () => { reopen('rack')(); this.checkEscort(); }),
       }, location.plate, veil));
     }
-    const curiosity = !this.concealing && (epicFind(this.app, !!this.stop, ctx => this.render(ctx)) ?? (!this.stop && epicObject(this.app, () => this.refresh())));
+    this.find = this.concealing ? null : epicFind(this.app, !!this.stop, (ctx, age) => this.render(ctx, age));
+    const curiosity = !this.concealing && (this.find?.spot ?? (!this.stop && epicObject(this.app, () => this.refresh())));
     if (curiosity) this.hud.append(curiosity);
   }
 
-  private showSpringReceipt(): void {
+  private showSpringReceipt(at: { x: number; y: number }): void {
     this.showStashNote(HARDWARE_SPRING_BIN, S().springReceipt, SPRING_RECEIPT_OFFER, () => {
       const state = this.state;
       const next = takeSpringReceipt(state);
@@ -373,6 +393,7 @@ export class LocationScene implements Scene {
       this.app.state = next;
       this.app.save();
       this.refresh();
+      this.roomLife.disturbed(at);
       audio.play('loot');
     });
   }
@@ -384,7 +405,7 @@ export class LocationScene implements Scene {
     this.hud.querySelector<HTMLButtonElement>(this.concealing ? '.cover-target' : '.conceal-button')?.focus();
   }
 
-  private hideStash(index: number): void {
+  private hideStash(index: number, at: { x: number; y: number }): void {
     this.concealing = false;
     const state = this.state;
     const next = concealSpot(state, index);
@@ -392,6 +413,7 @@ export class LocationScene implements Scene {
       this.app.state = next;
       this.app.save();
       audio.play('rummage');
+      this.roomLife.disturbed(at);
     }
     this.refresh();
     this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus();
@@ -565,7 +587,7 @@ export class LocationScene implements Scene {
     if (hasViceLeftovers(this.state, this.id, index)) {
       this.showStashNote(index, s.viceLeftovers, result.value.success.loot, () => {
         const current = prepareSearch(this.state, index);
-        if (current.ok) this.collect(current.value.success, at);
+        if (current.ok) this.collect(index, current.value.success, at);
       });
       return;
     }
@@ -573,11 +595,11 @@ export class LocationScene implements Scene {
     const spot = location.spots[index]!;
     const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const names: Readonly<Record<string, string>> = s.spot[this.id];
+    let handled = false;
     const close = (): void => {
       this.puzzle?.close();
       this.puzzle = null;
       this.updateNoiseGauge();
-      this.roomLife.disturbed();
       this.hud.inert = false;
       this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus();
     };
@@ -594,7 +616,7 @@ export class LocationScene implements Scene {
       close();
       const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
       const success = attempt.graded(finish, portion);
-      this.collect({ ...success, state: withNoise(success.state) }, at, portion ? 'plain' : finish);
+      this.collect(index, { ...success, state: withNoise(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
       this.checkEscort();
     };
@@ -606,15 +628,17 @@ export class LocationScene implements Scene {
           this.refresh();
           this.noticeLostSearch(attempt.paid);
         }
+        if (handled) this.roomLife.disturbed(at);
         close();
         this.checkEscort();
       },
       () => {
+        handled = true;
         this.app.state = attempt.paid;
         this.app.save();
         this.refresh();
       },
-      message => {
+      (message, present = show => show()) => {
         if (attempt.failure.fate === 'lift') {
           this.app.state = attempt.failure;
           this.app.save();
@@ -625,16 +649,19 @@ export class LocationScene implements Scene {
         this.app.state = withNoise(attempt.failure);
         this.app.save();
         this.refresh();
-        this.noticeLostSearch(attempt.paid);
-        const next = prepareSearch(this.state, index);
-        if (next.ok) this.puzzle?.showFailure(message, () => {
-          close();
-          this.search(index, at, true);
-        }, this.searchForecast(next.value.paid.hoursLeft));
-        else {
-          const reason = next.error.code === 'escorted_out' ? this.stopLine : s.loc.noTime;
-          this.puzzle?.showFailure(`${message} ${reason}`, null);
-        }
+        present(() => {
+          this.noticeLostSearch(attempt.paid);
+          const next = prepareSearch(this.state, index);
+          if (next.ok) this.puzzle?.showFailure(message, () => {
+            this.roomLife.disturbed(at);
+            close();
+            this.search(index, at, true);
+          }, this.searchForecast(next.value.paid.hoursLeft));
+          else {
+            const reason = next.error.code === 'escorted_out' ? this.stopLine : s.loc.noTime;
+            this.puzzle?.showFailure(`${message} ${reason}`, null);
+          }
+        });
       },
       amount => {
         if (amount <= 0) return;
@@ -679,18 +706,28 @@ export class LocationScene implements Scene {
     if (this.gauge.parentNode !== host) host.prepend(this.gauge);
   }
 
-  private collect(result: SearchOutcome, at: { x: number; y: number }, finish: Finish = 'plain'): void {
+  private collect(index: number, result: SearchOutcome, at: { x: number; y: number }, finish: Finish = 'plain'): void {
     const foundCrossbow = !caseOpened(this.state) && caseOpened(result.state);
     const foundDetector = !hasDetector(this.state) && hasDetector(result.state);
     const foundSiren = !hasSiren(this.state) && hasSiren(result.state);
     // Gérard was still at his bench when this lot was taken, and has counted it.
     const pencilled = mechanicInvoice(result.state).supplies > mechanicInvoice(this.state).supplies;
+    this.roomLife.disturbed(at);
     audio.play('rummage');
-    const found = lootSfx(result.loot);
+    const found = lootSfx(result.loot) ?? (result.shells ? 'loot' : null);
     if (found) this.app.playSceneCue(found, 380);
+    const cargo = () => [...this.readouts.querySelectorAll<HTMLElement>('.cargo-stock [data-resource]')];
+    const priorStock = new Map(cargo().map(chip => [chip.dataset.resource, Number(chip.dataset.amount)]));
     this.app.state = result.state;
     this.app.save();
     this.refresh();
+    this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus({ preventScroll: true });
+    for (const chip of cargo()) {
+      const difference = Number(chip.dataset.amount) - (priorStock.get(chip.dataset.resource) ?? 0);
+      if (!difference) continue;
+      chip.dataset.cargoChange = difference > 0 ? 'gain' : 'loss';
+      window.setTimeout(() => delete chip.dataset.cargoChange, 1900);
+    }
     if (!calmMotion()) this.searchDust = { ...at, age: 0 };
     const pencil = () => this.app.toast(line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
     // Over the reveal card it would cover the title: Gérard's pencil is heard once the card is put away.
@@ -711,8 +748,12 @@ export class LocationScene implements Scene {
     }
     // A clean finish says so, so the top of the range reads as earned rather than lucky.
     const clean = finish === 'clean' ? el('small', { class: 'loot-clean', text: S().scavenge.cleanJob }) : null;
-    const pop = found && el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [costLine(result.loot, undefined, '+'), result.shells ? shellChip(`+${result.shells}`) : null, clean]);
-    if (pop) {
+    if (found) {
+      const supplies = describeCost(result.loot);
+      const shells = result.shells ? `${result.shells} ${S().shells.name.toLowerCase()}` : '';
+      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, shells, clean?.textContent].filter(Boolean).join(' · ');
+      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } },
+        [supplies ? costLine(result.loot, undefined, '+') : null, result.shells ? shellChip(`+${result.shells}`) : null, clean]);
       this.hud.append(pop);
       window.setTimeout(() => pop.remove(), 1900);
     }
@@ -795,6 +836,10 @@ export class LocationScene implements Scene {
   }
 
   update(dt: number): void {
+    if (this.find?.open) {
+      this.find.update(dt);
+      return;
+    }
     this.chiefStation?.update(dt);
     this.mechanicVisit?.update(dt);
     if (!this.puzzle && !this.meeting && !this.chiefStation && !this.panel.open) this.roomLife.update(dt, this.app.pointer, calmMotion());
@@ -815,14 +860,15 @@ export class LocationScene implements Scene {
 
   exit(): void {
     this.puzzle?.close();
+    this.find?.close();
     this.chiefStation?.close();
     this.mechanicVisit?.close();
     this.panel.hide();
   }
 
-  render(ctx: CanvasRenderingContext2D): void {
+  render(ctx: CanvasRenderingContext2D, findActionAge?: number): void {
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
-    drawEpicFind(ctx, this.state);
+    drawEpicFind(ctx, this.state, findActionAge);
     this.roomLife.draw(ctx, calmMotion());
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
@@ -849,13 +895,13 @@ export class LocationScene implements Scene {
     ctx.restore();
   }
 
-  onKeyDown(code: string): void {
+  onKeyDown(code: string, event: KeyboardEvent): void {
     if (this.state.phase === 'lost') return;
     if (this.puzzle) {
       if (code === 'Escape') this.puzzle.cancel();
       return;
     }
     if (this.concealing && code === 'Escape') this.toggleConceal();
-    this.panel.onKeyDown(code);
+    this.panel.onKeyDown(code, event);
   }
 }

@@ -29,8 +29,13 @@
 #ui > .seal-dialog { pointer-events: auto; }
 .seal-dialog h2 { margin: 0 0 10px; font: 600 clamp(21px, 3.4vh, 30px) var(--slab-font); }
 .seal-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.seal-actions .btn { min-height: 44px; }
 .seal-actions .btn[hidden] { display: none; }
 .seal-status { margin: 10px 0 0; font-size: 17px; line-height: 1.3; min-height: 2.6em; }
+.seal-reveal-dialog { width: min(840px, 95vw); }
+.seal-counter { margin: 0; aspect-ratio: 16 / 9; overflow: hidden; background: #312419; }
+.seal-counter img { display: block; width: 100%; height: auto; }
+.seal-caption { margin: 9px 0 0; font-size: clamp(16px, 2.4vw, 21px); }
 
 /* Papers: the picture carries no word; every line is written over it. */
 .seal-paper {
@@ -109,15 +114,33 @@
   border-radius: 0 0 55% 45%; transform: rotate(12deg); transform-origin: left center;
   filter: drop-shadow(0 1px 0 #4b321f);
 }
+.seal-wax-bed {
+  left: 10%; top: 19.1%; width: 49%; height: 9%; border-radius: 47% 50% 49% 49%;
+  background: repeating-linear-gradient(117deg, #70502d22 0 1px, transparent 2px 6px), linear-gradient(98deg, #8b6134, #c7955d 48%, #a47846);
+}
 @media (prefers-reduced-motion: no-preference) {
+  .seal-register { transform-origin: 12% 50%; animation: register-settles .44s ease-out both; }
+  .seal-reveal-dialog[open] .seal-counter[data-ready=true] img { transform-origin: 52% 56%; animation: seal-counter-settles .62s cubic-bezier(.15,.55,.3,1) both; }
   .unwrapping .seal-wax::before, .unwrapping .seal-wax::after {
-    animation: wax-cracks .19s ease-out both;
+    animation: wax-cracks .25s ease-out both;
   }
+  .unwrapping .seal-chips::before { animation: wax-chip-right .38s .08s ease-out both; }
+  .unwrapping .seal-chips::after { animation: wax-chip-left .43s .09s ease-out both; }
   .unwrapping .seal-string { animation: string-drops .34s .12s both; }
   .unwrapping .seal-mouth { animation: kraft-mouth .22s .32s ease-out both; }
   .unwrapping .seal-flap { transform-origin: top; animation: kraft-unfolds .48s .32s ease-out both; }
 }
+@keyframes register-settles { from { transform: perspective(760px) rotateY(-12deg) translateX(5px); opacity: .8; } }
+@keyframes seal-counter-settles { from { transform: scale(1.065) translateY(2%); opacity: .76; } }
 @keyframes wax-cracks { from { transform: none; } }
+@keyframes wax-chip-right {
+  0% { opacity: 0; transform: none; } 25% { opacity: .95; }
+  75% { opacity: .7; } 100% { opacity: 0; transform: translate(17px, 32px) rotate(72deg); }
+}
+@keyframes wax-chip-left {
+  0% { opacity: 0; transform: none; } 27% { opacity: .85; }
+  75% { opacity: .56; } 100% { opacity: 0; transform: translate(-11px, 39px) rotate(-63deg); }
+}
 @keyframes string-drops {
   from { transform: rotate(-7deg) scaleY(.1); }
   70% { transform: rotate(18deg) scaleY(1.2); }
@@ -146,7 +169,7 @@
   clip-path: polygon(0 0, 100% 0, 97% 62%, 86% 84%, 70% 76%, 54% 96%, 38% 82%, 20% 100%, 3% 74%);
 }
 /* The wax, split in two on the cut string. */
-.seal-wax { left: 10%; top: 21%; width: 72%; height: 7%; }
+.seal-wax { left: 14%; top: 20.3%; width: 40%; height: 7%; }
 .seal-wax::before, .seal-wax::after {
   content: ''; position: absolute; top: 0; width: 46%; height: 100%;
 }
@@ -154,6 +177,12 @@
   left: 0; border-radius: 100% 0 0 100% / 50% 0 0 50%; clip-path: polygon(0 0, 100% 0, 80% 30%, 100% 55%, 78% 78%, 100% 100%, 0 100%); transform: rotate(-24deg) translate(-6%, 8%); }
 .seal-wax::after { background: radial-gradient(circle at 0 50%, #6d150f 0 34%, #c2483a 37% 46%, #8a1f17 50% 74%, #5a110c 78%);
   right: 0; border-radius: 0 100% 100% 0 / 0 50% 50% 0; clip-path: polygon(0 0, 22% 30%, 0 55%, 24% 78%, 0 100%, 100% 100%, 100% 0); transform: rotate(18deg) translate(8%, 26%); }
+.seal-chips { left: 32%; top: 23%; }
+.seal-chips::before,.seal-chips::after {
+  content: ''; position: absolute; width: 4px; height: 4px; opacity: 0;
+  background: linear-gradient(135deg,#d86a54,#7e2721 62%);
+  clip-path: polygon(13% 11%, 93% 25%, 68% 100%, 0 62%);
+}
 .seal-parcel:disabled:not(.broken) { cursor: default; }
 
 .seal-spot .tag small { display: block; }

@@ -8,6 +8,18 @@ export interface Detail {
   label: string;
   read: string;
   finding?: string;
+  closeup?: { y: number; scale: number };
+}
+
+/** Register the lamp's spill to the foreground of the window painting. */
+export function lightRoomWindow(image: HTMLImageElement, lit: boolean) {
+  const layer = image.parentElement!;
+  if (!layer.hasAttribute('data-window-light')) {
+    const light = el('i', { class: 'room-lamp' });
+    light.setAttribute('aria-hidden', 'true');
+    image.after(light);
+  }
+  layer.dataset.windowLight = String(lit);
 }
 
 /** Keep the painted board, its hit areas and its close-ups in one coordinate space. */
@@ -34,8 +46,8 @@ export function paintedRoom(url: string, ratio: number, description: string, poi
     const b = el('button', {
       class: 'room-point', title: p.label, style: { left: p.x + '%', top: p.y + '%' }, onClick: () => {
         selected = i;
-        layer.style.transformOrigin = p.x + '% ' + p.y + '%';
-        layer.style.transform = 'scale(1.72)';
+        layer.style.transformOrigin = p.x + '% ' + (p.closeup?.y ?? p.y) + '%';
+        layer.style.transform = `scale(${p.closeup?.scale ?? 1.72})`;
         layer.classList.add('is-close');
         back.hidden = false;
         examine(i);
@@ -47,7 +59,7 @@ export function paintedRoom(url: string, ratio: number, description: string, poi
   });
   // A moving reflection follows the metal, not the hit area around it.
   for (const p of points) {
-    if (p.finding === 'latch' || p.finding === 'litSignal' || p.finding === 'curtain' || p.finding === 'plectrum') {
+    if (p.finding === 'curtain' || p.finding === 'plectrum') {
       const mark = el('i', { class: 'room-material mark-' + p.finding });
       mark.setAttribute('aria-hidden', 'true');
       layer.append(mark);
@@ -55,5 +67,5 @@ export function paintedRoom(url: string, ratio: number, description: string, poi
   }
   layer.append(...buttons);
   back.hidden = true;
-  return { host, back };
+  return { host, back, image };
 }

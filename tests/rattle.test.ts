@@ -6,7 +6,7 @@ import { ORCHARD, outageFor } from '../src/core/orchard';
 import { rattleForNight, rigRattle } from '../src/core/rattle';
 import { deserialize, serialize } from '../src/core/save';
 import { cameraView } from '../src/render/projection';
-import { drawRattle } from '../src/render/rattle';
+import { drawRattle, rattleMotion } from '../src/render/rattle';
 
 vi.mock('../src/engine/assets', () => ({ sprite: (key: string) => ({ img: key, w: 60, h: 144 }) }));
 vi.mock('../src/render/shadows', () => ({ castShadow: vi.fn() }));
@@ -94,4 +94,14 @@ it('keeps the tin tied to the wire before and after a strike in both yard views'
     }
     expect(tilt[0]! + tilt[1]!).toBeCloseTo(0);
   }
+});
+
+it('drops the wire from its taut pose and settles to the same slack state with either motion preference', () => {
+  const taut = rattleMotion(-1, false);
+  expect(rattleMotion(0, false)).toEqual(taut);
+  const pull = rattleMotion(.08, false);
+  expect(pull.slack).toBeGreaterThan(0);
+  expect(pull.width).toBeLessThan(1);
+  expect(rattleMotion(1.3, false)).toEqual(rattleMotion(0, true));
+  expect(rattleMotion(3, false)).toMatchObject({ slack: 6, angle: .22, width: 1 });
 });

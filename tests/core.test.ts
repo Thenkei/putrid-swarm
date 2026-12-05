@@ -820,8 +820,11 @@ describe('night simulation', () => {
       expect(sim.trigger(device.id).ok).toBe(true);
       sim.step(1 / 60);
       expect(target.lit).toBe(true);
+      const firstContact = sim.time;
+      expect(target.glareAt).toBe(firstContact);
       const from = { x: target.x, y: target.y };
       run(sim, 2);
+      expect(target.glareAt).toBe(firstContact);
       const litDistance = Math.hypot(target.x - from.x, target.y - from.y);
       expect(litDistance).toBeLessThan(target.def.speed * 2 * 0.7);
       expect(litDistance).toBeGreaterThan(0.2);

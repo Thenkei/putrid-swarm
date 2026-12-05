@@ -4,6 +4,7 @@ import gestureUrl from './garden-neighbour-gestures.webp';
 import laundryUrl from './garden-striped-sheet.webp';
 import { sprite } from '../engine/assets';
 import { NEIGHBOUR_CELS } from './neighbour-cels';
+import { calmMotion } from './lighting';
 
 let cameras: HTMLImageElement | undefined;
 let kitchen: HTMLImageElement | undefined;
@@ -33,20 +34,22 @@ export function windowIsRight(garden: number, feet: number) {
   return feet < x + width / 2;
 }
 
-export function signalWindow(ctx: CanvasRenderingContext2D, garden: number, lamp: boolean) {
+export function signalWindow(ctx: CanvasRenderingContext2D, garden: number, lamp: boolean, amount: number) {
   const [x, y, width, height] = windows[garden]!;
   ctx.save();
+  ctx.globalAlpha *= amount;
   ctx.globalCompositeOperation = 'screen';
   const spill = ctx.createRadialGradient(x + width / 2, y + height * .67, 3, x + width / 2, y + height * .67, height * .88);
   spill.addColorStop(0, lamp ? '#ecac5970' : '#ede1b23b');
   spill.addColorStop(1, '#ffba6d00');
   ctx.fillStyle = spill;
   ctx.fillRect(x - height, y - height, width + height * 2, height * 3);
-  // Leave the painted sash and central mullion intact.
+  // The curtain parts from one edge. The lamp light grows inside both panes.
   ctx.fillStyle = lamp ? '#ffcb8054' : '#e8dfbb39';
   for (let pane = 0; pane < 2; pane++) {
-    ctx.fillRect(x + pane * width / 2 + 2, y + 2, width / 2 - 4, height / 2 - 4);
-    ctx.fillRect(x + pane * width / 2 + 2, y + height / 2 + 2, width / 2 - 4, height / 2 - 4);
+    const paneWidth = (width / 2 - 4) * (lamp ? 1 : .15 + amount * .45);
+    ctx.fillRect(x + pane * width / 2 + 2, y + 2, paneWidth, height / 2 - 4);
+    ctx.fillRect(x + pane * width / 2 + 2, y + height / 2 + 2, paneWidth, height / 2 - 4);
   }
   ctx.restore();
 }
@@ -150,9 +153,11 @@ export function paintGardenPlate(ctx: CanvasRenderingContext2D, garden: number) 
 }
 
 /** Both outcomes use the same camera and the same cottage as the final crossing. */
-export function gardenAftermath(canvas: HTMLCanvasElement, home: boolean) {
+export function gardenAftermath(canvas: HTMLCanvasElement, home: boolean, reveal = false) {
   warmGardenArt();
   const sheet = kitchen!;
+  const duration = 1.15;
+  let age = reveal && home && !calmMotion() ? 0 : duration;
   const paint = () => {
     const ctx = canvas.getContext('2d');
     if (!ctx || !sheet.naturalWidth) return;
@@ -160,6 +165,19 @@ export function gardenAftermath(canvas: HTMLCanvasElement, home: boolean) {
     const crop = sheet.naturalWidth * canvas.height / canvas.width;
     const y = (home ? 0 : height) + (height - crop) / 2;
     ctx.drawImage(sheet, 0, y, sheet.naturalWidth, crop, 0, 0, canvas.width, canvas.height);
+    if (age >= duration) return;
+    const w = canvas.width, h = canvas.height;
+    const t = Math.max(0, (age - .12) / (duration - .12));
+    const strength = (1 - t) ** 2;
+    // Keep the distant town and its lamps fixed. Only the cottage and its reflection warm up.
+    for (const [x, yy, radius] of [[.33, .39, .32], [.848, .45, .16]] as const) {
+      const shade = ctx.createRadialGradient(x * w, yy * h, 5, x * w, yy * h, radius * w);
+      shade.addColorStop(0, `rgba(8, 15, 23, ${.86 * strength})`);
+      shade.addColorStop(.46, `rgba(8, 15, 23, ${.68 * strength})`);
+      shade.addColorStop(1, 'transparent');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
+    }
   };
   if (sheet.complete && sheet.naturalWidth) paint();
   else {
@@ -168,4 +186,9 @@ export function gardenAftermath(canvas: HTMLCanvasElement, home: boolean) {
     if (ctx) paintGardenPlate(ctx, 2);
     void sheet.decode().then(paint).catch(() => {});
   }
+  return (dt: number) => {
+    if (age >= duration) return;
+    age = calmMotion() ? duration : Math.min(duration, age + dt);
+    paint();
+  };
 }

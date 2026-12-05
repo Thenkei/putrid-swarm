@@ -10,6 +10,7 @@ export const GARDENS = [
 
 export type GardenEvent = 'moving' | 'caught' | 'next' | 'home' | 'fled';
 const WALK_SPEED = 2.9;
+const ALERT_LIMIT = .93;
 export class GardenEscort {
   garden = 0;
   position = 0;
@@ -26,6 +27,7 @@ export class GardenEscort {
 
   constructor(readonly lamp: boolean, private readonly seed: number) {}
   get layout() { return GARDENS[this.garden]!; }
+  get noiseLevel() { return Math.min(1, this.alert / ALERT_LIMIT); }
   get hidden() { return this.position >= this.layout.shelter[0] && this.position <= this.layout.shelter[1]; }
   patrolAt(index: number, ahead = 0) {
     const p = this.layout.patrols[index]!;
@@ -62,7 +64,7 @@ export class GardenEscort {
     if (this.walking) this.position += WALK_SPEED * dt;
     if (this.hidden) this.checkpoint = (this.layout.shelter[0] + this.layout.shelter[1]) / 2;
     this.alert = Math.max(0, this.alert + ((this.walking && this.watched) ? 1 : -0.68) * dt);
-    if (this.alert >= 0.93) {
+    if (this.alert >= ALERT_LIMIT) {
       this.strikes++;
       this.position = this.checkpoint;
       this.alert = 0;

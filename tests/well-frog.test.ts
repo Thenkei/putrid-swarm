@@ -4,6 +4,7 @@ import * as assets from '../src/engine/assets';
 import { drawPropLife } from '../src/render/homestead-life';
 import { drawAnimal } from '../src/render/life-art';
 import type { Rot } from '../src/render/projection';
+import { FROG_RETURNS_AT, FROG_SPLASH_AT, WELL_CLINK_AT, wellWaves } from '../src/render/well-water';
 
 vi.mock('../src/render/life-art', () => ({ drawAnimal: vi.fn(), drawSmallProp: vi.fn() }));
 
@@ -26,7 +27,7 @@ it('leaves the rear frog visible through the openings and behind the painted tim
   expect(vi.mocked(drawAnimal).mock.lastCall?.[0]).toBe(stage);
   expect(layer.clip).not.toHaveBeenCalled();
 
-  for (const [age, still] of [[-1, false], [-1, true], [1.12, false], [1.65, false], [3.43, false], [3.6, false]] as const) {
+  for (const [age, still] of [[-1, false], [-1, true], [1.12, false], [3.43, false], [3.6, false]] as const) {
     layer.drawImage.mockClear();
     render(1, age, still);
     expect(layer.drawImage).toHaveBeenCalledWith(well.img, 0, 0, 238, 320);
@@ -34,6 +35,7 @@ it('leaves the rear frog visible through the openings and behind the painted tim
     expect(stage.drawImage.mock.lastCall?.[0]).toBe(layer.canvas);
   }
   stage.drawImage.mockClear();
+  render(1, 1.65);
   render(1, 2.5);
   expect(stage.drawImage).not.toHaveBeenCalled();
 
@@ -49,4 +51,18 @@ it('leaves the rear frog visible through the openings and behind the painted tim
   for (const [x, y] of [[149, 128], [145, 165], [144, 174], [131, 204]] as const) {
     expect(alpha(x, y)).toBe(0); // Open air above and below the axle, the far perch and the shaft interior.
   }
+});
+
+it('keeps the washer, dive and return as distinct surface impacts', () => {
+  expect(wellWaves(WELL_CLINK_AT - .01, FROG_SPLASH_AT - .01, false)).toEqual([]);
+  const reflection = wellWaves(WELL_CLINK_AT + .27, FROG_SPLASH_AT - .01, false)[0]!;
+  expect(reflection.radius).toBeGreaterThan(wellWaves(WELL_CLINK_AT, -1, false)[0]!.radius);
+  const shared = wellWaves(WELL_CLINK_AT + .48, FROG_SPLASH_AT + .04, false);
+  expect(shared.map(wave => wave.age)).toEqual([expect.closeTo(.48), expect.closeTo(.04)]);
+  expect(wellWaves(-1, FROG_SPLASH_AT + 1, false)).toEqual([]);
+  expect(wellWaves(-1, FROG_RETURNS_AT + .11, false)).toHaveLength(1);
+  const held = wellWaves(-1, FROG_SPLASH_AT + .2, true)[0]!;
+  const fading = wellWaves(-1, FROG_SPLASH_AT + .55, true)[0]!;
+  expect(fading.radius).toEqual(held.radius);
+  expect(fading.strength).toBeLessThan(held.strength);
 });

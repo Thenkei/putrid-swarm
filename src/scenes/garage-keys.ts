@@ -252,7 +252,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
       el('h3', { text: L('Doubles d’antivol', 'Spare steering keys') }), pages,
     ]));
   } else if (place === 'pocket' || place === 'cart') {
-        discover(app, place === 'pocket' ? 'pocket' : 'hook');
+    discover(app, place === 'pocket' ? 'pocket' : 'hook');
     const ink = tracing >= 0 && tracing < garageModels.length ? notebookPage(tracing) : null;
     if (ink) detail.append(ink);
     detail.append(garageRing(seed, place, held, index => {
@@ -276,7 +276,29 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
     status.textContent = L('Les lettres chromées du réservoir brillent encore sous la poussière.', 'The chrome lettering on the tank still shines through the dust.');
     if (epicFlag(state, 'garageStarterBroken')) {
       status.textContent = L('Le démarreur est cassé. La mob restera au garage.', 'The starter is broken. The moped is staying here.');
-    } else if (held && canUnlock) {
+    } else if (keys[held - 1] && canUnlock) {
+      const ignition = el('div', { class: 'garage-ignition' }, [
+        el('span', { class: 'garage-ignition-key' }, [keyDrawing(keys[held - 1]!)]),
+      ]);
+      ignition.hidden = true;
+      ignition.setAttribute('aria-hidden', 'true');
+      detail.append(ignition);
+
+      function showIgnition(result: 'wrong' | 'resists' | 'started' | 'broken', afterClose?: () => void) {
+        ignition.hidden = false;
+        ignition.dataset.result = result;
+        if (!afterClose) return;
+        // The outcome is already saved. Leaving during the insert still gets the same follow-up.
+        dialog.addEventListener('close', afterClose, { once: true });
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          dialog.close();
+          return;
+        }
+        void Promise.allSettled(ignition.getAnimations({ subtree: true }).map(animation => animation.finished)).then(() => {
+          if (dialog.open) dialog.close();
+        });
+      }
+
       const attempt = el('button', { class: 'btn garage-try-key', disabled: !hasTimeForGarageKey(state),
         text: L('Essayer la clé · 30 min', 'Try the key · 30 min'), onClick: () => {
         const trial = tryGarageKey(app.state!);
@@ -286,16 +308,21 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
         refresh();
         attempt.remove();
         if (trial.result !== 'started') {
-          audio.play('deny', .25);
+          audio.play('radio_knob', .4);
+          showIgnition(trial.result);
           if (trial.result === 'resists') {
             status.textContent = L('Une deuxième clé résiste. Si tu forces, tu casseras le démarreur et tu devras abandonner la mob.', 'Another key sticks. Forcing it will break the starter and cost you the moped.');
-            detail.append(el('button', { class: 'btn garage-try-key', text: L('Forcer et casser le démarreur', 'Force it and break the starter'), onClick: () => {
+            const force = el('button', { class: 'btn garage-try-key', text: L('Forcer et casser le démarreur', 'Force it and break the starter'), onClick: () => {
               app.state = forceGarageKey(app.state!);
               app.save();
-              dialog.close();
               refresh();
-              app.toast(L('Démarreur cassé. La mob restera ici.', 'Starter broken. The moped stays here.'), 'error');
-            } }));
+              force.remove();
+              audio.play('chain_snap', .28);
+              status.textContent = L('Le démarreur est cassé. La mob restera au garage.', 'The starter is broken. The moped is staying here.');
+              back.focus();
+              showIgnition('broken', () => app.toast(L('Démarreur cassé. La mob restera ici.', 'Starter broken. The moped stays here.'), 'error'));
+            } });
+            detail.append(force);
             back.textContent = L('Retirer la clé et reprendre la fouille', 'Withdraw key and keep searching');
           } else {
             status.textContent = L('La clé bute. Tu la retires avant de tordre le contact. Une demi-heure de perdue.', 'The key catches. You pull it out before it bends the ignition. Half an hour gone.');
@@ -303,11 +330,13 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
           back.focus();
           return;
         }
-        audio.play('ready', .5);
-        dialog.close();
-        refresh();
-        const load = app.ui.querySelector<HTMLDetailsElement>('.garage-load');
-        if (load) { load.open = true; load.querySelector('summary')?.focus({ preventScroll: true }); }
+        audio.play('radio_knob', .62);
+        status.textContent = L('L’antivol cède. Le guidon est libre.', 'The lock gives. The handlebars are free.');
+        back.focus();
+        showIgnition('started', () => {
+          const load = app.ui.querySelector<HTMLDetailsElement>('.garage-load');
+          if (load) { load.open = true; load.querySelector('summary')?.focus({ preventScroll: true }); }
+        });
       } });
       detail.append(attempt);
       if (attempt.disabled) status.textContent = L('Il faut garder assez de jour pour rentrer. L’essai demande 30 minutes.', 'Save enough daylight for the drive home. A test takes 30 minutes.');

@@ -1,6 +1,7 @@
 import paintingUrl from '../assets/mechanic-workshop.webp';
 import { BOSS } from '../core/data/enemies';
 import type { NeighborMeeting } from '../core/game';
+import { smoothstep } from '../core/math';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -15,7 +16,17 @@ const TAUT_SECONDS = 1.15;
 /** Long enough to read where he looks once the moped is gone, before the gift takes the caption. */
 const STAIN_SECONDS = 2.6;
 const GIFT_SECONDS = 1.5;
+const CHAIN_SETTLE = .36;
+const PENCIL_SECONDS = .55;
 type Pose = 'stop' | 'drag' | 'taut' | 'gift' | 'invoice';
+
+/** Fixed margins around the painted chain, hand and pencil. Only the pixels inside each margin deform. */
+const PATCH = {
+  drag: { top: .27, full: .82, outerLeft: .33, left: .42, right: .73, outerRight: .86 },
+  taut: { top: .28, full: .93, outerLeft: .37, left: .43, right: .62, outerRight: .70 },
+  gift: { top: .29, full: .70, outerLeft: .015, left: .11, right: .81, outerRight: .9 },
+  invoice: { top: .38, full: .76, outerLeft: .02, left: .15, right: .41, outerRight: .47 },
+} as const;
 /** Something Hugo can ask him about: the moped, the canvas case. Each answer is said once, in order. */
 export interface MechanicQuestion {
   readonly label: string;
@@ -46,6 +57,7 @@ export class MechanicVisit {
   private readonly note = el('p', { class: 'mechanic-note' });
   private readonly cargo = el('p', { class: 'mechanic-cargo' });
   private readonly root: HTMLElement;
+  private readonly still = calmMotion();
   private readonly searchButton: HTMLButtonElement;
   /** One button per question he still has an answer to; shown once the card has come to rest. */
   private asking: Asking[] = [];
@@ -168,8 +180,11 @@ export class MechanicVisit {
   }
 
   update(dt: number): void {
-    if (this.pose === 'invoice' || (!this.meeting.first && this.pose === 'taut') || document.hidden || !document.hasFocus()) return;
+    if (document.hidden || !document.hasFocus()) return;
+    if (this.pose === 'invoice' && (this.still || this.age >= this.invoice + PENCIL_SECONDS)) return;
+    if (!this.meeting.first && this.pose === 'taut' && (this.still || this.age >= CHAIN_STILL + CHAIN_SETTLE)) return;
     if (!this.painting.complete) return;
+    const before = this.age;
     this.age += dt;
     if (this.age >= CHAIN_START && this.age < CHAIN_STILL) {
       if (!this.prepared && this.sampleWait > 0) {
@@ -185,7 +200,8 @@ export class MechanicVisit {
     const pose = this.age < CHAIN_START ? 'stop' : this.age < CHAIN_STILL ? 'drag'
       : this.age < this.handover || !this.meeting.first ? 'taut' : this.age < this.invoice ? 'gift' : 'invoice';
     if (pose !== this.pose) this.show(pose);
-    if (pose === 'drag' || pose === 'gift') this.draw();
+    else if (!this.still && (pose === 'drag' || (pose === 'taut' && before < CHAIN_STILL + CHAIN_SETTLE)
+      || (pose === 'gift' && before < this.handover + .79) || pose === 'invoice')) this.draw();
   }
 
   private draw(): void {
@@ -196,30 +212,39 @@ export class MechanicVisit {
     const w = this.canvas.width, h = this.canvas.height;
     const sw = this.painting.naturalWidth / 3, sh = this.painting.naturalHeight / 2;
     const x = cel % 3 * sw, y = Math.floor(cel / 3) * sh;
+    ctx.drawImage(this.painting, x, y, sw, sh, 0, 0, w, h);
+    if (this.still || this.pose === 'stop') return;
     let shift = 0;
-    if (!calmMotion()) {
-      if (this.pose === 'gift') shift = -48 * (1 - Math.min(1, (this.age - this.handover) / .72)) ** 3;
-      if (this.pose === 'drag') {
-        const progress = (this.age - CHAIN_START) / (CHAIN_STILL - CHAIN_START);
-        shift = 7 * Math.sin(progress * Math.PI * 6) * (1 - progress);
-      }
+    if (this.pose === 'drag') {
+      const age = this.age - CHAIN_START;
+      const pull = smoothstep(0, BOSS.mechanic.chainSeconds, age);
+      shift = -37 * pull + 10 * Math.sin(age * 21) * (1 - pull);
+    } else if (this.pose === 'taut') {
+      const age = this.age - CHAIN_STILL;
+      shift = 9 * Math.sin(age * 27) * (1 - smoothstep(0, CHAIN_SETTLE, age));
+    } else if (this.pose === 'gift') {
+      const age = this.age - this.handover;
+      shift = -43 * (1 - smoothstep(.02, .55, age))
+        + (this.meeting.gift.springs ? 8 : 3) * Math.sin(Math.PI * smoothstep(.33, .79, age));
+    } else {
+      const ink = smoothstep(.06, PENCIL_SECONDS, this.age - this.invoice);
+      shift = -6 * (1 - ink) + 1.5 * Math.sin(ink * Math.PI * 6);
     }
-    if (Math.abs(shift) < .2) {
-      ctx.drawImage(this.painting, x, y, sw, sh, 0, 0, w, h);
-      return;
-    }
-    // Move the dangling links below their fixed axle, or the hand and the actual
-    // steel on the counter. The window frame and the far end of the bench stay put.
-    const left = this.pose === 'gift' ? .12 : .39;
-    const right = this.pose === 'gift' ? .72 : .57;
-    for (let row = 0; row < h; row += 5) {
+    if (Math.abs(shift) < .2) return;
+    const patch = PATCH[this.pose];
+    // The seams of the patch stay anchored to the painting. Strips taper the motion back to those seams.
+    const sourceCuts = [patch.outerLeft, patch.left, patch.right, patch.outerRight];
+    for (let row = Math.ceil(patch.top * h); row < h; row += 5) {
       const height = Math.min(5, h - row);
-      const amount = shift * Math.min(1, Math.max(0, (row / h - .29) / .39));
+      const amount = shift * smoothstep(patch.top, patch.full, row / h);
       const sy = y + row / h * sh, rh = height / h * sh;
-      const l = Math.round(left * w + amount), r = Math.round(right * w + amount);
-      ctx.drawImage(this.painting, x, sy, left * sw, rh, 0, row, l, height);
-      ctx.drawImage(this.painting, x + left * sw, sy, (right - left) * sw, rh, l, row, r - l, height);
-      ctx.drawImage(this.painting, x + right * sw, sy, (1 - right) * sw, rh, r, row, w - r, height);
+      const destCuts = [Math.round(patch.outerLeft * w), Math.round(patch.left * w + amount),
+        Math.round(patch.right * w + amount), Math.round(patch.outerRight * w)];
+      for (let i = 0; i < 3; i++) {
+        const from = sourceCuts[i]!, to = sourceCuts[i + 1]!;
+        const left = destCuts[i]!, right = destCuts[i + 1]!;
+        ctx.drawImage(this.painting, x + from * sw, sy, (to - from) * sw, rh, left, row, right - left, height);
+      }
     }
   }
 

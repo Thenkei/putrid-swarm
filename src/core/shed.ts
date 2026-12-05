@@ -317,7 +317,7 @@ export type Cue =
   | { readonly type: 'cut'; readonly question: Question; readonly fragment: number | null }
   | { readonly type: 'surge' }
   | { readonly type: 'lunge' }
-  | { readonly type: 'dodged'; readonly dropped: Item | null }
+  | { readonly type: 'dodged'; readonly dropped: Item | null; readonly at: number }
   | { readonly type: 'ended'; readonly ending: Ending };
 
 export interface Turn {
@@ -534,7 +534,7 @@ export function press(shed: Shed, key: Press): Turn {
     const dropped = shed.holding === 'bowl' || shed.holding === 'flour' ? shed.holding : null;
     return {
       shed: { ...shed, beat: 'play', clock: 0, close: false, near: 0, hold: 0, holding: dropped ? null : shed.holding, water: dropped === 'bowl' ? 0 : shed.water, trail: step(shed, 'dodged') },
-      cues: [{ type: 'dodged', dropped }],
+      cues: [{ type: 'dodged', dropped, at: shed.clock }],
     };
   }
   if (shed.beat === 'answer') {

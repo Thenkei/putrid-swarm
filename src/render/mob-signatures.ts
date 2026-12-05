@@ -1,3 +1,5 @@
+import { drawRegisteredEnvelope, registeredGrip } from './registered-paper';
+
 export interface MobGesture {
   readonly kind: 'rev' | 'jam' | 'hoist' | 'delivery' | 'registered' | 'whistle' | 'speech';
   readonly time: number;
@@ -162,16 +164,20 @@ function post(ctx: CanvasRenderingContext2D, front: boolean, height: number, { t
   }
 }
 
-/** The extended pen, then the envelope at the sill and the tick on the receipt. */
+/** Hold the envelope up to the moment the door receives it or it falls. */
 function registered(ctx: CanvasRenderingContext2D, front: boolean, height: number, time: number): void {
   const dir = front ? 1 : -1;
-  ctx.scale(dir * height, height);
+  const grip = registeredGrip(front, time);
+  ctx.scale(height, height);
+  ctx.save();
+  ctx.translate(grip.x, grip.y);
+  ctx.rotate(grip.angle);
+  if (!front) ctx.scale(-1, 1);
+  drawRegisteredEnvelope(ctx, .13, .078);
+  ctx.restore();
+  ctx.scale(dir, 1);
   ctx.translate(front ? 0.37 : 0.19, front ? -0.48 : -0.53);
   const slide = Math.max(0, Math.min(1, (time - 0.85) / 0.1));
-  ctx.fillStyle = '#ede0ba';
-  ctx.fillRect(0.02 + slide * 0.12, 0.02 + slide * 0.38, 0.13, 0.078 * (1 - slide));
-  ctx.fillStyle = '#ae483b';
-  ctx.fillRect(0.12 + slide * 0.12, 0.03 + slide * 0.38, 0.025, 0.025 * (1 - slide));
   ctx.strokeStyle = '#cbd7dc';
   ctx.lineWidth = 0.019;
   ctx.beginPath();

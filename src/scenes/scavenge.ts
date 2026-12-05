@@ -19,6 +19,7 @@ export class ScavengePanel {
   private readonly instruction = el('p', { class: 'salvage-instruction' });
   private readonly returnPreview = el('small', { class: 'search-return' });
   private advance: ((dt: number) => void) | null = null;
+  private finishPresentation: (() => void) | null = null;
 
   private mowerRunning = false;
   private started = false;
@@ -27,8 +28,9 @@ export class ScavengePanel {
 
   constructor(
     puzzle: Puzzle, spotName: string, spot: SearchSpot, plate: string, rng: Rng, level: PuzzleLevel,
-    private readonly solved: () => void, readonly cancel: () => void,
-    private readonly onStart: () => void, private readonly onFailure: (message: string) => void,
+    private readonly solved: () => void, private readonly onCancel: () => void,
+    private readonly onStart: () => void,
+    private readonly onFailure: (message: string, present?: (show: () => void) => void) => void,
     /**
      * Street noise made during the attempt, reported as it happens so it stands however the attempt ends,
      * backing out included (see core/street-noise.ts); a failure's own noise is the caller's.
@@ -58,6 +60,7 @@ export class ScavengePanel {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', puzzle.title);
+    this.root.classList.toggle('scavenge-portrait', ['scale', 'rummage', 'padlock', 'timing', 'circuit', 'directory'].includes(puzzle.kind));
     this.status.setAttribute('role', 'status');
     this.board.classList.add(`board-${puzzle.kind}`);
     const fairground = puzzle.kind === 'vachette';
@@ -66,7 +69,7 @@ export class ScavengePanel {
       spot.fatalMiss ? el('strong', { class: 'salvage-danger', text: s.liftWarning }) : null,
       fairground ? el('div', { class: 'vachette-cost' }, [cost, this.returnPreview]) : null,
       this.instruction, this.board, this.status,
-      el('button', { class: 'salvage-back', text: s.back, onClick: cancel }),
+      el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }),
     ])]));
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
@@ -118,6 +121,12 @@ export class ScavengePanel {
     this.board.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
 
+  cancel(): void {
+    // A committed action goes straight to its result when its animation is dismissed.
+    if (this.finishPresentation) this.finishPresentation();
+    else this.onCancel();
+  }
+
   update(dt: number): void {
     this.advance?.(dt);
   }
@@ -135,13 +144,32 @@ export class ScavengePanel {
     } });
   }
 
-  private miss(message: string): void {
+  private settlePresentation(seconds: number, finish: () => void): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+      return;
+    }
+    this.finishPresentation = () => {
+      this.finishPresentation = null;
+      this.advance = null;
+      finish();
+    };
+    this.advance = dt => {
+      seconds -= dt;
+      if (seconds <= 0) this.finishPresentation?.();
+    };
+  }
+
+  private miss(message: string, struck?: HTMLElement): void {
     if (this.mowerRunning) audio.fadeOut('mower', .08);
     this.mowerRunning = false;
     this.finished = true;
     this.advance = null;
     audio.play('deny');
-    this.onFailure(message);
+    if (struck) {
+      struck.dataset.impact = 'miss';
+      this.onFailure(message, show => this.settlePresentation(.26, show));
+    } else this.onFailure(message);
   }
 
   private vachette(): void {
@@ -236,22 +264,28 @@ export class ScavengePanel {
 
   private directory(entries: readonly string[], rng: Rng): void {
     const s = S().scavenge;
-    const screen = el('div', { class: 'directory-screen' });
+    const screen = el('div', { class: 'directory-screen', data: { page: 'standby' } });
+    const keys = el('div', { class: 'directory-keys' });
     const open = this.button(s.directoryOpen, () => {
       audio.play('radio_squelch', 0.6);
-      screen.replaceChildren(...shuffled([0, 1, 2], rng).map(index => this.button(entries[index]!, () => {
+      screen.dataset.page = 'index';
+      const routes = shuffled([0, 1, 2], rng).map(index => this.button(entries[index]!, () => {
         if (index !== 0) {
-          this.miss(s.directoryMiss);
+          keys.querySelectorAll('button').forEach(button => { button.disabled = true; });
+          this.miss(s.directoryMiss, screen);
           return;
         }
         audio.play('ready');
+        screen.dataset.page = 'address';
         const mark = this.button(s.directoryMark, this.solved);
-        screen.replaceChildren(el('p', { text: s.directoryCache }), mark);
+        keys.replaceChildren(el('p', { text: s.directoryCache }), mark);
         mark.focus();
-      })));
+      }));
+      keys.replaceChildren(...routes);
       this.focus();
     });
-    screen.append(open);
+    keys.append(open);
+    screen.append(keys);
     this.board.append(screen);
   }
 
@@ -268,18 +302,20 @@ export class ScavengePanel {
       for (const button of buttons.querySelectorAll('button')) button.disabled = true;
       const disc = el('span', { class: 'record-flight' });
       disc.style.setProperty('--record-landing', `${(index + 0.5) * 100 / targets.length}%`);
-      let remaining = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.58;
       lane.append(disc);
       audio.play('fling', 0.6);
-      this.advance = (dt) => {
-        remaining -= dt;
-        if (remaining > 0) return;
-        this.advance = null;
+      let showMiss: (() => void) | undefined;
+      if (target.miss !== null) {
+        // The throw is committed now. Its consequences must survive a reload during the flight.
+        this.onNoise(target.noise);
+        this.onFailure(target.miss, show => { showMiss = show; });
+      }
+      const land = () => {
         this.instruction.hidden = true;
         audio.play(target.sound);
-        if (target.miss !== null) {
-          this.onNoise(target.noise);
-          this.miss(target.miss);
+        if (showMiss) {
+          audio.play('deny');
+          showMiss();
           return;
         }
         const take = el('button', { class: 'salvage-piece', text: s.take, onClick: this.solved });
@@ -287,6 +323,7 @@ export class ScavengePanel {
         this.status.textContent = s.recordClear;
         take.focus();
       };
+      this.settlePresentation(.58, land);
     })));
     this.instruction.textContent = fmt(s.recordAim, { album });
     this.board.replaceChildren(lane, buttons);
@@ -301,11 +338,18 @@ export class ScavengePanel {
     const dial = el('div', { class: 'salvage-readout' }, [
       el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${target} ${unit}` })]), el('span', {}, [s.loaded, load]),
     ]);
+    const segments = [el('i'), el('i')];
+    const gaugeBar = el('div', { class: 'salvage-measure' }, [...segments, el('b')]);
+    gaugeBar.setAttribute('aria-hidden', 'true');
+    const capacity = [...weights].sort((a, b) => b - a).slice(0, 2).reduce((sum, weight) => sum + weight, 0);
+    gaugeBar.style.setProperty('--target', `${100 * target / capacity}%`);
     const pieces = el('div', { class: 'salvage-weights' });
     pieces.style.setProperty('--tags', String(weights.length));
     const update = (): number => {
-      const sum = [...selected].reduce((n, value) => n + value, 0);
+      const tags = [...selected];
+      const sum = tags.reduce((n, value) => n + value, 0);
       load.textContent = `${sum} ${unit}`;
+      for (const [index, segment] of segments.entries()) segment.style.width = `${100 * (tags[index] ?? 0) / capacity}%`;
       for (const btn of pieces.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(selected.has(Number(btn.value))));
       return sum;
     };
@@ -323,7 +367,7 @@ export class ScavengePanel {
       pieces.append(button);
     }
     update();
-    this.board.append(dial, pieces);
+    this.board.append(dial, gaugeBar, pieces);
   }
 
   private circuit(shape: CircuitShape, rng: Rng): void {
@@ -338,35 +382,45 @@ export class ScavengePanel {
     this.instruction.textContent = `${s.circuit} ${fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! })}`;
     const buttons = tiles.map((_, index) => this.button('', () => {
       tiles[index] = turnTile(tiles[index]!);
-      draw();
+      draw(index);
     }));
     let previousRoute: string | null = null;
-    const draw = (): void => {
+    const draw = (turned?: number): void => {
       const trace = traceCircuit(board);
       const order = [...trace.lit];
       const route = order.map(index => `${index}:${tiles[index]}`).join(',');
       const traceChange = previousRoute !== null && route !== previousRoute;
       previousRoute = route;
+      grid.classList.toggle('complete', trace.complete);
       buttons.forEach((button, i) => {
-        const ends = PORTS.filter(port => tiles[i]! & port);
-        const leads = ends.map(port => el('i', { class: `lead lead-${port}` }));
         const step = order.indexOf(i);
-        if (traceChange && step >= 0) {
-          const glint = el('i', { class: 'route-glint', style: { animationDelay: `${step * 65}ms` } });
-          glint.setAttribute('aria-hidden', 'true');
-          leads.push(glint);
+        if (turned === undefined || turned === i) {
+          const ends = PORTS.filter(port => tiles[i]! & port);
+          const rotor = el('span', { class: 'wire-rotor' }, ends.map(port => el('i', { class: `lead lead-${port}` })));
+          rotor.classList.toggle('turned', turned === i);
+          rotor.setAttribute('aria-hidden', 'true');
+          button.querySelector('.wire-rotor')?.remove();
+          button.prepend(rotor);
+          const sides = ends.map(port => s.directions[PORTS.indexOf(port)]).join(' / ');
+          button.setAttribute('aria-label', `${fmt(s.tile, { n: i + 1 })} · ${sides}`);
         }
-        button.replaceChildren(...leads);
+        if (traceChange) {
+          button.querySelector('.route-glint')?.remove();
+          if (step >= 0) {
+            const glint = el('i', { class: 'route-glint', style: { animationDelay: `${120 + step * 55}ms` } });
+            glint.setAttribute('aria-hidden', 'true');
+            button.append(glint);
+          }
+        }
         button.classList.toggle('connected', step >= 0);
-        const sides = ends.map(port => s.directions[PORTS.indexOf(port)]).join(' / ');
-        button.setAttribute('aria-label', `${fmt(s.tile, { n: i + 1 })} · ${sides}`);
+        button.classList.toggle('wire-end', !trace.complete && i === order.at(-1));
       });
     };
     draw();
     grid.append(...buttons);
     this.board.append(grid, this.button(s.routeTest, () => {
       if (traceCircuit(board).complete) this.solved();
-      else this.miss(s.routeBroken);
+      else this.miss(s.routeBroken, grid);
     }));
   }
 
@@ -384,7 +438,7 @@ export class ScavengePanel {
     const action = this.button(s.catchRing, () => {
       if (lock.open) return this.solved();
       if (!lock.catchRing()) {
-        this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${s.slipped}`);
+        this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${s.slipped}`, housing);
         return;
       }
       paint();
@@ -392,7 +446,7 @@ export class ScavengePanel {
         audio.play('unlock');
         action.textContent = s.take;
         this.advance = null;
-      }
+      } else audio.play('bolt_seat', .48, 1.12);
     });
     const rotate = (index: number): void => {
       rings[index]!.style.transform = `rotate(${lock.angles[index]}deg)`;
@@ -450,10 +504,11 @@ export class ScavengePanel {
     this.status.textContent = fmt(s.caught, { n: 0 });
     const grab = this.button(action, () => {
       if (!inBand(position, bands[count]!, width)) {
-        this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion]}`);
+        this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion]}`, track);
         return;
       }
       if (++count === bands.length) return this.solved();
+      track.dataset.impact = 'caught';
       placeBand();
       this.status.textContent = fmt(s.caught, { n: count });
     });
@@ -485,7 +540,7 @@ export class ScavengePanel {
     const leaveWithBox = bench && this.options.takeBox ? this.button(s.benchLeave, this.options.takeBox) : null;
     const heard = (): number => rummageNoise(pile.noiseUsed, shape.noise);
     const meter = el('span', { class: 'rummage-noise' });
-    const grid = el('div', { class: 'rummage-pile' });
+    const grid = el('div', { class: 'rummage-pile', data: { gesture: puzzle.sound } });
     const said = (item: number): string => {
       const result = pile.reveal(item);
       return result.good ? puzzle.good : puzzle.junk[result.found];
@@ -493,6 +548,8 @@ export class ScavengePanel {
     const cards = pile.order.map(item => {
       const name = puzzle.items[item]!;
       const reveal = el('small', { class: 'rummage-reveal', text: s.rummageUnknown });
+      const gesture = el('span', { class: 'rummage-gesture' });
+      gesture.setAttribute('aria-hidden', 'true');
       const cost = pile.cost(item);
       const loud = cost > 1;
       // A loud container's cost rides on its tag, not its button: the button stays one line at every width.
@@ -513,6 +570,7 @@ export class ScavengePanel {
         if (louder > 0) this.onNoise(louder);
         // The spot's own gesture, louder for the containers the game calls loud.
         audio.play(`probe_${puzzle.sound}`, loud ? 0.7 : 0.5);
+        gesture.classList.add('probed');
         paint();
       });
       const take = this.button(s.rummageTake, () => {
@@ -526,7 +584,8 @@ export class ScavengePanel {
       probe.setAttribute('aria-label', `${puzzle.probe} · ${name}${loud ? ` · ${s.rummageLoud}` : ''}`);
       take.setAttribute('aria-label', `${s.rummageTake} · ${name}`);
       const card = el('div', { class: loud ? 'rummage-item loud' : 'rummage-item' }, [
-        el('strong', { text: name }), loud ? el('em', { class: 'rummage-loud', text: `${s.rummageLoud} ${'●'.repeat(cost)}` }) : null, reveal,
+        el('div', { class: 'rummage-label' }, [gesture, el('strong', { text: name })]),
+        loud ? el('em', { class: 'rummage-loud', text: `${s.rummageLoud} ${'●'.repeat(cost)}` }) : null, reveal,
         el('div', { class: 'rummage-actions' }, [probe, take]),
       ]);
       if (bench) {

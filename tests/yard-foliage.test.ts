@@ -6,6 +6,7 @@ import { depthOf, unproject, type Rot } from '../src/render/projection';
 import { terrainField } from '../src/render/terrainfield';
 import { drawWindPlants, drawYardPlants, vegetableRowDrawables } from '../src/render/yard-plants';
 import { dressYardFloor } from '../src/render/yard-floor';
+import { fallingLeaves, settleLeaf } from '../src/render/yard-leaves';
 import * as wind from '../src/render/wind';
 
 vi.mock('../src/engine/assets', () => ({
@@ -19,6 +20,28 @@ function canvas() {
 }
 
 describe('yard foliage', () => {
+  it('lets loose leaves land, skip farther on paths and settle below the gusts', () => {
+    const leaf = { x: 10.5, y: 17.5, size: 3, angle: .4, turning: .6, alpha: .8, colour: 2, height: 0 };
+    const at = (age: number, x = leaf.x) => settleLeaf({ ...leaf, x }, age, .48, .24, 2);
+    expect(at(0)).toEqual(leaf);
+    expect(at(.1).height).toBeGreaterThan(at(.1, 8.5).height);
+    expect(at(.7)).toEqual(at(1));
+    expect(at(.7).x - leaf.x).toBeGreaterThan(at(.7, 8.5).x - 8.5);
+    expect(at(1).height).toBe(0);
+    expect(at(2).alpha).toBe(0);
+
+    const calm = [...fallingLeaves(9.42)];
+    expect(calm.some(pose => pose.height === 0 && pose.alpha > 0)).toBe(true);
+    const gust = vi.spyOn(wind, 'windAt').mockReturnValue(1);
+    try {
+      const shifted = [...fallingLeaves(9.42)];
+      expect(shifted.map(pose => pose.colour)).toEqual(calm.map(pose => pose.colour));
+      calm.forEach((pose, i) => { if (pose.height > 8) expect(shifted[i]!.height).toBe(pose.height); });
+      expect(shifted.some((pose, i) => pose.x > calm[i]!.x + .2 && pose.y < calm[i]!.y - .2)).toBe(true);
+      expect([...fallingLeaves(9.42)]).toEqual(shifted);
+    } finally { gust.mockRestore(); }
+  });
+
   it.each([
     ['yard_flora_bramble', 12, 25], ['yard_flora_back_bramble', 133, 156],
     ['yard_flora_hazel', 51, 76], ['yard_flora_back_hazel', 85, 106],

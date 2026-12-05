@@ -5,8 +5,10 @@ import { SHADOW_REACH } from './shadows';
 
 /** The last CCTV shot of an ordinary night, before the morning report. */
 export const SUNRISE_SECONDS = 4.8;
+export const SUNRISE_LIT_AT = 4.3;
 export const SWALLOW_CALL_AT = 2.25;
-export const sunlight = (age: number | undefined): number => smoothstep(0, 4.3, age ?? 0);
+export const FLOWER_STAGGER = .48;
+export const sunlight = (age: number | undefined): number => smoothstep(0, SUNRISE_LIT_AT, age ?? 0);
 
 const row = { hare: 0, swallow: 1, butterfly: 2, daisies: 3 } as const;
 
