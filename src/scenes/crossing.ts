@@ -1,28 +1,81 @@
 import { chooseCrossing, crossingSearches, HERD_DAWN_HOURS, HERD_WAIT_HOURS, type CrossingRoute } from '../core/crossing';
 import { DAY_HOURS } from '../core/data/locations';
+import { smoothstep } from '../core/math';
 import type { LocationId } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { sprite } from '../engine/assets';
+import { sprite, type Sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel } from '../engine/i18n';
 import { hush } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { lightPool } from '../render/epic-night-light';
+import deerGait from '../render/mob-cycles/deer.json';
 import { drawPlate } from './common';
 import { goLocation, goMap } from './flow';
 
 const FRAME = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 const CHOICES_AT = 3.75;
+// `phase` is where each deer is in its stride as it enters, so the three do not land together.
 const HERD = [
-  { start: 1.5, seconds: 2.17, height: 148, farSide: 0 },
-  { start: 2.62, seconds: 2.84, height: 105, farSide: 31 },
-  { start: 3.35, seconds: 3.1, height: 88, farSide: 48 },
+  { start: 1.5, seconds: 2.17, height: 148, farSide: 0, phase: .5 },
+  { start: 2.62, seconds: 2.84, height: 105, farSide: 31, phase: .2 },
+  { start: 3.35, seconds: 3.1, height: 88, farSide: 48, phase: .75 },
 ] as const;
+type Deer = (typeof HERD)[number];
+const ROAD_X = 45;
+const ROAD_RUN = 1210;
+// Thuds heard before the herd breaks cover on the left.
+const APPROACH = [.65, 1.32];
+
+/** The deer's painted gallop at the size it was painted, laid out by tools/crossing-herd.mjs: 16 cels
+ * in cycle order, 4 to a row, each registered on its centre line and standing `groundInset` above its
+ * bottom edge, the standing figure `inkHeight` tall. */
+const GALLOP = { key: 'crossing_deer_gallop', frames: 16, columns: 4, cellW: 304, cellH: 236, groundInset: 8, inkHeight: 220 } as const;
+// The stride and the leap are the ones the deer runs with on the night grid (`stride` in its profile,
+// the `deer` lift in src/render/infected.ts): the cels advance with the distance covered, so a
+// smaller, farther deer takes shorter strides at a quicker beat, and the herd never treads on the spot.
+const GALLOP_STRIDE = deerGait.stride;
+const GALLOP_LIFT = .13;
+const GALLOP_TAKEOFF = .36;
+/** Where a hoof comes down in the painted stride (tools/crossing-herd.mjs prints the contacts of
+ * every cel). The forefeet land out of the leap on the first cel, the only one the lift is back to
+ * zero on, about 62 pixels ahead of the centre line; the hind feet plant under the belly on the
+ * fifth, 37 behind it. The landing is the beat heard and seen in the coffee. */
+const STRIKES = [
+  { phase: 0, x: 62 / GALLOP.inkHeight, dust: 1 },
+  { phase: 4 / GALLOP.frames, x: -37 / GALLOP.inkHeight, dust: .6 },
+] as const;
+const DUST_SECONDS = .34;
+
+// The flipbook the herd ran on before its gallop was painted, kept for a build without the atlas.
 const GAIT = ['_p', '_a', '_b', ''] as const;
 const GAIT_SPEED = 7;
 const PLANTED_FRAME = 1;
-const FOOTFALLS = [.65, 1.32, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
+const FLIPBOOK_FOOTFALLS = [...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
+
+const roadY = (deer: Deer, advance: number): number => 492 - advance * 32 - deer.farSide;
+const strides = (deer: Deer): number => ROAD_RUN / (GALLOP_STRIDE * deer.height);
+const gallopCycles = (deer: Deer, advance: number): number => advance * strides(deer) + deer.phase;
+
+/** Every landing of the lead stag while it is in full view, then nothing until it is gone. */
+const GALLOP_FOOTFALLS = (() => {
+  const lead = HERD[0];
+  const beats = [...APPROACH];
+  for (let stride = Math.ceil(lead.phase); ; stride++) {
+    const advance = (stride + STRIKES[0].phase - lead.phase) / strides(lead);
+    if (advance >= .95) break;
+    if (advance > .05) beats.push(lead.start + advance * lead.seconds);
+  }
+  return beats;
+})();
+
+function gallopAtlas(): Sprite | undefined {
+  const art = sprite(GALLOP.key);
+  const rows = Math.ceil(GALLOP.frames / GALLOP.columns);
+  // A sheet of another layout would cut the deer across its cels: better the flipbook.
+  return art && art.w === GALLOP.columns * GALLOP.cellW && art.h === rows * GALLOP.cellH ? art : undefined;
+}
 
 export class CrossingScene implements Scene {
   private readonly card = el('section', { class: 'crossing-card' });
@@ -64,12 +117,17 @@ export class CrossingScene implements Scene {
   update(dt: number): void {
     if (this.leaving) return;
     this.time += dt;
-    const beat = FOOTFALLS[this.footfall];
+    const beat = this.footfalls()[this.footfall];
     if (beat !== undefined && this.time >= beat) {
       audio.play('thud', Math.min(.54, .21 + this.footfall * .11), 0.64);
       this.footfall++;
     }
     if (this.time >= CHOICES_AT && this.card.hidden) this.reveal();
+  }
+
+  /** The thuds and the ripples follow whichever of the two cycles is drawn. */
+  private footfalls(): readonly number[] {
+    return gallopAtlas() ? GALLOP_FOOTFALLS : FLIPBOOK_FOOTFALLS;
   }
 
   private reveal(): void {
@@ -116,6 +174,8 @@ export class CrossingScene implements Scene {
   }
 
   private drawHerd(ctx: CanvasRenderingContext2D): void {
+    // Reduced motion keeps the herd as one still picture, the standing painting.
+    const gallop = this.still ? undefined : gallopAtlas();
     const standing = sprite('en_deer_front_a') ?? sprite('en_deer_front');
     ctx.save();
     // Both pillars and the lip of the bonnet sit in front of the road.
@@ -131,6 +191,10 @@ export class CrossingScene implements Scene {
       const age = this.time - deer.start;
       const advance = this.still ? 0.21 + (2 - index) * 0.21 : age / deer.seconds;
       if (advance <= 0 || advance >= 1) continue;
+      if (gallop) {
+        this.drawGallop(ctx, gallop, deer, age, advance);
+        continue;
+      }
       const pose = this.still ? '' : GAIT[Math.floor(age * GAIT_SPEED) % GAIT.length];
       const art = sprite(`en_deer_front${pose}`) ?? sprite('en_deer_front');
       if (!art) continue;
@@ -168,11 +232,47 @@ export class CrossingScene implements Scene {
     ctx.restore();
   }
 
+  /** One deer on its painted gallop: the cel is chosen by the distance it has run, so its hooves keep
+   * pace with the road, and it leaves the ground between push-off and landing. */
+  private drawGallop(ctx: CanvasRenderingContext2D, atlas: Sprite, deer: Deer, age: number, advance: number): void {
+    const x = ROAD_X + advance * ROAD_RUN;
+    const y = roadY(deer, advance);
+    const cycles = gallopCycles(deer, advance);
+    const phase = cycles - Math.floor(cycles);
+    const cel = Math.min(GALLOP.frames - 1, Math.floor(phase * GALLOP.frames));
+    // Every cel stands on the ground line it was registered on. The leap is lifted here, from the
+    // push-off off the hind feet to the forefeet coming down on the first cel.
+    const lift = Math.sin(Math.PI * smoothstep(GALLOP_TAKEOFF, 1, phase)) * GALLOP_LIFT * deer.height;
+    const scale = deer.height / GALLOP.inkHeight;
+    const w = GALLOP.cellW * scale, h = GALLOP.cellH * scale;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, advance * 9, (1 - advance) * 9);
+    ctx.fillStyle = '#291e1960';
+    ctx.beginPath();
+    ctx.ellipse(x, y, deer.height * .53, deer.height * 0.085, -0.04, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(x, y - lift);
+    ctx.filter = 'brightness(0.86) saturate(0.81)';
+    ctx.drawImage(atlas.img, cel % GALLOP.columns * GALLOP.cellW, Math.floor(cel / GALLOP.columns) * GALLOP.cellH,
+      GALLOP.cellW, GALLOP.cellH, -w / 2, -h + GALLOP.groundInset * scale, w, h);
+    ctx.restore();
+    // Dust rises where the hooves came down, and stays there as the deer runs on.
+    for (const strike of STRIKES) {
+      const landing = (Math.floor(cycles - strike.phase) + strike.phase - deer.phase) / strides(deer);
+      const dustAge = age - landing * deer.seconds;
+      if (landing <= 0 || dustAge >= DUST_SECONDS) continue;
+      const spread = dustAge / DUST_SECONDS;
+      const size = deer.height / 148 * strike.dust;
+      lightPool(ctx, ROAD_X + landing * ROAD_RUN + strike.x * deer.height - dustAge * 29, roadY(deer, landing) - spread * 4,
+        (11 + spread * 24) * size, (3 + spread * 4) * size, `rgba(211, 176, 122, ${(1 - spread) * .29 * strike.dust})`);
+    }
+  }
+
   private drawCoffee(ctx: CanvasRenderingContext2D): void {
     ctx.save();
     ctx.lineWidth = 1.8;
     ctx.strokeStyle = '#ffe0a9';
-    for (const foot of FOOTFALLS) {
+    for (const foot of this.footfalls()) {
       const age = this.time - foot;
       if (age < 0 || age >= 0.52) continue;
       const power = age / 0.52;

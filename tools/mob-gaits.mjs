@@ -1,11 +1,14 @@
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readdir, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import layout from '../src/render/mob-gaits.json' with { type: 'json' };
 
-const { frames, columns, cellWidth: w, cellHeight: h, inkHeight, groundInset } = layout;
+const { frames, columns, cellWidth: w, cellHeight: h, inkHeight, groundInset, strikeCellWidth } = layout;
 const ground = h - groundInset;
 const profiles = new URL('../src/render/mob-cycles/', import.meta.url);
+// Cycles painted key by key and in-betweened by tools/gait-inbetween.py: one strip of cels per view.
+const painted = new URL('../art/cels/gait/', import.meta.url);
 const bosses = new Set(['mechanic', 'mail', 'chief', 'mayor']);
 const animals = new Set(['dog', 'boar', 'deer']);
 
@@ -59,6 +62,28 @@ function sample({ pixels, w, h }, sx, sy, target, pixel) {
   target[pixel + 1] = g / alpha;
   target[pixel + 2] = b / alpha;
   target[pixel + 3] = alpha;
+}
+
+/** The cels of a painted cycle, brought down to the atlas cell, or undefined when the character has none. */
+async function paintedCels(type, view) {
+  const strip = sharp(fileURLToPath(new URL(`${type}_${view}.png`, painted)));
+  return stripCels(strip, `${type} ${view}`);
+}
+
+async function stripCels(strip, label, w = layout.cellWidth) {
+  const size = await strip.metadata().catch(() => undefined);
+  if (!size) return;
+  const cel = size.width / frames;
+  if (!Number.isInteger(cel) || cel / size.height !== w / h) throw new Error(`${label}: a strip of ${size.width}x${size.height} is not ${frames} cels of ${w}x${h}`);
+  const { data } = await strip.resize({ width: w * frames, height: h, kernel: 'lanczos3' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return Promise.all(Array.from({ length: frames }, (_, frame) => {
+    const pixels = Buffer.alloc(w * h * 4);
+    for (let y = 0; y < h; y++) data.copy(pixels, y * w * 4, (y * w * frames + frame * w) * 4, (y * w * frames + (frame + 1) * w) * 4);
+    for (let y = 0; y < h; y++) {
+      if (pixels[y * w * 4 + 3] > 40 || pixels[(y * w + w - 1) * 4 + 3] > 40) throw new Error(`${label} exceeds its atlas cell at cel ${frame}`);
+    }
+    return sharp(pixels, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+  }));
 }
 
 // Draw one inked pose through the in-between silhouette. Use the other painting
@@ -116,6 +141,14 @@ export async function buildMobGaits(out, only) {
     const sequence = [...profile.timing, [1, profile.timing[0][1]]];
     const inputs = [];
     for (const [dir, view] of ['front', 'back'].entries()) {
+      const cels = profile.keys ? await paintedCels(type, view) : undefined;
+      if (cels) {
+        cels.forEach((input, frame) => {
+          const index = dir * frames + frame;
+          inputs.push({ input, left: index % columns * w, top: Math.floor(index / columns) * h });
+        });
+        continue;
+      }
       const reference = await sharp(join(out, `sprites/${key}_${view}_a.webp`)).metadata();
       const scale = inkHeight / reference.height;
       const poses = {};
@@ -136,5 +169,20 @@ export async function buildMobGaits(out, only) {
     await sharp({ create: { width, height, channels: 4, background: '#00000000' } })
       .composite(inputs).webp({ quality: 87, alphaQuality: 100, effort: 5 }).toFile(join(out, file));
     console.log(`✓ ${id}`);
+    if (!profile.strike) continue;
+    // The blow against a board is laid out as the gait is, the front bank then the back one, in wider cels:
+    // a lunging animal is longer than a stride.
+    const blows = [];
+    for (const [dir, view] of ['front', 'back'].entries()) {
+      const cels = await stripCels(sharp(fileURLToPath(new URL(`${type}_strike_${view}.png`, painted))), `${type} ${view} blow`, strikeCellWidth);
+      if (!cels) throw new Error(`${type} has a strike profile and no painted blow for the ${view} view`);
+      cels.forEach((input, frame) => {
+        const index = dir * frames + frame;
+        blows.push({ input, left: index % columns * strikeCellWidth, top: Math.floor(index / columns) * h });
+      });
+    }
+    await sharp({ create: { width: columns * strikeCellWidth, height, channels: 4, background: '#00000000' } })
+      .composite(blows).webp({ quality: 87, alphaQuality: 100, effort: 5 }).toFile(join(out, `sprites/mob_strike_${type}.webp`));
+    console.log(`✓ mob_strike_${type}`);
   }
 }

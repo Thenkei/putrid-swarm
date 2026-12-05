@@ -72,6 +72,21 @@ export function drawNetFlight(ctx: CanvasRenderingContext2D, view: View, flight:
   ctx.restore();
 }
 
+/**
+ * The horn sounds in blasts: one every `period` seconds of its active time, each a blare and a
+ * shorter echo `echo` seconds later. The ground rings and the kick of the bell share this clock.
+ */
+export const HORN_BLAST = { period: 1.72, echo: .19 } as const;
+
+/** 0..1: how hard the bell is being driven `age` seconds into the horn's active time. */
+export function hornDrive(age: number): number {
+  if (age < 0) return 0;
+  const since = age % HORN_BLAST.period;
+  const blare = Math.exp(-since * 9);
+  const echo = since >= HORN_BLAST.echo ? .62 * Math.exp(-(since - HORN_BLAST.echo) * 11) : 0;
+  return Math.min(1, blare + echo);
+}
+
 /** Horn waves describe the signal's reach on the ground, even through a camera cut. */
 export function drawHornWaves(ctx: CanvasRenderingContext2D, view: View, x: number, y: number,
   radius: number, age: number, duration: number, reduced: boolean): void {
@@ -80,9 +95,9 @@ export function drawHornWaves(ctx: CanvasRenderingContext2D, view: View, x: numb
   const z = view.zoom;
   const extent = Math.SQRT2 * TW / 2 * z * radius;
   const ratio = TH / TW;
-  const phase = age % 1.72;
+  const phase = age % HORN_BLAST.period;
   ctx.save();
-  for (const delay of reduced ? [0] : [0, .19]) {
+  for (const delay of reduced ? [0] : [0, HORN_BLAST.echo]) {
     const t = reduced ? 1 : (phase - delay) / 1.20;
     if (t <= 0 || t > 1) continue;
     const r = extent * (reduced ? 1 : .13 + .87 * (1 - (1 - t) ** 1.37));

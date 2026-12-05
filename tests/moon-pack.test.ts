@@ -7,6 +7,8 @@ import { markEpic, MOON_NIGHT, packTrail } from '../src/core/epics';
 import { newGame, startNextDay } from '../src/core/game';
 import { build, placementProblem } from '../src/core/yard';
 import { zombieClothContacts } from '../src/render/moon-laundry';
+import { WOLF_RUN, wolfRunCel, wolfRuns } from '../src/render/moon-pack';
+import { ownGround } from '../src/render/moon-hollow';
 import { NightSim } from '../src/core/night';
 import { serialize, deserialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
@@ -332,5 +334,37 @@ describe('the tracks at the refuge', () => {
       'epic.moonResolvedNight': MOON_NIGHT, 'epic.moonPact': 1, 'epic.cub': 1,
     } };
     expect(deserialize(serialize(checkpoint))).toMatchObject({ phase: 'day', flags: checkpoint.flags });
+  });
+});
+
+describe('the run of the grown wolves', () => {
+  const [listing] = Object.values(import.meta.glob<Record<string, { file: string; w: number; h: number }>>('../public/assets/manifest.json', { eager: true, import: 'default' }));
+  const shipped = Object.keys(import.meta.glob('../public/assets/sprites/*.webp'));
+  it('ships one sheet laid out as the game cuts it', () => {
+    const entry = listing?.epic_wolf_run;
+    if (!entry) throw new Error('no epic_wolf_run in the manifest');
+    expect(entry.file).toBe('sprites/epic_wolf_run.webp');
+    expect(entry.w).toBe(WOLF_RUN.columns * WOLF_RUN.width);
+    expect(entry.h).toBe(WOLF_RUN.frames / WOLF_RUN.columns * WOLF_RUN.height);
+    expect(shipped).toContain(`../public/assets/${entry.file}`);
+    expect(WOLF_RUN.ground).toBeLessThan(WOLF_RUN.height);
+  });
+  it('steps through all sixteen cels once per stride of ground, in order, whichever way it is counted from', () => {
+    const cels = Array.from({ length: 64 }, (_, i) => wolfRunCel(WOLF_RUN.stride * i / 64));
+    expect(new Set(cels).size).toBe(WOLF_RUN.frames);
+    for (let i = 1; i < cels.length; i++) expect(cels[i]! - cels[i - 1]!).toBeGreaterThanOrEqual(0);
+    expect(wolfRunCel(WOLF_RUN.stride * 3.25)).toBe(wolfRunCel(WOLF_RUN.stride * .25));
+    expect(wolfRunCel(-WOLF_RUN.stride * .25)).toBe(wolfRunCel(WOLF_RUN.stride * .75));
+    expect(wolfRunCel(WOLF_RUN.stride - 1e-9)).toBe(WOLF_RUN.frames - 1);
+  });
+  it('counts the ground a parent covers in its own size, also while it shrinks into the distance', () => {
+    expect(ownGround(200, 1.02, 1.02, .5)).toBeCloseTo(100 / 1.02);
+    // Moving off, each stretch of painting is worth more of its own size than the last: the rate is distance over scale.
+    const at = (u: number) => ownGround(390, 1.06, .56, u), scale = (u: number) => 1.06 - .5 * u;
+    for (const u of [0, .3, .7, .99]) expect((at(u + 1e-5) - at(u)) / 1e-5).toBeCloseTo(390 / scale(u), 1);
+    expect(at(0)).toBeCloseTo(0);
+  });
+  it('leaves the older cels in charge until the sheet is loaded', () => {
+    expect(wolfRuns()).toBe(false);
   });
 });

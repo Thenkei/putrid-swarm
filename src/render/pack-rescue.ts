@@ -1,5 +1,5 @@
 import { clamp01, smoothstep } from '../core/math';
-import { blend, FRAME, glints, parent, plate, pup, straggler, WIDE, type Body, type Shot, type Spot } from './moon-hollow';
+import { blend, FRAME, glints, ownGround, parent, plate, pup, straggler, WIDE, type Body, type Shot, type Spot } from './moon-hollow';
 
 // The parents take the three stragglers apart, the family meets, and goes. One clock runs it all:
 // two blows each hold the picture for an instant, then the wide shot, a close one, and the wide shot again.
@@ -19,6 +19,7 @@ export interface RescueStart {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const along = (a: Spot, b: Spot, t: number): Spot => ({ x: mix(a.x, b.x, t), y: mix(a.y, b.y, t) });
+const apart = (a: Spot, b: Spot) => Math.hypot(b.x - a.x, b.y - a.y);
 const hop = (p: number) => Math.sin(Math.PI * clamp01(p));
 const SECOND_STOP = RESCUE.stop * .65;
 export const PACK_GONE_AT = RESCUE.gone + RESCUE.stop + SECOND_STOP;
@@ -119,14 +120,16 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const out = leaving ? smoothstep(0, 1.5, d) : 0;
     const stood = { x: landing.x + 20 - 64 * chase, y: landing.y };
     const at = along(along(along(lair, landing, leap), stood, smoothstep(RESCUE.hit, RESCUE.hit + .3, t)), met.father, guard);
-    const gone = along(at, { x: 842, y: 226 }, out);
+    const exit = { x: 842, y: 226 }, gone = along(at, exit, out);
+    // Crossing to his post and leaving, he runs: the ground he has covered picks the cel of the run.
+    const running = out > 0 ? ownGround(apart(met.father, exit), 1.06, .56, out) : guard > 0 && guard < 1 ? ownGround(apart(stood, met.father), 1.06, 1.06, guard) : undefined;
     const lift = 78 * hop(leap) * (leap < 1 ? 1 : 0) + 26 * hop(chase) * (chase < 1 ? 1 : 0) + 9 * Math.abs(Math.sin(guard * Math.PI * 3)) * (guard < 1 ? 1 : 0)
       + 12 * Math.abs(Math.sin(out * Math.PI * 4)) * (out > 0 && out < 1 ? 1 : 0);
     const squash = leap >= 1 ? 1 - smoothstep(RESCUE.hit, RESCUE.hit + .34, t) : 0;
     const face = out > 0 ? 1 : guard > 0 && guard < 1 ? (met.father.x > stood.x ? 1 : -1) : chase > 0 ? -1 : 1;
     const pose = out > 0 ? (Math.sin(out * 7 * Math.PI) > .2 ? 2 : 1) : guard >= 1 ? 0 : leap < 1 || t < RESCUE.second + .7 ? 2 : 1;
     const tilt = leap < 1 ? -.34 + .42 * leap : 0;
-    if (out < 1) figures.push({ y: gone.y + .5, draw: () => parent(ctx, gone, 1.06 - .5 * out, face, pose, clock, lift, squash, tilt) });
+    if (out < 1) figures.push({ y: gone.y + .5, draw: () => parent(ctx, gone, 1.06 - .5 * out, face, pose, clock, lift, squash, tilt, running) });
   }
 
   // The mother bursts out of the arch, then lowers her nose until the cub is there.
@@ -135,14 +138,16 @@ export function drawRescue(ctx: CanvasRenderingContext2D, image: HTMLImageElemen
     const burst = clamp01((t - RESCUE.burst) / (RESCUE.second - RESCUE.burst));
     const settle = smoothstep(RESCUE.second + .35, RESCUE.gather + .5, t);
     const out = leaving ? smoothstep(.25, 1.8, d) : 0;
-    const at = along(along(along(mouth, strike, burst), met.mother, settle), { x: 836, y: 228 }, out);
+    const exit = { x: 836, y: 228 };
+    const at = along(along(along(mouth, strike, burst), met.mother, settle), exit, out);
+    const running = out > 0 ? ownGround(apart(met.mother, exit), .98, .5, out) : settle > 0 && settle < 1 ? ownGround(apart(strike, met.mother), .98, .98, settle) : undefined;
     const scale = mix(mix(.44, .98, burst), .5, out);
     const lift = 44 * hop(burst) * (burst < 1 ? 1 : 0) + 8 * Math.abs(Math.sin(settle * Math.PI * 3)) * (settle < 1 ? 1 : 0)
       + 10 * Math.abs(Math.sin(out * Math.PI * 4)) * (out > 0 && out < 1 ? 1 : 0);
     const squash = burst >= 1 ? 1 - smoothstep(RESCUE.second, RESCUE.second + .3, t) : 0;
     const face = out > 0 ? 1 : settle > .02 ? (settle < 1 ? (met.mother.x > strike.x ? 1 : -1) : met.motherFace) : -1;
     const pose = out > 0 ? (Math.sin(out * 6 * Math.PI) > .2 ? 2 : 1) : settle >= 1 ? 1 : 2;
-    if (out < 1) figures.push({ y: at.y, draw: () => parent(ctx, at, scale, face, pose, clock, lift * scale, squash) });
+    if (out < 1) figures.push({ y: at.y, draw: () => parent(ctx, at, scale, face, pose, clock, lift * scale, squash, 0, running) });
   }
 
   // The cub keeps low while it lasts, runs to them, and looks back once from the mouth of the arch.

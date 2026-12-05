@@ -5,7 +5,8 @@ import { sprite, type Sprite } from '../engine/assets';
 import { defenseMount, type DefensePose as Pose } from './defense-mounts';
 import { DOOR_OUTWARD, doorStance } from './house';
 import { attackBeat, shoulderAt } from './infected';
-import { calmMotion } from './lighting';
+import { calmMotion, floodlightOutput } from './lighting';
+import { HORN_BLAST, hornDrive } from './trap-fx';
 import { TH, type Point, type Rot, type View } from './projection';
 import type { Foot, PaintFit } from './registration';
 import { castShadow, castSilhouette, SHADOW_REACH, SHADOW_RGB } from './shadows';
@@ -229,6 +230,36 @@ const backParts: Partial<typeof movingParts> = {
 const backNetLeft = [0,123, 44,122, 46,144, 38,148, 38,170, 0,170];
 const resetStroke: Partial<Record<Kind, number>> = { spikes: 0.30, barrier: 0.51, net: 0.91 };
 
+// A sprung part is held, sinks a hair as its catch lets go, accelerates through its travel,
+// rebounds off its stop and rings down. `from` is the height of the part as the armed painting
+// holds it, as a fraction of its fired height: the pickets lie in their box, the barrier's
+// planks are already cocked half up, so its stroke must not first fall flat.
+interface Spring { from: number; sink: number; catchAt: number; travel: number; over: number; rate: number; damping: number }
+const springs: Record<'spikes' | 'barrier', Spring> = {
+  spikes: { from: .18, sink: 0, catchAt: 0, travel: .055, over: .17, rate: 34, damping: 10 },
+  barrier: { from: .62, sink: .04, catchAt: .035, travel: .085, over: .09, rate: 25, damping: 8.5 },
+};
+
+/**
+ * Height (1 at its stop) and backward lean of a sprung part `age` seconds after the trap fired,
+ * and how hard its base takes the blow of the stop (0..1).
+ */
+export function sprungStroke(type: 'spikes' | 'barrier', age: number): { rise: number; lean: number; thump: number } {
+  const s = springs[type];
+  let rise: number;
+  let thump = 0;
+  if (age < s.catchAt) rise = s.from - s.sink * Math.sin(Math.PI / 2 * age / s.catchAt);
+  else if (age < s.catchAt + s.travel) {
+    const t = (age - s.catchAt) / s.travel;
+    rise = s.from - s.sink + (1 - s.from + s.sink) * t * t;
+  } else {
+    const after = age - s.catchAt - s.travel;
+    rise = 1 + s.over * Math.sin(after * s.rate) * Math.exp(-after * s.damping);
+    thump = Math.exp(-after * 26);
+  }
+  return { rise, lean: 1 - rise, thump };
+}
+
 function trace(ctx: CanvasRenderingContext2D, points: readonly number[], append = false): void {
   if (!append) ctx.beginPath();
   ctx.moveTo(points[0]!, points[1]!);
@@ -450,6 +481,12 @@ function drawMechanism(ctx: CanvasRenderingContext2D, type: Kind, art: Sprite, i
   const backNet = rear && type === 'net';
   const pair = outline && (recovery !== undefined || age < 0.55) ? cut(art, image, outline, backNet ? backNetLeft : undefined) : null;
   if (pair) {
+    if (recovery === undefined && (type === 'spikes' || type === 'barrier')) {
+      // The stop knocks the whole box down onto the ground for a frame or two.
+      const { thump } = sprungStroke(type, age);
+      const ground = type === 'barrier' ? 178 : rear ? 150 : 118;
+      ctx.translate(100, ground); ctx.scale(1 + .02 * thump, 1 - .045 * thump); ctx.translate(-100, -ground);
+    }
     if (!backNet) ctx.drawImage(pair.base, 0, 0, 200, 200);
     const t = clamp(age / (type === 'net' ? 0.45 : 0.29));
     const open = recovery === undefined ? (type === 'net' ? t * t : 1 - (1 - t) ** 3) : 1 - ease(recovery);
@@ -471,8 +508,12 @@ function drawMechanism(ctx: CanvasRenderingContext2D, type: Kind, art: Sprite, i
       }
     } else {
       const pivot = type === 'barrier' ? 150 : rear ? 139 : 95;
+      const lean = rear ? 0.12 : -0.12;
       ctx.translate(0, pivot);
-      ctx.transform(1, 0, (rear ? 0.12 : -0.12) * (1 - open), 0.18 + open * 0.82 + 0.06 * settle, 0, 0);
+      if (recovery === undefined && (type === 'spikes' || type === 'barrier')) {
+        const stroke = sprungStroke(type, age);
+        ctx.transform(1, 0, lean * stroke.lean, stroke.rise, 0, 0);
+      } else ctx.transform(1, 0, lean * (1 - open), 0.18 + open * 0.82 + 0.06 * settle, 0, 0);
       ctx.translate(0, -pivot);
     }
     ctx.drawImage(pair.moving, 0, 0, 200, 200);
@@ -484,19 +525,118 @@ function drawMechanism(ctx: CanvasRenderingContext2D, type: Kind, art: Sprite, i
     return;
   }
   ctx.drawImage(image, 0, 0, 200, 200);
-  if (type === 'horn') {
-    const pulse = (age * 2.5) % 1;
-    if (rear) { ctx.translate(201, -6); ctx.scale(-1, 1); }
-    ctx.strokeStyle = `rgba(255,214,133,${0.72 * (1 - pulse)})`; ctx.lineWidth = 2.4;
-    ctx.beginPath(); ctx.ellipse(155, 50, 15 + 28 * pulse, 9 + 24 * pulse, -0.18, -0.94, 1.02); ctx.stroke();
+}
+
+// The horn and its clamp, traced on both firing paintings; the bell flares about the clamp.
+const hornFront = [97,48, 118,46, 135,38, 146,22, 156,20, 165,30, 166,55, 160,74, 152,82, 142,77, 130,68, 117,76, 97,76];
+const hornBack = [36,40, 44,24, 60,18, 74,24, 90,42, 116,46, 117,64, 92,66, 76,70, 64,76, 46,72, 37,58];
+
+function soundArc(ctx: CanvasRenderingContext2D, rear: boolean, spread: number, alpha: number): void {
+  ctx.save();
+  if (rear) { ctx.translate(201, -6); ctx.scale(-1, 1); }
+  ctx.strokeStyle = `rgba(255,214,133,${alpha})`; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(155, 50, 15 + 28 * spread, 9 + 24 * spread, -0.18, -0.94, 1.02); ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * The painting is one held blare. Each blast of the signal kicks the bell open and shakes the
+ * trolley on its wheels; between blasts it only hums. Reduced motion keeps the painting still
+ * with one steady arc at the mouth.
+ */
+function drawHorn(ctx: CanvasRenderingContext2D, art: Sprite, image: CanvasImageSource, age: number, rear: boolean, still: boolean): void {
+  if (still) {
+    ctx.drawImage(image, 0, 0, 200, 200);
+    soundArc(ctx, rear, .5, .36);
+    return;
   }
-  if (type === 'floodlight') {
-    const x = rear ? 178 : 73, y = rear ? 31 : 50, radius = rear ? 20 : 48;
-    const glow = ctx.createRadialGradient(x, y, 2, x, y, radius);
-    glow.addColorStop(0, rear ? 'rgba(255,237,174,0.26)' : 'rgba(255,248,203,0.62)');
-    glow.addColorStop(0.4, 'rgba(255,211,123,0.18)'); glow.addColorStop(1, 'rgba(255,200,125,0)');
-    ctx.fillStyle = glow; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  const drive = hornDrive(age);
+  const hum = Math.sin(age * 197) * (.22 + .78 * drive);
+  ctx.save();
+  ctx.translate(100 + hum, 172);
+  ctx.transform(1, 0, hum * .016, 1 - .025 * drive, 0, 0);
+  ctx.translate(-100, -172);
+  ctx.drawImage(image, 0, 0, 200, 200);
+  const layer = cut(art, image, rear ? hornBack : hornFront);
+  if (layer) {
+    // Drawn over the painted horn and never smaller than it, so nothing behind it is uncovered.
+    const [px, py] = rear ? [116, 55] : [98, 62];
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate((rear ? 1 : -1) * .07 * drive);
+    ctx.scale(1 + .17 * drive, 1 + .21 * drive);
+    ctx.translate(-px, -py);
+    ctx.drawImage(layer.moving, 0, 0, 200, 200);
+    ctx.restore();
   }
+  // The beacon on the handle flares with each blast.
+  const [bx, by] = rear ? [131, 27] : [69, 27];
+  const flare = ctx.createRadialGradient(bx, by, 1, bx, by, 22);
+  flare.addColorStop(0, `rgba(255,226,150,${.7 * drive})`); flare.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = flare; ctx.fillRect(bx - 22, by - 22, 44, 44);
+  ctx.restore();
+  const since = age % HORN_BLAST.period;
+  for (const [delay, strength] of [[0, .85], [HORN_BLAST.echo, .55]] as const) {
+    const t = (since - delay) / .5;
+    if (t >= 0 && t < 1) soundArc(ctx, rear, t, strength * (1 - t) ** 1.3);
+  }
+}
+
+const bulbs = { front: [73, 50, 48], rear: [178, 31, 20] } as const;
+
+function lampGlow(ctx: CanvasRenderingContext2D, rear: boolean, level: number): void {
+  const [x, y, radius] = rear ? bulbs.rear : bulbs.front;
+  const glow = ctx.createRadialGradient(x, y, 2, x, y, radius);
+  glow.addColorStop(0, rear ? `rgba(255,237,174,${.26 * level})` : `rgba(255,248,203,${.62 * level})`);
+  glow.addColorStop(0.4, `rgba(255,211,123,${.18 * level})`); glow.addColorStop(1, 'rgba(255,200,125,0)');
+  ctx.fillStyle = glow; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+}
+
+/** The lamp follows the light it casts: it catches, drops out, catches again and warms up. */
+function drawFloodlight(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite, image: CanvasImageSource, age: number): void {
+  const level = Math.min(1, floodlightOutput(age).intensity);
+  const darkPose = d.previous('armed');
+  const dark = level < 1 ? sprite(darkPose.key) : undefined;
+  if (dark) {
+    ctx.save();
+    changePainting(ctx, d.art, art, darkPose, dark);
+    ctx.drawImage(finish(dark, darkPose.key, 'floodlight', d.hpRatio), 0, 0, 200, 200);
+    ctx.restore();
+  }
+  ctx.save(); ctx.globalAlpha *= dark ? level : 1;
+  ctx.drawImage(image, 0, 0, 200, 200);
+  ctx.restore();
+  lampGlow(ctx, d.art.rear === true, level);
+}
+
+/** Cut off, the lamp goes dark at once; the filament keeps a dull orange glow a moment longer. */
+const EMBER_SECONDS = 1.4;
+function drawEmber(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite, age: number): void {
+  if (age >= EMBER_SECONDS) return;
+  const rear = d.art.rear === true;
+  const litPose = d.previous('triggered');
+  const lit = age < .1 ? sprite(litPose.key) : undefined;
+  if (lit) {
+    ctx.save(); ctx.globalAlpha *= 1 - age / .1;
+    changePainting(ctx, d.art, art, litPose, lit);
+    ctx.drawImage(finish(lit, litPose.key, 'floodlight', d.hpRatio), 0, 0, 200, 200);
+    ctx.restore();
+  }
+  // Painted in the coordinates of the lit cel, where the bulb is.
+  const litArt = sprite(litPose.key);
+  if (!litArt) return;
+  ctx.save();
+  changePainting(ctx, d.art, art, litPose, litArt);
+  const [x, y] = rear ? bulbs.rear : bulbs.front;
+  const heat = Math.exp(-age * 1.6) * (1 - age / EMBER_SECONDS);
+  const r = rear ? 14 : 22;
+  const ember = ctx.createRadialGradient(x, y, 0, x, y, r);
+  ember.addColorStop(0, `rgba(255,${Math.round(150 + 70 * heat)},80,${heat})`);
+  ember.addColorStop(.3, `rgba(244,112,40,${.8 * heat})`);
+  ember.addColorStop(.6, `rgba(214,72,26,${.3 * heat})`); ember.addColorStop(1, 'rgba(200,60,20,0)');
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = ember; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
 }
 
 const fragments = [
@@ -653,7 +793,11 @@ function drawOperation(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sp
         : ease(age / LOG_CONTACT_SECONDS) * (1 - ease((afterContact - 0.045) / 0.48));
       if (!logRig(ctx, d.hpRatio, drop, (d.aim?.x ?? 0) * swing, (d.aim?.y ?? 0) * swing, d.logLayer) && d.logLayer !== 'far') ctx.drawImage(image, 0, 0, 200, 200);
     } else {
-      ctx.save(); drawMechanism(ctx, d.kind, art, image, age, rear); ctx.restore();
+      ctx.save();
+      if (d.kind === 'horn') drawHorn(ctx, art, image, age, rear, still);
+      else if (d.kind === 'floodlight') drawFloodlight(ctx, d, art, image, age);
+      else drawMechanism(ctx, d.kind, art, image, age, rear);
+      ctx.restore();
     }
   } else if (d.state === 'rearming' && d.kind !== 'barricade' && !still) {
     const progress = d.rearm ?? 0;
@@ -674,6 +818,7 @@ function drawOperation(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sp
       }
     }
     ctx.drawImage(image, 0, 0, 200, 200);
+    if (d.kind === 'floodlight') drawEmber(ctx, d, art, age);
     if (progress > 0.94) {
       const armedPose = d.previous('armed');
       const ready = sprite(armedPose.key);

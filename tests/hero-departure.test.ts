@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DOOR_OUTWARD, THRESHOLDS } from '../src/house-layout';
-import { heroApproachShot, sampleApproach } from '../src/render/hero-approach';
+import { heroApproachShot, sampleApproach, walkPhase } from '../src/render/hero-approach';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../src/render/yard-cat';
 import { groundTerrainAt } from '../src/render/terrainfield';
 import { carManeuver } from '../src/render/car-departure';
@@ -71,6 +71,24 @@ describe('the walk from the house to the wagon', () => {
       }
       expect(steps.some(cue => cue.sound === 'step_gravel')).toBe(true);
       expect(catWakeTime(shot) + CAT_LANDS_AT).toBeLessThan(shot.duration + 1.25);
+    }
+  });
+
+  it.each([0, 2])('brings a heel down on the painted walk exactly where a footstep sounds (exit %s)', visit => {
+    const shot = heroApproachShot(visit, false, 1)!;
+    const painted = shot.cues.filter(cue => cue.position).map(cue => sampleApproach(shot, cue.at));
+    expect(painted.length).toBeGreaterThanOrEqual(3);
+    for (const hero of painted) {
+      const half = (2 * walkPhase(hero.pace!)) % 1;
+      expect(Math.min(half, 1 - half)).toBeLessThan(1e-6);
+    }
+    // Driven by the ground he covers on screen, the cycle never runs backwards and never jumps more than a cel a frame.
+    let previous = 0;
+    for (let at = shot.intro; at < shot.duration - .2; at += 1 / 60) {
+      const pace = sampleApproach(shot, at).pace!;
+      expect(pace).toBeGreaterThanOrEqual(previous);
+      expect(walkPhase(pace - previous)).toBeLessThan(1 / 16);
+      previous = pace;
     }
   });
 

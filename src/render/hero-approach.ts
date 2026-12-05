@@ -2,8 +2,10 @@ import { PARKED_CAR } from '../core/map';
 import { sprite, type Sprite } from '../engine/assets';
 import { clipAtSill, doorSwing, houseDamageStage } from './house';
 import { DOOR_OUTWARD, THRESHOLDS } from '../house-layout';
+import WALK from './hero-walk.json';
+import { calmMotion } from './lighting';
 import { clamp01, smoothstep } from './noise';
-import { unproject, type Point, type View } from './projection';
+import { TH, TW, unproject, type Point, type View } from './projection';
 import { HOUSE_PAINT_SCALE, houseOffset } from './registration';
 import { groundTerrainAt } from './terrainfield';
 
@@ -45,10 +47,45 @@ const RIGHT_FEET: readonly Foot[] = [[216, 400], [218, 395], [216, 398], [219, 3
 const RIGHT_ONE_ARM_FEET: readonly Foot[] = [[227, 431], [206, 424], [215, 433], [209, 435], [225, 454], [204, 362], [206, 447], [215, 432]];
 const LEFT_FEET: readonly Foot[] = [[216, 433], [213, 417], [217, 434], [218, 421], [207, 439], [212, 422], [213, 440], [210, 427]];
 
+// The painted walks (hero_walk, baked by tools/hero-walk.py): 16 cels per stride, down-right and down-left, each
+// with two arms then one. They are driven by the distance he covers on screen rather than on the ground, because
+// the path turns while a painting always walks the same way: a step painted 30 pixels long is spent on 30 pixels
+// of picture, so the planted boot holds still whichever way the segment runs. The step is the gap between his
+// boots at a contact; it is shorter down-left, where the stride comes more toward the camera.
+type WalkWay = typeof WALK.right;
+const way = (left: boolean): WalkWay => left ? WALK.left : WALK.right;
+const stridePx = (left: boolean) => 2 * Math.hypot(way(left).step[0]!, way(left).step[1]!) * HERO_HEIGHT / way(left).height;
+/** Rows of the atlas: two per walk, right then left, each two-armed then one-armed. */
+const WALK_ROWS = 4 * WALK.frames / WALK.columns;
+/** The cel shown when motion is reduced: the passing pose, standing tall on one leg, reads as walking without moving. */
+const CALM_CEL = 4;
+const screenLength = (dx: number, dy: number) => Math.hypot((dx - dy) * TW / 2, (dx + dy) * TH / 2);
+/** How far through the painted stride he is, from 0 to 1, a heel coming down at 0 and at one half. */
+export const walkPhase = (pace: number): number => pace % 1;
+
+/**
+ * Strides walked along a route after `distance` on the ground: what turns the painted cycle. A segment heading
+ * down-left (dx < dy, as the departure decides) is paced on the left-hand walk, any other on the right-hand one.
+ */
+export function walkedStrides(route: readonly Point[], distance: number): number {
+  let strides = 0, left = distance;
+  for (let i = 1; i < route.length && left > 0; i++) {
+    const dx = route[i]!.x - route[i - 1]!.x, dy = route[i]!.y - route[i - 1]!.y;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
+    const covered = Math.min(length, left);
+    strides += screenLength(dx, dy) * covered / length / stridePx(dx < dy);
+    left -= covered;
+  }
+  return strides;
+}
+
 interface WalkSegment {
   readonly from: Point;
   readonly to: Point;
   readonly distance: number;
+  /** Its length on screen at zoom 1, whichever way the camera is turned. */
+  readonly screen: number;
   readonly left: boolean;
 }
 
@@ -57,6 +94,8 @@ export interface ApproachShot {
   readonly right: Sprite;
   readonly left: Sprite;
   readonly descent: Sprite | undefined;
+  /** The painted walk cycle; without it the walk keeps the four cels of the departure sheet. */
+  readonly cycle: Sprite | undefined;
   readonly oneArmed: boolean;
   readonly intro: number;
   readonly duration: number;
@@ -70,6 +109,8 @@ export interface ApproachingHero {
   readonly position: Point;
   readonly lift: number;
   readonly frame: number;
+  /** Painted strides walked since he left the step, when he is walking: what turns the cycle (see walkedStrides). */
+  readonly pace?: number;
   readonly left: boolean;
   readonly opening: number;
   readonly windowPose?: GripPose;
@@ -112,7 +153,7 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
     const from = points[index]!;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
-    return { from, to, distance: Math.hypot(dx, dy), left: dx < dy };
+    return { from, to, distance: Math.hypot(dx, dy), screen: screenLength(dx, dy), left: dx < dy };
   });
   const distance = walk.reduce((total, segment) => total + segment.distance, 0);
   const intro = start === 'window' ? (oneArmed ? 2.50 : 2.08) : (oneArmed ? 1.51 : 1.31);
@@ -123,9 +164,10 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
   } else {
     cues.push({ at: UNLATCH_AT, sound: 'moped_door' }, { at: FIRST_STEP + .24, sound: 'step_shed' }, { at: intro - .09, sound: 'step_shed' });
   }
-  const shot = { start, right, left, descent, oneArmed, intro, duration, walk, distance, cues };
+  const cycle = sprite('hero_walk');
+  const shot = { start, right, left, descent, cycle, oneArmed, intro, duration, walk, distance, cues };
   // The walk sheet is driven by distance. Keep each boot strike on its cel, including the slowdown at the car.
-  for (let stride = WALK_STEP * WALK_SPEED; stride < distance; stride += 2 * WALK_STEP * WALK_SPEED) {
+  for (const stride of strikes(shot)) {
     const remaining = distance - stride;
     const at = remaining < WALK_SPEED * SLOW_AT_CAR / 2
       ? duration - TURN_AT_CAR - Math.sqrt(2 * SLOW_AT_CAR * remaining / WALK_SPEED)
@@ -135,6 +177,27 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
     cues.push({ at, position, sound: surface === 'gravel' ? 'step_gravel' : surface === 'path' ? 'step_shed' : 'step_grass' });
   }
   return shot;
+}
+
+/** Where on the path, in ground distance, each boot comes down. */
+function strikes(shot: Omit<ApproachShot, 'cues'>): number[] {
+  const at: number[] = [];
+  if (!shot.cycle) {
+    for (let stride = WALK_STEP * WALK_SPEED; stride < shot.distance; stride += 2 * WALK_STEP * WALK_SPEED) at.push(stride);
+    return at;
+  }
+  // The painted cycle lands a heel at each half stride, which is a different length of path on each slant:
+  // look for those points segment by segment.
+  let walked = 0, strides = 0;
+  for (const segment of shot.walk) {
+    const rate = segment.screen / stridePx(segment.left) / segment.distance;
+    for (let next = Math.ceil((strides + 1e-6) * 2) / 2; next < strides + segment.distance * rate; next += .5) {
+      at.push(walked + (next - strides) / rate);
+    }
+    walked += segment.distance;
+    strides += segment.distance * rate;
+  }
+  return at;
 }
 
 export function sampleApproach(shot: ApproachShot, time: number): ApproachingHero {
@@ -171,18 +234,21 @@ export function sampleApproach(shot: ApproachShot, time: number): ApproachingHer
   if (remaining === 0) return { shot, position: last.to, frame: 1, left: true, lift: 0, opening };
   const travelled = remaining < SLOW_AT_CAR ? shot.distance - WALK_SPEED * remaining * remaining / (2 * SLOW_AT_CAR) : WALK_SPEED * walkTime;
   let distance = travelled;
+  let pace = 0;
   let segment = shot.walk[0]!;
   for (const step of shot.walk) {
     segment = step;
     if (distance <= step.distance || step === last) break;
     distance -= step.distance;
+    pace += step.screen / stridePx(step.left);
   }
   const progress = clamp01(distance / segment.distance);
+  pace += segment.screen * progress / stridePx(segment.left);
   const position = {
     x: segment.from.x + (segment.to.x - segment.from.x) * progress,
     y: segment.from.y + (segment.to.y - segment.from.y) * progress,
   };
-  return { shot, position, frame: Math.floor(travelled / (WALK_SPEED * WALK_STEP)) % 4,
+  return { shot, position, frame: Math.floor(travelled / (WALK_SPEED * WALK_STEP)) % 4, pace,
     left: segment.left, lift: 0, opening };
 }
 
@@ -228,6 +294,10 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
       destX, gripY, width * scale, (bottom - handY) * legScale);
     return;
   }
+  if (shot.cycle && hero.pace !== undefined && hero.emergence === undefined) {
+    drawWalkCel(ctx, hero, shot.cycle, foot, zoom);
+    return;
+  }
   const picture = left ? shot.left : shot.right;
   const cell = frame + (left && shot.oneArmed ? 4 : 0);
   const [x, y] = (left ? LEFT_FEET : shot.oneArmed ? RIGHT_ONE_ARM_FEET : RIGHT_FEET)[cell]!;
@@ -251,6 +321,24 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
   }
   ctx.drawImage(picture.img, rawX * picture.w / rawW, rawY * picture.h / rawH, cellW * picture.w / rawW, cellH * picture.h / rawH,
     foot.x - x * scale, foot.y - y * scale - hero.lift * zoom, cellW * scale, cellH * scale);
+  ctx.restore();
+}
+
+/** One cel of a painted walk, the point under him on `foot`. A fall tips it over like the older cels. */
+function drawWalkCel(ctx: CanvasRenderingContext2D, hero: ApproachingHero, art: Sprite, foot: Point, zoom: number): void {
+  const { frames, columns, cellWidth, cellHeight } = WALK;
+  const { footX, footY, height } = way(hero.left);
+  const cel = calmMotion() ? CALM_CEL : Math.floor(walkPhase(hero.pace ?? 0) * frames) % frames;
+  const row = (hero.left ? 4 : 0) + (hero.shot.oneArmed ? 2 : 0) + Math.floor(cel / columns);
+  const sx = art.w / (columns * cellWidth);
+  const sy = art.h / (WALK_ROWS * cellHeight);
+  const scale = zoom * HERO_HEIGHT / height;
+  ctx.save();
+  if (hero.fall) {
+    ctx.translate(foot.x, foot.y); ctx.rotate(-1.43 * hero.fall); ctx.scale(1, 1 - .35 * hero.fall); ctx.translate(-foot.x, -foot.y);
+  }
+  ctx.drawImage(art.img, (cel % columns) * cellWidth * sx, row * cellHeight * sy, cellWidth * sx, cellHeight * sy,
+    foot.x - footX * scale, foot.y - footY * scale - hero.lift * zoom, cellWidth * scale, cellHeight * scale);
   ctx.restore();
 }
 
