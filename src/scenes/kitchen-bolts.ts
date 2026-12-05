@@ -5,7 +5,8 @@ import { calmMotion } from '../render/lighting';
 
 const PRESSURE_PERIOD = 3.4;
 const PRESSURE_SPAN = 1.45;
-const SECOND_KNOCK = .34;
+/** Later than the gap the audio engine keeps between two door sounds (0.35 s), or the second kick is drawn and not heard. */
+const SECOND_KNOCK = .42;
 
 function knockAt(phase: number): number {
   return Math.max(0, 1 - phase / .20, phase < SECOND_KNOCK ? 0 : .72 * (1 - (phase - SECOND_KNOCK) / .24));

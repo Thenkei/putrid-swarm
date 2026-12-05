@@ -18,7 +18,8 @@ import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { BARRICADE } from '../core/data/devices';
 import { escortFeed } from './garden-escort';
-import { gardenAftermath, warmGardenArt } from '../render/garden-scenery';
+import { gardenAftermath, gardenShutter, warmGardenArt } from '../render/garden-scenery';
+import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
 import { ejectVhs, warmVhsRoom } from './vhs-ejection';
 import { rememberEnding } from '../engine/progress';
@@ -554,6 +555,7 @@ export class EpicNight {
     this.clock = moonWatch(this.field, this.note, this.actions, this.app, this.moonCamera, {
       age: () => this.sim.moonAge ?? 0,
       cub: () => this.sim.moonCub,
+      cubAt: age => this.sim.sampleMoonCub(age),
       setLive: live => { this.outside = live; },
       caughtAtDoor: () => {
         firstTime = rememberEnding('moon.outside');
@@ -579,7 +581,8 @@ export class EpicNight {
     });
   }
 
-  private windows() {
+  /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
+  private windows(briefed = false) {
     warmGardenArt();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
     this.field.style.backgroundImage = 'url("' + neighbourPlate + '")';
@@ -587,6 +590,24 @@ export class EpicNight {
     const method = lamp
       ? L('La veste blanche lève le nez vers ta lampe. Il attend au portillon.', 'The white jacket looks up at your lamp and waits by the wicket.')
       : L('Le rideau bouge. En bas, un homme en veste blanche s’arrête, la main sur le loquet.', 'The curtain stirs. Below, a man in a white jacket stops with his hand on the latch.');
+    const told = (path: string) => textAt(S(), path) ?? '';
+    // A night played again, or the shutter left open after all, goes straight to the choice.
+    const steps = briefed ? [] : beatSteps(this.app.state!, 'garden');
+    if (steps.length) {
+      this.app.state = withBeatSeen(this.app.state!, 'garden');
+      const turn = (index: number) => {
+        const step = steps[index];
+        if (!step) { this.windows(true); return; }
+        const words = [index === 0 ? method : '', told(step.text ?? ''), ...(step.more ?? []).map(more => told(more.text))].filter(Boolean).join(' ');
+        this.page(title, words, button(S().beat.next, () => turn(index + 1)));
+        const view = this.inspectPainting(neighbourPlate, 1280 / 540, []);
+        lightRoomWindow(view, lamp);
+        // The first page is his: the painting is held on the white jacket at the wicket.
+        if (index === 0) Object.assign(view.parentElement!.style, { transformOrigin: '53% 66%', transform: 'scale(1.7)' });
+      };
+      turn(0);
+      return;
+    }
     const play = () => {
       const signal = el('button', { class: 'btn' });
       this.page(title, '', signal);
@@ -606,15 +627,23 @@ export class EpicNight {
       });
     };
     const shutter = () => this.page(title, L('Sa main reste sur le loquet. Si tu fermes, il n’aura plus personne pour le guider ce soir.', 'His hand is still on the latch. Close up and he will have no one to guide him tonight.'),
-      button(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows()),
+      button(L('Laisser le volet ouvert', 'Leave the shutter open'), () => this.windows(true)),
       button(L('Fermer pour la nuit', 'Shut it for the night'), () => {
         // The refusal is kept with its night so the next dawn can show what he left behind.
         this.mark('gardenNight', GARDEN_NIGHT);
         this.mark('gardenShut');
         this.app.save();
-        this.close();
+        audio.play('shutter_close', .7);
+        // Refusing has its own last picture: his shutter coming to on the man at the wicket.
+        this.page(title, L('Tu tires le volet. Par la fente, la veste blanche reste un moment au portillon.', 'You pull the shutter to. Through the gap, the white jacket stays a while at the wicket.'));
+        const view = el('canvas', { class: 'garden-feed' });
+        view.width = 900;
+        view.height = 390;
+        this.field.append(view);
+        this.clock = gardenShutter(view);
       }));
-    this.page(title, method, button(L('Prendre le relais', 'Take the watch'), play), button(L('Fermer le volet', 'Close the shutter'), shutter));
+    this.page(title, told(lamp ? 'beat.garden.lamp' : 'beat.garden.curtain') + ' ' + told('beat.garden.cost'),
+      button(L('Lui faire signe', 'Signal him'), play), button(L('Fermer le volet', 'Close the shutter'), shutter));
     const window = this.inspectPainting(neighbourPlate, 1280 / 540, [
       { finding: 'coat', x: 53, y: 63, label:L('Observer la veste blanche', 'Watch the white jacket'), read:L('Il attend qu’on lui fasse signe. Quand une silhouette passe devant lui, il baisse la tête derrière la haie.', 'He waits for a sign. When a figure crosses ahead of him he ducks behind the hedge.') },
       { finding: lamp ? 'litSignal' : 'curtain', x: 9, y: 51, label:L('Regarder le reflet', 'Inspect the reflection'), read:lamp ? L('L’ampoule se reflète sur le loquet. Il voit ta main dès qu’elle passe devant la lampe. Tu la tiens basse, derrière le rideau : un éclat pour lui, rien pour la rue.', 'The bulb shines on the latch. He sees your hand as soon as it crosses the lamp. You hold it low, behind the curtain: a glint for him, nothing for the street.') : L('Le rideau fait une ombre jusque sur le sentier. Il lui faut un instant pour lever les yeux.', 'The curtain casts a shadow all the way to the path. It takes him a moment to look up.') }

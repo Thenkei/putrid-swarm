@@ -1,4 +1,5 @@
 import { sprite } from '../engine/assets';
+import { soften } from './soften';
 
 let texture: HTMLCanvasElement | undefined;
 
@@ -12,9 +13,8 @@ export function openingSmoke(): HTMLCanvasElement | undefined {
   canvas.width = canvas.height = 144;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  ctx.filter = 'blur(6px)';
   ctx.drawImage(smoke.img, 14, 14, 116, 116);
-  ctx.filter = 'none';
+  soften(canvas, 6);
   ctx.globalCompositeOperation = 'source-in';
   const light = ctx.createLinearGradient(10, 0, 130, 130);
   light.addColorStop(0, '#f2dfbe');

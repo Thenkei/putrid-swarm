@@ -784,7 +784,8 @@ export class ShedScene implements Scene {
     const travelled = Math.min(Math.abs(distance), dt * SHED.retreat);
     const steps = Math.floor(this.stride);
     this.stride += travelled * 2.3;
-    this.gaitWeight = lerp(this.gaitWeight, Math.min(1, travelled / dt), 1 - Math.exp(-dt * 10));
+    // A frame of no length has no speed; 0 / 0 would stay in the gait until the chapter ends.
+    if (dt > 0) this.gaitWeight = lerp(this.gaitWeight, Math.min(1, travelled / dt), 1 - Math.exp(-dt * 10));
     if (Math.floor(this.stride) > steps) audio.play('step_shed', crouching ? 0.5 : distance < 0 ? 0.72 : 1);
 
     // What is being done with held keys, started and stopped.

@@ -6,7 +6,8 @@ import { groundMatrix, type View } from './projection';
 const sheets = new Map<PackTrail, HTMLCanvasElement>();
 const width = 206, height = 191, left = -104, top = -48;
 
-export function groundPaw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number) {
+/** `wet` is a print fresh enough to catch the moon. */
+export function groundPaw(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, turn: number, wet = false) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.scale(size, size);
   const pad = new Path2D();
   pad.moveTo(-3.6, -1.7);
@@ -17,6 +18,14 @@ export function groundPaw(ctx: CanvasRenderingContext2D, x: number, y: number, s
     const dx = (i - 1.5) * 2.55, dy = i === 1 || i === 2 ? 4.4 : 1.9;
     pad.moveTo(dx + 1.02, dy);
     pad.ellipse(dx, dy, 1.02, 1.85, (1.5 - i) * .22, 0, Math.PI * 2);
+  }
+  if (wet) {
+    ctx.translate(.5, .9);
+    ctx.fillStyle = '#0d1214c4'; ctx.fill(pad);
+    ctx.translate(-.5, -.9);
+    ctx.fillStyle = '#efe9d2'; ctx.fill(pad);
+    ctx.restore();
+    return;
   }
   ctx.translate(-.45, 1);
   ctx.fillStyle = '#d5b684af'; ctx.fill(pad);

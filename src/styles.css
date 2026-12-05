@@ -2399,6 +2399,36 @@ button:disabled {
 }
 .desk-away[hidden] { display: none; }
 .desk-away strong { color: #ffc17c; letter-spacing: .1em; }
+.desk-away small { color: #b9a47f; font-size: 15px; }
+
+/* Someone is in the house and Hugo is still at the desk: a strip over the trap bar, until he goes down. */
+.desk-intruders {
+  position: absolute;
+  left: 12px;
+  width: 884px;
+  bottom: 164px;
+  padding: 5px 12px 3px;
+  box-sizing: border-box;
+  text-align: center;
+  background: rgba(58, 16, 12, .92);
+  border: 1px solid #c4553f;
+  border-radius: 6px;
+  color: #ffd2b8;
+  font-size: 18px;
+  letter-spacing: .06em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.desk-intruders[hidden] { display: none; }
+/* The strip takes the lane between the feed and the trap bar: a line Hugo says meanwhile is read just above it. */
+#ui:has(.desk-intruders:not([hidden])) ~ #subtitle { bottom: 208px; }
+@media (prefers-reduced-motion: no-preference) {
+  .desk-intruders { animation: desk-intruders-pulse 1.1s ease-in-out infinite alternate; }
+}
+@keyframes desk-intruders-pulse {
+  from { border-color: #c4553f; background-color: rgba(58, 16, 12, .92); }
+  to { border-color: #ff8a66; background-color: rgba(92, 22, 15, .94); }
+}
 
 .trap {
   position: relative;
@@ -3236,6 +3266,8 @@ button:disabled {
 }
 
 .morning-inspect-caption[hidden] { display: none; }
+/* The caption opens where the morning's letters lie: they wait underneath until the door has been looked at. */
+#ui:has(.morning-inspect-caption:not([hidden])) .morning-mail { visibility: hidden; }
 .morning-inspect-caption .btn { flex: none; min-height: 34px; font-size: 16px; }
 
 .morning-door-link {
@@ -3285,7 +3317,8 @@ button:disabled {
   z-index: 5;
   left: 454px;
   top: 65px;
-  transform: translateX(-50%);
+  /* Not `transform`: a pressed .btn sets its own, and the button would slide half its width from under the click. */
+  translate: -50% 0;
   min-height: 44px;
   font-size: 19px;
 }
@@ -6121,6 +6154,8 @@ button:disabled {
 .salvage-piece[aria-pressed=true] { background: #f5d79d; color: #372914; }
 .salvage-piece:disabled { opacity: .56; }
 .salvage-status { min-height: 25px; margin: 7px 0 3px; color: #5b391d; font-size: 18px; }
+/* Minutes are being lost: the count turns to the red of a failed attempt. */
+.salvage-status.fumbling { color: #9a3a1e; font-weight: 600; }
 .salvage-back { min-height: 36px; color: #4f3b27; font-size: 19px; text-decoration: underline; text-underline-offset: 3px; }
 .salvage-readout { display: flex; gap: 28px; padding-bottom: 14px; }
 .salvage-readout span { display: grid; gap: 2px; color: #dacaab; font-size: 16px; }

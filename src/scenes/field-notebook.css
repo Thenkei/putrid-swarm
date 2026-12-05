@@ -16,7 +16,6 @@
 }
 .find-view[data-kind=trail] .find-target { width:27%; height:38%; border-color:transparent; }
 .find-view[data-kind=trail] .find-left { left:28%; top:45%; }
-.find-view[data-kind=trail] .find-right { left:68%; top:54%; }
 .find-view[data-kind=trail] .find-target:is(:hover,:focus-visible) { outline:1px dashed #ffedc5; }
 @font-face {
   font-family:'La Belle Aurore';

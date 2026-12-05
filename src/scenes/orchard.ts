@@ -630,7 +630,8 @@ export class OrchardScene implements Scene {
       : approaching ? (o.hold - before.hold) * ORCHARD.approachSeconds
       : ((o.place === before.place ? o.walk : 1) - before.walk) * ORCHARD.walkSeconds;
     const travelled = Math.abs(distance);
-    const weight = Math.min(1, travelled / dt);
+    // A frame of no length has no speed; 0 / 0 would stay in the gait until the chapter ends.
+    const weight = dt > 0 ? Math.min(1, travelled / dt) : 0;
     this.gaitWeight = lerp(this.gaitWeight, weight, 1 - Math.exp(-dt * (weight > 0 ? 12 : 8)));
     const stepsBefore = Math.floor(this.stride);
     const pace = approaching ? 1.7 : o.infection > 0 ? 2.9 : 2.2;

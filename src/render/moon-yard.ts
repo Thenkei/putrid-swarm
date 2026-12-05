@@ -11,16 +11,24 @@ import type { ApproachingHero } from './hero-approach';
 import { groundPaw } from './pack-tracks';
 import { drawBarnLaundry, laundryMount, laundryX, zombieClothContacts } from './moon-laundry';
 import { smoothstep } from './noise';
+import { lightPool } from './epic-night-light';
 
 export const moonSectors = ['verger', 'grange', 'portail'] as const;
 export type MoonSector = typeof moonSectors[number];
 type Paint = (ctx: CanvasRenderingContext2D) => void;
+/** One print the cub left: when it was left on its run, and which way it was heading on the screen. */
+export interface Print extends Point { age:number; turn:number }
 export interface MoonLot {
   hero:ApproachingHero|null;
   elapsed:number;
   held:boolean;
   struck:number|null;
-  prints:boolean;
+  /** Where the lot camera looks. The whole lot when absent. */
+  view?:View;
+  /** The cub's prints in the order they were left, how far its run has got, and how fresh each stretch still is. */
+  spoor:readonly Print[];
+  cubAge:number;
+  fresh:readonly [number,number,number];
   attack?:{attackers:ReadonlyMap<number,Enemy>; point:Point; age:number};
 }
 export type MoonCamera = (canvas: HTMLCanvasElement, sector: MoonSector, paint?: Paint, lot?:MoonLot) => readonly Enemy[]|void;
@@ -38,6 +46,29 @@ export function porchAttack({attackers,point,age}:NonNullable<MoonLot['attack']>
   });
 }
 export const lotView:View={rot:0,x:0,y:0,w:900,h:420,cx:10.15,cy:11.15,zoom:.82};
+/** The lot camera closer in: the ground point lands at the given place of the frame, its centre by default. */
+export function lotLens(focus:Point,zoom:number,sx=lotView.w/2,sy=lotView.h/2):View {
+  const view={...lotView,zoom,cx:focus.x,cy:focus.y};
+  const centre=unproject(view,lotView.w-sx,lotView.h-sy);
+  return {...view,cx:centre.gx,cy:centre.gy};
+}
+/** Part of the way from one framing to another. */
+export const easeLens=(from:View,to:View,share:number):View=>({...to,cx:from.cx+(to.cx-from.cx)*share,cy:from.cy+(to.cy-from.cy)*share,zoom:from.zoom+(to.zoom-from.zoom)*share});
+/** The run falls into three stretches, each going cold on its own clock: past the house, down the drive, at the edge of the wood. */
+export const SPOOR_STRETCHES=[24.5,29.5] as const;
+const stretchOf=(age:number)=>age<SPOOR_STRETCHES[0]?0:age<SPOOR_STRETCHES[1]?1:2;
+/** The prints of a planned run. Nothing is left in the air over a fence. */
+export function cubSpoor(cubAt:(age:number)=>CubPose|null):Print[] {
+  const prints:Print[]=[];
+  for(let age=CUB_LEAVES_LINE+.35,i=0;age<CUB_REACHES_WOOD;age+=.3,i++){
+    const at=cubAt(age), next=cubAt(age+.1);
+    if(!at||!next||at.lift>3)continue;
+    const a=project(lotView,at.x,at.y), b=project(lotView,next.x,next.y);
+    const dx=next.x-at.x, dy=next.y-at.y, length=Math.hypot(dx,dy)||1, side=i%2?.11:-.11;
+    prints.push({x:at.x-dy/length*side,y:at.y+dx/length*side,age,turn:Math.atan2(b.y-a.y,b.x-a.x)+Math.PI/2});
+  }
+  return prints;
+}
 export const tinPoint={x:18.26,y:13.85};
 export const trackPoint={x:7.5,y:19.1};
 export function walkRoute(points:readonly Point[], distance:number) {
@@ -90,10 +121,19 @@ export function lotDetails(ctx:CanvasRenderingContext2D,view:View,lot:MoonLot) {
     ctx.translate(0,-29*z);ctx.rotate(age<1&&!calmMotion()?Math.sin(age*23)*(1-age)*.48:0);
     ctx.drawImage(tins.img,-w*.56,-h*.045,w,h);ctx.restore();
   }}, {depth:0,draw(){
-    if(!lot.prints)return;
-    for(let i=0;i<12;i++){
-      const paw=project(view,trackPoint.x+(5-i)*.48,trackPoint.y+(i-5)*.15+(i%2)*.16);
-      groundPaw(ctx,paw.x,paw.y,view.zoom*.31,-1.9);
+    const counts=[0,0,0], seen=[0,0,0];
+    for(const print of lot.spoor)counts[stretchOf(print.age)]!++;
+    for(const print of lot.spoor){
+      const stretch=stretchOf(print.age), order=seen[stretch]!++/Math.max(1,counts[stretch]!);
+      if(print.age>lot.cubAge)continue;
+      // Each stretch goes cold one print after another, the oldest first.
+      const fresh=Math.max(0,Math.min(1,(lot.fresh[stretch]!-(1-order)*.78)/.22));
+      if(fresh<=0)continue;
+      const paw=project(view,print.x,print.y);
+      ctx.save();ctx.globalAlpha=fresh;
+      lightPool(ctx,paw.x,paw.y,11*view.zoom,5.4*view.zoom,'#c9d6d052');
+      groundPaw(ctx,paw.x,paw.y,view.zoom*.6,print.turn,true);
+      ctx.restore();
     }
   }}];
 }
@@ -152,12 +192,19 @@ export function moonScenery(ctx: CanvasRenderingContext2D, view: View, sheet: bo
   });
   if (pup && age !== null && age < CUB_REACHES_WOOD) {
     const foot = project(view,pup.x,pup.y);
-    props.push({ depth:depthOf(view.rot,pup.x,pup.y)-.02, draw() {
-      ctx.save(); ctx.translate(foot.x,foot.y); ctx.scale(view.zoom*.51,view.zoom*.51);
+    const paint = (alpha:number) => {
+      ctx.save(); ctx.globalAlpha*=alpha; ctx.translate(foot.x,foot.y); ctx.scale(view.zoom*.58,view.zoom*.58);
       ctx.translate(0,-338);
       cub(ctx,0,view.rot === 0 ? pup.facing : -pup.facing,calmMotion() ? 0 : age,age > CUB_LEAVES_LINE,pup.lift);
       ctx.restore();
+    };
+    props.push({ depth:depthOf(view.rot,pup.x,pup.y)-.02, draw() {
+      // A pale pool under it: the one thing in the yard the moon picks out.
+      lightPool(ctx,foot.x,foot.y-9*view.zoom,34*view.zoom,15*view.zoom,'#dfe9e052');
+      paint(1);
     } });
+    // The pack on its heels must never swallow it: it shows through whatever runs in front.
+    if (age > CUB_LEAVES_LINE) props.push({ depth:1e6, draw() { paint(.72); } });
   }
   return props;
 }

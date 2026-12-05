@@ -78,7 +78,23 @@ export interface CircuitBoard {
   readonly tiles: number[];
   readonly inlet: number;
   readonly outlet: number;
+  /** Turns that bring the scrambled route back to the line the board was dealt with. */
+  readonly par: number;
 }
+
+/**
+ * Feeling one's way round a board costs daylight. What the board needs is part of the search, with one
+ * overshoot forgiven (a piece only turns one way, so a turn too many takes three more to undo);
+ * every piece turned past that is a minute, so trying every position is no longer free.
+ */
+export const CIRCUIT_FUMBLE = { spareTurns: 3, minutesPerTurn: 1 } as const;
+
+/** Pieces a board lets the player turn before the turning costs anything. */
+export const circuitFreeTurns = (board: Pick<CircuitBoard, 'par'>): number => board.par + CIRCUIT_FUMBLE.spareTurns;
+
+/** Minutes of daylight the `turns`-th turn costs: nothing while it is one the board allows for. */
+export const circuitTurnMinutes = (board: Pick<CircuitBoard, 'par'>, turns: number): number =>
+  turns > circuitFreeTurns(board) ? CIRCUIT_FUMBLE.minutesPerTurn : 0;
 
 export function traceCircuit({ side, tiles, inlet, outlet }: CircuitBoard): { lit: Set<number>; complete: boolean } {
   const lit = new Set<number>();
@@ -140,7 +156,15 @@ export function circuitTiles(rng: Rng, { side, minRoute }: CircuitShape): Circui
       return turned;
     });
     const scrambled = route.filter(cell => tiles[cell] !== solved[cell]).length;
-    const board = { side, tiles, inlet, outlet };
+    const par = route.reduce((turns, cell) => {
+      let tile = tiles[cell]!;
+      while (tile !== solved[cell]) {
+        tile = turnTile(tile);
+        turns++;
+      }
+      return turns;
+    }, 0);
+    const board = { side, tiles, inlet, outlet, par };
     if (scrambled >= Math.min(MIN_SCRAMBLED, route.length) && !traceCircuit(board).complete) return board;
   }
 }

@@ -146,7 +146,9 @@ export function relaySwitch(describedBy: string, thrown: () => void): RelaySwitc
     if (held || spring || drag || !event.isPrimary || event.button !== 0) return;
     dragged = false;
     drag = { pointerId: event.pointerId, y: event.clientY };
-    if (event.pointerType === 'mouse') root.setPointerCapture(event.pointerId);
+    // Whatever the pointer: a pen released off the lever would otherwise leave the drag open, and an
+    // open drag refuses the click and the key as well.
+    root.setPointerCapture(event.pointerId);
   });
   root.addEventListener('pointermove', event => {
     if (drag?.pointerId !== event.pointerId) return;

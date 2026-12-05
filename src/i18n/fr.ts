@@ -257,6 +257,10 @@ export const fr = {
     tagManual: 'À LA MAIN',
     tagPassive: 'OBSTACLE',
     offRoute: 'Aucun trajet prévu ne passe à portée : ce piège ne servirait à rien ici.',
+    drivewayBreak: 'Si le break doit passer par là, il écrasera cette installation.',
+    drivewayHorn: 'Si le break touche le klaxon, il le poussera sur le bas-côté. Un klaxon coincé cassera.',
+    drivewaySpikes: 'Le break roule sur les pieux sans les abîmer.',
+    drivewayReport: 'Passage du break · Installations cassées : {broken} · Klaxons déplacés : {horns}',
     onRoute: 'Sur le passage.',
     dragHint: 'Maintenez le clic et glissez pour tirer une ligne de palissades.',
     placedTurnHint: 'F pour tourner cette pièce.',
@@ -457,6 +461,10 @@ export const fr = {
     breach: 'BRÈCHE · {sector}',
     defendingHouse: 'DANS LA MAISON',
     deskReturn: 'Retour au poste dans {s} s · Pièges automatiques actifs',
+    sortieRule: 'Une cartouche par intrus. Fusil vide : la maison est prise.',
+    sortieLeft: 'Encore {n} dans la maison : il faudra redescendre.',
+    insideWaiting: 'INTRUS DANS LA MAISON : {n} · Hugo redescend dans {s} s',
+    insideOwed: 'INTRUS DANS LA MAISON : {n}',
     deskBack: 'De retour au poste.',
     inside: 'Ils sont entrés par {sector}',
     reinforcements: 'Renforts · {sector}',
@@ -535,6 +543,16 @@ export const fr = {
       bolts: 'Trois carreaux pour toute la semaine. Aucun ne revient.',
       sortie: '« Sortir tirer » ou C, puis choisis ta cible sur la caméra. Tu quittes le poste quelques secondes : pendant ce temps, tu ne peux déclencher aucun piège.',
       hits: 'Un carreau abat un infecté. Un voisin en prend deux.',
+    },
+    /** The man at the wicket on the night of the gardens (core/beats.ts GARDEN_BEAT), then how he is guided. Narration, never said. */
+    garden: {
+      friend: 'C’est ton ami d’en face, le cuisinier du snack. Il n’est pas rentré avant la nuit.',
+      print: 'Le tirage du cendrier, c’était lui.',
+      gardens: 'Trois jardins le séparent de sa cuisine. Ils y rôdent, et ils vont au bruit. D’en bas, il ne les voit pas venir. Toi, si.',
+      watch: 'De sa cuisine, on voit ta porte arrière. S’il rentre, tu ne seras plus seul à veiller.',
+      lamp: 'Montre la lampe, il avance. Cache-la, il s’arrête. Qu’il ne bouge pas quand l’un d’eux est près : ses pas s’entendent. Immobile dans la haie, sous le linge ou contre la serre, ils passent sans le trouver.',
+      curtain: 'Écarte le rideau, il avance. Tire-le, il s’arrête. Qu’il ne bouge pas quand l’un d’eux est près : ses pas s’entendent. Immobile dans la haie, sous le linge ou contre la serre, ils passent sans le trouver.',
+      cost: 'Entendu une fois, il recule jusqu’à son abri. La deuxième, il renonce.',
     },
     /** A neighbour walking in (core/beats.ts ARRIVALS): what the camera shows, his account with Hugo, and what Hugo saw of it by day. Narration, never said. */
     arrival: {

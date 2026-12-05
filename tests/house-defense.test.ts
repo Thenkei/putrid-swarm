@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ONE_HAND } from '../src/core/data/desk';
 import { newGame } from '../src/core/game';
 import { ENTRIES } from '../src/core/map';
-import { HOUSE_RETURN_SECONDS, NightSim, type SimEvent } from '../src/core/night';
+import { DESK_RECOVERY_SECONDS, HOUSE_RETURN_SECONDS, NightSim, type SimEvent } from '../src/core/night';
 
 const tick = 1 / 60;
 function advance(sim: NightSim, seconds: number, outside = false): SimEvent[] {
@@ -14,8 +14,8 @@ function advance(sim: NightSim, seconds: number, outside = false): SimEvent[] {
   return events;
 }
 
-function atOpenDoor(count: number, hp = 100) {
-  const sim = new NightSim(1, { ...newGame(3).yard, houseHp: hp }, 3, null, ONE_HAND);
+function atOpenDoor(count: number, hp = 100, shells?: number) {
+  const sim = new NightSim(1, { ...newGame(3).yard, houseHp: hp }, 3, null, ONE_HAND, null, null, null, shells);
   advance(sim, (sim.secondsToNextSpawn() ?? 0) + tick);
   const actor = sim.enemies[0]!;
   sim.enemies.length = 0;
@@ -85,17 +85,87 @@ describe('inside the house', () => {
     expect(sim.awayFromDesk).toBe(true);
   });
 
-  it('gives the operator time at the desk between groups, then responds to a fresh intrusion', () => {
+  it('gives the operator his breath at the desk, then sends him down for whoever got in meanwhile', () => {
+    const sim = atOpenDoor(1);
+    const entrant = { ...sim.enemies[0]! };
+    const damage = entrant.def.houseDamage;
+    advance(sim, HOUSE_RETURN_SECONDS + .1);
+    expect(sim.report().indoorKills).toBe(1);
+    expect(sim.intrudersInside).toBe(0);
+    sim.enemies.push({ ...entrant, id: 300 });
+    // He is getting his breath back: the one who gets in costs the house and waits in there.
+    expect(advance(sim, tick).some(event => event.type === 'house_defense')).toBe(false);
+    expect(sim.awayFromDesk).toBe(false);
+    expect(sim.houseHp).toBe(100 - 2 * damage);
+    expect(sim.intrudersInside).toBe(1);
+    expect(sim.sortieIn).toBeCloseTo(DESK_RECOVERY_SECONDS - .1, 1);
+    // Nobody else comes: he still goes down for that one when his breath is back, and it costs its shell.
+    const wait = advance(sim, DESK_RECOVERY_SECONDS - .3);
+    expect(wait.some(event => event.type === 'house_defense')).toBe(false);
+    expect(advance(sim, .4).filter(event => event.type === 'house_defense')).toHaveLength(1);
+    expect(sim.intrudersInside).toBe(0);
+    expect(sim.sortieIn).toBe(0);
+    expect(advance(sim, HOUSE_RETURN_SECONDS).filter(event => event.type === 'house_shot')).toHaveLength(1);
+    expect(sim.report().indoorKills).toBe(2);
+    expect(sim.houseHp).toBe(100 - 2 * damage);
+  });
+
+  it('lets three wait in the house and keeps the rest on the doorstep, then leaves nobody in there unshot', () => {
+    const sim = atOpenDoor(8, 100, 20);
+    const damage = sim.enemies[0]!.def.houseDamage;
+    // The eight put at the door, not whoever the night brings meanwhile.
+    const standing = () => sim.enemies.filter(e => e.alive && e.id >= 100 && e.id < 108).length;
+    advance(sim, tick);
+    // One paid to get in and two were met in the corridor; three more paid and wait; the last two jam the doorway.
+    expect(sim.intrudersInside).toBe(3);
+    expect(standing()).toBe(2);
+    expect(sim.houseHp).toBe(100 - 4 * damage);
+    const cycle = HOUSE_RETURN_SECONDS + DESK_RECOVERY_SECONDS;
+    advance(sim, HOUSE_RETURN_SECONDS + .2);
+    // Still his breath: the house is as full as it was, and the two outside are where a trap can reach them.
+    expect(sim.intrudersInside).toBe(3);
+    expect(standing()).toBe(2);
+    expect(sim.shells).toBe(17);
+    advance(sim, cycle);
+    // He went down for the three; the doorway emptied behind them, into a corridor he had already left.
+    expect(sim.shells).toBe(14);
+    expect(standing()).toBe(0);
+    expect(sim.intrudersInside).toBe(2);
+    advance(sim, cycle);
+    expect(sim.intrudersInside).toBe(0);
+    expect(sim.shells).toBe(12);
+    expect(sim.report()).toMatchObject({ shellsFired: 8, indoorKills: 8 });
+  });
+
+  it('loses the house when he comes back up empty and someone is still in there', () => {
+    const sim = atOpenDoor(4, 100, 3);
+    const events = advance(sim, HOUSE_RETURN_SECONDS + .2);
+    expect(events.filter(event => event.type === 'house_shot')).toHaveLength(3);
+    expect(events.some(event => event.type === 'house_dry')).toBe(true);
+    advance(sim, 3);
+    expect(sim.outcome).toBe('overrun');
+    expect(sim.report()).toMatchObject({ dry: true, shellsFired: 3 });
+  });
+
+  it('does not call the night held while someone is in the house: he goes down at once when the yard is clear', () => {
     const sim = atOpenDoor(1);
     const entrant = { ...sim.enemies[0]! };
     advance(sim, HOUSE_RETURN_SECONDS + .1);
-    expect(sim.report().indoorKills).toBe(1);
     sim.enemies.push({ ...entrant, id: 300 });
-    expect(advance(sim, tick).some(event => event.type === 'house_defense')).toBe(false);
-    expect(sim.awayFromDesk).toBe(false);
-    advance(sim, 12);
-    sim.enemies.push({ ...entrant, id: 301 });
-    expect(advance(sim, tick).some(event => event.type === 'house_defense')).toBe(true);
+    advance(sim, tick);
+    expect(sim.intrudersInside).toBe(1);
+    // Nothing else is coming tonight.
+    const internals = sim as unknown as { pending: unknown[]; launched: number; waveCount: number };
+    internals.pending.length = 0;
+    internals.launched = internals.waveCount;
+    sim.enemies.length = 0;
+    const events = advance(sim, 4);
+    expect(sim.outcome).toBe('ongoing');
+    // The breath is cut short: there is nothing left to watch from the desk.
+    expect(events.some(event => event.type === 'house_defense')).toBe(true);
+    advance(sim, HOUSE_RETURN_SECONDS + 3);
+    expect(sim.outcome).toBe('survived');
+    expect(sim.report().indoorKills).toBe(2);
   });
 
   it('keeps a fatal intrusion and a hero already outside on their own paths', () => {
@@ -106,5 +176,9 @@ describe('inside the house', () => {
     const damage = outside.enemies[0]!.def.houseDamage;
     expect(advance(outside, tick, true).some(e => e.type === 'house_defense')).toBe(false);
     expect(outside.houseHp).toBe(100 - 2 * damage);
+    // Out with the crossbow, he heard nothing; back in, he goes down for both.
+    expect(outside.intrudersInside).toBe(2);
+    expect(advance(outside, tick).some(e => e.type === 'house_defense')).toBe(true);
+    expect(advance(outside, HOUSE_RETURN_SECONDS).filter(e => e.type === 'house_shot')).toHaveLength(2);
   });
 });

@@ -49,6 +49,8 @@ export const BLOW_RECOVERY_SECONDS = 0.32;
 export const FLAME_DAZZLE_SECONDS = 2.5;
 /** Time from releasing the rope to the bottom of the timber's swing. */
 export const LOG_CONTACT_SECONDS = 0.20;
+/** How long a flinch at the lamp is left to settle before the edge of the beam can start another. */
+export const GLARE_SETTLE_SECONDS = 0.64;
 
 interface BossRuntime {
   phase: string;
@@ -336,7 +338,8 @@ const MAX_DECALS = 90;
 /** A sortie's blasts, seconds after he got up, the pump worked in between: one shell puts one down, three at most. */
 const HOUSE_ROUNDS = [2.5, 3.35, 4.2] as const;
 export const HOUSE_RETURN_SECONDS = 4.95;
-const DESK_RECOVERY_SECONDS = 12;
+/** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one. */
+export const DESK_RECOVERY_SECONDS = 12;
 
 interface HouseDefense {
   readonly started: number;
@@ -435,10 +438,18 @@ export class NightSim {
   private indoorKills = 0;
   private defense: HouseDefense | null = null;
   private nextDefenseAt = 0;
+  /** Got in and not met yet: each has cost the house, and each is owed a shell at the next sortie. */
+  private readonly inside: { type: EnemyTypeId; sector: SectorId }[] = [];
   private operatorOutside = false;
   lastHouseShot: { at: number; sector: SectorId } | null = null;
 
   get awayFromDesk(): boolean { return this.defense !== null; }
+  /** Those in the house nobody has gone down for yet. */
+  get intrudersInside(): number { return this.inside.length; }
+  /** Seconds before he has his breath back and goes down for them; 0 when nothing but the crossbow keeps him. */
+  get sortieIn(): number {
+    return this.defense || this.inside.length === 0 ? 0 : Math.max(0, this.nextDefenseAt - this.time);
+  }
   get deskReturnIn(): number {
     return this.defense ? Math.max(0, this.defense.started + HOUSE_RETURN_SECONDS - this.time) : 0;
   }
@@ -1222,7 +1233,7 @@ export class NightSim {
       if (!e.alive) continue;
       const lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
         || (lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius);
-      if (lit && !e.lit && this.time - (e.glareAt ?? -Infinity) >= .64) e.glareAt = this.time;
+      if (lit && !e.lit && this.time - (e.glareAt ?? -Infinity) >= GLARE_SETTLE_SECONDS) e.glareAt = this.time;
       e.lit = lit;
       e.shielded = !e.def.boss && chiefs.some((c) => Math.hypot(e.x - c.x, e.y - c.y) <= BOSS.chief.auraRadius);
       if (e.shielded && e.lureDevice !== null) {
@@ -1571,10 +1582,37 @@ export class NightSim {
     }
     this.loseHouse(damage);
     this.events.push({ type: 'entered', sector, enemy: type, damage });
-    if (defense || this.houseHp <= 0 || this.time < this.nextDefenseAt || this.operatorOutside) return;
+    if (this.houseHp <= 0) return;
+    // Nobody is left to the house: whoever he could not meet waits inside for the next sortie, and its shell.
+    this.inside.push({ type, sector });
+    this.answerIntruders();
+  }
 
+  /**
+   * Whether one more can get in: into the corridor while a blast of this sortie is still unclaimed, else among
+   * those who wait in the house, as many as one sortie can answer. With the gun empty nothing holds anyone back.
+   */
+  private houseHasRoom(): boolean {
+    if (this.shells <= 0) return true;
+    const defense = this.defense;
+    if (defense && defense.intruders.length < HOUSE_ROUNDS.length - defense.nextRound) return true;
+    return this.inside.length < HOUSE_ROUNDS.length;
+  }
+
+  /** He goes down for whoever is in the house, as soon as he has his breath and is not out with the crossbow. */
+  private answerIntruders(): void {
+    if (this.defense || this.inside.length === 0 || this.houseHp <= 0 || this.closingOutcome) return;
+    // He came back up empty and someone is still in there.
+    if (this.shells <= 0) {
+      this.takeHouse(this.inside[0]!.sector);
+      return;
+    }
+    if (this.time < this.nextDefenseAt || this.operatorOutside) return;
+
+    const intruders = this.inside.splice(0, HOUSE_ROUNDS.length);
+    const { sector } = intruders[0]!;
     this.lastHouseShot = null;
-    this.defense = { started: this.time, nextRound: 0, intruders: [{ type, sector }] };
+    this.defense = { started: this.time, nextRound: 0, intruders };
     if (this.hand) this.hand.queue.length = 0;
     // Leave a live picture of the breach on the monitor as the operator gets up.
     let feed = sector;
@@ -1587,7 +1625,10 @@ export class NightSim {
 
   private advanceHouseDefense(): void {
     const defense = this.defense;
-    if (!defense) return;
+    if (!defense) {
+      this.answerIntruders();
+      return;
+    }
     const age = this.time - defense.started;
     while (defense.nextRound < HOUSE_ROUNDS.length && age >= HOUSE_ROUNDS[defense.nextRound]!) {
       defense.nextRound++;
@@ -1629,6 +1670,11 @@ export class NightSim {
 
     // The door is open.
     if (!e.def.boss) {
+      // The corridor is full: the rest jam the doorway and wait their turn in the yard, where the traps still reach them.
+      if (!this.houseHasRoom()) {
+        e.action = 'idle';
+        return;
+      }
       e.alive = false;
       this.enterHouse(e.type, sector, e.def.houseDamage);
       return;
@@ -2326,8 +2372,11 @@ export class NightSim {
 
     if (this.launched >= this.waveCount && this.pending.length === 0 && this.enemies.length === 0) this.clearFor += dt;
     else this.clearFor = 0;
+    const over = this.clearFor >= GRACE_AFTER_CLEAR || this.time >= this.dawnAt;
     if (this.houseHp <= 0) this.closingOutcome = 'overrun';
-    else if (!this.defense && (this.clearFor >= GRACE_AFTER_CLEAR || this.time >= this.dawnAt)) this.closingOutcome = 'survived';
+    // Nothing is left to watch from the desk: he goes down at once for whoever is still in the house, breath or not.
+    else if (over && !this.defense && this.inside.length > 0) this.nextDefenseAt = Math.min(this.nextDefenseAt, this.time);
+    else if (!this.defense && over) this.closingOutcome = 'survived';
     if (this.closingOutcome) this.defense = null;
     if (!this.closingOutcome || this.mopedRide?.blastAt === null) return;
     this.outcome = this.closingOutcome;

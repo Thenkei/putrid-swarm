@@ -19,6 +19,7 @@ import { prepareWhistlePaintings, WhistleDawn } from './chief-whistle';
 import { chiefReport } from '../core/chief-report';
 import { chiefReportDetail } from './seal-rack';
 import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR, facingsOf, isTrap, turned } from '../core/data/devices';
+import { onDriveway, WAGON_CONTACT } from '../core/driveway';
 import { BOSS } from '../core/data/enemies';
 import { DAY_HOURS } from '../core/data/locations';
 import { ORCHARD, hasLeftArm, outageFor } from '../core/orchard';
@@ -249,6 +250,8 @@ export class DayScene implements Scene {
     stopped: boolean;
     /** A lone post keeps its chosen facing until another post joins it. */
     firstFence: number | null;
+    /** Hugo wonders once per stroke how the wagon will get out, not at every post of a fence. */
+    drivewayRemarked: boolean;
     strokeCell: Cell | null;
   } | null = null;
 
@@ -292,6 +295,7 @@ export class DayScene implements Scene {
     this.root = el('div');
     this.app.ui.append(this.root);
     this.refresh();
+    void audio.prepareSample('vo_car_placement');
     if (whistleInGrass(this.state)) {
       prepareWhistlePaintings();
       void audio.prepareSample('chief_dawn_whistle');
@@ -948,7 +952,10 @@ export class DayScene implements Scene {
         this.info.append(el('div', { style: { color: idle ? '#ffc24a' : '#c8f08a', marginTop: '4px' }, text: idle ? s.day.offRoute : s.day.onRoute }));
       } else if (DEVICES[this.mode.type].blocks) this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: s.day.dragHint }));
       if (ghost?.ok && DEVICES[ghost.type].blocks) this.info.append(this.routePreviewNote(this.forecast().change));
-      this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: s.day.turnHint }));
+      // On the barn track the wagon decides what becomes of the piece: said before it is paid for.
+      const carHints = { break: s.day.drivewayBreak, push: s.day.drivewayHorn, rollOver: s.day.drivewaySpikes };
+      const carHint = ghost && !problem && onDriveway(ghost.x, ghost.y) ? carHints[WAGON_CONTACT[ghost.type]] : undefined;
+      this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: carHint ?? s.day.turnHint }));
       return;
     }
     const device = this.hoverDevice;
@@ -1289,6 +1296,10 @@ export class DayScene implements Scene {
     if (result.ok && alignFirst !== null) result = turnDevice(result.value, alignFirst, facing);
     if (result.ok) this.facing = facing;
     if (!this.apply(result, '', null)) return null;
+    if (onDriveway(at.x, at.y) && !this.drag?.drivewayRemarked) {
+      const spoken = say('vo_car_placement');
+      if (this.drag) this.drag.drivewayRemarked = spoken > 0;
+    }
     this.dismantling = this.dismantling.filter(({ device }) => device.x !== at.x || device.y !== at.y);
     if (calmMotion()) audio.play('build');
     else {
@@ -1671,6 +1682,7 @@ export class DayScene implements Scene {
       painted: false,
       stopped: false,
       firstFence: null,
+      drivewayRemarked: false,
       strokeCell: null,
     };
     // Palisades are drawn, not clicked one by one: the first goes down at once, the rest follow the pointer.

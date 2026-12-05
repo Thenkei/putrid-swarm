@@ -18,7 +18,9 @@ export const scavengeFr = {
     take: 'Garder les carreaux',
   },
   scale: 'Choisissez deux étiquettes dont la somme donne le chiffre demandé. Retouchez une étiquette pour la reposer.',
-  circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.', tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
+  circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.',
+  circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
+  tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   timing: {
     slide: 'Attrapez deux fois l’aiguille dans la bande hachurée.',
     swing: 'Attrapez deux fois le balancier dans le secteur vert.',

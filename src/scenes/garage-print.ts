@@ -156,7 +156,8 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
     const emergence = still ? [0, .55, 1, 1][stage]! : smoothstep(CONTACT, SHARP, elapsed);
     const fogged = still ? Number(stage === 3) : smoothstep(4.6, SPOILED, elapsed);
     photo.style.opacity = String(emergence);
-    photo.style.filter = `grayscale(.86) sepia(.54) blur(${(1 - emergence) * 2}px) brightness(${1 - .84 * fogged})`;
+    // A print comes up flat and gains its blacks: contrast, not a blur (the game uses no blur filter).
+    photo.style.filter = `grayscale(.86) sepia(.54) contrast(${(.55 + .45 * emergence).toFixed(3)}) brightness(${1 - .84 * fogged})`;
     if (elapsed >= SPOILED) takeOut(false);
   };
 }

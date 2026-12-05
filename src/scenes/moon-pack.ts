@@ -1,36 +1,46 @@
-import { canGrab, GRAB_REACH, porchTraffic, CUB_LEAVES_LINE, CUB_REACHES_WOOD, CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowOpen, hollowStage, trailSeconds, type CubPose, type PackChoice } from '../core/moon-pack';
+import { canGrab, GRAB_REACH, porchTraffic, CUB_LEAVES_LINE, CUB_REACHES_WOOD, CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, HOLLOW_START, hollowGaze, hollowOpen, hollowStage, hollowWon, STRIKE_RECOVERY, strikePail, trailSeconds, watchHollow, type CubPose, type Hollow, type PackChoice } from '../core/moon-pack';
+import { CLOTHESLINE } from '../core/map';
+import { smoothstep } from '../core/math';
 import { epicFlag } from '../core/epics';
 import type { App } from '../engine/app';
+import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
-import { cub, wolf } from '../render/moon-pack';
-import { drawPackRescue, PACK_GONE_AT, REUNION_AT } from '../render/pack-rescue';
-import { lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
+import { blend, closing, cubCrossing, DEN, drawAtTheDoor, drawGivenUp, drawStandoff, drawWatchers, fallingBack, framed, fronds, HAND, onScreen, PAIL, stragglers, tremor, vignette, wash, WIDE, type Body, type Shot, type Spot } from '../render/moon-hollow';
+import { drawRescue, drawReunion, PACK_GONE_AT, RESCUE, rescueBlows, rescueMoment, rescueShot, REUNION_AT, type RescueStart } from '../render/pack-rescue';
+import { cubSpoor, easeLens, lotLens, lotView, tinPoint, trackPoint, trackExit, walkRoute, type MoonCamera, type MoonLot } from '../render/moon-yard';
 import type { Enemy } from '../core/night';
 import { heroApproachShot, sampleApproach, type ApproachingHero } from '../render/hero-approach';
-import { project, type Point } from '../render/projection';
+import { project, unproject, type Point, type View } from '../render/projection';
 import { THRESHOLDS } from '../house-layout';
 import { say } from '../engine/voice';
 import { S } from '../engine/i18n';
 import { oneArmed } from './common';
 import { HOUSE_MAX_HP } from '../core/data/devices';
-import { patrolCel } from '../render/epic-night-light';
 import { calmMotion } from '../render/lighting';
 import forestUrl from '../assets/moon-hollow.webp';
 import houseUrl from '../assets/moon-outside-barn.webp';
+import reunionUrl from '../render/epic-moon-reunion.webp';
+import { Atmosphere, drawArm } from './atmosphere';
 import { notebookButton } from './field-notebook';
 import { discover } from './scene-evidence';
 import './moon-pack.css';
 
-type Shot = 'yard' | 'stairs' | 'emerge' | 'attack' | 'porch' | 'walk' | 'tin' | 'strike' | 'trail' | 'forest' | 'warning' | 'result' | 'revenge';
+type Phase = 'yard' | 'stairs' | 'emerge' | 'attack' | 'porch' | 'walk' | 'tin' | 'strike' | 'trail' | 'arrive' | 'forest' | 'warning' | 'result' | 'revenge';
 const STAIRS_AT = CUB_LEAVES_LINE + 8;
-const CALL_SECONDS = .72;
 // A key already down when the stragglers turn must not choose for him.
 const CORNERED_GRACE = .45;
+/** The arm goes up, the tin rings, the yard turns round: then he runs. */
+const TIN = { rings: .34, turns: .55, runs: 1.6 } as const;
+/** One picture slides out and the next slides in: a turn of the head, not a cut. */
+const WHIP = .26;
+/** The atmosphere is laid out for the 1280-wide stage. */
+const AIR = 900 / 1280;
 interface Hunt {
   age(): number;
   cub(): CubPose|null;
+  cubAt(age:number): CubPose|null;
   setLive(live:boolean): void;
   decide(result: PackChoice): void;
   caughtAtDoor():void;
@@ -39,6 +49,7 @@ interface Hunt {
 export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLElement, app: App, camera: MoonCamera, hunt: Hunt) {
   const canvas = el('canvas'); canvas.width=900; canvas.height=420;
   const ctx = canvas.getContext('2d')!;
+  const ghost = el('canvas'); ghost.width=900; ghost.height=420;
   const title = el('strong',{class:'moon-feed-id'});
   const subtitle = el('span',{class:'moon-caption'});
   subtitle.setAttribute('role','status');
@@ -48,7 +59,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   const speech=el('span',{class:'moon-line'});
   speech.setAttribute('role','status');
   const book = notebookButton(app,'moon',open => {
-    reading = open;
+    reading = open; wanting = false;
     if (yardLive) hunt.setLive(!open);
   });
   const remaining = el('div',{class:'moon-deadline'});
@@ -57,6 +68,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   remaining.append(meter);
   const forest = new Image(); forest.src=forestUrl;
   const house = new Image(); house.src=houseUrl;
+  const reunion = new Image(); reunion.src=reunionUrl;
   const approach=heroApproachShot(0,oneArmed(app.state),app.state!.yard.houseHp/HOUSE_MAX_HP);
   const sill=THRESHOLDS[approach?.start==='grange'?'grange':'portail'];
   const door={x:sill.gx,y:sill.gy};
@@ -64,21 +76,42 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   const chalked=epicFlag(app.state!,'trail')>0;
   const porchSeconds=trailSeconds(app.state!);
   const landing=approach?.walk[0]?.from??{x:door.x,y:door.y+1.25};
+  const spoor=cubSpoor(hunt.cubAt);
+  // The doorstep, the tracks and the wagon in one frame: the three ways he can go.
+  const crossroads=unproject(lotView,372,284);
+  const porchLens:View={...lotView,cx:crossroads.gx,cy:crossroads.gy,zoom:1.12};
+  const air=new Atmosphere({mist:3,leaves:7});
   let crowd:readonly Enemy[]=[];
   let attack:MoonLot['attack'], exitTime=0, impact=false;
   let sawCrowd=false,lastClose=0;
   let hero:ApproachingHero|null=null, elapsed=0, yardLive=true, heldAt=0, struck:number|null=null, voiceUntil=0, stageLine='';
   let steps:Point[]=[], walked:Point[]=[landing], walkEnd:'tin'|'trail'|'home'|'wood'='trail', lastStep=0;
   let heroFoot=landing;
-  let shot: Shot='yard', route:'noise'|'track'='track', outcome:PackChoice='neutral';
+  let phase: Phase='yard', route:'noise'|'track'='track', outcome:PackChoice='neutral';
   let time=0, reading=false, finished=false, flashUntil=0, feedback='', spotted=false, yardPrint=false;
-  let forestTime=0, retryAfter=0, nextPulse=0, heldSince:number|null=null;
+  let nextPulse=0, resultFrom:Phase='forest', faced=0;
   let gesture:HTMLButtonElement | undefined;
-  let cubApproach=0, resultFrom:Shot='forest', faced=0;
+  // The lot camera, the three stretches of the trail going cold, and whatever is pinned to the ground.
+  let lens:View=lotView, jolt=0, joltAt=0;
+  const fresh:[number,number,number]=[1,1,1];
+  let pins:{hit:HTMLButtonElement;p:Point;lift:number}[]=[];
+  // The hollow: its rule, what the picture has caught up with, and the camera of the clearing.
+  let hollow:Hollow=HOLLOW_START, shownClock=0, shownGain=0, wanting=false, woodClock=0, pawStep=0;
+  let cam:Shot=WIDE, kick=0, kickAt=0, heardAt=-9, struckAt=-9, struckHeard=false, handReach=0;
+  let cornerFrom:readonly Body[]=[], givenUp:readonly Body[]=[], rescue:RescueStart|null=null, rescueFrom:Shot=WIDE;
+  let whipIn=0;
+  const played=new Set<string>();
 
-  function view(next: Shot, heading: string, text: string) {
-    shot=next; time=0; flashUntil=0; nextPulse=0; heldSince=null; gesture=undefined;
-    screen.dataset.phase=shot; delete screen.dataset.window; delete screen.dataset.urgent;
+  const still=()=>calmMotion();
+  const clamp=(value:number,low:number,high:number)=>Math.max(low,Math.min(high,value));
+  /** A sound tied to a moment of the current shot plays once, however the frames fall. */
+  function once(key:string, due:boolean, play:()=>void) { if(!due||played.has(key))return; played.add(key); play(); }
+  const whine=(level:number)=>audio.play('cub_whine',level);
+  const howl=(level:number,rate:number)=>audio.play('wolf_howl',level,rate);
+
+  function view(next: Phase, heading: string, text: string) {
+    phase=next; time=0; flashUntil=0; nextPulse=0; gesture=undefined; wanting=false; pins=[]; played.clear();
+    screen.dataset.phase=phase; delete screen.dataset.window; delete screen.dataset.urgent;
     picture.replaceChildren(canvas);
     screen.replaceChildren(picture,title,subtitle,speech,book);
     if (next==='porch' || next==='tin' || next==='trail' || next==='forest' || next==='warning') {
@@ -122,20 +155,37 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     hit.setAttribute('aria-keyshortcuts',key==='Space'?'Space ArrowUp':key);
     return hit;
   }
+  // Keys are read where they sit on the keyboard, whatever is printed on them.
+  const pressed=(e:KeyboardEvent)=>e.code==='NumpadEnter'?'Enter':e.code;
+  const callKey=(code:string)=>phase==='forest'&&route==='track'&&(code==='Space'||code==='Enter');
   screen.addEventListener('keydown',e=>{
-    const key=e.key===' '?'Space':e.key;
-    const hit=Array.from(picture.querySelectorAll<HTMLButtonElement>('[data-key]')).find(b=>b.getAttribute('aria-keyshortcuts')?.split(' ').includes(key));
-    if(!hit || document.querySelector('dialog[open]'))return;
-    if(key==='Space' && e.target instanceof HTMLButtonElement && e.target!==hit)return;
+    const code=pressed(e);
+    if(document.querySelector('dialog[open]'))return;
+    if(callKey(code)){
+      if(e.target instanceof HTMLButtonElement && e.target!==gesture)return;
+      e.preventDefault(); if(!e.repeat)wanting=true;
+      return;
+    }
+    const hit=Array.from(picture.querySelectorAll<HTMLButtonElement>('[data-key]')).find(b=>b.getAttribute('aria-keyshortcuts')?.split(' ').includes(code));
+    if(!hit)return;
+    if(code==='Space' && e.target instanceof HTMLButtonElement && e.target!==hit)return;
     e.preventDefault(); if(!e.repeat)hit.click();
   });
-  function yardChoice(label:string,p:Point,lift:number,key:string,click:()=>void,short=label){
-    const pos=project(lotView,p.x,p.y);
-    return choice(label,pos.x/9,(pos.y-lift*lotView.zoom)/4.2,key,click,short);
+  screen.addEventListener('keyup',e=>{
+    if(!callKey(pressed(e)))return;
+    e.preventDefault(); wanting=false;
+  });
+  function place() {
+    for(const {hit,p,lift} of pins){
+      const pos=project(lens,p.x,p.y);
+      // A way out that has left the frame stays on its edge, pointing where it lies.
+      hit.style.left=clamp(pos.x/9,7,93).toFixed(2)+'%'; hit.style.top=clamp((pos.y-lift*1.25)/4.2,16,88).toFixed(2)+'%';
+    }
   }
-  function frame(image:HTMLImageElement) {
-    ctx.fillStyle='#172026'; ctx.fillRect(0,0,900,420);
-    if(image.naturalWidth) ctx.drawImage(image,0,0,900,420);
+  function yardChoice(label:string,p:Point,lift:number,key:string,click:()=>void,short=label){
+    const hit=choice(label,50,50,key,click,short);
+    pins.push({hit,p,lift}); place();
+    return hit;
   }
   function photo(camera:number) {
     const small=el('canvas'); small.width=640; small.height=299;
@@ -143,16 +193,46 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     app.state={...app.state!,moonPrints:[...(app.state!.moonPrints??[]).filter(p=>p.camera!==camera),{camera,image:small.toDataURL('image/webp',.77)}]};
     app.save();
   }
-  function pup(x:number,y:number,scale:number,face:number,t:number,moving:boolean, crouch=0) {
-    ctx.save(); ctx.translate(x,y); ctx.scale(scale,scale*(1-.24*crouch)); ctx.translate(0,-338);
-    cub(ctx,0,face,calmMotion()?0:t,moving); ctx.restore();
-  }
   function caption(value:string) { if(subtitle.textContent!==value) subtitle.textContent=value; }
   function holdYard() {
-    if(yardLive) {yardLive=false; heldAt=elapsed; hunt.setLive(false);}
+    if(!yardLive)return;
+    yardLive=false; heldAt=elapsed; hunt.setLive(false);
+    // From the wood, something answers the cub.
+    howl(.3,.94);
   }
+  /** The lot camera goes to a framing. With movement reduced it only cuts when its subject is about to leave the frame. */
+  function aim(to:View, dt:number, rate:number, subject?:Point) {
+    if(!still()){
+      // Once it has all but arrived the camera stops dead: what is pinned to the ground must hold still under a finger.
+      const settled=Math.abs(to.cx-lens.cx)<.004&&Math.abs(to.cy-lens.cy)<.004&&Math.abs(to.zoom-lens.zoom)<.002;
+      lens=settled?to:easeLens(lens,to,1-Math.exp(-rate*dt));return;
+    }
+    const kept=subject&&project(lens,subject.x,subject.y);
+    if(!kept||Math.abs(to.zoom-lens.zoom)>.12||kept.x<190||kept.x>710||kept.y<110||kept.y>330)lens=to;
+  }
+  /** A knock to the lot camera. It dies away on the scene's own clock. */
+  function shove(strength:number) { jolt=strength; joltAt=elapsed; }
   function yard() {
-    crowd=camera(canvas,'grange',undefined,{hero,held:!yardLive||struck!==null,elapsed,struck,...(attack&&{attack}),prints:hunt.age()>CUB_LEAVES_LINE||!yardLive})??[];
+    const shake=still()?{x:0,y:0}:tremor(elapsed,jolt*Math.exp(-(elapsed-joltAt)*7));
+    const seen=shake.x||shake.y?lotLensShifted(shake):lens;
+    crowd=camera(canvas,'grange',undefined,{view:seen,hero,held:!yardLive||struck!==null,elapsed,struck,...(attack&&{attack}),
+      spoor,cubAge:yardLive?hunt.age():CUB_REACHES_WOOD,fresh})??[];
+    place();
+  }
+  function lotLensShifted(shake:Spot):View {
+    const centre=unproject(lens,lens.w/2-shake.x,lens.h/2-shake.y);
+    return {...lens,cx:centre.gx,cy:centre.gy};
+  }
+  /** The run of the picture across the frame at the seam between two shots. */
+  function whip(offset:number) {
+    if(still()||Math.abs(offset)<1)return;
+    const copy=ghost.getContext('2d')!;
+    copy.clearRect(0,0,900,420); copy.drawImage(canvas,0,0);
+    ctx.fillStyle='#070b0d'; ctx.fillRect(0,0,900,420);
+    // The picture and two ghosts of itself, trailing.
+    for(const [lag,alpha] of [[.36,.3],[.18,.5],[0,1]] as const){
+      ctx.save(); ctx.globalAlpha=alpha; ctx.drawImage(ghost,offset*(1-lag),0); ctx.restore();
+    }
   }
   function near(point:Point,radius:number) {
     return crowd.some(e=>canGrab(e) && Math.hypot(e.x-point.x,e.y-point.y)<=radius);
@@ -184,7 +264,8 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     walkEnd=end; steps=[heroFoot,...waypoints]; lastStep=0;
     view('walk',L('La cour','The yard'),'');
     if(end==='tin'||end==='trail'){
-      yardChoice(L('Rentrer à la maison','Go back inside'),door,18,'ArrowDown',()=>{
+      // He is running: the way back is offered where the hand already is, not on a door that slides across the frame.
+      choice(L('Rentrer à la maison','Go back inside'),50,84,'ArrowDown',()=>{
         const passed=[steps[0]!];
         let distance=time*4.4;
         for(let i=1;i<steps.length;i++){
@@ -197,8 +278,10 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     }
   }
   function retreat(){
-    if(shot==='forest'||shot==='warning'){
+    if(phase==='arrive'||phase==='forest'||phase==='warning'){
       heroFoot=trackPoint;walked=[landing,...trailWay];
+      audio.setMusic('night'); whipIn=elapsed;
+      lens=lotLens(trackPoint,1.3);
     }
     move('home',walked.slice(0,-1).reverse());
   }
@@ -230,67 +313,93 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       },noise?L('Frapper','Strike'):L('Suivre','Follow')).focus({preventScroll:true});
     yardChoice(L('Rentrer à la maison','Go back inside'),door,12,'ArrowDown',retreat,L('Rentrer','Go inside'));
   }
+  const noisy=()=>route==='noise';
+  const hollowLine=()=>noisy()
+    ? L('Le seau est à portée. Un coup chaque fois que le premier s’arrête pour écouter. Il faut qu’ils viennent jusqu’à moi.',
+      'The pail is within reach. One strike each time the leader stops to listen. I need them to come all the way to me.')
+    : L('Dès que le dernier détourne la tête, je l’appelle tout doucement. Il faut qu’il vienne jusqu’à moi.',
+      'When the last one looks away, I’ll call softly. I need to keep him coming.');
+  /** The clearing is shown, and what to do in it said, before its clock starts. */
   function enterWood() {
     holdYard();
-    const noise=route==='noise';
-    view('forest',L('Le chêne creux','The hollow oak'),
-      noise ? L('Le seau est à portée. Un seul coup, quand le premier s’arrête pour écouter.',
-        'The pail is within reach. One strike, when the leader stops to listen.')
-      : L('Dès que le dernier détourne la tête, je l’appelle tout doucement. Il faut qu’il vienne jusqu’à moi.',
-        'When the last one looks away, I’ll call softly. I need to keep him coming.'));
-    choice(L('Rentrer à la maison','Go back inside'),33,80,'ArrowDown',retreat,L('Reculer','Back away'));
-    const windowButton=target(noise?L('Frapper le seau','Strike the pail'):L('Appeler le petit au creux du chêne','Call the cub at the hollow'),noise?18.5:77,noise?75:60,noise?act:undefined);
-    gesture=windowButton;
-    windowButton.classList.add('moon-timed');
-    cue(windowButton,noise?L('Frapper','Strike'):L('Appeler · maintenir','Call · hold'),!noise);
-    if (!noise) bindCall(windowButton);
-    windowButton.focus({preventScroll:true});
+    hollow=HOLLOW_START; shownClock=0; shownGain=0; woodClock=0; cam=WIDE; heardAt=struckAt=-9; handReach=0; faced=0;
+    audio.setMusic('orchard');
+    view('arrive',L('Le chêne creux','The hollow oak'),hollowLine());
+    whipIn=elapsed;
+    choice(S().beat.next,50,76,'Space',standOff).focus({preventScroll:true});
     discover(app,'cubHollow');
   }
+  function standOff() {
+    if(phase!=='arrive')return;
+    view('forest',L('Le chêne creux','The hollow oak'),'');
+    choice(L('Rentrer à la maison','Go back inside'),90,88,'ArrowDown',retreat,L('Reculer','Back away'));
+    const windowButton=target(noisy()?L('Frapper le seau','Strike the pail'):L('Appeler le petit au creux du chêne','Call the cub at the hollow'),noisy()?12:50,noisy()?46:88,noisy()?strike:undefined);
+    gesture=windowButton;
+    windowButton.classList.add('moon-timed');
+    cue(windowButton,noisy()?L('Frapper','Strike'):L('Appeler · maintenir','Call · hold'),!noisy());
+    if(noisy()){
+      windowButton.dataset.key='Space';
+      windowButton.querySelector('kbd')!.textContent=keyLabels.Space!;
+      windowButton.setAttribute('aria-keyshortcuts','Space Enter ArrowUp');
+    } else bindCall(windowButton);
+    windowButton.focus({preventScroll:true});
+  }
   function corner() {
-    if(shot!=='forest') return;
+    if(phase!=='forest') return;
+    cornerFrom=stragglers(route,HOLLOW_SECONDS,noisy()?shownGain:0);
+    hollow={...hollow,time:HOLLOW_SECONDS,calling:false}; faced=0;
+    audio.setMusic('panic'); audio.play('groan',.85); whine(.5);
     // His own stake comes first: the hollow is only offered once they are on him.
     view('warning',L('Ils se retournent','They turn round'),
       L('Trop tard. Ils viennent sur moi. Si je leur barre le passage, ils se rabattent sur le creux et ils m’oublient. Le petit est dedans.',
         'Too late. They’re coming for me. If I block their path they fall back on the hollow and forget me. The cub is in there.'));
-    choice(L('Leur barrer le passage et les rabattre sur le creux','Block their path and turn them back onto the hollow'),77,57,'ArrowRight',
+    choice(L('Leur barrer le passage et les rabattre sur le creux','Block their path and turn them back onto the hollow'),68,72,'ArrowRight',
       ()=>{if(time>=CORNERED_GRACE)settle('hostile');},L('Barrer le passage','Block their path')).focus({preventScroll:true});
-    choice(L('Courir jusqu’à la maison','Run for the house'),44,84,'ArrowDown',retreat,L('Courir','Run'));
+    choice(L('Courir jusqu’à la maison','Run for the house'),40,72,'ArrowDown',retreat,L('Courir','Run'));
   }
-  function act() {
-    if(shot!=='forest'||forestTime<retryAfter||heldSince!==null) return;
-    if(!ready()) {
-      audio.play(route==='noise'?'tin':'hedge_leaves',.37);
-      feedback=route==='noise'?L('Il ne t’a pas entendu. Il écoute entre deux pas.','He missed it. He listens between steps.'):L('Le rôdeur regarde encore. Le petit se plaque au sol.','The straggler is still looking. The cub crouches.');
-      flashUntil=time+.85; retryAfter=forestTime+.5; return;
-    }
-    if(route==='noise') { audio.play('tin',.95); settle('allied'); }
-    else { audio.play('whistle',.26); heldSince=forestTime; }
+  function strike() {
+    if(phase!=='forest'||!noisy()) return;
+    const next=strikePail(hollow);
+    if(next===hollow) return;
+    struckHeard=next.strikes>hollow.strikes; hollow=next; struckAt=woodClock;
+    audio.play('tin',struckHeard?1:.36,struckHeard?1:.84);
+    if(struckHeard){audio.play('groan',.62); kick=.05; kickAt=woodClock;}
+    else {feedback=L('Il ne t’a pas entendu. Il écoute entre deux pas.','He missed it. He listens between steps.'); flashUntil=time+.95;}
+  }
+  /** Heard: nobody moves, the cub gives ground, they are a second nearer. */
+  function startled() {
+    heardAt=woodClock; kick=.07; kickAt=woodClock; wanting=false;
+    audio.play('hedge_twig',.9); audio.play('groan',.7); whine(.45);
+    feedback=L('Le rôdeur regarde encore. Le petit se plaque au sol.','The straggler is still looking. The cub crouches.');
+    flashUntil=time+1.3;
   }
   function bindCall(hit:HTMLButtonElement) {
-    const cancel=()=>{
-      if(heldSince===null) return;
-      heldSince=null; feedback=L('Il s’arrête. Encore un peu…','He stops. A little longer…'); flashUntil=time+.65;
-    };
+    const cancel=()=>{wanting=false;};
     hit.onpointerdown=e=>{
       if(e.button!==0||!e.isPrimary) return;
-      hit.setPointerCapture(e.pointerId); act();
+      hit.setPointerCapture(e.pointerId); wanting=true;
     };
     hit.onpointerup=hit.onpointercancel=hit.onlostpointercapture=cancel;
     hit.onblur=cancel;
-    hit.onkeydown=e=>{
-      if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat) act();}
-    };
-    hit.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();cancel();}};
-    // Assistive technology may activate a native button without pointer or key events.
-    hit.addEventListener('click',e=>{if(e.detail===0) act();});
+    // Assistive technology may activate a native button without pointer or key events: it then calls until activated again.
+    hit.addEventListener('click',e=>{if(e.detail===0) wanting=!wanting;});
   }
-  function ready() { return hollowOpen(forestTime); }
-  function callProgress() {return heldSince===null?0:Math.min(1,(forestTime-heldSince)/CALL_SECONDS);}
-  function leave() { if(!finished) { finished=true; hunt.leave(); } }
+  function leave() {
+    if(finished) return;
+    finished=true;
+    if(app.state?.phase!=='lost') audio.setMusic('night');
+    hunt.leave();
+  }
   function settle(result:PackChoice) {
-    if(shot==='result'||shot==='revenge') return;
-    resultFrom=shot;voiceUntil=0;
+    if(phase==='result'||phase==='revenge') return;
+    const wood=phase==='forest'||phase==='warning';
+    if(result==='allied'){
+      rescue={bodies:stragglers(route,shownClock,noisy()?shownGain:0),cub:noisy()?{...DEN,scale:.72}:cubCrossing(1)};
+      rescueFrom=cam;
+    }
+    if(result==='hostile') givenUp=closing(cornerFrom,faced);
+    if(wood&&result!=='neutral') audio.setMusic('none');
+    resultFrom=phase;voiceUntil=0;
     outcome=result; hunt.setLive(false); hunt.decide(result);
     view('result',result==='allied'?L('La meute répond','The pack answers'):result==='neutral'?L('Le bois se referme','The woods fall quiet'):L('Un cri sous les racines','A cry beneath the roots'),
       result==='allied'?''
@@ -299,48 +408,74 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       :L('Les rôdeurs se pressent contre le chêne. Le petit se tait. Un hurlement, puis un autre, beaucoup plus près de la maison.',
         'The stragglers crowd the oak. The cub falls silent. One howl, then another, much closer to the house.'));
     screen.dataset.outcome=result;
-    if(result!=='neutral') audio.play('epic_pack',.72);
+    if(result==='neutral') howl(.22,.9);
   }
-  function wood() {
-    const alliance=shot==='result' && outcome==='allied', hostile=shot==='result' && outcome==='hostile';
-    const standOff=shot==='forest'||shot==='warning';
-    const clock=forestTime+(standOff?0:time);
-    const t=calmMotion()?0:clock, progress=Math.min(1,time/2.4);
-    const lead=route==='noise'?0:2;
-    // The watcher plants its feet during each opening. The other two keep gaining ground.
-    const pause=(start:number,end:number)=>Math.max(0,Math.min(end,forestTime)-start);
-    const stopped=HOLLOW_OPENINGS.reduce((sum,[start,end])=>sum+pause(start,end),0);
-    const call=cubApproach;
-    const walkerAt=(i:number)=>{
-      const walk=Math.min(forestTime,HOLLOW_SECONDS)-(i===lead?stopped:0);
-      const startX = (route === 'noise' ? 320 : 458) - i * 65;
-      return {startX, x:startX+walk*23-faced*(26+i*4), y:287-i*8+faced*5, height:85-i*5+faced*5};
-    };
-    if(alliance){
-      drawPackRescue(ctx,time,[walkerAt(2),walkerAt(1),walkerAt(0)],687-56*call,calmMotion(),
-        window.matchMedia('(orientation: portrait)').matches,()=>frame(forest));
-      return;
+  /** The camera of the clearing goes to a framing; with movement reduced it cuts. */
+  function frameOn(to:Shot, dt:number, rate:number) { cam=still()?to:blend(cam,to,1-Math.exp(-rate*dt)); }
+  /** Mist behind, fern blades and falling leaves in front, and the dark closing with the clock. */
+  function dress(dread:number, front=true) {
+    ctx.save(); ctx.scale(AIR,AIR); air.drawBack(ctx,(WIDE.x-cam.x)*.5); ctx.restore();
+    if(front)fronds(ctx,cam,still()?0:woodClock);
+    vignette(ctx,dread);
+    ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx,(WIDE.x-cam.x)*.8); ctx.restore();
+  }
+  /** Leaves and mud thrown up where a blow lands, placed through the camera of that instant. */
+  function burst(at:Spot, shot:Shot, strength:number) {
+    const p=onScreen(shot,at);
+    air.spray(p.x/AIR,p.y/AIR,Math.round(16*strength),'#b9792e',{speed:360*strength,spread:5.6,size:4.4,gravity:900,life:.9});
+    air.spray(p.x/AIR,(p.y+20)/AIR,Math.round(12*strength),'#2a2019',{speed:300*strength,spread:3.2,size:3.6,gravity:1300,life:.7});
+    air.puff(p.x/AIR,(p.y+26)/AIR,88*strength,'rgba(150, 160, 164, 0.42)',0,-14);
+    air.gust(1.4*strength);
+  }
+  function standoffShot():Shot {
+    const closer=smoothstep(0,HOLLOW_SECONDS,shownClock);
+    const base=noisy()?blend({x:444,y:226,zoom:1.04},{x:440,y:236,zoom:1.14},closer):blend({x:476,y:226,zoom:1.05},{x:516,y:238,zoom:1.2},closer);
+    return {...base,zoom:base.zoom+kick*Math.exp(-(woodClock-kickAt)*6)};
+  }
+  /** The stand-off, and the moment it turns on him. */
+  function wood(dt:number) {
+    const cornered=phase==='warning', calling=hollow.calling;
+    const t=still()?0:woodClock, gaze=hollowGaze(hollow.time);
+    const lured=noisy()?shownGain:0;
+    const bodies=cornered?closing(cornerFrom,faced):stragglers(route,shownClock,lured);
+    const crossing=noisy()?{...DEN,scale:.72}:cubCrossing(shownGain);
+    const nearest=Math.min(...bodies.map(b=>Math.hypot(b.x-crossing.x,b.y-crossing.y)));
+    const crouch=noisy()?1-.75*shownGain:calling?0:cornered||gaze<.5?1:.4;
+    frameOn(cornered?{x:436,y:232,zoom:1.03}:standoffShot(),dt,cornered?1.8:3);
+    const since=woodClock-heardAt, hitSince=woodClock-struckAt;
+    const rattle=still()?0:5.5*Math.exp(-since*7)+(struckHeard?4:1.4)*Math.exp(-hitSince*9)+(cornered?2.6*smoothstep(3.2,CORNERED_SECONDS,faced):0);
+    framed(ctx,cam,tremor(woodClock,rattle),()=>drawStandoff(ctx,forest,{route,bodies,cub:crossing,cubFace:-1,cubMoving:calling,crouch,
+      shiver:still()?0:crouch>.5&&(nearest<170||since<.9)?1:0,clock:t,watched:cornered?0:smoothstep(2.5,5,woodClock)*.75}));
+    dress(.16+.3*smoothstep(0,HOLLOW_SECONDS,shownClock)+(cornered?.3*faced/CORNERED_SECONDS:0));
+    // His own hand comes into the frame: open towards the cub, or down on the rim of the pail.
+    const art=sprite('desk_hand_open');
+    if(noisy()){
+      const up=hitSince<.07?1-hitSince/.07:smoothstep(.16,STRIKE_RECOVERY,hitSince);
+      const rim=onScreen(cam,PAIL);
+      handReach+=((cornered?0:.92)-handReach)*(1-Math.exp(-9*dt));
+      drawArm(ctx,art,{x:rim.x+6,y:rim.y-58*up},{height:300,lean:.72,reach:handReach,travel:340});
+      if(struckHeard&&hitSince<.4&&!still()){
+        ctx.save(); ctx.strokeStyle='#e9dcb4'; ctx.lineWidth=2;
+        for(const ring of [0,.12]){
+          const grow=(hitSince-ring)/.4;
+          if(grow<=0)continue;
+          ctx.globalAlpha=.7*(1-grow); ctx.beginPath(); ctx.ellipse(rim.x,rim.y,26+74*grow,12+30*grow,0,0,Math.PI*2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    } else {
+      const reach=cornered?0:calling?1:hollowOpen(hollow.time)?.5:.2;
+      handReach+=(reach-handReach)*(1-Math.exp(-(calling?14:7)*dt));
+      const palm=onScreen(cam,{x:HAND.x-52,y:HAND.y+8});
+      const beckon=calling&&!still()?3.2*Math.sin(woodClock*10.5):0;
+      drawArm(ctx,art,{x:palm.x,y:palm.y+beckon},{height:290,lean:1.02,reach:handReach,travel:330});
     }
-    frame(forest);
-    const neutral=!standOff&&!hostile;
-    if (!neutral || progress<1) {
-      const x=687-56*call+(neutral?43*progress:0);
-      pup(x,261+12*call-(neutral?31*progress:0),.76*(neutral?1-.68*progress:1),
-        call>0?-1:1,t,call>0||(!standOff&&progress<1),standOff&&!ready()?1:0);
+    if(cornered){
+      // In the last seconds his own arm comes up between them and him.
+      const guard=smoothstep(3.1,CORNERED_SECONDS-.4,faced);
+      if(guard>0)drawArm(ctx,art,{x:236,y:286},{height:340,lean:.5,reach:guard,travel:380});
     }
-    if(!hostile && !neutral) wolf(ctx,782,244,.55,-1,t,1);
-    for(let i=2;i>=0;i--){
-      const {startX,x:fromX,y:fromY,height}=walkerAt(i);
-      // Cornered, they leave the hollow and close on the man in the foreground.
-      const x=hostile?fromX+(710-fromX)*progress:fromX+(neutral?46*progress:0);
-      const y=fromY+(hostile?(252-fromY)*progress:0);
-      const listening=standOff && i===lead && (ready() || heldSince!==null);
-      ctx.save(); ctx.translate(x,y);
-      ctx.fillStyle='#15171366';ctx.beginPath();ctx.ellipse(0,1,18,4,0,0,2*Math.PI);ctx.fill();
-      const planted = calmMotion() || listening || (standOff ? forestTime >= HOLLOW_SECONDS : progress === 1);
-      patrolCel(ctx,0,0,height,listening||(faced>0&&!hostile)?-1:1,planted ? null : Math.hypot(x-startX,y-(287-i*8)));
-      ctx.restore();
-    }
+    if(since<.5&&!still())wash(ctx,'#dfe8ee',.16*Math.exp(-since*12));
   }
 
   field.replaceChildren(screen);
@@ -358,8 +493,21 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       if(speech.textContent!==line)speech.textContent=line;
     }
     if(yardLive && hunt.age()>=CUB_REACHES_WOOD)holdYard();
-    if(shot==='yard'){
-      const age=hunt.age(); yard();
+    if(phase==='yard'){
+      const age=hunt.age(), cub=hunt.cub();
+      // The whole lot, then the sheet, then the run: the camera goes where the wave is looking.
+      if(age<1.6||!cub)aim(lotView,dt,2);
+      else if(age<CUB_LEAVES_LINE)aim(lotLens({x:CLOTHESLINE.x-.5,y:CLOTHESLINE.y+1},1.5+.3*smoothstep(3,CUB_LEAVES_LINE,age),486,188),dt,1.5,CLOTHESLINE);
+      else {
+        const ahead=hunt.cubAt(age+.7)??cub;
+        aim(lotLens({x:(cub.x+ahead.x)/2,y:(cub.y+ahead.y)/2},1.36),dt,age<CUB_LEAVES_LINE+.6?8:3.6,cub);
+      }
+      once('stir',age>=3.6,()=>audio.play('hedge_leaves',.55));
+      once('twig',age>=6.1,()=>audio.play('hedge_twig',.6));
+      once('whine',age>=7.5,()=>whine(.5));
+      once('bolt',age>=CUB_LEAVES_LINE,()=>{audio.play('rabbit_bolt',.95);audio.play('groan',.7);shove(4);speech.textContent='';stageLine='';});
+      once('vault',(cub?.lift??0)>20,()=>audio.play('hedge_leaves',.7));
+      yard();
       caption(age<CUB_LEAVES_LINE?L('Les pas convergent vers l’étendoir. Le bas du drap se soulève.','Footsteps converge on the clothesline. The bottom of the sheet lifts.')
         :L('Une queue claire traverse la cour. Les infectés bifurquent derrière elle.','A pale tail darts across the yard. The infected turn after it.'));
       if(age>CUB_LEAVES_LINE+1&&!yardPrint){yardPrint=true; photo(1); discover(app,'cubLine');}
@@ -368,54 +516,84 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         view('stairs',L('Le perron','The doorstep'),'');
         yardChoice(L('Descendre de la maison','Go downstairs'),door,18,'Space',emerge,L('Sortir','Step outside')).focus({preventScroll:true});
       }
-    } else if(shot==='stairs'){
+    } else if(phase==='stairs'){
+      const cub=yardLive?hunt.cub():null, waited=elapsed-heldAt;
+      // The door keeps its place in the frame; the camera opens to hold the cub in it, then closes on the step and what is left of the trail.
+      if(cub){
+        const away=Math.hypot(cub.x-landing.x,cub.y-landing.y);
+        aim(lotLens(landing,clamp(1.5-away*.05,.98,1.42),560,190),dt,2.2,landing);
+      } else aim(lotLens(landing,1.4,620,196),dt,1.6,landing);
+      if(!yardLive){
+        fresh[0]=1-waited/porchSeconds;
+        if(!remaining.isConnected)screen.append(remaining);
+        pressure(porchSeconds-waited,porchSeconds,dt);
+      }
       yard();
       const passage=porchTraffic(crowd,landing);
       if(passage==='near' && screen.dataset.passage!=='near' && elapsed-lastClose>.8)audio.play('step_gravel',.48);
       if(passage!=='clear')lastClose=elapsed;
+      if(passage==='occupied' && screen.dataset.passage!=='occupied'){audio.play('door',.5);shove(2.2);}
       screen.dataset.passage=passage;
-      if(!yardLive && elapsed-heldAt>=porchSeconds){settle('neutral');return;}
+      if(!yardLive && waited>=porchSeconds){settle('neutral');return;}
       if(passage==='occupied'){
-        if(!sawCrowd){audio.play('scratch',.56);discover(app,'cubSteps');}
+        if(!sawCrowd)discover(app,'cubSteps');
         sawCrowd=true;caption(L('Une main racle la porte. Ils passent sur les marches.','A hand scrapes the door. They’re crossing the steps.'));
       }else if(!yardLive && passage==='clear'){
         caption(L('Il a quitté la cour. Ses empreintes sont encore fraîches.','He’s left the yard. His tracks are still fresh.'));
       }else if(hunt.cub()?.vault==='fence' && (hunt.cub()?.lift??0)>20)caption(L('Le petit saute la palissade.','The cub vaults the palisade.'));
       else if(passage==='near')caption(L('Des pas tout près, dans le gravier.','Footsteps on the gravel, close by.'));
       else caption(sawCrowd && elapsed-lastClose>.8?L('Le bruit des pas s’éloigne.','The footsteps fade.'):'');
-    } else if(shot==='emerge'){
+    } else if(phase==='emerge'){
       hero=onSteps(time);heroFoot=hero?.position??landing;
       if(lastStep===0 && time>.7){audio.play('step_shed',.65);lastStep=1;}
+      aim(lotLens(landing,1.62,450,236),dt,3.4,landing);
       yard();
       if(time>=(approach?.intro??1.3)*.76 && near(heroFoot,GRAB_REACH)){
         caught(heroFoot,time);return;
       }
       if(time>=outsideAt)porch();
-    } else if(shot==='attack' && attack){
+    } else if(phase==='attack' && attack){
       const intro=approach?.intro??1.3, contact=Math.max(.18,intro-exitTime);
       hero=onSteps(exitTime+time);
       if(hero && time>=contact)hero={...hero,position:attack.point,opening:1,fall:Math.min(1,(time-contact)/.58)};
       attack.age=time;
-      if(!impact && time>=contact){impact=true;audio.play('bite',.85);audio.play('body_fall',.75);
+      if(!impact && time>=contact){impact=true;audio.play('bite',.85);audio.play('body_fall',.75);shove(7);
         caption(L('Le rôdeur te saisit avant que tu puisses refermer.','The walker grabs you before you can close the door.'));}
+      // The camera is thrown at the step as the hand closes.
+      aim(lotLens(attack.point,time<contact?1.7:2.05,450,240),dt,time<contact?5:9,attack.point);
       yard();
       if(time>=contact+2.3)leave();
-    } else if(shot==='porch'||shot==='tin'||shot==='trail'){
+    } else if(phase==='porch'||phase==='tin'||phase==='trail'){
+      if(phase==='porch'){
+        aim(porchLens,dt,3);
+        fresh[1]=1-time/porchSeconds;
+      } else {
+        const spot=phase==='tin'?{x:(tinPoint.x+heroFoot.x)/2-.5,y:(tinPoint.y+heroFoot.y)/2+.2}:{x:trackPoint.x-.4,y:trackPoint.y-.9};
+        aim(lotLens(spot,1.46),dt,3,heroFoot);
+        fresh[2]=1-time/porchSeconds;
+      }
       yard(); pressure(porchSeconds-time,porchSeconds,dt);
       if(time>=porchSeconds)retreat();
-    } else if(shot==='strike'){
-      pose(heroFoot,1,0,time<.18?7:time<.7?5:2);
-      if(time>=.18 && struck===null){
-        struck=elapsed;audio.play('tin',1);discover(app,'cubMetal');
+    } else if(phase==='strike'){
+      pose(heroFoot,1,0,time<TIN.rings?7:time<TIN.rings+.5?5:2);
+      if(time>=TIN.rings && struck===null){
+        struck=elapsed;audio.play('tin',1);discover(app,'cubMetal');shove(5);
         speech.textContent=L('Hé ! Par ici !','Hey! Over here!');
       }
+      once('heads',time>=TIN.turns,()=>audio.play('groan',.8));
+      once('more',time>=TIN.turns+.45,()=>audio.play('groan',.6,.9));
+      // In on the arm going up; out, once it has rung, to the whole yard turning round.
+      if(time<TIN.turns)aim(lotLens({x:tinPoint.x-.3,y:tinPoint.y+.1},1.78),dt,5,tinPoint);
+      else aim({...porchLens,zoom:1.02},dt,3.2,tinPoint);
       yard();
-      if(time>=1.25)move('wood',[...walked.slice(1,-1).reverse(),...trailWay,trackExit]);
-    } else if(shot==='walk'){
+      if(time>=TIN.runs)move('wood',[...walked.slice(1,-1).reverse(),...trailWay,trackExit]);
+    } else if(phase==='walk'){
       const speed=4.4, distance=time*speed;
-      const point=walkRoute(steps,distance);
+      const point=walkRoute(steps,distance), ahead=walkRoute(steps,distance+2.4);
       pose(point,point.fx,point.fy,Math.floor(distance/.54)%4);
       if(!point.done && Math.floor(distance/1.08)>lastStep){lastStep=Math.floor(distance/1.08);audio.play('step_gravel',.35);}
+      // Running from a yard he has just woken, the camera stays back enough to keep them in the frame.
+      aim(lotLens({x:clamp((point.x+ahead.x)/2,5.5,17.5),y:clamp((point.y+ahead.y)/2,5,18)},walkEnd==='wood'&&struck!==null?1.08:1.3),dt,3,point);
       if(point.done){
         if(walkEnd==='home'){
           const length=steps.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-steps[i]!.x,p.y-steps[i]!.y),0);
@@ -426,45 +604,128 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         else {walked=steps;atPlace();}
       }
       yard();
-    } else if(shot==='forest'||shot==='warning'){
-      forestTime+=dt;
-      if(shot==='warning'){
+      const length=steps.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-steps[i]!.x,p.y-steps[i]!.y),0);
+      // He turns his head to the wood as he reaches it, and from it when he runs.
+      if(walkEnd==='wood')whip(900*clamp(1-(length/speed-time)/WHIP,0,1)**2);
+      else if(walkEnd==='home')whip(900*(1-clamp((elapsed-whipIn)/WHIP,0,1))**2);
+    } else if(phase==='arrive'){
+      woodClock+=dt; air.update(dt);
+      // In on the cub between the roots, then back to all of it: who is coming, and from where.
+      frameOn(time<2.3?blend(WIDE,{x:646,y:236,zoom:1.52},smoothstep(.15,1.5,time)):noisy()?{x:444,y:226,zoom:1.04}:{x:476,y:226,zoom:1.05},dt,time<2.3?6:2);
+      const arrived=still()?1:smoothstep(.2,2.5,time);
+      const bodies=stragglers(route,0,0).map(b=>({...b,x:b.x-170*(1-arrived),stride:arrived<1?170*arrived+b.x*.13:null,eyes:0,face:1,turn:1}));
+      once('whine',time>=.7,()=>whine(.55));
+      once('steps',time>=1.5,()=>audio.play('groan',.5));
+      framed(ctx,cam,{x:0,y:0},()=>drawStandoff(ctx,forest,{route,bodies,cub:{...DEN,scale:.72},cubFace:-1,cubMoving:false,crouch:1,
+        shiver:still()?0:1,clock:still()?0:woodClock,watched:0}));
+      dress(.2);
+      whip(-900*(1-clamp((elapsed-whipIn)/WHIP,0,1))**2);
+    } else if(phase==='forest'||phase==='warning'){
+      woodClock+=dt; air.update(dt);
+      const before=hollow;
+      hollow=watchHollow(hollow,dt,phase==='forest'&&!noisy()&&wanting);
+      if(hollow.heard>before.heard)startled();
+      const follow=still()?1:1-Math.exp(-8*dt);
+      shownClock+=(Math.min(hollow.time,HOLLOW_SECONDS)-shownClock)*follow;
+      shownGain+=((phase==='warning'&&!noisy()?0:hollow.gained)-shownGain)*(still()?1:1-Math.exp(-(phase==='warning'?5:6.5)*dt));
+      if(phase==='warning'){
         faced=Math.min(CORNERED_SECONDS,faced+dt);
-        pressure(HOLLOW_SECONDS+CORNERED_SECONDS-forestTime,CORNERED_SECONDS,dt);
+        pressure(CORNERED_SECONDS-faced,CORNERED_SECONDS,dt);
+        once('close',faced>=3.2,()=>audio.play('groan',.9));
         caption(L('Ils ont lâché le creux. Dix pas entre eux et toi.','They have left the hollow. Ten paces between them and you.'));
-      } else pressure(HOLLOW_SECONDS-forestTime,HOLLOW_SECONDS,dt);
-      cubApproach=heldSince===null?Math.max(0,cubApproach-dt*1.6):Math.max(cubApproach,callProgress());
-      wood();
-      if(shot==='forest'){
-        screen.dataset.window=ready()?'open':'closed';
-        gesture?.style.setProperty('--called',String(callProgress()));
-        caption(heldSince!==null?L('Il avance vers toi…','He’s coming to you…'):time<flashUntil?feedback:
-          forestTime>=HOLLOW_OPENINGS[1][1]?L('Une tête se tourne de ton côté. Puis les deux autres.','One head turns your way. Then the other two.'):
-          route==='noise'?(ready()?L('Il s’arrête. Maintenant.','He stops. Now.'):L('Leurs pas couvrent le métal.','Their footsteps drown out the metal.'))
-          :(ready()?L('Il détourne la tête. Le petit se redresse.','He looks away. The cub stands up.'):L('Le petit se tasse sous les racines.','The cub crouches under the roots.')));
-        if(callProgress()>=1){settle('allied');return;}
-        if(hollowStage(forestTime)!=='standoff')corner();
-      } else if(hollowStage(forestTime)==='fled')retreat();
-    } else if(shot==='result'){
-      if(resultFrom==='walk'||resultFrom==='stairs') yard();
-      else wood();
-      if(outcome==='hostile' && time>=3) {
-        view('revenge',L('Avant l’aube','Before dawn'),L('Tu refermes derrière toi. De l’autre côté de la porte, deux souffles.','You shut the door behind you. On the other side, two breaths.'));
-        audio.play('door',.7);
-      } else if(outcome==='neutral' && time>=3.2) leave();
-      else if(outcome==='allied' && time>=REUNION_AT && !spotted){
-        spotted=true; photo(2);
-      } else if(outcome==='allied' && time>=PACK_GONE_AT && !gesture){
-        speech.textContent=L('Tous trois ont disparu derrière le chêne. Il reste le Chef et sa file.','All three have slipped behind the oak. The Chief and his column are still coming.');
-        gesture=choice(L('Reprendre la veille','Back to the desk'),29,76,'ArrowDown',leave,L('Rentrer','Go home'));
-        gesture.focus({preventScroll:true});
+      } else pressure(HOLLOW_SECONDS-hollow.time,HOLLOW_SECONDS,dt);
+      if(hollow.calling){
+        if(!before.calling)audio.play('hedge_leaves',.42);
+        pawStep-=dt;
+        if(pawStep<=0){audio.play('step_grass',.24,1.7);pawStep=.21;}
+      }
+      wood(dt);
+      if(phase==='forest'){
+        const open=hollowOpen(hollow.time);
+        screen.dataset.window=open?'open':'closed';
+        gesture?.style.setProperty('--called',String(hollow.gained));
+        caption(hollow.calling?L('Il avance vers toi…','He’s coming to you…'):time<flashUntil?feedback:
+          hollow.time>=HOLLOW_OPENINGS[HOLLOW_OPENINGS.length-1]![1]?L('Une tête se tourne de ton côté. Puis les deux autres.','One head turns your way. Then the other two.'):
+          noisy()?(open?L('Il s’arrête. Maintenant.','He stops. Now.'):L('Leurs pas couvrent le métal.','Their footsteps drown out the metal.'))
+          :open&&hollow.gained>0?L('Il s’arrête. Encore un peu…','He stops. A little longer…')
+          :(open?L('Il détourne la tête. Le petit se redresse.','He looks away. The cub stands up.'):L('Le petit se tasse sous les racines.','The cub crouches under the roots.')));
+        if(hollowWon(hollow)){settle('allied');return;}
+        if(hollowStage(hollow.time)!=='standoff')corner();
+      } else if(faced>=CORNERED_SECONDS)retreat();
+    } else if(phase==='result'){
+      if(resultFrom==='walk'||resultFrom==='stairs'){
+        // The trail goes cold under his eyes and the camera gives the yard back.
+        for(let i=0;i<3;i++)fresh[i]=Math.max(0,fresh[i]!-dt/1.1);
+        aim(lotView,dt,.9);
+        yard();
+        if(time>=3.2) leave();
+      } else if(outcome==='allied' && rescue){
+        woodClock+=dt; air.update(dt);
+        const m=rescueMoment(time,still()), blows=rescueBlows(rescue);
+        const shot=rescueShot(rescue,m,rescueFrom);
+        once('growl',m>=.08,()=>audio.play('snarl',.36,.72));
+        once('leap',m>=RESCUE.leap,()=>audio.play('hedge_leaves',.8));
+        once('hit',m>=RESCUE.hit,()=>{audio.play('hit',1);audio.play('wolf_lunge',1);heardAt=woodClock;burst(blows.first,shot,1);});
+        once('fall',m>=RESCUE.hit+.2,()=>audio.play('body_fall',.7));
+        once('second',m>=RESCUE.second,()=>{audio.play('hit',.9,1.18);audio.play('snarl',.8,.8);audio.play('kill',.85);struckAt=woodClock;burst(blows.second,shot,.8);});
+        once('flee',m>=RESCUE.second+.35,()=>audio.play('groan',.7));
+        once('call',m>=RESCUE.gather,()=>audio.play('epic_pack',.8));
+        once('owl',m>=RESCUE.close+1.7,()=>audio.play('owl_call',.4));
+        once('slip',m>=RESCUE.look+.8,()=>audio.play('hedge_leaves',.5));
+        once('far',m>=RESCUE.gone-.3,()=>howl(.3,1));
+        if(m>=RESCUE.close && m<RESCUE.wide){
+          const push=smoothstep(RESCUE.close,RESCUE.wide,m);
+          drawReunion(ctx,reunion,still()?.45:push);
+          once('breath',m>=RESCUE.close+.9,()=>air.puff(446/AIR,196/AIR,54,'rgba(226, 232, 236, 0.4)',10,-18));
+          once('breath2',m>=RESCUE.close+2.1,()=>air.puff(452/AIR,206/AIR,46,'rgba(226, 232, 236, 0.36)',-8,-16));
+          vignette(ctx,.3);
+          ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx); ctx.restore();
+          whip(m<RESCUE.close+WHIP/2?900*(1-(m-RESCUE.close)/(WHIP/2))**2:m>RESCUE.wide-WHIP/2?-900*((m-RESCUE.wide+WHIP/2)/(WHIP/2))**2:0);
+        } else {
+          cam=shot;
+          const rattle=still()?0:9*Math.exp(-(woodClock-heardAt)*6.5)+6*Math.exp(-(woodClock-struckAt)*7.5);
+          framed(ctx,shot,tremor(woodClock,rattle),()=>drawRescue(ctx,forest,rescue!,m,still()?0:woodClock));
+          dress(m<RESCUE.gather?.3:.2,m>=RESCUE.second+.4);
+          if(!still())wash(ctx,'#dfe8ee',.34*Math.exp(-(woodClock-heardAt)*16)+.22*Math.exp(-(woodClock-struckAt)*18));
+          whip(m<RESCUE.close?-900*clamp((m-RESCUE.close+WHIP/2)/(WHIP/2),0,1)**2:900*(1-clamp((m-RESCUE.wide)/(WHIP/2),0,1))**2);
+        }
+        if(time>=REUNION_AT && !spotted){
+          spotted=true; photo(2);
+        } else if(time>=PACK_GONE_AT && !gesture){
+          speech.textContent=L('Tous trois ont disparu derrière le chêne. Il reste le Chef et sa file.','All three have slipped behind the oak. The Chief and his column are still coming.');
+          gesture=choice(L('Reprendre la veille','Back to the desk'),50,78,'ArrowDown',leave,L('Rentrer','Go home'));
+          gesture.focus({preventScroll:true});
+        }
+      } else {
+        woodClock+=dt; air.update(dt);
+        // Three backs close over the roots; then the wood goes black, and what was watching opens its eyes.
+        frameOn({x:668,y:238,zoom:1.6},dt,1.5);
+        once('whine',time>=.95,()=>whine(.7));
+        once('cry',time>=1.75,()=>whine(.95));
+        once('cut',time>=2.02,()=>audio.fadeOut('cub_whine',.1));
+        once('howl',time>=3.05,()=>howl(.7,.93));
+        once('nearer',time>=4.25,()=>howl(1,1.05));
+        framed(ctx,cam,tremor(woodClock,still()?0:3*smoothstep(1.2,1.9,time)*(1-smoothstep(1.95,2.3,time))),
+          ()=>drawGivenUp(ctx,forest,fallingBack(givenUp,time),time,still()?0:woodClock));
+        dress(.3+.5*smoothstep(0,1.8,time));
+        wash(ctx,'#04070b',.96*smoothstep(1.95,2.3,time));
+        if(time>=2.4)drawWatchers(ctx,still()?3:time-2.4);
+        if(time>=5.6) {
+          view('revenge',L('Avant l’aube','Before dawn'),L('Tu refermes derrière toi. De l’autre côté de la porte, deux souffles.','You shut the door behind you. On the other side, two breaths.'));
+          audio.play('door',.7);
+        }
       }
     } else {
-      frame(house);
-      const approach=Math.min(1,time/3);
-      wolf(ctx,56+approach*134,333-42*approach,.97,1,calmMotion()?0:time,2);
-      wolf(ctx,515-approach*232,321-28*approach,.9,-1,calmMotion()?0:time,1);
-      if(time>=4) leave();
+      woodClock+=dt; air.update(dt);
+      once('breath',time>=2.9,()=>air.puff(206/AIR,196/AIR,40,'rgba(226, 232, 236, 0.4)',12,-14));
+      once('breath2',time>=3.3,()=>air.puff(262/AIR,200/AIR,40,'rgba(226, 232, 236, 0.4)',-12,-14));
+      once('growl',time>=3.1,()=>audio.play('wolf_lunge',.5,.8));
+      once('door',time>=3.9,()=>audio.play('door',.9));
+      framed(ctx,still()?{x:300,y:250,zoom:1.3}:blend(WIDE,{x:236,y:262,zoom:1.44},smoothstep(0,4.4,time)),tremor(woodClock,still()?0:5*Math.exp(-Math.max(0,time-3.9)*8)*(time>=3.9?1:0)),
+        ()=>drawAtTheDoor(ctx,house,time,still()?0:woodClock,still()));
+      vignette(ctx,.25+.3*smoothstep(0,4,time));
+      ctx.save(); ctx.scale(AIR,AIR); air.drawFront(ctx); ctx.restore();
+      if(time>=4.7) leave();
     }
   };
 }

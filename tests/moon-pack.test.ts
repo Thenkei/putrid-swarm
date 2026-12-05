@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOTHESLINE, CLOTHESLINE_POSTS, isStaticBlocked, terrainAt } from '../src/core/map';
-import { CHALKED_TRAIL_SECONDS, CORNERED_SECONDS, CUB_LEAVES_LINE, CUB_REACHES_WOOD, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowOpen, hollowStage, planCubRun, porchTraffic, TRAIL_SECONDS, trailSeconds } from '../src/core/moon-pack';
+import { CALL_SECONDS, CHALKED_TRAIL_SECONDS, CORNERED_SECONDS, CUB_LEAVES_LINE, CUB_REACHES_WOOD, HOLLOW_GRACE, HOLLOW_OPENINGS, HOLLOW_SECONDS, HOLLOW_SETTLE, HOLLOW_START, HOLLOW_TELL, HOLLOW_TURN, hollowGaze, hollowOpen, hollowStage, hollowWon, PAIL_STRIKES, planCubRun, porchTraffic, STARTLE, STRIKE_RECOVERY, strikePail, TRAIL_SECONDS, trailSeconds, watchHollow, type Hollow } from '../src/core/moon-pack';
 import { FAMILY_FIRST_DAY, FAMILY_LAST_DAY, FAMILY_TYRES_NIGHT, familyAtGrocery, familyTyres } from '../src/core/moon-family';
 import { THRESHOLDS } from '../src/house-layout';
 import { markEpic, MOON_NIGHT, packTrail } from '../src/core/epics';
@@ -28,15 +28,37 @@ describe('the print chalked at the shed', () => {
 });
 
 describe('the hollow oak', () => {
-  it('opens twice, and both openings close before the time is gone', () => {
-    expect(HOLLOW_OPENINGS).toHaveLength(2);
+  const tick = 1 / 60;
+  /** Plays the stand-off with a rule for when Hugo calls, until the cub is there or the stragglers are. */
+  function stand(calls: (hollow: Hollow) => boolean) {
+    let hollow = HOLLOW_START;
+    while (!hollowWon(hollow) && hollowStage(hollow.time) === 'standoff') hollow = watchHollow(hollow, tick, calls(hollow));
+    return hollow;
+  }
+  it('opens four times, each shorter than the last, and all of them close before the time is gone', () => {
+    expect(HOLLOW_OPENINGS).toHaveLength(4);
+    let last = Infinity, closed = 0;
     for (const [start, end] of HOLLOW_OPENINGS) {
+      expect(start).toBeGreaterThan(closed + HOLLOW_TURN);
       expect(hollowOpen(start)).toBe(true);
       expect(hollowOpen(end)).toBe(false);
-      expect(end).toBeLessThan(HOLLOW_SECONDS);
+      expect(end - start).toBeLessThan(last);
+      expect(end - start).toBeGreaterThan(HOLLOW_TELL * 2);
+      last = end - start; closed = end;
     }
+    expect(closed).toBeLessThan(HOLLOW_SECONDS);
     expect(hollowOpen(0)).toBe(false);
     expect(hollowOpen(4.5)).toBe(false);
+  });
+  it('shows the watcher’s back before an opening counts and his face as it ends', () => {
+    expect(hollowGaze(0)).toBe(0);
+    for (const [start, end] of HOLLOW_OPENINGS) {
+      expect(hollowGaze(start - HOLLOW_TURN)).toBeCloseTo(0);
+      expect(hollowGaze(start)).toBeCloseTo(1);
+      expect(hollowGaze(end - HOLLOW_TELL)).toBeCloseTo(1);
+      expect(hollowGaze(end - HOLLOW_TELL / 2)).toBeCloseTo(.5);
+      expect(hollowGaze(end)).toBeCloseTo(0);
+    }
   });
   it('only corners Hugo once the time is gone, then lets him run', () => {
     expect(hollowStage(0)).toBe('standoff');
@@ -45,6 +67,74 @@ describe('the hollow oak', () => {
     expect(hollowStage(HOLLOW_SECONDS + CORNERED_SECONDS - .01)).toBe('cornered');
     expect(hollowStage(HOLLOW_SECONDS + CORNERED_SECONDS)).toBe('fled');
     expect(CORNERED_SECONDS).toBe(5);
+  });
+  it('brings the cub over in two openings to a caller who falls silent as the watcher turns back', () => {
+    const careful = stand(h => HOLLOW_OPENINGS.some(([start, end]) => h.time >= start && h.time < end - HOLLOW_TELL));
+    expect(hollowWon(careful)).toBe(true);
+    expect(careful.heard).toBe(0);
+    expect(careful.time).toBeGreaterThan(HOLLOW_OPENINGS[1][0]);
+    expect(careful.time).toBeLessThan(HOLLOW_OPENINGS[1][1]);
+    // Half a second of reaction at every opening still leaves the last one spare.
+    const slow = stand(h => HOLLOW_OPENINGS.some(([start, end]) => h.time >= start + .5 && h.time < end - HOLLOW_TELL));
+    expect(hollowWon(slow)).toBe(true);
+    expect(slow.time).toBeGreaterThan(HOLLOW_OPENINGS[2][0]);
+    expect(slow.time).toBeLessThan(HOLLOW_OPENINGS[3][0]);
+    expect(HOLLOW_SECONDS).toBe(13.5);
+    expect(CALL_SECONDS).toBe(2);
+  });
+  it('never brings him over to a man who stays silent', () => {
+    const silent = stand(() => false);
+    expect(silent).toMatchObject({ gained: 0, heard: 0 });
+    expect(hollowStage(silent.time)).toBe('cornered');
+  });
+  it('makes a call the watcher hears cost a second and a quarter of the way, once', () => {
+    let hollow = HOLLOW_START;
+    while (hollow.time < HOLLOW_OPENINGS[0][1] - HOLLOW_TELL) hollow = watchHollow(hollow, tick, hollowOpen(hollow.time));
+    const before = hollow;
+    expect(before.gained).toBeGreaterThan(STARTLE.setback);
+    // Held through the turn back: the grace passes, then he hears it.
+    while (hollow.heard === 0) hollow = watchHollow(hollow, tick, true);
+    expect(hollow.time).toBeGreaterThan(HOLLOW_OPENINGS[0][1] + HOLLOW_GRACE + STARTLE.cost - tick);
+    expect(hollow.time).toBeLessThan(HOLLOW_OPENINGS[0][1] + HOLLOW_GRACE + STARTLE.cost + 2 * tick);
+    const gave = hollow.gained;
+    expect(gave).toBeLessThan(before.gained + .25 - STARTLE.setback);
+    // Still holding: nothing more is lost, and nothing is won when the next opening comes.
+    while (hollow.time < hollow.deafUntil + .2) hollow = watchHollow(hollow, tick, true);
+    expect(hollow).toMatchObject({ heard: 1, gained: gave, calling: false });
+    expect(hollowOpen(hollow.time)).toBe(true);
+    hollow = watchHollow(watchHollow(hollow, tick, false), tick, true);
+    expect(hollow.calling).toBe(true);
+    expect(hollow.gained).toBeGreaterThan(gave);
+  });
+  it('forgives a call let go just as the opening closes, and one made while the shot settles', () => {
+    let hollow = HOLLOW_START;
+    hollow = watchHollow(hollow, HOLLOW_SETTLE / 2, true);
+    expect(hollow).toMatchObject({ heard: 0, calling: false });
+    while (hollow.time < HOLLOW_OPENINGS[0][1] + HOLLOW_GRACE - 2 * tick) hollow = watchHollow(hollow, tick, hollowOpen(hollow.time) || hollow.calling);
+    expect(hollow).toMatchObject({ heard: 0, calling: true });
+    expect(watchHollow(hollow, tick, false)).toMatchObject({ heard: 0, calling: false });
+    // A call begun under his eyes has no such grace.
+    let late = watchHollow(HOLLOW_START, 1, false);
+    late = watchHollow(late, tick, true);
+    expect(late).toMatchObject({ heard: 1, spent: true });
+    expect(late.time).toBeCloseTo(1 + tick + STARTLE.cost);
+  });
+  it('takes three strikes heard on the pail, and the arm cannot fall twice at once', () => {
+    const at = (time: number, hollow: Hollow) => watchHollow(hollow, time - hollow.time, false);
+    let hollow = strikePail(at(1, HOLLOW_START));
+    expect(hollow).toMatchObject({ strikes: 0, wasted: 1, gained: 0 });
+    // Too soon after a strike nothing happens at all.
+    expect(strikePail(at(1 + STRIKE_RECOVERY / 2, hollow))).toMatchObject({ strikes: 0, wasted: 1 });
+    hollow = strikePail(at(HOLLOW_OPENINGS[0][0] + .2, hollow));
+    expect(hollow).toMatchObject({ strikes: 1, wasted: 1 });
+    expect(strikePail(hollow)).toBe(hollow);
+    hollow = strikePail(at(hollow.time + STRIKE_RECOVERY, hollow));
+    expect(hollow.strikes).toBe(2);
+    expect(hollowWon(hollow)).toBe(false);
+    hollow = strikePail(at(HOLLOW_OPENINGS[1][0], hollow));
+    expect(hollow).toMatchObject({ strikes: PAIL_STRIKES, gained: 1, heard: 0 });
+    expect(hollowWon(hollow)).toBe(true);
+    expect(PAIL_STRIKES).toBe(3);
   });
 });
 

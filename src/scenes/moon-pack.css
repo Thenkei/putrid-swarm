@@ -77,10 +77,6 @@
   #ui .epic-field:has(.moon-prompt) { padding-bottom:34px; box-sizing:content-box; overflow:visible; }
   #ui .epic-field:has(.moon-prompt) .moon-screen { top:0; transform:translateX(-50%); width:100%; overflow:visible; }
   #ui .moon-screen:has(.moon-prompt) .moon-caption { top:100%; bottom:auto; left:0; right:0; max-width:none; }
-  #ui .epic-field:has(.moon-screen[data-phase=forest]) { aspect-ratio:1.48; }
-  #ui .epic-field .moon-screen[data-phase=forest] { aspect-ratio:1.48; clip-path:inset(0 0 -34px); }
-  .moon-screen[data-phase=forest] .moon-picture { width:auto; aspect-ratio:15/7; right:auto; }
-  .moon-screen[data-phase=forest][data-route=track] .moon-picture { left:auto; right:0; }
 }
 
 /* A single illustrated stage, with every gameplay prompt pinned inside the picture. */
@@ -126,3 +122,13 @@
 .moon-picture .moon-prompt[data-key] .moon-prompt-label { top:calc(50% + 12px);background:#201b14d6;color:#fff0cd; }
 .moon-picture .moon-prompt[data-key=ArrowDown] .moon-prompt-label { top:auto;bottom:calc(50% + 11px); }
 .moon-picture .moon-prompt[data-key] .moon-prompt-label kbd {padding-left:3px; color:#ffcf7f;}
+/* The door says what the yard is doing before he opens it. */
+.moon-screen[data-phase=stairs][data-passage=near] .moon-prompt .moon-prompt-label { color:#ffd9a0; }
+.moon-screen[data-phase=stairs][data-passage=occupied] .moon-prompt::before { background:#eb9671;border-color:#eb9671; }
+.moon-screen[data-phase=stairs][data-passage=occupied] .moon-prompt .moon-prompt-label { color:#ffb694;background:#3a1710e8; }
+/* The clock of the trail and of the hollow is thick enough to be felt from the corner of the eye. */
+.moon-screen .moon-deadline { height:5px; }
+@media (orientation:portrait) and (max-width:880px) {
+  /* Upright on a phone the caption sits under the picture: the call's label goes above its mark. */
+  #ui .moon-screen[data-route=track][data-phase=forest] .moon-timed .moon-prompt-label { top:auto;bottom:calc(50% + 12px); }
+}

@@ -20,7 +20,8 @@ export function bindPromptButton(button: HTMLButtonElement, layer: HTMLElement, 
     event.preventDefault();
     audio.unlock();
     if (hold) layer.setPointerCapture(event.pointerId);
-    button.focus({ preventScroll: true });
+    // No focus here: a focused prompt takes Space and Enter for itself (below), and those are the scene's
+    // own keys for whoever plays with the pointer. Only a prompt reached by Tab answers to them.
     press();
   });
   button.addEventListener('keydown', event => {

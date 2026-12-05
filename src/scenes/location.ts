@@ -18,7 +18,7 @@ import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS,
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
 import { gradeFinish, type Finish } from '../core/finish';
-import { clockLabel, concealableSpots, concealSpot, leaveLocation, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
+import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
 import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
 import { mechanicInvoice, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
@@ -605,11 +605,13 @@ export class LocationScene implements Scene {
     };
     const attempt = result.value;
     const puzzle = puzzles[spot.key]!;
-    // Outcomes were prepared before the attempt. Carry the noise already saved into them.
+    // Outcomes were prepared before the attempt. Carry the noise and the lost minutes already saved into them.
     let heard = 0;
+    let fumbled = 0;
     const withNoise = (state: GameState): GameState => {
-      const next = makeNoise(state, heard);
+      const next = loseDaylight(makeNoise(state, heard), fumbled);
       heard = 0;
+      fumbled = 0;
       return next;
     };
     const collect = (portion?: 'oneBox') => {
@@ -624,10 +626,8 @@ export class LocationScene implements Scene {
       puzzle, names[spot.key]!, { ...spot, ...spotAt(this.id, spot, this.state.day) }, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => collect(),
       () => {
-        if (heard > 0) {
-          this.refresh();
-          this.noticeLostSearch(attempt.paid);
-        }
+        if (heard > 0 || fumbled > 0) this.refresh();
+        if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) this.roomLife.disturbed(at);
         close();
         this.checkEscort();
@@ -672,7 +672,17 @@ export class LocationScene implements Scene {
       },
       { forecast: this.searchForecast(attempt.paid.hoursLeft),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
-        takeBox: () => collect('oneBox') },
+        takeBox: () => collect('oneBox'),
+        onFumble: minutes => {
+          // Saved as it is lost, so it stands however the attempt ends, backing out included.
+          const before = this.state.hoursLeft;
+          this.app.state = loseDaylight(this.state, minutes);
+          this.app.save();
+          const lost = Math.round((before - this.state.hoursLeft) * 60);
+          fumbled += lost;
+          if (lost > 0) this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+          return lost;
+        } },
     );
     this.hud.inert = true;
     this.overlay.append(this.puzzle.root);

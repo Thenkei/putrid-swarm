@@ -67,7 +67,8 @@ try {
           advance(.2, cut); const automatic = !!ui.querySelector('.later');
           const automaticClouds = paint(cut);
           advance(5, cut); const held = !fixture.started;
-          advance(.3, cut);
+          // The card holds until Hugo's line is over (0.9 s in, about 5 s long), then a breath.
+          advance(1.4, cut);
           return { clouds, image, still, skipped, cleared, card, clean, before, automatic, automaticClouds, held, started: !!fixture.started };
         } finally { Math.random = rand; }
       }, hz);

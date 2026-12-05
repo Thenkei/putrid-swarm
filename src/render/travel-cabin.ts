@@ -1,4 +1,5 @@
 import type { Sprite } from '../engine/assets';
+import { soften } from './soften';
 
 const WIDTH = 1280;
 const HEIGHT = 720;
@@ -29,9 +30,16 @@ function cabinFrame(art: Sprite): HTMLCanvasElement | undefined {
   glass.quadraticCurveTo(88, 65, 117, 52);
   glass.closePath();
   glass.roundRect(592, 32, 326, 115, 24);
+  // The glass is cut out along a soft edge, so the road growing behind it never shows a second outline of the frame.
+  const opening = document.createElement('canvas');
+  opening.width = WIDTH;
+  opening.height = HEIGHT;
+  const cut = opening.getContext('2d');
+  if (!cut) return undefined;
+  cut.fill(glass, 'evenodd');
+  soften(opening, 6);
   ctx.globalCompositeOperation = 'destination-out';
-  ctx.filter = 'blur(6px)';
-  ctx.fill(glass, 'evenodd');
+  ctx.drawImage(opening, 0, 0);
   cabinFrames.set(art, frame);
   return frame;
 }

@@ -7,6 +7,7 @@ import { Decks } from './deck';
 
 export type Sfx =
   | 'epic_flare' | 'moped_door' | 'moped_blade_contact' | 'epic_mob' | 'epic_mob_blast' | 'epic_tape' | 'epic_pack'
+  | 'cub_whine' | 'wolf_lunge' | 'wolf_howl'
   | 'bolt_slide' | 'bolt_seat' | 'photo_dip' | 'photo_lift' | 'vhs_play' | 'vhs_eject' | 'vhs_knock'
   | 'click'
   | 'deny'
@@ -209,6 +210,7 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   step_shed: numbered('step_shed', 4, false),
   chain: numbered('chain', 3, false),
   snarl: numbered('snarl', 3, false),
+  cub_whine: numbered('cub_whine', 2, false),
   zap: numbered('zap', 2, false),
   cry: numbered('cry', 2, false),
   gulp: numbered('gulp', 2, false),
@@ -225,7 +227,7 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
   relay_spring: numbered('relay_spring', 3, false),
 };
 /** Effects heard many times in a row: a little pitch drift keeps them from sounding stamped. */
-const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03 };
+const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03, cub_whine: 0.06, wolf_howl: 0.03 };
 /** Minimum seconds between two plays of the same effect. */
 const MIN_GAP: Partial<Record<Sfx, number>> = { hit: 0.09, kill: 0.14, door: 0.35, spikes: 0.08, groan: 1.5 };
 const LOOPING_MUSIC: ReadonlySet<Music> = new Set<Music>(['title', 'day', 'night', 'boss', 'orchard', 'shed', 'panic']);

@@ -1,17 +1,18 @@
-// The pump shotgun's shells: twenty when a run starts, a few more found by day, spent in the house at night.
-// One blast puts one of them down in the corridor. Nothing refills them by itself. With none left, whoever gets in
-// takes the house (core/night.ts).
+// The pump shotgun's shells: twenty-eight when a run starts, a few more found by day, spent in the house at night.
+// One blast puts one of them down in the corridor, and nobody who gets in is left unshot: with none left, whoever
+// is in the house takes it (core/night.ts). Twenty were enough while those who got in during his breath cost the
+// house alone; `pnpm balance --shells --start n` weighs another count.
 
 import type { GameState } from './types';
 
 export const SHELLS = {
   /** What the shotgun has when the smoke clears. */
-  start: 20,
-  /** From here the desk marks the count and Hugo says so, once: a quarter of the start, under what a bad late night fires. */
-  low: 5,
+  start: 28,
+  /** From here the desk marks the count and Hugo says so, once: a quarter of the start, about what a bad late night fires. */
+  low: 7,
 } as const;
 
-/** The count a run stands at. A save written before shells existed has the twenty it started with. */
+/** The count a run stands at. A save written before shells existed has what a new run starts with. */
 export const shellsOf = (state: Pick<GameState, 'shells'>): number => state.shells ?? SHELLS.start;
 
 /** What the desk shows: plenty, few, the last one, none. */

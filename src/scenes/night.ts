@@ -33,6 +33,7 @@ import { ShellCounter } from './shells-desk';
 import { MOON_NIGHT, MOPED_BLAST_RADIUS, wreckSector } from '../core/epics';
 import { ENTRIES, HOUSE, idx, sectorOf, type Prop } from '../core/map';
 import { LAST_WATCH } from '../core/last-watch';
+import { IntruderNotice } from './intruders-desk';
 import { HOUSE_RETURN_SECONDS, NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
 import { deskFor, outageFor } from '../core/orchard';
 import { shedDoorBangs, shedDoorSign } from '../core/shed';
@@ -242,7 +243,9 @@ export class NightScene implements Scene {
   private trapBar!: HTMLElement;
   private readonly awayTitle = el('strong');
   private readonly returnClock = el('span');
-  private readonly awayNotice = el('div', { class: 'desk-away' }, [this.awayTitle, this.returnClock]);
+  private readonly awayRule = el('small');
+  private readonly awayNotice = el('div', { class: 'desk-away' }, [this.awayTitle, this.returnClock, this.awayRule]);
+  private readonly intruderNotice = new IntruderNotice();
   private doorContact!: HTMLElement;
   private doorContactState!: HTMLElement;
   private alertButton!: HTMLButtonElement;
@@ -419,14 +422,14 @@ export class NightScene implements Scene {
     this.coachKey.setAttribute('aria-hidden', 'true');
     this.coachButton = el('button', { class: 'coach-action', onClick: () => this.doCoachAction() });
     this.coachEl = el('div', { class: 'coach' }, [this.coachText, this.coachButton, this.coachKey]);
-    this.root = el('div', {}, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.banners, this.coachEl, this.overlay]);
+    this.root = el('div', {}, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, this.overlay]);
     this.app.ui.append(this.root, pauseOverlay);
     const patrol=lotPatrol();
     this.epic = new EpicNight(this.app, this.sim, this.root, (canvas, sector, bursts) => this.paintSide(canvas, sector, bursts),
       sector => this.switchCam(sector), () => this.togglePause(), (canvas, sector, paint, lot) => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      const view = lot ? lotView : moonView(sector, paint ? undefined : this.sim.moonCub);
+      const view = lot ? lot.view ?? lotView : moonView(sector, paint ? undefined : this.sim.moonCub);
       const frame = this.frame(sector, false);
       // The desk simulation is held while the scene's patrol walks this sector.
       // Keep the yard, damage and neighbouring sectors in the camera.
@@ -1065,7 +1068,11 @@ export class NightScene implements Scene {
     if (away) {
       setText(this.awayTitle, s.night.defendingHouse);
       setText(this.returnClock, fmt(s.night.deskReturn, { s: Math.ceil(sim.deskReturnIn) }));
+      // The five seconds he is away are the ones the rule is read in: what a body costs, and who is still owed one.
+      setText(this.awayRule, sim.intrudersInside > 0 ? fmt(s.night.sortieLeft, { n: sim.intrudersInside }) : s.night.sortieRule);
     }
+    // Whoever got in while he could not go down waits in the house: the desk says how many, and when he goes.
+    this.intruderNotice.sync(away || this.ending ? 0 : sim.intrudersInside, sim.sortieIn);
     const handView = sim.handView();
     if (this.hand && handView) this.hand.sync(handView, sim);
     const lookAwaited = cameraAwaitingHand(handView);

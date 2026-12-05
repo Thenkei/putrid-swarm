@@ -412,6 +412,13 @@ function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): voi
   }
 }
 
+/** How far over a fence an enemy is, or undefined with both feet on the ground. */
+function vaultProgress(e: Enemy): number | undefined {
+  if (!e.vault) return undefined;
+  const progress = (e.travel - e.vault.start) / e.vault.length;
+  return progress >= 0 && progress < 1 ? progress : undefined;
+}
+
 function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, horn?: DeviceVisual): Movement {
   const m = { ...grounded };
   // Their passing pose gathers every boot or paw in the air. A stopped actor
@@ -510,7 +517,9 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.squash = 1 - 0.16 * press;
     m.lean = 0.12 * press;
     m.forward = 0.045 * press;
-  } else if (horn && e.lureDevice === horn.id && (e.action === 'walk' || e.action === 'idle')) {
+  } else if (horn && e.lureDevice === horn.id && (e.action === 'walk' || e.action === 'idle')
+    // One caught by the horn halfway over a fence finishes the jump first: it is not walking through the posts.
+    && !(enhanced && e.action === 'walk' && vaultProgress(e) !== undefined)) {
     // Turn toward the sound, shoulders following the head before the new stride takes over.
     const recoil = Math.sin(Math.PI * smoothstep(0, .54, horn.activeAge ?? 0));
     if (e.action === 'walk') locomotion(e, art, m, reduced);
@@ -518,8 +527,8 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.lean += .087 * recoil;
     m.squash *= 1 - .042 * recoil;
   } else if (e.action === 'walk' || e.action === 'charge') {
-    const vault = e.vault && (e.travel - e.vault.start) / e.vault.length;
-    if (enhanced && vault !== undefined && vault >= 0 && vault < 1) {
+    const vault = enhanced ? vaultProgress(e) : undefined;
+    if (vault !== undefined) {
       m.pose = vault < 0.15 ? 'x' : vault < 0.74 ? 'a' : 'b';
       const takeoff = smoothstep(0.05, 0.58, vault);
       const landing = smoothstep(0.58, 0.99, vault);

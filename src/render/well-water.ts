@@ -8,11 +8,16 @@ export const FROG_LANDS_AT = FROG_RETURNS_AT + .38;
 export const WELL_WATER = [[.455, .668], [.50, .665]] as const;
 
 // Trace the waterline in each painting and leave a gap through which the rope stays visible.
-const basins = [
+// Seen from behind, the near upright and the front arc of coping stand in front of the water: `opening` is
+// what they leave of the shaft, along the same edges as the cover `rearWellFrog` cuts its frog with
+// (the upright's side at x = 160.5, the coping from 52,195 round to it).
+const basins: readonly { width: number; height: number; rope: readonly [number, number]; path: string; opening?: string }[] = [
   { width: 174, height: 230, rope: [81, 86], path: 'M36 151 Q56 141 85 143 Q118 144 129 152 Q116 160 85 161 Q55 161 36 151Z' },
-  { width: 238, height: 320, rope: [117, 123], path: 'M51 211 Q71 198 116 198 Q155 195 179 208 Q159 224 116 224 Q73 225 51 211Z' },
-] as const;
+  { width: 238, height: 320, rope: [117, 123], path: 'M51 211 Q71 198 116 198 Q155 195 179 208 Q159 224 116 224 Q73 225 51 211Z',
+    opening: 'M0 0H160.5V219.4Q155.2 221 149 222Q119 230 94 222Q62 215 52 195H0Z' },
+];
 const waterClips: Partial<Record<Rot, Path2D>> = {};
+const openings: Partial<Record<Rot, Path2D>> = {};
 const ropeClips: Partial<Record<Rot, Path2D>> = {};
 
 type WellWave = { readonly age: number; readonly radius: number; readonly strength: number; readonly size: number };
@@ -34,8 +39,9 @@ export function wellWaves(washerAge: number, frogAge: number, still: boolean): W
 
 export function drawWellWater(ctx: CanvasRenderingContext2D, w: number, h: number, rot: Rot, clock: number,
   washerAge: number, frogAge: number, still: boolean) {
-  const basin = basins[rot];
+  const basin = basins[rot]!;
   const clip = waterClips[rot] ??= new Path2D(basin.path);
+  const opening = basin.opening ? openings[rot] ??= new Path2D(basin.opening) : undefined;
   const [left, right] = basin.rope;
   const withoutRope = ropeClips[rot] ??= new Path2D(`M0 0H${left}V${basin.height}H0Z M${right} 0H${basin.width}V${basin.height}H${right}Z`);
   const [u, v] = WELL_WATER[rot];
@@ -46,6 +52,7 @@ export function drawWellWater(ctx: CanvasRenderingContext2D, w: number, h: numbe
   ctx.clip(withoutRope);
   ctx.save();
   ctx.clip(clip);
+  if (opening) ctx.clip(opening);
   const water = ctx.createLinearGradient(0, cy - 14, 0, cy + 14);
   water.addColorStop(0, '#11171cd6');
   water.addColorStop(.58, '#283d4297');

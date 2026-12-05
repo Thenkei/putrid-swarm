@@ -143,6 +143,30 @@
     "seconds": 2.038,
     "gain": 0.72
   },
+  "cub_whine_1": {
+    "file": "cub_whine_1.mp3",
+    "kind": "sfx",
+    "seconds": 1.019,
+    "gain": 0.7
+  },
+  "cub_whine_2": {
+    "file": "cub_whine_2.mp3",
+    "kind": "sfx",
+    "seconds": 1.306,
+    "gain": 0.7
+  },
+  "wolf_lunge": {
+    "file": "wolf_lunge.mp3",
+    "kind": "sfx",
+    "seconds": 1.306,
+    "gain": 0.85
+  },
+  "wolf_howl": {
+    "file": "wolf_howl.mp3",
+    "kind": "sfx",
+    "seconds": 3.918,
+    "gain": 0.7
+  },
   "moped_blade_contact": {
     "file": "moped_blade_contact.mp3",
     "kind": "sfx",

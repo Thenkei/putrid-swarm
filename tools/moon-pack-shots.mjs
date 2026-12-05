@@ -1,4 +1,4 @@
-// node tools/moon-pack-shots.mjs <preview URL> <capture directory> [noise|track|keys|idle|retour|hesitate|hostile|caught|day1|day6]
+// node tools/moon-pack-shots.mjs <preview URL> <capture directory> [noise|track|keys|idle|retour|hesitate|run|hostile|caught|day1|day6]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -96,22 +96,31 @@ async function run(mode) {
     await local.waitFor();await shot('sur-place');if(mode==='keys')await page.keyboard.press('ArrowUp');else await click(local);
     if(mode==='noise'){await page.waitForTimeout(410);await shot('boite');}
     assert.equal(await page.locator('.epic-actions button:visible').count(),0);
-    if(mode==='hostile'||mode==='hesitate'){
-      await click(button('Rabattre les rôdeurs vers le creux'));
-      await page.getByText('Sa queue dépasse. Si je les pousse dans le creux, ils vont le tuer.',{exact:true}).waitFor();
+    // The clearing is shown, and what to do in it said, on a page he turns himself.
+    await page.locator('[data-phase=arrive]').waitFor({timeout:15000});
+    await page.getByText(mode==='noise'?/Un coup chaque fois que le premier s’arrête/:/Dès que le dernier détourne la tête/).waitFor();
+    await page.waitForTimeout(1700);await shot('arrivee');
+    const next=button('Suite');
+    if(phone)await click(next);else await page.keyboard.press('Space');
+    await page.locator('[data-phase=forest]').waitFor();
+    if(mode==='hostile'||mode==='hesitate'||mode==='run'){
+      await page.locator('[data-phase=warning]').waitFor({timeout:20000});
+      await page.getByText(/Trop tard. Ils viennent sur moi/).waitFor();
+      await page.waitForTimeout(2600);
       await shot('avertissement');
-      if(mode==='hesitate'){
-        await page.waitForTimeout(4600);
-        await click(button('Les éloigner du petit'));
-        await page.locator('[data-outcome=neutral]').waitFor({timeout:6000});
+      if(mode==='hesitate'||mode==='run'){
+        if(mode==='run')await click(button('Courir jusqu’à la maison'));
+        await page.locator('[data-phase=walk]').waitFor({timeout:6000});
+        await page.locator('[data-outcome=neutral]').waitFor({timeout:12000});
+        await shot('neutre');
         return;
       }
-      await click(button('Les éloigner du petit'));
-      await click(button('Rabattre les rôdeurs vers le creux'));
-      await click(button('Les pousser sur le petit'));
-      await shot('cri');
+      await click(button('Leur barrer le passage et les rabattre sur le creux'));
+      await page.locator('[data-outcome=hostile]').waitFor();
+      await page.waitForTimeout(1500);await shot('cri');
+      await page.waitForTimeout(2600);await shot('yeux');
       await page.locator('.moon-screen[data-phase=revenge]').waitFor();
-      await page.waitForTimeout(1500);await shot('parents');
+      await page.waitForTimeout(3000);await shot('parents');
       await page.getByRole('heading',{name:'Ils ont retrouvé ta porte'}).waitFor();
       await shot('fin');
       await page.reload();await click(button('Continuer'));
@@ -119,26 +128,43 @@ async function run(mode) {
       return;
     }
     const gest=button(mode==='noise'?'Frapper le seau':'Appeler le petit au creux du chêne');
-    await click(gest);
-    await page.locator('[data-phase=forest][data-window=open]').waitFor();
+    const opening=page.locator('[data-phase=forest][data-window=open]');
+    const won=()=>page.locator('[data-outcome=allied]').count();
+    await opening.waitFor();
     await shot('foret');
-    if(mode==='noise') await click(gest);
-    else if(phone){
-      const box=await gest.boundingBox();assert.ok(box);
-      const cdp=await page.context().newCDPSession(page);
-      const touch=[{x:box.x+box.width/2,y:box.y+box.height/2}];
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:touch});
-      await page.locator('[data-outcome=allied]').waitFor({timeout:3200});
-      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    if(mode==='noise'){
+      // Three strikes, each while the leader listens: a strike on their footsteps is wasted.
+      for(let struck=0;struck<3&&!(await won());struck++){
+        await opening.waitFor();
+        await click(gest);
+        if(struck===1){await page.waitForTimeout(450);await shot('appat');}
+        await page.waitForTimeout(820);
+      }
     }else{
-      await gest.focus();await page.keyboard.down('Space');await page.waitForTimeout(220);await page.keyboard.up('Space');
-      await page.getByText(/Il s’arrête. Encore/).waitFor();
-      await page.locator('[data-phase=forest][data-window=closed]').waitFor();
-      await page.locator('[data-phase=forest][data-window=open]').waitFor();
-      await page.keyboard.down('Space');await page.locator('[data-outcome=allied]').waitFor({timeout:3200});await page.keyboard.up('Space');
+      // The call is held only while the last one has his back turned, and it takes more than one opening.
+      let cdp;
+      const touch=async()=>{
+        const box=await gest.boundingBox();assert.ok(box);
+        cdp??=await page.context().newCDPSession(page);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+      };
+      if(!phone)await gest.focus();
+      for(let held=0;held<4&&!(await won());held++){
+        await opening.waitFor();
+        if(phone)await touch();else await page.keyboard.down('Space');
+        await page.waitForTimeout(1050);
+        if(held===0)await shot('appel');
+        if(phone)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});else await page.keyboard.up('Space');
+        if(held===0){
+          assert.equal(await won(),0);
+          await page.locator('[data-phase=forest][data-window=closed]').waitFor();
+        }
+      }
     }
+    await page.locator('[data-outcome=allied]').waitFor({timeout:3200});
     assert.equal(await button('Reprendre la veille').count(),0);
-    await page.waitForTimeout(1000);await shot('charge');
+    await page.waitForTimeout(1050);await shot('charge');
+    await page.waitForTimeout(1500);await shot('melee');
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).moonPrints?.some(p=>p.camera===2));
     await shot('famille');
     await button('Reprendre la veille').waitFor();
@@ -167,5 +193,5 @@ async function run(mode) {
   } catch(e){await shot('debug');console.error(mode,(await page.locator('body').innerText()).slice(-900));throw e;}
   finally{await page.close();}
 }
-try{for(const mode of only?[only]:['day1','day6','caught','noise','track','keys','idle','retour','hesitate','hostile']){await run(mode);console.log(mode+' OK');}assert.deepEqual(errors,[]);}
+try{for(const mode of only?[only]:['day1','day6','caught','noise','track','keys','idle','retour','hesitate','run','hostile']){await run(mode);console.log(mode+' OK');}assert.deepEqual(errors,[]);}
 finally{await browser.close();}

@@ -375,7 +375,7 @@ describe('the sortie', () => {
     expect(trip.outcome).not.toBe('pushed');
   });
 
-  it('while he is out, the hand-fired traps, the cameras and the moped wait; the automatic ones go on; nobody answers an intruder', () => {
+  it('while he is out, the hand-fired traps, the cameras and the moped wait; the automatic ones go on; nobody answers an intruder until he is back', () => {
     const state = layout(newGame(11), 3);
     const sim = new NightSim(3, state.yard, 11);
     const log = sim.manualDevicesIn('portail').find(d => d.type === 'log')!;
@@ -394,9 +394,15 @@ describe('the sortie', () => {
     run(sim, s => s.report().houseDamage > 0, events, true);
     expect(sim.awayFromDesk).toBe(false);
     expect(events.some(e => e.type === 'house_defense')).toBe(false);
-    // Back at the desk, it answers again.
+    // Back in the house, he goes down for whoever got in while he was out; then the desk answers again.
     sim.barricades.verger.hp = 100000;
+    const inside = sim.intrudersInside;
+    expect(inside).toBeGreaterThan(0);
     sim.step(STEP, false);
+    expect(sim.awayFromDesk).toBe(true);
+    const sortie: SimEvent[] = [];
+    run(sim, s => !s.awayFromDesk, sortie, false);
+    expect(sortie.filter(e => e.type === 'house_shot')).toHaveLength(Math.min(3, inside));
     expect(sim.act({ kind: 'look', sector: 'verger' })).toBe('done');
   });
 });

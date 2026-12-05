@@ -5,7 +5,7 @@ import { catchBands, inBand, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { Rng } from '../core/rng';
 import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
-import { circuitTiles, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -36,7 +36,11 @@ export class ScavengePanel {
      * backing out included (see core/street-noise.ts); a failure's own noise is the caller's.
      */
     private readonly onNoise: (amount: number) => void = () => {},
-    private readonly options: { forecast?: string; mowerPresent?: boolean; takeBox?: () => void } = {},
+    private readonly options: {
+      forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
+      /** Daylight lost feeling one's way round a puzzle; answers with the minutes the day actually had left to lose. */
+      onFumble?: (minutes: number) => number;
+    } = {},
   ) {
     const s = S().scavenge;
     this.setForecast(options.forecast);
@@ -95,7 +99,8 @@ export class ScavengePanel {
     this.onStart();
   }
 
-  private setForecast(forecast?: string): void {
+  /** When the wagon would be home after this attempt: it moves while minutes are being lost. */
+  setForecast(forecast?: string): void {
     this.returnPreview.textContent = forecast ?? '';
     this.returnPreview.hidden = !forecast;
   }
@@ -379,9 +384,23 @@ export class ScavengePanel {
     grid.style.setProperty('--inlet-row', String(board.inlet));
     grid.style.setProperty('--outlet-row', String(board.outlet));
     // The arrows are drawn by CSS; the instruction says where they are for anyone who cannot see them.
-    this.instruction.textContent = `${s.circuit} ${fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! })}`;
+    // What the board needs is part of the search; trying every position is paid for in daylight, a piece at a time.
+    const free = circuitFreeTurns(board);
+    const ends = fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! });
+    const allowance = fmt(s.circuitAllowance, { free, duration: durationLabel(CIRCUIT_FUMBLE.minutesPerTurn / 60) });
+    this.instruction.textContent = `${s.circuit} ${ends} ${allowance}`;
+    let turns = 0;
+    let fumbled = 0;
+    const count = (): void => {
+      this.status.textContent = fumbled > 0 ? fmt(s.circuitFumbled, { n: turns, duration: durationLabel(fumbled / 60) }) : fmt(s.circuitTurns, { n: turns, free });
+      this.status.classList.toggle('fumbling', fumbled > 0);
+    };
+    count();
     const buttons = tiles.map((_, index) => this.button('', () => {
       tiles[index] = turnTile(tiles[index]!);
+      const minutes = circuitTurnMinutes(board, ++turns);
+      if (minutes > 0) fumbled += this.options.onFumble?.(minutes) ?? minutes;
+      count();
       draw(index);
     }));
     let previousRoute: string | null = null;
@@ -508,6 +527,9 @@ export class ScavengePanel {
         return;
       }
       if (++count === bands.length) return this.solved();
+      // Taken off and read back, so that the pulse starts again on every catch and not only the first.
+      delete track.dataset.impact;
+      void track.offsetWidth;
       track.dataset.impact = 'caught';
       placeBand();
       this.status.textContent = fmt(s.caught, { n: count });

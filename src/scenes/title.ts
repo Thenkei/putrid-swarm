@@ -381,6 +381,8 @@ const NEWS_TAIL_SECONDS = 1.4;
 const SMOKE_SECONDS = 5;
 const LATER_SECONDS = 5.2;
 const LATER_VOICE_CUE = .9;
+/** A breath between Hugo's last word and the yard. */
+const LATER_VOICE_TAIL = .3;
 const SMOKE_CLEAR_SECONDS = .75;
 
 function smokeVeil(elapsed: number): number {
@@ -402,6 +404,8 @@ export class IntroScene implements Scene {
   private cutAt = 0;
   private done = false;
   private voiced = false;
+  /** When the card gives way to the yard: never before Hugo has finished his line. */
+  private laterEnds = LATER_SECONDS;
   /** How long the anchor speaks: the caption is paced on it. */
   private newsSeconds = 0;
 
@@ -526,10 +530,12 @@ export class IntroScene implements Scene {
     } else {
       if (!this.voiced && this.phaseTime >= LATER_VOICE_CUE) {
         this.voiced = true;
-        say('vo_later', { subtitle: false, interrupt: true });
+        // The line starts after the engine and runs past the card's own length: the scene change would cut its last words.
+        const spoken = say('vo_later', { subtitle: false, interrupt: true });
+        this.laterEnds = Math.max(LATER_SECONDS, this.phaseTime + spoken + LATER_VOICE_TAIL);
       }
       if (this.phaseTime >= SMOKE_CLEAR_SECONDS || calmMotion()) this.puffs.length = 0;
-      if (this.phaseTime > LATER_SECONDS) this.next();
+      if (this.phaseTime > this.laterEnds) this.next();
     }
   }
 
