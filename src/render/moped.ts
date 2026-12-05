@@ -10,6 +10,8 @@ import { windAt } from './wind';
 import { MOPED_RUN_SECONDS, MOPED_EXIT_SECONDS, MOPED_BLAST_RADIUS, mopedImpact } from '../core/epics';
 import type { SectorId } from '../core/types';
 import blastSheet from './epic-moped-blast.webp';
+import blastCelSheet from './epic-moped-blast-cels.webp';
+import blastLayout from './moped-blast.json';
 const STEEL = '#b7ada0';
 // Grid-space blast diameter projected along the horizontal screen axis at unit zoom.
 const BLAST_WIDTH = MOPED_BLAST_RADIUS * Math.SQRT2 * TW;
@@ -405,6 +407,39 @@ function blastCel(ctx: CanvasRenderingContext2D, cel: 0 | 1 | 2, width: number,
   ctx.globalAlpha = inherited;
 }
 
+// The blast painted frame by frame (tools/moped-blast.py): flash, fireball, the fire sinking into its smoke, the smoke
+// rising and thinning. Each cel stands on the impact point; the older three paintings stay for reduced motion.
+const blastCels = typeof Image === 'undefined' ? null : new Image();
+if (blastCels) blastCels.src = blastCelSheet;
+/** When each painted cel comes up, in seconds after the blast. The fire is a flipbook; the smoke cels dissolve into one another. */
+export const BLAST_CEL_TIMES = [0, .05, .11, .18, .30, .44, .60, .78, .98, 1.18, 1.40, 1.64, 1.90, 2.16, 2.42] as const;
+export const BLAST_SECONDS = 2.75;
+/** The first cel that is smoke rather than fire: from its time on the smoke drifts on the wind. */
+export const SMOKE_FROM = 8;
+/** The older fireball painting's width on screen, as a share of the blast's footprint. */
+const FIRE_WIDTH = .85;
+
+/** Which painted cel shows `age` seconds after the blast, and how far the next one has dissolved over it. */
+export function blastCelAt(age: number): { cel: number; next: number; mix: number } {
+  let cel = 0;
+  while (cel + 1 < BLAST_CEL_TIMES.length && age >= BLAST_CEL_TIMES[cel + 1]!) cel++;
+  const last = cel + 1 >= BLAST_CEL_TIMES.length;
+  if (cel < SMOKE_FROM - 1 || last) return { cel, next: cel, mix: 0 };
+  const start = BLAST_CEL_TIMES[cel]!, end = BLAST_CEL_TIMES[cel + 1]!;
+  return { cel, next: cel + 1, mix: smoothstep(.55, 1, (age - start) / (end - start)) };
+}
+
+function paintedBlastCel(ctx: CanvasRenderingContext2D, cel: number, width: number, alpha: number, drift: number): void {
+  if (!blastCels || alpha <= 0) return;
+  const { columns, cellW, cellH, footX, footY, fireCel } = blastLayout;
+  const k = width * FIRE_WIDTH / fireCel;
+  const inherited = ctx.globalAlpha;
+  ctx.globalAlpha = inherited * Math.min(1, alpha);
+  ctx.drawImage(blastCels, (cel % columns) * cellW, Math.floor(cel / columns) * cellH, cellW, cellH,
+    drift - footX * k, -footY * k, cellW * k, cellH * k);
+  ctx.globalAlpha = inherited;
+}
+
 /** The ignition and the flame share one light envelope on the ground and across the CCTV feeds. */
 export function mopedBlastLight(age: number, still: boolean): number {
   if (age < 0) return 0;
@@ -445,6 +480,14 @@ export function mopedBlastDrawable(ctx: CanvasRenderingContext2D, view: View, ri
       ctx.scale(view.rot ? -view.zoom : view.zoom, view.zoom);
       if (still) {
         blastCel(ctx, age < 1 ? 1 : 2, width * .64, age < 1 ? .9 : .62);
+      } else if (blastCels?.complete && blastCels.naturalWidth) {
+        const { cel, next, mix } = blastCelAt(age);
+        // The smoke leaves on the wind once the fire is out; the last wisps fade away.
+        const breeze = windAt(time - .18, ride.impact.x, ride.impact.y, .41, 0);
+        const drift = Math.max(0, age - BLAST_CEL_TIMES[SMOKE_FROM]!) * (3 + breeze * 18);
+        const fade = 1 - smoothstep(2.3, BLAST_SECONDS, age);
+        paintedBlastCel(ctx, cel, width, fade * (1 - mix * mix), drift);
+        if (next !== cel) paintedBlastCel(ctx, next, width, fade * mix, drift);
       } else {
         const swell = Math.min(1, age / .33);
         blastCel(ctx, 0, width * (.42 + .32 * swell), Math.max(0, 1 - age / .30));

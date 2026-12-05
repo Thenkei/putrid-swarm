@@ -10,6 +10,7 @@ import { HORN_BLAST, hornDrive } from './trap-fx';
 import { TH, type Point, type Rot, type View } from './projection';
 import type { Foot, PaintFit } from './registration';
 import { castShadow, castSilhouette, SHADOW_REACH, SHADOW_RGB } from './shadows';
+import breakLayout from './defense-breaks.json';
 
 type Kind = DeviceTypeId | 'barricade';
 
@@ -75,6 +76,9 @@ interface Wear {
   pullY: number;
   lowPullX: number;
   lowPullY: number;
+  /** When the painting last changed, and the one shown before: a painted passage plays from there. */
+  poseAt: number;
+  poseFrom: Pose;
 }
 
 /** Sample the authoritative lot once after stepping. Looking through another camera never restarts a hit. */
@@ -124,8 +128,12 @@ export class DefenseMotion {
   private sample(id: number | SectorId, hp: number, pose: Pose, state: DeviceRuntimeState | 'idle', timer: number): void {
     const w = this.wear.get(id);
     if (!w) {
-      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, beforeHitHp: hp, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0 });
+      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, beforeHitHp: hp, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0, poseAt: -Infinity, poseFrom: pose });
       return;
+    }
+    if (pose !== w.pose) {
+      w.poseAt = this.time;
+      w.poseFrom = w.pose;
     }
     // Bites can deal damage on every fixed tick. Let each recoil settle before the next.
     if (hp < w.hp && (this.time - w.hitAt > 0.36 || hp === 0)) {
@@ -678,6 +686,89 @@ function chips(ctx: CanvasRenderingContext2D, type: Kind, age: number, broken: b
   }
 }
 
+// ───────── The door and the fences give way on painted cels (tools/defense-breaks.py) ─────────
+
+/** One painted strip through some of the state paintings of a door or a fence, in the 200-square units of its first painting. */
+export interface BreakStrip {
+  sprite: string; columns: number; frames: number; cellW: number; cellH: number; space: Pose;
+  left: number; top: number; width: number; height: number;
+  /** The state painting each cel is, or null for a painted cel between them. */
+  keys: readonly (string | null)[];
+  seconds: number;
+}
+interface BreakLeg { strip: BreakStrip; from: number; to: number }
+const breakStrips: readonly BreakStrip[] = Object.values(breakLayout as Record<string, BreakStrip>);
+/** A blow that takes a sound door straight down plays both of its passages, the first one quicker. */
+const CHAINED_PACE = 0.65;
+/** After a passage the boards take the pull of a grip again, gradually. */
+const PULL_RETURN = 0.15;
+
+/** The painted way from one state painting to another, through one intermediate painting if no strip holds both. */
+export function breakRoute(fromKey: string, toKey: string, strips: readonly BreakStrip[] = breakStrips): BreakLeg[] {
+  for (const strip of strips) {
+    const from = strip.keys.indexOf(fromKey), to = strip.keys.indexOf(toKey);
+    if (from >= 0 && to > from) return [{ strip, from, to }];
+  }
+  for (const first of strips) {
+    const from = first.keys.indexOf(fromKey);
+    if (from < 0) continue;
+    for (let via = from + 1; via < first.keys.length; via++) {
+      const key = first.keys[via];
+      if (!key) continue;
+      for (const second of strips) {
+        const at = second.keys.indexOf(key), to = second.keys.indexOf(toKey);
+        if (at >= 0 && to > at) return [{ strip: first, from, to: via }, { strip: second, from: at, to }];
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * The cel a passage shows `age` seconds after the painting changed, or null once it has reached the new painting.
+ * The cel at the change itself is already the first painted one: the old painting was the frame before.
+ * An intermediate state painting is held for one cel; the last one is the new painting, drawn as it always is.
+ */
+export function breakFrame(route: readonly BreakLeg[], age: number): { strip: BreakStrip; frame: number } | null {
+  let t = age;
+  for (let n = 0; n < route.length; n++) {
+    const leg = route[n]!;
+    const pace = leg.strip.seconds * (route.length > 1 && n === 0 ? CHAINED_PACE : 1);
+    const shown = leg.to - leg.from - (n === route.length - 1 ? 1 : 0);
+    if (t < shown * pace) return { strip: leg.strip, frame: leg.from + 1 + Math.floor(t / pace) };
+    t -= shown * pace;
+  }
+  return null;
+}
+
+export function breakLength(route: readonly BreakLeg[]): number {
+  return route.reduce((sum, leg, n) => sum + (leg.to - leg.from - (n === route.length - 1 ? 1 : 0))
+    * leg.strip.seconds * (route.length > 1 && n === 0 ? CHAINED_PACE : 1), 0);
+}
+
+/** How far into its passage a door or fence is, or null when it shows its state painting. */
+function passageOf(d: DefenseDrawing, w: Readonly<Wear>): { route: BreakLeg[]; age: number } | null {
+  const age = d.time - w.poseAt;
+  if (!(age >= 0 && age < 2) || w.poseFrom === w.pose) return null;
+  const route = breakRoute(d.previous(w.poseFrom).key, d.art.key);
+  // Without its painted cels, the older procedural collapse stands in.
+  return route.length && route.every(leg => sprite(leg.strip.sprite)) ? { route, age } : null;
+}
+
+/** Draws one cel of a passage in place of the state painting. False if its atlas is not loaded. */
+function drawBreakCel(ctx: CanvasRenderingContext2D, d: DefenseDrawing, strip: BreakStrip, frame: number): boolean {
+  const atlas = sprite(strip.sprite);
+  const spaceArt = d.previous(strip.space);
+  const space = sprite(spaceArt.key);
+  if (!atlas || !space) return false;
+  ctx.save();
+  ctx.transform(...defensePaintMatrix(spaceArt, space.w / space.h));
+  const sx = (frame % strip.columns) * strip.cellW, sy = Math.floor(frame / strip.columns) * strip.cellH;
+  ctx.drawImage(atlas.img, sx, sy, strip.cellW, strip.cellH, strip.left, strip.top, strip.width, strip.height);
+  ctx.restore();
+  return true;
+}
+
 interface DefenseDrawing {
   kind: Kind; art: DefenseArt; rot: Rot; previous: (pose: Pose) => DefenseArt;
   hpRatio: number; id: number | SectorId; state?: DeviceRuntimeState | 'idle'; activeAge?: number;
@@ -736,7 +827,14 @@ export function drawDefense(ctx: CanvasRenderingContext2D, x: number, y: number,
     const dip = pressed && !still && w ? (w.pullX + w.pullY) * viewSign : 0;
     ctx.transform(1, 0, lean.shear - .08 * flex, lean.scale - .035 * dip, 0, 0);
   }
-  if (!still && w && breakAge < 0.7) {
+  // A door or a fence goes from one painting to the next on painted cels, from the blow that changed it.
+  const passage = timber && !still && w ? passageOf(d, w) : null;
+  const cel = passage && breakFrame(passage.route, passage.age);
+  if (cel && drawBreakCel(ctx, d, cel.strip, cel.frame)) {
+    ctx.restore();
+    return true;
+  }
+  if (!still && w && breakAge < 0.7 && !passage) {
     ctx.save();
     ctx.transform(...paint);
     ctx.globalAlpha *= ease((breakAge - 0.06) / 0.32);
@@ -762,7 +860,9 @@ export function drawDefense(ctx: CanvasRenderingContext2D, x: number, y: number,
     ctx.transform(...paint);
     if (timber && !still && d.hpRatio > 0 && w) {
       ctx.drawImage(image, 0, 0, 200, 200);
-      const across = 23 * localX / aspect, down = 11.5 * viewSign;
+      // The painted cels carry no grip; the boards of the new painting take it up again.
+      const settled = passage ? ease((passage.age - breakLength(passage.route)) / PULL_RETURN) : 1;
+      const across = 23 * localX / aspect * settled, down = 11.5 * viewSign * settled;
       drawPlank(ctx, art, image, bearingPlank(d.art.key), (w.pullX - w.pullY) * across, (w.pullX + w.pullY) * down);
       if (d.kind === 'barricade') drawPlank(ctx, art, image, planks.tabletop, (w.lowPullX - w.lowPullY) * across, (w.lowPullX + w.lowPullY) * down);
     } else drawOperation(ctx, d, art, image, still);

@@ -139,8 +139,8 @@ it('gallops the herd on the sixteen painted cels, landing where the thuds, the d
     // A hoof stays where it came down. Frame to frame at 60 fps, while the stag is on the ground, the
     // contacts of one frame are matched to the next by the shift that lines most of them up: that
     // shift is how far a planted hoof slid along the road. A frame whose contacts match none of the
-    // last (one foot lifting as another lands) adds nothing. With the body at an even pace the
-    // forefeet slid 62 to 72 pixels a stride, up to 11 in one frame.
+    // last (one foot lifting as another lands) adds nothing. On the cels as painted, a body at an even
+    // pace let the forefeet slide 62 to 72 pixels a stride, up to 11 in one frame.
     let slid = 0, worst = 0, matched = 0;
     let previous: ReturnType<typeof gallop> | undefined;
     for (let time = landing; time < next; time += 1 / 60) {
@@ -157,6 +157,16 @@ it('gallops the herd on the sixteen painted cels, landing where the thuds, the d
     expect(matched).toBeGreaterThanOrEqual(5);
     expect(slid).toBeLessThanOrEqual(4);
     expect(worst).toBeLessThanOrEqual(2);
+
+    // And the body keeps a near even pace through the bound: its travel over each sixteenth of the
+    // stride, measured at the same point of every cel, against the mean. Holding the hooves with the
+    // painted stance cost a stop at each landing (no travel over some cels, 1.77 times the mean in the leap).
+    const bodyAt = (time: number) => frameAt(time).find((e): e is Extract<Event, { kind: 'draw' }> => e.kind === 'draw')!.x;
+    const travel = Array.from({ length: 16 }, (_, k) =>
+      bodyAt(landing + (next - landing) * (k + 1) / 16) - bodyAt(landing + (next - landing) * k / 16));
+    const mean = travel.reduce((sum, step) => sum + step, 0) / travel.length;
+    expect(Math.min(...travel) / mean).toBeGreaterThan(.85);
+    expect(Math.max(...travel) / mean).toBeLessThan(1.15);
   }
   // The pace within a bound changed, not the crossing: the stag still reaches the far side as it fades.
   const leaving = frameAt(1.5 + 2.17 * .995).find((e): e is Extract<Event, { kind: 'draw' }> => e.kind === 'draw')!;

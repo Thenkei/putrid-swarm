@@ -1,8 +1,38 @@
 import { sprite } from '../engine/assets';
+import WALK from './hero-walk.json';
 import { smoothstep } from './noise';
 import type { Rot } from './projection';
 
 const silhouettes = new Map<string, HTMLCanvasElement>();
+
+/**
+ * The painted walk to the right (hero_walk, two rows of eight cels per painting, the two-armed one first, the
+ * one-armed one next), cut out of the atlas and filled with the shadow colour: only those two rows, not the
+ * whole atlas, which is many times larger.
+ */
+function walkShadow(oneArm: boolean) {
+  const key = oneArm ? 'walk_one_arm' : 'walk';
+  let mask = silhouettes.get(key);
+  if (mask) return mask;
+  const art = sprite('hero_walk');
+  if (!art) return;
+  const atlasScale = art.w / (WALK.columns * WALK.cellWidth);
+  const rows = WALK.frames / WALK.columns;
+  mask = document.createElement('canvas');
+  mask.width = WALK.columns * WALK.cellWidth;
+  mask.height = rows * WALK.cellHeight;
+  const g = mask.getContext('2d');
+  if (!g) return;
+  const top = (oneArm ? rows : 0) * WALK.cellHeight * atlasScale;
+  g.drawImage(art.img, 0, top, art.w, mask.height * atlasScale, 0, 0, mask.width, mask.height);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#251c27';
+  g.fillRect(0, 0, mask.width, mask.height);
+  silhouettes.set(key, mask);
+  return mask;
+}
+
+/** The older four-cel walk, kept for when the painted one is missing. */
 function shadowSheet(oneArm: boolean) {
   const key = oneArm ? 'hero_departure_one_arm' : 'hero_departure';
   let mask = silhouettes.get(key);
@@ -27,7 +57,8 @@ export interface IndoorPassage { age: number; remaining: number; oneArm: boolean
 /** Pane coordinates in the two painted facades. Clip each pane separately to keep its mullions. */
 export function curtainShadow(ctx: CanvasRenderingContext2D, rot: Rot, passage: IndoorPassage,
   atticIntact: boolean, flash: number, still: boolean) {
-  const mask = shadowSheet(passage.oneArm);
+  const walk = walkShadow(passage.oneArm);
+  const mask = walk ?? shadowSheet(passage.oneArm);
   if (!mask || (rot && !atticIntact)) return;
   const [x, y, w, h, slope] = !rot ? [513, 342, 42, 52, -.31] as const
     : [205, 289, 43, 72, .17] as const;
@@ -63,8 +94,31 @@ export function curtainShadow(ctx: CanvasRenderingContext2D, rot: Rot, passage: 
   ctx.translate(w * (-.68 + 1.26 * travel), h * .015 + flash * 2);
   ctx.scale(back > 0 ? -1 : 1, 1);
   ctx.globalAlpha *= .84 + .16 * flash;
-  ctx.drawImage(mask, frame * sw, 0, sw, sh, -width * .5, -height * .04, width, height);
+  if (walk) drawWalkShadow(ctx, walk, width / OLD_CELL.width, w * 1.26 * (go + back), moving && !still);
+  else ctx.drawImage(mask, frame * sw, 0, sw, sh, -width * .5, -height * .04, width, height);
   ctx.restore();
+}
+
+/** Where the older sheet's figure stood in its 332 by 379.5 cell: its head and its boots, centred across it. */
+const OLD_CELL = { width: 332, height: 379.5, head: 28, boots: 318 } as const;
+/** The passing pose, standing tall on one leg, for a figure that does not walk. */
+const STILL_CEL = 4;
+
+/**
+ * The painted walk as large as the older figure was and with the head where its head was, the cel chosen by
+ * the distance the shadow has crossed the pane: a stride of the painting spans as much of the pane as the
+ * shadow moves while it is shown, so the boots do not skate under it.
+ */
+function drawWalkShadow(ctx: CanvasRenderingContext2D, mask: HTMLCanvasElement, oldScale: number, walked: number, moving: boolean) {
+  const way = WALK.right;
+  const figure = way.height;
+  const scale = oldScale * (OLD_CELL.boots - OLD_CELL.head) / figure;
+  const stride = 2 * Math.abs(way.step[0]!) * scale;
+  const cel = moving ? Math.floor(walked / stride * WALK.frames) % WALK.frames : STILL_CEL;
+  const head = -OLD_CELL.height * oldScale * .04 + OLD_CELL.head * oldScale;
+  const x = cel % WALK.columns * WALK.cellWidth, y = Math.floor(cel / WALK.columns) * WALK.cellHeight;
+  ctx.drawImage(mask, x, y, WALK.cellWidth, WALK.cellHeight,
+    -WALK.cellWidth / 2 * scale, head - (way.footY - figure) * scale, WALK.cellWidth * scale, WALK.cellHeight * scale);
 }
 
 export const MOTH_CONTACT = 2.2;

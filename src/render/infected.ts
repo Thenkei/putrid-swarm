@@ -6,9 +6,15 @@ import { DEVICES } from '../core/data/devices';
 import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAge, type Enemy, type LetterCarrier, type LogTarget } from '../core/night';
 import type { EnemyTypeId, SectorId } from '../core/types';
 import { sprite, type Sprite } from '../engine/assets';
+import { BRACE_SECONDS, bossActAssetKey, hasBossAct, JAM_SECONDS, mailStep, OFFER_SECONDS, paintsBossAct, REV_SECONDS, SPEECH_SECONDS, type BossAct } from './boss-acts';
 import { calmMotion } from './lighting';
+import {
+  chiefPostureAssetKey, chiefPostureAt, chiefPostureCel, type ChiefPosture, CRAWL_COLUMNS, CRAWL_SLOTS, crawlAssetKey, crawlMoment, crawlMount,
+  braceCel, FILE_ASSET, fileTurn, FLINCH_TYPES, flinchAssetKey, flinchCel, STRUGGLE_TYPES, struggleAssetKey, struggleCel, struggleOver, VAULT_ASSET, VAULT_FROM, VAULT_TO, vaultMoment,
+} from './infected-moves';
 import { mobCycle, mobGaitAssetKey, mobStrikeAssetKey } from './mob-cycles';
 import { fallCel, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
+import { bossRecoilFrame, mobRecoilAssetKey, mobRecoilCels, mobRecoilFrames } from './mob-recoils';
 import mobGaits from './mob-gaits.json';
 import { drawHoist, drawMobGesture, type MobGesture } from './mob-signatures';
 import type { EntrancePerformance } from './neighbor-entrance';
@@ -39,9 +45,9 @@ export const FALL_SECONDS = 2.6;
 // The standing boot anchor reaches the near edge of a prone body instead of its ground centre.
 const RESTING_CENTRES = [
   [[112, 109], [110, 94]], [[107, 109], [112, 95]], [[110, 106], [109, 95]],
-  [[109, 90], [112, 91]], [[105, 96], [111, 92]], [[110, 107], [112, 107]],
-  [[113, 105], [115, 97]], [[105, 108], [118, 92]], [[112, 113], [113, 106]],
-  [[116, 115], [116, 108]], [[120, 112], [117, 99]],
+  [[109, 90], [112, 91]], [[105, 96], [111, 92]], [[110, 107], [110, 107]],
+  [[113, 105], [115, 97]], [[105, 108], [118, 93]], [[112, 113], [113, 106]],
+  [[116, 115], [116, 108]], [[120, 112], [117, 100]],
 ] as const;
 
 interface CharacterArt {
@@ -167,6 +173,76 @@ function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase:
   return figure;
 }
 
+/** A cel of a painted move laid out like a gait atlas (tools/infected-moves.py): the Chief's walk in a floodlight. */
+function movedGaitFigure(assetKey: string, art: CharacterArt, front: boolean, phase: number): Figure | undefined {
+  const { frames, columns, cellWidth: sw, cellHeight: sh, inkHeight, groundInset } = mobGaits;
+  const index = (front ? 0 : frames) + Math.min(frames - 1, Math.floor(phase * frames));
+  const key = `${assetKey}:${index}`;
+  const atlas = sprite(assetKey);
+  const cached = gaitCels.get(key);
+  if (cached?.source === atlas) return cached;
+  if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * Math.ceil(2 * frames / columns)) return;
+  const figure = {
+    source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
+    sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
+    reverse: front && reverseFront(art),
+  };
+  gaitCels.set(key, figure);
+  return figure;
+}
+const chiefPostureFigure = (posture: ChiefPosture, front: boolean, phase: number) =>
+  movedGaitFigure(chiefPostureAssetKey(posture), ART.chief, front, phase);
+
+/** A cel of a crawler's painted crawl, in cels as wide as a blow's around the gait's ground point. */
+function crawlFigure(type: EnemyTypeId, front: boolean, cel: number): Figure | undefined {
+  const { strikeCellWidth: sw, cellHeight: sh, inkHeight, groundInset } = mobGaits;
+  const assetKey = crawlAssetKey(type);
+  const index = (front ? 0 : CRAWL_SLOTS) + cel;
+  const key = `${assetKey}:${index}`;
+  const atlas = sprite(assetKey);
+  const cached = gaitCels.get(key);
+  if (cached?.source === atlas) return cached;
+  if (!atlas || atlas.img.naturalWidth !== sw * CRAWL_COLUMNS || atlas.img.naturalHeight !== sh * 2 * CRAWL_SLOTS / CRAWL_COLUMNS) return;
+  // Its supporting limbs, not its lowest ink, stand on the ground point once it is down, as the older crawl's did.
+  const mount = crawlMount(type, front);
+  const figure: Figure = {
+    source: atlas, sx: index % CRAWL_COLUMNS * sw, sy: Math.floor(index / CRAWL_COLUMNS) * sh,
+    sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight, reverse: false,
+    ...(mount && { crawlMount: mount }),
+  };
+  gaitCels.set(key, figure);
+  return figure;
+}
+
+/** A cel of a boss's painted act, laid out like his blow (tools/boss-acts.py), or undefined where none is painted. */
+function actFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, act: BossAct): Figure | undefined {
+  if (!hasBossAct(act.name, type, front)) return;
+  const { frames, columns, cellHeight: sh, inkHeight, groundInset, strikeCellWidth: sw } = mobGaits;
+  const index = (front ? 0 : frames) + Math.max(0, Math.min(frames - 1, Math.floor(act.phase * frames)));
+  const key = `${type}:${act.name}:${index}`;
+  const cached = gaitCels.get(key);
+  if (cached) return cached;
+  const atlas = sprite(bossActAssetKey(act.name, type));
+  if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * Math.ceil(2 * frames / columns)) return;
+  const figure = {
+    source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
+    sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
+    reverse: front && reverseFront(art),
+  };
+  gaitCels.set(key, figure);
+  return figure;
+}
+
+/**
+ * The round of a painted loop a boss holds for `duration` seconds from `start`, fitted to a whole number of rounds of
+ * about `period` so that it starts and ends on the picture the loop is painted from.
+ */
+function heldLoop(name: BossAct['name'], seconds: number, start: number, duration: number, period: number): BossAct {
+  const rounds = Math.max(1, Math.round(duration / period));
+  const t = Math.max(0, Math.min(1, (seconds - start) / duration));
+  return { name, phase: (t * rounds) % 1 };
+}
+
 function mowerFigure(e: Enemy, front: boolean, reduced: boolean): Figure | undefined {
   if ((e.action !== 'walk' && e.action !== 'charge') || e.hitFlash > 0 || e.nettedFor > 0 ||
     e.stunnedFor > 0 || e.crawlDepth > 0 || e.blowRecovery > 0) return;
@@ -178,10 +254,11 @@ function mowerFigure(e: Enemy, front: boolean, reduced: boolean): Figure | undef
   const charging = e.action === 'charge';
   const cycles = e.travel / (charging ? chargeStride : walkStride);
   const frame = Math.floor((cycles % 1) * cycleFrames);
-  const index = reduced ? 4 * cycleFrames + view : ((charging ? 2 : 0) + view) * cycleFrames + frame;
+  // With motion reduced he holds the walk's first painted key, both boots down, as the other infected hold theirs.
+  const index = reduced ? view * cycleFrames : ((charging ? 2 : 0) + view) * cycleFrames + frame;
   const sw = cellWidth * atlasScale;
   const sh = cellHeight * atlasScale;
-  const rows = Math.ceil((4 * cycleFrames + 2) / columns);
+  const rows = Math.ceil(4 * cycleFrames / columns);
   if (atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * rows) return;
 
   return mowerCels[index] ??= {
@@ -204,6 +281,10 @@ const trait = (id: number): number => {
   return a - Math.floor(a);
 };
 const stature = (art: CharacterArt, id: number): number => art.row >= 6 ? 1 : 0.965 + 0.07 * trait(id);
+/** The painted blow of whoever has one: the gait profiles' (src/render/mob-cycles), and the Mower's, who has none. */
+const paintedStrike = (type: EnemyTypeId) => mobCycle(type)?.strike ?? (type === 'mower' ? mowerGait.strike : undefined);
+/** Seconds before a wind-up's blow lands in which the painted blow sets off from the picture the wind-up holds. */
+const STRIKE_LEAD = 0.2;
 const handsOnBoard = (e: Enemy) => e.gripTarget !== null && (e.type === 'shambler' || e.type === 'runner' || e.type === 'brute');
 
 /** One clock for the shoulder or jaw and the timber it holds. Positive load pulls
@@ -292,6 +373,18 @@ interface Movement {
   recoil?: number;
   /** Moving portion of a signature gesture, independent of camera angle. */
   signature?: MobGesture;
+  /** Cel of the deer's painted leap over a fence (src/render/infected-moves.ts): it stands in for the pose. */
+  vaultCel?: number;
+  /** Cel of a crawler's painted crawl under a log, going down and getting up (src/render/infected-moves.ts). */
+  crawlCel?: number;
+  /** Cel of a common infected's painted flinch from a floodlight (src/render/infected-moves.ts). */
+  flinchCel?: number;
+  /** Cel of a common infected's painted struggle under a net (src/render/infected-moves.ts). */
+  struggleCel?: number;
+  /** Cel of a shamblers' painted brace or turn in the Chief's file (src/render/infected-moves.ts). */
+  fileCel?: number;
+  /** A boss's painted act (src/render/boss-acts.ts): it stands in for the pose where it is painted. */
+  act?: BossAct;
 }
 
 /** Ground projection and shoulder height of the actor held in the release frame. */
@@ -378,6 +471,22 @@ function locomotion(e: Enemy, art: CharacterArt, m: Movement, reduced: boolean, 
   m.lean *= profile.lean;
 }
 
+/**
+ * A boss whose blow is painted from the picture his wind-up ends on (the Mechanic's load hauled up, la Maire's
+ * megaphone raised) sets off on it a moment before the blow lands, so that the blow lands on its painted contact:
+ * the transforms of the wind-up ease out as the painting takes over.
+ */
+function strikeLead(e: Enemy, m: Movement, reduced: boolean): void {
+  const strike = reduced || e.action !== 'windup' || !e.def.boss ? undefined : paintedStrike(e.type);
+  if (!strike || e.windup <= 0 || e.windup >= STRIKE_LEAD) return;
+  const go = 1 - e.windup / STRIKE_LEAD;
+  m.blow = strike.keys[strike.contact]! * go;
+  m.forward *= 1 - go;
+  m.lean *= 1 - go;
+  m.squash = 1 + (m.squash - 1) * (1 - go);
+  delete m.signature;
+}
+
 function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): void {
   const age = hoistAge(e);
   if (age !== null) {
@@ -388,6 +497,12 @@ function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): voi
       // The wheels stay on the dirt. Only the boot, chain and suspended engine take the load.
       m.signature = { kind: 'hoist', time: pull, force: smoothstep(0.44, 1, pull) };
     }
+    // Painted, he takes the chain and hauls the load up on his own keys, to the picture the overlay gave at full pull.
+    if (!reduced && paintsBossAct('haul', e.type)) {
+      Object.assign(m, { pose: 'x', act: { name: 'haul', phase: pull } });
+      delete m.signature;
+    }
+    strikeLead(e, m, reduced);
     return;
   }
   const t = Math.min(1, e.actionSeconds / e.def.windupSeconds);
@@ -410,6 +525,10 @@ function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): voi
   } else if (e.action === 'rev') {
     m.lean -= 0.025 * Math.sin(e.actionSeconds * 36) * load;
     m.signature = { kind: 'rev', time: e.actionSeconds, force: load };
+    // Painted, he revs from his stand and back to it, whole rounds through the wind-up, and charges from it.
+    if (!reduced && paintsBossAct('rev', e.type)) {
+      Object.assign(m, { pose: 'p', forward: 0, lean: 0, squash: 1, act: heldLoop('rev', e.actionSeconds, 0, e.def.windupSeconds, REV_SECONDS) });
+    }
   } else if (e.action === 'speech') {
     const declaim = Math.sin(Math.PI * 3 * t) ** 2 * load;
     m.forward = 0.016 + 0.044 * declaim;
@@ -417,6 +536,18 @@ function windup(e: Enemy, m: Movement, enhanced: boolean, reduced: boolean): voi
     m.squash = 1 + 0.028 * declaim;
     m.signature = { kind: 'speech', time: t, force: load };
   }
+  // La Maire, painted, rises to her megaphone raised from the stand she was in (front view only)...
+  if (!reduced && e.type === 'mayor' && (e.action === 'speech' || e.action === 'windup') && m.pose === 'p' && paintsBossAct('rise', e.type)) {
+    Object.assign(m, { forward: 0, lean: 0, squash: 1, act: { name: 'rise', phase: e.actionSeconds / (0.13 * e.def.windupSeconds) } });
+  }
+  // ...then harangues from it and back to it, in whole rounds; before a blow the last round ends as the blow sets off
+  // from that same picture.
+  if (!reduced && e.type === 'mayor' && (e.action === 'speech' || e.action === 'windup') && m.pose === 'x' && paintsBossAct('speech', e.type)) {
+    const start = 0.13 * e.def.windupSeconds;
+    const end = e.def.windupSeconds - (e.action === 'windup' ? STRIKE_LEAD : 0);
+    Object.assign(m, { forward: 0, lean: 0, squash: 1, act: heldLoop('speech', e.actionSeconds, start, end - start, SPEECH_SECONDS) });
+  }
+  strikeLead(e, m, reduced);
 }
 
 /** How far over a fence an enemy is, or undefined with both feet on the ground. */
@@ -424,6 +555,60 @@ function vaultProgress(e: Enemy): number | undefined {
   if (!e.vault) return undefined;
   const progress = (e.travel - e.vault.start) / e.vault.length;
   return progress >= 0 && progress < 1 ? progress : undefined;
+}
+
+/**
+ * The deer's painted leap: it gallops on into the cel its leap leaves the ground from, goes through the painted keys
+ * on the arc the old poses were carried on, and lands on a cel of its gallop, from which it gallops on to where its
+ * stride has got to when the vault ends; so it neither leaves nor rejoins the gallop with a jump.
+ */
+function paintedVault(e: Enemy, art: CharacterArt, m: Movement, progress: number, vault: { readonly start: number; readonly length: number }): void {
+  const stride = mobCycle(e.type)?.stride ?? art.stride;
+  const phaseAt = (travel: number) => (travel / stride + trait(e.id)) % 1;
+  // The gallop's own transforms at a phase, as locomotion gives them.
+  const galloping = (phase: number) => {
+    const g = { ...grounded };
+    locomotion({ ...e, travel: (phase - trait(e.id) + 1) * stride }, art, g, false);
+    return g;
+  };
+  const at = vaultMoment(progress, phaseAt(vault.start), phaseAt(vault.start + vault.length));
+  if (at.toward === undefined) {
+    Object.assign(m, galloping(at.gait));
+    return;
+  }
+  const leave = galloping(VAULT_FROM), land = galloping(VAULT_TO);
+  m.pose = 'a';
+  m.vaultCel = at.cel;
+  m.up = 0.5 * at.air + leave.up + (land.up - leave.up) * at.toward;
+  m.lean = leave.lean + (land.lean - leave.lean) * at.toward;
+  m.squash = 1;
+  m.step = 1;
+}
+
+/**
+ * A crawler under a log on its painted cels (src/render/infected-moves.ts): its run carries it into going down and
+ * out of getting up, so it neither leaves nor rejoins its stride with a jump. `held` keeps the cel it is on while
+ * something holds it, and keeps the transforms the caller set for that. False without the atlas.
+ */
+function paintedCrawl(e: Enemy, art: CharacterArt, m: Movement, depth: number, held: boolean): boolean {
+  if (!sprite(crawlAssetKey(e.type))) return false;
+  const stride = mobCycle(e.type)?.stride ?? art.stride;
+  const run = ((e.travel / stride + trait(e.id)) % 1 + 1) % 1;
+  const at = crawlMoment(e.id, e.type, depth, e.action === 'crawl', held, e.travel, run);
+  if (at.cel === undefined) {
+    locomotion({ ...e, travel: (at.gait - trait(e.id) + 1) * stride }, art, m, false);
+    return true;
+  }
+  m.pose = 'p';
+  m.crawlCel = at.cel;
+  delete m.gait;
+  if (held) return true;
+  m.up = 0;
+  m.lean = 0;
+  m.squash = 1;
+  m.forward = 0;
+  m.step = 1;
+  return true;
 }
 
 function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, horn?: DeviceVisual): Movement {
@@ -448,8 +633,11 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.forward = -(art.animal ? 0.07 : 0.035) * recoil;
       m.lean = (art.animal ? -0.025 : 0.10) * recoil;
       m.squash = 1 - (art.animal ? 0.20 : 0.24) * recoil;
+      // A painted crawler takes the blow on the cel it was crawling on.
+      if (!reduced) paintedCrawl(e, art, m, low, true);
     } else if (!reduced && !e.def.boss) {
-      // A boss's fall sets his machine or his parcel going from its first keys: a blow he stands up from keeps the older recoil.
+      // A boss's fall sets his machine or his parcel going from its first keys: a blow he stands up from plays his
+      // own painted recoil instead (struckBoss), or, where that cannot start from his stride, the older one.
       const cel = recoilFrame(e.type, t);
       if (cel !== undefined) m.recoil = cel;
     }
@@ -460,6 +648,20 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     const pull = enhanced && e.nettedFor > 0 ? Math.sin(e.nettedFor * 21) * smoothstep(0, 0.4, e.nettedFor) : 0;
     m.squash = enhanced ? 0.93 + 0.021 * pull : 0.96;
     m.lean = 0.044 * pull;
+    // Held down while crawling, a painted crawler stays on the cel it was crawling on.
+    if (low > 0 && !reduced) paintedCrawl(e, art, m, low, true);
+    // Under a net, a common infected stops short and struggles on its painted cels; the Chief stands in his
+    // dazzled posture, painted on his own walk (drawEnemy picks it).
+    else if (e.nettedFor > 0 && !reduced && STRUGGLE_TYPES.includes(e.type) && sprite(struggleAssetKey(e.type))) {
+      m.struggleCel = struggleCel(e.id, e.nettedFor);
+      m.squash = 1;
+      m.lean = 0;
+    } else if (e.nettedFor > 0 && e.type === 'chief' && sprite(chiefPostureAssetKey('exposed'))) {
+      m.gait = reduced ? 0 : mobCycle('chief')?.keys?.[2] ?? 0.25;
+    }
+    if (e.nettedFor <= 0) struggleOver(e.id);
+  } else if (e.crawlDepth > 0 && !reduced && paintedCrawl(e, art, m, e.crawlDepth, false)) {
+    // Going down, crawling and getting up on painted cels: m is set.
   } else if (e.crawlDepth > 0) {
     const phase = (e.travel / (art.animal ? 0.83 : 0.68) + trait(e.id)) % 1;
     m.pose = e.crawlDepth < 0.6 ? 'kneel' : CRAWL_CYCLE[Math.floor(phase * 4)]!;
@@ -471,6 +673,17 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.pose = 'grip';
     m.lean = registeredLean(progress);
     m.signature = { kind: 'registered', time: reduced ? 0 : progress, force: 1 };
+    // Painted, she first holds her hand out on her own keys, from her last knock's picture; the letter is in it after.
+    const offer = (progress * BOSS.mail.signatureSeconds - BLOW_RECOVERY_SECONDS) / OFFER_SECONDS;
+    if (!reduced && offer < 1 && paintsBossAct('offer', e.type)) {
+      Object.assign(m, { lean: 0, act: { name: 'offer', phase: Math.max(0, offer) } });
+      delete m.signature;
+    }
+  } else if (e.type === 'chief' && e.lit && sprite(chiefPostureAssetKey('exposed'))) {
+    // Dazzled, he walks on his own strides shading his eyes, the painted posture drawEnemy picks for his cel;
+    // standing, he holds the passing key of that walk.
+    if (e.action === 'walk') locomotion(e, art, m, reduced);
+    else m.gait = reduced ? 0 : mobCycle('chief')?.keys?.[2] ?? 0.25;
   } else if (e.type === 'chief' && e.lit) {
     m.pose = 'exposed';
     const step = e.travel / art.stride;
@@ -484,6 +697,8 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.pose = 'x';
     m.lean = -0.04 * (1 - smoothstep(0.45, 1, t));
     m.signature = { kind: 'whistle', time: t, force: 1 };
+    // Painted, he puts his watch away, blows and settles behind his shield on his own keys.
+    if (!reduced && paintsBossAct('whistle', e.type)) Object.assign(m, { lean: 0, act: { name: 'whistle', phase: t } });
   } else if (e.blowRecovery > 0 || (e.action === 'attack' && (e.type !== 'mail' || e.cooldown <= 0))) {
     // A discrete blow starts at contact. Continuous attackers reach, keep their grip, tug and release.
     const { phase: t, reach, press } = attackBeat(e);
@@ -499,11 +714,13 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.squash = 1;
       if (!reduced && m.pose === 'grip') m.palmPress = press;
     }
-    if (!reduced && mobCycle(e.type)?.strike) {
+    if (!reduced && paintedStrike(e.type)) {
       // The wind-up, the slam, the weight leaned in and the hands coming off are painted, on planted feet, as is
       // the lunge of an animal on its hind legs: the body is only carried to the board, as the gripping pose was.
+      // A boss's blow is painted reaching the door from where he stands, his machine or cart planted: nothing carries him.
       m.blow = t;
-      if (!art.animal) m.forward = .11 * reach;
+      if (e.def.boss) m.forward = 0;
+      else if (!art.animal) m.forward = .11 * reach;
       m.lean = 0;
       m.squash = 1;
     }
@@ -513,10 +730,16 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.forward *= secondKnock ? 1.2 : 0.78;
       m.lean *= secondKnock ? 1.1 : 0.82;
       m.signature = { kind: 'delivery', time: (t - 0.3) / 0.68, force: secondKnock ? 1 : 0.62 };
-    } else if (enhanced && e.type === 'mechanic' && e.blowRecovery > 0 && t < 0.88) {
+    } else if (enhanced && e.type === 'mechanic' && e.blowRecovery > 0 && t < 0.88 && m.blow === undefined) {
       m.pose = 'x';
       m.signature = { kind: 'hoist', time: t, force: -2.5 * reach };
     }
+  } else if (e.type === 'mail' && e.action === 'attack' && !reduced && paintedStrike('mail')) {
+    // Between two knocks she draws the parcel back for the next one: the painted knock up to its contact, on the
+    // knock's own clock, so that the next lands on it. Waiting longer, she holds the ready stance it starts from.
+    const strike = paintedStrike('mail')!;
+    const gap = BOSS.mail.knockInterval - BLOW_RECOVERY_SECONDS;
+    m.blow = strike.keys[strike.contact]! * Math.max(0, Math.min(1, 1 - e.cooldown / gap));
   } else if (e.action === 'windup' || e.action === 'rev' || e.action === 'speech') {
     windup(e, m, enhanced, reduced);
   } else if (e.type === 'chief' && e.boss && e.boss.ability > BOSS.chief.whistleEvery - 0.42) {
@@ -527,15 +750,29 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.lean = -0.106 * recoil;
     m.squash = 1 - 0.056 * Math.abs(recoil);
     m.signature = { kind: 'jam', time: e.actionSeconds, force: 1 - smoothstep(1, 2.5, e.actionSeconds) };
+    // Thrown off his jammed mower (not after a blow, which ends on his stand), he recovers on painted keys.
+    if (!reduced && e.actionSeconds < JAM_SECONDS && paintsBossAct('jam', e.type)) {
+      Object.assign(m, { lean: 0, squash: 1, act: { name: 'jam', phase: e.actionSeconds / JAM_SECONDS } });
+    }
   } else if (leader && (e.action === 'walk' || e.action === 'idle') &&
     (horn || (leader.boss && leader.boss.ability <= BOSS.chief.watchLead))) {
     // The rear rank takes the same low, forward brace a fraction after the front.
     const age = horn?.activeAge ?? (BOSS.chief.watchLead - leader.boss!.ability);
     const press = smoothstep(0, 0.17, age - ((e.fileRank ?? 1) - 1) * 0.065);
-    m.pose = press > 0.35 ? 'grip' : 'p';
-    m.squash = 1 - 0.16 * press;
-    m.lean = 0.12 * press;
-    m.forward = 0.045 * press;
+    // A shambler of the file braces on its painted cels, lowering into the press.
+    const brace = !reduced && e.type === 'shambler' && sprite(FILE_ASSET) ? braceCel(press, age) : undefined;
+    if (!reduced && e.type === 'shambler' && sprite(FILE_ASSET)) {
+      if (brace !== undefined) m.fileCel = brace;
+      else if (e.action === 'walk') locomotion(e, art, m, reduced, leader);
+      else m.pose = planted;
+      m.lean = 0.03 * press;
+      m.forward = 0.045 * press;
+    } else {
+      m.pose = press > 0.35 ? 'grip' : 'p';
+      m.squash = 1 - 0.16 * press;
+      m.lean = 0.12 * press;
+      m.forward = 0.045 * press;
+    }
   } else if (horn && e.lureDevice === horn.id && (e.action === 'walk' || e.action === 'idle')
     // One caught by the horn halfway over a fence finishes the jump first: it is not walking through the posts.
     && !(enhanced && e.action === 'walk' && vaultProgress(e) !== undefined)) {
@@ -547,7 +784,8 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     m.squash *= 1 - .042 * recoil;
   } else if (e.action === 'walk' || e.action === 'charge') {
     const vault = enhanced ? vaultProgress(e) : undefined;
-    if (vault !== undefined) {
+    if (vault !== undefined && !reduced && e.vault && sprite(VAULT_ASSET)) paintedVault(e, art, m, vault, e.vault);
+    else if (vault !== undefined) {
       m.pose = vault < 0.15 ? 'x' : vault < 0.74 ? 'a' : 'b';
       const takeoff = smoothstep(0.05, 0.58, vault);
       const landing = smoothstep(0.58, 0.99, vault);
@@ -556,6 +794,12 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.squash = 1 - 0.15 * smoothstep(0.76, 0.91, vault) * (1 - smoothstep(0.92, 1, vault));
     } else locomotion(e, art, m, reduced, leader);
   } else if (e.action === 'idle') m.pose = planted;
+  // The Factrice's painted steps into her first knock and out of her last, over her run.
+  const step = reduced ? undefined : mailStep(e, e.action === 'walk' && m.gait !== undefined);
+  if (step) {
+    Object.assign(m, { act: step, lean: 0, up: 0, forward: 0, squash: 1, step: 1 });
+    delete m.gait;
+  }
   if (reduced) {
     m.lean = 0;
     m.up = 0;
@@ -571,13 +815,46 @@ function paintCel(ctx: CanvasRenderingContext2D, f: Figure, x: number, y: number
   ctx.drawImage(f.source.img, f.sx, f.sy, f.sw, f.sh, x, y, w, h);
 }
 
+/**
+ * A painted stop, from the walk cel the approach ends on to the picture he then holds, as the older arrival held it:
+ * the Mower behind his mower revving it, the Mechanic hauling on his hoist, the Factrice holding out her registered
+ * letter, la Maire with her megaphone raised and her speech.
+ */
+function paintedArrival(enemy: Enemy, arrival: EntrancePerformance): Movement {
+  const m = { ...grounded };
+  if (arrival.age < BRACE_SECONDS) {
+    m.act = { name: 'brace', phase: arrival.age / BRACE_SECONDS };
+    return m;
+  }
+  if (arrival.gesture) m.signature = arrival.gesture;
+  const held = arrival.age - BRACE_SECONDS;
+  switch (enemy.type) {
+    case 'mower':
+      if (paintsBossAct('rev', enemy.type)) m.act = { name: 'rev', phase: (held / REV_SECONDS) % 1 };
+      break;
+    case 'mechanic':
+      m.pose = 'x';
+      break;
+    case 'mail':
+      // Her parcel thrust out, as she knocks with it, upright: the lean of the older arrival is painted into the stop.
+      m.pose = 'x';
+      break;
+    case 'mayor':
+      m.pose = 'x';
+      if (paintsBossAct('speech', enemy.type)) m.act = { name: 'speech', phase: (held / SPEECH_SECONDS) % 1 };
+      break;
+  }
+  return m;
+}
+
 /** Props and feet use the same poses as the live neighbor, paced for the close-up. */
-function arrivalMotion(enemy: Enemy, art: CharacterArt, reduced: boolean, arrival: EntrancePerformance): Movement {
+function arrivalMotion(enemy: Enemy, art: CharacterArt, reduced: boolean, arrival: EntrancePerformance, front: boolean): Movement {
   const m = { ...grounded };
   if (arrival.walking) {
     locomotion(enemy, art, m, reduced);
     return m;
   }
+  if (!reduced && hasBossAct('brace', enemy.type, front)) return paintedArrival(enemy, arrival);
   const brace = arrival.bracing;
   m.pose = brace < .48 ? 'p' : enemy.type === 'mail' ? 'grip' : 'x';
   if (brace < .48) return m;
@@ -824,32 +1101,58 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   const h = art.height * z * stature(art, enemy.id);
   const reduced = calmMotion();
   const arrival = frame.entrance?.id === enemy.id ? frame.entrance : undefined;
-  const gait = enemy.type === 'mower' && (!arrival || arrival.walking) ? mowerFigure(enemy, front, reduced) : undefined;
-  const movement = gait ? grounded : arrival ? arrivalMotion(enemy, art, reduced, arrival) : motion(enemy, art, reduced, leader, horn);
+  const struck = arrival ? undefined : struckBoss(enemy, art, front, reduced, leader, horn);
+  const gait = struck?.figure ?? (enemy.type === 'mower' && (!arrival || arrival.walking) ? mowerFigure(enemy, front, reduced) : undefined);
+  const movement = struck?.movement ?? (gait ? grounded : arrival ? arrivalMotion(enemy, art, reduced, arrival, front) : motion(enemy, art, reduced, leader, horn));
   const glareAge = frame.time - (enemy.glareAt ?? -Infinity);
   if (!gait && !arrival && enemy.type !== 'chief' && enemy.lit && glareAge < .40 && enemy.hitFlash <= 0 && enemy.nettedFor <= 0 &&
     enemy.stunnedFor <= 0 && enemy.crawlDepth <= 0 && (enemy.action === 'walk' || enemy.action === 'idle')) {
     const recoil = smoothstep(0, .08, glareAge) * (1 - smoothstep(.16, .40, glareAge));
-    if (!reduced) {
+    // A common infected with a painted flinch shields its eyes on its own cels, its feet where its stride had them.
+    const flinch = !reduced && FLINCH_TYPES.includes(enemy.type) && sprite(flinchAssetKey(enemy.type))
+      ? flinchCel(enemy.id, enemy.glareAt ?? 0, glareAge, movement.gait ?? 0) : undefined;
+    if (flinch !== undefined) {
+      movement.flinchCel = flinch;
+      delete movement.gait;
+      movement.lean = -recoil * .04;
+      movement.forward = -recoil * .03;
+      movement.up = 0;
+      movement.squash = 1;
+      movement.step = 1;
+    } else if (!reduced) {
       movement.lean -= recoil * (art.animal ? .11 : .15);
       movement.forward -= recoil * .047;
       movement.up *= 1 - recoil;
       movement.squash *= 1 - recoil * .09;
     }
-    if (recoil > .52 && !art.animal) {
+    if (flinch === undefined && recoil > .52 && !art.animal) {
       movement.pose = 'x';
       delete movement.gait;
     }
   }
-  const moveCel = movement.gait === undefined ? undefined : gaitFigure(enemy.type, art, front, movement.gait);
+  // The Chief in a floodlight walks shading his eyes, and passes through a painted halfway posture when the light
+  // catches him or lets him go: the same strides in all three, so his legs go on as they were.
+  const dazzle = enemy.type === 'chief' && !arrival
+    ? chiefPostureCel(chiefPostureAt(enemy.id, enemy.lit || enemy.nettedFor > 0, frame.time, reduced)) : undefined;
+  // A follower of the Chief's file turns round on two painted cels when he changes heading, in the view it turns from.
+  const turn = leader && enemy.type === 'shambler' && !reduced && sprite(FILE_ASSET) ? fileTurn(enemy.id, front, flip, frame.time) : undefined;
+  if (turn) movement.fileCel = turn.cel;
+  const moveCel = movement.fileCel !== undefined ? movedGaitFigure(FILE_ASSET, art, turn?.front ?? front, (movement.fileCel + .5) / mobGaits.frames)
+    : movement.crawlCel !== undefined ? crawlFigure(enemy.type, front, movement.crawlCel)
+    : movement.flinchCel !== undefined ? movedGaitFigure(flinchAssetKey(enemy.type), art, front, (movement.flinchCel + .5) / mobGaits.frames)
+    : movement.struggleCel !== undefined ? movedGaitFigure(struggleAssetKey(enemy.type), art, front, (movement.struggleCel + .5) / mobGaits.frames)
+    : movement.vaultCel !== undefined ? movedGaitFigure(VAULT_ASSET, art, front, (movement.vaultCel + .5) / mobGaits.frames)
+    : movement.gait === undefined ? undefined
+    : (dazzle && chiefPostureFigure(dazzle, front, movement.gait)) || gaitFigure(enemy.type, art, front, movement.gait);
   const blowCel = movement.blow === undefined ? undefined : gaitFigure(enemy.type, art, front, movement.blow, true);
+  const actCel = movement.act === undefined ? undefined : actFigure(enemy.type, art, front, movement.act);
   const hitCel = movement.recoil === undefined ? undefined : fallFigure(enemy.type, front, movement.recoil);
-  const f = gait ?? moveCel ?? blowCel ?? hitCel ?? figureFor(art, front, movement.pose);
+  const f = gait ?? moveCel ?? blowCel ?? actCel ?? hitCel ?? figureFor(art, front, movement.pose);
   const crouching = CRAWL_CLIPS.includes(movement.pose as CrawlClip);
   const low = enemy.hitFlash > 0 || enemy.nettedFor > 0 || enemy.stunnedFor > 0
     ? Math.max(enemy.crawlDepth, enemy.hitCrawlDepth ?? 0) : enemy.crawlDepth;
   const posture = crouching ? crawlHeight(art, front, low) : 1;
-  if (f && !moveCel && !blowCel && !reduced && movement.step < 1 && movement.pose === 'p' && !art.wheels) {
+  if (f && !moveCel && !blowCel && !actCel && !reduced && movement.step < 1 && movement.pose === 'p' && !art.wheels) {
     // With legs tucked, the bottom of the cel is the lifted foot. Keep the chest
     // near the stride's shoulder line while a grounded walker retains a little dip.
     const flight = art.animal || enemy.type === 'runner' || enemy.type === 'mail';
@@ -868,10 +1171,10 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   }
   ctx.save();
   // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
-  const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel ? 3 * z : 0);
+  const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel || f === actCel ? 3 * z : 0);
   ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
   ctx.rotate(forwardX * movement.lean);
-  ctx.scale(flip ? -1 : 1, posture * movement.squash);
+  ctx.scale((turn?.flip ?? flip) ? -1 : 1, posture * movement.squash);
   if (f) drawFigure(ctx, f, h, enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress, netWrapAt(enemy, frame.time, reduced));
   else {
     ctx.fillStyle = enemy.def.boss ? '#a8433a' : '#7d9a58';
@@ -925,6 +1228,53 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     ctx.fillStyle = enemy.def.boss ? '#d8483a' : '#c9d36a';
     ctx.fillRect(p.x - barW / 2, by, barW * Math.max(0, ratio), barH);
   }
+}
+
+// A boss's painted recoil (src/render/mob-recoils.ts) is laid out like the cels of his walk, so it is drawn with
+// their registration: his machine or cart stays where the walk cel has it, wheels on the ground.
+const recoilCels = new Map<string, Figure>();
+function recoilFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, frame: number): Figure | undefined {
+  const cels = mobRecoilCels(type);
+  const atlas = sprite(mobRecoilAssetKey(type));
+  if (!cels || !atlas) return;
+  const key = `${type}:${front ? 'front' : 'back'}:${frame}`;
+  const known = recoilCels.get(key);
+  if (known?.source === atlas) return known;
+  const { cellWidth: sw, cellHeight: sh } = cels;
+  if (atlas.img.naturalWidth !== mobRecoilFrames * sw || atlas.img.naturalHeight !== 2 * sh) return;
+  const mower = type === 'mower';
+  const unit = mower ? mowerGait.standingHeight * mowerGait.atlasScale : mobGaits.inkHeight;
+  const cel = {
+    source: atlas, sx: frame * sw, sy: front ? 0 : sh, sw, sh, width: sw / unit, height: sh / unit,
+    groundPadding: mower ? mowerGait.groundPadding / mowerGait.standingHeight : mobGaits.groundInset / mobGaits.inkHeight,
+    reverse: !mower && front && reverseFront(art),
+  };
+  recoilCels.set(key, cel);
+  return cel;
+}
+
+/**
+ * A boss struck by a blow he stands up from, on his painted recoil: the figure and the movement to draw it with.
+ * Unhurt he would be walking on a cel of his stride with the transforms of that step; the reaction starts on that
+ * very cel, goes through the painted keys with those transforms, and ends on the cel of the stride he has reached
+ * (the simulation keeps him going), so that it neither leaves nor rejoins the walk with a jump. Standing still,
+ * striking or crouched, reduced motion, or without the atlas, he keeps the older recoil.
+ */
+function struckBoss(e: Enemy, art: CharacterArt, front: boolean, reduced: boolean, leader?: Enemy, horn?: DeviceVisual):
+  { figure: Figure; movement: Movement } | undefined {
+  if (reduced || !e.def.boss || e.hitFlash <= 0 || (e.hitCrawlDepth ?? e.crawlDepth) > 0) return;
+  const t = 1 - e.hitFlash / HIT_REACTION_SECONDS;
+  const cel = bossRecoilFrame(e.type, t);
+  if (cel === undefined) return;
+  const calm: Enemy = { ...e, hitFlash: 0 };
+  const mower = e.type === 'mower';
+  const movement = mower ? { ...grounded } : motion(calm, art, reduced, leader, horn);
+  const stride = mower ? mowerFigure(calm, front, reduced)
+    : movement.gait === undefined ? undefined : gaitFigure(e.type, art, front, movement.gait);
+  const figure = cel === 0 || cel === mobRecoilFrames - 1 ? stride : stride && recoilFigure(e.type, art, front, cel);
+  if (!figure) return;
+  movement.flash = 0.4 * (1 - smoothstep(0, 0.3, t));
+  return { figure, movement };
 }
 
 // A painted fall (src/render/mob-falls.ts) goes down through its own drawings, so nothing tilts or squashes it:

@@ -11,6 +11,8 @@ import { PauseMenu } from './pause';
 import leadSleeves from '../render/shed-lead-sleeves.webp';
 import bakerHands from '../assets/baker-hands.webp';
 import { calmMotion } from '../render/lighting';
+import HANDS from '../render/fp-hands.json';
+import { BAKER, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, pathBetween, sequence, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { settleShed } from '../core/game';
@@ -81,6 +83,33 @@ const BENCH_ITEMS: Readonly<Record<'leads' | 'hammer', { readonly x: number; rea
   hammer: { x: 628, y: 438, w: 344, h: 166 },
 };
 const BENCH_BARE = 'plate_shed_bench_bare';
+
+/**
+ * The hand taking the leads or the hammer off the bench, painted key by key (tools/fp-hands.py): it reaches in
+ * open, closes on the thing where it lies, and lifts it. Each cel is placed by the point the fingers close on,
+ * in pixels of the bench picture, at the camera's scale; the bench is bare from the closing key on.
+ */
+const TAKE_ATLAS = 'shed_hands_cels';
+interface TakeCel {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly ax: number;
+  readonly ay: number;
+}
+interface TakeGesture {
+  readonly grip: readonly number[];
+  readonly reach: readonly number[];
+  readonly close: number;
+  readonly lift: readonly number[];
+}
+const TAKES = HANDS.shed_hands_cels as unknown as { readonly scale: number; readonly cels: readonly TakeCel[] } & Readonly<Record<'leads' | 'hammer', TakeGesture>>;
+/** Within a take: the open hand reaches until the first, the fingers close until the second, then it lifts. */
+const TAKE_CLOSE = 0.2;
+const TAKE_LIFT = 0.3;
+/** How far the arm is drawn back along its length when not reaching, as `drawArm` does. */
+const ARM_TRAVEL = 760;
 const FEATHER = 16;
 
 /** A rectangle of a picture whose edges fade out, so it can be laid over its twin without a seam. */
@@ -235,11 +264,13 @@ const TAKE_SECONDS = 0.5;
 const FLOUR_INSERT = 2.65;
 const POSE_FADE = 0.22;
 const RECOIL_SECONDS = 0.56;
+/** His shadow on the wall: a convulsion of the current, and the length of his collapse under the hammer. */
+const SHOCK_FRAME_SECONDS = 0.075;
+const COLLAPSE_SECONDS = 0.7;
 const OUTRO: Readonly<Record<Ending, number>> = { freed: 6.2, finished: 4.2, chained: 3.4, emptied: 5.6, bitten: 2.6 };
 const rememberEnding = (ending: Ending): boolean => remember(endingId('shed', ending));
 
-/** The sprite he is drawn with. */
-type Pose = 'feral' | 'drift' | 'lucid' | 'lunge' | 'drink' | 'knead' | 'slump' | 'stand';
+/** The sprite each older painting of him is drawn from. Between them he moves on painted cels (src/render/shed-baker.ts). */
 const POSE_SPRITE: Readonly<Record<Pose, string>> = {
   feral: 'shed_baker_feral',
   drift: 'shed_baker_drift',
@@ -304,12 +335,25 @@ export class ShedScene implements Scene {
   private pose: Pose = 'feral';
   private prevPose: Pose = 'feral';
   private poseAt = -10;
+  /** The painting he has settled in once the painted changes under way are played; what loops while he stays. */
+  private shown: Pose = 'feral';
+  private steps: Step[] = [];
+  private stepTime = 0;
+  private loopTime = 0;
+  /** The frames of his lunge, from the pose he was in, and where in them the crouch he falls back into is (-1 none). */
+  private lungeMove: { frames: readonly BakerFrame[]; crouch: number } | null = null;
+  /** Stepped back from: the frames he is thrown back through, and their pace. */
+  private recoilMove: { frames: readonly BakerFrame[]; seconds: number; t: number } | null = null;
+  /** A change no painting leads through: cross-faded from this older painting. */
+  private fadeFrom: Pose = 'feral';
+  private fadeAt = -10;
   /** Seconds since flour went into his hands; null before. */
   private flourInsert: number | null = null;
   private readonly bakerHands = new Image();
   private recoil: { time: number; extension: number } | null = null;
   private lastDoing: ReturnType<typeof doing> = null;
-  private take: { what: Item; t: number } | null = null;
+  /** A hand out to the shelf or the bench and back; `back`: putting the thing down where it lay. */
+  private take: { what: Item; t: number; back?: boolean } | null = null;
 
   private nextRattle = 2;
   private nextSnarl = 1.2;
@@ -326,6 +370,8 @@ export class ShedScene implements Scene {
   private readonly atmo = new Atmosphere({ mist: 2, leaves: 3, motes: 46 });
   /** The right hand, when it comes into view: where its fingers are going, how it leans and how far it has got. */
   private hand: { tip: Point; lean: number; art: string } = { tip: { x: 900, y: 620 }, lean: -0.4, art: 'desk_hand_open' };
+  /** While the hand takes something off the bench: the painted cel, where its anchor is and its scale. */
+  private takeCel: { index: number; at: Point; zoom: number } | null = null;
   private handReach = 0;
   private support = 0;
 
@@ -465,6 +511,8 @@ export class ShedScene implements Scene {
         break;
       case 'put':
         audio.play('rummage', 0.6);
+        // The leads and the hammer are laid back on the bench by hand: the take, played backward.
+        if (this.takesPainted(cue.what)) this.take = { what: cue.what, t: 0, back: true };
         break;
       case 'refilled':
         this.take = { what: 'bowl', t: 0 };
@@ -528,6 +576,7 @@ export class ShedScene implements Scene {
       case 'lunge':
         hush();
         this.recoil = null;
+        this.startLunge();
         audio.play('chain', 0.65);
         audio.play('snarl');
         this.shake = 14;
@@ -535,6 +584,7 @@ export class ShedScene implements Scene {
         break;
       case 'dodged':
         this.recoil = { time: 0, extension: lungeExtension(cue.at) };
+        this.startRecoil(cue.at);
         this.shake = 8;
         audio.play('chain_snap', 0.55 + this.recoil.extension * .35);
         if (cue.dropped === 'bowl') audio.play('tin', 0.7);
@@ -760,6 +810,7 @@ export class ShedScene implements Scene {
     }
 
     this.updatePose();
+    this.animate(dt);
     this.follow(dt);
     this.reach(dt);
     this.syncHud();
@@ -851,15 +902,164 @@ export class ShedScene implements Scene {
     let next: Pose = zone === 'feral' ? 'feral' : zone === 'drift' ? 'drift' : 'lucid';
     if (o.remnant < 0.35 && zone !== 'lucid') next = 'slump';
     if (this.lastDoing === 'drinking') next = 'drink';
-    if (this.flourInsert !== null && zone !== 'feral') next = 'knead';
-    if (o.beat === 'lunge' || this.ending === 'bitten' || (this.recoil && this.recoil.time < .32 && !calmMotion())) next = 'lunge';
+    // The flour's own picture covers the screen: he changes to kneading under it, once it is all there.
+    if (this.flourInsert !== null && zone !== 'feral' && (this.flourInsert > .14 || !this.animated())) next = 'knead';
+    const recoiling = this.recoil && this.recoil.time < .32 && !calmMotion() && !this.animated();
+    if (o.beat === 'lunge' || this.ending === 'bitten' || recoiling) next = 'lunge';
     if (this.ending === 'emptied') next = 'slump';
-    if (this.ending === 'freed') next = this.phaseTime > 1.4 ? 'stand' : 'lucid';
+    if (this.ending === 'freed') next = this.phaseTime > EXIT.rise ? 'stand' : 'lucid';
     if (next !== this.pose) {
       this.prevPose = this.pose;
       this.pose = next;
       this.poseAt = this.time;
+      this.retarget(next);
     }
+  }
+
+  /** Whether he moves on painted cels: not with reduced motion, nor without the atlas (then the older paintings cross-fade). */
+  private animated(): boolean {
+    return !calmMotion() && sprite(BAKER.sprite) !== undefined;
+  }
+
+  /** The pose he is going to: the painted changes that take him there from where he is, played one after the other. */
+  private retarget(next: Pose): void {
+    if (next === 'lunge' || next === 'stand' || this.ending === 'freed') return;
+    if (!this.animated()) {
+      this.steps = [];
+      this.shown = next;
+      return;
+    }
+    if (this.lungeMove || this.recoilMove) return; // where he lands is settled once he has landed
+    const current = this.steps[0];
+    if (current && this.steps.length === 1 && current.from === next) {
+      // Turned back half-way: the same change, played back from where it is.
+      this.steps = [{ ...current, reverse: !current.reverse, from: current.to, to: current.from }];
+      this.stepTime = Math.max(0, this.stepSeconds() - this.stepTime);
+      return;
+    }
+    const from = current ? current.to : this.shown;
+    const path = pathBetween(from, next);
+    if (path) {
+      this.steps = current ? [current, ...path] : path;
+      return;
+    }
+    // No painting leads there: the older cross-fade, from what shows now.
+    const showing = this.frameNow();
+    this.fadeFrom = (showing?.pose as Pose | undefined) ?? (current ? current.to : this.shown);
+    this.fadeAt = this.time;
+    this.steps = [];
+    this.stepTime = 0;
+    this.shown = next;
+    this.loopTime = 0;
+  }
+
+  /** How long the change under way takes: the virus snaps him back faster than anything brings him up. */
+  private stepSeconds(): number {
+    return this.pose === 'feral' ? 0.26 : 0.42;
+  }
+
+  private startLunge(): void {
+    this.steps = [];
+    this.stepTime = 0;
+    this.recoilMove = null;
+    const step = this.steps[0];
+    const from = step ? (this.stepTime > this.stepSeconds() / 2 ? step.to : step.from) : this.shown;
+    const lunge = sequence('lunge');
+    const surge = sequence('surge');
+    const back = sequence('feral_drift');
+    if (!lunge || !this.animated()) {
+      this.lungeMove = null;
+      return;
+    }
+    if (from === 'lucid' && surge) this.lungeMove = { frames: surge.frames, crouch: -1 };
+    else if (from === 'drift' && back) {
+      // Up off the floor into the crouch, then at you.
+      const up = [...back.frames].reverse().slice(0, -1);
+      this.lungeMove = { frames: [...up, ...lunge.frames], crouch: up.length };
+    } else this.lungeMove = { frames: lunge.frames, crouch: 0 };
+  }
+
+  /** Where in his lunge he is, `seconds` into it. */
+  private lungeIndex(seconds: number): number {
+    const frames = this.lungeMove?.frames.length ?? 1;
+    return Math.round(clamp01(lungeExtension(seconds) * 1.25) * (frames - 1));
+  }
+
+  /** Stepped back from: the chain throws him back into his crouch, or he settles back into it if he was still gathering. */
+  private startRecoil(at: number): void {
+    const move = this.lungeMove;
+    const index = this.lungeIndex(at);
+    this.lungeMove = null;
+    const recoil = sequence('recoil');
+    if (!move || !recoil || !this.animated()) return;
+    if (index >= move.frames.length - 2) this.recoilMove = { frames: recoil.frames, seconds: RECOIL_SECONDS, t: 0 };
+    else if (move.crouch >= 0) {
+      const frames = index >= move.crouch ? move.frames.slice(move.crouch, index + 1).reverse() : move.frames.slice(index, move.crouch + 1);
+      this.recoilMove = { frames, seconds: Math.max(0.12, frames.length * 0.07), t: 0 };
+    } else {
+      // Still getting up out of sitting when he was stepped back from: down into the crouch at once.
+      this.fadeFrom = 'lunge';
+      this.fadeAt = this.time;
+    }
+    this.shown = 'feral';
+  }
+
+  /** Plays the changes under way, his loops, and his landing after a lunge. */
+  private animate(dt: number): void {
+    if (!this.animated()) return;
+    if (this.recoilMove) {
+      this.recoilMove.t += dt;
+      if (this.recoilMove.t < this.recoilMove.seconds) return;
+      this.recoilMove = null;
+      this.shown = 'feral';
+      if (this.pose !== 'feral' && this.pose !== 'lunge') this.retarget(this.pose);
+      return;
+    }
+    if (this.lungeMove) return;
+    const step = this.steps[0];
+    const loop = LOOPS[this.shown];
+    const looped = loop ? sequence(loop.sequence) : undefined;
+    if (step && this.stepTime === 0 && loop && looped && cycleIndex(looped, this.loopTime, loop.frameSeconds) !== (looped.cycle ?? 0)) {
+      // Finish the round of the loop, quickly, so the change starts from the painting it starts from.
+      const before = Math.floor(this.loopTime / loop.frameSeconds);
+      this.loopTime += dt * 3;
+      if (Math.floor(this.loopTime / loop.frameSeconds) !== before && cycleIndex(looped, this.loopTime, loop.frameSeconds) === (looped.cycle ?? 0)) this.loopTime = 0;
+      return;
+    }
+    if (!step) {
+      this.loopTime += dt;
+      return;
+    }
+    this.stepTime += dt;
+    if (this.stepTime < this.stepSeconds()) return;
+    this.steps.shift();
+    this.stepTime = 0;
+    this.shown = step.to;
+    this.loopTime = 0;
+    // The first sip of a drink lands on the swallow of its loop: the gulps go with it.
+    const drink = LOOPS.drink;
+    if (step.to === 'drink' && drink && this.lastDoing === 'drinking') this.nextGulp = this.time + 4 * drink.frameSeconds;
+  }
+
+  /** What shows of him right now, when he moves on painted cels (null: the older paintings, cross-faded). */
+  private frameNow(): BakerFrame | null {
+    if (!this.animated()) return null;
+    const o = this.shed;
+    if (this.lungeMove && (o.beat === 'lunge' || this.ending === 'bitten')) {
+      const index = this.ending === 'bitten' ? this.lungeMove.frames.length - 1 : this.lungeIndex(o.clock);
+      return this.lungeMove.frames[index] ?? null;
+    }
+    if (this.recoilMove) return frameAt(this.recoilMove.frames, this.recoilMove.t / this.recoilMove.seconds);
+    const step = this.steps[0];
+    if (step) {
+      const seq = sequence(step.sequence);
+      if (seq) return frameAt(seq.frames, this.stepTime / this.stepSeconds(), step.reverse);
+    }
+    if (this.time - this.fadeAt < POSE_FADE) return null;
+    const loop = LOOPS[this.shown];
+    const looped = loop ? sequence(loop.sequence) : undefined;
+    if (loop && looped) return looped.frames[cycleIndex(looped, this.loopTime, loop.frameSeconds)] ?? null;
+    return { pose: this.shown, shackle: [] };
   }
 
   /** Where a point of the current shot lands on screen, through the camera. */
@@ -884,6 +1084,11 @@ export class ShedScene implements Scene {
     let wanted: { tip: Point; lean: number; art: string; reach: number } | null = null;
     let support = 0;
     const atPost = o.place === 'post' && o.heading === null && this.phase !== 'card';
+    this.takeCel = null;
+    if (this.take && this.takesPainted(this.take.what)) {
+      this.reachForBench(this.take.what, this.take.back ? TAKE_SECONDS - this.take.t : this.take.t);
+      return;
+    }
     if (this.take) {
       // Out to the shelf or the bench and back, in one movement.
       const from = o.place === 'shelf' ? (this.take.what === 'bowl' ? SPOT.tap : SPOT.sack) : SPOT.battery;
@@ -926,6 +1131,42 @@ export class ShedScene implements Scene {
     this.support = lerp(this.support, support, k);
   }
 
+  /** Whether this take is painted: the leads or the hammer, off the bench, with the atlas loaded and motion on. */
+  private takesPainted(what: Item): what is 'leads' | 'hammer' {
+    return (what === 'leads' || what === 'hammer') && this.shed.place === 'bench' && !calmMotion() && sprite(TAKE_ATLAS) !== undefined;
+  }
+
+  /** Whether the thing still lies on the bench while the hand goes for it. */
+  private stillLying(what: 'leads' | 'hammer'): boolean {
+    return this.take?.what === what && !this.take.back && this.takesPainted(what) && this.take.t < TAKE_CLOSE;
+  }
+
+  /** Whether the hand still has the thing while it lays it back on the bench. */
+  private layingBack(what: 'leads' | 'hammer'): boolean {
+    return this.take?.what === what && this.take.back === true && this.takesPainted(what) && TAKE_SECONDS - this.take.t >= TAKE_CLOSE;
+  }
+
+  /** The open hand out to the thing, the fingers closing on it, then the arm drawn back with it. */
+  private reachForBench(what: 'leads' | 'hammer', t: number): void {
+    const gesture = TAKES[what];
+    const point = (x: number, y: number): Point => this.onScreen({ x, y: y - OVER * SHOT.bench.focusY });
+    const [gx = 0, gy = 0] = gesture.grip;
+    const [rx = 0, ry = 0] = gesture.reach;
+    const grip = point(gx, gy);
+    const zoom = Math.hypot(point(gx + 100, gy).x - grip.x, point(gx + 100, gy).y - grip.y) / 100;
+    this.support = 0;
+    if (t < TAKE_CLOSE) {
+      this.hand = { tip: point(gx + rx, gy + ry), lean: -0.45, art: 'desk_hand_open' };
+      this.handReach = 0.1 + 0.9 * smooth(t / TAKE_CLOSE);
+      return;
+    }
+    this.hand = { tip: grip, lean: -0.45, art: `shed_hands_${what}` };
+    const lift = gesture.lift;
+    const index = t < TAKE_LIFT ? gesture.close : lift[Math.min(lift.length - 1, Math.floor((t - TAKE_LIFT) / 0.04))] ?? gesture.close;
+    this.handReach = t < TAKE_LIFT ? 1 : 1 - 0.9 * smooth((t - TAKE_LIFT) / (TAKE_SECONDS - TAKE_LIFT));
+    this.takeCel = { index, at: grip, zoom };
+  }
+
   /** The camera eases toward where the moment wants it. */
   private follow(dt: number): void {
     const o = this.shed;
@@ -934,9 +1175,9 @@ export class ShedScene implements Scene {
     const sitting = this.lastDoing === 'silence';
     this.seated = clamp01(this.seated + (sitting ? dt * 1.6 : -dt * 2.4));
     if (this.phase === 'outro' && this.ending === 'freed') {
-      // Stepped back to let him stand up and by.
+      // Stepped back to let him stand up and by: his head and the shackle on the floor both in the frame.
       target.zoom = 1.02;
-      target.y = CY - 40;
+      target.y = CY - 5;
     } else if (o.place === 'post' && o.heading === null) {
       const face = this.mouth();
       const n = smooth(o.near);
@@ -1196,57 +1437,144 @@ export class ShedScene implements Scene {
     ctx.restore();
   }
 
-  /** Him, where he sits: the pose of the moment, crossfading from the last. */
+  /** Him, where he sits: the painted frame of the moment (or, without them, the older paintings cross-faded). */
   private drawBaker(ctx: CanvasRenderingContext2D, base: Point, height: number, chainFrom: Point | null): void {
+    if (this.ending === 'freed' && (this.phase === 'card' || this.phaseTime >= EXIT.rise)) {
+      this.drawExit(ctx, base, height, chainFrom);
+      return;
+    }
     const o = this.shed;
     const still = calmMotion();
-    const fade = still ? 1 : smooth((this.time - this.poseAt) / POSE_FADE);
+    const frame = this.frameNow();
     const zone = zoneOf(o.presence);
     const breathe = still ? 0 : Math.sin(this.time * (zone === 'feral' ? 3.4 : 1.6)) * 0.008;
     const jitter = !still && zone === 'feral' ? Math.sin(this.time * 31) * 1.6 : 0;
-    // Kneading: the shoulders roll with the hands.
-    const knead = !still && (this.pose === 'drift' || this.pose === 'knead') ? Math.sin(this.time * 5.2) * 0.012 : 0;
     let x = base.x + jitter;
     let y = base.y;
     let h = height * (1 + breathe);
-    let alpha = 1;
     const recoil = this.recoil ? clamp01(this.recoil.time / RECOIL_SECONDS) : 1;
     let extension = 0;
     if (o.beat === 'lunge') extension = still ? .16 : lungeExtension(o.clock);
     else if (this.ending === 'bitten') extension = still ? .16 : 1 + this.phaseTime * 2;
     else if (!still && this.recoil) extension = this.recoil.extension * (1 - smooth(recoil / .75));
-    if (extension > 0) {
-      h = height * (1 + extension * 1.5);
-      y = base.y + height * .9 * extension;
-      if (!still) x += Math.sin(this.time * 23) * 5 * Math.min(1, extension);
+    // He comes at the eye: painted, he gathers himself first, and only the spring and the reach come closer.
+    const near = frame ? Math.max(0, (extension - .25) / .75) : extension;
+    if (near > 0) {
+      h = height * (1 + near * 1.5);
+      y = base.y + height * .9 * near;
+      if (!still) x += Math.sin(this.time * 23) * 5 * Math.min(1, near);
     }
-    if (this.pose === 'stand') {
-      // Up, a nod, then past us toward the door.
-      const t = clamp01((this.phaseTime - 3.6) / 2);
-      const rise = still ? 1 : smooth((this.phaseTime - 1.4) / .52);
-      h = height * lerp(1, 1.12, rise) * lerp(1, still ? 1.36 : 2.6, t * t);
-      y = base.y + lerp(0, height * 1.4, t * t);
-      x = base.x + lerp(0, 560, t * t);
-      alpha = 1 - clamp01((t - 0.6) / 0.4);
-    }
-    if (chainFrom && this.pose !== 'stand') {
-      const attach = (pose: Pose): Point => {
-        const art = sprite(POSE_SPRITE[pose]);
-        const w = art ? (art.w / art.h) * h : h * .8;
-        return { x: x + (SHACKLE[pose].x - .5) * w, y: y + (SHACKLE[pose].y - 1) * h };
-      };
-      const from = attach(this.prevPose);
-      const to = attach(this.pose);
+    // Without painted frames, the older paintings cross-fade.
+    const fadeFrom = this.animated() ? this.fadeFrom : this.prevPose;
+    const fadeTo = this.animated() ? this.shown : this.pose;
+    const fade = still ? 1 : smooth((this.time - (this.animated() ? this.fadeAt : this.poseAt)) / POSE_FADE);
+    if (chainFrom) {
+      const attach = (pose: Pose): Point => this.shackleOf({ pose, shackle: [] }, x, y, h);
+      const end = frame ? this.shackleOf(frame, x, y, h) : (() => {
+        const a = attach(fadeFrom), b = attach(fadeTo);
+        return { x: lerp(a.x, b.x, fade), y: lerp(a.y, b.y, fade) };
+      })();
       const ring = still ? 0 : Math.sin(recoil * Math.PI * 6) * (1 - recoil) ** 2 * 24;
-      this.drawChain(ctx, chainFrom, { x: lerp(from.x, to.x, fade), y: lerp(from.y, to.y, fade) }, lerp(26, 0, clamp01(extension * 1.6)), ring);
-    }
-    if (this.pose === 'stand') {
-      // The chain he leaves behind, on the floor.
-      this.drawChain(ctx, SPOT.tether, { x: SPOT.tether.x + 146, y: SPOT.tether.y + 26 }, 28, 0);
+      this.drawChain(ctx, chainFrom, end, lerp(26, 0, clamp01(near * 1.6)), ring);
     }
     this.shadow(ctx, base.x, base.y - 4, height * 0.42, height * 0.06, 0.45);
-    if (fade < 1) this.drawSprite(ctx, POSE_SPRITE[this.prevPose], x, y, h, { alpha: (1 - fade) * alpha, rot: knead });
-    this.drawSprite(ctx, POSE_SPRITE[this.pose], x, y, h, { alpha: fade * alpha, rot: knead });
+    if (frame) {
+      this.drawFrame(ctx, frame, x, y, h, 1);
+      return;
+    }
+    if (fade < 1) this.drawSprite(ctx, POSE_SPRITE[fadeFrom], x, y, h, { alpha: 1 - fade });
+    this.drawSprite(ctx, POSE_SPRITE[fadeTo], x, y, h, { alpha: fade });
+  }
+
+  /** One frame of him: an older painting, or a cel of the atlas laid in the seat frame. */
+  private drawFrame(ctx: CanvasRenderingContext2D, frame: BakerFrame, x: number, y: number, h: number, alpha: number): void {
+    if (alpha <= 0) return;
+    if (frame.pose) {
+      this.drawSprite(ctx, POSE_SPRITE[frame.pose as Pose], x, y, h, { alpha });
+      return;
+    }
+    const atlas = sprite(BAKER.sprite);
+    const rect = frame.cel === undefined ? undefined : BAKER.cels[frame.cel];
+    if (!atlas || !rect) return;
+    const [sx, sy, sw, sh, ox, oy, p] = rect;
+    const k = h / SEAT_UNITS;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(atlas.img, sx, sy, sw, sh, x + ox * k, y + oy * k, (sw / p) * k, (sh / p) * k);
+    ctx.restore();
+  }
+
+  /** Where the end of his chain is in a frame drawn at x, y, `h` tall. */
+  private shackleOf(frame: BakerFrame, x: number, y: number, h: number): Point {
+    if (frame.pose) {
+      const pose = frame.pose as Pose;
+      const art = sprite(POSE_SPRITE[pose]);
+      const w = art ? (art.w / art.h) * h : h * .8;
+      return { x: x + (SHACKLE[pose].x - .5) * w, y: y + (SHACKLE[pose].y - 1) * h };
+    }
+    const k = h / SEAT_UNITS;
+    return { x: x + (frame.shackle[0] ?? 0) * k, y: y + (frame.shackle[1] ?? 0) * k };
+  }
+
+  /**
+   * Let go: he gets up, the shackle slipping off onto the floor, stands a moment with his hand on his heart, then walks
+   * past toward the door, coming nearer the eye at every step. On the card, only the chain and the open shackle are left.
+   */
+  private drawExit(ctx: CanvasRenderingContext2D, base: Point, height: number, chainFrom: Point | null): void {
+    const still = calmMotion();
+    const rise = sequence('rise');
+    const walk = sequence('walk');
+    const k = height / SEAT_UNITS;
+    const gone = this.phase === 'card';
+    if (!rise || !walk || !sprite(BAKER.sprite)) {
+      // Without the painted frames: the older standing painting, at his standing height, fading where he stands.
+      if (chainFrom) this.drawChain(ctx, chainFrom, { x: SPOT.tether.x + 146, y: SPOT.tether.y + 26 }, 28, 0);
+      if (!gone) this.drawSprite(ctx, POSE_SPRITE.stand, base.x, base.y, height * BAKER.standing, { alpha: 1 - clamp01((this.phaseTime - EXIT.walk) / EXIT.walkSeconds) });
+      return;
+    }
+    const last = rise.frames[rise.frames.length - 1]!;
+    const rest = { x: base.x + (last.shackle[0] ?? 0) * k, y: base.y + (last.shackle[1] ?? 0) * k };
+    const t = this.phaseTime;
+    let frame: BakerFrame | null = null;
+    let onFloor = true;
+    let x = base.x, y = base.y, h = height, alpha = 1;
+    const riseU = still ? 1 : (t - EXIT.rise) / EXIT.riseSeconds;
+    if (gone) frame = null;
+    else if (riseU < 1) {
+      const index = Math.round(clamp01(riseU) * (rise.frames.length - 1));
+      frame = rise.frames[index]!;
+      onFloor = index >= (rise.dropped ?? 0);
+    } else if (still || t < EXIT.walk) {
+      frame = last;
+      if (still) alpha = 1 - clamp01((t - EXIT.walk) / EXIT.walkSeconds);
+    } else if (t < EXIT.walk + EXIT.walkSeconds) {
+      const tw = t - EXIT.walk;
+      const setOff = (walk.cycle ?? 0) * EXIT.setOffFrameSeconds;
+      const index = tw < setOff ? Math.floor(tw / EXIT.setOffFrameSeconds) : cycleIndex(walk, tw - setOff, EXIT.walkFrameSeconds);
+      frame = walk.frames[index]!;
+      // Toward the eye at an even pace: his eyes stay on the horizon of a viewer his height, his feet come down past the frame.
+      const s = clamp01(tw / EXIT.walkSeconds);
+      const d = 1 - EXIT.approach * s;
+      const horizon = base.y - EXIT.eyes * height * BAKER.standing;
+      x = base.x + (EXIT.across * k * s) / d;
+      y = horizon + (base.y - horizon) / d;
+      h = height / d;
+      alpha = 1 - clamp01((tw - 1.6) / 0.4);
+    }
+    if (chainFrom) this.drawChain(ctx, chainFrom, onFloor || !frame ? rest : this.shackleOf(frame, x, y, h), onFloor ? 28 : 26, 0);
+    if (onFloor) this.drawShackleProp(ctx, rest, k);
+    if (!frame) return;
+    this.shadow(ctx, x, y - 4, h * 0.34, h * 0.05, 0.45 * alpha);
+    this.drawFrame(ctx, frame, x, y, h, alpha);
+  }
+
+  /** The open shackle he left on the floor, hung from its ring where the chain ends. */
+  private drawShackleProp(ctx: CanvasRenderingContext2D, ring: Point, k: number): void {
+    const atlas = sprite(BAKER.sprite);
+    const rect = BAKER.props.shackle === undefined ? undefined : BAKER.cels[BAKER.props.shackle];
+    if (!atlas || !rect) return;
+    const [sx, sy, sw, sh, ox, oy, p] = rect;
+    ctx.drawImage(atlas.img, sx, sy, sw, sh, ring.x + ox * k, ring.y + oy * k, (sw / p) * k, (sh / p) * k);
   }
 
   private propsOf(place: Place): () => void {
@@ -1259,8 +1587,8 @@ export class ShedScene implements Scene {
       }
       if (place === 'bench') {
         // The picture has the leads and the hammer lying on the bench: not once they have been taken.
-        if (o.holding === 'leads' || o.wired) this.drawBenchGap(ctx, 'leads');
-        if (o.holding === 'hammer') this.drawBenchGap(ctx, 'hammer');
+        if ((o.holding === 'leads' && !this.stillLying('leads')) || this.layingBack('leads') || o.wired) this.drawBenchGap(ctx, 'leads');
+        if ((o.holding === 'hammer' && !this.stillLying('hammer')) || this.layingBack('hammer')) this.drawBenchGap(ctx, 'hammer');
         if (o.wired) this.drawLeads(ctx, 'bench', this.lastDoing === 'current');
       }
     };
@@ -1328,39 +1656,63 @@ export class ShedScene implements Scene {
       const hammer = this.ending === 'finished' || this.ending === 'emptied';
       const live = this.lastDoing === 'current';
       if (!live && !hammer) return;
-      const key = hammer ? POSE_SPRITE.slump : this.shed.presence > SHED.breaking ? POSE_SPRITE.lunge : POSE_SPRITE.feral;
+      const blow = this.ending === 'finished' ? 1.9 : 3.6;
+      const struck = hammer && this.phaseTime > blow;
+      const shock = sequence('shock');
+      const collapse = sequence('collapse');
+      if (this.animated() && shock && collapse) {
+        // Painted: the current runs through him in convulsions; struck, he keels over.
+        const frame = live
+          ? shock.frames[cycleIndex(shock, this.time, SHOCK_FRAME_SECONDS)]!
+          : frameAt(collapse.frames, struck ? (this.phaseTime - blow) / COLLAPSE_SECONDS : 0);
+        const down = struck ? smooth((this.phaseTime - blow) / COLLAPSE_SECONDS) : 0;
+        this.drawSilhouette(ctx, frame, 580, 760, 540, 0.42 * (1 - down * .3));
+        return;
+      }
+      const pose: Pose = hammer ? 'slump' : this.shed.presence > SHED.breaking ? 'lunge' : 'feral';
       const jolt = live && !still ? Math.sin(this.time * 28) * 5 + Math.sin(this.time * 43) * 2 : 0;
-      const struck = hammer && this.phaseTime > (this.ending === 'finished' ? 1.9 : 3.6);
-      const fall = struck ? smooth((this.phaseTime - (this.ending === 'finished' ? 1.9 : 3.6)) / .36) : 0;
-      this.drawSilhouette(ctx, key, 580 + jolt, 760 + fall * 84, 540, live ? jolt * .004 : fall * .38, 0.42 * (1 - fall * .6));
+      const fall = struck ? smooth((this.phaseTime - blow) / .36) : 0;
+      this.drawSilhouette(ctx, { pose, shackle: [] }, 580 + jolt, 760 + fall * 84, 540, 0.42 * (1 - fall * .6), live ? jolt * .004 : fall * .38);
     });
   }
 
-  /** A sprite as a soft dark shadow thrown on the planks, stretched by the light from the door. */
-  private drawSilhouette(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, rot: number, alpha: number): void {
-    const art = sprite(key);
-    if (!art || alpha <= 0) return;
+  /** A frame of him as a soft dark shadow thrown on the planks, stretched by the light from the door. */
+  private drawSilhouette(ctx: CanvasRenderingContext2D, frame: BakerFrame, x: number, y: number, height: number, alpha: number, rot = 0): void {
+    if (alpha <= 0) return;
+    let source: { img: CanvasImageSource; sx: number; sy: number; sw: number; sh: number; left: number; top: number; w: number; h: number };
+    if (frame.pose) {
+      const art = sprite(POSE_SPRITE[frame.pose as Pose]);
+      if (!art) return;
+      const width = (art.w / art.h) * height;
+      source = { img: art.img, sx: 0, sy: 0, sw: art.w, sh: art.h, left: -width / 2, top: -height, w: width, h: height };
+    } else {
+      const atlas = sprite(BAKER.sprite);
+      const rect = frame.cel === undefined ? undefined : BAKER.cels[frame.cel];
+      if (!atlas || !rect) return;
+      const [sx, sy, sw, sh, ox, oy, p] = rect;
+      const k = height / SEAT_UNITS;
+      source = { img: atlas.img, sx, sy, sw, sh, left: ox * k, top: oy * k, w: (sw / p) * k, h: (sh / p) * k };
+    }
     const canvas = this.shadowCanvas;
-    if (canvas.width !== art.w || canvas.height !== art.h) {
-      canvas.width = art.w;
-      canvas.height = art.h;
+    if (canvas.width !== source.sw || canvas.height !== source.sh) {
+      canvas.width = source.sw;
+      canvas.height = source.sh;
     }
     const g = canvas.getContext('2d');
     if (!g) return;
     g.globalCompositeOperation = 'source-over';
-    g.clearRect(0, 0, art.w, art.h);
-    g.drawImage(art.img, 0, 0);
+    g.clearRect(0, 0, source.sw, source.sh);
+    g.drawImage(source.img, source.sx, source.sy, source.sw, source.sh, 0, 0, source.sw, source.sh);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#1a0f08';
-    g.fillRect(0, 0, art.w, art.h);
-    const width = (art.w / art.h) * height;
+    g.fillRect(0, 0, source.sw, source.sh);
     ctx.save();
     ctx.globalAlpha *= alpha;
     ctx.translate(x, y);
     ctx.rotate(rot);
-    // Slanted, as light from a low door throws it.
+    // Slanted, as light from a low door throws it, and a little wider than he is.
     ctx.transform(1, 0, -0.28, 1, 0, 0);
-    ctx.drawImage(canvas, -width / 2, -height, width * 1.12, height);
+    ctx.drawImage(canvas, source.left, source.top, source.w * 1.12, source.h);
     ctx.restore();
   }
 
@@ -1394,6 +1746,23 @@ export class ShedScene implements Scene {
 
   /** What the player sees of himself: a hand holding out water, flour, a key, a hammer. */
   private drawBody(ctx: CanvasRenderingContext2D): void {
+    const atlas = this.takeCel ? sprite(TAKE_ATLAS) : undefined;
+    const cel = this.takeCel ? TAKES.cels[this.takeCel.index] : undefined;
+    if (this.takeCel && atlas && cel && this.away < 1) {
+      // Drawn back along the arm, as `drawArm` draws a hand that is not reaching.
+      const { at, zoom } = this.takeCel;
+      const k = zoom / TAKES.scale;
+      ctx.save();
+      ctx.globalAlpha *= 1 - this.away;
+      ctx.translate(at.x, at.y);
+      ctx.rotate(this.hand.lean);
+      ctx.translate(0, (1 - this.handReach) * ARM_TRAVEL);
+      ctx.rotate(-this.hand.lean);
+      ctx.scale(k, k);
+      ctx.drawImage(atlas.img, cel.x, cel.y, cel.w, cel.h, -cel.ax, -cel.ay, cel.w, cel.h);
+      ctx.restore();
+      return;
+    }
     if (this.handReach > 0 && this.away < 1) {
       const art = sprite(this.hand.art) ?? sprite('desk_hand_open');
       if (this.support > 0.02 && this.hand.art === 'shed_hands_bowl') {

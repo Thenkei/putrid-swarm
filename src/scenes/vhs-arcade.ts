@@ -4,15 +4,19 @@ import { sprite } from '../engine/assets';
 import { drawMobStride } from '../render/infected';
 import { calmMotion } from '../render/lighting';
 import { CASE_LIFETIME, drawVhsCasesAndSmoke, drawVhsMuzzle, drawVhsRoadLight, type VhsShot } from '../render/vhs-gunfire';
-import { VhsImpacts } from '../render/vhs-impacts';
+import { drawVhsFall, drawVhsRecoil, VHS_BODY_FADE, VHS_BODY_REST, VHS_RECOIL_SECONDS, vhsBodySeconds, vhsFallStart, VhsImpacts, type VhsWalker } from '../render/vhs-impacts';
 import { drawVhsRaster, drawVhsStreet, streetName, VHS_DURATION as DURATION, vhsStreet } from '../render/vhs-street';
 import { drawVhsRoadProp } from '../render/vhs-road-props';
+import { VHS_HERO_MOVES, vhsHeroCel, vhsHeroLayout, vhsHeroMount } from '../render/vhs-hero';
 import { line as L } from '../engine/i18n';
 import { heroArt } from './common';
 import './vhs-arcade.css';
 
 type Target = { lane: number; depth: number; speed: number; kind: 'runner' | 'brute' | 'cart' | 'mail'; hp: number; struck: number };
 type Impact = { x: number; y: number; at: number; points: number; armor: boolean };
+/** A walker struck down: it goes down where it stood, on its painted fall, then fades. */
+type Body = { kind: VhsWalker; lane: number; depth: number; age: number };
+const walker = (kind: Target['kind']): kind is VhsWalker => kind === 'runner' || kind === 'brute';
 const PATTERN = [0, -1, 1, 0, 1, -1, 0, -1, 1, -1, 0, 1] as const;
 const W = 960, H = 412;
 const perspective = (depth: number) => .11 + .89 * depth * (.40 + .60 * depth);
@@ -53,14 +57,16 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   const debris = new VhsImpacts();
   const shots: VhsShot[] = [];
   const facings = FACINGS.map(facing => ({ ...facing, art: sprite(facing.key) }));
+  const moves = sprite(VHS_HERO_MOVES);
   const fallback = sprite(heroArt('hero_departure', armless));
   const lanes = [L('gauche', 'left'), L('milieu', 'centre'), L('droite', 'right')];
   const targets: Target[] = [];
+  const bodies: Body[] = [];
   let lane = 0, position = 0, elapsed = 0, nextSpawn = 0, serial = 0;
   let fireAt = 0, lastShot = -Infinity, round = 0, hitTime = 0, score = 0, combo = 0, misses = 0;
   let keyFire = false, pointerFire = false, auto = false, done = false;
   let tapped = false;
-  let stride = 0, weight = 0;
+  let stride = 0, weight = 0, burstStart = -Infinity, lastMoved = -Infinity;
   let frame = vhsStreet(0, 0, calmMotion());
   const foot = (depth: number) => frame.street.skyline + (H - 24 - frame.street.skyline) * perspective(depth);
   const across = (track: number, depth: number) => frame.center + (W / 2 + track * 243 - frame.center) * perspective(depth);
@@ -132,6 +138,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     const distance = Math.min(Math.abs(lane - position), dt * 5);
     position += direction * distance;
     stride += distance;
+    if (distance > 0) lastMoved = elapsed;
     const drive = distance > 0 ? direction : 0;
     weight += (drive - weight) * (1 - Math.exp(-13 * dt));
     const lastCamera = frame.camera;
@@ -143,8 +150,14 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       debris.clear();
       impacts.length = 0;
       shots.length = 0;
+      bodies.length = 0;
     }
     debris.update(dt);
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const body = bodies[i]!;
+      body.age += dt;
+      if (body.age >= (calmMotion() ? VHS_BODY_REST + VHS_BODY_FADE : vhsBodySeconds(body.kind))) bodies.splice(i, 1);
+    }
     while (shots.length && elapsed - shots[0]!.at >= CASE_LIFETIME) shots.shift();
     hitTime = Math.max(0, hitTime - dt);
     for (let i = targets.length - 1; i >= 0; i--) {
@@ -166,7 +179,9 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       tapped = false;
       // Keep a held burst on the same beat across different refresh rates. After a rest,
       // start a fresh beat rather than playing missed rounds on the first frame.
-      fireAt = (elapsed - lastShot <= ROUND_INTERVAL + dt ? fireAt : elapsed) + ROUND_INTERVAL;
+      const burst = elapsed - lastShot <= ROUND_INTERVAL + dt;
+      fireAt = (burst ? fireAt : elapsed) + ROUND_INTERVAL;
+      if (!burst) burstStart = elapsed;
       lastShot = elapsed;
       round++;
       audio.play('epic_tape', .74, SHOT_PITCH[round % SHOT_PITCH.length]!);
@@ -177,19 +192,22 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       }
       const hit = aimedTarget();
       let award = 0;
-      if (hit) hit.struck = elapsed;
+      // A walker already reeling keeps reeling: a burst does not snap it back to the blow.
+      if (hit && (!walker(hit.kind) || elapsed - hit.struck >= VHS_RECOIL_SECONDS)) hit.struck = elapsed;
       if (hit && hit.kind !== 'cart' && --hit.hp <= 0) {
         combo++;
         award = (hit.kind === 'mail' ? (sleeve ? 400 : 200) : hit.kind === 'brute' ? 150 : 75) * Math.min(4, 1 + Math.floor(combo / 4));
         score += award;
         targets.splice(targets.indexOf(hit), 1);
+        if (walker(hit.kind)) bodies.push({ kind: hit.kind, lane: hit.lane, depth: hit.depth, age: vhsFallStart(hit.kind, elapsed - hit.struck) });
         if (hit.kind === 'mail') audio.play('tin', .23, 1.2);
       } else if (hit?.kind === 'cart' && round % 3 === 0) audio.play('washer', .15, 1.1);
       const depth = hit?.depth ?? ROAD_STRIKES[round % ROAD_STRIKES.length]!;
       const x = across(hit?.lane ?? position, depth) + (hit ? 0 : (round % 3 - 1) * 9);
       const groundY = foot(depth);
       const y = hit ? groundY - targetHeight(depth) * .50 : groundY;
-      debris.trigger(hit?.kind ?? 'miss', x, y, groundY, depth, still, award > 0);
+      // A walker now goes down whole: its killing round throws no more than a round that does not kill.
+      debris.trigger(hit?.kind ?? 'miss', x, y, groundY, depth, still, award > 0 && !walker(hit!.kind));
       if (award || (hit?.kind === 'cart' && !impacts.some(i => i.armor && Math.abs(i.x - x) < 38 && elapsed - i.at < .28))) {
         impacts.push({ x, y, at: elapsed, points: award, armor: !award });
       }
@@ -208,6 +226,15 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
 
   function heroPose(still: boolean) {
     const age = elapsed - lastShot;
+    if (moves) {
+      // Painted moves: the cel says where his weight, his boots and his gun are, so nothing is sheared or lifted.
+      const cel = vhsHeroCel(armless, position, Math.sign(lane - position), elapsed - lastMoved, { sinceShot: age, sinceBurst: elapsed - burstStart }, still);
+      const [mx, my, px, py, angle] = vhsHeroMount(cel);
+      const left = across(position, 1) - HERO_WIDTH * .51 - 21 * (1 - Math.abs(position));
+      const top = H - 5 - HERO_HEIGHT * .965;
+      return { cel, row: 0, pose: 0, facing: null, angle, swing: still ? 0 : Math.abs(weight), left, top, height: HERO_HEIGHT, lean: 0,
+        muzzleX: left + HERO_WIDTH * mx, muzzleY: top + HERO_HEIGHT * my, portX: left + HERO_WIDTH * px, portY: top + HERO_HEIGHT * py };
+    }
     const moving = Math.abs(lane - position) > .045;
     // Plant the feet for a whole burst. Only the shoulder kicks on each subsequent round.
     const pose = moving && !still ? (Math.floor(stride * 3) % 2 ? 2 : 1) : age < ROUND_INTERVAL + .06 ? 3 : 0;
@@ -227,7 +254,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     const muzzleY = top + height * my;
     const portX = left + HERO_WIDTH * px + (py - .965) * height * lean;
     const portY = top + height * py;
-    return { row, pose, swing, left, top, height, lean, muzzleX, muzzleY, portX, portY, facing };
+    return { cel: -1, row, pose, swing, left, top, height, lean, muzzleX, muzzleY, portX, portY, angle: facing.angle, facing };
   }
 
   function draw() {
@@ -235,10 +262,15 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     ctx.clearRect(0, 0, W, H);
     const camera = frame.camera;
     drawVhsStreet(ctx, frame, elapsed, still);
-    const { row, pose, swing, left, top, height, lean, muzzleX, muzzleY, facing } = heroPose(still);
+    const hero = heroPose(still);
+    const { swing, left, top, height, lean, muzzleX, muzzleY } = hero;
     if (!still) drawVhsRoadLight(ctx, muzzleX, H - 28, elapsed - lastShot);
-    for (const t of [...targets].sort((a, b) => a.depth - b.depth)) {
+    for (const t of [...targets, ...bodies].sort((a, b) => a.depth - b.depth)) {
       const x = across(t.lane, t.depth), y = foot(t.depth), size = targetHeight(t.depth);
+      if ('age' in t) {
+        drawVhsFall(ctx, t.kind, x, y, size * .93, t.age, still);
+        continue;
+      }
       ctx.fillStyle = '#15121b75';
       ctx.beginPath();
       ctx.ellipse(x, y + 1, size * .26, size * .065, 0, 0, Math.PI * 2);
@@ -252,6 +284,8 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
         ctx.fillRect(x - size * .40, y - size * .53, size * .80, size * .10);
       } else if (t.kind !== 'cart' && t.kind !== 'mail') {
         // The cyclist has no stand-in: without the old postman's own cels, only his star crosses the road.
+        // A brute that takes a round and stays up reels on the head of its painted fall, then walks on.
+        if (!still && elapsed - t.struck < VHS_RECOIL_SECONDS && drawVhsRecoil(ctx, t.kind, x, y, size * .93, elapsed - t.struck)) continue;
         ctx.save();
         ctx.translate(x, y);
         if (!still && t.kind === 'brute' && elapsed - t.struck < .12) {
@@ -301,10 +335,12 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     ctx.fill();
     ctx.save();
     ctx.transform(1, 0, lean, 1, left - lean * height * .965, top);
-    const hero = facing.art;
-    if (hero) {
-      const cellW = hero.w / 4, cellH = hero.h / 2;
-      ctx.drawImage(hero.img, pose * cellW, row * cellH, cellW, cellH, 0, 0, HERO_WIDTH, height);
+    if (moves && hero.cel >= 0) {
+      const { cellWidth, cellHeight, columns } = vhsHeroLayout;
+      ctx.drawImage(moves.img, hero.cel % columns * cellWidth, Math.floor(hero.cel / columns) * cellHeight, cellWidth, cellHeight, 0, 0, HERO_WIDTH, height);
+    } else if (hero.facing?.art) {
+      const art = hero.facing.art, cellW = art.w / 4, cellH = art.h / 2;
+      ctx.drawImage(art.img, hero.pose * cellW, hero.row * cellH, cellW, cellH, 0, 0, HERO_WIDTH, height);
     } else if (fallback) {
       // The normal evening hero is already loaded if an optional tape picture failed to load.
       ctx.drawImage(fallback.img, 0, 0, fallback.w / 4, fallback.h * .44, 0, 0, HERO_WIDTH, height);
@@ -312,7 +348,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     ctx.restore();
     if (!still) {
       drawVhsCasesAndSmoke(ctx, shots, elapsed, H - 5);
-      drawVhsMuzzle(ctx, muzzleX, muzzleY, facing.angle, elapsed - lastShot, round);
+      drawVhsMuzzle(ctx, muzzleX, muzzleY, hero.angle, elapsed - lastShot, round);
     }
     for (const impact of impacts) {
       const age = elapsed - impact.at;

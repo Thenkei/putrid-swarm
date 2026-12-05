@@ -2,7 +2,7 @@
 /** Verify the garage retrieval, bladed wheel and arcade via the regular title and save flow.
  * Run against a dev or preview server: node tools/epic-arcade-shots.mjs <outDir> [URL] [--arcade-only]
  * Chrome additionally exercises real touch swipes through its input protocol. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { tsImport } from 'tsx/esm/api';
@@ -275,7 +275,17 @@ async function arcade(profile, motion, armless = false) {
   await canvas.waitFor();
   // Observe only the real tape renderer. Each capture is the completed action frame, including
   // lane motion and impacts. Check the aim and arm variant that reached the production canvas.
-  await page.evaluate(() => {
+  // The hero is drawn from the atlas of his painted moves (src/render/vhs-hero.json): each of its cels is named here
+  // as the older atlases named it, lane atlas, arm row and pose (0 standing, 1 and 2 stepping, 3 firing).
+  const moves = JSON.parse(readFileSync(new globalThis.URL('../src/render/vhs-hero.json', import.meta.url), 'utf8'));
+  const lanesNamed = ['epic_vhs_hero', 'epic_vhs_hero_center', 'epic_vhs_hero_left'];
+  const named = {};
+  moves.arms.forEach((arm, row) => {
+    arm.idle.forEach((cel, lane) => { named[cel] = [lanesNamed[lane], row, 0]; });
+    arm.fire.forEach((cels, lane) => cels.forEach(cel => { named[cel] = [lanesNamed[lane], row, 3]; }));
+    arm.steps.forEach((cels, pair) => cels.slice(1, -1).forEach((cel, i) => { named[cel] = [lanesNamed[pair + (i < 3 ? 0 : 1)], row, i < 3 ? 1 : 2]; }));
+  });
+  await page.evaluate(({ named, columns }) => {
     window.vhsFrames = {};
     window.vhsAngles = {};
     window.vhsTracking = [];
@@ -286,14 +296,18 @@ async function arcade(profile, motion, armless = false) {
       if (image === this.canvas) window.vhsTracking.push({ row: args[1], shift: args[4], height: args[3] });
       if (!image.src?.includes('epic_vhs_hero')) return;
       const [x,y,w,h] = args;
-      const id = (y / h) + '-' + (x / w);
-      const name = image.src.split('/').pop().split('.')[0];
+      let id = (y / h) + '-' + (x / w);
+      let name = image.src.split('/').pop().split('.')[0];
+      if (name === 'epic_vhs_hero_moves') {
+        const [lane, row, pose] = named[(y / h) * columns + x / w];
+        name = lane; id = row + '-' + pose;
+      }
       window.vhsAngles[name + '-' + id] = true;
       if (window.vhsFrames[id] !== undefined) return;
       window.vhsFrames[id] = '';
       queueMicrotask(() => { window.vhsFrames[id] = this.canvas.toDataURL(); });
     };
-  });
+  }, { named, columns: moves.columns });
   const row=armless ? 1 : 0;
   await page.waitForFunction(row => window.vhsFrames[row+'-0'],row);
   if(profile.startsWith('phone')) await canvas.tap(); else { await page.keyboard.down('Space'); await page.waitForTimeout(450); await page.keyboard.up('Space'); }

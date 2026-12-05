@@ -1,5 +1,74 @@
+import { sprite } from '../engine/assets';
+import { fallCel, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
+import falls from './mob-falls.json';
+
 /** Short, screen-space bursts at the painted target and its projected road contact. */
 export type VhsImpactKind = 'runner' | 'brute' | 'mail' | 'cart' | 'miss';
+
+// ───────────── The walkers go down on the painted falls of the infected (tools/mob-falls.py) ─────────────
+
+export type VhsWalker = 'runner' | 'brute';
+// Centre of the resting body in its 224x144 front cel, which the fall moves onto the road contact as it goes down:
+// RESTING_CENTRES of src/render/infected.ts (rows 1 and 2, front view), which draws the same cels in the defence.
+const RESTING: Record<VhsWalker, readonly [number, number]> = { runner: [107, 109], brute: [110, 106] };
+// The painted hit stands 3 pixels of a figure this tall below its ground point, as in the defence.
+const STANDING: Record<VhsWalker, number> = { runner: 64, brute: 84 };
+/** A blow that does not kill plays the head of the fall for this long (HIT_REACTION_SECONDS of the defence). */
+export const VHS_RECOIL_SECONDS = .36;
+/** After its painted fall a body lies still, then fades: short, the tape runs on. */
+export const VHS_BODY_REST = .2;
+export const VHS_BODY_FADE = .3;
+
+/** How long the painted fall of a walker lasts, as the defence plays it. */
+export const vhsFallSeconds = (type: VhsWalker): number => falls.types[type].seconds;
+/** From the blow to the moment the body is gone. */
+export const vhsBodySeconds = (type: VhsWalker): number => vhsFallSeconds(type) + VHS_BODY_REST + VHS_BODY_FADE;
+
+/** Where in its fall a walker struck down during its recoil takes up: on the cel the recoil shows, so it does not jump back. */
+export function vhsFallStart(type: VhsWalker, recoilAge: number): number {
+  const cel = recoilAge < VHS_RECOIL_SECONDS ? recoilFrame(type, recoilAge / VHS_RECOIL_SECONDS) ?? 0 : 0;
+  return cel * vhsFallSeconds(type) / mobFallLayout.frames;
+}
+
+function drawFallCel(ctx: CanvasRenderingContext2D, type: VhsWalker, frame: number, prone: number,
+  x: number, y: number, height: number, alpha: number, shadow: boolean): boolean {
+  const sheet = sprite(mobFallAssetKey(type));
+  const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
+  if (!sheet || sheet.w !== frames * sw || sheet.h !== 2 * sh) return false;
+  // A fall cel is a cell of the pose atlas: twice as wide as the figure stands tall (drawPaintedFall in infected.ts).
+  const w = 2 * height, h = 2 * height * sh / sw, pixel = w / sw;
+  const [cx, cy] = RESTING[type];
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  if (shadow) {
+    // The shadow the walker cast spreads under the body as it goes down.
+    ctx.fillStyle = '#15121b75';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, height * (.28 + .2 * prone), height * (.07 + .03 * prone), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.translate(x + (sw / 2 - cx) * pixel * prone, y + 3 * height / STANDING[type] * (1 - prone) + (sh - cy) * pixel * prone);
+  ctx.drawImage(sheet.img, frame * sw, 0, sw, sh, -w / 2, -h, w, h);
+  ctx.restore();
+  return true;
+}
+
+/** A walker reeling from a blow that did not kill it, `age` seconds after the blow. False when it has no painted fall. */
+export function drawVhsRecoil(ctx: CanvasRenderingContext2D, type: VhsWalker, x: number, y: number, height: number, age: number): boolean {
+  const frame = recoilFrame(type, Math.min(1, age / VHS_RECOIL_SECONDS));
+  return frame !== undefined && drawFallCel(ctx, type, frame, 0, x, y, height, 1, false);
+}
+
+/** A walker struck down, `age` seconds after the killing blow, from its road contact. Reduced motion shows the body
+ * already at rest. False when it has no painted fall: the caller then has nothing to draw. */
+export function drawVhsFall(ctx: CanvasRenderingContext2D, type: VhsWalker, x: number, y: number, height: number, age: number, still: boolean): boolean {
+  const last = mobFallLayout.frames - 1;
+  const cel = still ? undefined : fallCel(type, true, age);
+  const resting = age - vhsFallSeconds(type) - VHS_BODY_REST;
+  const alpha = 1 - Math.min(1, Math.max(0, (still ? age - VHS_BODY_REST : resting) / VHS_BODY_FADE));
+  if (alpha <= 0) return true;
+  return drawFallCel(ctx, type, cel?.frame ?? last, cel?.prone ?? 1, x, y, height, alpha, true);
+}
 type Material = 'blood' | 'fabric' | 'paper' | 'metal' | 'gravel';
 const colors: Record<Material, readonly [string, string, string]> = {
   blood: ['#331b20', '#843a37', '#cf7760'],

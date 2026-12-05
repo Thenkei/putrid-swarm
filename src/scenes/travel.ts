@@ -359,7 +359,7 @@ export class TravelScene implements Scene {
         departureRoute: shot.route,
         homesteadLife: { day: departure.day, hornAge: this.stills || boardingTime < shot.ignitionAt ? -1 : boardingTime - shot.ignitionAt },
         ...(cat && { yardCat: cat }),
-        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk) }),
+        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk, this.approach && sampleApproach(this.approach, this.approach.duration).stride?.way) }),
         ...(hero && hero.shot.start !== 'window' && hero.opening > 0 && { houseDoor: { sector: hero.shot.start, open: hero.opening } }),
         devices,
         barricades: yard.barricades,

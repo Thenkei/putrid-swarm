@@ -3,26 +3,50 @@ import { calmMotion } from './lighting';
 import { hash2, smoothstep } from './noise';
 import { sprite } from '../engine/assets';
 
-// The parents' run, painted as eight keys and the eight frames between them, and their prowl, eight keys whose
-// in-betweens the bake drew (tools/pack-run.py): sixteen cels each, eight to a row, the lowest paw on the ground line.
-// A sheet pixel is .6 of the units the older cels are drawn in, and `centre` is where the crouched cel has its
-// trunk, which the trunk of both cycles is laid on. `stride` is how far the body goes in one cycle with its paws
-// planted, measured in the bake: the cels follow the ground covered at that rate, so a planted paw stays put.
-const WOLF_CEL = { frames: 16, columns: 8, width: 320, height: 224, ground: 220, scale: .6, centre: -5.4 } as const;
-export const WOLF_RUN = { ...WOLF_CEL, sheet: 'epic_wolf_run', stride: 428 } as const;
-export const WOLF_WALK = { ...WOLF_CEL, sheet: 'epic_wolf_walk', stride: 101 } as const;
+import cycles from './wolf-cycles.json';
+
+// The parents' run, painted as eight keys, the eight frames between them and four more for each long stance, and
+// their prowl, eight keys: tools/pack-run.py lays them in cels eight to a row, the lowest paw on the ground line, and
+// draws flow in-betweens where a planted paw would otherwise jump. A sheet pixel is .6 of the units the older cels
+// are drawn in, and `centre` is where the crouched cel has its trunk, which the trunk of every cel is laid on.
+// wolf-cycles.json, written by the same bake, gives each cycle its `stride` (how far the body goes in one cycle
+// with its paws planted) and the phase each cel `starts` at: a cel stands for as long as its planted paw takes to
+// reach the next one's place, so the paw stays put on the ground however unevenly the painting spaced it.
+const WOLF_CEL = { columns: 8, width: 320, height: 224, ground: 220, scale: .6, centre: -5.4 } as const;
+export const WOLF_RUN = { ...WOLF_CEL, sheet: 'epic_wolf_run', ...cycles.run, frames: cycles.run.starts.length } as const;
+export const WOLF_WALK = { ...WOLF_CEL, sheet: 'epic_wolf_walk', ...cycles.walk, frames: cycles.walk.starts.length } as const;
+// From the prowl's first contact cel to each older pose: two drawings a row, one row a pose, taller cels so the
+// stance that ends upright fits. Their trunk and scale are the cycles'.
+export const WOLF_SETTLE = { ...WOLF_CEL, sheet: 'epic_wolf_settle', columns: 2, height: 288, ground: 284 } as const;
+// The leap (tools/pack-run.py `leap`): seven painted drawings from the gather to the deepest landing, then the older
+// crouched painting itself, all in that painting's geometry (a pack-sheet pixel is .3 units, the cel 128 pixels
+// wider on each side), so a leap leaves off on exactly the picture the parent then holds.
+export const WOLF_LEAP = { sheet: 'epic_wolf_leap', columns: 4, width: 640, height: 561, ground: 547, scale: .3, centre: -.4 } as const;
 export type WolfGait = 'walk' | 'run';
 const GAITS = { walk: WOLF_WALK, run: WOLF_RUN } as const;
 /** Own sizes a second: a wolf breaks into its run above the first and drops back to its prowl below the second.
  * Between them both cycles are equally far from their natural pace (about 2 and 0.5 strides a second). */
 export const WOLF_RUN_FROM = 230, WOLF_WALK_BELOW = 170;
 
-/** Where a moving wolf is in its stride. */
-export interface WolfStride { readonly gait: WolfGait; readonly phase: number }
+/** Where a moving wolf is in its stride. A `settle` is a parent going from its prowl into one of the older poses
+ * (`share` 0 is the prowl's contact cel, 1 the pose), or, played backwards, out of the pose into its prowl. */
+export interface WolfStride {
+  readonly gait: WolfGait;
+  readonly phase: number;
+  readonly settle?: { readonly pose: number; readonly share: number };
+}
 
-/** The cel of a cycle at a phase of its stride (in strides; only the fraction counts). */
-export function wolfCel(phase: number): number {
-  return Math.min(WOLF_CEL.frames - 1, Math.floor((phase % 1 + 1) % 1 * WOLF_CEL.frames));
+/** The cel of a cycle at a phase of its stride (in strides; only the fraction counts): the last one started. */
+export function wolfCel(phase: number, starts: readonly number[] = WOLF_RUN.starts): number {
+  const at = (phase % 1 + 1) % 1;
+  let cel = 0;
+  while (cel + 1 < starts.length && starts[cel + 1]! <= at) cel++;
+  return cel;
+}
+
+/** Which of the wolves' painted sheets are there to draw from. */
+export function wolfSheets(): { readonly walk: boolean; readonly run: boolean; readonly settle: boolean } {
+  return { walk: !!sprite(WOLF_WALK.sheet), run: !!sprite(WOLF_RUN.sheet), settle: !!sprite(WOLF_SETTLE.sheet) };
 }
 
 /** Whether a gait is drawn from its painted cels: they are there and motion is not reduced. */
@@ -38,7 +62,7 @@ export function wolfMoves(gait: WolfGait): boolean {
  * flicker. With one sheet missing the other is used throughout.
  */
 export function wolfStride(ground: (seconds: number) => number, seconds: number,
-  painted: { readonly walk: boolean; readonly run: boolean } = { walk: !!sprite(WOLF_WALK.sheet), run: !!sprite(WOLF_RUN.sheet) }): WolfStride {
+  painted: { readonly walk: boolean; readonly run: boolean } = wolfSheets()): WolfStride {
   const only: WolfGait | undefined = !painted.walk ? 'run' : !painted.run ? 'walk' : undefined;
   const steps = Math.max(1, Math.ceil(seconds * 60)), dt = Math.max(0, seconds) / steps;
   let gait: WolfGait = only ?? 'walk', phase = 0, at = ground(0);
@@ -51,22 +75,72 @@ export function wolfStride(ground: (seconds: number) => number, seconds: number,
   return { gait, phase };
 }
 
+/**
+ * The cel of the leap `flight` of the way through the air (0 the spring, 1 the touch-down), or once down, `landed`
+ * of the way through the landing: the deepest crouch, then the older crouched painting. Undefined once the landing
+ * is over, when the parent stands in its older poses again.
+ */
+export function wolfLeapCel(flight: number, landed = 0): number | undefined {
+  if (flight < 1) return flight < .06 ? 0 : flight < .2 ? 1 : flight < .45 ? 2 : flight < .66 ? 3 : flight < .88 ? 4 : 5;
+  return landed < .5 ? 6 : landed < 1 ? 7 : undefined;
+}
+
+/** How long a parent takes to settle into a pose, or out of one, at the end or the start of a move. */
+export const WOLF_SETTLE_SECONDS = .3;
+
+/**
+ * The stride of a move of `span` seconds over `ground` that starts from the older pose `ends.from` and ends in
+ * `ends.to` (either may be left out). The first and the last WOLF_SETTLE_SECONDS (at most a fifth of the move each)
+ * are the settle; between them the prowl starts on its contact cel and its phase is brought to end on one too:
+ * by an offset when only the end is held, by stretching the stride to a whole number of cycles when both are, which
+ * moves a planted paw by a fraction of a cycle over the whole move rather than at once. Without the settle sheet,
+ * or the prowl, the move is a plain stride.
+ */
+export function heldStride(ground: (seconds: number) => number, span: number, seconds: number,
+  ends: { readonly from?: number; readonly to?: number }, painted = wolfSheets()): WolfStride {
+  if (!painted.settle || !painted.walk) return wolfStride(ground, seconds, painted);
+  const window = Math.min(WOLF_SETTLE_SECONDS, span / 5);
+  const head = ends.from === undefined ? 0 : window, tail = ends.to === undefined ? span : span - window;
+  if (ends.from !== undefined && seconds < head) return { gait: 'walk', phase: 0, settle: { pose: ends.from, share: 1 - seconds / head } };
+  if (ends.to !== undefined && seconds >= tail) return { gait: 'walk', phase: 0, settle: { pose: ends.to, share: Math.min(1, (seconds - tail) / window) } };
+  const from = (s: number) => ground(head + s);
+  const stride = wolfStride(from, seconds - head, painted);
+  if (ends.to === undefined) return stride;
+  const whole = wolfStride(from, tail - head, painted).phase;
+  if (whole < 1e-6) return stride;
+  if (ends.from === undefined) return { ...stride, phase: stride.phase + Math.ceil(whole) - whole };
+  return { ...stride, phase: stride.phase * Math.max(1, Math.round(whole)) / whole };
+}
+
+function cel(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, facing: number,
+  layout: { readonly columns: number; readonly width: number; readonly height: number; readonly ground: number; readonly scale: number; readonly centre: number },
+  sheet: CanvasImageSource, index: number) {
+  const { columns, width, height, ground, scale: unit, centre } = layout;
+  ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale);
+  ctx.drawImage(sheet, index % columns * width, Math.floor(index / columns) * height, width, height,
+    centre - width * unit / 2, -ground * unit, width * unit, height * unit);
+  ctx.restore();
+}
+
 // Outlines stay in the cache between frames, including when the operator switches cameras.
 let body: Path2D, head: Path2D;
 /** A grown wolf, feet at (x, y). A `stride` (see wolfStride) puts a moving wolf on its prowl or its run; without
  * it, without those cels or with motion reduced, it stands in `pose`. */
-export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, facing: number, time: number, pose = 0, stride?: WolfStride) {
-  const cycle = stride && !calmMotion() ? GAITS[stride.gait] : undefined;
-  const cels = cycle ? sprite(cycle.sheet)?.img : undefined;
-  if (cycle && cels && stride) {
-    const { columns, width, height, ground, scale: unit, centre } = cycle;
-    const cel = wolfCel(stride.phase);
-    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale);
-    ctx.drawImage(cels, cel % columns * width, Math.floor(cel / columns) * height, width, height,
-      centre - width * unit / 2, -ground * unit, width * unit, height * unit);
-    ctx.restore();
-    return;
+export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, facing: number, time: number, pose = 0, stride?: WolfStride, leap?: number) {
+  const leaping = leap !== undefined && !calmMotion() ? sprite(WOLF_LEAP.sheet)?.img : undefined;
+  if (leaping && leap !== undefined) return cel(ctx, x, y, scale, facing, WOLF_LEAP, leaping, leap);
+  const settle = stride?.settle && !calmMotion() ? stride.settle : undefined;
+  if (settle) {
+    // A third on the prowl's contact cel, then the two drawings toward the pose; the pose itself once the move is over.
+    const step = Math.min(2, Math.floor(settle.share * 3));
+    const stops = step > 0 ? sprite(WOLF_SETTLE.sheet)?.img : undefined, walk = sprite(WOLF_WALK.sheet)?.img;
+    if (stops) return cel(ctx, x, y, scale, facing, WOLF_SETTLE, stops, settle.pose * 2 + step - 1);
+    if (step === 0 && walk) return cel(ctx, x, y, scale, facing, WOLF_WALK, walk, 0);
+    pose = settle.pose;
   }
+  const cycle = stride && !settle && !calmMotion() ? GAITS[stride.gait] : undefined;
+  const cels = cycle ? sprite(cycle.sheet)?.img : undefined;
+  if (cycle && cels && stride) return cel(ctx, x, y, scale, facing, cycle, cels, wolfCel(stride.phase, cycle.starts));
   const sheet = sprite('epic_pack_art')?.img;
   if (sheet) {
     // The feet line up at y=491 in each painted cel. A small breath stays anchored there.
@@ -106,11 +180,54 @@ export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
 // row, its lowest paw on the ground line of each. A cel is half the size of the pack sheet's paintings.
 const CUB_RUN = { frames: 16, columns: 8, width: 192, height: 152, ground: 148, scale: .56, boundsPerSecond: 3 };
 
-/** The pale tail tip and the bent rear hocks distinguish the pup from either adult. */
-export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, time: number, running: boolean, lift = 0) {
+// Its moves off the run (tools/pack-run.py `cub`), in the run's geometry: standing, three drawings down to flat on
+// its belly, that flat pose bristling, lifting its head, pushing up, springing into its run; then the vault over a
+// defence: take-off, rising, the top, coming down.
+export const CUB_MOVES = { sheet: 'epic_cub_moves', columns: 4, width: 192, height: 152, ground: 148, scale: .56, centre: 0 } as const;
+const CUB_FLAT = 3, CUB_BRISTLING = 4, CUB_LOOKING = 5, CUB_PUSHING = 6, CUB_SPRINGING = 7, CUB_VAULT = 8;
+
+/** The cel of the cub `crouch` of the way down to flat (0 standing), trembling or not, at `time`. */
+export function cubCrouchCel(crouch: number, shiver: boolean, time: number): number {
+  if (crouch < .15) return 0;
+  if (crouch < .45) return 1;
+  if (crouch < .8) return 2;
+  // A shiver is the flat drawing and its bristling twin, swapped a few times a second.
+  return shiver && Math.floor(time * 7) % 2 === 1 ? CUB_BRISTLING : CUB_FLAT;
+}
+
+/** The cel of a cub getting up from `crouch` into its run (1 flat, 0 up and away). */
+export function cubRisingCel(crouch: number): number {
+  return crouch > .7 ? CUB_LOOKING : crouch > .35 ? CUB_PUSHING : CUB_SPRINGING;
+}
+
+/** The cel of a vault at `lift` (out of the 100 of its top), going up or coming down; undefined near the ground,
+ * where the run carries it. */
+export function cubVaultCel(lift: number, rising: boolean): number | undefined {
+  if (lift <= 10) return undefined;
+  if (lift > 90) return CUB_VAULT + 2;
+  return rising ? CUB_VAULT + (lift < 45 ? 0 : 1) : CUB_VAULT + 3;
+}
+
+// Whether the cub is going up: the lift handed to it is all the yard knows of a vault, so it is compared with the last.
+let lastLift = { time: -1, lift: 0, rising: true };
+function climbing(time: number, lift: number): boolean {
+  if (time !== lastLift.time) lastLift = { time, lift, rising: time < lastLift.time ? true : lift > lastLift.lift || (lift === lastLift.lift && lastLift.rising) };
+  return lastLift.rising;
+}
+
+/** The pale tail tip and the bent rear hocks distinguish the pup from either adult. `pose` is a cel of CUB_MOVES
+ * the caller has chosen (a crouch, getting up); without it a standing cub stands on the first. */
+export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, time: number, running: boolean, lift = 0, pose?: number) {
   const stride = Math.sin(time * (running ? 13 : 5));
   const airborne=Math.min(1,lift/65);
   lightPool(ctx,x,339,32-16*airborne,6-2*airborne,'#11161cbb');
+  const moves = !calmMotion() ? sprite(CUB_MOVES.sheet)?.img : undefined;
+  const vault = moves && running ? cubVaultCel(lift, climbing(time, lift)) : undefined;
+  const still = moves && !running ? pose ?? 0 : undefined;
+  if (moves && (vault !== undefined || still !== undefined || pose !== undefined)) {
+    // The vault's drawings carry the reach and the tuck: the lift is the whole of its rise.
+    return cel(ctx, x, 338 - (vault !== undefined ? lift : 0), 1, facing, CUB_MOVES, moves, vault ?? pose ?? still ?? 0);
+  }
   const run = running && !calmMotion() && lift <= 32 ? sprite('epic_cub_run')?.img : undefined;
   if (run) {
     const { frames, columns, width, height, ground, scale, boundsPerSecond } = CUB_RUN;
@@ -163,20 +280,4 @@ export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, ti
   ctx.fillStyle='#d2d1b9';ctx.fill(new Path2D('M4 -4 L14 -4 19 -1 25 -2 21 3 11 6 5 11 5 5 -2 7 Z'));
   ctx.fillStyle='#152326';ctx.fillRect(10,-8,3,2);ctx.fillRect(24,-4,3,3);
   ctx.restore();ctx.restore();
-}
-
-/** On the last watch the already rescued cub crosses the near side of this same gate. */
-export function homewardPack(ctx: CanvasRenderingContext2D, seconds: number, still: boolean) {
-  const approach = still ? Number(seconds >= 1.45) : smoothstep(.28, 2.6, seconds);
-  const adultX = 166, feet = 368;
-  lightPool(ctx, adultX - 22, feet - 6, 104, 23, '#d4bc824e');
-  lightPool(ctx, adultX, feet, 69, 10, '#081214b0');
-  wolf(ctx, adultX, feet, 1.52, 1, still ? 0 : seconds, approach > .78 ? 1 : 0);
-  const pupX = 338 - 92 * approach;
-  const running = !still && approach > 0 && approach < .99;
-  ctx.save();
-  ctx.translate(pupX, feet + 10 - 4 * approach);
-  ctx.scale(.87, .87); ctx.translate(0, -338);
-  cub(ctx, 0, -1, still ? 0 : seconds, running);
-  ctx.restore();
 }

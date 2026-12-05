@@ -2,6 +2,7 @@ import { sprite } from '../engine/assets';
 import { clamp01, smoothstep } from './noise';
 import { project, type Point, type View } from './projection';
 import { SHADOW_REACH } from './shadows';
+import hareMoves from './dawn-hare.json';
 
 /** The last CCTV shot of an ordinary night, before the morning report. */
 export const SUNRISE_SECONDS = 4.8;
@@ -12,8 +13,28 @@ export const sunlight = (age: number | undefined): number => smoothstep(0, SUNRI
 
 const row = { hare: 0, swallow: 1, butterfly: 2, daisies: 3 } as const;
 
-/** Cel registration is at the feet, except for the swallows, which pivot about the breast. */
+// The hare's painted cels (tools/animal-cels.py dawn_wildlife): the four older paintings keep their numbers (crouched,
+// sitting up, gathered, stretched out), the bound and the sitting up painted between them come after.
+const { bound: BOUND, rise: RISE } = hareMoves.sequences;
+const SITTING_UP = RISE[1]!, GATHERING = RISE[4]!;
+// Where the painted atlas is missing, each new cel falls back on the older painting nearest to it.
+const OLDER_HARE: Record<number, number> = { [BOUND[1]!]: 3, [BOUND[3]!]: 3, [BOUND[4]!]: 2, [SITTING_UP]: 0, [GATHERING]: 2 };
+
+/** Cel registration is at the feet, except for the swallows, which pivot about the breast. A hare pose may be any cel
+ * of the painted hare atlas (see gateHare). */
 export function dawnCel(ctx: CanvasRenderingContext2D, subject: keyof typeof row, pose: number, x: number, y: number, width: number, mirror = false): void {
+  const painted = subject === 'hare' ? sprite(hareMoves.sprite) : undefined;
+  if (painted) {
+    const { columns, cellW, cellH, footX, footY, olderCelW } = hareMoves;
+    const k = width / olderCelW;
+    ctx.save();
+    ctx.translate(x, y);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.drawImage(painted.img, pose % columns * cellW, Math.floor(pose / columns) * cellH, cellW, cellH, -footX * k, -footY * k, cellW * k, cellH * k);
+    ctx.restore();
+    return;
+  }
+  if (subject === 'hare') pose = OLDER_HARE[pose] ?? pose;
   const art = sprite('dawn_wildlife');
   if (!art) return;
   const w = art.w / 4, h = art.h / 4, height = width * h / w;
@@ -46,7 +67,16 @@ export function projectSwallow(view: View, bird: Point & { height: number }) {
   };
 }
 
-/** Two short hops out of the gate, a long listen, then three bounds into the verge. */
+/** Painted moments in order: each cel is shown from its time until the next one's. */
+const steps = (frames: readonly (readonly [number, number])[], t: number): number =>
+  frames.reduce((shown, [at, frame]) => t >= at ? frame : shown, frames[0]![1]);
+// One bound over the phase of its arc: gathered, the push-off, stretched out over the top, the forelegs reaching down,
+// the forefeet landing as the arc comes back to the ground.
+const BOUNDING = [[0, BOUND[0]!], [.06, BOUND[1]!], [.17, BOUND[2]!], [.64, BOUND[3]!], [.89, BOUND[4]!]] as const;
+// On the spot: down out of the last hop, crouched, sitting up to listen, down again, gathering to bound away.
+const LISTENING = [[0, GATHERING], [2.05, 0], [2.35, SITTING_UP], [2.45, 1], [4.06, SITTING_UP], [4.16, 0], [4.25, GATHERING]] as const;
+
+/** Two short hops out of the gate, a long listen, then three bounds into the verge. `pose` is a cel for dawnCel. */
 export function gateHare(time: number, still: boolean) {
   if (still) return { x: 178, y: 339, lift: 0, pose: 1, cover: 1 };
   if (time < .58 || time > 7.5) return null;
@@ -55,7 +85,7 @@ export function gateHare(time: number, still: boolean) {
   const phase = stride - Math.floor(stride);
   const moving = entry < 1 || exit > 0;
   const lift = moving ? Math.sin(Math.PI * phase) * (entry < 1 ? 5.2 : 10.5) : 0;
-  const pose = moving ? phase < .18 || phase > .84 ? 2 : 3 : time < 2.35 || time > 4.06 ? 0 : 1;
+  const pose = moving ? steps(BOUNDING, phase) : steps(LISTENING, time);
   return { x: 124 + 54 * entry + 141 * exit, y: 332 + 7 * entry - 13 * exit, lift, pose,
     cover: smoothstep(0, .27, entry) * (1 - smoothstep(.82, 1, exit)) };
 }

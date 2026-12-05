@@ -5,6 +5,7 @@
 .stove-return canvas.epic-key { position:absolute; height:24%; width:auto; object-fit:contain; transform:translate(-50%,-10%) rotate(var(--tilt)); transform-origin:50% 10%; filter:drop-shadow(2px 3px 2px #141109); }
 .stove-return canvas.stove-hand { --hand-pivot:9%; position:absolute; height:145%; width:auto; max-width:none; transform:translateX(calc(0% - var(--hand-pivot))) rotate(var(--hand-angle)); transform-origin:var(--hand-pivot) 0; object-fit:contain; filter:brightness(.83) saturate(.81) drop-shadow(4px 5px 2px #100f12a6); }
 .stove-return canvas.stove-hand-open { --hand-pivot:34%; }
+.stove-return canvas.stove-catch { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; filter:brightness(.83) saturate(.81) drop-shadow(4px 5px 2px #100f12a6); }
 .stove-return .stove-gauge { position:absolute; bottom:6%; left:9%; right:9%; height:15px; border-radius:2px; background:#151b1aeb; box-shadow:0 1px 0 #9c8c6d80; }
 .stove-gauge .epic-slot { position:absolute; inset:3px auto 2px 50%; transform:translateX(-50%); border:solid #c9ad7b; border-width:0 2px; background:#a88c553e; }
 .stove-gauge .epic-slot[data-aligned=true] { background:#edc97f88; border-color:#fff1c6; }

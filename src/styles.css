@@ -6243,9 +6243,13 @@ button:disabled {
 }
 .vachette-cow {
   position: absolute;
-  left: var(--vachette-position);
+  /* Her painted cels follow the marker on foot (src/render/vachette-cow.ts); the older picture rides on it. */
+  left: var(--vachette-cow, var(--vachette-position));
   bottom: 30px;
+  /* COW_WIDTH in src/render/vachette-cow.ts; a cel is 450 by 300, as the older picture. */
   width: 23%;
+  aspect-ratio: 3 / 2;
+  background-repeat: no-repeat;
   transform: translateX(-50%);
   filter: drop-shadow(1px 3px 3px #1d150eaa);
   pointer-events: none;

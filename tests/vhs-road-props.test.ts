@@ -17,9 +17,9 @@ function canvas() {
 describe('the road props of the NUIT IV tape', () => {
   beforeEach(() => loaded.clear());
 
-  it('draws the old postman from the road contact, one cel per quarter of a pedal turn', () => {
+  it('draws the old postman from the road contact, one cel per eighth of a pedal turn', () => {
     VHS_CYCLIST_CELS.forEach(key => load(key, 233, 256));
-    for (const [phase, cel] of [[0, 0], [.26, 1], [.5, 2], [.99, 3], [1.26, 1]] as const) {
+    for (const [phase, cel] of [[0, 0], [.13, 1], [.26, 2], [.5, 4], [.63, 5], [.99, 7], [1.26, 2]] as const) {
       const { ctx, calls } = canvas();
       expect(drawVhsRoadProp(ctx, 'mail', 400, 300, 128, phase)).toBe(true);
       const [img, left, top, width, height] = calls[0] as [{ key: string }, number, number, number, number];
@@ -30,6 +30,13 @@ describe('the road props of the NUIT IV tape', () => {
       expect(left + width / 2).toBeCloseTo(400);
       expect(width / height).toBeCloseTo(233 / 256);
     }
+  });
+
+  it('keeps the painted quarter on screen when an in-between is missing', () => {
+    VHS_CYCLIST_CELS.filter((_, i) => i % 2 === 0).forEach(key => load(key, 233, 256));
+    const { ctx, calls } = canvas();
+    expect(drawVhsRoadProp(ctx, 'mail', 400, 300, 128, .4)).toBe(true);
+    expect((calls[0]![0] as { key: string }).key).toBe('epic_vhs_postman_1');
   });
 
   it('leaves the lane empty rather than let anyone else ride in his place', () => {
@@ -50,7 +57,7 @@ describe('the road props of the NUIT IV tape', () => {
     expect(drawVhsRoadProp(ctx, 'cart', 400, 300, 100, 0)).toBe(false);
   });
 
-  it('ships four cels of one size, so the bicycle does not jump between them', async () => {
+  it('ships eight cels of one size, so the bicycle does not jump between them', async () => {
     const cels = VHS_CYCLIST_CELS.map(key => (manifest as Record<string, { file: string; w: number; h: number } | undefined>)[key]);
     for (const cel of cels) {
       expect(cel).toBeDefined();
