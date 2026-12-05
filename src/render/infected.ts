@@ -7,7 +7,8 @@ import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAg
 import type { EnemyTypeId, SectorId } from '../core/types';
 import { sprite, type Sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
-import { mobCycle, mobGaitAssetKey } from './mob-cycles';
+import { mobCycle, mobGaitAssetKey, mobStrikeAssetKey } from './mob-cycles';
+import { fallCel, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
 import mobGaits from './mob-gaits.json';
 import { drawHoist, drawMobGesture, type MobGesture } from './mob-signatures';
 import type { EntrancePerformance } from './neighbor-entrance';
@@ -146,13 +147,15 @@ function figureFor(art: CharacterArt, front: boolean, pose: Pose): Figure | null
 const mowerCels: Figure[] = [];
 const gaitCels = new Map<string, Figure>();
 
-function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase: number): Figure | undefined {
-  const { frames, columns, cellWidth: sw, cellHeight: sh, inkHeight, groundInset } = mobGaits;
-  const index = (front ? 0 : frames) + Math.floor(phase * frames);
-  const key = `${type}:${index}`;
+function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase: number, blow = false): Figure | undefined {
+  const { frames, columns, cellHeight: sh, inkHeight, groundInset } = mobGaits;
+  // A blow is painted in wider cels than a gait, around the same ground point.
+  const sw = blow ? mobGaits.strikeCellWidth : mobGaits.cellWidth;
+  const index = (front ? 0 : frames) + Math.min(frames - 1, Math.floor(phase * frames));
+  const key = `${type}:${blow ? 'blow' : 'gait'}:${index}`;
   const cached = gaitCels.get(key);
   if (cached) return cached;
-  const atlas = sprite(mobGaitAssetKey(type));
+  const atlas = sprite(blow ? mobStrikeAssetKey(type) : mobGaitAssetKey(type));
   const rows = Math.ceil(2 * frames / columns);
   if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * rows) return;
   const figure = {
@@ -282,7 +285,11 @@ interface Movement {
   flash: number;
   step: number;
   gait?: number;
+  /** Phase of the painted blow against a board, for those who have one: it stands in for the pose. */
+  blow?: number;
   palmPress?: number;
+  /** Cel of the painted fall a struck figure reels through (src/render/mob-falls.ts): it stands in for the `hit` pose. */
+  recoil?: number;
   /** Moving portion of a signature gesture, independent of camera angle. */
   signature?: MobGesture;
 }
@@ -441,6 +448,10 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.forward = -(art.animal ? 0.07 : 0.035) * recoil;
       m.lean = (art.animal ? -0.025 : 0.10) * recoil;
       m.squash = 1 - (art.animal ? 0.20 : 0.24) * recoil;
+    } else if (!reduced && !e.def.boss) {
+      // A boss's fall sets his machine or his parcel going from its first keys: a blow he stands up from keeps the older recoil.
+      const cel = recoilFrame(e.type, t);
+      if (cel !== undefined) m.recoil = cel;
     }
   } else if (e.nettedFor > 0 || e.stunnedFor > 0 || (e.action === 'idle' && e.crawlDepth > 0)) {
     const low = Math.max(e.crawlDepth, e.hitCrawlDepth ?? 0);
@@ -487,6 +498,14 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.lean = 0;
       m.squash = 1;
       if (!reduced && m.pose === 'grip') m.palmPress = press;
+    }
+    if (!reduced && mobCycle(e.type)?.strike) {
+      // The wind-up, the slam, the weight leaned in and the hands coming off are painted, on planted feet, as is
+      // the lunge of an animal on its hind legs: the body is only carried to the board, as the gripping pose was.
+      m.blow = t;
+      if (!art.animal) m.forward = .11 * reach;
+      m.lean = 0;
+      m.squash = 1;
     }
     if (enhanced && e.type === 'mail' && t < 0.78) {
       const secondKnock = e.boss?.knocks === 0;
@@ -823,12 +842,14 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     }
   }
   const moveCel = movement.gait === undefined ? undefined : gaitFigure(enemy.type, art, front, movement.gait);
-  const f = gait ?? moveCel ?? figureFor(art, front, movement.pose);
+  const blowCel = movement.blow === undefined ? undefined : gaitFigure(enemy.type, art, front, movement.blow, true);
+  const hitCel = movement.recoil === undefined ? undefined : fallFigure(enemy.type, front, movement.recoil);
+  const f = gait ?? moveCel ?? blowCel ?? hitCel ?? figureFor(art, front, movement.pose);
   const crouching = CRAWL_CLIPS.includes(movement.pose as CrawlClip);
   const low = enemy.hitFlash > 0 || enemy.nettedFor > 0 || enemy.stunnedFor > 0
     ? Math.max(enemy.crawlDepth, enemy.hitCrawlDepth ?? 0) : enemy.crawlDepth;
   const posture = crouching ? crawlHeight(art, front, low) : 1;
-  if (f && !moveCel && !reduced && movement.step < 1 && movement.pose === 'p' && !art.wheels) {
+  if (f && !moveCel && !blowCel && !reduced && movement.step < 1 && movement.pose === 'p' && !art.wheels) {
     // With legs tucked, the bottom of the cel is the lifted foot. Keep the chest
     // near the stride's shoulder line while a grounded walker retains a little dip.
     const flight = art.animal || enemy.type === 'runner' || enemy.type === 'mail';
@@ -846,7 +867,8 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
     ctx.fill();
   }
   ctx.save();
-  const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h;
+  // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
+  const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel ? 3 * z : 0);
   ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
   ctx.rotate(forwardX * movement.lean);
   ctx.scale(flip ? -1 : 1, posture * movement.squash);
@@ -905,6 +927,46 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
   }
 }
 
+// A painted fall (src/render/mob-falls.ts) goes down through its own drawings, so nothing tilts or squashes it:
+// the body is only carried, as the older poses were, by the same slide, and moved onto its resting point by the
+// share of the way each cel was baked for. Its last cel is the resting painting, drawn where drawFallen then draws it.
+const fallCels = new Map<string, Figure>();
+function fallFigure(type: EnemyTypeId, front: boolean, frame: number): Figure | undefined {
+  const key = `${type}:${front ? 'front' : 'back'}:${frame}`;
+  const known = fallCels.get(key);
+  if (known) return known;
+  const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
+  const atlas = sprite(mobFallAssetKey(type));
+  if (!atlas || atlas.img.naturalWidth !== frames * sw || atlas.img.naturalHeight !== 2 * sh) return;
+  const cel = { source: atlas, sx: frame * sw, sy: front ? 0 : sh, sw, sh, width: 2, height: 2 * sh / sw, reverse: false };
+  fallCels.set(key, cel);
+  return cel;
+}
+
+function paintedFall(type: EnemyTypeId, front: boolean, age: number): { cel: Figure; prone: number } | undefined {
+  const at = fallCel(type, front, age);
+  const cel = at && fallFigure(type, front, at.frame);
+  return cel && { cel, prone: at.prone };
+}
+
+function drawPaintedFall(ctx: CanvasRenderingContext2D, view: View, frame: Moment, body: Fallen, painted: { cel: Figure; prone: number },
+  { x, h, collapse, opacity, distance }: { x: number; h: number; collapse: number; opacity: number; distance: number }): void {
+  const art = ART[body.type];
+  const { front, flip, forwardY } = facing(view, body.fx, body.fy);
+  const { cel, prone } = painted;
+  const y = project(view, body.x, body.y).y + view.zoom * 3 * (1 - prone) - forwardY * distance;
+  contactShadow(ctx, x, y - h * collapse * (1 - prone) * 0.075, h * (0.22 + 0.15 * collapse), h * (0.075 + 0.03 * collapse), 0.51 * opacity);
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.translate(x, y);
+  ctx.scale(flip ? -1 : 1, 1);
+  const [cx, cy] = RESTING_CENTRES[art.row]![front ? 0 : 1];
+  const pixel = 2 * h / mobFallLayout.cellWidth;
+  ctx.translate((112 - cx) * pixel * prone, (144 - cy) * pixel * prone);
+  drawFigure(ctx, cel, h, 'fallen', frame.night, 0, front, undefined, 0, 0, smoothstep(0, .32, (body.nettedFor ?? 0) - body.age));
+  ctx.restore();
+}
+
 // Each cel has its own silhouette: recoil, knees buckling, then a fully prone resting pose.
 // Changes of drawing coincide with the fastest movement, followed by a long still hold.
 export function drawFallen(ctx: CanvasRenderingContext2D, view: View, frame: Moment, body: Fallen): void {
@@ -933,6 +995,11 @@ export function drawFallen(ctx: CanvasRenderingContext2D, view: View, frame: Mom
   const slide = low ? 0.075 : enhanced && art.wheels ? 0.18 : enhanced && art.animal ? 0.16 : 0.115;
   const distance = h * collapse * (reduced ? 0.03 : slide);
   const x = p.x - forwardX * distance;
+  const painted = low || reduced ? undefined : paintedFall(body.type, front, age);
+  if (painted) {
+    drawPaintedFall(ctx, view, frame, body, painted, { x, h, collapse, opacity, distance });
+    return;
+  }
   // A crawler is already grounded between its limbs when the resting painting arrives.
   const prone = sprite('defense_mob_poses') ? low && pose === 'dead' ? 1 : smoothstep(recoilEnd, rollEnd + .17, age) : 0;
   const support = cel.crawlMount ? smoothstep(0, 1, under) : 0;

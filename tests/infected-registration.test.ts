@@ -9,6 +9,8 @@ import { SECTOR_IDS, type EnemyTypeId } from '../src/core/types';
 import { DOOR_OUTWARD, doorStance } from '../src/house-layout';
 import { drawEnemy, drawFallen, shoulderAt } from '../src/render/infected';
 import { mobCycle, mobGaitSheets } from '../src/render/mob-cycles';
+import mobGaits from '../src/render/mob-gaits.json';
+import mobFalls from '../src/render/mob-falls.json';
 import mowerGait from '../src/render/mower-gait.json';
 import { project, unproject, type Rot, type View } from '../src/render/projection';
 
@@ -70,9 +72,18 @@ function capture() {
 }
 
 describe('infected registration on the yard', () => {
-  it.each(['shambler', 'runner', 'brute'] as const)('keeps the hands planted while the %s leans into a rail', type => {
+  it.each(['shambler', 'runner', 'brute'] as const)('keeps the feet and the hands planted while the %s leans into a rail', async type => {
     const e = actor(type);
     Object.assign(e, { action: 'attack', gripTarget: 3 });
+    const { data, info } = await sharp(`public/assets/sprites/mob_strike_${type}.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // The furthest painted column of the upper body on the side the figure faces: its hands, once they are out.
+    const reach = (cel: { left: number; top: number; sw: number; sh: number }, front: boolean) => {
+      let far = front ? cel.sw : 0;
+      for (let y = 30; y < 100; y++) for (let x = 0; x < cel.sw; x++) {
+        if (data[((cel.top + y) * info.width + cel.left + x) * 4 + 3]! > 127) far = front ? Math.min(far, x) : Math.max(far, x);
+      }
+      return far;
+    };
     for (const rot of views) {
       const draw = (seconds: number) => {
         e.actionSeconds = seconds;
@@ -80,15 +91,24 @@ describe('infected registration on the yard', () => {
         drawEnemy(sample.ctx, camera(rot), frame, e);
         return sample.blits;
       };
-      const contact = draw(.31)[0]!;
-      const [hands, torso] = draw(.49);
-      expect(hands!.key).toBe('defense_mob_poses');
-      const wrist = [hands!.left + (rot ? 163 : 75), hands!.top + (rot ? 55 : 78)] as const;
-      expect(hands!.pixel(...wrist)).toEqual(contact.pixel(...wrist));
-      const head = [hands!.left + (rot ? 135 : 110), hands!.top + 40] as const;
-      const initial = hands!.pixel(...head), leaned = torso!.pixel(...head);
-      expect(Math.hypot(initial.x - leaned.x, initial.y - leaned.y)).toBeGreaterThan(1);
+      const [contact, ...rest] = draw(.31), [press] = draw(.49);
+      expect(rest).toEqual([]);
+      expect([contact!.key, press!.key]).toEqual([`mob_strike_${type}`, `mob_strike_${type}`]);
+      // Two different paintings of the same bank, standing on the same spot of the screen.
+      expect(press!.left).not.toBe(contact!.left);
+      expect(press!.top < 2 * mobGaits.cellHeight).toBe(contact!.top < 2 * mobGaits.cellHeight);
+      const sole = (cel: typeof contact) => cel!.pixel(cel!.left + cel!.sw / 2, cel!.top + cel!.sh);
+      expect(sole(press)).toEqual(sole(contact));
+      const front = contact!.top < 2 * mobGaits.cellHeight;
+      expect(Math.abs(reach(press!, front) - reach(contact!, front))).toBeLessThan(8);
     }
+    // With motion reduced, the older pose holds the board.
+    motion.reduced = true;
+    try {
+      const sample = capture();
+      drawEnemy(sample.ctx, camera(0), frame, e);
+      expect(sample.blits[0]!.key).toBe('defense_mob_poses');
+    } finally { motion.reduced = false; }
   });
 
   it.each(SECTOR_IDS)('knocks toward the painted %s door and walks away from its sill', sector => {
@@ -166,6 +186,7 @@ describe('infected registration on the yard', () => {
     const e = actor(type), mower = type === 'mower', key = mower ? 'boss_mower_gait' : 'mob_gait_' + type;
     const { data, info } = await sharp('public/assets/sprites/' + key + '.webp').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const used = new Set<number>();
+    let lowest = 0;
     for (const action of (mower ? ['walk', 'charge'] as const : ['walk'] as const)) {
       e.action = action;
       const stride = mower ? action === 'charge' ? mowerGait.chargeStride : mowerGait.walkStride : mobCycle(type)!.stride;
@@ -194,7 +215,9 @@ describe('infected registration on the yard', () => {
             if (painted >= 3) break;
             foot--;
           }
-          expect(foot / sh).toBeGreaterThan(mower ? .8 : .94);
+          // A sprint is painted off the ground in its flight; every other cel has a boot or a paw down.
+          expect(foot / sh).toBeGreaterThan(mower || mobCycle(type)?.airborne ? .8 : .94);
+          lowest = Math.max(lowest, foot / sh);
           expect(foot).toBeLessThan(sh - 1);
           used.add(index);
           return index;
@@ -203,6 +226,7 @@ describe('infected registration on the yard', () => {
       }
     }
     expect(used.size).toBe(mower ? 64 : 32);
+    if (!mower) expect(lowest).toBeGreaterThan(.94);
   });
 
   it('places both mower boots on their authored tracks in walk, charge and reduced motion', async () => {
@@ -273,7 +297,9 @@ describe('infected registration on the yard', () => {
         const [, x, y] = shadow.mock.lastCall!;
         aligned(x, y - v.zoom, recoil ? -1 : 1);
         const cel = blits[0]!;
-        const boot = cel.pixel(cel.left + cel.sw / 2, cel.top + cel.sh);
+        // A painted blow keeps its ground line above the foot of its atlas cell, as a gait cel does.
+        const inset = cel.key.startsWith('mob_strike_') ? mobGaits.groundInset : 0;
+        const boot = cel.pixel(cel.left + cel.sw / 2, cel.top + cel.sh - inset);
         expect(boot.x).toBeCloseTo(x, 6);
         expect(boot.y).toBeCloseTo(y + 2 * v.zoom, 6);
       }
@@ -333,6 +359,141 @@ describe('infected registration on the yard', () => {
       }
       const centre = cel.pixel(mx / weight, my / weight), [, x, y] = shadow.mock.lastCall!;
       expect(Math.hypot(centre.x - x, centre.y - y) / v.zoom).toBeLessThan(1);
+    }
+  });
+
+  it.each(Object.keys(mobFalls.types) as EnemyTypeId[])('%s goes down through its painted fall onto its resting painting', async type => {
+    const key = 'mob_fall_' + type, { cellWidth: sw, cellHeight: sh, frames } = mobFalls;
+    const { seconds } = (mobFalls.types as Record<string, { seconds: number }>)[type]!;
+    const fall = await sharp(`public/assets/sprites/${key}.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const poses = await sharp('public/assets/sprites/defense_mob_poses.webp').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const alpha = (image: typeof fall, x: number, y: number) => image.data[(y * image.info.width + x) * 4 + 3]!;
+    const draw = (rot: Rot, fy: number, age: number) => {
+      const { ctx, blits } = capture();
+      drawFallen(ctx, camera(rot), frame, { id: 5, type, x: 9, y: 11, fx: 0, fy, age });
+      expect(blits).toHaveLength(1);
+      const [, x, y] = shadow.mock.lastCall!;
+      return { cel: blits[0]!, x, y };
+    };
+    // Without its atlas, and with motion reduced, the older poses fall as they did.
+    const atlas = assets.get(key)!;
+    assets.delete(key);
+    try { expect(draw(0, 1, seconds / 2).cel.key).toBe('defense_mob_poses'); } finally { assets.set(key, atlas); }
+    motion.reduced = true;
+    try { expect(draw(0, 1, seconds / 2).cel.key).toBe('defense_mob_poses'); } finally { motion.reduced = false; }
+
+    for (const rot of views) for (const fy of [1, -1]) {
+      const front = (fy > 0) === (rot === 0), v = camera(rot), row = front ? 0 : sh;
+      // The first cel is the older recoil and the last the older resting painting, to the compression of the atlas.
+      const unlike = (index: number, clip: number) => {
+        let sum = 0;
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+          sum += Math.abs(alpha(fall, index * sw + x, row + y) - alpha(poses, (clip * 2 + (front ? 0 : 1)) * 224 + x, types.indexOf(type) * 144 + y));
+        }
+        return sum / (sw * sh);
+      };
+      expect(unlike(0, 3)).toBeLessThan(1);
+      expect(unlike(frames - 1, 5)).toBeLessThan(1);
+      // Where the painted keys meet the older paintings, nothing may pop: little of one cel's ink may lie farther than
+      // six pixels from any solid pixel of the cel beside it (a machine that jumps elsewhere, or a body redrawn larger).
+      const stray = (from: number, to: number) => {
+        const near = new Uint8Array(sw * sh);
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+          if (alpha(fall, from * sw + x, row + y) <= 64) continue;
+          for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+            const nx = x + dx, ny = y + dy;
+            if (dx * dx + dy * dy <= 36 && nx >= 0 && ny >= 0 && nx < sw && ny < sh) near[ny * sw + nx] = 1;
+          }
+        }
+        let away = 0, ink = 0;
+        for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+          const a = alpha(fall, to * sw + x, row + y);
+          ink += a;
+          if (!near[y * sw + x]) away += a;
+        }
+        return away / ink;
+      };
+      // The ending is held tighter than the start: the last keys are painted into the very resting painting.
+      for (const [at, bound] of [[0, 0.12], [frames - 3, 0.08], [frames - 2, 0.08]] as const) {
+        expect(Math.max(stray(at, at + 1), stray(at + 1, at)), `cels ${at} and ${at + 1}`).toBeLessThan(bound);
+      }
+      const shown = new Set<number>();
+      let previous = 0;
+      for (let age = 0; age < seconds; age += seconds / 64) {
+        const { cel } = draw(rot, fy, age);
+        expect([cel.key, cel.top]).toEqual([key, row]);
+        const index = cel.left / sw;
+        expect(index).toBeGreaterThanOrEqual(previous);
+        previous = index;
+        shown.add(index);
+        // Every drawing of the fall stands or lies on the ground row of its cell.
+        let foot = sh - 1;
+        const painted = (y: number) => Array.from({ length: sw }, (_, x) => alpha(fall, cel.left + x, row + y) >= 160).filter(Boolean).length;
+        while (foot > 0 && painted(foot) < 3) foot--;
+        expect(foot).toBeGreaterThan(sh - 6);
+      }
+      expect(shown.size).toBe(frames);
+      // The blow finds the body standing where it stood, its boots on the anchor of the older poses.
+      const start = draw(rot, fy, 0), p = project(v, 9, 11), sole = start.cel.pixel(start.cel.left + sw / 2, row + sh);
+      expect(start.cel.left).toBe(0);
+      expect(sole.x).toBeCloseTo(p.x, 6);
+      expect(sole.y).toBeCloseTo(p.y + 3 * v.zoom, 6);
+      // The last cel hands over to the resting painting on the same pixels, its centre on the shadow.
+      const end = draw(rot, fy, seconds - 1e-6), rest = draw(rot, fy, seconds);
+      expect([end.cel.left, rest.cel.key]).toEqual([(frames - 1) * sw, 'defense_mob_poses']);
+      for (const [x, y] of [[0, 0], [sw, sh]] as const) {
+        const a = end.cel.pixel(end.cel.left + x, end.cel.top + y), b = rest.cel.pixel(rest.cel.left + x, rest.cel.top + y);
+        expect(a.x).toBeCloseTo(b.x, 6);
+        expect(a.y).toBeCloseTo(b.y, 6);
+      }
+      expect(end.x).toBeCloseTo(rest.x, 6);
+      expect(end.y).toBeCloseTo(rest.y, 6);
+      let mx = 0, my = 0, weight = 0;
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        const ink = alpha(fall, end.cel.left + x, row + y);
+        if (ink < 128) continue;
+        weight += ink; mx += ink * (end.cel.left + x); my += ink * (row + y);
+      }
+      const centre = end.cel.pixel(mx / weight, my / weight);
+      expect(Math.hypot(centre.x - end.x, centre.y - end.y) / v.zoom).toBeLessThan(1);
+    }
+  });
+
+  it.each((Object.keys(mobFalls.types) as EnemyTypeId[]).filter(type => !ENEMIES[type].boss))('%s reels through the head of its painted fall when a blow does not kill it', type => {
+    const e = actor(type), key = 'mob_fall_' + type, { cellWidth: sw, cellHeight: sh } = mobFalls;
+    const reel = (rot: Rot, seconds: number) => {
+      e.hitFlash = seconds;
+      const { ctx, blits } = capture();
+      drawEnemy(ctx, camera(rot), frame, e);
+      const [, x, y] = shadow.mock.lastCall!;
+      return { cel: blits[0]!, x, y };
+    };
+    for (const rot of views) for (const [fx, fy] of [[0, 1], [0, -1]] as const) {
+      Object.assign(e, { fx, fy });
+      const front = (fy > 0) === (rot === 0), cels = new Set<number>();
+      for (let i = 0; i < 24; i++) {
+        const { cel, x, y } = reel(rot, HIT_REACTION_SECONDS * (1 - (i + .5) / 24));
+        expect([cel.key, cel.top]).toEqual([key, front ? 0 : sh]);
+        cels.add(cel.left / sw);
+        // The boots stay where the older recoil had them: on the ground point the shadow is cast from.
+        const sole = cel.pixel(cel.left + sw / 2, cel.top + sh);
+        expect(sole.x).toBeCloseTo(x, 6);
+        expect(sole.y).toBeCloseTo(y + 2 * camera(rot).zoom, 6);
+      }
+      expect([...cels]).toEqual([0, 1, 2]);
+    }
+    motion.reduced = true;
+    try { expect(reel(0, HIT_REACTION_SECONDS / 2).cel.key).toBe('defense_mob_poses'); } finally { motion.reduced = false; }
+  });
+
+  it.each((Object.keys(mobFalls.types) as EnemyTypeId[]).filter(type => ENEMIES[type].boss))('%s keeps the older recoil when a blow does not kill him', type => {
+    // His painted fall sets his machine or his parcel going from its first keys.
+    const e = actor(type);
+    e.hitFlash = HIT_REACTION_SECONDS / 3;
+    for (const rot of views) {
+      const { ctx, blits } = capture();
+      drawEnemy(ctx, camera(rot), frame, e);
+      expect(blits[0]!.key).toBe('defense_mob_poses');
     }
   });
 });

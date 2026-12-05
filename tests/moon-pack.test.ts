@@ -7,6 +7,8 @@ import { markEpic, MOON_NIGHT, packTrail } from '../src/core/epics';
 import { newGame, startNextDay } from '../src/core/game';
 import { build, placementProblem } from '../src/core/yard';
 import { zombieClothContacts } from '../src/render/moon-laundry';
+import { WOLF_RUN, WOLF_WALK, wolfCel, wolfMoves, wolfStride } from '../src/render/moon-pack';
+import { ownGround } from '../src/render/moon-hollow';
 import { NightSim } from '../src/core/night';
 import { serialize, deserialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
@@ -332,5 +334,60 @@ describe('the tracks at the refuge', () => {
       'epic.moonResolvedNight': MOON_NIGHT, 'epic.moonPact': 1, 'epic.cub': 1,
     } };
     expect(deserialize(serialize(checkpoint))).toMatchObject({ phase: 'day', flags: checkpoint.flags });
+  });
+});
+
+describe('the prowl and the run of the grown wolves', () => {
+  const [listing] = Object.values(import.meta.glob<Record<string, { file: string; w: number; h: number }>>('../public/assets/manifest.json', { eager: true, import: 'default' }));
+  const shipped = Object.keys(import.meta.glob('../public/assets/sprites/*.webp'));
+  const both = { walk: true, run: true };
+  it.each([WOLF_RUN, WOLF_WALK])('ships the $sheet sheet laid out as the game cuts it', cycle => {
+    const entry = listing?.[cycle.sheet];
+    if (!entry) throw new Error(`no ${cycle.sheet} in the manifest`);
+    expect(entry.file).toBe(`sprites/${cycle.sheet}.webp`);
+    expect(entry.w).toBe(cycle.columns * cycle.width);
+    expect(entry.h).toBe(cycle.frames / cycle.columns * cycle.height);
+    expect(shipped).toContain(`../public/assets/${entry.file}`);
+    expect(cycle.ground).toBeLessThan(cycle.height);
+  });
+  it('steps through all sixteen cels once per stride, in order, whichever way it is counted from', () => {
+    const cels = Array.from({ length: 64 }, (_, i) => wolfCel(i / 64));
+    expect(new Set(cels).size).toBe(WOLF_RUN.frames);
+    for (let i = 1; i < cels.length; i++) expect(cels[i]! - cels[i - 1]!).toBeGreaterThanOrEqual(0);
+    expect(wolfCel(3.25)).toBe(wolfCel(.25));
+    expect(wolfCel(-.25)).toBe(wolfCel(.75));
+    expect(wolfCel(1 - 1e-9)).toBe(WOLF_RUN.frames - 1);
+  });
+  it('prowls a slow move and runs a fast one, a stride per stride of ground', () => {
+    const slow = wolfStride(s => s * 100, 2, both), fast = wolfStride(s => s * 400, 2, both);
+    expect(slow).toMatchObject({ gait: 'walk' });
+    expect(slow.phase).toBeCloseTo(200 / WOLF_WALK.stride, 1);
+    expect(fast).toMatchObject({ gait: 'run' });
+    expect(fast.phase).toBeGreaterThan(800 / WOLF_RUN.stride - .2);
+    expect(fast.phase).toBeLessThan(800 / WOLF_RUN.stride + .2);
+    expect(wolfStride(s => s * 100, 0, both)).toEqual({ gait: 'walk', phase: 0 });
+  });
+  it('changes gait on an eased move without a jump in its stride, and does not flicker near the change', () => {
+    // 600 own sizes in two seconds, eased: it sets off at a prowl, runs, and prowls again as it arrives.
+    const ease = (s: number) => 600 * (3 * (s / 2) ** 2 - 2 * (s / 2) ** 3);
+    const frames = Array.from({ length: 121 }, (_, i) => wolfStride(ease, i / 60, both));
+    const gaits = frames.map(f => f.gait).join('').replace(/(walk|run)\1+/g, '$1');
+    expect(gaits).toBe('walkrunwalk');
+    for (let i = 1; i < frames.length; i++) expect(frames[i]!.phase - frames[i - 1]!.phase).toBeLessThan(.12);
+  });
+  it('keeps to the one sheet there is when the other is missing', () => {
+    expect(wolfStride(s => s * 100, 1, { walk: false, run: true }).gait).toBe('run');
+    expect(wolfStride(s => s * 400, 1, { walk: true, run: false }).gait).toBe('walk');
+  });
+  it('counts the ground a parent covers in its own size, also while it shrinks into the distance', () => {
+    expect(ownGround(200, 1.02, 1.02, .5)).toBeCloseTo(100 / 1.02);
+    // Moving off, each stretch of painting is worth more of its own size than the last: the rate is distance over scale.
+    const at = (u: number) => ownGround(390, 1.06, .56, u), scale = (u: number) => 1.06 - .5 * u;
+    for (const u of [0, .3, .7, .99]) expect((at(u + 1e-5) - at(u)) / 1e-5).toBeCloseTo(390 / scale(u), 1);
+    expect(at(0)).toBeCloseTo(0);
+  });
+  it('leaves the older cels in charge until the sheets are loaded', () => {
+    expect(wolfMoves('run')).toBe(false);
+    expect(wolfMoves('walk')).toBe(false);
   });
 });

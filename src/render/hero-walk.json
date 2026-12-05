@@ -1,0 +1,24 @@
+{
+  "frames": 16,
+  "columns": 8,
+  "cellWidth": 288,
+  "cellHeight": 352,
+  "right": {
+    "footX": 165.2,
+    "footY": 322.2,
+    "height": 304.5,
+    "step": [
+      110.8,
+      40.0
+    ]
+  },
+  "left": {
+    "footX": 135.4,
+    "footY": 326.0,
+    "height": 305.0,
+    "step": [
+      66.1,
+      43.8
+    ]
+  }
+}

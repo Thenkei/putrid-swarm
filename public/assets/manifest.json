@@ -2163,6 +2163,11 @@
     "w": 1328,
     "h": 757
   },
+  "hero_walk": {
+    "file": "sprites/hero_walk.webp",
+    "w": 2304,
+    "h": 2816
+  },
   "epic_pack_art": {
     "file": "sprites/epic_pack_art.webp",
     "w": 1152,
@@ -2417,5 +2422,80 @@
     "h": 181,
     "x": 952,
     "y": 595
+  },
+  "epic_cub_run": {
+    "file": "sprites/epic_cub_run.webp",
+    "w": 1536,
+    "h": 304
+  },
+  "crossing_deer_gallop": {
+    "file": "sprites/crossing_deer_gallop.webp",
+    "w": 1216,
+    "h": 944
+  },
+  "epic_wolf_run": {
+    "file": "sprites/epic_wolf_run.webp",
+    "w": 2560,
+    "h": 448
+  },
+  "mob_fall_shambler": {
+    "file": "sprites/mob_fall_shambler.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_runner": {
+    "file": "sprites/mob_fall_runner.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_brute": {
+    "file": "sprites/mob_fall_brute.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_dog": {
+    "file": "sprites/mob_fall_dog.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_boar": {
+    "file": "sprites/mob_fall_boar.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_deer": {
+    "file": "sprites/mob_fall_deer.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_mower": {
+    "file": "sprites/mob_fall_mower.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_mechanic": {
+    "file": "sprites/mob_fall_mechanic.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_mail": {
+    "file": "sprites/mob_fall_mail.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_chief": {
+    "file": "sprites/mob_fall_chief.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "mob_fall_mayor": {
+    "file": "sprites/mob_fall_mayor.webp",
+    "w": 3136,
+    "h": 288
+  },
+  "epic_wolf_walk": {
+    "file": "sprites/epic_wolf_walk.webp",
+    "w": 2560,
+    "h": 448
   }
 }

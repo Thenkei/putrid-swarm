@@ -48,9 +48,14 @@ function lightPoint(view: View, light: Light): { x: number; y: number } {
   return { x: p.x + (light.dx ?? 0) * view.zoom, y: p.y - (light.lift ?? 0) * view.zoom };
 }
 
+// A cold lamp on a tired battery catches, drops out and catches again before it holds.
+const FLOODLIGHT_DROPOUTS: readonly (readonly [number, number])[] = [[.06, .11], [.17, .21]];
+
 export function floodlightOutput(age: number) {
-  const rise = calmMotion() ? 1 : smoothstep(0, .42, age);
-  return { intensity: .38 + .62 * rise, color: `rgb(255,${Math.round(171 + 73 * rise)},${Math.round(103 + 111 * rise)})` };
+  const still = calmMotion();
+  const rise = still ? 1 : smoothstep(0, .42, age);
+  const out = !still && FLOODLIGHT_DROPOUTS.some(([from, to]) => age >= from && age < to);
+  return { intensity: (.38 + .62 * rise) * (out ? .12 : 1), color: `rgb(255,${Math.round(171 + 73 * rise)},${Math.round(103 + 111 * rise)})` };
 }
 
 // ───────────────────────────── Night ─────────────────────────────

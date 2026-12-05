@@ -8,3 +8,7 @@ art/logs/
 # Local secrets (never commit)
 .env
 .env.*
+
+# Python bakers (tools/*.py)
+__pycache__/
+art/refs/gait-pairs/

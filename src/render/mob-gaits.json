@@ -4,5 +4,6 @@
   "cellWidth": 192,
   "cellHeight": 152,
   "inkHeight": 110,
-  "groundInset": 4
+  "groundInset": 4,
+  "strikeCellWidth": 352
 }

@@ -2493,6 +2493,488 @@ for (const character of ANIMATED) {
   }
 }
 
+// ───────────────────────────── Gait keys ─────────────────────────────
+// A whole locomotion cycle per character and per view, painted in one picture so the line, the scale and the
+// colours agree from one key to the next: eight keys for the bipeds, six for the gallops. They are not runtime
+// assets: tools/gait-inbetween.py keys and registers them under art/cels/gait and draws the in-betweens, and
+// tools/mob-gaits.mjs lays the atlas out. A character without keys keeps its three-pose bake.
+// Legs are named by where they are in the picture (nearer the viewer, farther), which a painter cannot get
+// the wrong way round the way "left" and "right" can.
+const stepKeys = (lead, trail) => [
+  `contact: the leg ${lead} the viewer stepping far forward with its heel just touching down, the leg ${trail} the viewer trailing behind on its toes; the arms swing opposite to the legs.`,
+  `weight-down: the leg ${lead} the viewer now flat on the ground and taking the whole weight with its knee bent, the body at its lowest, the other foot peeling off the ground behind.`,
+  `passing: standing tall on the straight leg ${lead} the viewer, while the other knee swings past under the body with its foot lifted, the two feet close together, arms near the body.`,
+  `push-off: risen onto the ball of the foot ${lead} the viewer, the body at its highest and tipping forward, the other leg reaching forward knee first, its foot not yet landed.`,
+];
+const sprintKeys = (lead, trail) => [
+  `foot strike: the foot ${lead} the viewer landing under the body with its knee bent, the leg ${trail} the viewer folded up behind with its heel near the buttock, arms pumping hard opposite to the legs.`,
+  `drive: the leg ${lead} the viewer pushing off, stretched out straight behind on its toes, the other knee driven high in front.`,
+  `flight: both feet off the ground, legs split wide, the leg ${trail} the viewer reaching forward and the other trailing behind, body leaning forward.`,
+  `gathering: still off the ground and about to land, the leg ${trail} the viewer stretching down under the body, the other heel tucked up behind.`,
+];
+// What comes between two keys of a sprint, which are a whole stride apart: too far for a flow to follow, so
+// these are painted as well, from the key sheet (`gait_<character>_<view>_mid`).
+const sprintMids = (lead, trail) => [
+  `mid-stance: the foot ${lead} the viewer flat on the ground directly under the hips, its leg straightening, while the knee ${trail} the viewer swings forward past it with the shin hanging down, the two knees side by side.`,
+  `take-off: the toes of the foot ${lead} the viewer just leaving the ground behind the body, that leg at full stretch, the other knee at its highest with the shin starting to swing forward, the body rising.`,
+  `late flight: both feet off the ground, the leg ${trail} the viewer in front and swinging down toward the ground with its knee still a little bent, the other leg behind folding up, its heel rising.`,
+  `touch-down: the foot ${trail} the viewer just touching the ground a little ahead of the body, its knee almost straight, the other leg folded behind with the heel up, about to swing forward.`,
+];
+const GAIT_MIDS = { run: [...sprintMids('nearer', 'farther from'), ...sprintMids('farther from', 'nearer')] };
+const GAIT_KEYS = {
+  // La Maire does not walk: she campaigns from her rolling cart, and her cycle is that gesture going round.
+  campaign: [
+    'the free hand waving low out to the side at hip height, palm up, the body swaying a little with the cart, fixed smile.',
+    'the free arm rising, the hand at shoulder height, the chin lifting.',
+    'the free hand raised high above the head in a stiff wave, chin up, chest out.',
+    'the free arm coming back down, elbow bent, the hand at shoulder height, the torso beginning to turn toward the lectern.',
+    'the free hand waving low out to the side again, the body swaying the other way.',
+    'the free hand set on the top edge of the lectern, the torso beginning to lean forward over it.',
+    'leaning far over the lectern and pointing straight at a voter with the free arm stretched out, eyes wide.',
+    'straightening back up, the pointing arm drawing back and opening outward toward the low wave.',
+  ],
+  walk: [...stepKeys('nearer', 'farther from'), ...stepKeys('farther from', 'nearer')],
+  run: [...sprintKeys('nearer', 'farther from'), ...sprintKeys('farther from', 'nearer')],
+  gallop: [
+    'stretched flight: all four feet off the ground, forelegs reaching far forward, hind legs stretched out behind, body long and low.',
+    'forelegs landing: the forefeet touching down one just behind the other, hind legs still stretched back, head dipping.',
+    'on the forelegs: both forelegs planted and raking back under the chest, the hindquarters rising, hind legs swinging forward under the belly.',
+    'gathered: all four legs tucked together under the body, back strongly arched, forefeet just leaving the ground.',
+    'hind legs landing: both hind feet planted far forward under the belly, back still arched, forelegs lifting and folding.',
+    'launch: hind legs driving back and straightening, chest rising, forelegs starting to reach forward again.',
+  ],
+};
+const gaitSheet = (view, desc, kind) => {
+  const keys = GAIT_KEYS[kind];
+  const cols = keys.length / 2;
+  const motion = { walk: 'walk', run: 'sprint', gallop: 'gallop', campaign: 'campaigning-gesture' }[kind];
+  const still = kind !== 'campaign' ? '' :
+    `She stands on her cart in every frame, both shoes on the same two spots of its floor; the megaphone stays lowered at her side in the same hand as in the existing sheet, in all eight frames, and only her other arm, her torso and her head move. ` +
+    `The megaphone is in plain sight in every one of the eight frames, hanging at arm's length on the same side of the picture as in frame 1: she never puts it down, never hides it behind the lectern and never changes hands. Every gesture, the pointing included, is made with her OTHER arm. The cart, its four wheels, the lectern, the ribbon, the battery and the handle are identical and in the same place in every cell. No sound marks, no motion lines. `;
+  return `Animation sprite sheet for a game: ONE complete ${motion} cycle of the SAME character as ${keys.length} consecutive key frames, laid out as a grid of ${cols} columns and 2 rows, ` +
+    `read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ` +
+    `The first attached image is the existing sprite sheet of this character: reproduce exactly that character — same face, hair, clothes, colours, props, proportions and line weight — in every frame. ` +
+    `All ${keys.length} figures are ${POSE_VIEW[view]}, drawn at exactly the same scale, the head at the same height in its cell and the feet on the same baseline in its cell, so that only the limbs and the weight change from one frame to the next. ` +
+    `Each frame differs clearly from the one before it, and the frames progress in order. ${still}Character: ${desc} ` +
+    keys.map((key, i) => `Frame ${i + 1} (row ${i < cols ? 1 : 2}, column ${i % cols + 1}): ${key}`).join(' ') +
+    ` ${ISO} ${KEY} ${STYLE}`;
+};
+export const GAITS = { en_shambler: 'walk', en_runner: 'run', en_brute: 'walk', en_dog: 'gallop', en_boar: 'gallop', en_deer: 'gallop', boss_mechanic: 'walk', boss_mail: 'run', boss_chief: 'walk', boss_mayor: 'campaign' };
+for (const character of ANIMATED) {
+  const kind = GAITS[character.base];
+  if (!kind) continue;
+  for (const view of ['front', 'back']) {
+    ART.push({
+      id: `gait_${character.base}_${view}`,
+      kind: 'split',
+      rawOnly: true,
+      base: `${character.base}_${view}`,
+      sheet: `art/raw/anim_${character.base}_${view}.png`,
+      cols: GAIT_KEYS[kind].length / 2,
+      rows: 2,
+      refs: character.refs,
+      prompt: gaitSheet(view, character.desc, kind),
+    });
+    const mids = GAIT_MIDS[kind];
+    if (!mids) continue;
+    const cols = mids.length / 2;
+    ART.push({
+      id: `gait_${character.base}_${view}_mid`,
+      kind: 'split',
+      rawOnly: true,
+      base: `${character.base}_${view}`,
+      // The key sheet itself is the reference: the new frames are drawn between its figures.
+      sheet: `art/raw/gait_${character.base}_${view}.png`,
+      cols,
+      rows: 2,
+      refs: character.refs,
+      prompt:
+        `Animation sprite sheet for a game. The first attached image is the sheet of the ${mids.length} key frames of this character's sprint cycle, read left to right along its top row, then left to right along its bottom row. ` +
+        `Draw the ${mids.length} IN-BETWEEN frames of that same cycle, in the same layout (a grid of ${cols} columns and 2 rows, one figure per cell, centred in its cell with wide empty margins, no figure crossing into a neighbouring cell): ` +
+        `in-between N shows the moment halfway between key N and key N+1 of the attached sheet, and the last one the moment halfway between its last key and its first. ` +
+        `Reproduce exactly the character of the attached sheet — same face, hair, clothes, colours, props, proportions, line weight — ${POSE_VIEW[view]}, at exactly the same scale and the same place in the cell as in the attached sheet. ` +
+        `Only the legs, the arms and the height of the body differ from the neighbouring keys; the head, the torso and what the character carries are drawn as in the keys. Do not copy a key frame: every in-between is a new drawing. Character: ${character.desc} ` +
+        mids.map((key, i) => `In-between ${i + 1} (row ${i < cols ? 1 : 2}, column ${i % cols + 1}), between key ${i + 1} and key ${(i + 1) % mids.length + 1}: ${key}`).join(' ') +
+        ` ${ISO} ${KEY} ${STYLE}`,
+    });
+    // The same in-betweens one picture at a time, each painted from its own two keys alone (the pair pictures
+    // come from `python tools/gait-inbetween.py <type> --pairs`): shown only where it is going from and to, the
+    // painter draws the moment between instead of repeating a key. The baker prefers these when all are there.
+    for (const [i, key] of mids.entries()) {
+      ART.push({
+        id: `gait_${character.base}_${view}_mid${i + 1}`,
+        kind: 'sprite',
+        rawOnly: true,
+        sheet: `art/refs/gait-pairs/${character.base}_${view}_${i + 1}.png`,
+        refs: [],
+        prompt:
+          `One animation frame for a game sprite. The attached image shows two consecutive key frames of the SAME character's sprint: the EARLIER one on the left, the LATER one on the right. ` +
+          `Draw exactly ONE figure: the in-between frame at the moment halfway in time between them. Every part of the body is halfway along its path from the left pose to the right pose: ` +
+          `each foot, each knee, each hand and each elbow sits midway between where it is on the left and where it is on the right, and the body is at the height halfway between the two. ` +
+          `It must be a new pose, visibly different from both: do not redraw the left figure and do not redraw the right figure. For guidance, the moment is: ${key} ` +
+          `Same character exactly — same face, hair, clothes, colours, what is carried, proportions, line weight — seen from the same angle and drawn at the same size as each of the two figures in the attached image. ` +
+          `One single figure, whole, centred, with wide empty margins. ${KEY} ${STYLE}`,
+      });
+    }
+  }
+}
+
+// La Maire's front sheet came out with a third arm on its pointing key: that one frame is retouched, the seven
+// others kept as they are. The baker reads the retouch when it is there.
+ART.push({
+  id: 'gait_boss_mayor_front_retouch',
+  kind: 'split',
+  rawOnly: true,
+  cols: 4,
+  rows: 2,
+  edit: 'art/raw/gait_boss_mayor_front.png',
+  prompt:
+    'Retouch ONE figure of this sprite sheet and leave the seven others exactly as they are, pixel for pixel, in the same places. ' +
+    'In the bottom row, third column, the woman leaning over the lectern and pointing has three arms. Redraw that figure so she has exactly two: ' +
+    'one arm hangs at her side holding the megaphone lowered, as in the other frames, and her other arm is stretched out over the lectern, pointing with the index finger. ' +
+    'No hand rests on the lectern in that frame. Same woman, same cart, same lectern, same size, same position in the cell, same flat magenta background.',
+});
+
+// What the three who lay hands on a board do there, key by key: the blow from the ready stance to the slam, the
+// weight leaned in, the hands coming off. Painted like a gait, on planted feet, and baked the same way.
+const STRIKE_KEYS = [
+  'ready: standing square to the obstacle, knees a little bent, both hands half raised in front of the chest.',
+  'wind-up: rocking back onto the heels, both arms drawn up and back past the shoulders, chest open, mouth opening.',
+  'peak: stretched tall, both arms raised high above the head, hands clawed, mouth wide open — the attacking pose of the existing sheet.',
+  'swing: both arms sweeping forward and down, already at shoulder height, the body pitching forward from the hips.',
+  'contact: both hands slammed flat against an invisible upright board just in front of the body at chest height, arms almost straight, head down between the shoulders.',
+  'press: elbows bent, the whole weight and one shoulder leaning into the invisible board, face close to the hands, the rear heel lifting.',
+  'pull back: the hands coming off the board with hooked fingers, arms half bent, the body rocking back onto the heels.',
+  'recover: nearly upright again, arms lowering toward the ready stance.',
+];
+export const STRIKES = ['en_shambler', 'en_runner', 'en_brute'];
+for (const character of ANIMATED) {
+  if (!STRIKES.includes(character.base)) continue;
+  for (const view of ['front', 'back']) {
+    ART.push({
+      id: `strike_${character.base}_${view}`,
+      kind: 'split',
+      rawOnly: true,
+      base: `${character.base}_${view}`,
+      sheet: `art/raw/anim_${character.base}_${view}.png`,
+      cols: 4,
+      rows: 2,
+      refs: character.refs,
+      prompt:
+        `Animation sprite sheet for a game: ONE blow of the SAME character against a barricade as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ` +
+        `read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ` +
+        `The first attached image is the existing sprite sheet of this character: reproduce exactly that character — same face, hair, clothes, colours, props, proportions and line weight — in every frame. ` +
+        `All 8 figures are ${POSE_VIEW[view]}, drawn at exactly the same scale. The two feet stay planted on the same two spots of the ground in all eight frames, on the same baseline in every cell: only the bend of the legs, the torso, the head and the arms change. ` +
+        `The obstacle is NOT drawn: no board, no door, no plank, no impact lines, no dust. Character: ${character.desc} ` +
+        STRIKE_KEYS.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') +
+        ` ${ISO} ${KEY} ${STYLE}`,
+    });
+  }
+}
+
+// The animals' lunge at an obstacle, on planted hind feet: what each drives into it changes, the eight moments do not.
+const LUNGES = {
+  en_dog: ['jaws wide open', 'its jaws clamped on an invisible plank held at the height of its own shoulders', 'the head wrenched to one side, still biting, ears flat'],
+  en_boar: ['head lowered, tusks forward', 'its snout and tusks driven against an invisible upright board', 'the head heaving upward against the board, tusks hooking'],
+  en_deer: ['head lowered, antlers pointing forward', 'its antlers driven against an invisible upright board, neck arched', 'the neck twisting, antlers levering against the board'],
+};
+const lungeKeys = ([armed, contact, worry]) => [
+  'ready: standing on all four feet, head low, weight even.',
+  'gather: haunches sinking, the weight rocking back onto the hind legs, front feet still on the ground, head drawn back.',
+  `coil: the lowest crouch, hind legs fully bent, front feet just leaving the ground, ${armed}.`,
+  `spring: the body stretching forward and up from the hind legs, both front feet off the ground and reaching forward, ${armed}.`,
+  `contact: fully stretched forward, ${contact}, front feet in the air — the attacking pose of the existing sheet.`,
+  `worry: the same hold, ${worry}, the hind legs digging in.`,
+  'release: letting go, the body dropping back, front feet coming down toward the ground.',
+  'recover: all four feet down again, nearly the ready stance.',
+];
+for (const character of ANIMATED) {
+  if (!LUNGES[character.base]) continue;
+  for (const view of ['front', 'back']) {
+    ART.push({
+      id: `strike_${character.base}_${view}`,
+      kind: 'split',
+      rawOnly: true,
+      base: `${character.base}_${view}`,
+      sheet: `art/raw/anim_${character.base}_${view}.png`,
+      cols: 4,
+      rows: 2,
+      refs: character.refs,
+      prompt:
+        `Animation sprite sheet for a game: ONE lunge of the SAME animal at a barricade as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ` +
+        `read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One animal per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ` +
+        `The first attached image is the existing sprite sheet of this animal: reproduce exactly that animal — same head, coat, colours, markings, proportions and line weight — in every frame. ` +
+        `All 8 figures are ${POSE_VIEW[view]}, drawn at exactly the same scale. The two hind feet stay planted on the same two spots of the ground in all eight frames, on the same baseline in every cell. ` +
+        `The obstacle is NOT drawn: no board, no door, no plank, no impact lines, no dust, no saliva. Character: ${character.desc} ` +
+        lungeKeys(LUNGES[character.base]).map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') +
+        ` ${ISO} ${KEY} ${STYLE}`,
+    });
+  }
+}
+
+// How the common infected go down, key by key, from the older `hit` painting to the older `dead` one. The sheet is
+// painted from a strip of those paintings (and the older `fall` between them), which tools/mob-falls.py cuts from
+// the pose atlas into art/raw/fall_ref_<character>_<view>.png; the same tool bakes the keys into mob_fall_<type>.
+const FALL_KEYS = {
+  biped: [
+    'struck: the FIRST pose of the attached strip, as it is: jolted by the blow, head snapped back, arms flung out.',
+    'reel: staggering half a step back from the blow, the torso twisting, one arm swinging loose, the knees starting to soften.',
+    'buckle: the knees giving way, the body sagging straight down, the head lolling forward, the arms hanging limp.',
+    'drop: falling onto both knees, the torso pitching forward, the hands coming forward toward the ground.',
+    'catch: the MIDDLE pose of the attached strip: on knees and hands, the body pitched forward toward the ground.',
+    'collapse: the arms folding under the weight, the chest and the face meeting the ground, the hips still raised.',
+    'impact: flat on the ground, the legs sliding out straight behind, one hand and one boot still lifted off the ground by the impact.',
+    'rest: the LAST pose of the attached strip, exactly as it is: lying still face down on the ground.',
+  ],
+  animal: [
+    'struck: the FIRST pose of the attached strip, as it is: reared up by the blow, head thrown back, forelegs off the ground.',
+    'twist: coming down from the rear, the body twisting sideways, the forelegs dropping, the head swinging down.',
+    'stagger: all four feet back on the ground but splayed, the legs buckling, the head hanging low.',
+    'sink: the hindquarters sinking and the forelegs folding, the chest dropping toward the ground.',
+    'drop: the MIDDLE pose of the attached strip: the chest and the belly going down onto the ground, the legs folding.',
+    'roll: tipping over toward the final pose, the legs swinging out.',
+    'impact: hitting the ground, the legs still stiff and lifted a little off the ground, the head bouncing.',
+    'rest: the LAST pose of the attached strip, exactly as it is: lying still on the ground.',
+  ],
+};
+// What a boss's machine or prop does while the body goes down, so that the last frame lands on the older resting
+// painting, where it lies apart from him; and, by view, a prop that the first sheet painted in the wrong place.
+const FALL_NOTES = {
+  boss_mower: 'His mower is no longer pushed in this fall: he lets go of its handle at the blow, and the mower stays upright on its wheels until his falling body knocks it over: it ends tipped flat on the ground in front of him, exactly as in the last pose of the strip. It is the same rusty red reel mower, same size and shape, in every frame; only the man falls.',
+  boss_mechanic: 'His engine hoist goes down with him: it stands upright at the blow, rocks under the swinging engine block, then tips over and crashes onto its side, ending exactly where and how it lies in the last pose of the strip. It is the same hoist, chain and engine block, same size and shape, in every frame.',
+  boss_mayor: 'She topples off her cart: the cart and its lectern rock under her, then tip over and come to rest exactly as they lie in the last pose of the strip. It is the same cart, lectern, ribbon and battery, same size and shape, in every frame, and the megaphone falls from her hand.',
+  boss_chief: 'He lets go of his riot shield at the blow: it tips and falls flat to the ground beside him, ending where it lies in the last pose of the strip; the same shield, same size, in every frame.',
+  boss_mail: 'The parcel flies from her hands and drops to the ground where it lies in the last pose of the strip; the satchel stays on her.',
+  boss_mayor_back: 'She is NEVER on the cart in this fall: it stays upright on its four wheels on the LEFT of the picture until she falls, then tips over in front of her hips as in the last pose of the strip. In frame 1 she stands on the ground to the RIGHT of the cart, one arm flung up, the megaphone in the other hand, exactly as in the first pose of the strip. She staggers, her knees give way and she falls forward, away from the viewer and a little to the right, so that from frame 6 she lies face down on the ground BEYOND the cart, the tipped cart between her and the viewer, her feet at the left, her head at the right, the megaphone dropped on the ground at the right; frames 7 and 8 are exactly the last pose of the strip.',
+  en_runner_back: 'The bent bicycle wheel stays exactly where the strip has it: in frames 1 to 4 it hangs from the shoulder at the left side of his body, large and upright, as in the first pose; as he goes down it swings onto his back, and in frames 7 and 8 it lies flat across his back and hips as in the last pose.',
+};
+export const FALLS = ['en_shambler', 'en_runner', 'en_brute', 'en_dog', 'en_boar', 'en_deer', 'boss_mower', 'boss_mechanic', 'boss_mail', 'boss_chief', 'boss_mayor'];
+for (const character of ANIMATED) {
+  if (!FALLS.includes(character.base)) continue;
+  const keys = FALL_KEYS[LUNGES[character.base] ? 'animal' : 'biped'];
+  // A boss's pushed machine is one unit with him while he walks; in his fall it is not.
+  const desc = character.desc.replace(/ \w+ and \w+ are one unit in every pose[^.]*\./, '');
+  for (const view of ['front', 'back']) {
+    const note = [FALL_NOTES[character.base], FALL_NOTES[`${character.base}_${view}`]].filter(Boolean).join(' ');
+    ART.push({
+      id: `fall_${character.base}_${view}`,
+      kind: 'split',
+      rawOnly: true,
+      base: `${character.base}_${view}`,
+      sheet: `art/raw/fall_ref_${character.base}_${view}.png`,
+      cols: 4,
+      rows: 2,
+      refs: [`art/raw/anim_${character.base}_${view}.png`, ...character.refs],
+      prompt:
+        `Animation sprite sheet for a game: ONE fall of the SAME ${LUNGES[character.base] ? 'animal' : 'character'}, struck down, as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ` +
+        `read left to right along the top row, then left to right along the bottom row. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ` +
+        `The first attached image is a strip of three existing frames of this very fall, on magenta: the first pose, a middle pose and the last pose. Reproduce exactly that ${LUNGES[character.base] ? 'animal' : 'character'} — ` +
+        `same ${LUNGES[character.base] ? 'head, coat, markings' : 'face, clothes, props'}, colours, proportions and line weight — in every frame, at the scale of that strip. ` +
+        `Frame 1 repeats the first pose of the strip, frame 5 is close to its middle pose and frame 8 repeats its last pose, each facing the same way as in the strip; ` +
+        `the frames between them go from one to the next in small, even steps, so the body visibly goes down through each of them. ` +
+        `All 8 figures are ${POSE_VIEW[view]}. The ground is the same in every cell: the lowest point of every figure on the same baseline. ` +
+        `Nothing but the figure: no ground, no dust, no blood pool, no motion lines, no impact marks. Character: ${desc} ${note ? note + ' ' : ''}` +
+        keys.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') +
+        ` ${ISO} ${KEY} ${STYLE}`,
+    });
+  }
+}
+// Where a boss's sheet ended on a resting pose of its own, its last keys are repainted over an edit of that sheet
+// (art/raw/fall_edit_*, written by `python tools/mob-falls.py ends`): frames 1 to 4 kept, the older resting painting
+// itself in frame 8, frames 5 to 7 empty. Each brief says how frame 4 becomes frame 8.
+const FALL_ENDS = {
+  boss_mower_front: {
+    last: 'he lies face down with his head at the LEFT and his boots at the upper RIGHT, and his red reel mower lies tipped over flat on the ground in front of him (nearer the viewer), below his chest and legs, its roller at the left near his hand and its handle flat on the ground pointing to the right',
+    path: 'In frame 4 he kneels to the right of his mower, which stands upright at the left. In frame 5 he pitches forward to the left, his shoulder knocking the mower, which starts to tip over toward the viewer; in frame 6 he lands on his chest, head at the left, while the mower falls onto its side and swings round in front of him; in frame 7 he lies almost as in frame 8, the mower lying flat in front of him almost where it lies in frame 8.',
+  },
+  boss_mower_back: {
+    last: 'he lies face down, his boots at the lower LEFT nearest the viewer, his head at the upper RIGHT, and his red reel mower lies tipped over flat on the ground in front of him (nearer the viewer), by his hips and knees, its roller at the left and its handle flat on the ground pointing to the right',
+    path: 'In frame 4 he kneels to the left of his mower, which stands upright at the right. In frame 5 he pitches forward away from the viewer, his hip knocking the mower, which starts to tip over toward the viewer; in frame 6 he lands on his chest, boots at the lower left and head at the upper right, while the mower falls onto its side in front of him; in frame 7 he lies almost as in frame 8, the mower lying flat in front of him almost where it lies in frame 8.',
+  },
+  boss_mechanic_front: {
+    last: 'he lies face down diagonally, his head at the lower RIGHT nearest the viewer and his boots at the upper LEFT, and his red engine hoist has fallen flat on the ground under and behind him: its red frame lies flat beneath his legs on the left, its boom flat on the ground pointing left, the engine block and its chain lying on the ground at the far left',
+    path: 'In frame 4 he kneels to the right of his hoist, which stands upright at the left with the engine block hanging from it. In frame 5 the hoist tips over away from him to the left as he pitches forward onto it; in frame 6 the hoist crashes flat on the ground, the engine block dropping at its left end, and he falls across its frame, head toward the lower right; in frame 7 he lies almost as in frame 8, across the flat hoist.',
+  },
+  boss_mechanic_back: {
+    last: 'he lies face down, his boots at the lower LEFT nearest the viewer and his head at the upper RIGHT, and his red engine hoist lies flat on the ground in front of him (nearer the viewer), its red frame flat across in front of his legs and hips, the engine block and its chain on the ground at the right end of the frame',
+    path: 'In frame 4 he kneels to the left of his hoist, which stands upright at the right with the engine block hanging from it. In frame 5 the hoist tips over toward the viewer while he pitches forward away from the viewer; in frame 6 the hoist crashes flat on the ground in front of him, the engine block dropping at its right end, and he lands on his chest, boots at the lower left and head at the upper right; in frame 7 he lies almost as in frame 8, the flat hoist in front of him.',
+  },
+  boss_mayor_back: {
+    last: 'she lies face down, her feet at the lower LEFT nearest the viewer and her head at the upper RIGHT, one arm reaching forward, and her small cart has tipped over and lies on the ground in front of her hips (nearer the viewer), at the right, the lectern box on it and the handle toward the lower left; the megaphone lies on the ground at the right by her shoulder',
+    path: 'In frame 4 she kneels to the RIGHT of her cart, which stands upright at the left. In frame 5 she is STILL to the RIGHT of the cart, exactly where she knelt in frame 4, pitching forward away from the viewer toward the upper right, one hand dragging the cart by its handle so that the cart starts to tip over toward the viewer and slides a little to the right, toward the front of her knees; she is NEVER to the left of the cart. In frame 6 she lands on her chest, her head at the upper right and her legs stretched back toward the lower left, while the cart falls onto its side in front of her hips; in frame 7 she lies almost as in frame 8, the tipped cart in front of her almost where it lies in frame 8.',
+  },
+};
+for (const [base, { last, path }] of Object.entries(FALL_ENDS)) {
+  ART.push({
+    id: `fall_end_${base}`,
+    kind: 'split',
+    rawOnly: true,
+    edit: `art/raw/fall_edit_${base}.png`,
+    cols: 4,
+    rows: 2,
+    prompt:
+      'This picture is an animation sprite sheet for a game on a flat magenta #FF00FF background: ONE fall of the same character, struck down, as 8 key frames in a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row. Frames 1 to 4 (the whole top row) and frame 8 (bottom row, last column) are finished: keep them EXACTLY as they are, same place, same size, same pose. ' +
+      `Frame 8 is the exact last pose of the fall: ${last}. ` +
+      'Paint the three EMPTY cells of the bottom row, frames 5, 6 and 7 (row 2, columns 1, 2 and 3), so that the fall goes from frame 4 to frame 8 in small, even steps. ' +
+      `${path} ` +
+      'From frame 6 on, the body lies the same way round as in frame 8 (head where its head is, feet where its feet are) and the machine is on the same side of him as in frame 8, lying the same way. ' +
+      'Same character, same machine, same clothes, palette, line weight and size as in frames 4 and 8. One figure per cell, centred in its own cell with wide empty margins, its lowest point on the same baseline as in the other cells of its row. ' +
+      `Nothing but the figure on the flat magenta background: no ground, no dust, no shadow, no motion lines, no impact marks. ${KEY}`,
+  });
+}
+
+// The cub of the sixth night runs on three cels (art/raw/epic_cub_ref.png, cut from the committed pack sheet):
+// its whole bound, painted as six keys in the same soft hand, for tools/gait-inbetween.py to fill.
+ART.push({
+  id: 'gait_epic_cub',
+  kind: 'split',
+  rawOnly: true,
+  cols: 3,
+  rows: 2,
+  sheet: 'art/raw/epic_cub_ref.png',
+  prompt:
+    'Animation sprite sheet for a game: ONE complete gallop cycle of the SAME wolf cub as 6 consecutive key frames, laid out as a grid of 3 columns and 2 rows, ' +
+    'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One cub per cell, centred in its own cell with wide empty margins; no cub may cross into a neighbouring cell. ' +
+    'The attached image shows this cub three times: reproduce exactly that cub in every frame — same soft grey-brown fur painted with fine brush strokes and thin brown outlines, same pale cream muzzle and chest, same bushy tail with its white tip, same amber eye, same proportions. ' +
+    'Strict side view, running toward the RIGHT, drawn at exactly the same scale in every frame with the back at the same height in its cell. ' +
+    GAIT_KEYS.gallop.map((key, i) => `Frame ${i + 1} (row ${i < 3 ? 1 : 2}, column ${i % 3 + 1}): ${key}`).join(' ') +
+    ` ${KEY} Art style: exactly that of the attached image, a soft hand-painted storybook illustration; no heavy black ink. No text, no letters, no numbers, no labels, no frame.`,
+});
+
+// Its parents share one painting, three cels that stand, sniff and crouch (art/raw/epic_wolf_ref.png, cut from the
+// same sheet by `python tools/pack-run.py --ref`). They run upright as those cels stand: a sprint painted as eight
+// keys, then the eight frames between them, baked into epic_wolf_run by tools/pack-run.py. Slower than a run they
+// prowl: a walk painted as eight keys (gait_epic_wolf_walk), baked into epic_wolf_walk by the same tool.
+const wolfLook = (going = 'running') =>
+  'reproduce exactly that creature in every frame — a tall wolf-headed man-beast on two digitigrade legs, shaggy charcoal-grey fur painted with fine brush strokes, ' +
+  'paler grey chest and muzzle, pointed ears, amber eye, long clawed hands, big clawed hind paws, a bushy dark tail, and the same torn ochre-mustard knee-length trousers with their dark holes — same proportions, same palette. ' +
+  `Strict side view, ${going} toward the RIGHT, hunched forward with the head low and thrust ahead like the crouched figure on the right of the reference, drawn at exactly the same scale in every frame, ` +
+  'the head at the same height in its cell and the paws on the same baseline in its cell, so that only the limbs and the weight change from one frame to the next. ' +
+  'The leg and arm nearer the viewer are painted in full light, the farther ones a little darker. ';
+const WOLF_LOOK = wolfLook();
+const WOLF_STYLE = ` ${KEY} Art style: exactly that of the attached image, a soft hand-painted storybook illustration; no heavy black ink, no hatching. No text, no letters, no numbers, no labels, no frame.`;
+ART.push(
+  {
+    id: 'gait_epic_wolf',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    sheet: 'art/raw/epic_wolf_ref.png',
+    prompt:
+      'Animation sprite sheet for a game: ONE complete sprint cycle of the SAME creature as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ' +
+      'The attached image shows this creature three times: ' + WOLF_LOOK + 'Each frame differs clearly from the one before it, and the frames progress in order. ' +
+      GAIT_KEYS.run.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') + WOLF_STYLE,
+  },
+  {
+    id: 'gait_epic_wolf_mid',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    // The key sheet itself is the reference: the new frames are drawn between its figures.
+    sheet: 'art/raw/gait_epic_wolf.png',
+    prompt:
+      'Animation sprite sheet for a game. The attached image is the sheet of the 8 key frames of this creature\'s sprint cycle, read left to right along its top row, then left to right along its bottom row. ' +
+      'Draw the 8 IN-BETWEEN frames of that same cycle, in the same layout (a grid of 4 columns and 2 rows, one figure per cell, centred in its cell with wide empty margins, no figure crossing into a neighbouring cell): ' +
+      'in-between N shows the moment halfway between key N and key N+1 of the attached sheet, and the last one the moment halfway between its last key and its first. ' +
+      'Reproduce exactly the creature of the attached sheet, at exactly the same scale and the same place in the cell: ' + WOLF_LOOK +
+      'Only the legs, the arms and the height of the body differ from the neighbouring keys; the head, the torso and the trousers are drawn as in the keys. Do not copy a key frame: every in-between is a new drawing. ' +
+      GAIT_MIDS.run.map((key, i) => `In-between ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}), between key ${i + 1} and key ${(i + 1) % 8 + 1}: ${key}`).join(' ') + WOLF_STYLE,
+  },
+  {
+    id: 'gait_epic_wolf_walk',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    sheet: 'art/raw/epic_wolf_ref.png',
+    prompt:
+      'Animation sprite sheet for a game: ONE complete walk cycle of the SAME creature as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ' +
+      'The attached image shows this creature three times: ' + wolfLook('prowling') +
+      'It prowls, slow and heavy, like a wolf closing in: knees always bent, the body low and level, short deliberate steps with the paws staying close under the body, the clawed hands hanging loose and swinging a little opposite to the legs, the head steady. ' +
+      'Each frame differs clearly from the one before it, and the frames progress in order. ' +
+      GAIT_KEYS.walk.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') + WOLF_STYLE,
+  },
+);
+
+// Hugo walking from the house to the car, headed down-right: a whole stride painted key by key after the four
+// walking cels of his departure sheet, then the same sheet retouched with the left arm gone, so that the
+// one-armed run walks on exactly the same legs. tools/hero-walk.py bakes both into hero_walk.
+ART.push(
+  {
+    id: 'gait_hero_right',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    sheet: 'art/raw/hero_departure.png',
+    prompt:
+      'Animation sprite sheet for a game: ONE complete walk cycle of the SAME man as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ' +
+      'The first attached image is the existing sprite sheet of this man: reproduce exactly the man of its TOP row — same face, scruffy dark hair, short stubble, worn mustard-yellow field jacket with the hood down and its patch and pockets, ' +
+      'dark shirt, dark charcoal cargo trousers rolled at the ankle, brown work boots, same proportions and line weight — with BOTH arms, in every frame. Ignore the crouching and hanging poses of its bottom row. ' +
+      'All 8 figures walk toward the LOWER RIGHT of the picture, on the same high three-quarter camera as the top row of the attached sheet: his face and the front of his jacket are seen in three-quarter. ' +
+      'They are drawn at exactly the same scale, the feet on the same baseline in every cell, so that only the limbs and the weight change from one frame to the next. ' +
+      'A steady, purposeful walk: natural stride, arms swinging loosely opposite to the legs, head up. Each frame differs clearly from the one before it, and the frames progress in order. ' +
+      'The two rows are the two halves of the stride and must NOT look alike: in the top row the leg nearer the viewer steps forward while his farther arm (screen-right) swings forward and his nearer arm (screen-left) swings back behind his hip; ' +
+      'in the bottom row the farther leg steps forward while his nearer arm swings forward across the front of his jacket toward the lower right, its hand in front of his belt, and his farther hand is back, half hidden behind his hip. ' +
+      GAIT_KEYS.walk.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') +
+      ` ${KEY} ${STYLE}`,
+  },
+  {
+    id: 'gait_hero_right_one_arm',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    edit: 'art/raw/gait_hero_right.png',
+    prompt:
+      'Edit the attached sprite sheet. Reproduce it EXACTLY — the same eight walking figures in the same cells, at the same size, in the same poses, with the same legs, boots, head, jacket, line work and colours, ' +
+      'on the same flat pure magenta (#FF00FF) background — with only this change. In every one of the eight figures the man has lost his anatomical LEFT arm at the shoulder: it is his FARTHER arm, the one on the screen-RIGHT ' +
+      'side of his body, partly behind his back. That arm disappears completely: no hand, no forearm, nothing swinging behind him. At that shoulder the empty mustard sleeve is folded up short and tied in a single knot against the shoulder. ' +
+      'His other arm, the nearer one on the screen-LEFT side of his chest, keeps swinging exactly as painted. Paint in cleanly whatever the missing arm used to hide. No blood, no bandage, no stump showing. No text, no letters, no frame.',
+  },
+  // The same down-left, after the left-hand departure sheet. Headed that way, his anatomical left arm is the NEARER
+  // one, on the screen-right side of his chest: the retouch takes that arm and leaves the knot in plain sight.
+  {
+    id: 'gait_hero_left',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    sheet: 'art/raw/hero_departure_left.png',
+    prompt:
+      'Animation sprite sheet for a game: ONE complete walk cycle of the SAME man as 8 consecutive key frames, laid out as a grid of 4 columns and 2 rows, ' +
+      'read left to right along the top row, then left to right along the bottom row; the last frame leads back into the first. One figure per cell, centred in its own cell with wide empty margins; no figure may cross into a neighbouring cell. ' +
+      'The first attached image is the existing sprite sheet of this man: reproduce exactly the man of its TOP row — same face, scruffy dark hair, short stubble, worn mustard-yellow field jacket with the hood down and its patch and pockets, ' +
+      'dark shirt, dark charcoal cargo trousers rolled at the ankle, brown work boots, same proportions and line weight — with BOTH arms, in every frame. Ignore its bottom row, where he has one arm. ' +
+      'All 8 figures walk toward the LOWER LEFT of the picture, diagonally toward the camera, on the same high three-quarter camera as the attached sheet: his face and the front of his jacket are seen in three-quarter. Never mirror the man. ' +
+      'They are drawn at exactly the same scale, the feet on the same baseline in every cell, so that only the limbs and the weight change from one frame to the next. ' +
+      'A steady, purposeful walk: natural stride, arms swinging loosely opposite to the legs, head up. Each frame differs clearly from the one before it, and the frames progress in order. ' +
+      'The two rows are the two halves of the stride and must NOT look alike: in the top row the leg nearer the viewer steps forward while his farther arm (screen-left) swings forward and his nearer arm (screen-right) swings back behind his hip; ' +
+      'in the bottom row the farther leg steps forward while his nearer arm swings forward across the front of his jacket toward the lower left, its hand in front of his belt, and his farther hand is back, half hidden behind his hip. ' +
+      GAIT_KEYS.walk.map((key, i) => `Frame ${i + 1} (row ${i < 4 ? 1 : 2}, column ${i % 4 + 1}): ${key}`).join(' ') +
+      ` ${KEY} ${STYLE}`,
+  },
+  {
+    id: 'gait_hero_left_one_arm',
+    kind: 'split',
+    rawOnly: true,
+    cols: 4,
+    rows: 2,
+    edit: 'art/raw/gait_hero_left.png',
+    prompt:
+      'Edit the attached sprite sheet. Reproduce it EXACTLY — the same eight walking figures in the same cells, at the same size, in the same poses, with the same legs, boots, head, jacket, line work and colours, ' +
+      'on the same flat pure magenta (#FF00FF) background — with only this change. In every one of the eight figures the man has lost his anatomical LEFT arm at the shoulder: it is his NEARER arm, the one on the screen-RIGHT ' +
+      'side of his chest. That arm disappears completely: no hand, no forearm, nothing swinging — in the bottom row that is also the hand held in front of his belt, which goes with it. At that shoulder the empty mustard sleeve is folded up short and tied in a single knot against the shoulder, clearly visible. ' +
+      'His other arm, the farther one on the screen-LEFT side of his body, keeps swinging exactly as painted. Paint in cleanly the jacket, the trousers and whatever else the missing arm used to hide. No blood, no bandage, no stump showing. No text, no letters, no frame.',
+  },
+);
+
 // The crossbow at night: Hugo's arms at the bottom of the doorstep view, with two arms and with one. Not processed here:
 // tools/crossbow-arms.mjs keys the magenta out and saves each under src/assets, where the sortie draws them.
 const CROSSBOW_ARMS_BRIEF =

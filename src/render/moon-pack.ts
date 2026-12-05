@@ -3,9 +3,70 @@ import { calmMotion } from './lighting';
 import { hash2, smoothstep } from './noise';
 import { sprite } from '../engine/assets';
 
+// The parents' run, painted as eight keys and the eight frames between them, and their prowl, eight keys whose
+// in-betweens the bake drew (tools/pack-run.py): sixteen cels each, eight to a row, the lowest paw on the ground line.
+// A sheet pixel is .6 of the units the older cels are drawn in, and `centre` is where the crouched cel has its
+// trunk, which the trunk of both cycles is laid on. `stride` is how far the body goes in one cycle with its paws
+// planted, measured in the bake: the cels follow the ground covered at that rate, so a planted paw stays put.
+const WOLF_CEL = { frames: 16, columns: 8, width: 320, height: 224, ground: 220, scale: .6, centre: -5.4 } as const;
+export const WOLF_RUN = { ...WOLF_CEL, sheet: 'epic_wolf_run', stride: 428 } as const;
+export const WOLF_WALK = { ...WOLF_CEL, sheet: 'epic_wolf_walk', stride: 101 } as const;
+export type WolfGait = 'walk' | 'run';
+const GAITS = { walk: WOLF_WALK, run: WOLF_RUN } as const;
+/** Own sizes a second: a wolf breaks into its run above the first and drops back to its prowl below the second.
+ * Between them both cycles are equally far from their natural pace (about 2 and 0.5 strides a second). */
+export const WOLF_RUN_FROM = 230, WOLF_WALK_BELOW = 170;
+
+/** Where a moving wolf is in its stride. */
+export interface WolfStride { readonly gait: WolfGait; readonly phase: number }
+
+/** The cel of a cycle at a phase of its stride (in strides; only the fraction counts). */
+export function wolfCel(phase: number): number {
+  return Math.min(WOLF_CEL.frames - 1, Math.floor((phase % 1 + 1) % 1 * WOLF_CEL.frames));
+}
+
+/** Whether a gait is drawn from its painted cels: they are there and motion is not reduced. */
+export function wolfMoves(gait: WolfGait): boolean {
+  return !calmMotion() && sprite(GAITS[gait].sheet) !== undefined;
+}
+
+/**
+ * The stride of a wolf `seconds` into a move, from `ground(s)`, the ground it has covered after s seconds, in
+ * units of its own size. The move is walked through in sixtieths of a second: each stretch advances the phase by
+ * its ground over the stride of the gait it is taken at, so the phase runs on without a jump when the gait changes,
+ * and both cycles put the nearer paw down at phase 0. The gait follows the speed, with a margin so that it cannot
+ * flicker. With one sheet missing the other is used throughout.
+ */
+export function wolfStride(ground: (seconds: number) => number, seconds: number,
+  painted: { readonly walk: boolean; readonly run: boolean } = { walk: !!sprite(WOLF_WALK.sheet), run: !!sprite(WOLF_RUN.sheet) }): WolfStride {
+  const only: WolfGait | undefined = !painted.walk ? 'run' : !painted.run ? 'walk' : undefined;
+  const steps = Math.max(1, Math.ceil(seconds * 60)), dt = Math.max(0, seconds) / steps;
+  let gait: WolfGait = only ?? 'walk', phase = 0, at = ground(0);
+  for (let i = 1; i <= steps; i++) {
+    const next = ground(i * dt), covered = Math.abs(next - at), speed = dt > 0 ? covered / dt : 0;
+    if (!only) gait = speed > WOLF_RUN_FROM ? 'run' : speed < WOLF_WALK_BELOW ? 'walk' : gait;
+    phase += covered / GAITS[gait].stride;
+    at = next;
+  }
+  return { gait, phase };
+}
+
 // Outlines stay in the cache between frames, including when the operator switches cameras.
 let body: Path2D, head: Path2D;
-export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, facing: number, time: number, pose = 0) {
+/** A grown wolf, feet at (x, y). A `stride` (see wolfStride) puts a moving wolf on its prowl or its run; without
+ * it, without those cels or with motion reduced, it stands in `pose`. */
+export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number, facing: number, time: number, pose = 0, stride?: WolfStride) {
+  const cycle = stride && !calmMotion() ? GAITS[stride.gait] : undefined;
+  const cels = cycle ? sprite(cycle.sheet)?.img : undefined;
+  if (cycle && cels && stride) {
+    const { columns, width, height, ground, scale: unit, centre } = cycle;
+    const cel = wolfCel(stride.phase);
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale);
+    ctx.drawImage(cels, cel % columns * width, Math.floor(cel / columns) * height, width, height,
+      centre - width * unit / 2, -ground * unit, width * unit, height * unit);
+    ctx.restore();
+    return;
+  }
   const sheet = sprite('epic_pack_art')?.img;
   if (sheet) {
     // The feet line up at y=491 in each painted cel. A small breath stays anchored there.
@@ -41,11 +102,28 @@ export function wolf(ctx: CanvasRenderingContext2D, x: number, y: number, scale:
   ctx.restore();
 }
 
+// The cub's bound, painted as six keys and filled in between (tools/gait-inbetween.py): sixteen cels, eight to a
+// row, its lowest paw on the ground line of each. A cel is half the size of the pack sheet's paintings.
+const CUB_RUN = { frames: 16, columns: 8, width: 192, height: 152, ground: 148, scale: .56, boundsPerSecond: 3 };
+
 /** The pale tail tip and the bent rear hocks distinguish the pup from either adult. */
 export function cub(ctx: CanvasRenderingContext2D, x: number, facing: number, time: number, running: boolean, lift = 0) {
   const stride = Math.sin(time * (running ? 13 : 5));
   const airborne=Math.min(1,lift/65);
   lightPool(ctx,x,339,32-16*airborne,6-2*airborne,'#11161cbb');
+  const run = running && !calmMotion() && lift <= 32 ? sprite('epic_cub_run')?.img : undefined;
+  if (run) {
+    const { frames, columns, width, height, ground, scale, boundsPerSecond } = CUB_RUN;
+    const phase = ((time * boundsPerSecond) % 1 + 1) % 1, cel = Math.floor(phase * frames);
+    // The cels carry the reach and the gathering themselves: what is left to add is the small rise of each bound.
+    const bound = (1 - airborne) * Math.sin(Math.PI * phase) ** 2;
+    ctx.save(); ctx.translate(x, 338 - lift - 3.4 * bound);
+    ctx.scale(facing, 1);
+    ctx.drawImage(run, cel % columns * width, Math.floor(cel / columns) * height, width, height,
+      -width * scale / 2, -ground * scale, width * scale, height * scale);
+    ctx.restore();
+    return;
+  }
   const sheet = sprite('epic_pack_art')?.img;
   if (sheet) {
     const strideFrame = running ? (calmMotion() ? 1 : Math.floor(time * 9) % 3) : 2;

@@ -1,7 +1,7 @@
 import { CORNERED_SECONDS, HOLLOW_OPENINGS, HOLLOW_SECONDS, hollowGaze } from '../core/moon-pack';
 import { clamp01, smoothstep } from '../core/math';
 import { lightPool, patrolCel } from './epic-night-light';
-import { cub, wolf } from './moon-pack';
+import { cub, wolf, wolfMoves, wolfStride, type WolfStride } from './moon-pack';
 import { hash2 } from './noise';
 
 // The clearing of the hollow oak, in the 900 × 420 units of its painting. Everything here is a
@@ -172,14 +172,29 @@ export function cubCrossing(gained: number): Spot & { scale: number } {
   return { ...between(DEN, HAND, way), scale: mix(.72, 1.34, way) };
 }
 
-/** A parent: feet at the point, squashed on landing, lifted in a bound. The shadow stays on the ground. */
-export function parent(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, pose: number, time: number, lift = 0, squash = 0, tilt = 0) {
+/** The ground a body has covered, in units of its own size, `share` of the way along a straight line of `distance`
+ * units of the painting over which it is drawn from scale `from` to scale `to`: it shrinks as it goes off. */
+export function ownGround(distance: number, from: number, to: number, share: number): number {
+  return Math.abs(to - from) < 1e-6 ? distance * share / from : distance / (to - from) * Math.log((from + (to - from) * share) / from);
+}
+
+/** Where a parent is in its stride `seconds` into a move that eases from 0 to 1 over `span` seconds along a straight
+ * line of `distance` units of the painting, its scale going from `from` to `to`. */
+export function moveStride(distance: number, from: number, to: number, span: number, seconds: number): WolfStride {
+  return wolfStride(s => ownGround(distance, from, to, smoothstep(0, span, s)), seconds);
+}
+
+/** A parent: feet at the point, squashed on landing, lifted in a bound. The shadow stays on the ground.
+ * A `stride` (see moveStride) puts a parent that is crossing the ground on its prowl or its run, whose paws carry it:
+ * the hops and the landing squash that stand in for steps on the older cels are then left out. */
+export function parent(ctx: CanvasRenderingContext2D, at: Spot, scale: number, face: number, pose: number, time: number, lift = 0, squash = 0, tilt = 0, stride?: WolfStride) {
+  if (stride && wolfMoves(stride.gait)) lift = squash = 0;
   lightPool(ctx, at.x, at.y, Math.max(8, 30 - lift * .22) * scale, 5 * scale, '#0c1112a0');
   ctx.save();
   ctx.translate(at.x, at.y - lift);
   ctx.rotate(tilt * face);
   ctx.scale(1 + .12 * squash, 1 - .24 * squash);
-  wolf(ctx, 0, 0, scale, face, time, pose);
+  wolf(ctx, 0, 0, scale, face, time, pose, stride);
   ctx.restore();
 }
 
@@ -270,7 +285,8 @@ export function drawAtTheDoor(ctx: CanvasRenderingContext2D, image: HTMLImageEle
     const way = smoothstep(start, start + 2.5, t), bounds = way * 3;
     const hop = way < 1 ? Math.abs(Math.sin(bounds * Math.PI)) : 0;
     const at = between(from, to, way);
-    parent(ctx, at, scale, face, way >= 1 ? 1 : hop > .45 ? 2 : 1, clock, 16 * hop * scale, way < 1 ? .5 * (1 - hop) : 0);
+    const running = way > 0 && way < 1 ? moveStride(Math.hypot(to.x - from.x, to.y - from.y), scale, scale, 2.5, t - start) : undefined;
+    parent(ctx, at, scale, face, way >= 1 ? 1 : hop > .45 ? 2 : 1, clock, 16 * hop * scale, way < 1 ? .5 * (1 - hop) : 0, 0, running);
     if (way >= 1) glints(ctx, at.x + face * 33 * scale, at.y - 118 * scale, 3.4 * scale, 1, '#f0b04a');
   };
   arrive({ x: -70, y: 352 }, { x: 150, y: 300 }, .2, 1, 1.02);
