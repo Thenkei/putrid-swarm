@@ -144,6 +144,9 @@ export const AUDIO = [
   voice('vo_moped_load', 'hero', '[matter-of-fact] Allez, on l’embarque.', { peak: -4 }),
   voice('vo_moped_alibi', 'hero', '[dryly] Bon. Pour Gérard, on dit qu’on l’a pas trouvée.', { peak: -4 }),
   voice('vo_epic_stove', 'hero', '[dryly] Bon. Ce soir, on mange froid.', { peak: -4 }),
+  // The fry cone at the snack counter: he preaches, then comes to terms with himself in the same breath.
+  voice('vo_stove_napalm', 'hero', '[disgusted, low] Du napalm. Sur des gens. Quelle saloperie. [pause] [dryly] Bon. Griller du zombie, par contre, ça me va.', { peak: -4 }),
+  voice('vo_stove_idea', 'hero', '[thoughtful] Un réservoir, un tuyau, une lance. [slowly] Une bouteille de gaz, un tuyau… et une gazinière qui crache. [wry] Ça me donne une idée.', { peak: -4 }),
   voice('vo_epic_pack', 'hero', '[whispering] Attends. Y a un petit sous la grille.', { peak: -4 }),
   voice('vo_moon_threshold', 'hero', '[quietly] Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. [hesitates] Et moi… est-ce que j’ai envie de mourir ce soir ?', { peak: -4 }),
   voice('vo_epic_neighbor', 'hero', '[quietly] Ça y est. Il a rallumé sa cuisine.', { peak: -4 }),

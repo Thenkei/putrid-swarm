@@ -4,7 +4,7 @@ import { BOSS_NIGHT, LOCATIONS } from '../src/core/data/locations';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { concludeNight, neighborsStopped, newGame } from '../src/core/game';
 import type { NightSim } from '../src/core/night';
-import { creditsMayShow, fallenDeskArm, fallenDeskPicture, fallenGardenPicture, kitchenPicture, locationPlate, morningPicture, shedPlate, spotAt } from '../src/core/pictures';
+import { creditsMayShow, fallenDeskArm, fallenDeskPicture, fallenGardenPicture, kitchenPicture, locationPlate, nightKitchenPicture, morningPicture, shedPlate, spotAt } from '../src/core/pictures';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, NightReport, YardState } from '../src/core/types';
 
@@ -234,6 +234,13 @@ describe('the kitchen by day', () => {
 
   it('leaves the cold kitchen to its own picture', () => {
     expect(kitchenPicture('cold')).toBeNull();
+  });
+});
+
+describe('the kitchen on night 2', () => {
+  it('shows the stove where the day left it: at its wall, or under the pane of the door', () => {
+    expect(nightKitchenPicture(false)).toBe('night');
+    expect(nightKitchenPicture(true)).toBe('nightStoveAtDoor');
   });
 });
 

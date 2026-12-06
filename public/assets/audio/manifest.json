@@ -197,6 +197,18 @@
     "seconds": 2.482,
     "gain": 1
   },
+  "vo_stove_napalm": {
+    "file": "vo_stove_napalm.mp3",
+    "kind": "voice",
+    "seconds": 7.34,
+    "gain": 1
+  },
+  "vo_stove_idea": {
+    "file": "vo_stove_idea.mp3",
+    "kind": "voice",
+    "seconds": 9.874,
+    "gain": 1
+  },
   "vo_epic_pack": {
     "file": "vo_epic_pack.mp3",
     "kind": "voice",

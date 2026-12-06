@@ -23,10 +23,11 @@ function note(page: string, fr: string, en: string): Finding { return { page, fr
 const findings = {
   dial: detail('menu', 'Le bouton du four porte une encoche, juste sous le brûleur.', 'There is a notch in the oven dial just below the burner.', kitchenDay, [.06,.52,.16,.19]),
   table: detail('menu', 'Les assiettes occupent presque toute la largeur du torchon.', 'The plates span nearly the whole width of the tea towel.', kitchenDay, [.36,.47,.31,.30]),
-  coldTin: note('menu', 'À la place de la gazinière, il reste une marque sur le lino. Les raviolis sont froids.', 'The stove left its mark on the lino. The ravioli are cold.'),
+  bottle: note('menu', 'La bouteille de butane, dans le flanc de la gazinière : un fond. Huit flambées, pas neuf.', 'The butane bottle in the stove’s flank: the dregs. Eight bursts, not nine.'),
+  coldTin: note('menu', 'Four démonté, gazinière dehors. Les raviolis sont froids, et c’est moi qui l’ai voulu.', 'Oven in pieces, stove outside. The ravioli are cold, and that was my doing.'),
   latch: detail('menu', 'Entre deux coups, la poignée remonte et le bois revient contre le montant.', 'Between knocks the handle rises and the wood settles against the frame.', kitchen, [.82,.35,.13,.32]),
   hob: detail('menu', 'Le couvercle de la gazinière vibre au rythme des coups à la porte.', 'The stove lid rattles in time with the blows at the door.', kitchen, [.035,.24,.20,.37]),
-  stoveOut: note('menu', 'Huit flambées sur le perron. Il faut viser avant que le groupe se disperse.', 'Eight bursts on the porch. Aim before the group scatters.'),
+  stoveOut: note('menu', 'Huit flambées sur le perron. Ceux que la flamme ne prend pas ralentissent quand même, comme sous le projecteur : c’est la lumière qui les gêne.', 'Eight bursts on the porch. The ones the flame misses slow down all the same, as they do under the floodlight: it is the light that bothers them.'),
   tongs: detail('garage', 'Les mors de la pince sont humides. On a retiré un tirage du bain.', 'The tips of the tongs are wet. Someone lifted a print out of the bath.', darkroom, [.04,.54,.23,.28]),
   paper: detail('garage', 'Un seul coin du papier dépasse du révélateur.', 'Only one corner of the sheet sticks out of the developer.', darkroom, [.56,.47,.26,.24]),
   pocket: note('garage', 'Un anneau dépasse du bleu de Gérard, au bord de la poche.', 'A ring peeks out of Gérard’s coveralls at the lip of the pocket.'),

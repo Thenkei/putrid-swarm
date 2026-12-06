@@ -1261,6 +1261,8 @@ export const en: Strings = {
   },
   voice: {
     vo_epic_stove: 'Right. Cold dinner tonight.',
+    vo_stove_napalm: 'Napalm. On people. What a filthy business. Right. Grilling zombies, though, I can live with.',
+    vo_stove_idea: 'A tank, a hose, a lance. A gas bottle, a hose… and a stove that spits. That gives me an idea.',
     vo_moped_discovery: 'Hang on, is that Gérard’s moped? He’s been riding it for as long as I can remember. Mostly to the bar. Hang on… If the keys are still around here, that gives me an idea.',
     vo_moped_load: 'Come on, let’s load her up.',
     vo_moped_alibi: 'Right. If Gérard asks, we never found it.',

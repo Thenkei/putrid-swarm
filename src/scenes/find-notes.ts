@@ -1,11 +1,12 @@
-import receipt from '../assets/find-receipt.webp';
+import cone from '../assets/find-cone.webp';
 import dispatch from '../assets/find-dispatch.webp';
 import sum from '../assets/find-sum.webp';
 import menu from '../assets/find-menu.webp';
 import sleeve from '../assets/epic-vhs-sleeve.webp';
 import photo from '../assets/find-photo.webp';
 
-export const papers = { menu: [receipt, menu], vhs: [dispatch, sleeve], photo: [sum, photo] } as const;
+// The fry cone lies unfolded over the menu: the same grease ring went through both.
+export const papers = { menu: [cone, menu], vhs: [dispatch, sleeve], photo: [sum, photo] } as const;
 import { line as L } from '../engine/i18n';
 import { epicFlag } from '../core/epics';
 import type { GameState } from '../core/types';
@@ -16,14 +17,17 @@ export function seenFind(state: GameState, kind: Find) {
   return epicFlag(state, 'notes.' + kind) | epicFlag(state, 'examined.' + kind) | (epicFlag(state, kind) ? 2 : 0);
 }
 
+/** The snack counter gives an idea in two papers: neither is taken until both have been read. */
+export const needsBothPapers = (kind: Find): boolean => kind === 'menu';
+
 export function story(kind: Find) {
   switch (kind) {
     case 'menu': return {
-      title: L('Sur le comptoir du snack', 'On the snack counter'), first: L('Ticket de caisse', 'Till receipt'), second: L('Menu plié', 'Folded menu'),
-      opening: L('Une auréole de gras traverse le menu. Quelqu’un a repassé un de ses bords au crayon.', 'A grease ring runs across the menu. Someone has traced one edge in pencil.'),
-      other: L('Deux boîtes de raviolis, payées comptant. Ça, tu connais déjà.', 'Two tins of ravioli, paid in cash. That part you know.'),
-      clue: L('Sous les prix, le cuistot a transformé le rond de gras en bouton de four. Même encoche que sur ta vieille gazinière. C’est lui qui t’avait aidé à la monter.', 'Beneath the prices the cook turned the ring into an oven dial. Same notch as the one on your old stove. He was the one who helped you set it up.'),
-      act: L('Détacher le dessin', 'Tear off the drawing'), result: L('Le talon du menu est resté sous le ticket. Le dessin plié tient dans ta poche.', 'The menu stub is still under the receipt. The folded drawing fits in your pocket.')
+      title: L('Sur le comptoir du snack', 'On the snack counter'), first: L('Cornet de frites', 'Fry cone'), second: L('Menu plié', 'Folded menu'),
+      opening: L('Le cuistot roule ses cornets de frites dans de vieux magazines. Il en reste un, déplié sur le menu. Le gras a traversé les deux.', 'The cook rolls his fry cones out of old magazines. One is left, unfolded over the menu. The grease went through both.'),
+      other: L('Une page de reportage. Viêt Nam. Un soldat de dos, un réservoir sanglé aux épaules, un tuyau, une lance, et au bout de la lance, le feu. La légende est partie avec les frites. Le rond de gras est tombé sur le réservoir.', 'A page from a news report. Vietnam. A soldier seen from behind, a tank strapped to his shoulders, a hose, a lance, and at the end of the lance, fire. The caption left with the fries. The grease ring landed on the tank.'),
+      clue: L('Sous les prix, le cuistot a fait du même rond de gras un bouton de four, l’encoche entre 0 et 1. Dessous, au crayon : « La tienne crache toujours à ce cran-là ? Fais-la régler, ducon. » C’est lui qui te l’avait montée.', 'Beneath the prices the cook turned the same grease ring into an oven dial, its notch between 0 and 1. Under it, in pencil: “Does yours still spit at that notch? Get it fixed, you clown.” He was the one who fitted it for you.'),
+      act: L('Emporter la page et le dessin', 'Take the page and the drawing'), result: L('Le talon du menu reste sur le comptoir. La page et le dessin tiennent dans ta poche, l’un sur l’autre, par le même rond de gras.', 'The menu stub stays on the counter. The page and the drawing fit in your pocket, one on the other, held by the same grease ring.')
     };
     case 'vhs': return {
       title: L('Sur le chariot des colis', 'On the parcel trolley'), first: L('Bordereau', 'Dispatch slip'), second: L('Jaquette cornée', 'Dog-eared sleeve'),
