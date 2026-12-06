@@ -118,7 +118,16 @@ async function refuge(day, phone) {
     assert.match(await plain.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
     await plain.close();
   }
-  const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 });
+  if (stove) {
+    // The work is paid in daylight: a day with a quarter of an hour left does not offer a gesture of half an hour.
+    const late = await open(day, 'home', phone, { 'epic.menu': 1 }, .25);
+    await late.locator('.house-room').click();
+    await late.getByRole('button', { name: 'Regarder la gazinière', exact: true }).press('Enter');
+    assert.equal(await late.getByRole('button', { name: 'Tirer la gazinière jusqu’à la porte · 30 min' }).isDisabled(), true);
+    assert.match(await late.locator('.refuge-room [role=status]').innerText(), /plus assez de jour/);
+    await late.close();
+  }
+  const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 }, stove ? 8 : 0);
   // A room of the house is entered by its plaque on the house, in one press.
   assert.equal(await p.locator('.house-room-calls').count(), 1);
   await p.locator('.house-room').click();
@@ -127,27 +136,69 @@ async function refuge(day, phone) {
   await d.getByText('Vue d’ensemble').click();
   if (stove) {
     // One gesture at a time, and the painting changes with each: the stove to the door, the bottle on it, the rod and a burner made into a lance.
+    // Each takes its daylight, written on its button; what only looks right takes its time too and changes nothing.
     const painting = d.locator('.room-painting img');
-    const gesture = async (look, act, flag, changes = true) => {
-      const before = await painting.getAttribute('src');
+    const hours = () => p.evaluate(() => window.__app.state.hoursLeft);
+    const flagOf = key => p.evaluate(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] ?? 0, key);
+    const gesture = async (look, act, flag, cost, changes = true) => {
+      const before = await painting.getAttribute('src'), left = await hours();
       await d.getByRole('button', { name: look, exact: true }).press('Enter');
       await d.getByRole('button', { name: act, exact: true }).click();
       await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, flag);
       await painting.evaluate(image => image.decode());
       assert.equal(await painting.getAttribute('src') !== before, changes, act);
+      assert.equal(await hours(), left - cost, act);
+      assert.match(await d.locator('.room-clock').innerText(), /^−/);
     };
-    await gesture('Regarder la gazinière', 'Tirer la gazinière jusqu’à la porte', 'stovePulled');
-    await gesture('Ouvrir le flanc de la gazinière', 'Sangler la bouteille sur le dessus', 'stoveBottle');
-    // A burner is no use without the tube it goes on.
+    // No two points of a room overlap: each is a thumb wide on a phone.
+    const apart = async () => {
+      const boxes = await d.locator('.room-point').evaluateAll(points => points.map(point => point.getBoundingClientRect()).map(r => [r.left, r.top, r.right, r.bottom]));
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        assert.ok(a[2] <= b[0] + 1 || b[2] <= a[0] + 1 || a[3] <= b[1] + 1 || b[3] <= a[1] + 1, 'points ' + i + ' and ' + j + ' overlap: ' + JSON.stringify([a, b]));
+      }
+      return boxes.length;
+    };
+    assert.match(await d.locator('.room-clock').innerText(), /avant la nuit/);
+    await gesture('Regarder la gazinière', 'Tirer la gazinière jusqu’à la porte · 30 min', 'stovePulled', .5);
+    // A tank: the town gas tap behind where it stood is painted over with the wall, and gives nothing.
+    assert.equal(await apart(), 3);
+    await gesture('Regarder le robinet du mur', 'Rebrancher la gazinière sur le gaz de ville · 30 min', 'stoveWrong.mains', .5, false);
+    assert.match(await d.locator('[role=status]').innerText(), /Pas un souffle/);
+    assert.equal(await flagOf('stoveBottle'), 0);
+    await d.getByRole('button', { name: 'Regarder le robinet du mur', exact: true }).press('Enter');
+    assert.equal(await d.locator('.btn-primary').count(), 0);
+    await d.getByText('Vue d’ensemble').click();
+    await gesture('Ouvrir le flanc de la gazinière', 'Sangler la bouteille sur le dessus · 30 min', 'stoveBottle', .5);
+    // A tube: four things as long as an arm, one of them of iron. A burner is no use without it.
+    assert.equal(await apart(), 5);
+    if (!phone) await shot(p, 'cuisine-fausses-pistes-bureau'); else await shot(p, 'cuisine-fausses-pistes-mobile');
     await d.getByRole('button', { name: 'Soulever le couvercle', exact: true }).press('Enter');
     assert.equal(await d.locator('.btn-primary').count(), 0);
     assert.match(await d.locator('[role=status]').innerText(), /Il te faut un tube en fer\./);
     await d.getByText('Vue d’ensemble').click();
-    await gesture('Regarder la fenêtre', 'Décrocher la tringle', 'stoveRod', false);
-    await gesture('Soulever le couvercle', 'Monter un brûleur au bout de la tringle', 'stoveLance');
+    await gesture('Regarder l’évier', 'Dévisser le col de cygne · 45 min', 'stoveWrong.tap', .75, false);
+    await gesture('Regarder la fenêtre', 'Décrocher la tringle · 15 min', 'stoveRod', .25, false);
+    // The rod found, the other tubes are no longer offered.
+    assert.equal(await apart(), 2);
+    await gesture('Soulever le couvercle', 'Monter un brûleur au bout de la tringle · 30 min', 'stoveLance', .5);
+    // A setting: the enamel says 6, the cook's drawing says otherwise. A wrong one is a match and a quarter of an hour.
+    await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
+    assert.equal(await d.locator('.btn-primary').count(), 3);
+    assert.equal(await d.getByRole('button', { name: /Sortir la gazinière/ }).count(), 0);
+    await d.getByText('Vue d’ensemble').click();
+    await gesture('Examiner le bouton', 'Ouvrir à fond, sur 6 · 15 min', 'stoveWrong.full', .25, false);
+    assert.match(await d.locator('[role=status]').innerText(), /une couronne bleue/);
+    await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
+    assert.equal(await d.locator('.btn-primary').count(), 2);
+    await d.getByText('Vue d’ensemble').click();
+    await gesture('Examiner le bouton', 'Ouvrir entre 0 et 1 · 15 min', 'stoveSet', .25, false);
     await shot(p, 'cuisine-enigme-' + (phone ? 'mobile' : 'bureau'));
     await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
     await d.getByRole('button', { name: 'Sortir la gazinière sur le perron' }).click();
+    // The work is counted once it is over, with what was lost: 2 h, and the tap, the town gas and the wrong notch.
+    assert.match(await d.locator('[role=status]').innerText(), /2 h de travail, et 1 h 30 de plus/);
+    assert.equal(await hours(), 8 - 2 - 1.5);
   } else {
     await pts.last().press('Enter');
     await d.getByRole('button', { name: 'Poser la lampe à la fenêtre' }).click();
@@ -156,6 +207,8 @@ async function refuge(day, phone) {
   await d.locator('.room-painting img').evaluate(image => image.decode());
   await shot(p, 'refuge-' + day + '-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
+  // Back in the yard, its clock has the hours the kitchen took.
+  if (stove) await p.waitForFunction(() => /14:30/.test(document.querySelector('.topbar')?.textContent ?? ''));
   await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre' }).click();
   assert.equal(await d.locator('.room-point').count(), 2);
   await p.close();

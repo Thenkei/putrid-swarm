@@ -65,7 +65,7 @@ export function epicObject(app: App, refresh: () => void, aimMoped?: (sector: Se
   }
   if (where !== 'home') return null;
   const objects = el('div', { class: 'refuge-curiosities' });
-  if (day === 2) objects.append(refugeRoom(app, 'stove'));
+  if (day === 2) objects.append(refugeRoom(app, 'stove', refresh));
   if (day === GARDEN_NIGHT && flag('photo')) objects.append(refugeRoom(app, 'lamp'));
   if (flag('garagePrint') && !flag('moped') && !flag('garageKey') && !flag('garageStarterBroken')) objects.append(item(line('Tirage du garage', 'Garage print'),
     line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.')));

@@ -11,6 +11,9 @@ import { kitchenBolts, watchKitchenDoor } from './kitchen-bolts';
 import darkroomPlate from '../assets/darkroom-paper.webp';
 import kitchenPlate from '../assets/epic-kitchen.webp';
 import kitchenEmptyPlate from '../assets/epic-kitchen-night-empty.webp';
+import kitchenDoorPlate from '../assets/epic-kitchen-night-stove-door.webp';
+import kitchenBottlePlate from '../assets/epic-kitchen-night-rig-bottle.webp';
+import kitchenLancePlate from '../assets/epic-kitchen-night-rig-lance.webp';
 import porchHeroArt from '../assets/porch-hero.webp';
 import porchFleeArt from '../assets/porch-hero-flee.webp';
 import mopedReadyPlate from '../assets/epic-moped-ready.webp';
@@ -32,7 +35,7 @@ import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
 import { developGaragePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
-import { carryStoveOut, fireStove, keyDeadline, reserveStove, STOVE_BURSTS, stoveReserved } from '../core/stove';
+import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReserved } from '../core/stove';
 import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
 import { mechanicKnocks } from '../core/mechanic-invoice';
 import { LAST_NIGHT, NIGHT_LEAD_IN } from '../core/data/waves';
@@ -49,7 +52,9 @@ import { line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
 const button = (text: string, onClick: () => void) => el('button', { class: 'btn', text, onClick });
-const KITCHEN_NIGHT: Readonly<Record<NightKitchenPicture, string>> = { night: kitchenPlate, nightStoveGone: kitchenEmptyPlate };
+const KITCHEN_NIGHT: Readonly<Record<NightKitchenPicture, string>> = {
+  night: kitchenPlate, nightStoveAtDoor: kitchenDoorPlate, nightBottleOnStove: kitchenBottlePlate, nightLanceOnStove: kitchenLancePlate, nightStoveGone: kitchenEmptyPlate,
+};
 
 /** Hugo on the porch, drawn facing left with the lance: its size in the yard, and where its feet, the lance's tip and the hose's end are. */
 const PORCH_HERO = { w: 256, h: 200, tall: 62, feet: [121, 196], tip: [4, 110], hose: [253, 112] } as const;
@@ -424,7 +429,9 @@ export class EpicNight {
     if (reserved) this.app.state = reserveStove(this.app.state!);
     // The page is named for what is happening. The cold dinner is only said once he is out on the porch.
     const title = L('On pousse à la porte', 'They are pushing at the door');
-    const plate = KITCHEN_NIGHT[nightKitchenPicture(reserved)];
+    // A day that ran out left the work where it was: the stove is in front of the door, as far along as it got.
+    const stage = kitchenStage(this.app.state!);
+    const plate = KITCHEN_NIGHT[nightKitchenPicture(stage)];
     // He fires from the front door's own porch: the picture is the yard on that side, with him and the stove in it.
     const facing: SectorId = 'portail';
     const hero = pictureOf(porchHeroArt), runner = pictureOf(porchFleeArt);
@@ -661,9 +668,18 @@ export class EpicNight {
       { finding: 'latch', x: 89.5, y: 47, label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
       reserved
         ? { x: 12, y: 52, label: L('Regarder la place de la gazinière', 'Look at where the stove stood'), read: L('Un rectangle clair au mur. Elle est dehors, sur le perron, de l’autre côté de cette porte, la lance posée dessus. Un fond de bouteille : huit flambées, pas neuf.', 'A pale rectangle on the wall. It is outside on the porch, on the other side of that door, with the lance lying on it. The dregs of a bottle: eight bursts, not nine.') }
-        : { finding: 'hob', x: 14, y: 53, label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup. Entre 0 et 1, elle crache. Ce soir, ça ne sert à rien de le savoir.', 'The old stove is staying put. Its lid jumps at every knock. Between 0 and 1 it spits. Tonight that is no use to anyone.') }
+        : stage === 'untouched'
+          ? { finding: 'hob', x: 14, y: 53, label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup. Entre 0 et 1, elle crache. Ce soir, ça ne sert à rien de le savoir.', 'The old stove is staying put. Its lid jumps at every knock. Between 0 and 1 it spits. Tonight that is no use to anyone.') }
+          // Left unfinished, it says how far it got; finished and never pushed out, that it is on the wrong side of this door.
+          : { x: 77, y: 66, label: L('Regarder la gazinière', 'Look at the stove'), read: stage === 'pulled'
+            ? L('Elle est restée en plan devant la porte, sans réservoir ni lance. À chaque coup, la porte cogne dedans. Il te manquait une heure ou deux de jour.', 'It was left standing in front of the door, with no tank and no lance. At every knock the door bangs into it. You were an hour or two of daylight short.')
+            : stage === 'bottle'
+              ? L('Elle est restée en plan devant la porte, la bouteille sanglée dessus. Sans lance, c’est un meuble. À chaque coup, la porte cogne dedans.', 'It was left standing in front of the door with the bottle strapped on top. Without a lance it is a piece of furniture. At every knock the door bangs into it.')
+              : rigDone(this.app.state!, 'dial')
+                ? L('Montée, réglée, et toujours dans ta cuisine, du mauvais côté de la porte. Ce n’est pas maintenant que tu vas l’ouvrir pour la sortir.', 'Built, set, and still in your kitchen, on the wrong side of the door. This is no time to open it and push the thing out.')
+                : L('La lance est en travers du couvercle, le bouton pas réglé. Tu ne vas pas craquer des allumettes maintenant pour trouver le bon cran. À chaque coup, la porte cogne dedans.', 'The lance lies across the lid, the dial not set. You are not going to strike matches now to find the right notch. At every knock the door bangs into it.') },
     ]);
-    this.clock = watchKitchenDoor(kitchen);
+    this.clock = watchKitchenDoor(kitchen, stage === 'pulled' ? 'stove' : stage === 'bottle' || stage === 'lance' ? 'bottle' : undefined);
   }
 
   /**

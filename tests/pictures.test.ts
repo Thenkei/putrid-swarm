@@ -233,8 +233,11 @@ describe('the kitchen by day', () => {
 });
 
 describe('the kitchen on night 2', () => {
-  it('shows the stove where the day left it: at its wall, or gone out on the porch', () => {
-    expect(nightKitchenPicture(false)).toBe('night');
-    expect(nightKitchenPicture(true)).toBe('nightStoveGone');
+  it('shows the stove where the day left it: at its wall, gone out on the porch, or unfinished in front of the door', () => {
+    expect(nightKitchenPicture('untouched')).toBe('night');
+    expect(nightKitchenPicture('gone')).toBe('nightStoveGone');
+    expect(nightKitchenPicture('pulled')).toBe('nightStoveAtDoor');
+    expect(nightKitchenPicture('bottle')).toBe('nightBottleOnStove');
+    expect(nightKitchenPicture('lance')).toBe('nightLanceOnStove');
   });
 });

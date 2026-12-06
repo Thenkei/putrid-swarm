@@ -7,13 +7,14 @@ import { DOORSTEP_GLARE_CELLS, DOORSTEP_SPIT_CELLS, FLAME_BURST_DAMAGE, FLAME_DA
 import { ENEMIES } from '../src/core/data/enemies';
 import { daybreakOf, rememberDaybreak } from '../src/scenes/day-retry';
 import { deserialize, serialize } from '../src/core/save';
-import { canReserveStove, canRig, carryStoveOut, fireStove, hasStoveIdea, keyDeadline, keyFumble, keySway, keyTolerance, kitchenStage, kitchenView, reserveStove, rig, RIG_STEPS, stoveEcho, stoveReserved } from '../src/core/stove';
+import { canReserveStove, canRig, canStray, hasDaylight, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stray, strayed, strayHours, WRONG_TURNS, wrongTurnHours, type RigStep, type WrongTurn, carryStoveOut, fireStove, hasStoveIdea, keyDeadline, keyFumble, keySway, keyTolerance, kitchenStage, kitchenView, reserveStove, rig, RIG_STEPS, stoveEcho, stoveReserved } from '../src/core/stove';
 import { GATE_CROWD, planForNight } from '../src/core/data/waves';
 import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchLights } from '../src/render/porch-flame';
 import { cameraView, project } from '../src/render/projection';
 import { ENTRIES, sectorOf } from '../src/core/map';
 import { DOOR_OUTWARD } from '../src/house-layout';
 import type { GameState } from '../src/core/types';
+import { nightKitchenPicture } from '../src/core/pictures';
 
 const STEP = 1 / 60;
 const on = (day: number, state: GameState = newGame(21)): GameState => ({ ...state, day, phase: 'day', where: 'home' });
@@ -71,8 +72,12 @@ describe('the kitchen taken apart for the lance', () => {
     expect(kitchenStage(rod)).toBe('bottle');
     const lance = rig(rod, 'burner');
     expect(kitchenStage(lance)).toBe('lance');
-    expect(canReserveStove(lance)).toBe(true);
-    expect(kitchenStage(reserveStove(lance))).toBe('gone');
+    // The lance is on it, but the dial is not set: it does not go out yet.
+    expect(canReserveStove(lance)).toBe(false);
+    const set = rig(lance, 'dial');
+    expect(kitchenStage(set)).toBe('lance');
+    expect(canReserveStove(set)).toBe(true);
+    expect(kitchenStage(reserveStove(set))).toBe('gone');
   });
 
   it('refuses a gesture out of order: no bottle on a stove still at its wall, no burner without the rod', () => {
@@ -97,11 +102,89 @@ describe('the kitchen taken apart for the lance', () => {
     expect(RIG_STEPS.some(step => canRig(reserved, step))).toBe(false);
   });
 
+  it('takes its daylight: two hours for the whole work, and nothing to push it out', () => {
+    expect(RIG_TOTAL_HOURS).toBe(2);
+    expect(built.hoursLeft).toBe(idea.hoursLeft - RIG_TOTAL_HOURS);
+    expect(reserveStove(built).hoursLeft).toBe(built.hoursLeft);
+    for (const step of RIG_STEPS) expect(RIG_HOURS[step], step).toBeGreaterThan(0);
+  });
+
+  it('leaves the work where it is when the day has run out, for the night to find', () => {
+    const late = { ...rig(idea, 'pull'), hoursLeft: 0.25 };
+    expect(canRig(late, 'bottle')).toBe(true);
+    expect(hasDaylight(late, RIG_HOURS.bottle)).toBe(false);
+    expect(rig(late, 'bottle')).toBe(late);
+    expect(kitchenStage(late)).toBe('pulled');
+    expect(nightKitchenPicture(kitchenStage(late))).toBe('nightStoveAtDoor');
+    // With exactly what a gesture takes, it is made and the day is over.
+    const just = rig({ ...late, hoursLeft: RIG_HOURS.bottle }, 'bottle');
+    expect(kitchenStage(just)).toBe('bottle');
+    expect(just.hoursLeft).toBe(0);
+    expect(nightKitchenPicture(kitchenStage(just))).toBe('nightBottleOnStove');
+  });
+
   it('keeps the stove of an older save out of the kitchen, with no gesture recorded', () => {
     const old = deserialize(serialize(markEpic(markEpic(on(2), 'menu'), 'stove')))!;
     expect(stoveReserved(old)).toBe(true);
     expect(kitchenStage(old)).toBe('gone');
     expect(kitchenView(old)).toBe('reserved');
+  });
+});
+
+describe('what only looks like a tank, a tube or a setting', () => {
+  const idea = markEpic(on(2), 'menu');
+  const upTo = (...steps: RigStep[]): GameState => steps.reduce((state, step) => rig(state, step), idea);
+  const INSTEAD: Readonly<Record<WrongTurn, RigStep>> = { mains: 'bottle', lamp: 'rod', tap: 'rod', spoon: 'rod', full: 'dial', low: 'dial' };
+  const BEFORE: Readonly<Record<RigStep, RigStep[]>> = { pull: [], bottle: ['pull'], rod: ['pull', 'bottle'], burner: ['pull', 'bottle', 'rod'], dial: ['pull', 'bottle', 'rod', 'burner'] };
+
+  it('is offered beside the gesture it stands in for, and neither before nor after it', () => {
+    for (const turn of WRONG_TURNS) {
+      const beside = upTo(...BEFORE[INSTEAD[turn]]);
+      expect(canStray(idea, turn), turn).toBe(INSTEAD[turn] === 'pull');
+      expect(canStray(beside, turn), turn).toBe(true);
+      expect(canStray(rig(beside, INSTEAD[turn]), turn), turn).toBe(false);
+    }
+    expect(canStray(on(2), 'mains')).toBe(false);
+  });
+
+  it('costs its daylight and leaves the kitchen as it was', () => {
+    for (const turn of WRONG_TURNS) {
+      const beside = upTo(...BEFORE[INSTEAD[turn]]);
+      const after = stray(beside, turn);
+      expect(after.hoursLeft, turn).toBe(beside.hoursLeft - wrongTurnHours(turn));
+      expect(kitchenStage(after), turn).toBe(kitchenStage(beside));
+      expect(RIG_STEPS.map(step => rigDone(after, step)), turn).toEqual(RIG_STEPS.map(step => rigDone(beside, step)));
+      // The right gesture is still open after it.
+      expect(canRig(after, INSTEAD[turn]), turn).toBe(true);
+    }
+  });
+
+  it('is tried once: the same one again takes nothing more', () => {
+    const tried = stray(upTo('pull'), 'mains');
+    expect(strayed(tried, 'mains')).toBe(true);
+    expect(canStray(tried, 'mains')).toBe(false);
+    expect(stray(tried, 'mains')).toBe(tried);
+  });
+
+  it('is not tried in daylight the day no longer has', () => {
+    const late = { ...upTo('pull', 'bottle'), hoursLeft: 0.5 };
+    expect(stray(late, 'tap')).toBe(late);
+    expect(stray(late, 'lamp').hoursLeft).toBe(0);
+  });
+
+  it('adds up: every wrong turn taken more than doubles the work, and the count is kept for the end', () => {
+    let state = upTo('pull');
+    state = stray(state, 'mains');
+    state = rig(state, 'bottle');
+    for (const turn of ['lamp', 'tap', 'spoon'] as const) state = stray(state, turn);
+    state = rig(rig(state, 'rod'), 'burner');
+    for (const turn of ['full', 'low'] as const) state = stray(state, turn);
+    state = reserveStove(rig(state, 'dial'));
+    const lost = WRONG_TURNS.reduce((hours, turn) => hours + wrongTurnHours(turn), 0);
+    expect(strayHours(state)).toBe(lost);
+    expect(lost).toBeGreaterThan(RIG_TOTAL_HOURS);
+    expect(state.hoursLeft).toBe(idea.hoursLeft - RIG_TOTAL_HOURS - lost);
+    expect(strayHours(upTo('pull', 'bottle', 'rod', 'burner', 'dial'))).toBe(0);
   });
 });
 

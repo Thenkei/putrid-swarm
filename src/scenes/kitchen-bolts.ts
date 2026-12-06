@@ -12,8 +12,16 @@ function knockAt(phase: number): number {
   return Math.max(0, 1 - phase / .20, phase < SECOND_KNOCK ? 0 : .72 * (1 - (phase - SECOND_KNOCK) / .24));
 }
 
-/** Paint just the door against the unchanged kitchen plate. The crop follows the room's close-up. */
-export function watchKitchenDoor(image: HTMLImageElement) {
+/** What stands in front of the door on the plate, and so does not move when the door does. */
+export type DoorCover = 'stove' | 'bottle';
+// The stove hides the door below its lid; the bottle strapped on it also hides the pane behind it (plate pixels).
+const STOVE_TOP = 238, BOTTLE_LEFT = 1000, BOTTLE_TOP = 86;
+
+/**
+ * Paint just the door against the unchanged kitchen plate. The crop follows the room's close-up.
+ * With the stove left in front of it, only what shows of the door around the stove gives under the knocks.
+ */
+export function watchKitchenDoor(image: HTMLImageElement, cover?: DoorCover) {
   const left = 944;
   const canvas = el('canvas', { class: 'kitchen-door-watch', style: { left: `${left / 1280 * 100}%` } });
   canvas.width = 224;
@@ -40,6 +48,15 @@ export function watchKitchenDoor(image: HTMLImageElement) {
     if (!strength) return;
     ctx.save();
     ctx.translate(-left, 0);
+    if (cover) {
+      ctx.beginPath();
+      if (cover === 'stove') ctx.rect(left, 0, canvas.width, STOVE_TOP);
+      else {
+        ctx.rect(left, 0, BOTTLE_LEFT - left, STOVE_TOP);
+        ctx.rect(BOTTLE_LEFT, 0, left + canvas.width - BOTTLE_LEFT, BOTTLE_TOP);
+      }
+      ctx.clip();
+    }
     // The oak slab flexes at the latch; the jamb and the rug stay registered.
     ctx.beginPath();
     ctx.moveTo(958, 2);
@@ -53,7 +70,7 @@ export function watchKitchenDoor(image: HTMLImageElement) {
     ctx.drawImage(image, 945, 0, 224, 454, 945 - shift, -lift, 224, 454);
     ctx.fillStyle = `rgba(15, 13, 14, ${strength * .72})`;
     ctx.fillRect(1157 - shift, 1, 5 + shift, 449);
-    if (strength >= .25) {
+    if (strength >= .25 && cover !== 'bottle') {
       // The lever pivots on the same rose. Sample a sliver of wood below it to expose the old position.
       ctx.drawImage(image, 1114, 246, 34, 9, 1114 - shift, 233 - lift, 34, 9);
       ctx.save();

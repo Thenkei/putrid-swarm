@@ -13,7 +13,17 @@ const server = await createServer({ server: { host: '127.0.0.1', port: 0, watch:
 await server.listen();
 const browser = await launch();
 const errors = [];
-const READY = { 'epic.menu': 1, 'epic.stovePulled': 1, 'epic.stoveBottle': 1, 'epic.stoveRod': 1, 'epic.stoveLance': 1, 'epic.stove': 1, 'epic.stoveByDoor': 1 };
+const PULLED = { 'epic.menu': 1, 'epic.stovePulled': 1 };
+const BOTTLE = { ...PULLED, 'epic.stoveBottle': 1 };
+const LANCE = { ...BOTTLE, 'epic.stoveRod': 1, 'epic.stoveLance': 1 };
+const READY = { ...LANCE, 'epic.stoveSet': 1, 'epic.stove': 1, 'epic.stoveByDoor': 1 };
+// A day that ran out leaves the work in front of the door: the picture of the night and what it says of it, by how far it got.
+const UNFINISHED = [
+  ['pulled', PULLED, /night-stove-door/, /sans réservoir ni lance/],
+  ['bottle', BOTTLE, /night-rig-bottle/, /Sans lance, c’est un meuble/],
+  ['lance', LANCE, /night-rig-lance/, /le bouton pas réglé/],
+  ['set', { ...LANCE, 'epic.stoveSet': 1 }, /night-rig-lance/, /du mauvais côté de la porte/],
+];
 const flag = (page, key) => page.evaluate(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] ?? 0, key);
 
 async function night(flags, phone) {
@@ -64,6 +74,17 @@ try {
     if (output) await plain.page.screenshot({ path: join(output, 'nuit-2-sans-' + tag + '.png') });
     await plain.page.close();
 
+    for (const [name, flags, picture, says] of UNFINISHED) {
+      const left = await night(flags, phone);
+      assert.equal(await left.panel.getByRole('button', { name: /lance/ }).count(), 0, name);
+      await left.panel.locator('.room-painting img').evaluate(image => image.decode());
+      assert.match(await left.panel.locator('.room-painting img').getAttribute('src'), picture, name);
+      await left.panel.getByRole('button', { name: 'Regarder la gazinière' }).press('Enter');
+      assert.match(await left.panel.locator('p').first().innerText(), says, name);
+      await left.panel.getByText('Vue d’ensemble').click();
+      if (output) await left.page.screenshot({ path: join(output, 'nuit-2-en-plan-' + name + '-' + tag + '.png') });
+      await left.page.close();
+    }
     // Prepared by day: the kitchen has lost its stove, and the page keeps its title until he is out on the porch.
     const { page, panel } = await night(READY, phone);
     assert.equal(await panel.locator('h2').innerText(), 'On pousse à la porte');

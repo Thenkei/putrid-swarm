@@ -139,9 +139,16 @@ const KITCHEN_BY_STAGE: Readonly<Record<KitchenStage, KitchenPicture>> = {
 };
 export const kitchenPicture = (stage: KitchenStage): KitchenPicture => KITCHEN_BY_STAGE[stage];
 
-/** The kitchen on night 2, when they push at the door: the stove is at its wall, or out on the porch since the afternoon. */
-export type NightKitchenPicture = 'night' | 'nightStoveGone';
-export const nightKitchenPicture = (reserved: boolean): NightKitchenPicture => (reserved ? 'nightStoveGone' : 'night');
+/**
+ * The kitchen on night 2, when they push at the door. The stove is at its wall, or out on the porch since the
+ * afternoon, or where the day left the work when it ran out: in front of the door, bare, with its bottle, or with
+ * the lance across it.
+ */
+export type NightKitchenPicture = 'night' | 'nightStoveAtDoor' | 'nightBottleOnStove' | 'nightLanceOnStove' | 'nightStoveGone';
+const NIGHT_KITCHEN_BY_STAGE: Readonly<Record<KitchenStage, NightKitchenPicture>> = {
+  untouched: 'night', pulled: 'nightStoveAtDoor', bottle: 'nightBottleOnStove', lance: 'nightLanceOnStove', gone: 'nightStoveGone',
+};
+export const nightKitchenPicture = (stage: KitchenStage): NightKitchenPicture => NIGHT_KITCHEN_BY_STAGE[stage];
 
 // ───────────────────────────── The credits ─────────────────────────────
 
