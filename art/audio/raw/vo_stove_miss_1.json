@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_miss_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[exasperated, hissing at his own hand] Mais tremble pas !",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T17:17:38.166Z",
+  "bytes": 36823,
+  "sha256": "68798ef08d6730ff40fe8f422329e93b3f16399560be93b1c78c39c52b3f39da"
+}

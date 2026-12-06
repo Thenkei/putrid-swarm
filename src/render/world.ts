@@ -1,3 +1,4 @@
+import { porchStoveDrawable } from './porch-stove';
 import { wolf, wolfStride } from './moon-pack';
 import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-yard';
 // Isometric renderer for the homestead. It draws whatever state it is handed; it owns no game logic.
@@ -148,6 +149,8 @@ export interface WorldFrame {
   readonly mopedRide?: NonNullable<NightSim['mopedRide']>;
   readonly mopedWreck?: SectorId | undefined;
   readonly bakerKindling?: boolean;
+  /** The stove stands on the front porch since Hugo pushed it out. */
+  readonly porchStove?: boolean;
   readonly pinnedInvoice?: SectorId | undefined;
   readonly fallenWhistle?: GroundContact | null | undefined;
   readonly packTrail?: PackTrail | undefined;
@@ -1041,6 +1044,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawables.push(wreckDrawable(ctx, view, frame.mopedWreck, blastAt == null ? Infinity : frame.time - blastAt));
   }
   if (frame.bakerKindling) drawables.push(kindlingDrawable(ctx, view));
+  const porchStove = frame.porchStove ? porchStoveDrawable(ctx, view) : null;
+  if (porchStove) drawables.push(porchStove);
   if (frame.fallenWhistle) drawables.push(whistleDrawable(ctx, view, frame.fallenWhistle, frame.time));
   drawables.sort((a, b) => a.depth - b.depth);
   for (const drawable of drawables) drawable.draw();

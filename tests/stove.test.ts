@@ -1,13 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COMBAT } from '../src/core/data/devices';
 import { epicFlag, markEpic } from '../src/core/epics';
+import { fallenHouseOf } from '../src/core/finale';
 import { newGame } from '../src/core/game';
-import { FLAME_DAZZLE_SECONDS, NightSim } from '../src/core/night';
+import { DOORSTEP_GLARE_CELLS, DOORSTEP_SPIT_CELLS, FLAME_BURST_DAMAGE, FLAME_DAZZLE_SECONDS, NightSim } from '../src/core/night';
+import { ENEMIES } from '../src/core/data/enemies';
+import { daybreakOf, rememberDaybreak } from '../src/scenes/day-retry';
 import { deserialize, serialize } from '../src/core/save';
-import { canReserveStove, carryStoveOut, fireStove, hasLancePart, hasStoveIdea, kitchenView, missingLanceParts, reserveStove, stoveEcho, stoveReserved, takeLancePart } from '../src/core/stove';
+import { canReserveStove, canRig, carryStoveOut, fireStove, hasStoveIdea, keyDeadline, keyFumble, keySway, keyTolerance, kitchenStage, kitchenView, reserveStove, rig, RIG_STEPS, stoveEcho, stoveReserved } from '../src/core/stove';
+import { GATE_CROWD, planForNight } from '../src/core/data/waves';
 import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchLights } from '../src/render/porch-flame';
 import { cameraView, project } from '../src/render/projection';
-import { sectorOf } from '../src/core/map';
+import { ENTRIES, sectorOf } from '../src/core/map';
+import { DOOR_OUTWARD } from '../src/house-layout';
 import type { GameState } from '../src/core/types';
 
 const STEP = 1 / 60;
@@ -45,46 +50,62 @@ describe('the kitchen at the refuge', () => {
   });
 });
 
-describe('the lance taken off the stove', () => {
+describe('the kitchen taken apart for the lance', () => {
   const idea = markEpic(on(2), 'menu');
+  const built = RIG_STEPS.reduce((state, step) => rig(state, step), idea);
 
-  it('gives the kitchen nothing to take apart before the two papers of the snack counter', () => {
+  it('gives the kitchen nothing to take apart before the two papers of the snack', () => {
     expect(hasStoveIdea(on(2))).toBe(false);
-    expect(takeLancePart(on(2), 'hose')).toEqual(on(2));
+    expect(rig(on(2), 'pull')).toEqual(on(2));
+    expect(kitchenStage(on(2))).toBe('untouched');
     expect(canReserveStove(on(2))).toBe(false);
   });
 
-  it('asks for the hose and the rail, in any order, before the stove can be pulled to the door', () => {
-    expect(missingLanceParts(idea)).toEqual(['hose', 'rail']);
-    expect(canReserveStove(idea)).toBe(false);
-    const rail = takeLancePart(idea, 'rail');
-    expect(hasLancePart(rail, 'rail')).toBe(true);
-    expect(missingLanceParts(rail)).toEqual(['hose']);
-    expect(canReserveStove(rail)).toBe(false);
-    const both = takeLancePart(rail, 'hose');
-    expect(missingLanceParts(both)).toEqual([]);
-    expect(canReserveStove(both)).toBe(true);
+  it('goes one gesture at a time, each of which changes the room', () => {
+    expect(kitchenStage(idea)).toBe('untouched');
+    const pulled = rig(idea, 'pull');
+    expect(kitchenStage(pulled)).toBe('pulled');
+    const bottle = rig(pulled, 'bottle');
+    expect(kitchenStage(bottle)).toBe('bottle');
+    const rod = rig(bottle, 'rod');
+    expect(kitchenStage(rod)).toBe('bottle');
+    const lance = rig(rod, 'burner');
+    expect(kitchenStage(lance)).toBe('lance');
+    expect(canReserveStove(lance)).toBe(true);
+    expect(kitchenStage(reserveStove(lance))).toBe('gone');
   });
 
-  it('takes a part once: the same gesture again changes nothing', () => {
-    const hose = takeLancePart(idea, 'hose');
-    expect(takeLancePart(hose, 'hose')).toBe(hose);
+  it('refuses a gesture out of order: no bottle on a stove still at its wall, no burner without the rod', () => {
+    expect(canRig(idea, 'bottle')).toBe(false);
+    expect(rig(idea, 'bottle')).toBe(idea);
+    const bottle = rig(rig(idea, 'pull'), 'bottle');
+    expect(canRig(bottle, 'burner')).toBe(false);
+    expect(rig(bottle, 'burner')).toBe(bottle);
+    expect(canRig(rig(bottle, 'rod'), 'burner')).toBe(true);
+    expect(canReserveStove(bottle)).toBe(false);
   });
 
-  it('offers the door only once: a stove already against it is not pulled again', () => {
-    const reserved = reserveStove(takeLancePart(takeLancePart(idea, 'hose'), 'rail'));
+  it('makes a gesture once: the same one again changes nothing', () => {
+    const pulled = rig(idea, 'pull');
+    expect(rig(pulled, 'pull')).toBe(pulled);
+  });
+
+  it('pushes the stove out once: nothing is left to take apart in a kitchen without it', () => {
+    const reserved = reserveStove(built);
     expect(stoveReserved(reserved)).toBe(true);
     expect(canReserveStove(reserved)).toBe(false);
+    expect(RIG_STEPS.some(step => canRig(reserved, step))).toBe(false);
   });
 
-  it('keeps the stove of an older save at the door, with no part recorded', () => {
+  it('keeps the stove of an older save out of the kitchen, with no gesture recorded', () => {
     const old = deserialize(serialize(markEpic(markEpic(on(2), 'menu'), 'stove')))!;
     expect(stoveReserved(old)).toBe(true);
+    expect(kitchenStage(old)).toBe('gone');
     expect(kitchenView(old)).toBe('reserved');
   });
 });
 
-describe('what he said over the fry cone', () => {
+describe('what he said in front of the page on the snack wall', () => {
   const fired = fireStove(carryStoveOut(reserveStove(on(2))));
 
   it('settles the first burst with its night, like the trip itself', () => {
@@ -148,6 +169,46 @@ describe('a burst of flame on the doorstep', () => {
     expect(burnt.travel - later.burnt).toBeCloseTo(spared.travel - later.spared, 5);
   });
 
+  it('clears the doorstep as the gas is opened: those at the door fall, those on the path give ground, nobody is left within reach', () => {
+    const state = newGame(8);
+    const sim = new NightSim(2, { ...state.yard, devices: [] }, state.seed);
+    while (sim.enemies.filter(e => e.alive && !e.def.boss).length < 3) sim.step(STEP);
+    const [atDoor, onPath, farOff] = sim.enemies.filter(e => e.alive && !e.def.boss) as [NightSim['enemies'][number], NightSim['enemies'][number], NightSim['enemies'][number]];
+    const door = ENTRIES.portail, away = (e: { x: number; y: number }) => Math.hypot(e.x - door.x - .5, e.y - door.y - .5);
+    // Stand them on the path that leaves the front door, at chosen distances from it.
+    const [dx, dy] = DOOR_OUTWARD.portail;
+    const stand = (e: NightSim['enemies'][number], cells: number) => { e.x = door.x + .5 + dx * cells; e.y = door.y + .5 + dy * cells; e.target = 'portail'; };
+    stand(atDoor, 1);
+    stand(onPath, DOORSTEP_SPIT_CELLS + 1);
+    stand(farOff, DOORSTEP_GLARE_CELLS + 2);
+    for (const e of [atDoor, onPath, farOff]) expect(sectorOf(Math.floor(e.x), Math.floor(e.y))).toBe('portail');
+    const before = { onPath: away(onPath), farOff: away(farOff) };
+    expect(sim.threat('portail').atDoor).toBe(1);
+    expect(sim.clearDoorstep('portail')).toEqual({ fell: 1, recoiled: 1 });
+    expect(atDoor.alive).toBe(false);
+    expect(onPath.alive).toBe(true);
+    expect(away(onPath)).toBeGreaterThan(before.onPath);
+    expect(onPath.dazzledFor).toBe(FLAME_DAZZLE_SECONDS);
+    expect(away(farOff)).toBe(before.farOff);
+    expect(farOff.dazzledFor).toBeUndefined();
+    expect(sim.threat('portail').atDoor).toBe(0);
+  });
+
+  it('loses the night, and says where, when he is caught on his porch before the key turns', () => {
+    const state = newGame(8);
+    const sim = new NightSim(2, { ...state.yard, devices: [] }, state.seed);
+    sim.step(STEP);
+    expect(sim.report().caughtOnPorch).toBeUndefined();
+    sim.catchOnPorch();
+    for (let t = 0; t < 600 && sim.outcome === 'ongoing'; t++) sim.step(STEP);
+    expect(sim.outcome).toBe('overrun');
+    const report = sim.report();
+    expect(report).toMatchObject({ survived: false, caughtOnPorch: true });
+    expect(fallenHouseOf({ lastNight: report, day: 2, shed: state.shed })).toMatchObject({ night: 2, porch: true, dry: false });
+    const { caughtOnPorch: _caught, ...elsewhere } = report;
+    expect(fallenHouseOf({ lastNight: elsewhere, day: 2, shed: state.shed }).porch).toBe(false);
+  });
+
   it('leaves the walkers outside the burst at their own pace', () => {
     const { sims, burnt, spared } = twins();
     const sector = sectorOf(Math.floor(burnt.x), Math.floor(burnt.y));
@@ -155,5 +216,126 @@ describe('a burst of flame on the doorstep', () => {
     walk(sims, 1);
     expect(burnt.dazzledFor).toBeUndefined();
     expect(burnt.travel).toBeCloseTo(spared.travel, 5);
+  });
+});
+
+describe('the crowd of night 2', () => {
+  const last = planForNight(2).waves.at(-1)!;
+  const start = (group: (typeof last.groups)[number]) => group.delay;
+  const end = (group: (typeof last.groups)[number]) => group.delay + (group.count - 1) * group.every;
+
+  it('opens the last wave by the gate, more of them than the rest of the night put together', () => {
+    const crowd = last.groups.filter((group) => group.sector === 'portail' && group.type !== 'mower');
+    const bodies = crowd.reduce((sum, group) => sum + group.count, 0);
+    expect(bodies).toBe(GATE_CROWD.walkers + GATE_CROWD.runners);
+    expect(Math.min(...crowd.map(start))).toBe(0);
+    const earlier = planForNight(2).waves.slice(0, -1).flatMap((wave) => wave.groups).reduce((sum, group) => sum + group.count, 0);
+    expect(bodies).toBeGreaterThan(earlier);
+  });
+
+  it('keeps the other doors quiet while it lasts, and brings the Mower after it', () => {
+    const crowd = last.groups.filter((group) => group.sector === 'portail' && group.type !== 'mower');
+    const over = Math.max(...crowd.map(end));
+    for (const group of last.groups.filter((other) => !crowd.includes(other))) expect(start(group), `${group.sector} ${group.type}`).toBeGreaterThan(over);
+    expect(last.groups.find((group) => group.type === 'mower')?.sector).toBe('portail');
+  });
+});
+
+describe('the key in a shaking hand', () => {
+  /** The passes in front of the keyhole from the moment the key is up, as [start, length] in seconds. */
+  const passes = (calm: boolean, seconds: number) => {
+    const found: [number, number][] = [];
+    let since: number | null = null;
+    for (let u = 0; u <= seconds; u += 0.005) {
+      const inFront = Math.abs(keySway(u, calm)) < keyTolerance(calm);
+      if (inFront && since === null) since = u;
+      if (!inFront && since !== null) {
+        found.push([since, u - since]);
+        since = null;
+      }
+    }
+    return found;
+  };
+
+  it('never strays further than the painted sway, with or without calm motion', () => {
+    for (const calm of [false, true]) for (let u = 0; u < 40; u += 0.01) expect(Math.abs(keySway(u, calm))).toBeLessThanOrEqual(1);
+  });
+
+  it('gives at least three passes long enough to press on before the red bar is empty', () => {
+    for (const calm of [false, true]) {
+      const usable = passes(calm, keyDeadline(calm) - keyFumble(calm)).filter(([, length]) => length >= 0.15);
+      expect(usable.length, calm ? 'calm' : 'shaking').toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('is a tremor, not a pendulum: no two passes of the first ten seconds last the same', () => {
+    const lengths = passes(false, 10).map(([, length]) => length.toFixed(2));
+    expect(new Set(lengths).size).toBeGreaterThan(lengths.length / 2);
+    expect(new Set(passes(true, 10).slice(1).map(([, length]) => length.toFixed(1))).size).toBe(1);
+  });
+});
+
+describe('the lance against the crowd', () => {
+  it('drops whoever walks or runs with one burst, and leaves a brute and the Mower standing', () => {
+    for (const type of ['shambler', 'runner'] as const) expect(ENEMIES[type].hp, type).toBeLessThanOrEqual(FLAME_BURST_DAMAGE);
+    for (const type of ['brute', 'mower'] as const) expect(ENEMIES[type].hp, type).toBeGreaterThan(FLAME_BURST_DAMAGE * 2);
+    const state = newGame(8);
+    const sim = new NightSim(2, { ...state.yard, devices: [] }, state.seed);
+    while (!sim.enemies.some((e) => e.alive)) sim.step(STEP);
+    const walker = sim.enemies.find((e) => e.alive)!;
+    expect(sim.epicStrike(sectorOf(Math.floor(walker.x), Math.floor(walker.y)), 'flame', new Set([walker.id]))).toBe(1);
+    expect(walker.alive).toBe(false);
+  });
+
+  it('lets nobody into the house by the door he stands in front of, open or not, until he is back in', () => {
+    const state = newGame(8);
+    const sim = new NightSim(2, { ...state.yard, devices: [] }, state.seed);
+    while (sim.enemies.filter((e) => e.alive && !e.def.boss).length < 2) sim.step(STEP);
+    const door = ENTRIES.portail;
+    for (const e of sim.enemies.filter((other) => other.alive)) {
+      e.x = door.x + 0.5;
+      e.y = door.y + 1.2;
+      e.target = 'portail';
+    }
+    sim.barricades.portail.hp = 0;
+    sim.standOnDoorstep('portail');
+    for (let t = 0; t < 120; t++) sim.step(STEP, true);
+    expect(sim.houseHp).toBe(state.yard.houseHp);
+    expect(sim.intrudersInside).toBe(0);
+    expect(sim.threat('portail').atDoor).toBeGreaterThanOrEqual(2);
+    sim.standOnDoorstep(null);
+    for (let t = 0; t < 30; t++) sim.step(STEP, true);
+    expect(sim.houseHp).toBeLessThan(state.yard.houseHp);
+  });
+});
+
+describe('the morning kept for a lost night 2', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const storage = () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+  };
+  const lost = (state: GameState, night: number): GameState => ({ ...state, phase: 'lost', lastNight: { night } as GameState['lastNight'] });
+
+  it('keeps the earliest hour seen of the day, and hands it back when night 2 is lost', () => {
+    storage();
+    const morning = on(2);
+    rememberDaybreak(morning);
+    rememberDaybreak({ ...morning, hoursLeft: morning.hoursLeft - 4 });
+    expect(daybreakOf(lost(morning, 2))?.hoursLeft).toBe(morning.hoursLeft);
+    // Something noticed at home before leaving costs no hour: the later look at the same hour is the one kept.
+    const noticed = markEpic(morning, 'found.cone');
+    rememberDaybreak(noticed);
+    expect(epicFlag(daybreakOf(lost(morning, 2))!, 'found.cone')).toBe(1);
+  });
+
+  it('is not offered for another night, another run, or a tab that kept nothing', () => {
+    expect(daybreakOf(lost(on(2), 2))).toBeNull();
+    storage();
+    rememberDaybreak(on(3));
+    expect(daybreakOf(lost(on(3), 3))).toBeNull();
+    rememberDaybreak(on(2));
+    expect(daybreakOf(lost(on(2, newGame(99)), 2))).toBeNull();
+    expect(daybreakOf(lost(on(2), 2))).not.toBeNull();
   });
 });

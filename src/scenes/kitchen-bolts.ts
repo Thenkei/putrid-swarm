@@ -12,15 +12,8 @@ function knockAt(phase: number): number {
   return Math.max(0, 1 - phase / .20, phase < SECOND_KNOCK ? 0 : .72 * (1 - (phase - SECOND_KNOCK) / .24));
 }
 
-/** Where the stove's lance and hose begin when it stands against the door: the slab is only seen to flex above them. */
-const STOVE_TOP = 228;
-
-/**
- * Paint just the door against the unchanged kitchen plate. The crop follows the room's close-up.
- * With the stove pulled across it (`blocked`), only the pane and the wood above the stove move: the lever
- * is behind the hose, and a stove that slid with the door would give the trick away.
- */
-export function watchKitchenDoor(image: HTMLImageElement, blocked = false) {
+/** Paint just the door against the unchanged kitchen plate. The crop follows the room's close-up. */
+export function watchKitchenDoor(image: HTMLImageElement) {
   const left = 944;
   const canvas = el('canvas', { class: 'kitchen-door-watch', style: { left: `${left / 1280 * 100}%` } });
   canvas.width = 224;
@@ -51,8 +44,8 @@ export function watchKitchenDoor(image: HTMLImageElement, blocked = false) {
     ctx.beginPath();
     ctx.moveTo(958, 2);
     ctx.lineTo(1159, 0);
-    ctx.lineTo(1162, blocked ? STOVE_TOP : 447);
-    ctx.lineTo(951, blocked ? STOVE_TOP : 434);
+    ctx.lineTo(1162, 447);
+    ctx.lineTo(951, 434);
     ctx.closePath();
     ctx.clip();
     const shift = Math.round(strength * 5);
@@ -60,7 +53,7 @@ export function watchKitchenDoor(image: HTMLImageElement, blocked = false) {
     ctx.drawImage(image, 945, 0, 224, 454, 945 - shift, -lift, 224, 454);
     ctx.fillStyle = `rgba(15, 13, 14, ${strength * .72})`;
     ctx.fillRect(1157 - shift, 1, 5 + shift, 449);
-    if (strength >= .25 && !blocked) {
+    if (strength >= .25) {
       // The lever pivots on the same rose. Sample a sliver of wood below it to expose the old position.
       ctx.drawImage(image, 1114, 246, 34, 9, 1114 - shift, 233 - lift, 34, 9);
       ctx.save();

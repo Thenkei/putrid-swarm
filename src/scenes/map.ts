@@ -11,7 +11,8 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, durationLabel, fmt } from '../engine/i18n';
+import { S, durationLabel, fmt, line as L } from '../engine/i18n';
+import { epicFlag } from '../core/epics';
 import { inventoryBar, resourceChip, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
@@ -96,6 +97,8 @@ export class MapScene implements Scene {
       const left = remainingSearches(state, location);
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
+      // The fry cone on the kitchen table says where the rest of its page is: the pin remembers it for the day.
+      const lead = id === 'grocery' && state.day === 2 && epicFlag(state, 'found.cone') > 0 && !epicFlag(state, 'menu');
       const neighbor = location.neighbor;
       // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
       const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
@@ -110,7 +113,8 @@ export class MapScene implements Scene {
           onClick: () => this.select(id),
         },
         [
-          el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), cache ? el('small', { class: 'map-cache', text: s.spot.shed['parcel-cache'] }) : null]),
+          el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), cache ? el('small', { class: 'map-cache', text: s.spot.shed['parcel-cache'] }) : null,
+            lead ? el('small', { class: 'map-cache', text: L('Le snack, au fond', 'The snack, at the back') }) : null]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );

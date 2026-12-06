@@ -1,4 +1,4 @@
-import { TAPE, type DefenseTake, type MorningTape } from '../core/cassette';
+import { TAPE, TAPE_SHOTS, type DefenseTake, type MorningTape } from '../core/cassette';
 import { SECTOR_IDS, type NightHighlight, type SectorId } from '../core/types';
 import { HOUSE_CENTER } from '../core/map';
 import { DOOR_OPENINGS } from '../house-layout';
@@ -49,7 +49,7 @@ export class CassetteRecorder {
 
   shot(time: number): void {
     // The first sortie owns the tape. A later sortie must never add sound to it.
-    if (this.shots.length < 3 && !(this.selected?.kind === 'defense' && !this.pending)) this.shots.push(time);
+    if (this.shots.length < TAPE_SHOTS && !(this.selected?.kind === 'defense' && !this.pending)) this.shots.push(time);
   }
 
   record(time: number, highlight: NightHighlight | DefenseTake | undefined, sector: SectorId | undefined, awayFromDesk: boolean, copy: CopyFeed): void {
@@ -58,7 +58,8 @@ export class CassetteRecorder {
       this.selected = highlight;
       // Leave the swing or falling boards on screen before keeping the clip.
       this.pending = highlight.kind === 'defense'
-        ? { sector: highlight.feed, from: highlight.started - 1, until: Infinity }
+        // A sortie that lasts is cut where the tape ends: it keeps him getting up and the first blasts, not the last ones.
+        ? { sector: highlight.feed, from: highlight.started - 1, until: highlight.started - 1 + frames / fps }
         : { sector, from: -Infinity, until: time + .75 };
     }
     const bucket = Math.floor(time * fps);

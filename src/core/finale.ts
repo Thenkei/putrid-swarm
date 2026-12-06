@@ -81,6 +81,8 @@ export interface FallenHouse {
    * the empty gun is how, said after it; without him, the plain sentence says it instead (core/shells.ts).
    */
   readonly dry: boolean;
+  /** Nobody got in: he was caught on his porch, locked out. The plain sentence says so, whoever was in the yard. */
+  readonly porch: boolean;
 }
 
 /**
@@ -93,7 +95,7 @@ export function fallenHouseOf(state: Pick<GameState, 'lastNight' | 'day' | 'shed
   const due = (Object.keys(BOSS_NIGHT) as NeighborId[]).find((id) => BOSS_NIGHT[id] === night) ?? null;
   const came = due !== null && report?.bossArrived === due && report.bossDefeated !== due;
   const shedPlayed = state.shed !== 'quiet' && state.shed !== 'waiting';
-  return { night, neighbor: came ? due : null, tarp: night > SHED.night && shedPlayed, dry: report?.dry === true };
+  return { night, neighbor: came ? due : null, tarp: night > SHED.night && shedPlayed, dry: report?.dry === true, porch: report?.caughtOnPorch === true };
 }
 
 // ───────────────────────────── The seventh dawn ─────────────────────────────

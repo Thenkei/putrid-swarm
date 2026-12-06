@@ -2,15 +2,18 @@ import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { epicFlag, markEpic } from '../core/epics';
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
-import { canReserveStove, hasLancePart, hasStoveIdea, missingLanceParts, reserveStove, stoveReserved, takeLancePart, type LancePart } from '../core/stove';
+import { canReserveStove, canRig, hasStoveIdea, kitchenStage, reserveStove, rig, rigDone, stoveReserved } from '../core/stove';
 import type { GameState } from '../core/types';
-import { audio } from '../engine/audio';
+import { audio, type Sfx } from '../engine/audio';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
-import { line as L } from '../engine/i18n';
+import { line as L, S } from '../engine/i18n';
+import { say } from '../engine/voice';
 import kitchenDay from '../assets/epic-kitchen-day.webp';
 import kitchenStoveAtDoor from '../assets/epic-kitchen-stove-door.webp';
-import stoveCloseup from '../assets/epic-kitchen-stove-closeup.webp';
+import kitchenBottle from '../assets/epic-kitchen-rig-bottle.webp';
+import kitchenLance from '../assets/epic-kitchen-rig-lance.webp';
+import kitchenEmpty from '../assets/epic-kitchen-empty.webp';
 import neighbourWindow from '../assets/epic-neighbour.webp';
 import { lightRoomWindow, paintedRoom, type Detail } from './painted-room';
 
@@ -24,6 +27,10 @@ interface Point extends Detail {
   apply?: (state: GameState) => GameState;
   /** What the room says once the gesture is made. */
   done?: string;
+  /** The sound of the gesture, when it is not the room's usual one. */
+  sound?: Sfx;
+  /** What Hugo says aloud once the gesture is made; it is written under the picture too. */
+  says?: 'vo_stove_rig';
 }
 interface Room {
   art: string;
@@ -32,77 +39,111 @@ interface Room {
   points: Point[];
 }
 
-// The kitchen at midday, whole: daylight at the window, the lamp off, nobody at the glass of the door.
-const KITCHEN: Readonly<Record<KitchenPicture, string>> = { day: kitchenDay, stoveAtDoor: kitchenStoveAtDoor };
-// The dial is on the stove, which is against the left wall until it is pulled across to the door.
-const DIAL: Readonly<Record<KitchenPicture, { readonly x: number; readonly y: number }>> = { day: { x: 13, y: 61 }, stoveAtDoor: { x: 80, y: 55 } };
-// The same dial, on the close-up of the stove.
-const KNOB = { x: 36, y: 52.5 } as const;
+// The kitchen at midday, one painting per state of the work.
+const KITCHEN: Readonly<Record<KitchenPicture, string>> = {
+  day: kitchenDay, stoveAtDoor: kitchenStoveAtDoor, bottleOnStove: kitchenBottle, lanceOnStove: kitchenLance, stoveGone: kitchenEmpty,
+};
+// Where things are on those paintings (percent): the stove at its wall, the stove at the door, the window, the table.
+const AT_WALL = { x: 13, y: 61 } as const;
+const AT_DOOR = { x: 80.5, y: 70 } as const;
+const HOB = { x: 77, y: 50 } as const;
+const DIAL = { x: 80, y: 54.5 } as const;
+const WINDOW = { x: 36.5, y: 30 } as const;
 const TABLE: Point = { x: 53, y: 66, evidence: 'table', label: L('Examiner la table', 'Inspect the table'), read: L('Deux assiettes, un seul couvert.', 'Two plates, one place setting.') };
 
-const MISSING: Readonly<Record<LancePart, string>> = { hose: L('le tuyau', 'the hose'), rail: L('la lance', 'the lance') };
-
 /**
- * Day 2. Without the two papers of the snack counter the kitchen is only a kitchen. With them Hugo stands
- * in front of the stove, cut from the same painting so that its four points are a thumb apart on a phone,
- * and it holds the three things of the magazine page: the bottle in its flank, the hose and the oven's
- * burner rail. The dial comes last, with the price said again: the oven is in pieces and the bottle goes
- * out tonight.
+ * Day 2. Without the two papers of the snack the kitchen is only a kitchen. With them it is taken apart for
+ * the three things of the magazine page, one gesture at a time, and each gesture changes the painting: the
+ * stove is pulled to the door, the bottle strapped on it, the curtain rod and a burner made into a lance,
+ * and the whole thing pushed out on the porch. What is left is a room without a stove.
  */
 function kitchenRoom(state: GameState): Room {
-  const reserved = stoveReserved(state);
-  const idea = hasStoveIdea(state);
-  const picture = kitchenPicture(reserved ? 'reserved' : 'usual') ?? 'day';
-  const opening = reserved
-    ? L('La gazinière attend contre la porte, la rampe du four au bout de son tuyau. Ce soir, elle crache dehors.', 'The stove waits against the door, the oven’s burner rail at the end of its hose. Tonight it spits outside.')
-    : idea
-      ? L('La page du cornet dans une main, la gazinière devant toi. Il te faut le réservoir, le tuyau et la lance.', 'The page from the cone in one hand, the stove in front of you. You need the tank, the hose and the lance.')
-      : L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.');
-  const room = (points: Point[]): Room => ({ art: KITCHEN[picture], ratio: 1280 / 540, opening, points });
-  const dial = { ...DIAL[picture], evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial') } as const;
-  if (reserved || !idea) return room([TABLE, { ...dial, read: opening }]);
-
-  const notch = L('L’encoche du dessin tombe juste : entre 0 et 1, elle crache.', 'The notch in the drawing matches: between 0 and 1, it spits.');
-  const missing = missingLanceParts(state).map(part => MISSING[part]).join(L(' et ', ' and '));
-  const part = (part: LancePart, action: string, done: string): Pick<Point, 'action' | 'apply' | 'done'> =>
-    hasLancePart(state, part) ? {} : { action, apply: s => takeLancePart(s, part), done };
-  const near = { closeup: { y: 62, scale: 1.3 } } as const;
-  const stove = (points: Point[]): Room => ({ art: stoveCloseup, ratio: 564 / 528, opening, points: points.map(point => ({ ...near, ...point })) });
-  return stove([
+  const stage = kitchenStage(state);
+  const room = (opening: string, points: Point[]): Room => ({ art: KITCHEN[kitchenPicture(stage)], ratio: 1280 / 540, opening, points });
+  if (stage === 'gone') {
+    return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Ce soir, elle crache dehors.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. Tonight it spits outside.'), [
+      { ...AT_WALL, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
+      TABLE,
+    ]);
+  }
+  if (!hasStoveIdea(state)) {
+    // Nothing to do here yet, but two things to notice: where last night's fries came from, and what the stove does.
+    return room(L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
+      {
+        ...TABLE, evidence: 'cone',
+        read: L('Deux assiettes, un seul couvert. Sous celle du dessus, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'Two plates, one place setting. Flattened under the top one, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
+      },
+      {
+        ...AT_WALL, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
+        read: L('Entre 0 et 1, elle crache une flamme longue comme l’avant-bras. C’est le cuistot du snack qui te l’a montée. Il devait repasser la régler.', 'Between 0 and 1 it spits a flame as long as your forearm. The cook from the snack fitted it for you. He was meant to come back and adjust it.'),
+      },
+    ]);
+  }
+  if (stage === 'untouched') {
+    return room(L('La page et le dessin sont sur la table. Un réservoir, un tuyau, une lance. Tout est dans cette cuisine, mais rien n’est au bon endroit.', 'The page and the drawing are on the table. A tank, a hose, a lance. It is all in this kitchen, but none of it is in the right place.'), [
+      {
+        ...AT_WALL, label: L('Regarder la gazinière', 'Look at the stove'),
+        read: L('Elle n’a pas bougé de son mur depuis que le cuistot l’a montée. Dehors, c’est par la porte.', 'It has not left its wall since the cook fitted it. Outside is through the door.'),
+        action: L('Tirer la gazinière jusqu’à la porte', 'Drag the stove over to the door'), apply: s => rig(s, 'pull'), sound: 'crate',
+        done: L('Deux rayures sur le carrelage et, au mur, un rectangle plus clair. Elle est devant la porte. Il lui faut son réservoir.', 'Two scrapes on the tiles and a paler rectangle on the wall. It stands at the door. It needs its tank.'),
+      },
+      TABLE,
+    ]);
+  }
+  if (stage === 'pulled') {
+    return room(L('La gazinière est devant la porte. Il lui faut son réservoir.', 'The stove stands at the door. It needs its tank.'), [
+      {
+        ...AT_DOOR, evidence: 'bottle', label: L('Ouvrir le flanc de la gazinière', 'Open the side of the stove'),
+        read: L('La bouteille de butane est dans son compartiment. Tu la soupèses : un fond. De quoi cracher huit fois, pas neuf.', 'The butane bottle sits in its compartment. You weigh it in your hands: the dregs. Enough to spit eight times, not nine.'),
+        action: L('Sangler la bouteille sur le dessus', 'Strap the bottle on top'), apply: s => rig(s, 'bottle'),
+        done: L('Ta ceinture, deux tours de fil de fer, une cale. La bouteille tient sur la gazinière. Ton pantalon, moins. Reste la lance : un tube, et de quoi cracher au bout.', 'Your belt, two turns of wire, a wedge. The bottle holds on the stove. Your trousers, less so. That leaves the lance: a tube, and something to spit at the end of it.'),
+      },
+      TABLE,
+    ]);
+  }
+  if (stage === 'bottle') {
+    const rod = rigDone(state, 'rod');
+    return room(L('La bouteille est sanglée sur la gazinière. Reste la lance : un tube, et de quoi cracher au bout.', 'The bottle is strapped on the stove. That leaves the lance: a tube, and something to spit at the end of it.'), [
+      rod
+        ? { ...WINDOW, label: L('Regarder la fenêtre', 'Look at the window'), read: L('Deux crochets vides. La tringle est sur la gazinière, le rideau sur la chaise.', 'Two empty brackets. The rod is on the stove, the curtain on the chair.') }
+        : {
+          ...WINDOW, label: L('Regarder la fenêtre', 'Look at the window'),
+          read: L('Le brise-bise tient sur une tringle en fer. Un tube creux, long comme le bras.', 'The half-curtain hangs on an iron rod. A hollow tube, as long as your arm.'),
+          action: L('Décrocher la tringle', 'Take the rod down'), apply: s => rig(s, 'rod'), sound: 'click',
+          done: L('Le rideau finit sur la chaise. La tringle est creuse d’un bout à l’autre. Il lui faut un brûleur.', 'The curtain ends up on the chair. The rod is hollow from end to end. It needs a burner.'),
+        },
+      {
+        ...HOB, label: L('Soulever le couvercle', 'Lift the lid'),
+        ...(canRig(state, 'burner')
+          ? {
+            read: L('Quatre brûleurs. Celui de devant se dévisse à la main. Au bout de la tringle, le tuyau enfilé de l’autre côté, ça fait une lance.', 'Four burners. The front one unscrews by hand. At the end of the rod, with the hose pushed on the other end, it makes a lance.'),
+            action: L('Monter un brûleur au bout de la tringle', 'Fit a burner to the end of the rod'), apply: (s: GameState) => rig(s, 'burner'),
+            done: L('Le brûleur est ligaturé au bout de la tringle, le tuyau enfilé à l’autre bout. Ça ressemble à la photo. En plus laid. Reste le bouton du four.', 'The burner is wired to the end of the rod, the hose pushed on the other end. It looks like the photograph. Uglier. That leaves the oven dial.'),
+          }
+          : { read: L('Quatre brûleurs. Un brûleur, ça se dévisse. Mais au bout de quoi ? Il te faut un tube en fer.', 'Four burners. A burner unscrews. But onto the end of what? You need an iron tube.') }),
+      },
+    ]);
+  }
+  return room(L('La lance est posée en travers de la gazinière. Reste le bouton du four.', 'The lance lies across the stove. That leaves the oven dial.'), [
     {
-      x: 19, y: 72, evidence: 'bottle', label: L('Ouvrir le compartiment', 'Open the compartment'),
-      read: L('La bouteille de butane est dans son compartiment. Tu la soupèses : un fond. De quoi cracher huit fois, pas neuf.', 'The butane bottle sits in its compartment. You weigh it in your hands: the dregs. Enough to spit eight times, not nine.'),
+      ...DIAL, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
+      read: L('L’encoche du dessin tombe juste : entre 0 et 1, elle crache.', 'The notch in the drawing matches: between 0 and 1, it spits.')
+        + (canReserveStove(state) ? L(' Tout y est. Mais le four est en morceaux, et ce fond de bouteille partira ce soir sur le perron. Demain, tu mangeras froid.', ' It is all here. But the oven is in pieces, and the dregs of that bottle go out on the porch tonight. Tomorrow you eat cold.') : ''),
+      action: L('Sortir la gazinière sur le perron', 'Push the stove out on the porch'), apply: reserveStove, sound: 'door', says: 'vo_stove_rig',
     },
-    {
-      x: 62.5, y: 70, label: L('Suivre le tuyau', 'Follow the hose'),
-      read: L('Le tuyau de gaz. Imprimé dessus : « À remplacer tous les cinq ans. » Il a l’âge de la gazinière. Le cuistot l’avait pris trop long : ce soir, ça t’arrange.', 'The gas hose. Printed along it: “Replace every five years.” It is as old as the stove. The cook bought it too long: tonight, that suits you.'),
-      ...part('hose', L('Dégager le tuyau', 'Free the hose'), L('Le tuyau est dégagé, lové sur le lino.', 'The hose is free, coiled on the lino.')),
-    },
-    {
-      x: 43.8, y: 74, label: L('Ouvrir le four', 'Open the oven'),
-      read: L('Au fond du four, la rampe : un tube percé de trous, tenu par deux vis. Au bout du tuyau, ça fait une lance.', 'At the back of the oven, the burner rail: a tube drilled with holes, held by two screws. At the end of the hose, it makes a lance.'),
-      ...part('rail', L('Dévisser la rampe', 'Unscrew the rail'), L('Deux vis dans ta poche, la rampe dans ta main.', 'Two screws in your pocket, the rail in your hand.')),
-    },
-    canReserveStove(state)
-      ? {
-        ...dial, ...KNOB,
-        read: notch + L(' Tout y est. Mais le four est en morceaux, et ce fond de bouteille partira ce soir sur le perron. Demain, tu mangeras froid.', ' It is all here. But the oven is in pieces, and the dregs of that bottle go out on the porch tonight. Tomorrow you eat cold.'),
-        action: L('Tirer la gazinière jusqu’à la porte', 'Pull the stove over to the door'),
-        apply: reserveStove,
-      }
-      : { ...dial, ...KNOB, read: notch + L(' Il te manque encore ', ' You still need ') + missing + '.' },
+    { ...WINDOW, label: L('Regarder la fenêtre', 'Look at the window'), read: L('Deux crochets vides. On voit mieux la cour sans le rideau.', 'Two empty brackets. You see the yard better without the curtain.') },
   ]);
 }
 
-/** Day 3, when the reserved stove never went out: the oven was given up for a trip that did not happen. */
+/** Day 3, when the stove on the porch was never fired up: the oven was given up for a trip that did not happen. */
 export function stoveWaiting(): HTMLDetailsElement {
   const photo = el('img');
-  photo.src = KITCHEN[kitchenPicture('waiting') ?? 'stoveAtDoor'];
-  photo.alt = L('La gazinière, restée à l’intérieur.', 'The stove, still indoors.');
+  photo.src = kitchenEmpty;
+  photo.alt = L('La cuisine sans sa gazinière.', 'The kitchen without its stove.');
   return el('details', { class: 'epic-object stove-morning' }, [
     el('summary', { text: L('Gazinière', 'Stove') }),
     el('div', { class: 'stove-morning-photo' }, [photo]),
-    el('p', { text: L('Elle attend toujours contre la porte, la rampe au bout du tuyau. Tu as démonté ton four pour rien, et mangé froid quand même.', 'It is still waiting against the door, the rail at the end of the hose. You took your oven apart for nothing, and ate cold all the same.') }),
+    el('p', { text: L('Elle a passé la nuit sur le perron, la bouteille pleine de son fond. Tu as démonté ta cuisine pour rien, et mangé froid quand même.', 'It spent the night on the porch, the bottle still holding its dregs. You took your kitchen apart for nothing, and ate cold all the same.') }),
   ]);
 }
 
@@ -122,74 +163,108 @@ function windowView(done: boolean): Room {
   };
 }
 
+/** What the plaque on the house says under the room's name: what is waiting in there. */
+function roomHint(state: GameState, stove: boolean): string {
+  if (!stove) return epicFlag(state, 'lamp') ? '' : L('Le tirage est sur le bureau', 'The print is on the desk');
+  if (stoveReserved(state)) return L('La gazinière est sur le perron', 'The stove is out on the porch');
+  // Before the idea the kitchen only holds last night's dinner, and what was eaten it out of.
+  if (!hasStoveIdea(state)) return epicFlag(state, 'found.cone') ? '' : L('Les restes d’hier soir', 'Last night’s leftovers');
+  return kitchenStage(state) === 'untouched' ? L('La page est sur la table', 'The page is on the table') : L('La gazinière est en morceaux', 'The stove is in pieces');
+}
+
+/**
+ * A room of the house, entered from the yard by its plaque on the house itself (day.ts sets it on the roof):
+ * one press opens the room. The plaque calls for attention while something is left to do inside.
+ */
 export function refugeRoom(app: App, key: Keepsake) {
   const stove = key === 'stove';
-  // The stove only gets its name once Hugo has a reason to look at it.
-  const title = stove
-    ? hasStoveIdea(app.state!) || stoveReserved(app.state!) ? L('Gazinière', 'Stove') : L('Cuisine', 'Kitchen')
-    : L('Cendrier et lampe', 'Ashtray and lamp');
-  const trigger = el('button', { class: 'btn', text: stove ? L('Entrer dans la cuisine', 'Step into the kitchen') : L('Regarder par la fenêtre', 'Look out of the window'), onClick: open });
-  const entry = el('details', { class: 'epic-object' }, [el('summary', { text: title }), trigger]);
+  const title = stove ? L('Cuisine', 'Kitchen') : L('Cendrier et lampe', 'Ashtray and lamp');
+  const hint = el('small');
+  const trigger = el('button', { class: 'house-room', onClick: open }, [el('strong', { text: title }), hint]);
+  const label = () => {
+    const state = app.state!;
+    hint.textContent = roomHint(state, stove);
+    hint.hidden = !hint.textContent;
+    trigger.classList.toggle('house-room-calls', stove ? hasStoveIdea(state) && !stoveReserved(state) : !epicFlag(state, 'lamp'));
+    trigger.setAttribute('aria-label', (stove ? L('Entrer dans la cuisine', 'Step into the kitchen') : L('Regarder par la fenêtre', 'Look out of the window')) + (hint.textContent ? ' · ' + hint.textContent : ''));
+  };
+  label();
+  trigger.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
     const note = el('p');
     note.setAttribute('role', 'status');
+    // What Hugo says over the work is written under it: the subtitle band is behind the dialog.
+    const said = el('p', { class: 'find-said' });
+    said.hidden = true;
     const actions = el('div', { class: 'find-actions' });
     const frame = el('div', { class: 'room-frame' });
     const leave = el('button', { class: 'btn', text: L('Revenir à la cour', 'Back to the yard'), onClick: () => dialog.close() });
-    const dialog = el('dialog', { class: 'garage-key-dialog refuge-room' }, [el('header', { class: 'find-heading' }, [el('h2', { text: title }), notebookButton(app, stove ? 'menu' : 'photo')]), frame, note, actions]);
+    const dialog = el('dialog', { class: 'garage-key-dialog refuge-room' }, [el('header', { class: 'find-heading' }, [el('h2', { text: title }), notebookButton(app, stove ? 'menu' : 'photo')]), frame, note, said, actions]);
     dialog.setAttribute('aria-label', title);
     dialog.addEventListener('keydown', event => event.stopPropagation());
     dialog.addEventListener('close', () => {
       dialog.remove();
+      label();
       trigger.focus({ preventScroll: true });
     }, { once: true });
 
     /** One gesture: the state it changes, its sound, then the room as it now is. */
-    function commit(apply: (state: GameState) => GameState, refresh: () => void) {
+    function commit(apply: (state: GameState) => GameState, refresh: () => void, sound: Sfx = stove ? 'crate' : 'bulb') {
       const next = apply(app.state!);
       if (next === app.state) return;
       app.state = next;
       app.save();
-      audio.play(stove ? 'crate' : 'bulb', .5);
+      audio.play(sound, .5);
       refresh();
-      leave.focus();
+      label();
     }
 
-    function show(said?: string) {
-      const done = Boolean(epicFlag(app.state!, key));
-      const view = stove ? kitchenRoom(app.state!) : windowView(done);
+    function show(done?: Point) {
+      const lit = Boolean(epicFlag(app.state!, key));
+      const view = stove ? kitchenRoom(app.state!) : windowView(lit);
       const room = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
         const current = !stove && epicFlag(app.state!, key) ? windowView(true) : view;
         const point = index === null ? undefined : current.points[index];
         if (point?.evidence) discover(app, point.evidence);
         note.textContent = point?.read ?? current.opening;
+        said.hidden = true;
         actions.replaceChildren(room.back, leave);
         if (!point?.action) return;
         const act = stove
-          // The kitchen is painted again after each gesture: the points it offers have changed.
-          ? () => commit(point.apply ?? reserveStove, () => show(point.done))
+          // The kitchen is painted again after each gesture: the room and the points it offers have changed.
+          ? () => commit(point.apply ?? reserveStove, () => show(point), point.sound)
           : () => commit(state => epicFlag(state, key) ? state : markEpic(state, key), () => {
-            const lit = windowView(true).opening;
+            const text = windowView(true).opening;
             lightRoomWindow(room.image, true);
-            room.image.alt = lit;
-            note.textContent = lit;
+            room.image.alt = text;
+            note.textContent = text;
             actions.replaceChildren(room.back, leave);
           });
-        actions.insertBefore(el('button', { class: 'btn', text: point.action, onClick: act }), leave);
+        const go = el('button', { class: 'btn btn-primary', text: point.action, onClick: act });
+        actions.insertBefore(go, leave);
       });
-      if (!stove) lightRoomWindow(room.image, done);
+      if (!stove) lightRoomWindow(room.image, lit);
       frame.style.setProperty('--room-ratio', String(view.ratio));
+      // The new state of the room comes in over the old one: the work is seen being done.
+      room.host.classList.add('room-arrives');
       frame.replaceChildren(room.host);
       actions.replaceChildren(room.back, leave);
-      note.textContent = said ?? view.opening;
+      note.textContent = done?.done ?? view.opening;
+      said.hidden = !done?.says;
+      if (done?.says) {
+        said.textContent = L('« ', '“') + S().voice[done.says] + L(' »', '”');
+        say(done.says, { interrupt: true, subtitle: false });
+      }
+      // The next gesture swaps the painting: have every later one decoded before it is asked for.
+      if (stove) for (const url of Object.values(KITCHEN)) new Image().src = url;
+      (frame.querySelector<HTMLElement>('.room-point') ?? leave).focus({ preventScroll: true });
     }
 
-    // The last gesture swaps the painting: have the next one decoded before it is asked for.
-    if (stove && !stoveReserved(app.state!)) new Image().src = kitchenStoveAtDoor;
+    if (stove) void audio.prepareSample('vo_stove_rig');
     show();
     app.ui.append(dialog);
     dialog.showModal();
   }
-  return entry;
+  return trigger;
 }

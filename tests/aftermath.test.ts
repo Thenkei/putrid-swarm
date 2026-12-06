@@ -84,8 +84,10 @@ it('draws all four old barricade marks at their sills and keeps ordinary device 
 });
 
 it('registers the interruption on the mower when it jams at a real door', () => {
-  const sim = new NightSim(2, { ...newGame(42).yard, devices: [] }, 42);
-  for (let i = 0; i < 18000 && sim.outcome === 'ongoing'; i++) {
+  // Doors that hold the crowd of the last wave: he comes after it.
+  const door = { level: 1 as const, hp: 9999 };
+  const sim = new NightSim(2, { ...newGame(42).yard, devices: [], barricades: { portail: door, grange: door, arriere: door, verger: door } }, 42);
+  for (let i = 0; i < 24000 && sim.outcome === 'ongoing'; i++) {
     sim.step(1 / 60);
     const interrupt = sim.drainEvents().find(e => e.type === 'interrupt');
     if (interrupt?.type !== 'interrupt') continue;

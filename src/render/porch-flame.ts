@@ -23,6 +23,44 @@ export interface PorchBurst {
   readonly aim: number;
   readonly wind: number;
   readonly contacts: readonly { x: number; y: number }[];
+  /** Where the flame really leaves from and goes; without it, the flame's own upright space is the picture's. */
+  readonly pose?: PorchPose;
+}
+
+/**
+ * The flame is worked out in its own upright space: the nozzle at the bottom centre, straight up the picture.
+ * A pose lays that space on the yard: the nozzle at the tip of the lance Hugo holds on the porch, the flame
+ * toward where he aims, at the size it has from there.
+ */
+export interface PorchPose {
+  readonly x: number;
+  readonly y: number;
+  /** Direction of the flame in the picture, in radians from the x axis. */
+  readonly angle: number;
+  readonly scale: number;
+}
+/** How far the flame carries from the lance, in the flame's own space. */
+export const PORCH_REACH = REACH;
+/** The aim of a posed flame: straight ahead in its own space. */
+export const PORCH_AHEAD = ORIGIN_X;
+
+export function porchPose(tip: { x: number; y: number }, toward: { x: number; y: number }, scale: number): PorchPose {
+  return { x: tip.x, y: tip.y, angle: Math.atan2(toward.y - tip.y, toward.x - tip.x), scale };
+}
+
+/** A point of the flame's own space, in the picture. */
+export function fromPose(pose: PorchPose | undefined, x: number, y: number): { x: number; y: number } {
+  if (!pose) return { x, y };
+  const turn = pose.angle + Math.PI / 2, cos = Math.cos(turn), sin = Math.sin(turn);
+  const dx = (x - ORIGIN_X) * pose.scale, dy = (y - ORIGIN_Y) * pose.scale;
+  return { x: pose.x + dx * cos - dy * sin, y: pose.y + dx * sin + dy * cos };
+}
+
+/** A point of the picture, in the flame's own space. */
+export function toPose(pose: PorchPose, x: number, y: number): { x: number; y: number } {
+  const turn = pose.angle + Math.PI / 2, cos = Math.cos(turn), sin = Math.sin(turn);
+  const dx = x - pose.x, dy = y - pose.y;
+  return { x: ORIGIN_X + (dx * cos + dy * sin) / pose.scale, y: ORIGIN_Y + (-dx * sin + dy * cos) / pose.scale };
 }
 
 function plumeReach(age: number, still: boolean): number {
@@ -55,7 +93,8 @@ export function porchLights(view: View, burst: PorchBurst): Light[] {
   const reach = plumeReach(age, still);
   const power = flamePower(age) * (still ? .63 : 1);
   const lights: Light[] = [];
-  const emit = (x: number, y: number, radius: number, intensity: number, color: string, lift = 0) => {
+  const emit = (ownX: number, ownY: number, radius: number, intensity: number, color: string, lift = 0) => {
+    const { x, y } = fromPose(burst.pose, ownX, ownY);
     const { gx, gy } = unproject(view, x, y);
     lights.push({ gx, gy, radius, intensity, color, lift });
   };
@@ -162,13 +201,23 @@ function emberTrail(ctx: CanvasRenderingContext2D, burst: PorchBurst) {
   }
 }
 
-/** The sight, visible plume and light over the yard all start at the same nozzle. */
-export function porchFlame(ctx: CanvasRenderingContext2D, aim: number, bursts: readonly PorchBurst[], heatAge: number) {
+/**
+ * The sight, visible plume and light over the yard all start at the same nozzle. `held` is the view from behind
+ * the nozzle, with the mitt at the edge of the picture; a flame posed on the yard is held by the figure drawn there.
+ */
+export function porchFlame(ctx: CanvasRenderingContext2D, aim: number, bursts: readonly PorchBurst[], heatAge: number, held = true) {
   const still = calmMotion();
   const last = bursts.at(-1);
   const firing = last && last.age < PORCH_BURST_SECONDS;
   ctx.save();
   for (const burst of bursts) {
+    ctx.save();
+    if (burst.pose) {
+      ctx.translate(burst.pose.x, burst.pose.y);
+      ctx.rotate(burst.pose.angle + Math.PI / 2);
+      ctx.scale(burst.pose.scale, burst.pose.scale);
+      ctx.translate(-ORIGIN_X, -ORIGIN_Y);
+    }
     if (!still) risingSmoke(ctx, burst);
     hotPlume(ctx, burst, still);
     if (!still) emberTrail(ctx, burst);
@@ -183,8 +232,10 @@ export function porchFlame(ctx: CanvasRenderingContext2D, aim: number, bursts: r
       ctx.globalAlpha = (still ? .37 : .56) * bounce;
       ctx.fillStyle = heat; ctx.fillRect(contact.x - r, y - r, r * 2, r * 2);
     }
+    ctx.restore();
   }
   ctx.restore();
+  if (!held) return;
   if (!firing) {
     ctx.save();
     ctx.strokeStyle = '#ffdb9cc7';

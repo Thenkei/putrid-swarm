@@ -21,10 +21,11 @@ function detail(page: string, fr: string, en: string, url: string, crop: NonNull
 function note(page: string, fr: string, en: string): Finding { return { page, fr, en }; }
 
 const findings = {
-  dial: detail('menu', 'Le bouton du four porte une encoche, juste sous le brûleur.', 'There is a notch in the oven dial just below the burner.', kitchenDay, [.06,.52,.16,.19]),
+  dial: detail('menu', 'Le bouton du four porte une encoche entre 0 et 1. À ce cran-là, la gazinière crache une flamme longue comme l’avant-bras. Le cuistot du snack devait repasser la régler.', 'The oven dial has a notch between 0 and 1. At that notch the stove spits a flame as long as my forearm. The cook from the snack was meant to come back and adjust it.', kitchenDay, [.06,.52,.16,.19]),
+  cone: note('menu', 'Sous une assiette, le cornet de frites d’hier : une page de vieux magazine. Des bottes, un tuyau qui traîne, « suite page 14 ». La suite du reportage a dû rester au snack, au fond de l’épicerie.', 'Under a plate, yesterday’s fry cone: a page of an old magazine. Boots, a trailing hose, “continued on page 14”. The rest of the report must still be at the snack, at the back of the grocery.'),
   table: detail('menu', 'Les assiettes occupent presque toute la largeur du torchon.', 'The plates span nearly the whole width of the tea towel.', kitchenDay, [.36,.47,.31,.30]),
   bottle: note('menu', 'La bouteille de butane, dans le flanc de la gazinière : un fond. Huit flambées, pas neuf.', 'The butane bottle in the stove’s flank: the dregs. Eight bursts, not nine.'),
-  coldTin: note('menu', 'Four démonté, gazinière dehors. Les raviolis sont froids, et c’est moi qui l’ai voulu.', 'Oven in pieces, stove outside. The ravioli are cold, and that was my doing.'),
+  coldTin: note('menu', 'Cuisine démontée, gazinière dehors. Les raviolis sont froids, et c’est moi qui l’ai voulu.', 'Kitchen in pieces, stove outside. The ravioli are cold, and that was my doing.'),
   latch: detail('menu', 'Entre deux coups, la poignée remonte et le bois revient contre le montant.', 'Between knocks the handle rises and the wood settles against the frame.', kitchen, [.82,.35,.13,.32]),
   hob: detail('menu', 'Le couvercle de la gazinière vibre au rythme des coups à la porte.', 'The stove lid rattles in time with the blows at the door.', kitchen, [.035,.24,.20,.37]),
   stoveOut: note('menu', 'Huit flambées sur le perron. Ceux que la flamme ne prend pas ralentissent quand même, comme sous le projecteur : c’est la lumière qui les gêne.', 'Eight bursts on the porch. The ones the flame misses slow down all the same, as they do under the floodlight: it is the light that bothers them.'),

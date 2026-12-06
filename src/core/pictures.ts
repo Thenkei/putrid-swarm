@@ -5,7 +5,7 @@
 
 import { BOSS_NIGHT, LOCATIONS, type SearchSpot } from './data/locations';
 import type { EndingId } from './endings';
-import type { KitchenView } from './stove';
+import type { KitchenStage } from './stove';
 import type { LocationId, NeighborId } from './types';
 
 // ───────────────────────────── The Mower's shed ─────────────────────────────
@@ -128,18 +128,20 @@ export function fallenGardenPicture(night: number, seen: Partial<FallenGardenSee
 
 // ───────────────────────────── The kitchen by day ─────────────────────────────
 
-/** `day`: the room as it is at midday. `stoveAtDoor`: the stove unplugged and pulled across to the front door. */
-export type KitchenPicture = 'day' | 'stoveAtDoor';
+/**
+ * The kitchen at midday, one painting per state of the work: whole; the stove pulled off its wall to the door;
+ * the bottle strapped on it; the lance lying across it and the curtain off the window; the stove gone out,
+ * with what the work left behind.
+ */
+export type KitchenPicture = 'day' | 'stoveAtDoor' | 'bottleOnStove' | 'lanceOnStove' | 'stoveGone';
+const KITCHEN_BY_STAGE: Readonly<Record<KitchenStage, KitchenPicture>> = {
+  untouched: 'day', pulled: 'stoveAtDoor', bottle: 'bottleOnStove', lance: 'lanceOnStove', gone: 'stoveGone',
+};
+export const kitchenPicture = (stage: KitchenStage): KitchenPicture => KITCHEN_BY_STAGE[stage];
 
-/** The picture of the kitchen for what the refuge shows of it; none once the stove has gone out, which has its own. */
-export function kitchenPicture(view: KitchenView): KitchenPicture | null {
-  if (view === 'cold') return null;
-  return view === 'usual' ? 'day' : 'stoveAtDoor';
-}
-
-/** The kitchen on night 2, when they push at the door: the stove is where the day left it. */
-export type NightKitchenPicture = 'night' | 'nightStoveAtDoor';
-export const nightKitchenPicture = (reserved: boolean): NightKitchenPicture => (reserved ? 'nightStoveAtDoor' : 'night');
+/** The kitchen on night 2, when they push at the door: the stove is at its wall, or out on the porch since the afternoon. */
+export type NightKitchenPicture = 'night' | 'nightStoveGone';
+export const nightKitchenPicture = (reserved: boolean): NightKitchenPicture => (reserved ? 'nightStoveGone' : 'night');
 
 // ───────────────────────────── The credits ─────────────────────────────
 

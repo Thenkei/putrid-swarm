@@ -54,6 +54,9 @@ export const PACING = {
 
 const g = (sector: SectorId, type: EnemyTypeId, count: number, every: number, delay = 0): SpawnGroup => ({ sector, type, count, every, delay });
 
+/** The crowd that comes up the gate lane at the start of night 2's last wave. */
+export const GATE_CROWD = { walkers: 54, runners: 12 } as const;
+
 export const NIGHTS: readonly NightPlan[] = [
   // Night 1 — villagers only, almost all by the gate. The yard that is already in place holds it:
   // the point is to watch the automatic traps work and to drop the log once or twice.
@@ -66,14 +69,18 @@ export const NIGHTS: readonly NightPlan[] = [
     ],
   },
   // Night 2 — the runners, and Le Tondeur for the finale. The orchard camera goes during the second wave.
+  // The last wave opens on a crowd by the gate, the whole street come up the lane ahead of his engine: more than
+  // a yard two days old can stop at one door. It is what the stove on the porch is for (src/core/stove.ts); the
+  // other doors stay quiet while it lasts, and he comes last. `pnpm balance --stove` weighs it yard by yard.
   {
     breath: 11, hold: 38, dawn: 32,
     waves: [
       { groups: [g('portail', 'shambler', 6, 2.2), g('verger', 'shambler', 3, 3, 4)] },
       { groups: [g('arriere', 'shambler', 6, 2), g('verger', 'shambler', 4, 2.4, 3), g('grange', 'runner', 4, 2.4, 6), g('portail', 'runner', 3, 2.6, 10)] },
       {
-        groups: [g('portail', 'shambler', 7, 2), g('arriere', 'runner', 4, 2.2, 4), g('portail', 'mower', 1, 1, 10), g('verger', 'shambler', 5, 2.4, 6),
-          g('grange', 'shambler', 4, 2.4, 12), g('arriere', 'runner', 3, 2.5, 16)],
+        groups: [g('portail', 'shambler', GATE_CROWD.walkers, 0.4), g('portail', 'runner', GATE_CROWD.runners, 0.9, 5),
+          g('arriere', 'runner', 4, 2.2, 30), g('verger', 'shambler', 5, 2.4, 32), g('grange', 'shambler', 4, 2.4, 36), g('portail', 'mower', 1, 1, 38),
+          g('arriere', 'runner', 3, 2.5, 40)],
       },
     ],
   },

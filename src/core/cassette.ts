@@ -17,6 +17,8 @@ function isDefenseTake(take: unknown): take is DefenseTake {
 // The contact sheet is stored in playback order. Timestamps are simulation seconds,
 // so a slow display or fast-forwarded night still plays back at the right speed.
 export const TAPE = { width: 320, height: 144, columns: 8, frames: 64, fps: 8 } as const;
+/** The blasts a tape can hold: a sortie that lasts fires one every 0.85 s from its 2.5 s, and the tape keeps its first seven. */
+export const TAPE_SHOTS = 6;
 
 export interface MorningTape {
   readonly image: string;
@@ -34,6 +36,6 @@ export function isMorningTape(value: unknown): value is MorningTape {
     && times.every((t, i) => typeof t === 'number' && Number.isFinite(t) && t >= 0 && (!i || t > times[i - 1]))
     && times.at(-1) - times[0] <= 8.01
     && (!('defense' in value) || isDefenseTake(value.defense))
-    && (!('shots' in value) || (Array.isArray(value.shots) && value.shots.length <= 3
+    && (!('shots' in value) || (Array.isArray(value.shots) && value.shots.length <= TAPE_SHOTS
       && value.shots.every((t, i, shots) => Number.isFinite(t) && t >= times[0] && t <= times.at(-1) && (!i || t > shots[i - 1]))));
 }

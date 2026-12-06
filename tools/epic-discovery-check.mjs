@@ -46,11 +46,12 @@ async function dayFind(day, where, kind, phone) {
   const first = d.locator('.find-left'), second = d.locator('.find-right');
   await first.click();
   if (kind === 'menu') {
-    // One paper gives no idea: nothing leaves the counter until the fry cone and the drawing have both been read.
+    // One paper gives no idea: nothing leaves the snack until the page on its wall and the drawing have both been read.
+    assert.ok(await d.locator('.snack-page').isVisible());
     assert.equal(await d.locator('.find-actions button').count(), 1);
     assert.ok(await d.locator('.find-insert').isVisible());
     assert.match(await d.locator('.find-said').innerText(), /Du napalm/);
-    await shot(p, 'jour-2-cornet-' + (phone ? 'mobile' : 'bureau'));
+    await shot(p, 'jour-2-page-' + (phone ? 'mobile' : 'bureau'));
   }
   await d.getByRole('button', { name: 'Carnet de terrain' }).click();
   const book = p.locator('.field-notebook');
@@ -95,40 +96,58 @@ async function dayFind(day, where, kind, phone) {
 async function refuge(day, phone) {
   const stove = day === 2;
   if (stove) {
-    // Without the two papers of the snack counter, the yard offers a kitchen, not a stove, and nothing to take apart.
-    const plain = await open(day, 'home', phone);
-    assert.equal(await plain.locator('summary').filter({ hasText: 'Gazinière' }).count(), 0);
-    await plain.locator('summary').filter({ hasText: 'Cuisine' }).click();
-    await plain.getByRole('button', { name: 'Entrer dans la cuisine', exact: true }).click();
+    // Without the two papers of the snack, the plaque on the house calls for nothing and the kitchen has nothing to take apart.
+    // A whole day ahead, so the break can still be taken to the map.
+    const plain = await open(day, 'home', phone, {}, 12);
+    assert.equal(await plain.locator('.house-room-calls').count(), 0);
+    // It holds two things to notice all the same, and its plaque gives a reason to step in.
+    assert.match(await plain.locator('.house-room').innerText(), /restes d’hier soir/i);
+    await plain.locator('.house-room').click();
     assert.equal(await plain.locator('.refuge-room .room-point').count(), 2);
+    await plain.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
+    assert.match(await plain.locator('.refuge-room').innerText(), /elle crache une flamme.*cuistot du snack/s);
+    assert.equal(await plain.locator('.refuge-room .btn-primary').count(), 0);
+    await plain.getByText('Vue d’ensemble').click();
+    await plain.getByRole('button', { name: 'Examiner la table' }).press('Enter');
+    assert.match(await plain.locator('.refuge-room').innerText(), /cornet du snack.*suite page 14/s);
+    assert.equal(await plain.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.cone']), 1);
+    await plain.getByRole('button', { name: 'Revenir à la cour' }).click();
+    // The cone seen, the plaque has said its piece and the grocery's pin says where the rest of the report is.
+    await plain.waitForFunction(() => !/restes d’hier soir/i.test(document.querySelector('.house-room')?.textContent ?? ''));
+    await plain.getByRole('button', { name: 'Prendre le break', exact: true }).click();
+    assert.match(await plain.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
     await plain.close();
   }
   const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 });
-  await p.locator('summary').filter({ hasText: stove ? 'Gazinière' : 'Cendrier et lampe' }).click();
-  await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre', exact: true }).click();
+  // A room of the house is entered by its plaque on the house, in one press.
+  assert.equal(await p.locator('.house-room-calls').count(), 1);
+  await p.locator('.house-room').click();
   const d = p.locator('.refuge-room'), pts = d.locator('.room-point');
   await pts.first().click();
   await d.getByText('Vue d’ensemble').click();
   if (stove) {
-    // The tank, the hose, the lance: the dial only offers the door once the two parts are off the stove.
-    assert.equal(await pts.count(), 4);
+    // One gesture at a time, and the painting changes with each: the stove to the door, the bottle on it, the rod and a burner made into a lance.
+    const painting = d.locator('.room-painting img');
+    const gesture = async (look, act, flag, changes = true) => {
+      const before = await painting.getAttribute('src');
+      await d.getByRole('button', { name: look, exact: true }).press('Enter');
+      await d.getByRole('button', { name: act, exact: true }).click();
+      await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, flag);
+      await painting.evaluate(image => image.decode());
+      assert.equal(await painting.getAttribute('src') !== before, changes, act);
+    };
+    await gesture('Regarder la gazinière', 'Tirer la gazinière jusqu’à la porte', 'stovePulled');
+    await gesture('Ouvrir le flanc de la gazinière', 'Sangler la bouteille sur le dessus', 'stoveBottle');
+    // A burner is no use without the tube it goes on.
+    await d.getByRole('button', { name: 'Soulever le couvercle', exact: true }).press('Enter');
+    assert.equal(await d.locator('.btn-primary').count(), 0);
+    assert.match(await d.locator('[role=status]').innerText(), /Il te faut un tube en fer\./);
+    await d.getByText('Vue d’ensemble').click();
+    await gesture('Regarder la fenêtre', 'Décrocher la tringle', 'stoveRod', false);
+    await gesture('Soulever le couvercle', 'Monter un brûleur au bout de la tringle', 'stoveLance');
     await shot(p, 'cuisine-enigme-' + (phone ? 'mobile' : 'bureau'));
     await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
-    assert.equal(await d.getByRole('button', { name: 'Tirer la gazinière jusqu’à la porte' }).count(), 0);
-    assert.match(await d.locator('[role=status]').innerText(), /Il te manque encore le tuyau et la lance\./);
-    await d.getByText('Vue d’ensemble').click();
-    await d.getByRole('button', { name: 'Ouvrir le compartiment' }).press('Enter');
-    await d.getByText('Vue d’ensemble').click();
-    for (const [look, take, flag] of [['Suivre le tuyau', 'Dégager le tuyau', 'stoveHose'], ['Ouvrir le four', 'Dévisser la rampe', 'stoveRail']]) {
-      await d.getByRole('button', { name: look }).press('Enter');
-      await d.getByRole('button', { name: take }).click();
-      await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, flag);
-      await d.getByRole('button', { name: look }).press('Enter');
-      assert.equal(await d.getByRole('button', { name: take }).count(), 0);
-      await d.getByText('Vue d’ensemble').click();
-    }
-    await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
-    await d.getByRole('button', { name: 'Tirer la gazinière jusqu’à la porte' }).click();
+    await d.getByRole('button', { name: 'Sortir la gazinière sur le perron' }).click();
   } else {
     await pts.last().press('Enter');
     await d.getByRole('button', { name: 'Poser la lampe à la fenêtre' }).click();

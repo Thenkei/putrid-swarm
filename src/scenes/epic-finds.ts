@@ -12,6 +12,7 @@ import './epic-finds.css';
 
 import { needsBothPapers, papers, story, seenFind, type Find } from './find-notes';
 import trailUrl from '../assets/shed-muddy-trail.webp';
+import snackUrl from '../assets/find-snack.webp';
 const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
 const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
 const PAPER_W = 29;
@@ -93,18 +94,8 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, acti
     c.shadowColor = '#2d1c1180';
     c.shadowBlur = 1.1;
     c.shadowOffsetY = .7;
-    // The fry cone lies over the menu and leaves the counter with it; the other finds keep their first paper.
-    const over = needsBothPapers(kind);
-    const drawUnder = () => {
-      if (!under?.naturalWidth) return;
-      const stays = over && kept ? 1 - smoothstep(.12, .6, phase) : 1;
-      if (stays <= 0) return;
-      c.save();
-      c.globalAlpha *= stays;
-      c.drawImage(under, -27, -16, 34, 33);
-      c.restore();
-    };
-    if (!over) drawUnder();
+    // The snack's first paper is pinned to its wall, which the shop seen from above does not show: only the menu lies here.
+    if (!needsBothPapers(kind) && under?.naturalWidth) c.drawImage(under, -27, -16, 34, 33);
     if (loose?.naturalWidth) {
       c.save();
       c.rotate(.1);
@@ -115,9 +106,31 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, acti
       }
       c.restore();
     }
-    if (over) drawUnder();
   }
   c.restore();
+}
+
+/** The snack corner at the back of the grocery, with its two papers laid over the painting where they belong. */
+function snackScene() {
+  const [page, menu] = papers.menu;
+  const picture = (url: string, name: string) => {
+    const img = el('img', { class: name });
+    img.src = url;
+    img.alt = '';
+    return img;
+  };
+  const wall = picture(snackUrl, 'snack-wall'), pinned = picture(page, 'snack-page'), folded = picture(menu, 'snack-menu');
+  wall.alt = L('Le coin snack : une friteuse, des cornets roulés dans de vieux magazines, une enseigne.', 'The snack corner: a fryer, cones rolled out of old magazines, a sign.');
+  return {
+    layers: [wall, pinned, folded],
+    /** Both papers leave together: a drawing pin stays on the wall, a grease ring on the counter. */
+    taken(gone: boolean, moving: boolean) {
+      for (const paper of [pinned, folded]) {
+        paper.classList.toggle('is-leaving', gone && moving);
+        paper.classList.toggle('is-gone', gone);
+      }
+    },
+  };
 }
 
 function evidenceInsert(kind: Find) {
@@ -175,7 +188,10 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     let pending = 0;
     const actions = el('div', { class: 'find-actions' });
     const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
-    const view = el('div', { class: 'find-view', data: { kind } }, [frame]);
+    // The snack is looked at from its counter, in its own painting: the page on the wall, the menu by the fryer.
+    const scene = both ? snackScene() : null;
+    const view = el('div', { class: 'find-view', data: { kind } }, scene ? scene.layers : [frame]);
+    scene?.taken(Boolean(epicFlag(app.state!, kind)), false);
     const detail = el('button', {
       class: 'btn', text: words.act, onClick: () => {
         if (epicFlag(app.state!, kind)) return;
@@ -185,6 +201,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         actionAge = calmMotion() ? duration : 0;
         read.textContent = words.result + ' ' + L('Noté dans le carnet.', 'Written in the notebook.');
         quote(null);
+        scene?.taken(true, !calmMotion());
         detail.remove();
         second.focus();
         paint();

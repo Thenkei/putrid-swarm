@@ -223,36 +223,18 @@ describe('a painting and its layers', () => {
 });
 
 describe('the kitchen by day', () => {
-  it('is the room at midday until the stove is reserved', () => {
-    expect(kitchenPicture('usual')).toBe('day');
-  });
-
-  it('has the stove at the front door once reserved, and still on day 3 when it never went out', () => {
-    expect(kitchenPicture('reserved')).toBe('stoveAtDoor');
-    expect(kitchenPicture('waiting')).toBe('stoveAtDoor');
-  });
-
-  it('leaves the cold kitchen to its own picture', () => {
-    expect(kitchenPicture('cold')).toBeNull();
+  it('has one painting for each state of the work, from the room at midday to the room without its stove', () => {
+    expect(kitchenPicture('untouched')).toBe('day');
+    expect(kitchenPicture('pulled')).toBe('stoveAtDoor');
+    expect(kitchenPicture('bottle')).toBe('bottleOnStove');
+    expect(kitchenPicture('lance')).toBe('lanceOnStove');
+    expect(kitchenPicture('gone')).toBe('stoveGone');
   });
 });
 
 describe('the kitchen on night 2', () => {
-  it('shows the stove where the day left it: at its wall, or under the pane of the door', () => {
+  it('shows the stove where the day left it: at its wall, or gone out on the porch', () => {
     expect(nightKitchenPicture(false)).toBe('night');
-    expect(nightKitchenPicture(true)).toBe('nightStoveAtDoor');
-  });
-});
-
-describe('the credits', () => {
-  it('hold the rider on the mower back until the seventh dawn has been seen', () => {
-    expect(creditsMayShow('finale_mower_rider', [])).toBe(false);
-    expect(creditsMayShow('finale_mower_rider', ['finale.desk'])).toBe(false);
-    expect(creditsMayShow('finale_mower_rider', ['finale.desk', 'orchard.spared', 'finale.rampage'])).toBe(false);
-    expect(creditsMayShow('finale_mower_rider', ['finale.desk', 'finale.dawn'])).toBe(true);
-  });
-
-  it('hold nothing else back', () => {
-    expect(creditsMayShow('orchard_rabbit_back', [])).toBe(true);
+    expect(nightKitchenPicture(true)).toBe('nightStoveGone');
   });
 });

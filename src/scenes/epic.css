@@ -87,7 +87,6 @@
 
 .kitchen-door-detail { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; gap:30px; align-content:center; padding:6% 16%; background:
   linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen.webp') right 68% / 210% auto; }
-.kitchen-door-detail.stove-at-door { background-image:linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen-night-stove-door.webp'); }
 .epic-field canvas.kitchen-door-watch { position:absolute; top:0; width:17.5%; height:84.074%; object-fit:fill; pointer-events:none; }
 .kitchen-bolt { position:relative; width:100%; max-width:465px; height:70px; margin:auto; border-radius:7px; border:4px ridge #80755d; background:linear-gradient(160deg,#585245,#272a24 60%,#524a39); box-shadow:1px 4px 7px #100d09; }
 .kitchen-bolt::before,.kitchen-bolt::after { position:absolute; content:""; width:9px; height:9px; border-radius:50%; top:8px; left:8px; background:linear-gradient(128deg,#a89976 40%,#37372e 44% 57%,#81765b 60%); }
@@ -184,3 +183,18 @@
   }
   #stage:has(.coach.on) :is(.crossbow-actions, .crossbow-away) { top:calc(100% + 76px / var(--stage-scale,1)); }
 }
+
+/* A room of the house, entered from the yard: a plaque standing over the roof. */
+#ui .house-room { position:absolute; z-index:2; transform:translate(-50%,-100%); display:grid; gap:1px; justify-items:center; min-width:44px; min-height:44px; padding:7px 14px 8px; border:1px solid #bc9959; border-radius:4px; background:#241f18f2; color:#efe1bb; font:inherit; font-size:15px; line-height:1.15; text-align:center; cursor:pointer; pointer-events:auto; box-shadow:0 3px 10px #0009; }
+#ui .house-room::after { content:''; position:absolute; left:50%; top:100%; width:11px; height:11px; margin:-6px 0 0 -6px; rotate:45deg; background:#241f18; border:solid #bc9959; border-width:0 1px 1px 0; }
+#ui .house-room strong { font-size:17px; letter-spacing:.06em; text-transform:uppercase; }
+#ui .house-room small { color:#d9c391; white-space:nowrap; }
+#ui .house-room:hover, #ui .house-room:focus-visible { background:#3a2f1f; outline:2px solid var(--amber); outline-offset:2px; }
+#ui .house-room-calls { border-color:#f2c261; animation:house-room-calls 1.9s ease-in-out infinite; }
+@keyframes house-room-calls { 50% { box-shadow:0 3px 10px #0009, 0 0 0 7px #f2c26138; } }
+@media (prefers-reduced-motion: reduce) { #ui .house-room-calls { animation:none; box-shadow:0 3px 10px #0009, 0 0 0 4px #f2c26138; } }
+.refuge-room > .find-said { margin:4px 0 0; font-style:italic; color:#f0dcae; }
+/* The room after a gesture comes in over the room before it. */
+.room-arrives { animation:room-arrives .55s ease-out; }
+@keyframes room-arrives { from { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .room-arrives { animation:none; } }

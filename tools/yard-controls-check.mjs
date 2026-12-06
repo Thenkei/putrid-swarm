@@ -548,13 +548,14 @@ try {
     assert.equal(await trapState(), 'active');
   }
   const trip = await page.evaluate(async () => {
-    const { HOUSE_RETURN_SECONDS } = await import('/src/core/night.ts');
     const scene = window.__app.scene, sim = scene.sim;
     const hovered = () => scene.frame(scene.cam, true).hoverCell;
     sim.enterHouse('shambler', scene.cam, 1);
     scene.update(.08);
     const away = hovered();
-    sim.defense.started = sim.time - HOUSE_RETURN_SECONDS;
+    // The sortie is over: nobody is left in the corridor and he is at the top of the stairs.
+    sim.defense.intruders.length = 0;
+    sim.defense.backAt = sim.time;
     scene.update(.08);
     const back = hovered();
     const mini = scene.minis.get(scene.cam), before = mini.toDataURL();

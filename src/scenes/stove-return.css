@@ -1,15 +1,10 @@
 .epic-key-door.stove-return { position:absolute; inset:0; overflow:hidden; isolation:isolate; background:#262b2b; }
 .stove-return [hidden] { display:none; }
 .stove-door-plate { position:absolute; inset:0; background:url('../assets/epic-stove-door.webp') center / 100% 100% no-repeat; }
-.stove-return .stove-cord { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; }
-.stove-return canvas.epic-key { position:absolute; height:24%; width:auto; object-fit:contain; transform:translate(-50%,-10%) rotate(var(--tilt)); transform-origin:50% 10%; filter:drop-shadow(2px 3px 2px #141109); }
+/* The brass round the keyhole catches the light while the key is in front of it. */
+.stove-keyhole { position:absolute; left:50%; top:51.6%; width:9%; aspect-ratio:.74; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; opacity:0; transition:opacity .07s; background:radial-gradient(closest-side,#fff3c400 38%,#ffe9a8b8 58%,#ffd98a55 76%,#ffd98a00); mix-blend-mode:screen; }
+.stove-keyhole[data-aligned=true] { opacity:1; }
 .stove-return canvas.stove-hand { --hand-pivot:9%; position:absolute; height:145%; width:auto; max-width:none; transform:translateX(calc(0% - var(--hand-pivot))) rotate(var(--hand-angle)); transform-origin:var(--hand-pivot) 0; object-fit:contain; filter:brightness(.83) saturate(.81) drop-shadow(4px 5px 2px #100f12a6); }
-.stove-return canvas.stove-hand-open { --hand-pivot:34%; }
-.stove-return canvas.stove-catch { position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; filter:brightness(.83) saturate(.81) drop-shadow(4px 5px 2px #100f12a6); }
-.stove-return .stove-gauge { position:absolute; bottom:6%; left:9%; right:9%; height:15px; border-radius:2px; background:#151b1aeb; box-shadow:0 1px 0 #9c8c6d80; }
-.stove-gauge .epic-slot { position:absolute; inset:3px auto 2px 50%; transform:translateX(-50%); border:solid #c9ad7b; border-width:0 2px; background:#a88c553e; }
-.stove-gauge .epic-slot[data-aligned=true] { background:#edc97f88; border-color:#fff1c6; }
-.stove-marker { position:absolute; top:-4px; height:21px; width:4px; transform:translateX(-50%); background:#ffdd9a; box-shadow:0 0 0 1px #282016; }
 .stove-catch[aria-disabled=true] { opacity:.55; cursor:default; }
 .stove-return canvas.stove-soot-print { position:absolute; left:47.8%; top:46%; width:13%; height:auto; opacity:.94; transform:rotate(-9deg); }
 .refuge-curiosities .stove-morning[open] { width:430px; max-width:min(430px,76vw); }
@@ -19,3 +14,11 @@
 @media (min-width:881px) and (pointer:fine) {
   #stage:has(.stove-return) #subtitle { top:28px; bottom:auto; left:58%; max-width:52%; }
 }
+/* What comes up behind him while he is at the lock. */
+.stove-behind { position:absolute; right:12px; top:10px; z-index:3; margin:0; padding:5px 11px; background:#1b1410e6; border-left:3px solid #c9853d; color:#f3dfb4; font-size:clamp(14px,2vw,17px); }
+.stove-behind:empty { display:none; }
+.stove-behind[data-close=true] { border-color:#d2452f; color:#ffd2c4; }
+/* The time left to catch the key once one of them is on the porch: it empties from the right. */
+.stove-grip { position:absolute; left:0; right:0; top:0; z-index:3; height:9px; background:#1b1410d9; border-bottom:1px solid #000a; }
+.stove-grip[hidden] { display:none; }
+.stove-grip i { display:block; height:100%; background:linear-gradient(90deg,#8f2417,#e2533a); }

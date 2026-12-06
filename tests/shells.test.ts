@@ -74,7 +74,7 @@ describe('the shotgun’s shells', () => {
     expect(sim.awayFromDesk).toBe(false);
   });
 
-  it('brings him back to the desk at the old time, whatever the sortie stopped', () => {
+  it('brings him back to the desk at the old time when the sortie stopped three or fewer', () => {
     for (const count of [1, 3]) {
       const sim = atOpenDoor(count, 20);
       advance(sim, tick);
@@ -86,18 +86,24 @@ describe('the shotgun’s shells', () => {
     }
   });
 
-  it('lets a fourth who gets in during a sortie cost the house first, then a shell when he goes down again', () => {
+  it('lets a fourth at once cost the house first, then a shell in the same sortie: he does not come back up before the last one', () => {
     const sim = atOpenDoor(4, 20);
     const damage = sim.enemies[0]!.def.houseDamage;
-    advance(sim, 10);
+    const events = advance(sim, HOUSE_RETURN_SECONDS + .85 - .1);
+    const started = sim.firstHouseDefense!.started;
+    // The first paid to get in, two were met, the fourth was one more than he faces at once.
     expect(sim.houseHp).toBe(100 - 2 * damage);
-    expect(sim.shells).toBe(17);
-    expect(sim.report().shellsFired).toBe(3);
-    expect(sim.intrudersInside).toBe(1);
+    const blasts = events.filter((e): e is Extract<SimEvent, { type: 'house_shot' }> => e.type === 'house_shot');
+    expect(blasts.map((b) => b.showAt! - started)).toEqual([2.5, 3.35, 4.2, 5.05].map((at) => expect.closeTo(at, 1)));
+    expect(sim.shells).toBe(16);
+    // One sortie, one blast longer than three take.
+    expect(sim.awayFromDesk).toBe(true);
+    expect(events.filter((e) => e.type === 'house_defense')).toHaveLength(1);
+    expect(advance(sim, .2).some((e) => e.type === 'desk_return')).toBe(true);
+    expect(sim.intrudersInside).toBe(0);
     advance(sim, DESK_RECOVERY_SECONDS + HOUSE_RETURN_SECONDS);
     expect(sim.houseHp).toBe(100 - 2 * damage);
-    expect(sim.shells).toBe(16);
-    expect(sim.intrudersInside).toBe(0);
+    expect(sim.report()).toMatchObject({ shellsFired: 4, indoorKills: 4 });
   });
 
   it('fires the same with one arm: nothing in the rules slows the pump', () => {

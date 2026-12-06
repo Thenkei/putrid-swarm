@@ -209,6 +209,54 @@
     "seconds": 9.874,
     "gain": 1
   },
+  "vo_stove_rig": {
+    "file": "vo_stove_rig.mp3",
+    "kind": "voice",
+    "seconds": 6.635,
+    "gain": 1
+  },
+  "vo_stove_empty": {
+    "file": "vo_stove_empty.mp3",
+    "kind": "voice",
+    "seconds": 3.814,
+    "gain": 1
+  },
+  "vo_stove_close": {
+    "file": "vo_stove_close.mp3",
+    "kind": "voice",
+    "seconds": 2.299,
+    "gain": 1
+  },
+  "vo_stove_key": {
+    "file": "vo_stove_key.mp3",
+    "kind": "voice",
+    "seconds": 2.351,
+    "gain": 1
+  },
+  "vo_stove_miss_1": {
+    "file": "vo_stove_miss_1.mp3",
+    "kind": "voice",
+    "seconds": 2.22,
+    "gain": 1
+  },
+  "vo_stove_miss_2": {
+    "file": "vo_stove_miss_2.mp3",
+    "kind": "voice",
+    "seconds": 1.724,
+    "gain": 1
+  },
+  "vo_stove_miss_3": {
+    "file": "vo_stove_miss_3.mp3",
+    "kind": "voice",
+    "seconds": 1.881,
+    "gain": 1
+  },
+  "vo_stove_in": {
+    "file": "vo_stove_in.mp3",
+    "kind": "voice",
+    "seconds": 4.31,
+    "gain": 1
+  },
   "vo_epic_pack": {
     "file": "vo_epic_pack.mp3",
     "kind": "voice",
