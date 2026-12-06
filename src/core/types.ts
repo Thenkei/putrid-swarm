@@ -142,6 +142,8 @@ export interface NightReport {
   readonly shellsFired?: number;
   /** The shotgun was empty and someone got in: that is how the house fell. */
   readonly dry?: true;
+  /** He was caught outside his own front door, the key not yet turned: that is how the night was lost. */
+  readonly caughtOnPorch?: true;
   readonly letterDelivered?: true;
   /** First sector where the log interrupted the mechanic's loaded hoist. */
   readonly mechanicStoppedAt?: SectorId;

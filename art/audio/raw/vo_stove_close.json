@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_close",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[startled, sharp] Trop près. [louder, panicked] Trop près ! [urgent] On rentre !",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T13:49:11.293Z",
+  "bytes": 43510,
+  "sha256": "b2a9eb26f566e5ca9ccc682019b8172bec4aca7d13bcde8825c3dc44897e6044"
+}

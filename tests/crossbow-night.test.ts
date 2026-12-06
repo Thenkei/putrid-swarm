@@ -336,7 +336,7 @@ describe('the sortie', () => {
     const window = sillOf('verger');
     Object.assign(walker, { x: window.x, y: window.y });
     expect(sortieRefusal(sim, 'verger', 3)).toBeNull();
-    (sim as unknown as { defense: unknown }).defense = { started: sim.time, nextRound: 0, intruders: [] };
+    (sim as unknown as { defense: unknown }).defense = { started: sim.time, nextShotAt: sim.time, intruders: [], clearSince: null, backAt: null };
     expect(sortieRefusal(sim, 'grange', 3)).toBe('away');
     (sim as unknown as { defense: unknown }).defense = null;
     sim.outcome = 'survived';
@@ -394,15 +394,23 @@ describe('the sortie', () => {
     run(sim, s => s.report().houseDamage > 0, events, true);
     expect(sim.awayFromDesk).toBe(false);
     expect(events.some(e => e.type === 'house_defense')).toBe(false);
-    // Back in the house, he goes down for whoever got in while he was out; then the desk answers again.
+    // Nobody stands in the open doorway while he is out: four more at that door get in, pay the house and wait.
+    const walker = { ...sim.enemies.find(e => e.alive && !e.def.boss)!, target: 'verger' as const, x: ENTRIES.verger.x + .5, y: ENTRIES.verger.y + .5, nettedFor: 0, stunnedFor: 0, lureDevice: null, lureFor: 0 };
+    delete walker.ebb;
+    delete walker.waitFor;
+    for (let n = 0; n < 4; n++) sim.enemies.push({ ...walker, id: 9000 + n });
+    sim.step(STEP, true);
+    expect(sim.enemies.some(e => e.alive && e.id >= 9000)).toBe(false);
+    expect(sim.awayFromDesk).toBe(false);
+    // Back in the house, he goes down for everyone who got in while he was out, in one sortie; then the desk answers again.
     sim.barricades.verger.hp = 100000;
     const inside = sim.intrudersInside;
-    expect(inside).toBeGreaterThan(0);
+    expect(inside).toBeGreaterThan(3);
     sim.step(STEP, false);
     expect(sim.awayFromDesk).toBe(true);
     const sortie: SimEvent[] = [];
     run(sim, s => !s.awayFromDesk, sortie, false);
-    expect(sortie.filter(e => e.type === 'house_shot')).toHaveLength(Math.min(3, inside));
+    expect(sortie.filter(e => e.type === 'house_shot')).toHaveLength(inside);
     expect(sim.act({ kind: 'look', sector: 'verger' })).toBe('done');
   });
 });

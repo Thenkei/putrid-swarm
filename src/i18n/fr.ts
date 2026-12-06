@@ -462,7 +462,8 @@ export const fr = {
     defendingHouse: 'DANS LA MAISON',
     deskReturn: 'Retour au poste dans {s} s · Pièges automatiques actifs',
     sortieRule: 'Une cartouche par intrus. Fusil vide : la maison est prise.',
-    sortieLeft: 'Encore {n} dans la maison : il faudra redescendre.',
+    sortieLeft: 'Encore {n} dans le couloir : il ne remonte pas avant le dernier.',
+    corridorHeld: 'Hugo tient le couloir · Pièges automatiques actifs',
     insideWaiting: 'INTRUS DANS LA MAISON : {n} · Hugo redescend dans {s} s',
     insideOwed: 'INTRUS DANS LA MAISON : {n}',
     deskBack: 'De retour au poste.',
@@ -674,6 +675,9 @@ export const fr = {
     lostTarp: 'Au fond du jardin, la bâche n’a pas bougé.',
     /** The house fell because the shotgun was empty, on a night nobody's sentence is told. */
     lostDry: 'Nuit {n}. Ils sont entrés, et le fusil a fait clic. Les écrans sont restés allumés un moment.',
+    lostPorch: 'Nuit {n}. Ils t’ont eu sur le perron, la clé au bout des doigts. Dedans, les écrans sont restés allumés un moment.',
+    /** After the sentence of night 2, lost with the stove still in the kitchen. */
+    lostCrowd: 'Toute la rue contre une porte : il aurait fallu autre chose que des planches.',
     /** The same, after the sentence of that night's neighbour. */
     lostDryTail: 'Dans le couloir, le fusil a fait clic.',
     dawn: {
@@ -700,6 +704,7 @@ export const fr = {
     /** The same button when the song was left before its first note: it was never played. */
     encoreFirst: 'Jouer le morceau',
     retryNight: 'Rejouer cette nuit',
+    retryDay: 'Reprendre au matin',
     newGame: 'Nouvelle partie',
     menu: 'Menu',
     oneArm: 'un bras en moins',
@@ -1296,6 +1301,16 @@ export const fr = {
   },
   voice: {
     vo_epic_stove: 'Bon. Ce soir, on mange froid.',
+    vo_stove_napalm: 'Du napalm. Sur des gens. Quelle saloperie. Bon. Griller du zombie, par contre, ça me va.',
+    vo_stove_idea: 'Un réservoir, un tuyau, une lance. Une bouteille de gaz, un tuyau… et une gazinière qui crache. Ça me donne une idée.',
+    vo_stove_rig: 'Une gazinière, une ceinture, une tringle à rideaux. Si ça saute, au moins, ça ira vite.',
+    vo_stove_empty: 'Vide. Évidemment. Bon. On rentre.',
+    vo_stove_close: 'Trop près. Trop près ! On rentre !',
+    vo_stove_key: 'La clé. La clé, la clé, la clé…',
+    vo_stove_miss_1: 'Mais tremble pas !',
+    vo_stove_miss_2: 'Allez, allez, allez…',
+    vo_stove_miss_3: 'Pas maintenant. Pas maintenant !',
+    vo_stove_in: 'Dedans. Verrou. Plus jamais.',
     vo_moped_discovery: 'Ah tiens, c’est pas la mob de Gérard ? Depuis le temps qu’on le voit dessus… Surtout pour aller au bar. Tiens… Si les clés traînent encore dans le coin, ça me donne une idée.',
     vo_moped_load: 'Allez, on l’embarque.',
     vo_moped_alibi: 'Bon. Pour Gérard, on dit qu’on l’a pas trouvée.',

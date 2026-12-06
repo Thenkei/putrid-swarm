@@ -4,13 +4,15 @@ import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT } from '../core/epics';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { line as L } from '../engine/i18n';
+import { line as L, S } from '../engine/i18n';
+import { say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import './epic-finds.css';
 
-import { papers, story, seenFind, type Find } from './find-notes';
+import { needsBothPapers, papers, story, seenFind, type Find } from './find-notes';
 import trailUrl from '../assets/shed-muddy-trail.webp';
+import snackUrl from '../assets/find-snack.webp';
 const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
 const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
 const PAPER_W = 29;
@@ -92,17 +94,43 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, acti
     c.shadowColor = '#2d1c1180';
     c.shadowBlur = 1.1;
     c.shadowOffsetY = .7;
-    if (under?.naturalWidth) c.drawImage(under, -27, -16, 34, 33);
+    // The snack's first paper is pinned to its wall, which the shop seen from above does not show: only the menu lies here.
+    if (!needsBothPapers(kind) && under?.naturalWidth) c.drawImage(under, -27, -16, 34, 33);
     if (loose?.naturalWidth) {
+      c.save();
       c.rotate(.1);
       if (!kept) c.drawImage(loose, -6, -17, PAPER_W, PAPER_H);
       else {
         if (kind === 'menu') c.drawImage(loose, 0, 0, loose.naturalWidth, loose.naturalHeight * MENU_STUB, -6, -17, PAPER_W, PAPER_H * MENU_STUB);
         if (phase < 1) liftPaper(c, loose, kind, phase);
       }
+      c.restore();
     }
   }
   c.restore();
+}
+
+/** The snack corner at the back of the grocery, with its two papers laid over the painting where they belong. */
+function snackScene() {
+  const [page, menu] = papers.menu;
+  const picture = (url: string, name: string) => {
+    const img = el('img', { class: name });
+    img.src = url;
+    img.alt = '';
+    return img;
+  };
+  const wall = picture(snackUrl, 'snack-wall'), pinned = picture(page, 'snack-page'), folded = picture(menu, 'snack-menu');
+  wall.alt = L('Le coin snack : une friteuse, des cornets roulés dans de vieux magazines, une enseigne.', 'The snack corner: a fryer, cones rolled out of old magazines, a sign.');
+  return {
+    layers: [wall, pinned, folded],
+    /** Both papers leave together: a drawing pin stays on the wall, a grease ring on the counter. */
+    taken(gone: boolean, moving: boolean) {
+      for (const paper of [pinned, folded]) {
+        paper.classList.toggle('is-leaving', gone && moving);
+        paper.classList.toggle('is-gone', gone);
+      }
+    },
+  };
 }
 
 function evidenceInsert(kind: Find) {
@@ -141,10 +169,29 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     const read = el('p');
     read.setAttribute('role', 'status');
     const paper = evidenceInsert(kind);
-    const account = el('div', { class: 'find-account' }, [paper, read]);
+    // What Hugo says over a paper is written under it: the subtitle band is behind the dialog.
+    const said = el('p', { class: 'find-said' });
+    said.hidden = true;
+    const account = el('div', { class: 'find-account', data: { kind } }, [paper, el('div', { class: 'find-words' }, [read, said])]);
+    const both = needsBothPapers(kind);
+    const quote = (id: 'vo_stove_napalm' | 'vo_stove_idea' | null) => {
+      said.textContent = id ? L('« ', '“') + S().voice[id] + L(' »', '”') : '';
+      said.hidden = !id;
+    };
+    /** The paper shown beside the text: the second one everywhere, either one at the snack counter. */
+    const showPaper = (side: number) => {
+      const shown = kind !== 'trail' && (side === 2 || (both && side === 1));
+      if (shown) paper.src = papers[kind as Exclude<Find, 'trail'>][side - 1]!;
+      paper.hidden = !shown;
+    };
+    const readBoth = () => (seenFind(app.state!, kind) & 3) === 3;
+    let pending = 0;
     const actions = el('div', { class: 'find-actions' });
     const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
-    const view = el('div', { class: 'find-view', data: { kind } }, [frame]);
+    // The snack is looked at from its counter, in its own painting: the page on the wall, the menu by the fryer.
+    const scene = both ? snackScene() : null;
+    const view = el('div', { class: 'find-view', data: { kind } }, scene ? scene.layers : [frame]);
+    scene?.taken(Boolean(epicFlag(app.state!, kind)), false);
     const detail = el('button', {
       class: 'btn', text: words.act, onClick: () => {
         if (epicFlag(app.state!, kind)) return;
@@ -153,6 +200,8 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         audio.play(kind === 'trail' ? 'click' : 'letter_fold', .42);
         actionAge = calmMotion() ? duration : 0;
         read.textContent = words.result + ' ' + L('Noté dans le carnet.', 'Written in the notebook.');
+        quote(null);
+        scene?.taken(true, !calmMotion());
         detail.remove();
         second.focus();
         paint();
@@ -162,15 +211,33 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     const choose = (right: boolean) => {
       detail.remove();
       const kept = epicFlag(app.state!, kind);
-      paper.hidden = !right || kind === 'trail';
       const side = right ? 2 : 1;
+      showPaper(side);
+      const before = seenFind(app.state!, kind);
       if (epicFlag(app.state!, examined) !== side) {
-        const seen = seenFind(app.state!, kind) | side;
-        app.state = markEpic(markEpic(app.state!, 'notes.' + kind, seen), examined, side);
+        app.state = markEpic(markEpic(app.state!, 'notes.' + kind, before | side), examined, side);
         app.save();
       }
       read.textContent = right ? words.clue + (kept ? ' ' + words.result : '') : words.other;
-      if (right && !kept && !inspectOnly) {
+      if (both) {
+        // He preaches over the page the first time he unfolds it, and has his idea once both papers are read.
+        window.clearTimeout(pending);
+        const completes = (before & 3) !== 3 && readBoth();
+        const idea = () => {
+          if (!dialog.open) return;
+          quote('vo_stove_idea');
+          say('vo_stove_idea', { interrupt: true, subtitle: false });
+        };
+        if (right) {
+          quote(readBoth() ? 'vo_stove_idea' : null);
+          if (completes) idea();
+        } else {
+          quote('vo_stove_napalm');
+          const seconds = before & 1 ? 0 : say('vo_stove_napalm', { interrupt: true, subtitle: false });
+          if (completes) pending = window.setTimeout(idea, (seconds + .5) * 1000);
+        }
+      }
+      if ((both ? readBoth() : right) && !kept && !inspectOnly) {
         actions.prepend(detail);
         detail.focus();
       }
@@ -184,14 +251,16 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     view.append(target(words.first, false), second);
     const last = epicFlag(app.state!, examined);
     const kept = Boolean(epicFlag(app.state!, kind));
-    paper.hidden = kind === 'trail' || (!kept && last !== 2);
+    showPaper(kept ? 2 : last);
     read.textContent = kept ? words.result : [words.opening, words.other, words.clue][last] ?? words.opening;
-    if (last === 2 && !kept && !inspectOnly) actions.append(detail);
+    if (both && !kept) quote(last === 1 ? 'vo_stove_napalm' : last === 2 && readBoth() ? 'vo_stove_idea' : null);
+    if ((both ? readBoth() : last === 2) && !kept && !inspectOnly) actions.append(detail);
     actions.append(back);
     const dialog = el('dialog', { class: 'garage-key-dialog find-dialog' }, [el('header', { class: 'find-heading' }, [el('h2', { text: words.title }), notebookButton(app, kind)]), view, account, actions]);
     dialog.setAttribute('aria-label', words.title);
     dialog.addEventListener('keydown', e => e.stopPropagation());
     dialog.addEventListener('close', () => {
+      window.clearTimeout(pending);
       if (activeDialog === dialog) {
         activeDialog = null;
         advance = undefined;
@@ -207,6 +276,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     };
     app.ui.append(dialog);
     dialog.showModal();
+    if (both) for (const id of ['vo_stove_napalm', 'vo_stove_idea']) void audio.prepareSample(id);
     // A close-up can be opened before its heavy illustration finishes decoding.
     const art = kind === 'trail' ? [trailUrl] : papers[kind];
     void Promise.allSettled(art.map(url => pictureFor(url).decode())).then(() => {

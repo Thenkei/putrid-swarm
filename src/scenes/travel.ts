@@ -1,5 +1,6 @@
 // A short beat in the old break between the refuge and the village, and back with the boot full.
 
+import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { departurePlan, drivewayImpacts, type DrivewayImpact } from '../core/driveway';
@@ -351,6 +352,7 @@ export class TravelScene implements Scene {
         time: this.app.time,
         night: false,
         mopedWreck: this.app.state ? wreckSector(this.app.state) : undefined,
+        porchStove: this.app.state ? stoveOnPorch(this.app.state) : false,
         laundrySheet: this.app.state?.day === MOON_NIGHT,
         packTrail: this.app.state ? packTrail(this.app.state) : undefined,
         houseHpRatio,

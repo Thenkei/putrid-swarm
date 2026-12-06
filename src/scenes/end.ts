@@ -3,6 +3,8 @@
 // of that scene held still, with what the song was worth written over it. A fallen house is told in
 // one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
+import { daybreakOf } from './day-retry';
+import { stoveReserved } from '../core/stove';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
 import { keepBeatsSeen } from '../core/beats';
@@ -55,6 +57,8 @@ export class EndScene implements Scene {
   private readonly kind: FinaleKind | null;
   /** The evening before the lost night, so "replay this night" restores exactly what was at stake. */
   private readonly retry: GameState | null = null;
+  /** The morning of the lost night's day, on the nights whose answer was in their day. */
+  private readonly dayRetry: GameState | null = null;
 
   constructor(
     private readonly app: App,
@@ -70,6 +74,9 @@ export class EndScene implements Scene {
         // What that night spent for good stays spent: the moped's ride and the bolts shot. What it showed comes back short.
         const evening = saved && journalAfterRetry(keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state), state);
         this.retry = evening && epicFlag(state, 'spent') ? markEpic(evening, 'spent') : evening;
+        // The day again: what was read and heard stays read and heard, everything else is that morning's.
+        const morning = daybreakOf(state);
+        this.dayRetry = morning && journalAfterRetry(keepEbbHeard(keepBeatsSeen(morning, state), state), state);
       } catch {
         this.retry = null;
       }
@@ -113,6 +120,16 @@ export class EndScene implements Scene {
           this.app.state = evening;
           this.app.save();
           goNightfall(this.app);
+        }),
+      );
+    }
+    if (this.dayRetry) {
+      const morning = this.dayRetry;
+      buttons.push(
+        primary(s.end.retryDay, () => {
+          this.app.state = morning;
+          this.app.save();
+          goDay(this.app, { reveal: true });
         }),
       );
     }
@@ -165,11 +182,14 @@ export class EndScene implements Scene {
   /** A fallen house: the sentence of that night's neighbour or the plain one, then the tarp nobody has lifted. */
   private fallenText(state: GameState | null, night: number): string {
     const s = S().end;
-    const fallen = state ? fallenHouseOf(state) : { night, neighbor: null, tarp: false, dry: false };
+    const fallen = state ? fallenHouseOf(state) : { night, neighbor: null, tarp: false, dry: false, porch: false };
+    if (fallen.porch) return fmt(s.lostPorch, { n: fallen.night });
     const plain = fallen.dry ? s.lostDry : s.lostText;
     const sentence = fmt(fallen.neighbor ? s.lostTo[fallen.neighbor] : plain, { n: fallen.night });
     const how = fallen.neighbor && fallen.dry ? `${sentence} ${s.lostDryTail}` : sentence;
-    return fallen.tarp ? `${how} ${s.lostTarp}` : how;
+    // Night 2 lost with the stove still in the kitchen: boards were never going to hold the whole street.
+    const crowd = state && fallen.night === 2 && !stoveReserved(state) ? `${how} ${s.lostCrowd}` : how;
+    return fallen.tarp ? `${crowd} ${s.lostTarp}` : crowd;
   }
 
   /** One line about the morning on the radio, if it led anywhere. */

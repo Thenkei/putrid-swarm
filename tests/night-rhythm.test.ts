@@ -154,7 +154,9 @@ describe('the neighbour comes in during his wave', () => {
   });
 
   it('waits at the edge while Hugo is in the house, and comes once he is back at the desk', () => {
-    const sim = new NightSim(BOSS_NIGHT.mower, layout(newGame(8), 3).yard, 8);
+    // Doors that hold the crowd he comes behind: nobody is in the house before the intruder set down below.
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(BOSS_NIGHT.mower, { ...layout(newGame(8), 3).yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 8);
     play(sim, { until: (s) => s.waveIndex === 3 });
     const due = pending(sim).find((p) => p.type === 'mower')!.time;
     play(sim, { until: (s) => s.time >= due - 0.05 });

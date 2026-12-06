@@ -37,3 +37,14 @@
   .mark-curtain { animation:window-stir 3.5s ease-in-out infinite alternate; }
 }
 @keyframes window-stir { to { transform:translateX(10%); opacity:.32; } }
+
+/* The hour, in the heading of a room whose work is paid in daylight. */
+.room-clock { margin-left:auto; color:#d9c391; font-size:clamp(14px,2.2vw,17px); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.room-clock[hidden] { display:none; }
+.room-clock-spent { color:#f2c261; }
+/* On a narrow screen the hour takes its own line under the title, and the notebook keeps its corner. */
+@media (max-width: 620px) {
+  .refuge-room .find-heading { flex-wrap:wrap; row-gap:2px; }
+  .refuge-room .find-heading h2 { margin:0; }
+  .room-clock { order:3; flex-basis:100%; margin:0 0 6px; }
+}

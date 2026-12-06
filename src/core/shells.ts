@@ -1,7 +1,9 @@
 // The pump shotgun's shells: twenty-eight when a run starts, a few more found by day, spent in the house at night.
 // One blast puts one of them down in the corridor, and nobody who gets in is left unshot: with none left, whoever
 // is in the house takes it (core/night.ts). Twenty were enough while those who got in during his breath cost the
-// house alone; `pnpm balance --shells --start n` weighs another count.
+// house alone. Since nobody waits on the doorstep of an open door any more, a door that gives way late costs ten to
+// twenty in a night: the count was kept, so that a breach is paid for.
+// `pnpm balance --shells --start n` weighs another count.
 
 import type { GameState } from './types';
 

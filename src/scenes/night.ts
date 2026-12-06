@@ -1,3 +1,4 @@
+import { stoveOnPorch } from '../core/stove';
 import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
 // The night: a desk, four cameras, and traps fired by hand.
 // The simulation runs on its own clock; this scene only chooses which part of it to look at.
@@ -34,7 +35,7 @@ import { MOON_NIGHT, MOPED_BLAST_RADIUS, wreckSector } from '../core/epics';
 import { ENTRIES, HOUSE, idx, sectorOf, type Prop } from '../core/map';
 import { LAST_WATCH } from '../core/last-watch';
 import { IntruderNotice } from './intruders-desk';
-import { HOUSE_RETURN_SECONDS, NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
+import { NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
 import { deskFor, outageFor } from '../core/orchard';
 import { shedDoorBangs, shedDoorSign } from '../core/shed';
 import { allyFor } from '../core/radio';
@@ -55,7 +56,7 @@ import { CamperDoorFeed } from './camper-door';
 import { BrushPassage } from '../render/brush';
 import { rattleForNight } from '../core/rattle';
 import { DefenseMotion, deviceArt } from '../render/defenses';
-import { THRESHOLDS, doorStance, houseDamageStage } from '../render/house';
+import { DOOR_OUTWARD, THRESHOLDS, doorStance, houseDamageStage } from '../render/house';
 import { HOUSE_BREAK_SECONDS, type HouseBreak } from '../render/house-debris';
 import { calmMotion, drawNoSignal, drawRetune, floodlightOutput, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
 import { smoothstep } from '../render/noise';
@@ -448,6 +449,11 @@ export class NightScene implements Scene {
       applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
       if(!lot) applyCctv(ctx, view, frame.time, .85);
       return visible;
+    }, (canvas, sector) => {
+      // Where a door's sill is in the doorstep's view of its side, and the ground one step out of it.
+      const view = this.viewFor(sector, { x: 0, y: 0, w: canvas.width, h: canvas.height }, 1.1);
+      const sill = THRESHOLDS[sector], [dx, dy] = DOOR_OUTWARD[sector];
+      return { ...project(view, sill.gx, sill.gy), out: project(view, sill.gx + dx, sill.gy + dy), zoom: view.zoom };
     });
     const deskHeld = () => this.epic.active || this.sim.awayFromDesk || !!this.coach;
     this.crossbow = new CrossbowPick(this.app, this.sim, this.root, () => this.cam, () => deskHeld() || this.root.inert);
@@ -1067,9 +1073,11 @@ export class NightScene implements Scene {
     this.awayNotice.hidden = !away;
     if (away) {
       setText(this.awayTitle, s.night.defendingHouse);
-      setText(this.returnClock, fmt(s.night.deskReturn, { s: Math.ceil(sim.deskReturnIn) }));
-      // The five seconds he is away are the ones the rule is read in: what a body costs, and who is still owed one.
-      setText(this.awayRule, sim.intrudersInside > 0 ? fmt(s.night.sortieLeft, { n: sim.intrudersInside }) : s.night.sortieRule);
+      // The count is a blast for each of those in the corridor, then the stairs: it grows with whoever walks in, and
+      // gives way to a plain word while he holds an empty corridor for those on the doorstep.
+      setText(this.returnClock, sim.holdingCorridor ? s.night.corridorHeld : fmt(s.night.deskReturn, { s: Math.ceil(sim.deskReturnIn) }));
+      // The seconds he is away are the ones the rule is read in: what a body costs, or how many still stand in front of him.
+      setText(this.awayRule, sim.intrudersFaced > 1 ? fmt(s.night.sortieLeft, { n: sim.intrudersFaced }) : s.night.sortieRule);
     }
     // Whoever got in while he could not go down waits in the house: the desk says how many, and when he goes.
     this.intruderNotice.sync(away || this.ending ? 0 : sim.intrudersInside, sim.sortieIn);
@@ -2022,6 +2030,7 @@ export class NightScene implements Scene {
       time,
       ...(ride && { mopedRide: ride }),
       mopedWreck: ride?.blastAt === null ? undefined : wreckSector(this.state),
+      porchStove: stoveOnPorch(this.state),
       ...(houseDoor && { houseDoor }),
       night: true,
       laundrySheet: this.sim.night === MOON_NIGHT,
@@ -2033,7 +2042,7 @@ export class NightScene implements Scene {
       foxAge: this.wildlife.foxAge,
       gateHedge: this.hedge,
       ...(this.registeredLetter && { registeredLetter: this.registeredLetter }),
-      ...(this.sim.awayFromDesk && { indoorPassage: { age: HOUSE_RETURN_SECONDS - this.sim.deskReturnIn,
+      ...(this.sim.awayFromDesk && { indoorPassage: { age: this.sim.sortieAge,
         remaining: this.sim.deskReturnIn, oneArm: oneArmed(this.state) } }),
       ...(this.wildlife.owl && { nightOwl: this.wildlife.owl }),
       ...(this.sunriseAge !== undefined && { sunriseAge: this.sunriseAge }),

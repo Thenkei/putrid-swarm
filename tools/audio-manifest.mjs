@@ -144,6 +144,18 @@ export const AUDIO = [
   voice('vo_moped_load', 'hero', '[matter-of-fact] Allez, on l’embarque.', { peak: -4 }),
   voice('vo_moped_alibi', 'hero', '[dryly] Bon. Pour Gérard, on dit qu’on l’a pas trouvée.', { peak: -4 }),
   voice('vo_epic_stove', 'hero', '[dryly] Bon. Ce soir, on mange froid.', { peak: -4 }),
+  // The page pinned to the snack's wall: he preaches, then comes to terms with himself in the same breath.
+  voice('vo_stove_napalm', 'hero', '[disgusted, low] Du napalm. Sur des gens. Quelle saloperie. [pause] [dryly] Bon. Griller du zombie, par contre, ça me va.', { peak: -4 }),
+  voice('vo_stove_idea', 'hero', '[thoughtful] Un réservoir, un tuyau, une lance. [slowly] Une bouteille de gaz, un tuyau… et une gazinière qui crache. [wry] Ça me donne une idée.', { peak: -4 }),
+  // The kitchen taken apart, then the porch: the bottle runs dry, the door has shut, and the key will not hold still.
+  voice('vo_stove_rig', 'hero', '[dryly, taking stock] Une gazinière, une ceinture, une tringle à rideaux. [pause] [deadpan] Si ça saute, au moins, ça ira vite.', { peak: -4 }),
+  voice('vo_stove_empty', 'hero', '[flat, out of breath] Vide. [sighs] Évidemment. [urgent, low] Bon. On rentre.', { peak: -4 }),
+  voice('vo_stove_close', 'hero', '[startled, sharp] Trop près. [louder, panicked] Trop près ! [urgent] On rentre !', { peak: -4 }),
+  voice('vo_stove_key', 'hero', '[panicked, muttering fast] La clé. La clé, la clé, la clé…', { peak: -4 }),
+  voice('vo_stove_miss_1', 'hero', '[exasperated, hissing at his own hand] Mais tremble pas !', { peak: -4 }),
+  voice('vo_stove_miss_2', 'hero', '[tense, under his breath] Allez, allez, allez…', { peak: -4 }),
+  voice('vo_stove_miss_3', 'hero', '[frightened, strained] Pas maintenant. Pas maintenant !', { peak: -4 }),
+  voice('vo_stove_in', 'hero', '[out of breath, relieved] Dedans. [short pause] Verrou. [long exhale] [flat] Plus jamais.', { peak: -4 }),
   voice('vo_epic_pack', 'hero', '[whispering] Attends. Y a un petit sous la grille.', { peak: -4 }),
   voice('vo_moon_threshold', 'hero', '[quietly] Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. [hesitates] Et moi… est-ce que j’ai envie de mourir ce soir ?', { peak: -4 }),
   voice('vo_epic_neighbor', 'hero', '[quietly] Ça y est. Il a rallumé sa cuisine.', { peak: -4 }),

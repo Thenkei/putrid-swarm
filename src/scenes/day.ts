@@ -1,3 +1,5 @@
+import { rememberDaybreak } from './day-retry';
+import { stoveOnPorch } from '../core/stove';
 import { notebookButton } from './field-notebook';
 // Daytime at the refuge: the lot seen from above, the build menu, the doors, and the two ways
 // out of the day — the car, or waiting for night.
@@ -31,7 +33,7 @@ import { canPlanSiren, scheduleSiren, SIREN_COST, sirenForNight } from '../core/
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, startNight } from '../core/game';
-import { ENTRIES, GRID_H, GRID_W, SPAWN_CELLS, idx, sectorOf } from '../core/map';
+import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, SPAWN_CELLS, idx, sectorOf } from '../core/map';
 import { computeField, traceRoute } from '../core/pathing';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
@@ -260,6 +262,7 @@ export class DayScene implements Scene {
   private buildWheel: HTMLElement | null = null;
   private deliverySlip: HTMLElement | null = null;
   private mailboxButton: HTMLButtonElement | null = null;
+  private houseRooms: HTMLButtonElement[] = [];
   private closeGuide: (() => void) | null = null;
   private bakerVisit: ReturnType<typeof bakerMorning> | null = null;
   private invoice: ReturnType<typeof invoiceDetail> | null = null;
@@ -290,6 +293,7 @@ export class DayScene implements Scene {
   enter(): void {
     audio.setAmbience('day');
     audio.setMusic('day');
+    if (this.app.state) rememberDaybreak(this.app.state);
     // Painted while the screen is still dark from the scene change, not during the first frame.
     prepareWorld({ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view);
     this.root = el('div');
@@ -604,7 +608,11 @@ export class DayScene implements Scene {
       curiosity ??= el('div', { class: 'refuge-curiosities' });
       curiosity.append(this.sealReport.detail);
     } else this.sealReport = null;
-    if (curiosity) frame.append(curiosity);
+    // A room of the house is entered by its plaque on the house itself, not from the list of curiosities.
+    this.houseRooms = Array.from(curiosity?.querySelectorAll<HTMLButtonElement>('.house-room') ?? []);
+    frame.append(...this.houseRooms);
+    if (curiosity?.childElementCount) frame.append(curiosity);
+    this.positionHouseRooms();
     const side = el('div', { class: 'day-side' }, [doors, notebookButton(this.app, undefined, undefined, 'shelf')]);
     this.closeBuildWheel();
     this.root.replaceChildren(frame, topbar, panel, viewTools, side, actions, this.info);
@@ -785,6 +793,16 @@ export class DayScene implements Scene {
     this.app.ui.append(dialog);
     this.app.refreshPointer();
     resume.focus();
+  }
+
+  /** The plaques of the house's rooms stand over its roof, whichever side the yard is seen from. */
+  private positionHouseRooms(): void {
+    if (!this.houseRooms.length) return;
+    const roof = project(this.view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+    this.houseRooms.forEach((room, index) => {
+      room.style.left = `${roof.x - RECT.x}px`;
+      room.style.top = `${roof.y - RECT.y - 66 * this.view.zoom - index * 50}px`;
+    });
   }
 
   private positionMailboxButton(): void {
@@ -1538,6 +1556,7 @@ export class DayScene implements Scene {
       mailboxSlip: this.deliverySlip?.hidden === true,
       treePointer: this.app.pointer.overCanvas && !this.buildWheel && inView(this.view, this.app.pointer.x, this.app.pointer.y) ? this.app.pointer : null,
       mopedWreck: wreckSector(state),
+      porchStove: stoveOnPorch(state),
       bakerKindling: this.bakerVisit?.freed === true,
       pinnedInvoice: this.invoice?.sector,
       fallenWhistle: whistleInGrass(state),
@@ -1587,6 +1606,7 @@ export class DayScene implements Scene {
     ctx.clip();
     drawWorld(ctx, this.view, frame);
     this.positionMailboxButton();
+    this.positionHouseRooms();
     // The hour it is: the light warms as the daylight runs out, and the lamps come on before dark.
     applyDaylight(ctx, this.view, 1 - state.hoursLeft / DAY_HOURS, houseLights(this.rot, frame.barricades, frame.houseHpRatio), this.time);
     if (this.showRoutes && this.mode.kind === 'idle' && this.sirenPreview) {

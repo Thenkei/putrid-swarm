@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_idea",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[thoughtful] Un réservoir, un tuyau, une lance. [slowly] Une bouteille de gaz, un tuyau… et une gazinière qui crache. [wry] Ça me donne une idée.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T01:30:09.159Z",
+  "bytes": 163465,
+  "sha256": "a5e144ef4c38ff7829c10ecc17a8f7362dc5a2c540e2846feacec57f4df65785"
+}

@@ -59,3 +59,30 @@ it('rejects damaged shot timing and camera metadata while retaining the morning'
     expect(deserialize(JSON.stringify({ ...newGame(1), phase: 'morning', morningTape: { ...base, ...extra } }))?.morningTape).toBeUndefined();
   }
 });
+
+it('cuts the tape of a sortie that lasts where the tape ends: him getting up and the first blasts, each with its sound', () => {
+  const copy = vi.fn();
+  const context = () => ({ drawImage() {}, clearRect() {}, canvas: { toDataURL: () => 'data:image/jpeg;base64,YWJj' } });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: context }) });
+  try {
+    const tape = new CassetteRecorder();
+    const defense = { kind: 'defense', sector: 'verger', feed: 'verger', started: 30 } as const;
+    for (let i = 0; i < 30 * 8; i++) tape.record(i / 8, undefined, undefined, false, copy);
+    // Eight of them in the corridor: a blast every 0.85 s from 2.5 s, and he is back at the desk at 9.2 s.
+    const blasts = Array.from({ length: 8 }, (_, i) => 32.5 + i * .85);
+    for (let i = 0; i <= 9.2 * 8; i++) {
+      const t = 30 + i / 8;
+      for (const blast of blasts) if (blast > t - 1 / 8 && blast <= t) tape.shot(blast);
+      tape.record(t, defense, defense.sector, true, copy);
+    }
+    tape.record(39.25, defense, defense.sector, false, copy);
+    const keep = tape.finish()!;
+    // Not its last eight seconds: the second before he got up, then the seven that follow.
+    expect(keep.times[0]).toBeGreaterThanOrEqual(29);
+    expect(keep.times[0]).toBeLessThan(29.25);
+    expect(keep.times.at(-1)).toBe(37);
+    expect(keep.shots).toEqual(blasts.slice(0, 6));
+    expect(keep.defense).toEqual(defense);
+    expect(deserialize(serialize({ ...newGame(1), phase: 'morning', morningTape: keep }))?.morningTape).toEqual(keep);
+  } finally { vi.unstubAllGlobals(); }
+});

@@ -47,6 +47,13 @@ export const HIT_REACTION_SECONDS = 0.36;
 export const BLOW_RECOVERY_SECONDS = 0.32;
 /** How long a burst of flame from the doorstep keeps the infected slowed, as the floodlight does. */
 export const FLAME_DAZZLE_SECONDS = 2.5;
+/** One burst of the stove's lance: whoever walks or runs falls to it; a brute or a neighbour takes several. */
+export const FLAME_BURST_DAMAGE = 70;
+/** How far from a door the stove's own spit carries when its gas is opened in the doorway, in cells: the doorstep and its steps. */
+export const DOORSTEP_SPIT_CELLS = 2.4;
+/** Beyond the spit, how far its glare makes them give ground, and by how many cells. */
+export const DOORSTEP_GLARE_CELLS = 5;
+export const DOORSTEP_RECOIL_CELLS = 1.6;
 /** Time from releasing the rope to the bottom of the timber's swing. */
 export const LOG_CONTACT_SECONDS = 0.20;
 /** How long a flinch at the lamp is left to settle before the edge of the beam can start another. */
@@ -335,16 +342,36 @@ const LURE_GNAW_DPS = 2;
 const GRACE_AFTER_CLEAR = 2;
 const MAX_DECALS = 90;
 
-/** A sortie's blasts, seconds after he got up, the pump worked in between: one shell puts one down, three at most. */
-const HOUSE_ROUNDS = [2.5, 3.35, 4.2] as const;
+/** A sortie: he is in the corridor this long after he got up, and that is its first blast. One shell puts one down. */
+const HOUSE_FIRST_BLAST = 2.5;
+/** The pump worked between two blasts. */
+const HOUSE_PUMP_SECONDS = 0.85;
+/** The stairs, from the corridor empty to the desk. */
+const HOUSE_CLIMB_SECONDS = 0.75;
+/** The shortest sortie: up to three met, and back. A longer one lasts as long as someone is in the house. */
 export const HOUSE_RETURN_SECONDS = 4.95;
-/** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one. */
+/**
+ * How many he faces at once. In the corridor: one more than that pays the house before his turn comes. At the desk:
+ * that many waiting in the house cut his breath short.
+ */
+export const HOUSE_FACED = 3;
+/** Someone this close to a door that no longer holds is about to walk in: he does not climb the stairs for that. */
+const HOUSE_WATCH_CELLS = 3;
+/** How long he watches an empty corridor for them at most: whoever dawdles on the doorstep does not keep the desk empty. */
+export const HOUSE_WATCH_SECONDS = 4;
+/** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one; three of them cut it short. */
 export const DESK_RECOVERY_SECONDS = 12;
 
 interface HouseDefense {
   readonly started: number;
-  nextRound: number;
+  /** The earliest the next blast can go: he is not down yet, or the pump is being worked. */
+  nextShotAt: number;
+  /** In the corridor with him, not shot yet. */
   readonly intruders: { type: EnemyTypeId; sector: SectorId }[];
+  /** Since when the corridor has stood empty; null while someone is in it. */
+  clearSince: number | null;
+  /** He has turned for the stairs: at the desk then, unless someone walks in behind him. */
+  backAt: number | null;
 }
 
 export class NightSim {
@@ -441,23 +468,44 @@ export class NightSim {
   /** Got in and not met yet: each has cost the house, and each is owed a shell at the next sortie. */
   private readonly inside: { type: EnemyTypeId; sector: SectorId }[] = [];
   private operatorOutside = false;
+  /** The doorstep he stands on while he is out with the stove's lance, the door shut behind him: nobody walks in by it. */
+  private doorstepHeld: SectorId | null = null;
   lastHouseShot: { at: number; sector: SectorId } | null = null;
 
   get awayFromDesk(): boolean { return this.defense !== null; }
   /** Those in the house nobody has gone down for yet. */
   get intrudersInside(): number { return this.inside.length; }
-  /** Seconds before he has his breath back and goes down for them; 0 when nothing but the crossbow keeps him. */
+  /** Those in the corridor with him, not shot yet. */
+  get intrudersFaced(): number { return this.defense?.intruders.length ?? 0; }
+  /** Seconds before he has his breath back and goes down for them; 0 when nothing but an outing keeps him, three waiting included. */
   get sortieIn(): number {
-    return this.defense || this.inside.length === 0 ? 0 : Math.max(0, this.nextDefenseAt - this.time);
+    if (this.defense || this.inside.length === 0 || this.inside.length >= HOUSE_FACED) return 0;
+    return Math.max(0, this.nextDefenseAt - this.time);
   }
+  /** Seconds since he got up, while he is down there. */
+  get sortieAge(): number { return this.defense ? this.time - this.defense.started : 0; }
+  /** The corridor is empty and he stays in it: someone is on the doorstep of a door that no longer holds. */
+  get holdingCorridor(): boolean {
+    return this.defense !== null && this.defense.intruders.length === 0 && this.defense.backAt === null;
+  }
+  /**
+   * Seconds before he is back at the desk, as things stand: a blast for each of those in the corridor, then the stairs.
+   * It grows with whoever walks in meanwhile, and never runs out while he holds the corridor.
+   */
   get deskReturnIn(): number {
-    return this.defense ? Math.max(0, this.defense.started + HOUSE_RETURN_SECONDS - this.time) : 0;
+    const defense = this.defense;
+    if (!defense) return 0;
+    if (defense.backAt !== null) return Math.max(0, defense.backAt - this.time);
+    const waiting = defense.intruders.length;
+    const lastBlast = waiting > 0 ? Math.max(defense.nextShotAt, this.time) + (waiting - 1) * HOUSE_PUMP_SECONDS : this.time;
+    return Math.max(defense.started + HOUSE_RETURN_SECONDS, lastBlast + HOUSE_CLIMB_SECONDS) - this.time;
   }
   /** Shells left in the house. Unlimited unless the night is given a count (the game always gives one). */
   shells: number;
   private shellsFired = 0;
   /** The shotgun was empty when someone got in. */
   private dry = false;
+  private caughtOnPorch = false;
   firstHouseDefense: DefenseTake | undefined;
   private highlight: NightHighlight | undefined;
   private breaches = 0;
@@ -1573,46 +1621,45 @@ export class NightSim {
       this.takeHouse(sector);
       return;
     }
-    // The first intruder gets through. Once the hero is inside, he can intercept
-    // one more intruder for each unclaimed blast left in this short sortie.
     const defense = this.defense;
-    if (defense && defense.intruders.length < HOUSE_ROUNDS.length - defense.nextRound) {
+    // He is down there: whoever walks in finds him in the corridor and costs a shell, not the house, as long as he does
+    // not face more than three at once.
+    const met = defense !== null && defense.intruders.length < HOUSE_FACED;
+    if (!met) {
+      // Met by nobody: the house pays first.
+      this.loseHouse(damage);
+      this.events.push({ type: 'entered', sector, enemy: type, damage });
+      if (this.houseHp <= 0) return;
+    }
+    if (defense) {
+      // The pump was ready and the corridor empty: the blast is for the moment he comes through the door.
+      if (defense.intruders.length === 0) defense.nextShotAt = Math.max(defense.nextShotAt, this.time);
       defense.intruders.push({ type, sector });
+      defense.clearSince = defense.backAt = null;
       return;
     }
-    this.loseHouse(damage);
-    this.events.push({ type: 'entered', sector, enemy: type, damage });
-    if (this.houseHp <= 0) return;
-    // Nobody is left to the house: whoever he could not meet waits inside for the next sortie, and its shell.
+    // Nobody is in the corridor: he waits inside for the next sortie, and its shell.
     this.inside.push({ type, sector });
     this.answerIntruders();
   }
 
   /**
-   * Whether one more can get in: into the corridor while a blast of this sortie is still unclaimed, else among
-   * those who wait in the house, as many as one sortie can answer. With the gun empty nothing holds anyone back.
+   * He goes down for everyone in the house, as soon as he is not out with the crossbow and has his breath: all of it
+   * while fewer than three wait in there, none of it once they are three.
    */
-  private houseHasRoom(): boolean {
-    if (this.shells <= 0) return true;
-    const defense = this.defense;
-    if (defense && defense.intruders.length < HOUSE_ROUNDS.length - defense.nextRound) return true;
-    return this.inside.length < HOUSE_ROUNDS.length;
-  }
-
-  /** He goes down for whoever is in the house, as soon as he has his breath and is not out with the crossbow. */
   private answerIntruders(): void {
     if (this.defense || this.inside.length === 0 || this.houseHp <= 0 || this.closingOutcome) return;
-    // He came back up empty and someone is still in there.
+    // The gun went empty with someone still in there.
     if (this.shells <= 0) {
       this.takeHouse(this.inside[0]!.sector);
       return;
     }
-    if (this.time < this.nextDefenseAt || this.operatorOutside) return;
+    if (this.operatorOutside || (this.time < this.nextDefenseAt && this.inside.length < HOUSE_FACED)) return;
 
-    const intruders = this.inside.splice(0, HOUSE_ROUNDS.length);
+    const intruders = this.inside.splice(0);
     const { sector } = intruders[0]!;
     this.lastHouseShot = null;
-    this.defense = { started: this.time, nextRound: 0, intruders };
+    this.defense = { started: this.time, nextShotAt: this.time + HOUSE_FIRST_BLAST, intruders, clearSince: null, backAt: null };
     if (this.hand) this.hand.queue.length = 0;
     // Leave a live picture of the breach on the monitor as the operator gets up.
     let feed = sector;
@@ -1629,11 +1676,10 @@ export class NightSim {
       this.answerIntruders();
       return;
     }
-    const age = this.time - defense.started;
-    while (defense.nextRound < HOUSE_ROUNDS.length && age >= HOUSE_ROUNDS[defense.nextRound]!) {
-      defense.nextRound++;
-      const target = defense.intruders.shift();
-      if (!target) continue;
+    // One blast a body, as fast as the pump is worked, for as long as someone is in the corridor.
+    while (defense.intruders.length > 0 && this.time >= defense.nextShotAt) {
+      const target = defense.intruders.shift()!;
+      defense.nextShotAt += HOUSE_PUMP_SECONDS;
       // The trigger on an empty chamber: the one still standing in the corridor takes the house.
       if (this.shells <= 0) {
         this.takeHouse(target.sector);
@@ -1647,11 +1693,27 @@ export class NightSim {
       this.lastHouseShot = { at: this.time, sector: target.sector };
       this.events.push({ type: 'house_shot', sector: target.sector, showAt: this.time, shells: this.shells });
     }
-    if (age >= HOUSE_RETURN_SECONDS) {
+    if (defense.intruders.length > 0) return;
+    // The corridor is empty. He does not climb the stairs for the second it takes the next one to walk in: he holds it
+    // while someone is on the doorstep of a door that no longer holds, for a few seconds at most, and not past dawn.
+    defense.clearSince ??= this.time;
+    const watching = this.time < this.dawnAt && this.time - defense.clearSince < HOUSE_WATCH_SECONDS && this.someoneComingIn();
+    if (watching) defense.backAt = null;
+    else defense.backAt ??= Math.max(defense.started + HOUSE_RETURN_SECONDS, this.time + HOUSE_CLIMB_SECONDS);
+    if (defense.backAt !== null && this.time >= defense.backAt) {
       this.defense = null;
       this.nextDefenseAt = this.time + DESK_RECOVERY_SECONDS;
       this.events.push({ type: 'desk_return' });
     }
+  }
+
+  /** One of them is walking up to a door that no longer holds, close enough to be in the corridor in a moment. */
+  private someoneComingIn(): boolean {
+    return this.enemies.some((e) => {
+      if (!e.alive || e.def.boss || e.ebb || e.lureDevice !== null || this.barricades[e.target].hp > 0) return false;
+      const entry = ENTRIES[e.target];
+      return Math.hypot(e.x - (entry.x + 0.5), e.y - (entry.y + 0.5)) <= HOUSE_WATCH_CELLS;
+    });
   }
 
   private assaultDoor(e: Enemy, dt: number): void {
@@ -1668,13 +1730,14 @@ export class NightSim {
       return;
     }
 
-    // The door is open.
+    // He is standing on this doorstep, the door shut behind him: nobody gets past. They are on him, and the
+    // scene that put him there says what that costs (scenes/epic-night.ts).
+    if (this.doorstepHeld === sector) {
+      e.action = 'attack';
+      return;
+    }
+    // The door is open: nobody waits on the doorstep, each of them walks in.
     if (!e.def.boss) {
-      // The corridor is full: the rest jam the doorway and wait their turn in the yard, where the traps still reach them.
-      if (!this.houseHasRoom()) {
-        e.action = 'idle';
-        return;
-      }
       e.alive = false;
       this.enterHouse(e.type, sector, e.def.houseDamage);
       return;
@@ -2181,11 +2244,49 @@ export class NightSim {
     let hits = 0;
     for (const e of this.enemies) {
       if (!e.alive || (targets && !targets.has(e.id)) || sectorOf(Math.floor(e.x), Math.floor(e.y)) !== sector) continue;
-      this.damage(e, kind === 'flame' ? 36 : 95);
+      this.damage(e, kind === 'flame' ? FLAME_BURST_DAMAGE : 95);
       if (kind === 'flame') e.dazzledFor = FLAME_DAZZLE_SECONDS;
       hits++;
     }
     return hits;
+  }
+
+  /**
+   * The stove spits by itself as its gas is opened in the doorway. Whoever is pressing at that door burns where he
+   * stands, and a neighbour is thrown back off the steps; those further up the path give ground, dazzled. Nobody is
+   * left within reach of the doorstep. Returns who fell and who gave ground.
+   */
+  clearDoorstep(sector: SectorId): { readonly fell: number; readonly recoiled: number } {
+    const entry = ENTRIES[sector];
+    const from = { x: entry.x + 0.5, y: entry.y + 0.5 };
+    let fell = 0, recoiled = 0;
+    for (const e of this.enemies) {
+      if (!e.alive || sectorOf(Math.floor(e.x), Math.floor(e.y)) !== sector) continue;
+      const away = Math.hypot(e.x - from.x, e.y - from.y);
+      if (away >= DOORSTEP_GLARE_CELLS) continue;
+      if (away < DOORSTEP_SPIT_CELLS && !e.def.boss) {
+        this.damage(e, e.hp / this.damageTaken(e, 1) + 1);
+        fell++;
+        continue;
+      }
+      this.knockback(e, from.x, from.y, away < DOORSTEP_SPIT_CELLS ? DOORSTEP_SPIT_CELLS : DOORSTEP_RECOIL_CELLS);
+      e.dazzledFor = FLAME_DAZZLE_SECONDS;
+      e.stunnedFor = Math.max(e.stunnedFor, HIT_REACTION_SECONDS);
+      recoiled++;
+    }
+    return { fell, recoiled };
+  }
+
+  /** He steps out on this doorstep and the door shuts behind him (null: he is back in). Until then nobody enters by it, open or not. */
+  standOnDoorstep(sector: SectorId | null): void {
+    this.doorstepHeld = sector;
+  }
+
+  /** He was locked out on his own porch and they closed on him before the key turned: the night is lost at once, by the usual way out. */
+  catchOnPorch(): void {
+    if (this.houseHp <= 0 || this.outcome !== 'ongoing') return;
+    this.caughtOnPorch = true;
+    this.loseHouse(this.houseHp);
   }
 
   /**
@@ -2406,6 +2507,7 @@ export class NightSim {
       ...(this.indoorKills > 0 && { indoorKills: this.indoorKills }),
       ...(this.shellsFired > 0 && { shellsFired: this.shellsFired }),
       ...(this.dry && { dry: true as const }),
+      ...(this.caughtOnPorch && { caughtOnPorch: true as const }),
       bossDefeated: this.bossDefeated,
       ...(this.bossArrived && { bossArrived: this.bossArrived }),
       ...(this.letterDelivered && { letterDelivered: true as const }),

@@ -141,7 +141,7 @@ describe('the end: what a fallen house says', () => {
       expect([5, 6, 7].map((night) => fallenHouseOf(after(night, {}, { shed })).tarp)).toEqual([true, true, true]);
     }
     for (const shed of ['quiet', 'waiting'] as const) expect([5, 6, 7].map((night) => fallenHouseOf(after(night, {}, { shed })).tarp)).toEqual([false, false, false]);
-    expect(fallenHouseOf(after(6, { bossArrived: 'chief' }, { shed: 'chained' }))).toEqual({ night: 6, neighbor: 'chief', tarp: true, dry: false });
+    expect(fallenHouseOf(after(6, { bossArrived: 'chief' }, { shed: 'chained' }))).toEqual({ night: 6, neighbor: 'chief', tarp: true, dry: false, porch: false });
   });
 
   it('has a sentence for every neighbour, the generic one and the tarp, in both languages', () => {

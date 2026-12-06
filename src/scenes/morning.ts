@@ -1,5 +1,6 @@
 // The morning after: what the night cost, told by the yard itself.
 
+import { stoveOnPorch } from '../core/stove';
 import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
 import { noteWhenOpened } from './scene-evidence';
@@ -293,6 +294,7 @@ export class MorningScene implements Scene {
         night: false,
         laundrySheet: this.state.day + 1 === MOON_NIGHT,
         mopedWreck: wreckSector(this.state),
+        porchStove: stoveOnPorch(this.state),
         pinnedInvoice: pinnedInvoice(this.state)?.sector,
         fallenWhistle: whistleInGrass(this.state),
         packTrail: packTrail(this.state),

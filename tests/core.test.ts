@@ -8,6 +8,7 @@ import { ENTRIES, SPAWN_CELLS, idx, isBuildable } from '../src/core/map';
 import { NightSim, type Enemy } from '../src/core/night';
 import { auditRoutes, computeField } from '../src/core/pathing';
 import { deserialize, serialize } from '../src/core/save';
+import { SHELLS } from '../src/core/shells';
 import type { GameState } from '../src/core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../src/core/types';
 import { affordableCount, build, dismantle, fenceCells, isFresh, lastFresh, placementProblem, refundOf, repairAll, repairAllCost, repairBarricade, repairDevice, silentTraps, tallyOf, turnDevice, undoLastBuild, wasSilent } from '../src/core/yard';
@@ -625,7 +626,9 @@ describe('night simulation', () => {
 
   it.each(NIGHTS.map((_, i) => i + 1))('night %i always ends, undefended, and never leaves the phase stuck', (night) => {
     const yard = { ...newGame(1).yard, devices: [] };
-    const sim = new NightSim(night, yard, 1);
+    // With the shells a run starts with, as the game gives every night its count: he holds the corridor for as long
+    // as the gun does, and a gun that never emptied would hold the third night by itself.
+    const sim = new NightSim(night, yard, 1, null, null, null, null, null, SHELLS.start);
     run(sim, 900);
     expect(sim.outcome).not.toBe('ongoing');
     const outcomes = sim.drainEvents().filter((e) => e.type === 'outcome');
@@ -687,9 +690,11 @@ describe('night simulation', () => {
     const base = newGame(1);
     const state = unwrap(build(rich({ ...base, yard: { ...base.yard, devices: [] } }), 'log', 10, 18));
     const log = state.yard.devices[0]!;
-    const sim = new NightSim(2, state.yard, 1);
+    // He comes after the crowd at the gate: the doors hold it, so the night lasts until his charge.
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(2, { ...state.yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 1);
     let mower: Enemy | undefined;
-    for (let t = 0; t < 200 * 60 && sim.outcome === 'ongoing'; t++) {
+    for (let t = 0; t < 320 * 60 && sim.outcome === 'ongoing'; t++) {
       mower = sim.enemies.find((e) => e.type === 'mower');
       if (mower?.action === 'charge' && mower.y < log.y + 0.5 + DEVICES.log.reach) {
         unwrap(sim.trigger(log.id));
@@ -706,8 +711,9 @@ describe('night simulation', () => {
     const base = newGame(1);
     const state = unwrap(build(rich({ ...base, yard: { ...base.yard, devices: [] } }), 'barrier', 10, 18));
     const barrier = state.yard.devices[0]!;
-    const sim = new NightSim(2, state.yard, 1);
-    run(sim, 200);
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(2, { ...state.yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 1);
+    run(sim, 320);
     expect(sim.decals.some((d) => d.kind === 'mown' && d.x === barrier.x && d.y === barrier.y - 1)).toBe(true);
     expect(sim.device(barrier.id)).toMatchObject({ state: 'broken', hp: 0 });
   });
