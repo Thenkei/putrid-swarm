@@ -4,7 +4,7 @@ import { epicFlag, markEpic } from '../src/core/epics';
 import { newGame } from '../src/core/game';
 import { FLAME_DAZZLE_SECONDS, NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
-import { carryStoveOut, kitchenView, reserveStove } from '../src/core/stove';
+import { canReserveStove, carryStoveOut, fireStove, hasLancePart, hasStoveIdea, kitchenView, missingLanceParts, reserveStove, stoveEcho, stoveReserved, takeLancePart } from '../src/core/stove';
 import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchLights } from '../src/render/porch-flame';
 import { cameraView, project } from '../src/render/projection';
 import { sectorOf } from '../src/core/map';
@@ -42,6 +42,63 @@ describe('the kitchen at the refuge', () => {
     expect(kitchenView(reloaded)).toBe('reserved');
     const dawn = deserialize(serialize({ ...out, phase: 'morning' }))!;
     expect(kitchenView({ ...dawn, day: 3, phase: 'day' })).toBe('cold');
+  });
+});
+
+describe('the lance taken off the stove', () => {
+  const idea = markEpic(on(2), 'menu');
+
+  it('gives the kitchen nothing to take apart before the two papers of the snack counter', () => {
+    expect(hasStoveIdea(on(2))).toBe(false);
+    expect(takeLancePart(on(2), 'hose')).toEqual(on(2));
+    expect(canReserveStove(on(2))).toBe(false);
+  });
+
+  it('asks for the hose and the rail, in any order, before the stove can be pulled to the door', () => {
+    expect(missingLanceParts(idea)).toEqual(['hose', 'rail']);
+    expect(canReserveStove(idea)).toBe(false);
+    const rail = takeLancePart(idea, 'rail');
+    expect(hasLancePart(rail, 'rail')).toBe(true);
+    expect(missingLanceParts(rail)).toEqual(['hose']);
+    expect(canReserveStove(rail)).toBe(false);
+    const both = takeLancePart(rail, 'hose');
+    expect(missingLanceParts(both)).toEqual([]);
+    expect(canReserveStove(both)).toBe(true);
+  });
+
+  it('takes a part once: the same gesture again changes nothing', () => {
+    const hose = takeLancePart(idea, 'hose');
+    expect(takeLancePart(hose, 'hose')).toBe(hose);
+  });
+
+  it('offers the door only once: a stove already against it is not pulled again', () => {
+    const reserved = reserveStove(takeLancePart(takeLancePart(idea, 'hose'), 'rail'));
+    expect(stoveReserved(reserved)).toBe(true);
+    expect(canReserveStove(reserved)).toBe(false);
+  });
+
+  it('keeps the stove of an older save at the door, with no part recorded', () => {
+    const old = deserialize(serialize(markEpic(markEpic(on(2), 'menu'), 'stove')))!;
+    expect(stoveReserved(old)).toBe(true);
+    expect(kitchenView(old)).toBe('reserved');
+  });
+});
+
+describe('what he said over the fry cone', () => {
+  const fired = fireStove(carryStoveOut(reserveStove(on(2))));
+
+  it('settles the first burst with its night, like the trip itself', () => {
+    const reloaded = deserialize(serialize({ ...fired, phase: 'night' }))!;
+    expect(epicFlag(reloaded, 'stoveFired')).toBe(0);
+    const dawn = deserialize(serialize({ ...fired, phase: 'morning' }))!;
+    expect(epicFlag(dawn, 'stoveFired')).toBe(1);
+  });
+
+  it('comes back in the notebook only if he burnt some and the baker asked after his wife', () => {
+    expect(stoveEcho(fired)).toBe(false);
+    expect(stoveEcho(markEpic(on(5), 'bakerWife'))).toBe(false);
+    expect(stoveEcho(markEpic(carryStoveOut(reserveStove(on(2))), 'bakerWife'))).toBe(false);
+    expect(stoveEcho(markEpic(fired, 'bakerWife'))).toBe(true);
   });
 });
 

@@ -5,11 +5,12 @@ import { epicFlag } from '../core/epics';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { garageModel, garageModels } from '../core/garage-ignition';
 import { recordJournal } from '../core/journal';
+import { stoveEcho } from '../core/stove';
 import type { GameState } from '../core/types';
 import { line as L, S } from '../engine/i18n';
 import trailUrl from '../assets/shed-muddy-trail.webp';
 import { observations } from './chapter-observations';
-import { papers, seenFind, story, type Find } from './find-notes';
+import { needsBothPapers, papers, seenFind, story, type Find } from './find-notes';
 import { discoveredEvidence, type EvidencePicture } from './scene-evidence';
 import { parcelContent } from './seal-rack';
 
@@ -36,9 +37,9 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   }
 
   const finds: Record<Find, readonly [string, string, string]> = {
-    menu: [L('Deux boîtes de raviolis sur le ticket. Payées comptant.', 'Two tins of ravioli on the receipt. Paid cash.'),
-      L('Tiens. Le cuistot a dessiné le bouton de ma gazinière dans la tache de gras. Même petite encoche. J’avais oublié que c’était lui qui me l’avait montée.', 'The cook drew my stove dial in the grease stain. Same little notch. I’d forgotten he helped me fit it.'),
-      L('J’ai plié le dessin en quatre. Il tient dans ma poche.', 'Folded the drawing in quarters. Fits in my pocket.')],
+    menu: [L('Un cornet de frites déplié : une page de vieux magazine. Un soldat de dos, un réservoir, un tuyau, une lance, et le feu au bout.', 'An unfolded fry cone: a page from an old magazine. A soldier from behind, a tank, a hose, a lance, and fire at the end of it.'),
+      L('Réservoir, tuyau, lance. Chez moi : la bouteille dans le flanc de la gazinière, son tuyau, la rampe du four. Et le cran où elle crache, c’est le cuistot qui me le rappelle.', 'Tank, hose, lance. At home: the bottle in the stove’s flank, its hose, the oven’s burner rail. And the notch where it spits, the cook is the one reminding me.'),
+      L('J’ai plié la page et le dessin ensemble. Ils tiennent dans ma poche.', 'Folded the page and the drawing together. They fit in my pocket.')],
     vhs: [L('Au dos du bordereau, au stylo : « Tournée B. Titulaire absent, remplaçante en service. »', 'Biro on the back of the dispatch slip: “Round B. Regular postman absent, relief on duty.”'),
       L('La jaquette est vide. « Cassette non rendue » sur l’étiquette. Sous le rabat, le facteur a entouré sa sacoche. Je recopie : « Pour ma première cascade, vous me comptez double. »', 'Empty sleeve. “Tape not returned” on the label. The postman circled his satchel under the flap. His words: “For my first stunt, you count me double.”'),
       L('J’ai gardé la jaquette avec son mot. Le bordereau est resté sous la ficelle.', 'Kept the sleeve with his message. Left the slip under the string.')],
@@ -51,7 +52,7 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   };
   for (const kind of Object.keys(finds) as Find[]) {
     const seen = seenFind(state, kind);
-    if (seen & 1) add(kind + '.first', kind, finds[kind][0]);
+    if (seen & 1) add(kind + '.first', kind, finds[kind][0], needsBothPapers(kind) && kind !== 'trail' ? { url: papers[kind][0], caption: story(kind).first } : undefined);
     if (seen & 2) add(kind + '.clue', kind, finds[kind][1], kind === 'trail' ? undefined : { url: papers[kind][1], caption: story(kind).second });
     if (kind === 'trail' && seen === 3) add('trail.print', kind, '', { url: trailUrl, caption: L('Sous l’établi', 'Under the bench') });
     if (epicFlag(state, kind)) add(kind + '.kept', kind, finds[kind][2]);
@@ -113,6 +114,8 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     emptied: L('J’ai laissé le courant trop longtemps. À la fin je regardais le mur.', 'I left the current on too long. By the end I was looking at the wall.'),
   };
   if (state.shed !== 'quiet' && state.shed !== 'waiting') add('shed.' + state.shed, 'shed', shed[state.shed]);
+  // What he said over the fry cone on day 2, set beside what the baker asked this morning. He concludes nothing.
+  if (stoveEcho(state)) add('shed.stoveEcho', 'shed', L('Au jour 2, j’ai dit que ça m’allait, de les griller. Ce matin, l’un d’eux a demandé si sa femme avait fermé le fournil.', 'On day 2 I said grilling them suited me. This morning one of them asked whether his wife had closed the bakery.'));
   if (state.radio.ending) {
     const calls = {
       trusted: L('J’ai donné ma parole au micro. Maintenant je me demande qui sera au portail.', 'Gave my word over the radio. Now I wonder who’ll be at the gate.'),

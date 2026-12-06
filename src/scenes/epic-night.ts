@@ -8,6 +8,7 @@ import { stoveReturn } from './stove-return';
 import { kitchenBolts, watchKitchenDoor } from './kitchen-bolts';
 import darkroomPlate from '../assets/darkroom-paper.webp';
 import kitchenPlate from '../assets/epic-kitchen.webp';
+import kitchenStovePlate from '../assets/epic-kitchen-night-stove-door.webp';
 import mopedReadyPlate from '../assets/epic-moped-ready.webp';
 import { garageView } from './garage-keys';
 import neighbourPlate from '../assets/epic-neighbour.webp';
@@ -27,7 +28,8 @@ import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
 import { developGaragePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
-import { carryStoveOut, reserveStove } from '../core/stove';
+import { carryStoveOut, fireStove, reserveStove, STOVE_BURSTS, stoveReserved } from '../core/stove';
+import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
 import { mechanicKnocks } from '../core/mechanic-invoice';
 import { LAST_NIGHT, NIGHT_LEAD_IN } from '../core/data/waves';
 import { lastWatchDesk } from './last-watch';
@@ -43,6 +45,7 @@ import { line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
 const button = (text: string, onClick: () => void) => el('button', { class: 'btn', text, onClick });
+const KITCHEN_NIGHT: Readonly<Record<NightKitchenPicture, string>> = { night: kitchenPlate, nightStoveAtDoor: kitchenStovePlate };
 const sector = (n: number) => S().sector[SECTOR_IDS[n]!];
 
 /** Owns one playable interruption. Its clock advances with the scene, including pause. */
@@ -249,10 +252,11 @@ export class EpicNight {
     this.actions.querySelector('button')?.focus();
   }
 
-  private inspectPainting(url: string, ratio: number, points: (Detail & { finding: FindingId })[]) {
+  private inspectPainting(url: string, ratio: number, points: (Detail & { finding?: FindingId })[]) {
     const original = this.note.textContent ?? '';
     const room = paintedRoom(url, ratio, original, points, index => {
-      if (index !== null) discover(this.app, points[index]!.finding);
+      const finding = index === null ? undefined : points[index]!.finding;
+      if (finding) discover(this.app, finding);
       this.note.textContent = index === null ? original : points[index]!.read;
     });
     this.field.append(room.host);
@@ -382,15 +386,17 @@ export class EpicNight {
   }
 
   private kitchen() {
-    const reserved = Boolean(this.flag('stove'));
+    const reserved = stoveReserved(this.app.state!);
     // A stove reserved before its trip was recorded is by the door all the same.
     if (reserved) this.app.state = reserveStove(this.app.state!);
-    const title = reserved ? L('Ce soir, on mange froid', 'Cold dinner tonight') : L('On pousse à la porte', 'They are pushing at the door');
+    // The page is named for what is happening. The cold dinner is only said once he is out on the porch.
+    const title = L('On pousse à la porte', 'They are pushing at the door');
+    const plate = KITCHEN_NIGHT[nightKitchenPicture(reserved)];
     const outside = () => {
       this.app.state = carryStoveOut(this.app.state!);
       this.app.save();
       say('vo_epic_stove', { interrupt: true });
-      let fuel = 8, facing: SectorId = 'portail', flameUntil = 0;
+      let fuel = STOVE_BURSTS, facing: SectorId = 'portail', flameUntil = 0;
       const startWave = this.sim.waveIndex;
       const yard = el('canvas');
       yard.width = 896;
@@ -408,12 +414,18 @@ export class EpicNight {
         const wind = windAt(this.sim.time, sill.gx, sill.gy, .56, VISIBLE_DOORS[0].includes(facing) ? 0 : 1);
         recent.push({ at: this.elapsed, sector: facing, aim, contacts, wind });
         flameUntil = this.elapsed + PORCH_BURST_SECONDS;
+        if (fuel === STOVE_BURSTS) {
+          // The first burst is the one he writes down: the flame slows them the way the floodlight does.
+          this.app.state = fireStove(this.app.state!);
+          this.app.save();
+          discover(this.app, 'stoveOut');
+        }
         fuel--;
       };
       const burners = SECTOR_IDS.map(s => button(S().sector[s], () => { facing = s; yard.focus(); }));
       const hints = L('Vise et clique dans la cour. Au clavier, ← → puis Espace. 1–4 change de secteur.', 'Aim and click in the yard. Keyboard: ← → then Space. 1–4 changes sector.');
-      const headBack = () => this.keys(fuel < 8);
-      this.page(title, hints, ...burners, button(L('Rentrer', 'Head back'), headBack));
+      const headBack = () => this.keys(fuel < STOVE_BURSTS);
+      this.page(L('Ce soir, on mange froid', 'Cold dinner tonight'), hints, ...burners, button(L('Rentrer', 'Head back'), headBack));
       this.field.append(yard);
       yard.setAttribute('aria-label', hints);
       yard.style.cursor = 'crosshair';
@@ -443,7 +455,7 @@ export class EpicNight {
         this.paintYard(yard, facing, bursts);
         const ctx = yard.getContext('2d');
         if (ctx) porchFlame(ctx, aim, bursts, recent.length ? this.elapsed - recent.at(-1)!.at : Infinity);
-        this.note.textContent = hints + ' · ' + S().sector[facing] + ' · ' + fuel + '/8 · ' + hitCount + L(' touchés', ' hit');
+        this.note.textContent = hints + ' · ' + S().sector[facing] + ' · ' + L('Bouteille : ', 'Bottle: ') + fuel + '/' + STOVE_BURSTS + ' · ' + hitCount + L(' touchés', ' hit');
         burners.forEach((b, i) => {
           const s = SECTOR_IDS[i]!;
           const label = sector(i) + ' · ' + this.sim.threat(s).count;
@@ -452,7 +464,7 @@ export class EpicNight {
         });
       };
     };
-    this.field.style.backgroundImage = 'url("' + kitchenPlate + '")';
+    this.field.style.backgroundImage = 'url("' + plate + '")';
     const bolt = () => {
       const control = el('button', { class: 'btn' });
       this.page(title, '', control, button(L('Reprendre la veille', 'Back to the desk'), this.close));
@@ -465,15 +477,20 @@ export class EpicNight {
         this.page(title, L('Les deux verrous tiennent. Les coups glissent le long du montant.', 'Both bolts hold. The blows glance off the doorframe.') +
           (gate.hp > before ? ' · +' + Math.round(gate.hp - before) + ' ' + S().sector.portail : ''));
       });
+      // The close-up of the door is cut from the same night: the stove is in it if it was pulled across.
+      this.field.querySelector('.kitchen-door-detail')?.classList.toggle('stove-at-door', reserved);
     };
     this.page(title, L('Les corps masquent la caméra de la porte d’entrée. La poignée tourne.', 'Bodies block the front-door feed. The handle turns.'),
-      ...(reserved ? [button(L('Sortir avec la gazinière 🔥', 'Take the stove outside 🔥'), outside)] : []),
+      ...(reserved ? [button(L('Sortir sur le perron avec la lance 🔥', 'Step onto the porch with the lance 🔥'), outside)] : []),
       button(L('Tirer les verrous', 'Slide the bolts'), bolt), button(L('Reprendre la veille', 'Back to the desk'), this.close));
-    const kitchen = this.inspectPainting(kitchenPlate, 1280 / 540, [
+    // Pulled across by day, the stove stands under the pane with its lance on the lid; otherwise it never left its wall.
+    const kitchen = this.inspectPainting(plate, 1280 / 540, [
       { finding: 'latch', x: 89.5, y: 47, label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
-      { finding: this.flag('stove') ? 'stoveOut' : 'hob', x: 14, y: 53, label: L('Regarder la gazinière', 'Look at the stove'), read: this.flag('stove') ? L('Le perron est juste derrière la porte. Huit flambées devront suffire.', 'The porch is just beyond the door. Eight bursts will have to do.') : L('La vieille reste à sa place. Le couvercle tressaute à chaque coup.', 'The old stove is staying put. Its lid jumps at every knock.') }
+      reserved
+        ? { x: 80, y: 62, label: L('Regarder la gazinière', 'Look at the stove'), read: L('Elle est contre la porte, la lance posée sur le couvercle. Un fond de bouteille : huit flambées, pas neuf.', 'It stands against the door, the lance lying on its lid. The dregs of a bottle: eight bursts, not nine.') }
+        : { finding: 'hob', x: 14, y: 53, label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup.', 'The old stove is staying put. Its lid jumps at every knock.') }
     ]);
-    this.clock = watchKitchenDoor(kitchen);
+    this.clock = watchKitchenDoor(kitchen, reserved);
   }
 
   private keys(blackened: boolean) {

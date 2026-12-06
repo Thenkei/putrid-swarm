@@ -20,7 +20,7 @@ const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
 /** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
 const NIGHT_OUTCOMES: Readonly<Partial<Record<number, readonly string[]>>> = {
-  2: ['epic.sootyLock', 'epic.stoveCarried'],
+  2: ['epic.sootyLock', 'epic.stoveCarried', 'epic.stoveFired'],
   [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut'],
   [FORMER_MOON_NIGHT]: ['epic.cub', 'epic.packExit', 'epic.moonPact'],
 };

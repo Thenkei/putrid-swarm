@@ -47,8 +47,8 @@ export function stoveMorning(soot: boolean): HTMLDetailsElement {
   const detail = el('details', { class: 'epic-object stove-morning' }, [
     el('summary', { text: line('Rectangle de lino propre', 'Clean patch of lino') }),
     el('div', { class: 'stove-morning-photo' }, [photo, soot ? sootPrint() : null]),
-    el('p', { text: line('Deux raviolis. Froids.', 'Two ravioli. Cold.') +
-      (soot ? line(' Tes doigts ont laissé du noir autour de la serrure.', 'Your fingertips left soot around the lock.') : '') }),
+    el('p', { text: line('La gazinière est restée sur le perron, le four en morceaux. À sa place, un rectangle de lino propre. Deux raviolis. Froids.', 'The stove stayed out on the porch, its oven in pieces. Where it stood, a clean rectangle of lino. Two ravioli. Cold.') +
+      (soot ? line(' Tes doigts ont laissé du noir autour de la serrure.', ' Your fingertips left soot around the lock.') : '') }),
   ]);
   return detail;
 }

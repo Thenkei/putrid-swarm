@@ -137,6 +137,10 @@ export function kitchenPicture(view: KitchenView): KitchenPicture | null {
   return view === 'usual' ? 'day' : 'stoveAtDoor';
 }
 
+/** The kitchen on night 2, when they push at the door: the stove is where the day left it. */
+export type NightKitchenPicture = 'night' | 'nightStoveAtDoor';
+export const nightKitchenPicture = (reserved: boolean): NightKitchenPicture => (reserved ? 'nightStoveAtDoor' : 'night');
+
 // ───────────────────────────── The credits ─────────────────────────────
 
 /** Pictures the credits hold back until the ending they give away has been seen. */

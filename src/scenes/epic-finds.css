@@ -35,9 +35,14 @@
 .orchard-modal .orchard-card:has(.chapter-revisit[open]) { position:absolute; inset:auto auto 3% 50%; transform:translateX(-50%); width:auto; min-width:0; max-height:none; padding:4px 12px; }
 .orchard-card:has(.chapter-revisit[open]) > :not(.chapter-revisit) { display:none; }
 .find-account { display:flex; align-items:center; gap:clamp(10px,2vw,20px); margin-block:10px; }
-.find-account p { flex:1; margin:0; }
+.find-account p { margin:0; }
+.find-words { flex:1; min-width:0; }
+.find-account .find-said { margin-top:6px; font-style:italic; color:#f0dcae; }
+.find-said[hidden] { display:none; }
 .find-insert { width:clamp(70px,16%,114px); max-height:13dvh; flex:none; object-fit:contain; filter:drop-shadow(1px 2px 2px #07060480); }
 .find-insert[hidden] { display:none; }
+/* The snack counter's papers are pictures to be read: the page shows what the kitchen must give. */
+.find-account[data-kind=menu] .find-insert { width:clamp(92px,21%,150px); max-height:25dvh; }
 @media (prefers-reduced-motion:no-preference) {
   .find-insert:not([hidden]) { animation: evidence-settle 240ms cubic-bezier(.22,.72,.24,1) both; }
 }

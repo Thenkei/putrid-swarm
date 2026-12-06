@@ -87,6 +87,7 @@
 
 .kitchen-door-detail { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; gap:30px; align-content:center; padding:6% 16%; background:
   linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen.webp') right 68% / 210% auto; }
+.kitchen-door-detail.stove-at-door { background-image:linear-gradient(90deg,#120e09b0,#231a10a6 54%,#17130deb 70%),url('../assets/epic-kitchen-night-stove-door.webp'); }
 .epic-field canvas.kitchen-door-watch { position:absolute; top:0; width:17.5%; height:84.074%; object-fit:fill; pointer-events:none; }
 .kitchen-bolt { position:relative; width:100%; max-width:465px; height:70px; margin:auto; border-radius:7px; border:4px ridge #80755d; background:linear-gradient(160deg,#585245,#272a24 60%,#524a39); box-shadow:1px 4px 7px #100d09; }
 .kitchen-bolt::before,.kitchen-bolt::after { position:absolute; content:""; width:9px; height:9px; border-radius:50%; top:8px; left:8px; background:linear-gradient(128deg,#a89976 40%,#37372e 44% 57%,#81765b 60%); }

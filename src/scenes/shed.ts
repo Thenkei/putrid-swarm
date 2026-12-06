@@ -15,6 +15,7 @@ import HANDS from '../render/fp-hands.json';
 import { BAKER, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, pathBetween, sequence, type BakerFrame, type Pose, type Step } from '../render/shed-baker';
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
+import { markEpic } from '../core/epics';
 import { settleShed } from '../core/game';
 import { hasLeftArm } from '../core/orchard';
 import {
@@ -302,6 +303,7 @@ type Phase = 'intro' | 'play' | 'outro' | 'card';
 
 export class ShedScene implements Scene {
   private shed: Shed = startShed();
+  private askedAfterWife = false;
   private phase: Phase = 'intro';
   private opening!: ReturnType<typeof chapterLook>;
   private time = 0;
@@ -548,6 +550,8 @@ export class ShedScene implements Scene {
         hush();
         this.white = 0.25;
         this.after(0.25, () => this.line(cue.hurt ? 'vo_baker_flash_hurt' : 'vo_baker_flash', true));
+        // Unhurt, he asks whether she closed the bakery: the notebook may set it beside the night of the stove.
+        if (!cue.hurt) this.askedAfterWife = true;
         this.nextIdle = this.time + 9;
         break;
       case 'asked': {
@@ -660,7 +664,7 @@ export class ShedScene implements Scene {
       goTitle(this.app);
       return;
     }
-    this.app.state = settled.value;
+    this.app.state = this.askedAfterWife ? markEpic(settled.value, 'bakerWife') : settled.value;
     this.app.save();
     if (settled.value.phase === 'lost') goEnd(this.app);
     else goDay(this.app);

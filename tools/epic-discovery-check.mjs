@@ -45,6 +45,13 @@ async function dayFind(day, where, kind, phone) {
   const d = p.locator('.find-dialog');
   const first = d.locator('.find-left'), second = d.locator('.find-right');
   await first.click();
+  if (kind === 'menu') {
+    // One paper gives no idea: nothing leaves the counter until the fry cone and the drawing have both been read.
+    assert.equal(await d.locator('.find-actions button').count(), 1);
+    assert.ok(await d.locator('.find-insert').isVisible());
+    assert.match(await d.locator('.find-said').innerText(), /Du napalm/);
+    await shot(p, 'jour-2-cornet-' + (phone ? 'mobile' : 'bureau'));
+  }
   await d.getByRole('button', { name: 'Carnet de terrain' }).click();
   const book = p.locator('.field-notebook');
   const findings = book.locator('[data-topic="' + kind + '"] p');
@@ -87,15 +94,47 @@ async function dayFind(day, where, kind, phone) {
 }
 async function refuge(day, phone) {
   const stove = day === 2;
+  if (stove) {
+    // Without the two papers of the snack counter, the yard offers a kitchen, not a stove, and nothing to take apart.
+    const plain = await open(day, 'home', phone);
+    assert.equal(await plain.locator('summary').filter({ hasText: 'Gazinière' }).count(), 0);
+    await plain.locator('summary').filter({ hasText: 'Cuisine' }).click();
+    await plain.getByRole('button', { name: 'Entrer dans la cuisine', exact: true }).click();
+    assert.equal(await plain.locator('.refuge-room .room-point').count(), 2);
+    await plain.close();
+  }
   const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 });
   await p.locator('summary').filter({ hasText: stove ? 'Gazinière' : 'Cendrier et lampe' }).click();
   await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre', exact: true }).click();
   const d = p.locator('.refuge-room'), pts = d.locator('.room-point');
   await pts.first().click();
   await d.getByText('Vue d’ensemble').click();
-  await pts.last().press('Enter');
-  await d.getByRole('button', { name: stove ? 'Réserver la gazinière pour le perron' : 'Poser la lampe à la fenêtre' }).click();
+  if (stove) {
+    // The tank, the hose, the lance: the dial only offers the door once the two parts are off the stove.
+    assert.equal(await pts.count(), 4);
+    await shot(p, 'cuisine-enigme-' + (phone ? 'mobile' : 'bureau'));
+    await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
+    assert.equal(await d.getByRole('button', { name: 'Tirer la gazinière jusqu’à la porte' }).count(), 0);
+    assert.match(await d.locator('[role=status]').innerText(), /Il te manque encore le tuyau et la lance\./);
+    await d.getByText('Vue d’ensemble').click();
+    await d.getByRole('button', { name: 'Ouvrir le compartiment' }).press('Enter');
+    await d.getByText('Vue d’ensemble').click();
+    for (const [look, take, flag] of [['Suivre le tuyau', 'Dégager le tuyau', 'stoveHose'], ['Ouvrir le four', 'Dévisser la rampe', 'stoveRail']]) {
+      await d.getByRole('button', { name: look }).press('Enter');
+      await d.getByRole('button', { name: take }).click();
+      await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, flag);
+      await d.getByRole('button', { name: look }).press('Enter');
+      assert.equal(await d.getByRole('button', { name: take }).count(), 0);
+      await d.getByText('Vue d’ensemble').click();
+    }
+    await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
+    await d.getByRole('button', { name: 'Tirer la gazinière jusqu’à la porte' }).click();
+  } else {
+    await pts.last().press('Enter');
+    await d.getByRole('button', { name: 'Poser la lampe à la fenêtre' }).click();
+  }
   await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, stove ? 'stove' : 'lamp');
+  await d.locator('.room-painting img').evaluate(image => image.decode());
   await shot(p, 'refuge-' + day + '-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
   await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre' }).click();
