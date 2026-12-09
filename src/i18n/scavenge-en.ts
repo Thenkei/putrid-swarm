@@ -17,6 +17,11 @@ export const scavengeEn: typeof scavengeFr = {
     tips: 'Everything rusts in this workshop. Not the three tips.',
     take: 'Keep the bolts',
   },
+  detector: {
+    lit: 'The little amber screen comes back on. A dot, a beep. At ten seconds, it goes off. The fault on the tag has not changed.',
+    late: 'Too late for number four: it works again, and nothing cuts out any more. Ten seconds that will be no use to anyone.',
+    take: 'Take the detector',
+  },
   scale: 'Pick exactly two tags that add up to the number asked for. Tap a tag again to put it back.',
   circuit: 'Turn the pieces to make one continuous line between the two arrows, then test it.',
   circuitAllowance: 'Past {free} turned pieces, each one costs {duration} of daylight.', circuitTurns: 'Pieces turned: {n} of {free}', circuitFumbled: 'Pieces turned: {n} · fumbling: −{duration}',
@@ -80,7 +85,7 @@ export const scavengeEn: typeof scavengeFr = {
       springbin: timing('Spring-loaded lid', 'The bin lid hangs on a return spring and keeps lifting and dropping. Reach in while it is up. Two handfuls, without getting your fingers caught.', 'Reach in', 'rise'),
       shelves: padlock('Aisle in chains', 'The shopkeeper chained up the fixings aisle with a display padlock, its blister pack still hanging open. The bins of bolts and the spool of wire are behind the chain.'),
       counter: timing('No sale', 'The till is stuck on No Sale. Each thump on the counter makes the drawer jump out a notch, then slam. Take the spare battery on the first good jump, the box of shells on the second.', 'Grab'),
-      detector: circuit('Dead Channel', 'The chief left his motion detector here for repair. The cracked board has two marked contacts. Join them and the little amber screen should come back.'),
+      detector: circuit('Dead Channel', 'An iron case on the counter, beside the pencil pot. A deposit tag is tied to it: “Police station. Motion detector. Fault: goes off after ten seconds. Ready Thursday.” Inside, the board is cracked. Two contacts are marked in pencil. Join them and the little amber screen should come back.'),
     },
     grocery: {
       batteries: padlock('Anti-theft', 'The battery stand is locked with an anti-theft padlock, the one they demonstrate at the till. Three rings, a brass mark, and the batteries just behind the glass.'),

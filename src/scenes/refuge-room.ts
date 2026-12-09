@@ -1,9 +1,13 @@
 import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
-import { epicFlag, markEpic } from '../core/epics';
+import { epicFlag } from '../core/epics';
+import { coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
+import { freeTape, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
+import { SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
+import { armSiren, canHangSiren, canPlanSiren, canSetSirenCall, canStraySiren, hangSiren, setSirenCall, SIREN_COST, SIREN_HOURS, SIREN_WORK_HOURS, sirenForNight, sirenOnCall, sirenPole, sirenReady, sirenStage, sirenStrayed, sirenStrayHours, sirenWrongTurnHours, straySiren } from '../core/siren';
 import type { GameState } from '../core/types';
 import { audio, type Sfx } from '../engine/audio';
 import type { App } from '../engine/app';
@@ -16,10 +20,17 @@ import kitchenBottle from '../assets/epic-kitchen-rig-bottle.webp';
 import kitchenLance from '../assets/epic-kitchen-rig-lance.webp';
 import kitchenEmpty from '../assets/epic-kitchen-empty.webp';
 import neighbourWindow from '../assets/epic-neighbour.webp';
-import { lightRoomWindow, paintedRoom, type Detail } from './painted-room';
+import tvCornerArt from '../assets/epic-vhs-room.webp';
+import sirenBoxArt from '../assets/siren-box.webp';
+import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './painted-room';
+import { livedScene, type Arrow } from './lived-scene';
+import { jammedTape } from './vhs-ejection';
+import { kitchenMorning } from './stove-return';
+import { houseRoomMark } from './house-room';
+import type { HouseOpening } from '../render/world';
 
-type Keepsake = 'stove' | 'lamp';
-/** Something Hugo may do at a point of the kitchen. */
+type Keepsake = 'stove' | 'lamp' | 'tape' | 'siren';
+/** Something Hugo may do at a point of a room. */
 interface Act {
   label: string;
   /** The daylight it takes: written on its button, and a day with less left does not offer it. */
@@ -31,14 +42,20 @@ interface Act {
   sound?: Sfx;
   /** What Hugo says aloud once the gesture is made; it is written under the picture too. */
   says?: 'vo_stove_rig';
+  /** The arrows that make it, one move after another (scenes/lived-scene.ts): the way the thing goes, the turns of a screw. One arrow of its own when it has none. */
+  keys?: readonly Arrow[];
+  /** What it takes besides daylight, written on its button after the time. */
+  price?: string;
+  /** It cannot be paid for now: the button says what is missing, and waits. */
+  lacking?: boolean;
+  /** A line under its button: what it would come to from there. */
+  forecast?: string;
 }
 /** A point of a room: what is read there, and what Hugo may do about it. */
 interface Point extends Detail {
   /** What looking here writes in the notebook. (`finding` is the painted-room's own mark on the picture.) */
   evidence?: FindingId;
-  /** The one gesture of the window with the lamp. */
-  action?: string | undefined;
-  /** The gestures of the kitchen: the right one, and what only looks like it. */
+  /** The gestures offered here: the right one, and what only looks like it. */
   acts?: Act[];
 }
 interface Room {
@@ -46,7 +63,35 @@ interface Room {
   ratio: number;
   opening: string;
   points: Point[];
+  /** The part of the painting the room is held on, when it is not the whole of it. */
+  framing?: Framing;
+  /** The window's lamp: whether it lights the sill. Left out of a room that has no such lamp. */
+  lit?: boolean;
+  /** Its work is paid in daylight: the hour is in the heading while it can be spent. */
+  timed: boolean;
+  /** The television corner's recorder: the film stuck half-way out of it is drawn over the painting. */
+  jam?: boolean;
 }
+
+/** Something that only looks like it: offered until it has been tried, then it says what it was. */
+/** Where a thing is on a painting, and its outline there. */
+type Place = Pick<Detail, 'x' | 'y' | 'closeup' | 'shape'>;
+function lurePoint(tried: boolean, at: Place, label: string, read: string, act: Act, was: string): Point {
+  return tried ? { ...at, label, read: was } : { ...at, label, read, acts: [act] };
+}
+
+// How each gesture of the work is made. The stove is dragged to the right, where the door is; the bottle is lifted
+// and belted; the rod unhooked, slid out and brought down; a burner comes off with one full turn the wrong way round;
+// the dial goes to 1 and comes back a hair. What only looks right is made the same way: its arrows give nothing away.
+const RIG_KEYS: Readonly<Record<RigStep, readonly Arrow[]>> = {
+  pull: ['right', 'right', 'right', 'right'], bottle: ['up', 'up', 'left', 'right'], rod: ['up', 'left', 'down'],
+  burner: ['left', 'down', 'right', 'up'], dial: ['right', 'left'],
+};
+const TURN_KEYS: Readonly<Record<WrongTurn, readonly Arrow[]>> = {
+  mains: ['left', 'left', 'left'], lamp: ['left', 'down', 'right'], tap: ['left', 'down', 'right', 'up'], spoon: ['up', 'right'],
+  full: ['right', 'right', 'right'], low: ['right', 'down'],
+};
+const LAMP_TURN_KEYS: Readonly<Record<LampWrongTurn, readonly Arrow[]>> = { curtain: ['left', 'right', 'left'], window: ['right', 'right'] };
 
 // The kitchen at midday, one painting per state of the work.
 const KITCHEN: Readonly<Record<KitchenPicture, string>> = {
@@ -54,17 +99,25 @@ const KITCHEN: Readonly<Record<KitchenPicture, string>> = {
 };
 // Where things are on those paintings (percent): the stove at its wall, the stove at the door, the window, the table,
 // and what only looks useful: the wall lamp, the town gas tap behind the stove, the jug of spoons, the sink.
-// A point is a thumb wide on a phone: none of those shown together is nearer than that to another.
-const AT_WALL = { x: 13, y: 61 } as const;
-const AT_DOOR = { x: 80.5, y: 70 } as const;
-const HOB = { x: 77, y: 50 } as const;
-const DIAL = { x: 80, y: 54.5 } as const;
-const WINDOW = { x: 37.5, y: 21 } as const;
-const LAMP = { x: 9, y: 11 } as const;
-const MAINS = { x: 6.5, y: 71 } as const;
-const SPOONS = { x: 23, y: 46 } as const;
-const SINK = { x: 41, y: 55 } as const;
-const TABLE: Point = { x: 53, y: 66, evidence: 'table', label: L('Examiner la table', 'Inspect the table'), read: L('Deux assiettes, un seul couvert.', 'Two plates, one place setting.') };
+// Each has the outline of the thing as it is painted there (`shape`, corner after corner, in percent of the
+// painting): it is what lights up under the hand. No two outlines shown together have boxes that overlap, so that
+// each stays a thumb apart on a phone.
+const AT_WALL = { x: 13, y: 61, shape: [[4.5, 29], [5.3, 27.4], [17, 27.7], [17.8, 29], [18.2, 49.5], [20.3, 51.5], [22.4, 54.3], [22.5, 100], [9.7, 100], [7.9, 100], [7.9, 92.5], [4.4, 88.5], [4.3, 53.5], [4.6, 51]] } as const;
+/** Where the stove stood: the pale plaster, the oven rack and the tray left under it. */
+const STOVE_PLACE = { x: 13, y: 61, shape: [[5.8, 28.2], [16.6, 28.2], [16.7, 37.5], [14.9, 40], [14.9, 77], [16.3, 80], [16.5, 95], [12, 97], [7.4, 97], [6, 79], [5.8, 70]] } as const;
+const AT_DOOR = { x: 80.5, y: 70, shape: [[75.2, 45.5], [87.2, 45.8], [87.7, 47.2], [87.7, 86.3], [86.5, 89.2], [74.2, 89], [73.9, 50.5], [73.9, 48.5]] } as const;
+/** The stove at the door once the bottle is strapped on it: the stove, not the bottle. */
+const HOB = { x: 77, y: 50, shape: [[75.5, 45.5], [87.3, 45.9], [87.8, 47.3], [87.8, 86.2], [86.5, 89.4], [74.2, 89.2], [74, 50.6], [74, 48.5]] } as const;
+// The whole of it as it stands once the lance is across it: the stove and the bottle strapped on top. Looked at, it is its dial that is seen close.
+const RIG = { x: 80, y: 54.5, shape: [[74.3, 89.5], [73.9, 86], [73.9, 52], [74.3, 50.5], [75.5, 47.3], [79.3, 47], [79.2, 40], [79.2, 31], [80.2, 27], [80.6, 20], [81.5, 17.5], [84.5, 17.5], [85.6, 19.5], [85.8, 26], [87.2, 30], [87.3, 46], [87.6, 50], [87.8, 52], [87.7, 86.5], [86.6, 89.6]] } as const;
+const WINDOW = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], [48.7, 39.3], [49.2, 39.8], [49.2, 42.8], [30.4, 42.9], [30.4, 39.8], [30.7, 39.3]] } as const;
+/** The window while the sink under it is offered too: down to the hem of the half-curtain, clear of the tap. */
+const WINDOW_OVER_SINK = { x: 37.5, y: 21, shape: [[30.6, 0], [48.6, 0], [48.6, 34.6], [30.6, 34.6]] } as const;
+const LAMP = { x: 9, y: 11, shape: [[4.1, 6.5], [4.6, 4.8], [6, 5], [7.5, 6.3], [9, 3], [10.3, 1.2], [11.8, 1.8], [12.6, 5.5], [13.5, 8.5], [16.6, 13.2], [16.9, 15], [15.5, 17], [12.5, 17.8], [9.5, 17.3], [8.3, 15.8], [8.6, 14], [10.8, 9.5], [11.2, 6], [10.4, 4.2], [9.3, 6.5], [7.6, 8.3], [6, 9.2], [5, 10.3], [4.2, 9]] } as const;
+const MAINS = { x: 6.5, y: 71, shape: [[4.9, 70], [5.3, 68.8], [6.6, 68.6], [7.2, 67.2], [9.1, 67.1], [9.2, 68.8], [8.3, 69.4], [9.2, 70.2], [9.2, 73], [6.4, 73.3], [5.6, 74], [4.9, 73]] } as const;
+const SPOONS = { x: 23, y: 46, shape: [[21.2, 31.5], [21.8, 30.2], [22.3, 28.2], [23.3, 27.7], [24.2, 28.6], [25, 26.6], [26.3, 26.5], [26.8, 28.5], [26.7, 31.5], [25.8, 33.5], [25, 37.3], [26.1, 38.8], [26.1, 42.5], [25.2, 45], [25, 49.5], [24.2, 51], [22.5, 51], [21.9, 49], [21.9, 43], [22.2, 38], [22.5, 36.5], [21.5, 33.5]] } as const;
+const SINK = { x: 41, y: 55, shape: [[34.3, 43.5], [35.6, 42.6], [35.9, 36.6], [36.8, 35.8], [38.4, 36.2], [38.9, 39.4], [38.3, 39.6], [37.9, 37.6], [36.8, 37.5], [36.7, 42.8], [37.9, 43.3], [37.9, 45.5], [36.6, 47.6], [47.8, 47.6], [48.2, 49], [48.1, 57], [47.5, 57.8], [38.8, 57.8], [37.9, 56.5], [37.8, 51.2], [35.6, 50.3], [35.6, 47.8], [34.4, 45.5]] } as const;
+const TABLE: Point = { x: 53, y: 66, shape: [[44.5, 59.4], [63.6, 60.7], [64.7, 73.5], [64.1, 77], [61.5, 75.8], [57.2, 77.5], [55.2, 89], [52.6, 85.5], [52, 83], [44, 82.6], [36, 82], [33.4, 81.5], [32.6, 76], [33.7, 69.6]], evidence: 'table', label: L('Examiner la table', 'Inspect the table'), read: L('Un seul verre sur la nappe. Deux pommes dans le bol, pour faire nombre.', 'One glass on the tablecloth. Two apples in the bowl, to make up the numbers.') };
 
 /**
  * Day 2. Without the two papers of the snack the kitchen is only a kitchen. With them it is taken apart for
@@ -78,14 +131,12 @@ const TABLE: Point = { x: 53, y: 66, evidence: 'table', label: L('Examiner la ta
  */
 function kitchenRoom(state: GameState): Room {
   const stage = kitchenStage(state);
-  const room = (opening: string, points: Point[]): Room => ({ art: KITCHEN[kitchenPicture(stage)], ratio: 1280 / 540, opening, points });
+  const room = (opening: string, points: Point[]): Room => ({ art: KITCHEN[kitchenPicture(stage)], ratio: 1280 / 540, opening, points, timed: true });
   const gesture = (step: RigStep, label: string, done: string, sound?: Sfx): Act =>
-    ({ label, hours: RIG_HOURS[step], apply: s => rig(s, step), done, ...(sound ? { sound } : {}) });
+    ({ label, hours: RIG_HOURS[step], keys: RIG_KEYS[step], apply: s => rig(s, step), done, ...(sound ? { sound } : {}) });
   /** Something that only looks like it: offered until it has been tried, then it says what it was. */
-  const lure = (at: { x: number; y: number }, turn: WrongTurn, label: string, read: string, action: string, done: string, tried: string, sound: Sfx = 'deny'): Point =>
-    strayed(state, turn)
-      ? { ...at, label, read: tried }
-      : { ...at, label, read, acts: [{ label: action, hours: wrongTurnHours(turn), apply: s => stray(s, turn), done, sound }] };
+  const lure = (at: Place, turn: WrongTurn, label: string, read: string, action: string, done: string, tried: string, sound: Sfx = 'deny'): Point =>
+    lurePoint(strayed(state, turn), at, label, read, { label: action, hours: wrongTurnHours(turn), keys: TURN_KEYS[turn], apply: s => stray(s, turn), done, sound }, tried);
   if (stage === 'gone') {
     const lost = strayHours(state);
     // The work is counted once it is over, and what was lost with it.
@@ -93,7 +144,7 @@ function kitchenRoom(state: GameState): Room {
       ? L(` ${durationLabel(RIG_TOTAL_HOURS)} de travail, et ${durationLabel(lost)} de plus à démonter ce qu’il ne fallait pas.`, ` ${durationLabel(RIG_TOTAL_HOURS)} of work, and ${durationLabel(lost)} more taking apart what you should have left alone.`)
       : '';
     return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Ce soir, elle crache dehors.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. Tonight it spits outside.') + tally, [
-      { ...AT_WALL, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
+      { ...STOVE_PLACE, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
       TABLE,
     ]);
   }
@@ -102,7 +153,7 @@ function kitchenRoom(state: GameState): Room {
     return room(L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
       {
         ...TABLE, evidence: 'cone',
-        read: L('Deux assiettes, un seul couvert. Sous celle du dessus, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'Two plates, one place setting. Flattened under the top one, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
+        read: L('Un seul verre sur la nappe. Sous le torchon, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'One glass on the tablecloth. Flattened under the tea towel, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
       },
       {
         ...AT_WALL, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
@@ -154,7 +205,7 @@ function kitchenRoom(state: GameState): Room {
     // A tube: the kitchen has four things as long as an arm, and one of them is of iron, straight and hollow.
     return room(opening, [
       {
-        ...WINDOW, label: L('Regarder la fenêtre', 'Look at the window'),
+        ...WINDOW_OVER_SINK, label: L('Regarder la fenêtre', 'Look at the window'),
         read: L('Le brise-bise tient sur une tringle en fer. Un tube creux, long comme le bras.', 'The half-curtain hangs on an iron rod. A hollow tube, as long as your arm.'),
         acts: [gesture('rod', L('Décrocher la tringle', 'Take the rod down'),
           L('Le rideau finit sur la chaise. La tringle est creuse d’un bout à l’autre. Il lui faut un brûleur.', 'The curtain ends up on the chair. The rod is hollow from end to end. It needs a burner.'), 'click')],
@@ -182,7 +233,7 @@ function kitchenRoom(state: GameState): Room {
     // The setting: the enamel says one thing, the cook's drawing another. Each try is a match and a quarter of an hour.
     const tries: Act[] = [];
     const miss = (turn: WrongTurn, label: string, done: string): void => {
-      if (!strayed(state, turn)) tries.push({ label, hours: wrongTurnHours(turn), apply: s => stray(s, turn), done, sound: 'deny' });
+      if (!strayed(state, turn)) tries.push({ label, hours: wrongTurnHours(turn), keys: TURN_KEYS[turn], apply: s => stray(s, turn), done, sound: 'deny' });
     };
     miss('full', L('Ouvrir à fond, sur 6', 'Open it right up, to 6'),
       L('À fond. L’allumette au bout de la lance : une couronne bleue, bien sage. De quoi saisir une entrecôte, pas de quoi tenir une porte. Tu coupes, tu aères.', 'Right up. A match at the end of the lance: a blue crown, very well behaved. Enough to sear a steak, not to hold a door. You shut it off and air the room.'));
@@ -192,7 +243,7 @@ function kitchenRoom(state: GameState): Room {
       L('Entre 0 et 1, là où il n’y a pas de cran. Elle tousse, puis elle crache : une flamme jaune, sale, longue comme l’avant-bras. Le cuistot avait raison de s’inquiéter. Tu coupes vite : c’est un fond de bouteille. Il n’y a plus qu’à la sortir.', 'Between 0 and 1, where there is no notch. It coughs, then it spits: a dirty yellow flame as long as your forearm. The cook was right to worry. You shut it off fast: these are the dregs of a bottle. All that is left is to get it outside.'), 'click'));
     return room(L('La lance est posée en travers de la gazinière. Reste le bouton du four.', 'The lance lies across the stove. That leaves the oven dial.'), [
       {
-        ...DIAL, label: L('Examiner le bouton', 'Inspect the dial'),
+        ...RIG, label: L('Examiner le bouton', 'Inspect the dial'),
         read: L('Zéro, puis six crans. Sur l’émail, une flèche gravée : « MAXI », vers le 6. Dans ta poche, le dessin du cuistot.', 'Zero, then six notches. On the enamel, an engraved arrow: “MAXI”, toward the 6. In your pocket, the cook’s drawing.')
           + (strayed(state, 'full') || strayed(state, 'low') ? L(' Il reste des allumettes.', ' There are matches left.') : ''),
         acts: tries,
@@ -202,46 +253,262 @@ function kitchenRoom(state: GameState): Room {
   }
   return room(L('La lance est en travers de la gazinière, le bouton entre 0 et 1. Il n’y a plus qu’à la sortir.', 'The lance lies across the stove, the dial between 0 and 1. All that is left is to get it outside.'), [
     {
-      ...DIAL, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
+      ...RIG, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
       read: L('L’encoche du dessin tombe juste : entre 0 et 1, elle crache.', 'The notch in the drawing matches: between 0 and 1, it spits.')
         + (canReserveStove(state) ? L(' Tout y est. Mais le four est en morceaux, et ce fond de bouteille partira ce soir sur le perron. Demain, tu mangeras froid.', ' It is all here. But the oven is in pieces, and the dregs of that bottle go out on the porch tonight. Tomorrow you eat cold.') : ''),
-      acts: [{ label: L('Sortir la gazinière sur le perron', 'Push the stove out on the porch'), hours: 0, apply: reserveStove, sound: 'door', says: 'vo_stove_rig' }],
+      acts: [{ label: L('Sortir la gazinière sur le perron', 'Push the stove out on the porch'), hours: 0, keys: ['right', 'right'], apply: reserveStove, sound: 'door', says: 'vo_stove_rig' }],
     },
     bare,
   ]);
 }
 
 /** Day 3, when the stove on the porch was never fired up: the oven was given up for a trip that did not happen. */
-export function stoveWaiting(): HTMLDetailsElement {
-  const photo = el('img');
-  photo.src = kitchenEmpty;
-  photo.alt = L('La cuisine sans sa gazinière.', 'The kitchen without its stove.');
-  return el('details', { class: 'epic-object stove-morning' }, [
-    el('summary', { text: L('Gazinière', 'Stove') }),
-    el('div', { class: 'stove-morning-photo' }, [photo]),
-    el('p', { text: L('Elle a passé la nuit sur le perron, la bouteille pleine de son fond. Tu as démonté ta cuisine pour rien, et mangé froid quand même.', 'It spent the night on the porch, the bottle still holding its dregs. You took your kitchen apart for nothing, and ate cold all the same.') }),
+export function stoveWaiting(): HTMLButtonElement {
+  return kitchenMorning({
+    hint: L('Gazinière', 'Stove'),
+    art: kitchenEmpty, ratio: 1280 / 540,
+    alt: L('La cuisine sans sa gazinière.', 'The kitchen without its stove.'),
+    told: L('Elle a passé la nuit sur le perron, la bouteille pleine de son fond. Tu as démonté ta cuisine pour rien, et mangé froid quand même.', 'It spent the night on the porch, the bottle still holding its dregs. You took your kitchen apart for nothing, and ate cold all the same.'),
+  });
+}
+
+// Where things are on the window painting (percent of the whole painting): the ashtray and the desk lamp on the sill,
+// and what only looks like a signal: the curtain, and the middle of the sill in the open pane.
+const ASHTRAY = { x: 16, y: 90, shape: [[10.2, 86], [10.95, 83.7], [12.7, 82.1], [15.25, 81.55], [18.4, 82], [20.3, 83.3], [21.5, 85.6], [21.6, 92], [20.7, 94.8], [18.4, 96.4], [15.6, 96.9], [12.5, 96], [10.65, 93.9], [10.2, 91.1]] } as const;
+const DESK_LAMP = { x: 9, y: 57, closeup: { y: 85, scale: 1.34 }, shape: [[6.1, 31.5], [7.8, 28.3], [9.5, 28.9], [11.5, 36.3], [14.2, 39.3], [16.5, 47.6], [13.7, 52.5], [9.75, 55.5], [5.8, 56.7], [5.3, 49], [6.2, 38.1], [3.6, 41.8], [2.9, 56], [4.2, 72], [5, 78.3], [2.5, 78.3], [2.8, 71], [1.8, 54], [2.5, 41.5], [5.7, 35.6]] } as const;
+const CURTAIN = { x: 3.5, y: 22, shape: [[0, 0], [7.4, 0], [6.9, 8], [6.2, 16], [5.6, 24], [5.45, 27.2], [0, 27.2]] } as const;
+const MID_SILL = { x: 34, y: 88, shape: [[22.7, 78.4], [30, 80.7], [38, 83.3], [46, 86.2], [46, 100], [22.7, 100]] } as const;
+/** By day the room is held on the sill. The wicket, and the man the night will find at it, stay out of the frame. */
+const SILL: Framing = [0, 0, .46, 1];
+
+/**
+ * Day 3, the window of the study, in the painting of the night held on its sill. In the morning it is only a sill:
+ * a cold ashtray, which says the cook did not come by and sends Hugo to his counter, and a lamp that lights the
+ * sill and no further. With the cook's print it has a question: the photograph shows the ashtray and not the lamp,
+ * so what he sees from his place is not the lamp but what it lights. One gesture answers it and moves nothing: the
+ * shade turned down onto the ashtray. On each side of it stands something that only looks like a signal (the lamp
+ * in the middle of the pane, the curtain waved), which costs its quarter of an hour and says why it was wrong.
+ */
+function windowRoom(state: GameState): Room {
+  const stage = windowStage(state);
+  const room = (opening: string, points: Point[]): Room =>
+    ({ art: neighbourWindow, ratio: 1280 / 540, opening, points, framing: SILL, lit: stage === 'set', timed: stage !== 'before' });
+  const lure = (at: Place, turn: LampWrongTurn, label: string, read: string, action: string, done: string, tried: string, sound: Sfx): Point =>
+    lurePoint(lampStrayed(state, turn), at, label, read, { label: action, hours: lampWrongTurnHours(turn), keys: LAMP_TURN_KEYS[turn], apply: s => strayLamp(s, turn), done, sound }, tried);
+  if (stage === 'before') {
+    // Once the ashtray has been looked at the sill has said all it has to say: it sends Hugo out, and says so.
+    const opening = coldAshtraySeen(state)
+      ? L('Rien à allumer à cette fenêtre pour l’instant. Le cendrier est froid : si le cuistot ne passe plus, c’est à toi d’aller voir à son comptoir, au fond de l’épicerie.', 'Nothing to light at this window for now. The ashtray is cold: if the cook no longer comes by, it is for you to go and see at his counter, at the back of the grocery.')
+      : L('Le rebord de la fenêtre du bureau : un cendrier, une lampe.', 'The sill of the study window: an ashtray, a lamp.');
+    return room(opening, [
+      {
+        ...ASHTRAY, evidence: 'coldAshtray', finding: 'plectrum', label: L('Examiner le cendrier', 'Inspect the ashtray'),
+        read: L('Un mégot, de la cendre froide. D’habitude, le cuistot passe avant que tu en sois là. Il doit être à son comptoir.', 'A butt, cold ash. As a rule the cook comes by before you get to that. He must be at his counter.'),
+      },
+      {
+        ...DESK_LAMP, label: L('Examiner la lampe', 'Inspect the lamp'),
+        read: L('La lampe du bureau. Un col de cygne, un abat-jour en tôle. Elle éclaire le rebord, pas plus loin.', 'The desk lamp. A swan neck, a tin shade. It lights the sill and no further.')
+          // Whoever took the arm off the kitchen's wall lamp the day before is told so, once more.
+          + (strayed(state, 'lamp') ? L(' Celle-là, tu la laisses entière.', ' This one you leave in one piece.') : ''),
+      },
+    ]);
+  }
+  // The plectrum in the ash is drawn over the painting (painted-room.css): the only thing in the house that says he plays.
+  const ashtray: Point = { ...ASHTRAY, evidence: 'ashtray', finding: 'plectrum', label: L('Examiner le cendrier', 'Inspect the ashtray'), read: L('L’éclat est du côté de la rue. Sur la photo aussi. C’est bien ce rebord-là qu’on aperçoit d’en face. Dans la cendre, un médiator.', 'The chip faces the street. In the photo, too. This is the sill they can see from across the road. In the ash, a plectrum.') };
+  const lit = L('La lampe éclaire le cendrier. De chez lui, il la verra.', 'The lamp lights the ashtray. From his place, he will see it.');
+  if (stage === 'set') {
+    return room(lit, [ashtray, { ...DESK_LAMP, label: L('Examiner la lampe', 'Inspect the lamp'), read: lit }]);
+  }
+  return room(L('Le tirage contre la vitre, le rebord derrière. Sur la photo : le cendrier, sa brûlure, un bout de montant. Pas la lampe. De chez lui, il ne voit de ta fenêtre que ce coin-là.', 'The print against the pane, the sill behind it. In the photograph: the ashtray, its burn, a bit of the frame. Not the lamp. From his place, that corner is all he sees of your window.'), [
+    ashtray,
+    {
+      ...DESK_LAMP, label: L('Examiner la lampe', 'Inspect the lamp'),
+      read: L('La lampe du bureau, derrière le rideau. Sur le tirage, on ne la voit pas : on ne verrait que ce qu’elle éclaire. L’abat-jour pivote.', 'The desk lamp, behind the curtain. It is not in the print: all you would see is what it lights. The shade swivels.')
+        + (strayed(state, 'lamp') ? L(' Celle-là, tu la laisses entière.', ' This one you leave in one piece.') : ''),
+      acts: [{
+        label: L('Rabattre l’abat-jour sur le cendrier', 'Turn the shade down onto the ashtray'), hours: LAMP_HOURS, keys: ['down', 'down'], apply: setLamp, sound: 'bulb',
+        done: L('Tu couches le col de cygne et tu rabats l’abat-jour jusqu’à ce que le rond de lumière tienne dans le cendrier. Tirage en main, tu compares : la brûlure, l’éclat, le rebord. Rien d’autre ne s’allume. ', 'You lay the swan neck down and turn the shade until the ring of light fits inside the ashtray. Print in hand, you compare: the burn, the chip, the sill. Nothing else lights up. ') + lit,
+      }],
+    },
+    // Too little: it works, but late. That is the night's own rule without the lamp.
+    lure(CURTAIN, 'curtain', L('Regarder le rideau', 'Look at the curtain'),
+      L('Le rideau, lourd, à grosses fleurs. De la rue, on le voit à peine bouger.', 'The curtain, heavy, with big flowers. From the street you can hardly see it move.'),
+      L('Faire signe avec le rideau', 'Signal with the curtain'),
+      L('Tu l’écartes, tu le tires, tu l’écartes. Un quart d’heure de signes à une cuisine vide. De loin, un rideau qui bouge, c’est du vent : il lui faudrait un moment pour comprendre que c’est toi. Tu le laisses retomber devant la lampe.', 'You part it, you draw it, you part it. A quarter of an hour of signs to an empty kitchen. From a distance a curtain that moves is the wind: it would take him a moment to work out that it is you. You let it fall back in front of the lamp.'),
+      L('Le rideau. Ça se voit, mais tard.', 'The curtain. It shows, but late.'), 'rope_take'),
+    // Too much: the signal everybody knows, seen by him and by everybody else.
+    lure(MID_SILL, 'window', L('Regarder le milieu du rebord', 'Look at the middle of the sill'),
+      L('Le milieu du rebord, en plein carreau. Une lampe posée là se verrait de partout.', 'The middle of the sill, in the open pane. A lamp stood there would be seen from everywhere.'),
+      L('Poser la lampe en pleine fenêtre', 'Stand the lamp in the middle of the window'),
+      L('Tu la poses en plein carreau et tu allumes. De chez lui, on la verrait. Du bout du chemin aussi, et de toutes les maisons où il reste quelqu’un. Tu n’as pas cloué les autres fenêtres pour allumer celle-là. Tu la remets derrière le rideau.', 'You stand it in the open pane and switch it on. From his place, you would see it. From the end of the lane too, and from every house with somebody left in it. You did not nail up the other windows to light this one. You put it back behind the curtain.'),
+      L('Le milieu du rebord. Trop en vue.', 'The middle of the sill. Too much in view.'), 'deny'),
   ]);
 }
 
-function windowView(done: boolean): Room {
-  const opening = done
-    ? L('La lampe éclaire le cendrier. De chez lui, il la verra.', 'The lamp lights the ashtray. From his place, he will see it.')
-    : L('« Même la petite brûlure sur le bord… » Tu reconnais ton cendrier sur le tirage.', '“Even the little burn on the rim…” You recognise the ashtray in the print.');
+// Where things are on the painting of the television corner (percent): the reminder taped to the desk at the foot of
+// the mug, the slot of the recorder, the bolt of the front door.
+const CARD = { x: 48, y: 90, shape: [[45.2, 86.9], [49.3, 86.1], [53.3, 85.3], [52.6, 91], [51.9, 96.5], [47, 95.4], [42.7, 94.6], [43.9, 92.1]] } as const;
+const DECK = { x: 30.5, y: 77, shape: [[17.7, 68.6], [47.9, 68.4], [49.7, 70.5], [49.8, 82], [49.7, 84.1], [16.1, 84.1], [15.8, 82.7], [15.8, 71.5]] } as const;
+const BOLT = { x: 80, y: 41, shape: [[75.9, 34.2], [77.6, 34.2], [77.8, 37.6], [85.7, 35.9], [86, 45.6], [83.1, 45.8], [83, 49.3], [81.5, 49.3], [81.4, 45.8], [77.8, 45.8], [77.6, 49.7], [75.9, 49.7], [75.9, 43.8], [74.4, 43.5], [74.4, 39.6], [75.9, 39.3]] } as const;
+
+/**
+ * Day 4, the television corner, in the painting of the night's ejection. Nothing in it costs or calls: a reminder
+ * from the video shop taped to the desk, which puts the rented film at Hugo's before the night and sends him to the
+ * post office for its sleeve; the house's one recorder, with the cameras' tape in it; and the bolt of the front door,
+ * an arm's length away. From day 5 it is a room again only if the film was ejected at the red gate and is stuck in
+ * the recorder: a repair, not a puzzle, paid with a quarter of an hour and the notebook's pencil.
+ */
+function tvRoom(state: GameState): Room {
+  const corner = tvCorner(state);
+  const room = (opening: string, points: Point[]): Room =>
+    ({ art: tvCornerArt, ratio: 1440 / 618, opening, points, timed: corner !== 'card', ...(corner === 'jammed' && { jam: true }) });
+  const look = L('Regarder le magnétoscope', 'Look at the VCR');
+  const freed = L('Le crayon dans le moyeu, un quart de tour à la fois. Le ruban rentre. Il garde un pli, à l’endroit du portail rouge. Un de plus : tu comprends l’étiquette. Mamie retourne dans le magnétoscope.',
+    'The pencil in the hub, a quarter turn at a time. The ribbon goes back in. It keeps a crease, at the place of the red gate. One more: you understand the label. Gran goes back into the VCR.');
+  if (corner === 'jammed') {
+    return room(L('La bande est prise dans le lecteur.', 'The tape is caught in the VCR.'), [{
+      ...DECK, label: look,
+      read: L('La cassette dépasse du lecteur, retenue par son ruban. Le crayon du carnet entre juste dans le moyeu de la bobine.', 'The cassette sticks out of the VCR, held by its ribbon. The notebook’s pencil just fits the hub of the reel.'),
+      acts: [{ label: L('Dégager la bande au crayon', 'Free the tape with the pencil'), hours: TAPE_FREE_HOURS, keys: ['up', 'right', 'down', 'left'], apply: freeTape, done: freed, sound: 'vhs_play' }],
+    }]);
+  }
+  if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }]);
+  const tape = S().cassette;
+  // Once the card has been read the corner has nothing left to give before the night: it says so, and where the sleeve is.
+  const opening = tapeCardRead(state)
+    ? L('Rien à faire dans ce coin avant ce soir. Le film est là, sans sa jaquette. La jaquette, d’après le carton, est à la poste.', 'Nothing to do in this corner before tonight. The film is here, without its sleeve. The sleeve, by the card, is at the post office.')
+    : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
+  return room(opening, [
+    {
+      ...CARD, evidence: 'tapeCard', label: L('Lire le carton', 'Read the card'),
+      read: L('Scotché au bureau, au pied de la tasse, un carton du vidéoclub : « RAPPEL. NUIT IV, louée pour une nuit, n’est pas rentrée. Sans nouvelles de vous, la jaquette repart chez l’éditeur, par la poste. » Le scotch a eu le temps de jaunir.',
+        'Taped to the desk, at the foot of the mug, a card from the video shop: “REMINDER. NIGHT IV, hired for one night, has not come back. Unless we hear from you, the sleeve goes back to the publisher, through the post.” The sticky tape has had time to yellow.'),
+    },
+    {
+      ...DECK, evidence: 'tapeDeck', label: look,
+      read: L(`Dans le magnétoscope, la cassette des caméras : « ${tape.label} · ${tape.keep} ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.`,
+        `In the VCR, the cameras’ tape: “${tape.label} · ${tape.keep}”. You record over it every night. The one from the video shop is waiting its turn, with no sleeve. That one you have never touched.`),
+    },
+    {
+      ...BOLT, label: L('Regarder le verrou', 'Look at the bolt'),
+      read: L('Le verrou de la porte d’entrée, à un bras de la télé. « N’ouvrir à personne. Même à un voisin. » Jusqu’ici, personne n’a demandé.', 'The bolt of the front door, an arm’s length from the television. “Open to no one. Not even a neighbour.” So far, nobody has asked.'),
+    },
+  ]);
+}
+
+// Where things are on the painting of the open box (percent): the notice under the raised lid, the selector, the
+// mounting bracket on its front, the empty battery bay.
+const LID = { x: 44, y: 22, shape: [[18.5, 7.2], [19.3, 4.2], [20.7, 2.9], [22.7, 2.6], [68.4, 1.9], [69.5, 3.1], [70, 5.5], [69.4, 17], [68.4, 32], [67.8, 38.1], [66.9, 39.3], [19.2, 41.4], [18.1, 40.2], [17.7, 37.6], [18.3, 17]] } as const;
+const SELECTOR = { x: 28.5, y: 57, shape: [[22.1, 48.6], [22.9, 47.2], [32.7, 46.9], [33.5, 48.4], [34.9, 64.8], [34.5, 66.5], [24.1, 67.4], [23.2, 65.7]] } as const;
+const BRACKET = { x: 54, y: 84, shape: [[48.5, 78.4], [48.9, 77.5], [58.7, 76.8], [59.3, 77.6], [59.3, 82], [60.2, 86], [60.1, 87.7], [59.5, 88], [49.9, 89], [49.3, 88], [48.4, 83.4]] } as const;
+const BAY = { x: 64, y: 54, shape: [[54.6, 45.3], [55.3, 44.4], [67.6, 43.5], [68.2, 44.2], [72.3, 64], [71.9, 65.1], [58.8, 66], [57.9, 65.2]] } as const;
+
+/**
+ * The town hall siren's box, open on the desk from the day it comes home until the night it calls (core/siren.ts).
+ * Four points and one painting. The lid is read again for nothing: it holds the criterion for everything else.
+ * The selector is forced onto the call, or a test is run to see, which is exactly what the lid says nobody stirs
+ * for. The bracket goes on the gate post or the orchard post, with tonight's forecast under each, or under his own
+ * gutter, where the foot of the siren would be his doormat. The bay takes a battery once the two are done, and not
+ * before: there is no way to arm a box that will not call, or that calls them to his door.
+ */
+function sirenRoom(state: GameState): Room {
+  const { siren, sector } = S();
+  const b = siren.box;
+  const armed = sirenForNight(state) !== null;
+  const pole = sirenPole(state);
+  const lost = sirenStrayHours(state);
+  // The work is counted once it is over, and what was lost with it.
+  const tally = lost > 0 ? ' ' + fmt(b.tally, { work: durationLabel(SIREN_WORK_HOURS), lost: durationLabel(lost) }) : '';
+  const pack = sirenPackFor(state.day);
+  const forecast = (to: SirenSector): string | undefined =>
+    pack ? fmt(b.forecast, { n: pack.pack.count, from: sector[pack.pack.sector], wave: pack.wave, to: sector[to] }) : undefined;
+
+  const turns: Act[] = [];
+  if (canStraySiren(state, 'test')) turns.push({ label: b.test, hours: sirenWrongTurnHours('test'), apply: s => straySiren(s, 'test'), done: b.tested, sound: 'siren_test' });
+  if (canSetSirenCall(state)) turns.push({ label: b.setCall, hours: SIREN_HOURS.call, apply: setSirenCall, done: b.callSet, sound: 'click' });
+
+  const places: Act[] = SIREN_SECTORS.filter(side => canHangSiren(state, side)).map(side => {
+    const says = forecast(side);
+    return { label: pole ? b.move[side] : b.hang[side], hours: SIREN_HOURS.hang, apply: (s: GameState) => hangSiren(s, side), done: b.hung[side], sound: 'rope_take' as const, ...(says && { forecast: says }) };
+  });
+  if (canStraySiren(state, 'gutter')) places.push({ label: b.gutter, hours: sirenWrongTurnHours('gutter'), apply: s => straySiren(s, 'gutter'), done: b.guttered, sound: 'crate' });
+
+  const stocked = state.inventory.battery >= SIREN_COST.battery;
+  const plug: Act[] = canPlanSiren(state)
+    ? [{ label: stocked ? b.arm : siren.empty, hours: 0, apply: armSiren, done: b.armed + tally, sound: 'ready', ...(stocked ? { price: b.price } : { lacking: true }) }]
+    : [];
+
   return {
-    art: neighbourWindow, ratio: 1280 / 540, opening, points: [
-      // The plectrum in the ash is drawn over the painting (painted-room.css): the only thing in the house that says he plays.
-      { x: 16, y: 90, evidence: 'ashtray', label: L('Examiner le cendrier', 'Inspect the ashtray'), finding: 'plectrum', read: L('L’éclat est du côté de la rue. Sur la photo aussi. C’est bien ce rebord-là qu’on aperçoit d’en face. Dans la cendre, un médiator.', 'The chip faces the street. In the photo, too. This is the sill they can see from across the road. In the ash, a plectrum.') },
+    art: sirenBoxArt, ratio: 1280 / 680, timed: !armed,
+    opening: armed ? b.armed + tally : pole ? b.hung[pole] : b.opening,
+    points: [
+      { ...LID, evidence: 'sirenNotice', label: b.lid, read: siren.card.notice + ' ' + siren.card.hand },
       {
-        x: 9, y: 57, evidence: 'shade', closeup: { y: 85, scale: 1.34 }, label: L('Examiner la lampe', 'Inspect the lamp'), read: done ? opening : L('La vitre renvoie un reflet de l’abat-jour juste au-dessus de la brûlure.', 'The shade reflects in the pane just above the burn mark.'),
-        action: done ? undefined : L('Poser la lampe à la fenêtre', 'Set the lamp in the window')
+        ...SELECTOR, label: b.switchLook, acts: turns,
+        read: sirenOnCall(state) ? b.callSet : b.switch + (sirenStrayed(state, 'test') ? ' ' + b.testWas : ''),
       },
-    ]
+      {
+        ...BRACKET, label: b.mountLook, acts: places,
+        read: (pole ? b.hung[pole] : b.mount) + (sirenStrayed(state, 'gutter') ? ' ' + b.gutterWas : ''),
+      },
+      { ...BAY, label: b.bayLook, acts: plug, read: armed ? b.armed : sirenReady(state) ? b.bay : b.bay + ' ' + b.bayNotYet },
+    ],
   };
 }
 
-/** What the plaque on the house says under the room's name: what is waiting in there. */
-function roomHint(state: GameState, stove: boolean): string {
-  if (!stove) return epicFlag(state, 'lamp') ? '' : L('Le tirage est sur le bureau', 'The print is on the desk');
+/** A room of the house: its name, how it is entered, its page of the notebook, the sound of its work. */
+interface HouseRoom {
+  title: () => string;
+  enter: () => string;
+  page: string;
+  sound: Sfx;
+  view: (state: GameState) => Room;
+  /** Whether its pane calls for attention: something is left to do inside. */
+  calls: (state: GameState) => boolean;
+  /** Not a room of the house but a thing on the desk: it is opened from among the yard's things, not from the house. */
+  thing?: true;
+  /** The pane of the house it is behind (render/world.ts): the kitchen's unless said. */
+  opening?: HouseOpening;
+}
+const HOUSE: Readonly<Record<Keepsake, HouseRoom>> = {
+  stove: {
+    title: () => L('Cuisine', 'Kitchen'), enter: () => L('Entrer dans la cuisine', 'Step into the kitchen'), page: 'menu', sound: 'crate',
+    view: kitchenRoom, calls: state => hasStoveIdea(state) && !stoveReserved(state),
+  },
+  lamp: {
+    title: () => L('Fenêtre', 'Window'), enter: () => L('Regarder par la fenêtre', 'Look out of the window'), page: 'photo', sound: 'bulb',
+    view: windowRoom, calls: windowCalls, opening: 'attic',
+  },
+  tape: {
+    title: () => L('Le coin télé', 'The TV corner'), enter: () => L('Aller au coin télé', 'Go to the TV corner'), page: 'vhs', sound: 'click',
+    view: tvRoom, calls: tvCornerCalls, opening: 'attic',
+  },
+  siren: {
+    title: () => S().spot.townhall.siren, enter: () => S().siren.box.open, page: 'mayor', sound: 'click',
+    view: sirenRoom, calls: state => sirenStage(state) !== 'armed', thing: true,
+  },
+};
+
+/** What the yard says under the room's name when the house is pointed at: what is waiting in there. */
+function roomHint(state: GameState, key: Keepsake): string {
+  if (key === 'siren') {
+    const stage = sirenStage(state);
+    const side = sirenForNight(state);
+    return stage === 'armed' && side ? fmt(S().siren.box.hint.armed, { sector: S().sector[side] }) : S().siren.box.hint[stage === 'works' ? 'works' : 'desk'];
+  }
+  if (key === 'tape') {
+    const corner = tvCorner(state);
+    if (corner === 'jammed') return L('La bande est prise dans le lecteur', 'The tape is caught in the VCR');
+    // On its day it is only a corner of the house, and a card nobody has read.
+    return corner === 'card' && !tapeCardRead(state) ? L('Un carton scotché au bureau', 'A card taped to the desk') : '';
+  }
+  if (key === 'lamp') {
+    const stage = windowStage(state);
+    if (stage === 'set') return L('La lampe éclaire le cendrier', 'The lamp lights the ashtray');
+    if (stage === 'print') return L('Le tirage est sur le bureau', 'The print is on the desk');
+    // In the morning it is only a sill, and what has gone cold on it.
+    return coldAshtraySeen(state) ? '' : L('Le cendrier est sur le rebord', 'The ashtray is on the sill');
+  }
   if (stoveReserved(state)) return L('La gazinière est sur le perron', 'The stove is out on the porch');
   // Before the idea the kitchen only holds last night's dinner, and what was eaten it out of.
   if (!hasStoveIdea(state)) return epicFlag(state, 'found.cone') ? '' : L('Les restes d’hier soir', 'Last night’s leftovers');
@@ -249,51 +516,56 @@ function roomHint(state: GameState, stove: boolean): string {
 }
 
 /**
- * A room of the house, entered from the yard by its plaque on the house itself (day.ts sets it on the roof):
- * one press opens the room. The plaque calls for attention while something is left to do inside.
+ * A room of the house, entered from the yard by pressing the house itself (scenes/house-room.ts): one press opens
+ * the room. Its pane is lit on the painting, and calls for attention while something is left to do inside.
  */
 export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
   const stove = key === 'stove';
-  const title = stove ? L('Cuisine', 'Kitchen') : L('Cendrier et lampe', 'Ashtray and lamp');
+  const house = HOUSE[key];
+  const title = house.title();
   const hint = el('small');
-  const trigger = el('button', { class: 'house-room', onClick: open }, [el('strong', { text: title }), hint]);
+  // A room is the house itself, pressed; a thing of the desk is among the yard's things.
+  const kind = house.thing ? 'house-thing' : 'house-room';
+  const trigger = house.thing
+    ? el('button', { class: kind, data: { room: key }, onClick: open }, [el('strong', { text: title }), hint])
+    : houseRoomMark(key, house.opening ?? 'kitchen', [el('strong', { text: title }), hint], open);
   const label = () => {
     const state = app.state!;
-    hint.textContent = roomHint(state, stove);
+    hint.textContent = roomHint(state, key);
     hint.hidden = !hint.textContent;
-    trigger.classList.toggle('house-room-calls', stove ? hasStoveIdea(state) && !stoveReserved(state) : !epicFlag(state, 'lamp'));
-    trigger.setAttribute('aria-label', (stove ? L('Entrer dans la cuisine', 'Step into the kitchen') : L('Regarder par la fenêtre', 'Look out of the window')) + (hint.textContent ? ' · ' + hint.textContent : ''));
+    if (!house.thing) trigger.classList.toggle('house-room-calls', house.calls(state));
+    trigger.setAttribute('aria-label', house.enter() + (hint.textContent ? ' · ' + hint.textContent : ''));
   };
   label();
   trigger.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
-    const note = el('p');
-    note.setAttribute('role', 'status');
-    // What Hugo says over the work is written under it: the subtitle band is behind the dialog.
-    const said = el('p', { class: 'find-said' });
-    said.hidden = true;
-    const actions = el('div', { class: 'find-actions' });
-    const frame = el('div', { class: 'room-frame' });
-    const leave = el('button', { class: 'btn', text: L('Revenir à la cour', 'Back to the yard'), onClick: () => dialog.close() });
-    // The kitchen's work is paid in daylight: the hour is in sight while it is spent.
+    // The room is lived in, not read off a card (scenes/lived-scene.ts): its painting is the screen, what Hugo
+    // notices is told under it, and what he may do is offered on the thing itself.
+    // A room's work is paid in daylight: the hour is in sight while it is spent.
     const clock = el('span', { class: 'room-clock' });
-    clock.hidden = !stove;
     const tell = (spent = 0) => {
       const left = app.state!.hoursLeft;
       clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + fmt(S().day.hoursLeft, { duration: durationLabel(left) });
       clock.classList.toggle('room-clock-spent', spent > 0);
     };
+    /** The room now shown, and the point Hugo is standing at in it. */
+    let room: ReturnType<typeof paintedRoom> | undefined;
+    let chosen: number | null = null;
+    const scene = livedScene({
+      name: 'refuge-room', title, leave: L('Revenir à la cour', 'Back to the yard'), heading: [clock, notebookButton(app, house.page)],
+      // Escape steps back from a thing before it leaves the room.
+      onEscape: () => { if (chosen === null || !room) return false; room.back.click(); return true; },
+    });
+    const { dialog, frame, choices, said } = scene;
     const hoursAtOpen = app.state!.hoursLeft;
-    const dialog = el('dialog', { class: 'garage-key-dialog refuge-room' }, [el('header', { class: 'find-heading' }, [el('h2', { text: title }), clock, notebookButton(app, stove ? 'menu' : 'photo')]), frame, note, said, actions]);
-    dialog.setAttribute('aria-label', title);
-    dialog.addEventListener('keydown', event => event.stopPropagation());
+    const stateAtOpen = app.state!;
     dialog.addEventListener('close', () => {
-      dialog.remove();
       // Daylight spent in here is the yard's too: its clock and what can still be built are drawn again.
-      if (refresh && app.state!.hoursLeft !== hoursAtOpen) {
+      // A thing of the desk can also take something that is not daylight (the siren's battery): the yard counts that too.
+      if (refresh && (app.state!.hoursLeft !== hoursAtOpen || (house.thing && app.state !== stateAtOpen))) {
         refresh();
-        app.ui.querySelector<HTMLElement>('.house-room')?.focus({ preventScroll: true });
+        app.ui.querySelector<HTMLElement>('.' + kind)?.focus({ preventScroll: true });
         return;
       }
       label();
@@ -301,7 +573,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     }, { once: true });
 
     /** One gesture: the state it changes, its sound, then the room as it now is. */
-    function commit(apply: (state: GameState) => GameState, refresh: () => void, sound: Sfx = stove ? 'crate' : 'bulb') {
+    function commit(apply: (state: GameState) => GameState, refresh: () => void, sound: Sfx = house.sound) {
       const next = apply(app.state!);
       if (next === app.state) return;
       app.state = next;
@@ -311,49 +583,69 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       label();
     }
 
+    /** Whether the window's lamp was lighting the sill in the room last shown: the gesture that sets it is seen coming on. */
+    let wasLit: boolean | undefined;
+
     function show(done?: Act) {
-      const lit = Boolean(epicFlag(app.state!, key));
-      const view = stove ? kitchenRoom(app.state!) : windowView(lit);
-      const room = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
-        const current = !stove && epicFlag(app.state!, key) ? windowView(true) : view;
-        const point = index === null ? undefined : current.points[index];
+      const view = house.view(app.state!);
+      clock.hidden = !view.timed;
+      chosen = null;
+      scene.release();
+      const painted = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
+        const point = index === null ? undefined : view.points[index];
+        chosen = index;
         if (point?.evidence) discover(app, point.evidence);
-        note.textContent = point?.read ?? current.opening;
+        let read = point?.read ?? house.view(app.state!).opening;
         said.hidden = true;
-        if (stove) tell();
-        actions.replaceChildren(room.back, leave);
-        // The kitchen is painted again after each gesture: the room and the points it offers have changed.
+        if (view.timed) tell();
+        // What can be done about the thing looked at, on the thing itself.
+        choices.replaceChildren();
         let short = false;
         for (const act of point?.acts ?? []) {
           const go = el('button', {
-            class: 'btn btn-primary', text: act.label + (act.hours > 0 ? ' · ' + durationLabel(act.hours) : ''),
+            class: 'btn btn-primary', text: act.label + (act.hours > 0 ? ' · ' + durationLabel(act.hours) : '') + (act.price ? ' · ' + act.price : ''),
+            ...(act.keys && { data: { keys: act.keys.join(' ') } }),
+            // The room is painted again after each gesture: the room and the points it offers have changed.
             onClick: () => commit(act.apply, () => show(act), act.sound),
           });
-          go.disabled = !hasDaylight(app.state!, act.hours);
-          short ||= go.disabled;
-          actions.insertBefore(go, leave);
+          const late = !hasDaylight(app.state!, act.hours);
+          go.disabled = late || act.lacking === true;
+          short ||= late;
+          // What the gesture would come to is written under its own button.
+          choices.append(act.forecast ? el('span', { class: 'room-act' }, [go, el('small', { text: act.forecast })]) : go);
         }
-        if (short) note.textContent += L(' (Il ne reste plus assez de jour pour ça.)', ' (There is not enough daylight left for that.)');
-        if (stove || !point?.action) return;
-        const go = el('button', {
-          class: 'btn btn-primary', text: point.action, onClick: () => commit(state => epicFlag(state, key) ? state : markEpic(state, key), () => {
-            const text = windowView(true).opening;
-            lightRoomWindow(room.image, true);
-            room.image.alt = text;
-            note.textContent = text;
-            actions.replaceChildren(room.back, leave);
-          })
-        });
-        actions.insertBefore(go, leave);
+        if (short) read += L(' (Il ne reste plus assez de jour pour ça.)', ' (There is not enough daylight left for that.)');
+        scene.narrate(read);
+        if (index === null) { scene.release(); return; }
+        scene.hold(painted.board, painted.anchor(index));
+        scene.lookAt(painted.board, painted.anchor(index).x);
+      }, view.framing);
+      // In front of a thing, the way back to the whole room stands at the top, after the room's name.
+      room?.back.remove();
+      room = painted;
+      scene.dialog.querySelector('h2')!.after(painted.back);
+      // Stepping back is a press anywhere on the picture that is not something to do.
+      painted.board.addEventListener('click', event => {
+        if (chosen !== null && !(event.target as HTMLElement).closest('button')) painted.back.click();
       });
-      if (!stove) lightRoomWindow(room.image, lit);
-      frame.style.setProperty('--room-ratio', String(view.ratio));
+      const comesOn = view.lit === true && wasLit === false;
+      if (view.lit !== undefined) lightRoomWindow(painted.image, view.lit && !comesOn);
+      wasLit = view.lit;
+      if (view.jam) painted.image.after(jammedTape());
+      frame.style.setProperty('--room-ratio', String(painted.ratio));
+      frame.classList.toggle('room-frame-held', Boolean(view.framing));
       // The new state of the room comes in over the old one: the work is seen being done.
-      room.host.classList.add('room-arrives');
-      frame.replaceChildren(room.host);
-      actions.replaceChildren(room.back, leave);
-      note.textContent = done?.done ?? view.opening;
-      if (stove) tell(done?.hours);
+      painted.host.classList.add('room-arrives');
+      frame.replaceChildren(painted.host);
+      if (comesOn) {
+        // Drawn dark first, so that the light is seen coming up over the ashtray.
+        void painted.host.offsetWidth;
+        lightRoomWindow(painted.image, true);
+      }
+      scene.narrate(done?.done ?? view.opening);
+      if (view.timed) tell(done?.hours);
+      // The time the gesture took passes over the picture.
+      if (done && done.hours > 0) scene.pass(fmt(L('{duration} plus tard', '{duration} later'), { duration: durationLabel(done.hours) }));
       said.hidden = !done?.says;
       if (done?.says) {
         said.textContent = L('« ', '“') + S().voice[done.says] + L(' »', '”');
@@ -361,13 +653,18 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       }
       // The next gesture swaps the painting: have every later one decoded before it is asked for.
       if (stove) for (const url of Object.values(KITCHEN)) new Image().src = url;
-      (frame.querySelector<HTMLElement>('.room-point') ?? leave).focus({ preventScroll: true });
+      // The focus goes to the room's name, not to one of its things: a thing under the keyboard's focus lights up,
+      // and nothing in a room is pointed out before it is looked for. Tab goes on to the first of them.
+      const name = scene.dialog.querySelector<HTMLElement>('h2')!;
+      name.tabIndex = -1;
+      name.focus({ preventScroll: true });
+      if (view.points.length) scene.lookAt(painted.board, painted.anchor(0).x);
     }
 
     if (stove) void audio.prepareSample('vo_stove_rig');
     show();
-    app.ui.append(dialog);
-    dialog.showModal();
+    scene.open(app.ui);
+    if (room && house.view(app.state!).points.length) scene.lookAt(room.board, room.anchor(0).x);
   }
   return trigger;
 }

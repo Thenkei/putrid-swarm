@@ -1,0 +1,69 @@
+/*
+ * What the night left, each a mark on the dawn painting at the place it was found (scenes/morning.ts lays them out,
+ * scenes/dawn-finds.ts says where): a pin on the spot and its name on a tag. Picked up, it is a held thing
+ * (scenes/held-thing.css). The pin is full while the thing has not been picked up, hollow once it has.
+ */
+.morning-mail {
+  /* A stage shown small keeps its marks large enough to read and to press. */
+  --mark-font:max(16px, calc(13px / var(--stage-scale, 1)));
+  --mark-high:max(36px, calc(44px / var(--stage-scale, 1)));
+  position:absolute; inset:0; pointer-events:none;
+}
+#ui .morning-mail > details {
+  position:absolute; left:0; top:0; width:max-content; max-width:none; margin:0; padding:0; border:0; background:none; box-shadow:none;
+  color:#2f271d; font:700 var(--mark-font)/1.2 Georgia,'Times New Roman',serif; pointer-events:none;
+}
+/* The middle of the pin is the place itself: the tag runs from it to the right, or to the left near the report. */
+#ui .morning-mail > details > summary {
+  display:flex; align-items:center; box-sizing:border-box; width:max-content; height:var(--mark-high); padding:0; border:0; background:none;
+  white-space:nowrap; pointer-events:auto; cursor:pointer;
+}
+#ui .morning-mail > details[data-side=left] > summary { flex-direction:row-reverse; }
+#ui .morning-mail > details > summary:focus-visible { outline:none; }
+.morning-mail .held-thing > summary::after { content:none; }
+.morning-mail .held-thing > summary::before {
+  content:''; flex:none; box-sizing:border-box; width:14px; height:14px; margin:0 7px; border:2px solid #fff3d6; border-radius:50%;
+  background:#b4431f; box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b;
+}
+.morning-mail .held-read > summary::before { border-color:#2a1c10; background:#eadfbc; box-shadow:0 0 0 1px #fff3d688, 0 2px 4px #0009; }
+.dawn-tag {
+  padding:.3em .7em .34em 1.05em; background:#ecdfb8; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%);
+}
+.morning-mail > details > summary { filter:drop-shadow(0 0 .6px #2a1c10) drop-shadow(1px 2px 3px #000a); }
+.morning-mail > details[data-side=left] .dawn-tag { padding:.3em 1.05em .34em .7em; clip-path:polygon(0 0, calc(100% - .65em) 0, 100% 50%, calc(100% - .65em) 100%, 0 100%); }
+.morning-mail .held-read .dawn-tag { background:#cfc4a0; color:#463c2e; }
+.morning-mail > details > summary:is(:hover, :focus-visible) .dawn-tag { background:#fff0c4; color:#2a1c10; }
+.morning-mail > details > summary:focus-visible { filter:drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 2px #f2a531) drop-shadow(1px 2px 3px #000a); }
+/* The recorder's deck stands over the picture while the night's tape plays: the marks wait under it, as under the yard view of a door. */
+#ui:has(.vcr-deck:not([hidden])) .morning-mail { visibility:hidden; }
+/* The sheet is held in front of everything: it does not take after the layer it lay in. */
+.morning-mail .held-sheet { pointer-events:auto; }
+/* A picture held with its words leaves them room on a screen that is low. */
+.morning-mail .held-sheet canvas { display:block; width:auto; max-width:100%; height:auto; max-height:40dvh; margin:0 auto; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .morning-mail .held-thing:not(.held-read) > summary::before { animation:dawn-pin-calls 2.6s ease-out infinite; }
+}
+@keyframes dawn-pin-calls {
+  0%, 55% { box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b, 0 0 0 1px #ffd9a8cc; }
+  100% { box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b, 0 0 0 11px #ffd9a800; }
+}
+
+/*
+ * A phone held upright shows the painting some 220 px high: nothing on it could be pressed. What the night left
+ * lies in a row under the picture instead, drawn at the size of the screen, each still named after its place.
+ */
+@media (max-width: 680px) and (orientation: portrait) {
+  #stage:has(.morning-mail) { overflow:visible; }
+  #ui .morning-mail {
+    --mark-font:16px; --mark-high:44px;
+    inset:auto; top:calc(100% + 12px / var(--stage-scale, 1)); left:50%; display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
+    width:min(94vw, 380px); max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 16px); overflow:auto; overscroll-behavior:contain;
+    transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); pointer-events:auto;
+  }
+  /* Under the picture, nothing covers them while a door is looked at or a tape plays. */
+  #stage #ui:has(:is(.morning-inspect-caption, .vcr-deck):not([hidden])) .morning-mail { visibility:visible; }
+  #ui .morning-mail > details { position:static; translate:none !important; }
+  #ui .morning-mail > details[data-side=left] > summary { flex-direction:row; }
+  .morning-mail > details[data-side=left] .dawn-tag { padding:.3em .7em .34em 1.05em; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%); }
+}

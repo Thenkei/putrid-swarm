@@ -85,7 +85,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     const s = S();
     const topics: Record<string, string> = {
       home: L('À la maison', 'At home'), menu: L('Au snack', 'Snack counter'), trail: L('Sous l’établi', 'Under the bench'),
-      garage: L('Chez Gérard', 'At Gérard’s'), seals: L('Les scellés', 'The seals'), vhs: L('La cassette', 'The tape'),
+      garage: L('Chez Gérard', 'At Gérard’s'), seals: L('Les scellés', 'The seals'), shells: L('Les cartouches', 'The shells'), vhs: L('La cassette', 'The tape'),
       chief: s.enemy.chief, photo: L('La fenêtre', 'The window'), moon: L('Pleine lune', 'Full moon'),
       orchard: L('Au verger', 'In the orchard'), shed: L('Au poteau', 'By the post'), radio: L('À la radio', 'At the radio'),
       finale: L('Les amplis', 'The amps'), relay: L('La dernière veille', 'Last watch'),

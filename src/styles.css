@@ -1259,8 +1259,9 @@ button:disabled {
   flex-direction: column;
   gap: 8px;
   width: 262px;
-  /* Never above the doors panel (top 100, five rows, bottom 258): a longer card scrolls instead of covering the house repair. */
-  max-height: 442px;
+  /* Never above the doors panel (top 100, five rows, bottom 258) nor over the notebook on its shelf under it (72 tall,
+     bottom 338): a longer card scrolls instead of covering the house repair or the notebook. */
+  max-height: 362px;
 }
 
 .day-actions > .tonight {
@@ -1445,38 +1446,65 @@ button:disabled {
   color: var(--cream-dim);
 }
 
-.rattle-plan, .rattle-rigged {
-  margin-top: 6px;
+/*
+ * The camera that is failing, among the lines of the Tonight card: its screen, which jumps until it has been looked
+ * at. Picked up (scenes/held-thing.ts), the screen is held in front of the yard with what Hugo makes of it.
+ */
+.rattle-plan { margin-top: 6px; }
+#ui .rattle-plan > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; box-sizing: border-box; padding: 4px 8px 4px 5px;
+  border: 1px solid #4a4336; border-radius: 5px; background: #17150f; color: var(--cream); font-size: 17px; line-height: 1.15;
 }
-.rattle-plan summary {
-  cursor: pointer;
-  color: var(--cream);
+#ui .rattle-plan > summary:is(:hover, :focus-visible) { border-color: #e3b365; }
+.rattle-plan > summary span { flex: 1; }
+.rattle-plan > summary::after { flex: none; margin-left: 0 !important; }
+.camera-screen {
+  flex: none; width: 44px; height: 32px; border: 2px solid #35302a; border-radius: 6px / 7px;
+  background: repeating-linear-gradient(0deg, #0000 0 2px, #0007 2px 3px), linear-gradient(180deg, #55705e 0 38%, #1d2a22 38% 46%, #6d8a73 46% 100%) 0 0 / 100% 200%;
+  box-shadow: inset 0 0 7px #000d;
 }
-.rattle-plan summary img {
-  width: 22px;
-  height: 24px;
-  object-fit: contain;
-  vertical-align: middle;
-  margin-right: 5px;
+.rattle-plan > .held-sheet {
+  width: min(560px, 92vw); padding: clamp(14px, 2.6vw, 22px); border: 0; border-radius: 16px; rotate: none;
+  background: #26221c; color: #e9e0c8; box-shadow: 0 0 0 2px #121009, 0 24px 80px #000c;
 }
-.rattle-plan p {
-  margin: 5px 0;
+.rattle-plan > .held-sheet > h3 { margin-bottom: 10px; border: 0; padding: 0; color: #cfc5a8; font-size: clamp(16px, 2.2vh, 19px); letter-spacing: .1em; text-transform: uppercase; }
+/* The screen itself: the orchard as the camera still gives it, the picture rolling. */
+.rattle-plan .held-body::before {
+  content: ''; display: block; height: clamp(70px, 20dvh, 150px); margin-bottom: 12px; border-radius: 12px / 14px;
+  background: repeating-linear-gradient(0deg, #0000 0 3px, #0008 3px 4px), linear-gradient(180deg, #5f7b67 0 30%, #18231c 30% 37%, #7c9a82 37% 100%) 0 0 / 100% 220%;
+  box-shadow: inset 0 0 26px #000, 0 0 0 3px #15120d;
 }
-.rattle-price {
-  margin-bottom: 5px;
-  color: var(--cream-dim);
+.rattle-plan .held-sheet p { margin: 8px 0; }
+.rattle-plan .held-back { color: #cfc5a8; border-bottom-color: #cfc5a899; }
+.rattle-plan .held-back:is(:hover, :focus-visible) { color: #ffd27a; border-bottom-color: #ffd27a; }
+@media (prefers-reduced-motion: no-preference) {
+  .rattle-plan:not(.held-read) .camera-screen, .rattle-plan .held-body::before { animation: camera-rolls 2.3s steps(1) infinite; }
 }
-.rattle-controls {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
+@keyframes camera-rolls {
+  0%, 61%, 100% { background-position: 0 0, 0 0; }
+  62% { background-position: 0 0, 0 34%; }
+  66% { background-position: 0 0, 0 71%; }
+  70% { background-position: 0 0, 0 12%; }
+  88% { background-position: 0 0, 0 55%; }
+  91% { background-position: 0 0, 0 0; }
 }
-.rattle-controls .btn {
-  padding: 3px 6px;
-  min-height: 30px;
-  font-size: 15px;
+
+/* The wire strung for tonight, forecast on the Tonight card: one line that goes to its hedge. */
+.wire-panel { margin-top: 6px; }
+#ui .wire-panel .rattle-rigged { min-height: 44px; }
+/* Under a finger, on a desk drawn small, the screen keeps the height of one. The wire has its own mark in the yard. */
+@media (pointer: coarse) and (orientation: landscape) {
+  #ui .rattle-plan > summary { min-height: max(44px, calc(44px / var(--stage-scale, 1))); }
 }
+/* The tins by the wagon are found in the picture by the pointer; this is their place for the keyboard. */
+#ui .tins-poke {
+  position: absolute;
+  pointer-events: none;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.tins-poke:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 .siren-forecast {
   display: grid;
@@ -1693,6 +1721,9 @@ button:disabled {
 .map-route, .map-plan dt {
   color: var(--cream-dim);
 }
+
+/* The herd's hooves on that road: a fact of the trip, read like the tracks of the « Cette nuit » card, not a dim caption. */
+.map-hooves { color: var(--cream); }
 
 .map-plan {
   border-block: 1px solid var(--edge);
@@ -2190,6 +2221,12 @@ button:disabled {
   border-radius: 3px;
   background: rgba(14, 10, 7, 0.88);
 }
+/* The count that stands while the wired hedge has no picture: a reading of the desk, not a passing remark. */
+.rattle-caption.counting {
+  border: 1px solid #806141;
+  color: #ffdfa0;
+  font-variant-numeric: tabular-nums;
+}
 
 .cam-clock {
   position: absolute;
@@ -2567,6 +2604,10 @@ button:disabled {
   color: #ffd23c;
   font-weight: 700;
 }
+
+/* She waits for a signature and this blow would land on her: the key says what it would do. Not a cue. */
+.trap.carrier { border-color: #c9b98f; }
+.trap.carrier .status { padding-inline: 6px; font-size: 17px; letter-spacing: 0.03em; color: #f4e5b9; }
 
 /* Five or more keys share the bar: the picture gives way so that every status is read whole. */
 @container (max-width: 170px) {
@@ -3193,21 +3234,9 @@ button:disabled {
 .postal-paper summary { cursor: pointer; font-weight: bold; }
 .postal-paper .complaint-hour { text-decoration: underline double #963f30; text-underline-offset: 2px; }
 .postal-paper p, .postal-paper blockquote { margin: 10px 0 4px; }
-#ui .build-panel .delivery-slip {
-  position: static;
-  width: auto;
-  font-size: 15px;
-  line-height: 1.2;
-  padding: 6px 9px;
-}
-.delivery-slip:not([hidden]) {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 5px;
-}
+/* The complaint unfolds from its top edge. The slip of the Post is held in the hand (scenes/hand-paper.css). */
 @media (prefers-reduced-motion: no-preference) {
-  .delivery-slip:not([hidden]), .registered-complaint[open] .complaint-sheet {
+  .registered-complaint[open] .complaint-sheet {
     transform-origin: 50% 0;
     animation: unfold-yard-post .32s ease-out both;
   }
@@ -3217,16 +3246,6 @@ button:disabled {
   72% { transform: perspective(420px) rotateX(2deg); opacity: 1; }
   to { transform: none; }
 }
-.delivery-slip p { grid-column: 1 / -1; margin: 0; }
-.delivery-slip .btn {
-  grid-area: 1 / 2;
-  padding: 3px 6px;
-  font-size: 15px;
-  min-height: 27px;
-  text-transform: none;
-  letter-spacing: normal;
-}
-.morning-letter { left: 40px; top: 44px; max-width: 370px; padding: 14px 18px; }
 
 /* What the night is remembered for: a caption on the scene, under the yard view it opens. */
 .morning-headline {
@@ -3266,7 +3285,7 @@ button:disabled {
 }
 
 .morning-inspect-caption[hidden] { display: none; }
-/* The caption opens where the morning's letters lie: they wait underneath until the door has been looked at. */
+/* The yard view covers the painting the marks of the morning are tied to: they wait underneath until the door has been looked at. */
 #ui:has(.morning-inspect-caption:not([hidden])) .morning-mail { visibility: hidden; }
 .morning-inspect-caption .btn { flex: none; min-height: 34px; font-size: 16px; }
 
@@ -6082,12 +6101,15 @@ button:disabled {
   text-align: center;
 }
 .crossing-card[hidden] { display: none; }
+/* Hugo's line at the wheel is said as the card appears: it sits above the card, never over the sentence to read. */
+#stage:has(.crossing-card:not([hidden])) #subtitle { bottom: 316px; }
 .crossing-card h1 { margin: 0; font: bold 36px/1.1 var(--slab-font); }
 .crossing-card p { margin: 8px 0 13px; font-size: 20px; }
 .crossing-routes { display: flex; justify-content: center; gap: 10px; }
 .crossing-routes .btn { display: grid; gap: 3px; min-height: 56px; text-align: center; font-size: 18px; }
 .crossing-routes small { font-size: 15px; text-transform: none; letter-spacing: normal; }
 .crossing-routes .crossing-searches { font-weight: 700; }
+.crossing-routes .crossing-workshop { font-style: italic; }
 .crossing-back { margin-top: 12px; padding: 3px 10px; font-size: 17px; text-decoration: underline; text-underline-offset: 3px; }
 .crossing-card button:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 3px; }
 
@@ -6618,6 +6640,16 @@ button:disabled {
 .salvage-danger { display: block; padding: 8px 12px; margin-bottom: 8px; border-left: 4px solid #91372b; background: #e3b49a; color: #481f16; }
 .salvage-retry { display: block; margin-top: 12px; }
 .board-circuit > .salvage-piece { margin-top: 12px; }
+/* What a mended circuit shows before its lot is taken: a few lines on the board, then the button that takes it. */
+.salvage-reveal { display: grid; gap: 12px; }
+.salvage-reveal p { margin: 0; font: 20px/1.34 var(--slab-font); }
+.salvage-reveal p + p { color: #ffd58c; }
+/* A reveal that asks: its title, then two answers side by side. */
+.salvage-reveal h3 { margin: 0; font: 600 23px/1.2 var(--slab-font); }
+.salvage-reveal h3:focus { outline: none; }
+.salvage-choice { display: flex; flex-wrap: wrap; gap: 10px; }
+.salvage-choice .salvage-piece { flex: 1 1 180px; }
+.salvage-instruction[hidden] { display: none; }
 /* Keep the fallen scavenger in the lower foreground visible under the ending controls. */
 .center-col.end.lift-ending {
   align-items: flex-start;
@@ -6693,6 +6725,8 @@ button:disabled {
   font-size: 17px;
 }
 .tape-launch:disabled { opacity: .45; }
+/* The rented film is stuck in the only recorder: where the morning tape would be, two words and nothing to press. */
+.tape-taken { cursor: default; color: #c9bd9f; border-style: dashed; background: #262722; box-shadow: none; }
 .tape-mini { border: 1px solid currentColor; padding: 1px 2px; font: italic bold 10px Arial, sans-serif; }
 #ui .vcr-deck {
   pointer-events: auto;

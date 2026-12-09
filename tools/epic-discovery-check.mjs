@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { launch, make } from './browser.mjs';
 import { newGame } from '../src/core/game.ts';
 const output = process.argv[2];
 if (output) await mkdir(output, { recursive: true });
@@ -43,12 +43,16 @@ async function dayFind(day, where, kind, phone) {
   await shot(p, 'jour-' + day + '-vue-' + (phone ? 'mobile' : 'bureau'));
   await spot.click();
   const d = p.locator('.find-dialog');
-  const first = d.locator('.find-left'), second = d.locator('.find-right');
+  // The two things of the find are on its painting, which is the whole screen; what can be done is on the thing read.
+  const first = d.locator('.room-point').nth(0), second = d.locator('.room-point').nth(1);
+  const way = d.getByRole('button', { name: 'Reprendre la fouille', exact: true });
+  assert.ok(await way.isVisible());
+  assert.deepEqual(await d.evaluate(e => [e.tagName, e.matches(':modal'), e.clientWidth === innerWidth, e.clientHeight === innerHeight]), ['DIALOG', true, true, true]);
   await first.click();
   if (kind === 'menu') {
     // One paper gives no idea: nothing leaves the snack until the page on its wall and the drawing have both been read.
-    assert.ok(await d.locator('.snack-page').isVisible());
-    assert.equal(await d.locator('.find-actions button').count(), 1);
+    assert.equal(await d.locator('.snack-page.is-gone').count(), 0);
+    assert.equal(await d.locator('.find-actions button').count(), 0);
     assert.ok(await d.locator('.find-insert').isVisible());
     assert.match(await d.locator('.find-said').innerText(), /Du napalm/);
     await shot(p, 'jour-2-page-' + (phone ? 'mobile' : 'bureau'));
@@ -62,10 +66,18 @@ async function dayFind(day, where, kind, phone) {
   await book.getByRole('textbox', { name: 'Ma note personnelle' }).fill(myNote);
   await book.getByRole('button', { name: 'Refermer' }).press('Enter');
   await book.waitFor({ state: 'detached' });
+  // One thing at a time: he steps back to the whole picture before he goes to the other.
+  await d.getByText('Vue d’ensemble').click();
   await second.focus();
   await p.keyboard.press('Enter');
   const act = d.locator('.find-actions button').first();
   const label = await act.innerText();
+  // What is offered is on the thing itself, or right under the story on a picture too small to carry it.
+  assert.ok(await act.evaluate(e => !!e.closest('.room-board, .lived-story')));
+  // Escape steps back from the thing, then leaves the find.
+  await p.keyboard.press('Escape');
+  await act.waitFor({ state: 'detached' });
+  assert.equal(await d.count(), 1);
   await p.keyboard.press('Escape');
   await d.waitFor({ state: 'detached' });
   assert.ok(await spot.evaluate(e => e === document.activeElement));
@@ -73,7 +85,9 @@ async function dayFind(day, where, kind, phone) {
   await second.click();
   await act.click();
   await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, kind);
-  assert.equal(await d.locator('.find-actions button').count(), 1);
+  // Taken, it is not offered again: the search is the one thing left to go back to.
+  assert.equal(await d.locator('.find-actions button').count(), 0);
+  assert.ok(await way.evaluate(e => e === document.activeElement));
   await shot(p, 'jour-' + day + '-resultat-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
   await p.reload();
@@ -81,7 +95,7 @@ async function dayFind(day, where, kind, phone) {
   await p.getByRole('button', { name: 'Continuer', exact: true }).click();
   await spot.click();
   await second.press('Enter');
-  assert.equal(await d.locator('.find-actions button').count(), 1);
+  assert.equal(await d.locator('.find-actions button').count(), 0);
   await d.getByRole('button', { name: 'Carnet de terrain' }).click();
   assert.equal(await findings.count(), 3);
   assert.equal(await book.locator('.notebook-index [aria-pressed=true]').getAttribute('data-day'), String(day));
@@ -127,7 +141,8 @@ async function refuge(day, phone) {
     assert.match(await late.locator('.refuge-room [role=status]').innerText(), /plus assez de jour/);
     await late.close();
   }
-  const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 }, stove ? 8 : 0);
+  // The window's one gesture is paid in daylight too: a quarter of an hour of an hour left.
+  const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 }, stove ? 8 : 1);
   // A room of the house is entered by its plaque on the house, in one press.
   assert.equal(await p.locator('.house-room-calls').count(), 1);
   await p.locator('.house-room').click();
@@ -143,7 +158,7 @@ async function refuge(day, phone) {
     const gesture = async (look, act, flag, cost, changes = true) => {
       const before = await painting.getAttribute('src'), left = await hours();
       await d.getByRole('button', { name: look, exact: true }).press('Enter');
-      await d.getByRole('button', { name: act, exact: true }).click();
+      await make(d.getByRole('button', { name: act, exact: true }));
       await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, flag);
       await painting.evaluate(image => image.decode());
       assert.equal(await painting.getAttribute('src') !== before, changes, act);
@@ -195,13 +210,15 @@ async function refuge(day, phone) {
     await gesture('Examiner le bouton', 'Ouvrir entre 0 et 1 · 15 min', 'stoveSet', .25, false);
     await shot(p, 'cuisine-enigme-' + (phone ? 'mobile' : 'bureau'));
     await d.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
-    await d.getByRole('button', { name: 'Sortir la gazinière sur le perron' }).click();
+    await make(d.getByRole('button', { name: 'Sortir la gazinière sur le perron' }));
     // The work is counted once it is over, with what was lost: 2 h, and the tap, the town gas and the wrong notch.
     assert.match(await d.locator('[role=status]').innerText(), /2 h de travail, et 1 h 30 de plus/);
     assert.equal(await hours(), 8 - 2 - 1.5);
   } else {
-    await pts.last().press('Enter');
-    await d.getByRole('button', { name: 'Poser la lampe à la fenêtre' }).click();
+    // Print in hand, the sill has four points: the ashtray, the lamp, and what only looks like a signal (tools/lamp-check.mjs walks them).
+    assert.equal(await pts.count(), 4);
+    await d.getByRole('button', { name: 'Examiner la lampe', exact: true }).press('Enter');
+    await make(d.getByRole('button', { name: 'Rabattre l’abat-jour sur le cendrier · 15 min', exact: true }));
   }
   await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, stove ? 'stove' : 'lamp');
   await d.locator('.room-painting img').evaluate(image => image.decode());

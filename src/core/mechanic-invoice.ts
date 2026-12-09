@@ -13,11 +13,21 @@ export function recordMechanicGift(flags: GameState['flags'], gift: Cost): GameS
   };
 }
 
-/** A lot taken while Gérard is at his bench goes on the same slip. Out with the tow truck or gone for good, nobody counts. */
-export function recordMechanicSearch(flags: GameState['flags'], day: number, hoursLeft: number): GameState['flags'] {
+/**
+ * A lot taken while Gérard is at his bench goes on the same slip. Out with the tow truck or gone for good, nobody counts.
+ * The shells of his locker he counts one by one, and names: they get a row of their own, beside the lot they came with.
+ */
+export function recordMechanicSearch(flags: GameState['flags'], day: number, hoursLeft: number, shells = 0): GameState['flags'] {
   if (mechanicWhereabouts(day, hoursLeft) !== 'bench') return flags;
-  return { ...flags, 'bills:supplies': (flags['bills:supplies'] ?? 0) + 1 };
+  return {
+    ...flags,
+    'bills:supplies': (flags['bills:supplies'] ?? 0) + 1,
+    ...(shells > 0 && { 'bills:shells': (flags['bills:shells'] ?? 0) + shells }),
+  };
 }
+
+/** The shells Gérard counted off his own locker. Kept apart from the slip's other rows, which earlier saves and tests read whole. */
+export const mechanicShellsBilled = (state: Pick<GameState, 'flags'>): number => state.flags['bills:shells'] ?? 0;
 
 /** Holds the day he told it. Earlier saves hold 1: told, on a day nobody kept. */
 const MOPED_MISSED = 'mechanic:mopedMissed';
@@ -117,5 +127,7 @@ export function pinnedInvoice(state: GameState) {
   const nextDay = state.phase === 'day' && state.day === night + 1;
   if (!atDawn && !nextDay) return null;
   if (!mechanicOwed(state)) return null;
-  return { ...mechanicInvoice(state), moped: mopedFound(state, night), sector: report.mechanicStoppedAt };
+  const shells = mechanicShellsBilled(state);
+  // The shells' row is on the slip only when he counted some: a slip without them reads as it always did.
+  return { ...mechanicInvoice(state), ...(shells > 0 && { shells }), moped: mopedFound(state, night), sector: report.mechanicStoppedAt };
 }

@@ -66,7 +66,11 @@
 .crossbow-reveal > .seal-receipt .seal-printed { font-size: 12px; }
 
 /* The register's page: the red margin a fifth of the way in, a ruled line every thirtieth of the height. */
-.seal-register { width: min(440px, 88vw); aspect-ratio: 640 / 808; padding: 7% 10% 0 21%; font-size: clamp(14px, 4vw, 18px); line-height: 1.6; }
+/* The page holds six entries at most (day 5, since the tow truck's half box of shells came in); on a narrow screen they run long,
+   and the paper stretches rather than let the last one fall off its curled foot. */
+.seal-register { width: min(440px, 88vw); aspect-ratio: 640 / 808; padding: 7% 10% 11% 21%; font-size: clamp(14px, 4vw, 18px); line-height: 1.6; }
+/* A stretched paper has a taller curl, and the padding is counted on the width: on a phone the sixth entry ended in it. */
+@media (max-width: 500px) { .seal-register { padding-bottom: 16%; } }
 .seal-register h3 { margin: 0 0 6px; color: #5a3d2c; font: 700 22px/1.2 Georgia, serif; }
 .seal-register ol { margin: 0; padding: 0; list-style: none; }
 .seal-register li + li { margin-top: .8em; }
@@ -191,7 +195,8 @@
 .chief-report { pointer-events: auto; width: fit-content; color: #f3e8ca; font-size: 15px; }
 .chief-report summary { cursor: pointer; width: fit-content; padding: 6px 10px; background: #27221ceb; border-left: 3px solid #8fa3b8; }
 .chief-report summary:focus-visible { outline: 2px solid #f2d39b; }
-.chief-report-sheet { width: 300px; aspect-ratio: 620 / 855; padding: 9% 9% 0; color: #23303d; font-size: 18px; line-height: 1.38; }
+/* A long report stretches its paper: the foot keeps a margin under « Fait… », whatever the number of lines. */
+.chief-report-sheet { width: 300px; aspect-ratio: 620 / 855; padding: 9% 9% 7%; color: #23303d; font-size: 18px; line-height: 1.38; }
 .chief-report-sheet .seal-stamp { color: #2f4157; }
 .chief-report-sheet h3 { margin: 8px 0 8px; color: inherit; font: bold 25px/1 Georgia, serif; }
 .chief-report-sheet ul { margin: 0; padding: 0; list-style: none; }
@@ -201,3 +206,5 @@
   .chief-report[open] .chief-report-sheet { transform-origin: 50% 2%; animation: chief-report-settles .35s ease-out; }
 }
 @keyframes chief-report-settles { from { transform: perspective(520px) rotateX(-8deg); } to { transform: perspective(520px) rotateX(0); } }
+/* Hugo's line as a hull is pocketed, written on the sheet it is read from (scenes/shell-trail.ts). */
+.hull-said { font-style: italic; color: #7a3413; }

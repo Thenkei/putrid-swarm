@@ -7,12 +7,19 @@
 //                            each picked on the camera and taken in a trip of its own
 //                            (`--tier N` plays a reference yard instead of the one each night's daylight pays for)
 //   pnpm balance --shells    the week chained, the shotgun's shells carried from night to night: used each night and left at
-//                            each dawn, for the yards daylight pays for and the reference tiers, without finds and with a route
-//                            that goes for them; night 2 with the stove on the porch, or left in the kitchen with `--no-stove`
+//                            each dawn, for the yards daylight pays for and the reference tiers: without finds, with a route
+//                            that goes for them from day 1 (a player who knows where they are), and with the trail (the same
+//                            hunt from the morning after the gun first fired, which is when the game first points at them);
+//                            night 2 with the stove on the porch, or left in the kitchen with `--no-stove`
 //   pnpm balance --stove     night 2 and its crowd at the gate, with the stove on the porch and without it: the yard as it starts,
 //                            the one two days pay for, and the same work all laid on the gate
+//   pnpm balance --siren     nights 4 to 7 without the town hall siren and with its call from either post, the yard paid for by
+//                            the day's light less the 45 minutes the box takes (and less the 1 h 30 of both wrong turns);
+//                            night 7 twice, the Mayor letting the siren pass (her countdown starts again) or not
 import { ONE_HAND } from '../src/core/data/desk';
-import { LAST_NIGHT } from '../src/core/data/waves';
+import { BOSS } from '../src/core/data/enemies';
+import { LAST_NIGHT, SIREN_SECTORS, sirenPackFor, type SirenSector } from '../src/core/data/waves';
+import { SIREN_WORK_HOURS, sirenWrongTurnHours, SIREN_WRONG_TURNS } from '../src/core/siren';
 import { newGame } from '../src/core/game';
 import { LAST_WATCH, type RelayWatch } from '../src/core/last-watch';
 import { BOLT_STOP_SECONDS, NEIGHBOUR_BOLTS, NightSim, takesBolt, type OneHand } from '../src/core/night';
@@ -35,6 +42,7 @@ else if (process.argv.includes('--relay')) relaySweep();
 else if (process.argv.includes('--bolt')) boltSweep();
 else if (process.argv.includes('--shells')) shellSweep();
 else if (process.argv.includes('--stove')) stoveSweep();
+else if (process.argv.includes('--siren')) sirenSweep();
 else tierSweep();
 
 function tierSweep(): void {
@@ -313,8 +321,9 @@ function boltSweep(): void {
 interface ShellRun {
   readonly name: string;
   readonly finds: string;
-  readonly yard: (seed: number, night: number) => YardState;
-  readonly found: (night: number) => number;
+  /** `since` is the first day the trail could be followed: the morning after the first night the gun fired, Infinity before it. */
+  readonly yard: (seed: number, night: number, since: number) => YardState;
+  readonly found: (night: number, since: number) => number;
   readonly hand: boolean;
 }
 
@@ -328,17 +337,24 @@ function shellSweep(): void {
   const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
   const two = daylightOfDays(2, LAST_NIGHT);
   const one = daylightOfDays(1, LAST_NIGHT);
-  // What the hunting route has found by each evening: the same for every yard that follows it.
+  // What the hunting route has found by each evening: the same for every yard that follows it. It knows where the
+  // shells are from day 1, as a player on a second week does (the lots still wear their cartridge once he is there).
   const route = (night: number) => Math.floor(yardBy(newGame(1), two, night, true).shells);
+  // The trail: the map shows no cartridge before its papers are read, and the first of them is the hulls of the first
+  // night the gun fired. The same hunt, started on the morning after that night, none before it.
+  const trail = (night: number, since: number) => Math.floor(yardBy(newGame(1), two, night, since).shells);
   const none = () => 0;
   const runs: ShellRun[] = [
     { name: 'own, 2 arms', finds: 'none', yard: (seed, night) => yardBy(newGame(seed), two, night).state.yard, found: (night) => Math.floor(yardBy(newGame(1), two, night).shells), hand: false },
     { name: 'own, 2 arms', finds: 'route', yard: (seed, night) => yardBy(newGame(seed), two, night, true).state.yard, found: route, hand: false },
+    { name: 'own, 2 arms', finds: 'trail', yard: (seed, night, since) => yardBy(newGame(seed), two, night, since).state.yard, found: trail, hand: false },
     { name: 'own, 1 arm', finds: 'none', yard: (seed, night) => yardBy(newGame(seed), one, night).state.yard, found: (night) => Math.floor(yardBy(newGame(1), one, night).shells), hand: true },
     { name: 'own, 1 arm', finds: 'route', yard: (seed, night) => yardBy(newGame(seed), one, night, true).state.yard, found: (night) => Math.floor(yardBy(newGame(1), one, night, true).shells), hand: true },
+    { name: 'own, 1 arm', finds: 'trail', yard: (seed, night, since) => yardBy(newGame(seed), one, night, since).state.yard, found: (night, since) => Math.floor(yardBy(newGame(1), one, night, since).shells), hand: true },
     ...([0, 1, 2, 3, 4, 5, 6] as Tier[]).flatMap((tier): ShellRun[] => [
       { name: `tier ${tier}`, finds: 'none', yard: (seed) => layout(newGame(seed), tier).yard, found: none, hand: false },
       { name: `tier ${tier}`, finds: 'route', yard: (seed) => layout(newGame(seed), tier).yard, found: route, hand: false },
+      { name: `tier ${tier}`, finds: 'trail', yard: (seed) => layout(newGame(seed), tier).yard, found: trail, hand: false },
     ]),
   ];
   const width = 22;
@@ -347,7 +363,7 @@ function shellSweep(): void {
   const start = startAt >= 0 ? Number(process.argv[startAt + 1]) : SHELLS.start;
   if (!Number.isInteger(start) || start < 0) throw new Error('--start takes a whole number of shells');
   const stove = !process.argv.includes('--no-stove');
-  console.log(`${start} shells at the start, night 2 ${stove ? 'with the stove on the porch' : 'without the stove'}, one a body, the desk marks ${SHELLS.low} and fewer · the route finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · ${seeds.length} seeds`);
+  console.log(`${start} shells at the start, night 2 ${stove ? 'with the stove on the porch' : 'without the stove'}, one a body, the desk marks ${SHELLS.low} and fewer · the route (shells hunted from day 1) finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · the trail hunts them from the morning after the gun first fired · ${seeds.length} seeds`);
   console.log('cell: seeds that held / fired on average −n / left at dawn →n, then nights lost dry (empty gun) or fell (house beaten down)');
   console.log('yard        | finds | ' + Array.from({ length: LAST_NIGHT }, (_, i) => `night ${i + 1}`.padEnd(width)).join('| ') + '| week held');
   for (const run of runs) {
@@ -360,12 +376,13 @@ function shellSweep(): void {
     for (const seed of seeds) {
       let shells = start;
       let foundBefore = 0;
+      let since = Infinity;
       for (let night = 1; night <= LAST_NIGHT; night++) {
-        const found = run.found(night);
+        const found = run.found(night, since);
         shells += found - foundBefore;
         foundBefore = found;
         const hand = run.hand && night > ORCHARD.night ? ONE_HAND : null;
-        const sim = new NightSim(night, run.yard(seed, night), seed, null, hand, null, null, null, shells);
+        const sim = new NightSim(night, run.yard(seed, night, since), seed, null, hand, null, null, null, shells);
         // Night 2 is played with the stove out on the porch, as a week that goes well is; `--no-stove` leaves it in the kitchen.
         if (night === 2 && stove) playStoveNight(sim, true, STOVE_BURSTS);
         else for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
@@ -375,6 +392,7 @@ function shellSweep(): void {
         const report = sim.report();
         played[night]++;
         fired[night] += report.shellsFired ?? 0;
+        if ((report.shellsFired ?? 0) > 0 && since === Infinity) since = night + 1;
         if (sim.outcome !== 'survived') {
           if (report.dry) dry[night]++;
           else fell[night]++;
@@ -416,5 +434,77 @@ function stoveSweep(): void {
     });
     const mean = (pick: (run: (typeof runs)[number]) => number) => (runs.reduce((sum, run) => sum + pick(run), 0) / runs.length).toFixed(1);
     console.log(`${name.padEnd(16)} | ${stove ? 'out  ' : 'no   '} | ${String(runs.filter((run) => run.held).length).padStart(2)}/${runs.length} | ${mean((run) => run.house).padStart(5)} / ${String(Math.min(...runs.map((run) => run.house))).padEnd(7)} | ${mean((run) => run.gate).padStart(4)} | ${mean((run) => run.fired).padStart(6)} | ${mean((run) => run.burnt).padStart(5)} | ${mean((run) => run.left)}`);
+  }
+}
+
+/** One night with or without the siren's call, over the seeds: what `play` counts, and the Mayor's speeches heard to their end. */
+interface SirenOutcome extends Outcome {
+  /** Speeches that brought their reinforcements, on average over the seeds. */
+  readonly speeches: number;
+  /** Seconds the night lasted on average: a night lost is a short one. */
+  readonly seconds: number;
+}
+
+function playSiren(night: number, yard: (seed: number) => YardState, seeds: readonly number[], siren: SirenSector | null, mayorYields: boolean, desk: boolean): SirenOutcome {
+  let wins = 0, house = 0, worst = Infinity, speeches = 0, seconds = 0;
+  for (const seed of seeds) {
+    const sim = new NightSim(night, yard(seed), seed, null, null, null, siren);
+    sim.mayorYields = mayorYields;
+    for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
+      if (desk) operateDesk(sim);
+      else operate(sim);
+      sim.step(1 / 60);
+      for (const event of sim.drainEvents()) if (event.type === 'reinforcements') speeches++;
+    }
+    if (sim.outcome === 'survived') wins++;
+    house += Math.round(sim.houseHp);
+    worst = Math.min(worst, Math.round(sim.houseHp));
+    seconds += sim.time;
+  }
+  return { wins, house: Math.round(house / seeds.length), worst, speeches: Math.round(speeches / seeds.length * 10) / 10, seconds: Math.round(seconds / seeds.length) };
+}
+
+/**
+ * What the town hall siren is worth, night by night. The call moves one pack of walkers to the gate or the orchard; the
+ * box costs 45 minutes of that day's light at home (15 for the selector, 30 for the post), 1 h 30 with both wrong turns,
+ * so each siren cell is played behind the yard that shorter day pays for. On night 7 every siren cell is played twice:
+ * the Mayor lets the call pass (her countdown to the next speech starts again, BOSS.mayor.yieldsToSiren) or she does not.
+ */
+function sirenSweep(): void {
+  const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
+  const days = daylightOfDays(2, LAST_NIGHT);
+  const lostToWrongTurns = SIREN_WRONG_TURNS.reduce((hours, turn) => hours + sirenWrongTurnHours(turn), 0);
+  const less = (night: number, hours: number) => days.map((light, i) => (i === night - 1 ? light - hours : light));
+  const width = 30;
+  const cell = (r: SirenOutcome, mayor = false) => `${r.wins}/${seeds.length} ⌂${String(r.house).padStart(3)} ≥${String(r.worst).padStart(3)}${mayor ? ` · ${r.speeches} speeches` : ''}`.padEnd(width);
+  console.log(`the call costs 1 battery and ${SIREN_WORK_HOURS} h of the day at home (${SIREN_WORK_HOURS + lostToWrongTurns} h with both wrong turns) · the Mayor speaks every ${BOSS.mayor.speechEvery} s · she lets the siren pass in the game: ${BOSS.mayor.yieldsToSiren} · ${seeds.length} seeds`);
+  console.log('cell: seeds held / house on average ⌂ / house at worst ≥');
+  const heads = ['no siren', ...SIREN_SECTORS.map((side) => `call from ${side}`), ...SIREN_SECTORS.map((side) => `${side}, both wrong turns`)];
+  console.log('night | pack moved            | yard        | ' + heads.map((head) => head.padEnd(width)).join('| '));
+  for (let night = 4; night <= LAST_NIGHT; night++) {
+    const moved = sirenPackFor(night);
+    const yardOf = (hours: number) => (seed: number) => yardBy(newGame(seed), less(night, hours), night).state.yard;
+    const tiers = [0, SIREN_WORK_HOURS, SIREN_WORK_HOURS + lostToWrongTurns].map((hours) => tierOf(yardBy(newGame(1), less(night, hours), night).steps));
+    const row = (mayorYields: boolean) => [
+      playSiren(night, yardOf(0), seeds, null, mayorYields, true),
+      ...SIREN_SECTORS.map((side) => playSiren(night, yardOf(SIREN_WORK_HOURS), seeds, side, mayorYields, true)),
+      ...SIREN_SECTORS.map((side) => playSiren(night, yardOf(SIREN_WORK_HOURS + lostToWrongTurns), seeds, side, mayorYields, true)),
+    ];
+    const pack = moved ? `w${moved.wave} ${moved.pack.count} from ${moved.pack.sector}` : '-';
+    const yards = tiers[0] === tiers[2] ? (tiers[0] as string) : tiers.join(' / ');
+    if (night !== LAST_NIGHT) {
+      console.log(`  ${night}   | ${pack.padEnd(21)} | ${yards.padEnd(11)} | ${row(false).map((r) => cell(r)).join('| ')}`);
+      continue;
+    }
+    console.log(`  ${night}   | ${pack.padEnd(21)} | ${yards.padEnd(11)} | ${row(false).map((r) => cell(r, true)).join('| ')}  ← she speaks through it`);
+    console.log(`      | ${''.padEnd(21)} | ${''.padEnd(11)} | ${row(true).map((r) => cell(r, true)).join('| ')}  ← she lets it pass`);
+  }
+  // The last night again behind the reference yards, every trap in reach of the operator: where a speech less would show.
+  console.log(`night ${LAST_NIGHT} behind the reference yards (no desk limit), the day's light left out:`);
+  console.log('tier  | she…              | ' + ['no siren', ...SIREN_SECTORS.map((side) => `call from ${side}`)].map((head) => head.padEnd(width)).join('| '));
+  for (const tier of [2, 3, 4, 5] as Tier[]) for (const mayorYields of [false, true]) {
+    const yard = (seed: number) => layout(newGame(seed), tier).yard;
+    const cells = [null, ...SIREN_SECTORS].map((side) => playSiren(LAST_NIGHT, yard, seeds, side, mayorYields, false));
+    console.log(`  ${tier}   | ${(mayorYields ? 'lets it pass' : 'speaks through it').padEnd(17)} | ${cells.map((r) => cell(r, true)).join('| ')}`);
   }
 }

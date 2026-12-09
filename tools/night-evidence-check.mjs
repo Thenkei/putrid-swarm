@@ -25,13 +25,25 @@ async function resume(page, phone) {
   if (phone) await page.locator('.gate button').tap();
   await page.getByRole('button',{name:'Continuer',exact:true}).click();
 }
-async function enter(page) {
+async function enter(page, day) {
   for (const name of ['Attendre la nuit','Prendre le poste']) await page.getByRole('button',{name,exact:true}).click();
+  // Night 2's page waits for the crowd of the last wave to be pressed against the front door: wind the night up to
+  // there, the earlier waves put down as they come (needs the development server, which exposes `__app`).
+  if (day === 2) {
+    await page.waitForFunction(() => window.__app?.scene?.sim?.night === 2);
+    await page.evaluate(() => {
+      const { sim } = window.__app.scene;
+      while (sim.time < 600 && sim.outcome === 'ongoing' && !(sim.waveIndex >= sim.waveCount - 1 && sim.threat('portail').atDoor >= 4)) {
+        if (sim.waveIndex < sim.waveCount - 1) for (const sector of ['portail','grange','arriere','verger']) sim.epicStrike(sector,'pack');
+        sim.step(1 / 60);
+      }
+    });
+  }
   await page.locator('.epic-night').waitFor({timeout:90000});
 }
 async function start(day,phone,flags={}) {
   const page = await visit({ ...newGame(54), day, hoursLeft:0, flags }, phone);
-  await enter(page);
+  await enter(page, day);
   return page;
 }
 async function shot(page,name) {
@@ -78,16 +90,17 @@ try {
       for (let i = 0; i < 2; i++) await button('Suite').click({timeout:45000});
       await button('Lui faire signe').waitFor({timeout:45000});
     }
-    const points = page.locator('.epic-field .room-point');
+    const points = page.locator('.epic-night .room-point');
     for (const [i,id] of ids.entries()) {
       await points.nth(i).press('Enter');
       await page.waitForFunction(id => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.'+id] === 1,id);
       await button('Carnet de terrain').click();
-      assert.equal(await page.locator('.notebook-leaf p').count(), sleeve+i+1);
+      // The day's own page also holds what the house wrote that day (day 4: the siren's test at noon), which is not this night's.
+      assert.equal(await page.locator('.notebook-leaf [data-topic]:not([data-topic="home"]) p').count(), sleeve+i+1);
       await page.locator('.notebook-crop img').first().evaluate(img => img.decode());
       if (i === 1) await shot(page,'carnet-nuit-'+(garden ? '3-jardins' : day));
       await button('Refermer').click();
-      await button('Vue d’ensemble').click();
+      await page.getByText('Vue d’ensemble').click();
     }
     await shot(page,'decor-nuit-'+(garden ? '3-jardins' : day));
     await page.close();

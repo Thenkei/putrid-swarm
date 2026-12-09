@@ -117,6 +117,7 @@ export type Sfx =
   | 'thud'
   | 'devour'
   | 'shed_door'
+  | 'shed_latch'
   | 'amp_on'
   | 'mower_start'
   | 'chord'
@@ -1445,6 +1446,12 @@ class AudioEngine {
       case 'shed_door':
         this.tone('sine', 110, 46, 0.2, 0.5);
         this.noise('lowpass', 900, 260, 0.3, 0.4, 0.05);
+        break;
+      case 'shed_latch':
+        // A small iron latch falling into its keeper: one click, and the ring the iron keeps.
+        this.noise('bandpass', 3400, 2200, 0.035, 0.2, 0, 2.4);
+        this.tone('triangle', 1900, 1500, 0.05, 0.1);
+        this.tone('sine', 640, 560, 0.16, 0.05, 0.015);
         break;
       case 'amp_on':
         this.tone('sawtooth', 50, 100, 1.2, 0.08);

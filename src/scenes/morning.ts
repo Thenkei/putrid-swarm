@@ -3,6 +3,13 @@
 import { stoveOnPorch } from '../core/stove';
 import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
+import { breadSheets } from '../core/shed';
+import { hoofSheets } from '../core/crossing';
+import { rattleDawn } from '../core/rattle';
+import { letterAtDawn, letterOpened, openLetter } from '../core/registered-letter';
+import { breadBagNote } from './hand-paper';
+import { tapeJammed, tapeMorning } from '../core/tape';
+import { sirenDawn } from '../core/siren';
 import { noteWhenOpened } from './scene-evidence';
 import { kitchenDoor } from './kitchen-bolts';
 import { cassetteOnDesk } from './vhs-ejection';
@@ -22,7 +29,7 @@ import { shellStage, shellsOf } from '../core/shells';
 import type { DefenseTake } from '../core/cassette';
 import type { Cell, GameState, NightHighlight, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
-import { STAGE_H, type App, type Pointer, type Scene } from '../engine/app';
+import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, line } from '../engine/i18n';
@@ -38,12 +45,22 @@ import { invoiceDetail } from './mechanic-invoice';
 import { chiefReport } from '../core/chief-report';
 import { chiefReportDetail } from './seal-rack';
 import { goChapter, goDay } from './flow';
+import { hullSheet } from './shell-trail';
+import { pickUpAll } from './held-thing';
+import { DAWN_FOCUS, DAWN_PLACES, dawnFrame, layMarks, onStage, type Box, type DawnPlace } from './dawn-finds';
+import './dawn-finds.css';
 
 /** Cells around the highlighted spot that the inspection view rings, so it is found at a glance. */
 const SPOT_RADIUS = 1.2;
 const INSPECT_IN = 0.64;
 const INSPECT_OUT = 0.46;
 const INSPECT_PAN = 0.38;
+/** The painting is pushed in a little as the morning settles. */
+const PUSH_FROM = 1.03;
+const PUSH_BY = 0.04;
+const PUSH_SECONDS = 12;
+/** Room kept between the marks of what the night left and the edge of the stage, the report and the night's caption. */
+const MARK_MARGIN = 6;
 
 interface YardInspection {
   readonly sector: SectorId;
@@ -68,6 +85,13 @@ export class MorningScene implements Scene {
   private inspectControl: HTMLButtonElement | null = null;
   private readonly inspectLabel = el('span', { class: 'morning-inspect-label' });
   private inspectCaption!: HTMLElement;
+  /** What the night left, as marks on the painting: its place there, and where the corner of each stands from it so that none covers another. */
+  private marks: { thing: HTMLDetailsElement; summary: HTMLElement; place: (typeof DAWN_PLACES)[DawnPlace]; dx: number; dy: number }[] = [];
+  /** Whether the marks were laid out for a painting that stays still, or null when they are to be laid out again. */
+  private marksLaidStill: boolean | null = null;
+  private readonly layMarksAgain = () => { this.marksLaidStill = null; };
+  private report: HTMLElement | null = null;
+  private caption: HTMLElement | null = null;
 
   constructor(private readonly app: App, private readonly dawnAge = SUNRISE_SECONDS) {}
 
@@ -170,29 +194,85 @@ export class MorningScene implements Scene {
       el('div', { class: 'actions' }, [el('button', { class: 'btn btn-primary', text: chapter ? s.chapter[chapter].go : fmt(s.morning.next, { n: state.day + 1 }), onClick: () => this.next() })]),
     ]);
     this.app.ui.append(card, this.inspectCaption);
+    // What the night left is found, not listed: each lies in the painting at the place it was found.
     const letters = el('div', { class: 'morning-mail' });
-    if (invoice) letters.append(invoiceDetail(invoice).detail);
-    // Beside the whistle where he fell, or at the gate he left by: the report on the crossbow he came for.
+    const found = (place: DawnPlace, thing: HTMLDetailsElement): void => {
+      thing.dataset.place = place;
+      letters.append(thing);
+    };
+    // Nailed to the boards of a door of the house.
+    if (invoice) found('door', invoiceDetail(invoice).detail);
+    // Beside the whistle where he fell, or at the gate he left by: the report on what Hugo holds of his, the crossbow, the detector or both.
     const sealReport = chiefReport(state);
-    if (sealReport) letters.append(chiefReportDetail(sealReport).detail);
-    if (night === 2 && epicFlag(state, 'bolts')) letters.append(noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
+    if (sealReport) found(whistle ? 'grass' : 'gate', chiefReportDetail(sealReport).detail);
+    if (night === 2 && epicFlag(state, 'bolts')) found('door', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
       el('summary', { text: line('Montant de la porte d’entrée', 'Front doorframe') }),
       el('div', { class: 'bolts-after' }, [kitchenDoor(true).door]),
       el('p', { text: line('Les deux pênes sont toujours dans leurs gâches.', 'Both bolts are still seated in their keepers.') }),
     ]), 'boltsSeated'));
-    if (night === 4 && epicFlag(state, 'vhsPlayed')) letters.append(noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
-      el('summary', { text: line('Cassette éjectée', 'Ejected cassette') }), cassetteOnDesk(),
-      el('p', { text: line('La bande dépasse encore du lecteur. Dernière lecture ', 'The tape still sticks out of the VCR. Last play ') + epicFlag(state, 'vhsScore') + ' pts.' }),
-    ]), 'spentTape'));
+    // The recorder, for whoever pressed play on the film (core/tape.ts): where the tape is this morning, and, when it
+    // is stuck in there, why there is nothing to rewind. A save from before the difference was kept reads as it did.
+    const recorder = tapeMorning(state, night);
+    if (recorder) {
+      const where = {
+        sleeved: line('Rembobinée, rangée dans sa jaquette. Sur l’étiquette de retour, la case est toujours cochée.', 'Rewound, put away in its sleeve. On the return label the box is still ticked.'),
+        rewound: line('Rembobinée, posée sur le magnétoscope, « RETOUR » vers le mur.', 'Rewound, lying on the VCR, “RETURN” to the wall.'),
+        early: line('Éjectée avant le portail. Ni rembobinée, ni abîmée.', 'Ejected before the gate. Neither rewound nor damaged.'),
+        jammed: line('La cassette dépasse encore du lecteur, un ruban brillant jusqu’au fond. Mamie a passé la nuit sur le bureau : pas de bande à rembobiner ce matin.', 'The cassette still sticks out of the VCR, a shiny ribbon running to the back of it. Gran spent the night on the desk: no tape to rewind this morning.'),
+        legacy: line('La bande dépasse encore du lecteur.', 'The tape still sticks out of the VCR.'),
+      }[recorder];
+      found('house', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper', data: { tape: recorder } }, [
+        el('summary', { text: recorder === 'legacy' ? line('Cassette éjectée', 'Ejected cassette') : line('Le magnétoscope', 'The VCR') }),
+        cassetteOnDesk(recorder === 'jammed' ? 'jammed' : recorder === 'legacy' ? 'out' : 'away'),
+        el('p', { text: where + line(' Dernière lecture ', ' Last play ') + epicFlag(state, 'vhsScore') + ' pts.' }),
+      ]), recorder === 'jammed' ? 'tapeJam' : recorder === 'early' ? 'tapeEarly' : recorder === 'legacy' ? 'spentTape' : 'tapeRewound'));
+    }
+    // What the baker's round left in the night: one sheet each, so another story's sheet can sit beside them.
+    // Her note is the bag she wrote it on, held as a paper (scenes/hand-paper.ts), as it is when taken from the box in the yard.
+    for (const sheet of breadSheets(night)) found(sheet === 'note' ? 'mailbox' : 'shed', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper', ...(sheet === 'note' && { data: { held: 'paper' } }) }, [
+      el('summary', { text: sheet === 'note' ? s.bakery.mailbox : s.bakery.latch }),
+      ...(sheet === 'note' ? breadBagNote(s.bakery.note) : [el('p', { text: s.bakery[sheet] })]),
+    ]), sheet === 'bag' ? 'breadBag' : sheet === 'note' ? 'wifeNote' : 'breadBags'));
+    // What the herd left in the lane: hooves that pass the gate by on day 2, hooves that turned in once the jumpers have come.
+    for (const sheet of hoofSheets(night)) found('lane', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
+      el('summary', { text: s.herd.lane }),
+      el('p', { text: s.herd[sheet] }),
+    ]), sheet === 'tracks' ? 'hoofTracks' : 'hoofTurned'));
+    // The tins on their wire (core/rattle.ts), the dawn after the camera went: what the wire was worth, one sheet per
+    // outcome, read before the orchard. Only the wire that counted writes its two figures in the notebook.
+    const hedge = rattleDawn(state);
+    if (hedge) {
+      const words = hedge.kind === 'unstrung' ? s.rattle.dawn.unstrung
+        : fmt(s.rattle.dawn[hedge.kind], { sector: s.sector[hedge.sector], n: 'rings' in hedge ? hedge.rings : 0, seen: 'seen' in hedge ? hedge.seen : 0 });
+      const sheet = el('details', { class: 'morning-letter postal-paper', data: { hedge: hedge.kind } }, [
+        el('summary', { text: s.rattle.dawn.title }),
+        el('p', { text: words }),
+      ]);
+      found('hedge', hedge.kind === 'count' ? noteWhenOpened(this.app, sheet, 'rattleCount') : sheet);
+    }
+    // What the gun left in the corridor, from the first morning after it fired: one more sheet, held back at the dawn of day 2.
+    const hulls = hullSheet(this.app, 'morning-letter postal-paper');
+    if (hulls) found('house', hulls);
+    // The town hall siren (core/siren.ts): trampled at the foot of its post the dawn after its call, which is why it
+    // serves once; or, the first morning it hung there with no battery in it, the work left undone.
+    const siren = sirenDawn(state);
+    if (siren === 'trampled') found('post', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper', data: { siren } }, [
+      el('summary', { text: s.siren.morning.foot }),
+      el('p', { text: s.siren.morning.trampled }),
+    ]), 'sirenTrampled'));
+    if (siren === 'idle') found('pole', el('details', { class: 'morning-letter postal-paper', data: { siren } }, [
+      el('summary', { text: s.siren.morning.pole }),
+      el('p', { text: s.siren.morning.idle }),
+    ]));
     // Three bicycles went by in the night's margin: people, days before the full moon.
-    if (familyTyres(night)) letters.append(el('details', { class: 'morning-letter postal-paper' }, [
+    if (familyTyres(night)) found('lane', el('details', { class: 'morning-letter postal-paper' }, [
       el('summary', { text: line('Sur le chemin', 'On the lane') }),
       el('p', { text: line('Trois traces de vélo longent la clôture et filent vers le bois. Deux grandes, une petite.', 'Three bicycle tracks run along the fence and off towards the woods. Two large, one small.') }),
     ]));
     if (trail) {
       const account = trail === 'woodland' ? line('Sous les fils vides, deux grandes pistes encadrent celle du petit. Les pas des rôdeurs s’arrêtent à la lisière.', 'Beneath the empty line two large tracks flank the cub’s trail. The stragglers’ tracks stop at the wood.')
         : line('Le drap a été rentré. La petite piste se perd sous les feuilles.', 'The sheet is in. The cub’s trail vanishes under the leaves.');
-      letters.append(noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
+      found('path', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
         el('summary', { text: line('Traces dans la boue', 'Tracks in the mud') }),
         el('p', { text: account }),
       ]), trail));
@@ -202,7 +282,7 @@ export class MorningScene implements Scene {
       const windowView = el('canvas');
       windowView.width = 900; windowView.height = 390;
       gardenAftermath(windowView, acrossTheStreet === 'home');
-      letters.append(noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
+      found('house', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
         el('summary', { text: line('La fenêtre d’en face', 'Across the street') }),
         windowView,
         el('p', { text: acrossTheStreet === 'home' ? line('Un cendrier sur le rebord. « Bien reçu, ducon. »', 'An ashtray on the sill. “Got it, asshole.”')
@@ -210,11 +290,18 @@ export class MorningScene implements Scene {
           : line('Son portillon est resté ouvert. Personne n’est passé le fermer.', 'His wicket stayed open. Nobody came by to close it.') }),
       ]), acrossTheStreet === 'home' ? 'sill' : acrossTheStreet === 'fled' ? 'shutter' : 'openWicket'));
     }
-    if (report?.letterDelivered === true) {
+    // The registered letter (core/registered-letter.ts): to open the morning after her night, still there on a later
+    // morning for as long as it is shut, or, refused, what is left of it at the foot of the door.
+    const letter = letterAtDawn(state);
+    if (letter === 'refused') found('door', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper refused-letter' }, [
+      el('summary', { text: s.registeredLetter.mudTitle }),
+      el('p', { text: s.registeredLetter.mud }),
+    ]), 'refusedLetter'));
+    if (letter === 'delivered' || letter === 'shut') {
       const clock = line('7 h 12', '7:12');
       const [before, after] = s.registeredLetter.complaint.split(clock);
       const complaint = el('details', { class: 'morning-letter postal-paper registered-complaint' }, [
-        el('summary', { text: s.registeredLetter.open }),
+        el('summary', { text: letter === 'shut' ? s.registeredLetter.stillShut : s.registeredLetter.open }),
         el('div', { class: 'complaint-sheet' }, [
           el('p', { text: s.registeredLetter.postmark }),
           el('blockquote', {}, after === undefined ? [s.registeredLetter.complaint] : [
@@ -225,12 +312,23 @@ export class MorningScene implements Scene {
       complaint.addEventListener('toggle', () => {
         if (!complaint.open || !complaint.isConnected) return;
         audio.play('letter_fold', .62);
-        if (epicFlag(this.state, 'readComplaint')) return;
-        this.app.state = markEpic(this.state, 'readComplaint');
+        if (letterOpened(this.state)) return;
+        this.app.state = openLetter(this.state);
         this.app.save();
       });
-      letters.append(complaint);
+      found('door', complaint);
     }
+    // Lying there, each is a pin and its name; what it holds is read once it is picked up (scenes/held-thing.ts).
+    pickUpAll(letters);
+    this.marks = [...letters.querySelectorAll<HTMLDetailsElement>(':scope > details')].flatMap((thing) => {
+      const summary = thing.querySelector<HTMLElement>(':scope > summary');
+      if (!summary) return [];
+      summary.replaceChildren(el('span', { class: 'dawn-tag', text: summary.textContent ?? '' }));
+      return [{ thing, summary, place: DAWN_PLACES[thing.dataset.place as DawnPlace], dx: 0, dy: 0 }];
+    });
+    this.marksLaidStill = null;
+    this.report = card;
+    window.addEventListener('resize', this.layMarksAgain);
     if (letters.childElementCount) this.app.ui.append(letters);
     // Reinforced doors badly hit make figures long enough to fold the labels beside them: set tighter, it all fits.
     const body = card.querySelector<HTMLElement>('.report-body');
@@ -243,6 +341,40 @@ export class MorningScene implements Scene {
     const highlight = state.morningTape?.defense ?? report?.highlight;
     const headline = highlight ? this.headline(highlight) : null;
     if (headline) this.app.ui.append(headline);
+    this.caption = headline;
+  }
+
+  /** The part of the stage the marks may stand on: left of the report, above the night's caption. */
+  private markRoom(): Box {
+    const right = (this.report?.offsetLeft ?? STAGE_W) - MARK_MARGIN;
+    const bottom = (this.caption?.offsetTop ?? STAGE_H) - MARK_MARGIN;
+    return { x: MARK_MARGIN, y: MARK_MARGIN, w: right - MARK_MARGIN, h: bottom - MARK_MARGIN };
+  }
+
+  /**
+   * The marks follow the painting as it is pushed in. They are laid out once, for where it comes to rest, so that
+   * none jumps over another on the way; a window that changes size lays them out again.
+   */
+  private followPainting(frame: Box, still: boolean): void {
+    if (!this.marks.length) return;
+    if (this.marksLaidStill !== still) {
+      const rest = dawnFrame({ w: STAGE_W, h: STAGE_H }, PUSH_FROM + (still ? 0 : PUSH_BY), frame.w / frame.h);
+      const places = this.marks.map(({ place }) => onStage(rest, place));
+      const laid = layMarks(this.marks.map(({ summary, place }, i) => ({
+        at: places[i]!, w: summary.offsetWidth, h: summary.offsetHeight, side: place.side,
+      })), this.markRoom());
+      this.marks.forEach((mark, i) => {
+        mark.dx = laid[i]!.x - places[i]!.x;
+        mark.dy = laid[i]!.y - places[i]!.y;
+        mark.thing.dataset.side = laid[i]!.side;
+      });
+      this.marksLaidStill = still;
+    }
+    for (const mark of this.marks) {
+      const at = onStage(frame, mark.place);
+      const moved = `${(at.x + mark.dx).toFixed(1)}px ${(at.y + mark.dy).toFixed(1)}px`;
+      if (mark.thing.style.translate !== moved) mark.thing.style.translate = moved;
+    }
   }
 
   private headline(highlight: NightHighlight | DefenseTake): HTMLElement | null {
@@ -268,7 +400,11 @@ export class MorningScene implements Scene {
       });
       this.app.ui.append(this.cassette.root);
     }
-    return el('div', { class: 'card morning-headline' }, [el('div', {}, [el('strong', { text: label }), el('div', { text: detail })]), this.cassette?.launch, button]);
+    // One recorder for two tapes: with the film stuck in it the night was not recorded, and the place of the tape says so.
+    const taken = !this.cassette && tapeJammed(this.state) ? el('span', { class: 'tape-launch tape-taken' }, [
+      el('span', { class: 'tape-mini', text: 'VHS' }), el('span', { text: line('Magnétoscope pris', 'VCR taken') }),
+    ]) : null;
+    return el('div', { class: 'card morning-headline' }, [el('div', {}, [el('strong', { text: label }), el('div', { text: detail })]), this.cassette?.launch ?? taken, button]);
   }
 
   private inspect(target: YardInspection, button: HTMLButtonElement): void {
@@ -299,6 +435,10 @@ export class MorningScene implements Scene {
         fallenWhistle: whistleInGrass(this.state),
         packTrail: packTrail(this.state),
         carPresent: true,
+        // The wire is where the night left it; otherwise the tins are on their stake by the wagon.
+        ...(this.state.lastNight?.rattle
+          ? { rattle: { sector: this.state.lastNight.rattle.sector, struckAt: null, height: this.state.lastNight.rattle.height, fate: this.state.lastNight.rattle.fate } }
+          : { tinStake: { struckAt: null } }),
         houseHpRatio: yard.houseHp / HOUSE_MAX_HP,
         barricades: yard.barricades,
         decals: yard.decals,
@@ -372,11 +512,15 @@ export class MorningScene implements Scene {
       : Math.max(0, this.inspectionProgress - dt / INSPECT_OUT);
   }
 
-  exit(): void { this.cassette?.stopSound(); }
+  exit(): void {
+    this.cassette?.stopSound();
+    window.removeEventListener('resize', this.layMarksAgain);
+  }
 
   private painting(ctx: CanvasRenderingContext2D, still: boolean, alpha = 1): void {
-    const plate = { zoom: 1.03 + (still ? 0 : 0.04 * smoothstep(0, 12, this.time)), focusX: 0.1, focusY: 0.5 };
+    const plate = { zoom: PUSH_FROM + (still ? 0 : PUSH_BY * smoothstep(0, PUSH_SECONDS, this.time)), focusX: DAWN_FOCUS.x, focusY: DAWN_FOCUS.y };
     const bounds = drawPlate(ctx, this.picture, { ...plate, alpha });
+    if (alpha === 1) this.followPainting(bounds ?? dawnFrame({ w: STAGE_W, h: STAGE_H }, plate.zoom), still);
     if (bounds) {
       ctx.save(); ctx.globalAlpha = alpha;
       this.garden.draw(ctx, bounds, this.time, still);

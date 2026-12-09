@@ -7,6 +7,8 @@ import { calmMotion } from '../render/lighting';
 import { el } from '../engine/dom';
 import { audio } from '../engine/audio';
 import { line } from '../engine/i18n';
+import { livedScene } from './lived-scene';
+import { lyingThing } from './yard-things';
 import './baker-morning.css';
 
 function painting(src: string) {
@@ -103,8 +105,11 @@ function drawSlip(ctx: CanvasRenderingContext2D, hand: HTMLImageElement, bowl: H
   }
 }
 
-/** The wood and the quarter hour of upkeep have already settled in shedDawn.
- * This is the player's view of that first visit, including on a restored day. */
+/**
+ * The wood and the quarter hour of upkeep have already settled in shedDawn. This is the player's view of that
+ * visit, including on a restored day: something lying in the yard (scenes/yard-things.ts) that is gone to, its
+ * painting the whole screen and what Hugo sees told under it (scenes/lived-scene.ts).
+ */
 export function bakerMorning(freed: boolean) {
   const label = freed ? line('Un fagot au portail', 'A bundle at the gate')
     : line('Apporter l’eau à la remise', 'Take water to the shed');
@@ -114,35 +119,26 @@ export function bakerMorning(freed: boolean) {
   const canvas = el('canvas');
   canvas.width = WIDTH; canvas.height = HEIGHT;
   canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', description);
-  const summary = el('summary', { text: label });
-  const caption = el('p', { text: description });
-  const back = el('button', { class: 'btn', text: line('Revenir à la cour', 'Back to the yard'), onClick: closePortrait });
-  const dialog = el('dialog', { class: 'baker-dialog' }, [el('h2', { text: label }), back]);
-  dialog.setAttribute('aria-label', label);
-  dialog.addEventListener('keydown', event => event.stopPropagation());
-  const detail = el('details', { class: 'epic-object baker-morning' }, [summary, canvas, caption, dialog]);
-  detail.name = 'refuge-curiosity';
-  function closePortrait() {
-    detail.open = false;
-    if (dialog.open) dialog.close();
-    detail.insertBefore(canvas, dialog);
-    detail.insertBefore(caption, dialog);
-    summary.focus({ preventScroll: true });
+  /** Whether he is standing in front of it: the picture only moves while it is looked at. */
+  let looking = false;
+  function open() {
+    if (looking) return;
+    const scene = livedScene({ name: 'baker-scene', title: label, leave: line('Revenir à la cour', 'Back to the yard') });
+    const board = el('div', { class: 'room-board' }, [el('div', { class: 'room-painting' }, [canvas])]);
+    board.style.setProperty('--ratio', String(WIDTH / HEIGHT));
+    scene.frame.style.setProperty('--room-ratio', String(WIDTH / HEIGHT));
+    scene.frame.replaceChildren(el('div', { class: 'room-mat' }, [board]));
+    scene.dialog.addEventListener('close', () => {
+      looking = false;
+      thing.querySelector<HTMLElement>('.yard-mark')?.focus({ preventScroll: true });
+    }, { once: true });
+    scene.narrate(description);
+    looking = true;
+    thing.classList.add('held-read');
+    scene.open(thing.closest<HTMLElement>('#ui') ?? document.body);
+    scene.leave.focus({ preventScroll: true });
   }
-  detail.addEventListener('toggle', () => {
-    if (!detail.open) {
-      if (dialog.open) closePortrait();
-      return;
-    }
-    if (dialog.open || !detail.isConnected || !matchMedia('(max-width:680px) and (orientation:portrait)').matches) return;
-    dialog.insertBefore(canvas, back);
-    dialog.insertBefore(caption, back);
-    dialog.showModal();
-  });
-  dialog.addEventListener('cancel', event => { event.preventDefault(); closePortrait(); });
-  dialog.addEventListener('close', () => {
-    if (!dialog.open && canvas.parentElement === dialog) closePortrait();
-  });
+  const thing = lyingThing(label, open);
   const background = painting(freed ? gateUrl : thresholdUrl);
   const bundle = freed ? bakerKindling() : null;
   const hand = freed ? null : painting(reachUrl);
@@ -152,8 +148,7 @@ export function bakerMorning(freed: boolean) {
   const ctx = canvas.getContext('2d');
   let age = 0, finished = false;
   function update(dt: number) {
-    if (!detail.open || document.hidden || !ctx || finished || !loaded(background)) return;
-    if (canvas.parentElement === dialog && !dialog.open) return;
+    if (!looking || document.hidden || !ctx || finished || !loaded(background)) return;
     if ((bundle && !loaded(bundle)) || (hand && !loaded(hand)) || (bowl && !loaded(bowl))) return;
     const before = age;
     age += dt;
@@ -183,5 +178,5 @@ export function bakerMorning(freed: boolean) {
       finished = age >= 2.25;
     }
   }
-  return { detail, update, label, freed };
+  return { thing, open, update, label, freed };
 }

@@ -190,9 +190,13 @@ const SPOTS: readonly Spot[] = Object.values(LOCATIONS)
  * units; encounters and the boot's limits are left out. The yard is whole every evening, so this is
  * the best case — for both runs alike. With `hunt`, the player goes for the shells: each spot that
  * holds some is searched first thing on the first day it is open, its drive shared like any other.
+ * A day number instead of `true` starts that hunt on that day only: the map no longer shows where the
+ * shells are before their trail is read (core/shell-trail.ts), and the trail starts with the hulls of the
+ * first night the gun fired, so a player who follows it goes for them from the morning after.
  * `shells` is what was found by that evening, on purpose or along the way.
  */
-export function yardBy(base: GameState, days: readonly number[], night: number, hunt = false): { state: GameState; steps: number; units: number; shells: number } {
+export function yardBy(base: GameState, days: readonly number[], night: number, hunt: boolean | number = false): { state: GameState; steps: number; units: number; shells: number } {
+  const huntFrom = hunt === true ? 1 : hunt === false ? Infinity : hunt;
   let s: GameState = { ...base, inventory: { ...RICH }, hoursLeft: 999 };
   const left = [...SPOTS];
   let stock = 0;
@@ -201,7 +205,7 @@ export function yardBy(base: GameState, days: readonly number[], night: number, 
   let shells = 0;
   for (let day = 1; day <= night; day++) {
     let hours = ((days[day - 1] ?? DAY_HOURS) - (day > 1 ? UPKEEP_HOURS : 0)) * USEFUL_SHARE;
-    for (let i = left.length - 1; hunt && i >= 0; i--) {
+    for (let i = left.length - 1; day >= huntFrom && i >= 0; i--) {
       const spot = left[i] as Spot;
       if (spot.shells === 0 || spot.from > day || spot.hours > hours) continue;
       left.splice(i, 1);

@@ -14,6 +14,8 @@ export function bakerKindling() {
 
 // Inside the gate, against the mailbox post, in both yard orientations.
 const gx = MAILBOX.x - .35, gy = MAILBOX.y + .78;
+/** Where the bundle lies, for whatever is laid over it in the yard. */
+export const KINDLING_AT = { x: gx, y: gy } as const;
 
 export function hitsKindling(view: View, x: number, y: number, visible?: (depth: number) => boolean) {
   const p = project(view, gx, gy);

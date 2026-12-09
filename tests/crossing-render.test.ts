@@ -25,11 +25,12 @@ beforeEach(() => {
 type Event =
   | { kind: 'draw'; key: string; args: number[]; x: number; y: number }
   | { kind: 'ellipse'; x: number; y: number; radius: number }
-  | { kind: 'translate'; x: number; y: number };
+  | { kind: 'translate'; x: number; y: number }
+  | { kind: 'flip'; x: number };
 
-/** Renders the scene at `time` and returns what reached the canvas, in order. */
-function frameAt(time: number): Event[] {
-  const scene = new CrossingScene({ state: null } as App, 'garage');
+/** Renders the scene at `time` and returns what reached the canvas, in order. With `hoursLeft`, at that hour of the day. */
+function frameAt(time: number, hoursLeft?: number): Event[] {
+  const scene = new CrossingScene({ state: hoursLeft === undefined ? null : { hoursLeft } } as App, 'garage');
   scene.update(time);
   return paint(scene);
 }
@@ -39,7 +40,8 @@ function paint(scene: CrossingScene): Event[] {
   let x = 0, y = 0;
   const ctx = {
     save() {}, restore() {}, beginPath() {}, closePath() {}, clip() {}, fill() {}, stroke() {},
-    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, scale() {}, fillRect() {},
+    moveTo() {}, lineTo() {}, quadraticCurveTo() {}, fillRect() {},
+    scale(sx: number) { if (sx < 0) events.push({ kind: 'flip', x }); },
     createRadialGradient: () => ({ addColorStop() {} }),
     ellipse(ex: number, ey: number, radius: number) { events.push({ kind: 'ellipse', x: ex, y: ey, radius }); },
     translate(tx: number, ty: number) { x = tx; y = ty; events.push({ kind: 'translate', x, y }); },
@@ -203,6 +205,35 @@ it('keeps the crossing stag’s antlers at one scale on the flipbook when the ga
   expect(Math.max(...antlerSpans) / Math.min(...antlerSpans)).toBeLessThan(1.08);
   expect(hoofHeights[0]! - hoofHeights[1]!).toBeGreaterThan(16);
   expect(new Set(shadows).size).toBe(1);
+});
+
+it('runs the same gallop the other way at dusk, on the same road', () => {
+  type Draw = Extract<Event, { kind: 'draw' }>;
+  const bodies = (events: Event[]) => events.filter((e): e is Draw => e.kind === 'draw');
+  const leadShadow = (events: Event[]) => events.find((e): e is Extract<Event, { kind: 'ellipse' }> => e.kind === 'ellipse')!;
+  let frames = 0;
+  for (let time = 1.7; time < 3.6; time += .05) {
+    const dawn = frameAt(time, 12), dusk = frameAt(time, 3);
+    // No hour at all (a scene built without a game) is the morning's picture.
+    expect(dawn).toEqual(frameAt(time));
+    expect(bodies(dusk)).toHaveLength(bodies(dawn).length);
+    for (const [i, body] of bodies(dawn).entries()) {
+      const mirrored = bodies(dusk)[i]!;
+      // The same cel at the same size, as far from the right edge of the road as it was from the left.
+      expect(mirrored.args).toEqual(body.args);
+      expect(mirrored.x).toBeCloseTo(1300 - body.x, 6);
+      frames++;
+    }
+    // Every deer is painted facing left, and only at dusk.
+    expect(dusk.filter(e => e.kind === 'flip').map(e => e.x)).toEqual(bodies(dusk).map(e => e.x));
+    expect(dawn.some(e => e.kind === 'flip')).toBe(false);
+    // The road is not mirrored: it still climbs to the right, and the lead stag's shadow lies on it either way.
+    for (const shadow of [leadShadow(dawn), leadShadow(dusk)]) expect(shadow.y).toBeCloseTo(492 - (shadow.x - 45) / 1210 * 32, 6);
+    // The dust of a landing stays behind the stag: to its right when it runs left.
+    const dust = (events: Event[]) => events.filter((e): e is Extract<Event, { kind: 'translate' }> => e.kind === 'translate').map(e => e.x).filter(x => !bodies(events).some(b => b.x === x));
+    expect(dust(dusk).map(x => 1300 - x)).toEqual(dust(dawn).map(x => expect.closeTo(x, 6)));
+  }
+  expect(frames).toBeGreaterThan(40);
 });
 
 it('holds the herd in one still picture for reduced motion', () => {

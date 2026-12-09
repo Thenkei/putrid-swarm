@@ -16,3 +16,12 @@ export async function launch() {
   if (!start) throw new Error(`PS_BROWSER must be one of ${Object.keys(ENGINES).join(', ')}; got "${BROWSER}"`);
   return start();
 }
+
+/**
+ * Make a gesture of a lived scene (src/scenes/lived-scene.ts): the line of a gesture is pressed once for each of its
+ * moves, and only the last press does it.
+ */
+export async function make(button) {
+  const moves = Number(await button.getAttribute('data-steps') ?? 1);
+  for (let i = 0; i < moves; i++) await button.click();
+}

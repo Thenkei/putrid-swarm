@@ -23,11 +23,13 @@ import {
   PLACES,
   SHED,
   canAsk,
+  carriesWifeNote,
   doing,
   isShedFate,
   press,
   promptsOf,
   resultOf,
+  silenceCeilingOf,
   startShed,
   tick,
   zoneOf,
@@ -299,11 +301,21 @@ const LAP = 0.36;
 
 const lungeExtension = (seconds: number): number => Math.pow(clamp01(seconds / SHED.lungeSeconds), 1.6);
 
+/** From reaching the post to the line that says who this man is. */
+const GREETING_DELAY = 0.5;
+/** The most of Hugo's message the baker waits out before answering it; a longer rest is cut, as any line is when he comes to. */
+const ERRAND_TAIL = 1.5;
+
 type Phase = 'intro' | 'play' | 'outro' | 'card';
 
 export class ShedScene implements Scene {
-  private shed: Shed = startShed();
+  private shed: Shed;
   private askedAfterWife = false;
+  /** Her message, owed by whoever read her note and sat down before the baker had named her: said once Hugo has room to speak. */
+  private errandOwed = false;
+  /** Not before the line that says who this man is has been said and read, sound on or off. */
+  private errandFrom = 0;
+  private errandEndsAt = 0;
   private phase: Phase = 'intro';
   private opening!: ReturnType<typeof chapterLook>;
   private time = 0;
@@ -399,6 +411,8 @@ export class ShedScene implements Scene {
 
   constructor(private readonly app: App) {
     this.oneArm = app.state ? !hasLeftArm(app.state) : false;
+    // Whoever read the note left in the mailbox walks in carrying her message.
+    this.shed = startShed(app.state ? carriesWifeNote(app.state) : false);
   }
 
   private get state(): GameState {
@@ -461,10 +475,12 @@ export class ShedScene implements Scene {
     return say(id, { interrupt });
   }
 
-  /** A line said once in the scene, the first time it applies. */
-  private once(id: VoiceId, interrupt = false): void {
-    if (this.said.has(id)) return;
-    if (this.line(id, interrupt) > 0 || interrupt) this.said.add(id);
+  /** A line said once in the scene, the first time it applies. Returns how long it lasts, 0 when it was not said. */
+  private once(id: VoiceId, interrupt = false): number {
+    if (this.said.has(id)) return 0;
+    const seconds = this.line(id, interrupt);
+    if (seconds > 0 || interrupt) this.said.add(id);
+    return seconds;
   }
 
   private held(): Held {
@@ -493,7 +509,8 @@ export class ShedScene implements Scene {
       case 'arrived':
         if (cue.place === 'post' && !this.greeted) {
           this.greeted = true;
-          this.after(0.5, () => this.once('vo_shed_see'));
+          this.errandFrom = this.time + GREETING_DELAY + 0.1;
+          this.after(GREETING_DELAY, () => { this.errandFrom = this.time + this.once('vo_shed_see'); });
         }
         if (cue.place === 'shelf' && !this.sawTarp) {
           this.sawTarp = true;
@@ -546,14 +563,18 @@ export class ShedScene implements Scene {
           if (this.shed.named || this.shed.presence < SHED.lucid) this.once('vo_baker_kneaded', true);
         });
         break;
-      case 'flash':
-        hush();
+      case 'flash': {
+        // Her message nearly out of Hugo's mouth: the baker answers it instead of talking over it.
+        const left = this.errandEndsAt - this.time;
+        const answers = left > 0 && left <= ERRAND_TAIL ? left : 0;
+        if (answers === 0) hush();
         this.white = 0.25;
-        this.after(0.25, () => this.line(cue.hurt ? 'vo_baker_flash_hurt' : 'vo_baker_flash', true));
+        this.after(answers + 0.25, () => this.line(cue.hurt ? 'vo_baker_flash_hurt' : 'vo_baker_flash', true));
         // Unhurt, he asks whether she closed the bakery: the notebook may set it beside the night of the stove.
         if (!cue.hurt) this.askedAfterWife = true;
         this.nextIdle = this.time + 9;
         break;
+      }
       case 'asked': {
         hush();
         const id = cue.question === 'first' ? FIRST[this.shed.fragments] ?? 'vo_baker_first_3' : ANSWER[cue.question];
@@ -853,7 +874,8 @@ export class ShedScene implements Scene {
         this.once('vo_shed_shock', true);
       }
       if (doingNow === 'silence') {
-        if (o.named && !audio.speaking) say(pickLine('shedName'));
+        if (o.briefed && !o.named) this.errandOwed = true;
+        else if (o.named && !audio.speaking) say(pickLine('shedName'));
         else this.once('vo_shed_sit');
       }
       if (doingNow === 'drinking') {
@@ -861,6 +883,14 @@ export class ShedScene implements Scene {
         this.once('vo_shed_water');
       }
       this.lastDoing = doingNow;
+    }
+    // Her message waits for the line that says who this man is, and for whatever Hugo is still saying.
+    if (this.errandOwed) {
+      if (doingNow !== 'silence' || o.named) this.errandOwed = false;
+      else if (this.time >= this.errandFrom && !audio.speaking) {
+        this.errandOwed = false;
+        this.errandEndsAt = this.time + say(pickLine('shedName'));
+      }
     }
     if (doingNow === 'current') {
       if (this.time >= this.nextCry) {
@@ -1233,7 +1263,7 @@ export class ShedScene implements Scene {
     for (const prompt of prompts) {
       const node = this.promptEls.get(prompt.id);
       if (!node) continue;
-      node.style.setProperty('--p', String(clamp01(prompt.progress ?? (prompt.id === 'silence' ? o.presence / (o.named ? SHED.silenceNamedCeiling : SHED.silenceCeiling) : 0))));
+      node.style.setProperty('--p', String(clamp01(prompt.progress ?? (prompt.id === 'silence' ? o.presence / silenceCeilingOf(o) : 0))));
       const spec = SPEC[prompt.id];
       node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
     }
@@ -1271,7 +1301,9 @@ export class ShedScene implements Scene {
         ? fmt(s.shed.prompt.go, { place: prompt.to ? s.shed.place[prompt.to] : '' })
         : prompt.id === 'silence' && o.named
           ? s.shed.prompt.silenceNamed
-          : s.shed.prompt[prompt.id];
+          : prompt.id === 'silence' && o.briefed
+            ? s.shed.prompt.errand
+            : s.shed.prompt[prompt.id];
     const keys = spec.keys.map((key) => el('kbd', { class: `key-${key}`, text: key in s.orchard.key ? s.orchard.key[key as keyof typeof s.orchard.key] : key }));
     const node = el(
       'button',

@@ -7,15 +7,16 @@ import { notebookButton } from './field-notebook';
 import dismantleIcon from '../assets/yard-dismantle.png';
 import reinforceIcon from '../assets/yard-reinforce.png';
 import repairIcon from '../assets/yard-repair.png';
-import { epicObject } from './epic-day';
+import { refugeThings } from './epic-day';
 import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { hitsMopedWreck } from '../render/moped-wreck';
-import { hitsKindling } from '../render/baker-kindling';
+import { hitsKindling, KINDLING_AT } from '../render/baker-kindling';
 import { bakerMorning } from './baker-morning';
 import { pinnedInvoice } from '../core/mechanic-invoice';
-import { hitsInvoice } from '../render/pinned-invoice';
+import { hitsInvoice, invoiceNail } from '../render/pinned-invoice';
 import { invoiceDetail } from './mechanic-invoice';
-import { blowChiefWhistle, hedgeAnswers, whistleInGrass } from '../core/chief-whistle';
+import { blowChiefWhistle, chiefFall, hedgeAnswers, whistleInGrass } from '../core/chief-whistle';
+import { hoovesTonight } from '../core/crossing';
 import { hitsWhistle } from '../render/fallen-whistle';
 import { prepareWhistlePaintings, WhistleDawn } from './chief-whistle';
 import { chiefReport } from '../core/chief-report';
@@ -24,12 +25,15 @@ import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR, facingsOf, isTrap, turn
 import { onDriveway, WAGON_CONTACT } from '../core/driveway';
 import { BOSS } from '../core/data/enemies';
 import { DAY_HOURS } from '../core/data/locations';
-import { ORCHARD, hasLeftArm, outageFor } from '../core/orchard';
+import { ORCHARD, failingCamera, failingCameraKnown, hasLeftArm, noteFailingCamera } from '../core/orchard';
+import { hasDetector } from '../core/dead-channel';
 import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
 import { allyFor, guestOf, lookoutFor } from '../core/radio';
-import { canRigRattle, rattleForNight, RATTLE_COST, RATTLE_HOURS, rigRattle } from '../core/rattle';
-import { LAST_NIGHT, planForNight, SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
-import { canPlanSiren, scheduleSiren, SIREN_COST, sirenForNight } from '../core/siren';
+import { pokeTins, RATTLE, tinsBack, tinsCall, tinsOnStake, wireForNight, wireOffered } from '../core/rattle';
+import { hitsTinStake, rattlePoint, tinStakeRect } from '../render/rattle';
+import { LAST_NIGHT, planForNight, sirenPackFor, type SirenSector } from '../core/data/waves';
+import { sirenForNight } from '../core/siren';
+import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, startNight } from '../core/game';
@@ -71,9 +75,18 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, decimalLabel, durationLabel, fmt, getLang, line } from '../engine/i18n';
 import { say, sayAny, sayOnce } from '../engine/voice';
-import { applyDaylight, cameraView, dayDeviceVisual, doorSill, drawWorld, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
+import { applyDaylight, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
 import { WELL_CLINK_AT } from '../render/well-water';
 import { mailboxPaper } from '../render/mailbox-paper';
+import { mailboxPapers, slipDried, type MailboxPaper } from '../core/mailbox';
+import { canSignSlip, SIGN_SLIP_HOURS, signSlip, slipBackRead, slipSigned, turnSlip } from '../core/registered-letter';
+import { carriesWifeNote } from '../core/shed';
+import { discover, noteWhenOpened } from './scene-evidence';
+import { pickUp } from './held-thing';
+import { openWireScene, type WireYard } from './wire-scene';
+import { atDoor, atHedge, layThings, lyingPaper, lyingThing, onGround, type Lying } from './yard-things';
+import { breadBagNote, fitPaper, quoted, slipPaper } from './hand-paper';
+import { houseRoomNear, layHouseRooms } from './house-room';
 import { deviceArt } from '../render/defenses';
 import { yardRouteChange, type YardRouteChange } from '../render/yard-route-change';
 import { DISMANTLE_SECONDS, workDone, WORK_CONTACT, WORK_SECONDS, type DeviceWork, type DoorWork, type RepairWork } from '../render/yard-work';
@@ -142,6 +155,15 @@ type Mode = { readonly kind: 'idle' } | { readonly kind: 'build'; readonly type:
 const RECT = { x: 292, y: 56, w: 976, h: 652 } as const;
 /** Corner radius of the yard's frame; `.yard-frame` in the stylesheet has the same. */
 const FRAME_RADIUS = 8;
+/**
+ * The part of the yard's window where something lying in it can be pressed, relative to the window: clear of the
+ * view's buttons, the doors and the Tonight card on the right, and of the note at the bottom left.
+ */
+/** Half a thing lying in the yard, and how far from it its light begins to answer the pointer, in pixels of the stage. */
+const THING_HALF = 17, THING_REACH = 110;
+/** Whether what points can come near without pressing: a mouse can, a finger cannot. */
+const HOVERS = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(hover: hover)') : null;
+const YARD_CLEAR = { left: 16, top: 8, right: 694, bottom: 580 } as const;
 const MIN_ZOOM = 0.62;
 const MAX_ZOOM = 1.5;
 
@@ -260,14 +282,40 @@ export class DayScene implements Scene {
   private root!: HTMLElement;
   private info!: HTMLElement;
   private buildWheel: HTMLElement | null = null;
-  private deliverySlip: HTMLElement | null = null;
+  private deliverySlip: HTMLDialogElement | null = null;
+  /** Which face of the slip lies up while it is open, and what is written with its back: the gesture just made, Hugo's thought at a first reading. */
+  private slipFace: { side: 'front' | 'back'; signed: boolean; thought: boolean } = { side: 'front', signed: false, thought: false };
+  /** The baker's wife's note, lying at the mailbox for as long as it waits in it (day 4, unread at dawn). */
+  private wifeNote: HTMLDetailsElement | null = null;
   private mailboxButton: HTMLButtonElement | null = null;
   private houseRooms: HTMLButtonElement[] = [];
+  /** The room of the house the pointer is on, by the painting of the house itself. */
+  private hoverHouse: HTMLButtonElement | null = null;
+  /** The room whose button on the roof has the pointer or the focus. */
+  private overRoom: HTMLButtonElement | null = null;
+  /** What lies in the yard and has the pointer or the focus: its name, what is said of it, how it is taken. */
+  /** The painted things of the yard that answer the pointer this frame (render/world.ts `thingGlow`). */
+  private thingGlow: Readonly<Record<string, number>> = {};
+  private overThing: { readonly node: HTMLElement; readonly name: string; readonly said: string; readonly how: string } | null = null;
   private closeGuide: (() => void) | null = null;
   private bakerVisit: ReturnType<typeof bakerMorning> | null = null;
   private invoice: ReturnType<typeof invoiceDetail> | null = null;
   private whistle: WhistleDawn | null = null;
   private sealReport: ReturnType<typeof chiefReportDetail> | null = null;
+  /** What lies in the yard, each at its place (scenes/yard-things.ts): laid out again at every frame, as the view moves. */
+  private things: Lying[] = [];
+  private thingsLayer: HTMLElement | null = null;
+  /** The failing camera's screen on the Tonight card, while there is one. */
+  private cameraScreen: HTMLDetailsElement | null = null;
+  /** What has been looked at since this morning: its pin stays hollow when the yard is drawn again. */
+  private readonly lookedAt = new Set<string>();
+  /** The yard has changed under a sheet held up to the screen: it is drawn again once the sheet is put back. */
+  private redrawWaits = false;
+  /** The tins by the wagon (core/rattle.ts): the control laid over them, when a hand last set them going, when they next stir by themselves. */
+  private tinsButton: HTMLButtonElement | null = null;
+  private hoverTins = false;
+  private tinsStruckAt: number | null = null;
+  private nextTinsCall: number = RATTLE.callEvery / 4;
   private cancelNight: (() => void) | null = null;
   private refundTag!: HTMLElement;
   private readonly buildIcons = new Map<DeviceTypeId, HTMLImageElement>();
@@ -298,8 +346,20 @@ export class DayScene implements Scene {
     prepareWorld({ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view);
     this.root = el('div');
     this.app.ui.append(this.root);
+    // A sheet held up to the screen was put back (scenes/held-thing.ts): the yard catches up with what changed under
+    // it, and her note, once read, is out of the box. `close` does not bubble: it is caught on its way down.
+    this.root.addEventListener('close', event => {
+      const key = (event.target as HTMLElement).closest<HTMLElement>('[data-lying]')?.dataset.lying;
+      if (!key || !(this.redrawWaits || key === 'wifeNote')) return;
+      queueMicrotask(() => {
+        this.refresh();
+        (this.markOf(key) ?? this.mailboxButton ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
+      });
+    }, true);
     this.refresh();
     void audio.prepareSample('vo_car_placement');
+    // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
+    if (tinsCall(this.state)) void audio.prepareSample('vo_rattle_idea');
     if (whistleInGrass(this.state)) {
       prepareWhistlePaintings();
       void audio.prepareSample('chief_dawn_whistle');
@@ -330,7 +390,7 @@ export class DayScene implements Scene {
       this.whistle = null;
       this.root.inert = false;
       this.refresh();
-      (this.root.querySelector<HTMLButtonElement>('.whistle-find') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
+      (this.markOf('whistle') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
     }, hedgeAnswers(this.state));
     this.app.ui.append(this.whistle.root);
     this.whistle.focus();
@@ -350,7 +410,20 @@ export class DayScene implements Scene {
     }
   }
 
+  /** What is pressed to pick up, or go to, the thing lying in the yard under that name. */
+  private markOf(key: string): HTMLElement | null {
+    return this.root.querySelector<HTMLElement>(`[data-lying="${key}"] .yard-mark, [data-lying="${key}"] > summary`);
+  }
+
   private refresh(): void {
+    // A sheet held up to the screen is not taken out of Hugo's hands: the yard is drawn again once it is put back.
+    if (this.root.querySelector('.held-sheet[open]')) {
+      this.redrawWaits = true;
+      return;
+    }
+    this.redrawWaits = false;
+    // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
+    soundNoonTest(this.app);
     const s = S();
     const state = this.state;
     const yard = state.yard;
@@ -515,9 +588,12 @@ export class DayScene implements Scene {
     const doors = el('div', { class: 'panel door-chips' }, [...doorRows, houseRow]);
 
     const boss = bossOfNight(state.day);
+    // Whoever watched the herd go by can tell its hooves among the evening's tracks: none yet, or the doors the jumpers come to.
+    const hooves = hoovesTonight(state);
     const tonight = el('div', { class: 'panel tonight' }, [
       el('b', { text: `${s.day.tonight} · ${fmt(s.night.night, { n: state.day })}` }),
       el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.map((sector) => s.sector[sector]).join(', ') }) }),
+      hooves ? el('div', { class: 'tonight-hooves', text: hooves.length ? fmt(s.day.tonightHooves, { sectors: hooves.map((sector) => s.sector[sector]).join(', ') }) : s.day.tonightNoHooves }) : null,
       el('div', { class: 'muted', text: boss ? fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) : s.day.tonightUnknown }),
       this.rattlePanel(),
       this.sirenPanel(),
@@ -542,45 +618,71 @@ export class DayScene implements Scene {
     const frame = el('div', { class: 'yard-frame', style: { left: `${RECT.x}px`, top: `${RECT.y}px`, width: `${RECT.w}px`, height: `${RECT.h}px` } });
     this.refundTag = el('div', { class: 'yard-refund' });
     frame.append(this.refundTag);
-    // The clock runs from 07:00 to 19:00. The slip turns up after noon.
-    if (state.day === BOSS.mail.deliveryNight - 1 && state.hoursLeft <= 7) {
+    // The mailbox holds a list (core/mailbox.ts): on day 4, her note from dawn and the slip from noon.
+    // Each paper has its own place on screen and leaves by its own rule, so one arriving never takes the other's.
+    const post = mailboxPapers(state);
+    if (post.includes('slip')) {
       if (!this.deliverySlip) {
-        this.deliverySlip = el('section', { class: 'delivery-slip postal-paper' }, [
-          el('strong', { text: s.registeredLetter.slip }),
-          el('p', { text: s.registeredLetter.notice }),
-          el('button', { class: 'btn', text: s.registeredLetter.putAway, onClick: () => {
-            if (this.deliverySlip) this.deliverySlip.hidden = true;
-            this.positionMailboxButton();
-            this.mailboxButton?.focus({ preventScroll: true });
-          } }),
-        ]);
-        this.deliverySlip.hidden = true;
+        // The slip is held in the hand (scenes/hand-paper.ts): the paper itself over the yard, its story at the foot.
+        const slip = this.deliverySlip = el('dialog', { class: 'delivery-slip paper-scene' });
+        slip.hidden = true;
+        slip.setAttribute('aria-label', s.registeredLetter.slip);
+        this.slipFace = { side: 'front', signed: false, thought: false };
+        // Put back by its way out, by Escape or by a press beside it: the box shows it again.
+        slip.addEventListener('close', () => this.putSlipAway());
+        slip.addEventListener('click', event => { if (!(event.target as Element).closest('.hand-paper, button')) this.putSlipAway(); });
+        slip.addEventListener('keydown', event => event.stopPropagation());
       }
+      this.fillSlip();
       panel.append(this.deliverySlip);
+      // The desk is built again under an open slip (signing it spends daylight): it is held up again over the new one.
+      if (!this.deliverySlip.hidden) queueMicrotask(() => this.holdSlip());
+    } else this.deliverySlip = null;
+    // Reading her note takes it out of the box; it is in the notebook from then on.
+    if (post.includes('breadNote')) {
+      // Her note is the bag she wrote it on (scenes/hand-paper.ts), held as a paper.
+      this.wifeNote ??= lyingPaper(noteWhenOpened(this.app, el('details', { class: 'wife-note', data: { held: 'paper' } }, [
+        el('summary', { text: s.bakery.mailbox }), ...breadBagNote(s.bakery.note),
+      ]), 'wifeNote'));
+    } else this.wifeNote = null;
+    if (this.deliverySlip || this.wifeNote) {
       this.mailboxButton = el('button', {
-        class: 'mailbox-read', title: s.registeredLetter.readSlip, onClick: () => this.readDeliverySlip(),
+        class: 'mailbox-read', title: s.registeredLetter.readSlip, onClick: () => this.openMailbox(),
       });
       this.mailboxButton.setAttribute('aria-label', s.registeredLetter.readSlip);
       frame.append(this.mailboxButton);
       this.positionMailboxButton();
-    } else {
-      this.deliverySlip = null;
-      this.mailboxButton = null;
-    }
+    } else this.mailboxButton = null;
+    // The tins on their stake by the wagon: the pointer finds them in the picture, the keyboard on this control,
+    // until the idea has come: from then on they are one of the things of the yard, under their name.
+    const wire = wireForNight(state);
+    if (tinsOnStake(state) && !wireOffered(state)) {
+      this.tinsButton = el('button', { class: 'tins-poke', title: s.rattle.title, onClick: () => this.pokeTins() });
+      this.tinsButton.setAttribute('aria-label', s.rattle.title);
+      frame.append(this.tinsButton);
+      this.positionTinsButton();
+    } else this.tinsButton = null;
 
-    let curiosity = epicObject(this.app, () => this.refresh(), (sector, previous) => {
+    const refuge = refugeThings(this.app, () => this.refresh(), (sector, previous) => {
       this.mopedAimAt = this.time;
       this.previousMopedAim = previous;
       this.zoom = Math.max(.94, this.zoom);
       this.showDoor(sector);
+      // Turned, it is still in hand: the next lane is one press away.
+      const moped = previous ? this.root.querySelector<HTMLDetailsElement>('[data-lying="moped"]') : null;
+      if (moped) {
+        moped.open = true;
+        moped.querySelector<HTMLButtonElement>('.btn')?.focus({ preventScroll: true });
+      }
     });
+    const things: Lying[] = [];
     // Every morning after the shed, not only the first: the picture is what says he is still there.
     const visit = shedVisit(state);
     if (visit) this.bakerVisit ??= bakerMorning(visit === 'bundle');
     else this.bakerVisit = null;
+    // His bundle lies at the gate; the bowl is for the shed, out by the barn's hedge.
     if (this.bakerVisit) {
-      curiosity ??= el('div', { class: 'refuge-curiosities' });
-      curiosity.prepend(this.bakerVisit.detail);
+      things.push({ key: 'baker', node: this.bakerVisit.thing, at: this.bakerVisit.freed ? onGround(KINDLING_AT.x, KINDLING_AT.y, 12) : atHedge(SHED.doorSign.sector, 1.6, -1.6) });
     }
     const invoice = pinnedInvoice(state);
     if (invoice) {
@@ -588,15 +690,16 @@ export class DayScene implements Scene {
         this.zoom = Math.max(1.08, this.zoom);
         this.showDoor(invoice.sector, false);
       });
-      curiosity ??= el('div', { class: 'refuge-curiosities' });
-      curiosity.prepend(this.invoice.detail);
-    }
+      lyingPaper(this.invoice.detail);
+      const breached = state.yard.barricades[invoice.sector].hp <= 0;
+      // Nailed to its door; seen from the other side of the house, it is behind the roof.
+      things.push({ key: 'invoice', node: this.invoice.detail, at: view => VISIBLE_DOORS[view.rot].includes(invoice.sector) ? invoiceNail(view, invoice.sector, breached) : atDoor(invoice.sector)(view) });
+    } else this.invoice = null;
     const whistle = whistleInGrass(state);
     if (whistle) {
       const sector = sectorOf(Math.floor(whistle.x), Math.floor(whistle.y));
       const label = line('Sifflet dans l’herbe', 'Whistle on the ground') + ' · ' + s.sector[sector];
-      curiosity ??= el('div', { class: 'refuge-curiosities' });
-      curiosity.prepend(el('button', { class: 'whistle-find', text: label, onClick: () => this.openWhistle() }));
+      things.push({ key: 'whistle', node: lyingThing(label, () => this.openWhistle()), at: onGround(whistle.x, whistle.y, 6) });
     }
     // The Chief's report lies where he fell, beside the whistle, or at the gate: read through the day after his night.
     const report = chiefReport(state);
@@ -605,91 +708,295 @@ export class DayScene implements Scene {
         this.zoom = Math.max(1.08, this.zoom);
         this.showDoor(report.sector, false);
       });
-      curiosity ??= el('div', { class: 'refuge-curiosities' });
-      curiosity.append(this.sealReport.detail);
+      lyingPaper(this.sealReport.detail);
+      const fell = chiefFall(state.lastNight);
+      things.push({ key: 'report', node: this.sealReport.detail, at: fell ? onGround(fell.x + .9, fell.y + .5, 6) : atHedge(report.sector, 2.4) });
     } else this.sealReport = null;
-    // A room of the house is entered by its plaque on the house itself, not from the list of curiosities.
-    this.houseRooms = Array.from(curiosity?.querySelectorAll<HTMLButtonElement>('.house-room') ?? []);
-    frame.append(...this.houseRooms);
-    if (curiosity?.childElementCount) frame.append(curiosity);
-    this.positionHouseRooms();
+    if (this.wifeNote) {
+      things.push({ key: 'wifeNote', node: this.wifeNote, at: view => {
+        const paper = mailboxPaper(view);
+        return { x: paper.x + paper.width / 2, y: paper.y + paper.height / 2 };
+      } });
+    }
+    // The wire is pressed where it is strung; before that, once the idea has come, the tins on their stake.
+    if (wire) {
+      const at = rattlePoint(wire.sector);
+      things.push({ key: 'wire', node: lyingThing(fmt(s.rattle.armed, { sector: s.sector[wire.sector] }), () => this.openWire()), at: onGround(at.x, at.y, 14) });
+    } else if (wireOffered(state)) {
+      things.push({ key: 'tins', node: lyingThing(s.rattle.title, () => this.pokeTins()), at: view => {
+        const stake = tinStakeRect(view);
+        return { x: stake.x + stake.width / 2, y: stake.y + stake.height / 2 };
+      } });
+    }
+    things.push(...refuge.things);
+    // What was looked at this morning keeps its hollow pin when the yard is drawn again.
+    for (const { key, node } of things) {
+      node.dataset.lying = key;
+      if (this.lookedAt.has(key)) node.classList.add('held-read');
+      if (node.dataset.watched) continue;
+      node.dataset.watched = 'true';
+      const looked = (): void => { this.lookedAt.add(key); };
+      node.addEventListener('click', looked);
+      node.addEventListener('toggle', looked);
+      // Nothing is written on the picture: pointed at or under the focus, the thing is named on the yard's bottom line.
+      const mark = node.querySelector<HTMLElement>('.yard-mark');
+      const over = (on: boolean) => () => {
+        if (on) {
+          const tag = mark?.querySelector('.yard-tag');
+          const said = tag?.querySelector('small:not([hidden])')?.textContent ?? '';
+          const name = (tag?.querySelector('strong')?.textContent ?? tag?.textContent ?? '').trim();
+          this.overThing = { node, name: said && name.endsWith(said) ? name.slice(0, -said.length).trim() : name, said,
+            how: node instanceof HTMLDetailsElement && !node.classList.contains('yard-handle') ? line('Cliquer pour lire', 'Click to read') : line('Cliquer pour examiner', 'Click to examine') };
+        } else if (this.overThing?.node === node) this.overThing = null;
+        this.updateInfo();
+      };
+      mark?.addEventListener('pointerenter', over(true));
+      mark?.addEventListener('focus', over(true));
+      mark?.addEventListener('pointerleave', over(false));
+      mark?.addEventListener('blur', over(false));
+    }
+    this.things = things;
+    this.overThing = null;
+    const lying = this.thingsLayer = el('div', { class: 'yard-things' }, things.map(thing => thing.node));
+    // On a phone held upright the desk is too small for a finger: the camera's screen has a second mark, among the
+    // things set out under the desk, that picks up the same screen.
+    const screen = this.cameraScreen;
+    if (screen) {
+      const twin = lyingThing(screen.querySelector('summary')?.textContent ?? '', () => { screen.open = true; });
+      twin.classList.add('yard-thing-desk');
+      twin.classList.toggle('held-read', failingCameraKnown(state));
+      lying.prepend(twin);
+    }
+    // A room of the house is entered by pressing the house itself (scenes/house-room.ts): its pane is lit on the
+    // painting and its button stands on the roof for the keyboard. On a phone held upright, where nothing of the
+    // yard can be pressed, the buttons are set out with what lies there in the row under the desk.
+    this.houseRooms = refuge.rooms;
+    this.hoverHouse = this.overRoom = null;
+    for (const room of this.houseRooms) {
+      const over = (on: boolean) => () => {
+        if (on) this.overRoom = room;
+        else if (this.overRoom === room) this.overRoom = null;
+        this.updateInfo();
+      };
+      room.addEventListener('pointerenter', over(true));
+      room.addEventListener('focus', over(true));
+      room.addEventListener('pointerleave', over(false));
+      room.addEventListener('blur', over(false));
+    }
+    lying.prepend(...this.houseRooms);
     const side = el('div', { class: 'day-side' }, [doors, notebookButton(this.app, undefined, undefined, 'shelf')]);
     this.closeBuildWheel();
-    this.root.replaceChildren(frame, topbar, panel, viewTools, side, actions, this.info);
+    this.root.replaceChildren(frame, lying, topbar, panel, viewTools, side, actions, this.info);
+    this.positionHouseRooms();
+    this.layThings();
     this.panelDoor = SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null;
     this.updateHover(this.app.pointer, true);
   }
 
+  /**
+   * The camera that will go dark tonight, as the day shows it: its screen, among the lines of the Tonight card. Picked
+   * up (scenes/held-thing.ts) it says what happened before dawn, what Hugo sees on that screen, and where the village
+   * takes such a thing (or, with the Chief's detector already on the desk, what it is for). Picking it up is Hugo
+   * looking at the screen: the day keeps it (core/orchard.ts noteFailingCamera) and the notebook writes it down.
+   * Nothing here offers the tins: that idea is his, by the wagon (core/rattle.ts pokeTins).
+   */
   private rattlePanel(): HTMLElement | null {
     const s = S();
-    const armed = rattleForNight(this.state);
-    if (armed) {
-      return el('button', {
-        class: 'door-location rattle-rigged',
-        text: fmt(s.rattle.armed, { sector: s.sector[armed] }),
-        onClick: () => this.showDoor(armed),
-      });
-    }
-    const outage = outageFor(this.state);
-    if (!outage) return null;
-    const icon = el('img');
-    icon.alt = '';
-    const url = assetUrl('rattle_tins');
-    if (url) icon.src = url;
-    return el('details', { class: 'rattle-plan' }, [
-      el('summary', {}, [url ? icon : null, fmt(s.rattle.forecast, { sector: s.sector[outage.sector] })]),
-      el('p', { text: s.rattle.pick }),
-      el('div', { class: 'rattle-price' }, [
-        costLine(RATTLE_COST, this.state.inventory), ` · ${durationLabel(RATTLE_HOURS)}`,
-      ]),
-      el('div', { class: 'rattle-controls' }, [
-        el('button', {
-          class: 'btn',
-          text: s.rattle.arm,
-          disabled: !canRigRattle(this.state),
-          onClick: () => {
-            const next = rigRattle(this.state, outage.sector);
-            if (!next) return;
-            this.apply(ok(next), '', null);
-            audio.play('tin', 0.45);
-            this.showDoor(outage.sector);
-            this.root.querySelector<HTMLButtonElement>('.rattle-rigged')?.focus();
-          },
-        }),
-      ]),
+    const wire = this.wireForecast();
+    const failing = failingCamera(this.state);
+    this.cameraScreen = null;
+    if (!failing) return wire;
+    const screen = this.cameraScreen = pickUp(el('details', { class: 'rattle-plan', data: { lying: 'camera' } }, [
+      el('summary', {}, [el('i', { class: 'camera-screen' }), el('span', { text: fmt(s.rattle.forecast, { sector: s.sector[failing] }) })]),
+      el('p', { class: 'camera-sign', text: s.rattle.flicker }),
+      el('p', { class: 'camera-sign', text: s.rattle.screen }),
+      el('p', { class: 'camera-sign', text: hasDetector(this.state) ? s.rattle.held : s.rattle.shop }),
+    ]));
+    screen.classList.toggle('held-read', failingCameraKnown(this.state));
+    screen.addEventListener('toggle', () => {
+      const seen = screen.open ? noteFailingCamera(this.state) : this.state;
+      if (seen === this.state) return;
+      this.app.state = seen;
+      this.app.save();
+      // Seen, it goes in the notebook; from now on the tins by the wagon stir (core/rattle.ts tinsCall).
+      discover(this.app, 'cameraFlicker');
+      this.nextTinsCall = this.time + RATTLE.callEvery / 4;
+      void audio.prepareSample('vo_rattle_idea');
+    });
+    return wire ? el('div', {}, [screen, wire]) : screen;
+  }
+
+  /** The wire strung for tonight, as the Tonight card forecasts it: one line, which goes to the hedge it is on. */
+  private wireForecast(): HTMLElement | null {
+    const wire = wireForNight(this.state);
+    if (!wire) return null;
+    const s = S();
+    return el('section', { class: 'wire-panel', data: { wire: wire.sector, height: wire.height } }, [
+      el('button', { class: 'door-location rattle-rigged', text: fmt(s.rattle.armed, { sector: s.sector[wire.sector] }), onClick: () => this.openWire() }),
     ]);
   }
 
-  private sirenPanel(): HTMLElement | null {
+  /**
+   * A hand on the tins by the wagon: they ring, for nothing. On the day the orchard screen was seen to jump, the
+   * first touch is where the idea comes from, once a run: Hugo says it as « The tins » opens on the yard
+   * (scenes/wire-scene.ts). For as long as the wire is offered, the same hand goes back to it.
+   */
+  private pokeTins(): void {
+    if (!tinsOnStake(this.state)) return;
+    this.tinsStruckAt = this.time;
+    audio.play('tin', 0.7);
+    const poked = pokeTins(this.state);
+    // With the idea, a hand on them is a look at them.
+    if (poked.idea || wireOffered(this.state)) this.lookedAt.add('tins');
+    if (poked.idea) {
+      this.app.state = poked.state;
+      this.app.save();
+      this.refresh();
+    }
+    if (wireOffered(this.state)) this.openWire(poked.idea);
+  }
+
+  /** « The tins », on a still of the whole yard: where the wire goes and how high is chosen on the hedges themselves. */
+  private openWire(idea = false): void {
+    this.drag = null;
+    this.closeBuildWheel();
+    if (this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });
+    openWireScene(this.app, {
+      still: () => this.yardStill(),
+      commit: next => {
+        // He has just strung it himself: nothing about it is news.
+        this.lookedAt.add('wire');
+        this.apply(ok(next), '', null);
+      },
+      left: at => {
+        if (at) this.showDoor(at, false);
+        (this.markOf('wire') ?? this.markOf('tins') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
+      },
+    }, idea);
+  }
+
+  /**
+   * The whole yard between its four hedges, as it stands at this hour, with nothing of the desk on it: what is
+   * built, the wagon, the wire if it is strung. Painted once for whoever shows it as a picture.
+   */
+  private yardStill(): ReturnType<WireYard['still']> {
     const state = this.state;
-    const armed = sirenForNight(state);
-    const pack = sirenPackFor(state.day);
-    if (!pack || (!armed && !canPlanSiren(state))) return null;
+    const width = 1280, height = 660;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const view: View = { rot: this.rot, zoom: .86, cx: GRID_W / 2, cy: GRID_H / 2, x: 0, y: 0, w: width, h: height };
+    const wire = wireForNight(state);
+    const frame: WorldFrame = {
+      ...this.standing(),
+      ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: null } }),
+      devices: this.deviceVisuals(),
+      particles: [],
+    };
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      drawWorld(ctx, view, frame);
+      applyDaylight(ctx, view, 1 - state.hoursLeft / DAY_HOURS, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
+    }
+    const at = (sector: SectorId) => {
+      const point = rattlePoint(sector);
+      const p = project(view, point.x, point.y);
+      return { x: p.x / width * 100, y: p.y / height * 100 };
+    };
+    return {
+      url: canvas.toDataURL('image/jpeg', .9), ratio: width / height,
+      hedges: { portail: at('portail'), grange: at('grange'), arriere: at('arriere'), verger: at('verger') },
+    };
+  }
+
+  /** What stands in the yard today whoever looks at it, and however: the part of a frame the day's state decides. */
+  private standing() {
+    const state = this.state;
+    return {
+      time: this.time,
+      night: false,
+      laundrySheet: state.day === MOON_NIGHT,
+      mopedWreck: wreckSector(state),
+      porchStove: stoveOnPorch(state),
+      bakerKindling: this.bakerVisit?.freed === true,
+      pinnedInvoice: this.invoice?.sector,
+      fallenWhistle: whistleInGrass(state),
+      packTrail: packTrail(state),
+      carPresent: true,
+      ...(epicFlag(state, 'moped') && !epicFlag(state, 'spent') && { parkedMoped: {
+        sector: SECTOR_IDS[epicFlag(state, 'lane') % SECTOR_IDS.length]!,
+        previous: this.previousMopedAim, aimAge: this.time - this.mopedAimAt,
+      } }),
+      homesteadLife: { day: state.day, hornAge: this.time - this.hornAt, wellAge: this.time - this.frogStart, squirrelMotion: this.squirrelMotion },
+      barricades: state.yard.barricades,
+      houseHpRatio: this.shownHouseHealth,
+      houseGlow: this.houseRoomOver ? 1 : 0,
+      thingGlow: this.thingGlow,
+      decals: state.yard.decals,
+      enemies: [],
+    } satisfies Partial<WorldFrame>;
+  }
+
+  /** What lies in the yard follows it as it turns and slides, clear of the desk's panels around its window. */
+  private layThings(): void {
+    if (!this.things.length) return;
+    // While something is being placed or taken down, the ground is for that: the names step aside and the pins let the pointer through.
+    this.thingsLayer?.classList.toggle('yard-things-aside', this.mode.kind !== 'idle');
+    layThings(this.things, this.view, RECT, YARD_CLEAR);
+    // Nothing marks them: each gives off a light that grows as the pointer comes near (yard-things.css), full on the
+    // thing itself. A finger leaves no pointer behind to come near with.
+    const pointer = this.app.pointer;
+    const warm = this.mode.kind === 'idle' && HOVERS?.matches === true;
+    const glow: Record<string, number> = {};
+    for (const { key, node } of this.things) {
+      const away = warm ? Math.hypot(pointer.x - RECT.x - parseFloat(node.style.left), pointer.y - RECT.y - parseFloat(node.style.top)) - THING_HALF : Infinity;
+      const heat = away <= 0 ? 1 : (.9 * Math.max(0, 1 - away / THING_REACH) || 0);
+      const said = heat.toFixed(2);
+      if (node.style.getPropertyValue('--heat') !== said) node.style.setProperty('--heat', said);
+      // A thing that is painted in the yard lights up in its own shape, on the canvas; only one with nothing painted
+      // under it (a print in the grass, a paper at a hedge) keeps a soft light at its place.
+      const painted = this.paintedThing(key);
+      node.toggleAttribute('data-painted', painted !== null);
+      if (painted) glow[painted] = Math.max(glow[painted] ?? 0, this.mode.kind !== 'idle' ? 0 : node.matches(':focus-within:has(:focus-visible)') ? 1 : heat);
+    }
+    this.thingGlow = glow;
+  }
+
+  /** What is painted in the yard under a thing lying there, by the name the canvas knows it by; null when nothing is. */
+  private paintedThing(key: string): string | null {
+    switch (key) {
+      case 'wifeNote': return 'mailbox';
+      case 'whistle': return 'whistle';
+      case 'wire': return 'rattle';
+      case 'tins': return 'tinStake';
+      case 'baker': return this.bakerVisit?.freed === true ? 'kindling' : null;
+      case 'invoice': return this.invoice && VISIBLE_DOORS[this.view.rot].includes(this.invoice.sector) ? 'invoice' : null;
+      default: return null;
+    }
+  }
+
+  private positionTinsButton(): void {
+    if (!this.tinsButton) return;
+    const { x, y, width, height } = tinStakeRect(this.view);
+    const style = this.tinsButton.style;
+    style.left = `${x - RECT.x}px`;
+    style.top = `${y - RECT.y}px`;
+    style.width = `${width}px`;
+    style.height = `${height}px`;
+  }
+
+  /**
+   * The siren's call, once its battery is in (the box itself is among the yard's things, scenes/refuge-room.ts): one
+   * line that names the side, and the button that shows where its walkers will come round.
+   */
+  private sirenPanel(): HTMLElement | null {
+    const armed = sirenForNight(this.state);
+    if (!armed || !sirenPackFor(this.state.day)) return null;
     const { siren: s, sector } = S();
-    const selected = armed ?? this.sirenPreview;
-    const detail = selected ? fmt(s.moved, { wave: pack.wave, n: pack.pack.count, from: sector[pack.pack.sector], to: sector[selected] }) : s.pick;
-    const afford = state.inventory.battery >= SIREN_COST.battery;
-    const controls = armed
-      ? [el('button', { class: 'btn', text: s.inspect, onClick: () => this.previewSiren(armed) })]
-      : SIREN_SECTORS.map(id => {
-          const button = el('button', { class: `btn ${selected === id ? 'sel' : ''}`, data: { sirenRoute: id }, text: sector[id], onClick: () => this.previewSiren(id) });
-          button.setAttribute('aria-pressed', String(selected === id));
-          return button;
-        });
-    return el('section', { class: 'siren-forecast', data: { armed: String(Boolean(armed)) } }, [
-      el('strong', { text: s.title }),
-      el('span', { class: 'siren-route', text: detail }),
-      el('div', { class: 'siren-controls' }, controls),
-      armed ? el('span', { class: 'siren-armed', text: s.armed }) : el('button', {
-        class: 'btn btn-primary',
-        text: afford ? s.arm : s.empty,
-        disabled: !selected || !afford,
-        onClick: () => {
-          if (!selected) return;
-          const next = scheduleSiren(this.state, selected);
-          if (next && this.apply(ok(next), s.armed, 'click')) this.sirenPreviewAt = this.time;
-        },
-      }),
+    return el('section', { class: 'siren-forecast', data: { armed: 'true' } }, [
+      el('strong', { text: fmt(s.tonight, { sector: sector[armed] }) }),
+      el('div', { class: 'siren-controls' }, [
+        el('button', { class: 'btn', text: s.inspect, data: { sirenRoute: armed }, onClick: () => this.previewSiren(armed) }),
+      ]),
     ]);
   }
 
@@ -795,19 +1102,19 @@ export class DayScene implements Scene {
     resume.focus();
   }
 
-  /** The plaques of the house's rooms stand over its roof, whichever side the yard is seen from. */
+  /** The room of the house that is shown as pointed at: by its painting, or by its button on the roof. */
+  private get houseRoomOver(): HTMLButtonElement | null {
+    return this.mode.kind === 'idle' ? this.overRoom ?? this.hoverHouse : null;
+  }
+
+  /** Each room of the house has its pane lit and its button on the roof, whichever side the yard is seen from. */
   private positionHouseRooms(): void {
-    if (!this.houseRooms.length) return;
-    const roof = project(this.view, HOUSE_CENTER.x, HOUSE_CENTER.y);
-    this.houseRooms.forEach((room, index) => {
-      room.style.left = `${roof.x - RECT.x}px`;
-      room.style.top = `${roof.y - RECT.y - 66 * this.view.zoom - index * 50}px`;
-    });
+    if (this.houseRooms.length) layHouseRooms(this.houseRooms, this.view, RECT, this.houseRoomOver, this.mode.kind !== 'idle');
   }
 
   private positionMailboxButton(): void {
     if (!this.mailboxButton) return;
-    this.mailboxButton.hidden = !this.deliverySlip?.hidden;
+    this.mailboxButton.hidden = this.mailShowing().length === 0;
     const { x, y, width, height } = mailboxPaper(this.view);
     const style = this.mailboxButton.style;
     style.left = `${x - RECT.x}px`;
@@ -816,19 +1123,152 @@ export class DayScene implements Scene {
     style.height = `${height}px`;
   }
 
+  /** The papers still sticking out of the box: her note until it is read, the slip while it is not unfolded. */
+  private mailShowing(): MailboxPaper[] {
+    const showing: MailboxPaper[] = [];
+    if (this.wifeNote && !this.wifeNote.open && !carriesWifeNote(this.state)) showing.push('breadNote');
+    if (this.deliverySlip?.hidden) showing.push('slip');
+    return showing;
+  }
+
   private overDeliverySlip(pointer: Pointer): boolean {
-    if (!this.deliverySlip?.hidden) return false;
+    if (this.mailShowing().length === 0) return false;
     const paper = mailboxPaper(this.view);
     return pointer.x >= paper.x - 2 && pointer.x <= paper.x + paper.width + 2
       && pointer.y >= paper.y - 2 && pointer.y <= paper.y + paper.height + 2;
   }
 
-  private readDeliverySlip(): void {
-    if (!this.deliverySlip?.hidden) return;
-    this.deliverySlip.hidden = false;
+  /**
+   * The slip as it is held, written again whenever the day moves under it. Its front: the Post's heading, what the
+   * postwoman wrote, and the box at its foot, which can be signed (the wrong turn, once; what it costs is said
+   * under the story). Its back: the small print, which is the criterion of night 5. A press on the paper turns it
+   * over. What Hugo makes of each face is told at the foot of the screen, not written on the paper.
+   */
+  private fillSlip(): void {
+    const slip = this.deliverySlip;
+    if (!slip) return;
+    const s = S().registeredLetter;
+    const state = this.state;
+    const { side, signed, thought } = this.slipFace;
+    const turned = slip.dataset.side !== undefined && slip.dataset.side !== side;
+    const putAway = el('button', { class: 'lived-leave', text: s.putAway, onClick: () => this.putSlipAway() });
+    putAway.setAttribute('aria-label', s.putAway);
+    const turn = el('button', { class: 'slip-turn', onClick: () => this.turnDeliverySlip(side === 'back' ? 'front' : 'back') });
+    turn.setAttribute('aria-label', s.turn);
+    const front = quoted(s.notice), back = quoted(s.back);
+    const told = (text: string | null | false, kind = '') => text ? el('p', { class: kind, text }) : null;
+    let paper: HTMLElement;
+    let story: (HTMLElement | null)[];
+    if (side === 'back') {
+      paper = slipPaper(true, [turn, el('p', { class: 'slip-small-print', text: back.written })]);
+      story = [told(signed && s.signDone), told(back.told), told(thought && s.thought, 'paper-said')];
+    } else {
+      const cost = fmt(s.sign, { duration: durationLabel(SIGN_SLIP_HOURS) });
+      const sign = slipSigned(state) ? null : el('button', { class: 'slip-sign', disabled: !canSignSlip(state), onClick: () => this.signDeliverySlip() });
+      sign?.setAttribute('aria-label', cost);
+      paper = slipPaper(false, [
+        turn,
+        el('strong', { class: 'slip-title', text: s.slip }),
+        // Whom it is for, still legible; whom it is from, where the painting has the ink run.
+        el('div', { class: 'slip-names' }, [
+          el('span', {}, [s.recipient, el('b', { text: 'M. Hugo' })]),
+          el('span', { text: s.sender }),
+        ]),
+        el('p', { class: 'slip-written', text: front.written }),
+        el('div', { class: 'slip-box' }, [el('span', { text: s.signature }), sign ?? el('span', { class: 'slip-signature', text: 'Hugo' })]),
+      ]);
+      // What signing would cost is said under the story; the box on the paper is what is pressed.
+      const price = sign ? told(cost, 'paper-cost') : null;
+      price?.setAttribute('aria-hidden', 'true');
+      story = [told(slipDried(state) && s.dried), told(front.told), told(slipSigned(state) && s.signTried), price];
+    }
+    if (turned) paper.classList.add('paper-turns');
+    slip.dataset.side = side;
+    slip.replaceChildren(putAway, el('div', { class: 'paper-stage' }, [paper]), el('div', { class: 'paper-foot' }, story));
+    this.fitSlip();
+  }
+
+  private readonly refitSlip = (): void => this.fitSlip();
+
+  /** The slip is drawn as large as the screen has room for. */
+  private fitSlip(): void {
+    const stage = this.deliverySlip?.querySelector<HTMLElement>('.paper-stage');
+    const paper = stage?.querySelector<HTMLElement>('.hand-paper');
+    if (stage && paper && this.deliverySlip?.open) fitPaper(stage, paper);
+  }
+
+  /** Put the slip back in the box, where it shows again: at once, whoever asks (its way out, Escape, a press beside it). */
+  private putSlipAway(): void {
+    const slip = this.deliverySlip;
+    if (!slip || slip.hidden) return;
+    slip.hidden = true;
+    window.removeEventListener('resize', this.refitSlip);
+    if (slip.open) slip.close();
+    this.slipFace = { side: 'front', signed: false, thought: false };
+    this.fillSlip();
+    this.positionMailboxButton();
+    this.mailboxButton?.focus({ preventScroll: true });
+  }
+
+  /** Hold the slip up over the yard. Under her note, when both come out of the box at once. */
+  private holdSlip(): void {
+    const slip = this.deliverySlip;
+    if (!slip || !slip.isConnected) return;
+    slip.hidden = false;
+    // Moved with the desk built again, it is no longer held: it is held again.
+    slip.removeAttribute('open');
+    slip.showModal();
+    window.addEventListener('resize', this.refitSlip);
+    this.fitSlip();
+  }
+
+  /** Reading either face takes no daylight. The back is kept in the notebook from its first reading, with what Hugo thinks of it. */
+  private turnDeliverySlip(side: 'front' | 'back'): void {
+    const first = side === 'back' && !slipBackRead(this.state);
+    if (first) {
+      this.app.state = turnSlip(this.state);
+      this.app.save();
+    }
+    this.slipFace = { side, signed: false, thought: first };
+    audio.play('letter_fold', .38);
+    this.fillSlip();
+    this.deliverySlip?.querySelector<HTMLButtonElement>('.slip-turn')?.focus({ preventScroll: true });
+  }
+
+  /** The wrong turn: a quarter of an hour, and the slip turns itself over to say why. */
+  private signDeliverySlip(): void {
+    const before = this.state;
+    const next = signSlip(before);
+    if (next === before) return;
+    this.app.state = next;
+    this.app.save();
+    this.slipFace = { side: 'back', signed: true, thought: !slipBackRead(before) };
+    audio.play('letter_fold', .5);
+    this.refresh();
+    this.deliverySlip?.querySelector<HTMLButtonElement>('.slip-turn')?.focus({ preventScroll: true });
+  }
+
+  /** One gesture takes out everything the box holds: each paper opens in its own place. */
+  private openMailbox(): void {
+    const showing = this.mailShowing();
+    if (showing.length === 0) return;
+    // The slip first, so that her note is held over it: put back, the slip is under it.
+    const slip = showing.includes('slip') ? this.deliverySlip : null;
+    const note = showing.includes('breadNote') ? this.wifeNote : null;
+    if (slip) this.holdSlip();
+    if (note) {
+      note.open = true;
+      // Under her note the slip is only a paper: its way out and its story wait until it is the one held.
+      if (slip) {
+        slip.dataset.under = '';
+        const put = (): void => { if (note.open) return; delete slip.dataset.under; note.removeEventListener('toggle', put); };
+        note.addEventListener('toggle', put);
+      }
+    }
     this.positionMailboxButton();
     audio.play('letter_fold', .50);
-    this.deliverySlip.querySelector('button')?.focus({ preventScroll: true });
+    // Her note is held up to the screen and takes the focus with it; the slip alone gets it otherwise.
+    if (!showing.includes('breadNote')) this.deliverySlip?.querySelector<HTMLButtonElement>('.slip-turn')?.focus({ preventScroll: true });
   }
 
   private showDeviceInfo(type: DeviceTypeId): boolean {
@@ -913,8 +1353,20 @@ export class DayScene implements Scene {
       return;
     }
     const sector = this.inspectedDoor;
+    // The house pointed at, or one of its rooms under the focus: its name, what waits in there, and how it is entered.
+    const room = this.houseRoomOver;
+    if (room) {
+      const [name, hint] = ['strong', 'small:not([hidden])'].map(part => room.querySelector(part)?.textContent ?? '');
+      this.info.replaceChildren(el('b', { text: name ?? '' }), hint ?? '', el('div', { class: 'muted', text: line('Cliquer sur la maison pour entrer', 'Click the house to step in') }));
+      return;
+    }
+    // Something lying in the yard, pointed at or under the focus: nothing is written on the picture, it is named here.
+    if (this.overThing) {
+      this.info.replaceChildren(el('b', { text: this.overThing.name }), this.overThing.said, el('div', { class: 'muted', text: this.overThing.how }));
+      return;
+    }
     if (this.hoverMail) {
-      this.info.replaceChildren(el('b', { text: s.registeredLetter.slip }), s.registeredLetter.readSlip);
+      this.info.replaceChildren(el('b', { text: this.mailShowing().includes('breadNote') ? s.bakery.mailbox : s.registeredLetter.slip }), s.registeredLetter.readSlip);
       return;
     }
     if (this.hoverWhistle) {
@@ -927,6 +1379,10 @@ export class DayScene implements Scene {
     }
     if (this.hoverKindling && this.bakerVisit) {
       this.info.replaceChildren(el('b', { text: this.bakerVisit.label }), line('Cliquer pour examiner', 'Click to examine'));
+      return;
+    }
+    if (this.hoverTins) {
+      this.info.replaceChildren(el('b', { text: s.rattle.title }), tinsBack(this.state) ? s.rattle.back : s.rattle.stake);
       return;
     }
     if (this.hoverWreck) {
@@ -1497,6 +1953,15 @@ export class DayScene implements Scene {
       if (previous < voiceAt && age >= voiceAt) sayAny(action.kind === 'car' ? 'honk' : 'well');
       if (age >= Math.max(1.6, voiceAt)) this.sceneryAction = null;
     }
+    // The tins stir by themselves once the orchard screen was seen to jump, until a hand is put on them: a faint clink
+    // now and then, never over Hugo's voice.
+    if (tinsCall(this.state) && this.time >= this.nextTinsCall) {
+      this.nextTinsCall = this.time + RATTLE.callEvery;
+      if (!audio.speaking) {
+        this.tinsStruckAt = this.time - 0.35;
+        audio.play('tin', 0.16);
+      }
+    }
     if (this.reveal > 0) {
       this.reveal = Math.max(0, this.reveal - dt);
       if (this.reveal === 0) {
@@ -1548,28 +2013,14 @@ export class DayScene implements Scene {
     const reaching = !def && this.hoverDevice && isTrap(this.hoverDevice.type) && !this.hoverDevice.broken ? this.hoverDevice : null;
     const reachDef = reaching ? DEVICES[reaching.type] : def;
     const barrier = reachDef?.id === 'barrier';
-    const rattle = rattleForNight(state);
+    const wire = wireForNight(state);
     const frame: WorldFrame = {
-      time: this.time,
-      night: false,
-      laundrySheet: state.day === MOON_NIGHT,
-      mailboxSlip: this.deliverySlip?.hidden === true,
+      ...this.standing(),
+      mailboxPapers: this.mailShowing(),
       treePointer: this.app.pointer.overCanvas && !this.buildWheel && inView(this.view, this.app.pointer.x, this.app.pointer.y) ? this.app.pointer : null,
-      mopedWreck: wreckSector(state),
-      porchStove: stoveOnPorch(state),
-      bakerKindling: this.bakerVisit?.freed === true,
-      pinnedInvoice: this.invoice?.sector,
-      fallenWhistle: whistleInGrass(state),
-      packTrail: packTrail(state),
-      carPresent: true,
       ...(this.options.arrivedByCar && { exhaustAge: this.time }),
       sceneryAction: this.sceneryAction,
-      ...(epicFlag(state, 'moped') && !epicFlag(state, 'spent') && { parkedMoped: {
-        sector: SECTOR_IDS[epicFlag(state, 'lane') % SECTOR_IDS.length]!,
-        previous: this.previousMopedAim, aimAge: this.time - this.mopedAimAt,
-      } }),
-      homesteadLife: { day: state.day, hornAge: this.time - this.hornAt, wellAge: this.time - this.frogStart, squirrelMotion: this.squirrelMotion },
-      ...(rattle && { rattle: { sector: rattle, struckAt: null } }),
+      ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: this.tinsStruckAt, calling: tinsCall(state) } }),
       devices,
       ...(this.dismantling.length > 0 && {
         dismantling: this.dismantling.map(({ device, lift, age }) => ({
@@ -1578,10 +2029,6 @@ export class DayScene implements Scene {
       }),
       ...(this.doorWork.size && { doorWork: this.doorWork }),
       ...(this.houseWork && { houseWork: this.houseWork }),
-      barricades: state.yard.barricades,
-      houseHpRatio: this.shownHouseHealth,
-      decals: state.yard.decals,
-      enemies: [],
       particles: this.particles,
       ghost,
       // While placing something the routes are the whole point, so they show regardless of the toggle.
@@ -1606,7 +2053,9 @@ export class DayScene implements Scene {
     ctx.clip();
     drawWorld(ctx, this.view, frame);
     this.positionMailboxButton();
+    this.positionTinsButton();
     this.positionHouseRooms();
+    this.layThings();
     // The hour it is: the light warms as the daylight runs out, and the lamps come on before dark.
     applyDaylight(ctx, this.view, 1 - state.hoursLeft / DAY_HOURS, houseLights(this.rot, frame.barricades, frame.houseHpRatio), this.time);
     if (this.showRoutes && this.mode.kind === 'idle' && this.sirenPreview) {
@@ -1642,7 +2091,7 @@ export class DayScene implements Scene {
 
   private updateHover(pointer: Pointer, refreshInfo = false, inspected?: SectorId): void {
     const view = this.view;
-    const before = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle}`;
+    const before = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle},${this.hoverTins},${this.hoverHouse?.dataset.room}`;
     const inside = pointer.overCanvas && inView(view, pointer.x, pointer.y);
     const wreck = wreckSector(this.state);
     const whistle = whistleInGrass(this.state);
@@ -1655,6 +2104,7 @@ export class DayScene implements Scene {
     this.hoverKindling = !inspected && inside && this.mode.kind === 'idle' && this.bakerVisit?.freed === true && hitsKindling(view, pointer.x, pointer.y, visible);
     this.hoverInvoice = !inspected && inside && this.mode.kind === 'idle' && !!this.invoice
       && hitsInvoice(view, this.invoice.sector, this.state.yard.barricades[this.invoice.sector].hp <= 0, pointer.x, pointer.y, this.time, visible);
+    this.hoverTins = !inspected && inside && this.mode.kind === 'idle' && tinsOnStake(this.state) && hitsTinStake(view, pointer.x, pointer.y, visible);
     if (inspected) this.panelDoor = inspected;
     else if (inside) this.panelDoor = null;
     if (!inside) {
@@ -1665,7 +2115,7 @@ export class DayScene implements Scene {
       const g = unproject(view, pointer.x, pointer.y);
       const cell = { x: Math.floor(g.gx), y: Math.floor(g.gy) };
       this.hover = cell.x >= 0 && cell.y >= 0 && cell.x < GRID_W && cell.y < GRID_H ? cell : null;
-      if (this.mode.kind === 'build' || this.hoverWreck || this.hoverKindling || this.hoverInvoice || this.hoverWhistle) {
+      if (this.mode.kind === 'build' || this.hoverWreck || this.hoverKindling || this.hoverInvoice || this.hoverWhistle || this.hoverTins) {
         this.hoverDevice = null;
         this.hoverDoor = null;
       } else {
@@ -1674,15 +2124,19 @@ export class DayScene implements Scene {
         this.hoverDoor = this.hoverDevice ? null : pickDoor(view, pointer.x, pointer.y, health, this.time);
       }
     }
+    // The house itself is stepped into, where nothing else on it is pointed at: a door keeps its own work.
+    const onSomething = this.hoverMail || this.hoverWhistle || this.hoverWreck || this.hoverKindling || this.hoverInvoice || this.hoverTins || !!this.hoverDevice || !!this.hoverDoor;
+    this.hoverHouse = !inspected && inside && this.mode.kind === 'idle' && !this.quickRepair && !onSomething && this.houseRooms.length > 0
+      && hitsHouse(view, pointer.x, pointer.y, health, visible) ? houseRoomNear(this.houseRooms, view, pointer.x, pointer.y) : null;
     let cursor = '';
     if (inside) {
       if (this.hoverMail) cursor = 'inspect';
       else if (this.mode.kind === 'dismantle') cursor = this.mode.kind;
       else if (this.mode.kind === 'idle' && this.quickRepair) cursor = 'repair';
-      else if (this.hoverWhistle || this.hoverInvoice || this.hoverKindling || (this.hoverWreck && !epicFlag(this.state, 'wreckSeen'))) cursor = 'inspect';
+      else if (this.hoverHouse || this.hoverWhistle || this.hoverInvoice || this.hoverKindling || this.hoverTins || (this.hoverWreck && !epicFlag(this.state, 'wreckSeen'))) cursor = 'inspect';
     }
     if (this.app.canvas.dataset.yardCursor !== cursor) this.app.canvas.dataset.yardCursor = cursor;
-    const after = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle}`;
+    const after = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle},${this.hoverTins},${this.hoverHouse?.dataset.room}`;
     if (refreshInfo || before !== after) this.updateInfo();
   }
 
@@ -1821,7 +2275,7 @@ export class DayScene implements Scene {
     if (!pointer.overCanvas || !inView(this.view, pointer.x, pointer.y)) return;
     if ((drag.moved && drag.pan) || drag.painted) return;
     if (drag.mail) {
-      if (this.overDeliverySlip(pointer)) this.readDeliverySlip();
+      if (this.overDeliverySlip(pointer)) this.openMailbox();
     } else if (drag.button === 2) this.openBuildWheel(pointer);
     else if (drag.button === 0) this.click();
   }
@@ -1856,14 +2310,13 @@ export class DayScene implements Scene {
     if (this.hoverWhistle) { this.openWhistle(); return; }
     if (this.hoverInvoice && this.invoice) {
       this.invoice.detail.open = true;
-      this.invoice.detail.querySelector('summary')?.focus();
       return;
     }
     if (this.hoverKindling && this.bakerVisit) {
-      this.bakerVisit.detail.open = true;
-      this.bakerVisit.detail.querySelector('summary')?.focus();
+      this.bakerVisit.open();
       return;
     }
+    if (this.hoverTins) { this.pokeTins(); return; }
     if (this.hoverWreck) {
       if (!epicFlag(state, 'wreckSeen')) {
         this.app.state = markEpic(state, 'wreckSeen');
@@ -1873,14 +2326,15 @@ export class DayScene implements Scene {
       }
       return;
     }
+    if (this.hoverHouse) { this.hoverHouse.click(); return; }
     if (!this.hoverDevice && !this.hoverDoor) this.poke();
   }
 
   /** Inspect the mailbox or play with the scenery without spending daylight. */
   private poke(): void {
     const health = this.shownHouseHealth;
-    if (this.deliverySlip && pickProp(this.view, ['mailbox'], this.app.pointer.x, this.app.pointer.y, health)) {
-      this.readDeliverySlip();
+    if (this.mailShowing().length > 0 && pickProp(this.view, ['mailbox'], this.app.pointer.x, this.app.pointer.y, health)) {
+      this.openMailbox();
       return;
     }
     const prop = pickProp(this.view, ['car', 'well'], this.app.pointer.x, this.app.pointer.y, health);

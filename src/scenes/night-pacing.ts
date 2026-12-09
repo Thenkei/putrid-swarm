@@ -166,9 +166,12 @@ export interface HeldLine {
 export class BreathLines {
   private readonly held: HeldLine[] = [];
 
-  hold(id: string, now: number, staleAfter: number): void {
+  /** `first` puts a line said once a run ahead of the pooled asides already waiting. */
+  hold(id: string, now: number, staleAfter: number, first = false): void {
     if (this.held.some(line => line.id === id)) return;
-    this.held.push({ id, at: now, until: now + staleAfter });
+    const line = { id, at: now, until: now + staleAfter };
+    if (first) this.held.unshift(line);
+    else this.held.push(line);
   }
 
   get waiting(): number {

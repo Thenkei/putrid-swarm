@@ -14,9 +14,6 @@
     100% { transform:perspective(1000px) rotateY(-160deg); opacity:0; visibility:hidden; }
   }
 }
-.find-view[data-kind=trail] .find-target { width:27%; height:38%; border-color:transparent; }
-.find-view[data-kind=trail] .find-left { left:28%; top:45%; }
-.find-view[data-kind=trail] .find-target:is(:hover,:focus-visible) { outline:1px dashed #ffedc5; }
 @font-face {
   font-family:'La Belle Aurore';
   src:url('/assets/fonts/la-belle-aurore/LaBelleAurore.ttf') format('truetype');

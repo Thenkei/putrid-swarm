@@ -13,6 +13,12 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { epicFlag } from '../core/epics';
+import { detectorLead } from '../core/dead-channel';
+import { ashtrayLead } from '../core/lamp';
+import { tapeLead } from '../core/tape';
+import { sirenLead } from '../core/siren';
+import { soundNoonTest } from './siren-box';
+import { isShellPlace, shellLead, showsShellsOnMap } from '../core/shell-trail';
 import { inventoryBar, resourceChip, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
@@ -79,6 +85,8 @@ export class MapScene implements Scene {
   };
 
   private build(): void {
+    // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
+    soundNoonTest(this.app);
     const s = S();
     const state = this.state;
 
@@ -98,7 +106,16 @@ export class MapScene implements Scene {
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
       // The fry cone on the kitchen table says where the rest of its page is: the pin remembers it for the day.
-      const lead = id === 'grocery' && state.day === 2 && epicFlag(state, 'found.cone') > 0 && !epicFlag(state, 'menu');
+      // The cold ashtray on the sill says the same of the cook the day after: the same line, until his print is taken.
+      const lead = id === 'grocery' && ((state.day === 2 && epicFlag(state, 'found.cone') > 0 && !epicFlag(state, 'menu')) || ashtrayLead(state));
+      // The video shop's reminder on the desk says where the film's sleeve went: the post office's pin remembers the trolley, until the sleeve is pocketed.
+      const parcel = id === 'post' && tapeLead(state);
+      // The Wednesday test heard at noon says where a siren is: the town hall's pin remembers it, until the box is taken.
+      const noon = id === 'townhall' && unlocked && sirenLead(state);
+      // The orchard screen that jumps says where a failing camera is taken: the pin remembers that too, until the counter is searched.
+      const counter = id === 'hardware' && detectorLead(state);
+      // The shells' trail: the hulls or the sales book for the hardware shop, the sales book for Gérard's locker, the register for the station's.
+      const shells = isShellPlace(id) && unlocked && shellLead(state, id);
       const neighbor = location.neighbor;
       // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
       const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
@@ -114,7 +131,11 @@ export class MapScene implements Scene {
         },
         [
           el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), cache ? el('small', { class: 'map-cache', text: s.spot.shed['parcel-cache'] }) : null,
-            lead ? el('small', { class: 'map-cache', text: L('Le snack, au fond', 'The snack, at the back') }) : null]),
+            lead ? el('small', { class: 'map-cache', text: L('Le snack, au fond', 'The snack, at the back') }) : null,
+            counter ? el('small', { class: 'map-cache', text: L('Les dépôts, au comptoir', 'Repairs, at the counter') }) : null,
+            parcel ? el('small', { class: 'map-cache', data: { lead: 'tape' }, text: L('Le chariot des colis', 'The parcel trolley') }) : null,
+            noon ? el('small', { class: 'map-cache', data: { lead: 'siren' }, text: s.siren.lead }) : null,
+            shells ? el('small', { class: 'map-cache', data: { lead: 'shells' }, text: s.shellTrail.lead[id] }) : null]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
@@ -161,7 +182,8 @@ export class MapScene implements Scene {
     const spots = location.spots.filter((spot, index) =>
       spotRevealed(state, spot) && !state.locations[id].searched.includes(index));
     const loot = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
-    const shells = spots.some(spot => spot.shells);
+    // The cartridge shows on a place's card only once its trail has been read; on the lot itself, once there, it always does.
+    const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, id);
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
       el('div', { class: 'map-loot' }, [
@@ -171,6 +193,8 @@ export class MapScene implements Scene {
       ]),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     ];
+    // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
+    if (shouldPlayCrossing(state, id)) lines.push(el('span', { class: 'map-route map-hooves', text: s.map.hooves }));
     const reason = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : !enough ? s.map.noTime : '';
     if (reason) lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
     else {

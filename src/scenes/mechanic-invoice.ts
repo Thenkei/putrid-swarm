@@ -20,6 +20,8 @@ export function invoiceDetail(invoice: NonNullable<ReturnType<typeof pinnedInvoi
       invoice.springs ? row(invoice.springs === 1 ? line('Ressort', 'Spring') : S().res.springs, invoice.springs) : null,
       invoice.scrap ? row(S().res.scrap, invoice.scrap) : null,
       invoice.supplies ? row(line('Fournitures prises à l’atelier', 'Supplies taken from the workshop'), invoice.supplies) : null,
+      // The shells of his locker, counted one by one and named: the box he never paid the hardware shop for.
+      invoice.shells ? row(S().shellTrail.garage.slip, invoice.shells) : null,
       invoice.moped ? found(invoice.moped === 'wreck'
         ? line('Une mobylette, retrouvée chez le client. En morceaux.', 'One moped, found at the customer’s. In pieces.')
         : line('Une mobylette, retrouvée chez le client.', 'One moped, found at the customer’s.')) : null,
@@ -38,6 +40,8 @@ export function invoiceDetail(invoice: NonNullable<ReturnType<typeof pinnedInvoi
     ]),
   ]);
   detail.name = 'refuge-curiosity';
+  // Picked up (scenes/held-thing.ts), the slip is held as it is: it is a sheet of paper already.
+  detail.dataset.held = 'paper';
   void audio.prepareSample('letter_fold');
   detail.addEventListener('toggle', () => {
     if (!detail.open || !detail.isConnected) return;

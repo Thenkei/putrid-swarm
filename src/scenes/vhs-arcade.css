@@ -3,9 +3,9 @@
 .epic-field canvas.vhs-room { display:block; object-fit:contain; }
 @media (pointer: coarse) {
   .epic-night:has(.vhs-track) .epic-actions { gap:5px; }
-  .epic-night:has(.vhs-track) .btn { flex:1 1 auto; min-height:44px; padding:6px 10px; font-size:15px; }
+  .epic-night:has(.vhs-track) .epic-actions .btn { flex:1 1 auto; min-height:44px; padding:6px 10px; font-size:15px; }
 }
 @media (pointer:coarse) and (orientation:portrait) {
-  #ui .epic-night:has(:is(.vhs-track,.vhs-room)) { align-content:center; grid-template-rows:auto auto auto auto; }
-  .epic-night:has(:is(.vhs-track,.vhs-room)) .epic-field { aspect-ratio:960/412; }
+  #ui .epic-night:not(.lived):has(:is(.vhs-track,.vhs-room)) { align-content:center; grid-template-rows:auto auto auto auto; }
+  .epic-night:not(.lived):has(:is(.vhs-track,.vhs-room)) .epic-field { aspect-ratio:960/412; }
 }

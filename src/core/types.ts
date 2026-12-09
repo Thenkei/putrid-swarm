@@ -145,6 +145,8 @@ export interface NightReport {
   /** He was caught outside his own front door, the key not yet turned: that is how the night was lost. */
   readonly caughtOnPorch?: true;
   readonly letterDelivered?: true;
+  /** A blow reached la Factrice while she waited at the gate: the letter fell in the mud. Absent in older saves. */
+  readonly letterRefused?: true;
   /** First sector where the log interrupted the mechanic's loaded hoist. */
   readonly mechanicStoppedAt?: SectorId;
   /** Final ground position of the fallen Chief, including the landing of a fatal log sweep. */
@@ -155,8 +157,24 @@ export interface NightReport {
   readonly durationSeconds: number;
   /** A camera that stopped sending during the night, and is still dark in the morning. */
   readonly cameraLost: SectorId | null;
+  /** The wire strung across a hedge that night (core/rattle.ts). Absent without one, and in older saves. */
+  readonly rattle?: RattleNight;
   /** Every trap that stood in the yard that night, by device id — the ones that never went off included. */
   readonly traps: Readonly<Record<number, TrapTally>>;
+}
+
+/** How high the wire to the tins is strung across a hedge: at the ankle or at the knee (core/rattle.ts). */
+export type WireHeight = 'low' | 'knee';
+/** How the wire ended its night: still up, taken along by something that ran, or in the grass, rung by nobody. */
+export type WireFate = 'held' | 'torn' | 'low';
+
+/** A night with the tins on a wire: where, how often they rang, and how many of those rings the camera showed. */
+export interface RattleNight {
+  readonly sector: SectorId;
+  readonly height: WireHeight;
+  readonly rings: number;
+  readonly seen: number;
+  readonly fate: WireFate;
 }
 
 export interface LocationProgress {

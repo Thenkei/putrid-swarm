@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARRIVAL_RECALLS, ARRIVALS, arrivalShowsNow, beatOf, beatSeen, beatSteps, chiefNotebookNotes, CROSSBOW_BEAT, crossbowBeatDue, keepBeatsSeen, textAt, withBeatSeen, type Beat, type BeatId, type Watch } from '../src/core/beats';
+import { ARRIVAL_MORE, ARRIVAL_RECALLS, ARRIVALS, arrivalShowsNow, beatOf, beatSeen, beatSteps, chiefNotebookNotes, CROSSBOW_BEAT, crossbowBeatDue, keepBeatsSeen, textAt, withBeatSeen, type Beat, type BeatId, type Watch } from '../src/core/beats';
 import { spendBolt, takeCrossbow, QUIVER } from '../src/core/crossbow';
 import { breakSeal, rackParcels, recordSealMissed } from '../src/core/crossbow-search';
 import { BOSS_NIGHT, DAY_HOURS, LOCATIONS } from '../src/core/data/locations';
@@ -31,7 +31,7 @@ describe('what a neighbour’s arrival shows', () => {
     const beat = ARRIVALS[boss];
     expect(beat.full).toEqual([
       { title: `enemy.${boss}`, camera: true, text: `beat.arrival.${boss}.see` },
-      { title: `enemy.${boss}`, text: `beat.arrival.${boss}.account`, more: [{ text: `beat.arrival.${boss}.if`, when: ARRIVAL_RECALLS[boss] }] },
+      { title: `enemy.${boss}`, text: `beat.arrival.${boss}.account`, more: [{ text: `beat.arrival.${boss}.if`, when: ARRIVAL_RECALLS[boss] }, ...(ARRIVAL_MORE[boss] ?? [])] },
       { title: `enemy.${boss}`, voice: `vo_boss_${boss}` },
       { title: `enemy.${boss}`, portrait: `por_${boss}_infected`, text: `neighbor.${boss}.boss` },
     ]);

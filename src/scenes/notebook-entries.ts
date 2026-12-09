@@ -1,11 +1,16 @@
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
 import { caseOpened } from '../core/crossbow';
 import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
+import { detectorEcho, detectorKeptFromChief, detectorLate, detectorNight, hasDetector } from '../core/dead-channel';
+import { rangForNobody } from '../core/rattle';
 import { epicFlag } from '../core/epics';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { garageModel, garageModels } from '../core/garage-ignition';
 import { recordJournal } from '../core/journal';
+import { errandOf } from '../core/shed';
 import { stoveEcho } from '../core/stove';
+import { tapeEcho, tapeRelief } from '../core/tape';
+import { bookRead, boxNoted, gaugeStrayed, hullPocketed, ledgerSetBeside, seizureRead } from '../core/shell-trail';
 import type { GameState } from '../core/types';
 import { line as L, S } from '../engine/i18n';
 import trailUrl from '../assets/shed-muddy-trail.webp';
@@ -42,7 +47,8 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
       L('J’ai plié la page et le dessin ensemble. Ils tiennent dans ma poche.', 'Folded the page and the drawing together. They fit in my pocket.')],
     vhs: [L('Au dos du bordereau, au stylo : « Tournée B. Titulaire absent, remplaçante en service. »', 'Biro on the back of the dispatch slip: “Round B. Regular postman absent, relief on duty.”'),
       L('La jaquette est vide. « Cassette non rendue » sur l’étiquette. Sous le rabat, le facteur a entouré sa sacoche. Je recopie : « Pour ma première cascade, vous me comptez double. »', 'Empty sleeve. “Tape not returned” on the label. The postman circled his satchel under the flap. His words: “For my first stunt, you count me double.”'),
-      L('J’ai gardé la jaquette avec son mot. Le bordereau est resté sous la ficelle.', 'Kept the sleeve with his message. Left the slip under the string.')],
+      // The back of the sleeve is the clue of the night's last picture: four stills, so nothing comes after the garage but one.
+      L('J’ai gardé la jaquette avec son mot. Le bordereau est resté sous la ficelle. Au dos, quatre vignettes : les halles, le cinéma, le dessous des rails, le garage. La cinquième est arrachée.', 'Kept the sleeve with his message. Left the slip under the string. On the back, four stills: the market hall, the cinema, under the tracks, the garage. The fifth is torn off.')],
     trail: [L('Les deux raies ont le même écart jusqu’au pied de l’établi. Une caisse qu’on a traînée, je pense.', 'The grooves stay the same distance apart all the way to the bench leg. A crate somebody dragged, I think.'),
       L('Quatre doigts et un coussinet. La petite patte tient tout entière dans le pas de la grande. Les griffes vont vers la sortie.', 'Four toes and a pad. The little paw fits right inside the big print. Claws pointing out.'),
       L('J’ai marqué le petit pas à la craie en laissant les griffes bien visibles.', 'Marked the little print in chalk. Left the claw marks clear.')],
@@ -83,6 +89,28 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     if: L('Au poste il avait regardé mes mains en parlant du scellé manquant. Ce soir, c’est jusque chez moi qu’il est venu.', 'At the station he looked at my hands when he mentioned the missing seal. Tonight he came all the way to my house.'),
   });
   chief.forEach((words, i) => add('chief.gate.' + i, 'chief', words));
+  // His detector, under his name from the day it left the hardware shop's counter (core/dead-channel.ts): what the tag
+  // said, what the night of the dark camera made of it or that it came too late for it, the number the baker gives,
+  // and, once he has come to the gate, the promise of the day it was taken.
+  if (hasDetector(state)) add('detector.note', 'chief', L('Le détecteur de mouvement du Chef, pris dans sa mallette à la quincaillerie. Sur l’étiquette : “S’éteint au bout de dix secondes. Prêt jeudi.” Je l’ai rallumé. Dix secondes, pas mieux.', 'The Chief’s motion detector, taken from its case at the hardware shop. On the tag: “Goes off after ten seconds. Ready Thursday.” I got it going again. Ten seconds, no better.'));
+  if (detectorLate(state)) add('detector.late', 'chief', L('Le détecteur du Chef, récupéré trop tard : la quatre remarche, plus rien ne coupe. Dix secondes qui ne serviront à personne. Il est sur le bureau quand même.', 'The Chief’s detector, fetched too late: number four works again, nothing cuts out any more. Ten seconds that will be no use to anyone. It is on the desk all the same.'));
+  const scanNight = detectorNight(state);
+  if (scanNight) add('detector.night.' + scanNight, 'chief', scanNight === 'used'
+    ? L('Nuit 2. La quatre a coupé. Le détecteur du Chef a donné ses dix secondes côté verger, et mangé une batterie. Il est resté sur le bureau. Il n’est toujours pas à moi.', 'Night 2. Number four cut out. The Chief’s detector gave its ten seconds on the orchard side, and ate a battery. It stayed on the desk. It still isn’t mine.')
+    : L('Nuit 2. La quatre a coupé, et le détecteur du Chef est resté éteint sur le bureau. Il n’est toujours pas à moi.', 'Night 2. Number four cut out, and the Chief’s detector stayed off on the desk. It still isn’t mine.'));
+  // Two sentences side by side, like the stove's echo: he concludes nothing.
+  if (detectorEcho(state)) add('detector.eleven', 'chief', L('Le boulanger dit que le Chef comptait jusqu’à onze avant de siffler. Son détecteur s’éteint à dix.', 'The baker says the Chief counted to eleven before he whistled. His detector goes off at ten.'));
+  if (chief.length > 0 && detectorKeptFromChief(state)) add('chief.gate.detector', 'chief', L('Son détecteur est toujours sur mon bureau. J’avais dit que je le rapporterais.', 'His detector is still on my desk. I said I would take it back.'));
+  // The shells' trail, on a page of its own (core/shell-trail.ts): the hull, the sales book, the wrong box, his own
+  // line in the book, the Chief's seizure, and the two papers the dawn of day 5 sets side by side.
+  const shells = S().shellTrail;
+  if (hullPocketed(state)) add('shells.hull', 'shells', shells.hull.note);
+  if (bookRead(state)) add('shells.book', 'shells', shells.book.note);
+  if (gaugeStrayed(state)) add('shells.gauge', 'shells', shells.gauge.wrongNote);
+  if (boxNoted(state)) add('shells.noted', 'shells', shells.book.noted);
+  if (seizureRead(state)) add('shells.seized', 'shells', shells.register.note);
+  // The slip is nailed up for a dawn and a day: once written, the line stays in the notebook.
+  if (ledgerSetBeside(state) || state.journal?.some(line => line.id === 'shells.ledger')) add('shells.ledger', 'shells', shells.garage.note);
   for (const boss of ['mower', 'mechanic', 'mail', 'mayor'] as const) {
     if (beatSeen(state, `arrival:${boss}`)) add('arrival.' + boss, boss, S().voice[`vo_boss_${boss}`]);
   }
@@ -106,6 +134,8 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   }
   for (const f of discoveredEvidence(state)) add('found.' + f.id, f.page, f.text, f.picture);
   if (state.orchard === 'spared') add('orchard.spared', 'orchard', L('J’ai tapé dans mes mains. Deux oreilles ont filé dans la brume. La caméra quatre remarche.', 'I clapped. Two ears vanished into the mist. Camera four works again.'));
+  // After the rabbit, for whoever strung the wire at ankle height: the one line that ties the tins to it (core/rattle.ts).
+  if ((state.orchard === 'spared' || state.orchard === 'maimed') && rangForNobody(state)) add('rattle.rabbit', 'orchard', L('Le fil à la cheville, la boîte qui sonne pour personne. C’était donc toi.', 'The wire at the ankle, the tin ringing for nobody. So it was you.'));
   if (state.orchard === 'maimed') add('orchard.maimed', 'orchard', L('Le câble, je l’ai raccordé avec les dents. Demain il faudra refaire le pansement tout seul.', 'I joined the cable with my teeth. Tomorrow I’ll have to change the dressing on my own.'));
   const shed = {
     freed: L('Une fois debout, il a essuyé ses mains sur son tablier. Il est reparti vers le village à pied.', 'Once he was on his feet he wiped his hands on his apron. He walked back towards the village.'),
@@ -114,8 +144,19 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     emptied: L('J’ai laissé le courant trop longtemps. À la fin je regardais le mur.', 'I left the current on too long. By the end I was looking at the wall.'),
   };
   if (state.shed !== 'quiet' && state.shed !== 'waiting') add('shed.' + state.shed, 'shed', shed[state.shed]);
+  // Whoever read the baker's wife's note walked in with her message: under the outcome, what became of it.
+  const errand = errandOf(state);
+  if (errand) add('shed.errand.' + errand, 'shed', {
+    done: L('J’ai fait la commission. Il est reparti donner la réponse lui-même.', 'I passed her message on. He has gone to give her the answer himself.'),
+    kept: L('Le mot de la boulangère est dans ma poche. Lui est dans la remise. Je n’ai pas répondu.', 'His wife’s note is in my pocket. He is in the shed. I have not answered.'),
+    late: L('Le mot de la boulangère est toujours dans ma poche. Elle attend une réponse. Pas aujourd’hui.', 'His wife’s note is still in my pocket. She is waiting for an answer. Not today.'),
+  }[errand]);
   // What he said in front of the page on the snack's wall on day 2, set beside what the baker asked this morning. He concludes nothing.
   if (stoveEcho(state)) add('shed.stoveEcho', 'shed', L('Au jour 2, j’ai dit que ça m’allait, de les griller. Ce matin, l’un d’eux a demandé si sa femme avait fermé le fournil.', 'On day 2 I said grilling them suited me. This morning one of them asked whether his wife had closed the bakery.'));
+  // The rented film (core/tape.ts). What he said of the tape at the post office, set beside what Gérard's slip says of
+  // the moped while it is nailed up: once written, the line stays. Then, the night the Mail Carrier comes, the film's double.
+  if (tapeEcho(state) || state.journal?.some(line => line.id === 'tape.echo')) add('tape.echo', 'vhs', L('Au jour 4, j’ai dit que la cassette n’était pas perdue, qu’elle était chez moi. Sur le double de Gérard, ce matin : « Une mobylette, retrouvée chez le client. »', 'On day 4 I said the tape was not lost, that it was at my place. On Gérard’s carbon copy this morning: “One moped, found at the customer’s.”'));
+  if (tapeRelief(state)) add('tape.relief', 'vhs', L('Dans le film, le titulaire avait une doublure. Sa remplaçante n’en a pas.', 'In the film, the regular postman had a double. His relief has none.'));
   if (state.radio.ending) {
     const calls = {
       trusted: L('J’ai donné ma parole au micro. Maintenant je me demande qui sera au portail.', 'Gave my word over the radio. Now I wonder who’ll be at the gate.'),

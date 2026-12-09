@@ -13,11 +13,12 @@ import {
   registerReadable, sealHours, sealNumber, sealRefusal, type ParcelContent,
 } from '../core/crossbow-search';
 import { neighborStatus } from '../core/game';
+import { readSeizure, registerNotesMissingShells } from '../core/shell-trail';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { durationLabel, line as L, S } from '../engine/i18n';
+import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { platePoint } from './common';
 import './seal-rack.css';
 
@@ -56,16 +57,25 @@ export function receiptPaper(seed: number): HTMLElement {
 /** The register's open page. Its later line is written the day after he finds the seal missing. */
 export function registerPaper(state: GameState): HTMLElement {
   const seal = sealNumber(state.seed);
+  const shells = S().shellTrail.register;
+  const missingShells = registerNotesMissingShells(state);
   const entries = [
     el('li', { text: L('Bicyclette trouvée devant l’église. Déposée au poste.', 'Bicycle found outside the church. Left at the station.') }),
+    // Where the locker's « cartouches de chasse » come from: half of a box left on the seat of a tow truck that is never shut (core/shell-trail.ts).
+    el('li', { data: { entry: 'seized' }, text: shells.seized }),
     el('li', {}, [
       L('Pleine lune. Chemin des bois. Un inconnu, une arbalète. Saisie. Scellé n° ', 'Full moon. Woods lane. A stranger, a crossbow. Seized. Seal no. '),
       String(registerDigit(state.seed)), blot(), L('. Carreaux : néant.', '. Bolts: none.'),
     ]),
     el('li', { text: L('Borne d’incendie heurtée, rue de la Poste. Constat.', 'Fire hydrant hit, rue de la Poste. Report made.') }),
+    // His own detector, left for repair: the same line whether Hugo took it or not. He waits his turn and tells nothing of what he sees outside.
+    el('li', { text: L('Détecteur de mouvement du poste. Déposé à la quincaillerie. Prêt jeudi. Jeudi : pas prêt. Repasser.',
+      'Station’s motion detector. Left at the hardware shop. Ready Thursday. Thursday: not ready. Call again.') }),
     registerNotesMissingSeal(state) ? el('li', { class: 'seal-register-late', text:
       L(`Scellé n° ${seal} : manquant. Carreaux : toujours néant. Se rendre chemin du lavoir.`,
         `Seal no. ${seal}: missing. Bolts: still none. Call at chemin du lavoir.`) }) : null,
+    // The day after the locker was emptied under his eye: he notes it, and does not come for it.
+    missingShells > 0 ? el('li', { class: 'seal-register-late', data: { entry: 'shells' }, text: fmt(shells.missing, { n: missingShells }) }) : null,
   ];
   const paper = el('figure', { class: 'seal-paper seal-register' }, [
     el('h3', { text: L('Main courante', 'Day register') }),
@@ -75,7 +85,8 @@ export function registerPaper(state: GameState): HTMLElement {
   return paper;
 }
 
-function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
+/** A paper or a close-up read over the place, with one button to go back to it. The hardware shop's sales book opens in it too. */
+export function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
   const back = el('button', { class: 'btn', text: backLabel, onClick: () => dialog.close() });
   const dialog = el('dialog', { class: 'seal-dialog' }, [el('h2', { text: heading }), ...body, el('div', { class: 'seal-actions' }, [back])]);
   dialog.setAttribute('aria-label', heading);
@@ -91,7 +102,8 @@ function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () =
 export function openRegister(app: App, closed: () => void): void {
   const state = app.state!;
   if (!registerReadable(state)) return;
-  const next = readRegister(state);
+  // The page carries the half box seized off the tow truck's seat: reading it reads that line too.
+  const next = readSeizure(readRegister(state));
   if (next !== state) {
     app.state = next;
     app.save();
@@ -281,13 +293,26 @@ export function chiefReportDetail(report: ChiefReport, onInspect?: () => void) {
     : report.bolts === 'three' ? L('Carreaux : trois.', 'Bolts: three.')
     : report.bolts === 'threeOneInHim' ? L('Carreaux : trois, dont un dans le rédacteur.', 'Bolts: three, one of them in the undersigned.')
     : L('Carreaux : trois, dont deux dans le rédacteur.', 'Bolts: three, two of them in the undersigned.');
+  // He wanted eleven; he records ten, and does not explain it.
+  const detector = report.detector ? [row(L('Un détecteur de mouvement du poste, retrouvé chez le contrevenant. Réparation non conforme : dix secondes.',
+    'One motion detector of the station, found at the offender’s. Repair not to standard: ten seconds.'))] : [];
+  // The shells of his locker add a line to his count; they are never what he came for.
+  const shells = report.shells ? [row(fmt(S().shellTrail.register.report, { n: report.shells }), 'chief-report-shells')] : [];
   const sheet = el('div', { class: 'seal-paper chief-report-sheet' }, [
     el('span', { class: 'seal-stamp', text: L('Poste de police', 'Police station') }),
     el('h3', { text: L('Procès-verbal', 'Official report') }),
-    el('ul', {}, [
+    el('ul', {}, report.seal === undefined ? [
+      // The crossbow never left its seal: the report opens on the deposit, and has no line for bolts.
+      row(L('Retrait d’un dépôt sans bon, quincaillerie.', 'Deposit withdrawn without a ticket, hardware shop.')),
+      ...detector,
+      ...others,
+      ...shells,
+    ] : [
       row(L(`Bris de scellé n° ${report.seal}.`, `Seal no. ${report.seal} broken.`)),
       row(L('Une arbalète, retrouvée chez le contrevenant.', 'One crossbow, found at the offender’s.')),
       ...others,
+      ...detector,
+      ...shells,
       row(bolts, 'chief-report-bolts'),
     ]),
     el('p', { class: 'chief-report-close', text: L('Fait chemin du lavoir, à l’aube.', 'Done at chemin du lavoir, at dawn.') }),
@@ -295,6 +320,8 @@ export function chiefReportDetail(report: ChiefReport, onInspect?: () => void) {
   sheet.style.backgroundImage = `url("${reportArt}")`;
   const detail = el('details', { class: 'chief-report' }, [el('summary', { text: label }), sheet]);
   detail.name = 'refuge-curiosity';
+  // Picked up (scenes/held-thing.ts), the report is held as it is: it is a sheet of paper already.
+  detail.dataset.held = 'paper';
   void audio.prepareSample('letter_fold');
   detail.addEventListener('toggle', () => {
     if (!detail.open || !detail.isConnected) return;

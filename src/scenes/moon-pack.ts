@@ -2,6 +2,7 @@ import { canGrab, GRAB_REACH, porchTraffic, CUB_LEAVES_LINE, CUB_REACHES_WOOD, C
 import { CLOTHESLINE } from '../core/map';
 import { smoothstep } from '../core/math';
 import { epicFlag } from '../core/epics';
+import { wireRang } from '../core/rattle';
 import type { App } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
@@ -324,8 +325,12 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     if(voiceUntil>elapsed){audio.stopVoice();voiceUntil=0;}
     view('porch',L('En bas du perron','At the foot of the steps'),
       (chalked?L('Le pas du cabanon, celui que j’ai marqué à la craie. ','The print from the shed, the one I chalked. '):'')+
-      L('Sa piste part à gauche. Près du break, ces vieilles boîtes… ça ferait un sacré boucan.',
-        'His tracks go left. Those old tins by the wagon… they’d make a hell of a racket.'));
+      // The tins are his reversing radar (core/rattle.ts): if they rang on a wire on the night of the orchard, he knows how far they carry.
+      (wireRang(app.state!)
+        ? L('Sa piste part à gauche. Près du break, mes boîtes. La nuit du verger, je les entendais du bureau. Eux aussi, ils entendent.',
+          'His tracks go left. By the wagon, my tins. On the night of the orchard I could hear them from the desk. So can they.')
+        : L('Sa piste part à gauche. Près du break, ces vieilles boîtes… ça ferait un sacré boucan.',
+          'His tracks go left. Those old tins by the wagon… they’d make a hell of a racket.')));
     yardChoice(L('Suivre le louveteau','Follow the cub'),trackPoint,2,'ArrowLeft',()=>move('trail',trailWay),L('Vers les traces','To the tracks')).focus({preventScroll:true});
     yardChoice(L('Aller au break','Go to the wagon'),tinPoint,18,'ArrowRight',
       ()=>move('tin',approach?.walk.map(s=>s.to)??[tinPoint]),L('Vers le break','To the wagon'));

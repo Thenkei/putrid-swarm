@@ -1,0 +1,19 @@
+{
+  "id": "vo_tape_jam",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[flat, resigned] Bon. [short pause] [dryly] Mamie attendra.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T23:50:46.833Z",
+  "bytes": 48526,
+  "sha256": "42f2057126a3c2d28edfa73db4f2e1520fd6a41fc16bd718dbe28a20014fdeb5"
+}

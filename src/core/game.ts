@@ -23,8 +23,11 @@ import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationPr
 import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
 import { gain } from './yard';
-import { SHELLS, afterFiring, withShellsFound } from './shells';
+import { SHELLS, afterFiring, withGunFired, withShellsFound, withShellsTaken } from './shells';
 import { driveThroughYard } from './driveway';
+import { withLetterUnderDoor } from './registered-letter';
+import { isDetectorSpot, withDetectorFound } from './dead-channel';
+import { withRattleNight } from './rattle';
 
 export type DayError =
   | { readonly code: 'wrong_phase' }
@@ -448,6 +451,8 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
       loot[id] = portion === 'oneBox' && location.id === 'shed' && spot.key === 'bench' ? Math.floor(amount / 2) : amount;
     }
     const shells = shellRoll ? lootFor(finish, shellRoll.range, shellRoll.roll) : 0;
+    // Shells leave a trace where they are taken: Hugo's own line in the sales book, the Chief's count (core/shells.ts).
+    const flags = withShellsTaken(paid.flags, location.id, state.day, progress.visits, shells);
     return {
       loot,
       ...(shells > 0 && { shells }),
@@ -455,7 +460,10 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
         ...paid,
         rng: rngAfter,
         // What leaves Gérard's shelves while he is at his bench goes on his bill: the hour is the one the lot is taken at.
-        flags: location.neighbor === 'mechanic' ? recordMechanicSearch(paid.flags, state.day, paid.hoursLeft) : paid.flags,
+        // Gérard counts the shells of his locker one by one, and names them.
+        flags: location.neighbor === 'mechanic' ? recordMechanicSearch(flags, state.day, paid.hoursLeft, shells)
+          // The Chief's detector leaves the counter: the day is kept, for what the week makes of it (core/dead-channel.ts).
+          : isDetectorSpot(location.id, spot.key) ? withDetectorFound(flags, state.day) : flags,
         outing: { ...outing, trunk: gain(outing.trunk, loot), ...(shells > 0 && { shells: (outing.shells ?? 0) + shells }) },
         locations: {
           ...state.locations,
@@ -557,7 +565,9 @@ export function concludeNight(state: GameState, sim: NightSim): GameState {
     {
       ...afterFiring(state, report.shellsFired ?? 0),
       yard: sim.toYard(state.yard),
-      flags: withNeighborStopped(state.flags, report),
+      // The first night the gun fires leaves its hulls in the corridor (core/shell-trail.ts).
+      // …and a night with the tins on a wire leaves what they were worth (core/rattle.ts).
+      flags: withRattleNight(withGunFired(withLetterUnderDoor(withNeighborStopped(state.flags, report), report), report.night, report.shellsFired ?? 0), report),
       lastNight: report,
       totals: { ...state.totals, kills: state.totals.kills + kills, triggers: state.totals.triggers + report.triggers },
     },

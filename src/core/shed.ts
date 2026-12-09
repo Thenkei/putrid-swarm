@@ -11,6 +11,7 @@
 
 import { BOSS, ENEMIES } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
+import { epicFlag } from './epics';
 import { planForNight } from './data/waves';
 import type { Cost, EnemyTypeId, GameState, Intel, NightReport, SectorId } from './types';
 import { SECTOR_IDS } from './types';
@@ -96,6 +97,48 @@ export const SHED = {
   /** Let go: every morning after, a bundle of oven wood at the gate. He still does his round. */
   delivery: { wood: 2 } as Cost,
 } as const;
+
+// ───────────────────────────── The week before ─────────────────────────────
+//
+// Hugo's tradition was the last delivery of the baker's round, hung in a paper bag on the latch of the shed.
+// The infected keep their habits: he still comes at night, the bag empty. That is why it is that door.
+
+export const BREAD = {
+  /** The dawn after this night finds the first empty bag on the shed latch. */
+  firstBagNight: 1,
+  /** The dawn after this night finds three, one a night, and his wife's note in the mailbox. */
+  noteNight: 3,
+} as const;
+
+/** A sheet beside the dawn report: one bag on the latch, his wife's note in the mailbox, three bags on the latch. */
+export type BreadSheet = 'bag' | 'note' | 'bags';
+
+/** What his round adds beside the report of the night just survived, in reading order. Nothing on the orchard's morning. */
+export const breadSheets = (night: number): readonly BreadSheet[] =>
+  night === BREAD.firstBagNight ? ['bag'] : night === BREAD.noteNight ? ['note', 'bags'] : [];
+
+/** Her note has been read: Hugo carries her message. */
+export const carriesWifeNote = (state: GameState): boolean => epicFlag(state, 'found.wifeNote') > 0;
+
+/** Left unread at dawn, her note waits in the mailbox for the whole of that day. After the night, it is gone. */
+export const wifeNoteWaits = (state: GameState): boolean =>
+  state.phase === 'day' && state.day === BREAD.noteNight + 1 && !carriesWifeNote(state);
+
+/** He unhooked the three bags at dawn and left the latch up: nobody shut the baker in, the latch only dropped. */
+export const latchLeftUp = (state: GameState): boolean => epicFlag(state, 'found.breadBags') > 0;
+
+/** What became of her message once the shed is played: passed on, kept with him still chained, or kept with nobody left to give it to. */
+export type Errand = 'done' | 'kept' | 'late';
+export function errandOf(state: GameState): Errand | null {
+  if (!carriesWifeNote(state)) return null;
+  switch (state.shed) {
+    case 'freed': return 'done';
+    case 'chained': return 'kept';
+    case 'finished':
+    case 'emptied': return 'late';
+    default: return null;
+  }
+}
 
 // ───────────────────────────── The campaign ─────────────────────────────
 
@@ -222,8 +265,8 @@ export type Outcome = Exclude<Ending, 'bitten'>;
 export const ENDINGS: readonly Ending[] = ['freed', 'finished', 'chained', 'emptied', 'bitten'];
 export const isShedFate = (ending: Ending): ending is 'bitten' => ending === 'bitten';
 
-/** What was done, in order, for the recap at the end. Each step is kept once. */
-export type Step = 'sat' | 'watered' | 'floured' | 'wired' | 'shocked' | 'named' | 'stash' | 'tonight' | 'chief' | 'first' | 'cut' | 'dodged' | 'unlocked' | 'struck' | 'left' | 'emptied' | 'late';
+/** What was done, in order, for the recap at the end. Each step is kept once. `told` is her message, passed on before he has named her. */
+export type Step = 'sat' | 'told' | 'watered' | 'floured' | 'wired' | 'shocked' | 'named' | 'stash' | 'tonight' | 'chief' | 'first' | 'cut' | 'dodged' | 'unlocked' | 'struck' | 'left' | 'emptied' | 'late';
 
 export interface Shed {
   readonly beat: Beat;
@@ -253,6 +296,8 @@ export interface Shed {
   readonly hurt: boolean;
   /** He has said who waits for him at home. */
   readonly named: boolean;
+  /** Hugo read her note before coming in: he can say who waits for him before the baker does. */
+  readonly briefed: boolean;
   readonly asking: Question | null;
   readonly learned: readonly Intel[];
   /** How far he got, each time, about the first one. */
@@ -263,7 +308,7 @@ export interface Shed {
   readonly trail: readonly Step[];
 }
 
-export const startShed = (): Shed => ({
+export const startShed = (briefed = false): Shed => ({
   beat: 'arrive',
   place: 'post',
   clock: 0,
@@ -280,6 +325,7 @@ export const startShed = (): Shed => ({
   wired: false,
   hurt: false,
   named: false,
+  briefed,
   asking: null,
   learned: [],
   fragments: 0,
@@ -354,6 +400,12 @@ const standing = (shed: Shed, place: Place): boolean => shed.place === place && 
 
 /** Nothing threatening in hand: he calms down for someone who just sits there. */
 const quietHands = (shed: Shed): boolean => shed.holding !== 'leads' && shed.holding !== 'hammer';
+
+/** Sitting still works on its own once someone has spoken of her: he has, or Hugo carries her message. */
+export const spokenOf = (shed: Pick<Shed, 'named' | 'briefed'>): boolean => shed.named || shed.briefed;
+
+/** How far sitting out of his reach can bring him: silence alone stops short of him, her name does not. */
+export const silenceCeilingOf = (shed: Pick<Shed, 'named' | 'briefed'>): number => (spokenOf(shed) ? SHED.silenceNamedCeiling : SHED.silenceCeiling);
 
 /** What is being done right now with the keys that are held. One thing at a time. */
 export type Doing = 'silence' | 'drinking' | 'current' | 'unlock' | 'leave' | 'approach' | null;
@@ -469,7 +521,7 @@ function playing(shed: Shed, held: Held, dt: number): Turn {
   // ── Where he is ──
   let presence = shed.presence;
   let remnant = shed.remnant;
-  if (now === 'silence') presence = toward(presence, SHED.silenceRate, shed.named ? SHED.silenceNamedCeiling : SHED.silenceCeiling, dt);
+  if (now === 'silence') presence = toward(presence, SHED.silenceRate, silenceCeilingOf(shed), dt);
   else if (now === 'drinking') presence = toward(presence, SHED.waterRate, SHED.waterCeiling, dt);
   else if (now === 'current') {
     presence = clamp01(presence + SHED.shockRate * dt);
@@ -479,7 +531,8 @@ function playing(shed: Shed, held: Held, dt: number): Turn {
   if (presence > SHED.breaking && (shed.hurt || now === 'current')) remnant -= SHED.breakWear * dt;
   remnant = Math.max(0, remnant);
   next = { ...next, presence, remnant };
-  if (now === 'silence') next = { ...next, trail: step(next, 'sat') };
+  // With her note in his pocket and before the baker has named her, what Hugo does at the post is pass her message on.
+  if (now === 'silence') next = { ...next, trail: step(next, shed.briefed && !shed.named ? 'told' : 'sat') };
   if (now === 'drinking') {
     const water = Math.max(0, shed.water - dt / SHED.bowlSeconds);
     next = { ...next, water, trail: step(next, 'watered') };

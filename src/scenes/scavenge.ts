@@ -7,11 +7,23 @@ import type { Rng } from '../core/rng';
 import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
-import { audio } from '../engine/audio';
+import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, S, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
 import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
+
+/** What a solved puzzle shows before its lot is taken: a few lines on the board, then the button that takes it. */
+export interface Reveal {
+  readonly title?: string;
+  readonly lines: readonly string[];
+  readonly take: string;
+  readonly sound?: Sfx;
+  /** One more page behind the take, with its own button. Absent, taking it collects the lot. */
+  readonly then?: () => Reveal;
+  /** Something that only looks right, offered before the take: picking it answers with the page that says why not. */
+  readonly stray?: { readonly label: string; readonly pick: () => Reveal };
+}
 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
@@ -41,6 +53,12 @@ export class ScavengePanel {
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
       /** Daylight lost feeling one's way round a puzzle; answers with the minutes the day actually had left to lose. */
       onFumble?: (minutes: number) => number;
+      /**
+       * What a mended circuit or a caught drawer shows before the lot is taken: its lines take the board's place,
+       * then the button that takes it (the Minitel's address page does the same). Backing out there leaves the lot
+       * where it is.
+       */
+      reveal?: Reveal;
     } = {},
   ) {
     const s = S().scavenge;
@@ -471,9 +489,36 @@ export class ScavengePanel {
     draw();
     grid.append(...buttons);
     this.board.append(grid, this.button(s.routeTest, () => {
-      if (traceCircuit(board).complete) this.solved();
-      else this.miss(s.routeBroken, grid);
+      if (!traceCircuit(board).complete) this.miss(s.routeBroken, grid);
+      else this.succeed();
     }));
+  }
+
+  /** The puzzle is solved: the lot is taken, or first shows what it has to show. */
+  private succeed(): void {
+    if (this.options.reveal) this.unveil(this.options.reveal);
+    else this.solved();
+  }
+
+  /** The work is done and the thing has something to show: read first, taken by its own button. */
+  private unveil(reveal: Reveal): void {
+    audio.play(reveal.sound ?? 'ready');
+    this.advance = null;
+    this.instruction.hidden = true;
+    this.status.textContent = '';
+    this.status.classList.remove('fumbling');
+    const take = this.button(reveal.take, () => (reveal.then ? this.unveil(reveal.then()) : this.solved()));
+    const stray = reveal.stray;
+    const other = stray ? this.button(stray.label, () => this.unveil(stray.pick())) : null;
+    const title = reveal.title ? el('h3', { text: reveal.title }) : null;
+    this.board.className = 'salvage-board salvage-reveal';
+    this.board.replaceChildren(...[title, ...reveal.lines.map(words => el('p', { text: words })),
+      other ? el('div', { class: 'salvage-choice' }, [other, take]) : take].filter(node => node !== null));
+    // A choice is never under the key that was just hammering at the puzzle: the title takes the focus, the buttons are a Tab away.
+    if (other && title) {
+      title.tabIndex = -1;
+      title.focus();
+    } else take.focus();
   }
 
   private padlock(pace: number, rng: Rng): void {
@@ -559,7 +604,7 @@ export class ScavengePanel {
         this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion]}`, track);
         return;
       }
-      if (++count === bands.length) return this.solved();
+      if (++count === bands.length) return this.succeed();
       // Taken off and read back, so that the pulse starts again on every catch and not only the first.
       delete track.dataset.impact;
       void track.offsetWidth;

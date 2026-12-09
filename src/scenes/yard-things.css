@@ -1,0 +1,154 @@
+/*
+ * What lies in the yard by day (scenes/yard-things.ts). Nothing is written on the picture: each thing is pressed
+ * where it lies, a glint of light on the spot while it has not been looked at, and the yard names it on its bottom
+ * line when the pointer or the focus is on it (scenes/day.ts). Its name stays in the mark for a reader. Only where
+ * the yard is too small to press (a phone held upright, below) are the things set out as a pin and a paper tag,
+ * under the desk and off the picture. The layer has the yard's window (RECT in scenes/day.ts) and lets everything
+ * through but its marks.
+ */
+.yard-things {
+  /* A stage shown small keeps its marks large enough to read. */
+  --mark-font:max(15px, calc(13px / var(--stage-scale, 1)));
+  --mark-high:34px;
+  position:absolute; left:292px; top:56px; width:976px; height:652px; pointer-events:none;
+}
+@media (pointer:coarse) {
+  .yard-things { --mark-high:max(34px, calc(44px / var(--stage-scale, 1))); }
+}
+#ui .yard-thing {
+  position:absolute; left:0; top:0; width:0; max-width:none; margin:0; padding:0; border:0; background:none; box-shadow:none;
+  color:#2f271d; font:700 var(--mark-font)/1.2 Georgia,'Times New Roman',serif; pointer-events:none;
+}
+/* The middle of the pin is the place itself: the tag runs from it toward the middle of the window. */
+#ui .yard-thing > .yard-mark {
+  position:absolute; top:calc(var(--mark-high) / -2); left:-14px; display:flex; align-items:center; box-sizing:border-box;
+  width:max-content; height:var(--mark-high); margin:0; padding:0; border:0; background:none; color:inherit; font:inherit;
+  text-transform:none; letter-spacing:normal; white-space:nowrap; list-style:none; outline:0; pointer-events:auto; cursor:pointer;
+  filter:drop-shadow(0 0 .6px #2a1c10) drop-shadow(1px 2px 3px #000a);
+}
+#ui .yard-thing[data-side=left] > .yard-mark { left:auto; right:-14px; flex-direction:row-reverse; }
+.yard-thing > .yard-mark::-webkit-details-marker { display:none; }
+.yard-thing > .yard-mark::marker { content:''; }
+.yard-thing.held-thing > .yard-mark::after { content:none; }
+.yard-thing > .yard-mark::before {
+  content:''; flex:none; box-sizing:border-box; width:14px; height:14px; margin:0 7px; border:2px solid #fff3d6; border-radius:50%;
+  background:#b4431f; box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b;
+}
+.yard-thing.held-read > .yard-mark::before { border-color:#2a1c10; background:#eadfbc; box-shadow:0 0 0 1px #fff3d688, 0 2px 4px #0009; }
+.yard-tag { padding:.3em .7em .34em 1.05em; background:#ecdfb8; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%); }
+.yard-thing[data-side=left] .yard-tag { padding:.3em 1.05em .34em .7em; clip-path:polygon(0 0, calc(100% - .65em) 0, 100% 50%, calc(100% - .65em) 100%, 0 100%); }
+.yard-tag small { margin-left:.2em; font-size:.92em; font-weight:400; color:inherit; }
+.yard-tag small[hidden] { display:none; }
+.yard-thing.held-read .yard-tag { background:#cfc4a0; color:#463c2e; }
+.yard-thing > .yard-mark:is(:hover, :focus-visible) .yard-tag { background:#fff0c4; color:#2a1c10; }
+#ui .yard-thing > .yard-mark:focus-visible { outline:none; filter:drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 1px #f2a531) drop-shadow(0 0 2px #f2a531) drop-shadow(1px 2px 3px #000a); }
+/* Something of the desk, marked here only where the desk is too small to be pressed. */
+.yard-thing-desk { display:none; }
+/* While the yard is being built on, the names step aside and the pins let the pointer through. */
+.yard-things-aside .yard-tag { display:none; }
+#ui .yard-things-aside .yard-thing > .yard-mark { pointer-events:none; opacity:.75; }
+.yard-things-aside .yard-handle:not([open]) > .yard-handle-body, .yard-things-aside .yard-handle-body { display:none; }
+/* The sheet is held in front of everything: it does not take after the layer it lay in. */
+.yard-things .held-sheet { pointer-events:auto; }
+
+/* Something handled where it stands, the yard in sight: what can be done about it hangs under its tag. */
+.yard-handle-body {
+  position:absolute; top:calc(var(--mark-high) / 2 + 3px); left:8px; box-sizing:border-box; width:300px; padding:8px 12px 10px;
+  border:1px solid #6b5a3c; border-left:5px solid #b4431f; border-radius:2px; background:#ecdfb8; box-shadow:0 6px 18px #000b;
+  font:400 16px/1.35 Georgia,'Times New Roman',serif; white-space:normal; pointer-events:auto;
+}
+.yard-thing[data-side=left] > .yard-handle-body { left:auto; right:8px; }
+.yard-handle-body p { margin:0 0 8px; }
+#ui .yard-handle-body .btn { min-height:44px; padding:6px 12px 4px; border:1px solid #352919; border-radius:3px; background:#443627; color:#fff1cc; font:600 17px/1.2 var(--hud-font); text-shadow:none; box-shadow:none; }
+#ui .yard-handle-body .btn:is(:hover, :focus-visible) { filter:none; background:#634b30; outline:2px solid #f2a531; outline-offset:2px; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .yard-thing:not(.held-read) > .yard-mark::before { animation:yard-pin-calls 2.6s ease-out infinite; }
+}
+@keyframes yard-pin-calls {
+  0%, 55% { box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b, 0 0 0 1px #ffd9a8cc; }
+  100% { box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b, 0 0 0 11px #ffd9a800; }
+}
+
+/*
+ * On the picture: the mark is the spot itself, a round place to press, with no words and no ring. Its light is next
+ * to nothing while the pointer is away, grows as it comes near (`--heat`, set by scenes/day.ts at every frame) and
+ * is full on the thing, where the pointer turns into a magnifying glass: the same light as in a painted room
+ * (scenes/lived-scene.css). What has been looked at keeps less of it still.
+ */
+@media (min-width: 681px), (orientation: landscape) {
+  #ui .yard-thing > .yard-mark, #ui .yard-thing[data-side=left] > .yard-mark {
+    --rest:.16; left:calc(var(--mark-high) / -2); right:auto; justify-content:center; width:var(--mark-high); border-radius:50%; filter:none;
+    cursor:url('../cursors/inspect.svg') 12 12, pointer;
+  }
+  #ui .yard-thing.held-read > .yard-mark { --rest:.04; }
+  .yard-thing .yard-tag, .yard-thing[data-side=left] .yard-tag { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
+  .yard-thing > .yard-mark::before, .yard-thing.held-read > .yard-mark::before {
+    position:absolute; inset:-6px; width:auto; height:auto; margin:0; border:0; border-radius:50%; box-shadow:none; scale:none;
+    background:radial-gradient(closest-side, #fff8dcd9 0, #ffe6a8a6 30%, #ffc9706b 58%, #ffb85a00 100%);
+    opacity:calc(var(--rest) + (1 - var(--rest)) * var(--heat, 0));
+  }
+  .yard-thing > .yard-mark:is(:hover, :focus-visible) { background:none; box-shadow:none; }
+  .yard-thing > .yard-mark:is(:hover, :focus-visible)::before { opacity:1; inset:-10px; animation:none; }
+  #ui .yard-thing > .yard-mark:focus-visible { filter:none; outline:2px solid #f2a531; outline-offset:2px; }
+  .yard-handle-body, .yard-thing[data-side=left] > .yard-handle-body { left:calc(var(--mark-high) / -2); right:auto; }
+  /* A thing painted in the yard lights up in its own shape, on the canvas (render/world.ts `thingGlow`): no light is laid on it. */
+  #ui .yard-thing[data-painted] > .yard-mark::before { display:none; }
+  /* While the yard is being built on, the lights go out with the names. */
+  #ui .yard-things-aside .yard-thing > .yard-mark::before { opacity:0; }
+}
+@media (min-width: 681px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
+  /* A finger cannot come near: a little more shows at rest. */
+  #ui .yard-thing > .yard-mark { --rest:.34; }
+  #ui .yard-thing.held-read > .yard-mark { --rest:.1; }
+}
+@media (min-width: 681px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
+  .yard-thing > .yard-mark::before { transition:opacity .22s ease-out; }
+  .yard-thing:not(.held-read) > .yard-mark::before { animation:yard-glint 3.4s ease-in-out infinite; }
+}
+@keyframes yard-glint {
+  0%, 100% { scale:.82; }
+  50% { scale:1.12; }
+}
+
+/*
+ * A phone held upright shows the yard a third of its size: nothing on it could be pressed. What lies there is set
+ * in a row under the desk instead, drawn at the size of the screen, each still under its own name.
+ */
+@media (max-width: 680px) and (orientation: portrait) {
+  #stage:has(.yard-things) { overflow:visible; }
+  #ui .yard-things {
+    --mark-font:16px; --mark-high:44px;
+    left:50%; top:calc(100% + 12px / var(--stage-scale, 1)); display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
+    width:min(94vw, 380px); height:auto; max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 16px); overflow:auto; overscroll-behavior:contain;
+    transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); pointer-events:auto;
+  }
+  #ui .yard-things > .yard-thing { position:static; width:auto; }
+  #ui .yard-things > .yard-thing-desk { display:block; }
+  .yard-things-aside .yard-tag { display:block; }
+  #ui .yard-things-aside .yard-thing > .yard-mark { pointer-events:auto; opacity:1; }
+  #ui .yard-thing > .yard-mark, #ui .yard-thing[data-side=left] > .yard-mark { position:relative; inset:auto; flex-direction:row; }
+  .yard-thing[data-side=left] .yard-tag { padding:.3em .7em .34em 1.05em; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%); }
+  .yard-handle-body, .yard-thing[data-side=left] > .yard-handle-body { position:static; width:auto; margin:0 0 6px 14px; }
+}
+
+/*
+ * Under the desk of a phone held upright the things are a list of the desk, not papers: each a line in its hand,
+ * an amber dot before it while it has not been looked at.
+ */
+@media (max-width: 680px) and (orientation: portrait) {
+  #ui .yard-things { gap:6px 8px; }
+  #ui .yard-thing > .yard-mark, #ui .yard-things > .house-room { filter:none; }
+  #ui .yard-things :is(.yard-tag, .house-words), #ui .yard-things .yard-thing[data-side=left] .yard-tag {
+    display:flex; flex-wrap:wrap; align-items:baseline; gap:0 .5em; min-height:44px; box-sizing:border-box; padding:9px 14px 7px; clip-path:none;
+    border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb;
+    font:600 17px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.03em; white-space:normal;
+  }
+  #ui .yard-things :is(.yard-tag, .house-words) strong { font-weight:600; }
+  #ui .yard-things :is(.yard-tag, .house-words) small { margin:0; font:400 16px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); font-style:normal; color:#d9c391; }
+  #ui .yard-things .house-words::before { content:none; }
+  .yard-thing > .yard-mark::before { width:9px; height:9px; margin:0 8px 0 4px; border:0; background:#f2a531; box-shadow:0 0 0 1px #2a1c10; }
+  .yard-thing.held-read > .yard-mark::before { border:0; background:none; box-shadow:inset 0 0 0 1.5px #8a7350; }
+  .yard-thing.held-read :is(.yard-tag), .yard-things > .house-room:not(.house-room-calls) .house-words { background:#1c1711f2; color:#bfae86; }
+  #ui .yard-things :is(.yard-mark, .house-room):is(:hover, :focus-visible) :is(.yard-tag, .house-words) { background:#3a2f1f; color:#fff1cc; }
+}

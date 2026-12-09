@@ -40,8 +40,8 @@ describe('the mail carrier’s days at the counter', () => {
     expect(fr.neighbor.mail.dayNote.day3).toContain('“Remis au voisin.”');
     expect(fr.neighbor.mail.dayNote.day4).toContain('“Pas au guichet. Au portail, en main propre.”');
     expect(fr.registeredLetter.notice).toContain('Tournée B, arrêt 13 et dernier.');
-    // The sentence the notice is kept for stays whole.
-    expect(fr.registeredLetter.notice.startsWith('La pluie a effacé le nom de l’expéditeur. Le vôtre est encore lisible.')).toBe(true);
+    // The sentence the notice is kept for stays whole. The narration says « tu » there, like the lines the slip has under it (tests/delivery-slip.test.ts).
+    expect(fr.registeredLetter.notice.startsWith('La pluie a effacé le nom de l’expéditeur. Le tien est encore lisible.')).toBe(true);
     for (const key of ['day2', 'day3', 'day4'] as const) expect(en.neighbor.mail.dayNote[key].length).toBeGreaterThan(0);
     expect(en.registeredLetter.notice).toContain('stop 13');
   });
@@ -97,7 +97,8 @@ describe('the building at the bottom of the garden', () => {
     expect(fr.chapter.shed.note).toContain('La porte a claqué derrière lui et le loquet est retombé.');
     expect(fr.chapter.shed.note).toContain('Tu lui as passé le fer à la cheville');
     expect(fr.chapter.shed.note).not.toMatch(/boulanger|pétri|farine/i);
-    expect(fr.night.shedDoor).toBe('{sector} · La porte de la remise claque.');
+    // The latch dropping is heard that night too, since the morning of day 4 may have left it up (tests/bread-bags.test.ts).
+    expect(fr.night.shedDoor).toBe('{sector} · La porte de la remise claque. Le loquet retombe.');
     expect(en.night.shedDoor).toContain('{sector}');
   });
 });

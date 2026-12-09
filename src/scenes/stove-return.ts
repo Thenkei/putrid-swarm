@@ -7,6 +7,9 @@ import { el } from '../engine/dom';
 import { line } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { hash2, valueNoise } from '../render/noise';
+import { houseRoomMark } from './house-room';
+import { livedScene } from './lived-scene';
+import { paintedRoom } from './painted-room';
 import './stove-return.css';
 
 /** Broken bands of soot from the same fingertips, on both sides of dawn. */
@@ -38,19 +41,51 @@ function sootPrint(): HTMLCanvasElement {
   return canvas;
 }
 
-export function stoveMorning(soot: boolean): HTMLDetailsElement {
-  const photo = el('img');
-  photo.src = morningPlate;
-  photo.alt = line('La boîte de raviolis ouverte, une fourchette dedans, à la place de la gazinière.', 'An open tin of ravioli with a fork where the stove used to stand.');
-  photo.width = 860;
-  photo.height = 573;
-  const detail = el('details', { class: 'epic-object stove-morning' }, [
-    el('summary', { text: line('Rectangle de lino propre', 'Clean patch of lino') }),
-    el('div', { class: 'stove-morning-photo' }, [photo, soot ? sootPrint() : null]),
-    el('p', { text: line('La gazinière est restée sur le perron, le four en morceaux. À sa place, un rectangle de lino propre. Deux raviolis. Froids.', 'The stove stayed out on the porch, its oven in pieces. Where it stood, a clean rectangle of lino. Two ravioli. Cold.') +
-      (soot ? line(' Tes doigts ont laissé du noir autour de la serrure.', ' Your fingertips left soot around the lock.') : '') }),
-  ]);
-  return detail;
+/** What the kitchen shows on a morning after: what the yard says under its name, its painting, and what Hugo finds there. */
+export interface KitchenMorning {
+  hint: string;
+  art: string;
+  ratio: number;
+  alt: string;
+  told: string;
+  /** His fingers left their print on the front-door lock: it is in the picture. */
+  soot?: boolean;
+}
+
+/**
+ * The kitchen on the morning after the stove left it, entered like any room of the house, by pressing the house: the
+ * painting is the screen and what Hugo finds is told under it (scenes/lived-scene.ts). There is nothing left to do
+ * in there. `seen` runs each time he steps in: what the notebook keeps of it is written then.
+ */
+export function kitchenMorning(look: KitchenMorning, seen?: () => void): HTMLButtonElement {
+  const title = line('Cuisine', 'Kitchen');
+  const plaque: HTMLButtonElement = houseRoomMark('kitchen-morning', 'kitchen', [el('strong', { text: title }), el('small', { text: look.hint })], () => {
+    seen?.();
+    const scene = livedScene({ name: 'kitchen-morning', title, leave: line('Revenir à la cour', 'Back to the yard') });
+    const room = paintedRoom(look.art, look.ratio, look.alt, [], () => {});
+    if (look.soot) room.layer.append(sootPrint());
+    scene.frame.style.setProperty('--room-ratio', String(room.ratio));
+    scene.frame.replaceChildren(room.host);
+    scene.dialog.addEventListener('close', () => plaque.focus({ preventScroll: true }), { once: true });
+    scene.narrate(look.told);
+    scene.open(plaque.closest<HTMLElement>('#ui') ?? document.body);
+    scene.leave.focus({ preventScroll: true });
+  });
+  plaque.setAttribute('aria-label', line('Entrer dans la cuisine', 'Step into the kitchen') + ' · ' + look.hint);
+  plaque.setAttribute('aria-haspopup', 'dialog');
+  return plaque;
+}
+
+/** Day 3, the stove fired on the porch: a clean patch of lino where it stood, and what was eaten cold. */
+export function stoveMorning(soot: boolean, seen?: () => void): HTMLButtonElement {
+  return kitchenMorning({
+    hint: line('Rectangle de lino propre', 'Clean patch of lino'),
+    art: morningPlate, ratio: 860 / 573,
+    alt: line('La boîte de raviolis ouverte, une fourchette dedans, à la place de la gazinière.', 'An open tin of ravioli with a fork where the stove used to stand.'),
+    told: line('La gazinière est restée sur le perron, le four en morceaux. À sa place, un rectangle de lino propre. Deux raviolis. Froids.', 'The stove stayed out on the porch, its oven in pieces. Where it stood, a clean rectangle of lino. Two ravioli. Cold.') +
+      (soot ? line(' Tes doigts ont laissé du noir autour de la serrure.', ' Your fingertips left soot around the lock.') : ''),
+    soot,
+  }, seen);
 }
 
 /** Darkens finger pads given as ellipses (fractions of the picture), stippled into its painted shadows. */

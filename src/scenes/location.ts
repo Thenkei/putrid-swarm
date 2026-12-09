@@ -21,7 +21,7 @@ import { gradeFinish, type Finish } from '../core/finish';
 import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
 import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
-import { mechanicInvoice, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
+import { mechanicInvoice, mechanicShellsBilled, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
 import { chiefGreeting, mailDayNote, mowerGoneNote, mowerReturnLine, neighborDay, type NeighborNote } from '../core/neighbor-day';
 import { spotRng, type Puzzle } from '../core/scavenge';
 import { puzzleLevel } from '../core/difficulty';
@@ -46,9 +46,12 @@ import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
 import { caseAnswersLeft, crossbowChip, recordCaseAnswer, recordSealMissed, sealNumber } from '../core/crossbow-search';
-import { hasDetector } from '../core/dead-channel';
-import { hasSiren } from '../core/siren';
+import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
+import { hasSiren, mayorHeardCall, recordMayorHeard } from '../core/siren';
+import { openSirenFind, soundNoonTest } from './siren-box';
 import { openRack, openRegister, policeProps, receiptPaper } from './seal-rack';
+import { markGaugeStrayed, strayGauge } from '../core/shell-trail';
+import { cashBookSpot, gaugeReveal, openCashBook } from './shell-trail';
 
 const SEARCH_DUST_SECONDS = 0.78;
 
@@ -233,6 +236,8 @@ export class LocationScene implements Scene {
   private refresh(): void {
     this.find?.close();
     this.noticeTowTruck();
+    // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
+    soundNoonTest(this.app);
     const s = S();
     const state = this.state;
     const location = LOCATIONS[this.id];
@@ -380,6 +385,14 @@ export class LocationScene implements Scene {
         rack: () => openRack(this.app, () => this.refresh(), () => { reopen('rack')(); this.checkEscort(); }),
       }, location.plate, veil));
     }
+    if (this.id === 'hardware' && !this.concealing) {
+      // The shopkeeper's sales book lies on his counter, free to read like the Chief's register (core/shell-trail.ts).
+      const book = cashBookSpot(this.app, location.plate, () => openCashBook(this.app, () => {
+        this.refresh();
+        this.hud.querySelector<HTMLButtonElement>('[data-seal="book"]')?.focus({ preventScroll: true });
+      }));
+      if (book) this.hud.prepend(book);
+    }
     this.find = this.concealing ? null : epicFind(this.app, !!this.stop, (ctx, age) => this.render(ctx, age));
     const curiosity = !this.concealing && (this.find?.spot ?? (!this.stop && epicObject(this.app, () => this.refresh())));
     if (curiosity) this.hud.append(curiosity);
@@ -505,7 +518,13 @@ export class LocationScene implements Scene {
       if (meeting.first) firstNote = el('p', { class: 'note' }, [el('strong', { text: lead }), ' ', note]);
       later = [mower.later, mower.laterNext][mowerReturnLine(this.state.day, meeting.visit)] ?? mower.later;
     } else if (meeting.first) {
-      firstNote = el('p', { class: 'note', text: note });
+      // The day after the siren's call the Mayor has one thing more to say, once, after her note of the day.
+      const heard = meeting.neighbor === 'mayor' && mayorHeardCall(this.state);
+      if (heard) {
+        this.app.state = recordMayorHeard(this.state);
+        this.app.save();
+      }
+      firstNote = el('p', { class: 'note', text: heard ? `${note} ${s.neighbor.mayor.sirenHeard}` : note });
     }
     const modal = el('div', { class: 'modal' }, [
       el('div', { class: 'card dialogue' }, [
@@ -608,11 +627,13 @@ export class LocationScene implements Scene {
     // Outcomes were prepared before the attempt. Carry the noise and the lost minutes already saved into them.
     let heard = 0;
     let fumbled = 0;
+    // The red box of the till was tried during this attempt: its minutes are in `fumbled`, its mark is carried too.
+    let strayed = false;
     const withNoise = (state: GameState): GameState => {
       const next = loseDaylight(makeNoise(state, heard), fumbled);
       heard = 0;
       fumbled = 0;
-      return next;
+      return strayed ? markGaugeStrayed(next) : next;
     };
     const collect = (portion?: 'oneBox') => {
       close();
@@ -626,7 +647,7 @@ export class LocationScene implements Scene {
       puzzle, names[spot.key]!, { ...spot, ...spotAt(this.id, spot, this.state.day) }, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => collect(),
       () => {
-        if (heard > 0 || fumbled > 0) this.refresh();
+        if (heard > 0 || fumbled > 0 || strayed) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) this.roomLife.disturbed(at);
         close();
@@ -673,6 +694,22 @@ export class LocationScene implements Scene {
       { forecast: this.searchForecast(attempt.paid.hoursLeft),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
+        // The Chief's detector, its board mended: the amber screen counts to ten and goes off, then it is his to take.
+        // From day 3 on the one night it could serve is over, and the same place says so.
+        ...(isDetectorSpot(this.id, spot.key) && { reveal: {
+          lines: [s.scavenge.detector.lit, ...(comesTooLate(this.state.day) ? [s.scavenge.detector.late] : [])],
+          take: s.scavenge.detector.take, sound: 'tracker_ping' as const,
+        } }),
+        // The till's drawer open for the second time: two boxes, and the number is what counts (core/shell-trail.ts).
+        ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.state, () => {
+          // Saved as it is lost, like a fumble: it stands however the attempt ends.
+          const before = this.state.hoursLeft;
+          this.app.state = strayGauge(this.state);
+          this.app.save();
+          strayed = true;
+          fumbled += Math.round((before - this.state.hoursLeft) * 60);
+          this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+        }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
         onFumble: minutes => {
           // Saved as it is lost, so it stands however the attempt ends, backing out included.
           const before = this.state.hoursLeft;
@@ -722,6 +759,8 @@ export class LocationScene implements Scene {
     const foundSiren = !hasSiren(this.state) && hasSiren(result.state);
     // Gérard was still at his bench when this lot was taken, and has counted it.
     const pencilled = mechanicInvoice(result.state).supplies > mechanicInvoice(this.state).supplies;
+    // The shells of his locker he counts one by one before the stroke: they will be named on his slip.
+    const counted = mechanicShellsBilled(result.state) > mechanicShellsBilled(this.state);
     this.roomLife.disturbed(at);
     audio.play('rummage');
     const found = lootSfx(result.loot) ?? (result.shells ? 'loot' : null);
@@ -739,17 +778,19 @@ export class LocationScene implements Scene {
       window.setTimeout(() => delete chip.dataset.cargoChange, 1900);
     }
     if (!calmMotion()) this.searchDust = { ...at, age: 0 };
-    const pencil = () => this.app.toast(line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
+    const pencil = () => this.app.toast(counted ? S().shellTrail.garage.count : line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
     // Over the reveal card it would cover the title: Gérard's pencil is heard once the card is put away.
     if (pencilled && !foundCrossbow) pencil();
     if (foundDetector) {
-      audio.play('tracker_ping');
-      this.app.toast(S().night.detector.found, 'good');
+      // No word on what it is for: the tag said whose it is, and Hugo opens the account himself.
+      void audio.prepareSample('vo_detector_promise').then(() => {
+        if (this.hud.isConnected && this.app.state?.where === this.id) say('vo_detector_promise', { interrupt: true });
+      });
       return;
     }
     if (foundSiren) {
-      audio.play('ready');
-      this.app.toast(S().siren.found, 'good');
+      // No line telling what to do with it: the box, the notice under its lid, and what Hugo makes of it.
+      openSirenFind(this.app, () => this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus({ preventScroll: true }));
       return;
     }
     if (foundCrossbow) {

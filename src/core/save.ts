@@ -72,6 +72,10 @@ function parseTallies(v: unknown): Record<number, TrapTally> {
 const STANDINGS: readonly Standing[] = ['grudge', 'stranger', 'owes'];
 const STANCES: readonly Stance[] = ['guard', 'rush', 'falter'];
 const isCount = (v: unknown): v is number => isNumber(v) && Number.isInteger(v) && v >= 0;
+
+/** The night's account of the tins on their wire (core/rattle.ts), as a report keeps it. */
+const isRattleNight = (v: unknown): boolean => isRecord(v) && SECTOR_IDS.includes(v['sector'] as SectorId) && (v['height'] === 'low' || v['height'] === 'knee')
+  && isCount(v['rings']) && isCount(v['seen']) && (v['fate'] === 'held' || v['fate'] === 'torn' || v['fate'] === 'low');
 const isLocation = (v: unknown): v is (typeof LOCATION_IDS)[number] => LOCATION_IDS.includes(v as (typeof LOCATION_IDS)[number]);
 const isRival = (v: unknown): v is RivalId => RIVAL_IDS.includes(v as RivalId);
 const isStock = (v: unknown): v is Inventory => isRecord(v) && RESOURCE_IDS.every((id) => isCount(v[id]));
@@ -323,6 +327,7 @@ export function deserialize(raw: string): GameState | null {
   };
   if (lastNight && !isNightHighlight(lastNight.highlight)) delete lastNight.highlight;
   if (lastNight && !chiefFall(lastNight)) delete lastNight.chiefFellAt;
+  if (lastNight && !isRattleNight(lastNight.rattle)) delete lastNight.rattle;
   if (lastNight && (lastNight.night !== BOSS_NIGHT.mechanic || !SECTOR_IDS.includes(lastNight.mechanicStoppedAt as SectorId))) delete lastNight.mechanicStoppedAt;
   const shed = parseShed(data);
   const radio = parseRadio(data, parsePeople(data['people']), shed.shed, data['seed'] as number);

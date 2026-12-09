@@ -12,6 +12,8 @@ import { groundPaw } from './pack-tracks';
 import { drawBarnLaundry, laundryMount, laundryX, zombieClothContacts } from './moon-laundry';
 import { smoothstep } from './noise';
 import { lightPool } from './epic-night-light';
+import { TIN_STAKE } from '../core/rattle';
+import { drawTinStake, tinStakeDepth } from './rattle';
 
 export const moonSectors = ['verger', 'grange', 'portail'] as const;
 export type MoonSector = typeof moonSectors[number];
@@ -69,7 +71,8 @@ export function cubSpoor(cubAt:(age:number)=>CubPose|null):Print[] {
   }
   return prints;
 }
-export const tinPoint={x:18.26,y:13.85};
+/** The stake of Hugo's reversing radar (core/rattle.ts): the tins this night strikes are the ones he strings across a hedge on day 2. */
+export const tinPoint:Point=TIN_STAKE;
 export const trackPoint={x:7.5,y:19.1};
 export function walkRoute(points:readonly Point[], distance:number) {
   let a=points[0]!;
@@ -109,17 +112,8 @@ export function lotPatrol() {
 }
 export const trackExit={x:1.5,y:21.2};
 export function lotDetails(ctx:CanvasRenderingContext2D,view:View,lot:MoonLot) {
-  const p=project(view,tinPoint.x,tinPoint.y);
-  return [{depth:depthOf(view.rot,tinPoint.x,tinPoint.y)+.55,draw(){
-    const tins=sprite('rattle_tins'), stake=sprite('rattle_stake');
-    if(!tins)return;
-    const age=lot.struck===null?2:lot.elapsed-lot.struck;
-    const z=view.zoom,h=25*z,w=h*tins.w/tins.h;
-    ctx.save();ctx.translate(p.x,p.y);
-    ctx.fillStyle='#211c1966';ctx.beginPath();ctx.ellipse(3*z,0,13*z,4*z,0,0,2*Math.PI);ctx.fill();
-    if(stake){const postH=34*z,postW=postH*stake.w/stake.h;ctx.drawImage(stake.img,-postW*.55,-postH,postW,postH);}
-    ctx.translate(0,-29*z);ctx.rotate(age<1&&!calmMotion()?Math.sin(age*23)*(1-age)*.48:0);
-    ctx.drawImage(tins.img,-w*.56,-h*.045,w,h);ctx.restore();
+  return [{depth:tinStakeDepth(view),draw(){
+    drawTinStake(ctx,view,lot.struck===null?2:lot.elapsed-lot.struck);
   }}, {depth:0,draw(){
     const counts=[0,0,0], seen=[0,0,0];
     for(const print of lot.spoor)counts[stretchOf(print.age)]!++;

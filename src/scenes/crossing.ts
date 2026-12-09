@@ -1,4 +1,4 @@
-import { chooseCrossing, crossingSearches, HERD_DAWN_HOURS, HERD_WAIT_HOURS, type CrossingRoute } from '../core/crossing';
+import { chooseCrossing, crossingSearches, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
 import { DAY_HOURS } from '../core/data/locations';
 import { smoothstep } from '../core/math';
 import type { LocationId } from '../core/types';
@@ -7,7 +7,7 @@ import { sprite, type Sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel } from '../engine/i18n';
-import { hush } from '../engine/voice';
+import { hush, say } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { lightPool } from '../render/epic-night-light';
 import deerGait from '../render/mob-cycles/deer.json';
@@ -25,7 +25,7 @@ const HERD = [
 type Deer = (typeof HERD)[number];
 const ROAD_X = 45;
 const ROAD_RUN = 1210;
-// Thuds heard before the herd breaks cover on the left.
+// Thuds heard before the herd breaks cover: on the left at dawn, going home to the woods on the right; on the right at dusk.
 const APPROACH = [.65, 1.32];
 
 /** The deer's painted gallop at the size it was painted, laid out by tools/crossing-herd.mjs: 16 cels
@@ -62,7 +62,8 @@ const GAIT_SPEED = 7;
 const PLANTED_FRAME = 1;
 const FLIPBOOK_FOOTFALLS = [...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
 
-const roadY = (deer: Deer, advance: number): number => 492 - advance * 32 - deer.farSide;
+/** The road at `along`, the share of its width from the left edge: it climbs a little towards the woods. */
+const roadY = (deer: Deer, along: number): number => 492 - along * 32 - deer.farSide;
 const strides = (deer: Deer): number => Math.max(1, Math.round(ROAD_RUN / (GALLOP_STRIDE * deer.height)));
 /** Strides run since the deer came out, plus where it entered in its stride: the time of the gallop.
  * The beat is even, so a crossing still takes `seconds`. */
@@ -125,14 +126,20 @@ export class CrossingScene implements Scene {
   private time = 0;
   private footfall = 0;
   private leaving = false;
+  /** Which end of the day this is: at dawn the herd goes home to the woods, at dusk it comes out of them, the other way. */
+  private readonly end: 'dawn' | 'dusk';
 
-  constructor(private readonly app: App, private readonly planned: LocationId) {}
+  constructor(private readonly app: App, private readonly planned: LocationId) {
+    this.end = herdHour(app.state?.hoursLeft ?? DAY_HOURS) ?? 'dawn';
+  }
 
   enter(): void {
     hush();
     audio.setAmbience('day');
     audio.setMusic('none');
-    const { crossing: s, location } = S();
+    const { crossing: s, location, neighbor } = S();
+    const leaving = this.app.state;
+    if (leaving && roadLineDue(leaving)) void audio.prepareSample('vo_herd_road');
     const estimate = (route: CrossingRoute): HTMLElement | null => {
       const state = this.app.state;
       const count = state ? crossingSearches(state, this.planned, route) : null;
@@ -143,11 +150,14 @@ export class CrossingScene implements Scene {
       s.wait, el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
     ]);
     const bypass = el('button', { class: 'btn', data: { route: 'garage' }, onClick: () => this.choose('garage') }, [
-      s.detour, el('small', { text: s.detourNote }), estimate('garage'),
+      s.detour, el('small', { text: s.detourNote }),
+      // What the farm track comes out on, when it is good news: the map's own note on the garage.
+      leaving && farmTrackFindsWorkshopOpen(leaving) ? el('small', { class: 'crossing-workshop', text: neighbor.mechanic.onRoad }) : null,
+      estimate('garage'),
     ]);
     this.card.append(
       el('h1', { text: s.title }),
-      el('p', { text: s.herd }),
+      el('p', { text: this.end === 'dusk' ? s.herdDusk : s.herdDawn }),
       el('div', { class: 'crossing-routes' }, [wait, bypass]),
       el('button', { class: 'crossing-back', text: s.back, onClick: () => this.back() }),
     );
@@ -175,6 +185,15 @@ export class CrossingScene implements Scene {
   private reveal(): void {
     this.card.hidden = false;
     this.card.querySelector('button')?.focus();
+    // Hugo reassures himself, once a run and only while no jumper has come over his fence yet (core/crossing.ts).
+    if (!this.app.state || !roadLineDue(this.app.state)) return;
+    void audio.prepareSample('vo_herd_road').then(() => {
+      const state = this.app.state;
+      if (this.leaving || !this.card.isConnected || !state || !roadLineDue(state)) return;
+      if (say('vo_herd_road', { interrupt: true }) <= 0) return;
+      this.app.state = withRoadLineSaid(state);
+      this.app.save();
+    });
   }
 
   private choose(route: CrossingRoute): void {
@@ -240,8 +259,9 @@ export class CrossingScene implements Scene {
       const pose = this.still ? '' : GAIT[Math.floor(age * GAIT_SPEED) % GAIT.length];
       const art = sprite(`en_deer_front${pose}`) ?? sprite('en_deer_front');
       if (!art) continue;
-      const x = 45 + advance * 1210;
-      const y = 492 - advance * 32 - deer.farSide;
+      const along = this.end === 'dusk' ? 1 - advance : advance;
+      const x = 45 + along * 1210;
+      const y = roadY(deer, along);
       // The crops share the same antler line. Tucking the hooves shortens the
       // painting while the skull and torso keep their scale above the road.
       const scale = deer.height / (standing ?? art).h;
@@ -254,6 +274,7 @@ export class CrossingScene implements Scene {
       ctx.ellipse(x, y, (standing ?? art).w * scale * 0.44, deer.height * 0.085, -0.04, 0, Math.PI * 2);
       ctx.fill();
       ctx.translate(x, y - lift);
+      if (this.end === 'dusk') ctx.scale(-1, 1);
       ctx.filter = 'brightness(0.86) saturate(0.81)';
       ctx.drawImage(art.img, -w / 2, -deer.height, w, h);
       ctx.restore();
@@ -263,8 +284,9 @@ export class CrossingScene implements Scene {
         const dustAge = age - contact;
         if (contact > 0 && dustAge < .34) {
           const progress = contact / deer.seconds;
-          const dustX = 45 + progress * 1210 - dustAge * 29;
-          const dustY = 492 - progress * 32 - deer.farSide;
+          const dustAlong = this.end === 'dusk' ? 1 - progress : progress;
+          const dustX = 45 + dustAlong * 1210 - dustAge * 29 * (this.end === 'dusk' ? -1 : 1);
+          const dustY = roadY(deer, dustAlong);
           const spread = dustAge / .34;
           lightPool(ctx, dustX, dustY - spread * 4, (11 + spread * 24) * deer.height / 148, 3 + spread * 4,
             `rgba(211, 176, 122, ${(1 - spread) * .29})`);
@@ -280,8 +302,11 @@ export class CrossingScene implements Scene {
   private drawGallop(ctx: CanvasRenderingContext2D, atlas: Sprite, deer: Deer, age: number, advance: number): void {
     const cycles = gallopCycles(deer, advance);
     const run = gallopRun(deer, cycles);
-    const x = ROAD_X + run;
-    const y = roadY(deer, run / ROAD_RUN);
+    // At dusk the same gallop is run the other way, on the same road: positions and painting mirrored, the slope kept.
+    const way = this.end === 'dusk' ? -1 : 1;
+    const fromLeft = (pixels: number): number => way > 0 ? pixels : ROAD_RUN - pixels;
+    const x = ROAD_X + fromLeft(run);
+    const y = roadY(deer, fromLeft(run) / ROAD_RUN);
     const phase = cycles - Math.floor(cycles);
     const cel = Math.min(GALLOP.frames - 1, Math.floor(phase * GALLOP.frames));
     // Every cel stands on the ground line it was registered on. The leap is lifted here, from the
@@ -296,6 +321,7 @@ export class CrossingScene implements Scene {
     ctx.ellipse(x, y, deer.height * .53, deer.height * 0.085, -0.04, 0, Math.PI * 2);
     ctx.fill();
     ctx.translate(x, y - lift);
+    if (way < 0) ctx.scale(-1, 1);
     ctx.filter = 'brightness(0.86) saturate(0.81)';
     ctx.drawImage(atlas.img, cel % GALLOP.columns * GALLOP.cellW, Math.floor(cel / GALLOP.columns) * GALLOP.cellH,
       GALLOP.cellW, GALLOP.cellH, -w / 2, -h + GALLOP.groundInset * scale, w, h);
@@ -308,7 +334,7 @@ export class CrossingScene implements Scene {
       const spread = dustAge / DUST_SECONDS;
       const size = deer.height / 148 * strike.dust;
       const landed = gallopRun(deer, struck);
-      lightPool(ctx, ROAD_X + landed + strike.x * deer.height - dustAge * 29, roadY(deer, landed / ROAD_RUN) - spread * 4,
+      lightPool(ctx, ROAD_X + fromLeft(landed) + way * (strike.x * deer.height - dustAge * 29), roadY(deer, fromLeft(landed) / ROAD_RUN) - spread * 4,
         (11 + spread * 24) * size, (3 + spread * 4) * size, `rgba(211, 176, 122, ${(1 - spread) * .29 * strike.dust})`);
     }
   }
