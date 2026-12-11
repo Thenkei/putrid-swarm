@@ -1464,6 +1464,7 @@ export const en: Strings = {
     vo_lamp_print: 'My ashtray. Taken from his place. Good to know.',
     // The rented film of night 4: the sleeve read at the post office, then the tape stuck in the recorder or rewound. Each said once a run.
     vo_tape_sleeve: 'Not returned, not returned… It is not lost. It is at my place.',
+    vo_tape_tonight: 'Tonight, before they turn up, I finally get to watch it.',
     vo_tape_jam: 'Right. Gran will wait.',
     vo_tape_rewound: 'Rewound. Let them come and ask me for it now.',
     vo_epic_neighbor: 'There. His kitchen light’s back on.',

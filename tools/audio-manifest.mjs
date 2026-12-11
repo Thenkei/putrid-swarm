@@ -163,6 +163,8 @@ export const AUDIO = [
   // The rented film of night 4 (core/tape.ts): the sleeve read at the post office, then, at the red gate, the tape
   // stuck in the recorder or rewound. Each said once a run.
   voice('vo_tape_sleeve', 'hero', '[grumbling, mimicking the label] Non rendue, non rendue… [pause] [dryly, defensive] Elle est pas perdue. [flatly] Elle est chez moi.', { peak: -4 }),
+  // The sleeve pocketed at the post office: what he means to do with the film, and when. Said once, as he takes it.
+  voice('vo_tape_tonight', 'hero', '[under his breath, almost pleased with himself] Ce soir, avant qu’ils rappliquent… [short pause] [dryly, savouring it] je me la passe enfin.', { peak: -4 }),
   voice('vo_tape_jam', 'hero', '[flat, resigned] Bon. [short pause] [dryly] Mamie attendra.', { peak: -4 }),
   voice('vo_tape_rewound', 'hero', '[satisfied, dryly] Rembobinée. [pause] [defiant, under his breath] Qu’ils viennent me la réclamer, maintenant.', { peak: -4 }),
   voice('vo_epic_neighbor', 'hero', '[quietly] Ça y est. Il a rallumé sa cuisine.', { peak: -4 }),

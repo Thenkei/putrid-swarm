@@ -83,10 +83,13 @@ async function daySteps(phone) {
   assert.equal(await corner.locator('[role=status]').innerText(), 'Scotché au bureau, au pied de la tasse, un carton du vidéoclub : « RAPPEL. NUIT IV, louée pour une nuit, n’est pas rentrée. Sans nouvelles de vous, la jaquette repart chez l’éditeur, par la poste. » Le scotch a eu le temps de jaunir.');
   assert.equal(await flagOf(home, 'found.tapeCard'), 1);
   assert.equal(await corner.locator('.btn-primary').count(), 0, 'nothing in the corner costs or is done on day 4');
+  // Nothing is done here by day: in front of each thing Hugo says so, and where the thread goes.
+  assert.equal(await corner.locator('.find-said').innerText(), 'La jaquette est à la poste. Ici, rien à lancer avant ce soir.');
   await shot(home, 'jour4-carton-' + size);
   await corner.getByText('Vue d’ensemble').click();
   await corner.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
   assert.equal(await corner.locator('[role=status]').innerText(), 'Dans le magnétoscope, la cassette des caméras : « Anniversaire de Mamie · NE PAS EFFACER ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.');
+  assert.equal(await corner.locator('.find-said').innerText(), 'La jaquette est à la poste. Ici, rien à lancer avant ce soir.');
   await shot(home, 'jour4-magnetoscope-' + size);
   await corner.getByText('Vue d’ensemble').click();
   await corner.getByRole('button', { name: 'Regarder le verrou', exact: true }).press('Enter');
@@ -123,6 +126,8 @@ async function daySteps(phone) {
   await find.getByRole('button', { name: 'Glisser la jaquette dans sa poche', exact: true }).click();
   await home.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.vhs'] === 1);
   assert.match(await find.locator('.lived-note').innerText(), /^La ficelle serre encore le bordereau\. Tu gardes la jaquette et la dédicace du facteur\. Au dos, quatre vignettes : les halles, le cinéma, le dessous des rails, le garage\. La cinquième est arrachée\. Noté dans le carnet\.$/);
+  // The sleeve in his pocket, he says what the film is for, and when: it stays written under the place.
+  assert.equal(await find.locator('.find-said').innerText(), '« Ce soir, avant qu’ils rappliquent, je me la passe enfin. »');
   await shot(home, 'jour4-jaquette-dos-' + size);
   await home.keyboard.press('Escape');
   const taken = await home.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));

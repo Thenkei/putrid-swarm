@@ -281,6 +281,12 @@
     "seconds": 5.224,
     "gain": 1
   },
+  "vo_tape_tonight": {
+    "file": "vo_tape_tonight.mp3",
+    "kind": "voice",
+    "seconds": 4.624,
+    "gain": 1
+  },
   "vo_tape_jam": {
     "file": "vo_tape_jam.mp3",
     "kind": "voice",

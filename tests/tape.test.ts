@@ -112,7 +112,8 @@ describe('the television corner on day 4', () => {
     const back = 'Au dos, quatre vignettes : les halles, le cinéma, le dessous des rails, le garage. La cinquième est arrachée.';
     expect(story('vhs').result).toBe('La ficelle serre encore le bordereau. Tu gardes la jaquette et la dédicace du facteur. ' + back);
     const kept = notebookEntries(markEpic(on(TAPE_NIGHT), 'vhs')).find(entry => entry.id === 'vhs.kept')!;
-    expect(kept.text.endsWith(back)).toBe(true);
+    // The note ends on what he means to do with it: the film is for tonight, before they come.
+    expect(kept.text.endsWith(back + ' Ce soir, avant qu’ils arrivent, je regarde le film.')).toBe(true);
   });
 });
 
@@ -308,12 +309,12 @@ describe('what the tape leaves in the notebook later', () => {
 });
 
 describe('what Hugo says about the tape', () => {
-  it('has three lines, recorded, in both languages', () => {
+  it('has four lines, recorded, in both languages', () => {
     expect(fr.voice.vo_tape_sleeve).toBe('Non rendue, non rendue… Elle est pas perdue. Elle est chez moi.');
     expect(fr.voice.vo_tape_jam).toBe('Bon. Mamie attendra.');
     expect(fr.voice.vo_tape_rewound).toBe('Rembobinée. Qu’ils viennent me la réclamer, maintenant.');
     const recorded: Record<string, unknown> = Object.values(import.meta.glob<Record<string, unknown>>('../public/assets/audio/manifest.json', { eager: true, import: 'default' }))[0] ?? {};
-    for (const id of ['vo_tape_sleeve', 'vo_tape_jam', 'vo_tape_rewound'] as const) {
+    for (const id of ['vo_tape_sleeve', 'vo_tape_tonight', 'vo_tape_jam', 'vo_tape_rewound'] as const) {
       expect(en.voice[id]).toBeTruthy();
       expect(recorded[id]).toMatchObject({ kind: 'voice', file: id + '.mp3' });
     }

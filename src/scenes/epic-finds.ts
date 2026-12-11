@@ -217,7 +217,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     const { dialog, said, choices } = scene;
     // Its name is its words: the arrow drawn before them is not read out.
     scene.leave.setAttribute('aria-label', scene.leave.textContent ?? '');
-    const quote = (id: 'vo_stove_napalm' | 'vo_stove_idea' | 'vo_lamp_print' | 'vo_tape_sleeve' | null) => {
+    const quote = (id: 'vo_stove_napalm' | 'vo_stove_idea' | 'vo_lamp_print' | 'vo_tape_sleeve' | 'vo_tape_tonight' | null) => {
       said.textContent = id ? L('« ', '“') + S().voice[id] + L(' »', '”') : '';
       said.hidden = !id;
     };
@@ -242,6 +242,8 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         // He steps back with it in his pocket: the place is seen as he leaves it.
         taken = true;
         room.back.click();
+        // The sleeve in his pocket, he says what the film is for and when: tonight, in the quiet before they come.
+        if (kind === 'vhs') say('vo_tape_tonight', { interrupt: true, subtitle: false });
         scene.leave.focus({ preventScroll: true });
       }
     });
@@ -296,7 +298,8 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         held = index;
         if (index === null) {
           showPaper(0);
-          quote(null);
+          // Said as he pockets the sleeve, written under the place ever after.
+          quote(kind === 'vhs' && epicFlag(app.state!, kind) ? 'vo_tape_tonight' : null);
           scene.release();
           scene.narrate(epicFlag(app.state!, kind) ? words.result + (taken ? ' ' + L('Noté dans le carnet.', 'Written in the notebook.') : '') : words.opening);
           return;
@@ -326,6 +329,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     upright.addEventListener('change', seat);
     seat();
     scene.narrate(epicFlag(app.state!, kind) ? words.result : words.opening);
+    if (kind === 'vhs' && epicFlag(app.state!, kind)) quote('vo_tape_tonight');
     dialog.addEventListener('close', () => {
       window.clearTimeout(pending);
       upright.removeEventListener('change', seat);
@@ -345,7 +349,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     (room.board.querySelector<HTMLElement>('.room-point') ?? scene.leave).focus({ preventScroll: true });
     if (both) for (const id of ['vo_stove_napalm', 'vo_stove_idea']) void audio.prepareSample(id);
     if (kind === 'photo') void audio.prepareSample('vo_lamp_print');
-    if (kind === 'vhs') void audio.prepareSample('vo_tape_sleeve');
+    if (kind === 'vhs') { void audio.prepareSample('vo_tape_sleeve'); void audio.prepareSample('vo_tape_tonight'); }
     // A close-up can be opened before its heavy illustration finishes decoding.
     const art = kind === 'trail' ? [trailUrl] : papers[kind];
     void Promise.allSettled(art.map(url => pictureFor(url).decode())).then(() => {

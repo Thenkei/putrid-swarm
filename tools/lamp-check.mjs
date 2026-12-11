@@ -78,10 +78,13 @@ async function daySteps(phone) {
   await sill.getByRole('button', { name: 'Examiner la lampe', exact: true }).press('Enter');
   // Whoever took the arm off the kitchen's wall lamp on day 2 is told to leave this one whole.
   assert.match(await sill.locator('[role=status]').innerText(), /Elle éclaire le rebord, pas plus loin\. Celle-là, tu la laisses entière\.$/);
+  // Nothing is done at the sill this morning: Hugo says so, and points at what is left to look at.
+  assert.equal(await sill.locator('.find-said').innerText(), 'Rien à allumer pour l’instant. Et ce cendrier, à côté ?');
   assert.equal(await sill.locator('.btn-primary').count(), 0);
   await sill.getByText('Vue d’ensemble').click();
   await sill.getByRole('button', { name: 'Examiner le cendrier', exact: true }).press('Enter');
   assert.match(await sill.locator('[role=status]').innerText(), /cendre froide.*le cuistot passe.*Il doit être à son comptoir\.$/s);
+  assert.equal(await sill.locator('.find-said').innerText(), 'Rien à allumer ici pour l’instant. Son comptoir, c’est au fond de l’épicerie.');
   assert.equal(await sill.locator('.btn-primary').count(), 0);
   assert.equal(await flagOf(morning, 'found.coldAshtray'), 1);
   // The sill has said what it had to: stepping back, the room says there is nothing to do here and where its thread leads.

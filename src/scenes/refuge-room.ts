@@ -5,7 +5,7 @@ import { coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, 
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
-import { freeTape, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
+import { freeTape, sleeveKept, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
 import { SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { armSiren, canHangSiren, canPlanSiren, canSetSirenCall, canStraySiren, hangSiren, setSirenCall, SIREN_COST, SIREN_HOURS, SIREN_WORK_HOURS, sirenForNight, sirenOnCall, sirenPole, sirenReady, sirenStage, sirenStrayed, sirenStrayHours, sirenWrongTurnHours, straySiren } from '../core/siren';
 import type { GameState } from '../core/types';
@@ -71,6 +71,12 @@ interface Room {
   timed: boolean;
   /** The television corner's recorder: the film stuck half-way out of it is drawn over the painting. */
   jam?: boolean;
+  /**
+   * What Hugo makes of a thing he can only look at: that there is nothing to do here, and where the thread goes.
+   * It is his thought, told after the reading of any thing of the room that offers no gesture, so that nobody
+   * is left in front of it wondering what is expected.
+   */
+  lead?: string;
 }
 
 /** Something that only looks like it: offered until it has been tried, then it says what it was. */
@@ -291,8 +297,8 @@ const SILL: Framing = [0, 0, .46, 1];
  */
 function windowRoom(state: GameState): Room {
   const stage = windowStage(state);
-  const room = (opening: string, points: Point[]): Room =>
-    ({ art: neighbourWindow, ratio: 1280 / 540, opening, points, framing: SILL, lit: stage === 'set', timed: stage !== 'before' });
+  const room = (opening: string, points: Point[], lead?: string): Room =>
+    ({ art: neighbourWindow, ratio: 1280 / 540, opening, points, framing: SILL, lit: stage === 'set', timed: stage !== 'before', ...(lead && { lead }) });
   const lure = (at: Place, turn: LampWrongTurn, label: string, read: string, action: string, done: string, tried: string, sound: Sfx): Point =>
     lurePoint(lampStrayed(state, turn), at, label, read, { label: action, hours: lampWrongTurnHours(turn), keys: LAMP_TURN_KEYS[turn], apply: s => strayLamp(s, turn), done, sound }, tried);
   if (stage === 'before') {
@@ -311,7 +317,10 @@ function windowRoom(state: GameState): Room {
           // Whoever took the arm off the kitchen's wall lamp the day before is told so, once more.
           + (strayed(state, 'lamp') ? L(' Celle-là, tu la laisses entière.', ' This one you leave in one piece.') : ''),
       },
-    ]);
+    // Nothing on the sill is a gesture this morning: in front of each thing Hugo says so, and what is left to follow.
+    ], coldAshtraySeen(state)
+      ? L('Rien à allumer ici pour l’instant. Son comptoir, c’est au fond de l’épicerie.', 'Nothing to light here for now. His counter is at the back of the grocery.')
+      : L('Rien à allumer pour l’instant. Et ce cendrier, à côté ?', 'Nothing to light for now. And that ashtray, beside it?'));
   }
   // The plectrum in the ash is drawn over the painting (painted-room.css): the only thing in the house that says he plays.
   const ashtray: Point = { ...ASHTRAY, evidence: 'ashtray', finding: 'plectrum', label: L('Examiner le cendrier', 'Inspect the ashtray'), read: L('L’éclat est du côté de la rue. Sur la photo aussi. C’est bien ce rebord-là qu’on aperçoit d’en face. Dans la cendre, un médiator.', 'The chip faces the street. In the photo, too. This is the sill they can see from across the road. In the ash, a plectrum.') };
@@ -360,8 +369,8 @@ const BOLT = { x: 80, y: 41, shape: [[75.9, 34.2], [77.6, 34.2], [77.8, 37.6], [
  */
 function tvRoom(state: GameState): Room {
   const corner = tvCorner(state);
-  const room = (opening: string, points: Point[]): Room =>
-    ({ art: tvCornerArt, ratio: 1440 / 618, opening, points, timed: corner !== 'card', ...(corner === 'jammed' && { jam: true }) });
+  const room = (opening: string, points: Point[], lead?: string): Room =>
+    ({ art: tvCornerArt, ratio: 1440 / 618, opening, points, timed: corner !== 'card', ...(corner === 'jammed' && { jam: true }), ...(lead && { lead }) });
   const look = L('Regarder le magnétoscope', 'Look at the VCR');
   const freed = L('Le crayon dans le moyeu, un quart de tour à la fois. Le ruban rentre. Il garde un pli, à l’endroit du portail rouge. Un de plus : tu comprends l’étiquette. Mamie retourne dans le magnétoscope.',
     'The pencil in the hub, a quarter turn at a time. The ribbon goes back in. It keeps a crease, at the place of the red gate. One more: you understand the label. Gran goes back into the VCR.');
@@ -375,9 +384,19 @@ function tvRoom(state: GameState): Room {
   if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }]);
   const tape = S().cassette;
   // Once the card has been read the corner has nothing left to give before the night: it says so, and where the sleeve is.
-  const opening = tapeCardRead(state)
-    ? L('Rien à faire dans ce coin avant ce soir. Le film est là, sans sa jaquette. La jaquette, d’après le carton, est à la poste.', 'Nothing to do in this corner before tonight. The film is here, without its sleeve. The sleeve, by the card, is at the post office.')
-    : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
+  const sleeved = sleeveKept(state);
+  const opening = sleeved
+    ? L('Rien à faire dans ce coin avant ce soir. Le film est là, et sa jaquette dans ta poche.', 'Nothing to do in this corner before tonight. The film is here, and its sleeve in your pocket.')
+    : tapeCardRead(state)
+      ? L('Rien à faire dans ce coin avant ce soir. Le film est là, sans sa jaquette. La jaquette, d’après le carton, est à la poste.', 'Nothing to do in this corner before tonight. The film is here, without its sleeve. The sleeve, by the card, is at the post office.')
+      : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
+  // Nothing here is a gesture by day: in front of each thing Hugo says so, and what is left to follow.
+  const lead = sleeved
+    // What he said as he pocketed the sleeve (scenes/epic-finds.ts), thought again in front of the recorder.
+    ? S().voice.vo_tape_tonight
+    : tapeCardRead(state)
+      ? L('La jaquette est à la poste. Ici, rien à lancer avant ce soir.', 'The sleeve is at the post office. Nothing to start here before tonight.')
+      : L('Ici, rien à lancer avant ce soir. C’est quoi, ce carton sur le bureau ?', 'Nothing to start here before tonight. What is that card on the desk?');
   return room(opening, [
     {
       ...CARD, evidence: 'tapeCard', label: L('Lire le carton', 'Read the card'),
@@ -393,7 +412,7 @@ function tvRoom(state: GameState): Room {
       ...BOLT, label: L('Regarder le verrou', 'Look at the bolt'),
       read: L('Le verrou de la porte d’entrée, à un bras de la télé. « N’ouvrir à personne. Même à un voisin. » Jusqu’ici, personne n’a demandé.', 'The bolt of the front door, an arm’s length from the television. “Open to no one. Not even a neighbour.” So far, nobody has asked.'),
     },
-  ]);
+  ], lead);
 }
 
 // Where things are on the painting of the open box (percent): the notice under the raised lid, the selector, the
@@ -595,8 +614,12 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
         const point = index === null ? undefined : view.points[index];
         chosen = index;
         if (point?.evidence) discover(app, point.evidence);
-        let read = point?.read ?? house.view(app.state!).opening;
-        said.hidden = true;
+        // The look has just been noted: the room is asked again, as it now stands.
+        const now = house.view(app.state!);
+        let read = point?.read ?? now.opening;
+        const lead = point && !point.acts?.length ? now.lead : undefined;
+        said.hidden = !lead;
+        if (lead) said.textContent = lead;
         if (view.timed) tell();
         // What can be done about the thing looked at, on the thing itself.
         choices.replaceChildren();

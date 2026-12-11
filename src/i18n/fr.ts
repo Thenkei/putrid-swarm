@@ -1565,6 +1565,7 @@ export const fr = {
     vo_lamp_print: 'Mon cendrier. Pris de chez lui. Bon à savoir.',
     // The rented film of night 4: the sleeve read at the post office, then the tape stuck in the recorder or rewound. Each said once a run.
     vo_tape_sleeve: 'Non rendue, non rendue… Elle est pas perdue. Elle est chez moi.',
+    vo_tape_tonight: 'Ce soir, avant qu’ils rappliquent, je me la passe enfin.',
     vo_tape_jam: 'Bon. Mamie attendra.',
     vo_tape_rewound: 'Rembobinée. Qu’ils viennent me la réclamer, maintenant.',
     vo_epic_neighbor: 'Ça y est. Il a rallumé sa cuisine.',
