@@ -20,6 +20,8 @@ import { whistleDrawable } from './fallen-whistle';
 import sillCamperUrl from '../assets/camper-sill-figure.webp';
 import { paintingImage, preparePaintings, sprite, type Sprite } from '../engine/assets';
 import { defensePaintMatrix, deviceArt, deviceLean, devicePose, doorPose, drawDefense, drawDeviceCast, floodlightEmitter, logAim, logLayerDepth, stillLogLayer, type DefenseArt, type DefenseMotion, type LogLayer } from './defenses';
+import { drawFacadeWear, drawTracks } from './refuge';
+import type { RefugeWear } from '../core/refuge';
 import { drawDecals, drawDoorstepDecals, type DoorstepDecals } from './aftermath';
 import { drawYardRouteChange, type YardRouteChange } from './yard-route-change';
 import type { EntrancePerformance } from './neighbor-entrance';
@@ -150,6 +152,7 @@ export interface WorldFrame {
   readonly gateHedge?: GateHedge;
   readonly time: number;
   readonly night: boolean;
+  readonly wear?: RefugeWear;
   readonly houseHpRatio: number;
   readonly indoorShot?: { sector: SectorId; age: number };
   /** A fold of his orange sleeve is pinched at the rear jamb while he holds it from the hall. */
@@ -683,6 +686,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             ctx.restore();
           }
           paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
+          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w);
           drawDoorstepDecals(ctx, view, doorsteps);
           if (frame.indoorShot && VISIBLE_DOORS[view.rot].includes(frame.indoorShot.sector)) {
             drawLitDoorway(ctx, frame.indoorShot.sector, frame.indoorShot.age, left, top, w / art.w);
@@ -1051,6 +1055,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   ctx.restore();
   for (const cast of casts) cast();
 
+  if (frame.wear) drawTracks(ctx, view, frame.wear);
   drawDecals(ctx, view, frame.decals, doorsteps);
   for (const draw of groundLeaves) draw();
   if (frame.mopedWreck) drawMopedScorch(ctx, view, frame.mopedWreck);

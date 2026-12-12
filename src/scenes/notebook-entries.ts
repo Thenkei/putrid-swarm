@@ -31,6 +31,12 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   for (const action of Object.keys(FLOWERS) as FlowerAction[]) {
     if (state.flags[FLOWERS[action]]) add(FLOWERS[action], action === 'asked' ? 'mail' : 'mower', flowerWords(action));
   }
+  if (state.flags['roof:damage']) add('refuge.roof', 'home', L(
+    'Le premier trou, je l’ai repéré depuis mon lit. Je voyais la Grande Ourse. J’ai monté la bâche du break.',
+    'I spotted the first hole from bed. I could see the Big Dipper. I hauled the tarp up from the car.'));
+  if (state.day >= 5) add('refuge.pillow', 'home', L(
+    'J’ai descendu mon oreiller. C’est idiot, je l’ai posé sur la chaise et je lui ai dit bonne nuit.',
+    'I brought my pillow downstairs. Stupid thing is, I put it on the chair and wished it good night.'));
   const report = state.lastNight;
   const dawnWords = {
     held: L('Je suis sorti faire le tour. Les portes ont tenu jusqu’au matin.', 'Went outside to check. The doors held until morning.'),

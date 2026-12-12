@@ -1,5 +1,8 @@
 // Pieces shared by several scenes: plates, resource chips, key labels.
 
+import { refugeWear } from '../core/refuge';
+import { drawWatchRoom } from '../render/refuge';
+import { calmMotion } from '../render/lighting';
 import { epicFlag, mopedCargo } from '../core/epics';
 import { hasLeftArm } from '../core/orchard';
 import type { Picture } from '../core/pictures';
@@ -93,6 +96,11 @@ export function drawPlate(ctx: CanvasRenderingContext2D, key: string | Picture, 
   ctx.drawImage(art.img, x, y, w, h);
   ctx.globalAlpha = 1;
   return { x, y, w, h };
+}
+
+export function drawControlRoom(ctx: CanvasRenderingContext2D, state: GameState, zoom: number, time: number) {
+  const rect = drawPlate(ctx, 'plate_control_room', { zoom, focusY: .42, oneArmed: oneArmed(state) });
+  if (rect) drawWatchRoom(ctx, rect, refugeWear(state), time, calmMotion());
 }
 
 /** Where a point of a plate (as a 0..1 fraction of the image) lands on the stage, for the same cover framing. */

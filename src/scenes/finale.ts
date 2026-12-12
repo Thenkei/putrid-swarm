@@ -30,7 +30,7 @@ import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-
 import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
 import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
-import { drawPlate } from './common';
+import { drawControlRoom, drawPlate } from './common';
 import type { EndOptions } from './end';
 import { goEnd } from './flow';
 import { PauseMenu } from './pause';
@@ -1163,7 +1163,7 @@ export class FinaleScene implements Scene {
         break;
       }
       case 'fall':
-        smeared(() => drawPlate(ctx, 'plate_control_room', { zoom: still ? 1.06 : 1.06 + t * 0.02, focusY: 0.42, oneArmed: this.oneArmed }));
+        smeared(() => drawControlRoom(ctx, this.state, still ? 1.06 : 1.06 + t * .02, t));
         this.atmo.drawFront(ctx);
         break;
       case 'devoured': {
