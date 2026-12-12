@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
 import { concludeNight, newGame } from '../src/core/game';
+import { STOVE_BURSTS } from '../src/core/stove';
 import { BOSS } from '../src/core/data/enemies';
 import { LOG_CONTACT_SECONDS, NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import { sectorOf } from '../src/core/map';
 import { THRESHOLDS } from '../src/house-layout';
-import { layout, operate } from './operator';
+import { layout, operate, playStoveNight } from './operator';
 import { DEVICES } from '../src/core/data/devices';
 import { letterAtDawn } from '../src/core/registered-letter';
 import type { DeviceTypeId } from '../src/core/types';
@@ -22,6 +23,11 @@ it.each([false, true])('plays the night-five delivery with the gate log fired = 
   let resumed = false;
   let refusingBlows = 0;
   for (let tick = 0; tick < 180 * 60 && sim.outcome === 'ongoing'; tick++) {
+    // With no gate defences except the log, save the bottle for the migration.
+    if (sim.waveIndex === sim.waveCount) {
+      playStoveNight(sim, true, STOVE_BURSTS);
+      break;
+    }
     // The log is called « would land on her » for as long as she waits, and never outside her wait.
     if (stages.at(-1) !== 'waiting') expect(sim.reachesCarrier(log.id)).toBe(false);
     // Defend the other approaches while the postman has the gate.

@@ -66,13 +66,13 @@ export function refugeThings(app: App, refresh: () => void, aimMoped?: (sector: 
   const paper = (name: string, description: string) =>
     lyingPaper(el('details', {}, [el('summary', { text: name }), el('p', { text: description })]));
   const { day } = state;
-  if (day === 2) rooms.push(refugeRoom(app, 'stove', refresh));
+  const kitchen = kitchenView(state);
+  if (kitchen === 'usual' || kitchen === 'reserved') rooms.push(refugeRoom(app, 'stove', refresh));
   // The window is a room from the morning of its day: the cold ashtray on its sill is what sends Hugo after the print.
   if (day === GARDEN_NIGHT) rooms.push(refugeRoom(app, 'lamp', refresh));
   // The television corner: on day 4 for its reminder from the video shop, later only while the film is stuck in the recorder.
   if (tvCorner(state)) rooms.push(refugeRoom(app, 'tape', refresh));
   // The morning after the stove: the kitchen is a room again, with nothing left to do in it.
-  const kitchen = kitchenView(state);
   if (kitchen === 'cold') {
     const soot = !!flag('sootyLock');
     rooms.push(stoveMorning(soot, () => {

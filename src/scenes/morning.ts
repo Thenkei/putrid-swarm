@@ -1,3 +1,4 @@
+import { MIGRATION_NIGHT } from '../core/data/waves';
 // The morning after: what the night cost, told by the yard itself.
 
 import { refugeWear } from '../core/refuge';
@@ -108,8 +109,8 @@ export class MorningScene implements Scene {
   }
 
   enter(): void {
-    audio.setAmbience('day');
-    audio.setMusic('morning');
+    audio.setAmbience(this.state.day + 1 === MIGRATION_NIGHT ? 'none' : 'day');
+    audio.setMusic(this.state.day + 1 === MIGRATION_NIGHT ? 'none' : 'morning');
     const s = S();
     const state = this.state;
     const report = state.lastNight;
@@ -216,7 +217,7 @@ export class MorningScene implements Scene {
     // Beside the whistle where he fell, or at the gate he left by: the report on what Hugo holds of his, the crossbow, the detector or both.
     const sealReport = chiefReport(state);
     if (sealReport) found(whistle ? 'grass' : 'gate', chiefReportDetail(sealReport).detail);
-    if (night === 2 && epicFlag(state, 'bolts')) found('door', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
+    if (epicFlag(state, 'bolts') === night || (night === 2 && epicFlag(state, 'bolts') === 1)) found('door', noteWhenOpened(this.app, el('details', { class: 'morning-letter postal-paper' }, [
       el('summary', { text: line('Montant de la porte d’entrée', 'Front doorframe') }),
       el('div', { class: 'bolts-after' }, [kitchenDoor(true).door]),
       el('p', { text: line('Les deux pênes sont toujours dans leurs gâches.', 'Both bolts are still seated in their keepers.') }),

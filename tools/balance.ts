@@ -10,9 +10,9 @@
 //                            each dawn, for the yards daylight pays for and the reference tiers: without finds, with a route
 //                            that goes for them from day 1 (a player who knows where they are), and with the trail (the same
 //                            hunt from the morning after the gun first fired, which is when the game first points at them);
-//                            night 2 with the stove on the porch, or left in the kitchen with `--no-stove`
-//   pnpm balance --stove     night 2 and its crowd at the gate, with the stove on the porch and without it: the yard as it starts,
-//                            the one two days pay for, and the same work all laid on the gate
+//                            night 5 with the stove on the porch, or left in the kitchen with `--no-stove`
+//   pnpm balance --stove     night 5 and its crowd at the gate, with the stove on the porch and without it: the yard as it starts,
+//                            the one five days pay for, and the same work all laid on the gate
 //   pnpm balance --siren     nights 4 to 7 without the town hall siren and with its call from either post, the yard paid for by
 //                            the day's light less the 45 minutes the box takes (and less the 1 h 30 of both wrong turns);
 //                            night 7 twice, the Mayor letting the siren pass (her countdown starts again) or not
@@ -363,7 +363,7 @@ function shellSweep(): void {
   const start = startAt >= 0 ? Number(process.argv[startAt + 1]) : SHELLS.start;
   if (!Number.isInteger(start) || start < 0) throw new Error('--start takes a whole number of shells');
   const stove = !process.argv.includes('--no-stove');
-  console.log(`${start} shells at the start, night 2 ${stove ? 'with the stove on the porch' : 'without the stove'}, one a body, the desk marks ${SHELLS.low} and fewer · the route (shells hunted from day 1) finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · the trail hunts them from the morning after the gun first fired · ${seeds.length} seeds`);
+  console.log(`${start} shells at the start, night 5 ${stove ? 'with the stove on the porch' : 'without the stove'}, one a body, the desk marks ${SHELLS.low} and fewer · the route (shells hunted from day 1) finds ${[1, 3].map(route).join(' by night 1, ')} by night 3 · the trail hunts them from the morning after the gun first fired · ${seeds.length} seeds`);
   console.log('cell: seeds that held / fired on average −n / left at dawn →n, then nights lost dry (empty gun) or fell (house beaten down)');
   console.log('yard        | finds | ' + Array.from({ length: LAST_NIGHT }, (_, i) => `night ${i + 1}`.padEnd(width)).join('| ') + '| week held');
   for (const run of runs) {
@@ -383,8 +383,8 @@ function shellSweep(): void {
         foundBefore = found;
         const hand = run.hand && night > ORCHARD.night ? ONE_HAND : null;
         const sim = new NightSim(night, run.yard(seed, night, since), seed, null, hand, null, null, null, shells);
-        // Night 2 is played with the stove out on the porch, as a week that goes well is; `--no-stove` leaves it in the kitchen.
-        if (night === 2 && stove) playStoveNight(sim, true, STOVE_BURSTS);
+        // Night 5 is played with the stove out on the porch, as a week that goes well is; `--no-stove` leaves it in the kitchen.
+        if (night === 5 && stove) playStoveNight(sim, true, STOVE_BURSTS);
         else for (let t = 0; t < MAX_TICKS && sim.outcome === 'ongoing'; t++) {
           operateDesk(sim);
           sim.step(1 / 60);
@@ -413,28 +413,31 @@ function shellSweep(): void {
 }
 
 /**
- * Night 2 by yard, the stove left in the kitchen or taken out on the porch: seeds held, the house and the gate at
+ * Night 5 by yard, the stove left in the kitchen or taken out on the porch: seeds held, the house and the gate at
  * dawn, shells fired, bodies burnt. The stove is not free: taking it apart is two hours of day 2 (core/stove.ts
  * `RIG_TOTAL_HOURS`), so the yard that stands behind a stove on the porch is the one the rest of that day pays for.
  */
 function stoveSweep(): void {
   const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
-  const whole = daylightOfDays(2, 2);
+  const whole = daylightOfDays(2, 5);
   const worked = whole.map((hours, i) => (i === 1 ? hours - RIG_TOTAL_HOURS : hours));
   const days = (stove: boolean): number[] => (stove ? worked : whole);
-  const steps = (stove: boolean): number => yardBy(newGame(1), days(stove), 2).steps;
-  // What night 1 leaves in the gun is not modelled: the start, less a sortie.
+  const foraging = (stove: boolean) => days(stove).map(hours => hours - 4);
+  const steps = (stove: boolean): number => yardBy(newGame(1), days(stove), 5).steps;
+  // What the first four nights leave in the gun is not modelled: the start, less a sortie.
   const shells = SHELLS.start - 3;
   const yards: [string, (seed: number, stove: boolean) => YardState, (stove: boolean) => string][] = [
     ['as it starts', (seed) => newGame(seed).yard, () => '0'],
-    ['two days', (seed, stove) => yardBy(newGame(seed), days(stove), 2).state.yard, (stove) => tierOf(steps(stove))],
+    ['4h out per day', (seed, stove) => yardBy(newGame(seed), foraging(stove), 5).state.yard,
+      stove => tierOf(yardBy(newGame(1), foraging(stove), 5).steps)],
+    ['five days', (seed, stove) => yardBy(newGame(seed), days(stove), 5).state.yard, (stove) => tierOf(steps(stove))],
     ['all on the gate', (seed, stove) => gateYard(newGame(seed), steps(stove)).yard, (stove) => `${steps(stove)} pieces`],
   ];
-  console.log(`night 2 · ${seeds.length} seeds · ${shells} shells in the gun · ${STOVE_BURSTS} bursts in the bottle · the stove costs ${RIG_TOTAL_HOURS} h of day 2`);
+  console.log(`night 5 · ${seeds.length} seeds · ${shells} shells in the gun · ${STOVE_BURSTS} bursts in the bottle · the stove costs ${RIG_TOTAL_HOURS} h of day 2`);
   console.log('yard             | built     | stove | held  | house avg/worst | gate | shells | burnt | bursts left');
   for (const [name, yard, built] of yards) for (const stove of [false, true]) {
     const runs = seeds.map((seed) => {
-      const sim = new NightSim(2, yard(seed, stove), seed, null, null, null, null, null, shells);
+      const sim = new NightSim(5, yard(seed, stove), seed, null, null, null, null, null, shells);
       const porch = playStoveNight(sim, stove, STOVE_BURSTS);
       return { held: sim.outcome === 'survived', house: Math.round(sim.houseHp), gate: Math.round(sim.barricades.portail.hp), fired: sim.report().shellsFired ?? 0, ...porch };
     });

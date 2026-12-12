@@ -631,12 +631,11 @@ describe('the shed: what he told, on the "tonight" card', () => {
     const portail = rows.find((r) => r.sector === 'portail');
     expect(portail?.boss).toEqual({ type: 'mail', wave: 3 });
     expect(portail?.kinds).toEqual([
-      { type: 'dog', count: 11 },
-      { type: 'shambler', count: 8 },
-      { type: 'runner', count: 6 },
-      { type: 'brute', count: 1 },
+      { type: 'shambler', count: 64 },
+      { type: 'runner', count: 22 },
+      { type: 'dog', count: 5 },
     ]);
-    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(94);
+    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(149);
     // Busiest door first.
     expect(rows.map((r) => r.total)).toEqual([...rows.map((r) => r.total)].sort((a, b) => b - a));
   });

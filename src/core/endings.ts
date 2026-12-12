@@ -26,7 +26,7 @@ export const ENDINGS = {
    * it can no longer be reached (see `RETIRED`).
    */
   finale: ['desk', 'rampage', 'dawn', 'chord'],
-  town: ['lift'],
+  town: ['lift', 'horn', 'charred'],
   moon: ['outside','parents'],
 } as const;
 

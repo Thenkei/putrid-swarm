@@ -1,8 +1,12 @@
+import { LOCATIONS } from './data/locations';
+import { MIGRATION_NIGHT } from './data/waves';
 import { epicFlag, markEpic } from './epics';
 import type { GameState } from './types';
 
 /** What is left in the butane bottle: the bursts the lance has on the doorstep. */
 export const STOVE_BURSTS = 8;
+
+export const snackOpen = (day: number): boolean => day >= LOCATIONS.grocery.unlockDay && day <= MIGRATION_NIGHT;
 
 /** The magazine page and the cook's drawing are in Hugo's pocket: the kitchen has a question to answer. */
 export const hasStoveIdea = (state: GameState): boolean => epicFlag(state, 'menu') > 0;
@@ -96,32 +100,61 @@ export function reserveStove(state: GameState): GameState {
   return markEpic(markEpic(state, 'stove'), 'stoveByDoor');
 }
 
-/** Recorded when Hugo steps onto the doorstep with it on night 2, settled with that night at dawn. */
+/** Recorded when Hugo steps onto the doorstep with it during a night, settled with that night at dawn. */
 export function carryStoveOut(state: GameState): GameState {
-  return markEpic(state, 'stoveCarried');
+  return epicFlag(state, 'stoveCarried') ? state : markEpic(state, 'stoveCarried', state.day);
 }
 
-/** Recorded at the first burst, settled with that night at dawn: from then on he has burnt some of them. */
+// Old saves have only the boolean stoveFired, back when it could only happen on night two.
+export const firstBurn = (s: GameState): number => epicFlag(s, 'burnNight') || (epicFlag(s, 'stoveFired') ? 2 : 0);
+export const stoveReady = (s: GameState): boolean => stoveReserved(s)
+  && (!firstBurn(s) || (!!epicFlag(s, 'spare') && !epicFlag(s, 'spareSpent')));
+
+export const camperWarning = (s: GameState): boolean => s.phase === 'day' && s.where === 'home'
+  && !!firstBurn(s) && s.day === firstBurn(s) + 1 && s.day <= MIGRATION_NIGHT && !epicFlag(s, 'grillTalk');
+
+export type Trade = 'wire' | 'work';
+export const tradeHours = (trade: Trade): number => trade === 'wire' ? .5 : 1.5;
+export const spareOffered = (s: GameState): boolean => firstBurn(s) > 0 && firstBurn(s) < s.day
+  && s.day <= MIGRATION_NIGHT && !epicFlag(s, 'spare');
+
+export function tradeSpare(s: GameState, trade: Trade): GameState {
+  const trip = s.outing;
+  if (!spareOffered(s) || s.phase !== 'day' || s.where !== 'grocery' || trip?.to !== 'grocery'
+    || s.encounter || !hasDaylight(s, tradeHours(trade) + LOCATIONS.grocery.travelHours)
+    || (trade === 'wire' && !trip.trunk.wire)) return s;
+  const trunk = trade === 'wire' ? { ...trip.trunk, wire: trip.trunk.wire - 1 } : trip.trunk;
+  const parted = trade === 'wire' ? { ...trip.parted, wire: trip.parted.wire + 1 } : trip.parted;
+  return markEpic({ ...s, hoursLeft: s.hoursLeft - tradeHours(trade),
+    flags: { ...s.flags, ['rival:dealer:' + s.day]: 1 },
+    outing: { ...trip, trunk, parted, quiet: false } }, 'spare', s.day);
+}
+
+/** Opening the gas commits the whole bottle, even if Hugo retreats early. */
 export function fireStove(state: GameState): GameState {
-  return markEpic(state, 'stoveFired');
+  if (!stoveReady(state)) return state;
+  return firstBurn(state)
+    ? markEpic(state, 'spareSpent', state.day)
+    : markEpic(markEpic(state, 'stoveFired'), 'burnNight', state.day);
 }
 
 /**
- * Day 5 or later, in the notebook: he said on day 2 that burning them suited him, he did burn some, and
- * this morning the baker asked after his wife. The two sentences are only set side by side.
+ * Day 5 or later, in the notebook: he said that burning them suited him, he did burn some, and
+ * the baker asked after his wife. The two sentences are only set side by side.
  */
 export const stoveEcho = (state: GameState): boolean =>
   epicFlag(state, 'stoveFired') > 0 && epicFlag(state, 'bakerWife') > 0;
 
 export type KitchenView = 'usual' | 'reserved' | 'waiting' | 'cold';
 
-/** What the kitchen says at the refuge: on day 3, whether the stove on the porch was ever fired up or only waited there. */
+/** The project can span several days. A replacement brings the porch back into play. */
 export function kitchenView(state: GameState): KitchenView | undefined {
   const reserved = stoveReserved(state);
   if (state.day === 2) return reserved ? 'reserved' : 'usual';
-  if (state.day !== 3 || !reserved) return undefined;
-  // Saves from before the trip was recorded only know the reservation: they keep their cold kitchen.
-  return epicFlag(state, 'stoveCarried') || !epicFlag(state, 'stoveByDoor') ? 'cold' : 'waiting';
+  if (state.day < 2) return undefined;
+  if (!reserved) return state.day <= MIGRATION_NIGHT || hasStoveIdea(state) ? 'usual' : undefined;
+  if (epicFlag(state, 'spare') && !epicFlag(state, 'spareSpent')) return 'waiting';
+  return firstBurn(state) || epicFlag(state, 'stoveCarried') || !epicFlag(state, 'stoveByDoor') ? 'cold' : 'waiting';
 }
 
 /**

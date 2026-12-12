@@ -66,3 +66,54 @@ it('keeps the latest explicit save in memory when both writes fail and clears ev
   expect(saves.load()).toBeNull();
   expect(new CampaignStorage().load()).toBeNull();
 });
+
+it('keeps the previous day, first dusk and last departure across a reload, then drops the abandoned future', () => {
+  browser();
+  const saves = new CampaignStorage();
+  const start = newGame(42);
+  saves.save(start);
+  for (const day of [2, 3]) {
+    const morning = { ...start, day };
+    saves.save(morning);
+    saves.save({ ...morning, hoursLeft: 9 }, 'outing');
+    saves.save({ ...morning, hoursLeft: 5, rng: 401 }, 'outing');
+    saves.save({ ...morning, hoursLeft: 4 });
+    saves.save({ ...morning, phase: 'night', hoursLeft: 0 });
+    saves.save({ ...morning, phase: 'night', hoursLeft: 0, rng: 999 });
+  }
+  const reloaded = new CampaignStorage();
+  const active = reloaded.load()!;
+  expect(active).not.toHaveProperty('checkpoints');
+  const points = reloaded.history(active);
+  expect(points.map(p => [p.moment, p.state.day, p.state.hoursLeft])).toEqual([
+    ['night', 3, 0], ['outing', 3, 5], ['morning', 3, 12],
+    ['night', 2, 0], ['outing', 2, 5], ['morning', 2, 12],
+  ]);
+  expect(points[0]!.state).toMatchObject({ phase: 'night', rng: start.rng });
+  const outing = points[4]!;
+  reloaded.rewind(outing);
+  reloaded.save(outing.state);
+  const restored = new CampaignStorage();
+  const back = restored.load()!;
+  expect(back).toMatchObject({ rng: 401, day: 2, hoursLeft: 5 });
+  expect(restored.history(back).map(p => p.moment)).toEqual(['outing', 'morning']);
+  restored.save(newGame(88));
+  expect(restored.history(start)).toEqual([]);
+});
+
+it('keeps the orchard decision on the following calendar day and filters broken or foreign snapshots', () => {
+  const { localStorage } = browser();
+  const saves = new CampaignStorage();
+  const start = newGame(7);
+  saves.save({ ...start, phase: 'morning', day: 2, orchard: 'cut' });
+  saves.save({ ...start, day: 3, orchard: 'maimed' });
+  saves.save({ ...start, day: 4, orchard: 'maimed' });
+  const key = 'putrid-swarm.save.v1';
+  const data = JSON.parse(localStorage.getItem(key)!);
+  data.checkpoints.push(null, { moment: 'outing', state: { ...start, day: 4, seed: 8 } }, { moment: 'night', state: {} });
+  localStorage.setItem(key, JSON.stringify(data));
+  const reload = new CampaignStorage();
+  const history = reload.history(reload.load()!);
+  expect(history.map(p => p.moment)).toEqual(['morning', 'morning', 'chapter']);
+  expect(history[2]?.state.orchard).toBe('cut');
+});

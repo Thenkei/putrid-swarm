@@ -1,0 +1,19 @@
+{
+  "id": "vo_road_invoice",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/RVSvUPdGobWOTgnlXLRP",
+  "request": {
+    "text": "[dryly] Le Campeur vous a dit qu’on était quittes ? Ah, très bien. Je mets la batterie sur votre note.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Rudy",
+  "generatedAt": "2026-12-12T18:07:37.390Z",
+  "bytes": 81545,
+  "sha256": "afb58e35262964045211b0b8244fbff1d4c31e35c47a9cc76cd6297fcbd66913"
+}

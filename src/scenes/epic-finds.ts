@@ -1,3 +1,4 @@
+import { snackOpen } from '../core/stove';
 import { notebookButton } from './field-notebook';
 import type { GameState } from '../core/types';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT } from '../core/epics';
@@ -31,11 +32,11 @@ const PAPER_W = 29;
 const PAPER_H = 34;
 const MENU_STUB = .11;
 
-function findAt(s: GameState): Find | undefined {
-  if (s.where === 'grocery' && s.day === 2) return 'menu';
-  if (s.where === 'post' && s.day === 4) return 'vhs';
-  if (s.where === 'shed' && s.day === MOON_NIGHT) return 'trail';
-  if (s.where === 'grocery' && s.day === GARDEN_NIGHT) return 'photo';
+export function findsAt(s: GameState): Find[] {
+  if (s.where === 'grocery' && snackOpen(s.day)) return s.day === GARDEN_NIGHT ? ['photo', 'menu'] : ['menu'];
+  if (s.where === 'post' && s.day === 4) return ['vhs'];
+  if (s.where === 'shed' && s.day === MOON_NIGHT) return ['trail'];
+  return [];
 }
 
 const pictures = new Map<string, HTMLImageElement>();
@@ -79,9 +80,7 @@ function liftPaper(c: CanvasRenderingContext2D, art: HTMLImageElement, kind: Exc
 
 // Painted in stage coordinates after the shop foreground and before the dusk wash.
 // The inspection uses the same rendered frame, including dust, occlusion and shadows.
-export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, actionAge?: number) {
-  const kind = findAt(state);
-  if (!kind) return;
+export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, kind: Find, actionAge?: number) {
   const [x, y] = positions[kind];
   const kept = epicFlag(state, kind);
   const phase = actionAge === undefined ? 1 : actionAge / actionSeconds[kind];
@@ -184,9 +183,7 @@ interface Thing { x: number; y: number; closeup?: { y: number; scale: number }; 
 /** How far the room drawn from above is brought up when Hugo leans over one of its things. */
 const LEAN = 1.3;
 
-export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: CanvasRenderingContext2D, actionAge?: number) => void) {
-  const kind = findAt(app.state!);
-  if (!kind) return null;
+export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom: (ctx: CanvasRenderingContext2D, actionAge?: number) => void) {
   const [x, y] = positions[kind], words = story(kind);
   let activeDialog: HTMLDialogElement | null = null;
   let advance: ((dt: number) => void) | undefined;
@@ -368,7 +365,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
     });
   }
   return {
-    spot,
+    kind, spot,
     get open() { return activeDialog?.open ?? false; },
     update(dt: number) { if (activeDialog?.open) advance?.(dt); },
     close() { activeDialog?.close(); },

@@ -2351,6 +2351,90 @@
     "seconds": 1.411,
     "gain": 1
   },
+  "vo_fifth_grill": {
+    "file": "vo_fifth_grill.mp3",
+    "kind": "voice",
+    "seconds": 3.918,
+    "gain": 1
+  },
+  "vo_fifth_woods": {
+    "file": "vo_fifth_woods.mp3",
+    "kind": "voice",
+    "seconds": 5.277,
+    "gain": 1
+  },
+  "vo_fifth_two": {
+    "file": "vo_fifth_two.mp3",
+    "kind": "voice",
+    "seconds": 3.396,
+    "gain": 1
+  },
+  "vo_fifth_one": {
+    "file": "vo_fifth_one.mp3",
+    "kind": "voice",
+    "seconds": 3.213,
+    "gain": 1
+  },
+  "vo_fifth_now": {
+    "file": "vo_fifth_now.mp3",
+    "kind": "voice",
+    "seconds": 3.866,
+    "gain": 1
+  },
+  "vo_fifth_darn": {
+    "file": "vo_fifth_darn.mp3",
+    "kind": "voice",
+    "seconds": 1.463,
+    "gain": 1
+  },
+  "vo_fifth_ticket": {
+    "file": "vo_fifth_ticket.mp3",
+    "kind": "voice",
+    "seconds": 3.579,
+    "gain": 1
+  },
+  "vo_fifth_deal": {
+    "file": "vo_fifth_deal.mp3",
+    "kind": "voice",
+    "seconds": 4.911,
+    "gain": 1
+  },
+  "vo_fifth_horde": {
+    "file": "vo_fifth_horde.mp3",
+    "kind": "voice",
+    "seconds": 2.351,
+    "gain": 1
+  },
+  "vo_fifth_back": {
+    "file": "vo_fifth_back.mp3",
+    "kind": "voice",
+    "seconds": 3.109,
+    "gain": 1
+  },
+  "vo_road_mail": {
+    "file": "vo_road_mail.mp3",
+    "kind": "voice",
+    "seconds": 7.811,
+    "gain": 1
+  },
+  "vo_road_camper": {
+    "file": "vo_road_camper.mp3",
+    "kind": "voice",
+    "seconds": 6.06,
+    "gain": 1
+  },
+  "vo_road_absent": {
+    "file": "vo_road_absent.mp3",
+    "kind": "voice",
+    "seconds": 4.075,
+    "gain": 1
+  },
+  "vo_road_invoice": {
+    "file": "vo_road_invoice.mp3",
+    "kind": "voice",
+    "seconds": 4.728,
+    "gain": 1
+  },
   "vo_boss_mower": {
     "file": "vo_boss_mower.mp3",
     "kind": "voice",

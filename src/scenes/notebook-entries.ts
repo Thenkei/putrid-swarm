@@ -28,6 +28,23 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   const add = (id: string, topic: string, text: string, picture?: EvidencePicture) =>
     entries.push({ id, topic, text, ...(picture && { picture }) });
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
+  if (epicFlag(state, 'grillTalk')) add('camping.grill', 'menu', L(
+    'Le Campeur a compté cinquante silhouettes avant de perdre le compte. Jeudi soir, elles seront au portail. Il a vu une bouteille près du snack.',
+    'The camper lost count at fifty. They’ll reach the gate on Thursday evening. He saw a bottle by the snack counter.'));
+  if (epicFlag(state, 'spare')) add('camping.spare', 'menu', L(
+    'J’ai récupéré la dernière bouteille de la Brocanteuse. On n’ira pas danser cette année.',
+    'I got the last bottle from the dealer. No dancing for us this year.'));
+  if (state.flags['road:mail']) add('road:mail', 'menu', L(
+    'La Factrice a coupé sa tournée pour me prévenir. Ils se regroupent dans le bois derrière chez moi. Le cuistot a laissé un dessin au snack de l’épicerie.',
+    'The mail carrier broke off her round to warn me. They’re gathering in the woods behind my house. The cook left a drawing at the grocery snack counter.'));
+  if (state.flags['road:camper']) add('road:camper', 'garage', L(
+    'Une batterie à mon nom chez Gérard. Deux coups de klaxon derrière le garage, d’après le Campeur.',
+    'A battery for me at Gérard’s. Two honks round the back, says the camper.'));
+  if (state.flags['road:asked']) add('road:asked', 'garage', L(
+    'Le Campeur a oublié un détail. Gérard avait dit « avant quatorze heures ».',
+    'The camper left two words out of Gérard’s instructions. “Before two.”'));
+  if (state.flags['road:battery']) add('road:battery', 'garage', L(
+    'J’ai hérité de la batterie du Campeur. Et de sa facture.', 'I inherited the camper’s battery. And his bill.'));
   for (const action of Object.keys(FLOWERS) as FlowerAction[]) {
     if (state.flags[FLOWERS[action]]) add(FLOWERS[action], action === 'asked' ? 'mail' : 'mower', flowerWords(action));
   }
@@ -162,8 +179,8 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     kept: L('Le mot de la boulangère est dans ma poche. Lui est dans la remise. Je n’ai pas répondu.', 'His wife’s note is in my pocket. He is in the shed. I have not answered.'),
     late: L('Le mot de la boulangère est toujours dans ma poche. Elle attend une réponse. Pas aujourd’hui.', 'His wife’s note is still in my pocket. She is waiting for an answer. Not today.'),
   }[errand]);
-  // What he said in front of the page on the snack's wall on day 2, set beside what the baker asked this morning. He concludes nothing.
-  if (stoveEcho(state)) add('shed.stoveEcho', 'shed', L('Au jour 2, j’ai dit que ça m’allait, de les griller. Ce matin, l’un d’eux a demandé si sa femme avait fermé le fournil.', 'On day 2 I said grilling them suited me. This morning one of them asked whether his wife had closed the bakery.'));
+  // What he said in front of the page on the snack's wall set beside what the baker asked. He concludes nothing.
+  if (stoveEcho(state)) add('shed.stoveEcho', 'shed', L('Devant le dessin du cuistot, j’ai dit que ça m’allait, de les griller. Le boulanger, lui, a demandé si sa femme avait fermé le fournil.', 'Looking at the cook’s sketch I said grilling them suited me. The baker asked whether his wife had closed the bakery.'));
   // The rented film (core/tape.ts). What he said of the tape at the post office, set beside what Gérard's slip says of
   // the moped while it is nailed up: once written, the line stays. Then, the night the Mail Carrier comes, the film's double.
   if (tapeEcho(state) || state.journal?.some(line => line.id === 'tape.echo')) add('tape.echo', 'vhs', L('Au jour 4, j’ai dit que la cassette n’était pas perdue, qu’elle était chez moi. Sur le double de Gérard, ce matin : « Une mobylette, retrouvée chez le client. »', 'On day 4 I said the tape was not lost, that it was at my place. On Gérard’s carbon copy this morning: “One moped, found at the customer’s.”'));
