@@ -278,7 +278,16 @@ for (const branch of BRANCHES) {
     await wait(1500);
     await page.keyboard.press('F4');
     // The seventh dawn comes first; the shed is the picture with the choice of how to play.
-    await page.waitForSelector('.jam-modes', { state: 'attached', timeout: 240000 });
+    // A neighbour who comes into the yard stops the night on a page, and so does the relay late in the night: each
+    // is turned or left, or the dawn never comes.
+    for (const until = Date.now() + 300000; !(await page.locator('.jam-modes').count());) {
+      if (Date.now() > until) { await shot('k-00-no-dawn'); throw Error('The seventh dawn did not come: ' + await page.evaluate(() => document.querySelector('.topbar, .night-top')?.textContent?.slice(0, 120))); }
+      const turn = page.locator('.night-beat button').first();
+      if (await turn.isVisible().catch(() => false)) await turn.click().catch(() => {});
+      const back = page.getByRole('button', { name: /^(Reprendre la veille|Back to the desk)$/ }).first();
+      if (await back.isVisible().catch(() => false)) await back.click().catch(() => {});
+      await wait(400);
+    }
     await wait(1500);
     await shot('k-01-shed');
     console.log('shed:', (await page.locator('.finale-title').innerText()).replace(/\n+/g, ' | '));

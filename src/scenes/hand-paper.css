@@ -1,0 +1,73 @@
+/*
+ * A paper held in the hand (scenes/hand-paper.ts): the paper itself over the dimmed scene, its words on it, the
+ * story at the foot of the screen. Nothing else: the way out at the top left, a press beside it to put it back.
+ */
+dialog.paper-scene { position:fixed; inset:0; box-sizing:border-box; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; overflow:hidden;
+  background:none; box-shadow:none; rotate:none; color:#f3e8ca; font-family:var(--hud-font); text-align:left; text-transform:none; letter-spacing:normal;
+  grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr); }
+.paper-scene[open] { display:grid; }
+.paper-scene::backdrop { background:#0c0a08db; }
+#ui > .paper-scene, #ui .paper-scene { pointer-events:auto; }
+.paper-scene > .lived-leave { grid-row:1; justify-self:start; margin:6px clamp(10px,2vw,22px) 0; }
+/* The paper's own box is as large as the paper and no larger: a paper that measures itself in percent (its padding)
+   measures against itself, not against the screen. */
+.paper-scene .paper-stage { grid-row:2; display:grid; grid-template-columns:max-content; grid-template-rows:max-content; justify-content:safe center; align-content:safe center; min-height:0; padding:6px 10px; overflow:auto; scrollbar-width:none; outline:none; }
+.paper-scene .paper-foot { grid-row:3; box-sizing:border-box; min-height:clamp(74px,19dvh,160px); max-height:38dvh; padding:10px clamp(14px,5vw,72px) 16px; overflow-y:auto; }
+.paper-scene .paper-foot:empty { min-height:16px; padding:0; }
+.paper-scene .paper-foot > * { max-width:1010px; margin:0 auto 4px; font:clamp(16px,3.1vh,24px)/1.42 Georgia,'Times New Roman',serif; color:#f3e8ca; text-wrap:pretty; }
+.paper-scene .paper-foot > .paper-said { font-style:italic; color:#f2c261; }
+/* What a gesture on the paper would cost, said under the story in the voice of the desk. */
+.paper-scene .paper-foot > .paper-cost { margin-top:8px; font:600 clamp(15px,2.5vh,19px)/1.3 var(--hud-font); letter-spacing:.04em; color:#d9c391; }
+
+/* The paper: a painting of it, and what is written on it. */
+.hand-paper { position:relative; box-sizing:border-box; flex:none; margin:0; background:var(--paper) center / 100% 100% no-repeat, #d8c59a; color:#2c2a33; box-shadow:0 24px 70px #000c, 0 3px 10px #0009; }
+.hand-paper p { margin:0; }
+.paper-hand { font:400 23px/1.36 Kalam, 'Segoe Print', 'Bradley Hand', cursive; }
+
+/* A bread bag opened out, written on in ballpoint: the words keep clear of the two creases' crossing only by luck. */
+.paper-bag { width:420px; height:630px; padding:92px 54px 60px 58px; background-color:#b98f58; color:#26304f; rotate:-1.2deg;
+  /* The mouth of the bag was cut with pinking shears. */
+  clip-path:polygon(0 1.2%,2.5% 0,5% 1.2%,7.5% 0,10% 1.2%,12.5% 0,15% 1.2%,17.5% 0,20% 1.2%,22.5% 0,25% 1.2%,27.5% 0,30% 1.2%,32.5% 0,35% 1.2%,37.5% 0,40% 1.2%,42.5% 0,45% 1.2%,47.5% 0,50% 1.2%,52.5% 0,55% 1.2%,57.5% 0,60% 1.2%,62.5% 0,65% 1.2%,67.5% 0,70% 1.2%,72.5% 0,75% 1.2%,77.5% 0,80% 1.2%,82.5% 0,85% 1.2%,87.5% 0,90% 1.2%,92.5% 0,95% 1.2%,97.5% 0,100% 1.2%,100% 100%,0 100%); }
+.paper-bag .paper-hand { font-size:25px; line-height:1.42; rotate:-1.5deg; }
+.paper-bag .paper-signed { margin-top:22px; text-align:right; padding-right:14px; }
+/* A clipped thing casts no shadow of its own: the stage casts it. */
+.paper-stage:has(> .paper-bag) { filter:drop-shadow(0 22px 34px #000b); }
+
+/* The Post's slip. Front: its heading, what the postwoman wrote, the box nobody has to sign. */
+.paper-slip { display:grid; grid-template-rows:auto auto 1fr auto; width:600px; height:400px; padding:34px 44px 30px; background-color:#e6d9a6; color:#33312c; rotate:.8deg; }
+.paper-slip > * { position:relative; }
+/* The whole paper turns over under a press: its own button, laid under what is written. */
+.paper-slip > .slip-turn { position:absolute; inset:0; padding:0; border:0; background:none; cursor:pointer; }
+/* Under the keyboard only, and soberly: a thin warm line about the paper. */
+.paper-slip > .slip-turn:focus-visible { outline:1px solid #f2a53199; outline-offset:4px; }
+.paper-slip > :not(button) { pointer-events:none; }
+.slip-title { display:block; padding-bottom:7px; border-bottom:2px solid #33312c99; font:700 25px/1.1 var(--slab-font); letter-spacing:.14em; text-transform:uppercase; }
+.slip-written { align-self:center; font:400 25px/1.5 Kalam, 'Segoe Print', 'Bradley Hand', cursive; color:#26304f; rotate:-.8deg; text-wrap:balance; }
+/* Under the heading: whom it is for, in the postwoman's hand, and whom it is from, over the run ink of the painting. */
+.slip-names { display:grid; grid-template-columns:1fr 34%; align-items:baseline; margin-top:14px; font:600 13px/1 var(--hud-font); letter-spacing:.12em; text-transform:uppercase; color:#33312cc4; }
+.slip-names b { margin-left:12px; font:400 25px/1 Kalam, 'Segoe Print', cursive; letter-spacing:0; text-transform:none; color:#26304f; }
+/* Under another paper, the slip is only a paper. */
+.paper-scene[data-under] > :not(.paper-stage) { visibility:hidden; }
+.paper-scene[data-under]::backdrop { background:none; }
+/* The box at its foot: a printed word, a line, and whatever was put on it. */
+.slip-box { justify-self:end; display:grid; grid-template-columns:auto 190px; align-items:end; gap:12px; font:600 13px/1 var(--hud-font); letter-spacing:.12em; text-transform:uppercase; color:#33312cc4; }
+.slip-box > .slip-sign, .slip-box > .slip-signature { box-sizing:border-box; height:52px; padding:0 8px; border:0; border-bottom:1.5px solid #33312cb0; background:none; }
+.slip-box > .slip-sign { cursor:url('../cursors/inspect.svg') 12 12, pointer; }
+.slip-box > .slip-sign:hover:not(:disabled), .slip-box > .slip-sign:focus-visible { outline:none; background:#fff6d466; box-shadow:0 0 0 1px #33312c66; }
+.slip-box > .slip-sign:disabled { cursor:default; }
+.slip-box > .slip-signature { font:400 34px/52px Kalam, 'Segoe Print', cursive; letter-spacing:0; text-transform:none; color:#26304f; rotate:-4deg; text-align:center; }
+/* Its back: the small print, what the rain has left of it. */
+.paper-slip-back { grid-template-rows:1fr; scale:-1 1; }
+.paper-slip-back > * { scale:-1 1; }
+.paper-slip-back .slip-small-print { align-self:center; font:400 17px/1.42 Georgia,'Times New Roman',serif; color:#33312cd9; text-align:justify; hyphens:auto; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .paper-scene[open] .hand-paper { animation:paper-comes .3s cubic-bezier(.2,.7,.3,1); }
+  .paper-scene[open]::backdrop { animation:paper-dims .3s ease-out; }
+  .paper-scene .hand-paper.paper-turns { animation:paper-turns .34s ease-out; }
+  .paper-scene .paper-foot > * { animation:paper-tells .45s .1s ease-out both; }
+}
+@keyframes paper-comes { from { opacity:0; translate:0 28px; scale:.95; } }
+@keyframes paper-dims { from { opacity:0; } }
+@keyframes paper-turns { from { transform:perspective(900px) rotateY(88deg); } }
+@keyframes paper-tells { from { opacity:0; translate:0 6px; } }

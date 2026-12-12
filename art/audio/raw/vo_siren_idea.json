@@ -1,0 +1,19 @@
+{
+  "id": "vo_siren_idea",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[reading, to himself] Un cycle, personne ne se dérange. Trois, tout le monde rapplique au pied du machin. [slowly, it dawns on him] Tout le monde… [wry] Ça me donne une idée.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-07T00:24:54.762Z",
+  "bytes": 134207,
+  "sha256": "13167c1c900d6f51598f236edfb060c26ab81aeea8f75426516ec45bbec545ee"
+}

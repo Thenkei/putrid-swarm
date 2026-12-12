@@ -17,6 +17,13 @@ export const scavengeFr = {
     tips: 'Tout rouille dans cet atelier. Pas les trois pointes.',
     take: 'Garder les carreaux',
   },
+  /** The Chief's detector, its board mended: what the circuit gives way to, and the button that takes it (core/dead-channel.ts). */
+  detector: {
+    lit: 'Le petit écran ambré se rallume. Un point, un bip. À dix secondes, il s’éteint. Le motif du dépôt n’a pas changé.',
+    /** Under it from day 3 on: the only night it could serve is over. */
+    late: 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.',
+    take: 'Emporter le détecteur',
+  },
   scale: 'Choisissez deux étiquettes dont la somme donne le chiffre demandé. Retouchez une étiquette pour la reposer.',
   circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.',
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
@@ -80,7 +87,7 @@ export const scavengeFr = {
       springbin: timing('Le couvercle à ressort', 'Le couvercle du bac pend à un ressort de rappel et ne cesse de se soulever et de retomber. Plongez la main quand il est en haut. Deux poignées, sans vous faire pincer.', 'Plonger la main', 'rise'),
       shelves: padlock('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, le blister encore ouvert. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
       counter: timing('Aucune vente', 'La caisse est bloquée sur « Aucune vente ». À chaque coup sur le comptoir, le tiroir saute d’un cran puis claque. Prenez la pile de secours au premier bon saut, la boîte de cartouches au second.', 'Saisir'),
-      detector: circuit('Canal mort', 'Le chef a déposé son détecteur de mouvement en réparation. Deux contacts sont repérés sur le circuit fendu. Reliez-les pour rallumer le petit écran ambré.'),
+      detector: circuit('Canal mort', 'Une mallette en fer sur le comptoir, à côté du pot à crayons. Une étiquette de dépôt y est ficelée : “Poste de police. Détecteur de mouvement. Motif : s’éteint au bout de dix secondes. Prêt jeudi.” Dedans, le circuit est fendu. Deux contacts sont repérés au crayon. Reliez-les pour rallumer le petit écran ambré.'),
     },
     grocery: {
       batteries: padlock('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),

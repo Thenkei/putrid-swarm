@@ -1,17 +1,21 @@
-.chief-station { background:rgba(22,20,18,.58); }
-#ui .chief-station-card {
-  display:grid; grid-template-columns:400px 1fr; width:765px; max-width:94%; overflow:hidden;
-  padding:0; border:2px solid #928772; border-radius:3px; background:#222923; color:#f1e7cf;
-  box-shadow:0 12px 36px #151511d9;
-}
-/* The picture takes the card's full height: square at least, a touch taller when a long note needs it, never a band under it. */
-.chief-frame { min-height:400px; background:#35362d center / cover no-repeat; border-right:2px solid #9a8a68; }
-.chief-cel { display:block; width:100%; height:100%; object-fit:cover; object-position:42% 50%; }
+/*
+ * The Chief at his station (scenes/chief-station.ts), lived as the scenes of the house are (scenes/lived-scene.css):
+ * the station is the screen, what he does is told at its foot, the way back to the wagon is at the top left.
+ * The painting is square and shown whole.
+ */
+/* As wide as the screen, or as high as the picture's place above the strip the story is told over. */
+.chief-station .chief-picture { display:grid; place-items:start center; overflow:hidden; container-type:size; }
+.chief-frame { width:min(100cqw, calc(100cqh - 34px)); aspect-ratio:1; overflow:hidden; background:#35362d center / cover no-repeat; }
+.chief-cel { display:block; width:100%; height:100%; }
 .chief-frame.pale { filter:var(--pallor); }
-.chief-copy { display:flex; flex-direction:column; align-items:flex-start; padding:27px 24px 23px; }
-.chief-copy h2 { margin:0; color:#eddbab; font-size:32px; }
-.chief-caption { margin:19px 0 10px; font-size:22px; line-height:1.3; }
-.chief-note { margin:8px 0 0; color:#d1c7aa; font-size:17px; }
-/* Both buttons on one row: the column stays close to the picture's own height. */
-.chief-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:auto; padding-top:16px; }
-.chief-actions .btn { font-size:16px; padding-inline:12px; }
+.chief-station .lived-story { height:auto; min-height:clamp(150px,25dvh,210px); max-height:50dvh; }
+.chief-station .chief-note { margin:6px auto 0; color:#d1c7aa; font:clamp(14px,2.3vh,18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:pretty; }
+@media (orientation:portrait) {
+  /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
+  .lived.chief-station .lived-picture { height:auto; aspect-ratio:1; overflow:hidden; mask-image:none; }
+  .chief-frame { width:100cqw; }
+  .chief-station .lived-story { min-height:0; max-height:none; }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .chief-station .lived-story { min-height:clamp(96px,34dvh,150px); max-height:60dvh; }
+}

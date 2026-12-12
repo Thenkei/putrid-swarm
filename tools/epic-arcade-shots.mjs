@@ -311,9 +311,9 @@ async function arcade(profile, motion, armless = false) {
   const row=armless ? 1 : 0;
   await page.waitForFunction(row => window.vhsFrames[row+'-0'],row);
   if(profile.startsWith('phone')) await canvas.tap(); else { await page.keyboard.down('Space'); await page.waitForTimeout(450); await page.keyboard.up('Space'); }
-  await page.waitForFunction(()=>/^[1-9]\d* pts/.test(document.querySelector('.epic-night p').textContent));
+  await page.waitForFunction(()=>/^[1-9]\d* pts/.test(document.querySelector('.epic-night .lived-note').textContent));
   await click(btn('Pause'));
-  const status = page.locator('.epic-night p'), paused = await status.textContent();
+  const status = page.locator('.epic-night .lived-note'), paused = await status.textContent();
   await page.waitForTimeout(350); assert.equal(await status.textContent(),paused);
   await click(btn('Reprendre'));
   await click(page.getByRole('button',{name:/Tir automatique/}));
@@ -321,7 +321,7 @@ async function arcade(profile, motion, armless = false) {
     const box=await canvas.boundingBox();
     await canvas.tap({position:{x:box.width*.15,y:box.height*.6}});
   }
-  await page.waitForFunction(()=>document.querySelector('.epic-night p').textContent.includes('gauche'));
+  await page.waitForFunction(()=>document.querySelector('.epic-night .lived-note').textContent.includes('gauche'));
   await page.waitForFunction(row => window.vhsAngles['epic_vhs_hero-'+row+'-3'],row);
   await shot(motion+(armless ? '-one-arm' : '')+'-vhs');
   if (profile.startsWith('phone')) {
@@ -343,11 +343,15 @@ async function arcade(profile, motion, armless = false) {
     }
   }
   if (profile === 'desktop' && motion === 'no-preference' && !armless) {
-    await page.locator('.vhs-room').waitFor({timeout:40000});
-    await page.getByRole('status').filter({hasText:'comme sur un établi'}).waitFor();
+    // The film stops by itself on the red gate and the page holds there. Its tracking errors are read before the
+    // tape is touched, then it is rewound as its label asks.
+    await page.getByRole('heading',{name:'Le portail rouge',exact:true}).waitFor({timeout:40000});
     const tracking = await page.evaluate(() => window.vhsTracking);
     assert.ok(tracking.length > 0);
     assert.ok(tracking.every(({row,shift,height}) => row > 50 && row + height < 412 && Math.abs(shift) <= 16));
+    await click(btn('Rembobiner'));
+    await page.locator('.vhs-room').waitFor({timeout:20000});
+    await page.locator('.epic-night .lived-note').filter({hasText:'comme sur un établi'}).waitFor({timeout:20000});
     await shot('vhs-door');
   } else {
     if (motion === 'reduce') {

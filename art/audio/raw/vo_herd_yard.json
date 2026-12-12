@@ -1,0 +1,19 @@
+{
+  "id": "vo_herd_yard",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[low, recognising it] La feuille de chêne. Ceux de la route. [dryly, annoyed with himself] Rien d’anormal, j’avais dit.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T22:55:17.815Z",
+  "bytes": 81545,
+  "sha256": "556f477742bf9cf89d08573d23f6768e51177cc0fa3a86baac73a09ae3a077c5"
+}

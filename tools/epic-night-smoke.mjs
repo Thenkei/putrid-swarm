@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { newGame } from '../src/core/game.ts';
 import { NightSim } from '../src/core/night.ts';
-import { launch } from './browser.mjs';
+import { launch, make } from './browser.mjs';
 
 const url = process.argv[2] ?? 'http://localhost:4173/';
 const out = process.argv[3];
@@ -82,13 +82,13 @@ try {
   await spoiled.close();
 
   const refuge = await openSave({ ...newGame(54), day: 3, flags: { 'epic.photo': 1, 'epic.moped': 1 } });
-  await refuge.locator('summary').filter({ hasText: 'Ashtray and lamp' }).click();
-  await refuge.getByRole('button', { name: 'Look out of the window' }).click();
+  await refuge.getByRole('button', { name: /^Look out of the window/ }).click();
   await refuge.getByRole('button', { name: 'Inspect the lamp' }).click();
-  await refuge.getByRole('button', { name: 'Set the lamp in the window' }).click();
+  // A gesture is made move by move (scenes/lived-scene.ts).
+  await make(refuge.getByRole('button', { name: 'Turn the shade down onto the ashtray · 15 min' }));
   await refuge.getByRole('button', { name: 'Back to the yard' }).click();
-  await refuge.locator('summary').filter({ hasText: 'bladed moped' }).click();
-  await refuge.getByRole('button', { name: /Aim at/ }).click();
+  // The moped is turned where it stands: one press points it down the next lane (scenes/epic-day.ts).
+  await refuge.locator('[data-lying="moped"] .yard-mark').click();
   const flags = await refuge.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags);
   assert.equal(flags['epic.lamp'], 1);
   assert.equal(flags['epic.lane'], 1);
@@ -97,10 +97,13 @@ try {
   // have the meal, while only a completed, sooty key return leaves a mark.
   for (const printed of [false, true]) {
     const kitchen = await openSave({ ...newGame(54), day: 3, flags: { 'epic.stove': 1, ...(printed && { 'epic.sootyLock': 1 }) } });
-    await kitchen.locator('summary').filter({ hasText: 'Clean patch of lino' }).click();
-    const photo = kitchen.locator('.stove-morning-photo');
+    // The kitchen is entered by its plaque on the house: the morning after is its painting, the whole screen.
+    await kitchen.locator('.house-room').filter({ hasText: 'Clean patch of lino' }).click();
+    const photo = kitchen.locator('dialog.kitchen-morning[open] .room-painting');
     await photo.locator('img').evaluate(img => img.decode());
     assert.equal(await photo.locator('.stove-soot-print').count(), Number(printed));
+    assert.match(await kitchen.locator('dialog.kitchen-morning .lived-note').innerText(), printed ? /Two ravioli\. Cold\. Your fingertips left soot around the lock\.$/ : /Two ravioli\. Cold\.$/);
+    assert.equal((await kitchen.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags))['epic.found.coldTin'], 1);
     await kitchen.close();
   }
   const mail = newGame(54);

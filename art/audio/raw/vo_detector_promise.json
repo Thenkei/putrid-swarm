@@ -1,0 +1,19 @@
+{
+  "id": "vo_detector_promise",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[matter-of-fact] C’est au Chef. [dryly, in no hurry] Je le lui rapporte dès que ça se calme.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T22:04:17.864Z",
+  "bytes": 53541,
+  "sha256": "ec6d81281ed068f0b62718cb2c6b39376cdede12d8c90f9273c9be9e82ffb48a"
+}

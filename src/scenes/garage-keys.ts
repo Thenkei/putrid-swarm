@@ -334,8 +334,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
         status.textContent = L('L’antivol cède. Le guidon est libre.', 'The lock gives. The handlebars are free.');
         back.focus();
         showIgnition('started', () => {
-          const load = app.ui.querySelector<HTMLDetailsElement>('.garage-load');
-          if (load) { load.open = true; load.querySelector('summary')?.focus({ preventScroll: true }); }
+          app.ui.querySelector<HTMLButtonElement>('.garage-load-button')?.focus({ preventScroll: true });
         });
       } });
       detail.append(attempt);

@@ -45,9 +45,12 @@ const day = (c: Call, standing: GameState['people'], ending: Ending, answer: Ans
   if (!settled.ok) throw new Error('could not settle');
   return settled.value;
 };
-/** The last evening with a house that cannot fall: the night is held whatever happens, and the mower comes out at the seventh dawn. */
-const door = { hp: 100000, level: 1 } as const;
-const held = (state: GameState): GameState => ({ ...state, hoursLeft: 0, yard: { ...state.yard, houseHp: 100000, barricades: { portail: door, grange: door, arriere: door, verger: door } } });
+/**
+ * The last evening with a house that cannot fall: the night is held whatever happens, and the mower comes out at the
+ * seventh dawn. Its doors are ordinary ones: behind doors that never give, an unattended yard never grows calm, the
+ * next wave never comes and neither does the dawn.
+ */
+const held = (state: GameState): GameState => ({ ...state, hoursLeft: 0, yard: { ...state.yard, houseHp: 100000 } });
 const shedDay = day(call('camper_owes', true), people(null, 'owes'), 'bargained', 'shed');
 const lostLast: GameState = { ...day(call('camper_owes', false), people(null, 'owes'), 'trusted', 'shelter'), phase: 'lost', lastNight: { ...report, night: LAST_NIGHT, survived: false } };
 

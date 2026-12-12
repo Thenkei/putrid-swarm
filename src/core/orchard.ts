@@ -62,6 +62,24 @@ export interface CameraOutage {
 export const outageFor = (state: Pick<GameState, 'day' | 'orchard'>): CameraOutage | null =>
   state.day === ORCHARD.night && state.orchard === 'quiet' ? { sector: ORCHARD.sector, wave: ORCHARD.wave, delay: ORCHARD.outageDelay } : null;
 
+/**
+ * The sign of it by day, at the desk: that camera's picture jumps, freezes and comes back. It is there on the day of
+ * the outage only, written in the « Unstable camera » fold of the refuge's Tonight card (scenes/day.ts), and it is what
+ * the stories about the dark camera start from: the lead to the hardware shop's counter (core/dead-channel.ts), the
+ * tins by the hedge (core/rattle.ts). Null on every other day, and once the camera has gone.
+ */
+export const failingCamera = (state: Pick<GameState, 'day' | 'orchard'>): SectorId | null => outageFor(state)?.sector ?? null;
+
+const FAILING_SEEN = 'camera:failingSeen';
+
+/** Hugo has looked at that screen today: the camera is known to be failing. Kept with the run as the day it was seen. */
+export const failingCameraKnown = (state: Pick<GameState, 'day' | 'orchard' | 'flags'>): boolean =>
+  failingCamera(state) !== null && state.flags[FAILING_SEEN] === state.day;
+
+/** The fold was opened: from now on the day knows he saw it. The same state on any day without the sign, or seen already. */
+export const noteFailingCamera = (state: GameState): GameState =>
+  failingCamera(state) === null || failingCameraKnown(state) ? state : { ...state, flags: { ...state.flags, [FAILING_SEEN]: state.day } };
+
 /** A camera is dark and nobody has been to look: the day does not start before that. */
 export const awaitsOrchard = (state: Pick<GameState, 'phase' | 'orchard'>): boolean => state.phase === 'morning' && state.orchard === 'cut';
 

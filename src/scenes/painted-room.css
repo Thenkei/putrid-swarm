@@ -2,12 +2,23 @@
 .room-board { width:min(100cqw,calc(100cqh * var(--ratio))); aspect-ratio:var(--ratio); position:relative; overflow:hidden; }
 .room-painting,.room-painting img { width:100%; height:100%; }
 .room-painting img { display:block; }
-.room-point { position:absolute; transform:translate(-50%,-50%); width:9%; height:22%; min-width:44px; min-height:44px; border:0; border-radius:42%; background:transparent; color:#ffe9af; cursor:zoom-in; }
-.room-point:is(:hover,:focus-visible)::after { content:''; position:absolute; inset:12%; border:1px dashed #ffe5af80; border-radius:inherit; }
-.room-point:is(:hover,:focus-visible) { outline:2px solid #fbe2a9; background:#e9bd6a1a; }
+/*
+ * A thing of the room. Nothing is laid on the picture to mark it: the thing has its outline, as it is painted
+ * (`shape` in painted-room.ts), drawn under the points. It shows next to nothing while the hand is away, a little as
+ * it comes near (`--heat`), and lights up soberly under it, where the pointer turns into a magnifying glass. The
+ * point itself is the box about the outline; with a mouse, a thing large enough is pressed on the outline itself.
+ */
+.room-point { position:absolute; transform:translate(-50%,-50%); min-width:44px; min-height:44px; padding:0; border:0; border-radius:14px; background:none; outline:0; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; }
+@media (hover:hover) and (pointer:fine) { .room-point-fitted { min-width:0; min-height:0; border-radius:0; clip-path:var(--outline); } }
+.room-shapes { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+.room-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1px; stroke-linejoin:round; vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 2px #ffdc9c66); }
+@media (pointer:coarse) { .room-shape { --rest:.3; } }
+.room-shape.is-on { --lit:1; }
+.room-shape.is-focus { stroke:#f2a531; stroke-opacity:.9; stroke-width:1.5px; }
+@media (prefers-reduced-motion:no-preference) { .room-shape { transition:stroke-opacity .25s ease-out; } }
+.is-close .room-shapes { visibility:hidden; }
 .is-close .room-point { visibility:hidden; }
 .room-wide[hidden] { display:none; }
-.refuge-room .room-frame { aspect-ratio:var(--room-ratio); max-height:min(50dvh,420px); position:relative; border:1px solid #8e7452; }
 .room-painting[data-window-light] > img { filter:brightness(.83) saturate(.74); }
 .room-lamp,.room-lamp::before,.room-lamp::after { position:absolute; inset:0; pointer-events:none; }
 .room-lamp::before,.room-lamp::after { content:''; }
@@ -23,11 +34,13 @@
 @media(prefers-reduced-motion:no-preference) {
   .room-lamp::before,.room-lamp::after { transition:opacity .55s cubic-bezier(.15,.55,.3,1); }
 }
-.refuge-room h2 { margin:0 0 8px; }
-.refuge-room p { margin:10px 0; min-height:2.5em; font-size:clamp(16px,2.6vw,20px); }
-.refuge-room .btn { min-height:44px; }
+/* A gesture with what it would come to written under its button. */
+.room-act { display:grid; gap:3px; justify-items:stretch; max-width:min(100%,300px); }
+.room-act small { color:#d9c391; font-size:clamp(13px,2vw,15px); line-height:1.25; }
 @media(prefers-reduced-motion:no-preference) { .room-painting { transition:transform .22s ease-out; } }
 
+/* Something drawn over the whole painting in its own coordinates: the film stuck in the recorder of the television corner. */
+.room-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .room-material { position:absolute; pointer-events:none; }
 .mark-curtain { left:0; top:4%; width:7%; height:33%; background:linear-gradient(75deg,#281d2080,transparent); }
 /* A tortoiseshell plectrum in the ash of the windowsill ashtray, drawn over the painting in its own ink, celluloid and ash, with a soft contact shadow. */
@@ -42,9 +55,4 @@
 .room-clock { margin-left:auto; color:#d9c391; font-size:clamp(14px,2.2vw,17px); white-space:nowrap; font-variant-numeric:tabular-nums; }
 .room-clock[hidden] { display:none; }
 .room-clock-spent { color:#f2c261; }
-/* On a narrow screen the hour takes its own line under the title, and the notebook keeps its corner. */
-@media (max-width: 620px) {
-  .refuge-room .find-heading { flex-wrap:wrap; row-gap:2px; }
-  .refuge-room .find-heading h2 { margin:0; }
-  .room-clock { order:3; flex-basis:100%; margin:0 0 6px; }
-}
+

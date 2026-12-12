@@ -110,6 +110,13 @@ for (const prop of PROPS) {
   for (let dy = 0; dy < prop.h; dy++) for (let dx = 0; dx < prop.w; dx++) staticBlocked[idx(prop.x + dx, prop.y + dy)] = 1;
 }
 
+/**
+ * Where the stake of Hugo's reversing radar stands (core/rattle.ts): the edge of the gravel the wagon sleeps on. It
+ * is drawn, not scenery: nothing walks round it, the wagon does not reach it, and its cell stays the yard's. Closing
+ * the cell to building would move where the wagon pushes what stands in its way (core/driveway.ts), a rule of its own.
+ */
+export const TIN_STAKE = { x: 18.26, y: 13.85 } as const;
+
 export const terrainAt = (x: number, y: number): Terrain => terrain[idx(x, y)] ?? 'forest';
 /** House walls and scenery: never walkable, never buildable. */
 export const isStaticBlocked = (x: number, y: number): boolean => !inGrid(x, y) || staticBlocked[idx(x, y)] === 1;

@@ -4,10 +4,11 @@
 import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { NIGHT_LEAD_IN, PACING, planForNight, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
+import { NIGHT_LEAD_IN, PACING, planForNight, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
 import { ENTRIES, GRID_H, GRID_W, LANES, SPAWN_CELLS, idx, inGrid, isStaticBlocked, sectorOf } from './map';
 import type { CameraOutage } from './orchard';
+import { RATTLE, fallsAtDusk, wireCrossing, type RattleWire } from './rattle';
 import type { Ally } from './radio';
 import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
@@ -15,7 +16,7 @@ import { computeField, nextStep, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
-import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapTally, YardState } from './types';
+import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapTally, WireFate, YardState } from './types';
 import { SECTOR_IDS, err, ok } from './types';
 
 export type DeviceRuntimeState = 'passive' | 'armed' | 'active' | 'rearming' | 'broken';
@@ -201,7 +202,11 @@ export type SimEvent = (
   /** The last few of a spent wave give up and turn back to the hedge: `count` of them. Once per gap between two waves. */
   | { readonly type: 'ebb'; readonly count: number }
   | { readonly type: 'spawn'; readonly enemy: EnemyTypeId; readonly sector: SectorId }
-  | { readonly type: 'rattle'; readonly sector: SectorId }
+  /**
+   * The tins on the wire (core/rattle.ts): `ring` for someone who walks, `count` rings so far; `torn` when something that
+   * runs takes the wire along; `nobody` for the wire strung too low, brought down at dusk with no one on the picture.
+   */
+  | { readonly type: 'rattle'; readonly sector: SectorId; readonly kind: 'ring' | 'torn' | 'nobody'; readonly count: number }
   | { readonly type: 'moped_blast'; readonly sector: SectorId; readonly kills: number }
   | { readonly type: 'moped_departure' }
   | { readonly type: 'moped_blade_contact' }
@@ -209,7 +214,7 @@ export type SimEvent = (
   | { readonly type: 'boss_dead'; readonly boss: NeighborId; readonly x: number; readonly y: number }
   /** A neighbour with a bolt in him has finished his gesture and falls. */
   | { readonly type: 'bolt_fell'; readonly id: number; readonly boss: NeighborId; readonly x: number; readonly y: number }
-  | { readonly type: 'trigger'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number; readonly hits: number; readonly kills: number; readonly auto: boolean }
+  | { readonly type: 'trigger'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number; readonly hits: number; readonly kills: number; readonly auto: boolean; /** This is the blow that refused the registered letter. */ readonly refused?: true }
   | { readonly type: 'log_release'; readonly contactAt: number; readonly sweeps: readonly LogSweep[] }
   | { readonly type: 'log_contact'; readonly x: number; readonly y: number; readonly target?: LogTarget }
   | { readonly type: 'trigger_denied'; readonly deviceId: number; readonly reason: TriggerError }
@@ -516,6 +521,7 @@ export class NightSim {
   /** What each trap of the yard did tonight, by device id. Every trap has an entry, fired or not. */
   private readonly tallies = new Map<number, { fired: number; hits: number; kills: number }>();
   private letterDelivered = false;
+  private letterRefused = false;
   private mechanicStoppedAt?: SectorId;
   private chiefFellAt?: GroundContact;
   private readonly chiefTracks: Cell[] = [];
@@ -524,6 +530,7 @@ export class NightSim {
   /** A camera that stopped sending. The lot goes on without it: only the desk is blind. */
   cameraLost: SectorId | null = null;
   private outageAt: number | null = null;
+  private cameraLostAt: number | null = null;
   /** Someone is holding this door from inside: until they turn, if they do. */
   heldDoor: SectorId | null;
   /** The door a lamp across the street stays on, once the relay of the last night is connected. */
@@ -537,9 +544,22 @@ export class NightSim {
 
   /** The camera on the desk's main screen. Only what is watched changes: the lot goes on regardless. */
   camera: SectorId = 'portail';
+  /** The hedge the tins are strung across tonight, if any, and how high. */
+  readonly rattleSector: SectorId | null;
+  readonly rattleHeight: RattleWire['height'];
+  /** When the tins last moved; how often they rang; how many of those rings that hedge's camera showed; how the wire stands. */
   rattleAt: number | null = null;
+  rattleRings = 0;
+  rattleSeen = 0;
+  rattleFate: WireFate = 'held';
+  /** Strung too low at the failing camera's hedge: when it rings for nobody and falls. */
+  private duskRingAt: number | null;
   /** The one hand, when there is only one: the row it last pressed on, when, and what waits for it. */
   private hand: { row: HandRow | null; at: number; queue: DeskPress[] } | null;
+  /** The wave the siren's call opens, when it is set for tonight. */
+  private readonly sirenWave: number | null;
+  /** Whether the Mayor lets the siren pass (BOSS.mayor.yieldsToSiren). Open so the balance tool can weigh the night both ways. */
+  mayorYields: boolean = BOSS.mayor.yieldsToSiren;
 
   constructor(
     night: number,
@@ -550,10 +570,14 @@ export class NightSim {
     /** Someone holding a door, from the radio (core/radio.ts). Null is nobody. */
     private readonly ally: Ally | null = null,
     siren: SirenSector | null = null,
-    readonly rattleSector: SectorId | null = null,
+    /** The tins on a wire across one hedge (core/rattle.ts). It tells, and changes nothing of the fight. */
+    rattle: RattleWire | null = null,
     shells = Infinity,
   ) {
     this.shells = shells;
+    this.rattleSector = rattle?.sector ?? null;
+    this.rattleHeight = rattle?.height ?? 'knee';
+    this.duskRingAt = fallsAtDusk(rattle, outage) ? RATTLE.duskRing : null;
     this.hand = oneHand ? { row: null, at: -Infinity, queue: [] } : null;
     this.heldDoor = ally?.sector ?? null;
     this.night = night;
@@ -587,6 +611,7 @@ export class NightSim {
     };
 
     this.plan = planForNight(night, siren);
+    this.sirenWave = siren ? sirenPackFor(night)?.wave ?? null : null;
     this.waveCount = this.plan.waves.length;
     this.rebuildFields();
   }
@@ -626,6 +651,22 @@ export class NightSim {
     const device = this.device(deviceId);
     if (!device) return false;
     return isManual(device.type) || (isAuto(device.type) && this.signatureSector() === sectorOf(device.x, device.y));
+  }
+
+  /**
+   * While she waits for a signature: whether this trap's blow would land on her where she stands, by the test
+   * its trigger uses (`applyTrigger`). The desk writes it on the trap's key instead of a cue to fire: it says
+   * what the trap would do, and denies nothing. A net, a barrier, a horn or a floodlight hurts nobody.
+   */
+  reachesCarrier(deviceId: number): boolean {
+    const device = this.device(deviceId);
+    if (!device) return false;
+    const def = DEVICES[device.type];
+    if (def.damage <= 0) return false;
+    return this.enemies.some((e) =>
+      e.alive && e.type === 'mail' && e.boss?.phase === 'signature' &&
+      Math.hypot(e.x - (device.x + 0.5), e.y - (device.y + 0.5)) <= def.radius + e.def.size * 0.15 &&
+      !(device.type === 'log' && clearsLog(e, device)));
   }
 
   /** Her call asks for the signature: once the letter is under the door, only her two knocks are left. */
@@ -814,6 +855,7 @@ export class NightSim {
     device.state = 'active';
     device.timer = def.activeSeconds;
     const before = this.killCount;
+    const letterKept = !this.letterRefused;
     // A barrier hurts nobody: what it is worth is what was standing at it when it went up.
     const waiting = device.type === 'barrier' ? this.underTrap(device).count : 0;
     const hits = this.applyTrigger(device);
@@ -827,7 +869,7 @@ export class NightSim {
       tally.hits += device.type === 'barrier' ? waiting : hits;
       tally.kills += kills;
     }
-    this.events.push({ type: 'trigger', deviceId: device.id, device: device.type, x: device.x, y: device.y, hits, kills, auto });
+    this.events.push({ type: 'trigger', deviceId: device.id, device: device.type, x: device.x, y: device.y, hits, kills, auto, ...(letterKept && this.letterRefused && { refused: true as const }) });
   }
 
   /**
@@ -955,7 +997,17 @@ export class NightSim {
     if (this.outage && this.outageAt !== null && this.time >= this.outageAt) {
       this.outageAt = null;
       this.cameraLost = this.outage.sector;
+      this.cameraLostAt = this.time;
       this.events.push({ type: 'camera_lost', sector: this.outage.sector });
+    }
+    if (this.duskRingAt !== null && this.time >= this.duskRingAt && this.rattleSector) {
+      // Something small went under the hedge: one ring, the camera shows the wire in the grass and nobody.
+      this.duskRingAt = null;
+      this.rattleAt = this.time;
+      this.rattleRings = 1;
+      this.rattleSeen = 1;
+      this.rattleFate = 'low';
+      this.events.push({ type: 'rattle', sector: this.rattleSector, kind: 'nobody', count: 1 });
     }
     this.serveHand();
     if (this.fieldsDirty) this.rebuildFields();
@@ -1013,6 +1065,7 @@ export class NightSim {
       this.cubRun = planCubRun(this.devices.filter(d=>d.state!=='broken'));
     }
     this.events.push({ type: 'wave', index: this.launched, total: this.waveCount });
+    if (this.launched === this.sirenWave) this.hushMayor();
     if (this.outage && this.launched === this.outage.wave && this.cameraLost === null) this.outageAt = this.time + this.outage.delay;
     if (this.ally && this.heldDoor !== null && this.launched === this.ally.turnsAtWave) this.allyTurns(this.ally);
   }
@@ -1184,13 +1237,32 @@ export class NightSim {
     this.enemies.push(enemy);
     this.lastArrivalAt = this.time;
     // The wire spans the entry hedge. Use the edge the creature crossed, even when it flanks a different door.
-    // Save the audible warning for the blind feed. Older saves can have a wire on another hedge.
-    if (sector === this.rattleSector && this.rattleAt === null && (this.outage?.sector !== sector || this.cameraLost === sector)) {
-      this.rattleAt = this.time;
-      this.events.push({ type: 'rattle', sector });
-    }
+    if (sector === this.rattleSector && this.rattleFate === 'held') this.crossWire(type, sector);
     if (announce) this.events.push({ type: 'spawn', enemy: type, sector });
     return enemy;
+  }
+
+  /** One crossing of the wired hedge: a walker rings the tins and is counted; anything else takes the wire with it. */
+  private crossWire(type: EnemyTypeId, sector: SectorId): void {
+    this.rattleAt = this.time;
+    if (wireCrossing(type) === 'tear') {
+      this.rattleFate = 'torn';
+      this.events.push({ type: 'rattle', sector, kind: 'torn', count: this.rattleRings });
+      return;
+    }
+    this.rattleRings++;
+    if (this.cameraLost !== sector) this.rattleSeen++;
+    this.events.push({ type: 'rattle', sector, kind: 'ring', count: this.rattleRings });
+  }
+
+  /** Seconds until the camera that is about to fail stops sending, once its wave has set out. Null before that, and after. */
+  get cameraLossIn(): number | null {
+    return this.outageAt === null ? null : Math.max(0, this.outageAt - this.time);
+  }
+
+  /** Seconds since that camera stopped sending; null while all four have their picture. */
+  get cameraLostFor(): number | null {
+    return this.cameraLostAt === null ? null : this.time - this.cameraLostAt;
   }
 
   private chooseTarget(enemy: Enemy, home: SectorId): SectorId {
@@ -2051,6 +2123,18 @@ export class NightSim {
     }
   }
 
+  /**
+   * The siren's call sounds with the Mayor in the yard: she lowers her megaphone for it, as she always did, and her
+   * countdown to the next speech starts again from the top. Nobody orders it and she changes nothing else: a speech
+   * already begun is finished (it has reset the countdown itself), and she walks on as she was. At most one speech lost.
+   */
+  private hushMayor(): void {
+    if (!this.mayorYields) return;
+    for (const e of this.enemies) {
+      if (e.alive && e.type === 'mayor' && e.boss && e.boss.phase !== 'speech') e.boss.ability = BOSS.mayor.speechEvery;
+    }
+  }
+
   /** Returns true while the mayor is busy speaking (she does not advance). */
   private updateMayorSpeech(e: Enemy, boss: BossRuntime, dt: number): boolean {
     if (boss.phase === 'speech') {
@@ -2376,6 +2460,7 @@ export class NightSim {
       e.boss.sector = nextSector(e.boss.sector);
       // Her errand at the door is over, letter or not.
       e.boss.gesture = true;
+      this.letterRefused = true;
       this.events.push({ type: 'registered_letter', stage: 'missed', at: this.time, from });
     }
     e.hp -= dealt;
@@ -2511,10 +2596,12 @@ export class NightSim {
       bossDefeated: this.bossDefeated,
       ...(this.bossArrived && { bossArrived: this.bossArrived }),
       ...(this.letterDelivered && { letterDelivered: true as const }),
+      ...(this.letterRefused && { letterRefused: true as const }),
       ...(this.mechanicStoppedAt && { mechanicStoppedAt: this.mechanicStoppedAt }),
       ...(this.chiefFellAt && { chiefFellAt: this.chiefFellAt }),
       durationSeconds: Math.round(this.time),
       cameraLost: this.cameraLost,
+      ...(this.rattleSector && { rattle: { sector: this.rattleSector, height: this.rattleHeight, rings: this.rattleRings, seen: this.rattleSeen, fate: this.rattleFate } }),
       traps: Object.fromEntries([...this.tallies].map(([id, tally]) => [id, { ...tally }])) as Record<number, TrapTally>,
     };
   }

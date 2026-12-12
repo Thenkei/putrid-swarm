@@ -1,0 +1,46 @@
+/*
+ * Something lying in the scene that is picked up to be read (scenes/held-thing.ts). Lying there: its name, no
+ * triangle, a mark while it has not been looked at. Held: a sheet as large as the screen allows, over the scene.
+ */
+.held-thing > summary { list-style:none; cursor:pointer; position:relative; }
+.held-thing > summary::-webkit-details-marker { display:none; }
+.held-thing > summary::marker { content:''; }
+/* It has not been picked up yet. */
+.held-thing:not(.held-read) > summary::after { content:''; display:inline-block; width:9px; height:9px; margin-left:10px; border-radius:50%; background:#b4431f; box-shadow:0 0 0 2px #b4431f33; vertical-align:middle; translate:0 -1px; }
+.held-thing > summary:focus-visible { outline:2px solid #f2a531; outline-offset:3px; }
+
+.held-sheet {
+  box-sizing:border-box; width:min(600px,92vw); max-width:none; max-height:88dvh; margin:auto; padding:clamp(18px,3.2vw,30px) clamp(18px,3.6vw,34px) clamp(14px,2.4vw,22px);
+  overflow:auto; overscroll-behavior:contain; border:1px solid #746549; border-radius:2px;
+  background:linear-gradient(168deg,#efe3bd 0%,#e4d6ac 62%,#d9c998 100%); color:#2f271d;
+  font:clamp(17px,2.3vh,20px)/1.5 Georgia,'Times New Roman',serif; text-align:left; text-transform:none; letter-spacing:normal;
+  box-shadow:0 2px 0 #fff6 inset, 0 24px 80px #000c, 0 4px 14px #0009; rotate:-.5deg;
+}
+.held-sheet::backdrop { background:#0c0a08c4; }
+.held-sheet > h3 { margin:0 0 12px; padding-bottom:8px; border-bottom:1px solid #74654966; font:600 clamp(19px,2.8vh,24px)/1.2 var(--slab-font); color:#3a2714; }
+.held-sheet .held-body > :first-child { margin-top:0; }
+.held-sheet p, .held-sheet blockquote { margin:10px 0; }
+.held-sheet img, .held-sheet canvas { max-width:100%; height:auto; }
+/* What can be done with the thing held is offered on its sheet, large enough for a finger. */
+.held-sheet .held-body .btn { min-height:44px; }
+.held-back { display:block; min-height:44px; margin:16px 0 0 auto; padding:6px 4px 4px; border:0; border-bottom:1px dotted #5c4a2c; background:none; color:#5c4a2c; font:600 16px var(--hud-font); letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+.held-back:hover, .held-back:focus-visible { color:#8a2f12; border-bottom-color:#8a2f12; outline:none; }
+
+.held-sheet > .held-foot:empty { display:none; }
+/*
+ * A thing that is a sheet of paper of its own (`data-held="paper"` on its details) is held as a paper is
+ * (scenes/hand-paper.css, `.paper-scene`): alone on the screen, its name unwritten, the way out at the top left.
+ */
+.held-sheet.paper-scene > h3 { position:absolute; width:1px; height:1px; margin:0; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.held-sheet.paper-scene .held-body > * { margin:0; }
+.held-sheet.paper-scene > .held-back { display:inline-flex; margin:6px clamp(10px,2vw,22px) 0; padding:4px 12px 2px 6px; border:0; color:#f3e8ca; font:inherit; font-size:17px; letter-spacing:.05em; }
+.held-sheet.paper-scene > .held-back:is(:hover, :focus-visible) { color:#ffd98a; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .held-sheet[open]:not(.paper-scene) { animation:held-up .28s cubic-bezier(.2,.7,.3,1); }
+  .held-sheet[open]::backdrop { animation:held-dims .28s ease-out; }
+  .held-thing > summary { transition:translate .15s ease-out; }
+  .held-thing > summary:hover { translate:0 -2px; }
+}
+@keyframes held-up { from { opacity:0; translate:0 26px; rotate:-3deg; scale:.94; } }
+@keyframes held-dims { from { opacity:0; } }

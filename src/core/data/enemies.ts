@@ -104,7 +104,14 @@ export const ENEMIES: Readonly<Record<EnemyTypeId, EnemyDef>> = {
 export const BOSS = {
   mower: { chargeSpeed: 5.2, jamSeconds: 2.6, relocateSpeed: 2.4 },
   mail: { deliveryNight: 5, knocksPerDoor: 2, knockInterval: 0.55, signatureSeconds: 6 },
+  // `whistleEvery` is the eleven the baker says he counted to; his detector stops at ten (SCAN_SECONDS, core/dead-channel.ts).
+  // Both numbers are written out in recorded and printed lines: move them together or not at all.
   chief: { auraRadius: 3.6, auraDamageTaken: 0.72, selfDamageTaken: 0.6, whistleEvery: 11, watchLead: 0.85, whistleSeconds: 3.5, whistleSpeed: 1.35 },
-  mayor: { speechEvery: 16, reinforcements: { shambler: 2, runner: 1 } },
+  // `yieldsToSiren` is the one switch of an effect that is built and left off: on her night, the siren's call would
+  // set her countdown back to a full `speechEvery` (core/night.ts hushMayor), because she has always let the siren
+  // pass. Measured over 96 seeds (`pnpm balance --siren` weighs it): 0.1 to 0.3 speech fewer, but she walks instead
+  // of speaking and reaches the house sooner, so the house ends 1 to 7 points lower on average and as low as 1 at
+  // worst. More than a small margin, and against the player: only the night's page says she lowered her megaphone.
+  mayor: { speechEvery: 16, reinforcements: { shambler: 2, runner: 1 }, yieldsToSiren: false as boolean },
   mechanic: { blowInterval: 3, chainSeconds: 0.72 },
 } as const;

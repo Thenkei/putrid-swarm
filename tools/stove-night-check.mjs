@@ -67,10 +67,10 @@ try {
     const tag = phone ? 'mobile' : 'bureau';
     // Nothing prepared: the page is named for what is happening, and there is no way out with a lance.
     const plain = await night({}, phone);
-    assert.equal(await plain.panel.locator('h2').innerText(), 'On pousse à la porte');
+    assert.equal(await plain.panel.locator('h2').textContent(), 'On pousse à la porte');
     assert.equal(await plain.panel.getByRole('button', { name: /lance/ }).count(), 0);
     await plain.panel.getByRole('button', { name: 'Regarder la gazinière' }).press('Enter');
-    assert.match(await plain.panel.locator('p').first().innerText(), /La vieille reste à sa place/);
+    assert.match(await plain.panel.locator('.lived-note').innerText(), /La vieille reste à sa place/);
     if (output) await plain.page.screenshot({ path: join(output, 'nuit-2-sans-' + tag + '.png') });
     await plain.page.close();
 
@@ -80,27 +80,27 @@ try {
       await left.panel.locator('.room-painting img').evaluate(image => image.decode());
       assert.match(await left.panel.locator('.room-painting img').getAttribute('src'), picture, name);
       await left.panel.getByRole('button', { name: 'Regarder la gazinière' }).press('Enter');
-      assert.match(await left.panel.locator('p').first().innerText(), says, name);
+      assert.match(await left.panel.locator('.lived-note').innerText(), says, name);
       await left.panel.getByText('Vue d’ensemble').click();
       if (output) await left.page.screenshot({ path: join(output, 'nuit-2-en-plan-' + name + '-' + tag + '.png') });
       await left.page.close();
     }
     // Prepared by day: the kitchen has lost its stove, and the page keeps its title until he is out on the porch.
     const { page, panel } = await night(READY, phone);
-    assert.equal(await panel.locator('h2').innerText(), 'On pousse à la porte');
+    assert.equal(await panel.locator('h2').textContent(), 'On pousse à la porte');
     await panel.locator('.room-painting img').evaluate(image => image.decode());
     assert.match(await panel.locator('.room-painting img').getAttribute('src'), /night-empty/);
     if (output) await page.screenshot({ path: join(output, 'nuit-2-porte-' + tag + '.png') });
     await panel.getByRole('button', { name: 'Regarder la place de la gazinière' }).press('Enter');
-    assert.match(await panel.locator('p').first().innerText(), /Un rectangle clair au mur.*huit flambées, pas neuf/);
+    assert.match(await panel.locator('.lived-note').innerText(), /Un rectangle clair au mur.*huit flambées, pas neuf/);
     await panel.getByText('Vue d’ensemble').click();
     // A paused word first: what he holds, and that the door shuts by itself.
     await panel.getByRole('button', { name: 'Sortir sur le perron avec la lance 🔥' }).click();
-    assert.equal(await panel.locator('h2').innerText(), 'Sur le perron');
+    assert.equal(await panel.locator('h2').textContent(), 'Sur le perron');
     assert.equal(await flag(page, 'stoveCarried'), 0);
     await panel.getByRole('button', { name: 'Ouvrir le gaz 🔥' }).click();
-    assert.equal(await panel.locator('h2').innerText(), 'Ce soir, on mange froid');
-    await page.waitForFunction(() => /Bouteille : 8\/8/.test(document.querySelector('.epic-night p')?.textContent ?? ''));
+    assert.equal(await panel.locator('h2').textContent(), 'Ce soir, on mange froid');
+    await page.waitForFunction(() => /Bouteille : 8\/8/.test(document.querySelector('.epic-night .lived-note')?.textContent ?? ''));
     assert.equal(await flag(page, 'stoveCarried'), 1);
     // The stove spits by itself as the gas opens: the doorstep is cleared, the bottle is not counted down, the flame has been used.
     assert.equal(await flag(page, 'stoveFired'), 1);
@@ -109,11 +109,11 @@ try {
     assert.match(await panel.locator('.stove-behind').innerText(), /elle crache toute seule/);
     const yard = panel.locator('canvas.porch-yard');
     // No burst leaves the lance while the spit is still in the air: press until one does.
-    for (let presses = 0; presses < 20 && !/Bouteille : 7\/8/.test(await panel.locator('p').first().innerText()); presses++) {
+    for (let presses = 0; presses < 20 && !/Bouteille : 7\/8/.test(await panel.locator('.lived-note').innerText()); presses++) {
       await yard.press('Space');
       await page.waitForTimeout(200);
     }
-    assert.match(await panel.locator('p').first().innerText(), /Bouteille : 7\/8/);
+    assert.match(await panel.locator('.lived-note').innerText(), /Bouteille : 7\/8/);
     if (output) await page.screenshot({ path: join(output, 'nuit-2-perron-' + tag + '.png') });
     // The bottle runs dry: the night holds for a word, then the key has to be caught with the night running again.
     // A burst cannot be thrown while the one before is still in the air: press until the page of the empty bottle comes.
@@ -125,9 +125,9 @@ try {
       await page.waitForTimeout(200);
     }
     await panel.getByRole('button', { name: 'La clé, vite' }).waitFor();
-    assert.equal(await panel.locator('h2').innerText(), 'La bouteille est vide');
+    assert.equal(await panel.locator('h2').textContent(), 'La bouteille est vide');
     await panel.getByRole('button', { name: 'La clé, vite' }).click();
-    assert.equal(await panel.locator('h2').innerText(), 'La porte a claqué');
+    assert.equal(await panel.locator('h2').textContent(), 'La porte a claqué');
     if (output) await page.screenshot({ path: join(output, 'nuit-2-cle-' + tag + '.png') });
     // The key is in his hand, which shakes round the keyhole: the brass lights up while it is in front of it.
     await panel.getByRole('button', { name: 'Enfoncer la clé (Espace)' }).waitFor();
@@ -142,7 +142,7 @@ try {
       const { page, panel } = await night(READY, phone);
       await panel.getByRole('button', { name: 'Sortir sur le perron avec la lance 🔥' }).click();
       await panel.getByRole('button', { name: 'Ouvrir le gaz 🔥' }).click();
-      await page.waitForFunction(() => /Bouteille : 8\/8/.test(document.querySelector('.epic-night p')?.textContent ?? ''));
+      await page.waitForFunction(() => /Bouteille : 8\/8/.test(document.querySelector('.epic-night .lived-note')?.textContent ?? ''));
       await page.waitForTimeout(1400);
       await page.evaluate(async () => {
         const { ENTRIES } = await import('/src/core/map.ts');
@@ -154,7 +154,7 @@ try {
       if (output && quick) await page.screenshot({ path: join(output, 'nuit-2-fuite-' + tag + '.png') });
       // No page in between: the key scene is there within the second, with no window to climb through.
       await panel.locator('.stove-grip').waitFor({ timeout: 1500 });
-      assert.equal(await panel.locator('h2').innerText(), 'La porte a claqué');
+      assert.equal(await panel.locator('h2').textContent(), 'La porte a claqué');
       assert.equal(await panel.getByRole('button', { name: /Passer par la fenêtre/ }).count(), 0);
       assert.match(await panel.locator('.stove-behind').innerText(), /Il est sur toi\./);
       if (output && quick) await page.screenshot({ path: join(output, 'nuit-2-cle-pressee-' + tag + '.png') });

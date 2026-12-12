@@ -1,0 +1,43 @@
+/*
+ * What a film's prompts ask for (scenes/prompt-pointer.ts: the orchard, the shed, the radio) is told at its foot,
+ * in the dark under the picture, as the gestures of the house are told at the foot of their scene. On the picture
+ * a prompt is only its key, where the thing is; an answer to give has nothing there at all.
+ * A phone held upright already has its prompts under the film, as buttons with their words: nothing changes there.
+ */
+.qte-told { display:none; }
+@media not ((pointer: coarse) and (orientation: portrait)) {
+  .qte-told { position:absolute; left:0; right:0; bottom:0; height:54px; display:flex; align-items:center; justify-content:center; gap:0 44px; padding:0 18px;
+    pointer-events:none; transition:opacity .2s; }
+  .qte-tell { display:inline-flex; align-items:center; gap:9px; color:#f3e8ca; font:600 20px/1.2 var(--hud-font); letter-spacing:.04em; white-space:nowrap; }
+  .qte-tell b { font-weight:600; }
+  .qte-tell.pressable { pointer-events:auto; cursor:pointer; }
+  .qte-tell.pressable:hover b, .qte-tell.is-focus b { color:#ffd98a; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px; }
+  .qte-tell kbd { display:inline-flex; align-items:center; justify-content:center; min-width:26px; height:26px; padding:1px 7px 0; border-radius:13px; background:#fbf3df; color:#17130d;
+    font:700 15px/1 var(--hud-font); letter-spacing:.04em; }
+  .qte-tell small { color:var(--amber); font-size:14px; letter-spacing:.16em; text-transform:uppercase; }
+  /* Three answers and what the hands can still do share the one line: it is set closer. */
+  .qte-told:has(.ask) { gap:0 26px; }
+  .qte-told:has(.ask) .qte-tell { gap:7px; font-size:17px; letter-spacing:.02em; }
+  .qte-told:has(.ask) .qte-tell small { font-size:12px; letter-spacing:.1em; }
+  /* Four things or more to do at once (the shed, crouched beside him): set closer, and on two short rows if one will not hold them. */
+  .qte-told { flex-wrap:wrap; align-content:center; }
+  .qte-told:has(.qte-tell:nth-child(4)) { gap:3px 26px; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell { gap:7px; font-size:16px; letter-spacing:.02em; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell kbd { min-width:21px; height:21px; padding:1px 6px 0; font-size:13px; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell small { font-size:11px; letter-spacing:.1em; }
+  /* A word the film says across its picture (.orchard-note) is said at its foot instead, alone there. */
+  .orchard-run .orchard-note, .radio .orchard-note { top:auto; bottom:0; height:54px; font-size:26px; line-height:54px; text-shadow:none; }
+  .orchard-note.on ~ .qte-told { opacity:0; }
+
+  /* On the picture: the key alone. Its words stay in the prompt for whoever does not see them. */
+  .orchard-run :is(.qte, .qte-tune) .what { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .orchard-run .qte.ask { opacity:0; pointer-events:none; }
+  .radio .radio-answers { display:none; }
+  /* What is measured or warned of while the film runs is shown in the dark above the picture, not across it. */
+  .orchard-run .orchard-meter { left:22px; top:9px; border:0; background:none; }
+  .orchard-run .shed-gauge { top:6px; flex-direction:row; gap:22px; padding:4px 14px 3px; border:0; background:none; }
+  .orchard-run .shed-window { left:22px; top:14px; right:auto; width:auto; text-align:left; font-size:22px; text-shadow:none; }
+  /* How long they wait, and that the signal is too weak to be heard, are said in the dark above the picture. */
+  .radio .radio-wait { left:22px; top:19px; }
+  .radio .radio-weak, .radio .radio-weak.low { left:50%; top:18px; transform:translateX(-50%); }
+}

@@ -61,6 +61,70 @@ export const fr = {
     last: 'Dernière',
     empty: 'Vide',
   },
+  /**
+   * The shells' trail (core/shell-trail.ts): one box of 12-gauge, three places. The narration says « tu », the papers
+   * are in their writers' hands, and the `note` lines are Hugo's notebook. The sales book's third line is the start
+   * count: a box of twenty-five and three bought singly (`SHELLS.start`).
+   */
+  shellTrail: {
+    hull: {
+      title: 'Douilles dans le couloir',
+      /** What lies there: {n} fired last night, one alone, or « some » when they are left from an earlier night. */
+      many: '{n} douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12.',
+      one: 'Une douille rouge par terre, au pied de l’escalier. Sur le culot de laiton, un chiffre frappé : 12.',
+      some: 'Des douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12.',
+      box: 'Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main : “Quinc.”, et un prix.',
+      pocket: 'Empocher une douille',
+      pocketed: 'Elle est dans ta poche. Elle sent encore la poudre.',
+      note: 'Des douilles plein le couloir. Du 12 : c’est frappé sur le laiton. La boîte venait de la quincaillerie, il reste le prix dessus. J’en garde une dans la poche.',
+    },
+    /** Under a place's name on the village map, while its lead is held and its box is still there. */
+    lead: { hardware: 'Du 12 ?', garage: 'La boîte de Gérard', police: 'L’autre moitié' },
+    book: {
+      name: 'Cahier de caisse',
+      free: 'Lecture libre',
+      lines: [
+        'Le Chef. Détecteur de mouvement, à réparer. Acompte : néant.',
+        'Gérard. 1 boîte cal. 12. “Sur ma note.”',
+        'Hugo, ch. du lavoir. 1 boîte cal. 12, plus 3 à l’unité. Payé.',
+      ],
+      /** In pencil, in another hand: Hugo's own, on a later visit than the one he took the box on. */
+      hugo: 'Hugo. 1 boîte cal. 12, celle de sous la caisse. Entamée. À voir.',
+      note: 'La caisse du quincaillier est bloquée, il notait tout à la main. Gérard lui doit une boîte de 12. Moi, j’avais payé : une boîte, et trois à l’unité.',
+      noted: 'J’ai marqué la boîte sur son cahier. Si jamais il rouvre.',
+    },
+    /** The till's drawer open for the second time: two boxes, and it will not stay open for both. */
+    gauge: {
+      title: 'Deux boîtes au fond du tiroir',
+      text: 'Le tiroir ne restera pas ouvert pour les deux. À gauche, des rouges, comme les tiennes : sur le carton, “Calibre 16”. À droite, des vertes : “Calibre 12”.',
+      /** One more sentence with a hull from the corridor in his pocket. */
+      pocket: 'Dans ta poche, la douille du couloir : 12.',
+      red: 'Prendre les rouges',
+      green: 'Prendre les vertes',
+      wrong: 'Du 16. Tu en sors une : plus fine d’un rien. La couleur, c’est le fabricant ; le chiffre, c’est le fusil. Dans ton canon, elle glisserait sans s’arrêter. Un quart d’heure à recogner sur le comptoir pour ravoir le tiroir.',
+      wrongNote: 'Du 16 dans le tiroir du quincaillier, rouges comme les miennes. J’ai failli.',
+      right: 'Du 12. Vertes, mais du 12. Il en reste {n} dans la boîte. Les rouges restent au fond du tiroir. Avant de partir, tu inscris la boîte sur le cahier de caisse, sous la ligne de Gérard.',
+      take: 'Emporter la boîte',
+    },
+    garage: {
+      /** In place of the pencil stroke, for the locker searched while he is at his bench. */
+      count: 'Gérard recompte les cartouches du bout du crayon, puis tire son trait.',
+      slip: 'Cartouches cal. 12',
+      note: 'Gérard m’a compté ses cartouches. Celles qu’il doit encore au quincaillier.',
+    },
+    register: {
+      seized: 'Ouverture de la chasse. Dépanneuse, place de l’église, portière ouverte. Une demi-boîte de cartouches cal. 12 sur le siège. Saisie. Au casier.',
+      note: 'Main courante : une demi-boîte de 12 saisie dans la dépanneuse, portière ouverte. L’autre moitié de la boîte de Gérard est au casier du poste.',
+      missing: 'Casier : {n} {n:cartouche|cartouches} cal. 12 en moins. Propriétaire à aviser.',
+      report: 'Cartouches cal. 12 : {n}, non représentées.',
+    },
+    /** After the empty gun's sentence on the end screen: the box whose lead he held and never went for. */
+    end: {
+      hardware: 'Sous la caisse de la quincaillerie, il restait une boîte.',
+      garage: 'Dans l’armoire de Gérard, la boîte entamée n’a pas bougé.',
+      police: 'Au poste, l’autre moitié est toujours au casier.',
+    },
+  },
   sector: { portail: 'Portail', grange: 'Grange', arriere: 'Arrière', verger: 'Verger' },
   device: {
     fence: { name: 'Palissade', desc: 'Bloque les marcheurs et dessine leur chemin. Les béliers passent à travers, les sauteurs par-dessus.' },
@@ -161,6 +225,8 @@ export const fr = {
       name: 'La Maire',
       first: '« Prenez donc un panneau, ça fait d’excellentes planches. Et votez pour la stabilité ! »',
       firstNote: 'Vous repartez avec deux panneaux électoraux.',
+      /** After her note of the day, at the first visit the day after the siren's call (core/siren.ts mayorHeardCall). Said once. */
+      sirenHeard: 'Le pupitre est resté ouvert. “J’ai compté trois cycles, cette nuit, du côté du lavoir. Un rassemblement non déclaré en mairie. Vous avez eu du monde, au moins ?”',
       lastDayNote: 'Deux panneaux, et une procuration déjà signée : la sienne. Mandataire : vous. “Au cas où je serais empêchée.” Trop de fond de teint, un bras glissé dans l’écharpe tricolore. “Une fatigue de campagne.”',
       later: '« Je compte sur votre voix. »',
       gone: 'Le pupitre a quitté la salle des fêtes. Les tracts, non.',
@@ -190,9 +256,12 @@ export const fr = {
   },
   crossing: {
     title: 'La Traversée',
-    herd: 'Le premier cerf a traversé. D’autres silhouettes bougent derrière la haie.',
+    /** The sentence says which end of the day it is (core/crossing.ts herdHour): going home at dawn, coming out at dusk. */
+    herdDawn: 'Le jour se lève et ils rentrent au bois. Un cerf a traversé, une feuille de chêne piquée sur un andouiller. Derrière la haie, les derniers attendent leur tour.',
+    herdDusk: 'Le jour baisse et ils sortent du bois. Le premier cerf a traversé, une feuille de chêne piquée sur un andouiller. Derrière la haie, tous les autres.',
     wait: 'Attendre le passage du troupeau',
-    waitNote: 'Continuer vers {place} · +{duration} d’attente',
+    /** Waiting is watching: it is what earns the hoof line on the « Cette nuit » card. */
+    waitNote: 'Les regarder passer, puis continuer vers {place} · +{duration}',
     detour: 'Prendre le chemin de ferme',
     detourNote: 'Changer de destination et aller au garage',
     searches: 'Jusqu’à {n} {n:fouille|fouilles}',
@@ -249,6 +318,9 @@ export const fr = {
     tonightUnknown: 'Rien d’annoncé. Ce n’est pas rassurant.',
     tonightBoss: '{name} a passé la nuit dehors.',
     tonightFrom: 'Traces fraîches côté {sectors}.',
+    /** Under it, for whoever watched the herd go by (core/crossing.ts hoovesTonight): the doors tonight's jumpers come to, or none. */
+    tonightHooves: 'Parmi elles, des sabots : côté {sectors}.',
+    tonightNoHooves: 'Parmi elles, pas un sabot.',
     covered: '{n} piège(s) sur le passage',
     uncovered: 'aucun piège sur le passage',
     noDoorPaths: 'Aucun trajet prévu vers cette porte.',
@@ -322,6 +394,8 @@ export const fr = {
     loot: 'Butin possible',
     noMaterials: 'Aucun matériau',
     roundTrip: '{duration} de route aller-retour',
+    /** Under the drive time, only at the hours the herd cuts that road (core/crossing.ts shouldPlayCrossing). It does not say what to do. */
+    hooves: 'Traces fraîches sur la route : des sabots.',
     searchBudget: '{n} {n:fouille possible|fouilles possibles} sur ce trajet',
     noSearches: 'Aucune fouille possible',
     arrival: 'Arrivée directe',
@@ -393,36 +467,179 @@ export const fr = {
     readSlip: 'Lire le courrier',
     putAway: 'Ranger l’avis',
     slip: 'Avis de passage',
-    notice: 'La pluie a effacé le nom de l’expéditeur. Le vôtre est encore lisible. « Tournée B, arrêt 13 et dernier. Deuxième présentation demain. Remise en main propre au portail. »',
+    /** Printed by the box at the foot of the slip. */
+    signature: 'Signature',
+    sender: 'Expéditeur',
+    recipient: 'Destinataire',
+    // The narration says « tu » on this paper, like the lines under it (signDone, signTried).
+    notice: 'La pluie a effacé le nom de l’expéditeur. Le tien est encore lisible. « Tournée B, arrêt 13 et dernier. Deuxième présentation demain. Remise en main propre au portail. »',
+    /** Day 5, above the notice: the slip is still in the box, and its « demain » has become that evening. */
+    dried: 'L’avis a séché dans la boîte. Son “demain” est devenu ce soir.',
+    /** The slip has a back. The same button turns it either way. */
+    turn: 'Retourner l’avis',
+    /** The night's criterion, in the Post's words: what counts as a refusal, and that nobody has to sign. */
+    back: 'Au dos, en petits caractères, ce que la pluie a laissé. “Le présent avis n’est pas un reçu : il ne se signe pas. Seconde présentation : le préposé frappe deux fois et attend. Sans signature dans le délai, il coche la case prévue et dépose le pli. Tout geste contre le préposé vaut refus ; un pli refusé n’est pas représenté.”',
+    /** Hugo, written under the back the first time it is read. Not recorded. */
+    thought: '“Vaut refus.” Faudra le dire au rondin.',
+    /** The wrong turn: once a run, its daylight on the button. */
+    sign: 'Signer l’avis et le remettre dans la boîte · {duration}',
+    signDone: 'Tu signes, tu dates, tu remets l’avis dans la boîte. Du travail propre. C’était écrit au dos : il ne se signe pas. La signature qu’elle veut va sur sa feuille à elle, avec son stylo à elle.',
+    signTried: 'Ta signature est sur l’avis. Elle ne sert à rien. Elle est très lisible.',
     waiting: 'Portail · Deux coups. Elle tend son stylo.',
     delivered: 'Elle glisse le pli sous la porte, coche sa case et repart.',
     missed: 'Le pli tombe dans la boue. On ne voit plus l’adresse.',
     open: 'Ouvrir le recommandé',
     postmark: 'Le cachet de la poste date de la semaine avant les premiers cas.',
     complaint: 'Monsieur, dimanche à 7 h 12, vous avez de nouveau passé la tondeuse sous ma fenêtre. Je vous prie de considérer ce courrier comme ma troisième et dernière réclamation. Votre voisin.',
+    /** The same sheet on a later morning, for as long as the letter has not been opened. */
+    stillShut: 'Le recommandé, toujours fermé',
+    /** The morning after a refusal: her box is ticked either way. */
+    mudTitle: 'Au pied de la porte',
+    mud: 'Ce qui reste d’une enveloppe : toute la nuit leur est passée dessus. Le carton de l’accusé de réception a tenu. Dessus, une croix bien nette dans une case : “Refusé.”',
   },
+  /** The baker's round before the shed: sheets beside the dawn report (days 2 and 4), and her note, which waits in the mailbox all of day 4. */
+  bakery: {
+    latch: 'À la porte de la remise',
+    mailbox: 'Dans la boîte aux lettres',
+    bag: 'Un sac à pain en papier pend au loquet de la remise, un épi imprimé dessus. Le boulanger accrochait ta tradition là, en fin de tournée : au portail, le rouge-gorge se servait. Ce sac n’y était pas hier soir. Il est vide.',
+    note: 'Dans la boîte, un sac à pain plié en quatre, sans timbre. Au dos, d’une écriture ronde : “Monsieur, vous êtes le dernier arrêt de sa tournée. Il n’est pas rentré. S’il passe chez vous, dites-lui que j’ai fermé le fournil, que je garde le levain et que je l’attends. La boulangère.”',
+    bags: 'Trois sacs au loquet, un par nuit. Dans le dernier, un peu de farine au fond et l’empreinte d’un pouce. Tu les décroches tous les trois. Le loquet reste levé.',
+  },
+  /** What the herd leaves in the mud: a sheet beside the dawn report of day 2, and again the dawn after the jumpers first come (core/crossing.ts hoofSheets). */
+  herd: {
+    lane: 'Sur le chemin',
+    tracks: 'Des sabots dans la boue du chemin, par dizaines. Ceux qui descendent vers la route ont séché depuis hier soir. Ceux qui remontent vers le bois sont encore pleins d’eau. Pas un ne tourne vers le portail.',
+    turned: 'Cette nuit, les sabots ont quitté le chemin. Au pied de la clôture, pas une empreinte : ils ne se sont pas arrêtés pour la passer. De l’autre côté, des trous profonds comme le poing. Sur le clou du piquet, une feuille de chêne.',
+  },
+  /**
+   * The failing camera of day 2 (core/orchard.ts), then the tins by the wagon (core/rattle.ts): Hugo's reversing radar, the
+   * wire he strings across a hedge that day, what it says by night and what the dawn makes of it. Narration says « tu ».
+   */
   rattle: {
     forecast: 'Caméra instable · {sector}',
-    pick: 'Si l’image coupe, les grelots vous préviendront dès qu’un infecté franchira cette haie.',
-    arm: 'Attacher les grelots',
-    armed: 'Boîte à grelots · {sector}',
-    heard: 'Un bruit de ferraille près de la haie · {sector}.',
+    /** What happened before dawn, first in the fold: a fact reported, not a forecast. It carries no « tu » and no « vous », like the three lines under it. */
+    flicker: 'Deux fois avant l’aube, l’image de la quatre a décroché. Une seconde de neige, puis le verger, comme si de rien n’était.',
+    /** What Hugo sees on the desk that day: the sign of tonight's outage (core/orchard.ts failingCamera). No cause given. */
+    screen: 'Sur l’écran 4, l’image du verger saute, se fige, revient.',
+    /** Under it, without the Chief's detector: where a failing camera is taken in the village. Names the place, never the object. */
+    shop: 'Un câble, une caméra qui saute : au village, ça se dépose à la quincaillerie, au comptoir.',
+    /** Under it, with the detector already taken: what it is for, said the evening before. */
+    held: 'Sur le bureau, le détecteur du Chef. Si la quatre coupe, il lui reste ses dix secondes.',
+    /** The panel's title, the page's, and the name the yard gives the object. */
+    title: 'Les boîtes',
+    /** Pointing at the tins by the wagon: any day, then once the week has used them on a hedge. */
+    stake: 'Deux boîtes de conserve sur un piquet, au bord du gravier. Ton radar de recul : quand elles sonnent, c’est que le pare-chocs y est.',
+    back: 'Les deux boîtes, revenues sur leur piquet. La quatre a retrouvé son image ; elles, leur métier.',
+    /** The panel of the Tonight card, once he has the idea: what the thing does and the two questions, never the answer. */
+    panel: 'Les boîtes sont dans ta main, le piquet sous le bras. Un fil en travers d’une haie : qui passe les fait sonner, et ça s’entend du bureau. Reste à savoir à quelle haie, et à quelle hauteur.',
+    /** What he reads at each hedge, starting with its camera's number, as he calls them. Three have a good reason; one is the hedge the eyes will lose. */
+    hedge: {
+      portail: 'La une. Le portail. C’est par là qu’il en vient le plus. C’est aussi là que tu regardes le plus.',
+      grange: 'La deux. La grange. Ceux qui courent sont passés par là, la nuit dernière.',
+      arriere: 'La trois. L’arrière. La porte de derrière, celle que tu as dans le dos.',
+      verger: 'La quatre. Le verger. Sous la haie, une coulée : l’herbe couchée sur la largeur d’une main. Au pied du pommier, des pommes entamées, à petites dents.',
+    },
+    height: {
+      low: { label: 'À la cheville', read: 'À la cheville. Ils traînent les pieds : pas un ne passera par-dessus.' },
+      knee: { label: 'Au genou', read: 'Au genou. Plus dur à tendre, et un nœud de plus.' },
+    },
+    rig: 'Tendre le fil · {sector} · {time}',
+    rigged: 'Deux piquets, un fil, les boîtes au milieu. Tu tires dessus : ça s’entend. Reste à savoir si ça s’entend du bureau.',
+    armed: 'Le fil aux boîtes · {sector}',
+    unrig: 'Décrocher le fil',
+    unrigged: 'Tu reprends tout, le quart d’heure avec : il fait encore jour.',
+    /** A crossing, at the foot of the monitor: three wordings, since it comes back up to twelve times a night. */
+    heard: ['Un bruit de ferraille près de la haie · {sector}.', 'Les boîtes, côté {sector}.', 'Ça sonne encore, côté {sector}.'],
+    /** In their place while that hedge's camera is dark: the wire counts what the thumbnail cannot. */
+    blind: '{sector}, sans image · passés à la haie : {n}',
+    /** Kept for the breath after the camera went, when the wire is at another hedge. */
+    elsewhere: 'La quatre est morte. Les boîtes sont côté {sector}.',
+    torn: 'Celui-là courait. Le fil est parti avec lui : les boîtes ne diront plus rien.',
+    /** The sheet beside the dawn report of day 3, one version per outcome (core/rattle.ts rattleDawn). */
+    dawn: {
+      title: 'À la haie',
+      count: 'Le fil pend entre ses deux piquets. Les boîtes ont sonné {n} fois. La quatre n’en a montré que {seen}.',
+      torn: 'Un piquet couché, le fil dans la haie. Les boîtes ont sonné {n} fois avant que quelque chose de pressé les emporte.',
+      elsewhere: 'Le fil était côté {sector}. Il a sonné {n} fois, pour des gens que tu regardais. Le verger, tu l’as deviné.',
+      silent: 'Le fil était côté {sector}. Le premier qui est passé courait : il n’a pas sonné une fois. Le verger, tu l’as deviné.',
+      low: 'Le fil est dans l’herbe, à la cheville, là où tu l’avais mis. Il a sonné une fois, à la tombée de la nuit, pour personne.',
+      unstrung: 'Les boîtes sont restées sur leur piquet. Cette nuit, le verger, tu l’as deviné.',
+    },
   },
+  /**
+   * The town hall siren (core/siren.ts): the Wednesday test at noon on day 4, the box and the notice under its lid,
+   * the box on the desk at home, the call on its night and what it leaves. Narration says « tu ».
+   */
   siren: {
     title: 'L’essai du mercredi',
-    found: 'Boîtier de sirène récupéré. Choisissez le passage au refuge.',
-    pick: 'Visualisez un trajet avant de dépenser une batterie.',
-    moved: 'Vague {wave} · {n} infectés déviés de {from} vers {to}.',
-    armed: 'Essai programmé',
-    arm: 'Programmer · 1 batterie',
     empty: 'Il faut 1 batterie',
     inspect: 'Voir le trajet dévié',
-    firing: 'Essai de sirène · mouvement côté {sector}',
+    /** The Tonight card, the day the battery is in. */
+    tonight: 'Sirène · appel côté {sector}',
+    /** The banner once the night's page is turned, or in its place when there is none. */
+    firing: 'Sirène · ils font le tour par {sector}',
+    /** Under the town hall's pin, from noon on day 4 until the box is taken. It names neither the lectern nor the box. */
+    lead: 'La sirène de midi',
+    /** The find card at the town hall, once the lot's circuit is mended. It does not say what to do with it. */
+    card: {
+      name: 'La sirène de la commune',
+      box: 'Sous la tablette du pupitre, un boîtier de tôle grise : une poignée, un pavillon vissé sur le flanc. La sirène de la commune tient dans un cartable. Le calendrier des essais est collé sous le couvercle, tapé à la machine.',
+      notice: 'ESSAI. Premier mercredi du mois, midi. Automatique, sur la pile de l’horloge. Un cycle : une minute quarante et une. Ne pas se déranger. APPEL. Sélecteur sur APPEL, bouton rouge. Trois cycles. Rassemblement immédiat au pied de la sirène. Une batterie par appel.',
+      hand: 'En marge, de la main de la Maire : “Le sélecteur reste sur ESSAI. On n’y touche pas.”',
+      take: 'Emporter le boîtier',
+    },
+    /** The box open on the desk at home: four points, three gestures, and two things that only look right. */
+    box: {
+      open: 'Ouvrir le boîtier',
+      hint: { desk: 'Le boîtier est sur le bureau', works: 'Le boîtier est en chantier', armed: 'Appel prêt · {sector}' },
+      opening: 'Le boîtier est ouvert sur le bureau, le calendrier sous le couvercle. Dedans : un sélecteur, un bouton rouge au bout de dix mètres de fil, un logement vide.',
+      lid: 'Relire le couvercle',
+      switchLook: 'Regarder le sélecteur',
+      switch: 'Deux positions : ESSAI, APPEL. Il est sur ESSAI depuis si longtemps que la peinture a séché par-dessus.',
+      setCall: 'Forcer le sélecteur sur APPEL',
+      callSet: 'Un coup de pince. La peinture craque, le sélecteur passe sur APPEL. Tu n’appuies pas sur le bouton rouge. Pas ici.',
+      test: 'Faire un essai, pour voir',
+      tested: 'Un cycle. Une minute quarante et une, le pavillon contre le genou. Tu vas à la fenêtre : sur le chemin, rien. C’est écrit sous le couvercle. Ne pas se déranger. Ils l’ont entendu tous les premiers mercredis de leur vie.',
+      testWas: 'L’essai marche très bien. C’est tout le problème.',
+      mountLook: 'Chercher où l’accrocher',
+      mount: 'Une patte de fixation, deux trous. Il lui faut de la hauteur : le poteau du portail, le poteau du verger. Ou ta façade, sous la gouttière : c’est là qu’une mairie la visserait.',
+      hang: { portail: 'L’accrocher au poteau du portail', verger: 'L’accrocher au poteau du verger' },
+      hung: {
+        portail: 'Elle pend au poteau du portail, le pavillon vers le chemin. Le fil du bouton rouge passe par la fenêtre et finit au coin du bureau.',
+        verger: 'Elle pend au poteau du verger, le pavillon vers le sentier. Le fil du bouton rouge passe par la fenêtre et finit au coin du bureau.',
+      },
+      /** Keyed by the post it goes to. */
+      move: { portail: 'La décrocher et la porter au poteau du portail', verger: 'La décrocher et la porter au poteau du verger' },
+      /** Under each post's button: tonight's forecast, said from that post. */
+      forecast: '{n} passent côté {from}, vague {wave}. Appelés d’ici, ils feraient le tour côté {to}.',
+      gutter: 'La visser sous la gouttière',
+      guttered: 'L’échelle, deux chevilles, le fil par la fenêtre. Sous la gouttière, elle a l’air d’être à sa place. Tu relis le couvercle. “Rassemblement immédiat au pied de la sirène.” Le pied de la sirène, ici, c’est ton paillasson. Tu redescends tout.',
+      gutterWas: 'Deux trous dans le crépi, sous la gouttière. Ils resteront.',
+      bayLook: 'Regarder le logement',
+      bay: 'Deux cosses, un logement vide. “Une batterie par appel.”',
+      /** After `bay`, for as long as the two other gestures are not both made. */
+      bayNotYet: 'Pas avant qu’elle soit réglée, et à sa place.',
+      arm: 'Brancher une batterie',
+      price: '1 batterie',
+      armed: 'La batterie est dans son logement. Le bouton rouge est au coin du bureau. Ce soir, ce ne sera pas l’essai.',
+      tally: '{work} de travail, et {lost} de plus à faire ce que le couvercle disait de ne pas faire.',
+    },
+    /** The dawn after: trampled where they gathered, or, once, left on its post without a battery. */
+    morning: {
+      foot: 'Au pied du poteau',
+      trampled: 'Au pied du poteau, l’herbe est tassée en rond. Le boîtier est par terre, le pavillon à plat : quelqu’un s’est appuyé dessus. Ils sont venus au rassemblement, et ils ont attendu qu’on leur dise pourquoi.',
+      pole: 'Au poteau',
+      idle: 'Le boîtier a passé la nuit au poteau, sans batterie. Il n’a appelé personne. Il reste à le brancher.',
+    },
+    /** Among the yard's things for the rest of the week, once it has called. */
+    yard: {
+      label: 'Sirène dans l’herbe · {sector}',
+      text: 'Le pavillon est à plat, la poignée tordue. Elle a appelé une fois.',
+    },
   },
   night: {
     detector: {
       title: 'Canal mort',
-      found: 'Détecteur récupéré. Servez-vous-en si une caméra tombe en panne.',
       start: 'Scanner · 1 batterie · G',
       empty: 'Il faut 1 batterie',
       done: 'Charge épuisée',
@@ -481,10 +698,12 @@ export const fr = {
     noSignal: 'SIGNAL PERDU',
     blind: 'À l’aveugle',
     cameraLost: 'CAM {i} · {name} — plus de signal',
-    /** Night 4, once: the only sign of what the morning finds in the shed. */
-    shedDoor: '{sector} · La porte de la remise claque.',
+    /** Night 4, once: the only sign of what the morning finds in the shed. The latch is the one Hugo may have left up that morning. */
+    shedDoor: '{sector} · La porte de la remise claque. Le loquet retombe.',
     /** On the key of an automatic trap held back at the door where she waits for a signature. */
     awaitsOrder: 'Attend un ordre',
+    /** On the key of a trap that hurts and whose blow would land on her while she waits: what it would do, not what to do. */
+    touchesCarrier: 'Touche la Factrice',
     denied: { away: 'Poste inoccupé', busy: 'Déjà actif', rearming: 'Pas encore réarmé', broken: 'Cassé', no_energy: 'Batterie à plat', automatic: 'Automatique', passive: '', unknown: '', over: '' },
     /** The desk with one hand left. */
     hand: {
@@ -545,6 +764,28 @@ export const fr = {
       sortie: '« Sortir tirer » ou C, puis choisis ta cible sur la caméra. Tu quittes le poste quelques secondes : pendant ce temps, tu ne peux déclencher aucun piège.',
       hits: 'Un carreau abat un infecté. Un voisin en prend deux.',
     },
+    /** The orchard camera goes dark with the Chief's detector on the desk (core/beats.ts DETECTOR_BEAT). Narration, never said. */
+    detector: {
+      dead: 'La quatre ne donne plus que de la neige. Tu poses le détecteur du Chef contre l’écran mort. Il ne montre rien : il dit si ça bouge près de la porte du verger, et à combien de cases.',
+      rule: 'Dix secondes, une batterie, une seule fois dans la nuit. À toi de choisir quand. “Scanner”, ou G.',
+    },
+    /** The tins on their wire, the first time they ring (core/beats.ts RATTLE_BEAT), and the wire strung too low at the orchard (RATTLE_LOW_BEAT). Narration, never said. */
+    rattle: {
+      title: 'Les boîtes',
+      ring: '{sector}. Les deux boîtes se cognent : quelqu’un vient de passer la haie. Tant que le fil tient, chaque passage sonne, et tu l’entends du bureau, quelle que soit la caméra. Il compte ceux qui entrent. Il ne dit pas où ils vont.',
+      limit: 'Ce qui court ne s’arrêtera pas pour un fil.',
+      nobody: 'Verger. Les boîtes se cognent. La quatre montre la haie, l’herbe, le fil par terre. Personne.',
+      low: 'À la cheville, il a suffi de peu. Il ne sonnera plus cette nuit.',
+    },
+    /** The siren's call, at the start of the wave it turns (core/beats.ts SIREN_BEAT). Narration, never said; the title is `siren.title`. */
+    siren: {
+      press: 'Ils passent au large, le long de la haie. Tu appuies sur le bouton rouge.',
+      turn: 'Premier cycle : pas un ne bronche. C’est l’essai, ils connaissent. Deuxième cycle. Troisième. Les têtes se lèvent une à une, et ils font le tour : rassemblement au pied de la sirène.',
+      rule: 'Seuls ceux qui marchent ont tourné : les bêtes n’ont jamais su ce qu’était un mercredi. Une batterie, un appel. Il n’y en aura pas d’autre.',
+      /** Night 7, the Mayor in the yard as it sounds. Her own rule, never an order received. */
+      mayor: 'Au premier cycle, la Maire a baissé son mégaphone. Elle a toujours laissé passer la sirène. Elle reprendra après.',
+      again: 'Trois cycles. Ils font le tour, vers le pied de la sirène.',
+    },
     /** The man at the wicket on the night of the gardens (core/beats.ts GARDEN_BEAT), then how he is guided. Narration, never said. */
     garden: {
       friend: 'C’est ton ami d’en face, le cuisinier du snack. Il n’est pas rentré avant la nuit.',
@@ -571,6 +812,8 @@ export const fr = {
         see: 'Arrêt 12 : deux coups, personne. Elle coche. Arrêt 13, le dernier : c’est ici.',
         account: 'Un recommandé à votre nom. En main propre, contre signature.',
         if: '“Pas au guichet. Au portail.” Elle y est. La manche de l’uniforme est déchirée au coude.',
+        /** Under her account, for whoever turned the delivery slip over by day (core/beats.ts ARRIVAL_MORE). */
+        back: 'Au dos de l’avis : “Le préposé frappe deux fois et attend. Tout geste contre le préposé vaut refus.”',
       },
       chief: {
         see: 'Il arrive par le milieu du chemin, un bras levé. Derrière lui, ils se sont mis en file.',
@@ -1064,6 +1307,8 @@ export const fr = {
       approach: 'S’accroupir près de lui',
       silence: 'S’asseoir, se taire',
       silenceNamed: 'Parler de la boulangère',
+      /** In place of `silence` from the first second, for whoever read her note (core/shed.ts, `briefed`). */
+      errand: 'Lui faire la commission',
       leave: 'Ressortir, le laisser là',
       clip: 'Pincer la chaîne',
       go: 'Vers {place}',
@@ -1093,6 +1338,7 @@ export const fr = {
     window: 'Il est là. Vite.',
     step: {
       sat: 'Assis en silence',
+      told: 'La commission',
       watered: 'Fait boire',
       floured: 'De la farine',
       wired: 'Les câbles',
@@ -1316,6 +1562,12 @@ export const fr = {
     vo_moped_alibi: 'Bon. Pour Gérard, on dit qu’on l’a pas trouvée.',
     vo_epic_pack: 'Attends. Y a un petit sous la grille.',
     vo_moon_threshold: 'Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. Et moi… est-ce que j’ai envie de mourir ce soir ?',
+    vo_lamp_print: 'Mon cendrier. Pris de chez lui. Bon à savoir.',
+    // The rented film of night 4: the sleeve read at the post office, then the tape stuck in the recorder or rewound. Each said once a run.
+    vo_tape_sleeve: 'Non rendue, non rendue… Elle est pas perdue. Elle est chez moi.',
+    vo_tape_tonight: 'Ce soir, avant qu’ils rappliquent, je me la passe enfin.',
+    vo_tape_jam: 'Bon. Mamie attendra.',
+    vo_tape_rewound: 'Rembobinée. Qu’ils viennent me la réclamer, maintenant.',
     vo_epic_neighbor: 'Ça y est. Il a rallumé sa cuisine.',
     vo_epic_neighbor_relay: 'Je te reçois. De ma fenêtre, je vois ta porte arrière. Je veille.',
     // The relay of the last night: Hugo at the instrument, from the moment it opens to whoever answers.
@@ -1439,6 +1691,9 @@ export const fr = {
     vo_shells_last_1: 'C’était la dernière.',
     vo_shells_last_2: 'Plus rien dans le fusil.',
     vo_shells_last_3: 'Vide. Plus personne ne rentre, alors.',
+    // The shells' trail: pocketing a hull from the corridor, then reading Gérard's line in the hardware shop's sales book. Each said once a run.
+    vo_shells_hull: 'Du douze. Par ici, on en vend à côté des clous.',
+    vo_shells_credit: 'Gérard, à crédit. Lui.',
     // The last few of a wave turn back: Hugo works the rule out as it happens.
     vo_ebb_1: 'Ah. Ils repartent.',
     vo_ebb_2: 'Ils repartent encore. Dès qu’ils sont trop peu.',
@@ -1465,6 +1720,16 @@ export const fr = {
     vo_lost: 'C’est fini. La maison est à eux.',
     vo_won: 'Sept nuits. Plus personne ne frappe à la porte.',
     vo_cam_lost: 'La quatre. Plus d’image. C’est pas le moment.',
+    // The herd: on the road when the choices appear, while no jumper has come yet; then at the desk, in the breath after they first do.
+    vo_herd_road: 'Des cerfs sur la route. Jusque-là, rien d’anormal.',
+    vo_herd_yard: 'La feuille de chêne. Ceux de la route. Rien d’anormal, j’avais dit.',
+    vo_detector_promise: 'C’est au Chef. Je le lui rapporte dès que ça se calme.',
+    /** A hand on the tins by the wagon on the day the orchard screen jumps: the fourth « Ça me donne une idée ». Once a run. */
+    vo_rattle_idea: 'Mon radar de recul. Ça sonne quand je vois pas derrière. Et la quatre qui voit plus grand-chose… Ça me donne une idée.',
+    // The town hall siren: the Wednesday test at noon on day 4, the notice under the lid, the call on its night. Each said once a run.
+    vo_siren_noon: 'Midi. Mercredi. L’essai. Y a plus personne pour l’entendre, mais il est à l’heure.',
+    vo_siren_idea: 'Un cycle, personne ne se dérange. Trois, tout le monde rapplique au pied du machin. Tout le monde… Ça me donne une idée.',
+    vo_siren_call: 'Trois cycles. C’est pas l’essai, les gars.',
     vo_orchard_arrive: 'Caméra quatre. Plus rien depuis cette nuit. Allons voir.',
     vo_orchard_see: 'Un lapin. C’est toi qui bouffes mon câble ?',
     vo_orchard_saw: 'La vieille scie. Rouillée jusqu’au manche.',

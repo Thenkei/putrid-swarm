@@ -1,4 +1,4 @@
-import { chooseCrossing, crossingSearches, HERD_DAWN_HOURS, HERD_WAIT_HOURS, type CrossingRoute } from '../core/crossing';
+import { chooseCrossing, crossingSearches, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
 import { DAY_HOURS } from '../core/data/locations';
 import { smoothstep } from '../core/math';
 import type { LocationId } from '../core/types';
@@ -7,12 +7,13 @@ import { sprite, type Sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel } from '../engine/i18n';
-import { hush } from '../engine/voice';
+import { hush, say } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { lightPool } from '../render/epic-night-light';
 import deerGait from '../render/mob-cycles/deer.json';
 import { drawPlate } from './common';
 import { goLocation, goMap } from './flow';
+import { arrowMark, type Arrow } from './lived-scene';
 
 const FRAME = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 const CHOICES_AT = 3.75;
@@ -25,7 +26,7 @@ const HERD = [
 type Deer = (typeof HERD)[number];
 const ROAD_X = 45;
 const ROAD_RUN = 1210;
-// Thuds heard before the herd breaks cover on the left.
+// Thuds heard before the herd breaks cover: on the left at dawn, going home to the woods on the right; on the right at dusk.
 const APPROACH = [.65, 1.32];
 
 /** The deer's painted gallop at the size it was painted, laid out by tools/crossing-herd.mjs: 16 cels
@@ -62,7 +63,8 @@ const GAIT_SPEED = 7;
 const PLANTED_FRAME = 1;
 const FLIPBOOK_FOOTFALLS = [...APPROACH, ...[0, 1, 2].map(step => HERD[0].start + (step * GAIT.length + PLANTED_FRAME) / GAIT_SPEED)];
 
-const roadY = (deer: Deer, advance: number): number => 492 - advance * 32 - deer.farSide;
+/** The road at `along`, the share of its width from the left edge: it climbs a little towards the woods. */
+const roadY = (deer: Deer, along: number): number => 492 - along * 32 - deer.farSide;
 const strides = (deer: Deer): number => Math.max(1, Math.round(ROAD_RUN / (GALLOP_STRIDE * deer.height)));
 /** Strides run since the deer came out, plus where it entered in its stride: the time of the gallop.
  * The beat is even, so a crossing still takes `seconds`. */
@@ -119,40 +121,86 @@ function gallopAtlas(): Sprite | undefined {
   return art && art.w === GALLOP.columns * GALLOP.cellW && art.h === rows * GALLOP.cellH ? art : undefined;
 }
 
+/**
+ * Which way each road goes from behind the wheel, and where on the painting (in pixels of the stage) a chevron of
+ * light shows it: the road ahead once the herd is across, the farm track between its two pillars on the left.
+ */
+const WAYS: Readonly<Record<CrossingRoute, { readonly key: Arrow; readonly x: number; readonly y: number }>> = {
+  wait: { key: 'up', x: 700, y: 384 },
+  garage: { key: 'left', x: 236, y: 342 },
+};
+const WAY_KEYS: Readonly<Record<string, CrossingRoute>> = { ArrowUp: 'wait', ArrowLeft: 'garage' };
+
+/**
+ * The herd across the road, seen from behind the wheel. It is lived as the scenes of the house are (lived-scene.ts):
+ * the painting is the screen, the story is told at its foot, and each road is taken with the arrow that points down
+ * it, shown on the painting by a chevron of light. Nothing is written on the picture.
+ */
 export class CrossingScene implements Scene {
   private readonly card = el('section', { class: 'crossing-card' });
+  /** The way back, at the top left as in every lived scene. */
+  private readonly leave = el('button', { class: 'lived-leave crossing-back', onClick: () => this.back() });
+  private readonly chevrons = el('div', { class: 'crossing-chevrons' });
   private readonly still = calmMotion();
   private time = 0;
   private footfall = 0;
   private leaving = false;
+  /** Which end of the day this is: at dawn the herd goes home to the woods, at dusk it comes out of them, the other way. */
+  private readonly end: 'dawn' | 'dusk';
 
-  constructor(private readonly app: App, private readonly planned: LocationId) {}
+  constructor(private readonly app: App, private readonly planned: LocationId) {
+    this.end = herdHour(app.state?.hoursLeft ?? DAY_HOURS) ?? 'dawn';
+  }
 
   enter(): void {
     hush();
     audio.setAmbience('day');
     audio.setMusic('none');
-    const { crossing: s, location } = S();
+    const { crossing: s, location, neighbor } = S();
+    const leaving = this.app.state;
+    if (leaving && roadLineDue(leaving)) void audio.prepareSample('vo_herd_road');
     const estimate = (route: CrossingRoute): HTMLElement | null => {
       const state = this.app.state;
       const count = state ? crossingSearches(state, this.planned, route) : null;
       if (count === null) return null;
       return el('small', { class: 'crossing-searches', text: count > 0 ? fmt(s.searches, { n: count }) : s.noSearches });
     };
-    const wait = el('button', { class: 'btn btn-primary', data: { route: 'wait' }, onClick: () => this.choose('wait') }, [
-      s.wait, el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
+    // Each road is a line of the story with its arrow before it: the arrow of the keyboard takes it, and so does a
+    // press on the line or on its chevron on the painting.
+    const road = (route: CrossingRoute, name: string, notes: readonly (HTMLElement | null)[]): HTMLButtonElement => {
+      const keys = el('span', { class: 'lived-keys' });
+      keys.setAttribute('aria-hidden', 'true');
+      keys.append(arrowMark(WAYS[route].key));
+      const button = el('button', { class: 'crossing-route', data: { route }, onClick: () => this.choose(route) }, [keys, el('span', { class: 'crossing-way' }, [name, ...notes])]);
+      button.setAttribute('aria-keyshortcuts', route === 'wait' ? 'ArrowUp' : 'ArrowLeft');
+      const chevron = el('button', { class: 'lived-chevron', data: { key: WAYS[route].key }, onClick: () => this.choose(route) });
+      chevron.tabIndex = -1;
+      chevron.style.left = WAYS[route].x + 'px';
+      chevron.style.top = WAYS[route].y + 'px';
+      chevron.append(arrowMark(WAYS[route].key, true));
+      this.chevrons.append(chevron);
+      return button;
+    };
+    const wait = road('wait', s.wait, [
+      el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
     ]);
-    const bypass = el('button', { class: 'btn', data: { route: 'garage' }, onClick: () => this.choose('garage') }, [
-      s.detour, el('small', { text: s.detourNote }), estimate('garage'),
+    const bypass = road('garage', s.detour, [
+      el('small', { text: s.detourNote }),
+      // What the farm track comes out on, when it is good news: the map's own note on the garage.
+      leaving && farmTrackFindsWorkshopOpen(leaving) ? el('small', { class: 'crossing-workshop', text: neighbor.mechanic.onRoad }) : null,
+      estimate('garage'),
     ]);
     this.card.append(
       el('h1', { text: s.title }),
-      el('p', { text: s.herd }),
+      el('p', { text: this.end === 'dusk' ? s.herdDusk : s.herdDawn }),
       el('div', { class: 'crossing-routes' }, [wait, bypass]),
-      el('button', { class: 'crossing-back', text: s.back, onClick: () => this.back() }),
     );
-    this.card.hidden = true;
-    this.app.ui.append(this.card);
+    this.leave.textContent = s.back;
+    // Its name is its words: the arrow drawn before them is not read out.
+    this.leave.setAttribute('aria-label', s.back);
+    this.chevrons.setAttribute('aria-hidden', 'true');
+    this.card.hidden = this.leave.hidden = this.chevrons.hidden = true;
+    this.app.ui.append(this.leave, this.chevrons, this.card);
     if (this.still) this.reveal();
   }
 
@@ -173,8 +221,18 @@ export class CrossingScene implements Scene {
   }
 
   private reveal(): void {
-    this.card.hidden = false;
-    this.card.querySelector('button')?.focus();
+    this.card.hidden = this.leave.hidden = this.chevrons.hidden = false;
+    // What Hugo says at the wheel stands above the story, however tall the screen makes it (styles.css).
+    this.card.closest<HTMLElement>('#stage')?.style.setProperty('--crossing-foot', this.card.offsetHeight + 'px');
+    // Hugo reassures himself, once a run and only while no jumper has come over his fence yet (core/crossing.ts).
+    if (!this.app.state || !roadLineDue(this.app.state)) return;
+    void audio.prepareSample('vo_herd_road').then(() => {
+      const state = this.app.state;
+      if (this.leaving || !this.card.isConnected || !state || !roadLineDue(state)) return;
+      if (say('vo_herd_road', { interrupt: true }) <= 0) return;
+      this.app.state = withRoadLineSaid(state);
+      this.app.save();
+    });
   }
 
   private choose(route: CrossingRoute): void {
@@ -202,6 +260,12 @@ export class CrossingScene implements Scene {
     if (code === 'Space' && this.card.hidden) {
       event.preventDefault();
       this.reveal();
+    }
+    // An arrow takes the road it points down, once the roads have been told.
+    const route = WAY_KEYS[code];
+    if (route && !this.card.hidden && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      this.choose(route);
     }
   }
 
@@ -240,8 +304,9 @@ export class CrossingScene implements Scene {
       const pose = this.still ? '' : GAIT[Math.floor(age * GAIT_SPEED) % GAIT.length];
       const art = sprite(`en_deer_front${pose}`) ?? sprite('en_deer_front');
       if (!art) continue;
-      const x = 45 + advance * 1210;
-      const y = 492 - advance * 32 - deer.farSide;
+      const along = this.end === 'dusk' ? 1 - advance : advance;
+      const x = 45 + along * 1210;
+      const y = roadY(deer, along);
       // The crops share the same antler line. Tucking the hooves shortens the
       // painting while the skull and torso keep their scale above the road.
       const scale = deer.height / (standing ?? art).h;
@@ -254,6 +319,7 @@ export class CrossingScene implements Scene {
       ctx.ellipse(x, y, (standing ?? art).w * scale * 0.44, deer.height * 0.085, -0.04, 0, Math.PI * 2);
       ctx.fill();
       ctx.translate(x, y - lift);
+      if (this.end === 'dusk') ctx.scale(-1, 1);
       ctx.filter = 'brightness(0.86) saturate(0.81)';
       ctx.drawImage(art.img, -w / 2, -deer.height, w, h);
       ctx.restore();
@@ -263,8 +329,9 @@ export class CrossingScene implements Scene {
         const dustAge = age - contact;
         if (contact > 0 && dustAge < .34) {
           const progress = contact / deer.seconds;
-          const dustX = 45 + progress * 1210 - dustAge * 29;
-          const dustY = 492 - progress * 32 - deer.farSide;
+          const dustAlong = this.end === 'dusk' ? 1 - progress : progress;
+          const dustX = 45 + dustAlong * 1210 - dustAge * 29 * (this.end === 'dusk' ? -1 : 1);
+          const dustY = roadY(deer, dustAlong);
           const spread = dustAge / .34;
           lightPool(ctx, dustX, dustY - spread * 4, (11 + spread * 24) * deer.height / 148, 3 + spread * 4,
             `rgba(211, 176, 122, ${(1 - spread) * .29})`);
@@ -280,8 +347,11 @@ export class CrossingScene implements Scene {
   private drawGallop(ctx: CanvasRenderingContext2D, atlas: Sprite, deer: Deer, age: number, advance: number): void {
     const cycles = gallopCycles(deer, advance);
     const run = gallopRun(deer, cycles);
-    const x = ROAD_X + run;
-    const y = roadY(deer, run / ROAD_RUN);
+    // At dusk the same gallop is run the other way, on the same road: positions and painting mirrored, the slope kept.
+    const way = this.end === 'dusk' ? -1 : 1;
+    const fromLeft = (pixels: number): number => way > 0 ? pixels : ROAD_RUN - pixels;
+    const x = ROAD_X + fromLeft(run);
+    const y = roadY(deer, fromLeft(run) / ROAD_RUN);
     const phase = cycles - Math.floor(cycles);
     const cel = Math.min(GALLOP.frames - 1, Math.floor(phase * GALLOP.frames));
     // Every cel stands on the ground line it was registered on. The leap is lifted here, from the
@@ -296,6 +366,7 @@ export class CrossingScene implements Scene {
     ctx.ellipse(x, y, deer.height * .53, deer.height * 0.085, -0.04, 0, Math.PI * 2);
     ctx.fill();
     ctx.translate(x, y - lift);
+    if (way < 0) ctx.scale(-1, 1);
     ctx.filter = 'brightness(0.86) saturate(0.81)';
     ctx.drawImage(atlas.img, cel % GALLOP.columns * GALLOP.cellW, Math.floor(cel / GALLOP.columns) * GALLOP.cellH,
       GALLOP.cellW, GALLOP.cellH, -w / 2, -h + GALLOP.groundInset * scale, w, h);
@@ -308,7 +379,7 @@ export class CrossingScene implements Scene {
       const spread = dustAge / DUST_SECONDS;
       const size = deer.height / 148 * strike.dust;
       const landed = gallopRun(deer, struck);
-      lightPool(ctx, ROAD_X + landed + strike.x * deer.height - dustAge * 29, roadY(deer, landed / ROAD_RUN) - spread * 4,
+      lightPool(ctx, ROAD_X + fromLeft(landed) + way * (strike.x * deer.height - dustAge * 29), roadY(deer, fromLeft(landed) / ROAD_RUN) - spread * 4,
         (11 + spread * 24) * size, (3 + spread * 4) * size, `rgba(211, 176, 122, ${(1 - spread) * .29 * strike.dust})`);
     }
   }

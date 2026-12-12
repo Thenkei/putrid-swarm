@@ -1,0 +1,17 @@
+/* « The tins », lived on a still of the yard (scenes/wire-scene.ts): the two heights are lines of the story, the one chosen underlined (lived-scene.css); the gesture follows them with its price. */
+.wire-scene .wire-heights { display:flex; flex-wrap:wrap; gap:8px; }
+.wire-scene .lived-choices .wire-price { display:flex; align-items:center; gap:6px; width:fit-content; }
+/*
+ * Four hedges to choose from, on a still of the yard. Nothing is written on it: each is the stretch of ground the
+ * wire would cross (its `shape`, scenes/day.ts `yardStill`), which lights up under the pointer as a thing of a
+ * painted room does (scenes/painted-room.css), and its name comes under the story while it is pointed at.
+ */
+.lived .lived-story > .wire-over { margin:6px auto 0; color:#d9c391; font:600 clamp(15px,2.4vh,18px)/1.3 var(--hud-font); letter-spacing:.08em; text-transform:uppercase; }
+.lived .wire-over[hidden] { display:none; }
+/* The scene opens on two things to read, what Hugo holds and what he says: on a screen with the room, both show at once. */
+@media (min-width:900px) and (min-height:600px) {
+  .wire-scene .lived-story { height:clamp(150px,30dvh,236px); }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .wire-scene .lived-story { height:clamp(74px,35dvh,140px); }
+}

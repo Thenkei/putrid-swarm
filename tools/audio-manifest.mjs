@@ -158,6 +158,15 @@ export const AUDIO = [
   voice('vo_stove_in', 'hero', '[out of breath, relieved] Dedans. [short pause] Verrou. [long exhale] [flat] Plus jamais.', { peak: -4 }),
   voice('vo_epic_pack', 'hero', '[whispering] Attends. Y a un petit sous la grille.', { peak: -4 }),
   voice('vo_moon_threshold', 'hero', '[quietly] Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. [hesitates] Et moi… est-ce que j’ai envie de mourir ce soir ?', { peak: -4 }),
+  // Day 3, at the foot of the grocery's till: the cook's print of Hugo's own ashtray, read for the first time. Said once a run.
+  voice('vo_lamp_print', 'hero', '[flatly, recognising it] Mon cendrier. [pause] [dryly] Pris de chez lui. [deadpan, under his breath] Bon à savoir.', { peak: -4 }),
+  // The rented film of night 4 (core/tape.ts): the sleeve read at the post office, then, at the red gate, the tape
+  // stuck in the recorder or rewound. Each said once a run.
+  voice('vo_tape_sleeve', 'hero', '[grumbling, mimicking the label] Non rendue, non rendue… [pause] [dryly, defensive] Elle est pas perdue. [flatly] Elle est chez moi.', { peak: -4 }),
+  // The sleeve pocketed at the post office: what he means to do with the film, and when. Said once, as he takes it.
+  voice('vo_tape_tonight', 'hero', '[under his breath, almost pleased with himself] Ce soir, avant qu’ils rappliquent… [short pause] [dryly, savouring it] je me la passe enfin.', { peak: -4 }),
+  voice('vo_tape_jam', 'hero', '[flat, resigned] Bon. [short pause] [dryly] Mamie attendra.', { peak: -4 }),
+  voice('vo_tape_rewound', 'hero', '[satisfied, dryly] Rembobinée. [pause] [defiant, under his breath] Qu’ils viennent me la réclamer, maintenant.', { peak: -4 }),
   voice('vo_epic_neighbor', 'hero', '[quietly] Ça y est. Il a rallumé sa cuisine.', { peak: -4 }),
   voice('vo_epic_neighbor_relay', 'neighbor', '[relieved, quietly] Je te reçois. De ma fenêtre, je vois ta porte arrière. Je veille.', { fx: 'radio', peak: -4 }),
   // ───────────── The relay of the last night: Hugo at the instrument, and the set coming back to life ─────────────
@@ -540,6 +549,10 @@ export const AUDIO = [
   voice('vo_shells_last_1', 'hero', '[out of breath] C’était la dernière.'),
   voice('vo_shells_last_2', 'hero', '[uneasy] Plus rien dans le fusil.'),
   voice('vo_shells_last_3', 'hero', '[grim] Vide. Plus personne ne rentre, alors.'),
+  // The shells' trail (core/shell-trail.ts): a hull from the corridor in his hand, then Gérard's line in the hardware
+  // shop's sales book. Each said once a run.
+  voice('vo_shells_hull', 'hero', '[reading the brass, to himself] Du douze. [short pause] [dryly, matter-of-fact] Par ici, on en vend à côté des clous.', { peak: -4 }),
+  voice('vo_shells_credit', 'hero', '[reading, flatly] Gérard, à crédit. [pause] [deadpan, savouring it] Lui.', { peak: -4 }),
   // The last few of a wave turn back (core/ebb-lines.ts): the first three ebbs of a run, then one remark a night.
   voice('vo_ebb_1', 'hero', '[surprised] Ah. Ils repartent.'),
   voice('vo_ebb_2', 'hero', '[puzzled] Ils repartent encore. Dès qu’ils sont trop peu.'),
@@ -567,8 +580,25 @@ export const AUDIO = [
   voice('vo_lost', 'hero', '[quietly] C’est fini. La maison est à eux.'),
   voice('vo_won', 'hero', 'Sept nuits. Plus personne ne frappe à la porte.'),
 
+  // ───────────── The herd on the road ─────────────
+  // On the road when the choices appear, days 2 and 3 only (no jumper has come yet); then at the desk on night 3, in the
+  // breath after they first come over the fence, for whoever met the herd. Each said once a run.
+  voice('vo_herd_road', 'hero', '[calmly, to himself] Des cerfs sur la route. [short pause] [dryly, reassuring himself] Jusque-là, rien d’anormal.', { peak: -4 }),
+  voice('vo_herd_yard', 'hero', '[low, recognising it] La feuille de chêne. Ceux de la route. [dryly, annoyed with himself] Rien d’anormal, j’avais dit.', { peak: -4 }),
+
+  // ───────────── The town hall siren ─────────────
+  // The Wednesday test at noon on day 4, the notice under the lid of the box, the call on its night (core/siren.ts).
+  // Each said once a run.
+  voice('vo_siren_noon', 'hero', '[flatly, not looking up] Midi. Mercredi. L’essai. [short pause] [dryly] Y a plus personne pour l’entendre, mais il est à l’heure.', { peak: -4 }),
+  voice('vo_siren_idea', 'hero', '[reading, to himself] Un cycle, personne ne se dérange. Trois, tout le monde rapplique au pied du machin. [slowly, it dawns on him] Tout le monde… [wry] Ça me donne une idée.', { peak: -4 }),
+  voice('vo_siren_call', 'hero', '[counting, low] Trois cycles. [dryly, to them] C’est pas l’essai, les gars.', { peak: -4 }),
   // ───────────── The orchard ─────────────
   voice('vo_cam_lost', 'hero', '[annoyed] La quatre. Plus d’image. C’est pas le moment.'),
+  // Taking the Chief's motion detector from the hardware shop's counter: the promise he will not keep. Said once a run.
+  voice('vo_detector_promise', 'hero', '[matter-of-fact] C’est au Chef. [dryly, in no hurry] Je le lui rapporte dès que ça se calme.', { peak: -4 }),
+  // A hand on the tins by the wagon, on the day the orchard screen jumps: his reversing radar gives him the idea of the
+  // wire across a hedge (core/rattle.ts). The fourth « Ça me donne une idée ». Said once a run.
+  voice('vo_rattle_idea', 'hero', '[fondly, to himself] Mon radar de recul. [dryly] Ça sonne quand je vois pas derrière. [slowly, it dawns on him] Et la quatre qui voit plus grand-chose… [wry] Ça me donne une idée.', { peak: -4 }),
   voice('vo_orchard_arrive', 'hero', '[quietly] Caméra quatre. Plus rien depuis cette nuit. Allons voir.'),
   voice('vo_orchard_see', 'hero', '[surprised, softly] Un lapin. C’est toi qui bouffes mon câble ?'),
   voice('vo_orchard_saw', 'hero', 'La vieille scie. Rouillée jusqu’au manche.'),

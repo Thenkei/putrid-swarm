@@ -1,21 +1,15 @@
 .epic-find { position:absolute; transform:translate(-50%,-50%); width:72px; height:58px; z-index:2; pointer-events:auto; background:transparent; border:0; border-radius:35%; cursor:zoom-in; }
 .epic-find:is(:hover,:focus-visible) { outline:2px dashed #f0d29b; outline-offset:2px; background:#efd8a011; }
-#ui .find-dialog { width:min(760px,94vw,140dvh); pointer-events:auto; }
-.find-dialog h2 { margin:0 0 8px; font-size:clamp(18px,3vw,27px); }
-.find-view { position:relative; background:#19160f; border:1px solid #8c714b; }
-.find-view canvas { display:block; width:100%; height:auto; }
-.find-target { position:absolute; top:50%; transform:translate(-50%,-50%); min-width:44px; min-height:44px; width:12%; height:27%; border:1px dashed #fff1bd88; border-radius:40%; background:transparent; cursor:pointer; color:#fff0d5; }
-.find-left { left:42%; }
-.find-right { left:56%; }
-.find-view[data-kind='trail'] .find-right { left:67.5%; top:53%; }
-.find-target span { position:absolute; left:50%; transform:translateX(-50%); width:max-content; max-width:34vw; font:600 15px/1.15 var(--hud-font); padding:4px 8px; background:#272119ed; opacity:0; pointer-events:none; }
-.find-left span { bottom:112%; }
-.find-right span { top:112%; }
-.find-target:is(:hover,:focus-visible) { outline:2px solid #ffdd9c; }
-.find-target:is(:hover,:focus-visible) span { opacity:1; }
-.find-dialog p { min-height:2.5em; margin:10px 0; font-size:clamp(16px,2.5vw,19px); }
-.find-actions { display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
-.find-dialog .btn { min-height:44px; }
+/* A find at a place is lived in (lived-scene.css): its picture is the screen, its two things are points of it. */
+.find-dialog .room-painting canvas.room-overlay { display:block; }
+.find-dialog .btn, .lived.find-dialog .lived-top .notebook-open { min-height:44px; }
+/* What is read here runs to several lines, with what Hugo says over it: the story takes the lines it needs and the picture gives them up. */
+@media (orientation:landscape) {
+  .find-dialog .lived-story { height:auto; min-height:clamp(92px,23dvh,190px); max-height:56dvh; }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .find-dialog .lived-story { min-height:clamp(74px,24dvh,112px); max-height:64dvh; }
+}
 @media(max-width:880px) { .epic-find { min-width:calc(44px / var(--stage-scale)); min-height:calc(44px / var(--stage-scale)); } }
 .chapter-look { position:absolute; inset:0; pointer-events:none; }
 .chapter-point { position:absolute; width:max(76px,calc(44px / var(--stage-scale))); height:max(56px,calc(44px / var(--stage-scale))); transform:translate(-50%,-50%); border:0; border-radius:45%; background:transparent; cursor:zoom-in; pointer-events:auto; }
@@ -34,31 +28,24 @@
 .orchard-modal:has(.chapter-revisit[open]) { background:transparent; align-items:flex-end; }
 .orchard-modal .orchard-card:has(.chapter-revisit[open]) { position:absolute; inset:auto auto 3% 50%; transform:translateX(-50%); width:auto; min-width:0; max-height:none; padding:4px 12px; }
 .orchard-card:has(.chapter-revisit[open]) > :not(.chapter-revisit) { display:none; }
-.find-account { display:flex; align-items:center; gap:clamp(10px,2vw,20px); margin-block:10px; }
-.find-account p { margin:0; }
-.find-words { flex:1; min-width:0; }
-.find-account .find-said { margin-top:6px; font-style:italic; color:#f0dcae; }
-.find-said[hidden] { display:none; }
-.find-insert { width:clamp(70px,16%,114px); max-height:13dvh; flex:none; object-fit:contain; filter:drop-shadow(1px 2px 2px #07060480); }
+/* The paper being read, held up over the picture on the side its thing leaves free. */
+.find-insert { object-fit:contain; filter:drop-shadow(2px 5px 6px #070604b0); }
 .find-insert[hidden] { display:none; }
-/* The snack counter's papers are pictures to be read: the page shows what the kitchen must give. */
-.find-account[data-kind=menu] .find-insert { width:clamp(92px,21%,150px); max-height:25dvh; }
+.find-dialog .room-board > .find-insert { position:absolute; z-index:3; top:45%; translate:0 -50%; rotate:-1.5deg; width:auto; height:auto; max-width:23%; max-height:76%; pointer-events:none; }
+.find-dialog .room-board > .find-insert[data-held=left] { left:3.5%; }
+.find-dialog .room-board > .find-insert[data-held=right] { right:3.5%; rotate:1.5deg; }
+/* On a phone held upright it is read with the story, the text running beside it. */
+.find-dialog .lived-story > .find-insert { float:right; width:36%; max-width:150px; max-height:30dvh; margin:2px 0 8px 14px; }
 @media (prefers-reduced-motion:no-preference) {
   .find-insert:not([hidden]) { animation: evidence-settle 240ms cubic-bezier(.22,.72,.24,1) both; }
 }
 @keyframes evidence-settle {
-  from { opacity:.45; transform:translateY(4px) rotate(-2deg); }
+  from { opacity:.45; translate:0 calc(-50% + 6px); }
 }
-.find-target { border-color:transparent; }
+.find-dialog .lived-story > .find-insert { animation-name:none; }
 /* The snack corner: its own painting, the page pinned on the wall and the menu on the counter laid over it. */
-.find-view[data-kind=menu] { aspect-ratio:2; overflow:hidden; }
-.find-view[data-kind=menu] img { position:absolute; display:block; }
-.snack-wall { inset:0; width:100%; height:100%; object-fit:cover; }
-.snack-page { left:50.7%; top:23.7%; height:39.5%; translate:-50% 0; rotate:-1.2deg; transform-origin:50% 2%; filter:drop-shadow(1px 3px 3px #1d120988); }
-.snack-menu { left:76%; top:85.8%; width:10.5%; translate:-50% -50%; transform:perspective(420px) rotateX(58deg) rotate(-14deg); filter:drop-shadow(0 2px 2px #1d120977); }
-.find-view[data-kind=menu] .is-gone { opacity:0; }
-.find-view[data-kind=menu] .is-leaving { transition:opacity .5s ease-in, translate .5s ease-in; translate:-50% 14%; }
-.find-view[data-kind=menu] .find-left { left:50.7%; top:43.3%; width:17%; height:43%; border-radius:8%; }
-.find-view[data-kind=menu] .find-right { left:76%; top:84.3%; width:15%; height:27%; }
-.find-view[data-kind=menu] .find-left span { bottom:auto; top:104%; }
-.find-view[data-kind=menu] .find-right span { top:auto; bottom:104%; }
+.find-dialog .room-painting :is(.snack-page,.snack-menu) { position:absolute; display:block; width:auto; height:auto; }
+.find-dialog .room-painting .snack-page { left:50.7%; top:23.7%; height:39.5%; translate:-50% 0; rotate:-1.2deg; transform-origin:50% 2%; filter:drop-shadow(1px 3px 3px #1d120988); }
+.find-dialog .room-painting .snack-menu { left:76%; top:85.8%; width:10.5%; translate:-50% -50%; transform:perspective(420px) rotateX(58deg) rotate(-14deg); filter:drop-shadow(0 2px 2px #1d120977); }
+.find-dialog .room-painting :is(.is-gone,.is-held) { opacity:0; }
+.find-dialog .room-painting .is-leaving { transition:opacity .5s ease-in, translate .5s ease-in; translate:-50% 14%; }

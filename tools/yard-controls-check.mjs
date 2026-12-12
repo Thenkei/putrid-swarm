@@ -1,4 +1,5 @@
-// Run against the Vite dev server: node tools/yard-controls-check.mjs [baseUrl]
+// Run against a Vite dev server started for it (modules reloaded by HMR are not the ones the check imports):
+//   node tools/yard-controls-check.mjs [baseUrl]
 import assert from 'node:assert/strict';
 import { BROWSER, launch } from './browser.mjs';
 
@@ -11,7 +12,8 @@ try {
     localStorage.setItem('putrid-swarm.warned', '1');
   });
   await page.goto(process.argv[2] ?? process.env.PS_URL ?? 'http://localhost:5173/');
-  await page.waitForFunction(() => window.__app, null, { timeout: 90000 });
+  // The game is up once its first scene has settled: a yard swapped in before that is replaced by the title.
+  await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, { timeout: 90000 });
 
   const day = (rot, cx, cy, wood = 50) => page.evaluate(async args => {
     const { newGame } = await import('/src/core/game.ts');
@@ -267,13 +269,23 @@ try {
     for (const key of ['r', 'f', 't', 'Digit1', 'Backspace']) await page.keyboard.press(key);
     assert.equal(await page.evaluate(() => window.__app.scene.rot), rot);
     assert.deepEqual(await built(), [[5, 16, 0]]);
-    const next = await screen(9, 16);
+    // A free square of the yard that the question's card does not cover: the click must land on the backdrop,
+    // not on one of the card's two buttons.
+    const card = await nightPrompt.locator('.card').boundingBox();
+    const clear = p => p.x < card.x - 12 || p.x > card.x + card.width + 12 || p.y < card.y - 12 || p.y > card.y + card.height + 12;
+    let beside, next;
+    for (const square of [[9, 16], [10, 17], [11, 16], [3, 16], [4, 15]]) {
+      const at = await screen(...square);
+      if (clear(at)) { beside = square; next = at; break; }
+    }
+    assert.ok(next, 'A free square shows beside the question');
     await page.mouse.click(next.x, next.y);
     assert.deepEqual(await built(), [[5, 16, 0]], 'The backdrop shields the yard');
+    assert.equal(await nightPrompt.count(), 1, 'A click beside the question leaves it open');
     await page.keyboard.press('Escape');
     assert.equal(await nightPrompt.count(), 0);
     assert.equal(await waitButton.evaluate(el => el === document.activeElement), true);
-    assert.deepEqual(await page.evaluate(() => window.__app.scene.hover), { x: 9, y: 16 });
+    assert.deepEqual(await page.evaluate(() => window.__app.scene.hover), { x: beside[0], y: beside[1] });
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');
     assert.equal(await nightPrompt.locator('button').last().evaluate(el => el === document.activeElement), true);

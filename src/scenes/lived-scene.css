@@ -1,0 +1,131 @@
+/*
+ * A scene that is lived in rather than read off a card: its painting is the screen, the story is told at its foot,
+ * and what can be done is offered on the thing it is done to. Wide screens carry the choices on the picture; on a
+ * phone held upright the picture is too small for that and they follow the story as its next lines.
+ */
+.lived {
+  position:fixed; inset:0; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0;
+  overflow:hidden; background:#0c0a08; color:var(--cream); font-family:var(--hud-font);
+  grid-template-rows:auto minmax(0,1fr) auto; grid-template-columns:minmax(0,1fr);
+}
+.lived[open] { display:grid; }
+.lived::backdrop { background:#0c0a08; }
+#ui > .lived { pointer-events:auto; }
+
+/* The top of the screen: the way out, where we are, the hour, the notebook. */
+.lived .lived-top { grid-row:1; display:flex; align-items:center; gap:clamp(8px,1.6vw,18px); margin:0; padding:6px clamp(10px,2vw,22px); min-height:48px; background:#0c0a08; z-index:3; }
+.lived .lived-top h2 { margin:0; font:600 clamp(15px,2.4vh,19px) var(--hud-font); letter-spacing:.16em; text-transform:uppercase; color:#d9c391; }
+.lived .lived-top h2:focus { outline:none; }
+.lived .lived-top .notebook-open { min-height:44px; padding:4px 12px 2px; font-size:16px; }
+.lived-leave { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:4px 12px 2px 6px; border:0; background:none; color:#f3e8ca; font:inherit; font-size:17px; letter-spacing:.05em; text-transform:uppercase; cursor:pointer; }
+.lived-leave::before { content:'←'; content:'←' / ''; font-size:20px; line-height:1; translate:0 -1px; }
+.lived-leave:hover, .lived-leave:focus-visible { color:#ffd98a; outline:none; text-decoration:underline; text-underline-offset:4px; }
+.lived .lived-top { justify-content:flex-start; }
+.lived .lived-top h2 { margin-right:auto; }
+.lived .room-clock { margin-left:0; }
+/* In front of a thing, the way back to the whole picture stands after the scene's name. */
+.lived .lived-top .room-wide { display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-right:auto; padding:3px 14px 1px 12px; border:1px solid #bc995999; border-radius:22px; background:#1c1813; box-shadow:none; color:#f3e8ca; font:inherit; font-size:15px; letter-spacing:.06em; text-transform:uppercase; }
+.lived .lived-top .room-wide[hidden] { display:none; }
+.lived .lived-top .room-wide::before { content:'⤢'; content:'⤢' / ''; font-size:15px; line-height:1; }
+.lived .lived-top .room-wide:hover, .lived .lived-top .room-wide:focus-visible { filter:none; color:#ffd98a; border-color:#ffd98a; outline:none; }
+.lived .lived-top h2:has(+ .room-wide:not([hidden])) { margin-right:0; }
+
+/* The picture takes everything the story leaves it. */
+.lived .lived-picture { grid-row:2; position:relative; min-height:0; aspect-ratio:auto; max-height:none; border:0; }
+.lived .room-mat { background:#0c0a08; place-items:start center; }
+.lived .room-board { box-shadow:0 0 0 1px #00000080, 0 18px 60px #000a; }
+/* Held on one thing, the rest of the room falls back. */
+.lived .room-board::after { content:''; position:absolute; inset:0; pointer-events:none; opacity:0; background:radial-gradient(ellipse 62% 78% at var(--focus-x,50%) var(--focus-y,50%),transparent 35%,#0c0a08a8 100%); }
+.lived.lived-close .room-board::after { opacity:1; }
+.lived.lived-close .room-board { cursor:zoom-out; }
+
+/* Behind a painting narrower than the screen: its own colours, out of focus and dark (`ambient`, scenes/lived-scene.ts). */
+.lived .lived-ambient { position:absolute; inset:0; width:100%; height:100%; filter:blur(34px) brightness(.34) saturate(.85); transform:scale(1.2); pointer-events:none; }
+.lived .lived-ambient + * { position:relative; z-index:1; box-shadow:0 0 0 1px #00000080, 0 18px 60px #000a; }
+
+/* The story, told at the foot of the picture and over its last strip. */
+.lived-story { grid-row:3; position:relative; z-index:2; box-sizing:border-box; height:clamp(104px,27dvh,220px); margin-top:-56px; padding:44px clamp(14px,5vw,72px) 14px; overflow-y:auto; pointer-events:none;
+  background:linear-gradient(180deg,transparent 0,#0c0a08d9 38px,#0c0a08 64px); }
+.lived-story > * { pointer-events:auto; max-width:1010px; margin-inline:auto; }
+.lived .lived-note { margin:0 auto; min-height:0; font:clamp(16px,3.1vh,24px)/1.42 Georgia,'Times New Roman',serif; color:#f3e8ca; text-wrap:pretty; }
+.lived .lived-story > .find-said { margin:6px auto 0; font:italic clamp(16px,3.1vh,24px)/1.42 Georgia,'Times New Roman',serif; color:#f2c261; }
+.lived .find-said[hidden] { display:none; }
+
+/*
+ * What can be done about the thing held: the next lines of the story, each with the arrows that do it. Nothing of
+ * it is written on the picture, which only carries chevrons of light about the thing, pointing where it goes.
+ */
+.lived .lived-choices { display:flex; flex-wrap:wrap; align-items:flex-start; gap:2px clamp(18px,3vw,36px); margin-top:8px; }
+.lived .lived-choices .btn-primary { display:inline-flex; align-items:center; gap:12px; min-height:44px; max-width:100%; padding:4px 2px 2px; border:0; border-radius:0; background:none; box-shadow:none;
+  color:#f3e8ca; font:600 clamp(16px,2.6vh,20px)/1.25 var(--hud-font); letter-spacing:.04em; text-transform:none; text-align:left; text-shadow:none; white-space:normal; cursor:pointer; }
+.lived .lived-choices .btn-primary:hover:not(:disabled), .lived .lived-choices .btn-primary:focus-visible { filter:none; background:none; color:#ffd98a; outline:none; text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:5px; }
+.lived .lived-choices .btn-primary:disabled { opacity:.5; cursor:default; }
+/* A setting among several (the height of a wire): the one chosen is underlined. */
+.lived .lived-choices [role=group] { display:flex; flex-wrap:wrap; gap:2px clamp(14px,2.4vw,28px); }
+.lived .lived-choices [aria-pressed=true] { color:#ffd98a; text-decoration:underline; text-underline-offset:5px; }
+.lived .lived-choices .room-act { display:grid; gap:0; max-width:100%; }
+.lived .lived-choices .room-act small { padding:0 2px; background:none; color:#d9c391; font-size:clamp(13px,2vh,15px); }
+/* Its arrows, in the order they are made; those already made go out. */
+.lived-keys { display:inline-flex; gap:5px; flex:none; color:#f2c261; }
+.lived-key { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.lived-key[data-key=down], .lived-chevron-mark[data-key=down] { rotate:90deg; }
+.lived-key[data-key=left], .lived-chevron-mark[data-key=left] { rotate:180deg; }
+.lived-key[data-key=up], .lived-chevron-mark[data-key=up] { rotate:-90deg; }
+.lived-key.is-made { opacity:.28; }
+.lived-choices .btn-primary:disabled .lived-keys { color:inherit; }
+/* On the picture: only where the thing goes. */
+.lived-chevrons { position:absolute; inset:0; z-index:3; pointer-events:none; }
+.lived-chevron { position:absolute; width:44px; height:44px; margin:-22px 0 0 -22px; padding:0; border:0; background:none; pointer-events:auto; cursor:pointer; opacity:calc(.95 - var(--nth,0) * .2); }
+.lived-chevron-mark { display:block; width:30px; height:30px; margin:7px; fill:none; stroke:#fff0cc; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 0 3px #000c) drop-shadow(0 0 7px #ffcf7a66); }
+.lived-chevron:hover .lived-chevron-mark { stroke:#ffd98a; }
+
+/* The time a gesture took, passing over the picture. */
+.lived-passes { grid-row:2; grid-column:1; align-self:center; justify-self:center; z-index:4; margin:0; padding:8px 26px 5px; background:#0c0a08d0; color:#f2c261; font:600 clamp(20px,3.6vh,30px) var(--slab-font); letter-spacing:.04em; opacity:0; pointer-events:none; }
+.lived .lived-picture { grid-column:1; }
+
+@media (prefers-reduced-motion:no-preference) {
+  .lived[open] { animation:lived-opens .45s ease-out; }
+  .lived .room-board::after { transition:opacity .3s ease-out; }
+  .lived-tells > .lived-note, .lived-tells > .find-said { animation:lived-tells .5s ease-out both; }
+  .lived-tells > .find-said { animation-delay:.25s; }
+  .lived-choices { animation:lived-tells .4s .15s ease-out both; }
+  .lived-chevron { animation:lived-points 1.5s calc(var(--nth,0) * .16s) ease-in-out infinite; }
+  .lived-key { transition:opacity .15s ease-out; }
+  .lived-passing { animation:lived-passes 1.5s ease-in-out both; }
+  .lived .room-arrives { animation-duration:.9s; }
+}
+@keyframes lived-opens { from { opacity:0; } }
+@keyframes lived-tells { from { opacity:0; translate:0 6px; } }
+@keyframes lived-points { 0%,100% { opacity:calc(.5 - var(--nth,0) * .1); } 45% { opacity:calc(1 - var(--nth,0) * .16); } }
+@keyframes lived-passes { 0% { opacity:0; } 22%,62% { opacity:1; } 100% { opacity:0; } }
+
+/* A phone held upright: the picture across the top, the story and its choices under it. */
+@media (orientation:portrait) {
+  .lived { grid-template-rows:auto auto minmax(0,1fr); }
+  /* The picture keeps its height and is looked around in, a finger sliding it sideways. */
+  .lived .lived-picture { height:min(42dvh,calc(100vw / var(--room-ratio) * 2.1)); overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain; scrollbar-width:none; }
+  .lived .lived-picture::-webkit-scrollbar { display:none; }
+  .lived .lived-picture { mask-image:linear-gradient(90deg,#0006 0,#000 22px,#000 calc(100% - 22px),#0006 100%); }
+  .lived .room-mat { position:relative; inset:auto; height:100%; width:max(100%,calc(min(42dvh,100vw / var(--room-ratio) * 2.1) * var(--room-ratio))); margin-inline:auto; }
+  .lived-story { height:auto; margin-top:0; padding:16px clamp(14px,5vw,28px) 20px; background:none; pointer-events:auto; }
+  .lived .lived-note, .lived .lived-story > .find-said { font-size:clamp(17px,2.2vh,21px); }
+  /* Two lines at the top: the way out and the notebook, then where we are and the hour. The way back to the whole
+     picture hangs under them, on the corner of the picture, so that nothing moves when it comes. */
+  .lived .lived-top { position:relative; flex-wrap:wrap; row-gap:0; padding-bottom:6px; }
+  .lived .lived-top .notebook-open { margin-left:auto; }
+  .lived .lived-top::before { content:''; order:1; flex-basis:100%; }
+  .lived .lived-top h2, .lived .lived-top h2:has(+ .room-wide:not([hidden])) { order:2; margin:0 auto 0 8px; }
+  .lived .room-clock { order:3; margin:0 4px 0 0; }
+  .lived .lived-top h2, .lived .room-clock { min-height:26px; line-height:26px; }
+  .lived .lived-top .room-wide { position:absolute; top:100%; left:10px; margin:10px 0 0; background:#1c1813eb; }
+}
+/* A phone held sideways: little height, so the story keeps to a strip, which grows by a line or two when Hugo's
+   thought comes under it rather than hide it below the screen. */
+@media (orientation:landscape) and (max-height:480px) {
+  .lived .lived-top { min-height:40px; padding-block:2px; }
+  .lived-leave { min-height:40px; font-size:15px; }
+  .lived-story { height:auto; min-height:clamp(74px,24dvh,112px); max-height:46dvh; margin-top:-40px; padding:30px clamp(12px,4vw,40px) 8px; background:linear-gradient(180deg,transparent 0,#0c0a08d9 26px,#0c0a08 46px); }
+  .lived .lived-note, .lived .lived-story > .find-said { font-size:15px; line-height:1.32; }
+  .lived .lived-choices .btn-primary { font-size:15px; min-height:40px; }
+  .lived .lived-choices { margin-top:2px; }
+}

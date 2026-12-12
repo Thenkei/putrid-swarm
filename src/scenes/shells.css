@@ -40,3 +40,9 @@
   border-radius: 3px;
   color: #ff8a78;
 }
+
+/* The sales book as it lies on the hardware shop's counter: the page that is held to be read, small, turned to the
+   worktop's plane (its long edge runs up to the right, its short one down to the right). */
+.cash-book-lying { position:absolute; width:34px; height:20px; margin:-10px 0 0 -17px; pointer-events:none;
+  background:#d9bd86 center / 100% 100% no-repeat; transform:matrix(.965,-.261,.946,.325,0,0);
+  box-shadow:1px 2px 0 #3b2616, 2px 4px 5px #0009; filter:brightness(calc(.92 - var(--veil, 0) * .9)) saturate(calc(1 - var(--veil, 0))); }

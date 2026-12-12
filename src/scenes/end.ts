@@ -5,11 +5,13 @@
 
 import { daybreakOf } from './day-retry';
 import { stoveReserved } from '../core/stove';
+import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
 import { keepBeatsSeen } from '../core/beats';
 import { journalAfterRetry } from '../core/journal';
 import { keepEbbHeard } from '../core/ebb-lines';
+import { keepHerdLines } from '../core/crossing';
 import { keepBoltsShot } from '../core/crossbow-night';
 import { epicFlag, markEpic } from '../core/epics';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
@@ -72,11 +74,11 @@ export class EndScene implements Scene {
         const raw = sessionStorage.getItem('putrid-swarm.evening');
         const saved = raw ? (JSON.parse(raw) as GameState) : null;
         // What that night spent for good stays spent: the moped's ride and the bolts shot. What it showed comes back short.
-        const evening = saved && journalAfterRetry(keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state), state);
+        const evening = saved && journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state), state), state);
         this.retry = evening && epicFlag(state, 'spent') ? markEpic(evening, 'spent') : evening;
         // The day again: what was read and heard stays read and heard, everything else is that morning's.
         const morning = daybreakOf(state);
-        this.dayRetry = morning && journalAfterRetry(keepEbbHeard(keepBeatsSeen(morning, state), state), state);
+        this.dayRetry = morning && journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(morning, state), state), state), state);
       } catch {
         this.retry = null;
       }
@@ -186,7 +188,10 @@ export class EndScene implements Scene {
     if (fallen.porch) return fmt(s.lostPorch, { n: fallen.night });
     const plain = fallen.dry ? s.lostDry : s.lostText;
     const sentence = fmt(fallen.neighbor ? s.lostTo[fallen.neighbor] : plain, { n: fallen.night });
-    const how = fallen.neighbor && fallen.dry ? `${sentence} ${s.lostDryTail}` : sentence;
+    const dry = fallen.neighbor && fallen.dry ? `${sentence} ${s.lostDryTail}` : sentence;
+    // The gun was empty and he held the lead to a box he never went for: the job left undone is said, like the tarp's.
+    const box = state ? shellLeadLeftBehind(state) : null;
+    const how = box ? `${dry} ${S().shellTrail.end[box]}` : dry;
     // Night 2 lost with the stove still in the kitchen: boards were never going to hold the whole street.
     const crowd = state && fallen.night === 2 && !stoveReserved(state) ? `${how} ${s.lostCrowd}` : how;
     return fallen.tarp ? `${crowd} ${s.lostTarp}` : crowd;

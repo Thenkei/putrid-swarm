@@ -15,6 +15,7 @@ import { kindlingDrawable } from './baker-kindling';
 import { foliageAt, paintedPixel } from './painted-pixel';
 import { drawPinnedInvoice } from './pinned-invoice';
 import { drawMailboxPaper } from './mailbox-paper';
+import type { MailboxPaper } from '../core/mailbox';
 import { whistleDrawable } from './fallen-whistle';
 import sillCamperUrl from '../assets/camper-sill-figure.webp';
 import { paintingImage, preparePaintings, sprite, type Sprite } from '../engine/assets';
@@ -56,7 +57,7 @@ import { drawYardCat, type YardCatPose } from './yard-cat';
 import { drawGlowworms, drawPropLife, drawSquirrelCache, groundLifeDrawable, squirrelRun, MAILBOX_PERCH, type HomesteadLife } from './homestead-life';
 import { drawWellWasher, drawWellWater } from './well-water';
 import { dawnCel, firstSwallows, FLOWER_STAGGER, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
-import { drawRattle, rattlePoint, type RattleVisual } from './rattle';
+import { drawRattle, drawTinStake, rattlePoint, tinStakeDepth, type RattleVisual, type TinStakeVisual } from './rattle';
 
 export { TH, TW, cameraView, inView, project, unproject, type Rot, type View } from './projection';
 export { applyCctv, applyDaylight, applyNight, type Light } from './lighting';
@@ -126,13 +127,21 @@ export interface SceneryAction {
 }
 
 export interface WorldFrame {
+  /** 0..1: the house stands out from the yard, a warm edge around it: the pointer is on it and it can be stepped into. */
+  readonly houseGlow?: number;
+  /**
+   * The painted things of the yard that answer the pointer, by what they are (`mailbox`, `whistle`, `kindling`,
+   * `rattle`, `tinStake`, `invoice`), from 0 to 1: each is drawn with a light about its own shape.
+   */
+  readonly thingGlow?: Readonly<Record<string, number>>;
   readonly laundrySheet?: boolean;
   readonly moonAge?: number | null;
   readonly moonCub?: import('../core/moon-pack').CubPose | null;
   readonly packRushes?: readonly {x:number; y:number; at:number; side:number}[];
   readonly moonAction?: MoonAction;
   readonly moonLot?: MoonLot;
-  readonly mailboxSlip?: boolean;
+  /** What sticks out of the mailbox, oldest first (core/mailbox.ts). */
+  readonly mailboxPapers?: readonly MailboxPaper[];
   readonly registeredLetter?: LetterTransfer;
   readonly treePointer?: { readonly x: number; readonly y: number } | null;
   readonly indoorPassage?: IndoorPassage;
@@ -180,6 +189,8 @@ export interface WorldFrame {
   readonly enemies: readonly Enemy[];
   readonly brushPassage?: BrushPassage;
   readonly rattle?: RattleVisual;
+  /** The tins on their stake by the wagon, whenever they are not on a hedge. The full-moon scene draws its own (`moonLot`). */
+  readonly tinStake?: TinStakeVisual;
   /** Infected that have just been put down, kept a moment so they are seen to fall. */
   readonly fallen?: readonly Fallen[];
   readonly particles: readonly Particle[];
@@ -659,6 +670,18 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
           const origin = houseOffset(view.rot, 0, 0);
           const left = root.x + origin.dx * z;
           const top = root.y - origin.lift * z;
+          if (frame.houseGlow) {
+            // Its own outline, lit: a tight edge and a soft one, under the painting itself.
+            const h = w * art.h / art.w;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, frame.houseGlow);
+            for (const [blur, color] of [[3 * z, 'rgba(255,244,208,1)'], [7 * z, 'rgba(255,232,170,.95)'], [22 * z, 'rgba(255,196,96,.85)']] as const) {
+              ctx.shadowColor = color;
+              ctx.shadowBlur = blur;
+              ctx.drawImage(art.img, left, top, w, h);
+            }
+            ctx.restore();
+          }
           paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
           drawDoorstepDecals(ctx, view, doorsteps);
           if (frame.indoorShot && VISIBLE_DOORS[view.rot].includes(frame.indoorShot.sector)) {
@@ -766,11 +789,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
           // Apply the same registration to the prop and its attached effects about the foot.
           ctx.transform(1, fit.shearY, 0, fit.scaleY, 0, p.y * (1 - fit.scaleY) - fit.shearY * p.x);
         }
-        const hasEnvelope = frame.mailboxSlip && prop.kind === 'mailbox';
-        if (hasEnvelope && view.rot === 1) drawMailboxPaper(ctx, view);
+        const post = prop.kind === 'mailbox' ? frame.mailboxPapers ?? [] : [];
+        if (prop.kind === 'mailbox') glowing(ctx, frame.thingGlow?.['mailbox'], z, () => {
+          for (const paper of post) drawMailboxPaper(ctx, view, paper);
+          drawSprite(ctx, key, p.x, p.y, art.h * z, false, opacity, lean, foot);
+        });
+        if (view.rot === 1) for (const paper of post) drawMailboxPaper(ctx, view, paper);
         const drawn = drawSprite(ctx, key, p.x, p.y, art.h * z, false, opacity, lean, foot);
         if (!drawn) placeholder(ctx, p.x, p.y, 40 * z, 40 * z, '#5a6a4a', prop.kind);
-        if (hasEnvelope && view.rot === 0) drawMailboxPaper(ctx, view);
+        if (view.rot === 0) for (const paper of post) drawMailboxPaper(ctx, view, paper);
         const action = frame.sceneryAction;
         if (drawn && prop.kind === 'well') {
           const age = action?.kind === 'well' ? frame.time - action.startedAt : -1;
@@ -940,10 +967,19 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     }, coveredPlacement);
   }
 
+  /** A thing lying in the yard, drawn with a light about its own shape while the pointer is near or on it. */
+  const lit = (thing: string, draw: () => void) => (): void => {
+    glowing(ctx, frame.thingGlow?.[thing], view.zoom, draw);
+    draw();
+  };
   const rattle = frame.rattle;
   if (rattle) {
     const point = rattlePoint(rattle.sector);
-    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: () => drawRattle(ctx, view, rattle, frame.time) });
+    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: lit('rattle', () => drawRattle(ctx, view, rattle, frame.time)) });
+  }
+  const tinStake = frame.tinStake;
+  if (tinStake && !frame.moonLot) {
+    drawables.push({ depth: tinStakeDepth(view), draw: lit('tinStake', () => drawTinStake(ctx, view, tinStake.struckAt === null ? 2 : frame.time - tinStake.struckAt, tinStake.calling)) });
   }
 
   // Infected.
@@ -1043,10 +1079,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const blastAt = frame.mopedRide?.blastAt;
     drawables.push(wreckDrawable(ctx, view, frame.mopedWreck, blastAt == null ? Infinity : frame.time - blastAt));
   }
-  if (frame.bakerKindling) drawables.push(kindlingDrawable(ctx, view));
+  if (frame.bakerKindling) { const kindling = kindlingDrawable(ctx, view); drawables.push({ ...kindling, draw: lit('kindling', () => kindling.draw()) }); }
   const porchStove = frame.porchStove ? porchStoveDrawable(ctx, view) : null;
   if (porchStove) drawables.push(porchStove);
-  if (frame.fallenWhistle) drawables.push(whistleDrawable(ctx, view, frame.fallenWhistle, frame.time));
+  if (frame.fallenWhistle) { const whistle = whistleDrawable(ctx, view, frame.fallenWhistle, frame.time); drawables.push({ ...whistle, draw: lit('whistle', () => whistle.draw()) }); }
   drawables.sort((a, b) => a.depth - b.depth);
   for (const drawable of drawables) drawable.draw();
   drawWoodlandShade(ctx, view);
@@ -1234,6 +1270,41 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
   if (frame.hoverCell && frame.hoverBarrier !== undefined) drawBarrierFootprint(ctx, view, frame.hoverCell, frame.hoverBarrier);
 }
 
+/** A room of the house as the yard shows it: the pane its lamp is behind, on whichever side is looked at. */
+/**
+ * Draw a thing once with a warm light about whatever it paints, before it is drawn for good on top: the light
+ * follows the thing's own shape, and nothing is laid on the picture to mark it. `heat` is 0 to 1.
+ */
+function glowing(ctx: CanvasRenderingContext2D, heat: number | undefined, zoom: number, draw: () => void): void {
+  if (!heat || heat <= 0) return;
+  ctx.save();
+  // A thin bright rim, then a wider and softer one: a few passes, since a shadow alone is faint on a lit yard.
+  for (const [blur, alpha] of [[3 * zoom, 1], [3 * zoom, 1], [9 * zoom, 1], [18 * zoom, .8]] as const) {
+    ctx.shadowColor = `rgba(255,240,190,${Math.min(1, heat) * alpha})`;
+    ctx.shadowBlur = blur;
+    draw();
+  }
+  ctx.restore();
+}
+
+export type HouseOpening = 'kitchen' | 'attic';
+
+/** The middle of the roof on each painting: no door is under it. */
+const HOUSE_ROOF: Readonly<Record<Rot, { readonly x: number; readonly y: number }>> = { 0: { x: 470, y: 190 }, 1: { x: 400, y: 190 } };
+
+/** Where a room's pane is on the screen for this view, and the middle of the roof over it. */
+export function houseOpening(view: View, opening: HouseOpening): { x: number; y: number; roof: { x: number; y: number } } {
+  const p = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+  const lamps = HOUSE_ART[view.rot].lamps;
+  const pane = opening === 'attic' ? lamps[0]! : lamps[1]!;
+  const at = houseOffset(view.rot, pane.x, pane.y), roof = houseOffset(view.rot, HOUSE_ROOF[view.rot].x, HOUSE_ROOF[view.rot].y);
+  return {
+    x: p.x + at.dx * view.zoom,
+    y: p.y - at.lift * view.zoom,
+    roof: { x: p.x + roof.dx * view.zoom, y: p.y - roof.lift * view.zoom },
+  };
+}
+
 let sillCamper: HTMLImageElement | undefined;
 export function doorSill(view: View, sector: SectorId): { x: number; y: number } {
   const p = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
@@ -1296,7 +1367,10 @@ function barricadeDrawables(ctx: CanvasRenderingContext2D, view: View, frame: Wo
           if (upgraded) drawWorkChips(ctx, reach, joint, z, work.age - .1, 'metal', seed + 9);
         }
         ctx.restore();
-        if (frame.pinnedInvoice === sector) drawPinnedInvoice(ctx, view, sector, barricade.hp <= 0, frame.time);
+        if (frame.pinnedInvoice === sector) {
+          glowing(ctx, frame.thingGlow?.['invoice'], z, () => drawPinnedInvoice(ctx, view, sector, barricade.hp <= 0, frame.time));
+          drawPinnedInvoice(ctx, view, sector, barricade.hp <= 0, frame.time);
+        }
         if (sector === 'arriere' && frame.camperAtRearDoor && barricade.hp <= 0) {
           if (!sillCamper) { sillCamper = new Image(); sillCamper.src = sillCamperUrl; }
           if (sillCamper.naturalWidth) {
@@ -1756,20 +1830,30 @@ function propPaintedAt(view: View, prop: Prop, sx: number, sy: number, lean = 0)
   return paintedPixel(art, u, v, art.img, art.w);
 }
 
+/** Whether the painting of the house, as its health shows it, has paint at this point of the screen. */
+function housePaintedAt(view: View, sx: number, sy: number, houseHpRatio: number): boolean {
+  const key = HOUSE_ART[view.rot].key;
+  const art = sprite(key);
+  if (!art) return false;
+  const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+  const origin = houseOffset(view.rot, 0, 0);
+  const u = ((sx - root.x) / view.zoom - origin.dx) / (art.w * HOUSE_PAINT_SCALE);
+  const v = ((sy - root.y) / view.zoom + origin.lift) / (art.h * HOUSE_PAINT_SCALE);
+  return u >= 0 && u < 1 && v >= 0 && v < 1
+    && paintedPixel(art, u, v, facadeForStage(view.rot, key, art, houseDamageStage(houseHpRatio)));
+}
+
+/**
+ * Whether the pointer is on the house itself: on its painting, with no tree or device standing in front of it.
+ * `visible` is the yard's own test for what a depth lets through (`yardItemVisible`).
+ */
+export function hitsHouse(view: View, sx: number, sy: number, houseHpRatio: number, visible: (depth: number) => boolean): boolean {
+  return inView(view, sx, sy) && housePaintedAt(view, sx, sy, houseHpRatio) && visible(houseDepth(view.rot));
+}
+
 /** Solid scenery covers devices behind it. Swaying canopies fade to reveal yard targets. */
 function behindScenery(view: View, sx: number, sy: number, depth: number, houseHpRatio: number, daylightTime?: number, revealedProps?: ReadonlySet<Prop>): boolean {
-  if (depth < houseDepth(view.rot)) {
-    const key = HOUSE_ART[view.rot].key;
-    const art = sprite(key);
-    if (art) {
-      const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
-      const origin = houseOffset(view.rot, 0, 0);
-      const u = ((sx - root.x) / view.zoom - origin.dx) / (art.w * HOUSE_PAINT_SCALE);
-      const v = ((sy - root.y) / view.zoom + origin.lift) / (art.h * HOUSE_PAINT_SCALE);
-      if (u >= 0 && u < 1 && v >= 0 && v < 1
-        && paintedPixel(art, u, v, facadeForStage(view.rot, key, art, houseDamageStage(houseHpRatio)))) return true;
-    }
-  }
+  if (depth < houseDepth(view.rot) && housePaintedAt(view, sx, sy, houseHpRatio)) return true;
   return PROPS.some(prop => (daylightTime !== undefined || !SWAYS.has(prop.kind))
     && !revealedProps?.has(prop)
     && depth < propDepth(view.rot, prop.x + prop.w / 2, prop.y + prop.h / 2)

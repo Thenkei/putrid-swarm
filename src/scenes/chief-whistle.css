@@ -1,29 +1,19 @@
-.whistle-find {
-  display: block; width: fit-content; padding: 6px 10px; pointer-events: auto;
-  background: #27221cf0; border: 0; border-left: 3px solid #cfa366; color: #f3e8ca;
-  font: inherit; font-size: 15px; cursor: pointer;
-}
-.whistle-find:focus-visible { outline: 2px solid #f2d39b; }
-#ui .whistle-dawn { pointer-events: auto; }
-.whistle-card { width: 888px; background: #28251f; color: #f3e7ca; border: 2px solid #ab916d; box-shadow: 0 12px 38px #130e0ad9; }
-.whistle-shot { display: block; width: 100%; aspect-ratio: 2; background: #413829; }
-.whistle-strip { padding: 10px 20px 14px; }
-.whistle-strip h2 { margin: 0; font-size: 24px; color: #eacf93; }
-.whistle-caption { margin: 3px 0 9px; font-size: 19px; }
-.whistle-actions { display: flex; gap: 12px; }
-.whistle-shot[hidden], .whistle-actions button[hidden] { display: none; }
-
-@media (max-width: 880px), (pointer: coarse) {
-  #stage:has(.whistle-dawn) { overflow: visible; }
-  .whistle-card {
-    width: min(94vw, 145dvh, 888px);
-    max-height: 92dvh;
-    overflow: auto;
-    transform: scale(calc(1 / var(--stage-scale, 1)));
-  }
-  .whistle-shot { max-height: 52dvh; object-fit: contain; }
-  .whistle-strip { padding: 12px 14px 14px; }
-  .whistle-caption { font-size: 17px; }
-  .whistle-actions { flex-wrap: wrap; gap: 8px; }
-  .whistle-actions .btn { min-height: 44px; font-size: 16px; }
+/*
+ * The Chief's whistle in the grass (scenes/chief-whistle.ts), lived as the scenes of the house are
+ * (scenes/lived-scene.css): the painting is the screen, the story is told at its foot, and the whistle is blown
+ * with the arrow that lifts it. The painting is shown whole, twice as wide as it is high.
+ */
+/* As wide as the screen, or as high as the picture's place above the strip the story is told over. */
+.whistle-dawn .whistle-picture { display:grid; place-items:start center; overflow:hidden; container-type:size; }
+.whistle-shot { display:block; width:min(100cqw, calc((100cqh - 34px) * 2)); height:auto; aspect-ratio:2; }
+.whistle-shot[hidden], .whistle-dawn .lived-choices button[hidden], .whistle-lift[hidden] { display:none; }
+/* Over the whistle, where it is lifted from. */
+.whistle-dawn .whistle-lift { left:50%; top:clamp(40px,22%,150px); }
+.whistle-dawn .whistle-lift:disabled { visibility:hidden; }
+.whistle-dawn .lived-story { height:clamp(104px,24dvh,190px); }
+@media (orientation:portrait) {
+  /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
+  .lived.whistle-dawn .lived-picture { height:auto; aspect-ratio:2; overflow:hidden; mask-image:none; }
+  .whistle-shot { width:100cqw; }
+  .whistle-dawn .lived-story { height:auto; }
 }

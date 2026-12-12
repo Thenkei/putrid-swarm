@@ -5,7 +5,7 @@ import { textAt, type BeatStep } from '../core/beats';
 import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
-import { line, S } from '../engine/i18n';
+import { fmt, line, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import './beat.css';
@@ -37,6 +37,8 @@ export interface BeatOptions {
   readonly steps: readonly BeatStep[];
   /** What a `camera` page writes: the camera it happens on. */
   readonly camera?: string;
+  /** What the pages' `{name}` marks stand for tonight (the hedge the tins rang at): pages themselves name none. */
+  readonly vars?: Readonly<Record<string, string>>;
   readonly feed?: BeatFeed;
   /** The desk control a `point` page lights up. */
   readonly control?: (name: NonNullable<BeatStep['point']>) => HTMLElement | null;
@@ -50,7 +52,7 @@ const HISS = 0.11;
 const CAPTION_DELAY = 0.45;
 const CAPTION_RATE = 22;
 
-const text = (path: string | undefined): string => (path ? textAt(S(), path) ?? '' : '');
+const textOf = (path: string | undefined): string => (path ? textAt(S(), path) ?? '' : '');
 const quoted = (said: string): string => line(`« ${said} »`, `“${said}”`);
 const ease = (t: number): number => 1 - (1 - t) ** 3;
 
@@ -170,6 +172,7 @@ export class NightBeat {
     const url = step.portrait ? assetUrl(step.portrait) : undefined;
     this.portrait.hidden = !url;
     if (url) this.portrait.src = url;
+    const text = (path: string | undefined): string => (this.options.vars ? fmt(textOf(path), this.options.vars) : textOf(path));
     this.title.textContent = text(step.title);
     this.camera.textContent = step.camera ? this.options.camera ?? '' : '';
     this.camera.hidden = !step.camera;

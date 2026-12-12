@@ -153,4 +153,14 @@ describe('asides kept for a breath', () => {
     expect(lines.waiting).toBe(1);
     expect(lines.next(90, true, false)?.id).toBe('vo_trap_broken');
   });
+
+  it('says a line of the story ahead of the asides already waiting for the breath', () => {
+    const lines = new BreathLines();
+    lines.hold('praise', 10, 25);
+    lines.hold('vo_herd_yard', 12, Infinity, true);
+    lines.hold('vo_ebb_1', 12, 11);
+    expect(lines.next(13, true, false)?.id).toBe('vo_herd_yard');
+    expect(lines.next(18, true, false)?.id).toBe('praise');
+    expect(lines.next(21, true, false)?.id).toBe('vo_ebb_1');
+  });
 });

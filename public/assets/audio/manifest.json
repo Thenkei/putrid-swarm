@@ -269,6 +269,36 @@
     "seconds": 7.68,
     "gain": 1
   },
+  "vo_lamp_print": {
+    "file": "vo_lamp_print.mp3",
+    "kind": "voice",
+    "seconds": 4.258,
+    "gain": 1
+  },
+  "vo_tape_sleeve": {
+    "file": "vo_tape_sleeve.mp3",
+    "kind": "voice",
+    "seconds": 5.224,
+    "gain": 1
+  },
+  "vo_tape_tonight": {
+    "file": "vo_tape_tonight.mp3",
+    "kind": "voice",
+    "seconds": 4.624,
+    "gain": 1
+  },
+  "vo_tape_jam": {
+    "file": "vo_tape_jam.mp3",
+    "kind": "voice",
+    "seconds": 2.638,
+    "gain": 1
+  },
+  "vo_tape_rewound": {
+    "file": "vo_tape_rewound.mp3",
+    "kind": "voice",
+    "seconds": 4.284,
+    "gain": 1
+  },
   "vo_epic_neighbor": {
     "file": "vo_epic_neighbor.mp3",
     "kind": "voice",
@@ -2249,6 +2279,18 @@
     "seconds": 3.448,
     "gain": 1
   },
+  "vo_shells_hull": {
+    "file": "vo_shells_hull.mp3",
+    "kind": "voice",
+    "seconds": 4.153,
+    "gain": 1
+  },
+  "vo_shells_credit": {
+    "file": "vo_shells_credit.mp3",
+    "kind": "voice",
+    "seconds": 3.187,
+    "gain": 1
+  },
   "vo_ebb_1": {
     "file": "vo_ebb_1.mp3",
     "kind": "voice",
@@ -2399,10 +2441,52 @@
     "seconds": 3.03,
     "gain": 1
   },
+  "vo_herd_road": {
+    "file": "vo_herd_road.mp3",
+    "kind": "voice",
+    "seconds": 4.049,
+    "gain": 1
+  },
+  "vo_herd_yard": {
+    "file": "vo_herd_yard.mp3",
+    "kind": "voice",
+    "seconds": 4.545,
+    "gain": 1
+  },
+  "vo_siren_noon": {
+    "file": "vo_siren_noon.mp3",
+    "kind": "voice",
+    "seconds": 5.616,
+    "gain": 1
+  },
+  "vo_siren_idea": {
+    "file": "vo_siren_idea.mp3",
+    "kind": "voice",
+    "seconds": 8.098,
+    "gain": 1
+  },
+  "vo_siren_call": {
+    "file": "vo_siren_call.mp3",
+    "kind": "voice",
+    "seconds": 2.691,
+    "gain": 1
+  },
   "vo_cam_lost": {
     "file": "vo_cam_lost.mp3",
     "kind": "voice",
     "seconds": 2.847,
+    "gain": 1
+  },
+  "vo_detector_promise": {
+    "file": "vo_detector_promise.mp3",
+    "kind": "voice",
+    "seconds": 2.9,
+    "gain": 1
+  },
+  "vo_rattle_idea": {
+    "file": "vo_rattle_idea.mp3",
+    "kind": "voice",
+    "seconds": 8.046,
     "gain": 1
   },
   "vo_orchard_arrive": {

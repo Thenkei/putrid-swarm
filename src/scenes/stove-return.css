@@ -7,10 +7,8 @@
 .stove-return canvas.stove-hand { --hand-pivot:9%; position:absolute; height:145%; width:auto; max-width:none; transform:translateX(calc(0% - var(--hand-pivot))) rotate(var(--hand-angle)); transform-origin:var(--hand-pivot) 0; object-fit:contain; filter:brightness(.83) saturate(.81) drop-shadow(4px 5px 2px #100f12a6); }
 .stove-catch[aria-disabled=true] { opacity:.55; cursor:default; }
 .stove-return canvas.stove-soot-print { position:absolute; left:47.8%; top:46%; width:13%; height:auto; opacity:.94; transform:rotate(-9deg); }
-.refuge-curiosities .stove-morning[open] { width:430px; max-width:min(430px,76vw); }
-.stove-morning-photo { position:relative; overflow:hidden; margin-top:7px; background:#32291d; }
-.stove-morning-photo img { display:block; width:100%; height:auto; }
-.stove-morning-photo .stove-soot-print { position:absolute; left:89.2%; top:37.7%; width:9%; height:auto; transform:rotate(-9deg); }
+/* The morning after, in the kitchen: his print on the front-door lock, at the edge of the painting. */
+.kitchen-morning .room-painting .stove-soot-print { position:absolute; left:89.2%; top:37.7%; width:9%; height:auto; transform:rotate(-9deg); }
 @media (min-width:881px) and (pointer:fine) {
   #stage:has(.stove-return) #subtitle { top:28px; bottom:auto; left:58%; max-width:52%; }
 }

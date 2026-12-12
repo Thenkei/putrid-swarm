@@ -296,7 +296,7 @@ describe('the report at the dawn of day 7', () => {
     state = breakSeal(state, right(state)).state;
     const atGate = chiefReport(dawnAfterChief(state, false))!;
     const parcels = rackParcels(23);
-    expect(atGate).toEqual({ seal: sealNumber(23), others: [parcels[firstWrong]], bolts: 'three', sector: 'portail' });
+    expect(atGate).toEqual({ seal: sealNumber(23), others: [parcels[firstWrong]], bolts: 'three', detector: false, sector: 'portail' });
     const fell = chiefReport(dawnAfterChief(state, true))!;
     expect(fell.sector).not.toBe('portail');
     const nextDay = { ...dawnAfterChief(state, false), phase: 'day' as const, day: 7 };

@@ -8,12 +8,24 @@ import { line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
+import { livedScene } from './lived-scene';
+import { paintedRoom, type Outline } from './painted-room';
 import './epic-finds.css';
 
 import { needsBothPapers, papers, story, seenFind, type Find } from './find-notes';
 import trailUrl from '../assets/shed-muddy-trail.webp';
 import snackUrl from '../assets/find-snack.webp';
 const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
+/**
+ * The outline of each find as it lies in its place, in stage pixels: the papers and the prints are laid there by the
+ * game, so their shape is known here. A find answers in it under the pointer, as the things of the place do.
+ */
+export const FIND_OUTLINES: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  menu: [[309, 351], [334, 347], [338, 364], [312, 370]],
+  vhs: [[382, 253.5], [401, 249], [400.5, 245], [428, 239.5], [433, 258], [405.5, 263.5], [404, 264.5], [388, 268]],
+  trail: [[544, 539], [557.5, 529], [620, 485.5], [642.5, 478], [657.5, 489], [642.5, 505.5], [580, 553], [555, 554]],
+  photo: [[352, 325], [372, 322], [373, 320], [400, 314.5], [401.5, 330], [376.5, 338], [375, 340.5], [356.5, 343.5]],
+};
 const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
 const PAPER_W = 29;
 const PAPER_H = 34;
@@ -110,7 +122,9 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, acti
   c.restore();
 }
 
-/** The snack corner at the back of the grocery, with its two papers laid over the painting where they belong. */
+const snackAlt = () => L('Le coin snack : une friteuse, des cornets roulés dans de vieux magazines, une enseigne.', 'The snack corner: a fryer, cones rolled out of old magazines, a sign.');
+
+/** The two papers of the snack corner, laid over its painting where they belong: the page on the wall, the menu on the counter. */
 function snackScene() {
   const [page, menu] = papers.menu;
   const picture = (url: string, name: string) => {
@@ -119,10 +133,9 @@ function snackScene() {
     img.alt = '';
     return img;
   };
-  const wall = picture(snackUrl, 'snack-wall'), pinned = picture(page, 'snack-page'), folded = picture(menu, 'snack-menu');
-  wall.alt = L('Le coin snack : une friteuse, des cornets roulés dans de vieux magazines, une enseigne.', 'The snack corner: a fryer, cones rolled out of old magazines, a sign.');
+  const pinned = picture(page, 'snack-page'), folded = picture(menu, 'snack-menu');
   return {
-    layers: [wall, pinned, folded],
+    papers: [pinned, folded],
     /** Both papers leave together: a drawing pin stays on the wall, a grease ring on the counter. */
     taken(gone: boolean, moving: boolean) {
       for (const paper of [pinned, folded]) {
@@ -130,15 +143,46 @@ function snackScene() {
         paper.classList.toggle('is-gone', gone);
       }
     },
+    /** The paper Hugo has in his hands is not where it was: 1 the page, 2 the menu, 0 neither. */
+    held(side: number) {
+      pinned.classList.toggle('is-held', side === 1);
+      folded.classList.toggle('is-held', side === 2);
+    },
   };
 }
 
 function evidenceInsert(kind: Find) {
   const paper = el('img', { class: 'find-insert' });
   paper.alt = '';
+  paper.hidden = true;
   if (kind !== 'trail') paper.src = papers[kind][1];
   return paper;
 }
+
+/** A picture with nothing painted on it: the room is drawn over it, in its own coordinates. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+/**
+ * Where the two things of a find are on its picture (percent), and the side of it the paper read is held up on.
+ * `shape` is the outline of the thing as it is shown there, corner after corner, in percent of the picture: at the
+ * snack the two papers as epic-finds.css lays them on the painting, in the shed the grooves and the small paw of the
+ * ground that is drawn over the whole picture. The trolley and the till have none: their papers are drawn small, one
+ * on the other, on the room seen from above.
+ */
+const THINGS: Readonly<Record<Find, readonly [Thing, Thing]>> = {
+  menu: [
+    { x: 50.7, y: 43.3, closeup: { y: 40, scale: 1.3 }, held: 'left', shape: [[44.1, 25.2], [44.6, 24.3], [57, 23.8], [57.5, 24.8], [57.9, 61.8], [57.5, 62.9], [44.9, 63.2], [44.4, 62.3]] },
+    { x: 76, y: 84.3, closeup: { y: 84.3, scale: 1.5 }, held: 'left', shape: [[70.7, 81.7], [78.6, 80], [79.3, 80.5], [82.9, 90.6], [82.8, 91.4], [73, 94.4], [72.2, 93.9], [71.5, 87.6]] },
+  ],
+  vhs: [{ x: 42, y: 50, held: 'right' }, { x: 56, y: 50, held: 'right' }],
+  trail: [
+    { x: 28, y: 45, held: 'right', shape: [[13.5, 49.3], [20.3, 42.8], [26.7, 36.2], [31.3, 32.3], [39.3, 25.3], [46.3, 20.2], [44.8, 31.4], [39.3, 35.8], [30, 44.5], [20.3, 55.2], [12, 63.2]] },
+    { x: 67.5, y: 53, held: 'right', shape: [[66.6, 45.9], [68.5, 45.6], [69.1, 48.5], [70.2, 49.2], [70.7, 53.5], [69.4, 57], [67, 58.4], [64.6, 57.3], [63.9, 52.5], [64.3, 49.2], [65.8, 48.6]] },
+  ],
+  photo: [{ x: 42, y: 50, held: 'right' }, { x: 56, y: 50, held: 'right' }],
+};
+interface Thing { x: number; y: number; closeup?: { y: number; scale: number }; held: 'left' | 'right'; shape?: Outline }
+/** How far the room drawn from above is brought up when Hugo leans over one of its things. */
+const LEAN = 1.3;
 
 export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: CanvasRenderingContext2D, actionAge?: number) => void) {
   const kind = findAt(app.state!);
@@ -147,14 +191,16 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
   let activeDialog: HTMLDialogElement | null = null;
   let advance: ((dt: number) => void) | undefined;
   const spot = el('button', { class: 'epic-find', style: { left: x + 'px', top: y + 'px' }, onClick: () => inspect(kind) });
+  spot.dataset.find = kind;
   spot.setAttribute('aria-label', words.title);
   spot.setAttribute('aria-haspopup', 'dialog');
   function inspect(kind: Find) {
     const duration = actionSeconds[kind];
     let actionAge: number = duration;
-    const frame = el('canvas');
-    frame.width = 720;
-    frame.height = 360;
+    const frame = el('canvas', { class: 'room-overlay' });
+    frame.width = 1280;
+    frame.height = 640;
+    frame.setAttribute('aria-hidden', 'true');
     // Redraw the room at inspection resolution with its foreground and dusk grade.
     const paint = () => {
       const ctx = frame.getContext('2d');
@@ -165,51 +211,55 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
       renderRoom(ctx, actionAge < duration ? actionAge : undefined);
       ctx.restore();
     };
-    paint();
-    const read = el('p');
-    read.setAttribute('role', 'status');
-    const paper = evidenceInsert(kind);
-    // What Hugo says over a paper is written under it: the subtitle band is behind the dialog.
-    const said = el('p', { class: 'find-said' });
-    said.hidden = true;
-    const account = el('div', { class: 'find-account', data: { kind } }, [paper, el('div', { class: 'find-words' }, [read, said])]);
     const both = needsBothPapers(kind);
-    const quote = (id: 'vo_stove_napalm' | 'vo_stove_idea' | null) => {
+    // The snack is looked at from its counter, in its own painting: the page on the wall, the menu by the fryer.
+    const snack = both ? snackScene() : null;
+    const paper = evidenceInsert(kind);
+    /** The thing Hugo is leaning over, and whether he has just pocketed what there was to take. */
+    let held: number | null = null;
+    let taken = false;
+    // The place is lived in (scenes/lived-scene.ts): its picture is the screen, what Hugo reads
+    // is told under it, the paper he reads is held up beside it, and taking it is offered on the thing itself.
+    const scene = livedScene({
+      name: 'find-dialog', title: words.title, leave: L('Reprendre la fouille', 'Keep searching'), heading: [notebookButton(app, kind)],
+      // Escape steps back from a thing before it leaves the place.
+      onEscape: () => { if (held === null) return false; room.back.click(); return true; },
+    });
+    const { dialog, said, choices } = scene;
+    // Its name is its words: the arrow drawn before them is not read out.
+    scene.leave.setAttribute('aria-label', scene.leave.textContent ?? '');
+    const quote = (id: 'vo_stove_napalm' | 'vo_stove_idea' | 'vo_lamp_print' | 'vo_tape_sleeve' | 'vo_tape_tonight' | null) => {
       said.textContent = id ? L('« ', '“') + S().voice[id] + L(' »', '”') : '';
       said.hidden = !id;
     };
-    /** The paper shown beside the text: the second one everywhere, either one at the snack counter. */
+    /** The paper held up beside the thing: the second one everywhere, either one at the snack counter. */
     const showPaper = (side: number) => {
       const shown = kind !== 'trail' && (side === 2 || (both && side === 1));
       if (shown) paper.src = papers[kind as Exclude<Find, 'trail'>][side - 1]!;
       paper.hidden = !shown;
+      snack?.held(shown ? side : 0);
     };
     const readBoth = () => (seenFind(app.state!, kind) & 3) === 3;
     let pending = 0;
-    const actions = el('div', { class: 'find-actions' });
-    const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
-    // The snack is looked at from its counter, in its own painting: the page on the wall, the menu by the fryer.
-    const scene = both ? snackScene() : null;
-    const view = el('div', { class: 'find-view', data: { kind } }, scene ? scene.layers : [frame]);
-    scene?.taken(Boolean(epicFlag(app.state!, kind)), false);
     const detail = el('button', {
-      class: 'btn', text: words.act, onClick: () => {
+      class: 'btn btn-primary', text: words.act, onClick: () => {
         if (epicFlag(app.state!, kind)) return;
         app.state = markEpic(app.state!, kind);
         app.save();
         audio.play(kind === 'trail' ? 'click' : 'letter_fold', .42);
         actionAge = calmMotion() ? duration : 0;
-        read.textContent = words.result + ' ' + L('Noté dans le carnet.', 'Written in the notebook.');
-        quote(null);
-        scene?.taken(true, !calmMotion());
-        detail.remove();
-        second.focus();
+        snack?.taken(true, !calmMotion());
         paint();
+        // He steps back with it in his pocket: the place is seen as he leaves it.
+        taken = true;
+        room.back.click();
+        // The sleeve in his pocket, he says what the film is for and when: tonight, in the quiet before they come.
+        if (kind === 'vhs') say('vo_tape_tonight', { interrupt: true, subtitle: false });
+        scene.leave.focus({ preventScroll: true });
       }
     });
     const examined = 'examined.' + kind;
     const choose = (right: boolean) => {
-      detail.remove();
       const kept = epicFlag(app.state!, kind);
       const side = right ? 2 : 1;
       showPaper(side);
@@ -218,7 +268,8 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
         app.state = markEpic(markEpic(app.state!, 'notes.' + kind, before | side), examined, side);
         app.save();
       }
-      read.textContent = right ? words.clue + (kept ? ' ' + words.result : '') : words.other;
+      scene.narrate(right ? words.clue + (kept ? ' ' + words.result : '') : words.other);
+      quote(null);
       if (both) {
         // He preaches over the page the first time he unfolds it, and has his idea once both papers are read.
         window.clearTimeout(pending);
@@ -237,35 +288,66 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
           if (completes) pending = window.setTimeout(idea, (seconds + .5) * 1000);
         }
       }
-      if ((both ? readBoth() : right) && !kept && !inspectOnly) {
-        actions.prepend(detail);
-        detail.focus();
+      if (kind === 'photo') {
+        // His own ashtray, taken from across the street: said the first time the print is read, written under it after.
+        quote(right ? 'vo_lamp_print' : null);
+        if (right && !(before & 2)) say('vo_lamp_print', { interrupt: true, subtitle: false });
       }
+      if (kind === 'vhs') {
+        // "Tape not returned": his defence of the film, said the first time the sleeve is read, written under it after.
+        quote(right ? 'vo_tape_sleeve' : null);
+        if (right && !(before & 2)) say('vo_tape_sleeve', { interrupt: true, subtitle: false });
+      }
+      // What there is to take is taken from the thing itself, once it has been read.
+      choices.replaceChildren(...((both ? readBoth() : right) && !kept && !inspectOnly ? [detail] : []));
     };
-    const target = (label: string, right: boolean) => {
-      const b = el('button', { class: 'find-target ' + (right ? 'find-right' : 'find-left'), onClick: () => choose(right) }, [el('span', { text: label })]);
-      b.setAttribute('aria-label', label);
-      return b;
-    };
-    const second = target(words.second, true);
-    view.append(target(words.first, false), second);
-    const last = epicFlag(app.state!, examined);
-    const kept = Boolean(epicFlag(app.state!, kind));
-    showPaper(kept ? 2 : last);
-    read.textContent = kept ? words.result : [words.opening, words.other, words.clue][last] ?? words.opening;
-    if (both && !kept) quote(last === 1 ? 'vo_stove_napalm' : last === 2 && readBoth() ? 'vo_stove_idea' : null);
-    if ((both ? readBoth() : last === 2) && !kept && !inspectOnly) actions.append(detail);
-    actions.append(back);
-    const dialog = el('dialog', { class: 'garage-key-dialog find-dialog' }, [el('header', { class: 'find-heading' }, [el('h2', { text: words.title }), notebookButton(app, kind)]), view, account, actions]);
-    dialog.setAttribute('aria-label', words.title);
-    dialog.addEventListener('keydown', e => e.stopPropagation());
+    const things = THINGS[kind];
+    const lean = (thing: Thing) => thing.closeup ?? { y: thing.y, scale: LEAN };
+    const room = paintedRoom(snack ? snackUrl : BLANK, 2, snack ? snackAlt() : words.opening,
+      [{ ...things[0], closeup: lean(things[0]), label: words.first, read: words.other }, { ...things[1], closeup: lean(things[1]), label: words.second, read: words.clue }],
+      index => {
+        held = index;
+        if (index === null) {
+          showPaper(0);
+          // Said as he pockets the sleeve, written under the place ever after.
+          quote(kind === 'vhs' && epicFlag(app.state!, kind) ? 'vo_tape_tonight' : null);
+          scene.release();
+          scene.narrate(epicFlag(app.state!, kind) ? words.result + (taken ? ' ' + L('Noté dans le carnet.', 'Written in the notebook.') : '') : words.opening);
+          return;
+        }
+        choose(index === 1);
+        paper.dataset.held = things[index]!.held;
+        const at = room.anchor(index);
+        scene.hold(room.board, at);
+        scene.lookAt(room.board, at.x);
+      });
+    if (snack) room.image.after(...snack.papers);
+    else room.image.after(frame);
+    snack?.taken(Boolean(epicFlag(app.state!, kind)), false);
+    paint();
+    scene.frame.style.setProperty('--room-ratio', String(room.ratio));
+    scene.frame.replaceChildren(room.host);
+    // In front of a thing, the way out of the place is the way back to the whole of it.
+    scene.leave.after(room.back);
+    // Stepping back is a press anywhere on the picture that is not something to do.
+    room.board.addEventListener('click', event => {
+      if (held !== null && !(event.target as HTMLElement).closest('button')) room.back.click();
+    });
+    // On a wide screen the paper is held up over the picture, on the side its thing leaves free; on a phone held
+    // upright the picture is too small for it and it is read with the story.
+    const upright = window.matchMedia('(orientation:portrait)');
+    const seat = () => { if (upright.matches) scene.story.prepend(paper); else room.board.append(paper); };
+    upright.addEventListener('change', seat);
+    seat();
+    scene.narrate(epicFlag(app.state!, kind) ? words.result : words.opening);
+    if (kind === 'vhs' && epicFlag(app.state!, kind)) quote('vo_tape_tonight');
     dialog.addEventListener('close', () => {
       window.clearTimeout(pending);
+      upright.removeEventListener('change', seat);
       if (activeDialog === dialog) {
         activeDialog = null;
         advance = undefined;
       }
-      dialog.remove();
       if (spot.isConnected && !activeDialog) spot.focus({ preventScroll: true });
     }, { once: true });
     activeDialog = dialog;
@@ -274,9 +356,11 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
       actionAge = calmMotion() ? duration : Math.min(duration, actionAge + dt);
       paint();
     };
-    app.ui.append(dialog);
-    dialog.showModal();
+    scene.open(app.ui);
+    (room.board.querySelector<HTMLElement>('.room-point') ?? scene.leave).focus({ preventScroll: true });
     if (both) for (const id of ['vo_stove_napalm', 'vo_stove_idea']) void audio.prepareSample(id);
+    if (kind === 'photo') void audio.prepareSample('vo_lamp_print');
+    if (kind === 'vhs') { void audio.prepareSample('vo_tape_sleeve'); void audio.prepareSample('vo_tape_tonight'); }
     // A close-up can be opened before its heavy illustration finishes decoding.
     const art = kind === 'trail' ? [trailUrl] : papers[kind];
     void Promise.allSettled(art.map(url => pictureFor(url).decode())).then(() => {

@@ -87,7 +87,8 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     finish(score, elapsed >= DURATION, round > 0, canvas);
   };
   actions.replaceChildren(left, right, autoFire, btn(L('Éjecter', 'Eject'), end));
-  const dialog = field.parentElement!;
+  // The page the film is played on: its keys are heard wherever the focus is in it.
+  const dialog = field.closest<HTMLElement>('.epic-night') ?? field.parentElement!;
   const listeners = new AbortController();
   const opts = { signal: listeners.signal };
   dialog.addEventListener('keydown', (e) => {

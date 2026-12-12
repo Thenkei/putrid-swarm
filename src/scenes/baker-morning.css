@@ -1,24 +1,2 @@
-.refuge-curiosities .baker-morning[open] { width:460px; max-width:min(460px,74vw); }
-.baker-morning canvas { display:block; width:100%; height:auto; background:#2e2920; margin-top:6px; }
-.baker-morning p { margin:6px 0 2px; }
-.baker-dialog {
-  width:min(440px,94vw); max-height:92dvh; margin:auto; padding:14px;
-  color:#efe1bb; background:#211c16; border:1px solid #94734d; pointer-events:auto;
-  box-shadow:0 12px 40px #000b;
-}
-.baker-dialog::backdrop { background:#15130fca; }
-.baker-dialog h2 { font-size:23px; margin:0 0 8px; }
-.baker-dialog p { font-size:16px; margin:9px 0; }
-.baker-dialog .btn { min-height:44px; font-size:16px; }
-@media (max-width:680px) and (orientation:portrait) {
-  .refuge-curiosities .baker-morning, .refuge-curiosities .baker-morning[open] {
-    width:fit-content; max-width:calc(200px / var(--stage-scale,1));
-  }
-  .refuge-curiosities .baker-morning > summary {
-    min-height:calc(44px / var(--stage-scale,1)); display:flex; align-items:center;
-    padding:calc(6px / var(--stage-scale,1)) calc(8px / var(--stage-scale,1));
-    font-size:calc(14px / var(--stage-scale,1)); line-height:1.13;
-  }
-  .refuge-curiosities .baker-morning > summary::before { content:'▸'; margin-right:.45em; }
-  .refuge-curiosities .baker-morning[open] > summary::before { content:'▾'; }
-}
+/* The baker's morning (scenes/baker-morning.ts): its painting is drawn, and fills the board of the scene. */
+.baker-scene .room-painting canvas { display:block; width:100%; height:100%; background:#2e2920; }

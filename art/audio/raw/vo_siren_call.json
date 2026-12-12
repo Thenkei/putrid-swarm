@@ -1,0 +1,19 @@
+{
+  "id": "vo_siren_call",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[counting, low] Trois cycles. [dryly, to them] C’est pas l’essai, les gars.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-07T00:24:55.684Z",
+  "bytes": 52287,
+  "sha256": "5320d9dc8f0c707dee80e7830acd89457b38ffd84a47bb971af23f8d3f6efc98"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_tape_tonight",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[under his breath, almost pleased with himself] Ce soir, avant qu’ils rappliquent… [short pause] [dryly, savouring it] je me la passe enfin.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-09T22:59:23.098Z",
+  "bytes": 81545,
+  "sha256": "d6a7fb6c815bc194c5a291d6cde219a8566a0aab6fd5b23bf1dd0357818f1719"
+}

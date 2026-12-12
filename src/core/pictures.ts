@@ -3,7 +3,7 @@
 // something that did not happen, so each rule below reads the night a neighbour comes off `BOSS_NIGHT`
 // and, where the trace depends on it, what became of him.
 
-import { BOSS_NIGHT, LOCATIONS, type SearchSpot } from './data/locations';
+import { BOSS_NIGHT, LOCATIONS } from './data/locations';
 import type { EndingId } from './endings';
 import type { KitchenStage } from './stove';
 import type { LocationId, NeighborId } from './types';
@@ -18,18 +18,6 @@ export const shedPlate = (day: number): string => (day <= BOSS_NIGHT.mower ? 'pl
 
 /** The backdrop of a place searched on `day`: its one painting, or the state of the week the shed is in. */
 export const locationPlate = (id: LocationId, day: number): string => (id === 'shed' ? shedPlate(day) : LOCATIONS[id].plate);
-
-/** Bare floor between the workbench and the mower's rectangle. */
-const BESIDE_THE_MOWER = { x: 0.29, y: 0.75 } as const;
-
-/**
- * Where a search spot is shown on the backdrop of `day`. The parcel cache of the shed is marked in
- * the middle of the mower's rectangle: while the mower stands on it, the mark moves to the floor beside it.
- */
-export function spotAt(id: LocationId, spot: Pick<SearchSpot, 'key' | 'x' | 'y'>, day: number): { readonly x: number; readonly y: number } {
-  if (id === 'shed' && spot.key === 'parcel-cache' && shedPlate(day) === 'plate_loc_shed_mower') return BESIDE_THE_MOWER;
-  return { x: spot.x, y: spot.y };
-}
 
 // ───────────────────────────── Paintings with the week in them ─────────────────────────────
 
