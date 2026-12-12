@@ -41,6 +41,18 @@ const hold = async (key, ms) => {
   await wait(ms);
   await page.keyboard.up(key);
 };
+/**
+ * Taps a key on a prompt and sees the tap taken: the prompt goes. A tap sent the instant a prompt shows up was once
+ * lost (one run in sixteen), so it is sent again while the prompt is still there.
+ */
+const tapOn = async (key, id) => {
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press(key);
+    const gone = await page.waitForFunction(cls => document.querySelector(`.qte-${cls}`) === null, id, { timeout: 700 }).then(() => true, () => false);
+    if (gone) return;
+  }
+  throw Error(`The tap on ${id} was never taken.`);
+};
 /** Holds a key until a prompt shows up (or goes away). */
 const holdUntil = async (key, id, present = true, timeout = 12000) => {
   await page.keyboard.down(key);
@@ -243,9 +255,9 @@ for (const branch of BRANCHES) {
   if (branch === 'emptied') {
     await walkIn(null);
     await holdUntil('ArrowLeft', 'take_leads');
-    await page.keyboard.press('Space');
+    await tapOn('Space', 'take_leads');
     await holdUntil('ArrowRight', 'clip');
-    await page.keyboard.press('Space');
+    await tapOn('Space', 'clip');
     await holdUntil('ArrowLeft', 'current');
     await page.keyboard.down('Space');
     await page.waitForFunction(() => document.querySelector('.qte') === null, null, { timeout: 8000 });
