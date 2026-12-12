@@ -1,6 +1,6 @@
 {
   "name": "putrid-swarm",
-  "version": "0.5.0-alpha",
+  "version": "0.6.0-alpha",
   "private": true,
   "packageManager": "pnpm@9.14.4",
   "type": "module",

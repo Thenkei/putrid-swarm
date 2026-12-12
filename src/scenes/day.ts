@@ -1,3 +1,4 @@
+import { refugeWear } from '../core/refuge';
 import { rememberDaybreak } from './day-retry';
 import { stoveOnPorch } from '../core/stove';
 import { notebookButton } from './field-notebook';
@@ -935,6 +936,7 @@ export class DayScene implements Scene {
       } }),
       homesteadLife: { day: state.day, hornAge: this.time - this.hornAt, wellAge: this.time - this.frogStart, squirrelMotion: this.squirrelMotion },
       barricades: state.yard.barricades,
+      wear: refugeWear(state),
       houseHpRatio: this.shownHouseHealth,
       houseGlow: this.houseRoomOver ? 1 : 0,
       thingGlow: this.thingGlow,

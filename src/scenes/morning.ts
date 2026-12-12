@@ -1,5 +1,6 @@
 // The morning after: what the night cost, told by the yard itself.
 
+import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
@@ -478,6 +479,7 @@ export class MorningScene implements Scene {
         ...(this.state.lastNight?.rattle
           ? { rattle: { sector: this.state.lastNight.rattle.sector, struckAt: null, height: this.state.lastNight.rattle.height, fate: this.state.lastNight.rattle.fate } }
           : { tinStake: { struckAt: null } }),
+        wear: refugeWear(this.state),
         houseHpRatio: yard.houseHp / HOUSE_MAX_HP,
         barricades: yard.barricades,
         decals: yard.decals,

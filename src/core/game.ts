@@ -7,6 +7,7 @@ import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMech
 import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
+import { markRefuge } from './refuge';
 import type { NightSim } from './night';
 import { NO_STOCK, rollAmbush, rollDispute, walkAway, type Resolution } from './encounters';
 import { ORCHARD, awaitsOrchard, isFate, type Ending } from './orchard';
@@ -560,14 +561,16 @@ export function concludeNight(state: GameState, sim: NightSim): GameState {
   if (state.phase !== 'night') return state;
   const report: NightReport = sim.report();
   const kills = Object.values(report.kills).reduce((sum, n) => sum + (n ?? 0), 0);
+  const yard = sim.toYard(state.yard);
+  const flags = withLetterUnderDoor(withNeighborStopped(state.flags, report), report);
   // A night survived may leave something to go and see in the morning (see core/chapters.ts).
   const base: GameState = openChapters(
     {
       ...afterFiring(state, report.shellsFired ?? 0),
-      yard: sim.toYard(state.yard),
+      yard,
       // The first night the gun fires leaves its hulls in the corridor (core/shell-trail.ts).
       // …and a night with the tins on a wire leaves what they were worth (core/rattle.ts).
-      flags: withRattleNight(withGunFired(withLetterUnderDoor(withNeighborStopped(state.flags, report), report), report.night, report.shellsFired ?? 0), report),
+      flags: markRefuge(withRattleNight(withGunFired(flags, report.night, report.shellsFired ?? 0), report), yard, report),
       lastNight: report,
       totals: { ...state.totals, kills: state.totals.kills + kills, triggers: state.totals.triggers + report.triggers },
     },

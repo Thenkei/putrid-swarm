@@ -4,6 +4,19 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.6 · On the other side of the glass
+
+The house keeps the marks of each night. Damage to a door leaves scuffs, a breach stains its approach and a repair adds salvaged boards. The roof takes a patch after the first damage to the house. Repairs restore the usual HP. Searches leave muddy tracks. Look at both sides of the house with `R`, then watch the chair and the window beside the monitors at dusk. Older saves start accumulating these marks from the next night.
+
+<details>
+<summary>Camera moments (spoilers)</summary>
+
+Watch an empty channel at dusk on nights three, five and seven. Breath fogs the lens, the picture dips and comes back off-centre. Two nights later someone knocks. Switch channels and check the thumbnail. On the last night, compare the picture with the opposite camera. The first wave that night has no music, ambient bed or groans. Alerts, speech and device sounds remain audible. These sequences never create a contact or change the wave schedule. Reduced motion keeps the framing and lighting steady.
+
+</details>
+
+With the dev server running, `node tools/refuge-check.mjs [output-directory]` tours the monitors on French desktop and English touch layouts. Give it a directory to capture the yard, control room and camera moments from sample checkpoints. Set `PS_URL` for another port.
+
 ## Alpha 0.5 · Before dark
 
 Each morning the village map changes. Follow the tyre marks across the Mower’s lawn, watch for the blue light at the station and count the empty chairs outside the town hall. The map keeps the same landmarks and roads all week.

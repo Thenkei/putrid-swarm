@@ -1,3 +1,4 @@
+import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
 // The night: a desk, four cameras, and traps fired by hand.
@@ -52,6 +53,8 @@ import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
 import { BarnMoth } from '../render/house-reactions';
 import { GateHedge } from '../render/gate-hedge';
+import { MonitorMemory, displaced } from '../core/afterimage';
+import { drawAfterimage } from '../render/afterimage';
 import { NightWildlife } from './night-wildlife';
 import { CamperDoorFeed } from './camper-door';
 import { BrushPassage } from '../render/brush';
@@ -66,7 +69,7 @@ import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
 import { applyCctv, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
 import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
-import { drawPlate, oneArmed } from './common';
+import { drawControlRoom, oneArmed } from './common';
 import { goFinale, goMorning, goNight, goTitle } from './flow';
 import { HandGauge, cameraAwaitingHand, handCoached, trapsAwaitingHand, withHandCoached } from './hand';
 import { PauseMenu } from './pause';
@@ -141,7 +144,7 @@ export class NightfallScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    drawPlate(ctx, 'plate_control_room', { zoom: 1.02 + this.time * 0.004, focusY: 0.42, oneArmed: oneArmed(this.app.state) });
+    if (this.app.state) drawControlRoom(ctx, this.app.state, calmMotion() ? 1.02 : Math.min(1.09, 1.02 + this.time * .004), this.time);
   }
 
   onKeyDown(code: string): void {
@@ -301,6 +304,7 @@ export class NightScene implements Scene {
   private bossAlive: NeighborId | null = null;
   private readonly barnMoth = new BarnMoth(5);
   private readonly hedge = new GateHedge();
+  private readonly monitor: MonitorMemory;
   private readonly wildlife: NightWildlife;
   private nextGroan = 5;
   private nextBark = 9;
@@ -315,6 +319,7 @@ export class NightScene implements Scene {
 
   constructor(private readonly app: App) {
     const state = this.state;
+    this.monitor = new MonitorMemory(state.day);
     this.wildlife = new NightWildlife(createRng(state.seed ^ Math.imul(state.day, 0x9e3779b9)).next);
     this.siren = sirenForNight(state);
     this.detectorFound = hasDetector(state);
@@ -394,6 +399,8 @@ export class NightScene implements Scene {
       this.camperDoor = new CamperDoorFeed();
       void audio.prepareSample('camper_inside_knock');
     }
+    if (this.sim.night === 3) void audio.prepareSample('camper_breath');
+    if (this.sim.night === 5) void audio.prepareSample('camper_inside_knock');
     if (this.sim.night === BOSS_NIGHT.mechanic) void audio.prepareSample('mechanic_chain');
     if (this.sim.night === MOON_NIGHT) void audio.prepareSample('vo_moon_threshold');
     if (this.sim.night === BOSS_NIGHT.chief) {
@@ -525,6 +532,7 @@ export class NightScene implements Scene {
   exit(): void {
     this.beat?.dispose();
     this.beat = null;
+    this.hushMonitor();
     this.crossbow.dispose();
     this.hushChain();
     this.quietWildlife();
@@ -1109,7 +1117,9 @@ export class NightScene implements Scene {
   }
 
   private viewFor(sector: SectorId, rect: { x: number; y: number; w: number; h: number }, zoom: number): View {
-    return cameraView(sector, rect, zoom);
+    const view = cameraView(sector, rect, zoom);
+    const shift = displaced(this.monitor.on(sector), calmMotion());
+    return shift ? { ...view, cx: view.cx + shift * .68, cy: view.cy - shift * 1.15 } : view;
   }
 
   // ───────────────────────────── HUD sync ─────────────────────────────
@@ -1575,6 +1585,7 @@ export class NightScene implements Scene {
     if (this.ending) return;
     this.paused = !this.paused;
     if (this.paused) {
+      this.hushMonitor();
       this.fadeWildlife();
       this.hushChain();
       this.beat?.quiet();
@@ -1772,6 +1783,11 @@ export class NightScene implements Scene {
       switch (event.type) {
         case 'wave': {
           this.ebbPending = false;
+          // The last evening's first wave comes without a soundtrack. Keep every actionable cue.
+          if (this.sim.night === LAST_NIGHT && event.index <= 2) {
+            audio.setMusic(event.index === 1 ? 'none' : 'night');
+            audio.setAmbience(event.index === 1 ? 'none' : 'night');
+          }
           // The number is on the top bar, which marks the change (markWave); only the siren has more to say.
           const turned = this.siren ? sirenPackFor(this.sim.night) : null;
           if (turned?.wave === event.index) {
@@ -2204,7 +2220,7 @@ export class NightScene implements Scene {
     // Let Hugo finish his threat, then grunt in the gap after a real shot.
     const shot = this.sim.lastHouseShot;
     if (this.barnMoth.step(this.sim.time) && (this.cam === 'grange' || this.cam === 'portail') && !this.isDark(this.cam)
-      && !audio.speaking && !this.sim.awayFromDesk && !this.ending && this.speed === 1) audio.play('moth_tick');
+      && !audio.speaking && !this.sim.awayFromDesk && !this.ending && !this.silentWave && !this.monitor.active && this.speed === 1) audio.play('moth_tick');
     if (this.houseEffortPending && shot && this.sim.deskReturnIn > 0.8
       && this.sim.time - shot.at >= 0.22 && !audio.speaking) {
       this.houseEffortPending = false;
@@ -2212,8 +2228,29 @@ export class NightScene implements Scene {
     }
     this.maybeCoach();
     this.sayHeldLine();
+    this.updateMonitor();
     this.updateWildlife(dt);
     this.syncHud();
+  }
+
+  private get silentWave(): boolean {
+    return this.sim.night === LAST_NIGHT && this.sim.waveIndex === 1;
+  }
+
+  private hushMonitor(): void {
+    if (this.sim.night === 3) audio.fadeOut('camper_breath', .06);
+    if (this.sim.night === 5) audio.fadeOut('camper_inside_knock', .06);
+  }
+
+  private updateMonitor(): void {
+    const clear = this.speed === 1 && !this.deskLeft && !this.epic.active && !this.ending
+      && !this.sim.cameraLost && this.sim.waveIndex === 0 && !this.sim.enemies.length;
+    const cue = this.monitor.update(this.sim.time, this.cam, clear);
+    if (cue === 'end') this.hushMonitor();
+    else if (cue && !audio.speaking) {
+      if (cue === 'breath') audio.play('camper_breath', .71, .76);
+      else audio.play('camper_inside_knock', .57, 1.17);
+    }
   }
 
   private quietWildlife(dt = 0): void {
@@ -2226,7 +2263,7 @@ export class NightScene implements Scene {
 
   private updateWildlife(dt: number): void {
     const contact = this.hedge.takeSound();
-    if (this.epic.active || this.coach || this.ending || this.sim.awayFromDesk || this.speed !== 1) {
+    if (this.monitor.active || this.silentWave || this.epic.active || this.coach || this.ending || this.sim.awayFromDesk || this.speed !== 1) {
       this.quietWildlife(dt);
       return;
     }
@@ -2249,7 +2286,7 @@ export class NightScene implements Scene {
   /** The lot is never silent while something is walking on it. */
   private murmur(): void {
     const count = this.sim.enemies.length;
-    if (count > 0 && this.time >= this.nextGroan) {
+    if (!this.silentWave && count > 0 && this.time >= this.nextGroan) {
       audio.play('groan', 0.5 + Math.min(count, 12) / 24);
       this.nextGroan = this.time + 2.5 + Math.random() * 5;
     }
@@ -2317,6 +2354,7 @@ export class NightScene implements Scene {
       ...(this.wildlife.owl && { nightOwl: this.wildlife.owl }),
       ...(this.sunriseAge !== undefined && { sunriseAge: this.sunriseAge }),
       carPresent: true,
+      wear: refugeWear(this.state),
       houseHpRatio: this.sim.houseHp / HOUSE_MAX_HP,
       houseBreaks: this.houseBreaks,
       ...(this.sim.lastHouseShot && this.sim.awayFromDesk && { indoorShot: { sector: this.sim.lastHouseShot.sector, age: this.sim.time - this.sim.lastHouseShot.at } }),
@@ -2415,6 +2453,7 @@ export class NightScene implements Scene {
   private drawLiveCamera(mctx: CanvasRenderingContext2D, sector: SectorId, view: View, frame: WorldFrame): void {
     const drawn = drawWorld(mctx, view, frame);
     applyNight(mctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
+    drawAfterimage(mctx, view, this.monitor.on(sector));
     applyCctv(mctx, view, cameraSignalTime(sector, frame.time), 1);
     if (this.siren === sector) drawSirenApproach(mctx, view, sector, this.sim.time - this.sirenAt);
     drawPlantedBolts(mctx, view, drawn);
@@ -2470,6 +2509,7 @@ export class NightScene implements Scene {
       const frame = this.frame(this.cam, true);
       const drawn = drawWorld(ctx, view, frame, this.revealedProps);
       applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
+      drawAfterimage(ctx, view, this.monitor.on(this.cam));
       applyCctv(ctx, view, cameraSignalTime(this.cam, frame.time), 0.85);
       if (this.siren === this.cam) drawSirenApproach(ctx, view, this.cam, this.sim.time - this.sirenAt);
       drawPlantedBolts(ctx, view, drawn);
