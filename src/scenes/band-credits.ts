@@ -6,6 +6,7 @@ import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { bandButton, print } from './band-memories';
+import { CreditsScene } from './credits';
 
 export class BandCredits implements Scene {
   private readonly photos: number[];
@@ -21,8 +22,9 @@ export class BandCredits implements Scene {
 
   enter() {
     hush();
-    audio.setAmbience('none');
-    audio.setMusic('credits');
+    // Save the full credits theme for the creators' story, timed to its last chord.
+    audio.setAmbience('day');
+    audio.setMusic('won');
     void audio.prepareSample('vo_band_again');
     const pause = bandButton('Pause', () => {
       this.paused = !this.paused;
@@ -33,7 +35,7 @@ export class BandCredits implements Scene {
         bandButton(L('‹ Avant', '‹ Back'), () => this.show(this.index - 1)),
         pause,
         bandButton(L('Après ›', 'Next ›'), () => this.show(this.index + 1)),
-        bandButton(L('Passer', 'Skip'), () => this.leave()),
+        bandButton(S().credits.menu, () => this.leave()),
       ]),
     ]));
     this.show(0);
@@ -57,22 +59,17 @@ export class BandCredits implements Scene {
       L('Saint-Jean 2009 · Une seule plainte', 'Midsummer 2009 · Only one complaint'),
       L('Putrid Swarm · Tous les quatre', 'Putrid Swarm · All four of us'),
     ];
-    const { roll, thanks, disclaimer } = S().credits;
-    const final = id === 8;
-    const split = Math.ceil(this.photos.length / 2);
-    const roles = index < split ? roll.slice(0, 2) : roll.slice(2);
-    this.page.replaceChildren(print(id, captions[id]!), el('article', {}, [
-      ...roles.map(entry => el('section', {}, [el('small', { text: entry.role }), ...entry.names.map(text => el('b', { text }))])),
-      el('p', { text: final ? thanks : disclaimer }),
-      final ? el('blockquote', { text: S().voice.vo_band_again }) : null,
-    ]));
-    if (final) say('vo_band_again', { interrupt: true, subtitle: false });
+    this.page.replaceChildren(print(id, captions[id]!));
+    if (id === 8) {
+      this.page.append(el('blockquote', { text: S().voice.vo_band_again }));
+      say('vo_band_again', { interrupt: true, subtitle: false });
+    }
   }
 
   private leave() {
     if (this.left) return;
     this.left = true;
-    this.done();
+    this.app.go(() => new CreditsScene(this.app, this.done));
   }
 
   onKeyDown(code: string, event: KeyboardEvent) {
@@ -85,7 +82,8 @@ export class BandCredits implements Scene {
   update(dt: number) {
     if (this.paused || this.left) return;
     this.elapsed += dt;
-    if (this.elapsed >= 5.5) this.show(this.index + 1);
+    const duration = this.index === this.photos.length - 1 ? 5.5 : 3.2;
+    if (this.elapsed >= duration) this.show(this.index + 1);
   }
 
   exit() {

@@ -122,7 +122,10 @@ export class CreditsScene implements Scene {
   private photoAt: number | null = null;
   private readonly cues: { readonly at: number; done: boolean; readonly run: () => void }[] = [];
 
-  constructor(private readonly app: App) {
+  constructor(
+    private readonly app: App,
+    private readonly done: () => void = () => goTitle(app),
+  ) {
     // Whoever has reached the end of a run may see where it was going; the mower only once it has been ridden.
     const seen = seenEndings();
     this.pool = endingsTally('finale').seen > 0 ? [...IDEAS.slice(0, 3), ...IDEAS_SEEN.filter((idea) => creditsMayShow(idea.art, seen)), ...IDEAS.slice(3)] : IDEAS;
@@ -194,7 +197,7 @@ export class CreditsScene implements Scene {
     if (this.left) return;
     this.left = true;
     audio.setMusic('none');
-    goTitle(this.app);
+    this.done();
   }
 
   onKeyDown(code: string): void {

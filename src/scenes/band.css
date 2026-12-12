@@ -109,15 +109,10 @@ dialog.band-room {
 }
 
 .band-roll { position:absolute; inset:0; pointer-events:auto; background:radial-gradient(ellipse at 32% 45%,#553921,#100a08 71%); color:#ffe9c9; font:25px/1.26 var(--slab-font); }
-.band-page { position:absolute; inset:0 62px 80px; display:grid; grid-template-columns:58% 42%; align-items:center; gap:20px; }
-.band-page .band-print { width:92%; margin:0; }
-.band-page article { text-align:center; }
-.band-page small { display:block; margin-bottom:8px; color:#e7ad6e; }
-.band-page b { display:block; font-size:1.26em; }
-.band-page section + section { margin-top:36px; }
-.band-page p { margin:44px 12px 0; font-size:.8em; }
-.band-page blockquote { margin:22px 0 0; color:#ffcb88; font:italic 32px Georgia,serif; }
-.band-roll nav { position:absolute; bottom:34px; right:64px; display:flex; gap:14px; }
+.band-page { position:absolute; inset:0 0 84px; display:grid; place-items:center; grid-template-rows:1fr 54px; }
+.band-page .band-print { width:660px; margin:0; padding:16px 16px 8px; }
+.band-page blockquote { margin:0; color:#ffcb88; text-align:center; font:italic 32px Georgia,serif; }
+.band-roll nav { position:absolute; bottom:24px; inset-inline:0; justify-content:center; display:flex; gap:14px; }
 .band-roll nav button { min-width:125px; }
 @media (prefers-reduced-motion:no-preference) {
   .band-page .band-print { animation:band-develop .65s ease-out; }
@@ -127,9 +122,8 @@ dialog.band-room {
 @media (max-width:880px) and (orientation:portrait) {
   #stage:has(.band-roll) { overflow:visible; }
   #ui > .band-roll { inset:50% auto auto 50%; width:100vw; height:100dvh; transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); font-size:clamp(15px,2.1dvh,23px); pointer-events:auto; }
-  .band-page { inset:12px 10px 68px; grid-template-columns:1fr; align-content:center; gap:3dvh; overflow:auto; }
-  .band-page .band-print { width:min(88%,50dvh); margin:auto; }
-  .band-page section + section,.band-page p,.band-page blockquote { margin-top:1.6dvh; }
+  .band-page { inset:12px 10px 68px; grid-template-rows:auto auto; align-content:center; gap:4dvh; }
+  .band-page .band-print { width:min(88vw,65dvh); padding:2% 2% 1%; }
   .band-page blockquote { font-size:1.2em; }
   .band-roll nav { inset:auto 8px 12px; justify-content:center; gap:5px; }
   .band-roll nav button { min-height:44px; min-width:0; padding:4px 8px; font-size:15px; }

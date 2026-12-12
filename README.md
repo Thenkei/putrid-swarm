@@ -6,7 +6,7 @@ The campaign follows Hugo from the opening on his computer screen to the seventh
 
 ## Alpha 0.9 · The Saturday dance
 
-Someone left Hugo a message. The village still remembers when he used to play. There are photographs to turn over, a door behind the town hall lectern from Wednesday onwards, and a rehearsal to listen to. All of it is optional. Who makes it home and what comes back in the wagon change the sound and the sight of the last concert. Stay through the song to see the village as it was.
+Someone left Hugo a message. The village still remembers when he used to play. There are photographs to turn over, a door behind the town hall lectern from Wednesday onwards, and a rehearsal to listen to. All of it is optional. Who makes it home and what comes back in the wagon change the sound and the sight of the last concert. Stay through the song to see the village as it was, then meet the three friends behind the game before returning to your score.
 
 The two reports about the bridge are rumours. [Alpha 0.10 design notes](docs/ALPHA_0.10.md) cover possible future campaigns.
 

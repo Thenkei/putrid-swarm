@@ -31,7 +31,6 @@ import { S, fmt } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
-import { BandCredits } from './band-credits';
 import { CreditsScene } from './credits';
 import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
@@ -159,12 +158,7 @@ export class EndScene implements Scene {
         goDay(this.app, { reveal: true });
       }),
       el('button', { class: 'btn', text: s.end.menu, onClick: () => goTitle(this.app) }),
-      el('button', { class: 'btn', text: s.credits.menu, onClick: () => {
-        const credits = () => this.app.go(() => new CreditsScene(this.app));
-        if (dawn && state && this.options.song?.result.full) {
-          this.app.go(() => new BandCredits(this.app, state, credits));
-        } else credits();
-      } }),
+      el('button', { class: 'btn', text: s.credits.menu, onClick: () => this.app.go(() => new CreditsScene(this.app)) }),
     );
 
     const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
