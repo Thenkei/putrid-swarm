@@ -316,6 +316,7 @@ export const fr = {
     nothing: 'rien',
     tonight: 'Cette nuit',
     tonightUnknown: 'Rien d’annoncé. Ce n’est pas rassurant.',
+    crowdWarning: '« Hugo, j’en ai vu au moins cinquante dans le bois, en face de ton portail. Ce soir, ils vont débarquer en masse ! »',
     tonightBoss: '{name} a passé la nuit dehors.',
     tonightFrom: 'Traces fraîches côté {sectors}.',
     /** Under it, for whoever watched the herd go by (core/crossing.ts hoovesTonight): the doors tonight's jumpers come to, or none. */
@@ -813,6 +814,8 @@ export const fr = {
         account: 'Un recommandé à votre nom. En main propre, contre signature.',
         if: '“Pas au guichet. Au portail.” Elle y est. La manche de l’uniforme est déchirée au coude.',
         /** Under her account, for whoever turned the delivery slip over by day (core/beats.ts ARRIVAL_MORE). */
+        flowers: 'Elle compte sur ses doigts, comme au guichet. Cette fois, elle va jusqu’à quatorze.',
+        daisy: 'Elle me tend la main. La quatorzième est encore dans ma poche.',
         back: 'Au dos de l’avis : “Le préposé frappe deux fois et attend. Tout geste contre le préposé vaut refus.”',
       },
       chief: {

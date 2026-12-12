@@ -4,6 +4,7 @@
 // read off the strings; a later line is one more step here, shown only once something was found by day.
 // Whether a moment was seen lives in the run's flags, so a night played again after a defeat knows it too.
 
+import { FLOWERS } from './flowers';
 import { crossbowReady } from './crossbow';
 import { SLIP_BACK_FLAG } from './registered-letter';
 import { SIREN_MAYOR_FLAG } from './siren';
@@ -78,7 +79,11 @@ export const ARRIVAL_RECALLS: Readonly<Record<NeighborId, FlagTest>> = {
  * criterion, said on a page the night already stops for, a few seconds before she waits.
  */
 export const ARRIVAL_MORE: Readonly<Partial<Record<NeighborId, readonly BeatLine[]>>> = {
-  mail: [{ text: 'beat.arrival.mail.back', when: { flag: SLIP_BACK_FLAG } }],
+  mail: [
+    { text: 'beat.arrival.mail.back', when: { flag: SLIP_BACK_FLAG } },
+    { text: 'beat.arrival.mail.flowers', when: { flag: FLOWERS.laid } },
+    { text: 'beat.arrival.mail.daisy', when: { flag: FLOWERS.asked }, unless: { flag: FLOWERS.laid } },
+  ],
 };
 
 const name = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, camera: true, text: `beat.arrival.${boss}.see` });

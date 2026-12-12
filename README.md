@@ -4,6 +4,18 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.5 · Before dark
+
+Each morning the village map changes. Follow the tyre marks across the Mower’s lawn, watch for the blue light at the station and count the empty chairs outside the town hall. The map keeps the same landmarks and roads all week.
+
+**Avant la nuit / Before dark** appears in Hugo’s notebook at home and beside the map. A line on the map selects the destination and shows the trip budget. You still decide whether to drive. The list follows the leads Hugo has found, who will be there at arrival, the time left to get home and what is missing for repairs. It can point to an unsearched lot, but a rival or an earlier visitor may still get there first.
+
+**La quatorzième / The fourteenth** starts in the empty shed on Tuesday. Look at the daisies, then ask about them at the satchel on the bicycle in the post office. You have through Thursday to take the last one back. The last gesture takes fifteen minutes and always leaves time to drive home. The notebook keeps what happened, the village remembers and the Mail Carrier’s arrival on night five changes with your answer.
+
+The last rush of night one puts more pressure on the gate. On day two, the Mail Carrier warns Hugo about the crowd in the woods while he still has the day to prepare. That night 51 villagers come up the lane before the Mower. The closing waves of nights five, six and seven pair heavy arrivals at different doors. The radio forecast still gives the same totals for each door on the last night.
+
+With the dev server running, `node --import tsx tools/village-check.mjs [output-directory]` follows the three trips on French desktop and English touch layouts, reloads the save and checks the time spent and the notebook. Set `PS_URL` for another port.
+
 ## Play
 
 Online: <https://thenkei.github.io/putrid-swarm/> (built and deployed from `main` by `.github/workflows/deploy.yml`).

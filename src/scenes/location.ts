@@ -1,3 +1,4 @@
+import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
 import { drawEpicFind, epicFind, FIND_OUTLINES } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
@@ -435,6 +436,10 @@ export class LocationScene implements Scene {
     if (this.find) things.dress(this.find.spot, 'find', false, FIND_OUTLINES[this.find.spot.dataset.find ?? '']);
     const curiosity = !this.concealing && (this.find?.spot ?? (!this.stop && epicObject(this.app, () => this.refresh())));
     if (curiosity) this.hud.append(curiosity);
+    if (!this.concealing) {
+      const flowers = flowerSpot(this.app, things, () => this.refresh());
+      if (flowers) this.hud.append(flowers);
+    }
   }
 
   private showSpringReceipt(at: { x: number; y: number }): void {
@@ -965,6 +970,7 @@ export class LocationScene implements Scene {
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
     drawEpicFind(ctx, this.state, findActionAge);
     this.roomLife.draw(ctx, calmMotion());
+    drawFlowers(ctx, this.state);
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

@@ -55,17 +55,17 @@ export const PACING = {
 const g = (sector: SectorId, type: EnemyTypeId, count: number, every: number, delay = 0): SpawnGroup => ({ sector, type, count, every, delay });
 
 /** The crowd that comes up the gate lane at the start of night 2's last wave. */
-export const GATE_CROWD = { walkers: 54, runners: 12 } as const;
+export const GATE_CROWD = { walkers: 42, runners: 9 } as const;
 
 export const NIGHTS: readonly NightPlan[] = [
-  // Night 1 — villagers only, almost all by the gate. The yard that is already in place holds it:
-  // the point is to watch the automatic traps work and to drop the log once or twice.
+  // Night 1 — villagers only, almost all by the gate. The starting yard holds it.
+  // The last rush pairs the gate with the barn. Ignoring the desk costs daylight tomorrow.
   {
     breath: 12, hold: 40, dawn: 35,
     waves: [
       { groups: [g('portail', 'shambler', 3, 3)] },
       { groups: [g('portail', 'shambler', 4, 2.2), g('grange', 'shambler', 3, 2.2, 3), g('grange', 'runner', 3, 1.2, 8)] },
-      { groups: [g('portail', 'shambler', 6, 1.8), g('grange', 'shambler', 5, 1.8, 2), g('portail', 'runner', 3, 1.2, 7), g('grange', 'runner', 4, 1.2, 9)] },
+      { groups: [g('portail', 'shambler', 6, 1.8), g('grange', 'shambler', 5, 1.8, 2), g('portail', 'runner', 7, 1, 7), g('grange', 'runner', 4, 1.2, 9)] },
     ],
   },
   // Night 2 — the runners, and Le Tondeur for the finale. The orchard camera goes during the second wave.
@@ -123,7 +123,8 @@ export const NIGHTS: readonly NightPlan[] = [
       },
       {
         groups: [g('arriere', 'shambler', 9, 1.4), g('grange', 'runner', 6, 1.6, 2), g('verger', 'boar', 2, 4, 5), g('portail', 'brute', 1, 1, 7),
-          g('portail', 'dog', 6, 1.4, 9), g('grange', 'shambler', 6, 1.6, 11)],
+          g('portail', 'dog', 6, 1.4, 9), g('grange', 'shambler', 6, 1.6, 11),
+          g('grange', 'brute', 1, 1, 6), g('arriere', 'brute', 3, 2, 4)],
       },
     ],
   },
@@ -149,7 +150,8 @@ export const NIGHTS: readonly NightPlan[] = [
       { groups: [g('arriere', 'shambler', 6, 1.4), g('verger', 'runner', 5, 1.4), g('grange', 'dog', 5, 1.4, 2), g('portail', 'dog', 4, 1.4, 4), g('portail', 'shambler', 5, 1.4, 6)] },
       {
         groups: [g('portail', 'shambler', 8, 1.3), g('arriere', 'shambler', 6, 1.3), g('grange', 'runner', 6, 1.3), g('verger', 'deer', 5, 1.5),
-          g('arriere', 'brute', 1, 1, 4), g('verger', 'dog', 4, 1.4, 6), g('portail', 'boar', 1, 1, 8), g('verger', 'shambler', 5, 1.4, 9)],
+          g('arriere', 'brute', 1, 1, 4), g('verger', 'dog', 4, 1.4, 6), g('portail', 'boar', 1, 1, 8), g('verger', 'shambler', 5, 1.4, 9),
+          g('portail', 'brute', 3, 2, 5), g('arriere', 'brute', 1, 1, 8)],
       },
     ],
   },
@@ -164,8 +166,9 @@ export const NIGHTS: readonly NightPlan[] = [
       { groups: [g('arriere', 'shambler', 6, 1.6), g('portail', 'dog', 4, 1.5, 2), g('verger', 'deer', 4, 1.6, 4), g('portail', 'runner', 5, 1.5, 6), g('grange', 'dog', 2, 1.7, 8)] },
       { groups: [g('portail', 'shambler', 8, 1.4), g('arriere', 'runner', 6, 1.4, 2), g('verger', 'runner', 4, 1.6, 3), g('arriere', 'dog', 4, 1.5, 5), g('arriere', 'boar', 1, 1, 8)] },
       {
-        groups: [g('portail', 'shambler', 9, 1.3), g('arriere', 'dog', 6, 1.4, 1), g('verger', 'deer', 4, 1.6, 2), g('arriere', 'shambler', 8, 1.4, 3),
-          g('portail', 'runner', 7, 1.3, 5), g('portail', 'brute', 1, 1, 7), g('arriere', 'boar', 1, 1, 9), g('verger', 'dog', 3, 1.5, 10)],
+        groups: [g('portail', 'shambler', 7, 1.3), g('arriere', 'dog', 6, 1.4, 1), g('verger', 'deer', 4, 1.6, 2), g('arriere', 'shambler', 6, 1.4, 3),
+          g('portail', 'runner', 7, 1.3, 5), g('portail', 'brute', 1, 1, 7), g('arriere', 'boar', 1, 1, 9), g('verger', 'dog', 3, 1.5, 10),
+          g('portail', 'brute', 2, 2, 4), g('arriere', 'brute', 2, 3, 8)],
       },
     ],
   },

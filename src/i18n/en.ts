@@ -292,6 +292,7 @@ export const en: Strings = {
     nothing: 'nothing',
     tonight: 'Tonight',
     tonightUnknown: 'Nothing announced. That is not reassuring.',
+    crowdWarning: '“Hugo, I saw at least fifty of them in the woods across from your gate. They’ll come all at once tonight!”',
     tonightBoss: '{name} spent the night outdoors.',
     tonightFrom: 'Fresh tracks on the {sectors} side.',
     tonightHooves: 'Among them, hooves: on the {sectors} side.',
@@ -727,6 +728,8 @@ export const en: Strings = {
         see: 'Stop 12: two knocks, nobody. She ticks it off. Stop 13, the last: this is it.',
         account: 'A registered letter in your name. Into your own hand, against a signature.',
         if: '“Not at the counter. At the gate.” She is there. The sleeve of her uniform is torn at the elbow.',
+        flowers: 'She counts on her fingers, just like at the counter. This time she gets to fourteen.',
+        daisy: 'She holds out her hand. The fourteenth is still in my pocket.',
         back: 'On the back of the notice: “The carrier knocks twice and waits. Any gesture against the carrier counts as a refusal.”',
       },
       chief: {

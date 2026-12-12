@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { beatSteps, withBeatSeen } from '../src/core/beats';
+import { FLOWERS, FLOWER_HOURS, flowerAction, tendFlowers } from '../src/core/flowers';
+import { arriveHome, leaveLocation, newGame, travelTo } from '../src/core/game';
+import { noteFailingCamera } from '../src/core/orchard';
+import { deserialize, serialize } from '../src/core/save';
+import type { GameState, LocationId, Result } from '../src/core/types';
+import { reachableNotes, villageLine } from '../src/scenes/outing-notes';
+
+function unwrap<T>(result: Result<T, unknown>): T {
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
+  return result.value;
+}
+const home = (s: GameState) => unwrap(arriveHome(unwrap(leaveLocation(s)).state)).state;
+const visit = (s: GameState, id: LocationId) => unwrap(travelTo(s, id)).state;
+const day = (n: number): GameState => ({ ...newGame(54), day: n });
+const lines = (s: GameState) => beatSteps(s, 'arrival:mail').flatMap(step => step.more?.map(l => l.text) ?? []);
+
+describe('the fourteenth daisy', () => {
+  it('survives the drive and a reload, costs one quarter hour once and changes what Hugo remembers at the gate', () => {
+    const there = visit(day(3), 'shed');
+    const seen = tendFlowers(there, 'seen');
+    expect(seen.hoursLeft).toBe(there.hoursLeft);
+    expect(tendFlowers(seen, 'asked')).toBe(seen);
+    const saved = deserialize(serialize(home(seen)))!;
+    expect(reachableNotes(saved).map(n => n.place)).toContain('post');
+    const post = visit(saved, 'post');
+    const asked = tendFlowers(post, 'asked');
+    expect(asked.hoursLeft).toBe(post.hoursLeft);
+    expect(lines(asked)).toEqual(['beat.arrival.mail.daisy']);
+    const again = visit(home(asked), 'shed');
+    const laid = tendFlowers(again, 'laid');
+    expect(laid.hoursLeft).toBe(again.hoursLeft - FLOWER_HOURS);
+    expect(tendFlowers(laid, 'laid')).toBe(laid);
+    expect(flowerAction(laid)).toBeNull();
+    expect(lines(laid)).toEqual(['beat.arrival.mail.flowers']);
+    expect(lines(withBeatSeen(laid, 'arrival:mail'))).toEqual([]);
+    expect(villageLine({ ...laid, day: 6 })).not.toBe(villageLine(day(6)));
+  });
+
+  it('closes after Thursday, protects the return trip and allows the exact last quarter hour', () => {
+    const state = { ...day(5), flags: { [FLOWERS.seen]: 3, [FLOWERS.asked]: 4 } };
+    expect(flowerAction(day(2))).toBeNull();
+    expect(flowerAction({ ...state, day: 6 })).toBeNull();
+    expect(tendFlowers(state, 'laid')).toBe(state);
+    const short = visit({ ...state, hoursLeft: .5 }, 'shed');
+    expect(tendFlowers(short, 'laid')).toBe(short);
+    expect(reachableNotes({ ...state, hoursLeft: .5 })).toEqual([]);
+    const exact = visit({ ...state, hoursLeft: .75 }, 'shed');
+    expect(home(tendFlowers(exact, 'laid')).hoursLeft).toBe(0);
+  });
+});
+
+describe('before dark', () => {
+  const has = (s: GameState, place: LocationId) => reachableNotes(s).some(n => n.place === place);
+  it('uses the arrival clock and stops sending Hugo to a neighbour he has already seen today', () => {
+    expect(has({ ...day(1), hoursLeft: 5.75 }, 'garage')).toBe(true);
+    expect(has({ ...day(1), hoursLeft: 5.5 }, 'garage')).toBe(false);
+    expect(has(home(visit(day(1), 'garage')), 'garage')).toBe(false);
+    expect(has(day(5), 'garage')).toBe(false);
+  });
+  it('only points to the repairs counter after seeing the flicker, and drops it when the day passes', () => {
+    expect(has(day(2), 'hardware')).toBe(false);
+    const seen = noteFailingCamera(day(2));
+    expect(has(seen, 'hardware')).toBe(true);
+    expect(has({ ...seen, day: 3 }, 'hardware')).toBe(false);
+    expect(has({ ...seen, hoursLeft: 1.5 }, 'hardware')).toBe(false);
+  });
+
+  it('updates the repair errand as supplies run out, lots are emptied and the stock is replenished', () => {
+    const base = day(6);
+    const broken = { ...base, inventory: { ...base.inventory, springs: 0 },
+      yard: { ...base.yard, devices: base.yard.devices.map(d => d.type === 'spikes' ? { ...d, broken: true, hp: 0 } : d) } };
+    expect(has(broken, 'shed')).toBe(true);
+    const empty = { ...broken, locations: { ...broken.locations, shed: { ...broken.locations.shed, searched: [0, 1, 2, 3, 4] } } };
+    expect(has(empty, 'shed')).toBe(false);
+    expect(has(empty, 'garage')).toBe(true);
+    expect(has({ ...empty, inventory: base.inventory }, 'garage')).toBe(false);
+  });
+});

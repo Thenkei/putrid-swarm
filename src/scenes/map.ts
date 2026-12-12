@@ -12,13 +12,11 @@ import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
-import { epicFlag } from '../core/epics';
-import { detectorLead } from '../core/dead-channel';
-import { ashtrayLead } from '../core/lamp';
-import { tapeLead } from '../core/tape';
-import { sirenLead } from '../core/siren';
+import { outingNotes, reachableNotes, villageLine } from './outing-notes';
+import { drawVillageWeek } from '../render/village-week';
+import './village.css';
 import { soundNoonTest } from './siren-box';
-import { isShellPlace, shellLead, showsShellsOnMap } from '../core/shell-trail';
+import { showsShellsOnMap } from '../core/shell-trail';
 import { inventoryBar, resourceChip, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
@@ -99,23 +97,15 @@ export class MapScene implements Scene {
       inventoryBar(state.inventory, shellsOf(state)),
     ]);
 
+    const notes = outingNotes(state);
     const pins = LOCATION_IDS.map((id) => {
       const location = LOCATIONS[id];
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
-      // The fry cone on the kitchen table says where the rest of its page is: the pin remembers it for the day.
-      // The cold ashtray on the sill says the same of the cook the day after: the same line, until his print is taken.
-      const lead = id === 'grocery' && ((state.day === 2 && epicFlag(state, 'found.cone') > 0 && !epicFlag(state, 'menu')) || ashtrayLead(state));
-      // The video shop's reminder on the desk says where the film's sleeve went: the post office's pin remembers the trolley, until the sleeve is pocketed.
-      const parcel = id === 'post' && tapeLead(state);
-      // The Wednesday test heard at noon says where a siren is: the town hall's pin remembers it, until the box is taken.
-      const noon = id === 'townhall' && unlocked && sirenLead(state);
-      // The orchard screen that jumps says where a failing camera is taken: the pin remembers that too, until the counter is searched.
-      const counter = id === 'hardware' && detectorLead(state);
-      // The shells' trail: the hulls or the sales book for the hardware shop, the sales book for Gérard's locker, the register for the station's.
-      const shells = isShellPlace(id) && unlocked && shellLead(state, id);
+      const reminders = notes.filter(n => n.place === id && n.pin).map(n =>
+        el('small', { class: 'map-cache', text: n.pin!, data: n.tag ? { lead: n.tag } : {} }));
       const neighbor = location.neighbor;
       // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
       const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
@@ -130,12 +120,7 @@ export class MapScene implements Scene {
           onClick: () => this.select(id),
         },
         [
-          el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), cache ? el('small', { class: 'map-cache', text: s.spot.shed['parcel-cache'] }) : null,
-            lead ? el('small', { class: 'map-cache', text: L('Le snack, au fond', 'The snack, at the back') }) : null,
-            counter ? el('small', { class: 'map-cache', text: L('Les dépôts, au comptoir', 'Repairs, at the counter') }) : null,
-            parcel ? el('small', { class: 'map-cache', data: { lead: 'tape' }, text: L('Le chariot des colis', 'The parcel trolley') }) : null,
-            noon ? el('small', { class: 'map-cache', data: { lead: 'siren' }, text: s.siren.lead }) : null,
-            shells ? el('small', { class: 'map-cache', data: { lead: 'shells' }, text: s.shellTrail.lead[id] }) : null]),
+          el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), ...reminders]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
@@ -152,7 +137,7 @@ export class MapScene implements Scene {
     this.positionPins();
   }
 
-  private select(id: LocationId): void {
+  private select(id: LocationId | null): void {
     if (this.selected === id) return;
     audio.play('click');
     this.selected = id;
@@ -170,8 +155,19 @@ export class MapScene implements Scene {
     const s = S();
     const state = this.state;
     const back = el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
+    const notes = reachableNotes(state);
     if (!this.selected) return el('div', { class: 'panel map-card' }, [
-      el('div', { class: 'map-details' }, [el('p', { text: s.map.choose })]),
+      el('div', { class: 'map-details' }, [
+        el('p', { class: 'village-line', text: villageLine(state) }),
+        el('p', { text: s.map.choose }),
+        notes.length ? el('section', { class: 'map-notes' }, [
+          el('b', { text: L('Avant la nuit', 'Before dark') }),
+          ...notes.map(({ place, words }) => el('button', { data: { route: place }, onClick: () => {
+            this.select(place);
+            this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
+          } }, [el('strong', { text: s.location[place].name }), words])),
+        ]) : null,
+      ]),
       el('div', { class: 'map-actions' }, [back]),
     ]);
 
@@ -186,6 +182,7 @@ export class MapScene implements Scene {
     const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, id);
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
+      ...notes.filter(n => n.place === id).map(n => el('p', { class: 'village-line', text: n.words })),
       el('div', { class: 'map-loot' }, [
         el('span', { class: 'muted', text: loot.length || shells ? s.map.loot : s.map.noMaterials }),
         ...loot.map(resource => resourceChip(resource, '')),
@@ -226,6 +223,10 @@ export class MapScene implements Scene {
     }
     return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, lines),
+      notes.length ? el('button', { class: 'map-notes-back', text: L('‹ Avant la nuit', '‹ Before dark'), onClick: () => {
+        this.select(null);
+        this.plan.querySelector<HTMLButtonElement>('[data-route]')?.focus({ preventScroll: true });
+      } }) : null,
       el('div', { class: 'map-actions' }, [
         el('button', {
           class: 'btn btn-primary',
@@ -295,6 +296,7 @@ export class MapScene implements Scene {
     ctx.clip();
     ctx.drawImage(art.img, frame.x, frame.y, frame.w, frame.h);
     const still = calmMotion();
+    drawVillageWeek(ctx, frame, this.state, still ? 0 : this.time);
     drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
       { x: frame.x + frame.w * .538, y: frame.y + frame.h * .322 }, this.toll ? this.time - BELL_AT : 6, still);
     // Late light as the day runs out.

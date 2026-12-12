@@ -1,3 +1,5 @@
+import { FLOWERS, type FlowerAction } from '../core/flowers';
+import { flowerWords } from './flowers';
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
 import { caseOpened } from '../core/crossbow';
 import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
@@ -26,6 +28,9 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   const add = (id: string, topic: string, text: string, picture?: EvidencePicture) =>
     entries.push({ id, topic, text, ...(picture && { picture }) });
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
+  for (const action of Object.keys(FLOWERS) as FlowerAction[]) {
+    if (state.flags[FLOWERS[action]]) add(FLOWERS[action], action === 'asked' ? 'mail' : 'mower', flowerWords(action));
+  }
   const report = state.lastNight;
   const dawnWords = {
     held: L('Je suis sorti faire le tour. Les portes ont tenu jusqu’au matin.', 'Went outside to check. The doors held until morning.'),

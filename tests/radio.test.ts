@@ -820,7 +820,7 @@ describe('the radio: the last day and the last night', () => {
     // What the night weighs, and wave by wave: the heaviest of the week, its assaults growing to the last.
     const bodies: Record<string, number> = {};
     for (const wave of planForNight(LAST_NIGHT).waves) for (const pack of wave.groups) bodies[pack.type] = (bodies[pack.type] ?? 0) + pack.count;
-    expect(bodies).toEqual({ shambler: 45, runner: 33, dog: 26, boar: 3, deer: 8, brute: 1, mayor: 1 });
+    expect(bodies).toEqual({ shambler: 41, runner: 33, dog: 26, boar: 3, deer: 8, brute: 5, mayor: 1 });
     expect(planForNight(LAST_NIGHT).waves.map((wave) => wave.groups.reduce((n, pack) => n + pack.count, 0))).toEqual([12, 22, 21, 23, 39]);
   });
 

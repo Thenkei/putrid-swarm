@@ -74,7 +74,7 @@ describe('the back of the slip', () => {
   it('is recalled under her account on night 5 only by whoever read it, and never on a night played again', () => {
     const lines = (state: Pick<GameState, 'flags'>) => beatSteps(state, 'arrival:mail').map(step => (step.more ?? []).map(added => added.text));
     const fresh = newGame(11);
-    expect(ARRIVAL_MORE.mail).toEqual([{ text: 'beat.arrival.mail.back', when: { flag: SLIP_BACK_FLAG } }]);
+    expect(ARRIVAL_MORE.mail).toContainEqual({ text: 'beat.arrival.mail.back', when: { flag: SLIP_BACK_FLAG } });
     expect(lines(fresh)).toEqual([[], [], [], []]);
     expect(lines(turnSlip(fresh))).toEqual([[], ['beat.arrival.mail.back'], [], []]);
     // The wrong turn shows the back too.

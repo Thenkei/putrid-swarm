@@ -5,6 +5,7 @@ import type { App } from '../engine/app';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
+import { reachableNotes } from './outing-notes';
 import { notebookEntries } from './notebook-entries';
 import type { EvidencePicture } from './scene-evidence';
 import './field-notebook.css';
@@ -153,6 +154,11 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       Array.from(index.children).forEach((tab, i) => tab.setAttribute('aria-pressed', String(days[i] === day)));
       const heading = el('header', {}, [el('span', { class: 'notebook-dateline', text: day ? dayLabel(day) : '' }), el('h3', { text: dayName(day) })]);
       leaf.replaceChildren(heading);
+      const notes = day === today.day ? reachableNotes(state) : [];
+      if (notes.length) leaf.append(el('section', { class: 'notebook-entry outing-notes' }, [
+        el('h4', { text: L('Avant la nuit', 'Before dark') }),
+        ...notes.map(n => el('p', {}, [el('strong', { text: s.location[n.place].name }), ' · ', n.words])),
+      ]));
       let previous = '';
       let target: HTMLElement | undefined;
       let freshWords: HTMLElement | undefined;
@@ -221,7 +227,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     }
     const recent = [...lines()].reverse().find(l => preferred ? entries.get(l.id)?.topic === preferred : shelf && readable(l));
     const fresh = recent ?? lines().at(-1);
-    turn(recent?.day ?? today.day, recent?.id, fresh?.day === today.day ? fresh : undefined);
+    if (shelf && !preferred && reachableNotes(state).length) turn(today.day);
+    else turn(recent?.day ?? today.day, recent?.id, fresh?.day === today.day ? fresh : undefined);
     close.focus({ preventScroll: true });
   }
   return button;

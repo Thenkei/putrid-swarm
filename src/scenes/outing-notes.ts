@@ -1,0 +1,104 @@
+import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
+import { detectorLead } from '../core/dead-channel';
+import { epicFlag } from '../core/epics';
+import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
+import { isUnlocked, planVisit, roundTripHours } from '../core/game';
+import { ashtrayLead } from '../core/lamp';
+import { mechanicWhereabouts } from '../core/mechanic-hours';
+import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
+import { isShellPlace, shellLead } from '../core/shell-trail';
+import { sirenLead } from '../core/siren';
+import { tapeLead } from '../core/tape';
+import { missingFor, repairAllCost } from '../core/yard';
+import { LOCATION_IDS, RESOURCE_IDS, type GameState, type LocationId } from '../core/types';
+import { line as L, S } from '../engine/i18n';
+
+export interface OutingNote {
+  place: LocationId;
+  words: string;
+  /** Existing short reminders on the map pins. The longer sentences stay on paper. */
+  pin?: string;
+  tag?: string;
+  search?: boolean;
+}
+
+// Recompute from the campaign on every opening. Following a clue, missing a day or retrying
+// a morning needs no extra journal state. Never promise an encounter after the neighbour leaves.
+export function outingNotes(state: GameState): OutingNote[] {
+  if (state.phase !== 'day' || state.where !== 'home') return [];
+  const notes: OutingNote[] = [];
+  const { day, flags, hoursLeft } = state;
+  const s = S();
+  const add = (place: LocationId, words: string, pin?: string, tag?: string, search = false) => {
+    const location = LOCATIONS[place];
+    if (isUnlocked(location, day))
+      notes.push({ place, words, search, ...(pin && { pin }), ...(tag && { tag }) });
+  };
+
+  if (detectorLead(state)) add('hardware', L('La quatre saute. Voir ce qui traîne au comptoir des réparations.', 'Camera four keeps cutting out. Check the repair counter.'), L('Les dépôts, au comptoir', 'Repairs, at the counter'), 'repairs', true);
+  if (day === 2 && epicFlag(state, 'found.cone') && !epicFlag(state, 'menu'))
+    add('grocery', L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.'), L('Le snack, au fond', 'The snack, at the back'));
+  if (ashtrayLead(state)) add('grocery', L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.'), L('Le snack, au fond', 'The snack, at the back'));
+  if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
+  if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
+
+  const flower = flowerAction(state);
+  if (flower === 'seen') add('shed', L('Des fleurs devant le cabanon. Qui est passé ?', 'Flowers at the shed. Who’s been there?'));
+  if (flower === 'asked') add('post', L('La sacoche sur le vélo. Demander à la Factrice pour les fleurs.', 'Her satchel’s on the bike. Ask the Mail Carrier about the flowers.'));
+  if (flower === 'laid' && hoursLeft + 1e-9 >= roundTripHours(LOCATIONS.shed) + FLOWER_HOURS)
+    add('shed', L('Rapporter la quatorzième avant jeudi soir. Garder quinze minutes.', 'Bring the fourteenth back by Thursday night. Leave fifteen minutes.'));
+
+  if (day === 1 && !flags['met:mower:1']) add('shed', L('Il râle encore pour mes pneus. Passer voir sa pelouse.', 'He’s still going on about my tyres. Go see his lawn.'));
+  if (day === 2 && flags['met:mower:1'] && !flags['met:mower:2']) add('shed', L('Il a laissé une bande de travers. Aller voir si ça va.', 'He left one stripe crooked. Check on him.'));
+  if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours) === 'bench')
+    add('garage', L('Voir Gérard avant 14 h. Il me gardera bien une pièce.', 'Catch Gérard before 2 pm. He might spare a part.'));
+  if (day === BOSS_NIGHT.mail && !flags['met:mail:' + day] && flower !== 'asked')
+    add('post', L('La Factrice n’est pas passée. Voir au guichet.', 'No mail today. Check the counter.'));
+  if (day === BOSS_NIGHT.chief && !flags['met:chief:' + day])
+    add('police', L('Le gyrophare tourne depuis ce matin. Voir si le Chef est là.', 'The blue light’s been going all morning. See if the Chief is in.'));
+  if (day === BOSS_NIGHT.mayor && !flags['met:mayor:' + day])
+    add('townhall', L('Ils ont mis les chaises pour demain. Demander à la Maire qui va venir.', 'They put the chairs out for tomorrow. Ask the Mayor who’s coming.'));
+  if (hasUnclaimedPlanque(state)) add('shed', L('Vérifier l’adresse du Minitel. Il reste un colis.', 'Check the Minitel address. One parcel left.'), s.spot.shed['parcel-cache'], 'parcel', true);
+  for (const id of LOCATION_IDS) {
+    if (isShellPlace(id) && shellLead(state, id)) add(id, s.shellTrail.lead[id], s.shellTrail.lead[id], 'shells', true);
+  }
+  // One suggestion for the yard's actual shortage. Do not send Hugo to the lift, a hidden
+  // cache or an emptied lot. A clue says where to look, never that the haul is guaranteed.
+  const { cost } = repairAllCost(state.yard);
+  const shortage = missingFor(state.inventory, cost);
+  const missing = RESOURCE_IDS.filter(id => shortage[id]);
+  if (missing.length) {
+    const places = Object.values(LOCATIONS).filter(p => isUnlocked(p, day)).sort((a, b) => a.travelHours - b.travelHours);
+    for (const place of places) {
+      const resource = missing.find(id => place.spots.some((spot, index) => !spot.fatalMiss && spot.loot[id] &&
+        spotRevealed(state, spot) && !state.locations[place.id].searched.includes(index)));
+      if (!resource || !planVisit(state, place).searches) continue;
+      const count = shortage[resource]!;
+      const part = count === 1 ? s.resOne[resource] : s.res[resource].toLowerCase();
+      notes.push({ place: place.id, words: L('Pour tout réparer, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });
+      break;
+    }
+  }
+  return notes;
+}
+
+export function reachableNotes(state: GameState): OutingNote[] {
+  return outingNotes(state).filter(note => {
+    const place = LOCATIONS[note.place];
+    return note.search ? planVisit(state, place).searches > 0 : state.hoursLeft + 1e-9 >= roundTripHours(place);
+  });
+}
+
+export function villageLine(state: GameState): string {
+  switch (state.day) {
+    case 1: return L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
+    case 2: return L('Une seule bande abîmée, tout au bout. Il doit être furieux.', 'One stripe trampled at the far end. He must be furious.');
+    case 3: return L('La trace de la tondeuse traverse la haie. Personne n’a refermé.', 'The mower track cuts through the hedge. Nobody shut the gate.');
+    case 4: return L('Les volets de l’épicerie sont cloués. La porte de côté reste ouverte.', 'The grocery windows are boarded up. The side door’s still open.');
+    case 5: return L('L’atelier est ouvert. Gérard aurait déjà sorti son camion.', 'The garage is open. Gérard would have had the truck out by now.');
+    case 6: return state.flags[FLOWERS.laid]
+      ? L('Le courrier vole dans la rue. Les quatorze fleurs tiennent encore.', 'Mail blowing down the road. All fourteen flowers are still there.')
+      : L('Le courrier vole dans la rue. Plus personne pour le ramasser.', 'Mail blowing down the road. Nobody left to pick it up.');
+    default: return L('La mairie a sorti les chaises. Une par maison.', 'Chairs outside the town hall. One for each house.');
+  }
+}
