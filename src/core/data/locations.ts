@@ -62,7 +62,7 @@ const destinations = {
       { key: 'bench', x: 0.22, y: 0.52, loot: { scrap: [2, 3], springs: [2, 3] } },
       { key: 'drawers', x: 0.66, y: 0.4, loot: { springs: [2, 3], wire: [1, 1] } },
       { key: 'toolwall', x: 0.33, y: 0.22, loot: { scrap: [3, 4], wood: [2, 3] } },
-      { key: 'parcel-cache', x: 0.3, y: 0.72, requiresDirectory: true, loot: { battery: [2, 2], springs: [2, 2] } },
+      { key: 'parcel-cache', x: 0.3, y: 0.69, requiresDirectory: true, loot: { battery: [2, 2], springs: [2, 2] } },
     ],
   },
   garage: {
