@@ -382,13 +382,13 @@ describe('the words of the trail', () => {
     }
   });
 
-  it('address Hugo as « tu »; the till’s own clue explains the catch and says « vous », like the prompt under it', () => {
+  it('address Hugo as « tu » and leave instructions for the optional hint', () => {
     expect(fr.shellTrail.gauge.text).toContain('comme les tiennes');
-    // The clue is read above « Attrapez deux fois l’aiguille… »: two instructions of the interface, one form of address.
-    expect(scavengeFr.spots.hardware.counter.clue).toContain('Prenez la pile de secours');
-    expect(scavengeFr.spots.hardware.counter.clue).not.toMatch(/Prends/);
+    expect(scavengeFr.spots.hardware.counter.clue).toContain('pile de secours');
+    expect(scavengeFr.spots.hardware.counter.clue).not.toMatch(/Prends|Prenez/);
     expect(scavengeFr.timing.slide).toMatch(/^Attrapez/);
-    expect(scavengeEn.spots.hardware.counter.clue).toContain('Take the spare battery');
+    expect(scavengeEn.spots.hardware.counter.clue).toContain('spare battery');
+    expect(scavengeEn.spots.hardware.counter.clue).not.toMatch(/Take/);
     expect(JSON.stringify(fr.shellTrail)).not.toMatch(/\b(vous|votre|vos)\b/i);
   });
 

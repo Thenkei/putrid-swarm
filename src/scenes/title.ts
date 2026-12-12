@@ -1,6 +1,7 @@
 // The opening, as the creator described it: the menu IS the protagonist's computer screen.
 // Start → the news breaks in → a long drag, smoke fills the frame → "plus tard".
 
+import { RewindScene, rewindLabel } from './rewind';
 import { newGame } from '../core/game';
 import { fallenDeskPicture } from '../core/pictures';
 import { shownVersion } from '../core/version';
@@ -9,7 +10,7 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, getLang, setLang } from '../engine/i18n';
-import { endingsTally } from '../engine/progress';
+import { albumButton } from './ending-album';
 import { hush, say, sayOnce } from '../engine/voice';
 import { SAVER_AFTER, SAVER_CORNER_AT, saverAt } from '../engine/saver';
 import { drawPlate } from './common';
@@ -125,7 +126,10 @@ export class TitleScene implements Scene {
 
   private updateSaver(): void {
     if (!this.saver) {
-      if (desk.powered && this.view === 'main' && !this.mire && !desk.busy && this.time - this.lastInput > SAVER_AFTER) this.startSaver();
+      if (desk.powered && this.view === 'main' && !this.mire && !desk.busy && this.time - this.lastInput > SAVER_AFTER) {
+        if (document.querySelector('.ending-album[open]')) this.lastInput = this.time;
+        else this.startSaver();
+      }
       return;
     }
     if (!desk.powered) {
@@ -257,6 +261,9 @@ export class TitleScene implements Scene {
           },
           !saved,
         ),
+        saved && this.app.history(saved).length > 0
+          ? item('rewind', getLang() === 'fr' ? 'Reprendre à…' : rewindLabel(), () => this.whenReady(() => this.app.go(() => new RewindScene(this.app, saved))))
+          : null,
         item('options', s.title.options, () => {
           this.view = 'options';
           this.build('language');
@@ -271,8 +278,7 @@ export class TitleScene implements Scene {
 
     const note = this.view === 'confirm' ? s.title.confirmNew : '';
     // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
-    const endings = endingsTally();
-    const seen = endings.seen > 0 && this.view !== 'confirm' ? el('div', { class: 'crt-endings', text: fmt(s.title.endings, { n: endings.seen, total: endings.total }) }) : null;
+    const seen = this.view === 'confirm' ? null : albumButton('crt');
     this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen, versionLabel()]));
     // Whatever was over the menu stays over it when the menu is redrawn.
     if (this.mire) this.root.append(this.mire.node);

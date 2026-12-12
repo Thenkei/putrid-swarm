@@ -79,7 +79,7 @@ export class ScavengePanel {
       photo.classList.add('records-photo');
     }
     if (url) photo.style.backgroundImage = `url("${url}")`;
-    this.instruction.textContent = puzzle.kind === 'timing' ? s.timing[puzzle.motion] : s[puzzle.kind];
+    this.offerHint(puzzle.kind === 'timing' ? s.timing[puzzle.motion] : s[puzzle.kind]);
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', puzzle.title);
@@ -105,6 +105,20 @@ export class ScavengePanel {
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
     }
+  }
+
+  // Looking closer never calls button(), which commits the first gesture and spends daylight.
+  private offerHint(rule: string, stakes = ''): void {
+    const s = S().scavenge;
+    const hint = el('span', { text: rule });
+    hint.hidden = true;
+    const toggle = el('button', { class: 'salvage-hint', text: s.hint, onClick: () => {
+      hint.hidden = !hint.hidden;
+      toggle.textContent = hint.hidden ? s.hint : s.hideHint;
+      toggle.setAttribute('aria-expanded', String(!hint.hidden));
+    } });
+    toggle.setAttribute('aria-expanded', 'false');
+    this.instruction.replaceChildren(toggle, stakes, hint);
   }
 
   close(): void {
@@ -439,7 +453,7 @@ export class ScavengePanel {
     const free = circuitFreeTurns(board);
     const ends = fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! });
     const allowance = fmt(s.circuitAllowance, { free, duration: durationLabel(CIRCUIT_FUMBLE.minutesPerTurn / 60) });
-    this.instruction.textContent = `${s.circuit} ${ends} ${allowance}`;
+    this.offerHint(s.circuit, `${ends} ${allowance}`);
     let turns = 0;
     let fumbled = 0;
     const count = (): void => {
@@ -620,7 +634,8 @@ export class ScavengePanel {
   private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean): void {
     const s = S().scavenge;
     const pile = new Rummage(rng, shape);
-    this.instruction.textContent = bench ? s.benchListen : fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] });
+    if (bench) this.instruction.textContent = s.benchListen;
+    else this.offerHint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
     let footstep = 0;
     let elapsed = 0;
     this.mowerRunning = bench && this.options.mowerPresent === true;

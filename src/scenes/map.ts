@@ -1,5 +1,7 @@
 // The village map: pick a destination for the break, or stay home.
 
+import { roadStop } from '../core/roadside';
+import { RoadsideScene } from './roadside';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
 import { clockLabel, isUnlocked, neighborStatus, planVisit, remainingSearches, roundTripHours, travelTo } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
@@ -241,6 +243,12 @@ export class MapScene implements Scene {
 
   private drive(id: LocationId): void {
     const departure = this.state;
+    this.app.save('outing');
+    const stop = roadStop(departure, id);
+    if (stop) {
+      this.travel(id, departure, () => this.app.go(() => new RoadsideScene(this.app, departure, id, stop)));
+      return;
+    }
     if (shouldPlayCrossing(departure, id)) {
       // The wagon has left the yard even if the herd makes the driver turn back.
       const yard = driveThroughYard(departure.yard);

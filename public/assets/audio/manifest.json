@@ -2351,6 +2351,30 @@
     "seconds": 1.411,
     "gain": 1
   },
+  "vo_road_mail": {
+    "file": "vo_road_mail.mp3",
+    "kind": "voice",
+    "seconds": 7.811,
+    "gain": 1
+  },
+  "vo_road_camper": {
+    "file": "vo_road_camper.mp3",
+    "kind": "voice",
+    "seconds": 6.06,
+    "gain": 1
+  },
+  "vo_road_absent": {
+    "file": "vo_road_absent.mp3",
+    "kind": "voice",
+    "seconds": 4.075,
+    "gain": 1
+  },
+  "vo_road_invoice": {
+    "file": "vo_road_invoice.mp3",
+    "kind": "voice",
+    "seconds": 4.728,
+    "gain": 1
+  },
   "vo_boss_mower": {
     "file": "vo_boss_mower.mp3",
     "kind": "voice",

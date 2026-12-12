@@ -28,6 +28,17 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   const add = (id: string, topic: string, text: string, picture?: EvidencePicture) =>
     entries.push({ id, topic, text, ...(picture && { picture }) });
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
+  if (state.flags['road:mail']) add('road:mail', 'menu', L(
+    'La Factrice a coupé sa tournée pour me prévenir. Ils se regroupent dans le bois derrière chez moi. Le cuistot a laissé un dessin au snack de l’épicerie.',
+    'The mail carrier broke off her round to warn me. They’re gathering in the woods behind my house. The cook left a drawing at the grocery snack counter.'));
+  if (state.flags['road:camper']) add('road:camper', 'garage', L(
+    'Une batterie à mon nom chez Gérard. Deux coups de klaxon derrière le garage, d’après le Campeur.',
+    'A battery for me at Gérard’s. Two honks round the back, says the camper.'));
+  if (state.flags['road:asked']) add('road:asked', 'garage', L(
+    'Le Campeur a oublié un détail. Gérard avait dit « avant quatorze heures ».',
+    'The camper left two words out of Gérard’s instructions. “Before two.”'));
+  if (state.flags['road:battery']) add('road:battery', 'garage', L(
+    'J’ai hérité de la batterie du Campeur. Et de sa facture.', 'I inherited the camper’s battery. And his bill.'));
   for (const action of Object.keys(FLOWERS) as FlowerAction[]) {
     if (state.flags[FLOWERS[action]]) add(FLOWERS[action], action === 'asked' ? 'mail' : 'mower', flowerWords(action));
   }

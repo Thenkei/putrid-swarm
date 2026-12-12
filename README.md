@@ -4,6 +4,14 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.7 · Two honks
+
+On the second and fourth days, someone can flag down the wagon. Keep to the original destination or take a different turn. Listen to the villagers, check the time and look for what has changed. Hugo records what he heard in his notebook. Four new French recordings have English subtitles. Select the endings counter on the title or recap screen to see the collection. Unseen entries stay blank.
+
+Searches now open on clues from the scene. The optional hint is free and the cost of a first move stays visible. Night two’s kitchen scene waits for the final wave.
+
+Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Confirming replaces later progress in this run. Written notes and the endings collection survive. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
+
 ## Alpha 0.6 · On the other side of the glass
 
 The house keeps the marks of each night. Damage to a door leaves scuffs, a breach stains its approach and a repair adds salvaged boards. The roof takes a patch after the first damage to the house. Repairs restore the usual HP. Searches leave muddy tracks. Look at both sides of the house with `R`, then watch the chair and the window beside the monitors at dusk. Older saves start accumulating these marks from the next night.

@@ -184,6 +184,13 @@ async function check(spot, lang, file) {
   for (const problem of problems) fail(problem);
   if (spare !== null && (!tightest || spare < tightest.spare)) tightest = { spare, where: context };
   await page.locator('#stage').screenshot({ path: join(OUT, file) });
+  const hint = page.locator('.salvage-hint');
+  if (await hint.count()) {
+    if (await hint.getAttribute('aria-expanded') !== 'false') fail('instructions visible on first look');
+    await hint.click();
+    if (await hint.getAttribute('aria-expanded') !== 'true') fail('hint did not open');
+    for (const problem of (await page.evaluate(measure)).problems) fail('hint open: ' + problem);
+  }
 }
 
 // Later campaign days deal larger boards (a 4×4 wire grid, more scale tags): every level is toured.

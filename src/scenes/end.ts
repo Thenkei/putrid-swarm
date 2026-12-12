@@ -3,7 +3,9 @@
 // of that scene held still, with what the song was worth written over it. A fallen house is told in
 // one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
-import { daybreakOf } from './day-retry';
+import { drawWindscreen } from '../render/windscreen';
+import { RewindScene, rewindLabel, replayState } from './rewind';
+import { daybreakOf, legacyEvening, offersDayAgain } from './day-retry';
 import { stoveReserved } from '../core/stove';
 import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
@@ -12,8 +14,6 @@ import { keepBeatsSeen } from '../core/beats';
 import { journalAfterRetry } from '../core/journal';
 import { keepEbbHeard } from '../core/ebb-lines';
 import { keepHerdLines } from '../core/crossing';
-import { keepBoltsShot } from '../core/crossbow-night';
-import { epicFlag, markEpic } from '../core/epics';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
 import { neighborsStopped, newGame, retryChapter } from '../core/game';
@@ -29,7 +29,7 @@ import { calmMotion } from '../render/lighting';
 import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
-import { endingsTally } from '../engine/progress';
+import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
 import { SWARMED } from './finale';
 import { chapterEndPlate, goChapter, goDay, goFinale, goNightfall, goTitle } from './flow';
@@ -70,18 +70,12 @@ export class EndScene implements Scene {
     this.kind = state ? finaleOf(state) : null;
     // Nobody replays a night after holding all seven: only a lost house offers it.
     if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'outside' || state.fate === 'werewolves')) {
-      try {
-        const raw = sessionStorage.getItem('putrid-swarm.evening');
-        const saved = raw ? (JSON.parse(raw) as GameState) : null;
-        // What that night spent for good stays spent: the moped's ride and the bolts shot. What it showed comes back short.
-        const evening = saved && journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(keepBoltsShot(saved, state), state), state), state), state);
-        this.retry = evening && epicFlag(state, 'spent') ? markEpic(evening, 'spent') : evening;
-        // The day again: what was read and heard stays read and heard, everything else is that morning's.
-        const morning = daybreakOf(state);
-        this.dayRetry = morning && journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(morning, state), state), state), state);
-      } catch {
-        this.retry = null;
-      }
+      const points = app.history(state).filter(point => point.state.day === state.day);
+      const dusk = points.find(point => point.moment === 'night');
+      const saved = dusk?.state ?? legacyEvening(state);
+      this.retry = saved ? replayState({ moment: 'night', state: saved }, state) : null;
+      const morning = offersDayAgain(state) && (points.find(point => point.moment === 'morning')?.state ?? daybreakOf(state));
+      this.dayRetry = morning ? journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(morning, state), state), state), state) : null;
     }
   }
 
@@ -99,7 +93,7 @@ export class EndScene implements Scene {
     const night = state?.lastNight?.night ?? state?.day ?? 1;
     const totals = state?.totals ?? { kills: 0, triggers: 0, searches: 0 };
     // Nights held: all of them at the seventh dawn; up to the lost one otherwise; the orchard comes the morning after its night.
-    const held = dawn ? LAST_NIGHT : (fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
+    const held = dawn ? LAST_NIGHT : (fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
 
     const buttons: HTMLElement[] = [];
     const primary = (label: string, onClick: () => void): HTMLElement => el('button', { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`, text: label, onClick });
@@ -129,8 +123,12 @@ export class EndScene implements Scene {
       const morning = this.dayRetry;
       buttons.push(
         primary(s.end.retryDay, () => {
-          this.app.state = morning;
-          this.app.save();
+          const dawn = this.app.history(morning).find(p => p.moment === 'morning' && p.state.day === morning.day);
+          if (dawn) this.app.rewind(dawn, morning);
+          else {
+            this.app.state = morning;
+            this.app.save();
+          }
           goDay(this.app, { reveal: true });
         }),
       );
@@ -139,6 +137,9 @@ export class EndScene implements Scene {
     // Left before its first note, the song was never played: the same action plays it, not again.
     const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
     if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
+    if (state && this.app.history(state).length) {
+      buttons.push(primary(rewindLabel(), () => this.app.go(() => new RewindScene(this.app, state, true))));
+    }
     buttons.push(
       primary(s.end.newGame, () => {
         // A new run starts from a clean state: nothing of the previous one survives.
@@ -152,11 +153,10 @@ export class EndScene implements Scene {
 
     const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
     const text = fate
-      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
+      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
       : dawn
         ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
         : this.fallenText(state, night);
-    const endings = endingsTally();
     this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !calmMotion();
     this.recapAt = this.collapse ? LIFT_RECAP : 0;
     const heading = el('h1', { text: title });
@@ -171,7 +171,7 @@ export class EndScene implements Scene {
         el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
       ]),
       el('div', { class: 'row end-actions' }, buttons),
-      el('p', { class: 'end-seen', text: fmt(s.end.seen, { n: endings.seen, total: endings.total }) }),
+      albumButton('end'),
     ]);
     this.recap.hidden = this.collapse;
     this.app.ui.append(this.recap);
@@ -265,6 +265,10 @@ export class EndScene implements Scene {
     const state = this.app.state;
     const still = calmMotion();
     const settle = still ? 0 : smoothstep(0, 1.6, this.time);
+    if (state?.fate === 'horn') {
+      drawWindscreen(ctx, 1);
+      return;
+    }
     if (state?.fate === 'lift') {
       drawLiftEnding(ctx, this.time, oneArmed(state), !this.collapse || still);
       return;

@@ -51,8 +51,8 @@ async function night(flags, phone) {
   await page.evaluate(() => {
     const { sim } = window.__app.scene;
     // Nobody is at the desk while the night is wound forward: the first waves are put down as they come, so the house is whole for the crowd.
-    while (sim.time < 600 && sim.outcome === 'ongoing' && !(sim.waveIndex >= sim.waveCount - 1 && sim.threat('portail').atDoor >= 4)) {
-      if (sim.waveIndex < sim.waveCount - 1) for (const sector of ['portail', 'grange', 'arriere', 'verger']) sim.epicStrike(sector, 'pack');
+    while (sim.time < 600 && sim.outcome === 'ongoing' && !(sim.waveIndex >= sim.waveCount && sim.threat('portail').atDoor >= 4)) {
+      if (sim.waveIndex < sim.waveCount) for (const sector of ['portail', 'grange', 'arriere', 'verger']) sim.epicStrike(sector, 'pack');
       sim.step(1 / 60);
     }
   });

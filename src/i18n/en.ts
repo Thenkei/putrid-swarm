@@ -873,6 +873,7 @@ export const en: Strings = {
     fate: {
       werewolves: { title: 'They found your door', text: 'Night {n}. After the cub’s last cry its parents tracked you to your doorstep. You never saw the morning.' },
       outside: { title: 'Within sight of home', text: 'Night {n}. You opened the door as the second wave passed. A hand caught you in the spill of kitchen light. The door stayed open.' },
+      horn: { title: 'Drive-through service', text: 'Day {n}. The shutter moved at the first honk. By the second, they were in the car. The third, very long one was my forehead.' },
       lift: { title: 'Going down', text: 'Day {n}. The lift dropped. The little bell over the garage door was still ringing when the car hit the floor.' },
       throat: { title: 'A rabbit', text: 'Day {n}, ten past seven. It was white, it fitted in one hand, and it jumped faster than your arm. The orchard camera filmed none of it.' },
       turned: { title: 'Too late', text: 'Day {n}. It reached the shoulder before the saw did. Tonight you will be in the garden with the others, looking at the house.' },
@@ -1603,6 +1604,10 @@ export const en: Strings = {
     vo_ebb_again_4: 'They’ll be back with the others. They always come back with the others.',
     vo_battery: 'Battery is flat.',
     vo_trap_broken: 'They broke one of my traps.',
+    vo_road_mail: 'Hugo! There are dozens of them in the woods behind your house. The cook left you a drawing at the grocery snack counter. He said you’d understand.',
+    vo_road_camper: 'Still driving that wagon? I’ve got a battery at Gérard’s. Honk twice round the back of the garage and he’ll bring it out. Tell him we’re even.',
+    vo_road_absent: 'He’s gone out in the tow truck. So… who’s scratching?',
+    vo_road_invoice: 'The camper said we’re even? Very good. I’ll put the battery on your tab.',
     vo_boss_mower: 'Is that… the neighbour? He is mowing. At this hour.',
     vo_boss_mechanic: 'The mechanic. With his hoist. And his bill.',
     vo_mechanic_bill: '“I’ll put it on the bill.”',

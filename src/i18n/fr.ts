@@ -969,6 +969,7 @@ export const fr = {
     fate: {
       werewolves: { title: 'Ils ont retrouvé ta porte', text: 'Nuit {n}. Après le dernier cri du petit, ses parents ont remonté ta piste jusqu’au perron. Tu n’as pas vu le matin.' },
       outside: { title: 'À deux pas du perron', text: 'Nuit {n}. Tu as ouvert au passage de la deuxième vague. Une main t’a saisi dans la lumière de la cuisine. La porte est restée ouverte.' },
+      horn: { title: 'Service au volant', text: 'Jour {n}. Au premier coup, le rideau a bougé. Au deuxième, ils étaient dans le break. Le troisième, très long, c’était mon front.' },
       lift: { title: 'Fin de course', text: 'Jour {n}. Le pont a lâché. La clochette de la porte du garage tintait encore quand la voiture a touché le sol.' },
       throat: { title: 'Un lapin', text: 'Jour {n}, sept heures dix. Il était blanc, il tenait dans une main, et il a sauté plus vite que ton bras. La caméra du verger n’a rien filmé.' },
       turned: { title: 'Trop tard', text: 'Jour {n}. C’est arrivé à l’épaule avant la scie. Ce soir, tu seras dans le jardin avec les autres, à regarder la maison.' },
@@ -1707,6 +1708,10 @@ export const fr = {
     vo_ebb_again_4: 'Ils reviendront avec les autres. Ils reviennent toujours avec les autres.',
     vo_battery: 'Plus de batterie.',
     vo_trap_broken: 'Ils m’ont cassé un piège.',
+    vo_road_mail: 'Hugo ! Ils sont des dizaines dans le bois, derrière chez vous. Le cuistot vous a laissé un dessin, au snack de l’épicerie. Il a dit que vous comprendriez.',
+    vo_road_camper: 'Vous avez toujours le break ? J’ai une batterie chez Gérard. Deux coups de klaxon derrière le garage, il vous la sort. Dites-lui qu’on est quittes.',
+    vo_road_absent: 'Il est parti avec la dépanneuse. Alors… qui c’est qui gratte ?',
+    vo_road_invoice: 'Le Campeur vous a dit qu’on était quittes ? Ah, très bien. Je mets la batterie sur votre note.',
     vo_boss_mower: 'C’est… le voisin ? Il tond. À cette heure-ci.',
     vo_boss_mechanic: 'Le dépanneur. Avec son palan. Et sa facture.',
     vo_mechanic_bill: '« Je vous mets ça sur la facture. »',

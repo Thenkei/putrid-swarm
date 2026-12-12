@@ -319,7 +319,7 @@ export class EpicNight {
     if (day === LAST_NIGHT) return this.sim.progress() >= LAST_WATCH.opensAt;
     if (day === 2) {
       // The crowd of the last wave, once it is packed against the front door: a few bodies at it do not open the page.
-      if (this.sim.waveIndex < this.sim.waveCount - 1) return false;
+      if (this.sim.waveIndex < this.sim.waveCount) return false;
       const { atDoor } = this.sim.threat('portail');
       const gate = this.sim.barricades.portail;
       return atDoor >= DOOR_PRESS || (atDoor > 0 && gate.hp < BARRICADE.maxHp[gate.level] * DOOR_GIVING);

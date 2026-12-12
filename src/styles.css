@@ -5575,7 +5575,7 @@ button:disabled {
   opacity: 0.85;
 }
 
-.center-col p.end-seen {
+.center-col .end-seen {
   font-family: var(--hud-font);
   font-size: 15px;
   letter-spacing: 0.16em;
@@ -6178,7 +6178,10 @@ button:disabled {
 }
 .salvage-sheet h2 { margin: 0; font: bold 34px/1.06 var(--slab-font); }
 .salvage-clue { margin: 10px 0 15px; font: 19px/1.34 var(--slab-font); }
-.salvage-instruction { margin: 0; padding: 10px 0; border-top: 1px solid #a48c68; font-size: 19px; }
+.salvage-instruction { display: flow-root; margin: 0; padding: 7px 0; border-top: 1px solid #a48c68; font-size: 18px; }
+.salvage-hint { float: right; margin-left: 12px; font: bold 17px/1.35 var(--slab-font); color: #703617; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.salvage-hint:hover, .salvage-hint:focus-visible { color: #24160c; outline: 2px solid currentColor; }
+.salvage-instruction span:not([hidden]) { display: block; font-style: italic; }
 .salvage-board {
   padding: 16px;
   border: 2px solid #574531;

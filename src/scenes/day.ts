@@ -342,7 +342,11 @@ export class DayScene implements Scene {
   enter(): void {
     audio.setAmbience('day');
     audio.setMusic('day');
-    if (this.app.state) rememberDaybreak(this.app.state);
+    if (this.app.state) {
+      rememberDaybreak(this.app.state);
+      // A campaign started before rewind has no morning yet. Keep the first yard we see.
+      if (this.state.hoursLeft > 0 && !this.app.history(this.state).some(p => p.moment === 'morning' && p.state.day === this.state.day)) this.app.save();
+    }
     // Painted while the screen is still dark from the scene change, not during the first frame.
     prepareWorld({ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view);
     this.root = el('div');

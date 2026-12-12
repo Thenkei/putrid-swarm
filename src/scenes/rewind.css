@@ -1,0 +1,21 @@
+.rewind { position:absolute; inset:0; display:grid; place-items:center; background:#1b1009a8; }
+.rewind-sheet { width:min(660px,94%); max-height:96%; padding:24px 32px; overflow:auto; pointer-events:auto; background:#ead6a8; color:#37291d; box-shadow:0 12px 40px #150f09aa; }
+.rewind-sheet h1 { font-size:32px; margin:0; }
+.rewind-sheet p { font:italic 20px/1.3 Georgia,serif; margin:8px 0 20px; }
+.rewind-list { border-block:2px solid #6c442a; margin-bottom:22px; }
+.rewind-list button { width:100%; display:grid; grid-template-columns:20% 20% 1fr; text-align:left; font:21px/1.3 Georgia,serif; color:inherit; border:0; border-bottom:1px solid #9a7a5277; background:none; padding:12px 10px; cursor:pointer; }
+.rewind-list button:is(:hover,:focus-visible):enabled { background:#593522; color:#fff1cf; }
+.rewind-list button:disabled { opacity:1; cursor:default; }
+.rewind-list time { font:19px/1.4 monospace; }
+.rewind-list b { color:#a13923; }
+.rewind-list button:is(:hover,:focus-visible):enabled b { color:#ffcb77; }
+.rewind-sheet .row { display:flex; justify-content:space-between; gap:12px; }
+@media (max-width:680px) and (orientation:portrait) {
+  #stage:has(.rewind) { overflow:visible; }
+  .rewind-sheet { width:94vw; max-height:93dvh; transform:scale(calc(1 / var(--stage-scale,1))); }
+  .rewind-sheet .btn { font-size:17px; }
+  .rewind-list button { grid-template-columns:22% 21% 1fr; }
+  .rewind-sheet { padding:18px 12px; }
+  .rewind-list button { font-size:17px; padding:12px 4px; }
+  .rewind-list time { font-size:15px; }
+}

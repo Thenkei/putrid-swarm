@@ -541,6 +541,13 @@ export class LocationScene implements Scene {
         this.dismissMechanic();
         this.focusSearch();
       }, () => { this.dismissMechanic(); this.leave(); }, epicFlag(this.state, 'moped') > 0, notes, today.lastDay, [
+        {
+          label: line('Et le Campeur ?', 'What about the camper?'),
+          answers: this.state.flags['road:camper'] && !this.state.flags['road:asked']
+            ? [line('“Je lui avais dit avant deux heures. Après, ils se mettent à plusieurs contre le rideau. Lui, il entend que le mot gratuit.”',
+              '“I told him before two. After that they pile up against the shutter. All he heard was the word free.”')] : [],
+          heard: count(state => ({ ...state, flags: { ...state.flags, 'road:asked': 1 } })),
+        },
         { label: line('Demander pour la mob', 'Ask about the moped'), answers: answers(mopedAnswersLeft(this.state), mechanic.mopedAnswers), heard: count(recordMopedAnswer) },
         { label: line('Demander pour la housse', 'Ask about the case'), answers: answers(caseAnswersLeft(this.state), mechanic.caseAnswers), heard: count(recordCaseAnswer) },
       ]);
@@ -570,12 +577,20 @@ export class LocationScene implements Scene {
       }
       firstNote = el('p', { class: 'note', text: heard ? `${note} ${s.neighbor.mayor.sirenHeard}` : note });
     }
+    let greeting = meeting.first ? lines.first : later;
+    if (meeting.first && meeting.neighbor === 'mail' && this.state.flags['road:mail'] && this.state.day === 3) {
+      greeting = epicFlag(this.state, 'menu')
+        ? line('« Vous l’avez trouvé, son dessin ? Il dessinait aussi sur mes cornets. Des petits vélos. »',
+          '“Did you find his drawing? He used to draw on my cones too. Little bicycles.”')
+        : line('« J’ai gardé le dernier cornet du cuistot. Il me dessinait toujours un petit vélo dessus. »',
+          '“I kept the last cone the cook gave me. He always drew a little bicycle on mine.”');
+    }
     const modal = el('div', { class: 'modal met' }, [
       el('div', { class: 'card dialogue met' }, [
         portrait,
         el('div', { class: 'body' }, [
           el('h2', { text: lines.name }),
-          el('p', { text: meeting.first ? lines.first : later }),
+          el('p', { text: greeting }),
           firstNote,
           hasGift ? el('p', {}, [costLine(meeting.gift, undefined, '+')]) : null,
           el('div', { class: 'actions' }, [

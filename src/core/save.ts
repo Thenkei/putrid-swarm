@@ -265,6 +265,7 @@ function parseFate(data: Record<string, unknown>, state: GameState): Fate | null
   if (data['fate'] === 'werewolves' || data['fate'] === 'outside') {
     return state.phase === 'lost' && (state.day === MOON_NIGHT || state.day === FORMER_MOON_NIGHT) ? data['fate'] : null;
   }
+  if (data['fate'] === 'horn') return state.phase === 'lost' && state.day === 4 && state.where === 'garage' ? 'horn' : null;
   if (data['fate'] === 'lift') return state.phase === 'lost' && state.where === 'garage' ? 'lift' : null;
   const fate = FATES.includes(data['fate'] as ChapterFate) ? (data['fate'] as ChapterFate) : null;
   if (fate === null || state.phase !== 'lost') return null;
@@ -305,7 +306,7 @@ export function deserialize(raw: string): GameState | null {
 
   const receipt = data['springReceipt'];
   const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
-  const { morningTape, moonPrints, chapterPrints, journal: savedJournal, ...campaign } = data;
+  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, ...campaign } = data;
   const journal = restoreJournal(savedJournal);
   const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
   const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
@@ -334,7 +335,7 @@ export function deserialize(raw: string): GameState | null {
   const chaptered: GameState = { ...parsed, lastNight, ...parseOrchard(data), ...shed, ...radio, fate: null };
   const reported: GameState = { ...chaptered, fate: parseFate(data, chaptered) };
   // Outside the day nobody is out: the trip, if a save still carries one, is over.
-  const trip = reported.fate === 'lift' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
+  const trip = reported.fate === 'lift' || reported.fate === 'horn' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
   const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
   if (state.phase !== 'night') return state;
   // The desk saves immediately when the single-use moped leaves. Rewind the night's

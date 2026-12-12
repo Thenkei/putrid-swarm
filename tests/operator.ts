@@ -276,7 +276,7 @@ export function playStoveNight(sim: NightSim, stove: boolean, bursts: number): {
   for (let tick = 0; tick < 60 * 900 && sim.outcome === 'ongoing'; tick++) {
     const dt = 1 / 60;
     const threat = sim.threat('portail');
-    if (where === 'desk' && sim.waveIndex >= sim.waveCount - 1 && (threat.atDoor >= PORCH_OPENS.press || (threat.atDoor > 0 && sim.barricades.portail.hp < gate * PORCH_OPENS.giving))) {
+    if (where === 'desk' && sim.waveIndex >= sim.waveCount && (threat.atDoor >= PORCH_OPENS.press || (threat.atDoor > 0 && sim.barricades.portail.hp < gate * PORCH_OPENS.giving))) {
       where = 'porch';
       sim.standOnDoorstep('portail');
       const before = alive();

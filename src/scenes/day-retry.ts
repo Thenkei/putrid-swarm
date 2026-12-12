@@ -1,8 +1,20 @@
-// The morning of a day, kept for the tab like the evening before a night (scenes/night.ts): a night whose
-// answer was in its day can be taken up again from that day's first hour.
+// The quick day retry also works for tabs opened before the campaign gained its own history.
+import { deserialize } from '../core/save';
 import type { GameState } from '../core/types';
 
 const KEY = 'putrid-swarm.daybreak';
+
+// Before Alpha 0.7 the only copy of dusk was in the tab.
+export function legacyEvening(lost: GameState): GameState | null {
+  try {
+    const raw = sessionStorage.getItem('putrid-swarm.evening');
+    const saved = raw && deserialize(raw);
+    return saved && saved.seed === lost.seed && saved.day === lost.day && saved.where === 'home'
+      && saved.phase === 'day' && saved.hoursLeft === 0 ? { ...saved, phase: 'night' } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Nights that offer their day again however they were lost: night 2's crowd is answered by what day 2 holds. */
 export const DAY_RETRY_NIGHTS: readonly number[] = [2];

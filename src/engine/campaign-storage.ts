@@ -1,3 +1,4 @@
+import { chapterWaiting } from '../core/chapters';
 import { deserialize, serialize } from '../core/save';
 import type { GameState } from '../core/types';
 
@@ -14,10 +15,9 @@ function write(store: Store, key: string, value: string): boolean {
   }
 }
 
-function read(store: Store, key: string): GameState | null {
+function read(store: Store, key: string): string | null {
   try {
-    const value = window[store].getItem(key);
-    return value ? deserialize(value) : null;
+    return window[store].getItem(key);
   } catch {
     return null;
   }
@@ -27,16 +27,73 @@ function remove(store: Store, key: string): void {
   try { window[store].removeItem(key); } catch { /* Storage can be disabled. */ }
 }
 
+export type Moment = 'chapter' | 'morning' | 'outing' | 'night';
+export interface Checkpoint { moment: Moment; state: GameState }
+export const dayOf = ({ moment, state }: Checkpoint): number => state.day + Number(moment === 'chapter');
+
+function restorePoints(raw: string, current: GameState): Checkpoint[] {
+  const entries = JSON.parse(raw).checkpoints;
+  if (!Array.isArray(entries)) return [];
+  const points: Checkpoint[] = [];
+  for (const entry of entries.slice(-8)) {
+    const moment = entry?.moment;
+    const state = entry?.state && deserialize(JSON.stringify(entry.state));
+    if (!state || state.seed !== current.seed || state.where !== 'home' || state.day + Number(moment === 'chapter') < current.day - 1 || state.day > current.day) continue;
+    if (moment === 'night' && entry.state.phase === 'night') {
+      // deserialize normally returns a night to the yard. A deliberate replay goes straight to dusk.
+      points.push({ moment, state: { ...state, phase: 'night' } });
+    } else if (moment === 'chapter' && state.phase === 'morning' && chapterWaiting(state)) {
+      points.push({ moment, state });
+    } else if ((moment === 'morning' || moment === 'outing') && state.phase === 'day' && entry.state.phase === 'day') {
+      points.push({ moment, state });
+    }
+  }
+  return points;
+}
+
 /** The latest committed checkpoint in this tab takes precedence over an older disk save. */
 export class CampaignStorage {
   scope: 'device' | 'tab' | 'page' = 'device';
   private pending: string | null = null;
 
-  save(state: GameState): void {
-    const full = serialize(state);
+  private points: Checkpoint[] = [];
+
+  history(state: GameState): Checkpoint[] {
+    return this.points.filter(point => point.state.seed === state.seed).reverse();
+  }
+
+  save(state: GameState, event?: 'outing'): void {
+    const outing = event === 'outing';
+    // One atomic write for the active run and its rollback points. Subsequent saves during
+    // a night or after a trip must never replace that morning or the initial evening.
+    const moment = state.phase === 'night' ? 'night'
+      : state.phase === 'morning' && chapterWaiting(state) ? 'chapter'
+      : state.phase === 'day' && state.where === 'home' ? (outing ? 'outing' : 'morning') : null;
+    const today = state.day + Number(moment === 'chapter');
+    this.points = this.points.filter(p => p.state.seed === state.seed && dayOf(p) >= today - 1);
+    if (moment) {
+      const same = (p: Checkpoint) => p.moment === moment && p.state.day === state.day;
+      if (outing) this.points = this.points.filter(p => !same(p));
+      if (!this.points.some(same)) {
+        const { morningTape: _tape, ...snapshot } = state;
+        this.points.push({ moment, state: snapshot });
+      }
+    }
+    const full = JSON.stringify({ ...state, checkpoints: this.points });
     let compact = full;
     let saved = write('localStorage', CAMPAIGN, full);
-    if (!saved && state.morningTape) {
+    if (!saved) {
+      // Large photographs may exceed the browser quota when repeated in each snapshot.
+      const checkpoints = this.points.map(({ moment, state: { chapterPrints, moonPrints, ...snapshot } }) => ({ moment, state: snapshot }));
+      compact = JSON.stringify({ ...state, checkpoints });
+      saved = write('localStorage', CAMPAIGN, compact);
+      if (!saved && state.morningTape) {
+        const { morningTape: _tape, ...campaign } = state;
+        compact = JSON.stringify({ ...campaign, checkpoints });
+        saved = write('localStorage', CAMPAIGN, compact);
+      }
+    }
+    if (!saved) {
       const { morningTape: _tape, ...campaign } = state;
       compact = serialize(campaign);
       saved = write('localStorage', CAMPAIGN, compact);
@@ -56,16 +113,25 @@ export class CampaignStorage {
 
   load(): GameState | null {
     if (this.pending) return deserialize(this.pending);
-    const tab = read('sessionStorage', TAB_COPY);
-    if (tab) {
-      this.scope = 'tab';
-      return tab;
+    for (const [store, key] of [['sessionStorage', TAB_COPY], ['localStorage', CAMPAIGN]] as const) {
+      const raw = read(store, key);
+      const state = raw && deserialize(raw);
+      if (state && raw) {
+        this.points = restorePoints(raw, state);
+        this.scope = store === 'sessionStorage' ? 'tab' : 'device';
+        return state;
+      }
     }
-    this.scope = 'device';
-    return read('localStorage', CAMPAIGN);
+    return null;
+  }
+
+  rewind(point: Checkpoint): void {
+    const index = this.points.indexOf(point);
+    if (index >= 0) this.points.length = index + 1;
   }
 
   clear(): void {
+    this.points = [];
     remove('localStorage', CAMPAIGN);
     remove('sessionStorage', TAB_COPY);
     this.pending = null;

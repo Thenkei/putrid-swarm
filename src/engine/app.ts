@@ -1,6 +1,6 @@
 // Application shell: one canvas, one HUD layer, one active scene, one fixed-step loop.
 
-import { CampaignStorage } from './campaign-storage';
+import { CampaignStorage, type Checkpoint } from './campaign-storage';
 import { S } from './i18n';
 import type { GameState } from '../core/types';
 import { audio, type Sfx } from './audio';
@@ -284,9 +284,19 @@ export class App {
 
   // ───────────────────────────── Persistence ─────────────────────────────
 
-  save(): void {
+  history(state: GameState): Checkpoint[] {
+    return this.saves.history(state);
+  }
+
+  rewind(point: Checkpoint, state: GameState): void {
+    this.saves.rewind(point);
+    this.state = state;
+    this.save();
+  }
+
+  save(moment?: 'outing'): void {
     if (!this.state) return;
-    this.saves.save(this.state);
+    this.saves.save(this.state, moment);
     this.updateSaveStatus();
   }
 

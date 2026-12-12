@@ -326,12 +326,6 @@ export class NightScene implements Scene {
     this.shedDoor = shedDoorSign(state);
     this.sim = new NightSim(state.day, state.yard, state.seed, outageFor(state), deskFor(state), allyFor(state), this.siren, wireForNight(state), shellsOf(state));
     this.defenseMotion.update(this.sim);
-    try {
-      // The evening as it stood, so a lost night can be replayed with the same yard.
-      sessionStorage.setItem('putrid-swarm.evening', JSON.stringify(state));
-    } catch {
-      // Non-fatal: "replay this night" will simply not be offered.
-    }
     if (this.sim.night === 1 && !coachSeen()) {
       this.coachPending.add('fire');
       this.coachPending.add('switch');
