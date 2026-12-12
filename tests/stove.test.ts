@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COMBAT } from '../src/core/data/devices';
 import { epicFlag, markEpic } from '../src/core/epics';
 import { fallenHouseOf } from '../src/core/finale';
-import { newGame } from '../src/core/game';
+import { LOCATIONS } from '../src/core/data/locations';
+import { newGame, travelTo } from '../src/core/game';
 import { DOORSTEP_GLARE_CELLS, DOORSTEP_SPIT_CELLS, FLAME_BURST_DAMAGE, FLAME_DAZZLE_SECONDS, NightSim } from '../src/core/night';
 import { ENEMIES } from '../src/core/data/enemies';
 import { daybreakOf, rememberDaybreak } from '../src/scenes/day-retry';
 import { deserialize, serialize } from '../src/core/save';
-import { canReserveStove, canRig, canStray, hasDaylight, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stray, strayed, strayHours, WRONG_TURNS, wrongTurnHours, type RigStep, type WrongTurn, carryStoveOut, fireStove, hasStoveIdea, keyDeadline, keyFumble, keySway, keyTolerance, kitchenStage, kitchenView, reserveStove, rig, RIG_STEPS, stoveEcho, stoveReserved } from '../src/core/stove';
+import { camperWarning, firstBurn, spareOffered, stoveReady, tradeSpare, canReserveStove, canRig, canStray, hasDaylight, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stray, strayed, strayHours, WRONG_TURNS, wrongTurnHours, type RigStep, type WrongTurn, carryStoveOut, fireStove, hasStoveIdea, keyDeadline, keyFumble, keySway, keyTolerance, kitchenStage, kitchenView, reserveStove, rig, RIG_STEPS, stoveEcho, stoveReserved } from '../src/core/stove';
 import { GATE_CROWD, planForNight } from '../src/core/data/waves';
 import { PORCH_BURST_SECONDS, PORCH_RESIDUE_SECONDS, porchLights } from '../src/render/porch-flame';
 import { cameraView, project } from '../src/render/projection';
@@ -31,9 +32,9 @@ describe('the kitchen at the refuge', () => {
     expect(kitchenView(on(3, carryStoveOut(reserved)))).toBe('cold');
   });
 
-  it('shows nothing on day 3 without a reservation, nor on any other day', () => {
-    expect(kitchenView(on(3))).toBeUndefined();
-    expect(kitchenView(on(4, carryStoveOut(reserveStove(on(2)))))).toBeUndefined();
+  it('keeps the kitchen accessible while the village gathers', () => {
+    expect(kitchenView(on(3))).toBe('usual');
+    expect(kitchenView(on(4, carryStoveOut(reserveStove(on(2)))))).toBe('cold');
   });
 
   it('keeps the cold kitchen of a save made before the trip was recorded', () => {
@@ -302,25 +303,88 @@ describe('a burst of flame on the doorstep', () => {
   });
 });
 
-describe('the crowd of night 2', () => {
-  const last = planForNight(2).waves.at(-1)!;
+describe('one more bottle before the migration', () => {
+  const ready = reserveStove(on(2));
+  const burn = (day: number) => fireStove(carryStoveOut(on(day, ready)));
+  function shop(state: GameState) {
+    const visit = travelTo(state, 'grocery');
+    if (!visit.ok) throw new Error(visit.error.code);
+    return { ...visit.value.state, encounter: null };
+  }
+
+  it.each([2, 3, 4])('after night %i the camper calls at the house the next morning only', night => {
+    const next = on(night + 1, burn(night));
+    expect(camperWarning(next)).toBe(true);
+    expect(camperWarning(markEpic(next, 'grillTalk'))).toBe(false);
+    expect(camperWarning(on(night + 2, next))).toBe(false);
+    expect(spareOffered(on(5, next))).toBe(true);
+    expect(stoveReady(next)).toBe(false);
+  });
+
+  it('keeps the spare off limits until a mistake and after the migration', () => {
+    for (const state of [ready, on(5, ready), burn(5), on(6, burn(5)), on(6, burn(2))]) {
+      const visit = shop(state);
+      expect(tradeSpare(visit, 'work')).toBe(visit);
+      expect(camperWarning(state)).toBe(false);
+    }
+    expect(stoveReady(on(5, ready))).toBe(true);
+    expect(camperWarning(markEpic(on(3, ready), 'stoveFired'))).toBe(true);
+  });
+
+  it('takes wire from the trunk once and keeps enough time to drive home', () => {
+    const visit = shop(on(5, burn(4)));
+    expect(tradeSpare(visit, 'wire')).toBe(visit);
+    const trip = visit.outing!;
+    const stocked = { ...visit, hoursLeft: .5 + LOCATIONS.grocery.travelHours,
+      outing: { ...trip, trunk: { ...trip.trunk, wire: 1 } } };
+    expect(tradeSpare(stocked, 'work')).toBe(stocked);
+    const trade = tradeSpare(stocked, 'wire');
+    expect(trade.hoursLeft).toBe(LOCATIONS.grocery.travelHours);
+    expect(trade.outing).toMatchObject({ trunk: { wire: 0 }, parted: { wire: 1 }, quiet: false });
+    expect(tradeSpare(trade, 'wire')).toBe(trade);
+    expect(stoveReady(deserialize(serialize(trade))!)).toBe(true);
+  });
+
+  it('can lose the spare too, and rewinds only the current outing on a night reload', () => {
+    const visit = shop(on(3, burn(2)));
+    const trade = tradeSpare(visit, 'work');
+    expect(trade.hoursLeft).toBe(visit.hoursLeft - 1.5);
+    expect(tradeSpare(trade, 'work')).toBe(trade);
+    const home = { ...on(3, trade), outing: null };
+    expect(kitchenView(home)).toBe('waiting');
+    const spent = fireStove(home);
+    const replay = deserialize(serialize({ ...spent, phase: 'night' }))!;
+    expect(firstBurn(replay)).toBe(2);
+    expect(stoveReady(replay)).toBe(true);
+    const kept = deserialize(serialize({ ...spent, day: 4, phase: 'night' }))!;
+    expect(stoveReady(kept)).toBe(false);
+    expect(camperWarning(kept)).toBe(false);
+    expect(spareOffered(kept)).toBe(false);
+    expect(fireStove(kept)).toBe(kept);
+    expect(deserialize(serialize({ ...spent, phase: 'lost', fate: 'charred' }))?.fate).toBe('charred');
+  });
+});
+
+describe('the crowd of night 5', () => {
+  const last = planForNight(5).waves.at(-1)!;
   const start = (group: (typeof last.groups)[number]) => group.delay;
   const end = (group: (typeof last.groups)[number]) => group.delay + (group.count - 1) * group.every;
 
-  it('opens the last wave by the gate, more of them than the rest of the night put together', () => {
+  it('opens the last wave by the gate, after the Factrice and apart from the Tondeur', () => {
     const crowd = last.groups.filter((group) => group.sector === 'portail' && group.type !== 'mower');
     const bodies = crowd.reduce((sum, group) => sum + group.count, 0);
     expect(bodies).toBe(GATE_CROWD.walkers + GATE_CROWD.runners);
-    expect(Math.min(...crowd.map(start))).toBe(0);
-    const earlier = planForNight(2).waves.slice(0, -1).flatMap((wave) => wave.groups).reduce((sum, group) => sum + group.count, 0);
-    expect(bodies).toBeGreaterThan(earlier);
+    expect(Math.min(...crowd.map(start))).toBe(4);
+    expect(planForNight(5).waves.at(-2)?.groups.some(group => group.type === 'mail')).toBe(true);
+    expect(planForNight(2).waves.at(-1)?.groups.some(group => group.type === 'mower')).toBe(true);
+    expect(planForNight(2).waves.at(-1)?.groups.every(group => group.count < 12)).toBe(true);
   });
 
-  it('keeps the other doors quiet while it lasts, and brings the Mower after it', () => {
+  it('keeps the other doors quiet while it lasts, and brings the stragglers after it', () => {
     const crowd = last.groups.filter((group) => group.sector === 'portail' && group.type !== 'mower');
     const over = Math.max(...crowd.map(end));
     for (const group of last.groups.filter((other) => !crowd.includes(other))) expect(start(group), `${group.sector} ${group.type}`).toBeGreaterThan(over);
-    expect(last.groups.find((group) => group.type === 'mower')?.sector).toBe('portail');
+    expect(last.groups.some(group => group.sector !== 'portail')).toBe(true);
   });
 });
 

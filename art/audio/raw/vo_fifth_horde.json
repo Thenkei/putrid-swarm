@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_horde",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[shocked] Oh putain… C’est tout le village.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T19:18:25.989Z",
+  "bytes": 44764,
+  "sha256": "e48ca02a6194a573e8fcea8a2001c98544c7872986c6768375193ac26d385d40"
+}

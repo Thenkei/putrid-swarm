@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_now",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[tense] Ils ont traversé le champ cette nuit. Ce soir, ils sont chez toi.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T19:18:23.878Z",
+  "bytes": 67752,
+  "sha256": "02d252a56b4e3c66a13ec77a2d747707864daf503b8b5548d60f907fa357e821"
+}

@@ -1,3 +1,4 @@
+import { MIGRATION_NIGHT } from '../core/data/waves';
 // The village map: pick a destination for the break, or stay home.
 
 import { roadStop } from '../core/roadside';
@@ -57,8 +58,8 @@ export class MapScene implements Scene {
 
   enter(): void {
     this.toll = lastToll.get(this.app) !== this.hour;
-    audio.setAmbience('day');
-    audio.setMusic('day');
+    audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
+    audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
     this.build();

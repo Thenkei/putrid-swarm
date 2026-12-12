@@ -16,7 +16,7 @@ export function legacyEvening(lost: GameState): GameState | null {
   }
 }
 
-/** Nights that offer their day again however they were lost: night 2's crowd is answered by what day 2 holds. */
+/** Nights that offer their day again however they were lost: the first neighbour arrives on night two. */
 export const DAY_RETRY_NIGHTS: readonly number[] = [2];
 
 /** Called as the yard is shown by day: keeps the earliest hour of the day that was seen. */

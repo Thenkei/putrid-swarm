@@ -1,6 +1,9 @@
+import { MIGRATION_NIGHT } from '../core/data/waves';
+import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
-import { drawEpicFind, epicFind, FIND_OUTLINES } from './epic-finds';
+import type { Find } from './find-notes';
+import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
 
@@ -80,7 +83,7 @@ export class LocationScene implements Scene {
   private overlay!: HTMLElement;
   private panel!: EncounterPanel;
   private puzzle: ScavengePanel | null = null;
-  private find: ReturnType<typeof epicFind> = null;
+  private finds: ReturnType<typeof epicFind>[] = [];
   private mechanicVisit: MechanicVisit | null = null;
   /** Gérard was at his bench the last time this visit looked. */
   private mechanicIn = false;
@@ -139,8 +142,8 @@ export class LocationScene implements Scene {
   }
 
   enter(): void {
-    audio.setAmbience('day');
-    audio.setMusic('day');
+    audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
+    audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     this.hud = el('div');
     this.overlay = el('div');
     this.lootAnnouncement.setAttribute('role', 'status');
@@ -249,7 +252,7 @@ export class LocationScene implements Scene {
   }
 
   private refresh(): void {
-    this.find?.close();
+    for (const find of this.finds) find.close();
     this.noticeTowTruck();
     // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
     soundNoonTest(this.app);
@@ -431,12 +434,19 @@ export class LocationScene implements Scene {
       seal.setAttribute('aria-label', [...seal.querySelectorAll('.tag, .tag small')].map(node => node.firstChild?.textContent?.trim()).filter(Boolean).join(' · '));
       things.dress(seal, kind === 'rack' ? rackPlace(state) === 'floor' ? 'rack-floor' : 'rack-backroom' : kind);
     }
-    this.find = this.concealing ? null : epicFind(this.app, !!this.stop, (ctx, age) => this.render(ctx, age));
-    // What the day left lying in the place answers in its own shape, and is named at the foot, as the place's things are.
-    if (this.find) things.dress(this.find.spot, 'find', false, FIND_OUTLINES[this.find.spot.dataset.find ?? '']);
-    const curiosity = !this.concealing && (this.find?.spot ?? (!this.stop && epicObject(this.app, () => this.refresh())));
-    if (curiosity) this.hud.append(curiosity);
+    this.finds = this.concealing ? [] : findsAt(this.state).map(kind =>
+      epicFind(this.app, kind, !!this.stop, (ctx, age) => this.render(ctx, age, kind)));
     if (!this.concealing) {
+      for (const { spot, kind } of this.finds) {
+        things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
+        this.hud.append(spot);
+      }
+      if (!this.finds.length && !this.stop) {
+        const curiosity = epicObject(this.app, () => this.refresh());
+        if (curiosity) this.hud.append(curiosity);
+      }
+      const spare = spareSpot(this.app, things, () => this.refresh());
+      if (spare) this.hud.append(spare);
       const flowers = flowerSpot(this.app, things, () => this.refresh());
       if (flowers) this.hud.append(flowers);
     }
@@ -950,8 +960,9 @@ export class LocationScene implements Scene {
   }
 
   update(dt: number): void {
-    if (this.find?.open) {
-      this.find.update(dt);
+    const open = this.finds.find(find => find.open);
+    if (open) {
+      open.update(dt);
       return;
     }
     this.chiefStation?.update(dt);
@@ -975,17 +986,18 @@ export class LocationScene implements Scene {
   exit(): void {
     window.removeEventListener('pointermove', this.nearThings);
     this.puzzle?.close();
-    this.find?.close();
+    for (const find of this.finds) find.close();
     this.chiefStation?.close();
     this.mechanicVisit?.close();
     this.panel.hide();
   }
 
-  render(ctx: CanvasRenderingContext2D, findActionAge?: number): void {
+  render(ctx: CanvasRenderingContext2D, findActionAge?: number, moving?: Find): void {
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
-    drawEpicFind(ctx, this.state, findActionAge);
+    for (const kind of findsAt(this.state)) drawEpicFind(ctx, this.state, kind, moving === kind ? findActionAge : undefined);
     this.roomLife.draw(ctx, calmMotion());
     drawFlowers(ctx, this.state);
+    drawSpare(ctx, this.state);
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

@@ -3,6 +3,9 @@
 // of that scene held still, with what the song was worth written over it. A fallen house is told in
 // one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
+import { drawLastMenu } from '../render/last-menu';
+import { MIGRATION_NIGHT } from '../core/data/waves';
+import { hush, say } from '../engine/voice';
 import { drawWindscreen } from '../render/windscreen';
 import { RewindScene, rewindLabel, replayState } from './rewind';
 import { daybreakOf, legacyEvening, offersDayAgain } from './day-retry';
@@ -69,7 +72,7 @@ export class EndScene implements Scene {
     const state = app.state;
     this.kind = state ? finaleOf(state) : null;
     // Nobody replays a night after holding all seven: only a lost house offers it.
-    if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'outside' || state.fate === 'werewolves')) {
+    if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'charred' || state.fate === 'outside' || state.fate === 'werewolves')) {
       const points = app.history(state).filter(point => point.state.day === state.day);
       const dusk = points.find(point => point.moment === 'night');
       const saved = dusk?.state ?? legacyEvening(state);
@@ -90,10 +93,17 @@ export class EndScene implements Scene {
     // The quiet theme of the seventh dawn comes back once it is all over: it was never a victory.
     audio.setMusic(dawn ? 'won' : 'none');
     const s = S();
+    if (fate === 'charred') {
+      hush();
+      audio.play('epic_flare', .65, .76);
+      void audio.prepareSample('vo_fifth_back').then(() => {
+        if (this.recap?.isConnected) say('vo_fifth_back', { interrupt: true, subtitle: false });
+      });
+    }
     const night = state?.lastNight?.night ?? state?.day ?? 1;
     const totals = state?.totals ?? { kills: 0, triggers: 0, searches: 0 };
     // Nights held: all of them at the seventh dawn; up to the lost one otherwise; the orchard comes the morning after its night.
-    const held = dawn ? LAST_NIGHT : (fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
+    const held = dawn ? LAST_NIGHT : (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
 
     const buttons: HTMLElement[] = [];
     const primary = (label: string, onClick: () => void): HTMLElement => el('button', { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`, text: label, onClick });
@@ -153,7 +163,7 @@ export class EndScene implements Scene {
 
     const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
     const text = fate
-      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
+      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
       : dawn
         ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
         : this.fallenText(state, night);
@@ -192,8 +202,8 @@ export class EndScene implements Scene {
     // The gun was empty and he held the lead to a box he never went for: the job left undone is said, like the tarp's.
     const box = state ? shellLeadLeftBehind(state) : null;
     const how = box ? `${dry} ${S().shellTrail.end[box]}` : dry;
-    // Night 2 lost with the stove still in the kitchen: boards were never going to hold the whole street.
-    const crowd = state && fallen.night === 2 && !stoveReserved(state) ? `${how} ${s.lostCrowd}` : how;
+    // The village arrives after the mail carrier.
+    const crowd = state && fallen.night === MIGRATION_NIGHT && !stoveReserved(state) ? `${how} ${s.lostCrowd}` : how;
     return fallen.tarp ? `${crowd} ${s.lostTarp}` : crowd;
   }
 
@@ -265,6 +275,10 @@ export class EndScene implements Scene {
     const state = this.app.state;
     const still = calmMotion();
     const settle = still ? 0 : smoothstep(0, 1.6, this.time);
+    if (state?.fate === 'charred') {
+      drawLastMenu(ctx, still ? 3 : this.time);
+      return;
+    }
     if (state?.fate === 'horn') {
       drawWindscreen(ctx, 1);
       return;

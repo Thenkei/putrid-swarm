@@ -43,9 +43,9 @@ describe('the version on the title screen', () => {
     expect(fmt(en.title.version.named, { label: label(en, '0.2.0-alpha') })).toBe('Version Alpha 0.2');
   });
 
-  it('is read from package.json, which says Alpha 0.7', () => {
-    expect(pkg.version).toBe('0.7.0-alpha');
-    expect(label(fr, pkg.version)).toBe('Alpha 0.7');
-    expect(label(en, pkg.version)).toBe('Alpha 0.7');
+  it('is read from package.json, which says Alpha 0.8', () => {
+    expect(pkg.version).toBe('0.8.0-alpha');
+    expect(label(fr, pkg.version)).toBe('Alpha 0.8');
+    expect(label(en, pkg.version)).toBe('Alpha 0.8');
   });
 });

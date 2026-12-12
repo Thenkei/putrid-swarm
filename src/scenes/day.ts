@@ -1,3 +1,5 @@
+import { grillVisit, migrationClue } from './migration';
+import { MIGRATION_NIGHT } from '../core/data/waves';
 import { refugeWear } from '../core/refuge';
 import { rememberDaybreak } from './day-retry';
 import { stoveOnPorch } from '../core/stove';
@@ -340,8 +342,8 @@ export class DayScene implements Scene {
   }
 
   enter(): void {
-    audio.setAmbience('day');
-    audio.setMusic('day');
+    audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
+    audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     if (this.app.state) {
       rememberDaybreak(this.app.state);
       // A campaign started before rewind has no morning yet. Keep the first yard we see.
@@ -362,6 +364,7 @@ export class DayScene implements Scene {
       });
     }, true);
     this.refresh();
+    grillVisit(this.app);
     void audio.prepareSample('vo_car_placement');
     // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
     if (tinsCall(this.state)) void audio.prepareSample('vo_rattle_idea');
@@ -595,13 +598,14 @@ export class DayScene implements Scene {
     // Whoever watched the herd go by can tell its hooves among the evening's tracks: none yet, or the doors the jumpers come to.
     const hooves = hoovesTonight(state);
     // Everyone gets the warning before spending daylight, even if they never visit the post office.
+    const clue = migrationClue(state.day);
     const carrier = state.day === 2 ? assetUrl('por_mail_alive') : undefined;
     const tonight = el('div', { class: 'panel tonight' }, [
       el('b', { text: `${s.day.tonight} · ${fmt(s.night.night, { n: state.day })}` }),
       state.day === 2 ? el('div', { class: 'crowd-warning' }, [
         carrier ? el('i', { style: { backgroundImage: `url("${carrier}")` } }) : null,
         el('strong', { text: s.neighbor.mail.name }), ' ', s.day.crowdWarning,
-      ]) : null,
+      ]) : clue ? el('div', { class: 'crowd-warning', text: clue }) : null,
       el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.map((sector) => s.sector[sector]).join(', ') }) }),
       hooves ? el('div', { class: 'tonight-hooves', text: hooves.length ? fmt(s.day.tonightHooves, { sectors: hooves.map((sector) => s.sector[sector]).join(', ') }) : s.day.tonightNoHooves }) : null,
       el('div', { class: 'muted', text: boss ? fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) : s.day.tonightUnknown }),
@@ -1955,6 +1959,10 @@ export class DayScene implements Scene {
     if (this.whistle) { this.whistle.update(dt); return; }
     const previousTime = this.time;
     this.time += dt;
+    if (this.state.day === 3 && this.state.hoursLeft === DAY_HOURS) {
+      if (previousTime < .6 && this.time >= .6) audio.play('dawn_swallows', .35);
+      if (previousTime < 2.8 && this.time >= 2.8) audio.play('hedge_twig', .65);
+    }
     this.bakerVisit?.update(dt);
     if (previousTime < this.frogStart + FROG_SPLASH_AT && this.time >= this.frogStart + FROG_SPLASH_AT) audio.play('well_plop', .65);
     const action = this.sceneryAction;

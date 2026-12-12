@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_grill",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[teasing] Dis donc, t’as fait des grillades hier soir ? On sentait ça jusqu’au camping.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T19:18:20.522Z",
+  "bytes": 69006,
+  "sha256": "167e885574d1b9355970bfdd46493237c516f3275c0f802247df6c79f152a845"
+}

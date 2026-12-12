@@ -425,7 +425,7 @@ describe('night simulation', () => {
   it.each([
     { why: 'nothing was lost', night: 1, tier: 0, seed: 11, kind: 'catch', seen: ['catch'], never: ['door', 'device'] },
     { why: 'a device was lost between two catches', night: 1, tier: 3, seed: 11, kind: 'broken', seen: ['catch', 'device', 'catch'], never: ['door'] },
-    { why: 'a device was lost, then a door', night: 2, tier: 2, seed: 9, kind: 'breach', seen: ['catch', 'device', 'door'], never: [] },
+    { why: 'a device was lost, then a door', night: 2, tier: 2, seed: 1, kind: 'breach', seen: ['catch', 'device', 'door'], never: [] },
     { why: 'two doors were lost, then a device', night: 2, tier: 0, seed: 11, kind: 'breach', seen: ['door', 'door', 'device'], never: [] },
   ] as const)('remembers a night for its $kind when $why', ({ night, tier, seed, kind, seen, never }) => {
     let state = layout(newGame(seed), tier);

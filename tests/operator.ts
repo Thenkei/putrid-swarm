@@ -252,11 +252,11 @@ export const layoutCost = (state: GameState): Record<string, number> => {
 
 export const doors = ENTRIES;
 
-/** Night 2's page opens on this many bodies against the front door, or on any once the door is down to this share (scenes/epic-night.ts). */
+/** Night 5's page opens on this many bodies against the front door, or on any once the door is down to this share (scenes/epic-night.ts). */
 export const PORCH_OPENS = { press: 4, giving: 0.45 } as const;
 
 /**
- * Night 2 played to its end by the desk operator, with or without the stove on the porch. With it, he goes out
+ * Night 5 played to its end by the desk operator, with or without the stove on the porch. With it, he goes out
  * when the game offers it (the crowd of the last wave pressed against the front door), lets the stove spit, then
  * throws a burst down the busiest line once three are in it or one is close, until the bottle is empty or one of
  * them is on the doorstep; the key takes him a few seconds more. Nothing is fired from the desk meanwhile. The

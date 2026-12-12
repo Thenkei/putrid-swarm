@@ -22,7 +22,7 @@ import { cameraPriority, type CameraPriority } from '../core/camera-priority';
 import { BARRICADE, COMBAT, DEVICES, HOUSE_MAX_HP, isAuto } from '../core/data/devices';
 import { BOSS } from '../core/data/enemies';
 import { BOSS_NIGHT } from '../core/data/locations';
-import { LAST_NIGHT, sirenPackFor, type SirenSector } from '../core/data/waves';
+import { LAST_NIGHT, MIGRATION_NIGHT, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { SIREN_MAYOR_FLAG, sirenForNight } from '../core/siren';
 import { drawSirenApproach } from '../render/siren-approach';
 import type { LetterTransfer } from '../render/registered-paper';
@@ -164,6 +164,7 @@ interface TrapButton {
 export class NightScene implements Scene {
   private readonly sim: NightSim;
   private epic!: EpicNight;
+  private migrationAt: number | null = null;
   /** Out to a door or a window with the crossbow, when Hugo has one and a bolt for it, at a target picked on the camera. */
   private crossbow!: CrossbowPick;
   private readonly recorder = new CassetteRecorder();
@@ -457,6 +458,7 @@ export class NightScene implements Scene {
     this.root = el('div', {}, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, this.overlay]);
     this.app.ui.append(this.root, pauseOverlay);
     const patrol=lotPatrol();
+    if (this.sim.night === MIGRATION_NIGHT) void audio.prepareSample('vo_fifth_horde');
     this.epic = new EpicNight(this.app, this.sim, this.root, (canvas, sector, bursts) => this.paintSide(canvas, sector, bursts),
       sector => this.switchCam(sector), () => this.togglePause(), (canvas, sector, paint, lot) => {
       const ctx = canvas.getContext('2d');
@@ -1777,6 +1779,12 @@ export class NightScene implements Scene {
       switch (event.type) {
         case 'wave': {
           this.ebbPending = false;
+          if (this.sim.night === MIGRATION_NIGHT && event.index === event.total) {
+            this.migrationAt = this.sim.time;
+            audio.setMusic('none');
+            audio.setAmbience('none');
+            if (!this.sim.handView() && !this.crossbow.choosing && !this.deskLeft && this.cam !== 'portail') this.switchCam('portail');
+          }
           // The last evening's first wave comes without a soundtrack. Keep every actionable cue.
           if (this.sim.night === LAST_NIGHT && event.index <= 2) {
             audio.setMusic(event.index === 1 ? 'none' : 'night');
@@ -2051,7 +2059,7 @@ export class NightScene implements Scene {
           this.coachEl.className = 'coach';
           audio.setMusic('none');
           if (this.sunriseAge !== undefined) {
-            audio.setAmbience('day', SUNRISE_SECONDS);
+            audio.setAmbience(this.sim.night + 1 === MIGRATION_NIGHT ? 'none' : 'day', SUNRISE_SECONDS);
             // A dead camera remains dead. Look through a working feed for the last shot of the watch.
             if (this.isDark(this.cam)) {
               const working = SECTOR_IDS.find(sector => !this.isDark(sector));
@@ -2165,11 +2173,21 @@ export class NightScene implements Scene {
     }
     if (!this.crossbow.out && this.epic.update(dt)) { this.quietWildlife(dt); this.hushChain(); return; }
     if (this.nextArrival() || this.nextDeadChannel() || this.nextSirenCall() || this.nextRattlePage()) return;
+    if (this.migrationAt !== null && this.sim.time - this.migrationAt >= 3.8) {
+      this.migrationAt = null;
+      audio.play('thud', .9, .55);
+      audio.play('groan', .95, .76);
+      if (!calmMotion()) this.app.canvas.animate(
+        [0, -3, 4, -2, 2, -1, 0].map(y => ({ transform: 'translateY(' + y + 'px)' })), { duration: 480 });
+      say('vo_fifth_horde', { interrupt: true });
+      audio.setAmbience('night');
+      audio.setMusic('night');
+    }
     this.murmur();
 
     const previousTime = this.sim.time;
     const previousStage = houseDamageStage(this.sim.houseHp / HOUSE_MAX_HP);
-    this.accumulator += dt * (this.epic.active && this.sim.night === MOON_NIGHT ? 1 : this.speed);
+    this.accumulator += dt * (this.epic.active ? 1 : this.speed);
     let steps = 0;
     const stepped: SimEvent[] = [];
     while (this.accumulator >= STEP && steps < MAX_STEPS_PER_FRAME * this.speed) {
@@ -2228,7 +2246,7 @@ export class NightScene implements Scene {
   }
 
   private get silentWave(): boolean {
-    return this.sim.night === LAST_NIGHT && this.sim.waveIndex === 1;
+    return this.migrationAt !== null || (this.sim.night === LAST_NIGHT && this.sim.waveIndex === 1);
   }
 
   private hushMonitor(): void {

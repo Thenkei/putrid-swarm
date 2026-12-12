@@ -145,5 +145,21 @@ export class RoadsideScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     if (this.signal >= 1 && !this.delivery) return drawWindscreen(ctx, calmMotion() ? 1 : Math.min(1, this.signal - 1));
     drawPlate(ctx, this.atGarage ? 'plate_town' : 'plate_drive_road', { oneArmed: oneArmed(this.departure), focusY: .64 });
+    if (this.atGarage || this.departure.day !== 4) return;
+    // The line disappears behind the hedges on either side of the road.
+    const t = calmMotion() ? 0 : performance.now() / 1000;
+    ctx.save();
+    for (let i = 0; i < 54; i++) {
+      const along = (i * 13 + Math.sin(i * 3.7) * 9 + t * 5 + 702) % 702;
+      const x = 736 + along * .72;
+      const y = 130 + along * .097 + 12 * Math.sin(i * 15);
+      const h = 9 + i % 4;
+      ctx.fillStyle = i % 6 === 0 ? '#713d28' : '#39291ee6';
+      ctx.fillRect(x, y - h, 3, 3);
+      ctx.fillRect(x - 1, y - h + 3, 5, h - 6);
+      ctx.fillRect(x - 1 + Math.sin(t * 3 + i), y - 4, 2, 4);
+      ctx.fillRect(x + 2 - Math.sin(t * 3 + i), y - 4, 2, 4);
+    }
+    ctx.restore();
   }
 }

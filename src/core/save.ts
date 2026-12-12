@@ -20,7 +20,6 @@ const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
 /** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
 const NIGHT_OUTCOMES: Readonly<Partial<Record<number, readonly string[]>>> = {
-  2: ['epic.sootyLock', 'epic.stoveCarried', 'epic.stoveFired'],
   [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut'],
   [FORMER_MOON_NIGHT]: ['epic.cub', 'epic.packExit', 'epic.moonPact'],
 };
@@ -265,6 +264,7 @@ function parseFate(data: Record<string, unknown>, state: GameState): Fate | null
   if (data['fate'] === 'werewolves' || data['fate'] === 'outside') {
     return state.phase === 'lost' && (state.day === MOON_NIGHT || state.day === FORMER_MOON_NIGHT) ? data['fate'] : null;
   }
+  if (data['fate'] === 'charred') return state.phase === 'lost' && state.day >= 2 && state.day <= 7 && state.where === 'home' ? 'charred' : null;
   if (data['fate'] === 'horn') return state.phase === 'lost' && state.day === 4 && state.where === 'garage' ? 'horn' : null;
   if (data['fate'] === 'lift') return state.phase === 'lost' && state.where === 'garage' ? 'lift' : null;
   const fate = FATES.includes(data['fate'] as ChapterFate) ? (data['fate'] as ChapterFate) : null;
@@ -341,6 +341,15 @@ export function deserialize(raw: string): GameState | null {
   // The desk saves immediately when the single-use moped leaves. Rewind the night's
   // unfinished encounter alongside its simulation, preserving the spent moped and earlier nights.
   const flags = { ...state.flags };
+  // Restart only this night's outing. A bottle spent on a previous night stays spent.
+  if (flags['epic.burnNight'] === state.day || (!flags['epic.burnNight'] && state.day === 2)) {
+    delete flags['epic.burnNight'];
+    delete flags['epic.stoveFired'];
+    delete flags['epic.sootyLock'];
+  }
+  if (flags['epic.stoveCarried'] === state.day || state.day === 2) delete flags['epic.stoveCarried'];
+  if (flags['epic.bolts'] === state.day) delete flags['epic.bolts'];
+  if (flags['epic.spareSpent'] === state.day) delete flags['epic.spareSpent'];
   for (const outcome of NIGHT_OUTCOMES[state.day] ?? []) delete flags[outcome];
   if (state.day === MOON_NIGHT && flags['epic.gardenNight'] !== GARDEN_NIGHT) {
     // An old night-six checkpoint may have saved a still-unsettled escort.

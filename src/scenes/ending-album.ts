@@ -32,6 +32,7 @@ function captions(): Record<EndingId, string> {
     'moon.parents': end.fate.werewolves.title,
     'town.lift': end.fate.lift.title,
     'town.horn': end.fate.horn.title,
+    'town.charred': end.fate.charred.title,
   };
 }
 

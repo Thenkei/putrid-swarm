@@ -150,11 +150,11 @@ function kitchenRoom(state: GameState): Room {
     const tally = lost > 0
       ? L(` ${durationLabel(RIG_TOTAL_HOURS)} de travail, et ${durationLabel(lost)} de plus à démonter ce qu’il ne fallait pas.`, ` ${durationLabel(RIG_TOTAL_HOURS)} of work, and ${durationLabel(lost)} more taking apart what you should have left alone.`)
       : '';
-    return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Ce soir, elle crache dehors.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. Tonight it spits outside.') + tally, [
+    return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Elle peut attendre.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. It can wait.') + tally, [
       { ...STOVE_PLACE, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
       TABLE,
     // The work is over: in front of what is left Hugo says so, and where the rest happens.
-    ], L('Plus rien à démonter ici. Le reste, c’est ce soir, sur le perron.', 'Nothing left to take apart here. The rest is tonight, on the porch.'));
+    ], L('Plus rien à démonter ici. Une seule bouteille. Je la garde pour quand ça se bousculera au portail.', 'Nothing left to take apart here. One bottle. I’ll save it for a crowd at the gate.'));
   }
   if (!hasStoveIdea(state)) {
     // Nothing to do here yet, but two things to notice: where last night's fries came from, and what the stove does.
@@ -269,7 +269,7 @@ function kitchenRoom(state: GameState): Room {
     {
       ...RIG, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
       read: L('L’encoche du dessin tombe juste : entre 0 et 1, elle crache.', 'The notch in the drawing matches: between 0 and 1, it spits.')
-        + (canReserveStove(state) ? L(' Tout y est. Mais le four est en morceaux, et ce fond de bouteille partira ce soir sur le perron. Demain, tu mangeras froid.', ' It is all here. But the oven is in pieces, and the dregs of that bottle go out on the porch tonight. Tomorrow you eat cold.') : ''),
+        + (canReserveStove(state) ? L(' Tout y est. Mais le four est en morceaux, et il reste à peine de quoi tenir une sortie. Demain, tu mangeras froid.', ' It is all here. But the oven is in pieces, and there’s barely enough left in that bottle for one outing. Tomorrow you eat cold.') : ''),
       acts: [{ label: L('Sortir la gazinière sur le perron', 'Push the stove out on the porch'), hours: 0, keys: ['right', 'right'], apply: reserveStove, sound: 'door', says: 'vo_stove_rig' }],
     },
     bare,
@@ -282,7 +282,7 @@ export function stoveWaiting(): HTMLButtonElement {
     hint: L('Gazinière', 'Stove'),
     art: kitchenEmpty, ratio: 1280 / 540,
     alt: L('La cuisine sans sa gazinière.', 'The kitchen without its stove.'),
-    told: L('Elle a passé la nuit sur le perron, la bouteille pleine de son fond. Tu as démonté ta cuisine pour rien, et mangé froid quand même.', 'It spent the night on the porch, the bottle still holding its dregs. You took your kitchen apart for nothing, and ate cold all the same.'),
+    told: L('La gazinière attend sur le perron. Il reste du gaz pour une seule sortie. Les raviolis, eux, n’ont jamais été aussi froids.', 'The stove waits on the porch. Enough gas for one outing. The ravioli have never been colder.'),
   });
 }
 

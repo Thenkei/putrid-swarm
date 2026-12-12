@@ -330,7 +330,7 @@ export type OrchardChapter = 'quiet' | 'cut' | 'spared' | 'maimed';
  */
 export type OrchardFate = 'throat' | 'turned' | 'bled';
 export type ChapterFate = OrchardFate | 'bitten';
-export type Fate = ChapterFate | 'horn' | 'lift' | 'outside' | 'werewolves';
+export type Fate = ChapterFate | 'charred' | 'horn' | 'lift' | 'outside' | 'werewolves';
 
 // ───────────────────────────── The shed ─────────────────────────────
 

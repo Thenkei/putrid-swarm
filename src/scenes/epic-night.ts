@@ -37,11 +37,11 @@ import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
 import { developGaragePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
-import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReserved } from '../core/stove';
+import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReady, stoveReserved } from '../core/stove';
 import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
 import { lampLeftUnset } from '../core/lamp';
 import { mechanicKnocks } from '../core/mechanic-invoice';
-import { LAST_NIGHT, NIGHT_LEAD_IN } from '../core/data/waves';
+import { LAST_NIGHT, MIGRATION_NIGHT, NIGHT_LEAD_IN } from '../core/data/waves';
 import { lastWatchDesk } from './last-watch';
 import { LAST_WATCH, relayAnswers, relayExplained, relayWatch, whistleInPocket, withRelayExplained } from '../core/last-watch';
 import type { NightSim } from '../core/night';
@@ -58,7 +58,7 @@ const button = (text: string, onClick: () => void) => el('button', { class: 'btn
 /** Something to do about a thing of the picture, offered on that thing. */
 const choice = (text: string, onClick: () => void) => el('button', { class: 'btn btn-primary', text, onClick });
 /** The nights whose pages are painted are lived in, full screen (scenes/lived-scene.ts). The moon's feed and the relay keep the desk's own card. */
-const LIVED_NIGHTS: readonly number[] = [2, GARDEN_NIGHT, 4];
+const LIVED_NIGHTS: readonly number[] = [GARDEN_NIGHT, 4, MIGRATION_NIGHT];
 /** Tab goes round inside a page of the night: past its last button it would leave the game, which pauses when it is left. */
 function keepTab(panel: HTMLElement, event: KeyboardEvent) {
   if (event.key !== 'Tab' || event.defaultPrevented) return;
@@ -114,7 +114,7 @@ const PORCH_AIM_HALF = Math.PI / 2;
 /** Caught: the beat between the hand on his shoulder and the night's end. */
 const PORCH_CAUGHT_SECONDS = 1.1;
 /** From this many cells of the doorstep, the porch says they are coming up the steps. */
-/** Night 2's page opens on this many bodies against the front door, or on any once the door is down to this share. */
+/** Night 5's page opens on this many bodies against the front door, or on any once the door is down to this share. */
 const DOOR_PRESS = 4, DOOR_GIVING = .45;
 const PORCH_TOO_CLOSE_CELLS = 3.4;
 /** Where a doorstep is in a picture of the yard, the ground a step out of it, and the picture's scale. */
@@ -126,6 +126,7 @@ const sector = (n: number) => S().sector[SECTOR_IDS[n]!];
 /** Owns one playable interruption. Its clock advances with the scene, including pause. */
 export class EpicNight {
   private shown = false;
+  private porchButton: HTMLButtonElement | null = null;
   private gardenShown = false;
   /** The page on screen: the lived scene's own dialog, or the card of the nights that have no painting. */
   private panel: HTMLElement | null = null;
@@ -167,6 +168,18 @@ export class EpicNight {
     private tuneCamera: (sector: SectorId) => void, private pause: () => void, private readonly moonCamera: MoonCamera,
     private doorstep: (canvas: HTMLCanvasElement, sector: SectorId) => Doorstep) {
     this.lane = this.flag('lane') % 4;
+    if (stoveReady(this.app.state!)) {
+      void audio.prepareSample('vo_fifth_back');
+      const porch = button(L('Gazinière · perron', 'Stove · porch'), () => {
+        if (this.active || this.desk.inert || porch.disabled || this.sim.outcome !== 'ongoing') return;
+        // A voluntary outing never consumes the night's story beat.
+        this.openPage(this.sim.night, false, true);
+      });
+      porch.classList.add('porch-call');
+      porch.disabled = true;
+      this.porchButton = porch;
+      this.desk.append(porch);
+    }
     if (this.flag('moped') && !this.flag('spent')) {
       const launch = button(L('Lâcher la mob → ', 'Release moped → ') + sector(this.lane), () => {
         if (this.active || this.sim.outcome !== 'ongoing' || this.desk.inert) return;
@@ -258,9 +271,17 @@ export class EpicNight {
       return !this.outside;
     }
     if (this.launchButton && this.launchHint) this.launchButton.disabled = this.sim.awayFromDesk;
+    if (this.porchButton) {
+      const ride = this.sim.mopedRide;
+      const quiet = !this.sim.threat('portail').count;
+      const title = quiet ? L('Personne au portail.', 'Nobody at the gate.') : L('Regarder dehors', 'Look outside');
+      if (this.porchButton.title !== title) this.porchButton.title = title;
+      this.porchButton.disabled = this.sim.awayFromDesk || quiet
+        || !!(ride && (ride.blastAt === null || this.sim.time - ride.blastAt < .85));
+    }
     if (this.sim.awayFromDesk) return false;
     const day = this.sim.night;
-    if (day === 5 || day < 2 || day > LAST_NIGHT) return false;
+    if (day <= 2 || day > LAST_NIGHT) return false;
     const garden = day === GARDEN_NIGHT && this.shown && !this.gardenShown && this.sim.waveIndex >= 2;
     if (this.shown && !garden) return false;
     if (!garden && !this.opensNow(day)) return false;
@@ -277,13 +298,18 @@ export class EpicNight {
     if (ride && (ride.blastAt === null || this.sim.time - ride.blastAt < 0.85)) return false;
     this.shown = true;
     if (garden) this.gardenShown = true;
+    return this.openPage(day, garden, false);
+  }
+
+  private openPage(day: number, garden: boolean, manual: boolean): boolean {
+    const kitchen = manual || day === MIGRATION_NIGHT;
     this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.desk.inert = true;
     const pause = el('button', { class: 'btn epic-pause', text: 'Ⅱ', title: S().night.paused, onClick: this.pause });
     pause.setAttribute('aria-label', S().night.paused);
-    const page = garden ? 'photo' : ({ 2: 'menu', 3: 'garage', 4: 'vhs', 7: 'relay' } as Record<number, string | undefined>)[day];
+    const page = kitchen ? 'menu' : garden ? 'photo' : ({ 3: 'garage', 4: 'vhs', 7: 'relay' } as Record<number, string | undefined>)[day];
     const book = page ? notebookButton(this.app, page, open => { this.reading = open; }) : null;
-    if (LIVED_NIGHTS.includes(day)) this.openScene([...(book ? [book] : []), pause]);
+    if (manual || LIVED_NIGHTS.includes(day)) this.openScene([...(book ? [book] : []), pause]);
     else {
       const heading = book ? el('div', { class: 'epic-heading' }, [this.title, book]) : this.title;
       const panel = el('section', { class: 'epic-night' }, [heading, this.field, this.note, this.actions, pause]);
@@ -296,7 +322,7 @@ export class EpicNight {
     const plates = ['plate_village', 'plate_loc_garage', 'plate_town', 'plate_orchard_fence', 'plate_village', 'plate_control_room'];
     const url = assetUrl(heroArt(plates[day - 2]!, oneArmed(this.app.state)));
     if (url) this.field.style.backgroundImage = 'linear-gradient(0deg,#12131177,#13121c22),url("' + url + '")';
-    if (day === 2) this.kitchen();
+    if (kitchen) { this.kitchen(manual); return true; }
     if (day === GARDEN_NIGHT) {
       if (garden) this.windows();
       else this.garage();
@@ -309,7 +335,7 @@ export class EpicNight {
   }
 
   /**
-   * When tonight's own sequence opens. Night 2's is the front door under the crowd of the last wave: it opens once
+   * When tonight's own sequence opens. Night 5's is the front door under the crowd of the last wave: it opens once
    * several of them are pressed against it, or the door is giving way. Those of nights 3 and 4 open in the quiet at dusk, before the
    * first wave sets out; the relay crackles late on the last night.
    */
@@ -317,7 +343,7 @@ export class EpicNight {
     // A page waits for the line being said to end, so its words are not read over another's (the pursuit does not wait).
     if (day !== MOON_NIGHT && audio.speaking) return false;
     if (day === LAST_NIGHT) return this.sim.progress() >= LAST_WATCH.opensAt;
-    if (day === 2) {
+    if (day === MIGRATION_NIGHT) {
       // The crowd of the last wave, once it is packed against the front door: a few bodies at it do not open the page.
       if (this.sim.waveIndex < this.sim.waveCount) return false;
       const { atDoor } = this.sim.threat('portail');
@@ -344,6 +370,9 @@ export class EpicNight {
     } else this.panel.remove();
     this.panel = null;
     this.clock = null;
+    this.outside = false;
+    this.title = el('h2');
+    this.note = el('p');
     const back = this.previousFocus;
     (back && back !== document.body && back.isConnected ? back : this.desk.querySelector<HTMLButtonElement>('button:enabled'))?.focus();
     this.previousFocus = null;
@@ -367,6 +396,8 @@ export class EpicNight {
       // Escape never leaves a page of the night: it steps back from a thing, or pauses (the keys below).
       onEscape: () => true,
     });
+    // A previous card may have moved the shared field out of its frame.
+    this.board.replaceChildren(this.field);
     this.scene = scene;
     this.panel = scene.dialog;
     scene.leave.setAttribute('aria-label', scene.leave.textContent ?? '');
@@ -652,7 +683,8 @@ export class EpicNight {
     };
   }
 
-  private kitchen() {
+  private kitchen(manual = false) {
+    const ready = stoveReady(this.app.state!);
     const reserved = stoveReserved(this.app.state!);
     // A stove reserved before its trip was recorded is by the door all the same.
     if (reserved) this.app.state = reserveStove(this.app.state!);
@@ -665,8 +697,10 @@ export class EpicNight {
     const facing: SectorId = 'portail';
     const hero = pictureOf(porchHeroArt), runner = pictureOf(porchFleeArt);
     const outside = () => {
+      if (!stoveReady(this.app.state!)) return;
+      this.porchButton?.remove();
+      this.porchButton = null;
       this.app.state = carryStoveOut(this.app.state!);
-      this.app.save();
       // The door shuts behind him: until he is back in, nobody gets into the house by it.
       this.sim.standOnDoorstep(facing);
       say('vo_epic_stove', { interrupt: true });
@@ -800,7 +834,7 @@ export class EpicNight {
         if (fledAt === null && (fuel === 0 || sinceOpen >= 40 || this.sim.waveIndex > startWave) && this.elapsed >= flameUntil + (fuel === 0 ? .35 : 0)) { headBack(); return; }
         if (fledAt === null) {
           const close = nearest() < PORCH_TOO_CLOSE_CELLS;
-          if (close) word.textContent = L('Ils arrivent aux marches.', 'They are reaching the steps.');
+          if (close && sinceOpen > 1.25) word.textContent = L('Ils arrivent aux marches.', 'They are reaching the steps.');
           else if (sinceOpen > 4.5) word.textContent = '';
           word.dataset.close = String(close);
         }
@@ -878,12 +912,14 @@ export class EpicNight {
     /** A paused word before he steps out: what he holds, what it does, and what happens when it runs dry. */
     const stepOut = () => {
       this.stage(L('Sur le perron', 'On the porch'),
-        L('Tu ouvres d’un coup. Ceux qui poussaient reculent d’un pas. La gazinière est là, contre le mur, la bouteille sanglée dessus. La lance dans une main, le bouton du four dans l’autre. Au cran du cuistot, elle crache toute seule : de quoi dégager les marches. Ensuite, huit flambées, pas neuf. Si la bouteille se vide ou si l’un d’eux arrive jusqu’à toi, il faudra rentrer vite : cette porte se referme toute seule, et s’ils te rattrapent devant, la nuit s’arrête là.', 'You throw the door open. The ones who were pushing fall back a step. The stove is there against the wall, the bottle strapped on top. The lance in one hand, the oven dial in the other. At the cook’s notch she spits by herself: enough to clear the steps. After that, eight bursts, not nine. If the bottle runs dry or one of them gets to you, you will have to get back in fast: that door shuts by itself, and if they catch you in front of it, the night ends there.'), false);
+        L('La jauge tremble déjà. Une seule sortie par bouteille, même si tu rentres tout de suite. Huit flambées au mieux. Dans ton dos, la porte va claquer. Si tu rates la serrure, ils te rattraperont sur le perron.',
+          'The gauge is already shaking. One outing per bottle, even if you come straight back. Eight bursts at best. The door will slam behind you. Miss the lock and they’ll catch you on the porch.'), false);
       // He is in the doorway: both things he can do are at the door, and the painting is held on it.
       this.paint(plate, KITCHEN_RATIO, [], {
-        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz 🔥', 'Open the gas 🔥'), outside), choice(L('Refermer la porte', 'Shut the door again'), () => this.kitchen())],
+        at: KITCHEN_DOOR, choices: [choice(L('Ouvrir le gaz 🔥', 'Open the gas 🔥'), outside), choice(L('Refermer la porte', 'Shut the door again'), manual ? this.close : () => this.kitchen())],
       }, { ...KITCHEN_DOOR, scale: 1.5 });
     };
+    if (manual) { stepOut(); return; }
     this.field.style.backgroundImage = 'url("' + plate + '")';
     const bolt = () => {
       const control = choice('', () => {});
@@ -892,7 +928,7 @@ export class EpicNight {
         const gate = this.sim.barricades.portail;
         const before = gate.hp;
         gate.hp = Math.min(BARRICADE.maxHp[gate.level], before + 4);
-        this.mark('bolts');
+        this.mark('bolts', this.sim.night);
         this.app.save();
         this.stage(title, L('Les deux verrous tiennent. Les coups glissent le long du montant.', 'Both bolts hold. The blows glance off the doorframe.') +
           (gate.hp > before ? ' · +' + Math.round(gate.hp - before) + ' ' + S().sector.portail : ''));
@@ -911,14 +947,15 @@ export class EpicNight {
     this.stage(title, L('Les corps masquent la caméra de la porte d’entrée. La poignée tourne.', 'Bodies block the front-door feed. The handle turns.'));
     // Going out and bolting are both done at the door: they are offered on it.
     const atDoor = [
-      ...(reserved ? [choice(L('Sortir sur le perron avec la lance 🔥', 'Step onto the porch with the lance 🔥'), stepOut)] : []),
+      ...(ready ? [choice(L('Sortir sur le perron avec la lance 🔥', 'Step onto the porch with the lance 🔥'), stepOut)] : []),
       choice(L('Tirer les verrous', 'Slide the bolts'), bolt),
     ];
     // Pushed out by day, the stove waits on the porch and the kitchen keeps its pale rectangle; otherwise it never left its wall.
     const kitchen = this.paint(plate, KITCHEN_RATIO, [
       { finding: 'latch', ...KITCHEN_DOOR, shape: DOOR_SHAPE[nightKitchenPicture(stage)], label: L('Observer la porte', 'Watch the door'), read: L('La poignée baisse par à-coups. Entre deux coups, le bois revient en place.', 'The handle dips in jerks. Between knocks the wood settles back against the frame.') },
       reserved
-        ? { x: 12, y: 52, shape: STOVE_PLACE, label: L('Regarder la place de la gazinière', 'Look at where the stove stood'), read: L('Un rectangle clair au mur. Elle est dehors, sur le perron, de l’autre côté de cette porte, la lance posée dessus. Un fond de bouteille : huit flambées, pas neuf.', 'A pale rectangle on the wall. It is outside on the porch, on the other side of that door, with the lance lying on it. The dregs of a bottle: eight bursts, not nine.') }
+        ? { x: 12, y: 52, shape: STOVE_PLACE, label: L('Regarder la place de la gazinière', 'Look at where the stove stood'),
+          read: !ready ? L('La bouteille vide tinte sur le perron. La poignée de la porte, elle, ne tient plus en place.', 'An empty bottle rattles on the porch. The door handle won’t stop moving.') : L('Un rectangle clair au mur. Elle est dehors, sur le perron, de l’autre côté de cette porte, la lance posée dessus. Un fond de bouteille : huit flambées, pas neuf.', 'A pale rectangle on the wall. It is outside on the porch, on the other side of that door, with the lance lying on it. The dregs of a bottle: eight bursts, not nine.') }
         : stage === 'untouched'
           ? { finding: 'hob', x: 14, y: 53, shape: STOVE_AT_WALL, label: L('Regarder la gazinière', 'Look at the stove'), read: L('La vieille reste à sa place. Le couvercle tressaute à chaque coup. Entre 0 et 1, elle crache. Ce soir, ça ne sert à rien de le savoir.', 'The old stove is staying put. Its lid jumps at every knock. Between 0 and 1 it spits. Tonight that is no use to anyone.') }
           // Left unfinished, it says how far it got; finished and never pushed out, that it is on the wrong side of this door.
@@ -1040,6 +1077,16 @@ export class EpicNight {
     this.stage(title, word + shut, false);
     // The key is for the door he came out of: it is offered there, on the yard as he last saw it.
     const key = [choice(L('La clé, vite', 'The key, quick'), lock)];
+    if (why === 'empty') {
+      this.note.textContent += L(' Le métal est rouge. Un coin du menu noircit dans ta poche.', 'The metal glows red. A corner of the menu blackens in your pocket.');
+      key.push(choice(L('Insister quand même', 'Push your luck'), () => {
+        const firstTime = rememberEnding('town.charred');
+        this.app.state = { ...this.app.state!, phase: 'lost', fate: 'charred' };
+        this.app.save();
+        this.close();
+        goEnd(this.app, { firstTime });
+      }));
+    }
     if (seen) this.paint(seen.url, YARD_RATIO, [], { at: seen.door, choices: key });
     else this.paint(KITCHEN_NIGHT[nightKitchenPicture(kitchenStage(this.app.state!))], KITCHEN_RATIO, [], { at: KITCHEN_DOOR, choices: key });
     if (voice) this.speak(voice);
