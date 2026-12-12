@@ -4,7 +4,7 @@ import { BOSS_NIGHT, LOCATIONS } from '../src/core/data/locations';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { concludeNight, neighborsStopped, newGame } from '../src/core/game';
 import type { NightSim } from '../src/core/night';
-import { creditsMayShow, fallenDeskArm, fallenDeskPicture, fallenGardenPicture, kitchenPicture, locationPlate, nightKitchenPicture, morningPicture, shedPlate, spotAt } from '../src/core/pictures';
+import { creditsMayShow, fallenDeskArm, fallenDeskPicture, fallenGardenPicture, kitchenPicture, locationPlate, nightKitchenPicture, morningPicture, shedPlate } from '../src/core/pictures';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, NightReport, YardState } from '../src/core/types';
 
@@ -24,15 +24,16 @@ describe('the Mower’s shed', () => {
     // The mower as painted: its deck, bag and handle, in fractions of the plate.
     const mower = { x0: 0.35, x1: 0.62, y0: 0.56, y1: 0.87 };
     const onMower = (at: { x: number; y: number }) => at.x > mower.x0 && at.x < mower.x1 && at.y > mower.y0 && at.y < mower.y1;
-    for (const day of [1, 2]) for (const spot of LOCATIONS.shed.spots) expect(onMower(spotAt('shed', spot, day)), spot.key).toBe(false);
+    for (const spot of LOCATIONS.shed.spots) expect(onMower(spot), spot.key).toBe(false);
   });
 
-  it('puts the parcel cache back on the rectangle once the mower has gone, and moves nothing else', () => {
+  it('keeps the parcel under the rain barrel, painted at the same place with and without the mower', () => {
+    // The barrel stands on the floor in front of the workbench, left of the mower's rectangle, on both paintings.
     const cache = LOCATIONS.shed.spots.find((spot) => spot.key === 'parcel-cache')!;
-    expect(spotAt('shed', cache, 2)).not.toEqual({ x: cache.x, y: cache.y });
-    expect(spotAt('shed', cache, 3)).toEqual({ x: cache.x, y: cache.y });
-    for (const spot of LOCATIONS.shed.spots.filter((other) => other !== cache)) expect(spotAt('shed', spot, 1)).toEqual({ x: spot.x, y: spot.y });
-    for (const spot of LOCATIONS.garage.spots) expect(spotAt('garage', spot, 1)).toEqual({ x: spot.x, y: spot.y });
+    expect(cache.x).toBeGreaterThan(0.26);
+    expect(cache.x).toBeLessThan(0.35);
+    expect(cache.y).toBeGreaterThan(0.64);
+    expect(cache.y).toBeLessThan(0.85);
   });
 
   it('is the only place whose backdrop depends on the day', () => {

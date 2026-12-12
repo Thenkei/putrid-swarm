@@ -19,6 +19,12 @@
   .qte-told:has(.ask) { gap:0 26px; }
   .qte-told:has(.ask) .qte-tell { gap:7px; font-size:17px; letter-spacing:.02em; }
   .qte-told:has(.ask) .qte-tell small { font-size:12px; letter-spacing:.1em; }
+  /* Four things or more to do at once (the shed, crouched beside him): set closer, and on two short rows if one will not hold them. */
+  .qte-told { flex-wrap:wrap; align-content:center; }
+  .qte-told:has(.qte-tell:nth-child(4)) { gap:3px 26px; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell { gap:7px; font-size:16px; letter-spacing:.02em; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell kbd { min-width:21px; height:21px; padding:1px 6px 0; font-size:13px; }
+  .qte-told:has(.qte-tell:nth-child(4)) .qte-tell small { font-size:11px; letter-spacing:.1em; }
   /* A word the film says across its picture (.orchard-note) is said at its foot instead, alone there. */
   .orchard-run .orchard-note, .radio .orchard-note { top:auto; bottom:0; height:54px; font-size:26px; line-height:54px; text-shadow:none; }
   .orchard-note.on ~ .qte-told { opacity:0; }

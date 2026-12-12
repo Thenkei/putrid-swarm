@@ -34,3 +34,48 @@
 
 /* What the day left lying in a place (scenes/epic-finds.ts) answers in its shape as well: no dashed ring about it. */
 .epic-find.place-point, .epic-find.place-point:is(:hover, :focus-visible) { min-width:44px; min-height:44px; border-radius:0; background:none; outline:0; }
+
+/*
+ * A phone held upright shows the painting as a strip across its middle: too small to press a thing on, or to read the
+ * bar. The bar and the readouts go above the strip, at reading size; under it, the things by name, a line each, then
+ * the foot of the place and the way home, at a finger's size. Elsewhere the two groups are nothing: `display:contents`.
+ */
+.place-over, .place-under { display:contents; }
+.place-list { display:none; }
+@media (max-width: 680px) and (orientation: portrait) {
+  #stage:has(.place-list) { top:calc(50% - 96px); overflow:visible; }
+  .place-over, .place-under { display:flex; flex-direction:column; gap:6px; position:absolute; left:0; width:100vw; box-sizing:border-box; padding:0 8px; }
+  .place-over { bottom:calc(100% + 8px / var(--stage-scale, 1)); transform-origin:bottom left; transform:scale(calc(1 / var(--stage-scale, 1))); pointer-events:none; }
+  .place-under { top:calc(100% + 8px / var(--stage-scale, 1)); transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1)));
+    max-height:calc(50dvh - 360px * var(--stage-scale, 1) + 96px - 16px); overflow:auto; pointer-events:auto; }
+  .place-over > .topbar { position:static; height:auto; min-height:40px; flex-wrap:wrap; gap:2px 8px; padding:5px 10px 4px; font-size:15px; white-space:normal; }
+  .place-over > .topbar > .meter { flex:1 1 60px; }
+  .place-over > .location-status { position:static; }
+  .place-over .location-readouts { justify-content:flex-start; gap:4px 6px; }
+  .place-over .location-readouts > * { padding:2px 7px 1px; font-size:14px; gap:5px; }
+  .place-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:5px; }
+  .place-list-item { display:flex; flex-wrap:wrap; align-items:center; gap:0 .5em; min-height:44px; box-sizing:border-box; padding:7px 11px 5px; text-align:left;
+    border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb; font:600 16px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.03em; cursor:pointer; }
+  .place-list-item b { font-weight:600; text-transform:uppercase; }
+  .place-list-item .place-thing-state { font:400 14px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); color:#d9c391; }
+  .place-list-item .cost { gap:5px; font-size:14px; }
+  .place-list-item.is-held { border-color:#a8604f; }
+  .place-list-item:disabled { background:#1c1711f2; color:#8f8163; cursor:default; }
+  .place-list-item:is(:active, :focus-visible):not(:disabled) { background:#3a2f1f; color:#fff1cc; outline:0; }
+  .place-under > .loc-title { position:static; max-width:none; flex-wrap:wrap; gap:6px 10px; padding:6px 10px; }
+  .place-under > .loc-title p { font-size:15px; }
+  .place-under > .loc-title .place-thing { display:none; }
+  .place-under > .loc-title .conceal-button { min-height:44px; }
+  .place-under > .loc-leave { position:static; width:auto; }
+  .place-under > .loc-leave .btn { min-height:50px; font-size:20px; }
+  /* What opens over the place is centred on the screen, not on the strip, which stands above the middle. */
+  #stage:has(.place-list) .modal { translate:0 calc(96px / var(--stage-scale, 1)); }
+  /* What Hugo says is read at the foot of the strip, at reading size; while somebody is met, at the top of the screen. */
+  #stage:has(.place-list) #subtitle { left:50%; top:auto; bottom:calc(6px / var(--stage-scale, 1)); width:max-content; max-width:92vw; font-size:14px;
+    transform-origin:bottom left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); }
+  #stage:has(.place-list):has(.modal.met) #subtitle { bottom:auto; top:calc(360px - (50dvh - 104px) / var(--stage-scale, 1)); transform-origin:top left; }
+  /* While something is open over the place, what is under the strip steps back. */
+  div[inert] > :is(.place-over, .place-under) { opacity:.3; }
+  /* The strip itself answers no finger: its things are the list. */
+  #stage:has(.place-list) .spot.place-point { pointer-events:none; }
+}

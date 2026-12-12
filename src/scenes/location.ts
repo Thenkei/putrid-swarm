@@ -26,7 +26,7 @@ import { mechanicInvoice, mechanicShellsBilled, mopedAnswersLeft, recordMopedAns
 import { chiefGreeting, mailDayNote, mowerGoneNote, mowerReturnLine, neighborDay, type NeighborNote } from '../core/neighbor-day';
 import { spotRng, type Puzzle } from '../core/scavenge';
 import { puzzleLevel } from '../core/difficulty';
-import { locationPlate, spotAt } from '../core/pictures';
+import { locationPlate } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
 import { makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
 import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
@@ -280,8 +280,7 @@ export class LocationScene implements Scene {
     const things = this.things = placeThings(locationPlate(this.id, state.day));
     const spots = location.spots.map((spot, index) => {
       if (!spotRevealed(state, spot)) return null;
-      const at = spotAt(this.id, spot, state.day);
-      const p = platePoint(location.plate, at.x, at.y);
+      const p = platePoint(location.plate, spot.x, spot.y);
       const name = spotNames[spot.key] ?? spot.key;
       if (dispute?.spot === index) {
         const url = assetUrl(`por_rival_${dispute.rival}`);
@@ -380,7 +379,11 @@ export class LocationScene implements Scene {
     this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state), stash]);
     const status = el('div', { class: 'location-status' }, [this.readouts]);
 
-    this.hud.replaceChildren(things.layer, topbar, status, ...spots.filter(spot => spot !== null), title, leave);
+    // Two groups that are nothing on a wide screen (each child stands where it always stood) and, on a phone held
+    // upright, what is read above the strip of the painting and what is pressed under it (place-things.css).
+    const over = el('div', { class: 'place-over' }, [topbar, status]);
+    const under = el('div', { class: 'place-under' }, [things.list, title, leave]);
+    this.hud.replaceChildren(things.layer, over, ...spots.filter(spot => spot !== null), under);
     this.updateNoiseGauge();
     if (this.id === 'garage' && epicFlag(state, 'loaded')) {
       this.hud.prepend(loadedGarageBoot(this.app));
@@ -684,7 +687,7 @@ export class LocationScene implements Scene {
       this.checkEscort();
     };
     this.puzzle = new ScavengePanel(
-      puzzle, names[spot.key]!, { ...spot, ...spotAt(this.id, spot, this.state.day) }, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
+      puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => collect(),
       () => {
         if (heard > 0 || fumbled > 0 || strayed) this.refresh();

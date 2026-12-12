@@ -25,3 +25,13 @@ export async function make(button) {
   const moves = Number(await button.getAttribute('data-steps') ?? 1);
   for (let i = 0; i < moves; i++) await button.click();
 }
+
+/**
+ * Presses a thing of a place as a player can: on the painting, or, on a phone held upright where the painting is a
+ * strip too small for a finger, on its line of the list under it.
+ */
+export async function pressThing(thing) {
+  const line = await thing.evaluate(node => (getComputedStyle(node).pointerEvents === 'none' ? node.dataset.line ?? null : null));
+  if (line === null) return thing.click();
+  return thing.page().locator(`.place-list-item[data-line="${line}"]`).click();
+}

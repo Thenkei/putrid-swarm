@@ -84,6 +84,11 @@ export interface PlaceThings {
   /** What is under the pointer or the focus, told at the foot of the place. Empty, and hidden, when nothing is. */
   readonly line: HTMLElement;
   /**
+   * The same things by name, one line each: shown only on a phone held upright, where the painting is a strip too
+   * small to be pressed, under it. A line presses its thing.
+   */
+  readonly list: HTMLElement;
+  /**
    * Give a button of the place the shape of its thing. `key` names its outline on the painting; the button stands
    * where its old mark stood, which is where a thing without a traced outline keeps a round. What the line at the
    * foot says of it is read off the button itself (its name, its state, what it holds). `rest` keeps a little of the
@@ -103,6 +108,7 @@ export function placeThings(plate: string): PlaceThings {
   layer.setAttribute('aria-hidden', 'true');
   const line = el('p', { class: 'place-thing' });
   line.hidden = true;
+  const list = el('div', { class: 'place-list' });
   const dressed: { button: HTMLButtonElement; path: SVGPathElement }[] = [];
   let shown: HTMLButtonElement | null = null;
   const tell = (button: HTMLButtonElement | null, told?: () => (Node | string | null)[]): void => {
@@ -118,7 +124,7 @@ export function placeThings(plate: string): PlaceThings {
     line.hidden = false;
   };
   return {
-    layer, line,
+    layer, line, list,
     dress(button, key, rest = false, own) {
       const told = (): (Node | string | null)[] => tellOf(button);
       const { points, traced } = stageOutline(plate, key, { x: parseFloat(button.style.left) || 0, y: parseFloat(button.style.top) || 0 }, own);
@@ -144,6 +150,14 @@ export function placeThings(plate: string): PlaceThings {
         else if (shown === button) tell(null);
       };
       for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, lit);
+      // Its line in the list: what the foot would tell of it, without the hour of the return (the leave button has it).
+      const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, told().slice(0, 3).filter((part): part is Node | string => part !== null));
+      item.type = 'button';
+      item.disabled = button.disabled || button.getAttribute('aria-disabled') === 'true';
+      if (rest) item.classList.add('is-held');
+      // Which line is whose: the checks press the line where the thing itself cannot be pressed.
+      button.dataset.line = item.dataset.line = String(list.childElementCount);
+      list.append(item);
       dressed.push({ button, path });
     },
     warm(clientX, clientY) {

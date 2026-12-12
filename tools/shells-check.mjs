@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { launch, pressThing } from './browser.mjs';
 import { marksClear, pickUp, putBack } from './dawn-things.mjs';
 import { breakSeal, rackParcels } from '../src/core/crossbow-search.ts';
 import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations.ts';
@@ -251,7 +251,7 @@ try {
       // On the lot itself, once there, the cartridge shows as before.
       assert.equal(await page.locator(`[data-spot="${COUNTER}"] .res.shells`).count(), 1);
       await shot(page, 'quincaillerie-comptoir-' + side(phone));
-      await spot.click();
+      await pressThing(spot);
       const paper = page.locator('.cash-book');
       await paper.waitFor();
       assert.equal(await paper.locator('h3').innerText(), 'Cahier de caisse');
@@ -266,13 +266,13 @@ try {
       await shot(page, 'quincaillerie-cahier-' + side(phone));
       await button(page, 'Reprendre la fouille').click();
       // Read again: the page, without his remark.
-      await spot.click();
+      await pressThing(spot);
       await paper.waitFor();
       assert.equal(await page.locator('.cash-book-said').count(), 0);
       await button(page, 'Reprendre la fouille').click();
 
       // The till: its clue is an instruction of the interface and says « vous », like the prompt under it; the card it opens on says « tu ».
-      await page.locator(`[data-spot="${COUNTER}"]`).click();
+      await pressThing(page.locator(`[data-spot="${COUNTER}"]`));
       const sheet = page.locator('.salvage-sheet');
       assert.match(await sheet.innerText(), /Prenez la pile de secours au premier bon saut, la boîte de cartouches au second\.\s+Attrapez deux fois l’aiguille dans la bande hachurée\./);
       await catchTwice(page);
@@ -309,7 +309,7 @@ try {
       assert.equal(after.flags['shells:strayed'], 1);
       assert.equal(after.hoursLeft, start.hoursLeft - 0.5 - 0.25);
       // The book is as he found it for the rest of this visit: his line is written on the way out.
-      await spot.click();
+      await pressThing(spot);
       await paper.waitFor();
       assert.deepEqual(await paper.locator('li').allInnerTexts(), BOOK);
       await button(page, 'Reprendre la fouille').click();
@@ -322,7 +322,7 @@ try {
       // A later visit: his own line, in another hand, under Gérard's and his first.
       const home = unwrap(arriveHome(unwrap(leaveLocation(unwrap(prepareSearch(start, COUNTER)).graded('clean').state)).state)).state;
       const back = await open(visit({ ...home, day: 2, hoursLeft: DAY_HOURS }, 'hardware'), phone);
-      await back.locator('[data-seal="book"]').click();
+      await pressThing(back.locator('[data-seal="book"]'));
       const again = back.locator('.cash-book');
       await again.waitFor();
       assert.deepEqual(await again.locator('li').allInnerTexts(), [...BOOK, HUGO_LINE]);
@@ -335,7 +335,7 @@ try {
       // With a hull in his pocket the card says so, and the green box taken straight costs the search and nothing more.
       const pocket = visit(day(3, { 'shells:hull': 3 }), 'hardware');
       const straight = await open(pocket, phone);
-      await straight.locator(`[data-spot="${COUNTER}"]`).click();
+      await pressThing(straight.locator(`[data-spot="${COUNTER}"]`));
       await catchTwice(straight);
       const card = straight.locator('.salvage-reveal');
       await card.waitFor();
@@ -356,7 +356,7 @@ try {
     if (wants('papers')) {
       // The Chief's register on day 3: the seizure sits between the bicycle and the crossbow.
       const station = await open(visit(day(3), 'police'), phone);
-      await station.locator('[data-seal="register"]').click();
+      await pressThing(station.locator('[data-seal="register"]'));
       const register = station.locator('.seal-register');
       await register.waitFor();
       const lines = await register.locator('li').allInnerTexts();
@@ -376,7 +376,7 @@ try {
       // The fullest page: the missing seal, then the shells missing from the locker, both written on a later day.
       const emptied = { 'crossbow:missed': 4, 'shells:lockerDay': 4, 'shells:lockerCount': 4 };
       const fullest = await open(visit(day(5, emptied), 'police'), phone);
-      await fullest.locator('[data-seal="register"]').click();
+      await pressThing(fullest.locator('[data-seal="register"]'));
       const page7 = fullest.locator('.seal-register');
       await page7.waitFor();
       const seven = await page7.locator('li').allInnerTexts();
@@ -390,7 +390,7 @@ try {
       await fullest.close();
       // The day it was emptied, nothing is written yet.
       const sameDay = await open(visit(day(4, { 'shells:lockerDay': 4, 'shells:lockerCount': 4 }), 'police'), phone);
-      await sameDay.locator('[data-seal="register"]').click();
+      await pressThing(sameDay.locator('[data-seal="register"]'));
       await sameDay.locator('.seal-register').waitFor();
       assert.equal(await sameDay.locator('.seal-register li').count(), 5);
       await sameDay.close();

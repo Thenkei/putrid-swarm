@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch, make } from './browser.mjs';
+import { launch, make, pressThing } from './browser.mjs';
 import { marksClear, pickUp } from './dawn-things.mjs';
 import { LOCATIONS } from '../src/core/data/locations.ts';
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
@@ -189,7 +189,7 @@ async function findSteps(phone) {
   // The Mayor is met first, with her note of the day as it was.
   const meeting = page.getByRole('button', { name: 'OK', exact: true });
   if (await meeting.isVisible().catch(() => false)) await meeting.click();
-  await page.locator(`[data-spot="${SPOT}"]`).click();
+  await pressThing(page.locator(`[data-spot="${SPOT}"]`));
   await page.locator('.wire-grid').waitFor();
   const state = await saved(page);
   const board = circuitTiles(spotRng(state.seed, 'townhall', 'siren', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);

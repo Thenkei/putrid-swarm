@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch } from './browser.mjs';
+import { launch, pressThing } from './browser.mjs';
 import { pickUp, putBack } from './dawn-things.mjs';
 import { BARRICADE } from '../src/core/data/devices.ts';
 import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations.ts';
@@ -186,7 +186,7 @@ try {
         // At the counter: the sheet shows the tag, the circuit is mended, the amber screen counts to ten and goes off.
         const start = visit(day(n, { flags: n === 2 ? { 'camera:failingSeen': 2 } : {} }), 'hardware');
         const page = await open(start, phone);
-        await page.locator(`[data-spot="${CASE}"]`).click();
+        await pressThing(page.locator(`[data-spot="${CASE}"]`));
         const sheet = page.locator('.salvage-sheet');
         assert.match(await sheet.innerText(), /Une mallette en fer sur le comptoir, à côté du pot à crayons\..*“Poste de police\. Détecteur de mouvement\. Motif : s’éteint au bout de dix secondes\. Prêt jeudi\.”.*Deux contacts sont repérés au crayon\./s);
         assert.doesNotMatch(await sheet.innerText(), /Le chef a déposé/);
@@ -341,7 +341,7 @@ try {
       for (const taken of [false, true]) {
         const at = visit(taken ? held(day(3), 2) : day(3), 'police');
         const page = await open(at, phone);
-        await page.locator('[data-seal="register"]').click();
+        await pressThing(page.locator('[data-seal="register"]'));
         const register = page.locator('.seal-register');
         await register.waitFor();
         const lines = await register.locator('li').allInnerTexts();
@@ -355,7 +355,7 @@ try {
 
       // The fullest page of the register: his late line about the missing seal comes after it, and the paper holds both.
       const fullest = await open(visit(held(day(5), 2, { 'crossbow:missed': 4 }), 'police'), phone);
-      await fullest.locator('[data-seal="register"]').click();
+      await pressThing(fullest.locator('[data-seal="register"]'));
       const page5 = fullest.locator('.seal-register');
       await page5.waitFor();
       // Six lines since the gun's story wrote the tow truck's half box of shells into it (tools/shells-check.mjs reads that one).
