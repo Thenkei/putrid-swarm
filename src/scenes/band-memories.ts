@@ -105,6 +105,7 @@ export function cookCall(app: App) {
 function deskScene(app: App, done: () => void) {
   const { body } = bandDialog(app, L('Chez Hugo', 'Hugo’s place'), done);
   const view = illustration(desk, L('Sur le bureau, un répondeur et une photo retournée.', 'An answering machine and a face-down photo.'));
+  view.classList.add('band-phone');
   const pane = el('article');
   function open() {
     hush();

@@ -47,6 +47,14 @@ function openHall(app: App, title: string, refresh: () => void) {
   const note = (t: string) => el('p', { text:t });
   const color = [L('Rouge','Red'), L('Vert','Green'), L('Jaune','Yellow'), L('Bleu','Blue')];
   const order = [2,0,3,1];
+  // Centres of the four lenses in the hall painting, in the same order as the switches.
+  const lenses = [
+    [73.4, 54.0, '#ff4832'], [79.2, 55.0, '#69e386'],
+    [72.7, 66.5, '#ffc836'], [78.5, 68.2, '#57aaff'],
+  ] as const;
+  const spill = el('div', { class: 'band-spill' });
+  spill.setAttribute('aria-hidden', 'true');
+  image.append(spill);
   function commit(action: 'lights'|'mix'|'feedback') {
     const next = hallAction(app.state!, action);
     if (next === app.state) return false;
@@ -58,6 +66,7 @@ function openHall(app: App, title: string, refresh: () => void) {
     hush();
     stop();
     stop = () => {};
+    spill.replaceChildren();
     pane.replaceChildren(...nodes);
     body.scrollTop = 0;
     pane.querySelector<HTMLElement>('button:enabled,input')?.focus({ preventScroll: true });
@@ -96,12 +105,20 @@ function openHall(app: App, title: string, refresh: () => void) {
         if (count === order.length) return;
         if (order[count] !== i) {
           count = 0;
-          for (const b of bulbs.children) b.classList.remove('lit');
+          spill.replaceChildren();
+          for (const b of bulbs.children) {
+            b.classList.remove('lit');
+            b.setAttribute('aria-pressed', 'false');
+          }
           audio.play('deny');
           line.textContent = L('Le relais saute et revient au début.', 'The relay trips and resets.');
           return;
         }
         bulb.classList.add('lit');
+        bulb.setAttribute('aria-pressed', 'true');
+        const [x, y, tint] = lenses[i]!;
+        const glow = el('span', { style: { left: x + '%', top: y + '%', color: tint } });
+        spill.append(glow);
         audio.play('click');
         count++;
         if (count === order.length) {
@@ -110,7 +127,8 @@ function openHall(app: App, title: string, refresh: () => void) {
             L('Les roulettes grincent. Ça rentre tout juste.', 'Squeaky wheels. Just enough room in the back.');
         }
       });
-      bulb.style.setProperty('--bulb', ['#f86544','#73d396','#ffce46','#78c6ff'][i]!);
+      bulb.style.setProperty('--bulb', lenses[i]![2]);
+      bulb.setAttribute('aria-pressed', 'false');
       bulbs.append(bulb);
     });
     page(name(lights),line,bulbs,pack,back);
@@ -121,7 +139,9 @@ function openHall(app: App, title: string, refresh: () => void) {
     const strips = el('div', { class:'band-strips' });
     const meter = note(L('Au crayon, trois traits sur les glissières. Au-dessus du rouge, on nous entend jusqu’au lavoir.',
       'Three pencil marks on the faders. Past the red line they’ll hear us at the wash house.'));
-    const check = bandButton(replay ? L('Réécouter la bande','Play the tape again') : L('Enregistrer', 'Record')+' · '+durationLabel(HALL_HOURS.mix), () => {
+    const record = L('Enregistrer', 'Record');
+    const normalLabel = replay ? L('Réécouter la bande', 'Play the tape again') : record + ' · ' + durationLabel(HALL_HOURS.mix);
+    const check = bandButton(normalLabel, () => {
       const result = checkMix(levels);
       if (result === 'unbalanced') {
         meter.textContent = L('Une piste couvre les autres. Les traits de crayon, c’était notre balance.', 'One track drowns the others. Those pencil marks were our sound check.');
@@ -148,6 +168,7 @@ function openHall(app: App, title: string, refresh: () => void) {
       const hot = checkMix(levels) === 'feedback';
       const noTime = hot ? hallAction(app.state!, 'feedback') === app.state : !replay && hallAction(app.state!, 'mix') === app.state;
       check.disabled = noTime;
+      check.textContent = hot ? record + ' · ' + durationLabel(HALL_HOURS.feedback) : normalLabel;
       meter.textContent = noTime ? L('Pas le temps de rentrer avant la nuit.', 'No time to get home before dark.') :
         hot ? L('Le voyant rouge s’allume. Si je lance la prise, ils vont débarquer. Au moins 30 min à me cacher.', 'The red light is on. If I record now they’ll come. At least 30 min in hiding.') :
         L('Trois traits de crayon. Pas un de plus.', 'Three pencil marks. No more.');
@@ -159,14 +180,20 @@ function openHall(app: App, title: string, refresh: () => void) {
       slider.type='range'; slider.min='0'; slider.max='5'; slider.value=String(levels[i]);
       slider.setAttribute('aria-label', label);
       const marked = MIX[i]!;
-      const value = el('output',{ text:slider.value });
+      const value = el('output');
+      const strip = el('label', {}, [el('span', {}, [label, el('i')]), slider, value]);
+      function displayLevel() {
+        strip.style.setProperty('--level', (Number(slider.value) * 20) + '%');
+        strip.classList.toggle('over', slider.value === slider.max);
+        value.value = slider.value;
+      }
+      displayLevel();
       slider.oninput = () => {
         levels[i]=Number(slider.value);
         slider.setAttribute('aria-valuetext', slider.value + (levels[i] === marked ? L(' au trait',' at the mark') : ''));
-        value.value=slider.value;
+        displayLevel();
         adjust();
       };
-      const strip = el('label',{},[label,slider,value]);
       strip.style.setProperty('--mark', (marked*20)+'%');
       strips.append(strip);
     });

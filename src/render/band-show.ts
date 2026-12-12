@@ -55,6 +55,39 @@ export function prepareBand(duet: boolean) {
   };
 }
 
+// Feather each beam once. The rhythm game only rotates four small, cached sprites per frame.
+const beams = new Map<string, HTMLCanvasElement>();
+function beam(color: string) {
+  const cached = beams.get(color);
+  if (cached) return cached;
+  const canvas = document.createElement('canvas');
+  canvas.width = 200;
+  canvas.height = 280;
+  const ctx = canvas.getContext('2d')!;
+  const fade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  fade.addColorStop(0, color + '34');
+  fade.addColorStop(.47, color + '16');
+  fade.addColorStop(1, color + '00');
+  ctx.fillStyle = fade;
+  for (let i = 0; i < 10; i++) {
+    const radius = 30 + 7 * i;
+    ctx.beginPath();
+    ctx.moveTo(92, 0);
+    ctx.lineTo(108, 0);
+    ctx.lineTo(100 + radius, canvas.height);
+    ctx.lineTo(100 - radius, canvas.height);
+    ctx.fill();
+  }
+  const halo = ctx.createRadialGradient(100, 19, 0, 100, 19, 36);
+  halo.addColorStop(0, '#fffde4');
+  halo.addColorStop(.24, color);
+  halo.addColorStop(1, color + '00');
+  ctx.fillStyle = halo;
+  ctx.fillRect(64, 0, 72, 55);
+  beams.set(color, canvas);
+  return canvas;
+}
+
 export function drawRig(ctx: CanvasRenderingContext2D, time: number) {
   if (time < 9.73) return;
   const still = calmMotion();
@@ -70,20 +103,14 @@ export function drawRig(ctx: CanvasRenderingContext2D, time: number) {
     ctx.save();
     ctx.translate(368 + 182 * i, 166);
     ctx.rotate(.6 * Math.sin((still ? 0 : time * .92) + 2.4 * i));
-    const glow = ctx.createLinearGradient(0, 0, 0, 500);
-    glow.addColorStop(0, color + 'd0');
-    glow.addColorStop(1, color + '00');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.moveTo(-14, 0);
-    ctx.lineTo(14, 0);
-    ctx.lineTo(170, 500);
-    ctx.lineTo(-170, 500);
-    ctx.fill();
     ctx.fillStyle = '#211813';
     ctx.fillRect(-20, -14, 40, 23);
+    ctx.beginPath();
+    ctx.ellipse(0, 7, 17, 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = color;
-    ctx.fillRect(-16, 5, 32, 6);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.drawImage(beam(color), -200, 6, 400, 560);
     ctx.restore();
   });
   ctx.restore();
