@@ -258,7 +258,7 @@ try {
       assert.deepEqual(await paper.locator('li').allInnerTexts(), BOOK);
       assert.ok(await holdsItsLines(paper), 'the book holds its lines on the paper');
       assert.equal(await page.locator('.cash-book-said').innerText(), '« Gérard, à crédit. Lui. »');
-      await onScreen(page, '.seal-dialog');
+      await onScreen(page, '.seal-read .seal-paper');
       const read = await saved(page);
       assert.equal(read.flags['shells:bookRead'], 1);
       assert.equal(read.hoursLeft, start.hoursLeft);
@@ -365,7 +365,7 @@ try {
       assert.equal(lines[1], SEIZED);
       assert.match(lines[2], /^Pleine lune\. Chemin des bois\./);
       assert.ok(await holdsItsLines(register), 'the register holds its lines on the paper');
-      await onScreen(station, '.seal-dialog');
+      await onScreen(station, '.seal-read .seal-paper');
       assert.equal((await saved(station)).flags['shells:seizureRead'], 3);
       await station.waitForTimeout(500);
       await shot(station, 'poste-main-courante-' + side(phone));

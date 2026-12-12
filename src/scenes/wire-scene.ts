@@ -8,13 +8,16 @@ import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import { costLine } from './common';
 import { livedScene } from './lived-scene';
-import { paintedRoom, type Detail } from './painted-room';
+import { paintedRoom, type Detail, type Outline } from './painted-room';
 import './wire-scene.css';
 
 /** The yard as the scene needs it: a still of it, and its word on what a gesture changed. */
 export interface WireYard {
-  /** The yard as it stands, seen from above: the picture's address, its shape, and where each hedge is on it (percent). */
-  still(): { url: string; ratio: number; hedges: Readonly<Record<SectorId, { x: number; y: number }>> };
+  /**
+   * The yard as it stands, seen from above: the picture's address, its shape, and where each hedge is on it (percent),
+   * with the outline of the stretch of ground the wire would cross there.
+   */
+  still(): { url: string; ratio: number; hedges: Readonly<Record<SectorId, { x: number; y: number; shape: Outline }>> };
   /** A gesture was made: the yard keeps the new state and draws itself again behind the scene. */
   commit(next: GameState): void;
   /** Hugo is back in the yard, the hedge he last stood at in front of him. */
@@ -23,7 +26,8 @@ export interface WireYard {
 
 /**
  * « The tins », lived on the yard itself (scenes/lived-scene.ts): the four hedges are pressed where they stand, each
- * says what Hugo reads there, and the height and the gesture are offered on that hedge. Strung, the wire is the one
+ * says what Hugo reads there, and the height and the gesture are offered on that hedge. Nothing is written on the
+ * yard: the stretch of ground the wire would cross lights up under the pointer, and its name comes under the story. Strung, the wire is the one
  * thing left to press, and what is offered on it takes everything back until dark. With `idea` this is the moment
  * he thinks of it: his line is said as the scene opens, and written under the story.
  */
@@ -45,6 +49,11 @@ export function openWireScene(app: App, yard: WireYard, idea = false): void {
     onEscape: () => { if (chosen === null || !room) return false; room.back.click(); return true; },
   });
   const { choices, said, frame } = scene;
+  // The hedge under the pointer or the focus is named under the story, as the yard names a thing on its bottom line.
+  const over = el('p', { class: 'wire-over' });
+  over.setAttribute('aria-hidden', 'true');
+  over.hidden = true;
+  scene.story.append(over);
   // A browser lets a dialog refuse to close only so many times in a row (its `cancel` stops being cancelable): the
   // key is taken here, before it asks the dialog to close, so that stepping back works at every hedge.
   scene.dialog.addEventListener('keydown', event => {
@@ -146,13 +155,29 @@ export function openWireScene(app: App, yard: WireYard, idea = false): void {
     tell(spent);
     if (spent > 0) scene.pass(fmt(L('{duration} plus tard', '{duration} later'), { duration: durationLabel(spent) }));
     const hedges = Array.from(frame.querySelectorAll<HTMLButtonElement>('.room-point'));
+    over.hidden = true;
+    for (const hedge of hedges) {
+      const name = (on: boolean) => () => {
+        over.hidden = !on || chosen !== null;
+        if (on) over.textContent = hedge.getAttribute('aria-label');
+      };
+      hedge.addEventListener('pointerenter', name(true));
+      hedge.addEventListener('pointerleave', name(false));
+      hedge.addEventListener('focus', () => { if (hedge.matches(':focus-visible')) name(true)(); });
+      hedge.addEventListener('blur', name(false));
+      hedge.addEventListener('click', name(false));
+    }
     const stay = at ? hedges[sectors.indexOf(at)] : undefined;
     if (stay) {
       arriving = true;
       stay.click();
       arriving = false;
     } else {
-      (hedges[0] ?? scene.leave).focus({ preventScroll: true });
+      // The focus goes to the scene's name, not to a hedge: a thing under the keyboard's focus lights up, and none
+      // of the four is pointed out before it is looked for. Tab goes on to the first of them.
+      const title = scene.dialog.querySelector<HTMLElement>('h2')!;
+      title.tabIndex = -1;
+      title.focus({ preventScroll: true });
       // On a screen narrower than the picture, the house is in the middle and the four hedges around it are in sight.
       scene.lookAt(painted.board, 50);
     }

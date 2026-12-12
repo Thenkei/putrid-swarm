@@ -7,6 +7,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
+import { ambient } from './lived-scene';
 import './chief-station.css';
 
 type Pose = 'welcome' | 'reflection' | 'glare' | 'watch' | 'snap' | 'door';
@@ -53,11 +54,13 @@ function lampSweep(ctx: CanvasRenderingContext2D, age: number) {
 export class ChiefStation {
   private readonly canvas = el('canvas', { class: 'chief-cel' });
   private readonly frame = el('div', { class: 'chief-frame' }, [this.canvas]);
+  /** The station's colours, out of focus, on either side of the painting. */
+  private readonly around = ambient(this.canvas);
   private readonly painting = new Image();
   /** The lamp swinging round, once decoded. */
   private turning: HTMLImageElement | null = null;
   private readonly caption = el('p', { class: 'chief-caption' });
-  private readonly root: HTMLElement;
+  private readonly root: HTMLDialogElement;
   private readonly still = calmMotion();
   private pose: Pose;
   private paintingState: 'loading' | 'ready' | 'missing' = 'loading';
@@ -71,19 +74,22 @@ export class ChiefStation {
     pale: boolean, dismiss: () => void, leave: () => void) {
     const welcome = greeting !== null;
     this.pose = welcome ? 'welcome' : 'reflection';
-    const stay = el('button', { class: welcome ? 'btn btn-primary' : 'btn',
-      text: welcome ? line('Fouiller le poste', 'Search the station') : line('Voir le coffre', 'Check the boot'), onClick: dismiss });
-    const go = el('button', { class: welcome ? 'btn' : 'btn btn-primary', text: S().loc.leave, onClick: leave });
-    const buttons = welcome ? [stay, go] : [go, stay];
-    this.root = el('div', { class: 'modal chief-station' }, [el('div', { class: 'card chief-station-card' }, [
-      this.frame, el('div', { class: 'chief-copy' }, [
-        el('h2', { text: S().neighbor.chief.name }), this.caption,
-        welcome ? el('p', { class: 'chief-note', text: note }) : null,
-        el('div', { class: 'chief-actions' }, buttons),
+    // Lived as the scenes of the house are (scenes/lived-scene.ts): the station is the screen, what the Chief does
+    // is told at its foot, with what Hugo can still do here as the next line. The way back to the wagon is at the top left.
+    const stay = el('button', { class: 'btn-primary', text: welcome ? line('Fouiller le poste', 'Search the station') : line('Voir le coffre', 'Check the boot'), onClick: dismiss });
+    const go = el('button', { class: 'lived-leave', text: S().loc.leave, onClick: leave });
+    go.setAttribute('aria-label', S().loc.leave);
+    const title = el('h2', { text: S().neighbor.chief.name });
+    title.tabIndex = -1;
+    this.caption.classList.add('lived-note');
+    this.root = el('dialog', { class: 'lived chief-station' }, [
+      el('header', { class: 'find-heading lived-top' }, [go, title]),
+      el('div', { class: 'lived-picture chief-picture' }, [this.around.node, this.frame]),
+      el('div', { class: 'lived-story' }, [
+        this.caption, welcome ? el('p', { class: 'chief-note', text: note }) : null,
+        el('div', { class: 'lived-choices' }, [stay]),
       ]),
-    ])]);
-    this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-modal', 'true');
+    ]);
     this.root.setAttribute('aria-label', S().neighbor.chief.name);
     this.caption.setAttribute('role', 'status');
     this.frame.setAttribute('aria-hidden', 'true');
@@ -102,15 +108,17 @@ export class ChiefStation {
       void turning.decode().then(() => { this.turning = turning; }, () => undefined);
     }
     this.show(this.pose, greeting);
+    // The keys of the place behind are not for this scene. Escape stays at the station, which costs nothing; the way
+    // back to the refuge is only ever pressed.
     this.root.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.stopPropagation(); dismiss(); }
-      if (event.key === 'Tab') {
-        event.preventDefault();
-        (document.activeElement === stay ? go : stay).focus();
-      }
+      event.stopPropagation();
+      if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
     });
+    this.root.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
     host.append(this.root);
-    buttons[0]!.focus({ preventScroll: true });
+    this.root.showModal();
+    // The focus goes to the scene's name: nothing in it is pointed out from code.
+    title.focus({ preventScroll: true });
     void audio.prepareSample('chief_watch');
     void audio.prepareSample('whistle');
   }
@@ -149,6 +157,11 @@ export class ChiefStation {
   }
 
   private draw(): void {
+    this.paint();
+    this.around.refresh();
+  }
+
+  private paint(): void {
     if (this.paintingState !== 'ready') return;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;

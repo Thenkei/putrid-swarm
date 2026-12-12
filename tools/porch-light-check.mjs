@@ -1,4 +1,5 @@
-// Start Vite, then run: node tools/porch-light-check.mjs art/logs/porch-light http://localhost:5173/
+// Start Vite on a port of its own (5173 may be another project's), then run:
+//   node tools/porch-light-check.mjs art/logs/porch-light http://127.0.0.1:<port>/
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -44,9 +45,11 @@ try {
     const contacts = candidates.filter(p => porchContact(aim, p));
     const images = {};
     function render(age, emit, drawFlame, hits = contacts, direction = aim, save) {
-      scene.epic.paintYard(canvas, sector, emit ? { age, aim: direction, contacts: hits } : undefined);
+      // One burst, seen from behind the nozzle (render/porch-flame.ts `PorchBurst`): no wind, so two frames compare.
+      const bursts = emit ? [{ age, aim: direction, wind: 0, contacts: hits }] : [];
+      scene.epic.paintYard(canvas, sector, bursts);
       const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      if (drawFlame) porchFlame(ctx, direction, direction, age, hits);
+      if (drawFlame) porchFlame(ctx, direction, bursts, age);
       if (save) images[save] = canvas.toDataURL('image/png').split(',')[1];
       return pixels;
     }
@@ -91,9 +94,12 @@ try {
     .png().toFile(join(out, 'off-on.png'));
   await writeFile(join(out, 'measurements.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report));
-  assert.equal(report.identicalState.maxChannelDelta, 0);
-  assert.equal(report.extinguished.maxChannelDelta, 0);
-  assert.equal(report.far.maxChannelDelta, 0);
+  // Two frames of the same state differ by a hair where the yard lives on its own (a lamp's flicker): that is the
+  // floor. A flame that is out, and the yard far from one that burns, must not differ by more than that.
+  const floor = report.identicalState.maxChannelDelta;
+  assert.ok(floor <= 2 && report.identicalState.changed < report.identicalState.pixels / 1000, 'the same state paints the same yard: ' + JSON.stringify(report.identicalState));
+  assert.ok(report.extinguished.maxChannelDelta <= floor, 'a flame that is out lights nothing: ' + JSON.stringify(report.extinguished));
+  assert.ok(report.far.maxChannelDelta <= floor, 'the flame lights nothing far from it: ' + JSON.stringify(report.far));
   assert(report.material.meanRGB[0] > report.material.meanRGB[2] && report.material.meanLuma > 1);
   assert(report.contactBounce.meanLuma > 0);
   assert(report.afterglow.meanLuma < report.material.meanLuma * .35);

@@ -1,41 +1,25 @@
-.mechanic-visit { background: rgba(21, 16, 12, .57); }
-#ui .mechanic-card {
-  display: grid;
-  grid-template-columns: 552px 1fr;
-  width: 935px;
-  max-width: 94%;
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: 0;
-  color: #f2e4c8;
-  background: #25211c;
-  border: 2px solid #b1976f;
-  border-radius: 3px;
-  box-shadow: 0 14px 38px #130e0ac9;
+/*
+ * Gérard at his bench (scenes/mechanic-visit.ts), lived as the scenes of the house are (scenes/lived-scene.css):
+ * the workshop is the screen, what he does is told at its foot, the way back to the wagon is at the top left.
+ * The painting is shown whole, three wide for two high.
+ */
+/* As wide as the screen, or as high as the picture's place above the strip the story is told over. */
+.mechanic-visit .mechanic-picture { display:grid; place-items:start center; overflow:hidden; container-type:size; }
+.mechanic-frame { position:relative; width:min(100cqw, calc((100cqh - 34px) * 1.5)); aspect-ratio:3 / 2; overflow:hidden; background:#59412d center / contain no-repeat; }
+.mechanic-cels { display:block; width:100%; height:100%; }
+.mechanic-frame.pale { filter:var(--pallor); }
+/* The foot is high enough, from his raised palm on, for the note and the load that come under the caption at the
+   pencil stroke: the picture does not move when they do. A longer note on a narrow screen lets it grow. */
+.mechanic-visit .lived-story { height:auto; min-height:clamp(196px,30dvh,250px); max-height:52dvh; }
+.mechanic-visit .mechanic-note { margin:6px auto 0; color:#d8c9a6; font:clamp(14px,2.3vh,18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:pretty; }
+.mechanic-visit .mechanic-cargo { margin:6px auto 0; }
+.mechanic-visit .mechanic-note[hidden], .mechanic-visit .mechanic-cargo[hidden], .mechanic-visit .lived-choices button[hidden] { display:none; }
+@media (orientation:portrait) {
+  /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
+  .lived.mechanic-visit .lived-picture { height:auto; aspect-ratio:3 / 2; overflow:hidden; mask-image:none; }
+  .mechanic-frame { width:100cqw; }
+  .mechanic-visit .lived-story { min-height:0; max-height:none; }
 }
-.mechanic-frame {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  /* A long note may make the text column the taller one: the picture then fills the row. */
-  align-self: stretch;
-  overflow: hidden;
-  background: #59412d center / contain no-repeat;
-  border-right: 2px solid #a78a60;
+@media (orientation:landscape) and (max-height:480px) {
+  .mechanic-visit .lived-story { min-height:clamp(120px,40dvh,170px); max-height:60dvh; }
 }
-#ui .mechanic-cels {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.mechanic-frame.pale { filter: var(--pallor); }
-.mechanic-copy { padding: 27px 25px 23px; display: flex; flex-direction: column; align-items: flex-start; }
-.mechanic-copy h2 { margin: 0; color: #f7dc9b; font-size: 33px; }
-.mechanic-caption { margin: 18px 0 8px; font-size: 22px; line-height: 1.35; }
-.mechanic-copy .mechanic-note { margin: 0 0 8px; color: #d8c9a6; font-size: 16px; line-height: 1.3; }
-.mechanic-cargo { margin: 0; }
-.mechanic-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 16px; }
-.mechanic-actions .btn { font-size: 17px; }
-/* The question about the moped waits for the card to come to rest. */
-.mechanic-actions .btn[hidden] { display: none; }

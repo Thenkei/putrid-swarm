@@ -61,6 +61,12 @@ const PUSH_BY = 0.04;
 const PUSH_SECONDS = 12;
 /** Room kept between the marks of what the night left and the edge of the stage, the report and the night's caption. */
 const MARK_MARGIN = 6;
+/** How far from a mark the pointer begins to warm its light, in pixels of the stage. */
+const MARK_REACH = 110;
+/** The height kept at the foot of the stage for the line that names the mark under the pointer (`.dawn-line`). */
+const NAME_LINE = 46;
+/** Whether a pointer hovers here: a finger does not. */
+const HOVERS = typeof matchMedia === 'function' ? matchMedia('(hover: hover)') : null;
 
 interface YardInspection {
   readonly sector: SectorId;
@@ -181,6 +187,9 @@ export class MorningScene implements Scene {
     const chapter = chapterWaiting(state);
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
     if (dark) rows.push(row(fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(dark) + 1).padStart(2, '0'), name: s.sector[dark] }), s.morning.signal, 'bad'));
+    // What the night left is not marked on the picture: the report only says how much of it is still to be found.
+    const left = el('p', { class: 'note dawn-left' });
+    left.hidden = true;
     const card = el('div', { class: `card report${chapter ? ' tight' : ''}` }, [
       el('h2', { text: s.morning.title }),
       // The morning belongs to the day that is about to start: its number and its weekday, then the night behind it.
@@ -189,6 +198,7 @@ export class MorningScene implements Scene {
       el('div', { class: 'report-body' }, [
         el('table', {}, rows),
         el('p', { class: 'note', text: bossLine }),
+        left,
         chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
       ]),
       el('div', { class: 'actions' }, [el('button', { class: 'btn btn-primary', text: chapter ? s.chapter[chapter].go : fmt(s.morning.next, { n: state.day + 1 }), onClick: () => this.next() })]),
@@ -318,18 +328,40 @@ export class MorningScene implements Scene {
       });
       found('door', complaint);
     }
-    // Lying there, each is a pin and its name; what it holds is read once it is picked up (scenes/held-thing.ts).
+    // Lying there, each is the spot itself, with nothing written on the picture: a light that grows as the pointer
+    // comes near, and its name on a line at the foot of the painting while the pointer or the focus is on it. What
+    // it holds is read once it is picked up (scenes/held-thing.ts).
     pickUpAll(letters);
+    const named = el('p', { class: 'panel dawn-line' });
+    named.hidden = true;
+    named.setAttribute('aria-hidden', 'true');
+    const name = (summary: HTMLElement | null) => {
+      named.hidden = !summary;
+      if (summary) named.replaceChildren(el('b', { text: summary.textContent ?? '' }), line('Cliquer pour lire', 'Click to read'));
+    };
+    letters.addEventListener('pointerover', event => name((event.target as Element).closest<HTMLElement>('.morning-mail > details > summary')));
+    letters.addEventListener('pointerout', () => name(letters.querySelector<HTMLElement>(':scope > details > summary:focus-visible')));
+    letters.addEventListener('focusin', event => { if ((event.target as Element).matches('summary:focus-visible')) name(event.target as HTMLElement); });
+    letters.addEventListener('focusout', () => name(null));
     this.marks = [...letters.querySelectorAll<HTMLDetailsElement>(':scope > details')].flatMap((thing) => {
       const summary = thing.querySelector<HTMLElement>(':scope > summary');
       if (!summary) return [];
       summary.replaceChildren(el('span', { class: 'dawn-tag', text: summary.textContent ?? '' }));
       return [{ thing, summary, place: DAWN_PLACES[thing.dataset.place as DawnPlace], dx: 0, dy: 0 }];
     });
+    const tellLeft = () => {
+      const all = this.marks.length, n = this.marks.filter(({ thing }) => !thing.classList.contains('held-read')).length;
+      left.hidden = n === 0;
+      left.textContent = n === all
+        ? (n === 1 ? line('La nuit a laissé une chose derrière elle.', 'The night left one thing behind.') : fmt(line('La nuit a laissé {n} choses derrière elle.', 'The night left {n} things behind.'), { n }))
+        : (n === 1 ? line('Encore une à trouver.', 'One more to find.') : fmt(line('Encore {n} à trouver.', '{n} more to find.'), { n }));
+    };
+    for (const { thing } of this.marks) thing.addEventListener('toggle', tellLeft);
+    tellLeft();
     this.marksLaidStill = null;
     this.report = card;
     window.addEventListener('resize', this.layMarksAgain);
-    if (letters.childElementCount) this.app.ui.append(letters);
+    if (letters.childElementCount) this.app.ui.append(letters, named);
     // Reinforced doors badly hit make figures long enough to fold the labels beside them: set tighter, it all fits.
     const body = card.querySelector<HTMLElement>('.report-body');
     if (body && body.scrollHeight > body.clientHeight) card.classList.add('tight');
@@ -347,7 +379,7 @@ export class MorningScene implements Scene {
   /** The part of the stage the marks may stand on: left of the report, above the night's caption. */
   private markRoom(): Box {
     const right = (this.report?.offsetLeft ?? STAGE_W) - MARK_MARGIN;
-    const bottom = (this.caption?.offsetTop ?? STAGE_H) - MARK_MARGIN;
+    const bottom = Math.min(this.caption?.offsetTop ?? STAGE_H, STAGE_H - NAME_LINE) - MARK_MARGIN;
     return { x: MARK_MARGIN, y: MARK_MARGIN, w: right - MARK_MARGIN, h: bottom - MARK_MARGIN };
   }
 
@@ -361,7 +393,7 @@ export class MorningScene implements Scene {
       const rest = dawnFrame({ w: STAGE_W, h: STAGE_H }, PUSH_FROM + (still ? 0 : PUSH_BY), frame.w / frame.h);
       const places = this.marks.map(({ place }) => onStage(rest, place));
       const laid = layMarks(this.marks.map(({ summary, place }, i) => ({
-        at: places[i]!, w: summary.offsetWidth, h: summary.offsetHeight, side: place.side,
+        at: places[i]!, w: summary.offsetWidth, h: summary.offsetHeight, side: place.side, lead: summary.offsetWidth / 2,
       })), this.markRoom());
       this.marks.forEach((mark, i) => {
         mark.dx = laid[i]!.x - places[i]!.x;
@@ -370,10 +402,17 @@ export class MorningScene implements Scene {
       });
       this.marksLaidStill = still;
     }
+    const pointer = this.app.pointer;
+    const warm = HOVERS?.matches === true;
     for (const mark of this.marks) {
       const at = onStage(frame, mark.place);
       const moved = `${(at.x + mark.dx).toFixed(1)}px ${(at.y + mark.dy).toFixed(1)}px`;
       if (mark.thing.style.translate !== moved) mark.thing.style.translate = moved;
+      // Its light grows as the pointer comes near, as in the yard by day; a finger leaves no pointer to come near with.
+      const half = mark.summary.offsetWidth / 2;
+      const away = warm ? Math.hypot(pointer.x - (at.x + mark.dx + half), pointer.y - (at.y + mark.dy + half)) - half : Infinity;
+      const heat = (away <= 0 ? 1 : .9 * Math.max(0, 1 - away / MARK_REACH) || 0).toFixed(2);
+      if (mark.thing.style.getPropertyValue('--heat') !== heat) mark.thing.style.setProperty('--heat', heat);
     }
   }
 

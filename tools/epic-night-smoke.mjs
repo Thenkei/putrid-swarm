@@ -87,8 +87,8 @@ try {
   // A gesture is made move by move (scenes/lived-scene.ts).
   await make(refuge.getByRole('button', { name: 'Turn the shade down onto the ashtray · 15 min' }));
   await refuge.getByRole('button', { name: 'Back to the yard' }).click();
-  await refuge.locator('summary').filter({ hasText: 'bladed moped' }).click();
-  await refuge.getByRole('button', { name: /Aim at/ }).click();
+  // The moped is turned where it stands: one press points it down the next lane (scenes/epic-day.ts).
+  await refuge.locator('[data-lying="moped"] .yard-mark').click();
   const flags = await refuge.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags);
   assert.equal(flags['epic.lamp'], 1);
   assert.equal(flags['epic.lane'], 1);

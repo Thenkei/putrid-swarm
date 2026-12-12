@@ -1,11 +1,12 @@
 // Where what the night left lies in the dawn painting (core/pictures.ts `morningPicture`), and how the marks of
-// several things share the picture without one covering another. Nothing here touches the page: scenes/morning.ts
+// several things share the picture without one covering another. A mark is the spot itself, with nothing written
+// on the picture (dawn-finds.css); only under the picture of a phone held upright is it a line with its name. Nothing here touches the page: scenes/morning.ts
 // measures the marks, asks where each goes, and moves them.
 
 export interface Point { readonly x: number; readonly y: number }
 export interface Box extends Point { readonly w: number; readonly h: number }
 
-/** The side of its pin a mark's name is written on. */
+/** The side of its place a mark stands on when it cannot stand on it. */
 export type Side = 'left' | 'right';
 
 export type DawnPlace = 'mailbox' | 'gate' | 'lane' | 'post' | 'pole' | 'hedge' | 'grass' | 'house' | 'door' | 'shed' | 'path';
@@ -66,6 +67,8 @@ export interface Mark {
   readonly w: number;
   readonly h: number;
   readonly side: Side;
+  /** From the edge of the mark to its place: a pin's lead by default; half its width for a mark that is the spot itself. */
+  readonly lead?: number;
 }
 
 /** The box a mark ends up in, and the side of its pin its name is written on. */
@@ -89,7 +92,8 @@ function spotFor(mark: Mark, area: Box, gap: number, taken: readonly Laid[]): La
   const beside = taken.flatMap(box => [box.y + box.h + gap, box.y - gap - mark.h]).filter(y => y >= top && y <= bottom);
   const rows = [own, ...beside.filter(y => y > own).sort((a, b) => a - b), ...beside.filter(y => y < own).sort((a, b) => b - a)];
   const reach = Math.max(0, area.w - mark.w);
-  const column = (side: Side) => clamp(side === 'right' ? mark.at.x - PIN : mark.at.x + PIN - mark.w, area.x, area.x + reach);
+  const lead = mark.lead ?? PIN;
+  const column = (side: Side) => clamp(side === 'right' ? mark.at.x - lead : mark.at.x + lead - mark.w, area.x, area.x + reach);
   const free = (spot: Laid) => !taken.some(box => covers(box, spot, gap));
   const other: Side = mark.side === 'right' ? 'left' : 'right';
   for (const side of [mark.side, other]) for (const y of rows) {

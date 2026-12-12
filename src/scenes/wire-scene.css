@@ -2,24 +2,12 @@
 .wire-scene .wire-heights { display:flex; flex-wrap:wrap; gap:8px; }
 .wire-scene .lived-choices .wire-price { display:flex; align-items:center; gap:6px; width:fit-content; }
 /*
- * Four hedges to choose from, on a plan of the yard: nothing is hidden here. Each is ringed and has its name on it
- * without being pointed at, where a painted room leaves its things to be found (scenes/painted-room.css).
+ * Four hedges to choose from, on a still of the yard. Nothing is written on it: each is the stretch of ground the
+ * wire would cross (its `shape`, scenes/day.ts `yardStill`), which lights up under the pointer as a thing of a
+ * painted room does (scenes/painted-room.css), and its name comes under the story while it is pointed at.
  */
-.lived.wire-scene .room-point { cursor:pointer; border-radius:50%; }
-.lived.wire-scene .room-shapes { display:none; }
-.lived.wire-scene .room-point::after {
-  content:''; position:absolute; inset:auto; left:50%; top:50%; width:18px; height:18px; margin:-9px 0 0 -9px; border:2px solid #ffe9af; border-radius:50%;
-  background:#ffe9af33; box-shadow:0 0 0 1px #0c0a0890, 0 0 14px 2px #ffdf9a66; opacity:1; animation:none;
-}
-.lived.wire-scene .room-point::before {
-  content:attr(aria-label); inset:auto; left:50%; top:calc(50% + 18px); translate:-50% 0; width:max-content; max-width:240px; padding:4px 10px 2px;
-  border:1px solid #bc9959; border-radius:0; background:#1c1813f2; color:#f6e9c8; font:16px/1.2 var(--hud-font); letter-spacing:.03em; opacity:1; z-index:2;
-  animation:none; scale:none;
-}
-.lived.wire-scene .room-point:is(:hover,:focus-visible)::after {
-  inset:auto; left:50%; top:50%; border:2px solid #fff3cf; background:#ffe9af66; box-shadow:0 0 0 1px #0c0a0890, 0 0 0 7px #ffe9af2e, 0 0 18px 4px #ffdf9a99; opacity:1;
-}
-.lived.wire-scene .room-point:focus-visible { outline:0; }
+.lived .lived-story > .wire-over { margin:6px auto 0; color:#d9c391; font:600 clamp(15px,2.4vh,18px)/1.3 var(--hud-font); letter-spacing:.08em; text-transform:uppercase; }
+.lived .wire-over[hidden] { display:none; }
 /* The scene opens on two things to read, what Hugo holds and what he says: on a screen with the room, both show at once. */
 @media (min-width:900px) and (min-height:600px) {
   .wire-scene .lived-story { height:clamp(150px,30dvh,236px); }

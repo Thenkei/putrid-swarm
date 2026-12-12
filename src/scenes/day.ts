@@ -392,8 +392,7 @@ export class DayScene implements Scene {
       this.refresh();
       (this.markOf('whistle') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
     }, hedgeAnswers(this.state));
-    this.app.ui.append(this.whistle.root);
-    this.whistle.focus();
+    this.whistle.open(this.app.ui);
   }
 
   // ───────────────────────────── HUD ─────────────────────────────
@@ -628,8 +627,9 @@ export class DayScene implements Scene {
         slip.hidden = true;
         slip.setAttribute('aria-label', s.registeredLetter.slip);
         this.slipFace = { side: 'front', signed: false, thought: false };
-        // Put back by its way out, by Escape or by a press beside it: the box shows it again.
-        slip.addEventListener('close', () => this.putSlipAway());
+        // Put back by its way out, by Escape or by a press beside it: the box shows it again. The event comes a
+        // moment after the closing: a slip taken out again in between is held, and stays in the hand.
+        slip.addEventListener('close', () => { if (!slip.open) this.putSlipAway(); });
         slip.addEventListener('click', event => { if (!(event.target as Element).closest('.hand-paper, button')) this.putSlipAway(); });
         slip.addEventListener('keydown', event => event.stopPropagation());
       }
@@ -668,12 +668,8 @@ export class DayScene implements Scene {
       this.previousMopedAim = previous;
       this.zoom = Math.max(.94, this.zoom);
       this.showDoor(sector);
-      // Turned, it is still in hand: the next lane is one press away.
-      const moped = previous ? this.root.querySelector<HTMLDetailsElement>('[data-lying="moped"]') : null;
-      if (moped) {
-        moped.open = true;
-        moped.querySelector<HTMLButtonElement>('.btn')?.focus({ preventScroll: true });
-      }
+      // Turned, it is still in hand: the next lane is one press away, and the bottom line says where it points now.
+      if (previous) this.markOf('moped')?.focus({ preventScroll: true });
     });
     const things: Lying[] = [];
     // Every morning after the shed, not only the first: the picture is what says he is still there.
@@ -745,8 +741,9 @@ export class DayScene implements Scene {
           const tag = mark?.querySelector('.yard-tag');
           const said = tag?.querySelector('small:not([hidden])')?.textContent ?? '';
           const name = (tag?.querySelector('strong')?.textContent ?? tag?.textContent ?? '').trim();
-          this.overThing = { node, name: said && name.endsWith(said) ? name.slice(0, -said.length).trim() : name, said,
-            how: node instanceof HTMLDetailsElement && !node.classList.contains('yard-handle') ? line('Cliquer pour lire', 'Click to read') : line('Cliquer pour examiner', 'Click to examine') };
+          // A thing may say more of itself than its tag does, and what a press on it does (`data-said`, `data-how`).
+          this.overThing = { node, name: said && name.endsWith(said) ? name.slice(0, -said.length).trim() : name, said: node.dataset.said ?? said,
+            how: node.dataset.how ?? (node instanceof HTMLDetailsElement ? line('Cliquer pour lire', 'Click to read') : line('Cliquer pour examiner', 'Click to examine')) };
         } else if (this.overThing?.node === node) this.overThing = null;
         this.updateInfo();
       };
@@ -899,8 +896,12 @@ export class DayScene implements Scene {
     }
     const at = (sector: SectorId) => {
       const point = rattlePoint(sector);
-      const p = project(view, point.x, point.y);
-      return { x: p.x / width * 100, y: p.y / height * 100 };
+      const percent = (x: number, y: number) => { const p = project(view, x, y); return [p.x / width * 100, p.y / height * 100] as const; };
+      const [x, y] = percent(point.x, point.y);
+      // The stretch of ground the wire would cross: the width of the approach, a stride deep, as it lies in the picture.
+      const { inward } = point, across = { x: -inward.y, y: inward.x };
+      const corner = (wide: number, deep: number) => percent(point.x + across.x * wide + inward.x * deep, point.y + across.y * wide + inward.y * deep);
+      return { x, y, shape: [corner(-1.7, -.8), corner(1.7, -.8), corner(1.7, .8), corner(-1.7, .8)] };
     };
     return {
       url: canvas.toDataURL('image/jpeg', .9), ratio: width / height,

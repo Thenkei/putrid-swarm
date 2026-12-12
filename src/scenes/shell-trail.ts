@@ -12,7 +12,7 @@ import { fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import { platePoint } from './common';
 import type { Reveal } from './scavenge';
-import { sealDialog } from './seal-rack';
+import { paperDialog } from './seal-rack';
 import './seal-rack.css';
 
 /** What lies on the corridor floor this morning: last night's count, one alone, or only « some » left from an earlier night. */
@@ -77,7 +77,7 @@ export function cashBookPaper(state: Pick<GameState, 'flags' | 'locations'>): HT
   return paper;
 }
 
-/** Reading the book spends no daylight. At the first reading Hugo says his line, written under the page: the subtitle band is behind the dialog. */
+/** Reading the book spends no daylight. At the first reading Hugo says his line, written at the foot of the screen: the subtitle band is behind the paper. */
 export function openCashBook(app: App, closed: () => void): void {
   const state = app.state;
   if (!state || !bookReadable(state)) return;
@@ -87,8 +87,8 @@ export function openCashBook(app: App, closed: () => void): void {
     app.save();
   }
   audio.play('letter_fold', .6);
-  const said = first ? el('p', { class: 'seal-caption cash-book-said', text: L('« ', '“') + S().voice.vo_shells_credit + L(' »', '”') }) : null;
-  const { dialog } = sealDialog(app, S().shellTrail.book.name, [cashBookPaper(app.state!), ...(said ? [said] : [])], closed);
+  const said = first ? el('p', { class: 'paper-said cash-book-said', text: L('« ', '“') + S().voice.vo_shells_credit + L(' »', '”') }) : null;
+  const { dialog } = paperDialog(app, S().shellTrail.book.name, cashBookPaper(app.state!), said ? [said] : [], closed);
   if (first) void audio.prepareSample('vo_shells_credit').then(() => {
     if (dialog.isConnected && dialog.open) say('vo_shells_credit', { interrupt: true, subtitle: false });
   });

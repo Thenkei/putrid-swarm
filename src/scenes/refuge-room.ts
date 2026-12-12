@@ -137,7 +137,8 @@ const TABLE: Point = { x: 53, y: 66, shape: [[44.5, 59.4], [63.6, 60.7], [64.7, 
  */
 function kitchenRoom(state: GameState): Room {
   const stage = kitchenStage(state);
-  const room = (opening: string, points: Point[]): Room => ({ art: KITCHEN[kitchenPicture(stage)], ratio: 1280 / 540, opening, points, timed: true });
+  const room = (opening: string, points: Point[], lead?: string): Room =>
+    ({ art: KITCHEN[kitchenPicture(stage)], ratio: 1280 / 540, opening, points, timed: true, ...(lead && { lead }) });
   const gesture = (step: RigStep, label: string, done: string, sound?: Sfx): Act =>
     ({ label, hours: RIG_HOURS[step], keys: RIG_KEYS[step], apply: s => rig(s, step), done, ...(sound ? { sound } : {}) });
   /** Something that only looks like it: offered until it has been tried, then it says what it was. */
@@ -152,11 +153,15 @@ function kitchenRoom(state: GameState): Room {
     return room(L('Plus de gazinière. Un rectangle clair au mur, deux rayures jusqu’à la porte, des vis partout. Elle attend sur le perron, la bouteille sanglée dessus. Ce soir, elle crache dehors.', 'No stove left. A pale rectangle on the wall, two scrapes all the way to the door, screws everywhere. It waits on the porch with the bottle strapped on top. Tonight it spits outside.') + tally, [
       { ...STOVE_PLACE, label: L('Regarder le mur', 'Look at the wall'), read: L('Un rectangle de plâtre propre, la grille du four posée dessous. La cuisine a l’air plus grande. Et plus bête.', 'A rectangle of clean plaster, the oven rack propped under it. The kitchen looks bigger. And sillier.') },
       TABLE,
-    ]);
+    // The work is over: in front of what is left Hugo says so, and where the rest happens.
+    ], L('Plus rien à démonter ici. Le reste, c’est ce soir, sur le perron.', 'Nothing left to take apart here. The rest is tonight, on the porch.'));
   }
   if (!hasStoveIdea(state)) {
     // Nothing to do here yet, but two things to notice: where last night's fries came from, and what the stove does.
-    return room(L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
+    // Once the cone has been read the kitchen has said all it has to say for now: it sends Hugo out, and says so.
+    return room(epicFlag(state, 'found.cone') > 0
+      ? L('Rien à bricoler dans cette cuisine pour l’instant. Sur la table, le cornet du snack ; la suite de sa page est restée là-bas, au fond de l’épicerie.', 'Nothing to tinker with in this kitchen for now. On the table, the fry cone from the snack; the rest of its page stayed over there, at the back of the grocery.')
+      : L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
       {
         ...TABLE, evidence: 'cone',
         read: L('Un seul verre sur la nappe. Sous le torchon, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'One glass on the tablecloth. Flattened under the tea towel, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
@@ -165,7 +170,10 @@ function kitchenRoom(state: GameState): Room {
         ...AT_WALL, evidence: 'dial', label: L('Examiner le bouton', 'Inspect the dial'),
         read: L('Entre 0 et 1, elle crache une flamme longue comme l’avant-bras. C’est le cuistot du snack qui te l’a montée. Il devait repasser la régler.', 'Between 0 and 1 it spits a flame as long as your forearm. The cook from the snack fitted it for you. He was meant to come back and adjust it.'),
       },
-    ]);
+    // Nothing in the kitchen is a gesture yet: in front of each thing Hugo says so, and what is left to follow.
+    ], epicFlag(state, 'found.cone') > 0
+      ? L('Rien à bricoler ici pour l’instant. La suite de la page est restée au snack, au fond de l’épicerie.', 'Nothing to tinker with here for now. The rest of the page stayed at the snack, at the back of the grocery.')
+      : L('Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?', 'Nothing to tinker with here for now. And under that tea towel, on the table?'));
   }
   if (stage === 'untouched') {
     return room(L('La page et le dessin sont sur la table. Un réservoir, un tuyau, une lance. Tout est dans cette cuisine, mais rien n’est au bon endroit.', 'The page and the drawing are on the table. A tank, a hose, a lance. It is all in this kitchen, but none of it is in the right place.'), [
@@ -326,7 +334,9 @@ function windowRoom(state: GameState): Room {
   const ashtray: Point = { ...ASHTRAY, evidence: 'ashtray', finding: 'plectrum', label: L('Examiner le cendrier', 'Inspect the ashtray'), read: L('L’éclat est du côté de la rue. Sur la photo aussi. C’est bien ce rebord-là qu’on aperçoit d’en face. Dans la cendre, un médiator.', 'The chip faces the street. In the photo, too. This is the sill they can see from across the road. In the ash, a plectrum.') };
   const lit = L('La lampe éclaire le cendrier. De chez lui, il la verra.', 'The lamp lights the ashtray. From his place, he will see it.');
   if (stage === 'set') {
-    return room(lit, [ashtray, { ...DESK_LAMP, label: L('Examiner la lampe', 'Inspect the lamp'), read: lit }]);
+    // Set, the lamp leaves nothing to do at the window: Hugo says so, and when it will count.
+    return room(lit, [ashtray, { ...DESK_LAMP, label: L('Examiner la lampe', 'Inspect the lamp'), read: lit }],
+      L('Plus rien à régler ici. Le reste se joue cette nuit.', 'Nothing left to set here. The rest is played out tonight.'));
   }
   return room(L('Le tirage contre la vitre, le rebord derrière. Sur la photo : le cendrier, sa brûlure, un bout de montant. Pas la lampe. De chez lui, il ne voit de ta fenêtre que ce coin-là.', 'The print against the pane, the sill behind it. In the photograph: the ashtray, its burn, a bit of the frame. Not the lamp. From his place, that corner is all he sees of your window.'), [
     ashtray,
@@ -381,7 +391,8 @@ function tvRoom(state: GameState): Room {
       acts: [{ label: L('Dégager la bande au crayon', 'Free the tape with the pencil'), hours: TAPE_FREE_HOURS, keys: ['up', 'right', 'down', 'left'], apply: freeTape, done: freed, sound: 'vhs_play' }],
     }]);
   }
-  if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }]);
+  if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }],
+    L('La bande est rentrée. Plus rien à faire dans ce coin.', 'The tape is back in. Nothing left to do in this corner.'));
   const tape = S().cassette;
   // Once the card has been read the corner has nothing left to give before the night: it says so, and where the sleeve is.
   const sleeved = sleeveKept(state);

@@ -13,6 +13,7 @@ import { lightPool } from '../render/epic-night-light';
 import deerGait from '../render/mob-cycles/deer.json';
 import { drawPlate } from './common';
 import { goLocation, goMap } from './flow';
+import { arrowMark, type Arrow } from './lived-scene';
 
 const FRAME = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 const CHOICES_AT = 3.75;
@@ -120,8 +121,26 @@ function gallopAtlas(): Sprite | undefined {
   return art && art.w === GALLOP.columns * GALLOP.cellW && art.h === rows * GALLOP.cellH ? art : undefined;
 }
 
+/**
+ * Which way each road goes from behind the wheel, and where on the painting (in pixels of the stage) a chevron of
+ * light shows it: the road ahead once the herd is across, the farm track between its two pillars on the left.
+ */
+const WAYS: Readonly<Record<CrossingRoute, { readonly key: Arrow; readonly x: number; readonly y: number }>> = {
+  wait: { key: 'up', x: 700, y: 384 },
+  garage: { key: 'left', x: 236, y: 342 },
+};
+const WAY_KEYS: Readonly<Record<string, CrossingRoute>> = { ArrowUp: 'wait', ArrowLeft: 'garage' };
+
+/**
+ * The herd across the road, seen from behind the wheel. It is lived as the scenes of the house are (lived-scene.ts):
+ * the painting is the screen, the story is told at its foot, and each road is taken with the arrow that points down
+ * it, shown on the painting by a chevron of light. Nothing is written on the picture.
+ */
 export class CrossingScene implements Scene {
   private readonly card = el('section', { class: 'crossing-card' });
+  /** The way back, at the top left as in every lived scene. */
+  private readonly leave = el('button', { class: 'lived-leave crossing-back', onClick: () => this.back() });
+  private readonly chevrons = el('div', { class: 'crossing-chevrons' });
   private readonly still = calmMotion();
   private time = 0;
   private footfall = 0;
@@ -146,11 +165,27 @@ export class CrossingScene implements Scene {
       if (count === null) return null;
       return el('small', { class: 'crossing-searches', text: count > 0 ? fmt(s.searches, { n: count }) : s.noSearches });
     };
-    const wait = el('button', { class: 'btn btn-primary', data: { route: 'wait' }, onClick: () => this.choose('wait') }, [
-      s.wait, el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
+    // Each road is a line of the story with its arrow before it: the arrow of the keyboard takes it, and so does a
+    // press on the line or on its chevron on the painting.
+    const road = (route: CrossingRoute, name: string, notes: readonly (HTMLElement | null)[]): HTMLButtonElement => {
+      const keys = el('span', { class: 'lived-keys' });
+      keys.setAttribute('aria-hidden', 'true');
+      keys.append(arrowMark(WAYS[route].key));
+      const button = el('button', { class: 'crossing-route', data: { route }, onClick: () => this.choose(route) }, [keys, el('span', { class: 'crossing-way' }, [name, ...notes])]);
+      button.setAttribute('aria-keyshortcuts', route === 'wait' ? 'ArrowUp' : 'ArrowLeft');
+      const chevron = el('button', { class: 'lived-chevron', data: { key: WAYS[route].key }, onClick: () => this.choose(route) });
+      chevron.tabIndex = -1;
+      chevron.style.left = WAYS[route].x + 'px';
+      chevron.style.top = WAYS[route].y + 'px';
+      chevron.append(arrowMark(WAYS[route].key, true));
+      this.chevrons.append(chevron);
+      return button;
+    };
+    const wait = road('wait', s.wait, [
+      el('small', { text: fmt(s.waitNote, { place: location[this.planned].name, duration: durationLabel(HERD_WAIT_HOURS) }) }), estimate('wait'),
     ]);
-    const bypass = el('button', { class: 'btn', data: { route: 'garage' }, onClick: () => this.choose('garage') }, [
-      s.detour, el('small', { text: s.detourNote }),
+    const bypass = road('garage', s.detour, [
+      el('small', { text: s.detourNote }),
       // What the farm track comes out on, when it is good news: the map's own note on the garage.
       leaving && farmTrackFindsWorkshopOpen(leaving) ? el('small', { class: 'crossing-workshop', text: neighbor.mechanic.onRoad }) : null,
       estimate('garage'),
@@ -159,10 +194,13 @@ export class CrossingScene implements Scene {
       el('h1', { text: s.title }),
       el('p', { text: this.end === 'dusk' ? s.herdDusk : s.herdDawn }),
       el('div', { class: 'crossing-routes' }, [wait, bypass]),
-      el('button', { class: 'crossing-back', text: s.back, onClick: () => this.back() }),
     );
-    this.card.hidden = true;
-    this.app.ui.append(this.card);
+    this.leave.textContent = s.back;
+    // Its name is its words: the arrow drawn before them is not read out.
+    this.leave.setAttribute('aria-label', s.back);
+    this.chevrons.setAttribute('aria-hidden', 'true');
+    this.card.hidden = this.leave.hidden = this.chevrons.hidden = true;
+    this.app.ui.append(this.leave, this.chevrons, this.card);
     if (this.still) this.reveal();
   }
 
@@ -183,8 +221,9 @@ export class CrossingScene implements Scene {
   }
 
   private reveal(): void {
-    this.card.hidden = false;
-    this.card.querySelector('button')?.focus();
+    this.card.hidden = this.leave.hidden = this.chevrons.hidden = false;
+    // What Hugo says at the wheel stands above the story, however tall the screen makes it (styles.css).
+    this.card.closest<HTMLElement>('#stage')?.style.setProperty('--crossing-foot', this.card.offsetHeight + 'px');
     // Hugo reassures himself, once a run and only while no jumper has come over his fence yet (core/crossing.ts).
     if (!this.app.state || !roadLineDue(this.app.state)) return;
     void audio.prepareSample('vo_herd_road').then(() => {
@@ -221,6 +260,12 @@ export class CrossingScene implements Scene {
     if (code === 'Space' && this.card.hidden) {
       event.preventDefault();
       this.reveal();
+    }
+    // An arrow takes the road it points down, once the roads have been told.
+    const route = WAY_KEYS[code];
+    if (route && !this.card.hidden && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      this.choose(route);
     }
   }
 

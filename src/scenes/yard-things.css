@@ -47,20 +47,8 @@
 /* While the yard is being built on, the names step aside and the pins let the pointer through. */
 .yard-things-aside .yard-tag { display:none; }
 #ui .yard-things-aside .yard-thing > .yard-mark { pointer-events:none; opacity:.75; }
-.yard-things-aside .yard-handle:not([open]) > .yard-handle-body, .yard-things-aside .yard-handle-body { display:none; }
 /* The sheet is held in front of everything: it does not take after the layer it lay in. */
 .yard-things .held-sheet { pointer-events:auto; }
-
-/* Something handled where it stands, the yard in sight: what can be done about it hangs under its tag. */
-.yard-handle-body {
-  position:absolute; top:calc(var(--mark-high) / 2 + 3px); left:8px; box-sizing:border-box; width:300px; padding:8px 12px 10px;
-  border:1px solid #6b5a3c; border-left:5px solid #b4431f; border-radius:2px; background:#ecdfb8; box-shadow:0 6px 18px #000b;
-  font:400 16px/1.35 Georgia,'Times New Roman',serif; white-space:normal; pointer-events:auto;
-}
-.yard-thing[data-side=left] > .yard-handle-body { left:auto; right:8px; }
-.yard-handle-body p { margin:0 0 8px; }
-#ui .yard-handle-body .btn { min-height:44px; padding:6px 12px 4px; border:1px solid #352919; border-radius:3px; background:#443627; color:#fff1cc; font:600 17px/1.2 var(--hud-font); text-shadow:none; box-shadow:none; }
-#ui .yard-handle-body .btn:is(:hover, :focus-visible) { filter:none; background:#634b30; outline:2px solid #f2a531; outline-offset:2px; }
 
 @media (prefers-reduced-motion:no-preference) {
   .yard-thing:not(.held-read) > .yard-mark::before { animation:yard-pin-calls 2.6s ease-out infinite; }
@@ -91,7 +79,6 @@
   .yard-thing > .yard-mark:is(:hover, :focus-visible) { background:none; box-shadow:none; }
   .yard-thing > .yard-mark:is(:hover, :focus-visible)::before { opacity:1; inset:-10px; animation:none; }
   #ui .yard-thing > .yard-mark:focus-visible { filter:none; outline:2px solid #f2a531; outline-offset:2px; }
-  .yard-handle-body, .yard-thing[data-side=left] > .yard-handle-body { left:calc(var(--mark-high) / -2); right:auto; }
   /* A thing painted in the yard lights up in its own shape, on the canvas (render/world.ts `thingGlow`): no light is laid on it. */
   #ui .yard-thing[data-painted] > .yard-mark::before { display:none; }
   /* While the yard is being built on, the lights go out with the names. */
@@ -129,7 +116,6 @@
   #ui .yard-things-aside .yard-thing > .yard-mark { pointer-events:auto; opacity:1; }
   #ui .yard-thing > .yard-mark, #ui .yard-thing[data-side=left] > .yard-mark { position:relative; inset:auto; flex-direction:row; }
   .yard-thing[data-side=left] .yard-tag { padding:.3em .7em .34em 1.05em; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%); }
-  .yard-handle-body, .yard-thing[data-side=left] > .yard-handle-body { position:static; width:auto; margin:0 0 6px 14px; }
 }
 
 /*

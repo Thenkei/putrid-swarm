@@ -4,7 +4,7 @@ import { showGarageBoot } from './garage-boot';
 import { discover } from './scene-evidence';
 import { stoveMorning } from './stove-return';
 import { hullSheet } from './shell-trail';
-import { atDoor, atHedge, lyingHandle, lyingPaper, onGround, onHouse, type Lying } from './yard-things';
+import { atDoor, atHedge, lyingPaper, lyingThing, onGround, onHouse, type Lying } from './yard-things';
 import { epicFlag, GARDEN_NIGHT, markEpic } from '../core/epics';
 import { hullPocketed } from '../core/shell-trail';
 import { kitchenView } from '../core/stove';
@@ -103,23 +103,24 @@ export function refugeThings(app: App, refresh: () => void, aimMoped?: (sector: 
       node: paper(line('Tirage du garage', 'Garage print'), line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.')),
     });
   }
-  // Gérard's moped is handled where it stands, the yard in sight: turning it shows the lane it will take.
+  // Gérard's moped is turned where it stands, the yard in sight: each press points it down the next lane, which the
+  // yard then shows. Nothing is written beside it: what it is and where it points is told on the yard's bottom line.
   if (flag('moped') && !flag('spent')) {
     const lane = flag('lane') % 4;
     const current = SECTOR_IDS[lane]!;
     const next = (lane + 1) % SECTOR_IDS.length;
-    const moped = lyingHandle(line('Mob à lames de Gérard', 'Gérard’s bladed moped'), [
-      el('p', { text: line('Départ vers ', 'Pointed toward ') + S().sector[current] + line('. Les lames ouvrent le passage. La mob et sa charge explosent au fond du jardin. Un seul départ.', '. The blades cut a path. The charge blows the moped apart at the far end of the yard. One ride.') }),
-      el('button', { class: 'btn', text: line('Orienter vers ', 'Aim at ') + S().sector[SECTOR_IDS[next]!], onClick: () => {
-        app.state = markEpic(app.state!, 'lane', next);
-        app.save();
-        refresh();
-        aimMoped?.(SECTOR_IDS[next]!, current);
-      } }),
-    ]);
-    moped.querySelector('summary')?.addEventListener('click', () => {
-      if (!moped.open) aimMoped?.(current);
+    const moped = lyingThing(line('Mob à lames de Gérard', 'Gérard’s bladed moped'), () => {
+      app.state = markEpic(app.state!, 'lane', next);
+      app.save();
+      refresh();
+      aimMoped?.(SECTOR_IDS[next]!, current);
     });
+    const mark = moped.querySelector<HTMLElement>('.yard-mark')!;
+    mark.removeAttribute('aria-haspopup');
+    const aim = line('Départ vers ', 'Pointed toward ') + S().sector[current];
+    mark.querySelector('.yard-tag')!.replaceChildren(el('strong', { text: line('Mob à lames de Gérard', 'Gérard’s bladed moped') }), el('small', { text: aim }));
+    moped.dataset.said = aim + line('. Les lames ouvrent le passage. La mob et sa charge explosent au fond du jardin. Un seul départ.', '. The blades cut a path. The charge blows the moped apart at the far end of the yard. One ride.');
+    moped.dataset.how = line('Cliquer pour la tourner vers ', 'Click to turn it toward ') + S().sector[SECTOR_IDS[next]!];
     const spot = mopedParkingSpot(current);
     things.push({ key: 'moped', node: moped, at: onGround(spot.x, spot.y, 30) });
   }

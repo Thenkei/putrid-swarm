@@ -1,7 +1,10 @@
 /*
  * What the night left, each a mark on the dawn painting at the place it was found (scenes/morning.ts lays them out,
- * scenes/dawn-finds.ts says where): a pin on the spot and its name on a tag. Picked up, it is a held thing
- * (scenes/held-thing.css). The pin is full while the thing has not been picked up, hollow once it has.
+ * scenes/dawn-finds.ts says where). Nothing is written on the picture: the mark is the spot itself, a light that is
+ * next to nothing while the pointer is away and grows as it comes near, as for what lies in the yard by day
+ * (scenes/yard-things.css), and its name comes on a line at the foot of the painting (`.dawn-line`). Picked up, it
+ * is a held thing (scenes/held-thing.css). Only under the picture of a phone held upright, where nothing on it
+ * could be pressed, is each a line with its name (the rules that follow are that list's; the picture's are below).
  */
 .morning-mail {
   /* A stage shown small keeps its marks large enough to read and to press. */
@@ -49,6 +52,48 @@
   100% { box-shadow:0 0 0 1px #2a1c10, 0 2px 5px #000b, 0 0 0 11px #ffd9a800; }
 }
 
+
+/*
+ * On the picture: the mark is the spot itself, a round place to press, with no words, no pin and no ring. `--heat`
+ * is set by scenes/morning.ts at every frame; what has been picked up keeps less light still.
+ */
+@media (min-width: 681px), (orientation: landscape) {
+  #ui .morning-mail > details > summary, #ui .morning-mail > details[data-side=left] > summary {
+    --rest:.16; position:relative; justify-content:center; width:var(--mark-high); border-radius:50%; filter:none;
+    cursor:url('../cursors/inspect.svg') 12 12, pointer;
+  }
+  #ui .morning-mail > .held-read > summary { --rest:.04; }
+  .morning-mail .dawn-tag, .morning-mail > details[data-side=left] .dawn-tag { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); }
+  .morning-mail .held-thing > summary::before, .morning-mail .held-read > summary::before {
+    position:absolute; inset:-6px; width:auto; height:auto; margin:0; border:0; border-radius:50%; box-shadow:none;
+    background:radial-gradient(closest-side, #fff8dcd9 0, #ffe6a8a6 30%, #ffc9706b 58%, #ffb85a00 100%);
+    opacity:calc(var(--rest) + (1 - var(--rest)) * var(--heat, 0));
+  }
+  .morning-mail > details > summary:is(:hover, :focus-visible)::before { opacity:1; inset:-10px; animation:none; }
+  #ui .morning-mail > details > summary:focus-visible { filter:none; outline:2px solid #f2a531; outline-offset:2px; }
+}
+@media (min-width: 681px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
+  /* A finger cannot come near: a little more shows at rest. */
+  #ui .morning-mail > details > summary { --rest:.34; }
+  #ui .morning-mail > .held-read > summary { --rest:.1; }
+}
+@media (min-width: 681px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
+  .morning-mail .held-thing > summary::before { transition:opacity .22s ease-out; }
+  .morning-mail .held-thing:not(.held-read) > summary::before { animation:dawn-glint 3.4s ease-in-out infinite; }
+}
+@keyframes dawn-glint {
+  0%, 100% { scale:.82; }
+  50% { scale:1.12; }
+}
+/* The name of the mark under the pointer or the focus, at the foot of the painting: the yard's bottom line, at dawn. */
+.dawn-line {
+  position:absolute; left:36px; bottom:6px; z-index:3; display:flex; align-items:baseline; gap:.6em; box-sizing:border-box; max-width:700px; margin:0;
+  padding:7px 14px 5px; font-size:19px; line-height:1.25; pointer-events:none;
+}
+.dawn-line[hidden] { display:none; }
+.dawn-line b { color:var(--amber, #f2a531); font-weight:600; }
+#ui:has(:is(.morning-inspect-caption, .vcr-deck):not([hidden])) .dawn-line { display:none; }
+
 /*
  * A phone held upright shows the painting some 220 px high: nothing on it could be pressed. What the night left
  * lies in a row under the picture instead, drawn at the size of the screen, each still named after its place.
@@ -65,5 +110,17 @@
   #stage #ui:has(:is(.morning-inspect-caption, .vcr-deck):not([hidden])) .morning-mail { visibility:visible; }
   #ui .morning-mail > details { position:static; translate:none !important; }
   #ui .morning-mail > details[data-side=left] > summary { flex-direction:row; }
-  .morning-mail > details[data-side=left] .dawn-tag { padding:.3em .7em .34em 1.05em; clip-path:polygon(.65em 0, 100% 0, 100% 100%, .65em 100%, 0 50%); }
+  /* A list of the desk, not papers: each a line in its hand, an amber dot before it while it has not been picked up. */
+  #ui .morning-mail { gap:6px 8px; }
+  .morning-mail > details > summary { filter:none; }
+  #ui .morning-mail .dawn-tag, #ui .morning-mail > details[data-side=left] .dawn-tag {
+    display:flex; align-items:center; min-height:44px; box-sizing:border-box; padding:9px 14px 7px; clip-path:none;
+    border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb;
+    font:600 17px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.03em; white-space:normal;
+  }
+  .morning-mail .held-thing > summary::before { width:9px; height:9px; margin:0 8px 0 4px; border:0; background:#f2a531; box-shadow:0 0 0 1px #2a1c10; animation:none; }
+  .morning-mail .held-read > summary::before { border:0; background:none; box-shadow:inset 0 0 0 1.5px #8a7350; }
+  #ui .morning-mail .held-read .dawn-tag { background:#1c1711f2; color:#bfae86; }
+  #ui .morning-mail > details > summary:is(:hover, :focus-visible) .dawn-tag { background:#3a2f1f; color:#fff1cc; }
+  .dawn-line { display:none; }
 }

@@ -69,7 +69,8 @@ async function slipOnScreen(page) {
 async function openBox(page) {
   await page.locator('.mailbox-read').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('.delivery-slip').evaluate(n => n.hidden), false);
+  // The paper comes to the hand on the box's own toggle, a moment after the key: wait for it instead of reading at once.
+  await page.waitForFunction(() => document.querySelector('.delivery-slip')?.hidden === false, null, { timeout: 5000 });
 }
 
 try {
@@ -124,6 +125,14 @@ try {
       assert.equal(await slip.evaluate(n => n.hidden), true);
       assert.equal(await page.locator('.mailbox-read').evaluate(n => n.hidden), false);
       await openBox(page);
+      // Put back and taken out again at once, as fast as a key allows: the slip stays in the hand. (Its closing
+      // is told a moment late, and that late word used to put away the slip taken out in between.)
+      for (let again = 0; again < 3; again++) {
+        await button(page, 'Ranger l’avis').click();
+        await openBox(page);
+        await page.waitForTimeout(120);
+        assert.equal(await slip.evaluate(n => n.hidden), false, 'the slip taken out again stays held');
+      }
       assert.match(await slip.innerText(), /Ta signature est sur l’avis/);
       assert.equal(await button(page, SIGN).count(), 0);
       await page.close();

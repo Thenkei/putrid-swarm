@@ -12,6 +12,7 @@ import { mobGaitAssetKey } from '../render/mob-cycles';
 import gait from '../render/mob-gaits.json';
 import { smoothstep } from '../render/noise';
 import { drawWhistlePocket } from '../render/whistle-pocket';
+import { arrowMark } from './lived-scene';
 import './chief-whistle.css';
 
 const HEAD_TURNS = .94;
@@ -78,7 +79,11 @@ export function prepareWhistlePaintings() {
   return preparedArt ??= loadPaintings();
 }
 
-/** The whistle on the ground, the file at the hedge, then Hugo putting the whistle away. */
+/**
+ * The whistle on the ground, the file at the hedge, then Hugo putting the whistle away. It is lived as the scenes of
+ * the house are (scenes/lived-scene.ts): the painting is the screen, the story is told at its foot, the way back is
+ * at the top left, and the whistle is blown with the arrow that lifts it, shown by a chevron of light over it.
+ */
 export class WhistleDawn {
   private readonly paintings = prepareWhistlePaintings();
   private readonly frame = el('canvas', { class: 'whistle-shot' });
@@ -86,7 +91,9 @@ export class WhistleDawn {
   private readonly caption = el('p', { class: 'whistle-caption' });
   private readonly blow: HTMLButtonElement;
   private readonly closeButton: HTMLButtonElement;
-  readonly root: HTMLElement;
+  private readonly lift: HTMLButtonElement;
+  private readonly title: HTMLElement;
+  readonly root: HTMLDialogElement;
   private age: number | null = null;
   private sounding = false;
   private figureReady = false;
@@ -104,13 +111,25 @@ export class WhistleDawn {
       this.age = 0;
       preparedArt = undefined;
       this.root.dataset.shot = 'hedge';
-      this.blow.hidden = true;
-      this.closeButton.focus({ preventScroll: true });
+      this.blow.hidden = this.lift.hidden = true;
+      this.title.focus({ preventScroll: true });
       this.caption.textContent = line('Un coup de sifflet traverse le jardin.', 'A single whistle carries across the garden.');
       this.sound();
       this.paint();
     } });
-    this.closeButton = el('button', { class: 'btn', text: line('Retour au jardin', 'Back to the yard'), onClick: close });
+    // Blown, not chosen: the arrow that lifts it to the lips, on the keyboard or pressed on the picture.
+    const keys = el('span', { class: 'lived-keys' });
+    keys.setAttribute('aria-hidden', 'true');
+    keys.append(arrowMark('up'));
+    this.blow.prepend(keys);
+    this.blow.setAttribute('aria-keyshortcuts', 'ArrowUp');
+    this.lift = el('button', { class: 'lived-chevron whistle-lift', data: { key: 'up' }, disabled: true, onClick: () => this.blow.click() });
+    this.lift.tabIndex = -1;
+    this.lift.setAttribute('aria-hidden', 'true');
+    this.lift.append(arrowMark('up', true));
+    this.closeButton = el('button', { class: 'lived-leave', text: line('Retour au jardin', 'Back to the yard'), onClick: close });
+    // Its name is its words: the arrow drawn before them is not read out.
+    this.closeButton.setAttribute('aria-label', this.closeButton.textContent ?? '');
     const title = line('Le sifflet du Chef', 'The Chief’s whistle');
     this.caption.textContent = line('Hugo se penche dans l’herbe…', 'Hugo bends down into the grass…');
     this.caption.setAttribute('role', 'status');
@@ -121,22 +140,25 @@ export class WhistleDawn {
     this.pocketBlend = pocketLayer.getContext('2d');
     this.frame.setAttribute('aria-hidden', 'true');
     this.frame.hidden = true;
-    this.root = el('div', { class: 'modal whistle-dawn', data: { shot: 'grass' } }, [
-      el('section', { class: 'whistle-card' }, [this.frame, el('div', { class: 'whistle-strip' }, [
-        el('h2', { text: title }), this.caption, el('div', { class: 'whistle-actions' }, [this.blow, this.closeButton]),
-      ])]),
+    this.caption.classList.add('lived-note');
+    this.title = el('h2', { text: title });
+    this.title.tabIndex = -1;
+    this.root = el('dialog', { class: 'lived whistle-dawn', data: { shot: 'grass' } }, [
+      el('header', { class: 'find-heading lived-top' }, [this.closeButton, this.title]),
+      el('div', { class: 'lived-picture whistle-picture' }, [this.frame, this.lift]),
+      el('div', { class: 'lived-story' }, [this.caption, el('div', { class: 'lived-choices' }, [this.blow])]),
     ]);
-    this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', title);
-    this.root.tabIndex = -1;
+    // The keys of the yard behind are not for this scene. Escape is its way back, the arrow up blows the whistle.
     this.root.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
-      if (event.key === 'Tab') {
+      event.stopPropagation();
+      if (event.key === 'Escape') { event.preventDefault(); close(); }
+      if (event.key === 'ArrowUp' && !this.blow.hidden && !this.blow.disabled && !event.altKey && !event.ctrlKey && !event.metaKey) {
         event.preventDefault();
-        (this.blow.hidden || this.blow.disabled || document.activeElement === this.blow ? this.closeButton : this.blow).focus();
+        this.blow.click();
       }
     });
+    this.root.addEventListener('cancel', event => { event.preventDefault(); close(); });
     void this.paintings.pocketReady.then(ready => {
       if (ready && this.root.isConnected && this.root.dataset.shot === 'pocket') this.paint();
     });
@@ -148,12 +170,16 @@ export class WhistleDawn {
         ? line('De la rosée perle sur le laiton. La lanière est encore nouée.', 'Dew beads on the brass. The leather cord is still knotted.')
         : line('Le jour est levé depuis des heures. La lanière est encore nouée.', 'The day has been up for hours. The leather cord is still knotted.');
       this.paint();
-      this.blow.disabled = false;
-      if (document.activeElement === this.root) this.focus();
+      this.blow.disabled = this.lift.disabled = false;
     });
   }
 
-  focus(): void { (this.blow.disabled ? this.root : this.blow).focus({ preventScroll: true }); }
+  /** Put the scene on screen, over everything. The focus goes to its name: nothing in it is pointed out from code. */
+  open(host: HTMLElement): void {
+    host.append(this.root);
+    this.root.showModal();
+    this.title.focus({ preventScroll: true });
+  }
 
   private sound(): void {
     if (this.age === null || this.sounding) return;

@@ -1,5 +1,5 @@
 // Play the second outing through the normal menu. Observe which painted cels actually reach the canvas.
-// node tools/window-descent-check.mjs <preview URL> [capture directory]
+// node --import tsx tools/window-descent-check.mjs <URL of the running game> [capture directory]
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { tsImport } from 'tsx/esm/api';
 import { launch } from './browser.mjs';
 
 const [url, out] = process.argv.slice(2);
-if (!url) throw new Error('Pass the URL of the game preview.');
+if (!url) throw new Error('Pass the URL of the running game (a dev server or a preview on a port of its own).');
 if (out) await mkdir(out, { recursive: true });
 const { newGame } = await tsImport('../src/core/game.ts', import.meta.url);
 const browser = await launch();
@@ -31,12 +31,11 @@ try {
         if (this.canvas.id !== 'game' || args.length !== 8 || !image.src) return;
         const [x, y] = args;
         let id;
-        if (image.src.endsWith('/hero_window_descent.webp')) {
-          const row = y / image.naturalHeight > .5 ? 'one' : 'two';
-          id = row + '-' + Math.round(3 * x / image.naturalWidth);
-        } else if (image.src.endsWith('/hero_departure.webp') && Math.abs(x / image.naturalWidth - .5) < .01
-            && y / image.naturalHeight > .44 && y / image.naturalHeight < .46) {
-          id = 'two-full-grip';
+        // His way out of the window is painted cel by cel (hero_window, tools/hero-acts.py): two arms on the upper
+        // half of the sheet, one arm on the lower. Each cel is named after its row and where it starts on the sheet.
+        if (/\/hero_window(\.[\w-]+)?\.webp(\?.*)?$/.test(image.src)) {
+          const row = y / image.naturalHeight >= .5 ? 'one' : 'two';
+          id = row + '-' + Math.round(1000 * x / image.naturalWidth) + '-' + Math.round(1000 * y / image.naturalHeight);
         }
         if (id && !(id in seen)) {
           seen[id] = true;
@@ -52,8 +51,13 @@ try {
     await page.locator('.travel-summary:not([hidden]) .center-col').waitFor();
     const cels = await page.evaluate(() => window.descentCels);
     const row = oneArm ? 'one' : 'two';
-    const expected = reduced ? [] : [row+'-0', row+'-1', row+'-2', ...(!oneArm ? ['two-full-grip'] : [])];
-    assert.deepEqual(Object.keys(cels).sort(), expected.sort());
+    // Reduced motion skips the climb; otherwise he is seen on a good many cels, all of them with the arms he has.
+    const drawn = Object.keys(cels);
+    if (reduced) assert.deepEqual(drawn, []);
+    else {
+      assert.ok(drawn.length >= 8, 'the way out of the window is played cel by cel: ' + drawn.length + ' cels drawn');
+      assert.deepEqual(drawn.filter(id => !id.startsWith(row + '-')), [], 'only the cels of a hero with ' + row + ' arm(s) are drawn');
+    }
     if (out) for (const [id, image] of Object.entries(cels)) {
       await writeFile(join(out, id+'.png'), Buffer.from(image.split(',')[1], 'base64'));
     }

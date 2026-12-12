@@ -9,6 +9,7 @@ import { line, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import MOVES from '../render/mechanic-visit-cels.json';
 import { costLine } from './common';
+import { ambient } from './lived-scene';
 import './mechanic-visit.css';
 
 const CHAIN_START = 1.35;
@@ -59,7 +60,7 @@ function sayMechanicBill(): void {
   audio.sayOn(VOICE_CHANNEL, 'vo_mechanic_bill', 1);
 }
 
-/** Closing his card cuts him short. */
+/** Leaving the scene cuts him short. */
 function hushMechanicBill(): void {
   audio.hushOn(VOICE_CHANNEL, .03);
 }
@@ -71,13 +72,17 @@ export class MechanicVisit {
   private readonly moves = new Image();
   private readonly canvas = el('canvas', { class: 'mechanic-cels' });
   private readonly frame = el('div', { class: 'mechanic-frame' }, [this.canvas]);
+  /** The workshop's colours, out of focus, on either side of the painting. */
+  private readonly around = ambient(this.canvas);
   private readonly caption = el('p', { class: 'mechanic-caption' });
   private readonly note = el('p', { class: 'mechanic-note' });
   private readonly cargo = el('p', { class: 'mechanic-cargo' });
-  private readonly root: HTMLElement;
+  private readonly root: HTMLDialogElement;
   private readonly still = calmMotion();
   private readonly searchButton: HTMLButtonElement;
-  /** One button per question he still has an answer to; shown once the card has come to rest. */
+  /** The scene's name, where the focus goes: nothing in it is pointed out from code. */
+  private readonly title: HTMLElement;
+  /** One line per question he still has an answer to; shown once the scene has come to rest. */
   private asking: Asking[] = [];
   private heard = 0;
   private readonly handover: number;
@@ -99,23 +104,30 @@ export class MechanicVisit {
     questions: readonly MechanicQuestion[] = []) {
     this.handover = CHAIN_STILL + (mopedGone ? STAIN_SECONDS : TAUT_SECONDS);
     this.invoice = this.handover + GIFT_SECONDS;
-    const searchButton = el('button', { class: 'btn btn-primary', text: line('Fouiller le garage', 'Search the garage'), onClick: search });
+    // Lived as the scenes of the house are (scenes/lived-scene.ts): the workshop is the screen, what he does is told
+    // at its foot, and what Hugo can do about it are the next lines there. The way back to the wagon is at the top left.
+    const searchButton = el('button', { class: 'btn-primary', text: line('Fouiller le garage', 'Search the garage'), onClick: search });
     this.searchButton = searchButton;
     for (const question of questions) {
       if (question.answers.length === 0) continue;
-      const asking: Asking = { question, given: 0, button: el('button', { class: 'btn', text: question.label, onClick: () => this.ask(asking) }) };
+      const asking: Asking = { question, given: 0, button: el('button', { class: 'btn-primary', text: question.label, onClick: () => this.ask(asking) }) };
       this.asking.push(asking);
     }
     // His answers take the note's place: it is announced as the caption is.
     if (this.asking.length > 0) this.note.setAttribute('role', 'status');
-    const leaveButton = el('button', { class: 'btn', text: S().loc.leave, onClick: leave });
-    const body = el('div', { class: 'mechanic-copy' }, [
-      el('h2', { text: S().neighbor.mechanic.name }), this.caption, this.note, this.cargo,
-      el('div', { class: 'mechanic-actions' }, [searchButton, ...this.asking.map(asking => asking.button), leaveButton]),
+    const leaveButton = el('button', { class: 'lived-leave', text: S().loc.leave, onClick: leave });
+    leaveButton.setAttribute('aria-label', S().loc.leave);
+    this.title = el('h2', { text: S().neighbor.mechanic.name });
+    this.title.tabIndex = -1;
+    this.caption.classList.add('lived-note');
+    this.root = el('dialog', { class: 'lived mechanic-visit' }, [
+      el('header', { class: 'find-heading lived-top' }, [leaveButton, this.title]),
+      el('div', { class: 'lived-picture mechanic-picture' }, [this.around.node, this.frame]),
+      el('div', { class: 'lived-story' }, [
+        this.caption, this.note, this.cargo,
+        el('div', { class: 'lived-choices' }, [searchButton, ...this.asking.map(asking => asking.button)]),
+      ]),
     ]);
-    this.root = el('div', { class: 'modal mechanic-visit' }, [el('div', { class: 'card mechanic-card' }, [this.frame, body])]);
-    this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', S().neighbor.mechanic.name);
     this.caption.setAttribute('role', 'status');
     this.frame.setAttribute('aria-hidden', 'true');
@@ -131,19 +143,17 @@ export class MechanicVisit {
       this.cargo.append(costLine(meeting.gift, undefined, '+'));
       this.note.textContent = note;
     }
+    // The keys of the place behind are not for this scene. Escape goes on to the search, which costs nothing; the
+    // way back to the refuge is only ever pressed.
     this.root.addEventListener('keydown', event => {
-      if (event.key === 'Escape') { event.stopPropagation(); search(); }
-      if (event.key === 'Tab') {
-        event.preventDefault();
-        const stops = [searchButton, ...this.asking.map(asking => asking.button), leaveButton].filter(button => !button.hidden);
-        const at = stops.indexOf(document.activeElement as HTMLButtonElement);
-        const step = event.shiftKey ? stops.length - 1 : 1;
-        stops[((at < 0 && event.shiftKey ? 0 : at) + step) % stops.length]!.focus();
-      }
+      event.stopPropagation();
+      if (event.key === 'Escape') { event.preventDefault(); search(); }
     });
+    this.root.addEventListener('cancel', event => { event.preventDefault(); search(); });
     host.append(this.root);
+    this.root.showModal();
     this.show('stop');
-    searchButton.focus({ preventScroll: true });
+    this.title.focus({ preventScroll: true });
     void audio.prepareSample('mechanic_chain').then(() => { this.prepared = true; });
     if (meeting.first) void audio.prepareSample('vo_mechanic_bill');
   }
@@ -155,7 +165,7 @@ export class MechanicVisit {
     this.cargo.hidden = pose !== 'invoice' && pose !== 'gift';
     // The note belongs under the pencil stroke, on the first visit of the day. An answer of his stays up.
     this.note.hidden = this.heard === 0 && (pose !== 'invoice' || !this.note.textContent);
-    // The question waits for the card to come to rest, so that it never cuts his gestures short.
+    // The question waits for the scene to come to rest, so that it never cuts his gestures short.
     for (const { button } of this.asking) button.hidden = pose !== 'invoice' && (this.meeting.first || pose !== 'taut');
     switch (pose) {
       case 'stop':
@@ -184,8 +194,6 @@ export class MechanicVisit {
   private ask(asking: Asking): void {
     const answer = asking.question.answers[asking.given];
     if (answer === undefined || !this.asking.includes(asking)) return;
-    // A short answer in place of a long note would shrink the card under the pointer.
-    if (!this.note.hidden) this.note.style.minHeight = `${this.note.offsetHeight}px`;
     asking.given += 1;
     this.heard += 1;
     this.note.textContent = answer;
@@ -235,6 +243,11 @@ export class MechanicVisit {
   }
 
   private draw(): void {
+    this.paint();
+    this.around.refresh();
+  }
+
+  private paint(): void {
     const ctx = this.canvas.getContext('2d');
     if (!ctx || !this.painting.complete || !this.painting.naturalWidth) return;
     const w = this.canvas.width, h = this.canvas.height;

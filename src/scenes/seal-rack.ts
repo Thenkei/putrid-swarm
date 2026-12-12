@@ -20,6 +20,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { platePoint } from './common';
+import { fitPaper } from './hand-paper';
 import './seal-rack.css';
 
 /** The digit the grease or the ink has eaten, drawn as a blot over a blank. */
@@ -85,7 +86,7 @@ export function registerPaper(state: GameState): HTMLElement {
   return paper;
 }
 
-/** A paper or a close-up read over the place, with one button to go back to it. The hardware shop's sales book opens in it too. */
+/** A close-up looked at over the place (the rack, the opened case), with one button to go back to it. A paper is held instead (`paperDialog`). */
 export function sealDialog(app: App, heading: string, body: HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
   const back = el('button', { class: 'btn', text: backLabel, onClick: () => dialog.close() });
   const dialog = el('dialog', { class: 'seal-dialog' }, [el('h2', { text: heading }), ...body, el('div', { class: 'seal-actions' }, [back])]);
@@ -95,6 +96,31 @@ export function sealDialog(app: App, heading: string, body: HTMLElement[], close
   app.ui.append(dialog);
   dialog.showModal();
   back.focus({ preventScroll: true });
+  return { dialog, back };
+}
+
+/**
+ * A paper read over the place, held as every paper is (scenes/hand-paper.ts): the paper itself over the dimmed room,
+ * what Hugo makes of it at the foot of the screen, the way back to the search at the top left, and a press beside
+ * the paper to put it back. No heading: its name is written on it.
+ */
+export function paperDialog(app: App, label: string, paper: HTMLElement, foot: readonly HTMLElement[], closed: () => void, backLabel = L('Reprendre la fouille', 'Keep searching')) {
+  const back = el('button', { class: 'lived-leave', text: backLabel, onClick: () => dialog.close() });
+  back.setAttribute('aria-label', backLabel);
+  const stage = el('div', { class: 'paper-stage' }, [paper]);
+  stage.tabIndex = -1;
+  const dialog = el('dialog', { class: 'paper-scene seal-read' }, [back, stage, el('div', { class: 'paper-foot' }, [...foot])]);
+  dialog.setAttribute('aria-label', label);
+  const fit = () => fitPaper(stage, paper);
+  dialog.addEventListener('keydown', event => event.stopPropagation());
+  dialog.addEventListener('click', event => { if (!(event.target as Element).closest('.seal-paper, button')) dialog.close(); });
+  dialog.addEventListener('close', () => { window.removeEventListener('resize', fit); dialog.remove(); closed(); }, { once: true });
+  window.addEventListener('resize', fit);
+  app.ui.append(dialog);
+  dialog.showModal();
+  fit();
+  // The focus goes to the paper being read: nothing on it is pointed out from code.
+  stage.focus({ preventScroll: true });
   return { dialog, back };
 }
 
@@ -109,7 +135,7 @@ export function openRegister(app: App, closed: () => void): void {
     app.save();
   }
   audio.play('letter_fold', .6);
-  sealDialog(app, L('La main courante', 'The day register'), [registerPaper(app.state!)], closed);
+  paperDialog(app, L('La main courante', 'The day register'), registerPaper(app.state!), [], closed);
 }
 
 /** Where the rack hotspot stands: at the foot of the counter, or at the cell's barred door once he has locked it in there. */

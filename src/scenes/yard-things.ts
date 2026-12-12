@@ -8,8 +8,9 @@ import { pickUp } from './held-thing';
 import './yard-things.css';
 
 /**
- * What lies in the yard by day, each at the place it was left: a pin on the spot and its name on a tag. A paper is
- * picked up to be read (scenes/held-thing.ts); anything else opens the scene it is when pressed. The yard turns and
+ * What lies in the yard by day, each at the place it was left. Nothing is written on the picture (yard-things.css):
+ * the mark is the spot itself, and the yard names the thing on its bottom line. A paper is picked up to be read
+ * (scenes/held-thing.ts); anything else opens the scene it is when pressed, or is handled where it stands. The yard turns and
  * slides under them: whoever owns the view lays them out again at every frame (`layThings`).
  */
 export interface Lying {
@@ -71,12 +72,6 @@ export function lyingThing(label: string, open: () => void): HTMLElement {
   mark.setAttribute('aria-haspopup', 'dialog');
   const thing = el('div', { class: 'yard-thing' }, [mark]);
   return thing;
-}
-
-/** Something handled where it stands, the yard in sight: its name on the tag, what can be done about it under it. */
-export function lyingHandle(label: string, body: readonly (HTMLElement | null)[]): HTMLDetailsElement {
-  const summary = el('summary', { class: 'yard-mark' }, [tag(label)]);
-  return el('details', { class: 'yard-thing yard-handle' }, [summary, el('div', { class: 'yard-handle-body' }, body)]);
 }
 
 /** The part of the yard's window that nothing of the desk covers, relative to it: the marks keep inside it, whatever their size. */

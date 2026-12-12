@@ -121,9 +121,15 @@ async function refuge(day, phone) {
     await plain.getByRole('button', { name: 'Examiner le bouton' }).press('Enter');
     assert.match(await plain.locator('.refuge-room').innerText(), /elle crache une flamme.*cuistot du snack/s);
     assert.equal(await plain.locator('.refuge-room .btn-primary').count(), 0);
+    // Nothing here is a gesture yet: Hugo says so himself, and points at what is left to look at.
+    assert.equal(await plain.locator('.refuge-room .find-said').innerText(), 'Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?');
     await plain.getByText('Vue d’ensemble').click();
     await plain.getByRole('button', { name: 'Examiner la table' }).press('Enter');
     assert.match(await plain.locator('.refuge-room').innerText(), /cornet du snack.*suite page 14/s);
+    // The cone read, his thought and the room itself send him to the snack.
+    assert.equal(await plain.locator('.refuge-room .find-said').innerText(), 'Rien à bricoler ici pour l’instant. La suite de la page est restée au snack, au fond de l’épicerie.');
+    await plain.getByText('Vue d’ensemble').click();
+    assert.match(await plain.locator('.refuge-room [role=status]').innerText(), /^Rien à bricoler dans cette cuisine pour l’instant\..*au fond de l’épicerie\.$/);
     assert.equal(await plain.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.found.cone']), 1);
     await plain.getByRole('button', { name: 'Revenir à la cour' }).click();
     // The cone seen, the plaque has said its piece and the grocery's pin says where the rest of the report is.
@@ -228,6 +234,9 @@ async function refuge(day, phone) {
   if (stove) await p.waitForFunction(() => /14:30/.test(document.querySelector('.topbar')?.textContent ?? ''));
   await p.getByRole('button', { name: stove ? 'Entrer dans la cuisine' : 'Regarder par la fenêtre' }).click();
   assert.equal(await d.locator('.room-point').count(), 2);
+  // The work done, the room has nothing left to give: in front of what is left to look at, Hugo says so and when the rest comes.
+  await d.getByRole('button', { name: stove ? 'Regarder le mur' : 'Examiner la lampe', exact: true }).press('Enter');
+  assert.equal(await d.locator('.find-said').innerText(), stove ? 'Plus rien à démonter ici. Le reste, c’est ce soir, sur le perron.' : 'Plus rien à régler ici. Le reste se joue cette nuit.');
   await p.close();
 }
 try {

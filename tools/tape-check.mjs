@@ -343,6 +343,9 @@ async function freeSteps(phone) {
   assert.equal(await corner.locator('.room-overlay').count(), 0);
   assert.equal(await corner.locator('.btn-primary').count(), 0);
   await shot(page, 'jour5-degagee-' + size);
+  // The tape back in, the corner has nothing left to give: in front of the VCR, Hugo says so.
+  await corner.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
+  assert.equal(await corner.locator('.find-said').innerText(), 'La bande est rentrée. Plus rien à faire dans ce coin.');
   await corner.getByRole('button', { name: 'Revenir à la cour' }).click();
   await page.waitForFunction(() => document.querySelector('.house-room small')?.hidden === true);
   assert.equal(await page.locator('.house-room-calls').count(), 0);

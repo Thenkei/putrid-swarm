@@ -368,7 +368,7 @@ try {
       const foot = await page5.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return (box.bottom - last.bottom) / box.height; });
       await shot(fullest, 'poste-main-courante-six-lignes-' + side(phone));
       assert.ok(foot > 0.07, 'the register holds six lines on the paper: ' + foot.toFixed(3));
-      await onScreen(fullest, '.seal-dialog');
+      await onScreen(fullest, '.seal-read .seal-paper');
       await fullest.close();
 
       // Dawn of day 7. The detector alone: a report without a seal, and no line for bolts.

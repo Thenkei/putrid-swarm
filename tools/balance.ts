@@ -32,7 +32,7 @@ import { RADIO, type Ally } from '../src/core/radio';
 import { SHELLS } from '../src/core/shells';
 import { SECTOR_IDS, type YardState } from '../src/core/types';
 import { UPKEEP_HOURS, daylightOfDays, gateYard, layout, layoutCost, operate, operateDesk, playStoveNight, tierOf, yardBy, type Tier } from '../tests/operator';
-import { STOVE_BURSTS } from '../src/core/stove';
+import { RIG_TOTAL_HOURS, STOVE_BURSTS } from '../src/core/stove';
 
 const MAX_TICKS = 60 * 900;
 
@@ -412,28 +412,34 @@ function shellSweep(): void {
   }
 }
 
-/** Night 2 by yard, the stove left in the kitchen or taken out on the porch: seeds held, the house and the gate at dawn, shells fired, bodies burnt. */
+/**
+ * Night 2 by yard, the stove left in the kitchen or taken out on the porch: seeds held, the house and the gate at
+ * dawn, shells fired, bodies burnt. The stove is not free: taking it apart is two hours of day 2 (core/stove.ts
+ * `RIG_TOTAL_HOURS`), so the yard that stands behind a stove on the porch is the one the rest of that day pays for.
+ */
 function stoveSweep(): void {
   const seeds = Array.from({ length: 16 }, (_, i) => 11 * (i + 1));
-  const days = daylightOfDays(2, 2);
-  const steps = yardBy(newGame(1), days, 2).steps;
+  const whole = daylightOfDays(2, 2);
+  const worked = whole.map((hours, i) => (i === 1 ? hours - RIG_TOTAL_HOURS : hours));
+  const days = (stove: boolean): number[] => (stove ? worked : whole);
+  const steps = (stove: boolean): number => yardBy(newGame(1), days(stove), 2).steps;
   // What night 1 leaves in the gun is not modelled: the start, less a sortie.
   const shells = SHELLS.start - 3;
-  const yards: [string, (seed: number) => YardState][] = [
-    ['as it starts', (seed) => newGame(seed).yard],
-    [`two days (${tierOf(steps)})`, (seed) => yardBy(newGame(seed), days, 2).state.yard],
-    ['all on the gate', (seed) => gateYard(newGame(seed), steps).yard],
+  const yards: [string, (seed: number, stove: boolean) => YardState, (stove: boolean) => string][] = [
+    ['as it starts', (seed) => newGame(seed).yard, () => '0'],
+    ['two days', (seed, stove) => yardBy(newGame(seed), days(stove), 2).state.yard, (stove) => tierOf(steps(stove))],
+    ['all on the gate', (seed, stove) => gateYard(newGame(seed), steps(stove)).yard, (stove) => `${steps(stove)} pieces`],
   ];
-  console.log(`night 2 · ${seeds.length} seeds · ${shells} shells in the gun · ${STOVE_BURSTS} bursts in the bottle`);
-  console.log('yard             | stove | held  | house avg/worst | gate | shells | burnt | bursts left');
-  for (const [name, yard] of yards) for (const stove of [false, true]) {
+  console.log(`night 2 · ${seeds.length} seeds · ${shells} shells in the gun · ${STOVE_BURSTS} bursts in the bottle · the stove costs ${RIG_TOTAL_HOURS} h of day 2`);
+  console.log('yard             | built     | stove | held  | house avg/worst | gate | shells | burnt | bursts left');
+  for (const [name, yard, built] of yards) for (const stove of [false, true]) {
     const runs = seeds.map((seed) => {
-      const sim = new NightSim(2, yard(seed), seed, null, null, null, null, null, shells);
+      const sim = new NightSim(2, yard(seed, stove), seed, null, null, null, null, null, shells);
       const porch = playStoveNight(sim, stove, STOVE_BURSTS);
       return { held: sim.outcome === 'survived', house: Math.round(sim.houseHp), gate: Math.round(sim.barricades.portail.hp), fired: sim.report().shellsFired ?? 0, ...porch };
     });
     const mean = (pick: (run: (typeof runs)[number]) => number) => (runs.reduce((sum, run) => sum + pick(run), 0) / runs.length).toFixed(1);
-    console.log(`${name.padEnd(16)} | ${stove ? 'out  ' : 'no   '} | ${String(runs.filter((run) => run.held).length).padStart(2)}/${runs.length} | ${mean((run) => run.house).padStart(5)} / ${String(Math.min(...runs.map((run) => run.house))).padEnd(7)} | ${mean((run) => run.gate).padStart(4)} | ${mean((run) => run.fired).padStart(6)} | ${mean((run) => run.burnt).padStart(5)} | ${mean((run) => run.left)}`);
+    console.log(`${name.padEnd(16)} | ${built(stove).padEnd(9)} | ${stove ? 'out  ' : 'no   '} | ${String(runs.filter((run) => run.held).length).padStart(2)}/${runs.length} | ${mean((run) => run.house).padStart(5)} / ${String(Math.min(...runs.map((run) => run.house))).padEnd(7)} | ${mean((run) => run.gate).padStart(4)} | ${mean((run) => run.fired).padStart(6)} | ${mean((run) => run.burnt).padStart(5)} | ${mean((run) => run.left)}`);
   }
 }
 

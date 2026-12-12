@@ -9,8 +9,22 @@ const ARROWS: readonly Arrow[] = ['right', 'down', 'left', 'up'];
 const TOWARDS: Readonly<Record<Arrow, readonly [number, number]>> = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 const SVG = 'http://www.w3.org/2000/svg';
 
+/**
+ * A painting narrower than the screen (the workshop, the station's window) stands whole in the middle, and the
+ * room it leaves on either side is filled with its own colours, out of focus and dark: a small copy of what the
+ * canvas shows, taken again each time it is redrawn. The scene stays one picture, edge to edge.
+ */
+export function ambient(source: HTMLCanvasElement): { readonly node: HTMLCanvasElement; refresh(): void } {
+  const node = el('canvas', { class: 'lived-ambient' });
+  node.width = 96;
+  node.height = 64;
+  node.setAttribute('aria-hidden', 'true');
+  const ctx = node.getContext('2d');
+  return { node, refresh: () => { if (ctx && source.width > 0) ctx.drawImage(source, 0, 0, node.width, node.height); } };
+}
+
 /** An arrow drawn in the ink of whatever carries it, pointing right until its `data-key` turns it (lived-scene.css). */
-function arrowMark(key: Arrow, chevron = false): SVGSVGElement {
+export function arrowMark(key: Arrow, chevron = false): SVGSVGElement {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 20 20');
   svg.setAttribute('class', chevron ? 'lived-chevron-mark' : 'lived-key');
