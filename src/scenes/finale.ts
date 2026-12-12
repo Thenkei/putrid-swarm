@@ -1,3 +1,8 @@
+import { remembers } from '../core/band';
+import { drawRig, prepareBand } from '../render/band-show';
+import { BandCredits } from './band-credits';
+import duo from '../assets/band-duo.mp3';
+import solo from '../assets/band-solo.mp3';
 import { discover } from './scene-evidence';
 import { chapterLook } from './chapter-look';
 // The end of a run: every run ends with the village in the garden.
@@ -188,6 +193,9 @@ export class FinaleScene implements Scene {
   private stroke: Stroke | null = null;
   private flash = 0;
   private playedOut = false;
+  private band?: ReturnType<typeof prepareBand>;
+  private saluted = false;
+  private tapePlayed = false;
   /** Every way the song was played this time: switching halfway decides which record it counts for. */
   private readonly played = new Set<JamMode>();
   /** What goes on to the end screen. */
@@ -253,6 +261,9 @@ export class FinaleScene implements Scene {
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
       prepareFinaleDawn();
+      this.band = prepareBand(this.helped.includes('neighbour'));
+      if (this.helped.includes('neighbour')) void audio.prepareSample('vo_band_count');
+      if (remembers(this.state, 'mix')) void audio.prepareSample('vo_band_rehearse');
       this.go(this.options.encore ? 'shed' : 'dawn');
       return;
     }
@@ -363,6 +374,7 @@ export class FinaleScene implements Scene {
           ]),
         );
         this.opening = chapterLook(this.app, 'finale');
+        this.opening.layer.inert = true;
         this.root.append(this.opening.layer);
         this.pickMode(this.mode);
         if (document.hidden || !document.hasFocus()) this.pause(true);
@@ -386,7 +398,6 @@ export class FinaleScene implements Scene {
         this.shake = 14;
         const last = 'vo_finale_end_dawn';
         this.after(1.8, () => say(last, { subtitle: false }));
-        this.after(4.2, () => audio.play('devour', 0.7));
         this.keepSong();
         // No numbers here: the tally waits on the end screen, over this same picture.
         this.root.replaceChildren(
@@ -475,7 +486,10 @@ export class FinaleScene implements Scene {
       case 'devoured':
       case 'swarm':
         this.left = true;
-        goEnd(this.app, { ...this.ending, ...(this.stage === 'swarm' && this.stageTime >= SECONDS.swarm && { swarmTime: this.stageTime }) });
+        const ending = { ...this.ending, ...(this.stage === 'swarm' && this.stageTime >= SECONDS.swarm && { swarmTime: this.stageTime }) };
+        if (this.stage === 'swarm' && this.playedOut && !this.options.encore) {
+          this.app.go(() => new BandCredits(this.app, this.state, () => goEnd(this.app, ending)));
+        } else goEnd(this.app, ending);
         break;
     }
   }
@@ -507,7 +521,7 @@ export class FinaleScene implements Scene {
   }
 
   private startJam(): void {
-    audio.setMusic('finale');
+    audio.setMusic('finale', this.helped.includes('neighbour') ? duo : solo);
     this.speakCue('vo_finale_go');
     this.clock = 0;
     this.startedAt = performance.now();
@@ -629,6 +643,14 @@ export class FinaleScene implements Scene {
     // The song is the clock when it can be heard; the scene's own clock otherwise, eased onto it.
     if (heard !== null && heard > 0.05) this.drift = lerp(this.drift, heard - this.clock, 0.08);
     const now = this.now;
+    if (!this.saluted && now >= 6.35 && this.helped.includes('neighbour')) {
+      this.saluted = true;
+      say('vo_band_count', { interrupt: true });
+    }
+    if (!this.tapePlayed && now >= 38.53 && remembers(this.state, 'mix')) {
+      this.tapePlayed = true;
+      say('vo_band_rehearse', { interrupt: true });
+    }
     this.jam = settle(this.jam, this.chart, now, this.mode);
     const progress = clamp01(now / FINALE.seconds);
 
@@ -862,6 +884,9 @@ export class FinaleScene implements Scene {
     if (this.left || this.pausedAt !== null) return;
     this.time += dt;
     this.stageTime += dt;
+    // The shed's inspection points refer to the wide shot, after the sticker insert.
+    if (this.stage === 'shed' && this.opening?.layer.inert && this.stageTime >= 3.55)
+      this.opening.layer.inert = false;
     this.shake = Math.max(0, this.shake - dt * 30);
     this.red = Math.max(0, this.red - dt * 0.9);
     for (let i = this.queue.length - 1; i >= 0; i--) {
@@ -964,6 +989,7 @@ export class FinaleScene implements Scene {
       ctx.restore();
     }
     this.daybreak(ctx, 0.75);
+    if (remembers(this.state, 'lights')) drawRig(ctx, now);
 
     // Headlights.
     const cone = ctx.createLinearGradient(BLADE_X - 60, 0, BLADE_X + 620, 0);
@@ -1050,6 +1076,8 @@ export class FinaleScene implements Scene {
     }
     this.atmo.drawFront(ctx);
     this.veil(ctx, '#fff', this.flash);
+
+    this.band?.window(ctx, now);
 
     // The notes: coming in from the right along the top, due at the ring.
     ctx.fillStyle = 'rgba(6, 6, 10, 0.62)';
@@ -1203,6 +1231,7 @@ export class FinaleScene implements Scene {
           ctx.fillRect(0, 0, CENTRE.x * (1 - open), STAGE_H);
           ctx.fillRect(STAGE_W - CENTRE.x * (1 - open), 0, CENTRE.x * (1 - open), STAGE_H);
         }
+        this.band?.amp(ctx, t);
         break;
       }
       case 'practice':
@@ -1229,8 +1258,9 @@ export class FinaleScene implements Scene {
     if (this.stage === 'dawn') this.veil(ctx, '#fff8e8', 1 - t / 0.9);
     if (this.stage === 'swarm') {
       this.veil(ctx, '#fff', 1 - t / 0.5);
-      // It does not go to black: the end screen holds this picture, this dark.
+      // Keep the frame for the recap when leaving early or replaying the song.
       this.veil(ctx, '#0a0604', 0.3 + clamp01((t - 5.5) / 3.2) * (SWARMED.veil - 0.3));
+      if (this.playedOut && !this.options.encore) this.veil(ctx, '#000', clamp01((t - 7) / 1.8));
     }
   }
 }

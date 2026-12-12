@@ -2,6 +2,7 @@ import type { MoonCamera } from '../render/moon-yard';
 import { PORCH_AHEAD, PORCH_BURST_SECONDS, PORCH_REACH, PORCH_RESIDUE_SECONDS, porchContact, porchFlame, porchPose, toPose, type PorchBurst, type PorchPose } from '../render/porch-flame';
 import { calmMotion, drawRetune, MONITOR_RETUNE_SECONDS } from '../render/lighting';
 import { THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
+import { cookCall } from './band-memories';
 import { porchStoveAt } from '../render/porch-stove';
 import { ENTRIES } from '../core/map';
 import { windAt } from '../render/wind';
@@ -1256,7 +1257,10 @@ export class EpicNight {
         this.showField(GARDEN_RATIO);
         this.field.append(canvas);
         this.clock = gardenAftermath(canvas, home, true);
-        if (home) this.speak('vo_epic_neighbor');
+        if (home) {
+          this.speak('vo_epic_neighbor');
+          this.way(button(L('Décrocher', 'Pick up'), () => cookCall(this.app)));
+        }
       });
       // The signal is given from his own sill, at the foot of the picture.
       this.offer(SILL, signal);

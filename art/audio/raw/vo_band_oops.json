@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_oops",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[hesitant] Ah ouais… Merde.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:42.680Z",
+  "bytes": 34315,
+  "sha256": "f07df3dfd4f3961e09cb00a39067e83b01565239a54f20a3f03363ad00f438a3"
+}

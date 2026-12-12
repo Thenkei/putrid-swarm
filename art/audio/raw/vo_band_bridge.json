@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_bridge",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/uFA9UGUhpwqGjVhz3lA2",
+  "request": {
+    "text": "[incredulous] Quel pont ? Ça fait trois jours que je dors devant. Pas vu une bagnole.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Christine",
+  "generatedAt": "2026-12-12T20:15:51.549Z",
+  "bytes": 69006,
+  "sha256": "20d73e17bee9d500bc20d5f8f0561b1d6261ba9a680cccfa0f12177b9748fba4"
+}

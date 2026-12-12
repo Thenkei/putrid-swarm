@@ -296,6 +296,7 @@ class AudioEngine {
   private readonly decks = new Decks<string>();
   private voiceEndsAt = 0;
   private musicKind: Music = 'none';
+  private musicTake: string | undefined;
   private musicPaused = false;
   private musicEl: HTMLAudioElement | null = null;
   private musicLevel = 0;
@@ -851,9 +852,51 @@ class AudioEngine {
 
   // ───────────────────────────── Music ─────────────────────────────
 
+  /** All three stems start on the same audio frame, even when the last one loads late. */
+  rehearsal(urls: string[]) {
+    const ctx = this.ctx, bus = this.sfxBus;
+    const controller = new AbortController();
+    const tracks: AudioBufferSourceNode[] = [];
+    const gains: GainNode[] = [];
+    let levels: readonly number[] = [];
+    const mix = (next: readonly number[]) => {
+      levels = next;
+      gains.forEach((g, i) => g.gain.setTargetAtTime((next[i] ?? 0) * .17, g.context.currentTime, .02));
+    };
+    if (ctx && bus && this.enabled && this.musicEnabled) {
+      void Promise.all(urls.map(async url => {
+        const response = await fetch(url, { signal: controller.signal });
+        if (!response.ok) throw new Error('Rehearsal audio ' + response.status);
+        return ctx.decodeAudioData(await response.arrayBuffer());
+      })).then(buffers => {
+        if (controller.signal.aborted) return;
+        const at = ctx.currentTime + .06;
+        buffers.forEach(buffer => {
+          const gain = ctx.createGain(), source = ctx.createBufferSource();
+          gain.gain.value = 0;
+          source.buffer = buffer;
+          source.loop = true;
+          source.connect(gain).connect(bus);
+          source.start(at);
+          gains.push(gain);
+          tracks.push(source);
+        });
+        mix(levels);
+      }).catch(error => {
+        if (!controller.signal.aborted) console.warn('Rehearsal unavailable', error);
+      });
+    }
+    return { mix, stop() {
+      controller.abort();
+      tracks.forEach(t => { t.stop(); t.disconnect(); });
+      gains.forEach(g => g.disconnect());
+    } };
+  }
+
   /** Streams a music track, cross-fading from whatever was playing. */
-  setMusic(kind: Music): void {
-    if (kind === this.musicKind) return;
+  setMusic(kind: Music, take?: string): void {
+    if (kind === this.musicKind && take === this.musicTake) return;
+    this.musicTake = take;
     this.musicKind = kind;
     this.musicPaused = false;
     this.retireMusic();
@@ -873,7 +916,7 @@ class AudioEngine {
     const sample = this.samples.get(`mus_${this.musicKind}`);
     if (!sample) return;
     this.musicBase = sample.entry.gain;
-    this.startMusic(BASE + sample.entry.file);
+    this.startMusic(this.musicTake ?? BASE + sample.entry.file);
     this.ensureMusicTimer();
   }
 

@@ -1,4 +1,6 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
+import { bandPhoto } from './band-memories';
+import { hallDoor } from './dance-hall';
 import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
@@ -444,6 +446,10 @@ export class LocationScene implements Scene {
       if (!this.finds.length && !this.stop) {
         const curiosity = epicObject(this.app, () => this.refresh());
         if (curiosity) this.hud.append(curiosity);
+      }
+      if (this.id === 'townhall') this.hud.append(hallDoor(this.app, things, () => this.refresh()));
+      if (!this.stop && (this.id === 'grocery' || (this.id === 'garage' && state.day >= 5))) {
+        this.hud.append(bandPhoto(this.app, things));
       }
       const spare = spareSpot(this.app, things, () => this.refresh());
       if (spare) this.hud.append(spare);

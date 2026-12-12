@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_dance",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/A7zEkeWGohmgSvEAQHDG",
+  "request": {
+    "text": "[dryly] Je crois que le bal, ça va être compliqué.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-12T20:15:52.719Z",
+  "bytes": 44764,
+  "sha256": "b6d9b8cf73818e20a2ee9203c279eee73b1fc5cc18808b9e4c71174ac2fed7cf"
+}

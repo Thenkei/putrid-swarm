@@ -1,3 +1,4 @@
+import { remembers } from '../core/band';
 import { snackOpen } from '../core/stove';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
@@ -43,6 +44,8 @@ export function outingNotes(state: GameState): OutingNote[] {
   if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
 
+  if (day >= 4 && !remembers(state, 'mix') && (day === 7 || remembers(state, 'date') || remembers(state, 'message') || remembers(state, 'fair')))
+    add('townhall', L('Les lampions du bal sont encore allumés derrière la mairie.', 'The dance lanterns are still lit behind the town hall.'));
   const flower = flowerAction(state);
   if (flower === 'seen') add('shed', L('Des fleurs devant le cabanon. Qui est passé ?', 'Flowers at the shed. Who’s been there?'));
   if (flower === 'asked') add('post', L('La sacoche sur le vélo. Demander à la Factrice pour les fleurs.', 'Her satchel’s on the bike. Ask the Mail Carrier about the flowers.'));

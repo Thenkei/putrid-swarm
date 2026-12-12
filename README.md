@@ -4,6 +4,12 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.9 · The Saturday dance
+
+Someone left Hugo a message. The village still remembers when he used to play. There are photographs to turn over, a door behind the town hall lectern from Wednesday onwards, and a rehearsal to listen to. All of it is optional. Who makes it home and what comes back in the wagon change the sound and the sight of the last concert. Stay through the song to see the village as it was.
+
+The two reports about the bridge are rumours. [Alpha 0.10 design notes](docs/ALPHA_0.10.md) cover possible future campaigns.
+
 ## Alpha 0.8 · The migration
 
 The Mail Carrier has seen people gathering in the woods. Watch the fields and listen to the village on the way to Thursday. The stove can wait on the porch for several nights. Looking out is free. Going outside costs a whole bottle, even if Hugo comes right back in.

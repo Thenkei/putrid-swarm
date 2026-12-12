@@ -1,3 +1,4 @@
+import { deskButton } from './band-memories';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { refugeWear } from '../core/refuge';
@@ -796,7 +797,7 @@ export class DayScene implements Scene {
       room.addEventListener('blur', over(false));
     }
     lying.prepend(...this.houseRooms);
-    const side = el('div', { class: 'day-side' }, [doors, notebookButton(this.app, undefined, undefined, 'shelf')]);
+    const side = el('div', { class: 'day-side' }, [doors, el('div', { class:'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, 'shelf')])]);
     this.closeBuildWheel();
     this.root.replaceChildren(frame, lying, topbar, panel, viewTools, side, actions, this.info);
     this.positionHouseRooms();
