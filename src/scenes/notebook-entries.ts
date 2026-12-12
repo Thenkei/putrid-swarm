@@ -1,3 +1,4 @@
+import { remembers } from '../core/band';
 import { FLOWERS, type FlowerAction } from '../core/flowers';
 import { flowerWords } from './flowers';
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
@@ -28,6 +29,12 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   const add = (id: string, topic: string, text: string, picture?: EvidencePicture) =>
     entries.push({ id, topic, text, ...(picture && { picture }) });
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
+  if (remembers(state, 'box')) add('band.box', 'home', L('Le carton a fait sept ans dans la chambre. Moi aussi.', 'The box spent seven years in that room. So did I.'));
+  if (remembers(state, 'message') || remembers(state, 'date')) add('band.date', 'home', L('Samedi, 21 h. Il nous a inscrits au bal. Entrée par la mairie.', 'Saturday, 9 pm. He signed us up for the dance. Go in through the town hall.'));
+  if (remembers(state, 'fair')) add('band.fair', 'home', L('Saint-Jean 2009. Quarante-trois entrées. Je me rappelle les quarante-trois têtes.', 'Midsummer 2009. Forty-three tickets. I remember all forty-three faces.'));
+  if (remembers(state, 'mix')) add('band.mix', 'home', L('Prise 4. Il comptait toujours trop vite.', 'Take 4. He always counted us in too fast.'));
+  if (remembers(state, 'lights')) add('band.lights', 'home', L('Quatre spots dans le coffre. Il reste à trouver un public.', 'Four stage lights in the boot. All we need is an audience.'));
+  if (remembers(state, 'convoy')) add('band.convoy', 'home', L('Un convoi au pont, paraît-il. Deux voix, deux versions. Personne n’a confirmé.', 'A convoy at the bridge, apparently. Two voices, two stories. No confirmation.'));
   if (epicFlag(state, 'grillTalk')) add('camping.grill', 'menu', L(
     'Le Campeur a compté cinquante silhouettes avant de perdre le compte. Jeudi soir, elles seront au portail. Il a vu une bouteille près du snack.',
     'The camper lost count at fifty. They’ll reach the gate on Thursday evening. He saw a bottle by the snack counter.'));

@@ -185,6 +185,7 @@ export class MapScene implements Scene {
     const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, id);
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
+      ...(id === 'townhall' && unlocked ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
       ...notes.filter(n => n.place === id).map(n => el('p', { class: 'village-line', text: n.words })),
       el('div', { class: 'map-loot' }, [
         el('span', { class: 'muted', text: loot.length || shells ? s.map.loot : s.map.noMaterials }),

@@ -2351,6 +2351,126 @@
     "seconds": 1.411,
     "gain": 1
   },
+  "vo_band_msg": {
+    "file": "vo_band_msg.mp3",
+    "kind": "voice",
+    "seconds": 8.15,
+    "gain": 1
+  },
+  "vo_band_oops": {
+    "file": "vo_band_oops.mp3",
+    "kind": "voice",
+    "seconds": 1.855,
+    "gain": 1
+  },
+  "vo_band_box": {
+    "file": "vo_band_box.mp3",
+    "kind": "voice",
+    "seconds": 3.553,
+    "gain": 1
+  },
+  "vo_band_car": {
+    "file": "vo_band_car.mp3",
+    "kind": "voice",
+    "seconds": 2.795,
+    "gain": 1
+  },
+  "vo_band_fair": {
+    "file": "vo_band_fair.mp3",
+    "kind": "voice",
+    "seconds": 2.116,
+    "gain": 1
+  },
+  "vo_band_thanks": {
+    "file": "vo_band_thanks.mp3",
+    "kind": "voice",
+    "seconds": 3.109,
+    "gain": 1
+  },
+  "vo_band_idiot": {
+    "file": "vo_band_idiot.mp3",
+    "kind": "voice",
+    "seconds": 1.567,
+    "gain": 1
+  },
+  "vo_band_saturday": {
+    "file": "vo_band_saturday.mp3",
+    "kind": "voice",
+    "seconds": 2.691,
+    "gain": 1
+  },
+  "vo_band_laugh": {
+    "file": "vo_band_laugh.mp3",
+    "kind": "voice",
+    "seconds": 1.959,
+    "gain": 1
+  },
+  "vo_band_rehearse": {
+    "file": "vo_band_rehearse.mp3",
+    "kind": "voice",
+    "seconds": 4.153,
+    "gain": 1
+  },
+  "vo_band_bike": {
+    "file": "vo_band_bike.mp3",
+    "kind": "voice",
+    "seconds": 2.534,
+    "gain": 1
+  },
+  "vo_band_bill": {
+    "file": "vo_band_bill.mp3",
+    "kind": "voice",
+    "seconds": 3.422,
+    "gain": 1
+  },
+  "vo_band_convoy": {
+    "file": "vo_band_convoy.mp3",
+    "kind": "voice",
+    "seconds": 3.736,
+    "gain": 1
+  },
+  "vo_band_bridge": {
+    "file": "vo_band_bridge.mp3",
+    "kind": "voice",
+    "seconds": 3.944,
+    "gain": 1
+  },
+  "vo_band_bad": {
+    "file": "vo_band_bad.mp3",
+    "kind": "voice",
+    "seconds": 2.168,
+    "gain": 1
+  },
+  "vo_band_what": {
+    "file": "vo_band_what.mp3",
+    "kind": "voice",
+    "seconds": 0.522,
+    "gain": 1
+  },
+  "vo_band_dance": {
+    "file": "vo_band_dance.mp3",
+    "kind": "voice",
+    "seconds": 2.247,
+    "gain": 1
+  },
+  "vo_band_here": {
+    "file": "vo_band_here.mp3",
+    "kind": "voice",
+    "seconds": 3.448,
+    "gain": 1
+  },
+  "vo_band_count": {
+    "file": "vo_band_count.mp3",
+    "kind": "voice",
+    "seconds": 1.881,
+    "gain": 1
+  },
+  "vo_band_again": {
+    "file": "vo_band_again.mp3",
+    "kind": "voice",
+    "seconds": 2.952,
+    "gain": 1
+  },
   "vo_fifth_grill": {
     "file": "vo_fifth_grill.mp3",
     "kind": "voice",

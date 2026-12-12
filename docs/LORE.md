@@ -8,6 +8,18 @@ The original project's lore documents were not accessible. This bible records th
 
 **Open:** the character's name, background, gender identity, town, country, date, infection cause, patient-zero identity, infection rules, elapsed time and ultimate objective. The smoke is an editing transition; the chat does not establish a dream, hallucination, immunity or cannabis-based protection.
 
+## Alpha 0.9 · The Saturday dance
+
+Hugo is in his thirties. He came back to his parents’ house for three months. Seven years later his belongings are in his childhood bedroom and theirs are in boxes. He will leave as soon as the yellow wagon passes its inspection.
+
+The Cook grew up with Hugo. They played guitar and drums together. Their bassist and singer moved to the city. On the back of a print from the 2009 Saint-Jean show someone kept the numbers. Forty-three admissions, sixty-eight beers, one complaint. Save the band’s name for the sticker on the amp at the seventh dawn.
+
+The Cook committed them to the Saturday dance without asking. The old message is there on Sunday. The calls on Tuesday night and Saturday only happen if he reaches his kitchen. The baker taught Hugo to ride a bike. Gérard fixed his car for free the first time and is still owed an extension lead.
+
+Wednesday opens the village hall through the town hall. A rehearsal and four lamps can make it to Sunday’s concert. The photographs in the closing credits belong to the week just played. The final voice is a memory. Hugo’s fate after the music stops stays open.
+
+The Friday CB recording has two conflicting witnesses. Nobody confirms the convoy. [Possible later campaigns](ALPHA_0.10.md) remain open.
+
 ## Canon as built — 2026-11-28
 
 The game now states more than the sections below, which are kept as the original brief. These facts are in the shipped text and voice lines; where they conflict with "Open" above, the game governs.
