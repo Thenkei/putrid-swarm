@@ -49,8 +49,12 @@ export function hullSheet(app: App, cls: string): HTMLDetailsElement | null {
   return el('details', { class: cls, data: { hull: 'waiting' } }, [el('summary', { text: s.title }), el('p', { text: hullWords(state) }), pocket]);
 }
 
-/** Where the book lies on the hardware shop's plate: the flat of the counter, left of the till. */
-const BOOK_AT = { x: .172, y: .56 };
+/**
+ * Where the book lies on the hardware shop's plate: the flat of the counter, in front of the till. The plate has no
+ * book painted on it: the open page (the same picture that is held to be read) is laid there, small and turned to
+ * the worktop's plane.
+ */
+const BOOK_AT = { x: .2977, y: .5516 };
 
 /** The sales book on the counter, free to read like the register at the station. Null when the place is not the hardware shop. */
 export function cashBookSpot(app: App, plate: string, open: () => void): HTMLElement | null {
@@ -61,6 +65,16 @@ export function cashBookSpot(app: App, plate: string, open: () => void): HTMLEle
     el('span', { class: 'ring', text: '?' }),
     el('span', { class: 'tag' }, [s.name, el('small', { text: s.free })]),
   ]);
+}
+
+/** The book as it lies on the counter, under the dusk the canvas lays over the room (`veil`, 0 by day). Null as the spot is. */
+export function cashBookLying(app: App, plate: string, veil: number): HTMLElement | null {
+  if (!app.state || !bookReadable(app.state)) return null;
+  const p = platePoint(plate, BOOK_AT.x, BOOK_AT.y);
+  const book = el('span', { class: 'cash-book-lying', style: { left: `${p.x}px`, top: `${p.y}px`, backgroundImage: `url("${registerArt}")` } });
+  book.setAttribute('aria-hidden', 'true');
+  if (veil > 0) book.style.setProperty('--veil', veil.toFixed(3));
+  return book;
 }
 
 /** The open page: three sales in the shopkeeper's hand, and Hugo's own line once he has come back after taking the box. */

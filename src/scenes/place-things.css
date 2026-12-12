@@ -1,0 +1,36 @@
+/*
+ * The things of a place (scenes/place-things.ts). Nothing is laid on the painting to mark them: the old ring and
+ * label stay in the button for its name and its state, unseen; the thing has its outline, drawn under the buttons,
+ * which shows nothing at rest, a little as the pointer comes near (`--heat`) and lights up soberly under it. What it
+ * is, what it holds and what it costs are told on the line at the foot of the place.
+ */
+.place-shapes { position:absolute; left:0; top:0; width:1280px; height:720px; overflow:visible; pointer-events:none; }
+.place-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1.5px; stroke-linejoin:round; filter:drop-shadow(0 0 2px #ffdc9c66); }
+@media (pointer:coarse) { .place-shape { --rest:.3; } }
+/* A lot somebody holds answers in another colour, under the pointer like the rest: the foot already says who is there. */
+.place-shape.is-held { stroke:#ff9d8a; }
+.place-shape.is-on { --lit:1; }
+.place-shape.is-focus { stroke:#f2a531; stroke-opacity:.9; stroke-width:2px; }
+@media (prefers-reduced-motion:no-preference) { .place-shape { transition:stroke-opacity .25s ease-out; } }
+
+.spot.place-point { display:block; min-width:44px; min-height:44px; padding:0; border:0; border-radius:14px; background:none; outline:0; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; }
+.spot.place-point:disabled, .spot.place-point[aria-disabled='true'] { cursor:default; }
+@media (hover:hover) and (pointer:fine) { .spot.place-point-fitted { min-width:0; min-height:0; border-radius:0; clip-path:var(--outline); } }
+/* The ring and the label are the button's words, not its looks. */
+.spot.place-point > .ring, .spot.place-point > .tag { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; animation:none; border:0; padding:0; margin:0; }
+
+/* The line at the foot: the thing under the pointer, its state, what it holds, what pressing it comes to. */
+.loc-title:has(.place-thing:not([hidden])) { flex-wrap:wrap; row-gap:0; }
+.loc-title .place-thing { flex:0 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:0 0 2px; font-size:18px; line-height:1.25; color:var(--cream); }
+.loc-title .place-thing[hidden] { display:none; }
+.loc-title .place-thing b { font-family:var(--hud-font); font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
+.loc-title .place-thing .cost { display:inline-flex; gap:2px; }
+.loc-title .place-thing-state { color:#ffd58c; }
+.loc-title .place-thing-comes { color:var(--cream-dim); }
+/* What is read or opened lies on or in front of what is searched (a book on a counter, a rack behind a cell's door): it is pressed first. */
+.spot.seal-spot.place-point { z-index:1; }
+/* The place's name takes the focus the scene places itself (so that no thing is lit by it): it shows no ring for it. */
+.topbar .label-strong:focus { outline:0; }
+
+/* What the day left lying in a place (scenes/epic-finds.ts) answers in its shape as well: no dashed ring about it. */
+.epic-find.place-point, .epic-find.place-point:is(:hover, :focus-visible) { min-width:44px; min-height:44px; border-radius:0; background:none; outline:0; }

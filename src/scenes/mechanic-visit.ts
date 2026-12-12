@@ -196,6 +196,9 @@ export class MechanicVisit {
     if (answer === undefined || !this.asking.includes(asking)) return;
     asking.given += 1;
     this.heard += 1;
+    // A shorter answer than the note it replaces must not let the picture grow above it: the foot keeps its height.
+    const story = this.note.parentElement;
+    if (story && matchMedia('(orientation:landscape)').matches) story.style.minHeight = `${story.offsetHeight}px`;
     this.note.textContent = answer;
     this.note.hidden = false;
     asking.question.heard();

@@ -33,6 +33,7 @@ import { goHomeStretch } from './flow';
 import { WashersBoard, type Landing, type Side } from './washers';
 import { CamperPocket } from './camper-pocket';
 import guardedCamperUrl from '../assets/camper-guarded.webp';
+import './met.css';
 
 export interface PanelHost {
   /** The game state changed: whatever shows the clock or the boot is out of date. */
@@ -273,7 +274,7 @@ export class EncounterPanel {
       // The deal can be taken immediately. His hands finish their gesture on the receipt.
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
-    const card = el('div', { class: `card dialogue encounter ${layout}`, data: { motion: opening ? 'enter' : reaction } },
+    const card = el('div', { class: `card dialogue encounter met ${layout}`, data: { motion: opening ? 'enter' : reaction } },
       [layout === 'side' ? illustration : null, el('div', { class: 'body' }, body)]);
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
@@ -290,7 +291,8 @@ export class EncounterPanel {
       }
     });
     if (this.pocket && !card.contains(this.pocket.figure)) this.pocket.pause();
-    const modal = el('div', { class: 'modal' }, [card]);
+    // Lived as the scenes of the house are (scenes/met.css): the place stays the screen, they stand in it, the story is at its foot.
+    const modal = el('div', { class: 'modal met' }, [card]);
     if (opening) {
       this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       this.backgroundWasInert = this.background.inert;

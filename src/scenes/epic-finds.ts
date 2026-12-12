@@ -16,6 +16,16 @@ import { needsBothPapers, papers, story, seenFind, type Find } from './find-note
 import trailUrl from '../assets/shed-muddy-trail.webp';
 import snackUrl from '../assets/find-snack.webp';
 const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
+/**
+ * The outline of each find as it lies in its place, in stage pixels: the papers and the prints are laid there by the
+ * game, so their shape is known here. A find answers in it under the pointer, as the things of the place do.
+ */
+export const FIND_OUTLINES: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  menu: [[309, 351], [334, 347], [338, 364], [312, 370]],
+  vhs: [[382, 253.5], [401, 249], [400.5, 245], [428, 239.5], [433, 258], [405.5, 263.5], [404, 264.5], [388, 268]],
+  trail: [[544, 539], [557.5, 529], [620, 485.5], [642.5, 478], [657.5, 489], [642.5, 505.5], [580, 553], [555, 554]],
+  photo: [[352, 325], [372, 322], [373, 320], [400, 314.5], [401.5, 330], [376.5, 338], [375, 340.5], [356.5, 343.5]],
+};
 const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
 const PAPER_W = 29;
 const PAPER_H = 34;
@@ -181,6 +191,7 @@ export function epicFind(app: App, inspectOnly: boolean, renderRoom: (ctx: Canva
   let activeDialog: HTMLDialogElement | null = null;
   let advance: ((dt: number) => void) | undefined;
   const spot = el('button', { class: 'epic-find', style: { left: x + 'px', top: y + 'px' }, onClick: () => inspect(kind) });
+  spot.dataset.find = kind;
   spot.setAttribute('aria-label', words.title);
   spot.setAttribute('aria-haspopup', 'dialog');
   function inspect(kind: Find) {

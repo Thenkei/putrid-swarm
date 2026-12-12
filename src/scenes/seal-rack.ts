@@ -155,11 +155,14 @@ export function policeProps(app: App, open: { register: () => void; rack: () => 
   }
   const spot = (at: { x: number; y: number }, name: string, note: string, onClick: (() => void) | null, kind: string) => {
     const p = platePoint(plate, at.x, at.y);
-    return el('button', { class: `spot seal-spot ${onClick ? '' : 'blocked'}`, data: { seal: kind }, style: { left: `${p.x}px`, top: `${p.y}px` },
-      title: note, disabled: !onClick, ...(onClick && { onClick }) }, [
+    // Under lock it can still be looked at: it says where it is, and nothing opens.
+    const button = el('button', { class: `spot seal-spot ${onClick ? '' : 'blocked'}`, data: { seal: kind }, style: { left: `${p.x}px`, top: `${p.y}px` },
+      title: note, ...(onClick && { onClick }) }, [
       el('span', { class: 'ring', text: '?' }),
       el('span', { class: 'tag' }, [name, el('small', { text: note })]),
     ]);
+    if (!onClick) button.setAttribute('aria-disabled', 'true');
+    return button;
   };
   props.push(spot(REGISTER_AT, L('Main courante', 'Day register'), L('Lecture libre', 'Free to read'), open.register, 'register'));
   const rackName = L('Râtelier des saisies', 'Rack of seized goods');

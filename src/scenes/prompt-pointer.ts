@@ -1,5 +1,6 @@
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import './prompt-told.css';
 
 /** Capture held gestures on the layer because advancing the scene replaces its prompt buttons. */
 export function promptLayer(stopHolding: () => void): HTMLElement {
@@ -46,5 +47,39 @@ export function replacePrompts(layer: HTMLElement, nodes: HTMLElement[], fallbac
   const active = document.activeElement;
   const id = active instanceof HTMLElement && layer.contains(active) ? active.dataset['promptFocus'] : undefined;
   layer.replaceChildren(...nodes);
+  tell(nodes, fallback);
   if (id) (layer.querySelector<HTMLElement>(`[data-prompt-focus="${CSS.escape(id)}"]`) ?? fallback).focus({ preventScroll: true });
+}
+
+/**
+ * What the prompts ask for is told at the foot of the film, in the dark under the picture, as the gestures of the
+ * house are told at the foot of their scene: on the picture a prompt is only its key, where the thing is, and an
+ * answer to give has nothing there at all. Each line of the foot can be pressed like the key it names.
+ */
+function tell(nodes: readonly HTMLElement[], root: HTMLElement): void {
+  let told = root.querySelector<HTMLElement>(':scope > .qte-told');
+  if (!told) {
+    told = el('div', { class: 'qte-told' });
+    // The prompts keep their own names for whoever does not see them: the foot is what they look like.
+    told.setAttribute('aria-hidden', 'true');
+    root.append(told);
+  }
+  told.replaceChildren(...nodes.flatMap(node => {
+    const what = node.querySelector<HTMLElement>('.what');
+    if (!what) return [];
+    const words = [...what.childNodes].filter(child => child.nodeType === Node.TEXT_NODE).map(child => child.textContent ?? '').join('').trim();
+    const how = what.querySelector('small')?.textContent ?? '';
+    const keys = [...node.querySelectorAll('kbd')].map(key => el('kbd', { text: key.textContent ?? '' }));
+    const line = el('span', { class: `qte-tell${node.classList.contains('ask') ? ' ask' : ''}` }, [...keys, el('b', { text: words }), how ? el('small', { text: how }) : null]);
+    if (node instanceof HTMLButtonElement) {
+      line.classList.add('pressable');
+      line.addEventListener('pointerdown', event => {
+        event.preventDefault();
+        node.dispatchEvent(new PointerEvent('pointerdown', { pointerId: event.pointerId, isPrimary: event.isPrimary, button: event.button, bubbles: true, cancelable: true }));
+      });
+      node.addEventListener('focus', () => line.classList.add('is-focus'));
+      node.addEventListener('blur', () => line.classList.remove('is-focus'));
+    }
+    return [line];
+  }));
 }

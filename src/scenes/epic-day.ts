@@ -19,15 +19,20 @@ import { el } from '../engine/dom';
 import { fmt, line, S } from '../engine/i18n';
 import { mopedParkingSpot } from '../render/parked-moped';
 
-/** The steering lock's tag on the moped, at the garage while Gérard is out: what loading it costs, and the gesture. */
+/**
+ * The moped with its steering lock open, at the garage while Gérard is out: what loading it costs and the gesture,
+ * told at the foot of the place as its things are. Nothing is tied to the moped on the painting.
+ */
 export function epicObject(app: App, refresh: () => void): HTMLElement | null {
   const state = app.state;
   // The moped only goes into the boot while Gérard is out: the rule is the core's.
   if (!state || state.where !== 'garage' || !canLoadMoped(state)) return null;
   void audio.prepareSample('vo_moped_load');
   void audio.prepareSample('crate_1');
-  const summary = el('summary', { text: line('Antivol ouvert', 'Steering unlocked') });
-  const note = el('p', { text: line('Avec la mob, tu ramènes un objet par paire de même type. Les objets seuls restent ici.', 'With the moped aboard, you keep one item per matching pair. Single items stay here.') });
+  const note = el('p', {}, [
+    el('b', { text: line('Antivol ouvert.', 'Steering unlocked.') }), ' ',
+    line('Avec la mob, tu ramènes un objet par paire de même type. Les objets seuls restent ici.', 'With the moped aboard, you keep one item per matching pair. Single items stay here.'),
+  ]);
   const load = el('button', { class: 'garage-load-button', text: line('Charger dans le break', 'Load into the wagon'), onClick: () => {
     app.state = loadMoped(app.state!);
     app.save();
@@ -41,9 +46,7 @@ export function epicObject(app: App, refresh: () => void): HTMLElement | null {
       say('vo_moped_load', { interrupt: true, subtitle: !dialog.open });
     });
   } });
-  return el('details', { class: 'garage-load' }, [
-    summary, el('div', { class: 'garage-load-body' }, [note, load]),
-  ]);
+  return el('div', { class: 'garage-load' }, [note, load]);
 }
 
 /** What the refuge holds by day: the rooms of the house, and what lies in the yard or waits indoors. */

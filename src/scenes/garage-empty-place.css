@@ -12,3 +12,7 @@
   filter: blur(1.1px); clip-path: inset(-12px 0 -12px -12px);
 }
 .garage-oil-stain:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+
+/* The stain answers in its own shape. */
+.garage-oil-stain { border-radius: 50%; }
+.garage-oil-stain:is(:hover, :focus-visible) { outline: 1.5px solid rgba(255, 240, 204, .55); outline-offset: 1px; }

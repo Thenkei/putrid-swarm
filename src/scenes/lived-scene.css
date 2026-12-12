@@ -18,7 +18,7 @@
 .lived .lived-top h2:focus { outline:none; }
 .lived .lived-top .notebook-open { min-height:44px; padding:4px 12px 2px; font-size:16px; }
 .lived-leave { display:inline-flex; align-items:center; gap:8px; min-height:44px; padding:4px 12px 2px 6px; border:0; background:none; color:#f3e8ca; font:inherit; font-size:17px; letter-spacing:.05em; text-transform:uppercase; cursor:pointer; }
-.lived-leave::before { content:'←'; font-size:20px; line-height:1; translate:0 -1px; }
+.lived-leave::before { content:'←'; content:'←' / ''; font-size:20px; line-height:1; translate:0 -1px; }
 .lived-leave:hover, .lived-leave:focus-visible { color:#ffd98a; outline:none; text-decoration:underline; text-underline-offset:4px; }
 .lived .lived-top { justify-content:flex-start; }
 .lived .lived-top h2 { margin-right:auto; }
@@ -26,7 +26,7 @@
 /* In front of a thing, the way back to the whole picture stands after the scene's name. */
 .lived .lived-top .room-wide { display:inline-flex; align-items:center; gap:7px; min-height:44px; margin-right:auto; padding:3px 14px 1px 12px; border:1px solid #bc995999; border-radius:22px; background:#1c1813; box-shadow:none; color:#f3e8ca; font:inherit; font-size:15px; letter-spacing:.06em; text-transform:uppercase; }
 .lived .lived-top .room-wide[hidden] { display:none; }
-.lived .lived-top .room-wide::before { content:'⤢'; font-size:15px; line-height:1; }
+.lived .lived-top .room-wide::before { content:'⤢'; content:'⤢' / ''; font-size:15px; line-height:1; }
 .lived .lived-top .room-wide:hover, .lived .lived-top .room-wide:focus-visible { filter:none; color:#ffd98a; border-color:#ffd98a; outline:none; }
 .lived .lived-top h2:has(+ .room-wide:not([hidden])) { margin-right:0; }
 
