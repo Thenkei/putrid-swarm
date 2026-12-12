@@ -589,8 +589,14 @@ export class DayScene implements Scene {
     const boss = bossOfNight(state.day);
     // Whoever watched the herd go by can tell its hooves among the evening's tracks: none yet, or the doors the jumpers come to.
     const hooves = hoovesTonight(state);
+    // Everyone gets the warning before spending daylight, even if they never visit the post office.
+    const carrier = state.day === 2 ? assetUrl('por_mail_alive') : undefined;
     const tonight = el('div', { class: 'panel tonight' }, [
       el('b', { text: `${s.day.tonight} · ${fmt(s.night.night, { n: state.day })}` }),
+      state.day === 2 ? el('div', { class: 'crowd-warning' }, [
+        carrier ? el('i', { style: { backgroundImage: `url("${carrier}")` } }) : null,
+        el('strong', { text: s.neighbor.mail.name }), ' ', s.day.crowdWarning,
+      ]) : null,
       el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.map((sector) => s.sector[sector]).join(', ') }) }),
       hooves ? el('div', { class: 'tonight-hooves', text: hooves.length ? fmt(s.day.tonightHooves, { sectors: hooves.map((sector) => s.sector[sector]).join(', ') }) : s.day.tonightNoHooves }) : null,
       el('div', { class: 'muted', text: boss ? fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) : s.day.tonightUnknown }),

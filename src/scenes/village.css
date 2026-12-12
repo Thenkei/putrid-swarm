@@ -1,0 +1,48 @@
+.day-actions .tonight:has(.crowd-warning) { padding:4px 9px; line-height:1.1; }
+.tonight .crowd-warning {
+  display:flow-root; margin:2px 0; padding:3px 0;
+  border-block:1px solid #aa855657; color:#ffe9bb; line-height:1.1;
+}
+.crowd-warning strong { color:#f8bf60; font-weight:400; }
+.crowd-warning i {
+  float:left; width:45px; height:48px; margin-right:7px;
+  background:center top / 115% auto no-repeat; border-radius:50%;
+}
+/* Use the space beside the notebook above the yard on upright phones. */
+@media (max-width:880px) and (orientation:portrait) and (min-height:500px) {
+  .tonight .crowd-warning {
+    position:absolute; right:calc(82px / var(--stage-scale)); bottom:calc(708px + 6px / var(--stage-scale));
+    width:min(440px,calc(100vw - 106px)); transform-origin:bottom right; transform:scale(calc(1 / var(--stage-scale)));
+    background:#231c14; border:1px solid #685237; border-radius:6px; padding:8px;
+    font:18px/1.18 var(--hud-font);
+  }
+}
+.travel-map .map-card { max-height:652px; grid-template-rows:minmax(0,1fr); grid-auto-rows:max-content; }
+.travel-map .map-details { overflow:auto; overscroll-behavior:contain; scrollbar-color:#866645 #241e19; }
+.map-card .village-line { font:italic 17px/1.35 Georgia,serif; color:#f0d7a4; }
+.map-notes { padding:14px 14px 7px; color:#382a1b; border-radius:2px 6px 3px 4px;
+  background:linear-gradient(110deg,#c7a972,#f5e5bb 15%,#e0c58f 98%); box-shadow:1px 3px 5px #09070380; }
+.map-notes b { font:400 25px/1.1 'La Belle Aurore',cursive; color:#703522; }
+.map-notes button, .map-notes-back { display:block; text-align:left; background:none; cursor:pointer; padding:8px 0;
+  font:16px/1.25 Georgia,serif; border:none; color:inherit; width:100%; }
+.map-notes button { border-top:1px solid #6d473751; min-height:44px; }
+.map-notes strong { display:block; font:400 18px/1.15 var(--hud-font); letter-spacing:.04em; color:#354564; }
+.map-notes-back { color:#ebcc94; font:20px/1.2 var(--hud-font); padding:3px 0; }
+.map-notes button:is(:hover,:focus-visible) strong, .map-notes-back:is(:hover,:focus-visible) { text-decoration:underline; }
+.map-notes button:focus-visible { outline:2px dashed #7b3924; outline-offset:1px; }
+#ui .notebook-leaf .outing-notes p { font-size:clamp(21px,2.4vw,25px); }
+.outing-notes strong { color:#774531; font-weight:400; }
+.outing-notes { border-bottom:1px solid #987d5588; margin-bottom:16px; }
+@media (pointer:coarse) and (orientation:portrait) {
+  .travel-map .map-card { max-height:calc((100dvh - 720px * var(--stage-scale,1)) / 2 - 9px + var(--map-offset)); }
+  .map-notes { padding:8px; }
+  .map-notes button { font-size:15px; }
+}
+.spot.flower-spot.place-point { z-index:2; }
+.flower-scene[open] { position:fixed; margin:auto; padding:0; border:none; width:min(100vw,177.778dvh); height:min(56.25vw,100dvh); max-width:none; max-height:none; background:none; pointer-events:auto; }
+.flower-scene::backdrop { background:#180e051f; }
+@media (max-width:680px) and (orientation:portrait) {
+  .flower-scene[open] { height:100dvh; }
+  #stage .flower-scene[open] .modal.met { translate:none; }
+  .flower-scene .modal.met .card.met { transform:none; }
+}

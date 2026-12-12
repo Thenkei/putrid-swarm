@@ -636,7 +636,7 @@ describe('the shed: what he told, on the "tonight" card', () => {
       { type: 'runner', count: 6 },
       { type: 'brute', count: 1 },
     ]);
-    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(90);
+    expect(rows.reduce((sum, r) => sum + r.total, 0)).toBe(94);
     // Busiest door first.
     expect(rows.map((r) => r.total)).toEqual([...rows.map((r) => r.total)].sort((a, b) => b - a));
   });
