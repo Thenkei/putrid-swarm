@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { DEVICES } from '../src/core/data/devices';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { MOON_NIGHT } from '../src/core/epics';
-import { daylightAt, moonPhase, yardSun } from '../src/render/sky';
+import { daylightAt, moonPhase, roofOutline, yardSun } from '../src/render/sky';
 import { newGame } from '../src/core/game';
 import { SECTOR_IDS } from '../src/core/types';
 import { THRESHOLDS, VISIBLE_DOORS } from '../src/house-layout';
@@ -35,6 +35,26 @@ it('moves the roof shadow across the yard between dawn and blue hour', () => {
     expect(Math.hypot(sun.shadowX, sun.shadowY)).toBeGreaterThan(Math.hypot(noon.shadowX, noon.shadowY));
   }
   expect(daylightAt(1).twilight).toBe(1);
+});
+
+it('keeps the midday shadow at the masonry and its outline convex as the sun crosses the roof', () => {
+  for (const rot of [0, 1] as const) {
+    for (let step = 0; step <= 48; step++) {
+      const sun = yardSun(rot, step / 48);
+      const outline = roofOutline(sun.x * 246, sun.y * 246);
+      expect(outline.length).toBeGreaterThanOrEqual(4);
+      if (step === 24) {
+        // The painted foundation ends 32–40px below centre. The old grid corner reached 59px.
+        expect(Math.max(...outline.map(([, y]) => y))).toBeLessThan(45);
+      }
+      for (let i = 0; i < outline.length; i++) {
+        const [ax, ay] = outline[i]!, [bx, by] = outline[(i + 1) % outline.length]!;
+        for (const [x, y] of [...outline, [-132, 0], [132, 0], [0, -32], [0, 32]] as const) {
+          expect((bx - ax) * (y - ay) - (by - ay) * (x - ax)).toBeGreaterThanOrEqual(-1e-8);
+        }
+      }
+    }
+  }
 });
 
 it('casts yard objects along the roof shadow on either side of the house', () => {

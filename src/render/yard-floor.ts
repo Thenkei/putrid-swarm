@@ -2,6 +2,7 @@
 // lot coordinates so the paving, plants and fallen leaves stay put when a camera changes sides.
 import { GRID_H, GRID_W, PROPS, type Prop } from '../core/map';
 import { sprite } from '../engine/assets';
+import { foundationSoil } from './house-footing';
 import { fbm, seeded } from './noise';
 import { groundMatrix, project, type View } from './projection';
 import { spriteRect } from './registration';
@@ -12,6 +13,7 @@ import { vegetationView } from './vegetation';
 /** The stones are painted from directly overhead, so they turn with the lot. */
 function paving(ctx: CanvasRenderingContext2D, view: View): void {
   const rand = seeded(986);
+  const grit = seeded(114);
   ctx.save();
   ctx.transform(...groundMatrix(view));
   const flag = (gx: number, gy: number, w: number, h: number): void => {
@@ -23,7 +25,22 @@ function paving(ctx: CanvasRenderingContext2D, view: View): void {
     ctx.save();
     ctx.translate(gx + w / 2, gy + h / 2);
     ctx.rotate(angle + (flip ? Math.PI : 0));
+    groundPatch(ctx, '74,47,24', 0, 0, w * .82, h * 1.18, .42);
+    ctx.shadowColor = '#321e1180';
+    ctx.shadowOffsetY = 1.1;
+    ctx.shadowBlur = 1.5;
     ctx.drawImage(art.img, -w / 2, -h / 2, w, h);
+    ctx.shadowColor = 'transparent';
+    // Soil breaks up the edges, with a few pale chips just outside each slab.
+    for (let i = 0; i < 38; i++) {
+      const along = grit() - .5;
+      const across = (grit() < .5 ? -1 : 1) * (.44 + .45 * grit());
+      const x = w * (i < 25 ? along : across);
+      const y = h * (i < 25 ? across : along);
+      ctx.fillStyle = i % 4 ? '#4028117a' : '#f5cb8573';
+      const size = .025 + .066 * grit();
+      ctx.fillRect(x, y, size, size * .72);
+    }
     ctx.restore();
   };
   for (let row = 0; row < 9; row++) {
@@ -211,19 +228,8 @@ export function dressYardFloor(ctx: CanvasRenderingContext2D, view: View, field:
       }
     }
   }
+  foundationSoil(ctx, view);
   paving(ctx, view);
-  // A damp strip under the downspout, with small clumps of growth against
-  // the foundations. Leave the approaches to the four doorways open.
-  ctx.save();
-  ctx.transform(...groundMatrix(view));
-  groundPatch(ctx, '47,34,25', 12.36, 11.91, .62, .52, .68);
-  groundPatch(ctx, '42,34,23', 10.1, 9.16, .69, .34, .57);
-  ctx.restore();
-  for (const [x, y, width] of [[9.52, 13.42, 17], [12.49, 12.14, 14], [12.62, 9.1, 18],
-    [9.44, 9.08, 21], [11.77, 8.86, 15], [8.78, 11.81, 19]] as const) {
-    scatter(ctx, view, x, y, 'dock', width, x < 11);
-    scatter(ctx, view, x + .24, y + .09, 'stones', width * .76, y < 11);
-  }
 
   // Plants grow in islands; litter and bracken mass at the wood's edge, slate at the shoulders
   // of the track. Keep the centres of the approaches clear for the silhouettes of infected.

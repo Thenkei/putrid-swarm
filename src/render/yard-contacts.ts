@@ -1,7 +1,10 @@
-import { HOUSE_CENTER, PROPS, type PropKind } from '../core/map';
-import { groundMatrix, project, type View } from './projection';
-import { gardenBase, houseOffset, type Foot } from './registration';
-import { contactShadow, shadowOutline } from './shadows';
+import { PROPS, type PropKind } from '../core/map';
+import type { DeviceTypeId } from '../core/types';
+import { deviceArt, devicePose } from './defenses';
+import type { DeviceVisual } from './world';
+import { groundMatrix, type Point, type View } from './projection';
+import { gardenBase, type Foot } from './registration';
+import { castSilhouette, contactShadow, shadowOutline } from './shadows';
 import type { yardSun } from './sky';
 
 type Brush = CanvasRenderingContext2D;
@@ -41,27 +44,6 @@ export function yardContacts(c: Brush, view: View) {
     }
   }
   c.restore();
-
-  // The actual masonry and projecting steps extend past the square collision footprint.
-  const centre = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
-  const corners: readonly [number, number][] = view.rot
-    ? [[54, 630], [96, 667], [160, 663], [160, 683], [249, 706], [278, 695], [414, 735], [721, 626]]
-    : [[34, 660], [146, 686], [144, 719], [262, 745], [298, 729], [408, 739], [434, 729], [509, 737], [732, 656]];
-  c.save();
-  c.translate(centre.x, centre.y);
-  c.scale(view.zoom, view.zoom);
-  c.beginPath();
-  for (const [x, y] of corners) {
-    const { dx, lift } = houseOffset(view.rot, x, y);
-    c.lineTo(dx, 1 - lift);
-  }
-  c.lineJoin = 'round';
-  c.strokeStyle = '#26140d94';
-  c.lineWidth = 3;
-  c.shadowColor = '#190c06';
-  c.shadowBlur = 10;
-  c.stroke();
-  c.restore();
 }
 
 /** The wheel contacts follow the same axles as the gravel tracks, even during the turn. */
@@ -88,12 +70,44 @@ export function yardCast(c: Brush, kind: PropKind, key: string, x: number, y: nu
   if (!opacity || !sun.strength) return;
   const shape = shadowOutline(key);
   if (!shape) return;
-  const width = h * shape.width / shape.height;
-  const distance = Math.hypot(sun.x, 2 * sun.y);
-  if (!distance) return;
-  c.save();
-  c.globalAlpha *= opacity * sun.strength;
-  c.transform(-2 * sun.y / distance, .5 * sun.x / distance, -sun.x, -sun.y, x, y);
-  c.drawImage(shape, -foot[0] * width, -foot[1] * h, width, h);
-  c.restore();
+  castSilhouette(c, shape, x, y, h, false, opacity * sun.strength, sun, foot);
+}
+
+const dayOpacity: Record<DeviceTypeId, number> = {
+  fence: .37, spikes: 0, barrier: .39, log: .4, net: .44, floodlight: .48, horn: .38,
+};
+
+// The two trestles stand on different rows of the painted log frame.
+const logFit = { shearY: 0, scaleY: 1, support: { slope: .42, interceptPerHeight: .015, ends: [-.31, .31] } } as const;
+
+export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y }: Point, sun: Sun) {
+  const { type, facing } = device;
+  if (!dayOpacity[type]) return;
+  const { zoom, rot } = view;
+  const alpha = dayOpacity[type] * sun.strength;
+  const deep = type === 'fence' && facing === 3;
+  const art = deviceArt(type, deep ? 2 : facing, devicePose(device), rot);
+  const h = art.h * zoom;
+  const foot = (dx: number, dy: number) => contactShadow(c, x + dx, y + dy, 10 * zoom, 5 * zoom, .62);
+  if (type === 'fence' && (facing === 2 || deep)) {
+    // Seen end-on the posts overlap. Project the broad face along the installed axis instead.
+    for (const side of [-1, 1]) foot(deep ? 0 : side * 22 * zoom, deep ? side * 13 * zoom : 0);
+    const face = shadowOutline(art.key);
+    if (!face || !alpha) return;
+    c.save();
+    c.globalAlpha *= alpha;
+    c.transform(deep ? 0 : 1, deep ? .5 : 0, -sun.x, -sun.y, x, y);
+    c.drawImage(face, -26 * zoom, -art.foot[1] * h, 52 * zoom, h);
+    c.restore();
+    return;
+  }
+  const fit = type === 'log' ? logFit : art.fit;
+  if (fit?.support) {
+    const { slope, interceptPerHeight, ends } = fit.support;
+    for (const u of ends) foot((art.flip ? -u : u) * h, (slope * u + interceptPerHeight) * h);
+  } else {
+    foot(0, 0);
+  }
+  const shape = shadowOutline(art.key);
+  if (shape && alpha) castSilhouette(c, shape, x, y, h, art.flip, alpha, sun, art.foot, fit);
 }

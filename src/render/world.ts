@@ -41,7 +41,7 @@ import { yardPackTrail } from './pack-tracks';
 import { drawHouseDebris, drawHouseRepair, type HouseBreak } from './house-debris';
 import { DISMANTLE_SECONDS, drawWorkChips, showRepairGain, workDone, WORK_CONTACT, type DeviceWork, type DoorWork, type RepairWork } from './yard-work';
 import { drawRoofShadow, yardSun } from './sky';
-import { wagonContact, yardCast, yardContacts } from './yard-contacts';
+import { deviceSunCast, wagonContact, yardCast, yardContacts } from './yard-contacts';
 import { calmMotion, drawCloudShadows, drawLampHalo, drawMist, floodlightOutput, type Light } from './lighting';
 import { hash2, smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
@@ -351,8 +351,8 @@ export function indoorShotLights(rot: Rot, sector: SectorId, age: number, reduce
 }
 
 /** Devices tall enough to throw a shadow of their own. */
-const DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
-  fence: 0.11, spikes: 0.10, barrier: 0.14, log: 0.20, net: 0.18, floodlight: 0.24, horn: 0.16,
+const NIGHT_DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
+  fence: 0.11, spikes: 0, barrier: 0.14, log: 0.20, net: 0.18, floodlight: 0.24, horn: 0.16,
 };
 
 /** Things with leaves, which the wind moves. */
@@ -888,9 +888,13 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     }, cutaway);
     const clearance = smoothstep(0, 40, device.placementLift ?? 0);
     contacts.push({ gx: device.x + 0.5, gy: device.y + 0.5, rx: 0.56, ry: 0.56, alpha: (device.type === 'fence' || broken ? .3 : .42) * (1 - .5 * clearance) });
+    if (sun) {
+      if (!broken) casts.push(() => deviceSunCast(ctx, view, device, p, sun));
+      continue;
+    }
     const wear = broken ? frame.defenseMotion?.at(device.id) : undefined;
     const remaining = wear && !calmMotion() ? Math.max(0, 1 - (frame.time - wear.brokeAt) / 0.52) : 0;
-    const cast = DEVICE_CAST[device.type] * (broken ? remaining : 1);
+    const cast = NIGHT_DEVICE_CAST[device.type] * (broken ? remaining : 1);
     if (cast > 0) {
       const art = deviceArt(device.type, device.facing, wear?.beforeBreak ?? devicePose(device), view.rot);
       const def = DEVICES[device.type];
