@@ -1,0 +1,88 @@
+.travel-summary .center-col {
+  touch-action: none;
+}
+.travel-summary.on-road .center-col {
+  justify-content: flex-end;
+  padding: 18px 150px 21px;
+  gap: 4px;
+  background: linear-gradient(transparent 65%, #140d07d9);
+}
+.travel-summary.on-road .center-col h1 {
+  font-size: 32px;
+}
+.travel-summary.on-road .center-col p {
+  font-size: 19px;
+  line-height: 1.13;
+}
+.road-camera {
+  position: absolute;
+  left: 18px;
+  top: 14px;
+  min-height: 44px;
+}
+.road-camera[hidden],
+.road-hint[hidden] {
+  display: none;
+}
+.road-hint {
+  position: absolute;
+  left: 18px;
+  top: 65px;
+  color: #ffe7c0;
+  text-shadow:
+    0 2px 3px #100905,
+    0 1px 5px #100905;
+  font-size: 18px;
+}
+@media (pointer: coarse) {
+  .road-camera {
+    font-size: max(18px, calc(14px / var(--stage-scale, 1)));
+    min-height: max(44px, calc(42px / var(--stage-scale, 1)));
+  }
+  .road-hint {
+    top: max(65px, calc(52px / var(--stage-scale, 1)));
+    font-size: max(18px, calc(12px / var(--stage-scale, 1)));
+  }
+}
+
+/* Use the portrait letterbox for the controls and itinerary. The full road stays draggable. */
+@media (pointer: coarse) and (max-aspect-ratio: 3/4) {
+  #stage:has(.travel-summary) {
+    overflow: visible;
+  }
+  .travel-summary .center-col.hit {
+    bottom: auto;
+    justify-content: flex-start;
+    padding: calc(720px + 12px / var(--stage-scale, 1)) 28px 0;
+    background: none;
+  }
+  .travel-summary .center-col.hit h1 {
+    font-size: calc(18px / var(--stage-scale, 1));
+  }
+  .travel-summary .center-col.hit p {
+    max-width: 100%;
+    font-size: calc(14px / var(--stage-scale, 1));
+  }
+  .travel-summary .center-col .res {
+    font-size: 1em;
+  }
+  .travel-summary .center-col .res img {
+    width: 1.3em;
+    height: 1.1em;
+  }
+  #stage:has(.travel-summary) .travel-skip,
+  .road-camera {
+    top: auto;
+    bottom: calc(100% + 10px / var(--stage-scale, 1));
+  }
+  .road-hint {
+    top: 16px;
+  }
+}
+
+/* Leave the boot clear while the camera settles behind the wagon. */
+#stage:has(.travel-summary) #subtitle {
+  bottom: auto;
+  top: 14px;
+  max-width: 62%;
+}

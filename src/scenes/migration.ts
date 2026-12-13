@@ -9,6 +9,7 @@ import { el } from '../engine/dom';
 import { durationLabel, line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
 import type { PlaceThings } from './place-things';
+import { drawBottle, spareOutline } from '../render/spare-bottle';
 import './migration.css';
 
 export function migrationClue(day: number): string | null {
@@ -78,37 +79,9 @@ export function grillVisit(app: App): void {
 }
 
 const onFloor = (s: GameState) => s.where === 'grocery' && !epicFlag(s, 'spare');
-const x = 550, y = 376;
 
 export function drawSpare(ctx: CanvasRenderingContext2D, state: GameState): void {
-  if (!onFloor(state)) return;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = '#34180880';
-  ctx.beginPath();
-  ctx.ellipse(-10, 36, 34, 10, -.23, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#41251c';
-  ctx.lineWidth = 3;
-  const enamel = ctx.createLinearGradient(-24, 0, 24, 0);
-  ['#352e24', '#466761', '#759689', '#b6bf98', '#486759'].forEach((color, i) => enamel.addColorStop(i / 4, color));
-  ctx.fillStyle = enamel;
-  ctx.beginPath();
-  ctx.roundRect(-22, -29, 44, 66, [18, 18, 9, 9]);
-  ctx.fill();
-  ctx.stroke();
-  ctx.strokeRect(-11, -38, 22, 10);
-  ctx.fillStyle = '#bd8140';
-  ctx.fillRect(-6, -34, 12, 6);
-  ctx.fillStyle = '#432a20';
-  ctx.fillRect(-22, 21, 44, 3);
-  ctx.rotate(-.16);
-  ctx.fillStyle = '#e6c183';
-  ctx.fillRect(-13, -9, 30, 18);
-  ctx.fillStyle = '#592c16';
-  ctx.font = 'bold 12px Georgia';
-  ctx.fillText(L('BAL', 'BALL'), -11, 5, 25);
-  ctx.restore();
+  if (onFloor(state)) drawBottle(ctx, L('BAL', 'BALL'));
 }
 
 export function spareSpot(app: App, things: PlaceThings, refresh: () => void): HTMLButtonElement | null {
@@ -146,6 +119,6 @@ export function spareSpot(app: App, things: PlaceThings, refresh: () => void): H
   const button = el('button', { class: 'spot', data: { spare: 'bal' }, onClick: examine },
     [el('span', { class: 'tag' }, [name, el('small', { text: label })])]);
   button.setAttribute('aria-label', name + ' · ' + label);
-  things.dress(button, 'spare', false, [[x - 26, y - 28], [x, y - 46], [x + 26, y - 28], [x + 26, y + 40], [x - 26, y + 40]]);
+  things.dress(button, 'spare', false, spareOutline);
   return button;
 }

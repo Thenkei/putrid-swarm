@@ -1,3 +1,6 @@
+import { HOUSE_CENTER } from '../core/map';
+import { yardFringe, nearLeaves } from '../render/yard-depth';
+import { moonPhase, paintMoon } from '../render/sky';
 import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
@@ -67,7 +70,7 @@ import { calmMotion, drawNoSignal, drawRetune, floodlightOutput, SIGNAL_BREAKUP_
 import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
-import { applyCctv, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
+import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
 import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
 import { drawControlRoom, oneArmed } from './common';
 import { goFinale, goMorning, goNight, goTitle } from './flow';
@@ -117,14 +120,24 @@ type CoachStep = Coach['kind'];
 
 const TRIGGER_SOUND: Readonly<Record<string, Sfx>> = { spikes: 'spikes', log: 'log', net: 'net', barrier: 'barrier', horn: 'horn', floodlight: 'floodlight' };
 
+export interface DuskView {
+  readonly yard: WorldFrame;
+  readonly rot: Rot;
+}
+
 export class NightfallScene implements Scene {
   private time = 0;
 
-  constructor(private readonly app: App) {}
+  constructor(private readonly app: App, private readonly dusk?: DuskView) {}
+
+  private view(): View {
+    return { x: 0, y: 0, w: STAGE_W, h: STAGE_H, cx: HOUSE_CENTER.x, cy: HOUSE_CENTER.y, zoom: 1.24, rot: this.dusk?.rot ?? 0 };
+  }
 
   enter(): void {
     audio.setAmbience('night');
     audio.setMusic('night');
+    if (this.dusk && !calmMotion()) prepareWorld(this.view());
     // The line is the screen's own text: no subtitle.
     const line = pickLine('nightfall', oneArmed(this.app.state));
     say(line, { subtitle: false });
@@ -144,7 +157,29 @@ export class NightfallScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    if (this.app.state) drawControlRoom(ctx, this.app.state, calmMotion() ? 1.02 : Math.min(1.09, 1.02 + this.time * .004), this.time);
+    const state = this.app.state;
+    if (!state) return;
+    // The night can be started immediately, even during the last light over the player's yard.
+    const transition = this.dusk && !calmMotion();
+    const cut = 2.45;
+    if (this.dusk && transition && this.time < cut) {
+      const { yard } = this.dusk;
+      const look = { x: .6 - 1.2 * smoothstep(0, cut, this.time), y: .25 };
+      const view = { ...this.view(), look };
+      const from = yard.daylightProgress ?? 0;
+      const daylightProgress = from + (1 - from) * smoothstep(.12, 2.1, this.time);
+      const time = yard.time + this.time;
+      drawWorld(ctx, view, { ...yard, time, daylightProgress });
+      applyDaylight(ctx, view, daylightProgress, houseLights(view.rot, yard.barricades, yard.houseHpRatio), time);
+      nearLeaves(ctx, view, time, look.x);
+      yardFringe(ctx, view, time, daylightProgress, 1);
+    } else {
+      drawControlRoom(ctx, state, calmMotion() ? 1.02 : Math.min(1.09, 1.02 + this.time * .004), this.time);
+    }
+    if (transition && Math.abs(this.time - cut) < .24) {
+      ctx.fillStyle = `rgba(10,9,16,${1 - smoothstep(0, .24, Math.abs(this.time - cut))})`;
+      ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+    }
   }
 
   onKeyDown(code: string): void {
@@ -355,6 +390,17 @@ export class NightScene implements Scene {
     const powerMeter = el('span', { class: 'meter night-power' }, [this.energyFill, this.energyTrace, this.energyPreview]);
     powerMeter.setAttribute('aria-hidden', 'true');
     this.clockEl = el('span');
+    const moon = el('canvas');
+    moon.width = moon.height = 80;
+    moon.style.width = moon.style.height = '32px';
+    moon.style.borderRadius = '50%';
+    const phase = moonPhase(this.sim.night);
+    const label = this.sim.night === MOON_NIGHT ? line('Pleine lune', 'Full moon') :
+      phase.waning ? line('Lune décroissante', 'Waning moon') : line('Lune croissante', 'Waxing moon');
+    moon.title = label;
+    moon.setAttribute('role','img');
+    moon.setAttribute('aria-label', label);
+    paintMoon(moon.getContext('2d')!, 40, 40, 27, this.sim.night);
     this.pipsEl = el('span', { class: 'pips' });
     const pauseButton = el('button', { class: 'btn icon-btn', text: 'II', title: s.night.paused, onClick: () => this.togglePause() });
     const topbar = el('div', { class: 'topbar night-top' }, [
@@ -364,7 +410,7 @@ export class NightScene implements Scene {
       el('span', { class: 'sep' }),
       el('span', { class: 'cell' }, [this.energyEl, powerMeter]),
       el('span', { class: 'sep' }),
-      el('span', { class: 'cell' }, [this.clockEl]),
+      el('span', { class: 'cell' }, [moon, this.clockEl]),
       el('span', { class: 'sep' }),
       el('span', { class: 'cell' }, ['⌂', this.pipsEl]),
       this.shellCounter.root,
@@ -479,7 +525,7 @@ export class NightScene implements Scene {
           enemies:lot.attack?porchAttack(lot.attack,walkers):walkers,
           ...(hero && hero.shot.start!=='window' && {approachingHero:hero, houseDoor:{sector:hero.shot.start,open:hero.opening}})});
       } else drawWorld(ctx, view, paint ? { ...frame, enemies: neighbours, moonAction: { sector, paint } } : frame);
-      applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
+      applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge), this.sim.night, this.sim.progress());
       if(!lot) applyCctv(ctx, view, frame.time, .85);
       return visible;
     }, (canvas, sector) => {
@@ -548,7 +594,7 @@ export class NightScene implements Scene {
     const actors = drawWorld(ctx, view, this.frame(sector, false));
     const lights = this.lights(view.rot);
     for (const burst of bursts ?? []) lights.push(...porchLights(view, burst));
-    applyNight(ctx, view, lights, this.sim.time);
+    applyNight(ctx, view, lights, this.sim.time, 0, this.sim.night, this.sim.progress());
     const targets = new Set(this.sim.enemies.filter(e => e.alive && sectorOf(Math.floor(e.x), Math.floor(e.y)) === sector).map(e => e.id));
     return actors.filter(e => targets.has(e.id))
       .map(e => ({ id: e.id, ...project(view, e.x, e.y) }));
@@ -2464,7 +2510,7 @@ export class NightScene implements Scene {
 
   private drawLiveCamera(mctx: CanvasRenderingContext2D, sector: SectorId, view: View, frame: WorldFrame): void {
     const drawn = drawWorld(mctx, view, frame);
-    applyNight(mctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
+    applyNight(mctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge), this.sim.night, this.sim.progress());
     drawAfterimage(mctx, view, this.monitor.on(sector));
     applyCctv(mctx, view, cameraSignalTime(sector, frame.time), 1);
     if (this.siren === sector) drawSirenApproach(mctx, view, sector, this.sim.time - this.sirenAt);
@@ -2520,7 +2566,7 @@ export class NightScene implements Scene {
       const view = this.mainView;
       const frame = this.frame(this.cam, true);
       const drawn = drawWorld(ctx, view, frame, this.revealedProps);
-      applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge));
+      applyNight(ctx, view, this.lights(view.rot), frame.time, sunlight(frame.sunriseAge), this.sim.night, this.sim.progress());
       drawAfterimage(ctx, view, this.monitor.on(this.cam));
       applyCctv(ctx, view, cameraSignalTime(this.cam, frame.time), 0.85);
       if (this.siren === this.cam) drawSirenApproach(ctx, view, this.cam, this.sim.time - this.sirenAt);

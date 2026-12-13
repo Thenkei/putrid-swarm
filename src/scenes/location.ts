@@ -18,6 +18,7 @@ import { canOpenGarageDrawer, garageDrawerOpen } from '../core/garage-drawer';
 import { MOPED_UNLOCK_DAY } from '../core/garage-ignition';
 import { epicFlag, markEpic } from '../core/epics';
 import { familyAtGrocery } from '../core/moon-family';
+import { PlaceDepth } from './place-depth';
 import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
@@ -94,6 +95,7 @@ export class LocationScene implements Scene {
   private chiefStation: ChiefStation | null = null;
   private concealing = false;
   private readonly roomLife: ShopLife;
+  private readonly depth: PlaceDepth;
   private readouts!: HTMLElement;
   private readonly gauge = el('span', { class: 'street-noise' });
   private readonly lootAnnouncement = el('span', { class: 'location-live' });
@@ -111,7 +113,7 @@ export class LocationScene implements Scene {
     private readonly app: App,
     private readonly id: LocationId,
     private meeting: NeighborMeeting | null,
-  ) { this.roomLife = new ShopLife(id); }
+  ) { this.roomLife = new ShopLife(id); this.depth = new PlaceDepth(id); }
 
   private get state(): GameState {
     if (!this.app.state) throw new Error('LocationScene needs a running game');
@@ -390,6 +392,7 @@ export class LocationScene implements Scene {
     const over = el('div', { class: 'place-over' }, [topbar, status]);
     const under = el('div', { class: 'place-under' }, [things.list, title, leave]);
     this.hud.replaceChildren(things.layer, over, ...spots.filter(spot => spot !== null), under);
+    this.depth.attach(this.hud);
     this.updateNoiseGauge();
     if (this.id === 'garage' && epicFlag(state, 'loaded')) {
       this.hud.prepend(loadedGarageBoot(this.app));
@@ -973,7 +976,11 @@ export class LocationScene implements Scene {
     }
     this.chiefStation?.update(dt);
     this.mechanicVisit?.update(dt);
-    if (!this.puzzle && !this.meeting && !this.chiefStation && !this.panel.open) this.roomLife.update(dt, this.app.pointer, calmMotion());
+    if (!this.puzzle && !this.meeting && !this.chiefStation && !this.panel.open && !this.hud.inert && !this.depth.reading) {
+      const still = calmMotion();
+      this.roomLife.update(dt, this.app.pointer, still);
+      this.depth.update(dt, still);
+    }
     this.puzzle?.update(dt);
     this.panel.update(dt);
     if (this.searchDust) {
@@ -990,6 +997,7 @@ export class LocationScene implements Scene {
   }
 
   exit(): void {
+    this.depth.close();
     window.removeEventListener('pointermove', this.nearThings);
     this.puzzle?.close();
     for (const find of this.finds) find.close();
@@ -1001,6 +1009,7 @@ export class LocationScene implements Scene {
   render(ctx: CanvasRenderingContext2D, findActionAge?: number, moving?: Find): void {
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
     for (const kind of findsAt(this.state)) drawEpicFind(ctx, this.state, kind, moving === kind ? findActionAge : undefined);
+    this.depth.fixtures(ctx);
     this.roomLife.draw(ctx, calmMotion());
     drawFlowers(ctx, this.state);
     drawSpare(ctx, this.state);
@@ -1008,6 +1017,7 @@ export class LocationScene implements Scene {
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     this.drawSearchDust(ctx);
+    if (!moving) this.depth.foreground(ctx, dusk, calmMotion());
   }
 
   private drawSearchDust(ctx: CanvasRenderingContext2D): void {
@@ -1030,7 +1040,7 @@ export class LocationScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
-    if (this.state.phase === 'lost') return;
+    if (this.state.phase === 'lost' || this.depth.reading) return;
     if (this.puzzle) {
       if (code === 'Escape') this.puzzle.cancel();
       return;

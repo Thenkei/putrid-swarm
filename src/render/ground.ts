@@ -387,16 +387,13 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0);
   drawYardPlants(ctx, bakingView(rot), field);
 
-  // The house: dark where it meets the ground, and its shadow thrown behind it to the right.
+  // Only ambient shade belongs in the cache. The roof follows the sun at render time.
   const x0 = Math.min(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
   const x1 = Math.max(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
   const y0 = Math.min(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
   const y1 = Math.max(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
   const grow = 0.22;
   softPolygon(ctx, [cachePoint(x0 - grow, y0 - grow), cachePoint(x1 + grow, y0 - grow), cachePoint(x1 + grow, y1 + grow), cachePoint(x0 - grow, y1 + grow)], 16 * GROUND_SCALE, 0.5);
-  const reach = 2.3;
-  softPolygon(ctx, [cachePoint(x0 + 0.3, y0 - reach), cachePoint(x1 - 0.1, y0 - reach), cachePoint(x1, y0 + 0.4), cachePoint(x0, y0 + 0.4)], 11 * GROUND_SCALE, 0.34);
-
   // The cache ends in forest floor; its last cells fade out so the live ground beyond takes over unseen.
   toGrid(ctx, rot);
   ctx.globalCompositeOperation = 'destination-out';

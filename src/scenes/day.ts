@@ -1,3 +1,5 @@
+import { smoothstep } from '../render/noise';
+import { nearLeaves, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -229,6 +231,8 @@ export interface DayOptions {
 export class DayScene implements Scene {
   private rot: Rot = 0;
   private zoom = 0.69;
+  private readonly look = { x: 0, y: 0 };
+  private fringe = 1;
   private cx = GRID_W / 2;
   private cy = GRID_H / 2;
   private mode: Mode = { kind: 'idle' };
@@ -256,6 +260,7 @@ export class DayScene implements Scene {
   private hornAt = -Infinity;
   private frogStart = -Infinity;
   private time = 0;
+  private daylightProgress = 0;
   private readonly squirrelMotion = new SquirrelMotion();
   private reveal: number;
   private readonly particles: Particle[] = [];
@@ -339,10 +344,11 @@ export class DayScene implements Scene {
   }
 
   private get view(): View {
-    return { rot: this.rot, zoom: this.zoom, cx: this.cx, cy: this.cy, ...RECT };
+    return { rot: this.rot, zoom: this.zoom, cx: this.cx, cy: this.cy, look: this.look, ...RECT };
   }
 
   enter(): void {
+    this.daylightProgress = 1 - this.state.hoursLeft / DAY_HOURS;
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     if (this.app.state) {
@@ -908,7 +914,7 @@ export class DayScene implements Scene {
     const ctx = canvas.getContext('2d');
     if (ctx) {
       drawWorld(ctx, view, frame);
-      applyDaylight(ctx, view, 1 - state.hoursLeft / DAY_HOURS, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
+      applyDaylight(ctx, view, this.daylightProgress, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
     }
     const at = (sector: SectorId) => {
       const point = rattlePoint(sector);
@@ -931,6 +937,7 @@ export class DayScene implements Scene {
     return {
       time: this.time,
       night: false,
+      daylightProgress: this.daylightProgress,
       laundrySheet: state.day === MOON_NIGHT,
       mopedWreck: wreckSector(state),
       porchStove: stoveOnPorch(state),
@@ -1660,9 +1667,10 @@ export class DayScene implements Scene {
     const proceed = (): void => {
       const result = startNight(this.state);
       if (!result.ok) return;
+      const yard: WorldFrame = { ...this.standing(), devices: this.state.yard.devices.map(d => dayDeviceVisual(d)), particles: [] };
       this.app.state = result.value;
       this.app.save();
-      goNightfall(this.app);
+      goNightfall(this.app, { yard, rot: this.rot });
     };
     if (this.state.hoursLeft < 1) {
       proceed();
@@ -1958,6 +1966,21 @@ export class DayScene implements Scene {
   update(dt: number): void {
     if (this.closeGuide) return;
     if (this.whistle) { this.whistle.update(dt); return; }
+    const pointer = this.app.pointer;
+    const free = this.mode.kind === 'idle' && !this.drag && !this.buildWheel;
+    const tracking = free && pointer.overCanvas && inView(this.view, pointer.x, pointer.y);
+    const still = calmMotion();
+    const ease = still ? 1 : 1 - Math.exp(-5 * dt);
+    const x = tracking ? 2 * (pointer.x - RECT.x) / RECT.w - 1 : 0;
+    const y = tracking ? 2 * (pointer.y - RECT.y) / RECT.h - 1 : 0;
+    const pan = project(this.view, GRID_W / 2, GRID_H / 2);
+    const limit = (v: number) => still ? 0 : Math.max(-1, Math.min(1, v));
+    this.look.x += (limit(x + (RECT.x + RECT.w / 2 - pan.x) / 400) - this.look.x) * ease;
+    this.look.y += (limit(y + (RECT.y + RECT.h / 2 - pan.y) / 280) - this.look.y) * ease;
+    const edge = Math.max(Math.abs(x), Math.abs(y));
+    this.fringe = free ? this.fringe + (1 - smoothstep(.55, .89, edge) - this.fringe) * ease : 0;
+    const target = 1 - this.state.hoursLeft / DAY_HOURS;
+    this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
     const previousTime = this.time;
     this.time += dt;
     if (this.state.day === 3 && this.state.hoursLeft === DAY_HOURS) {
@@ -2079,7 +2102,14 @@ export class DayScene implements Scene {
     this.positionHouseRooms();
     this.layThings();
     // The hour it is: the light warms as the daylight runs out, and the lamps come on before dark.
-    applyDaylight(ctx, this.view, 1 - state.hoursLeft / DAY_HOURS, houseLights(this.rot, frame.barricades, frame.houseHpRatio), this.time);
+    applyDaylight(ctx, this.view, this.daylightProgress, houseLights(this.rot, frame.barricades, frame.houseHpRatio), this.time);
+    if (!calmMotion() && this.fringe > .01) {
+      ctx.save();
+      ctx.globalAlpha = this.fringe;
+      nearLeaves(ctx, this.view, this.time, this.look.x);
+      ctx.restore();
+    }
+    yardFringe(ctx, this.view, calmMotion() ? 0 : this.time, this.daylightProgress, this.fringe);
     if (this.showRoutes && this.mode.kind === 'idle' && this.sirenPreview) {
       drawSirenApproach(ctx, this.view, this.sirenPreview, this.time - this.sirenPreviewAt);
     }

@@ -11,6 +11,8 @@ export const TH = 32;
 export type Rot = 0 | 1;
 
 export interface View {
+  /** Viewpoint above the ground. The build plane stays registered. */
+  readonly look?: Point;
   readonly rot: Rot;
   readonly zoom: number;
   /** Grid point shown at the centre of the rectangle. */

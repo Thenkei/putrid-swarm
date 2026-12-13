@@ -471,15 +471,19 @@ export function sampleApproach(shot: ApproachShot, time: number, onLanding = fal
     left: segment.left, lift: 0, opening, ...(stride && { stride }) };
 }
 
+export const YARD_ESTABLISHING_ZOOM = 1.48;
+
 export function approachView(shot: ApproachShot, time: number, boarding: View): View {
-  const from = shot.start === 'window' ? { cx: 11.18, cy: 9.95, zoom: 1.85 }
-    : shot.start === 'grange' ? { cx: 13.15, cy: 9.7, zoom: 2.05 } : { cx: 10.7, cy: 11.7, zoom: 2.05 };
-  const progress = smoothstep(shot.intro * 0.75, shot.duration, time);
+  // Start far enough back to read the whole walk, from the roof down to the
+  // gravel. Keep the camera on the actual yard until he clears the threshold.
+  const from = shot.start === 'grange' ? { cx: 11.42, cy: 7.94 }
+    : { cx: 9.25, cy: 10.11 };
+  const progress = smoothstep(shot.intro * .5, shot.duration, time);
   return {
     ...boarding,
     cx: from.cx + (boarding.cx - from.cx) * progress,
     cy: from.cy + (boarding.cy - from.cy) * progress,
-    zoom: from.zoom + (boarding.zoom - from.zoom) * progress,
+    zoom: YARD_ESTABLISHING_ZOOM + (boarding.zoom - YARD_ESTABLISHING_ZOOM) * progress,
   };
 }
 

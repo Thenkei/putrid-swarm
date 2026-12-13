@@ -135,10 +135,13 @@ export function drawTinStake(ctx: CanvasRenderingContext2D, view: View, age: num
   const calm = calmMotion();
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.fillStyle = '#211c1966';
+  ctx.fillStyle = '#21140c9c';
+  ctx.shadowColor = '#1c100aba';
+  ctx.shadowBlur = 5 * z;
   ctx.beginPath();
-  ctx.ellipse(3 * z, 0, 13 * z, 4 * z, 0, 0, 2 * Math.PI);
+  ctx.ellipse(0, 0, 6 * z, 2.4 * z, 0, 0, 2 * Math.PI);
   ctx.fill();
+  ctx.shadowColor = 'transparent';
   if (stake) {
     const postH = STAKE_HEIGHT * z, postW = postH * stake.w / stake.h;
     ctx.drawImage(stake.img, -postW * .55, -postH, postW, postH);

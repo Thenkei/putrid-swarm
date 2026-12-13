@@ -16,21 +16,37 @@ import './epic-finds.css';
 import { needsBothPapers, papers, story, seenFind, type Find } from './find-notes';
 import trailUrl from '../assets/shed-muddy-trail.webp';
 import snackUrl from '../assets/find-snack.webp';
-const positions = { menu: [314, 360], vhs: [408, 254], trail: [555, 523], photo: [379, 329] } as const;
-/**
- * The outline of each find as it lies in its place, in stage pixels: the papers and the prints are laid there by the
- * game, so their shape is known here. A find answers in it under the pointer, as the things of the place do.
- */
-export const FIND_OUTLINES: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
-  menu: [[309, 351], [334, 347], [338, 364], [312, 370]],
-  vhs: [[382, 253.5], [401, 249], [400.5, 245], [428, 239.5], [433, 258], [405.5, 263.5], [404, 264.5], [388, 268]],
-  trail: [[544, 539], [557.5, 529], [620, 485.5], [642.5, 478], [657.5, 489], [642.5, 505.5], [580, 553], [555, 554]],
-  photo: [[352, 325], [372, 322], [373, 320], [400, 314.5], [401.5, 330], [376.5, 338], [375, 340.5], [356.5, 343.5]],
+// Centre of each inspection and local outline of the artwork below. A placement moves
+// the papers, hover contour, inspection crop and pick-up animation together.
+const positions = { menu: [334, 356], vhs: [399, 250], trail: [555, 523], photo: [398, 327] } as const;
+type Paper = Exclude<Find, 'trail'>;
+// Project flat paper onto the checkout or parcel lid. The loose leaf sits slightly askew.
+const checkout = [.97, -.3, .46, .42] as const;
+const surface: Record<Paper, readonly [number, number, number, number]> = {
+  menu: checkout, photo: checkout, vhs: [.91, -.24, .54, .35],
 };
 const actionSeconds = { menu: .62, vhs: .48, trail: .50, photo: .54 } as const;
 const PAPER_W = 29;
 const PAPER_H = 34;
 const MENU_STUB = .11;
+const TILT = .1;
+
+function paperOutline(kind: Paper) {
+  const [x, y] = positions[kind];
+  const [a, b, c, d] = surface[kind];
+  const project = (u: number, v: number) => [x + a * u + c * v, y + b * u + d * v] as const;
+  const loose = (u: number, v: number) => project(u * Math.cos(TILT) - v * Math.sin(TILT), u * Math.sin(TILT) + v * Math.cos(TILT));
+  const right = -6 + PAPER_W, bottom = -17 + PAPER_H;
+  const sheet = [loose(-6, -17), loose(right, -17), loose(right, bottom), loose(-6, bottom)];
+  return needsBothPapers(kind) ? sheet : [project(-27, -16), ...sheet, project(-27, 17)];
+}
+
+export const FIND_OUTLINES = {
+  menu: paperOutline('menu'),
+  vhs: paperOutline('vhs'),
+  trail: [[544, 539], [557.5, 529], [620, 485.5], [642.5, 478], [657.5, 489], [642.5, 505.5], [580, 553], [555, 554]],
+  photo: paperOutline('photo'),
+} as const;
 
 export function findsAt(s: GameState): Find[] {
   if (s.where === 'grocery' && snackOpen(s.day)) return s.day === GARDEN_NIGHT ? ['photo', 'menu'] : ['menu'];
@@ -51,7 +67,7 @@ function pictureFor(url: string) {
 }
 
 /** Each object leaves the counter from the same registered position as its resting paint. */
-function liftPaper(c: CanvasRenderingContext2D, art: HTMLImageElement, kind: Exclude<Find, 'trail'>, t: number): void {
+function liftPaper(c: CanvasRenderingContext2D, art: HTMLImageElement, kind: Paper, t: number): void {
   const lift = smoothstep(0, .35, t);
   const leave = smoothstep(.22, 1, t);
   const torn = kind === 'menu' ? MENU_STUB : 0;
@@ -62,8 +78,8 @@ function liftPaper(c: CanvasRenderingContext2D, art: HTMLImageElement, kind: Exc
   c.scale(1 - .21 * leave, 1 - (kind === 'menu' ? .59 * lift : .18 * lift));
   c.translate(-8, -top);
   c.globalAlpha *= 1 - smoothstep(.58, 1, t);
-  c.shadowBlur = 1.1 + 3.1 * lift;
-  c.shadowOffsetY = .7 + 4 * lift;
+  c.shadowBlur *= 1 + 2.8 * lift;
+  c.shadowOffsetY *= 1 + 3.5 * lift;
   c.drawImage(art, 0, art.naturalHeight * torn, art.naturalWidth, art.naturalHeight * (1 - torn), -6, top, PAPER_W, PAPER_H * (1 - torn));
   if (kind === 'photo' && t > .10 && t < .55) {
     const glintAt = -17 + 50 * smoothstep(.10, .55, t);
@@ -99,17 +115,20 @@ export function drawEpicFind(c: CanvasRenderingContext2D, state: GameState, kind
       c.stroke();
     }
   } else {
-    c.rotate(-.13);
-    c.transform(1, -.13, .13, .60, 0, 0);
+    c.transform(...surface[kind], 0, 0);
     const [under, loose] = papers[kind].map(pictureFor);
-    c.shadowColor = '#2d1c1180';
-    c.shadowBlur = 1.1;
-    c.shadowOffsetY = .7;
+    // Canvas shadow distances are device pixels even inside the enlarged inspection.
+    const { a, b } = c.getTransform();
+    const scale = Math.hypot(a, b);
+    c.shadowColor = '#29120bc4';
+    c.shadowBlur = 1.35 * scale;
+    c.shadowOffsetX = -.65 * scale;
+    c.shadowOffsetY = 1.15 * scale;
     // The snack's first paper is pinned to its wall, which the shop seen from above does not show: only the menu lies here.
     if (!needsBothPapers(kind) && under?.naturalWidth) c.drawImage(under, -27, -16, 34, 33);
     if (loose?.naturalWidth) {
       c.save();
-      c.rotate(.1);
+      c.rotate(TILT);
       if (!kept) c.drawImage(loose, -6, -17, PAPER_W, PAPER_H);
       else {
         if (kind === 'menu') c.drawImage(loose, 0, 0, loose.naturalWidth, loose.naturalHeight * MENU_STUB, -6, -17, PAPER_W, PAPER_H * MENU_STUB);

@@ -1,3 +1,4 @@
+import { contactShadow } from './prop-paint';
 import type { GroundContact } from '../core/types';
 import { outsideSillDepth, VISIBLE_DOORS } from './house';
 import { calmMotion } from './lighting';
@@ -36,8 +37,7 @@ export function whistleDrawable(ctx: CanvasRenderingContext2D, view: View, at: G
     const scale = groundScale(view);
     ctx.scale(scale, scale);
     ctx.rotate(bearing);
-    ctx.fillStyle = '#2b201e86';
-    ctx.beginPath(); ctx.ellipse(1, 1, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
+    contactShadow(ctx, -1, 0, 12, 4, -.1, .76);
     ctx.strokeStyle = '#513a27'; ctx.lineWidth = 1.7;
     ctx.beginPath(); ctx.moveTo(5, -2); ctx.bezierCurveTo(12, 3, 16, -5, 22, -2); ctx.stroke();
     ctx.fillStyle = '#8e602c'; ctx.strokeStyle = '#493723'; ctx.lineWidth = 1;

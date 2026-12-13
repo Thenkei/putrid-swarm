@@ -1,3 +1,4 @@
+import { contactShadow } from './prop-paint';
 import rigUrl from '../assets/porch-rig.webp';
 import { HOUSE_CENTER } from '../core/map';
 import { DOOR_OUTWARD, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
@@ -38,11 +39,11 @@ export function porchStoveDrawable(ctx: CanvasRenderingContext2D, view: View) {
     const art = porchRig();
     if (!art.complete || !art.naturalWidth) return;
     ctx.save();
-    // It stands against the wall: its shade falls on the ground under it and up the plaster to its right, as the barrel's does.
-    ctx.fillStyle = '#1a130d70';
-    ctx.beginPath(); ctx.ellipse(at.x + at.w * .6, at.y + at.h * .95, at.w * .52, at.h * .075, -.18, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#1a130d38';
-    ctx.beginPath(); ctx.ellipse(at.x + at.w * .98, at.y + at.h * .68, at.w * .16, at.h * .3, 0, 0, Math.PI * 2); ctx.fill();
+    contactShadow(ctx, at.x + at.w * .58, at.y + at.h * .95, at.w * .72, at.h * .12, -.18, .8);
+    ctx.shadowColor = '#24140999';
+    ctx.shadowOffsetX = 3 * view.zoom;
+    ctx.shadowOffsetY = view.zoom;
+    ctx.shadowBlur = 4 * view.zoom;
     ctx.drawImage(art, at.x, at.y, at.w, at.h);
     ctx.restore();
   } };
