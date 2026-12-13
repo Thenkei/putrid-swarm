@@ -28,8 +28,16 @@ export function drawMailboxPaper(ctx: CanvasRenderingContext2D, view: View, kind
   ctx.lineTo(13, 13);
   ctx.lineTo(0, 9);
   ctx.closePath();
-  ctx.fillStyle = bag ? '#c39a5f' : '#f4e5b9';
+  const stock = ctx.createLinearGradient(13, 1, 7, 12);
+  stock.addColorStop(0, bag ? '#70432a' : '#98764f');
+  stock.addColorStop(.42, bag ? '#b88450' : '#d8b576');
+  stock.addColorStop(1, bag ? '#d2a363' : '#f4dea9');
+  ctx.shadowColor = '#230f08bd';
+  ctx.shadowBlur = 1.5 * view.zoom;
+  ctx.shadowOffsetY = 2 * view.zoom;
+  ctx.fillStyle = stock;
   ctx.fill();
+  ctx.shadowColor = 'transparent';
   ctx.lineWidth = .85;
   ctx.strokeStyle = bag ? '#5c4326' : '#68543c';
   ctx.stroke();

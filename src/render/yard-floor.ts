@@ -1,6 +1,6 @@
 // Shallow detail baked into the yard before the actors and their shadows. All placements are in
 // lot coordinates so the paving, plants and fallen leaves stay put when a camera changes sides.
-import { GRID_H, GRID_W, PROPS } from '../core/map';
+import { GRID_H, GRID_W, PROPS, type Prop } from '../core/map';
 import { sprite } from '../engine/assets';
 import { fbm, seeded } from './noise';
 import { groundMatrix, project, type View } from './projection';
@@ -73,6 +73,58 @@ function scatter(ctx: CanvasRenderingContext2D, view: View, gx: number, gy: numb
   if (face.mirror) ctx.scale(-1, 1);
   ctx.drawImage(art.img, -w / 2, 0, w, h);
   ctx.restore();
+}
+
+// Small changes of material at the base of each object. Sow these independently
+// of the main scatter, so changes here never reshuffle the rest of the garden.
+function footing(ctx: CanvasRenderingContext2D, view: View, prop: Prop) {
+  const x = prop.x + prop.w / 2, y = prop.y + prop.h / 2;
+  const rand = seeded(prop.x * 53 + prop.y * 97);
+  const wood = prop.kind === 'woodpile';
+  const well = prop.kind === 'well';
+  const bed = prop.kind === 'veg';
+  if (!wood && !well && !bed && !['barrel', 'mailbox', 'rock'].includes(prop.kind)) return;
+  const w = bed ? 1.12 : wood ? .52 : well ? .88 : .6;
+  const d = wood || well ? .94 : .62;
+  ctx.save();
+  ctx.transform(...groundMatrix(view));
+  ctx.translate(x, y);
+  groundPatch(ctx, well ? '44,38,26' : '95,59,30', 0, 0, w + .68, d + .53, well ? .75 : .55);
+  function chip(ink: string) {
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(-1, -.4);
+    ctx.lineTo(wood ? -.6 : -.32, -.88);
+    ctx.lineTo(.95, -.23);
+    ctx.lineTo(wood ? .65 : .26, .62);
+    ctx.lineTo(-.62, .53);
+    ctx.fill();
+  }
+  // Wedges of bark at the rack, damp stones at the well, crumbs of soil along the beds.
+  for (let i = 0; i < (well || wood ? 46 : 24); i++) {
+    const a = rand() * Math.PI * 2, r = .69 + rand() * .7;
+    // Leave gaps between the little drifts and vary their direction.
+    if (Math.cos(a * 3 + x) > .53) continue;
+    const size = (.038 + .095 * rand()) * (well ? 1.24 : 1);
+    ctx.save();
+    ctx.translate(Math.cos(a) * w * r, Math.sin(a) * d * r);
+    ctx.rotate(rand() * Math.PI);
+    ctx.scale(size, size * (wood ? .29 : .65));
+    chip('#301e14ad');
+    ctx.translate(-.08, -.3);
+    const bark = i % 3 ? '#965f30' : '#d09a55';
+    const grit = i % 2 ? '#786650' : '#534a3b';
+    chip(wood ? bark : well ? grit : '#634425');
+    ctx.fillStyle = '#ffdb915e';
+    ctx.fillRect(-.54, -.58, .78, .23);
+    ctx.restore();
+  }
+  ctx.restore();
+  if (well || wood || bed) {
+    scatter(ctx, view, x - w, y + .24, well ? 'fern' : 'straw', well ? 27 : 17, false);
+    scatter(ctx, view, x + w, y - .35, well ? 'stones' : 'leaves', 21, true);
+  }
+  if (prop.kind === 'rock' || prop.kind === 'mailbox') scatter(ctx, view, x - .38, y + .29, 'dock', 17, false);
 }
 
 /** Furrows spread a little past the vegetable beds to tie them into the lawn. */
@@ -149,6 +201,7 @@ export function dressYardFloor(ctx: CanvasRenderingContext2D, view: View, field:
   ctx.save();
   for (const prop of PROPS) {
     if (prop.kind === 'veg') garden(ctx, view, prop.x, prop.y, rand);
+    footing(ctx, view, prop);
     if (prop.kind === 'apple') appleLitter(ctx, view, field, prop.x + prop.w / 2, prop.y + prop.h / 2);
     if (prop.kind === 'oak') {
       for (let i = 0; i < 7; i++) {
@@ -159,6 +212,18 @@ export function dressYardFloor(ctx: CanvasRenderingContext2D, view: View, field:
     }
   }
   paving(ctx, view);
+  // A damp strip under the downspout, with small clumps of growth against
+  // the foundations. Leave the approaches to the four doorways open.
+  ctx.save();
+  ctx.transform(...groundMatrix(view));
+  groundPatch(ctx, '47,34,25', 12.36, 11.91, .62, .52, .68);
+  groundPatch(ctx, '42,34,23', 10.1, 9.16, .69, .34, .57);
+  ctx.restore();
+  for (const [x, y, width] of [[9.52, 13.42, 17], [12.49, 12.14, 14], [12.62, 9.1, 18],
+    [9.44, 9.08, 21], [11.77, 8.86, 15], [8.78, 11.81, 19]] as const) {
+    scatter(ctx, view, x, y, 'dock', width, x < 11);
+    scatter(ctx, view, x + .24, y + .09, 'stones', width * .76, y < 11);
+  }
 
   // Plants grow in islands; litter and bracken mass at the wood's edge, slate at the shoulders
   // of the track. Keep the centres of the approaches clear for the silhouettes of infected.

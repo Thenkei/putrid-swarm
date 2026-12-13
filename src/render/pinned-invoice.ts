@@ -56,7 +56,15 @@ export function drawPinnedInvoice(ctx: CanvasRenderingContext2D, view: View, sec
     ctx.fill();
   };
   ctx.save(); ctx.translate(1.2 + curl * .55, 1.5 + lift * .45); ctx.fillStyle = '#2d241ad4'; paper(); ctx.restore();
-  ctx.fillStyle = '#edce8b'; paper();
+  const stock = ctx.createLinearGradient(0, -2, 1, 15);
+  stock.addColorStop(0, '#b0824c');
+  stock.addColorStop(.56, '#f4d396');
+  stock.addColorStop(1, '#ca9f68');
+  ctx.fillStyle = stock;
+  paper();
+  ctx.strokeStyle = '#633719';
+  ctx.lineWidth = .55;
+  ctx.stroke();
   ctx.fillStyle = '#856148'; ctx.fillRect(-4, 2, 7, 1.6);
   ctx.fillStyle = '#aa8254'; ctx.fillRect(-4, 6, 8.5, .8); ctx.fillRect(-4, 8.5, 6, .8);
   ctx.fillStyle = '#bc9564'; ctx.beginPath(); ctx.moveTo(...points[3]); ctx.lineTo(4.5 + curl * .3, 11.5 - lift); ctx.lineTo(...points[2]); ctx.fill();

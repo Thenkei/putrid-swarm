@@ -169,6 +169,53 @@ export function departingCar(shot: DepartureShot, time: number, dusk: number, ar
   return { kind: 'driving', turn: shot.turn, ...carManeuver(roll, shot.route), shake, headlights, brake, pitch };
 }
 
+export const BOARDING_VIEW: View = { x: 0, y: 0, w: 1280, h: 720, rot: 0, zoom: 2.74, cx: 15.62, cy: 12.93 };
+
+// A dolly follows the vehicle, with room in the frame for the next turn. Sample
+// the same path as the tyres and collisions, including the longer careful reverse.
+export function departureView(route: DepartureRoute, elapsed: number): View {
+  const board = BOARDING_VIEW;
+  const { forwardAt, duration } = departureTiming(route);
+  const unfold = smoothstep(-.26, forwardAt + .69, elapsed);
+  const run = smoothstep(forwardAt, duration, elapsed);
+  const follow = smoothstep(-.12, route === 'forward' ? 1.15 : forwardAt, elapsed);
+  const car = carManeuver(elapsed, route).position;
+  return {
+    ...board,
+    zoom: board.zoom - .54 * unfold + .56 * run,
+    cx: board.cx + (car.x - 1.12 - board.cx) * follow,
+    cy: board.cy + (car.y - 1.37 - board.cy) * follow,
+  };
+}
+
+// The two rear tyres compress the gravel. Follow the actual reversing arc
+// instead of connecting screen positions, even at a low frame rate.
+export function tyreTracks(ctx: CanvasRenderingContext2D, view: View, route: DepartureRoute, elapsed: number) {
+  if (elapsed <= 0) return;
+  ctx.save();
+  ctx.transform(...groundMatrix(view));
+  ctx.beginPath();
+  const steps = Math.ceil(elapsed * 24);
+  for (const side of [-.57, .57]) {
+    for (let i = 0; i <= steps; i++) {
+      const { position, yaw } = carManeuver(Math.min(elapsed,i/24), route);
+      const x = position.x + Math.cos(yaw)*side + Math.sin(yaw)*.95;
+      const y = position.y + Math.sin(yaw)*side - Math.cos(yaw)*.95;
+      if (i === 0) ctx.moveTo(x,y);
+      else ctx.lineTo(x,y);
+    }
+  }
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#351f163d';
+  ctx.lineWidth = .16;
+  ctx.stroke();
+  ctx.setLineDash([.034,.077]);
+  ctx.lineWidth = .21;
+  ctx.strokeStyle = '#321e1736';
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Paint the two low beams on the ground before the props and the wagon are drawn. */
 export function drawHeadlightPools(ctx: CanvasRenderingContext2D, view: View, car: DepartingCar): void {
   if (car.kind !== 'driving' || car.headlights <= 0) return;

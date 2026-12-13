@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEVICES } from '../src/core/data/devices';
+import { LAST_NIGHT } from '../src/core/data/waves';
+import { MOON_NIGHT } from '../src/core/epics';
+import { daylightAt, moonPhase, yardSun } from '../src/render/sky';
 import { newGame } from '../src/core/game';
 import { SECTOR_IDS } from '../src/core/types';
 import { THRESHOLDS, VISIBLE_DOORS } from '../src/house-layout';
@@ -10,6 +13,45 @@ import { houseOffset } from '../src/render/registration';
 import { houseLights, indoorShotLights } from '../src/render/world';
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('peaks at the pack encounter and reverses the lit limb afterwards', () => {
+  expect(moonPhase(MOON_NIGHT)).toEqual({ lit: 1, waning: false });
+  for (let day = 1; day <= LAST_NIGHT; day++) {
+    const { lit, waning } = moonPhase(day);
+    expect(waning).toBe(day > MOON_NIGHT);
+    expect(lit).toBeGreaterThan(0);
+    if (day < MOON_NIGHT) expect(lit).toBeLessThan(moonPhase(day + 1).lit);
+    if (day > MOON_NIGHT) expect(lit).toBeLessThan(moonPhase(day - 1).lit);
+  }
+});
+
+it('moves the roof shadow across the yard between dawn and blue hour', () => {
+  const morning = daylightAt(0), noon = daylightAt(.5), evening = daylightAt(.85);
+  expect(morning).toMatchObject({ dawn: 1, sunset: 0, twilight: 0 });
+  expect(noon).toMatchObject({ dawn: 0, sunset: 0, twilight: 0 });
+  expect(evening.sunset).toBeGreaterThan(.9);
+  expect(morning.shadowX * evening.shadowX).toBeLessThan(0);
+  for (const sun of [morning, evening]) {
+    expect(Math.hypot(sun.shadowX, sun.shadowY)).toBeGreaterThan(Math.hypot(noon.shadowX, noon.shadowY));
+  }
+  expect(daylightAt(1).twilight).toBe(1);
+});
+
+it('casts yard objects along the roof shadow on either side of the house', () => {
+  for (const rot of [0, 1] as const) {
+    const view = { x: 25, y: 30, cx: 12, cy: 7, w: 600, h: 400, zoom: 1.23, rot };
+    const base = project(view, 11, 11);
+    for (const progress of [0, .3, .5, .82, 1]) {
+      const { shadowX, shadowY } = daylightAt(progress);
+      const ridge = project(view, 11 + shadowX, 11 + shadowY);
+      const sun = yardSun(rot, progress);
+      const dx = ridge.x - base.x, dy = ridge.y - base.y;
+      expect(sun.x * dy - sun.y * dx).toBeCloseTo(0);
+      expect(sun.x * dx + sun.y * dy).toBeGreaterThan(0);
+      expect(sun.strength).toBe(progress === 1 ? 0 : 1);
+    }
+  }
+});
 
 it('projects the floodlight pool out to the same world radius along both screen axes', () => {
   const gradient = () => ({ addColorStop: vi.fn() });

@@ -24,6 +24,9 @@ export function fitGroundFrame(width: number, height: number, span: number, left
     h: span * height / (right[0] - left[0]),
     foot: [(left[0] + right[0]) / (2 * width), (left[1] + right[1]) / (2 * height)] as Foot,
     fit: { shearY: slope - scaleY * leftSlope, scaleY },
+    // The projected width contributed by each side fixes the four contact corners.
+    halfWidth: span * (near[0] - left[0]) / (right[0] - left[0]) / TW,
+    halfDepth: span * (right[0] - near[0]) / (right[0] - left[0]) / TW,
   };
 }
 
@@ -37,6 +40,10 @@ const shelter = [
   fitGroundFrame(231, 230, 40, [23,206], [69,227], [203,183]),
   fitGroundFrame(316, 320, 40, [35,277], [89,315], [280,274]),
 ] as const;
+
+export function gardenBase(kind: 'veg' | 'woodpile', rot: Rot) {
+  return kind === 'veg' ? beds[rot] : shelter[rot];
+}
 
 // Both cameras see the near pair of tyres. Register their midpoint to the same
 // screen offset from the parking-space centre as the front and boarding paintings.
@@ -55,8 +62,7 @@ export const PROP_FEET: Readonly<Record<PropKind, readonly [Foot, Foot]>> = {
 };
 
 export function propMount(kind: PropKind, rot: Rot, height: number): { h: number; foot: Foot; fit?: PaintFit } {
-  if (kind === 'veg') return beds[rot];
-  if (kind === 'woodpile') return shelter[rot];
+  if (kind === 'veg' || kind === 'woodpile') return gardenBase(kind, rot);
   const foot = PROP_FEET[kind][rot];
   return kind === 'car' && rot === 1 ? { h: height * 225 / 242, foot, fit: rearCarFit } : { h: height, foot };
 }

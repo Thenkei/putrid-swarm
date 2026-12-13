@@ -1,0 +1,74 @@
+.pinned-scrap {
+  position: absolute;
+  width: 68px;
+  height: 72px;
+  translate: -50% -50%;
+  border: 0;
+  background: none;
+  cursor:
+    url('../cursors/inspect.svg') 12 12,
+    zoom-in;
+}
+.pinned-scrap:focus-visible {
+  outline: 2px solid #ffdc8a;
+  outline-offset: 3px;
+}
+.place-letter {
+  pointer-events: auto;
+  color: #39231b;
+  border: 1px solid #926542;
+  padding: clamp(20px, 5vw, 46px);
+  width: min(86vw, 440px);
+  max-height: 89dvh;
+  overflow: auto;
+  background: linear-gradient(112deg, #ddba84, #fae9c2 47%, #ecd1a3 51%, #f8deb4 83%, #cfab7a);
+  box-shadow:
+    0 12px 40px #140b07b0,
+    inset 0 2px 20px #80390e22;
+}
+.place-letter::backdrop {
+  background: #160c07a8;
+  backdrop-filter: blur(4px);
+}
+.place-letter h2 {
+  font: bold clamp(14px, 2.2vw, 18px) monospace;
+  color: #8d3d21;
+  text-transform: uppercase;
+  margin: 0;
+  border-bottom: 2px solid;
+  padding-bottom: 0.5em;
+}
+.place-letter p,
+.place-letter em {
+  font:
+    clamp(20px, 3vw, 26px) / 1.32 Kalam,
+    cursive;
+}
+.place-letter em {
+  display: block;
+  text-align: right;
+  color: #2c4360;
+  transform: rotate(-4deg);
+  margin: 0 6px 20px;
+}
+.place-letter .btn {
+  font-size: 18px;
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  .pinned-scrap {
+    min-width: min(112px, calc(44px / var(--stage-scale, 1)));
+    min-height: min(112px, calc(44px / var(--stage-scale, 1)));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .place-letter[open] {
+    animation: unfold-message 0.26s ease-out;
+  }
+  @keyframes unfold-message {
+    from {
+      opacity: 0.2;
+      transform: translateY(25px) rotate(-5deg) scale(0.93);
+    }
+  }
+}

@@ -5,6 +5,7 @@
 // Everything is a function of the time it is handed, never of a clock of its own: the four
 // cameras show the same mist in the same place, and a paused night stands still.
 
+import { daylightAt, moonPhase } from './sky';
 import { HOUSE_CENTER } from '../core/map';
 import { hash2, periodicFbm, seeded, smoothstep, valueNoise } from './noise';
 import { TH, TW, groundMatrix, project, viewBounds, type Point, type View } from './projection';
@@ -69,7 +70,7 @@ const brightSky = { x: HOUSE_CENTER.x - 12, y: HOUSE_CENTER.y - 4 };
 const darkSky = { x: HOUSE_CENTER.x + 12, y: HOUSE_CENTER.y + 4 };
 
 /** Multiplies a light map over a view that has just been drawn: blue night, warm pools of light, then the lamps themselves. */
-export function applyNight(ctx: CanvasRenderingContext2D, view: View, lights: readonly Light[], time = 0, sunrise = 0): void {
+export function applyNight(ctx: CanvasRenderingContext2D, view: View, lights: readonly Light[], time = 0, sunrise = 0, day = 1, progress = 0): void {
   const scale = 0.5;
   const w = Math.ceil(view.w * scale);
   const h = Math.ceil(view.h * scale);
@@ -92,11 +93,34 @@ export function applyNight(ctx: CanvasRenderingContext2D, view: View, lights: re
       (b.x - view.x) * scale, (b.y - view.y) * scale);
   };
   const sky = groundGradient(brightSky, darkSky);
-  sky.addColorStop(0, '#a7bbd1');
-  sky.addColorStop(0.58, '#8ba3bd');
-  sky.addColorStop(1, '#738aaa');
+  // The moon climbs until the middle of the watch, then loses out to the eastern sky.
+  const moon = moonPhase(day).lit;
+  const high = Math.sin(Math.PI * progress);
+  const silver = moon * (.65 + .35 * high);
+  const early = 1 - smoothstep(0, .24, progress);
+  const late = smoothstep(.83, 1, progress);
+  const tone = (r: number, g: number, b: number, gain: number) =>
+    `rgb(${Math.round(r + gain * silver + 16 * early + 21 * late)},${Math.round(g + gain * silver + 13 * late)},${Math.round(b + .82 * gain * silver + 8 * high)})`;
+  sky.addColorStop(0, tone(124, 152, 195, 59));
+  sky.addColorStop(.58, tone(101, 129, 175, 43));
+  sky.addColorStop(1, tone(84, 105, 149, 38));
   lctx.fillStyle = sky;
   lctx.fillRect(0, 0, w, h);
+  // Strips of silver through the trees travel across the lot, in the same space as the lamps.
+  if (moon > .3 && sunrise < 1) {
+    const sweep = groundGradient(dawnLight, sunsetLight);
+    const middle = .26 + .52 * Math.min(1, Math.max(0, progress));
+    const strength = (moon - .3) * (.58 + .42 * high);
+    sweep.addColorStop(0, '#588bff00');
+    for (const [offset, alpha] of [[-.23, 0],[-.12,.39],[-.08,.12],[0, .85],[.07,.15],[.19,0]] as const) {
+      sweep.addColorStop(middle + offset, `rgba(52,104,161,${strength * alpha})`);
+    }
+    sweep.addColorStop(1, '#588bff00');
+    lctx.globalCompositeOperation = 'lighter';
+    lctx.fillStyle = sweep;
+    lctx.fillRect(0, 0, w, h);
+    lctx.globalCompositeOperation = 'source-over';
+  }
   if (sunrise > 0) {
     const firstLight = groundGradient(dawnLight, sunsetLight);
     firstLight.addColorStop(0, '#ffe6ba');
@@ -162,9 +186,9 @@ function drawGlows(ctx: CanvasRenderingContext2D, view: View, lights: readonly L
     if (strength <= 0) continue;
     const p = lightPoint(view, light);
     const dip = light.flicker && !still ? light.flicker * waver(time, light.gx * 3.1 + light.gy * 5.7 + (light.dx ?? 0)) : 0;
-    const r = (9 + 26 * light.glow) * view.zoom;
+    const r = (9 + (light.twilight ? 37 : 26) * light.glow) * view.zoom;
     if (p.x < view.x - r || p.y < view.y - r || p.x > view.x + view.w + r || p.y > view.y + view.h + r) continue;
-    const peak = (0.2 + 0.36 * light.glow) * strength * (light.intensity ?? 1) * (1 - dip * 0.5) * lampVisibility;
+    const peak = (0.2 + (light.twilight ? .47 : .36) * light.glow) * strength * (light.intensity ?? 1) * (1 - dip * 0.5) * lampVisibility;
     drawLampHalo(ctx, p.x, p.y, r, peak);
   }
 }
@@ -175,10 +199,7 @@ const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** The color of the outdoor light, shared by the yard and illustrations drawn in daylight. */
 export function applyDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y' | 'w' | 'h'>, dusk: number): void {
-  paintDayGrade(ctx, frame, dusk, smoothstep(0.88, 1, dusk));
-}
-
-function paintDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y' | 'w' | 'h'>, dusk: number, blue: number, yardView?: View): void {
+  const blue = smoothstep(0.88, 1, dusk);
   ctx.save();
   // The colour of the light, multiplied in: white at noon, amber late, slate at the very end.
   const gold = smoothstep(0.3, 0.86, dusk);
@@ -193,8 +214,8 @@ function paintDayGrade(ctx: CanvasRenderingContext2D, frame: Pick<View, 'x' | 'y
   const sun = gold * (1 - blue);
   if (sun > 0.01) {
     ctx.globalCompositeOperation = 'lighter';
-    const source = yardView ? project(yardView, sunsetLight.x, sunsetLight.y) : frame;
-    const farSide = yardView ? project(yardView, dawnLight.x, dawnLight.y) : { x: frame.x + frame.w * 0.75, y: frame.y + frame.h };
+    const source = frame;
+    const farSide = { x: frame.x + frame.w * 0.75, y: frame.y + frame.h };
     const rake = ctx.createLinearGradient(source.x, source.y, farSide.x, farSide.y);
     rake.addColorStop(0, `rgba(255, 150, 60, ${0.2 * sun})`);
     rake.addColorStop(0.55, `rgba(255, 120, 50, ${0.05 * sun})`);
@@ -216,15 +237,41 @@ export function applyDaylight(ctx: CanvasRenderingContext2D, view: View, dusk: n
   ctx.rect(view.x, view.y, view.w, view.h);
   ctx.clip();
 
-  const blue = smoothstep(0.88, 1, dusk);
-  paintDayGrade(ctx, view, dusk, blue, view);
-  drawGlows(ctx, view, lamps, time, dusk);
+  const { dawn, sunset, twilight } = daylightAt(dusk);
+  const evening = sunset * (1 - twilight);
+  const east = project(view, dawnLight.x, dawnLight.y);
+  const west = project(view, sunsetLight.x, sunsetLight.y);
+  const light = ctx.createLinearGradient(west.x, west.y, east.x, east.y);
+  const color = (r: number, g: number, b: number) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
+  // Cool shadows at dawn, neutral midday, amber dusk and the first blue hour.
+  light.addColorStop(0, color(255 - 95*dawn - 116*twilight, 253 - 78*dawn - 36*evening - 112*twilight, 247 - 28*dawn - 85*evening - 50*twilight));
+  light.addColorStop(1, color(255 - 67*evening - 151*twilight, 255 - 24*dawn - 91*evening - 130*twilight, 252 - 50*dawn - 69*evening - 71*twilight));
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = light;
+  ctx.fillRect(view.x, view.y, view.w, view.h);
+  if (dawn > 0 || evening > 0) {
+    ctx.globalCompositeOperation = 'screen';
+    const rake = ctx.createLinearGradient(west.x, west.y, east.x, east.y);
+    rake.addColorStop(0, `rgba(255,131,43,${.54 * evening})`);
+    rake.addColorStop(.47, `rgba(255,166,90,${.1 * (evening + dawn)})`);
+    rake.addColorStop(1, `rgba(255,196,121,${.58 * dawn})`);
+    ctx.fillStyle = rake;
+    ctx.fillRect(view.x, view.y, view.w, view.h);
+    if (dawn > 0) {
+      ctx.save();
+      ctx.globalAlpha = .68 * dawn;
+      drawMist(ctx, view, time);
+      ctx.restore();
+    }
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  drawGlows(ctx, view, lamps, time, Math.max(dusk, .84 * dawn));
 
   // The corners fall off a little, as they do through any lens.
   ctx.globalCompositeOperation = 'source-over';
   const vignette = ctx.createRadialGradient(view.x + view.w / 2, view.y + view.h / 2, view.h * 0.45, view.x + view.w / 2, view.y + view.h / 2, view.w * 0.74);
   vignette.addColorStop(0, 'rgba(20, 12, 6, 0)');
-  vignette.addColorStop(1, `rgba(20, 12, 6, ${0.2 + 0.12 * blue})`);
+  vignette.addColorStop(1, `rgba(20, 12, 6, ${0.2 + 0.12 * twilight})`);
   ctx.fillStyle = vignette;
   ctx.fillRect(view.x, view.y, view.w, view.h);
   ctx.restore();

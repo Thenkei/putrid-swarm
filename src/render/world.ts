@@ -40,18 +40,21 @@ import { mopedPath, type PackTrail } from '../core/epics';
 import { yardPackTrail } from './pack-tracks';
 import { drawHouseDebris, drawHouseRepair, type HouseBreak } from './house-debris';
 import { DISMANTLE_SECONDS, drawWorkChips, showRepairGain, workDone, WORK_CONTACT, type DeviceWork, type DoorWork, type RepairWork } from './yard-work';
+import { drawRoofShadow, yardSun } from './sky';
+import { wagonContact, yardCast, yardContacts } from './yard-contacts';
 import { calmMotion, drawCloudShadows, drawLampHalo, drawMist, floodlightOutput, type Light } from './lighting';
 import { hash2, smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
 import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES } from './scenery';
+import { STACK_TRAVEL, hitsOverhang } from './yard-depth';
 import { drawStand, prepareForest, projectStand, standAt } from './forest';
 import { windAt } from './wind';
 import type { BrushPassage } from './brush';
 import { fallingLeaves, paintLeaf, type YardLeaf } from './yard-leaves';
-import { castShadow, contactShadow, groundPatch, shadowOutline } from './shadows';
+import { contactShadow, groundPatch, shadowOutline } from './shadows';
 import type { DepartureRoute } from '../core/car-path';
-import { drawDepartingCar, drawHeadlightPools, wagonLeaves, type DepartingCar } from './car-departure';
+import { drawDepartingCar, drawHeadlightPools, tyreTracks, wagonLeaves, type DepartingCar } from './car-departure';
 import { drawApproachWindow, drawApproachingHero, type ApproachingHero } from './hero-approach';
 import type { NightOwl } from '../scenes/night-wildlife';
 import { owlDrawable } from './night-owl';
@@ -152,6 +155,7 @@ export interface WorldFrame {
   readonly gateHedge?: GateHedge;
   readonly time: number;
   readonly night: boolean;
+  readonly daylightProgress?: number;
   readonly wear?: RefugeWear;
   readonly houseHpRatio: number;
   readonly indoorShot?: { sector: SectorId; age: number };
@@ -346,20 +350,6 @@ export function indoorShotLights(rot: Rot, sector: SectorId, age: number, reduce
   ];
 }
 
-/** How each fixed thing meets the ground: a soft patch under it and, if it stands tall, the shadow it throws. */
-const PROP_SHADOW: Readonly<Record<PropKind, { readonly rx: number; readonly ry: number; readonly contact: number; readonly cast: number }>> = {
-  car: { rx: 1.3, ry: 1.8, contact: 0.5, cast: 0 },
-  well: { rx: 0.62, ry: 0.62, contact: 0.46, cast: 0.2 },
-  woodpile: { rx: 0.7, ry: 0.7, contact: 0.46, cast: 0 },
-  veg: { rx: 1.1, ry: 0.62, contact: 0.42, cast: 0 },
-  apple: { rx: 0.6, ry: 0.6, contact: 0.42, cast: 0.26 },
-  oak: { rx: 0.66, ry: 0.66, contact: 0.44, cast: 0.28 },
-  rock: { rx: 0.58, ry: 0.58, contact: 0.42, cast: 0 },
-  barrel: { rx: 0.46, ry: 0.46, contact: 0.46, cast: 0.16 },
-  mailbox: { rx: 0.3, ry: 0.3, contact: 0.4, cast: 0.24 },
-  bush: { rx: 0.62, ry: 0.62, contact: 0.4, cast: 0 },
-};
-
 /** Devices tall enough to throw a shadow of their own. */
 const DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
   fence: 0.11, spikes: 0.10, barrier: 0.14, log: 0.20, net: 0.18, floodlight: 0.24, horn: 0.16,
@@ -500,28 +490,7 @@ function groundRing(ctx: CanvasRenderingContext2D, view: View, gx: number, gy: n
 
 // ───────────────────────────── Fixed scenery ─────────────────────────────
 
-// Fixed prop shadows are shared by the ground cache of each view.
-function dressGround(ctx: CanvasRenderingContext2D, view: View): void {
-  const z = view.zoom;
-  ctx.save();
-  ctx.transform(...groundMatrix(view));
-  for (const prop of PROPS) {
-    if (prop.kind === 'car') continue;
-    const ground = PROP_SHADOW[prop.kind];
-    contactShadow(ctx, prop.x + prop.w / 2, prop.y + prop.h / 2, ground.rx, ground.ry, ground.contact);
-  }
-  ctx.restore();
-
-  for (const prop of PROPS) {
-    const ground = PROP_SHADOW[prop.kind];
-    if (ground.cast <= 0) continue;
-    const mount = propMount(prop.kind, view.rot, PROP_ART[prop.kind].h);
-    const p = propRoot(view, prop);
-    castShadow(ctx, propSpriteKey(prop.kind, view.rot), p.x, p.y, mount.h * z, false, ground.cast, 1, mount.foot, mount.fit);
-  }
-}
-
-setGroundDresser(dressGround);
+setGroundDresser(yardContacts);
 
 // ───────────────────────────── Main entry ─────────────────────────────
 
@@ -573,7 +542,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     }});
   }
   drawGround(ctx, view, frame.time, passage, drawables, frame.treePointer);
+  const sun = frame.daylightProgress === undefined ? null : yardSun(view.rot, frame.daylightProgress);
+  if (frame.daylightProgress !== undefined) drawRoofShadow(ctx, view, frame.daylightProgress);
   drawMowerTrails(ctx, view, frame.decals);
+  if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
+    tyreTracks(ctx, view, frame.departureRoute, frame.secondsSinceCarRoll);
+  }
   /** Shadows go down before anything stands on them; they are collected as the scene is. */
   const contacts: { gx: number; gy: number; rx: number; ry: number; alpha: number }[] = [];
   const casts: (() => void)[] = [];
@@ -638,7 +612,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     if (!stand || !onScreen(stand, Math.max(100, stand.h / z))) continue;
     const depth = depthOf(view.rot, tree.gx, tree.gy);
     const wind = windAt(frame.time, tree.gx, tree.gy, tree.trait, view.rot);
-    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034);
+    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034) - (view.look?.x ?? 0) * .064;
     const part = (passage?.bend(tree.gx, tree.gy, view.rot, frame.time) ?? 0) * 0.24;
     let opacity = canopyOpacity(stand.x, stand.y - stand.h * 0.54, stand.w * 0.57, stand.h * 0.56, depth);
     if (frame.treePointer && standAt(stand, frame.treePointer, lean)) opacity = Math.min(.5, opacity);
@@ -685,8 +659,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             }
             ctx.restore();
           }
-          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
-          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w);
+          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor, view.look);
+          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w, view.look);
           drawDoorstepDecals(ctx, view, doorsteps);
           if (frame.indoorShot && VISIBLE_DOORS[view.rot].includes(frame.indoorShot.sector)) {
             drawLitDoorway(ctx, frame.indoorShot.sector, frame.indoorShot.age, left, top, w / art.w);
@@ -715,7 +689,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             showRepairGain(ctx, barX, barY, barW, 5 * z, from, houseHp, houseWork.age, reduced);
           }
           const chimney = houseOffset(view.rot, side.chimney.x, side.chimney.y);
-          drawChimneySmoke(ctx, root.x + chimney.dx * z, root.y - chimney.lift * z, view, frame.time);
+          const shift = houseDamageStage(houseHp) < 3 ? STACK_TRAVEL * HOUSE_PAINT_SCALE : 0;
+          drawChimneySmoke(ctx, root.x + (chimney.dx - shift * (view.look?.x ?? 0)) * z,
+            root.y - (chimney.lift + shift * .65 * (view.look?.y ?? 0)) * z, view, frame.time);
           if (frame.night && !calmMotion()) {
             for (const lamp of side.lamps) {
               if (!lamp.barnLantern) continue;
@@ -745,6 +721,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const p = project(view, gx, gy);
     const { foot, fit } = art;
     const key = propSpriteKey(prop.kind, view.rot);
+    if (sun) yardCast(ctx, prop.kind, key, p.x, p.y, art.h * z, foot, sun);
     const centreDepth = propDepth(view.rot, gx, gy);
     if (frame.homesteadLife) {
       const still = calmMotion();
@@ -785,6 +762,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       depth: centreDepth,
       draw: () => {
         if (departure) {
+          if (frame.exhaustAge !== undefined) {
+            // Exhaust stays at the ignition point as the car backs through it.
+            const parked = project(view, PARKED.x, PARKED.y);
+            drawExhaust(ctx, spriteRect(parked, 150 * z, art.h * z, foot, false), view.rot, z, frame.exhaustAge);
+          }
           drawDepartingCar(ctx, departure, p, art.h * z);
           return;
         }
@@ -829,13 +811,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     });
     // The car comes and goes; everything else that is fixed has its shadow in the ground already.
     if (prop.kind === 'car') {
-      const ground = PROP_SHADOW.car;
       casts.push(() => {
         ctx.save();
         ctx.transform(...groundMatrix(view));
-        ctx.translate(gx, gy);
-        if (departure?.kind === 'driving') ctx.rotate(departure.yaw);
-        contactShadow(ctx, 0, 0, ground.rx, ground.ry, ground.contact * shade);
+        wagonContact(ctx, gx, gy, departure?.kind === 'driving' ? departure.yaw : 0);
         ctx.restore();
       });
     }
@@ -1844,8 +1823,11 @@ function housePaintedAt(view: View, sx: number, sy: number, houseHpRatio: number
   const origin = houseOffset(view.rot, 0, 0);
   const u = ((sx - root.x) / view.zoom - origin.dx) / (art.w * HOUSE_PAINT_SCALE);
   const v = ((sy - root.y) / view.zoom + origin.lift) / (art.h * HOUSE_PAINT_SCALE);
-  return u >= 0 && u < 1 && v >= 0 && v < 1
-    && paintedPixel(art, u, v, facadeForStage(view.rot, key, art, houseDamageStage(houseHpRatio)));
+  if (u < -.04 || u > 1.04 || v < -.04 || v >= 1) return false;
+  const stage = houseDamageStage(houseHpRatio);
+  const image = facadeForStage(view.rot, key, art, stage);
+  return paintedPixel(art, u, v, image) || (!!view.look && stage < 3 &&
+    hitsOverhang(image, view.rot, art.w, art.h, view.look, u * art.w, v * art.h));
 }
 
 /**

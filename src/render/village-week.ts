@@ -2,6 +2,7 @@ import { BOSS_NIGHT } from '../core/data/locations';
 import { FLOWERS } from '../core/flowers';
 import type { GameState } from '../core/types';
 import { hash2 } from './noise';
+import { contactShadow } from './prop-paint';
 
 type Brush = CanvasRenderingContext2D;
 type Frame = { x: number; y: number; w: number; h: number };
@@ -15,10 +16,12 @@ function stroke(c: Brush, colour: string, width: number, x: number, y: number, u
 export function daisies(c: Brush, x: number, y: number, scale: number, laid: boolean, faded: boolean) {
   c.save();
   c.translate(x, y); c.scale(scale, scale); c.rotate(-.27);
-  c.fillStyle = '#28140461';
-  c.beginPath(); c.ellipse(4, 8, 91, 24, 0, 0, 2 * Math.PI); c.fill();
-  for (let i = 0; i < (laid ? 14 : 13); i++) {
-    const u = i * 12 - 78, v = i % 2 ? 3 : -7;
+  const count = laid ? 14 : 13;
+  const row = (i: number) => (i % 2 ? 3 : -7) + 4 * hash2(i, 0, 67);
+  contactShadow(c, laid ? 0 : -6, 9, laid ? 104 : 98, 26, 0, .45);
+  for (let i = 0; i < count; i++) {
+    const u = i * 12 - 78, v = row(i);
+    stroke(c, '#2f150fa6', 3, u + 3, v + 2, u - 13, v + 29);
     stroke(c, '#392c15', 3, u, v, u - 16, v + 28);
     stroke(c, faded ? '#996434' : '#839144', 1.6, u, v, u - 16, v + 27);
     c.fillStyle = faded ? '#684321' : '#4e6026';
@@ -26,12 +29,16 @@ export function daisies(c: Brush, x: number, y: number, scale: number, laid: boo
   }
   stroke(c, '#352112', 5, -92, 14, 74, 14);
   stroke(c, '#c9974e', 3, -93, 13, 74, 13);
-  for (let i = 0; i < (laid ? 14 : 13); i++) {
-    const u = i * 12 - 78, v = i % 2 ? 3 : -7;
-    c.save(); c.translate(u, v); c.scale(1, .77); c.rotate(i);
+  for (let i = 0; i < count; i++) {
+    const u = i * 12 - 78, v = row(i);
+    c.save(); c.translate(u, v); c.scale(.89 + .12 * hash2(i, 1, 67), .72);
+    c.beginPath(); c.ellipse(3, 4, 11, 10, 0, 0, 2 * Math.PI);
+    c.fillStyle = '#31190980'; c.fill();
+    c.rotate(i);
     for (let p = 0; p < 10; p++) {
       c.rotate(Math.PI / 5);
-      c.fillStyle = faded ? '#aa8248' : p % 2 ? '#fef1c7' : '#e8d6a5';
+      const lit = Math.cos(i + (p + 1) * Math.PI / 5) < 0;
+      c.fillStyle = faded ? lit ? '#b18956' : '#8c6036' : lit ? '#f5e1b4' : '#d3b480';
       c.strokeStyle = '#593817'; c.lineWidth = .9;
       c.beginPath(); c.ellipse(6.6, 0, 5, 2.3, .04, 0, Math.PI * 2); c.stroke(); c.fill();
     }
@@ -39,7 +46,8 @@ export function daisies(c: Brush, x: number, y: number, scale: number, laid: boo
     c.fillStyle = '#fbbb36'; c.beginPath(); c.arc(-1, -1, 3.3, 0, Math.PI * 2); c.fill();
     c.restore();
   }
-  c.rotate(.15); c.fillStyle = '#512d14'; c.fillRect(20, 6, 36, 20);
+  c.rotate(.15); contactShadow(c, 40, 20, 25, 10, 0, .62);
+  c.fillStyle = '#512d14'; c.fillRect(20, 6, 36, 20);
   c.fillStyle = '#ebca88'; c.fillRect(20, 5, 35, 18);
   c.strokeStyle = '#93402a'; c.lineWidth = 1.5;
   c.beginPath(); c.arc(43, 13, 7, 0, 2 * Math.PI); c.stroke();

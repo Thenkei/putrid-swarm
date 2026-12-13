@@ -1,16 +1,57 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PARKED } from '../src/core/car-path';
 import { DOOR_OUTWARD, THRESHOLDS } from '../src/house-layout';
-import { actCel, footfalls, heroApproachShot, leadAfter, sampleApproach, SETTLE, strideAt, stridePlan, TIN_KEYS, walkPhase, wayFor, windowCelAt, fallCelAt } from '../src/render/hero-approach';
+import { actCel, approachView, footfalls, heroApproachShot, leadAfter, sampleApproach, SETTLE, strideAt, stridePlan, TIN_KEYS, walkPhase, wayFor, windowCelAt, fallCelAt } from '../src/render/hero-approach';
 import ACTS from '../src/render/hero-acts.json';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../src/render/yard-cat';
 import { groundTerrainAt } from '../src/render/terrainfield';
-import { boardCel, carDepartureShot, carManeuver, departingCar } from '../src/render/car-departure';
+import { project } from '../src/render/projection';
+import { BOARDING_VIEW, departureView, boardCel, carDepartureShot, carManeuver, departingCar } from '../src/render/car-departure';
 import WALK from '../src/render/hero-walk.json';
 
 // The route uses the registered feet, timing and scene geometry without drawing the atlas.
 vi.mock('../src/engine/assets', () => ({ sprite: () => ({}) }));
 
+it.each(['reverse', 'carefulReverse', 'forward'] as const)('frames the whole wagon from boarding to road (%s)', route => {
+  const shot = carDepartureShot(false, route)!;
+  expect(departureView(route, -shot.rollAt)).toEqual(BOARDING_VIEW);
+  const duration = shot.duration - shot.rollAt;
+  for (let i = 0; i <= 80; i++) {
+    const t = duration * i / 80;
+    const { position } = carManeuver(t, route);
+    const view = departureView(route, t);
+    const foot = project(view, position.x, position.y);
+    // Allow room for the sweep of the nose, the rack and the near tyre.
+    expect(foot.x).toBeGreaterThan(100 * view.zoom);
+    expect(foot.x).toBeLessThan(view.w - 100 * view.zoom);
+    expect(foot.y).toBeGreaterThan(90 * view.zoom);
+    expect(foot.y).toBeLessThan(view.h - 50 * view.zoom);
+  }
+});
+
 describe('the walk from the house to the wagon', () => {
+  it.each([0, 1, 2])('keeps the approach and the parked wagon in frame until boarding (visit %s)', visit => {
+    for (const injured of [false, true]) {
+      const shot = heroApproachShot(visit, injured, 1)!;
+      for (let i = 0; i <= 40; i++) {
+        const time = shot.duration * i / 40;
+        const view = approachView(shot, time, BOARDING_VIEW);
+        const hero = sampleApproach(shot, time);
+        const feet = project(view, hero.position.x, hero.position.y);
+        const wagon = project(view, PARKED.x, PARKED.y);
+        expect(feet.x).toBeGreaterThan(45 * view.zoom);
+        expect(feet.x).toBeLessThan(view.w - 45 * view.zoom);
+        expect(feet.y - (hero.lift + 78) * view.zoom).toBeGreaterThan(0);
+        expect(feet.y).toBeLessThan(view.h);
+        expect(wagon.y + 30 * view.zoom).toBeLessThan(view.h);
+      }
+      const last = approachView(shot, shot.duration, BOARDING_VIEW);
+      expect(last.cx).toBeCloseTo(BOARDING_VIEW.cx);
+      expect(last.cy).toBeCloseTo(BOARDING_VIEW.cy);
+      expect(last.zoom).toBeCloseTo(BOARDING_VIEW.zoom);
+    }
+  });
+
   it.each([false, true])('clears the sill before either door closes (one arm = %s)', oneArmed => {
     for (const [visit, sector] of [[0, 'portail'], [2, 'grange']] as const) {
       const shot = heroApproachShot(visit, oneArmed, 1)!;

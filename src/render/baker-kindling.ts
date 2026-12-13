@@ -1,3 +1,4 @@
+import { contactShadow } from './prop-paint';
 import kindlingUrl from '../assets/baker-kindling.webp';
 import { MAILBOX } from '../core/map';
 import { depthOf, project, type View } from './projection';
@@ -33,8 +34,8 @@ export function kindlingDrawable(ctx: CanvasRenderingContext2D, view: View) {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.scale(view.zoom, view.zoom);
-    ctx.fillStyle = '#2f221982';
-    ctx.beginPath(); ctx.ellipse(-1, 0, 23, 7, -.11, 0, Math.PI * 2); ctx.fill();
+    contactShadow(ctx, 3, -1, 30, 8, -.11, .55);
+    contactShadow(ctx, -2, -2, 23, 5, -.11, .81);
     ctx.drawImage(art, -27, -32, 54, 34);
     ctx.restore();
   } };
