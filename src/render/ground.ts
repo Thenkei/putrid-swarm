@@ -5,7 +5,7 @@
 // under the trees and the shadow of the house. What does change (the edge of the world as the
 // view pans, the darkness closing in beyond the clearing) is drawn live by `drawGround`.
 
-import { GRID_H, GRID_W, HOUSE } from '../core/map';
+import { GRID_H, GRID_W } from '../core/map';
 import { sprite, type Sprite } from '../engine/assets';
 import { fbm, smoothstep } from './noise';
 import { TH, TW, groundMatrix, project, viewBounds, viewX, viewY, world, type Point, type Rot, type View } from './projection';
@@ -248,32 +248,6 @@ function toGrid(target: CanvasRenderingContext2D, rot: Rot): void {
   }
 }
 
-/** Cache pixel of a point given in view cells (the grid as that side of the house sees it). */
-const cachePoint = (vx: number, vy: number): { x: number; y: number } => ({
-  x: (((vx - vy) * TW) / 2 - GROUND_X0) * GROUND_SCALE,
-  y: (((vx + vy) * TH) / 2 - GROUND_Y0) * GROUND_SCALE,
-});
-
-/**
- * Fills a polygon, given in cache pixels, as a blurred patch of shadow ink. The blur is the
- * canvas's own drop shadow of a shape drawn off the picture, which every browser has, unlike the
- * blur filter; it is paid once, when the ground is built.
- */
-function softPolygon(ctx: CanvasRenderingContext2D, points: readonly { x: number; y: number }[], blur: number, alpha: number): void {
-  const away = 20000;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.shadowColor = `rgba(${SHADOW_RGB}, ${alpha})`;
-  ctx.shadowBlur = blur;
-  ctx.shadowOffsetX = away;
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x - away, p.y) : ctx.lineTo(p.x - away, p.y)));
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
 /** Two wheel ruts along the gravel track, worn darker, running out under the trees. */
 function paintRuts(ctx: CanvasRenderingContext2D, rot: Rot): void {
   toGrid(ctx, rot);
@@ -387,13 +361,6 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0);
   drawYardPlants(ctx, bakingView(rot), field);
 
-  // Only ambient shade belongs in the cache. The roof follows the sun at render time.
-  const x0 = Math.min(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
-  const x1 = Math.max(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
-  const y0 = Math.min(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
-  const y1 = Math.max(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
-  const grow = 0.22;
-  softPolygon(ctx, [cachePoint(x0 - grow, y0 - grow), cachePoint(x1 + grow, y0 - grow), cachePoint(x1 + grow, y1 + grow), cachePoint(x0 - grow, y1 + grow)], 16 * GROUND_SCALE, 0.5);
   // The cache ends in forest floor; its last cells fade out so the live ground beyond takes over unseen.
   toGrid(ctx, rot);
   ctx.globalCompositeOperation = 'destination-out';

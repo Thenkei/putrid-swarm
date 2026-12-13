@@ -15,6 +15,7 @@ import { TREES, TREE_ROWS, treesIn } from '../src/render/scenery';
 import { FIELD_MARGIN, GROUND_TERRAINS, buildTerrainField, groundTerrainAt, layerAlpha, onTrack, roadCentre, vergeCover, weightAt } from '../src/render/terrainfield';
 import { drawBarrierFootprint, drawParticle, pickDoor, propSpriteKey } from '../src/render/world';
 import { drawHornWaves, netFlightAt, netWrapAt } from '../src/render/trap-fx';
+import { yardSun } from '../src/render/sky';
 import { castSilhouette } from '../src/render/shadows';
 import { DOOR_OPENINGS, VISIBLE_DOORS, THRESHOLDS, doorStance } from '../src/render/house';
 import { HOUSE_PAINT_SCALE, PROP_FEET, houseOffset, propRoot, spriteRect } from '../src/render/registration';
@@ -279,15 +280,21 @@ describe('sprite registration through a camera change', () => {
       const slope = (type === 'fence' ? 1 : -1) * (facing === 0 ? 1 : -1) * TH / TW;
       expect(Math.abs((right.y - left.y) - (right.x - left.x) * slope)).toBeLessThan(1.25);
       // A post tip is at ground level, so its shadow and paint meet at the same pixel.
-      const matrices: number[][] = [];
-      const ctx = { save() {}, restore() {}, drawImage() {}, transform: (...m: number[]) => matrices.push(m) };
-      castSilhouette(ctx as unknown as CanvasRenderingContext2D, { width: 40, height: 40 } as HTMLCanvasElement,
-        0, 0, art.h, art.flip, 1, .85, art.foot, art.fit);
-      const cast = matrices[0]!;
-      for (const tip of screen) {
-        const x = tip.x * (art.flip ? -1 : 1);
-        expect(Math.abs(cast[0]! * x + cast[2]! * tip.y + cast[4]! - tip.x)).toBeLessThan(1);
-        expect(Math.abs(cast[1]! * x + cast[3]! * tip.y + cast[5]! - tip.y)).toBeLessThan(1);
+      for (const reach of [.85, yardSun(rot, .1), yardSun(rot, .5), yardSun(rot, .8)]) {
+        const matrices: number[][] = [];
+        const ctx = { save() {}, restore() {}, drawImage() {}, transform: (...m: number[]) => matrices.push(m) };
+        castSilhouette(ctx as unknown as CanvasRenderingContext2D, { width: 40, height: 40 } as HTMLCanvasElement,
+          0, 0, art.h, art.flip, 1, reach, art.foot, art.fit);
+        const cast = matrices[0]!;
+        if (typeof reach !== 'number') {
+          expect(-cast[2]!).toBeCloseTo(reach.x);
+          expect(-cast[3]!).toBeCloseTo(reach.y);
+        }
+        for (const tip of screen) {
+          const x = tip.x * (art.flip ? -1 : 1);
+          expect(Math.abs(cast[0]! * x + cast[2]! * tip.y + cast[4]! - tip.x)).toBeLessThan(1);
+          expect(Math.abs(cast[1]! * x + cast[3]! * tip.y + cast[5]! - tip.y)).toBeLessThan(1);
+        }
       }
     }
   });

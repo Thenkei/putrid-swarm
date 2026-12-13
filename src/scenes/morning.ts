@@ -469,6 +469,7 @@ export class MorningScene implements Scene {
       frame: {
         time: 0,
         night: false,
+        daylightProgress: 0,
         laundrySheet: this.state.day + 1 === MOON_NIGHT,
         mopedWreck: wreckSector(this.state),
         porchStove: stoveOnPorch(this.state),

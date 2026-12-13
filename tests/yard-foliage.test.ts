@@ -121,7 +121,7 @@ describe('yard foliage', () => {
       const paint = canvas(), points: string[] = [];
       const noop = () => {};
       const ctx = { ...paint, fillRect: noop, stroke: noop, beginPath: noop, moveTo: noop, lineTo: noop, rotate: noop,
-        quadraticCurveTo: noop, fill: noop, createRadialGradient: () => ({ addColorStop: noop }) };
+        ellipse: noop, quadraticCurveTo: noop, fill: noop, createRadialGradient: () => ({ addColorStop: noop }) };
       paint.drawImage.mockImplementation((image, dx, dy, w, h) => {
         if (image.key !== 'yard_scatter_leaves' && image.key !== 'yard_scatter_back_leaves') return;
         const back = image.key === 'yard_scatter_back_leaves';

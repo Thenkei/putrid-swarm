@@ -8,7 +8,12 @@ export interface PaintFit {
   readonly shearY: number;
   readonly scaleY: number;
   /** For a raised rail, the line through its planted supports in fitted, unmirrored screen space. */
-  readonly support?: { readonly slope: number; readonly interceptPerHeight: number };
+  readonly support?: {
+    readonly slope: number;
+    readonly interceptPerHeight: number;
+    /** Horizontal post offsets from the mount, in units of sprite height. */
+    readonly ends: readonly [number, number];
+  };
 }
 export const BOTTOM_CENTRE: Foot = [0.5, 1];
 

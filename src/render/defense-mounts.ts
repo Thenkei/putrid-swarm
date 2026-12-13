@@ -18,7 +18,9 @@ function rail(h: number, aspect: number, direction: 1 | -1, left: Landmark, righ
   const paintedSlope = (right[1] - left[1]) / ((right[0] - left[0]) * aspect);
   const slope = direction * TH / TW;
   const interceptPerHeight = (left[1] - centre[1] - paintedSlope * aspect * (left[0] - centre[0])) / 200;
-  return { h, foot: [centre[0] / 200, centre[1] / 200], fit: { shearY: slope - paintedSlope, scaleY: 1, support: { slope, interceptPerHeight } } };
+  const ends = [(left[0] - centre[0]) * aspect / 200, (right[0] - centre[0]) * aspect / 200] as const;
+  return { h, foot: [centre[0] / 200, centre[1] / 200],
+    fit: { shearY: slope - paintedSlope, scaleY: 1, support: { slope, interceptPerHeight, ends } } };
 }
 
 const frontFence = rail(42, 169 / 150, 1, [30, 146], [176, 197], [103, 167]);

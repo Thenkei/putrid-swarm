@@ -1,6 +1,7 @@
 import type { SectorId } from '../core/types';
 import { HOUSE_CENTER } from '../core/map';
 import { paintingImage, sprite, type Sprite } from '../engine/assets';
+import { foundationEdge } from './house-footing';
 import { roofRelief } from './yard-depth';
 import { depthOf, project, type Point, type Rot, type View } from './projection';
 import { houseOffset, HOUSE_PAINT_SCALE } from './registration';
@@ -289,6 +290,7 @@ export function paintHouse(ctx: CanvasRenderingContext2D, rot: Rot, key: string,
   ctx.scale(width / intact.w, width / intact.w);
   ctx.drawImage(image, 0, 0, intact.w, intact.h);
   if (look && houseDamageStage(health) < 3) roofRelief(ctx, rot, image, intact.w, intact.h, look);
+  foundationEdge(ctx, rot);
   const visible = VISIBLE_DOORS[rot];
   for (const sector of visible) if (barricades[sector].hp <= 0) breachedDoor(ctx, sector);
   if (door && door.open > 0 && visible.includes(door.sector)) {

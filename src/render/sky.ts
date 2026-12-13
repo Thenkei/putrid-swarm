@@ -81,38 +81,58 @@ export function yardSun(rot: Rot, progress: number) {
   };
 }
 
+// Screen-space offsets from the house centre, before camera zoom.
+export function roofOutline(x: number, y: number) {
+  const u = .68 * x, v = .68 * y;
+  const points = [
+    [-132, 0], [0, -32], [132, 0], [0, 32], // masonry
+    [u - 132, v], [u, v - 32], [u + 132, v], [u, v + 32], // eaves
+    [x - 66, y + 16], [x + 66, y - 16], // ridge
+  ] as const;
+  // Walk the convex outline. Which wall receives the shadow changes continuously
+  // around noon, including when the light shines straight down a wall.
+  let first: readonly [number, number] = points[0];
+  for (const p of points) if (p[0] < first[0]) first = p;
+  const hull: (readonly [number, number])[] = [];
+  let a = first;
+  for (let i = 0; i < points.length; i++) {
+    hull.push(a);
+    let b: readonly [number, number] = a;
+    for (const p of points) {
+      const px = p[0] - a[0], py = p[1] - a[1];
+      const bx = b[0] - a[0], by = b[1] - a[1];
+      const cross = bx * py - by * px;
+      if (cross < 0 || (cross === 0 && px * px + py * py > bx * bx + by * by)) b = p;
+    }
+    if (b === first) break;
+    a = b;
+  }
+  return hull;
+}
+
 // A gabled shadow projected onto the ground before tracks, traps and route highlights.
 // The sun crosses the same world coordinates in both orientations of the yard.
 export function drawRoofShadow(c: Brush, view: View, progress: number) {
-  const { shadowX: dx, shadowY: dy, twilight } = daylightAt(progress);
-  if (twilight >= 1) return;
-  const at = (x: number, y: number) => project(view, HOUSE_CENTER.x + x, HOUSE_CENTER.y + y);
-  const foot = at(0, 0);
-  const ridge = at(dx, dy);
-  const g = c.createLinearGradient(foot.x, foot.y, ridge.x, ridge.y);
+  const sun = yardSun(view.rot, progress);
+  if (!sun.strength) return;
+  const root = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+  // The painted footprint is wide and shallow. The collision diamond would
+  // put its nearest corner halfway down the path, well beyond the steps.
+  const dx = sun.x * 246, dy = sun.y * 246;
+  c.save();
+  c.translate(root.x, root.y);
+  c.scale(view.zoom, view.zoom);
+  const g = c.createLinearGradient(0, 0, dx, dy);
   g.addColorStop(0, '#181427');
   g.addColorStop(1, '#282037');
-  c.save();
   c.fillStyle = g;
-  c.globalAlpha = 0.095 * (1 - twilight);
-  // Overlapping silhouettes soften the far edge without a full-frame blur.
-  for (const scale of [0.93, 1, 1.07]) {
-    const x = dx * scale,
-      y = dy * scale;
-    const sign = y < 0 ? -1 : 1;
-    const w = 1.85 * sign;
+  c.globalAlpha = .095 * sun.strength;
+  // Sweep from the base to the eaves and ridge. The fixed corners do not
+  // drift when the three projected outlines spread at the far edge.
+  for (const scale of [.93, 1, 1.07]) {
+    const x = dx * scale, y = dy * scale;
     c.beginPath();
-    for (const [a, b] of [
-      [-w, -w],
-      [-w + x * 0.74, -w + y * 0.74],
-      [x, w * 0.45 + y],
-      [w + x * 0.74, w + y * 0.74],
-      [w, w],
-      [-w, w],
-    ] as const) {
-      const p = at(a, b);
-      c.lineTo(p.x, p.y);
-    }
+    for (const [px, py] of roofOutline(x, y)) c.lineTo(px, py);
     c.closePath();
     c.fill();
   }
