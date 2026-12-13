@@ -36,7 +36,7 @@ async function tour(lang, phone) {
   try {
     await resume();
     await page.locator('.tonight').waitFor();
-    assert.equal(await page.locator('.crowd-warning').count(), 0);
+    assert.match(await page.locator('.tonight .crowd-warning').innerText(), lang === 'fr' ? /oiseaux.*branches/ : /bird.*branches/);
     await click('.notebook-shelf');
     await page.locator('.outing-notes').waitFor();
     await shot('notebook');
@@ -75,9 +75,10 @@ async function tour(lang, phone) {
       app.state = { ...newGame(54), day: 2 };
       goDay(app);
     });
-    const warning = page.locator('.tonight .crowd-warning');
+    const warning = page.locator('.tonight .crowd-warning:has(strong)');
     await warning.waitFor();
-    assert.match(await warning.innerText(), lang === 'fr' ? /cinquante.*portail/ : /fifty.*gate/);
+    assert.match(await warning.innerText(), lang === 'fr' ? /dans le bois.*chaque matin/ : /in the woods.*every morning/);
+    assert.doesNotMatch(await warning.innerText(), /cinquante|fifty/i);
     assert.ok(await warning.evaluate(node => {
       const box = node.getBoundingClientRect();
       const panel = node.parentElement;

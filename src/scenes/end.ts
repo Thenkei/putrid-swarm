@@ -32,6 +32,7 @@ import { calmMotion } from '../render/lighting';
 import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
+import { endingsTally } from '../engine/progress';
 import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
 import { SWARMED } from './finale';
@@ -43,6 +44,7 @@ export interface EndOptions {
   readonly song?: { readonly result: JamResult; readonly record: RecordOutcome };
   /** This ending had never been seen in this browser. */
   readonly firstTime?: boolean;
+  readonly previousCount?: number;
   readonly playLiftCollapse?: boolean;
   /** The montage has reached its last frame, which the recap can share without a fade through black. */
   readonly swarmTime?: number;
@@ -55,7 +57,9 @@ export class EndScene implements Scene {
   private time = 0;
   private recapAt = 0;
   private skip: HTMLButtonElement | null = null;
-  private stamped = false;
+  private recordStamped = false;
+  private discoveryStamped = false;
+  private album: HTMLButtonElement | null = null;
   private collapse = false;
   private recap!: HTMLElement;
   /** Null when the orchard ended the run. */
@@ -171,6 +175,12 @@ export class EndScene implements Scene {
     this.recapAt = this.collapse ? LIFT_RECAP : 0;
     const heading = el('h1', { text: title });
     heading.tabIndex = -1;
+    this.album = albumButton('end');
+    if (this.album && this.options.firstTime && !calmMotion()) {
+      const { seen, total } = endingsTally();
+      const n = this.options.previousCount ?? Math.max(0, seen - 1);
+      this.album.textContent = fmt(s.end.seen, { n, total });
+    }
     this.recap = el('div', { class: `center-col end ${fate === 'lift' ? 'lift-ending' : this.kind ?? 'fate'}` }, [
       el('div', { class: 'end-details' }, [
         this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
@@ -181,7 +191,7 @@ export class EndScene implements Scene {
         el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
       ]),
       el('div', { class: 'row end-actions' }, buttons),
-      albumButton('end'),
+      this.album,
     ]);
     this.recap.hidden = this.collapse;
     this.app.ui.append(this.recap);
@@ -249,8 +259,17 @@ export class EndScene implements Scene {
         if (this.time >= LIFT_RECAP) this.showRecap();
       }
     }
-    if (!this.stamped && this.options.song?.record.beaten && this.time >= this.recapAt + .90) {
-      this.stamped = true;
+    if (!this.discoveryStamped && this.options.firstTime && !this.collapse && this.time >= this.recapAt + .5) {
+      this.discoveryStamped = true;
+      audio.play('stamp');
+      this.recap.classList.add('stamped');
+      if (this.album) {
+        const { seen, total } = endingsTally();
+        this.album.textContent = fmt(S().end.seen, { n: seen, total });
+      }
+    }
+    if (!this.recordStamped && this.options.song?.record.beaten && this.time >= this.recapAt + .90) {
+      this.recordStamped = true;
       audio.play('blast');
     }
   }

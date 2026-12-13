@@ -222,7 +222,7 @@ export type SimEvent = (
   | { readonly type: 'device_broken'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number }
   | { readonly type: 'enemy_hit'; readonly x: number; readonly y: number; readonly amount: number; readonly pose: EnemyImpact; /** A crossbow bolt: its own sound has already been heard at the opening. */ readonly bolt?: true }
   | { readonly type: 'enemy_dead'; readonly id: number; readonly enemy: EnemyTypeId; readonly x: number; readonly y: number; readonly fx: number; readonly fy: number; readonly pose: EnemyImpact; readonly stain?: Decal }
-  | { readonly type: 'barricade_hit'; readonly sector: SectorId }
+  | { readonly type: 'barricade_hit'; readonly sector: SectorId; readonly damage: number }
   | { readonly type: 'breach'; readonly sector: SectorId }
   | { readonly type: 'house_defense'; readonly sector: SectorId }
   /** One blast, one shell, one of them down: `shells` is what is left after it. */
@@ -1845,7 +1845,7 @@ export class NightSim {
     if (this.lampDoor === sector && !fromInside) amount *= LAST_WATCH.lamp.blows;
     barricade.hp = Math.max(0, barricade.hp - amount);
     this.engaged = true;
-    if (announce) this.events.push({ type: 'barricade_hit', sector });
+    if (announce) this.events.push({ type: 'barricade_hit', sector, damage: amount });
     if (barricade.hp <= 0) {
       this.breaches++;
       this.lastBreachAt = this.time;

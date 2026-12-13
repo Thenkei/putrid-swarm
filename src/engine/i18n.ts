@@ -63,3 +63,7 @@ export function durationLabel(hours: number): string {
   if (!minutes) return hourPart;
   return current === 'fr' ? `${hourPart} ${minutes}` : `${hourPart} ${minutes}m`;
 }
+
+export function daylightLabel(hours: number): string {
+  return Math.round(hours * 60) <= 0 ? S().map.dusk : fmt(S().day.hoursLeft, { duration: durationLabel(hours) });
+}

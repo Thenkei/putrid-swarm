@@ -13,9 +13,11 @@ import { bulletin, dialName, frequency, relay, thoughts } from './road-lines';
 
 const CHANNEL = 'break';
 const DRIVER = 'break-driver';
-const label = (button: HTMLButtonElement, name: string) => {
-  button.title = name;
+const label = (button: HTMLButtonElement, name: string, shortcut: string) => {
+  const key = shortcut === 'ArrowLeft' ? '←' : shortcut === 'ArrowRight' ? '→' : shortcut;
+  button.title = `${name} (${key})`;
   button.setAttribute('aria-label', name);
+  button.setAttribute('aria-keyshortcuts', shortcut);
 };
 
 export class RoadRadio {
@@ -50,12 +52,12 @@ export class RoadRadio {
     this.day = state.day;
     this.station = plan.station;
     this.previous = this.station === 'off' ? tuned(state) : this.station;
-    if (this.previous === 'off') this.previous = 'rock';
+    if (this.previous === 'off') this.previous = STATIONS[state.flags['fm:last'] ?? 0] ?? 'rock';
     const lines = plan.thought ? thoughts[plan.thought] : [];
     for (const id of lines) if (id) void audio.prepareSample(id);
     const key = (step: number, title: string) => {
       const button = el('button', { class: 'fm-key', text: step < 0 ? '◀' : '▶', onClick: () => this.turn(step) });
-      label(button, title);
+      label(button, title, step < 0 ? 'ArrowLeft' : 'ArrowRight');
       return button;
     };
     this.display.setAttribute('aria-live', 'polite');
@@ -93,10 +95,11 @@ export class RoadRadio {
       el('b', { text: dialName(this.station) }),
       el('small', { text: off ? L('Allumer', 'Power on') : 'FM ' + frequency[this.station] }),
     );
-    label(this.power, off ? L('Allumer la radio', 'Turn radio on') : L('Éteindre la radio', 'Turn radio off'));
+    label(this.power, off ? L('Allumer la radio', 'Turn radio on') : L('Éteindre la radio', 'Turn radio off'), 'R');
     this.listen.textContent = this.holding
       ? L('Reprendre le trajet', 'Continue trip')
       : L('Écouter la suite', 'Keep listening');
+    label(this.listen, this.listen.textContent, 'L');
     this.listen.setAttribute('aria-pressed', String(this.holding));
     this.listen.hidden = !this.song || off || this.song.done;
   }
@@ -157,6 +160,7 @@ export class RoadRadio {
     if (manual) {
       this.retuned = true;
       this.changes['fm:preset'] = STATIONS.indexOf(station);
+      if (station === 'off') this.changes['fm:last'] = STATIONS.indexOf(this.previous);
       audio.play(station === 'off' ? 'radio_off' : 'radio_knob', 0.65);
     }
     if (station !== 'off') this.previous = station;

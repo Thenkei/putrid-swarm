@@ -27,8 +27,8 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel } from '../engine/i18n';
-import { costLine, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
+import { S, fmt, daylightLabel, durationLabel } from '../engine/i18n';
+import { daylightMeter, costLine, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
 import { goHomeStretch } from './flow';
 import { WashersBoard, type Landing, type Side } from './washers';
 import { CamperPocket } from './camper-pocket';
@@ -681,8 +681,8 @@ export class AmbushScene implements Scene {
         el('span', { class: 'label-strong', text: s.encounter.road.title }),
         el('span', { class: 'sep' }),
         el('span', { text: clockLabel(state.hoursLeft) }),
-        el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]),
-        el('span', { class: 'muted', text: fmt(s.day.hoursLeft, { duration: durationLabel(state.hoursLeft) }) }),
+        daylightMeter(state.hoursLeft),
+        el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
         returnCargoBar(state),
       ]),
     );

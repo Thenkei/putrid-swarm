@@ -12,7 +12,7 @@ import type { GameState } from '../core/types';
 import { audio, type Sfx } from '../engine/audio';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
-import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { daylightLabel, durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import kitchenDay from '../assets/epic-kitchen-day.webp';
 import kitchenStoveAtDoor from '../assets/epic-kitchen-stove-door.webp';
@@ -576,7 +576,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     const clock = el('span', { class: 'room-clock' });
     const tell = (spent = 0) => {
       const left = app.state!.hoursLeft;
-      clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + fmt(S().day.hoursLeft, { duration: durationLabel(left) });
+      clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + daylightLabel(left);
       clock.classList.toggle('room-clock-spent', spent > 0);
     };
     /** The room now shown, and the point Hugo is standing at in it. */

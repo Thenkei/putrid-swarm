@@ -8,11 +8,11 @@
   float:left; width:45px; height:48px; margin-right:7px;
   background:center top / 115% auto no-repeat; border-radius:50%;
 }
-/* Use the space beside the notebook above the yard on upright phones. */
+/* Use the space beside the desk and notebook above the yard on upright phones. */
 @media (max-width:880px) and (orientation:portrait) and (min-height:500px) {
   .tonight .crowd-warning {
-    position:absolute; right:calc(82px / var(--stage-scale)); bottom:calc(708px + 6px / var(--stage-scale));
-    width:min(440px,calc(100vw - 106px)); transform-origin:bottom right; transform:scale(calc(1 / var(--stage-scale)));
+    position:absolute; right:calc(184px / var(--stage-scale)); bottom:calc(700px + 6px / var(--stage-scale));
+    width:min(440px,calc(100vw - 202px)); transform-origin:bottom right; transform:scale(calc(1 / var(--stage-scale)));
     background:#231c14; border:1px solid #685237; border-radius:6px; padding:8px;
     font:18px/1.18 var(--hud-font);
   }

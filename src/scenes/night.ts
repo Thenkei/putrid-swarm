@@ -66,7 +66,7 @@ import { rattlePoint } from '../render/rattle';
 import { DefenseMotion, deviceArt } from '../render/defenses';
 import { DOOR_OUTWARD, THRESHOLDS, doorStance, houseDamageStage } from '../render/house';
 import { HOUSE_BREAK_SECONDS, type HouseBreak } from '../render/house-debris';
-import { calmMotion, drawNoSignal, drawRetune, floodlightOutput, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
+import { calmMotion, drawNoSignal, drawRetune, drawSignalKnock, floodlightOutput, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
@@ -230,6 +230,7 @@ export class NightScene implements Scene {
   private ending: { survived: boolean; t: number } | null = null;
   private flash = 0;
   private retuneAt = -Infinity;
+  private signalKnockAt = -Infinity;
   private lostPicture: HTMLCanvasElement | undefined;
   /**
    * A camera went dark with the Chief's detector on the desk: the page about it, waiting to be read at the monitor,
@@ -1134,6 +1135,7 @@ export class NightScene implements Scene {
     // Its thumbnail was off screen while the main monitor followed this sector.
     this.renderMini(this.cam);
     this.cam = sector;
+    this.signalKnockAt = -Infinity;
     this.revealedProps.clear();
     this.retuneAt = this.time;
     this.layoutMinis();
@@ -1965,6 +1967,9 @@ export class NightScene implements Scene {
           break;
         }
         case 'barricade_hit':
+          if (event.sector === this.cam && event.damage >= 7 && this.time - this.signalKnockAt > .65) {
+            this.signalKnockAt = this.time;
+          }
           if (event.sector === 'grange') this.barnMoth.knock(this.sim.time);
           if (!this.insideKnockRinging(event.sector)) audio.play('door');
           this.particles.push({ kind: 'dust', x: THRESHOLDS[event.sector].gx, y: THRESHOLDS[event.sector].gy, threshold: event.sector, age: 0, life: 0.4, radius: 0.8 });
@@ -2574,6 +2579,7 @@ export class NightScene implements Scene {
       drawPlantedBolts(ctx, view, drawn);
       this.crossbow.drawFeed(ctx, view, drawn, frame.houseHpRatio);
       if (this.epic.mopedSector === this.cam) drawMopedTarget(ctx, view, this.cam, this.epic.mopedGroup);
+      drawSignalKnock(ctx, view, this.time - this.signalKnockAt);
       drawRetune(ctx, view, this.time - this.retuneAt);
     }
 

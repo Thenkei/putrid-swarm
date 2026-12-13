@@ -61,7 +61,7 @@ function unload(app: App): void {
     app.state = arrival.value.state;
     app.save();
   }
-  goDay(app, { arrivedByCar: arrival?.ok === true, deliveredMoped: !!(arrival?.ok && state && epicFlag(state, 'loaded')) });
+  goDay(app, arrival?.ok && state ? { beforeUnload: state, deliveredMoped: !!epicFlag(state, 'loaded') } : {});
   if (arrival?.ok && state) tripLine('home', state);
 }
 

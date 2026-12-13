@@ -51,7 +51,7 @@ import type { App } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
-import { el } from '../engine/dom';
+import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
@@ -60,15 +60,6 @@ const button = (text: string, onClick: () => void) => el('button', { class: 'btn
 const choice = (text: string, onClick: () => void) => el('button', { class: 'btn btn-primary', text, onClick });
 /** The nights whose pages are painted are lived in, full screen (scenes/lived-scene.ts). The moon's feed and the relay keep the desk's own card. */
 const LIVED_NIGHTS: readonly number[] = [GARDEN_NIGHT, 4, MIGRATION_NIGHT];
-/** Tab goes round inside a page of the night: past its last button it would leave the game, which pauses when it is left. */
-function keepTab(panel: HTMLElement, event: KeyboardEvent) {
-  if (event.key !== 'Tab' || event.defaultPrevented) return;
-  const stops = Array.from(panel.querySelectorAll<HTMLElement>('button:enabled, input:enabled, [tabindex="0"]'))
-    .filter(node => node.getClientRects().length > 0);
-  const first = stops[0], last = stops.at(-1);
-  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-  if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-}
 /** The shape of the kitchen's paintings, and of a picture that is not a painting when its page does not say. */
 const KITCHEN_RATIO = 1280 / 540;
 // Where things are on the pictures of the lived nights (percent): the front door in the kitchen, the two bolts and

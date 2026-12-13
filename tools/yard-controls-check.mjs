@@ -103,6 +103,9 @@ try {
     await page.mouse.down();
     await page.mouse.up();
     assert.deepEqual(await built(), [[x, y, 0]]);
+    const spent = await page.locator('.topbar [data-change=loss]').evaluateAll(chips =>
+      Object.fromEntries(chips.map(chip => [chip.dataset.resource, chip.dataset.delta])));
+    assert.deepEqual(spent, { scrap: '−2', springs: '−1' });
 
     await day(rot, 7.5, 15.5);
     await page.keyboard.press('Digit1');
@@ -417,15 +420,18 @@ try {
       scene.zoom = 1;
       const id = scene.placeDevice('spikes', { x: 7, y: 16 });
       const foot = project(scene.view, 7.5, 16.5);
-      // Each sample is opaque on the raised spike plank and clear once it lands.
-      Object.assign(app.pointer, { x: foot.x + (scene.rot ? -.5 : -2.5),
-        y: foot.y + (scene.rot ? -43.5 : -41.5), overCanvas: true, down: false });
+      // The plank fades in before it lands. Its edge only catches the pointer
+      // mid-lift, not while the plank is invisible or after it settles.
+      Object.assign(app.pointer, { x: foot.x + (scene.rot ? -.5 : -4.5),
+        y: foot.y + (scene.rot ? -19.5 : -17.5), overCanvas: true, down: false });
       scene.onPointerMove(app.pointer);
+      const invisible = scene.hoverDevice === null;
+      scene.update(.08);
       const raised = scene.hoverDevice?.id === id;
-      scene.update(.26);
-      return [raised, scene.hoverDevice === null];
+      scene.update(.6);
+      return [invisible, raised, scene.hoverDevice === null];
     });
-    assert.deepEqual(landing, [true, true]);
+    assert.deepEqual(landing, [true, true, true]);
 
     // Both points are on the upright lamp head, outside its tile and the broken painting.
     await page.evaluate(async rot => {

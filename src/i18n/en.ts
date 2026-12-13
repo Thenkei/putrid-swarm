@@ -252,7 +252,7 @@ export const en: Strings = {
     oneArm: 'One arm',
     oneArmNote: 'Left arm lost in the orchard. Every morning, {duration} of daylight goes into the dressing.',
     shedFreed: 'Firewood',
-    shedFreedNote: 'The baker does his round. Every morning, a bundle of oven wood at the gate: +{n} planks.',
+    shedFreedNote: 'The baker does his round. Every morning, a bundle of oven wood at the gate: +{n} {n:plank|planks}.',
     shedChained: 'The chain',
     shedChainedNote: 'The baker is still in the shed. Every morning, {duration} taking him water.',
     /** The last day, after the morning on the radio. */
@@ -291,13 +291,12 @@ export const en: Strings = {
     refund: 'Recovers',
     nothing: 'nothing',
     tonight: 'Tonight',
-    tonightUnknown: 'Nothing announced. That is not reassuring.',
     crowdWarning: '“Same faces in the woods behind your house three days running. Only there are more of them every morning.”',
     tonightBoss: '{name} spent the night outdoors.',
-    tonightFrom: 'Fresh tracks on the {sectors} side.',
+    tonightFrom: 'Fresh tracks · {sectors}',
     tonightHooves: 'Among them, hooves: on the {sectors} side.',
     tonightNoHooves: 'Among them, not one hoof.',
-    covered: '{n} trap(s) on the way',
+    covered: '{n} {n:trap|traps} on the way',
     uncovered: 'no trap on the way',
     noDoorPaths: 'No predicted paths to this door.',
     dismantleGap: 'Tracks would cross this gap.',
@@ -578,7 +577,7 @@ export const en: Strings = {
       empty: 'Needs 1 battery',
       done: 'Charge spent',
       quiet: 'No contact',
-      contact: 'Movement · {n} cells from the door',
+      contact: 'Movement · {n} {n:cell|cells} from the door',
       timer: '{n} s',
     },
     night: 'Night {n}',
@@ -836,7 +835,7 @@ export const en: Strings = {
       /** Left at the letter or in the shed, before the first note. */
       unplayed: 'Seven nights held. In the morning they did not leave: the whole village was waiting in the garden, the way a crowd waits for an encore. You did not play it. They are still waiting.',
     },
-    stats: '{held} {held:night|nights} held · {kills} infected stopped · {triggers} triggers · {searches} searches',
+    stats: '{held} {held:night|nights} held · {kills} infected stopped · {triggers} {triggers:trigger|triggers} · {searches} {searches:search|searches}',
     jam: {
       mown: 'infected {n:mown|mown}',
       detail: 'best streak {best} · {perfect} perfect {perfect:note|notes} · played {mode}',
@@ -1264,7 +1263,7 @@ export const en: Strings = {
       late: 'Too close',
     },
     learned: {
-      stash: 'His van, in the ditch: +{wood} planks and +{battery} batteries at the refuge.',
+      stash: 'His van, in the ditch: +{wood} {wood:plank|planks} and +{battery} {battery:battery|batteries} at the refuge.',
       tonight: 'Tonight’s round, door by door, on the “Tonight” card.',
       chief: 'The chief’s whistle, in numbers, on the “Tonight” card of day {n}.',
       first: 'The first one: {n} {n:piece|pieces}, never the end.',
@@ -1274,7 +1273,7 @@ export const en: Strings = {
       freed: {
         title: 'His round',
         text: 'The padlock gave. He stood up, wiped his hands on his apron and set off toward the village, without hurrying. He had a batch to catch up on.',
-        cost: 'The shed took {duration}. Every morning, a bundle at the gate: +{n} planks.',
+        cost: 'The shed took {duration}. Every morning, a bundle at the gate: +{n} {n:plank|planks}.',
       },
       finished: {
         title: 'The hammer',

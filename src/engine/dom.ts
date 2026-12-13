@@ -35,3 +35,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: ElProps
 export function clear(node: HTMLElement): void {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
+
+/** Keep Tab inside an open dialog. Leaving the game window also pauses play. */
+export function keepTab(panel: HTMLElement, event: KeyboardEvent): void {
+  if (event.key !== 'Tab' || event.defaultPrevented) return;
+  const stops = Array.from(panel.querySelectorAll<HTMLElement>('button:enabled, input:enabled, [tabindex="0"]'))
+    .filter(node => node.getClientRects().length > 0);
+  const first = stops[0], last = stops.at(-1);
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+  if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+}

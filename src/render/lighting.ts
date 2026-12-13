@@ -506,6 +506,24 @@ export function drawNoSignal(ctx: CanvasRenderingContext2D, view: Pick<View, 'x'
 
 export const MONITOR_RETUNE_SECONDS = 0.2;
 
+/** Slip a few scanlines of the current feed, never the controls or a neighbouring feed. */
+function slipLines(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 'y' | 'w' | 'h'>, y: number, height: number, shift: number): void {
+  if (y < view.y || y + height > view.y + view.h || !shift) return;
+  const x = view.x + Math.max(0, -shift);
+  const width = view.w - Math.abs(shift);
+  const scale = ctx.getTransform().a;
+  ctx.drawImage(ctx.canvas, x * scale, y * scale, width * scale, height * scale, x + shift, y, width, height);
+}
+
+export function drawSignalKnock(ctx: CanvasRenderingContext2D, view: View, age: number): void {
+  if (age < 0 || age > .17 || calmMotion()) return;
+  const decay = 1 - age / .17;
+  const offset = Math.round(7 * decay * Math.cos(age * 64));
+  const y = view.y + view.h * (.57 + age * .28);
+  slipLines(ctx, view, y, 4, offset);
+  slipLines(ctx, view, y + 9, 2, -offset);
+}
+
 /** One roll as the monitor locks onto the new feed. The picture underneath is already live. */
 export function drawRetune(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' | 'y' | 'w' | 'h'>, age: number): void {
   const duration = MONITOR_RETUNE_SECONDS;
@@ -515,6 +533,8 @@ export function drawRetune(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' |
   const top = Math.max(view.y, y - thickness);
   const bottom = Math.min(view.y + view.h, y + thickness);
   if (bottom <= top) return;
+  slipLines(ctx, view, y - 6, 8, 6);
+  slipLines(ctx, view, y + 3, 3, -4);
   const band = ctx.createLinearGradient(0, y - thickness, 0, y + thickness);
   band.addColorStop(0, 'transparent');
   band.addColorStop(0.47, 'rgba(7,15,20,0.42)');

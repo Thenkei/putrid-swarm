@@ -48,6 +48,7 @@ export class RewindScene implements Scene {
   }
 
   private show(pick?: Checkpoint): void {
+    const previous = this.selected;
     this.selected = pick;
     const page = el('section', { class: 'rewind-sheet' }, [
       el('h1', { text: rewindLabel() }),
@@ -56,6 +57,7 @@ export class RewindScene implements Scene {
         : L('Sauvegardes automatiques des deux derniers jours.', 'Autosaves from the last two days.') }),
     ]);
     const list = el('div', { class: 'rewind-list' });
+    let returnTo: HTMLButtonElement | undefined;
     for (const point of pick ? [pick] : this.app.history(this.current)) {
       const hour = point.moment === 'chapter' ? L('Aube', 'Dawn') : clockLabel(point.state.hoursLeft);
       const row = el('button', { disabled: !!pick, onClick: () => { audio.play('click'); this.show(point); } }, [
@@ -63,6 +65,7 @@ export class RewindScene implements Scene {
         el('time', { text: hour }), el('span', { text: label(point) }),
       ]);
       list.append(row);
+      if (point === previous) returnTo = row;
     }
     const back = el('button', { class: 'btn', text: S().title.back, onClick: () => this.back() });
     page.append(list, el('div', { class: 'row' }, [back, pick && el('button', {
@@ -74,7 +77,7 @@ export class RewindScene implements Scene {
       },
     })]));
     this.app.ui.replaceChildren(el('div', { class: 'rewind' }, [page]));
-    (pick ? back : list.querySelector('button'))?.focus({ preventScroll: true });
+    (pick ? back : returnTo ?? list.querySelector('button'))?.focus();
   }
 
   onKeyDown(code: string): void { if (code === 'Escape') this.back(); }

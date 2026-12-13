@@ -34,7 +34,7 @@ async function run(sound, touch = false) {
     localStorage.setItem('putrid-swarm.sound', sound ? 'on' : 'off');
     const play = HTMLMediaElement.prototype.play;
     HTMLMediaElement.prototype.play = function() {
-      if (this.src.endsWith('/mus_finale.mp3')) window.song = this;
+      if (/\/band-solo(?:-[\w-]+)?\.mp3(?:\?.*)?$/.test(this.src)) window.song = this;
       return play.call(this);
     };
     // Read the same playhead the player sees at the bottom of the stage.
@@ -62,7 +62,14 @@ async function run(sound, touch = false) {
     assert.ok(await page.locator('.finale').evaluate(node => node.inert));
     await dialog.getByRole('button').first().click();
     assert.equal(await page.locator('#subtitle.on').textContent(), cue);
-    await page.keyboard.press('Enter');
+    if (touch) await page.keyboard.press('Enter');
+    else {
+      await page.locator('.jam-mode:not(.on)').press('Enter');
+      assert.equal(await page.locator('.jam-mode:focus').getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await page.locator('.jam-mode:focus').getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Space');
+    }
     const practice = page.locator('.jam-practice');
     await practice.waitFor();
     await page.keyboard.press('Space');
@@ -73,6 +80,7 @@ async function run(sound, touch = false) {
     const records = () => Object.keys(localStorage).filter(k => k.includes('jam.record')).length;
     assert.equal(await page.evaluate(records), 0, 'Leaving the soundcheck keeps no song record');
     await encore.click();
+    if (!touch) await page.locator('.jam-start').click();
     await practice.waitFor();
     await page.keyboard.down('KeyQ');
     await page.locator('.jam-practice .space.hit').waitFor({ state: 'attached' });
