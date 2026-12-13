@@ -1,7 +1,8 @@
 // A short beat in the old break between the refuge and the village, and back with the boot full.
 
 import { refugeWear } from '../core/refuge';
-import { RoadDrive, roadView } from './road-drive';
+import type { Approach } from '../core/journey';
+import { RoadDrive } from './road-drive';
 import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
@@ -22,37 +23,21 @@ import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
-import { costLine, drawPlate, oneArmed, platePoint, shellChip, tripLine } from './common';
+import { costLine, drawPlate, oneArmed, shellChip, tripLine } from './common';
 
-const HOLD_SECONDS = 3.2;
-const OUTBOUND_ROAD_SECONDS = 1.95;
 // The wagon is already passing behind the tree line. Keep the cut short
 // enough to carry its motion into the high shot of the same car on the road.
 const CANOPY_CUT_SECONDS = 0.15;
 const ROAD_FADE_IN = 0.3;
 /** The road noise comes up slowly, under the engine that was just started. */
 const ROAD_AUDIO_FADE_IN = 2.2;
-const RADIO_PLATE = 'plate_drive_radio';
-const OUTBOUND_PLATES = ['plate_drive_road', 'plate_drive_cabin', RADIO_PLATE] as const;
-const RADIO_STOPS = [0.58, 1.32] as const;
+const OUTBOUND_PLATES = ['plate_drive_road', 'plate_drive_cabin'] as const;
 const STAGE = { x: 0, y: 0, w: STAGE_W, h: STAGE_H };
 
 function paintFade(ctx: CanvasRenderingContext2D, opacity: number): void {
   if (opacity <= 0) return;
   ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
   ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-}
-
-function drawRadioNeedle(ctx: CanvasRenderingContext2D, seconds: number): void {
-  // Two passes along the painted dial, with a brief stop at the first frequency.
-  const tuning = 0.32 + 0.14 * smoothstep(0.22, RADIO_STOPS[0], seconds) + 0.2 * smoothstep(0.83, RADIO_STOPS[1], seconds);
-  const top = platePoint(RADIO_PLATE, tuning, 422 / 941);
-  const bottom = platePoint(RADIO_PLATE, tuning, 481 / 941);
-  const height = bottom.y - top.y;
-  ctx.fillStyle = 'rgba(255, 133, 60, 0.24)';
-  ctx.fillRect(top.x - 4, top.y, 8, height);
-  ctx.fillStyle = '#ffd18b';
-  ctx.fillRect(top.x - 1.25, top.y, 2.5, height);
 }
 
 const STILL_VIEW: View = { ...STAGE, rot: 0, zoom: 1.65, cx: 13.5, cy: 13.2 };
@@ -85,6 +70,7 @@ const DAYLIGHT_PLATES = new Set(['plate_village', 'plate_town', 'plate_trunk', .
 
 export interface TravelOptions {
   readonly plate: string;
+  readonly approach?: Approach;
   readonly title: string;
   readonly sub: string;
   /** Arrival clock for an outbound drive that already has a committed destination. */
@@ -102,7 +88,7 @@ export interface TravelOptions {
   readonly lost?: Cost;
   /** A last line under the load: what it still allows before dark. */
   readonly note?: string;
-  readonly next: () => void;
+  readonly next: (windscreen?: HTMLCanvasElement) => void;
 }
 
 export class TravelScene implements Scene {
@@ -115,6 +101,7 @@ export class TravelScene implements Scene {
   private boardingStart = 0;
   private roadStart = 0;
   private drive?: RoadDrive;
+  private lastView?: HTMLCanvasElement;
   private recapAt: number | null = null;
   private summary!: HTMLElement;
   private engineStarted = false;
@@ -141,6 +128,7 @@ export class TravelScene implements Scene {
   }
 
   enter(): void {
+    audio.setMusic('none');
     const { title, sub, arrival, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
     if (departure) {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
@@ -151,7 +139,10 @@ export class TravelScene implements Scene {
       const plate = variants[outings % variants.length];
       if (plate && sprite(plate)) this.plate = plate;
       const armless = oneArmed(departure);
-      this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      // Keep Hugo's first walk to the car and any consequential manoeuvre.
+      // On a clear repeat trip, cut straight from the latch to the moving wagon.
+      const showYard = !outings || (armless && !departure.flags['fm:thought:arm']) || !!this.plan?.warning || this.impacts.size > 0;
+      if (showYard) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
       if (this.shot) {
         this.stills = calmMotion();
         this.approach = heroApproachShot(this.stills ? 0 : outings, armless, departure.yard.houseHp / HOUSE_MAX_HP);
@@ -168,7 +159,7 @@ export class TravelScene implements Scene {
         audio.play('car_latch');
         this.startEngine();
       }
-      if (!this.approach) this.departureLine(departure);
+      if (showYard && !this.approach) this.departureLine(departure);
       if (this.firstBreak && !this.shot) this.reactToBreak();
     }
     if (!this.shot) audio.setAmbience('car', ROAD_AUDIO_FADE_IN);
@@ -199,8 +190,9 @@ export class TravelScene implements Scene {
     this.summary.hidden = this.shot !== null;
     this.app.ui.append(this.summary);
     const state = this.app.state ?? departure;
-    const view = roadView(this.outings, !departure, (state?.hoursLeft ?? DAY_HOURS) / DAY_HOURS, oneArmed(state), state?.day ?? 1);
-    this.drive = new RoadDrive(view, this.summary, this.outings === 0 ? 49 : 34, () => this.finish());
+    if (state) {
+      this.drive = new RoadDrive(state, this.outings, state.hoursLeft / DAY_HOURS, !!departure, loot, this.options.approach, this.summary, () => this.finish());
+    }
     this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
   }
 
@@ -231,13 +223,26 @@ export class TravelScene implements Scene {
       audio.fadeOut('moped_door', .12);
       audio.fadeOut('car_latch', 0.18);
     }
-    if (this.plate === RADIO_PLATE) audio.fadeOut('radio_squelch', 0.15);
+    if (this.options.approach && this.time > this.roadStart + .4) {
+      this.lastView = document.createElement('canvas');
+      this.lastView.width = STAGE_W;
+      this.lastView.height = STAGE_H;
+      this.lastView.getContext('2d')?.drawImage(this.app.canvas, 0, 0, STAGE_W, STAGE_H);
+      this.summary.hidden = true;
+    }
+    this.drive?.stop();
+    const flags = this.drive?.memory;
+    const state = this.app.state;
+    if (state && flags && Object.keys(flags).some(key => flags[key] !== state.flags[key])) {
+      this.app.state = { ...state, flags: { ...state.flags, ...flags } };
+      this.app.save();
+    }
     // A skipped ignition has no engine to wind down. Other road scenes may already be driving.
     if (this.engineStarted || (!this.options.departure && this.options.ignitionAt === undefined)) {
       audio.fadeOut(this.options.departure ? 'engine_depart' : 'engine', 0.5);
       audio.play('engine_stop');
     }
-    this.options.next();
+    this.options.next(this.recapAt !== null ? this.lastView : undefined);
   }
 
   update(dt: number): void {
@@ -294,15 +299,8 @@ export class TravelScene implements Scene {
       if (this.drive.driving) return;
       if (wasDriving) this.recapAt = this.time;
     }
-    const cardStart = this.recapAt ?? roadStart;
-    if (this.plate === RADIO_PLATE && !calmMotion()) {
-      if (crossed(cardStart + RADIO_STOPS[0])) audio.play('radio_squelch', 0.24, 1.22);
-      if (crossed(cardStart + RADIO_STOPS[1])) audio.play('radio_squelch', 0.16, 1.3);
-    }
-    const original = this.options.mopedDisplaced ? 6 : this.stills || !shot ? HOLD_SECONDS : roadStart + OUTBOUND_ROAD_SECONDS;
-    // Keep the illustrated arrival, cargo and radio beats. The drive already showed the itinerary.
-    const duration = this.recapAt === null ? original : Math.max(original, this.recapAt +
-      (this.plate === RADIO_PLATE ? OUTBOUND_ROAD_SECONDS : this.options.mopedDisplaced ? 2.4 : 1.15));
+    const receipt = this.options.mopedDisplaced ? 2.4 : this.options.approach ? 0 : 1.25;
+    const duration = (this.recapAt ?? roadStart) + receipt;
     if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
   }
 
@@ -390,24 +388,23 @@ export class TravelScene implements Scene {
       paintFade(ctx, smoothstep(this.roadStart - CANOPY_CUT_SECONDS, this.roadStart, this.time));
       return;
     }
-    const wasDriving = this.drive?.driving;
+    if (this.lastView && this.done) {
+      // Hold the view at the stop during the fade into the encounter.
+      ctx.drawImage(this.lastView, 0, 0, STAGE_W, STAGE_H);
+      return;
+    }
     if (this.drive?.render(ctx)) {
       if (shot) paintFade(ctx, 1 - smoothstep(0, CANOPY_CUT_SECONDS, this.time - this.roadStart));
       return;
     }
-    // WebGL can also drop out during render. Give the illustrated recap its full reading time.
-    if (wasDriving) this.recapAt = this.time;
     const roadTime = this.time - (this.recapAt ?? this.roadStart);
     const state = this.app.state;
     const reduced = calmMotion();
-    const cabin = this.plate === 'plate_drive_cabin' && sprite(this.plate);
-    const zoom = this.plate === RADIO_PLATE ? 1 : 1.04 + (reduced ? 0 : roadTime * 0.012);
-    if (cabin && !reduced) drawDrivingCabin(ctx, cabin, roadTime / OUTBOUND_ROAD_SECONDS);
-    else drawPlate(ctx, this.plate, { zoom: cabin ? 1 : zoom, oneArmed: oneArmed(state) });
-    if (state && DAYLIGHT_PLATES.has(this.plate)) {
-      applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
-    }
-    if (this.plate === RADIO_PLATE) drawRadioNeedle(ctx, reduced ? RADIO_STOPS[1] : roadTime);
+    const plate = this.drive?.driving ? 'plate_drive_cabin' : this.plate;
+    const cabin = plate === 'plate_drive_cabin' && sprite(plate);
+    if (cabin && !reduced) drawDrivingCabin(ctx, cabin, Math.min(1, roadTime / 3.6));
+    else drawPlate(ctx, plate, { zoom: 1 + (reduced ? 0 : roadTime * .012), oneArmed: oneArmed(state) });
+    if (state && DAYLIGHT_PLATES.has(plate)) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
     if (shot && this.recapAt === null) paintFade(ctx, 1 - smoothstep(0, ROAD_FADE_IN, roadTime));
   }
 
@@ -416,13 +413,10 @@ export class TravelScene implements Scene {
   }
 
   exit(): void { this.drive?.stop(); }
-  onBlur(): void { this.drive?.reset(); }
-  onKeyUp(code: string): void { this.drive?.key(code, false); }
-
   onKeyDown(code: string, event?: KeyboardEvent): void {
     if (event && event.target instanceof HTMLButtonElement && (code === 'Enter' || code === 'Space')) return;
     if (code.startsWith('Arrow')) event?.preventDefault();
-    this.drive?.key(code, true);
+    this.drive?.key(code);
     if (code === 'Space' || code === 'Enter' || code === 'Escape') this.finish();
   }
 }

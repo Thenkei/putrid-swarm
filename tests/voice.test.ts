@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LINES, linesFor, type Moment } from '../src/engine/voice';
+import { thoughts } from '../src/scenes/road-lines';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
 
@@ -15,6 +16,19 @@ it('ships the daily episodes with recorded action cues and both subtitle languag
     expect(recorded[id]).toMatchObject({ kind: 'voice', file: id + '.mp3' });
     expect(fr.voice[id]).toBeTruthy();
     expect(en.voice[id]).toBeTruthy();
+  }
+});
+
+it('leaves room for Hugo’s replies before the second line or the arrival cut', () => {
+  for (const [first, second] of Object.values(thoughts)) {
+    for (const [id, seconds] of [[first, 4.1 - .8], [second, 7 - 4.1]] as const) {
+      if (!id) continue;
+      const take = recorded[id] as { seconds: number };
+      expect(take, id).toMatchObject({ kind: 'voice', file: id + '.mp3' });
+      expect(take.seconds, id).toBeLessThan(seconds);
+      expect(fr.voice[id]).toBeTruthy();
+      expect(en.voice[id]).toBeTruthy();
+    }
   }
 });
 

@@ -529,7 +529,7 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
     return;
   }
   if (hero.act !== undefined && shot.tin) {
-    drawActCel(ctx, hero, shot.tin, foot, view);
+    drawReachCel(ctx, shot.tin, hero.act, shot.oneArmed, foot, view.zoom, hero.lift);
     return;
   }
   if (shot.cycle && hero.stride) {
@@ -617,17 +617,18 @@ export function actCel(key: number): number {
  * Its first cel is the up-right halt's standing cel and its last the down-left halt's, each drawn on its own walk's
  * ground point and height: the cels between go from the one to the other, so the boots stay where the halts put them.
  */
-function drawActCel(ctx: CanvasRenderingContext2D, hero: ApproachingHero, art: Sprite, foot: Point, view: View): void {
+export function drawReachCel(ctx: CanvasRenderingContext2D, art: Sprite, step: number, oneArm: boolean,
+  foot: Point, zoom: number, lift = 0): void {
   const { cellWidth, cellHeight } = WALK;
   const cels = ACTS.tin.keys.length;
-  const cel = Math.min(cels - 1, Math.max(0, Math.round(hero.act!)));
+  const cel = Math.min(cels - 1, Math.max(0, Math.round(step)));
   const t = cel / (cels - 1);
   const mix = (from: number, to: number) => from + (to - from) * t;
   const footX = mix(WALK.up.footX, WALK.left.footX), footY = mix(WALK.up.footY, WALK.left.footY);
-  const scale = view.zoom * HERO_HEIGHT / mix(WALK.up.height, WALK.left.height);
+  const scale = zoom * HERO_HEIGHT / mix(WALK.up.height, WALK.left.height);
   const sx = art.w / (cels * cellWidth), sy = art.h / (2 * cellHeight);
-  ctx.drawImage(art.img, cel * cellWidth * sx, (hero.shot.oneArmed ? 1 : 0) * cellHeight * sy, cellWidth * sx, cellHeight * sy,
-    foot.x - footX * scale, foot.y - footY * scale - hero.lift * view.zoom, cellWidth * scale, cellHeight * scale);
+  ctx.drawImage(art.img, cel * cellWidth * sx, (oneArm ? 1 : 0) * cellHeight * sy, cellWidth * sx, cellHeight * sy,
+    foot.x - footX * scale, foot.y - footY * scale - lift * zoom, cellWidth * scale, cellHeight * scale);
 }
 
 /**

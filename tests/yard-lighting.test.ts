@@ -6,7 +6,7 @@ import { daylightAt, moonPhase, roofOutline, yardSun } from '../src/render/sky';
 import { newGame } from '../src/core/game';
 import { SECTOR_IDS } from '../src/core/types';
 import { THRESHOLDS, VISIBLE_DOORS } from '../src/house-layout';
-import { applyDayGrade, applyDaylight, applyNight } from '../src/render/lighting';
+import { actorLight, applyDayGrade, applyDaylight, applyNight, moonRay } from '../src/render/lighting';
 import { BarnMoth } from '../src/render/house-reactions';
 import { project } from '../src/render/projection';
 import { houseOffset } from '../src/render/registration';
@@ -93,6 +93,22 @@ it('projects the floodlight pool out to the same world radius along both screen 
     expect(r * sx * view.w / lightMap.width).toBeCloseTo(Math.abs(edgeX.x - centre.x));
     expect(r * sy * view.h / lightMap.height).toBeCloseTo(Math.abs(edgeY.y - centre.y));
   }
+});
+
+it('reverses shadows across cameras and fades the lamp at the edge of its pool', () => {
+  const lamp = { x: 8, y: 17, radius: DEVICES.floodlight.radius, intensity: 1 };
+  const sample = (rot: 0 | 1, distance: number) => actorLight(rot, moonRay({ rot }, MOON_NIGHT, .5, 1),
+    [lamp], { x: lamp.x + distance, y: lamp.y }).casts;
+  const front = sample(0, 1);
+  expect(front).toHaveLength(2);
+  expect(front[0]!.reach.x).toBeGreaterThan(0);
+  expect(front[0]!.alpha).toBeGreaterThan(front[1]!.alpha);
+  expect(sample(1, 1)).toEqual(front.map(({ alpha, reach }) => ({ alpha, reach: { x: -reach.x, y: -reach.y } })));
+  const outside = sample(0, lamp.radius);
+  expect(outside).toHaveLength(1);
+  expect(sample(0, 0)).toEqual(outside);
+  expect(sample(0, lamp.radius - .01)[0]!.alpha).toBeLessThan(.001);
+  expect(moonRay({ rot: 0 }, MOON_NIGHT, .5, 0).alpha).toBe(0);
 });
 
 it('keeps skylight, dawn and sunset at the same yard point across camera cuts', () => {

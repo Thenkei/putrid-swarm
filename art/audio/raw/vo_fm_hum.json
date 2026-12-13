@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_hum",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[hums softly, closed mouth, sustained notes, no accompaniment] Mmmmm… Mmm, mmm, mmmmm…",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:12.269Z",
+  "bytes": 98263,
+  "sha256": "93ecee132f537a8f33551473a476333ca8ecdac22549a79b9f7bad5b3b177c4b"
+}

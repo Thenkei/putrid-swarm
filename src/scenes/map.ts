@@ -1,6 +1,7 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
 // The village map: pick a destination for the break, or stay home.
 
+import type { Approach } from '../core/journey';
 import { roadStop } from '../core/roadside';
 import { RoadsideScene } from './roadside';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
@@ -248,7 +249,8 @@ export class MapScene implements Scene {
     this.app.save('outing');
     const stop = roadStop(departure, id);
     if (stop) {
-      this.travel(id, departure, () => this.app.go(() => new RoadsideScene(this.app, departure, id, stop)));
+      this.travel(id, departure, windscreen => this.app.go(() => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen)),
+        undefined, stop === 'shutter' ? undefined : stop);
       return;
     }
     if (shouldPlayCrossing(departure, id)) {
@@ -258,7 +260,7 @@ export class MapScene implements Scene {
         this.app.state = { ...departure, yard };
         this.app.save();
       }
-      this.travel(id, departure, () => goCrossing(this.app, id));
+      this.travel(id, departure, () => goCrossing(this.app, id), undefined, 'herd');
       return;
     }
     const result = travelTo(departure, id);
@@ -272,7 +274,7 @@ export class MapScene implements Scene {
     this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting), departure.hoursLeft - LOCATIONS[id].travelHours);
   }
 
-  private travel(id: LocationId, departure: GameState, next: () => void, arrival?: number): void {
+  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement) => void, arrival?: number, approach?: Approach): void {
     const s = S();
     goTravel(this.app, {
       // The village illustration in the rotation depends on the destination.
@@ -281,6 +283,7 @@ export class MapScene implements Scene {
       sub: fmt(s.map.travel, { duration: durationLabel(LOCATIONS[id].travelHours) }),
       ...(arrival !== undefined && { arrival: fmt(s.map.arrivalClock, { clock: clockLabel(arrival) }) }),
       departure,
+      ...(approach && { approach }),
       next,
     });
   }

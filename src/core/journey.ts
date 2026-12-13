@@ -1,0 +1,79 @@
+import { epicFlag } from './epics';
+import { hasLeftArm } from './orchard';
+import type { GameState } from './types';
+
+export const STATIONS = ['rock', 'dance', 'town', 'news', 'pirate', 'off'] as const;
+export type Station = (typeof STATIONS)[number];
+export type Approach = 'mail' | 'camper' | 'ambush' | 'herd';
+export type Thought =
+  | 'bottle'
+  | 'arm'
+  | 'sleep'
+  | 'toll'
+  | 'shared'
+  | 'empty'
+  | 'mail'
+  | 'camper'
+  | 'dance'
+  | 'drummer'
+  | 'moped';
+export type Chapter = 'discover' | 'beat' | 'fading' | 'alert' | 'dead' | 'hum' | 'quiet';
+
+const week: readonly Chapter[] = ['discover', 'beat', 'fading', 'alert', 'dead', 'hum', 'quiet'];
+
+export function tuned(state: GameState): Station {
+  return STATIONS[state.flags['fm:preset'] ?? 0] ?? 'rock';
+}
+
+// Geography and the cost of the trip belong to the map. A journey can change only
+// the radio's memory. Never draw from the gameplay RNG to choose a line.
+function reflection(s: GameState): Thought | undefined {
+  const trip = s.outing;
+  if (!trip) return;
+  const fresh = (id: Thought) => !s.flags['fm:thought:' + id];
+  if (trip.to === 'grocery' && epicFlag(s, 'spare') === s.day && fresh('bottle')) return 'bottle';
+  if (!hasLeftArm(s) && fresh('arm')) return 'arm';
+  if (s.flags['fm:passed:mail'] === s.day && fresh('mail')) return 'mail';
+  if (s.flags['fm:passed:camper'] === s.day && fresh('camper')) return 'camper';
+  if (trip.marks.some((m) => m.outcome === 'paid') && fresh('toll')) return 'toll';
+  if (trip.marks.some((m) => m.outcome === 'shared') && fresh('shared')) return 'shared';
+  if (epicFlag(s, 'loaded') && fresh('moped')) return 'moped';
+  if ((s.lastNight?.breaches || s.lastNight?.devicesBroken || s.lastNight?.houseDamage) && fresh('sleep'))
+    return 'sleep';
+  if ((s.flags['fm:dance'] ?? 0) >= 2 && (s.flags['fm:firstDance'] ?? s.day) < s.day && fresh('dance')) return 'dance';
+  if (epicFlag(s, 'neighbor') && fresh('drummer')) return 'drummer';
+  if (!trip.shells && !Object.values(trip.trunk).some(Boolean) && fresh('empty')) return 'empty';
+}
+
+export function journey(s: GameState, outbound: boolean, approach?: Approach) {
+  const first = outbound && s.flags['fm:day'] !== s.day;
+  const chapter = first ? week[s.day - 1] : undefined;
+  const thought = outbound || approach ? undefined : reflection(s);
+  // A return is usually just engine noise. The dial remembers the player's
+  // explicit OFF across days, even on the first airing of a new chapter.
+  const preset = tuned(s);
+  const station: Station =
+    !outbound || chapter === 'quiet' || chapter === 'hum'
+      ? 'off'
+      : first || s.flags['fm:preset'] !== undefined
+        ? preset
+        : 'off';
+  const story = chapter && chapter !== 'quiet' && (station !== 'off' || chapter === 'hum' || chapter === 'fading');
+  const seconds = approach ? (story ? 9 : 5.2) : story ? 8.4 : thought ? 7 : 3.6;
+  return { chapter, thought, station, seconds, approach };
+}
+export type Journey = ReturnType<typeof journey>;
+
+/** Close the distance in the final seconds, even after an extended listen.
+ * Distance and speed are the integral and derivative of the same braking curve. */
+export function roadMotion(secondsLeft: number, stopping: boolean) {
+  const cruise = 9.6;
+  const t = Math.max(0, secondsLeft);
+  if (!stopping) return { speed: cruise, remaining: t * cruise };
+  const braking = 2.8;
+  const u = Math.min(1, t / braking);
+  return {
+    speed: cruise * u * u * (3 - 2 * u),
+    remaining: cruise * (braking * u ** 3 * (1 - 0.5 * u) + Math.max(0, t - braking)),
+  };
+}

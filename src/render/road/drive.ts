@@ -1,10 +1,13 @@
 import * as T from 'three';
+import type { Cost } from '../../core/types';
 import { sprite } from '../../engine/assets';
-import { surface, rng, clamp, PI, TAU, shade, mix, group, rod, box, bake, paint, radial } from './lib';
+import { surface, rng, clamp, PI, TAU, shade, group, rod, box, bake, paint, radial } from './lib';
 import { landscape, point, pitch, yaw, LENGTH } from './land';
 import { wagon } from './wagon';
+import type { Approach } from '../../core/journey';
+import { passingWorld } from './passing-world';
+import { Suspension } from './suspension';
 
-const damp = (a: number, b: number, k: number, dt: number) => mix(a, b, 1 - Math.exp(-k * dt));
 function dashboard(cabin: HTMLImageElement) {
   const frame = surface(1280, 720, (c, w, h) => {
     c.drawImage(cabin, 0, 0, w, h);
@@ -60,13 +63,15 @@ const images = {
 };
 
 export interface RoadView {
+  loot?: Cost;
   cabin: boolean;
   leaving: boolean;
   oneArm: boolean;
   day: number;
   dusk: number;
   steer: number;
-  throttle: number;
+  tap: number;
+  stop?: { kind: Approach; distance: number };
   start: number;
 }
 
@@ -114,13 +119,23 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
   glass.position.z = -1;
   inset.add(glass);
   let mirrorClock = 1;
-  const land = landscape(scene, art),
-    model = wagon();
+  const environment = landscape(scene, art);
+  const land = environment.update, model = wagon(environment);
   scene.add(model.root);
+  const passing = passingWorld(scene);
   const wrecks = [wreck(scene, 99, -1), wreck(scene, 261, 1), wreck(scene, 451, -1)];
   const dash = dashboard(cabin),
     r = rng(889);
   const leaves = Array.from({ length: 42 }, () => [r(), r(), r(), r()] as const);
+  // The rear wheels leave a short wake in the road litter. Store release
+  // points in road space so changing lanes never drags airborne leaves along.
+  const wake = Array.from({ length: 14 }, (_, i) => {
+    const leaf = new T.Mesh(new T.CircleGeometry(.051 + r() * .035, 5),
+      new T.MeshLambertMaterial({ color: [0xb95015, 0xcb8125, 0x9a3618][i % 3]!, side: T.DoubleSide }));
+    leaf.scale.y = .53;
+    scene.add(leaf);
+    return { leaf, birth: -1, offset: r() * 1.1, side: i % 2 ? -1 : 1, lane: 0, s: 0 };
+  });
   const dustMap = radial([
     [0, '#fff'],
     [1, '#ffffff00'],
@@ -131,10 +146,10 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
     return particle;
   });
   const forward = new T.Vector3(),
-    hood = new T.Vector3();
+    lampPosition = new T.Vector3(), hood = new T.Vector3();
   let dist = 0,
     spin = 0,
-    lane = 1.03,
+    suspension = new Suspension(undefined, 0),
     sim = 0,
     night = 0;
   let current: RoadView | undefined;
@@ -145,8 +160,10 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
     if (renderer.getContext().isContextLost()) return false;
     if (current !== ui) {
       current = ui;
+      model.load(ui.loot);
+      for (const w of wake) w.birth = -1;
       sim = spin = 0;
-      lane = 1.03;
+      suspension = new Suspension(ui.loot, speed);
       dist = ui.start;
       mirrorClock = 1;
     }
@@ -159,35 +176,37 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
     sim += step;
     dist += step * speed;
     spin -= (step * speed) / 0.331;
-    lane = damp(lane, 1.03 + ui.steer * 1.52, 3.5, step);
+    const turn = (yaw(dist + 2) - yaw(dist - 2)) * .25;
+    const chassis = suspension.update(step, dist, speed, ui.steer, turn);
+    const { bounce, roll } = chassis;
     const s = dist,
-      x = lane;
+      x = suspension.lane;
     const pos = point(s, x, 0.028),
       angle = yaw(s),
       slope = pitch(s);
     night = ui.dusk;
     const light = clamp((night - 0.42) * 3);
-    const turn = (yaw(s + 2) - yaw(s - 2)) * 0.25;
-    const roll = clamp(-turn * speed * 0.134, -0.044, 0.044);
-    const bounce =
-      (Math.sin(s * 3.5) * 0.0035 + Math.sin(s * 1.1) * 0.0085 + Math.sin(s * 8) * 0.0018) * Math.min(1, speed / 9);
     model.root.position.copy(pos);
     model.root.rotation.set(slope, angle, 0, 'YXZ');
     model.root.visible = !inside;
     model.move({
       oneArm: ui.oneArm,
-      angle: turn * 2.7,
+      angle: suspension.steering,
       spin,
-      roll,
-      bounce,
+      ...chassis,
       light,
     });
+    passing(ui, s, sim);
     for (const { p, d } of wrecks) {
       p.position.z = -d - Math.round((s - d) / LENGTH) * LENGTH - Math.sin(yaw(d)) * (d === 261 ? 3.82 : -3.82);
-      p.visible = Math.abs(-p.position.z - s) < 106;
+      p.visible = ui.day >= 3 && Math.abs(-p.position.z - s) < 106;
     }
     const front = forward.set(0, 0, -1).applyQuaternion(model.root.quaternion);
-    const origin = hood.copy(pos).addScaledVector(front, 2.24);
+    // The chase camera follows the road tangent. The chassis and lamps
+    // follow the heading, so a lane change doesn't jerk the horizon.
+    model.root.rotation.y += suspension.heading;
+    const beam = hood.set(0, 0, -1).applyQuaternion(model.root.quaternion);
+    const origin = lampPosition.copy(pos).addScaledVector(beam, 2.24);
     origin.y += 0.71;
     const az = angle;
     if (inside) {
@@ -224,7 +243,22 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
       camera.fov = 48 + 11 * orbit;
     }
     camera.updateProjectionMatrix();
-    land(s, az, night, origin, front, light, ui.day);
+    land(s, az, night, origin, beam, light, ui.day);
+    for (const w of wake) {
+      const age = (sim + w.offset) % 1.1;
+      const birth = sim - age;
+      if (birth > w.birth + .01) {
+        w.birth = birth;
+        w.s = s - 1.52;
+        w.lane = x + w.side * .76;
+      }
+      w.leaf.visible = !inside && birth > 0 && age < .69 && speed > 1;
+      if (!w.leaf.visible) continue;
+      const t = age / .69;
+      const lift = 4 * t * (1 - t);
+      w.leaf.position.copy(point(w.s + t * 1.1, w.lane + w.side * t * (.45 + w.offset), .045 + lift * (.17 + w.offset * .43)));
+      w.leaf.rotation.set(PI / 2 + lift * Math.sin(t * 11), lift * 2, t * 7 * w.side);
+    }
     dust.forEach((v, i) => {
       v.visible = !inside && speed > 0.1;
       if (!v.visible) return;
@@ -240,11 +274,11 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
         rear.position.copy(pos).addScaledVector(front, -2.16);
         rear.position.y += 1.38;
         rear.lookAt(point(s - 14, x, 0.54));
-        land(s, az + PI, night, origin, front, light, ui.day);
+        land(s, az + PI, night, origin, beam, light, ui.day);
         renderer.setRenderTarget(reflection);
         renderer.render(scene, rear);
         renderer.setRenderTarget(null);
-        land(s, az, night, origin, front, light, ui.day);
+        land(s, az, night, origin, beam, light, ui.day);
       }
     } else mirrorClock = 1;
     renderer.render(scene, camera);
@@ -269,10 +303,10 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
       }
     }
     ctx.drawImage(canvas, 0, 0, 1280, 720);
-    overlay(ctx, inside);
+    overlay(ctx, inside, ui.oneArm, ui.tap);
     return true;
   }
-  function overlay(c: CanvasRenderingContext2D, inside: boolean) {
+  function overlay(c: CanvasRenderingContext2D, inside: boolean, oneArm: boolean, tap: number) {
     for (const [x, y, a, b] of leaves) {
       const t = (sim * (0.09 + 0.13 * b) + a) % 1;
       const k = 2 + t * t * 9;
@@ -302,8 +336,36 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
         );
       if (night > 0.01) c.filter = 'brightness(' + (1 - 0.55 * night) + ')';
       c.drawImage(dash, 0, 0);
+      wheelGrip(c, suspension.steering, oneArm, tap);
       c.restore();
     }
   }
   return tick;
+}
+
+// The painted dash includes the wheel rim. Its leather binding and Hugo's
+// grips share a pivot, leaving the instruments and windshield fixed.
+function wheelGrip(c: CanvasRenderingContext2D, steering: number, oneArm: boolean, tap: number) {
+  const grip = sprite('radio_hands_dial');
+  c.save();
+  c.translate(333, 866);
+  c.rotate(-steering * 1.65);
+  c.fillStyle = '#381f10';
+  c.fillRect(-10, -276, 20, 36);
+  c.fillStyle = '#be8751';
+  c.fillRect(-8, -276, 16, 32);
+  c.fillStyle = '#f2cb8e';
+  c.fillRect(-8, -273, 16, 4);
+  if (grip) for (const side of [-1, 1]) {
+    if (oneArm && side < 0) continue;
+    c.save();
+    c.rotate(side * (oneArm ? .43 : .65));
+    c.translate(0, -258 + (side > 0 ? 11 * tap : 0));
+    c.scale(side, 1);
+    c.rotate(-.8 + side * steering * 1.1);
+    const h = 87 * grip.h / grip.w;
+    c.drawImage(grip.img, -36, -37, 87, h);
+    c.restore();
+  }
+  c.restore();
 }

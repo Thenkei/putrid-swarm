@@ -2398,6 +2398,7 @@ export class NightScene implements Scene {
       porchStove: stoveOnPorch(this.state),
       ...(houseDoor && { houseDoor }),
       night: true,
+      nightProgress: this.sim.progress(),
       laundrySheet: this.sim.night === MOON_NIGHT,
       moonAge: this.sim.moonAge,
       moonCub: this.sim.moonCub,

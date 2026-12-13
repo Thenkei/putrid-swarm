@@ -72,3 +72,28 @@
     }
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .place-letter[open] {
+    transform-origin: 50% 49%;
+    animation: unfold-note .43s cubic-bezier(.22,.72,.26,1) both;
+  }
+  .place-letter[open]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent 26%, #60341666 49%, #fff8cc80 50%, transparent 72%);
+    animation: flatten-crease .5s ease-out both;
+  }
+  @keyframes unfold-note {
+    0% { transform: perspective(860px) rotateX(38deg) rotateZ(-5deg) scale(.48,.16); }
+    57% { transform: perspective(860px) rotateX(-9deg) rotateZ(1deg) scale(.94,.88); }
+    82% { transform: perspective(860px) rotateX(3deg) scale(1.01); }
+    100% { transform: none; }
+  }
+  @keyframes flatten-crease {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+}

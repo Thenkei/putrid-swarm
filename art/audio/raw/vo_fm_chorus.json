@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_chorus",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[smiles] Il accélère toujours au refrain.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:09.076Z",
+  "bytes": 46018,
+  "sha256": "07954118ab3cb12ffa8ca12c32ea191120bc2a6b0519ad858f9cdeb0d5c3d9b9"
+}

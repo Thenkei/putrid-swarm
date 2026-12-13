@@ -7,7 +7,8 @@ import { BLOW_RECOVERY_SECONDS, BOLT_STOP_SECONDS, HIT_REACTION_SECONDS, hoistAg
 import type { EnemyTypeId, SectorId } from '../core/types';
 import { sprite, type Sprite } from '../engine/assets';
 import { BRACE_SECONDS, bossActAssetKey, hasBossAct, JAM_SECONDS, mailStep, OFFER_SECONDS, paintsBossAct, REV_SECONDS, SPEECH_SECONDS, type BossAct } from './boss-acts';
-import { calmMotion } from './lighting';
+import { calmMotion, type ActorLight } from './lighting';
+import { GRID_H, GRID_W } from '../core/map';
 import {
   chiefPostureAssetKey, chiefPostureAt, chiefPostureCel, type ChiefPosture, CRAWL_COLUMNS, CRAWL_SLOTS, crawlAssetKey, crawlMoment, crawlMount,
   braceCel, FILE_ASSET, fileTurn, FLINCH_TYPES, flinchAssetKey, flinchCel, STRUGGLE_TYPES, struggleAssetKey, struggleCel, struggleOver, VAULT_ASSET, VAULT_FROM, VAULT_TO, vaultMoment,
@@ -22,7 +23,7 @@ import mowerGait from './mower-gait.json';
 import { smoothstep } from './noise';
 import { project, TH, TW, type View } from './projection';
 import { registeredGrip, registeredLean, type LetterOrigin } from './registered-paper';
-import { contactShadow } from './shadows';
+import { castSilhouette, contactShadow } from './shadows';
 import { netWrapAt } from './trap-fx';
 import type { DeviceVisual } from './world';
 
@@ -777,9 +778,10 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
     // One caught by the horn halfway over a fence finishes the jump first: it is not walking through the posts.
     && !(enhanced && e.action === 'walk' && vaultProgress(e) !== undefined)) {
     // Turn toward the sound, shoulders following the head before the new stride takes over.
-    const recoil = Math.sin(Math.PI * smoothstep(0, .54, horn.activeAge ?? 0));
+    const recoil = Math.sin(Math.PI * smoothstep(.08, .54, horn.activeAge ?? 0));
     if (e.action === 'walk') locomotion(e, art, m, reduced);
     else m.pose = planted;
+    if (e.action === 'idle' && (e.type === 'shambler' || e.type === 'brute')) m.gait = 0;
     m.lean += .087 * recoil;
     m.squash *= 1 - .042 * recoil;
   } else if (e.action === 'walk' || e.action === 'charge') {
@@ -991,9 +993,59 @@ function pressIntoBoard(ctx: CanvasRenderingContext2D, front: boolean, press: nu
   }
 }
 
+/** Measured neck height per painted walking cel (front row, back row).
+ * Two continuous hinges on the ink, at the belt and neck, keep both boots
+ * on their original gait while the head leads a turn and the shoulders catch up. */
+const neck = {
+  shambler: [61,67,68,60,59,60,62,63,60,64,68,66,62,58,60,62, 58,60,62,59,59,59,58,57,55,56,61,61,58,58,57,57],
+  brute: [55,57,57,55,54,55,58,54,54,56,57,55,54,55,56,57, 52,59,59,55,52,50,49,52,56,61,61,58,53,51,51,51],
+};
+
+function gaitAccent(e: Enemy, figure: Figure, front: boolean, glareAge: number, hornAge?: number) {
+  if ((e.type !== 'shambler' && e.type !== 'brute') || figure.source !== sprite(mobGaitAssetKey(e.type))) return;
+  const heavy = e.type === 'brute';
+  const cycle = e.travel / (mobCycle(e.type)?.stride ?? ART[e.type].stride) + trait(e.id);
+  const reach = front ? -1 : 1;
+  const sway = Math.sin(TAU * cycle + trait(e.id) * .8);
+  const look = hornAge === undefined ? 0 : smoothstep(0, .09, hornAge) * (1 - smoothstep(.16, .45, hornAge));
+  const blink = e.lit ? smoothstep(.34, .48, glareAge) * (1 - smoothstep(.5, .82, glareAge)) : 0;
+  // A toe catches once in several strides. Distance, not the clock, drives
+  // the catch and the following recovery. A stopped walker holds its pose.
+  const beat = (cycle + 7 * trait(e.id + 4)) % (5 + e.id % 4);
+  const catchStep = heavy || hornAge !== undefined ? 0 :
+    smoothstep(.06, .23, beat) * (1 - smoothstep(.25, .53, beat)) -
+    .35 * smoothstep(.37, .57, beat) * (1 - smoothstep(.58, .86, beat));
+  const transfer = heavy ? .15 : .045 + .06 * trait(e.id);
+  const index = figure.sy / figure.sh * mobGaits.columns + figure.sx / figure.sw;
+  return {
+    neck: neck[e.type][index]! / mobGaits.cellHeight,
+    shoulder: sway * transfer + reach * (.32 * catchStep - .17 * blink),
+    dip: .17 * catchStep + (heavy ? .09 * Math.cos(2 * TAU * cycle) : 0),
+    head: reach * (.37 * look - .29 * blink + .18 * catchStep) - sway * .085,
+  };
+}
+
+type Accent = NonNullable<ReturnType<typeof gaitAccent>>;
+function articulatedWalk(ctx: CanvasRenderingContext2D, ink: HTMLCanvasElement, w: number, h: number, pose: Accent) {
+  const belt = .61 * h;
+  const collar = pose.neck * h;
+  const seam = .5;
+  function band(y: number, bottom: number) {
+    ctx.drawImage(ink, 0, y * ink.height / h, ink.width, (bottom - y) * ink.height / h, -w / 2, y, w, bottom - y);
+  }
+  ctx.save();
+  ctx.translate(0, -h);
+  band(belt, h);
+  ctx.transform(1, 0, -pose.shoulder, 1 - pose.dip, belt * pose.shoulder, belt * pose.dip);
+  band(collar, belt + seam);
+  ctx.transform(1, 0, -pose.head, 1, collar * pose.head, 0);
+  band(0, collar + seam);
+  ctx.restore();
+}
+
 function drawFigure(
   ctx: CanvasRenderingContext2D, f: Figure, height: number, exposure: Exposure, night: boolean,
-  flash = 0, front = false, signature?: MobGesture, crawlDepth = 0, palmPress = 0, netWrap = 0,
+  flash = 0, front = false, signature?: MobGesture, crawlDepth = 0, palmPress = 0, netWrap = 0, accent?: Accent,
 ): void {
   const w = f.width * height;
   const h = f.height * height;
@@ -1001,7 +1053,9 @@ function drawFigure(
   if (f.crawlMount) ctx.translate(f.crawlMount[0] * height * crawlDepth, f.crawlMount[1] * height * crawlDepth);
   if (f.reverse) ctx.scale(-1, 1);
   const baked = night ? cameraCel(f, exposure) : undefined;
-  if (signature?.kind === 'hoist' && f.sw === (front ? 331 : 302) && f.sh === (front ? 269 : 268)) {
+  if (baked && accent) {
+    articulatedWalk(ctx, baked, w, h, accent);
+  } else if (signature?.kind === 'hoist' && f.sw === (front ? 331 : 302) && f.sh === (front ? 269 : 268)) {
     drawHoist(ctx, front, w, h, signature, () => {
       if (baked) ctx.drawImage(baked, -w / 2, -h, w, h);
       else paintCel(ctx, f, -w / 2, -h, w, h);
@@ -1081,8 +1135,32 @@ function attackWarning(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, t
   ctx.restore();
 }
 
-export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Moment & { devices: readonly DeviceVisual[]; entrance?: EntrancePerformance },
-  enemy: Enemy & { threshold?: SectorId }, chief?: Enemy): void {
+type EnemyFrame = Moment & { devices: readonly DeviceVisual[]; entrance?: EntrancePerformance };
+type Actor = Enemy & { threshold?: SectorId };
+
+const nightShapes = new WeakMap<Figure, HTMLCanvasElement>();
+function nightShape(f: Figure) {
+  const cached = nightShapes.get(f);
+  if (cached) return cached;
+  const shape = document.createElement('canvas');
+  shape.height = 48;
+  shape.width = Math.max(1, Math.round(48 * f.width / f.height));
+  const c = shape.getContext('2d')!;
+  paintCel(c, f, 0, 0, shape.width, shape.height);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#09091a';
+  c.fillRect(0, 0, shape.width, shape.height);
+  nightShapes.set(f, shape);
+  return shape;
+}
+
+export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: EnemyFrame, enemy: Actor, chief?: Enemy): void {
+  prepareEnemy(ctx, view, frame, enemy, chief)?.draw();
+}
+
+/** Resolve one pose for both passes so a turn, recoil or lifted leg has the
+ * same registration on the ground and in the depth-sorted scene. */
+export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: EnemyFrame, enemy: Actor, chief?: Enemy, light?: ActorLight) {
   const z = view.zoom;
   const art = ART[enemy.type];
   const p = project(view, enemy.x, enemy.y);
@@ -1161,73 +1239,98 @@ export function drawEnemy(ctx: CanvasRenderingContext2D, view: View, frame: Mome
 
   const groundX = p.x + forwardX * movement.forward * h, groundY = p.y + forwardY * movement.forward * h;
   const support = f?.crawlMount ? smoothstep(0, 1, low) : 0;
-  contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z, 0.58 - movement.up);
-  if (art.heavy && movement.step < 0.24 && !reduced) {
-    const t = movement.step / 0.24;
-    ctx.fillStyle = 'rgba(172,154,121,' + (0.19 * (1 - t)) + ')';
-    ctx.beginPath();
-    ctx.ellipse(groundX - forwardX * h * 0.06, groundY + z - forwardY * h * 0.06, h * (0.08 + t * 0.12), h * (0.025 + t * 0.032), 0, 0, TAU);
-    ctx.fill();
-  }
-  ctx.save();
-  // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
-  const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel || f === actCel ? 3 * z : 0);
-  ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
-  ctx.rotate(forwardX * movement.lean);
-  ctx.scale((turn?.flip ?? flip) ? -1 : 1, posture * movement.squash);
-  if (f) drawFigure(ctx, f, h, enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress, netWrapAt(enemy, frame.time, reduced));
-  else {
-    ctx.fillStyle = enemy.def.boss ? '#a8433a' : '#7d9a58';
-    ctx.beginPath();
-    ctx.ellipse(0, -h / 2, h * 0.22, h / 2, 0, 0, TAU);
-    ctx.fill();
-  }
-  ctx.restore();
-  if (arrival) return;
-
-  const top = p.y - h * posture;
-  // A neighbour held by his first bolt shows the bolt standing in him (drawn over the feed), not a log's stars.
-  const boltHeld = enemy.boltStoppedAt !== undefined && frame.time - enemy.boltStoppedAt < BOLT_STOP_SECONDS;
-  if (enemy.stunnedFor > 0 && !boltHeld) {
-    for (let i = 0; i < 3; i++) {
-      const a = (reduced ? 0 : frame.time * 6) + (i * Math.PI * 2) / 3;
-      ctx.fillStyle = '#ffe58a';
+  const accent = frame.night && f && !reduced && !leader && !arrival && (enemy.action === 'walk' || (enemy.action === 'idle' && facingTarget)) && !enemy.threshold
+    && enemy.nettedFor <= 0 && enemy.stunnedFor <= 0 && enemy.hitFlash <= 0 && enemy.crawlDepth <= 0
+    ? gaitAccent(enemy, f, front, glareAge, facingTarget?.activeAge) : undefined;
+  const edge = Math.min(enemy.x, enemy.y, GRID_W - enemy.x, GRID_H - enemy.y);
+  const rim = (light?.rim ?? 0) * (1 - smoothstep(.5, 4, edge));
+  const cast = f && light && !enemy.threshold ? () => {
+    const height = f.height * h * posture * movement.squash;
+    const shape = nightShape(f);
+    for (const ray of light.casts) {
+      const facingLeft = (turn?.flip ?? flip) !== f.reverse;
+      const skew = accent ? (facingLeft ? -1 : 1) * (accent.shoulder * .36 + accent.head * .15) : 0;
+      const reach = { x: ray.reach.x + skew, y: ray.reach.y };
+      castSilhouette(ctx, shape, groundX, groundY, height * (1 - .32 * (accent?.dip ?? 0)), facingLeft,
+        ray.alpha, reach, [.5, 1 - (f.groundPadding ?? 0) / f.height]);
+    }
+  } : undefined;
+  const draw = () => {
+    contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z, 0.58 - movement.up);
+    if (art.heavy && movement.step < 0.24 && !reduced) {
+      const t = movement.step / 0.24;
+      ctx.fillStyle = 'rgba(172,154,121,' + (0.19 * (1 - t)) + ')';
       ctx.beginPath();
-      ctx.arc(p.x + Math.cos(a) * 11 * z, top - 4 * z + Math.sin(a) * 4 * z, 2.4 * z, 0, Math.PI * 2);
+      ctx.ellipse(groundX - forwardX * h * 0.06, groundY + z - forwardY * h * 0.06, h * (0.08 + t * 0.12), h * (0.025 + t * 0.032), 0, 0, TAU);
       ctx.fill();
     }
-  }
-
-  attackWarning(ctx, enemy, p.x, top, z);
-  if (enemy.hasteFor > 0) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-    ctx.lineWidth = 1.2 * z;
-    for (let i = 0; i < 3; i++) {
+    ctx.save();
+    // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
+    const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel || f === actCel ? 3 * z : 0);
+    ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
+    ctx.rotate(forwardX * movement.lean);
+    ctx.scale((turn?.flip ?? flip) ? -1 : 1, posture * movement.squash);
+    if (rim > .01) {
+      ctx.shadowColor = 'rgba(152,206,255,' + rim + ')';
+      ctx.shadowOffsetX = (view.rot ? 1 : -1) * 1.4 * z;
+      ctx.shadowOffsetY = -z;
+      ctx.shadowBlur = 2 * z;
+    }
+    if (f) drawFigure(ctx, f, h, enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress, netWrapAt(enemy, frame.time, reduced), accent);
+    else {
+      ctx.fillStyle = enemy.def.boss ? '#a8433a' : '#7d9a58';
       ctx.beginPath();
-      ctx.moveTo(p.x - forwardX * 14 * z, p.y - (10 + i * 12 + forwardY * 14) * z);
-      ctx.lineTo(p.x - forwardX * 24 * z, p.y - (10 + i * 12 + forwardY * 24) * z);
+      ctx.ellipse(0, -h / 2, h * 0.22, h / 2, 0, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+    if (arrival) return;
+
+    const top = p.y - h * posture;
+    // A neighbour held by his first bolt shows the bolt standing in him (drawn over the feed), not a log's stars.
+    const boltHeld = enemy.boltStoppedAt !== undefined && frame.time - enemy.boltStoppedAt < BOLT_STOP_SECONDS;
+    if (enemy.stunnedFor > 0 && !boltHeld) {
+      for (let i = 0; i < 3; i++) {
+        const a = (reduced ? 0 : frame.time * 6) + (i * Math.PI * 2) / 3;
+        ctx.fillStyle = '#ffe58a';
+        ctx.beginPath();
+        ctx.arc(p.x + Math.cos(a) * 11 * z, top - 4 * z + Math.sin(a) * 4 * z, 2.4 * z, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    attackWarning(ctx, enemy, p.x, top, z);
+    if (enemy.hasteFor > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 1.2 * z;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.moveTo(p.x - forwardX * 14 * z, p.y - (10 + i * 12 + forwardY * 14) * z);
+        ctx.lineTo(p.x - forwardX * 24 * z, p.y - (10 + i * 12 + forwardY * 24) * z);
+        ctx.stroke();
+      }
+    }
+    if (enemy.shielded) {
+      ctx.strokeStyle = 'rgba(120,150,255,0.75)';
+      ctx.lineWidth = 1.5 * z;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 13 * z, 6 * z, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-  }
-  if (enemy.shielded) {
-    ctx.strokeStyle = 'rgba(120,150,255,0.75)';
-    ctx.lineWidth = 1.5 * z;
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y, 13 * z, 6 * z, 0, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
-  // Health: bosses always, others once hurt.
-  const ratio = enemy.hp / enemy.def.hp;
-  if (enemy.def.boss || ratio < 0.999) {
-    const barW = (enemy.def.boss ? 54 : 24) * z;
-    const barH = (enemy.def.boss ? 5 : 3) * z;
-    const by = top - (enemy.def.boss ? 8 : 5) * z;
-    ctx.fillStyle = 'rgba(10,8,6,0.85)';
-    ctx.fillRect(p.x - barW / 2 - 1, by - 1, barW + 2, barH + 2);
-    ctx.fillStyle = enemy.def.boss ? '#d8483a' : '#c9d36a';
-    ctx.fillRect(p.x - barW / 2, by, barW * Math.max(0, ratio), barH);
-  }
+    // Health: bosses always, others once hurt.
+    const ratio = enemy.hp / enemy.def.hp;
+    if (enemy.def.boss || ratio < 0.999) {
+      const barW = (enemy.def.boss ? 54 : 24) * z;
+      const barH = (enemy.def.boss ? 5 : 3) * z;
+      const by = top - (enemy.def.boss ? 8 : 5) * z;
+      ctx.fillStyle = 'rgba(10,8,6,0.85)';
+      ctx.fillRect(p.x - barW / 2 - 1, by - 1, barW + 2, barH + 2);
+      ctx.fillStyle = enemy.def.boss ? '#d8483a' : '#c9d36a';
+      ctx.fillRect(p.x - barW / 2, by, barW * Math.max(0, ratio), barH);
+    }
+  };
+  return { cast, draw };
 }
 
 // A boss's painted recoil (src/render/mob-recoils.ts) is laid out like the cels of his walk, so it is drawn with

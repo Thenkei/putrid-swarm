@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_left",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quiet realization] La gauche.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:00.954Z",
+  "bytes": 23030,
+  "sha256": "4579247db98b5e628b11ed119dc18402eb3c8e41f9de97c8ae749b5055e1b7d1"
+}

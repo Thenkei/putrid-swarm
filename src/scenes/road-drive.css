@@ -1,51 +1,132 @@
-.travel-summary .center-col {
-  touch-action: none;
-}
 .travel-summary.on-road .center-col {
-  justify-content: flex-end;
-  padding: 18px 150px 21px;
-  gap: 4px;
-  background: linear-gradient(transparent 65%, #140d07d9);
-}
-.travel-summary.on-road .center-col h1 {
-  font-size: 32px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  padding: 18px 24px;
+  background: linear-gradient(#140d0788, transparent 15%);
 }
 .travel-summary.on-road .center-col p {
-  font-size: 19px;
-  line-height: 1.13;
-}
-.road-camera {
-  position: absolute;
-  left: 18px;
-  top: 14px;
-  min-height: 44px;
-}
-.road-camera[hidden],
-.road-hint[hidden] {
   display: none;
 }
-.road-hint {
+.travel-summary.on-road .center-col h1 {
+  font-size: 24px;
+  max-width: 440px;
+  text-align: left;
+}
+.fm-deck {
   position: absolute;
-  left: 18px;
-  top: 65px;
-  color: #ffe7c0;
-  text-shadow:
-    0 2px 3px #100905,
-    0 1px 5px #100905;
-  font-size: 18px;
+  right: 92px;
+  bottom: 54px;
+  display: grid;
+  grid-template-columns: 66px 228px 66px;
+  align-items: stretch;
+  gap: 7px;
+  padding: 9px 13px;
+  background: linear-gradient(#624533, #36271c 16%, #211813 84%, #38281b);
+  border: 2px solid #211711;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 2px #bc977476,
+    0 4px 1px #0e0908,
+    0 7px 14px #1108059e;
+}
+.fm-deck button:focus-visible {
+  outline: 3px solid #ffdc92;
+  outline-offset: 3px;
+}
+.fm-deck button:hover {
+  filter: brightness(1.25);
+}
+.fm-key {
+  border-radius: 50%;
+  align-self: center;
+  height: 60px;
+  width: 60px;
+  justify-self: center;
+  color: #e7ca9e;
+  font:
+    21px/1 Georgia,
+    serif;
+  border: 3px solid #20150f;
+  box-shadow:
+    inset 0 2px #856b57,
+    0 3px 4px #0c0806;
+  background: radial-gradient(circle at 50% 40%, #4e4031 10%, #30271f 55%, #191511 59%, #554235);
+}
+.fm-power {
+  background: #211608;
+  border: 1px solid #84623e;
+  box-shadow: inset 0 4px 9px #0a0503;
+  color: #ffbd66;
+  text-shadow: 0 0 7px #ff830873;
+}
+.fm-display {
+  display: grid;
+  gap: 3px;
+  padding: 7px 0;
+}
+.fm-display b {
+  font: bold 22px/1.1 var(--slab-font);
+}
+.fm-display small {
+  font: bold 16px/1 monospace;
+  letter-spacing: 0.14em;
+}
+.fm-off .fm-power {
+  color: #b79c7d;
+  text-shadow: none;
+  background: #1b1714;
+}
+.fm-listen {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 60px;
+  left: 60px;
+  min-height: 38px;
+  background: linear-gradient(#483626, #241a14);
+  color: #ffe0a6;
+  font-size: 19px;
+  border: 1px solid #916b42;
+  border-radius: 4px;
+}
+.fm-listen[aria-pressed='true'] {
+  color: #ffbd66;
+  border-color: #ffbd66;
+}
+.fm-caption {
+  position: absolute;
+  bottom: 65px;
+  left: 48px;
+  max-width: 630px;
+  background: #160e09e6;
+  border-left: 3px solid #e5a450;
+  color: #fff1d2;
+  font: 25px/1.3 var(--slab-font);
+  padding: 12px 19px;
+  text-shadow: 0 2px 3px #160e09;
+}
+.fm-caption:empty {
+  display: none;
+}
+#stage:has(.travel-summary) #subtitle {
+  bottom: auto;
+  top: 14px;
+  max-width: 52%;
 }
 @media (pointer: coarse) {
-  .road-camera {
-    font-size: max(18px, calc(14px / var(--stage-scale, 1)));
-    min-height: max(44px, calc(42px / var(--stage-scale, 1)));
+  .fm-deck {
+    transform-origin: bottom right;
+    transform: scale(max(1, calc(0.82 / var(--stage-scale, 1))));
+    right: 24px;
+    bottom: 86px;
   }
-  .road-hint {
-    top: max(65px, calc(52px / var(--stage-scale, 1)));
-    font-size: max(18px, calc(12px / var(--stage-scale, 1)));
+  .fm-caption {
+    font-size: max(25px, calc(15px / var(--stage-scale, 1)));
+    max-width: 46%;
+  }
+  .fm-listen {
+    min-height: 50px;
   }
 }
-
-/* Use the portrait letterbox for the controls and itinerary. The full road stays draggable. */
 @media (pointer: coarse) and (max-aspect-ratio: 3/4) {
   #stage:has(.travel-summary) {
     overflow: visible;
@@ -56,8 +137,15 @@
     padding: calc(720px + 12px / var(--stage-scale, 1)) 28px 0;
     background: none;
   }
+  .travel-summary.on-road .center-col.hit {
+    padding: 18px 24px;
+  }
+  .travel-summary.on-road .center-col.hit h1 {
+    font-size: clamp(34px, calc(14px / var(--stage-scale, 1)), 55px);
+  }
   .travel-summary .center-col.hit h1 {
-    font-size: calc(18px / var(--stage-scale, 1));
+    font-size: calc(17px / var(--stage-scale, 1));
+    max-width: 100%;
   }
   .travel-summary .center-col.hit p {
     max-width: 100%;
@@ -70,19 +158,21 @@
     width: 1.3em;
     height: 1.1em;
   }
-  #stage:has(.travel-summary) .travel-skip,
-  .road-camera {
+  #stage:has(.travel-summary) .travel-skip {
     top: auto;
     bottom: calc(100% + 10px / var(--stage-scale, 1));
   }
-  .road-hint {
-    top: 16px;
+  .fm-deck {
+    top: calc(100% + 26px);
+    bottom: auto;
+    right: 50%;
+    transform-origin: top center;
+    transform: translateX(50%) scale(min(2.94, calc(0.95 / var(--stage-scale, 1))));
   }
-}
-
-/* Leave the boot clear while the camera settles behind the wagon. */
-#stage:has(.travel-summary) #subtitle {
-  bottom: auto;
-  top: 14px;
-  max-width: 62%;
+  .fm-caption {
+    max-width: 96%;
+    left: 2%;
+    bottom: 3%;
+    font-size: calc(15px / var(--stage-scale, 1));
+  }
 }

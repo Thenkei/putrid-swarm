@@ -8,7 +8,7 @@
 import { daylightAt, moonPhase } from './sky';
 import { HOUSE_CENTER } from '../core/map';
 import { hash2, periodicFbm, seeded, smoothstep, valueNoise } from './noise';
-import { TH, TW, groundMatrix, project, viewBounds, type Point, type View } from './projection';
+import { TH, TW, groundMatrix, project, viewBounds, type Point, type Rot, type View } from './projection';
 
 export interface Light {
   readonly gx: number;
@@ -524,5 +524,95 @@ export function drawRetune(ctx: CanvasRenderingContext2D, view: Pick<View, 'x' |
   ctx.save();
   ctx.fillStyle = band;
   ctx.fillRect(view.x, top, view.w, bottom - top);
+  ctx.restore();
+}
+
+/** A single direction on the lot, shared by openings in the canopy and the
+ * figures crossing them. The back camera sees the same ray reversed. */
+export function moonRay(view: Pick<View, 'rot'>, day: number, progress: number, darkness: number) {
+  const high = Math.sin(progress * Math.PI);
+  const a = .16 + progress * .86;
+  const length = (view.rot ? -1 : 1) * (1.62 - .42 * high);
+  const silver = moonPhase(day).lit * (.66 + .34 * high) * darkness;
+  return { reach: { x: length * Math.cos(a), y: .5 * length * Math.sin(a) }, alpha: .09 * darkness + .32 * silver, silver };
+}
+
+type NightRay = ReturnType<typeof moonRay>;
+type Lamp = Point & { radius: number; intensity: number };
+export type ActorLight = ReturnType<typeof actorLight>;
+
+/** Crossfade independent shadows as a walker steps into a pool of light.
+ * Overlapping pools share the opacity. */
+export function actorLight(rot: Rot, moon: NightRay, lamps: readonly Lamp[], feet: Point) {
+  const casts: { reach: Point; alpha: number }[] = [];
+  let total = 0;
+  for (const lamp of lamps) {
+    const dx = feet.x - lamp.x, dy = feet.y - lamp.y;
+    const distance = Math.hypot(dx, dy);
+    const weight = lamp.intensity * smoothstep(.1, .6, distance) * (1 - smoothstep(1.7, lamp.radius, distance));
+    if (weight <= 0) continue;
+    const k = (rot ? -1 : 1) * Math.min(.49, 1 / distance);
+    casts.push({ reach: { x: (dx - dy) * k, y: (dx + dy) * .5 * k }, alpha: .51 * weight });
+    total += weight;
+  }
+  if (total > 1) for (const cast of casts) cast.alpha /= total;
+  casts.push({ reach: moon.reach, alpha: moon.alpha * (1 - .8 * Math.min(1, total)) });
+  return { casts, rim: (.28 + .43 * moon.silver) * Math.min(1, moon.alpha * 10) };
+}
+
+/** Light through gaps between the fruit trees. Break each broad patch into
+ * narrow streaks that share its axis, anchored in the yard across both views. */
+export function moonPatches(ctx: CanvasRenderingContext2D, view: View, light: NightRay, time: number) {
+  if (light.silver < .04) return;
+  const angle = Math.atan2(light.reach.y, light.reach.x);
+  const t = calmMotion() ? 0 : time;
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  for (const [x, y, size] of [[5, 6, 1], [6, 14, .75], [9, 20, 1.1], [15, 17, .9], [19, 9, 1], [12, 4, .85], [18, 4, .7]] as const) {
+    const p = project(view, x, y);
+    const s = size * view.zoom;
+    if (p.x < view.x - 230 * s || p.y < view.y - 210 * s || p.x > view.x + view.w + 230 * s || p.y > view.y + view.h + 210 * s) continue;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+    ctx.scale(s, s);
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    glow.addColorStop(0, '#a7ceff');
+    glow.addColorStop(.55, '#86bcff88');
+    glow.addColorStop(1, '#729fff00');
+    ctx.fillStyle = glow;
+    for (const [offset, width, opacity] of [[0, 48, .16], [-26, 6, .16], [-11, 10, .2], [12, 3, .11], [23, 8, .14]] as const) {
+      ctx.save();
+      ctx.translate(offset * 1.5, offset + 3 * Math.sin(y + offset + t * .39));
+      ctx.scale(148 + 28 * Math.sin(x + offset), width);
+      ctx.globalAlpha = opacity * light.silver;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Wisps crossing the base of a working lamp, moving on the simulation clock. */
+export function litMist(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, power: number, time: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(zoom, zoom);
+  ctx.globalCompositeOperation = 'screen';
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  glow.addColorStop(0, '#fff1be');
+  glow.addColorStop(1, '#ffe2bd00');
+  ctx.fillStyle = glow;
+  for (let i = 0; i < 5; i++) {
+    const phase = i * 2.4 + (calmMotion() ? 0 : time * (.29 + i * .025));
+    ctx.save();
+    ctx.translate(53 * Math.sin(phase), 7 * i - 34 + Math.sin(phase * 2) * 5);
+    ctx.rotate(.1 * Math.cos(phase));
+    ctx.scale(67 + 18 * Math.sin(i), 6 + i);
+    ctx.globalAlpha = power * (.09 + .085 * Math.cos(phase));
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
   ctx.restore();
 }

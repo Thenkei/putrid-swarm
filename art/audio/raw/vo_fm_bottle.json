@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_bottle",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[wry] Cette fois, on attend les invités.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:00.963Z",
+  "bytes": 41838,
+  "sha256": "71f3ecbfb8cd28cb910768a2978b326c21773e0b482a77607008fb9c0ac62e08"
+}

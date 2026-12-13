@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_rock",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quiet satisfaction] Ah… voilà. Ça, c’est bon.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:58:56.370Z",
+  "bytes": 47272,
+  "sha256": "69511cf6016f218f29fbd17730cf4059c6dd908a02f22d6d0108586102d8c806"
+}
