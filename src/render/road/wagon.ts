@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type { Cost } from '../../core/types';
+import type { landscape } from './land';
 import {
   PI,
   TAU,
@@ -51,7 +53,20 @@ function enamel(base: string, seed: number) {
         c.lineTo(x + random() * 80, y - random() * 9);
         c.stroke();
       }
-      grain(c, 24);
+      // Chipped lower lip, rusty rivulets and a thin exposed edge of primer.
+      for (let i = 0; i < 65; i++) {
+        const x = random() * w, y = h * (.78 + random() * .2);
+        for (let j = 0; j < 17; j++) {
+          const u = x + random() * 29, v = y + random() * 9;
+          c.fillStyle = j % 3 ? '#6e321ec7' : '#371f16a9';
+          c.fillRect(u, v, 2 + random() * 8, 1 + random() * 3);
+          c.fillStyle = '#ffdb8d88';
+          c.fillRect(u, v + 3, 5, 1);
+        }
+      }
+      c.fillStyle = '#ffe8adac';
+      c.fillRect(0, 6, w, 2);
+      grain(c, 31);
     }),
   );
 }
@@ -197,10 +212,13 @@ function finishes() {
     rope: paint(0xe4c89e),
   };
 }
-export function wagon() {
+export function wagon(environment: ReturnType<typeof landscape>) {
   const root = new T.Group(),
     body = group(root);
   const m = finishes();
+  for (const material of [m.yellow, m.red, m.gold, m.glass, m.cargo, m.rim, m.alloy]) {
+    roadFinish(material, environment, material === m.glass);
+  }
   const shadow = shade(root, 3.6, 6.84, 0.98);
   shadow.position.y = 0.045;
   box(body, m.dark, 0, 0.392, 0, 1.36, 0.213, 4.4);
@@ -274,7 +292,10 @@ export function wagon() {
       box(body, m.rust, x - 0.2 + j * 0.1, 0.953, -0.05, 0.013, 0.46, 0.014).rotation.x = 0.18;
   }
   mesh(body, new T.TorusGeometry(0.164, 0.019, 8, 26), m.dark, -0.414, 1.025, -0.59).rotation.x = -0.44;
-  rod(body, m.dark, 0.017, [-0.57, 1.025, -0.59], [-0.26, 1.025, -0.59]);
+  const wheelHub = group(body, -.414, 1.025, -.59);
+  wheelHub.rotation.x = -.44;
+  const wheelSpoke = group(wheelHub);
+  rod(wheelSpoke, m.dark, .017, [-.16, 0, 0], [.16, 0, 0]);
   // Hugo is only seen from the road camera, through the glass.
   const driver = group(body, -0.409, 0.9, -0.22);
   function form(mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
@@ -287,14 +308,15 @@ export function wagon() {
   form(m.rubber, 0, 0.448, -0.009, 0.12, 0.128, 0.127);
   form(m.rubber, 0, 0.385, 0.041, 0.118, 0.123, 0.079);
   form(m.gold, 0, 0.259, 0.004, 0.191, 0.077, 0.148);
-  const leftSleeve = group(driver);
+  const sleeves = [-1, 1].map(side => group(driver, side * .165, .176, 0));
   for (const side of [-1, 1]) {
     const arm: [V, V, V] = [
       [side * 0.165, 0.176, 0],
       [side * 0.238, 0.02, -0.16],
       [side * 0.138, 0.135, -0.342],
     ];
-    const sleeve = side < 0 ? leftSleeve : driver;
+    const sleeve = sleeves[side < 0 ? 0 : 1]!;
+    for (const v of arm) { v[0] -= side * .165; v[1] -= .176; }
     rail(sleeve, m.cargo, 0.053, arm);
     mesh(sleeve, new T.SphereGeometry(0.048, 10, 8), skin, ...arm[2]);
   }
@@ -341,6 +363,12 @@ export function wagon() {
     [...rear, rear[0]].map(([x, y, z]) => [x, y, z + 0.016]),
   );
   box(hatch, m.yellow, 0, -0.786, 0.334, 1.402, 0.467, 0.078);
+  for (const side of [-1, 1]) {
+    box(hatch, m.rust, side * .699, -.79, .374, .016, .455, .008);
+    box(hatch, m.rim, side * .683, -.79, .374, .012, .447, .008);
+  }
+  box(hatch, m.rim, 0, -.566, .38, 1.37, .015, .009);
+  box(hatch, m.rust, 0, -.995, .378, 1.39, .027, .013);
   box(hatch, m.dark, 0, -0.64, 0.389, 0.286, 0.043, 0.039);
   box(hatch, m.tag, 0, -0.825, 0.385, 0.48, 0.111, 0.008);
   rod(hatch, m.dark, 0.014, [-0.51, -0.467, 0.311], [0.35, -0.502, 0.336]);
@@ -391,6 +419,7 @@ export function wagon() {
     box(body, m.alloy, x, 1.818, 1.431, 0.084, 0.085, 0.023);
   }
   bake(body);
+  const cargo = luggage(body, m);
   const tires: T.Group[] = [],
     tire = wheel(m);
   for (const x of [-0.794, 0.794])
@@ -418,8 +447,8 @@ export function wagon() {
     f.scale.set(1.36, 1.36, 1);
     flares.push(f);
   }
-  function move({ oneArm = false, angle = 0, spin = 0, bounce = 0, roll = 0, light = 0 }) {
-    leftSleeve.visible = !oneArm;
+  function move({ oneArm = false, angle = 0, spin = 0, bounce = 0, roll = 0, pitch = 0, rack = 0, brake = 0, light = 0 }) {
+    sleeves[0]!.visible = !oneArm;
     tires.forEach((w) => {
       w.rotation.order = 'YXZ';
       w.rotation.y = w.position.z < 0 ? angle : 0;
@@ -427,13 +456,90 @@ export function wagon() {
     });
     body.position.y = bounce;
     body.rotation.z = roll;
+    body.rotation.x = pitch;
+    cargo.wood.position.y = Math.abs(rack);
+    cargo.scrap.position.y = Math.max(0, -rack * 1.35);
+    wheelSpoke.rotation.z = angle * 1.65;
+    for (const [i, sleeve] of sleeves.entries()) {
+      // Pivot at the shoulder. Hands stay on opposite ends of the spoke.
+      sleeve.rotation.x = (i ? 1 : -1) * angle * .72;
+    }
     m.lamp.emissive.setRGB(light * 1.45, light * 1.17, light * 0.65);
-    m.tail.emissive.setRGB(0.63 * light, 0.023 * light, 0.01 * light);
+    m.tail.emissive.setRGB(0.63 * light + brake, 0.023 * light + .068 * brake, 0.01 * light);
     flares.forEach((o) => {
       o.visible = light > 0.01;
       o.material.opacity = light * 0.76;
     });
   }
   move({});
-  return { root, move, body };
+  return { root, move, body, load: cargo.load };
+}
+
+// Sample the same moving canopy as the pavement. The reflection uses the road's
+// painted horizon instead of rendering a second scene for each window.
+function roadFinish(material: T.MeshLambertMaterial, env: ReturnType<typeof landscape>, glass: boolean) {
+  material.customProgramCacheKey = () => glass ? 'wagon-glass' : 'wagon-enamel';
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {
+      shadeMap: env.shadeMap, night: env.night, horizon: { value: env.skyDay }, evening: env.skyDusk,
+    });
+    shader.vertexShader = 'varying vec3 roadPoint;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', '#include <project_vertex>\nroadPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
+    shader.fragmentShader = `varying vec3 roadPoint;
+      uniform sampler2D shadeMap,horizon,evening;
+      uniform float night;
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec2 uvRoad = roadPoint.xz / vec2(12.,28.);
+      float canopy = texture2D(shadeMap,uvRoad).r;
+      vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec2 skyUV = vec2(fract(.5+atan(ray.x,ray.z)*.15915),clamp(.42+ray.y*.54,.02,.99));
+      vec3 sky = mix(texture2D(horizon,skyUV).rgb,texture2D(evening,skyUV).rgb,night);
+      float rim = pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      float foliage = texture2D(shadeMap,uvRoad + ray.xz*.19 + ray.y*.08).r;
+      outgoingLight *= mix(.41+.63*canopy,1.,night);
+      outgoingLight += sky * (.18+.82*foliage) * (${glass ? '.38 + .38*rim' : '.036 + .18*rim'});
+      #include <opaque_fragment>
+    `);
+  };
+}
+
+// Equipment and fuel stay in the car. Only resources actually coming home
+// occupy the upper rack and the load space visible through the hatch.
+function luggage(body: T.Group, m: ReturnType<typeof finishes>) {
+  const wood = group(body);
+  for (let i = 0; i < 3; i++) {
+    box(wood, i === 1 ? m.cargo : m.rim, -.34, 1.99 + i * .105, .52, .35, .096, 2.45 - i * .15);
+    box(wood, m.rust, -.34, 1.99 + i * .105, 1.75 - i * .075, .32, .06, .012);
+  }
+  for (const z of [-.04, 1.2]) {
+    box(wood, m.rubber, -.34, 2.087, z, .37, .334, .084);
+    box(wood, m.alloy, -.34, 2.262, z, .11, .016, .093);
+  }
+  const scrap = group(body);
+  for (const s of [-1, 1]) {
+    const x = .22 + s * .13;
+    rod(scrap, m.alloy, .117, [x, 2.06, -.46], [x, 2.06, 1.67], 12);
+    rod(scrap, m.dark, .09, [x, 2.06, 1.67], [x, 2.06, 1.68], 12);
+    box(scrap, m.rust, .22, 2.06, .6 + s * .54, .52, .244, .065);
+  }
+  const battery = group(body);
+  box(battery, m.dark, .31, 1.11, 1.7, .54, .31, .36);
+  box(battery, m.red, .31, 1.265, 1.7, .56, .055, .38);
+  box(battery, m.rim, .31, 1.12, 1.888, .34, .12, .01);
+  const coil = (x: number, colour: T.Material, radius: number) => {
+    const bundle = group(body);
+    for (let j = 0; j < 5; j++) mesh(bundle, new T.TorusGeometry(radius, .024, 6, 18), colour, x, .98 + radius, 1.68 + j * .05);
+    box(bundle, m.rope, x, .98 + 2 * radius, 1.78, .066, .07, .27);
+    return bundle;
+  };
+  const wire = coil(-.48, m.cargo, .19);
+  const springs = coil(-.13, m.alloy, .115);
+  const items = { wood, scrap, wire, springs, battery };
+  for (const item of Object.values(items)) bake(item);
+  function load(loot?: Cost) {
+    for (const resource of Object.keys(items) as (keyof Cost)[]) {
+      items[resource].visible = (loot?.[resource] ?? 0) > 0;
+    }
+  }
+  return { wood, scrap, load };
 }

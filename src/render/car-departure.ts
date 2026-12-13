@@ -1,3 +1,4 @@
+import { windAt } from './wind';
 import sweep from './wagon-turn.json';
 import ACTS from './hero-acts.json';
 import { carManeuver, departureTiming, PARKED, type DepartureRoute } from '../core/car-path';
@@ -41,8 +42,9 @@ export function* wagonLeaves(secondsSinceRoll: number, route: DepartureRoute = '
     const t = clamp01((secondsSinceRoll - leaf.at) / (.80 + .10 * (i % 4)));
     const arc = 4 * t * (1 - t);
     const drift = t * (2 - t);
+    const wind = windAt(leaf.at + .4 * t, leaf.x, leaf.y, i / 11, 0);
     yield {
-      x: leaf.x - (.25 + .16 * (i % 4)) * drift,
+      x: leaf.x - (.25 + .16 * (i % 4)) * drift + wind * .55 * drift,
       y: leaf.y + (.66 + .20 * (i % 5)) * drift + .14 * arc * Math.sin(i + 6 * t),
       height: (8 + i % 4 * 4.2) * arc,
       size: 2.8 + i % 3 * .55,

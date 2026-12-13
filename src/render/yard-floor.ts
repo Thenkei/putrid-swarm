@@ -6,7 +6,7 @@ import { foundationSoil } from './house-footing';
 import { fbm, seeded } from './noise';
 import { groundMatrix, project, type View } from './projection';
 import { spriteRect } from './registration';
-import { groundPatch } from './shadows';
+import { contactShadow, groundPatch } from './shadows';
 import { vergeCover, weightAt, type TerrainField } from './terrainfield';
 import { vegetationView } from './vegetation';
 
@@ -213,7 +213,87 @@ function appleLitter(ctx: CanvasRenderingContext2D, view: View, field: TerrainFi
   ctx.restore();
 }
 
+// Baked at native lot coordinates. Keep the RNG separate from the authored plantings.
+function turf(c: CanvasRenderingContext2D, view: View, field: TerrainField) {
+  const rand = seeded(2132);
+  c.save();
+  c.transform(...groundMatrix(view));
+  for (let i = 0; i < 980; i++) {
+    const x = rand() * GRID_W, y = rand() * GRID_H;
+    const grass = weightAt(field, 'grass', x, y);
+    const cover = vergeCover(x, y);
+    const moss = fbm(x * .81, y * .81, 733) > .53;
+    if (grass > .47) {
+      const colour = cover < .42 ? '125,71,35' : moss ? '68,80,27' : '171,131,55';
+      groundPatch(c, colour, x, y, .43 + rand(), .28 + rand() * .52, .17 + rand() * .19);
+    }
+    const gravel = !cover || grass < .47;
+    for (let j = 0; j < (gravel ? 6 : 13); j++) {
+      const gx = x + (rand() + rand() - 1) * .9, gy = y + (rand() + rand() - 1) * .65;
+      const size = .016 + rand() ** 3 * .068;
+      c.beginPath();
+      c.ellipse(gx, gy, size, size * .53, rand() * 3, 0, Math.PI * 2);
+      c.fillStyle = gravel ? '#38271970' : moss ? '#33401c61' : '#65522463';
+      c.fill();
+      if (gravel) {
+        c.fillStyle = '#ebb77980';
+        c.fillRect(gx - size * .7, gy - size * .68, size, size * .53);
+      } else if (rand() < cover * .48) {
+        // Short blades remain upright even on the opposite side.
+        const tip = (view.rot ? 1 : -1) * size * 1.8;
+        c.strokeStyle = moss ? '#c2b76587' : '#e5bb6e73';
+        c.lineWidth = .026;
+        c.beginPath();
+        c.moveTo(gx, gy);
+        c.quadraticCurveTo(gx + tip, gy, gx + tip, gy + tip);
+        c.stroke();
+      }
+    }
+  }
+  c.restore();
+}
+
+// Flattened grass and leaves are sampled once per orientation. A removed device
+// leaves no dark rectangle in the static ground cache.
+const rushes = new Map<number, HTMLCanvasElement>();
+export function pressedGrass(c: CanvasRenderingContext2D, x: number, y: number, fence: boolean, facing = 0) {
+  const key = fence ? facing : 4;
+  let tile = rushes.get(key);
+  if (!tile) {
+    tile = document.createElement('canvas');
+    tile.width = tile.height = 144;
+    const b = tile.getContext('2d')!;
+    const rand = seeded(1002 + key);
+    b.translate(72, 72);
+    b.scale(72, 72);
+    if (fence) b.rotate([0, Math.PI / 2, -Math.PI / 4, Math.PI / 4][facing]!);
+    groundPatch(b, '108,65,33', 0, 0, .92, fence ? .48 : .8, .74);
+    for (let i = 0; i < 56; i++) {
+      const u = rand() * 1.25 - .625;
+      const v = (i % 2 ? 1 : -1) * (rand() * .25 + (fence ? .09 : .3));
+      const leaf = fence && i % 3 === 0;
+      const r = leaf ? .078 + rand() * .075 : .08;
+      b.save();
+      b.translate(u, v);
+      b.rotate(rand() * 3);
+      if (leaf) contactShadow(b, 0, 0, r * 1.45, r, .8);
+      b.fillStyle = leaf ? leafInks[i % 5]! : i % 2 ? '#f0ce7085' : '#644923af';
+      b.beginPath();
+      b.ellipse(0, 0, r, r * (leaf ? .57 : .15), 0, 0, Math.PI * 2);
+      b.fill();
+      if (leaf) {
+        b.fillStyle = '#ffcb7588';
+        b.fillRect(-r, -.02, r * 1.3, .022);
+      }
+      b.restore();
+    }
+    rushes.set(key, tile);
+  }
+  c.drawImage(tile, x - 1, y - 1, 2, 2);
+}
+
 export function dressYardFloor(ctx: CanvasRenderingContext2D, view: View, field: TerrainField): void {
+  turf(ctx, view, field);
   const rand = seeded(15928);
   ctx.save();
   for (const prop of PROPS) {

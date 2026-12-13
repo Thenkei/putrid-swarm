@@ -6,6 +6,7 @@ import { defenseMount, type DefensePose as Pose } from './defense-mounts';
 import { DOOR_OUTWARD, doorStance } from './house';
 import { attackBeat, shoulderAt } from './infected';
 import { calmMotion, floodlightOutput } from './lighting';
+import { BUILD_CONTACT, BUILD_SEAT } from './yard-work';
 import { HORN_BLAST, hornDrive } from './trap-fx';
 import { TH, type Point, type Rot, type View } from './projection';
 import type { Foot, PaintFit } from './registration';
@@ -170,6 +171,11 @@ export function deviceLean(hpRatio: number, side: number, hitAge: number, strike
   const recoilScale = 1 - Math.abs(swing) * 0.045;
   const shear = side * (sag * recoilScale + (strikes % 2 ? 1 : -1) * swing * 0.13);
   return { shear, scale: (1 - 0.15 * sag) * recoilScale };
+}
+
+export function timberLean(hpRatio: number, side: number) {
+  const strain = clamp((.76 - hpRatio) / .76);
+  return { shear: .057 * strain * side, scale: 1 - .09 * strain };
 }
 
 /** The hand-painted states use different arrangements within their sheet cells. Register the fixed foot. */
@@ -770,6 +776,7 @@ function drawBreakCel(ctx: CanvasRenderingContext2D, d: DefenseDrawing, strip: B
 }
 
 interface DefenseDrawing {
+  assemblyAge?: number;
   kind: Kind; art: DefenseArt; rot: Rot; previous: (pose: Pose) => DefenseArt;
   hpRatio: number; id: number | SectorId; state?: DeviceRuntimeState | 'idle'; activeAge?: number;
   motion: DefenseMotion | undefined; time: number; rearm?: number; maxHp?: number;
@@ -827,6 +834,10 @@ export function drawDefense(ctx: CanvasRenderingContext2D, x: number, y: number,
     const dip = pressed && !still && w ? (w.pullX + w.pullY) * viewSign : 0;
     ctx.transform(1, 0, lean.shear - .08 * flex, lean.scale - .035 * dip, 0, 0);
   }
+  if (timber && d.hpRatio > 0) {
+    const lean = timberLean(d.hpRatio, side);
+    ctx.transform(1, 0, lean.shear, lean.scale, 0, 0);
+  }
   // A door or a fence goes from one painting to the next on painted cels, from the blow that changed it.
   const passage = timber && !still && w ? passageOf(d, w) : null;
   const cel = passage && breakFrame(passage.route, passage.age);
@@ -880,9 +891,76 @@ function changePainting(ctx: CanvasRenderingContext2D, from: DefenseArt, origina
   ctx.transform(...defensePaintMatrix(to, replacement.w / replacement.h));
 }
 
+// Coordinates are on the same 200-square art as the wear and repair masks.
+// Keep post feet stationary while each panel is fitted. The foreground
+// leg of the hanging log stays in its own depth pass.
+const fittings = {
+  net: [[18,47, 64,52, 65,152, 16,152], [136,27, 194,24, 196,130, 134,126]],
+  floodlight: [[0,0, 110,0, 110,85, 0,85], [113,0, 200,0, 200,71, 113,71]],
+  horn: [hornFront, hornBack],
+  barrier: [[33,89, 164,74, 190,124, 77,152], [27,77, 156,91, 177,137, 50,148]],
+  spikes: [[2,134, 101,65, 196,100, 91,171], [9,122, 85,44, 188,85, 96,166]],
+  log: [slackLoad, rearSlackLoad],
+} as const;
+
+function assemble(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite, image: CanvasImageSource, age: number) {
+  const rear = !!d.art.rear;
+  const type = d.kind;
+  if (type === 'barricade') return;
+  if (type === 'fence') {
+    const deep = d.art.key.includes('deep');
+    const ends = deep ? [0, 69, 108, 139, 200] : [0, 42, 75, 104, 132, 155, 200];
+    for (let i = 1; i < ends.length; i++) {
+      const post = i === 1 || i === ends.length - 1;
+      const start = post ? 0 : .065 + (i - 2) * .067;
+      const t = ease((age - start) / .16);
+      if (!t) continue;
+      ctx.save();
+      const from = ends[i - 1]!, to = ends[i]!;
+      ctx.globalAlpha *= Math.min(1, t * 2);
+      ctx.translate(0, -34 * (1 - t));
+      ctx.beginPath();
+      if (deep) ctx.rect(0, from - .6, 200, to - from + 1.2);
+      else ctx.rect(from - .6, 0, to - from + 1.2, 200);
+      ctx.clip();
+      ctx.drawImage(image, 0, 0, 200, 200);
+      ctx.restore();
+    }
+    return;
+  }
+  const layer = d.logLayer ? stillLogLayer(d.art, art, image, d.logLayer) : image;
+  if (!layer) return;
+  const pair = cut(art, layer, fittings[type][rear ? 1 : 0]);
+  if (!pair) { ctx.drawImage(layer, 0, 0, 200, 200); return; }
+  const t = ease((age - BUILD_CONTACT) / (BUILD_SEAT - BUILD_CONTACT));
+  const settle = Math.sin(Math.PI * ease((age - BUILD_SEAT) / .16));
+  ctx.globalAlpha *= ease(age / BUILD_CONTACT);
+  ctx.drawImage(pair.base, 0, 0, 200, 200);
+  ctx.globalAlpha *= Math.min(1, t * 4);
+  const loose = 1 - t;
+  const pivot = (x: number, y: number, angle: number) => {
+    ctx.translate(x, y); ctx.rotate(angle); ctx.translate(-x, -y);
+  };
+  switch (type) {
+    case 'net': ctx.translate(0, 18 * loose + 4 * settle); pivot(rear ? 166 : 37, 46, -.28 * loose); break;
+    case 'log': ctx.translate(0, 33 * loose - 6 * settle); break;
+    case 'barrier': ctx.translate(-29 * loose, -16 * loose); break;
+    case 'spikes': pivot(100, 129, -.23 * loose); ctx.translate(0, -19 * loose); break;
+    case 'horn': ctx.translate((rear ? -45 : 45) * loose, -18 * loose); break;
+    case 'floodlight': pivot(102, 34, (rear ? 1 : -1) * (.8 * loose - .14 * settle)); break;
+  }
+  ctx.drawImage(pair.moving, 0, 0, 200, 200);
+}
+
 function drawOperation(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite, image: CanvasImageSource, still: boolean): void {
   const rear = d.art.rear === true;
   const logRig = rear ? drawBackLog : drawLog;
+  if (!still && d.assemblyAge !== undefined && d.assemblyAge < BUILD_SEAT + .16 && d.kind !== 'barricade') {
+    ctx.save();
+    assemble(ctx, d, art, image, d.assemblyAge);
+    ctx.restore();
+    return;
+  }
   if (d.state === 'active') {
     const age = still ? 1 : (d.activeAge ?? 1);
     if (d.kind === 'log') {

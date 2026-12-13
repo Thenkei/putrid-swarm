@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_arm",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[matter-of-fact] J’ai encore tendu la main pour fermer la portière.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:58:59.648Z",
+  "bytes": 43510,
+  "sha256": "950540b88e1c7d35718af556552396d06f44a573b4e5ab91d2cd2616ddacd0af"
+}

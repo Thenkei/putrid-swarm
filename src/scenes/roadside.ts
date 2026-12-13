@@ -3,7 +3,7 @@ import { LOCATIONS } from '../core/data/locations';
 import { driveThroughYard } from '../core/driveway';
 import { clockLabel, travelTo, type TravelOutcome } from '../core/game';
 import { mechanicAtBench } from '../core/mechanic-hours';
-import { hearTip, honkTwice, type RoadStop } from '../core/roadside';
+import { hearTip, passBy, honkTwice, type RoadStop } from '../core/roadside';
 import type { GameState, LocationId } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
@@ -25,7 +25,7 @@ export class RoadsideScene implements Scene {
   private first = false;
   private delivery: TravelOutcome | null = null;
 
-  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: RoadStop) {}
+  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: RoadStop, private readonly windscreen?: HTMLCanvasElement) {}
 
   enter(): void {
     hush();
@@ -34,16 +34,34 @@ export class RoadsideScene implements Scene {
       for (const id of ['horn', 'broken', 'vo_road_invoice', 'vo_road_absent']) void audio.prepareSample(id);
     }
     if (this.stop === 'shutter') return this.drive('garage');
-    const mail = this.stop === 'mail';
-    this.departure = hearTip(this.departure, this.stop);
+    const speaker = this.stop;
+    const mail = speaker === 'mail';
+    this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
+      mail ? 'por_mail_alive' : 'por_rival_camper', null,
+      mail ? L('Elle court sur le bas-côté, le sac ouvert. Une enveloppe s’envole.', 'She runs along the verge, her bag open. A letter blows away.')
+        : L('Il brandit un papier plié en quatre. Il a reconnu le break.', 'He waves a folded sheet of paper. He recognised the wagon.'),
+      [this.button(L('S’arrêter', 'Pull over'), () => this.listen(speaker, false)),
+       this.button(L('Ralentir et baisser la vitre', 'Slow down and wind down the window'), () => this.listen(speaker, true)),
+       this.button(L('Continuer sans s’arrêter', 'Drive on'), () => {
+         this.departure = passBy(this.departure, speaker);
+         this.drive(this.planned);
+       })]);
+  }
+
+  private listen(speaker: 'mail' | 'camper', windowOnly: boolean) {
+    const mail = speaker === 'mail';
+    this.departure = hearTip(this.departure, speaker);
     const suggested = mail ? 'grocery' : 'garage';
     const route = (id: LocationId, verb: string) => this.button(
       verb + ' · ' + S().location[id].name + ' · ' + clockLabel(this.departure.hoursLeft - LOCATIONS[id].travelHours),
       () => this.drive(id),
     );
     this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
-      mail ? 'por_mail_alive' : 'por_rival_camper', mail ? 'vo_road_mail' : 'vo_road_camper',
-      mail ? L('Elle a laissé son vélo dans le fossé. La roue tourne encore.', 'Her bike lies in the ditch. The wheel is still spinning.')
+      mail ? 'por_mail_alive' : 'por_rival_camper', windowOnly ? null : mail ? 'vo_road_mail' : 'vo_road_camper',
+      windowOnly ? mail
+        ? L('« Hugo ! Le bois derrière chez vous… Le dessin du cuistot ! À l’épicerie ! »', '“Hugo! The woods behind your place… The cook’s drawing! At the grocer’s!”')
+        : L('« Une batterie chez Gérard ! Deux coups de klaxon derrière le garage ! »', '“A battery at Gérard’s! Honk twice behind the garage!”')
+      : mail ? L('Elle a laissé son vélo dans le fossé. La roue tourne encore.', 'Her bike lies in the ditch. The wheel is still spinning.')
         : this.departure.people.camper?.standing === 'grudge'
           ? L('Il a reconnu le break de loin. La dernière fois, il m’avait promis de me le faire payer.', 'He spotted the wagon a mile off. Last time he promised I’d pay for it.')
           : this.departure.people.camper?.standing === 'owes'
@@ -90,7 +108,7 @@ export class RoadsideScene implements Scene {
     const { state: arrived, meeting } = trip.value;
     const outing = arrived.outing && { ...arrived.outing, quiet: false };
     const arrival = { state: { ...arrived, outing }, meeting };
-    if (id !== 'garage' || this.stop === 'mail') return this.enterShop(id, arrival);
+    if (id !== 'garage' || this.stop === 'mail' || state.flags['fm:passed:camper']) return this.enterShop(id, arrival);
     this.atGarage = true;
     const home = mechanicAtBench(arrival.state);
     audio.play(home ? 'tin' : 'groan', .46);
@@ -144,6 +162,10 @@ export class RoadsideScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     if (this.signal >= 1 && !this.delivery) return drawWindscreen(ctx, calmMotion() ? 1 : Math.min(1, this.signal - 1));
+    if (!this.atGarage && this.windscreen) {
+      ctx.drawImage(this.windscreen, 0, 0);
+      return;
+    }
     drawPlate(ctx, this.atGarage ? 'plate_town' : 'plate_drive_road', { oneArmed: oneArmed(this.departure), focusY: .64 });
     if (this.atGarage || this.departure.day !== 4) return;
     // The line disappears behind the hedges on either side of the road.

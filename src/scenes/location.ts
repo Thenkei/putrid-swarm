@@ -25,7 +25,7 @@ import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
-import { gradeFinish, type Finish } from '../core/finish';
+import { gradeFinish, hasSlipped, type Finish } from '../core/finish';
 import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
 import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
@@ -113,7 +113,13 @@ export class LocationScene implements Scene {
     private readonly app: App,
     private readonly id: LocationId,
     private meeting: NeighborMeeting | null,
-  ) { this.roomLife = new ShopLife(id); this.depth = new PlaceDepth(id); }
+  ) {
+    this.roomLife = new ShopLife(id);
+    this.depth = new PlaceDepth(id);
+    LOCATIONS[id].spots.forEach((_, i) => {
+      if (hasSlipped(this.state, id, i)) this.depth.disturb(i);
+    });
+  }
 
   private get state(): GameState {
     if (!this.app.state) throw new Error('LocationScene needs a running game');
@@ -696,6 +702,7 @@ export class LocationScene implements Scene {
     const spot = location.spots[index]!;
     const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const names: Readonly<Record<string, string>> = s.spot[this.id];
+    this.depth.settle();
     let handled = false;
     const close = (): void => {
       this.puzzle?.close();
@@ -731,7 +738,11 @@ export class LocationScene implements Scene {
       () => {
         if (heard > 0 || fumbled > 0 || strayed) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
-        if (handled) this.roomLife.disturbed(at);
+        if (handled) {
+          this.roomLife.disturbed(at);
+          this.depth.disturb(index);
+          if (!calmMotion()) this.searchDust = { ...at, age: 0 };
+        }
         close();
         this.checkEscort();
       },
@@ -749,6 +760,7 @@ export class LocationScene implements Scene {
           goEnd(this.app, { firstTime: rememberEnding('town.lift'), playLiftCollapse: true });
           return;
         }
+        this.depth.disturb(index);
         this.app.state = withNoise(attempt.failure);
         this.app.save();
         this.refresh();
@@ -859,7 +871,10 @@ export class LocationScene implements Scene {
       chip.dataset.cargoChange = difference > 0 ? 'gain' : 'loss';
       window.setTimeout(() => delete chip.dataset.cargoChange, 1900);
     }
-    if (!calmMotion()) this.searchDust = { ...at, age: 0 };
+    if (!calmMotion()) {
+      this.searchDust = { ...at, age: 0 };
+      this.depth.collect(index, result.loot);
+    }
     const pencil = () => this.app.toast(counted ? S().shellTrail.garage.count : line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
     // Over the reveal card it would cover the title: Gérard's pencil is heard once the card is put away.
     if (pencilled && !foundCrossbow) pencil();
@@ -887,6 +902,12 @@ export class LocationScene implements Scene {
       this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, shells, clean?.textContent].filter(Boolean).join(' · ');
       const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } },
         [supplies ? costLine(result.loot, undefined, '+') : null, result.shells ? shellChip(`+${result.shells}`) : null, clean]);
+      if (!calmMotion()) {
+        // Leave the opening and the grasp unobstructed, then show the count.
+        pop.style.animationDelay = '.56s';
+        pop.style.animationDuration = '1.29s';
+        pop.style.animationFillMode = 'both';
+      }
       this.hud.append(pop);
       window.setTimeout(() => pop.remove(), 1900);
     }
@@ -964,7 +985,7 @@ export class LocationScene implements Scene {
     const sub = memory ? `${drive} · ${memory}` : drive;
     if (state.encounter) {
       // Seen from the wheel before anything is said: there is time to take it in.
-      goTravel(this.app, { plate: roadPlate(state), title: s.encounter.road.title, sub: s.encounter.road.ahead, ignitionAt, next: () => goAmbush(this.app) });
+      goTravel(this.app, { plate: roadPlate(state), approach: 'ambush', title: s.encounter.road.title, sub: s.encounter.road.ahead, ignitionAt, next: () => goAmbush(this.app) });
     } else goHomeStretch(this.app, sub, ignitionAt);
   }
 
@@ -980,7 +1001,7 @@ export class LocationScene implements Scene {
       const still = calmMotion();
       this.roomLife.update(dt, this.app.pointer, still);
       this.depth.update(dt, still);
-    }
+    } else this.depth.settle();
     this.puzzle?.update(dt);
     this.panel.update(dt);
     if (this.searchDust) {
@@ -1008,11 +1029,13 @@ export class LocationScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D, findActionAge?: number, moving?: Find): void {
     drawPlate(ctx, locationPlate(this.id, this.state.day), { oneArmed: oneArmed(this.app.state) });
+    this.depth.surfaces(ctx, this.state.day, this.state.locations[this.id]);
     for (const kind of findsAt(this.state)) drawEpicFind(ctx, this.state, kind, moving === kind ? findActionAge : undefined);
     this.depth.fixtures(ctx);
     this.roomLife.draw(ctx, calmMotion());
     drawFlowers(ctx, this.state);
     drawSpare(ctx, this.state);
+    this.depth.pickup(ctx, this.state.day);
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

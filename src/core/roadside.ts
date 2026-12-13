@@ -10,12 +10,17 @@ export type RoadStop = 'mail' | 'camper' | 'shutter';
 
 export function roadStop(state: GameState, planned: LocationId): RoadStop | null {
   if (state.phase !== 'day' || state.where !== 'home') return null;
-  if (state.day === 2 && !state.flags['road:mail'] && !hasStoveIdea(state)
+  if (state.day === 2 && !state.flags['fm:passed:mail'] && !state.flags['road:mail'] && !hasStoveIdea(state)
     && state.hoursLeft >= roundTripHours(LOCATIONS.grocery)) return 'mail';
-  if (state.day !== 4 || state.flags['road:battery'] || state.hoursLeft < roundTripHours(LOCATIONS.garage)) return null;
+  if (state.day !== 4 || state.flags['fm:passed:camper'] || state.flags['road:battery'] || state.hoursLeft < roundTripHours(LOCATIONS.garage)) return null;
   if (!state.flags['road:camper']) return 'camper';
   // The promise is still good later that day, even if the driver stayed on course.
   return planned === 'garage' ? 'shutter' : null;
+}
+
+/** Passing someone leaves a memory, never the invitation or the garage password. */
+export function passBy(state: GameState, speaker: 'mail' | 'camper'): GameState {
+  return { ...state, flags: { ...state.flags, ['fm:passed:' + speaker]: state.day } };
 }
 
 export function hearTip(state: GameState, speaker: 'mail' | 'camper'): GameState {

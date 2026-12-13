@@ -1,6 +1,7 @@
 import { sprite } from '../engine/assets';
 import WALK from './hero-walk.json';
 import { smoothstep } from './noise';
+import { windAt } from './wind';
 import type { Rot } from './projection';
 
 const silhouettes = new Map<string, HTMLCanvasElement>();
@@ -213,8 +214,9 @@ export class BarnMoth {
 // The lantern hanging below the fixed iron hook, in front-facade paint coordinates.
 let lantern: Path2D | undefined;
 const lanternOutline = 'M469 528 Q472 526 478 531 L479 535 Q485 538 490 544 Q492 550 485 553 L485 575 Q492 579 487 582 L477 587 L474 591 L469 588 L457 582 Q451 579 457 575 L457 553 Q448 551 452 545 Q457 539 466 535 Z';
-export function barnLamp(ctx: CanvasRenderingContext2D, painted: CanvasImageSource, time: number, moth: BarnMoth, still: boolean) {
-  const { angle } = moth.lantern(time, still);
+export function barnLamp(ctx: CanvasRenderingContext2D, painted: CanvasImageSource, time: number, moth: BarnMoth | undefined, still: boolean) {
+  const angle = moth?.lantern(time, still).angle ??
+    (still ? 0 : windAt(time, 12, 12, .5, 0) * (.068 + .04 * Math.sin(time * 4.7)));
   if (Math.abs(angle) > .002) {
     lantern ??= new Path2D(lanternOutline);
     ctx.save();
@@ -229,7 +231,7 @@ export function barnLamp(ctx: CanvasRenderingContext2D, painted: CanvasImageSour
     ctx.drawImage(painted, 0, 0);
     ctx.restore();
   }
-  const pose = moth.pose(time, still);
+  const pose = moth?.pose(time, still);
   if (!pose) return;
   ctx.save();
   ctx.translate(pose.x, pose.y);

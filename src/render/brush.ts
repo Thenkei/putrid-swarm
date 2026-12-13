@@ -27,7 +27,7 @@ interface LeafBurst {
   readonly dy: number;
 }
 
-/** Footfalls at the woodland edge belong to the night. All four cameras sample the same
+/** Footfalls through the hedge and garden belong to the night. All four cameras sample the same
  * contacts, including a branch still settling after the last infected has gone. */
 export class BrushPassage {
   private readonly walkers = new Map<number, { entered: number; lastStep: number }>();
@@ -38,7 +38,7 @@ export class BrushPassage {
     while (this.contacts.length && time - this.contacts[0]!.at >= SETTLED) this.contacts.shift();
     while (this.bursts.length && time - this.bursts[0]!.at >= LEAF_LIFE) this.bursts.shift();
     for (const e of enemies) {
-      if (!e.alive || edgeDistance(e.x, e.y) > 3.1) continue;
+      if (!e.alive) continue;
       let walker = this.walkers.get(e.id);
       const arrival = !walker;
       if (!walker) {
@@ -49,7 +49,7 @@ export class BrushPassage {
       if (!arrival && e.travel - walker.lastStep < 0.38) continue;
       walker.lastStep = e.travel;
       const radius = 1.46 + e.def.size * 0.45;
-      if (arrival) {
+      if (arrival && edgeDistance(e.x, e.y) <= 3.1) {
         // The simulation starts at the first walkable cell. Its outer shoulder has
         // just pushed through the hedge on that side, even if the path now turns.
         const edge = edgeDistance(e.x, e.y);
@@ -60,7 +60,8 @@ export class BrushPassage {
           this.bursts.push({ id: e.id, at: time, x: e.x - dx * 0.45, y: e.y - dy * 0.45, dx, dy });
         }
       } else {
-        this.contacts.push({ x: e.x, y: e.y, at: time, direction: e.fx - e.fy, radius });
+        if (arrival) continue;
+        this.contacts.push({ x: e.x, y: e.y, at: time, direction: e.fx - e.fy, radius: radius * .78 });
       }
     }
   }
@@ -97,10 +98,11 @@ export class BrushPassage {
   }
 
   bend(gx: number, gy: number, rot: Rot, time: number): number {
-    if (!this.contacts.length || edgeDistance(gx, gy) > 5.4) return 0;
+    if (!this.contacts.length) return 0;
     let weighted = 0, weight = 0;
     for (const hit of this.contacts) {
       const dx = gx - hit.x;
+      if (Math.abs(dx) >= hit.radius) continue;
       const dy = gy - hit.y;
       const distance2 = dx * dx + dy * dy;
       if (distance2 >= hit.radius * hit.radius) continue;

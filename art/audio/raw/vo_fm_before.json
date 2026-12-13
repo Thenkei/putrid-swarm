@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_before",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[uncertain] Avant aussi, on faisait ça ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:06.856Z",
+  "bytes": 38077,
+  "sha256": "abd1b218d8da68889c20cfc76e25f398573416630346815c19630206b60bc82d"
+}

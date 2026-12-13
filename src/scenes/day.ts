@@ -95,7 +95,7 @@ import { breadBagNote, fitPaper, quoted, slipPaper } from './hand-paper';
 import { houseRoomNear, layHouseRooms } from './house-room';
 import { deviceArt } from '../render/defenses';
 import { yardRouteChange, type YardRouteChange } from '../render/yard-route-change';
-import { DISMANTLE_SECONDS, workDone, WORK_CONTACT, WORK_SECONDS, type DeviceWork, type DoorWork, type RepairWork } from '../render/yard-work';
+import { BUILD_CONTACT, BUILD_SEAT, BUILD_SETTLED, DISMANTLE_SECONDS, workDone, WORK_CONTACT, WORK_SECONDS, type DeviceWork, type DoorWork, type RepairWork } from '../render/yard-work';
 import { FROG_LANDS_AT, FROG_SPLASH_AT, ROBIN_SETTLED_AT, SquirrelMotion } from '../render/homestead-life';
 import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
@@ -104,8 +104,6 @@ import { costLine, describeCost, inventoryBar } from './common';
 import { shellsOf } from '../core/shells';
 import { goMap, goNightfall, goTitle } from './flow';
 
-const BUILD_CONTACT = 0.13;
-const BUILD_SETTLED = 0.25;
 
 function yardActionIcon(src: string): HTMLImageElement {
   const icon = el('img', { class: 'yard-action-icon' });
@@ -124,6 +122,7 @@ function doorActionButton(icon: string, label: string, title: string, onClick: (
 interface Construction {
   readonly at: Cell;
   readonly height: number;
+  readonly type: DeviceTypeId;
   age: number;
 }
 
@@ -1803,8 +1802,8 @@ export class DayScene implements Scene {
     this.dismantling = this.dismantling.filter(({ device }) => device.x !== at.x || device.y !== at.y);
     if (calmMotion()) audio.play('build');
     else {
-      const height = type === 'log' || type === 'barrier' ? 43 : type === 'net' ? 21 : 32;
-      this.construction.set(id, { at, height, age: 0 });
+      const height = type === 'log' ? 7 : type === 'horn' ? 3 : 12;
+      this.construction.set(id, { at, height, type, age: 0 });
     }
     return id;
   }
@@ -1812,10 +1811,15 @@ export class DayScene implements Scene {
   private advanceConstruction(dt: number): void {
     for (const [id, placement] of this.construction) {
       const before = placement.age;
-      placement.age += dt;
+      placement.age += dt * (hasLeftArm(this.state) ? 1 : .79);
       if (before < BUILD_CONTACT && placement.age >= BUILD_CONTACT && this.state.yard.devices.some(device => device.id === id)) {
         audio.play('build');
         if (!calmMotion()) this.particles.push({ kind: 'burst', x: placement.at.x + 0.5, y: placement.at.y + 0.5, age: 0, life: 0.44, radius: 0.8 });
+      }
+      if (before < BUILD_SEAT && placement.age >= BUILD_SEAT && !calmMotion()) {
+        const sound = { fence: 'build', spikes: 'build', barrier: 'washer', net: 'hand',
+          log: 'chain', horn: 'tin', floodlight: 'washer' } as const;
+        audio.play(sound[placement.type], .43, placement.type === 'fence' ? 1.24 : .93);
       }
       if (placement.age >= BUILD_SETTLED) this.construction.delete(id);
     }
@@ -1826,8 +1830,8 @@ export class DayScene implements Scene {
     if (!placement || calmMotion()) return 0;
     const { age, height } = placement;
     if (age < BUILD_CONTACT) return height * (1 - (age / BUILD_CONTACT) ** 2);
-    const rebound = (age - BUILD_CONTACT) / (BUILD_SETTLED - BUILD_CONTACT);
-    return 5 * 4 * rebound * (1 - rebound);
+    const rebound = Math.min(1, (age - BUILD_CONTACT) / .12);
+    return 2 * 4 * rebound * (1 - rebound);
   }
 
   private get shownHouseHealth(): number {
@@ -1839,11 +1843,16 @@ export class DayScene implements Scene {
   private deviceVisuals(hoverId?: number, marksSilent = false) {
     const state = this.state;
     const repairs = this.repairPreview?.devices ?? (this.drag?.moved ? undefined : this.drag?.repairs);
+    // A drag can place a whole row. Hugo follows the last successful cell.
+    const last = this.construction.size ? Math.max(...this.construction.keys()) : -1;
     return state.yard.devices.map(d => {
+      const job = this.construction.get(d.id);
       const repaired = repairs?.get(d.id);
       const work = this.deviceWork.get(d.id);
       return {
         ...dayDeviceVisual(repaired ?? d, d.id === hoverId, marksSilent && wasSilent(state, d)),
+        ...(job && !calmMotion() && { assemblyAge: job.age }),
+        ...(last === d.id && job && { builder: { oneArm: !hasLeftArm(state) } }),
         placementLift: this.placementLift(d.id), repairPreview: repaired !== undefined,
         ...(work && { repair: work }),
       };

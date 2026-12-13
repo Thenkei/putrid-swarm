@@ -33,6 +33,25 @@ it('opens the entry hedge locally, rebounds after a footfall and stays still for
   expect(atHedge(1.15)).toBe(0);
 });
 
+it('parts the inner meadow on actual travel, without repeating the forest entry burst', () => {
+  const sim = new NightSim(1, newGame(42).yard, 42);
+  while (!sim.enemies.length && sim.time < 20) sim.step(1 / 60);
+  const walker = { ...sim.enemies[0]!, type: 'brute' as const, def: ENEMIES.brute };
+  Object.assign(walker, { x: 8, y: 13, fx: 1, fy: 0 });
+  const brush = new BrushPassage();
+  brush.update(0, [walker]);
+  expect(brush.bend(8.7, 13, 0, .15)).toBe(0);
+  walker.x += .5;
+  walker.travel += .5;
+  brush.update(.4, [walker]);
+  const push = brush.bend(8.7, 13, 0, .55);
+  expect(push).toBeGreaterThan(.5);
+  expect(brush.bend(8.7, 13, 1, .55)).toBe(-push);
+  expect([...brush.leaves(.55)]).toEqual([]);
+  brush.update(1.5, [walker]);
+  expect(brush.bend(8.7, 13, 0, 1.65)).toBe(0);
+});
+
 it('scatters the same leaves into the lot once per heavy arrival, then lets them settle', () => {
   const game = newGame(42);
   const sim = new NightSim(1, game.yard, game.seed);

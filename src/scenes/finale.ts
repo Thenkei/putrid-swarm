@@ -261,6 +261,7 @@ export class FinaleScene implements Scene {
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
       prepareFinaleDawn();
+      if (this.state.flags['fm:riff']) void audio.prepareSample('vo_fm_play');
       this.band = prepareBand(this.helped.includes('neighbour'));
       if (this.helped.includes('neighbour')) void audio.prepareSample('vo_band_count');
       if (remembers(this.state, 'mix')) void audio.prepareSample('vo_band_rehearse');
@@ -380,6 +381,7 @@ export class FinaleScene implements Scene {
         if (document.hidden || !document.hasFocus()) this.pause(true);
         break;
       case 'practice':
+        if (this.state.flags['fm:riff']) say('vo_fm_play', { interrupt: true, subtitle: false });
         this.buildPractice();
         this.root.focus();
         break;
@@ -504,7 +506,7 @@ export class FinaleScene implements Scene {
     pad.setAttribute('aria-label', fmt(s.playChord, { key: label }));
     this.spaceEl = el('kbd', { class: 'space', text: s.space });
     this.root.replaceChildren(el('div', { class: 'jam-practice' }, [
-      el('h2', { text: s.practice }),
+      el('h2', { text: this.state.flags['fm:riff'] ? '96.7 FM · ' + S().voice.vo_fm_play : s.practice }),
       el('p', {}, [el('span', { class: 'jam-key-hint', text: fmt(s.practiceKey, { key: label, space: s.space }) }),
         el('span', { class: 'jam-touch-hint', text: s.practiceTap })]),
       el('div', { class: 'jam-keys' }, [pad, this.spaceEl]),

@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_shared",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[reassuring himself] On a partagé. C’est ce qu’on fait, entre voisins.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:06.455Z",
+  "bytes": 51034,
+  "sha256": "291803ce503c759e0a85d33a1150d52a629b82882e327827aa97beca9c8c9544"
+}

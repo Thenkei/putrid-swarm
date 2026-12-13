@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_moped",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[muttering] Si ça se trouve, elle rentrait en travers.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:09.630Z",
+  "bytes": 47272,
+  "sha256": "34fd70d5c090fedad93b9b9f537b08c87e8430a5a339c9a64636ef9e3eae16df"
+}

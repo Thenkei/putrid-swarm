@@ -2531,6 +2531,150 @@
     "seconds": 3.109,
     "gain": 1
   },
+  "vo_fm_rock": {
+    "file": "vo_fm_rock.mp3",
+    "kind": "voice",
+    "seconds": 2.795,
+    "gain": 1
+  },
+  "vo_fm_musette": {
+    "file": "vo_fm_musette.mp3",
+    "kind": "voice",
+    "seconds": 2.9,
+    "gain": 1
+  },
+  "vo_fm_signal": {
+    "file": "vo_fm_signal.mp3",
+    "kind": "voice",
+    "seconds": 1.646,
+    "gain": 1
+  },
+  "vo_fm_field": {
+    "file": "vo_fm_field.mp3",
+    "kind": "voice",
+    "seconds": 1.437,
+    "gain": 1
+  },
+  "vo_fm_dead": {
+    "file": "vo_fm_dead.mp3",
+    "kind": "voice",
+    "seconds": 2.717,
+    "gain": 1
+  },
+  "vo_fm_arm": {
+    "file": "vo_fm_arm.mp3",
+    "kind": "voice",
+    "seconds": 2.194,
+    "gain": 1
+  },
+  "vo_fm_left": {
+    "file": "vo_fm_left.mp3",
+    "kind": "voice",
+    "seconds": 0.836,
+    "gain": 1
+  },
+  "vo_fm_bottle": {
+    "file": "vo_fm_bottle.mp3",
+    "kind": "voice",
+    "seconds": 2.168,
+    "gain": 1
+  },
+  "vo_fm_mail": {
+    "file": "vo_fm_mail.mp3",
+    "kind": "voice",
+    "seconds": 2.168,
+    "gain": 1
+  },
+  "vo_fm_slower": {
+    "file": "vo_fm_slower.mp3",
+    "kind": "voice",
+    "seconds": 1.411,
+    "gain": 1
+  },
+  "vo_fm_camper": {
+    "file": "vo_fm_camper.mp3",
+    "kind": "voice",
+    "seconds": 1.437,
+    "gain": 1
+  },
+  "vo_fm_right": {
+    "file": "vo_fm_right.mp3",
+    "kind": "voice",
+    "seconds": 1.463,
+    "gain": 1
+  },
+  "vo_fm_sleep": {
+    "file": "vo_fm_sleep.mp3",
+    "kind": "voice",
+    "seconds": 3.135,
+    "gain": 1
+  },
+  "vo_fm_toll": {
+    "file": "vo_fm_toll.mp3",
+    "kind": "voice",
+    "seconds": 2.717,
+    "gain": 1
+  },
+  "vo_fm_open": {
+    "file": "vo_fm_open.mp3",
+    "kind": "voice",
+    "seconds": 1.881,
+    "gain": 1
+  },
+  "vo_fm_shared": {
+    "file": "vo_fm_shared.mp3",
+    "kind": "voice",
+    "seconds": 2.691,
+    "gain": 1
+  },
+  "vo_fm_before": {
+    "file": "vo_fm_before.mp3",
+    "kind": "voice",
+    "seconds": 2.011,
+    "gain": 1
+  },
+  "vo_fm_empty": {
+    "file": "vo_fm_empty.mp3",
+    "kind": "voice",
+    "seconds": 2.168,
+    "gain": 1
+  },
+  "vo_fm_drummer": {
+    "file": "vo_fm_drummer.mp3",
+    "kind": "voice",
+    "seconds": 1.776,
+    "gain": 1
+  },
+  "vo_fm_chorus": {
+    "file": "vo_fm_chorus.mp3",
+    "kind": "voice",
+    "seconds": 2.429,
+    "gain": 1
+  },
+  "vo_fm_moped": {
+    "file": "vo_fm_moped.mp3",
+    "kind": "voice",
+    "seconds": 2.56,
+    "gain": 1
+  },
+  "vo_fm_dance": {
+    "file": "vo_fm_dance.mp3",
+    "kind": "voice",
+    "seconds": 2.429,
+    "gain": 1
+  },
+  "vo_fm_play": {
+    "file": "vo_fm_play.mp3",
+    "kind": "voice",
+    "seconds": 0.94,
+    "gain": 1
+  },
+  "vo_fm_hum": {
+    "file": "vo_fm_hum.mp3",
+    "kind": "voice",
+    "seconds": 5.669,
+    "gain": 1
+  },
   "vo_road_mail": {
     "file": "vo_road_mail.mp3",
     "kind": "voice",

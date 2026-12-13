@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_drummer",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[wistful] Ça va faire drôle de rejouer à deux.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:08.210Z",
+  "bytes": 35569,
+  "sha256": "7c695abe60e9983c5867826b9570930cf3f8b22337545322840c361d46a2c55c"
+}

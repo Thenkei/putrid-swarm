@@ -396,7 +396,7 @@ export function landscape(scene: T.Scene, art: Record<string, HTMLImageElement>)
           x = far ? 10 + r() * 11 : 5.7 + r() * 4.6;
         const choices = ['beech', 'birch', 'oak', 'pine', 'fir', 'beech', 'birch', 'pine'];
         const name = choices[Math.floor(r() * choices.length)]!;
-        if ((side === -1 && d < 42 && x < 14) || (d > 145 && d < 223 && side === 1 && r() < 0.92)) continue;
+        if ((side === -1 && d < 52 && x < 19) || (d > 145 && d < 223 && side === 1 && (x < 15 || r() < 0.92))) continue;
         const size = (name === 'pine' ? 1.4 : 1) * (far ? 7 + r() * 9 : 5 + r() * 6);
         place(name, d, x, -0.25, size, -side * (0.14 + r() * 0.58), far ? 0.43 + r() * 0.42 : 0.73 + r() * 0.53);
       }
@@ -478,7 +478,7 @@ export function landscape(scene: T.Scene, art: Record<string, HTMLImageElement>)
     blue = new T.Color(0x939adb),
     haze = new T.Color(0xf3cb98),
     dark = new T.Color(0x38334a);
-  return (d: number, turn: number, night: number, lamp: T.Vector3, forward: T.Vector3, on: number, day: number) => {
+  function update(d: number, turn: number, night: number, lamp: T.Vector3, forward: T.Vector3, on: number, day: number) {
     if (day !== skyDayNumber && night > 0) {
       skyNight.dispose();
       skyDayNumber = day;
@@ -504,5 +504,6 @@ export function landscape(scene: T.Scene, art: Record<string, HTMLImageElement>)
     uniforms.ahead.value.copy(forward);
     uniforms.night.value = night;
     uniforms.power.value = on * (0.45 + night * 0.92);
-  };
+  }
+  return { update, shadeMap: uniforms.shadeMap, night: uniforms.night, skyDay, skyDusk: skyMat.uniforms.dusk! };
 }

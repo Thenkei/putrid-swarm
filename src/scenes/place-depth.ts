@@ -1,4 +1,5 @@
-import type { LocationId } from '../core/types';
+import { drawSearch, takeFind, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
+import { RESOURCE_IDS, type Cost, type LocationId, type LocationProgress } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -112,6 +113,10 @@ function read(id: LocationId) {
 
 export class PlaceDepth {
   private time = 0;
+  private details: HTMLCanvasElement | undefined;
+  private readonly scuffs = new Set<number>();
+  private motion: SearchMotion | undefined;
+  private searched?: readonly number[];
   private readonly room: Room;
   private readonly paper: ReturnType<typeof pinnedPaper>;
   private readonly note: HTMLButtonElement;
@@ -125,6 +130,7 @@ export class PlaceDepth {
       class: 'pinned-scrap',
       style: { left: x + 'px', top: y + 'px' },
       onClick: () => {
+        this.settle();
         if (!this.reading) this.dialog = read(this.id);
       },
     });
@@ -143,6 +149,40 @@ export class PlaceDepth {
 
   update(dt: number, still: boolean) {
     if (!still) this.time += dt;
+    if (this.motion) {
+      this.motion.age += dt;
+      if (still || this.motion.age >= SEARCH_SECONDS) this.settle();
+    }
+  }
+
+  settle() {
+    if (!this.motion) return;
+    this.motion = undefined;
+    this.details = undefined;
+  }
+
+  disturb(index: number) {
+    this.scuffs.add(index);
+    this.details = undefined;
+  }
+
+  collect(index: number, loot: Cost) {
+    this.scuffs.delete(index);
+    this.details = undefined;
+    this.motion = { index, item: RESOURCE_IDS.find(k => (loot[k] ?? 0) > 0), age: 0 };
+  }
+
+  surfaces(ctx: CanvasRenderingContext2D, day: number, progress: LocationProgress) {
+    if (!this.details || this.searched !== progress.searched) {
+      this.details = roomDetails(this.id, day, progress, this.scuffs, this.motion?.index);
+      this.searched = progress.searched;
+    }
+    ctx.drawImage(this.details, 0, 0);
+    if (this.motion) drawSearch(ctx, this.id, day, this.motion);
+  }
+
+  pickup(ctx: CanvasRenderingContext2D, day: number) {
+    if (this.motion) takeFind(ctx, this.id, day, this.motion);
   }
 
   fixtures(ctx: CanvasRenderingContext2D) {
@@ -160,6 +200,7 @@ export class PlaceDepth {
     ctx.save();
     const t = still ? 0 : this.time;
     const source = this.room.window;
+    roomLight(ctx, this.id, source, dusk, t);
     ctx.globalCompositeOperation = 'screen';
     const sun = ctx.createLinearGradient(source, 0, source + 140, 540);
     sun.addColorStop(0, '#ffe4a34a');
@@ -178,8 +219,18 @@ export class PlaceDepth {
       ctx.lineTo(source + a * 1.8 + 325, 680);
       ctx.fill();
     }
-    if (!still)
-      for (let i = 0; i < 52; i++) {
+    // Concentrate airborne dust in the three shafts. Leave the shelves still.
+    if (!still) {
+      for (let i = 0; i < 54; i++) {
+        const y = 62 + ((i * 197) % 512) + Math.cos(i + t * .38) * 21;
+        const x = source + y * .48 + [-81, -32, 27][i % 3]! * (1 + y / 850);
+        ctx.globalAlpha = (.54 + .34 * Math.sin(i + t * .9)) * (1 - dusk * .91);
+        ctx.fillStyle = '#fff2bf';
+        ctx.beginPath();
+        ctx.arc(x + Math.sin(i * 5 + t * .47) * 13, y, .64 + i % 4 * .42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < 34; i++) {
         const k = i * 7.31;
         ctx.globalAlpha = (0.33 + 0.23 * Math.sin(k + t)) * (1 - dusk * 0.7);
         ctx.fillStyle = '#ffeac2';
@@ -193,6 +244,7 @@ export class PlaceDepth {
         );
         ctx.fill();
       }
+    }
     ctx.restore();
     drawForeground(ctx, this.id, t, dusk);
   }

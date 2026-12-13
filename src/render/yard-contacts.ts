@@ -1,11 +1,12 @@
 import { PROPS, type PropKind } from '../core/map';
 import type { DeviceTypeId } from '../core/types';
-import { deviceArt, devicePose } from './defenses';
+import { deviceArt, devicePose, timberLean } from './defenses';
 import type { DeviceVisual } from './world';
 import { groundMatrix, type Point, type View } from './projection';
 import { gardenBase, type Foot } from './registration';
 import { castSilhouette, contactShadow, shadowOutline } from './shadows';
-import type { yardSun } from './sky';
+import { BUILD_SEAT } from './yard-work';
+import { daylightAt, type yardSun } from './sky';
 
 type Brush = CanvasRenderingContext2D;
 type Sun = ReturnType<typeof yardSun>;
@@ -47,9 +48,26 @@ export function yardContacts(c: Brush, view: View) {
 }
 
 /** The wheel contacts follow the same axles as the gravel tracks, even during the turn. */
-export function wagonContact(c: Brush, x: number, y: number, yaw: number) {
+export function wagonContact(c: Brush, x: number, y: number, yaw: number, progress?: number) {
   c.save();
   c.translate(x, y);
+  if (progress !== undefined) {
+    const { shadowX, shadowY, twilight } = daylightAt(progress);
+    // Project the whole roof, including its rack, in lot space as the car turns.
+    c.save();
+    c.globalAlpha *= .36 * (1 - twilight);
+    c.fillStyle = '#211728';
+    c.beginPath();
+    for (let i = 0; i <= 6; i++) {
+      c.save();
+      c.translate(shadowX * i * .045, shadowY * i * .045);
+      c.rotate(yaw);
+      c.roundRect(-.76, -1.65 + i * .024, 1.52, 3.3 - i * .1, .19);
+      c.restore();
+    }
+    c.fill();
+    c.restore();
+  }
   c.rotate(yaw);
   contactShadow(c, 0, 0, 1.28, 2.12, .59);
   for (const axle of [-.95, .95]) {
@@ -84,10 +102,13 @@ export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y
   const { type, facing } = device;
   if (!dayOpacity[type]) return;
   const { zoom, rot } = view;
-  const alpha = dayOpacity[type] * sun.strength;
+  const seated = device.assemblyAge === undefined ? 1 : Math.min(1, device.assemblyAge / BUILD_SEAT);
+  const alpha = dayOpacity[type] * sun.strength * seated;
   const deep = type === 'fence' && facing === 3;
   const art = deviceArt(type, deep ? 2 : facing, devicePose(device), rot);
-  const h = art.h * zoom;
+  const lean = type === 'fence' && device.hpRatio > 0 ? timberLean(device.hpRatio, art.rear ? -1 : 1) : null;
+  const h = art.h * zoom * (lean?.scale ?? 1);
+  const ray = lean ? { x: sun.x - lean.shear * (art.flip ? -1 : 1), y: sun.y } : sun;
   const foot = (dx: number, dy: number) => contactShadow(c, x + dx, y + dy, 10 * zoom, 5 * zoom, .62);
   if (type === 'fence' && (facing === 2 || deep)) {
     // Seen end-on the posts overlap. Project the broad face along the installed axis instead.
@@ -96,7 +117,7 @@ export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y
     if (!face || !alpha) return;
     c.save();
     c.globalAlpha *= alpha;
-    c.transform(deep ? 0 : 1, deep ? .5 : 0, -sun.x, -sun.y, x, y);
+    c.transform(deep ? 0 : 1, deep ? .5 : 0, -ray.x, -ray.y, x, y);
     c.drawImage(face, -26 * zoom, -art.foot[1] * h, 52 * zoom, h);
     c.restore();
     return;
@@ -109,5 +130,5 @@ export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y
     foot(0, 0);
   }
   const shape = shadowOutline(art.key);
-  if (shape && alpha) castSilhouette(c, shape, x, y, h, art.flip, alpha, sun, art.foot, fit);
+  if (shape && alpha) castSilhouette(c, shape, x, y, h, art.flip, alpha, ray, art.foot, fit);
 }

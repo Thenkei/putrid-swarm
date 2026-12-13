@@ -852,6 +852,51 @@ class AudioEngine {
 
   // ───────────────────────────── Music ─────────────────────────────
 
+  /** Stream the same take as the finale, through a dashboard speaker. This
+   * playhead never owns the music clock used to judge the guitar chart. */
+  carSong(url: string, inCabin = false) {
+    const ctx = this.ctx;
+    if (!ctx || !this.bedBus || !this.enabled || !this.musicEnabled) return;
+    const song = new Audio(url);
+    let source: MediaElementAudioSourceNode;
+    try {
+      source = ctx.createMediaElementSource(song);
+    } catch (error) {
+      console.warn('[audio] Car radio unavailable', error);
+      return;
+    }
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    if (inCabin) source.connect(gain);
+    else {
+      const speaker = ctx.createBiquadFilter();
+      speaker.type = 'bandpass';
+      speaker.frequency.value = 1350;
+      speaker.Q.value = .46;
+      source.connect(speaker).connect(gain);
+    }
+    gain.connect(this.bedBus);
+    let closed = false, failed = false;
+    void song.play().catch(() => { failed = true; });
+    return {
+      get time() { return song.currentTime; },
+      get done() { return failed || song.ended || !!song.error; },
+      level: (volume: number) => gain.gain.setTargetAtTime(this.musicEnabled ? volume : 0, ctx.currentTime, .043),
+      stop() {
+        if (closed) return;
+        closed = true;
+        gain.gain.setTargetAtTime(0, ctx.currentTime, .025);
+        window.setTimeout(() => {
+          song.pause();
+          song.removeAttribute('src');
+          song.load();
+          source.disconnect();
+          gain.disconnect();
+        }, 125);
+      },
+    };
+  }
+
   /** All three stems start on the same audio frame, even when the last one loads late. */
   rehearsal(urls: string[]) {
     const ctx = this.ctx, bus = this.sfxBus;

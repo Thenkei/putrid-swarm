@@ -112,6 +112,11 @@ export function foundationEdge(c: Brush, rot: Rot) {
         b.fillRect(x, y, random() * 4 + 1, random() * 2 + 1);
       }
     }
+    const leaves = sprite('yard_scatter_leaves');
+    if (leaves) for (const x of rot ? [106, 325, 424, 681] : [62, 120, 326, 486, 704]) {
+      const w = 27 + random() * 20;
+      b.drawImage(leaves.img, x - w / 2, baseY(rot, x) + 3 + random() * 8, w, w * .39);
+    }
     if (rot) {
       place('straw', 61, 43);
       place('stones', 143, 25, 14);
