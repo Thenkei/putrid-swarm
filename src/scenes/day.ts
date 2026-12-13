@@ -30,7 +30,7 @@ import { chiefReportDetail } from './seal-rack';
 import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR, facingsOf, isTrap, turned } from '../core/data/devices';
 import { onDriveway, WAGON_CONTACT } from '../core/driveway';
 import { BOSS } from '../core/data/enemies';
-import { DAY_HOURS } from '../core/data/locations';
+import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
 import { ORCHARD, failingCamera, failingCameraKnown, hasLeftArm, noteFailingCamera } from '../core/orchard';
 import { hasDetector } from '../core/dead-channel';
 import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
@@ -42,7 +42,7 @@ import { sirenForNight } from '../core/siren';
 import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
-import { bossOfNight, clockLabel, startNight } from '../core/game';
+import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
 import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, SPAWN_CELLS, idx, sectorOf } from '../core/map';
 import { computeField, traceRoute } from '../core/pathing';
 import { TH, TW, type Point } from '../render/projection';
@@ -79,8 +79,8 @@ import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/
 import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, decimalLabel, durationLabel, fmt, getLang, line } from '../engine/i18n';
-import { say, sayAny, sayOnce } from '../engine/voice';
+import { S, decimalLabel, daylightLabel, durationLabel, fmt, getLang, line } from '../engine/i18n';
+import { hush, say, sayAny, sayOnce } from '../engine/voice';
 import { applyDaylight, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
 import { WELL_CLINK_AT } from '../render/well-water';
 import { mailboxPaper } from '../render/mailbox-paper';
@@ -100,7 +100,7 @@ import { FROG_LANDS_AT, FROG_SPLASH_AT, ROBIN_SETTLED_AT, SquirrelMotion } from 
 import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
 import { VISIBLE_DOORS } from '../render/house';
-import { costLine, describeCost, inventoryBar } from './common';
+import { daylightMeter, costLine, describeCost, inventoryBar, showStockChanges } from './common';
 import { shellsOf } from '../core/shells';
 import { goMap, goNightfall, goTitle } from './flow';
 
@@ -223,7 +223,7 @@ export function yardErrorText(error: YardError): string {
 
 export interface DayOptions {
   readonly reveal?: boolean;
-  readonly arrivedByCar?: boolean;
+  readonly beforeUnload?: GameState;
   readonly deliveredMoped?: boolean;
 }
 
@@ -326,6 +326,8 @@ export class DayScene implements Scene {
   private nextTinsCall: number = RATTLE.callEvery / 4;
   private cancelNight: (() => void) | null = null;
   private refundTag!: HTMLElement;
+  private previousStock: GameState | undefined;
+  private inspectedCard: DeviceTypeId | null = null;
   private readonly buildIcons = new Map<DeviceTypeId, HTMLImageElement>();
   private routeCache: { devices: readonly DeviceInstance[]; base?: Forecast; preview?: { key: string; forecast: Forecast } } | null = null;
   private ghostCache: { key: string; ghost: Ghost | null; problem: YardError | null } | null = null;
@@ -334,6 +336,7 @@ export class DayScene implements Scene {
     private readonly app: App,
     private readonly options: DayOptions = {},
   ) {
+    this.previousStock = options.beforeUnload;
     this.reveal = options.reveal ? 2.8 : 0;
   }
 
@@ -382,6 +385,7 @@ export class DayScene implements Scene {
   }
 
   exit(): void {
+    hush();
     this.whistle?.pause();
     delete this.app.canvas.dataset.yardCursor;
   }
@@ -442,18 +446,21 @@ export class DayScene implements Scene {
     const yard = state.yard;
     this.repairPreview = null;
 
-    const daylight = el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]);
+    const stock = inventoryBar(state.inventory, shellsOf(state));
+    if (this.previousStock) showStockChanges(stock, this.previousStock.inventory, shellsOf(this.previousStock));
+    const daylight = daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft);
+    this.previousStock = state;
     const houseMeter = el('span', { class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]);
     const topbar = el('div', { class: 'topbar' }, [
       el('span', { class: 'label-strong', text: fmt(s.day.day, { n: state.day, weekday: s.weekday[weekdayOf(state.day)] }) }),
       el('span', { class: 'sep' }),
       el('span', { text: clockLabel(state.hoursLeft) }),
       daylight,
-      el('span', { class: 'muted', text: fmt(s.day.hoursLeft, { duration: durationLabel(state.hoursLeft) }) }),
+      el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
       hasLeftArm(state) ? null : el('span', { class: 'chip-arm', text: s.day.oneArm, title: fmt(s.day.oneArmNote, { duration: durationLabel(ORCHARD.dressingHours) }) }),
       state.shed === 'freed' ? el('span', { class: 'chip-arm chip-shed good', text: s.day.shedFreed, title: fmt(s.day.shedFreedNote, { n: SHED.delivery.wood ?? 0 }) }) : null,
       state.shed === 'chained' ? el('span', { class: 'chip-arm chip-shed', text: s.day.shedChained, title: fmt(s.day.shedChainedNote, { duration: durationLabel(SHED.upkeepHours) }) }) : null,
-      inventoryBar(state.inventory, shellsOf(state)),
+      stock,
       el('span', { class: 'sep' }),
       el('span', { text: s.day.house }),
       houseMeter,
@@ -461,6 +468,22 @@ export class DayScene implements Scene {
     ]);
 
     // Build menu.
+    const previewCost = () => {
+      const type = this.inspectedCard ?? (this.mode.kind === 'build' ? this.mode.type : null);
+      const cost = type && DEVICES[type].cost;
+      for (const chip of stock.querySelectorAll<HTMLElement>('[data-resource]')) {
+        if (chip.dataset.resource === 'shells') continue;
+        const id = chip.dataset.resource as keyof typeof state.inventory;
+        const needed = cost?.[id] ?? 0;
+        chip.classList.toggle('required', needed > 0);
+        chip.classList.toggle('short', needed > state.inventory[id]);
+      }
+    };
+    const inspect = (type: DeviceTypeId | null) => {
+      this.inspectedCard = type;
+      previewCost();
+      this.updateInfo();
+    };
     const cards = DEVICE_TYPE_IDS.map((type, i) => {
       const def = DEVICES[type];
       const selected = this.mode.kind === 'build' && this.mode.type === type;
@@ -468,6 +491,10 @@ export class DayScene implements Scene {
       this.buildIcons.set(type, img);
       const count = affordableCount(state.inventory, type, state.hoursLeft);
       const affordable = count > 0;
+      const show = () => inspect(type);
+      const restore = () => {
+        if (this.inspectedCard === type) inspect(null);
+      };
       const tag = def.mode === 'auto' ? s.day.tagAuto : def.mode === 'manual' ? s.day.tagManual : s.day.tagPassive;
       const button = el(
         'button',
@@ -475,8 +502,8 @@ export class DayScene implements Scene {
           class: `dev-card ${selected ? 'sel' : ''} ${affordable ? '' : 'poor'}`,
           title: `${i + 1}`,
           onClick: () => this.setMode(selected ? { kind: 'idle' } : { kind: 'build', type }),
-          onEnter: () => this.showDeviceInfo(type),
-          onLeave: () => this.updateInfo(),
+          onEnter: show,
+          onLeave: restore,
         },
         [
           el('span', { class: 'device-thumb' }, [
@@ -493,8 +520,8 @@ export class DayScene implements Scene {
       );
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-keyshortcuts', String(i + 1));
-      button.addEventListener('focus', () => this.showDeviceInfo(type));
-      button.addEventListener('blur', () => this.updateInfo());
+      button.addEventListener('focus', show);
+      button.addEventListener('blur', restore);
       return button;
     });
     this.refreshBuildArt();
@@ -544,6 +571,7 @@ export class DayScene implements Scene {
         title: fresh ? fmt(s.day.undoTitle, { name: s.device[fresh.type].name }) : s.day.undoNone,
         onClick: () => this.undo(),
       })]),
+      el('div', { class: 'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, 'shelf')]),
     ]);
 
     // Doors and house. Each door also says how many working traps stand on the way to it.
@@ -586,19 +614,25 @@ export class DayScene implements Scene {
       row.addEventListener('focusout', () => this.inspectDoor(null));
       return row;
     });
-    const houseRow = el('div', { class: 'row' }, [
+    // The top bar always shows house health. Give it a row here only when there is work to do.
+    const houseRow = yard.houseHp < HOUSE_MAX_HP ? el('div', { class: 'row house-repair' }, [
       el('span', {}, [s.day.house]),
       el('span', { class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}`, title: `${yard.houseHp} / ${HOUSE_MAX_HP}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]),
-      yard.houseHp < HOUSE_MAX_HP
-        ? doorActionButton(
-            repairIcon,
-            `${s.day.repair} · ${s.day.house}`,
-            `${fmt(s.day.houseRepair, { hp: HOUSE_REPAIR.amount })} · ${describeCost(HOUSE_REPAIR.cost)} · ${durationLabel(HOUSE_REPAIR.hours)}`,
-            () => this.apply(repairHouse(this.state), s.day.repaired, 'build'),
-          )
-        : el('span'),
+      doorActionButton(
+        repairIcon,
+        `${s.day.repair} · ${s.day.house}`,
+        `${fmt(s.day.houseRepair, { hp: HOUSE_REPAIR.amount })} · ${describeCost(HOUSE_REPAIR.cost)} · ${durationLabel(HOUSE_REPAIR.hours)}`,
+        () => this.apply(repairHouse(this.state), s.day.repaired, 'build'),
+      ),
+    ]) : null;
+
+    const routes = el('button', { text: s.day.routes, onClick: () => this.toggleRoutes() });
+    routes.setAttribute('aria-pressed', String(this.showRoutes));
+    const viewTools = el('div', { class: 'view-tools' }, [
+      el('button', { text: s.day.flip, onClick: () => this.flip() }),
+      routes,
     ]);
-    const doors = el('div', { class: 'panel door-chips' }, [...doorRows, houseRow]);
+    const doors = el('div', { class: 'panel door-chips' }, [viewTools, ...doorRows, houseRow]);
 
     const boss = bossOfNight(state.day);
     // Whoever watched the herd go by can tell its hooves among the evening's tracks: none yet, or the doors the jumpers come to.
@@ -607,29 +641,25 @@ export class DayScene implements Scene {
     const clue = migrationClue(state.day);
     const carrier = state.day === 2 ? assetUrl('por_mail_alive') : undefined;
     const tonight = el('div', { class: 'panel tonight' }, [
-      el('b', { text: `${s.day.tonight} · ${fmt(s.night.night, { n: state.day })}` }),
+      el('b', { text: s.day.tonight }),
       state.day === 2 ? el('div', { class: 'crowd-warning' }, [
         carrier ? el('i', { style: { backgroundImage: `url("${carrier}")` } }) : null,
         el('strong', { text: s.neighbor.mail.name }), ' ', s.day.crowdWarning,
       ]) : clue ? el('div', { class: 'crowd-warning', text: clue }) : null,
       el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.map((sector) => s.sector[sector]).join(', ') }) }),
       hooves ? el('div', { class: 'tonight-hooves', text: hooves.length ? fmt(s.day.tonightHooves, { sectors: hooves.map((sector) => s.sector[sector]).join(', ') }) : s.day.tonightNoHooves }) : null,
-      el('div', { class: 'muted', text: boss ? fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) : s.day.tonightUnknown }),
+      boss ? el('div', { class: 'muted', text: fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) }) : null,
       this.rattlePanel(),
       this.sirenPanel(),
       this.briefing(briefingFor(state)),
       this.radioBriefing(),
     ]);
 
-    const viewTools = el('div', { class: 'view-tools' }, [
-      el('button', { class: 'btn icon-btn', text: s.day.flip, onClick: () => this.flip() }),
-      el('button', { class: `btn icon-btn ${this.showRoutes ? 'sel' : ''}`, text: s.day.routes, onClick: () => this.toggleRoutes() }),
-    ]);
-
-    const outOfTime = state.hoursLeft < 0.25;
+    const outOfTime = !Object.values(LOCATIONS).some(place =>
+      isUnlocked(place, state.day) && state.hoursLeft + 1e-9 >= roundTripHours(place));
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
-      el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: state.hoursLeft < 0.5, onClick: () => goMap(this.app) }, [s.day.takeCar]),
+      el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app) }, [s.day.takeCar]),
       el('button', { class: `btn ${outOfTime ? 'btn-primary' : ''}`, onClick: event => this.askNight(event.currentTarget as HTMLElement) }, [s.day.waitNight]),
     ]);
 
@@ -802,9 +832,10 @@ export class DayScene implements Scene {
       room.addEventListener('blur', over(false));
     }
     lying.prepend(...this.houseRooms);
-    const side = el('div', { class: 'day-side' }, [doors, el('div', { class:'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, 'shelf')])]);
     this.closeBuildWheel();
-    this.root.replaceChildren(frame, lying, topbar, panel, viewTools, side, actions, this.info);
+    this.root.replaceChildren(frame, lying, topbar, panel, doors, actions, this.info);
+    this.inspectedCard = DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null;
+    previewCost();
     this.positionHouseRooms();
     this.layThings();
     this.panelDoor = SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null;
@@ -1034,6 +1065,13 @@ export class DayScene implements Scene {
     this.root.querySelector<HTMLButtonElement>(`[data-siren-route="${sector}"]`)?.focus();
   }
 
+  /** Keep warnings in the yard. The detailed roll call can be read like the other papers. */
+  private report(source: 'baker' | 'radio', title: string, lines: HTMLElement[]): HTMLElement {
+    return pickUp(el('details', { class: 'evening-report held-read', data: { lying: source } }, [
+      el('summary', { text: title }), ...lines,
+    ]));
+  }
+
   /** What the morning on the radio left for tonight: someone at a door, someone in the shed, where they will come from. */
   private radioBriefing(): HTMLElement | null {
     const s = S();
@@ -1048,19 +1086,20 @@ export class DayScene implements Scene {
     if (lookout) {
       if (lookout.rows.length === 0) lines.push(el('div', { text: s.day.briefLookoutNone }));
       else {
-        lines.push(el('div', { text: s.day.briefLookout }));
+        const report = [el('div', { text: s.day.briefLookout })];
         for (const row of lookout.rows) {
-          lines.push(
+          report.push(
             el('div', { class: 'brief-row' }, [
               el('b', { text: fmt(s.day.briefSector, { sector: s.sector[row.sector], n: row.total }) }),
               el('span', { text: [...row.kinds.map((k) => `${s.enemy[k.type]} ×${k.count}`), ...(row.boss ? [fmt(s.day.briefBoss, { name: s.enemy[row.boss.type], w: row.boss.wave })] : [])].join(', ') }),
             ]),
           );
         }
-        if (lookout.missed > 0) lines.push(el('div', { class: 'muted', text: fmt(s.day.briefLookoutMissed, { n: lookout.missed }) }));
+        if (lookout.missed > 0) report.push(el('div', { class: 'brief-figures', text: fmt(s.day.briefLookoutMissed, { n: lookout.missed }) }));
+        lines.push(this.report('radio', line('Relevé du radioamateur', 'Radio operator’s report'), report));
       }
     }
-    return lines.length > 0 ? el('div', { class: 'brief' }, lines) : null;
+    return lines.length > 0 ? el('div', {}, lines) : null;
   }
 
   /** What the baker in the shed said about tonight, if he said anything that matters today. */
@@ -1070,12 +1109,12 @@ export class DayScene implements Scene {
     if (brief.kind === 'chief') {
       const c = brief.chief;
       // His own words first, as he said them in the shed. The figures are the small print.
-      return el('div', { class: 'brief' }, [
+      return this.report('baker', line('Le boulanger et le chef', 'The baker and the chief'), [
         el('div', { text: s.day.briefBaker + ' ' + s.voice.vo_baker_chief }),
-        el('div', { class: 'brief-figures muted', text: fmt(s.day.briefChief, { every: decimalLabel(c.whistleEvery), haste: c.whistleHaste, secs: decimalLabel(c.whistleSeconds), radius: decimalLabel(c.auraRadius), aura: c.auraShield, self: c.selfShield }) }),
+        el('div', { class: 'brief-figures', text: fmt(s.day.briefChief, { every: decimalLabel(c.whistleEvery), haste: c.whistleHaste, secs: decimalLabel(c.whistleSeconds), radius: decimalLabel(c.auraRadius), aura: c.auraShield, self: c.selfShield }) }),
       ]);
     }
-    return el('div', { class: 'brief' }, [
+    return this.report('baker', line('La tournée du boulanger', 'The baker’s round'), [
       el('div', { text: s.day.briefTonight }),
       ...brief.sectors.map((row) =>
         el('div', { class: 'brief-row' }, [
@@ -1367,6 +1406,10 @@ export class DayScene implements Scene {
     this.refundTag.hidden = true;
     this.previewHp = undefined;
     this.reinforcementPreview = null;
+    if (this.inspectedCard) {
+      this.showDeviceInfo(this.inspectedCard);
+      return;
+    }
     if (this.repairPreview) {
       const { bill, elapsed, left } = this.repairPreview;
       this.info.replaceChildren(
@@ -1630,7 +1673,8 @@ export class DayScene implements Scene {
 
   private toggleRoutes(): void {
     this.showRoutes = !this.showRoutes;
-    this.refresh();
+    this.root.querySelector('.view-tools [aria-pressed]')?.setAttribute('aria-pressed', String(this.showRoutes));
+    this.updateInfo();
   }
 
   /** Takes back the last piece laid today, whole: materials and daylight. */
@@ -1973,7 +2017,7 @@ export class DayScene implements Scene {
   // ───────────────────────────── Loop ─────────────────────────────
 
   update(dt: number): void {
-    if (this.closeGuide) return;
+    if (this.closeGuide || this.cancelNight) return;
     if (this.whistle) { this.whistle.update(dt); return; }
     const pointer = this.app.pointer;
     const free = this.mode.kind === 'idle' && !this.drag && !this.buildWheel;
@@ -2072,7 +2116,7 @@ export class DayScene implements Scene {
       ...this.standing(),
       mailboxPapers: this.mailShowing(),
       treePointer: this.app.pointer.overCanvas && !this.buildWheel && inView(this.view, this.app.pointer.x, this.app.pointer.y) ? this.app.pointer : null,
-      ...(this.options.arrivedByCar && { exhaustAge: this.time }),
+      ...(this.options.beforeUnload && { exhaustAge: this.time }),
       sceneryAction: this.sceneryAction,
       ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: this.tinsStruckAt, calling: tinsCall(state) } }),
       devices,

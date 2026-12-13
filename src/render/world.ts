@@ -39,7 +39,7 @@ import { drawMopedTracks, mopedParkingSpot, parkedMopedDrawable, trackOpacity, t
 import { mopedPath, type PackTrail } from '../core/epics';
 import { yardPackTrail } from './pack-tracks';
 import { drawHouseDebris, drawHouseRepair, type HouseBreak } from './house-debris';
-import { BUILD_CONTACT, BUILD_SEAT, BUILD_SETTLED, DISMANTLE_SECONDS, drawWorkChips, showRepairGain, workDone, WORK_CONTACT, type DeviceWork, type DoorWork, type RepairWork } from './yard-work';
+import { BUILD_BOUNCE, BUILD_CONTACT, BUILD_SEAT, BUILD_SETTLED, DISMANTLE_SECONDS, drawWorkChips, showRepairGain, workDone, WORK_CONTACT, type DeviceWork, type DoorWork, type RepairWork } from './yard-work';
 import { pressedGrass } from './yard-floor';
 import { doorstepLight, facadeLight, looseShutter } from './facade-light';
 import { drawRoofShadow, yardSun } from './sky';
@@ -1809,7 +1809,8 @@ function devicePixel(device: DeviceVisual, view: View, p: { x: number; y: number
   const wear = frame.defenseMotion?.at(device.id);
   const reacting = wear && !calmMotion() && (frame.time - wear.hitAt < .36 || frame.time - wear.brokeAt < .7
     || (device.type === 'fence' && Math.abs(wear.pullX) + Math.abs(wear.pullY) > .001));
-  if (device.state === 'active' || device.state === 'rearming' || reacting) {
+  const assembling = device.assemblyAge !== undefined && device.assemblyAge < BUILD_SEAT + BUILD_BOUNCE && !calmMotion();
+  if (device.state === 'active' || device.state === 'rearming' || reacting || assembling) {
     // Allow one painting around the rig and the path to an aimed log's victim.
     const reach = art.h * Math.max(1, image.w / image.h) + 8;
     const target = device.logTarget ? project(view, device.logTarget.x, device.logTarget.y) : p;

@@ -213,19 +213,27 @@ try {
       // The evening of day 2, having watched: he can read their tracks, and there are none.
       const two = await open(day(2, 6, WATCHED), phone);
       const card = two.locator('.panel.tonight');
-      assert.match(await card.innerText(), /Traces fraîches côté .+\.\s*Parmi elles, pas un sabot\./);
+      assert.match(await card.innerText(), /Traces fraîches · .+\s*Parmi elles, pas un sabot\./);
       await shot(two, 'cette-nuit-jour-2-' + side(phone));
       await two.close();
       // Day 3: the same line names the doors. It is the announcement of night 3.
       const three = await open(day(3, 6, WATCHED), phone);
-      assert.match(await three.locator('.panel.tonight').innerText(), /Traces fraîches côté .+\.\s*Parmi elles, des sabots : côté Verger, Arrière\./);
+      assert.match(await three.locator('.panel.tonight').innerText(), /Traces fraîches · .+\s*Parmi elles, des sabots : côté Verger, Arrière\./);
       await shot(three, 'cette-nuit-jour-3-' + side(phone));
       await three.close();
       // Day 5, the baker's round door by door on the same card: the hoof line gives one piece of it, and the card still fits.
       const five = await open({ ...day(5, 6, WATCHED), shed: 'freed', intel: ['tonight'] }, phone);
       const busy = five.locator('.panel.tonight');
       assert.match(await busy.innerText(), /Parmi elles, des sabots : côté Verger\./);
-      assert.equal(await busy.locator('.brief-row').count(), 4);
+      assert.ok(await busy.evaluate(el => el.scrollHeight <= el.clientHeight + 1), 'no clipped warnings');
+      const report = busy.locator('.evening-report summary');
+      await report.press('Enter');
+      await busy.locator('.held-sheet[open]').waitFor();
+      assert.equal(await busy.locator('.brief-row:visible').count(), 4);
+      await shot(five, 'tournee-jour-5-' + side(phone));
+      await five.keyboard.press('Escape');
+      await busy.locator('.held-sheet').waitFor({ state: 'hidden' });
+      await five.waitForFunction(() => document.activeElement?.matches('.evening-report summary'));
       const [doors, panel, car] = await Promise.all(['.door-chips', '.panel.tonight', '.day-actions .btn-primary'].map(sel => five.locator(sel).first().boundingBox()));
       assert.ok(panel.y >= doors.y + doors.height - 1, 'the card sits under the doors: ' + JSON.stringify([doors, panel]));
       assert.ok(car.y >= panel.y + panel.height - 1, 'and above the buttons: ' + JSON.stringify([panel, car]));

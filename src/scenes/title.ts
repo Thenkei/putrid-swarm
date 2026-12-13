@@ -239,11 +239,12 @@ export class TitleScene implements Scene {
       ]);
     } else if (this.view === 'confirm') {
       menu = el('div', { class: 'menu' }, [
-        item('replace', s.title.yes, () => this.begin()),
+        // A second tap at the position of Start must never replace a save.
         item('keep', s.title.no, () => {
           this.view = 'main';
           this.build('start');
         }),
+        item('replace', s.title.yes, () => this.begin()),
       ]);
     } else {
       menu = el('div', { class: 'menu' }, [

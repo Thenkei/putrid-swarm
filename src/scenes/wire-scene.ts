@@ -4,7 +4,7 @@ import { SECTOR_IDS, type GameState, type SectorId, type WireHeight } from '../c
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { daylightLabel, durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import { costLine } from './common';
 import { livedScene } from './lived-scene';
@@ -37,7 +37,7 @@ export function openWireScene(app: App, yard: WireYard, idea = false): void {
   const clock = el('span', { class: 'room-clock' });
   const tell = (spent = 0) => {
     const left = app.state!.hoursLeft;
-    clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + fmt(S().day.hoursLeft, { duration: durationLabel(left) });
+    clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + daylightLabel(left);
     clock.classList.toggle('room-clock-spent', spent > 0);
   };
   let room: ReturnType<typeof paintedRoom> | undefined;

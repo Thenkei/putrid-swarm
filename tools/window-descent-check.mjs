@@ -10,10 +10,15 @@ const [url, out] = process.argv.slice(2);
 if (!url) throw new Error('Pass the URL of the running game (a dev server or a preview on a port of its own).');
 if (out) await mkdir(out, { recursive: true });
 const { newGame } = await tsImport('../src/core/game.ts', import.meta.url);
+const { build } = await tsImport('../src/core/yard.ts', import.meta.url);
 const browser = await launch();
 try {
   for (const [oneArm, reduced] of [[false, false], [true, false], [true, true]]) {
-    const state = newGame(17);
+    // A clear repeat drive skips boarding. An obstacle behind the car
+    // makes Hugo check the exit, so the second walk is shown in full.
+    const placed = build(newGame(17), 'fence', 15, 11);
+    assert.ok(placed.ok);
+    const state = placed.value;
     state.day = 3;
     state.locations.garage.visits = 1;
     if (oneArm) state.orchard = 'maimed';

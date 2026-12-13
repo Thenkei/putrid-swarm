@@ -1,5 +1,6 @@
 // Pieces shared by several scenes: plates, resource chips, key labels.
 
+import { DAY_HOURS } from '../core/data/locations';
 import { refugeWear } from '../core/refuge';
 import { drawWatchRoom } from '../render/refuge';
 import { calmMotion } from '../render/lighting';
@@ -174,6 +175,32 @@ export function shellChip(amount: number | string, extraClass = ''): HTMLElement
   return el('span', { class: `res shells ${extraClass}`.trim(), title: S().shells.name, data: { resource: 'shells', amount: String(amount) } }, [icon, String(amount)]);
 }
 
+/** The bright part of the track is the daylight still available, from the sun to dusk. */
+export function daylightMeter(hours: number, previous = hours): HTMLElement {
+  const elapsed = Math.max(0, Math.min(1, 1 - hours / DAY_HOURS));
+  const phase = elapsed < .15 ? 'dawn' : elapsed < .75 ? 'day' : elapsed < .96 ? 'dusk' : 'night';
+  const track = el('span', { class: `meter daylight ${phase}` }, [el('i')]);
+  track.style.setProperty('--elapsed', `${elapsed * 100}%`);
+  if (previous !== hours) track.style.setProperty('--from', `${100 * (1 - previous / DAY_HOURS)}%`);
+  track.setAttribute('aria-hidden', 'true');
+  return track;
+}
+
+/** Deltas belong to the stock being updated. Never compare the boot with the house. */
+export function showStockChanges(bar: HTMLElement, previous: Inventory, shells: number): void {
+  for (const chip of bar.querySelectorAll<HTMLElement>('[data-resource]')) {
+    const id = chip.dataset.resource as ResourceId | 'shells';
+    const delta = Number(chip.dataset.amount) - (id === 'shells' ? shells : previous[id]);
+    if (!delta) continue;
+    chip.dataset.change = delta > 0 ? 'gain' : 'loss';
+    chip.dataset.delta = delta > 0 ? `+${delta}` : `−${-delta}`;
+    window.setTimeout(() => {
+      delete chip.dataset.change;
+      delete chip.dataset.delta;
+    }, 1550);
+  }
+}
+
 /** The stock as chips; with `shells`, the shotgun's count closes the row. */
 export function inventoryBar(inventory: Inventory, shells?: number): HTMLElement {
   return el(
@@ -183,13 +210,18 @@ export function inventoryBar(inventory: Inventory, shells?: number): HTMLElement
   );
 }
 
-export function returnCargoBar(state: GameState): HTMLElement | null {
+export function returnCargoBar(state: GameState, previous?: GameState): HTMLElement | null {
   if (!state.outing) return null;
   const withMoped = epicFlag(state, 'loaded');
   const s = S();
+  const stock = inventoryBar(withMoped ? mopedCargo(state.outing.trunk).kept : state.outing.trunk, state.outing.shells || undefined);
+  if (previous?.outing) {
+    const { trunk, shells } = previous.outing;
+    showStockChanges(stock, epicFlag(previous, 'loaded') ? mopedCargo(trunk).kept : trunk, shells ?? 0);
+  }
   return el('div', { class: 'cargo-stock' }, [
     el('span', { class: 'muted', text: withMoped ? s.encounter.arrival.withMoped : s.loc.trunk }),
-    inventoryBar(withMoped ? mopedCargo(state.outing.trunk).kept : state.outing.trunk, state.outing.shells || undefined),
+    stock,
   ]);
 }
 

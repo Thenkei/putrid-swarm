@@ -114,6 +114,7 @@ export type Sfx =
   | 'letter_fold'
   | 'clamp'
   | 'unlock'
+  | 'stamp'
   | 'thud'
   | 'devour'
   | 'shed_door'
@@ -1523,6 +1524,11 @@ class AudioEngine {
         this.tone('triangle', 1600, 1300, 0.06, 0.12);
         this.tone('square', 900, 500, 0.08, 0.12, 0.25);
         for (let i = 0; i < 5; i++) this.tone('triangle', 1400 + Math.random() * 700, 1100, 0.06, 0.05, 0.5 + i * 0.1);
+        break;
+      case 'stamp':
+        this.noise('bandpass', 2400, 780, .045, .18);
+        this.tone('triangle', 235, 82, .075, .23);
+        this.noise('lowpass', 1100, 290, .065, .18, .012);
         break;
       case 'thud':
         this.tone('sine', 80, 40, 0.3, 0.4);

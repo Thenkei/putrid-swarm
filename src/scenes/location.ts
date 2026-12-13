@@ -43,11 +43,11 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel, line } from '../engine/i18n';
+import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
-import { heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
+import { daylightMeter, heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { EncounterPanel, memoryLine, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
@@ -77,6 +77,7 @@ function neighborNote(id: NeighborId, note: NeighborNote, day?: number): string 
 
 export class LocationScene implements Scene {
   private hud!: HTMLElement;
+  private previousStock: GameState | undefined;
   /** The things of the place in their own shape, built again with the hud. */
   private things: PlaceThings | null = null;
   private readonly nearThings = (event: PointerEvent): void => {
@@ -280,8 +281,8 @@ export class LocationScene implements Scene {
       placeName,
       el('span', { class: 'sep' }),
       el('span', { text: clockLabel(state.hoursLeft) }),
-      el('span', { class: 'meter' }, [el('i', { style: { width: `${(state.hoursLeft / DAY_HOURS) * 100}%` } })]),
-      el('span', { class: 'muted', text: fmt(s.day.hoursLeft, { duration: durationLabel(state.hoursLeft) }) }),
+      daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft),
+      el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
       this.crossbowChip(),
       notebookButton(this.app),
     ]);
@@ -390,7 +391,8 @@ export class LocationScene implements Scene {
     const leave = el('div', { class: 'loc-leave' }, [el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
       s.loc.leave, el('small', { text: leaveNote }),
     ])]);
-    this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state), stash]);
+    this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state, this.previousStock), stash]);
+    this.previousStock = state;
     const status = el('div', { class: 'location-status' }, [this.readouts]);
 
     // Two groups that are nothing on a wide screen (each child stands where it always stood) and, on a phone held
@@ -843,7 +845,7 @@ export class LocationScene implements Scene {
     if (warning) this.gauge.append(el('small', { class: 'noise-warning', text: warning }));
     this.gauge.setAttribute('role', 'status');
     this.gauge.setAttribute('aria-label', [`${s.label} ${filled}/${NOISE_PER_LOST_SEARCH}`, lostLine, warning].filter(Boolean).join(' · '));
-    const host = this.puzzle?.root ?? this.readouts;
+    const host = this.puzzle?.root.querySelector('.salvage-photo, .vachette-cost') ?? this.readouts;
     if (this.gauge.parentNode !== host) host.prepend(this.gauge);
   }
 
@@ -859,18 +861,10 @@ export class LocationScene implements Scene {
     audio.play('rummage');
     const found = lootSfx(result.loot) ?? (result.shells ? 'loot' : null);
     if (found) this.app.playSceneCue(found, 380);
-    const cargo = () => [...this.readouts.querySelectorAll<HTMLElement>('.cargo-stock [data-resource]')];
-    const priorStock = new Map(cargo().map(chip => [chip.dataset.resource, Number(chip.dataset.amount)]));
     this.app.state = result.state;
     this.app.save();
     this.refresh();
     this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus({ preventScroll: true });
-    for (const chip of cargo()) {
-      const difference = Number(chip.dataset.amount) - (priorStock.get(chip.dataset.resource) ?? 0);
-      if (!difference) continue;
-      chip.dataset.cargoChange = difference > 0 ? 'gain' : 'loss';
-      window.setTimeout(() => delete chip.dataset.cargoChange, 1900);
-    }
     if (!calmMotion()) {
       this.searchDust = { ...at, age: 0 };
       this.depth.collect(index, result.loot);

@@ -16,6 +16,7 @@ export interface DeviceWork extends RepairWork {
 
 export const BUILD_CONTACT = .14;
 export const BUILD_SEAT = .43;
+export const BUILD_BOUNCE = .16;
 export const BUILD_SETTLED = .87;
 export const WORK_CONTACT = .16;
 export const WORK_SECONDS = 1.05;

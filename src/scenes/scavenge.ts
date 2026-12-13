@@ -8,7 +8,7 @@ import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
 import { audio, type Sfx } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, keepTab } from '../engine/dom';
 import { fmt, S, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
 import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
@@ -81,6 +81,7 @@ export class ScavengePanel {
     if (url) photo.style.backgroundImage = `url("${url}")`;
     this.offerHint(puzzle.kind === 'timing' ? s.timing[puzzle.motion] : s[puzzle.kind]);
     this.root.setAttribute('role', 'dialog');
+    this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', puzzle.title);
     this.root.classList.toggle('scavenge-portrait', ['scale', 'rummage', 'padlock', 'timing', 'circuit', 'directory'].includes(puzzle.kind));

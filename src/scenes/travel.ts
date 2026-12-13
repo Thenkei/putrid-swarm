@@ -15,7 +15,7 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt } from '../engine/i18n';
-import { say } from '../engine/voice';
+import { hush, say } from '../engine/voice';
 import { BOARDING_VIEW, carDepartureShot, carManeuver, departingCar, departureView } from '../render/car-departure';
 import { YARD_ESTABLISHING_ZOOM, approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
 import { applyDayGrade, calmMotion } from '../render/lighting';
@@ -219,6 +219,8 @@ export class TravelScene implements Scene {
     if (this.done) return;
     this.done = true;
     if (this.options.departure) {
+      // The boarding line uses the shared voice channel, unlike the radio.
+      hush();
       audio.fadeOut('yard_cat', .08);
       audio.fadeOut('moped_door', .12);
       audio.fadeOut('car_latch', 0.18);

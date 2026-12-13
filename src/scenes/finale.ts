@@ -25,7 +25,7 @@ import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, line } from '../engine/i18n';
-import { keepJam, rememberEnding } from '../engine/progress';
+import { endingsTally, keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
 import { fallCel, mobFallAssetKey, mobFallLayout } from '../render/mob-falls';
@@ -325,7 +325,7 @@ export class FinaleScene implements Scene {
         this.after(0.3, () => audio.play('groan'));
         this.after(2.6, () => audio.play('lost'));
         this.skipNote();
-        this.ending = { firstTime: this.remember() };
+        this.ending = this.remember();
         break;
       case 'letter': {
         discover(this.app, 'sunday');
@@ -369,7 +369,7 @@ export class FinaleScene implements Scene {
               return node;
             }),
           ]),
-          el('div', { class: 'finale-skip jam-start' }, [
+          el('button', { class: 'finale-skip jam-start', onClick: () => this.advance() }, [
             el('span', { class: 'jam-key-hint', text: s.finale.start }),
             el('span', { class: 'jam-touch-hint', text: s.finale.touchStart }),
           ]),
@@ -438,17 +438,17 @@ export class FinaleScene implements Scene {
   }
 
   /** Counts the endings this last scene reached. Says whether its scene was seen for the first time. */
-  private remember(): boolean {
-    const [scene, ...more] = endingsOf(this.kind, this.playedOut);
-    const first = scene ? rememberEnding(scene) : false;
-    for (const id of more) rememberEnding(id);
-    return first;
+  private remember(): EndOptions {
+    // The full song can add both the dawn and the last chord, or just the chord on an encore.
+    const before = endingsTally().seen;
+    for (const id of endingsOf(this.kind, this.playedOut)) rememberEnding(id);
+    return { firstTime: endingsTally().seen > before, previousCount: before };
   }
 
   /** The song is over, one way or the other: weigh it against the record, and keep it for the end screen. */
   private keepSong(): void {
     const result = { mode: recordMode([...this.played]), mown: this.tally, best: this.jam.best, perfect: this.jam.perfect, full: this.playedOut };
-    this.ending = { song: { result, record: keepJam(result) }, firstTime: this.remember() };
+    this.ending = { song: { result, record: keepJam(result) }, ...this.remember() };
   }
 
   /** Changing one's mind mid-song: the other chart takes over from the next bar, the tally carries on. */
@@ -791,9 +791,14 @@ export class FinaleScene implements Scene {
       }
       return;
     }
+    if (this.stage === 'shed' && event.target instanceof HTMLButtonElement) {
+      // Enter selects the focused mode. Space starts only once that mode is selected.
+      if (code === 'Enter' || (code === 'Space' && event.target !== this.modeEls.get(this.mode))) return;
+    }
     if (this.stage === 'shed' && (code === 'ArrowLeft' || code === 'ArrowRight')) {
       event.preventDefault();
       this.pickMode(this.mode === 'soft' ? 'hard' : 'soft');
+      this.modeEls.get(this.mode)?.focus({ preventScroll: true });
       audio.play('click');
       return;
     }
@@ -841,7 +846,7 @@ export class FinaleScene implements Scene {
   private leave(): void {
     const stage = this.stage as LeftStage;
     if (keptOnLeaving(stage).song) this.keepSong();
-    else this.ending = { firstTime: this.remember() };
+    else this.ending = this.remember();
     // The end text, even reopened later, must know whether the song was ever played.
     if (this.app.state && leftBeforeSong(this.app.state, stage, Boolean(this.options.encore)) !== this.app.state) {
       this.app.state = leftBeforeSong(this.app.state, stage, Boolean(this.options.encore));

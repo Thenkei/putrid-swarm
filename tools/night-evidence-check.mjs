@@ -27,14 +27,14 @@ async function resume(page, phone) {
 }
 async function enter(page, day) {
   for (const name of ['Attendre la nuit','Prendre le poste']) await page.getByRole('button',{name,exact:true}).click();
-  // Night 2's page waits for the crowd of the last wave to be pressed against the front door: wind the night up to
+  // Night 5's page waits for the crowd of the last wave to be pressed against the front door: wind the night up to
   // there, the earlier waves put down as they come (needs the development server, which exposes `__app`).
-  if (day === 2) {
-    await page.waitForFunction(() => window.__app?.scene?.sim?.night === 2);
+  if (day === 5) {
+    await page.waitForFunction(() => window.__app?.scene?.sim?.night === 5);
     await page.evaluate(() => {
       const { sim } = window.__app.scene;
-      while (sim.time < 600 && sim.outcome === 'ongoing' && !(sim.waveIndex >= sim.waveCount - 1 && sim.threat('portail').atDoor >= 4)) {
-        if (sim.waveIndex < sim.waveCount - 1) for (const sector of ['portail','grange','arriere','verger']) sim.epicStrike(sector,'pack');
+      while (sim.time < 600 && sim.outcome === 'ongoing' && !(sim.waveIndex >= sim.waveCount && sim.threat('portail').atDoor >= 4)) {
+        if (sim.waveIndex < sim.waveCount) for (const sector of ['portail','grange','arriere','verger']) sim.epicStrike(sector,'pack');
         sim.step(1 / 60);
       }
     });
@@ -60,7 +60,7 @@ try {
     const page = await visit({ ...opening, phase:'morning',day,...props }, day === 4);
     await page.getByRole('button',{name:go,exact:true}).click();
     for (const i of [0,1]) {
-      const point = page.locator('.chapter-point').nth(i);
+      const point = page.locator('.chapter-look:not([inert]) .chapter-point').nth(i);
       await point.waitFor();
       await point.press('Enter');
       const label = await point.getAttribute('aria-label');
@@ -78,7 +78,7 @@ try {
     await page.close();
     console.log('Deux vues du décor enregistrées, chapitre '+chapter);
   }
-  for (const [day, ids] of [[2,['latch','hob']], [3,['tongs','paper']], [4,['signature','rewind']], [3,['coat','curtain']]]) {
+  for (const [day, ids] of [[5,['latch','hob']], [3,['tongs','paper']], [4,['signature','rewind']], [3,['coat','curtain']]]) {
     const garden = ids.includes('coat');
     // The dedication can only be read with the sleeve, which already wrote two lines on the tape page.
     const sleeve = day === 4 ? 2 : 0;

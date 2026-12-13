@@ -6,7 +6,7 @@ import { defenseMount, type DefensePose as Pose } from './defense-mounts';
 import { DOOR_OUTWARD, doorStance } from './house';
 import { attackBeat, shoulderAt } from './infected';
 import { calmMotion, floodlightOutput } from './lighting';
-import { BUILD_CONTACT, BUILD_SEAT } from './yard-work';
+import { BUILD_BOUNCE, BUILD_CONTACT, BUILD_SEAT } from './yard-work';
 import { HORN_BLAST, hornDrive } from './trap-fx';
 import { TH, type Point, type Rot, type View } from './projection';
 import type { Foot, PaintFit } from './registration';
@@ -933,7 +933,7 @@ function assemble(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite,
   const pair = cut(art, layer, fittings[type][rear ? 1 : 0]);
   if (!pair) { ctx.drawImage(layer, 0, 0, 200, 200); return; }
   const t = ease((age - BUILD_CONTACT) / (BUILD_SEAT - BUILD_CONTACT));
-  const settle = Math.sin(Math.PI * ease((age - BUILD_SEAT) / .16));
+  const settle = Math.sin(Math.PI * ease((age - BUILD_SEAT) / BUILD_BOUNCE));
   ctx.globalAlpha *= ease(age / BUILD_CONTACT);
   ctx.drawImage(pair.base, 0, 0, 200, 200);
   ctx.globalAlpha *= Math.min(1, t * 4);
@@ -955,7 +955,7 @@ function assemble(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite,
 function drawOperation(ctx: CanvasRenderingContext2D, d: DefenseDrawing, art: Sprite, image: CanvasImageSource, still: boolean): void {
   const rear = d.art.rear === true;
   const logRig = rear ? drawBackLog : drawLog;
-  if (!still && d.assemblyAge !== undefined && d.assemblyAge < BUILD_SEAT + .16 && d.kind !== 'barricade') {
+  if (!still && d.assemblyAge !== undefined && d.assemblyAge < BUILD_SEAT + BUILD_BOUNCE && d.kind !== 'barricade') {
     ctx.save();
     assemble(ctx, d, art, image, d.assemblyAge);
     ctx.restore();

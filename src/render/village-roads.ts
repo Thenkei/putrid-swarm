@@ -111,7 +111,14 @@ export function drawVillageRoad(ctx: CanvasRenderingContext2D, place: LocationId
       ctx.lineTo(...next.point);
     }
     ctx.stroke();
-    if (cursor) roadPin(ctx, cursor, '#fff0c1', 4);
+    if (cursor) {
+      // A bead of fresh ink travels to the pin and settles into the road.
+      ctx.beginPath();
+      ctx.arc(...cursor, 10, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,201,97,.32)';
+      ctx.fill();
+      roadPin(ctx, cursor, '#fff0c1', 5);
+    }
   }
   roadPin(ctx, start, '#bfd38d', 5);
   roadPin(ctx, end, color, 5);
