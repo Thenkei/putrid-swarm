@@ -97,7 +97,7 @@ textarea{display:block;width:100%;min-height:92px;resize:vertical;padding:8px;bo
     <div class="brand">Putrid Swarm</div>
     <h1>Tableau narratif</h1>
     <p>Suivre les sept nuits, les chemins qui se croisent et les choix qui changent le sort d’Hugo.</p>
-    <small>Spoilers intégraux · Version locale du 28 novembre 2026 · base <code>b70337a</code>, redistribution des nuits, ancrage sur le verger, lore et rencontres à relire</small>
+    <small>Spoilers intégraux · Parcours du convoi et catalogue des fins mis à jour pour l’Alpha 0.10 · Notes de relecture du 28 novembre 2026</small>
   </div>
 </header>
 <main class="workspace">
@@ -155,7 +155,7 @@ arc('refuge','j1','arc','Le refuge et le break','Journée du J1 · Première vei
 ],['src/core/game.ts','src/core/data/waves.ts','src/scenes/morning.ts']);
 arc('defense','any','arc','La maison tient ou cède','Chaque nuit · De la prise de poste à l’aube','Les barricades protègent les seuils. Les intrusions attaquent l’intégrité de la maison et peuvent éloigner Hugo du pupitre.',[
   ['Maison debout','La nuit se termine à l’aube ou après la dernière vague. Le lendemain reprend avec la cour réellement abîmée.'],
-  ['Maison à zéro','Nuits 1 à 4 : le bureau. Nuits 5 à 7 : la sortie en tondeuse.','desk-death','rampage-death'],
+  ['Maison à zéro','De la première à la septième nuit, la maison tombe au bureau.','desk-death'],
   ['Septième nuit tenue','Le village entier reste devant la maison.','dawn-death'],
 ],['src/core/night.ts','src/core/game.ts','src/core/finale.ts']);
 arc('mower','j2','arc','Le Tondeur','Jour 2 au cabanon · Nuit 2, vague 3','Le voisin du cabanon revient en boss et fauche en ligne droite. L’herbe coupée reste visible sur le terrain.',[
@@ -243,10 +243,21 @@ arc('garden','j3','side','Quelqu’un fait tourner','Photo et lampe au J3 · Nui
   ['Fermer le volet','Après confirmation, Hugo le laisse sans signal pour la nuit. Le volet se referme sur lui : « Tu tires le volet. Par la fente, la veste blanche reste un moment au portillon. » Si la lampe avait été réglée le jour : « Tu tires le volet sur la lampe allumée. »'],
 ],['src/scenes/epic-finds.ts','src/scenes/refuge-room.ts','src/scenes/epic-night.ts','src/core/garden-escort.ts']);
 arc('radio','j7','arc','La voix à la CB','Aube du J7 · Après la nuit 6','Après la nuit 6, le dernier jour attend la décision à la CB. Le signal dérive et chaque mot peut passer dans le souffle.',[
+  ['Revenir dans la cour avant le départ','Jusqu’à 10 h, Hugo peut encore choisir de partir au pont ou de rester défendre la maison.','convoy','mayor'],
   ['Sélection par les relations de route','Une dette ou une rancune ouvre les appels de la Brocanteuse et du Campeur. Si plusieurs survivants sont éligibles, la graine tranche. Sinon, le radioamateur appelle.','lots','road','dealer-owes','dealer-grudge','camper-owes','camper-grudge','ham'],
   ['Explorer la bande','L’ancien journal boucle et le boulanger libéré peut être entendu. Sans le bras gauche, passer du bouton au micro laisse dériver la fréquence.','intro','baker','arm'],
   ['Silence ou poste éteint','Une réponse non donnée avant la fin du délai est classée silence, comme une réponse dite trop loin du bouton, que personne n’a entendue : la carte a une phrase pour chacun des deux cas. Couper le poste avant de répondre, lorsque le jeu le permet, donne la fin « off ». Après une réponse, raccrocher conserve son issue.'],
 ],['src/core/radio.ts','src/scenes/radio.ts','src/core/game.ts'],['radio.silence','radio.off']);
+arc('convoy','j7','arc','Quitter la vallée','Samedi · Départ jusqu’à 10 h','Léonie ou Marcel prend la place du bidon ou de la pince. Seul, Hugo emporte les deux. Le panneau a été retourné. Le ticket de la station et la CB permettent de retrouver le bac sous les rails.',[
+  ['Rester au refuge','Préparer la nuit 7 puis jouer au lever du jour.','mayor','song'],
+  ['La déviation','Le pont de pierre, la route du retour ou le message de bienvenue ramènent Hugo à sa boîte aux lettres.'],
+  ['Le dernier bus','Attendre le bus. Le chauffeur dessert encore le cimetière.'],
+  ['Le barrage','Lire le registre avant de répondre de Marcel ou de le laisser au Comité.','cold'],
+  ['Les survivants','Avec de l’essence, embarquer jusqu’à 11 h ou couper la chaîne du gué après 11 h. Couper la CB en voyageant seul ou avec Léonie.'],
+],['src/core/escape.ts','src/scenes/escape-story.ts','src/scenes/escape.ts'],['escape.detour','escape.bus','escape.survivors']);
+arc('cold','j7','death','Il avait juste un rhume','Samedi · Après la traversée','Marcel a caché sa morsure sous sa manche. Si Hugo répond de lui au barrage et coupe la CB après la traversée, le break finit dans le fossé.',[
+  ['Reprendre au barrage','Relire le registre et laisser Marcel au Comité.','convoy'],
+],['src/core/escape.ts','src/scenes/escape-story.ts'],['escape.cold']);
 arc('dealer-owes','j7','arc','La Brocanteuse doit une caisse','Aube du J7 à la CB · Suite dans la journée','Une faveur sur la route revient au micro. Le Comité peut écouter la même fréquence.',[
   ['Donner l’adresse · confiance','4 planches, 3 ferrailles, 2 ressorts, 1 batterie. Si le Comité écoute, il prélève jusqu’à 4 pièces au portail et prend 30 min.'],
   ['Donner le lieu de la rencontre · marché','Même caisse à récupérer, pour 1 h 30.'],
@@ -280,7 +291,7 @@ arc('relay','j7','side','La dernière veille','Fin de la nuit 7 · Une fois la v
   ['Personne','La tondeuse tousse une fois et donne la fréquence. La phase se règle à la trace. L’interrupteur tenu sur OK, Hugo appelle, personne ne répond, et le relais retrouve seulement sa caméra. On peut aussi reprendre la veille directement.'],
 ],['src/core/last-watch.ts','src/core/night.ts','src/scenes/epic-night.ts','src/scenes/last-watch.ts','src/scenes/relay-switch.ts','src/scenes/relay-witness.ts','src/i18n/fr.ts']);
 arc('mayor','j7','arc','La Maire et le dernier assaut','De jour à la mairie · Nuit 7, de la vague 2 à l’aube','La Maire, vue à la mairie, prend son mégaphone la nuit. Elle arrive à la deuxième vague et reste jusqu’à l’aube. Elle parle toutes les 16 secondes tant qu’un assaut est en cours, la première fois six secondes après son arrivée, et se tait pendant les répits. Chaque discours amène des renforts sur un autre secteur.',[
-  ['Tomber pendant la dernière nuit','La maison est perdue, la tondeuse sort de nuit.','rampage-death'],
+  ['Tomber pendant la dernière nuit','La maison est perdue au bureau.','desk-death'],
   ['Tenir jusqu’au matin','La dernière aube se transforme en rappel.','dawn-death'],
 ],['src/core/data/locations.ts','src/core/data/waves.ts','src/core/night.ts','src/core/game.ts']);
 arc('throat','j3','death','Un lapin','Aube du J3 · À l’approche du lapin','Le lapin saute à la gorge quand Hugo s’approche et lève le bras trop tard.',[
@@ -320,19 +331,24 @@ arc('boss-fates','any','side','Sort des voisins infectés','Nuits 2, 4, 5, 6 et 
   ['Chef · N6','Sa chute peut laisser le sifflet dans la cour.','chief'],
   ['Maire · N7','La fin dépend de l’issue de la nuit.','mayor'],
 ],['src/core/night.ts','src/core/data/waves.ts','src/scenes/morning.ts']);
-arc('desk-death','fin','death','La maison est tombée','Nuits 1 à 4 · À la chute du refuge','Si la maison cède pendant l’une des quatre premières nuits, la fin se joue au bureau. La horde finit par entrer.',[
+arc('desk-death','fin','death','La maison est tombée','Nuits 1 à 7 · À la chute du refuge','Si la maison cède, la fin se joue au bureau. La horde finit par entrer.',[
   ['Reprendre','Rejouer la nuit si le point de reprise du soir existe.','defense'],
 ],['src/core/finale.ts','src/scenes/finale.ts','src/scenes/end.ts'],['finale.desk']);
-arc('rampage-death','fin','death','Fin du concert','Nuits 5 à 7 · À la chute du refuge','Maison perdue de N5 à N7. Hugo sort de la remise sur sa tondeuse et finit encerclé.',[
-  ['Jouer le morceau','Le matériel préparé à la remise ouvre le dernier trajet.','song'],
-  ['Reprendre','Rejouer la nuit si le point du soir existe, ou relancer le morceau depuis la fin.'],
-],['src/core/finale.ts','src/scenes/finale.ts','src/scenes/end.ts'],['finale.rampage']);
+arc('rampage-death','fin','review','Fin du concert · archive','Ancienne fin retirée','Les anciennes sauvegardes peuvent conserver finale.rampage. Cette fin ne compte plus dans l’album.',[
+  ['Version actuelle','Le morceau arrive après la septième nuit tenue.','song','desk-death'],
+],['src/core/endings.ts']);
+arc('garage-horn','j4','death','Service au volant','Jour 4 · Garage','Après le conseil du Campeur, klaxonner deux fois quand le garagiste est parti attire les rôdeurs.',[
+  ['Reprendre','Revenir avant le départ du garagiste.','mechanic'],
+],['src/core/roadside.ts'],['town.horn']);
+arc('stove-empty','j5','death','Cuisson à point','Sur le perron','Le métal rougit quand la bouteille est vide. Insister tue Hugo.',[
+  ['Reprendre','Rentrer avec la clé dès que la bouteille est vide.','stove'],
+],['src/scenes/epic-night.ts'],['town.charred']);
 arc('dawn-death','fin','death','La septième aube','Septième aube · Après la nuit 7 tenue','La septième nuit est tenue. Le village entier attend un rappel dans le jardin. Hugo sort jouer et se fait submerger.',[
   ['Le rappel','Même tondeuse au matin, après la fausse accalmie.','song'],
   ['Qui est dans le jardin','La Maire : pupitre renversé et mégaphone dans l’herbe si elle a été arrêtée la nuit 7 ; debout à son pupitre, mégaphone levé, sinon. Le boulanger libéré se tient à l’écart, près de la palissade. La famille de la pleine lune est au dernier rang, et le petit se retourne. Depuis la remise, la fenêtre du voisin d’en face est éclairée : il lève sa lampe.','mayor','baker','moon','garden'],
   ['Reprendre','Rejouer le morceau depuis la fin. La dernière nuit reste tenue.'],
 ],['src/core/finale.ts','src/scenes/finale.ts','src/scenes/end.ts'],['finale.dawn']);
-arc('song','fin','side','Le dernier accord','De nuit après la chute du refuge · À la septième aube si le refuge tient','Le concert de la tondeuse propose des modes facile et furieux. Le score, la série et les notes parfaites restent sur le rapport final.',[
+arc('song','fin','side','Le dernier accord','À la septième aube si le refuge tient','Le concert de la tondeuse propose des modes facile et furieux. Le score, la série et les notes parfaites restent sur le rapport final.',[
   ['Quitter quand l’option apparaît','Le départ anticipé mène à l’encerclement.'],
   ['Jouer jusqu’au bout','Le dernier accord ajoute une fin de collection à la fin principale du concert. La horde entoure aussi la tondeuse.'],
   ['Rappels visibles','Lettre lue, manche vide et Campeur dans la remise modulent la scène. Le bilan de la CB peut rester jusqu’à l’écran de fin.','mail','arm','camper-owes','radio'],
@@ -2023,12 +2039,17 @@ const endingCatalogue = {
   'radio.silence':'Silence',
   'radio.off':'Poste éteint',
   'finale.desk':'La maison est tombée',
-  'finale.rampage':'Fin du concert',
   'finale.dawn':'La septième aube',
   'finale.chord':'Le dernier accord',
   'town.lift':'Fin de course',
+  'town.horn':'Service au volant',
+  'town.charred':'Cuisson à point',
   'moon.outside':'À deux pas du perron',
   'moon.parents':'Ils ont retrouvé ta porte',
+  'escape.detour':'La déviation',
+  'escape.cold':'Il avait juste un rhume',
+  'escape.bus':'Le dernier bus',
+  'escape.survivors':'Les survivants',
 };
 const deathsOfOthers = ['baker-death','cub-death','camper-turn','boss-fates'];
 const labels = { arc:'Histoire', side:'Fil secondaire', death:'Mort d’Hugo', review:'Cohérence' };

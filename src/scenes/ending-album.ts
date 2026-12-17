@@ -4,9 +4,11 @@ import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { endingsTally, seenEndings } from '../engine/progress';
 import './ending-album.css';
+import { endingNames } from './escape-story';
 
 function captions(): Record<EndingId, string> {
   const { end, orchard, shed, radio } = S();
+  const escape = endingNames();
   return {
     'orchard.spared': L('Le lapin dans la brume', 'The rabbit in the mist'),
     'orchard.maimed': orchard.ending.maimed.title,
@@ -33,6 +35,10 @@ function captions(): Record<EndingId, string> {
     'town.lift': end.fate.lift.title,
     'town.horn': end.fate.horn.title,
     'town.charred': end.fate.charred.title,
+    'escape.detour': escape.detour,
+    'escape.cold': escape.cold,
+    'escape.bus': escape.bus,
+    'escape.survivors': escape.survivors,
   };
 }
 

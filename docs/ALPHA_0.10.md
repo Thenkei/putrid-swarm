@@ -1,4 +1,21 @@
-# Alpha 0.10 · Carnet de conception
+# Alpha 0.10 · Quitter la vallée
+
+## Parcours jouable
+
+Samedi, après la CB, le bouton **Convoi** apparaît dans la cour jusqu’à 10 h incluses. Réécouter les deux voix ne coûte rien. Rester permet de préparer la nuit 7 et de jouer le concert du dimanche. Le départ ouvre un trajet à embranchements dans la campagne en cours.
+
+Le joueur peut emmener Léonie ou Marcel en laissant le bidon ou la pince. Seul, Hugo garde les deux. La rouille du panneau révèle l’ancien sens de la flèche. Le détour coûte 28 minutes. À la station, deux coups de pompe puis une purge donnent les 5 bar nécessaires. Le ticket indique le canal du bac, qui varie selon la partie. Léonie le connaît aussi. Le registre du barrage révèle la morsure de Marcel.
+
+| Fin | Déclenchement |
+| --- | --- |
+| La déviation | Traverser sur la pierre, revenir par la déviation ou suivre le message de bienvenue. |
+| Le dernier bus | Attendre le bus à l’un des deux ponts. |
+| Il avait juste un rhume | Passer sur l’autre rive avec Marcel et couper la CB. |
+| Les survivants | Passer seul ou avec Léonie et couper la CB. |
+
+Sous le pont de fer, le bac accepte le break jusqu’à 11 h incluses. Ensuite, il faut la pince pour ouvrir le gué. Les deux passages exigent de l’essence. Les décisions sont enregistrées une à une. Revenir au départ conserve les fins découvertes dans l’album.
+
+## Carnet de conception initial
 
 **Idées pour plus tard.** La variante B est notre préférée. La 0.9 laisse entendre deux témoignages contradictoires sur la CB. La campagne se termine toujours au village. Aucun départ, embranchement, passager ou mode de difficulté supplémentaire n’est livré avec la 0.9.
 

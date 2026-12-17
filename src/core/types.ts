@@ -109,7 +109,7 @@ export interface YardState {
  * and the seventh dawn does not send them home, so the run ends on the mower all the same. There is no
  * phase for a run that was won: every run ends with the village in the garden.
  */
-export type Phase = 'day' | 'night' | 'morning' | 'lost' | 'held';
+export type Phase = 'day' | 'night' | 'morning' | 'lost' | 'held' | 'escape';
 
 export type NightHighlight =
   | { readonly kind: 'breach'; readonly sector: SectorId }
@@ -345,6 +345,7 @@ export const INTEL_IDS = ['stash', 'tonight', 'chief'] as const;
 export type Intel = (typeof INTEL_IDS)[number];
 
 export interface GameState {
+  readonly escape?: readonly import('./escape').Move[];
   /** Discovery order in this run. Day zero is an undated page from an older save. */
   readonly journal?: readonly JournalLine[];
   readonly version: 1;

@@ -1,0 +1,120 @@
+#ui > .escape {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+}
+.escape { background: linear-gradient(90deg, transparent 40%, #150f08ba 100%); }
+.escape:is([data-stop=fork], [data-stop=station], [data-stop=bridge], [data-stop=crossing], [data-stop=bus]) {
+  background-image: url('./escape.webp');
+  background-size: 201% 201%;
+}
+.escape[data-stop=station] { background-position: right top; }
+.escape:is([data-stop=bridge],[data-stop=crossing]) { background-position: left bottom; }
+.escape[data-stop=bus] { background-position: right bottom; }
+@media (min-aspect-ratio: 1/1) {
+  .escape:is([data-stop=bridge],[data-stop=crossing]) {
+    background-image: linear-gradient(90deg,transparent 56%, #1d140d 69%), url('./escape.webp');
+    background-size: 100% 100%, 180% 201%;
+    background-position: left bottom, 25% bottom;
+  }
+  .escape[data-stop=bridge] .escape-page { width:465px; padding: 10px 20px; }
+  .escape[data-stop=bridge] .escape-page p { margin: 8px 0; font-size: 18px; }
+  .escape[data-stop=bridge] .escape-actions button { min-height:42px; }
+  .escape[data-stop=bridge] .escape-page h1 { font-size:28px; margin: 6px 0; }
+}
+.escape-page {
+  position: absolute;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 445px;
+  max-height: 94%;
+  overflow: auto;
+  scrollbar-width: thin;
+  color: #fff0d3;
+  background: linear-gradient(137deg,#382a1bf7,#18130ff7);
+  border: 1px solid #ac8255;
+  border-top: 5px solid #d59848;
+  box-shadow: 0 15px 44px #100905a6;
+  padding: 18px 24px 23px;
+  font: 20px/1.35 var(--slab-font);
+}
+.escape-page header, .escape-time, .escape-cargo {
+  font: bold 16px/1.2 var(--hud-font);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: #edbe7c;
+}
+.escape-page header { display:flex; align-items:center; justify-content:space-between; }
+.escape-page h1 { font: bold 32px/1.08 var(--slab-font); margin: 12px 0; outline: none; }
+.escape-page p { margin: 14px 0; }
+.escape-cargo { color: #d3cbac; letter-spacing: .8px; }
+.escape-page button, .escape-clue {
+  background: #261b12;
+  border: 1px solid #856745;
+  padding: 10px 13px;
+  font: bold 19px/1.12 var(--hud-font);
+  text-align: left;
+}
+.escape-page header button, .escape-page .escape-back {
+  font-size: 17px;
+  padding: 7px;
+  background: transparent;
+  border-color: transparent;
+  text-decoration: underline;
+}
+.escape-page .escape-back { margin-top: 10px; }
+.escape-actions { display: grid; gap: 7px; margin-top: 12px; }
+.escape-actions button, .escape-clue {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap: 10px;
+  min-height: 48px;
+}
+.escape-actions button { background: linear-gradient(#49331e,#302011); }
+.escape-page .escape-voice { display: block; width:100%; margin-bottom: 8px; font: italic 18px/1.25 Georgia,serif; }
+.escape button small { white-space: nowrap; color: #ffcd86; }
+.escape-clue {
+  position: absolute;
+  transform: translate(-50%,-50%);
+  box-shadow: 0 5px 25px #0e0908ad;
+  border: 2px solid #ffd390;
+}
+.escape-clue::before { content: '⊕'; color: #ffce7f; font-size: 25px; }
+.escape button:is(:hover, :focus-visible) { background: #68401b; color:white; border-color:#ffce7f; }
+.escape-page aside {
+  white-space: pre-line;
+  background: #f2dfb6;
+  color:#422512;
+  padding:10px 12px;
+  margin: 12px 0;
+  font: bold 16px/1.35 monospace;
+  transform: rotate(-1deg);
+}
+.escape-cb { display:grid; grid-template-columns: 48px 1fr 48px; align-items:center; text-align:center; gap: 6px; }
+.escape-cb b { font: bold 24px monospace; color:#ffb752; background:#140e0b; padding: 7px; }
+.escape-cb button { text-align:center; font-size:22px; }
+.escape-cb div { grid-column:1/-1; font:italic 18px/1.25 Georgia,serif; }
+.escape-pump { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.escape-pump meter, .escape-pump output { grid-column:1/-1; width:100%; font: bold 16px var(--hud-font); }
+.escape-pump button { justify-content:center; min-height:42px; }
+.escape .escape-actions button:disabled { opacity:.55; cursor:default; background:#231912; }
+.day-actions .escape-start { border-color:#edb259; color:#ffce7f; }
+@media (max-aspect-ratio: 1/1) {
+  #stage:has(.escape) { top: 0; margin-top: calc(360px * var(--stage-scale)); overflow:visible; }
+  .escape-page {
+    top:100%; left:0; right:auto;
+    transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale)));
+    width:100vw;
+    height: calc(100dvh - 720px * var(--stage-scale));
+    max-height:none;
+    padding:12px 18px 26px;
+    font-size:17px;
+  }
+  .escape-page h1 { font-size:25px; }
+  .escape-page button { font-size:17px; }
+  .escape-page aside { font-size:14px; }
+  .escape-clue { left:50% !important; top:80% !important; transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); white-space:nowrap; font-size:16px; }
+}

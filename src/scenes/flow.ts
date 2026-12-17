@@ -26,6 +26,9 @@ import { RadioScene } from './radio';
 import { ShedScene } from './shed';
 import { TitleScene } from './title';
 import { TravelScene, type TravelOptions } from './travel';
+import { EscapeScene } from './escape';
+
+export const goEscape = (app: App): void => app.go(() => new EscapeScene(app));
 
 export const goTitle = (app: App): void => app.go(() => new TitleScene(app));
 export const goDay = (app: App, options: DayOptions = {}): void => app.go(() => new DayScene(app, options));
@@ -98,6 +101,9 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
 export function resumeGame(app: App, state: GameState): void {
   app.state = state;
   switch (state.phase) {
+    case 'escape':
+      goEscape(app);
+      break;
     case 'day':
       if (state.where === 'home') goDay(app);
       // Resume unfinished road encounters and show the load before delivering the moped.
