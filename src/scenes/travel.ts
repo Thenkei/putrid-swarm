@@ -6,7 +6,7 @@ import { RoadDrive } from './road-drive';
 import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
-import { departurePlan, drivewayImpacts, type DrivewayImpact } from '../core/driveway';
+import { wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
 import type { DepartureRoute } from '../core/car-path';
 import { DAY_HOURS } from '../core/data/locations';
 import type { Cost, GameState } from '../core/types';
@@ -14,7 +14,8 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt } from '../engine/i18n';
+import { S, line } from '../engine/i18n';
+import { impactCount } from './driveway';
 import { hush, say } from '../engine/voice';
 import { BOARDING_VIEW, carDepartureShot, carManeuver, departingCar, departureView } from '../render/car-departure';
 import { approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
@@ -109,8 +110,7 @@ export class TravelScene implements Scene {
   private engineStarted = false;
   private plate: string;
   private readonly impacts: Map<number, DrivewayImpact>;
-  private readonly plan: ReturnType<typeof departurePlan> | null;
-  private readonly outings: number;
+  private readonly plan: WagonPlan | null;
   private readonly firstBreak: DrivewayImpact | undefined;
   private reactionEnds = 0;
   private crushPending = false;
@@ -121,10 +121,8 @@ export class TravelScene implements Scene {
   ) {
     this.plate = options.plate;
     const departure = options.departure;
-    const run = departure ?? app.state;
-    this.outings = run ? Object.values(run.locations).reduce((n, loc) => n + loc.visits, 0) : 0;
-    this.plan = departure ? departurePlan(departure.yard, this.outings) : null;
-    const hits = departure && this.plan ? drivewayImpacts(departure.yard, this.plan.route) : [];
+    this.plan = departure ? wagonPlan(departure) : null;
+    const hits = this.plan?.impacts ?? [];
     this.impacts = new Map(hits.map(hit => [hit.before.id, hit]));
     this.firstBreak = hits.find(hit => hit.after.broken);
   }
@@ -136,7 +134,7 @@ export class TravelScene implements Scene {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
       if (this.firstBreak) void audio.prepareSample('vo_car_crush');
       // Every confirmed outing already increments a persisted visit count.
-      const outings = this.outings;
+      const outings = this.plan?.outings ?? 0;
       const variants = [...OUTBOUND_PLATES, this.options.plate];
       const plate = variants[outings % variants.length];
       if (plate && sprite(plate)) this.plate = plate;
@@ -173,11 +171,10 @@ export class TravelScene implements Scene {
       bike.src = bikeArt;
       bike.alt = '';
     }
-    const broken = [...this.impacts.values()].filter(hit => hit.after.broken).length;
     const summary = el('div', { class: 'center-col hit' }, [
       el('h1', { text: title }),
       sub ? el('p', { text: sub }) : null,
-      this.impacts.size ? el('p', { text: fmt(s.day.drivewayReport, { broken, horns: this.impacts.size - broken }) }) : null,
+      this.impacts.size ? el('p', { class: 'driveway-report', text: line('Allée', 'Driveway') + ' · ' + impactCount([...this.impacts.values()]) }) : null,
       arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
       mopedDisplaced ? el('p', { class: 'moped-delivery' }, [
         bike,
@@ -193,9 +190,13 @@ export class TravelScene implements Scene {
     this.app.ui.append(this.summary);
     const state = this.app.state ?? departure;
     if (state) {
-      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, () => this.finish());
+      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds, () => this.finish());
     }
     this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
+  }
+
+  private get arrivalSeconds(): number {
+    return this.options.mopedDisplaced ? 2.4 : this.options.approach ? 0 : 1.25;
   }
 
   private startEngine(): void {
@@ -304,8 +305,7 @@ export class TravelScene implements Scene {
       if (this.drive.driving) return;
       if (wasDriving) this.recapAt = this.time;
     }
-    const receipt = this.options.mopedDisplaced ? 2.4 : this.options.approach ? 0 : 1.25;
-    const duration = (this.recapAt ?? roadStart) + receipt;
+    const duration = (this.recapAt ?? roadStart) + this.arrivalSeconds;
     if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
   }
 
@@ -395,7 +395,7 @@ export class TravelScene implements Scene {
     }
     const state = this.app.state;
     const departing = state && leavingValley(state);
-    if (this.drive?.render(ctx)) {
+    if (this.drive?.render(ctx, this.recapAt === null ? 0 : this.time - this.recapAt)) {
       if (departing) houseInMirror(ctx, calmMotion() ? 1 : this.time - this.roadStart);
       if (state) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
       if (shot) paintFade(ctx, 1 - smoothstep(0, CANOPY_CUT_SECONDS, this.time - this.roadStart));

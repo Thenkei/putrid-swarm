@@ -19,6 +19,7 @@ export class RoadDrive {
     private readonly outbound: boolean,
     approach: Approach | undefined,
     private readonly summary: HTMLElement,
+    private readonly arrivalSeconds: number,
     skip: () => void,
   ) {
     this.plan = journey(state, outbound, approach);
@@ -35,26 +36,33 @@ export class RoadDrive {
     if (this.stopped) return;
     this.stopped = true;
     this.radio.stop();
-    this.summary.classList.remove('on-road');
+    // A skip during boarding or on the road must not flash the arrival receipt.
+    if (this.elapsed < this.plan.seconds) this.summary.hidden = true;
+    else this.summary.classList.remove('on-road');
   }
 
   update(dt: number) {
     if (this.stopped) return;
     if (!this.radio.extended) this.elapsed += dt;
     const left = this.plan.seconds - this.elapsed;
-    if (left <= 0) return this.stop();
-    if (this.radio.extended) this.extraDistance += dt*roadMotion(left,!!this.plan.approach).speed;
+    if (left <= 0) {
+      this.elapsed = this.plan.seconds;
+      return this.stop();
+    }
+    if (this.radio.extended) this.extraDistance += dt * roadMotion(left + this.arrivalSeconds, true).speed;
     this.radio.update(dt, left);
   }
 
-  render(ctx: CanvasRenderingContext2D) {
-    if (this.stopped) return false;
+  render(ctx: CanvasRenderingContext2D, arrivalAge: number) {
     const {seconds, approach} = this.plan;
     const still = calmMotion();
-    const motion = roadMotion(seconds-this.elapsed,!!approach);
-    const distance = roadMotion(seconds,!!approach).remaining - motion.remaining + this.extraDistance;
+    // Keep rolling under the arrival text. The car, tyres and verge all stop at
+    // the same point, even when the radio has extended the trip.
+    const duration = seconds + this.arrivalSeconds;
+    const motion = roadMotion(duration - this.elapsed - arrivalAge, true);
+    const distance = roadMotion(duration, true).remaining - motion.remaining + this.extraDistance;
     return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,
       still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || this.state.escape ? -1 : 1,
-      approach, still ? 0 : this.elapsed, 1-this.state.hoursLeft/DAY_HOURS);
+      approach, still ? 0 : this.elapsed + arrivalAge, 1-this.state.hoursLeft/DAY_HOURS);
   }
 }

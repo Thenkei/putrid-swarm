@@ -5,7 +5,7 @@ import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-y
 // One renderer serves the daytime yard and all four night cameras, so the views cannot disagree.
 
 import { BARRICADE, DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
-import { PARKED } from '../core/car-path';
+import { departureTiming, PARKED } from '../core/car-path';
 import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
 import type { DeviceRuntimeState, Enemy, LogTarget, NightSim } from '../core/night';
 import type { Cell, Decal, DeviceInstance, DeviceTypeId, Facing, GroundContact, SectorId } from '../core/types';
@@ -189,6 +189,7 @@ export interface WorldFrame {
   readonly departingCar?: DepartingCar;
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
+  readonly drivewayPreview?: DepartureRoute;
   /** Seconds since the car shut off after returning from an outing. */
   readonly exhaustAge?: number;
   readonly sceneryAction?: SceneryAction | null;
@@ -558,7 +559,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   if (frame.daylightProgress !== undefined) drawRoofShadow(ctx, view, frame.daylightProgress);
   doorstepLight(ctx, view, frame.night ? darkness : frame.daylightProgress ?? 0, frame.barricades.verger.hp > 0);
   drawMowerTrails(ctx, view, frame.decals);
-  if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
+  if (frame.drivewayPreview) {
+    tyreTracks(ctx, view, frame.drivewayPreview, departureTiming(frame.drivewayPreview).duration, true);
+  } else if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
     tyreTracks(ctx, view, frame.departureRoute, frame.secondsSinceCarRoll);
   }
   /** Shadows go down before anything stands on them; they are collected as the scene is. */

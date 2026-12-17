@@ -7,6 +7,27 @@
 .travel-summary.on-road .center-col p {
   display: none;
 }
+.travel-summary.on-road .center-col .driveway-report {
+  display: block;
+  background: #21150de6;
+  color: #ffce81;
+  border-left: 3px solid #e5a450;
+  padding: 6px 12px;
+  font-size: 19px;
+}
+.travel-summary:not(.on-road) .center-col {
+  gap: 6px;
+  padding-bottom: 26px;
+  background: linear-gradient(180deg, transparent 56%, #100906dd 91%);
+}
+.travel-summary:not(.on-road) .center-col h1 { font-size: 40px; }
+.travel-summary .moped-delivery img { width: 60px; height: 40px; }
+.travel-summary .center-col:has(.moped-delivery) { gap: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .travel-summary:not(.on-road) .center-col { animation: road-arrival .18s ease-out; }
+  @keyframes road-arrival { from { opacity: 0; } }
+}
+.travel-summary:not(.on-road) .center-col p { font-size: 20px; }
 .travel-summary.on-road .center-col h1 {
   font-size: 24px;
   max-width: 440px;
@@ -137,17 +158,26 @@
     padding: calc(720px + 12px / var(--stage-scale, 1)) 28px 0;
     background: none;
   }
+  /* Use the letterbox above the skip button and keep the whole road tappable. */
   .travel-summary.on-road .center-col.hit {
-    padding: 18px 24px;
+    top: auto;
+    bottom: 0;
+    padding: 0 28px calc(720px + 66px / var(--stage-scale, 1));
   }
   .travel-summary.on-road .center-col.hit h1 {
+    max-width: 100%;
     font-size: clamp(34px, calc(14px / var(--stage-scale, 1)), 55px);
   }
-  .travel-summary .center-col.hit h1 {
+  #stage:has(.travel-summary) #subtitle {
+    max-width: 94%;
+    width: max-content;
+    font-size: calc(13px / var(--stage-scale, 1));
+  }
+  .travel-summary:not(.on-road) .center-col.hit h1 {
     font-size: calc(17px / var(--stage-scale, 1));
     max-width: 100%;
   }
-  .travel-summary .center-col.hit p {
+  .travel-summary .center-col.hit :is(p, .driveway-report) {
     max-width: 100%;
     font-size: calc(14px / var(--stage-scale, 1));
   }

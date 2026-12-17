@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departurePlan, drivewayImpacts, driveThroughYard, onDriveway } from '../src/core/driveway';
+import { departurePlan, drivewayImpacts, driveThroughYard, onDriveway, wagonPlan, crossedByWagon } from '../src/core/driveway';
 import { carManeuver, departureTiming, type DepartureRoute } from '../src/core/car-path';
 import { chooseCrossing } from '../src/core/crossing';
 import { DAY_HOURS } from '../src/core/data/locations';
@@ -33,6 +33,33 @@ describe('the wagon crossing the prepared yard', () => {
     expect(drivewayImpacts(yard)).toEqual([]);
     expect(unwrap(travelTo({ ...open, yard }, 'garage')).state.yard).toEqual(yard);
     expect(departurePlan(place(stocked, type, 15, 11).yard)).toEqual({ route: 'carefulReverse', warning });
+  });
+
+  it('predicts a log crushed behind the wagon when a safe front tile closes the exit', () => {
+    const rear = place(open, 'log', 15, 11);
+    const before = wagonPlan(rear);
+    expect(before).toMatchObject({ route: 'forward', impacts: [] });
+    expect(onDriveway(17, 15)).toBe(false);
+    expect(crossedByWagon(before.route, 17, 15)).toBe(true);
+    const front = place(rear, 'spikes', 17, 15);
+    const after = wagonPlan(front);
+    expect(after.route).toBe('carefulReverse');
+    expect(after.impacts.map(hit => hit.after)).toMatchObject([{ type: 'log', broken: true }]);
+    expect(unwrap(travelTo(front, 'garage')).state.yard.devices.at(-2)).toEqual(after.impacts[0]?.after);
+    expect(front.yard.devices.at(-2)?.broken).toBe(false);
+  });
+
+  it('matches clear repeat trips and the persisted outcome for all three manoeuvres', () => {
+    for (const visits of [0, 1, 2]) {
+      for (const yard of [open.yard, home.yard, place(open, 'fence', 15, 11).yard]) {
+        const state = { ...open, yard, locations: { ...open.locations, garage: { ...open.locations.garage, visits } } };
+        const { route, impacts, outings } = wagonPlan(state);
+        expect(outings).toBe(visits);
+        expect(route).toBe(departurePlan(yard, visits).route);
+        const predicted = yard.devices.map(device => impacts.find(hit => hit.before.id === device.id)?.after ?? device);
+        expect(unwrap(travelTo(state, 'garage')).state.yard.devices).toEqual(predicted);
+      }
+    }
   });
 
   it('alternates in a clear yard and ignores wrecked gear and equipment on the shoulder', () => {
@@ -103,7 +130,9 @@ describe('the wagon crossing the prepared yard', () => {
 
   it('never pushes onto scenery, another device or back into the lane', () => {
     let yard = place(stocked, 'horn', 18, 12);
+    expect(wagonPlan(yard).impacts[0]?.after).toMatchObject({ x: 18, y: 13, broken: false });
     for (const x of [17, 18, 19]) yard = place(yard, 'spikes', x, 13);
+    expect(wagonPlan(yard).impacts[0]?.after).toMatchObject({ x: 18, y: 12, broken: true });
     const blockedHorn = yard.yard.devices.find(d => d.type === 'horn')!;
     const hits = drivewayImpacts(yard.yard);
     expect(hits.map(hit => hit.after)).toEqual([{ ...blockedHorn, broken: true, hp: 0 }]);

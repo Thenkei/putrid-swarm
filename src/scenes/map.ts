@@ -2,6 +2,8 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 // The village map: pick a destination for the break, or stay home.
 
 import type { Approach } from '../core/journey';
+import { driveThroughYard, wagonPlan } from '../core/driveway';
+import { impactCount } from './driveway';
 import { roadStop } from '../core/roadside';
 import { RoadsideScene } from './roadside';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
@@ -26,7 +28,6 @@ import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
-import { driveThroughYard } from '../core/driveway';
 import { goCrossing, goDay, goLocation, goTravel } from './flow';
 import { drawVillageRoad } from '../render/village-roads';
 
@@ -161,7 +162,13 @@ export class MapScene implements Scene {
   private card(): HTMLElement {
     const s = S();
     const state = this.state;
-    const back = el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
+    const { impacts } = wagonPlan(state);
+    const back = impacts.length ? el('button', {
+      class: 'btn check-driveway', onClick: () => goDay(this.app, { inspectDriveway: true }),
+    }, [
+      L('‹ Revoir l’allée', '‹ Check driveway'),
+      el('small', { text: impactCount(impacts) }),
+    ]) : el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
     const notes = reachableNotes(state);
     if (!this.selected) return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, [

@@ -153,7 +153,7 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
     c.beginPath(); c.ellipse(cx+110+170*life,cy-38-137*life+(i%3)*15,21+43*life,12+32*life,-.25,0,Math.PI*2); c.fill();
   }
   drawDepartingCar(c,{kind:'driving',position:{x:0,y:0},turn,yaw:0,steer:0,distance:metres,
-    brake:approach && speed<8?1:0, pitch:0,shake:.38*Math.sin(metres*2.7),headlights:smoothstep(.55,.9,dusk)},
+    brake:1-smoothstep(7.5,9.5,speed), pitch:0,shake:.38*Math.sin(metres*2.7)*smoothstep(0,4,speed),headlights:smoothstep(.55,.9,dusk)},
     {x:cx,y:cy},226);
   row(1);
   const shade=c.createRadialGradient(cx,cy,147,cx,cy,760);

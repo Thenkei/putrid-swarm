@@ -1411,6 +1411,17 @@ button:disabled {
   line-height: 1;
 }
 
+.take-car { position: relative; }
+.driveway-count {
+  position: absolute;
+  right: 7px;
+  min-width: 24px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #612818;
+  color: #ffedc5;
+  font: bold 16px/18px var(--slab-font);
+}
 .day-actions > .btn-primary {
   min-height: 47px;
   font-size: 23px;
@@ -2043,6 +2054,12 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+.map-actions .check-driveway {
+  flex-direction: column;
+  gap: 4px;
+  border-color: #e29b5c;
+}
+.check-driveway small { font-size: .85em; line-height: 1.1; color: #ffca75; }
 .map-actions .btn {
   flex: 1 1 100%;
   padding-inline: 10px;
@@ -2063,7 +2080,8 @@ button:disabled {
 
 @media (pointer: coarse) and (orientation: portrait) {
   #stage:has(.travel-map) {
-    --map-offset: 34px;
+    /* Keep room for four rows of pins above and the visit budget below. */
+    --map-offset: clamp(34px, calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 210px), 88px);
     top: calc(50% - var(--map-offset));
     overflow: visible;
   }
@@ -2108,6 +2126,8 @@ button:disabled {
     gap: 6px;
   }
   .map-card .map-details { overflow: auto; overscroll-behavior: contain; }
+  .map-details .map-loot { order: 1; display: flex; flex-wrap: wrap; align-items: center; }
+  .map-card .map-notes-back { font-size: 17px; }
   .map-card h3 { font-size: 19px; }
   .map-card p { font-size: 16px; }
   .map-plan { padding-block: 4px; }
