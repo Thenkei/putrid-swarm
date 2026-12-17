@@ -93,6 +93,20 @@ export function nextStep(field: Field, x: number, y: number, blocked?: ReadonlyS
   return best;
 }
 
+/** Walkers leave their usual entrance only for a clearly shorter path to another door. */
+export function walkingDoor(fields: Readonly<Record<SectorId, Field>>, home: SectorId, cell: number): SectorId {
+  let best = home;
+  let distance = fields[best][cell]!;
+  for (const sector of SECTOR_IDS) {
+    const d = fields[sector][cell]!;
+    if (d * 1.35 < distance) {
+      best = sector;
+      distance = d;
+    }
+  }
+  return best;
+}
+
 /** Full walking route from a cell to the field's target (used for the preparation preview). */
 export function traceRoute(field: Field, from: Cell, blocked?: ReadonlySet<number>): Cell[] {
   const route: Cell[] = [from];

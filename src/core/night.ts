@@ -14,7 +14,7 @@ import { RATTLE, fallsAtDusk, wireCrossing, type RattleWire } from './rattle';
 import type { Ally } from './radio';
 import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
-import { computeField, nextStep, type Field } from './pathing';
+import { computeField, nextStep, walkingDoor, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
@@ -1291,18 +1291,7 @@ export class NightSim {
     }
     const fields = enemy.def.breaksFences || enemy.def.jumps ? this.breachFields : this.walkFields;
     const cell = idx(Math.floor(enemy.x), Math.floor(enemy.y));
-    const homeDistance = fields[home][cell] as number;
-    let best = home;
-    let bestDistance = homeDistance;
-    for (const sector of SECTOR_IDS) {
-      const d = fields[sector][cell] as number;
-      // Leave the home door only for a clearly shorter walk (e.g. the home door is fenced off).
-      if (d * 1.35 < bestDistance) {
-        best = sector;
-        bestDistance = d;
-      }
-    }
-    return best;
+    return walkingDoor(fields, home, cell);
   }
 
   private rebuildFields(): void {
