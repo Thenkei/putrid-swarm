@@ -118,6 +118,17 @@ try {
         aligned(point, await ground(750+dx,370));
         await press('.yard-recenter');
       }
+      const note = page.locator('.info-card');
+      const box = await note.boundingBox();
+      if (width > height) {
+        const original = await hand();
+        await page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
+        assert.deepEqual(await hand(), original, 'A tap on the visible card cannot build through it');
+        assert.ok(Math.abs((await note.boundingBox()).y - box.y) > 150, 'The note reveals the ground');
+      } else {
+        const toolbar = await page.locator('.view-tools').boundingBox();
+        assert.ok(box.y >= toolbar.y + toolbar.height && box.y + box.height <= height, 'The card sits below the yard');
+      }
       // A single tap still builds just one post. Pinching on that same post must neither
       // repair it nor dismantle it, even when the corresponding action is available.
       await page.evaluate(() => Object.assign(window.__app.scene, {cx:7.5, cy:16.5, zoom:1.18}));
@@ -125,6 +136,8 @@ try {
       await touch('touchStart', plot);
       await touch('touchEnd');
       assert.deepEqual((await hand())[6].devices.map(d => [d.type,d.x,d.y,d.facing]), [['fence',7,16,3]]);
+      assert.equal(await note.locator('.plan-done .res').textContent(), '1');
+      await shot('placed');
       for (const dismantle of [false,true]) {
         await page.evaluate(async () => {
           const { DayScene } = await import('/src/scenes/day.ts');

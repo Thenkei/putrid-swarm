@@ -1316,14 +1316,45 @@ button:disabled {
 
 .info-card {
   position: absolute;
-  left: 294px;
-  bottom: 12px;
+  left: 4px;
+  bottom: 4px;
   width: 400px;
   padding: 10px 14px 8px;
   font-size: 19px;
   line-height: 1.25;
 }
 
+/* The note follows the work but never takes the mouse away from the yard. */
+#ui .info-card { pointer-events: none; }
+.info-card.info-above { top: 4px; bottom: auto; }
+.info-card.yard-plan, .info-card.yard-inspection {
+  width: max-content;
+  max-width: 668px;
+  padding: 8px 13px;
+  font-size: 18px;
+  line-height: 1.18;
+}
+.info-card.yard-plan {
+  min-width: 382px;
+  display: grid;
+  gap: 5px;
+  border-left: 3px solid #d59d52;
+}
+.plan-price {
+  display: flex;
+  gap: 5px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.plan-price time { color: #ebd6b3; }
+.plan-end { color: #ffcd7b; margin-left: auto; }
+.info-card .plan-price .cost { margin: 0; }
+.info-card .yard-route-legend { margin-top: 0; }
+.plan-covered, .info-card .plan-done b { color: #c8f08a; }
+.info-card:has(.plan-done) { border-left-color: #b6d681; }
+.plan-warning { color: #ffca75; }
+.info-card.yard-inspection { max-width: 520px; }
 .info-card b {
   display: block;
   font-size: 23px;
@@ -1531,9 +1562,21 @@ button:disabled {
   background: var(--red);
 }
 
+.door-chips .cover[data-next] {
+  color: #f5e4c4;
+  background: #17120e;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px #685a43;
+}
+.door-chips .cover[data-next]::after {
+  content: " → " attr(data-next);
+  color: #c8f08a;
+}
+.door-chips .cover[data-trend=loss]::after { color: #ff9986; }
 .door-chips .row {
   display: grid;
-  grid-template-columns: 98px 1fr 34px;
+  grid-template-columns: 118px 1fr 34px;
   align-items: center;
   gap: 8px;
   text-transform: uppercase;

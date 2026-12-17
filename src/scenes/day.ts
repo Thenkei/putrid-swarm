@@ -49,8 +49,8 @@ import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
-import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, SPAWN_CELLS, idx, isBuildable, sectorOf } from '../core/map';
-import { computeField, traceRoute } from '../core/pathing';
+import { GRID_H, GRID_W, HOUSE_CENTER, idx, isBuildable, sectorOf } from '../core/map';
+import { coversRoute, yardForecast, type YardForecast } from '../core/yard-forecast';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
 import { DEVICE_TYPE_IDS, RESOURCE_IDS, SECTOR_IDS, ok } from '../core/types';
@@ -59,11 +59,9 @@ import {
   barricadeMaxHp,
   brokenDevices,
   build,
-  canAfford,
   daylightRefund,
   deviceAt,
   dismantle,
-  fenceCells,
   isFresh,
   lastFresh,
   missingFor,
@@ -185,25 +183,6 @@ const MAX_ZOOM = 1.5;
 const PAN_INSET = 2;
 const panLimit = (value: number, size: number): number => Math.min(size - PAN_INSET, Math.max(PAN_INSET, value));
 
-/** How close a predicted route must pass for a device there to do anything. A barrier only holds what walks into it. */
-const coverReach = (type: DeviceTypeId): number => (type === 'barrier' ? 0.5 : DEVICES[type].reach);
-
-/** Where the infected are predicted to walk: sample routes to draw, and every cell stepped on per door. */
-interface RouteOverlay {
-  readonly routes: Cell[][];
-  readonly change?: YardRouteChange;
-  /** How many of the predicted routes step on each cell: the worn ground the overlay paints. */
-  readonly traffic: Map<number, number>;
-  /** Top-left cell of each 2×2 block crossed diagonally by a route. */
-  readonly diagonals: Set<number>;
-}
-
-interface Forecast extends RouteOverlay {
-  readonly byDoor: Readonly<Record<SectorId, RouteOverlay>>;
-}
-
-const emptyOverlay = (): RouteOverlay => ({ routes: [], traffic: new Map(), diagonals: new Set() });
-
 export function yardErrorText(error: YardError): string {
   const s = S();
   switch (error.code) {
@@ -255,7 +234,7 @@ export class DayScene implements Scene {
   private panelDoor: SectorId | null = null;
   private previewHp: number | undefined;
   private reinforcementPreview: SectorId | null = null;
-  private repairPreview: { readonly devices: ReadonlyMap<number, DeviceInstance>; readonly bill: Cost; readonly elapsed: number; readonly left: number } | null = null;
+  private repairPreview: { readonly after: GameState; readonly devices: ReadonlyMap<number, DeviceInstance>; readonly bill: Cost; readonly elapsed: number; readonly left: number } | null = null;
   private readonly reinforceButtons = new Map<SectorId, HTMLButtonElement>();
   private showRoutes = true;
   private sirenPreview: SirenSector | null = null;
@@ -276,7 +255,9 @@ export class DayScene implements Scene {
   private readonly doorWork = new Map<SectorId, DoorWork>();
   private houseWork: RepairWork | undefined;
   private repairSounds: { readonly sound: Sfx; readonly at: number }[] = [];
+  private placed: { yard: GameState['yard']; at: Cell; count: number; cost: Cost; hours: number } | null = null;
   private drag: {
+    start: GameState;
     x: number;
     y: number;
     moved: boolean;
@@ -338,8 +319,12 @@ export class DayScene implements Scene {
   private previousStock: GameState | undefined;
   private inspectedCard: DeviceTypeId | null = null;
   private readonly buildIcons = new Map<DeviceTypeId, HTMLImageElement>();
-  private routeCache: { devices: readonly DeviceInstance[]; base?: Forecast; preview?: { key: string; forecast: Forecast } } | null = null;
-  private ghostCache: { key: string; ghost: Ghost | null; problem: YardError | null } | null = null;
+  private committed!: YardForecast;
+  private preview!: YardForecast;
+  private change: YardRouteChange | undefined;
+  private readonly counters = new Map<SectorId, HTMLElement>();
+  private infoAbove = false;
+  private ghostCache: { key: string; state: GameState; ghost: Ghost; problem: YardError | null; after: GameState | null } | null = null;
 
   constructor(
     private readonly app: App,
@@ -552,7 +537,7 @@ export class DayScene implements Scene {
     if (repairs.ok) {
       const brokenIds = new Set(broken.map(d => d.id));
       const devices = new Map(after.yard.devices.filter(d => brokenIds.has(d.id) && !d.broken).map(d => [d.id, d]));
-      const preview = { devices, bill, elapsed, left: repairs.value.left };
+      const preview = { after, devices, bill, elapsed, left: repairs.value.left };
       for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) {
         repairAllButton.addEventListener(event, () => {
           this.repairPreview = repairAllButton.matches(':hover, :focus') ? preview : null;
@@ -585,10 +570,11 @@ export class DayScene implements Scene {
 
     // Doors and house. Each door also says how many working traps stand on the way to it.
     const expected = this.expectedSectors();
-    const { byDoor } = this.forecast();
+    this.committed = this.preview = yardForecast(yard.devices, this.preview);
+    this.counters.clear();
     this.reinforceButtons.clear();
     const doorRows = SECTOR_IDS.map((sector) => {
-      const cover = yard.devices.filter((d) => !d.broken && isTrap(d.type) && this.covers(d.type, d.x, d.y, byDoor[sector])).length;
+      const cover = this.committed.cover[sector];
       const exposed = cover === 0 && expected.includes(sector);
       const barricade = yard.barricades[sector];
       const max = barricadeMaxHp(barricade.level);
@@ -606,10 +592,12 @@ export class DayScene implements Scene {
         : barricade.level === 0
           ? this.reinforceButton(sector)
           : el('span');
+      const counter = el('span', { class: `cover ${exposed ? 'bad' : cover === 0 ? 'none' : ''}`, text: `${cover}`, title: cover > 0 ? fmt(s.day.covered, { n: cover }) : s.day.uncovered });
+      this.counters.set(sector, counter);
       const row = el('div', { class: 'row', data: { door: sector } }, [
         el('span', {}, [
           el('button', { class: 'door-location', text: s.sector[sector], title: fmt(s.day.showDoor, { sector: s.sector[sector] }), onClick: () => this.showDoor(sector) }),
-          el('span', { class: `cover ${exposed ? 'bad' : cover === 0 ? 'none' : ''}`, text: `${cover}`, title: cover > 0 ? fmt(s.day.covered, { n: cover }) : s.day.uncovered }),
+          counter,
         ]),
         el('span', { class: `meter house ${ratio <= 0.35 ? 'low' : ''}`, title: `${barricade.hp} / ${max}` }, [
           el('i', { style: { width: `${ratio * 100}%` } }),
@@ -859,7 +847,8 @@ export class DayScene implements Scene {
     lying.prepend(...this.houseRooms);
     this.closeBuildWheel();
     const sidebar = el('div', { class: 'yard-sidebar', style: { left: `${SIDEBAR_X}px` } }, [doors, actions]);
-    this.root.replaceChildren(frame, lying, topbar, panel, sidebar, this.info);
+    lying.append(this.info);
+    this.root.replaceChildren(frame, lying, topbar, panel, sidebar);
     this.inspectedCard = DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null;
     previewCost();
     this.positionHouseRooms();
@@ -1371,7 +1360,7 @@ export class DayScene implements Scene {
     if (!showing.includes('breadNote')) this.deliverySlip?.querySelector<HTMLButtonElement>('.slip-turn')?.focus({ preventScroll: true });
   }
 
-  private showDeviceInfo(type: DeviceTypeId): boolean {
+  private showDeviceInfo(type: DeviceTypeId): void {
     const s = S();
     const def = DEVICES[type];
     this.info.replaceChildren(
@@ -1381,7 +1370,6 @@ export class DayScene implements Scene {
     );
     const shortage = this.buildShortage(type);
     if (shortage) this.info.append(el('div', { class: 'bad', text: shortage }));
-    return !shortage;
   }
 
   private buildShortage(type: DeviceTypeId): string {
@@ -1441,6 +1429,8 @@ export class DayScene implements Scene {
   private updateInfo(): void {
     const s = S();
     const controls = HOVERS?.matches === false ? s.day.touch : s.day;
+    this.previewWork();
+    this.info.classList.remove('yard-plan', 'yard-inspection');
     this.refundTag.hidden = true;
     this.previewHp = undefined;
     this.reinforcementPreview = null;
@@ -1513,7 +1503,7 @@ export class DayScene implements Scene {
       ]));
       else if (hp !== undefined) this.info.append(el('div', { text: this.doorRepairLabel(hp - door.hp) }));
       if (!work.ok && (reinforcing || door.hp < barricadeMaxHp(door.level))) this.info.append(el('div', { class: 'bad', text: yardErrorText(work.error) }));
-      if (this.showRoutes && this.mode.kind !== 'build' && this.forecast().byDoor[sector].traffic.size === 0) {
+      if (this.showRoutes && this.mode.kind !== 'build' && this.committed.byDoor[sector].traffic.size === 0) {
         this.info.append(el('div', { class: 'muted', text: s.day.noDoorPaths }));
       }
       if (this.panelDoor && !VISIBLE_DOORS[this.rot].includes(sector)) {
@@ -1522,23 +1512,58 @@ export class DayScene implements Scene {
       return;
     }
     if (this.mode.kind === 'build') {
-      if (!this.showDeviceInfo(this.mode.type)) return;
-      const { ghost, problem } = this.currentGhost();
-      if (problem && this.hover) this.info.append(el('div', { style: { color: '#ff8a78', marginTop: '4px' }, text: yardErrorText(problem) }));
-      else if (ghost && isTrap(ghost.type)) {
-        // The most useful thing to know before paying: will anybody actually walk into it?
-        const idle = this.ghostIdle();
-        this.info.append(el('div', { style: { color: idle ? '#ffc24a' : '#c8f08a', marginTop: '4px' }, text: idle ? s.day.offRoute : s.day.onRoute }));
-      } else if (DEVICES[this.mode.type].blocks) this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: controls.dragHint }));
-      if (ghost?.ok && DEVICES[ghost.type].blocks) this.info.append(this.routePreviewNote(this.forecast().change));
-      // On the barn track the wagon decides what becomes of the piece: said before it is paid for.
-      const carHints = { break: s.day.drivewayBreak, push: s.day.drivewayHorn, rollOver: s.day.drivewaySpikes };
-      const carHint = ghost && !problem && onDriveway(ghost.x, ghost.y) ? carHints[WAGON_CONTACT[ghost.type]] : undefined;
-      this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: carHint ?? controls.turnHint }));
+      const type = this.mode.type, def = DEVICES[type];
+      this.info.classList.add('yard-plan');
+      if (this.placed) {
+        const { count, hours, cost } = this.placed;
+        const text = count > 1 ? fmt(s.day.fenceRow, { n: count }) : fmt(s.day.placed, { name: s.device[type].name });
+        this.info.replaceChildren(el('div', { class: 'plan-price plan-done' }, [
+          el('b', { text }), costLine(cost), el('time', { text: durationLabel(hours) }),
+        ]));
+        return;
+      }
+      const { ghost, problem, after } = this.currentGhost();
+      const shortage = this.buildShortage(type);
+      this.info.replaceChildren(el('div', { class: 'plan-price' }, [
+        el('b', { text: s.device[type].name }),
+        costLine(def.cost, this.state.inventory),
+        el('time', { text: durationLabel(def.buildHours) }),
+        after && el('span', { class: 'plan-end', text: fmt(s.day.buildEnd, { time: clockLabel(after.hoursLeft) }) }),
+      ]));
+      const warning = shortage || (problem && yardErrorText(problem));
+      if (warning) {
+        this.info.append(el('div', { class: 'bad', text: warning }));
+        return;
+      }
+      if (!ghost) {
+        this.info.append(el('div', { class: 'muted', text: def.blocks ? controls.dragHint : controls.turnHint }));
+        return;
+      }
+      if (isTrap(type)) {
+        const doors = SECTOR_IDS.filter(sector => coversRoute(ghost, this.committed.byDoor[sector]));
+        this.info.append(el('div', {
+          class: doors.length ? 'plan-covered' : 'plan-warning',
+          text: doors.length ? [s.day.onRoute, ...doors.map(sector => s.sector[sector])].join(' · ') : s.day.offRoute,
+        }));
+      } else if (this.showRoutes) this.info.append(this.routePreviewNote(this.change));
+      else this.info.append(el('div', { class: 'muted', text: controls.dragHint }));
+      if (def.blocks) {
+        const lost = SECTOR_IDS.filter(sector => this.committed.cover[sector] > 0 && !this.preview.cover[sector]);
+        if (lost.length) this.info.append(el('div', {
+          class: 'plan-warning plan-detour',
+          text: [s.day.losesCover, ...lost.map(sector => s.sector[sector])].join(' · '),
+        }));
+      }
+      if (onDriveway(ghost.x, ghost.y)) {
+        const messages = { break: s.day.drivewayBreak, push: s.day.drivewayHorn, rollOver: s.day.drivewaySpikes };
+        const contact = WAGON_CONTACT[type];
+        this.info.append(el('div', { class: contact === 'rollOver' ? 'muted' : 'plan-warning', text: messages[contact] }));
+      }
       return;
     }
     const device = this.hoverDevice;
     if (device) {
+      this.info.classList.add('yard-inspection');
       const def = DEVICES[device.type];
       const format = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
       const hp = device.hp > 0 && device.hp < .01 ? `< ${format.format(.01)}` : format.format(device.hp);
@@ -1558,7 +1583,11 @@ export class DayScene implements Scene {
       if (device.broken || device.hp < def.maxHp) {
         lines.push(el('div', {}, [fmt(s.day.repairHp, { from: hp, to: def.maxHp }), ' · ', costLine(repairCostOf(device.type), this.state.inventory), ` · ${durationLabel(def.buildHours / 2)}`]));
       }
-      if (this.mode.kind === 'idle' && this.quickRepair) lines.push(controls.repairHint);
+      if (this.mode.kind === 'idle' && this.quickRepair) {
+        const repair = repairDevice(this.state, device.id);
+        lines.push(repair.ok ? controls.repairHint : el('div', { class: 'bad', text: yardErrorText(repair.error) }));
+        if (repair.ok && device.broken && def.blocks && this.showRoutes) lines.push(this.routePreviewNote(this.change));
+      }
       const fresh = isFresh(device, this.state.day);
       const refund = refundOf(device, this.state.day);
       const timeBack = daylightRefund(device, this.state);
@@ -1572,13 +1601,13 @@ export class DayScene implements Scene {
         this.refundTag.style.left = `${point.x - RECT.x + (left ? 16 : -16)}px`;
         this.refundTag.style.top = `${Math.max(18, Math.min(RECT.h - 18, point.y - RECT.y - 10 * this.zoom))}px`;
         this.refundTag.style.transform = left ? 'translateY(-50%)' : 'translate(-100%, -50%)';
-        if (this.showRoutes && def.blocks && !device.broken && this.forecast(device).traffic.has(idx(device.x, device.y))) {
+        if (this.showRoutes && def.blocks && !device.broken && this.preview.traffic.has(idx(device.x, device.y))) {
           lines.push(el('div', { class: 'tally silent', text: s.day.dismantleGap }));
         }
-        if (this.showRoutes && def.blocks && !device.broken) lines.push(this.routePreviewNote(this.forecast(device).change));
+        if (this.showRoutes && def.blocks && !device.broken) lines.push(this.routePreviewNote(this.change));
       }
       if (fresh) lines.push(el('div', { class: 'tally', text: s.day.freshNote }));
-      lines.push(el('div', { class: 'muted', text: s.day.placedTurnHint }));
+      if (HOVERS?.matches && this.mode.kind === 'idle') lines.push(el('div', { class: 'muted', text: s.day.placedTurnHint }));
       this.info.replaceChildren(...lines);
       return;
     }
@@ -1681,6 +1710,7 @@ export class DayScene implements Scene {
     audio.play('click');
     this.drag = null;
     this.mode = mode;
+    this.placed = null;
     // A facing only palisades have does not carry over to a trap.
     if (mode.kind === 'build' && this.facing >= facingsOf(mode.type)) this.facing = 0;
     this.ghostCache = null;
@@ -1805,7 +1835,6 @@ export class DayScene implements Scene {
       else audio.play(sound);
     }
     if (okMessage) this.app.toast(okMessage, 'good');
-    this.routeCache = null;
     this.ghostCache = null;
     this.refresh();
     return true;
@@ -1875,7 +1904,17 @@ export class DayScene implements Scene {
     const id = this.state.yard.nextDeviceId;
     let result = build(this.state, type, at.x, at.y, facing);
     if (result.ok && alignFirst !== null) result = turnDevice(result.value, alignFirst, facing);
-    if (result.ok) this.facing = facing;
+    if (result.ok) {
+      this.facing = facing;
+      // One swipe can skip obstacles or run out of planks. Report only completed work.
+      const start = this.drag?.start ?? this.state;
+      const end = result.value;
+      this.placed = {
+        yard: end.yard, at, count: end.yard.devices.length - start.yard.devices.length,
+        cost: Object.fromEntries(RESOURCE_IDS.map(id => [id, start.inventory[id] - end.inventory[id]])),
+        hours: start.hoursLeft - end.hoursLeft,
+      };
+    }
     if (!this.apply(result, '', null)) return null;
     if (onDriveway(at.x, at.y) && !this.drag?.drivewayRemarked) {
       const spoken = say('vo_car_placement');
@@ -1943,107 +1982,53 @@ export class DayScene implements Scene {
 
   // ───────────────────────────── Derived view data ─────────────────────────────
 
-  private currentGhost(): { ghost: Ghost | null; problem: YardError | null } {
-    if (this.mode.kind !== 'build' || !this.hover) return { ghost: null, problem: null };
+  private currentGhost() {
+    if (this.placed || this.mode.kind !== 'build' || !this.hover) return { ghost: null, problem: null, after: null };
     const type = this.mode.type;
-    const key = `${type}:${this.facing}:${this.hover.x}:${this.hover.y}:${this.state.yard.devices.length}:${this.state.hoursLeft}`;
-    if (this.ghostCache?.key === key) return this.ghostCache;
-    const def = DEVICES[type];
-    let problem = placementProblem(this.state.yard, type, this.hover.x, this.hover.y);
-    if (!problem && this.state.hoursLeft + 1e-9 < def.buildHours) problem = { code: 'no_time', needed: def.buildHours };
-    if (!problem && !canAfford(this.state.inventory, def.cost)) problem = { code: 'cannot_afford', missing: missingFor(this.state.inventory, def.cost) };
-    this.ghostCache = { key, ghost: { type, x: this.hover.x, y: this.hover.y, facing: this.facing, ok: problem === null }, problem };
-    return this.ghostCache;
+    const { x, y } = this.hover;
+    const key = `${type}:${this.facing}:${x}:${y}`;
+    if (this.ghostCache?.state === this.state && this.ghostCache.key === key) return this.ghostCache;
+    // Run the same pure action as a click. Only a real click will commit this state.
+    const result = build(this.state, type, x, y, this.facing);
+    const ghost = { type, x, y, facing: this.facing, ok: result.ok };
+    return this.ghostCache = { key, state: this.state, ghost,
+      problem: result.ok ? null : result.error, after: result.ok ? result.value : null };
   }
 
-  /**
-   * Where the infected will walk with the yard as it stands or with a palisade previewed:
-   * three sample routes per stretch of tree line for the dashed overlay, and every cell any of
-   * them would step on, grouped by the door they end at.
-   */
   private routePreviewNote(change: YardRouteChange | undefined): HTMLElement {
-    if (!change) return el('div', { class: 'muted', text: line('Les trajets tracés restent identiques.', 'The marked routes stay the same.') });
+    if (!change) return el('div', { class: 'muted', text: line('Trajets inchangés', 'Routes unchanged') });
     return el('div', { class: 'yard-route-legend' }, [
       change.removed.length ? el('span', { class: 'former', text: line('Ancien tracé', 'Previous route') }) : null,
       change.added.length ? el('span', { class: 'new', text: line('Nouveau tracé', 'New route') }) : null,
     ]);
   }
 
-  private forecast(removing: DeviceInstance | null = null, currentOnly = false): Forecast {
-    const devices = this.state.yard.devices;
-    const ghost = currentOnly ? null : this.currentGhost().ghost;
-    const preview = ghost && ghost.ok && DEVICES[ghost.type].blocks ? ghost : null;
-    const key = preview ? `place:${idx(preview.x, preview.y)}` : removing ? `remove:${removing.id}` : '';
-    if (this.routeCache?.devices !== devices) this.routeCache = { devices };
-    const cache = this.routeCache;
-    if (!key && cache.base) return cache.base;
-    if (key && cache.preview?.key === key) return cache.preview.forecast;
+  /** Forecasts use the result of the action under the pointer. The original counts remain on the doors. */
+  private previewWork(): void {
+    let after: GameState | null = null;
+    if (this.repairPreview) after = this.repairPreview.after;
+    else if (this.mode.kind === 'build') after = this.currentGhost().after;
+    else if (this.hoverDevice && (this.mode.kind === 'dismantle' || this.quickRepair)) {
+      const action = this.mode.kind === 'dismantle' ? dismantle : repairDevice;
+      const result = action(this.state, this.hoverDevice.id);
+      if (result.ok) after = result.value;
+    }
 
-    const fences = fenceCells(devices);
-    if (preview) fences.add(idx(preview.x, preview.y));
-    if (removing) fences.delete(idx(removing.x, removing.y));
-    const fields = Object.fromEntries(SECTOR_IDS.map((sector) => [sector, computeField(ENTRIES[sector], { blocked: fences })])) as Record<SectorId, Float32Array>;
-    const overlay = emptyOverlay();
-    const byDoor = { portail: emptyOverlay(), grange: emptyOverlay(), arriere: emptyOverlay(), verger: emptyOverlay() };
-    for (const sector of SECTOR_IDS) {
-      const cells = SPAWN_CELLS[sector];
-      const drawn = new Set([cells[1], cells[Math.floor(cells.length / 2)], cells[cells.length - 2]]);
-      for (const cell of cells) {
-        // Same choice the simulation makes: the home door unless another is clearly closer.
-        let target = sector;
-        let best = fields[sector][idx(cell.x, cell.y)] as number;
-        for (const other of SECTOR_IDS) {
-          const d = fields[other][idx(cell.x, cell.y)] as number;
-          if (d * 1.35 < best) {
-            best = d;
-            target = other;
-          }
-        }
-        if (!Number.isFinite(best)) continue;
-        const route = traceRoute(fields[target], cell, fences);
-        const approach = byDoor[target];
-        let previous = cell;
-        for (const step of route) {
-          const cellIndex = idx(step.x, step.y);
-          approach.traffic.set(cellIndex, (approach.traffic.get(cellIndex) ?? 0) + 1);
-          overlay.traffic.set(cellIndex, (overlay.traffic.get(cellIndex) ?? 0) + 1);
-          if (step.x !== previous.x && step.y !== previous.y) {
-            const corner = idx(Math.min(step.x, previous.x), Math.min(step.y, previous.y));
-            approach.diagonals.add(corner);
-            overlay.diagonals.add(corner);
-          }
-          previous = step;
-        }
-        if (drawn.has(cell)) {
-          approach.routes.push(route);
-          overlay.routes.push(route);
-        }
+    this.preview = after ? yardForecast(after.yard.devices, this.committed) : this.committed;
+    this.change = this.preview.routes !== this.committed.routes
+      ? yardRouteChange(this.committed.routes, this.preview.routes) : undefined;
+    for (const [sector, counter] of this.counters) {
+      const from = this.committed.cover[sector], to = this.preview.cover[sector];
+      if (from === to) {
+        delete counter.dataset.next;
+        delete counter.dataset.trend;
+        counter.removeAttribute('aria-label');
+      } else {
+        counter.dataset.next = String(to);
+        counter.dataset.trend = to > from ? 'gain' : 'loss';
+        counter.setAttribute('aria-label', fmt(S().day.coverPreview, { from, to }));
       }
     }
-    if (!key) return cache.base = { ...overlay, byDoor };
-    const before = this.forecast(null, true);
-    const change = yardRouteChange(before.routes, overlay.routes);
-    const forecast: Forecast = { ...overlay, byDoor, ...(change && { change }) };
-    cache.preview = { key, forecast };
-    return forecast;
-  }
-
-  /** True when a device of that type on that cell would have a predicted route within reach. */
-  private covers(type: DeviceTypeId, x: number, y: number, overlay: RouteOverlay): boolean {
-    const reach = coverReach(type);
-    const near = (cell: number, offset: number) =>
-      Math.hypot(cell % GRID_W + offset - x, Math.floor(cell / GRID_W) + offset - y) <= reach;
-    for (const cell of overlay.traffic.keys()) if (near(cell, 0)) return true;
-    // On a one-cell diagonal, the closest point to another tile centre can also be its midpoint.
-    for (const corner of overlay.diagonals) if (near(corner, 0.5)) return true;
-    return false;
-  }
-
-  /** The trap being placed is allowed, but nothing is predicted to come within its reach. */
-  private ghostIdle(): boolean {
-    const ghost = this.currentGhost().ghost;
-    if (!ghost || !ghost.ok || !isTrap(ghost.type)) return false;
-    return !this.covers(ghost.type, ghost.x, ghost.y, this.forecast());
   }
 
   /** The approaches tonight's infected come from: the tracks the protagonist found this morning. */
@@ -2121,14 +2106,10 @@ export class DayScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
-    const removing = this.mode.kind === 'dismantle' && this.hoverDevice && !this.hoverDevice.broken && DEVICES[this.hoverDevice.type].blocks
-      ? this.hoverDevice
-      : null;
-    const focus = this.mode.kind === 'build' || removing ? null : this.inspectedDoor ?? this.sirenPreview;
-    const forecast = this.showRoutes || this.mode.kind === 'build' ? this.forecast(removing) : null;
-    const overlay = focus ? forecast?.byDoor[focus] : forecast;
+    const focus = this.mode.kind === 'build' || this.change ? null : this.inspectedDoor ?? this.sirenPreview;
+    const overlay = this.showRoutes ? (focus ? this.preview.byDoor[focus] : this.preview) : null;
     const placing = this.currentGhost().ghost;
-    const ghost = placing ? { ...placing, idle: this.ghostIdle() } : null;
+    const ghost = placing ? { ...placing, idle: placing.ok && isTrap(placing.type) && !coversRoute(placing, this.committed) } : null;
     const hoverId = (this.mode.kind === 'idle' && this.quickRepair) || this.mode.kind === 'dismantle' ? this.hoverDevice?.id : undefined;
     const marksSilent = this.showRoutes && this.mode.kind !== 'build';
     const devices = this.deviceVisuals(hoverId, marksSilent);
@@ -2155,9 +2136,8 @@ export class DayScene implements Scene {
       ...(this.houseWork && { houseWork: this.houseWork }),
       particles: this.particles,
       ghost,
-      // While placing something the routes are the whole point, so they show regardless of the toggle.
       ...(overlay && { routes: overlay.routes, traffic: overlay.traffic }),
-      ...(overlay?.change && { routeChange: overlay.change }),
+      ...(overlay && this.change && { routeChange: this.change }),
       hoverCell: reaching ? { x: reaching.x, y: reaching.y } : this.hover,
       hoverRadius: !barrier && reachDef && reachDef.mode !== 'passive' ? Math.max(reachDef.radius, reachDef.reach) : 0,
       ...(barrier && (ghost?.ok === true || (this.mode.kind === 'idle' && reaching !== null)) && { hoverBarrier: ghost?.facing ?? reaching?.facing ?? 0 }),
@@ -2229,6 +2209,10 @@ export class DayScene implements Scene {
     const view = this.view;
     const before = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle},${this.hoverTins},${this.hoverHouse?.dataset.room}`;
     const inside = pointer.overCanvas && inView(view, pointer.x, pointer.y);
+    // Keep the entire work site clear. Separate thresholds avoid a jump on every
+    // small movement along the edge of the note, including during a fence stroke.
+    if (inside && (pointer.y > 510 || pointer.y < 310)) this.infoAbove = pointer.y > 510;
+    this.info.classList.toggle('info-above', this.infoAbove);
     const wreck = wreckSector(this.state);
     const whistle = whistleInGrass(this.state);
     this.hoverMail = !inspected && inside && this.overDeliverySlip(pointer);
@@ -2263,6 +2247,9 @@ export class DayScene implements Scene {
         });
       }
     }
+    // Keep the receipt on the finished cell until the player aims somewhere else.
+    if (this.placed && (this.placed.yard !== this.state.yard || this.mode.kind !== 'build'
+      || (inside && (this.hover?.x !== this.placed.at.x || this.hover?.y !== this.placed.at.y)))) this.placed = null;
     // The house itself is stepped into, where nothing else on it is pointed at: a door keeps its own work.
     const onSomething = this.hoverMail || this.hoverWhistle || this.hoverWreck || this.hoverKindling || this.hoverInvoice || this.hoverTins || !!this.hoverDevice || !!this.hoverDoor;
     this.hoverHouse = !inspected && inside && this.mode.kind === 'idle' && !this.quickRepair && !onSomething && this.houseRooms.length > 0
@@ -2281,10 +2268,25 @@ export class DayScene implements Scene {
 
   onPointerDown(pointer: Pointer, event: PointerEvent): void {
     if (!inView(this.view, pointer.x, pointer.y)) return;
+    // A finger cannot hover to move the note aside. A tap on its visible surface
+    // reveals the ground, without spending materials or repairing through it.
+    if (event.pointerType === 'touch') {
+      const r = this.info.getBoundingClientRect();
+      if (event.clientX >= r.left && event.clientX <= r.right && event.clientY >= r.top && event.clientY <= r.bottom) {
+        this.infoAbove = !this.infoAbove;
+        this.info.classList.toggle('info-above', this.infoAbove);
+        return;
+      }
+    }
     const mail = event.button === 0 && this.overDeliverySlip(pointer);
     // The touch tap opens the paper on release. Suppress the compatibility mouse press that can take its focus away.
     if (mail && event.pointerType === 'touch') event.preventDefault();
+    if (this.placed) {
+      this.placed = null;
+      this.updateHover(pointer, true);
+    }
     this.drag = {
+      start: this.state,
       mail,
       x: pointer.x,
       y: pointer.y,
@@ -2304,7 +2306,7 @@ export class DayScene implements Scene {
       this.updateHover(pointer);
       this.drag.strokeCell = this.hover;
       if (this.hover && event.pointerType !== 'touch') this.paint(this.hover, true);
-    }
+    } else if (event.pointerType === 'touch' && !this.drag.pan) this.updateHover(pointer);
   }
 
   private paintsLine(): boolean {
