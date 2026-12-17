@@ -1,4 +1,11 @@
-.day-actions .week-button { border-color:#c49a59; color:#ffe0a2; font-size:17px; }
+.day-prep .week-button {
+  min-height:42px; padding:4px 6px; line-height:1.04; letter-spacing:.03em;
+  font-size:17px; color:#e7d4af; border-color:#7e6648; text-wrap:balance;
+}
+.day-prep [data-incident]:not([data-incident=log]) {
+  border-color:#dda94e; color:#ffe3a2; background:linear-gradient(#503920,#332212);
+}
+.day-prep [data-watch]:not([data-watch=open]) { color:#c8df99; border-color:#708044; }
 .week-paper { width:min(94vw,630px); max-height:90dvh; padding:16px 22px 24px; overflow:auto; background:#ead5a9; border:5px solid #392819; color:#302219; box-shadow:0 12px 50px #100905a6; font:clamp(16px,2.1vw,20px)/1.32 Georgia,serif; pointer-events:auto; }
 .week-paper::backdrop { background:#0f0907bf; }
 .week-paper header { display:flex; align-items:center; justify-content:space-between; color:#743416; border-bottom:3px double; letter-spacing:.12em; }

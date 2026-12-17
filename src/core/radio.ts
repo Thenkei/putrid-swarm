@@ -526,12 +526,12 @@ export function guestOf(state: Pick<GameState, 'radio'>): 'guest' | 'turned' | n
 }
 
 /** What the man on the hill said about tonight that got through, door by door from the wave table; null if he was not asked. */
-export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'>): { readonly rows: readonly SectorCount[]; readonly missed: number } | null {
+export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'> & Partial<Pick<GameState, 'flags'>>): { readonly rows: readonly SectorCount[]; readonly missed: number } | null {
   const { radio } = state;
   if (state.phase !== 'day' || state.day !== LAST_NIGHT || radio.stage !== 'done' || !radio.answer) return null;
   const said = LOOKOUT[radio.answer];
   if (!said || radio.call?.caller !== 'ham') return null;
-  const rows = nightBySector(LAST_NIGHT).filter((row) => radio.sighted.includes(row.sector));
+  const rows = nightBySector(LAST_NIGHT, state).filter((row) => radio.sighted.includes(row.sector));
   return { rows, missed: said.marks.length - rows.length };
 }
 

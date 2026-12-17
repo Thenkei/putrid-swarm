@@ -1,9 +1,7 @@
 import type { Enemy, SimEvent } from './night';
 import { SECTOR_IDS, type Cost, type GameState, type SectorId } from './types';
 import { spend } from './yard';
-import { planForNight } from './data/waves';
-import { sirenForNight } from './siren';
-import { weekPlan } from './week';
+import { tonightPlan } from './week';
 
 export const rigs = {
   wire: { stops: 'runner', cost: { springs: 1, wire: 1 } },
@@ -25,7 +23,7 @@ export function watchFor(s: Campaign, night: number): Watch | null {
 }
 
 export function approachCounts(s: GameState) {
-  const groups = weekPlan(planForNight(s.day, sirenForNight(s)), s.day, s).waves.flatMap(w => w.groups);
+  const groups = tonightPlan(s.day, s).waves.flatMap(w => w.groups);
   return (sector: SectorId, kind: Rig) => groups.reduce((n,g) =>
     g.type === rigs[kind].stops && g.sector === sector ? n + g.count : n, 0);
 }

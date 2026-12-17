@@ -1,7 +1,8 @@
 import { createRng } from './rng';
 import type { GameState, Cost, SectorId } from './types';
 import { gain, spend } from './yard';
-import type { NightPlan } from './data/waves';
+import { planForNight, type NightPlan, type SirenSector } from './data/waves';
+import { sirenForNight } from './siren';
 
 // The schedule has its own RNG. Store the resulting dates so later releases can
 // change the draw without changing a week in progress or advancing its loot rolls.
@@ -52,6 +53,14 @@ export function answerIncident(s: GameState, id: Incident, answer: Answer): Game
   if (!payment.ok || hoursLeft < 0) return null;
   return { ...s, hoursLeft, inventory: gain(payment.value,offer.loot ?? {}),
     flags: { ...s.flags, ['week.answer.' + id]: answer === 'help' ? 1 : 2 } };
+}
+
+/** The same scheduled movements for the night, the watch and the villagers' reports.
+ * A siren preview is only relevant while there is no armed post. */
+export function tonightPlan(night: number, campaign?: Partial<Week>, preview: SirenSector | null = null) {
+  const state = campaign?.flags ? { day: night, flags: campaign.flags } : undefined;
+  const siren = (state && sirenForNight(state)) ?? preview;
+  return { ...weekPlan(planForNight(night, siren), night, state), siren };
 }
 
 // Alter just the leading pack. The signal horn, named neighbours, the gate

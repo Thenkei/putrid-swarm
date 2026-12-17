@@ -10,12 +10,14 @@ export function watchButton(app: App, refresh: () => void) {
   const state = app.state;
   if (!state || !watchEnabled(state.day, state)) return null;
   const built = watchFor(state, state.day);
-  const count = approachCounts(state);
   const sectorName = S().sector;
   const name = { wire: line('Fil à ressort','Spring wire'), chimes: line('Carillon','Chimes') };
   const button = el('button', { class: 'btn week-button', data: { watch: built?.kind ?? 'open' },
     text: built ? name[built.kind] + ' · ' + sectorName[built.sector] : line('Piéger la lisière','Rig the hedges'),
     onClick: () => {
+      const current = app.state;
+      if (!current) return;
+      const count = approachCounts(current);
       const dialog = el('dialog', { class: 'week-paper' });
       const heading = el('header', {}, [
         el('b', { text: line('TRACES DANS LA HAIE','HEDGE TRACKS') }),
@@ -32,11 +34,11 @@ export function watchButton(app: App, refresh: () => void) {
         for (const sector of SECTOR_IDS) {
           const n = count(sector, kind);
           if (!n) continue;
-          const next = prepareWatch(state, kind, sector);
+          const next = prepareWatch(current, kind, sector);
           choices.append(el('button', { class: 'btn', data: { rig: kind, sector },
             text: sectorName[sector] + '  × ' + n, disabled: !next,
             onClick: () => {
-              if (!next || app.state !== state) return;
+              if (!next || app.state !== current) return;
               app.state = next;
               app.save();
               audio.play('build');
@@ -46,7 +48,7 @@ export function watchButton(app: App, refresh: () => void) {
         }
         if (choices.childElementCount) dialog.append(el('section', {}, [
           el('b', { text: name[kind] + '  ·  ' + title }),
-          !built && costLine(rigs[kind].cost, state.inventory, '−'), choices,
+          !built && costLine(rigs[kind].cost, current.inventory, '−'), choices,
         ]));
       };
       section('wire', line('Les coureurs s’arrêtent puis sprintent.', 'Runners pause, then sprint.'));
@@ -54,7 +56,7 @@ export function watchButton(app: App, refresh: () => void) {
       dialog.addEventListener('keydown', e => e.stopPropagation());
       dialog.addEventListener('close', () => {
         dialog.remove();
-        if (app.state !== state) refresh();
+        if (app.state !== current) refresh();
         else button.focus();
       }, { once: true });
       document.body.append(dialog);

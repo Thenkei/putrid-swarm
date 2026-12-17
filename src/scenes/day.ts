@@ -1,8 +1,9 @@
 import { smoothstep } from '../render/noise';
 import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
-import { weekPlan } from '../core/week';
+import { tonightPlan } from '../core/week';
 import { watchButton } from './watch';
+import { yardCamera } from './yard-camera';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -40,7 +41,7 @@ import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
 import { allyFor, guestOf, lookoutFor } from '../core/radio';
 import { pokeTins, RATTLE, tinsBack, tinsCall, tinsOnStake, wireForNight, wireOffered } from '../core/rattle';
 import { hitsTinStake, rattlePoint, tinStakeRect } from '../render/rattle';
-import { LAST_NIGHT, planForNight, sirenPackFor, type SirenSector } from '../core/data/waves';
+import { LAST_NIGHT, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { sirenForNight } from '../core/siren';
 import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
@@ -169,11 +170,12 @@ const FRAME_RADIUS = 8;
  * The part of the yard's window where something lying in it can be pressed, relative to the window: clear of the
  * view's buttons, the doors and the Tonight card on the right, and of the note at the bottom left.
  */
+const SIDEBAR_X = STAGE_W - 20 - 280;
+const YARD_CLEAR = { left: 4, top: 8, right: SIDEBAR_X - RECT.x - 4, bottom: 580 } as const;
 /** Half a thing lying in the yard, and how far from it its light begins to answer the pointer, in pixels of the stage. */
 const THING_HALF = 17, THING_REACH = 110;
 /** Whether what points can come near without pressing: a mouse can, a finger cannot. */
 const HOVERS = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(hover: hover)') : null;
-const YARD_CLEAR = { left: 16, top: 8, right: 694, bottom: 580 } as const;
 const MIN_ZOOM = 0.62;
 const MAX_ZOOM = 1.5;
 
@@ -318,6 +320,7 @@ export class DayScene implements Scene {
   private thingsLayer: HTMLElement | null = null;
   /** The failing camera's screen on the Tonight card, while there is one. */
   private cameraScreen: HTMLDetailsElement | null = null;
+  private cameraPreview: ReturnType<typeof yardCamera> | null = null;
   /** What has been looked at since this morning: its pin stays hollow when the yard is drawn again. */
   private readonly lookedAt = new Set<string>();
   /** The yard has changed under a sheet held up to the screen: it is drawn again once the sheet is put back. */
@@ -649,7 +652,8 @@ export class DayScene implements Scene {
         carrier ? el('i', { style: { backgroundImage: `url("${carrier}")` } }) : null,
         el('strong', { text: s.neighbor.mail.name }), ' ', s.day.crowdWarning,
       ]) : clue ? el('div', { class: 'crowd-warning', text: clue }) : null,
-      el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.map((sector) => s.sector[sector]).join(', ') }) }),
+      el('div', { text: fmt(s.day.tonightFrom, { sectors: expected.length === SECTOR_IDS.length
+        ? line('les quatre côtés', 'all four sides') : expected.map((sector) => s.sector[sector]).join(', ') }) }),
       hooves ? el('div', { class: 'tonight-hooves', text: hooves.length ? fmt(s.day.tonightHooves, { sectors: hooves.map((sector) => s.sector[sector]).join(', ') }) : s.day.tonightNoHooves }) : null,
       boss ? el('div', { class: 'muted', text: fmt(s.day.tonightBoss, { name: s.neighbor[boss].name }) }) : null,
       this.rattlePanel(),
@@ -660,13 +664,14 @@ export class DayScene implements Scene {
 
     const outOfTime = !Object.values(LOCATIONS).some(place =>
       isUnlocked(place, state.day) && state.hoursLeft + 1e-9 >= roundTripHours(place));
+    const watch = watchButton(this.app, () => this.refresh());
+    const week = weekButton(this.app, () => this.refresh());
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
-      watchButton(this.app, () => this.refresh()),
-      weekButton(this.app, () => this.refresh()),
+      (watch || week) && el('div', { class: 'day-prep' }, [watch, week]),
       el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app) }, [s.day.takeCar]),
       canLeave(state) && el('button', { class: 'btn escape-start', onClick: () => goEscape(this.app) },
-        [line('Convoi · Départ jusqu’à 10 h', 'Convoy · Leave by 10 am')]),
+        [line('Convoi · jusqu’à 10 h', 'Convoy · leave by 10 am')]),
       el('button', { class: `btn ${outOfTime ? 'btn-primary' : ''}`, onClick: event => this.askNight(event.currentTarget as HTMLElement) }, [s.day.waitNight]),
     ]);
 
@@ -840,7 +845,8 @@ export class DayScene implements Scene {
     }
     lying.prepend(...this.houseRooms);
     this.closeBuildWheel();
-    this.root.replaceChildren(frame, lying, topbar, panel, doors, actions, this.info);
+    const sidebar = el('div', { class: 'yard-sidebar', style: { left: `${SIDEBAR_X}px` } }, [doors, actions]);
+    this.root.replaceChildren(frame, lying, topbar, panel, sidebar, this.info);
     this.inspectedCard = DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null;
     previewCost();
     this.positionHouseRooms();
@@ -861,9 +867,16 @@ export class DayScene implements Scene {
     const wire = this.wireForecast();
     const failing = failingCamera(this.state);
     this.cameraScreen = null;
-    if (!failing) return wire;
+    if (!failing) {
+      this.cameraPreview = null;
+      return wire;
+    }
+    // A fence stroke rebuilds these controls for every post. Keep the small
+    // exposure until Hugo checks the channel again.
+    const feed = this.cameraPreview ??= yardCamera(failing, (ctx, view) => this.paintYard(ctx, view));
     const screen = this.cameraScreen = pickUp(el('details', { class: 'rattle-plan', data: { lying: 'camera' } }, [
-      el('summary', {}, [el('i', { class: 'camera-screen' }), el('span', { text: fmt(s.rattle.forecast, { sector: s.sector[failing] }) })]),
+      el('summary', {}, [feed.screen, el('span', { text: fmt(s.rattle.forecast, { sector: s.sector[failing] }) })]),
+      feed.monitor,
       el('p', { class: 'camera-sign', text: s.rattle.flicker }),
       el('p', { class: 'camera-sign', text: s.rattle.screen }),
       el('p', { class: 'camera-sign', text: hasDetector(this.state) ? s.rattle.held : s.rattle.shop }),
@@ -879,7 +892,7 @@ export class DayScene implements Scene {
       this.nextTinsCall = this.time + RATTLE.callEvery / 4;
       void audio.prepareSample('vo_rattle_idea');
     });
-    return wire ? el('div', {}, [screen, wire]) : screen;
+    return wire ? el('div', { class: 'rattle-pair' }, [screen, wire]) : screen;
   }
 
   /** The wire strung for tonight, as the Tonight card forecasts it: one line, which goes to the hedge it is on. */
@@ -936,23 +949,12 @@ export class DayScene implements Scene {
    * built, the wagon, the wire if it is strung. Painted once for whoever shows it as a picture.
    */
   private yardStill(): ReturnType<WireYard['still']> {
-    const state = this.state;
     const width = 1280, height = 660;
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     const view: View = { rot: this.rot, zoom: .86, cx: GRID_W / 2, cy: GRID_H / 2, x: 0, y: 0, w: width, h: height };
-    const wire = wireForNight(state);
-    const frame: WorldFrame = {
-      ...this.standing(),
-      ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: null } }),
-      devices: this.deviceVisuals(),
-      particles: [],
-    };
     const ctx = canvas.getContext('2d');
-    if (ctx) {
-      drawWorld(ctx, view, frame);
-      applyDaylight(ctx, view, this.daylightProgress, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
-    }
+    if (ctx) this.paintYard(ctx, view);
     const at = (sector: SectorId) => {
       const point = rattlePoint(sector);
       const percent = (x: number, y: number) => { const p = project(view, x, y); return [p.x / width * 100, p.y / height * 100] as const; };
@@ -966,6 +968,19 @@ export class DayScene implements Scene {
       url: canvas.toDataURL('image/jpeg', .9), ratio: width / height,
       hedges: { portail: at('portail'), grange: at('grange'), arriere: at('arriere'), verger: at('verger') },
     };
+  }
+
+  /** Pictures taken from the desk have no construction ghost, hover glow or repair preview. */
+  private paintYard(ctx: CanvasRenderingContext2D, view: View) {
+    const wire = wireForNight(this.state);
+    const frame: WorldFrame = {
+      ...this.standing(), houseGlow: 0, thingGlow: {},
+      ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: null } }),
+      devices: this.state.yard.devices.map(d => dayDeviceVisual(d)),
+      particles: [],
+    };
+    drawWorld(ctx, view, frame);
+    applyDaylight(ctx, view, this.daylightProgress, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
   }
 
   /** What stands in the yard today whoever looks at it, and however: the part of a frame the day's state decides. */
@@ -1054,11 +1069,10 @@ export class DayScene implements Scene {
     const armed = sirenForNight(this.state);
     if (!armed || !sirenPackFor(this.state.day)) return null;
     const { siren: s, sector } = S();
-    return el('section', { class: 'siren-forecast', data: { armed: 'true' } }, [
+    return el('button', { class: 'siren-forecast', data: { armed: 'true', sirenRoute: armed },
+      onClick: () => this.previewSiren(armed) }, [
       el('strong', { text: fmt(s.tonight, { sector: sector[armed] }) }),
-      el('div', { class: 'siren-controls' }, [
-        el('button', { class: 'btn', text: s.inspect, data: { sirenRoute: armed }, onClick: () => this.previewSiren(armed) }),
-      ]),
+      el('span', { text: s.inspect }),
     ]);
   }
 
@@ -2017,7 +2031,7 @@ export class DayScene implements Scene {
 
   /** The approaches tonight's infected come from: the tracks the protagonist found this morning. */
   private expectedSectors(): SectorId[] {
-    const seen = new Set(weekPlan(planForNight(this.state.day, sirenForNight(this.state) ?? this.sirenPreview), this.state.day, this.state).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
+    const seen = new Set(tonightPlan(this.state.day, this.state, this.sirenPreview).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
     return SECTOR_IDS.filter((sector) => seen.has(sector));
   }
 
@@ -2089,6 +2103,7 @@ export class DayScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     const state = this.state;
+    this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
     const removing = this.mode.kind === 'dismantle' && this.hoverDevice && !this.hoverDevice.broken && DEVICES[this.hoverDevice.type].blocks
       ? this.hoverDevice
       : null;

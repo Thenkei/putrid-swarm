@@ -1341,16 +1341,26 @@ button:disabled {
   color: #ff9a7a;
 }
 
-.day-actions {
+/* Share the available height. An undamaged house leaves more room for the evening report. */
+.yard-sidebar {
   position: absolute;
-  right: 20px;
-  bottom: 20px;
+  inset: 68px 20px 20px auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  width: 262px;
-  /* Reserve the upper corner for the view controls and up to five repair rows. */
-  max-height: 407px;
+  gap: 10px;
+}
+.day-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  margin-top: auto;
+}
+.day-prep {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
 }
 
 .day-actions > .tonight {
@@ -1362,6 +1372,7 @@ button:disabled {
 
 .day-actions > .btn {
   flex: none;
+  padding-inline: 8px;
   min-height: 37px;
   font-size: 19px;
   flex-direction: column;
@@ -1430,10 +1441,7 @@ button:disabled {
 
 /* Leave the ground between the doors and the evening controls free for building. */
 .door-chips {
-  position: absolute;
-  right: 20px;
-  top: 68px;
-  width: 262px;
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1545,9 +1553,22 @@ button:disabled {
 }
 
 .tonight {
-  padding: 8px 12px 6px;
+  padding: 7px 10px;
   font-size: 18px;
-  line-height: 1.25;
+  line-height: 1.12;
+}
+.tonight > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: #e6ba71;
+}
+.tonight > b::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, #ab885666, transparent);
 }
 
 .tonight b {
@@ -1573,8 +1594,7 @@ button:disabled {
 .rattle-plan > summary::after { flex: none; margin-left: 0 !important; }
 .camera-screen {
   flex: none; width: 44px; height: 32px; border: 2px solid #35302a; border-radius: 6px / 7px;
-  background: repeating-linear-gradient(0deg, #0000 0 2px, #0007 2px 3px), linear-gradient(180deg, #55705e 0 38%, #1d2a22 38% 46%, #6d8a73 46% 100%) 0 0 / 100% 200%;
-  box-shadow: inset 0 0 7px #000d;
+  background: #161a12; filter: saturate(.6) contrast(1.13);
 }
 .rattle-plan > .held-sheet {
   width: min(560px, 92vw); padding: clamp(14px, 2.6vw, 22px); border: 0; border-radius: 16px; rotate: none;
@@ -1582,29 +1602,50 @@ button:disabled {
 }
 .rattle-plan > .held-sheet > h3 { margin-bottom: 10px; border: 0; padding: 0; color: #cfc5a8; font-size: clamp(16px, 2.2vh, 19px); letter-spacing: .1em; text-transform: uppercase; }
 /* The screen itself: the orchard as the camera still gives it, the picture rolling. */
-.rattle-plan .held-body::before {
-  content: ''; display: block; height: clamp(70px, 20dvh, 150px); margin-bottom: 12px; border-radius: 12px / 14px;
-  background: repeating-linear-gradient(0deg, #0000 0 3px, #0008 3px 4px), linear-gradient(180deg, #5f7b67 0 30%, #18231c 30% 37%, #7c9a82 37% 100%) 0 0 / 100% 220%;
-  box-shadow: inset 0 0 26px #000, 0 0 0 3px #15120d;
+.yard-monitor {
+  position: relative; overflow: hidden; border-radius: 12px / 14px; margin-bottom: 12px;
+  background: #111512; box-shadow: 0 0 0 3px #15120d;
+}
+.yard-monitor::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 26px #000; }
+.held-sheet .yard-monitor canvas {
+  display:block; width:100%; max-height:31dvh; object-fit:cover;
+  filter: saturate(.42) hue-rotate(26deg) contrast(1.08);
+}
+.yard-monitor span {
+  position:absolute; left:12px; top:10px; padding:3px 6px; background:#101710ab;
+  color:#e7f2ce; font:bold 13px/1.2 monospace; letter-spacing:.09em; text-transform:uppercase;
 }
 .rattle-plan .held-sheet p { margin: 8px 0; }
+@media (min-width: 640px) and (max-height: 500px) {
+  .rattle-plan > .held-sheet { width: min(94vw, 880px); max-height: 96dvh; padding: 10px 16px; font-size: 16px; line-height: 1.28; }
+  .rattle-plan .held-body { display: grid; grid-template-columns: 42% 1fr; column-gap: 16px; }
+  .rattle-plan .yard-monitor { grid-row: 1 / span 3; align-self: center; margin: 0; }
+  .rattle-plan .yard-monitor canvas { max-height: 52dvh; }
+  .rattle-plan .held-sheet p { margin: 3px 0; }
+  .rattle-plan .held-sheet .held-back { margin-top: 2px; }
+}
 .rattle-plan .held-back { color: #cfc5a8; border-bottom-color: #cfc5a899; }
 .rattle-plan .held-back:is(:hover, :focus-visible) { color: #ffd27a; border-bottom-color: #ffd27a; }
 @media (prefers-reduced-motion: no-preference) {
-  .rattle-plan:not(.held-read) .camera-screen, .rattle-plan .held-body::before { animation: camera-rolls 2.3s steps(1) infinite; }
+  .rattle-plan:not(.held-read) .camera-screen { animation: camera-fault 4.8s steps(1) infinite; }
 }
-@keyframes camera-rolls {
-  0%, 61%, 100% { background-position: 0 0, 0 0; }
-  62% { background-position: 0 0, 0 34%; }
-  66% { background-position: 0 0, 0 71%; }
-  70% { background-position: 0 0, 0 12%; }
-  88% { background-position: 0 0, 0 55%; }
-  91% { background-position: 0 0, 0 0; }
+@keyframes camera-fault {
+  0%, 28%, 100% { filter: saturate(.6) contrast(1.13); }
+  24%, 26% { filter: grayscale(1) brightness(.42); }
+  25% { filter: grayscale(1); }
 }
 
 /* The wire strung for tonight, forecast on the Tonight card: one line that goes to its hedge. */
 .wire-panel { margin-top: 6px; }
 #ui .wire-panel .rattle-rigged { min-height: 44px; }
+.rattle-pair { display: grid; grid-template-columns: 1.28fr 1fr; gap: 5px; }
+#ui .rattle-pair .rattle-rigged {
+  height: 100%; padding: 3px; border: 1px solid #73604a; border-radius: 5px;
+  color: #ebd1a0; font-size: 17px; text-decoration: none; text-wrap: balance;
+}
+#ui .rattle-pair summary { gap: 4px; padding: 3px 4px; }
+.rattle-pair .camera-screen { width: 31px; height: 25px; }
+.rattle-pair .rattle-rigged:hover { background:#433523; }
 /* Under a finger, on a desk drawn small, the screen keeps the height of one. The wire has its own mark in the yard. */
 @media (pointer: coarse) and (orientation: landscape) {
   #ui .rattle-plan > summary { min-height: max(44px, calc(44px / var(--stage-scale, 1))); }
@@ -1621,25 +1662,26 @@ button:disabled {
 
 .siren-forecast {
   display: grid;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 8px;
+  justify-items: start;
+  align-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 5px;
+  padding: 3px 8px;
   border: 1px solid #806141;
   border-radius: 4px;
   background: #252116;
   color: #ebd1a0;
 }
-.siren-forecast strong { display: flex; align-items: center; gap: 7px; font-size: 19px; }
+.siren-forecast strong { display: flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 400; }
 .siren-forecast strong::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #5f5137; }
 .siren-forecast[data-armed=true] strong::before { background: #c9d996; box-shadow: 0 0 7px #c9d99680; }
 @media (prefers-reduced-motion:no-preference) {
   .siren-forecast[data-armed=true] strong::before { animation: siren-armed-light .38s ease-out; }
 }
 @keyframes siren-armed-light { from { opacity: .16; } }
-.siren-forecast .btn { min-height: 30px; padding: 3px 8px; font-size: 15px; }
-.siren-controls { display: flex; gap: 5px; }
-.siren-controls .btn { flex: 1; }
-.siren-controls [aria-pressed='true'] { border-color: #e3b365; color: #ffdfa0; }
+.siren-forecast span { padding-left: 14px; color: #ffe2a1; font-size: 16px; text-decoration: underline dotted #ac8d61; }
+.siren-forecast:is(:hover, :focus-visible) { background: #433523; border-color: #e3b365; }
 .siren-armed { color: #d5e6a3; }
 
 .build-heading { display: flex; align-items: center; justify-content: space-between; }

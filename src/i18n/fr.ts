@@ -315,7 +315,7 @@ export const fr = {
     refund: 'Récupère',
     nothing: 'rien',
     tonight: 'Cette nuit',
-    crowdWarning: '« Derrière chez vous, dans le bois, les mêmes têtes depuis trois jours. Sauf que chaque matin, il y en a plus. »',
+    crowdWarning: '« Trois jours que je les vois dans le bois derrière chez vous. Et chaque matin, y en a plus. »',
     tonightBoss: '{name} a passé la nuit dehors.',
     tonightFrom: 'Traces fraîches · {sectors}',
     /** Under it, for whoever watched the herd go by (core/crossing.ts hoovesTonight): the doors tonight's jumpers come to, or none. */

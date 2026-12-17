@@ -86,12 +86,15 @@ export function weekButton(app: App, refresh: () => void) {
   const pending = id && !decision(state,id) ? id : undefined;
   if (!pending && !log(state).length) return null;
   const button = el('button', { class: 'btn week-button', data: { incident: pending ?? 'log' },
-    text: pending ? '✦  ' + story(pending)[1] : L('Le carnet de la semaine','This week’s notes'),
+    text: pending ? '✦  ' + story(pending)[1] : L('Carnet','Week notes'),
     onClick: () => {
+      // Reading a clue updates the notebook without rebuilding the yard controls.
+      const current = app.state;
+      if (!current) return;
       const dialog = el('dialog',{class:'week-paper'});
       const close = el('button',{class:'week-close',text:L('Fermer','Close'), onClick:()=>dialog.close()});
       dialog.addEventListener('keydown',e=>e.stopPropagation());
-      dialog.addEventListener('close',()=>{ dialog.remove(); if (app.state !== state) refresh(); else button.focus(); }, {once:true});
+      dialog.addEventListener('close',()=>{ dialog.remove(); if (app.state !== current) refresh(); else button.focus(); }, {once:true});
       const draw = (s:GameState) => {
         dialog.replaceChildren(el('header',{},[el('b',{text:L('ET SI… ?','WHAT IF…?')}),close]));
         if (pending && !decision(s,pending)) {
@@ -126,7 +129,7 @@ export function weekButton(app: App, refresh: () => void) {
           dialog.append(el('section',{},[el('b',{text:'0'+incidents[entry]+' / '+row[1]}),el('p',{text:row[decision(s,entry)==='help'?6:7]})]));
         }
       };
-      draw(state);
+      draw(current);
       document.body.append(dialog);
       dialog.showModal();
       audio.play(pending==='visitor'?'vhs_knock':'letter_fold');

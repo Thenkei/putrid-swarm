@@ -317,6 +317,8 @@ try {
     const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
     for (const [rot, viewport] of [[0, { width: 960, height: 800 }], [1, { width: 1536, height: 720 }]]) {
       await page.setViewportSize(viewport);
+      // The browser can acknowledge a resize before the game has scaled its canvas.
+      await page.waitForFunction(({width,height}) => window.__app.scale === Math.min(width/1280,height/720), viewport);
       await day(rot, 7.5, 16.5);
       const rect = await page.locator('#game').boundingBox();
       const cell = async x => {

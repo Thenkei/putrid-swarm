@@ -12,7 +12,7 @@
 import { BOSS, ENEMIES } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { epicFlag } from './epics';
-import { planForNight } from './data/waves';
+import { tonightPlan } from './week';
 import type { Cost, EnemyTypeId, GameState, Intel, NightReport, SectorId } from './types';
 import { SECTOR_IDS } from './types';
 
@@ -196,8 +196,8 @@ export interface ChiefNotes {
 }
 
 /** Everything a night is made of, door by door: what he knows of the round. */
-export function nightBySector(night: number): SectorCount[] {
-  const plan = planForNight(night);
+export function nightBySector(night: number, campaign?: Partial<Pick<GameState, 'flags'>>): SectorCount[] {
+  const plan = tonightPlan(night, campaign);
   return SECTOR_IDS.map((sector) => {
     const counts = new Map<EnemyTypeId, number>();
     let boss: SectorCount['boss'] = null;
@@ -227,9 +227,9 @@ export const chiefNotes = (): ChiefNotes => ({
 });
 
 /** What the "tonight" card says on top of the tracks, today. */
-export function briefingFor(state: Pick<GameState, 'day' | 'phase' | 'intel'>): Briefing | null {
+export function briefingFor(state: Pick<GameState, 'day' | 'phase' | 'intel'> & Partial<Pick<GameState, 'flags'>>): Briefing | null {
   if (state.phase !== 'day') return null;
-  if (state.day === SHED.night + 1 && state.intel.includes('tonight')) return { kind: 'tonight', sectors: nightBySector(state.day) };
+  if (state.day === SHED.night + 1 && state.intel.includes('tonight')) return { kind: 'tonight', sectors: nightBySector(state.day, state) };
   if (state.day === BOSS_NIGHT.chief && state.intel.includes('chief')) return { kind: 'chief', chief: chiefNotes() };
   return null;
 }

@@ -291,7 +291,7 @@ export const en: Strings = {
     refund: 'Recovers',
     nothing: 'nothing',
     tonight: 'Tonight',
-    crowdWarning: '“Same faces in the woods behind your house three days running. Only there are more of them every morning.”',
+    crowdWarning: '“Three days in a row I’ve seen them in the woods out back. More every morning.”',
     tonightBoss: '{name} spent the night outdoors.',
     tonightFrom: 'Fresh tracks · {sectors}',
     tonightHooves: 'Among them, hooves: on the {sectors} side.',

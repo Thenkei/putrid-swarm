@@ -5,8 +5,8 @@ import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/dev
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { HedgeWatch, watchEnabled, watchFor, type Burst, type Rig } from './watch';
-import { weekPlan } from './week';
-import { NIGHT_LEAD_IN, PACING, planForNight, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
+import { tonightPlan } from './week';
+import { NIGHT_LEAD_IN, PACING, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
 import { ENTRIES, GRID_H, GRID_W, LANES, SPAWN_CELLS, idx, inGrid, isStaticBlocked, sectorOf } from './map';
 import type { CameraOutage } from './orchard';
@@ -617,8 +617,9 @@ export class NightSim {
     };
 
     if (campaign && watchEnabled(night, campaign)) this.watch = new HedgeWatch(watchFor(campaign, night));
-    this.plan = weekPlan(planForNight(night, siren), night, campaign);
-    this.sirenWave = siren ? sirenPackFor(night)?.wave ?? null : null;
+    const plan = tonightPlan(night, campaign, siren);
+    this.plan = plan;
+    this.sirenWave = plan.siren ? sirenPackFor(night)?.wave ?? null : null;
     this.waveCount = this.plan.waves.length;
     this.rebuildFields();
   }
