@@ -1,21 +1,17 @@
 import { journey, roadMotion, type Approach, type Journey } from '../core/journey';
 import type { GameState } from '../core/types';
-import { sprite } from '../engine/assets';
 import { calmMotion } from '../render/lighting';
-import { smoothstep } from '../render/noise';
-import { drawDrivingCabin } from '../render/travel-cabin';
-import { wheelGrip, roadsideFigure } from '../render/road-paint';
-import { drawPlate, oneArmed } from './common';
+import { countryRoad } from '../render/country-road';
+import { DAY_HOURS } from '../core/data/locations';
 import { RoadRadio } from './road-radio';
 import './road-drive.css';
 
-// The same illustrated wagon leaves the yard and takes the road. Only the
-// landscape moves through the windscreen. The radio owns the travel clock.
+// The painted wagon, wheels and verge share the distance travelled, even when braking.
 export class RoadDrive {
   private readonly radio: RoadRadio;
   private readonly plan: Journey;
   private elapsed = 0;
-  private tap = 0;
+  private extraDistance = 0;
   private stopped = false;
 
   constructor(
@@ -47,26 +43,18 @@ export class RoadDrive {
     if (!this.radio.extended) this.elapsed += dt;
     const left = this.plan.seconds - this.elapsed;
     if (left <= 0) return this.stop();
-    this.tap = this.radio.update(dt, left);
+    if (this.radio.extended) this.extraDistance += dt*roadMotion(left,!!this.plan.approach).speed;
+    this.radio.update(dt, left);
   }
 
   render(ctx: CanvasRenderingContext2D) {
     if (this.stopped) return false;
     const {seconds, approach} = this.plan;
     const still = calmMotion();
-    const t = this.elapsed;
-    const left = seconds-t;
-    const intro = this.outbound && !still && !this.radio.extended && seconds > 5 ? 1.5 : 0;
-    const cabin = sprite('plate_drive_cabin');
-    if (!cabin) return false;
-    const motion = roadMotion(left, !!approach);
-    const progress = 1 - motion.remaining / roadMotion(seconds-intro, !!approach).remaining;
-    drawDrivingCabin(ctx, cabin, still ? 0 : progress, approach && left < 3.8
-      ? () => roadsideFigure(ctx, approach, still ? 0 : motion.remaining, still ? 0 : t) : undefined);
-    wheelGrip(ctx, still ? 0 : .045*Math.sin(progress*Math.PI), oneArmed(this.state), still ? 0 : this.tap);
-    if (t < intro) {
-      drawPlate(ctx,'plate_drive_road',{zoom:1 + t*.025, alpha:1-smoothstep(intro-.42,intro,t)});
-    }
-    return true;
+    const motion = roadMotion(seconds-this.elapsed,!!approach);
+    const distance = roadMotion(seconds,!!approach).remaining - motion.remaining + this.extraDistance;
+    return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,
+      still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || this.state.escape ? -1 : 1,
+      approach, still ? 0 : this.elapsed, 1-this.state.hoursLeft/DAY_HOURS);
   }
 }

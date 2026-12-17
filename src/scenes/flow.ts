@@ -10,7 +10,9 @@ import { units } from '../core/encounters';
 import { arriveHome, type NeighborMeeting } from '../core/game';
 import type { GameState, LocationId } from '../core/types';
 import type { App, Scene } from '../engine/app';
-import { S, fmt, durationLabel } from '../engine/i18n';
+import type { Replay } from '../engine/replays';
+import { el } from '../engine/dom';
+import { S, fmt, durationLabel, line as L } from '../engine/i18n';
 import { tripLine } from './common';
 import { DayScene, type DayOptions } from './day';
 import { EndScene, type EndOptions } from './end';
@@ -30,8 +32,8 @@ import { EscapeScene } from './escape';
 
 export const goEscape = (app: App): void => app.go(() => new EscapeScene(app));
 
-export const goTitle = (app: App): void => app.go(() => new TitleScene(app));
-export const goDay = (app: App, options: DayOptions = {}): void => app.go(() => new DayScene(app, options));
+export const goTitle = (app: App): void => app.go(() => { app.leaveReplay(); return new TitleScene(app); });
+export const goDay = (app: App, options: DayOptions = {}): void => app.replaying ? goTitle(app) : app.go(() => new DayScene(app, options));
 export const goMap = (app: App): void => app.go(() => new MapScene(app));
 export const goCrossing = (app: App, id: LocationId): void => app.go(() => new CrossingScene(app, id));
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void => app.go(() => new LocationScene(app, id, meeting));
@@ -41,7 +43,7 @@ export const goNightfall = (app: App, dusk?: DuskView): void => app.go(() => new
 export const goNight = (app: App): void => app.go(() => new NightScene(app));
 export const goMorning = (app: App, dawnAge?: number): void => app.go(() => new MorningScene(app, dawnAge));
 export const goEnd = (app: App, options: EndOptions = {}): void =>
-  app.go(() => new EndScene(app, options), options.swarmTime === undefined ? 'fade' : 'cut');
+  app.replaying ? goTitle(app) : app.go(() => new EndScene(app, options), options.swarmTime === undefined ? 'fade' : 'cut');
 export const goOrchard = (app: App): void => app.go(() => new OrchardScene(app));
 
 /** The played chapters: the scene each one is, and the picture a run it ended is remembered by. */
@@ -51,10 +53,20 @@ const CHAPTER_SCENES: Readonly<Record<ChapterId, { readonly scene: (app: App) =>
   // Nothing on the radio ends a run: its plate is never shown as an end, it is only the desk it happens at.
   radio: { scene: (app) => new RadioScene(app), endPlate: 'plate_radio' },
 };
-export const goChapter = (app: App, chapter: ChapterId): void => app.go(() => CHAPTER_SCENES[chapter].scene(app));
+export const goChapter = (app: App, chapter: ChapterId): void => app.go(() => {
+  app.stageChapter(chapter);
+  return CHAPTER_SCENES[chapter].scene(app);
+});
 export const chapterEndPlate = (chapter: ChapterId): string => CHAPTER_SCENES[chapter].endPlate;
 /** How a finished run plays out — a house lost, or the seventh dawn — before the end screen. */
 export const goFinale = (app: App, options: FinaleOptions = {}): void => app.go(() => new FinaleScene(app, options));
+
+export function replayChapter(app: App, id: Replay, state: GameState) {
+  app.beginReplay(state, el('button',{class:'replay-exit',text:L('Quitter la reprise','Exit replay'),onClick:()=>goTitle(app)}));
+  if (id==='escape') goEscape(app);
+  else if (id==='finale') goFinale(app);
+  else goChapter(app,id);
+}
 
 /** Pulls into the yard: the load joins the refuge's stock, and the day goes on from there. */
 function unload(app: App): void {

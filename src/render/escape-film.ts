@@ -42,11 +42,14 @@ function mirror(c: Ctx) {
   c.clip();
 }
 
-/** The cabin's mirror has the same registration in the 3D drive and painted fallback. */
+/** Brief mirror insert over the painted road as the house falls away. */
 export function houseInMirror(c: Ctx, time: number) {
   const home = sprite('plate_return');
   if (!home || time > 4) return;
   c.save();
+  c.globalAlpha = 1 - ease(2.5,4,time);
+  c.fillStyle='#281c14';
+  c.beginPath(); c.roundRect(614,56,268,69,13); c.fill();
   mirror(c);
   const size = 465 / (1 + time * .9);
   c.globalAlpha = .85 * (1 - ease(2.5, 4, time));

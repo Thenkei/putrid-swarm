@@ -25,6 +25,7 @@ import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, line } from '../engine/i18n';
+import { archiveReplay } from '../engine/replays';
 import { endingsTally, keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
 import { drawMobStride } from '../render/infected';
@@ -442,6 +443,7 @@ export class FinaleScene implements Scene {
     // The full song can add both the dawn and the last chord, or just the chord on an encore.
     const before = endingsTally().seen;
     for (const id of endingsOf(this.kind, this.playedOut)) rememberEnding(id);
+    if (this.dawn && !this.app.replaying) archiveReplay('finale',this.state);
     return { firstTime: endingsTally().seen > before, previousCount: before };
   }
 

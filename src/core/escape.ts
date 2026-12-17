@@ -122,7 +122,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
         break;
       case 'rescue': case 'leave': case 'packAid': case 'siding':
         r.rescued = action === 'rescue' || action === 'packAid';
-        if (action === 'leave' && r.passenger === 'leonie') delete r.passenger;
+        if ((action === 'leave' || action === 'siding') && r.passenger === 'leonie') delete r.passenger;
         r.minutes += action === 'siding' ? 6 : action === 'packAid' ? 8
           : r.delay! + (action !== 'rescue' ? 0 : r.passenger === 'leonie' ? 5 : 18);
         r.stop = 'station';

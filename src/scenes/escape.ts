@@ -4,6 +4,7 @@ import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
+import { archiveReplay } from '../engine/replays';
 import { rememberEnding } from '../engine/progress';
 import { loadFilm } from '../render/escape-film';
 import { Screening } from './escape-screening';
@@ -41,7 +42,10 @@ export class EscapeScene implements Scene {
     const state = this.app.state!;
     const r = route(state.hoursLeft, log, state)!;
     const { stop, ending } = r;
-    if (ending) rememberEnding(endingId('escape', ending));
+    if (ending) {
+      rememberEnding(endingId('escape', ending));
+      if (!this.app.replaying) archiveReplay('escape', state);
+    }
     const shot = ending ?? (stop === 'farewell' || stop === 'forest' || stop === 'ridge' ? stop : undefined);
     const root = el('div', { class: 'escape', data: { stop: ending ?? stop, ...(shot && { shot }) } });
     const panel = el('section', { class: 'escape-page' });
@@ -98,7 +102,7 @@ export class EscapeScene implements Scene {
         : L('Barrière fermée à 11 h', 'Gate closed at 11 am') }));
     }
     if (ending) {
-      actions.append(albumButton('end')!, el('button', { data: { restart: '' }, text: L('Revenir au samedi matin', 'Return to Saturday morning'), onClick: () => this.home() }));
+      actions.append(albumButton('end')!, el('button', { data: { restart: '' }, text: this.app.replaying ? L('Retour au menu', 'Back to menu') : L('Revenir au samedi matin', 'Return to Saturday morning'), onClick: () => this.home() }));
     }
     if (stop === 'call' || stop === 'farewell') actions.append(el('button', { data: { stay: '' }, text: L('Rester pour le concert', 'Stay for the concert'), onClick: () => this.home() }));
     panel.append(actions);

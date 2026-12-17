@@ -125,7 +125,7 @@ async function tour(phone) {
     await skip();
     await click('.escape .end-seen');
     assert.equal(await page.locator('.ending-album li.seen').count(),phone ? 3 : 4);
-    await click('.ending-album button');
+    await click('.ending-album .press-close');
     await click('[data-restart]');
     await page.locator('.escape-start').waitFor();
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));

@@ -2,6 +2,7 @@
 // Start → the news breaks in → a long drag, smoke fills the frame → "plus tard".
 
 import { RewindScene, rewindLabel } from './rewind';
+import { watched, markWatched } from '../engine/replays';
 import { newCampaign } from '../core/game';
 import { fallenDeskPicture } from '../core/pictures';
 import { shownVersion } from '../core/version';
@@ -16,7 +17,7 @@ import { SAVER_AFTER, SAVER_CORNER_AT, saverAt } from '../engine/saver';
 import { drawPlate } from './common';
 import { CreditsScene } from './credits';
 import { JOINT, MUG, POWER, SPEAKER, VOLUME_STEP_CLICK, VOLUME_STEP_WHEEL, desk, inside } from './desk';
-import { goDay, goTitle, resumeGame } from './flow';
+import { goDay, goTitle, resumeGame, replayChapter } from './flow';
 import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
 
@@ -279,7 +280,7 @@ export class TitleScene implements Scene {
 
     const note = this.view === 'confirm' ? s.title.confirmNew : '';
     // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
-    const seen = this.view === 'confirm' ? null : albumButton('crt');
+    const seen = this.view === 'confirm' ? null : albumButton('crt',(id,snapshot)=>this.whenReady(()=>replayChapter(this.app,id,snapshot)));
     this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen, versionLabel()]));
     // Whatever was over the menu stays over it when the menu is redrawn.
     if (this.mire) this.root.append(this.mire.node);
@@ -289,7 +290,13 @@ export class TitleScene implements Scene {
   }
 
   private begin(): void {
-    this.whenReady(() => this.app.go(() => new IntroScene(this.app)));
+    this.whenReady(() => {
+      if (watched('skip') && watched('intro')) {
+        this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+        this.app.save();
+        goDay(this.app, { reveal: true });
+      } else this.app.go(() => new IntroScene(this.app));
+    });
   }
 
   update(dt: number): void {
@@ -480,6 +487,7 @@ export class IntroScene implements Scene {
       audio.play('engine');
     } else {
       this.done = true;
+      markWatched('intro');
       hush();
       this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
       this.app.save();

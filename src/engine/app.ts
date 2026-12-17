@@ -1,5 +1,6 @@
 // Application shell: one canvas, one HUD layer, one active scene, one fixed-step loop.
 
+import { archiveReplay, type Replay } from './replays';
 import { CampaignStorage, type Checkpoint } from './campaign-storage';
 import { S } from './i18n';
 import type { GameState } from '../core/types';
@@ -284,19 +285,49 @@ export class App {
 
   // ───────────────────────────── Persistence ─────────────────────────────
 
+  private replayOrigin: { state: GameState | null; exit: HTMLElement } | null = null;
+  private chapterEntry: { id: Replay; state: GameState } | null = null;
+  get replaying() { return this.replayOrigin !== null; }
+
+  stageChapter(id: Replay) {
+    if (!this.replaying && this.state) this.chapterEntry = { id, state: this.state };
+  }
+
+  beginReplay(state: GameState, exit: HTMLElement) {
+    if (this.replaying) return;
+    this.replayOrigin = { state: this.state, exit };
+    this.campaign = state;
+    document.body.append(exit);
+  }
+
+  leaveReplay() {
+    this.chapterEntry = null;
+    if (!this.replayOrigin) return;
+    this.replayOrigin.exit.remove();
+    this.campaign = this.replayOrigin.state;
+    this.replayOrigin = null;
+  }
+
   history(state: GameState): Checkpoint[] {
+    if (this.replaying) return [];
     return this.saves.history(state);
   }
 
   rewind(point: Checkpoint, state: GameState): void {
+    if (this.replaying) return;
     this.saves.rewind(point);
     this.state = state;
     this.save();
   }
 
   save(moment?: 'outing'): void {
-    if (!this.state) return;
+    if (!this.state || this.replaying) return;
     this.saves.save(this.state, moment);
+    if (this.chapterEntry && (this.state.phase === 'day' || this.state.phase === 'lost')) {
+      const { id, state } = this.chapterEntry;
+      this.chapterEntry = null;
+      if (state.seed === this.state.seed) archiveReplay(id,state);
+    }
     this.updateSaveStatus();
   }
 
@@ -307,6 +338,7 @@ export class App {
   }
 
   clearSave(): void {
+    if (this.replaying) return;
     this.saves.clear();
     this.updateSaveStatus();
   }

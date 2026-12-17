@@ -4,6 +4,12 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.12 · Et si… ?
+
+New campaigns draw two or three of eight village events. A marked button in the yard opens the current scene. Examine the photograph before choosing. Later, the week's notes and the town station recall the outcome. The dates survive reload and rewind. The yard stays fixed as you move the pointer. The wagon uses the yard's illustrated wheels and body all the way to the village.
+
+Select the endings counter for **Le Courrier de la Vallée**. Each discovered ending gets an illustrated clipping. Sealed issues offer optional hints. From the title screen, replay the orchard, shed, CB, convoy and concert after completing them in this version. The latest entry snapshot for each chapter is stored separately. Replays can add clippings but cannot replace your campaign. The checkbox skips previously watched opening and convoy films.
+
 ## Alpha 0.11 · Leave the valley
 
 After Saturday’s radio chapter, choose **Convoy** in the yard by 10 am. Listen to Friday’s messages and decide whether to stay for Sunday’s concert or load the wagon. There’s room for one passenger if you leave some gear behind. At the fork, station and roadblock, click the objects in the scene to investigate. The clock advances with your decisions. The last ferry leaves at 11.
@@ -28,7 +34,7 @@ If Hugo goes out early, the Camper drops by the next morning. A second bottle me
 
 ## Alpha 0.7 · Two honks
 
-On the second and fourth days, someone can flag down the wagon. Keep to the original destination or take a different turn. Listen to the villagers, check the time and look for what has changed. Hugo records what he heard in his notebook. Four new French recordings have English subtitles. Select the endings counter on the title or recap screen to see the collection. Unseen entries stay blank.
+On the second and fourth days, someone can flag down the wagon. Keep to the original destination or take a different turn. Listen to the villagers, check the time and look for what has changed. Hugo records what he heard in his notebook. Four new French recordings have English subtitles. Select the endings counter on the title or recap screen to see the collection. Unseen entries hide their title and story.
 
 Searches now open on clues from the scene. The optional hint is free and the cost of a first move stays visible.
 

@@ -43,7 +43,7 @@ export function labels(r: Route): Record<Move, string> {
       : L('Dégager le passeur avec les bûcherons', 'Help the loggers free the ferryman'),
     leave: r.passenger === 'leonie' ? L('Repartir sans Léonie', 'Drive on without Léonie')
       : L('Attendre la voie libre et le laisser', 'Wait for the road and leave him'),
-    siding: r.week?.depotKey ? L('Utiliser la clé du dépôt', 'Use the depot key') : L('Marcel ouvre la voie de service', 'Let Marcel unlock the service road'),
+    siding: r.passenger==='leonie' ? L('Prendre la voie sans Léonie','Take the service road without Léonie') : r.week?.depotKey ? L('Utiliser la clé du dépôt', 'Use the depot key') : L('Marcel ouvre la voie de service', 'Let Marcel unlock the service road'),
     packAid: L('Suivre la meute pour le secourir', 'Follow the pack to rescue him'),
     receipt: L('Retourner le ticket', 'Turn over the receipt'),
     brace: r.passenger ? L('Faire tenir le flexible', 'Ask for a hand with the hose')
@@ -113,11 +113,12 @@ export function account(r: Route, log: readonly Move[]): string {
       + (r.minutes >= 555 ? L('La file double derrière le pin. ', 'Traffic is backing up behind the pine. ') : '')
       + L('Le pin a coincé le passeur près de l’abri. Son fils pilote le bac. « Sortez-moi de là et je vous ferai passer après la fermeture. »',
         'The ferryman is trapped under the fallen tree. His son runs the ferry. “Get me out and I’ll get you across after closing.”')
+      + (r.week?.depotKey && withLeonie ? L(' La clé du cheminot ouvre la voie de service.', ' The railwayman’s key fits the service gate.') : '')
       + (withLeonie ? L(' Léonie saisit le cric. « Je ne le laisse pas là. »', ' Léonie grabs the jack. “I won’t leave him.”') :
         r.week?.depotKey ? L(' La clé du cheminot ouvre la voie de service.', ' The railwayman’s key fits the service gate.') : withMarcel ? L(' Marcel a la clé du dépôt.', ' Marcel has a depot key.') : '')
       + (r.week?.wolves ? L(' Le petit loup ressort derrière l’abri. Il y a un passage.', ' The cub emerges behind the shelter. There’s a path.') : '');
     case 'station': return (r.rescued ? L('Le passeur a rejoint sa barque. ', 'The ferryman made it back to his boat. ') :
-      log.includes('leonie') && log.includes('leave') ? L('Dans le rétro, Léonie manœuvre le cric toute seule. ', 'In the mirror Léonie is working the jack alone. ') :
+      log.includes('leonie') && (log.includes('leave') || log.includes('siding')) ? L('Dans le rétro, Léonie manœuvre le cric toute seule. ', 'In the mirror Léonie is working the jack alone. ') :
       log.includes('siding') ? L('Le cadenas claque derrière nous. ', 'The gate locks behind us. ') :
       log.includes('arrow') ? L('La déviation a coûté 28 minutes. ', 'The diversion cost 28 minutes. ') : '')
       + L('Le moteur de la pompe est froid. Un ticket dépasse du tiroir de la caisse.', 'The pump motor is cold. A receipt sticks out of the till.')
