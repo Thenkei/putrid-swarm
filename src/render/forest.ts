@@ -243,7 +243,7 @@ export function prepareForest(view: View): void {
   }
 }
 
-/** A hovered tree may be baked on one side of a tile seam and depth-sorted on the other. */
+/** A tree over the work site may straddle a seam between two forest tiles. */
 function drawTileStand(ctx: CanvasRenderingContext2D, stamp: Stamp, time: number, rot: Rot, opacity: number): void {
   ctx.save();
   ctx.globalAlpha *= opacity;
