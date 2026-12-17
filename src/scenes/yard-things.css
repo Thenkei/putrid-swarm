@@ -64,7 +64,7 @@
  * is full on the thing, where the pointer turns into a magnifying glass: the same light as in a painted room
  * (scenes/lived-scene.css). What has been looked at keeps less of it still.
  */
-@media (min-width: 681px), (orientation: landscape) {
+@media (min-width: 881px), (orientation: landscape) {
   #ui .yard-thing > .yard-mark, #ui .yard-thing[data-side=left] > .yard-mark {
     --rest:.16; left:calc(var(--mark-high) / -2); right:auto; justify-content:center; width:var(--mark-high); border-radius:50%; filter:none;
     cursor:url('../cursors/inspect.svg') 12 12, pointer;
@@ -84,12 +84,12 @@
   /* While the yard is being built on, the lights go out with the names. */
   #ui .yard-things-aside .yard-thing > .yard-mark::before { opacity:0; }
 }
-@media (min-width: 681px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
+@media (min-width: 881px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
   /* A finger cannot come near: a little more shows at rest. */
   #ui .yard-thing > .yard-mark { --rest:.34; }
   #ui .yard-thing.held-read > .yard-mark { --rest:.1; }
 }
-@media (min-width: 681px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
+@media (min-width: 881px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
   .yard-thing > .yard-mark::before { transition:opacity .22s ease-out; }
   .yard-thing:not(.held-read) > .yard-mark::before { animation:yard-glint 3.4s ease-in-out infinite; }
 }
@@ -99,27 +99,15 @@
 }
 
 /*
- * A phone held upright shows the yard a third of its size: nothing on it could be pressed. What lies there is set
- * in a row under the desk instead, drawn at the size of the screen, each still under its own name.
+ * On an upright screen reserve the whole picture for building, panning and zooming.
+ * The House shortcut in yard-desk.ts brings these named objects into reach.
  */
-@media (max-width: 680px) and (orientation: portrait) {
-  #stage:has(.yard-things) { overflow:visible; }
+@media (max-width: 880px) and (orientation: portrait) {
   #ui .yard-things {
     --mark-font:16px; --mark-high:44px;
-    left:50%; top:calc(100% + 60px / var(--stage-scale, 1)); display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
-    width:min(94vw, 380px); height:auto; max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 64px); overflow:auto; overscroll-behavior:contain;
-    transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); pointer-events:auto;
+    position:static; display:flex; flex-wrap:wrap; width:100%; height:auto; pointer-events:auto;
   }
   #ui .yard-things > .yard-thing { position:static; width:auto; }
-  #ui .yard-things > .info-card {
-    position:static;
-    flex:0 0 100%;
-    width:100%;
-    min-width:0;
-    padding:8px 12px;
-    font-size:16px;
-  }
-  #ui .yard-things > .info-card.yard-plan, #ui .yard-things-aside > .info-card { order:-1; }
   #ui .yard-things .info-card b { font-size:18px; }
   #ui .yard-things .plan-price { gap:3px 8px; }
   #ui .yard-things .plan-price .res { font-size:16px; }
@@ -135,7 +123,7 @@
  * Under the desk of a phone held upright the things are a list of the desk, not papers: each a line in its hand,
  * an amber dot before it while it has not been looked at.
  */
-@media (max-width: 680px) and (orientation: portrait) {
+@media (max-width: 880px) and (orientation: portrait) {
   #ui .yard-things { gap:6px 8px; }
   #ui .yard-thing > .yard-mark, #ui .yard-things > .house-room { filter:none; }
   #ui .yard-things :is(.yard-tag, .house-words), #ui .yard-things .yard-thing[data-side=left] .yard-tag {

@@ -197,8 +197,10 @@ export class App {
   }
 
   private stagePoint(clientX: number, clientY: number): { x: number; y: number } {
-    const rect = this.stage.getBoundingClientRect();
-    return { x: (clientX - rect.left) / this.scale, y: (clientY - rect.top) / this.scale };
+    // The portrait yard fills the screen width with the painted part of the canvas.
+    // Use the same bounds for taps, dragging and both fingers of a pinch.
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: (clientX - rect.left) * STAGE_W / rect.width, y: (clientY - rect.top) * STAGE_H / rect.height };
   }
 
   private locatePointer(clientX: number, clientY: number, target: EventTarget | null): void {

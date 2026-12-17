@@ -1,0 +1,271 @@
+.yard-desk, .yard-scroll { display: contents; }
+.yard-jumps, .yard-free, .door-price, .door-health { display: none; }
+
+/* The guide shares its scroll area with the selected defense on a short screen. */
+.yard-guide-piece {
+  grid-column: 1 / -1;
+  padding: 10px 12px;
+  margin-top: 10px;
+  background: #17120d;
+  border: 1px solid #6c5231;
+  border-radius: 6px;
+  font-size: clamp(16px, 1.5vw, 19px);
+}
+.yard-guide-piece > img { float: left; width: clamp(56px, 8vw, 90px); aspect-ratio: 1; object-fit: contain; margin-right: 12px; }
+.yard-guide-sections .yard-guide-piece h3 { margin: 0 0 4px; }
+.yard-guide-piece .plan-price { margin-top: 6px; }
+.yard-guide-piece .plan-price .bad { color: #ffaba0; }
+
+@media (max-width: 880px) and (orientation: portrait) {
+  /* The yard is the 976 × 652 window at (292, 56) on the 1280 × 720 canvas.
+     Keep the frame and the picture together, independent of the scrolling tools. */
+  #stage:has(.yard-desk) {
+    --head: calc(64px + env(safe-area-inset-top));
+    --yard-scale: calc(1280 / 976);
+    --yard-height: calc(652px * var(--stage-scale) * var(--yard-scale));
+    --readout: clamp(62px, 8.6dvh, 78px);
+    --tools-y: calc(var(--head) + var(--yard-height));
+    --yard-shift: translate(
+      calc(640px - 292px - 488px * var(--yard-scale)),
+      calc(360px - 56px + (var(--head) - 50dvh) / var(--stage-scale))
+    ) scale(var(--yard-scale));
+    overflow: visible;
+    background: transparent;
+  }
+  @media (min-aspect-ratio: 4/5), (max-height: 540px) {
+    #stage:has(.yard-desk) { --yard-scale: 1; }
+  }
+  #stage:has(.yard-desk) #game {
+    transform-origin: 292px 56px;
+    transform: var(--yard-shift);
+    clip-path: inset(56px 12px 12px 292px round 8px);
+  }
+  .yard-frame { transform-origin: top left; transform: var(--yard-shift); }
+  #ui .yard-desk {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vw;
+    height: 100dvh;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+    display: grid;
+    grid-template-rows: var(--head) calc(var(--yard-height) + 46px + var(--readout)) 44px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .yard-desk > .topbar {
+    position: relative;
+    inset: auto;
+    height: auto;
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) 44px;
+    grid-template-rows: 1fr 1fr;
+    gap: 0 8px;
+    padding: env(safe-area-inset-top) 4px 0 8px;
+    font-size: clamp(14px, 4vw, 18px);
+    letter-spacing: .01em;
+    border-radius: 0;
+  }
+  .yard-desk .topbar :is(.sep, .daylight, .house-label) { display: none; }
+  .yard-desk .topbar .muted { color: #efc587; text-align: right; }
+  @media (max-width: 360px) {
+    .yard-desk > .topbar { column-gap: 5px; font-size: 13px; }
+    .yard-desk .topbar .res { gap: 2px; }
+  }
+  .yard-desk .topbar .cost {
+    grid-column: 1 / 4;
+    margin: 0;
+    gap: clamp(5px, 2.5vw, 13px);
+  }
+  .yard-desk .topbar .res { gap: 3px; font-size: clamp(15px, 4.1vw, 18px); }
+  .yard-desk .topbar .res img { width: 18px; height: 17px; }
+  .yard-desk .topbar .house { position: absolute; bottom: -3px; left: 0; width: 100%; height: 4px; }
+  .yard-desk .topbar .icon-btn { grid-area: 1 / 4 / 3; min-height: 44px; width: 44px; }
+  .yard-desk .chip-arm { position: absolute; top: calc(100% + 6px); left: 4px; font-size: 13px; }
+  .yard-desk .chip-shed { left: auto; right: 4px; }
+
+  /* Keep the scroll container unpositioned. The camera strip and the selection
+     inside it are anchored to the desk, so they never scroll off with a card. */
+  #ui .yard-scroll {
+    grid-row: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 5px max(5px, (100vw - 600px) / 2) 12px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #966937 #160f09;
+    pointer-events: auto;
+    background: radial-gradient(ellipse at top, #322519, #130e09);
+  }
+  .yard-desk .yard-sidebar { display: contents; }
+  .yard-desk :is(.build-panel, .day-actions, .door-chips, .yard-things) { position: static; flex: none; width: 100%; }
+  .yard-desk .view-tools {
+    position: absolute;
+    inset: var(--tools-y) 0 auto;
+    height: 46px;
+    margin: 0;
+    padding: 0;
+    background: linear-gradient(#382c1e, #201a13);
+    pointer-events: auto;
+  }
+  .yard-desk .view-tools button { white-space: nowrap; font-size: clamp(15px, 4vw, 18px); }
+  .yard-desk .view-tools :is(.yard-help, .yard-turn) { font-size: 22px; }
+  #ui .yard-desk .info-card {
+    position: absolute;
+    inset: calc(var(--tools-y) + 46px) 0 auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    height: var(--readout);
+    align-content: safe center;
+    display: grid;
+    gap: 3px;
+    padding: 4px 10px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #211a12;
+    font-size: clamp(15px, 4.1vw, 17px);
+    line-height: 1.14;
+    pointer-events: auto;
+  }
+  /* At rest the warning takes the place of the generic hint. Keep one
+     message, outside the terrain, without moving the actions underneath it. */
+  .yard-desk:has(.crowd-warning) .yard-tip { display: none; }
+  .yard-desk .tonight .crowd-warning {
+    position: absolute;
+    top: calc(var(--tools-y) + 46px);
+    left: 0;
+    right: 0;
+    height: var(--readout);
+    margin: 0;
+    align-content: safe center;
+    border: 0;
+    padding: 5px 10px;
+    background: #211a12;
+    overflow-y: auto;
+    font-size: clamp(14px, 3.9vw, 17px);
+    line-height: 1.13;
+  }
+  .yard-desk:not(:has(.yard-tip)) .crowd-warning { display: none; }
+  .yard-desk .crowd-warning i { width: 40px; height: 45px; }
+  #ui .yard-desk:has(.yard-free) .info-card { padding-right: 56px; }
+  .yard-desk .yard-free {
+    position: absolute;
+    top: calc(var(--tools-y) + 46px + var(--readout) / 2 - 22px);
+    right: 5px;
+    z-index: 1;
+    display: block;
+    width: 44px;
+    height: 44px;
+    border: 1px solid #846240;
+    border-radius: 5px;
+    color: #ffce88;
+    font-size: 28px;
+  }
+  .yard-jumps { display: flex; grid-row: 3; background: #1c150f; border-bottom: 1px solid #665034; }
+  .yard-jumps button {
+    flex: 1;
+    position: relative;
+    text-transform: uppercase;
+    color: #d7c19a;
+    min-height: 44px;
+    padding: 0 3px;
+    font-size: clamp(14px, 4vw, 18px);
+  }
+  .yard-jumps button:is(:first-child, :last-child) { flex-grow: 1.25; }
+  .yard-jumps button[aria-current=location] {
+    color: #ffcc78;
+    background: linear-gradient(#392c1c, #594020);
+    box-shadow: inset 0 -3px #f0ad52;
+  }
+  .yard-desk:has(.has-mail, .house-room-calls, .yard-thing:not(.held-read)) .yard-jumps button:nth-child(2)::after,
+  .yard-desk:has(.door-chips .row .low) .yard-jumps button:nth-child(3)::after,
+  .yard-desk:has(.day-prep, .escape-start) .yard-jumps button:last-child::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 5px;
+    width: 6px;
+    height: 6px;
+    background: #ffb44c;
+    border-radius: 50%;
+  }
+  .yard-desk:has(.door-chips .row .low) .yard-jumps button:nth-child(3)::after { background: #ff806b; }
+
+  .yard-desk .build-panel {
+    display: grid;
+    order: -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+    border: 0;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .yard-desk :is(.build-heading, .build-panel h3, .dev-card kbd) { display: none; }
+  .yard-desk .dev-card {
+    grid-template-columns: 35px minmax(0, 1fr);
+    min-height: 64px;
+    gap: 3px 4px;
+    padding: 5px;
+  }
+  .yard-desk .device-thumb { grid-row: 1 / 4; }
+  .yard-desk .device-thumb img { width: 34px; height: 36px; }
+  .yard-desk .stock-count { font-size: 14px; bottom: -6px; }
+  .yard-desk :is(.dev-card .meta, .dev-card .name) { display: contents; }
+  .yard-desk .dev-card { font-size: clamp(15px, 4vw, 17px); line-height: 1; text-transform: uppercase; }
+  .yard-desk .dev-card time { grid-column: 2; grid-row: 3; margin: 0; font-size: 13px; }
+  .yard-desk .dev-card .cost { grid-column: 2; grid-row: 2; gap: 5px; }
+  .yard-desk .dev-card .res { gap: 1px; font-size: 14px; }
+  .yard-desk .dev-card .res img { width: 15px; height: 14px; }
+  .yard-desk .dev-card .tag { grid-column: 2; grid-row: 3; justify-self: end; padding: 1px 3px; font-size: 12px; letter-spacing: 0; }
+  .yard-desk .tool-row { grid-column: 1 / -1; }
+  .yard-desk .undo-build { grid-area: 4 / 2; }
+  .yard-desk .undo-build button { white-space: normal; text-wrap: balance; }
+  .yard-desk .tool-row .btn { min-height: 44px; font-size: 16px; }
+  .yard-desk .build-panel .band-shelf { grid-column: 1 / -1; justify-content: center; gap: 18px; }
+  .yard-desk .notebook-shelf { align-self: center; width: 96px; }
+  .yard-desk .door-chips { gap: 4px; padding: 5px; }
+  .yard-desk .door-chips .row {
+    grid-template-columns: minmax(100px, 42%) 1fr;
+    grid-template-rows: 1fr 6px;
+    gap: 1px 6px;
+    min-height: 52px;
+    padding: 3px;
+    font-size: 16px;
+  }
+  .yard-desk .door-chips .row > span:first-child { display: flex; align-items: center; }
+  .yard-desk .door-chips .door-location { flex: 1; min-width: 44px; min-height: 44px; text-align: left; }
+  .yard-desk .door-health { display: block; color: #decba6; font-size: 14px; letter-spacing: 0; }
+  .yard-desk .door-chips .row.house-repair > span:first-child { flex-direction: column; align-items: flex-start; }
+  .yard-desk .row:has(.low) .door-health { color: #ffa58e; }
+  .yard-desk .door-chips .meter { grid-area: 2 / 1; height: 6px; }
+  .yard-desk .door-chips .btn.icon-btn {
+    grid-area: 1 / 2 / -1;
+    min-height: 46px;
+    width: 100%;
+    height: auto;
+    gap: 4px;
+    padding: 3px 6px;
+  }
+  .yard-desk .door-price { display: block; text-wrap: balance; font-size: clamp(14px, 3.8vw, 16px); text-transform: none; white-space: normal; letter-spacing: .01em; }
+  .yard-desk .day-actions { margin-top: 0; }
+  .yard-desk .day-actions > .tonight { flex: none; overflow: visible; }
+  .yard-desk .day-actions :is(.btn, .week-button) { min-height: 44px; }
+
+  #stage:has(.yard-desk) :is(#toast, #subtitle) {
+    inset: auto auto calc(360px + (50dvh - var(--tools-y) + 4px) / var(--stage-scale)) 50%;
+    width: 94vw;
+    transform-origin: bottom left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    font-size: 16px;
+  }
+  #stage:has(.yard-desk):has(.modal) #toast { visibility: hidden; }
+  #stage:has(.yard-desk) .toast { padding: 5px 10px; font-size: 16px; }
+}

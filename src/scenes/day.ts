@@ -107,6 +107,7 @@ import { FROG_LANDS_AT, FROG_SPLASH_AT, ROBIN_SETTLED_AT, SquirrelMotion } from 
 import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
 import { VISIBLE_DOORS } from '../render/house';
+import { renderYardDesk } from './yard-desk';
 import { daylightMeter, costLine, describeCost, inventoryBar, showStockChanges } from './common';
 import { shellsOf } from '../core/shells';
 import { goEscape, goMap, goNightfall, goTitle } from './flow';
@@ -122,8 +123,9 @@ function yardActionIcon(src: string): HTMLImageElement {
 }
 
 function doorActionButton(icon: string, label: string, title: string, onClick: () => void): HTMLButtonElement {
-  const button = el('button', { class: 'btn icon-btn', title, onClick }, [yardActionIcon(icon)]);
+  const button = el('button', { class: 'btn icon-btn', title, onClick }, [yardActionIcon(icon), el('span', { class: 'door-price', text: title })]);
   button.setAttribute('aria-label', label);
+  button.setAttribute('aria-description', title);
   return button;
 }
 
@@ -467,7 +469,7 @@ export class DayScene implements Scene {
     if (this.previousStock) showStockChanges(stock, this.previousStock.inventory, shellsOf(this.previousStock));
     const daylight = daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft);
     this.previousStock = state;
-    const houseMeter = el('span', { class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]);
+    const houseMeter = el('span', { title: `${yard.houseHp} / ${HOUSE_MAX_HP}`, class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]);
     const topbar = el('div', { class: 'topbar' }, [
       el('span', { class: 'label-strong', text: fmt(s.day.day, { n: state.day, weekday: s.weekday[weekdayOf(state.day)] }) }),
       el('span', { class: 'sep' }),
@@ -479,7 +481,7 @@ export class DayScene implements Scene {
       state.shed === 'chained' ? el('span', { class: 'chip-arm chip-shed', text: s.day.shedChained, title: fmt(s.day.shedChainedNote, { duration: durationLabel(SHED.upkeepHours) }) }) : null,
       stock,
       el('span', { class: 'sep' }),
-      el('span', { text: s.day.house }),
+      el('span', { class: 'house-label', text: s.day.house }),
       houseMeter,
       el('button', { class: 'btn icon-btn', text: '☰', title: s.end.menu, onClick: () => goTitle(this.app) }),
     ]);
@@ -581,7 +583,7 @@ export class DayScene implements Scene {
         }, [yardActionIcon(dismantleIcon), s.day.dismantle]),
         repairAllButton,
       ]),
-      el('div', { class: 'tool-row' }, [el('button', {
+      el('div', { class: 'tool-row undo-build' }, [el('button', {
         class: 'btn',
         text: s.day.undo,
         disabled: !fresh,
@@ -620,7 +622,9 @@ export class DayScene implements Scene {
       this.counters.set(sector, counter);
       const row = el('div', { class: 'row', data: { door: sector } }, [
         el('span', {}, [
-          el('button', { class: 'door-location', text: s.sector[sector], title: fmt(s.day.showDoor, { sector: s.sector[sector] }), onClick: () => this.showDoor(sector) }),
+          el('button', { class: 'door-location', title: fmt(s.day.showDoor, { sector: s.sector[sector] }), onClick: () => this.showDoor(sector) }, [
+            s.sector[sector], el('small', { class: 'door-health', text: `${barricade.hp} / ${max}` }),
+          ]),
           counter,
         ]),
         el('span', { class: `meter house ${ratio <= 0.35 ? 'low' : ''}`, title: `${barricade.hp} / ${max}` }, [
@@ -637,7 +641,7 @@ export class DayScene implements Scene {
     });
     // The top bar always shows house health. Give it a row here only when there is work to do.
     const houseRow = yard.houseHp < HOUSE_MAX_HP ? el('div', { class: 'row house-repair' }, [
-      el('span', {}, [s.day.house]),
+      el('span', {}, [s.day.house, el('small', { class: 'door-health', text: `${yard.houseHp} / ${HOUSE_MAX_HP}` })]),
       el('span', { class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}`, title: `${yard.houseHp} / ${HOUSE_MAX_HP}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]),
       doorActionButton(
         repairIcon,
@@ -869,8 +873,8 @@ export class DayScene implements Scene {
       lying.prepend(twin);
     }
     // A room of the house is entered by pressing the house itself (scenes/house-room.ts): its pane is lit on the
-    // painting and its button stands on the roof for the keyboard. On a phone held upright, where nothing of the
-    // yard can be pressed, the buttons are set out with what lies there in the row under the desk.
+    // painting and its button stands on the roof for the keyboard. In portrait, the House shortcut
+    // brings the rooms and the things lying in the yard into reach together.
     this.houseRooms = refuge.rooms;
     this.hoverHouse = this.overRoom = null;
     for (const room of this.houseRooms) {
@@ -888,13 +892,14 @@ export class DayScene implements Scene {
     this.closeBuildWheel();
     const sidebar = el('div', { class: 'yard-sidebar', style: { left: `${SIDEBAR_X}px` } }, [doors, actions]);
     lying.append(this.info);
-    this.root.replaceChildren(frame, lying, topbar, panel, sidebar);
+    renderYardDesk(this.root, frame, topbar, panel, lying, sidebar, this.mode.kind === 'idle'
+      ? null : () => this.setMode({ kind: 'idle' }));
     this.carHover = reviewing();
-    this.inspectedCard = DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null;
+    this.inspectedCard = HOVERS?.matches ? DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null : null;
     previewCost();
     this.positionHouseRooms();
     this.layThings();
-    this.panelDoor = SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null;
+    this.panelDoor = HOVERS?.matches ? SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null : null;
     this.updateHover(this.app.pointer, true);
   }
 
@@ -1207,6 +1212,24 @@ export class DayScene implements Scene {
         el('dt', {}, [el('kbd', { text: gesture })]), el('dd', { text: action }),
       ])),
     ]));
+    // A touch screen has no hover preview. Bring the selected piece into the guide,
+    // with its current orientation and the same price and capacity as the build menu.
+    if (this.mode.kind === 'build') {
+      const { type } = this.mode;
+      const { name, desc } = s.device[type];
+      const { cost, buildHours } = DEVICES[type];
+      const { inventory, hoursLeft } = this.state;
+      const art = this.buildIcons.get(type)?.cloneNode();
+      const shortage = this.buildShortage(type);
+      sections.unshift(el('section', { class: 'yard-guide-piece' }, [
+        art, el('h3', { text: name }), el('div', { text: desc }),
+        el('div', { class: 'plan-price' }, [
+          costLine(cost, inventory), durationLabel(buildHours),
+          el('span', { class: shortage ? 'bad' : 'plan-covered',
+            text: shortage || fmt(s.day.buildCapacity, { n: affordableCount(inventory, type, hoursLeft) }) }),
+        ]),
+      ]));
+    }
     const close = (): void => {
       dialog.remove();
       this.closeGuide = null;
@@ -1668,7 +1691,7 @@ export class DayScene implements Scene {
       return;
     }
     const hint = this.mode.kind === 'dismantle' ? controls.dismantleHint : controls.selectHint;
-    this.info.replaceChildren(el('span', { class: 'muted', text: hint }));
+    this.info.replaceChildren(el('span', { class: this.mode.kind === 'idle' ? 'muted yard-tip' : 'muted', text: hint }));
   }
 
   private openBuildWheel(pointer: Pointer): void {

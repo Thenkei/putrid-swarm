@@ -371,7 +371,7 @@ export const fr = {
     guideTitle: 'Les commandes de la cour',
     guideResume: 'Revenir à la cour',
     touch: {
-      selectHint: 'Choisissez une défense à gauche. Zoomez avec deux doigts.',
+      selectHint: 'Choisissez une défense. Zoomez avec deux doigts.',
       dragHint: 'Glissez un doigt pour tracer une palissade.',
       turnHint: 'Touchez ↻ pour tourner, puis une case pour construire.',
       repairHint: 'Touchez pour réparer.',
@@ -384,7 +384,7 @@ export const fr = {
           { gesture: 'Trajets', action: 'Affichez les chemins prévus. La flèche près d’une porte indique combien de pièges couvriront son accès.' },
         ] },
         { title: 'Construire et réparer', controls: [
-          { gesture: 'Poser', action: 'Choisissez une défense à gauche. Tournez-la avec ↻ et touchez une case libre.' },
+          { gesture: 'Poser', action: 'Choisissez une défense. Tournez-la avec ↻ et touchez une case libre.' },
           { gesture: 'Palissade', action: 'Glissez un doigt pour tracer une rangée. Le bouton Annuler rend le temps et les matériaux de la dernière pose.' },
           { gesture: 'Réparer', action: 'Touchez à nouveau la défense sélectionnée pour libérer la main, puis touchez la pièce abîmée.' },
           { gesture: 'Feuillage', action: 'Les branches s’éclaircissent là où vous construisez ou réparez.' },

@@ -346,7 +346,7 @@ export const en: Strings = {
     guideTitle: 'Yard controls',
     guideResume: 'Return to the yard',
     touch: {
-      selectHint: 'Choose a defense on the left. Zoom with two fingers.',
+      selectHint: 'Choose a defense. Zoom with two fingers.',
       dragHint: 'Drag one finger to draw a line of palisades.',
       turnHint: 'Tap ↻ to rotate, then tap a tile to build.',
       repairHint: 'Tap to repair.',
@@ -359,7 +359,7 @@ export const en: Strings = {
           { gesture: 'Routes', action: 'Show predicted paths. The arrow by each door previews how many traps will cover it.' },
         ] },
         { title: 'Build and repair', controls: [
-          { gesture: 'Build', action: 'Choose a defense on the left. Rotate it with ↻ and tap a free tile.' },
+          { gesture: 'Build', action: 'Choose a defense. Rotate it with ↻ and tap a free tile.' },
           { gesture: 'Palisade', action: 'Drag one finger to draw a row. Undo recovers the time and materials from your last build.' },
           { gesture: 'Repair', action: 'Tap the selected defense again to free your hand, then tap the damaged piece.' },
           { gesture: 'Branches', action: 'Branches fade where you build or repair.' },

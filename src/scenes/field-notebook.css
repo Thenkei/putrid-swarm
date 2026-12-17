@@ -101,10 +101,7 @@
   .notebook-binding { padding-top:16px; } .notebook-index { margin-top:5px; }
   .notebook-leaf { margin-top:5px; padding-top:8px; }
 }
-/* In portrait the world is letterboxed. Use the margin above it for the pocket book. */
 @media(max-width:880px) and (orientation:portrait) {
-  #stage:has(.notebook-shelf) { overflow:visible; }
-  .build-panel .notebook-shelf { position:absolute; right:0; bottom:calc(100% + 6px / var(--stage-scale)); width:calc(72px / var(--stage-scale)); }
   .field-notebook.from-shelf[open]:not(.notebook-cover-open)::after { left:0; }
 }
 .notebook-crop { position:relative; overflow:hidden; }

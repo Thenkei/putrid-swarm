@@ -16,10 +16,6 @@
   .band-desk.has-mail::after,.band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
   @keyframes band-led { 50% { box-shadow:0 0 15px 4px #ff4905c9; background:#fff0aa; } }
 }
-@media(max-width:880px) and (orientation:portrait) {
-  .build-panel .band-shelf { position:absolute; top:-58px; left:0; width:1256px; height:0; }
-  .band-desk { position:absolute; right:calc(80px / var(--stage-scale)); bottom:calc(100% + 6px / var(--stage-scale)); transform-origin:bottom right; transform:scale(calc(.72 / var(--stage-scale))); }
-}
 dialog.band-room {
   margin:auto; padding:0; border:1px solid #aa7348; width:min(1130px,96vw); max-width:none; max-height:94dvh;
   color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; pointer-events:auto; overflow:auto;
