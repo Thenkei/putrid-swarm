@@ -132,12 +132,16 @@ try {
       assert.ok(notice<=1 && actions<=1, where+' clips a warning');
       assert.ok(gap>=8, where+' overlaps the exit controls');
     }
-    if (width > height) {
+    {
       const wire = page.locator('[data-lying=wire] .yard-mark');
       for (let i=0; i<2; i++) {
         await wire.click({trial:true});
-        const right = await page.locator('.yard-sidebar').evaluate(node=>node.getBoundingClientRect().left);
-        assert.ok(await wire.evaluate((node,x)=>node.getBoundingClientRect().right<=x, right),'hedge hidden on side '+i);
+        const bounds = await page.locator(phone ? '.yard-scroll' : '.yard-sidebar').boundingBox();
+        assert.ok(await wire.evaluate((node,{bounds,phone})=>{
+          const b=node.getBoundingClientRect();
+          return phone ? b.left>=bounds.x-1 && b.right<=bounds.x+bounds.width+1 &&
+            b.top>=bounds.y-1 && b.bottom<=bounds.y+bounds.height+1 : b.right<=bounds.x;
+        },{bounds,phone}),'hedge hidden on side '+i);
         await page.keyboard.press('KeyR');
         await page.waitForTimeout(500);
       }

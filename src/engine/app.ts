@@ -197,7 +197,7 @@ export class App {
   }
 
   private stagePoint(clientX: number, clientY: number): { x: number; y: number } {
-    // The portrait yard fills the screen width with the painted part of the canvas.
+    // On small screens the yard resizes just the painted part of the canvas.
     // Use the same bounds for taps, dragging and both fingers of a pinch.
     const rect = this.canvas.getBoundingClientRect();
     return { x: (clientX - rect.left) * STAGE_W / rect.width, y: (clientY - rect.top) * STAGE_H / rect.height };

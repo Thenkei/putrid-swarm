@@ -7,7 +7,7 @@ const [url, dir] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive: true });
 const browser = await launch();
 try {
-  for (const [lang, width, height, phone] of [['fr', 1280, 720, false], ['fr', 390, 844, true], ['en', 844, 390, true]]) {
+  for (const [lang, width, height, phone] of [['fr', 1280, 720, false], ['fr', 390, 844, true], ['en', 844, 390, true], ['fr', 568, 320, true]]) {
     const page = await browser.newPage({ viewport: { width, height }, isMobile: phone, hasTouch: phone, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -52,10 +52,10 @@ try {
       const r = n.getBoundingClientRect();
       return [r.left, r.right, r.height, n.scrollWidth - n.clientWidth];
     }))) {
-      assert.ok(box[0] >= 0 && box[1] <= width && box[3] <= 1, JSON.stringify({width,box}));
-      if (width < height) assert.ok(box[2] >= 43, JSON.stringify({width,box}));
+      assert.ok(box[0] >= -.01 && box[1] <= width + .01 && box[3] <= 1, JSON.stringify({width,box}));
+      if (phone) assert.ok(box[2] >= 43, JSON.stringify({width,box}));
     }
-    await press(width < height ? '.yard-help' : '.guide-toggle');
+    await press(phone ? '.yard-help' : '.guide-toggle');
     await page.waitForTimeout(180); // Let the browser's tap highlight fade.
     await shot('guide');
     await page.keyboard.press('Equal');
@@ -120,15 +120,11 @@ try {
       }
       const note = page.locator('.info-card');
       const box = await note.boundingBox();
-      if (width > height) {
-        const original = await hand();
-        await page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
-        assert.deepEqual(await hand(), original, 'A tap on the visible card cannot build through it');
-        assert.ok(Math.abs((await note.boundingBox()).y - box.y) > 150, 'The note reveals the ground');
-      } else {
-        const toolbar = await page.locator('.view-tools').boundingBox();
-        assert.ok(box.y >= toolbar.y + toolbar.height && box.y + box.height <= height, 'The card sits below the yard');
-      }
+      const frame = await page.locator('.yard-frame').boundingBox();
+      assert.ok(box.y >= frame.y + frame.height - 1 || box.x >= frame.x + frame.width - 1, 'The note is outside the ground');
+      const originalHand = await hand();
+      await page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
+      assert.deepEqual(await hand(), originalHand, 'A tap on the visible card cannot build through it');
       // A single tap still builds just one post. Pinching on that same post must neither
       // repair it nor dismantle it, even when the corresponding action is available.
       await page.evaluate(() => Object.assign(window.__app.scene, {cx:7.5, cy:16.5, zoom:1.18}));

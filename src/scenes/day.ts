@@ -722,7 +722,10 @@ export class DayScene implements Scene {
 
     this.info = el('div', { class: 'panel info-card' });
     // The window onto the yard, seated in the desk like the panels around it.
-    const frame = el('div', { class: 'yard-frame', style: { left: `${RECT.x}px`, top: `${RECT.y}px`, width: `${RECT.w}px`, height: `${RECT.h}px` } });
+    const frame = el('div', { class: 'yard-frame', style: {
+      left: `var(--yard-x, ${RECT.x}px)`, top: `var(--yard-y, ${RECT.y}px)`,
+      width: `calc(${RECT.w} * var(--yard-unit, 1px))`, height: `calc(${RECT.h} * var(--yard-unit, 1px))`,
+    } });
     this.refundTag = el('div', { class: 'yard-refund' });
     frame.append(this.refundTag);
     // The mailbox holds a list (core/mailbox.ts): on day 4, her note from dawn and the slip from noon.
@@ -873,7 +876,7 @@ export class DayScene implements Scene {
       lying.prepend(twin);
     }
     // A room of the house is entered by pressing the house itself (scenes/house-room.ts): its pane is lit on the
-    // painting and its button stands on the roof for the keyboard. In portrait, the House shortcut
+    // painting and its button stands on the roof for the keyboard. On small screens, the House shortcut
     // brings the rooms and the things lying in the yard into reach together.
     this.houseRooms = refuge.rooms;
     this.hoverHouse = this.overRoom = null;
@@ -1105,10 +1108,10 @@ export class DayScene implements Scene {
     if (!this.tinsButton) return;
     const { x, y, width, height } = tinStakeRect(this.view);
     const style = this.tinsButton.style;
-    style.left = `${x - RECT.x}px`;
-    style.top = `${y - RECT.y}px`;
-    style.width = `${width}px`;
-    style.height = `${height}px`;
+    style.left = `${100 * (x - RECT.x) / RECT.w}%`;
+    style.top = `${100 * (y - RECT.y) / RECT.h}%`;
+    style.width = `${100 * width / RECT.w}%`;
+    style.height = `${100 * height / RECT.h}%`;
   }
 
   /**
@@ -1270,10 +1273,10 @@ export class DayScene implements Scene {
     this.mailboxButton.hidden = this.mailShowing().length === 0;
     const { x, y, width, height } = mailboxPaper(this.view);
     const style = this.mailboxButton.style;
-    style.left = `${x - RECT.x}px`;
-    style.top = `${y - RECT.y}px`;
-    style.width = `${width}px`;
-    style.height = `${height}px`;
+    style.left = `${100 * (x - RECT.x) / RECT.w}%`;
+    style.top = `${100 * (y - RECT.y) / RECT.h}%`;
+    style.width = `${100 * width / RECT.w}%`;
+    style.height = `${100 * height / RECT.h}%`;
   }
 
   /** The papers still sticking out of the box: her note until it is read, the slip while it is not unfolded. */
@@ -1676,8 +1679,8 @@ export class DayScene implements Scene {
         this.refundTag.replaceChildren(costLine(refund, undefined, '+'), timeText);
         this.refundTag.hidden = false;
         const left = point.x < RECT.x + RECT.w / 2;
-        this.refundTag.style.left = `${point.x - RECT.x + (left ? 16 : -16)}px`;
-        this.refundTag.style.top = `${Math.max(18, Math.min(RECT.h - 18, point.y - RECT.y - 10 * this.zoom))}px`;
+        this.refundTag.style.left = `${100 * (point.x - RECT.x + (left ? 16 : -16)) / RECT.w}%`;
+        this.refundTag.style.top = `${100 * Math.max(18, Math.min(RECT.h - 18, point.y - RECT.y - 10 * this.zoom)) / RECT.h}%`;
         this.refundTag.style.transform = left ? 'translateY(-50%)' : 'translate(-100%, -50%)';
         if (this.showRoutes && def.blocks && !device.broken && this.preview.traffic.has(idx(device.x, device.y))) {
           lines.push(el('div', { class: 'tally silent', text: s.day.dismantleGap }));

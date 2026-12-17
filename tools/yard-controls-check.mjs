@@ -315,7 +315,7 @@ try {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });
-    for (const [rot, viewport] of [[0, { width: 960, height: 800 }], [1, { width: 1536, height: 720 }]]) {
+    for (const [rot, viewport] of [[0, { width: 960, height: 800 }], [0, { width: 1088, height: 800 }], [1, { width: 1536, height: 720 }]]) {
       await page.setViewportSize(viewport);
       // The browser can acknowledge a resize before the game has scaled its canvas.
       await page.waitForFunction(({width,height}) => window.__app.scale === Math.min(width/1280,height/720), viewport);
@@ -366,6 +366,21 @@ try {
         await touch('touchEnd');
         assert.deepEqual(await built(), [], 'Changing view or palette cancels the pending tap');
         assert.equal(await page.evaluate(() => window.__app.pointer.down), false);
+      }
+
+      // The compact desk has no overlay on the garden. Leaving the picture for
+      // the door shortcut must not plant stakes or activate the shortcut.
+      if (viewport.width === 960) {
+        await day(rot, 7.5, 16.5);
+        await page.keyboard.press('Digit2');
+        const doors = await page.locator('.yard-jumps button').nth(2).boundingBox();
+        await touch('touchStart', first);
+        await touch('touchMove', {x:doors.x+doors.width/2, y:doors.y+doors.height/2});
+        assert.equal(await page.evaluate(() => window.__app.pointer.overCanvas), false);
+        await touch('touchEnd');
+        assert.deepEqual(await built(), []);
+        assert.equal(await page.locator('.yard-jumps button').first().getAttribute('aria-current'),'location');
+        continue;
       }
 
       // Release just inside the opaque door panel, over an otherwise buildable cell.

@@ -34,9 +34,9 @@
 /* While the yard is being built on, the house is not for stepping into: its light stays on. */
 #ui .house-room-aside { pointer-events:none; }
 /*
- * In portrait the House shortcut presents each room beside the things found outside (yard-things.css).
+ * On small screens the House shortcut presents each room beside the things found outside (yard-things.css).
  */
-@media (max-width: 880px) and (orientation: portrait) {
+@media (max-width: 1024px) {
   #ui .yard-things > .house-room { position:static; translate:none; width:auto; height:auto; border-radius:0; pointer-events:auto; text-align:left; }
   .house-room .house-light { display:none; }
   .house-room .house-words { position:static; width:auto; height:auto; overflow:visible; clip-path:none; }

@@ -16,40 +16,59 @@
 .yard-guide-piece .plan-price { margin-top: 6px; }
 .yard-guide-piece .plan-price .bad { color: #ffaba0; }
 
-@media (max-width: 880px) and (orientation: portrait) {
-  /* The yard is the 976 × 652 window at (292, 56) on the 1280 × 720 canvas.
-     Keep the frame and the picture together, independent of the scrolling tools. */
+@media (max-width: 1024px) {
+  /* Position the 976 × 652 yard in screen pixels. Both the canvas and its rim
+     use this rectangle, and App.stagePoint reads the canvas for every contact. */
   #stage:has(.yard-desk) {
     --head: calc(64px + env(safe-area-inset-top));
-    --yard-scale: calc(1280 / 976);
-    --yard-height: calc(652px * var(--stage-scale) * var(--yard-scale));
     --readout: clamp(62px, 8.6dvh, 78px);
-    --tools-y: calc(var(--head) + var(--yard-height));
-    --yard-shift: translate(
-      calc(640px - 292px - 488px * var(--yard-scale)),
-      calc(360px - 56px + (var(--head) - 50dvh) / var(--stage-scale))
-    ) scale(var(--yard-scale));
+    --picture-width: 100vw;
+    --picture-height: calc(var(--picture-width) * 652 / 976);
+    --picture-left: calc((100vw - var(--picture-width)) / 2);
+    --picture-top: var(--head);
+    --tools-height: 46px;
+    --tools-y: calc(var(--picture-top) + var(--picture-height));
+    --readout-y: calc(var(--tools-y) + var(--tools-height));
+    --readout-left: 0px;
+    --readout-width: 100vw;
+    /* The stage is centred and scaled. Convert back to its local coordinates. */
+    --yard-x: calc(640px + (var(--picture-left) - 50vw) / var(--stage-scale));
+    --yard-y: calc(360px + (var(--picture-top) - 50dvh) / var(--stage-scale));
+    --yard-unit: calc(var(--picture-width) / 976 / var(--stage-scale));
     overflow: visible;
     background: transparent;
   }
   @media (min-aspect-ratio: 4/5), (max-height: 540px) {
-    #stage:has(.yard-desk) { --yard-scale: 1; }
+    #stage:has(.yard-desk) { --picture-width: min(76.25vw, 72dvh); }
   }
   #stage:has(.yard-desk) #game {
-    transform-origin: 292px 56px;
-    transform: var(--yard-shift);
-    clip-path: inset(56px 12px 12px 292px round 8px);
+    left: calc(var(--yard-x) - 292 * var(--yard-unit));
+    top: calc(var(--yard-y) - 56 * var(--yard-unit));
+    width: calc(1280 * var(--yard-unit));
+    height: calc(720 * var(--yard-unit));
+    clip-path: inset(calc(56 * var(--yard-unit)) calc(12 * var(--yard-unit)) calc(12 * var(--yard-unit)) calc(292 * var(--yard-unit)) round 8px);
   }
-  .yard-frame { transform-origin: top left; transform: var(--yard-shift); }
-  #ui .yard-desk {
+  #ui :is(.yard-desk, .build-wheel-layer) {
     position: absolute;
-    top: 50%;
-    left: 50%;
+    inset: 50% auto auto 50%;
     width: 100vw;
     height: 100dvh;
     transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
     display: grid;
-    grid-template-rows: var(--head) calc(var(--yard-height) + 46px + var(--readout)) 44px minmax(0, 1fr);
+  }
+  /* The wheel uses stage coordinates on desktop. Reserve its price row even
+     with an empty hand so the pieces stay still as the pointer crosses them. */
+  #ui .build-wheel-layer {
+    place-content: center;
+    place-items: center;
+    grid-template-rows: 284px 90px;
+    gap: 6px;
+    background: #0b080688;
+  }
+  #ui .build-wheel { position: relative; inset: auto !important; }
+  #ui .wheel-preview { position: static; max-width: 100%; }
+  #ui .yard-desk {
+    grid-template-rows: var(--head) calc(var(--picture-height) + var(--tools-height) + var(--readout)) 44px minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -67,7 +86,14 @@
     border-radius: 0;
   }
   .yard-desk .topbar :is(.sep, .daylight, .house-label) { display: none; }
-  .yard-desk .topbar .muted { color: #efc587; text-align: right; }
+  .yard-desk .topbar .muted {
+    color: #efc587;
+    text-align: right;
+    white-space: normal;
+    text-wrap: balance;
+    font-size: min(1em, 1rem);
+    line-height: 1;
+  }
   @media (max-width: 360px) {
     .yard-desk > .topbar { column-gap: 5px; font-size: 13px; }
     .yard-desk .topbar .res { gap: 2px; }
@@ -81,7 +107,7 @@
   .yard-desk .topbar .res img { width: 18px; height: 17px; }
   .yard-desk .topbar .house { position: absolute; bottom: -3px; left: 0; width: 100%; height: 4px; }
   .yard-desk .topbar .icon-btn { grid-area: 1 / 4 / 3; min-height: 44px; width: 44px; }
-  .yard-desk .chip-arm { position: absolute; top: calc(100% + 6px); left: 4px; font-size: 13px; }
+  .yard-desk .chip-arm { position: absolute; pointer-events: none; top: calc(100% + 6px); left: 4px; font-size: 13px; }
   .yard-desk .chip-shed { left: auto; right: 4px; }
 
   /* Keep the scroll container unpositioned. The camera strip and the selection
@@ -105,7 +131,7 @@
   .yard-desk .view-tools {
     position: absolute;
     inset: var(--tools-y) 0 auto;
-    height: 46px;
+    height: var(--tools-height);
     margin: 0;
     padding: 0;
     background: linear-gradient(#382c1e, #201a13);
@@ -115,8 +141,8 @@
   .yard-desk .view-tools :is(.yard-help, .yard-turn) { font-size: 22px; }
   #ui .yard-desk .info-card {
     position: absolute;
-    inset: calc(var(--tools-y) + 46px) 0 auto;
-    width: auto;
+    inset: var(--readout-y) auto auto var(--readout-left);
+    width: var(--readout-width);
     min-width: 0;
     max-width: none;
     height: var(--readout);
@@ -139,9 +165,9 @@
   .yard-desk:has(.crowd-warning) .yard-tip { display: none; }
   .yard-desk .tonight .crowd-warning {
     position: absolute;
-    top: calc(var(--tools-y) + 46px);
-    left: 0;
-    right: 0;
+    top: var(--readout-y);
+    left: var(--readout-left);
+    width: var(--readout-width);
     height: var(--readout);
     margin: 0;
     align-content: safe center;
@@ -157,8 +183,8 @@
   #ui .yard-desk:has(.yard-free) .info-card { padding-right: 56px; }
   .yard-desk .yard-free {
     position: absolute;
-    top: calc(var(--tools-y) + 46px + var(--readout) / 2 - 22px);
-    right: 5px;
+    top: calc(var(--readout-y) + var(--readout) / 2 - 22px);
+    left: calc(var(--readout-left) + var(--readout-width) - 49px);
     z-index: 1;
     display: block;
     width: 44px;
@@ -260,12 +286,116 @@
   .yard-desk .day-actions :is(.btn, .week-button) { min-height: 44px; }
 
   #stage:has(.yard-desk) :is(#toast, #subtitle) {
-    inset: auto auto calc(360px + (50dvh - var(--tools-y) + 4px) / var(--stage-scale)) 50%;
-    width: 94vw;
+    inset: auto auto calc(360px + (50dvh - var(--tools-y) + 4px) / var(--stage-scale)) calc(var(--yard-x) + 488 * var(--yard-unit));
+    width: calc(var(--picture-width) - 16px);
     transform-origin: bottom left;
     transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
     font-size: 16px;
   }
   #stage:has(.yard-desk):has(.modal) #toast { visibility: hidden; }
   #stage:has(.yard-desk) .toast { padding: 5px 10px; font-size: 16px; }
+}
+
+/* Side by side. Keep the whole playable rectangle free, including the hedges.
+   On a shorter, wider screen the selected piece sits above the cards. When
+   there is room under the camera strip, use it for the piece instead. */
+@media (min-width: 480px) and (max-width: 1024px) and (orientation: landscape) {
+  #stage:has(.yard-desk) {
+    --safe-x: env(safe-area-inset-left);
+    --safe-y: env(safe-area-inset-top);
+    --usable-w: calc(100vw - var(--safe-x) - env(safe-area-inset-right));
+    --usable-h: calc(100dvh - var(--safe-y) - env(safe-area-inset-bottom));
+    --head: 58px;
+    --readout: clamp(64px, 11dvh, 78px);
+    --below-tools: 0px;
+    --room: calc(var(--usable-h) - var(--tools-height) - var(--below-tools));
+    --rail: clamp(clamp(284px, 50vw, 310px), var(--usable-w) - var(--room) * 976 / 652, min(44vw, 430px));
+    --field: calc(var(--usable-w) - var(--rail));
+    --picture-width: min(var(--field), var(--room) * 976 / 652);
+    --picture-left: calc(var(--safe-x) + (var(--field) - var(--picture-width)) / 2);
+    --picture-top: calc(var(--safe-y) + (var(--room) - var(--picture-height)) / 2);
+    --readout-left: calc(var(--safe-x) + var(--field));
+    --readout-width: var(--rail);
+    --readout-y: calc(var(--safe-y) + var(--head));
+  }
+  @media (max-aspect-ratio: 8/5), (max-width: 720px) and (max-aspect-ratio: 19/10) {
+    #stage:has(.yard-desk) {
+      --below-tools: var(--readout);
+      --readout-y: calc(var(--tools-y) + var(--tools-height));
+      --readout-left: var(--safe-x);
+      --readout-width: var(--field);
+    }
+  }
+
+  #ui .build-wheel-layer {
+    grid-template-columns: 284px minmax(0, 284px);
+    grid-template-rows: 1fr;
+    padding-inline: var(--safe-x) env(safe-area-inset-right);
+  }
+  #ui .yard-desk {
+    padding: var(--safe-y) env(safe-area-inset-right) env(safe-area-inset-bottom) var(--safe-x);
+    grid-template-columns: var(--field) var(--rail);
+    grid-template-rows: var(--head) calc(var(--readout) - var(--below-tools)) 44px minmax(0, 1fr);
+  }
+  #ui .yard-desk > :is(.topbar, .yard-jumps, .yard-scroll) { grid-column: 2; }
+  #ui .yard-desk > .topbar { grid-row: 1; padding-top: 0; font-size: 14px; column-gap: 6px; }
+  .yard-desk .topbar .cost { gap: 8px; }
+  .yard-desk .topbar .res { font-size: 15px; gap: 2px; }
+  /* A floating change would cover the current order or a navigation button. */
+  .yard-desk .topbar .cost:has([data-change]) { gap: 5px; }
+  .yard-desk .topbar .cost:has([data-change]) .res img { width: 15px; }
+  .yard-desk .topbar .res[data-change]::after {
+    position: static;
+    animation: none;
+    transform: none;
+    font-size: 13px;
+    padding: 1px;
+    border: 0;
+  }
+  .yard-desk .chip-arm { top: 4px; left: calc(4px - var(--field)); }
+  .yard-desk .chip-shed { left: auto; right: calc(100% + 6px); }
+  #ui .yard-scroll { padding-inline: 5px; }
+  .yard-jumps button { font-size: 14px; }
+  .yard-desk .view-tools { left: var(--safe-x); width: var(--field); }
+  .yard-desk .view-tools button { font-size: 16px; }
+  #ui .yard-desk .info-card { font-size: 15px; gap: 2px; }
+  #ui .yard-desk .plan-price { gap: 2px 6px; }
+  .yard-desk .tonight .crowd-warning { font-size: 14px; padding: 4px 7px; }
+  .yard-desk .door-price { font-size: 14px; }
+  .yard-desk .door-chips .row { font-size: 15px; }
+  .yard-desk .build-panel { gap: 3px; }
+  .yard-desk .dev-card { min-height: 50px; grid-template-columns: 31px minmax(0, 1fr); gap: 1px 3px; padding: 1px 4px; font-size: 15px; }
+  .yard-desk .dev-card .name { font-size: inherit; }
+  .yard-desk .device-thumb img { width: 30px; height: 30px; }
+  .yard-desk .stock-count { font-size: 13px; bottom: -6px; }
+  .yard-desk .dev-card .res { font-size: 13px; }
+  .yard-desk .dev-card .res img { width: 14px; height: 13px; }
+  .yard-desk .dev-card .tag { font-size: 11px; padding: 0 2px; }
+  .yard-desk .dev-card time { line-height: 1; }
+  .yard-desk .tool-row .btn { font-size: 15px; }
+  #ui .yard-desk .rattle-plan > summary { min-height: 44px; }
+  #ui .yard-desk .yard-thing > .yard-mark { max-width: 100%; }
+  #ui .yard-desk .yard-things > .yard-thing { max-width: 100%; }
+  @media (max-width: 567px) {
+    #stage:has(.yard-desk) { --readout: 98px; --tools-height: 90px; }
+    .yard-desk .view-tools { display: grid; grid-template-columns: repeat(6, 1fr); }
+    .yard-desk .view-tools button { grid-column: span 3; }
+    .yard-desk .view-tools :is(.yard-recenter, .yard-turn, .yard-help) { grid-row: 2; border-top: 1px solid var(--edge); }
+    .yard-desk .view-tools:has(.yard-turn) :is(.yard-recenter, .yard-turn, .yard-help) { grid-column: span 2; }
+    #ui .yard-desk .info-card { font-size: 14px; padding-left: 6px; }
+    #ui .yard-desk .plan-price { gap: 2px 4px; }
+    .yard-desk .crowd-warning i { display: none; }
+    .yard-desk .view-tools button { padding-inline: 1px; }
+    #ui .wheel-price { flex-wrap: wrap; }
+  }
+  @media (max-width: 625px) {
+    #ui .yard-desk > .topbar { font-size: 13px; column-gap: 4px; padding-inline: 4px; }
+    .yard-desk .topbar .cost { gap: 6px; }
+    .yard-desk .topbar .cost:has([data-change]) { gap: 4px; }
+    .yard-desk .topbar .cost:has([data-change]) .res { gap: 1px; font-size: 14px; }
+    .yard-desk .view-tools button { font-size: 14px; }
+    .yard-jumps button { font-size: 13px; }
+    .yard-desk .dev-card { font-size: 14px; }
+    .yard-desk .door-chips .row { grid-template-columns: 100px minmax(0, 1fr); }
+  }
 }
