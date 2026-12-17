@@ -1870,6 +1870,18 @@ export class NightScene implements Scene {
           }
           this.banner(s.registeredLetter[event.stage], event.stage === 'missed' ? 'bad' : 'good', event.stage === 'waiting');
           break;
+        case 'hedge': {
+          const cue = event.cue;
+          const text = {
+            sprint: line('Sprint imminent', 'Runner winding up'),
+            pack: line('Chiens en chasse', 'Dogs pairing up'),
+            chimes: line('Carillon · chien repoussé', 'Chimes · dog stopped'),
+            wire: line('Fil tendu · coureur arrêté', 'Tripwire · runner stopped'),
+          }[cue];
+          audio.play(({ sprint: 'hedge_twig', pack: 'snarl', chimes: 'tin', wire: 'net' } as const)[cue]);
+          this.banner(text + ' · ' + s.sector[event.sector], cue === 'pack' || cue === 'sprint' ? 'bad' : 'good');
+          break;
+        }
         case 'rattle':
           this.heardRattle(event);
           // The first ring of a run stops the night; whatever else happened in that instant waits for the page to be turned.

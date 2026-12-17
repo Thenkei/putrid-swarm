@@ -124,6 +124,7 @@ export interface TrapTally {
 }
 
 export interface NightReport {
+  readonly watch?: import('./watch').WatchReport;
   /** Absent in older saves, or on nights without a qualifying event. */
   readonly highlight?: NightHighlight;
   readonly night: number;

@@ -2,6 +2,7 @@ import { smoothstep } from '../render/noise';
 import { nearLeaves, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { weekPlan } from '../core/week';
+import { watchButton } from './watch';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -661,6 +662,7 @@ export class DayScene implements Scene {
       isUnlocked(place, state.day) && state.hoursLeft + 1e-9 >= roundTripHours(place));
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
+      watchButton(this.app, () => this.refresh()),
       weekButton(this.app, () => this.refresh()),
       el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app) }, [s.day.takeCar]),
       canLeave(state) && el('button', { class: 'btn escape-start', onClick: () => goEscape(this.app) },

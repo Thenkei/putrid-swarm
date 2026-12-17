@@ -39,6 +39,17 @@ try {
     await page.locator('[data-incident=log]').waitFor();
     assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['week.answer.'+id],id),1);
   }
+  await day('tracks');
+  await page.locator('[data-incident=tracks]').click();
+  await page.locator('.week-picture').click();
+  await page.locator('[data-answer=help]').click();
+  await page.locator('.week-close').click();
+  await page.locator('[data-watch=open]').click();
+  await shot('hedges');
+  await page.locator('[data-rig=wire][data-sector=grange]').click();
+  await page.locator('[data-watch=wire]').waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['watch.5']),2);
+  await shot('hedges-set');
   for(const kind of ['mail','camper','herd','ambush']) {
     await page.evaluate(async kind=>{
       const a=window.__app;

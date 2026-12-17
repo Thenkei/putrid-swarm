@@ -155,6 +155,9 @@ export class MorningScene implements Scene {
       row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn'),
       row(s.morning.autoTriggers, String(report?.autoTriggers ?? 0)),
       row(s.morning.triggers, String(report?.triggers ?? 0)),
+      ...(report?.watch ? [row(line('Sprints / duos', 'Sprints / pairs'), report.watch.sprints + ' / ' + report.watch.packs)] : []),
+      ...(report?.watch?.rig ? [row((report.watch.rig.kind === 'wire' ? line('Fil','Wire') : line('Carillon','Chimes')) +
+        ' · ' + s.sector[report.watch.rig.sector], String(report.watch.stopped) + ' / 3', report.watch.stopped ? 'good' : 'warn')] : []),
       row(s.morning.breaches, String(report?.breaches ?? 0), (report?.breaches ?? 0) > 0 ? 'bad' : 'good'),
       row(s.morning.devices, String(report?.devicesBroken ?? 0), (report?.devicesBroken ?? 0) > 0 ? 'bad' : 'good'),
       // Working traps nobody walked into: the yard marks which ones, the day after.

@@ -1257,6 +1257,28 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
   } : undefined;
   const draw = () => {
     contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z, 0.58 - movement.up);
+    const burst = enemy.burst;
+    if (burst && burst.stage !== 'ready' && !enemy.threshold) {
+      ctx.save();
+      ctx.translate(groundX, groundY - h * .53);
+      ctx.strokeStyle = burst.stage === 'signal' ? '#ffd283' : '#f1d091ab';
+      ctx.lineWidth = 2 * z;
+      ctx.beginPath();
+      if (burst.stage === 'signal') {
+        const radius = (reduced ? 17 : 22 - burst.left * 10) * z;
+        for (const sign of [-1,1]) {
+          ctx.moveTo(sign * radius, -h * .38);
+          ctx.lineTo(sign * (radius + 7*z), -h * .38 - 9*z);
+        }
+      } else {
+        for (const y of [0,7*z]) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(-forwardX * h * .8, y - forwardY * h * .8);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
     if (art.heavy && movement.step < 0.24 && !reduced) {
       const t = movement.step / 0.24;
       ctx.fillStyle = 'rgba(172,154,121,' + (0.19 * (1 - t)) + ')';

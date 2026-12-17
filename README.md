@@ -4,6 +4,10 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.14 · On the hedge
+
+From the second night of a new campaign, runners pause before sprinting and dogs pair up for a burst. Two yellow marks give you time to interrupt them with light. Check the hedge tracks from the yard after deciding where to send the migration. Spend 15 minutes on spring wire for runners or chimes for dogs at one entrance. The first three matches lose their burst and stop for three seconds. The morning report counts interceptions, sprints and pairs.
+
 ## Alpha 0.12 · Et si… ?
 
 New campaigns draw two or three of eight village events. A marked button in the yard opens the current scene. Examine the photograph before choosing. Later, the week's notes and the town station recall the outcome. The dates survive reload and rewind. The yard stays fixed as you move the pointer. The wagon uses the yard's illustrated wheels and body all the way to the village.

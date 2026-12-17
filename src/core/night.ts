@@ -4,6 +4,7 @@
 import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
+import { HedgeWatch, watchEnabled, watchFor, type Burst, type Rig } from './watch';
 import { weekPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, planForNight, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
@@ -113,6 +114,7 @@ export interface Enemy {
   blowRecovery: number;
   /** The door or device actually being gripped, including the recovery from a single blow. */
   gripTarget: SectorId | number | null;
+  burst?: Burst;
   nettedFor: number;
   /** The reel that first caught this enemy during its current restraint. */
   netCatch?: { readonly x: number; readonly y: number; readonly at: number };
@@ -202,6 +204,7 @@ export type SimEvent = (
   | { readonly type: 'stir'; readonly next: number }
   /** The last few of a spent wave give up and turn back to the hedge: `count` of them. Once per gap between two waves. */
   | { readonly type: 'ebb'; readonly count: number }
+  | { readonly type: 'hedge'; readonly cue: Rig | 'sprint' | 'pack'; readonly sector: SectorId }
   | { readonly type: 'spawn'; readonly enemy: EnemyTypeId; readonly sector: SectorId }
   /**
    * The tins on the wire (core/rattle.ts): `ring` for someone who walks, `count` rings so far; `torn` when something that
@@ -381,6 +384,7 @@ interface HouseDefense {
 }
 
 export class NightSim {
+  private readonly watch?: HedgeWatch;
   readonly night: number;
   time = 0;
   energy: number = COMBAT.nightEnergy;
@@ -612,6 +616,7 @@ export class NightSim {
       verger: yard.barricades.verger.hp,
     };
 
+    if (campaign && watchEnabled(night, campaign)) this.watch = new HedgeWatch(watchFor(campaign, night));
     this.plan = weekPlan(planForNight(night, siren), night, campaign);
     this.sirenWave = siren ? sirenPackFor(night)?.wave ?? null : null;
     this.waveCount = this.plan.waves.length;
@@ -1237,6 +1242,7 @@ export class NightSim {
       enemy.target = this.chooseTarget(enemy, sector);
     }
     this.enemies.push(enemy);
+    if (!enemy.fileRank) this.watch?.enter(enemy, sector, this.events);
     this.lastArrivalAt = this.time;
     // The wire spans the entry hedge. Use the edge the creature crossed, even when it flanks a different door.
     if (sector === this.rattleSector && this.rattleFate === 'held') this.crossWire(type, sector);
@@ -1398,6 +1404,7 @@ export class NightSim {
   }
 
   private updateEnemy(e: Enemy, dt: number): void {
+    if (e.burst) this.watch?.tick(e, dt);
     e.hitFlash = Math.max(0, e.hitFlash - dt);
     if (e.hitCrawlDepth && e.hitFlash === 0 && e.nettedFor <= 0 && e.stunnedFor <= 0) e.hitCrawlDepth = 0;
     e.blowRecovery = Math.max(0, e.blowRecovery - dt);
@@ -1472,6 +1479,7 @@ export class NightSim {
     if (e.lureDevice !== null && this.followLure(e, dt)) return;
     if (this.followEngine(e, dt)) return;
     if (e.fileRank && e.shielded && this.followChief(e, e.fileRank, dt)) return;
+    if (e.burst && this.watch?.holdForSignal(e, this.enemies, this.events)) return;
     this.advance(e, dt);
   }
 
@@ -1607,6 +1615,7 @@ export class NightSim {
 
   private speedOf(e: Enemy): number {
     let speed = e.def.speed;
+    if (e.burst?.stage === 'running') speed *= e.type === 'dog' ? 1.28 : 1.55;
     if (e.lit || e.dazzledFor) speed *= COMBAT.litSpeedMultiplier;
     if (e.hasteFor > 0) speed *= BOSS.chief.whistleSpeed;
     return speed;
@@ -2582,6 +2591,7 @@ export class NightSim {
     for (const sector of SECTOR_IDS) barricadeDamage[sector] = Math.round(this.barricadeStart[sector] - this.barricades[sector].hp);
     return {
       night: this.night,
+      ...(this.watch && { watch: this.watch.snapshot() }),
       ...(this.highlight && { highlight: this.highlight }),
       survived: this.outcome === 'survived',
       kills: { ...this.kills },
