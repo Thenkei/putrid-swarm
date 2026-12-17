@@ -59,6 +59,14 @@ export function packTrail(state: GameState): PackTrail | undefined {
   if (pact === 2 || (!pact && epicFlag(state, 'packExit')) || (!resolved && state.lastNight?.night === MOON_NIGHT)) return 'clothesline';
 }
 
+/** Extra supplies that fit after a search. Round the combined load, never each find. */
+export function mopedGain(before: Inventory, after: Inventory) {
+  const from = mopedCargo(before).kept;
+  const to = mopedCargo(after).kept;
+  for (const id of RESOURCE_IDS) to[id] -= from[id];
+  return to;
+}
+
 /** Preview the load that fits beside the moped without changing any goods on the road. */
 export function mopedCargo(trunk: Inventory) {
   const kept = { ...trunk };

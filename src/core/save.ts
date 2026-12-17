@@ -12,7 +12,7 @@ import { createRng } from './rng';
 import { facingsOf } from './data/devices';
 import { ENCOUNTER } from './data/rivals';
 import { FORMER_MOON_NIGHT, GARDEN_NIGHT, MOON_NIGHT } from './epics';
-import { BOSS_NIGHT, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
+import { BOSS_NIGHT, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
 import { DEVICE_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
 import { LAST_NIGHT } from './data/waves';
 import { GRID_H, GRID_W } from './map';
@@ -163,8 +163,10 @@ function parseOuting(v: unknown, onRoad: boolean): Outing | null {
   if (!isRecord(v) || !isLocation(v['to']) || !isStock(v['trunk']) || !isStock(v['parted'])) return null;
   const marks = Array.isArray(v['marks']) ? v['marks'].filter((m) => isRecord(m) && typeof m['who'] === 'string' && typeof m['outcome'] === 'string') : [];
   const lootNotice = v['lootNotice'];
+  const yardMinutes = v['yardMinutes'];
   return {
     to: v['to'], trunk: v['trunk'], parted: v['parted'], major: v['major'] === true, marks: marks as Outing['marks'],
+    ...(isCount(yardMinutes) && yardMinutes <= DAY_HOURS * 60 ? { yardMinutes } : {}),
     ...(typeof v['quiet'] === 'boolean' ? { quiet: v['quiet'] } : {}),
     ...(!onRoad && isCount(lootNotice) && lootNotice > 0 ? { lootNotice } : {}),
     ...(isCount(v['shells']) && v['shells'] > 0 ? { shells: v['shells'] } : {}),

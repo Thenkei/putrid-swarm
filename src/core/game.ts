@@ -225,13 +225,38 @@ export function noticeChiefEscort(state: GameState): GameState {
   return { ...state, flags: { ...state.flags, 'chief:escortedVisit': visit } };
 }
 
-/** Search limit and yard daylight after a trip at that limit, before any encounters. */
+/** Known opportunities before the trip. Never roll looting, encounters or actual yields
+ * for a forecast. A receipt is a pickup, not another search of the emptied bin. */
+export function visitBudget(state: GameState, location: LocationDef, requested = Infinity) {
+  const available = state.hoursLeft - roundTripHours(location) - greetingHours(state, location);
+  const reachable = available >= -1e-9;
+  const arrival = openViceOnReturn(state, location.id);
+  const progress = state.locations[location.id];
+  const freeVice = reachable && hasViceLeftovers(arrival, location.id, GARAGE_WORKBENCH)
+    && !progress.searched.includes(GARAGE_WORKBENCH);
+  const receipt = reachable && location.id === 'hardware' && state.springReceipt === 'left'
+    && progress.looted.includes(HARDWARE_SPRING_BIN);
+  const remaining = remainingSearches(state, location) - Number(freeVice);
+  const limit = Math.max(0, Math.min(Math.floor((available + 1e-9) / SEARCH_HOURS), remaining, visitSearchLimit(location, state.day)));
+  const paid = Math.min(limit, Math.max(0, Math.floor(requested)));
+  const hoursAfterReturn = Math.max(0, available - paid * SEARCH_HOURS);
+  const spots = location.spots.filter((spot, index) => paid > 0 && spotRevealed(state, spot)
+    && !progress.searched.includes(index) && !(freeVice && index === GARAGE_WORKBENCH));
+  const pickup = freeVice ? 'springs' : receipt ? 'wire' : null;
+  return { limit, paid, hoursAfterReturn, spots, pickup } as const;
+}
+
+/** The opened vice still counts as a search. Lifting a receipt does not. */
 export function planVisit(state: GameState, location: LocationDef): { searches: number; hoursAfterReturn: number } {
-  const time = state.hoursLeft - roundTripHours(location) - greetingHours(state, location);
-  const remaining = remainingSearches(state, location);
-  const free = time >= -1e-9 && hasViceLeftovers(state, location.id, GARAGE_WORKBENCH) && !state.locations.garage.searched.includes(GARAGE_WORKBENCH) ? 1 : 0;
-  const timed = Math.max(0, Math.min(Math.floor((time + 1e-9) / SEARCH_HOURS), remaining - free, visitSearchLimit(location, state.day)));
-  return { searches: free + timed, hoursAfterReturn: Math.max(0, time - timed * SEARCH_HOURS) };
+  const { paid, pickup, hoursAfterReturn } = visitBudget(state, location);
+  return { searches: paid + Number(pickup === 'springs'), hoursAfterReturn };
+}
+
+/** A chosen return time is advisory. Unplanned stops and search costs never change it. */
+export function returnMargin(state: GameState, hoursLeft = state.hoursLeft): number | null {
+  const target = state.outing?.yardMinutes;
+  if (target === undefined || state.where === 'home' || state.where === 'road') return null;
+  return daylightMinutes(hoursLeft - LOCATIONS[state.where].travelHours) - target;
 }
 
 /**
@@ -286,7 +311,7 @@ function rollLooting(state: GameState, location: LocationDef, rng: Rng): number 
   return !covered.includes(target) || rng.chance(COVER_FIND_CHANCE) ? target : undefined;
 }
 
-export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome, DayError> {
+export function travelTo(state: GameState, id: LocationId, yardMinutes?: number): Result<TravelOutcome, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
   const location = LOCATIONS[id];
@@ -298,7 +323,10 @@ export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome
   const rng = createRng(state.rng);
   const arrival = openViceOnReturn(state, id);
   const looted = rollLooting(arrival, location, rng);
-  const outing = { to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: true };
+  const outing = {
+    to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: true,
+    ...(yardMinutes !== undefined && { yardMinutes }),
+  };
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
   let next: GameState = {
     ...arrival,
@@ -664,9 +692,13 @@ export function settleRadio(state: GameState, result: RadioResult): Result<GameS
   return ok({ ...day, hoursLeft: Math.min(DAY_HOURS, Math.max(0, day.hoursLeft - result.hours - after.hours)) });
 }
 
+const clockMinutes = (hoursLeft: number) => Math.round((7 + (DAY_HOURS - hoursLeft)) * 60);
+
+/** Round once on the same side of the clock. A half-minute repair must not move the target a minute earlier. */
+export const daylightMinutes = (hoursLeft: number) => clockMinutes(0) - clockMinutes(hoursLeft);
+
 export const clockLabel = (hoursLeft: number): string => {
-  const elapsed = DAY_HOURS - hoursLeft;
-  const total = Math.round((7 + elapsed) * 60);
+  const total = clockMinutes(hoursLeft);
   const h = Math.floor(total / 60);
   const m = total % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;

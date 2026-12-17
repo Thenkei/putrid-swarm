@@ -396,7 +396,6 @@ export const en: Strings = {
     noMaterials: 'No materials',
     roundTrip: '{duration} round-trip drive',
     hooves: 'Fresh tracks on the road: hooves.',
-    searchBudget: 'Up to {n} {n:search|searches} this trip',
     noSearches: 'No searches possible',
     arrival: 'Direct arrival',
     arrivalClock: 'Direct arrival · {clock}',

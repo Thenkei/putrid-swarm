@@ -1,6 +1,6 @@
-import { DAY_HOURS, LOCATIONS } from './data/locations';
+import { DAY_HOURS, LOCATIONS, SEARCH_HOURS } from './data/locations';
 import { NIGHTS, planForNight } from './data/waves';
-import { isUnlocked, planVisit, roundTripHours, travelTo, type TravelOutcome } from './game';
+import { daylightMinutes, isUnlocked, roundTripHours, travelTo, visitBudget, type TravelOutcome } from './game';
 import { mechanicWhereabouts } from './mechanic-hours';
 import type { GameState, LocationId, SectorId } from './types';
 
@@ -51,16 +51,24 @@ function crossingDeparture(state: GameState, planned: LocationId, route: Crossin
 export const farmTrackFindsWorkshopOpen = (state: GameState): boolean =>
   mechanicWhereabouts(state.day, state.hoursLeft - LOCATIONS.garage.travelHours, state.flags) === 'road';
 
-export function crossingSearches(state: GameState, planned: LocationId, route: CrossingRoute): number | null {
+export function crossingBudget(state: GameState, planned: LocationId, route: CrossingRoute, yardMinutes?: number) {
   const trip = crossingDeparture(state, planned, route);
-  return trip ? planVisit(trip.state, LOCATIONS[trip.id]).searches : null;
+  if (!trip) return null;
+  const { limit, pickup, hoursAfterReturn } = visitBudget(trip.state, LOCATIONS[trip.id], 0);
+  const spare = daylightMinutes(hoursAfterReturn) - (yardMinutes ?? 0);
+  const paid = Math.min(limit, Math.max(0, Math.floor(spare / (SEARCH_HOURS * 60))));
+  return { searches: paid + Number(pickup === 'springs'), late: spare < 0, earliest: hoursAfterReturn };
+}
+
+export function crossingSearches(state: GameState, planned: LocationId, route: CrossingRoute): number | null {
+  return crossingBudget(state, planned, route)?.searches ?? null;
 }
 
 /** Charge the route only when the player commits. The chosen trip uses normal scavenging arrival rules. */
-export function chooseCrossing(state: GameState, planned: LocationId, route: CrossingRoute): (TravelOutcome & { id: LocationId }) | null {
+export function chooseCrossing(state: GameState, planned: LocationId, route: CrossingRoute, yardMinutes?: number): (TravelOutcome & { id: LocationId }) | null {
   const trip = crossingDeparture(state, planned, route);
   if (!trip) return null;
-  const result = travelTo(trip.state, trip.id);
+  const result = travelTo(trip.state, trip.id, yardMinutes);
   if (!result.ok) return null;
   const { state: arrived, meeting } = result.value;
   const outing = arrived.outing && { ...arrived.outing, quiet: false };

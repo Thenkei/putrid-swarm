@@ -7,7 +7,7 @@ import { LOCATIONS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
 import { affordableDevices } from '../core/yard';
 import { units } from '../core/encounters';
-import { arriveHome, type NeighborMeeting } from '../core/game';
+import { arriveHome, clockLabel, daylightMinutes, type NeighborMeeting } from '../core/game';
 import type { GameState, LocationId } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import type { Replay } from '../engine/replays';
@@ -40,7 +40,7 @@ export function goDay(app: App, options: DayOptions = {}): void {
   app.go(() => new DayScene(app, options));
 }
 export const goMap = (app: App): void => app.go(() => new MapScene(app));
-export const goCrossing = (app: App, id: LocationId): void => app.go(() => new CrossingScene(app, id));
+export const goCrossing = (app: App, id: LocationId, yardMinutes?: number): void => app.go(() => new CrossingScene(app, id, yardMinutes));
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void => app.go(() => new LocationScene(app, id, meeting));
 export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
@@ -99,11 +99,15 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
   const s = S();
   const moped = epicFlag(state, 'loaded') ? mopedCargo(outing.trunk) : undefined;
   const cargo = moped?.kept ?? outing.trunk;
+  const drive = sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : '');
+  const target = outing.yardMinutes;
+  const timing = target === undefined ? '' : clockLabel(state.hoursLeft) + ' · ' + (daylightMinutes(state.hoursLeft) >= target
+    ? L('À temps', 'On time') : L('Retard de ', 'Late by ') + durationLabel((target - daylightMinutes(state.hoursLeft)) / 60));
   const buildable = affordableDevices(state.inventory, cargo, state.hoursLeft).map((type) => s.device[type].name);
   goTravel(app, {
     plate: !moped && units(cargo) > 0 ? 'plate_trunk' : 'plate_return',
     title: s.location.home,
-    sub: sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : ''),
+    sub: [drive, timing].filter(Boolean).join(' · '),
     ...(ignitionAt !== undefined && { ignitionAt }),
     loot: cargo,
     ...(outing.shells && { shells: outing.shells }),

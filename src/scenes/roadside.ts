@@ -25,7 +25,7 @@ export class RoadsideScene implements Scene {
   private first = false;
   private delivery: TravelOutcome | null = null;
 
-  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: RoadStop, private readonly windscreen?: HTMLCanvasElement) {}
+  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: RoadStop, private readonly windscreen?: HTMLCanvasElement, private readonly yardMinutes?: number) {}
 
   enter(): void {
     hush();
@@ -100,10 +100,10 @@ export class RoadsideScene implements Scene {
     if (shouldPlayCrossing(state, id)) {
       this.app.state = { ...state, yard: driveThroughYard(state.yard) };
       this.app.save();
-      goCrossing(this.app, id);
+      goCrossing(this.app, id, this.yardMinutes);
       return;
     }
-    const trip = travelTo(state, id);
+    const trip = travelTo(state, id, this.yardMinutes);
     if (!trip.ok) return goMap(this.app);
     const { state: arrived, meeting } = trip.value;
     const outing = arrived.outing && { ...arrived.outing, quiet: false };

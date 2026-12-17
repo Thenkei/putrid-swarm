@@ -302,6 +302,8 @@ export interface OutingMark {
 /** One trip in the break. What it loads is not safe until the refuge. */
 export interface Outing {
   readonly to: LocationId;
+  /** Daylight the player wanted to keep at home when adjusting the village map. */
+  readonly yardMinutes?: number;
   /** The load: everything found or won since leaving, less what was handed over. */
   readonly trunk: Inventory;
   /** What left the boot again before the refuge: traded, paid, taken. */

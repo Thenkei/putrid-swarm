@@ -2009,6 +2009,41 @@ button:disabled {
   margin: 0;
 }
 
+.map-searches {
+  display: grid;
+  grid-template-columns: 39px 1fr 39px;
+  align-items: center;
+  text-align: center;
+}
+.map-searches h4 {
+  font-size: 19px;
+  color: #ffdfa2;
+  font-variant-numeric: tabular-nums;
+}
+.map-searches button {
+  min-height: 36px;
+  background: linear-gradient(#53402e, #342518);
+  color: #ffda92;
+  border: 1px solid #98754d;
+  border-radius: 4px;
+  box-shadow: inset 0 1px #ffecbb25;
+  font: bold 23px/1 var(--hud-font);
+}
+.map-searches button[aria-disabled=true] { opacity: .48; cursor: default; }
+.map-searches button:not([aria-disabled=true]):is(:hover, :focus-visible) {
+  border-color: #ffd889;
+  background: #724a29;
+}
+.map-repairs:not([hidden]), .map-loot .map-pickup {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffcb85;
+  font-size: 16px;
+  line-height: 1.15;
+}
+.map-repairs { margin-top: 5px; }
+.map-loot .map-pickup { grid-column: 1 / -1; color: #cfdf97; }
 .map-plan dl {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2128,6 +2163,8 @@ button:disabled {
   .map-card .map-details { overflow: auto; overscroll-behavior: contain; }
   .map-details .map-loot { order: 1; display: flex; flex-wrap: wrap; align-items: center; }
   .map-card .map-notes-back { font-size: 17px; }
+  .map-searches { grid-template-columns: 46px 1fr 46px; }
+  .map-searches button { min-height: 44px; }
   .map-card h3 { font-size: 19px; }
   .map-card p { font-size: 16px; }
   .map-plan { padding-block: 4px; }
@@ -2286,6 +2323,16 @@ button:disabled {
   white-space: nowrap;
 }
 
+.loot-packed {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffd58c;
+  font-size: 17px;
+  border-top: 1px solid var(--edge-soft);
+  padding-top: 4px;
+  margin-top: 3px;
+}
 .location-live {
   position: absolute;
   width: 1px;
@@ -2402,6 +2449,20 @@ button:disabled {
   width: 290px;
 }
 
+.loc-leave .return-aim {
+  display: block;
+  background: #21180ff5;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 4px 2px;
+  margin-bottom: 4px;
+  font: 18px/1.1 var(--hud-font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: #cbe799;
+}
+.return-aim.due { color: #ffce75; }
+.return-aim.late { color: #ffac90; }
 .loc-leave .btn {
   width: 100%;
   min-height: 54px;

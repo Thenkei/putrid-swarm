@@ -16,7 +16,7 @@ import { garageEmptyPlace } from './garage-empty-place';
 import { closedGarageDrawer, type GarageFind, garageFinds, parkedGarageMoped, pullGarageDrawer, searchGarageKeys } from './garage-keys';
 import { canOpenGarageDrawer, garageDrawerOpen } from '../core/garage-drawer';
 import { MOPED_UNLOCK_DAY } from '../core/garage-ignition';
-import { epicFlag, markEpic } from '../core/epics';
+import { epicFlag, markEpic, mopedGain } from '../core/epics';
 import { familyAtGrocery } from '../core/moon-family';
 import { PlaceDepth } from './place-depth';
 import { ShopLife } from './shop-life';
@@ -26,7 +26,7 @@ import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS,
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
 import { gradeFinish, hasSlipped, type Finish } from '../core/finish';
-import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
+import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, returnMargin, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
 import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
 import { mechanicInvoice, mechanicShellsBilled, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
@@ -143,7 +143,9 @@ export class LocationScene implements Scene {
   }
 
   private searchForecast(hoursLeft: number): string {
-    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), this.repairWarning(hoursLeft)].filter(Boolean).join(' · ');
+    const margin = returnMargin(this.state, hoursLeft);
+    const late = margin !== null && margin < 0 ? line('Retard de ', 'Late by ') + durationLabel(-margin / 60) : '';
+    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), late, this.repairWarning(hoursLeft)].filter(Boolean).join(' · ');
   }
 
   /** Whoever claims a lot here, while that is not settled. */
@@ -291,7 +293,12 @@ export class LocationScene implements Scene {
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
     const afterSearch = state.hoursLeft - SEARCH_HOURS;
+    const freeVice = location.spots.some((_, index) =>
+      !progress.searched.includes(index) && hasViceLeftovers(state, this.id, index)) && !this.stop;
+    const freeReceipt = this.id === 'hardware' && state.springReceipt === 'left' && progress.looted.includes(HARDWARE_SPRING_BIN);
+    const pickup = freeVice ? s.viceLeftovers.found : freeReceipt ? s.springReceipt.found : '';
     // Nothing is laid on the painting: each thing lights up in its own shape under the pointer, and is told at the foot.
+    const listTop = this.things?.list.scrollTop ?? 0;
     const things = this.things = placeThings(locationPlate(this.id, state.day));
     const spots = location.spots.map((spot, index) => {
       if (!spotRevealed(state, spot)) return null;
@@ -373,7 +380,7 @@ export class LocationScene implements Scene {
             : away ?? (this.stop
               ? this.stopLine
               : !canStillSearch
-                ? s.loc.noTime
+                ? pickup ? pickup + line(' · sans délai', ' · no time cost') : s.loc.noTime
                 : fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) })),
       }),
       !this.concealing && !this.stop && canStillSearch && this.repairWarning(afterSearch) && location.spots.some((spot, i) =>
@@ -388,9 +395,20 @@ export class LocationScene implements Scene {
     // Driving off leaves the lot to whoever is standing on it: said on the button, not after the fact.
     const arrival = fmt(s.loc.arrival, { clock: this.returnClock(state.hoursLeft) });
     const leaveNote = dispute ? `${arrival} · ${fmt(s.encounter.leaveKeeps, { name: nameOf(dispute.rival) })}` : arrival;
-    const leave = el('div', { class: 'loc-leave' }, [el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
-      s.loc.leave, el('small', { text: leaveNote }),
-    ])]);
+    const margin = returnMargin(state);
+    const target = state.outing?.yardMinutes;
+    const aim = margin === null || target === undefined ? null : el('small', {
+      class: 'return-aim' + (margin < 0 ? ' late' : margin < SEARCH_HOURS * 60 ? ' due' : ''),
+      text: line('Objectif ', 'Target ') + clockLabel(target / 60) + ' · ' + (margin < 0
+        ? line('retard ', 'late by ') + durationLabel(-margin / 60)
+        : !margin ? line('à l’heure', 'on time') : line('marge ', 'spare ') + durationLabel(margin / 60)),
+    });
+    const leave = el('div', { class: 'loc-leave' }, [
+      aim,
+      el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
+        s.loc.leave, el('small', { text: leaveNote }),
+      ]),
+    ]);
     this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state, this.previousStock), stash]);
     this.previousStock = state;
     const status = el('div', { class: 'location-status' }, [this.readouts]);
@@ -467,6 +485,7 @@ export class LocationScene implements Scene {
       const flowers = flowerSpot(this.app, things, () => this.refresh());
       if (flowers) this.hud.append(flowers);
     }
+    if (listTop) things.list.scrollTop = listTop;
   }
 
   private showSpringReceipt(at: { x: number; y: number }): void {
@@ -850,6 +869,8 @@ export class LocationScene implements Scene {
   }
 
   private collect(index: number, result: SearchOutcome, at: { x: number; y: number }, finish: Finish = 'plain'): void {
+    const carried = epicFlag(result.state, 'loaded') && this.state.outing && result.state.outing
+      ? mopedGain(this.state.outing.trunk, result.state.outing.trunk) : null;
     const foundCrossbow = !caseOpened(this.state) && caseOpened(result.state);
     const foundDetector = !hasDetector(this.state) && hasDetector(result.state);
     const foundSiren = !hasSiren(this.state) && hasSiren(result.state);
@@ -893,9 +914,17 @@ export class LocationScene implements Scene {
     if (found) {
       const supplies = describeCost(result.loot);
       const shells = result.shells ? `${result.shells} ${S().shells.name.toLowerCase()}` : '';
-      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, shells, clean?.textContent].filter(Boolean).join(' · ');
-      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } },
-        [supplies ? costLine(result.loot, undefined, '+') : null, result.shells ? shellChip(`+${result.shells}`) : null, clean]);
+      const packed = carried && supplies ? describeCost(carried) || '0' : '';
+      const kept = packed ? S().encounter.arrival.withMoped + ' · ' + packed : '';
+      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent].filter(Boolean).join(' · ');
+      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${Math.max(packed ? 170 : 124, at.y - 34)}px` } }, [
+        packed ? line('Trouvé ', 'Found ') : null,
+        supplies ? costLine(result.loot, undefined, '+') : null,
+        result.shells ? shellChip(`+${result.shells}`) : null,
+        carried && packed ? el('div', { class: 'loot-packed' }, [
+          S().encounter.arrival.withMoped + ' ', packed === '0' ? ' +0' : costLine(carried, undefined, '+'),
+        ]) : null, clean,
+      ]);
       if (!calmMotion()) {
         // Leave the opening and the grasp unobstructed, then show the count.
         pop.style.animationDelay = '.56s';

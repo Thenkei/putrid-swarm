@@ -1,13 +1,14 @@
+import { driveThroughYard } from '../core/driveway';
 import { remembers } from '../core/band';
 import { snackOpen } from '../core/stove';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
-import { isUnlocked, planVisit, roundTripHours } from '../core/game';
+import { isUnlocked, planVisit, roundTripHours, visitBudget } from '../core/game';
 import { ashtrayLead } from '../core/lamp';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
-import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
+import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
 import { tapeLead } from '../core/tape';
@@ -68,15 +69,15 @@ export function outingNotes(state: GameState): OutingNote[] {
   }
   // One suggestion for the yard's actual shortage. Do not send Hugo to the lift, a hidden
   // cache or an emptied lot. A clue says where to look, never that the haul is guaranteed.
-  const { cost } = repairAllCost(state.yard);
+  const { cost } = repairAllCost(driveThroughYard(state.yard));
   const shortage = missingFor(state.inventory, cost);
   const missing = RESOURCE_IDS.filter(id => shortage[id]);
   if (missing.length) {
     const places = Object.values(LOCATIONS).filter(p => isUnlocked(p, day)).sort((a, b) => a.travelHours - b.travelHours);
     for (const place of places) {
-      const resource = missing.find(id => place.spots.some((spot, index) => !spot.fatalMiss && spot.loot[id] &&
-        spotRevealed(state, spot) && !state.locations[place.id].searched.includes(index)));
-      if (!resource || !planVisit(state, place).searches) continue;
+      const { spots, pickup } = visitBudget(state, place);
+      const resource = missing.find(id => id === pickup || spots.some(spot => !spot.fatalMiss && spot.loot[id]));
+      if (!resource) continue;
       const count = shortage[resource]!;
       const part = count === 1 ? s.resOne[resource] : s.res[resource].toLowerCase();
       notes.push({ place: place.id, words: L('Pour tout réparer, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });

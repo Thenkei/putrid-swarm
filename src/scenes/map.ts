@@ -7,12 +7,12 @@ import { impactCount } from './driveway';
 import { roadStop } from '../core/roadside';
 import { RoadsideScene } from './roadside';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
-import { clockLabel, isUnlocked, neighborStatus, planVisit, remainingSearches, roundTripHours, travelTo } from '../core/game';
+import { clockLabel, daylightMinutes, isUnlocked, neighborStatus, remainingSearches, roundTripHours, travelTo, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { mowerGoneNote } from '../core/neighbor-day';
-import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
+import { hasUnclaimedPlanque } from '../core/planque';
 import type { GameState, LocationId } from '../core/types';
-import { LOCATION_IDS, RESOURCE_IDS } from '../core/types';
+import { LOCATION_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
@@ -22,8 +22,8 @@ import { outingNotes, reachableNotes, villageLine } from './outing-notes';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
-import { showsShellsOnMap } from '../core/shell-trail';
-import { daylightMeter, inventoryBar, resourceChip, shellChip } from './common';
+import { visitPlanner } from './visit-planner';
+import { daylightMeter, inventoryBar } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
@@ -45,6 +45,7 @@ export class MapScene implements Scene {
   private readonly portrait = window.matchMedia('(pointer:coarse) and (orientation:portrait)');
   private selected: LocationId | null = null;
   private pickedAt = 0;
+  private readonly searches = new Map<LocationId, number>();
   private time = 0;
   private readonly hour: string;
   private toll = false;
@@ -107,7 +108,7 @@ export class MapScene implements Scene {
       const location = LOCATIONS[id];
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
-      const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
+      const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : id === 'hardware' && state.springReceipt === 'left' ? s.springReceipt.found : s.map.empty;
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
       const reminders = new Map<string, HTMLElement>();
       for (const { place, pin, tag } of notes) {
@@ -189,22 +190,12 @@ export class MapScene implements Scene {
     const id = location.id;
     const unlocked = isUnlocked(location, state.day);
     const enough = state.hoursLeft + 1e-9 >= roundTripHours(location);
-    const spots = location.spots.filter((spot, index) =>
-      spotRevealed(state, spot) && !state.locations[id].searched.includes(index));
-    const loot = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
-    // The cartridge shows on a place's card only once its trail has been read; on the lot itself, once there, it always does.
-    const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, id);
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
       ...notes.filter(n => n.place === id).map(n => el('p', { class: 'village-line', text: n.words })),
-      el('div', { class: 'map-loot' }, [
-        el('span', { class: 'muted', text: loot.length || shells ? s.map.loot : s.map.noMaterials }),
-        ...loot.map(resource => resourceChip(resource, '')),
-        shells ? shellChip('') : null,
-      ]),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
@@ -212,31 +203,11 @@ export class MapScene implements Scene {
     const reason = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : !enough ? s.map.noTime : '';
     if (reason) lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
     else {
-      const { searches, hoursAfterReturn } = planVisit(state, location);
-      const atDusk = hoursAfterReturn < 1e-9;
-      const oneWay = location.travelHours;
-      const work = Math.max(0, state.hoursLeft - roundTripHours(location) - hoursAfterReturn);
-      const phases = [
-        { hours: oneWay, label: s.map.outbound, class: 'outbound' },
-        { hours: work, label: s.map.atStop, class: 'at-stop' },
-        { hours: oneWay, label: s.map.homebound, class: 'homebound' },
-        { hours: hoursAfterReturn, label: s.map.prepTime, class: 'at-home' },
-      ].filter(phase => phase.hours > 1e-9);
-      const budget = el('div', { class: 'map-budget' }, phases.map(phase => el('span', {
-        class: phase.class, title: `${phase.label} · ${durationLabel(phase.hours)}`,
-        style: { flexGrow: String(phase.hours) },
-      })));
-      budget.setAttribute('role', 'img');
-      budget.setAttribute('aria-label', phases.map(phase => `${phase.label} · ${durationLabel(phase.hours)}`).join(', '));
-      lines.push(el('section', { class: 'map-plan' }, [
-        el('h4', { text: searches ? fmt(s.map.searchBudget, { n: searches }) : s.map.noSearches }),
-        budget,
-        el('dl', { class: atDusk ? 'return-at-dusk' : '' }, [
-          el('div', {}, [el('dt', { text: s.map.arrival }), el('dd', { text: clockLabel(state.hoursLeft - oneWay) })]),
-          el('div', { class: 'return-time' }, [el('dt', { text: s.map.returnEstimate }), el('dd', { text: clockLabel(hoursAfterReturn) })]),
-          el('div', {}, [el('dt', { text: s.map.prepTime }), el('dd', { text: atDusk ? s.map.dusk : durationLabel(hoursAfterReturn) })]),
-        ]),
-      ]));
+      const planner = visitPlanner(state, location, this.searches.get(id), paid => {
+        if (paid === undefined) this.searches.delete(id);
+        else this.searches.set(id, paid);
+      });
+      lines.push(planner.plan, planner.loot);
     }
     return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, lines),
@@ -258,10 +229,13 @@ export class MapScene implements Scene {
 
   private drive(id: LocationId): void {
     const departure = this.state;
+    const count = this.searches.get(id);
+    const yardMinutes = count === undefined ? undefined
+      : daylightMinutes(visitBudget(departure, LOCATIONS[id], count).hoursAfterReturn);
     this.app.save('outing');
     const stop = roadStop(departure, id);
     if (stop) {
-      this.travel(id, departure, windscreen => this.app.go(() => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen)),
+      this.travel(id, departure, windscreen => this.app.go(() => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen, yardMinutes)),
         undefined, stop === 'shutter' ? undefined : stop);
       return;
     }
@@ -272,10 +246,10 @@ export class MapScene implements Scene {
         this.app.state = { ...departure, yard };
         this.app.save();
       }
-      this.travel(id, departure, () => goCrossing(this.app, id), undefined, 'herd');
+      this.travel(id, departure, () => goCrossing(this.app, id, yardMinutes), undefined, 'herd');
       return;
     }
-    const result = travelTo(departure, id);
+    const result = travelTo(departure, id, yardMinutes);
     if (!result.ok) {
       audio.play('deny');
       this.app.toast(result.error.code === 'no_time' ? S().map.noTime : S().err.generic, 'error');

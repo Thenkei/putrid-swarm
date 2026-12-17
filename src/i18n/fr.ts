@@ -422,7 +422,6 @@ export const fr = {
     roundTrip: '{duration} de route aller-retour',
     /** Under the drive time, only at the hours the herd cuts that road (core/crossing.ts shouldPlayCrossing). It does not say what to do. */
     hooves: 'Traces fraîches sur la route : des sabots.',
-    searchBudget: '{n} {n:fouille possible|fouilles possibles} sur ce trajet',
     noSearches: 'Aucune fouille possible',
     arrival: 'Arrivée directe',
     arrivalClock: 'Arrivée directe · {clock}',

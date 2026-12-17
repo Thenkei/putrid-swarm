@@ -1,0 +1,94 @@
+import { driveThroughYard } from '../core/driveway';
+import type { LocationDef } from '../core/data/locations';
+import { clockLabel, roundTripHours, visitBudget } from '../core/game';
+import { showsShellsOnMap } from '../core/shell-trail';
+import { RESOURCE_IDS, type GameState } from '../core/types';
+import { repairAllCost } from '../core/yard';
+import { el } from '../engine/dom';
+import { S, durationLabel, line as L } from '../engine/i18n';
+import { resourceChip, shellChip } from './common';
+
+/** Recalculate estimates in place. Keep the buttons stable for repeated
+ * taps, keyboard focus and the scroll position of a small map card. */
+export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void) {
+  const s = S().map;
+  const oneWay = place.travelHours;
+  const repairs = repairAllCost(driveThroughYard(state.yard));
+  const loot = el('div', { class: 'map-loot' });
+  const title = el('h4');
+  const budget = el('div', { class: 'map-budget' });
+  budget.setAttribute('role', 'img');
+  const time = el('dd');
+  const home = el('dd');
+  const goal = el('dt');
+  const times = el('dl', {}, [
+    el('div', {}, [el('dt', { text: s.arrival }), el('dd', { text: clockLabel(state.hoursLeft - oneWay) })]),
+    el('div', { class: 'return-time' }, [goal, time]),
+    el('div', {}, [el('dt', { text: s.prepTime }), home]),
+  ]);
+  const warning = el('small', { class: 'map-repairs' });
+  const { limit, pickup } = visitBudget(state, place);
+  let count = requested ?? limit;
+  const adjust = (delta: number, label: string) => {
+    const button = el('button', {
+      text: delta < 0 ? '−' : '+', title: label, data: { adjust: String(delta) },
+      onClick: () => {
+        if (count + delta < 0 || count + delta > limit) return;
+        count += delta;
+        change(count === limit ? undefined : count);
+        update();
+      },
+    });
+    button.setAttribute('aria-label', label);
+    return button;
+  };
+  const less = adjust(-1, L('Prévoir une fouille de moins', 'Plan one fewer search'));
+  const more = adjust(1, L('Prévoir une fouille de plus', 'Plan one more search'));
+  const stepper = el('div', { class: 'map-searches' }, [less, title, more]);
+  const plan = el('section', { class: 'map-plan' }, [limit ? stepper : title, budget, times, warning]);
+  times.setAttribute('aria-live', 'polite');
+  times.setAttribute('aria-atomic', 'true');
+  function update() {
+    const { hoursAfterReturn, spots, paid } = visitBudget(state, place, count);
+    const atDusk = hoursAfterReturn < 1e-9;
+    const work = Math.max(0, state.hoursLeft - roundTripHours(place) - hoursAfterReturn);
+    const phases = [
+      { hours: oneWay, label: s.outbound, class: 'outbound' },
+      { hours: work, label: s.atStop, class: 'at-stop' },
+      { hours: oneWay, label: s.homebound, class: 'homebound' },
+      { hours: hoursAfterReturn, label: s.prepTime, class: 'at-home' },
+    ].filter(phase => phase.hours > 1e-9);
+    budget.replaceChildren(...phases.map(phase => el('span', {
+      class: phase.class, title: phase.label + ' · ' + durationLabel(phase.hours),
+      style: { flexGrow: String(phase.hours) },
+    })));
+    budget.setAttribute('aria-label', phases.map(phase => phase.label + ' · ' + durationLabel(phase.hours)).join(', '));
+
+    less.setAttribute('aria-disabled', String(!paid));
+    more.setAttribute('aria-disabled', String(paid === limit));
+    title.textContent = limit ? L('Fouilles', 'Searches') + ` · ${paid}/${limit}`
+      : pickup ? L('Retrait sans fouille', 'Pickup only') : s.noSearches;
+    goal.textContent = !limit ? L('Retour direct', 'Direct return') : paid === limit ? s.returnEstimate : L('Retour visé', 'Target return');
+    time.textContent = clockLabel(hoursAfterReturn);
+    home.textContent = atDusk ? s.dusk : durationLabel(hoursAfterReturn);
+    times.classList.toggle('return-at-dusk', atDusk);
+    warning.hidden = repairs.hours <= hoursAfterReturn + 1e-9;
+    if (!warning.hidden) warning.textContent = L('Tout réparer demande ', 'All repairs need ') + durationLabel(repairs.hours);
+
+    // Keep unrevealed caches and cartridges secret. A free pickup is available
+    // even if the player plans to leave without searching a single lot.
+    const materials = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
+    const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, place.id);
+    loot.replaceChildren();
+    if (materials.length || shells || !pickup) {
+      loot.append(el('span', { class: 'muted', text: materials.length || shells ? s.loot : !paid && limit ? L('Pas de fouille prévue', 'No search planned') : s.noMaterials }),
+        ...materials.map(resource => resourceChip(resource, '')));
+      if (shells) loot.append(shellChip(''));
+    }
+    if (pickup) loot.append(el('span', { class: 'map-pickup' }, [
+      resourceChip(pickup, ''), S().res[pickup] + L(' · sans délai', ' · no time cost'),
+    ]));
+  }
+  update();
+  return { plan, loot };
+}
