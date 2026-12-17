@@ -10,6 +10,7 @@ import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
 
 import { porchLights, type PorchBurst } from '../render/porch-flame';
 import { CrossbowPick } from './crossbow-pick';
+import './night-desk.css';
 import { drawPlantedBolts } from '../render/crossbow-sight';
 import { drawMopedTarget, mopedBlastLight, mopedDoorOpen } from '../render/moped';
 import { project } from '../render/projection';
@@ -145,7 +146,7 @@ export class NightfallScene implements Scene {
     const s = S();
     const night = this.app.state?.day ?? 1;
     this.app.ui.append(
-      el('div', { class: 'center-col' }, [
+      el('div', { class: 'center-col nightfall' }, [
         el('h1', { text: `${s.night.nightfall} · ${fmt(s.night.night, { n: night })}` }),
         el('p', { text: s.voice[line] }),
         el('div', { class: 'row' }, [el('button', { class: 'btn btn-primary', text: s.night.begin, onClick: () => goNight(this.app) })]),
@@ -315,6 +316,7 @@ export class NightScene implements Scene {
   private doorContact!: HTMLElement;
   private doorContactState!: HTMLElement;
   private alertButton!: HTMLButtonElement;
+  private alertLabel!: HTMLElement;
   private alertTarget: CameraPriority | null = null;
   private banners!: HTMLElement;
   private overlay!: HTMLElement;
@@ -331,6 +333,7 @@ export class NightScene implements Scene {
   /** The one hand on the trap bar, on a one-armed night. */
   private hand: HandGauge | null = null;
   private readonly coachPending = new Set<CoachStep>();
+  private readonly coachLogs: { sector: SectorId; id: number; slot: number }[] = [];
   private coachEl!: HTMLElement;
   private coachText!: HTMLElement;
   private coachButton!: HTMLButtonElement;
@@ -362,7 +365,13 @@ export class NightScene implements Scene {
     this.sim = new NightSim(state.day, state.yard, state.seed, outageFor(state), deskFor(state), allyFor(state), this.siren, wireForNight(state), shellsOf(state), state);
     this.defenseMotion.update(this.sim);
     if (this.sim.night === 1 && !coachSeen()) {
-      this.coachPending.add('fire');
+      // Only offer the fire lesson for a log still on the desk after the day's building.
+      for (const sector of SECTOR_IDS) {
+        this.camTraps(sector).forEach((device, slot) => {
+          if (device.type === 'log' && device.state !== 'broken') this.coachLogs.push({ sector, id: device.id, slot });
+        });
+      }
+      if (this.coachLogs.length) this.coachPending.add('fire');
       this.coachPending.add('switch');
     }
   }
@@ -391,7 +400,7 @@ export class NightScene implements Scene {
     this.clockEl = el('span');
     const moon = el('canvas');
     moon.width = moon.height = 80;
-    moon.style.width = moon.style.height = '32px';
+    moon.className = 'desk-moon';
     moon.style.borderRadius = '50%';
     const phase = moonPhase(this.sim.night);
     const label = this.sim.night === MOON_NIGHT ? line('Pleine lune', 'Full moon') :
@@ -407,11 +416,11 @@ export class NightScene implements Scene {
       el('span', { class: 'sep' }),
       this.waveCell,
       el('span', { class: 'sep' }),
-      el('span', { class: 'cell' }, [this.energyEl, powerMeter]),
+      el('span', { class: 'cell energy-cell' }, [this.energyEl, powerMeter]),
       el('span', { class: 'sep' }),
-      el('span', { class: 'cell' }, [moon, this.clockEl]),
+      el('span', { class: 'cell time-cell' }, [moon, this.clockEl]),
       el('span', { class: 'sep' }),
-      el('span', { class: 'cell' }, ['⌂', this.pipsEl]),
+      el('span', { class: 'cell house-cell' }, ['⌂', this.pipsEl]),
       this.shellCounter.root,
       pauseButton,
     ]);
@@ -463,7 +472,7 @@ export class NightScene implements Scene {
       const door = el('i');
       const doorMeter = el('span', { class: 'door-bar' }, [door]);
       const root = el(
-        'div',
+        'button',
         { class: 'mini', style: { left: `${MINI.x - 3}px`, width: `${MINI.w + 6}px`, height: `${MINI.h + 6}px` }, onClick: () => this.switchCam(sector) },
         [
           el('span', { class: 'name', text: `${SECTOR_IDS.indexOf(sector) + 1} · ${s.sector[sector]}` }),
@@ -473,6 +482,7 @@ export class NightScene implements Scene {
           doorMeter,
         ],
       );
+      root.setAttribute('aria-keyshortcuts', String(SECTOR_IDS.indexOf(sector) + 1));
       this.miniEls.set(sector, { root, count, cue, door, doorMeter });
       minis.push(root);
       const canvas = document.createElement('canvas');
@@ -481,7 +491,11 @@ export class NightScene implements Scene {
       this.minis.set(sector, canvas);
     }
 
-    this.alertButton = el('button', { class: 'night-alert', onClick: () => this.jumpToAlert() });
+    this.alertLabel = el('span');
+    this.alertButton = el('button', { class: 'night-alert', onClick: () => this.jumpToAlert() }, [
+      el('span', { class: 'alert-shortcut', text: `${s.night.space} · ` }), this.alertLabel,
+    ]);
+    this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
     this.doorContactState = el('span', { class: 'door-contact-state' });
     const contactLamp = el('i', { class: 'door-contact-lamp' });
     contactLamp.setAttribute('aria-hidden', 'true');
@@ -500,7 +514,8 @@ export class NightScene implements Scene {
     this.coachKey.setAttribute('aria-hidden', 'true');
     this.coachButton = el('button', { class: 'coach-action', onClick: () => this.doCoachAction() });
     this.coachEl = el('div', { class: 'coach' }, [this.coachText, this.coachButton, this.coachKey]);
-    this.root = el('div', {}, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, this.overlay]);
+    this.root = el('div', { class: 'night-desk' }, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, this.overlay]);
+    pauseOverlay.className = 'desk-pause';
     this.app.ui.append(this.root, pauseOverlay);
     const patrol=lotPatrol();
     if (this.sim.night === MIGRATION_NIGHT) void audio.prepareSample('vo_fifth_horde');
@@ -555,7 +570,7 @@ export class NightScene implements Scene {
   private openingNotes(): void {
     const s = S();
     if (this.sim.night === 1) {
-      this.coachNote(s.night.coachIntro, 9);
+      if (this.coachPending.size) this.coachNote(this.coachLogs.length ? s.night.coachIntro : s.night.coachCameras, 9);
       sayOnce('night1', 'vo_night1', { subtitle: false });
     }
     if (this.hand && !handCoached(this.state)) {
@@ -634,25 +649,27 @@ export class NightScene implements Scene {
     const hand = this.sim.handView();
     if (hand && (hand.queue.length || hand.ready < 1)) return;
     const s = S();
-    if (this.coachPending.has('fire') && !this.isDark(this.cam)) {
-      const traps = this.camTraps();
-      const index = traps.findIndex(d => d.type === 'log' && this.sim.opportunity(d.id).now);
-      const device = traps[index];
-      if (device) {
-        this.coach = { kind: 'fire', deviceId: device.id };
-        this.showCoach(s.night.coachFire, s.night.coachFireAction, trapKeyLabels()[index] ?? '');
-        say('vo_fire', { subtitle: false, interrupt: true });
-        return;
-      }
+    // The automatic stakes can clear the first wave. If the lesson has already taken
+    // us to the barn when the log finally has a target, guide the way back and hold
+    // the same instant through both presses. Never fire a trap by changing cameras.
+    const ready = this.coachPending.has('fire')
+      ? this.coachLogs.filter(log => !this.isDark(log.sector) && this.sim.opportunity(log.id).now)
+      : [];
+    const log = ready.find(log => log.sector === this.cam);
+    if (log) {
+      this.coach = { kind: 'fire', deviceId: log.id };
+      this.showCoach(s.night.coachFire, s.night.coachFireAction, trapKeyLabels()[log.slot] ?? '');
+      say('vo_fire', { subtitle: false, interrupt: true });
+      return;
     }
-    if (this.coachPending.has('switch')) {
-      const sector = this.otherSectors().find(other => !this.isDark(other) && this.sim.threat(other).count > 0);
-      if (sector && this.sim.threat(this.cam).atDoor === 0) {
-        this.coach = { kind: 'switch', sector };
-        this.showCoach(fmt(s.night.coachSwitch, { sector: s.sector[sector] }),
-          fmt(s.night.coachSwitchAction, { sector: s.sector[sector] }), `${SECTOR_IDS.indexOf(sector) + 1} · ${s.night.space}`);
-        say('vo_switch', { subtitle: false, interrupt: true });
-      }
+    const sector = ready[0]?.sector ?? (this.coachPending.has('switch') && this.sim.threat(this.cam).atDoor === 0
+      ? this.otherSectors().find(other => !this.isDark(other) && this.sim.threat(other).count > 0)
+      : undefined);
+    if (sector) {
+      this.coach = { kind: 'switch', sector };
+      this.showCoach(fmt(ready.length ? s.night.coachLogCamera : s.night.coachSwitch, { sector: s.sector[sector] }),
+        fmt(s.night.coachSwitchAction, { sector: s.sector[sector] }), `${SECTOR_IDS.indexOf(sector) + 1} · ${s.night.space}`);
+      say('vo_switch', { subtitle: false, interrupt: true });
     }
   }
 
@@ -1129,7 +1146,7 @@ export class NightScene implements Scene {
   private showCam(sector: SectorId): void {
     if (sector === this.cam) return;
     audio.play('camera');
-    if (this.coach?.kind === 'switch' && this.coach.sector === sector) this.endCoach('switch');
+    const guided = this.coach?.kind === 'switch' && this.coach.sector === sector;
     // Its thumbnail was off screen while the main monitor followed this sector.
     this.renderMini(this.cam);
     this.cam = sector;
@@ -1137,11 +1154,15 @@ export class NightScene implements Scene {
     this.revealedProps.clear();
     this.retuneAt = this.time;
     this.layoutMinis();
+    if (guided) {
+      this.endCoach('switch');
+      this.maybeCoach();
+    }
     this.syncHud();
   }
 
   private jumpToAlert(): void {
-    if (this.alertTarget) this.switchCam(this.alertTarget.sector);
+    if (this.alertTarget && !this.alertButton.disabled) this.switchCam(this.alertTarget.sector);
   }
 
   /** True when a manual trap watched by that camera has enough under it to be worth firing. */
@@ -1390,10 +1411,10 @@ export class NightScene implements Scene {
       ? { sector: this.coach.sector, reason: 'movement' }
       : cameraPriority(cameras, this.cam);
     const alert = this.alertTarget;
-    this.alertButton.disabled = deskLeft || !alert || alert.sector === this.cam;
+    this.alertButton.disabled = deskLeft || this.coach?.kind === 'fire' || !alert || alert.sector === this.cam;
     this.alertButton.classList.toggle('urgent', !!alert && alert.reason !== 'movement');
     const alertText = alert ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] }) : s.night.alert.quiet;
-    setText(this.alertButton, `${s.night.space} · ${alertText}`);
+    setText(this.alertLabel, alertText);
 
     this.syncDoorContact(this.cam, still);
 
