@@ -212,6 +212,8 @@ export function yardErrorText(error: YardError): string {
 }
 
 export interface DayOptions {
+  /** An inspection still open when the player starts the day. Not part of the save. */
+  readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: boolean;
   readonly reveal?: boolean;
   readonly beforeUnload?: GameState;
@@ -367,6 +369,12 @@ export class DayScene implements Scene {
       this.zoom = 1.28;
       this.cx = 19;
       this.cy = 10.6;
+    } else if (this.options.morningView) {
+      // Keep the inspected spot between the build menu and the doors, on the same side of the house.
+      const { rot, zoom, cx, cy } = this.options.morningView;
+      this.rot = rot;
+      this.zoom = zoom;
+      this.moveView(project(this.view, cx, cy), { x: (RECT.x + SIDEBAR_X) / 2, y: RECT.y + RECT.h / 2 }, 1);
     }
     prepareWorld({ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view);
     this.root = el('div');

@@ -57,8 +57,8 @@
  * On the picture: the mark is the spot itself, a round place to press, with no words, no pin and no ring. `--heat`
  * is set by scenes/morning.ts at every frame; what has been picked up keeps less light still.
  */
-@media (min-width: 681px), (orientation: landscape) {
-  #ui .morning-mail > details > summary, #ui .morning-mail > details[data-side=left] > summary {
+@media (min-width: 901px), (orientation: landscape) {
+  #ui .morning-mail > details > summary {
     --rest:.16; position:relative; justify-content:center; width:var(--mark-high); border-radius:50%; filter:none;
     cursor:url('../cursors/inspect.svg') 12 12, pointer;
   }
@@ -72,12 +72,15 @@
   .morning-mail > details > summary:is(:hover, :focus-visible)::before { opacity:1; inset:-10px; animation:none; }
   #ui .morning-mail > details > summary:focus-visible { filter:none; outline:2px solid #f2a531; outline-offset:2px; }
 }
-@media (min-width: 681px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
-  /* A finger cannot come near: a little more shows at rest. */
-  #ui .morning-mail > details > summary { --rest:.34; }
+@media (min-width: 901px) and (pointer:coarse), (orientation: landscape) and (pointer:coarse) {
+  /* No hover on touch. Give the glint a small bright centre until the find is read. */
+  #ui .morning-mail > details > summary { --rest:.64; }
+  .morning-mail .held-thing:not(.held-read) > summary::before {
+    background:radial-gradient(closest-side, #fffce5 0 9%, #ffbd51 11% 18%, #643e22 20% 24%, #ffd78399 27%, #ffb85a00 95%);
+  }
   #ui .morning-mail > .held-read > summary { --rest:.1; }
 }
-@media (min-width: 681px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
+@media (min-width: 901px) and (prefers-reduced-motion:no-preference), (orientation: landscape) and (prefers-reduced-motion:no-preference) {
   .morning-mail .held-thing > summary::before { transition:opacity .22s ease-out; }
   .morning-mail .held-thing:not(.held-read) > summary::before { animation:dawn-glint 3.4s ease-in-out infinite; }
 }
@@ -98,29 +101,41 @@
  * A phone held upright shows the painting some 220 px high: nothing on it could be pressed. What the night left
  * lies in a row under the picture instead, drawn at the size of the screen, each still named after its place.
  */
-@media (max-width: 680px) and (orientation: portrait) {
-  #stage:has(.morning-mail) { overflow:visible; }
+@media (max-width: 900px) and (orientation: portrait) {
   #ui .morning-mail {
-    --mark-font:16px; --mark-high:44px;
-    inset:auto; top:calc(100% + 12px / var(--stage-scale, 1)); left:50%; display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
-    width:min(94vw, 380px); max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 16px); overflow:auto; overscroll-behavior:contain;
-    transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); pointer-events:auto;
+    --mark-high:44px; position:static; grid-area:finds;
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+    max-height:clamp(92px,17dvh,140px); overflow:auto; overscroll-behavior:contain;
+    margin-bottom:5px; pointer-events:auto;
   }
-  /* Under the picture, nothing covers them while a door is looked at or a tape plays. */
-  #stage #ui:has(:is(.morning-inspect-caption, .vcr-deck):not([hidden])) .morning-mail { visibility:visible; }
-  #ui .morning-mail > details { position:static; translate:none !important; }
-  #ui .morning-mail > details[data-side=left] > summary { flex-direction:row; }
-  /* A list of the desk, not papers: each a line in its hand, an amber dot before it while it has not been picked up. */
-  #ui .morning-mail { gap:6px 8px; }
-  .morning-mail > details > summary { filter:none; }
+  #ui:has(.morning-inspect-caption:not([hidden])):not(:has(.vcr-deck:not([hidden]))) .morning-layout .morning-mail { visibility:visible; }
+  #ui .morning-mail > details { position:static; translate:none !important; width:auto; }
+  #ui .morning-mail > details:only-child { grid-column:1 / -1; }
+  #ui .morning-mail > details > summary, #ui .morning-mail > details[data-side=left] > summary {
+    flex-direction:row; width:100%; filter:none;
+  }
   #ui .morning-mail .dawn-tag, #ui .morning-mail > details[data-side=left] .dawn-tag {
-    display:flex; align-items:center; min-height:44px; box-sizing:border-box; padding:9px 14px 7px; clip-path:none;
+    display:flex; align-items:center; flex:1; min-height:44px; box-sizing:border-box; padding:2px 6px; clip-path:none;
     border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb;
-    font:600 17px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.03em; white-space:normal;
+    font:600 clamp(14px,4vw,17px)/1.12 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.02em; white-space:normal;
   }
-  .morning-mail .held-thing > summary::before { width:9px; height:9px; margin:0 8px 0 4px; border:0; background:#f2a531; box-shadow:0 0 0 1px #2a1c10; animation:none; }
+  .morning-mail .held-thing > summary::before { width:8px; height:8px; margin:0 5px 0 2px; border:0; background:#f2a531; box-shadow:0 0 0 1px #2a1c10; animation:none; }
   .morning-mail .held-read > summary::before { border:0; background:none; box-shadow:inset 0 0 0 1.5px #8a7350; }
   #ui .morning-mail .held-read .dawn-tag { background:#1c1711f2; color:#bfae86; }
   #ui .morning-mail > details > summary:is(:hover, :focus-visible) .dawn-tag { background:#3a2f1f; color:#fff1cc; }
   .dawn-line { display:none; }
+
+  /* Keep a fifth find in sight without stealing a third row from the report. */
+  @media (max-height: 820px) {
+    #ui .morning-mail:has(> details:nth-child(5)) {
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:4px 2px;
+    }
+    #ui .morning-mail:has(> details:nth-child(5)) .dawn-tag {
+      padding:1px 3px;
+      font-size:clamp(13px,3.8vw,16px);
+      line-height:1.04;
+    }
+    .morning-mail:has(> details:nth-child(5)) .held-thing > summary::before { width:6px; height:6px; margin:0 3px 0 1px; }
+  }
 }

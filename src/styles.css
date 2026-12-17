@@ -7249,17 +7249,29 @@ button:disabled {
 .vcr-deck input[type=range]::-moz-range-track { height: 4px; background: #0d1210; border-bottom: 1px solid #63685c; }
 .vcr-deck input[type=range]::-webkit-slider-thumb { appearance: none; height: 16px; width: 12px; margin-top: -6px; border: 1px solid #252824; border-radius: 2px; background: linear-gradient(90deg,#cca264,#f1d598 45%,#c0955b); }
 .vcr-deck input[type=range]::-moz-range-thumb { height: 16px; width: 12px; border: 1px solid #252824; border-radius: 2px; background: #dbb678; }
-#ui:has(.vcr-deck:not([hidden])) .morning-headline button { display: none; }
-@media (max-width:680px) and (orientation:portrait) {
+#ui:has(.vcr-deck:not([hidden])) .morning-headline button { visibility: hidden; }
+@media (max-width: 1100px), (max-height: 610px) {
   #stage:has(.vcr-deck:not([hidden])) { overflow: visible; }
+  #ui:has(.vcr-deck:not([hidden])) .morning-layout { visibility: hidden; }
   #ui .vcr-deck {
-    left: 50%; top: 50%; width: min(94vw, 460px); max-height: 92dvh;
-    padding: 14px; overflow-y: auto;
+    left: 50%; top: 50%; width: min(96vw, 560px); max-height: 98dvh;
+    padding: 10px; overflow-y: auto;
     transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale,1)));
+    box-shadow: inset 1px 2px #a5aa9555, 0 0 0 120vmax #060402ad;
   }
-  .tape-case { height: 53px; }
+  .tape-case { height: 53px; margin-bottom: 8px; }
   .tape-paper strong { font-size: 19px; }
-  .vcr-deck input[type=range] { height: 44px; margin: 3px 0; }
-  .vcr-transport { flex-wrap: wrap; }
-  .vcr-key { min-height: 44px; font-size: 16px; }
+  .vcr-deck input[type=range] { height: 44px; margin: 3px 0; touch-action: pan-y; }
+  .vcr-transport { gap: 5px; }
+  .vcr-transport .vcr-key { min-width: 44px; min-height: 44px; padding: 4px 7px; font-size: 16px; }
+  .vcr-transport .tape-yard { flex: 1; }
+  .tape-cam, .tape-stamp { font-size: 12px; }
+  @media (max-width: 480px) {
+    .tape-window { display: none; }
+    .tape-paper { padding-right: 10px; }
+  }
+  @media (max-height: 470px) {
+    .vcr-deck .tape-case { display: none; }
+    #ui .vcr-deck { width: min(96vw, 640px, calc((100dvh - 122px) * 2.22)); padding: 6px; }
+  }
 }

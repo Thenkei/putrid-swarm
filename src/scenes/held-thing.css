@@ -42,5 +42,5 @@
   .held-thing > summary { transition:translate .15s ease-out; }
   .held-thing > summary:hover { translate:0 -2px; }
 }
-@keyframes held-up { from { opacity:0; translate:0 26px; rotate:-3deg; scale:.94; } }
+@keyframes held-up { from { opacity:0; translate:0 min(26px, 2.4dvh); rotate:-3deg; scale:.94; } }
 @keyframes held-dims { from { opacity:0; } }
