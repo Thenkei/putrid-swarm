@@ -1,23 +1,43 @@
 import type { GameState } from './types';
 import { DAY_HOURS } from './data/locations';
+import { drummerHome, remembers } from './band';
+import { epicFlag } from './epics';
+import { hasLeftArm } from './orchard';
 
-export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors'] as const;
+export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] as const;
 export type EscapeEnding = typeof ESCAPE_ENDINGS[number];
 export const CONVOY = 11 * 60;
 export const departureMinute = (hours: number) => 420 + Math.round((DAY_HOURS - hours) * 60);
 export const canLeave = (s: GameState) => s.phase === 'day' && s.day === 7 && s.where === 'home'
   && departureMinute(s.hoursLeft) <= CONVOY - 60;
 
+// Old journeys start with "pack". Keep their clocks and decisions intact on reload and rewind.
+function history(s: GameState) {
+  const pact = epicFlag(s, 'moonPact');
+  return {
+    drummer: drummerHome(s),
+    mixed: remembers(s, 'mix'),
+    mail: Boolean(s.flags['road:mail']),
+    wolves: pact === 1 || (!pact && Boolean(epicFlag(s, 'cub'))),
+    oneArm: !hasLeftArm(s),
+    grudge: s.people.dealer?.standing === 'grudge',
+    clearance: 25 + ((s.seed >>> 0) % 3) * 10,
+  };
+}
+
 const choices = {
-  call: ['pack'],
+  call: ['goodbye', 'pack'],
+  farewell: ['load'],
   seat: ['leonie', 'marcel', 'alone'],
   boot: ['can', 'cutters'],
-  fork: ['inspect', 'tracks', 'arrow'],
-  station: ['receipt', 'fill', 'rush'],
+  fork: ['inspect', 'tracks', 'arrow', 'postal'],
+  forest: ['rescue', 'leave', 'siding', 'packAid'],
+  station: ['receipt', 'brace', 'fill', 'rush'],
   barrier: ['ledger', 'vouch', 'drop', 'pass'],
   bridge: ['stone', 'rail', 'wait'],
-  crossing: ['cross', 'cut', 'wait', 'return'],
+  crossing: ['cross', 'cut', 'guide', 'wait', 'return'],
   signal: ['welcome', 'silence'],
+  ridge: ['turn', 'stayOut'],
 } as const;
 export type Stop = keyof typeof choices;
 export type Move = typeof choices[Stop][number];
@@ -29,14 +49,27 @@ export interface Route {
   cutters: boolean;
   inspected?: boolean;
   ticket?: boolean;
+  braced?: boolean;
   checked?: boolean;
+  week?: ReturnType<typeof history>;
+  delay?: number;
+  rescued?: boolean;
+  jam?: boolean;
+  missedTurn?: boolean;
   ending?: EscapeEnding;
 }
 
 export function moves(r: Route): readonly Move[] {
   if (r.ending) return [];
-  if (r.stop === 'fork' && r.inspected) return ['tracks', 'arrow'];
-  if (r.stop === 'station') return choices.station.filter(m => !(m === 'receipt' && r.ticket) && !(m === 'fill' && r.can));
+  if (r.stop === 'call') return r.week ? ['goodbye'] : ['pack'];
+  if (r.stop === 'fork') return choices.fork.filter(m => m === 'postal' ? r.week?.mail : m !== 'inspect' || !r.inspected);
+  if (r.stop === 'forest') return choices.forest.filter(m =>
+    m === 'packAid' ? r.week?.wolves : m === 'siding' ? r.passenger === 'marcel' : true);
+  if (r.stop === 'station') {
+    const brace = r.week?.oneArm && !r.braced;
+    return choices.station.filter(m => m === 'receipt' ? !r.ticket : m === 'brace' ? !r.can && brace
+      : m === 'fill' ? !r.can && !brace : true);
+  }
   if (r.stop === 'barrier') {
     if (!r.passenger) return ['pass'];
     return r.checked ? ['vouch', 'drop'] : ['ledger', 'vouch', 'drop'];
@@ -44,18 +77,22 @@ export function moves(r: Route): readonly Move[] {
   if (r.stop === 'crossing') {
     if (!r.can) return ['wait', 'return'];
     if (r.minutes <= CONVOY) return ['cross', 'wait', 'return'];
+    if (r.rescued) return ['guide', 'wait', 'return'];
     return r.cutters ? ['cut', 'wait', 'return'] : ['wait', 'return'];
   }
   return choices[r.stop];
 }
 
 // Store only the decisions. Replaying a prefix restores the exact passenger, supplies and clock.
-export function route(hours: number, log: readonly unknown[]): Route | null {
+export function route(hours: number, log: readonly unknown[], state?: GameState): Route | null {
   const r: Route = { stop: 'call', minutes: departureMinute(hours), can: false, cutters: false };
+  if (state && log[0] !== 'pack') r.week = history(state);
+  const week = r.week;
   for (const action of log) {
     if (!moves(r).includes(action as Move)) return null;
     switch (action) {
-      case 'pack': r.stop = 'seat'; break;
+      case 'goodbye': r.stop = 'farewell'; break;
+      case 'load': case 'pack': r.stop = 'seat'; break;
       case 'leonie': case 'marcel':
         r.passenger = action;
         r.stop = 'boot';
@@ -63,18 +100,39 @@ export function route(hours: number, log: readonly unknown[]): Route | null {
       case 'alone': case 'can': case 'cutters':
         r.can = action !== 'cutters';
         r.cutters = action !== 'can';
+        // The first outbound convoy is held until the road opens at 08:10.
+        if (week) r.minutes = Math.max(490, r.minutes);
         r.minutes += 12;
         r.stop = 'fork';
         break;
       case 'inspect': r.inspected = true; r.minutes += 3; break;
-      case 'tracks': case 'arrow':
-        r.minutes += action === 'tracks' ? 12 : 40;
+      case 'postal': case 'tracks': case 'arrow':
+        if (!week) {
+          r.minutes += action === 'tracks' ? 12 : 40;
+          r.stop = 'station';
+          break;
+        }
+        r.missedTurn = !r.passenger && !r.inspected && action !== 'postal';
+        r.minutes += (action === 'postal' ? 8 : action === 'tracks' ? 22 : 50) + (r.missedTurn ? 15 : 0);
+        r.delay = week.clearance + (r.minutes >= 555 ? 20 : 0);
+        r.stop = 'forest';
+        break;
+      case 'rescue': case 'leave': case 'packAid': case 'siding':
+        r.rescued = action === 'rescue' || action === 'packAid';
+        if (action === 'leave' && r.passenger === 'leonie') delete r.passenger;
+        r.minutes += action === 'siding' ? 6 : action === 'packAid' ? 8
+          : r.delay! + (action !== 'rescue' ? 0 : r.passenger === 'leonie' ? 5 : 18);
         r.stop = 'station';
         break;
       case 'receipt': r.ticket = true; r.minutes += 2; break;
+      case 'brace': r.braced = true; r.minutes += r.passenger ? 1 : 7; break;
       case 'fill': case 'rush':
         if (action === 'fill') r.can = true;
         r.minutes += action === 'fill' ? 26 : 14;
+        if (week) {
+          r.jam = r.minutes >= CONVOY - 15;
+          r.minutes += (week.grudge ? 20 : 0) + (r.jam ? 15 : 0);
+        }
         r.stop = 'barrier';
         break;
       case 'ledger': r.checked = true; r.minutes += 3; break;
@@ -84,13 +142,20 @@ export function route(hours: number, log: readonly unknown[]): Route | null {
         r.stop = 'bridge';
         break;
       case 'rail': r.stop = 'crossing'; break;
-      case 'cross': case 'cut':
+      case 'cross': case 'cut': case 'guide':
         if (action === 'cut') r.minutes += 5;
+        if (action === 'guide') r.minutes += 10;
         r.stop = 'signal';
         break;
       case 'stone': case 'return': case 'welcome': r.ending = 'detour'; break;
       case 'wait': r.ending = 'bus'; break;
-      case 'silence': r.ending = r.passenger === 'marcel' ? 'cold' : 'survivors'; break;
+      case 'silence':
+        if (r.passenger === 'marcel') r.ending = 'cold';
+        else if (week?.drummer) r.stop = 'ridge';
+        else r.ending = 'survivors';
+        break;
+      case 'turn': r.ending = 'sunday'; break;
+      case 'stayOut': r.ending = 'survivors'; break;
     }
   }
   return r;

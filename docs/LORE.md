@@ -20,9 +20,11 @@ Wednesday opens the village hall through the town hall. A rehearsal and four lam
 
 The Friday CB recording has two conflicting witnesses. The village route leaves their accounts unresolved.
 
-## Alpha 0.10 · Leave the valley
+## Alpha 0.11 · Leave the valley
 
-On Saturday Hugo can leave before the last watch. The Dealer sleeps at the stone bridge. The Ham is directing the convoy to a ferry under the iron viaduct, upstream and out of sight. Léonie, a bus conductor, knows the channel. Marcel, a railwayman, knows the crossing but conceals a bite. The shelter broadcast repeats from a recording. [The escape route](ALPHA_0.10.md) and Sunday’s concert are alternative outcomes of the same week.
+On Saturday Hugo can leave before the last watch. The Dealer sleeps at the stone bridge. The Ham is directing the convoy to a ferry under the iron viaduct, upstream and out of sight. Léonie, a bus conductor, knows the channel and refuses to abandon the ferryman at the Pines. His son runs the ferry. Marcel, a railwayman, has a key to the service road but conceals a bite. The shelter broadcast repeats from a recording.
+
+If the Cook made it home, he taps on the glass as Hugo packs. On Sunday the same three taps come over the CB on the far side of the ridge. Hugo can choose to turn back for the missing guitar part. This [return ending](ALPHA_0.11.md) leaves the full seventh watch and concert available to players who stay in the yard.
 
 ## Canon as built — 2026-11-28
 

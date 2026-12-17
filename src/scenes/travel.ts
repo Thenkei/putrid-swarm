@@ -24,6 +24,8 @@ import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
 import { costLine, drawPlate, oneArmed, shellChip, tripLine } from './common';
+import { leavingValley } from '../core/journey';
+import { houseInMirror } from '../render/escape-film';
 
 // The wagon is already passing behind the tree line. Keep the cut short
 // enough to carry its motion into the high shot of the same car on the road.
@@ -396,17 +398,20 @@ export class TravelScene implements Scene {
       ctx.drawImage(this.lastView, 0, 0, STAGE_W, STAGE_H);
       return;
     }
+    const state = this.app.state;
+    const departing = state && leavingValley(state);
     if (this.drive?.render(ctx)) {
+      if (departing) houseInMirror(ctx, this.time - this.roadStart);
       if (shot) paintFade(ctx, 1 - smoothstep(0, CANOPY_CUT_SECONDS, this.time - this.roadStart));
       return;
     }
     const roadTime = this.time - (this.recapAt ?? this.roadStart);
-    const state = this.app.state;
     const reduced = calmMotion();
     const plate = this.drive?.driving ? 'plate_drive_cabin' : this.plate;
     const cabin = plate === 'plate_drive_cabin' && sprite(plate);
     if (cabin && !reduced) drawDrivingCabin(ctx, cabin, Math.min(1, roadTime / 3.6));
     else drawPlate(ctx, plate, { zoom: 1 + (reduced ? 0 : roadTime * .012), oneArmed: oneArmed(state) });
+    if (departing && this.drive?.driving) houseInMirror(ctx, reduced ? 1 : roadTime);
     if (state && DAYLIGHT_PLATES.has(plate)) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
     if (shot && this.recapAt === null) paintFade(ctx, 1 - smoothstep(0, ROAD_FADE_IN, roadTime));
   }

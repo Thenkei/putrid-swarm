@@ -349,7 +349,7 @@ export function deserialize(raw: string): GameState | null {
   const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
   if (state.phase === 'escape') {
     const home = { ...state, phase: 'day' as const };
-    return canLeave(home) && Array.isArray(escape) && route(state.hoursLeft, escape) ? { ...state, escape } : home;
+    return canLeave(home) && Array.isArray(escape) && route(state.hoursLeft, escape, state) ? { ...state, escape } : home;
   }
   if (state.phase !== 'night') return state;
   // The desk saves immediately when the single-use moped leaves. Rewind the night's

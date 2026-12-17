@@ -4,13 +4,15 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
-## Alpha 0.10 · Leave the valley
+## Alpha 0.11 · Leave the valley
 
 After Saturday’s radio chapter, choose **Convoy** in the yard by 10 am. Listen to Friday’s messages and decide whether to stay for Sunday’s concert or load the wagon. There’s room for one passenger if you leave some gear behind. At the fork, station and roadblock, click the objects in the scene to investigate. The clock advances with your decisions. The last ferry leaves at 11.
 
-Continue resumes at the last committed choice. You can rewind a choice on the road, or return to the departure point after an ending. The four new endings bring the album to 28. [Route notes and spoilers](docs/ALPHA_0.10.md).
+At the Pines a fallen tree blocks the road. Someone is trapped under the shelter. Who you brought and who you helped during the week can change how you get through. Listen for three taps on the glass.
 
-To test both languages and the four endings against a running preview, run `node --import tsx tools/escape-check.mjs http://127.0.0.1:4173/`.
+Continue resumes at the last committed choice. You can rewind a choice, replay a scene or return to Saturday after an ending. Journeys already underway in Alpha 0.10 keep their original timings. The fifth escape ending brings the album to 29. [Route notes and spoilers](docs/ALPHA_0.11.md).
+
+To test both languages and all five escape endings against a running preview, run `node --import tsx tools/escape-check.mjs http://127.0.0.1:4173/`.
 
 ## Alpha 0.9 · The Saturday dance
 

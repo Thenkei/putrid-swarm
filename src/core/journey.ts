@@ -25,6 +25,11 @@ export function tuned(state: GameState): Station {
   return STATIONS[state.flags['fm:preset'] ?? 0] ?? 'rock';
 }
 
+export function leavingValley(s: GameState) {
+  const log = s.escape;
+  return s.phase === 'escape' && log?.[0] === 'goodbye' && ['alone', 'can', 'cutters'].includes(log[log.length - 1]!);
+}
+
 // Geography and the cost of the trip belong to the map. A journey can change only
 // the radio's memory. Never draw from the gameplay RNG to choose a line.
 function reflection(s: GameState): Thought | undefined {
@@ -52,6 +57,10 @@ export function journey(s: GameState, outbound: boolean, approach?: Approach) {
   // A return is usually just engine noise. The dial remembers the player's
   // explicit OFF across days, even on the first airing of a new chapter.
   const preset = tuned(s);
+  if (leavingValley(s)) {
+    const station: Station = preset === 'off' ? 'off' : 'rock';
+    return { chapter, thought, station, seconds: 6.5, approach };
+  }
   const station: Station =
     !outbound || chapter === 'quiet' || chapter === 'hum'
       ? 'off'

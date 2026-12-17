@@ -97,7 +97,7 @@ textarea{display:block;width:100%;min-height:92px;resize:vertical;padding:8px;bo
     <div class="brand">Putrid Swarm</div>
     <h1>Tableau narratif</h1>
     <p>Suivre les sept nuits, les chemins qui se croisent et les choix qui changent le sort d’Hugo.</p>
-    <small>Spoilers intégraux · Parcours du convoi et catalogue des fins mis à jour pour l’Alpha 0.10 · Notes de relecture du 28 novembre 2026</small>
+    <small>Spoilers intégraux · Parcours du convoi et catalogue des fins mis à jour pour l’Alpha 0.11 · Notes de relecture du 28 novembre 2026</small>
   </div>
 </header>
 <main class="workspace">
@@ -250,11 +250,14 @@ arc('radio','j7','arc','La voix à la CB','Aube du J7 · Après la nuit 6','Apr�
 ],['src/core/radio.ts','src/scenes/radio.ts','src/core/game.ts'],['radio.silence','radio.off']);
 arc('convoy','j7','arc','Quitter la vallée','Samedi · Départ jusqu’à 10 h','Léonie ou Marcel prend la place du bidon ou de la pince. Seul, Hugo emporte les deux. Le panneau a été retourné. Le ticket de la station et la CB permettent de retrouver le bac sous les rails.',[
   ['Rester au refuge','Préparer la nuit 7 puis jouer au lever du jour.','mayor','song'],
+  ['L’arrêt des Pins','La tournée de la Factrice raccourcit le trajet. Le petit loup peut montrer un passage. Léonie refuse d’abandonner le passeur, Marcel a la clé du dépôt.'],
+  ['Chez Fernand','Après le verger, faire tenir le flexible ou le sangler. Trois coups de pompe puis une purge suffisent à une main. Une rancune de la Brocanteuse ajoute vingt minutes au barrage.'],
   ['La déviation','Le pont de pierre, la route du retour ou le message de bienvenue ramènent Hugo à sa boîte aux lettres.'],
   ['Le dernier bus','Attendre le bus. Le chauffeur dessert encore le cimetière.'],
   ['Le barrage','Lire le registre avant de répondre de Marcel ou de le laisser au Comité.','cold'],
-  ['Les survivants','Avec de l’essence, embarquer jusqu’à 11 h ou couper la chaîne du gué après 11 h. Couper la CB en voyageant seul ou avec Léonie.'],
-],['src/core/escape.ts','src/scenes/escape-story.ts','src/scenes/escape.ts'],['escape.detour','escape.bus','escape.survivors']);
+  ['Les survivants','Avec de l’essence, embarquer jusqu’à 11 h ou passer au gué avec la pince ou le passeur secouru. Couper la CB seul ou avec Léonie et poursuivre vers la plaine.'],
+  ['On avait dit dimanche','Si le Cuistot est rentré, trois coups de baguette sur la CB rappellent les adieux. Après la traversée, seul ou avec Léonie, revenir jouer le troisième temps.'],
+],['src/core/escape.ts','src/scenes/escape-story.ts','src/scenes/escape.ts','src/render/escape-film.ts'],['escape.detour','escape.bus','escape.survivors','escape.sunday']);
 arc('cold','j7','death','Il avait juste un rhume','Samedi · Après la traversée','Marcel a caché sa morsure sous sa manche. Si Hugo répond de lui au barrage et coupe la CB après la traversée, le break finit dans le fossé.',[
   ['Reprendre au barrage','Relire le registre et laisser Marcel au Comité.','convoy'],
 ],['src/core/escape.ts','src/scenes/escape-story.ts'],['escape.cold']);
@@ -2050,6 +2053,7 @@ const endingCatalogue = {
   'escape.cold':'Il avait juste un rhume',
   'escape.bus':'Le dernier bus',
   'escape.survivors':'Les survivants',
+  'escape.sunday':'On avait dit dimanche',
 };
 const deathsOfOthers = ['baker-death','cub-death','camper-turn','boss-fates'];
 const labels = { arc:'Histoire', side:'Fil secondaire', death:'Mort d’Hugo', review:'Cohérence' };

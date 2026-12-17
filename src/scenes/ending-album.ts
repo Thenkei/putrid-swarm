@@ -39,6 +39,7 @@ function captions(): Record<EndingId, string> {
     'escape.cold': escape.cold,
     'escape.bus': escape.bus,
     'escape.survivors': escape.survivors,
+    'escape.sunday': escape.sunday,
   };
 }
 

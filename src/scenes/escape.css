@@ -4,13 +4,36 @@
   inset: 0;
 }
 .escape { background: linear-gradient(90deg, transparent 40%, #150f08ba 100%); }
-.escape:is([data-stop=fork], [data-stop=station], [data-stop=bridge], [data-stop=crossing], [data-stop=bus]) {
+.escape:is([data-stop=fork], [data-stop=station], [data-stop=bridge], [data-stop=crossing]) {
   background-image: url('./escape.webp');
   background-size: 201% 201%;
 }
 .escape[data-stop=station] { background-position: right top; }
 .escape:is([data-stop=bridge],[data-stop=crossing]) { background-position: left bottom; }
-.escape[data-stop=bus] { background-position: right bottom; }
+.escape[data-shot] { background: transparent; }
+.escape-strip:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  border-block: 34px solid #0b0908;
+  background: radial-gradient(ellipse at center, transparent 53%, #10090670);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 18px;
+}
+.escape-strip span {
+  background: #100e0bd9;
+  color: #ffe4bb;
+  padding: 9px 16px;
+  text-align: center;
+  font: italic 25px/1.2 Georgia,serif;
+}
+.escape-strip .escape-skip {
+  position:absolute; right:24px; top:14px;
+  background:#160e0cde; padding:11px 22px;
+  font: bold 20px var(--hud-font);
+  border:1px solid #c69a68;
+}
 @media (min-aspect-ratio: 1/1) {
   .escape:is([data-stop=bridge],[data-stop=crossing]) {
     background-image: linear-gradient(90deg,transparent 56%, #1d140d 69%), url('./escape.webp');
@@ -116,5 +139,7 @@
   .escape-page h1 { font-size:25px; }
   .escape-page button { font-size:17px; }
   .escape-page aside { font-size:14px; }
+  .escape-strip .escape-skip { font-size:42px; padding:18px 26px; }
+  .escape-strip span { font-size:40px; }
   .escape-clue { left:50% !important; top:80% !important; transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); white-space:nowrap; font-size:16px; }
 }

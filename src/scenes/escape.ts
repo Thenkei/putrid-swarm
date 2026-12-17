@@ -5,6 +5,8 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { rememberEnding } from '../engine/progress';
+import { loadFilm } from '../render/escape-film';
+import { Screening } from './escape-screening';
 import { hush, say } from '../engine/voice';
 import { drawPlate, oneArmed } from './common';
 import { albumButton } from './ending-album';
@@ -22,8 +24,10 @@ export class EscapeScene implements Scene {
   private plate = 'plate_radio_set';
   private dial = 14;
   private pressure = 0;
+  private screening: Screening | undefined;
 
   enter() {
+    loadFilm();
     hush();
     audio.setMusic('none');
     audio.setAmbience('day');
@@ -31,15 +35,19 @@ export class EscapeScene implements Scene {
   }
 
   private show() {
+    this.screening?.stop();
+    this.screening = undefined;
     const log = this.log;
-    const r = route(this.app.state!.hoursLeft, log)!;
+    const state = this.app.state!;
+    const r = route(state.hoursLeft, log, state)!;
     const { stop, ending } = r;
     if (ending) rememberEnding(endingId('escape', ending));
-    const root = el('div', { class: 'escape', data: { stop: ending ?? stop } });
+    const shot = ending ?? (stop === 'farewell' || stop === 'forest' || stop === 'ridge' ? stop : undefined);
+    const root = el('div', { class: 'escape', data: { stop: ending ?? stop, ...(shot && { shot }) } });
     const panel = el('section', { class: 'escape-page' });
     this.plate = ending === 'detour' ? 'plate_return' : ending === 'cold' ? 'plate_drive_cabin'
       : stop === 'call' ? 'plate_radio_set' : stop === 'barrier' ? 'plate_roadblock'
-      : stop === 'seat' || stop === 'boot' ? 'plate_trunk' : 'plate_drive_road';
+      : stop === 'seat' || stop === 'boot' || stop === 'farewell' ? 'plate_trunk' : 'plate_drive_road';
     const heading = el('h1', { text: ending ? endingNames()[ending] : titles()[stop] });
     heading.tabIndex = -1;
     const passenger = r.passenger === 'marcel' ? 'Marcel' : r.passenger ? 'Léonie' : L('Seul', 'Alone');
@@ -47,7 +55,7 @@ export class EscapeScene implements Scene {
     const driving = r.can || r.cutters;
     panel.append(
       el('header', {}, [
-        el('span', { text: ending ? L('Fin de route', 'End of the road') : L('Samedi', 'Saturday') + '  /  ' + clock(r.minutes) }),
+        el('span', { text: ending ? L('Fin de route', 'End of the road') : stop === 'ridge' ? L('Dimanche · Aube', 'Sunday · Dawn') : L('Samedi', 'Saturday') + '  /  ' + clock(r.minutes) }),
         el('button', { text: L('Menu', 'Menu'), onClick: () => goTitle(this.app) }),
       ]),
       heading,
@@ -67,8 +75,9 @@ export class EscapeScene implements Scene {
     const actions = el('div', { class: 'escape-actions' });
     const names = labels(r);
     for (const move of moves(r)) {
-      const after = route(this.app.state!.hoursLeft, [...log, move])!;
-      const cost = stop === 'fork' && !r.inspected && move !== 'inspect' ? 0 : after.minutes - r.minutes;
+      const after = route(state.hoursLeft, [...log, move], state)!;
+      const unknownRoad = stop === 'fork' && !r.inspected && (move === 'tracks' || move === 'arrow');
+      const cost = unknownRoad ? 0 : after.minutes - r.minutes;
       const button = el('button', { data: { move }, onClick: () => this.choose(move) }, [
         names[move], cost ? el('small', { text: '+' + cost + ' min' }) : null,
       ]);
@@ -79,10 +88,10 @@ export class EscapeScene implements Scene {
         button.style.top = y + '%';
         root.append(button);
       } else if (move === 'fill') {
-        actions.append(this.pump(button), button);
+        actions.append(this.pump(button, !!r.week?.oneArm), button);
       } else actions.append(button);
     }
-    if (!ending && driving && stop !== 'signal') {
+    if (!ending && driving && stop !== 'signal' && stop !== 'ridge') {
       const left = CONVOY - r.minutes;
       panel.append(el('small', { class: 'escape-time', text: left >= 0
         ? L('Fermeture dans ', 'Gate closes in ') + left + ' min'
@@ -91,15 +100,17 @@ export class EscapeScene implements Scene {
     if (ending) {
       actions.append(albumButton('end')!, el('button', { data: { restart: '' }, text: L('Revenir au samedi matin', 'Return to Saturday morning'), onClick: () => this.home() }));
     }
-    if (stop === 'call') actions.append(el('button', { data: { stay: '' }, text: L('Rester pour le concert', 'Stay for the concert'), onClick: () => this.home() }));
+    if (stop === 'call' || stop === 'farewell') actions.append(el('button', { data: { stay: '' }, text: L('Rester pour le concert', 'Stay for the concert'), onClick: () => this.home() }));
     panel.append(actions);
     if (log.length) panel.append(el('button', { class: 'escape-back', text: L('↶  Reprendre avant ce choix', '↶  Rewind one choice'), onClick: () => this.back() }));
     root.append(panel);
     this.app.ui.replaceChildren(root);
     heading.focus({ preventScroll: true });
+    if (shot) this.screening = new Screening(shot, r, panel, heading);
   }
 
-  private pump(fill: HTMLButtonElement) {
+  private pump(fill: HTMLButtonElement, oneArm: boolean) {
+    const stroke = oneArm ? 2 : 3;
     const gauge = el('meter');
     gauge.max = 8;
     gauge.low = 4.9;
@@ -117,7 +128,7 @@ export class EscapeScene implements Scene {
     adjust(0);
     return el('div', { class: 'escape-pump' }, [
       gauge, status,
-      el('button', { text: L('Pomper +3', 'Pump +3'), onClick: () => adjust(3) }),
+      el('button', { text: L('Pomper +', 'Pump +') + stroke, onClick: () => adjust(stroke) }),
       el('button', { text: L('Purger −1', 'Bleed −1'), onClick: () => adjust(-1) }),
     ]);
   }
@@ -154,12 +165,13 @@ export class EscapeScene implements Scene {
 
   private choose(move: Move) {
     const next = [...this.log, move];
-    const r = route(this.app.state!.hoursLeft, next);
+    const state = this.app.state!;
+    const r = route(state.hoursLeft, next, state);
     if (!r) return;
     hush();
     audio.play('click');
     this.save(next);
-    if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'fill', 'rush', 'vouch', 'drop', 'pass', 'cross', 'cut'].includes(move)) {
+    if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass', 'cross', 'cut', 'guide'].includes(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });
     } else this.show();
@@ -180,10 +192,11 @@ export class EscapeScene implements Scene {
     this.show();
   }
 
-  exit() { hush(); }
+  exit() { this.screening?.stop(); hush(); }
   onKeyDown(code: string) { if (code === 'Escape') goTitle(this.app); }
-  update() {}
+  update(dt: number) { this.screening?.tick(dt); }
   render(ctx: CanvasRenderingContext2D) {
     drawPlate(ctx, this.plate, { oneArmed: oneArmed(this.app.state) });
+    this.screening?.draw(ctx);
   }
 }

@@ -1,5 +1,7 @@
 # Alpha 0.10 · Quitter la vallée
 
+Cette page conserve les règles des trajets commencés en 0.10. Pour un nouveau départ, voir [Alpha 0.11](ALPHA_0.11.md).
+
 ## Parcours jouable
 
 Samedi, après la CB, le bouton **Convoi** apparaît dans la cour jusqu’à 10 h incluses. Réécouter les deux voix ne coûte rien. Rester permet de préparer la nuit 7 et de jouer le concert du dimanche. Le départ ouvre un trajet à embranchements dans la campagne en cours.
