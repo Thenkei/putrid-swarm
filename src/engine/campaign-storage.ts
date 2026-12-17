@@ -87,16 +87,21 @@ export class CampaignStorage {
       const checkpoints = this.points.map(({ moment, state: { chapterPrints, moonPrints, ...snapshot } }) => ({ moment, state: snapshot }));
       compact = JSON.stringify({ ...state, checkpoints });
       saved = write('localStorage', CAMPAIGN, compact);
-      if (!saved && state.morningTape) {
-        const { morningTape: _tape, ...campaign } = state;
+      const { morningTape, ...campaign } = state;
+      if (!saved && morningTape) {
         compact = JSON.stringify({ ...campaign, checkpoints });
         saved = write('localStorage', CAMPAIGN, compact);
       }
-    }
-    if (!saved) {
-      const { morningTape: _tape, ...campaign } = state;
-      compact = serialize(campaign);
-      saved = write('localStorage', CAMPAIGN, compact);
+      // Prefer a rewindable week without photographs to a save that expires with this tab.
+      const { chapterPrints, moonPrints, ...run } = campaign;
+      if (!saved && (chapterPrints || moonPrints)) {
+        compact = JSON.stringify({ ...run, checkpoints });
+        saved = write('localStorage', CAMPAIGN, compact);
+      }
+      if (!saved) {
+        compact = serialize(run);
+        saved = write('localStorage', CAMPAIGN, compact);
+      }
     }
     if (saved) {
       remove('sessionStorage', TAB_COPY);

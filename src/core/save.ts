@@ -12,7 +12,9 @@ import { facingsOf } from './data/devices';
 import { ENCOUNTER } from './data/rivals';
 import { FORMER_MOON_NIGHT, GARDEN_NIGHT, MOON_NIGHT } from './epics';
 import { BOSS_NIGHT, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
-import { GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
+import { DEVICE_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
+import { LAST_NIGHT } from './data/waves';
+import { GRID_H, GRID_W } from './map';
 
 export const SAVE_VERSION = 1;
 const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
@@ -287,6 +289,7 @@ export function deserialize(raw: string): GameState | null {
   }
   if (!isRecord(data) || data['version'] !== SAVE_VERSION) return null;
   if (!isNumber(data['seed']) || !isNumber(data['rng']) || !isNumber(data['day']) || !isNumber(data['hoursLeft'])) return null;
+  if (!Number.isInteger(data.day) || data.day < 1 || data.day > LAST_NIGHT) return null;
   const phase = LEGACY_PHASES[data['phase'] as string] ?? data['phase'];
   if (!PHASES.includes(phase as Phase)) return null;
   if (data['where'] !== 'home' && data['where'] !== 'road' && !isLocation(data['where'])) return null;
@@ -296,6 +299,12 @@ export function deserialize(raw: string): GameState | null {
 
   const yard = data['yard'];
   if (!isRecord(yard) || !Array.isArray(yard['devices']) || !Array.isArray(yard['decals'])) return null;
+  // Validate before migrating old devices. A broken snapshot must not prevent loading its parent save.
+  if (!yard.devices.every(d => isRecord(d) && DEVICE_TYPE_IDS.includes(d.type as DeviceInstance['type'])
+    && isCount(d.id) && isCount(d.x) && d.x < GRID_W && isCount(d.y) && d.y < GRID_H
+    && isNumber(d.hp) && typeof d.broken === 'boolean')) return null;
+  if (!yard.decals.every(d => isRecord(d) && isNumber(d.x) && isNumber(d.y)
+    && (d.kind === 'mown' || d.kind === 'splat' || d.kind === 'debris'))) return null;
   if (!isNumber(yard['houseHp']) || !isNumber(yard['nextDeviceId'])) return null;
   const barricades = yard['barricades'];
   if (!isRecord(barricades) || !SECTOR_IDS.every((s) => isRecord(barricades[s]) && isNumber((barricades[s] as Record<string, unknown>)['hp']))) return null;

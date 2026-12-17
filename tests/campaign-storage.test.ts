@@ -22,6 +22,31 @@ function browser() {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('ignores a damaged rewind point without making the active campaign unreadable', () => {
+  const { localStorage } = browser();
+  const game = newGame(17);
+  const broken = { ...game, yard: { ...game.yard, devices: [null] } };
+  const checkpoints = [{ moment: 'morning', state: game }, { moment: 'outing', state: broken }];
+  localStorage.setItem('putrid-swarm.save.v1', JSON.stringify({ ...game, hoursLeft: 7, checkpoints }));
+  const saves = new CampaignStorage();
+  expect(saves.load()?.hoursLeft).toBe(7);
+  expect(saves.history(game).map(p => p.moment)).toEqual(['morning']);
+});
+
+it('saves the week and rewind points on disk even when a single set of photos is too large', () => {
+  const { localStorage } = browser();
+  const game = newGame(17);
+  const saves = new CampaignStorage();
+  saves.save(game);
+  localStorage.limit = localStorage.getItem('putrid-swarm.save.v1')!.length + 100;
+  const image = 'data:image/webp;base64,' + 'A'.repeat(localStorage.limit);
+  saves.save({ ...game, hoursLeft: 6, chapterPrints: { orchard0: image }, moonPrints: [{ camera: 0, image }] });
+  expect(saves.scope).toBe('device');
+  const reload = new CampaignStorage();
+  expect(reload.load()?.hoursLeft).toBe(6);
+  expect(reload.history(game)[0]?.state.hoursLeft).toBe(12);
+});
+
 it('prioritizes the newer checkpoint in this tab and returns to durable storage when space is available', () => {
   const { localStorage } = browser();
   const first = newGame(17);
