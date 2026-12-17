@@ -1,3 +1,4 @@
+import { charges } from '../core/watch';
 import { HOUSE_CENTER } from '../core/map';
 import { moonPhase, paintMoon } from '../render/sky';
 import { refugeWear } from '../core/refuge';
@@ -1228,7 +1229,10 @@ export class NightScene implements Scene {
       if (isAuto(d.type) && d.state !== 'broken' && sectorOf(d.x, d.y) === sector) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
     }
     const s = S();
-    const lines = counts.size > 0 ? [...counts].map(([type, n]) => `${s.device[type].name} ×${n}`) : [s.night.autoNone];
+    const lines = [...counts].map(([type, n]) => `${s.device[type].name} ×${n}`);
+    const rig = this.sim.installedRig;
+    if (rig?.sector === sector) lines.push(`${s.night.rig[rig.kind]} · ${rig.left}/${charges}`);
+    if (!lines.length) lines.push(s.night.autoNone);
     const signature = [s.night.autoTraps, ...lines].join('|');
     if (this.autoTrapSignature === signature) return;
     this.autoTrapSignature = signature;
@@ -1872,8 +1876,8 @@ export class NightScene implements Scene {
           const text = {
             sprint: line('Sprint imminent', 'Runner winding up'),
             pack: line('Chiens en chasse', 'Dogs pairing up'),
-            chimes: line('Carillon · chien repoussé', 'Chimes · dog stopped'),
-            wire: line('Fil tendu · coureur arrêté', 'Tripwire · runner stopped'),
+            chimes: s.night.rig.chimes + line(' · chien arrêté', ' · dog stopped'),
+            wire: s.night.rig.wire + line(' · coureur arrêté', ' · runner stopped'),
           }[cue];
           audio.play(({ sprint: 'hedge_twig', pack: 'snarl', chimes: 'tin', wire: 'net' } as const)[cue]);
           this.banner(text + ' · ' + s.sector[event.sector], cue === 'pack' || cue === 'sprint' ? 'bad' : 'good');
@@ -2436,6 +2440,7 @@ export class NightScene implements Scene {
       decals: this.impactFeedback.length ? this.sim.decals.filter(d => !this.impactFeedback.some(e => e.type === 'enemy_dead' && e.stain === d)) : this.sim.decals,
       enemies: this.logReactions.enemies(this.sim.enemies, time),
       brushPassage: this.brushPassage,
+      rig: this.sim.installedRig,
       ...(this.sim.rattleSector
         ? { rattle: { sector: this.sim.rattleSector, struckAt: this.rattleSettled ? null : this.sim.rattleAt, height: this.sim.rattleHeight, fate: this.sim.rattleFate } }
         // Off a hedge, the tins are on their stake by the wagon, as every night.

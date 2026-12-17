@@ -17,6 +17,11 @@ try {
     if (phone) await page.locator('.gate button').click();
     await page.waitForFunction(()=>window.__app && !window.__app.pendingScene && !document.querySelector('.loading'),null,{timeout:90000});
     const shot = async name=>{ if(dir) await page.screenshot({path:dir+'/'+lang+width+'-'+name+'.png'}); };
+    const checkPaper = async () => {
+      const paper=page.locator('.watch-paper');
+      assert.ok(await paper.evaluate(node=>node.scrollWidth<=node.clientWidth+1 &&
+        node.scrollHeight<=node.clientHeight+1), 'whole hedge sheet visible at '+width);
+    };
     const show = async (day,wire=false) => {
       await page.evaluate(async ({day,wire})=>{
         const {newGame}=await import('/src/core/game.ts');
@@ -47,6 +52,42 @@ try {
     for (const day of [1,2,3,4,5,6,7]) {
       results.push(await show(day));
       if([2,5,7].includes(day)) await shot('day'+day);
+      if (day===7) {
+        const stock = () => page.evaluate(()=>[window.__app.state.inventory,window.__app.state.hoursLeft]);
+        const before = await stock();
+        const open = page.locator('[data-watch=open]');
+        const back = page.locator('[data-rig=chimes][data-sector=arriere]');
+        const choose = async () => {
+          await open.click();
+          await page.locator('[data-tool=chimes]').click();
+          await back.waitFor();
+          const map = page.locator('.watch-map');
+          assert.ok(await map.evaluate(node=>{
+            const b=node.getBoundingClientRect();
+            return Array.from(node.querySelectorAll('button')).every(pin=>{
+              const p=pin.getBoundingClientRect();
+              return p.top>=b.top && p.bottom<=b.bottom && p.width>=44 && p.height>=44;
+            });
+          }),'touch targets fit the yard on '+width);
+        };
+        await choose();
+        await checkPaper();
+        await shot('chimes');
+        const x = await back.evaluate(node=>parseFloat(node.style.left));
+        await page.keyboard.press('Escape');
+        await page.locator('.watch-paper').waitFor({state:'detached'});
+        await page.keyboard.press('KeyR');
+        await choose();
+        assert.ok(Math.abs(100-x-await back.evaluate(node=>parseFloat(node.style.left)))<.01);
+        await back.click();
+        await page.locator('[data-watch=chimes]').click();
+        await page.locator('.watch-pin.placed[data-sector=arriere]').waitFor();
+        await checkPaper();
+        await shot('set');
+        await page.locator('.watch-undo').click();
+        await open.waitFor();
+        assert.deepEqual(await stock(),before);
+      }
       if (day===2) {
         const feed=page.locator('.yard-monitor canvas');
         await page.locator('.rattle-plan summary').click();
@@ -66,6 +107,8 @@ try {
         // should be discarded or erase that entry when taken immediately.
         const rig = async () => {
           await page.locator('[data-watch=open]').click();
+          await checkPaper();
+          await shot('springs');
           await page.locator('[data-rig=wire][data-sector=grange]').click();
           await page.locator('[data-watch=wire]').waitFor({timeout:4000});
         };

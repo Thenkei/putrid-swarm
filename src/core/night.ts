@@ -385,6 +385,7 @@ interface HouseDefense {
 
 export class NightSim {
   private readonly watch?: HedgeWatch;
+  get installedRig() { return this.watch?.installed ?? null; }
   readonly night: number;
   time = 0;
   energy: number = COMBAT.nightEnergy;

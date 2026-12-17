@@ -2,20 +2,34 @@ import { expect, it } from 'vitest';
 import { newCampaign, newGame } from '../src/core/game';
 import { NightSim, type SimEvent } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
-import { prepareWatch, watchFor } from '../src/core/watch';
-import type { GameState } from '../src/core/types';
+import { prepareWatch, removeWatch, watchFor } from '../src/core/watch';
+import { SECTOR_IDS, type GameState } from '../src/core/types';
+import { isBuildable } from '../src/core/map';
+import { watchPoint } from '../src/render/watch';
 
 const day = (day: number) => ({...newCampaign(83), day});
 const night = (s: GameState) => new NightSim(s.day,s.yard,s.seed,null,null,null,null,null,28,s);
 function fight(s: GameState) {
   const sim = night(s);
   const events: SimEvent[] = [];
+  const left = new Set<number>();
   for(let i=0;i<60*155 && sim.outcome === 'ongoing';i++) {
     sim.step(1/60);
+    const rig = sim.installedRig;
+    if (rig) left.add(rig.left);
     events.push(...sim.drainEvents().filter(e=>e.type === 'hedge'));
   }
-  return { events, report: sim.report() };
+  return { events, left: [...left], report: sim.report() };
 }
+
+it('leaves every buildable tile free at all four hedges',()=>{
+  for (const sector of SECTOR_IDS) {
+    const {x,y,inward} = watchPoint(sector);
+    for (const d of [-1,0,1]) {
+      expect(isBuildable(Math.floor(x+d*inward.y),Math.floor(y-d*inward.x))).toBe(false);
+    }
+  }
+});
 
 it('prices one installation for one evening and refuses impossible approaches',()=>{
   const s = day(2);
@@ -32,9 +46,24 @@ it('prices one installation for one evening and refuses impossible approaches',(
   expect(watchFor(deserialize(serialize(next))!,2)).toEqual({kind:'wire',sector:'grange'});
 });
 
+it.each(['wire','chimes'] as const)('returns time and parts for %s exactly once and only before dark at home',kind=>{
+  const before = day(3);
+  const built = prepareWatch(before,kind,'grange')!;
+  const loaded = deserialize(serialize(built))!;
+  const undone = removeWatch(loaded)!;
+  expect(undone).toEqual(deserialize(serialize(before)));
+  expect(removeWatch(undone)).toBeNull();
+  expect(removeWatch({...loaded,where:'road'})).toBeNull();
+  expect(removeWatch({...loaded,phase:'night'})).toBeNull();
+  expect(removeWatch({...loaded,day:4})).toBeNull();
+  expect(prepareWatch(undone,'chimes','verger')).not.toBeNull();
+});
+
 it('catches only the first three matching runners, preserves the report on reload and repeats the fight',()=>{
   const s = prepareWatch(day(2),'wire','grange')!;
+  expect(night(s).installedRig).toEqual({kind:'wire',sector:'grange',left:3});
   const result = fight(s);
+  expect(result.left).toEqual([3,2,1,0]);
   expect(result.report.watch?.stopped).toBe(3);
   expect(result.report.watch?.sprints).toBeGreaterThan(0);
   expect(result.events).toHaveLength(2);

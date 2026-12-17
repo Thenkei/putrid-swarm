@@ -1,6 +1,6 @@
 import type { Enemy, SimEvent } from './night';
 import { SECTOR_IDS, type Cost, type GameState, type SectorId } from './types';
-import { spend } from './yard';
+import { gain, spend } from './yard';
 import { tonightPlan } from './week';
 
 export const rigs = {
@@ -9,10 +9,12 @@ export const rigs = {
 } as const satisfies Record<string,{ stops: string; cost: Cost }>;
 export type Rig = keyof typeof rigs;
 type Watch = { kind: Rig; sector: SectorId };
+export type SetRig = Watch & { left: number };
 export type WatchReport = { rig: Watch | null; stopped: number; sprints: number; packs: number };
 export type Burst = { entry: SectorId; stage: 'ready' | 'signal' | 'running'; left: number };
 type Campaign = Pick<GameState,'flags'>;
 export const charges = 3;
+export const rigHours = .25;
 export const watchEnabled = (night: number, s?: Campaign) =>
   s?.flags['week.version'] === 1 && night >= 2 && night <= 7;
 
@@ -30,11 +32,20 @@ export function approachCounts(s: GameState) {
 
 export function prepareWatch(s: GameState, kind: Rig, sector: SectorId): GameState | null {
   if (s.phase !== 'day' || s.where !== 'home' || !watchEnabled(s.day,s) || watchFor(s,s.day)
-    || s.hoursLeft < .25 || !approachCounts(s)(sector,kind)) return null;
+    || s.hoursLeft < rigHours || !approachCounts(s)(sector,kind)) return null;
   const paid = spend(s.inventory, rigs[kind].cost);
   if (!paid.ok) return null;
   const code = SECTOR_IDS.indexOf(sector) + (kind === 'wire' ? 1 : 5);
-  return { ...s, inventory: paid.value, hoursLeft: s.hoursLeft - .25, flags: { ...s.flags, ['watch.'+s.day]: code } };
+  return { ...s, inventory: paid.value, hoursLeft: s.hoursLeft - rigHours, flags: { ...s.flags, ['watch.'+s.day]: code } };
+}
+
+/** Like the tins, a hedge rig can be taken down in the yard until dark.
+ * An incident may have diverted the only runners away from this hedge. */
+export function removeWatch(s: GameState): GameState | null {
+  const rig = watchFor(s, s.day);
+  if (!rig || s.phase !== 'day' || s.where !== 'home') return null;
+  const { ['watch.' + s.day]: _removed, ...flags } = s.flags;
+  return { ...s, flags, inventory: gain(s.inventory, rigs[rig.kind].cost), hoursLeft: s.hoursLeft + rigHours };
 }
 
 export function validWatchReport(value: WatchReport | undefined): boolean {
@@ -54,6 +65,11 @@ export class HedgeWatch {
 
   constructor(rig: Watch | null) {
     this.report = { rig, stopped: 0, sprints: 0, packs: 0 };
+  }
+
+  get installed(): SetRig | null {
+    const { rig, stopped } = this.report;
+    return rig && { ...rig, left: charges - stopped };
   }
 
   snapshot(): WatchReport { return { ...this.report }; }

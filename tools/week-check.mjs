@@ -13,14 +13,15 @@ try {
   await page.goto(url);
   await page.waitForFunction(()=>window.__app&&!window.__app.pendingScene&&!document.querySelector('.loading'),null,{timeout:90000});
   const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+label+'.png'})};
-  const day=async id=>page.evaluate(async id=>{
+  const day=async (id,stock={})=>page.evaluate(async ({id,stock})=>{
     const {newGame}=await import('/src/core/game.ts');
     const {incidents}=await import('/src/core/week.ts');
     const {DayScene}=await import('/src/scenes/day.ts');
     const a=window.__app;
-    a.state={...newGame(41),day:incidents[id],flags:{'week.version':1,['week.date.'+id]:incidents[id]}};
+    const game=newGame(41);
+    a.state={...game,inventory:{...game.inventory,...stock},day:incidents[id],flags:{'week.version':1,['week.date.'+id]:incidents[id]}};
     a.swap(new DayScene(a));
-  },id);
+  },{id,stock});
   await day('parcel');
   await page.mouse.move(350,550);
   await page.waitForTimeout(500);
@@ -77,6 +78,38 @@ try {
     await page.locator('[data-incident=log]').waitFor();
     assert.equal(await page.evaluate(id=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['week.answer.'+id],id),1);
   }
+  await day('flood',{wire:0});
+  await page.locator('[data-watch=open]').click();
+  await page.locator('[data-tool=chimes]').click();
+  assert.match(await page.locator('.watch-warning').innerText(),/matériel/i);
+  assert.equal(await page.locator('.watch-pin:enabled').count(),0);
+  await page.keyboard.press('Escape');
+  await page.locator('.watch-paper').waitFor({state:'detached'});
+
+  // Move a paid rig after the flood has diverted the leading four dogs.
+  await day('flood');
+  await page.locator('[data-watch=open]').click();
+  await page.locator('[data-tool=chimes]').click();
+  const barn = page.locator('[data-rig=chimes][data-sector=grange]');
+  assert.equal(await barn.locator('strong').innerText(),'×13');
+  await barn.click();
+  await page.locator('[data-watch=chimes]').waitFor();
+  await page.locator('[data-incident=flood]').click();
+  await page.locator('.week-picture').click();
+  await page.locator('[data-answer=keep]').click();
+  await page.locator('.week-close').click();
+  await page.locator('[data-incident=log]').waitFor();
+  await page.locator('[data-watch=chimes]').click();
+  assert.equal(await barn.locator('strong').innerText(),'×9');
+  await page.locator('.watch-undo').click();
+  await page.locator('[data-watch=open]').click();
+  await page.locator('[data-tool=chimes]').click();
+  await page.locator('[data-rig=chimes][data-sector=arriere]').click();
+  await page.locator('[data-watch=chimes]').waitFor();
+  const afterFlood=await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
+  assert.equal(afterFlood.flags['week.answer.flood'],2);
+  assert.equal(afterFlood.flags['watch.6'],7);
+  assert.deepEqual([afterFlood.inventory.wood,afterFlood.inventory.scrap,afterFlood.inventory.wire,afterFlood.hoursLeft],[12,4,2,11.75]);
   await day('tracks');
   await page.locator('[data-incident=tracks]').click();
   await page.locator('.week-picture').click();
@@ -88,6 +121,19 @@ try {
   await page.locator('[data-watch=wire]').waitFor();
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['watch.5']),2);
   await shot('hedges-set');
+  await page.evaluate(async () => {
+    const {startNight}=await import('/src/core/game.ts');
+    const {NightScene}=await import('/src/scenes/night.ts');
+    const a=window.__app;
+    a.state=startNight(a.state).value;
+    a.swap(new NightScene(a));
+  });
+  const rigLine = page.locator('.trap-auto').getByText(/Fil à ressort · 3\/3/);
+  await page.keyboard.press('Digit2');
+  await rigLine.waitFor({timeout:5000});
+  await shot('hedge-night');
+  await page.keyboard.press('Digit4');
+  await rigLine.waitFor({state:'hidden',timeout:3000});
   for(const kind of ['mail','camper','herd','ambush']) {
     await page.evaluate(async kind=>{
       const a=window.__app;

@@ -1,3 +1,4 @@
+import { charges } from '../core/watch';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 // The morning after: what the night cost, told by the yard itself.
 
@@ -156,8 +157,8 @@ export class MorningScene implements Scene {
       row(s.morning.autoTriggers, String(report?.autoTriggers ?? 0)),
       row(s.morning.triggers, String(report?.triggers ?? 0)),
       ...(report?.watch ? [row(line('Sprints / duos', 'Sprints / pairs'), report.watch.sprints + ' / ' + report.watch.packs)] : []),
-      ...(report?.watch?.rig ? [row((report.watch.rig.kind === 'wire' ? line('Fil','Wire') : line('Carillon','Chimes')) +
-        ' · ' + s.sector[report.watch.rig.sector], String(report.watch.stopped) + ' / 3', report.watch.stopped ? 'good' : 'warn')] : []),
+      ...(report?.watch?.rig ? [row(s.night.rig[report.watch.rig.kind] +
+        ' · ' + s.sector[report.watch.rig.sector], String(report.watch.stopped) + ' / ' + charges, report.watch.stopped ? 'good' : 'warn')] : []),
       row(s.morning.breaches, String(report?.breaches ?? 0), (report?.breaches ?? 0) > 0 ? 'bad' : 'good'),
       row(s.morning.devices, String(report?.devicesBroken ?? 0), (report?.devicesBroken ?? 0) > 0 ? 'bad' : 'good'),
       // Working traps nobody walked into: the yard marks which ones, the day after.

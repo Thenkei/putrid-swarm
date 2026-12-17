@@ -2,6 +2,8 @@ import { smoothstep } from '../render/noise';
 import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { tonightPlan } from '../core/week';
+import { charges, watchFor } from '../core/watch';
+import { watchPoint } from '../render/watch';
 import { watchButton } from './watch';
 import { yardCamera } from './yard-camera';
 import { weekButton } from './week';
@@ -664,7 +666,7 @@ export class DayScene implements Scene {
 
     const outOfTime = !Object.values(LOCATIONS).some(place =>
       isUnlocked(place, state.day) && state.hoursLeft + 1e-9 >= roundTripHours(place));
-    const watch = watchButton(this.app, () => this.refresh());
+    const watch = watchButton(this.app, () => this.refresh(), () => this.yardStill(watchPoint));
     const week = weekButton(this.app, () => this.refresh());
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
@@ -948,7 +950,7 @@ export class DayScene implements Scene {
    * The whole yard between its four hedges, as it stands at this hour, with nothing of the desk on it: what is
    * built, the wagon, the wire if it is strung. Painted once for whoever shows it as a picture.
    */
-  private yardStill(): ReturnType<WireYard['still']> {
+  private yardStill(hedgePoint = rattlePoint): ReturnType<WireYard['still']> {
     const width = 1280, height = 660;
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
@@ -956,7 +958,7 @@ export class DayScene implements Scene {
     const ctx = canvas.getContext('2d');
     if (ctx) this.paintYard(ctx, view);
     const at = (sector: SectorId) => {
-      const point = rattlePoint(sector);
+      const point = hedgePoint(sector);
       const percent = (x: number, y: number) => { const p = project(view, x, y); return [p.x / width * 100, p.y / height * 100] as const; };
       const [x, y] = percent(point.x, point.y);
       // The stretch of ground the wire would cross: the width of the approach, a stride deep, as it lies in the picture.
@@ -986,9 +988,11 @@ export class DayScene implements Scene {
   /** What stands in the yard today whoever looks at it, and however: the part of a frame the day's state decides. */
   private standing() {
     const state = this.state;
+    const rig = watchFor(state,state.day);
     return {
       time: this.time,
       night: false,
+      rig: rig && { ...rig, left: charges },
       daylightProgress: this.daylightProgress,
       laundrySheet: state.day === MOON_NIGHT,
       mopedWreck: wreckSector(state),

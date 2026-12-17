@@ -63,6 +63,8 @@ import { drawYardCat, type YardCatPose } from './yard-cat';
 import { drawGlowworms, drawPropLife, drawSquirrelCache, groundLifeDrawable, squirrelRun, MAILBOX_PERCH, type HomesteadLife } from './homestead-life';
 import { drawWellWasher, drawWellWater } from './well-water';
 import { dawnCel, firstSwallows, FLOWER_STAGGER, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
+import type { SetRig } from '../core/watch';
+import { drawWatch, watchPoint } from './watch';
 import { drawRattle, drawTinStake, rattlePoint, tinStakeDepth, type RattleVisual, type TinStakeVisual } from './rattle';
 
 export { TH, TW, cameraView, inView, project, unproject, type Rot, type View } from './projection';
@@ -201,6 +203,7 @@ export interface WorldFrame {
   readonly enemies: readonly Enemy[];
   readonly brushPassage?: BrushPassage;
   readonly rattle?: RattleVisual;
+  readonly rig?: SetRig | null;
   /** The tins on their stake by the wagon, whenever they are not on a hedge. The full-moon scene draws its own (`moonLot`). */
   readonly tinStake?: TinStakeVisual;
   /** Infected that have just been put down, kept a moment so they are seen to fall. */
@@ -999,6 +1002,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     glowing(ctx, frame.thingGlow?.[thing], view.zoom, draw);
     draw();
   };
+  const rig = frame.rig;
+  if (rig) {
+    const point = watchPoint(rig.sector);
+    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: () => drawWatch(ctx, view, rig) });
+  }
   const rattle = frame.rattle;
   if (rattle) {
     const point = rattlePoint(rattle.sector);
