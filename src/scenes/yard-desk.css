@@ -105,6 +105,17 @@
   }
   .yard-desk .topbar .res { gap: 3px; font-size: clamp(15px, 4.1vw, 18px); }
   .yard-desk .topbar .res img { width: 18px; height: 17px; }
+  /* A floating change would cover the current order or a navigation button. */
+  .yard-desk .topbar .cost:has([data-change]) { gap: 5px; }
+  .yard-desk .topbar .cost:has([data-change]) .res img { width: 15px; }
+  .yard-desk .topbar .res[data-change]::after {
+    position: static;
+    animation: none;
+    transform: none;
+    font-size: 13px;
+    padding: 1px;
+    border: 0;
+  }
   .yard-desk .topbar .house { position: absolute; bottom: -3px; left: 0; width: 100%; height: 4px; }
   .yard-desk .topbar .icon-btn { grid-area: 1 / 4 / 3; min-height: 44px; width: 44px; }
   .yard-desk .chip-arm { position: absolute; pointer-events: none; top: calc(100% + 6px); left: 4px; font-size: 13px; }
@@ -292,6 +303,16 @@
     transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
     font-size: 16px;
   }
+  #stage:has(.yard-desk) #subtitle::before { inset: -4px 0; }
+  /* A delivery can be announced while Hugo is speaking at the bottom. */
+  #stage:has(.yard-desk) #toast {
+    top: calc(var(--yard-y) + 4px / var(--stage-scale));
+    bottom: auto;
+    transform-origin: top left;
+  }
+  #ui .yard-desk .yard-thing > .yard-mark { max-width: 100%; height: auto; min-height: 44px; }
+  #ui .yard-desk .yard-things > .yard-thing { max-width: 100%; }
+  #ui .yard-things .yard-mark.just-delivered .yard-tag { border-color: #efb75c; background: #422f1b; }
   #stage:has(.yard-desk):has(.modal) #toast { visibility: hidden; }
   #stage:has(.yard-desk) .toast { padding: 5px 10px; font-size: 16px; }
 }
@@ -341,17 +362,6 @@
   #ui .yard-desk > .topbar { grid-row: 1; padding-top: 0; font-size: 14px; column-gap: 6px; }
   .yard-desk .topbar .cost { gap: 8px; }
   .yard-desk .topbar .res { font-size: 15px; gap: 2px; }
-  /* A floating change would cover the current order or a navigation button. */
-  .yard-desk .topbar .cost:has([data-change]) { gap: 5px; }
-  .yard-desk .topbar .cost:has([data-change]) .res img { width: 15px; }
-  .yard-desk .topbar .res[data-change]::after {
-    position: static;
-    animation: none;
-    transform: none;
-    font-size: 13px;
-    padding: 1px;
-    border: 0;
-  }
   .yard-desk .chip-arm { top: 4px; left: calc(4px - var(--field)); }
   .yard-desk .chip-shed { left: auto; right: calc(100% + 6px); }
   #ui .yard-scroll { padding-inline: 5px; }
@@ -374,8 +384,6 @@
   .yard-desk .dev-card time { line-height: 1; }
   .yard-desk .tool-row .btn { font-size: 15px; }
   #ui .yard-desk .rattle-plan > summary { min-height: 44px; }
-  #ui .yard-desk .yard-thing > .yard-mark { max-width: 100%; }
-  #ui .yard-desk .yard-things > .yard-thing { max-width: 100%; }
   @media (max-width: 567px) {
     #stage:has(.yard-desk) { --readout: 98px; --tools-height: 90px; }
     .yard-desk .view-tools { display: grid; grid-template-columns: repeat(6, 1fr); }

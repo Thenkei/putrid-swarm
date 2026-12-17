@@ -2101,14 +2101,6 @@ button:disabled {
   color: #ffc27e;
 }
 
-.travel-skip {
-  position: absolute;
-  top: 13px;
-  right: 14px;
-  min-height: 44px;
-}
-.travel-arrival { color: #f1d49b; }
-
 @media (pointer: coarse) and (orientation: portrait) {
   #stage:has(.travel-map) {
     /* Keep room for four rows of pins above and the visit budget below. */
@@ -2166,10 +2158,6 @@ button:disabled {
   .map-plan { padding-block: 4px; }
   .map-plan dt { min-height: 0; }
   .map-actions .btn { flex: 1 1 auto; min-height: 44px; font-size: 15px; }
-  .travel-skip {
-    min-height: calc(44px / var(--stage-scale,1));
-    font-size: calc(15px / var(--stage-scale,1));
-  }
 }
 
 @media (pointer: coarse) and (orientation: portrait) and (max-height: 690px) {

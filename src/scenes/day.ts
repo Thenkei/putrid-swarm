@@ -400,7 +400,17 @@ export class DayScene implements Scene {
       prepareWhistlePaintings();
       void audio.prepareSample('chief_dawn_whistle');
     }
-    if (this.options.deliveredMoped) this.app.toast(S().encounter.arrival.mopedDelivered, 'good');
+    if (this.options.deliveredMoped) {
+      this.app.toast(S().encounter.arrival.mopedDelivered, 'good');
+      // When the moped is in the small-screen list, bring it into reach on
+      // delivery only. Leave its direction and the player's focus alone.
+      const moped = this.markOf('moped');
+      const list = moped?.closest<HTMLElement>('.yard-scroll');
+      if (moped && list?.clientHeight) {
+        moped.classList.add('just-delivered');
+        list.scrollTop += moped.getBoundingClientRect().top - list.getBoundingClientRect().top - 5;
+      }
+    }
   }
 
   exit(): void {

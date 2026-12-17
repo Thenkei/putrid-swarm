@@ -100,14 +100,13 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
   const moped = epicFlag(state, 'loaded') ? mopedCargo(outing.trunk) : undefined;
   const cargo = moped?.kept ?? outing.trunk;
   const drive = sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : '');
-  const target = outing.yardMinutes;
-  const timing = target === undefined ? '' : clockLabel(state.hoursLeft) + ' · ' + (daylightMinutes(state.hoursLeft) >= target
-    ? L('À temps', 'On time') : L('Retard de ', 'Late by ') + durationLabel((target - daylightMinutes(state.hoursLeft)) / 60));
+  const late = outing.yardMinutes === undefined ? undefined : outing.yardMinutes - daylightMinutes(state.hoursLeft);
+  const timing = late === undefined ? '' : late <= 0 ? L('À temps', 'On time') : L('Retard de ', 'Late by ') + durationLabel(late / 60);
   const buildable = affordableDevices(state.inventory, cargo, state.hoursLeft).map((type) => s.device[type].name);
   goTravel(app, {
     plate: !moped && units(cargo) > 0 ? 'plate_trunk' : 'plate_return',
     title: s.location.home,
-    sub: [drive, timing].filter(Boolean).join(' · '),
+    sub: [drive, clockLabel(state.hoursLeft), timing].filter(Boolean).join(' · '),
     ...(ignitionAt !== undefined && { ignitionAt }),
     loot: cargo,
     ...(outing.shells && { shells: outing.shells }),

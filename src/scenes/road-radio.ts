@@ -11,7 +11,7 @@ import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
-import type { VoiceId } from '../engine/voice';
+import { hush, subtitleActive, type VoiceId } from '../engine/voice';
 import { bulletin, dialName, frequency, relay, thoughts } from './road-lines';
 
 const CHANNEL = 'break';
@@ -120,7 +120,7 @@ export class RoadRadio {
     this.tune(STATIONS[(STATIONS.indexOf(this.station) + step + STATIONS.length) % STATIONS.length]!);
   }
   key(code: string) {
-    if (this.stopped || !this.started) return;
+    if (this.stopped) return;
     if (code === 'ArrowLeft') this.turn(-1);
     if (code === 'ArrowRight') this.turn(1);
     if (code === 'KeyR') this.powerToggle();
@@ -161,6 +161,9 @@ export class RoadRadio {
     this.alert = false;
     this.previousBeat = -1;
     if (manual) {
+      // The driver can tune in before the boarding line has finished.
+      if (subtitleActive()) hush();
+      this.started = true;
       this.retuned = true;
       this.changes['fm:preset'] = STATIONS.indexOf(station);
       if (station === 'off') this.changes['fm:last'] = STATIONS.indexOf(this.previous);
@@ -185,8 +188,8 @@ export class RoadRadio {
     this.refresh();
   }
 
-  private text() {
-    const { chapter, thought, approach } = this.plan;
+  private text(approaching: boolean) {
+    const { chapter, thought } = this.plan;
     if (this.voice && this.age < this.signal) return '« ' + S().voice[this.voice] + ' »';
     if (this.station === 'town' && this.age < 4.1) return bulletin(this.day);
     if (this.station === 'town' && this.age < 8.5) return villageBulletin(this.state);
@@ -210,7 +213,7 @@ export class RoadRadio {
     }
     if (chapter === 'hum' && this.time < 5.7) return '♪ ' + S().voice.vo_fm_hum;
     if (chapter === 'fading' && this.time > 4.7) return this.hugo('vo_fm_field');
-    if (approach && this.time > this.plan.seconds - 2.8) return '';
+    if (approaching) return '';
     if (this.station !== 'rock') return '';
     switch (chapter) {
       case 'discover':
@@ -235,6 +238,9 @@ export class RoadRadio {
 
   update(dt: number, left: number) {
     if (!this.started) {
+      // Even with sound off, let the line about the driveway finish before
+      // the radio answers. Driving and braking stay on the journey clock.
+      if (subtitleActive()) return;
       this.started = true;
       this.tune(this.station, false);
     }
@@ -257,7 +263,7 @@ export class RoadRadio {
     if (!this.voice && this.station === 'town' && this.age >= 4.1) this.speak(relay('town', this.day)!);
     audio.hum('radio_static', volume * (weak ? 0.35 : dead ? 0.14 : this.voice ? 0.032 : 0));
     if (this.voice) audio.levelOn(CHANNEL, volume * 0.82);
-    const caption = this.text();
+    const caption = this.text(approaching);
     const song = this.song;
     if (song) {
       if (song.done || this.age > 85 || (!song.time && this.age > 4) || !audio.enabled || !audio.musicEnabled) {

@@ -235,7 +235,9 @@ export class MapScene implements Scene {
     this.app.save('outing');
     const stop = roadStop(departure, id);
     if (stop) {
-      this.travel(id, departure, windscreen => this.app.go(() => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen, yardMinutes)),
+      this.travel(id, departure, (windscreen, seamless) => this.app.go(
+        () => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen, yardMinutes),
+        seamless ? 'cut' : 'fade'),
         undefined, stop === 'shutter' ? undefined : stop);
       return;
     }
@@ -260,7 +262,7 @@ export class MapScene implements Scene {
     this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting), departure.hoursLeft - LOCATIONS[id].travelHours);
   }
 
-  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement) => void, arrival?: number, approach?: Approach): void {
+  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void, arrival?: number, approach?: Approach): void {
     const s = S();
     goTravel(this.app, {
       // The village illustration in the rotation depends on the destination.

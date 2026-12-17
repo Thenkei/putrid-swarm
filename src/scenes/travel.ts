@@ -9,6 +9,7 @@ import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
 import type { DepartureRoute } from '../core/car-path';
 import { DAY_HOURS } from '../core/data/locations';
+import { MIGRATION_NIGHT } from '../core/data/waves';
 import type { Cost, GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
@@ -91,7 +92,7 @@ export interface TravelOptions {
   readonly lost?: Cost;
   /** A last line under the load: what it still allows before dark. */
   readonly note?: string;
-  readonly next: (windscreen?: HTMLCanvasElement) => void;
+  readonly next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void;
 }
 
 export class TravelScene implements Scene {
@@ -107,7 +108,11 @@ export class TravelScene implements Scene {
   private lastView?: HTMLCanvasElement;
   private recapAt: number | null = null;
   private summary!: HTMLElement;
+  private proceed!: HTMLButtonElement;
+  private readLoad?: HTMLButtonElement;
+  private held = false;
   private engineStarted = false;
+  private engineStopped = false;
   private plate: string;
   private readonly impacts: Map<number, DrivewayImpact>;
   private readonly plan: WagonPlan | null;
@@ -171,37 +176,88 @@ export class TravelScene implements Scene {
       bike.src = bikeArt;
       bike.alt = '';
     }
-    const summary = el('div', { class: 'center-col hit' }, [
-      el('h1', { text: title }),
-      sub ? el('p', { text: sub }) : null,
-      this.impacts.size ? el('p', { class: 'driveway-report', text: line('Allée', 'Driveway') + ' · ' + impactCount([...this.impacts.values()]) }) : null,
-      arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
+    const load = loot ? el('section', { class: 'travel-load' }, [
       mopedDisplaced ? el('p', { class: 'moped-delivery' }, [
         bike,
         s.encounter.arrival.mopedOnBoard,
       ]) : null,
-      some(loot) || shells ? el('p', {}, [`${s.loc.trunk} : `, costLine(loot ?? {}, undefined, '+'), shells ? shellChip(`+${shells}`) : null]) : loot && !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
+      some(loot) || shells ? el('p', { class: 'travel-cargo' }, [`${s.loc.trunk} : `, costLine(loot, undefined, '+'), shells ? shellChip(`+${shells}`) : null]) : !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
       some(mopedDisplaced) ? el('p', { class: 'lost' }, [s.encounter.arrival.mopedLeft + ' · ', costLine(mopedDisplaced, undefined, '−')]) : null,
       some(lost) ? el('p', { class: 'lost' }, [`${s.encounter.arrival.lost} : `, costLine(lost, undefined, '−')]) : null,
       note ? el('p', { class: 'muted', text: note }) : null,
+    ]) : null;
+    const summary = el('div', { class: 'center-col hit' }, [
+      el('header', {}, [
+        el('h1', { text: title }),
+        sub ? el('p', { class: 'travel-time', text: sub }) : null,
+        arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
+        this.impacts.size ? el('p', { class: 'driveway-report', text: line('Allée', 'Driveway') + ' · ' + impactCount([...this.impacts.values()]) }) : null,
+      ]),
+      load,
     ]);
+    summary.addEventListener('click', event => {
+      if (event.target instanceof Node && load?.contains(event.target)) this.inspectLoad();
+      else if (!this.held) this.finish();
+    });
     this.summary = el('div', { class: 'travel-summary' }, [summary]);
     this.summary.hidden = this.shot !== null;
-    this.app.ui.append(this.summary);
+
     const state = this.app.state ?? departure;
     if (state) {
-      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds, () => this.finish());
+      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds);
     }
-    this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
+    this.proceed = el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() });
+    if (load) {
+      this.readLoad = el('button', { class: 'btn travel-inspect', text: line('Coffre', 'Boot'), onClick: () => this.inspectLoad() });
+      this.readLoad.setAttribute('aria-keyshortcuts', 'C');
+      this.readLoad.title = line('Lire le bilan du retour', 'Read the return report') + ' (C)';
+      load.addEventListener('wheel', () => this.inspectLoad(), { passive: true });
+      load.addEventListener('touchstart', () => this.inspectLoad(), { passive: true });
+    }
+    this.app.ui.append(el('div', { class: 'travel-hud' }, [
+      this.summary, el('div', { class: 'travel-controls' }, [this.readLoad ?? null, this.proceed]),
+    ]));
   }
 
   private get arrivalSeconds(): number {
     return this.options.mopedDisplaced ? 2.4 : this.options.approach ? 0 : 1.25;
   }
 
+  // Reading is free. Only the normal completion callback unloads the car.
+  private showLoad(): void {
+    if (!this.readLoad) return;
+    this.readLoad.textContent = line('Lire le bilan', 'Read report');
+    this.proceed.textContent = line('Décharger', 'Unload');
+    this.proceed.classList.add('btn-primary');
+  }
+
+  private inspectLoad(): void {
+    if (this.done || this.held || !this.readLoad) return;
+    this.held = true;
+    if (this.recapAt === null) {
+      this.drive?.pullOver();
+      this.recapAt = this.time;
+      this.showLoad();
+    }
+    this.readLoad.hidden = true;
+    this.summary.classList.add('reading');
+    this.proceed.focus({preventScroll: true});
+  }
+
   private startEngine(): void {
     audio.play('engine_depart');
     this.engineStarted = true;
+  }
+
+  private stopEngine(): void {
+    if (this.engineStopped) return;
+    this.engineStopped = true;
+    // A skipped ignition has no engine to wind down. Other road scenes may already be driving.
+    if (this.engineStarted || (!this.options.departure && this.options.ignitionAt === undefined)) {
+      audio.fadeOut(this.options.departure ? 'engine_depart' : 'engine', 0.5);
+      audio.play('engine_stop');
+    }
+    if (this.readLoad) audio.setAmbience(this.app.state?.day === MIGRATION_NIGHT ? 'none' : 'day');
   }
 
   private departureLine(departure: GameState): void {
@@ -228,12 +284,16 @@ export class TravelScene implements Scene {
       audio.fadeOut('moped_door', .12);
       audio.fadeOut('car_latch', 0.18);
     }
-    if (this.options.approach && this.time > this.roadStart + .4) {
-      this.lastView = document.createElement('canvas');
-      this.lastView.width = STAGE_W;
-      this.lastView.height = STAGE_H;
-      this.lastView.getContext('2d')?.drawImage(this.app.canvas, 0, 0, STAGE_W, STAGE_H);
-      this.summary.hidden = true;
+    // A roadside conversation starts on the same painted stop, even if the
+    // player skipped during boarding. Never capture the fade or a moving pose.
+    let stop: HTMLCanvasElement | undefined;
+    if (this.drive && (this.options.approach === 'mail' || this.options.approach === 'camper')) {
+      const frame = document.createElement('canvas');
+      frame.width = STAGE_W;
+      frame.height = STAGE_H;
+      if (this.paintRoad(frame.getContext('2d')!, 'stop')) stop = frame;
+      if (stop && this.recapAt !== null) this.lastView = stop;
+      this.summary.style.visibility = 'hidden';
     }
     this.drive?.stop();
     const flags = this.drive?.memory;
@@ -243,12 +303,8 @@ export class TravelScene implements Scene {
       this.app.state = { ...state, flags: { ...state.flags, ...flags } };
       this.app.save();
     }
-    // A skipped ignition has no engine to wind down. Other road scenes may already be driving.
-    if (this.engineStarted || (!this.options.departure && this.options.ignitionAt === undefined)) {
-      audio.fadeOut(this.options.departure ? 'engine_depart' : 'engine', 0.5);
-      audio.play('engine_stop');
-    }
-    this.options.next(this.recapAt !== null ? this.lastView : undefined);
+    this.stopEngine();
+    this.options.next(stop, !!this.lastView);
   }
 
   update(dt: number): void {
@@ -256,7 +312,7 @@ export class TravelScene implements Scene {
     const previous = this.time;
     this.time += dt;
     if (this.crushPending && this.time >= this.reactionEnds) this.reactToBreak();
-    if (!this.engineStarted && this.options.ignitionAt !== undefined && this.app.time >= this.options.ignitionAt) {
+    if (!this.engineStopped && !this.engineStarted && this.options.ignitionAt !== undefined && this.app.time >= this.options.ignitionAt) {
       audio.play('engine');
       this.engineStarted = true;
     }
@@ -303,10 +359,25 @@ export class TravelScene implements Scene {
       const wasDriving = this.drive.driving;
       this.drive.update(dt);
       if (this.drive.driving) return;
-      if (wasDriving) this.recapAt = this.time;
+      if (wasDriving) {
+        this.recapAt = this.time;
+        this.showLoad();
+      }
     }
-    const duration = (this.recapAt ?? roadStart) + this.arrivalSeconds;
+    // Let the tyres finish braking independently of how long the report stays up.
+    const parkedAt = (this.recapAt ?? roadStart) + (this.drive?.secondsToStop ?? this.arrivalSeconds);
+    if (this.readLoad && this.time >= parkedAt) this.stopEngine();
+    if (this.held) return;
+    const duration = parkedAt + (this.readLoad ? 2.25 : 0);
     if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
+  }
+
+  private paintRoad(ctx: CanvasRenderingContext2D, arrivalAge: number | 'stop'): boolean {
+    if (!this.drive?.render(ctx, arrivalAge)) return false;
+    const state = this.app.state;
+    if (state && leavingValley(state)) houseInMirror(ctx, calmMotion() ? 1 : this.time - this.roadStart);
+    if (state) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
+    return true;
   }
 
   render(ctx: CanvasRenderingContext2D): void {
@@ -395,9 +466,7 @@ export class TravelScene implements Scene {
     }
     const state = this.app.state;
     const departing = state && leavingValley(state);
-    if (this.drive?.render(ctx, this.recapAt === null ? 0 : this.time - this.recapAt)) {
-      if (departing) houseInMirror(ctx, calmMotion() ? 1 : this.time - this.roadStart);
-      if (state) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
+    if (this.paintRoad(ctx, this.recapAt === null ? 0 : this.time - this.recapAt)) {
       if (shot) paintFade(ctx, 1 - smoothstep(0, CANOPY_CUT_SECONDS, this.time - this.roadStart));
       return;
     }
@@ -413,13 +482,14 @@ export class TravelScene implements Scene {
   }
 
   onPointerDown(): void {
-    this.finish();
+    if (!this.held) this.finish();
   }
 
   exit(): void { this.drive?.stop(); }
   onKeyDown(code: string, event?: KeyboardEvent): void {
     if (event && event.target instanceof HTMLButtonElement && (code === 'Enter' || code === 'Space')) return;
     if (code.startsWith('Arrow')) event?.preventDefault();
+    if (code === 'KeyC') this.inspectLoad();
     this.drive?.key(code);
     if (code === 'Space' || code === 'Enter' || code === 'Escape') this.finish();
   }

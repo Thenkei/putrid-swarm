@@ -73,13 +73,15 @@ export function journey(s: GameState, outbound: boolean, approach?: Approach) {
 }
 export type Journey = ReturnType<typeof journey>;
 
+export const BRAKING_SECONDS = 2.8;
+
 /** Close the distance in the final seconds, even after an extended listen.
  * Distance and speed are the integral and derivative of the same braking curve. */
 export function roadMotion(secondsLeft: number, stopping: boolean) {
   const cruise = 9.6;
   const t = Math.max(0, secondsLeft);
   if (!stopping) return { speed: cruise, remaining: t * cruise };
-  const braking = 2.8;
+  const braking = BRAKING_SECONDS;
   const u = Math.min(1, t / braking);
   return {
     speed: cruise * u * u * (3 - 2 * u),

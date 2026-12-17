@@ -79,10 +79,12 @@ export class RoadsideScene implements Scene {
     const image = el('img');
     image.alt = '';
     if (url) image.src = url;
-    const card = el('section', { class: 'road-talk' }, [
-      url ? image : null,
-      el('div', {}, [
+    const card = el('section', { class: this.windscreen && !this.atGarage ? 'road-talk at-stop' : 'road-talk' }, [
+      el('div', { class: 'road-speaker' }, [
+        url ? image : null,
         el('h2', { text: name }), el('p', { text: detail }),
+      ]),
+      el('div', { class: 'road-reply' }, [
         voice && el('blockquote', { text: S().voice[voice] }),
         el('div', { class: 'road-choices' }, actions),
       ]),

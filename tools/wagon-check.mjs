@@ -137,7 +137,8 @@ try {
         if (height > width) {
           const report=await page.locator('.driveway-report').boundingBox();
           const skip=await page.locator('.travel-skip').boundingBox();
-          assert.ok(report.y+report.height <= skip.y,'driveway report must stay above the road and skip button');
+          const road=await page.locator('#game').boundingBox();
+          assert.ok(report.y>=skip.y+skip.height-1 && report.y+report.height<=road.y+1,'driveway report fits between the skip button and the road');
         }
       }
       await page.waitForTimeout(380);
@@ -156,7 +157,7 @@ try {
       assert.equal(painted,true,'the painted wagon must remain during the receipt');
       await page.waitForSelector('.travel-summary:not(.on-road) h1');
       await check('.travel-summary h1');
-      await check('.travel-summary .center-col p:last-child');
+      await check(leg==='home' ? '.travel-load .muted' : '.travel-summary .driveway-report');
       await page.waitForTimeout(220);
       await shot(leg+'-arrived');
     };
@@ -176,8 +177,10 @@ try {
       assert.equal(await page.locator('.travel-summary .lost').count(),2);
       if (width > height) {
         const road=await page.locator('#game').boundingBox();
-        const title=await page.locator('.travel-summary h1').boundingBox();
-        assert.ok(title.y>road.y+road.height*.61,'keep receipts below the tyres');
+        const header=await page.locator('.travel-summary header').boundingBox();
+        const receipt=await page.locator('.travel-load').boundingBox();
+        assert.ok(header.y+header.height < road.y+road.height*.32,'keep the heading above the wagon');
+        assert.ok(receipt.y>road.y+road.height*.61,'keep receipts below the tyres');
       }
     }
     await click('.travel-skip');

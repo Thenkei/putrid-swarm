@@ -73,13 +73,13 @@ function plant(c:Brush,key:string,x:number,y:number,h:number,flip:boolean) {
   c.restore();
 }
 
-function verge(c:Brush,offset:number,sign:number,seed:number) {
+function verge(c:Brush,offset:number,sign:number,seed:number,cx:number,cy:number) {
   for (let row=0;row<3;row++) {
     const step=row===0 ? 230 : 111;
     for(let i=Math.floor((offset-330)/step);i*step<offset+1540;i++) {
       const rand=(n:number)=>hash2(i,n+row*8,seed+sign);
       const x=i*step-offset+rand(1)*75;
-      const y=399+(663-x)*SLOPE+sign*(178+(row===0 ? 238 : row===1 ? 64 : 0)+rand(2)*67);
+      const y=cy+(cx-x)*SLOPE+sign*(178+(row===0 ? 238 : row===1 ? 64 : 0)+rand(2)*67);
       if (row===0 && (sign<0 || rand(6)>.38)) {
         const h=(sign===1 ? 224 : 320)+rand(4)*(sign===1 ? 67 : 152);
         plant(c,trees[Math.floor(rand(5)*4)]!,x,y,h,rand(3)>.5);
@@ -123,7 +123,8 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
   surface ??= c.createPattern(roadSurface(),'repeat');
   if (!surface) return false;
   const offset=(seed%311)*31-metres*PX;
-  const cx=663,cy=399;
+  // Frame the driver and the caller together, leaving room for the conversation.
+  const cx=approach==='camper'||approach==='mail' ? 580 : 663, cy=399;
   c.save();
   if (direction===1) { c.translate(1280,0); c.scale(-1,1); }
   c.translate(0,cy+cx*SLOPE);
@@ -143,7 +144,7 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
   c.save();
   if (direction===1) { c.translate(1280,0); c.scale(-1,1); }
   // Standing paintings stay upright, only their ground contact is projected.
-  const row = (sign:number) => verge(c,offset,sign,seed);
+  const row = (sign:number) => verge(c,offset,sign,seed,cx,cy);
   row(-1);
   const x = cx-231-remaining*PX;
   if (approach && x>-300) stop(c,approach,x,cy+(cx-x)*SLOPE,time);

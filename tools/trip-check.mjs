@@ -134,7 +134,7 @@ try {
     if (phone) await click('.travel-skip');
     else {
       await page.locator('.travel-summary:not(.on-road) h1').waitFor({timeout:30000});
-      assert.match(await text('.travel-summary .center-col p:first-of-type'),/18:00.*temps/);
+      assert.match(await text('.travel-summary header .travel-time'),/18:00.*temps/);
     }
     await page.locator('.take-car').waitFor();
     const arrived=await save();
