@@ -18,7 +18,7 @@ export function recordMechanicGift(flags: GameState['flags'], gift: Cost): GameS
  * The shells of his locker he counts one by one, and names: they get a row of their own, beside the lot they came with.
  */
 export function recordMechanicSearch(flags: GameState['flags'], day: number, hoursLeft: number, shells = 0): GameState['flags'] {
-  if (mechanicWhereabouts(day, hoursLeft) !== 'bench') return flags;
+  if (mechanicWhereabouts(day, hoursLeft, flags) !== 'bench') return flags;
   return {
     ...flags,
     'bills:supplies': (flags['bills:supplies'] ?? 0) + 1,

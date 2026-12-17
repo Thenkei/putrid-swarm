@@ -1,3 +1,4 @@
+import { villageBulletin } from './week';
 import rock from '../assets/band-solo.mp3';
 import duo from '../assets/band-duo.mp3';
 import { drummerHome } from '../core/band';
@@ -188,6 +189,7 @@ export class RoadRadio {
     const { chapter, thought, approach } = this.plan;
     if (this.voice && this.age < this.signal) return '« ' + S().voice[this.voice] + ' »';
     if (this.station === 'town' && this.age < 4.1) return bulletin(this.day);
+    if (this.station === 'town' && this.age < 8.5) return villageBulletin(this.state);
     if (
       this.station === 'dance' &&
       this.age >= 0.45 &&

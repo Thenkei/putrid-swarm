@@ -54,7 +54,7 @@ export function outingNotes(state: GameState): OutingNote[] {
 
   if (day === 1 && !flags['met:mower:1']) add('shed', L('Il râle encore pour mes pneus. Passer voir sa pelouse.', 'He’s still going on about my tyres. Go see his lawn.'));
   if (day === 2 && flags['met:mower:1'] && !flags['met:mower:2']) add('shed', L('Il a laissé une bande de travers. Aller voir si ça va.', 'He left one stripe crooked. Check on him.'));
-  if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours) === 'bench')
+  if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours, flags) === 'bench')
     add('garage', L('Voir Gérard avant 14 h. Il me gardera bien une pièce.', 'Catch Gérard before 2 pm. He might spare a part.'));
   if (day === BOSS_NIGHT.mail && !flags['met:mail:' + day] && flower !== 'asked')
     add('post', L('La Factrice n’est pas passée. Voir au guichet.', 'No mail today. Check the counter.'));

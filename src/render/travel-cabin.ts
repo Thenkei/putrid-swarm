@@ -45,7 +45,7 @@ function cabinFrame(art: Sprite): HTMLCanvasElement | undefined {
 }
 
 /** Push toward the bend through the glass. The older wagon drifts gently into the turn. */
-export function drawDrivingCabin(ctx: CanvasRenderingContext2D, art: Sprite, progress: number): void {
+export function drawDrivingCabin(ctx: CanvasRenderingContext2D, art: Sprite, progress: number, throughGlass?: () => void): void {
   const frame = cabinFrame(art);
   if (!frame) {
     ctx.drawImage(art.img, 0, 0, WIDTH, HEIGHT);
@@ -55,5 +55,6 @@ export function drawDrivingCabin(ctx: CanvasRenderingContext2D, art: Sprite, pro
   const expansion = .072 * approach;
   const bend = 6 * approach * approach;
   ctx.drawImage(art.img, -HORIZON.x * expansion + bend, -HORIZON.y * expansion, WIDTH * (1 + expansion), HEIGHT * (1 + expansion));
+  throughGlass?.();
   ctx.drawImage(frame, 0, 0);
 }

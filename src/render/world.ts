@@ -49,7 +49,6 @@ import { smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
 import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES } from './scenery';
-import { STACK_TRAVEL, hitsOverhang } from './yard-depth';
 import { drawStand, prepareForest, projectStand, standAt } from './forest';
 import { crownWind, windAt } from './wind';
 import type { BrushPassage } from './brush';
@@ -620,7 +619,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     if (!stand || !onScreen(stand, Math.max(100, stand.h / z))) continue;
     const depth = depthOf(view.rot, tree.gx, tree.gy);
     const wind = windAt(frame.time, tree.gx, tree.gy, tree.trait, view.rot);
-    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034) - (view.look?.x ?? 0) * .064;
+    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034);
     const part = (passage?.bend(tree.gx, tree.gy, view.rot, frame.time) ?? 0) * 0.24;
     let opacity = canopyOpacity(stand.x, stand.y - stand.h * 0.54, stand.w * 0.57, stand.h * 0.56, depth);
     if (frame.treePointer && standAt(stand, frame.treePointer, lean)) opacity = Math.min(.5, opacity);
@@ -670,8 +669,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             }
             ctx.restore();
           }
-          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor, view.look);
-          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w, view.look);
+          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
+          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w);
           if (frame.daylightProgress !== undefined) {
             ctx.save();
             ctx.translate(left, top);
@@ -709,9 +708,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             showRepairGain(ctx, barX, barY, barW, 5 * z, from, houseHp, houseWork.age, reduced);
           }
           const chimney = houseOffset(view.rot, side.chimney.x, side.chimney.y);
-          const shift = houseDamageStage(houseHp) < 3 ? STACK_TRAVEL * HOUSE_PAINT_SCALE : 0;
-          drawChimneySmoke(ctx, root.x + (chimney.dx - shift * (view.look?.x ?? 0)) * z,
-            root.y - (chimney.lift + shift * .65 * (view.look?.y ?? 0)) * z, view, frame.time);
+          drawChimneySmoke(ctx, root.x + chimney.dx * z, root.y - chimney.lift * z, view, frame.time);
           if (frame.night && !calmMotion()) {
             for (const lamp of side.lamps) {
               if (!lamp.barnLantern) continue;
@@ -1904,11 +1901,10 @@ function housePaintedAt(view: View, sx: number, sy: number, houseHpRatio: number
   const origin = houseOffset(view.rot, 0, 0);
   const u = ((sx - root.x) / view.zoom - origin.dx) / (art.w * HOUSE_PAINT_SCALE);
   const v = ((sy - root.y) / view.zoom + origin.lift) / (art.h * HOUSE_PAINT_SCALE);
-  if (u < -.04 || u > 1.04 || v < -.04 || v >= 1) return false;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
   const stage = houseDamageStage(houseHpRatio);
   const image = facadeForStage(view.rot, key, art, stage);
-  return paintedPixel(art, u, v, image) || (!!view.look && stage < 3 &&
-    hitsOverhang(image, view.rot, art.w, art.h, view.look, u * art.w, v * art.h));
+  return paintedPixel(art, u, v, image);
 }
 
 /**

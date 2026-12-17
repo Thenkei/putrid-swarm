@@ -1,0 +1,12 @@
+.day-actions .week-button { border-color:#c49a59; color:#ffe0a2; font-size:17px; }
+.week-paper { width:min(94vw,630px); max-height:90dvh; padding:16px 22px 24px; overflow:auto; background:#ead5a9; border:5px solid #392819; color:#302219; box-shadow:0 12px 50px #100905a6; font:clamp(16px,2.1vw,20px)/1.32 Georgia,serif; pointer-events:auto; }
+.week-paper::backdrop { background:#0f0907bf; }
+.week-paper header { display:flex; align-items:center; justify-content:space-between; color:#743416; border-bottom:3px double; letter-spacing:.12em; }
+.week-paper h2,.week-paper p { margin:10px 0; }
+.week-paper section { border-top:1px solid #885e36; padding-top:.7em; margin-top:.7em; }
+.week-close { color:inherit; font:bold 17px var(--hud-font); border:0; background:none; padding:12px; }
+.week-picture { background:#372d27 center/cover; display:flex; align-items:end; justify-content:center; width:100%; min-height:clamp(150px,34dvh,290px); border:5px solid #fff4d9; padding:12px; box-shadow:1px 3px 6px #391b1466; }
+.week-picture:disabled { opacity:1; filter:none; cursor:default; }
+.week-picture span { background:#19130fe6; font:italic clamp(16px,2vw,19px)/1.25 Georgia,serif; color:#fff1cf; padding:8px 14px; }
+.week-answers:not([hidden]) { display:grid; gap:7px; margin:15px 0 0; }
+.week-answers .btn { font-size:17px; white-space:normal; flex-wrap:wrap; min-height:44px; }

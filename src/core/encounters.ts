@@ -9,6 +9,7 @@
 //     no time to drive home; one way out always costs nothing;
 //   - a closed encounter is gone: its lot is spent once, and acting on it again is an error.
 
+import { wavedThrough } from './week';
 import { ENCOUNTER, GROUPS, RESOURCE_VALUE, RIVALS, WASHERS, type StanceWeights } from './data/rivals';
 import { LOCATIONS, type LocationDef, type SearchSpot } from './data/locations';
 import { APPRAISAL_FLAG, radioAppraisal } from './appraisal';
@@ -281,7 +282,7 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
 export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Ambush> | null {
   const { day, flags, outing } = state;
   if (!outing || outing.major) return null;
-  if (day < ENCOUNTER.ambushFromDay) return null;
+  if (wavedThrough(state) || day < ENCOUNTER.ambushFromDay) return null;
   const load = units(outing.trunk);
   if (load < ENCOUNTER.ambushMinLoad) return null;
   if ((flags[majorsKey(day)] ?? 0) >= ENCOUNTER.majorsPerDay) return null;

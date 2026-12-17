@@ -4,6 +4,7 @@
 import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
+import { weekPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, planForNight, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
 import { ENTRIES, GRID_H, GRID_W, LANES, SPAWN_CELLS, idx, inGrid, isStaticBlocked, sectorOf } from './map';
@@ -573,6 +574,7 @@ export class NightSim {
     /** The tins on a wire across one hedge (core/rattle.ts). It tells, and changes nothing of the fight. */
     rattle: RattleWire | null = null,
     shells = Infinity,
+    campaign?: Pick<import('./types').GameState,'flags'>,
   ) {
     this.shells = shells;
     this.rattleSector = rattle?.sector ?? null;
@@ -610,7 +612,7 @@ export class NightSim {
       verger: yard.barricades.verger.hp,
     };
 
-    this.plan = planForNight(night, siren);
+    this.plan = weekPlan(planForNight(night, siren), night, campaign);
     this.sirenWave = siren ? sirenPackFor(night)?.wave ?? null : null;
     this.waveCount = this.plan.waves.length;
     this.rebuildFields();

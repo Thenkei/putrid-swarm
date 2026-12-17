@@ -115,7 +115,7 @@ export class MapScene implements Scene {
       }
       const neighbor = location.neighbor;
       // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
-      const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
+      const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road';
       const note = !neighbor || !unlocked ? '' : neighborStatus(neighbor, state.day) === 'gone' ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
         : onRoad ? s.neighbor.mechanic.onRoad : '';
       const pin = el(

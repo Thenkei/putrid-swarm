@@ -1,11 +1,10 @@
 import { paintMoon } from './sky';
-import { tileOffset } from './yard-depth';
 import { contactShadow, paintProp } from './prop-paint';
 import { doorWear, type RefugeWear } from '../core/refuge';
 import { SECTOR_IDS, type YardState } from '../core/types';
 import { DOOR_OPENINGS, DOOR_OUTWARD, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
 import { seeded } from './noise';
-import { groundMatrix, type Point, type Rot, type View } from './projection';
+import { groundMatrix, type Rot, type View } from './projection';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -170,14 +169,12 @@ function tarp(c: Ctx, rot: Rot, large: boolean) {
 
 /** In registered facade pixels. Keep the actual openings, shutters used for gameplay and the ruin silhouette clear. */
 export function drawFacadeWear(c: Ctx, wear: RefugeWear, rot: Rot, doors: YardState['barricades'],
-  stage: number, x: number, y: number, scale: number, look?: Point) {
+  stage: number, x: number, y: number, scale: number) {
   if (wear.day < 2 || stage === 5) return;
   if (stage < 3 && wear.damage > 0) {
-    // The tarp is tied to the moving tile plane. Wall repairs remain fixed to the masonry.
     const large = wear.damage >= 20;
     const cover = painting('roof' + rot, String(large), 425, brush => tarp(brush, rot, large));
-    const shift = tileOffset(look);
-    c.drawImage(cover, x + shift.x * scale, y + shift.y * scale, 760 * scale, 425 * scale);
+    c.drawImage(cover, x, y, 760 * scale, 425 * scale);
   }
   const key = [wear.day, stage, ...VISIBLE_DOORS[rot].flatMap(id => {
     const { hits, breached } = doorWear(wear.flags, id);

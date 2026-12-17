@@ -2,6 +2,7 @@ import type { GameState } from './types';
 import { DAY_HOURS } from './data/locations';
 import { drummerHome, remembers } from './band';
 import { epicFlag } from './epics';
+import { decision } from './week';
 import { hasLeftArm } from './orchard';
 
 export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] as const;
@@ -17,7 +18,9 @@ function history(s: GameState) {
   return {
     drummer: drummerHome(s),
     mixed: remembers(s, 'mix'),
-    mail: Boolean(s.flags['road:mail']),
+    mail: Boolean(s.flags['road:mail']) || decision(s,'parcel') === 'help',
+    depotKey: decision(s,'rail') === 'help',
+    permit: decision(s,'toll') === 'help',
     wolves: pact === 1 || (!pact && Boolean(epicFlag(s, 'cub'))),
     oneArm: !hasLeftArm(s),
     grudge: s.people.dealer?.standing === 'grudge',
@@ -64,7 +67,7 @@ export function moves(r: Route): readonly Move[] {
   if (r.stop === 'call') return r.week ? ['goodbye'] : ['pack'];
   if (r.stop === 'fork') return choices.fork.filter(m => m === 'postal' ? r.week?.mail : m !== 'inspect' || !r.inspected);
   if (r.stop === 'forest') return choices.forest.filter(m =>
-    m === 'packAid' ? r.week?.wolves : m === 'siding' ? r.passenger === 'marcel' : true);
+    m === 'packAid' ? r.week?.wolves : m === 'siding' ? r.passenger === 'marcel' || r.week?.depotKey : true);
   if (r.stop === 'station') {
     const brace = r.week?.oneArm && !r.braced;
     return choices.station.filter(m => m === 'receipt' ? !r.ticket : m === 'brace' ? !r.can && brace
@@ -138,7 +141,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
       case 'ledger': r.checked = true; r.minutes += 3; break;
       case 'drop': case 'vouch': case 'pass':
         if (action === 'drop') delete r.passenger;
-        r.minutes += action === 'vouch' ? 20 : 12;
+        r.minutes += (action === 'vouch' ? 20 : 12) - (week?.permit ? 8 : 0);
         r.stop = 'bridge';
         break;
       case 'rail': r.stop = 'crossing'; break;

@@ -61,6 +61,11 @@ const STARTING_DEVICES: readonly Omit<DeviceInstance, 'id' | 'hp' | 'broken' | '
   { type: 'spikes', x: 14, y: 11 },
 ];
 
+import { beginWeek } from './week';
+
+/** Live campaigns get a saved schedule. Bare games remain useful for legacy saves and balance comparisons. */
+export const newCampaign = (seed: number) => beginWeek(newGame(seed));
+
 export function newGame(seed: number): GameState {
   const emptyProgress: LocationProgress = { searched: [], looted: [], covered: [], lootCheckedDay: null, visits: 0 };
   const locations = Object.fromEntries(LOCATION_IDS.map((id) => [id, emptyProgress])) as Record<LocationId, LocationProgress>;

@@ -1,6 +1,8 @@
 import { smoothstep } from '../render/noise';
 import { nearLeaves, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
+import { weekPlan } from '../core/week';
+import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { refugeWear } from '../core/refuge';
@@ -231,7 +233,6 @@ export interface DayOptions {
 export class DayScene implements Scene {
   private rot: Rot = 0;
   private zoom = 0.69;
-  private readonly look = { x: 0, y: 0 };
   private fringe = 1;
   private cx = GRID_W / 2;
   private cy = GRID_H / 2;
@@ -347,7 +348,7 @@ export class DayScene implements Scene {
   }
 
   private get view(): View {
-    return { rot: this.rot, zoom: this.zoom, cx: this.cx, cy: this.cy, look: this.look, ...RECT };
+    return { rot: this.rot, zoom: this.zoom, cx: this.cx, cy: this.cy, ...RECT };
   }
 
   enter(): void {
@@ -660,6 +661,7 @@ export class DayScene implements Scene {
       isUnlocked(place, state.day) && state.hoursLeft + 1e-9 >= roundTripHours(place));
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
+      weekButton(this.app, () => this.refresh()),
       el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app) }, [s.day.takeCar]),
       canLeave(state) && el('button', { class: 'btn escape-start', onClick: () => goEscape(this.app) },
         [line('Convoi · Départ jusqu’à 10 h', 'Convoy · Leave by 10 am')]),
@@ -2013,7 +2015,7 @@ export class DayScene implements Scene {
 
   /** The approaches tonight's infected come from: the tracks the protagonist found this morning. */
   private expectedSectors(): SectorId[] {
-    const seen = new Set(planForNight(this.state.day, sirenForNight(this.state) ?? this.sirenPreview).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
+    const seen = new Set(weekPlan(planForNight(this.state.day, sirenForNight(this.state) ?? this.sirenPreview), this.state.day, this.state).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
     return SECTOR_IDS.filter((sector) => seen.has(sector));
   }
 
@@ -2022,19 +2024,9 @@ export class DayScene implements Scene {
   update(dt: number): void {
     if (this.closeGuide || this.cancelNight) return;
     if (this.whistle) { this.whistle.update(dt); return; }
-    const pointer = this.app.pointer;
+    // The painting stays registered to the build grid, including at the edges.
     const free = this.mode.kind === 'idle' && !this.drag && !this.buildWheel;
-    const tracking = free && pointer.overCanvas && inView(this.view, pointer.x, pointer.y);
-    const still = calmMotion();
-    const ease = still ? 1 : 1 - Math.exp(-5 * dt);
-    const x = tracking ? 2 * (pointer.x - RECT.x) / RECT.w - 1 : 0;
-    const y = tracking ? 2 * (pointer.y - RECT.y) / RECT.h - 1 : 0;
-    const pan = project(this.view, GRID_W / 2, GRID_H / 2);
-    const limit = (v: number) => still ? 0 : Math.max(-1, Math.min(1, v));
-    this.look.x += (limit(x + (RECT.x + RECT.w / 2 - pan.x) / 400) - this.look.x) * ease;
-    this.look.y += (limit(y + (RECT.y + RECT.h / 2 - pan.y) / 280) - this.look.y) * ease;
-    const edge = Math.max(Math.abs(x), Math.abs(y));
-    this.fringe = free ? this.fringe + (1 - smoothstep(.55, .89, edge) - this.fringe) * ease : 0;
+    this.fringe = free ? this.fringe + (1 - this.fringe) * (calmMotion() ? 1 : 1 - Math.exp(-5 * dt)) : 0;
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
     this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
     const previousTime = this.time;
@@ -2162,7 +2154,7 @@ export class DayScene implements Scene {
     if (!calmMotion() && this.fringe > .01) {
       ctx.save();
       ctx.globalAlpha = this.fringe;
-      nearLeaves(ctx, this.view, this.time, this.look.x);
+      nearLeaves(ctx, this.view, this.time);
       ctx.restore();
     }
     yardFringe(ctx, this.view, calmMotion() ? 0 : this.time, this.daylightProgress, this.fringe);

@@ -17,7 +17,7 @@ import { el } from '../engine/dom';
 import { S, fmt } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { BOARDING_VIEW, carDepartureShot, carManeuver, departingCar, departureView } from '../render/car-departure';
-import { YARD_ESTABLISHING_ZOOM, approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
+import { approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
@@ -28,7 +28,7 @@ import { leavingValley } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
 
 // The wagon is already passing behind the tree line. Keep the cut short
-// enough to carry its motion into the high shot of the same car on the road.
+// enough to carry its motion into the painted road and cabin.
 const CANOPY_CUT_SECONDS = 0.15;
 const ROAD_FADE_IN = 0.3;
 /** The road noise comes up slowly, under the engine that was just started. */
@@ -193,7 +193,7 @@ export class TravelScene implements Scene {
     this.app.ui.append(this.summary);
     const state = this.app.state ?? departure;
     if (state) {
-      this.drive = new RoadDrive(state, this.outings, state.hoursLeft / DAY_HOURS, !!departure, loot, this.options.approach, this.summary, () => this.finish());
+      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, () => this.finish());
     }
     this.app.ui.append(el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() }));
   }
@@ -320,14 +320,9 @@ export class TravelScene implements Scene {
       const onFoot = approach && this.time < this.boardingStart ? approach : null;
       const heroTime = this.stills && onFoot ? (this.time < .2 ? 0 : onFoot.intro * .85) : this.time;
       const hero = onFoot && sampleApproach(onFoot, heroTime);
-      const camera = this.stills ? STILL_VIEW : onFoot
+      const view = this.stills ? STILL_VIEW : onFoot
         ? approachView(onFoot, heroTime, BOARDING_VIEW)
         : departureView(shot.route, boardingTime - shot.rollAt);
-      // A stopped camera must not move the roof while Hugo gets into the car.
-      const view = this.stills ? camera : { ...camera, look: {
-        x: smoothstep(-1, 10, camera.cx - camera.cy) - .5,
-        y: .4 - .7 * smoothstep(YARD_ESTABLISHING_ZOOM, BOARDING_VIEW.zoom, camera.zoom),
-      } };
       const { yard } = departure;
       const houseHpRatio = yard.houseHp / HOUSE_MAX_HP;
       const dusk = 1 - departure.hoursLeft / DAY_HOURS;
@@ -401,7 +396,8 @@ export class TravelScene implements Scene {
     const state = this.app.state;
     const departing = state && leavingValley(state);
     if (this.drive?.render(ctx)) {
-      if (departing) houseInMirror(ctx, this.time - this.roadStart);
+      if (departing) houseInMirror(ctx, calmMotion() ? 1 : this.time - this.roadStart);
+      if (state) applyDayGrade(ctx, STAGE, 1 - state.hoursLeft / DAY_HOURS);
       if (shot) paintFade(ctx, 1 - smoothstep(0, CANOPY_CUT_SECONDS, this.time - this.roadStart));
       return;
     }

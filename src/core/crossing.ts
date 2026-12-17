@@ -49,7 +49,7 @@ function crossingDeparture(state: GameState, planned: LocationId, route: Crossin
 
 /** The farm track comes out at the garage: whether Gérard is out with the tow truck at the hour the break pulls up there. */
 export const farmTrackFindsWorkshopOpen = (state: GameState): boolean =>
-  mechanicWhereabouts(state.day, state.hoursLeft - LOCATIONS.garage.travelHours) === 'road';
+  mechanicWhereabouts(state.day, state.hoursLeft - LOCATIONS.garage.travelHours, state.flags) === 'road';
 
 export function crossingSearches(state: GameState, planned: LocationId, route: CrossingRoute): number | null {
   const trip = crossingDeparture(state, planned, route);

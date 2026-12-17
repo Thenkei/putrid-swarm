@@ -164,14 +164,13 @@ export class NightfallScene implements Scene {
     const cut = 2.45;
     if (this.dusk && transition && this.time < cut) {
       const { yard } = this.dusk;
-      const look = { x: .6 - 1.2 * smoothstep(0, cut, this.time), y: .25 };
-      const view = { ...this.view(), look };
+      const view = this.view();
       const from = yard.daylightProgress ?? 0;
       const daylightProgress = from + (1 - from) * smoothstep(.12, 2.1, this.time);
       const time = yard.time + this.time;
       drawWorld(ctx, view, { ...yard, time, daylightProgress });
       applyDaylight(ctx, view, daylightProgress, houseLights(view.rot, yard.barricades, yard.houseHpRatio), time);
-      nearLeaves(ctx, view, time, look.x);
+      nearLeaves(ctx, view, time);
       yardFringe(ctx, view, time, daylightProgress, 1);
     } else {
       drawControlRoom(ctx, state, calmMotion() ? 1.02 : Math.min(1.09, 1.02 + this.time * .004), this.time);
@@ -361,7 +360,7 @@ export class NightScene implements Scene {
     this.siren = sirenForNight(state);
     this.detectorFound = hasDetector(state);
     this.shedDoor = shedDoorSign(state);
-    this.sim = new NightSim(state.day, state.yard, state.seed, outageFor(state), deskFor(state), allyFor(state), this.siren, wireForNight(state), shellsOf(state));
+    this.sim = new NightSim(state.day, state.yard, state.seed, outageFor(state), deskFor(state), allyFor(state), this.siren, wireForNight(state), shellsOf(state), state);
     this.defenseMotion.update(this.sim);
     if (this.sim.night === 1 && !coachSeen()) {
       this.coachPending.add('fire');

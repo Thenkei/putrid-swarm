@@ -19,7 +19,7 @@ import { keepEbbHeard } from '../core/ebb-lines';
 import { keepHerdLines } from '../core/crossing';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
-import { neighborsStopped, newGame, retryChapter } from '../core/game';
+import { neighborsStopped, newCampaign, retryChapter } from '../core/game';
 import { fallenGardenPicture } from '../core/pictures';
 import { hasLeftArm } from '../core/orchard';
 import { allyOf, epilogueOf } from '../core/radio';
@@ -157,7 +157,7 @@ export class EndScene implements Scene {
     buttons.push(
       primary(s.end.newGame, () => {
         // A new run starts from a clean state: nothing of the previous one survives.
-        this.app.state = newGame((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+        this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
         this.app.save();
         goDay(this.app, { reveal: true });
       }),

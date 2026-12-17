@@ -2,7 +2,7 @@
 // Start → the news breaks in → a long drag, smoke fills the frame → "plus tard".
 
 import { RewindScene, rewindLabel } from './rewind';
-import { newGame } from '../core/game';
+import { newCampaign } from '../core/game';
 import { fallenDeskPicture } from '../core/pictures';
 import { shownVersion } from '../core/version';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -481,7 +481,7 @@ export class IntroScene implements Scene {
     } else {
       this.done = true;
       hush();
-      this.app.state = newGame((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+      this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
       this.app.save();
       goDay(this.app, { reveal: true });
     }
