@@ -46,7 +46,7 @@ import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
-import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, SPAWN_CELLS, idx, sectorOf } from '../core/map';
+import { ENTRIES, GRID_H, GRID_W, HOUSE_CENTER, SPAWN_CELLS, idx, isBuildable, sectorOf } from '../core/map';
 import { computeField, traceRoute } from '../core/pathing';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
@@ -84,7 +84,8 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, decimalLabel, daylightLabel, durationLabel, fmt, getLang, line } from '../engine/i18n';
 import { hush, say, sayAny, sayOnce } from '../engine/voice';
-import { applyDaylight, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
+import { depthOf } from '../render/projection';
+import { applyDaylight, barricadeDepth, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
 import { WELL_CLINK_AT } from '../render/well-water';
 import { mailboxPaper } from '../render/mailbox-paper';
 import { mailboxPapers, slipDried, type MailboxPaper } from '../core/mailbox';
@@ -2108,7 +2109,7 @@ export class DayScene implements Scene {
     const frame: WorldFrame = {
       ...this.standing(),
       mailboxPapers: this.mailShowing(),
-      treePointer: this.app.pointer.overCanvas && !this.buildWheel && inView(this.view, this.app.pointer.x, this.app.pointer.y) ? this.app.pointer : null,
+      workTarget: this.workTarget(ghost),
       ...(this.options.beforeUnload && { exhaustAge: this.time }),
       sceneryAction: this.sceneryAction,
       ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: this.tinsStruckAt, calling: tinsCall(state) } }),
@@ -2174,6 +2175,17 @@ export class DayScene implements Scene {
 
   // ───────────────────────────── Input ─────────────────────────────
 
+  private workTarget(ghost: Ghost | null) {
+    const { x, y, overCanvas } = this.app.pointer;
+    if (!overCanvas || this.buildWheel || (this.drag?.moved && this.drag.pan) || !inView(this.view, x, y)) return null;
+    if (ghost && isBuildable(ghost.x, ghost.y)) {
+      return { x, y, depth: depthOf(this.rot, ghost.x + .5, ghost.y + .5) + .31 };
+    }
+    if (this.mode.kind !== 'idle' || !this.quickRepair) return null;
+    const d = this.hoverDevice;
+    return { x, y, depth: d ? depthOf(this.rot, d.x + .5, d.y + .5) + .3 : barricadeDepth(this.rot) };
+  }
+
   private get quickRepair(): boolean {
     if (this.hoverDevice) return this.hoverDevice.broken || this.hoverDevice.hp < DEVICES[this.hoverDevice.type].maxHp;
     if (!this.hoverDoor) return false;
@@ -2211,9 +2223,12 @@ export class DayScene implements Scene {
         this.hoverDevice = null;
         this.hoverDoor = null;
       } else {
-        const picked = pickDevice(view, visuals, pointer.x, pointer.y, false, health, { time: this.time });
+        const picked = pickDevice(view, visuals, pointer.x, pointer.y, false, health, { time: this.time, repairs: this.mode.kind === 'idle' });
         this.hoverDevice = picked ? (this.state.yard.devices.find((d) => d.id === picked.id) ?? null) : null;
-        this.hoverDoor = this.hoverDevice ? null : pickDoor(view, pointer.x, pointer.y, health, this.time);
+        this.hoverDoor = this.hoverDevice ? null : pickDoor(view, pointer.x, pointer.y, health, this.time, sector => {
+          const door = this.state.yard.barricades[sector];
+          return this.mode.kind === 'idle' && door.hp < barricadeMaxHp(door.level);
+        });
       }
     }
     // The house itself is stepped into, where nothing else on it is pointed at: a door keeps its own work.

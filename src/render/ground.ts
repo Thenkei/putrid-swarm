@@ -450,7 +450,7 @@ function outerRoad(ctx: CanvasRenderingContext2D, road: keyof typeof TRACKS, fro
 }
 
 /** Draws the ground for a view. The context is expected to be clipped to the view already. */
-export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage, foreground?: Drawable[], treePointer?: Point | null): void {
+export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage, foreground?: Drawable[], work?: (Point & { depth: number }) | null): void {
   const z = view.zoom;
   const bounds = viewBounds(view);
 
@@ -479,7 +479,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, 
   const vegetables = vegetableRowDrawables(ctx, view, time, passage);
   if (foreground) foreground.push(...vegetables);
   else for (const plant of vegetables) plant.draw();
-  drawForest(ctx, view, time, foreground, treePointer);
+  drawForest(ctx, view, time, foreground, work);
   if (!foreground) drawWoodlandShade(ctx, view);
 }
 

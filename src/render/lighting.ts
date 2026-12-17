@@ -265,7 +265,7 @@ export function applyDaylight(ctx: CanvasRenderingContext2D, view: View, dusk: n
     }
   }
   ctx.globalCompositeOperation = 'source-over';
-  drawGlows(ctx, view, lamps, time, Math.max(dusk, .72 * dawn));
+  drawGlows(ctx, view, lamps, time, Math.max(dusk, .58 * dawn));
 
   // The corners fall off a little, as they do through any lens.
   ctx.globalCompositeOperation = 'source-over';

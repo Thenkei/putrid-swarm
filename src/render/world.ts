@@ -151,7 +151,8 @@ export interface WorldFrame {
   /** What sticks out of the mailbox, oldest first (core/mailbox.ts). */
   readonly mailboxPapers?: readonly MailboxPaper[];
   readonly registeredLetter?: LetterTransfer;
-  readonly treePointer?: { readonly x: number; readonly y: number } | null;
+  /** Only a build site or damaged target can ask the covering foliage to part. */
+  readonly workTarget?: { readonly x: number; readonly y: number; readonly depth: number } | null;
   readonly indoorPassage?: IndoorPassage;
   readonly barnMoth?: BarnMoth;
   readonly foxAge?: number | null;
@@ -361,11 +362,12 @@ const NIGHT_DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
 
 /** Things with leaves, which the wind moves. */
 const SWAYS: ReadonlySet<PropKind> = new Set<PropKind>(['apple', 'oak', 'bush']);
+const leafyProps = new Set(PROPS.filter(prop => SWAYS.has(prop.kind)));
 const propLean = (prop: Prop, time: number, rot: Rot): number => SWAYS.has(prop.kind)
   ? crownWind(time, prop.x, prop.y, rot) * (prop.kind === 'bush' ? .092 : .035) : 0;
 
 const houseDepth = (rot: Rot): number => depthOf(rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.2;
-const barricadeDepth = (rot: Rot): number => houseDepth(rot) + .1;
+export const barricadeDepth = (rot: Rot): number => houseDepth(rot) + .1;
 const propDepth = (rot: Rot, gx: number, gy: number): number => depthOf(rot, gx, gy) + 0.4;
 
 // ───────────────────────────── Drawing helpers ─────────────────────────────
@@ -545,7 +547,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       ctx.restore();
     }});
   }
-  drawGround(ctx, view, frame.time, passage, drawables, frame.treePointer);
+  drawGround(ctx, view, frame.time, passage, drawables, frame.workTarget);
   const darkness = frame.night ? 1 - sunlight(frame.sunriseAge) : 0;
   const moon = darkness ? moonRay(view, frame.wear?.day ?? 1, frame.nightProgress ?? 0, darkness) : undefined;
   if (moon) moonPatches(ctx, view, moon, frame.time);
@@ -622,7 +624,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034);
     const part = (passage?.bend(tree.gx, tree.gy, view.rot, frame.time) ?? 0) * 0.24;
     let opacity = canopyOpacity(stand.x, stand.y - stand.h * 0.54, stand.w * 0.57, stand.h * 0.56, depth);
-    if (frame.treePointer && standAt(stand, frame.treePointer, lean)) opacity = Math.min(.5, opacity);
+    if (frame.workTarget && depth > frame.workTarget.depth && standAt(stand, frame.workTarget, lean)) opacity = Math.min(.5, opacity);
     drawables.push({ depth, draw: () => drawStand(ctx, stand, lean, opacity, part) });
   }
 
@@ -769,11 +771,11 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       // A fighting figure can reveal a device through this canopy on the live camera.
       if (opacity < .75) revealedProps?.add(prop);
     }
-    if (frame.treePointer && SWAYS.has(prop.kind)) {
+    if (frame.workTarget && centreDepth > frame.workTarget.depth && SWAYS.has(prop.kind)) {
       const image = sprite(key);
       if (image) {
-        const dy = frame.treePointer.y - p.y, height = art.h * z, aspect = image.w / image.h;
-        const u = foot[0] + (frame.treePointer.x - p.x + lean * dy) / (height * aspect);
+        const dy = frame.workTarget.y - p.y, height = art.h * z, aspect = image.w / image.h;
+        const u = foot[0] + (frame.workTarget.x - p.x + lean * dy) / (height * aspect);
         if (foliageAt(image.img, u, foot[1] + dy / height, aspect)) opacity = Math.min(.5, opacity);
       }
     }
@@ -1474,7 +1476,7 @@ function deviceBounds(art: DefenseArt) {
   return { top: f + Math.min(0, 200 * b), bottom: f + Math.max(0, 200 * b) + 200 * d };
 }
 
-type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion'> & { readonly revealedProps?: ReadonlySet<Prop> };
+type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion'> & { readonly revealedProps?: ReadonlySet<Prop>; readonly repairs?: boolean };
 
 function drawDevicePose(ctx: CanvasRenderingContext2D, x: number, y: number, view: View, p: { x: number; y: number },
   frame: DeviceFrame, device: DeviceVisual, art: DefenseArt, logLayer?: LogLayer): boolean {
@@ -1872,10 +1874,11 @@ export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: num
   if (!inView(view, sx, sy)) return null;
   const front = frontDevicePaint(view, devices, sx, sy, nightControls, frame);
   const time = frame?.time ?? 0;
-  if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, frame?.revealedProps)) return front.device;
+  const revealed = (d: DeviceVisual) => frame?.repairs && (d.hpRatio < 1 || d.state === 'broken') ? leafyProps : frame?.revealedProps;
+  if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, revealed(front.device))) return front.device;
   const g = unproject(view, sx, sy);
   const tile = devices.find(d => d.x === Math.floor(g.gx) && d.y === Math.floor(g.gy));
-  if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, frame?.revealedProps)) return null;
+  if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, revealed(tile))) return null;
   return tile;
 }
 
@@ -1955,7 +1958,7 @@ export function pickProp(view: View, kinds: readonly PropKind[], sx: number, sy:
 }
 
 /** Which door, if any, is under the pointer (for daytime repairs). */
-export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0): SectorId | null {
+export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0, repair?: (sector: SectorId) => boolean): SectorId | null {
   if (!inView(view, sx, sy)) return null;
   const g = unproject(view, sx, sy);
   for (const sector of VISIBLE_DOORS[view.rot]) {
@@ -1967,7 +1970,7 @@ export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, t
     if (!jamb && Math.hypot(g.gx - (entry.x + 0.5), g.gy - (entry.y + 0.5)) >= 1.1) continue;
     // The boards stand on the facade. The alternative repair target lies flat at the approach.
     const depth = jamb ? barricadeDepth(view.rot) : depthOf(view.rot, g.gx, g.gy);
-    if (!behindScenery(view, sx, sy, depth, houseHpRatio, time)) return sector;
+    if (!behindScenery(view, sx, sy, depth, houseHpRatio, time, repair?.(sector) ? leafyProps : undefined)) return sector;
   }
   return null;
 }
