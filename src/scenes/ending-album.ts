@@ -1,4 +1,4 @@
-import { REACHABLE_ENDINGS, type EndingId } from '../core/endings';
+import type { EndingId } from '../core/endings';
 import type { GameState } from '../core/types';
 import { markWatched, watched, readReplay, replayIds, type Replay } from '../engine/replays';
 import { assetUrl } from '../engine/assets';
@@ -7,7 +7,7 @@ import valley from '../assets/escape-valley.webp';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
-import { endingsTally, seenEndings } from '../engine/progress';
+import { endingsTally, issues, seenEndings } from '../engine/progress';
 import './ending-album.css';
 import { endingNames } from './escape-story';
 
@@ -55,7 +55,7 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
   if (!seen && place==='crt') return null;
   const count=fmt(place==='crt'?S().title.endings:S().end.seen,{n:seen,total});
   const button=el('button',{class:place==='crt'?'crt-endings':'end-seen',text:count,onClick:()=>{
-    const known=seenEndings(), names=captions();
+    const known=seenEndings(), names=captions(), pool=issues(known);
     const paper=L('Le Courrier de la Vallée','The Valley Gazette');
     const dialog=el('dialog',{class:'ending-album'});
     const close=el('button',{class:'press-close',text:S().title.back,onClick:()=>dialog.close()});
@@ -83,7 +83,7 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
       dialog.scrollTop=0;
     };
     feature.setAttribute('aria-live','polite');
-    const list=el('ol',{},REACHABLE_ENDINGS.map((id,i)=>{
+    const list=el('ol',{},pool.map((id,i)=>{
       const found=known.includes(id);
       return el('li',{class:found?'seen':''},[
         el('button',{class:'issue',onClick:()=>{open(id,i); audio.play('letter_fold');}},[
@@ -96,12 +96,14 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
     skip.addEventListener('change',()=>markWatched('skip',skip.checked));
     dialog.append(el('header',{},[el('h2',{text:paper}),close]),feature,
       el('div',{class:'press-tools'},[el('strong',{text:count}),el('label',{},[
-        skip,L(' Passer l’intro et les scènes du convoi déjà vues',' Skip the intro and convoy scenes already watched'),
+        skip,import.meta.env.MODE === 'demo' ? L(' Passer l’intro déjà vue',' Skip the intro once watched')
+          : L(' Passer l’intro et les scènes du convoi déjà vues',' Skip the intro and convoy scenes already watched'),
       ])]));
     if(replay) {
       const labels:Record<Replay,string>={orchard:L('Verger','Orchard'),shed:L('Remise','Shed'),radio:'CB',escape:L('Convoi','Convoy'),finale:L('Concert','Concert')};
       const nav=el('nav',{},[el('b',{text:L('Rejouer sans modifier la partie','Replay without changing the campaign')})]);
       for(const id of replayIds) {
+        if (import.meta.env.MODE === 'demo' && id !== 'orchard') continue;
         const snapshot=readReplay(id);
         if(snapshot) nav.append(el('button',{text:labels[id],data:{replay:id},onClick:()=>{
           dialog.close(); replay(id,snapshot);
@@ -110,8 +112,8 @@ export function albumButton(place:'crt'|'end', replay?:ReplayAction): HTMLButton
       if(nav.children.length>1) dialog.append(nav);
     }
     dialog.append(list);
-    const latest=known.filter(id=>REACHABLE_ENDINGS.includes(id)).at(-1);
-    if(latest) open(latest,REACHABLE_ENDINGS.indexOf(latest));
+    const latest=known.filter(id=>pool.includes(id)).at(-1);
+    if(latest) open(latest,pool.indexOf(latest));
     dialog.setAttribute('aria-label',paper);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.addEventListener('keydown',e=>e.stopPropagation());

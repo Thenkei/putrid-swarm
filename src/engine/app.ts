@@ -222,6 +222,9 @@ export class App {
     if (this.pendingScene) return;
     this.pendingScene = factory;
     this.ui.inert = true;
+    // The replay control lives outside the HUD. A press during a transition
+    // would otherwise reach go() while there is already a scene queued.
+    if (this.replayOrigin) this.replayOrigin.exit.hidden = true;
     this.cutPending = transition === 'cut';
     this.fadeTarget = this.cutPending ? 0 : 1;
   }
@@ -234,6 +237,7 @@ export class App {
     this.pointer.down = false;
     this.toastHost.replaceChildren();
     this.scene = scene;
+    if (this.replayOrigin) this.replayOrigin.exit.hidden = false;
     scene.enter?.();
   }
 

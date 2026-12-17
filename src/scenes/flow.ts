@@ -14,6 +14,7 @@ import type { Replay } from '../engine/replays';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel, line as L } from '../engine/i18n';
 import { tripLine } from './common';
+import { DemoEnd } from './demo-end';
 import { DayScene, type DayOptions } from './day';
 import { EndScene, type EndOptions } from './end';
 import { FinaleScene, type FinaleOptions } from './finale';
@@ -33,7 +34,11 @@ import { EscapeScene } from './escape';
 export const goEscape = (app: App): void => app.go(() => new EscapeScene(app));
 
 export const goTitle = (app: App): void => app.go(() => { app.leaveReplay(); return new TitleScene(app); });
-export const goDay = (app: App, options: DayOptions = {}): void => app.replaying ? goTitle(app) : app.go(() => new DayScene(app, options));
+export function goDay(app: App, options: DayOptions = {}): void {
+  if (app.replaying) return goTitle(app);
+  if (import.meta.env.MODE === 'demo' && app.state && app.state.day > 2) return app.go(() => new DemoEnd(app));
+  app.go(() => new DayScene(app, options));
+}
 export const goMap = (app: App): void => app.go(() => new MapScene(app));
 export const goCrossing = (app: App, id: LocationId): void => app.go(() => new CrossingScene(app, id));
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void => app.go(() => new LocationScene(app, id, meeting));

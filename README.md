@@ -4,6 +4,12 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.15 · Windows demo
+
+The desktop demo plays Sunday, Monday and the orchard on Tuesday morning. A newspaper recaps the two nights. Replay the orchard from the paper or return to the desk. A normal build still includes the whole week. See [building and testing the Windows demo](docs/DEMO.md).
+
+In the yard, pushing down the mouse leaves the picture intact. The close branches recede when you pan and clear the view as you zoom in. Only a tree in front of a build site or damaged repair target fades. The dawn and evening light stays on the terrain, with the original painted contrast on the barn.
+
 ## Alpha 0.14 · On the hedge
 
 From the second night of a new campaign, runners pause before sprinting and dogs pair up for a burst. Two yellow marks give you time to interrupt them with light. Check the hedge tracks from the yard after deciding where to send the migration. Spend 15 minutes on spring wire for runners or chimes for dogs at one entrance. The first three matches lose their burst and stop for three seconds. The morning report counts interceptions, sprints and pairs.

@@ -1,12 +1,13 @@
 {
   "name": "putrid-swarm",
-  "version": "0.14.0-alpha",
+  "version": "0.15.0-alpha",
   "private": true,
   "packageManager": "pnpm@9.14.4",
   "type": "module",
   "description": "Putrid Swarm — scavenge by day, operate improvised traps through cameras by night.",
   "scripts": {
     "dev": "vite",
+    "demo:windows": "pwsh -NoProfile -File tools/build-demo.ps1",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

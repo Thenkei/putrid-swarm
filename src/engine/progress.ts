@@ -3,7 +3,7 @@
 // Storage may be missing, full, blocked or hand-edited: reading never throws and never trusts it,
 // writing failing only means the count starts again.
 
-import { mergeSeen, parseOrchardLegacy, parseSeen, tallyOf, withSeen, type Chapter, type EndingId, type Tally } from '../core/endings';
+import { REACHABLE_ENDINGS, mergeSeen, parseOrchardLegacy, parseSeen, tallyOf, withSeen, type Chapter, type EndingId, type Tally } from '../core/endings';
 import { parseRecord, recordAfter, type JamMode, type JamRecord, type JamResult, type RecordOutcome } from '../core/finale';
 
 const ENDINGS_KEY = 'putrid-swarm.endings';
@@ -38,8 +38,17 @@ export function rememberEnding(id: EndingId): boolean {
   return first;
 }
 
-/** How many endings have been seen, in one chapter or in all. */
-export const endingsTally = (chapter?: Chapter): Tally => tallyOf(seenEndings(), chapter);
+/** The demo advertises the orchard and house loss. Print other local discoveries only once earned. */
+export const issues = (known: readonly EndingId[]) => import.meta.env?.MODE === 'demo'
+  ? REACHABLE_ENDINGS.filter(id => id.startsWith('orchard.') || id === 'finale.desk' || known.includes(id))
+  : REACHABLE_ENDINGS;
+
+export function endingsTally(chapter?: Chapter): Tally {
+  const known = seenEndings();
+  if (chapter || import.meta.env?.MODE !== 'demo') return tallyOf(known, chapter);
+  const pool = issues(known);
+  return { seen: pool.filter(id => known.includes(id)).length, total: pool.length };
+}
 
 export const jamRecord = (mode: JamMode): JamRecord | null => parseRecord(read(RECORD_KEY(mode)));
 

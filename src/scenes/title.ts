@@ -30,7 +30,8 @@ const CODE = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'Arro
 function versionLabel(): HTMLElement {
   const { title } = S();
   const { stage, number } = shownVersion(__APP_VERSION__);
-  const label = fmt(title.version[stage], { n: number });
+  const prefix = import.meta.env.MODE === 'demo' ? (getLang() === 'fr' ? 'Démo · ' : 'Demo · ') : '';
+  const label = prefix + fmt(title.version[stage], { n: number });
   const node = el('div', { class: 'crt-version', text: label });
   node.setAttribute('role', 'note');
   node.setAttribute('aria-label', fmt(title.version.named, { label }));
@@ -278,7 +279,8 @@ export class TitleScene implements Scene {
     const inset = el('div', { class: 'crt-inset' }, [el('span', { text: s.intro.live })]);
     if (newsUrl) inset.style.backgroundImage = `url(${newsUrl})`;
 
-    const note = this.view === 'confirm' ? s.title.confirmNew : '';
+    const note = this.view === 'confirm' ? s.title.confirmNew : import.meta.env.MODE === 'demo'
+      ? (getLang() === 'fr' ? 'Deux nuits et le verger' : 'Two nights and the orchard') : '';
     // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
     const seen = this.view === 'confirm' ? null : albumButton('crt',(id,snapshot)=>this.whenReady(()=>replayChapter(this.app,id,snapshot)));
     this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen, versionLabel()]));

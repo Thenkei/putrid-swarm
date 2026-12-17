@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/release/
 art/raw/_test_*
 art/logs/
 .DS_Store
