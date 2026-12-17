@@ -9,7 +9,9 @@ export const rigs = {
 } as const satisfies Record<string,{ stops: string; cost: Cost }>;
 export type Rig = keyof typeof rigs;
 type Watch = { kind: Rig; sector: SectorId };
-export type SetRig = Watch & { left: number };
+export type SetRig = Watch & { left: number; struckAt?: number };
+export type HedgeCatch = Watch & { at: number };
+export const holdSeconds = 3;
 export type WatchReport = { rig: Watch | null; stopped: number; sprints: number; packs: number };
 export type Burst = { entry: SectorId; stage: 'ready' | 'signal' | 'running'; left: number };
 type Campaign = Pick<GameState,'flags'>;
@@ -61,7 +63,8 @@ const free = (e: Enemy) => e.alive && e.hp > 0 && !e.ebb && !e.lit && !e.dazzled
  * the cue breaks the charge. The trap catches them before a dog can flank. */
 export class HedgeWatch {
   private readonly report: WatchReport;
-  private readonly alerts = new Set<string>();
+  private readonly alerts = new Set<'sprint' | 'pack'>();
+  private struckAt: number | null = null;
 
   constructor(rig: Watch | null) {
     this.report = { rig, stopped: 0, sprints: 0, packs: 0 };
@@ -69,24 +72,27 @@ export class HedgeWatch {
 
   get installed(): SetRig | null {
     const { rig, stopped } = this.report;
-    return rig && { ...rig, left: charges - stopped };
+    return rig && { ...rig, left: charges - stopped, ...(this.struckAt !== null && { struckAt: this.struckAt }) };
   }
 
   snapshot(): WatchReport { return { ...this.report }; }
 
-  private signal(cue: 'sprint' | 'pack' | Rig, sector: SectorId, events: SimEvent[]) {
+  private signal(cue: 'sprint' | 'pack', sector: SectorId, events: SimEvent[]) {
     if (this.alerts.has(cue)) return;
     this.alerts.add(cue);
     events.push({ type: 'hedge', cue, sector });
   }
 
-  enter(e: Enemy, entry: SectorId, events: SimEvent[]) {
+  enter(e: Enemy, entry: SectorId, time: number, events: SimEvent[]) {
     if (e.type !== 'runner' && e.type !== 'dog') return;
     const { rig, stopped } = this.report;
     if (rig?.sector === entry && rigs[rig.kind].stops === e.type && stopped < charges) {
       this.report.stopped++;
-      e.stunnedFor = Math.max(3, e.stunnedFor);
-      this.signal(rig.kind, entry, events);
+      this.struckAt = time;
+      e.hedgeCatch = { ...rig, at: time };
+      e.stunnedFor = Math.max(holdSeconds, e.stunnedFor);
+      // One warning per behaviour, but the mechanism fires on every catch.
+      events.push({ type: 'hedge', cue: rig.kind, sector: entry, left: charges - this.report.stopped });
     } else e.burst = { entry, stage: 'ready', left: 0 };
   }
 

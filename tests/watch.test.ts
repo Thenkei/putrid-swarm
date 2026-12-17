@@ -66,7 +66,10 @@ it('catches only the first three matching runners, preserves the report on reloa
   expect(result.left).toEqual([3,2,1,0]);
   expect(result.report.watch?.stopped).toBe(3);
   expect(result.report.watch?.sprints).toBeGreaterThan(0);
-  expect(result.events).toHaveLength(2);
+  expect(result.events.filter(e=>e.type==='hedge' && e.cue==='sprint')).toHaveLength(1);
+  expect(result.events.filter(e=>e.type==='hedge' && e.cue==='wire')).toEqual([2,1,0].map(left=>({
+    type:'hedge', cue:'wire', sector:'grange', left,
+  })));
   expect(fight(deserialize(serialize(s))!)).toEqual(result);
   expect(deserialize(serialize({...s,lastNight:result.report}))?.lastNight?.watch).toEqual(result.report.watch);
   const invalid = {...result.report,watch:{...result.report.watch!,stopped:4}};

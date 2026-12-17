@@ -1005,7 +1005,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   const rig = frame.rig;
   if (rig) {
     const point = watchPoint(rig.sector);
-    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: () => drawWatch(ctx, view, rig) });
+    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: () => drawWatch(ctx, view, rig, frame.time, still) });
   }
   const rattle = frame.rattle;
   if (rattle) {

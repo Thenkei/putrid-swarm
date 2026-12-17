@@ -1,4 +1,5 @@
 import { charges } from '../core/watch';
+import { hedgeView } from '../render/watch';
 import { HOUSE_CENTER } from '../core/map';
 import { moonPhase, paintMoon } from '../render/sky';
 import { refugeWear } from '../core/refuge';
@@ -1158,7 +1159,8 @@ export class NightScene implements Scene {
   }
 
   private viewFor(sector: SectorId, rect: { x: number; y: number; w: number; h: number }, zoom: number): View {
-    const view = cameraView(sector, rect, zoom);
+    const normal = cameraView(sector, rect, zoom);
+    const view = this.sim.installedRig?.sector === sector ? hedgeView(normal,sector) : normal;
     const shift = displaced(this.monitor.on(sector), calmMotion());
     return shift ? { ...view, cx: view.cx + shift * .68, cy: view.cy - shift * 1.15 } : view;
   }
@@ -1879,7 +1881,10 @@ export class NightScene implements Scene {
             chimes: s.night.rig.chimes + line(' · chien arrêté', ' · dog stopped'),
             wire: s.night.rig.wire + line(' · coureur arrêté', ' · runner stopped'),
           }[cue];
-          audio.play(({ sprint: 'hedge_twig', pack: 'snarl', chimes: 'tin', wire: 'net' } as const)[cue]);
+          if ('left' in event) {
+            audio.play(cue === 'wire' ? 'spring_snap' : 'hedge_chimes', 1, .9 + .08 * event.left);
+            if (event.left !== charges - 1) break; // Let later catches speak through the sound and the tally.
+          } else audio.play(cue === 'pack' ? 'snarl' : 'hedge_twig');
           this.banner(text + ' · ' + s.sector[event.sector], cue === 'pack' || cue === 'sprint' ? 'bad' : 'good');
           break;
         }

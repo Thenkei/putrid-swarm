@@ -4,7 +4,7 @@
 import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { HedgeWatch, watchEnabled, watchFor, type Burst, type Rig } from './watch';
+import { HedgeWatch, holdSeconds, watchEnabled, watchFor, type Burst, type HedgeCatch, type Rig } from './watch';
 import { tonightPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
 import type { DefenseTake } from './cassette';
@@ -115,6 +115,7 @@ export interface Enemy {
   /** The door or device actually being gripped, including the recovery from a single blow. */
   gripTarget: SectorId | number | null;
   burst?: Burst;
+  hedgeCatch?: HedgeCatch;
   nettedFor: number;
   /** The reel that first caught this enemy during its current restraint. */
   netCatch?: { readonly x: number; readonly y: number; readonly at: number };
@@ -204,7 +205,8 @@ export type SimEvent = (
   | { readonly type: 'stir'; readonly next: number }
   /** The last few of a spent wave give up and turn back to the hedge: `count` of them. Once per gap between two waves. */
   | { readonly type: 'ebb'; readonly count: number }
-  | { readonly type: 'hedge'; readonly cue: Rig | 'sprint' | 'pack'; readonly sector: SectorId }
+  | { readonly type: 'hedge'; readonly cue: 'sprint' | 'pack'; readonly sector: SectorId }
+  | { readonly type: 'hedge'; readonly cue: Rig; readonly sector: SectorId; readonly left: number }
   | { readonly type: 'spawn'; readonly enemy: EnemyTypeId; readonly sector: SectorId }
   /**
    * The tins on the wire (core/rattle.ts): `ring` for someone who walks, `count` rings so far; `torn` when something that
@@ -1244,7 +1246,7 @@ export class NightSim {
       enemy.target = this.chooseTarget(enemy, sector);
     }
     this.enemies.push(enemy);
-    if (!enemy.fileRank) this.watch?.enter(enemy, sector, this.events);
+    if (!enemy.fileRank) this.watch?.enter(enemy, sector, this.time, this.events);
     this.lastArrivalAt = this.time;
     // The wire spans the entry hedge. Use the edge the creature crossed, even when it flanks a different door.
     if (sector === this.rattleSector && this.rattleFate === 'held') this.crossWire(type, sector);
@@ -1423,6 +1425,7 @@ export class NightSim {
       e.nettedFor = Math.max(0, e.nettedFor - dt);
       if (e.nettedFor === 0) delete e.netCatch;
       e.stunnedFor = Math.max(0, e.stunnedFor - dt);
+      if (e.hedgeCatch && (!e.stunnedFor || this.time - e.hedgeCatch.at >= holdSeconds)) delete e.hedgeCatch;
       if (e.boss && e.type === 'mower' && e.boss.phase === 'charge') this.jamMower(e);
       if (!(e.boss && e.type === 'mower')) e.action = 'idle';
       if (!e.boss || e.type !== 'mower') return;
@@ -2533,6 +2536,16 @@ export class NightSim {
         const dy = b.y - a.y;
         const min = 0.3 * (a.def.size + b.def.size);
         const d2 = dx * dx + dy * dy;
+        // Two caught arrivals can be motionless at the exact same spawn.
+        // Shift them along the hedge, never through it or outside the lot.
+        if (d2 < .82 ** 2 && a.hedgeCatch && a.hedgeCatch.sector === b.hedgeCatch?.sector) {
+          const alongX = a.hedgeCatch.sector === 'portail' || a.hedgeCatch.sector === 'arriere';
+          const along = alongX ? dx : dy;
+          const push = (.82 - Math.abs(along)) * .25 * (along < 0 ? -1 : 1);
+          this.nudge(a, alongX ? -push : 0, alongX ? 0 : -push);
+          this.nudge(b, alongX ? push : 0, alongX ? 0 : push);
+          continue;
+        }
         if (d2 >= min * min || d2 < 1e-6) continue;
         const d = Math.sqrt(d2);
         const push = ((min - d) / d) * 0.25;

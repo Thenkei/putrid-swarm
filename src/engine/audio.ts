@@ -69,6 +69,8 @@ export type Sfx =
   | 'bulb'
   | 'washer'
   | 'tin'
+  | 'spring_snap'
+  | 'hedge_chimes'
   | 'scuffle'
   | 'crate'
   /** Testing a container in a rummage puzzle, by the spot's verb (see `ProbeSound`). */
@@ -1115,6 +1117,21 @@ class AudioEngine {
         this.noise('lowpass', 500, 120, 0.45, 0.5);
         this.tone('sine', 110, 38, 0.4, 0.55, 0.22);
         this.noise('bandpass', 1400, 400, 0.18, 0.35, 0.24, 1.2);
+        break;
+      case 'spring_snap':
+        // Latch, a rapidly unwinding coil, then the short strike of the loose end.
+        this.noise('highpass', 3500, 1700, .068, .18);
+        this.tone('triangle', 830 * rate, 184 * rate, .27, .16);
+        this.tone('sine', 1230 * rate, 520 * rate, .21, .075, .024);
+        this.noise('bandpass', 1400, 490, .12, .13, .11);
+        break;
+      case 'hedge_chimes':
+        // Unequal brass tubes ring at the same instant as the dog pulls back.
+        this.noise('highpass', 6200, 3800, .055, .09);
+        this.tone('sine', 1288 * rate, 1285 * rate, .64, .135);
+        this.tone('sine', 2720 * rate, 2713 * rate, .34, .05);
+        this.tone('sine', 963 * rate, 961 * rate, .77, .12, .063);
+        this.tone('sine', 1986 * rate, 1982 * rate, .42, .038, .074);
         break;
       case 'net':
         this.noise('bandpass', 600, 2400, 0.3, 0.35, 0, 1.2);

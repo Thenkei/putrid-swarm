@@ -24,6 +24,8 @@ import { smoothstep } from './noise';
 import { project, TH, TW, type View } from './projection';
 import { registeredGrip, registeredLean, type LetterOrigin } from './registered-paper';
 import { castSilhouette, contactShadow } from './shadows';
+import { catchPose, drawCatchLine, drawCatchMark } from './hedge-catch';
+import { watchPoint } from './watch';
 import { netWrapAt } from './trap-fx';
 import type { DeviceVisual } from './world';
 
@@ -1174,7 +1176,11 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
   const dx = facingTarget ? facingTarget.x + 0.5 - enemy.x : 0;
   const dy = facingTarget ? facingTarget.y + 0.5 - enemy.y : 0;
   const reach = Math.hypot(dx, dy);
-  const { front, flip, forwardX, forwardY } = reach > 0.001 ? facing(view, dx / reach, dy / reach)
+  // The rig can catch an arrival before the simulation has given it a heading.
+  const caught = enemy.stunnedFor > 0 && enemy.nettedFor <= 0 && enemy.hitFlash <= 0 ? enemy.hedgeCatch : undefined;
+  const inward = caught && watchPoint(caught.sector).inward;
+  const { front, flip, forwardX, forwardY } = inward ? facing(view, inward.x, inward.y)
+    : reach > 0.001 ? facing(view, dx / reach, dy / reach)
     : facing(view, leader?.fx ?? enemy.fx, leader?.fy ?? enemy.fy);
   const h = art.height * z * stature(art, enemy.id);
   const reduced = calmMotion();
@@ -1182,6 +1188,13 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
   const struck = arrival ? undefined : struckBoss(enemy, art, front, reduced, leader, horn);
   const gait = struck?.figure ?? (enemy.type === 'mower' && (!arrival || arrival.walking) ? mowerFigure(enemy, front, reduced) : undefined);
   const movement = struck?.movement ?? (gait ? grounded : arrival ? arrivalMotion(enemy, art, reduced, arrival, front) : motion(enemy, art, reduced, leader, horn));
+  if (caught && sprite(struggleAssetKey(enemy.type))) {
+    const pose = catchPose(caught.kind,frame.time - caught.at,reduced);
+    movement.struggleCel = pose.cel;
+    movement.forward = pose.forward;
+    movement.lean = pose.lean;
+    movement.squash = 1;
+  }
   const glareAge = frame.time - (enemy.glareAt ?? -Infinity);
   if (!gait && !arrival && enemy.type !== 'chief' && enemy.lit && glareAge < .40 && enemy.hitFlash <= 0 && enemy.nettedFor <= 0 &&
     enemy.stunnedFor <= 0 && enemy.crawlDepth <= 0 && (enemy.action === 'walk' || enemy.action === 'idle')) {
@@ -1257,6 +1270,7 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
   } : undefined;
   const draw = () => {
     contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z, 0.58 - movement.up);
+    if (caught) drawCatchLine(ctx,view,caught,frame.time-caught.at,groundX,groundY,reduced);
     const burst = enemy.burst;
     if (burst && burst.stage !== 'ready' && !enemy.threshold) {
       ctx.save();
@@ -1311,7 +1325,9 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
     const top = p.y - h * posture;
     // A neighbour held by his first bolt shows the bolt standing in him (drawn over the feed), not a log's stars.
     const boltHeld = enemy.boltStoppedAt !== undefined && frame.time - enemy.boltStoppedAt < BOLT_STOP_SECONDS;
-    if (enemy.stunnedFor > 0 && !boltHeld) {
+    if (caught) {
+      drawCatchMark(ctx,caught,frame.time-caught.at,p.x,top-5*z,z,reduced);
+    } else if (enemy.stunnedFor > 0 && !boltHeld && !enemy.hedgeCatch) {
       for (let i = 0; i < 3; i++) {
         const a = (reduced ? 0 : frame.time * 6) + (i * Math.PI * 2) / 3;
         ctx.fillStyle = '#ffe58a';
