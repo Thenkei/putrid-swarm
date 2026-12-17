@@ -19,6 +19,13 @@ export interface Pointer {
   overCanvas: boolean;
 }
 
+interface Contact { id: number; x: number; y: number }
+export interface Pinch { x: number; y: number; span: number }
+
+function pinchOf([a, b]: [Contact, Contact]): Pinch {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) };
+}
+
 export interface Scene {
   enter?(): void;
   exit?(): void;
@@ -36,6 +43,8 @@ export interface Scene {
   /** The keyboard turned out not to be the one guessed: key labels on screen are out of date. */
   onKeyLabels?(): void;
   onWheel?(deltaY: number, pointer: Pointer): void;
+  /** A pair of fingers replaces a press. Neither release should trigger a click. */
+  startPinch?(from: Pinch): (to: Pinch) => void;
 }
 
 export class App {
@@ -61,7 +70,8 @@ export class App {
   private fadeTarget = 0;
   private pendingScene: (() => Scene) | null = null;
   private cutPending = false;
-  private canvasPointer: { id: number; button: number; buttons: number } | null = null;
+  private canvasPointer: { id: number; button: number; buttons: number; touch: boolean } | null = null;
+  private pinch: { contacts: [Contact, Contact]; move: (to: Pinch) => void } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
 
   constructor(private readonly recordDiscoveries: (state: GameState) => GameState) {
@@ -88,10 +98,20 @@ export class App {
       this.locatePointer(event.clientX, event.clientY, target);
     };
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (this.pendingScene || !event.isPrimary || this.canvasPointer !== null) return;
+      if (this.pendingScene || this.pinch) return;
+      const touch = event.pointerType === 'touch';
+      if (!event.isPrimary && touch && this.canvasPointer?.touch && this.scene?.startPinch) {
+        const first = { id: this.canvasPointer.id, x: this.pointer.x, y: this.pointer.y };
+        this.cancelPointer();
+        const contacts: [Contact, Contact] = [first, { id: event.pointerId, ...this.stagePoint(event.clientX, event.clientY) }];
+        this.pinch = { contacts, move: this.scene.startPinch(pinchOf(contacts)) };
+        event.preventDefault();
+        return;
+      }
+      if (!event.isPrimary || this.canvasPointer !== null) return;
       audio.unlock();
       toStage(event);
-      this.canvasPointer = { id: event.pointerId, button: event.button, buttons: event.buttons };
+      this.canvasPointer = { id: event.pointerId, button: event.button, buttons: event.buttons, touch };
       this.pointer.down = true;
       this.scene?.onPointerDown?.(this.pointer, event);
     });
@@ -106,7 +126,16 @@ export class App {
       }
     };
     window.addEventListener('pointermove', (event) => {
+      if (this.pinch) {
+        const contact = this.pinch.contacts.find(p => p.id === event.pointerId);
+        if (!contact || this.pendingScene) return;
+        Object.assign(contact, this.stagePoint(event.clientX, event.clientY));
+        this.pinch.move(pinchOf(this.pinch.contacts));
+        return;
+      }
       const held = this.canvasPointer;
+      // A finger left over after a pinch or a cancellation cannot hover.
+      if (!held && event.pointerType === 'touch' && this.scene?.startPinch) return;
       if (!event.isPrimary || (held && held.id !== event.pointerId)) return;
       if (held && !(event.buttons & held.buttons)) {
         // Releasing the initiating button while another is down generates pointermove.
@@ -121,12 +150,13 @@ export class App {
       if (!this.pendingScene) this.scene?.onPointerMove?.(this.pointer);
     });
     window.addEventListener('pointerup', (event) => {
+      if (this.pinch?.contacts.some(p => p.id === event.pointerId)) this.pinch = null;
       if (event.pointerId !== this.canvasPointer?.id) return;
       if (event.button === this.canvasPointer.button) finishPointer(event);
       else this.cancelPointer();
     });
     const cancel = (event: PointerEvent) => {
-      if (event.pointerId === this.canvasPointer?.id) this.cancelPointer();
+      if (event.pointerId === this.canvasPointer?.id || this.pinch?.contacts.some(p => p.id === event.pointerId)) this.cancelPointer();
     };
     window.addEventListener('pointercancel', cancel);
     this.canvas.addEventListener('lostpointercapture', cancel);
@@ -158,6 +188,7 @@ export class App {
   }
 
   private cancelPointer(): void {
+    this.pinch = null;
     if (this.canvasPointer === null) return;
     this.canvasPointer = null;
     this.pointer.down = false;
@@ -165,10 +196,13 @@ export class App {
     this.scene?.onPointerCancel?.();
   }
 
-  private locatePointer(clientX: number, clientY: number, target: EventTarget | null): void {
+  private stagePoint(clientX: number, clientY: number): { x: number; y: number } {
     const rect = this.stage.getBoundingClientRect();
-    this.pointer.x = (clientX - rect.left) / this.scale;
-    this.pointer.y = (clientY - rect.top) / this.scale;
+    return { x: (clientX - rect.left) / this.scale, y: (clientY - rect.top) / this.scale };
+  }
+
+  private locatePointer(clientX: number, clientY: number, target: EventTarget | null): void {
+    Object.assign(this.pointer, this.stagePoint(clientX, clientY));
     this.pointer.overCanvas = target === this.canvas;
   }
 

@@ -349,11 +349,12 @@ try {
       await touch('touchStart', { ...first, id: 1 }, { ...last, id: 2 });
       await touch('touchMove', { ...first, id: 1 }, { ...await cell(8), id: 2 });
       await touch('touchCancel');
-      assert.deepEqual(await built(), [[5, 16, 0]]);
+      assert.deepEqual(await built(), [], 'A pinch must not spend wood on the first contact');
       assert.equal(await page.evaluate(() => window.__app.pointer.down), false);
-      await touch('touchStart', last);
+      await page.keyboard.press('Home');
+      await touch('touchStart', await cell(9));
       await touch('touchEnd');
-      assert.deepEqual(await built(), [[5, 16, 0], [9, 16, 0]]);
+      assert.deepEqual(await built(), [[9, 16, 0]]);
 
       // A hardware keyboard can switch the view or palette with one finger still down.
       for (const key of ['r', 'Digit2']) {
@@ -363,7 +364,7 @@ try {
         await page.keyboard.press(key);
         await touch('touchMove', last);
         await touch('touchEnd');
-        assert.deepEqual(await built(), [[5, 16, 0]]);
+        assert.deepEqual(await built(), [], 'Changing view or palette cancels the pending tap');
         assert.equal(await page.evaluate(() => window.__app.pointer.down), false);
       }
 

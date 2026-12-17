@@ -106,8 +106,8 @@
   #stage:has(.yard-things) { overflow:visible; }
   #ui .yard-things {
     --mark-font:16px; --mark-high:44px;
-    left:50%; top:calc(100% + 12px / var(--stage-scale, 1)); display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
-    width:min(94vw, 380px); height:auto; max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 16px); overflow:auto; overscroll-behavior:contain;
+    left:50%; top:calc(100% + 60px / var(--stage-scale, 1)); display:flex; flex-wrap:wrap; align-content:flex-start; gap:2px 8px;
+    width:min(94vw, 380px); height:auto; max-height:calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 64px); overflow:auto; overscroll-behavior:contain;
     transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); pointer-events:auto;
   }
   #ui .yard-things > .yard-thing { position:static; width:auto; }

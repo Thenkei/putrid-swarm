@@ -114,6 +114,10 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Day | point at a trap | what it did last night, and how far it reaches |
 | Day | wheel | rotate the piece in hand, or zoom while panning, drawing a fence, or using an empty hand |
 | Day | right-drag | pan |
+| Day | `+` or `-` | zoom at the cursor, even when holding a defense |
+| Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
+| Day on touchscreens | pinch or slide with two fingers | zoom and pan without placing, repairing or removing a defense |
+| Day on touchscreens | pick a defense, tap ↻ to turn it, then tap a tile or drag a palisade with one finger | build or draw a row. Tap the selected card again to free your hand |
 | Day | left-click a damaged device or door with an empty hand | repair |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
 | Outing | click a spot | read the clue for free. The first move spends half an hour. Solve the puzzle to load the find into the boot. Click a face to talk about a claimed lot. |

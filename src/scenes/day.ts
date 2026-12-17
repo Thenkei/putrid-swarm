@@ -81,7 +81,7 @@ import {
   undoLastBuild,
   wasSilent,
 } from '../core/yard';
-import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
+import { STAGE_H, STAGE_W, type App, type Pinch, type Pointer, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -281,6 +281,7 @@ export class DayScene implements Scene {
     y: number;
     moved: boolean;
     pan: boolean;
+    slop: number;
     button: number;
     /** Keep the focused repair forecast through the canvas press that blurs its button. */
     repairs: ReadonlyMap<number, DeviceInstance> | undefined;
@@ -634,12 +635,22 @@ export class DayScene implements Scene {
       ),
     ]) : null;
 
-    const routes = el('button', { text: s.day.routes, onClick: () => this.toggleRoutes() });
+    const flip = el('button', { onClick: () => this.flip() }, [s.day.flip, el('span', { text: ' (R)' })]);
+    const routes = el('button', { onClick: () => this.toggleRoutes() }, [s.day.routes, el('span', { text: ' (T)' })]);
     routes.setAttribute('aria-pressed', String(this.showRoutes));
-    const viewTools = el('div', { class: 'view-tools' }, [
-      el('button', { text: s.day.flip, onClick: () => this.flip() }),
-      routes,
-    ]);
+    const recenter = el('button', {
+      class: 'yard-recenter', title: s.day.recenter, onClick: () => this.recenter(),
+      html: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg>',
+    });
+    recenter.setAttribute('aria-label', s.day.recenter);
+    recenter.setAttribute('aria-keyshortcuts', 'Home 0');
+    const rotate = this.mode.kind === 'build'
+      ? el('button', { class: 'yard-turn', text: '↻', title: s.day.turnPiece, onClick: () => this.turn() }) : null;
+    rotate?.setAttribute('aria-label', s.day.turnPiece);
+    const help = el('button', { class: 'yard-help', text: '?', onClick: () => this.openGuide(help) });
+    help.setAttribute('aria-label', s.day.guide);
+    help.setAttribute('aria-haspopup', 'dialog');
+    const viewTools = el('div', { class: 'view-tools' }, [flip, recenter, routes, rotate, help]);
     const doors = el('div', { class: 'panel door-chips' }, [viewTools, ...doorRows, houseRow]);
 
     const boss = bossOfNight(state.day);
@@ -1159,7 +1170,8 @@ export class DayScene implements Scene {
     const s = S();
     const title = el('h2', { text: s.day.guideTitle });
     title.id = 'yard-guide-title';
-    const sections = s.day.guideSections.map(section => el('section', {}, [
+    const guide = HOVERS?.matches === false ? s.day.touch : s.day;
+    const sections = guide.guideSections.map(section => el('section', {}, [
       el('h3', { text: section.title }),
       el('dl', {}, section.controls.flatMap(({ gesture, action }) => [
         el('dt', {}, [el('kbd', { text: gesture })]), el('dd', { text: action }),
@@ -1428,6 +1440,7 @@ export class DayScene implements Scene {
 
   private updateInfo(): void {
     const s = S();
+    const controls = HOVERS?.matches === false ? s.day.touch : s.day;
     this.refundTag.hidden = true;
     this.previewHp = undefined;
     this.reinforcementPreview = null;
@@ -1516,12 +1529,12 @@ export class DayScene implements Scene {
         // The most useful thing to know before paying: will anybody actually walk into it?
         const idle = this.ghostIdle();
         this.info.append(el('div', { style: { color: idle ? '#ffc24a' : '#c8f08a', marginTop: '4px' }, text: idle ? s.day.offRoute : s.day.onRoute }));
-      } else if (DEVICES[this.mode.type].blocks) this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: s.day.dragHint }));
+      } else if (DEVICES[this.mode.type].blocks) this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: controls.dragHint }));
       if (ghost?.ok && DEVICES[ghost.type].blocks) this.info.append(this.routePreviewNote(this.forecast().change));
       // On the barn track the wagon decides what becomes of the piece: said before it is paid for.
       const carHints = { break: s.day.drivewayBreak, push: s.day.drivewayHorn, rollOver: s.day.drivewaySpikes };
       const carHint = ghost && !problem && onDriveway(ghost.x, ghost.y) ? carHints[WAGON_CONTACT[ghost.type]] : undefined;
-      this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: carHint ?? s.day.turnHint }));
+      this.info.append(el('div', { class: 'muted', style: { marginTop: '4px' }, text: carHint ?? controls.turnHint }));
       return;
     }
     const device = this.hoverDevice;
@@ -1545,7 +1558,7 @@ export class DayScene implements Scene {
       if (device.broken || device.hp < def.maxHp) {
         lines.push(el('div', {}, [fmt(s.day.repairHp, { from: hp, to: def.maxHp }), ' · ', costLine(repairCostOf(device.type), this.state.inventory), ` · ${durationLabel(def.buildHours / 2)}`]));
       }
-      if (this.mode.kind === 'idle' && this.quickRepair) lines.push(s.day.repairHint);
+      if (this.mode.kind === 'idle' && this.quickRepair) lines.push(controls.repairHint);
       const fresh = isFresh(device, this.state.day);
       const refund = refundOf(device, this.state.day);
       const timeBack = daylightRefund(device, this.state);
@@ -1569,7 +1582,7 @@ export class DayScene implements Scene {
       this.info.replaceChildren(...lines);
       return;
     }
-    const hint = this.mode.kind === 'dismantle' ? s.day.dismantleHint : s.day.selectHint;
+    const hint = this.mode.kind === 'dismantle' ? controls.dismantleHint : controls.selectHint;
     this.info.replaceChildren(el('span', { class: 'muted', text: hint }));
   }
 
@@ -2277,6 +2290,7 @@ export class DayScene implements Scene {
       y: pointer.y,
       moved: false,
       pan: mail || event.button !== 0 || this.mode.kind === 'idle',
+      slop: event.pointerType === 'touch' ? 5 * STAGE_W / this.app.canvas.getBoundingClientRect().width : 6,
       button: event.button,
       repairs: event.button === 0 ? this.repairPreview?.devices : undefined,
       painted: false,
@@ -2285,11 +2299,11 @@ export class DayScene implements Scene {
       drivewayRemarked: false,
       strokeCell: null,
     };
-    // Palisades are drawn, not clicked one by one: the first goes down at once, the rest follow the pointer.
+    // A first finger might start a pinch. Wait for a stroke or a tap before spending wood.
     if (!this.drag.pan && this.paintsLine()) {
       this.updateHover(pointer);
       this.drag.strokeCell = this.hover;
-      if (this.hover) this.paint(this.hover, true);
+      if (this.hover && event.pointerType !== 'touch') this.paint(this.hover, true);
     }
   }
 
@@ -2302,6 +2316,10 @@ export class DayScene implements Scene {
     this.updateHover(pointer);
     if (!drag || drag.stopped) return;
     const before = drag.strokeCell;
+    if (before && !drag.painted) {
+      this.paint(before, true);
+      if (!drag.moved) return;
+    }
     const view = this.view;
     const start = { x: drag.x, y: drag.y };
     const from = unproject(view, start.x, start.y);
@@ -2369,14 +2387,9 @@ export class DayScene implements Scene {
     if (drag && pointer.down) {
       const dx = pointer.x - drag.x;
       const dy = pointer.y - drag.y;
-      if (Math.hypot(dx, dy) > 6) drag.moved = true;
+      if (Math.hypot(dx, dy) > drag.slop) drag.moved = true;
       if (drag.moved && drag.pan) {
-        // Use the current camera for both samples, including any zoom since the last move.
-        const view = this.view;
-        const before = unproject(view, drag.x, drag.y);
-        const now = unproject(view, pointer.x, pointer.y);
-        this.cx = panLimit(this.cx + before.gx - now.gx, GRID_W);
-        this.cy = panLimit(this.cy + before.gy - now.gy, GRID_H);
+        this.moveView(drag, pointer, 1);
         drag.x = pointer.x;
         drag.y = pointer.y;
         this.updateHover(pointer);
@@ -2385,7 +2398,7 @@ export class DayScene implements Scene {
         return;
       }
       if (!drag.pan && this.paintsLine()) {
-        this.continueFenceStroke(pointer);
+        if (drag.painted || drag.moved) this.continueFenceStroke(pointer);
         return;
       }
     }
@@ -2471,17 +2484,43 @@ export class DayScene implements Scene {
     audio.play(prop === 'car' ? 'horn' : 'washer');
   }
 
+  private recenter(): void {
+    this.drag = null;
+    this.zoom = YARD_OVERVIEW;
+    this.cx = GRID_W / 2;
+    this.cy = GRID_H / 2;
+    this.panelDoor = null;
+    this.updateHover(this.app.pointer, true);
+  }
+
+  /** Keep the same point on the ground under the cursor or the midpoint of two fingers. */
+  private moveView(from: Point, to: Point, factor: number, initial = this.view) {
+    const before = unproject(initial, from.x, from.y);
+    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, initial.zoom * factor));
+    const after = unproject({ ...initial, zoom: this.zoom }, to.x, to.y);
+    this.cx = panLimit(initial.cx + before.gx - after.gx, GRID_W);
+    this.cy = panLimit(initial.cy + before.gy - after.gy, GRID_H);
+    return before;
+  }
+
+  startPinch(from: Pinch): (to: Pinch) => void {
+    // The browser reports each finger separately. Measuring from the start prevents a
+    // transient change in span at either zoom limit from turning a pan into a zoom.
+    const initial = this.view;
+    return to => {
+      if (this.closeGuide || this.cancelNight || this.whistle || this.buildWheel || this.rot !== initial.rot) return;
+      if (from.span < 8 || to.span < 8) return;
+      this.moveView(from, to, to.span / from.span, initial);
+    };
+  }
+
   onWheel(deltaY: number, pointer: Pointer): void {
     if (!inView(this.view, pointer.x, pointer.y)) return;
     if (this.mode.kind === 'build' && !this.drag?.painted && !this.drag?.pan) {
       if (deltaY !== 0) this.turn(deltaY > 0 ? 1 : -1);
       return;
     }
-    const before = unproject(this.view, pointer.x, pointer.y);
-    this.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, this.zoom * Math.exp(-deltaY * 0.0015)));
-    const after = unproject(this.view, pointer.x, pointer.y);
-    this.cx = panLimit(this.cx + before.gx - after.gx, GRID_W);
-    this.cy = panLimit(this.cy + before.gy - after.gy, GRID_H);
+    const before = this.moveView(pointer, pointer, Math.exp(-deltaY * 0.0015));
     this.updateHover(pointer, true);
     // At the pan limits a zoom can put a different tile under the pointer.
     if (this.drag && !(this.drag.pan && this.drag.moved)
@@ -2505,6 +2544,23 @@ export class DayScene implements Scene {
     if (this.buildWheel) {
       if (code === 'Escape') this.closeBuildWheel();
       if (!code.startsWith('Digit')) return;
+    }
+    if (!event.ctrlKey && !event.altKey && !event.metaKey && !this.buildWheel) {
+      if (code === 'Home' || code === 'Digit0' || code === 'Numpad0') {
+        event.preventDefault();
+        this.recenter();
+        return;
+      }
+      const zoomIn = code === 'Equal' || code === 'NumpadAdd';
+      if (zoomIn || code === 'Minus' || code === 'NumpadSubtract') {
+        event.preventDefault();
+        this.drag = null;
+        const p = this.app.pointer;
+        const anchor = p.overCanvas && inView(this.view, p.x, p.y) ? p : { x: RECT.x + RECT.w / 2, y: RECT.y + RECT.h / 2 };
+        this.moveView(anchor, anchor, zoomIn ? 1.2 : 1 / 1.2);
+        this.updateHover(p, true);
+        return;
+      }
     }
     if (code === 'KeyR') this.flip();
     else if (code === 'KeyF') this.turn();
