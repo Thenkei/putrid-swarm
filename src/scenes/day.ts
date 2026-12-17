@@ -1,5 +1,5 @@
 import { smoothstep } from '../render/noise';
-import { nearLeaves, yardFringe } from '../render/yard-depth';
+import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { weekPlan } from '../core/week';
 import { watchButton } from './watch';
@@ -233,8 +233,7 @@ export interface DayOptions {
 
 export class DayScene implements Scene {
   private rot: Rot = 0;
-  private zoom = 0.69;
-  private fringe = 1;
+  private zoom = YARD_OVERVIEW;
   private cx = GRID_W / 2;
   private cy = GRID_H / 2;
   private mode: Mode = { kind: 'idle' };
@@ -2026,9 +2025,6 @@ export class DayScene implements Scene {
   update(dt: number): void {
     if (this.closeGuide || this.cancelNight) return;
     if (this.whistle) { this.whistle.update(dt); return; }
-    // The painting stays registered to the build grid, including at the edges.
-    const free = this.mode.kind === 'idle' && !this.drag && !this.buildWheel;
-    this.fringe = free ? this.fringe + (1 - this.fringe) * (calmMotion() ? 1 : 1 - Math.exp(-5 * dt)) : 0;
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
     this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
     const previousTime = this.time;
@@ -2153,13 +2149,7 @@ export class DayScene implements Scene {
     this.layThings();
     // The hour it is: the light warms as the daylight runs out, and the lamps come on before dark.
     applyDaylight(ctx, this.view, this.daylightProgress, houseLights(this.rot, frame.barricades, frame.houseHpRatio), this.time);
-    if (!calmMotion() && this.fringe > .01) {
-      ctx.save();
-      ctx.globalAlpha = this.fringe;
-      nearLeaves(ctx, this.view, this.time);
-      ctx.restore();
-    }
-    yardFringe(ctx, this.view, calmMotion() ? 0 : this.time, this.daylightProgress, this.fringe);
+    yardFringe(ctx, this.view, calmMotion() ? 0 : this.time);
     if (this.showRoutes && this.mode.kind === 'idle' && this.sirenPreview) {
       drawSirenApproach(ctx, this.view, this.sirenPreview, this.time - this.sirenPreviewAt);
     }

@@ -24,7 +24,45 @@ try {
   await day('parcel');
   await page.mouse.move(350,550);
   await page.waitForTimeout(500);
+  // Observe the actual draw call, not a flag. A press used to drop all the
+  // foliage and the light immediately, even when the pointer never moved.
+  await page.evaluate(async () => {
+    const {sprite} = await import('/src/engine/assets.ts');
+    const apple = sprite('orchard_fg_branch').img;
+    const ctx = document.querySelector('#game').getContext('2d');
+    const draw = ctx.drawImage;
+    window.apple = [];
+    ctx.drawImage = function (img,...args) {
+      if (img === apple) window.apple.push([this.globalAlpha,this.getTransform().e]);
+      return draw.call(this,img,...args);
+    };
+  });
+  const sample = async () => {
+    await page.evaluate(() => {window.apple = []});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    return page.evaluate(() => window.apple.at(-1));
+  };
+  const still = await sample();
+  assert.equal(still[0],1);
   await shot('yard');
+  await page.mouse.down();
+  await page.waitForTimeout(250);
+  assert.deepEqual(await sample(),still);
+  await shot('yard-held');
+  await page.mouse.move(368,550,{steps:4});
+  const moved = await sample();
+  assert.ok(moved[1]>still[1] && moved[0]>0 && moved[0]<1);
+  await page.mouse.up();
+  assert.deepEqual(await sample(),moved);
+  await page.mouse.wheel(0,-100);
+  await page.waitForFunction(()=>window.__app.scene.view.zoom>=.75);
+  assert.equal(await sample(),undefined);
+  await shot('yard-zoom');
+  await page.mouse.wheel(0,-450);
+  await page.waitForFunction(()=>window.__app.scene.view.zoom>=1.2);
+  assert.equal(await sample(),undefined);
+  await shot('yard-close');
+  await day('parcel');
   await page.mouse.move(974,230);
   await page.waitForTimeout(550);
   await shot('yard-right');

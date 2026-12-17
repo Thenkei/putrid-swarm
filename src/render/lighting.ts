@@ -244,28 +244,28 @@ export function applyDaylight(ctx: CanvasRenderingContext2D, view: View, dusk: n
   const light = ctx.createLinearGradient(west.x, west.y, east.x, east.y);
   const color = (r: number, g: number, b: number) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
   // Cool shadows at dawn, neutral midday, amber dusk and the first blue hour.
-  light.addColorStop(0, color(255 - 95*dawn - 116*twilight, 253 - 78*dawn - 36*evening - 112*twilight, 247 - 28*dawn - 85*evening - 50*twilight));
-  light.addColorStop(1, color(255 - 67*evening - 151*twilight, 255 - 24*dawn - 91*evening - 130*twilight, 252 - 50*dawn - 69*evening - 71*twilight));
+  light.addColorStop(0, color(255 - 54*dawn - 116*twilight, 253 - 42*dawn - 24*evening - 112*twilight, 247 - 16*dawn - 59*evening - 50*twilight));
+  light.addColorStop(1, color(255 - 45*evening - 151*twilight, 255 - 15*dawn - 63*evening - 130*twilight, 252 - 34*dawn - 50*evening - 71*twilight));
   ctx.globalCompositeOperation = 'multiply';
   ctx.fillStyle = light;
   ctx.fillRect(view.x, view.y, view.w, view.h);
   if (dawn > 0 || evening > 0) {
     ctx.globalCompositeOperation = 'screen';
     const rake = ctx.createLinearGradient(west.x, west.y, east.x, east.y);
-    rake.addColorStop(0, `rgba(255,131,43,${.54 * evening})`);
-    rake.addColorStop(.47, `rgba(255,166,90,${.1 * (evening + dawn)})`);
-    rake.addColorStop(1, `rgba(255,196,121,${.58 * dawn})`);
+    rake.addColorStop(0, `rgba(255,131,43,${.19 * evening})`);
+    rake.addColorStop(.47, `rgba(255,166,90,${.035 * (evening + dawn)})`);
+    rake.addColorStop(1, `rgba(255,196,121,${.18 * dawn})`);
     ctx.fillStyle = rake;
     ctx.fillRect(view.x, view.y, view.w, view.h);
     if (dawn > 0) {
       ctx.save();
-      ctx.globalAlpha = .68 * dawn;
+      ctx.globalAlpha = .27 * dawn;
       drawMist(ctx, view, time);
       ctx.restore();
     }
   }
   ctx.globalCompositeOperation = 'source-over';
-  drawGlows(ctx, view, lamps, time, Math.max(dusk, .84 * dawn));
+  drawGlows(ctx, view, lamps, time, Math.max(dusk, .72 * dawn));
 
   // The corners fall off a little, as they do through any lens.
   ctx.globalCompositeOperation = 'source-over';

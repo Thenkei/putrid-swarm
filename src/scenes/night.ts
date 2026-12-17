@@ -1,5 +1,4 @@
 import { HOUSE_CENTER } from '../core/map';
-import { yardFringe, nearLeaves } from '../render/yard-depth';
 import { moonPhase, paintMoon } from '../render/sky';
 import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
@@ -170,8 +169,6 @@ export class NightfallScene implements Scene {
       const time = yard.time + this.time;
       drawWorld(ctx, view, { ...yard, time, daylightProgress });
       applyDaylight(ctx, view, daylightProgress, houseLights(view.rot, yard.barricades, yard.houseHpRatio), time);
-      nearLeaves(ctx, view, time);
-      yardFringe(ctx, view, time, daylightProgress, 1);
     } else {
       drawControlRoom(ctx, state, calmMotion() ? 1.02 : Math.min(1.09, 1.02 + this.time * .004), this.time);
     }
