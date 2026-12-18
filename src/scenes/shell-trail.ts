@@ -1,9 +1,8 @@
 // The shells' trail, in the scenes (core/shell-trail.ts): the hulls in the corridor, read at dawn or from the yard;
-// the sales book on the hardware shop's counter, written over the blank register page; and the two boxes the till's
-// drawer shows before its lot is taken. Nothing here is painted: every word is laid by the code.
+// the sales book on the hardware shop's counter, also readable from the drawer (till-drawer.ts).
 
 import registerArt from '../assets/police-register.webp';
-import { bookRead, bookReadable, bookShowsHugoLine, canStrayGauge, hullCount, hullPocketed, hullsWaiting, pocketHull, readBook } from '../core/shell-trail';
+import { bookRead, bookReadable, bookShowsHugoLine, hullCount, hullPocketed, hullsWaiting, pocketHull, readBook } from '../core/shell-trail';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
@@ -11,7 +10,6 @@ import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { say } from '../engine/voice';
 import { platePoint } from './common';
-import type { Reveal } from './scavenge';
 import { paperDialog } from './seal-rack';
 import './seal-rack.css';
 
@@ -46,7 +44,7 @@ export function hullSheet(app: App, cls: string): HTMLDetailsElement | null {
     pocketed.focus({ preventScroll: true });
     say('vo_shells_hull', { interrupt: true });
   } });
-  return el('details', { class: cls, data: { hull: 'waiting' } }, [el('summary', { text: s.title }), el('p', { text: hullWords(state) }), pocket]);
+  return el('details', { class: cls, data: { hull: 'waiting' } }, [el('summary', { text: s.title }), el('p', { class: 'hull-words', text: hullWords(state) }), pocket]);
 }
 
 /**
@@ -106,24 +104,4 @@ export function openCashBook(app: App, closed: () => void): void {
   if (first) void audio.prepareSample('vo_shells_credit').then(() => {
     if (dialog.isConnected && dialog.open) say('vo_shells_credit', { interrupt: true, subtitle: false });
   });
-}
-
-/**
- * The till's drawer, open for the second time: two boxes, and it will not stay open for both. The red ones are
- * offered once (`stray` performs it and answers with the minutes it took); the green ones lead to what the search
- * found, counted by `found` at that moment, then to the lot.
- */
-export function gaugeReveal(state: Pick<GameState, 'flags'>, stray: () => void, found: () => number): Reveal {
-  const s = S().shellTrail.gauge;
-  const right = (): Reveal => ({ lines: [fmt(s.right, { n: found() })], take: s.take });
-  return {
-    title: s.title,
-    lines: [s.text, ...(hullPocketed(state) ? [s.pocket] : [])],
-    take: s.green,
-    then: right,
-    ...(canStrayGauge(state) && { stray: { label: s.red, pick: () => {
-      stray();
-      return { lines: [s.wrong], take: s.green, sound: 'deny' as const, then: right };
-    } } }),
-  };
 }

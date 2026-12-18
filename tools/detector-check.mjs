@@ -188,7 +188,7 @@ try {
         const page = await open(start, phone);
         await pressThing(page.locator(`[data-spot="${CASE}"]`));
         const sheet = page.locator('.salvage-sheet');
-        assert.match(await sheet.innerText(), /Une mallette en fer sur le comptoir, à côté du pot à crayons\..*“Poste de police\. Détecteur de mouvement\. Motif : s’éteint au bout de dix secondes\. Prêt jeudi\.”.*Deux contacts sont repérés au crayon\./s);
+        assert.match(await sheet.innerText(), /“Poste de police\. Détecteur de mouvement\. Motif : s’éteint au bout de dix secondes\. Prêt jeudi\.” Dans la mallette, un circuit fendu\. Deux contacts entourés au crayon\./s);
         assert.doesNotMatch(await sheet.innerText(), /Le chef a déposé/);
         if (n === 2) await shot(page, 'quincaillerie-fiche-' + side(phone));
         const board = circuitTiles(spotRng(start.seed, 'hardware', 'detector', searchAttemptKey(start)), PUZZLE_CURVE[puzzleLevel(start)].circuit);

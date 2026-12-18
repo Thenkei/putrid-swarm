@@ -9,6 +9,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { launch, pressThing } from './browser.mjs';
+import { catchTwice } from './catch-drawer.mjs';
 import { marksClear, pickUp, putBack } from './dawn-things.mjs';
 import { breakSeal, rackParcels } from '../src/core/crossbow-search.ts';
 import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations.ts';
@@ -77,23 +78,6 @@ async function onScreen(page, selector) {
 }
 /** The last line of a written paper ends on the paper. */
 const holdsItsLines = paper => paper.evaluate(n => { const last = n.querySelector('li:last-child').getBoundingClientRect(), box = n.getBoundingClientRect(); return last.bottom <= box.bottom + 1 && last.right <= box.right + 1; });
-/** Catches the till's drawer on both of its good jumps, as a steady hand would. */
-async function catchTwice(page) {
-  for (let i = 0; i < 2; i++) await page.evaluate(() => new Promise((resolve, reject) => {
-    const started = performance.now();
-    const tick = () => {
-      const needle = document.querySelector('.catch-needle'), band = document.querySelector('.catch-band'), grab = document.querySelector('.catch-action');
-      if (!needle || !band || !grab) return reject(new Error('no catch track'));
-      const at = parseFloat(needle.style.getPropertyValue('--needle')) / 100;
-      const start = parseFloat(band.style.getPropertyValue('--band-start')) / 100, size = parseFloat(band.style.getPropertyValue('--band-size')) / 100;
-      if (at > start + size * .3 && at < start + size * .7) { grab.click(); return resolve(); }
-      if (performance.now() - started > 20000) return reject(new Error('the drawer never came by'));
-      requestAnimationFrame(tick);
-    };
-    tick();
-  }));
-}
-
 const HULLS = 'Douilles dans le couloir';
 const THREE = '3 douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main : “Quinc.”, et un prix.';
 const SOME = 'Des douilles rouges par terre, jusqu’au pied de l’escalier. Sur chaque culot de laiton, un chiffre frappé : 12. Sur le bureau, la boîte bâille, le rabat arraché. Il y reste un coin d’étiquette, à la main : “Quinc.”, et un prix.';
@@ -104,8 +88,8 @@ const BOOK = ['Le Chef. Détecteur de mouvement, à réparer. Acompte : néant.'
 const HUGO_LINE = 'Hugo. 1 boîte cal. 12, celle de sous la caisse. Entamée. À voir.';
 const GAUGE = 'Le tiroir ne restera pas ouvert pour les deux. À gauche, des rouges, comme les tiennes : sur le carton, “Calibre 16”. À droite, des vertes : “Calibre 12”.';
 const IN_POCKET = 'Dans ta poche, la douille du couloir : 12.';
-const WRONG = 'Du 16. Tu en sors une : plus fine d’un rien. La couleur, c’est le fabricant ; le chiffre, c’est le fusil. Dans ton canon, elle glisserait sans s’arrêter. Un quart d’heure à recogner sur le comptoir pour ravoir le tiroir.';
-const RIGHT = 'Du 12. Vertes, mais du 12. Il en reste 3 dans la boîte. Les rouges restent au fond du tiroir. Avant de partir, tu inscris la boîte sur le cahier de caisse, sous la ligne de Gérard.';
+const WRONG = 'Du 16. Même couleur, mauvais calibre. Tu tapes à nouveau sur le comptoir. Le tiroir se rouvre.';
+const RIGHT = 'Il reste 3 cartouches de 12 dans la boîte verte. Si tu la prends, tu l’inscriras sous la ligne de Gérard.';
 const SEIZED = 'Ouverture de la chasse. Dépanneuse, place de l’église, portière ouverte. Une demi-boîte de cartouches cal. 12 sur le siège. Saisie. Au casier.';
 
 try {
@@ -213,6 +197,9 @@ try {
       await pin.click();
       await page.locator('.map-card .res.shells').waitFor();
       await page.waitForTimeout(700);
+      const slip = page.locator('.map-shell-lead');
+      await onScreen(page, '.map-shell-lead .stash-time');
+      assert.ok(await slip.evaluate(n => n.getBoundingClientRect().bottom <= n.closest('.map-details').getBoundingClientRect().bottom + 1));
       await shot(page, 'carte-du-12-' + side(phone));
       await page.close();
 
@@ -265,22 +252,30 @@ try {
       await page.waitForTimeout(500);
       await shot(page, 'quincaillerie-cahier-' + side(phone));
       await button(page, 'Reprendre la fouille').click();
+      await paper.waitFor({ state: 'detached' });
       // Read again: the page, without his remark.
       await pressThing(spot);
       await paper.waitFor();
       assert.equal(await page.locator('.cash-book-said').count(), 0);
       await button(page, 'Reprendre la fouille').click();
+      await paper.waitFor({ state: 'detached' });
 
-      // The till: its clue is an instruction of the interface and says « vous », like the prompt under it; the card it opens on says « tu ».
+      // The till describes the two catches. The instruction is an optional hint.
       await pressThing(page.locator(`[data-spot="${COUNTER}"]`));
       const sheet = page.locator('.salvage-sheet');
-      assert.match(await sheet.innerText(), /Prenez la pile de secours au premier bon saut, la boîte de cartouches au second\.\s+Attrapez deux fois l’aiguille dans la bande hachurée\./);
+      assert.match(await sheet.innerText(), /Une pile de secours et une boîte de cartouches/);
+      assert.doesNotMatch(await sheet.innerText(), /Attrapez deux fois/);
+      await sheet.locator('.salvage-hint').click();
+      assert.match(await sheet.innerText(), /Attrapez deux fois l’aiguille dans la bande hachurée\./);
+      await sheet.locator('.salvage-hint').click();
       await catchTwice(page);
       const reveal = page.locator('.salvage-reveal');
       await reveal.waitFor();
-      assert.equal(await reveal.locator('h3').innerText(), 'Deux boîtes au fond du tiroir');
-      assert.deepEqual(await reveal.locator('p').allInnerTexts(), [GAUGE]);
-      assert.deepEqual(await reveal.locator('button').allInnerTexts(), ['Prendre les rouges', 'Prendre les vertes']);
+      assert.equal(await sheet.locator('h3').innerText(), 'Deux boîtes au fond du tiroir');
+      assert.equal(await reveal.locator('.salvage-choice').getAttribute('aria-label'), GAUGE);
+      assert.equal(await sheet.locator('.till-entry').innerText(), BOOK[2]);
+      assert.deepEqual(await reveal.locator('.carton-number').allTextContents(), ['16','12']);
+      assert.deepEqual(await reveal.locator('button').allInnerTexts(), ['CAL.\n16\nPrendre les rouges', 'CAL.\n12\nPrendre les vertes']);
       // Neither answer is under the key that was catching the drawer.
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H3');
       assert.deepEqual((await saved(page)).locations.hardware.searched, []);
@@ -289,15 +284,17 @@ try {
       await shot(page, 'quincaillerie-deux-boites-' + side(phone));
       // The red ones: a quarter of an hour, the reason why, and the green ones still to take.
       await button(page, 'Prendre les rouges').click();
-      assert.deepEqual(await reveal.locator('p').allInnerTexts(), [WRONG]);
-      assert.deepEqual(await reveal.locator('button').allInnerTexts(), ['Prendre les vertes']);
+      assert.equal(await sheet.locator('.salvage-clue').innerText(), WRONG);
+      assert.match(await sheet.locator('.salvage-status').innerText(), /−15 min/);
+      assert.deepEqual(await reveal.locator('button').allInnerTexts(), ['CAL.\n12\nPrendre les vertes']);
       const strayed = await saved(page);
       assert.equal(strayed.flags['shells:strayed'], 1);
       assert.equal(strayed.hoursLeft, start.hoursLeft - 0.5 - 0.25);
       assert.deepEqual(strayed.locations.hardware.searched, []);
       await shot(page, 'quincaillerie-rouges-' + side(phone));
       await button(page, 'Prendre les vertes').click();
-      assert.deepEqual(await reveal.locator('p').allInnerTexts(), [RIGHT]);
+      assert.equal(await sheet.locator('.salvage-clue').innerText(), RIGHT);
+      assert.equal(await reveal.locator('.till-rounds i').count(), 3);
       await onScreen(page, '.salvage-reveal button');
       await shot(page, 'quincaillerie-vertes-' + side(phone));
       await button(page, 'Emporter la boîte').click();
@@ -313,6 +310,7 @@ try {
       await paper.waitFor();
       assert.deepEqual(await paper.locator('li').allInnerTexts(), BOOK);
       await button(page, 'Reprendre la fouille').click();
+      await paper.waitFor({ state: 'detached' });
       const notes = await shellNotes(page);
       for (const words of ['La caisse du quincaillier est bloquée, il notait tout à la main. Gérard lui doit une boîte de 12. Moi, j’avais payé : une boîte, et trois à l’unité.',
         'Du 16 dans le tiroir du quincaillier, rouges comme les miennes. J’ai failli.', 'J’ai marqué la boîte sur son cahier. Si jamais il rouvre.']) assert.ok(notes.includes(words), notes);
@@ -339,10 +337,11 @@ try {
       await catchTwice(straight);
       const card = straight.locator('.salvage-reveal');
       await card.waitFor();
-      assert.deepEqual(await card.locator('p').allInnerTexts(), [GAUGE, IN_POCKET]);
+      assert.equal(await card.locator('.salvage-choice').getAttribute('aria-label'), GAUGE);
+      assert.equal(await straight.locator('.till-hull').innerText(), IN_POCKET);
       await shot(straight, 'quincaillerie-deux-boites-douille-' + side(phone));
       await button(straight, 'Prendre les vertes').click();
-      assert.deepEqual(await card.locator('p').allInnerTexts(), [RIGHT]);
+      assert.equal(await straight.locator('.salvage-clue').innerText(), RIGHT);
       await button(straight, 'Emporter la boîte').click();
       await straight.locator('.salvage-case').waitFor({ state: 'detached' });
       const taken = await saved(straight);

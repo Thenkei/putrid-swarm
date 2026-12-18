@@ -9,7 +9,7 @@
 
 import { LOCATIONS } from './data/locations';
 import { registerReadable } from './crossbow-search';
-import { loseDaylight } from './game';
+import { daylightMinutes, loseDaylight } from './game';
 import { pinnedInvoice } from './mechanic-invoice';
 import { boxTakenVisit, gunFirstFired, lockerShellsTaken } from './shells';
 import type { GameState, LocationId } from './types';
@@ -140,6 +140,12 @@ export const canStrayGauge = (state: Pick<GameState, 'flags'>): boolean => !gaug
  */
 export function strayGauge(state: GameState): GameState {
   return canStrayGauge(state) ? markGaugeStrayed(loseDaylight(state, GAUGE_STRAY_HOURS * 60)) : state;
+}
+
+/** The wrong box can cost only the minutes still available beyond the drive back.
+ * Use the same minute rounding as the journey planner, even at the edge of dusk. */
+export function gaugeMinutes(state: GameState): number {
+  return daylightMinutes(state.hoursLeft) - daylightMinutes(strayGauge(state).hoursLeft);
 }
 
 /** The mark alone, for a state whose clock already carries the quarter of an hour. */

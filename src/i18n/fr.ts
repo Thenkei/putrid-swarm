@@ -99,11 +99,15 @@ export const fr = {
       text: 'Le tiroir ne restera pas ouvert pour les deux. À gauche, des rouges, comme les tiennes : sur le carton, “Calibre 16”. À droite, des vertes : “Calibre 12”.',
       /** One more sentence with a hull from the corridor in his pocket. */
       pocket: 'Dans ta poche, la douille du couloir : 12.',
+      choose: 'Les rouges ressemblent aux tiennes. Tu n’as le temps de prendre qu’une boîte.',
+      check: 'Consulter le cahier', read: 'Relire le cahier',
+      risk: 'Mauvaise boîte · −{n} min', lost: 'Tiroir coincé · −{n} min', spare: 'Temps du retour préservé',
+      left: 'Il reste la boîte verte.', found: 'La boîte de 12', returned: 'Au retour · {n} cartouches',
       red: 'Prendre les rouges',
       green: 'Prendre les vertes',
-      wrong: 'Du 16. Tu en sors une : plus fine d’un rien. La couleur, c’est le fabricant ; le chiffre, c’est le fusil. Dans ton canon, elle glisserait sans s’arrêter. Un quart d’heure à recogner sur le comptoir pour ravoir le tiroir.',
+      wrong: 'Du 16. Même couleur, mauvais calibre. Tu tapes à nouveau sur le comptoir. Le tiroir se rouvre.',
       wrongNote: 'Du 16 dans le tiroir du quincaillier, rouges comme les miennes. J’ai failli.',
-      right: 'Du 12. Vertes, mais du 12. Il en reste {n} dans la boîte. Les rouges restent au fond du tiroir. Avant de partir, tu inscris la boîte sur le cahier de caisse, sous la ligne de Gérard.',
+      right: 'Il reste {n} cartouches de 12 dans la boîte verte. Si tu la prends, tu l’inscriras sous la ligne de Gérard.',
       take: 'Emporter la boîte',
     },
     garage: {

@@ -22,7 +22,7 @@ import { outingNotes, reachableNotes, villageLine } from './outing-notes';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
-import { stashPlan } from './stash';
+import { singleSearchPlan } from './stash';
 import { visitPlanner } from './visit-planner';
 import { daylightMeter, inventoryBar } from './common';
 import { shellsOf } from '../core/shells';
@@ -211,7 +211,7 @@ export class MapScene implements Scene {
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
-      ...notes.filter(n => n.place === id && n.tag !== 'stash').map(n => el('p', { class: 'village-line', text: n.words })),
+      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells').map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
@@ -219,8 +219,8 @@ export class MapScene implements Scene {
     const reason = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : !enough ? s.map.noTime : '';
     if (reason) {
       lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
-      const stash = unlocked && stashPlan(state, id);
-      if (stash) lines.push(stash);
+      const single = unlocked && singleSearchPlan(state, id);
+      if (single) lines.push(single);
       if (unlocked) lines.push(el('p', {
         text: L('Retour au plus tôt à ', 'Earliest return at ') + clockLabel(state.hoursLeft - roundTripHours(location))
           + L(' · nuit à ', ' · nightfall at ') + clockLabel(0),
@@ -231,7 +231,7 @@ export class MapScene implements Scene {
         else this.searches.set(id, paid);
       });
       lines.push(planner.plan);
-      if (planner.stash) lines.push(planner.stash);
+      if (planner.single) lines.push(planner.single);
       lines.push(planner.loot);
     }
     return el('div', { class: 'panel map-card' }, [

@@ -62,8 +62,9 @@ import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel'
 import { hasSiren, mayorHeardCall, recordMayorHeard } from '../core/siren';
 import { openSirenFind, soundNoonTest } from './siren-box';
 import { openRack, openRegister, policeProps, revealCase } from './seal-rack';
-import { markGaugeStrayed, strayGauge } from '../core/shell-trail';
-import { cashBookLying, cashBookSpot, gaugeReveal, openCashBook } from './shell-trail';
+import { bookRead, markGaugeStrayed, readBook, strayGauge } from '../core/shell-trail';
+import { cashBookLying, cashBookSpot, openCashBook } from './shell-trail';
+import { gaugeReveal } from './till-drawer';
 import './met.css';
 
 const SEARCH_DUST_SECONDS = 0.78;
@@ -802,7 +803,9 @@ export class LocationScene implements Scene {
     let heard = 0;
     let strayed = false;
     const withCosts = (state: GameState): GameState => {
-      const next = { ...makeNoise(state, heard), hoursLeft: this.state.hoursLeft };
+      // The book can be read with the drawer open, after this outcome was prepared.
+      const current = bookRead(this.state) ? readBook(state) : state;
+      const next = { ...makeNoise(current, heard), hoursLeft: this.state.hoursLeft };
       heard = 0;
       return strayed ? markGaugeStrayed(next) : next;
     };
@@ -818,7 +821,7 @@ export class LocationScene implements Scene {
       puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => collect(),
       () => {
-        if (heard > 0 || strayed || (handled && this.state.hoursLeft !== attempt.paid.hoursLeft)) this.refresh();
+        if (heard > 0 || strayed || bookRead(this.state) !== bookRead(beforeSearch) || (handled && this.state.hoursLeft !== attempt.paid.hoursLeft)) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) {
           this.roomLife.disturbed(at);
@@ -881,7 +884,7 @@ export class LocationScene implements Scene {
           take: s.scavenge.detector.take, sound: 'tracker_ping' as const,
         } }),
         // The till's drawer open for the second time: two boxes, and the number is what counts (core/shell-trail.ts).
-        ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.state, () => {
+        ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.app, () => {
           // Saved as it is lost, like a fumble: it stands however the attempt ends.
           this.app.state = strayGauge(this.state);
           this.app.save();

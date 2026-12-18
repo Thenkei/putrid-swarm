@@ -2093,6 +2093,7 @@ button:disabled {
 .check-driveway small { font-size: .85em; line-height: 1.1; color: #ffca75; }
 .map-actions .btn {
   flex: 1 1 100%;
+  min-height: 44px;
   padding-inline: 10px;
   font-size: 18px;
 }
@@ -6803,11 +6804,6 @@ button:disabled {
 .salvage-reveal { display: grid; gap: 12px; }
 .salvage-reveal p { margin: 0; font: 20px/1.34 var(--slab-font); }
 .salvage-reveal p + p { color: #ffd58c; }
-/* A reveal that asks: its title, then two answers side by side. */
-.salvage-reveal h3 { margin: 0; font: 600 23px/1.2 var(--slab-font); }
-.salvage-reveal h3:focus { outline: none; }
-.salvage-choice { display: flex; flex-wrap: wrap; gap: 10px; }
-.salvage-choice .salvage-piece { flex: 1 1 180px; }
 .salvage-instruction[hidden] { display: none; }
 /* The overwrite tab is still in this Sunday tape. */
 .tape-launch, .vcr-key {

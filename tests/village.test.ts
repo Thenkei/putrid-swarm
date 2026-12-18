@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { beatSteps, withBeatSeen } from '../src/core/beats';
 import { FLOWERS, FLOWER_HOURS, flowerAction, tendFlowers } from '../src/core/flowers';
-import { arriveHome, leaveLocation, newGame, travelTo } from '../src/core/game';
+import { LOCATIONS } from '../src/core/data/locations';
+import { VICE_ATTEMPT_DAY } from '../src/core/garage-vice';
+import { shellBoxIndex } from '../src/core/shell-trail';
+import { arriveHome, leaveLocation, newGame, travelTo, visitBudget } from '../src/core/game';
 import { noteFailingCamera } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, LocationId, Result } from '../src/core/types';
@@ -65,6 +68,19 @@ describe('before dark', () => {
     expect(has(seen, 'hardware')).toBe(true);
     expect(has({ ...seen, day: 3 }, 'hardware')).toBe(false);
     expect(has({ ...seen, hoursLeft: 1.5 }, 'hardware')).toBe(false);
+  });
+
+  it('does not send Hugo to the locker when only the free vice pickup still fits', () => {
+    const lead = (s: GameState) => reachableNotes(s).some(n => n.place === 'garage' && n.tag === 'shells');
+    const base = day(5);
+    const late = { ...base, hoursLeft: 1, flags: { [VICE_ATTEMPT_DAY]: 3, 'shells:bookRead': 2 } };
+    expect(visitBudget(late, LOCATIONS.garage, 1)).toMatchObject({ paid: 0, pickup: 'springs' });
+    expect(lead(late)).toBe(false);
+    const exact = { ...late, hoursLeft: 1.5 };
+    expect(lead(exact)).toBe(true);
+    expect(lead({ ...exact, flags: {} })).toBe(false);
+    const empty = { ...base.locations.garage, searched: [shellBoxIndex('garage')] };
+    expect(lead({ ...exact, locations: { ...base.locations, garage: empty } })).toBe(false);
   });
 
   it('updates the repair errand as supplies run out, lots are emptied and the stock is replenished', () => {

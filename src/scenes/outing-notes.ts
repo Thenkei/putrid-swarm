@@ -4,7 +4,7 @@ import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
-import { isUnlocked, knownStash, planVisit, roundTripHours, visitBudget } from '../core/game';
+import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { ashtrayLead } from '../core/lamp';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { hasUnclaimedPlanque } from '../core/planque';
@@ -93,9 +93,8 @@ export function outingNotes(state: GameState): OutingNote[] {
 export function reachableNotes(state: GameState): OutingNote[] {
   return outingNotes(state).filter(note => {
     const place = LOCATIONS[note.place];
-    // An opened vice can be emptied for free. A hidden lot still needs its own paid search.
-    if (note.tag === 'stash') return visitBudget(state, place, 1).paid === 1;
-    return note.search ? planVisit(state, place).searches > 0 : state.hoursLeft + 1e-9 >= roundTripHours(place);
+    // An opened vice can be emptied for free. It buys no time for the locker or another paid search.
+    return note.search ? visitBudget(state, place, 1).paid === 1 : state.hoursLeft + 1e-9 >= roundTripHours(place);
   });
 }
 

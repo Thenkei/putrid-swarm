@@ -15,17 +15,18 @@ import { fmt, S, line, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
 import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
 
-/** What a solved puzzle shows before its lot is taken: a few lines on the board, then the button that takes it. */
-export interface Reveal {
-  readonly title?: string;
+/** Solving can reveal a written find, or an object to inspect before taking the lot.
+ * Only the final take commits the haul. Both use the same search and cancel controls. */
+export type Reveal = {
   readonly lines: readonly string[];
   readonly take: string;
   readonly sound?: Sfx;
-  /** One more page behind the take, with its own button. Absent, taking it collects the lot. */
-  readonly then?: () => Reveal;
-  /** Something that only looks right, offered before the take: picking it answers with the page that says why not. */
-  readonly stray?: { readonly label: string; readonly pick: () => Reveal };
-}
+} | ((view: {
+  board: HTMLElement;
+  brief: HTMLElement;
+  status: HTMLElement;
+  button: (label: string, action?: () => void) => HTMLButtonElement;
+}) => void);
 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
@@ -555,23 +556,23 @@ export class ScavengePanel {
 
   /** The work is done and the thing has something to show: read first, taken by its own button. */
   private unveil(reveal: Reveal): void {
-    audio.play(reveal.sound ?? 'ready');
+    audio.play(typeof reveal === 'function' ? 'ready' : reveal.sound ?? 'ready');
     this.advance = null;
     this.instruction.hidden = true;
     this.status.textContent = '';
     this.status.classList.remove('fumbling');
-    const take = this.button(reveal.take, () => (reveal.then ? this.unveil(reveal.then()) : this.solved()));
-    const stray = reveal.stray;
-    const other = stray ? this.button(stray.label, () => this.unveil(stray.pick())) : null;
-    const title = reveal.title ? el('h3', { text: reveal.title }) : null;
     this.board.className = 'salvage-board salvage-reveal';
-    this.board.replaceChildren(...[title, ...reveal.lines.map(words => el('p', { text: words })),
-      other ? el('div', { class: 'salvage-choice' }, [other, take]) : take].filter(node => node !== null));
-    // A choice is never under the key that was just hammering at the puzzle: the title takes the focus, the buttons are a Tab away.
-    if (other && title) {
-      title.tabIndex = -1;
-      title.focus();
-    } else take.focus();
+    if (typeof reveal === 'function') {
+      this.board.replaceChildren();
+      reveal({
+        board: this.board, brief: this.root.querySelector<HTMLElement>('.salvage-brief')!, status: this.status,
+        button: (label, action = this.solved) => this.button(label, action),
+      });
+      return;
+    }
+    const take = this.button(reveal.take, this.solved);
+    this.board.replaceChildren(...reveal.lines.map(words => el('p', { text: words })), take);
+    take.focus();
   }
 
   private padlock(pace: number, rng: Rng): void {

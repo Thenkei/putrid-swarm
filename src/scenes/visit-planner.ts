@@ -6,7 +6,7 @@ import { RESOURCE_IDS, type GameState } from '../core/types';
 import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
-import { stashPlan } from './stash';
+import { singleSearchPlan } from './stash';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
@@ -58,7 +58,7 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     el('div', {}, [title, el('small', { text: durationLabel(SEARCH_HOURS) + L(' par fouille', ' per search') })]),
     more,
   ]);
-  const stash = stashPlan(state, place.id, () => {
+  const single = singleSearchPlan(state, place.id, () => {
     count = 1;
     change(count);
     update();
@@ -69,7 +69,7 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
   times.setAttribute('aria-atomic', 'true');
   function update() {
     const { hoursAfterReturn, spots, paid } = visitBudget(state, place, count);
-    if (stash && !stash.disabled) stash.setAttribute('aria-pressed', String(paid === 1));
+    if (single && !single.disabled) single.setAttribute('aria-pressed', String(paid === 1));
     const atDusk = hoursAfterReturn < 1e-9;
     const work = Math.max(0, state.hoursLeft - roundTripHours(place) - hoursAfterReturn);
     const phases = [
@@ -117,5 +117,5 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     ]));
   }
   update();
-  return { plan, stash, loot };
+  return { plan, single, loot };
 }
