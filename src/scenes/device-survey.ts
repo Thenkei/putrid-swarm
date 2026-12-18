@@ -42,7 +42,7 @@ type Change = { state: GameState; work: Work };
 /** No changes leave the workbench until confirmed. The pointer and the arrow
  * keys move a tile cursor, never a live device or the underlying day camera. */
 export function openDeviceSurvey(start: GameState, id: number | undefined, errorText: (error: YardError) => string,
-  leave: (change?: Change) => void) {
+  leave: (change?: Change) => void, remove = false) {
   const s = S();
   const devices = start.yard.devices;
   const before = yardForecast(devices);
@@ -267,7 +267,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   root.addEventListener('cancel', e => { e.preventDefault(); finish(); });
   document.body.append(root);
   root.showModal();
-  refresh();
+  if (remove) choose('dismantle');
+  else refresh();
   observer.observe(canvas);
   return { dispose };
 }

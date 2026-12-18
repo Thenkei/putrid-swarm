@@ -356,11 +356,11 @@ export const en: Strings = {
     guideTitle: 'Yard controls',
     guideResume: 'Return to the yard',
     touch: {
-      selectHint: 'Choose a defense. Zoom with two fingers.',
+      selectHint: 'Hold to aim. Zoom with two fingers.',
       dragHint: 'Drag one finger to draw a line of palisades.',
-      turnHint: 'Tap ↻ to rotate, then tap a tile to build.',
+      turnHint: 'Tap ↻ to rotate. Hold to aim.',
       repairHint: 'Tap to repair.',
-      dismantleHint: 'Tap to dismantle. Drag to move the view.',
+      dismantleHint: 'Tap to dismantle. Hold to review.',
       guideSections: [
         { title: 'Survey the yard', controls: [
           { gesture: 'Two fingers', action: 'Spread to zoom in, pinch to zoom out. Slide both fingers to pan.' },
@@ -371,6 +371,7 @@ export const en: Strings = {
         { title: 'Build and repair', controls: [
           { gesture: 'Build', action: 'Choose a defense. Rotate it with ↻ and tap a free tile.' },
           { gesture: 'Palisade', action: 'Drag one finger to draw a row. Undo takes back the whole row.' },
+          { gesture: 'Magnifier', action: 'Hold in the yard, then slide to aim. Release to inspect or, when building, to place one piece. Slide outside the yard to cancel.' },
           { gesture: 'Inspect', action: 'Tap an intact defense or hold a damaged one. Pick its new spot before confirming.' },
           { gesture: 'Undo', action: 'Take back work before spending time or supplies elsewhere. Redo repeats it at the same price.' },
           { gesture: 'Repair', action: 'Tap the selected defense again to free your hand, then tap the damaged piece.' },

@@ -12,6 +12,8 @@ In the yard, pushing down the mouse leaves the picture intact. The close branche
 
 Open the failing screen on Monday to see the orchard as you built it. The small monitor holds a still image and the larger view shows the signal cutting out. The baker, the radio lookout and the hedge tracks account for the same changes to the approaching waves, including the migration and the siren.
 
+**Inspect** shows what happened at a trap marked “zz”. If a group came within reach, the record includes the number of targets together and why the trap stayed silent. Switch between one member’s white footprints and the predicted routes for the coming night. This record starts with the next night played on an older save.
+
 **Traces de la nuit / Tracks in the yard** opens from the morning report and the recap after the house falls or holds out all seven nights. Pick a hedge, filter by enemy and use the arrows to switch trails. Play follows the cells in order at a steady pace. Drag the slider to stop at a particular step. The count inside includes anyone who crossed the threshold, even if Hugo stopped them with the shotgun.
 
 In the morning, **Inspect spot** brings that step into view. If you go straight to the yard from there, white prints show the route alongside the red forecasts. Press **T** or tap **Tracks ×** to clear the prints. Older saves start recording with the next night you play.
@@ -119,22 +121,25 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Practice | click the trap in the picture, tap its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
 | Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
-| Day | hold and drag with the palisade selected | draw a line of palisades (they turn to follow the stroke, diagonals included) |
+| Day | select the palisade and drag straight away | draw a line of palisades. Each post follows the stroke, including diagonals |
 | Day | `F` | turn the piece in hand, or the placed device under the pointer |
 | Day | `1`–`7` | pick a device |
 | Build wheel | hover or use the arrow keys, then click or press Enter | preview costs and daylight, then select |
 | Day | `R` | look at the lot from the other side |
 | Day | `T` | show or hide the predicted walking routes, and the "zz" over the traps that never went off last night |
-| Day | `Backspace`, or "Annuler la dernière construction" | take back the last piece laid today: materials and daylight come back whole |
+| Day | `Backspace` or `Ctrl+Z` to undo, `Ctrl+Y` to redo | restore time, materials and defenses for the last job. A whole stroke of palisades counts as one job. Spending time or supplies elsewhere ends the undo sequence |
+| Day | click an intact defense, choose **Inspect** or press `I` over any device | check condition and last night’s tally. Compare a move, turn, repair or removal before confirming |
+| Inspect | select **Move**, then tap a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
 | Day | "Tout réparer" | repair every broken device the stock and the daylight allow |
 | Day | point at a trap | what it did last night, and how far it reaches |
 | Day | wheel | rotate the piece in hand, or zoom while panning, drawing a fence, or using an empty hand |
 | Day | right-drag | pan |
 | Day | `+` or `-` | zoom at the cursor, even when holding a defense |
 | Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
+| Day on touchscreens | hold still in the yard until the magnifier appears, then slide | release to inspect a defense, review a removal or build one piece, depending on the selected tool. Slide outside the yard to cancel |
 | Day on touchscreens | pinch or slide with two fingers | zoom and pan without placing, repairing or removing a defense |
 | Day on touchscreens | pick a defense, tap ↻ to turn it, then tap a tile or drag a palisade with one finger | build or draw a row. Tap the selected card again to free your hand |
-| Day | left-click a damaged device or door with an empty hand | repair |
+| Day | click or briefly tap a damaged device or door with an empty hand | repair the target under the initial press |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
 | Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
 | Driveway | tap a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |

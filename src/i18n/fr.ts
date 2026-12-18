@@ -381,11 +381,11 @@ export const fr = {
     guideTitle: 'Les commandes de la cour',
     guideResume: 'Revenir à la cour',
     touch: {
-      selectHint: 'Choisissez une défense. Zoomez avec deux doigts.',
+      selectHint: 'Appui long pour viser. Deux doigts pour zoomer.',
       dragHint: 'Glissez un doigt pour tracer une palissade.',
-      turnHint: 'Touchez ↻ pour tourner, puis une case pour construire.',
+      turnHint: '↻ pour tourner. Appui long pour viser.',
       repairHint: 'Touchez pour réparer.',
-      dismantleHint: 'Touchez pour démonter. Glissez pour déplacer la vue.',
+      dismantleHint: 'Touchez pour démonter. Maintenez pour vérifier.',
       guideSections: [
         { title: 'Observer le terrain', controls: [
           { gesture: 'Deux doigts', action: 'Écartez pour zoomer, pincez pour reculer. Glissez ensemble pour déplacer la vue.' },
@@ -396,7 +396,8 @@ export const fr = {
         { title: 'Construire et réparer', controls: [
           { gesture: 'Poser', action: 'Choisissez une défense. Tournez-la avec ↻ et touchez une case libre.' },
           { gesture: 'Palissade', action: 'Glissez un doigt pour tracer une rangée. Annuler reprend toute la rangée.' },
-          { gesture: 'Examiner', action: 'Touchez une défense intacte ou gardez le doigt sur une pièce abîmée. Choisissez son nouvel emplacement avant de valider.' },
+          { gesture: 'Loupe', action: 'Maintenez le doigt dans la cour, puis glissez pour viser. Relâchez pour examiner ou, en construction, poser une pièce. Sortez de la cour pour annuler.' },
+          { gesture: 'Examiner', action: 'Touchez une défense intacte ou maintenez le doigt sur une pièce abîmée. Vérifiez son nouvel emplacement avant de valider.' },
           { gesture: 'Annuler', action: 'Reprenez vos travaux avant toute autre dépense. Rétablir refait le geste au même prix.' },
           { gesture: 'Réparer', action: 'Touchez à nouveau la défense sélectionnée pour libérer la main, puis touchez la pièce abîmée.' },
           { gesture: 'Feuillage', action: 'Les branches s’éclaircissent là où vous construisez ou réparez.' },
