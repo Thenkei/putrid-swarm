@@ -117,7 +117,9 @@ async function visit(lang,touch) {
     const second=await read();
     await act('.salvage-retry');
     const retry=prepareSearch(second,0).value;
-    assert.deepEqual(await read(),retry.paid);
+    const {paidSearch,...charged}=await read();
+    assert.equal(paidSearch.move.kind,'start');
+    assert.deepEqual(charged,retry.paid);
     await weigh(true);
     await page.locator('.scavenge').waitFor({state:'detached'});
     assert.deepEqual((await read()).outing.trunk,retry.graded('rough').state.outing.trunk);

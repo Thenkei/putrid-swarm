@@ -38,6 +38,7 @@ import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
 import { mechanicInvoice, mechanicShellsBilled, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
 import { chiefGreeting, mailDayNote, mowerGoneNote, mowerReturnLine, neighborDay, type NeighborNote } from '../core/neighbor-day';
 import { spotRng, type Puzzle } from '../core/scavenge';
+import { searchOrigin, type SearchMove } from '../core/search-progress';
 import { puzzleLevel } from '../core/difficulty';
 import { locationPlate } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
@@ -142,9 +143,9 @@ export class LocationScene implements Scene {
   }
 
   /** The last paid search may spend the quarter-hour a damaged door needs. */
-  private repairWarning(afterSearch: number): string {
+  private repairWarning(afterSearch: number, hoursBefore = this.state.hoursLeft): string {
     const travel = LOCATIONS[this.id].travelHours;
-    if (this.state.hoursLeft - travel + 1e-9 < BARRICADE.repairHours ||
+    if (hoursBefore - travel + 1e-9 < BARRICADE.repairHours ||
         afterSearch - travel + 1e-9 >= BARRICADE.repairHours) return '';
     const doors = this.state.yard.barricades;
     const health = (sector: SectorId) => doors[sector].hp / barricadeMaxHp(doors[sector].level);
@@ -152,10 +153,10 @@ export class LocationScene implements Scene {
     return health(weakest) < 1 ? fmt(S().loc.repairWindowLost, { sector: S().sector[weakest] }) : '';
   }
 
-  private searchForecast(hoursLeft: number): string {
+  private searchForecast(hoursLeft: number, hoursBefore = this.state.hoursLeft): string {
     const margin = returnMargin(this.state, hoursLeft);
     const late = margin !== null && margin < 0 ? line('Retard de ', 'Late by ') + durationLabel(-margin / 60) : '';
-    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), late, this.repairWarning(hoursLeft)].filter(Boolean).join(' · ');
+    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), late, this.repairWarning(hoursLeft, hoursBefore)].filter(Boolean).join(' · ');
   }
 
   /** Whoever claims a lot here, while that is not settled. */
@@ -188,6 +189,18 @@ export class LocationScene implements Scene {
     });
     this.mechanicIn = this.id === 'garage' && mechanicAtBench(this.state);
     this.refresh();
+    const saved = this.state.paidSearch;
+    if (saved) {
+      const location = LOCATIONS[this.id];
+      const spot = location.spots[saved.spot];
+      const puzzles: Readonly<Record<string, Puzzle>> = S().scavenge.spots[this.id];
+      const kind = saved.move.kind;
+      if (spot && (kind === 'start' || kind === 'reveal' || kind === puzzles[spot.key]?.kind)) {
+        this.search(saved.spot, platePoint(location.plate, spot.x, spot.y));
+        if (this.puzzle) return;
+      }
+      this.discardSearch();
+    }
     const lootNotice = this.state.outing?.lootNotice;
     if (lootNotice) void this.reactToLooting(lootNotice);
     const settle = (): void => {
@@ -771,10 +784,20 @@ export class LocationScene implements Scene {
     this.showChief(null);
   }
 
+  private discardSearch(): void {
+    if (!this.state.paidSearch) return;
+    const { paidSearch: _, ...rest } = this.state;
+    this.app.state = rest;
+    this.app.save();
+  }
+
   private search(index: number, at: { x: number; y: number }, retry = false): void {
     if (this.puzzle || this.meeting || this.panel.open) return;
     const s = S();
-    const beforeSearch = this.state;
+    const saved = this.state.paidSearch;
+    const start = saved ? searchOrigin(this.state, saved) : { before: this.state, heard: 0 };
+    if (!start) return;
+    const beforeSearch = start.before;
     const result = prepareSearch(beforeSearch, index);
     if (!result.ok) {
       const code = result.error.code;
@@ -803,7 +826,14 @@ export class LocationScene implements Scene {
     const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const names: Readonly<Record<string, string>> = s.spot[this.id];
     this.depth.settle();
-    let handled = false;
+    let handled = !!saved;
+    const deal = searchAttemptKey(beforeSearch);
+    const progress = (move: SearchMove) => {
+      this.app.state = { ...this.state, paidSearch: { spot: index, attempt: deal, hoursBefore: beforeSearch.hoursLeft, move } };
+      this.app.save();
+    };
+    const forecast = (hours: number) => this.searchForecast(hours, beforeSearch.hoursLeft);
+    const updateCost = () => this.puzzle?.setForecast(forecast(this.state.hoursLeft), beforeSearch.hoursLeft - this.state.hoursLeft);
     const close = (): void => {
       this.puzzle?.close();
       this.puzzle = null;
@@ -815,7 +845,7 @@ export class LocationScene implements Scene {
     const puzzle = puzzles[spot.key]!;
     // A prepared outcome predates live noise and extra turns. Keep the saved clock
     // exactly, including a partial last minute when only the return drive is left.
-    let heard = 0;
+    let heard = start.heard;
     let strayed = false;
     const withCosts = (state: GameState): GameState => {
       // The book can be read with the drawer open, after this outcome was prepared.
@@ -833,9 +863,10 @@ export class LocationScene implements Scene {
       this.checkEscort();
     };
     this.puzzle = new ScavengePanel(
-      puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
+      puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, deal), puzzleLevel(this.state),
       () => collect(),
       () => {
+        this.discardSearch();
         if (heard > 0 || strayed || bookRead(this.state) !== bookRead(beforeSearch) || (handled && this.state.hoursLeft !== attempt.paid.hoursLeft)) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) {
@@ -849,7 +880,8 @@ export class LocationScene implements Scene {
       () => {
         handled = true;
         this.app.state = attempt.paid;
-        this.app.save();
+        // A retry is charged immediately. Other starts save with the first move or outcome.
+        if (retry) progress({ kind: 'start' });
         this.refresh();
       },
       (message, present = show => show()) => {
@@ -886,10 +918,10 @@ export class LocationScene implements Scene {
         if (amount <= 0) return;
         heard += amount;
         this.app.state = makeNoise(this.state, amount);
-        this.app.save();
         this.updateNoiseGauge();
       },
-      { forecast: this.searchForecast(attempt.paid.hoursLeft),
+      { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
+        ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
         // The Chief's detector, its board mended: the amber screen counts to ten and goes off, then it is his to take.
@@ -904,15 +936,14 @@ export class LocationScene implements Scene {
           this.app.state = strayGauge(this.state);
           this.app.save();
           strayed = true;
-          this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+          updateCost();
         }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
         onFumble: minutes => {
           // Saved as it is lost, so it stands however the attempt ends, backing out included.
           const before = this.state.hoursLeft;
           this.app.state = loseDaylight(this.state, minutes);
-          this.app.save();
           const lost = (before - this.state.hoursLeft) * 60;
-          if (lost > 0) this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+          if (lost > 0) updateCost();
           return lost;
         } },
     );

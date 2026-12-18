@@ -391,6 +391,8 @@ export interface GameState {
   readonly where: 'home' | LocationId | 'road';
   /** Outbound choices precede a paid visit. 'road' is reserved for the return with cargo. */
   readonly outbound?: import('./outbound').Outbound;
+  /** Committed progress on the active lot, before it is taken or abandoned. */
+  readonly paidSearch?: import('./search-progress').PaidSearch;
   /** The refuge's stock. An outing can add to it on arrival and never takes from it. */
   readonly inventory: Inventory;
   /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the count of a new run. */

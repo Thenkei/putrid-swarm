@@ -19,7 +19,7 @@ function carton(gauge: 12 | 16) {
 /** The till is already caught. The book can still be read without paying for
  * another attempt. The shells stay in the drawer until the player takes them. */
 export function gaugeReveal(app: App, stray: () => void, found: () => number): Reveal {
-  return ({ board, brief, status, button }) => {
+  return ({ board, brief, status, button, restored, markFound, lost }) => {
     const s = S().shellTrail.gauge;
     const title = el('h3', { text: s.title });
     title.tabIndex = -1;
@@ -51,7 +51,7 @@ export function gaugeReveal(app: App, stray: () => void, found: () => number): R
       const shells = found();
       const state = app.state!;
       const stock = shellsOf(state) + (state.outing?.shells ?? 0);
-      audio.play('ready');
+      if (!restored) audio.play('ready');
       board.dataset.stage = 'found';
       title.textContent = s.found;
       words.textContent = fmt(s.right, { n: shells });
@@ -73,7 +73,10 @@ export function gaugeReveal(app: App, stray: () => void, found: () => number): R
       words.textContent = both ? s.choose : lost === undefined ? s.left : s.wrong;
       status.classList.toggle('fumbling', lost !== undefined && lost > 0);
       status.textContent = minutes ? fmt(both ? s.risk : s.lost, { n: minutes }) : s.spare;
-      const green = button(s.green, showFind);
+      const green = button(s.green, () => {
+        markFound();
+        showFind();
+      });
       green.prepend(carton(12));
       green.setAttribute('aria-description', L('Calibre 12', '12 gauge'));
       const red = both ? button(s.red, () => {
@@ -98,6 +101,7 @@ export function gaugeReveal(app: App, stray: () => void, found: () => number): R
       if (both) title.focus();
       else green.focus();
     };
-    showDrawer();
+    if (restored) showFind();
+    else showDrawer(lost);
   };
 }

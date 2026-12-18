@@ -62,7 +62,7 @@ If Hugo goes out early, the Camper drops by the next morning. A second bottle me
 
 On the second and fourth days, someone can flag down the wagon. Keep to the original destination or take a different turn. Listen to the villagers, check the time and look for what has changed. Hugo records what he heard in his notebook. Four new French recordings have English subtitles. Select the endings counter on the title or recap screen to see the collection. Unseen entries hide their title and story.
 
-Searches now open on clues from the scene. The optional hint is free and the cost of a first move stays visible.
+Searches open on clues from the scene. The optional hint is free. Continue restores a paid puzzle, including any turns, noise and extra minutes already spent. Timed fairground runs wait at the next unfinished gate until you click Resume. Escape or Leave it abandons the attempt and keeps its cost.
 
 Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Use the arrow keys, hover or click to check the time, the state of the house, the defenses and your supplies. New departure entries name the destination and take you back to the yard before leaving. The confirmation shows how many newer checkpoints you will lose. Your handwritten notes and discovered endings survive. Canceling returns you to the same screen, including your concert score and photos. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
 
@@ -448,6 +448,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
+
+`node --import tsx tools/search-resume-check.mjs <URL> [screenshots]` reloads the eight search puzzles in French and English on desktop. It checks the last half-hour, retries, noise, extra time, cancellation and taking the find.
 
 `node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 

@@ -6,6 +6,7 @@ import { validCorridor, validPass, validTracks, type NightTrack } from './night-
 import { validWatchReport } from './watch';
 import { isMorningTape } from './cassette';
 import { restoreJournal } from './journal';
+import { restoreSearch } from './search-progress';
 import { restoreOutbound } from './outbound';
 import { chiefFall } from './chief-whistle';
 import { chapterOfFate, chapterWaiting } from './chapters';
@@ -340,7 +341,7 @@ export function deserialize(raw: string): GameState | null {
 
   const receipt = data['springReceipt'];
   const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
-  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, escapeGear: controls, outbound, ...campaign } = data;
+  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, escapeGear: controls, outbound, paidSearch, ...campaign } = data;
   const journal = restoreJournal(savedJournal);
   const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
   const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
@@ -376,6 +377,8 @@ export function deserialize(raw: string): GameState | null {
   // Outside the day nobody is out: the trip, if a save still carries one, is over.
   const trip = reported.fate === 'lift' || reported.fate === 'horn' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
   const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
+  const search = restoreSearch(state, paidSearch);
+  if (search) return { ...state, paidSearch: search };
   if (parsed.where === 'home') {
     const stop = restoreOutbound(state, outbound);
     if (stop) return { ...state, outbound: stop };

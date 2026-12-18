@@ -5,6 +5,7 @@ import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
 import { GATE_HALF_ANGLE, Padlock } from '../core/padlock';
 import { catchBands, catchResult, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
+import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
 import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
@@ -22,6 +23,9 @@ export type Reveal = {
   readonly take: string;
   readonly sound?: Sfx;
 } | ((view: {
+  restored: boolean;
+  markFound: () => void;
+  lost?: number;
   board: HTMLElement;
   brief: HTMLElement;
   status: HTMLElement;
@@ -56,6 +60,9 @@ export class ScavengePanel {
      */
     private readonly onNoise: (amount: number) => void = () => {},
     private readonly options: {
+      resume?: SearchMove;
+      extraMinutes?: number;
+      progress?: (move: SearchMove) => void;
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
       /** Daylight lost feeling one's way round a puzzle; answers with the minutes the day actually had left to lose. */
       onFumble?: (minutes: number) => number;
@@ -112,6 +119,13 @@ export class ScavengePanel {
       el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }),
     ]);
     this.root.append(el('div', { class: fairground ? 'salvage-case vachette-case' : 'salvage-case' }, [fairground ? null : photo, sheet]));
+    if (options.resume) {
+      this.markPaid(SEARCH_HOURS + (options.extraMinutes ?? 0) / 60);
+      if (options.resume.kind === 'reveal' && options.reveal) {
+        this.unveil(options.reveal, true);
+        return;
+      }
+    }
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
       case 'scale': this.scale(puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
@@ -147,16 +161,22 @@ export class ScavengePanel {
     this.root.remove();
   }
 
+  private markPaid(spent: number): void {
+    this.started = true;
+    const prefix = this.options.resume ? line('Reprise · ', 'Resumed · ') : '';
+    this.cost.textContent = prefix + fmt(S().scavenge.paid, { duration: durationLabel(spent) });
+    this.cost.classList.add('paid');
+  }
+
   start(): void {
     if (this.started) return;
-    this.started = true;
-    this.cost.textContent = fmt(S().scavenge.paid, { duration: durationLabel(SEARCH_HOURS) });
-    this.cost.classList.add('paid');
+    this.markPaid(SEARCH_HOURS);
     this.onStart();
   }
 
   /** When the wagon would be home after this attempt: it moves while minutes are being lost. */
-  setForecast(forecast?: string): void {
+  setForecast(forecast?: string, spent?: number): void {
+    if (spent !== undefined) this.markPaid(spent);
     this.returnPreview.textContent = forecast ?? '';
     this.returnPreview.hidden = !forecast;
   }
@@ -187,7 +207,9 @@ export class ScavengePanel {
   }
 
   focus(): void {
-    this.board.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const title = this.board.matches('.till-drawer[data-stage="choose"]') && this.root.querySelector('h3');
+    if (title) title.focus();
+    else this.board.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
   }
 
   cancel(): void {
@@ -271,11 +293,13 @@ export class ScavengePanel {
     arena.setAttribute('aria-hidden', 'true');
     const controls = el('div', { class: 'vachette-controls' });
     const leadIn = 0.55;
-    let index = 0;
+    const saved = this.options.resume?.kind === 'vachette' ? this.options.resume : null;
+    let index = saved?.gates ?? 0;
     let elapsed = -leadIn;
-    let untimed = false;
+    let untimed = saved?.untimed ?? false;
     let running = false;
-    let markerAt: number = COURSE[0]!.from;
+    let markerAt: number = COURSE[index]?.from ?? COURSE.at(-1)!.to;
+    const saveGates = () => this.options.progress?.({ kind: 'vachette', gates: index, untimed });
     // The marker is the game; the heifer follows it on foot, by the ground she covers.
     const walk = new CowWalk(markerAt);
     const markerSpeed = (): number => {
@@ -309,25 +333,29 @@ export class ScavengePanel {
       const result = untimed ? 'caught' : gateResult(elapsed / gate.seconds);
       if (result !== 'caught') return this.miss(s[result]);
       gates[index]!.dataset.state = 'closed';
-      if (++index < COURSE.length) {
-        setGate();
-        return;
-      }
+      index++;
+      saveGates();
+      if (index < COURSE.length) setGate();
+      else complete();
+    });
+    const complete = (): void => {
       // She walks on into the pen and halts there.
       running = false;
-      markerAt = gate.to;
+      markerAt = COURSE.at(-1)!.to;
+      for (const gate of gates) gate.dataset.state = 'closed';
       this.advance = stepCow;
       arena.dataset.inBand = 'false';
-      arena.style.setProperty('--vachette-position', `${gate.to}%`);
+      arena.style.setProperty('--vachette-position', `${markerAt}%`);
       stepCow(0);
       this.status.textContent = s.clear;
       const collect = this.button(take, this.solved);
       controls.replaceChildren(collect);
       collect.focus();
-    });
+    };
     const begin = (withoutTimer: boolean): void => {
       untimed = withoutTimer;
       running = !untimed;
+      saveGates();
       controls.replaceChildren(action);
       action.focus();
       setGate();
@@ -346,18 +374,32 @@ export class ScavengePanel {
         };
       }
     };
-    paint(0);
-    stepCow(0);
-    // Untimed, and before the start, she still walks to where the marker is set.
     this.advance = stepCow;
-    controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
     this.board.append(arena, controls);
+    if (!saved) {
+      paint(0);
+      stepCow(0);
+      controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
+    } else if (index === COURSE.length) complete();
+    else {
+      setGate();
+      // The clock cannot run while the player is still reading the restored scene.
+      controls.append(untimed ? action : this.button(line('Reprendre', 'Resume'), () => begin(false)));
+    }
   }
 
   private records(puzzle: Extract<Puzzle, { kind: 'records' }>, rng: Rng): void {
+    const saved = this.options.resume;
+    if (saved?.kind === 'records') {
+      if (saved.landed) return this.readyRecord();
+      return this.chooseRecordTarget(puzzle, saved.album, rng);
+    }
     const albums = el('div', { class: 'record-albums' });
     for (const [cover, album] of puzzle.albums.entries()) {
-      const button = this.button(album, () => this.chooseRecordTarget(puzzle, album, rng));
+      const button = this.button(album, () => {
+        this.options.progress?.({ kind: 'records', album: cover, landed: false });
+        this.chooseRecordTarget(puzzle, cover, rng);
+      });
       button.dataset.cover = String(cover);
       albums.append(button);
     }
@@ -368,8 +410,13 @@ export class ScavengePanel {
     const s = S().scavenge;
     const screen = el('div', { class: 'directory-screen', data: { page: 'standby' } });
     const keys = el('div', { class: 'directory-keys' });
-    const open = this.button(s.directoryOpen, () => {
-      audio.play('radio_squelch', 0.6);
+    const showAddress = () => {
+      screen.dataset.page = 'address';
+      const mark = this.button(s.directoryMark, this.solved);
+      keys.replaceChildren(el('p', { text: s.directoryCache }), mark);
+      mark.focus();
+    };
+    const showIndex = () => {
       screen.dataset.page = 'index';
       const routes = shuffled([0, 1, 2], rng).map(index => this.button(entries[index]!, () => {
         if (index !== 0) {
@@ -381,20 +428,36 @@ export class ScavengePanel {
           return;
         }
         audio.play('ready');
-        screen.dataset.page = 'address';
-        const mark = this.button(s.directoryMark, this.solved);
-        keys.replaceChildren(el('p', { text: s.directoryCache }), mark);
-        mark.focus();
+        this.options.progress?.({ kind: 'directory', page: 'address' });
+        showAddress();
       }));
       keys.replaceChildren(...routes);
       this.focus();
-    });
-    keys.append(open);
+    };
     screen.append(keys);
     this.board.append(screen);
+    const saved = this.options.resume;
+    if (saved?.kind === 'directory') {
+      if (saved.page === 'address') showAddress();
+      else showIndex();
+    } else keys.append(this.button(s.directoryOpen, () => {
+      audio.play('radio_squelch', 0.6);
+      this.options.progress?.({ kind: 'directory', page: 'index' });
+      showIndex();
+    }));
   }
 
-  private chooseRecordTarget(puzzle: Extract<Puzzle, { kind: 'records' }>, album: string, rng: Rng): void {
+  private readyRecord(): void {
+    this.finished = true;
+    this.instruction.hidden = true;
+    const s = S().scavenge;
+    const take = el('button', { class: 'salvage-piece', text: s.take, onClick: this.solved });
+    this.board.replaceChildren(take);
+    this.status.textContent = s.recordClear;
+    take.focus();
+  }
+
+  private chooseRecordTarget(puzzle: Extract<Puzzle, { kind: 'records' }>, cover: number, rng: Rng): void {
     const s = S().scavenge;
     const targets = shuffled([
       { label: puzzle.target, miss: null, sound: 'tin', noise: 0 },
@@ -415,7 +478,7 @@ export class ScavengePanel {
         buttons.children[index]!.classList.add('missed-choice');
         this.onNoise(target.noise);
         this.onFailure(target.miss, show => { showMiss = show; });
-      }
+      } else this.options.progress?.({ kind: 'records', album: cover, landed: true });
       const land = () => {
         this.instruction.hidden = true;
         audio.play(target.sound);
@@ -424,14 +487,11 @@ export class ScavengePanel {
           showMiss();
           return;
         }
-        const take = el('button', { class: 'salvage-piece', text: s.take, onClick: this.solved });
-        this.board.replaceChildren(take);
-        this.status.textContent = s.recordClear;
-        take.focus();
+        this.readyRecord();
       };
       this.settlePresentation(.58, land);
     })));
-    this.instruction.textContent = fmt(s.recordAim, { album });
+    this.instruction.textContent = fmt(s.recordAim, { album: puzzle.albums[cover]! });
     this.board.replaceChildren(lane, buttons);
     this.focus();
   }
@@ -440,6 +500,8 @@ export class ScavengePanel {
     const s = S().scavenge;
     const { weights, target } = scaleWeights(rng, shape);
     const selected = new Set<number>();
+    const saved = this.options.resume;
+    if (saved?.kind === 'scale' && saved.weight) selected.add(saved.weight);
     const load = el('b');
     const dial = el('div', { class: 'salvage-readout' }, [
       el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${target} ${unit}` })]), el('span', {}, [s.loaded, load]),
@@ -465,7 +527,7 @@ export class ScavengePanel {
         else selected.add(weight);
         const sum = update();
         this.status.textContent = '';
-        if (selected.size !== 2) return;
+        if (selected.size !== 2) return this.options.progress?.({ kind: 'scale', weight: [...selected][0] ?? 0 });
         if (sum === target) this.solved();
         else this.miss(fmt(s.wrongSum, { n: sum, unit, target }));
       });
@@ -490,8 +552,13 @@ export class ScavengePanel {
     const ends = fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! });
     const allowance = fmt(s.circuitAllowance, { free, duration: durationLabel(CIRCUIT_FUMBLE.minutesPerTurn / 60) });
     this.offerHint(s.circuit, `${ends} ${allowance}`);
-    let turns = 0;
-    let fumbled = 0;
+    const saved = this.options.resume?.kind === 'circuit' ? this.options.resume : null;
+    const rotations = tiles.map((_, i) => saved?.rotations[i] ?? 0);
+    rotations.forEach((n, i) => {
+      for (let j = 0; j < n; j++) tiles[i] = turnTile(tiles[i]!);
+    });
+    let turns = saved?.turns ?? 0;
+    let fumbled = this.options.extraMinutes ?? 0;
     const count = (): void => {
       this.status.textContent = fumbled > 0 ? fmt(s.circuitFumbled, { n: turns, duration: durationLabel(fumbled / 60) }) : fmt(s.circuitTurns, { n: turns, free });
       this.status.classList.toggle('fumbling', fumbled > 0);
@@ -501,6 +568,8 @@ export class ScavengePanel {
       tiles[index] = turnTile(tiles[index]!);
       const minutes = circuitTurnMinutes(board, ++turns);
       if (minutes > 0) fumbled += this.options.onFumble?.(minutes) ?? minutes;
+      rotations[index] = (rotations[index]! + 1) % 4;
+      this.options.progress?.({ kind: 'circuit', turns, rotations: [...rotations] });
       count();
       draw(index);
     }));
@@ -550,13 +619,14 @@ export class ScavengePanel {
 
   /** The puzzle is solved: the lot is taken, or first shows what it has to show. */
   private succeed(): void {
-    if (this.options.reveal) this.unveil(this.options.reveal);
-    else this.solved();
+    if (!this.options.reveal) return this.solved();
+    this.options.progress?.({ kind: 'reveal', found: false });
+    this.unveil(this.options.reveal);
   }
 
   /** The work is done and the thing has something to show: read first, taken by its own button. */
-  private unveil(reveal: Reveal): void {
-    audio.play(typeof reveal === 'function' ? 'ready' : reveal.sound ?? 'ready');
+  private unveil(reveal: Reveal, resuming = false): void {
+    if (!resuming) audio.play(typeof reveal === 'function' ? 'ready' : reveal.sound ?? 'ready');
     this.advance = null;
     this.instruction.hidden = true;
     this.status.textContent = '';
@@ -565,6 +635,9 @@ export class ScavengePanel {
     if (typeof reveal === 'function') {
       this.board.replaceChildren();
       reveal({
+        restored: this.options.resume?.kind === 'reveal' && this.options.resume.found,
+        markFound: () => this.options.progress?.({ kind: 'reveal', found: true }),
+        ...(resuming && this.options.extraMinutes && { lost: Math.round(this.options.extraMinutes) }),
         board: this.board, brief: this.root.querySelector<HTMLElement>('.salvage-brief')!, status: this.status,
         button: (label, action = this.solved) => this.button(label, action),
       });
@@ -577,6 +650,10 @@ export class ScavengePanel {
 
   private padlock(pace: number, rng: Rng): void {
     const lock = new Padlock(rng, pace);
+    if (this.options.resume?.kind === 'padlock') {
+      lock.setRings = this.options.resume.rings;
+      lock.angles.fill(0, 0, lock.setRings);
+    }
     const s = S().scavenge;
     const rings = lock.angles.map(() => el('i', { class: 'lock-ring' }));
     const dial = el('div', { class: 'lock-dial' }, [...rings, el('i', { class: 'lock-spindle' }), el('i', { class: 'lock-guide' })]);
@@ -593,6 +670,7 @@ export class ScavengePanel {
         this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${fmt(s.slipped, { hour })}`, housing);
         return;
       }
+      this.options.progress?.({ kind: 'padlock', rings: lock.setRings });
       paint();
       if (lock.open) {
         audio.play('unlock');
@@ -615,7 +693,8 @@ export class ScavengePanel {
       this.status.textContent = lock.open ? s.lockOpen : fmt(s.ringCount, { n: lock.setRings });
     };
     const speed = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.55 : 1;
-    this.advance = dt => {
+    if (lock.open) action.textContent = s.take;
+    else this.advance = dt => {
       lock.advance(dt * speed);
       rotate(lock.setRings);
       housing.classList.toggle('aligned', lock.aligned);
@@ -631,7 +710,7 @@ export class ScavengePanel {
     const track = el('span', { class: `catch-track catch-${motion}` }, [band, needle]);
     track.setAttribute('aria-hidden', 'true');
     const bands = catchBands(rng, width);
-    let count = 0;
+    let count = this.options.resume?.kind === 'timing' ? 1 : 0;
     let phase = rng.next() * 2;
     let position = 0;
     const placeBand = (): void => {
@@ -653,7 +732,7 @@ export class ScavengePanel {
     };
     this.advance(0);
     placeBand();
-    this.status.textContent = fmt(s.caught, { n: 0 });
+    this.status.textContent = fmt(s.caught, { n: count });
     const grab = this.button(action, () => {
       const result = catchResult(phase, position, bands[count]!, width);
       if (result !== 'caught') {
@@ -661,6 +740,7 @@ export class ScavengePanel {
         return;
       }
       if (++count === bands.length) return this.succeed();
+      this.options.progress?.({ kind: 'timing' });
       // Taken off and read back, so that the pulse starts again on every catch and not only the first.
       delete track.dataset.impact;
       void track.offsetWidth;
@@ -676,11 +756,19 @@ export class ScavengePanel {
   private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean): void {
     const s = S().scavenge;
     const pile = new Rummage(rng, shape);
-    if (bench) this.instruction.textContent = s.benchListen;
+    const saved = this.options.resume;
+    if (saved?.kind === 'rummage') {
+      for (const id of saved.probed) pile.probe(id);
+      for (const id of saved.taken) pile.take(id);
+    }
+    const progress = () => this.options.progress?.({
+      kind: 'rummage', probed: pile.order.filter(i => pile.isProbed(i)), taken: pile.order.filter(i => pile.isTaken(i)),
+    });
+    if (bench) this.instruction.textContent = pile.noiseUsed === 0 ? s.benchListen : this.options.mowerPresent ? s.benchHeard : s.benchQuiet;
     else this.offerHint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
     let footstep = 0;
     let elapsed = 0;
-    this.mowerRunning = bench && this.options.mowerPresent === true;
+    this.mowerRunning = bench && !pile.noiseUsed && this.options.mowerPresent === true;
     if (this.mowerRunning) audio.play('mower', .32);
     if (bench) this.instruction.setAttribute('role', 'status');
     if (bench) this.advance = dt => {
@@ -725,6 +813,7 @@ export class ScavengePanel {
         }
         const louder = heard() - before;
         if (louder > 0) this.onNoise(louder);
+        progress();
         // The spot's own gesture, louder for the containers the game calls loud.
         audio.play(`probe_${puzzle.sound}`, loud ? 0.7 : 0.5);
         gesture.classList.add('probed');
@@ -739,6 +828,7 @@ export class ScavengePanel {
         }
         audio.play('ready');
         if (result === 'done') return this.solved();
+        progress();
         paint();
         this.focus();
       });
