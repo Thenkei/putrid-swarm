@@ -16,9 +16,12 @@
   .band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
   @keyframes band-led { 50% { box-shadow:0 0 15px 4px #ff4905c9; background:#fff0aa; } }
 }
+/* The UI layer ignores pointer input by default. These dialogs also have
+   native faders and scrollable text outside of their buttons. */
+#ui > dialog.band-room { pointer-events: auto; }
 dialog.band-room {
   margin:auto; padding:0; border:1px solid #aa7348; width:min(1130px,96vw); max-width:none; max-height:94dvh;
-  color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; pointer-events:auto; overflow:auto;
+  color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; overflow:auto;
   font:clamp(16px,1.52vw,20px)/1.38 var(--slab-font);
 }
 .band-room::backdrop { background:#0e0906cf; }
@@ -64,7 +67,6 @@ dialog.band-room {
 }
 .band-poster { left:91.5%; top:22%; transform:translate(-50%,-50%) rotate(-7deg); font-size:clamp(10px,1.25vw,17px); }
 .band-view.dark { filter:brightness(.38); }
-.band-view.packed img { filter:sepia(.25); }
 .band-spill { position:absolute; inset:0; pointer-events:none; overflow:hidden; mix-blend-mode:screen; }
 .band-spill span {
   position:absolute; width:4.2%; aspect-ratio:.86; transform:translate(-50%,-50%);

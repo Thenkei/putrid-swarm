@@ -485,7 +485,7 @@ export class LocationScene implements Scene {
         things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
         art.append(spot);
       }
-      if (this.id === 'townhall') art.append(hallDoor(this.app, things, () => this.refresh()));
+      if (this.id === 'townhall') art.append(hallDoor(this.app, things, () => this.refresh(), hours => this.repairWarning(hours)));
       if (!this.stop && (this.id === 'grocery' || (this.id === 'garage' && state.day >= 5))) {
         art.append(bandPhoto(this.app, things));
       }

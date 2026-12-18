@@ -1,6 +1,6 @@
 import { LOCATIONS } from './data/locations';
 import { epicFlag, GARDEN_NIGHT, markEpic } from './epics';
-import { searchStop } from './game';
+import { loseDaylight, searchStop } from './game';
 import { FAILED_ATTEMPT_NOISE, makeNoise } from './street-noise';
 import type { GameState, NeighborId } from './types';
 
@@ -42,9 +42,9 @@ export function hallOpen(s: GameState): boolean {
 
 /** All work is optional. Even a failed sound check leaves the return trip paid for. */
 export function hallAction(s: GameState, action: HallAction): GameState {
-  if (!hallOpen(s) || s.hoursLeft < LOCATIONS.townhall.travelHours + HALL_HOURS[action]) return s;
+  if (!hallOpen(s) || s.hoursLeft + 1e-9 < LOCATIONS.townhall.travelHours + HALL_HOURS[action]) return s;
   if (action !== 'feedback' && remembers(s, action)) return s;
-  const paid = { ...s, hoursLeft: s.hoursLeft - HALL_HOURS[action] };
+  const paid = loseDaylight(s, HALL_HOURS[action] * 60);
   if (action === 'feedback') {
     const loud = makeNoise(paid, FAILED_ATTEMPT_NOISE);
     return markEpic({ ...loud, outing: { ...s.outing!, quiet: false } }, 'band.feedback', s.day);
