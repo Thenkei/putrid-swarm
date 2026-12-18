@@ -102,7 +102,10 @@ describe('daily epics', () => {
     const sim = new NightSim(3, state.yard, state.seed);
     expect(sim.mopedTargets('portail')).toBe(0);
     // The gate's first group of the night comes with the second wave.
-    while (sim.time < 120 && (sim.awayFromDesk || sim.mopedTargets('portail') < 3)) sim.step(1 / 60);
+    while (sim.time < 120 && (sim.awayFromDesk || sim.mopedTargets('portail') < 3)) {
+      // The release lever samples every 150 ms.
+      for (let frame = 0; frame < 9; frame++) sim.step(1 / 60);
+    }
     expect(sim.mopedTargets('portail')).toBeGreaterThanOrEqual(3);
     expect(sim.launchMoped('portail')).toBe(true);
     for (let i = 0; i < 160; i++) sim.step(1 / 60);

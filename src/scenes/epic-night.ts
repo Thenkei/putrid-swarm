@@ -149,8 +149,10 @@ export class EpicNight {
   private launchHint: HTMLElement | null = null;
   private whistleClock: Text | null = null;
   private nextMopedCheck = 0;
-  private holdMopedCueUntil = 0;
+  private projection: ReturnType<NightSim['previewMoped']> | null = null;
+  private lostFeed: SectorId | null = null;
   mopedGroup = false;
+  mopedMarks: readonly number[] = [];
   private previousFocus: HTMLElement | null = null;
 
   get mopedSector(): SectorId | undefined {
@@ -186,6 +188,8 @@ export class EpicNight {
         launch.dataset.stage = 'run';
         launch.textContent = L('Mob lancée…', 'Moped away…');
         this.launchHint = null;
+        this.projection = null;
+        this.mopedMarks = [];
         launch.classList.add('epic-launched');
       });
       launch.classList.add('epic-launch');
@@ -194,7 +198,7 @@ export class EpicNight {
         launch.style.setProperty('--moped-art', 'url("' + art + '")');
         launch.classList.add('moped-illustrated');
       }
-      launch.title = L('Un seul départ. Les lames passent entre les traits. Explosion dans le cercle après deux secondes et demie.', 'One ride. The blades sweep between the lines. The blast hits the circle after two and a half seconds.');
+      launch.title = L('Un seul départ. Les marques au sol indiquent les cibles probables. Les lames passent entre les traits, puis la mob explose dans le cercle après 2,5 s.', 'One ride. Marks at their feet indicate likely hits. Blades sweep between the lines, then the moped explodes in the circle after 2.5s.');
       this.launchButton = launch;
       this.launchHint = el('small');
       launch.append(this.launchHint);
@@ -255,21 +259,39 @@ export class EpicNight {
     const sector = this.mopedSector;
     if (!sector || !this.launchHint || !this.launchButton) return;
     const blind = this.sim.cameraLost === sector;
-    if (!blind && this.sim.time < this.nextMopedCheck) return;
-    this.nextMopedCheck = this.sim.time + .15;
-    const targets = blind ? 0 : this.sim.mopedTargets(sector);
-    // A turn around a fence can take one walker out of the estimate for a
-    // couple of samples. Don't reverse the advice twice during a single tap.
-    if (targets === 2 && this.mopedGroup && this.sim.time < this.holdMopedCueUntil) return;
-    this.mopedGroup = targets >= 3;
-    if (this.mopedGroup) this.holdMopedCueUntil = this.sim.time + .35;
+    const away = this.sim.awayFromDesk;
+    // A feed cutting out must also invalidate an unfinished estimate.
+    if (away || blind || this.lostFeed !== this.sim.cameraLost) {
+      this.projection = null;
+      this.nextMopedCheck = this.sim.time;
+      this.lostFeed = this.sim.cameraLost;
+    }
+    if (!this.projection && this.sim.time < this.nextMopedCheck) return;
+    const until = performance.now() + 2;
+    if (!this.projection) {
+      this.projection = this.sim.previewMoped(sector);
+      if (!blind && !away) this.nextMopedCheck = this.sim.time + .15;
+    }
+    let slice = this.projection.next();
+    while (!slice.done && performance.now() < until) slice = this.projection.next();
+    if (!slice.done) return;
+    this.projection = null;
+    const { targets, traps, risksLetter } = slice.value;
+    const n = targets.length;
+    this.mopedGroup = n >= 3 && !risksLetter;
+    this.mopedMarks = risksLetter ? [] : targets;
+    const trap = traps.length && traps.every(id => id === traps[0])
+      ? S().device[traps[0]!].name : L('Pièges', 'Traps');
     const cue = blind ? L('Départ à l’aveugle', 'Blind release')
-      : this.mopedGroup ? L(`≈ ${targets} cibles · Lâche !`, `≈ ${targets} targets · Release!`)
-      : targets ? L(`≈ ${targets} · Attends le groupe`, `≈ ${targets} · Wait for more`)
+      : away ? L('Hugo est descendu', 'Hugo is downstairs')
+      : risksLetter ? L('Lettre en danger · Attends', 'Letter at risk · Wait')
+      : this.mopedGroup ? L(`≈ ${n} cibles · Lâche !`, `≈ ${n} targets · Release!`)
+      : traps.length ? L('Mob', 'Moped') + ' ≈ ' + n + ' · ' + trap + ' ≈ ' + traps.length
+      : n ? L(`≈ ${n} · Attends le groupe`, `≈ ${n} · Wait for more`)
       : L('Voie libre · Attends', 'Lane clear · Wait');
     if (this.launchHint.textContent !== cue) {
       this.launchHint.textContent = cue;
-      this.launchButton.dataset.stage = this.mopedGroup ? 'crowd' : 'armed';
+      this.launchButton.dataset.stage = risksLetter ? 'letter' : this.mopedGroup ? 'crowd' : 'armed';
     }
   }
 

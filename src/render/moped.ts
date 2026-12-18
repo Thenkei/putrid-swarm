@@ -237,6 +237,36 @@ export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, secto
   ctx.restore();
 }
 
+/** Mark current feet on the live feed. No future positions or unseen arrivals. */
+export function drawMopedMarks(ctx: CanvasRenderingContext2D, view: View,
+  drawn: readonly { x: number; y: number; id: number }[], ids: readonly number[], crowd: boolean) {
+  if (!ids.length) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(view.x, view.y, view.w, view.h);
+  ctx.clip();
+  ctx.beginPath();
+  // Leave the legs visible. In the gate surge a full arc per walker would
+  // connect into bright stripes across the picture.
+  const dense = smoothstep(5, 18, ids.length);
+  const radius = 14 - 10 * dense;
+  ctx.globalAlpha *= 1 - .25 * dense;
+  for (const actor of drawn) {
+    if (!ids.includes(actor.id)) continue;
+    const p = project(view, actor.x, actor.y);
+    ctx.moveTo(p.x + radius, p.y - 2);
+    ctx.ellipse(p.x, p.y - 2, radius, radius * .5, 0, 0, Math.PI);
+  }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#211505e6';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = crowd ? '#ffda73' : '#f5e1b4';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
 const FIRST_ROLL = .22;
 
 function mopedPosition(ride: Ride, age: number) {

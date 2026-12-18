@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { BLADE_HALF_WIDTH, mopedLane } from '../src/core/epics';
+import { ENEMIES } from '../src/core/data/enemies';
 import { newGame } from '../src/core/game';
 import { NightSim } from '../src/core/night';
 import { mopedTally, trackCell, validPass } from '../src/core/night-tracks';
 import { deserialize, serialize } from '../src/core/save';
 import { SECTOR_IDS } from '../src/core/types';
 
-function setup() {
+function setup(withHorn = false) {
   const state = newGame(11);
-  const sim = new NightSim(1, { ...state.yard, devices: [] }, state.seed);
+  const horn = { ...state.yard.devices[0]!, type: 'horn' as const, id: 101, x: 14, y: 14 };
+  const sim = new NightSim(1, { ...state.yard, devices: withHorn ? [horn] : [] }, state.seed);
   while (sim.enemies.length < 3) sim.step(1 / 60);
   return sim;
 }
@@ -40,16 +42,21 @@ describe('the line of the moped', () => {
     expect(sim.report().moped?.hits.map(hit => [hit.index, hit.by])).toEqual([[0, 'blades'], [1, 'blades']]);
   });
 
-  it('predicts a crossing when the blades pass, including the delay at the door', () => {
-    const sim = setup();
+  it('predicts a crossing with the real runner speed, a net and a horn pulling him past the lane', () => {
+    const sim = setup(true);
     const e = sim.enemies[0]!;
     sim.enemies.splice(1);
-    Object.assign(e, { x: 7.5, y: 14.5, action: 'walk', fx: 1, fy: 0, moveSpeed: 3 });
+    Object.assign(e, { type: 'runner', def: ENEMIES.runner, x: 7.5, y: 14.5, action: 'walk', fx: 1, fy: 0, moveSpeed: ENEMIES.runner.speed });
     expect(sim.mopedTargets('portail')).toBe(1);
     e.nettedFor = 3;
     expect(sim.mopedTargets('portail')).toBe(0);
     Object.assign(e, { x: 10.5, nettedFor: 0 });
+    expect(sim.mopedTargets('portail')).toBe(1);
+    expect(sim.trigger(101).ok).toBe(true);
     expect(sim.mopedTargets('portail')).toBe(0);
+    sim.launchMoped('portail');
+    for (let i = 0; i < 160; i++) sim.step(1 / 60);
+    expect(sim.mopedPass?.hits).toEqual([]);
   });
 
   it('anchors both strikes to real steps, counts the same person once and preserves a survivor’s trail', () => {

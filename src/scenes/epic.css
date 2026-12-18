@@ -38,6 +38,7 @@
 .btn.moped-illustrated { padding-left:68px; }
 .moped-illustrated::before { content:''; position:absolute; left:6px; top:0; bottom:0; width:55px; background:var(--moped-art) center / contain no-repeat; }
 .epic-launch small { display:block; margin-top:2px; font-size:14px; line-height:1.1; text-transform:none; letter-spacing:.02em; }
+.btn.epic-launch[data-stage=letter] { background:#521f14; color:#ffe2b7; border-color:#ffa276; }
 .btn.epic-launch[data-stage=crowd] { background:#eac37c; color:#251d13; border-color:#ffdda0; }
 .btn.epic-launch:disabled { opacity:1; color:#e3d4b5; background:#26221cec; border-color:#726348; }
 .bolts-after { position:relative; height:120px; }

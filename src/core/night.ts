@@ -22,6 +22,16 @@ import { DOOR_REACH, doorStance } from '../house-layout';
 import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
 import { SECTOR_IDS, err, ok } from './types';
 
+export const NIGHT_STEP = 1 / 60;
+
+export interface MopedForecast {
+  /** Live actor IDs in order of contact, once even if both blades and blast connect. */
+  readonly targets: readonly number[];
+  /** Fatal trap contacts within the lane or blast area, before the moped gets them. */
+  readonly traps: readonly ('spikes' | 'log' | 'barrier')[];
+  readonly risksLetter: boolean;
+}
+
 export type DeviceRuntimeState = 'passive' | 'armed' | 'active' | 'rearming' | 'broken';
 
 /** Only the latest activation is needed on the monitor. The sets stay in
@@ -416,6 +426,8 @@ export class NightSim {
 
   private readonly rng: Rng;
   private readonly pending: PendingSpawn[] = [];
+  /** Disabled for a projection of only the people already on camera. */
+  private readonly arrivalsEnabled = true;
   private moonStart: number | null = null;
   private cubRun: ((age:number)=>CubPose) | null = null;
   private cubTime = -1;
@@ -1047,8 +1059,10 @@ export class NightSim {
       return;
     }
     if ((this.moonAge ?? 0) >= CUB_REACHES_WOOD + 1) this.settlePack('neutral');
-    this.advanceWaves(dt);
-    this.tickClock(dt);
+    if (this.arrivalsEnabled) {
+      this.advanceWaves(dt);
+      this.tickClock(dt);
+    }
     if (this.outage && this.outageAt !== null && this.time >= this.outageAt) {
       this.outageAt = null;
       this.cameraLost = this.outage.sector;
@@ -2210,12 +2224,13 @@ export class NightSim {
       boss.timer -= dt;
       if (boss.timer > 0) return true;
       boss.phase = 'advance';
+      boss.gesture = true;
+      if (!this.arrivalsEnabled) return false;
       const sector = boss.speechTarget ?? nextSector(e.target);
       for (const [type, count] of Object.entries(BOSS.mayor.reinforcements) as [EnemyTypeId, number][]) {
         for (let n = 0; n < count; n++) this.spawn(type, sector, false);
       }
       this.events.push({ type: 'reinforcements', sector });
-      boss.gesture = true;
       return false;
     }
     // She campaigns for as long as an assault is on, from a wave's start to its ebb; in a breath she waits (holdBack).
@@ -2322,6 +2337,7 @@ export class NightSim {
     impact: Cell;
     hit: Set<number>;
     impacts: MopedHit[];
+    refused: boolean;
     contact?: { readonly at: number; readonly id: number; readonly pushX: number; readonly pushY: number; readonly fatal: boolean };
     departed: boolean;
     blastAt: number | null;
@@ -2334,44 +2350,78 @@ export class NightSim {
     return ride?.blastAt != null ? { sector: ride.sector, hits: [...ride.impacts] } : undefined;
   }
 
-  /** Estimate a release from the people on camera now. The final tally uses actual contact. */
-  mopedTargets(sector: SectorId): number {
-    const lane = mopedLane(sector);
-    let count = 0;
-    for (const enemy of this.enemies) {
-      if (!enemy.alive) continue;
-      const moving = enemy.action === 'walk' || enemy.action === 'crawl' || enemy.action === 'charge';
-      const wait = Math.max(enemy.stunnedFor, enemy.nettedFor);
-      // Sample the crossing on the current heading. Later turns, including
-      // reacting to the motor, are unknown. Count either kind of contact once.
-      const slices = moving ? Math.ceil(MOPED_RUN_SECONDS * 20) : 1;
-      for (let i = 1; i <= slices; i++) {
-        const age = MOPED_EXIT_SECONDS + MOPED_RUN_SECONDS * i / slices;
-        const lead = moving ? enemy.moveSpeed * Math.max(0, age - wait) : 0;
-        const x = enemy.x + enemy.fx * lead, y = enemy.y + enemy.fy * lead;
-        if (bladeContact(lane, x, y, lane.length * (i - 1) / slices, lane.length * i / slices) !== null
-          || (i === slices && Math.hypot(x - lane.end.x, y - lane.end.y) <= MOPED_BLAST_RADIUS)) {
-          count++;
-          break;
-        }
-      }
+  /** Try the release against the people visible now. The motor can draw them
+   * onto a trap, a net can hold them short of the blast, and an order already
+   * in the hand queue still fires. Never bring in the rest of the wave. */
+  *previewMoped(sector: SectorId): Generator<void, MopedForecast> {
+    const empty = { targets: [], traps: [], risksLetter: false };
+    if (this.cameraLost === sector || this.mopedRide || this.operatorOutside || this.awayFromDesk || this.outcome !== 'ongoing') return empty;
+    const visible = this.enemies.filter(e => e.alive && sectorOf(Math.floor(e.x), Math.floor(e.y)) !== this.cameraLost);
+    if (!visible.length) return empty;
+    const trial = this.releasePreview(visible);
+    // Keep references even after the simulation sweeps the dead off the lot.
+    const actors = [...trial.enemies];
+    for (const e of actors) trial.tracks.arrive(e, e.target, this.waveIndex || 1);
+    if (!trial.launchMoped(sector)) return empty;
+    const ride = trial.mopedRide!;
+    // Keep the real 60 Hz collision order. A busy desk can spread these
+    // batches across frames without changing the predicted contacts.
+    while (ride.blastAt === null) {
+      for (let i = 0; i < 6 && ride.blastAt === null; i++) trial.step(NIGHT_STEP);
+      if (ride.blastAt === null) yield;
     }
-    return count;
+
+    const lane = mopedLane(sector);
+    const targets = new Set(ride.impacts.map(hit => actors[hit.index]!.id));
+    const traps: MopedForecast['traps'][number][] = [];
+    for (const [i, track] of trial.tracks.snapshot().entries()) {
+      if (track.finish !== 'spikes' && track.finish !== 'log' && track.finish !== 'barrier') continue;
+      const e = actors[i]!;
+      if (targets.has(e.id)) continue;
+      if (bladeContact(lane, e.x, e.y, 0, lane.length) !== null
+        || Math.hypot(e.x - lane.end.x, e.y - lane.end.y) <= MOPED_BLAST_RADIUS) traps.push(track.finish);
+    }
+    return { targets: [...targets], traps, risksLetter: ride.refused };
+  }
+
+  /** Clone the live combat graph in one pass so e.g. a crawling runner keeps
+   * its reference to the correct log. Discard history and future arrivals.
+   * Rebuild the stateful helpers and share only the pure cub trajectory. */
+  private releasePreview(enemies: Enemy[]): NightSim {
+    const state = structuredClone({
+      ...this, enemies, rng: null, cubRun: null, watch: null, tracks: null,
+      events: [], decals: [], pending: [], arrivalsEnabled: false,
+    });
+    return Object.assign(Object.create(NightSim.prototype), state, {
+      rng: createRng(this.rng.state()), tracks: new NightTracks(), cubRun: this.cubRun,
+      watch: this.watch && new HedgeWatch(null),
+    });
+  }
+
+  /** Synchronous count for offline simulations and balance checks. */
+  mopedTargets(sector: SectorId): number {
+    const preview = this.previewMoped(sector);
+    let slice = preview.next();
+    while (!slice.done) slice = preview.next();
+    return slice.value.targets.length;
   }
 
   launchMoped(sector: SectorId): boolean {
     if (this.awayFromDesk || this.operatorOutside || this.mopedRide || this.outcome !== 'ongoing') return false;
     const [origin, impact] = mopedPath(sector);
-    this.mopedRide = { sector, start: this.time, path: [origin, impact], impact, hit: new Set(), impacts: [], departed: false, blastAt: null, bladeKills: 0, blastKills: 0 };
+    this.mopedRide = { sector, start: this.time, path: [origin, impact], impact, hit: new Set(), impacts: [], refused: false, departed: false, blastAt: null, bladeKills: 0, blastKills: 0 };
     return true;
   }
 
   private mopedStrike(e: Enemy, by: MopedHit['by']): void {
+    const ride = this.mopedRide!;
+    const before = this.letterRefused;
     this.damage(e, by === 'blades' ? 95 : 190, 'moped');
+    if (!before && this.letterRefused) ride.refused = true;
     // A survivor can still move or reach a door before the next recorded step.
     this.tracks.step(e);
     const mark = this.tracks.mark(e.id);
-    if (mark) this.mopedRide!.impacts.push({ ...mark, by, fatal: !e.alive });
+    if (mark) ride.impacts.push({ ...mark, by, fatal: !e.alive });
   }
 
   private sweepMoped(dt: number): void {

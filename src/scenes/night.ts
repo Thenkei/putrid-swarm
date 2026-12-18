@@ -13,7 +13,7 @@ import { CrossbowPick } from './crossbow-pick';
 import './night-desk.css';
 import { TrapPages, trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { drawPlantedBolts } from '../render/crossbow-sight';
-import { drawMopedTarget, mopedBlastLight, mopedDoorOpen } from '../render/moped';
+import { drawMopedMarks, drawMopedTarget, mopedBlastLight, mopedDoorOpen } from '../render/moped';
 import { project } from '../render/projection';
 import { EpicNight } from './epic-night';
 import { NightBeat, type BeatFeed } from './beat';
@@ -45,7 +45,7 @@ import { MOON_NIGHT, MOPED_BLAST_RADIUS, wreckSector } from '../core/epics';
 import { ENTRIES, HOUSE, idx, LANES, sectorOf, type Prop } from '../core/map';
 import { LAST_WATCH } from '../core/last-watch';
 import { IntruderNotice } from './intruders-desk';
-import { NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
+import { NIGHT_STEP as STEP, NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
 import { deskFor, outageFor } from '../core/orchard';
 import { latchLeftUp, shedDoorBangs, shedDoorSign } from '../core/shed';
 import { allyFor } from '../core/radio';
@@ -94,7 +94,6 @@ const MINI_EXPOSURES_PER_SECOND = 36;
 const cameraSignalTime = (sector: SectorId, time: number): number => time + SECTOR_IDS.indexOf(sector) * 1.7;
 /** How far above his feet the frozen picture centres on a neighbour, in monitor units. */
 const FIGURE_LIFT = 46;
-const STEP = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
 const END_HOLD_SECONDS = 3;
 /** The recorded shed door bangs twice, the second time 0.6 s in: the latch drops a beat after that. */
@@ -2631,7 +2630,10 @@ export class NightScene implements Scene {
       if (this.siren === this.cam) drawSirenApproach(ctx, view, this.cam, this.sim.time - this.sirenAt);
       drawPlantedBolts(ctx, view, drawn);
       this.crossbow.drawFeed(ctx, view, drawn, frame.houseHpRatio);
-      if (this.epic.mopedSector === this.cam) drawMopedTarget(ctx, view, this.cam, this.epic.mopedGroup);
+      if (this.epic.mopedSector === this.cam && !this.crossbow.choosing && !this.deskLeft && !this.ending) {
+        drawMopedTarget(ctx, view, this.cam, this.epic.mopedGroup);
+        drawMopedMarks(ctx, view, drawn, this.epic.mopedMarks, this.epic.mopedGroup);
+      }
       drawSignalKnock(ctx, view, this.time - this.signalKnockAt);
       drawRetune(ctx, view, this.time - this.retuneAt);
     }

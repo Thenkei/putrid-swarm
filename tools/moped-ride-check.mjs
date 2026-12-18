@@ -28,7 +28,7 @@ function dawn(){
   const sim = new NightSim(1,state.yard,state.seed,null,null,null,null,null,28,state);
   for(let i=0;i<18000 && sim.outcome==='ongoing';i++){
     sim.step(1/60);
-    if(!sim.mopedRide && sim.mopedTargets('portail')>=3) assert.ok(sim.launchMoped('portail'));
+    if(i===1115) assert.ok(sim.launchMoped('portail'));
     sim.drainEvents();
   }
   assert.equal(sim.outcome,'survived');
@@ -104,44 +104,56 @@ async function tour(lang, touch) {
     await page.locator(lever).waitFor();
     if(dev)await page.evaluate(()=>{
       const scene=window.__app.scene;
-      for(let i=0;i<2100&&scene.sim.mopedTargets('portail')<3;i++)scene.sim.step(1/60);
+      while(scene.sim.time<18.6)scene.sim.step(1/60);
       scene.sim.drainEvents();
       const update=scene.update.bind(scene);
       scene.update=dt=>scene.sim.mopedRide?update(dt):scene.syncHud();
       scene.syncHud();
     });
-    await page.locator(lever+'[data-stage=crowd]').filter({hasText:/≈ [3-9]/}).waitFor({timeout:55000});
+    // The first three-target window lasts only 380 ms. Sample each rendered
+    // frame so locator backoff cannot skip it and match a later wave.
+    await page.waitForFunction(sel=>{
+      const button=document.querySelector(sel);
+      return button?.dataset.stage==='crowd' && /≈ 3 /.test(button.textContent);
+    },lever,{polling:'raf',timeout:33000});
+    assert.match(await page.locator('.wave-cell').innerText(),/1\s*\/\s*3/);
     if(dev){
-      // The third arrival turns away momentarily at 18.8 s. The cue holds
-      // through that turn but must drop immediately on a loss of signal.
-      assert.equal(await page.evaluate(()=>{
-        const scene=window.__app.scene;
-        for(let i=0;i<14;i++)scene.sim.step(1/60);
-        scene.syncHud();
-        return scene.sim.mopedTargets('portail');
-      }),2);
-      assert.equal(await page.locator(lever).getAttribute('data-stage'),'crowd');
+      assert.equal(await page.evaluate(()=>window.__app.scene.epic.mopedMarks.length),3);
       await page.evaluate(()=>{
         const scene=window.__app.scene;
         scene.sim.cameraLost='portail';
         scene.syncHud();
       });
       assert.match(await page.locator(lever).innerText(),/aveugle|blind/i);
+      assert.equal(await page.evaluate(()=>window.__app.scene.epic.mopedMarks.length),0);
       await page.evaluate(()=>{
         const scene=window.__app.scene;
         scene.sim.cameraLost=null;
-        for(let i=0;i<15;i++)scene.sim.step(1/60);
         scene.syncHud();
       });
-      assert.equal(await page.locator(lever).getAttribute('data-stage'),'crowd');
+      await page.locator(lever+'[data-stage=crowd]').waitFor();
     }
     await check('cue',lever);
+    // Let the first two get close enough to the armed stakes to win
+    // the race against the blades. They are still walking on camera.
+    if(dev)await page.evaluate(()=>{
+      const scene=window.__app.scene;
+      for(let i=0;i<30;i++)scene.sim.step(1/60);
+      scene.syncHud();
+      if(scene.sim.enemies.filter(e=>e.alive).length<3)throw Error('forecast came too late');
+    });
+    await page.waitForFunction(sel=>{
+      const button=document.querySelector(sel);
+      return button?.dataset.stage==='armed' && /≈ 1 · (Pieux|Stakes) ≈ 2/.test(button.textContent);
+    },lever,{polling:'raf'});
+    if(dev)assert.equal(await page.evaluate(()=>window.__app.scene.epic.mopedMarks.length),1);
+    await check('intercept',lever);
     await act(lever);
     assert.equal((await read()).flags['epic.spent'],1);
     await page.waitForTimeout(1360);
     await shot('run');
     await page.locator(lever+'[data-stage=spent]').waitFor();
-    assert.match(await page.locator(lever).innerText(),/touché|hit/i);
+    assert.match(await page.locator(lever).innerText(),/1 (touché|hit)/i);
     assert.ok(await page.locator(lever).isDisabled());
     await check('spent',lever);
 
@@ -164,6 +176,8 @@ async function tour(lang, touch) {
       await act('.dawn-report');
       await page.locator('.report').waitFor();
       assert.deepEqual((await read()).lastNight.moped,actual);
+      assert.equal(actual.hits.length,1);
+      assert.equal(actual.hits[0].by,'blast');
       await act('.traces-open');
       await act('.traces-moped');
       assert.equal(+await page.locator('.traces-seek').inputValue(),actual.hits[0].step);
@@ -207,7 +221,66 @@ async function tour(lang, touch) {
       const cell=trackCell(morning.lastNight.tracks[hits[2].index].cells[hits[2].step]);
       assert.deepEqual(await page.evaluate(()=>window.__app.scene.inspection.frame.inspectionSpot),{x:cell.x+.5,y:cell.y+.5});
     }
-    console.log(lang,'aim, group, single ride, report, contacts, turn, inspection OK');
+    if(dev) {
+      // The motor can hit the carrier while she holds out her pen.
+      // No release advice even if three other people are in the lane.
+      await page.evaluate(async game=>{
+        const app=window.__app;
+        const {startNight}=await import('/src/core/game.ts');
+        const {NightScene}=await import('/src/scenes/night.ts');
+        app.state=startNight({...game,day:5,flags:{'epic.moped':1},yard:{...game.yard,devices:[]}}).value;
+        const scene=new NightScene(app);
+        app.swap(scene);
+        scene.update=()=>scene.syncHud();
+        const sim=scene.sim;
+        const carrier=sim.spawn('mail','portail',false);
+        for(let i=0;i<660&&carrier.boss.phase!=='signature';i++)sim.step(1/60);
+        if(carrier.boss.phase!=='signature')throw Error('no signature');
+        for(const x of [8.5,10.5,12.5])Object.assign(sim.spawn('shambler','portail',false),{x,y:19.5,stunnedFor:4});
+        sim.drainEvents();
+        scene.syncHud();
+      },game);
+      await page.locator(lever+'[data-stage=letter]').waitFor();
+      assert.match(await page.locator(lever).innerText(),/lettre en danger|letter at risk/i);
+      assert.ok(await page.locator(lever).isEnabled());
+      await check('letter',lever);
+      await act(lever);
+      assert.ok(await page.evaluate(()=>{
+        const sim=window.__app.scene.sim;
+        for(let i=0;i<160;i++)sim.step(1/60);
+        return sim.report().letterRefused;
+      }));
+
+      // Stress the desk with the entire gate surge in view at the same time.
+      const stress = await page.evaluate(async game=>{
+        const app=window.__app;
+        const {startNight}=await import('/src/core/game.ts');
+        const {GATE_CROWD}=await import('/src/core/data/waves.ts');
+        const {NightScene}=await import('/src/scenes/night.ts');
+        app.state=startNight({...game,day:5,flags:{'epic.moped':1}}).value;
+        const scene=new NightScene(app);
+        app.swap(scene);
+        scene.update=()=>{};
+        const sim=scene.sim;
+        for(let i=0;i<GATE_CROWD.walkers+GATE_CROWD.runners;i++){
+          const e=sim.spawn(i<GATE_CROWD.walkers?'shambler':'runner','portail',false);
+          e.x=5.5+i%12;
+          e.y=16.5+Math.floor(i/12);
+        }
+        sim.time=19;
+        const parts=[];
+        do{
+          const start=performance.now();
+          scene.epic.syncEquipment();
+          parts.push(performance.now()-start);
+        }while(scene.epic.projection && parts.length<40);
+        return {count:scene.epic.mopedMarks.length,steps:parts.length,max:Math.max(...parts)};
+      },game);
+      console.log(lang,'gate crowd',stress);
+      assert.ok(stress.count>10&&stress.steps<40);
+      await check('crowd',lever);
+    }
+    console.log(lang,'aim, live estimates, stakes, single ride, report, contacts, turn, inspection OK');
   }catch(error){
     await shot('error');
     throw error;
