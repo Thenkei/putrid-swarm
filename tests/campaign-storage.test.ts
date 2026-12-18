@@ -100,8 +100,8 @@ it('keeps the previous day, first dusk and last departure across a reload, then 
   for (const day of [2, 3]) {
     const morning = { ...start, day };
     saves.save(morning);
-    saves.save({ ...morning, hoursLeft: 9 }, 'outing');
-    saves.save({ ...morning, hoursLeft: 5, rng: 401 }, 'outing');
+    saves.save({ ...morning, hoursLeft: 9 }, 'outing', 'garage');
+    saves.save({ ...morning, hoursLeft: 5, rng: 401 }, 'outing', 'hardware');
     saves.save({ ...morning, hoursLeft: 4 });
     saves.save({ ...morning, phase: 'night', hoursLeft: 0 });
     saves.save({ ...morning, phase: 'night', hoursLeft: 0, rng: 999 });
@@ -116,14 +116,45 @@ it('keeps the previous day, first dusk and last departure across a reload, then 
   ]);
   expect(points[0]!.state).toMatchObject({ phase: 'night', rng: start.rng });
   const outing = points[4]!;
+  expect(outing.destination).toBe('hardware');
+  expect(outing.state).not.toHaveProperty('destination');
   reloaded.rewind(outing);
   reloaded.save(outing.state);
   const restored = new CampaignStorage();
   const back = restored.load()!;
   expect(back).toMatchObject({ rng: 401, day: 2, hoursLeft: 5 });
   expect(restored.history(back).map(p => p.moment)).toEqual(['outing', 'morning']);
+  expect(restored.history(back)[0]?.destination).toBe('hardware');
   restored.save(newGame(88));
   expect(restored.history(start)).toEqual([]);
+});
+
+it('keeps the destination even when the browser can only store a history without photos', () => {
+  const { localStorage } = browser();
+  const game = newGame(17);
+  localStorage.limit = serialize(game).length * 3;
+  const image = 'data:image/webp;base64,' + 'A'.repeat(localStorage.limit);
+  const saves = new CampaignStorage();
+  saves.save({ ...game, chapterPrints: { orchard0: image } }, 'outing', 'post');
+  const reload = new CampaignStorage();
+  const loaded = reload.load()!;
+  expect(loaded.chapterPrints).toBeUndefined();
+  expect(reload.history(loaded)[0]?.destination).toBe('post');
+});
+
+it('keeps old departures, ignoring invalid or misplaced destination labels', () => {
+  const { localStorage } = browser();
+  const today = { ...newGame(23), day: 2 };
+  const checkpoints = [
+    { moment: 'outing', state: { ...today, day: 1 } },
+    { moment: 'morning', state: today, destination: 'shed' },
+    { moment: 'outing', state: today, destination: 'constructor' },
+  ];
+  localStorage.setItem('putrid-swarm.save.v1', JSON.stringify({ ...today, checkpoints }));
+  const reload = new CampaignStorage();
+  const history = reload.history(reload.load()!);
+  expect(history.map(p => p.moment)).toEqual(['outing', 'morning', 'outing']);
+  for (const point of history) expect(point.destination).toBeUndefined();
 });
 
 it('keeps the orchard decision on the following calendar day and filters broken or foreign snapshots', () => {

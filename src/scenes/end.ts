@@ -10,16 +10,12 @@ import { drawLastMenu } from '../render/last-menu';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { hush, say } from '../engine/voice';
 import { drawWindscreen } from '../render/windscreen';
-import { RewindScene, rewindLabel, replayState } from './rewind';
-import { daybreakOf, legacyEvening, offersDayAgain } from './day-retry';
+import { openRewind, rewindLabel } from './rewind';
+import { daybreakOf, legacyEvening, lostNight, offersDayAgain, replayState } from './day-retry';
 import { stoveReserved } from '../core/stove';
 import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
-import { keepBeatsSeen } from '../core/beats';
-import { journalAfterRetry } from '../core/journal';
-import { keepEbbHeard } from '../core/ebb-lines';
-import { keepHerdLines } from '../core/crossing';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
 import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
@@ -80,13 +76,13 @@ export class EndScene implements Scene {
     const state = app.state;
     this.kind = state ? finaleOf(state) : null;
     // Nobody replays a night after holding all seven: only a lost house offers it.
-    if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'charred' || state.fate === 'outside' || state.fate === 'werewolves')) {
+    if (state && lostNight(state)) {
       const points = app.history(state).filter(point => point.state.day === state.day);
       const dusk = points.find(point => point.moment === 'night');
       const saved = dusk?.state ?? legacyEvening(state);
       this.retry = saved ? replayState({ moment: 'night', state: saved }, state) : null;
       const morning = offersDayAgain(state) && (points.find(point => point.moment === 'morning')?.state ?? daybreakOf(state));
-      this.dayRetry = morning ? journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(morning, state), state), state), state) : null;
+      this.dayRetry = morning ? replayState({ moment: 'morning', state: morning }, state) : null;
     }
   }
 
@@ -150,7 +146,7 @@ export class EndScene implements Scene {
     if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
     if (dawn && state && this.options.song?.result.full) buttons.push(bandPhotosButton(this.app, state));
     if (state && this.app.history(state).length) {
-      buttons.push(primary(rewindLabel(), () => this.app.go(() => new RewindScene(this.app, state, true))));
+      buttons.push(primary(rewindLabel(), () => openRewind(this.app, state)));
     }
     buttons.push(
       primary(s.end.newGame, () => this.confirm(

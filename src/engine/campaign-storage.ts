@@ -1,6 +1,6 @@
 import { chapterWaiting } from '../core/chapters';
 import { deserialize, serialize } from '../core/save';
-import type { GameState } from '../core/types';
+import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
 
 const CAMPAIGN = 'putrid-swarm.save.v1';
 const TAB_COPY = 'putrid-swarm.save.tab.v1';
@@ -28,7 +28,12 @@ function remove(store: Store, key: string): void {
 }
 
 export type Moment = 'chapter' | 'morning' | 'outing' | 'night';
-export interface Checkpoint { moment: Moment; state: GameState }
+export interface Checkpoint {
+  moment: Moment;
+  state: GameState;
+  /** A label for the departure only. Choosing it always returns to the yard. */
+  destination?: LocationId;
+}
 export const dayOf = ({ moment, state }: Checkpoint): number => state.day + Number(moment === 'chapter');
 
 function restorePoints(raw: string, current: GameState): Checkpoint[] {
@@ -45,7 +50,8 @@ function restorePoints(raw: string, current: GameState): Checkpoint[] {
     } else if (moment === 'chapter' && state.phase === 'morning' && chapterWaiting(state)) {
       points.push({ moment, state });
     } else if ((moment === 'morning' || moment === 'outing') && state.phase === 'day' && entry.state.phase === 'day') {
-      points.push({ moment, state });
+      const destination = moment === 'outing' && LOCATION_IDS.includes(entry.destination) ? entry.destination : undefined;
+      points.push({ moment, state, ...(destination && { destination }) });
     }
   }
   return points;
@@ -62,7 +68,7 @@ export class CampaignStorage {
     return this.points.filter(point => point.state.seed === state.seed).reverse();
   }
 
-  save(state: GameState, event?: 'outing'): void {
+  save(state: GameState, event?: 'outing', destination?: LocationId): void {
     const outing = event === 'outing';
     // One atomic write for the active run and its rollback points. Subsequent saves during
     // a night or after a trip must never replace that morning or the initial evening.
@@ -76,7 +82,7 @@ export class CampaignStorage {
       if (outing) this.points = this.points.filter(p => !same(p));
       if (!this.points.some(same)) {
         const { morningTape: _tape, ...snapshot } = state;
-        this.points.push({ moment, state: snapshot });
+        this.points.push({ moment, state: snapshot, ...(moment === 'outing' && destination && { destination }) });
       }
     }
     const full = JSON.stringify({ ...state, checkpoints: this.points });
@@ -84,7 +90,7 @@ export class CampaignStorage {
     let saved = write('localStorage', CAMPAIGN, full);
     if (!saved) {
       // Large photographs may exceed the browser quota when repeated in each snapshot.
-      const checkpoints = this.points.map(({ moment, state: { chapterPrints, moonPrints, ...snapshot } }) => ({ moment, state: snapshot }));
+      const checkpoints = this.points.map(({ state: { chapterPrints, moonPrints, ...snapshot }, ...point }) => ({ ...point, state: snapshot }));
       compact = JSON.stringify({ ...state, checkpoints });
       saved = write('localStorage', CAMPAIGN, compact);
       const { morningTape, ...campaign } = state;

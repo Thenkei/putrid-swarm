@@ -2,7 +2,7 @@ import { smoothstep } from '../render/noise';
 import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { tonightPlan } from '../core/week';
-import { charges, watchFor } from '../core/watch';
+import { drawYardPicture, yardSetting } from '../render/yard-picture';
 import { watchPoint } from '../render/watch';
 import type { TraceMark } from '../core/night-tracks';
 import { approachReport, trailCaption, trailTarget } from './approach-report';
@@ -11,9 +11,7 @@ import { yardCamera } from './yard-camera';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
-import { refugeWear } from '../core/refuge';
 import { rememberDaybreak } from './day-retry';
-import { stoveOnPorch } from '../core/stove';
 import { notebookButton } from './field-notebook';
 // Daytime at the refuge: the lot seen from above, the build menu, the doors, and the two ways
 // out of the day — the car, or waiting for night.
@@ -22,7 +20,7 @@ import dismantleIcon from '../assets/yard-dismantle.png';
 import reinforceIcon from '../assets/yard-reinforce.png';
 import repairIcon from '../assets/yard-repair.png';
 import { refugeThings } from './epic-day';
-import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
+import { epicFlag, markEpic, wreckSector } from '../core/epics';
 import { hitsMopedWreck } from '../render/moped-wreck';
 import { hitsKindling, KINDLING_AT } from '../render/baker-kindling';
 import { bakerMorning } from './baker-morning';
@@ -1064,48 +1062,21 @@ export class DayScene implements Scene {
     };
   }
 
-  /** Pictures taken from the desk have no construction ghost, hover glow or repair preview. */
   private paintYard(ctx: CanvasRenderingContext2D, view: View) {
-    const wire = wireForNight(this.state);
-    const frame: WorldFrame = {
-      ...this.standing(), houseGlow: 0, thingGlow: {},
-      ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: null } }),
-      devices: this.state.yard.devices.map(d => dayDeviceVisual(d)),
-      particles: [],
-    };
-    drawWorld(ctx, view, frame);
-    applyDaylight(ctx, view, this.daylightProgress, houseLights(view.rot, frame.barricades, frame.houseHpRatio), this.time);
+    drawYardPicture(ctx, view, this.state, this.standing());
   }
 
-  /** What stands in the yard today whoever looks at it, and however: the part of a frame the day's state decides. */
   private standing() {
-    const state = this.state;
-    const rig = watchFor(state,state.day);
     return {
+      ...yardSetting(this.state, this.previousMopedAim, this.time - this.mopedAimAt),
       time: this.time,
-      night: false,
-      rig: rig && { ...rig, left: charges },
       daylightProgress: this.daylightProgress,
-      laundrySheet: state.day === MOON_NIGHT,
-      mopedWreck: wreckSector(state),
-      porchStove: stoveOnPorch(state),
       bakerKindling: this.bakerVisit?.freed === true,
       pinnedInvoice: this.invoice?.sector,
-      fallenWhistle: whistleInGrass(state),
-      packTrail: packTrail(state),
-      carPresent: true,
-      ...(epicFlag(state, 'moped') && !epicFlag(state, 'spent') && { parkedMoped: {
-        sector: SECTOR_IDS[epicFlag(state, 'lane') % SECTOR_IDS.length]!,
-        previous: this.previousMopedAim, aimAge: this.time - this.mopedAimAt,
-      } }),
-      homesteadLife: { day: state.day, hornAge: this.time - this.hornAt, wellAge: this.time - this.frogStart, squirrelMotion: this.squirrelMotion },
-      barricades: state.yard.barricades,
-      wear: refugeWear(state),
+      homesteadLife: { day: this.state.day, hornAge: this.time - this.hornAt, wellAge: this.time - this.frogStart, squirrelMotion: this.squirrelMotion },
       houseHpRatio: this.shownHouseHealth,
       houseGlow: this.houseRoomOver ? 1 : 0,
       thingGlow: this.thingGlow,
-      decals: state.yard.decals,
-      enemies: [],
     } satisfies Partial<WorldFrame>;
   }
 

@@ -360,9 +360,11 @@ class AsleepAtDeskScene implements Scene {
     const s = S();
     const back = el('button', { class: 'btn btn-primary', text: s.end.menu, onClick: () => goTitle(this.app) });
     this.app.ui.append(el('div', { class: 'center-col end' }, [
-      el('h1', { text: s.title.asleep.title }),
-      el('p', { text: s.title.asleep.text }),
-      el('div', { class: 'row' }, [back]),
+      el('div', { class: 'end-details' }, [
+        el('h1', { text: s.title.asleep.title }),
+        el('p', { text: s.title.asleep.text }),
+      ]),
+      el('div', { class: 'row end-actions' }, [back]),
     ]));
     back.focus();
   }

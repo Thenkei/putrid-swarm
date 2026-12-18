@@ -235,7 +235,7 @@ export class MapScene implements Scene {
     const count = this.searches.get(id);
     const yardMinutes = count === undefined ? undefined
       : daylightMinutes(visitBudget(departure, LOCATIONS[id], count).hoursAfterReturn);
-    this.app.save('outing');
+    this.app.save('outing', id);
     const stop = roadStop(departure, id);
     if (stop) {
       this.travel(id, departure, (windscreen, seamless) => this.app.go(

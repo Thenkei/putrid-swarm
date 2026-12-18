@@ -58,7 +58,7 @@ On the second and fourth days, someone can flag down the wagon. Keep to the orig
 
 Searches now open on clues from the scene. The optional hint is free and the cost of a first move stays visible.
 
-Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Confirming replaces later progress in this run. Written notes and the endings collection survive. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
+Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Use the arrow keys, hover or tap to check the time, the state of the house, the defenses and your supplies. New departure entries name the destination and take you back to the yard before leaving. The confirmation shows how many newer checkpoints you will lose. Your handwritten notes and discovered endings survive. Canceling returns you to the same screen, including your concert score and photos. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
 
 ## Alpha 0.6 · On the other side of the glass
 

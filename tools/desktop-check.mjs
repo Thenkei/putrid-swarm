@@ -48,6 +48,7 @@ async function outing(locale, width, height) {
     const arrival = await save();
     assert.equal(await page.locator('.salvage-photo .street-noise').count(), 1);
     assert.equal(arrival.where, 'hardware');
+    assert.equal(arrival.checkpoints.find(p => p.moment === 'outing')?.destination, 'hardware');
     await click('.salvage-hint');
     await press('Shift+Tab');
     assert.ok(await page.locator('.salvage-back:focus').count());
