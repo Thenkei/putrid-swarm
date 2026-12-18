@@ -319,7 +319,6 @@ export class NightScene implements Scene {
   private alertLabel!: HTMLElement;
   private alertTarget: CameraPriority | null = null;
   private banners!: HTMLElement;
-  private overlay!: HTMLElement;
   private pauseMenu!: PauseMenu;
   private pauseOverlay!: HTMLElement;
   private readonly miniEls = new Map<SectorId, { root: HTMLElement; count: HTMLElement; cue: HTMLElement; door: HTMLElement; doorMeter: HTMLElement }>();
@@ -493,6 +492,11 @@ export class NightScene implements Scene {
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(MINI.w * miniPixelRatio);
       canvas.height = Math.ceil(MINI_FEED_H * canvas.width / MINI.w);
+      // In portrait the button itself shows the same live buffer that the
+      // desktop paints beside the main feed. The tape has its own clock.
+      canvas.className = 'mini-feed';
+      canvas.setAttribute('aria-hidden', 'true');
+      root.prepend(canvas);
       this.minis.set(sector, canvas);
     }
 
@@ -509,7 +513,7 @@ export class NightScene implements Scene {
     this.awayNotice.setAttribute('role', 'status');
     this.trapBar = el('div', { class: 'trap-bar' });
     this.banners = el('div', { class: 'banner' });
-    this.overlay = el('div');
+    const tools = el('div', { class: 'desk-gear' });
     const pauseOverlay = this.pauseOverlay = el('div');
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, pauseButton);
     this.coachText = el('span', { class: 'coach-text' });
@@ -518,7 +522,7 @@ export class NightScene implements Scene {
     this.coachKey.setAttribute('aria-hidden', 'true');
     this.coachButton = el('button', { class: 'coach-action', onClick: () => this.doCoachAction() });
     this.coachEl = el('div', { class: 'coach' }, [this.coachText, this.coachButton, this.coachKey]);
-    this.root = el('div', { class: 'night-desk' }, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, this.overlay]);
+    this.root = el('div', { class: 'night-desk' }, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, tools]);
     pauseOverlay.className = 'desk-pause';
     this.app.ui.append(this.root, pauseOverlay);
     const patrol=lotPatrol();
@@ -554,6 +558,7 @@ export class NightScene implements Scene {
     });
     const deskHeld = () => this.epic.active || this.sim.awayFromDesk || !!this.coach;
     this.crossbow = new CrossbowPick(this.app, this.sim, this.root, () => this.cam, () => deskHeld() || this.root.inert);
+    tools.append(...this.root.querySelectorAll<HTMLElement>(':scope > :is(.epic-launch, .porch-call)'));
     if (this.sim.handView()) this.hand = new HandGauge();
     this.layoutMinis();
     for (const sector of SECTOR_IDS) this.renderMini(sector);
@@ -1138,7 +1143,10 @@ export class NightScene implements Scene {
     for (const [sector, mini] of this.miniEls) {
       const slot = others.indexOf(sector);
       mini.root.style.display = slot < 0 ? 'none' : 'block';
-      if (slot >= 0) mini.root.style.top = `${(MINI.ys[slot] as number) - 3}px`;
+      if (slot >= 0) {
+        mini.root.style.top = `${(MINI.ys[slot] as number) - 3}px`;
+        mini.root.style.setProperty('--mini-slot', String(slot));
+      }
     }
   }
 
@@ -1348,7 +1356,7 @@ export class NightScene implements Scene {
 
     const blind = this.isDark(this.cam);
     this.syncClock(blind);
-    this.epic.syncMoped();
+    this.epic.syncEquipment();
     this.syncHoist();
     this.camFrame.classList.toggle('no-link', blind);
     if (this.camperDoor) {

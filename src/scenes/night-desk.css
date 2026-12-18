@@ -1,5 +1,6 @@
-/* The four feeds are painted into the same canvas. Leave their hit areas in
-   place and move the physical controls into the space around the monitor. */
+/* The desktop composite already includes the three secondary feeds. */
+.mini-feed { display: none; }
+.desk-gear { display: contents; }
 .desk-moon { width: 32px; height: 32px; }
 .night-desk .night-alert:enabled {
   background: #4a361d;
@@ -99,69 +100,290 @@
     pointer-events: auto;
   }
   #ui .nightfall h1 { font-size: clamp(20px, 6vw, 32px); }
-  .night-desk:not(.shot-monitor) {
-    --desk-width: min(98vw, 610px);
-    --desk-above: 0px;
-    --desk-below: 0px;
-    --desk-space: calc((100dvh - 720px * var(--stage-scale)) / 2);
+  /* Keep the same 884 × 497 camera and the same aim points as the desktop.
+     The stage is centred and scaled. Reveal only the primary feed and show
+     the three existing camera buffers in the row below. */
+  #stage:has(.night-desk:not(.night-held)) {
+    --monitor-gap: 6px;
+    --head-height: 62px;
+    --gear-height: 56px;
+    --desk-width: min(98vw, 808px, (100dvh - 455px) * 1.35);
+    --monitor-h: calc((var(--desk-width) - 4px) * 497 / 884 + 4px);
+    --mini-h: calc(var(--desk-width) * .17);
+    --desk-clear: calc(100dvh - var(--monitor-h) - var(--mini-h) - env(safe-area-inset-bottom));
+    --desk-top: max(calc(var(--head-height) + var(--gear-height) + 3 * var(--monitor-gap) + env(safe-area-inset-top)),
+      min((var(--desk-clear) - 116px) / 2, var(--desk-clear) - 334px));
+    --desk-after: calc(var(--monitor-h) + var(--mini-h) + 2 * var(--monitor-gap));
+    --desktop-unit: calc((var(--desk-width) - 4px) / 884 / var(--stage-scale));
+    --desk-y: calc(360px + (var(--desk-top) - 50dvh) / var(--stage-scale));
+    background: transparent;
   }
-  .night-desk:has(.epic-crossbow) { --desk-above: 66px; }
-  .night-desk .btn.epic-launch.epic-crossbow {
-    left: 10px;
-    bottom: calc(100% + 6px / var(--stage-scale));
+  /* Two rows keep the whistle and crossbow reachable when the porch and
+     moped are both ready. No part of a button is hidden off to the side. */
+  #stage:has(.night-desk:not(.night-held) .desk-gear > :nth-child(3)) { --gear-height: 109px; }
+  #stage:has(.night-desk:not(.night-held))::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 100vw;
+    height: 100dvh;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+    background: repeating-linear-gradient(0deg,#150f0800 0 2px,#0002 2px 3px),
+      radial-gradient(ellipse at 50% 45%,#40362c,#17130f 61%,#080706 100%);
+    pointer-events: none;
+  }
+  #stage:has(.night-desk:not(.night-held)) #game {
+    left: calc(640px - 454 * var(--desktop-unit));
+    top: calc(var(--desk-y) + 2px / var(--stage-scale) - 54 * var(--desktop-unit));
+    width: calc(1280 * var(--desktop-unit));
+    height: calc(720 * var(--desktop-unit));
+    clip-path: inset(calc(54 * var(--desktop-unit)) calc(384 * var(--desktop-unit))
+                     calc(169 * var(--desktop-unit)) calc(12 * var(--desktop-unit)) round 7px);
+  }
+  .night-desk:not(.night-held) {
+    --rail: 0px;
+    --after: var(--desk-after);
+    position: absolute;
+    top: var(--desk-y);
+    left: 50%;
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: var(--desk-width);
+    height: var(--monitor-h);
+  }
+  .night-desk:not(.night-held):has(.desk-gear:not(:empty)) { --rail: calc(var(--gear-height) + var(--monitor-gap)); }
+  .night-desk:not(.night-held):has(.crossbow-actions:not([hidden])) { --after: calc(var(--desk-after) + 58px); }
+  /* These frames have the desktop feed coordinates as inline styles. */
+  .night-desk:not(.night-held) .cam-frame {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    border-width: 2px;
+  }
+  .night-desk:not(.night-held) .mini {
+    --tile: calc((var(--desk-width) - 2 * var(--monitor-gap)) / 3);
+    left: calc(var(--mini-slot) * (var(--tile) + var(--monitor-gap))) !important;
+    top: calc(100% + var(--monitor-gap)) !important;
+    width: var(--tile) !important;
+    height: var(--mini-h) !important;
+    border-width: 2px;
+    border-radius: 6px;
+    background: #090806;
+    touch-action: manipulation;
+  }
+  .night-desk:not(.night-held) .mini-feed {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .night-desk:not(.night-held) .mini .name,
+  .night-desk:not(.night-held) .mini .count {
+    left: 3px;
+    padding: 1px 3px;
+    font-size: clamp(12px, 3.45vw, 17px);
+    line-height: 1;
+    letter-spacing: .03em;
+    background: #0a0a08a6;
+    border-radius: 2px;
+  }
+  .night-desk:not(.night-held) .mini .name { top: 3px; }
+  .night-desk:not(.night-held) .mini .count { bottom: 8px; max-width: 100%; }
+  .night-desk .mini .count:empty { display: none; }
+  .night-desk:not(.night-held) .mini .warn {
+    right: 3px;
+    top: 2px;
+    width: 19px;
+    height: 17px;
+    font-size: 15px !important;
+    line-height: 1 !important;
+    text-shadow: 0 1px 3px black;
+  }
+  .night-desk:not(.night-held) .mini .door-bar { right: 4px; left: 4px; bottom: 2px; width: auto; height: 5px; }
+  .night-desk:not(.night-held) .mini .cue-tag {
+    right: 3px;
+    bottom: 40%;
+    padding: 1px 4px;
+    line-height: 1.05;
+    font-size: clamp(11px, 3vw, 15px);
+    letter-spacing: .02em;
+    border-radius: 2px;
+  }
+  .night-desk:not(.night-held) .mini.priority { outline-offset: -3px; }
+  .night-desk:not(.night-held) .mini.coaching-target { outline-offset: -3px; outline-width: 3px; }
+  .night-desk:not(.night-held) .cam-frame .cam-label {
+    top: 6px; left: 7px; gap: 5px;
+    font-size: clamp(14px, 3.9vw, 19px);
+    letter-spacing: .04em;
+  }
+  .night-desk:not(.night-held) .rec { width: 8px; height: 8px; }
+  .night-desk:not(.night-held) .cam-frame .cam-clock {
+    visibility: visible;
+    top: 6px; right: 7px;
+    font-size: clamp(12px, 3vw, 16px);
+  }
+
+  /* Text that belongs to a camera stays inside its glass. Reserve the top
+     corners for the camera number and clock and the bottom for subtitles. */
+  .night-desk:not(.night-held) .cam-frame .camper-door { width: min(33%, 155px); left: 5px; bottom: 5px; }
+  .night-desk:not(.night-held) .camper-door figcaption { font-size: 10px; padding: 2px; text-align: center; }
+  .night-desk:not(.night-held) .mini .camper-door { width: 30%; left: auto; right: 3px; bottom: 10px; }
+  .night-desk:not(.night-held) .mini:has(.camper-door) .cue-tag { z-index: 1; }
+  .night-desk:not(.night-held) .hoist-caption {
+    top: 26px; left: 6px;
+    font-size: 14px;
+    padding: 1px 3px;
+  }
+  .night-desk:not(.night-held) .mini .hoist-caption { left: 3px; top: 37%; font-size: 11px; }
+  .night-desk:not(.night-held) .mini.cue .hoist-caption { display: none; }
+  .night-desk:not(.night-held) .dead-channel {
+    inset: 48% auto auto 50%;
+    transform: translate(-50%, -50%);
+    min-width: 0;
+    width: min(92%, 380px);
+    padding: 6px 9px;
+    gap: 4px;
+    font-size: 15px;
+  }
+  .night-desk:not(.night-held) .dead-channel header { font-size: 14px; letter-spacing: .03em; gap: 4px; }
+  .night-desk:not(.night-held) .dead-channel .btn { min-height: 44px; padding: 3px; }
+  .night-desk:not(.night-held) .detector-meter { height: 11px; }
+  .night-desk:not(.night-held) .rattle-caption { bottom: 5px; left: 6px; font-size: 13px; }
+  .night-desk:not(.night-held) .banner { inset: 26px 4px auto; width: auto; }
+  .night-desk:not(.night-held) .banner div {
+    padding: 3px 6px;
+    font-size: clamp(14px, 3.5vw, 18px);
+    letter-spacing: .03em;
+    text-align: center;
+    text-wrap: balance;
+    max-width: 88%;
+  }
+  .night-desk:not(.night-held) .desk-intruders {
+    bottom: 5px;
+    left: 2%;
+    width: 96%;
+    font-size: 14px;
+    line-height: 1.15;
+    padding: 3px;
+    letter-spacing: .02em;
+  }
+  #stage:has(.night-desk:not(.night-held)):not(:has(.epic-night)) > #subtitle {
+    --caption-base: calc(var(--monitor-h) - 6px);
+    bottom: calc(100% - var(--desk-y) - var(--caption-base) / var(--stage-scale));
+    width: calc(var(--desk-width) - 12px);
     transform-origin: bottom left;
-    transform: scale(calc(1 / var(--stage-scale)));
-    font-size: 16px;
-    max-width: 96vw;
-    min-height: 52px;
-    padding: 4px 10px;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    padding: 3px 6px;
+    font-size: clamp(14px, 3.55vw, 18px);
+    line-height: 1.2;
   }
+  #stage:has(.night-desk:not(.night-held) .desk-intruders:not([hidden])):not(:has(.epic-night)) > #subtitle {
+    --caption-base: calc(var(--monitor-h) - 52px);
+  }
+  #stage:has(.night-desk:not(.night-held) .cam-frame .camper-door):not(:has(.epic-night)) > #subtitle {
+    /* Keep the insert and its caption legible when the camper speaks. */
+    left: calc(50% + var(--desk-width) * .17 / var(--stage-scale));
+    width: calc(var(--desk-width) * .64 - 8px);
+    padding-inline: 3px;
+  }
+  #ui:has(.dawn-report) .night-desk .trap-bar { visibility: hidden; }
+  #stage:has(.night-desk:not(.night-held)) .dawn-report {
+    left: 50%;
+    top: calc(var(--desk-y) + var(--desk-after) / var(--stage-scale));
+    translate: none;
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: var(--desk-width);
+    min-height: 52px;
+    font-size: 17px;
+  }
+  .night-desk:not(.night-held):has(.desk-gear:not(:empty)) .coach.on:not(.hold) {
+    inset: 27px 5px auto;
+    width: auto;
+  }
+
+  .night-desk:not(.night-held) .desk-gear {
+    display: flex;
+    gap: 5px;
+    position: absolute;
+    width: 100%;
+    bottom: calc(100% + var(--monitor-gap));
+    height: var(--gear-height);
+    pointer-events: auto;
+  }
+  .night-desk:not(.night-held) .desk-gear:has(> :nth-child(3)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 1fr 1fr;
+  }
+  .night-desk .desk-gear:empty,
+  .night-desk:not(.night-held):has(:is(.crossbow-actions,.crossbow-away):not([hidden])) .desk-gear { display: none; }
+  #ui .night-desk .desk-gear > .btn {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    inset: auto;
+    transform: none;
+    padding: 2px 4px;
+    align-items: center;
+    text-align: center;
+    line-height: 1.05;
+    min-height: 44px;
+    font-size: clamp(14px, 3.7vw, 17px);
+    letter-spacing: .02em;
+  }
+  #ui .night-desk .desk-gear .btn.moped-illustrated { padding-left: 46px; }
+  @media (max-width: 510px) {
+    #ui .night-desk .desk-gear .btn.epic-launch.moped-illustrated:not(:only-child) { padding-left: 4px; }
+    .night-desk .desk-gear .moped-illustrated:not(:only-child)::before { display: none; }
+  }
+  .night-desk .desk-gear .moped-illustrated::before { width: 37px; }
   .night-desk .epic-crossbow .crossbow-bolt-mark svg { height: 16px; }
   .night-desk .epic-crossbow .crossbow-key { display: none; }
   .night-desk .epic-crossbow .crossbow-ammo { margin-top: 1px; gap: 5px; }
-  .night-desk .epic-crossbow .crossbow-ammo small { font-size: 12px; }
-  .night-desk .desk-away, .night-desk .crossbow-actions {
-    inset: 562px auto auto 50%;
-    transform-origin: top left;
-    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
-    width: var(--desk-width);
+  .night-desk .epic-launch small { font-size: 12px; }
+  .night-desk:not(.night-held) .desk-away, .night-desk:not(.night-held) .crossbow-actions {
+    inset: var(--desk-after) auto auto 0;
+    transform: none;
+    width: 100%;
     height: auto;
-  }
-  #stage:has(.crossbow-away:not([hidden])) #subtitle {
-    top: calc(562px + 100px / var(--stage-scale));
-    bottom: auto;
-    transform-origin: top left;
-    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
-    width: min(96vw, 600px);
-    font-size: 16px;
   }
   .night-desk .desk-away { font-size: 17px; padding: 12px; text-align: center; }
   .night-desk:has(.desk-away:not([hidden])) .trap-bar { visibility: hidden; }
-  .night-desk:has(.crossbow-actions:not([hidden])) { --desk-below: 60px; }
-  .night-desk:has(.crossbow-band[data-state=note]:not([hidden])) { --desk-above: 120px; }
-  .night-desk:has(.crossbow-band:not([hidden])) .cam-frame .cam-clock { visibility: visible; }
-  .night-desk .crossbow-band {
-    left: 50%; top: auto; bottom: calc(100% + 6px / var(--stage-scale));
-    transform-origin: bottom left;
-    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
-    width: var(--desk-width);
+  .night-desk:not(.night-held) .crossbow-band {
+    inset: auto 0 calc(100% + var(--monitor-gap));
+    min-height: var(--gear-height);
     max-width: none;
-    min-height: 52px;
+    padding: 3px 6px;
     align-content: center;
     font-size: clamp(14px, 3.8vw, 17px);
   }
-  .night-desk .crossbow-band[data-state=note] { bottom: calc(100% + 65px / var(--stage-scale)); min-height: 0; }
-  .night-desk:not(.shot-monitor) :is(.night-top, .trap-bar, .coach.on) {
+  .night-desk:not(.night-held) .crossbow-band[data-state=note] {
+    inset: 27px 5px auto;
+    min-height: 0;
+    width: fit-content;
+  }
+  /* Story cutaways keep their original full-screen framing. */
+  .night-held:not(.shot-monitor) .night-top, .night-held:not(.shot-monitor) .desk-gear {
+    position: absolute;
     left: 50%;
-    right: auto;
-    width: var(--desk-width);
+    bottom: 100%;
+    width: min(98vw, 610px);
+    transform-origin: bottom left;
     transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
   }
+  .night-held:not(.shot-monitor) .desk-gear:not(:empty) { display: flex; gap: 4px; }
+  .night-held:not(.shot-monitor):has(.desk-gear:not(:empty)) .night-top { bottom: calc(100% + 60px / var(--stage-scale)); }
   .night-desk .night-top {
     top: auto;
-    bottom: calc(100% + var(--desk-above) / var(--stage-scale));
-    height: 62px;
-    transform-origin: bottom left;
+    bottom: calc(100% + var(--rail) + var(--monitor-gap));
+    left: 0;
+    right: 0;
+    height: var(--head-height,62px);
     display: grid;
     grid-template-columns: auto 1fr auto 44px;
     grid-template-areas: 'night wave wave pause' 'time energy house pause';
@@ -183,31 +405,18 @@
   .night-desk .night-top .shells-cell { grid-area: wave; justify-self: end; }
   .night-desk .night-top .icon-btn { grid-area: pause; width: 44px; height: 46px; }
   .night-desk:not(.night-held) .coach.on {
-    top: auto;
-    bottom: calc(100% + (68px + var(--desk-above)) / var(--stage-scale));
-    transform-origin: bottom left;
+    inset: auto 0 calc(100% + var(--head-height) + var(--rail) + 2 * var(--monitor-gap));
+    width: 100%;
     padding: 7px 9px;
     font-size: 15px;
     gap: 8px;
   }
   .night-desk .coach.on.hold { grid-template-columns: minmax(0, 1fr) minmax(0, max-content); }
   .night-desk .coach-action { min-height: 46px; padding: 4px 7px; font-size: 15px; }
-  .night-desk:not(.shot-monitor) .cam-label { font-size: calc(12px / var(--stage-scale)); letter-spacing: .04em; }
-  .night-desk:not(.shot-monitor) .cam-clock { font-size: calc(10px / var(--stage-scale)); }
-  .night-desk .mini .name, .night-desk .mini .count {
-    font-size: min(44px, calc(12px / var(--stage-scale)));
-    line-height: 1;
-    letter-spacing: .02em;
-    text-shadow: 0 2px 5px #000, 0 0 9px #000;
-  }
-  .night-desk .mini .cue-tag { font-size: 32px; letter-spacing: .02em; }
-  .night-desk .mini .door-bar { height: 12px; }
   .night-desk:not(.night-held) .trap-bar {
-    top: calc(562px + var(--desk-below) / var(--stage-scale));
-    bottom: auto;
+    inset: var(--after) 0 auto;
     height: auto;
-    max-height: calc(var(--desk-space) + 158px * var(--stage-scale) - var(--desk-below) - 5px);
-    transform-origin: top left;
+    max-height: calc(100dvh - var(--desk-top) - var(--after) - 4px - env(safe-area-inset-bottom));
     flex-wrap: wrap;
     overflow-y: auto;
     align-items: center;
@@ -252,8 +461,22 @@
   .night-desk .hand-queue:empty { display: none; }
   .night-desk .hand-queue b { padding: 2px 3px 0; font-size: 13px; }
   .night-desk .hand-gauge:has(.hand-queue:not(:empty)) .hand-title { display: none; }
-  @media (max-height: 710px) {
-    .night-desk:not(.night-held) .trap-bar { gap: 3px; padding: 4px; }
+  @media (max-height: 790px) {
+    #stage:has(.night-desk:not(.night-held)) {
+      --desk-width: min(98vw, max(308px, (100dvh - 345px) * 1.35));
+      --monitor-gap: 3px;
+      --head-height: 56px;
+      --gear-height: 46px;
+      --desk-top: max(calc(66px + var(--gear-height) + env(safe-area-inset-top)), min((var(--desk-clear) - 100px) / 2, var(--desk-clear) - 230px));
+    }
+    #stage:has(.night-desk:not(.night-held) .desk-gear:empty) {
+      --desk-top: max(calc(132px + env(safe-area-inset-top)), min((var(--desk-clear) - 100px) / 2, var(--desk-clear) - 206px));
+    }
+    #stage:has(.night-desk:not(.night-held) .desk-gear > :nth-child(2):last-child) { --gear-height: 56px; }
+    .night-desk:not(.night-held) .night-top { padding-block: 2px; }
+    .night-desk:not(.night-held) .coach.on { font-size: 14px; padding-block: 3px; border-width: 1px; }
+    .night-desk:not(.night-held) .trap-bar { gap: 3px; padding: 2px 4px; }
+    .night-desk:not(.night-held) .night-alert { min-height: 44px; }
     .night-desk .trap-bar:has(.trap:nth-child(4)) .trap { height: 50px; padding-block: 1px; gap: 1px; }
     .night-desk .trap .status, .night-desk .trap .power-cost { padding: 0 2px; font-size: 12px; line-height: 1; }
     .night-desk .trap-auto { min-height: 18px; font-size: 13px; }
@@ -263,6 +486,8 @@
   }
   @media (max-width: 359px) {
     .night-desk .night-top { gap: 2px 3px; font-size: 12px; }
+    #ui .night-desk .desk-gear:has(> :nth-child(2)) > .btn { font-size: 13px; padding-inline: 2px; }
+    .night-desk .desk-gear:has(> :nth-child(2)) small { font-size: 11px; line-height: 1.02; }
     .night-desk .night-top .cell { gap: 2px; }
     .night-desk .night-power { width: 22px; }
     .night-desk .door-contact { gap: 3px; font-size: 12px; }

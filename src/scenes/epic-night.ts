@@ -52,7 +52,7 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
 import { el, keepTab } from '../engine/dom';
-import { line as L, S } from '../engine/i18n';
+import { fmt, line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
 const button = (text: string, onClick: () => void) => el('button', { class: 'btn', text, onClick });
@@ -146,6 +146,7 @@ export class EpicNight {
   private reading = false;
   private launchButton: HTMLButtonElement | null = null;
   private launchHint: HTMLElement | null = null;
+  private whistleClock: Text | null = null;
   private nextMopedCheck = 0;
   mopedGroup = false;
   private previousFocus: HTMLElement | null = null;
@@ -200,20 +201,22 @@ export class EpicNight {
     }
     if (whistleInPocket(this.app.state!)) {
       const hint = el('small', { text: L('Un seul coup', 'One blast') });
+      hint.setAttribute('aria-live', 'polite');
       const blow = button(L('Souffler dans le sifflet', 'Blow the whistle'), () => {
         if (this.active || this.sim.outcome !== 'ongoing' || this.desk.inert || this.sim.awayFromDesk || this.sim.whistledAt !== null) return;
         const stopped = this.sim.blowWhistle();
         // Hugo's own single breath, the one of the morning at the hedge.
         audio.play('chief_dawn_whistle', .9);
         blow.disabled = true;
-        hint.textContent = stopped
-          ? L('Ils attendent le deuxième coup.', 'They wait for the second blast.')
-          : L('Personne dans le jardin pour l’entendre.', 'Nobody in the yard to hear it.');
+        const label = document.createTextNode(L('Sifflet utilisé', 'Whistle used'));
+        blow.replaceChildren(label, hint);
+        hint.textContent = stopped === 0 ? L('Personne n’a réagi.', 'Nobody reacted.')
+          : fmt(L('{n} {n:infecté arrêté|infectés arrêtés}', '{n} infected stopped'), { n: stopped });
+        if (stopped) this.whistleClock = label;
       });
       blow.classList.add('epic-launch', 'epic-whistle');
       blow.title = L('Le sifflet du Chef. Un seul coup cette nuit.', 'The Chief’s whistle. One blast tonight.');
       blow.append(hint);
-      blow.setAttribute('aria-live', 'polite');
       void audio.prepareSample('chief_dawn_whistle');
       this.desk.append(blow);
     }
@@ -237,16 +240,22 @@ export class EpicNight {
     this.launchButton = null;
   }
 
-  syncMoped(): void {
+  syncEquipment(): void {
+    if (this.whistleClock && this.sim.whistledAt !== null) {
+      const seconds = Math.ceil(this.sim.whistledAt + LAST_WATCH.whistle.seconds - this.sim.time);
+      const label = seconds > 0 ? L(`Sifflet · ${seconds} s`, `Whistle · ${seconds}s`) : L('Sifflet utilisé', 'Whistle used');
+      if (this.whistleClock.data !== label) this.whistleClock.data = label;
+      if (seconds <= 0) this.whistleClock = null;
+    }
     const sector = this.mopedSector;
     if (!sector || !this.launchHint || !this.launchButton || this.sim.time < this.nextMopedCheck) return;
     this.nextMopedCheck = this.sim.time + 0.15;
     const blind = this.sim.cameraLost === sector;
     const targets = blind ? 0 : this.sim.mopedTargets(sector);
     this.mopedGroup = targets >= 3;
-    const cue = blind ? L('Caméra coupée · Tir à l’aveugle', 'No signal · Blind release')
-      : this.mopedGroup ? L('Groupe en approche · Lâche !', 'Group incoming · Release!')
-      : targets ? L('Peu de monde · Attends le groupe', 'Few targets · Wait for more')
+    const cue = blind ? L('Départ à l’aveugle', 'Blind release')
+      : this.mopedGroup ? L('Groupe en vue · Lâche !', 'Group in sight · Release!')
+      : targets ? L('Attends le groupe', 'Wait for the group')
       : L('Haie dégagée · Attends', 'Hedge clear · Wait');
     if (this.launchHint.textContent !== cue) {
       this.launchHint.textContent = cue;
