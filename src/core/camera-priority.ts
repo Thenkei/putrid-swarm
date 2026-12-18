@@ -1,4 +1,4 @@
-import type { SectorThreat } from './night';
+import type { DeviceRuntime, NightSim, Opportunity, SectorThreat } from './night';
 import type { SectorId } from './types';
 
 interface CameraStatus {
@@ -14,6 +14,39 @@ export interface CameraPriority {
   readonly reason: 'breached' | 'critical' | 'movement';
 }
 
+export interface TrapSignal {
+  readonly device: DeviceRuntime;
+  readonly slot: number;
+  readonly opportunity: Opportunity;
+}
+
+/** A yellow cue must agree on the picture, tab and alert. */
+export function trapOpening(sim: NightSim, id: number, queued?: ReadonlySet<number>): Opportunity | null {
+  if (queued?.has(id)) return null;
+  const opportunity = sim.opportunity(id);
+  return opportunity.now && !sim.reachesCarrier(id) ? opportunity : null;
+}
+
+/** One specific key, across every page of the feed. A log's short sweep
+ * takes precedence over a support device covering a much wider area.
+ * Otherwise prefer the larger catch, keeping key order on a tie. */
+export function trapSignal(sim: NightSim, sector: SectorId, queued: ReadonlySet<number>): TrapSignal | null {
+  if (sim.cameraLost === sector || sim.awayFromDesk) return null;
+  let best: TrapSignal | null = null;
+  for (const [slot, device] of sim.manualDevicesIn(sector).entries()) {
+    const opportunity = trapOpening(sim, device.id, queued);
+    if (!opportunity) continue;
+    if (best) {
+      const log = device.type === 'log';
+      const previousLog = best.device.type === 'log';
+      if (previousLog && !log) continue;
+      if (previousLog === log && opportunity.targets <= best.opportunity.targets) continue;
+    }
+    best = { device, slot, opportunity };
+  }
+  return best;
+}
+
 export function cameraPriority(cameras: readonly CameraStatus[], current: SectorId): CameraPriority | null {
   let target: CameraPriority | null = null;
   let bestRank = 0;
@@ -21,10 +54,13 @@ export function cameraPriority(cameras: readonly CameraStatus[], current: Sector
   for (const { sector, threat, doorRatio, dark, cue } of cameras) {
     // The door can still be heard after its camera goes dark.
     const count = dark ? 0 : threat.count;
-    const score = threat.atDoor * 3 + count + (!dark && threat.boss ? 6 : 0) + (!dark && cue ? 8 : 0);
+    const canAct = !dark && cue;
+    const score = threat.atDoor * 3 + count + (!dark && threat.boss ? 6 : 0) + (canAct ? 8 : 0);
     if (score === 0) continue;
     const pressured = threat.atDoor > 0 || count > 0;
-    const rank = threat.breached && pressured ? 3 : threat.atDoor > 0 && doorRatio <= 0.25 ? 2 : 1;
+    // Doors about to fall still come first. A passing crowd should not
+    // bury a short opening to use a trap on another camera.
+    const rank = threat.breached && pressured ? 3 : threat.atDoor > 0 && doorRatio <= 0.25 ? 2 : canAct ? 1 : 0;
     if (rank < bestRank || (rank === bestRank && (score < bestScore || (score === bestScore && sector !== current)))) continue;
     target = { sector, reason: rank === 3 ? 'breached' : rank === 2 ? 'critical' : 'movement' };
     bestRank = rank;

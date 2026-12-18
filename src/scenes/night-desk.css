@@ -8,6 +8,25 @@
   color: #ffe3af;
 }
 .night-desk .night-alert.urgent:enabled { background: #572519; border-color: #ff9077; }
+.night-desk .night-alert:has(.alert-trap:not(:empty)) {
+  padding-block: 2px;
+  line-height: 1.05;
+  letter-spacing: .01em;
+}
+.night-desk .alert-trap:not(:empty) {
+  display: block;
+  color: #ffdc72;
+  font-weight: 700;
+  font-size: .96em;
+  text-wrap: balance;
+  margin-top: 2px;
+}
+.night-desk .night-alert:not(.urgent):enabled:has(.alert-trap:not(:empty)) {
+  background: #ffd249;
+  border-color: #fff1bd;
+  color: #251707;
+}
+.night-desk .night-alert:not(.urgent):enabled .alert-trap { color: #251707; }
 .night-desk .night-alert:disabled .alert-shortcut,
 .night-desk:has(.crossbow-actions:not([hidden])) .alert-shortcut { display: none; }
 /* Keep the key and the whole device name when six controls share the

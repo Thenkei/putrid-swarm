@@ -42,8 +42,8 @@ function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {
 }
 
 /**
- * The hand-fired traps of the camera on screen that a waiting press will fire, so their buttons can
- * say the hand is coming. A trap key waiting behind a camera change belongs to the next camera.
+ * The desk should not offer a shot again while the hand is on its way.
+ * A trap key waiting behind a camera change belongs to the next camera.
  */
 export function trapsAwaitingHand(view: HandView | null, sim: NightSim): Set<number> {
   const ids = new Set<number>();
@@ -52,7 +52,7 @@ export function trapsAwaitingHand(view: HandView | null, sim: NightSim): Set<num
   for (const press of view.queue) {
     if (press.kind === 'look') camera = press.sector;
     else if (press.kind === 'fire') ids.add(press.deviceId);
-    else if (camera === sim.camera) {
+    else {
       const device = sim.manualDevicesIn(camera)[press.slot];
       if (device) ids.add(device.id);
     }

@@ -1,3 +1,4 @@
+import { trapOpening } from '../core/camera-priority';
 import type { DeviceRuntime, NightSim } from '../core/night';
 import type { SectorId } from '../core/types';
 import { el } from '../engine/dom';
@@ -54,7 +55,7 @@ export class TrapPages {
   }
 
   /** A yellow tab offers a shot. Never change the player's shortcuts on a cue. */
-  sync(sim: NightSim, sector: SectorId, devices: DeviceRuntime[], cues: boolean, locked: boolean) {
+  sync(sim: NightSim, sector: SectorId, devices: DeviceRuntime[], cues: boolean, locked: boolean, queued?: ReadonlySet<number>) {
     const count = Math.ceil(devices.length / TRAPS_PER_PAGE);
     if (this.root.hidden !== (count < 2)) this.root.hidden = count < 2;
     if (count < 2) return;
@@ -68,7 +69,7 @@ export class TrapPages {
       const current = page === index;
       const start = index * TRAPS_PER_PAGE;
       const ready = cues && !current && devices.slice(start, start + TRAPS_PER_PAGE)
-        .some(d => sim.opportunity(d.id).now && !sim.reachesCarrier(d.id));
+        .some(d => trapOpening(sim, d.id, queued));
       if (button.disabled !== locked) button.disabled = locked;
       if (button.getAttribute('aria-pressed') !== String(current)) {
         button.setAttribute('aria-pressed',String(current));

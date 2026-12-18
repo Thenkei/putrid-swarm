@@ -715,7 +715,7 @@ export const fr = {
     broken: 'Cassé',
     noEnergy: 'Charge basse',
     seconds: '{s} s',
-    noTraps: 'Aucun piège à déclencher à la main',
+    noTraps: 'Aucun piège manuel sur cette caméra',
     rig: { wire: 'Fil à ressort', chimes: 'Carillon' },
     dawn: 'Aube',
     breach: 'BRÈCHE · {sector}',

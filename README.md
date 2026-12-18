@@ -152,7 +152,7 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Encounter | `1`–`8` | pick a way out (each shows what it costs before it is chosen) |
 | Encounter | `Space` or click the plank | throw a washer where the marker is |
 | Night | `1`–`4`, `Tab` | switch camera (or click a thumbnail) |
-| Night | `Space` | jump to the most threatened camera |
+| Night | `Space` or tap the alert | check a breach or failing door first, then a trap with targets, then movement. If the alert names a trap, it opens its camera and page. Fire separately with its key or button. |
 | Night | `A Z E R T Y` (the top-left letter row on any layout) | fire the hand-fired traps of the current camera |
 | Night, one arm | the same keys | one hand works both rows: a key on the other row than the last one waits for the hand to get there (the hand on the trap bar shows it), then is done by itself |
 | Night | click a hand-fired trap in the feed | fire it |

@@ -163,18 +163,29 @@ async function deskCases() {
     },game);
     await page.locator('.trap-tabs .ready[data-page="2"]').waitFor();
     await shot('alert');
-    await press('PageDown');
+    const alert=page.locator('.night-alert');
+    assert.match(await alert.textContent(), /Page 2.*Rondin.*2/i);
+    await press('Space');
     await page.locator('.trap.now[data-trap="60"]').waitFor();
+    assert.ok(await alert.isDisabled());
+    assert.ok((await alert.innerText()).includes(await page.locator('[data-trap="60"] .key b').innerText()));
     assert.match(await page.locator('[data-trap="60"] .status').innerText(),/2 cibles/i);
     await shot('targets');
     assert.deepEqual(await page.evaluate(()=>window.__app.scene.deviceVisuals('portail').filter(d=>d.label).map(d=>d.id)),[60,61]);
     await press('PageUp');
+    // Choosing another camera by number preserves the gate's selected page.
+    await press('Digit2');
+    await page.locator('.mini.cue[aria-keyshortcuts="1"]').waitFor();
+    await shot('other-camera');
+    await press('Digit1');
+    await page.locator('.trap-tabs [aria-pressed=true][data-page="1"]').waitFor();
     await page.evaluate(()=>{
       const s=window.__app.scene;
       s.sim.cameraLost='portail';
       s.syncHud();
     });
     assert.equal(await page.locator('.trap-tabs .ready,.trap.now').count(),0);
+    assert.equal(await page.locator('.alert-trap').textContent(),'');
     assert.doesNotMatch(await page.locator('.trap-bar').innerText(),/cibles/i);
     await press('PageDown');
     assert.equal(await page.locator('.trap.now').count(),0);
@@ -210,6 +221,33 @@ async function deskCases() {
     assert.deepEqual(await page.evaluate(()=>window.__app.scene.sim.handView().queue),
       [{kind:'look',sector:'portail'},{kind:'key',slot:6}]);
     await page.evaluate(()=>window.tick(130));
+    assert.deepEqual(await page.evaluate(()=>[50,60].map(id=>window.__app.scene.sim.device(id).state)),['armed','active']);
+
+    // Follow an actual call while the hand is still at the barn controls.
+    // The following press must address slot 6 even before the camera retunes.
+    await page.evaluate(()=>window.fixture('hand'));
+    await press('Digit2');
+    await page.evaluate(()=>window.tick(75));
+    await press('KeyQ');
+    await page.evaluate(()=>{
+      const {sim}=window.__app.scene;
+      const log=sim.device(60);
+      for (let i=0;i<2;i++) Object.assign(sim.spawn('shambler','portail',false),{x:log.x+.4+i*.2,y:log.y+.5});
+      window.__app.scene.syncHud();
+    });
+    await page.locator('.mini.cue[aria-keyshortcuts="1"]').waitFor();
+    assert.match(await alert.innerText(),/Rondin.*2/i);
+    await press('Space');
+    await press('KeyQ');
+    assert.deepEqual(await page.evaluate(()=>window.__app.scene.sim.handView().queue),
+      [{kind:'look',sector:'portail'},{kind:'key',slot:6}]);
+    await page.locator('.mini.cue[aria-keyshortcuts="1"]').waitFor({state:'hidden'});
+    await page.evaluate(()=>window.tick(67));
+    await page.locator('.trap.queued[data-trap="60"]').waitFor();
+    assert.equal(await page.locator('.trap.now,.trap-tabs .ready').count(),0);
+    assert.equal(await page.locator('.alert-trap').textContent(),'');
+    await shot('alert-queued');
+    await page.evaluate(()=>window.tick(64));
     assert.deepEqual(await page.evaluate(()=>[50,60].map(id=>window.__app.scene.sim.device(id).state)),['armed','active']);
 
     // The carrier temporarily hands two automatic devices over to a full desk.
