@@ -3,8 +3,7 @@
 .scavenge .search-cost.paid { color: #ffdfa3; font-weight: 600; }
 .scavenge .vachette-cost .paid { color: #734322; }
 
-/* Use the physical viewport here. The underlying room keeps its camera and,
-   in portrait, place-things.css already cancels the raised stage on modals. */
+/* The puzzle uses the physical viewport independently of the room behind it. */
 @media (max-width: 1100px), (max-height: 620px), (orientation: portrait) {
   #stage:has(.scavenge) { overflow: visible; }
   .modal.scavenge {

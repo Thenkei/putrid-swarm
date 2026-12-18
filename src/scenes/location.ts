@@ -10,7 +10,7 @@ import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
 
 import { epicObject } from './epic-day';
-import { placeThings, type PlaceThings } from './place-things';
+import { fitPlace, placeThings, type PlaceThings } from './place-things';
 import { loadedGarageBoot } from './garage-boot';
 import { garageEmptyPlace } from './garage-empty-place';
 import { closedGarageDrawer, type GarageFind, garageFinds, parkedGarageMoped, pullGarageDrawer, searchGarageKeys } from './garage-keys';
@@ -77,6 +77,8 @@ function neighborNote(id: NeighborId, note: NeighborNote, day?: number): string 
 
 export class LocationScene implements Scene {
   private hud!: HTMLElement;
+  private readonly frame = el('div', { class: 'place-window' });
+  private stopFitting?: () => void;
   private previousStock: GameState | undefined;
   /** The things of the place in their own shape, built again with the hud. */
   private things: PlaceThings | null = null;
@@ -157,10 +159,14 @@ export class LocationScene implements Scene {
   enter(): void {
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
-    this.hud = el('div');
+    this.hud = el('div', { class: 'place-hud' });
+    this.hud.tabIndex = -1;
+    this.hud.setAttribute('role', 'group');
+    this.hud.setAttribute('aria-label', S().location[this.id].name);
     this.overlay = el('div');
     this.lootAnnouncement.setAttribute('role', 'status');
     this.app.ui.append(this.hud, this.overlay, this.lootAnnouncement);
+    this.stopFitting = fitPlace(this.app, this.frame);
     window.addEventListener('pointermove', this.nearThings);
     const returnToRoom = () => {
       this.refresh();
@@ -190,8 +196,9 @@ export class LocationScene implements Scene {
    * lit by a focus the scene placed itself. With nothing left to search, on the way home.
    */
   private focusSearch(): void {
-    const left = this.hud.querySelector('.spot:not(.done,.blocked,.claimed):enabled') !== null;
-    this.hud.querySelector<HTMLElement>(left ? '.topbar .label-strong' : '.loc-leave button')?.focus({ preventScroll: true });
+    const left = this.hud.querySelector('.spot:not(.done,.blocked,.claimed):enabled, .has-receipt');
+    const target = left ? this.hud : this.hud.querySelector<HTMLButtonElement>('.loc-leave button');
+    target?.focus({ preventScroll: true });
   }
 
   /** Three people crossed on the grocery's doorstep, once: a card, no word from them, no daylight lost. */
@@ -278,7 +285,6 @@ export class LocationScene implements Scene {
     const coverTargets = concealableSpots(state);
 
     const placeName = el('span', { class: 'label-strong', text: s.location[this.id].name, title: s.location[this.id].name });
-    placeName.tabIndex = -1;
     const topbar = el('div', { class: 'topbar' }, [
       placeName,
       el('span', { class: 'sep' }),
@@ -323,11 +329,12 @@ export class LocationScene implements Scene {
       const opened = !done && hasViceLeftovers(state, this.id, index);
       const coverTarget = this.concealing && coverTargets.includes(index);
       const receipt = looted && this.id === 'hardware' && index === HARDWARE_SPRING_BIN && state.springReceipt === 'left';
-      const blocked = !done && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
+      const blocked = !done && !receipt && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
       const status = coverTarget ? s.stashCover.target
         : receipt ? covered ? s.stashCover.tornReceipt : s.springReceipt.found
         : covered ? looted ? s.stashCover.torn : s.stashCover.intact
         : looted ? s.loc.looted
+        : done ? s.loc.searched
         : opened ? s.viceLeftovers.found : null;
       const hint = el(
         'span',
@@ -336,6 +343,7 @@ export class LocationScene implements Scene {
           const url = assetUrl(`icons_${id}`);
           const img = el('img', { style: { width: '20px', height: '18px', objectFit: 'contain' } });
           if (url) img.src = url;
+          img.alt = s.res[id];
           return img;
         }), spot.shells ? shellChip('', 'spot-shells') : null],
       );
@@ -344,8 +352,7 @@ export class LocationScene implements Scene {
         {
           class: `spot ${done ? 'done' : ''} ${looted ? 'looted' : ''} ${blocked ? 'blocked' : ''} ${receipt ? 'has-receipt' : ''} ${covered ? 'covered' : ''} ${coverTarget ? 'cover-target' : ''} ${opened ? 'vice-leftovers' : ''}`,
           style: { left: `${p.x}px`, top: `${p.y}px` },
-          title: status ?? (done ? s.loc.searched : blocked ? this.stop ? this.stopLine : s.loc.noTime
-            : this.searchForecast(afterSearch)),
+          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status ?? this.searchForecast(afterSearch),
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
@@ -359,7 +366,8 @@ export class LocationScene implements Scene {
           el('span', { class: 'tag' }, [name, status ? el('small', { text: status }) : null, done || opened || this.concealing ? null : hint]),
         ],
       );
-      button.setAttribute('aria-label', [name, status ?? (done ? s.loc.searched : null)].filter(Boolean).join(' · '));
+      button.setAttribute('aria-label', [name, status, blocked ? button.title : null].filter(Boolean).join(' · '));
+      if ((done && !receipt) || blocked) button.setAttribute('aria-disabled', 'true');
       things.dress(button, spot.key);
       return button;
     });
@@ -413,30 +421,33 @@ export class LocationScene implements Scene {
     this.previousStock = state;
     const status = el('div', { class: 'location-status' }, [this.readouts]);
 
-    // Two groups that are nothing on a wide screen (each child stands where it always stood) and, on a phone held
-    // upright, what is read above the strip of the painting and what is pressed under it (place-things.css).
-    const over = el('div', { class: 'place-over' }, [topbar, status]);
+    // The painting, its props and its outlines share one transform. The
+    // controls and the overlaid puzzles keep their own screen coordinates.
+    const art = el('div', { class: 'place-art' }, [things.layer, ...spots]);
+    const over = el('div', { class: 'place-over' }, [topbar]);
     const under = el('div', { class: 'place-under' }, [things.list, title, leave]);
-    this.hud.replaceChildren(things.layer, over, ...spots.filter(spot => spot !== null), under);
-    this.depth.attach(this.hud);
+    this.frame.replaceChildren();
+    const desk = el('div', { class: 'place-desk' }, [over, this.frame, status, under]);
+    this.hud.replaceChildren(art, desk);
+    this.depth.attach(art);
     this.updateNoiseGauge();
     if (this.id === 'garage' && epicFlag(state, 'loaded')) {
-      this.hud.prepend(loadedGarageBoot(this.app));
+      art.prepend(loadedGarageBoot(this.app));
     }
-    if (this.id === 'garage' && epicFlag(state, 'moped') > 0) this.hud.append(garageEmptyPlace(mechanicAtBench(state)));
+    if (this.id === 'garage' && epicFlag(state, 'moped') > 0) art.append(garageEmptyPlace(mechanicAtBench(state)));
     // Gérard's drawer is scenery before it is a find: shut until somebody pulls it, whatever became of the moped.
     const drawerShut = this.id === 'garage' && !garageDrawerOpen(state);
     // The canvas veils the room toward dusk (see render): the picture of the shut drawer takes the same veil, or it would glow.
-    if (drawerShut) this.hud.prepend(closedGarageDrawer(Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5));
+    if (drawerShut) art.prepend(closedGarageDrawer(Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5));
     if (this.id === 'garage' && state.day >= MOPED_UNLOCK_DAY && !epicFlag(state, 'loaded') && !epicFlag(state, 'moped')) {
       // While Gérard is at his bench the moped is only looked at: no close-up, no key, no try.
       const watched = mechanicAtBench(state);
       const searching = !watched && !epicFlag(state, 'garageKey') && !epicFlag(state, 'garageStarterBroken') && !this.stop && !this.concealing;
       const inspect = (place: GarageFind) => searchGarageKeys(this.app, place,
         assetUrl(heroArt(location.plate, oneArmed(state))), searching, () => this.refresh());
-      this.hud.append(parkedGarageMoped(this.app, () => inspect('model'), watched));
+      art.append(parkedGarageMoped(this.app, () => inspect('model'), watched));
       const pull = canOpenGarageDrawer(state) ? () => pullGarageDrawer(this.app, () => this.refresh()) : undefined;
-      if (searching) this.hud.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect, { shut: drawerShut, pull }));
+      if (searching) art.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect, { shut: drawerShut, pull }));
     }
     if (this.id === 'police' && !this.concealing) {
       const veil = Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5;
@@ -444,7 +455,7 @@ export class LocationScene implements Scene {
         this.refresh();
         this.hud.querySelector<HTMLButtonElement>(`[data-seal="${kind}"]`)?.focus({ preventScroll: true });
       };
-      this.hud.prepend(...policeProps(this.app, {
+      art.prepend(...policeProps(this.app, {
         register: () => openRegister(this.app, reopen('register')),
         rack: () => openRack(this.app, () => this.refresh(), () => { reopen('rack')(); this.checkEscort(); }),
       }, location.plate, veil));
@@ -455,9 +466,9 @@ export class LocationScene implements Scene {
         this.refresh();
         this.hud.querySelector<HTMLButtonElement>('[data-seal="book"]')?.focus({ preventScroll: true });
       }));
-      if (book) this.hud.prepend(book);
+      if (book) art.prepend(book);
       const lying = cashBookLying(this.app, location.plate, Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5);
-      if (lying) this.hud.prepend(lying);
+      if (lying) art.prepend(lying);
     }
     // What is read or opened here lights up in its own shape too: the book, the register, the rack.
     for (const seal of this.hud.querySelectorAll<HTMLButtonElement>('.seal-spot')) {
@@ -467,25 +478,41 @@ export class LocationScene implements Scene {
     }
     this.finds = this.concealing ? [] : findsAt(this.state).map(kind =>
       epicFind(this.app, kind, !!this.stop, (ctx, age) => this.render(ctx, age, kind)));
+    const caption = art.querySelector('.garage-moped-memory');
+    if (caption) this.frame.append(caption);
     if (!this.concealing) {
       for (const { spot, kind } of this.finds) {
         things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
-        this.hud.append(spot);
+        art.append(spot);
       }
-      if (!this.finds.length && !this.stop) {
-        const curiosity = epicObject(this.app, () => this.refresh());
-        if (curiosity) this.hud.append(curiosity);
-      }
-      if (this.id === 'townhall') this.hud.append(hallDoor(this.app, things, () => this.refresh()));
+      if (this.id === 'townhall') art.append(hallDoor(this.app, things, () => this.refresh()));
       if (!this.stop && (this.id === 'grocery' || (this.id === 'garage' && state.day >= 5))) {
-        this.hud.append(bandPhoto(this.app, things));
+        art.append(bandPhoto(this.app, things));
       }
       const spare = spareSpot(this.app, things, () => this.refresh());
-      if (spare) this.hud.append(spare);
+      if (spare) art.append(spare);
       const flowers = flowerSpot(this.app, things, () => this.refresh());
-      if (flowers) this.hud.append(flowers);
+      if (flowers) art.append(flowers);
     }
-    if (listTop) things.list.scrollTop = listTop;
+    // Keep the terms of loading the moped together with the action.
+    const load = !this.concealing && !this.finds.length && !this.stop ? epicObject(this.app, () => this.refresh()) : null;
+    if (load) things.list.prepend(load);
+    // Small notes and garage props have no searchable outline. Reuse
+    // their actions, including the first inspection and Gérard's locks.
+    if (!this.concealing) {
+      const props = '.pinned-scrap, .garage-boot-inspect, button.garage-parked-moped, .garage-key-spot, .garage-oil-stain';
+      for (const prop of art.querySelectorAll<HTMLButtonElement>(props)) {
+        const label = prop.getAttribute('aria-label');
+        if (label) things.list.append(el('button', {
+          class: 'place-list-item place-extra', text: label, disabled: prop.disabled,
+          onClick: () => {
+            if (prop.hasAttribute('aria-controls')) prop.focus({ preventScroll: true });
+            prop.click();
+          },
+        }));
+      }
+    }
+    if (listTop && !load) things.list.scrollTop = listTop;
   }
 
   private showSpringReceipt(at: { x: number; y: number }): void {
@@ -931,7 +958,7 @@ export class LocationScene implements Scene {
         pop.style.animationDuration = '1.29s';
         pop.style.animationFillMode = 'both';
       }
-      this.hud.append(pop);
+      this.frame.append(pop);
       window.setTimeout(() => pop.remove(), 1900);
     }
   }
@@ -1041,6 +1068,7 @@ export class LocationScene implements Scene {
   }
 
   exit(): void {
+    this.stopFitting?.();
     this.depth.close();
     window.removeEventListener('pointermove', this.nearThings);
     this.puzzle?.close();

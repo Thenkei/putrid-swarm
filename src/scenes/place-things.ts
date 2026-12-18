@@ -5,7 +5,7 @@
 // name, their state, their keyboard order): only what is drawn changes.
 
 import { el } from '../engine/dom';
-import { STAGE_H, STAGE_W } from '../engine/app';
+import { STAGE_H, STAGE_W, type App } from '../engine/app';
 import { platePoint } from './common';
 import { PLACE_SHAPES } from './place-shapes';
 import './place-things.css';
@@ -84,8 +84,7 @@ export interface PlaceThings {
   /** What is under the pointer or the focus, told at the foot of the place. Empty, and hidden, when nothing is. */
   readonly line: HTMLElement;
   /**
-   * The same things by name, one line each: shown only on a phone held upright, where the painting is a strip too
-   * small to be pressed, under it. A line presses its thing.
+   * On compact screens the same actions are also available by name beside or below the room.
    */
   readonly list: HTMLElement;
   /**
@@ -98,6 +97,34 @@ export interface PlaceThings {
   /** The pointer has moved over the place: the outlines near it answer. */
   warm(clientX: number, clientY: number): void;
   cool(): void;
+}
+
+/** Keep the entire 16:9 room in the space left by the live controls. On
+ * desktop the frame has no box and the ordinary stage is already correct.
+ * Work in stage units so the canvas and every prop share the same rounding. */
+export function fitPlace(app: App, frame: HTMLElement): () => void {
+  const stage = app.canvas.parentElement!;
+  const clear = () => {
+    for (const name of ['--place-x', '--place-y', '--place-zoom']) stage.style.removeProperty(name);
+  };
+  const fit = () => {
+    const area = frame.getBoundingClientRect();
+    if (!area.width || !area.height) return clear();
+    const bounds = app.ui.getBoundingClientRect();
+    const unit = bounds.width / STAGE_W;
+    const zoom = Math.min(area.width / STAGE_W, area.height / STAGE_H) / unit;
+    stage.style.setProperty('--place-x', (area.left + area.width / 2 - bounds.left) / unit + 'px');
+    stage.style.setProperty('--place-y', (area.top + area.height / 2 - bounds.top) / unit + 'px');
+    stage.style.setProperty('--place-zoom', String(zoom));
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(frame);
+  window.addEventListener('resize', fit);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', fit);
+    clear();
+  };
 }
 
 /** The things of one place on one painting. */
@@ -145,16 +172,22 @@ export function placeThings(plate: string): PlaceThings {
       const lit = (): void => {
         const on = button.matches(':hover, :focus-visible');
         path.classList.toggle('is-on', on);
+        item.classList.toggle('is-linked', on);
         path.classList.toggle('is-focus', button.matches(':focus-visible'));
         if (on) tell(button, told);
         else if (shown === button) tell(null);
       };
       for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, lit);
-      // Its line in the list: what the foot would tell of it, without the hour of the return (the leave button has it).
+      // The list and the painting activate the same action and light up together.
       const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, told().slice(0, 3).filter((part): part is Node | string => part !== null));
       item.type = 'button';
       item.disabled = button.disabled || button.getAttribute('aria-disabled') === 'true';
       if (rest) item.classList.add('is-held');
+      if (button.classList.contains('cover-target')) item.classList.add('is-target');
+      if (button.classList.contains('blocked')) item.title = button.title;
+      const link = (event: Event) => path.classList.toggle('is-linked',
+        !item.disabled && (event.type === 'pointerenter' || item.matches(':focus-visible')));
+      for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) item.addEventListener(type, link);
       // Which line is whose: the checks press the line where the thing itself cannot be pressed.
       button.dataset.line = item.dataset.line = String(list.childElementCount);
       list.append(item);
