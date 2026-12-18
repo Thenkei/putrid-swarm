@@ -262,11 +262,11 @@ export class MapScene implements Scene {
       : daylightMinutes(visitBudget(departure, LOCATIONS[id], count).hoursAfterReturn);
     this.app.save('outing', id);
     const stop = roadStop(departure, id);
-    if (stop) {
+    if (stop && stop !== 'shutter') {
       this.travel(id, departure, (windscreen, seamless) => this.app.go(
         () => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen, yardMinutes),
         seamless ? 'cut' : 'fade'),
-        undefined, stop === 'shutter' ? undefined : stop);
+        undefined, stop);
       return;
     }
     if (shouldPlayCrossing(departure, id)) {

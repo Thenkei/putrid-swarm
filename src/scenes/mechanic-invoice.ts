@@ -19,6 +19,7 @@ export function invoiceDetail(invoice: NonNullable<ReturnType<typeof pinnedInvoi
     el('tbody', {}, [
       invoice.springs ? row(invoice.springs === 1 ? line('Ressort', 'Spring') : S().res.springs, invoice.springs) : null,
       invoice.scrap ? row(S().res.scrap, invoice.scrap) : null,
+      invoice.battery ? row(line('Batterie du Campeur', 'Camper’s battery'), invoice.battery) : null,
       invoice.supplies ? row(line('Fournitures prises à l’atelier', 'Supplies taken from the workshop'), invoice.supplies) : null,
       // The shells of his locker, counted one by one and named: the box he never paid the hardware shop for.
       invoice.shells ? row(S().shellTrail.garage.slip, invoice.shells) : null,

@@ -1,0 +1,85 @@
+#stage:has(.shutter) { overflow:visible; }
+#ui > .shutter {
+  position:absolute; top:50%; left:50%; width:100vw; height:100dvh;
+  transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale)));
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(222px,34vw,540px);
+  pointer-events:auto; background:#1e1510; color:#f6e5c7;
+}
+/* Two equal plates, one above the other. The gap below the shutter stays on
+   screen at the same height on both. Only the picture is magnified. */
+.shutter-window, .shutter-receipt {
+  container-type:size; position:relative; width:100%; height:100%;
+  min-width:0; min-height:0; overflow:hidden; padding:0; border:0;
+  background:#25180f; cursor:zoom-in;
+}
+.shutter-window img {
+  pointer-events:none; position:absolute; max-width:none;
+  width:max(148cqw,204cqh); height:auto;
+  --row:0%; left:54%; top:72%; translate:-40.5% calc(var(--row) - 36%);
+}
+.shutter[data-side=out] .shutter-window img { --row:-50%; }
+.shutter-window[aria-pressed=true] { cursor:zoom-out; }
+.shutter-window[aria-pressed=true] img {
+  width:max(284cqw,335cqh); left:50%; top:63%; translate:-47% calc(var(--row) - 38%);
+}
+.shutter[data-side=out] .shutter-window[aria-pressed=true] img { translate:-43% calc(var(--row) - 38%); }
+.shutter-inspect {
+  position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left));
+  padding:7px 12px 7px 40px; font:600 clamp(16px,1.4vw,20px)/1.1 var(--hud-font);
+  color:#ffeabc; border:1px solid #be925a; border-radius:4px;
+  background: #1d130be8 url('../cursors/inspect.svg') 6px center / 26px no-repeat;
+  box-shadow:1px 3px 4px #29120252;
+}
+.shutter-window:focus-visible { outline:3px solid #fbd078; outline-offset:-4px; }
+.shutter-window:focus-visible .shutter-inspect, .shutter-window:hover .shutter-inspect { border-color:#ffe8b7; color:#fff9ed; }
+.shutter-window:disabled { opacity:1; cursor:default; }
+.shutter-desk {
+  display:flex; flex-direction:column; justify-content:safe center;
+  gap:clamp(10px,2vh,18px); padding:clamp(14px,2.4vw,44px);
+  padding-right:max(clamp(14px,2.4vw,44px), env(safe-area-inset-right));
+  min-width:0; min-height:0; overflow:auto;
+  border-left:3px ridge #b58b58;
+  background:linear-gradient(110deg,#3b2b1f,#19110c 70%);
+  font:clamp(16px,1.6vw,23px)/1.24 var(--slab-font);
+}
+.shutter-desk small { color:#ebc58b; font:600 clamp(16px,1.6vw,22px)/1.08 var(--hud-font); }
+.shutter-desk h2, .shutter-desk p, .shutter-desk blockquote { margin:0; }
+.shutter-desk h2 { font-size:clamp(20px,2.2vw,34px); line-height:1.04; color:#ffcd83; }
+.shutter-desk p { font:italic clamp(16px,1.55vw,21px)/1.26 Georgia,serif; color:#efd9be; }
+.shutter-desk .btn { flex:none; width:100%; min-height:48px; padding:7px; font-size:clamp(16px,1.5vw,20px); }
+.shutter-desk .shutter-horn { border-color:#bb8256; background:#542d20; }
+.shutter-beats { color:#ffcf77; }
+.shutter-receipt { display:grid; place-items:center; cursor:auto; }
+.shutter-receipt::before {
+  content:''; position:absolute; inset:-8px; filter:blur(4px);
+  background:linear-gradient(#2c18098a,#210d05b0),url('../assets/garage-shutter.webp') 30% top / max(100%,210cqh) auto no-repeat;
+}
+.shutter-slip {
+  width:min(80cqw,85cqh,414px); padding:clamp(14px,6cqh,44px) clamp(12px,4cqw,34px);
+  background:repeating-linear-gradient(#bc676600 0 23px,#bc67662c 23px 24px),linear-gradient(125deg,#d79a8a,#fee0cb 42%,#e0ac9a);
+  transform:rotate(-4deg); color:#572e27; font:clamp(17px, min(5.2cqw,6cqh),28px)/1.2 Kalam,cursive;
+  box-shadow:-2px 6px 0 #b88173, 1px 10px 24px #15060199;
+}
+.shutter-slip small { display:inline-block; padding:3px 5px; border:1px solid; font:600 14px/1.1 var(--hud-font); text-transform:uppercase; }
+.shutter-slip h2 { margin:8px 0; font:700 1.08em/1.1 var(--slab-font); }
+.shutter-slip p { margin:10px 0; }
+.shutter-slip strong { display:block; padding:6px 0; border-block:1px solid #5b2925; font-weight:400; }
+.shutter-slip em { display:block; text-align:right; margin-top:1em; }
+@media (max-aspect-ratio:5/4) {
+  #ui > .shutter {
+    grid-template-columns:1fr;
+    grid-template-rows:min(109vw,55dvh) minmax(0,1fr);
+  }
+  .shutter-desk { gap:9px; max-height:56dvh; border:0; border-top:3px ridge #b58b58; padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+}
+@media (max-height:400px), (max-width:380px) {
+  .shutter-desk { padding:8px; gap:5px; font:16px/1.1 var(--hud-font); }
+  .shutter-desk h2 { font-size:18px; }
+  .shutter-desk p { font:italic 15px/1.08 Georgia,serif; }
+  .shutter-desk .btn { min-height:44px; padding:3px; font-size:15px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .shutter-window img { transition:width .34s ease,top .34s ease,left .34s ease,translate .34s ease; }
+  .shutter-slip { animation:shutter-slip-in .34s ease-out; }
+  @keyframes shutter-slip-in { from { translate:0 40%; rotate:10deg; opacity:0; } }
+}

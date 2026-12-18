@@ -2,7 +2,7 @@
 // Every transition is a pure function; scenes never mutate GameState.
 
 import { BARRICADE, HOUSE_MAX_HP } from './data/devices';
-import { mechanicAtBench } from './mechanic-hours';
+import { camperBatteryDue, mechanicAtBench } from './mechanic-hours';
 import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMechanicSearch, recordMopedAskedRound, recordMopedAtDoor, recordMopedMissed } from './mechanic-invoice';
 import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef, type SearchSpot } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
@@ -246,6 +246,15 @@ export function visitBudget(state: GameState, location: LocationDef, requested =
   return { limit, paid, hoursAfterReturn, spots, pickup } as const;
 }
 
+/** What fits before the return time chosen on the map, even on a different road.
+ * Only known travel and greeting costs count. Never roll a meeting for a preview. */
+export function routeBudget(state: GameState, id: LocationId, yardMinutes?: number) {
+  const { limit, pickup, hoursAfterReturn } = visitBudget(state, LOCATIONS[id], 0);
+  const spare = daylightMinutes(hoursAfterReturn) - (yardMinutes ?? 0);
+  const paid = Math.min(limit, Math.max(0, Math.floor(spare / (SEARCH_HOURS * 60))));
+  return { searches: paid + Number(pickup === 'springs'), late: spare < 0, earliest: hoursAfterReturn };
+}
+
 /** The opened vice still counts as a search. Lifting a receipt does not. */
 export function planVisit(state: GameState, location: LocationDef): { searches: number; hoursAfterReturn: number } {
   const { paid, pickup, hoursAfterReturn } = visitBudget(state, location);
@@ -340,8 +349,12 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
   const rng = createRng(state.rng);
   const arrival = openViceOnReturn(state, id);
   const looted = rollLooting(arrival, location, rng);
-  const outing = {
-    to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: true,
+  // Every approach, including the farm track, reaches the same shutter. The
+  // visit is rolled once. Reloading here must not cost a second drive or gift.
+  const shutter = id === 'garage' && camperBatteryDue(state);
+  const outing: Outing = {
+    to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: !shutter,
+    ...(shutter && { shutter: { visit: 0, gift: {} } }),
     ...(yardMinutes !== undefined && { yardMinutes }),
   };
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
@@ -403,14 +416,18 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
           break;
       }
     }
+    const greeting = { visit, gift, ...(missesMoped && { missesMoped: true as const }), ...(askedRound && { askedRound: true as const }) };
     next = {
       ...next,
-      outing: next.outing && { ...next.outing, trunk: gain(next.outing.trunk, gift), quiet: false },
+      outing: next.outing && {
+        ...next.outing, trunk: gain(next.outing.trunk, gift), quiet: false,
+        ...(shutter && { shutter: greeting }),
+      },
       hoursLeft: next.hoursLeft - hoursLost,
       // Counts the day's meetings. Earlier saves stopped at 1, which still reads as met.
       flags: { ...next.flags, [key]: visit },
     };
-    meeting = { neighbor, first, gift, hoursLost, visit, ...(missesMoped && { missesMoped }), ...(askedRound && { askedRound }) };
+    meeting = { neighbor, first, hoursLost, ...greeting };
   }
 
   // Where nobody minds the place any more, somebody else may have had the same idea. Gérard on the road still minds his.

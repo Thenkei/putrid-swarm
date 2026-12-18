@@ -2,6 +2,11 @@ import { decision } from './week';
 import { BOSS_NIGHT, DAY_HOURS, DAY_START_HOUR } from './data/locations';
 import type { GameState } from './types';
 
+/** The camper's invitation is good for one battery, on the day he gives it. */
+export function camperBatteryDue({ day, flags }: Pick<GameState, 'day' | 'flags'>): boolean {
+  return day === 4 && !!flags['road:camper'] && !flags['fm:passed:camper'] && !flags['road:battery'];
+}
+
 /** The hour Gérard takes the tow truck out, every day he is still met at his garage. */
 export const TOW_TRUCK_HOUR = 14;
 

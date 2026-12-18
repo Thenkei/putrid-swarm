@@ -37,6 +37,17 @@
   text-align: left;
   justify-content: flex-start;
 }
+.road-choices .btn[data-destination] {
+  display:block;
+  line-height:1.12;
+  text-wrap:balance;
+}
+.road-choices .btn[data-destination] small {
+  display:block; font-size:clamp(14px, 1.15vw, 16px); line-height:1.12;
+  text-transform:none; letter-spacing:0; color:#e7c493;
+}
+.road-choices .btn[data-destination] .road-return { color:#bcdacb; }
+.road-choices .btn.road-late small { color:#ffb095; }
 @media (orientation: landscape) and (max-height: 390px) {
   .road-talk { width: clamp(228px, 39vw, 340px); padding: 7px; font-size: 15px; line-height: 1.12; }
   .road-talk img { max-height: 62px; }

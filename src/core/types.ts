@@ -323,6 +323,14 @@ export interface Outing {
   readonly to: LocationId;
   /** Daylight the player wanted to keep at home when adjusting the village map. */
   readonly yardMinutes?: number;
+  /** Behind the garage, before entering the workshop. Visit zero means
+   * nobody is waiting. Any gift in this greeting is already in the boot. */
+  readonly shutter?: {
+    readonly visit: number;
+    readonly gift: Cost;
+    readonly missesMoped?: true;
+    readonly askedRound?: true;
+  };
   /** The load: everything found or won since leaving, less what was handed over. */
   readonly trunk: Inventory;
   /** What left the boot again before the refuge: traded, paid, taken. */

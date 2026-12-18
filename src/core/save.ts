@@ -176,9 +176,17 @@ function parseOuting(v: unknown, onRoad: boolean): Outing | null {
   const marks = Array.isArray(v['marks']) ? v['marks'].filter((m) => isRecord(m) && typeof m['who'] === 'string' && typeof m['outcome'] === 'string') : [];
   const lootNotice = v['lootNotice'];
   const yardMinutes = v['yardMinutes'];
+  const pending = v['shutter'];
+  const shutter: Outing['shutter'] = !onRoad && v['to'] === 'garage' && isRecord(pending)
+    && isCount(pending['visit']) && isCost(pending['gift']) ? {
+      visit: pending['visit'], gift: pending['gift'],
+      ...(pending['missesMoped'] === true && { missesMoped: true }),
+      ...(pending['askedRound'] === true && { askedRound: true }),
+    } : undefined;
   return {
     to: v['to'], trunk: v['trunk'], parted: v['parted'], major: v['major'] === true, marks: marks as Outing['marks'],
     ...(isCount(yardMinutes) && yardMinutes <= DAY_HOURS * 60 ? { yardMinutes } : {}),
+    ...(shutter && { shutter }),
     ...(typeof v['quiet'] === 'boolean' ? { quiet: v['quiet'] } : {}),
     ...(!onRoad && isCount(lootNotice) && lootNotice > 0 ? { lootNotice } : {}),
     ...(isCount(v['shells']) && v['shells'] > 0 ? { shells: v['shells'] } : {}),

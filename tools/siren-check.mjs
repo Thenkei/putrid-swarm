@@ -96,7 +96,7 @@ async function noonSteps(phone) {
   assert.equal(await noon.locator('.toast').count(), 0);
   assert.ok(clear(await rect(slip), await rect(subtitle)), 'his line is not written over the mailbox: ' + JSON.stringify([await rect(slip), await rect(subtitle)]));
   // The plaque of the television corner is still there; the mailbox answers as it did (it is pressed on the picture, or from the keyboard).
-  assert.equal(await noon.locator('.house-room').count(), 1);
+  assert.equal(await noon.locator('.house-room[data-room="tape"]').count(), 1);
   assert.equal(await slip.evaluate(node => node.hidden), false);
   await shot(noon, 'jour4-midi-' + size);
   await slip.focus();
@@ -133,7 +133,7 @@ async function noonSteps(phone) {
   await reading.getByRole('button', { name: 'Prendre le break', exact: true }).click();
   assert.match(await reading.locator('[data-pin="post"]').innerText(), /Le chariot des colis/i);
   assert.match(await reading.locator('[data-pin="townhall"]').innerText(), /La sirène de midi/i);
-  const leads = await Promise.all(['[data-lead="tape"]', '[data-lead="siren"]'].map(sel => rect(reading.locator(sel))));
+  const leads = await Promise.all(['[data-pin="post"] [data-lead="tape"]', '[data-pin="townhall"] [data-lead="siren"]'].map(sel => rect(reading.locator(sel))));
   assert.ok(clear(leads[0], leads[1]), 'the two leads do not overlap: ' + JSON.stringify(leads));
   await reading.close();
 
@@ -238,9 +238,9 @@ async function boxSteps(phone) {
   await thing.waitFor();
   assert.match(await thing.innerText(), /^Boîtier de sirène\s+Le boîtier est sur le bureau$/);
   // Day 4 keeps what it had: the plaque of the television corner, the mailbox and its slip. The box covers neither.
-  assert.equal(await home.locator('.house-room').count(), 1);
-  assert.match(await home.locator('.house-room').innerText(), /^LE COIN TÉLÉ/i);
-  for (const other of ['.house-room', '.mailbox-read']) assert.ok(clear(await rect(thing), await rect(home.locator(other))), 'the box does not cover ' + other);
+  assert.equal(await home.locator('.house-room[data-room="tape"]').count(), 1);
+  assert.match(await home.locator('.house-room[data-room="tape"]').innerText(), /^LE COIN TÉLÉ/i);
+  for (const other of ['.house-room[data-room="tape"]', '.mailbox-read']) assert.ok(clear(await rect(thing), await rect(home.locator(other))), 'the box does not cover ' + other);
   assert.equal(await home.locator('.siren-forecast').count(), 0, 'the Tonight card says nothing of a box that is not set');
   await shot(home, 'jour4-cour-' + size);
   const before = await hours(home);

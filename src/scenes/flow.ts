@@ -22,6 +22,8 @@ import { FinaleScene, type FinaleOptions } from './finale';
 import { AmbushScene } from './encounter';
 import { CrossingScene } from './crossing';
 import { LocationScene } from './location';
+import { atShutter } from '../core/roadside';
+import { GarageShutter } from './garage-shutter';
 import { MapScene, type MapDraft } from './map';
 import { MorningScene } from './morning';
 import { NightScene, NightfallScene, type DuskView } from './night';
@@ -42,7 +44,9 @@ export function goDay(app: App, options: DayOptions = {}): void {
 }
 export const goMap = (app: App, lead?: LocationId | MapDraft): void => app.go(() => new MapScene(app, lead));
 export const goCrossing = (app: App, id: LocationId, yardMinutes?: number): void => app.go(() => new CrossingScene(app, id, yardMinutes));
-export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void => app.go(() => new LocationScene(app, id, meeting));
+export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void =>
+  app.go(() => id === 'garage' && app.state && atShutter(app.state)
+    ? new GarageShutter(app, app.state) : new LocationScene(app, id, meeting));
 export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
 export const goNightfall = (app: App, dusk?: DuskView): void => app.go(() => new NightfallScene(app, dusk));

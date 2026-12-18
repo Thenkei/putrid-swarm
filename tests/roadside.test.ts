@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { shouldPlayCrossing } from '../src/core/crossing';
-import { newGame, retryChapter, travelTo } from '../src/core/game';
-import { hearTip, honkTwice, roadStop } from '../src/core/roadside';
+import { chooseCrossing, shouldPlayCrossing } from '../src/core/crossing';
+import { newGame, retryChapter, routeBudget, travelTo } from '../src/core/game';
+import { mechanicInvoice, mechanicOwed } from '../src/core/mechanic-invoice';
+import { atShutter, hearTip, honkTwice, passBy, roadStop, shutterMeeting, walkRound } from '../src/core/roadside';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
 
@@ -39,6 +40,54 @@ it('a deferred promise can be collected once before two and rides home in the bo
   expect(gift.outing!.trunk.battery).toBe(arrival.outing!.trunk.battery + 1);
   expect(honkTwice(gift)).toBe(gift);
   expect(roadStop({ ...heard, flags: gift.flags }, 'garage')).toBeNull();
+});
+
+it('keeps the original deadline even after hearing a cheaper or more expensive suggestion', () => {
+  const day = hearTip(leave(2, 8), 'mail');
+  const before = serialize(day);
+  // 11:00 departure for the shed, incl. a fifteen-minute tour, promised back by 12:15.
+  const target = 405;
+  expect(routeBudget(day, 'shed', target)).toEqual({ searches: 1, late: false, earliest: 7.25 });
+  expect(routeBudget(day, 'grocery', target)).toEqual({ searches: 0, late: true, earliest: 6.5 });
+  expect(routeBudget(day, 'garage', 360)).toEqual({ searches: 2, late: false, earliest: 7 });
+  expect(serialize(day)).toBe(before);
+});
+
+it('takes the farm track to the same signal, saves the choice, and never gives the battery twice', () => {
+  const start = hearTip(leave(4, 12), 'camper');
+  const trip = chooseCrossing(start, 'hardware', 'garage', 600)!;
+  const stopped = deserialize(serialize(trip.state))!;
+  expect(atShutter(stopped)).toBe(true);
+  expect(stopped.outing?.yardMinutes).toBe(600);
+  expect(shutterMeeting(stopped)).toEqual(trip.meeting);
+  expect(stopped.flags['road:crossing']).toBe(1);
+  expect(stopped.hoursLeft).toBe(11.5);
+  expect(stopped.locations.garage.visits).toBe(1);
+  expect(stopped.rng).toEqual(garage(start).rng);
+  const taken = deserialize(serialize(honkTwice(stopped)))!;
+  expect(atShutter(taken)).toBe(true);
+  expect(shutterMeeting(taken)).toEqual(trip.meeting);
+  expect(atShutter(walkRound(taken))).toBe(false);
+  expect(taken.outing?.trunk.battery).toBe(1);
+  expect(taken.outing?.yardMinutes).toBe(600);
+  expect(honkTwice(taken)).toBe(taken);
+  expect(mechanicInvoice(taken)).toEqual({ ...mechanicInvoice(stopped), battery: 1 });
+  expect(mechanicOwed({ ...taken, flags: { 'road:battery': 1 } })).toBe(true);
+  expect(atShutter(garage({ ...start, flags: taken.flags }))).toBe(false);
+});
+
+it('respects walking round, a declined invitation and saves already inside the garage', () => {
+  const start = leave(4, 8);
+  const heard = hearTip(start, 'camper');
+  const inShop = deserialize(serialize(walkRound(garage(heard))))!;
+  expect(atShutter(inShop)).toBe(false);
+  expect(honkTwice(inShop)).toBe(inShop);
+  expect(inShop.outing?.trunk.battery).toBe(0);
+  expect(roadStop({ ...start, flags: inShop.flags }, 'garage')).toBe('shutter');
+  expect(atShutter(chooseCrossing(passBy(leave(4, 12), 'camper'), 'hardware', 'garage')!.state)).toBe(false);
+  expect(atShutter(garage({ ...heard, day: 5 }))).toBe(false);
+  const old = garage(start);
+  expect(atShutter({ ...old, flags: heard.flags })).toBe(false);
 });
 
 it('arriving at two is safe until the signal, then the ending survives a reload', () => {
