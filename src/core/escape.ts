@@ -101,7 +101,33 @@ export function moves(r: Route): readonly Move[] {
   return choices[r.stop];
 }
 
-// Store only the decisions. Replaying a prefix restores the exact passenger, supplies and clock.
+export const PUMP = { target: 5, max: 8 } as const;
+export const CB = { first: 12, last: 24, start: 14 } as const;
+export const convoyChannel = (seed: number) => 16 + (seed >>> 0) % 7;
+export interface EscapeGear {
+  readonly pressure?: number;
+  readonly dial?: number;
+}
+
+// These settings take no time. Keep them on reload and when undoing a later
+// choice, but never carry a primed hose or a tuned CB back before its stop.
+export function escapeGear(r: Route, log: readonly Move[], input: unknown): EscapeGear | undefined {
+  if (!input || typeof input !== 'object') return;
+  const { pressure, dial } = input as Record<string, unknown>;
+  const atPump = r.stop === 'station' && moves(r).includes('fill');
+  const usedPump = log.includes('cutters') && (log.includes('fill') || log.includes('rush'))
+    && (!r.week?.oneArm || r.braced);
+  const reachedRadio = log.some(m => m === 'vouch' || m === 'drop' || m === 'pass');
+  const gear: EscapeGear = {
+    ...((atPump || usedPump) && typeof pressure === 'number' && Number.isInteger(pressure)
+      && pressure > 0 && pressure <= PUMP.max && { pressure }),
+    ...(reachedRadio && typeof dial === 'number' && Number.isInteger(dial)
+      && dial >= CB.first && dial <= CB.last && dial !== CB.start && { dial }),
+  };
+  return gear.pressure || gear.dial ? gear : undefined;
+}
+
+// Replaying a prefix restores the exact passenger, supplies and clock.
 export function route(hours: number, log: readonly unknown[], state?: GameState): Route | null {
   const r: Route = { stop: 'call', minutes: departureMinute(hours), can: false, cutters: false };
   if (state && log[0] !== 'pack') r.week = history(state);

@@ -55,6 +55,7 @@ export type Sfx =
   | 'broken'
   | 'car_door'
   | 'car_latch'
+  | 'fuel_stroke' | 'fuel_valve' | 'fuel_prime'
   | 'groan' | 'owl_call' | 'hedge_leaves' | 'hedge_twig' | 'moth_tick'
   | 'engine_stop'
   | 'loot_wood'
@@ -1117,6 +1118,22 @@ class AudioEngine {
         this.noise('lowpass', 500, 120, 0.45, 0.5);
         this.tone('sine', 110, 38, 0.4, 0.55, 0.22);
         this.noise('bandpass', 1400, 400, 0.18, 0.35, 0.24, 1.2);
+        break;
+      case 'fuel_stroke':
+        // Plunger drawn against the seal, then the metal stop.
+        this.noise('bandpass', 470 * rate, 1380 * rate, .32, .16, 0, 1.6);
+        this.tone('triangle', 134 * rate, 82 * rate, .21, .095);
+        this.noise('bandpass', 1900, 720, .085, .17, .14);
+        this.tone('sine', 175, 69, .14, .12, .14);
+        break;
+      case 'fuel_valve':
+        this.noise('highpass', 3200, 1700, .42, .12);
+        this.noise('bandpass', 6100 * rate, 1600, .32, .11, .012, 2.3);
+        break;
+      case 'fuel_prime':
+        this.noise('bandpass', 2100, 820, .08, .14, .18);
+        this.tone('triangle', 381, 363, .22, .095, .18);
+        this.tone('sine', 780, 754, .17, .038, .18);
         break;
       case 'spring_snap':
         // Latch, a rapidly unwinding coil, then the short strike of the loose end.

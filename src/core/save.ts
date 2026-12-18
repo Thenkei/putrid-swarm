@@ -16,7 +16,7 @@ import { BOSS_NIGHT, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS } from './data/lo
 import { DEVICE_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
 import { LAST_NIGHT } from './data/waves';
 import { GRID_H, GRID_W } from './map';
-import { canLeave, route } from './escape';
+import { canLeave, escapeGear, route } from './escape';
 
 export const SAVE_VERSION = 1;
 const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held', 'escape'];
@@ -319,7 +319,7 @@ export function deserialize(raw: string): GameState | null {
 
   const receipt = data['springReceipt'];
   const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
-  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, ...campaign } = data;
+  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, escapeGear: controls, ...campaign } = data;
   const journal = restoreJournal(savedJournal);
   const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
   const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
@@ -353,7 +353,11 @@ export function deserialize(raw: string): GameState | null {
   const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
   if (state.phase === 'escape') {
     const home = { ...state, phase: 'day' as const };
-    return canLeave(home) && Array.isArray(escape) && route(state.hoursLeft, escape, state) ? { ...state, escape } : home;
+    if (!canLeave(home) || !Array.isArray(escape)) return home;
+    const r = route(state.hoursLeft, escape, state);
+    if (!r) return home;
+    const gear = escapeGear(r, escape, controls);
+    return { ...state, escape, ...(gear && { escapeGear: gear }) };
   }
   if (state.phase !== 'night') return state;
   // The desk saves immediately when the single-use moped leaves. Rewind the night's

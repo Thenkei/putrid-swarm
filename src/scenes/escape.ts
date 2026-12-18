@@ -1,5 +1,5 @@
 import { endingId } from '../core/endings';
-import { CONVOY, moves, route, travelEstimate, type Move } from '../core/escape';
+import { CB, CONVOY, convoyChannel, escapeGear, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -16,6 +16,7 @@ import { albumButton } from './ending-album';
 import { account, endingNames, labels, titles } from './escape-story';
 import { goDay, goEscape, goTitle, goTravel } from './flow';
 import './escape.css';
+import { fuelPump, receipt, receiver } from './escape-instruments';
 
 const clock = (minutes: number) => [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':');
 let roadside: HTMLImageElement | undefined;
@@ -23,10 +24,7 @@ let roadside: HTMLImageElement | undefined;
 export class EscapeScene implements Scene {
   constructor(private readonly app: App) {}
   private get log() { return this.app.state!.escape ?? []; }
-  private get channel() { return 16 + (this.app.state!.seed >>> 0) % 7; }
   private plate = 'plate_radio_set';
-  private dial = 14;
-  private pressure = 0;
   private screening: Screening | undefined;
   private listening: { button: HTMLButtonElement; started: boolean } | null = null;
 
@@ -86,10 +84,12 @@ export class EscapeScene implements Scene {
         el('figcaption', { text: L('Empreinte sous la flèche', 'Mark under the sign') }),
       ]));
     }
-    if (!ending && stop === 'bridge') panel.append(this.receiver(r.passenger === 'leonie'));
-    if (!ending && r.ticket && ['station', 'barrier', 'bridge'].includes(stop)) {
-      panel.append(el('aside', { text: L('SAM.  06:12   /   GAZOLE   ·   84 L\nAu dos  —  Bac du convoi · CB ', 'SAT.  06:12   /   DIESEL   ·   84 L\nOn the back  —  Convoy ferry · CB ') + this.channel + '  /  11:00' }));
+    const channel = convoyChannel(state.seed);
+    const adjust = (gear: EscapeGear) => this.save(log, r, gear);
+    if (!ending && stop === 'bridge') {
+      panel.append(receiver(channel, r.passenger === 'leonie', !!r.ticket, state.escapeGear?.dial ?? CB.start, adjust));
     }
+    if (!ending && r.ticket && ['station', 'barrier', 'bridge'].includes(stop)) panel.append(receipt(channel));
     const names = labels(r);
     for (const move of moves(r)) {
       const after = route(state.hoursLeft, [...log, move], state)!;
@@ -114,7 +114,9 @@ export class EscapeScene implements Scene {
         button.className = 'escape-clue';
         root.append(button);
       } else if (move === 'fill') {
-        actions.append(this.pump(button, !!r.week?.oneArm), button);
+        const gauge = fuelPump(button, !!r.week?.oneArm, state.escapeGear?.pressure ?? 0, adjust);
+        root.append(gauge.pump);
+        actions.append(gauge.panel, button);
       } else actions.append(button);
     }
     if (!ending && driving && stop !== 'signal' && stop !== 'ridge') {
@@ -173,57 +175,10 @@ export class EscapeScene implements Scene {
     hush();
   }
 
-  private pump(fill: HTMLButtonElement, oneArm: boolean) {
-    const stroke = oneArm ? 2 : 3;
-    const gauge = el('meter');
-    gauge.max = 8;
-    gauge.low = 4.9;
-    gauge.high = 5.1;
-    gauge.optimum = 5;
-    const status = el('output');
-    const adjust = (delta: number) => {
-      const pressure = this.pressure = Math.max(0, Math.min(8, this.pressure + delta));
-      gauge.value = pressure;
-      fill.disabled = pressure !== 5;
-      status.textContent = pressure + ' / 5 bar · ' + (pressure === 5 ? L('Pompe amorcée', 'Pump primed')
-        : pressure < 5 ? L('Monter à 5 bar', 'Raise to 5 bar') : L('Trop de pression', 'Pressure too high'));
-      if (delta) audio.play(pressure === 5 ? 'car_latch' : 'radio_knob');
-    };
-    adjust(0);
-    return el('div', { class: 'escape-pump' }, [
-      gauge, status,
-      el('button', { text: L('Pomper +', 'Pump +') + stroke, onClick: () => adjust(stroke) }),
-      el('button', { text: L('Purger −1', 'Bleed −1'), onClick: () => adjust(-1) }),
-    ]);
-  }
-
-  private receiver(conductor: boolean) {
-    const readout = el('b');
-    const message = el('div');
-    message.setAttribute('aria-live', 'polite');
-    const refresh = () => {
-      readout.textContent = 'CB  ' + this.dial;
-      message.textContent = this.dial === this.channel
-        ? L('« Au bruit du train, descendez sous les rails. Ignorez la voix qui dit bienvenue. »',
-          '“When you hear the train, go down under the tracks. Ignore the voice saying welcome.”')
-        : conductor ? L('Léonie montre son ticket. « Essaie le ', 'Léonie points at her ticket. “Try channel ') + this.channel + L('. »', '.”')
-        : L('Du souffle. Le canal est sur le ticket.', 'Static. The channel is on the receipt.');
-    };
-    const knob = (n: number) => {
-      const b = el('button', { text: n < 0 ? '−' : '+', onClick: () => {
-        this.dial = (this.dial - 12 + n + 13) % 13 + 12;
-        audio.play('radio_knob');
-        refresh();
-      } });
-      b.setAttribute('aria-label', n < 0 ? L('Canal précédent', 'Previous channel') : L('Canal suivant', 'Next channel'));
-      return b;
-    };
-    refresh();
-    return el('div', { class: 'escape-cb' }, [knob(-1), readout, knob(1), message]);
-  }
-
-  private save(log: readonly Move[]) {
-    this.app.state = { ...this.app.state!, phase: 'escape', escape: log };
+  private save(log: readonly Move[], r: Route, settings?: EscapeGear) {
+    const { escapeGear: previous, ...state } = this.app.state!;
+    const gear = escapeGear(r, log, { ...previous, ...settings });
+    this.app.state = { ...state, phase: 'escape', escape: log, ...(gear && { escapeGear: gear }) };
     this.app.save();
   }
 
@@ -234,7 +189,7 @@ export class EscapeScene implements Scene {
     if (!r) return;
     hush();
     audio.play('click');
-    this.save(next);
+    this.save(next, r);
     if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass', 'cross', 'cut', 'guide'].includes(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });
@@ -242,7 +197,7 @@ export class EscapeScene implements Scene {
   }
 
   private home() {
-    const { escape, ...state } = this.app.state!;
+    const { escape, escapeGear, ...state } = this.app.state!;
     if (state.phase === 'escape') {
       this.app.state = { ...state, phase: 'day' };
       this.app.save();
@@ -252,7 +207,9 @@ export class EscapeScene implements Scene {
 
   private back() {
     if (!this.log.length) return this.home();
-    this.save(this.log.slice(0, -1));
+    const state = this.app.state!;
+    const log = this.log.slice(0, -1);
+    this.save(log, route(state.hoursLeft, log, state)!);
     this.show();
   }
 

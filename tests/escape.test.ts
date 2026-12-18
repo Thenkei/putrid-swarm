@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canLeave, CONVOY, ESCAPE_ENDINGS, moves, route, travelEstimate, type Move } from '../src/core/escape';
+import { canLeave, CONVOY, convoyChannel, ESCAPE_ENDINGS, moves, route, travelEstimate, type Move } from '../src/core/escape';
 import { REACHABLE_ENDINGS, endingId, parseSeen, tallyOf } from '../src/core/endings';
 import { newGame, startNight, travelTo } from '../src/core/game';
 import { journey } from '../src/core/journey';
@@ -123,6 +123,43 @@ it('uses the week at the fork, forest, pump and checkpoint, including on reload'
   expect(route(11, log, { ...state, flags: { ...state.flags, 'epic.moonPact': 2 } })).toBeNull();
   expect(route(11, [...start, 'alone', 'tracks'], state)?.missedTurn).toBe(true);
   expect(route(11, [...start, 'alone', 'inspect', 'tracks'], state)?.missedTurn).toBe(false);
+});
+
+it('restores the pump and CB only after reaching each control, with no extra decision or time', () => {
+  const approach = [...start, 'marcel', 'cutters', 'tracks'] as const;
+  const station = [...approach, 'siding'] as const;
+  const road = [...station, 'receipt', 'fill'] as const;
+  const settings = { pressure: 5, dial: convoyChannel(saturday.seed) };
+  function load(log: readonly Move[], maimed = false) {
+    const saved = { ...leaving(log), ...(maimed && { orchard: 'maimed' as const }), escapeGear: settings };
+    const state = deserialize(serialize(saved))!;
+    expect(state.escape).toEqual(log);
+    expect(route(state.hoursLeft, state.escape!, state)).toEqual(route(saved.hoursLeft, log, saved));
+    return state.escapeGear;
+  }
+  expect(load(approach)).toBeUndefined();
+  expect(load(station)).toEqual({ pressure: 5 });
+  expect(load(station, true)).toBeUndefined();
+  expect(load([...station, 'brace'], true)).toEqual({ pressure: 5 });
+  expect(load([...station, 'rush'], true)).toBeUndefined();
+  expect(load(road)).toEqual({ pressure: 5 });
+  expect(load([...road, 'vouch'])).toEqual(settings);
+  expect(load([...road, 'drop', 'stone'])).toEqual(settings);
+  expect(load([...start, 'alone', 'tracks', 'leave', 'rush', 'pass'])).toEqual({ dial: settings.dial });
+  expect(load(['pack', 'marcel', 'cutters', 'tracks'])).toEqual({ pressure: 5 });
+});
+
+it('discards broken equipment settings independently and never carries them into the yard', () => {
+  const state = leaving([...start, 'leonie', 'cutters', 'tracks', 'rescue', 'rush', 'vouch']);
+  const gear = (pressure: unknown, dial: unknown) =>
+    deserialize(JSON.stringify({ ...state, escapeGear: { pressure, dial, other: 42 } }))?.escapeGear;
+  for (const bad of [null, 0, '5', -1, 3.2, 9]) expect(gear(bad, 12)).toEqual({ dial: 12 });
+  for (const bad of [null, 11, 14, '21', 17.5, 25]) expect(gear(8, bad)).toEqual({ pressure: 8 });
+  expect(gear(0, 14)).toBeUndefined();
+  expect(gear(1, 24)).toEqual({ pressure: 1, dial: 24 });
+  expect(deserialize(serialize({ ...saturday, escapeGear: { pressure: 5, dial: 19 } }))).toEqual(saturday);
+  expect(deserialize(JSON.stringify({ ...state, escape: ['fill'], escapeGear: { pressure: 5 } }))).toEqual(saturday);
+  expect(Array.from({ length: 7 }, (_, seed) => convoyChannel(seed))).toEqual([16,17,18,19,20,21,22]);
 });
 
 it('can miss the ferry on an early departure and board at exactly 11 after a late one', () => {

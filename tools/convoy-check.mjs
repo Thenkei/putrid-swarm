@@ -47,7 +47,7 @@ try {
     const bridge=[...barrier,'ledger','vouch'];
     const stops = {
       call: [], seat:start, boot:[...start,'leonie'], fork:pair, inspect:[...pair,'inspect'], forest:[...pair,'tracks'],
-      station, barrier, bridge, crossing:[...bridge,'rail'],
+      station, ticket:[...station,'receipt'], barrier, bridge, crossing:[...bridge,'rail'],
     };
     const btn = move=>page.locator('[data-move='+move+']');
     const panel = page.locator('.escape-page');
@@ -65,7 +65,7 @@ try {
           if(rect.x< -1 || rect.top< -1 || rect.bottom>innerHeight+1 || rect.right>innerWidth+1 ||
              p.scrollWidth>p.clientWidth+1 || (innerWidth>innerHeight && rect.width>innerWidth*.54))
             failures.push(['panel',rect.toJSON(),p.scrollWidth,p.clientWidth]);
-          for(const node of document.querySelectorAll('.escape-page button,.escape-clue .escape-label,.escape-rubbing')){
+          for(const node of document.querySelectorAll('.escape-page button,.escape-cb input,.fuel-handle span,.escape-clue .escape-label,.escape-rubbing')){
             if(!node.getClientRects().length) continue;
             const r=node.getBoundingClientRect();
             const which=node.className || node.innerText;
@@ -74,10 +74,18 @@ try {
             if(!p.contains(node) && (r.top< -1 || r.bottom>innerHeight+1 || (r.right>rect.left+1 && r.bottom>rect.top+1)))
               failures.push(['clue',which,r.toJSON()]);
           }
+          for(const node of document.querySelectorAll('.fuel-handle span,.escape-clue .escape-label')) {
+            const r=node.getBoundingClientRect();
+            const top=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            if(top?.closest('button')!==node.closest('button')) failures.push(['covered',node.innerText]);
+          }
+          const pump=document.querySelector('.fuel-handle span')?.getBoundingClientRect();
+          const ticket=document.querySelector('[data-move=receipt] .escape-label')?.getBoundingClientRect();
+          if(pump && ticket && ticket.right+2>pump.left) failures.push(['ticket covers pump',ticket.right,pump.left]);
           return failures;
         });
         if(bad.length) issues.push({name,size,bad});
-        if([390,480,1280].includes(size[0]) || ['fork','inspect'].includes(name)) await shot(name);
+        if([390,480,1280].includes(size[0]) || ['fork','inspect','station','bridge'].includes(name)) await shot(name);
       }
     }
     console.log(lang,'layouts',issues.length,JSON.stringify(issues.slice(0,5)));
@@ -134,6 +142,85 @@ try {
     assert.equal(await btn('cross').count(),0);
     assert.match(await clock(),/11:03/);
     console.log(lang,'tape, departure, inspection, rewind, legacy and 11:00 cutoff OK');
+    const pump=page.locator('.fuel-handle');
+    const pressure=()=>page.locator('.escape-pump output b').textContent();
+    const gear=()=>page.evaluate(()=>window.__app.state.escapeGear);
+    const back=()=>tap(page.locator('.escape-back:not(.escape-replay)'));
+    const receipt=page.locator('.fuel-receipt');
+    await load(station,11,flags,{orchard:'maimed'});
+    assert.equal(await pump.count(),0);
+    await tap(btn('brace'));
+    await tap(pump);
+    assert.equal(await pressure(),'2 / 5 bar');
+    await tap(btn('receipt'));
+    assert.equal(await pressure(),'2 / 5 bar');
+    assert.match(await receipt.innerText(),/CB\s+21/);
+    const taken=await snapshot();
+    await tap(receipt);
+    assert.match(await receipt.innerText(),/06:12/);
+    await tap(receipt);
+    assert.equal(await snapshot(),taken);
+    await back();
+    assert.equal(await receipt.count(),0);
+    assert.equal(await pressure(),'2 / 5 bar');
+    await back();
+    assert.equal(await gear(),undefined);
+    assert.equal(await pump.count(),0);
+    await tap(btn('brace'));
+    assert.equal(await pressure(),'0 / 5 bar');
+    for(let i=0;i<4;i++)await tap(pump);
+    assert.ok(await pump.isDisabled());
+    assert.match(await pressure(),/^8 /);
+    await shot('over');
+    const bleed=page.locator('.escape-pump button:last-of-type');
+    for(let i=0;i<3;i++)await tap(bleed);
+    assert.equal(await pressure(),'5 / 5 bar');
+    assert.ok(await bleed.isDisabled());
+    assert.ok(await btn('fill').isEnabled());
+    await tap(btn('fill'));
+    await tap(page.locator('.travel-skip'));
+    await btn('vouch').waitFor();
+    await back();
+    assert.equal(await pressure(),'5 / 5 bar');
+    await load([...start,'leonie','cutters','tracks','leave'],11,{}, {orchard:'maimed'});
+    assert.match(await btn('brace').innerText(),/7 min/);
+    await tap(btn('brace'));
+    assert.ok(await pump.isVisible());
+
+    const noTicket=[...pair,'tracks','leave','rush','pass'];
+    await load(noTicket);
+    assert.doesNotMatch(await page.locator('.escape-cb div').innerText(),/21|ticket|receipt/);
+    const tuner=page.locator('.escape-cb input');
+    const readout=page.locator('.escape-cb b');
+    await tap(tuner);
+    assert.equal(await tuner.inputValue(),'18');
+    assert.equal((await gear()).dial,18);
+    await tuner.press('Home');
+    await tap(page.locator('.escape-cb button:first-of-type'));
+    assert.equal(await tuner.inputValue(),'24');
+    await tap(page.locator('.escape-cb button:last-of-type'));
+    assert.equal(await tuner.inputValue(),'12');
+    await tuner.press('End');
+    for(let i=0;i<3;i++)await tuner.press('ArrowLeft');
+    assert.match(await readout.innerText(),/21/);
+    assert.match(await page.locator('.escape-cb div').textContent(),/train/);
+    await shot('radio');
+    await tap(btn('rail'));
+    await back();
+    assert.equal(await tuner.inputValue(),'21');
+    await back();
+    assert.equal(await gear(),undefined);
+    await load([...start,'alone','tracks','leave']);
+    assert.equal(await pump.count(),0);
+    assert.ok(await btn('receipt').isVisible());
+    for(const size of [[1280,720],[1162,646]]) {
+      await resize(size);
+      await load(bridge,11,flags,{escapeGear:{pressure:5,dial:21}});
+      await shot('tuned');
+      const spill=await panel.evaluate(p=>p.scrollHeight-p.clientHeight);
+      assert.equal(spill,0,lang+' '+size.join('x')+' scrolled '+spill+'px with the receipt');
+    }
+    console.log(lang,'pressure, limits, receipt, strap, CB, rewind and full can OK');
     await page.close();
   }
   assert.deepEqual(errors,[]);

@@ -1,0 +1,143 @@
+/* Match the till and handle to the painted station as its framing changes. */
+.escape[data-stop=station] {
+  --till: 15%;
+  --pump: 45%;
+  --tag-scale: max(1, calc(1 / var(--stage-scale)));
+}
+.escape[data-stop=station] .escape-clue[data-move=receipt],
+.escape .fuel-handle {
+  position:absolute; top:51%; height:43%; width:12%; min-width:calc(44px / var(--stage-scale)); min-height:0;
+  transform:translateX(-50%); left:var(--till);
+}
+.escape .fuel-handle { left:var(--pump); }
+.escape .fuel-handle, .escape .escape-cb button, .escape .escape-pump button {
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+}
+.escape .fuel-handle span, .escape[data-stop=station] .escape-clue .escape-label {
+  position:absolute; bottom:0; left:50%; width:max-content;
+  transform:translateX(-50%) scale(var(--tag-scale)); transform-origin:bottom center;
+}
+.escape .fuel-handle span {
+  display:grid; place-items:center;
+  min-height:46px; min-width:78px; padding:6px; background:#271d12f5;
+  border:2px solid #ffc867; color:#ffecc2; font:bold 20px var(--hud-font);
+  box-shadow:0 5px 20px #190e08b0;
+}
+.escape button.fuel-handle:enabled:is(:hover, :focus-visible) { background:none; }
+.escape .fuel-handle:enabled:is(:hover, :focus-visible, :active) span { background:#67421c; color:white; }
+.escape .fuel-handle[data-state=ready] span { background:#273522; border-color:#cddd89; }
+.escape .fuel-handle[data-state=high] span { background:#581e0d; border-color:#ff9761; }
+
+.escape-pump, .escape-cb {
+  display:grid; gap:6px; align-items:center;
+  background:linear-gradient(156deg,#4d4334,#29271e 60%,#342b22);
+  border:2px solid #846947; box-shadow:inset 0 0 6px #100905;
+  border-radius:9px; padding:8px;
+}
+.escape-pump { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.fuel-dial {
+  position:relative; width:min(100%,140px); aspect-ratio:150/84; margin:auto;
+  background:url('./escape-dial.svg') center / contain no-repeat;
+}
+.fuel-dial i {
+  position:absolute; left:calc(50% - 1.5px); top:24%; width:3px; height:59.33%;
+  transform-origin:center bottom; background:#9f210c; box-shadow:1px 0 1px #46250766;
+}
+.fuel-dial::after {
+  content:''; position:absolute; top:83.33%; left:50%; width:10%; aspect-ratio:1;
+  background:#542618; border-radius:50%; border:2px solid #27170e; transform:translate(-50%,-50%);
+}
+.escape-pump output { display:grid; gap:3px; font:bold 17px/1.1 var(--hud-font); }
+.escape-pump output b { font-size:22px; color:#ffd480; }
+.escape-pump[data-state=high] output { color:#ffb798; }
+.escape-pump[data-state=ready] output, .escape-pump[data-state=ready] output b { color:#daed96; }
+.escape .escape-pump button, .escape .escape-cb button {
+  text-align:center; justify-content:center; padding:6px 2px; border:1px solid #b18146; border-radius:5px;
+  background:linear-gradient(#704d29,#372310); box-shadow:0 2px #160c06;
+}
+.escape .escape-pump button:enabled:active, .escape .escape-cb button:enabled:active {
+  transform:translateY(2px); box-shadow:none;
+}
+.escape .escape-actions .escape-pump[data-state=ready] + button {
+  border-color:#e4c16c; background:linear-gradient(#60502a,#423413); color:#fff1b4;
+}
+.escape .escape-actions .escape-pump[data-state=ready] + button:is(:hover,:focus-visible) {
+  background:#786133; color:white;
+}
+
+/* Once collected, keep the same slip beside the controls all the way to the bridge. */
+.escape .escape-page button.fuel-receipt {
+  display:grid; width:100%; align-items:center; grid-template-columns:1fr auto;
+  margin:10px 0; padding:6px 12px; min-height:66px; color:#49301d; border:0;
+  font:bold 16px/1.18 monospace; background:repeating-linear-gradient(#f2dfb6 0 21px,#d8c49b 22px);
+  transform:rotate(-1deg); box-shadow:0 3px 4px #0e0805a8;
+}
+.fuel-receipt span { grid-row:2; }
+.fuel-receipt[data-side=back] span {
+  color:#254465; font:bold 22px/1.35 'La Belle Aurore',cursive;
+}
+.fuel-receipt small {
+  grid-column:2; grid-row:1/3; margin-left:6px; color:#64331b;
+  font:bold 16px var(--hud-font); text-decoration:underline;
+}
+.escape .escape-page .fuel-receipt:is(:hover,:focus-visible) { outline:2px solid #ffbd5b; }
+
+.escape-cb { grid-template-columns:50px 1fr 50px; text-align:center; }
+.escape-cb b {
+  font:bold 24px monospace; color:#ffb752; background:#140e0b; padding:7px 0;
+  border:1px solid #846947; box-shadow:inset 0 0 6px black;
+}
+.escape-cb b.tuned { color:#dbf89d; border-color:#8b9b66; text-shadow:0 0 12px #90b74b; }
+.escape-cb b.tuned::before { content:'● '; font-size:.65em; vertical-align:middle; }
+.escape-cb button { font-size:22px; }
+.escape-cb div { grid-column:1/-1; font:italic 17px/1.2 Georgia,serif; }
+.escape-cb input {
+  grid-column:1/-1; margin:0; width:100%; height:max(44px, calc(44px / var(--stage-scale)));
+  cursor:pointer; touch-action:pan-y; appearance:none;
+  background:
+    repeating-linear-gradient(to right,#c4b393 0 1px, transparent 1px calc((100% - 1px) / 12))
+      center 4px / calc(100% - 23px) 7px no-repeat,
+    linear-gradient(#0e0a07, #19120a 85%, #857459) center / calc(100% - 20px) 9px no-repeat;
+}
+.escape-cb input::-webkit-slider-thumb {
+  appearance:none; width:24px; height:30px; border:1px solid #1f120a; border-radius:4px;
+  background:linear-gradient(90deg,#654827,#cfa86b 44%,#4a1f0a 45% 56%,#d1a569 57%,#795c3b);
+  box-shadow:0 3px 4px #0f0b06bd,inset 0 1px #ffecbf;
+}
+.escape-cb input::-moz-range-thumb {
+  width:22px; height:28px; border:1px solid #25150a; border-radius:4px;
+  background:linear-gradient(90deg,#654827,#cfa86b 44%,#4a1f0a 45% 56%,#d1a569 57%,#795c3b);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .fuel-dial i { transition:transform .23s cubic-bezier(.15,.83,.44,1.3); }
+  .fuel-receipt[data-side=back] { animation:ticket-back .22s ease-out; }
+  .fuel-receipt[data-side=front] { animation:ticket-front .22s ease-out; }
+  @keyframes ticket-back { from { transform:rotate(-2deg) rotateX(-73deg); } }
+  @keyframes ticket-front { from { transform:rotate(2deg) rotateX(73deg); } }
+}
+@media (min-aspect-ratio:1001/1000) and (min-width:1161px) and (min-height:646px) {
+  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page { padding:8px 20px; width:490px; }
+  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page p { margin:8px 0; font-size:18px; }
+  .escape:is([data-stop=station],[data-stop=bridge]) .escape-page h1 { font-size:28px; margin:6px 0; }
+  .escape[data-stop=bridge] .escape-cb { grid-template-columns:50px 1fr 50px 110px; }
+  .escape-cb b { grid-column:4; grid-row:1; }
+  .escape-cb input { grid-column:2; grid-row:1; }
+  .escape[data-stop=bridge] .escape-page button.fuel-receipt { margin:7px 0; min-height:56px; padding-block:4px; }
+  .escape[data-stop=bridge] .escape-back { margin-top:4px; }
+}
+@media (max-width:1160px), (max-height:645px), (max-aspect-ratio:1/1) {
+  .escape[data-stop=station] {
+    background-position:125% top; --pump:34%; --till:13%;
+    --tag-scale:calc(1 / var(--stage-scale));
+  }
+  .escape .fuel-handle span { min-height:44px; min-width:68px; font-size:16px; }
+  .escape[data-stop=station] .escape-clue .escape-label { padding:5px; gap:4px; }
+  .escape[data-stop=station] .escape-clue .escape-label::before { font-size:20px; }
+  .escape-cb input { height:44px; }
+  .escape-pump output, .escape-cb div { font-size:16px; }
+  .escape-pump output b { font-size:19px; }
+  .escape .escape-page button.fuel-receipt { font-size:14px; padding:5px 8px; }
+}
+@media (max-aspect-ratio:1/1) {
+  .escape[data-stop=station] { background-position:100% top; --pump:60%; --till:25%; }
+}

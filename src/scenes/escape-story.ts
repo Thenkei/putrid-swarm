@@ -45,7 +45,7 @@ export function labels(r: Route): Record<Move, string> {
       : L('Attendre la voie libre et le laisser', 'Wait for the road and leave him'),
     siding: r.passenger==='leonie' ? L('Prendre la voie sans Léonie','Take the service road without Léonie') : r.week?.depotKey ? L('Utiliser la clé du dépôt', 'Use the depot key') : L('Marcel ouvre la voie de service', 'Let Marcel unlock the service road'),
     packAid: L('Suivre la meute pour le secourir', 'Follow the pack to rescue him'),
-    receipt: L('Retourner le ticket', 'Turn over the receipt'),
+    receipt: L('Ticket', 'Receipt'),
     brace: r.passenger ? L('Faire tenir le flexible', 'Ask for a hand with the hose')
       : L('Bloquer le flexible avec la sangle', 'Strap the hose in place'),
     fill: L('Faire le plein et repartir', 'Refuel and drive on'),
@@ -121,10 +121,13 @@ export function account(r: Route, log: readonly Move[]): string {
       log.includes('leonie') && (log.includes('leave') || log.includes('siding')) ? L('Dans le rétro, Léonie manœuvre le cric toute seule. ', 'In the mirror Léonie is working the jack alone. ') :
       log.includes('siding') ? L('Le cadenas claque derrière nous. ', 'The gate locks behind us. ') :
       log.includes('arrow') ? L('La déviation a coûté 28 minutes. ', 'The diversion cost 28 minutes. ') : '')
-      + L('Le moteur de la pompe est froid. Un ticket dépasse du tiroir de la caisse.', 'The pump motor is cold. A receipt sticks out of the till.')
+      + (r.ticket ? L('Un canal CB au crayon, au dos du ticket.', 'A CB channel, pencilled on the back of the receipt.')
+        : L('Un ticket dépasse du tiroir de la caisse.', 'A receipt sticks out of the till.'))
       + (r.can ? L(' Le bidon suffira.', ' The can will get us across.') :
         r.week?.oneArm && !r.braced ? L(' D’une main, impossible de tenir le flexible et de pomper.', ' With one hand I can’t hold the hose and pump.')
-        : L(' Sans essence, pas de sortie en voiture.', ' Without fuel there’s no driving out.'));
+        : r.braced ? (r.passenger ? ' ' + (withLeonie ? 'Léonie' : 'Marcel') + L(' tient le flexible.', ' holds the hose.') :
+          L(' La sangle tient le flexible.', ' The strap holds the hose in place.'))
+        : L(' La pompe est manuelle. Sans essence, le break s’arrêtera au pont.', ' A hand pump. Without fuel the wagon won’t make it past the bridge.'));
     case 'barrier': return (r.week?.permit ? L('Le bon du Comité nous fait gagner huit minutes. ', 'The committee pass saves us eight minutes. ') : '') + (r.week?.grudge ? L('La Brocanteuse a signalé le break. Fouille complète, 20 min. ', 'The Dealer flagged the wagon. Full search, 20 min. ') : '')
       + (r.jam ? L('Bouchon, 15 min. ', 'Traffic jam, 15 min. ') : '')
       + (!r.passenger ? L('Le comité soulève la bâche, compte les sièges et regarde longuement la place vide.', 'The committee lifts the tarp, counts the seats and stares at the empty one.')

@@ -349,6 +349,7 @@ export type Intel = (typeof INTEL_IDS)[number];
 
 export interface GameState {
   readonly escape?: readonly import('./escape').Move[];
+  readonly escapeGear?: import('./escape').EscapeGear;
   /** Discovery order in this run. Day zero is an undated page from an older save. */
   readonly journal?: readonly JournalLine[];
   readonly version: 1;

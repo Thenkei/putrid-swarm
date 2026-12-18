@@ -13,7 +13,7 @@ function valid(id:Replay,state:GameState) {
 
 /** One compact entry save per completed chapter, independent of the live rollback window. */
 export function archiveReplay(id:Replay, entry:GameState) {
-  const { morningTape, chapterPrints, moonPrints, escape, ...rest } = entry;
+  const { morningTape, chapterPrints, moonPrints, escape, escapeGear, ...rest } = entry;
   const snapshot = id==='escape' ? { ...rest,phase:'day' as const } : rest;
   if (!valid(id,snapshot)) return;
   try { localStorage.setItem(key(id),serialize(snapshot)); } catch { /* Optional archive, never evict a campaign. */ }

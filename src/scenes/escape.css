@@ -8,7 +8,13 @@
   background-image: url('./escape.webp');
   background-size: 201% 201%;
 }
-.escape[data-stop=station] { background-position: right top; }
+.escape[data-stop=station] { background-color:#21170f; background-position:115% top; background-repeat:no-repeat; }
+@media (min-aspect-ratio:1001/1000) {
+  .escape[data-stop=station] {
+    background-image:linear-gradient(90deg, transparent 56%, #21170f 73%), url('./escape.webp');
+    background-size:100% 100%,201% 201%;
+  }
+}
 .escape:is([data-stop=bridge],[data-stop=crossing]) { background-position: left bottom; }
 .escape[data-shot] { background: transparent; }
 .escape-strip:not([hidden]) {
@@ -40,11 +46,6 @@
     background-size: 100% 100%, 180% 201%;
     background-position: left bottom, 25% bottom;
   }
-}
-@media (min-aspect-ratio: 1/1) and (min-width:1161px) and (min-height:646px) {
-  .escape[data-stop=bridge] .escape-page { width:465px; padding: 10px 20px; }
-  .escape[data-stop=bridge] .escape-page p { margin: 8px 0; font-size: 18px; }
-  .escape[data-stop=bridge] .escape-page h1 { font-size:28px; margin: 6px 0; }
 }
 .escape-page {
   position: absolute;
@@ -170,22 +171,6 @@
   .escape-rubbing::before { animation:sign-trace .56s ease-out; }
   @keyframes sign-trace { from { clip-path:inset(0 0 0 100%); } to { clip-path:inset(0); } }
 }
-.escape-page aside {
-  white-space: pre-line;
-  background: #f2dfb6;
-  color:#422512;
-  padding:10px 12px;
-  margin: 12px 0;
-  font: bold 16px/1.35 monospace;
-  transform: rotate(-1deg);
-}
-.escape-cb { display:grid; grid-template-columns: 50px 1fr 50px; align-items:center; text-align:center; gap: 6px; }
-.escape-cb b { font: bold 24px monospace; color:#ffb752; background:#140e0b; padding: 7px; }
-.escape-cb button { text-align:center; font-size:22px; }
-.escape-cb div { grid-column:1/-1; font:italic 18px/1.25 Georgia,serif; }
-.escape-pump { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.escape-pump meter, .escape-pump output { grid-column:1/-1; width:100%; font: bold 16px var(--hud-font); }
-.escape-pump button { justify-content:center; }
 .escape .escape-actions button:disabled { opacity:.55; cursor:default; background:#231912; }
 .day-actions .escape-start { border-color:#edb259; color:#ffce7f; }
 /* Work at screen size on smaller displays. Keep the illustration beside
@@ -207,7 +192,6 @@
   .escape .escape-page p { margin:10px 0; font-size:16px; }
   .escape-page button, .escape-page .escape-back { font-size:16px; padding:7px; }
   .escape-page .escape-voice, .escape-cb div { font-size:16px; }
-  .escape-page aside { font-size:14px; padding:8px; }
   .escape .escape-clue { transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); }
   .escape-clue .escape-label { font-size:16px; min-height:44px; gap:6px; padding:6px; }
   .escape .escape-clue[data-move=inspect] { top:27%; left:26%; width:30%; height:56%; }
@@ -225,14 +209,12 @@
   }
   .escape-strip span { font-size:max(25px,calc(15px / var(--stage-scale))); }
   .escape[data-stop=fork] { background-position:left top, 20% top; }
-  .escape[data-stop=station] { background-position:100% top; }
-  .escape:not([data-shot]) .escape-clue:not([data-move=inspect]) { left:25%; }
+  .escape:not([data-shot]) .escape-clue[data-move=ledger] { left:25%; }
 }
 @media (min-aspect-ratio: 1001/1000) and (max-width: 1160px) {
   #stage:has(.escape:is([data-stop=seat],[data-stop=boot])) #game { transform:translateX(-14%); }
   #stage:has(.escape[data-stop=call]) #game { transform:translateX(-6%); }
   #stage:has(.escape[data-stop=forest]) #game { transform:translateX(-12%); }
-  .escape[data-stop=station] { background-position:125% top; background-repeat:no-repeat; }
   .escape:is([data-stop=bridge],[data-stop=crossing]) { background-position:left bottom, 33% bottom; }
   .escape .escape-clue:not([data-move=inspect]) { max-width:min(100%,46vw); }
 }
@@ -250,7 +232,7 @@
   .escape .escape-page h1 { font-size:25px; }
   .escape .escape-page button { font-size:17px; }
   .escape[data-stop=fork] { background-image:url('./escape.webp'); background-size:201% 201%; background-position:0 top; }
-  .escape:not([data-shot]) .escape-clue:not([data-move=inspect]) { left:50%; top:80%; }
+  .escape:not([data-shot]) .escape-clue[data-move=ledger] { left:50%; top:80%; }
   .escape .escape-clue[data-move=inspect] { left:46%; height:62%; }
-  .escape-rubbing { left:50%; top:56%; width:min(50%, calc(246px / var(--stage-scale))); }
+  .escape-rubbing { left:50%; top:auto; bottom:5%; width:min(50%, calc(246px / var(--stage-scale))); }
 }
