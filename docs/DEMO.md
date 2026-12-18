@@ -21,9 +21,14 @@ The smoke check starts a game, closes it and resumes it in a second process. It 
 ```powershell
 ./tools/check-demo.ps1 -Executable "$folder\PutridSwarmDemo.exe"
 node --import tsx tools/demo-check.mjs "$folder/game" node_modules/demoQA
+node --import tsx tools/orchard-play-check.mjs "$folder/game" node_modules/orchardQA spared,maimed,throat,turned,bled,replay --demo
 ```
 
-The second check opens two post-orchard saves in Chrome, one in each language. It checks the end card, replay exit, newspaper count and persistence. To exercise the working yard on a local development server, run these checks with the server URL.
+The second check opens two post-orchard saves in Chrome, one in each language. It checks the end card, replay exit, newspaper count and persistence.
+
+The orchard check starts from Tuesday morning and plays all five outcomes through the controls. It checks the two clues, the countdown, the return after each failure, the newspaper and replay save isolation. It runs in a separate Chrome profile with keyboard and simulated touch input. For the full campaign, replace the game directory with the preview URL and omit `--demo`.
+
+To exercise the working yard on a local development server, run these checks with the server URL.
 
 ```powershell
 node tools/yard-light-check.mjs http://127.0.0.1:5173/ node_modules/yardQA
