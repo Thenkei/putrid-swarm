@@ -1,6 +1,12 @@
 /* The desktop composite already includes the three secondary feeds. */
 .mini-feed { display: none; }
 .desk-gear { display: contents; }
+/* Keep the scanner clear of the launch lever in the lower right. The
+   frozen tutorial still points to the control beside the last picture. */
+.night-desk:not(.night-held) .dead-channel {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
 .night-desk .trap-outcome {
   position: absolute;
   pointer-events: none;
@@ -76,6 +82,13 @@
 /* Leave the bottom edge of the feed clear, including the first target
    to enter from behind the house. The traps still work until Hugo leaves. */
 @media not ((pointer: coarse) and (max-aspect-ratio: 4/5) and (min-height: 560px)) {
+  /* The bottom of a dead feed also carries the count from the tins. */
+  #stage:has(.night-desk:not(.night-held) :is(.dead-channel:not([hidden]), .rattle-caption:not(:empty))) > #subtitle {
+    left: 454px;
+    width: 840px;
+    max-width: 860px;
+    bottom: 250px;
+  }
   .night-desk:has(.crossbow-actions:not([hidden])) .trap-bar {
     right: calc(20px + var(--selector-width) / min(1, var(--stage-scale)));
     overflow-x: auto;
@@ -94,6 +107,20 @@
 .night-desk .mini:focus-visible { outline: 4px solid #ffe3af; outline-offset: -6px; }
 
 @media (pointer: coarse) {
+  @media (min-aspect-ratio: 1/1) and (max-height: 600px) {
+    .night-desk:not(.night-held) .dead-channel {
+      width: 470px;
+      padding: 10px 15px;
+      gap: 5px;
+      font-size: 26px;
+      line-height: 1.05;
+    }
+    .night-desk:not(.night-held) .dead-channel .btn:enabled { min-height: calc(44px / var(--stage-scale)); }
+    .night-desk:not(.night-held) .dead-channel .btn, .night-desk:not(.night-held) .detector-meter b { font-size: 28px; }
+    .night-desk:not(.night-held) .detector-scale { font-size: 24px; }
+    .night-desk:not(.night-held) .detector-readout { font-size: 27px; }
+    .night-desk:not(.night-held) .detector-mini { font-size: 27px; }
+  }
   .night-desk .alert-shortcut, .night-desk .trap-hint > span, .night-desk .coach.hold kbd { display: none; }
   .night-desk .night-alert:enabled::before { content: '▶ '; }
   .night-desk .night-alert {
@@ -164,7 +191,7 @@
     --monitor-h: calc((var(--desk-width) - 4px) * 497 / 884 + 4px);
     --mini-h: calc(var(--desk-width) * .17);
     --desk-clear: calc(100dvh - var(--monitor-h) - var(--mini-h) - env(safe-area-inset-bottom));
-    --desk-top: max(calc(var(--head-height) + var(--gear-height) + 3 * var(--monitor-gap) + env(safe-area-inset-top)),
+    --desk-top: max(calc(var(--head-height) + var(--gear-height) + 3 * var(--monitor-gap) + var(--voice-space, 0px) + env(safe-area-inset-top)),
       min((var(--desk-clear) - 116px) / 2, var(--desk-clear) - 334px));
     --desk-after: calc(var(--monitor-h) + var(--mini-h) + 2 * var(--monitor-gap));
     --desktop-unit: calc((var(--desk-width) - 4px) / 884 / var(--stage-scale));
@@ -318,17 +345,27 @@
   .night-desk:not(.night-held) .mini .hoist-caption { left: 3px; top: 37%; font-size: 11px; }
   .night-desk:not(.night-held) .mini.cue .hoist-caption { display: none; }
   .night-desk:not(.night-held) .dead-channel {
-    inset: 48% auto auto 50%;
-    transform: translate(-50%, -50%);
     min-width: 0;
     width: min(92%, 380px);
-    padding: 6px 9px;
-    gap: 4px;
+    padding: 4px 9px;
+    gap: 3px;
     font-size: 15px;
+    line-height: 1.05;
   }
   .night-desk:not(.night-held) .dead-channel header { font-size: 14px; letter-spacing: .03em; gap: 4px; }
   .night-desk:not(.night-held) .dead-channel .btn { min-height: 44px; padding: 3px; }
-  .night-desk:not(.night-held) .detector-meter { height: 11px; }
+  .night-desk:not(.night-held) .detector-scale { font-size: 13px; }
+  .night-desk:not(.night-held) .detector-meter { padding: 2px; }
+  .night-desk:not(.night-held) .detector-meter b { font-size: 16px; line-height: 1.1; }
+  .night-desk:not(.night-held) .dead-channel.scanning .detector-readout { font-size: 16px; padding-block: 4px; }
+  .night-desk:not(.night-held) .dead-channel.spent .btn { min-height: 0; padding: 0; }
+  .night-desk:not(.night-held) .detector-mini {
+    bottom: 9px;
+    right: 3px;
+    padding: 1px 4px;
+    font-size: clamp(12px, 3.2vw, 16px);
+    line-height: 1;
+  }
   .night-desk:not(.night-held) .rattle-caption { bottom: 5px; left: 6px; font-size: 13px; }
   .night-desk:not(.night-held) .banner { inset: 26px 4px auto; width: auto; }
   .night-desk:not(.night-held) .banner div {
@@ -338,6 +375,15 @@
     text-align: center;
     text-wrap: balance;
     max-width: 88%;
+  }
+  /* When the detector fills the screen, a warning replaces the timecode
+     and name temporarily. The scan button stays in the same place. */
+  .night-desk:not(.night-held):has(.dead-channel:not([hidden])) .banner { top: 3px; }
+  .night-desk:not(.night-held):has(.dead-channel:not([hidden])) .banner div {
+    max-width: 100%; padding: 2px 4px; font-size: 13px; line-height: 1.05;
+  }
+  .night-desk:not(.night-held):has(.banner div) .cam-frame:has(.dead-channel:not([hidden])) :is(.cam-label, .cam-clock) {
+    visibility: hidden;
   }
   .night-desk:not(.night-held) .desk-intruders {
     bottom: 5px;
@@ -360,6 +406,15 @@
   }
   #stage:has(.night-desk:not(.night-held) .desk-intruders:not([hidden])):not(:has(.epic-night)) > #subtitle {
     --caption-base: calc(var(--monitor-h) - 52px);
+  }
+  /* Keep the same room above the desk for speech throughout the orchard
+     outage. Starting a line must never move a trap under the player's thumb. */
+  #stage:has(.night-desk:not(.night-held) :is(.dead-channel, .rattle-caption)):has(.desk-gear:not(:empty)) {
+    --voice-space: 48px;
+    --voice-rail: calc(var(--gear-height) + var(--monitor-gap));
+  }
+  #stage:has(.night-desk:not(.night-held) :is(.dead-channel:not([hidden]), .rattle-caption:not(:empty))):not(:has(.epic-night)) > #subtitle {
+    --caption-base: calc(0px - var(--head-height) - var(--voice-rail, 0px) - 2 * var(--monitor-gap));
   }
   #stage:has(.night-desk:not(.night-held) .cam-frame .camper-door):not(:has(.epic-night)) > #subtitle {
     /* Keep the insert and its caption legible when the camper speaks. */
@@ -544,7 +599,7 @@
       --monitor-gap: 3px;
       --head-height: 56px;
       --gear-height: 46px;
-      --desk-top: max(calc(66px + var(--gear-height) + env(safe-area-inset-top)), min((var(--desk-clear) - 100px) / 2, var(--desk-clear) - 230px));
+      --desk-top: max(calc(66px + var(--gear-height) + var(--voice-space, 0px) + env(safe-area-inset-top)), min((var(--desk-clear) - 100px) / 2, var(--desk-clear) - 230px));
     }
     #stage:has(.night-desk:not(.night-held) .desk-gear:empty) {
       --desk-top: max(calc(132px + env(safe-area-inset-top)), min((var(--desk-clear) - 100px) / 2, var(--desk-clear) - 206px));
@@ -560,6 +615,14 @@
     .night-desk .hand-glyph { height: 29px; }
     .night-desk .hand-track { padding-top: 10px; }
     .night-desk .hand-pad { padding: 2px; }
+  }
+  @media (max-width: 359px), (max-height: 605px) {
+    .night-desk:not(.night-held) .dead-channel { padding-block: 3px; gap: 2px; }
+    .night-desk:not(.night-held) .dead-channel:not([hidden]) ~ .rattle-caption {
+      bottom: 4px;
+      padding-block: 2px;
+      line-height: 1;
+    }
   }
   @media (max-width: 359px) {
     .night-desk .night-top { gap: 2px 3px; font-size: 12px; }

@@ -23,6 +23,7 @@ const DETECTOR_INDEX = LOCATIONS.hardware.spots.findIndex(spot => spot.key === D
 
 const FOUND_DAY = 'detector:day';
 const SCANNED = 'detector:scanned';
+const NEAREST = 'detector:nearest';
 
 export function hasDetector(state: Pick<GameState, 'locations'>): boolean {
   return state.locations.hardware.searched.includes(DETECTOR_INDEX);
@@ -62,9 +63,18 @@ export const detectorLead = (state: Pick<GameState, 'day' | 'orchard' | 'flags' 
   failingCameraKnown(state) && !hasDetector(state);
 
 /** A scan was run tonight: settled with the night at dawn. It took a battery, and the notebook will say what it gave. */
-export function settleScan(state: GameState): GameState {
+export function settleScan(state: GameState, scan?: DetectorScan): GameState {
   const stock = spend(state.inventory, { battery: 1 });
-  return stock.ok ? { ...state, inventory: stock.value, flags: { ...state.flags, [SCANNED]: 1 } } : state;
+  if (!stock.ok) return state;
+  const flags = { ...state.flags, [SCANNED]: 1, ...(scan && { [NEAREST]: scan.closest ?? -1 }) };
+  return { ...state, inventory: stock.value, flags };
+}
+
+/** A quiet ten seconds is a real observation. Older saves have no observation at all. */
+export function detectorReading(state: Pick<GameState, 'flags'>): number | null | undefined {
+  const n = state.flags[NEAREST];
+  if (!detectorScanned(state) || n === undefined || !Number.isInteger(n) || n < -1 || n > SCAN_RANGE) return undefined;
+  return n === -1 ? null : n;
 }
 
 export const detectorScanned = (state: Pick<GameState, 'flags'>): boolean => (state.flags[SCANNED] ?? 0) > 0;
@@ -83,6 +93,34 @@ export const detectorEcho = (state: Pick<GameState, 'locations' | 'intel'>): boo
 
 /** Still on Hugo's desk when the Chief came, on his night: what the notebook adds under his arrival, and his report at dawn. */
 export const detectorKeptFromChief = (state: Pick<GameState, 'locations' | 'flags'>): boolean => detectorHeldBy(state, BOSS_NIGHT.chief);
+
+/** Static yard information, independent of the contact. Equal distances do
+ * not guarantee the trap is on the same side of the door as the movement. */
+export function trapDistance(sector: SectorId, trap: { x: number; y: number }): number {
+  const door = ENTRIES[sector];
+  return Math.round(Math.hypot(trap.x - door.x, trap.y - door.y));
+}
+
+/** The instrument stays tuned to its original door even if Hugo changes
+ * channels. Keep only the nearest reading, never identities or a head count. */
+export class DetectorScan {
+  readonly endsAt: number;
+  distance: number | null = null;
+  closest: number | null = null;
+
+  constructor(readonly sector: SectorId, now: number) {
+    this.endsAt = now + SCAN_SECONDS;
+  }
+
+  sample(now: number, enemies: Parameters<typeof detectContact>[1]): void {
+    if (now >= this.endsAt) {
+      this.distance = null;
+      return;
+    }
+    this.distance = detectContact(this.sector, enemies);
+    if (this.distance !== null) this.closest = Math.min(this.closest ?? SCAN_RANGE, Math.round(this.distance));
+  }
+}
 
 /** Distance from the door in yard cells. Contacts outside the failed sector are ignored. */
 export function detectContact(sector: SectorId, enemies: readonly Pick<Enemy, 'alive' | 'x' | 'y'>[]): number | null {

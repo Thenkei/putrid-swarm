@@ -4,7 +4,7 @@ import { flowerWords } from './flowers';
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
 import { caseOpened } from '../core/crossbow';
 import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
-import { detectorEcho, detectorKeptFromChief, detectorLate, detectorNight, hasDetector } from '../core/dead-channel';
+import { detectorEcho, detectorKeptFromChief, detectorLate, detectorNight, detectorReading, hasDetector } from '../core/dead-channel';
 import { rangForNobody } from '../core/rattle';
 import { epicFlag } from '../core/epics';
 import { BOSS_NIGHT } from '../core/data/locations';
@@ -15,7 +15,7 @@ import { stoveEcho } from '../core/stove';
 import { tapeEcho, tapeRelief } from '../core/tape';
 import { bookRead, boxNoted, gaugeStrayed, hullPocketed, ledgerSetBeside, seizureRead } from '../core/shell-trail';
 import type { GameState } from '../core/types';
-import { line as L, S } from '../engine/i18n';
+import { fmt, line as L, S } from '../engine/i18n';
 import trailUrl from '../assets/shed-muddy-trail.webp';
 import { observations } from './chapter-observations';
 import { needsBothPapers, papers, seenFind, story, type Find } from './find-notes';
@@ -134,6 +134,12 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   if (scanNight) add('detector.night.' + scanNight, 'chief', scanNight === 'used'
     ? L('Nuit 2. La quatre a coupé. Le détecteur du Chef a donné ses dix secondes côté verger, et mangé une batterie. Il est resté sur le bureau. Il n’est toujours pas à moi.', 'Night 2. Number four cut out. The Chief’s detector gave its ten seconds on the orchard side, and ate a battery. It stayed on the desk. It still isn’t mine.')
     : L('Nuit 2. La quatre a coupé, et le détecteur du Chef est resté éteint sur le bureau. Il n’est toujours pas à moi.', 'Night 2. Number four cut out, and the Chief’s detector stayed off on the desk. It still isn’t mine.'));
+  const closest = scanNight === 'used' ? detectorReading(state) : undefined;
+  if (closest !== undefined) add('detector.reading', 'chief', closest === null
+    ? L('Pas un bip. J’ai dépensé une batterie pour écouter le silence.', 'Not a peep. I spent a battery listening to the quiet.')
+    : closest === 0 ? L('Ça a bipé jusque contre la porte du verger.', 'It beeped right up against the orchard door.')
+    : fmt(L('Au plus près, le truc qui bougeait était à {n} {n:case|cases} de la porte du verger.',
+      'At its closest, whatever was moving was {n} {n:cell|cells} from the orchard door.'), { n: closest }));
   // Two sentences side by side, like the stove's echo: he concludes nothing.
   if (detectorEcho(state)) add('detector.eleven', 'chief', L('Le boulanger dit que le Chef comptait jusqu’à onze avant de siffler. Son détecteur s’éteint à dix.', 'The baker says the Chief counted to eleven before he whistled. His detector goes off at ten.'));
   if (chief.length > 0 && detectorKeptFromChief(state)) add('chief.gate.detector', 'chief', L('Son détecteur est toujours sur mon bureau. J’avais dit que je le rapporterais.', 'His detector is still on my desk. I said I would take it back.'));
