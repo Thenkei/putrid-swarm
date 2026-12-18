@@ -235,15 +235,23 @@ export class EndScene implements Scene {
     const s = S().end.jam;
     const { result, record } = song;
     const mode = S().finale.mode[result.mode].name;
-    const standing = record.beaten
-      ? el('div', { class: 'jam-record beaten' }, [el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous?.mown ?? 0 }) })])
-      : record.previous === null
-        ? el('div', { class: 'jam-record first' }, [el('span', { text: fmt(s.firstRecord, { mode }) })])
-        : el('div', { class: 'jam-record' }, [el('span', { text: fmt(s.record, { mode, n: record.record.mown }) })]);
+    const standing = el('div', { class: 'jam-record' });
+    if (!record.record?.score) {
+      standing.textContent = s.noScore;
+    } else if (record.beaten && record.previous) {
+      standing.classList.add('beaten');
+      standing.append(el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous.score }) }));
+    } else if (!record.previous?.score) {
+      standing.classList.add('first');
+      standing.textContent = fmt(s.firstRecord, { mode });
+    } else {
+      standing.textContent = fmt(s.record, { mode, n: record.record.score });
+    }
     return el('div', { class: 'jam-result' }, [
-      el('div', { class: 'jam-total' }, [el('b', { text: String(result.mown) }), el('span', { text: fmt(s.mown, { n: result.mown }) })]),
+      el('div', { class: 'jam-total' }, [el('b', { text: String(result.score) }), el('span', { text: S().finale.guitar })]),
       el('div', { class: 'jam-lines' }, [
-        el('span', { text: fmt(s.detail, { best: result.best, perfect: result.perfect, mode }) }),
+        el('span', { text: fmt(s.detail, { hits: result.hits, best: result.best, perfect: result.perfect }) }),
+        el('span', { text: `${result.mown} ${fmt(s.mown, { n: result.mown })} · ${mode}` }),
         el('span', { class: result.full ? 'full' : 'early', text: result.full ? s.full : s.early }),
       ]),
       standing,

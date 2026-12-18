@@ -33,8 +33,8 @@ try {
           'met:mechanic:1':1,'road:mail':1,'epic.band.bike':1,'met:mower:2':1,
           'met:chief:6':1,'met:mayor:7':1,'epic.band.mix':4,'epic.band.lights':4,'epic.neighbor':3
         });
-        const result = {mode:'soft',mown:740,best:21,perfect:12,full};
-        const song = {result,record:recordAfter({mown:539,best:11},result)};
+        const result = {mode:'soft',mown:740,score:105,hits:32,best:21,perfect:12,full};
+        const song = {result,record:recordAfter({mown:539,best:11,score:82},result)};
         const end = () => new EndScene(app,{song,firstTime:true});
         if (recap) return app.swap(end());
         const scene = new BandCredits(app,app.state,() => app.go(end));

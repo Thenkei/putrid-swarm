@@ -5333,40 +5333,33 @@ button:disabled {
   color: var(--cream-dim);
 }
 
-.jam-count {
+.jam-meter {
   position: absolute;
-  left: 30px;
-  top: 210px;
-  display: flex;
+  left: 26px;
+  top: 207px;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: baseline;
-  gap: 10px;
-  font-family: var(--hud-font);
+  gap: .15em .6em;
+  width: 14.8em;
+  padding: .3em .65em .4em;
+  background: linear-gradient(110deg, #130c06ed, #241607d9);
+  border-left: .18em solid var(--amber);
+  font: max(21px, calc(13px / var(--stage-scale))) / 1.05 var(--hud-font);
   text-transform: uppercase;
-  text-shadow: 0 3px 10px #000;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 6px #000;
+  white-space: nowrap;
 }
-
-.jam-count b {
-  font-size: 78px;
-  line-height: 0.9;
-  color: #fff6e0;
-}
-
-.jam-count span {
-  font-size: 24px;
-  letter-spacing: 0.18em;
-  color: var(--amber);
-}
-
-.jam-combo {
-  position: absolute;
-  left: 32px;
-  top: 290px;
-  font-size: 30px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #ffd23c;
-  text-shadow: 0 3px 10px #000;
-}
+.jam-score, .jam-count, .jam-combo { display: flex; align-items: baseline; gap: .35em; }
+.jam-score { color: #ffd48d; }
+.jam-score b { font-size: 1.85em; line-height: 1; color: #fff6e0; }
+.jam-count { color: #d3c3a7; }
+.jam-combo, .jam-reply { justify-self: end; }
+.jam-combo b, .jam-reply { color: var(--amber); }
+.jam-reply { font-weight: bold; }
+.jam-reply[data-verdict="good"] { color: #b7ec9e; }
+.jam-reply:is([data-verdict="air"], [data-verdict="wrong"]) { color: #ffad95; }
 
 .jam-keys {
   position: absolute;
@@ -5422,17 +5415,44 @@ button:disabled {
   transform: translateY(3px);
 }
 
+#stage:has(.jam-practice) { overflow: visible; }
 .jam-practice {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  width: min(840px, 85%); padding: 22px; text-align: center;
-  background: #171610ed; color: var(--cream); border: 1px solid #a48c68;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+  width: min(740px, 92vw);
+  max-height: 96dvh;
+  overflow: auto;
+  pointer-events: auto;
+  display: grid;
+  justify-items: center;
+  gap: clamp(6px, 1.8dvh, 18px);
+  padding: clamp(10px, 2.5dvh, 26px);
+  font-size: clamp(16px, 2.8dvh, 23px);
+  text-align: center;
+  background: #171610f5;
+  color: var(--cream);
+  border: 1px solid #a48c68;
 }
-.jam-practice h2 { margin: 0; font: bold 38px var(--slab-font); }
-.jam-practice p { margin: 12px 0; font-size: max(24px, calc(14px / var(--stage-scale,1))); }
-.jam-practice .jam-keys { position: static; margin: 16px 0; }
-.jam-practice button { min-height: max(46px, calc(44px / var(--stage-scale,1))); }
-.jam-practice .jam-keys button { min-width: max(56px, calc(44px / var(--stage-scale,1))); border-color: var(--amber); }
-.jam-practice .btn { font-size: max(18px, calc(13px / var(--stage-scale,1))); }
+.jam-practice h2 { margin: 0; font: bold 1.45em var(--slab-font); }
+.jam-practice p { margin: 0; }
+.jam-practice .jam-keys { position: static; }
+.jam-practice .jam-keys button {
+  min-width: 56px;
+  min-height: 46px;
+  width: clamp(56px, 10dvh, 88px);
+  height: clamp(46px, 9dvh, 72px);
+  border-color: var(--amber);
+  font-size: 30px;
+}
+.jam-practice .jam-keys kbd { height: auto; min-width: min(156px, 44vw); }
+.jam-practice .btn { font-size: max(.8em, 15px); min-height: 44px; }
+.jam-rules { display: grid; gap: .25em; font-size: max(.88em, 15px); }
+.jam-rules b { color: #ffcb71; letter-spacing: .08em; }
+@media (max-height: 400px) {
+  .jam-practice h2 { font-size: 1.1em; }
+}
 .jam-hint {
   position: absolute;
   left: 0;
@@ -5470,7 +5490,16 @@ button:disabled {
 
   .jam-keys .space, .jam-key-hint { display: none; }
   .jam-touch-hint { display: inline; }
-  .jam-hint { top: 20px; }
+  .jam-hint {
+    top: 14px;
+    font-size: max(23px, calc(13px / var(--stage-scale)));
+    letter-spacing: .03em;
+  }
+  .jam .jam-keys button {
+    min-width: var(--jam-target);
+    min-height: var(--jam-target);
+    font-size: max(42px, calc(20px / var(--stage-scale)));
+  }
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
@@ -5481,7 +5510,8 @@ button:disabled {
   }
 
   .jam-hint {
-    font-size: 35px;
+    top: calc(100% + max(182px, 60px / var(--stage-scale)));
+    font-size: max(28px, calc(14px / var(--stage-scale)));
     letter-spacing: normal;
   }
 }
@@ -5665,11 +5695,16 @@ button:disabled {
     border-radius: 5px;
     background: #100e0ddd;
     color: #fff6e0;
-    font: 26px var(--hud-font);
+    font: max(26px, calc(13px / var(--stage-scale))) var(--hud-font);
     text-transform: none;
     letter-spacing: normal;
   }
   .jam-actions .jam-out:not(.on) { visibility: hidden; }
+  #stage:has(.jam) #subtitle {
+    width: 90%;
+    max-width: 1000px;
+    font-size: max(22px, calc(13px / var(--stage-scale)));
+  }
   .jam-actions kbd, .jam-actions small, .jam-modes .pick { display: none; }
   .jam-start { left: 20px; text-align: center; }
 }
@@ -5677,6 +5712,12 @@ button:disabled {
 @media (pointer: coarse) and (orientation: portrait) {
   /* The stage is letterboxed. Put the controls in the two margins so the garden remains visible. */
   #stage:has(.jam, .jam-modes) { overflow: visible; }
+  #stage:has(.jam) #subtitle {
+    bottom: 20px;
+    width: 96%;
+    max-width: none;
+    font-size: max(24px, calc(14px / var(--stage-scale)));
+  }
   .finale { --jam-target: calc(46px / var(--stage-scale, .25)); }
   .finale-overlay .pause .btn { min-height: calc(46px / var(--stage-scale, .25)); width: 640px; font-size: 42px; }
   .finale-overlay .pause-reason { max-width: 920px; font-size: 36px; }
@@ -5684,7 +5725,7 @@ button:disabled {
     left: 10px;
     right: 10px;
     top: auto;
-    bottom: calc(100% + 24px);
+    bottom: calc(100% + max(145px, 66px / var(--stage-scale)));
     justify-content: center;
     gap: 18px;
   }
@@ -5692,7 +5733,14 @@ button:disabled {
     min-height: var(--jam-target);
     min-width: var(--jam-target);
   }
-  .jam-actions button { font-size: 38px; padding-inline: 25px; }
+  .jam-actions button { font-size: max(34px, calc(14px / var(--stage-scale))); padding-inline: 25px; }
+  .jam-meter {
+    font-size: max(24px, calc(14px / var(--stage-scale)));
+    inset: auto auto calc(100% + 12px) 50%;
+    transform: translateX(-50%);
+    width: min(96%, 27em);
+  }
+  .finale[inert] :is(.jam-meter, .jam-hint) { visibility: hidden; }
   .jam-keys, .jam-modes { top: calc(100% + 24px); bottom: auto; }
   .jam-modes { animation: none; }
   .jam-mode { width: 46%; padding: 12px 24px; }

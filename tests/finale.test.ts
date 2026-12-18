@@ -227,9 +227,9 @@ describe('the end: left from the pause menu', () => {
   });
 
   it('weighs a song left halfway against the record like any other', () => {
-    const left = { mode: 'soft' as const, mown: 41, best: 6, perfect: 3, full: false };
+    const left = { mode: 'soft' as const, mown: 41, score: 15, best: 6, hits: 6, perfect: 3, full: false };
     expect(recordAfter(null, left)).toMatchObject({ record: { mown: 41, best: 6 }, beaten: false, previous: null });
-    expect(recordAfter({ mown: 30, best: 9 }, left)).toMatchObject({ record: { mown: 41, best: 9 }, beaten: true });
+    expect(recordAfter({ mown: 30, score: 12, best: 9 }, left)).toMatchObject({ record: { mown: 41, best: 9 }, beaten: true });
   });
 });
 
@@ -383,10 +383,10 @@ describe('the end: strumming', () => {
   it('scores the right chord on time, better when it is dead on', () => {
     const dead = strum(startJam(), chart, 1.01, 0);
     expect(dead).toMatchObject({ verdict: 'perfect', mown: 3 });
-    expect(dead.jam).toMatchObject({ next: 1, combo: 1, perfect: 1, mown: 3 });
+    expect(dead.jam).toMatchObject({ next: 1, combo: 1, perfect: 1, mown: 3, score: 3 });
     const near = strum(startJam(), chart, 1 + JAM.hard.good - 0.01, 0);
     expect(near).toMatchObject({ verdict: 'good', mown: 2 });
-    expect(near.jam).toMatchObject({ next: 1, good: 1 });
+    expect(near.jam).toMatchObject({ next: 1, good: 1, score: 2 });
   });
 
   it('breaks the streak on a wrong chord, and leaves the note to be played', () => {
@@ -404,6 +404,13 @@ describe('the end: strumming', () => {
     const air = strum(startJam(), chart, 1, null);
     expect(air).toMatchObject({ verdict: 'air', mown: 0 });
     expect(air.jam.next).toBe(0);
+  });
+
+  it('only credits the first correct stroke on each note, not free strums, wrong chords or air', () => {
+    let jam = startJam();
+    for (const chord of [null, 3, 5, 1, 0, 0, 0]) jam = strum(jam, chart, 1, chord).jam;
+    expect(jam).toMatchObject({ next: 1, score: 3, mown: 8, combo: 1, perfect: 1 });
+    expect(settle(jam, chart, 4)).toMatchObject({ missed: 2, score: 3, combo: 0 });
   });
 
   it('lets go of notes that went by, and counts them', () => {
@@ -425,7 +432,7 @@ describe('the end: strumming', () => {
     expect(mown[0]).toBe(3);
     expect(mown[7]).toBe(4);
     expect(mown[15]).toBe(5);
-    expect(jam).toMatchObject({ combo: 20, best: 20, perfect: 20, missed: 0 });
+    expect(jam).toMatchObject({ combo: 20, best: 20, perfect: 20, missed: 0, score: 7 * 3 + 8 * 4 + 5 * 5 });
   });
 
   it('plays the whole song clean, and mows more that way than by thrashing', () => {
@@ -584,7 +591,9 @@ describe('the end: the chart follows the song', () => {
 });
 
 describe('the end: what is kept of the song', () => {
-  const result = (mown: number, best = 10, mode: JamMode = 'soft'): JamResult => ({ mode, mown, best, perfect: 5, full: false });
+  const result = (score: number, mown: number, best = 10): JamResult => ({
+    mode: 'soft', score, mown, best, hits: 30, perfect: 5, full: false,
+  });
 
   it('counts a song played both ways as the gentle one', () => {
     expect(recordMode(['hard'])).toBe('hard');
@@ -593,19 +602,34 @@ describe('the end: what is kept of the song', () => {
     expect(recordMode([])).toBe('soft');
   });
 
-  it('sets the record the first time without calling it beaten, then only moves it for more', () => {
-    const first = recordAfter(null, result(120, 14));
-    expect(first).toEqual({ record: { mown: 120, best: 14 }, beaten: false, previous: null });
-    const worse = recordAfter(first.record, result(90, 30));
-    expect(worse).toMatchObject({ record: { mown: 120, best: 30 }, beaten: false });
-    expect(recordAfter(worse.record, result(120)).beaten).toBe(false);
-    const better = recordAfter(worse.record, result(121, 3));
-    expect(better).toEqual({ record: { mown: 121, best: 30 }, beaten: true, previous: { mown: 120, best: 30 } });
+  it('keeps the highest guitar score, streak and total independently', () => {
+    const first = recordAfter(null, result(120, 400, 14));
+    expect(first).toEqual({ record: { score: 120, mown: 400, best: 14 }, beaten: false, previous: null });
+    const worse = recordAfter(first.record, result(90, 1500, 30));
+    expect(worse).toMatchObject({ record: { score: 120, mown: 1500, best: 30 }, beaten: false });
+    expect(recordAfter(worse.record, result(120, 1900)).beaten).toBe(false);
+    const better = recordAfter(worse.record, result(121, 165, 3));
+    expect(better).toEqual({ record: { score: 121, mown: 1500, best: 30 }, beaten: true, previous: worse.record });
+  });
+
+  it('finishes the song without setting a record for the blade alone', () => {
+    const idle = { ...result(0, 1480, 0), full: true, hits: 0, perfect: 0 };
+    expect(recordAfter(null, idle)).toEqual({ record: null, previous: null, beaten: false });
+    const prior = { score: 3, mown: 70, best: 1 };
+    expect(recordAfter(prior, idle)).toEqual({ record: prior, previous: prior, beaten: false });
+  });
+
+  it('preserves old totals without treating them as guitar points', () => {
+    const old = parseRecord({ mown: 1480, best: 32 });
+    expect(old).toEqual({ mown: 1480, best: 32, score: 0 });
+    const first = recordAfter(old, result(74, 120));
+    expect(first).toEqual({ record: { score: 74, mown: 1480, best: 32 }, previous: old, beaten: false });
+    expect(parseRecord(first.record)).toEqual(first.record);
   });
 
   it('reads a stored record defensively', () => {
-    expect(parseRecord({ mown: 12, best: 4 })).toEqual({ mown: 12, best: 4 });
     for (const garbage of [null, 'x', 12, [], { mown: -1, best: 2 }, { mown: 1.5, best: 2 }, { mown: 3 }]) expect(parseRecord(garbage)).toBeNull();
+    for (const score of [null, -1, 1.5, 42, '3']) expect(parseRecord({ mown: 12, best: 4, score })).toBeNull();
   });
 
   it('counts the endings it reached: the scene, and the last chord when the song was played out', () => {

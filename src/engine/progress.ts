@@ -55,6 +55,6 @@ export const jamRecord = (mode: JamMode): JamRecord | null => parseRecord(read(R
 /** Weighs a song against the record of its mode, and keeps whichever is better. */
 export function keepJam(result: JamResult): RecordOutcome {
   const outcome = recordAfter(jamRecord(result.mode), result);
-  write(RECORD_KEY(result.mode), outcome.record);
+  if (outcome.record && outcome.record !== outcome.previous) write(RECORD_KEY(result.mode), outcome.record);
   return outcome;
 }

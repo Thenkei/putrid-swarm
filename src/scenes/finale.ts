@@ -14,7 +14,7 @@ import { chapterLook } from './chapter-look';
 // nothing played here changes how it ends. What it was worth is handed to the end screen, which is
 // the last picture of this scene held still.
 
-import { endingsOf, FINAL_CHORD, FINALE, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
+import { endingsOf, FINAL_CHORD, FINALE, GUITAR, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
 import { hasLeftArm } from '../core/orchard';
 import { fallenDeskArm, fallenDeskPicture, type Picture } from '../core/pictures';
 import { epicFlag } from '../core/epics';
@@ -110,8 +110,6 @@ interface Pop {
   readonly text: string;
   readonly color: string;
   age: number;
-  /** A moment of the song rather than a verdict: larger, and longer on screen. */
-  readonly big?: boolean;
 }
 
 /** Of the spin a blow gives a body, what a painted fall shows: the drawings do most of the tumbling. */
@@ -138,7 +136,7 @@ function drawThrown(ctx: CanvasRenderingContext2D, type: Walker['kind']['type'],
 }
 
 const CENTRE = { x: STAGE_W / 2, y: STAGE_H / 2 } as const;
-const popLife = (pop: Pop): number => (pop.big ? 1.4 : 0.7);
+const POP_LIFE = 1.4;
 /** The horde picture the song ends on, and how dark it ends: the end screen takes it up from there. */
 export const SWARMED = { plate: 'plate_finale_swarmed_dawn', veil: 0.6, zoom: (t: number): number => 1.03 + t * 0.012 } as const;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
@@ -209,6 +207,9 @@ export class FinaleScene implements Scene {
   private readonly overlay = el('div', { class: 'finale-overlay' });
   private pauseMenu!: PauseMenu;
   private countEl!: HTMLElement;
+  private scoreEl!: HTMLElement;
+  private replyEl!: HTMLElement;
+  private replyUntil = 0;
   private comboEl!: HTMLElement;
   private outEl!: HTMLButtonElement;
   private hintEl!: HTMLElement;
@@ -449,7 +450,8 @@ export class FinaleScene implements Scene {
 
   /** The song is over, one way or the other: weigh it against the record, and keep it for the end screen. */
   private keepSong(): void {
-    const result = { mode: recordMode([...this.played]), mown: this.tally, best: this.jam.best, perfect: this.jam.perfect, full: this.playedOut };
+    const { score, best, perfect, good } = this.jam;
+    const result = { mode: recordMode([...this.played]), mown: this.tally, score, best, perfect, hits: perfect + good, full: this.playedOut };
     this.ending = { song: { result, record: keepJam(result) }, ...this.remember() };
   }
 
@@ -464,7 +466,7 @@ export class FinaleScene implements Scene {
     this.chords.length = 0;
     this.buildJamHud();
     const text = S().finale.mode[this.mode].name.toUpperCase();
-    this.pops.push({ text, color: '#fff6e0', age: 0 });
+    this.showReply(text);
   }
 
   /** The stage that follows the current one, or the end screen. */
@@ -512,6 +514,10 @@ export class FinaleScene implements Scene {
       el('p', {}, [el('span', { class: 'jam-key-hint', text: fmt(s.practiceKey, { key: label, space: s.space }) }),
         el('span', { class: 'jam-touch-hint', text: s.practiceTap })]),
       el('div', { class: 'jam-keys' }, [pad, this.spaceEl]),
+      el('div', { class: 'jam-rules' }, [
+        el('b', { text: `${s.verdict.good} +${GUITAR.good}  ·  ${s.verdict.perfect} +${GUITAR.perfect}` }),
+        el('span', { text: fmt(s.scoring, { streak: GUITAR.streak }) }),
+      ]),
       el('button', { class: 'btn', text: s.pause, onClick: () => this.pause(false) }),
     ]));
     this.spaceEl.classList.toggle('hit', this.chords.includes(0));
@@ -561,7 +567,15 @@ export class FinaleScene implements Scene {
     });
     this.spaceEl = el('kbd', { class: 'space', text: s.finale.space });
     this.countEl = el('b', { text: String(this.tally) });
-    this.comboEl = el('div', { class: 'jam-combo' });
+    this.scoreEl = el('b', { text: String(this.jam.score) });
+    this.comboEl = el('b', { text: String(this.jam.combo) });
+    this.replyEl = el('div', { class: 'jam-reply' });
+    const meter = el('div', { class: 'jam-meter' }, [
+      el('div', { class: 'jam-score' }, [s.finale.guitar, this.scoreEl]),
+      this.replyEl,
+      el('div', { class: 'jam-count' }, [this.countEl, s.finale.mown]),
+      el('div', { class: 'jam-combo' }, [s.finale.combo, this.comboEl]),
+    ]);
     this.hintEl = el('div', { class: 'jam-hint' }, [
       el('span', { class: 'jam-key-hint', text: fmt(s.finale.hint, { keys: labels.slice(0, this.chordCount).join(' '), space: s.finale.space }) }),
       el('span', { class: 'jam-touch-hint', text: s.finale.tapHint }),
@@ -573,7 +587,7 @@ export class FinaleScene implements Scene {
       el('button', { class: 'jam-pause', text: s.finale.pause, onClick: () => this.pause(false) }),
     ]);
     this.root.replaceChildren(
-      el('div', { class: 'jam' }, [el('div', { class: 'jam-count' }, [this.countEl, el('span', { text: s.finale.mown })]), this.comboEl, el('div', { class: 'jam-keys' }, [...keys, this.spaceEl]), this.hintEl, actions]),
+      el('div', { class: 'jam' }, [meter, el('div', { class: 'jam-keys' }, [...keys, this.spaceEl]), this.hintEl, actions]),
     );
   }
 
@@ -593,13 +607,33 @@ export class FinaleScene implements Scene {
     walker.thrown = { y: walker.groundY, vx: 160 + Math.random() * 420 * power, vy: -(420 + Math.random() * 520) * power, spin: (Math.random() * 2 - 1) * 14, angle: 0, age: 0 };
   }
 
+  // One fixed readout for the most recent stroke, even in a run of quavers.
+  private showReply(text: string, verdict?: Verdict): void {
+    this.replyEl.textContent = text;
+    this.replyEl.dataset.verdict = verdict ?? '';
+    this.replyUntil = this.time + .75;
+  }
+
+  private updateMeter(): void {
+    const set = (node: HTMLElement, value: number) => {
+      if (node.textContent !== String(value)) node.textContent = String(value);
+    };
+    set(this.countEl, this.tally);
+    set(this.scoreEl, this.jam.score);
+    set(this.comboEl, this.jam.combo);
+    if (this.time >= this.replyUntil && this.replyEl.textContent) this.replyEl.textContent = '';
+  }
+
   private hitStrings(chord = this.chords.at(-1) ?? null): void {
     const result = strum(this.jam, this.chart, this.now, chord, this.mode);
+    const gained = result.jam.score - this.jam.score;
     this.jam = result.jam;
-    const verdict: Verdict = result.verdict;
+    this.updateMeter();
+    const verdict = result.verdict;
+    const text = S().finale.verdict[verdict];
+    this.showReply(gained ? `${text} +${gained}` : text, verdict);
     this.lastStroke = this.time;
     this.stroke = strokeAt(this.stroke, (this.now - FINALE.offset) / (60 / FINALE.bpm));
-    const s = S();
     this.spaceEl.classList.add('hit');
     window.setTimeout(() => this.spaceEl.classList.remove('hit'), 90);
 
@@ -611,14 +645,12 @@ export class FinaleScene implements Scene {
     const color = CHORD_COLORS[chord] ?? '#fff';
     if (verdict === 'perfect' || verdict === 'good') audio.play('chord', verdict === 'perfect' ? 1 : 0.85, rate);
     else audio.play('chug', verdict === 'wrong' ? 0.7 : 0.9, rate);
-    if (verdict === 'perfect' && this.jam.combo % 8 === 0) audio.play('blast');
+    if (verdict === 'perfect' && this.jam.combo % GUITAR.streak === 0) audio.play('blast');
 
     // The amplifiers do the rest: the better the note, the further it carries.
     const reach = verdict === 'perfect' ? Math.min(620, 400 + this.jam.combo * 3) : verdict === 'good' ? 330 : 230;
     this.after(.075, () => this.pulseAmp(color, reach, verdict));
     this.after(.12, () => this.scatterCrowd(reach, verdict, result.mown));
-    const text = s.finale.verdict[verdict];
-    if (text) this.pops.push({ text, color: verdict === 'wrong' ? '#ff9a88' : color, age: 0 });
   }
 
   private pulseAmp(color: string, reach: number, verdict: Verdict): void {
@@ -700,13 +732,10 @@ export class FinaleScene implements Scene {
     for (const ring of this.rings) ring.age += dt;
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i] as Ring).age > 0.5) this.rings.splice(i, 1);
     for (const pop of this.pops) pop.age += dt;
-    for (let i = this.pops.length - 1; i >= 0; i--) if ((this.pops[i] as Pop).age > popLife(this.pops[i] as Pop)) this.pops.splice(i, 1);
+    for (let i = this.pops.length - 1; i >= 0; i--) if ((this.pops[i] as Pop).age > POP_LIFE) this.pops.splice(i, 1);
 
     // HUD.
-    const count = String(this.tally);
-    if (this.countEl.textContent !== count) this.countEl.textContent = count;
-    const combo = this.jam.combo >= 4 ? `${S().finale.combo} ×${this.jam.combo}` : '';
-    if (this.comboEl.textContent !== combo) this.comboEl.textContent = combo;
+    this.updateMeter();
     const sounding = this.chords.at(-1);
     this.keyEls.forEach((key, i) => key.classList.toggle('held', i === sounding));
     this.outEl.classList.toggle('on', now >= FINALE.skipAfter);
@@ -727,7 +756,7 @@ export class FinaleScene implements Scene {
     const section = sectionAt(now)?.kind ?? null;
     if (section !== this.section) {
       if (section === 'solo') {
-        this.pops.push({ text: s.solo, color: '#fff1c9', age: 0, big: true });
+        this.pops.push({ text: s.solo, color: '#fff1c9', age: 0 });
         this.flash = Math.max(this.flash, 0.3);
         this.shake = Math.max(this.shake, 10);
       }
@@ -736,7 +765,7 @@ export class FinaleScene implements Scene {
     const warn = FINAL_CHORD - 2 * (60 / FINALE.bpm);
     if (!this.warned && now >= warn) {
       this.warned = true;
-      this.pops.push({ text: s.last, color: '#f2a531', age: 0, big: true });
+      this.pops.push({ text: s.last, color: '#f2a531', age: 0 });
     }
   }
 
@@ -977,7 +1006,6 @@ export class FinaleScene implements Scene {
   private drawJam(ctx: CanvasRenderingContext2D): void {
     const now = this.now;
     const beat = 60 / FINALE.bpm;
-    const onBeat = 1 - (((now - FINALE.offset) % beat) + beat) % beat / beat;
 
     // The lane, scrolled past: the picture and its mirror image, side by side for ever.
     const art = sprite('plate_finale_run');
@@ -1087,31 +1115,41 @@ export class FinaleScene implements Scene {
     this.veil(ctx, '#fff', this.flash);
 
     this.band?.window(ctx, now);
+  }
 
-    // The notes: coming in from the right along the top, due at the ring.
-    ctx.fillStyle = 'rgba(6, 6, 10, 0.62)';
-    ctx.fillRect(0, LANE.y - 36, STAGE_W, 72);
+  /** Keep the timing target steady when a chord shakes the garden. Grow the
+   * letters on small screens without moving the beat or shortening the lead. */
+  private drawChart(ctx: CanvasRenderingContext2D): void {
+    const now = this.now;
+    const beat = 60 / FINALE.bpm;
+    const onBeat = 1 - (((now - FINALE.offset) % beat) + beat) % beat / beat;
+    const scale = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H);
+    const font = Math.max(26, Math.min(56, Math.round(14 / scale)));
+    const half = Math.round(font * .8);
+    const lane = half + 15;
+    ctx.fillStyle = 'rgba(6, 6, 10, 0.72)';
+    ctx.fillRect(0, LANE.y - lane, STAGE_W, lane * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     for (let b = Math.ceil((now - FINALE.offset) / beat); ; b++) {
       const x = LANE.hitX + (FINALE.offset + b * beat - now) * this.laneSpeed;
       if (x > STAGE_W) break;
-      ctx.fillRect(x - 1, LANE.y - 36, 2, 72);
+      ctx.fillRect(x - 1, LANE.y - lane, 2, lane * 2);
     }
     const labels = trapKeyLabels();
-    ctx.font = "700 26px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif";
+    ctx.font = `700 ${font}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = this.jam.next; i < this.chart.length; i++) {
       const note = this.chart[i] as Note;
       const x = LANE.hitX + (note.time - now) * this.laneSpeed;
-      if (x > STAGE_W + 30) break;
+      if (x > STAGE_W + half + 20) break;
       // The last one is the final chord: bigger, and ringed.
-      const size = i === this.chart.length - 1 ? 30 : 21;
+      const size = i === this.chart.length - 1 ? half + 9 : half;
       ctx.fillStyle = CHORD_COLORS[note.chord] ?? '#fff';
       ctx.beginPath();
       ctx.roundRect(x - size, LANE.y - size, size * 2, size * 2, 9);
       ctx.fill();
-      if (size > 21) {
+      if (size > half) {
         ctx.strokeStyle = '#fff6e0';
         ctx.lineWidth = 3 + onBeat * 3;
         ctx.beginPath();
@@ -1124,24 +1162,20 @@ export class FinaleScene implements Scene {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 4 + onBeat * onBeat * 4;
     ctx.beginPath();
-    ctx.roundRect(LANE.hitX - 27, LANE.y - 27, 54, 54, 12);
+    const ring = half + 6;
+    ctx.roundRect(LANE.hitX - ring, LANE.y - ring, ring * 2, ring * 2, 12);
     ctx.stroke();
     for (const pop of this.pops) {
-      const t = pop.age / popLife(pop);
+      const t = pop.age / POP_LIFE;
       ctx.globalAlpha = 1 - t * t;
+      // Clear of the score and touch controls even on a short landscape screen.
+      const rise = calmMotion() ? 0 : t;
+      const y = 418 - rise * 20;
+      ctx.font = `700 ${Math.round(78 + rise * 26)}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillText(pop.text, STAGE_W / 2 + 104, y + 4, 872);
       ctx.fillStyle = pop.color;
-      if (pop.big) {
-        // Across the middle of the picture, growing as it fades.
-        ctx.font = `700 ${Math.round(78 + t * 26)}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
-        // A hard drop shadow: no blur.
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        ctx.fillText(pop.text, STAGE_W / 2 + 124, 276 - t * 20);
-        ctx.fillStyle = pop.color;
-        ctx.fillText(pop.text, STAGE_W / 2 + 120, 272 - t * 20);
-      } else {
-        ctx.font = "700 34px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif";
-        ctx.fillText(pop.text, LANE.hitX + 40, LANE.y + 62 + t * 18);
-      }
+      ctx.fillText(pop.text, STAGE_W / 2 + 100, y, 872);
       ctx.globalAlpha = 1;
     }
     ctx.textAlign = 'left';
@@ -1263,7 +1297,10 @@ export class FinaleScene implements Scene {
       this.veil(ctx, '#000', clamp01((t - 3.6) / 1.6));
     }
     if (this.stage === 'shed') this.veil(ctx, '#fff', clamp01((t - (SECONDS.shed - 0.35)) / 0.35));
-    if (this.stage === 'jam') this.veil(ctx, '#fff', 1 - this.clock / 0.4);
+    if (this.stage === 'jam') {
+      this.veil(ctx, '#fff', 1 - this.clock / 0.4);
+      this.drawChart(ctx);
+    }
     if (this.stage === 'dawn') this.veil(ctx, '#fff8e8', 1 - t / 0.9);
     if (this.stage === 'swarm') {
       this.veil(ctx, '#fff', 1 - t / 0.5);
