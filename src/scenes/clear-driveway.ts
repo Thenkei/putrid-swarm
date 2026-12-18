@@ -63,6 +63,7 @@ export class ClearDriveway {
   private readonly summary = el('div', { class: 'clear-summary' });
   private readonly name = el('strong');
   private readonly warning = el('span');
+  private readonly instructionLine = el('p');
   private readonly choices = el('div', { class: 'clear-choices' });
   private readonly coverage = el('div', { class: 'clear-coverage' });
   private readonly bill = el('div', { class: 'clear-bill' });
@@ -107,7 +108,7 @@ export class ClearDriveway {
       el('section', { class: 'clear-controls' }, [
         el('div', { class: 'clear-selector' }, [arrow(-1), el('div', {}, [this.name, this.warning]), arrow(1)]),
         el('div', { class: 'clear-slots' }, [
-          el('p', { text: L('Choisis un emplacement ou démonte la défense.', 'Pick a spot or take the defense down.') }),
+          this.instructionLine,
           this.choices,
         ]),
         this.coverage, this.bill, this.trip, this.accept,
@@ -172,6 +173,10 @@ export class ClearDriveway {
     this.warning.textContent = !choice ? reason(this.current) : choice.target
       ? L('Nouvelle position · ', 'New position · ') + spotName(this.preview.choices.indexOf(choice))
       : L('Démontage prévu', 'To be removed');
+    this.instructionLine.textContent = plan.frontBlockers.length && plan.impacts.length
+      ? fmt(L('Encore {n} {n:obstacle|obstacles} sur la sortie avant.', '{n} {n:obstacle|obstacles} left on the forward route.'),
+        { n: plan.frontBlockers.length })
+      : L('Choisis un emplacement ou démonte la défense.', 'Pick a spot or take the defense down.');
     this.root.dataset.view = choice ? 'after' : 'before';
     this.compare.textContent = L('Avant', 'Before');
     this.compare.setAttribute('aria-pressed', String(!choice));
@@ -180,10 +185,10 @@ export class ClearDriveway {
     this.summary.replaceChildren(el('strong', { text: exitLabel(plan) }),
       el('span', { class: plan.impacts.length ? 'risk' : 'clear',
         text: impactCount(plan.impacts) || L('Passage libre', 'Driveway clear') }));
-    const cover = this.preview.cover, next = choice?.cover ?? cover;
-    const changed = SECTOR_IDS.filter(side => cover[side] !== next[side]);
+    const { cover, departureCover } = this.preview, next = choice?.cover ?? departureCover;
+    const changed = SECTOR_IDS.filter(side => cover[side] !== next[side] || cover[side] !== departureCover[side]);
     const sectors = changed.length ? changed : [sectorOf(device.x, device.y)];
-    this.coverage.textContent = L('Pièges à portée · ', 'Traps in range · ') +
+    this.coverage.textContent = L('Pièges au retour · ', 'Traps on return · ') +
       sectors.map(s => S().sector[s] + ' ' + cover[s] + (next[s] === cover[s] ? '' : ' → ' + next[s])).join(' · ');
     this.coverage.classList.toggle('risk', changed.some(s => next[s] < cover[s]));
     this.bill.replaceChildren();

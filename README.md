@@ -142,7 +142,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
 | Driveway | click a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |
 | Driveway | play or scrub the maneuver | watch the wagon move and see which traps it touches. Red marks show breaks, gold marks show pushes |
-| Driveway | use the arrows to switch defenses, then choose a marked spot or **Dismantle** | compare coverage, supplies, daylight and the return trip. **Before** restores the original preview. Changes apply only on confirmation |
+| Driveway | use ← / → to switch defenses, then press A, B or C, click a spot or choose **Dismantle** | compare trap coverage after departure, supplies, daylight and the return trip. **Before** restores the original preview. Changes apply only on confirmation |
 | Village map | select a destination, then use the − and + buttons beside the search count | Compare the return time and remaining daylight. Plan fewer searches to set a target for this trip. Waiting for the herd, searching again or losing time at a puzzle can put you behind schedule. You can still change your mind. |
 | Outing | watch the time above the drive home button | The target survives a save and reload. Free pickups cost no daylight. With the moped aboard, each find shows how much more fits beside it. |
 | Outing | click a spot | read the clue for free. The first move spends half an hour. Solve the puzzle to load the find into the boot. Click a face to talk about a claimed lot. |
@@ -234,7 +234,9 @@ The detector measures the nearest movement within nine cells of the orchard door
 1. **Day — 12 hours.** Driving, searching and building all draw on the same daylight. The car must be home before dark, so an outing is refused if the drive back no longer fits.
    On the barn track, the wagon crushes palisades, log traps, nets, barriers and floodlights in its path. It rolls safely over retracted stakes. A horn is pushed onto a free shoulder tile or crushed if it has nowhere to go. The placement hint shows what will happen. Hugo reacts to a new collision risk. If he can pull out safely the hint shows the maneuver.
 
-   **Clear path** offers up to three nearby moves that reduce the predicted damage or number of impacts. One change can clear both ends of the wagon. An intact piece you laid today moves for free. Older or damaged equipment uses the regular dismantling refund and rebuilding cost. The map remembers the selected destination and planned searches while you check the driveway. Rebuilding can leave time for fewer searches, so the estimate updates before you confirm.
+   Hover over the departure button to see how many traps will still cover each door after the wagon passes. The village map warns you if a door will lose its last trap.
+
+   **Clear path** offers up to three nearby moves per defense. If several pieces block a safer forward exit, dashed rings mark the other obstacles. Clear them one by one. The preview keeps showing any remaining collisions until the route is safe. An intact piece you laid today moves for free. Older or damaged equipment uses the regular dismantling refund and rebuilding cost. The map remembers the selected destination and planned searches while you check the driveway. Rebuilding can leave time for fewer searches, so the estimate updates before you confirm.
    [Watch the walk from the house to the driver's seat.](docs/previews/hero-car-departure.mp4)
    **What is found is not yet brought home.** A search loads the boot; the refuge's stock only grows when the break pulls into the yard. Between the two, someone may want the same thing:
    - **A disputed lot.** Where no neighbour minds the place any more, a survivor may already be standing at the best spot left. That spot cannot be searched behind their back; it is settled with them: share it, trade for it from the boot, wager it on three washers (or, once per run with the Brocanteuse, on Le Dernier Prix), insist, come to blows over it, or leave it. The rest of the place can be searched first, which is how the boot gets something to trade. Driving off leaves them the lot.
@@ -439,13 +441,13 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node tools/home-shots.mjs <dir> [url]` photographs the home phase on a running dev server: the yard by day from both sides, up close, at the edge of the world and at four hours of the day, then the night desk on each camera. `node tools/home-perf.mjs [url]` prints what that costs: the one-off painting of the ground, and the frame pace and scene work by day and at the night desk (`PS_GPU=1` to rasterise on the GPU).
 
-`node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop and phone. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
+`node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
 
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
 
-`node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancel, repositioning, lost searches on a late trip, salvage with limited supplies and the actual departure. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
+`node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
 
 `node --import tsx tools/drill-check.mjs dev` tries the gate and barn, builds a log on the highlighted route, tests it again and undoes the build with touch and mouse controls. It also checks that practice leaves the campaign and the night lesson untouched.
 

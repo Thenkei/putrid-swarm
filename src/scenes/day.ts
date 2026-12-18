@@ -46,7 +46,8 @@ import { chiefReport } from '../core/chief-report';
 import { chiefReportDetail } from './seal-rack';
 import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR, facingsOf, isTrap, turned } from '../core/data/devices';
 import { wagonPlan, type WagonPlan } from '../core/driveway';
-import { drivewayNote, exitLabel, impactCount, impactNames } from './driveway';
+import { coverAfterDeparture } from '../core/clear-driveway';
+import { drivewayNote, exitLabel, impactCount, impactNames, lostTrapWarning } from './driveway';
 import { drawDrivewayImpacts } from '../render/car-departure';
 import { BOSS } from '../core/data/enemies';
 import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
@@ -275,6 +276,7 @@ export class DayScene implements Scene {
   private readonly reinforceButtons = new Map<SectorId, HTMLButtonElement>();
   private showRoutes = true;
   private departure!: WagonPlan;
+  private departureCover!: YardForecast['cover'];
   private nextDeparture!: WagonPlan;
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
@@ -714,6 +716,8 @@ export class DayScene implements Scene {
     const expected = expectedSectors(this.state);
     this.departure = this.nextDeparture = wagonPlan(state);
     this.committed = this.preview = yardForecast(yard.devices, this.preview);
+    this.departureCover = this.departure.impacts.length
+      ? coverAfterDeparture(state, this.departure, this.committed) : this.committed.cover;
     this.counters.clear();
     this.reinforceButtons.clear();
     const doorRows = SECTOR_IDS.map((sector) => {
@@ -822,7 +826,8 @@ export class DayScene implements Scene {
       class: `btn take-car ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app, this.options.inspectDriveway),
     }, [s.day.takeCar]);
     if (this.departure.impacts.length && !outOfTime) {
-      takeCar.setAttribute('aria-description', impactCount(this.departure.impacts));
+      takeCar.setAttribute('aria-description', [impactCount(this.departure.impacts),
+        lostTrapWarning(this.committed.cover, this.departureCover)].filter(Boolean).join(' · '));
       const badge = el('span', { class: 'driveway-count', text: String(this.departure.impacts.length) });
       badge.setAttribute('aria-hidden', 'true');
       takeCar.append(badge);
@@ -1693,6 +1698,10 @@ export class DayScene implements Scene {
     if (note) this.info.append(el('div', { class: note.danger ? 'plan-warning' : 'muted', text: note.text }));
   }
 
+  private get reviewingDriveway() {
+    return this.carHover || (this.inspectDriveway && !this.inspectedCard && !this.repairPreview);
+  }
+
   private updateInfo(): void {
     const s = S();
     const controls = HOVERS?.matches === false ? s.day.touch : s.day;
@@ -1725,13 +1734,14 @@ export class DayScene implements Scene {
       this.appendDrivewayNote();
       return;
     }
-    if (this.carHover || (this.inspectDriveway && !this.inspectedCard && !this.repairPreview)) {
+    if (this.reviewingDriveway) {
       const { impacts } = this.departure;
       this.info.classList.add('yard-plan');
       this.info.replaceChildren(
         el('b', { text: line('Allée', 'Driveway') + ' · ' + exitLabel(this.departure) }),
         el('div', { class: impacts.length ? 'plan-warning' : 'plan-covered',
-          text: impactNames(impacts) || line('Passage libre', 'Driveway clear') }),
+          text: [impactNames(impacts), lostTrapWarning(this.committed.cover, this.departureCover)]
+            .filter(Boolean).join(' · ') || line('Passage libre', 'Driveway clear') }),
       );
       if (this.inspectDriveway) {
         const more = impacts.length > 0;
@@ -2436,8 +2446,9 @@ export class DayScene implements Scene {
     this.trailPreview = this.trail && after ? approachFrom(after.yard, this.trail) : this.trailPath;
     const from = this.trailPath ?? this.committed, to = this.trailPreview ?? this.preview;
     this.change = from.routes !== to.routes ? yardRouteChange(from.routes, to.routes) : undefined;
+    const cover = this.reviewingDriveway ? this.departureCover : this.preview.cover;
     for (const [sector, counter] of this.counters) {
-      const from = this.committed.cover[sector], to = this.preview.cover[sector];
+      const from = this.committed.cover[sector], to = cover[sector];
       if (from === to) {
         delete counter.dataset.next;
         delete counter.dataset.trend;

@@ -115,7 +115,10 @@ export function wagonPlan(state: Pick<GameState, 'yard' | 'locations'>) {
   const outings = Object.values(state.locations).reduce((n, location) => n + location.visits, 0);
   const plan = departurePlan(state.yard, outings);
   const impacts = drivewayImpacts(state.yard, plan.route);
-  return { ...plan, outings, impacts };
+  // Only a warning makes the driver take a cleared forward exit to avoid a collision.
+  const frontBlockers = plan.route === 'carefulReverse'
+    ? state.yard.devices.filter(d => !d.broken && crossedByWagon('forward', d.x, d.y)) : [];
+  return { ...plan, outings, impacts, frontBlockers };
 }
 export type WagonPlan = ReturnType<typeof wagonPlan>;
 
@@ -123,8 +126,7 @@ export function crossedByWagon(route: DepartureRoute, x: number, y: number): boo
   return inGrid(x, y) && paths[route].has(idx(x, y));
 }
 
-export function driveThroughYard(yard: YardState): YardState {
-  const impacts = drivewayImpacts(yard);
+export function driveThroughYard(yard: YardState, impacts = drivewayImpacts(yard)): YardState {
   if (!impacts.length) return yard;
   const changed = new Map(impacts.map(({ after }) => [after.id, after]));
   return { ...yard, devices: yard.devices.map(device => changed.get(device.id) ?? device) };

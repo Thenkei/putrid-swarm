@@ -108,7 +108,7 @@
 .clear-slots { border-block:1px solid var(--edge); padding-block:var(--pad); }
 .clear-slots p { color:var(--cream-dim); margin:0 0 12px; }
 .clear-choices button { flex:1; font-weight:bold; }
-.clear-choices [data-spot=remove] { flex:2; color:#ffba97; font-weight:normal; }
+.clear-choices [data-spot=remove] { flex:2; min-width:max-content; color:#ffba97; font-weight:normal; }
 .clear-driveway button[aria-pressed=true] {
   color:#241b0e;
   background:#c7f07b;

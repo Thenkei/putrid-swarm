@@ -1,11 +1,18 @@
 import { crossedByWagon, onDriveway, type DrivewayImpact, type WagonPlan } from '../core/driveway';
-import type { Cell, DeviceTypeId } from '../core/types';
+import { SECTOR_IDS, type Cell, type DeviceTypeId } from '../core/types';
+import type { YardForecast } from '../core/yard-forecast';
 import { line, S } from '../engine/i18n';
 
 export function exitLabel({ route }: WagonPlan) {
   return route === 'forward' ? line('Marche avant', 'Forward')
     : route === 'carefulReverse' ? line('Marche arrière lente', 'Slow reverse')
     : line('Marche arrière', 'Reverse');
+}
+
+export function lostTrapWarning(before: YardForecast['cover'], after: YardForecast['cover']) {
+  const lost = SECTOR_IDS.filter(side => before[side] > 0 && !after[side]);
+  return lost.length ? line('Sans piège au retour', 'No traps on return') + ' · ' +
+    lost.map(side => S().sector[side]).join(', ') : '';
 }
 
 export function impactCount(impacts: readonly DrivewayImpact[]) {

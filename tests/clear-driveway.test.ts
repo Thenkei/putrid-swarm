@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { drivewayChoices, drivewayObstacles } from '../src/core/clear-driveway';
 import { DEVICES } from '../src/core/data/devices';
-import { wagonPlan } from '../src/core/driveway';
+import { crossedByWagon, wagonPlan } from '../src/core/driveway';
 import { newCampaign, travelTo } from '../src/core/game';
 import { deserialize, serialize } from '../src/core/save';
 import type { DeviceTypeId, GameState, Result } from '../src/core/types';
@@ -41,6 +41,44 @@ describe('clearing the wagon exit', () => {
     expect(result(travelTo(move.state, 'garage')).state.yard).toEqual(move.state.yard);
     expect(choices.at(-1)!.state).toEqual(result(dismantle(both, obstacles[0]!.device.id)));
     expect(both).toEqual(unchanged);
+  });
+
+  it('can clear the front one free move at a time without spending the outing or sacrificing old gear', () => {
+    const old = place(place(home, 'log', 15, 11), 'horn', 18, 12);
+    const blocked = place(place({ ...old, day: 2 }, 'spikes', 17, 15), 'spikes', 14, 14);
+    const start = { ...blocked, hoursLeft: 2.5, inventory: { ...blocked.inventory, wood: 0 } };
+    const obstacles = drivewayObstacles(start);
+    expect(obstacles.map(o => o.reason)).toEqual(['front', 'front', 'break', 'push']);
+    for (const obstacle of obstacles.slice(0, 2)) {
+      const { before, choices, cover, departureCover } = drivewayChoices(start, obstacle);
+      expect(before.frontBlockers).toHaveLength(2);
+      expect(departureCover.grange).toBe(cover.grange - 1);
+      expect(departureCover).toEqual(yardForecast(result(travelTo(start, 'garage')).state.yard.devices).cover);
+      expect(choices[0]!.target).toBeTruthy();
+      for (const choice of choices) {
+        expect(choice.plan.frontBlockers).toHaveLength(1);
+        expect(choice.plan).toMatchObject({ route: 'carefulReverse', impacts: before.impacts });
+        if (choice.target) expect(crossedByWagon('forward', choice.target.x, choice.target.y)).toBe(false);
+        const away = result(travelTo(choice.state, 'garage')).state;
+        expect(choice.cover).toEqual(yardForecast(away.yard.devices).cover);
+      }
+      const middle = deserialize(serialize(choices[0]!.state))!;
+      const remaining = drivewayObstacles(middle)[0]!;
+      expect(remaining.reason).toBe('front');
+      const last = drivewayChoices(middle, remaining).choices[0]!;
+      expect(last.target).toBeTruthy();
+      expect(last.plan).toMatchObject({ route: 'forward', frontBlockers: [], impacts: [] });
+      expect(last.state.hoursLeft).toBe(start.hoursLeft);
+      expect(last.state.inventory).toEqual(start.inventory);
+      expect(last.state.yard.devices.slice(0, -2)).toEqual(old.yard.devices);
+      expect(result(travelTo(last.state, 'garage')).state.yard).toEqual(last.state.yard);
+    }
+  });
+
+  it('does not suggest clearing the front if the driver will still reverse into a trap', () => {
+    const rear = place(place(front, 'spikes', 14, 14), 'log', 17, 11);
+    expect(wagonPlan(rear).route).toBe('reverse');
+    expect(drivewayObstacles(rear).map(o => o.reason)).toEqual(['break']);
   });
 
   it.each(['spikes','fence','log','net','barrier','horn','floodlight'] as const)(

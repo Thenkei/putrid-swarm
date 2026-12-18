@@ -3,7 +3,9 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 
 import type { Approach } from '../core/journey';
 import { driveThroughYard, wagonPlan } from '../core/driveway';
-import { impactCount } from './driveway';
+import { coverAfterDeparture } from '../core/clear-driveway';
+import { yardForecast } from '../core/yard-forecast';
+import { impactCount, lostTrapWarning } from './driveway';
 import { roadStop } from '../core/roadside';
 import { RoadsideScene } from './roadside';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
@@ -53,10 +55,18 @@ export class MapScene implements Scene {
   private readonly searches = new Map<LocationId, number>();
   private time = 0;
   private readonly hour: string;
+  private readonly drivewayWarning: string;
   private toll = false;
 
   constructor(private readonly app: App, private readonly lead?: LocationId | MapDraft) {
     this.hour = [this.state.seed, this.state.day, Math.floor(DAY_HOURS - this.state.hoursLeft)].join('/');
+    const plan = wagonPlan(this.state);
+    this.drivewayWarning = impactCount(plan.impacts);
+    if (plan.impacts.length) {
+      const standing = yardForecast(this.state.yard.devices);
+      const lost = lostTrapWarning(standing.cover, coverAfterDeparture(this.state, plan, standing));
+      if (lost) this.drivewayWarning += ' · ' + lost;
+    }
   }
 
   private get state(): GameState {
@@ -179,14 +189,13 @@ export class MapScene implements Scene {
   private card(): HTMLElement {
     const s = S();
     const state = this.state;
-    const { impacts } = wagonPlan(state);
-    const back = impacts.length ? el('button', {
+    const back = this.drivewayWarning ? el('button', {
       class: 'btn check-driveway', onClick: () => goDay(this.app, {
         inspectDriveway: { selected: this.selected, searches: new Map(this.searches) },
       }),
     }, [
       L('‹ Revoir l’allée', '‹ Check driveway'),
-      el('small', { text: impactCount(impacts) }),
+      el('small', { text: this.drivewayWarning }),
     ]) : el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
     const notes = reachableNotes(state);
     if (!this.selected) return el('div', { class: 'panel map-card' }, [

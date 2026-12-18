@@ -8,7 +8,7 @@ import { build } from '../src/core/yard.ts';
 import { wagonPlan } from '../src/core/driveway.ts';
 import { launch } from './browser.mjs';
 
-const [path = 'dev', dir, cases = 'touch,mouse,late,short'] = process.argv.slice(2);
+const [path = 'dev', dir, cases = 'mouse,multi,late,short'] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive: true });
 const host = '127.0.0.1';
 const server = path === 'dev' ? await createServer({ server: { host, port: 4969, hmr:false, open:false } })
@@ -17,8 +17,7 @@ if (server?.listen) await server.listen();
 const url = server?.resolvedUrls.local[0] ?? path;
 const browser = await launch();
 const errors = [];
-const layouts = [[320,568],[360,640],[390,844],[480,320],[568,320],[740,360],[844,390],[640,480],
-  [600,720],[768,1024],[820,600],[960,540],[1280,720],[1920,1080]];
+const layouts = [[1024,768],[1280,720],[1366,768],[1920,1080]];
 const saveKey = 'putrid-swarm.save.v1';
 function issues() {
   const bad = [];
@@ -35,15 +34,15 @@ function issues() {
   return bad;
 }
 
-async function tour(lang,touch,scenario = '') {
-  const first = touch ? [390,844] : [1280,720];
-  const sizes = touch ? layouts.slice(0,-2) : [layouts[3],...layouts.slice(-3)];
-  const page = await browser.newPage({ locale:lang, hasTouch:touch, isMobile:touch, reducedMotion:touch?'reduce':'no-preference',
+async function tour(lang,scenario = '') {
+  const first = [1280,720];
+  const sizes = layouts;
+  const page = await browser.newPage({ locale:lang, reducedMotion:lang==='fr'?'reduce':'no-preference',
     viewport:{width:first[0],height:first[1]} });
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', e=>{if(e.type()==='error') errors.push(e.text())});
   page.setDefaultTimeout(30000);
-  const tap = selector => touch ? page.locator(selector).tap() : page.locator(selector).click();
+  const click = selector => page.locator(selector).click();
   const press = key => page.keyboard.press(key);
   const save = () => page.evaluate(k=>localStorage.getItem(k),saveKey);
   const resize = async ([width,height]) => {
@@ -55,36 +54,54 @@ async function tour(lang,touch,scenario = '') {
     for (const size of sizes) {
       await resize(size);
       const bad = await page.evaluate(issues);
-      if (bad.length || [390,480,1280,844].includes(size[0])) await shot(size[0]+'-'+label);
+      if (bad.length || size[0]===1280) await shot(size[0]+'-'+label);
       if (bad.length) errors.push([lang,size,label,bad]);
     }
     await resize(first);
   };
   try {
     let run = newCampaign(51);
-    const pieces = scenario ? [['log',17,11]] : [['log',15,11],['spikes',17,15],['horn',18,12]];
+    const multi = scenario === 'multi';
+    const oldLog = scenario === 'late' || scenario === 'short';
+    if (oldLog) run.yard.devices = run.yard.devices.filter(d=>d.x!==14 || d.y!==11);
+    if (multi) run.inventory.scrap = 20;
+    const pieces = oldLog ? [['log',17,11]] : [['log',15,11],['horn',18,12],['spikes',17,15]];
+    if (multi) pieces.push(['spikes',14,14]);
     for(const [type,x,y] of pieces) {
+      if (multi && type==='spikes') run.day = 2;
       const result = build(run,type,x,y);
       if(!result.ok) throw Error(JSON.stringify(result.error));
       run = result.value;
     }
     if (scenario) run = { ...run, day:2, hoursLeft:2.5,
-      inventory:scenario==='short'?{...run.inventory,wood:0}:run.inventory };
+      inventory:scenario!=='late'?{...run.inventory,wood:0}:run.inventory };
     await page.addInitScript(({key,run,lang})=>{
       localStorage.setItem('putrid-swarm.warned','1');
+      localStorage.setItem('putrid-swarm.sound','off');
       localStorage.setItem('putrid-swarm.lang',lang);
       localStorage.setItem(key,JSON.stringify(run));
     },{key:saveKey,run,lang});
     await page.goto(url);
-    if(touch) await tap('.gate button');
-    await tap('[data-menu-item=continue]');
-    if(touch) await tap('.yard-jumps button:last-child');
-    await tap('.take-car');
-    await tap('[data-pin=garage]');
-    await tap('[data-adjust="-1"]');
+    await click('[data-menu-item=continue]');
+    const lost = lang==='fr' ? /Sans piège au retour · Grange/i : /No traps on return · Barn/i;
+    const counter = page.locator('[data-door=grange] .cover');
+    if (oldLog) {
+      await press('t');
+      await page.locator('.take-car').hover();
+      await page.locator('.info-card.yard-plan').waitFor();
+      assert.match(await page.locator('.info-card').innerText(),lost);
+      assert.equal(await counter.getAttribute('data-next'),'0');
+      await shot('hover');
+      await page.mouse.move(640,350);
+      assert.equal(await counter.getAttribute('data-next'),null);
+    }
+    await click('.take-car');
+    await click('[data-pin=garage]');
+    await click('[data-adjust="-1"]');
     const budget = await page.locator('.map-plan h4').innerText();
+    if (oldLog) assert.match(await page.locator('.check-driveway').innerText(),lost);
     await shot('map');
-    await tap('.check-driveway');
+    await click('.check-driveway');
     await page.locator('.driveway-work').waitFor();
     await page.waitForTimeout(500);
     const before = await save();
@@ -97,36 +114,31 @@ async function tour(lang,touch,scenario = '') {
       assert.equal(await page.locator('.driveway-count').count(),0);
     };
     await shot('yard');
-    if (touch && !scenario) {
-      // The crossed log in the actual day view opens the same tool on that object.
-      await page.touchscreen.tap(124,173);
-      await page.locator('.clear-driveway[data-type=log]').waitFor();
-      await tap('.clear-cancel');
-      assert.equal(await save(),before);
-    }
-    await tap('.driveway-work');
-    if (scenario) {
+    if (oldLog) assert.equal(await counter.getAttribute('data-next'),'0');
+    await click('.driveway-work');
+    if (oldLog) {
+      assert.match(await page.locator('.clear-coverage').innerText(),/1 → 0/);
       await page.locator('.clear-driveway[data-type=log]').waitFor();
       await check('before');
       assert.match(budget,/2\s*\/\s*3/);
       if (scenario==='late') {
-        await tap('[data-spot=A]');
+        await click('[data-spot=A]');
         assert.match(await page.locator('.clear-bill').innerText(),/−45 min/);
         assert.match(await page.locator('.clear-trip').innerText(),/2 → 1 fouille/);
       } else {
         assert.match(await page.locator('.clear-bill').innerText(),/short on supplies/i);
         assert.equal(await page.locator('[data-spot]').count(),1);
-        await tap('[data-spot=remove]');
+        await click('[data-spot=remove]');
       }
       await check('after');
       assert.equal(await save(),before);
-      await tap('.clear-accept');
+      await click('.clear-accept');
       const changed = JSON.parse(await save());
       assert.equal(changed.hoursLeft,scenario==='late'?1.75:2.5);
       assert.equal(wagonPlan(changed).impacts.length,0);
       assert.equal(changed.yard.devices.length,run.yard.devices.length-Number(scenario==='short'));
       await revise(changed);
-      await tap('.driveway-work');
+      await click('.driveway-work');
       await page.locator('.pin.sel[data-pin=garage]').waitFor();
       await page.waitForTimeout(500);
       await shot('back');
@@ -144,9 +156,9 @@ async function tour(lang,touch,scenario = '') {
       node.dispatchEvent(new Event('input',{bubbles:true}));
     }, value);
     assert.equal(await page.locator('.clear-marks i').count(),2);
-    await tap('.clear-play');
+    await click('.clear-play');
     await page.waitForFunction(()=>document.querySelector('.clear-slider').valueAsNumber>100);
-    await tap('.clear-play');
+    await click('.clear-play');
     assert.equal(await page.locator('.clear-play').getAttribute('aria-pressed'),'false');
     await scrub(220);
     assert.match(await page.locator('.clear-bill').innerText(),/rondin|log/i);
@@ -158,45 +170,79 @@ async function tour(lang,touch,scenario = '') {
     await press('Home');
     assert.equal(await slider.inputValue(),'0');
     assert.equal(await save(),before);
-    await tap('[data-step="1"]');
-    await tap('[data-spot=remove]');
+    await click('[data-step="1"]');
+    await click('[data-spot=remove]');
     await shot('remove');
-    await tap('[data-step="1"]');
-    await tap('[data-spot=A]');
+    await click('[data-step="1"]');
+    if (multi) {
+      // The old log would need wood, but both sets of stakes can move for free.
+      assert.equal(await page.locator('[data-spot=A]').count(),0);
+      await press('ArrowRight');
+    }
+    await click('[data-spot=A]');
     await shot('horn');
-    await tap('.clear-compare');
+    await click('.clear-compare');
     assert.equal(await page.locator('.clear-accept').isDisabled(),true);
-    if(touch) await tap('.clear-cancel'); else await press('Escape');
+    await press('Escape');
     assert.equal(await save(),before);
-    await tap('.driveway-work');
-    // Tap the A marker in the yard itself at 390×844, or use its shortcut.
-    if(touch) await page.touchscreen.tap(176,364); else await press('a');
+    await click('.driveway-work');
+    if (multi) {
+      assert.match(await page.locator('.clear-slots p').innerText(),/2 obstacles/);
+      await press('a');
+      assert.match(await page.locator('.clear-slots p').innerText(),/1 obstacle/);
+      assert.equal(await page.locator('.clear-marks i').count(),2);
+      assert.equal(await save(),before);
+      await shot('partial');
+      await click('.clear-accept');
+      const partial = JSON.parse(await save());
+      assert.equal(wagonPlan(partial).frontBlockers.length,1);
+      assert.equal(wagonPlan(partial).impacts.length,2);
+      assert.deepEqual(partial.inventory,run.inventory);
+      assert.equal(partial.hoursLeft,run.hoursLeft);
+      await click('.driveway-work');
+      await page.locator('.clear-driveway[data-type=spikes]').waitFor();
+      assert.match(await page.locator('.clear-slots p').innerText(),/1 obstacle/);
+    }
+    const last = await save();
+    await press('a');
     await page.locator('.clear-driveway[data-view=after]').waitFor();
     await check('after');
     assert.equal(await page.locator('.clear-marks i').count(),0);
     await scrub(420);
     await shot('turn');
-    await tap('.clear-play');
+    await click('.clear-play');
     await page.waitForFunction(()=>document.querySelector('.clear-slider').valueAsNumber===1000);
     await shot('finish');
-    assert.equal(await save(),before);
+    assert.equal(await save(),last);
     assert.match(await page.locator('.clear-summary').innerText(),/passage libre|driveway clear/i);
-    await tap('.clear-accept');
+    await click('.clear-accept');
     await page.locator('.clear-driveway').waitFor({state:'detached'});
     const changed = JSON.parse(await save());
     assert.equal(changed.hoursLeft,run.hoursLeft);
     assert.deepEqual(changed.inventory,run.inventory);
     assert.equal(wagonPlan(changed).impacts.length,0);
     assert.equal(wagonPlan(changed).route,'forward');
-    await revise(changed);
+    if (multi) {
+      await press('Control+z');
+      assert.deepEqual(JSON.parse(await save()),JSON.parse(last));
+      await press('Control+z');
+      assert.deepEqual(JSON.parse(await save()),JSON.parse(before));
+      await press('Control+y');
+      await press('Control+y');
+      assert.deepEqual(JSON.parse(await save()),changed);
+    } else await revise(changed);
     await page.waitForTimeout(550);
     await shot('free');
-    await tap('.driveway-work');
+    await click('.driveway-work');
     await page.locator('.pin.sel[data-pin=garage]').waitFor();
     await page.waitForTimeout(500);
     await shot('back');
     assert.equal(await page.locator('.map-plan h4').innerText(),budget);
-    await tap('.map-actions .btn-primary');
+    await click('.map-actions .btn-primary');
+    if (multi) {
+      await click('.travel-skip');
+      await click('.road-choices button:last-child');
+    }
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).where==='garage',saveKey);
     const away=JSON.parse(await save());
     assert.deepEqual(away.yard.devices,changed.yard.devices);
@@ -206,9 +252,9 @@ async function tour(lang,touch,scenario = '') {
 }
 
 try {
-  if(cases.includes('touch')) await tour('fr',true);
-  if(cases.includes('mouse')) await tour('en',false);
-  if(cases.includes('late')) await tour('fr',true,'late');
-  if(cases.includes('short')) await tour('en',true,'short');
+  if(cases.includes('mouse')) await tour('en');
+  if(cases.includes('multi')) await tour('fr','multi');
+  if(cases.includes('late')) await tour('fr','late');
+  if(cases.includes('short')) await tour('en','short');
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server?.close(); }

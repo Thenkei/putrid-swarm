@@ -12,7 +12,7 @@ import { drawYardPicture, yardStill } from './yard-picture';
 export const spotName = (index: number) => String.fromCharCode(65 + index);
 
 /** Keep the camera fixed between comparisons, even if the driver changes direction.
- * Return marker positions in CSS pixels for taps on the painting. */
+ * Return marker positions in CSS pixels for clicks on the painting. */
 export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan: WagonPlan, origin: Cell,
   choices: DrivewayChoice[], selected: DrivewayChoice | undefined, elapsed: number) {
   const { width, height } = canvas.getBoundingClientRect();
@@ -22,7 +22,7 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
   if (canvas.height !== Math.round(height * scale)) canvas.height = Math.round(height * scale);
   const base: View = { x: 0, y: 0, w: canvas.width, h: canvas.height, cx: PARKED.x, cy: PARKED.y, zoom: 1, rot: 0 };
   const spots = choices.flatMap(c => c.target ? [c.target] : []);
-  const points = [origin, ...spots, { x: 14, y: 10 }, { x: 19, y: 12 }, { x: 16, y: 16 }]
+  const points = [origin, ...spots, ...plan.frontBlockers, { x: 14, y: 10 }, { x: 19, y: 12 }, { x: 16, y: 16 }]
     .map(c => project(base, c.x + .5, c.y + .5));
   const xs = points.map(p => p.x), ys = points.map(p => p.y);
   const x = Math.min(...xs), y = Math.min(...ys);
@@ -43,7 +43,9 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
       { devices, particles });
     return [];
   }
-  drawYardPicture(ctx, view, state, { ...scene, drivewayPreview: plan.route });
+  const drivewayTargets = [origin, ...plan.frontBlockers, ...plan.impacts.map(hit => hit.before)];
+  if (selected?.target) drivewayTargets.push(selected.target);
+  drawYardPicture(ctx, view, state, { ...scene, drivewayPreview: plan.route, drivewayTargets });
   drawDrivewayImpacts(ctx, view, plan.impacts);
   const start = at(origin);
   const radius = Math.max(10, Math.min(16 * scale, 16 * view.zoom));
@@ -58,6 +60,17 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
     ctx.lineWidth = 2 * scale;
     ctx.stroke();
   };
+  // The parked wagon can hide the next obstacle. Keep it distinct from
+  // the solid ring around the selected piece and the red collision marks.
+  ctx.setLineDash([5 * scale, 4 * scale]);
+  for (const piece of plan.frontBlockers) {
+    if (piece.x === origin.x && piece.y === origin.y) continue;
+    const p = at(piece);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 22 * view.zoom, 11 * view.zoom, 0, 0, Math.PI * 2);
+    stroke('#ffd16d');
+  }
+  ctx.setLineDash([]);
   ctx.beginPath();
   ctx.ellipse(start.x, start.y, 25 * view.zoom, 12 * view.zoom, 0, 0, Math.PI * 2);
   stroke('#ffd16d');

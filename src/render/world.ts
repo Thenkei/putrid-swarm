@@ -192,6 +192,8 @@ export interface WorldFrame {
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
   readonly drivewayPreview?: DepartureRoute;
+  /** Only the stationary clearance diagram can reveal a piece behind the wagon. */
+  readonly drivewayTargets?: readonly Cell[];
   /** Seconds since the car shut off after returning from an outing. */
   readonly exhaustAge?: number;
   readonly sceneryAction?: SceneryAction | null;
@@ -775,6 +777,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       }
     }
     let opacity = 1;
+    if (prop.kind === 'car' && frame.drivewayTargets?.some(cell => {
+      const x = cell.x + .5, y = cell.y + .5;
+      if (depthOf(view.rot, x, y) + .3 >= centreDepth) return false;
+      const point = project(view, x, y);
+      return propPaintedAt(view, prop, point.x, point.y);
+    })) opacity = .32;
     if (SWAYS.has(prop.kind) && sightlines.length) {
       const height = art.h * z;
       const canopyY = p.y + height * (0.38 - foot[1]);
