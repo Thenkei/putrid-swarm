@@ -37,6 +37,12 @@ const pinPosition = ({ x, y }: { x: number; y: number }) => ({ left: `${100 * x}
 const BELL_AT = 1.35;
 const lastToll = new WeakMap<App, string>();
 
+/** Kept only for the round trip from the map to the driveway and back. */
+export interface MapDraft {
+  readonly selected: LocationId | null;
+  readonly searches: ReadonlyMap<LocationId, number>;
+}
+
 export class MapScene implements Scene {
   private root!: HTMLElement;
   private plan!: HTMLElement;
@@ -48,7 +54,7 @@ export class MapScene implements Scene {
   private readonly hour: string;
   private toll = false;
 
-  constructor(private readonly app: App, private readonly lead?: LocationId) {
+  constructor(private readonly app: App, private readonly lead?: LocationId | MapDraft) {
     this.hour = [this.state.seed, this.state.day, Math.floor(DAY_HOURS - this.state.hoursLeft)].join('/');
   }
 
@@ -64,7 +70,14 @@ export class MapScene implements Scene {
     this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
     this.build();
-    if (this.lead && reachableNotes(this.state).some(note => note.place === this.lead)) this.follow(this.lead);
+    const lead = this.lead;
+    if (typeof lead === 'object') {
+      // Moving older gear can cost daylight. Respect the new search limit.
+      for (const [id, count] of lead.searches) {
+        this.searches.set(id, visitBudget(this.state, LOCATIONS[id], count).paid);
+      }
+      if (lead.selected) this.follow(lead.selected);
+    } else if (lead && reachableNotes(this.state).some(note => note.place === lead)) this.follow(lead);
   }
 
   private follow(place: LocationId): void {
@@ -166,7 +179,9 @@ export class MapScene implements Scene {
     const state = this.state;
     const { impacts } = wagonPlan(state);
     const back = impacts.length ? el('button', {
-      class: 'btn check-driveway', onClick: () => goDay(this.app, { inspectDriveway: true }),
+      class: 'btn check-driveway', onClick: () => goDay(this.app, {
+        inspectDriveway: { selected: this.selected, searches: new Map(this.searches) },
+      }),
     }, [
       L('‹ Revoir l’allée', '‹ Check driveway'),
       el('small', { text: impactCount(impacts) }),

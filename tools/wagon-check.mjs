@@ -43,6 +43,13 @@ try {
     const stock=()=>page.evaluate(()=>{const s=window.__app.state;return [s.inventory,s.hoursLeft,s.yard];});
     const text=()=>page.locator('.info-card').innerText();
     if (!phone) {
+      // Hugo can pull out nose first past the log. Only closing that exit
+      // with the next placement should make him ask how he will get out.
+      await yard([],[15,11]);
+      await page.keyboard.press('Digit4');
+      await page.mouse.click(780,382);
+      assert.match(await text(),/Marche avant/i);
+      assert.doesNotMatch(await page.locator('#subtitle').innerText(),/comment je vais sortir/i);
       await yard([['log',15,11]],[17,15]);
       await page.locator('.take-car').hover();
       assert.match(await text(),/Marche avant/i);
@@ -57,6 +64,7 @@ try {
       await page.mouse.click(780,382);
       assert.match(await text(),/Casse prévue · Rondin/);
       assert.equal(await page.locator('.driveway-count').innerText(),'1');
+      assert.match(await page.locator('#subtitle.on').innerText(),/comment je vais sortir/i);
       await page.keyboard.press('Backspace');
       assert.equal(await page.locator('.driveway-count').count(),0);
       await yard([['spikes',17,15],['horn',18,12],['spikes',17,13],['spikes',18,13]],[19,13]);

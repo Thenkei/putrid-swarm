@@ -24,7 +24,8 @@ import { applyDayGrade, calmMotion } from '../render/lighting';
 import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
-import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
+import { drivewayDevices } from '../render/driveway-devices';
+import { applyDaylight, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
 import { costLine, drawPlate, oneArmed, shellChip, tripLine } from './common';
 import { leavingValley } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
@@ -413,24 +414,7 @@ export class TravelScene implements Scene {
           particles.push({ kind: 'dust', x: landing.x, y: landing.y, age, life: .23, radius: .22 });
         }
       }
-      const devices = yard.devices.map(device => {
-        const hit = this.impacts.get(device.id);
-        if (!hit || this.stills) return dayDeviceVisual(device);
-        const age = boardingTime - shot.rollAt - hit.at;
-        if (age < 0) return dayDeviceVisual(device);
-        // Planks and beams go down along their length; a mast or a lamp throws its grit up from the foot.
-        const timber = device.type === 'fence' || device.type === 'barrier' || device.type === 'log';
-        if (age < .4) particles.push(hit.after.broken
-          ? { kind: 'burst', x: device.x + .5, y: device.y + .5, age, life: .4, facing: device.facing, ...(timber && { rig: 'barrier' as const }) }
-          : { kind: 'dust', x: device.x + .5, y: device.y + .5, age, life: .4, radius: .62 });
-        const visual = dayDeviceVisual(hit.after);
-        if (!hit.after.broken && age < .32) {
-          const t = 1 - (1 - age / .32) ** 2;
-          return { ...visual, x: device.x + (visual.x - device.x) * t, y: device.y + (visual.y - device.y) * t,
-            placementLift: 9 * Math.sin(Math.PI * t) };
-        }
-        return visual;
-      });
+      const devices = drivewayDevices(yard, this.impacts, this.stills ? -1 : boardingTime - shot.rollAt, particles);
       drawWorld(ctx, view, {
         time: this.app.time,
         night: false,

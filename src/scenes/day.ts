@@ -9,6 +9,8 @@ import { approachReport, trailCaption, trailTarget } from './approach-report';
 import { watchButton } from './watch';
 import { yardCamera } from './yard-camera';
 import { drillButton, DrillPanel } from './yard-drill';
+import type { MapDraft } from './map';
+import { ClearDriveway } from './clear-driveway';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -220,7 +222,7 @@ export interface DayOptions {
   /** An inspection still open when the player starts the day. Not part of the save. */
   readonly footprints?: YardTrace;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
-  readonly inspectDriveway?: boolean;
+  readonly inspectDriveway?: MapDraft;
   readonly reveal?: boolean;
   readonly beforeUnload?: GameState;
   readonly deliveredMoped?: boolean;
@@ -252,6 +254,7 @@ export class DayScene implements Scene {
   private nextDeparture!: WagonPlan;
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
+  private clearance: ClearDriveway | null = null;
   private carHover = false;
   private footprints: YardTrace | null = null;
   private trail: Trail | null = null;
@@ -425,12 +428,14 @@ export class DayScene implements Scene {
   exit(): void {
     hush();
     this.whistle?.pause();
+    this.clearance?.dispose();
+    this.clearance = null;
     this.drill?.dispose();
     this.drill = null;
     delete this.app.canvas.dataset.yardCursor;
   }
 
-  onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); }
+  onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); this.clearance?.pause(); }
 
   private openWhistle(): void {
     if (this.whistle || !whistleInGrass(this.state)) return;
@@ -731,7 +736,7 @@ export class DayScene implements Scene {
     const watch = watchButton(this.app, () => this.refresh(), () => this.yardStill(watchPoint));
     const week = weekButton(this.app, () => this.refresh());
     const takeCar = el('button', {
-      class: `btn take-car ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app),
+      class: `btn take-car ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app, this.options.inspectDriveway),
     }, [s.day.takeCar]);
     if (this.departure.impacts.length && !outOfTime) {
       takeCar.setAttribute('aria-description', impactCount(this.departure.impacts));
@@ -1525,6 +1530,37 @@ export class DayScene implements Scene {
     return this.panelDoor ?? (this.mode.kind === 'idle' ? this.hoverDoor : null);
   }
 
+  private drivewayMark(pointer: Pointer) {
+    if (!this.inspectDriveway || !this.departure.impacts.length) return;
+    const reach = 18 * STAGE_W / this.app.canvas.getBoundingClientRect().width;
+    let closest = reach;
+    let id: number | undefined;
+    for (const { before } of this.departure.impacts) {
+      const point = project(this.view, before.x + .5, before.y + .5);
+      const distance = Math.hypot(point.x - pointer.x, point.y - pointer.y);
+      if (distance < closest) {
+        closest = distance;
+        id = before.id;
+      }
+    }
+    return id ?? this.departure.impacts.find(hit => hit.before.id === this.hoverDevice?.id)?.before.id;
+  }
+
+  private openDriveway(deviceId?: number): void {
+    if (this.clearance || !this.departure.impacts.length) return;
+    this.drag = null;
+    this.clearance = new ClearDriveway(this.state, this.options.inspectDriveway, deviceId, choice => {
+      this.clearance = null;
+      if (choice) {
+        this.hoverDevice = null;
+        this.placed = null;
+        this.apply(ok(choice.state), choice.target ? line('Défense déplacée', 'Defense moved') : S().day.dismantled, choice.target ? 'build' : 'click');
+      }
+      this.app.refreshPointer();
+      this.info.querySelector<HTMLButtonElement>('.driveway-work')?.focus({ preventScroll: true });
+    });
+  }
+
   private appendDrivewayNote(note = drivewayNote(this.departure, this.nextDeparture)) {
     this.impactPreview = note?.changes ?? [];
     if (note) this.info.append(el('div', { class: note.danger ? 'plan-warning' : 'muted', text: note.text }));
@@ -1547,6 +1583,14 @@ export class DayScene implements Scene {
         el('div', { class: impacts.length ? 'plan-warning' : 'plan-covered',
           text: impactNames(impacts) || line('Passage libre', 'Driveway clear') }),
       );
+      if (this.inspectDriveway) {
+        const more = impacts.length > 0;
+        const button = el('button', { class: 'driveway-work',
+          text: more ? line('Dégager', 'Clear path') : line('Carte', 'Map'),
+          onClick: () => more ? this.openDriveway() : goMap(this.app, this.options.inspectDriveway) });
+        if (more) button.setAttribute('aria-haspopup', 'dialog');
+        this.info.append(button);
+      }
       return;
     }
     if (this.inspectedCard) {
@@ -2095,7 +2139,7 @@ export class DayScene implements Scene {
       };
     }
     if (!this.apply(result, '', null)) return null;
-    if (this.placed?.note && !this.drag?.drivewayRemarked) {
+    if (this.placed?.note?.danger && !this.drag?.drivewayRemarked) {
       const spoken = say('vo_car_placement');
       if (this.drag) this.drag.drivewayRemarked = spoken > 0;
     }
@@ -2222,6 +2266,7 @@ export class DayScene implements Scene {
 
   update(dt: number): void {
     if (this.drill) { this.drill.update(dt); return; }
+    if (this.clearance) { this.clearance.update(dt); return; }
     if (this.closeGuide || this.cancelNight) return;
     if (this.whistle) { this.whistle.update(dt); return; }
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
@@ -2286,7 +2331,7 @@ export class DayScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    if (this.drill) return;
+    if (this.drill || this.clearance) return;
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
     const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
@@ -2399,7 +2444,8 @@ export class DayScene implements Scene {
     const inside = pointer.overCanvas && inView(view, pointer.x, pointer.y);
     // Keep the entire work site clear. Separate thresholds avoid a jump on every
     // small movement along the edge of the note, including during a fence stroke.
-    if (inside && (pointer.y > 510 || pointer.y < 310)) this.infoAbove = pointer.y > 510;
+    if (this.inspectDriveway) this.infoAbove = false;
+    else if (inside && (pointer.y > 510 || pointer.y < 310)) this.infoAbove = pointer.y > 510;
     this.info.classList.toggle('info-above', this.infoAbove);
     const wreck = wreckSector(this.state);
     const whistle = whistleInGrass(this.state);
@@ -2444,7 +2490,7 @@ export class DayScene implements Scene {
       && hitsHouse(view, pointer.x, pointer.y, health, visible) ? houseRoomNear(this.houseRooms, view, pointer.x, pointer.y) : null;
     let cursor = '';
     if (inside) {
-      if (this.hoverMail) cursor = 'inspect';
+      if (this.hoverMail || this.drivewayMark(pointer) !== undefined) cursor = 'inspect';
       else if (this.mode.kind === 'dismantle') cursor = this.mode.kind;
       else if (this.mode.kind === 'idle' && this.quickRepair) cursor = 'repair';
       else if (this.hoverHouse || this.hoverWhistle || this.hoverInvoice || this.hoverKindling || this.hoverTins || (this.hoverWreck && !epicFlag(this.state, 'wreckSeen'))) cursor = 'inspect';
@@ -2456,10 +2502,6 @@ export class DayScene implements Scene {
 
   onPointerDown(pointer: Pointer, event: PointerEvent): void {
     if (!inView(this.view, pointer.x, pointer.y)) return;
-    if (this.inspectDriveway) {
-      this.inspectDriveway = false;
-      this.updateInfo();
-    }
     // A finger cannot hover to move the note aside. A tap on its visible surface
     // reveals the ground, without spending materials or repairing through it.
     if (event.pointerType === 'touch') {
@@ -2576,7 +2618,7 @@ export class DayScene implements Scene {
   }
 
   onPointerMove(pointer: Pointer): void {
-    if (this.closeGuide || this.drill) return;
+    if (this.closeGuide || this.drill || this.clearance) return;
     const drag = this.drag;
     if (drag && pointer.down) {
       const dx = pointer.x - drag.x;
@@ -2607,6 +2649,12 @@ export class DayScene implements Scene {
     this.drag = null;
     if (!pointer.overCanvas || !inView(this.view, pointer.x, pointer.y)) return;
     if ((drag.moved && drag.pan) || drag.painted) return;
+    if (this.inspectDriveway) {
+      const mark = drag.button === 0 ? this.drivewayMark(pointer) : undefined;
+      if (mark !== undefined) return this.openDriveway(mark);
+      this.inspectDriveway = false;
+      this.updateInfo();
+    }
     if (drag.mail) {
       if (this.overDeliverySlip(pointer)) this.openMailbox();
     } else if (drag.button === 2) this.openBuildWheel(pointer);
@@ -2724,6 +2772,7 @@ export class DayScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.clearance) return;
     if (this.drill) return this.drill.onKeyDown(event);
     if (this.closeGuide) {
       if (code === 'Escape') this.closeGuide();

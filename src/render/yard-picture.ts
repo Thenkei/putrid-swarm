@@ -33,20 +33,24 @@ export function yardSetting(state: GameState, previous?: SectorId, aimAge = Infi
   } satisfies Partial<WorldFrame>;
 }
 
-/** A save has no live clock, construction ghost or repair in progress. */
-export function drawYardPicture(ctx: CanvasRenderingContext2D, view: View, state: GameState,
-  live?: Omit<WorldFrame, 'devices' | 'particles'>) {
-  const wire = wireForNight(state);
-  const scene = live ?? {
+export function yardStill(state: GameState) {
+  return {
     ...yardSetting(state), time: 0, daylightProgress: 1 - state.hoursLeft / DAY_HOURS,
     houseHpRatio: state.yard.houseHp / HOUSE_MAX_HP,
     bakerKindling: shedVisit(state) === 'bundle', pinnedInvoice: pinnedInvoice(state)?.sector,
   };
+}
+
+/** A save has no live clock, construction ghost or repair in progress. */
+export function drawYardPicture(ctx: CanvasRenderingContext2D, view: View, state: GameState,
+  scene: Omit<WorldFrame, 'devices' | 'particles'> = yardStill(state),
+  action?: Pick<WorldFrame, 'devices' | 'particles'>) {
+  const wire = wireForNight(state);
   const frame: WorldFrame = {
     ...scene, houseGlow: 0, thingGlow: {},
     ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height } } : { tinStake: { struckAt: null } }),
-    devices: state.yard.devices.map(d => dayDeviceVisual(d)),
-    particles: [],
+    devices: action?.devices ?? state.yard.devices.map(d => dayDeviceVisual(d)),
+    particles: action?.particles ?? [],
   };
   drawWorld(ctx, view, frame);
   applyDaylight(ctx, view, frame.daylightProgress ?? 0, houseLights(view.rot, frame.barricades, frame.houseHpRatio), frame.time);
