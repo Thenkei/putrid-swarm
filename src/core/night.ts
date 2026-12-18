@@ -20,7 +20,7 @@ import { computeField, doorFields, flankScore, FLANK_VARIATION, HornPaths, nextS
 import { MOON_NIGHT, MOON_WAVE, bladeContact, mopedLane, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
-import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
+import type { Cell, Decal, DeviceLoss, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
 import { SECTOR_IDS, err, ok } from './types';
 
 export const NIGHT_STEP = 1 / 60;
@@ -581,7 +581,7 @@ export class NightSim {
   private readonly tracks = new NightTracks();
   private breaches = 0;
   private houseDamage = 0;
-  private devicesBroken = 0;
+  private readonly deviceLosses: DeviceLoss[] = [];
   private triggers = 0;
   private autoTriggers = 0;
   /** What each trap of the yard did tonight, by device id. Every trap has an entry, fired or not. */
@@ -2012,10 +2012,10 @@ export class NightSim {
     if (!this.strike(e, dt, sectorOf(device.x, device.y), this.telegraphKind(e), 0.7)) return;
     e.gripTarget = device.id;
     const amount = continuous ? Math.max(6, e.def.barricadeDamage * 1.5) * dt : e.def.barricadeDamage * FENCE_BLOW_FACTOR;
-    this.damageDevice(device, amount);
+    this.damageDevice(device, amount, e, 'attack');
   }
 
-  private damageDevice(device: DeviceRuntime, amount: number): void {
+  private damageDevice(device: DeviceRuntime, amount: number, enemy: Enemy, cause: DeviceLoss['cause']): void {
     if (device.state === 'broken') return;
     device.hp -= amount;
     if (device.hp > 0) return;
@@ -2024,7 +2024,10 @@ export class NightSim {
     device.state = 'broken';
     device.timer = 0;
     this.raised.delete(idx(device.x, device.y));
-    this.devicesBroken++;
+    // A charge can cross into this tile before the end-of-tick sample.
+    this.tracks.step(enemy);
+    const trace = this.tracks.mark(enemy.id);
+    this.deviceLosses.push({ deviceId: device.id, enemy: enemy.type, cause, ...(trace && { trace }) });
     if (!this.highlight || this.highlight.kind === 'catch') this.highlight = { kind: 'broken', deviceId: device.id };
     this.events.push({ type: 'device_broken', deviceId: device.id, device: device.type, x: device.x, y: device.y });
     this.addDecal('debris', device.x, device.y);
@@ -2040,7 +2043,7 @@ export class NightSim {
       if (DEVICES[device.type].blocks || e.trampled.has(device.id)) continue;
       if (device.type === 'barrier' && device.state === 'active') continue;
       e.trampled.add(device.id);
-      this.damageDevice(device, TRAMPLE_DAMAGE * e.def.size);
+      this.damageDevice(device, TRAMPLE_DAMAGE * e.def.size, e, 'trample');
     }
   }
 
@@ -2056,7 +2059,7 @@ export class NightSim {
       this.trapContact(horn, e);
       e.action = 'attack';
       this.face(e, horn.x + 0.5, horn.y + 0.5);
-      this.damageDevice(horn, LURE_GNAW_DPS * dt);
+      this.damageDevice(horn, LURE_GNAW_DPS * dt, e, 'gnaw');
       return true;
     }
     const step = nextStep(this.hornPaths.to(horn), Math.floor(e.x), Math.floor(e.y), this.fences);
@@ -2152,7 +2155,7 @@ export class NightSim {
         const device = this.devices.find((d) => d.x === cell.x && d.y === cell.y && d.state !== 'broken');
         if (device) {
           const raisedBarrier = device.type === 'barrier' && device.state === 'active';
-          this.damageDevice(device, Infinity);
+          this.damageDevice(device, Infinity, e, 'charge');
           if (raisedBarrier) {
             // Blades meet a striped wall: the wall loses, but so does the momentum.
             this.damage(e, 80, 'barrier');
@@ -2806,7 +2809,8 @@ export class NightSim {
       kills: { ...this.kills },
       breaches: this.breaches,
       houseDamage: Math.round(this.houseStart - this.houseHp),
-      devicesBroken: this.devicesBroken,
+      devicesBroken: this.deviceLosses.length,
+      ...(this.deviceLosses.length && { deviceLosses: [...this.deviceLosses] }),
       barricadeDamage,
       triggers: this.triggers,
       autoTriggers: this.autoTriggers,

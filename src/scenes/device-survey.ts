@@ -3,11 +3,11 @@ import { wagonPlan } from '../core/driveway';
 import { clockLabel } from '../core/game';
 import { GRID_H, GRID_W, sectorOf } from '../core/map';
 import { RESOURCE_IDS, SECTOR_IDS, type Cell, type DeviceInstance, type GameState, type TrapTally } from '../core/types';
-import { dismantle, isFresh, moveDevice, repairDevice, tallyOf, turnDevice, type YardError } from '../core/yard';
+import { deviceLoss, deviceTrace, dismantle, isFresh, moveDevice, repairDevice, tallyOf, turnDevice, type YardError } from '../core/yard';
 import { coversRoute, routeCoverage, yardForecast, type YardForecast } from '../core/yard-forecast';
 import type { Work } from '../core/yard-history';
 import { el } from '../engine/dom';
-import { durationLabel, fmt, getLang, line as L, S } from '../engine/i18n';
+import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
 import { paintDevice } from '../render/device-survey';
 import { sectorRotation } from '../render/projection';
 import { trapEffect } from './trap-result';
@@ -25,9 +25,16 @@ export function deviceCoverage(device: Pick<DeviceInstance, 'type' | 'x' | 'y'>,
   return { covered: doors.length > 0, text };
 }
 
-export function deviceHealth({ hp }: DeviceInstance) {
-  const format = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
-  return hp > 0 && hp < .01 ? `< ${format.format(.01)}` : format.format(hp);
+export function deviceLossText(state: GameState, device: DeviceInstance): string {
+  const loss = deviceLoss(state, device);
+  if (!loss) return '';
+  const cause = {
+    attack: L('coups', 'blows'),
+    trample: L('piétinement', 'trampling'),
+    gnaw: L('morsures', 'biting'),
+    charge: L('charge', 'charge'),
+  }[loss.cause];
+  return L('Casse · ', 'Destroyed · ') + S().enemy[loss.enemy] + ' (' + cause + ')';
 }
 
 export function deviceRecord(device: DeviceInstance, tally: TrapTally): string {
@@ -177,9 +184,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     const moving = mode === 'move';
     const atStart = cursor.x === origin.x && cursor.y === origin.y;
     const tally = tallyOf(start, origin);
-    const trace = tally?.sighting?.trace;
-    const track = trace && start.lastNight?.tracks?.[trace.index];
-    const footprints = !mode && history && track && trace ? { track, step: trace.step } : undefined;
+    const trace = deviceTrace(start, origin);
+    const footprints = !mode && history ? trace : undefined;
     let subject: DeviceInstance | undefined = origin;
     let error: YardError | undefined;
     pending = undefined;
@@ -210,11 +216,11 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     const impacts = wagonPlan(state).impacts;
     root.dataset.device = String(id);
     root.dataset.mode = mode ?? 'inspect';
-    name.textContent = s.device[type].name + ' · ' + deviceHealth(origin) +
-      (subject && subject.hp !== origin.hp ? ' → ' + subject.hp : '') + ' / ' + def.maxHp;
+    name.textContent = s.device[type].name + ' · ' + healthLabel(origin.hp) +
+      (subject && subject.hp !== origin.hp ? ' → ' + healthLabel(subject.hp) : '') + ' / ' + def.maxHp;
     index.textContent = (devices.indexOf(origin) + 1) + ' / ' + devices.length;
     zoom.textContent = close ? L('Vue large', 'Wide view') : L('Agrandir', 'Zoom in');
-    traces.hidden = !track || !!mode;
+    traces.hidden = !trace || !!mode;
     traces.textContent = footprints ? L('Trajets prévus', 'Forecast') : L('Empreintes', 'Footprints');
     arrows.hidden = !moving;
     const place = L('Caméra ', 'Camera ') + s.sector[sectorOf(cursor.x, cursor.y)] + ' · ' + cursor.x + ', ' + cursor.y;
@@ -228,6 +234,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       : mode === 'repair' ? L('Remettre cette défense à neuf.', 'Restore this defense to full health.')
       : mode === 'turn' ? L('Tourne encore pour changer le sens.', 'Turn again to change direction.')
       : tally ? deviceRecord(origin, tally) : s.device[type].desc;
+    const loss = !mode && deviceLossText(start, origin);
+    if (loss) note.prepend(origin.broken && tally ? loss : L('Hier · ', 'Last night · ') + loss, el('br'));
     report.replaceChildren();
     if (moving) report.append(isFresh(origin, start.day) ? L('Pose du jour · déplacement gratuit', 'Built today · free move')
       : L('Démontage et reconstruction, récupération déduite.', 'Rebuild cost includes credit for salvage.'));
@@ -261,6 +269,10 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       if (!price.childNodes.length) price.append(mode === 'dismantle' ? L('Aucune récupération', 'No salvage') : L('Gratuit', 'Free'));
       if (risk) price.append(el('span', { class: 'risk', text: risk }));
     } else price.append(L('Choisis une autre case.', 'Choose another tile.'));
+    // A selected control can disappear on the next device (e.g. no footprints)
+    // or when cancelling a quote. Keep arrow keys inside the open dialog.
+    const focused = document.activeElement;
+    if (root.open && (!root.contains(focused) || focused?.closest('[hidden], :disabled'))) root.focus({ preventScroll: true });
     photo = { state, origin, subject, cursor, rot, close, editing: moving || mode === 'repair', invalid: !!error,
       before, forecast: routes, impacts, footprints };
     paint();

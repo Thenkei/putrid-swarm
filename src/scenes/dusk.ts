@@ -10,7 +10,7 @@ import { rigHours, rigs } from '../core/watch';
 import { approachFrom, type Trail } from '../core/yard-forecast';
 import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
-import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
 import { deviceArt } from '../render/defenses';
 import type { View } from '../render/projection';
 import { markPaths, trailTarget } from './approach-report';
@@ -86,7 +86,7 @@ function tasks(work: Work, leave: (choice: Choice) => void) {
         : L('Avancer de ', 'Work for ') + durationLabel(kitchen.cost) + L(' · à finir plus tard', ' · finish later')),
     watch?.recover && task('watch', s.night.rig[watch.kind] + ' · ' + s.sector[watch.recover],
       L('Hors du passage · récupérer ', 'Off the route · reclaim ') + durationLabel(rigHours), rigs[watch.kind].cost, true),
-    repair && task('repair', repairName(repair.site) + ' · ' + repair.site.hp + ' → ' + repair.hp,
+    repair && task('repair', repairName(repair.site) + ' · ' + healthLabel(repair.site.hp) + ' → ' + healthLabel(repair.hp),
       L('Voir les réparations · ', 'Review repairs · ') + durationLabel(repair.site.hours), repair.site.cost),
     watch && !watch.recover ? task('watch', s.night.rig[watch.kind],
       L('Choisir une haie · ', 'Choose a hedge · ') + durationLabel(rigHours), rigs[watch.kind].cost) : null,

@@ -60,6 +60,11 @@ export function decimalLabel(value: number): string {
   return current === 'fr' ? text.replace('.', ',') : text;
 }
 
+/** Fractional damage must never make a surviving defense look destroyed. */
+export function healthLabel(hp: number): string {
+  return hp > 0 && hp < .01 ? '< ' + decimalLabel(.01) : decimalLabel(hp);
+}
+
 /** A daylight budget or travel duration, distinct from a clock time such as 10:15. */
 export function durationLabel(hours: number): string {
   const total = Math.round(hours * 60);

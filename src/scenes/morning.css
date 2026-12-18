@@ -3,6 +3,52 @@
    when the stage is scaled down, with its own scrolling body. */
 .morning-layout { display: contents; }
 
+.morning-device-link {
+  padding: 2px 6px 2px 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: #613a1f;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.morning-device-link::after { content: '  →'; }
+.morning-device-link:hover, .morning-device-link[aria-expanded=true] {
+  background: #a56d2e25;
+  text-decoration-style: solid;
+}
+.morning-device-link:focus-visible { outline: 2px solid #945315; }
+.morning-browse:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+.morning-loss { color: #ffba89; }
+.morning-browse b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.morning-browse button, .morning-quote {
+  background: #46321e;
+  border: 1px solid #b79661;
+  border-radius: 4px;
+  color: #ffe6b4;
+  font: inherit;
+  min-width: 40px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.morning-browse button { font-size: 26px; line-height: 1; }
+.morning-quote { padding: 4px 12px; font-size: 17px; color: #ffdc84; }
+.morning-browse button:is(:hover, :focus-visible), .morning-quote:is(:hover, :focus-visible) {
+  border-color: #ffdf97;
+  background: #73502d;
+}
+.morning-layout .morning-inspect-caption:has(.morning-browse:not([hidden]), .morning-quote:not([hidden])) {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.morning-inspect-caption:has(.morning-browse:not([hidden])) .morning-inspect-label {
+  flex-basis: 100%;
+  line-height: 1.24;
+}
+.morning-browse:not([hidden]) ~ .btn { margin-left: auto; }
+
 @media (max-width: 1100px), (max-height: 610px) {
   .morning-layout {
     --unit: calc(1px / var(--stage-scale));

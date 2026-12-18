@@ -1,12 +1,11 @@
 import { DEVICES } from '../core/data/devices';
 import type { Cell, DeviceInstance, GameState } from '../core/types';
 import { el } from '../engine/dom';
-import { line as L, S } from '../engine/i18n';
+import { healthLabel, line as L, S } from '../engine/i18n';
 import { depthOf, unproject, type View } from '../render/projection';
 import { dayDeviceVisual, type Ghost } from '../render/world';
 import { drawAim } from '../render/yard-aim';
 import { drawYardPicture, yardStill } from '../render/yard-picture';
-import { deviceHealth } from './device-survey';
 import './yard-loupe.css';
 
 /** A separate close view over the tools, clear of the finger. Redraw only
@@ -49,7 +48,7 @@ export class YardLoupe {
     const s = S();
     this.spot.textContent = cell.x + ', ' + cell.y;
     this.name.textContent = ghost ? s.device[ghost.type].name : device
-      ? s.device[device.type].name + ' · ' + deviceHealth(device) + ' / ' + DEVICES[device.type].maxHp
+      ? s.device[device.type].name + ' · ' + healthLabel(device.hp) + ' / ' + DEVICES[device.type].maxHp
       : L('Aucune défense', 'No defense');
     this.cue.textContent = problem ? problem + (ghost?.ok ? L(' · Sors pour annuler', ' · Slide out to cancel') : '')
       : ghost ? L('Relâche pour poser · Sors pour annuler', 'Release to build · Slide out to cancel')

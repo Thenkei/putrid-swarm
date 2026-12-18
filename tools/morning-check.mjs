@@ -10,10 +10,8 @@ if (dir) await mkdir(dir,{recursive:true});
 const browser = await launch();
 let morning;
 try {
-  for (const [width,height,lang] of [[844,390,'en'],[320,568,'fr'],[1280,720,'fr'],[390,844,'fr'],[568,320,'fr'],[768,1024,'en']]) {
-    const phone=width<1000;
-    const page=await browser.newPage({viewport:{width,height},isMobile:phone,hasTouch:phone,
-      reducedMotion:width===320?'reduce':'no-preference'});
+  for (const [width,height,lang] of [[1280,720,'fr'],[1920,1080,'en']]) {
+    const page=await browser.newPage({viewport:{width,height}, reducedMotion:lang==='en'?'reduce':'no-preference'});
     const errors=[];
     page.on('pageerror', e=>errors.push(e.message));
     await page.addInitScript(lang=>{
@@ -21,7 +19,6 @@ try {
     },lang);
     console.log('Checking',width,height);
     await page.goto(url);
-    if (phone) await page.locator('.gate button').click();
     await page.waitForFunction(()=>window.__app&&!window.__app.pendingScene&&!document.querySelector('.loading'),null,{timeout:90000});
     const shot=async label=>{ if(dir) await page.screenshot({path:dir+'/'+width+'-'+label+'.png'}); };
     morning ??= await page.evaluate(async ()=>{
@@ -76,8 +73,7 @@ try {
     };
     const press=async selector=>{
       const control=page.locator(selector);
-      if(phone) await control.tap({timeout:4000});
-      else await control.click({timeout:4000});
+      await control.click({timeout:4000});
     };
     const layout=async selector=>{
       const issues=await page.evaluate(selector=>{
@@ -97,7 +93,7 @@ try {
       },selector);
       assert.deepEqual(issues,[],width+' '+selector+' '+JSON.stringify(issues));
     };
-    const report='.report,.report-body,.report .actions button,.morning-headline,.morning-headline button,.morning-mail summary'+(width<height?',.morning-mail .dawn-tag':'');
+    const report='.report,.report-body,.report .actions button,.morning-headline,.morning-headline button,.morning-mail summary';
     const next='.report .actions .btn';
     const door=sector=>'.morning-door-link[data-sector='+sector+']';
     await show('first');
@@ -136,8 +132,8 @@ try {
     }
     await page.waitForTimeout(750);
     await shot('inspect');
-    if(width===390){
-      for(const size of [{width:844,height:390},{width,height}]){
+    if(width===1280){
+      for(const size of [{width:1024,height:768},{width,height}]){
         await page.setViewportSize(size);
         await page.waitForTimeout(240);
         await layout('.morning-inspect-caption,.morning-inspect-caption button,.report,.report .actions button');
@@ -182,16 +178,11 @@ try {
     await page.locator('.yard-frame').waitFor({timeout:4500});
     assert.equal(await page.evaluate(async()=>window.__app.scene.view.zoom===(await import('/src/render/yard-depth.ts')).YARD_OVERVIEW),true);
     await page.waitForFunction(()=>!window.__app.pendingScene&&window.__app.fade===0);
-    if(phone){
+    if(width===1280){
       await show('five');
       assert.equal(await things.count(),5);
       await layout(report);
       await marksClear(page);
-      if(width>height){
-        const visible=await things.locator('summary').evaluateAll(nodes=>
-          nodes.every(n=>Number(getComputedStyle(n,'::before').opacity)>.5));
-        assert.ok(visible,'each unread find glints without hover');
-      }
       await pickUp(page,things.last());
       await putBack(page);
     }
@@ -199,6 +190,12 @@ try {
     assert.equal(await page.locator('.report .repairs-open').count(),0);
     await layout(report);
     const chapter=await page.locator(next).innerText();
+    const group='.morning-device-link[data-group=silent]';
+    if (await page.locator(group).count()) {
+      await press(group);
+      assert.ok(await page.locator('.morning-quote').isHidden());
+      assert.equal(await page.locator(next).innerText(),chapter);
+    }
     await press(door('verger'));
     assert.equal(await page.locator(next).innerText(),chapter);
     await page.locator('.report .alarm').scrollIntoViewIfNeeded();

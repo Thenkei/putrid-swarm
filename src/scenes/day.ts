@@ -15,7 +15,7 @@ import { ClearDriveway } from './clear-driveway';
 import { repairPlan, repairSites, type RepairKey } from '../core/repairs';
 import { repairView } from '../render/repairs';
 import { openRepairs } from './repairs';
-import { deviceCoverage, deviceHealth, deviceRecord, openDeviceSurvey } from './device-survey';
+import { deviceCoverage, deviceRecord, openDeviceSurvey } from './device-survey';
 import { aimCell, AIM_HOLD_MS, drawAim } from '../render/yard-aim';
 import { YardLoupe } from './yard-loupe';
 import { weekButton } from './week';
@@ -94,7 +94,7 @@ import { STAGE_H, STAGE_W, type App, type Pinch, type Pointer, type Scene } from
 import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, decimalLabel, daylightLabel, durationLabel, fmt, line } from '../engine/i18n';
+import { S, decimalLabel, daylightLabel, durationLabel, fmt, healthLabel, line } from '../engine/i18n';
 import { hush, say, sayAny, sayOnce } from '../engine/voice';
 import { depthOf } from '../render/projection';
 import { applyDaylight, barricadeDepth, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
@@ -243,6 +243,7 @@ type YardTrace = TraceMark & { readonly previousAttempt?: boolean };
 export interface DayOptions {
   /** An inspection still open when the player starts the day. Not part of the save. */
   readonly footprints?: YardTrace;
+  readonly morningDevice?: number;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: MapDraft;
   readonly surveyOnArrival?: boolean;
@@ -443,7 +444,12 @@ export class DayScene implements Scene {
     }, true);
     // Record the untouched morning above, even when starting work from the report.
     if (!this.options.dawnRepairs || !this.finishRepairs(this.options.dawnRepairs)) this.refresh();
-    grillVisit(this.app, this.options.surveyOnArrival ? () => this.reviewRepairs() : undefined);
+    const { surveyOnArrival, morningDevice } = this.options;
+    grillVisit(this.app, () => {
+      if (surveyOnArrival) this.reviewRepairs();
+      else if (morningDevice !== undefined && this.state.yard.devices.some(d => d.id === morningDevice))
+        this.openInspection(morningDevice);
+    });
     void audio.prepareSample('vo_car_placement');
     // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
     if (tinsCall(this.state)) void audio.prepareSample('vo_rattle_idea');
@@ -1916,7 +1922,7 @@ export class DayScene implements Scene {
     if (device) {
       this.info.classList.add('yard-inspection');
       const def = DEVICES[device.type];
-      const hp = deviceHealth(device);
+      const hp = healthLabel(device.hp);
       const repairing = this.mode.kind === 'idle' && this.quickRepair;
       const lines: HTMLElement[] = [
         el('div', { class: 'plan-price' }, [
@@ -2988,7 +2994,7 @@ export class DayScene implements Scene {
     if (this.mode.kind === 'idle' && this.quickRepair) {
       if (this.hoverDevice) {
         const d = this.hoverDevice;
-        const message = s.device[d.type].name + ' · ' + fmt(s.day.repairHp, { from: deviceHealth(d), to: DEVICES[d.type].maxHp });
+        const message = s.device[d.type].name + ' · ' + fmt(s.day.repairHp, { from: healthLabel(d.hp), to: DEVICES[d.type].maxHp });
         this.apply(repairDevice(state, d.id), message, 'build', { kind: 'repair', target: d.type });
       } else if (this.hoverDoor) this.workOnDoor(this.hoverDoor, false);
       return;

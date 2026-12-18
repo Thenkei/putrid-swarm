@@ -136,6 +136,14 @@ export interface TrapSighting {
   readonly trace?: { readonly index: number; readonly step: number };
 }
 
+/** The hit that finished a device, at the exact step on its attacker's track. */
+export interface DeviceLoss {
+  readonly deviceId: number;
+  readonly enemy: EnemyTypeId;
+  readonly cause: 'attack' | 'trample' | 'gnaw' | 'charge';
+  readonly trace?: TrapSighting['trace'];
+}
+
 export interface NightReport {
   /** Cell-by-cell traces of this night only. Older mornings have no map. */
   readonly tracks?: readonly import('./night-tracks').NightTrack[];
@@ -152,6 +160,8 @@ export interface NightReport {
   readonly breaches: number;
   readonly houseDamage: number;
   readonly devicesBroken: number;
+  /** In order of failure during this night only. Older mornings kept just the count. */
+  readonly deviceLosses?: readonly DeviceLoss[];
   readonly barricadeDamage: Readonly<Record<SectorId, number>>;
   /** Traps fired from the desk. */
   readonly triggers: number;

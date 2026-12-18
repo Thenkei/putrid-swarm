@@ -683,6 +683,11 @@ describe('night simulation', () => {
     expect(sim.device(fence.id)?.state).toBe('broken');
     expect(inLane).toMatchObject({ state: 'broken', hp: 0, timer: 0 });
     expect(sim.device(besideLane.id)?.state).toBe('armed');
+    const report = sim.report();
+    const loss = report.deviceLosses?.find(d => d.deviceId === inLane.id);
+    expect(loss).toMatchObject({ enemy: 'mower', cause: 'charge' });
+    const mark = loss!.trace!;
+    expect(report.tracks![mark.index]!.cells[mark.step]).toBe(idx(log.x, log.y));
     expect(sim.toYard(state.yard).devices.find((d) => d.id === inLane.id)).toMatchObject({ broken: true, hp: 0 });
   });
 

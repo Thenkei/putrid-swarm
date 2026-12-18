@@ -6,7 +6,7 @@ import { missingFor } from '../core/yard';
 import { yardForecast } from '../core/yard-forecast';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
 import { paintRepair } from '../render/repairs';
 import { costLine, resourceChip } from './common';
 import { drivewayNote } from './driveway';
@@ -132,7 +132,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
       row.classList.toggle('open-breach', now === 0);
       less.disabled = !steps.includes(site.key);
       more.disabled = done;
-      hp.textContent = (now > site.hp ? site.hp + ' → ' : '') + now + ' / ' + site.max;
+      hp.textContent = (now > site.hp ? healthLabel(site.hp) + ' → ' : '') + healthLabel(now) + ' / ' + site.max;
       meter.style.setProperty('--before', 100 * site.hp / site.max + '%');
       meter.style.setProperty('--after', 100 * now / site.max + '%');
     }
@@ -160,9 +160,9 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     const { key, max, sector } = selected;
     const now = healthAt(preview.yard, key);
     const next = repairStep(preview, key);
-    caption.textContent = repairName(selected) + ' · ' + now + ' / ' + max;
+    caption.textContent = repairName(selected) + ' · ' + healthLabel(now) + ' / ' + max;
     add.disabled = !next.ok;
-    add.textContent = next.ok ? '+' + (healthAt(next.value.yard, key) - now) + L(' PV', ' HP')
+    add.textContent = next.ok ? '+' + healthLabel(healthAt(next.value.yard, key) - now) + L(' PV', ' HP')
       : now >= max ? L('✓ En état', '✓ Restored') : L('Indisponible', 'Unavailable');
     // A refused next step does not undo the risks of work already on the bill.
     note.replaceChildren();

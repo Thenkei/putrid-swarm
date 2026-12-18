@@ -285,6 +285,32 @@ export const wasSilent = (state: Pick<GameState, 'lastNight'>, device: DeviceIns
 /** The working traps of the yard that never went off last night. */
 export const silentTraps = (state: Pick<GameState, 'lastNight' | 'yard'>): DeviceInstance[] => state.yard.devices.filter((d) => wasSilent(state, d));
 
+export const deviceLoss = (state: GameState, device: DeviceInstance) =>
+  state.lastNight?.deviceLosses?.find(loss => loss.deviceId === device.id);
+
+/** The same encounter on the morning picture and in the daytime inspection.
+ * A trap that never fired can have both a sighting and a fatal hit. */
+export function deviceTrace(state: GameState, device: DeviceInstance) {
+  const loss = deviceLoss(state, device);
+  const trace = loss ? loss.trace : tallyOf(state, device)?.sighting?.trace;
+  const track = trace && state.lastNight?.tracks?.[trace.index];
+  return track && trace ? { track, step: trace.step } : undefined;
+}
+
+/** Older reports can identify the night's losses only if no earlier wrecks
+ * remain in the yard. Never send the player to a different broken device. */
+export function brokenAtDawn(state: GameState): DeviceInstance[] {
+  const report = state.lastNight;
+  if (state.phase !== 'morning' || !report?.devicesBroken || report.night !== state.day) return [];
+  const broken = state.yard.devices.filter(d => d.broken);
+  if (report.deviceLosses) {
+    const byId = new Map(broken.map(d => [d.id, d]));
+    const pieces = report.deviceLosses.flatMap(loss => byId.get(loss.deviceId) ?? []);
+    if (pieces.length === report.devicesBroken) return pieces;
+  }
+  return broken.length === report.devicesBroken ? broken : [];
+}
+
 export const barricadeMaxHp = (level: 0 | 1): number => BARRICADE.maxHp[level];
 
 /** One plank restores up to BARRICADE.repairPerWood. */

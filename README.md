@@ -18,6 +18,8 @@ When a door is seconds from breaking, the alert names that door and the time it 
 
 After firing a trap, watch its camera for the result. Switch away and the result follows it to the thumbnail for up to three seconds. A new firing cue takes priority. The next day, inspect a barrier, horn or floodlight to see how many infected it blocked, lured or lit. Each use counts an infected only once.
 
+On the morning report, click **Devices broken** or **Traps never set off**. Use the arrows to visit each defense. A broken device shows who dealt the final blow and their footprints. **Plan repair** opens the estimate on that piece. Starting the day with a device selected opens its inspection sheet, unless a story scene takes priority. Older reports only link to broken devices when the count identifies them unambiguously.
+
 **Inspect** shows what happened at a trap marked “zz”. If a group came within reach, the record includes the number of targets together and why the trap stayed silent. Switch between one member’s white footprints and the predicted routes for the coming night. This record starts with the next night played on an older save.
 
 **Traces de la nuit / Tracks in the yard** opens from the morning report and the recap after the house falls or holds out all seven nights. Pick a hedge, filter by enemy and use the arrows to switch trails. Play follows the cells in order at a steady pace. Drag the slider to stop at a particular step. The count inside includes anyone who crossed the threshold, even if Hugo stopped them with the shotgun.
@@ -464,6 +466,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 
 `node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
+
+`node --import tsx tools/morning-devices-check.mjs dev` plays through the morning in French and English on desktop. It checks which devices broke, the tracks of a passing group, the repair estimate and undo, and the handoff to daytime inspection. It also accepts a production URL or the demo’s extracted `game` folder.
 
 `node --import tsx tools/night-alert-check.mjs dev` checks French and English desktop alerts. Open a path to a blocked horn, undo the change, protect the gate from the orchard’s second page and check the log result on the other camera. `node --import tsx tools/device-survey-check.mjs dev` checks the inspection window, moving, rotating, repairing and undoing work. Both accept a production URL or the demo’s extracted `game` folder in place of `dev`.
 

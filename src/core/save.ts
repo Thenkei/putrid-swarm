@@ -1,7 +1,7 @@
 // Save-game (de)serialisation. Parsing is defensive: a corrupt or foreign blob yields null,
 // never a half-valid GameState.
 
-import type { Acquaintance, Ambush, Cost, DeviceInstance, Dispute, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
+import type { Acquaintance, Ambush, Cost, DeviceInstance, DeviceLoss, Dispute, EnemyTypeId, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
 import { validCorridor, validPass, validTracks, type NightTrack } from './night-tracks';
 import { validWatchReport } from './watch';
 import { isMorningTape } from './cassette';
@@ -17,7 +17,7 @@ import { facingsOf } from './data/devices';
 import { ENCOUNTER } from './data/rivals';
 import { FORMER_MOON_NIGHT, GARDEN_NIGHT, MOON_NIGHT } from './epics';
 import { BOSS_NIGHT, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
-import { DEVICE_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
+import { DEVICE_TYPE_IDS, ENEMY_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
 import { LAST_NIGHT } from './data/waves';
 import { GRID_H, GRID_W } from './map';
 import { canLeave, escapeGear, route } from './escape';
@@ -59,24 +59,46 @@ function restoreDevices(devices: readonly DeviceInstance[]): DeviceInstance[] {
   });
 }
 
+const isCount = (v: unknown): v is number => isNumber(v) && Number.isInteger(v) && v >= 0;
+
+function parseTrace(mark: unknown, tracks: readonly NightTrack[] | undefined, enemy?: EnemyTypeId) {
+  if (!isRecord(mark) || !isCount(mark['index']) || !isCount(mark['step'])) return;
+  const track = tracks?.[mark['index']];
+  if (!track || (enemy && track.type !== enemy) || mark['step'] >= track.cells.length) return;
+  return { index: mark['index'], step: mark['step'] };
+}
+
+/** Discard an ambiguous list as a whole. A missing track only costs the footprints. */
+function parseLosses(value: unknown, count: number, tracks: readonly NightTrack[] | undefined) {
+  if (!Array.isArray(value) || !count || value.length !== count) return;
+  const losses: DeviceLoss[] = [];
+  const ids = new Set<number>();
+  for (const raw of value) {
+    if (!isRecord(raw)) return;
+    const id = raw['deviceId'], cause = raw['cause'], enemy = raw['enemy'] as EnemyTypeId;
+    if (!isCount(id) || id === 0 || ids.has(id) || !ENEMY_TYPE_IDS.includes(enemy)) return;
+    if (cause !== 'attack' && cause !== 'trample' && cause !== 'gnaw' && cause !== 'charge') return;
+    ids.add(id);
+    const trace = parseTrace(raw['trace'], tracks, enemy);
+    losses.push({ deviceId: id, cause, enemy, ...(trace && { trace }) });
+  }
+  return losses;
+}
+
 /** Reports saved before traps were tallied have nothing per trap; a malformed entry is dropped. */
 function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Record<number, TrapTally> {
   if (!isRecord(v)) return {};
   const tallies: Record<number, TrapTally> = {};
   for (const [id, raw] of Object.entries(v)) {
-    const count = (n: unknown): n is number => isNumber(n) && Number.isInteger(n) && n >= 0;
-    if (Number.isInteger(Number(id)) && isRecord(raw) && count(raw['fired']) && count(raw['hits']) && count(raw['kills'])) {
+    if (Number.isInteger(Number(id)) && isRecord(raw) && isCount(raw['fired']) && isCount(raw['hits']) && isCount(raw['kills'])) {
       const base = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'],
-        ...(raw['fired'] > 0 && count(raw['contacts']) && { contacts: raw['contacts'] }) };
+        ...(raw['fired'] > 0 && isCount(raw['contacts']) && { contacts: raw['contacts'] }) };
       tallies[Number(id)] = base;
       const seen = raw['sighting'];
-      if (base.fired || !isRecord(seen) || !count(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
+      if (base.fired || !isRecord(seen) || !isCount(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
       const reason = seen['reason'];
       if (reason !== 'manual' && reason !== 'power' && reason !== 'away' && reason !== 'threshold' && reason !== 'signature') continue;
-      const mark = seen['trace'];
-      const trace = isRecord(mark) && count(mark['index']) && count(mark['step']) &&
-        mark['step'] < (tracks?.[mark['index']]?.cells.length ?? 0)
-        ? { index: mark['index'], step: mark['step'] } : null;
+      const trace = parseTrace(seen['trace'], tracks);
       tallies[Number(id)] = { ...base, sighting: { targets: seen['targets'], reason, ...(trace && { trace }) } };
     }
   }
@@ -89,7 +111,6 @@ function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Re
 
 const STANDINGS: readonly Standing[] = ['grudge', 'stranger', 'owes'];
 const STANCES: readonly Stance[] = ['guard', 'rush', 'falter'];
-const isCount = (v: unknown): v is number => isNumber(v) && Number.isInteger(v) && v >= 0;
 
 /** The night's account of the tins on their wire (core/rattle.ts), as a report keeps it. */
 const isRattleNight = (v: unknown): boolean => isRecord(v) && SECTOR_IDS.includes(v['sector'] as SectorId) && (v['height'] === 'low' || v['height'] === 'knee')
@@ -376,6 +397,11 @@ export function deserialize(raw: string): GameState | null {
     traps: parseTallies(parsed.lastNight.traps, tracks),
   };
   if (lastNight && !tracks) delete lastNight.tracks;
+  if (lastNight?.deviceLosses !== undefined) {
+    const losses = parseLosses(lastNight.deviceLosses, lastNight.devicesBroken, tracks);
+    if (losses) lastNight.deviceLosses = losses;
+    else delete lastNight.deviceLosses;
+  }
   if (lastNight && !validCorridor(lastNight)) delete lastNight.corridor;
   if (lastNight && !validPass(lastNight.moped, tracks)) delete lastNight.moped;
   if (lastNight && !validWatchReport(lastNight.watch)) delete lastNight.watch;
