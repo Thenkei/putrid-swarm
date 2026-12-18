@@ -2,7 +2,7 @@
 // never a half-valid GameState.
 
 import type { Acquaintance, Ambush, Cost, DeviceInstance, Dispute, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
-import { validTracks, type NightTrack } from './night-tracks';
+import { validPass, validTracks, type NightTrack } from './night-tracks';
 import { validWatchReport } from './watch';
 import { isMorningTape } from './cassette';
 import { restoreJournal } from './journal';
@@ -353,6 +353,7 @@ export function deserialize(raw: string): GameState | null {
     traps: parseTallies(parsed.lastNight.traps, tracks),
   };
   if (lastNight && !tracks) delete lastNight.tracks;
+  if (lastNight && !validPass(lastNight.moped, tracks)) delete lastNight.moped;
   if (lastNight && !validWatchReport(lastNight.watch)) delete lastNight.watch;
   if (lastNight && !isNightHighlight(lastNight.highlight)) delete lastNight.highlight;
   if (lastNight && !chiefFall(lastNight)) delete lastNight.chiefFellAt;

@@ -7,7 +7,7 @@ import { smoothstep } from '../core/math';
 import { depthOf, groundMatrix, project, TW, TH, type View } from './projection';
 import { windAt } from './wind';
 
-import { MOPED_RUN_SECONDS, MOPED_EXIT_SECONDS, MOPED_BLAST_RADIUS, mopedImpact } from '../core/epics';
+import { MOPED_RUN_SECONDS, MOPED_EXIT_SECONDS, MOPED_BLAST_RADIUS, BLADE_HALF_WIDTH, BLADE_REACH, mopedLane, mopedImpact } from '../core/epics';
 import type { SectorId } from '../core/types';
 import blastSheet from './epic-moped-blast.webp';
 import blastCelSheet from './epic-moped-blast-cels.webp';
@@ -139,7 +139,7 @@ function wheel(ctx: CanvasRenderingContext2D, x: number, turn: number, blades: b
   ctx.restore();
 }
 
-type Ride = NonNullable<NightSim['mopedRide']>;
+type Ride = Pick<NonNullable<NightSim['mopedRide']>, 'sector' | 'path' | 'start' | 'contact' | 'blastAt' | 'impact'>;
 
 /** Keep the readable skid on the filmed body; the blades still hit the original simulated path. */
 export function mopedStruckPose<T extends { id: number; x: number; y: number }>(actor: T, contact: Ride['contact'], time: number): T {
@@ -183,9 +183,11 @@ export function drawMopedLens(ctx: CanvasRenderingContext2D, painted: boolean, s
   ctx.restore();
 }
 
-/** A mark on the monitor glass, registered to the footprint of the blast on the ground. */
-export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, crowd: boolean) {
-  const end = mopedImpact(sector);
+/** The same blade edges and blast circle on the grass, the feed and the morning print. */
+export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, sector: SectorId, crowd: boolean, monitor = true) {
+  const { start, end, ux, uy, length } = mopedLane(sector);
+  const point = (along: number, side: number) => project(view,
+    start.x + ux * along - uy * side, start.y + uy * along + ux * side);
   const centre = project(view, end.x, end.y);
   const rx = BLAST_WIDTH * view.zoom / 2;
   const ry = rx * TH / TW;
@@ -194,16 +196,30 @@ export function drawMopedTarget(ctx: CanvasRenderingContext2D, view: View, secto
   ctx.beginPath();
   ctx.rect(view.x, view.y, view.w, view.h);
   ctx.clip();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (const side of [-BLADE_HALF_WIDTH, BLADE_HALF_WIDTH]) {
+    const a = point(-BLADE_REACH, side), b = point(length + BLADE_REACH, side);
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+  }
+  ctx.strokeStyle = '#1e150ba8';
+  ctx.lineWidth = monitor ? 3 : 5;
+  ctx.stroke();
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = monitor ? 1.3 : 2.5;
+  ctx.stroke();
   ctx.translate(centre.x, centre.y);
   ctx.beginPath();
   ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
   ctx.setLineDash([8, 10]);
   ctx.strokeStyle = 'rgba(27,20,12,.85)';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = monitor ? 3 : 5;
   ctx.stroke();
   ctx.strokeStyle = ink;
-  ctx.lineWidth = crowd ? 1.7 : 1;
+  ctx.lineWidth = monitor ? (crowd ? 1.7 : 1) : 2.5;
   ctx.stroke();
+  if (!monitor) { ctx.restore(); return; }
   ctx.setLineDash([]);
   ctx.beginPath();
   ctx.moveTo(-8, -4); ctx.lineTo(8, 4);

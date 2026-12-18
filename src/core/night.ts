@@ -4,7 +4,7 @@
 import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { NightTracks, type YardKill } from './night-tracks';
+import { NightTracks, type MopedHit, type MopedPass, type YardKill } from './night-tracks';
 import { HedgeWatch, holdSeconds, watchEnabled, watchFor, type Burst, type HedgeCatch, type Rig } from './watch';
 import { tonightPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
@@ -16,7 +16,7 @@ import type { Ally } from './radio';
 import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
 import { computeField, doorFields, flankScore, FLANK_VARIATION, nextStep, walkingDoor, type Field } from './pathing';
-import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
+import { MOON_NIGHT, MOON_WAVE, bladeContact, mopedLane, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
 import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
@@ -2321,6 +2321,7 @@ export class NightSim {
     path: readonly [Cell, Cell];
     impact: Cell;
     hit: Set<number>;
+    impacts: MopedHit[];
     contact?: { readonly at: number; readonly id: number; readonly pushX: number; readonly pushY: number; readonly fatal: boolean };
     departed: boolean;
     blastAt: number | null;
@@ -2328,18 +2329,32 @@ export class NightSim {
     blastKills: number;
   } | null = null;
 
+  get mopedPass(): MopedPass | undefined {
+    const ride = this.mopedRide;
+    return ride?.blastAt != null ? { sector: ride.sector, hits: [...ride.impacts] } : undefined;
+  }
+
   /** Estimate a release from the people on camera now. The final tally uses actual contact. */
   mopedTargets(sector: SectorId): number {
-    const impact = mopedImpact(sector);
+    const lane = mopedLane(sector);
     let count = 0;
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
       const moving = enemy.action === 'walk' || enemy.action === 'crawl' || enemy.action === 'charge';
-      const movingTime = Math.max(0, MOPED_EXIT_SECONDS + MOPED_RUN_SECONDS - Math.max(enemy.stunnedFor, enemy.nettedFor));
-      const lead = moving ? enemy.moveSpeed * movingTime : 0;
-      const dx = enemy.x + enemy.fx * lead - impact.x;
-      const dy = enemy.y + enemy.fy * lead - impact.y;
-      if (dx * dx + dy * dy <= MOPED_BLAST_RADIUS ** 2) count++;
+      const wait = Math.max(enemy.stunnedFor, enemy.nettedFor);
+      // Sample the crossing on the current heading. Later turns, including
+      // reacting to the motor, are unknown. Count either kind of contact once.
+      const slices = moving ? Math.ceil(MOPED_RUN_SECONDS * 20) : 1;
+      for (let i = 1; i <= slices; i++) {
+        const age = MOPED_EXIT_SECONDS + MOPED_RUN_SECONDS * i / slices;
+        const lead = moving ? enemy.moveSpeed * Math.max(0, age - wait) : 0;
+        const x = enemy.x + enemy.fx * lead, y = enemy.y + enemy.fy * lead;
+        if (bladeContact(lane, x, y, lane.length * (i - 1) / slices, lane.length * i / slices) !== null
+          || (i === slices && Math.hypot(x - lane.end.x, y - lane.end.y) <= MOPED_BLAST_RADIUS)) {
+          count++;
+          break;
+        }
+      }
     }
     return count;
   }
@@ -2347,8 +2362,16 @@ export class NightSim {
   launchMoped(sector: SectorId): boolean {
     if (this.awayFromDesk || this.operatorOutside || this.mopedRide || this.outcome !== 'ongoing') return false;
     const [origin, impact] = mopedPath(sector);
-    this.mopedRide = { sector, start: this.time, path: [origin, impact], impact, hit: new Set(), departed: false, blastAt: null, bladeKills: 0, blastKills: 0 };
+    this.mopedRide = { sector, start: this.time, path: [origin, impact], impact, hit: new Set(), impacts: [], departed: false, blastAt: null, bladeKills: 0, blastKills: 0 };
     return true;
+  }
+
+  private mopedStrike(e: Enemy, by: MopedHit['by']): void {
+    this.damage(e, by === 'blades' ? 95 : 190, 'moped');
+    // A survivor can still move or reach a door before the next recorded step.
+    this.tracks.step(e);
+    const mark = this.tracks.mark(e.id);
+    if (mark) this.mopedRide!.impacts.push({ ...mark, by, fatal: !e.alive });
   }
 
   private sweepMoped(dt: number): void {
@@ -2361,22 +2384,18 @@ export class NightSim {
       ride.departed = true;
       this.events.push({ type: 'moped_departure' });
     }
-    const [entry, end] = ride.path;
-    const dx = end.x - entry.x, dy = end.y - entry.y;
-    const length = Math.hypot(dx, dy);
+    const lane = mopedLane(ride.sector);
+    const { end, ux, uy, length } = lane;
     const from = Math.max(0, (age - dt) / MOPED_RUN_SECONDS) * length;
     const to = Math.min(1, age / MOPED_RUN_SECONDS) * length;
     for (const e of this.enemies) {
       if (!e.alive || ride.hit.has(e.id)) continue;
-      const x = e.x - entry.x, y = e.y - entry.y;
-      const along = (x * dx + y * dy) / length;
-      const lateral = (dx * y - dy * x) / length;
-      if (along < from - .45 || along > to + .45 || Math.abs(lateral) > 1.75) continue;
+      const side = bladeContact(lane, e.x, e.y, from, to);
+      if (side === null) continue;
       ride.hit.add(e.id);
-      this.damage(e, 95, 'moped');
+      this.mopedStrike(e, 'blades');
       if (!ride.contact) {
-        const side = lateral < 0 ? -1 : 1;
-        ride.contact = { at: this.time, id: e.id, pushX: -dy / length * side, pushY: dx / length * side, fatal: !e.alive };
+        ride.contact = { at: this.time, id: e.id, pushX: -uy * side, pushY: ux * side, fatal: !e.alive };
         this.events.push({ type: 'moped_blade_contact' });
       }
       if (!e.alive) ride.bladeKills++;
@@ -2385,7 +2404,7 @@ export class NightSim {
     ride.blastAt = driveAt + MOPED_RUN_SECONDS;
     for (const e of this.enemies) {
       if (!e.alive || Math.hypot(e.x - end.x, e.y - end.y) > MOPED_BLAST_RADIUS) continue;
-      this.damage(e, 190, 'moped');
+      this.mopedStrike(e, 'blast');
       if (!e.alive) ride.blastKills++;
     }
     this.events.push({ type: 'moped_blast', sector: ride.sector, kills: ride.blastKills });
@@ -2660,11 +2679,13 @@ export class NightSim {
 
   report(): NightReport {
     const tracks = this.tracks.snapshot();
+    const moped = this.mopedPass;
     const barricadeDamage = {} as Record<SectorId, number>;
     for (const sector of SECTOR_IDS) barricadeDamage[sector] = Math.round(this.barricadeStart[sector] - this.barricades[sector].hp);
     return {
       night: this.night,
       ...(tracks.length && { tracks }),
+      ...(moped && { moped }),
       ...(this.watch && { watch: this.watch.snapshot() }),
       ...(this.highlight && { highlight: this.highlight }),
       survived: this.outcome === 'survived',

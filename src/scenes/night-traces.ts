@@ -1,8 +1,10 @@
 import { sectorOf } from '../core/map';
-import { trackCell, type NightTrack, type TraceMark } from '../core/night-tracks';
+import { mopedTally, trackCell, type NightTrack, type TraceMark } from '../core/night-tracks';
 import { SECTOR_IDS, type Cell, type GameState, type SectorId } from '../core/types';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
+import { sectorRotation } from '../render/projection';
+import { impactLabel, mopedResult } from './moped-result';
 import { drawMobStride } from '../render/infected';
 import { printTrack, printView, printYard } from '../render/night-tracks';
 import './night-traces.css';
@@ -38,9 +40,11 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
   const report = state.lastNight;
   if (!report?.tracks?.length || report.night !== state.day || state.fate) return null;
   const tracks = report.tracks;
+  const pass = report.moped;
   const first = tracks.find(t => t.finish === 'inside') ?? tracks.find(t => t.doors.length) ?? tracks[0]!;
   let sector = first.sector;
   let filter = '';
+  let impact = -1;
   let selected = first;
   let step = first.cells.length - 1;
   let view = printView(0);
@@ -61,10 +65,18 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     }
     const image = el('div', { class: 'traces-yard' }, [canvas, ink]);
     const arrival = L('Haie de départ', 'Starting hedge');
+    const ride = pass && el('button', { class: 'traces-moped', disabled: !pass.hits.length, onClick: () => {
+      if (impact >= 0) return;
+      const rot = sectorRotation(pass.sector);
+      if (rot !== view.rot) flip();
+      showImpact(0);
+    } }, [L('Mob', 'Moped'), el('b', { text: String(mopedTally(pass).touched) })]);
+    if (ride && pass) ride.setAttribute('aria-label', [L('Mob', 'Moped'), s.sector[pass.sector], mopedResult(pass)].join(' · '));
+    const reset = el('button', { class: 'traces-impact', onClick: () => showImpact(impact) });
     const tabs = SECTOR_IDS.map(id => {
       const n = tracks.filter(t => t.sector === id).length;
       const button = el('button', { data: { sector: id }, disabled: n === 0, onClick: () => {
-        if (id === sector) return;
+        if (id === sector && impact < 0) return;
         sector = id;
         filter = '';
         showSector();
@@ -86,8 +98,6 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     label.setAttribute('role', 'status');
     const previous = el('button', { class: 'traces-prev', text: '‹', onClick: () => move(-1) });
     const next = el('button', { class: 'traces-next', text: '›', onClick: () => move(1) });
-    previous.setAttribute('aria-label', L('Trace précédente', 'Previous trail'));
-    next.setAttribute('aria-label', L('Trace suivante', 'Next trail'));
     const number = el('b');
     const seek = el('input', { class: 'traces-seek' });
     seek.type = 'range';
@@ -101,7 +111,8 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       const { x, y } = trackCell(selected.cells[i]!);
       const atEnd = i === selected.cells.length - 1;
       const side = atEnd && selected.finish === 'inside' ? selected.doors.at(-1)! : sectorOf(x, y);
-      const detail = atEnd ? resultOf(selected) : L('Sur la trace', 'Along the trail');
+      const hit = pass?.hits[impact];
+      const detail = hit?.step === i ? impactLabel(hit) : atEnd ? resultOf(selected) : L('Sur la trace', 'Along the trail');
       visit.inspect({
         spot: { x: x + .5, y: y + .5 }, sector: side, label: s.enemy[selected.type] + ' · ' + s.sector[side],
         detail, trace: { track: selected, step: i },
@@ -109,7 +120,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     } });
     const dialog = el('dialog', { class: 'night-traces' }, [
       el('header', {}, [el('h3', { text: title }), turn, close]),
-      el('div', { class: 'traces-hedges' }, [el('span', { text: arrival }), ...tabs]),
+      el('div', { class: 'traces-hedges' }, [ride ? null : el('span', { text: arrival }), ...tabs, ride]),
       image,
       el('div', { class: 'traces-list' }, [kind, totals, label,
         el('div', { class: 'traces-nav' }, [previous, number, next]),
@@ -133,8 +144,9 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     root.append(dialog);
     dialog.showModal();
     printYard(canvas.getContext('2d')!, view, state);
-    showSector();
-    tabs[SECTOR_IDS.indexOf(sector)]!.focus({ preventScroll: true });
+    if (impact >= 0) showImpact(impact);
+    else showSector();
+    (impact >= 0 ? ride! : tabs[SECTOR_IDS.indexOf(sector)]!).focus({ preventScroll: true });
 
     function flip() {
       view = printView(view.rot === 1 ? 0 : 1);
@@ -142,7 +154,25 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       draw(step);
     }
 
+    function showImpact(index: number) {
+      if (!pass?.hits.length) return;
+      impact = (index + pass.hits.length) % pass.hits.length;
+      const hit = pass.hits[impact]!;
+      selected = tracks[hit.index]!;
+      step = hit.step;
+      for (const tab of tabs) tab.setAttribute('aria-pressed', 'false');
+      ride!.setAttribute('aria-pressed', 'true');
+      kind.replaceWith(reset);
+      reset.textContent = '↺ ' + impactLabel(hit);
+      reset.title = L('Revenir au contact', 'Return to contact');
+      totals.textContent = mopedResult(pass);
+      showTrack();
+    }
+
     function showSector() {
+      impact = -1;
+      ride?.setAttribute('aria-pressed', 'false');
+      reset.replaceWith(kind);
       for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.sector === sector));
       const rows = tracks.filter(t => t.sector === sector);
       const option = (id: string, text: string) => {
@@ -171,6 +201,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     }
 
     function move(delta: number) {
+      if (impact >= 0) return showImpact(impact + delta);
       selected = group[(group.indexOf(selected) + delta + group.length) % group.length]!;
       step = selected.cells.length - 1;
       showTrack();
@@ -178,8 +209,11 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
 
     function showTrack() {
       stop();
-      number.textContent = (group.indexOf(selected) + 1) + ' / ' + group.length;
-      previous.disabled = next.disabled = group.length < 2;
+      const n = impact >= 0 ? pass!.hits.length : group.length;
+      number.textContent = ((impact >= 0 ? impact : group.indexOf(selected)) + 1) + ' / ' + n;
+      previous.disabled = next.disabled = n < 2;
+      previous.setAttribute('aria-label', impact >= 0 ? L('Impact précédent', 'Previous hit') : L('Trace précédente', 'Previous trail'));
+      next.setAttribute('aria-label', impact >= 0 ? L('Impact suivant', 'Next hit') : L('Trace suivante', 'Next trail'));
       const ctx = figure.getContext('2d')!;
       ctx.clearRect(0, 0, figure.width, figure.height);
       ctx.save();
@@ -199,7 +233,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     function draw(position: number) {
       step = position;
       seek.valueAsNumber = Math.round(step);
-      printTrack(ink.getContext('2d')!, view, selected, step);
+      printTrack(ink.getContext('2d')!, view, selected, step, impact >= 0 ? pass?.sector : undefined);
     }
 
     function stop() {

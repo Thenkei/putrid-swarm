@@ -139,6 +139,8 @@ export interface TrapSighting {
 export interface NightReport {
   /** Cell-by-cell traces of this night only. Older mornings have no map. */
   readonly tracks?: readonly import('./night-tracks').NightTrack[];
+  /** Only a completed ride leaves a record, including an empty one. */
+  readonly moped?: import('./night-tracks').MopedPass;
   readonly watch?: import('./watch').WatchReport;
   /** Absent in older saves, or on nights without a qualifying event. */
   readonly highlight?: NightHighlight;

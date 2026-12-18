@@ -6,7 +6,8 @@ import { refugeWear } from '../core/refuge';
 import { stoveOnPorch } from '../core/stove';
 import { pinnedInvoice } from '../core/mechanic-invoice';
 import { whistleInGrass } from '../core/chief-whistle';
-import type { GameState } from '../core/types';
+import { drawMopedTarget } from './moped';
+import type { GameState, SectorId } from '../core/types';
 import { drawMobStride } from './infected';
 import { applyDayGrade } from './lighting';
 import { project, type Rot, type View } from './projection';
@@ -47,7 +48,7 @@ export function printYard(ctx: CanvasRenderingContext2D, view: View, state: Game
 }
 
 /** A diagram of cell crossings, not a reconstruction of the combat clock. */
-export function printTrack(ctx: CanvasRenderingContext2D, view: View, track: NightTrack, step: number) {
+export function printTrack(ctx: CanvasRenderingContext2D, view: View, track: NightTrack, step: number, ride?: SectorId) {
   const points = track.cells.map(index => {
     const { x, y } = trackCell(index);
     return project(view, x + .5, y + .5);
@@ -56,6 +57,7 @@ export function printTrack(ctx: CanvasRenderingContext2D, view: View, track: Nig
   const a = points[i]!, b = points[i + 1] ?? a;
   const x = a.x + (b.x - a.x) * (step - i), y = a.y + (b.y - a.y) * (step - i);
   ctx.clearRect(0, 0, view.w, view.h);
+  if (ride) drawMopedTarget(ctx, view, ride, true, false);
   ctx.save();
   ctx.lineJoin = ctx.lineCap = 'round';
   ctx.beginPath();

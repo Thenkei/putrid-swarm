@@ -201,6 +201,8 @@
   }
   .yard-desk:not(:has(.yard-tip)) .crowd-warning { display: none; }
   .yard-desk .crowd-warning i { width: 40px; height: 45px; }
+  #ui .yard-desk .info-card.moped-aim { gap: 1px; padding-block: 2px; line-height: 1.08; }
+  #ui .yard-desk .info-card.moped-aim b { font-size: 1.05em; }
   #ui .yard-desk:has(.yard-free) .info-card { padding-right: 56px; }
   .yard-desk .yard-free {
     position: absolute;

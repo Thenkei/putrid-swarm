@@ -6,6 +6,8 @@ export const MOPED_RUN_SECONDS = 1.65;
 /** From releasing the door to the moped reaching the outside lane. */
 export const MOPED_EXIT_SECONDS = 0.8;
 export const MOPED_BLAST_RADIUS = 4.25;
+export const BLADE_REACH = .45;
+export const BLADE_HALF_WIDTH = 1.75;
 export const GARDEN_NIGHT = 3;
 export const MOON_NIGHT = 6;
 export const MOON_WAVE = 2;
@@ -23,6 +25,21 @@ export function mopedPath(sector: SectorId) {
   const dx = impact.x - sill.gx, dy = impact.y - sill.gy;
   const clearance = 1.35 / Math.hypot(dx, dy);
   return [{ x: sill.gx + clearance * dx, y: sill.gy + clearance * dy }, impact] as const;
+}
+
+/** Unit vector along the cut. Used for the sight, the lead estimate and real contacts. */
+export function mopedLane(sector: SectorId) {
+  const [start, end] = mopedPath(sector);
+  const length = Math.hypot(end.x - start.x, end.y - start.y);
+  return { start, end, length, ux: (end.x - start.x) / length, uy: (end.y - start.y) / length };
+}
+
+export function bladeContact(lane: ReturnType<typeof mopedLane>, x: number, y: number, from: number, to: number) {
+  const dx = x - lane.start.x, dy = y - lane.start.y;
+  const along = dx * lane.ux + dy * lane.uy;
+  const side = lane.ux * dy - lane.uy * dx;
+  if (along < from - BLADE_REACH || along > to + BLADE_REACH || Math.abs(side) > BLADE_HALF_WIDTH) return null;
+  return side < 0 ? -1 : 1;
 }
 
 export function markEpic(state: GameState, key: string, value = 1): GameState {

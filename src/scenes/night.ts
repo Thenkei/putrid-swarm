@@ -1491,7 +1491,10 @@ export class NightScene implements Scene {
     if (this.waveEl.textContent === wave) return;
     const first = this.waveEl.textContent === '';
     this.waveEl.textContent = wave;
-    if (calm) return;
+    if (calm) {
+      this.waveCell.dataset.next = (calm.next === 1 ? '' : line('Répit ', 'Lull ')) + '→ ' + fmt(s.wave, { i: calm.next, n });
+      return;
+    }
     if (!first && this.sim.waveIndex !== this.markedWave) this.markWave();
     this.markedWave = this.sim.waveIndex;
   }

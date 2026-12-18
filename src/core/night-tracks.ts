@@ -17,6 +17,39 @@ export interface NightTrack {
 
 export interface TraceMark { readonly track: NightTrack; readonly step: number }
 
+/** Each impact indexes the same trail used by the dawn report. A survivor can
+ * appear twice, first under the blades and then within the blast. */
+export interface MopedHit {
+  readonly index: number;
+  readonly step: number;
+  readonly by: 'blades' | 'blast';
+  readonly fatal: boolean;
+}
+
+export interface MopedPass {
+  readonly sector: SectorId;
+  readonly hits: readonly MopedHit[];
+}
+
+export function mopedTally({ hits }: MopedPass) {
+  return { touched: new Set(hits.map(hit => hit.index)).size, down: hits.filter(hit => hit.fatal).length };
+}
+
+export function validPass(pass: MopedPass | undefined, tracks: readonly NightTrack[] = []): boolean {
+  if (!pass || !SECTOR_IDS.includes(pass.sector) || !Array.isArray(pass.hits) || pass.hits.length > tracks.length * 2) return false;
+  const seen = new Map<number, MopedHit>();
+  for (const hit of pass.hits) {
+    if (!hit || !Number.isInteger(hit.index) || !Number.isInteger(hit.step) || typeof hit.fatal !== 'boolean'
+      || (hit.by !== 'blades' && hit.by !== 'blast')) return false;
+    const track = tracks[hit.index], prior = seen.get(hit.index);
+    if (!track || hit.step < 0 || hit.step >= track.cells.length
+      || (prior && (prior.fatal || prior.by !== 'blades' || hit.by !== 'blast' || prior.step > hit.step))
+      || (hit.fatal && (track.finish !== 'moped' || hit.step !== track.cells.length - 1))) return false;
+    seen.set(hit.index, hit);
+  }
+  return tracks.every((track, i) => track.finish !== 'moped' || seen.get(i)?.fatal);
+}
+
 type Walker = Cell & { id: number; type: EnemyTypeId };
 type Footsteps = Omit<NightTrack, 'cells' | 'doors' | 'finish'> & { cells: number[]; doors: SectorId[]; finish: Finish };
 
@@ -56,7 +89,7 @@ export class NightTracks {
     this.step(e);
   }
 
-  /** Lookup only when a trap has a new best sighting. Map insertion order
+  /** Lookup on a trap sighting or a moped contact. Map insertion order
    * stays the same when more walkers arrive or the witness leaves. */
   mark(id: number) {
     const path = this.paths.get(id);

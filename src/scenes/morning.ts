@@ -5,6 +5,7 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 import type { TraceMark } from '../core/night-tracks';
 import { dawnYard } from '../render/night-tracks';
 import { nightTraces } from './night-traces';
+import { mopedResult } from './moped-result';
 import { repairSites, type RepairKey } from '../core/repairs';
 import { openRepairs } from './repairs';
 import { epicFlag, markEpic, packTrail } from '../core/epics';
@@ -179,6 +180,7 @@ export class MorningScene implements Scene {
     house.className = 'morning-house';
     const rows = [
       row(s.morning.kills, String(kills), 'good'),
+      ...(report?.moped ? [row(line('Mob', 'Moped') + ' · ' + s.sector[report.moped.sector], mopedResult(report.moped))] : []),
       ...(report?.indoorKills ? [row(s.morning.indoorKills, String(report.indoorKills))] : []),
       // What is left in the shotgun, and what the night took: the count the next night starts from.
       row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn'),

@@ -5,7 +5,7 @@ import { VISIBLE_DOORS } from '../house-layout';
 import { outsideSillDepth } from './house';
 import { sprite } from '../engine/assets';
 import { calmMotion } from './lighting';
-import { drawFallbackFrame, drawMopedHeadlamp, drawMopedLens, drawPaintedMoped, mopedMount } from './moped';
+import { drawFallbackFrame, drawMopedHeadlamp, drawMopedTarget, drawMopedLens, drawPaintedMoped, mopedMount } from './moped';
 import { depthOf, project, type View } from './projection';
 
 export interface ParkedMoped {
@@ -41,10 +41,14 @@ export function drawMopedTracks(ctx: CanvasRenderingContext2D, view: View, moped
   const length = Math.hypot(to.x - from.x, to.y - from.y) / z;
   const reveal = calmMotion() ? 1 : smoothstep(.12, .92, moped.aimAge);
   ctx.save();
+  ctx.globalAlpha *= trackOpacity(moped.aimAge);
+  ctx.save();
+  ctx.globalAlpha *= .88 * reveal;
+  drawMopedTarget(ctx, view, moped.sector, true, false);
+  ctx.restore();
   ctx.translate(from.x, from.y);
   ctx.rotate(angle);
   ctx.scale(z, z);
-  ctx.globalAlpha *= trackOpacity(moped.aimAge);
   const tip = length * reveal;
   // Compressed earth joins the staggered tread blocks. The dusty shoulder catches the sun.
   if (tip > 12) {

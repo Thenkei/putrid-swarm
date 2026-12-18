@@ -31,6 +31,7 @@ import reinforceIcon from '../assets/yard-reinforce.png';
 import repairIcon from '../assets/yard-repair.png';
 import { refugeThings } from './epic-day';
 import { epicFlag, markEpic, wreckSector } from '../core/epics';
+import { mopedResult } from './moped-result';
 import { hitsMopedWreck } from '../render/moped-wreck';
 import { hitsKindling, KINDLING_AT } from '../render/baker-kindling';
 import { bakerMorning } from './baker-morning';
@@ -1647,7 +1648,7 @@ export class DayScene implements Scene {
     const controls = HOVERS?.matches === false ? s.day.touch : s.day;
     this.previewWork();
     this.impactPreview = [];
-    this.info.classList.remove('yard-plan', 'yard-inspection');
+    this.info.classList.remove('yard-plan', 'yard-inspection', 'moped-aim');
     this.refundTag.hidden = true;
     this.previewHp = undefined;
     this.reinforcementPreview = null;
@@ -1716,6 +1717,7 @@ export class DayScene implements Scene {
     }
     // Something lying in the yard, pointed at or under the focus: nothing is written on the picture, it is named here.
     if (this.overThing) {
+      if (this.overThing.node.dataset.lying === 'moped') this.info.classList.add('moped-aim');
       this.info.replaceChildren(el('b', { text: this.overThing.name }), this.overThing.said, el('div', { class: 'muted', text: this.overThing.how }));
       return;
     }
@@ -1740,8 +1742,9 @@ export class DayScene implements Scene {
       return;
     }
     if (this.hoverWreck) {
+      const pass = this.state.lastNight?.moped;
       this.info.replaceChildren(el('b', { text: line('Épave de la mob', 'Moped wreck') }),
-        epicFlag(this.state, 'wreckSeen') ? line('La roue ne tourne plus.', 'The wheel has stopped.')
+        epicFlag(this.state, 'wreckSeen') ? (pass ? mopedResult(pass) : line('La roue ne tourne plus.', 'The wheel has stopped.'))
           : line('Cliquer pour examiner', 'Click to examine'));
       return;
     }
@@ -2886,6 +2889,7 @@ export class DayScene implements Scene {
         say('vo_moped_alibi', { interrupt: true });
         this.updateHover(this.app.pointer, true);
       }
+      if (state.lastNight?.moped) this.app.toast(mopedResult(state.lastNight.moped));
       return;
     }
     if (this.hoverHouse) { this.hoverHouse.click(); return; }

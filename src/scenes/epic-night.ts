@@ -52,6 +52,7 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
 import { el, keepTab } from '../engine/dom';
+import { mopedTally } from '../core/night-tracks';
 import { fmt, line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
@@ -148,6 +149,7 @@ export class EpicNight {
   private launchHint: HTMLElement | null = null;
   private whistleClock: Text | null = null;
   private nextMopedCheck = 0;
+  private holdMopedCueUntil = 0;
   mopedGroup = false;
   private previousFocus: HTMLElement | null = null;
 
@@ -192,7 +194,7 @@ export class EpicNight {
         launch.style.setProperty('--moped-art', 'url("' + art + '")');
         launch.classList.add('moped-illustrated');
       }
-      launch.title = L('Un seul départ. Regarde la zone pointillée sur la caméra. La mob y arrive en deux secondes et demie.', 'One ride. Watch the dashed area on the feed. The moped reaches it in two and a half seconds.');
+      launch.title = L('Un seul départ. Les lames passent entre les traits. Explosion dans le cercle après deux secondes et demie.', 'One ride. The blades sweep between the lines. The blast hits the circle after two and a half seconds.');
       this.launchButton = launch;
       this.launchHint = el('small');
       launch.append(this.launchHint);
@@ -232,10 +234,13 @@ export class EpicNight {
   dispose(): void { this.returnSubtitle(); }
 
   finishMoped(kills: number): void {
-    if (!this.launchButton) return;
-    this.launchButton.textContent = L('Mob détruite', 'Moped wrecked');
+    const pass = this.sim.mopedPass;
+    if (!this.launchButton || !pass) return;
+    const { touched } = mopedTally(pass);
+    this.launchButton.textContent = L('Mob détruite', 'Moped wrecked') + ' · ' + (touched
+      ? fmt(L('{n} {n:touché|touchés}', '{n} hit'), { n: touched }) : L('Raté', 'Miss'));
     const blades = this.sim.mopedRide?.bladeKills ?? 0;
-    this.launchButton.append(el('small', { text: L('Lames ', 'Blades ') + blades + L(' · Souffle ', ' · Blast ') + kills }));
+    this.launchButton.append(el('small', { text: L('À terre · Lames ', 'Down · Blades ') + blades + L(' · Souffle ', ' · Blast ') + kills }));
     this.launchButton.dataset.stage = 'spent';
     this.launchButton = null;
   }
@@ -248,15 +253,20 @@ export class EpicNight {
       if (seconds <= 0) this.whistleClock = null;
     }
     const sector = this.mopedSector;
-    if (!sector || !this.launchHint || !this.launchButton || this.sim.time < this.nextMopedCheck) return;
-    this.nextMopedCheck = this.sim.time + 0.15;
+    if (!sector || !this.launchHint || !this.launchButton) return;
     const blind = this.sim.cameraLost === sector;
+    if (!blind && this.sim.time < this.nextMopedCheck) return;
+    this.nextMopedCheck = this.sim.time + .15;
     const targets = blind ? 0 : this.sim.mopedTargets(sector);
+    // A turn around a fence can take one walker out of the estimate for a
+    // couple of samples. Don't reverse the advice twice during a single tap.
+    if (targets === 2 && this.mopedGroup && this.sim.time < this.holdMopedCueUntil) return;
     this.mopedGroup = targets >= 3;
+    if (this.mopedGroup) this.holdMopedCueUntil = this.sim.time + .35;
     const cue = blind ? L('Départ à l’aveugle', 'Blind release')
-      : this.mopedGroup ? L('Groupe en vue · Lâche !', 'Group in sight · Release!')
-      : targets ? L('Attends le groupe', 'Wait for the group')
-      : L('Haie dégagée · Attends', 'Hedge clear · Wait');
+      : this.mopedGroup ? L(`≈ ${targets} cibles · Lâche !`, `≈ ${targets} targets · Release!`)
+      : targets ? L(`≈ ${targets} · Attends le groupe`, `≈ ${targets} · Wait for more`)
+      : L('Voie libre · Attends', 'Lane clear · Wait');
     if (this.launchHint.textContent !== cue) {
       this.launchHint.textContent = cue;
       this.launchButton.dataset.stage = this.mopedGroup ? 'crowd' : 'armed';
@@ -571,7 +581,7 @@ export class EpicNight {
       const spent = this.flag('spent');
       this.stage(title, spent
         ? L('La caméra se rallume. Une roue tourne encore près de la haie. Gérard va demander où est passée sa mob.', 'The feed comes back. A wheel is still spinning by the hedge. Gérard is going to ask about his moped.')
-        : L('Les pointillés sur la caméra marquent la haie où la mob va exploser. Lâche-la quand le groupe approche, le temps qu’elle traverse le jardin. Gérard peut rentrer à pied.', 'The dashed ring on the feed marks where the moped will blow. Release it as a group approaches so it has time to cross the yard. Gérard can walk home.'));
+        : L('Les lames passent entre les deux traits. La mob explose dans le cercle en pointillés. Lâche-la quand le groupe approche, le temps qu’elle traverse le jardin. Gérard peut rentrer à pied.', 'The blades sweep between the two lines. The moped explodes in the dashed ring. Release it as a group approaches so it has time to cross the yard. Gérard can walk home.'));
       if (spent) {
         const feed = el('canvas', { class: 'garden-feed' });
         feed.width = 960;

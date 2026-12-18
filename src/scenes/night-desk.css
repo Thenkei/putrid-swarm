@@ -527,6 +527,11 @@
   .night-desk .night-top .sep, .night-desk .night-top .shells-mark { display: none; }
   .night-desk .night-top .cell { gap: 4px; }
   .night-desk .night-top .wave-cell { grid-area: wave; margin: 0; padding: 0; justify-self: start; }
+  /* The wave and ammunition share a row in portrait. */
+  @media (max-width: 520px) {
+    .night-desk .wave-cell.calm .label-strong { display: none; }
+    .night-desk .wave-cell.calm::after { content: attr(data-next); color: #b8c7c9; }
+  }
   .night-desk .night-top .energy-cell { grid-area: energy; justify-self: center; }
   .night-desk .night-power { width: clamp(28px, 9vw, 64px); }
   .night-desk .time-cell { grid-area: time; }
