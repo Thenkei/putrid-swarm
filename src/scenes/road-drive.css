@@ -91,6 +91,9 @@
 }
 .travel-summary .travel-load .moped-delivery { gap: 5px; }
 .travel-summary .moped-delivery img { width: 52px; height: 30px; }
+.travel-load .travel-repairs { color:#ffda8d; flex-basis:100%; }
+.travel-load .travel-repairs button { min-height:44px; padding:4px 10px; white-space:normal; font-size:inherit; }
+.travel-summary:not(.reading) .travel-repairs button { display:none; }
 .travel-load .travel-cargo { color: #d3eba1; }
 .travel-load :is(.res, .cost) { gap: 3px; font-size: inherit; }
 .travel-load .res img { width: 1.35em; height: 1.1em; }

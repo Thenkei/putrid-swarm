@@ -14,7 +14,7 @@ import { assetUrl, sprite, type Sprite } from '../engine/assets';
 import type { Sfx } from '../engine/audio';
 import { sayAny } from '../engine/voice';
 import { el } from '../engine/dom';
-import { S, isSingular } from '../engine/i18n';
+import { S } from '../engine/i18n';
 import './shells.css';
 
 // ───────────────────────────── The protagonist as he is ─────────────────────────────
@@ -225,9 +225,5 @@ export function returnCargoBar(state: GameState, previous?: GameState): HTMLElem
   ]);
 }
 
-export function describeCost(cost: Cost): string {
-  return RESOURCE_IDS.filter((id) => (cost[id] ?? 0) > 0)
-    .map((id) => `${cost[id]} ${isSingular(cost[id] ?? 0) ? S().resOne[id] : S().res[id].toLowerCase()}`)
-    .join(', ');
-}
+export { describeCost } from '../engine/i18n';
 

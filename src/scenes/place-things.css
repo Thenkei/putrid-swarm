@@ -1,8 +1,7 @@
 /*
- * The things of a place (scenes/place-things.ts). Nothing is laid on the painting to mark them: the old ring and
- * label stay in the button for its name and its state, unseen; the thing has its outline, drawn under the buttons,
- * which shows nothing at rest, a little as the pointer comes near (`--heat`) and lights up soberly under it. What it
- * is, what it holds and what it costs are told on the line at the foot of the place.
+ * Each thing keeps its name and state inside its button. The outline underneath
+ * brightens as the pointer approaches (--heat) and can also mark repair supplies.
+ * The line at the foot of the room describes the thing under the pointer.
  */
 .place-shapes { position:absolute; left:0; top:0; width:1280px; height:720px; overflow:visible; pointer-events:none; }
 .place-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1.5px; stroke-linejoin:round; filter:drop-shadow(0 0 2px #ffdc9c66); }

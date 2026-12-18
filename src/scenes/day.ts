@@ -226,6 +226,7 @@ export interface DayOptions {
   readonly footprints?: YardTrace;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: MapDraft;
+  readonly surveyOnArrival?: boolean;
   readonly dawnRepairs?: readonly RepairKey[];
   readonly reveal?: boolean;
   readonly beforeUnload?: GameState;
@@ -410,7 +411,7 @@ export class DayScene implements Scene {
     }, true);
     // Record the untouched morning above, even when starting work from the report.
     if (!this.options.dawnRepairs || !this.finishRepairs(this.options.dawnRepairs)) this.refresh();
-    grillVisit(this.app);
+    grillVisit(this.app, this.options.surveyOnArrival ? () => this.reviewRepairs() : undefined);
     void audio.prepareSample('vo_car_placement');
     // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
     if (tinsCall(this.state)) void audio.prepareSample('vo_rattle_idea');
@@ -443,6 +444,17 @@ export class DayScene implements Scene {
   }
 
   onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); this.clearance?.pause(); }
+
+  private reviewRepairs(): void {
+    const sites = repairSites(this.state.yard);
+    if (this.survey || !sites.length) return;
+    this.drag = null;
+    this.survey = openRepairs(this.state, sites, false, undefined, steps => {
+      this.survey = null;
+      if (steps) this.finishRepairs(steps);
+      this.app.refreshPointer();
+    });
+  }
 
   private openWhistle(): void {
     if (this.whistle || !whistleInGrass(this.state)) return;
@@ -623,15 +635,7 @@ export class DayScene implements Scene {
       ...cards,
       sites.length ? el('button', {
         class: 'repairs-open', text: line('Tour des dégâts', 'Damage survey') + ' · ' + sites.length,
-        onClick: () => {
-          if (this.survey) return;
-          this.drag = null;
-          this.survey = openRepairs(this.state, sites, false, undefined, steps => {
-            this.survey = null;
-            if (steps) this.finishRepairs(steps);
-            this.app.refreshPointer();
-          });
-        },
+        onClick: () => this.reviewRepairs(),
       }) : el('h3', { text: s.day.tools }),
       el('div', { class: 'tool-row' }, [
         el('button', {

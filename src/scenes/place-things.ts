@@ -94,6 +94,8 @@ export interface PlaceThings {
    * outline lit while the pointer is away: for a state of the place (a lot somebody stands on), never for a hint.
    */
   dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): void;
+  /** The optional repair list uses the same marks on the painting and the touch controls. */
+  markSupplies(spots: readonly number[], label: string): void;
   /** The pointer has moved over the place: the outlines near it answer. */
   warm(clientX: number, clientY: number): void;
   cool(): void;
@@ -136,7 +138,7 @@ export function placeThings(plate: string): PlaceThings {
   const line = el('p', { class: 'place-thing' });
   line.hidden = true;
   const list = el('div', { class: 'place-list' });
-  const dressed: { button: HTMLButtonElement; path: SVGPathElement }[] = [];
+  const dressed: { button: HTMLButtonElement; path: SVGPathElement; item: HTMLButtonElement }[] = [];
   let shown: HTMLButtonElement | null = null;
   const tell = (button: HTMLButtonElement | null, told?: () => (Node | string | null)[]): void => {
     if (button === null) {
@@ -191,7 +193,19 @@ export function placeThings(plate: string): PlaceThings {
       // Which line is whose: the checks press the line where the thing itself cannot be pressed.
       button.dataset.line = item.dataset.line = String(list.childElementCount);
       list.append(item);
-      dressed.push({ button, path });
+      dressed.push({ button, path, item });
+    },
+    markSupplies(spots, label) {
+      for (const { button, path, item } of dressed) {
+        if (button.dataset.spot === undefined) continue;
+        if (!spots.length && !button.classList.contains('supply-target')) continue;
+        const mark = spots.includes(Number(button.dataset.spot));
+        for (const node of [button, path, item]) node.classList.toggle('supply-target', mark);
+        for (const node of [button, item]) {
+          if (mark) node.setAttribute('aria-description', label);
+          else node.removeAttribute('aria-description');
+        }
+      }
     },
     warm(clientX, clientY) {
       const scale = layer.getBoundingClientRect().width / STAGE_W || 1;

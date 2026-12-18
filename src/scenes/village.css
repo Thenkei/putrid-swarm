@@ -82,6 +82,8 @@
     gap:6px;
   }
   .travel-map .map-details { overflow-x:hidden; scrollbar-width:thin; }
+  /* Show the return clock before the notes even when several clues share a shop. */
+  .map-details:has(.map-plan) .village-line, .map-details .map-loot { order:1; }
   .map-card .map-loot { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
   .map-card .map-notes-back { min-height:44px; font-size:17px; }
   .map-notes { padding:8px; }
@@ -135,7 +137,7 @@
     .map-card .map-plan { padding:0; border:0; }
     .map-card .map-budget, .map-card .map-plan dl { margin-top:4px; }
     .map-card .map-plan dd { line-height:1.04; }
-    .map-details .map-route:not(.map-hooves), .map-details:has(h3) .village-line, .map-details .map-loot { order:1; }
+    .map-details .map-route:not(.map-hooves) { order:1; }
   }
 }
 @container village (max-width:870px) {

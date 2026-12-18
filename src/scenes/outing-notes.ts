@@ -1,21 +1,19 @@
-import { driveThroughYard } from '../core/driveway';
 import { remembers } from '../core/band';
 import { snackOpen } from '../core/stove';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
-import { isUnlocked, planVisit, roundTripHours, visitBudget } from '../core/game';
+import { isUnlocked, planVisit, roundTripHours } from '../core/game';
 import { ashtrayLead } from '../core/lamp';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
 import { tapeLead } from '../core/tape';
-import { missingFor } from '../core/yard';
-import { repairEstimate } from '../core/repairs';
-import { LOCATION_IDS, RESOURCE_IDS, type GameState, type LocationId } from '../core/types';
-import { line as L, S } from '../engine/i18n';
+import { repairNeed, repairSupplies } from '../core/repair-supplies';
+import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
+import { describeCost, line as L, S } from '../engine/i18n';
 
 export interface OutingNote {
   place: LocationId;
@@ -68,22 +66,16 @@ export function outingNotes(state: GameState): OutingNote[] {
   for (const id of LOCATION_IDS) {
     if (isShellPlace(id) && shellLead(state, id)) add(id, s.shellTrail.lead[id], s.shellTrail.lead[id], 'shells', true);
   }
-  // One suggestion for the yard's actual shortage. Do not send Hugo to the lift, a hidden
-  // cache or an emptied lot. A clue says where to look, never that the haul is guaranteed.
-  const { cost } = repairEstimate(driveThroughYard(state.yard));
-  const shortage = missingFor(state.inventory, cost);
-  const missing = RESOURCE_IDS.filter(id => shortage[id]);
-  if (missing.length) {
-    const places = Object.values(LOCATIONS).filter(p => isUnlocked(p, day)).sort((a, b) => a.travelHours - b.travelHours);
-    for (const place of places) {
-      const { spots, pickup } = visitBudget(state, place);
-      const resource = missing.find(id => id === pickup || spots.some(spot => !spot.fatalMiss && spot.loot[id]));
-      if (!resource) continue;
-      const count = shortage[resource]!;
-      const part = count === 1 ? s.resOne[resource] : s.res[resource].toLowerCase();
-      notes.push({ place: place.id, words: L('Pour les réparations, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });
-      break;
-    }
+  const need = repairNeed(state);
+  const plan = repairSupplies(state, need);
+  if (plan) {
+    const names: Readonly<Record<string, string>> = s.spot[plan.place];
+    const leads = plan.spots.map(i => names[LOCATIONS[plan.place].spots[i]!.key]).join(', ');
+    const wanted = describeCost(need.missing);
+    // Keep room for story clues on the small map signs.
+    const pin = notes.some(n => n.place === plan.place && n.pin) ? undefined : L('Travaux', 'Repairs');
+    add(plan.place, L(`Il me manque ${wanted} pour les travaux. Pistes possibles · ${leads}.`,
+      `Still need ${wanted} for repairs. Places to check · ${leads}.`), pin, 'supplies');
   }
   return notes;
 }

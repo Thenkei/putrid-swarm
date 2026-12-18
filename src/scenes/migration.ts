@@ -55,13 +55,14 @@ function conversation(app: App, done?: () => void) {
   return { show, close };
 }
 
-export function grillVisit(app: App): void {
+export function grillVisit(app: App, after?: () => void): void {
   const state = app.state!;
-  if (!camperWarning(state)) return;
+  if (!camperWarning(state)) return after?.();
   const { show, close } = conversation(app, () => {
     if (!app.state || !camperWarning(app.state)) return;
     app.state = markEpic(app.state, 'grillTalk', state.day);
     app.save();
+    after?.();
   });
   const left = MIGRATION_NIGHT - state.day;
   const forecast = left === 0 ? 'vo_fifth_now' : left === 1 ? 'vo_fifth_one' : 'vo_fifth_two';

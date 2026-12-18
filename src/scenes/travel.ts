@@ -93,6 +93,7 @@ export interface TravelOptions {
   readonly lost?: Cost;
   /** A last line under the load: what it still allows before dark. */
   readonly note?: string;
+  readonly repairs?: { hint: string; open: () => void };
   readonly next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void;
 }
 
@@ -185,6 +186,11 @@ export class TravelScene implements Scene {
       some(loot) || shells ? el('p', { class: 'travel-cargo' }, [`${s.loc.trunk} : `, costLine(loot, undefined, '+'), shells ? shellChip(`+${shells}`) : null]) : !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
       some(mopedDisplaced) ? el('p', { class: 'lost' }, [s.encounter.arrival.mopedLeft + ' · ', costLine(mopedDisplaced, undefined, '−')]) : null,
       some(lost) ? el('p', { class: 'lost' }, [`${s.encounter.arrival.lost} : `, costLine(lost, undefined, '−')]) : null,
+      this.options.repairs ? el('p', { class: 'travel-repairs' }, [
+        this.options.repairs.hint,
+        el('button', { class: 'btn', text: line('Décharger et voir les travaux', 'Unload and review repairs'),
+          onClick: event => { event.stopPropagation(); this.finish(true); } }),
+      ]) : null,
       note ? el('p', { class: 'muted', text: note }) : null,
     ]) : null;
     const summary = el('div', { class: 'center-col hit' }, [
@@ -275,7 +281,7 @@ export class TravelScene implements Scene {
     this.reactionEnds = this.time + say('vo_car_crush', { interrupt: true });
   }
 
-  private finish(): void {
+  private finish(survey = false): void {
     if (this.done) return;
     this.done = true;
     if (this.options.departure) {
@@ -305,7 +311,8 @@ export class TravelScene implements Scene {
       this.app.save();
     }
     this.stopEngine();
-    this.options.next(stop, !!this.lastView);
+    if (survey && this.options.repairs) this.options.repairs.open();
+    else this.options.next(stop, !!this.lastView);
   }
 
   update(dt: number): void {

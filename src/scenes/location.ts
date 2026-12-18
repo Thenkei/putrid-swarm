@@ -23,6 +23,8 @@ import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
+import { repairNeed } from '../core/repair-supplies';
+import { showSupplies, supplyButton } from './repair-supplies';
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
 import { gradeFinish, hasSlipped, type Finish } from '../core/finish';
@@ -97,6 +99,7 @@ export class LocationScene implements Scene {
   private towTruckLeft = false;
   private chiefStation: ChiefStation | null = null;
   private concealing = false;
+  private tracking = false;
   private readonly roomLife: ShopLife;
   private readonly depth: PlaceDepth;
   private readouts!: HTMLElement;
@@ -271,6 +274,14 @@ export class LocationScene implements Scene {
     this.hud.inert = false;
   }
 
+  private toggleSupplies(): void {
+    const button = this.hud.querySelector<HTMLButtonElement>('.supply-toggle');
+    if (!button || !this.things || this.hud.inert || this.panel.open || this.meeting || this.puzzle || this.concealing || this.finds.some(find => find.open)) return;
+    this.tracking = !this.tracking;
+    showSupplies(this.state, this.things, this.readouts, button, this.tracking);
+    this.things.list.querySelector('.supply-target')?.scrollIntoView({ block: 'nearest' });
+  }
+
   private refresh(): void {
     for (const find of this.finds) find.close();
     this.noticeTowTruck();
@@ -285,6 +296,7 @@ export class LocationScene implements Scene {
     const coverTargets = concealableSpots(state);
 
     const placeName = el('span', { class: 'label-strong', text: s.location[this.id].name, title: s.location[this.id].name });
+    const supplies = !this.concealing && repairNeed(state).hours ? supplyButton(() => this.toggleSupplies()) : null;
     const topbar = el('div', { class: 'topbar' }, [
       placeName,
       el('span', { class: 'sep' }),
@@ -292,6 +304,7 @@ export class LocationScene implements Scene {
       daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft),
       el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
       this.crossbowChip(),
+      supplies,
       notebookButton(this.app),
     ]);
     // What is already safe at home, to judge what this trip still has to bring back.
@@ -303,7 +316,7 @@ export class LocationScene implements Scene {
       !progress.searched.includes(index) && hasViceLeftovers(state, this.id, index)) && !this.stop;
     const freeReceipt = this.id === 'hardware' && state.springReceipt === 'left' && progress.looted.includes(HARDWARE_SPRING_BIN);
     const pickup = freeVice ? s.viceLeftovers.found : freeReceipt ? s.springReceipt.found : '';
-    // Nothing is laid on the painting: each thing lights up in its own shape under the pointer, and is told at the foot.
+    // The repair list reuses each object's hover outline. Its description stays at the foot.
     const listTop = this.things?.list.scrollTop ?? 0;
     const things = this.things = placeThings(locationPlate(this.id, state.day));
     const spots = location.spots.map((spot, index) => {
@@ -418,6 +431,7 @@ export class LocationScene implements Scene {
       ]),
     ]);
     this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state, this.previousStock), stash]);
+    if (supplies) showSupplies(state, things, this.readouts, supplies, this.tracking);
     this.previousStock = state;
     const status = el('div', { class: 'location-status' }, [this.readouts]);
 
@@ -1077,6 +1091,7 @@ export class LocationScene implements Scene {
       if (code === 'Escape') this.puzzle.cancel();
       return;
     }
+    if (code === 'KeyT' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]')) this.toggleSupplies();
     if (this.concealing && code === 'Escape') this.toggleConceal();
     this.panel.onKeyDown(code, event);
   }

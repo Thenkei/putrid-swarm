@@ -21,8 +21,14 @@ try {
       if (dir) await page.screenshot({path:dir+'/'+lang+'-'+name+'.png'});
     };
     const tap = selector => page.locator(selector).tap();
-    const open = async (day, hoursLeft, flags={}) => {
+    const open = async (day, hoursLeft, flags={}, needsWood=false) => {
       const state=newCampaign(11);
+      if (needsWood) {
+        state.yard.houseHp-=10;
+        state.inventory={...state.inventory,wood:0};
+        state.locations.shed={...state.locations.shed,searched:[0,4]};
+        state.locations.grocery={...state.locations.grocery,searched:[1,4]};
+      }
       await page.evaluate(game=>localStorage.setItem('putrid-swarm.save.v1',JSON.stringify(game)),
         {...state,day,hoursLeft,flags:{...state.flags,...flags}});
       await page.reload();
@@ -88,8 +94,9 @@ try {
     assert.ok(await page.locator('.map-actions .btn-primary').isDisabled());
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.pin),'police');
-    await open(2,8,{'camera:failingSeen':2,'shells:bookRead':1});
+    await open(2,8,{'camera:failingSeen':2,'shells:bookRead':1},true);
     await tap('[data-pin=hardware]');
+    assert.match(await page.locator('.village-line').last().innerText(),/2 (planches|planks)/i);
     await checkLayouts(true);
     await page.setViewportSize({width:390,height:844});
     await open(4,1.5);

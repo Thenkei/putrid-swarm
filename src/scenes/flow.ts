@@ -6,13 +6,14 @@ import type { ChapterId } from '../core/chapters';
 import { LOCATIONS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
 import { affordableDevices } from '../core/yard';
+import { repairNeed } from '../core/repair-supplies';
 import { units } from '../core/encounters';
 import { arriveHome, clockLabel, daylightMinutes, type NeighborMeeting } from '../core/game';
 import type { GameState, LocationId } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import type { Replay } from '../engine/replays';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel, line as L } from '../engine/i18n';
+import { S, fmt, durationLabel, line as L, describeCost } from '../engine/i18n';
 import { tripLine } from './common';
 import { DemoEnd } from './demo-end';
 import { DayScene, type DayOptions } from './day';
@@ -74,14 +75,14 @@ export function replayChapter(app: App, id: Replay, state: GameState) {
 }
 
 /** Pulls into the yard: the load joins the refuge's stock, and the day goes on from there. */
-function unload(app: App): void {
+function unload(app: App, surveyOnArrival = false): void {
   const state = app.state;
   const arrival = state ? arriveHome(state) : null;
   if (arrival?.ok) {
     app.state = arrival.value.state;
     app.save();
   }
-  goDay(app, arrival?.ok && state ? { beforeUnload: state, deliveredMoped: !!epicFlag(state, 'loaded') } : {});
+  goDay(app, arrival?.ok && state ? { beforeUnload: state, surveyOnArrival, deliveredMoped: !!epicFlag(state, 'loaded') } : {});
   if (arrival?.ok && state) tripLine('home', state);
 }
 
@@ -102,6 +103,13 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
   const drive = sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : '');
   const late = outing.yardMinutes === undefined ? undefined : outing.yardMinutes - daylightMinutes(state.hoursLeft);
   const timing = late === undefined ? '' : late <= 0 ? L('À temps', 'On time') : L('Retard de ', 'Late by ') + durationLabel(late / 60);
+  const need = repairNeed(state);
+  const shortage = describeCost(need.missing);
+  const repairNote = [
+    shortage ? L('Il manque ', 'Still need ') + shortage : L('Matériaux réunis', 'All materials packed'),
+    L('Travaux ', 'Repairs ') + durationLabel(need.hours),
+    ...(need.home + 1e-9 < need.hours ? [L('Trop tard pour tout finir', 'Too late to finish everything')] : []),
+  ].join(' · ');
   const buildable = affordableDevices(state.inventory, cargo, state.hoursLeft).map((type) => s.device[type].name);
   goTravel(app, {
     plate: !moped && units(cargo) > 0 ? 'plate_trunk' : 'plate_return',
@@ -113,6 +121,7 @@ export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
     lost: outing.parted,
     ...(moped && { mopedDisplaced: moped.displaced }),
     note: buildable.length > 0 ? fmt(s.encounter.arrival.canBuild, { list: buildable.join(', ') }) : s.encounter.arrival.cannotBuild,
+    ...(need.hours && { repairs: { hint: repairNote, open: () => unload(app, true) } }),
     next: () => unload(app),
   });
 }
