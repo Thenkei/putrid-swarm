@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newGame, travelTo } from '../src/core/game';
 import { epicFlag, markEpic } from '../src/core/epics';
-import { canLoadMoped, forceGarageKey, garageModel, keyForGarageModel, loadMoped, tryGarageKey } from '../src/core/garage-ignition';
+import { canLoadMoped, forceGarageKey, garageModel, garageTracings, keyForGarageModel, loadMoped, takeGarageTracing, tryGarageKey } from '../src/core/garage-ignition';
 import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations';
 import { deserialize, serialize } from '../src/core/save';
 
@@ -11,6 +11,27 @@ if (!trip.ok) throw Error('Garage unreachable');
 const start = trip.value.state;
 const correct = keyForGarageModel(start.seed, garageModel(start.seed));
 const take = (offset: number) => (correct + offset) % 5 + 1;
+
+describe('Gérard’s tracings', () => {
+  it('keeps the single tracing from an old save when copying a second one', () => {
+    const old = markEpic(start, 'garageTracing', 3);
+    expect(garageTracings(old)).toBe(0b100);
+    const copied = deserialize(serialize(takeGarageTracing(old, 0)))!;
+    expect(garageTracings(copied)).toBe(0b101);
+    expect(epicFlag(copied, 'garageTracing')).toBe(1);
+    expect(garageTracings(takeGarageTracing(copied, 2))).toBe(0b101);
+  });
+
+  it('selects only existing models and leaves daylight and the held key alone', () => {
+    const held = markEpic(start, 'garageHeldKey', take(1));
+    expect(garageTracings(held)).toBe(0);
+    expect(takeGarageTracing(held, 3)).toBe(held);
+    const next = takeGarageTracing(held, 1);
+    expect(garageTracings(next)).toBe(0b010);
+    expect(epicFlag(next, 'garageHeldKey')).toBe(take(1));
+    expect(next.hoursLeft).toBe(held.hoursLeft);
+  });
+});
 
 describe('Gérard’s ignition', () => {
   it('unlocks the ignition on day two', () => {

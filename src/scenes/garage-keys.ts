@@ -3,7 +3,11 @@ import { audio } from '../engine/audio';
 import type { App } from '../engine/app';
 import { epicFlag, markEpic } from '../core/epics';
 import { garageDrawerOpen, openGarageDrawer } from '../core/garage-drawer';
-import { forceGarageKey, garageModel, garageModels, hasTimeForGarageKey, keyForGarageModel, tryGarageKey } from '../core/garage-ignition';
+import { forceGarageKey, GARAGE_KEY_HOURS, garageModel, garageModels, hasTimeForGarageKey, takeGarageTracing, keyForGarageModel, tryGarageKey } from '../core/garage-ignition';
+import { LOCATIONS } from '../core/data/locations';
+import { clockLabel } from '../core/game';
+import { garageRing, garageRingSlots, keyDrawing, keys, notebookPage } from './garage-key-art';
+import { compareKeys } from './garage-comparison';
 import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
@@ -14,16 +18,6 @@ import './garage-keys.css';
 // The plate is painted with the drawer open: its shut front is fetched with the scene, before the garage is ever shown.
 if (typeof Image !== 'undefined') new Image().src = closedDrawerArt;
 
-// Positions of the cuts along each blade. The rubbing and the corresponding key
-// share the same outline so the player can solve the puzzle by sight.
-const keys = [
-  { cuts: [80, 100, 141], fr: 'deux crans côté anneau, un côté pointe', en: 'two cuts near the bow, one near the tip' },
-  { cuts: [80, 124, 141], fr: 'un cran côté anneau, deux côté pointe', en: 'one cut near the bow, two near the tip' },
-  { cuts: [80, 110, 141], fr: 'trois crans régulièrement espacés', en: 'three evenly spaced cuts' },
-  { cuts: [91, 135], fr: 'deux crans très écartés', en: 'two widely spaced cuts' },
-  { cuts: [90, 108, 126, 144], fr: 'quatre petits crans', en: 'four close cuts' },
-] as const;
-type Key = (typeof keys)[number];
 export type GarageFind = 'notebook' | 'pocket' | 'cart' | 'model';
 
 function modelBadge(seed: number) {
@@ -123,83 +117,11 @@ export function garageView(plate: string | null | undefined, seed: number,
   return scene;
 }
 
-function keyDrawing(key: Key, rubbing = false) {
-  const canvas = el('canvas');
-  canvas.width = 360;
-  canvas.height = 130;
-  canvas.setAttribute('aria-hidden', 'true');
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
-  const shape = new Path2D('M 54 24 Q 52 9 38 8 L 24 8 Q 9 9 9 27 L 9 37 Q 9 54 24 55 L 38 55 Q 51 54 54 40 L 61 40 L 62 44 L 69 44 L 69 38');
-  for (const cut of key.cuts) {
-    shape.lineTo(cut - 7, 38);
-    shape.lineTo(cut, 29);
-    shape.lineTo(cut + 6, 38);
-  }
-  shape.lineTo(153, 38);
-  shape.lineTo(164, 28);
-  shape.lineTo(155, 23);
-  shape.lineTo(61, 23);
-  shape.closePath();
-  shape.moveTo(23, 18);
-  shape.arc(18, 18, 5, 0, Math.PI * 2);
-  const brass = ctx.createLinearGradient(0, 8, 0, 53);
-  brass.addColorStop(0, '#ffdfa0');
-  brass.addColorStop(.42, '#d3a153');
-  brass.addColorStop(.65, '#f1c77b');
-  brass.addColorStop(1, '#946534');
-  ctx.fillStyle = rubbing ? '#675849' : brass;
-  ctx.strokeStyle = rubbing ? '#473b33' : '#4b321b';
-  ctx.lineWidth = 1.5;
-  ctx.fill(shape, 'evenodd');
-  ctx.stroke(shape);
-  if (rubbing) {
-    ctx.save();
-    ctx.clip(shape, 'evenodd');
-    ctx.strokeStyle = '#d5c2a18a';
-    ctx.lineWidth = .75;
-    ctx.beginPath();
-    for (let x = -40; x < 168; x += 2.4) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x + 35, 56);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.strokeStyle = rubbing ? '#b8a68b' : '#936431';
-  ctx.beginPath();
-  ctx.moveTo(60, 26); ctx.lineTo(154, 26);
-  ctx.stroke();
-  return canvas;
-}
-
-// The close-ups and the developed print share the notebook's key silhouettes.
-export function garageRing(seed: number, place: 'pocket' | 'cart', held = 0, choose?: (index: number) => void) {
-  const ring = el('span', { class: 'garage-door-ring' });
-  const slots = place === 'pocket' ? [0, 1, 2] : [3, 4];
-  for (const slot of slots) {
-    const index = (slot + (seed >>> 0)) % keys.length;
-    if (held === index + 1) continue;
-    const key = keys[index]!;
-    const props = { class: 'garage-ring-key', data: { slot: String(slot) } };
-    const drawing = keyDrawing(key);
-    if (choose) {
-      const pick = el('button', { ...props, onClick: () => choose(index) }, [drawing]);
-      pick.setAttribute('aria-label', L('Examiner la clé : ', 'Inspect key: ') + L(key.fr, key.en));
-      ring.append(pick);
-    } else {
-      ring.append(el('span', props, [drawing]));
-    }
-  }
-  return ring;
-}
-
 export function searchGarageKeys(app: App, place: GarageFind, plate: string | undefined, canUnlock: boolean, refresh: () => void) {
   const state = app.state!;
   const seed = state.seed;
   const model = garageModel(seed);
   const held = epicFlag(state, 'garageHeldKey');
-  const tracing = epicFlag(state, 'garageTracing') - 1;
   const heading = place === 'model' ? L('La mob de Gérard', 'Gérard’s moped')
     : place === 'notebook' ? L('Le carnet de Gérard', 'Gérard’s notebook')
     : place === 'pocket' ? L('La poche du bleu de travail', 'The coverall pocket') : L('Le flanc de la servante', 'The side of the tool chest');
@@ -211,7 +133,14 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
   approach.setAttribute('aria-hidden', 'true');
   const frame = el('div', { class: 'garage-key-frame' }, [approach, detail]);
   const back = el('button', { class: 'btn', text: L('Reprendre la fouille', 'Keep searching'), onClick: () => dialog.close() });
-  const dialog = el('dialog', { class: 'garage-key-dialog' }, [el('h2', { text: heading }), frame, status, back]);
+  const gallery = el('div', { class: 'garage-gallery' }, [el('div', { class: 'garage-photo' }, [frame])]);
+  const inspection = el('div', { class: 'garage-inspection' }, [gallery]);
+  const actions = el('div', { class: 'garage-key-actions' }, [back]);
+  const title = el('h2', { text: heading });
+  const dialog = el('dialog', { class: 'garage-key-dialog garage-workshop' }, [title, inspection, status, actions]);
+  if (place === 'model' || epicFlag(state, 'garageModelRead')) {
+    title.append(el('small', { text: L('Réservoir · ', 'Tank · ') + garageModels[model] }));
+  }
   dialog.setAttribute('aria-label', heading);
 
   function remember(flag: string, value: number) {
@@ -219,54 +148,63 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
     app.save();
   }
 
-  function notebookPage(index: number) {
-    const key = keys[keyForGarageModel(seed, index)]!;
-    const page = el('figure', { class: 'garage-key-rubbing' }, [
-      el('figcaption', { text: garageModels[index]! }), keyDrawing(key, true),
-    ]);
-    page.setAttribute('role', 'img');
-    page.setAttribute('aria-label', garageModels[index] + ' · ' + L(key.fr, key.en));
-    return page;
-  }
-
   if (place === 'notebook') {
     const pages = el('div', { class: 'garage-key-pages' });
     garageModels.forEach((number, index) => {
       const key = keys[keyForGarageModel(seed, index)]!;
       const copy = el('button', { class: 'garage-key-sheet', onClick: () => {
-        const previous = epicFlag(app.state!, 'garageTracing');
-        const carried = previous > 0 ? 1 << (previous - 1) : 0;
-        const copies = epicFlag(app.state!, 'garageTracings') | carried | (1 << index);
-        app.state = markEpic(app.state!, 'garageTracings', copies);
-        remember('garageTracing', index + 1);
+        app.state = takeGarageTracing(app.state!, index);
+        app.save();
         dialog.close();
         app.toast(L('Calque emporté · ', 'Tracing taken · ') + number);
-      } }, [notebookPage(index)]);
+      } }, [notebookPage(seed, index)]);
       copy.setAttribute('aria-label', L('Prendre le calque du modèle ', 'Take the tracing for model ') + number + ' · ' + L(key.fr, key.en));
       pages.append(copy);
     });
-    status.textContent = epicFlag(state, 'garageModelRead')
-      ? L('Sur le réservoir de la mob : ', 'On the moped’s tank: ') + garageModels[model] + '.'
-      : L('Trois modèles, trois empreintes au crayon.', 'Three models, three pencil rubbings.');
+    status.textContent = L('Choisis une empreinte à décalquer dans ton carnet.', 'Choose a rubbing to trace into your notebook.');
     detail.append(el('div', { class: 'garage-notebook-spread' }, [
       el('h3', { text: L('Doubles d’antivol', 'Spare steering keys') }), pages,
     ]));
   } else if (place === 'pocket' || place === 'cart') {
     discover(app, place === 'pocket' ? 'pocket' : 'hook');
-    const ink = tracing >= 0 && tracing < garageModels.length ? notebookPage(tracing) : null;
-    if (ink) detail.append(ink);
-    detail.append(garageRing(seed, place, held, index => {
-      remember('garageHeldKey', index + 1);
+    const comparison = compareKeys(app);
+    inspection.append(comparison.paper);
+    const tray = el('div', { class: 'garage-key-tray' });
+    const ring = garageRing(seed, place, held, select);
+    const slots = garageRingSlots(seed, place, held);
+    let selected = slots[0]!.index;
+    function select(index: number) {
+      selected = index;
+      comparison.show(index);
+      for (const { slot, index: blade } of slots) {
+        for (const button of gallery.querySelectorAll(`[data-slot="${slot}"]`)) {
+          button.setAttribute('aria-pressed', String(blade === index));
+        }
+      }
+    }
+    for (const { slot, index } of slots) {
+      const key = keys[index]!;
+      const enlarged = el('button', { data: { slot: String(slot) }, onClick: () => select(index) }, [keyDrawing(key)]);
+      const rejected = !!(epicFlag(state, 'garageRejectedKeys') & (1 << index));
+      if (rejected) enlarged.classList.add('rejected');
+      enlarged.setAttribute('aria-label', L(key.fr, key.en) + (rejected ? L(' · déjà essayée', ' · tried before') : ''));
+      tray.append(enlarged);
+    }
+    detail.append(ring);
+    gallery.append(tray);
+    select(selected);
+    const takeLabel = held ? L('Échanger les clés', 'Swap keys') : L('Prendre cette clé', 'Take this key');
+    actions.append(el('button', { class: 'btn btn-primary garage-take-key', text: takeLabel, onClick: () => {
+      remember('garageHeldKey', selected + 1);
       audio.play('chain', .28);
       dialog.close();
       refresh();
       app.ui.querySelector<HTMLButtonElement>(`[data-place="${place}"]`)?.focus();
       app.toast(L('Tu décroches la clé.', 'You slip the key off the ring.'));
-    }));
-    status.textContent = ink ? L('Tu déplies le calque à côté des clés.', 'You unfold the tracing beside the keys.')
-      : place === 'pocket' ? L('Tu sors le trousseau de la poche. L’anneau tient au bleu par un passant.', 'You lift the keys out of the pocket. A cloth loop holds the ring to the coveralls.')
-      : L('Un petit crochet sous le rebord. Les clés ont rayé la peinture rouge.', 'A little hook under the lip. The keys have scratched the red paint.');
-    if (held) status.append(' ' + L('Prendre une autre clé remet celle en main à sa place.', 'Taking another key returns the one in hand to its ring.'));
+    } }));
+    status.textContent = held
+      ? L('L’ancienne clé reprendra sa place sur son anneau.', 'Your previous key will go back on its ring.')
+      : L('Choisis une clé pour examiner ses crans.', 'Select a key to inspect its cuts.');
   } else {
     if (!epicFlag(state, 'garageModelRead')) remember('garageModelRead', 1);
     const portrait = el('div', { class: 'garage-model-portrait' }, [modelBadge(seed)]);
@@ -277,6 +215,9 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
     if (epicFlag(state, 'garageStarterBroken')) {
       status.textContent = L('Le démarreur est cassé. La mob restera au garage.', 'The starter is broken. The moped is staying here.');
     } else if (keys[held - 1] && canUnlock) {
+      const comparison = compareKeys(app);
+      inspection.append(comparison.paper);
+      comparison.show(held - 1);
       const ignition = el('div', { class: 'garage-ignition' }, [
         el('span', { class: 'garage-ignition-key' }, [keyDrawing(keys[held - 1]!)]),
       ]);
@@ -299,8 +240,10 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
         });
       }
 
-      const attempt = el('button', { class: 'btn garage-try-key', disabled: !hasTimeForGarageKey(state),
-        text: L('Essayer la clé · 30 min', 'Try the key · 30 min'), onClick: () => {
+      const retry = epicFlag(state, 'garageRejectedKeys') & (1 << (held - 1));
+      const verb = retry ? L('Réessayer', 'Retry') : L('Essayer', 'Try');
+      const attempt = el('button', { class: 'btn btn-primary garage-try-key', disabled: !hasTimeForGarageKey(state),
+        text: verb + ' · ' + GARAGE_KEY_HOURS * 60 + ' min', onClick: () => {
         const trial = tryGarageKey(app.state!);
         if (trial.result === 'unavailable') return;
         app.state = trial.state;
@@ -308,11 +251,13 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
         refresh();
         attempt.remove();
         if (trial.result !== 'started') {
+          comparison.show(held - 1);
           audio.play('radio_knob', .4);
           showIgnition(trial.result);
           if (trial.result === 'resists') {
-            status.textContent = L('Une deuxième clé résiste. Si tu forces, tu casseras le démarreur et tu devras abandonner la mob.', 'Another key sticks. Forcing it will break the starter and cost you the moped.');
-            const force = el('button', { class: 'btn garage-try-key', text: L('Forcer et casser le démarreur', 'Force it and break the starter'), onClick: () => {
+            status.textContent = L('La clé coince. Si tu forces, tu perds la mob.', 'The key sticks. Force it and you lose the moped.');
+            const force = el('button', { class: 'btn btn-danger garage-force-key', disabled: true,
+              text: L('Forcer et casser le démarreur', 'Force and break starter'), onClick: () => {
               app.state = forceGarageKey(app.state!);
               app.save();
               refresh();
@@ -322,10 +267,14 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
               back.focus();
               showIgnition('broken', () => app.toast(L('Démarreur cassé. La mob restera ici.', 'Starter broken. The moped stays here.'), 'error'));
             } });
-            detail.append(force);
-            back.textContent = L('Retirer la clé et reprendre la fouille', 'Withdraw key and keep searching');
+            // The same spot just held Try. Don't turn a double tap into a broken starter,
+            // even with the ignition animation disabled by reduced motion.
+            actions.append(force);
+            const unlock = window.setTimeout(() => { force.disabled = false; }, 600);
+            dialog.addEventListener('close', () => clearTimeout(unlock), { once: true });
+            back.textContent = L('Retirer la clé', 'Withdraw key');
           } else {
-            status.textContent = L('La clé bute. Tu la retires avant de tordre le contact. Une demi-heure de perdue.', 'The key catches. You pull it out before it bends the ignition. Half an hour gone.');
+            status.textContent = L('La clé bute. Tu la retires. Une demi-heure de perdue.', 'It catches. You pull it out. Half an hour gone.');
           }
           back.focus();
           return;
@@ -337,8 +286,18 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
           app.ui.querySelector<HTMLButtonElement>('.garage-load-button')?.focus({ preventScroll: true });
         });
       } });
-      detail.append(attempt);
-      if (attempt.disabled) status.textContent = L('Il faut garder assez de jour pour rentrer. L’essai demande 30 minutes.', 'Save enough daylight for the drive home. A test takes 30 minutes.');
+      actions.append(attempt);
+      if (attempt.disabled) {
+        status.textContent = L('Trop tard pour essayer la clé et rentrer avant la nuit.', 'Too late to try the key and get home before dark.');
+      } else {
+        const arrival = state.hoursLeft - GARAGE_KEY_HOURS - LOCATIONS.garage.travelHours;
+        const goal = state.outing?.yardMinutes;
+        status.textContent = L('Retour après l’essai à ', 'Home after test at ') + clockLabel(arrival);
+        if (goal !== undefined) {
+          status.append(L(' · objectif ', ' · target ') + clockLabel(goal / 60));
+          if (arrival * 60 < goal) status.append(L(' (retard)', ' (late)'));
+        }
+      }
     }
   }
   dialog.addEventListener('keydown', event => event.stopPropagation());

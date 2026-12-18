@@ -8,7 +8,7 @@ import { detectorEcho, detectorKeptFromChief, detectorLate, detectorNight, hasDe
 import { rangForNobody } from '../core/rattle';
 import { epicFlag } from '../core/epics';
 import { BOSS_NIGHT } from '../core/data/locations';
-import { garageModel, garageModels } from '../core/garage-ignition';
+import { garageModel, garageModels, garageTracings } from '../core/garage-ignition';
 import { recordJournal } from '../core/journal';
 import { errandOf } from '../core/shed';
 import { stoveEcho } from '../core/stove';
@@ -22,7 +22,7 @@ import { needsBothPapers, papers, seenFind, story, type Find } from './find-note
 import { discoveredEvidence, type EvidencePicture } from './scene-evidence';
 import { parcelContent } from './seal-rack';
 
-export interface NotebookEntry { id: string; topic: string; text: string; picture?: EvidencePicture }
+export interface NotebookEntry { id: string; topic: string; text: string; picture?: EvidencePicture; tracing?: number }
 
 export function notebookEntries(state: GameState): NotebookEntry[] {
   const entries: NotebookEntry[] = [];
@@ -100,8 +100,9 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   }
   if (epicFlag(state, 'garageModelRead')) add('garage.model', 'garage', L('Sur le réservoir de Gérard, j’ai lu ', 'On Gérard’s tank I read ') + garageModels[garageModel(state.seed)] + '.');
   garageModels.forEach((model, i) => {
-    if ((epicFlag(state, 'garageTracings') & (1 << i)) || epicFlag(state, 'garageTracing') === i + 1)
-      add('garage.tracing.' + i, 'garage', L('J’ai décalqué ', 'I traced ') + model + '.');
+    if (garageTracings(state) & (1 << i)) entries.push({
+      id: 'garage.tracing.' + i, topic: 'garage', tracing: i, text: L('J’ai décalqué ', 'I traced ') + model + '.',
+    });
   });
   if (caseOpened(state)) add('seal.receipt', 'seals', L('Sur le reçu rose au fond de la housse, je distingue « scellé n° ▒', 'On the pink receipt in the case I can make out “seal no. ▒') + receiptDigit(state.seed) + L(' ». Le premier chiffre est gras.', '”. Grease over the first digit.'));
   if (registerRead(state)) add('seal.register', 'seals', L('Cette fois, dans la main courante, je lis « ', 'This time, in the day register, I can read “') + registerDigit(state.seed) + L('▒ ». L’encre a bavé sur le dernier chiffre.', '▒”. Ink has run over the last digit.'));

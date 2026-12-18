@@ -1,6 +1,6 @@
 import pocketPlate from '../assets/garage-key-pocket.webp';
 import { smoothstep } from '../core/math';
-import { garageRing } from './garage-keys';
+import { garageRing } from './garage-key-art';
 import { calmMotion } from '../render/lighting';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';

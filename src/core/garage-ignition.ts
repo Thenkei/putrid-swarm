@@ -11,6 +11,18 @@ export const keyForGarageModel = (seed: number, model: number) => (model + (seed
 export const GARAGE_KEY_HOURS = .5;
 export const hasTimeForGarageKey = (state: GameState) => state.hoursLeft >= LOCATIONS.garage.travelHours + GARAGE_KEY_HOURS;
 
+/** Older saves only remember the last sheet Hugo copied. */
+export function garageTracings(state: GameState) {
+  const last = epicFlag(state, 'garageTracing');
+  return epicFlag(state, 'garageTracings') | (last > 0 && last <= garageModels.length ? 1 << (last - 1) : 0);
+}
+
+export function takeGarageTracing(state: GameState, model: number) {
+  if (!garageModels[model]) return state;
+  const copies = garageTracings(state) | (1 << model);
+  return markEpic(markEpic(state, 'garageTracings', copies), 'garageTracing', model + 1);
+}
+
 /** Nothing about the moped is tried under Gérard's nose: it waits until he is out with the tow truck, or gone. */
 function canStart(state: GameState) {
   return state.where === 'garage' && state.phase === 'day' && state.day >= MOPED_UNLOCK_DAY && !mechanicAtBench(state) &&

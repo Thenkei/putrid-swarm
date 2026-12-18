@@ -6,6 +6,7 @@ import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { reachableNotes } from './outing-notes';
+import { notebookPage } from './garage-key-art';
 import { notebookEntries } from './notebook-entries';
 import type { EvidencePicture } from './scene-evidence';
 import './field-notebook.css';
@@ -178,6 +179,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
           block.append(words);
           if (line === fresh) freshWords = words;
         }
+        if (entry?.tracing !== undefined) block.append(notebookPage(state.seed, entry.tracing));
         if (entry?.picture) {
           const figure = print(entry.picture, entry.text || topics[topic] || title);
           block.append(figure);

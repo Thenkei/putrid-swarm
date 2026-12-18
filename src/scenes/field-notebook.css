@@ -81,7 +81,7 @@
 .notebook-entry:nth-of-type(3n) p { text-indent:.32em; }
 .notebook-leaf figure { box-sizing:border-box; width:min(82%,330px); margin:16px 5px 20px; background:#f6f0dc; padding:6px; box-shadow:1px 3px 5px #34281955; transform:rotate(-1.2deg); }
 .notebook-leaf figure::before { content:''; display:block; position:absolute; width:24%; height:12px; top:-5px; left:37%; transform:rotate(3deg); background:#d6bd82b8; }
-.notebook-leaf img { display:block; width:100%; }
+.notebook-leaf img, .notebook-leaf canvas { display:block; width:100%; }
 .notebook-leaf figcaption { font:400 21px/1.25 var(--hand); color:var(--pencil); padding:3px 5px; }
 .field-notebook .notebook-ink { box-sizing:border-box; display:block; width:100%; margin:8px 0; border:0; background:transparent; padding:3px; resize:none; overflow:hidden; caret-color:var(--ink); }
 .field-notebook .notebook-ink:focus { box-shadow:inset 0 -1px #8f806b; }
