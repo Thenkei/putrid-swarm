@@ -1,3 +1,5 @@
+import { drawFootsteps } from './footsteps';
+import type { TraceMark } from '../core/night-tracks';
 import { porchStoveDrawable } from './porch-stove';
 import { wolf, wolfStride } from './moon-pack';
 import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-yard';
@@ -213,6 +215,7 @@ export interface WorldFrame {
   readonly ghost?: Ghost | null;
   readonly routes?: readonly (readonly Cell[])[];
   readonly markedTrail?: boolean;
+  readonly footprints?: TraceMark;
   readonly routeChange?: YardRouteChange;
   /** Predicted footfall per cell (grid index → number of routes), painted as worn ground under the routes. */
   readonly traffic?: ReadonlyMap<number, number>;
@@ -1305,6 +1308,7 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     }
     ctx.setLineDash([]);
   }
+  if (frame.footprints) drawFootsteps(ctx, view, frame.footprints);
   if (frame.routeChange) drawYardRouteChange(ctx, view, frame.routeChange);
 
   for (const lane of frame.lanes ?? []) {

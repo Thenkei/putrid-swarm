@@ -3,6 +3,7 @@
 // of that scene held still, with what the song was worth written over it. A fallen house is told in
 // one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
+import { nightTraces } from './night-traces';
 import { drawLastMenu } from '../render/last-menu';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { hush, say } from '../engine/voice';
@@ -190,6 +191,7 @@ export class EndScene implements Scene {
         el('p', { class: 'end-story', text }),
         this.songCard(),
         this.radioLine(state),
+        state && nightTraces(this.app.ui, state),
         el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
       ]),
       el('div', { class: 'row end-actions' }, buttons),

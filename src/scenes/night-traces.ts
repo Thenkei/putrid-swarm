@@ -1,0 +1,214 @@
+import { sectorOf } from '../core/map';
+import { trackCell, type NightTrack, type TraceMark } from '../core/night-tracks';
+import { SECTOR_IDS, type Cell, type GameState, type SectorId } from '../core/types';
+import { el } from '../engine/dom';
+import { fmt, line as L, S } from '../engine/i18n';
+import { drawMobStride } from '../render/infected';
+import { printTrack, printView, printYard } from '../render/night-tracks';
+import './night-traces.css';
+
+type Visit = (button: HTMLButtonElement, spot: Cell, sector: SectorId, label: string, detail: string, mark: TraceMark) => void;
+
+function resultOf(track: NightTrack) {
+  switch (track.finish) {
+    case 'inside': return L('Dans la maison', 'Entered the house');
+    case 'left': return L('Retour au bois', 'Returned to the woods');
+    case 'yard': return L('Encore dans la cour', 'Still in the yard');
+    case 'pack': return L('À terre · Meute', 'Down · Pack');
+    case 'moped': return L('À terre · Mobylette', 'Down · Moped');
+    case 'flame': return L('À terre · Flammes', 'Down · Fire');
+    case 'bolt': return L('À terre · Arbalète', 'Down · Crossbow');
+    default: return L('À terre · ', 'Down · ') + S().device[track.finish].name;
+  }
+}
+
+/** No substitute for an unrecorded night, including a chapter ending with an older report. */
+export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) {
+  const report = state.lastNight;
+  if (!report?.tracks?.length || report.night !== state.day || state.fate) return null;
+  const tracks = report.tracks;
+  const first = tracks.find(t => t.finish === 'inside') ?? tracks.find(t => t.doors.length) ?? tracks[0]!;
+  let sector = first.sector;
+  let filter = '';
+  let selected = first;
+  let step = first.cells.length - 1;
+  let view = printView(0);
+  const title = L('Traces de la nuit', 'Tracks in the yard');
+  const launch = el('button', { class: 'traces-open', text: title + ' →', onClick: open });
+  launch.setAttribute('aria-haspopup', 'dialog');
+  return launch;
+
+  function open() {
+    const s = S();
+    const close = el('button', { class: 'traces-close', text: L('Reposer', 'Put back'), onClick: () => dialog.close() });
+    const turn = el('button', { class: 'traces-turn', text: s.day.flip, onClick: flip });
+    const canvas = el('canvas');
+    const ink = el('canvas');
+    for (const layer of [canvas, ink]) {
+      layer.width = view.w;
+      layer.height = view.h;
+    }
+    const image = el('div', { class: 'traces-yard' }, [canvas, ink]);
+    const arrival = L('Haie de départ', 'Starting hedge');
+    const tabs = SECTOR_IDS.map(id => {
+      const n = tracks.filter(t => t.sector === id).length;
+      const button = el('button', { data: { sector: id }, disabled: n === 0, onClick: () => {
+        if (id === sector) return;
+        sector = id;
+        filter = '';
+        showSector();
+      } }, [s.sector[id], el('b', { text: String(n) })]);
+      button.setAttribute('aria-label', [arrival, s.sector[id], n].join(' · '));
+      return button;
+    });
+    const kind = el('select', { class: 'traces-kind' });
+    kind.setAttribute('aria-label', L('Filtrer par silhouette', 'Filter by figure'));
+    kind.addEventListener('change', () => { filter = kind.value; showGroup(); });
+    const totals = el('div', { class: 'traces-totals' });
+    const figure = el('canvas');
+    figure.width = 336;
+    figure.height = 224;
+    const name = el('strong');
+    const door = el('div', { class: 'traces-doors' });
+    const finish = el('div', { class: 'traces-result' });
+    const label = el('div', { class: 'traces-caption' }, [figure, name, door, finish]);
+    label.setAttribute('role', 'status');
+    const previous = el('button', { class: 'traces-prev', text: '‹', onClick: () => move(-1) });
+    const next = el('button', { class: 'traces-next', text: '›', onClick: () => move(1) });
+    previous.setAttribute('aria-label', L('Trace précédente', 'Previous trail'));
+    next.setAttribute('aria-label', L('Trace suivante', 'Next trail'));
+    const number = el('b');
+    const seek = el('input', { class: 'traces-seek' });
+    seek.type = 'range';
+    seek.min = '0';
+    seek.setAttribute('aria-label', L('Position sur la trace', 'Position on the trail'));
+    seek.addEventListener('input', () => { stop(); draw(seek.valueAsNumber); });
+    const play = el('button', { class: 'traces-play', onClick: replay });
+    const inspect = visit && el('button', { class: 'traces-visit', text: L('Voir sur place', 'Inspect spot') + ' →', onClick: () => {
+      const i = Math.round(step);
+      const { x, y } = trackCell(selected.cells[i]!);
+      const atEnd = i === selected.cells.length - 1;
+      const side = atEnd && selected.finish === 'inside' ? selected.doors.at(-1)! : sectorOf(x, y);
+      const detail = atEnd ? resultOf(selected) : L('Sur la trace', 'Along the trail');
+      dialog.close();
+      visit(launch, { x: x + .5, y: y + .5 }, side, s.enemy[selected.type] + ' · ' + s.sector[side], detail, { track: selected, step: i });
+    } });
+    const dialog = el('dialog', { class: 'night-traces' }, [
+      el('header', {}, [el('h3', { text: title }), turn, close]),
+      el('div', { class: 'traces-hedges' }, [el('span', { text: arrival }), ...tabs]),
+      image,
+      el('div', { class: 'traces-list' }, [kind, totals, label,
+        el('div', { class: 'traces-nav' }, [previous, number, next]),
+      ]),
+      el('div', { class: 'traces-player' }, [play, seek]),
+      inspect,
+    ]);
+    dialog.setAttribute('aria-label', title);
+    let frame = 0;
+    let group: readonly NightTrack[] = [];
+    dialog.addEventListener('close', () => { stop(); dialog.remove(); });
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (event.target === kind || event.target === seek) return;
+      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        event.preventDefault();
+        move(event.code === 'ArrowLeft' ? -1 : 1);
+      } else if (event.code === 'KeyR' && !event.ctrlKey && !event.metaKey) flip();
+    });
+    root.append(dialog);
+    dialog.showModal();
+    printYard(canvas.getContext('2d')!, view, state);
+    showSector();
+    tabs[SECTOR_IDS.indexOf(sector)]!.focus({ preventScroll: true });
+
+    function flip() {
+      view = printView(view.rot === 1 ? 0 : 1);
+      printYard(canvas.getContext('2d')!, view, state);
+      draw(step);
+    }
+
+    function showSector() {
+      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.sector === sector));
+      const rows = tracks.filter(t => t.sector === sector);
+      const option = (id: string, text: string) => {
+        const node = el('option', { text });
+        node.value = id;
+        return node;
+      };
+      kind.replaceChildren(option('', L('Toutes les silhouettes', 'All figures') + ' · ' + rows.length),
+        ...Array.from(new Set(rows.map(t => t.type)), type =>
+          option(type, s.enemy[type] + ' × ' + rows.filter(t => t.type === type).length)));
+      kind.value = filter;
+      showGroup();
+    }
+
+    function showGroup() {
+      group = tracks.filter(t => t.sector === sector && (!filter || t.type === filter));
+      totals.textContent = fmt(L('{n} au seuil, dont {i} {i:entré|entrés}', '{n} at the door, {i} got in'), {
+        n: group.filter(t => t.doors.length > 0).length,
+        i: group.filter(t => t.finish === 'inside').length,
+      });
+      if (!group.includes(selected)) {
+        selected = group.find(t => t.finish === 'inside') ?? group[0]!;
+        step = selected.cells.length - 1;
+      }
+      showTrack();
+    }
+
+    function move(delta: number) {
+      selected = group[(group.indexOf(selected) + delta + group.length) % group.length]!;
+      step = selected.cells.length - 1;
+      showTrack();
+    }
+
+    function showTrack() {
+      stop();
+      number.textContent = (group.indexOf(selected) + 1) + ' / ' + group.length;
+      previous.disabled = next.disabled = group.length < 2;
+      const ctx = figure.getContext('2d')!;
+      ctx.clearRect(0, 0, figure.width, figure.height);
+      ctx.save();
+      ctx.translate(168, 210);
+      figure.hidden = !drawMobStride(ctx, selected.type, .22, selected.type === 'dog' ? 138 : 192);
+      ctx.restore();
+      name.textContent = s.enemy[selected.type] + ' · ' + L('Vague ', 'Wave ') + selected.wave;
+      const visited = selected.doors.map(id => s.sector[id]);
+      door.textContent = visited.length ? L('Au seuil · ', 'Reached · ') + visited.join(' → ') : L('Aucune porte atteinte', 'No door reached');
+      finish.textContent = resultOf(selected);
+      finish.dataset.finish = selected.finish;
+      seek.max = String(Math.max(1, selected.cells.length - 1));
+      seek.disabled = play.disabled = selected.cells.length < 2;
+      draw(step);
+    }
+
+    function draw(position: number) {
+      step = position;
+      seek.valueAsNumber = Math.round(step);
+      printTrack(ink.getContext('2d')!, view, selected, step);
+    }
+
+    function stop() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      play.textContent = '▶';
+      play.setAttribute('aria-label', L('Suivre les pas', 'Follow the steps'));
+    }
+
+    function replay() {
+      if (frame) { stop(); return; }
+      const last = selected.cells.length - 1;
+      const start = step >= last ? 0 : step;
+      const began = performance.now();
+      play.textContent = 'Ⅱ';
+      play.setAttribute('aria-label', L('Pause', 'Pause'));
+      function tick(now: number) {
+        if (!dialog.open || !dialog.isConnected) { stop(); return; }
+        draw(Math.min(last, start + Math.max(0, now - began) / 210));
+        if (step === last) stop();
+        else frame = requestAnimationFrame(tick);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+  }
+}

@@ -63,8 +63,8 @@
 .approach-report button:is(:hover,:focus-visible) { outline:2px solid #843715; outline-offset:1px; }
 .approach-map .brief-row:is(:hover,:focus-visible) { outline-color:#ffeeaf; }
 .approach-go:hover { background:#ffd280; }
-.view-tools button[data-trail] { background:#633617; color:#ffdf93; }
-.view-tools button[data-trail]::before { display:none; }
+.view-tools button:is([data-trail],[data-footprints]) { background:#633617; color:#ffdf93; }
+.view-tools button:is([data-trail],[data-footprints])::before { display:none; }
 
 @media (max-width:740px), (max-height:540px) {
   .approach-report .held-sheet { padding:5px 10px 9px; max-height:98dvh; width:min(98vw,780px); }

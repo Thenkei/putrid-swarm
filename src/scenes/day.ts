@@ -4,6 +4,7 @@ import { deskButton } from './band-memories';
 import { tonightPlan } from '../core/week';
 import { charges, watchFor } from '../core/watch';
 import { watchPoint } from '../render/watch';
+import type { TraceMark } from '../core/night-tracks';
 import { approachReport, trailCaption, trailTarget } from './approach-report';
 import { watchButton } from './watch';
 import { yardCamera } from './yard-camera';
@@ -216,6 +217,7 @@ export function yardErrorText(error: YardError): string {
 
 export interface DayOptions {
   /** An inspection still open when the player starts the day. Not part of the save. */
+  readonly footprints?: TraceMark;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: boolean;
   readonly reveal?: boolean;
@@ -250,6 +252,7 @@ export class DayScene implements Scene {
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
   private carHover = false;
+  private footprints: TraceMark | null = null;
   private trail: Trail | null = null;
   private trailAt = -Infinity;
   private trailPath: ReturnType<typeof approachFrom> | null = null;
@@ -377,6 +380,7 @@ export class DayScene implements Scene {
     } else if (this.options.morningView) {
       // Keep the inspected spot between the build menu and the doors, on the same side of the house.
       const { rot, zoom, cx, cy } = this.options.morningView;
+      this.footprints = this.options.footprints ?? null;
       this.rot = rot;
       this.zoom = zoom;
       this.moveView(project(this.view, cx, cy), { x: (RECT.x + SIDEBAR_X) / 2, y: RECT.y + RECT.h / 2 }, 1);
@@ -723,10 +727,16 @@ export class DayScene implements Scene {
       badge.setAttribute('aria-hidden', 'true');
       takeCar.append(badge);
     }
-    const reviewing = () => !outOfTime && takeCar.matches(':hover, :focus-visible');
-    for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) {
+    // The morning's Next button can leave a stationary pointer over the car.
+    // Keep the inspected spot until the player actually moves or focuses here.
+    let moved = !this.options.morningView;
+    const reviewing = () => !outOfTime && (takeCar.matches(':focus-visible') || (moved && takeCar.matches(':hover')));
+    for (const event of ['mouseenter', 'pointermove', 'mouseleave', 'focus', 'blur']) {
       takeCar.addEventListener(event, () => {
-        this.carHover = reviewing();
+        if (event === 'pointermove') moved = true;
+        const active = reviewing();
+        if (active === this.carHover) return;
+        this.carHover = active;
         this.updateInfo();
       });
     }
@@ -1155,6 +1165,7 @@ export class DayScene implements Scene {
   }
 
   private followTrail(trail: Trail): void {
+    this.footprints = null;
     this.trail = trail;
     this.trailAt = this.time;
     this.inspectDriveway = false;
@@ -1725,6 +1736,12 @@ export class DayScene implements Scene {
       this.appendDrivewayNote();
       return;
     }
+    if (this.footprints && this.mode.kind === 'idle') {
+      const { type, sector } = this.footprints.track;
+      this.info.replaceChildren(el('b', { text: s.enemy[type] + ' · ' + s.sector[sector] }),
+        el('div', { text: line('En blanc, les pas de la nuit passée.', 'White tracks show last night’s steps.') }));
+      return;
+    }
     if (this.trail && this.trailPreview && this.mode.kind === 'idle') {
       this.info.replaceChildren(el('b', { text: line('Depuis la haie', 'From the hedge') + ' · ' + s.sector[this.trail.sector] }),
         el('div', { text: trailCaption(this.trail, this.trailPreview) }));
@@ -1864,13 +1881,19 @@ export class DayScene implements Scene {
     if (!button) return;
     const s = S();
     button.setAttribute('aria-pressed', String(this.showRoutes));
-    if (this.trail) {
+    if (this.footprints) {
+      button.dataset.footprints = this.footprints.track.type;
+      button.textContent = line('Hier ×', 'Tracks ×');
+      button.title = line('Effacer les empreintes', 'Hide last night’s tracks') + ' (T)';
+      button.setAttribute('aria-label', button.title);
+    } else if (this.trail) {
       button.dataset.trail = this.trail.sector;
       button.dataset.kind = this.trail.type;
       button.textContent = s.sector[this.trail.sector] + ' ×';
       button.title = s.enemy[this.trail.type] + ' · ' + line('Voir tous les trajets', 'Show all routes') + ' (T)';
       button.setAttribute('aria-label', button.title);
     } else {
+      delete button.dataset.footprints;
       delete button.dataset.trail;
       delete button.dataset.kind;
       button.removeAttribute('title');
@@ -1880,14 +1903,15 @@ export class DayScene implements Scene {
   }
 
   private clearTrail(): void {
-    if (!this.trail) return;
+    if (!this.trail && !this.footprints) return;
+    this.footprints = null;
     this.trail = this.trailPath = this.trailPreview = null;
     this.routeLabel();
   }
 
   private toggleRoutes(): void {
     this.inspectDriveway = false;
-    if (this.trail) this.clearTrail();
+    if (this.trail || this.footprints) this.clearTrail();
     else {
       this.showRoutes = !this.showRoutes;
       this.routeLabel();
@@ -2292,6 +2316,7 @@ export class DayScene implements Scene {
       ghost,
       ...(driveway && { drivewayPreview: this.departure.route }),
       ...(overlay && { routes: overlay.routes, traffic: overlay.traffic, markedTrail: !!this.trail }),
+      ...(this.footprints && { footprints: this.footprints }),
       ...(overlay && this.change && { routeChange: this.change }),
       hoverCell: reaching ? { x: reaching.x, y: reaching.y } : this.hover,
       hoverRadius: !barrier && reachDef && reachDef.mode !== 'passive' ? Math.max(reachDef.radius, reachDef.reach) : 0,
@@ -2732,7 +2757,7 @@ export class DayScene implements Scene {
     else if (code === 'KeyT') this.toggleRoutes();
     else if (code === 'Backspace') this.undo();
     else if (code === 'Escape') {
-      if (this.inspectDriveway || (this.mode.kind === 'idle' && this.trail)) this.recenter();
+      if (this.inspectDriveway || (this.mode.kind === 'idle' && (this.trail || this.footprints))) this.recenter();
       else if (this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });
     } else if (code.startsWith('Digit')) {
       const type = DEVICE_TYPE_IDS[Number(code.slice(5)) - 1];

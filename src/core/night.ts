@@ -4,6 +4,7 @@
 import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
+import { NightTracks, type YardKill } from './night-tracks';
 import { HedgeWatch, holdSeconds, watchEnabled, watchFor, type Burst, type HedgeCatch, type Rig } from './watch';
 import { tonightPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
@@ -432,7 +433,7 @@ export class NightSim {
     // Two parents range along the woodland edge. Keep their latest physical contacts.
     if (this.packRushes.length === 2) this.packRushes.shift();
     this.packRushes.push({x:enemy.x,y:enemy.y,at:this.time,side:enemy.id % 2 ? 1 : -1});
-    this.damage(enemy, 10000);
+    this.damage(enemy, 10000, 'pack');
   }
 
   private events: SimEvent[] = [];
@@ -521,6 +522,7 @@ export class NightSim {
   private caughtOnPorch = false;
   firstHouseDefense: DefenseTake | undefined;
   private highlight: NightHighlight | undefined;
+  private readonly tracks = new NightTracks();
   private breaches = 0;
   private houseDamage = 0;
   private devicesBroken = 0;
@@ -940,7 +942,7 @@ export class NightSim {
       case 'spikes':
         for (const e of inRange) {
           this.interrupt(e);
-          this.damage(e, def.damage);
+          this.damage(e, def.damage, 'spikes');
         }
         return inRange.length;
       case 'log': {
@@ -962,7 +964,7 @@ export class NightSim {
           e.stunnedFor = Math.max(e.stunnedFor, COMBAT.logStunSeconds * control);
           this.knockback(e, cx, cy, COMBAT.logKnockbackCells * control);
           sweeps.push({ before, landingX: e.x, landingY: e.y });
-          this.damage(e, def.damage, before);
+          this.damage(e, def.damage, 'log', before);
         }
         const feedback = this.events.splice(feedbackStart);
         this.events.push({ type: 'log_release', contactAt, sweeps },
@@ -1245,6 +1247,7 @@ export class NightSim {
     } else {
       enemy.target = this.chooseTarget(enemy, sector);
     }
+    this.tracks.arrive(enemy, sector, Math.max(1, this.waveIndex));
     this.enemies.push(enemy);
     if (!enemy.fileRank) this.watch?.enter(enemy, sector, this.time, this.events);
     this.lastArrivalAt = this.time;
@@ -1482,6 +1485,7 @@ export class NightSim {
       field = this.exitField(e.target, true);
     }
     if (field[idx(cx, cy)] === 0) {
+      this.tracks.finish(e, 'left');
       e.alive = false;
       return;
     }
@@ -1788,6 +1792,7 @@ export class NightSim {
 
   private assaultDoor(e: Enemy, dt: number): void {
     const sector = e.target;
+    this.tracks.doorstep(e, sector);
     const barricade = this.barricades[sector];
     const entry = ENTRIES[sector];
     this.face(e, entry.x + 0.5, entry.y + 0.5);
@@ -1809,6 +1814,7 @@ export class NightSim {
     // The door is open: nobody waits on the doorstep, each of them walks in.
     if (!e.def.boss) {
       e.alive = false;
+      this.tracks.finish(e, 'inside');
       this.enterHouse(e.type, sector, e.def.houseDamage);
       return;
     }
@@ -2011,7 +2017,7 @@ export class NightSim {
           this.damageDevice(device, Infinity);
           if (raisedBarrier) {
             // Blades meet a striped wall: the wall loses, but so does the momentum.
-            this.damage(e, 80);
+            this.damage(e, 80, 'barrier');
             this.jamMower(e);
             return;
           }
@@ -2019,6 +2025,7 @@ export class NightSim {
         if (!reached) return;
         boss.laneIndex = Math.min(boss.laneIndex + 1, lane.length - 1);
         if (boss.laneIndex >= lane.length - 1) {
+          this.tracks.doorstep(e, boss.sector);
           const barricade = this.barricades[boss.sector];
           if (barricade.hp > 0) {
             e.gripTarget = boss.sector;
@@ -2076,6 +2083,7 @@ export class NightSim {
       this.advance(e, dt);
       return;
     }
+    this.tracks.doorstep(e, boss.sector);
     if (boss.phase === 'signature') {
       e.action = 'idle';
       boss.timer -= dt;
@@ -2303,7 +2311,7 @@ export class NightSim {
       const lateral = (dx * y - dy * x) / length;
       if (along < from - .45 || along > to + .45 || Math.abs(lateral) > 1.75) continue;
       ride.hit.add(e.id);
-      this.damage(e, 95);
+      this.damage(e, 95, 'moped');
       if (!ride.contact) {
         const side = lateral < 0 ? -1 : 1;
         ride.contact = { at: this.time, id: e.id, pushX: -dy / length * side, pushY: dx / length * side, fatal: !e.alive };
@@ -2315,7 +2323,7 @@ export class NightSim {
     ride.blastAt = driveAt + MOPED_RUN_SECONDS;
     for (const e of this.enemies) {
       if (!e.alive || Math.hypot(e.x - end.x, e.y - end.y) > MOPED_BLAST_RADIUS) continue;
-      this.damage(e, 190);
+      this.damage(e, 190, 'moped');
       if (!e.alive) ride.blastKills++;
     }
     this.events.push({ type: 'moped_blast', sector: ride.sector, kills: ride.blastKills });
@@ -2326,7 +2334,7 @@ export class NightSim {
     let hits = 0;
     for (const e of this.enemies) {
       if (!e.alive || (targets && !targets.has(e.id)) || sectorOf(Math.floor(e.x), Math.floor(e.y)) !== sector) continue;
-      this.damage(e, kind === 'flame' ? FLAME_BURST_DAMAGE : 95);
+      this.damage(e, kind === 'flame' ? FLAME_BURST_DAMAGE : 95, kind);
       if (kind === 'flame') e.dazzledFor = FLAME_DAZZLE_SECONDS;
       hits++;
     }
@@ -2347,7 +2355,7 @@ export class NightSim {
       const away = Math.hypot(e.x - from.x, e.y - from.y);
       if (away >= DOORSTEP_GLARE_CELLS) continue;
       if (away < DOORSTEP_SPIT_CELLS && !e.def.boss) {
-        this.damage(e, e.hp / this.damageTaken(e, 1) + 1);
+        this.damage(e, e.hp / this.damageTaken(e, 1) + 1, 'flame');
         fell++;
         continue;
       }
@@ -2434,7 +2442,7 @@ export class NightSim {
 
   /** Exactly what is left of him, whatever he is standing in. */
   private pierce(e: Enemy): void {
-    this.damage(e, e.hp / this.damageTaken(e, 1) + 1, undefined, true);
+    this.damage(e, e.hp / this.damageTaken(e, 1) + 1, 'bolt');
   }
 
   /** How much of a blow of `amount` this enemy takes, as he stands now. */
@@ -2448,7 +2456,7 @@ export class NightSim {
     return dealt;
   }
 
-  private damage(e: Enemy, amount: number, contact?: EnemyImpact, bolt = false): void {
+  private damage(e: Enemy, amount: number, cause: YardKill, contact?: EnemyImpact): void {
     if (!e.alive) return;
     const dealt = this.damageTaken(e, amount);
     if (e.type === 'mail' && e.boss?.phase === 'signature') {
@@ -2466,10 +2474,11 @@ export class NightSim {
     e.hitCrawlDepth = e.crawlDepth;
     const pose = impactPose(e);
     const { x, y, fx, fy, type } = pose;
-    this.events.push({ type: 'enemy_hit', x: contact?.x ?? x, y: contact?.y ?? y, amount: Math.round(dealt), pose: contact ?? pose, ...(bolt && { bolt: true as const }) });
+    this.events.push({ type: 'enemy_hit', x: contact?.x ?? x, y: contact?.y ?? y, amount: Math.round(dealt), pose: contact ?? pose, ...(cause === 'bolt' && { bolt: true as const }) });
     if (e.hp > 0) return;
     e.hp = 0;
     e.alive = false;
+    this.tracks.finish(e, cause);
     this.kills[e.type] = (this.kills[e.type] ?? 0) + 1;
     this.killCount++;
     const foot = doorStance(pose);
@@ -2562,7 +2571,11 @@ export class NightSim {
 
   private resolveOutcome(dt: number): void {
     // Sweep the dead out so long nights do not accumulate them.
-    for (let i = this.enemies.length - 1; i >= 0; i--) if (!(this.enemies[i] as Enemy).alive) this.enemies.splice(i, 1);
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i]!;
+      if (enemy.alive) this.tracks.step(enemy);
+      else this.enemies.splice(i, 1);
+    }
 
     if (this.launched >= this.waveCount && this.pending.length === 0 && this.enemies.length === 0) this.clearFor += dt;
     else this.clearFor = 0;
@@ -2584,10 +2597,12 @@ export class NightSim {
   }
 
   report(): NightReport {
+    const tracks = this.tracks.snapshot();
     const barricadeDamage = {} as Record<SectorId, number>;
     for (const sector of SECTOR_IDS) barricadeDamage[sector] = Math.round(this.barricadeStart[sector] - this.barricades[sector].hp);
     return {
       night: this.night,
+      ...(tracks.length && { tracks }),
       ...(this.watch && { watch: this.watch.snapshot() }),
       ...(this.highlight && { highlight: this.highlight }),
       survived: this.outcome === 'survived',

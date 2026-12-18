@@ -124,6 +124,8 @@ export interface TrapTally {
 }
 
 export interface NightReport {
+  /** Cell-by-cell traces of this night only. Older mornings have no map. */
+  readonly tracks?: readonly import('./night-tracks').NightTrack[];
   readonly watch?: import('./watch').WatchReport;
   /** Absent in older saves, or on nights without a qualifying event. */
   readonly highlight?: NightHighlight;

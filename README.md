@@ -12,6 +12,12 @@ In the yard, pushing down the mouse leaves the picture intact. The close branche
 
 Open the failing screen on Monday to see the orchard as you built it. The small monitor holds a still image and the larger view shows the signal cutting out. The baker, the radio lookout and the hedge tracks account for the same changes to the approaching waves, including the migration and the siren.
 
+**Traces de la nuit / Tracks in the yard** opens from the morning report and the recap after the house falls or holds out all seven nights. Pick a hedge, filter by enemy and use the arrows to switch trails. Play follows the cells in order at a steady pace. Drag the slider to stop at a particular step. The count inside includes anyone who crossed the threshold, even if Hugo stopped them with the shotgun.
+
+In the morning, **Inspect spot** brings that step into view. If you go straight to the yard from there, white prints show the route alongside the red forecasts. Press **T** or tap **Tracks ×** to clear the prints. Older saves start recording with the next night you play.
+
+In the full campaign, the baker and the radio operator can give Hugo an early look at the approaches. Pick a reported hedge and a figure on their map. **Follow in the yard** highlights possible paths in gold. Placing a trap can make a Prowler pick another door.
+
 ## Alpha 0.14 · On the hedge
 
 From the second night of a new campaign, runners pause before sprinting and dogs pair up for a burst. Two yellow marks give you time to interrupt them with light. Check the hedge tracks from the yard after deciding where to send the migration. Select spring wire for runners or chimes for dogs, then press an entrance on a picture of your yard. The numbers count that night's matching arrivals. Setting one rig takes 15 minutes. Take it down before dark to recover both the time and the parts if the route changes. The first three matches lose their burst and stop for three seconds. One spring or bell comes off with each catch and the matching camera shows how many are left. This camera holds a wider stretch of the hedge in frame all night. The runner trips and works a foot loose, while a dog backs away from the ringing. Each catch has its own sound and a visible cue that also works with sound off and reduced motion. The morning report counts interceptions, sprints and pairs.

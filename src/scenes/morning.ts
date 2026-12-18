@@ -2,9 +2,10 @@ import { charges } from '../core/watch';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 // The morning after: what the night cost, told by the yard itself.
 
-import { refugeWear } from '../core/refuge';
-import { stoveOnPorch } from '../core/stove';
-import { epicFlag, markEpic, MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
+import type { TraceMark } from '../core/night-tracks';
+import { dawnYard } from '../render/night-tracks';
+import { nightTraces } from './night-traces';
+import { epicFlag, markEpic, packTrail } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
 import { breadSheets } from '../core/shed';
 import { hoofSheets } from '../core/crossing';
@@ -41,7 +42,7 @@ import { applyDayGrade, calmMotion } from '../render/lighting';
 import { MorningGarden } from '../render/morning-garden';
 import { smoothstep } from '../render/noise';
 import { SUNRISE_LIT_AT, SUNRISE_SECONDS } from '../render/sunrise';
-import { cameraView, dayDeviceVisual, drawWorld, prepareWorld, type View, type WorldFrame } from '../render/world';
+import { cameraView, drawWorld, prepareWorld, type View, type WorldFrame } from '../render/world';
 import { drawPlate, oneArmed } from './common';
 import { CassettePlayer } from './cassette';
 import { invoiceDetail } from './mechanic-invoice';
@@ -78,6 +79,7 @@ interface YardInspection {
   readonly label: string;
   readonly detail: string;
   readonly deviceId?: number;
+  readonly trace?: TraceMark;
 }
 
 export class MorningScene implements Scene {
@@ -228,6 +230,8 @@ export class MorningScene implements Scene {
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
         chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
+        nightTraces(this.app.ui, state, (button, spot, sector, label, detail, trace) =>
+          this.inspect({ spot, sector, label, detail, trace }, button)),
         el('table', {}, rows),
         el('p', { class: 'note', text: bossLine }),
         left,
@@ -488,7 +492,7 @@ export class MorningScene implements Scene {
 
   private inspect(target: YardInspection, button: HTMLButtonElement): void {
     if (this.cassette && !this.cassette.root.hidden) this.cassette.close();
-    if (button === this.inspectControl) {
+    if (button === this.inspectControl && !target.trace) {
       this.closeInspection(false);
       return;
     }
@@ -498,7 +502,6 @@ export class MorningScene implements Scene {
     this.inspectControl = button;
     button.setAttribute('aria-expanded', 'true');
     const { sector, spot, deviceId } = target;
-    const yard = this.state.yard;
     const view = cameraView(sector, this.inspectionArea(), 1.2);
     // The two isometric sides are distinct paintings. Retain the actual displayed shot across the turn.
     this.inspectCut = from && (from.rot !== view.rot || this.inspectCut) ? this.captureInspection(view) : null;
@@ -506,28 +509,9 @@ export class MorningScene implements Scene {
       view: { ...view, cx: spot.x, cy: spot.y },
       overview: view,
       frame: {
-        time: 0,
-        night: false,
-        daylightProgress: 0,
-        laundrySheet: this.state.day + 1 === MOON_NIGHT,
-        mopedWreck: wreckSector(this.state),
-        porchStove: stoveOnPorch(this.state),
-        pinnedInvoice: pinnedInvoice(this.state)?.sector,
-        fallenWhistle: whistleInGrass(this.state),
-        packTrail: packTrail(this.state),
-        carPresent: true,
-        // The wire is where the night left it; otherwise the tins are on their stake by the wagon.
-        ...(this.state.lastNight?.rattle
-          ? { rattle: { sector: this.state.lastNight.rattle.sector, struckAt: null, height: this.state.lastNight.rattle.height, fate: this.state.lastNight.rattle.fate } }
-          : { tinStake: { struckAt: null } }),
-        wear: refugeWear(this.state),
-        houseHpRatio: yard.houseHp / HOUSE_MAX_HP,
-        barricades: yard.barricades,
-        decals: yard.decals,
-        enemies: [],
-        particles: [],
-        devices: yard.devices.map(d => dayDeviceVisual(d, d.id === deviceId)),
-        doorHighlight: deviceId === undefined ? sector : null,
+        ...dawnYard(this.state, deviceId),
+        ...(target.trace && { footprints: target.trace }),
+        doorHighlight: deviceId === undefined && !target.trace ? sector : null,
         inspectionSpot: spot,
       },
     };
@@ -583,7 +567,10 @@ export class MorningScene implements Scene {
     }
     this.app.state = startNextDay(this.state);
     this.app.save();
-    goDay(this.app, this.inspecting && this.inspection ? { morningView: this.inspection.view } : {});
+    goDay(this.app, this.inspecting && this.inspection ? {
+      morningView: this.inspection.view,
+      ...(this.inspection.frame.footprints && { footprints: this.inspection.frame.footprints }),
+    } : {});
   }
 
   update(dt: number): void {
