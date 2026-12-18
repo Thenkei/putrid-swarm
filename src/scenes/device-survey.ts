@@ -4,16 +4,26 @@ import { clockLabel } from '../core/game';
 import { GRID_H, GRID_W, sectorOf } from '../core/map';
 import { RESOURCE_IDS, SECTOR_IDS, type Cell, type DeviceInstance, type GameState, type TrapTally } from '../core/types';
 import { dismantle, isFresh, moveDevice, repairDevice, tallyOf, turnDevice, type YardError } from '../core/yard';
-import { coversRoute, yardForecast } from '../core/yard-forecast';
+import { coversRoute, routeCoverage, yardForecast, type YardForecast } from '../core/yard-forecast';
 import type { Work } from '../core/yard-history';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, getLang, line as L, S } from '../engine/i18n';
 import { paintDevice } from '../render/device-survey';
-import { trapEffect } from './trap-result';
 import { sectorRotation } from '../render/projection';
+import { trapEffect } from './trap-result';
 import { resourceChip } from './common';
 import { impactNames } from './driveway';
 import './device-survey.css';
+
+export function deviceCoverage(device: Pick<DeviceInstance, 'type' | 'x' | 'y'>, routes: YardForecast) {
+  const s = S();
+  const doors = SECTOR_IDS.filter(sector => coversRoute(device, routes.byDoor[sector]));
+  const text = doors.length ? [s.day.onRoute, ...doors.map(d => s.sector[d])].join(' · ')
+    : routeCoverage(device, routes) === 'blocked'
+      ? L('Klaxon inaccessible · ouvrez un passage.', 'Horn blocked · clear a path.')
+      : s.day.offRoute;
+  return { covered: doors.length > 0, text };
+}
 
 export function deviceHealth({ hp }: DeviceInstance) {
   const format = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
@@ -223,8 +233,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       : L('Démontage et reconstruction, récupération déduite.', 'Rebuild cost includes credit for salvage.'));
     const active = subject;
     if (active && !active.broken && isTrap(type)) {
-      const doors = SECTOR_IDS.filter(sector => coversRoute(active, routes.byDoor[sector]));
-      report.append(el('div', { text: doors.length ? [s.day.onRoute, ...doors.map(d => s.sector[d])].join(' · ') : s.day.offRoute }));
+      const coverage = deviceCoverage(active, routes);
+      report.append(el('div', { class: coverage.covered ? '' : 'risk', text: coverage.text }));
     }
     const risk = impacts.length ? L('Break · ', 'Wagon · ') + impactNames(impacts) : '';
     if (risk && !pending) report.append(el('div', { class: 'risk', text: risk }));

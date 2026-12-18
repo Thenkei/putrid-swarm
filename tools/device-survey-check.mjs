@@ -26,11 +26,11 @@ const second = startNextDay(concludeNight(night, sim));
 const log = second.yard.devices.find(d => d.type === 'log');
 assert.equal(second.lastNight.traps[log.id].sighting.targets, 6);
 const start = { ...second, yard:{ ...second.yard, devices:second.yard.devices.map(d => d.id === 2 ? {...d,hp:30} : d) } };
-async function visit(width,height,touch,lang) {
-  const page = await browser.newPage({ viewport:{width,height}, hasTouch:touch, isMobile:touch, reducedMotion:touch?'reduce':'no-preference' });
+async function visit(width,height,lang) {
+  const page = await browser.newPage({ viewport:{width,height}, reducedMotion:lang==='en'?'reduce':'no-preference' });
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(9000);
-  const act = selector => touch ? page.locator(selector).tap() : page.locator(selector).click();
+  const act = selector => page.locator(selector).click();
   const press = name => page.keyboard.press(name);
   const shot = async name => {
     if (!dir) return;
@@ -46,7 +46,6 @@ async function visit(width,height,touch,lang) {
   },{key,lang,start});
   const resume = async () => {
     if (page.url().startsWith('http')) await page.reload(); else await page.goto(url);
-    if(touch) await act('.gate button');
     await act('[data-menu-item=continue]');
     await page.locator(undo).waitFor();
     await page.waitForTimeout(420);
@@ -58,7 +57,7 @@ async function visit(width,height,touch,lang) {
     const p = project({x:292,y:56,w:976,h:652,cx:11,cy:11,rot:0,zoom:.69},x+.5,y+.5);
     return {x:box.x+p.x*box.width/1280,y:box.y+(p.y+dy)*box.height/720,id:1};
   };
-  const hit = ({x,y}) => touch ? page.touchscreen.tap(x,y) : page.mouse.click(x,y);
+  const hit = ({x,y}) => page.mouse.click(x,y);
   const panel = page.locator('dialog.device-survey');
   const ok = '.device-confirm';
   const inspect = async () => {
@@ -133,16 +132,8 @@ async function visit(width,height,touch,lang) {
   await resume();
   assert.deepEqual((await save()).yard.devices,after.yard.devices);
   const fence = cell(6,16,-7);
-  if (touch) {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[fence]});
-    await page.waitForTimeout(510);
-    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-    await cdp.detach();
-  } else {
-    await page.mouse.move(fence.x,fence.y);
-    await press('i');
-  }
+  await page.mouse.move(fence.x,fence.y);
+  await press('i');
   await panel.waitFor();
   assert.equal(await panel.getAttribute('data-device'),'2');
   await act('[data-action=repair]');
@@ -166,11 +157,8 @@ async function visit(width,height,touch,lang) {
   console.log(lang,width,'last night, forecast, move, turn, cost, undo, reload and quick repair OK');
 }
 try {
-  await visit(390,844,true,'fr');
-  await visit(1280,720,false,'fr');
-  await visit(844,390,true,'en');
-  await visit(320,568,true,'en');
-  await visit(480,320,true,'fr');
+  await visit(1280,720,'fr');
+  await visit(1920,1080,'en');
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

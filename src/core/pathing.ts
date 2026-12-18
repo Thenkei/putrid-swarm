@@ -94,6 +94,24 @@ export function nextStep(field: Field, x: number, y: number, blocked?: ReadonlyS
   return best;
 }
 
+/** Horn range is measured through the air, but the walker needs a way to get there.
+ * Reuse the same field for previews, firing cues and actual footsteps until a fence changes. */
+export class HornPaths {
+  private readonly fields = new Map<number, Field>();
+
+  constructor(private readonly fences: ReadonlySet<number>) {}
+
+  to(horn: Cell): Field {
+    const key = idx(horn.x, horn.y);
+    let field = this.fields.get(key);
+    if (!field) {
+      field = computeField(horn, { blocked: this.fences });
+      this.fields.set(key, field);
+    }
+    return field;
+  }
+}
+
 /** The same field and door preferences drive the night and the scouts' map. */
 export function doorFields(fences: ReadonlySet<number>, breach: boolean): Record<SectorId, Field> {
   const fields = {} as Record<SectorId, Field>;

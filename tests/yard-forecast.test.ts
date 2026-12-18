@@ -6,7 +6,8 @@ import { NightSim } from '../src/core/night';
 import { walkingDoor } from '../src/core/pathing';
 import { SECTOR_IDS, type DeviceInstance, type DeviceTypeId } from '../src/core/types';
 import { build, dismantle, repairAll, repairDevice } from '../src/core/yard';
-import { approachFrom, coversRoute, yardForecast } from '../src/core/yard-forecast';
+import { YardDrill } from '../src/core/yard-drill';
+import { approachFrom, coversRoute, routeCoverage, yardForecast } from '../src/core/yard-forecast';
 
 function piece(id: number, type: DeviceTypeId, x: number, y: number, broken = false): DeviceInstance {
   return { id, type, x, y, hp: broken ? 0 : DEVICES[type].maxHp, broken, facing: 0 };
@@ -70,6 +71,21 @@ describe('the yard work preview', () => {
       arriere: Float32Array.of(35, 35), verger: Float32Array.of(26, 26) };
     expect(walkingDoor(fields, 'portail', 0)).toBe('portail');
     expect(walkingDoor(fields, 'portail', 1)).toBe('grange');
+  });
+
+  it('does not count a horn sealed behind a palisade until a way opens back up', () => {
+    const horn = piece(1, 'horn', 6, 10);
+    const walls = [piece(2,'fence',5,10),piece(3,'fence',7,10),piece(4,'fence',6,9),piece(5,'fence',6,11)];
+    const sealed = yardForecast([horn, ...walls]);
+    expect(routeCoverage(horn, sealed)).toBe('blocked');
+    expect(routeCoverage(horn, sealed.byDoor.grange)).toBe('distant');
+    expect(new YardDrill(yard(horn,...walls).yard, 'portail').blockedHorns.has(horn.id)).toBe(true);
+    expect(sealed.cover).toEqual({portail:0,grange:0,arriere:0,verger:0});
+    const trail = {sector:'portail',type:'shambler',approach:'file'} as const;
+    expect(approachFrom(yard(horn,...walls).yard, trail).cover).toBe(0);
+    const open = [horn, ...walls.slice(0,3)];
+    expect(yardForecast(open, sealed).cover.portail).toBe(1);
+    expect(approachFrom(yard(...open).yard, trail).cover).toBe(1);
   });
 
   it('counts diagonal reach once per door but only direct footfall for a barrier', () => {

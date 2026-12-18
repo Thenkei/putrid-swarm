@@ -2,7 +2,7 @@ import { NIGHT_LEAD_IN } from './data/waves';
 import { sectorOf } from './map';
 import { NightSim, type SimEvent } from './night';
 import { SECTOR_IDS, type SectorId, type YardState } from './types';
-import { approachFrom, coversRoute, type Trail } from './yard-forecast';
+import { approachFrom, routeCoverage, type Trail } from './yard-forecast';
 
 export const DRILL_SIZE = 3;
 export const DRILL_STEP = 1 / 60;
@@ -14,7 +14,8 @@ export class YardDrill {
   readonly sim: NightSim;
   readonly trail: Trail;
   readonly path;
-  readonly onRoute: ReadonlySet<number>;
+  readonly onRoute = new Set<number>();
+  readonly blockedHorns = new Set<number>();
   private selected: SectorId;
   private readonly logs;
   phase: Phase = 'ready';
@@ -33,7 +34,12 @@ export class YardDrill {
     this.sim = new NightSim(practice, yard, 0);
     this.sim.time = NIGHT_LEAD_IN;
     this.path = approachFrom(yard, this.trail);
-    this.onRoute = new Set(this.sim.devices.filter(d => d.state !== 'broken' && coversRoute(d, this.path)).map(d => d.id));
+    for (const device of this.sim.devices) {
+      if (device.state === 'broken') continue;
+      const coverage = routeCoverage(device, this.path);
+      if (coverage === 'covered') this.onRoute.add(device.id);
+      if (coverage === 'blocked') this.blockedHorns.add(device.id);
+    }
     this.logs = this.sim.devices.filter(d => d.type === 'log' && d.state !== 'broken').sort((a, b) => a.id - b.id);
     // Keep the starting hedge fixed even if the fences send this file to another door.
     const door = this.path.doors[0] ?? sector;

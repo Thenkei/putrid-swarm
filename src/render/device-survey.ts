@@ -2,11 +2,11 @@ import { DEVICES, isTrap } from '../core/data/devices';
 import { GRID_H, GRID_W } from '../core/map';
 import type { TraceMark } from '../core/night-tracks';
 import type { Cell, DeviceInstance, GameState } from '../core/types';
-import type { YardForecast } from '../core/yard-forecast';
+import { routeCoverage, type YardForecast } from '../core/yard-forecast';
 import type { DrivewayImpact } from '../core/driveway';
 import { drawDrivewayImpacts } from './car-departure';
 import { depthOf, project, unproject, type Rot, type View } from './projection';
-import { dayDeviceVisual, pickDevice } from './world';
+import { dayDeviceVisual, inspectionForeground, pickDevice } from './world';
 import { drawYardPicture, yardStill } from './yard-picture';
 import { yardRouteChange } from './yard-route-change';
 
@@ -44,13 +44,23 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo) {
   const camera = { ...view, cx: centre.gx, cy: centre.gy };
   const point = project(camera, focus.x, focus.y);
   const ctx = canvas.getContext('2d')!;
-  const devices = state.yard.devices.map(d => dayDeviceVisual(d, d.id === subject?.id));
+  // A horn can be hidden along with the posts enclosing it. Bring those posts
+  // into the same inspection layer, with the selected mechanism painted last.
+  const blocked = subject?.type === 'horn' && !subject.broken && routeCoverage(subject, forecast) === 'blocked';
+  const devices = state.yard.devices.map(d => {
+    const selected = d.id === subject?.id;
+    const post = blocked && !d.broken && d.type === 'fence' && Math.abs(d.x - subject.x) + Math.abs(d.y - subject.y) === 1;
+    return { ...dayDeviceVisual(d, selected), cutaway: selected || post };
+  });
+  if (blocked) devices.sort((a, b) => Number(a.highlight) - Number(b.highlight));
   const scene = yardStill(state);
+  const foreground = close ? inspectionForeground(camera, focus) : undefined;
   const active = subject && !subject.broken;
   const changed = before.routes !== forecast.routes && yardRouteChange(before.routes, forecast.routes);
   drawYardPicture(ctx, camera, state, {
     ...scene,
     inspectionSpot: focus, hoverCell: cursor,
+    ...(foreground && { inspectionForeground: foreground }),
     hoverRadius: active && isTrap(origin.type) && origin.type !== 'barrier' ? def.reach : 0,
     ...(active && origin.type === 'barrier' && { hoverBarrier: subject.facing }),
     ...(editing && { workTarget: { ...point, depth: depthOf(rot, focus.x, focus.y) + .3 } }),
@@ -96,7 +106,8 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo) {
     const y = (event.clientY - rect.y) * canvas.height / rect.height;
     const { gx, gy } = unproject(camera, x, y);
     const cell = { x: Math.floor(gx), y: Math.floor(gy) };
-    const device = pickDevice(camera, devices, x, y, false, scene.houseHpRatio);
+    const device = pickDevice(camera, devices, x, y, false, scene.houseHpRatio,
+      { time: scene.time, ...(foreground && { revealedProps: foreground }) });
     return { cell, id: device?.id };
   };
 }

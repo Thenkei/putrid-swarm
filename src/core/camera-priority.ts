@@ -1,6 +1,6 @@
 import { catchesEnemy, type DeviceRuntime, type NightSim, type Opportunity, type SectorThreat } from './night';
-import { blocksCharge, canDistract, type DoorPressure } from './door-pressure';
-import type { SectorId } from './types';
+import { blocksCharge, type DoorPressure } from './door-pressure';
+import { SECTOR_IDS, type SectorId } from './types';
 
 interface CameraStatus {
   readonly sector: SectorId;
@@ -17,6 +17,7 @@ export interface CameraPriority {
 }
 
 export interface TrapSignal {
+  readonly sector: SectorId;
   readonly device: DeviceRuntime;
   readonly slot: number;
   readonly opportunity: Opportunity;
@@ -41,7 +42,7 @@ export function trapSignal(sim: NightSim, sector: SectorId, queued: ReadonlySet<
     // Do not label a remote crowd or a lamp as the answer to an imminent blow.
     if (pressure && !pressure.attackers.some(e => {
       if (device.type === 'barrier') return blocksCharge(e, device, sim.devices);
-      if (device.type === 'horn') return canDistract(device, e);
+      if (device.type === 'horn') return sim.canDistract(device, e);
       return device.type === 'log' && catchesEnemy(device, e);
     })) continue;
     if (best) {
@@ -50,9 +51,25 @@ export function trapSignal(sim: NightSim, sector: SectorId, queued: ReadonlySet<
       if (previousLog && !log) continue;
       if (previousLog === log && opportunity.targets <= best.opportunity.targets) continue;
     }
-    best = { device, slot, opportunity };
+    best = { sector, device, slot, opportunity };
   }
   return best;
+}
+
+/** A door with no useful local control can still be saved from another camera.
+ * Keep the operator on the current page's camera if it has a response. */
+export function otherCameraSignal(sim: NightSim, door: SectorId, pressure: DoorPressure, current: SectorId, queued: ReadonlySet<number>): TrapSignal | null {
+  if (sim.cameraLost === door) return null;
+  if (current !== door) {
+    const here = trapSignal(sim, current, queued, pressure);
+    if (here) return here;
+  }
+  for (const sector of SECTOR_IDS) {
+    if (sector === door || sector === current) continue;
+    const signal = trapSignal(sim, sector, queued, pressure);
+    if (signal) return signal;
+  }
+  return null;
 }
 
 export function cameraPriority(cameras: readonly CameraStatus[], current: SectorId): CameraPriority | null {

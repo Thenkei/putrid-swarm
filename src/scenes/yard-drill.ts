@@ -305,6 +305,7 @@ export class DrillPanel {
       }
       const result = results?.[id];
       const status = state === 'broken' ? S().night.broken
+        : run.phase === 'ready' && run.blockedHorns.has(id) ? L('Accès bloqué', 'Path blocked')
         : run.phase === 'ready' && !run.onRoute.has(id) ? L('Hors trajet', 'Off route')
         : result?.fired ? trapEffect(device.type, result.contacts ?? result.hits, result.kills)
         : result ? L('Inutilisé', 'Unused')

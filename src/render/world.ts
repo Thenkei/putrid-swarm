@@ -91,6 +91,8 @@ export interface DeviceVisual {
   readonly rearm?: number;
   readonly label?: string;
   readonly highlight?: boolean;
+  /** Interactive inspection still. Draw and pick these pieces above scenery. */
+  readonly cutaway?: boolean;
   /** Daytime repair forecast. Restored art without committing the repair. */
   readonly repairPreview?: boolean;
   readonly repair?: DeviceWork;
@@ -235,6 +237,8 @@ export interface WorldFrame {
   readonly hoverRadius?: number;
   /** Exact ground point marked by the morning report, including a sill between cell centres. */
   readonly inspectionSpot?: Cell;
+  /** In a close-up the lens sits behind intervening branches. */
+  readonly inspectionForeground?: ReadonlySet<Prop>;
   /** A raised barrier blocks its own square. The stripes mark that square. */
   readonly hoverBarrier?: Facing;
   /** Dim everything outside this camera's sector. */
@@ -760,6 +764,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
 
   // Scenery.
   for (const prop of PROPS) {
+    if (frame.inspectionForeground?.has(prop)) continue;
     if (prop.kind === 'car' && !frame.carPresent) continue;
     const departure = prop.kind === 'car' ? frame.departingCar : undefined;
     const art = propMount(prop.kind, view.rot, PROP_ART[prop.kind].h);
@@ -941,14 +946,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const p = project(view, device.x + 0.5, device.y + 0.5);
     if (!onScreen(p, 125)) continue;
     const broken = device.state === 'broken';
-    // The morning close-up keeps the recorded camera angle, even behind the farmhouse.
-    const cutaway = !!frame.inspectionSpot && !!device.highlight && !yardItemVisible(view, p.x, p.y,
-      depthOf(view.rot, device.x + .5, device.y + .5) + .3, frame.houseHpRatio, frame.time, frame.devices.filter(other => other.id !== device.id));
+    // A gap at ground level can expose the tile centre while hiding the entire mechanism.
+    // Keep the inspection layer in front without fading trees in the yard.
+    const inspecting = !!device.cutaway || (!!frame.inspectionSpot && !!device.highlight);
     queueDeviceLayers(drawables, view, device, layer => {
-      if (cutaway) { ctx.save(); ctx.globalAlpha *= .8; }
       drawDevice(ctx, view, frame, device, p, layer);
-      if (cutaway) ctx.restore();
-    }, cutaway);
+    }, inspecting);
     if (device.builder && device.assemblyAge !== undefined && !calmMotion()) {
       const hero = sprite('hero_tin');
       const age = device.assemblyAge;
@@ -1923,7 +1926,7 @@ function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: numb
     const art = deviceArt(device.type, device.facing, devicePose(device), view.rot);
     const centre = depthOf(view.rot, device.x + 0.5, device.y + 0.5);
     const splitLog = device.type === 'log' && device.state !== 'broken';
-    let depth = splitLog ? logLayerDepth(centre, art, 'near') : centre + 0.3;
+    let depth = device.cutaway ? Infinity : splitLog ? logLayerDepth(centre, art, 'near') : centre + 0.3;
     if (depth < bestDepth) continue;
     const p = project(view, device.x + 0.5, device.y + 0.5);
     const dx = (sx - p.x) / view.zoom, dy = (sy - p.y) / view.zoom;
@@ -1940,7 +1943,7 @@ function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: numb
     const paintY = dy + (device.placementLift ?? 0);
     if (!control && !devicePixel(device, view, p, art, dx, paintY, frame, splitLog ? 'near' : undefined)) {
       if (!splitLog) continue;
-      depth = logLayerDepth(centre, art, 'far');
+      depth = device.cutaway ? Infinity : logLayerDepth(centre, art, 'far');
       if (depth < bestDepth || !devicePixel(device, view, p, art, dx, paintY, frame, 'far')) continue;
     }
     bestDepth = depth;
@@ -1961,6 +1964,7 @@ export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: num
   if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, revealed(front.device))) return front.device;
   const g = unproject(view, sx, sy);
   const tile = devices.find(d => d.x === Math.floor(g.gx) && d.y === Math.floor(g.gy));
+  if (tile?.cutaway) return tile;
   if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, revealed(tile))) return null;
   return tile;
 }
@@ -2016,6 +2020,19 @@ export function cameraFigureVisible(view: View, enemy: Pick<Enemy, 'x' | 'y'> & 
   const ground = depthOf(view.rot, enemy.x, enemy.y);
   const depth = enemy.threshold && VISIBLE_DOORS[view.rot].includes(enemy.threshold) ? outsideSillDepth(view.rot, ground) : ground;
   return !behindScenery(view, x, y, depth, houseHealth);
+}
+
+/** The fixed close-up can be inside an orchard tree. Test the selected
+ * mechanism above its foot too, as the centre may be in a gap between leaves. */
+export function inspectionForeground(view: View, focus: Cell): ReadonlySet<Prop> {
+  const p = project(view, focus.x, focus.y);
+  const depth = depthOf(view.rot, focus.x, focus.y) + .3;
+  const foreground = new Set<Prop>();
+  for (const prop of leafyProps) {
+    if (propDepth(view.rot, prop.x + prop.w / 2, prop.y + prop.h / 2) <= depth) continue;
+    if ([0, 14, 28].some(h => propPaintedAt(view, prop, p.x, p.y - h * view.zoom, propLean(prop, 0, view.rot)))) foreground.add(prop);
+  }
+  return foreground;
 }
 
 /** A keepsake can be seen through a gap in a raised trap or tree, or from its other side. */

@@ -25,7 +25,7 @@ import { arrivalShowsNow, beatSeen, beatSteps, crossbowBeatDue, detectorBeatDue,
 import { CassetteRecorder, defenseTapeView } from '../render/cassette';
 import { TAPE } from '../core/cassette';
 import { doorPressure } from '../core/door-pressure';
-import { cameraPriority, trapSignal, type CameraPriority, type TrapSignal } from '../core/camera-priority';
+import { cameraPriority, otherCameraSignal, trapSignal, type CameraPriority, type TrapSignal } from '../core/camera-priority';
 import { BARRICADE, COMBAT, DEVICES, HOUSE_MAX_HP, isAuto } from '../core/data/devices';
 import { BOSS } from '../core/data/enemies';
 import { BOSS_NIGHT } from '../core/data/locations';
@@ -316,7 +316,7 @@ export class NightScene implements Scene {
   private alertButton!: HTMLButtonElement;
   private alertLabel!: HTMLElement;
   private readonly alertTrap = el('span', { class: 'alert-trap' });
-  private alertTarget: (CameraPriority & { signal: TrapSignal | null }) | null = null;
+  private alertTarget: { sector: SectorId; signal: TrapSignal | null } | null = null;
   private fireAwaited: ReadonlySet<number> = new Set();
   private banners!: HTMLElement;
   private pauseMenu!: PauseMenu;
@@ -1175,11 +1175,12 @@ export class NightScene implements Scene {
 
   private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, waiting: SectorId | null, breakIn: number | null): void {
     const s = S();
-    this.alertTarget = alert && { ...alert, signal };
-    const here = alert?.sector === this.cam;
+    // The warning belongs to the failing door. Space follows the actual control.
+    this.alertTarget = alert && { sector: signal?.sector ?? alert.sector, signal };
+    const here = this.alertTarget?.sector === this.cam;
     const changePage = !!signal && !this.trapButtons.has(signal.device.id);
     const urgent = !!alert && alert.reason !== 'movement';
-    const onWay = alert?.sector === waiting;
+    const onWay = this.alertTarget?.sector === waiting;
     const label = !alert ? s.night.alert.quiet : breakIn === null
       ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] })
       : fmt(s.night.doorContact.warning, { sector: s.sector[alert.sector], time: holdTime(breakIn) });
@@ -1190,12 +1191,13 @@ export class NightScene implements Scene {
     // Never advertise a key until it maps to this trap. On a one-handed
     // desk, the next key already belongs to the last requested camera.
     const key = signal && here && !changePage && !waiting ? trapKeyLabels()[signal.slot % TRAPS_PER_PAGE] : null;
-    setText(this.alertTrap, signal
-      ? `${key ? key + ' · ' : ''}${s.device[signal.device.type].name} · ${trapTargets(signal.opportunity)}`
-      : '');
+    const remote = signal && signal.sector !== alert?.sector && !here;
+    setText(this.alertTrap, !signal ? '' : remote
+      ? `→ ${s.sector[signal.sector]} · ${s.device[signal.device.type].name}`
+      : `${key ? key + ' · ' : ''}${s.device[signal.device.type].name} · ${trapTargets(signal.opportunity)}`);
     if (this.crossbow.choosing) {
       this.alertButton.removeAttribute('aria-keyshortcuts');
-      this.crossbow.warn(urgent && !here ? label : '');
+      this.crossbow.warn(urgent && alert.sector !== this.cam ? label : '');
     } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
   }
 
@@ -1426,6 +1428,7 @@ export class NightScene implements Scene {
         sector,
         threat: sim.threat(sector),
         doorRatio,
+        pressure,
         breakIn: pressure?.seconds ?? null,
         trail,
         dark: this.isDark(sector),
@@ -1444,7 +1447,18 @@ export class NightScene implements Scene {
       ? { sector: this.coach.sector, reason: 'movement' }
       : cameraPriority(cameras, this.cam);
     const target = !priority || this.coach ? null : cameras.find(c => c.sector === priority.sector);
-    this.syncAlert(priority, target?.signal ?? null, lookAwaited, target?.breakIn ?? null);
+    if (target?.pressure && !target.signal) {
+      const relief = otherCameraSignal(sim, target.sector, target.pressure, this.cam, this.fireAwaited);
+      const controls = relief && cameras.find(c => c.sector === relief.sector);
+      if (controls) {
+        // The thumbnail, alert and next key should name the same opportunity.
+        controls.signal = relief;
+        controls.cue = true;
+      }
+      this.syncAlert(priority, relief, lookAwaited, target.breakIn);
+    } else {
+      this.syncAlert(priority, target?.signal ?? null, lookAwaited, target?.breakIn ?? null);
+    }
 
     let doorNews = false;
     for (const { sector, threat, doorRatio: ratio, breakIn, trail, dark, cue, signal } of cameras) {

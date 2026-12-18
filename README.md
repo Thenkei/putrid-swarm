@@ -14,6 +14,8 @@ In the yard, pushing down the mouse leaves the picture intact. The close branche
 
 Open the failing screen on Monday to see the orchard as you built it. The small monitor holds a still image and the larger view shows the signal cutting out. The baker, the radio lookout and the hedge tracks account for the same changes to the approaching waves, including the migration and the siren.
 
+When a door is seconds from breaking, the alert names that door and the time it has left. If only a trap on another camera can help, the arrow points to its sector. Click the alert or press `Space` to bring up the right camera and page. The trap waits for your key or click. **Inspect** and **Test traps** flag a horn with no open path from a nearby route. Remove a fence or move the horn to let villagers reach it.
+
 After firing a trap, watch its camera for the result. Switch away and the result follows it to the thumbnail for up to three seconds. A new firing cue takes priority. The next day, inspect a barrier, horn or floodlight to see how many infected it blocked, lured or lit. Each use counts an infected only once.
 
 **Inspect** shows what happened at a trap marked “zz”. If a group came within reach, the record includes the number of targets together and why the trap stayed silent. Switch between one member’s white footprints and the predicted routes for the coming night. This record starts with the next night played on an older save.
@@ -462,6 +464,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 
 `node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
+
+`node --import tsx tools/night-alert-check.mjs dev` checks French and English desktop alerts. Open a path to a blocked horn, undo the change, protect the gate from the orchard’s second page and check the log result on the other camera. `node --import tsx tools/device-survey-check.mjs dev` checks the inspection window, moving, rotating, repairing and undoing work. Both accept a production URL or the demo’s extracted `game` folder in place of `dev`.
 
 `node --import tsx tools/drill-check.mjs dev` tries the gate and barn at three desktop sizes, builds a log on the highlighted route, tests it again and undoes the build. It also checks that practice leaves the campaign and the night lesson untouched. `node --import tsx tools/drill-detour-check.mjs dev` sends the file from the gate to the barn and checks keyboard and mouse controls across sectors, the log behind the wagon, the second trap page and the return to the original trail.
 

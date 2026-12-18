@@ -15,7 +15,7 @@ import { ClearDriveway } from './clear-driveway';
 import { repairPlan, repairSites, type RepairKey } from '../core/repairs';
 import { repairView } from '../render/repairs';
 import { openRepairs } from './repairs';
-import { deviceHealth, deviceRecord, openDeviceSurvey } from './device-survey';
+import { deviceCoverage, deviceHealth, deviceRecord, openDeviceSurvey } from './device-survey';
 import { aimCell, AIM_HOLD_MS, drawAim } from '../render/yard-aim';
 import { YardLoupe } from './yard-loupe';
 import { weekButton } from './week';
@@ -64,7 +64,7 @@ import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
 import { GRID_H, GRID_W, HOUSE_CENTER, idx, inGrid, isBuildable, sectorOf, type Prop } from '../core/map';
-import { approachFrom, coversRoute, yardForecast, type Trail, type YardForecast } from '../core/yard-forecast';
+import { approachFrom, coversRoute, routeCoverage, yardForecast, type Trail, type YardForecast } from '../core/yard-forecast';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
 import { DEVICE_TYPE_IDS, RESOURCE_IDS, SECTOR_IDS, ok } from '../core/types';
@@ -1891,17 +1891,19 @@ export class DayScene implements Scene {
       }
       if (isTrap(type) && ghost) {
         if (this.trail && this.trailPreview) {
-          const onPath = coversRoute(ghost, this.trailPreview);
+          const coverage = routeCoverage(ghost, this.trailPreview);
           const track = trailTarget(this.trail, this.trailPreview);
+          const label = coverage === 'covered' ? line('À portée', 'In range')
+            : coverage === 'blocked' ? line('Accès bloqué', 'Path blocked') : line('Hors de portée', 'Out of range');
           this.info.append(el('div', {
-            class: onPath ? 'plan-covered' : 'plan-warning',
-            text: track + ' · ' + (onPath ? line('À portée', 'In range') : line('Hors de portée', 'Out of range')),
+            class: coverage === 'covered' ? 'plan-covered' : 'plan-warning',
+            text: track + ' · ' + label,
           }));
         } else {
-          const doors = SECTOR_IDS.filter(sector => coversRoute(ghost, this.committed.byDoor[sector]));
+          const coverage = deviceCoverage(ghost, this.committed);
           this.info.append(el('div', {
-            class: doors.length ? 'plan-covered' : 'plan-warning',
-            text: doors.length ? [s.day.onRoute, ...doors.map(sector => s.sector[sector])].join(' · ') : s.day.offRoute,
+            class: coverage.covered ? 'plan-covered' : 'plan-warning',
+            text: coverage.text,
           }));
         }
       } else if (this.showRoutes && (!bill || this.change)) this.info.append(this.routePreviewNote(this.change));

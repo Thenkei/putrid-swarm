@@ -3,11 +3,12 @@
 import { DEVICES, isTrap } from './data/devices';
 import { ENEMIES } from './data/enemies';
 import { GRID_W, LANES, SPAWN_CELLS, idx, sectorOf } from './map';
-import { doorFields, flankScore, FLANK_VARIATION, traceRoute, walkingDoor } from './pathing';
+import { doorFields, flankScore, FLANK_VARIATION, HornPaths, traceRoute, walkingDoor } from './pathing';
 import { SECTOR_IDS, type Cell, type DeviceInstance, type DeviceTypeId, type EnemyTypeId, type SectorId, type YardState } from './types';
 import { fenceCells } from './yard';
 
 interface Approach {
+  readonly horns: HornPaths;
   readonly routes: Cell[][];
   readonly traffic: Map<number, number>;
   /** Top-left cell of each 2×2 block crossed diagonally. */
@@ -23,7 +24,7 @@ export interface YardForecast extends Paths {
   readonly cover: Readonly<Record<SectorId, number>>;
 }
 
-const empty = (): Approach => ({ routes: [], traffic: new Map(), diagonals: new Set() });
+const empty = (horns: HornPaths): Approach => ({ horns, routes: [], traffic: new Map(), diagonals: new Set() });
 
 function recordPath(path: Approach, route: Cell[], draw: boolean) {
   let prev = route[0]!;
@@ -42,8 +43,9 @@ const sample = (i: number, length: number) => i === 1 || i === Math.floor(length
 
 function walkingPaths(fences: Set<number>): Paths {
   const fields = doorFields(fences, false);
-  const all = empty();
-  const byDoor = { portail: empty(), grange: empty(), arriere: empty(), verger: empty() };
+  const horns = new HornPaths(fences);
+  const all = empty(horns);
+  const byDoor = { portail: empty(horns), grange: empty(horns), arriere: empty(horns), verger: empty(horns) };
   for (const sector of SECTOR_IDS) {
     const cells = SPAWN_CELLS[sector];
     for (const [i, cell] of cells.entries()) {
@@ -72,7 +74,7 @@ export function approachFrom(yard: YardState, { sector, type, approach }: Trail)
   const breach = def.breaksFences || def.jumps;
   const fields = doorFields(fences, breach);
   const flank = def.flanks ? vulnerableDoors(sector, yard) : null;
-  const path = empty();
+  const path = empty(new HornPaths(fences));
   const cells = approach === 'file' ? [LANES[sector][0]!] : SPAWN_CELLS[sector];
   const doors = new Map<SectorId, Cell[]>();
   const shown = new Set<SectorId>();
@@ -103,15 +105,25 @@ function vulnerableDoors(home: SectorId, yard: YardState) {
 }
 
 /** A raised barrier blocks only its own cell. A trap can also catch a diagonal midway along the step. */
-export function coversRoute({ type, x, y }: Cell & { type: DeviceTypeId }, path: Approach): boolean {
-  if (!isTrap(type)) return false;
-  if (type === 'barrier') return path.traffic.has(idx(x, y));
+export function routeCoverage({ type, x, y }: Cell & { type: DeviceTypeId }, path: Approach): 'covered' | 'blocked' | 'distant' {
+  if (!isTrap(type)) return 'distant';
+  if (type === 'barrier') return path.traffic.has(idx(x, y)) ? 'covered' : 'distant';
   const reach = DEVICES[type].reach;
-  const near = (cell: number, offset: number) =>
-    Math.hypot(cell % GRID_W + offset - x, Math.floor(cell / GRID_W) + offset - y) <= reach;
-  for (const cell of path.traffic.keys()) if (near(cell, 0)) return true;
-  for (const cell of path.diagonals) if (near(cell, 0.5)) return true;
-  return false;
+  const field = type === 'horn' ? path.horns.to({ x, y }) : null;
+  let blocked = false;
+  const near = (cell: number, offset: number) => {
+    if (Math.hypot(cell % GRID_W + offset - x, Math.floor(cell / GRID_W) + offset - y) > reach) return false;
+    if (!field || Number.isFinite(field[cell])) return true;
+    blocked = true;
+    return false;
+  };
+  for (const cell of path.traffic.keys()) if (near(cell, 0)) return 'covered';
+  for (const cell of path.diagonals) if (near(cell, 0.5)) return 'covered';
+  return blocked ? 'blocked' : 'distant';
+}
+
+export function coversRoute(device: Cell & { type: DeviceTypeId }, path: Approach): boolean {
+  return routeCoverage(device, path) === 'covered';
 }
 
 /** Adding or repairing a trap can change the counts without changing a single route. */

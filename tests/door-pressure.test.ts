@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cameraPriority, trapSignal } from '../src/core/camera-priority';
+import { cameraPriority, otherCameraSignal, trapSignal } from '../src/core/camera-priority';
 import { doorPressure } from '../src/core/door-pressure';
 import { newGame } from '../src/core/game';
 import { NIGHT_STEP, NightSim } from '../src/core/night';
-import { ENTRIES } from '../src/core/map';
+import { ENTRIES, sectorOf } from '../src/core/map';
 import { SECTOR_IDS, type EnemyTypeId, type SectorId } from '../src/core/types';
 
 const yard = newGame(11).yard;
@@ -113,6 +113,55 @@ describe('time on the boards', () => {
     step(sim,170);
     expect(sim.report().traps[horn.id]!.contacts).toBe(1);
     expect(sim.barricades.portail.hp).toBeGreaterThan(5);
+  });
+
+  it.each([
+    ['portail',8,12], ['grange',12,13], ['arriere',13,9], ['verger',8,8],
+  ] as const)('can save %s from a neighbouring camera without firing on the switch', (door,x,y) => {
+    const horn={...log,type:'horn' as const,id:60,x,y};
+    const controls=sectorOf(x,y);
+    expect(controls).not.toBe(door);
+    const sim=setup(['shambler'],6,[horn],false,door);
+    const pressure=doorPressure(sim,door)!;
+    expect(trapSignal(sim,door,new Set(),pressure)).toBeNull();
+    const response=()=>otherCameraSignal(sim,door,pressure,door,new Set());
+    expect(response()).toMatchObject({sector:controls,slot:0,device:{id:60},opportunity:{now:true,targets:1}});
+    expect(otherCameraSignal(sim,door,pressure,controls,new Set([60]))).toBeNull();
+    sim.cameraLost=controls;
+    expect(response()).toBeNull();
+    sim.cameraLost=door;
+    expect(sim.opportunity(60).now).toBe(false);
+    expect(response()).toBeNull();
+    sim.cameraLost=null;
+    sim.energy=17;
+    expect(response()).toBeNull();
+    sim.energy=100;
+    const cue=response()!;
+    sim.act({kind:'look',sector:cue.sector});
+    expect(sim.report().triggers).toBe(0);
+    sim.act({kind:'key',slot:cue.slot});
+    step(sim,180);
+    expect(sim.barricades[door].hp).toBeGreaterThan(5);
+    expect(sim.report().traps[60]).toMatchObject({fired:1,contacts:1});
+    expect(sim.energy).toBe(82);
+  });
+
+  it('keeps counting down when the horn is enclosed, even after a manual blast', () => {
+    const horn={...log,type:'horn' as const,id:60,x:6,y:10};
+    const walls=[[5,10],[7,10],[6,9],[6,11]].map(([x,y],i)=>({
+      ...log,id:70+i,x:x!,y:y!,type:'fence' as const,
+    }));
+    const sim=setup(['shambler'],6,[horn,...walls]);
+    const pressure=doorPressure(sim,'portail')!;
+    expect(sim.opportunity(60)).toEqual({targets:0,now:false});
+    expect(otherCameraSignal(sim,'portail',pressure,'grange',new Set())).toBeNull();
+    expect(sim.trigger(60).ok).toBe(true);
+    step(sim,30);
+    expect(sim.enemies[0]!.lureDevice).toBeNull();
+    expect(doorPressure(sim,'portail')!.seconds).toBeCloseTo(pressure.seconds-.5);
+    step(sim,125);
+    expect(sim.report().traps[60]?.contacts).toBe(0);
+    expect(sim.barricades.portail.hp).toBe(0);
   });
 
   it('does not advertise a different group or a lamp as the answer to an armed hoist', () => {

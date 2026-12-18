@@ -1,6 +1,5 @@
 import { DOOR_REACH } from '../house-layout';
 import { BOSS } from './data/enemies';
-import { DEVICES } from './data/devices';
 import { ENTRIES, LANES } from './map';
 import type { DeviceRuntime, Enemy, NightSim } from './night';
 import type { SectorId } from './types';
@@ -41,13 +40,6 @@ function charge(e: Enemy, devices: readonly DeviceRuntime[]) {
 export function blocksCharge(e: Enemy, device: DeviceRuntime, devices: readonly DeviceRuntime[]): boolean {
   return e.alive && e.type === 'mower' && !e.stunnedFor && !e.nettedFor &&
     !!charge(e, devices)?.barriers.includes(device.id);
-}
-
-/** Only promise the audible part of the horn's reach shown on the desk.
- * The Chief's file and the neighbours never turn for it. */
-export function canDistract(horn: DeviceRuntime, e: Enemy): boolean {
-  return !e.def.boss && !e.shielded && e.lureDevice === null &&
-    Math.hypot(e.x - horn.x - .5, e.y - horn.y - .5) <= DEVICES.horn.reach;
 }
 
 const WARNING_SECONDS = 3;

@@ -2,7 +2,7 @@
 // Mutable on purpose (it steps 60 times a second); everything it reports back is a snapshot.
 
 import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
-import { blocksCharge, canDistract, doorPressure, mowerSpeed } from './door-pressure';
+import { blocksCharge, doorPressure, mowerSpeed } from './door-pressure';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { NightTracks, type CorridorEntry, type MopedHit, type MopedPass, type YardKill } from './night-tracks';
@@ -16,7 +16,7 @@ import { RATTLE, fallsAtDusk, wireCrossing, type RattleWire } from './rattle';
 import type { Ally } from './radio';
 import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
-import { computeField, doorFields, flankScore, FLANK_VARIATION, nextStep, walkingDoor, type Field } from './pathing';
+import { computeField, doorFields, flankScore, FLANK_VARIATION, HornPaths, nextStep, walkingDoor, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, bladeContact, mopedLane, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
@@ -500,7 +500,7 @@ export class NightSim {
   private raised = new Set<number>();
   private walkFields!: Record<SectorId, Field>;
   private breachFields!: Record<SectorId, Field>;
-  private readonly lureFields = new Map<number, Field>();
+  private hornPaths!: HornPaths;
   /** Routes to the cells of the moped's line, built as the infected it draws need them. */
   private readonly engineFields = new Map<number, Field>();
   /** Routes back to the hedge for a spent wave's stragglers, by door and by walker. */
@@ -967,6 +967,19 @@ export class NightSim {
     }
   }
 
+  private canFollowHorn(horn: DeviceRuntime, e: Enemy): boolean {
+    const x = Math.floor(e.x), y = Math.floor(e.y);
+    const field = this.hornPaths.to(horn);
+    // A leaper on a palisade can still step off it toward the horn.
+    return Number.isFinite(field[idx(x, y)]) || (this.fences.has(idx(x, y)) && !!nextStep(field, x, y, this.fences));
+  }
+
+  /** The desk promises only the inner part of the horn's audible range. */
+  canDistract(horn: DeviceRuntime, e: Enemy): boolean {
+    return e.alive && !e.def.boss && !e.shielded && e.lureDevice === null &&
+      Math.hypot(e.x - horn.x - .5, e.y - horn.y - .5) <= DEVICES.horn.reach && this.canFollowHorn(horn, e);
+  }
+
   /**
    * Infected standing within a trap's reach. `pressing` when one of them is worth the trap alone:
    * a heavy one, or — for a trap that hurts — anything already at work on a door or a palisade.
@@ -987,7 +1000,7 @@ export class NightSim {
       if (!e.alive || Math.hypot(e.x - cx, e.y - cy) > reach) continue;
       if (device.type === 'log' && clearsLog(e, device)) continue;
       // The horn means nothing to a boss or to the chief's file; the floodlight adds nothing to the already dazzled.
-      if (device.type === 'horn' && (e.def.boss || e.shielded || e.lureDevice !== null)) continue;
+      if (device.type === 'horn' && !this.canDistract(device, e)) continue;
       if (device.type === 'floodlight' && e.lit) continue;
       if (count === 0) witness = e.id;
       count++;
@@ -1015,9 +1028,12 @@ export class NightSim {
     }
     const { count, pressing, hoistSet } = this.underTrap(device);
     if (device.type === 'horn' && count && !pressing && count < def.targets) {
-      // A single walker is worth the horn when taking the last plank.
-      const pressure = doorPressure(this, sectorOf(device.x, device.y));
-      if (pressure?.attackers.some(e => canDistract(device, e))) return { targets: count, now: true };
+      // Even a single walker can be worth a blast. Its door may be on another feed.
+      for (const enemy of this.enemies) {
+        if (enemy.action !== 'attack' && enemy.action !== 'windup') continue;
+        if (this.canDistract(device, enemy) && doorPressure(this, enemy.target)?.attackers.includes(enemy))
+          return { targets: count, now: true };
+      }
     }
     if (device.type === 'log' && count >= def.targets && !hoistSet && this.night === BOSS_NIGHT.mechanic &&
       this.threat(sectorOf(device.x, device.y)).boss === 'mechanic') return { targets: count, now: true, group: true };
@@ -1074,7 +1090,6 @@ export class NightSim {
         this.raised.add(idx(device.x, device.y));
         return this.underTrap(device).count;
       case 'horn':
-        this.lureFields.set(device.id, computeField({ x: device.x, y: device.y }, { blocked: this.fences }));
         return inRange.filter((e) => !e.def.boss && !e.shielded).length;
       case 'floodlight':
         return inRange.length;
@@ -1393,10 +1408,7 @@ export class NightSim {
     this.fences = new Set(this.devices.filter((d) => DEVICES[d.type].blocks && d.state !== 'broken').map((d) => idx(d.x, d.y)));
     this.walkFields = doorFields(this.fences, false);
     this.breachFields = doorFields(this.fences, true);
-    for (const id of this.lureFields.keys()) {
-      const device = this.device(id);
-      if (device) this.lureFields.set(id, computeField({ x: device.x, y: device.y }, { blocked: this.fences }));
-    }
+    this.hornPaths = new HornPaths(this.fences);
     this.engineFields.clear();
     this.exitFields.clear();
     this.moonField = null;
@@ -1437,7 +1449,6 @@ export class NightSim {
         device.state = 'rearming';
         device.timer = DEVICES[device.type].rearmSeconds;
         if (device.type === 'barrier') this.raised.delete(idx(device.x, device.y));
-        if (device.type === 'horn') this.lureFields.delete(device.id);
       } else {
         device.state = 'armed';
         device.timer = 0;
@@ -1468,7 +1479,7 @@ export class NightSim {
       }
       if (e.def.boss || e.shielded) continue;
       for (const horn of horns) {
-        if (Math.hypot(e.x - (horn.x + 0.5), e.y - (horn.y + 0.5)) <= DEVICES.horn.radius) {
+        if (Math.hypot(e.x - (horn.x + 0.5), e.y - (horn.y + 0.5)) <= DEVICES.horn.radius && this.canFollowHorn(horn, e)) {
           e.lureDevice = horn.id;
           e.lureFor = horn.timer;
         }
@@ -2013,7 +2024,6 @@ export class NightSim {
     device.state = 'broken';
     device.timer = 0;
     this.raised.delete(idx(device.x, device.y));
-    this.lureFields.delete(device.id);
     this.devicesBroken++;
     if (!this.highlight || this.highlight.kind === 'catch') this.highlight = { kind: 'broken', deviceId: device.id };
     this.events.push({ type: 'device_broken', deviceId: device.id, device: device.type, x: device.x, y: device.y });
@@ -2036,8 +2046,7 @@ export class NightSim {
 
   private followLure(e: Enemy, dt: number): boolean {
     const horn = e.lureDevice === null ? undefined : this.device(e.lureDevice);
-    const field = e.lureDevice === null ? undefined : this.lureFields.get(e.lureDevice);
-    if (!horn || !field || horn.state !== 'active') {
+    if (!horn || horn.state !== 'active') {
       e.lureDevice = null;
       e.lureFor = 0;
       return false;
@@ -2050,8 +2059,12 @@ export class NightSim {
       this.damageDevice(horn, LURE_GNAW_DPS * dt);
       return true;
     }
-    const step = nextStep(field, Math.floor(e.x), Math.floor(e.y), this.fences);
-    if (!step) return false;
+    const step = nextStep(this.hornPaths.to(horn), Math.floor(e.x), Math.floor(e.y), this.fences);
+    if (!step) {
+      e.lureDevice = null;
+      e.lureFor = 0;
+      return false;
+    }
     this.trapContact(horn, e);
     this.followStep(e, step, dt);
     return true;
@@ -2439,12 +2452,12 @@ export class NightSim {
    * Rebuild the stateful helpers and share only the pure cub trajectory. */
   private releasePreview(enemies: Enemy[]): NightSim {
     const state = structuredClone({
-      ...this, enemies, rng: null, cubRun: null, watch: null, tracks: null, corridor: [],
+      ...this, enemies, rng: null, cubRun: null, watch: null, tracks: null, hornPaths: null, corridor: [],
       events: [], decals: [], pending: [], arrivalsEnabled: false,
     });
     return Object.assign(Object.create(NightSim.prototype), state, {
       rng: createRng(this.rng.state()), tracks: new NightTracks(), cubRun: this.cubRun,
-      watch: this.watch && new HedgeWatch(null),
+      watch: this.watch && new HedgeWatch(null), hornPaths: new HornPaths(this.fences),
     });
   }
 
