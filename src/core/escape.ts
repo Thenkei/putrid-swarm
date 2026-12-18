@@ -13,13 +13,17 @@ export const departureMinute = (hours: number) => 420 + Math.round((DAY_HOURS - 
 export const canLeave = (s: GameState) => s.phase === 'day' && s.day === 7 && s.where === 'home'
   && departureMinute(s.hoursLeft) <= CONVOY - 60;
 
+export const PASS_SAVING = 8;
+export const knowsPostalRoute = (s: Pick<GameState,'flags'>) =>
+  Boolean(s.flags['road:mail']) || decision(s,'parcel') === 'help';
+
 // Old journeys start with "pack". Keep their clocks and decisions intact on reload and rewind.
 function history(s: GameState) {
   const pact = epicFlag(s, 'moonPact');
   return {
     drummer: drummerHome(s),
     mixed: remembers(s, 'mix'),
-    mail: Boolean(s.flags['road:mail']) || decision(s,'parcel') === 'help',
+    mail: knowsPostalRoute(s),
     depotKey: decision(s,'rail') === 'help',
     permit: decision(s,'toll') === 'help',
     wolves: pact === 1 || (!pact && Boolean(epicFlag(s, 'cub'))),
@@ -200,7 +204,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
       case 'ledger': r.checked = true; r.minutes += 3; break;
       case 'drop': case 'vouch': case 'pass':
         if (action === 'drop') delete r.passenger;
-        r.minutes += (action === 'vouch' ? 20 : 12) - (week?.permit ? 8 : 0);
+        r.minutes += (action === 'vouch' ? 20 : 12) - (week?.permit ? PASS_SAVING : 0);
         r.stop = 'bridge';
         break;
       case 'rail': r.stop = 'crossing'; break;

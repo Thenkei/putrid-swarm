@@ -1,5 +1,5 @@
 import type { EscapeEnding, Move, Route, Stop } from '../core/escape';
-import { landing } from '../core/escape';
+import { landing, PASS_SAVING } from '../core/escape';
 import { line as L } from '../engine/i18n';
 
 export const endingNames = (): Record<EscapeEnding, string> => ({
@@ -128,7 +128,7 @@ export function account(r: Route, log: readonly Move[]): string {
         : r.braced ? (r.passenger ? ' ' + (withLeonie ? 'Léonie' : 'Marcel') + L(' tient le flexible.', ' holds the hose.') :
           L(' La sangle tient le flexible.', ' The strap holds the hose in place.'))
         : L(' La pompe est manuelle. Sans essence, le break s’arrêtera au pont.', ' A hand pump. Without fuel the wagon won’t make it past the bridge.'));
-    case 'barrier': return (r.week?.permit ? L('Le bon du Comité nous fait gagner huit minutes. ', 'The committee pass saves us eight minutes. ') : '') + (r.week?.grudge ? L('La Brocanteuse a signalé le break. Fouille complète, 20 min. ', 'The Dealer flagged the wagon. Full search, 20 min. ') : '')
+    case 'barrier': return (r.week?.permit ? L('Le bon du Comité nous fait gagner '+PASS_SAVING+' min. ', 'The committee pass saves us '+PASS_SAVING+' min. ') : '') + (r.week?.grudge ? L('La Brocanteuse a signalé le break. Fouille complète, 20 min. ', 'The Dealer flagged the wagon. Full search, 20 min. ') : '')
       + (r.jam ? L('Bouchon, 15 min. ', 'Traffic jam, 15 min. ') : '')
       + (!r.passenger ? L('Le comité soulève la bâche, compte les sièges et regarde longuement la place vide.', 'The committee lifts the tarp, counts the seats and stares at the empty one.')
       : r.checked ? (withMarcel
