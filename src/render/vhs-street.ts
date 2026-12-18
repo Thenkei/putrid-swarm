@@ -28,6 +28,37 @@ export function vhsStreet(elapsed: number, lane: number, still: boolean) {
 
 type StreetFrame = ReturnType<typeof vhsStreet>;
 
+const perspective = (depth: number) => .11 + .89 * depth * (.40 + .60 * depth);
+export const vhsHeight = (depth: number) => 138 * perspective(depth);
+export const vhsFoot = (frame: StreetFrame, depth: number) =>
+  frame.street.skyline + (HEIGHT - 24 - frame.street.skyline) * perspective(depth);
+export const vhsAcross = (frame: StreetFrame, lane: number, depth: number) =>
+  frame.center + (WIDTH / 2 + lane * 243 - frame.center) * perspective(depth);
+
+type RoadTarget = { lane: number; depth: number; kind: 'runner' | 'brute' | 'mail' | 'cart' };
+
+/** A press on an actor follows its painted lane, even near the vanishing
+ * point. Open asphalt keeps the three broad steering zones. This only
+ * moves the player, so the first body or cart in that lane still blocks fire. */
+export function vhsLaneAt(frame: StreetFrame, targets: readonly RoadTarget[], x: number, y: number): number {
+  let lane = Math.max(-1, Math.min(1, Math.floor(3 * x / WIDTH) - 1));
+  let best = Infinity;
+  for (const t of targets) {
+    const size = vhsHeight(t.depth);
+    const height = size * (t.kind === 'cart' ? .68 : .95);
+    const halfWidth = size * (t.kind === 'cart' || t.kind === 'mail' ? .46 : .26);
+    const dx = x - vhsAcross(frame, t.lane, t.depth);
+    const dy = y - (vhsFoot(frame, t.depth) - height / 2);
+    if (Math.abs(dx) > halfWidth + 7 || Math.abs(dy) > height / 2 + 5) continue;
+    const distance = dx * dx + dy * dy;
+    if (distance < best) {
+      best = distance;
+      lane = Math.round(t.lane);
+    }
+  }
+  return lane;
+}
+
 /** The next street is already live while the tape head catches up. The readouts are laid on top afterwards. */
 export function drawVhsRaster(ctx: CanvasRenderingContext2D, frame: StreetFrame, still: boolean): void {
   const age = frame.phase * VHS_STREET_SECONDS;

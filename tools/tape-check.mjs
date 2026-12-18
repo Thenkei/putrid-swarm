@@ -176,7 +176,7 @@ async function toGate({ page, button, title }) {
   await page.getByRole('heading', { name: 'Le portail rouge', exact: true }).waitFor({ timeout: 60000 });
   assert.equal(await title(), 'Le portail rouge');
   // Nobody ejects by firing: the three keys answer after a moment, and none of them has the focus.
-  assert.deepEqual(await page.locator('.epic-actions button').allTextContents(), ['⏏ Éjecter', '▶▶ Avancer', '◀◀ Rembobiner']);
+  assert.deepEqual(await page.locator('.vhs-transport button').allTextContents(), ['⏏ Éjecter', '▶▶ Avancer', '◀◀ Rembobiner']);
   await page.waitForFunction(() => [...document.querySelectorAll('.epic-actions button')].every(key => !key.disabled));
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'CANVAS');
 }
@@ -194,9 +194,14 @@ async function nightSteps() {
   await shot(good.page, 'nuit4-portail-bureau');
   await good.button('Avancer').click();
   assert.match(await good.note(), /Tu avances\. Le portail tremble, se couche, puis de la neige\. À force d’être rembobinée là, la bande n’a plus rien derrière\. L’étiquette le disait à sa façon\./);
-  assert.deepEqual(await good.page.locator('.epic-actions button').allTextContents(), ['⏏ Éjecter', '◀◀ Rembobiner'], 'winding on is tried once');
+  assert.deepEqual(await good.page.locator('.vhs-transport button').allTextContents(), ['⏏ Éjecter', '◀◀ Rembobiner'], 'winding on is tried once');
   await good.page.waitForTimeout(1200);
   await shot(good.page, 'nuit4-neige-bureau');
+  assert.equal(await flagOf(good.page, 'found.rewind'), 0);
+  await good.button('Lire l’étiquette').click();
+  assert.equal(await flagOf(good.page, 'found.rewind'), 1);
+  assert.match(await good.page.locator('.vhs-label').innerText(), /Rembobiner au portail rouge/);
+  await shot(good.page, 'nuit4-etiquette-bureau');
   assert.equal(await flagOf(good.page, 'tapeOutcome'), 0);
   await good.button('Rembobiner').click();
   await good.page.getByText(/Le film repasse à l’envers : le garage, les rails, le cinéma, les halles\.$/).waitFor();
@@ -243,13 +248,14 @@ async function nightSteps() {
   await ribbon.page.close();
 
   // ── Ejected before the gate, then never played: nothing snags, and the spine is read both times.
-  const early = await dusk(MOPED, false, true);
+  const early = await dusk({ ...MOPED, 'epic.vhs': 1 }, false, true);
   await early.button('Lecture ▶').click();
   await early.page.waitForTimeout(1500);
   await early.button('Éjecter').click();
   await early.page.getByText(/Clac\. La cassette ressort\. Sur la tranche : « RETOUR »\. Tu remets Mamie\./).waitFor();
   assert.equal(await early.title(), 'NUIT IV · Édition vidéo');
   assert.equal(await flagOf(early.page, 'tapeOutcome'), 3);
+  assert.equal(await flagOf(early.page, 'found.stuntDouble'), 0, 'no cyclist has appeared yet');
   await early.page.getByText(/Ça recommence\. Trois coups du plat de la main/).waitFor();
   await early.page.close();
   const unplayed = await dusk({}, true, true);

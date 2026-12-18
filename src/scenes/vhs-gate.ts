@@ -1,3 +1,4 @@
+import type { filmStrip } from './vhs-controls';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
@@ -21,6 +22,9 @@ export interface GateHold {
   readonly result: string;
   /** Whether a round was fired: the last burst rings on in the room. */
   readonly fired: boolean;
+  readonly reel: ReturnType<typeof filmStrip>;
+  readonly sleeve: boolean;
+  readonly readLabel: () => void;
   /** Someone is at the door tonight: a first series of blows is heard under the frozen picture. */
   readonly knocking: boolean;
   /** The tape is rewound at the gate, as its label asks, or ejected there. `screen` is what the tube shows last. */
@@ -33,7 +37,7 @@ export interface GateHold {
  * behind the gate on this copy, it costs nothing, and it is tried once. Ejecting is what the hand does by itself,
  * and it leaves the film stuck in the machine.
  */
-export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTMLElement, { frame, result, fired, knocking, decide }: GateHold) {
+export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTMLElement, { frame, result, fired, knocking, reel, sleeve, readLabel, decide }: GateHold) {
   // The arcade's own canvas goes with its page: keep its last picture.
   const last = el('canvas');
   last.width = W;
@@ -64,6 +68,19 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
     button.disabled = true;
     return button;
   };
+  // A chance to check the original label at the precise moment it matters.
+  // Keep the transport keys in place when the clue is read or the tape runs out.
+  const text = el('span', { text: L('Lire l’étiquette', 'Read the label') });
+  const label = el('button', { class: 'vhs-label' + (sleeve ? ' signed' : ''), disabled: true, onClick: () => {
+    const open = label.getAttribute('aria-pressed') !== 'true';
+    label.setAttribute('aria-pressed', String(open));
+    if (open) readLabel();
+    text.textContent = open
+      ? L('« Rembobiner au portail rouge. »', '“Rewind at the red gate.”')
+      : L('Lire l’étiquette', 'Read the label');
+    audio.play('letter_fold', .22);
+  } }, [el('i'), text]);
+  label.setAttribute('aria-pressed', 'false');
   const eject = key(L('⏏ Éjecter', '⏏ Eject'), L('Éjecter', 'Eject'), () => {
     if (state === 'done' || state === 'rewinding') return;
     state = 'done';
@@ -73,7 +90,7 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
     if (state !== 'held') return;
     state = 'forward';
     since = 0;
-    forward.remove();
+    forward.replaceWith(el('span', { class: 'vhs-end', text: L('Fin de bande', 'End of tape') }));
     audio.play('signal_lost', .34);
     caption.textContent = L('Tu avances. Le portail tremble, se couche, puis de la neige. À force d’être rembobinée là, la bande n’a plus rien derrière. L’étiquette le disait à sa façon.',
       'You wind on. The gate shakes, lies down, then snow. Rewound at that spot so many times, the tape has nothing left behind it. The label said so, in its own way.');
@@ -84,7 +101,7 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
     audio.play('vhs_play', .5, 1.6);
     caption.textContent = L('Le film repasse à l’envers : le garage, les rails, le cinéma, les halles.', 'The film runs backwards: the garage, the tracks, the cinema, the market hall.');
     heard.textContent = '';
-    for (const held of [eject, forward, rewind]) held.disabled = true;
+    for (const held of [label, eject, forward, rewind]) held.disabled = true;
     if (calmMotion()) {
       position = 0;
       paintFilm(true);
@@ -94,11 +111,13 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
     }
     state = 'rewinding';
   });
-  actions.replaceChildren(eject, forward, rewind);
+  const keys = el('div', { class: 'vhs-transport' }, [eject, forward, rewind]);
+  actions.replaceChildren(reel.strip, label, keys);
   screen.focus({ preventScroll: true });
 
   function paintFilm(still: boolean) {
     const shot = vhsStreet(Math.max(0, Math.min(VHS_DURATION - .001, position)), 0, still);
+    reel.show(shot.camera);
     drawVhsStreet(ctx, shot, position, still);
     drawVhsRaster(ctx, shot, still);
     if (still) return;
@@ -179,7 +198,7 @@ export function holdVhsGate(field: HTMLElement, note: HTMLElement, actions: HTML
     }
     if (!armed && elapsed >= KEYS_AFTER) {
       armed = true;
-      for (const held of [eject, forward, rewind]) held.disabled = false;
+      for (const held of [label, eject, forward, rewind]) held.disabled = false;
     }
     if (knocking && !knocked && state !== 'rewinding' && elapsed >= MUFFLED_KNOCK_AT) {
       // Further off and lower than the blows that follow the ejection: a door of the house, not yet this one.

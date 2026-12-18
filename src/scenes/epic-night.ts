@@ -31,6 +31,7 @@ import { escortFeed } from './garden-escort';
 import { gardenAftermath, gardenShutter, warmGardenArt } from '../render/garden-scenery';
 import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
+import { sleeveButton } from './vhs-sleeve';
 import { ejectVhs, warmVhsRoom } from './vhs-ejection';
 import { holdVhsGate } from './vhs-gate';
 import { rememberEnding } from '../engine/progress';
@@ -1160,9 +1161,26 @@ export class EpicNight {
     const tape = sleeve
       ? { x: 70, y: 49, shape: [[64.1, 37.3], [66.4, 35.4], [70, 36.2], [74, 35.2], [75.2, 36.5], [75.6, 44.5], [76.2, 52], [76.7, 57.5], [76.5, 60.5], [75.5, 61.3], [73, 62.1], [70.5, 63], [68.3, 63.7], [66.4, 62.4], [65.3, 61], [64.9, 52], [64.4, 44]] as const }
       : { x: 60, y: 43, shape: [[52.2, 36.6], [55.8, 35.3], [60.9, 34.2], [63, 33.6], [64, 34.3], [64.7, 37], [65.7, 42], [66.9, 46], [67.6, 48.8], [67.5, 50.2], [65, 51], [61, 51.7], [58, 52.5], [56.4, 52.7], [55.5, 51.4], [54.6, 48.1], [53.7, 43.9], [52.7, 39.7]] as const };
-    this.paint(plate, 16 / 9, sleeve ? [dedication, label(tape.x, tape.y, tape.shape)] : [label(tape.x, tape.y, tape.shape)], {
+    const room = this.paint(plate, 16 / 9, sleeve ? [dedication, label(tape.x, tape.y, tape.shape)] : [label(tape.x, tape.y, tape.shape)], {
       at: tape, point: sleeve ? 1 : 0, choices: [choice(L('Lecture ▶', 'Play ▶'), () => this.arcade()), choice(L('Éjecter', 'Eject'), () => this.ejectUnplayed())],
     });
+    // The label and the satchel can be on opposite edges of a phone's
+    // sliding painting. These shortcuts inspect the original points.
+    const { dialog } = this.scene!;
+    const bar = el('div', { class: 'vhs-objects' });
+    const tags = sleeve ? [L('Dédicace', 'Dedication'), L('Étiquette', 'Label')] : [L('Étiquette', 'Label')];
+    const points = room.board.querySelectorAll<HTMLButtonElement>('.room-point');
+    const buttons = tags.map((text, i) => el('button', { class: 'vhs-object', text,
+      onClick: () => (buttons[i]!.getAttribute('aria-pressed') === 'true' ? room.back : points[i]!).click(),
+    }));
+    const select = (index: number) => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+    points.forEach((point, i) => point.addEventListener('click', () => select(i)));
+    room.back.addEventListener('click', () => select(-1));
+    select(-1);
+    bar.append(...buttons);
+    if (sleeve) bar.append(sleeveButton(dialog));
+    dialog.append(bar);
+    this.words.push(bar);
   }
 
   /** What the room hears once the tape is out: on his night, the owner of the moped is at the door. */
@@ -1200,12 +1218,13 @@ export class EpicNight {
     void audio.prepareSample('vo_tape_rewound');
     void audio.prepareSample('signal_lost');
     const rightHandOnly = oneArmed(this.app.state);
-    this.clock = playVhs(this.field, this.controls(), this.note, sleeveKept(this.app.state!), rightHandOnly, (score, complete, fired, frame) => {
+    this.clock = playVhs(this.field, this.controls(), this.note, sleeveKept(this.app.state!), rightHandOnly, playback => {
+      const { score, complete, fired, frame, sawPostman, reel } = playback;
       this.mark('vhsPlayed');
       this.mark('vhsScore', score);
       this.app.save();
-      // Hugo can only compare the screen with the sleeve if he has looked at the sleeve.
-      if (sleeveSeen(this.app.state!)) discover(this.app, 'stuntDouble');
+      // An early eject may be before the cyclist even enters the film.
+      if (sawPostman && sleeveSeen(this.app.state!)) discover(this.app, 'stuntDouble');
       let best = score;
       try {
         best = Math.max(score, Number(localStorage.getItem('putrid-swarm.vhs-best')) || 0);
@@ -1219,7 +1238,8 @@ export class EpicNight {
       this.stage(L('Le portail rouge', 'The red gate'), '', false);
       this.showField(TAPE_RATIO);
       this.clock = holdVhsGate(this.field, this.note, this.controls(), {
-        frame, result, fired, knocking: mechanicKnocks(this.app.state!),
+        frame, result, fired, reel, knocking: mechanicKnocks(this.app.state!),
+        sleeve: sleeveKept(this.app.state!), readLabel: () => discover(this.app, 'rewind'),
         decide: (outcome, screen) => this.eject(outcome, screen, result),
       });
     });

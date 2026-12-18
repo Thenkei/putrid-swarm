@@ -6,11 +6,13 @@ import { drawMobStride } from '../render/infected';
 import { calmMotion } from '../render/lighting';
 import { CASE_LIFETIME, drawVhsCasesAndSmoke, drawVhsMuzzle, drawVhsRoadLight, type VhsShot } from '../render/vhs-gunfire';
 import { drawVhsFall, drawVhsRecoil, VHS_BODY_FADE, VHS_BODY_REST, VHS_RECOIL_SECONDS, vhsBodySeconds, vhsFallStart, VhsImpacts, type VhsWalker } from '../render/vhs-impacts';
-import { drawVhsRaster, drawVhsStreet, streetName, VHS_DURATION as DURATION, vhsStreet } from '../render/vhs-street';
+import { drawVhsRaster, drawVhsStreet, streetName, VHS_DURATION as DURATION, vhsStreet,
+  vhsAcross, vhsFoot, vhsHeight as targetHeight, vhsLaneAt } from '../render/vhs-street';
 import { drawVhsRoadProp } from '../render/vhs-road-props';
 import { VHS_HERO_MOVES, vhsHeroCel, vhsHeroLayout, vhsHeroMount } from '../render/vhs-hero';
 import { line as L } from '../engine/i18n';
 import { heroArt } from './common';
+import { vhsControls, type filmStrip } from './vhs-controls';
 import './vhs-arcade.css';
 
 type Target = { lane: number; depth: number; speed: number; kind: 'runner' | 'brute' | 'cart' | 'mail'; hp: number; struck: number };
@@ -20,8 +22,6 @@ type Body = { kind: VhsWalker; lane: number; depth: number; age: number };
 const walker = (kind: Target['kind']): kind is VhsWalker => kind === 'runner' || kind === 'brute';
 const PATTERN = [0, -1, 1, 0, 1, -1, 0, -1, 1, -1, 0, 1] as const;
 const W = 960, H = 412;
-const perspective = (depth: number) => .11 + .89 * depth * (.40 + .60 * depth);
-const targetHeight = (depth: number) => 138 * perspective(depth);
 
 // Each entry is painted looking inward from that lane. Each cel registers its muzzle and port.
 const FACINGS = [
@@ -41,8 +41,17 @@ const ROUND_INTERVAL = .115;
 const SHOT_PITCH = [1, .97, 1.035, 1.015, .985] as const;
 const ROAD_STRIKES = [.41, .31, .48, .36, .44] as const;
 
+interface Playback {
+  score: number;
+  complete: boolean;
+  fired: boolean;
+  frame: HTMLCanvasElement;
+  sawPostman: boolean;
+  reel: ReturnType<typeof filmStrip>;
+}
+
 export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElement, sleeve: boolean, armless: boolean,
-  finish: (score: number, complete: boolean, fired: boolean, frame: HTMLCanvasElement) => void) {
+  finish: (result: Playback) => void) {
   const canvas = el('canvas');
   canvas.className = 'vhs-track';
   canvas.width = W;
@@ -60,7 +69,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   const facings = FACINGS.map(facing => ({ ...facing, art: sprite(facing.key) }));
   const moves = sprite(VHS_HERO_MOVES);
   const fallback = sprite(heroArt('hero_departure', armless));
-  const lanes = [L('gauche', 'left'), L('milieu', 'centre'), L('droite', 'right')];
+  let sawPostman = false, feedback = '', feedbackUntil = 0;
   const targets: Target[] = [];
   const bodies: Body[] = [];
   let lane = 0, position = 0, elapsed = 0, nextSpawn = 0, serial = 0;
@@ -69,25 +78,20 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   let tapped = false;
   let stride = 0, weight = 0, burstStart = -Infinity, lastMoved = -Infinity;
   let frame = vhsStreet(0, 0, calmMotion());
-  const foot = (depth: number) => frame.street.skyline + (H - 24 - frame.street.skyline) * perspective(depth);
-  const across = (track: number, depth: number) => frame.center + (W / 2 + track * 243 - frame.center) * perspective(depth);
+  const foot = (depth: number) => vhsFoot(frame, depth);
+  const across = (track: number, depth: number) => vhsAcross(frame, track, depth);
   const flank = (direction: number) => { lane = Math.max(-1, Math.min(1, lane + direction)); };
-  const btn = (text: string, click: () => void) => el('button', { class: 'btn', text, onClick: click });
-  const left = btn(L('← Gauche', '← Left'), () => flank(-1));
-  const right = btn(L('Droite →', 'Right →'), () => flank(1));
-  const autoFire = btn(L('Tir automatique', 'Auto fire'), () => {
-    auto = !auto;
-    autoFire.setAttribute('aria-pressed', String(auto));
-    autoFire.textContent = (auto ? '● ' : '○ ') + L('Tir automatique', 'Auto fire');
-  });
-  autoFire.setAttribute('aria-pressed', 'false');
   const end = () => {
     if (done) return;
     done = true;
     listeners.abort();
-    finish(score, elapsed >= DURATION, round > 0, canvas);
+    note.removeAttribute('aria-live');
+    finish({ score, complete: elapsed >= DURATION, fired: round > 0, frame: canvas, sawPostman, reel: controls.reel });
   };
-  actions.replaceChildren(left, right, autoFire, btn(L('Éjecter', 'Eject'), end));
+  const controls = vhsControls(note, actions, () => auto = !auto, next => {
+    lane = next;
+    tapped = true;
+  }, end);
   // The page the film is played on: its keys are heard wherever the focus is in it.
   const dialog = field.closest<HTMLElement>('.epic-night') ?? field.parentElement!;
   const listeners = new AbortController();
@@ -98,22 +102,38 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); if (!e.repeat) keyFire = tapped = true; }
   }, opts);
   dialog.addEventListener('keyup', (e) => { if (e.code === 'Space') keyFire = false; }, opts);
-  canvas.addEventListener('blur', () => { keyFire = pointerFire = tapped = false; }, opts);
-  const steer = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect();
-    lane = Math.max(-1, Math.min(1, Math.floor(3 * (e.clientX - r.left) / r.width) - 1));
-  };
-  canvas.addEventListener('pointerdown', (e) => {
-    if (!e.isPrimary || e.button !== 0) return;
-    canvas.focus();
-    steer(e);
-    canvas.setPointerCapture(e.pointerId);
-    pointerFire = tapped = true;
-  }, opts);
-  canvas.addEventListener('pointermove', (e) => { if (pointerFire && e.isPrimary) steer(e); }, opts);
-  canvas.addEventListener('pointerup', (e) => { if (e.isPrimary) pointerFire = false; }, opts);
-  canvas.addEventListener('pointercancel', () => { pointerFire = tapped = false; }, opts);
-  canvas.addEventListener('lostpointercapture', () => { pointerFire = false; }, opts);
+  let pointer: number | null = null;
+  const cancel = () => { pointer = null; keyFire = pointerFire = tapped = false; };
+  canvas.addEventListener('blur', cancel, opts);
+  function bind(surface: HTMLElement) {
+    const steer = (e: PointerEvent) => {
+      const r = surface.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      lane = surface === canvas
+        ? vhsLaneAt(frame, targets, x * W, (e.clientY - r.top) * H / r.height)
+        : Math.max(-1, Math.min(1, Math.floor(3 * x) - 1));
+    };
+    surface.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0 || pointer !== null) return;
+      e.preventDefault();
+      canvas.focus({ preventScroll: true });
+      pointer = e.pointerId;
+      surface.setPointerCapture(pointer);
+      steer(e);
+      pointerFire = tapped = true;
+    }, opts);
+    surface.addEventListener('pointermove', e => { if (pointer === e.pointerId) steer(e); }, opts);
+    surface.addEventListener('pointercancel', e => { if (pointer === e.pointerId) cancel(); }, opts);
+    const release = (e: PointerEvent) => {
+      if (pointer !== e.pointerId) return;
+      pointer = null;
+      pointerFire = false;
+    };
+    surface.addEventListener('pointerup', release, opts);
+    surface.addEventListener('lostpointercapture', release, opts);
+  }
+  bind(canvas);
+  bind(controls.pad);
   canvas.focus();
 
   function spawn() {
@@ -169,7 +189,10 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       if (t.depth < 1) continue;
       if (Math.abs(t.lane - position) < .53) {
         misses++;
-        score = Math.max(0, score - 75);
+        const loss = Math.min(75, score);
+        score -= loss;
+        feedback = L('Choc', 'Collision') + (loss ? '  −' + loss + ' pts' : '');
+        feedbackUntil = elapsed + .9;
         combo = 0;
         hitTime = .45;
         audio.play(t.kind === 'cart' ? 'car_door' : 'body_fall', .35);
@@ -202,7 +225,12 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
         score += award;
         targets.splice(targets.indexOf(hit), 1);
         if (walker(hit.kind)) bodies.push({ kind: hit.kind, lane: hit.lane, depth: hit.depth, age: vhsFallStart(hit.kind, elapsed - hit.struck) });
-        if (hit.kind === 'mail') audio.play('tin', .23, 1.2);
+        if (hit.kind === 'mail') {
+          sawPostman = true;
+          feedback = L('★ Facteur', '★ Postman') + '  +' + award + ' pts';
+          feedbackUntil = elapsed + 1.5;
+          audio.play('tin', .23, 1.2);
+        }
       } else if (hit?.kind === 'cart' && round % 3 === 0) audio.play('washer', .15, 1.1);
       const depth = hit?.depth ?? ROAD_STRIKES[round % ROAD_STRIKES.length]!;
       const x = across(hit?.lane ?? position, depth) + (hit ? 0 : (round % 3 - 1) * 9);
@@ -279,6 +307,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       ctx.fill();
       const phase = still ? 0 : (t.depth * (t.kind === 'brute' ? 4 : 7)) % 1;
       const paintedProp = (t.kind === 'mail' || t.kind === 'cart') && drawVhsRoadProp(ctx, t.kind, x, y, size, phase);
+      if (t.kind === 'mail' && paintedProp) sawPostman = true;
       if (t.kind === 'cart' && !paintedProp) {
         ctx.fillStyle = '#302b29';
         ctx.fillRect(x - size * .40, y - size * .53, size * .80, size * .46);
@@ -386,9 +415,12 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
     ctx.fillRect(W - 194, 13, 180, 32);
     ctx.fillStyle = '#f7d990';
     ctx.fillText(String(score).padStart(5, '0') + '  ×' + Math.min(4, 1 + Math.floor(combo / 4)), W - 27, 35);
-    const hazard = targets.find(t => t.kind === 'cart');
-    const readout = score + ' pts · ' + L('Série ', 'Streak ') + combo + ' · ' + lanes[lane + 1] + ' · ' + Math.ceil(DURATION - elapsed) + ' s' + (hazard ? ' · ' + L('Obstacle ', 'Obstacle ') + lanes[hazard.lane + 1] : '') + (misses ? ' · ' + L('Chocs ', 'Hits ') + misses : '');
-    if (note.textContent !== readout) note.textContent = readout;
+    controls.reel.record(camera, elapsed, canvas, score);
+    const cart = targets.find(t => t.kind === 'cart');
+    controls.update({
+      lane, score, combo, misses, remaining: DURATION - elapsed, street: shotName,
+      feedback: elapsed < feedbackUntil ? feedback : '', ...(cart && { cart }),
+    });
   }
   draw();
   return step;
