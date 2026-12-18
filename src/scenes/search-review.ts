@@ -1,0 +1,117 @@
+import { SEARCH_HOURS } from '../core/data/locations';
+import { units } from '../core/encounters';
+import { clockLabel } from '../core/game';
+import { NOISE_PER_LOST_SEARCH } from '../core/street-noise';
+import type { SearchReview } from '../core/search-review';
+import { el } from '../engine/dom';
+import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { costLine, shellChip } from './common';
+import './search-review.css';
+
+export interface ReviewActions {
+  report: SearchReview;
+  cover: () => void;
+  leave: () => void;
+}
+
+export function haulMarks(haul: NonNullable<SearchReview['reduced']>) {
+  const supplies = units(haul.kept);
+  return el('span', { class: 'cost' }, [
+    supplies ? costLine(haul.kept, undefined, '+') : null,
+    haul.shells ? shellChip('+' + haul.shells) : null,
+    !supplies && !haul.shells ? '+0' : null,
+  ]);
+}
+
+function returnTime(option: SearchReview['now'], report: SearchReview) {
+  const late = option.margin !== null && option.margin < 0 ? '+' + durationLabel(-option.margin / 60) : '';
+  const work = !option.enoughTime && report.now.enoughTime ? L('Travaux écourtés', 'Less repair time') : '';
+  const warning = [late, work].filter(Boolean).join(' · ');
+  return el('span', { class: 'review-time' + (warning ? ' late' : '') }, [
+    el('b', { text: clockLabel(option.home) }), warning ? el('small', { text: warning }) : null,
+  ]);
+}
+
+/** Replace the spent puzzle with its consequences. The room photograph and
+ * the noise meter belong to the same visit, including the record throw. */
+export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: string, message: string,
+  retry: () => void, back: () => void, inspect: () => void, actions?: ReviewActions) {
+  const report = actions?.report;
+  const s = S();
+  const heading = el('h2', { text: name });
+  heading.tabIndex = -1;
+  const spent = report?.spent ?? SEARCH_HOURS;
+  const charge = el('strong', { class: 'search-cost paid', text: fmt(s.scavenge.spent, { duration: durationLabel(spent) }) });
+  const loss = report?.lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: report.lost }) : '';
+  const level = (report?.street ?? 0) % NOISE_PER_LOST_SEARCH;
+  const noise = report ? el('span', { class: 'review-noise', title: s.streetNoise.hint }, [
+    s.streetNoise.label + ' +' + report.noise + ' ',
+    el('b', { text: '●'.repeat(level) + '○'.repeat(NOISE_PER_LOST_SEARCH - level) }),
+    loss ? ' · ' + loss : '',
+  ]) : null;
+  const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
+  const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
+  const art = el('aside', { class: 'review-photo' }, [inspectButton, stamp]);
+  art.style.backgroundImage = photo.style.backgroundImage;
+  art.style.backgroundPosition = photo.style.backgroundPosition;
+  const reason = el('p', { class: 'review-message', text: message });
+  reason.setAttribute('role', 'status');
+  const stop = !report || report.retry ? '' : report.stop === 'escorted' ? s.loc.escorted
+    : report.stop === 'noise' ? s.streetNoise.tooLoud : s.loc.noTime;
+
+  const choices = el('div', { class: 'review-options' });
+  const add = (kind: string, label: string, detail: string | HTMLElement | null, action: () => void, option?: SearchReview['now']) => {
+    const button = el('button', { class: 'review-option salvage-' + kind, onClick: event => {
+      if (!button.isConnected || button.disabled || event.detail > 1) return;
+      button.disabled = true;
+      action();
+    } }, [
+      el('span', { class: 'review-offer' }, [
+        el('strong', { class: kind === 'retry' ? 'search-return' : '', text: label }),
+        typeof detail === 'string' ? el('small', { text: detail }) : detail,
+      ]),
+      option && report ? returnTime(option, report) : null,
+    ]);
+    choices.append(button);
+  };
+
+  if (!report || report.retry) {
+    const haul = report?.reduced;
+    const gains = haul ? el('small', { class: 'review-haul' }, [
+      haul.loaded ? L('Avec la mob si réussi', 'If solved with moped') : L('Lot réduit en cas de succès', 'Reduced haul if solved'),
+      haulMarks(haul),
+    ]) : null;
+    add('retry', s.scavenge.ifRetry + durationLabel(report?.retry?.cost ?? SEARCH_HOURS), gains, retry, report?.retry ?? undefined);
+  }
+  if (actions && report?.cover) {
+    add('cover', s.stashCover.target + ' · ' + durationLabel(report.cover.cost),
+      L('Moins de risques de pillage', 'Less likely to be looted'), actions.cover, report.cover);
+  }
+  if (actions && report?.canLeave) add('home', s.loc.leave, null, actions.leave, report.now);
+
+  const aim = report?.target === undefined ? '' : L('Objectif ', 'Target ') + clockLabel(report.target / 60);
+  const banner = el('div', { class: 'review-columns' }, [
+    el('span', { text: aim || L('Suite de la visite', 'Next move') }),
+    el('span', { text: L('Retour prévu', 'Home at') }),
+  ]);
+  const status = report && !report.now.enoughTime ? L('Trop tard pour tout réparer.', 'Too late for all repairs.') : '';
+  const covered = report?.covered ? s.stashCover.intact : '';
+  const note = [stop, covered, status].filter(Boolean).join(' ');
+  const backButton = el('button', { class: 'salvage-back', text: L('Rester sur place', 'Back to the room'), onClick: back });
+  root.replaceChildren(el('section', { class: 'search-review' }, [
+    art, el('div', { class: 'review-page' }, [
+      heading, reason, note ? el('p', { class: 'review-stop', text: note }) : null,
+      report && choices.childElementCount ? banner : null, choices,
+    ]), backButton,
+  ]));
+  root.setAttribute('aria-label', name + ' · ' + charge.textContent);
+  // A held Enter must never pay for another attempt or start the car.
+  heading.addEventListener('keydown', event => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      if (event.shiftKey) backButton.focus();
+      else inspectButton.focus();
+    }
+  });
+  heading.focus({ preventScroll: true });
+}

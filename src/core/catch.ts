@@ -23,6 +23,12 @@ export function catchBands(rng: Rng, width: number): readonly [number, number] {
 
 export const inBand = (position: number, start: number, width: number): boolean => position >= start && position <= start + width;
 
+/** The same side of the band can be early or late depending on the direction of travel. */
+export function catchResult(phase: number, position: number, start: number, width: number) {
+  if (inBand(position, start, width)) return 'caught';
+  return (phase < 1) === (position < start) ? 'early' : 'late';
+}
+
 /**
  * The needle's place on the track, in [0, 1], at `phase` in [0, 2): out on the first half, back on the
  * second. A hanging load slows at the ends of its swing; a slide or a lift keeps an even pace.

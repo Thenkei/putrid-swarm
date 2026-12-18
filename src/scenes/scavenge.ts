@@ -1,8 +1,9 @@
 import './scavenge.css';
+import { showSearchReview, type ReviewActions } from './search-review';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
 import { GATE_HALF_ANGLE, Padlock } from '../core/padlock';
-import { catchBands, inBand, NEEDLE_PACE, needleAt } from '../core/catch';
+import { catchBands, catchResult, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { Rng } from '../core/rng';
 import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
@@ -10,7 +11,7 @@ import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, POR
 import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
-import { fmt, S, durationLabel } from '../engine/i18n';
+import { fmt, S, line, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
 import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
 
@@ -28,6 +29,7 @@ export interface Reveal {
 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
+  private readonly photo = el('aside', { class: 'salvage-photo' });
   private readonly board = el('div', { class: 'salvage-board' });
   private readonly status = el('div', { class: 'salvage-status' });
   private readonly instruction = el('p', { class: 'salvage-instruction' });
@@ -36,13 +38,14 @@ export class ScavengePanel {
   private advance: ((dt: number) => void) | null = null;
   private finishPresentation: (() => void) | null = null;
 
+  private returnToReview: (() => void) | null = null;
   private mowerRunning = false;
   private started = false;
   private finished = false;
   private coursePaused = false;
 
   constructor(
-    puzzle: Puzzle, spotName: string, spot: SearchSpot, plate: string, rng: Rng, level: PuzzleLevel,
+    puzzle: Puzzle, private readonly spotName: string, spot: SearchSpot, plate: string, rng: Rng, level: PuzzleLevel,
     private readonly solved: () => void, private readonly onCancel: () => void,
     private readonly onStart: () => void,
     private readonly onFailure: (message: string, present?: (show: () => void) => void) => void,
@@ -68,9 +71,9 @@ export class ScavengePanel {
     const cost = this.cost;
     cost.textContent = fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) });
     cost.setAttribute('role', 'status');
-    const photo = el('aside', { class: 'salvage-photo', style: { backgroundPosition: `${spot.x * 100}% ${spot.y * 100}%` } }, [
-      el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]),
-    ]);
+    const photo = this.photo;
+    photo.style.backgroundPosition = `${spot.x * 100}% ${spot.y * 100}%`;
+    photo.append(el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]));
     const closeUp = puzzle.kind === 'records' ? 'plate_records' : spot.fatalMiss === 'lift' ? 'plate_lift_raised' : null;
     const url = (closeUp && assetUrl(closeUp)) || assetUrl(plate);
     if (spot.fatalMiss === 'lift') {
@@ -157,21 +160,29 @@ export class ScavengePanel {
     this.returnPreview.hidden = !forecast;
   }
 
-  showFailure(message: string, retry: (() => void) | null, retryForecast?: string): void {
-    const s = S().scavenge;
-    this.setForecast(retryForecast && S().scavenge.ifRetry + retryForecast);
-    this.board.replaceChildren(el('strong', { text: fmt(s.spent, { duration: durationLabel(SEARCH_HOURS) }) }));
-    this.board.className = 'salvage-board';
-    this.status.textContent = message;
-    if (retry) {
-      const button = el('button', { class: 'salvage-piece salvage-retry', text: fmt(s.retry, { duration: durationLabel(SEARCH_HOURS) }), onClick: () => {
-        if (!button.isConnected || button.disabled) return;
-        button.disabled = true;
-        retry();
-      } });
-      this.board.append(button);
-      button.focus();
-    } else this.root.querySelector<HTMLButtonElement>('.salvage-back')?.focus();
+  showFailure(message: string, retry: () => void, actions?: ReviewActions): void {
+    this.advance = null;
+    const frozen = this.root.querySelector<HTMLElement>('.salvage-case')!;
+    const inspect = () => {
+      const review = this.root.firstElementChild!;
+      const back = frozen.querySelector<HTMLButtonElement>('.salvage-back')!;
+      frozen.classList.add('attempt-frozen');
+      // Keep exactly what was on screen. Never redeal the pieces or restart a timer.
+      for (const button of this.board.querySelectorAll('button')) button.disabled = true;
+      this.status.textContent = message;
+      this.status.classList.remove('fumbling');
+      this.cost.textContent = line('Geste précédent', 'Last attempt');
+      this.setForecast();
+      back.textContent = line('Retour au bilan', 'Back to results');
+      this.root.replaceChildren(frozen);
+      back.focus({ preventScroll: true });
+      this.returnToReview = () => {
+        this.returnToReview = null;
+        this.root.replaceChildren(review);
+        review.querySelector<HTMLButtonElement>('.review-inspect')?.focus({ preventScroll: true });
+      };
+    };
+    showSearchReview(this.root, this.photo, this.spotName, message, retry, this.onCancel, inspect, actions);
   }
 
   focus(): void {
@@ -180,7 +191,8 @@ export class ScavengePanel {
 
   cancel(): void {
     // A committed action goes straight to its result when its animation is dismissed.
-    if (this.finishPresentation) this.finishPresentation();
+    if (this.returnToReview) this.returnToReview();
+    else if (this.finishPresentation) this.finishPresentation();
     else this.onCancel();
   }
 
@@ -360,7 +372,10 @@ export class ScavengePanel {
       screen.dataset.page = 'index';
       const routes = shuffled([0, 1, 2], rng).map(index => this.button(entries[index]!, () => {
         if (index !== 0) {
-          keys.querySelectorAll('button').forEach(button => { button.disabled = true; });
+          keys.querySelectorAll('button').forEach(button => {
+            button.disabled = true;
+            if (button.textContent === entries[index]) button.classList.add('missed-choice');
+          });
           this.miss(s.directoryMiss, screen);
           return;
         }
@@ -396,6 +411,7 @@ export class ScavengePanel {
       let showMiss: (() => void) | undefined;
       if (target.miss !== null) {
         // The throw is committed now. Its consequences must survive a reload during the flight.
+        buttons.children[index]!.classList.add('missed-choice');
         this.onNoise(target.noise);
         this.onFailure(target.miss, show => { showMiss = show; });
       }
@@ -450,7 +466,7 @@ export class ScavengePanel {
         this.status.textContent = '';
         if (selected.size !== 2) return;
         if (sum === target) this.solved();
-        else this.miss(fmt(s.wrongSum, { n: sum }));
+        else this.miss(fmt(s.wrongSum, { n: sum, unit, target }));
       });
       button.value = String(weight);
       pieces.append(button);
@@ -522,8 +538,12 @@ export class ScavengePanel {
     draw();
     grid.append(...buttons);
     this.board.append(grid, this.button(s.routeTest, () => {
-      if (!traceCircuit(board).complete) this.miss(s.routeBroken, grid);
-      else this.succeed();
+      const trace = traceCircuit(board);
+      if (trace.complete) return this.succeed();
+      const last = [...trace.lit].at(-1);
+      const index = last ?? board.inlet * board.side;
+      buttons[index]!.classList.add('missed-choice');
+      this.miss(last === undefined ? s.inletBlocked : fmt(s.routeBroken, { n: index + 1 }), grid);
     }));
   }
 
@@ -568,7 +588,8 @@ export class ScavengePanel {
     const action = this.button(s.catchRing, () => {
       if (lock.open) return this.solved();
       if (!lock.catchRing()) {
-        this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${s.slipped}`, housing);
+        const hour = Math.round(lock.angles[lock.setRings]! / 30) || 12;
+        this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${fmt(s.slipped, { hour })}`, housing);
         return;
       }
       paint();
@@ -633,8 +654,9 @@ export class ScavengePanel {
     placeBand();
     this.status.textContent = fmt(s.caught, { n: 0 });
     const grab = this.button(action, () => {
-      if (!inBand(position, bands[count]!, width)) {
-        this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion]}`, track);
+      const result = catchResult(phase, position, bands[count]!, width);
+      if (result !== 'caught') {
+        this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion][result]}`, track);
         return;
       }
       if (++count === bands.length) return this.succeed();
@@ -709,7 +731,11 @@ export class ScavengePanel {
       });
       const take = this.button(s.rummageTake, () => {
         const result = pile.take(item);
-        if (result === 'wrong') return this.miss(fmt(s.rummageWrong, { item: name, what: said(item) }));
+        if (result === 'wrong') {
+          card.classList.add('missed-choice');
+          reveal.textContent = said(item);
+          return this.miss(fmt(s.rummageWrong, { item: name, what: said(item) }));
+        }
         audio.play('ready');
         if (result === 'done') return this.solved();
         paint();

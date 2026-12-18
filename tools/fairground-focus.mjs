@@ -26,6 +26,8 @@ try {
     await page.bringToFront();
     await page.goto(process.argv[2] ?? 'http://localhost:5173/');
     await page.getByRole('button',{name:'Continuer',exact:true}).click();
+    // On the first visit the family leaves the grocery before Hugo can enter the fair.
+    await page.getByRole('dialog',{name:'Devant l’épicerie'}).getByRole('button',{name:'OK'}).click();
     await away.goto('about:blank');
     // Disable the automation focus override so switching windows generates a real blur.
     for (const tab of [page,away]) {
@@ -40,7 +42,16 @@ try {
     assert.equal((await read()).hoursLeft,preview.value.paid.hoursLeft);
     if (mode === 'late') {
       await page.locator('.salvage-retry').waitFor();
-      assert.deepEqual((await read()).outing.trunk,save.outing.trunk);
+      const missed = await read();
+      assert.deepEqual(missed.outing.trunk,save.outing.trunk);
+      await page.locator('.review-inspect').click();
+      const arena = page.locator('.attempt-frozen .vachette-arena');
+      const position = await arena.getAttribute('style');
+      await page.waitForTimeout(300);
+      assert.equal(await arena.getAttribute('style'),position);
+      await page.keyboard.press('Escape');
+      await page.locator('.salvage-retry').waitFor();
+      assert.deepEqual(await read(),missed);
     } else {
       await page.locator('.vachette-arena[data-in-band=true]').waitFor();
       await page.evaluate(() => {

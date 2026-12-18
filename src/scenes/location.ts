@@ -23,7 +23,9 @@ import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
+import { reducedHaul, searchReview } from '../core/search-review';
 import { repairNeed } from '../core/repair-supplies';
+import { haulMarks } from './search-review';
 import { showSupplies, supplyButton } from './repair-supplies';
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
@@ -292,6 +294,7 @@ export class LocationScene implements Scene {
     const location = LOCATIONS[this.id];
     const progress = state.locations[this.id];
     const spotNames = s.spot[this.id] as Readonly<Record<string, string>>;
+    const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const dispute = this.dispute;
     const coverTargets = concealableSpots(state);
 
@@ -343,13 +346,16 @@ export class LocationScene implements Scene {
       const coverTarget = this.concealing && coverTargets.includes(index);
       const receipt = looted && this.id === 'hardware' && index === HARDWARE_SPRING_BIN && state.springReceipt === 'left';
       const blocked = !done && !receipt && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
+      const repeat = !done && !blocked && !this.concealing && hasSlipped(state, this.id, index)
+        ? reducedHaul(state, spot, puzzles[spot.key]!.kind) : null;
+      const reduced = repeat ? [line('Lot réduit', 'Reduced haul'), repeat.loaded && s.encounter.arrival.withMoped].filter(Boolean).join(' · ') : null;
       const status = coverTarget ? s.stashCover.target
         : receipt ? covered ? s.stashCover.tornReceipt : s.springReceipt.found
-        : covered ? looted ? s.stashCover.torn : s.stashCover.intact
+        : covered ? looted ? s.stashCover.torn : [s.stashCover.intact, reduced].filter(Boolean).join(' · ')
         : looted ? s.loc.looted
         : done ? s.loc.searched
-        : opened ? s.viceLeftovers.found : null;
-      const hint = el(
+        : opened ? s.viceLeftovers.found : reduced;
+      const hint = repeat ? haulMarks(repeat) : el(
         'span',
         { class: 'cost' },
         [...RESOURCE_IDS.filter((id) => spot.loot[id]).map((id) => {
@@ -365,7 +371,7 @@ export class LocationScene implements Scene {
         {
           class: `spot ${done ? 'done' : ''} ${looted ? 'looted' : ''} ${blocked ? 'blocked' : ''} ${receipt ? 'has-receipt' : ''} ${covered ? 'covered' : ''} ${coverTarget ? 'cover-target' : ''} ${opened ? 'vice-leftovers' : ''}`,
           style: { left: `${p.x}px`, top: `${p.y}px` },
-          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status ?? this.searchForecast(afterSearch),
+          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status && !repeat ? status : this.searchForecast(afterSearch),
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
@@ -737,7 +743,8 @@ export class LocationScene implements Scene {
   private search(index: number, at: { x: number; y: number }, retry = false): void {
     if (this.puzzle || this.meeting || this.panel.open) return;
     const s = S();
-    const result = prepareSearch(this.state, index);
+    const beforeSearch = this.state;
+    const result = prepareSearch(beforeSearch, index);
     if (!result.ok) {
       const code = result.error.code;
       if (code === 'already_searched') return;
@@ -775,22 +782,20 @@ export class LocationScene implements Scene {
     };
     const attempt = result.value;
     const puzzle = puzzles[spot.key]!;
-    // Outcomes were prepared before the attempt. Carry the noise and the lost minutes already saved into them.
+    // A prepared outcome predates live noise and extra turns. Keep the saved clock
+    // exactly, including a partial last minute when only the return drive is left.
     let heard = 0;
-    let fumbled = 0;
-    // The red box of the till was tried during this attempt: its minutes are in `fumbled`, its mark is carried too.
     let strayed = false;
-    const withNoise = (state: GameState): GameState => {
-      const next = loseDaylight(makeNoise(state, heard), fumbled);
+    const withCosts = (state: GameState): GameState => {
+      const next = { ...makeNoise(state, heard), hoursLeft: this.state.hoursLeft };
       heard = 0;
-      fumbled = 0;
       return strayed ? markGaugeStrayed(next) : next;
     };
     const collect = (portion?: 'oneBox') => {
       close();
       const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
       const success = attempt.graded(finish, portion);
-      this.collect(index, { ...success, state: withNoise(success.state) }, at, portion ? 'plain' : finish);
+      this.collect(index, { ...success, state: withCosts(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
       this.checkEscort();
     };
@@ -798,7 +803,7 @@ export class LocationScene implements Scene {
       puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
       () => collect(),
       () => {
-        if (heard > 0 || fumbled > 0 || strayed) this.refresh();
+        if (heard > 0 || strayed || (handled && this.state.hoursLeft !== attempt.paid.hoursLeft)) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) {
           this.roomLife.disturbed(at);
@@ -823,21 +828,25 @@ export class LocationScene implements Scene {
           return;
         }
         this.depth.disturb(index);
-        this.app.state = withNoise(attempt.failure);
+        this.app.state = withCosts(attempt.failure);
         this.app.save();
         this.refresh();
         present(() => {
-          this.noticeLostSearch(attempt.paid);
-          const next = prepareSearch(this.state, index);
-          if (next.ok) this.puzzle?.showFailure(message, () => {
+          const report = searchReview(beforeSearch, this.state, index, puzzle.kind);
+          if (!report || !this.puzzle) return;
+          this.puzzle.showFailure(message, () => {
             this.roomLife.disturbed(at);
             close();
             this.search(index, at, true);
-          }, this.searchForecast(next.value.paid.hoursLeft));
-          else {
-            const reason = next.error.code === 'escorted_out' ? this.stopLine : s.loc.noTime;
-            this.puzzle?.showFailure(`${message} ${reason}`, null);
-          }
+          }, {
+            report,
+            cover: () => {
+              close();
+              this.hideStash(index, at);
+              this.checkEscort();
+            },
+            leave: () => { close(); this.leave(); },
+          });
         });
       },
       amount => {
@@ -859,11 +868,9 @@ export class LocationScene implements Scene {
         // The till's drawer open for the second time: two boxes, and the number is what counts (core/shell-trail.ts).
         ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.state, () => {
           // Saved as it is lost, like a fumble: it stands however the attempt ends.
-          const before = this.state.hoursLeft;
           this.app.state = strayGauge(this.state);
           this.app.save();
           strayed = true;
-          fumbled += Math.round((before - this.state.hoursLeft) * 60);
           this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
         }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
         onFumble: minutes => {
@@ -871,8 +878,7 @@ export class LocationScene implements Scene {
           const before = this.state.hoursLeft;
           this.app.state = loseDaylight(this.state, minutes);
           this.app.save();
-          const lost = Math.round((before - this.state.hoursLeft) * 60);
-          fumbled += lost;
+          const lost = (before - this.state.hoursLeft) * 60;
           if (lost > 0) this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
           return lost;
         } },

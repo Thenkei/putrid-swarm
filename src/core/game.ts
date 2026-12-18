@@ -4,7 +4,7 @@
 import { BARRICADE, HOUSE_MAX_HP } from './data/devices';
 import { mechanicAtBench } from './mechanic-hours';
 import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMechanicSearch, recordMopedAskedRound, recordMopedAtDoor, recordMopedMissed } from './mechanic-invoice';
-import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef } from './data/locations';
+import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef, type SearchSpot } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
 import { markRefuge } from './refuge';
@@ -20,7 +20,7 @@ import { spotRevealed } from './planque';
 import { FAILED_ATTEMPT_NOISE, makeNoise, searchesLostToNoise } from './street-noise';
 import { hasSlipped, lootFor, recordSlip, type Finish } from './finish';
 import { unloadMoped } from './epics';
-import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationProgress, NeighborId, NightReport, OutingMark, ResourceId, Result } from './types';
+import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationProgress, NeighborId, NightReport, Outing, OutingMark, ResourceId, Result } from './types';
 import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
 import { gain } from './yard';
@@ -433,7 +433,10 @@ export interface SearchAttempt {
   readonly graded: (finish: Finish, portion?: 'oneBox') => SearchOutcome;
 }
 
-export function prepareSearch(state: GameState, spotIndex: number): Result<SearchAttempt, DayError> {
+/** Eligibility and price only. Showing the way out of a failed attempt never deals the next one. */
+export function searchTerms(state: GameState, spotIndex: number): Result<{
+  location: LocationDef; spot: SearchSpot; progress: LocationProgress; outing: Outing; opened: boolean; searchHours: number;
+}, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where === 'home' || state.where === 'road') return err({ code: 'not_there' });
   const location = LOCATIONS[state.where];
@@ -454,6 +457,13 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
   if (state.hoursLeft + 1e-9 < needed) return err({ code: 'no_time', needed });
 
   if (visitSearchesLeft(state, location) === 0) return err({ code: 'escorted_out' });
+  return ok({ location, spot, progress, outing, opened, searchHours });
+}
+
+export function prepareSearch(state: GameState, spotIndex: number): Result<SearchAttempt, DayError> {
+  const terms = searchTerms(state, spotIndex);
+  if (!terms.ok) return terms;
+  const { location, spot, progress, outing, opened, searchHours } = terms.value;
   const visitKey = visitKeyFor(state, location.id);
   const searchesThisVisit = state.flags[visitKey] ?? 0;
 

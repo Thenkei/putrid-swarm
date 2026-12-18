@@ -203,6 +203,50 @@ try {
     assert.equal(after.hoursLeft,before.hoursLeft-.5,key);
     assert.ok(after.locations[id].searched.includes(index),key);
   }
-  assert.deepEqual(errors,[]);
   console.log('Records, untimed fairground and directory collected in portrait');
+
+  // Inspect the exact missed choice. No redeal, payment or extra noise while studying a mistake.
+  for(const [id,key] of [['grocery','records'],['grocery','vachette'],['post','minitel'],['hardware','shelves'],['shed','bench']]) {
+    const index=await shop('fr',id,key);
+    if(await page.locator('.modal.met').isVisible()) await tap('.modal.met .btn-primary');
+    await tap('.place-list-item[data-line="'+index+'"]');
+    if(key==='records') {
+      await page.locator('.record-albums button').first().tap();
+      await page.locator('.record-targets button',{hasText:'Vitrine'}).tap();
+      assert.match(await page.locator('.review-noise').innerText(),/\+3.*−1/);
+    } else if(key==='vachette') {
+      await page.locator('.vachette-controls button').first().tap();
+      await page.locator('.review-inspect').waitFor();
+    } else if(key==='minitel') {
+      await tap('.directory-keys button');
+      await page.locator('.directory-keys button',{hasText:'B / 17'}).tap();
+    } else if(key==='shelves') {
+      await page.waitForFunction(()=>!document.querySelector('.lock-housing').classList.contains('aligned'));
+      await tap('.lock-controls button');
+    } else {
+      const wrong=await page.evaluate(async () => {
+        const { Rummage } = await import('/src/core/rummage.ts');
+        const { spotRng } = await import('/src/core/scavenge.ts');
+        const { searchAttemptKey } = await import('/src/core/game.ts');
+        const { PUZZLE_CURVE, puzzleLevel } = await import('/src/core/difficulty.ts');
+        const state=window.__app.state;
+        const pile=new Rummage(spotRng(state.seed,'shed','bench',searchAttemptKey(state)),PUZZLE_CURVE[puzzleLevel(state)].rummage);
+        return pile.order.findIndex(item=>!pile.reveal(item).good);
+      });
+      await page.locator('.rummage-item').nth(wrong).locator('button').last().tap();
+    }
+    await page.locator('.search-review').waitFor();
+    const saved=await save();
+    await tap('.review-inspect');
+    await page.locator('.attempt-frozen').waitFor();
+    assert.equal(await page.locator('.salvage-board button:enabled').count(),0,key);
+    if(['bench','minitel','records'].includes(key)) assert.equal(await page.locator('.missed-choice').count(),1,key);
+    await shot('review-'+key);
+    await tap('.salvage-back');
+    await page.locator('.search-review').waitFor();
+    assert.deepEqual(await save(),saved,key);
+    await tap('.salvage-back');
+  }
+  assert.deepEqual(errors,[]);
+  console.log('Record, course, directory, lock and rummage misses reviewed without extra cost');
 } finally { await browser.close(); }

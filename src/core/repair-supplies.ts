@@ -2,6 +2,7 @@ import { HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, typ
 import { driveThroughYard } from './driveway';
 import { deliveryAfterPayment, NO_STOCK, units } from './encounters';
 import { epicFlag, mopedGain } from './epics';
+import { hasSlipped } from './finish';
 import { isUnlocked, visitBudget, visitSearchesLeft } from './game';
 import { GARAGE_WORKBENCH, hasViceLeftovers } from './garage-vice';
 import { spotRevealed } from './planque';
@@ -41,12 +42,15 @@ function opportunities(state: GameState, place: LocationDef, missing: Cost) {
     if (state.encounter?.kind === 'dispute' && state.encounter.spot === index) return;
     const vice = budget ? budget.pickup === 'springs' && index === GARAGE_WORKBENCH : hasViceLeftovers(state, place.id, index);
     if (budget && !vice && !budget.spots.includes(spot)) return;
+    // Every variable material lot is graded. A miss fixes its yield at the
+    // bottom of the range for this visit only, even after reloading the room.
+    const rough = !atHome && hasSlipped(state, place.id, index);
     const lot: Lot = { index, paid: !vice, search: true, low: {}, high: {} };
     for (const id of RESOURCE_IDS) {
       const range = spot.loot[id];
       if (!range || !missing[id] || (vice && id !== 'springs')) continue;
       lot.low[id] = range[0];
-      lot.high[id] = range[1];
+      lot.high[id] = rough ? range[0] : range[1];
     }
     if (units(lot.high)) lots.push(lot);
   });

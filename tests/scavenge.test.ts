@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GATE_HALF_ANGLE, Padlock } from '../src/core/padlock';
 import { createRng } from '../src/core/rng';
-import { catchBands, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
+import { catchBands, catchResult, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
 import { probeCost, Rummage, RUMMAGE, type LoudCost, type RummageShape, type TakeResult } from '../src/core/rummage';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, scaleWeights, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
@@ -254,6 +254,13 @@ describe('the fairground', () => {
 });
 
 describe('timing bands', () => {
+  it('reports the direction of the miss, accepting either edge on both sweeps', () => {
+    for (const phase of [.25, 1.75]) {
+      expect(catchResult(phase, .2, .4, .1)).toBe(phase < 1 ? 'early' : 'late');
+      expect(catchResult(phase, .6, .4, .1)).toBe(phase < 1 ? 'late' : 'early');
+      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1)).toBe('caught');
+    }
+  });
   it.each(PUZZLE_LEVELS)('keeps both bands on the track, apart, and moves the second one between attempts at level %i', level => {
     const width = PUZZLE_CURVE[level].catchWidth;
     const seconds = new Set<number>();
