@@ -122,7 +122,7 @@ async function tour(lang,touch) {
     await shot('secured');
     await tap('.drill-close');
     assert.equal(await save(),built);
-    await tap('.tool-row + .tool-row button');
+    await tap('[data-work="undo"]');
     const restored = await save();
     for(const key of ['hoursLeft','inventory']) assert.deepEqual(JSON.parse(restored)[key],JSON.parse(before)[key]);
     assert.deepEqual(JSON.parse(restored).yard.devices,JSON.parse(before).yard.devices);

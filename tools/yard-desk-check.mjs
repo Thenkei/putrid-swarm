@@ -148,7 +148,7 @@ try {
     assert.equal(placed.hours,start.hours-.5);
     await tap('.yard-free');
     assert.equal((await current()).mode.kind,'idle');
-    await tap('.tool-row + .tool-row button');
+    await tap('[data-work="undo"]');
     assert.deepEqual(await current(),start);
     await jump(2);
     const gate = '[data-door=portail] .icon-btn';

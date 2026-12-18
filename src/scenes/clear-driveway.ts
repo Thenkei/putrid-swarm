@@ -3,7 +3,7 @@ import { drivewayChoices, drivewayObstacles, type DrivewayChoice, type DrivewayO
 import { LOCATIONS } from '../core/data/locations';
 import { clockLabel, isUnlocked, roundTripHours, visitBudget } from '../core/game';
 import { sectorOf } from '../core/map';
-import { RESOURCE_IDS, SECTOR_IDS, type GameState } from '../core/types';
+import { RESOURCE_IDS, SECTOR_IDS, type DeviceTypeId, type GameState } from '../core/types';
 import { isFresh } from '../core/yard';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -72,7 +72,7 @@ export class ClearDriveway {
   } });
 
   constructor(private readonly state: GameState, private readonly draft: MapDraft | undefined, deviceId: number | undefined,
-    private readonly leave: (choice?: DrivewayChoice) => void) {
+    private readonly leave: (choice?: DrivewayChoice & { type: DeviceTypeId }) => void) {
     this.obstacles = drivewayObstacles(state);
     this.index = Math.max(0, this.obstacles.findIndex(o => o.device.id === deviceId));
     this.preview = drivewayChoices(state, this.current);
@@ -269,6 +269,6 @@ export class ClearDriveway {
 
   private close(choice?: DrivewayChoice) {
     this.dispose();
-    this.leave(choice);
+    this.leave(choice && { ...choice, type: this.current.device.type });
   }
 }

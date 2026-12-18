@@ -271,7 +271,7 @@ export class App {
     this.ui.replaceChildren();
     this.ui.inert = false;
     this.pointer.down = false;
-    this.toastHost.replaceChildren();
+    this.clearToast();
     this.scene = scene;
     if (this.replayOrigin) this.replayOrigin.exit.hidden = false;
     scene.enter?.();
@@ -314,6 +314,10 @@ export class App {
   }
 
   // ───────────────────────────── Feedback ─────────────────────────────
+
+  clearToast(): void {
+    this.toastHost.replaceChildren();
+  }
 
   toast(message: string, kind: 'info' | 'error' | 'good' = 'info'): void {
     if (!message) return;

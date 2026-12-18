@@ -88,6 +88,14 @@ async function tour(lang,touch,scenario = '') {
     await page.locator('.driveway-work').waitFor();
     await page.waitForTimeout(500);
     const before = await save();
+    const revise = async changed => {
+      await page.keyboard.press('Backspace');
+      assert.deepEqual(JSON.parse(await save()),JSON.parse(before));
+      assert.ok(await page.locator('.driveway-count').isVisible());
+      await page.keyboard.press('Control+y');
+      assert.deepEqual(JSON.parse(await save()),changed);
+      assert.equal(await page.locator('.driveway-count').count(),0);
+    };
     await shot('yard');
     if (touch && !scenario) {
       // The crossed log in the actual day view opens the same tool on that object.
@@ -117,6 +125,7 @@ async function tour(lang,touch,scenario = '') {
       assert.equal(changed.hoursLeft,scenario==='late'?1.75:2.5);
       assert.equal(wagonPlan(changed).impacts.length,0);
       assert.equal(changed.yard.devices.length,run.yard.devices.length-Number(scenario==='short'));
+      await revise(changed);
       await tap('.driveway-work');
       await page.locator('.pin.sel[data-pin=garage]').waitFor();
       await page.waitForTimeout(500);
@@ -179,6 +188,7 @@ async function tour(lang,touch,scenario = '') {
     assert.deepEqual(changed.inventory,run.inventory);
     assert.equal(wagonPlan(changed).impacts.length,0);
     assert.equal(wagonPlan(changed).route,'forward');
+    await revise(changed);
     await page.waitForTimeout(550);
     await shot('free');
     await tap('.driveway-work');

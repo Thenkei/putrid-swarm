@@ -72,7 +72,6 @@ import {
   deviceAt,
   dismantle,
   isFresh,
-  lastFresh,
   missingFor,
   placementProblem,
   refundOf,
@@ -85,7 +84,6 @@ import {
   tallyOf,
   type YardError,
   turnDevice,
-  undoLastBuild,
   wasSilent,
 } from '../core/yard';
 import { STAGE_H, STAGE_W, type App, type Pinch, type Pointer, type Scene } from '../engine/app';
@@ -115,6 +113,8 @@ import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
 import { VISIBLE_DOORS } from '../render/house';
 import { renderYardDesk } from './yard-desk';
+import { YardHistory, type Work, type Direction } from '../core/yard-history';
+import { workControls, workLabel } from './yard-history';
 import { daylightMeter, costLine, describeCost, inventoryBar, showStockChanges } from './common';
 import { shellsOf } from '../core/shells';
 import { goEscape, goMap, goNightfall, goTitle } from './flow';
@@ -278,6 +278,7 @@ export class DayScene implements Scene {
   private readonly squirrelMotion = new SquirrelMotion();
   private reveal: number;
   private readonly particles: Particle[] = [];
+  private readonly workHistory = new YardHistory();
   private readonly construction = new Map<number, Construction>();
   private dismantling: { readonly device: DeviceInstance; readonly lift: number; age: number }[] = [];
   private readonly deviceWork = new Map<number, DeviceWork>();
@@ -373,7 +374,14 @@ export class DayScene implements Scene {
     return { rot: this.rot, zoom: this.zoom, cx: this.cx, cy: this.cy, ...RECT };
   }
 
+  // Pointer events handle panning, pinching and fence strokes. On mobile,
+  // letting the browser fling the canvas can swallow the next toolbar tap.
+  private stopFling(event: TouchEvent) {
+    if (event.cancelable) event.preventDefault();
+  }
+
   enter(): void {
+    this.app.canvas.addEventListener('touchmove', this.stopFling, { passive: false });
     this.daylightProgress = 1 - this.state.hoursLeft / DAY_HOURS;
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
@@ -434,6 +442,7 @@ export class DayScene implements Scene {
   }
 
   exit(): void {
+    this.app.canvas.removeEventListener('touchmove', this.stopFling);
     hush();
     this.whistle?.pause();
     this.cancelNight?.();
@@ -519,8 +528,9 @@ export class DayScene implements Scene {
     }
 
     const stock = inventoryBar(state.inventory, shellsOf(state));
-    if (this.previousStock) showStockChanges(stock, this.previousStock.inventory, shellsOf(this.previousStock));
-    const daylight = daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft);
+    const previous = this.drag?.painted ? this.drag.start : this.previousStock;
+    if (previous) showStockChanges(stock, previous.inventory, shellsOf(previous));
+    const daylight = daylightMeter(state.hoursLeft, previous?.hoursLeft);
     this.previousStock = state;
     const houseMeter = el('span', { title: `${yard.houseHp} / ${HOUSE_MAX_HP}`, class: `meter house ${yard.houseHp <= 35 ? 'low' : ''}` }, [el('i', { style: { width: `${(yard.houseHp / HOUSE_MAX_HP) * 100}%` } })]);
     const topbar = el('div', { class: 'topbar' }, [
@@ -602,7 +612,6 @@ export class DayScene implements Scene {
       return button;
     });
     this.refreshBuildArt();
-    const fresh = lastFresh(state);
     const sites = repairSites(yard);
     const broken = brokenDevices(yard);
     const wrecks = broken.length;
@@ -646,13 +655,7 @@ export class DayScene implements Scene {
         }, [yardActionIcon(dismantleIcon), s.day.dismantle]),
         repairAllButton,
       ]),
-      el('div', { class: 'tool-row undo-build' }, [el('button', {
-        class: 'btn',
-        text: s.day.undo,
-        disabled: !fresh,
-        title: fresh ? fmt(s.day.undoTitle, { name: s.device[fresh.type].name }) : s.day.undoNone,
-        onClick: () => this.undo(),
-      })]),
+      workControls(state, this.workHistory, direction => this.reviseWork(direction)),
       el('div', { class: 'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, place => goMap(this.app, place))]),
     ]);
 
@@ -715,7 +718,7 @@ export class DayScene implements Scene {
         () => {
           const repair = repairHouse(this.state);
           const message = repair.ok ? s.day.repaired + ' · ' + fmt(s.day.repairHp, { from: yard.houseHp, to: repair.value.yard.houseHp }) : '';
-          this.apply(repair, message, 'build');
+          this.apply(repair, message, 'build', { kind: 'repair', target: 'house' });
         },
       ),
     ]) : null;
@@ -1584,7 +1587,8 @@ export class DayScene implements Scene {
       if (choice) {
         this.hoverDevice = null;
         this.placed = null;
-        this.apply(ok(choice.state), choice.target ? line('Défense déplacée', 'Defense moved') : S().day.dismantled, choice.target ? 'build' : 'click');
+        this.apply(ok(choice.state), choice.target ? line('Défense déplacée', 'Defense moved') : S().day.dismantled, choice.target ? 'build' : 'click',
+          { kind: choice.target ? 'move' : 'dismantle', type: choice.type });
       }
       this.app.refreshPointer();
       this.info.querySelector<HTMLButtonElement>('.driveway-work')?.focus({ preventScroll: true });
@@ -1952,7 +1956,7 @@ export class DayScene implements Scene {
       this.updateInfo();
       return;
     }
-    if (this.hoverDevice) this.apply(turnDevice(this.state, this.hoverDevice.id), '', 'click');
+    if (this.hoverDevice) this.apply(turnDevice(this.state, this.hoverDevice.id), '', 'click', { kind: 'turn', type: this.hoverDevice.type });
   }
 
   private routeLabel(button = this.root.querySelector<HTMLButtonElement>('.view-tools [aria-pressed]')): void {
@@ -1997,18 +2001,33 @@ export class DayScene implements Scene {
     this.updateInfo();
   }
 
-  /** Takes back the last piece laid today, whole: materials and daylight. */
-  private undo(): void {
+  private reviseWork(direction: Direction): void {
     this.drag = null;
-    const result = undoLastBuild(this.state);
-    if (!result.ok) {
+    const next = this.workHistory.take(this.state, direction);
+    if (!next) {
       audio.play('deny');
-      this.app.toast(yardErrorText(result.error), 'error');
+      this.app.toast(direction === 'undo' ? S().err.nothing_to_undo : S().day.redoNone, 'error');
       return;
     }
-    const { device } = result.value;
-    if (this.hoverDevice?.id === device.id) this.hoverDevice = null;
-    this.apply(ok(result.value.state), fmt(S().day.undone, { name: S().device[device.type].name }), 'click');
+    const active = this.root.querySelector('.undo-build button:focus-visible');
+    // Settle any interrupted work before painting the reversal. A restored
+    // device must never be shown lifting away, or a cancelled hammer strike heard.
+    this.placed = null;
+    this.hoverDevice = null;
+    this.construction.clear();
+    this.dismantling = [];
+    this.deviceWork.clear();
+    this.doorWork.clear();
+    this.houseWork = undefined;
+    this.repairSounds = [];
+    const redo = direction === 'redo';
+    const kind = next.entry.work.kind;
+    const sound = redo && kind === 'upgrade' ? 'bolt_seat' : redo && kind === 'repair' ? 'build' : 'click';
+    this.apply(ok(next.state), workLabel(next, redo ? 'redone' : 'undone'), sound);
+    if (active) {
+      const match = this.root.querySelector<HTMLButtonElement>(`[data-work="${direction}"]:enabled`);
+      (match ?? this.root.querySelector<HTMLButtonElement>('.undo-build button:enabled'))?.focus({ preventScroll: true });
+    }
   }
 
   private finishRepairs(steps: readonly RepairKey[]): boolean {
@@ -2024,7 +2043,8 @@ export class DayScene implements Scene {
     this.zoom = target.zoom;
     this.moveView(project(this.view, target.cx, target.cy), { x: (RECT.x + SIDEBAR_X) / 2, y: RECT.y + RECT.h / 2 }, 1);
     const message = fmt(line('{n} {n:réparation|réparations}', '{n} {n:repair|repairs}'), { n: steps.length });
-    return this.apply(result, message + ' · ' + clockLabel(result.value.hoursLeft), 'build');
+    const targetKey = steps.length > 1 ? steps.length : typeof last === 'number' ? this.state.yard.devices.find(d => d.id === last)!.type : last;
+    return this.apply(result, message + ' · ' + clockLabel(result.value.hoursLeft), 'build', { kind: 'repair', target: targetKey });
   }
 
   /** Repairs every broken device the stock and the daylight allow, and says what is left. */
@@ -2037,7 +2057,8 @@ export class DayScene implements Scene {
       return;
     }
     const { repaired, left } = result.value;
-    this.apply(ok(result.value.state), left > 0 ? fmt(s.day.repairedSome, { n: repaired, left }) : fmt(s.day.repairedAll, { n: repaired }), 'build');
+    this.apply(ok(result.value.state), left > 0 ? fmt(s.day.repairedSome, { n: repaired, left }) : fmt(s.day.repairedAll, { n: repaired }), 'build',
+      { kind: 'repair', target: repaired });
   }
 
   private askNight(opener: HTMLElement): void {
@@ -2074,13 +2095,14 @@ export class DayScene implements Scene {
   }
 
   /** Commits a state transition or explains why it was refused. */
-  private apply(result: Result<GameState, YardError>, okMessage: string, sound: Sfx | null): boolean {
+  private apply(result: Result<GameState, YardError>, okMessage: string, sound: Sfx | null, work?: Work): boolean {
     if (!result.ok) {
       audio.play('deny');
       this.app.toast(yardErrorText(result.error), 'error');
       return false;
     }
     const before = this.state.yard;
+    if (work) this.workHistory.record(this.state, result.value, work, this.drag?.start);
     this.app.state = result.value;
     this.app.save();
     const repair = this.recordWork(before, result.value.yard);
@@ -2089,6 +2111,7 @@ export class DayScene implements Scene {
       else audio.play(sound);
     }
     if (okMessage) this.app.toast(okMessage, 'good');
+    else if (work) this.app.clearToast();
     this.ghostCache = null;
     this.refresh();
     return true;
@@ -2102,7 +2125,8 @@ export class DayScene implements Scene {
     const message = result.ok ? `${reinforce ? s.upgraded : s.repaired} · ${fmt(s.repairHp, {
       from: hp, to: result.value.yard.barricades[sector].hp,
     })}` : '';
-    if (!this.apply(result, message, reinforce ? 'bolt_seat' : 'build')) return;
+    if (!this.apply(result, message, reinforce ? 'bolt_seat' : 'build',
+      { kind: reinforce ? 'upgrade' : 'repair', target: sector })) return;
     const sill = doorSill(this.view, sector);
     // Keep the site and its health bar out from under the right-hand controls.
     if (fromPanel && (!VISIBLE_DOORS[this.rot].includes(sector)
@@ -2170,7 +2194,7 @@ export class DayScene implements Scene {
         hours: start.hoursLeft - end.hoursLeft,
       };
     }
-    if (!this.apply(result, '', null)) return null;
+    if (!this.apply(result, '', null, { kind: 'build', type })) return null;
     if (this.placed?.note?.danger && !this.drag?.drivewayRemarked) {
       const spoken = say('vo_car_placement');
       if (this.drag) this.drag.drivewayRemarked = spoken > 0;
@@ -2551,7 +2575,9 @@ export class DayScene implements Scene {
       x: pointer.x,
       y: pointer.y,
       moved: false,
-      pan: mail || event.button !== 0 || this.mode.kind === 'idle',
+      // A swipe to see beyond the trees must not scrap whatever lies
+      // beneath the finger when it lifts. A stationary tap still works.
+      pan: mail || event.button !== 0 || this.mode.kind !== 'build',
       slop: event.pointerType === 'touch' ? 5 * STAGE_W / this.app.canvas.getBoundingClientRect().width : 6,
       button: event.button,
       repairs: event.button === 0 ? this.repairPreview?.devices : undefined,
@@ -2674,7 +2700,8 @@ export class DayScene implements Scene {
     this.updateHover(pointer, drag.moved && drag.pan);
     this.drag = null;
     if (!pointer.overCanvas || !inView(this.view, pointer.x, pointer.y)) return;
-    if ((drag.moved && drag.pan) || drag.painted) return;
+    // Some devices coalesce a quick swipe into only a press and a release.
+    if (drag.painted || (drag.pan && (drag.moved || Math.hypot(pointer.x - drag.x, pointer.y - drag.y) > drag.slop))) return;
     if (this.inspectDriveway) {
       const mark = drag.button === 0 ? this.drivewayMark(pointer) : undefined;
       if (mark !== undefined) return this.openDriveway(mark);
@@ -2702,7 +2729,7 @@ export class DayScene implements Scene {
       return;
     }
     if (this.mode.kind === 'idle' && this.quickRepair) {
-      if (this.hoverDevice) this.apply(repairDevice(state, this.hoverDevice.id), s.day.repaired, 'build');
+      if (this.hoverDevice) this.apply(repairDevice(state, this.hoverDevice.id), s.day.repaired, 'build', { kind: 'repair', target: this.hoverDevice.type });
       else if (this.hoverDoor) this.workOnDoor(this.hoverDoor, false);
       return;
     }
@@ -2710,7 +2737,7 @@ export class DayScene implements Scene {
       if (this.hoverDevice) {
         const at = this.hoverDevice;
         this.hoverDevice = null;
-        this.apply(dismantle(state, at.id), s.day.dismantled, 'click');
+        this.apply(dismantle(state, at.id), s.day.dismantled, 'click', { kind: 'dismantle', type: at.type });
       }
       return;
     }
@@ -2817,6 +2844,15 @@ export class DayScene implements Scene {
       if (code === 'Escape') this.closeBuildWheel();
       if (!code.startsWith('Digit')) return;
     }
+    const key = event.key.toLowerCase();
+    const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y');
+    if (code === 'Backspace' || shortcut) {
+      if (event.defaultPrevented || document.querySelector('dialog[open]') ||
+          (event.target instanceof Element && event.target.closest('input,textarea,[contenteditable]'))) return;
+      event.preventDefault();
+      this.reviseWork(shortcut && (key === 'y' || event.shiftKey) ? 'redo' : 'undo');
+      return;
+    }
     if (!event.ctrlKey && !event.altKey && !event.metaKey && !this.buildWheel) {
       if (code === 'Home' || code === 'Digit0' || code === 'Numpad0') {
         event.preventDefault();
@@ -2837,7 +2873,6 @@ export class DayScene implements Scene {
     if (code === 'KeyR') this.flip();
     else if (code === 'KeyF') this.turn();
     else if (code === 'KeyT') this.toggleRoutes();
-    else if (code === 'Backspace') this.undo();
     else if (code === 'Escape') {
       if (this.inspectDriveway || (this.mode.kind === 'idle' && (this.trail || this.footprints))) this.recenter();
       else if (this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });

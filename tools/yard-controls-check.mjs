@@ -265,19 +265,23 @@ try {
     await page.mouse.up();
     assert.deepEqual(await built(), [[5, 16, 0]]);
 
+    // Frame a buildable tile in the bottom margin of the larger dusk dialog.
+    await page.evaluate(rot => Object.assign(window.__app.scene, {
+      cx: rot ? 14.5 : 7.5, cy: rot ? 14.5 : 7.5, zoom: 1.26,
+    }), rot);
     const waitButton = page.locator('.day-actions button').last();
-    const nightPrompt = page.getByRole('dialog');
+    const nightPrompt = page.locator('.dusk-check[open]');
+    const stay = nightPrompt.locator('footer button').first();
     await waitButton.click();
-    assert.equal(await nightPrompt.locator('button').first().evaluate(el => el === document.activeElement), true);
-    for (const key of ['r', 'f', 't', 'Digit1', 'Backspace']) await page.keyboard.press(key);
+    assert.equal(await stay.evaluate(el => el === document.activeElement), true);
+    for (const key of ['r', 'f', 't', 'Digit1', 'Backspace', 'Control+z', 'Control+y']) await page.keyboard.press(key);
     assert.equal(await page.evaluate(() => window.__app.scene.rot), rot);
     assert.deepEqual(await built(), [[5, 16, 0]]);
-    // A free square of the yard that the question's card does not cover: the click must land on the backdrop,
-    // not on one of the card's two buttons.
-    const card = await nightPrompt.locator('.card').boundingBox();
+    // A free square beyond the dialog must land on the backdrop.
+    const card = await nightPrompt.boundingBox();
     const clear = p => p.x < card.x - 12 || p.x > card.x + card.width + 12 || p.y < card.y - 12 || p.y > card.y + card.height + 12;
     let beside, next;
-    for (const square of [[9, 16], [10, 17], [11, 16], [3, 16], [4, 15]]) {
+    for (const square of rot ? [[7, 5], [6, 6]] : [[14, 16], [15, 15]]) {
       const at = await screen(...square);
       if (clear(at)) { beside = square; next = at; break; }
     }

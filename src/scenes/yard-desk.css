@@ -1,5 +1,15 @@
 .yard-desk, .yard-scroll { display: contents; }
 .yard-jumps, .yard-free, .door-price, .door-health { display: none; }
+.undo-build button span { display: flex; width: 18px; height: 18px; color: var(--amber); }
+.undo-build [data-work=redo] span { transform: scaleX(-1); }
+.undo-build button:enabled { border-color: #9c7849; }
+
+/* Leave the work itself visible. Use the edge opposite the inspection card,
+   clear of the resource changes that hang beneath the top bar. */
+@media (min-width: 1025px) {
+  #stage:has(.yard-desk) #toast { inset: 78px 306px auto 300px; text-align: center; }
+  #stage:has(.yard-desk .info-card.info-above) #toast { top: auto; bottom: 22px; }
+}
 
 /* The guide shares its scroll area with the selected defense on a short screen. */
 .yard-guide-piece {
@@ -264,7 +274,7 @@
   .yard-desk .dev-card .tag { grid-column: 2; grid-row: 3; justify-self: end; padding: 1px 3px; font-size: 12px; letter-spacing: 0; }
   .yard-desk .tool-row { grid-column: 1 / -1; }
   .yard-desk .undo-build { grid-area: 4 / 2; }
-  .yard-desk .undo-build button { white-space: normal; text-wrap: balance; }
+  .yard-desk .undo-build button { flex-direction: column; gap: 2px; padding: 2px 0; }
   .yard-desk .tool-row .btn { min-height: 44px; font-size: 16px; }
   .yard-desk .build-panel .band-shelf { grid-column: 1 / -1; justify-content: center; gap: 18px; }
   .yard-desk .notebook-shelf { align-self: center; width: 96px; }
