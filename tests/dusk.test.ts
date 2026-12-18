@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { markEpic } from '../src/core/epics';
+import { deserialize, serialize } from '../src/core/save';
+import { kitchenWork, reserveStove, rig, RIG_STEPS, stray } from '../src/core/stove';
 import { LOCATIONS } from '../src/core/data/locations';
 import { duskChoices, expectedSectors } from '../src/core/dusk';
 import { NO_STOCK } from '../src/core/encounters';
@@ -88,6 +91,39 @@ describe('the last daylight in the yard', () => {
     const recovered = removeWatch(old)!;
     expect(recovered.hoursLeft).toBe(.25);
     expect(duskChoices(recovered)?.watch?.recover).toBeNull();
+  });
+
+  it('keeps the free move onto the porch at nightfall until Hugo actually takes it', () => {
+    const start = { ...newGame(33), day: 2, inventory: NO_STOCK, hoursLeft: 2 };
+    expect(kitchenWork(start)).toBeNull();
+    const picked = markEpic(start, 'menu');
+    const before = RIG_STEPS.slice(0, 4).reduce(rig, picked);
+    expect(before.hoursLeft).toBe(.25);
+    expect(duskChoices(before)?.kitchen).toMatchObject({ left: .25, cost: .25, done: 4, canFinish: true, porch: false });
+    expect(duskChoices({ ...before, hoursLeft: .25 - 1 / 3600 })).toBeNull();
+    const ready = deserialize(serialize(rig(before, 'dial')))!;
+    expect(ready.hoursLeft).toBe(0);
+    expect(duskChoices(ready)?.kitchen).toMatchObject({ left: 0, cost: 0, done: 5, canFinish: true, porch: true });
+    expect(ready.flags['epic.stove']).toBeUndefined();
+    expect(duskChoices(reserveStove(ready))).toBeNull();
+  });
+
+  it('counts completed gestures once, preserves partial work and never offers an unaffordable step', () => {
+    const start = markEpic({ ...newGame(33), day: 2, hoursLeft: 2 }, 'menu');
+    const first = rig(start, 'pull');
+    const late = stray(first, 'mains');
+    expect(kitchenWork(first)).toMatchObject({ left: 1.5, canFinish: true, done: 1 });
+    expect(duskChoices(late)?.kitchen).toMatchObject({ left: 1.5, canFinish: false, done: 1 });
+    const pause = { ...late, hoursLeft: .25 };
+    expect(kitchenWork(pause)).toMatchObject({ cost: .5, canAdvance: false });
+    expect(duskChoices(pause)?.kitchen).toBeFalsy();
+    const resumed = { ...pause, day: 3, hoursLeft: 1.5 - Number.EPSILON };
+    expect(kitchenWork(resumed)).toMatchObject({ left: 1.5, done: 1, canFinish: true });
+    expect(kitchenWork({ ...resumed, day: 1 })).toBeNull();
+    const out = RIG_STEPS.reduce(rig, resumed);
+    expect(out.hoursLeft).toBe(0);
+    expect(kitchenWork(out)?.porch).toBe(true);
+    expect(kitchenWork(markEpic(start, 'stove'))).toBeNull();
   });
 
   it('respects the tins discovery and the physical siren controls without setting either one', () => {

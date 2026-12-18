@@ -160,7 +160,7 @@ async function refuge(day, phone) {
   if (stove) {
     // One gesture at a time, and the painting changes with each: the stove to the door, the bottle on it, the rod and a burner made into a lance.
     // Each takes its daylight, written on its button; what only looks right takes its time too and changes nothing.
-    const painting = d.locator('.room-painting img');
+    const painting = d.locator('.room-painting > img');
     const hours = () => p.evaluate(() => window.__app.state.hoursLeft);
     const flagOf = key => p.evaluate(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] ?? 0, key);
     const gesture = async (look, act, flag, cost, changes = true) => {
@@ -229,7 +229,7 @@ async function refuge(day, phone) {
     await make(d.getByRole('button', { name: 'Rabattre l’abat-jour sur le cendrier · 15 min', exact: true }));
   }
   await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, stove ? 'stove' : 'lamp');
-  await d.locator('.room-painting img').evaluate(image => image.decode());
+  await d.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(p, 'refuge-' + day + '-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
   // Back in the yard, its clock has the hours the kitchen took.

@@ -26,6 +26,8 @@ import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './paint
 import { livedScene, type Arrow } from './lived-scene';
 import { jammedTape } from './vhs-ejection';
 import { snackLead } from './find-notes';
+import { focusYardThing } from './yard-desk';
+import { setKitchenTable } from './kitchen-table';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
 import type { HouseOpening } from '../render/world';
@@ -261,7 +263,7 @@ function kitchenRoom(state: GameState): Room {
     return room(L('La lance est posée en travers de la gazinière. Reste le bouton du four.', 'The lance lies across the stove. That leaves the oven dial.'), [
       {
         ...RIG, label: L('Examiner le bouton', 'Inspect the dial'),
-        read: L('Zéro, puis six crans. Sur l’émail, une flèche gravée : « MAXI », vers le 6. Dans ta poche, le dessin du cuistot.', 'Zero, then six notches. On the enamel, an engraved arrow: “MAXI”, toward the 6. In your pocket, the cook’s drawing.')
+        read: L('Zéro, puis six crans. Sur l’émail, une flèche gravée : « MAXI », vers le 6. Sur la table, le dessin du cuistot.', 'Zero, then six notches. On the enamel, an engraved arrow: “MAXI”, toward the 6. On the table, the cook’s drawing.')
           + (strayed(state, 'full') || strayed(state, 'low') ? L(' Il reste des allumettes.', ' There are matches left.') : ''),
         acts: tries,
       },
@@ -545,6 +547,7 @@ function roomHint(state: GameState, key: Keepsake): string {
   if (stoveReserved(state)) return L('La gazinière est sur le perron', 'The stove is out on the porch');
   // Before the idea the kitchen only holds last night's dinner, and what was eaten it out of.
   if (!hasStoveIdea(state)) return epicFlag(state, 'found.cone') ? '' : L('Les restes d’hier soir', 'Last night’s leftovers');
+  if (canReserveStove(state)) return L('Prête à sortir sur le perron', 'Ready for the porch');
   return kitchenStage(state) === 'untouched' ? L('La page est sur la table', 'The page is on the table') : L('La gazinière est en morceaux', 'The stove is in pieces');
 }
 
@@ -579,7 +582,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     const clock = el('span', { class: 'room-clock' });
     const tell = (spent = 0) => {
       const left = app.state!.hoursLeft;
-      clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + daylightLabel(left);
+      clock.replaceChildren((spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left),
+        el('span', { text: ' · ' + daylightLabel(left) }));
       clock.classList.toggle('room-clock-spent', spent > 0);
     };
     /** The room now shown, and the point Hugo is standing at in it. */
@@ -591,18 +595,27 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       onEscape: () => { if (chosen === null || !room) return false; room.back.click(); return true; },
     });
     const { dialog, frame, choices, said } = scene;
+    // Keep the selected object in the frame when the phone turns or the
+    // story changes height. A manual pan stays put between those changes.
+    const reframe = () => {
+      if (!room || !room.layer.querySelector('.room-point')) return;
+      scene.lookAt(room.board, room.anchor(chosen ?? 0).x);
+    };
+    const observer = new ResizeObserver(reframe);
+    observer.observe(frame);
     const hoursAtOpen = app.state!.hoursLeft;
     const stateAtOpen = app.state!;
     dialog.addEventListener('close', () => {
+      observer.disconnect();
       // Daylight spent in here is the yard's too: its clock and what can still be built are drawn again.
       // A thing of the desk can also take something that is not daylight (the siren's battery): the yard counts that too.
       if (refresh && (app.state!.hoursLeft !== hoursAtOpen || (house.thing && app.state !== stateAtOpen))) {
         refresh();
-        app.ui.querySelector<HTMLElement>('.' + kind)?.focus({ preventScroll: true });
+        focusYardThing(app.ui.querySelector<HTMLElement>('.' + kind + '[data-room="' + key + '"]'));
         return;
       }
       label();
-      trigger.focus({ preventScroll: true });
+      focusYardThing(trigger);
     }, { once: true });
 
     /** One gesture: the state it changes, its sound, then the room as it now is. */
@@ -627,6 +640,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const painted = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
         const point = index === null ? undefined : view.points[index];
         chosen = index;
+        const papers = painted.layer.querySelector<HTMLElement>('.kitchen-pages');
+        if (papers) papers.inert = index !== null;
         if (point?.evidence) discover(app, point.evidence);
         // The look has just been noted: the room is asked again, as it now stands.
         const now = house.view(app.state!);
@@ -674,6 +689,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       // The new state of the room comes in over the old one: the work is seen being done.
       painted.host.classList.add('room-arrives');
       frame.replaceChildren(painted.host);
+      if (stove) setKitchenTable(dialog, painted.layer, app.state!);
       if (comesOn) {
         // Drawn dark first, so that the light is seen coming up over the ashtray.
         void painted.host.offsetWidth;
@@ -695,13 +711,13 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const name = scene.dialog.querySelector<HTMLElement>('h2')!;
       name.tabIndex = -1;
       name.focus({ preventScroll: true });
-      if (view.points.length) scene.lookAt(painted.board, painted.anchor(0).x);
+      reframe();
     }
 
     if (stove) void audio.prepareSample('vo_stove_rig');
     show();
     scene.open(app.ui);
-    if (room && house.view(app.state!).points.length) scene.lookAt(room.board, room.anchor(0).x);
+    reframe();
   }
   return trigger;
 }

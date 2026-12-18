@@ -95,6 +95,20 @@ export function kitchenStage(state: GameState): KitchenStage {
 export const canReserveStove = (state: GameState): boolean =>
   hasStoveIdea(state) && !stoveReserved(state) && rigDone(state, 'dial');
 
+/** Daylight still needed on the shortest route, excluding time already spent
+ * on false leads. Moving to the porch is a separate, free decision. */
+export function kitchenWork(state: GameState) {
+  if (!hasStoveIdea(state) || kitchenView(state) !== 'usual') return null;
+  const unfinished = RIG_STEPS.filter(step => !rigDone(state, step));
+  const porch = canReserveStove(state);
+  const left = porch ? 0 : unfinished.reduce((sum, step) => sum + RIG_HOURS[step], 0);
+  const next = unfinished.find(step => canRig(state, step));
+  if (!porch && !next) return null;
+  const cost = !porch && next ? RIG_HOURS[next] : 0;
+  return { left, porch, cost, done: RIG_STEPS.length - unfinished.length,
+    canAdvance: hasDaylight(state, cost), canFinish: hasDaylight(state, left) };
+}
+
 /** Reserving pushes the stove out on the porch for the night. `stoveByDoor` tells a tracked trip from an older save. */
 export function reserveStove(state: GameState): GameState {
   return markEpic(markEpic(state, 'stove'), 'stoveByDoor');

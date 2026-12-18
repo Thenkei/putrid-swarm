@@ -4,7 +4,7 @@ import type { EvidencePicture } from './scene-evidence';
 
 /** Enlarge the exact part Hugo saw. Moving around a detail must not reveal the
  * rest of the painting, including clues he hasn't collected yet. */
-export function enlargeable(figure: HTMLElement, label: string, crop?: EvidencePicture['crop']) {
+export function enlargeable(figure: HTMLElement, label: string, crop?: EvidencePicture['crop'], backLabel = L('‹ Carnet', '‹ Notebook')) {
   figure.removeAttribute('role');
   const opener = el('button', { class: 'notebook-loupe', onClick: open });
   opener.setAttribute('aria-label', L('Agrandir · ', 'Enlarge · ') + label);
@@ -30,7 +30,7 @@ export function enlargeable(figure: HTMLElement, label: string, crop?: EvidenceP
     canvas.height = Math.round(height * h);
     canvas.getContext('2d')!.drawImage(source, width*x, height*y, width*w, height*h, 0, 0, canvas.width, canvas.height);
     const stage = el('div', { class: 'notebook-detail' }, [canvas]);
-    const back = el('button', { text: L('‹ Carnet', '‹ Notebook'), onClick: () => dialog.close() });
+    const back = el('button', { text: backLabel, onClick: () => dialog.close() });
     const plus = el('button', { text: '+', onClick: () => zoom(level+1) });
     const minus = el('button', { text: '−', onClick: () => zoom(level-1) });
     const fit = el('button', { onClick: () => zoom(1) });
@@ -100,7 +100,7 @@ export function enlargeable(figure: HTMLElement, label: string, crop?: EvidenceP
       opener.disabled = false;
       opener.focus({ preventScroll: true });
     }, { once: true });
-    // Keep the notebook open underneath (including the pause while Hugo reads).
+    // Keep the original scene open underneath, including its pause and focus.
     figure.closest('dialog')!.append(dialog);
     dialog.showModal();
     zoom(1);

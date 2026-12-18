@@ -116,7 +116,7 @@ import { FROG_LANDS_AT, FROG_SPLASH_AT, ROBIN_SETTLED_AT, SquirrelMotion } from 
 import { calmMotion } from '../render/lighting';
 import { openingSmoke } from '../render/opening-smoke';
 import { VISIBLE_DOORS } from '../render/house';
-import { renderYardDesk } from './yard-desk';
+import { focusYardThing, renderYardDesk } from './yard-desk';
 import { YardHistory, type Work, type Direction } from '../core/yard-history';
 import { workControls, workLabel } from './yard-history';
 import { daylightMeter, costLine, describeCost, inventoryBar, showStockChanges } from './common';
@@ -1107,7 +1107,7 @@ export class DayScene implements Scene {
       },
       left: at => {
         if (at) this.showDoor(at, false);
-        (this.markOf('wire') ?? this.markOf('tins') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
+        focusYardThing(this.markOf('wire') ?? this.markOf('tins') ?? this.root.querySelector<HTMLButtonElement>('.topbar button'));
       },
     }, idea);
   }
@@ -2142,6 +2142,7 @@ export class DayScene implements Scene {
         case 'repair': return this.reviewRepairs(work.repair?.site.key);
         case 'tins': return this.openWire();
         case 'siren': return this.markOf('sirenBox')?.click();
+        case 'kitchen': return this.houseRooms.find(room => room.dataset.room === 'stove')?.click();
         case 'incident':
         case 'watch': return this.root.querySelector<HTMLButtonElement>(`.week-button[data-${choice}]`)?.click();
         default:

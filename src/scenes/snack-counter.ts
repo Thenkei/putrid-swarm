@@ -1,6 +1,6 @@
 import { LOCATIONS } from '../core/data/locations';
 import { clockLabel } from '../core/game';
-import { hasStoveIdea, RIG_HOURS, RIG_STEPS, rigDone, stoveReserved } from '../core/stove';
+import { hasStoveIdea, kitchenWork, stoveReserved } from '../core/stove';
 import type { GameState } from '../core/types';
 import { el } from '../engine/dom';
 import { durationLabel, line as L } from '../engine/i18n';
@@ -11,7 +11,7 @@ import type { paintedRoom } from './painted-room';
 /** Return straight from the counter, allowing for the drive back and any work already done. */
 function kitchenTime(state: GameState) {
   const home = Math.max(0, state.hoursLeft - LOCATIONS.grocery.travelHours);
-  const left = RIG_STEPS.reduce((sum, step) => sum + (rigDone(state, step) ? 0 : RIG_HOURS[step]), 0);
+  const left = kitchenWork(state)?.left ?? 0;
   const work = !left ? L('Cuisine · tout est prêt', 'Kitchen · ready')
     : L('Cuisine · ', 'Kitchen · ') + durationLabel(left) + ' minimum';
   return el('div', { class: 'snack-hours' }, [

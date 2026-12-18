@@ -3,6 +3,7 @@ import { GRID_H, GRID_W } from './map';
 import { canRigRattle } from './rattle';
 import { healthAt, repairSites, repairStep } from './repairs';
 import { scheduleSiren } from './siren';
+import { kitchenWork } from './stove';
 import { DEVICE_TYPE_IDS, SECTOR_IDS, type DeviceTypeId, type GameState } from './types';
 import { approachCounts, prepareWatch, watchFor } from './watch';
 import { decision, today, tonightPlan } from './week';
@@ -49,7 +50,9 @@ export function duskChoices(state: GameState) {
   const watch = hedgeWork(state);
   const tins = canRigRattle(state);
   const siren = scheduleSiren(state) !== null;
+  const work = kitchenWork(state);
+  const kitchen = work?.canAdvance ? work : null;
   const build = DEVICE_TYPE_IDS.filter(type => affordableCount(state.inventory, type, state.hoursLeft) && hasRoom(state, type));
-  if (!hasDaylight(state, 1) && !incident && !repair && !watch && !tins && !siren && !build.length) return null;
-  return { incident, repair, watch, tins, siren, build };
+  if (!hasDaylight(state, 1) && !incident && !repair && !watch && !tins && !siren && !kitchen && !build.length) return null;
+  return { incident, repair, watch, tins, siren, kitchen, build };
 }
