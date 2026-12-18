@@ -767,7 +767,8 @@ export const fr = {
     /** The selector: the target picked on the camera, Hugo away from the desk for the trip. Narration, never said. */
     pick: {
       selected: '{i}/{n} · {name}',
-      confirm: 'Rejoindre l’ouverture',
+      estimate: 'Hors du poste ≈ {s} s',
+      confirm: 'Sortir tirer',
       previous: 'Cible précédente',
       next: 'Cible suivante',
       cancel: 'Annuler',

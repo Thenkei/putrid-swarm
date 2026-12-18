@@ -7,7 +7,8 @@
   color: #ffe3af;
 }
 .night-desk .night-alert.urgent:enabled { background: #572519; border-color: #ff9077; }
-.night-desk .night-alert:disabled .alert-shortcut { display: none; }
+.night-desk .night-alert:disabled .alert-shortcut,
+.night-desk:has(.crossbow-actions:not([hidden])) .alert-shortcut { display: none; }
 /* Keep the key and the whole device name when six controls share the
    desk with the automatic count and the one-handed queue. */
 .night-desk .trap-bar:where(:has(> .trap:nth-child(5))) { gap: 6px; }
@@ -17,6 +18,24 @@
 @container (max-width: 150px) {
   .night-desk .trap .key { font-size: min(19px, 13.5cqw); letter-spacing: .01em; gap: 3px; }
   .night-desk .trap .key b { min-width: 1.15em; padding: 2px 3px; }
+}
+/* Leave the bottom edge of the feed clear, including the first target
+   to enter from behind the house. The traps still work until Hugo leaves. */
+@media not ((pointer: coarse) and (max-aspect-ratio: 4/5) and (min-height: 560px)) {
+  .night-desk:has(.crossbow-actions:not([hidden])) .trap-bar {
+    right: calc(20px + var(--selector-width) / min(1, var(--stage-scale)));
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #8a6a3e transparent;
+    gap: 6px;
+  }
+  .night-desk:has(.crossbow-actions:not([hidden])) .trap { min-width: 138px; }
+  .night-desk:has(.crossbow-actions:not([hidden])) .trap-auto { order: 2; }
+  .night-desk:has(.crossbow-actions:not([hidden])) .trap-hint { margin-left:auto; }
+  @media (pointer: coarse) {
+    .night-desk:has(.crossbow-actions:not([hidden])) .trap-hint { flex: 0 0 220px; padding-inline: 5px; }
+  }
+  .night-desk:has(.crossbow-actions:not([hidden])) .trap-empty { display:none; }
 }
 .night-desk .mini:focus-visible { outline: 4px solid #ffe3af; outline-offset: -6px; }
 
@@ -90,28 +109,51 @@
     --desk-space: calc((100dvh - 720px * var(--stage-scale)) / 2);
   }
   .night-desk:has(.epic-crossbow) { --desk-above: 66px; }
-  .night-desk .btn.epic-crossbow {
+  .night-desk .btn.epic-launch.epic-crossbow {
+    left: 10px;
+    bottom: calc(100% + 6px / var(--stage-scale));
+    transform-origin: bottom left;
+    transform: scale(calc(1 / var(--stage-scale)));
     font-size: 16px;
     max-width: 96vw;
     min-height: 52px;
     padding: 4px 10px;
   }
+  .night-desk .epic-crossbow .crossbow-bolt-mark svg { height: 16px; }
   .night-desk .epic-crossbow .crossbow-key { display: none; }
   .night-desk .epic-crossbow .crossbow-ammo { margin-top: 1px; gap: 5px; }
   .night-desk .epic-crossbow .crossbow-ammo small { font-size: 12px; }
-  .night-desk .desk-away:not(.crossbow-away) {
+  .night-desk .desk-away, .night-desk .crossbow-actions {
     inset: 562px auto auto 50%;
     transform-origin: top left;
     transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
     width: var(--desk-width);
     height: auto;
-    font-size: 17px;
-    padding: 12px;
-    text-align: center;
   }
-  .night-desk:has(.desk-away:not(.crossbow-away, [hidden])) .trap-bar { visibility: hidden; }
-  .night-desk:has(.crossbow-band:not([hidden])) { --desk-above: 120px; }
-  .night-desk:has(:is(.crossbow-actions, .crossbow-away):not([hidden])) { --desk-below: 74px; }
+  #stage:has(.crossbow-away:not([hidden])) #subtitle {
+    top: calc(562px + 100px / var(--stage-scale));
+    bottom: auto;
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: min(96vw, 600px);
+    font-size: 16px;
+  }
+  .night-desk .desk-away { font-size: 17px; padding: 12px; text-align: center; }
+  .night-desk:has(.desk-away:not([hidden])) .trap-bar { visibility: hidden; }
+  .night-desk:has(.crossbow-actions:not([hidden])) { --desk-below: 60px; }
+  .night-desk:has(.crossbow-band[data-state=note]:not([hidden])) { --desk-above: 120px; }
+  .night-desk:has(.crossbow-band:not([hidden])) .cam-frame .cam-clock { visibility: visible; }
+  .night-desk .crossbow-band {
+    left: 50%; top: auto; bottom: calc(100% + 6px / var(--stage-scale));
+    transform-origin: bottom left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: var(--desk-width);
+    max-width: none;
+    min-height: 52px;
+    align-content: center;
+    font-size: clamp(14px, 3.8vw, 17px);
+  }
+  .night-desk .crossbow-band[data-state=note] { bottom: calc(100% + 65px / var(--stage-scale)); min-height: 0; }
   .night-desk:not(.shot-monitor) :is(.night-top, .trap-bar, .coach.on) {
     left: 50%;
     right: auto;

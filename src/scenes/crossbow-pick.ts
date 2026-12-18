@@ -3,15 +3,15 @@
 // his empty chair: the feed runs on, dimmed, and nothing on the desk answers until the bar or the shutter is back.
 
 import { boltsLeft } from '../core/crossbow';
-import { SORTIE, sortieRefusal } from '../core/crossbow-night';
-import { cyclePick, firstPick, pickable, pickAt, pickOrder, Trip, tripCockSoundAt, type SightBody, type TripEvent } from '../core/crossbow-pick';
+import { OPENINGS, SORTIE, sortieRefusal } from '../core/crossbow-night';
+import { cyclePick, firstPick, pickable, pickAt, pickOrder, Trip, tripCockSoundAt, tripSeconds, type SightBody, type TripEvent } from '../core/crossbow-pick';
 import { sectorOf } from '../core/map';
 import type { Enemy, NightSim } from '../core/night';
 import type { GameState, NeighborId, SectorId } from '../core/types';
 import type { App, Pointer } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { fmt, S } from '../engine/i18n';
+import { fmt, getLang, S } from '../engine/i18n';
 import { drawFeedBolt, drawImpact, drawPickMark, drawPickTick, pickTickAt, spreadTicks, type Point } from '../render/crossbow-sight';
 import { barnWindowPoint, doorStance, type HouseDoor } from '../render/house';
 import { figureHeight } from '../render/infected';
@@ -41,6 +41,7 @@ const TICK_LIFT = 6;
 
 interface Picking {
   readonly sector: SectorId;
+  readonly estimate: string;
   selected: number | null;
   /** The order ← → walk, left to right as they were first offered (`pickOrder`). */
   order: number[];
@@ -67,7 +68,9 @@ export class CrossbowPick {
   private cockSounded = false;
   private note: { text: string; until: number; sector: SectorId } | null = null;
   private readonly bandText = el('span');
-  private readonly band = el('div', { class: 'crossbow-band' }, [this.bandText]);
+  private readonly estimate = el('span', { class: 'crossbow-estimate' });
+  private readonly warning = el('span', { class: 'crossbow-warning' });
+  private readonly band = el('div', { class: 'crossbow-band' }, [this.bandText, this.estimate, this.warning]);
   private readonly actions = el('div', { class: 'crossbow-actions' });
   private readonly submit = el('button', { class: 'btn btn-primary', onClick: () => this.confirm() });
   private readonly awayTitle = el('strong');
@@ -89,7 +92,12 @@ export class CrossbowPick {
     this.awayNotice.setAttribute('role', 'status');
     if (!this.post.control) return;
     const s = S().crossbowNight.pick;
-    this.submit.textContent = s.confirm;
+    this.submit.append(el('span', { class: 'crossbow-shortcut', text: S().night.space }), s.confirm);
+    this.submit.setAttribute('aria-keyshortcuts', 'Enter Space');
+    // Holding Enter to open the selector must not auto-activate the newly focused button.
+    this.submit.addEventListener('keydown', event => {
+      if (event.repeat && event.key === 'Enter') event.preventDefault();
+    });
     const previous = el('button', { class: 'btn', text: '‹', onClick: () => this.cycle(-1) });
     const next = el('button', { class: 'btn', text: '›', onClick: () => this.cycle(1) });
     previous.setAttribute('aria-label', s.previous);
@@ -159,6 +167,7 @@ export class CrossbowPick {
       this.cancel();
       return;
     }
+    this.note = null;
     const sector = this.camera();
     const s = S().crossbowNight.pick;
     if (this.sim.cameraLost === sector) {
@@ -168,6 +177,7 @@ export class CrossbowPick {
     const refusal = sortieRefusal(this.sim, sector, boltsLeft(this.state), this.pageOpen());
     if (refusal) {
       this.post.refuse(refusal);
+      this.syncBand();
       this.sync();
       return;
     }
@@ -177,12 +187,19 @@ export class CrossbowPick {
       return;
     }
     audio.play('click');
-    this.note = null;
-    this.picking = { sector, selected: firstPick(this.sim, ids, sector), order: pickOrder([], this.bodies) };
+    const seconds = tripSeconds(OPENINGS[sector], oneArmed(this.state));
+    const estimate = fmt(s.estimate, { s: seconds.toLocaleString(getLang(), { maximumFractionDigits: 1 }) });
+    this.picking = { sector, estimate, selected: firstPick(this.sim, ids, sector), order: pickOrder([], this.bodies) };
     this.ticks = this.selectionTicks(this.picking.order);
     this.pointerSeen = null;
     this.sync();
     this.syncBand();
+    this.submit.focus({ preventScroll: true });
+  }
+
+  /** Keep the desk's urgent door alert in sight before committing to a trip. */
+  warn(text: string): void {
+    setText(this.warning, text);
   }
 
   private cancel(): void {
@@ -195,6 +212,8 @@ export class CrossbowPick {
 
   private showNote(text: string): void {
     audio.play('deny');
+    this.post.clearRefusal();
+    this.sync();
     this.note = { text, until: this.sim.time + NOTE_SECONDS, sector: this.camera() };
     this.syncBand();
   }
@@ -219,6 +238,10 @@ export class CrossbowPick {
   private confirm(): void {
     const picking = this.picking;
     if (!picking) return;
+    if (this.camera() !== picking.sector) {
+      this.cancel();
+      return;
+    }
     const target = picking.selected;
     if (target === null || !this.visibleTargets(picking.sector).includes(target)) {
       audio.play('deny');
@@ -248,6 +271,7 @@ export class CrossbowPick {
 
   /** Called once a frame after the night has been stepped. */
   update(dt: number): void {
+    if (this.note && (this.note.sector !== this.camera() || this.sim.time >= this.note.until)) this.note = null;
     const picking = this.picking;
     if (picking) {
       if (this.sim.cameraLost === picking.sector) {
@@ -354,7 +378,9 @@ export class CrossbowPick {
       const i = selected === null ? -1 : order.indexOf(selected);
       const enemy = this.sim.enemies.find(enemy => enemy.id === selected);
       text = i >= 0 && enemy ? fmt(s.pick.selected, { i: i + 1, n: order.length, name: S().enemy[enemy.type] }) : s.pick.none;
-    } else if (this.note?.sector === this.camera() && this.sim.time < this.note.until) text = this.note.text;
+    } else if (this.note) text = this.note.text;
+    setText(this.estimate, this.picking?.selected != null ? this.picking.estimate : '');
+    if (!this.picking) this.warn('');
     this.awayNotice.hidden = !trip;
     this.band.hidden = text === '';
     this.band.dataset.state = trip ? 'away' : this.picking ? 'choosing' : 'note';
@@ -474,7 +500,8 @@ export class CrossbowPick {
         return true;
       }
       if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') {
-        if (event.target instanceof Node && this.actions.contains(event.target)) return true;
+        // Tab can also take focus to a camera, trap or pause button.
+        if (event.target instanceof HTMLElement && event.target.closest('button')) return true;
         event.preventDefault();
         this.confirm();
         return true;

@@ -691,7 +691,8 @@ export const en: Strings = {
     planted: { he: 'The bolt is in. He is still walking.', she: 'The bolt is in. She is still walking.' },
     pick: {
       selected: '{i}/{n} · {name}',
-      confirm: 'Go to the opening',
+      estimate: 'Away from desk ≈ {s}s',
+      confirm: 'Go shoot',
       previous: 'Previous target',
       next: 'Next target',
       cancel: 'Cancel',

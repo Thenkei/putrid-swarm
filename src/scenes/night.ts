@@ -495,7 +495,6 @@ export class NightScene implements Scene {
     this.alertButton = el('button', { class: 'night-alert', onClick: () => this.jumpToAlert() }, [
       el('span', { class: 'alert-shortcut', text: `${s.night.space} · ` }), this.alertLabel,
     ]);
-    this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
     this.doorContactState = el('span', { class: 'door-contact-state' });
     const contactLamp = el('i', { class: 'door-contact-lamp' });
     contactLamp.setAttribute('aria-hidden', 'true');
@@ -1415,6 +1414,10 @@ export class NightScene implements Scene {
     this.alertButton.classList.toggle('urgent', !!alert && alert.reason !== 'movement');
     const alertText = alert ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] }) : s.night.alert.quiet;
     setText(this.alertLabel, alertText);
+    if (this.crossbow.choosing) {
+      this.alertButton.removeAttribute('aria-keyshortcuts');
+      this.crossbow.warn(alert && alert.sector !== this.cam && alert.reason !== 'movement' ? alertText : '');
+    } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
 
     this.syncDoorContact(this.cam, still);
 

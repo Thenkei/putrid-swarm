@@ -27,7 +27,7 @@ export class CrossbowDesk {
   /** The week's bolts on the control, one mark each, so how many are left out of how many reads at a glance. */
   private readonly quiver = el('span', { class: 'crossbow-quiver' });
   private readonly marks: HTMLElement[] = [];
-  private refusal: { at: number; text: string } | null = null;
+  private refusal: { at: number; sector: SectorId; text: string } | null = null;
   /** « Le fusil, ça les appelle » is said once a night at most. */
   private firstSaid = false;
   /** Each refusal is said aloud once a night; after that its caption only. */
@@ -66,7 +66,10 @@ export class CrossbowDesk {
     const go = control.firstElementChild as HTMLElement;
     const label = fmt(s.go, { sector: S().sector[this.camera()] });
     if (go.textContent !== label) go.textContent = label;
-    const refused = this.refusal && this.sim.time - this.refusal.at < REFUSAL_SECONDS ? this.refusal.text : null;
+    if (this.refusal && (out || picking || this.refusal.sector !== this.camera() || this.sim.time - this.refusal.at >= REFUSAL_SECONDS)) {
+      this.refusal = null;
+    }
+    const refused = this.refusal?.text;
     const hint = left === 0 ? s.empty : refused ?? s.key;
     if (this.hint.textContent !== hint) this.hint.textContent = hint;
     this.hint.classList.toggle('crossbow-key', hint === s.key);
@@ -80,13 +83,17 @@ export class CrossbowDesk {
     control.setAttribute('aria-pressed', String(picking));
   }
 
+  clearRefusal(): void {
+    this.refusal = null;
+  }
+
   /** He will not open: the refusal is heard, its line said once a night and only read after that. */
   refuse(refusal: SortieRefusal): void {
     audio.play('deny');
     const id = refusalLine(refusal);
     if (!id) return;
     const text = S().voice[id];
-    this.refusal = { at: this.sim.time, text };
+    this.refusal = { at: this.sim.time, sector: this.camera(), text };
     if (this.refusalsSaid.has(refusal)) showSubtitle(text, captionSeconds(text));
     else {
       this.refusalsSaid.add(refusal);
