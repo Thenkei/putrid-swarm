@@ -159,10 +159,12 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Scavenging | click or use `Tab` and `Enter` | a failed attempt gives no loot. Retry for another half-hour if the drive home still fits. Leaving with `Esc` keeps any time already spent. A missed pull beneath the garage lift ends the run. The street hears a failed attempt, a broken window or a rummage that spends nearly all its noise: every third noise costs one search on that visit (the top bar shows the gauge), and the next visit starts quiet. Backing out of a panel keeps the noise already made. Hiding a stash is silent, is not a search, and stays possible once the noise or the Chief has ended searching. |
 | Encounter | `1`–`8` | pick a way out (each shows what it costs before it is chosen) |
 | Encounter | `Space` or click the plank | throw a washer where the marker is |
-| Night | `1`–`4`, `Tab` | switch camera (or click a thumbnail) |
+| Night | `1`–`4`, `Tab` / `Shift+Tab` | choose a camera, cycle forward or backward, or click a thumbnail |
+| Night | `Page Up` / `Page Down` | change the trap page on the requested camera. Each camera remembers its last page |
 | Night | `Space` or click the alert | check a breach or failing door first, then a trap with targets, then movement. If the alert names a trap, it opens its camera and page. Fire separately with its key or button. |
-| Night | `A Z E R T Y` (the top-left letter row on any layout) | fire the hand-fired traps of the current camera |
-| Night, one arm | the same keys | one hand works both rows: a key on the other row than the last one waits for the hand to get there (the hand on the trap bar shows it), then is done by itself |
+| Night | `A Z E R T Y` (the top-left letter row on any layout) | use the keys shown on the trap bar |
+| Night, one arm | the same keys | Hugo takes one second to reach the other row. While the video catches up, the amber trap bar names the incoming camera. A click directly in the picture still targets the pictured trap |
+| Night, one arm | `Backspace`, `Ctrl+Z` or click ⌫ | remove the last waiting order. Choosing a crossbow target keeps orders pending, leaving the desk cancels them |
 | Night | click a hand-fired trap in the feed | fire it |
 | Night | `G`, or the detector's button | scan the orchard on camera four after it goes dark on night two. One battery gives ten seconds of readings. The distance and timer stay on the thumbnail when you change cameras. |
 | Intrusion | the operator leaves the desk for five seconds, or for as long as they keep walking in | The first intruder damages the house. The hero takes his shotgun and holds the corridor: one shell for each intruder, him included and whoever walks in meanwhile, and he does not come back up before the last one. Nobody waits in an open doorway. One more than the three he faces at once damages the house before his turn comes. Anyone who gets in while he cannot go down damages it too and waits in there: the desk counts them and he goes down for all of them when he has his breath back, or at once when they are three. With no shell left, whoever is in takes the house. Automatic traps continue firing while he is away. |
@@ -466,6 +468,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 
 `node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
+
+`node --import tsx tools/trap-pages-check.mjs dev` checks trap pages, camera changes, firing with one hand and undo during a live night. The production URL and demo’s extracted `game` folder work too. These tests use a saved yard with the one-arm condition already set, so both builds can exercise the controls on night one.
 
 `node --import tsx tools/morning-devices-check.mjs dev` plays through the morning in French and English on desktop. It checks which devices broke, the tracks of a passing group, the repair estimate and undo, and the handoff to daytime inspection. It also accepts a production URL or the demo’s extracted `game` folder.
 

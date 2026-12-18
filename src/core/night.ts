@@ -323,18 +323,6 @@ export const rowOf = (press: DeskPress): HandRow => (press.kind === 'look' ? 'ca
 export const cameraAwaitingHand = (hand: Pick<HandView, 'queue'> | null): SectorId | null =>
   hand?.queue.reduce<SectorId | null>((last, press) => press.kind === 'look' ? press.sector : last, null) ?? null;
 
-function alreadyQueued(hand: Pick<HandView, 'queue'>, camera: SectorId, press: DeskPress): boolean {
-  if (press.kind === 'fire') return hand.queue.some(p => p.kind === 'fire' && p.deviceId === press.deviceId);
-  const nextCamera = cameraAwaitingHand(hand);
-  if (press.kind === 'look') return nextCamera === press.sector;
-  const targetCamera = nextCamera ?? camera;
-  for (const waiting of hand.queue) {
-    if (waiting.kind === 'look') camera = waiting.sector;
-    else if (waiting.kind === 'key' && waiting.slot === press.slot && camera === targetCamera) return true;
-  }
-  return false;
-}
-
 const CHIEF_FOOTSTEP = 0.45;
 
 /** What firing a manual trap right now would catch. `now` is the desk's cue: enough is under it to be worth it. */
@@ -816,7 +804,7 @@ export class NightSim {
    * presses are carried out in the order they were made.
    */
   act(press: DeskPress): DeskOutcome {
-    if (this.awayFromDesk || this.operatorOutside) return 'refused';
+    if (this.outcome !== 'ongoing' || this.closingOutcome || this.awayFromDesk || this.operatorOutside) return 'refused';
     const hand = this.hand;
     if (!hand || !this.oneHand) {
       this.carryOut(press);
@@ -832,8 +820,13 @@ export class NightSim {
       hand.queue[hand.queue.length - 1] = press;
       return 'waiting';
     }
-    // Hammering a key while the hand is on its way changes nothing.
-    if (alreadyQueued(hand, this.camera, press)) return 'waiting';
+    // A click and a key for the same waiting trap are a single order.
+    if (press.kind === 'look') {
+      if (cameraAwaitingHand(hand) === press.sector) return 'waiting';
+    } else {
+      const id = press.kind === 'fire' ? press.deviceId : this.manualDevicesIn(this.trapCamera)[press.slot]?.id;
+      if (id !== undefined && this.queuedTraps().has(id)) return 'waiting';
+    }
     if (hand.queue.length >= this.oneHand.queueLimit) {
       this.events.push({ type: 'hand_full' });
       return 'refused';
@@ -842,6 +835,40 @@ export class NightSim {
     hand.queue.push(press);
     if (first) this.events.push({ type: 'hand_wait', row: rowOf(press), seconds: Math.max(0, hand.at + this.oneHand.crossSeconds - this.time) });
     return 'waiting';
+  }
+
+  /** Keys, pages and trap buttons follow the last requested camera, even
+   * while the main picture still shows the previous one. */
+  get trapCamera(): SectorId {
+    return cameraAwaitingHand(this.hand) ?? this.camera;
+  }
+
+  /** Resolve each slot against the camera at that point in the queue.
+   * A mouse click can also name a device directly on the old picture. */
+  queuedTraps(): Set<number> {
+    const ids = new Set<number>();
+    let camera = this.camera;
+    if (!this.hand) return ids;
+    for (const press of this.hand.queue) {
+      if (press.kind === 'look') camera = press.sector;
+      else if (press.kind === 'fire') ids.add(press.deviceId);
+      else {
+        const device = this.manualDevicesIn(camera)[press.slot];
+        if (device) ids.add(device.id);
+      }
+    }
+    return ids;
+  }
+
+  get hasPendingOrders(): boolean {
+    return !!this.hand?.queue.length;
+  }
+
+  /** Only the last pending press can be taken back. Removing an earlier
+   * camera change would silently retarget all the keys behind it. */
+  cancelLastPress(): boolean {
+    if (this.awayFromDesk || this.operatorOutside || this.outcome !== 'ongoing' || this.closingOutcome) return false;
+    return this.hand?.queue.pop() !== undefined;
   }
 
   /** The one hand, for the desk to show; null with two. */
@@ -1130,7 +1157,10 @@ export class NightSim {
       this.rattleFate = 'low';
       this.events.push({ type: 'rattle', sector: this.rattleSector, kind: 'nobody', count: 1 });
     }
-    this.serveHand();
+    // As with a scramble downstairs, leaving the desk abandons commands
+    // still waiting for the hand. The empty chair cannot switch cameras.
+    if (operatorOutside && this.hand) this.hand.queue.length = 0;
+    else this.serveHand();
     if (this.fieldsDirty) this.rebuildFields();
     this.updateDevices(dt);
     this.updateAuras();
@@ -2781,7 +2811,10 @@ export class NightSim {
     // Nothing is left to watch from the desk: he goes down at once for whoever is still in the house, breath or not.
     else if (over && !this.defense && this.inside.length > 0) this.nextDefenseAt = Math.min(this.nextDefenseAt, this.time);
     else if (!this.defense && over) this.closingOutcome = 'survived';
-    if (this.closingOutcome) this.defense = null;
+    if (this.closingOutcome) {
+      this.defense = null;
+      if (this.hand) this.hand.queue.length = 0;
+    }
     if (!this.closingOutcome || this.mopedRide?.blastAt === null) return;
     this.outcome = this.closingOutcome;
     this.events.push({ type: 'outcome', survived: this.outcome === 'survived' });

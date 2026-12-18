@@ -70,7 +70,8 @@ export class CrossbowPick {
   private readonly bandText = el('span');
   private readonly estimate = el('span', { class: 'crossbow-estimate' });
   private readonly warning = el('span', { class: 'crossbow-warning' });
-  private readonly band = el('div', { class: 'crossbow-band' }, [this.bandText, this.estimate, this.warning]);
+  private readonly orders = el('span', { class: 'crossbow-orders' });
+  private readonly band = el('div', { class: 'crossbow-band' }, [this.bandText, this.estimate, this.warning, this.orders]);
   private readonly actions = el('div', { class: 'crossbow-actions' });
   private readonly submit = el('button', { class: 'btn btn-primary', onClick: () => this.confirm() });
   private readonly awayTitle = el('strong');
@@ -380,6 +381,7 @@ export class CrossbowPick {
       text = i >= 0 && enemy ? fmt(s.pick.selected, { i: i + 1, n: order.length, name: S().enemy[enemy.type] }) : s.pick.none;
     } else if (this.note) text = this.note.text;
     setText(this.estimate, this.picking?.selected != null ? this.picking.estimate : '');
+    setText(this.orders, this.picking && this.sim.hasPendingOrders ? s.pick.orders : '');
     if (!this.picking) this.warn('');
     this.awayNotice.hidden = !trip;
     this.band.hidden = text === '';

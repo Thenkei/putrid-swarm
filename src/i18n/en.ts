@@ -705,7 +705,7 @@ export const en: Strings = {
       coming: 'Hand…',
       full: 'Hand busy',
       coachIntro: 'One hand at the desk: it is either on the traps or on the cameras. Going from one row to the other takes {s} s.',
-      coachWait: 'The hand is on its way. Whatever you ask meanwhile waits its turn: nothing is lost. It is there, on the trap bar.',
+      coachWait: 'Orders wait their turn below the hand. Press Backspace to cancel the last one before Hugo acts.',
     },
     /** Someone from the radio, holding a door on the last night. */
     ally: '{name} is holding the {sector} door. His rust fleece is caught against the boards.',
@@ -727,6 +727,7 @@ export const en: Strings = {
     pick: {
       selected: '{i}/{n} · {name}',
       estimate: 'Away from desk ≈ {s}s',
+      orders: 'Leaving cancels queued orders.',
       confirm: 'Go shoot',
       previous: 'Previous target',
       next: 'Next target',

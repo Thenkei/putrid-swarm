@@ -776,7 +776,7 @@ export const fr = {
       coming: 'La main…',
       full: 'La main est prise',
       coachIntro: 'Une seule main au bureau : elle est sur les pièges ou sur les caméras. Passer d’une rangée à l’autre prend {s} s.',
-      coachWait: 'La main arrive. Ce qui est demandé en route attend son tour : rien n’est perdu. Elle est là, sur la barre des pièges.',
+      coachWait: 'Les ordres s’affichent sous la main. Appuyez sur Retour arrière pour annuler le dernier ordre en attente.',
     },
     /** Someone from the radio, holding a door on the last night. */
     ally: '{name} tient la porte {sector}. Sa veste rouille dépasse du battant.',
@@ -803,6 +803,7 @@ export const fr = {
     pick: {
       selected: '{i}/{n} · {name}',
       estimate: 'Hors du poste ≈ {s} s',
+      orders: 'Sortir annule les ordres en attente.',
       confirm: 'Sortir tirer',
       previous: 'Cible précédente',
       next: 'Cible suivante',

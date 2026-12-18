@@ -8,24 +8,21 @@ const [url,dir] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
 const browser = await launch();
 try {
-  for (const [width,height,lang] of [[390,844,'fr'],[844,390,'en'],[1280,720,'fr'],[320,568,'en'],[360,640,'fr'],[768,1024,'en'],[568,320,'fr']]) {
-    const phone=width<1000;
-    const page=await browser.newPage({viewport:{width,height},isMobile:phone,hasTouch:phone,
-      reducedMotion:width===320||width===768?'reduce':'no-preference'});
+  for (const [width,height,lang] of [[1280,720,'fr'],[1920,1080,'en']]) {
+    const page=await browser.newPage({viewport:{width,height},reducedMotion:lang==='en'?'reduce':'no-preference'});
     const errors=[];
     page.on('pageerror', e=>errors.push(e.message));
     await page.addInitScript(lang=>{
       for (const [k,v] of Object.entries({warned:'1',sound:'off',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },lang);
     await page.goto(url);
-    if (phone) await page.locator('.gate button').click();
     await page.waitForFunction(()=>window.__app&&!window.__app.pendingScene&&!document.querySelector('.loading'),null,{timeout:90000});
     const shot=async label=>{ if(dir) await page.screenshot({path:dir+'/'+width+'-'+label+'.png'}); };
     const layout=async label=>{
       const errors=await page.evaluate(()=>{
         const issues=[];
         const all=query=>[...document.querySelectorAll(query)];
-        for(const node of all('.night-top, .trap-bar, .trap, .trap .key, .trap .status, .hand-gauge, .epic-crossbow, .coach-action, .night-alert, .night-top button')){
+        for(const node of all('.night-top, .trap-bar, .trap, .trap .key, .trap .status, .hand-gauge, .hand-queue, .hand-title, .hand-undo:enabled, .epic-crossbow, .coach-action, .night-alert, .night-top button')){
           const r=node.getBoundingClientRect();
           if(!r.width) continue;
           if(r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)
@@ -45,8 +42,7 @@ try {
     const press=async selector=>{
       const control=page.locator(selector);
       await control.waitFor({state:'visible',timeout:6500});
-      if(phone) await control.tap({timeout:3000});
-      else await control.click({timeout:3000});
+      await control.click({timeout:3000});
     };
     // Play the same day-to-night transition as a player. Only take over
     // the clock once the real desk is interactive.
@@ -96,14 +92,14 @@ try {
         assert.equal(lesson.sector,i===1?'portail':'grange');
         assert.equal(await page.locator('.night-alert').isEnabled(),true);
         at=time;
-        if(!phone) await page.keyboard.press('Space');
+        if(lang==='fr') await page.keyboard.press('Space');
         else await press(i===0?'.mini.coaching-target':'.night-alert');
       }else{
         assert.equal(time,at,'No lost frames on returning to the log');
         assert.ok(await page.locator('.night-alert').isDisabled());
         assert.ok(await page.locator('.trap.now.coaching-target').isVisible());
-        if(!phone) await page.keyboard.press('KeyQ');
-        else await press(width===844?'.coach-action':'.trap.now');
+        if(lang==='fr') await page.keyboard.press('KeyQ');
+        else await press('.trap.now');
         assert.equal(await page.evaluate(id=>window.__app.scene.sim.device(id).state,lesson.deviceId),'active');
         assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
       }

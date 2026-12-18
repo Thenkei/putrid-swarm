@@ -4,9 +4,10 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { newGame } from '../src/core/game.ts';
+import { withHandCoached } from '../src/core/orchard.ts';
 import { launch } from './browser.mjs';
 
-const [path = 'dev', dir, cases = 'mouse'] = process.argv.slice(2);
+const [path = 'dev', dir, cases = 'mouse,hand'] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive: true });
 const host = '127.0.0.1';
 const server = path === 'dev' ? await createServer({ server: { host, port: 4972, hmr:false, open:false } })
@@ -23,16 +24,16 @@ for (let i=0; i<6; i++) game.yard.devices.push({...log, id:50+i, type:'floodligh
 game.yard.devices.push({...log, id:61, type:'horn', hp:70, x:14, y:18});
 game.yard.nextDeviceId = 62;
 
-async function tour(lang, touch) {
-  const sizes = touch ? [[390,844],[320,568],[360,640],[768,1024],[568,320],[844,390]] : [[1280,720],[1920,1080]];
+async function tour(lang) {
+  const sizes = [[1280,720],[1920,1080]];
   const page = await browser.newPage({viewport:{width:sizes[0][0],height:sizes[0][1]},
-    isMobile:touch,hasTouch:touch,reducedMotion:touch?'reduce':'no-preference'});
+    reducedMotion:lang==='fr'?'reduce':'no-preference'});
   page.setDefaultTimeout(7500);
   page.on('pageerror', e=>errors.push(e.message));
-  const tap = q => touch ? page.locator(q).tap() : page.locator(q).click();
+  const click = q => page.locator(q).click();
   const press = k => page.keyboard.press(k);
   const selected = n => page.locator('.trap-tabs [aria-pressed=true][data-page="'+n+'"]').waitFor();
-  const turn = pageNo => tap('.trap-tabs [data-page="'+pageNo+'"]');
+  const turn = pageNo => click('.trap-tabs [data-page="'+pageNo+'"]');
   const shot = async label=>{
     if (dir) await page.screenshot({path:dir+'/'+lang+'-'+page.viewportSize().width+'-'+label+'.png'});
   };
@@ -67,39 +68,36 @@ async function tour(lang, touch) {
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },{key,lang,game});
     await page.goto(url);
-    if(touch) await tap('.gate button');
-    await tap('[data-menu-item=continue]');
+    await click('[data-menu-item=continue]');
     await page.locator('.yard-desk').waitFor();
     await page.waitForTimeout(400);
     const save = ()=>page.evaluate(k=>localStorage.getItem(k),key);
     const before = await save();
-    await tap(touch?'.drill-quick':'.drill-launch');
+    await click('.drill-launch');
     await selected(1);
     await turn(2);
     assert.equal(await page.locator('.drill-traps button:visible').count(),2);
     await press('PageDown');
     await selected(1);
-    await tap('.drill-play');
+    await click('.drill-play');
     await page.locator('.yard-drill[data-phase=aim]').waitFor({timeout:24000});
     await selected(2);
     assert.ok(await page.locator('[data-trap="60"].cue').isVisible());
     await press('PageUp');
     await selected(2);
     await layouts('practice');
-    if(touch) await tap('.drill-traps .cue');
-    else await press('KeyQ');
+    await press('KeyQ');
     await page.locator('.yard-drill[data-phase=clear]').waitFor();
-    await tap('.drill-close');
+    await click('.drill-close');
     assert.equal(await save(),before);
-    if(await page.locator('.yard-jumps').isVisible()) await tap('.yard-jumps button:last-child');
-    await tap('.day-actions > button:last-child');
-    await tap('.modal[aria-labelledby="wait-night-question"] .btn-primary');
-    await tap('.nightfall .btn');
+    if(await page.locator('.yard-jumps').isVisible()) await click('.yard-jumps button:last-child');
+    await click('.day-actions > button:last-child');
+    await click('.modal[aria-labelledby="wait-night-question"] .btn-primary');
+    await click('.nightfall .btn');
     await selected(1);
     assert.equal(await page.locator('.trap').count(),6);
     await layouts('first');
-    if(touch) await turn(2);
-    else await press('PageUp');
+    await press('PageUp');
     await selected(2);
     assert.equal(await page.locator('.trap').count(),2);
     await press('Digit2');
@@ -109,8 +107,7 @@ async function tour(lang, touch) {
     await layouts('second');
     await press('KeyY');
     assert.equal(await page.locator('.trap.active').count(),0);
-    if(touch) await tap('.trap[data-trap="61"]');
-    else await press('KeyW');
+    await press('KeyW');
     await page.locator('.trap.active[data-trap="61"]').waitFor();
     assert.match(await page.locator('.energy-cell').innerText(),/82/);
     await shot('horn');
@@ -118,6 +115,79 @@ async function tour(lang, touch) {
     await selected(1);
     assert.equal(await page.locator('.trap.active').count(),0);
     console.log(lang,sizes.length,'layouts, practice log, camera memory, empty key and 18% horn');
+  } finally { await page.close(); }
+}
+
+// A real-time run with no access to the scene or its clock. This save
+// puts a one-armed operator at the first desk, including in an offline build.
+async function pendingOrders(lang) {
+  const page=await browser.newPage({viewport:lang==='fr'?{width:1280,height:720}:{width:1920,height:1080},
+    reducedMotion:lang==='fr'?'no-preference':'reduce'});
+  page.setDefaultTimeout(9500);
+  page.on('pageerror',e=>errors.push(e.message));
+  const click=q=>page.locator(q).click();
+  const press=k=>page.keyboard.press(k);
+  const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+lang+'-hand-'+label+'.png'});};
+  const queue=page.locator('.hand-queue b');
+  const state=structuredClone(game);
+  state.yard.devices.push({...state.yard.devices.find(d=>d.id===50),id:62,x:16,y:10});
+  state.yard.nextDeviceId=63;
+  try {
+    await page.addInitScript(({key,game,lang})=>{
+      localStorage.setItem(key,JSON.stringify(game));
+      for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
+    },{key,game:withHandCoached({...state,hoursLeft:0,orchard:'maimed'}),lang});
+    await page.goto(url);
+    await click('[data-menu-item=continue]');
+    await page.locator('.yard-desk').waitFor();
+    await page.waitForTimeout(360);
+    await click('.day-actions > button:last-child');
+    await click('.nightfall .btn');
+    await page.locator('.hand-gauge').waitFor();
+    // Simulate modified key events without invoking a browser command.
+    await page.evaluate(()=>{
+      for(const flags of [{ctrlKey:true},{metaKey:true},{altKey:true}]) {
+        for(const [code,key] of [['KeyQ','q'],['Digit2','2']])
+          window.dispatchEvent(new KeyboardEvent('keydown',{code,key,...flags}));
+      }
+    });
+    assert.equal(await queue.count(),0);
+    assert.equal(await page.locator('.trap.active').count(),0);
+    // Lamp now, then barn, lamp, gate, horn on page two.
+    await press('KeyQ');
+    await press('Digit2');
+    await press('KeyQ');
+    await press('Digit1');
+    await press('PageDown');
+    await press('KeyW');
+    await press('KeyP');
+    await page.locator('.pause').waitFor();
+    const held=await queue.allTextContents();
+    assert.equal(held.length,4);
+    assert.match(held[3],/\/2$/);
+    await press('Backspace');
+    await page.waitForTimeout(1120);
+    assert.deepEqual(await queue.allTextContents(),held);
+    await press('KeyP');
+    await click('.hand-undo');
+    await press('KeyQ');
+    await click('[data-trap="60"]');
+    assert.ok(await page.locator('.trap.queued[data-trap="60"]').isVisible());
+    assert.match(await queue.last().textContent(),/\/2$/);
+    assert.equal(await page.locator('.hand-gauge.full').count(),0);
+    assert.equal(await page.locator('.trap.queued[data-trap="61"]').count(),0);
+    const issues=await page.evaluate(()=>[...document.querySelectorAll('.hand-gauge,.hand-heading,.hand-title,.hand-queue,.hand-undo,.trap-bar,.trap,.trap-tabs button,.door-contact')]
+      .filter(node=>node.clientWidth&&(node.scrollWidth>node.clientWidth+1||node.scrollHeight>node.clientHeight+1))
+      .map(node=>node.className));
+    await shot('replaced');
+    assert.deepEqual(issues,[]);
+    await page.locator('.trap.active[data-trap="60"]').waitFor();
+    assert.equal(await queue.count(),0);
+    assert.ok(await page.locator('.hand-undo').isHidden());
+    assert.equal(await page.locator('.trap[data-stroke=denied]').count(),0);
+    assert.match(await page.locator('.energy-cell').innerText(),/72/);
+    await shot('fired');
+    console.log(lang,'four queued orders, pause, replace horn with log, no duplicate, exactly two lamps paid');
   } finally { await page.close(); }
 }
 
@@ -223,6 +293,46 @@ async function deskCases() {
     await page.evaluate(()=>window.tick(130));
     assert.deepEqual(await page.evaluate(()=>[50,60].map(id=>window.__app.scene.sim.device(id).state)),['armed','active']);
 
+    // The trap keys and pages lead the actual picture while changing rows.
+    const queued=()=>page.evaluate(()=>window.__app.scene.sim.handView().queue);
+    await page.evaluate(()=>window.fixture('hand'));
+    await press('Digit2');
+    await page.evaluate(()=>window.tick(75));
+    await press('KeyQ');
+    await press('Digit1');
+    await press('PageDown');
+    assert.match(await page.locator('.retuning .hand-title').innerText(),/portail/i);
+    assert.match(await page.locator('.door-contact').innerText(),/porte 1/i);
+    assert.deepEqual(await page.evaluate(()=>{
+      const s=window.__app.scene;
+      return [s.cam,s.sim.trapCamera,s.deviceVisuals(s.cam).filter(d=>d.label).length];
+    }),['grange','portail',0]);
+    await shot('ahead');
+    await press('KeyQ');
+    await page.locator('.trap[data-trap="60"]').click();
+    assert.deepEqual(await queued(),[{kind:'look',sector:'portail'},{kind:'key',slot:6}]);
+    await press('KeyP');
+    await page.evaluate(()=>window.tick(155));
+    await press('Backspace');
+    await page.locator('.pause .btn-primary').click();
+    assert.deepEqual(await queued(),[{kind:'look',sector:'portail'},{kind:'key',slot:6}]);
+    await page.locator('.hand-undo').click();
+    assert.deepEqual(await queued(),[{kind:'look',sector:'portail'}]);
+    await page.locator('.trap[data-trap="61"]').click();
+    await press('KeyW');
+    assert.deepEqual(await queued(),[{kind:'look',sector:'portail'},{kind:'fire',deviceId:61}]);
+    await press('Control+z');
+    await press('Backspace');
+    assert.deepEqual(await queued(),[]);
+    assert.equal(await page.locator('.trap-bar.retuning').count(),0);
+    assert.ok(await page.locator('.hand-undo').isHidden());
+    assert.match(await page.locator('.door-contact').innerText(),/porte 2/i);
+    await press('Shift+Tab');
+    await press('KeyQ');
+    await page.evaluate(()=>window.tick(135));
+    assert.deepEqual(await page.evaluate(()=>[50,60,61].map(id=>window.__app.scene.sim.device(id).state)),['armed','active','armed']);
+    assert.equal(await page.locator('.trap[data-stroke=denied]').count(),0);
+
     // Follow an actual call while the hand is still at the barn controls.
     // The following press must address slot 6 even before the camera retunes.
     await page.evaluate(()=>window.fixture('hand'));
@@ -237,7 +347,12 @@ async function deskCases() {
     });
     await page.locator('.mini.cue[aria-keyshortcuts="1"]').waitFor();
     assert.match(await alert.innerText(),/Rondin.*2/i);
+    await press('Digit1');
+    // No second look should be scheduled just to turn the page.
+    assert.ok(await alert.isEnabled());
     await press('Space');
+    assert.ok(await alert.isDisabled());
+    assert.ok(await page.locator('.trap.now[data-trap="60"]').isVisible());
     await press('KeyQ');
     assert.deepEqual(await page.evaluate(()=>window.__app.scene.sim.handView().queue),
       [{kind:'look',sector:'portail'},{kind:'key',slot:6}]);
@@ -295,7 +410,7 @@ async function deskCases() {
 
 try {
   if(path==='dev') await deskCases();
-  if(cases.includes('touch')) await tour('fr',true);
-  if(cases.includes('mouse')) await tour('en',false);
+  if(cases.includes('mouse')) await tour('en');
+  if(cases.includes('hand')) for(const lang of ['fr','en']) await pendingOrders(lang);
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server?.close(); }

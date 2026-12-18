@@ -123,7 +123,7 @@
 }
 .crossbow-band[data-state=away] { border-color:#e0a24f; color:#ffe7b7; }
 .crossbow-estimate { color:#ffdb85; white-space:nowrap; }
-.crossbow-warning { color:#ffa48b; flex-basis:100%; }
+.crossbow-warning, .crossbow-orders { color:#ffa48b; flex-basis:100%; }
 .crossbow-band span:empty, .crossbow-band[hidden], .crossbow-actions[hidden] { display:none; }
 .night-desk:has(.crossbow-away:not([hidden])) :is(.trap-bar, .epic-launch),
 .night-desk:has(.crossbow-actions:not([hidden])) .epic-launch { visibility:hidden; }

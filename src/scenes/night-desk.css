@@ -103,6 +103,43 @@
 .night-desk .night-alert:not(.urgent):enabled .alert-trap { color: #251707; }
 .night-desk .night-alert:disabled .alert-shortcut,
 .night-desk:has(.crossbow-actions:not([hidden])) .alert-shortcut { display: none; }
+/* Match the queued thumbnail while the trap keys lead the main feed. */
+.night-desk .trap-bar.retuning {
+  border-color: #ffcf65;
+  box-shadow: inset 0 3px #dca53955;
+}
+.night-desk .hand-gauge { gap: 4px; }
+.night-desk .hand-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 28px;
+}
+.night-desk .hand-undo {
+  border-radius: 4px;
+  padding: 0 6px;
+  border: 1px solid #e8ba6e;
+  background: #50391f;
+  color: #ffe192;
+  font: 20px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+.night-desk .hand-queue:has(b:nth-child(4)) b {
+  padding-inline: 4px;
+  font-size: 15px;
+}
+.night-desk .hand-undo:disabled { visibility: hidden; }
+.night-desk .hand-undo:is(:hover, :focus-visible) {
+  background: #ffda7c;
+  color: #27190d;
+}
+.night-desk .retuning .hand-title {
+  color: #ffdc80;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
 /* Keep the key and the whole device name when six controls share the
    desk with the automatic count and the one-handed queue. */
 .night-desk .trap-bar:where(:has(> .trap:nth-child(5))) { gap: 6px; }

@@ -8,13 +8,12 @@ import type { SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
 import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
-import { S } from '../engine/i18n';
+import { line, S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
 import { trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 
-export { cameraAwaitingHand } from '../core/night';
 // Whether the one-handed desk has been explained is kept per run, in the save (core/orchard.ts), not per browser.
 export { handCoached, withHandCoached } from '../core/orchard';
 
@@ -41,41 +40,24 @@ function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {
   }
 }
 
-/**
- * The desk should not offer a shot again while the hand is on its way.
- * A trap key waiting behind a camera change belongs to the next camera.
- */
-export function trapsAwaitingHand(view: HandView | null, sim: NightSim): Set<number> {
-  const ids = new Set<number>();
-  if (!view) return ids;
-  let camera: SectorId = sim.camera;
-  for (const press of view.queue) {
-    if (press.kind === 'look') camera = press.sector;
-    else if (press.kind === 'fire') ids.add(press.deviceId);
-    else {
-      const device = sim.manualDevicesIn(camera)[press.slot];
-      if (device) ids.add(device.id);
-    }
-  }
-  return ids;
-}
-
 const side = (row: HandRow): number => row === 'traps' ? 0 : 1;
 
 /** The gauge on the trap bar. Kept as one element so the bar can be rebuilt around it. */
 export class HandGauge {
   readonly root: HTMLElement;
+  private readonly title = el('b', { class: 'hand-title' });
   private readonly traps: HTMLElement;
   private readonly cameras: HTMLElement;
   private readonly glyph: HTMLElement;
   private readonly meter: HTMLElement;
   private readonly queue: HTMLElement;
+  private readonly cancel: HTMLButtonElement;
   private signature = '';
   private position = .5;
   private reach: { origin: HandRow; target: HandRow; from: number; ready: number } | null = null;
   private refusedAt = -Infinity;
 
-  constructor() {
+  constructor(undo: () => void) {
     const s = S().night.hand;
     this.traps = el('span', { class: 'hand-pad', text: s.traps });
     this.cameras = el('span', { class: 'hand-pad', text: s.cameras });
@@ -84,8 +66,12 @@ export class HandGauge {
     if (url) (this.glyph as HTMLImageElement).src = url;
     this.meter = el('i');
     this.queue = el('span', { class: 'hand-queue' });
+    const hint = line('Retirer le dernier ordre · Retour arrière', 'Cancel the last queued order · Backspace');
+    this.cancel = el('button', { class: 'hand-undo', text: '⌫', title: hint, onClick: undo });
+    this.cancel.setAttribute('aria-label', hint);
+    this.cancel.setAttribute('aria-keyshortcuts', 'Backspace Control+Z Meta+Z');
     this.root = el('div', { class: 'hand-gauge' }, [
-      el('b', { class: 'hand-title', text: s.title }),
+      el('div', { class: 'hand-heading' }, [this.title, this.cancel]),
       el('div', { class: 'hand-track' }, [this.traps, this.cameras, this.glyph]),
       el('span', { class: 'hand-meter' }, [this.meter]),
       this.queue,
@@ -93,9 +79,14 @@ export class HandGauge {
   }
 
   sync(view: HandView, sim: NightSim): void {
+    const sector = sim.trapCamera;
+    const label = sector === sim.camera ? S().night.hand.title : '→ ' + (SECTOR_IDS.indexOf(sector) + 1) + ' · ' + S().sector[sector];
+    if (this.title.textContent !== label) this.title.textContent = label;
     const head = view.queue[0];
     const target: HandRow | null = head ? (head.kind === 'look' ? 'cameras' : 'traps') : null;
     const free = view.row === null || view.ready >= 1;
+    const empty = !head;
+    if (this.cancel.disabled !== empty) this.cancel.disabled = empty;
     this.root.classList.toggle('wait', !!head);
     this.root.classList.toggle('full', sim.time - this.refusedAt < .26);
     this.traps.classList.toggle('on', free || view.row === 'traps');

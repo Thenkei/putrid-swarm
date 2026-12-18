@@ -81,7 +81,7 @@ import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECON
 import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
 import { drawControlRoom, oneArmed } from './common';
 import { goFinale, goMorning, goNight, goTitle } from './flow';
-import { HandGauge, cameraAwaitingHand, handCoached, trapsAwaitingHand, withHandCoached } from './hand';
+import { HandGauge, handCoached, withHandCoached } from './hand';
 import { PauseMenu } from './pause';
 import { discover } from './scene-evidence';
 
@@ -328,7 +328,7 @@ export class NightScene implements Scene {
   private trapSignature = '';
   private readonly pages = new TrapPages(page => {
     if (this.held || this.coach || this.deskLeft || this.ending || this.epic.active) return;
-    this.pages.select(this.cam, page);
+    this.pages.select(this.sim.trapCamera, page);
     this.syncHud();
   });
   private autoTrapList!: HTMLElement;
@@ -553,7 +553,7 @@ export class NightScene implements Scene {
     const deskHeld = () => this.epic.active || this.sim.awayFromDesk || !!this.coach;
     this.crossbow = new CrossbowPick(this.app, this.sim, this.root, () => this.cam, () => deskHeld() || this.root.inert);
     this.gear.append(...this.root.querySelectorAll<HTMLElement>(':scope > :is(.epic-launch, .porch-call)'));
-    if (this.sim.handView()) this.hand = new HandGauge();
+    if (this.sim.handView()) this.hand = new HandGauge(() => this.undoPress());
     this.layoutMinis();
     for (const sector of SECTOR_IDS) this.renderMini(sector);
     this.syncHud();
@@ -1094,7 +1094,7 @@ export class NightScene implements Scene {
     if (!this.detector || !lost) return;
     const main = channel === lost && !this.deskLeft && !this.ending;
     const thumb = this.deskLeft || this.ending ? null : this.miniEls.get(lost)!.root;
-    const ready = main ? this.camTraps(lost).filter(d => d.state === 'armed' &&
+    const ready = main && this.sim.trapCamera === lost ? this.camTraps(lost).filter(d => d.state === 'armed' &&
       this.sim.energy >= DEVICES[d.type].energy && !this.fireAwaited.has(d.id)) : [];
     this.detector.sync(lost, main, thumb, this.sim.time, this.scanRun, this.state.inventory.battery > 0, ready);
   }
@@ -1163,7 +1163,7 @@ export class NightScene implements Scene {
   private jumpToAlert(): void {
     const target = this.alertTarget;
     if (!target || this.alertButton.disabled || this.held || this.ending || this.epic.active) return;
-    if (target.sector !== this.cam || cameraAwaitingHand(this.sim.handView())) {
+    if (target.sector !== this.sim.trapCamera) {
       if (!this.press({ kind: 'look', sector: target.sector })) return;
     }
     if (target.signal && !this.coach) {
@@ -1173,24 +1173,23 @@ export class NightScene implements Scene {
     }
   }
 
-  private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, waiting: SectorId | null, breakIn: number | null): void {
+  private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, breakIn: number | null): void {
     const s = S();
     // The warning belongs to the failing door. Space follows the actual control.
     this.alertTarget = alert && { sector: signal?.sector ?? alert.sector, signal };
-    const here = this.alertTarget?.sector === this.cam;
+    const here = this.alertTarget?.sector === this.sim.trapCamera;
     const changePage = !!signal && !this.trapButtons.has(signal.device.id);
     const urgent = !!alert && alert.reason !== 'movement';
-    const onWay = this.alertTarget?.sector === waiting;
     const label = !alert ? s.night.alert.quiet : breakIn === null
       ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] })
       : fmt(s.night.doorContact.warning, { sector: s.sector[alert.sector], time: holdTime(breakIn) });
     this.alertButton.disabled = this.deskLeft || !!this.ending || this.coach?.kind === 'fire' || !alert
-      || (here && !changePage) || onWay;
+      || (here && !changePage);
     this.alertButton.classList.toggle('urgent', urgent);
     setText(this.alertLabel, here && changePage && !urgent ? `Page ${trapPage(signal.slot) + 1}` : label);
     // Never advertise a key until it maps to this trap. On a one-handed
     // desk, the next key already belongs to the last requested camera.
-    const key = signal && here && !changePage && !waiting ? trapKeyLabels()[signal.slot % TRAPS_PER_PAGE] : null;
+    const key = signal && here && !changePage ? trapKeyLabels()[signal.slot % TRAPS_PER_PAGE] : null;
     const remote = signal && signal.sector !== alert?.sector && !here;
     setText(this.alertTrap, !signal ? '' : remote
       ? `→ ${s.sector[signal.sector]} · ${s.device[signal.device.type].name}`
@@ -1216,6 +1215,7 @@ export class NightScene implements Scene {
 
   /** The trap bar of another camera than the desk's, as the monitor shows it while the night is held on it. */
   private showTrapsOf(sector: SectorId): void {
+    this.trapBar.classList.remove('retuning');
     this.buildTrapBar(sector);
     this.pages.sync(this.sim, sector, this.sim.manualDevicesIn(sector), false, true);
     this.syncAutomaticTraps(sector);
@@ -1225,7 +1225,7 @@ export class NightScene implements Scene {
     this.trapSignature = '';
   }
 
-  private buildTrapBar(sector: SectorId = this.cam): void {
+  private buildTrapBar(sector: SectorId): void {
     const s = S();
     const labels = trapKeyLabels();
     const focused = document.activeElement;
@@ -1412,8 +1412,8 @@ export class NightScene implements Scene {
     this.intruderNotice.sync(away || this.ending ? 0 : sim.intrudersInside, sim.sortieIn);
     const handView = sim.handView();
     if (this.hand && handView) this.hand.sync(handView, sim);
-    const lookAwaited = cameraAwaitingHand(handView);
-    this.fireAwaited = trapsAwaitingHand(handView, sim);
+    const controls = this.ending ? this.cam : sim.trapCamera;
+    this.fireAwaited = sim.queuedTraps();
     const cameras = SECTOR_IDS.map(sector => {
       const barricade = sim.barricades[sector];
       const pressure = deskLeft || this.ending ? null : doorPressure(sim, sector);
@@ -1436,28 +1436,30 @@ export class NightScene implements Scene {
         signal,
       };
     });
-    const devices = sim.manualDevicesIn(this.cam);
+    const devices = sim.manualDevicesIn(controls);
+    const controlsBlind = this.isDark(controls);
+    this.trapBar.classList.toggle('retuning', controls !== this.cam);
     const locked = deskLeft || !!this.ending || !!this.coach;
-    const signature = `${this.cam}:${this.pages.current(this.cam, devices.length)}:${devices.map(d => d.id).join(',')}`;
+    const signature = `${controls}:${this.pages.current(controls, devices.length)}:${devices.map(d => d.id).join(',')}`;
     if (signature !== this.trapSignature) {
       this.trapSignature = signature;
-      this.buildTrapBar();
+      this.buildTrapBar(controls);
     }
     const priority: CameraPriority | null = this.coach?.kind === 'switch'
       ? { sector: this.coach.sector, reason: 'movement' }
-      : cameraPriority(cameras, this.cam);
+      : cameraPriority(cameras, controls);
     const target = !priority || this.coach ? null : cameras.find(c => c.sector === priority.sector);
     if (target?.pressure && !target.signal) {
-      const relief = otherCameraSignal(sim, target.sector, target.pressure, this.cam, this.fireAwaited);
-      const controls = relief && cameras.find(c => c.sector === relief.sector);
-      if (controls) {
+      const relief = otherCameraSignal(sim, target.sector, target.pressure, controls, this.fireAwaited);
+      const other = relief && cameras.find(c => c.sector === relief.sector);
+      if (other) {
         // The thumbnail, alert and next key should name the same opportunity.
-        controls.signal = relief;
-        controls.cue = true;
+        other.signal = relief;
+        other.cue = true;
       }
-      this.syncAlert(priority, relief, lookAwaited, target.breakIn);
+      this.syncAlert(priority, relief, target.breakIn);
     } else {
-      this.syncAlert(priority, target?.signal ?? null, lookAwaited, target?.breakIn ?? null);
+      this.syncAlert(priority, target?.signal ?? null, target?.breakIn ?? null);
     }
 
     let doorNews = false;
@@ -1468,13 +1470,13 @@ export class NightScene implements Scene {
       mini.warn.classList.toggle('giving-way', breakIn !== null);
       setText(mini.warn, breakIn === null ? '⚠' : holdTime(breakIn));
       const coached = this.coach?.kind === 'switch' && this.coach.sector === sector;
-      const cls = `mini ${danger ? 'danger' : !dark && threat.count > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${lookAwaited === sector ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
+      const cls = `mini ${danger ? 'danger' : !dark && threat.count > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${controls === sector && sector !== this.cam ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
       if (mini.root.className !== cls) mini.root.className = cls;
       setText(mini.cue, signal ? trapCue(signal.opportunity) : '');
       // Only confirm what this camera actually saw. A new shot takes
       // precedence over the previous result on a small thumbnail.
       const main = sector === this.cam;
-      if (main) this.syncDoorContact(sector, still, breakIn);
+      if (sector === controls) this.syncDoorContact(sector, still, breakIn);
       const result = dark || deskLeft || this.ending || (!main && cue) ? null : recentTrap(sim.devices, sim.time, sector);
       const label = main ? this.impactLabel : mini.result;
       const shot = result?.activation;
@@ -1491,9 +1493,9 @@ export class NightScene implements Scene {
     // Two doors reached in the same instant are one sound.
     if (doorNews) audio.play('alert');
 
-    this.pages.sync(sim, this.cam, devices, !blind && !locked, locked, this.fireAwaited);
-    this.syncAutomaticTraps(this.cam);
-    const previewCost = this.syncTraps(blind, !deskLeft && !this.ending, this.fireAwaited);
+    this.pages.sync(sim, controls, devices, !controlsBlind && !locked, locked, this.fireAwaited);
+    this.syncAutomaticTraps(controls);
+    const previewCost = this.syncTraps(controlsBlind, !deskLeft && !this.ending, this.fireAwaited);
     this.syncDetector(this.cam);
     this.energyPreview.style.left = `${powerPercent(sim.energy - previewCost)}%`;
     this.energyPreview.style.width = `${powerPercent(previewCost)}%`;
@@ -1547,7 +1549,7 @@ export class NightScene implements Scene {
     for (const [id, button] of this.trapButtons) {
       const device = sim.device(id);
       if (!device) continue;
-      if (canAim && device.type === 'barrier' && button.root === focused) this.focusedBarrier = device;
+      if (canAim && this.cam === sim.trapCamera && device.type === 'barrier' && button.root === focused) this.focusedBarrier = device;
       const def = DEVICES[device.type];
       let cls = 'trap';
       let status = '';
@@ -1658,6 +1660,14 @@ export class NightScene implements Scene {
 
   // ───────────────────────────── Input ─────────────────────────────
 
+  private undoPress(): void {
+    if (this.held || this.coach || this.deskLeft || this.ending || this.epic.active) return;
+    if (this.sim.cancelLastPress()) {
+      audio.play('click');
+      this.syncHud();
+    }
+  }
+
   private fire(deviceId: number): void {
     this.press({ kind: 'fire', deviceId });
   }
@@ -1674,8 +1684,12 @@ export class NightScene implements Scene {
     this.defenseMotion.update(this.sim);
     // Feedback is produced from the simulation's own events, so it cannot disagree with what happened.
     this.consume(this.sim.drainEvents());
-    const hand = this.sim.handView();
-    if (hand) this.hand?.sync(hand, this.sim);
+    // Another key or click can arrive before the next animation frame.
+    if (result === 'waiting') this.syncHud();
+    else {
+      const hand = this.sim.handView();
+      if (hand) this.hand?.sync(hand, this.sim);
+    }
     return result !== 'refused';
   }
 
@@ -1735,6 +1749,16 @@ export class NightScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    const undo = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'z';
+    if (undo || code === 'Backspace') {
+      if (this.hand && !this.held && !this.epic.active && !this.deskLeft && !this.ending) {
+        event.preventDefault();
+        this.undoPress();
+      }
+      return;
+    }
+    // Browser shortcuts and Alt+Tab must not fire a trap or change cameras.
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     // A moment being read takes the keys first; Escape and P pause the night over it, whatever was under way.
     if (this.beat && !this.paused) {
       if (this.beat.keyDown(code, event)) return;
@@ -1787,7 +1811,7 @@ export class NightScene implements Scene {
     if (code === 'Tab') {
       if (this.coach) return;
       event.preventDefault();
-      const from = cameraAwaitingHand(this.sim.handView()) ?? this.cam;
+      const from = this.sim.trapCamera;
       this.switchCam(SECTOR_IDS[(SECTOR_IDS.indexOf(from) + (event.shiftKey ? SECTOR_IDS.length - 1 : 1)) % SECTOR_IDS.length] as SectorId);
       return;
     }
@@ -1797,11 +1821,11 @@ export class NightScene implements Scene {
       this.jumpToAlert();
       return;
     }
-    if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, this.cam, this.sim.manualDevicesIn(this.cam).length)) return;
+    const sector = this.sim.trapCamera;
+    if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, sector, this.sim.manualDevicesIn(sector).length)) return;
     const trapIndex = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
     // A trap key stands for a trap of the camera on screen when the hand gets to it.
     if (trapIndex >= 0) {
-      const sector = cameraAwaitingHand(this.sim.handView()) ?? this.cam;
       const devices = this.sim.manualDevicesIn(sector);
       const slot = this.pages.current(sector, devices.length) * TRAPS_PER_PAGE + trapIndex;
       if (slot < devices.length) this.press({ kind: 'key', slot });
@@ -1809,7 +1833,8 @@ export class NightScene implements Scene {
   }
 
   private deviceVisuals(sector: SectorId | null, showCues = true): DeviceVisual[] {
-    const keyed = sector && !this.deskLeft && !this.ending ? this.camTraps(sector) : [];
+    // The old feed is still clickable while the keys belong to the incoming one.
+    const keyed = sector === this.sim.trapCamera && !this.deskLeft && !this.ending ? this.camTraps(sector) : [];
     return trapVisuals(this.sim, keyed, showCues && sector !== null && !this.isDark(sector),
       sector === null ? null : this.hoverDevice, this.ending?.t, this.fireAwaited);
   }

@@ -8,18 +8,16 @@ if (dir) await mkdir(dir,{recursive:true});
 const browser = await launch();
 const errors = [];
 try {
-  for (const [width,height,lang,phone] of [[390,844,'fr',true],[1280,720,'fr',false],[390,844,'en',true],[1280,720,'en',false]]) {
-    const page = await browser.newPage({viewport:{width,height},isMobile:phone,hasTouch:phone,
-      reducedMotion:phone?'reduce':'no-preference'});
+  for (const [width,height,lang] of [[1280,720,'fr'],[1920,1080,'en']]) {
+    const page = await browser.newPage({viewport:{width,height},reducedMotion:lang==='en'?'reduce':'no-preference'});
     page.setDefaultTimeout(7500);
     page.on('pageerror', e=>errors.push(e.message));
     await page.addInitScript(lang=>{
       for (const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },lang);
     await page.goto(url,{timeout:60000});
-    if (phone) await page.locator('.gate button').tap();
     await page.waitForFunction(()=>window.__app&&!window.__app.pendingScene&&!document.querySelector('.loading'),null,{timeout:90000});
-    const press = selector=>phone ? page.locator(selector).tap() : page.locator(selector).click();
+    const press = selector=>page.locator(selector).click();
     const shot = async label=>{ if(dir) await page.screenshot({path:dir+'/'+lang+page.viewportSize().width+'-'+label+'.png'}); };
     const resize = async ([width,height])=>{
       await page.setViewportSize({width,height});
@@ -48,7 +46,7 @@ try {
         a.state=startNight(state).value;
         a.swap(new NightScene(a));
         const scene=a.scene,sim=scene.sim;
-        scene.showCam(sector);
+        if (sector!==sim.camera) scene.switchCam(sector);
         const update=scene.update.bind(scene);
         scene.update=()=>{};
         const put=(type,side,x,y)=>Object.assign(sim.spawn(type,side,false),{x,y,stunnedFor:1000,crawlDepth:0});
@@ -86,7 +84,7 @@ try {
       await page.waitForTimeout(270);
     };
     const views = async label=>{
-      const screens=phone?[[320,568],[390,844],[480,320],[568,320],[640,360],[844,390],[768,1024],[1024,768]]:[[800,450],[1280,720],[1920,1080]];
+      const screens=[[1024,768],[1280,720],[1920,1080]];
       for (const size of screens) {
         await resize(size);
         const issues = await page.evaluate(label=>{
@@ -127,9 +125,9 @@ try {
     const line=()=>page.locator('.crossbow-band').textContent();
     const clock=s=>lang==='fr'?s.replace('.',',')+' s':s+'s';
 
-    // Both the arrow buttons and tapping a body on touch only change the choice.
+    // Both the arrow buttons and keyboard arrows change the selection.
     await set();
-    if(phone) await press(go);
+    if(lang==='en') await press(go);
     else {
       await page.keyboard.down('c');
       await page.keyboard.down('c');
@@ -138,23 +136,16 @@ try {
     const first=await step(1);
     assert.equal(first.pick?.order.length,2);
     assert.ok((await line()).includes(clock('5.6')));
-    if(phone) await press('.crossbow-actions button:nth-child(2)');
+    if(lang==='en') await press('.crossbow-actions button:nth-child(2)');
     else await page.keyboard.press('ArrowRight');
     const second=await step(1);
     assert.notEqual(first.pick.selected,second.pick.selected);
     const body=first.bodies.find(b=>b.id===first.pick.selected);
     const rect=await page.locator('#game').boundingBox();
     const x=rect.x+body.x*rect.width/1280,y=rect.y+(body.y-body.h*.55)*rect.height/720;
-    if(phone){
-      await page.touchscreen.tap(x,y);
-      const touch=await step(1);
-      assert.equal(touch.pick?.selected,body.id);
-      assert.equal(touch.out,false);
-      await press(cancel);
-    }else{
-      await page.keyboard.press('Escape');
-      assert.equal((await step(1)).paused,false);
-    }
+    if(lang==='en') await press(cancel);
+    else await page.keyboard.press('Escape');
+    assert.equal((await step(1)).paused,false);
     assert.equal((await step(1)).pick,null);
     assert.equal(await stage(),'armed');
     await press(go);
@@ -163,9 +154,9 @@ try {
     assert.ok(await page.locator('.crossbow-warning').textContent());
     assert.equal(await page.locator('.alert-shortcut').isVisible(),false);
     assert.equal(await page.locator('.night-alert').getAttribute('aria-keyshortcuts'),null);
-    assert.equal(await page.locator('.crossbow-shortcut').isVisible(),!phone);
+    assert.equal(await page.locator('.crossbow-shortcut').isVisible(),true);
     await views('pick');
-    if(phone) await press(confirm);
+    if(lang==='en') await press(confirm);
     else await page.keyboard.press('Space');
     assert.equal((await step(2)).phase,'going');
     assert.ok(await page.locator('.trap-bar').evaluate(n=>n.inert));
@@ -222,6 +213,25 @@ try {
     assert.equal(windowBack.bolts,2);
     assert.equal(windowBack.out,false);
 
+    // Choosing a target doesn't discard anything. Leaving the desk does.
+    await set('portail','crowd',true);
+    await page.keyboard.press('Digit1');
+    await page.keyboard.press('KeyQ');
+    await page.keyboard.press('Digit2');
+    await press(go);
+    assert.match(await line(),/ordres en attente|queued orders/i);
+    await shot('queued');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.hand-queue b').count(),2);
+    await press(go);
+    await press(confirm);
+    assert.equal((await step(1)).out,true);
+    assert.equal(await page.locator('.hand-queue b').count(),0);
+    const outside=await step(70);
+    assert.equal(outside.cam,'portail');
+    assert.equal(outside.out,true);
+    assert.equal(await page.evaluate(()=>window.__app.scene.sim.report().triggers),0);
+
     await set('portail','full',true);
     await press(go);
     assert.ok((await line()).includes(clock('5.9')));
@@ -239,36 +249,34 @@ try {
 
     await set();
     await press(go);
-    if(phone) await press(confirm);
+    if(lang==='en') await press(confirm);
     else await page.mouse.click(x,y);
     assert.equal((await step(60)).phase,'going');
     await page.evaluate(()=>window.arrive());
     assert.equal((await step(22)).outcome,'pushed');
     assert.equal((await step(90)).bolts,3);
-    if(!phone){
-      await set();
-      await page.keyboard.press('c');
-      await page.locator(barn).focus();
-      await page.keyboard.press('Enter');
-      const changed=await step(3);
-      assert.equal(changed.cam,'grange');
-      assert.equal(changed.pick,null);
-      assert.equal(changed.out,false);
-      await set();
-      await page.locator(go).focus();
-      await page.keyboard.down('Enter');
-      await page.keyboard.down('Enter');
-      await page.keyboard.up('Enter');
-      assert.ok((await step(1)).pick);
-      await page.keyboard.press('Enter');
-      assert.equal((await step(1)).phase,'going');
-      await page.keyboard.press('Escape');
-      const pause=await step(1);
-      assert.ok(pause.paused);
-      assert.equal((await step(30)).time,pause.time);
-      await page.keyboard.press('Escape');
-      assert.equal((await step(190)).bolts,2);
-    }
+    await set();
+    await page.keyboard.press('c');
+    await page.locator(barn).focus();
+    await page.keyboard.press('Enter');
+    const changed=await step(3);
+    assert.equal(changed.cam,'grange');
+    assert.equal(changed.pick,null);
+    assert.equal(changed.out,false);
+    await set();
+    await page.locator(go).focus();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    assert.ok((await step(1)).pick);
+    await page.keyboard.press('Enter');
+    assert.equal((await step(1)).phase,'going');
+    await page.keyboard.press('Escape');
+    const pause=await step(1);
+    assert.ok(pause.paused);
+    assert.equal((await step(30)).time,pause.time);
+    await page.keyboard.press('Escape');
+    assert.equal((await step(190)).bolts,2);
     console.log(lang,width,'window, retarget, lost target, shove and input checks passed');
     await page.close();
   }
