@@ -4875,18 +4875,6 @@ button:disabled {
   border-color: #ad8b59 #1b1610 #1b1610 #ad8b59;
 }
 .evening-report > summary:hover { background: #f3e4bf; }
-.evening-report .brief-row {
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  gap: 8px;
-  padding-block: 9px;
-  border-bottom: 1px solid #6b4c293d;
-}
-.evening-report .brief-row b {
-  font: 400 20px/1.4 var(--hud-font);
-  color: #743817;
-  letter-spacing: .05em;
-}
 .evening-report .brief-figures {
   margin-top: 12px;
   font-size: .9em;

@@ -212,6 +212,7 @@ export interface WorldFrame {
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
   readonly routes?: readonly (readonly Cell[])[];
+  readonly markedTrail?: boolean;
   readonly routeChange?: YardRouteChange;
   /** Predicted footfall per cell (grid index → number of routes), painted as worn ground under the routes. */
   readonly traffic?: ReadonlyMap<number, number>;
@@ -1295,11 +1296,11 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
         else ctx.lineTo(p.x, p.y);
       });
       // A dark seat under the dashes keeps them legible on pale gravel as on dark earth.
-      ctx.lineWidth = 5.5 * z;
-      ctx.strokeStyle = 'rgba(46, 12, 6, 0.42)';
+      ctx.lineWidth = (frame.markedTrail ? 8 : 5.5) * z;
+      ctx.strokeStyle = frame.markedTrail ? '#291703ee' : 'rgba(46, 12, 6, 0.42)';
       ctx.stroke();
-      ctx.lineWidth = 2.8 * z;
-      ctx.strokeStyle = 'rgba(255, 108, 72, 0.95)';
+      ctx.lineWidth = (frame.markedTrail ? 4 : 2.8) * z;
+      ctx.strokeStyle = frame.markedTrail ? '#ffdb72' : 'rgba(255, 108, 72, 0.95)';
       ctx.stroke();
     }
     ctx.setLineDash([]);

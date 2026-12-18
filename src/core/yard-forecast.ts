@@ -1,9 +1,10 @@
 // The desk shows three paths from each hedge. Count coverage on every possible
 // walking path, including the ones between the dashed lines.
 import { DEVICES, isTrap } from './data/devices';
-import { ENTRIES, GRID_W, SPAWN_CELLS, idx } from './map';
-import { computeField, traceRoute, walkingDoor } from './pathing';
-import { SECTOR_IDS, type Cell, type DeviceInstance, type DeviceTypeId, type SectorId } from './types';
+import { ENEMIES } from './data/enemies';
+import { GRID_W, SPAWN_CELLS, idx, sectorOf } from './map';
+import { doorFields, flankScore, FLANK_VARIATION, traceRoute, walkingDoor } from './pathing';
+import { SECTOR_IDS, type Cell, type DeviceInstance, type DeviceTypeId, type EnemyTypeId, type SectorId, type YardState } from './types';
 import { fenceCells } from './yard';
 
 interface Approach {
@@ -24,9 +25,23 @@ export interface YardForecast extends Paths {
 
 const empty = (): Approach => ({ routes: [], traffic: new Map(), diagonals: new Set() });
 
+function recordPath(path: Approach, route: Cell[], draw: boolean) {
+  let prev = route[0]!;
+  for (const step of route) {
+    const index = idx(step.x, step.y);
+    path.traffic.set(index, (path.traffic.get(index) ?? 0) + 1);
+    if (step.x !== prev.x && step.y !== prev.y) {
+      path.diagonals.add(idx(Math.min(step.x, prev.x), Math.min(step.y, prev.y)));
+    }
+    prev = step;
+  }
+  if (draw) path.routes.push(route);
+}
+
+const sample = (i: number, length: number) => i === 1 || i === Math.floor(length / 2) || i === length - 2;
+
 function walkingPaths(fences: Set<number>): Paths {
-  const fields = Object.fromEntries(SECTOR_IDS.map(sector =>
-    [sector, computeField(ENTRIES[sector], { blocked: fences })])) as Record<SectorId, Float32Array>;
+  const fields = doorFields(fences, false);
   const all = empty();
   const byDoor = { portail: empty(), grange: empty(), arriere: empty(), verger: empty() };
   for (const sector of SECTOR_IDS) {
@@ -35,26 +50,54 @@ function walkingPaths(fences: Set<number>): Paths {
       const target = walkingDoor(fields, sector, idx(cell.x, cell.y));
       if (!Number.isFinite(fields[target][idx(cell.x, cell.y)])) continue;
       const route = traceRoute(fields[target], cell, fences);
-      const approach = byDoor[target];
-      let previous = cell;
-      for (const step of route) {
-        const index = idx(step.x, step.y);
-        approach.traffic.set(index, (approach.traffic.get(index) ?? 0) + 1);
-        all.traffic.set(index, (all.traffic.get(index) ?? 0) + 1);
-        if (step.x !== previous.x && step.y !== previous.y) {
-          const corner = idx(Math.min(step.x, previous.x), Math.min(step.y, previous.y));
-          approach.diagonals.add(corner);
-          all.diagonals.add(corner);
-        }
-        previous = step;
-      }
-      if (i === 1 || i === Math.floor(cells.length / 2) || i === cells.length - 2) {
-        approach.routes.push(route);
-        all.routes.push(route);
-      }
+      recordPath(byDoor[target], route, sample(i, cells.length));
+      recordPath(all, route, sample(i, cells.length));
     }
   }
   return { ...all, byDoor, fences };
+}
+
+/** A witness knows the hedge and the kind, not which foot will land where.
+ * Show initial paths with the yard as it stands, before damage, light and horns. */
+export interface Trail {
+  sector: SectorId;
+  type: EnemyTypeId;
+}
+
+export function approachFrom(yard: YardState, { sector, type }: Trail) {
+  const def = ENEMIES[type];
+  const fences = fenceCells(yard.devices);
+  const breach = def.breaksFences || def.jumps;
+  const fields = doorFields(fences, breach);
+  const flank = def.flanks ? vulnerableDoors(sector, yard) : null;
+  const path = empty();
+  const cells = SPAWN_CELLS[sector];
+  const doors = new Map<SectorId, Cell[]>();
+  const shown = new Set<SectorId>();
+  for (const [i, cell] of cells.entries()) {
+    const start = idx(cell.x, cell.y);
+    for (const target of flank ?? [walkingDoor(fields, sector, start)]) {
+      if (!Number.isFinite(fields[target][start])) continue;
+      const route = traceRoute(fields[target], cell, breach ? undefined : fences);
+      if (!doors.has(target)) doors.set(target, route);
+      const draw = sample(i, cells.length);
+      if (draw) shown.add(target);
+      recordPath(path, route, draw);
+    }
+  }
+  // Even an unusual detour from the very edge needs a line on the map.
+  for (const [door, route] of doors) if (!shown.has(door)) path.routes.push(route);
+  const cover = yard.devices.filter(d => !d.broken && coversRoute(d, path)).length;
+  return { ...path, doors: [...doors.keys()], cover };
+}
+
+function vulnerableDoors(home: SectorId, yard: YardState) {
+  const scored = SECTOR_IDS.map(sector => {
+    const traps = yard.devices.filter(d => !d.broken && isTrap(d.type) && sectorOf(d.x, d.y) === sector).length;
+    return { sector, score: flankScore(yard.barricades[sector].hp, traps, sector === home) };
+  });
+  const lowest = Math.min(...scored.map(d => d.score));
+  return scored.filter(d => d.score < lowest + FLANK_VARIATION).map(d => d.sector);
 }
 
 /** A raised barrier blocks only its own cell. A trap can also catch a diagonal midway along the step. */

@@ -1,7 +1,7 @@
 // The night defense simulation. One authoritative, deterministic state: cameras only look at it.
 // Mutable on purpose (it steps 60 times a second); everything it reports back is a snapshot.
 
-import { BARRICADE, COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
+import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { HedgeWatch, holdSeconds, watchEnabled, watchFor, type Burst, type HedgeCatch, type Rig } from './watch';
@@ -14,7 +14,7 @@ import { RATTLE, fallsAtDusk, wireCrossing, type RattleWire } from './rattle';
 import type { Ally } from './radio';
 import { LAST_WATCH, obeysWhistle, type RelayWatch } from './last-watch';
 import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './moon-pack';
-import { computeField, nextStep, walkingDoor, type Field } from './pathing';
+import { computeField, doorFields, flankScore, FLANK_VARIATION, nextStep, walkingDoor, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
@@ -1282,9 +1282,8 @@ export class NightSim {
       // Prowlers go for the least defended door of the whole lot.
       const scored = SECTOR_IDS.map((sector) => {
         const barricade = this.barricades[sector];
-        const strength = barricade.hp / BARRICADE.maxHp[0];
         const traps = this.devices.filter((d) => d.state !== 'broken' && isTrap(d.type) && sectorOf(d.x, d.y) === sector).length;
-        return { sector, score: strength + traps * 0.6 + (sector === home ? -0.25 : 0) + this.rng.next() * 0.2 };
+        return { sector, score: flankScore(barricade.hp, traps, sector === home) + this.rng.next() * FLANK_VARIATION };
       });
       scored.sort((a, b) => a.score - b.score);
       return (scored[0] as { sector: SectorId }).sector;
@@ -1296,14 +1295,8 @@ export class NightSim {
 
   private rebuildFields(): void {
     this.fences = new Set(this.devices.filter((d) => DEVICES[d.type].blocks && d.state !== 'broken').map((d) => idx(d.x, d.y)));
-    const walk = {} as Record<SectorId, Field>;
-    const breach = {} as Record<SectorId, Field>;
-    for (const sector of SECTOR_IDS) {
-      walk[sector] = computeField(ENTRIES[sector], { blocked: this.fences });
-      breach[sector] = computeField(ENTRIES[sector], { costly: this.fences, costlyPenalty: 3 });
-    }
-    this.walkFields = walk;
-    this.breachFields = breach;
+    this.walkFields = doorFields(this.fences, false);
+    this.breachFields = doorFields(this.fences, true);
     for (const id of this.lureFields.keys()) {
       const device = this.device(id);
       if (device) this.lureFields.set(id, computeField({ x: device.x, y: device.y }, { blocked: this.fences }));

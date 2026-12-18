@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { DEVICES } from '../src/core/data/devices';
 import { newGame } from '../src/core/game';
-import { idx } from '../src/core/map';
+import { ENTRIES, SPAWN_CELLS, idx } from '../src/core/map';
+import { NightSim } from '../src/core/night';
 import { walkingDoor } from '../src/core/pathing';
 import { SECTOR_IDS, type DeviceInstance, type DeviceTypeId } from '../src/core/types';
 import { build, dismantle, repairAll, repairDevice } from '../src/core/yard';
-import { coversRoute, yardForecast } from '../src/core/yard-forecast';
+import { approachFrom, coversRoute, yardForecast } from '../src/core/yard-forecast';
 
 function piece(id: number, type: DeviceTypeId, x: number, y: number, broken = false): DeviceInstance {
   return { id, type, x, y, hp: broken ? 0 : DEVICES[type].maxHp, broken, facing: 0 };
@@ -15,6 +16,53 @@ function yard(...devices: DeviceInstance[]) {
   const game = newGame(11);
   return { ...game, yard: { ...game.yard, devices, nextDeviceId: 10 } };
 }
+
+describe('trails from a reported hedge', () => {
+  it('shows all the doors the night can actually select, including both flanks', () => {
+    const { yard } = newGame(11);
+    const sim = new NightSim(7, yard, 73);
+    for (const sector of SECTOR_IDS) {
+      for (const type of ['shambler', 'runner', 'dog', 'brute', 'deer', 'boar'] as const) {
+        const path = approachFrom(yard, { sector, type });
+        const targets = new Set(Array.from({ length: 64 }, () => sim['spawn'](type, sector, false).target));
+        expect(new Set(path.doors)).toEqual(targets);
+        const key = ({ x, y }: { x: number; y: number }) => idx(x, y);
+        expect(new Set(path.routes.map(route => key(route.at(-1)!)))).toEqual(new Set(path.doors.map(door => key(ENTRIES[door]))));
+        for (const route of path.routes) expect(SPAWN_CELLS[sector]).toContainEqual(route[0]);
+        for (const { x, y } of SPAWN_CELLS[sector]) expect(path.traffic.has(idx(x, y))).toBe(true);
+      }
+    }
+  });
+
+  it('redirects prowlers even before a new trap can catch them, and releases the flank when broken', () => {
+    const game = newGame(11);
+    const trail = { sector: 'grange', type: 'dog' } as const;
+    const before = approachFrom(game.yard, trail);
+    expect(before.doors).toEqual(['arriere', 'verger']);
+    const built = build(game, 'spikes', 10, 5);
+    if (!built.ok) throw Error(built.error.code);
+    const next = approachFrom(built.value.yard, trail);
+    expect(next.doors).toEqual(['verger']);
+    expect(next.routes).not.toEqual(before.routes);
+    const damaged = { ...built.value.yard, devices: [...game.yard.devices, piece(12, 'spikes', 10, 5, true)] };
+    expect(approachFrom(damaged, trail)).toEqual(before);
+    const fixed = repairDevice({ ...game, yard: damaged }, 12);
+    if (!fixed.ok) throw Error(fixed.error.code);
+    expect(approachFrom(fixed.value.yard, trail)).toEqual(next);
+  });
+
+  it('distinguishes costly crossings from a walking detour and counts each trap once', () => {
+    const fence = Array.from({ length: 14 }, (_, i) => piece(i + 1, 'fence', 3 + i, 7));
+    const game = yard(...fence, piece(15, 'spikes', 11, 5), piece(16, 'spikes', 11, 4, true));
+    const trail = (type: 'shambler' | 'boar' | 'deer') => approachFrom(game.yard, { sector: 'arriere', type });
+    expect(trail('shambler').traffic.has(idx(11, 7))).toBe(false);
+    for (const type of ['boar', 'deer'] as const) {
+      const path = trail(type);
+      expect(path.traffic.has(idx(11, 7))).toBe(true);
+      expect(path.cover).toBe(1);
+    }
+  });
+});
 
 describe('the yard work preview', () => {
   it('uses the same threshold for a change of destination as the walkers', () => {

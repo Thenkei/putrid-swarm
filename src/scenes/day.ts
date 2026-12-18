@@ -4,6 +4,7 @@ import { deskButton } from './band-memories';
 import { tonightPlan } from '../core/week';
 import { charges, watchFor } from '../core/watch';
 import { watchPoint } from '../render/watch';
+import { approachReport, trailCaption, trailTarget } from './approach-report';
 import { watchButton } from './watch';
 import { yardCamera } from './yard-camera';
 import { weekButton } from './week';
@@ -45,14 +46,14 @@ import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
 import { allyFor, guestOf, lookoutFor } from '../core/radio';
 import { pokeTins, RATTLE, tinsBack, tinsCall, tinsOnStake, wireForNight, wireOffered } from '../core/rattle';
 import { hitsTinStake, rattlePoint, tinStakeRect } from '../render/rattle';
-import { LAST_NIGHT, sirenPackFor, type SirenSector } from '../core/data/waves';
+import { LAST_NIGHT, sirenPackFor } from '../core/data/waves';
 import { sirenForNight } from '../core/siren';
 import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
 import { GRID_H, GRID_W, HOUSE_CENTER, idx, isBuildable, sectorOf } from '../core/map';
-import { coversRoute, yardForecast, type YardForecast } from '../core/yard-forecast';
+import { approachFrom, coversRoute, yardForecast, type Trail, type YardForecast } from '../core/yard-forecast';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
 import { DEVICE_TYPE_IDS, RESOURCE_IDS, SECTOR_IDS, ok } from '../core/types';
@@ -249,8 +250,10 @@ export class DayScene implements Scene {
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
   private carHover = false;
-  private sirenPreview: SirenSector | null = null;
-  private sirenPreviewAt = -Infinity;
+  private trail: Trail | null = null;
+  private trailAt = -Infinity;
+  private trailPath: ReturnType<typeof approachFrom> | null = null;
+  private trailPreview: ReturnType<typeof approachFrom> | null = null;
   private sceneryAction: SceneryAction | null = null;
   private mopedAimAt = -Infinity;
   private previousMopedAim: SectorId | undefined;
@@ -461,7 +464,7 @@ export class DayScene implements Scene {
     return this.root.querySelector<HTMLElement>(`[data-lying="${key}"] .yard-mark, [data-lying="${key}"] > summary`);
   }
 
-  private refresh(): void {
+  private refresh(frameTrail = false): void {
     // A sheet held up to the screen is not taken out of Hugo's hands: the yard is drawn again once it is put back.
     if (this.root.querySelector('.held-sheet[open]')) {
       this.redrawWaits = true;
@@ -474,6 +477,12 @@ export class DayScene implements Scene {
     const state = this.state;
     const yard = state.yard;
     this.repairPreview = null;
+    this.trailPath = this.trail ? approachFrom(yard, this.trail) : null;
+    if (frameTrail && this.trail && this.trailPath) {
+      const door = this.trailPath.doors[0] ?? this.trail.sector;
+      this.rot = cameraView(door, RECT, 1).rot;
+      this.frameRoutes(this.trailPath.routes);
+    }
 
     const stock = inventoryBar(state.inventory, shellsOf(state));
     if (this.previousStock) showStockChanges(stock, this.previousStock.inventory, shellsOf(this.previousStock));
@@ -662,8 +671,8 @@ export class DayScene implements Scene {
     ]) : null;
 
     const flip = el('button', { onClick: () => this.flip() }, [s.day.flip, el('span', { text: ' (R)' })]);
-    const routes = el('button', { onClick: () => this.toggleRoutes() }, [s.day.routes, el('span', { text: ' (T)' })]);
-    routes.setAttribute('aria-pressed', String(this.showRoutes));
+    const routes = el('button', { onClick: () => this.toggleRoutes() });
+    this.routeLabel(routes);
     const recenter = el('button', {
       class: 'yard-recenter', title: s.day.recenter, onClick: () => this.recenter(),
       html: '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3"/></svg>',
@@ -1009,13 +1018,19 @@ export class DayScene implements Scene {
    * The whole yard between its four hedges, as it stands at this hour, with nothing of the desk on it: what is
    * built, the wagon, the wire if it is strung. Painted once for whoever shows it as a picture.
    */
-  private yardStill(hedgePoint = rattlePoint): ReturnType<WireYard['still']> {
+  private yardPicture() {
     const width = 1280, height = 660;
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
     const view: View = { rot: this.rot, zoom: .86, cx: GRID_W / 2, cy: GRID_H / 2, x: 0, y: 0, w: width, h: height };
     const ctx = canvas.getContext('2d');
     if (ctx) this.paintYard(ctx, view);
+    return { canvas, view };
+  }
+
+  private yardStill(hedgePoint = rattlePoint): ReturnType<WireYard['still']> {
+    const { canvas, view } = this.yardPicture();
+    const { width, height } = canvas;
     const at = (sector: SectorId) => {
       const point = hedgePoint(sector);
       const percent = (x: number, y: number) => { const p = project(view, x, y); return [p.x / width * 100, p.y / height * 100] as const; };
@@ -1133,27 +1148,43 @@ export class DayScene implements Scene {
     if (!armed || !sirenPackFor(this.state.day)) return null;
     const { siren: s, sector } = S();
     return el('button', { class: 'siren-forecast', data: { armed: 'true', sirenRoute: armed },
-      onClick: () => this.previewSiren(armed) }, [
+      onClick: () => this.followTrail({ sector: armed, type: 'shambler' }) }, [
       el('strong', { text: fmt(s.tonight, { sector: sector[armed] }) }),
       el('span', { text: s.inspect }),
     ]);
   }
 
-  private previewSiren(sector: SirenSector): void {
-    this.sirenPreview = sector;
-    this.sirenPreviewAt = this.time;
+  private followTrail(trail: Trail): void {
+    this.trail = trail;
+    this.trailAt = this.time;
+    this.inspectDriveway = false;
     this.mode = { kind: 'idle' };
+    this.placed = null;
+    this.drag = null;
     this.showRoutes = true;
-    this.showDoor(sector);
-    this.refresh();
-    this.root.querySelector<HTMLButtonElement>(`[data-siren-route="${sector}"]`)?.focus();
+    this.ghostCache = null;
+    audio.play('camera');
+    this.refresh(true);
+    this.root.querySelector<HTMLButtonElement>('.view-tools [data-trail]')?.focus({ preventScroll: true });
   }
 
-  /** Keep warnings in the yard. The detailed roll call can be read like the other papers. */
-  private report(source: 'baker' | 'radio', title: string, lines: HTMLElement[]): HTMLElement {
-    return pickUp(el('details', { class: 'evening-report held-read', data: { lying: source } }, [
-      el('summary', { text: title }), ...lines,
-    ]));
+  /** Fit the trail between the desk and the sidebar. On small screens the desk is outside the picture. */
+  private frameRoutes(routes: readonly Cell[][]): void {
+    if (!routes.length) return;
+    const view = { ...this.view, zoom: 1 };
+    const points = routes.flat().map(cell => project(view, cell.x + .5, cell.y + .5));
+    // Keep the roof as a landmark, including on the tight crop along a single hedge.
+    const house = project(view, HOUSE_CENTER.x, HOUSE_CENTER.y);
+    points.push({ x: house.x - 100, y: house.y - 200 }, { x: house.x + 100, y: house.y });
+    const xs = points.map(p => p.x), ys = points.map(p => p.y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    const mobile = window.matchMedia('(max-width: 1024px)').matches;
+    const w = mobile ? RECT.w : YARD_CLEAR.right, h = mobile ? RECT.h : YARD_CLEAR.bottom;
+    this.zoom = Math.max(MIN_ZOOM, Math.min(1.05, (w - 96) / (right - left), (h - 120) / (bottom - top)));
+    const centre = unproject(view, (left + right) / 2 + (RECT.w - w) / (2 * this.zoom),
+      (top + bottom) / 2 + (RECT.h - h) / (2 * this.zoom));
+    this.cx = panLimit(centre.gx, GRID_W);
+    this.cy = panLimit(centre.gy, GRID_H);
   }
 
   /** What the morning on the radio left for tonight: someone at a door, someone in the shed, where they will come from. */
@@ -1169,19 +1200,8 @@ export class DayScene implements Scene {
     const lookout = lookoutFor(state);
     if (lookout) {
       if (lookout.rows.length === 0) lines.push(el('div', { text: s.day.briefLookoutNone }));
-      else {
-        const report = [el('div', { text: s.day.briefLookout })];
-        for (const row of lookout.rows) {
-          report.push(
-            el('div', { class: 'brief-row' }, [
-              el('b', { text: fmt(s.day.briefSector, { sector: s.sector[row.sector], n: row.total }) }),
-              el('span', { text: [...row.kinds.map((k) => `${s.enemy[k.type]} ×${k.count}`), ...(row.boss ? [fmt(s.day.briefBoss, { name: s.enemy[row.boss.type], w: row.boss.wave })] : [])].join(', ') }),
-            ]),
-          );
-        }
-        if (lookout.missed > 0) report.push(el('div', { class: 'brief-figures', text: fmt(s.day.briefLookoutMissed, { n: lookout.missed }) }));
-        lines.push(this.report('radio', line('Relevé du radioamateur', 'Radio operator’s report'), report));
-      }
+      else lines.push(approachReport('radio', lookout.rows, lookout.missed, state, () => this.yardPicture(),
+        trail => this.followTrail(trail), this.trail));
     }
     return lines.length > 0 ? el('div', {}, lines) : null;
   }
@@ -1193,22 +1213,14 @@ export class DayScene implements Scene {
     if (brief.kind === 'chief') {
       const c = brief.chief;
       // His own words first, as he said them in the shed. The figures are the small print.
-      return this.report('baker', line('Le boulanger et le chef', 'The baker and the chief'), [
+      return pickUp(el('details', { class: 'evening-report held-read', data: { lying: 'baker' } }, [
+        el('summary', { text: line('Le boulanger et le chef', 'The baker and the chief') }),
         el('div', { text: s.day.briefBaker + ' ' + s.voice.vo_baker_chief }),
         el('div', { class: 'brief-figures', text: fmt(s.day.briefChief, { every: decimalLabel(c.whistleEvery), haste: c.whistleHaste, secs: decimalLabel(c.whistleSeconds), radius: decimalLabel(c.auraRadius), aura: c.auraShield, self: c.selfShield }) }),
-      ]);
+      ]));
     }
-    return this.report('baker', line('La tournée du boulanger', 'The baker’s round'), [
-      el('div', { text: s.day.briefTonight }),
-      ...brief.sectors.map((row) =>
-        el('div', { class: 'brief-row' }, [
-          el('b', { text: fmt(s.day.briefSector, { sector: s.sector[row.sector], n: row.total }) }),
-          el('span', {
-            text: [...row.kinds.map((k) => `${s.enemy[k.type]} ×${k.count}`), ...(row.boss ? [fmt(s.day.briefBoss, { name: s.enemy[row.boss.type], w: row.boss.wave })] : [])].join(', '),
-          }),
-        ]),
-      ),
-    ]);
+    return approachReport('baker', brief.sectors, 0, this.state, () => this.yardPicture(),
+      trail => this.followTrail(trail), this.trail);
   }
 
   private openGuide(opener: HTMLButtonElement): void {
@@ -1466,6 +1478,7 @@ export class DayScene implements Scene {
   }
 
   private showDoor(sector: SectorId, audible = true): void {
+    if (audible) this.clearTrail();
     const view = cameraView(sector, RECT, this.zoom);
     this.drag = null;
     if (audible) audio.play('camera');
@@ -1635,11 +1648,20 @@ export class DayScene implements Scene {
         return;
       }
       if (isTrap(type)) {
-        const doors = SECTOR_IDS.filter(sector => coversRoute(ghost, this.committed.byDoor[sector]));
-        this.info.append(el('div', {
-          class: doors.length ? 'plan-covered' : 'plan-warning',
-          text: doors.length ? [s.day.onRoute, ...doors.map(sector => s.sector[sector])].join(' · ') : s.day.offRoute,
-        }));
+        if (this.trail && this.trailPreview) {
+          const onPath = coversRoute(ghost, this.trailPreview);
+          const track = trailTarget(this.trail, this.trailPreview);
+          this.info.append(el('div', {
+            class: onPath ? 'plan-covered' : 'plan-warning',
+            text: track + ' · ' + (onPath ? line('À portée', 'In range') : line('Hors de portée', 'Out of range')),
+          }));
+        } else {
+          const doors = SECTOR_IDS.filter(sector => coversRoute(ghost, this.committed.byDoor[sector]));
+          this.info.append(el('div', {
+            class: doors.length ? 'plan-covered' : 'plan-warning',
+            text: doors.length ? [s.day.onRoute, ...doors.map(sector => s.sector[sector])].join(' · ') : s.day.offRoute,
+          }));
+        }
       } else if (this.showRoutes) this.info.append(this.routePreviewNote(this.change));
       else this.info.append(el('div', { class: 'muted', text: controls.dragHint }));
       if (def.blocks) {
@@ -1701,6 +1723,11 @@ export class DayScene implements Scene {
       if (HOVERS?.matches && this.mode.kind === 'idle') lines.push(el('div', { class: 'muted', text: s.day.placedTurnHint }));
       this.info.replaceChildren(...lines);
       this.appendDrivewayNote();
+      return;
+    }
+    if (this.trail && this.trailPreview && this.mode.kind === 'idle') {
+      this.info.replaceChildren(el('b', { text: line('Depuis la haie', 'From the hedge') + ' · ' + s.sector[this.trail.sector] }),
+        el('div', { text: trailCaption(this.trail, this.trailPreview) }));
       return;
     }
     const hint = this.mode.kind === 'dismantle' ? controls.dismantleHint : controls.selectHint;
@@ -1814,6 +1841,7 @@ export class DayScene implements Scene {
     audio.play('camera');
     this.drag = null;
     this.rot = this.rot === 0 ? 1 : 0;
+    if (this.trailPath) this.frameRoutes(this.trailPath.routes);
     this.ghostCache = null;
     this.refreshBuildArt();
     this.updateHover(this.app.pointer, true);
@@ -1832,10 +1860,38 @@ export class DayScene implements Scene {
     if (this.hoverDevice) this.apply(turnDevice(this.state, this.hoverDevice.id), '', 'click');
   }
 
+  private routeLabel(button = this.root.querySelector<HTMLButtonElement>('.view-tools [aria-pressed]')): void {
+    if (!button) return;
+    const s = S();
+    button.setAttribute('aria-pressed', String(this.showRoutes));
+    if (this.trail) {
+      button.dataset.trail = this.trail.sector;
+      button.dataset.kind = this.trail.type;
+      button.textContent = s.sector[this.trail.sector] + ' ×';
+      button.title = s.enemy[this.trail.type] + ' · ' + line('Voir tous les trajets', 'Show all routes') + ' (T)';
+      button.setAttribute('aria-label', button.title);
+    } else {
+      delete button.dataset.trail;
+      delete button.dataset.kind;
+      button.removeAttribute('title');
+      button.removeAttribute('aria-label');
+      button.replaceChildren(s.day.routes, el('span', { text: ' (T)' }));
+    }
+  }
+
+  private clearTrail(): void {
+    if (!this.trail) return;
+    this.trail = this.trailPath = this.trailPreview = null;
+    this.routeLabel();
+  }
+
   private toggleRoutes(): void {
     this.inspectDriveway = false;
-    this.showRoutes = !this.showRoutes;
-    this.root.querySelector('.view-tools [aria-pressed]')?.setAttribute('aria-pressed', String(this.showRoutes));
+    if (this.trail) this.clearTrail();
+    else {
+      this.showRoutes = !this.showRoutes;
+      this.routeLabel();
+    }
     this.updateInfo();
   }
 
@@ -2111,8 +2167,9 @@ export class DayScene implements Scene {
 
     this.nextDeparture = after ? wagonPlan(after) : this.departure;
     this.preview = after ? yardForecast(after.yard.devices, this.committed) : this.committed;
-    this.change = this.preview.routes !== this.committed.routes
-      ? yardRouteChange(this.committed.routes, this.preview.routes) : undefined;
+    this.trailPreview = this.trail && after ? approachFrom(after.yard, this.trail) : this.trailPath;
+    const from = this.trailPath ?? this.committed, to = this.trailPreview ?? this.preview;
+    this.change = from.routes !== to.routes ? yardRouteChange(from.routes, to.routes) : undefined;
     for (const [sector, counter] of this.counters) {
       const from = this.committed.cover[sector], to = this.preview.cover[sector];
       if (from === to) {
@@ -2129,7 +2186,7 @@ export class DayScene implements Scene {
 
   /** The approaches tonight's infected come from: the tracks the protagonist found this morning. */
   private expectedSectors(): SectorId[] {
-    const seen = new Set(tonightPlan(this.state.day, this.state, this.sirenPreview).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
+    const seen = new Set(tonightPlan(this.state.day, this.state).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
     return SECTOR_IDS.filter((sector) => seen.has(sector));
   }
 
@@ -2202,11 +2259,11 @@ export class DayScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
-    const focus = this.mode.kind === 'build' || this.change ? null : this.inspectedDoor ?? this.sirenPreview;
+    const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
     const driveway = this.carHover || this.inspectDriveway;
-    const overlay = this.showRoutes && !driveway ? (focus ? this.preview.byDoor[focus] : this.preview) : null;
+    const overlay = this.showRoutes && !driveway ? (focus ? this.preview.byDoor[focus] : this.trailPreview ?? this.preview) : null;
     const placing = this.currentGhost().ghost;
-    const ghost = placing ? { ...placing, idle: placing.ok && isTrap(placing.type) && !coversRoute(placing, this.committed) } : null;
+    const ghost = placing ? { ...placing, idle: placing.ok && isTrap(placing.type) && !coversRoute(placing, this.trailPreview ?? this.committed) } : null;
     const hoverId = (this.mode.kind === 'idle' && this.quickRepair) || this.mode.kind === 'dismantle' ? this.hoverDevice?.id : undefined;
     const marksSilent = !!overlay && this.mode.kind !== 'build';
     const devices = this.deviceVisuals(hoverId, marksSilent);
@@ -2234,7 +2291,7 @@ export class DayScene implements Scene {
       particles: this.particles,
       ghost,
       ...(driveway && { drivewayPreview: this.departure.route }),
-      ...(overlay && { routes: overlay.routes, traffic: overlay.traffic }),
+      ...(overlay && { routes: overlay.routes, traffic: overlay.traffic, markedTrail: !!this.trail }),
       ...(overlay && this.change && { routeChange: this.change }),
       hoverCell: reaching ? { x: reaching.x, y: reaching.y } : this.hover,
       hoverRadius: !barrier && reachDef && reachDef.mode !== 'passive' ? Math.max(reachDef.radius, reachDef.reach) : 0,
@@ -2263,8 +2320,8 @@ export class DayScene implements Scene {
     yardFringe(ctx, this.view, calmMotion() ? 0 : this.time);
     if (driveway || this.impactPreview.length) {
       drawDrivewayImpacts(ctx, this.view, driveway ? this.departure.impacts : this.impactPreview);
-    } else if (this.showRoutes && this.mode.kind === 'idle' && this.sirenPreview) {
-      drawSirenApproach(ctx, this.view, this.sirenPreview, this.time - this.sirenPreviewAt);
+    } else if (overlay && this.mode.kind === 'idle' && this.trail) {
+      drawSirenApproach(ctx, this.view, this.trail.sector, this.time - this.trailAt, overlay.routes);
     }
     ctx.restore();
 
@@ -2591,6 +2648,7 @@ export class DayScene implements Scene {
   }
 
   private recenter(): void {
+    this.clearTrail();
     this.inspectDriveway = false;
     this.drag = null;
     this.zoom = YARD_OVERVIEW;
@@ -2674,7 +2732,7 @@ export class DayScene implements Scene {
     else if (code === 'KeyT') this.toggleRoutes();
     else if (code === 'Backspace') this.undo();
     else if (code === 'Escape') {
-      if (this.inspectDriveway) this.recenter();
+      if (this.inspectDriveway || (this.mode.kind === 'idle' && this.trail)) this.recenter();
       else if (this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });
     } else if (code.startsWith('Digit')) {
       const type = DEVICE_TYPE_IDS[Number(code.slice(5)) - 1];
