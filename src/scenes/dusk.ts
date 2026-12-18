@@ -1,6 +1,7 @@
 import { DEVICES } from '../core/data/devices';
 import { duskChoices, expectedSectors } from '../core/dusk';
 import { clockLabel, daylightMinutes } from '../core/game';
+import { LAMP_HOURS } from '../core/lamp';
 import { RATTLE_COST, RATTLE_HOURS } from '../core/rattle';
 import { SIREN_COST } from '../core/siren';
 import type { Cost, DeviceTypeId, GameState, SectorId } from '../core/types';
@@ -17,7 +18,7 @@ import { repairName } from './repairs';
 import { incidentTitle } from './week';
 import './dusk.css';
 
-type Task = 'incident' | 'repair' | 'watch' | 'tins' | 'siren' | 'kitchen';
+type Task = 'incident' | 'repair' | 'watch' | 'tins' | 'siren' | 'lamp' | 'kitchen';
 type Choice = Task | 'stay' | 'wait' | { trail: Trail; build?: DeviceTypeId };
 type Work = NonNullable<ReturnType<typeof duskChoices>>;
 type Picture = { canvas: HTMLCanvasElement; view: View };
@@ -64,7 +65,7 @@ function approaches(state: GameState, picture: Picture, leave: (choice: Choice) 
 /** Every row just opens the existing tool. Only the player can commit a repair,
  * choose an answer, arm the defence or spend the rest of the day. */
 function tasks(work: Work, leave: (choice: Choice) => void) {
-  const { incident, repair, watch, tins, siren, kitchen } = work;
+  const { incident, repair, watch, tins, siren, lamp, kitchen } = work;
   const s = S();
   const task = (action: Task, title: string, detail: string, price?: Cost, refund = false) => el('button', {
     class: 'dusk-task', data: { task: action }, onClick: () => leave(action),
@@ -74,6 +75,8 @@ function tasks(work: Work, leave: (choice: Choice) => void) {
   ]);
   return [
     incident && task('incident', '✦ ' + incidentTitle(incident), L('Dernière occasion de répondre', 'Last chance to answer')),
+    lamp && task('lamp', L('Fenêtre du bureau', 'Study window'),
+      L('Comparer le tirage · un essai prend ', 'Compare the print · each try takes ') + durationLabel(LAMP_HOURS)),
     kitchen && task('kitchen', L('Cuisine · gazinière', 'Kitchen · stove'),
       kitchen.porch ? L('Prête à sortir sur le perron · sans délai', 'Ready to push onto the porch · no time cost')
         : kitchen.canFinish ? L('Pour finir · ', 'To finish · ') + durationLabel(kitchen.left) + ' minimum'

@@ -5,7 +5,7 @@ import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
 import type { Find } from './find-notes';
-import { snackLead } from './find-notes';
+import { snackLead, windowLead } from './find-notes';
 import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
@@ -506,9 +506,9 @@ export class LocationScene implements Scene {
     if (!this.concealing) {
       for (const { spot, kind } of this.finds) {
         const item = things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
-        if (kind === 'menu' && !this.stop) {
+        if ((kind === 'menu' || kind === 'photo') && !this.stop) {
           const mark = () => {
-            const lead = snackLead(this.state);
+            const lead = kind === 'menu' ? snackLead(this.state) : windowLead(this.state);
             for (const target of [spot, item]) {
               target.classList.toggle('snack-lead', !!lead);
               if (lead) target.setAttribute('aria-description', lead.words);

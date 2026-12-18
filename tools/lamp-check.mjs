@@ -73,7 +73,7 @@ async function daySteps(phone) {
   assert.equal(await apart(sill), 2);
   await heldOnSill(sill);
   assert.equal(await sill.locator('.room-clock').isVisible(), false);
-  await sill.locator('.room-painting img').evaluate(image => image.decode());
+  await sill.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(morning, 'matin-rebord-' + size);
   await sill.getByRole('button', { name: 'Examiner la lampe', exact: true }).press('Enter');
   // Whoever took the arm off the kitchen's wall lamp on day 2 is told to leave this one whole.
@@ -99,7 +99,7 @@ async function daySteps(phone) {
   await morning.waitForFunction(() => document.querySelector('.house-room[data-room=lamp] small')?.hidden === true);
   assert.equal(await morning.locator('.house-room-calls').count(), 0);
   await morning.getByRole('button', { name: 'Prendre le break', exact: true }).click();
-  assert.match(await morning.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
+  assert.match(await morning.locator('[data-pin="grocery"]').innerText(), /Sous la caisse/i);
   await shot(morning, 'carte-' + size);
   // ── The grocery: he is not there, his print is. Hugo says one line the first time he reads it.
   await morning.locator('[data-pin="grocery"]').click();
@@ -125,7 +125,7 @@ async function daySteps(phone) {
   await morning.locator('.loc-leave button').click();
   await morning.locator('.travel-skip').click();
   await morning.getByRole('button', { name: 'Prendre le break', exact: true }).click();
-  assert.doesNotMatch(await morning.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
+  assert.doesNotMatch(await morning.locator('[data-pin="grocery"]').innerText(), /Sous la caisse/i);
   await morning.close();
 
   // ── Back with the print: four points, the hour in the heading, each gesture with its time on its button.
@@ -141,7 +141,7 @@ async function daySteps(phone) {
   await heldOnSill(room);
   assert.match(await room.locator('.room-clock').innerText(), /avant la nuit/);
   assert.equal(await room.locator('.room-painting').getAttribute('data-window-light'), 'false');
-  await room.locator('.room-painting img').evaluate(image => image.decode());
+  await room.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(back, 'enigme-' + size);
   const lost = async (look, act, flag, said, after) => {
     const left = await hours(back);
@@ -175,7 +175,7 @@ async function daySteps(phone) {
   // The lamp set, what only looked like it is no longer offered: the sill has its two points again.
   assert.equal(await apart(room), 2);
   assert.equal(await hours(back), .25);
-  await room.locator('.room-painting img').evaluate(image => image.decode());
+  await room.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(back, 'reglee-' + size);
   await room.getByRole('button', { name: 'Carnet de terrain' }).click();
   const page = await back.locator('.field-notebook [data-topic="photo"] p').allInnerTexts();

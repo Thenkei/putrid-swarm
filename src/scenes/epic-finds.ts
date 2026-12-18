@@ -256,7 +256,7 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
     };
     /** The paper held up beside the thing: the second one everywhere, either one at the snack counter. */
     const showPaper = (side: number) => {
-      const shown = kind !== 'trail' && (side === 2 || (both && side === 1));
+      const shown = kind !== 'trail' && (side === 2 || ((both || kind === 'photo') && side === 1));
       if (shown) paper.src = papers[kind as Exclude<Find, 'trail'>][side - 1]!;
       paper.hidden = !shown;
       snack?.held(shown ? side : 0);
@@ -341,12 +341,12 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
         choose(index === 1);
         paper.dataset.held = things[index]!.held;
         const at = room.anchor(index);
-        if (snack) paper.style.setProperty('--paper-x', at.x + '%');
+        if (counter) paper.style.setProperty('--paper-x', at.x + '%');
         scene.hold(room.board, at);
         if (counter) counter(app.state!, index);
         else scene.lookAt(room.board, at.x);
       });
-    const counter = snack ? snackCounter(scene, room, inspectOnly) : null;
+    const counter = kind === 'menu' || kind === 'photo' ? snackCounter(scene, room, inspectOnly, kind) : null;
     if (snack) room.image.after(...snack.papers);
     else room.image.after(frame);
     snack?.taken(Boolean(epicFlag(app.state!, kind)), false);
@@ -359,10 +359,10 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
     room.board.addEventListener('click', event => {
       if (held !== null && !(event.target as HTMLElement).closest('button')) room.back.click();
     });
-    // In the snack panorama the paper is lifted from its place. Other finds
+    // At the snack counter or till the paper is lifted from its place. Other finds
     // share the story area on portrait screens.
     const upright = window.matchMedia('(orientation:portrait)');
-    const seat = () => { if (upright.matches && !snack) scene.story.prepend(paper); else room.board.append(paper); };
+    const seat = () => { if (upright.matches && !counter) scene.story.prepend(paper); else room.board.append(paper); };
     upright.addEventListener('change', seat);
     seat();
     scene.narrate(epicFlag(app.state!, kind) ? words.result : words.opening);

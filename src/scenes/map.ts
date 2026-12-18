@@ -211,7 +211,7 @@ export class MapScene implements Scene {
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
-      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && n.tag !== 'snack').map(n => el('p', { class: 'village-line', text: n.words })),
+      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && (!enough || (n.tag !== 'snack' && n.tag !== 'window'))).map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.

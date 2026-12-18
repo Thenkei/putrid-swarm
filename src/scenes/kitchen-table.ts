@@ -61,7 +61,7 @@ function readPapers(host: HTMLDialogElement, state: GameState, work: Work, origi
 export function setKitchenTable(dialog: HTMLDialogElement, painting: HTMLElement, state: GameState) {
   dialog.querySelector('.kitchen-progress')?.remove();
   const work = kitchenWork(state);
-  dialog.classList.toggle('kitchen-work', !!work);
+  dialog.classList.toggle('room-work', !!work);
   if (!work) return;
   const title = L('Revoir les papiers', 'Check the papers');
   const make = (name: string) => {
@@ -75,14 +75,14 @@ export function setKitchenTable(dialog: HTMLDialogElement, painting: HTMLElement
   pair.setAttribute('aria-label', L('Relire les papiers sur la table', 'Reread the papers on the table'));
   painting.append(pair);
 
-  const strip = make('kitchen-progress');
+  const strip = make('kitchen-progress work-progress');
   const marks = el('span', { class: 'kitchen-marks' }, RIG_STEPS.map((_, i) => el('i', { class: i < work.done ? 'checked' : '' })));
   marks.setAttribute('aria-hidden', 'true');
   const balance = work.porch ? L('Prête à sortir · sans délai', 'Ready for the porch · no time cost')
     : work.canFinish ? L('Reste ', 'Still needed · ') + durationLabel(work.left) + ' minimum'
     : L('Il manque ', 'Short by ') + durationLabel(work.left - state.hoursLeft);
   strip.dataset.stage = work.porch ? 'ready' : work.canFinish ? 'on-time' : 'short';
-  strip.append(el('span', { class: 'kitchen-read', text: title }), marks, el('b', { text: balance }));
+  strip.append(el('span', { class: 'work-read', text: title }), marks, el('b', { text: balance }));
   strip.setAttribute('aria-label', [title, work.done + '/' + RIG_STEPS.length, balance].join(' · '));
   dialog.append(strip);
 }

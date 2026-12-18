@@ -7,7 +7,7 @@ import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { singleSearchPlan } from './stash';
-import { snackLead } from './find-notes';
+import { snackLead, windowLead } from './find-notes';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
@@ -67,9 +67,11 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
   };
   const single = singleSearchPlan(state, place.id, () => setTarget(1));
   const lead = place.id === 'grocery' && snackLead(state);
-  const snack = lead ? el('button', { class: 'map-single map-snack', onClick: () => setTarget(0) }, [
+  const sill = place.id === 'grocery' && windowLead(state);
+  const snack = lead || sill ? el('button', { class: 'map-single map-snack', onClick: () => setTarget(0) }, [
     el('span', { class: 'snack-photo' }),
-    el('b', { text: lead.words }),
+    lead ? el('b', { text: lead.words }) : null,
+    sill ? el('b', { class: 'map-window', text: sill.words }) : null,
     el('span', { class: 'stash-time', text: L('Sans fouille · retour ', 'No searches · home ') + clockLabel(direct) }),
   ]) : null;
   const plan = el('section', { class: 'map-plan' }, [snack, limit ? stepper : title, budget, times, warning]);

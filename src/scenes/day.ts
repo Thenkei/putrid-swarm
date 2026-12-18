@@ -2142,7 +2142,8 @@ export class DayScene implements Scene {
         case 'repair': return this.reviewRepairs(work.repair?.site.key);
         case 'tins': return this.openWire();
         case 'siren': return this.markOf('sirenBox')?.click();
-        case 'kitchen': return this.houseRooms.find(room => room.dataset.room === 'stove')?.click();
+        case 'lamp':
+        case 'kitchen': return this.houseRooms.find(room => room.dataset.room === (choice === 'lamp' ? 'lamp' : 'stove'))?.click();
         case 'incident':
         case 'watch': return this.root.querySelector<HTMLButtonElement>(`.week-button[data-${choice}]`)?.click();
         default:

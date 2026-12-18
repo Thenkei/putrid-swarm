@@ -1,4 +1,5 @@
 import { hasDaylight } from './calendar';
+import { canTrySignal } from './lamp';
 import { GRID_H, GRID_W } from './map';
 import { canRigRattle } from './rattle';
 import { healthAt, repairSites, repairStep } from './repairs';
@@ -50,9 +51,10 @@ export function duskChoices(state: GameState) {
   const watch = hedgeWork(state);
   const tins = canRigRattle(state);
   const siren = scheduleSiren(state) !== null;
+  const lamp = canTrySignal(state);
   const work = kitchenWork(state);
   const kitchen = work?.canAdvance ? work : null;
   const build = DEVICE_TYPE_IDS.filter(type => affordableCount(state.inventory, type, state.hoursLeft) && hasRoom(state, type));
-  if (!hasDaylight(state, 1) && !incident && !repair && !watch && !tins && !siren && !kitchen && !build.length) return null;
-  return { incident, repair, watch, tins, siren, kitchen, build };
+  if (!hasDaylight(state, 1) && !incident && !repair && !watch && !tins && !siren && !lamp && !kitchen && !build.length) return null;
+  return { incident, repair, watch, tins, siren, lamp, kitchen, build };
 }

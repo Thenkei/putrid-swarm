@@ -42,6 +42,7 @@
   box-shadow:1px 2px 3px #2f1e0f9c;
   transform:rotate(-4deg);
 }
+.map-snack .map-window { grid-column:2; }
 .map-snack .stash-time { grid-column:2; text-align:left; padding-top:3px; }
 .map-single .stash-detail {
   position:relative;

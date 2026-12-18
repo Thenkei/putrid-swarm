@@ -8,6 +8,8 @@ import { hasDaylight, RIG_HOURS } from '../src/core/stove';
 import type { GameState } from '../src/core/types';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
+import { windowLead } from '../src/scenes/find-notes';
+import { outingNotes, reachableNotes } from '../src/scenes/outing-notes';
 import { discoveredEvidence } from '../src/scenes/scene-evidence';
 
 const on = (day: number, state: GameState = newGame(21)): GameState => ({ ...state, day, phase: 'day', where: 'home' });
@@ -16,6 +18,27 @@ const looked = markEpic(morning, 'found.coldAshtray');
 const print = markEpic(morning, 'photo');
 
 describe('the window on the morning of the gardens', () => {
+  it('remembers the last paper under the till even without an earlier look at the sill', () => {
+    const bill = markEpic(morning, 'examined.photo', 1);
+    const seen = markEpic(bill, 'notes.photo', 3);
+    const saved = deserialize(serialize(seen))!;
+    expect(windowLead(morning)).toBeNull();
+    expect(windowLead(looked)?.words).toMatch(/sous la caisse|under the till/i);
+    expect(windowLead(bill)?.words).toMatch(/addition|bill/i);
+    expect(windowLead(saved)?.words).toMatch(/tirage|print/i);
+    expect(windowLead(markEpic(saved, 'photo'))).toBeNull();
+    expect(windowLead(on(GARDEN_NIGHT + 1, saved))).toBeNull();
+  });
+
+  it('keeps the menu and the print separate even if there is only time to drive', () => {
+    const both = { ...looked, flags: { ...looked.flags, 'road:mail': 1 }, hoursLeft: 1.5 };
+    const grocery = (notes: ReturnType<typeof outingNotes>) => notes.filter(n => n.place === 'grocery').map(n => n.tag);
+    expect(grocery(reachableNotes(both))).toEqual(expect.arrayContaining(['snack', 'window']));
+    expect(grocery(reachableNotes(markEpic(both, 'menu')))).toEqual(['window']);
+    expect(grocery(reachableNotes(markEpic(both, 'photo')))).toEqual(['snack']);
+    expect(grocery(reachableNotes({ ...both, hoursLeft: 1.49 }))).toEqual([]);
+  });
+
   it('is only a sill before the print: nothing to set, nothing to get wrong', () => {
     expect(windowStage(morning)).toBe('before');
     expect(canSetLamp(morning)).toBe(false);
@@ -78,6 +101,8 @@ describe('the shade turned down onto the ashtray', () => {
     const late = { ...print, hoursLeft: 0.1 };
     expect(canSetLamp(late)).toBe(true);
     expect(hasDaylight(late, LAMP_HOURS)).toBe(false);
+    expect(windowCalls(late)).toBe(false);
+    expect(windowCalls({ ...late, hoursLeft: LAMP_HOURS })).toBe(true);
     expect(setLamp(late)).toBe(late);
     expect(lampLeftUnset(late)).toBe(true);
     // With exactly a quarter of an hour, it is made and the day is over.

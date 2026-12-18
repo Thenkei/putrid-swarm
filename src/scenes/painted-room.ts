@@ -129,6 +129,12 @@ export function paintedRoom(url: string, ratio: number, description: string, poi
         back.focus({ preventScroll: true });
       }
     });
+    // A thumb-sized button on a cropped edge (the study curtain or
+    // ashtray) must stay entirely inside the visible part of the picture.
+    if (framing) {
+      b.style.left = `clamp(${100 * left}% + 22px, ${b.style.left}, ${100 * (left + width)}% - 22px)`;
+      b.style.top = `clamp(${100 * top}% + 22px, ${b.style.top}, ${100 * (top + height)}% - 22px)`;
+    }
     if (fitted) b.style.setProperty('--outline', `polygon(${outline.map(c => `${((c[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((c[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
     b.setAttribute('aria-label', p.label);
     const lit = (): void => {

@@ -1,10 +1,9 @@
 import { remembers } from '../core/band';
-import { snackLead } from './find-notes';
+import { snackLead, windowLead } from './find-notes';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
 import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
-import { ashtrayLead } from '../core/lamp';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
@@ -49,7 +48,8 @@ export function outingNotes(state: GameState): OutingNote[] {
   if (detectorLead(state)) add('hardware', L('La quatre saute. Voir ce qui traîne au comptoir des réparations.', 'Camera four keeps cutting out. Check the repair counter.'), L('Les dépôts, au comptoir', 'Repairs, at the counter'), 'repairs', true);
   const snack = snackLead(state);
   if (snack) add('grocery', snack.words, L('Le snack, au fond', 'The snack, at the back'), 'snack');
-  if (ashtrayLead(state)) add('grocery', L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.'), L('Le snack, au fond', 'The snack, at the back'));
+  const sill = windowLead(state);
+  if (sill) add('grocery', sill.words, L('Sous la caisse', 'Under the till'), 'window');
   if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
 

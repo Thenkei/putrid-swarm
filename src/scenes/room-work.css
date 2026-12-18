@@ -1,0 +1,62 @@
+/* Still available while Hugo looks closely at a particular object. */
+.work-progress {
+  grid-area:4/1; display:flex; align-items:center; justify-content:center;
+  gap:clamp(7px,1.8vw,22px); min-height:54px; padding:6px 9px;
+  background:linear-gradient(180deg,#271e16,#19120e); border:0; border-top:1px solid #715538;
+  color:#efdcb1; font:clamp(16px,2.4vh,20px)/1.08 var(--hud-font); cursor:zoom-in;
+}
+.work-progress .work-read { text-decoration:underline; text-underline-offset:3px; text-decoration-color:#b2905f; }
+.work-progress b { font-weight:500; color:#f5c168; }
+.work-progress[data-stage=short] b { color:#ff9e7d; }
+.work-progress[data-stage=ready] b { color:#badd8b; }
+.work-progress:is(:hover,:focus-visible) { outline:1px solid #ffdc93; outline-offset:-3px; color:#ffe2a2; }
+.room-work .lived-story { height:auto; min-height:clamp(96px,21dvh,177px); max-height:50dvh; }
+.room-work.lived-close .lived-story { pointer-events:auto; }
+@media (orientation:portrait) {
+  .room-work { --work-h:min(38dvh,65vw); }
+  .room-work.lived-close { --work-h:min(39dvh,100vw); }
+  .room-work .lived-picture { height:var(--work-h); }
+  .room-work .room-mat { width:max(100%,calc(var(--work-h) * var(--room-ratio))); }
+  .room-work .lived-story { min-height:0; max-height:none; }
+  .room-work .lived-top .room-wide { position:static; order:2; margin:0 auto 0 4px; }
+  .room-work .lived-top:has(.room-wide:not([hidden])) h2 { display:none; }
+  .room-work .room-clock { white-space:normal; text-align:right; line-height:1.15; min-height:auto; }
+}
+@media (orientation:portrait) and (max-height:680px) {
+  .room-work.lived-close { --work-h:30dvh; }
+  .room-work .lived-story { padding:8px 14px; }
+  .room-work .lived-note, .room-work .lived-story > .find-said { font-size:16px; line-height:1.3; }
+  .room-work .lived-choices .btn-primary { font-size:15px; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .room-work:is(.lived-close,.study-room) {
+    grid-template-columns:minmax(0,41fr) minmax(0,59fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  .room-work:is(.lived-close,.study-room) .work-progress { grid-area:3/1/4/-1; }
+  .room-work:is(.lived-close,.study-room) .lived-top { grid-column:1/-1; }
+  .room-work .lived-top { justify-content:space-between; }
+  .room-work .lived-top h2 { display:none; }
+  .room-work .lived-top .room-wide { margin:0; }
+  .room-work.lived-close .room-clock { white-space:normal; text-align:center; }
+  .room-work.lived-close .lived-picture {
+    height:100%; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  }
+  .room-work.lived-close .room-mat {
+    position:relative; height:100%; width:max(100%,calc((100dvh - 102px) * var(--room-ratio)));
+  }
+  .room-work:is(.lived-close,.study-room) .lived-story {
+    grid-area:2/2; background:none; max-height:none; min-height:0; margin:0;
+    height:100%; padding:6px 12px; pointer-events:auto;
+  }
+  .room-work .lived-choices .btn-primary { min-height:44px; font-size:15px; }
+  .room-work .lived-note, .room-work .lived-story > .find-said { font-size:15px; line-height:1.3; }
+}
+@media (orientation:landscape) and (max-width:710px) {
+  .room-work .room-clock span { display:none; }
+}
+@media (max-width:600px) {
+  .room-work .lived-top { gap:0 6px; padding-inline:6px; }
+  .room-work .lived-top :is(.notebook-open,.lived-leave,.room-wide) { font-size:15px; padding-inline:5px; letter-spacing:0; }
+  .work-progress { font-size:15px; }
+}

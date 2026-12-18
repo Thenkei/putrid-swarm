@@ -1,7 +1,7 @@
 import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { epicFlag } from '../core/epics';
-import { coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
+import { canTrySignal, coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
@@ -27,6 +27,8 @@ import { livedScene, type Arrow } from './lived-scene';
 import { jammedTape } from './vhs-ejection';
 import { snackLead } from './find-notes';
 import { focusYardThing } from './yard-desk';
+import './room-work.css';
+import { roomDaylight, setWindowPrint } from './study-window';
 import { setKitchenTable } from './kitchen-table';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
@@ -540,7 +542,9 @@ function roomHint(state: GameState, key: Keepsake): string {
   if (key === 'lamp') {
     const stage = windowStage(state);
     if (stage === 'set') return L('La lampe éclaire le cendrier', 'The lamp lights the ashtray');
-    if (stage === 'print') return L('Le tirage est sur le bureau', 'The print is on the desk');
+    if (stage === 'print') return canTrySignal(state)
+      ? L('Le tirage est sur le bureau', 'The print is on the desk') + ' · ' + durationLabel(LAMP_HOURS)
+      : L('Tirage · trop tard pour un essai', 'Print · too late to try');
     // In the morning it is only a sill, and what has gone cold on it.
     return coldAshtraySeen(state) ? '' : L('Le cendrier est sur le rebord', 'The ashtray is on the sill');
   }
@@ -640,7 +644,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const painted = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
         const point = index === null ? undefined : view.points[index];
         chosen = index;
-        const papers = painted.layer.querySelector<HTMLElement>('.kitchen-pages');
+        const papers = painted.layer.querySelector<HTMLElement>('.kitchen-pages, .window-print');
         if (papers) papers.inert = index !== null;
         if (point?.evidence) discover(app, point.evidence);
         // The look has just been noted: the room is asked again, as it now stands.
@@ -689,7 +693,9 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       // The new state of the room comes in over the old one: the work is seen being done.
       painted.host.classList.add('room-arrives');
       frame.replaceChildren(painted.host);
+      if (stove || key === 'lamp') roomDaylight(painted.layer, app.state!.hoursLeft, stove);
       if (stove) setKitchenTable(dialog, painted.layer, app.state!);
+      if (key === 'lamp') setWindowPrint(dialog, painted.layer, app.state!);
       if (comesOn) {
         // Drawn dark first, so that the light is seen coming up over the ashtray.
         void painted.host.offsetWidth;

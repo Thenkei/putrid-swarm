@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { setLamp, strayLamp } from '../src/core/lamp';
 import { markEpic } from '../src/core/epics';
 import { deserialize, serialize } from '../src/core/save';
 import { kitchenWork, reserveStove, rig, RIG_STEPS, stray } from '../src/core/stove';
@@ -91,6 +92,21 @@ describe('the last daylight in the yard', () => {
     const recovered = removeWatch(old)!;
     expect(recovered.hoursLeft).toBe(.25);
     expect(duskChoices(recovered)?.watch?.recover).toBeNull();
+  });
+
+  it('leaves the last attempt at the study window to the player, only with the print and enough daylight', () => {
+    const start = { ...newGame(21), day: 3, hoursLeft: .5, inventory: NO_STOCK };
+    expect(duskChoices(markEpic(start, 'found.coldAshtray'))).toBeNull();
+    const print = markEpic(start, 'photo');
+    const last = deserialize(serialize(strayLamp(print, 'curtain')))!;
+    expect(duskChoices(last)?.lamp).toBe(true);
+    expect(last.flags['epic.lamp']).toBeUndefined();
+    expect(duskChoices({ ...last, day: 4 })).toBeNull();
+    expect(duskChoices({ ...last, hoursLeft: .25 - 1 / 3600 })).toBeNull();
+    expect(duskChoices({ ...last, hoursLeft: .25 - 1e-14 })?.lamp).toBe(true);
+    expect(duskChoices(strayLamp(last, 'window'))).toBeNull();
+    expect(duskChoices(setLamp(print))).toBeNull();
+    expect(setLamp(last).hoursLeft).toBe(0);
   });
 
   it('keeps the free move onto the porch at nightfall until Hugo actually takes it', () => {
