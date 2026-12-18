@@ -8,6 +8,7 @@ import { hasLeftArm } from './orchard';
 export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] as const;
 export type EscapeEnding = typeof ESCAPE_ENDINGS[number];
 export const CONVOY = 11 * 60;
+const ROAD_OPEN = 8 * 60 + 10;
 export const departureMinute = (hours: number) => 420 + Math.round((DAY_HOURS - hours) * 60);
 export const canLeave = (s: GameState) => s.phase === 'day' && s.day === 7 && s.where === 'home'
   && departureMinute(s.hoursLeft) <= CONVOY - 60;
@@ -62,6 +63,20 @@ export interface Route {
   ending?: EscapeEnding;
 }
 
+/** Only the current convoy waits for the road to open. Old saves left at once. */
+export function departureWait(r: Route): number {
+  return r.week && (r.stop === 'seat' || r.stop === 'boot') ? Math.max(0, ROAD_OPEN - r.minutes) : 0;
+}
+
+/** A sign that has not been checked must not give away the detour through
+ * either a travel time or an arrival time. */
+export function travelEstimate(r: Route, move: Move, after: Route) {
+  if (!r.inspected && (move === 'tracks' || move === 'arrow')) return null;
+  const minutes = after.minutes - r.minutes;
+  if (!minutes) return null;
+  return { minutes, arrival: after.minutes, wait: departureWait(r) };
+}
+
 export function moves(r: Route): readonly Move[] {
   if (r.ending) return [];
   if (r.stop === 'call') return r.week ? ['goodbye'] : ['pack'];
@@ -104,8 +119,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
         r.can = action !== 'cutters';
         r.cutters = action !== 'can';
         // The first outbound convoy is held until the road opens at 08:10.
-        if (week) r.minutes = Math.max(490, r.minutes);
-        r.minutes += 12;
+        r.minutes += departureWait(r) + 12;
         r.stop = 'fork';
         break;
       case 'inspect': r.inspected = true; r.minutes += 3; break;

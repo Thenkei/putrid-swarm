@@ -70,13 +70,20 @@ export function illustration(url: string, alt: string) {
 }
 
 type Line = [string, VoiceId];
+export function convoyTape(): { title: string; lines: Line[] } {
+  return {
+    title: L('Vendredi · Bande CB', 'Friday · CB recording'),
+    lines: [[L('Le Radioamateur', 'The Ham'), 'vo_band_convoy'], [L('La Brocanteuse', 'The Dealer'), 'vo_band_bridge']],
+  };
+}
+
 function recordings() {
   const cook = L('Le Cuistot', 'The Cook');
   return {
     message: { title: L('Samedi dernier · 18 h 42', 'Last Saturday · 6:42 pm'), lines: [[cook, 'vo_band_msg'], ['Hugo', 'vo_band_oops']] },
     thanks: { title: L('Mardi soir · La fenêtre', 'Tuesday night · The window'), lines: [[cook, 'vo_band_thanks'], ['Hugo', 'vo_band_idiot'], [cook, 'vo_band_saturday'], ['Hugo', 'vo_band_laugh']] },
     dance: { title: L('Samedi · Un appel d’en face', 'Saturday · Across the street'), lines: [[cook, 'vo_band_bad'], ['Hugo', 'vo_band_what'], [cook, 'vo_band_dance'], [cook, 'vo_band_here']] },
-    convoy: { title: L('Vendredi · Bande CB', 'Friday · CB recording'), lines: [[L('Le Radioamateur', 'The Ham'), 'vo_band_convoy'], [L('La Brocanteuse', 'The Dealer'), 'vo_band_bridge']] },
+    convoy: convoyTape(),
   } satisfies Record<string, { title: string; lines: Line[] }>;
 }
 

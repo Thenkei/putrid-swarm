@@ -1,5 +1,5 @@
 import { endingId } from '../core/endings';
-import { CONVOY, moves, route, type Move } from '../core/escape';
+import { CONVOY, moves, route, travelEstimate, type Move } from '../core/escape';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -10,13 +10,15 @@ import { loadFilm } from '../render/escape-film';
 import { Screening } from './escape-screening';
 import { hush, say } from '../engine/voice';
 import { drawPlate, oneArmed } from './common';
+import { convoyTape } from './band-memories';
+import road from './escape.webp';
 import { albumButton } from './ending-album';
 import { account, endingNames, labels, titles } from './escape-story';
 import { goDay, goEscape, goTitle, goTravel } from './flow';
 import './escape.css';
 
 const clock = (minutes: number) => [Math.floor(minutes / 60), minutes % 60].map(n => String(n).padStart(2, '0')).join(':');
-const clue = { inspect: [45, 40], receipt: [16, 54], ledger: [35, 65] } as const;
+let roadside: HTMLImageElement | undefined;
 
 export class EscapeScene implements Scene {
   constructor(private readonly app: App) {}
@@ -26,9 +28,15 @@ export class EscapeScene implements Scene {
   private dial = 14;
   private pressure = 0;
   private screening: Screening | undefined;
+  private listening: { button: HTMLButtonElement; started: boolean } | null = null;
 
   enter() {
     loadFilm();
+    // Decode the junction before the first drive, not over the wagon on arrival.
+    if (!roadside) {
+      roadside = new Image();
+      roadside.src = road;
+    }
     hush();
     audio.setMusic('none');
     audio.setAmbience('day');
@@ -36,6 +44,7 @@ export class EscapeScene implements Scene {
   }
 
   private show() {
+    this.stopTape();
     this.screening?.stop();
     this.screening = undefined;
     const log = this.log;
@@ -52,6 +61,7 @@ export class EscapeScene implements Scene {
     this.plate = ending === 'detour' ? 'plate_return' : ending === 'cold' ? 'plate_drive_cabin'
       : stop === 'call' ? 'plate_radio_set' : stop === 'barrier' ? 'plate_roadblock'
       : stop === 'seat' || stop === 'boot' || stop === 'farewell' ? 'plate_trunk' : 'plate_drive_road';
+    const actions = el('div', { class: 'escape-actions' });
     const heading = el('h1', { text: ending ? endingNames()[ending] : titles()[stop] });
     heading.tabIndex = -1;
     const passenger = r.passenger === 'marcel' ? 'Marcel' : r.passenger ? 'Léonie' : L('Seul', 'Alone');
@@ -60,36 +70,48 @@ export class EscapeScene implements Scene {
     panel.append(
       el('header', {}, [
         el('span', { text: ending ? L('Fin de route', 'End of the road') : stop === 'ridge' ? L('Dimanche · Aube', 'Sunday · Dawn') : L('Samedi', 'Saturday') + '  /  ' + clock(r.minutes) }),
+        el('button', { class: 'escape-jump', text: L('Choix ↓', 'Choices ↓'), onClick: () => {
+          actions.querySelector<HTMLButtonElement>('button:enabled')?.focus({ preventScroll: true });
+          panel.scrollTop = actions.offsetTop - 52;
+        } }),
         el('button', { text: L('Menu', 'Menu'), onClick: () => goTitle(this.app) }),
       ]),
       heading,
     );
-    if (driving) panel.append(el('div', { class: 'escape-cargo', text: cargo }));
+    if (driving || stop === 'boot') panel.append(el('div', { class: 'escape-cargo', text: cargo }));
     panel.append(el('p', { text: account(r, log) }));
-    if (stop === 'call') {
-      for (const id of ['vo_band_convoy', 'vo_band_bridge'] as const) {
-        panel.append(el('button', { class: 'escape-voice', text: '▶  ' + S().voice[id],
-          onClick: () => say(id, { interrupt: true, subtitle: false }) }));
-      }
+    if (stop === 'call') panel.append(this.tape());
+    if (stop === 'fork' && r.inspected) {
+      root.append(el('figure', { class: 'escape-rubbing' }, [
+        el('figcaption', { text: L('Empreinte sous la flèche', 'Mark under the sign') }),
+      ]));
     }
     if (!ending && stop === 'bridge') panel.append(this.receiver(r.passenger === 'leonie'));
     if (!ending && r.ticket && ['station', 'barrier', 'bridge'].includes(stop)) {
       panel.append(el('aside', { text: L('SAM.  06:12   /   GAZOLE   ·   84 L\nAu dos  —  Bac du convoi · CB ', 'SAT.  06:12   /   DIESEL   ·   84 L\nOn the back  —  Convoy ferry · CB ') + this.channel + '  /  11:00' }));
     }
-    const actions = el('div', { class: 'escape-actions' });
     const names = labels(r);
     for (const move of moves(r)) {
       const after = route(state.hoursLeft, [...log, move], state)!;
-      const unknownRoad = stop === 'fork' && !r.inspected && (move === 'tracks' || move === 'arrow');
-      const cost = unknownRoad ? 0 : after.minutes - r.minutes;
-      const button = el('button', { data: { move }, onClick: () => this.choose(move) }, [
-        names[move], cost ? el('small', { text: '+' + cost + ' min' }) : null,
-      ]);
-      if (move === 'inspect' || move === 'receipt' || move === 'ledger') {
-        const [x,y] = clue[move];
+      const estimate = travelEstimate(r, move, after);
+      const clue = move === 'inspect' || move === 'receipt' || move === 'ledger';
+      const text = el('span', { text: names[move] });
+      if (estimate?.wait) {
+        const { wait, minutes } = estimate;
+        text.append(el('em', { text: L(`Attente ${wait} min · Route ${minutes - wait} min`,
+          `Wait ${wait} min · Drive ${minutes - wait} min`) }));
+      }
+      const price = estimate ? el('small', { text: '+' + estimate.minutes + ' min' }) : null;
+      if (estimate && price && !clue) {
+        const time = el('time', { text: clock(estimate.arrival) });
+        time.setAttribute('aria-label', L('Arrivée à ', 'Arrival at ') + time.textContent);
+        if (estimate.arrival > CONVOY && r.minutes <= CONVOY) time.className = 'late';
+        price.append(time);
+      }
+      const label = el('span', { class: 'escape-label' }, [text, price]);
+      const button = el('button', { data: { move }, onClick: () => this.choose(move) }, [label]);
+      if (clue) {
         button.className = 'escape-clue';
-        button.style.left = x + '%';
-        button.style.top = y + '%';
         root.append(button);
       } else if (move === 'fill') {
         actions.append(this.pump(button, !!r.week?.oneArm), button);
@@ -97,9 +119,10 @@ export class EscapeScene implements Scene {
     }
     if (!ending && driving && stop !== 'signal' && stop !== 'ridge') {
       const left = CONVOY - r.minutes;
-      panel.append(el('small', { class: 'escape-time', text: left >= 0
-        ? L('Fermeture dans ', 'Gate closes in ') + left + ' min'
-        : L('Barrière fermée à 11 h', 'Gate closed at 11 am') }));
+      const deadline = left > 0 ? L(`Bac à 11 h · encore ${left} min`, `Ferry at 11 am · ${left} min left`)
+        : left === 0 ? L('11 h · Dernière minute pour embarquer', '11 am · Last minute to board')
+        : L('Bac parti à 11 h', 'Ferry left at 11 am');
+      panel.append(el('small', { class: 'escape-time', text: deadline }));
     }
     if (ending) {
       actions.append(albumButton('end')!, el('button', { data: { restart: '' }, text: this.app.replaying ? L('Retour au menu', 'Back to menu') : L('Revenir au samedi matin', 'Return to Saturday morning'), onClick: () => this.home() }));
@@ -111,6 +134,43 @@ export class EscapeScene implements Scene {
     this.app.ui.replaceChildren(root);
     heading.focus({ preventScroll: true });
     if (shot) this.screening = new Screening(shot, r, panel, heading);
+  }
+
+  private tape() {
+    const { title, lines } = convoyTape();
+    const muted = !audio.enabled || audio.volume === 0;
+    const tape = el('div', { class: 'escape-tape' }, [
+      el('small', { text: title + (muted ? L(' · Son coupé', ' · Muted') : '') }),
+    ]);
+    for (const [speaker, id] of lines) {
+      const button = el('button', { class: 'escape-voice', disabled: muted }, [
+        el('b', { text: speaker }), el('span', { text: S().voice[id] }),
+      ]);
+      button.setAttribute('aria-pressed', 'false');
+      button.onclick = async () => {
+        const stop = this.listening?.button === button;
+        this.stopTape();
+        if (stop) return;
+        const request = this.listening = { button, started: false };
+        button.setAttribute('aria-pressed', 'true');
+        await audio.prepareSample(id);
+        if (this.listening !== request || !button.isConnected) return;
+        const seconds = say(id, { interrupt: true, subtitle: false });
+        if (!audio.speaking) return this.stopTape();
+        this.listening.started = true;
+        button.style.setProperty('--playing', seconds + 's');
+      };
+      tape.append(button);
+    }
+    return tape;
+  }
+
+  private stopTape() {
+    if (!this.listening) return;
+    this.listening.button.setAttribute('aria-pressed', 'false');
+    this.listening.button.style.removeProperty('--playing');
+    this.listening = null;
+    hush();
   }
 
   private pump(fill: HTMLButtonElement, oneArm: boolean) {
@@ -196,9 +256,12 @@ export class EscapeScene implements Scene {
     this.show();
   }
 
-  exit() { this.screening?.stop(); hush(); }
+  exit() { this.stopTape(); this.screening?.stop(); hush(); }
   onKeyDown(code: string) { if (code === 'Escape') goTitle(this.app); }
-  update(dt: number) { this.screening?.tick(dt); }
+  update(dt: number) {
+    this.screening?.tick(dt);
+    if (this.listening?.started && !audio.speaking) this.stopTape();
+  }
   render(ctx: CanvasRenderingContext2D) {
     drawPlate(ctx, this.plate, { oneArmed: oneArmed(this.app.state) });
     this.screening?.draw(ctx);

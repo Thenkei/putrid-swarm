@@ -32,7 +32,7 @@ export function labels(r: Route): Record<Move, string> {
     load: L('Fermer le coffre', 'Close the boot'),
     leonie: L('Prendre Léonie, la receveuse', 'Take Léonie, the bus conductor'),
     marcel: L('Prendre Marcel, le cheminot', 'Take Marcel, the railwayman'),
-    alone: L('Partir seul avec les deux objets', 'Go alone with both items'),
+    alone: L('Partir seul avec le bidon et la pince', 'Go alone with fuel and cutters'),
     can: L('Garder le bidon · laisser la pince', 'Keep fuel · leave cutters'),
     cutters: L('Garder la pince · laisser le bidon', 'Keep cutters · leave fuel'),
     inspect: L('Examiner le panneau', 'Inspect the sign'),
@@ -49,7 +49,7 @@ export function labels(r: Route): Record<Move, string> {
     brace: r.passenger ? L('Faire tenir le flexible', 'Ask for a hand with the hose')
       : L('Bloquer le flexible avec la sangle', 'Strap the hose in place'),
     fill: L('Faire le plein et repartir', 'Refuel and drive on'),
-    rush: L('Filer au barrage', 'Drive straight to the roadblock'),
+    rush: r.can ? L('Filer au barrage', 'Drive straight to the roadblock') : L('Filer sans faire le plein', 'Drive on without refuelling'),
     ledger: L('Ouvrir le registre', 'Read the register'),
     vouch: L('Répondre de ', 'Vouch for ') + (r.passenger === 'marcel' ? 'Marcel' : 'Léonie'),
     drop: L('Laisser le comité décider', 'Hand them over to the committee'),
@@ -107,8 +107,8 @@ export function account(r: Route, log: readonly Move[]): string {
       : withMarcel ? L('« À droite, je connais. » ', '“Right. I know this road.” ') : '')
       + (r.inspected ? L('La rouille dessine une flèche sur le poteau, pointe à gauche. Les écrous viennent d’être serrés.', 'A rust stain on the post outlines an arrow pointing left. The nuts were tightened recently.')
         : L('La flèche indique la droite. Deux sillons frais plongent à gauche dans les feuilles.', 'The arrow points right. Two fresh ruts cut left through the leaves.'))
-      + (r.week?.mail ? L(' Le vélo de la Factrice… Sa tournée passait derrière ce mur.', ' The Mail Carrier’s bike… Her route ran behind that wall.') :
-        r.week && !r.passenger && !r.inspected ? L(' Seul, je risque de rater la prochaine borne.', ' Alone, I might miss the next marker.') : '');
+      + (r.week?.mail ? L(' La tournée de la Factrice passait derrière ce mur.', ' The Mail Carrier’s route ran behind that wall.') : '')
+      + (r.week && !r.passenger && !r.inspected ? L(' Seul, je risque de rater la prochaine borne.', ' Alone, I might miss the next marker.') : '');
     case 'forest': return (r.missedTurn ? L('Borne ratée. Quinze minutes perdues. ', 'Missed the marker. Fifteen minutes lost. ') : '')
       + (r.minutes >= 555 ? L('La file double derrière le pin. ', 'Traffic is backing up behind the pine. ') : '')
       + L('Le pin a coincé le passeur près de l’abri. Son fils pilote le bac. « Sortez-moi de là et je vous ferai passer après la fermeture. »',

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canLeave, CONVOY, ESCAPE_ENDINGS, moves, route, type Move } from '../src/core/escape';
+import { canLeave, CONVOY, ESCAPE_ENDINGS, moves, route, travelEstimate, type Move } from '../src/core/escape';
 import { REACHABLE_ENDINGS, endingId, parseSeen, tallyOf } from '../src/core/endings';
 import { newGame, startNight, travelTo } from '../src/core/game';
 import { journey } from '../src/core/journey';
@@ -52,6 +52,34 @@ it('rejects forged shortcuts and recovers the yard from a broken route', () => {
 const start: Move[] = ['goodbye', 'load'];
 const crew: Move[] = [...start, 'leonie', 'can'];
 const band = { ...saturday, flags: { 'epic.neighbor': 1, 'epic.band.mix': 1 } };
+
+it('separates the wait for the road from the drive for each seat and preserves legacy times', () => {
+  for (const [hours, wait, arrival] of [[12, 70, 502], [11, 10, 502], [10, 0, 552], [9, 0, 612]] as const) {
+    for (const log of [start, [...start, 'marcel'], [...start, 'leonie']] as const) {
+      const r = route(hours, log, saturday)!;
+      for (const move of moves(r)) {
+        const after = route(hours, [...log, move], saturday)!;
+        expect(travelEstimate(r, move, after)).toEqual(after.stop === 'boot' ? null : { minutes: 12 + wait, arrival, wait });
+      }
+    }
+  }
+  expect(travelEstimate(route(11, ['pack'], saturday)!, 'alone', route(11, ['pack', 'alone'], saturday)!))
+    .toEqual({ minutes: 12, wait: 0, arrival: 492 });
+});
+
+it('does not disclose the faster road until the sign is inspected, even for an unaccompanied driver', () => {
+  const state = { ...saturday, flags: { 'road:mail': 1 } };
+  const log = [...start, 'alone'] as const;
+  const fork = route(11, log, state)!;
+  const checked = route(11, [...log, 'inspect'], state)!;
+  for (const move of ['tracks', 'arrow'] as const) {
+    expect(travelEstimate(fork, move, route(11, [...log, move], state)!)).toBeNull();
+    const after = route(11, [...log, 'inspect', move], state)!;
+    expect(travelEstimate(checked, move, after)).toMatchObject({ minutes: move === 'tracks' ? 22 : 50, arrival: after.minutes });
+    expect(after.missedTurn).toBe(false);
+  }
+  expect(travelEstimate(fork, 'postal', route(11, [...log, 'postal'], state)!)).toMatchObject({ minutes: 8, arrival: 510 });
+});
 
 it('plays the rehearsal only on departure, respecting the off switch and old saves', () => {
   const first = leaving(crew);
