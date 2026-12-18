@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newCampaign } from '../src/core/game';
 import { LANES } from '../src/core/map';
+import { LOG_CONTACT_SECONDS } from '../src/core/night';
 import { trackCell } from '../src/core/night-tracks';
 import { SECTOR_IDS } from '../src/core/types';
 import { build, dismantle, undoLastBuild } from '../src/core/yard';
@@ -75,11 +76,15 @@ describe('daytime trap practice', () => {
     expect(run.missed).toBe(false);
   });
 
-  it('distinguishes an early release from leaving the log alone', () => {
+  it('reports an empty swing only once the log reaches the lane', () => {
     const run = new YardDrill(newCampaign(51).yard, 'portail');
     run.play();
     expect(run.fire(run.sim.manualDevicesIn('portail')[0]!.id)).toBe(true);
-    run.step();
+    const contact = run.sim.time + LOG_CONTACT_SECONDS;
+    for (let i = 0; i < 60 && run.sim.time < contact; i++) {
+      expect(run.missed).toBe(false);
+      run.step();
+    }
     expect(run.missed).toBe(true);
   });
 

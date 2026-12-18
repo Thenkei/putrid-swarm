@@ -373,7 +373,7 @@ export const fr = {
     repairedSome: '{n} {n:réparé|réparés}, {left} encore {left:cassé|cassés}',
     tally: 'Cette nuit : {fired} {fired:déclenchement|déclenchements}, {hits} {hits:touché|touchés}.',
     tallyKills: 'Cette nuit : {fired} {fired:déclenchement|déclenchements}, {hits} {hits:touché|touchés}, {kills} {kills:arrêté|arrêtés}.',
-    tallyBarrier: 'Cette nuit : levée {fired} fois, {hits} {hits:retenu|retenus}.',
+    tallyBarrier: 'Cette nuit · levée {fired} fois · {hits} à portée à la levée.',
     tallySilent: 'Aucun déclenchement cette nuit.',
     repairHint: 'Cliquez pour réparer.',
     dismantleHint: 'Cliquez un dispositif à démonter.',

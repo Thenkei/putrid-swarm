@@ -9,6 +9,7 @@ import type { Work } from '../core/yard-history';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, getLang, line as L, S } from '../engine/i18n';
 import { paintDevice } from '../render/device-survey';
+import { trapEffect } from './trap-result';
 import { sectorRotation } from '../render/projection';
 import { resourceChip } from './common';
 import { impactNames } from './driveway';
@@ -20,8 +21,12 @@ export function deviceHealth({ hp }: DeviceInstance) {
 }
 
 export function deviceRecord(device: DeviceInstance, tally: TrapTally): string {
-  const { fired, hits, kills, sighting } = tally;
+  const { fired, hits, kills, sighting, contacts } = tally;
   const s = S().day;
+  if (fired && contacts !== undefined) {
+    const uses = fmt(L('Cette nuit · {fired} {fired:déclenchement|déclenchements}', 'Last night · {fired} {fired:use|uses}'), { fired });
+    return uses + ' · ' + trapEffect(device.type, contacts, kills, true);
+  }
   if (fired) return device.type === 'barrier' ? fmt(s.tallyBarrier, { fired, hits })
     : fmt(kills > 0 ? s.tallyKills : s.tally, { fired, hits, kills });
   if (!sighting) return s.tallySilent;

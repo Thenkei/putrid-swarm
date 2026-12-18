@@ -121,7 +121,11 @@ export interface TrapTally {
   /** The best group seen by a trap that never fired. Earlier reports have only the counters. */
   readonly sighting?: TrapSighting;
   readonly fired: number;
+  /** Immediate catch (for support traps, the crowd in reach at release). */
   readonly hits: number;
+  /** Distinct enemies actually blocked, drawn or dazzled per activation.
+   * Older reports only recorded the crowd at release. */
+  readonly contacts?: number;
   readonly kills: number;
 }
 

@@ -1,6 +1,40 @@
 /* The desktop composite already includes the three secondary feeds. */
 .mini-feed { display: none; }
 .desk-gear { display: contents; }
+.night-desk .trap-outcome {
+  position: absolute;
+  pointer-events: none;
+  padding: 3px 9px;
+  line-height: 1.1;
+  color: #dcf5ce;
+  background: #0c2118ec;
+  border-left: 3px solid #a1dd85;
+  border-radius: 2px;
+  font-size: 19px;
+  letter-spacing: .025em;
+  text-wrap: balance;
+  text-align: center;
+}
+.night-desk .trap-outcome.miss {
+  color: #ffceb3;
+  border-color: #eb9267;
+  background: #351e15ed;
+}
+.night-desk .trap-outcome:empty, .night-held .trap-outcome,
+.night-desk .mini:has(.camper-door, .hoist-caption) .trap-outcome,
+#ui:has(.dawn-report) .trap-outcome { display: none; }
+.night-desk .cam-frame .trap-outcome {
+  top: 10px;
+  left: 52%;
+  transform: translateX(-50%);
+  max-width: 40%;
+}
+.night-desk .mini .trap-outcome {
+  top: 38px;
+  right: 7px;
+  font-size: 17px;
+}
+.night-desk .trap.active .status { letter-spacing: .015em; }
 .desk-moon { width: 32px; height: 32px; }
 .night-desk .night-alert:enabled {
   background: #4a361d;
@@ -244,6 +278,30 @@
     visibility: visible;
     top: 6px; right: 7px;
     font-size: clamp(12px, 3vw, 16px);
+  }
+  /* At phone width the time is already on the desk. Use the duplicate
+     timestamp's space briefly so the picture and the controls stay clear. */
+  .night-desk:not(.night-held) .cam-frame:has(.trap-outcome:not(:empty)) .cam-clock { visibility: hidden; }
+  .night-desk:not(.night-held) .cam-frame .trap-outcome {
+    inset: 3px 4px auto auto;
+    transform: none;
+    max-width: 54%;
+    font-size: clamp(13px, 3.6vw, 18px);
+    padding: 2px 4px;
+  }
+  .night-desk:not(.night-held) .mini .trap-outcome {
+    top: max(19px, 35%);
+    right: 2px;
+    max-width: calc(100% - 4px);
+    padding: 0 3px;
+    line-height: 1;
+    font-size: clamp(11px, 3vw, 15px);
+    letter-spacing: 0;
+    border-left-width: 2px;
+  }
+  .night-desk:not(.night-held) .mini:has(.trap-outcome:not(:empty)) .count {
+    bottom: 6px;
+    padding-block: 0;
   }
 
   /* Text that belongs to a camera stays inside its glass. Reserve the top

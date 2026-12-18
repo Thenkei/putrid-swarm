@@ -12,6 +12,8 @@ In the yard, pushing down the mouse leaves the picture intact. The close branche
 
 Open the failing screen on Monday to see the orchard as you built it. The small monitor holds a still image and the larger view shows the signal cutting out. The baker, the radio lookout and the hedge tracks account for the same changes to the approaching waves, including the migration and the siren.
 
+After firing a trap, watch its camera for the result. Switch away and the result follows it to the thumbnail for up to three seconds. A new firing cue takes priority. The next day, inspect a barrier, horn or floodlight to see how many infected it blocked, lured or lit. Each use counts an infected only once.
+
 **Inspect** shows what happened at a trap marked “zz”. If a group came within reach, the record includes the number of targets together and why the trap stayed silent. Switch between one member’s white footprints and the predicted routes for the coming night. This record starts with the next night played on an older save.
 
 **Traces de la nuit / Tracks in the yard** opens from the morning report and the recap after the house falls or holds out all seven nights. Pick a hedge, filter by enemy and use the arrows to switch trails. Play follows the cells in order at a steady pace. Drag the slider to stop at a particular step. The count inside includes anyone who crossed the threshold, even if Hugo stopped them with the shotgun.

@@ -46,6 +46,7 @@ export class YardDrill {
     if (this.aim !== null && this.aim !== id) return false;
     if (!this.sim.manualDevicesIn(this.sector).some(device => device.id === id)) return false;
     if (!this.sim.trigger(id).ok) return false;
+    if (this.sim.device(id)?.type === 'log') this.missed = false;
     this.play();
     return true;
   }
@@ -63,7 +64,7 @@ export class YardDrill {
       this.impacts.splice(i, 1);
       due.push(event);
       if (event.type === 'enemy_dead') this.stopped++;
-      if (event.type === 'trigger' && event.device === 'log') this.missed = !event.hits;
+      if (event.type === 'log_contact') this.missed = !event.target;
       if (event.type === 'entered') this.door = event.sector;
     }
     // Continuous blows do not emit a hit event. Stop at first contact, not at a breach.

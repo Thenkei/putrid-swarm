@@ -9,6 +9,7 @@ import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
 import { trapCue } from './trap-camera';
+import { recentTrap, trapEffect, trapMessage, visibleEffect } from './trap-result';
 import { DrillCamera } from './drill-camera';
 import { TrapPages, trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import './yard-drill.css';
@@ -31,7 +32,6 @@ export class DrillPanel {
   private run!: YardDrill;
   private camera!: DrillCamera;
   private accumulator = 0;
-  private lastHit = '';
   private readonly resize = new ResizeObserver(() => this.camera.resize());
   private readonly root = el('dialog', { class: 'yard-drill' });
   private readonly canvas = el('canvas');
@@ -125,7 +125,6 @@ export class DrillPanel {
     const run = this.run = new YardDrill(this.state.yard, sector);
     run.guided = guided;
     this.accumulator = 0;
-    this.lastHit = '';
     this.camera = new DrillCamera(this.canvas, this.state, run, this.pages);
     this.root.querySelectorAll<HTMLElement>('[data-side]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.side === sector)));
@@ -196,13 +195,16 @@ export class DrillPanel {
       case 'reached': return S().sector[run.door!] + L(' · Porte atteinte. ', ' · Door reached. ') + (run.missed
         ? L('Rondin lâché à vide. Attendez le jaune.', 'The log missed. Wait for yellow.')
         : L('Renforcez ce trajet.', 'Reinforce this route.'));
-      case 'running':
-        if (run.missed) return L('Le rondin est passé à vide. Il doit se réarmer.', 'The log missed. It has to reset.');
-        if (this.lastHit) return this.lastHit;
+      case 'running': {
+        const result = recentTrap(run.sim.devices, run.sim.time, run.sector, true);
+        if (result) return trapMessage(result, run.sim.time);
+        if (run.missed && run.sim.devices.some(d => d.type === 'log' && d.state === 'rearming'))
+          return L('Le rondin est passé à vide. Il doit se réarmer.', 'The log missed. It has to reset.');
         if (this.hasLog()) return L('Attendez le signal jaune du rondin.', 'Wait for the yellow log cue.');
         if ([...this.buttons.keys()].some(d => isAuto(d.type) && d.state !== 'broken'))
           return L('Les pieux et filets se déclenchent seuls.', 'Stakes and nets fire automatically.');
         return L('Observez par où ils arrivent.', 'Watch where they come from.');
+      }
     }
   }
 
@@ -240,10 +242,9 @@ export class DrillPanel {
       }
       const result = results?.[id];
       const status = state === 'broken' ? S().night.broken
-        : result?.kills ? fmt(L('{n} {n:arrêté|arrêtés}', '{n} stopped'), { n:result.kills })
-        : result?.hits ? fmt(L('{n} {n:touché|touchés}', '{n} hit'), { n:result.hits })
-        : result ? (result.fired ? L('Activé', 'Fired') : L('Inutilisé', 'Unused'))
-        : state === 'active' ? S().night.active : state === 'rearming' ? Math.ceil(device.timer) + ' s'
+        : result?.fired ? trapEffect(device.type, result.contacts ?? result.hits, result.kills)
+        : result ? L('Inutilisé', 'Unused')
+        : state === 'active' ? visibleEffect(device, sim.time) || S().night.active : state === 'rearming' ? Math.ceil(device.timer) + ' s'
         : !available ? S().night.denied.no_energy : opportunity.now ? trapCue(opportunity) : S().night.ready;
       text(button.lastElementChild as HTMLElement, status);
     }
@@ -259,13 +260,6 @@ export class DrillPanel {
       this.accumulator -= DRILL_STEP;
       const events = run.step();
       this.camera.step(events);
-      for (const event of events) {
-        if (event.type === 'trigger') {
-          const note = event.kills ? fmt(L('{n} {n:arrêté|arrêtés}', '{n} stopped'), { n:event.kills })
-            : event.hits ? fmt(L('{n} {n:touché|touchés}', '{n} hit'), { n:event.hits }) : L('déclenché', 'fired');
-          this.lastHit = S().device[event.device].name + ' · ' + note;
-        }
-      }
     }
     this.sync();
     if (run.aim !== null) {

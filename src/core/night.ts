@@ -24,6 +24,17 @@ import { SECTOR_IDS, err, ok } from './types';
 
 export type DeviceRuntimeState = 'passive' | 'armed' | 'active' | 'rearming' | 'broken';
 
+/** Only the latest activation is needed on the monitor. The sets stay in
+ * the simulation, never in the yard or the saved morning report. */
+export interface TrapActivation {
+  readonly auto: boolean;
+  readonly refused: boolean;
+  readonly hits: number;
+  kills: number;
+  updatedAt: number;
+  readonly contacts?: Set<number>;
+}
+
 export interface DeviceRuntime {
   readonly id: number;
   readonly type: DeviceTypeId;
@@ -34,6 +45,7 @@ export interface DeviceRuntime {
   state: DeviceRuntimeState;
   /** Seconds left in `active` or `rearming`. */
   timer: number;
+  activation?: TrapActivation;
   /** The nearest shoulder caught by this release, recorded before any victim is shoved. */
   logTarget?: LogTarget;
 }
@@ -223,7 +235,7 @@ export type SimEvent = (
   | { readonly type: 'bolt_fell'; readonly id: number; readonly boss: NeighborId; readonly x: number; readonly y: number }
   | { readonly type: 'trigger'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number; readonly hits: number; readonly kills: number; readonly auto: boolean; /** This is the blow that refused the registered letter. */ readonly refused?: true }
   | { readonly type: 'log_release'; readonly contactAt: number; readonly sweeps: readonly LogSweep[] }
-  | { readonly type: 'log_contact'; readonly x: number; readonly y: number; readonly target?: LogTarget }
+  | { readonly type: 'log_contact'; readonly deviceId: number; readonly x: number; readonly y: number; readonly target?: LogTarget }
   | { readonly type: 'trigger_denied'; readonly deviceId: number; readonly reason: TriggerError }
   | { readonly type: 'device_ready'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number }
   | { readonly type: 'device_broken'; readonly deviceId: number; readonly device: DeviceTypeId; readonly x: number; readonly y: number }
@@ -529,7 +541,7 @@ export class NightSim {
   private triggers = 0;
   private autoTriggers = 0;
   /** What each trap of the yard did tonight, by device id. Every trap has an entry, fired or not. */
-  private readonly tallies = new Map<number, { fired: number; hits: number; kills: number; sighting?: TrapSighting }>();
+  private readonly tallies = new Map<number, { fired: number; hits: number; contacts?: number; kills: number; sighting?: TrapSighting }>();
   private letterDelivered = false;
   private letterRefused = false;
   private mechanicStoppedAt?: SectorId;
@@ -871,10 +883,14 @@ export class NightSim {
     device.timer = def.activeSeconds;
     const before = this.killCount;
     const letterKept = !this.letterRefused;
-    // A barrier hurts nobody: what it is worth is what was standing at it when it went up.
-    const waiting = device.type === 'barrier' ? this.underTrap(device).count : 0;
     const hits = this.applyTrigger(device);
     const kills = this.killCount - before;
+    const refused = letterKept && this.letterRefused;
+    const sustained = device.type === 'barrier' || device.type === 'horn' || device.type === 'floodlight';
+    device.activation = {
+      auto, refused, hits, kills, updatedAt: this.time + (device.type === 'log' ? LOG_CONTACT_SECONDS : 0),
+      ...(sustained && { contacts: new Set<number>() }),
+    };
     if (kills > 0 && (!this.highlight || (this.highlight.kind === 'catch' && kills > this.highlight.kills))) {
       this.highlight = { kind: 'catch', deviceId: device.id, kills };
     }
@@ -882,10 +898,31 @@ export class NightSim {
     if (tally) {
       delete tally.sighting;
       tally.fired++;
-      tally.hits += device.type === 'barrier' ? waiting : hits;
+      tally.hits += hits;
+      if (sustained) tally.contacts ??= 0;
       tally.kills += kills;
     }
-    this.events.push({ type: 'trigger', deviceId: device.id, device: device.type, x: device.x, y: device.y, hits, kills, auto, ...(letterKept && this.letterRefused && { refused: true as const }) });
+    this.events.push({ type: 'trigger', deviceId: device.id, device: device.type, x: device.x, y: device.y, hits, kills, auto, ...(refused && { refused: true as const }) });
+  }
+
+  /** Charge the effect to the trap that acted on the enemy, once per use.
+   * Standing near a rail or within earshot of a horn is not enough. */
+  private trapContact(device: DeviceRuntime, enemy: Enemy): void {
+    const activation = device.activation;
+    if (!activation?.contacts) return;
+    const first = !activation.contacts.has(enemy.id);
+    if (!first && enemy.alive) return;
+    activation.updatedAt = this.time;
+    const tally = this.tallies.get(device.id)!;
+    if (first) {
+      activation.contacts.add(enemy.id);
+      tally.contacts = (tally.contacts ?? 0) + 1;
+    }
+    if (!enemy.alive) {
+      // The mower can die on a raised barrier that it just destroyed.
+      activation.kills++;
+      tally.kills++;
+    }
   }
 
   /**
@@ -973,7 +1010,7 @@ export class NightSim {
         }
         const feedback = this.events.splice(feedbackStart);
         this.events.push({ type: 'log_release', contactAt, sweeps },
-          { type: 'log_contact', x: cx, y: cy, showAt: contactAt, ...(device.logTarget && { target: device.logTarget }) });
+          { type: 'log_contact', deviceId: device.id, x: cx, y: cy, showAt: contactAt, ...(device.logTarget && { target: device.logTarget }) });
         for (const event of feedback) this.events.push({ ...event, showAt: contactAt });
         return swept.length;
       }
@@ -986,7 +1023,7 @@ export class NightSim {
         return inRange.length;
       case 'barrier':
         this.raised.add(idx(device.x, device.y));
-        return 0;
+        return this.underTrap(device).count;
       case 'horn':
         this.lureFields.set(device.id, computeField({ x: device.x, y: device.y }, { blocked: this.fences }));
         return inRange.filter((e) => !e.def.boss && !e.shielded).length;
@@ -1367,8 +1404,10 @@ export class NightSim {
     const lamp = this.lampDoor ? ENTRIES[this.lampDoor] : null;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      const lit = lights.some((l) => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius)
-        || (lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius);
+      const porch = lamp !== null && Math.hypot(e.x - (lamp.x + 0.5), e.y - (lamp.y + 0.5)) <= LAST_WATCH.lamp.radius;
+      const beam = !porch && lights.find(l => Math.hypot(e.x - (l.x + 0.5), e.y - (l.y + 0.5)) <= DEVICES.floodlight.radius);
+      const lit = porch || !!beam;
+      if (beam && !e.lit) this.trapContact(beam, e);
       if (lit && !e.lit && this.time - (e.glareAt ?? -Infinity) >= GLARE_SETTLE_SECONDS) e.glareAt = this.time;
       e.lit = lit;
       e.shielded = !e.def.boss && chiefs.some((c) => Math.hypot(e.x - c.x, e.y - c.y) <= BOSS.chief.auraRadius);
@@ -1636,6 +1675,7 @@ export class NightSim {
     const obstacle = this.obstacleAt(idx(step.x, step.y));
     if (obstacle) {
       if (!e.def.jumps) {
+        if (obstacle.type === 'barrier') this.trapContact(obstacle, e);
         this.attackDevice(e, obstacle, dt);
         return;
       }
@@ -1940,6 +1980,7 @@ export class NightSim {
     }
     const distance = Math.hypot(e.x - (horn.x + 0.5), e.y - (horn.y + 0.5));
     if (distance < 0.95) {
+      this.trapContact(horn, e);
       e.action = 'attack';
       this.face(e, horn.x + 0.5, horn.y + 0.5);
       this.damageDevice(horn, LURE_GNAW_DPS * dt);
@@ -1947,6 +1988,7 @@ export class NightSim {
     }
     const step = nextStep(field, Math.floor(e.x), Math.floor(e.y), this.fences);
     if (!step) return false;
+    this.trapContact(horn, e);
     this.followStep(e, step, dt);
     return true;
   }
@@ -2037,6 +2079,7 @@ export class NightSim {
           if (raisedBarrier) {
             // Blades meet a striped wall: the wall loses, but so does the momentum.
             this.damage(e, 80, 'barrier');
+            this.trapContact(device, e);
             this.jamMower(e);
             return;
           }

@@ -63,7 +63,8 @@ function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Re
   for (const [id, raw] of Object.entries(v)) {
     const count = (n: unknown): n is number => isNumber(n) && Number.isInteger(n) && n >= 0;
     if (Number.isInteger(Number(id)) && isRecord(raw) && count(raw['fired']) && count(raw['hits']) && count(raw['kills'])) {
-      const base = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'] };
+      const base = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'],
+        ...(raw['fired'] > 0 && count(raw['contacts']) && { contacts: raw['contacts'] }) };
       tallies[Number(id)] = base;
       const seen = raw['sighting'];
       if (base.fired || !isRecord(seen) || !count(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;

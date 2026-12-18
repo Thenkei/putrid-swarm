@@ -44,10 +44,19 @@ async function tour(lang, touch) {
       }
       const issues = await page.evaluate(()=>{
         const issues=[];
-        const selector='.night-alert,.alert-trap,.trap-tabs button,.trap,.trap-bar,.door-contact,.mini.cue .cue-tag';
+        const selector='.night-alert,.alert-trap,.trap-tabs button,.trap,.trap .status,.trap-bar,.door-contact,.mini.cue .cue-tag,.trap-outcome';
         for(const n of document.querySelectorAll(selector)){
           const r=n.getBoundingClientRect();
           if(!r.width) continue;
+          if (n.matches('.trap-outcome')) {
+            const box=n.parentElement.getBoundingClientRect();
+            if (r.x<box.x || r.right>box.right || r.bottom>box.bottom) issues.push('result off the feed');
+            for(const other of n.parentElement.querySelectorAll('.cam-label,.cam-clock,.count,.name,.cue-tag,.warn')) {
+              if (!other.checkVisibility({visibilityProperty:true})||!other.textContent) continue;
+              const b=other.getBoundingClientRect();
+              if(r.left<b.right && r.right>b.left && r.top<b.bottom && r.bottom>b.top) issues.push('result over '+other.className);
+            }
+          }
           if(r.left<-.6||r.top<-.6||r.right>innerWidth+.6||r.bottom>innerHeight+.6) issues.push(n.className+' cropped');
           if(n.scrollWidth>n.clientWidth+1||n.scrollHeight>n.clientHeight+1)
             issues.push([n.className,'overflow',n.scrollWidth-n.clientWidth,n.scrollHeight-n.clientHeight]);
@@ -127,10 +136,93 @@ async function tour(lang, touch) {
       const report=await page.evaluate(()=>window.__app.scene.sim.report());
       assert.equal(report.triggers,1);
       assert.equal(report.traps[60].hits,2);
+      await page.evaluate(()=>{
+        window.advanceTrap=n=>{
+          const scene=window.__app.scene;
+          for(let i=0;i<n;i++) scene.sim.step(1/60);
+          scene.syncHud();
+        };
+        window.advanceTrap(10);
+      });
+      assert.equal(await page.locator('.cam-frame .trap-outcome').textContent(),'');
+      await page.evaluate(()=>window.advanceTrap(4));
     }
-    await shot('fired');
-    console.log(lang,size,'barn → gate page 2 → manual log, lamps untouched');
+    const result=/2 arrêtés|2 stopped/i;
+    await page.locator('.cam-frame .trap-outcome').filter({hasText:result}).waitFor();
+    await layouts('fired');
+    if(touch) await act('.mini[aria-keyshortcuts="2"]');
+    else await page.keyboard.press('Digit2');
+    await page.locator('.mini[aria-keyshortcuts="1"] .trap-outcome').filter({hasText:result}).waitFor();
+    assert.equal(await page.locator('.cam-frame .trap-outcome').textContent(),'');
+    await layouts('return');
+    if (path==='dev') {
+      await page.evaluate(()=>window.advanceTrap(190));
+      assert.equal(await page.locator('.trap-outcome:visible').count(),0);
+      await checkResults(page,act,shot,layouts);
+    }
+    console.log(lang,size,'barn → gate page 2 → manual log, 2 stopped, result follows the camera');
   } finally { await page.close(); }
+}
+
+// Start with an empty yard. The light is already on when the first two
+// villagers enter its beam. These contacts must survive the morning save.
+async function checkResults(page,act,shot,layouts) {
+  await page.evaluate(async game=>{
+    const {startNight}=await import('/src/core/game.ts');
+    const {NightScene}=await import('/src/scenes/night.ts');
+    const app=window.__app;
+    app.state=startNight(game).value;
+    const scene=new NightScene(app);
+    app.swap(scene);
+    scene.update=()=>scene.syncHud();
+  },game);
+  const top=page.locator('.cam-frame .trap-outcome');
+  await act('.trap-tabs [data-page="2"]');
+  await act('[data-trap="60"]');
+  await page.evaluate(()=>window.advanceTrap(14));
+  assert.match(await top.innerText(),/à vide|missed/i);
+  await shot('miss');
+  await act('.trap-tabs [data-page="1"]');
+  await page.evaluate(()=>window.advanceTrap(600));
+  await act('[data-trap="53"]');
+  await page.evaluate(()=>window.advanceTrap(12));
+  assert.equal(await top.textContent(),'');
+  for (const [count,expected] of [[1,/1 éclairé|1 lit/i],[2,/2 éclairés|2 lit/i]]) {
+    await page.evaluate(count=>{
+      const sim=window.__app.scene.sim;
+      for (let i=0;i<480&&sim.enemies.filter(e=>e.lit).length<count;i++) sim.step(1/60);
+      window.__app.scene.syncHud();
+    },count);
+    assert.match(await top.innerText(),expected);
+  }
+  await layouts('beam');
+  await page.evaluate(()=>{
+    const scene=window.__app.scene;
+    scene.sim.cameraLost='portail';
+    scene.syncHud();
+  });
+  assert.equal(await top.textContent(),'');
+  assert.doesNotMatch(await page.locator('.trap.active .status').innerText(),/éclairé|lit/i);
+  await shot('blind');
+  const counts=await page.evaluate(async()=>{
+    const {concludeNight,startNextDay}=await import('/src/core/game.ts');
+    const {serialize,deserialize}=await import('/src/core/save.ts');
+    const {DayScene}=await import('/src/scenes/day.ts');
+    const app=window.__app;
+    const sim=app.scene.sim;
+    for(let i=0;i<18000&&sim.outcome==='ongoing';i++) sim.step(1/60);
+    const dawn=concludeNight(app.state,sim);
+    if(dawn.phase!=='morning') throw Error('did not survive');
+    app.state=startNextDay(deserialize(serialize(dawn)));
+    app.swap(new DayScene(app));
+    app.scene.openInspection(53);
+    return app.state.lastNight.traps[53];
+  });
+  assert.deepEqual(counts,{fired:1,hits:0,contacts:2,kills:0});
+  await page.locator('.device-note').waitFor();
+  assert.match(await page.locator('.device-note').innerText(),/2 éclairés|2 lit/i);
+  await page.waitForTimeout(300);
+  await shot('day');
 }
 
 try {

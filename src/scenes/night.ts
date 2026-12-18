@@ -55,6 +55,7 @@ import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { addTrapLights, trapCue, trapTargets, trapVisuals, TRIGGER_SOUND } from './trap-camera';
+import { recentTrap, trapMessage, visibleEffect } from './trap-result';
 import { el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
@@ -323,7 +324,8 @@ export class NightScene implements Scene {
   private banners!: HTMLElement;
   private pauseMenu!: PauseMenu;
   private pauseOverlay!: HTMLElement;
-  private readonly miniEls = new Map<SectorId, { root: HTMLElement; count: HTMLElement; cue: HTMLElement; door: HTMLElement; doorMeter: HTMLElement }>();
+  private readonly impactLabel = el('span', { class: 'trap-outcome' });
+  private readonly miniEls = new Map<SectorId, { root: HTMLElement; count: HTMLElement; cue: HTMLElement; result: HTMLElement; door: HTMLElement; doorMeter: HTMLElement }>();
   private readonly trapButtons = new Map<number, TrapButton>();
   private readonly trapStrokes = new Map<number, { readonly at: number; readonly accepted: boolean }>();
   private trapSignature = '';
@@ -449,6 +451,8 @@ export class NightScene implements Scene {
       this.camClock,
       this.detector,
     ]);
+    this.impactLabel.setAttribute('role', 'status');
+    this.camFrame.append(this.impactLabel);
     this.camFrame.tabIndex = -1;
     if (this.sim.heldDoor === 'arriere') {
       this.camperDoor = new CamperDoorFeed();
@@ -475,6 +479,7 @@ export class NightScene implements Scene {
     for (const sector of SECTOR_IDS) {
       const count = el('span', { class: 'count' });
       const cue = el('span', { class: 'cue-tag', text: s.night.now });
+      const result = el('span', { class: 'trap-outcome' });
       const door = el('i');
       const doorMeter = el('span', { class: 'door-bar' }, [door]);
       const root = el(
@@ -484,12 +489,13 @@ export class NightScene implements Scene {
           el('span', { class: 'name', text: `${SECTOR_IDS.indexOf(sector) + 1} · ${s.sector[sector]}` }),
           el('span', { class: 'warn', text: '⚠', style: { fontSize: '30px', lineHeight: '30px' } }),
           cue,
+          result,
           count,
           doorMeter,
         ],
       );
       root.setAttribute('aria-keyshortcuts', String(SECTOR_IDS.indexOf(sector) + 1));
-      this.miniEls.set(sector, { root, count, cue, door, doorMeter });
+      this.miniEls.set(sector, { root, count, cue, result, door, doorMeter });
       minis.push(root);
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(MINI.w * miniPixelRatio);
@@ -1470,6 +1476,14 @@ export class NightScene implements Scene {
       const cls = `mini ${danger ? 'danger' : !dark && threat.count > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${lookAwaited === sector ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
       if (mini.root.className !== cls) mini.root.className = cls;
       setText(mini.cue, signal ? trapCue(signal.opportunity) : '');
+      // Only confirm what this camera actually saw. A new shot takes
+      // precedence over the previous result on a small thumbnail.
+      const main = sector === this.cam;
+      const result = dark || deskLeft || this.ending || (!main && cue) ? null : recentTrap(sim.devices, sim.time, sector);
+      const label = main ? this.impactLabel : mini.result;
+      const shot = result?.activation;
+      setText(label, !result ? '' : main ? trapMessage(result, sim.time) : visibleEffect(result, sim.time));
+      label.classList.toggle('miss', !!shot && (shot.refused || !(shot.contacts?.size ?? shot.hits)));
       setText(mini.count, dark ? '' : threat.count > 0 ? `${threat.count}${threat.boss ? ` · ${s.enemy[threat.boss]}` : ''}` : '');
       mini.door.style.width = `${ratio * 100}%`;
       mini.door.style.background = ratio > 0.5 ? '#a3cf5c' : ratio > 0.2 ? '#f2a531' : '#dc4330';
@@ -1543,7 +1557,7 @@ export class NightScene implements Scene {
         status = s.night.broken;
       } else if (device.state === 'active') {
         cls += ' active';
-        status = s.night.active;
+        status = (!blind && visibleEffect(device, sim.time)) || s.night.active;
         fill = def.activeSeconds > 0 ? device.timer / def.activeSeconds : 0;
       } else if (device.state === 'rearming') {
         status = fmt(s.night.seconds, { s: String(Math.ceil(device.timer)).padStart(2, '0') });
@@ -1962,8 +1976,6 @@ export class NightScene implements Scene {
           if (sound && event.device !== 'log') audio.play(sound, event.auto ? 0.6 : 1);
           if (!event.auto) this.markTrapKey(event.deviceId, true);
           if (!event.auto && this.coach?.kind === 'fire' && this.coach.deviceId === event.deviceId) this.endCoach('fire');
-          // No « Joli. » over the letter falling in the mud.
-          if (!event.auto && event.kills >= 2 && !event.refused) this.speak(false, () => this.aside('praise', ASIDE_GAP.praise, 25));
           const cx = event.x + 0.5;
           const cy = event.y + 0.5;
           if (event.device === 'net' && !event.hits) this.particles.push({ kind: 'dust', x: cx, y: cy, age: 0, life: 0.33, radius: .72 });
@@ -1993,6 +2005,11 @@ export class NightScene implements Scene {
           break;
         case 'log_contact': {
           audio.play('log');
+          // React at impact only if Hugo could see it. No « Joli. » over the fallen letter.
+          const log = this.sim.device(event.deviceId);
+          const shot = log?.activation;
+          if (log && shot && shot.kills >= 2 && !shot.refused && !this.isDark(sectorOf(log.x, log.y)) && !this.sim.awayFromDesk)
+            this.speak(false, () => this.aside('praise', ASIDE_GAP.praise, 25));
           const foot = event.target && doorStance(event.target);
           this.particles.push({ kind: 'dust', x: foot?.x ?? event.x, y: foot?.y ?? event.y,
             ...(foot?.threshold && { threshold: foot.threshold }), age: now - (event.showAt ?? now), life: 0.42, radius: 1.1 });

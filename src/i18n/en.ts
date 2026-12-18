@@ -348,7 +348,7 @@ export const en: Strings = {
     repairedSome: '{n} repaired, {left} still broken',
     tally: 'Last night: went off {fired} {fired:time|times}, {hits} caught.',
     tallyKills: 'Last night: went off {fired} {fired:time|times}, {hits} caught, {kills} stopped.',
-    tallyBarrier: 'Last night: raised {fired} {fired:time|times}, {hits} held back.',
+    tallyBarrier: 'Last night · raised {fired} {fired:time|times} · {hits} in reach when raised.',
     tallySilent: 'No activations last night.',
     repairHint: 'Click to repair.',
     dismantleHint: 'Click a device to dismantle.',

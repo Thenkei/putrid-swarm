@@ -269,6 +269,7 @@ try {
           await page.waitForFunction(() => window.__app.scene.sim.report().letterRefused === true, null, { timeout: 15000 });
           await page.waitForTimeout(1200);
           assert.match(await logs(), /Le pli tombe dans la boue/);
+          assert.match(await page.locator('.cam-frame .trap-outcome').innerText(), /Pli refusé/i);
           const after = await keys();
           assert.ok(after.every(k => k.status !== 'Touche la Factrice'), JSON.stringify(after));
           await shot(page, 'nuit-5-refus-' + side(phone));
