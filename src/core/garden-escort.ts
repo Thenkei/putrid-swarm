@@ -125,6 +125,8 @@ export class GardenEscort {
   readonly drawn: boolean[] = [];
   outcome: 'playing' | 'home' | 'fled' = 'playing';
   private delay = 0;
+  /** Where the stop signal already given will take effect. */
+  private haltAt = 0;
   private checkpoint = 0;
 
   /** `garden` opens the escort on a later camera: the tests and the measuring tools start there. */
@@ -187,15 +189,27 @@ export class GardenEscort {
     const ahead = WARNING_SECONDS + (this.lamp ? 0 : CURTAIN_DELAY);
     const reaction = Math.max(0, Math.min(ahead, this.delay));
     const movingTime = (this.walking ? reaction : 0) + (this.advance ? ahead - reaction : 0);
-    const projected = Math.min(this.layout.length, this.position + WALK_SPEED * movingTime);
+    const projected = this.advance ? Math.min(this.layout.length, this.position + WALK_SPEED * movingTime) : this.stopPosition;
     // Their rounds stand still while they listen.
     const clock = this.listening ? 0 : ahead;
     if (this.advance || this.delay > ahead) return this.near(HEARING, projected, clock);
     return !covered(this.layout, projected) && this.near(RETREAT + .2, projected, clock);
   }
 
+  /** Where he would stop if signalled now, including the last stride into cover or through a wicket.
+   * This is a destination, not a promise that the patrol will let him reach it. */
+  get stopPosition(): number {
+    if (!this.walking) return this.position;
+    if (!this.advance) return this.haltAt;
+    const at = this.position + (this.lamp ? 0 : CURTAIN_DELAY * WALK_SPEED);
+    const { cover, length } = this.layout;
+    if (at < cover[0] && cover[0] - at <= DIVE) return cover[0];
+    return length - at <= DIVE ? length : at;
+  }
+
   signal() {
     if (this.outcome !== 'playing' || this.mode !== 'path') return;
+    if (this.advance) this.haltAt = this.stopPosition;
     this.advance = !this.advance;
     this.signalTime = this.time;
     this.signalPosition = this.position;
@@ -212,12 +226,6 @@ export class GardenEscort {
     this.paceTime = this.caughtTime = this.gateTime = -Infinity;
     this.lure.length = this.drawn.length = 0;
     for (let i = 0; i < this.layout.prowlers.length; i++) { this.lure.push(0); this.drawn.push(false); }
-  }
-
-  /** A stride short of what would hide him, or of the latch. */
-  private get diving() {
-    const { cover, length } = this.layout;
-    return (this.position < cover[0] ? cover[0] : length) - this.position <= DIVE;
   }
 
   private halt() {
@@ -285,11 +293,13 @@ export class GardenEscort {
       return 'moving';
     }
     this.delay -= dt;
-    if (this.delay <= 0 && this.walking !== this.advance && !(this.walking && this.diving)) {
+    // Resolve the stop by distance so a short or late frame cannot carry him past
+    // the indicated patch of cover. His last moving step is still audible.
+    if (this.walking !== this.advance && (this.advance ? this.delay <= 0 : this.position >= this.haltAt)) {
       this.walking = this.advance;
       this.paceTime = this.time;
     }
-    if (this.walking) this.position += WALK_SPEED * dt;
+    if (this.walking) this.position = Math.min(this.advance ? this.layout.length : this.haltAt, this.position + WALK_SPEED * dt);
     this.backing = false;
     if (!this.walking && this.attention <= 0) {
       // One of them comes up the lane at him: he backs away at its pace, without a sound, until something hides him.

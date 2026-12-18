@@ -172,6 +172,47 @@ it('takes the last stride into his cover when told to stop just short of it', ()
   expect(far.position).toBeLessThan(hedge - DIVE);
 });
 
+it.each([true, false])('stops at the preview even on short frames and at the edges of the sheet (lamp %s)', lamp => {
+  const garden = GARDENS[1]!;
+  const [start, end] = garden.cover;
+  const lag = lamp ? 0 : CURTAIN_DELAY * WALK_SPEED;
+  for (const [at, expected] of [
+    [start - DIVE - .01, start - DIVE - .01], [start - DIVE + .01, start],
+    [start + .4, start + .4], [end - .01, end - .01], [end + .01, end + .01],
+    [garden.length - .3, garden.length],
+  ] as const) {
+    const game = standing(1, at - lag, lamp);
+    game.advance = game.walking = true;
+    expect(game.stopPosition).toBeCloseTo(expected);
+    game.signal();
+    for (let i = 0; i < 120 && game.walking; i++) {
+      expect(game.stopPosition).toBeCloseTo(expected);
+      game.step(i % 2 ? 1/100 : 1/60);
+    }
+    expect(game.strikes).toBe(0);
+    expect(game.position).toBeCloseTo(expected);
+    expect(game.walking).toBe(false);
+  }
+});
+
+it('cancels a curtain signal before the neighbour sees it and can call off a pending stop', () => {
+  const game = new GardenEscort(false, 23);
+  game.signal();
+  run(game, .15);
+  game.signal();
+  run(game, .6);
+  expect(game.position).toBe(0);
+  game.signal();
+  run(game, .8);
+  game.signal();
+  const destination = game.stopPosition;
+  run(game, .15);
+  game.signal();
+  run(game, .6);
+  expect(game.position).toBeGreaterThan(destination);
+  expect(game.walking).toBe(true);
+});
+
 it('delays a curtain signal, and not a lamp', () => {
   const curtain = new GardenEscort(false, 42);
   curtain.signal();

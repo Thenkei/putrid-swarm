@@ -737,9 +737,9 @@ export const en: Strings = {
       print: 'The print of the ashtray was his.',
       gardens: 'Three gardens stand between him and his kitchen. They prowl in them, and they go to noise. From down there he cannot see them coming. You can.',
       watch: 'From his kitchen you can see your back door. If he gets home, you will no longer keep watch alone.',
-      lamp: 'Show the lamp and he moves. Hide it and he stops. He must not move while one of them is near: his steps carry. Still in the hedge, under the washing or against the greenhouse, they pass without finding him.',
-      curtain: 'Part the curtain and he moves. Draw it and he stops. He must not move while one of them is near: his steps carry. Still in the hedge, under the washing or against the greenhouse, they pass without finding him.',
-      cost: 'Heard once, he falls back to his shelter. The second time, he gives up.',
+      lamp: 'Show the lamp to send him forward. Hide it when the diamond reaches the green strip.',
+      curtain: 'Part the curtain to send him forward. Draw it when the diamond reaches the green strip. He takes one more step.',
+      cost: 'Let the prowlers pass while he hides. If they hear him, he falls back. A second time and he gives up.',
     },
     arrival: {
       mower: {

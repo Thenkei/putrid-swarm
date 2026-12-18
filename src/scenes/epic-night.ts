@@ -68,7 +68,6 @@ const KITCHEN_DOOR = { x: 89.5, y: 47 } as const;
 const BOLTS = [{ x: 40, y: 31 }, { x: 40, y: 69 }] as const;
 const KEYHOLE = { x: 51, y: 36 } as const;
 const WICKET = { x: 53, y: 66 } as const;
-const SILL = { x: 5, y: 88 } as const;
 const SHUTTER = { x: 4, y: 40 } as const;
 // The outline of each thing pressed on the kitchen's paintings, as it is painted (corner after corner, in percent of
 // the painting): it is what lights up under the hand. The door is whole while nothing stands before it; with the
@@ -398,6 +397,12 @@ export class EpicNight {
     // The night's own keys stop at a page that fills the screen: Escape steps back from a thing, then, like P, pauses the night.
     scene.dialog.addEventListener('keydown', event => {
       keepTab(scene.dialog, event);
+      // The window still answers a right arrow after inspecting the feed or closing the notebook.
+      if (event.key === 'ArrowRight' && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey
+        && !this.reading && !scene.dialog.querySelector('.pause')) {
+        const signal = this.actions.querySelector<HTMLButtonElement>('.garden-signal');
+        if (signal && !event.repeat) signal.click();
+      }
       if (event.code !== 'Escape' && event.code !== 'KeyP') return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       event.preventDefault();
@@ -1215,6 +1220,7 @@ export class EpicNight {
 
   /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
   private windows(briefed = false) {
+    this.scene!.dialog.classList.add('garden-window');
     warmGardenArt();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
     this.field.style.backgroundImage = 'url("' + neighbourPlate + '")';
@@ -1241,9 +1247,10 @@ export class EpicNight {
       return;
     }
     const play = () => {
-      const signal = choice('', () => {});
       this.stage(title, '', false);
       this.showField(GARDEN_RATIO);
+      const signal = el('button', { class: 'btn' });
+      this.controls().append(signal);
       this.clock = escortFeed(this.field, this.note, signal, lamp, this.app.state!.seed, id => discover(this.app, id), (home, canvas) => {
         if (home) this.mark('neighbor');
         this.mark('gardenNight', GARDEN_NIGHT);
@@ -1260,8 +1267,6 @@ export class EpicNight {
           this.way(button(L('Décrocher', 'Pick up'), () => cookCall(this.app)));
         }
       });
-      // The signal is given from his own sill, at the foot of the picture.
-      this.offer(SILL, signal);
       signal.focus({ preventScroll: true });
     };
     const shutter = () => {

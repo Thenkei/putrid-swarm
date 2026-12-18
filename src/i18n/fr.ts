@@ -821,9 +821,9 @@ export const fr = {
       print: 'Le tirage du cendrier, c’était lui.',
       gardens: 'Trois jardins le séparent de sa cuisine. Ils y rôdent, et ils vont au bruit. D’en bas, il ne les voit pas venir. Toi, si.',
       watch: 'De sa cuisine, on voit ta porte arrière. S’il rentre, tu ne seras plus seul à veiller.',
-      lamp: 'Montre la lampe, il avance. Cache-la, il s’arrête. Qu’il ne bouge pas quand l’un d’eux est près : ses pas s’entendent. Immobile dans la haie, sous le linge ou contre la serre, ils passent sans le trouver.',
-      curtain: 'Écarte le rideau, il avance. Tire-le, il s’arrête. Qu’il ne bouge pas quand l’un d’eux est près : ses pas s’entendent. Immobile dans la haie, sous le linge ou contre la serre, ils passent sans le trouver.',
-      cost: 'Entendu une fois, il recule jusqu’à son abri. La deuxième, il renonce.',
+      lamp: 'Montre la lampe pour le faire avancer. Cache-la quand le losange atteint la bande verte.',
+      curtain: 'Écarte le rideau pour le faire avancer. Tire-le quand le losange atteint la bande verte. Il fera encore un pas.',
+      cost: 'À l’abri, laisse passer les rôdeurs. S’ils l’entendent, il se replie. La deuxième fois, il renonce.',
     },
     /** A neighbour walking in (core/beats.ts ARRIVALS): what the camera shows, his account with Hugo, and what Hugo saw of it by day. Narration, never said. */
     arrival: {

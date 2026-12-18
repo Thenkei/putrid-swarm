@@ -276,7 +276,7 @@ function nearTufts(garden: number) {
 }
 
 /** Keep all positions in metres until projection so the painted cues agree with the simulation. */
-export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, cameraName: string) {
+export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const { length, cover, prowlers } = game.layout;
@@ -293,7 +293,11 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   const zoom = still ? 1 : ZOOM;
   const travel = WIDTH - WIDTH / zoom;
   const along = Math.max(0, Math.min(1, game.position / length));
-  const panX = travel * along * along * (3 - 2 * along);
+  // Upright phones show the middle of the feed. Keep him in the shot all the
+  // way from one gate to the other, and leave the full lane on the strip.
+  const visible = still || !canvas.clientHeight ? WIDTH : HEIGHT * canvas.clientWidth / canvas.clientHeight;
+  const inset = visible < WIDTH - 3 ? (WIDTH - visible) / 2 : 0;
+  const panX = travel * along * along * (3 - 2 * along) + (2 * along - 1) * inset / zoom;
   const panY = PICTURE.h - PICTURE.h / zoom;
   ctx.save();
   ctx.beginPath();
@@ -525,23 +529,42 @@ export function drawGarden(canvas: HTMLCanvasElement, game: GardenEscort, camera
   ctx.rect(PICTURE.x, PICTURE.y, PICTURE.w, PICTURE.h);
   ctx.clip();
   ctx.globalAlpha = .93;
-  ctx.drawImage(strip, -40 - panX * zoom * NEAR_PARALLAX, PICTURE.y + PICTURE.h - strip.height + 6);
+  ctx.drawImage(strip, -40 - panX * zoom * (inset ? 1 : NEAR_PARALLAX), PICTURE.y + PICTURE.h - strip.height + 6);
   ctx.restore();
 
   applyCctv(ctx, PICTURE, time, .64);
   if (game.garden > 0) drawRetune(ctx, PICTURE, game.time);
 
-  // The same amber indicators and black equipment strip as the surveillance desk.
-  ctx.font = 'bold 18px Consolas, monospace';
-  ctx.fillStyle = '#e4d6b5';
-  ctx.fillText('CAM 0' + (game.garden + 1) + ' / ' + cameraName.toLocaleUpperCase(), 16, 373);
-  const start = 520, width = 350, y = 364;
-  ctx.fillStyle = '#564d3d';
-  ctx.fillRect(start, y, width, 5);
-  ctx.fillStyle = '#a6b59b';
-  ctx.fillRect(start + cover[0] / length * width, y - 2, (cover[1] - cover[0]) / length * width, 9);
-  ctx.fillStyle = '#e4ad62';
-  ctx.fillRect(start, y, game.position / length * width, 5);
-  ctx.fillStyle = '#fff1c1';
-  ctx.fillRect(start + game.position / length * width - 2, y - 4, 4, 13);
+  // A fixed overview of the lane, independent of the tracking shot. The line
+  // is the jacket's position, the diamond the end of his last stride.
+  const y = 367;
+  ctx.save();
+  ctx.translate(inset, 0);
+  const scale = 1 - inset * 2 / WIDTH;
+  ctx.scale(scale, 1);
+  ctx.fillStyle = '#5c5649';
+  ctx.fillRect(x(0), y - 3, x(length) - x(0), 6);
+  ctx.fillStyle = '#978e76';
+  ctx.fillRect(x(0), y - 7, GATEPOST * metre, 14);
+  ctx.fillStyle = '#809c80';
+  ctx.fillRect(x(cover[0]), y - 7, (cover[1] - cover[0]) * metre, 14);
+  ctx.fillStyle = '#ddc996';
+  ctx.fillRect(x(length) - 2, y - 11, 4, 22);
+  for (const [i, px] of places.entries()) {
+    const tip = game.facing(i) * 5 / scale;
+    line(ctx, [px - tip, y - 18, px + tip, y - 13, px - tip, y - 8], '#fd996f', 4);
+  }
+  ctx.fillStyle = watched ? '#ffa96e' : '#fff1c1';
+  ctx.fillRect(point - 3, y - 11, 6, 22);
+  if (game.walking) {
+    const at = game.stopPosition;
+    const dest = x(at);
+    const inside = at >= cover[0] && at <= cover[1];
+    if (dest > point) line(ctx, [point, y, dest, y], '#ffdda6', 3);
+    const radius = 10 / scale;
+    const diamond = [dest, y - 10, dest + radius, y, dest, y + 10, dest - radius, y, dest, y - 10];
+    line(ctx, diamond, '#181613', 7);
+    line(ctx, diamond, inside ? '#dafaad' : '#ffd384', 4);
+  }
+  ctx.restore();
 }
