@@ -5,7 +5,7 @@
   border-radius:4px; color:#f9deb5; font:18px var(--title-font,serif); pointer-events:auto; cursor:pointer;
 }
 .band-desk:hover { border-color:#ffca73; }
-.band-desk.has-mail::after,.band-view.has-mail::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; top:8px; right:8px; background:#ff6840; box-shadow:0 0 8px #f8310c; pointer-events:none; }
+.band-view.has-mail::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; top:8px; right:8px; background:#ff6840; box-shadow:0 0 8px #f8310c; pointer-events:none; }
 /* Dim the painted LED when the last message is read. */
 .band-phone:not(.has-mail)::after {
   content:''; position:absolute; left:61%; top:64.5%; width:8%; height:3.3%;
@@ -13,7 +13,7 @@
 }
 .band-view.has-mail::after { left:65%; top:66.3%; transform:translate(-50%,-50%); }
 @media (prefers-reduced-motion:no-preference) {
-  .band-desk.has-mail::after,.band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
+  .band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
   @keyframes band-led { 50% { box-shadow:0 0 15px 4px #ff4905c9; background:#fff0aa; } }
 }
 dialog.band-room {

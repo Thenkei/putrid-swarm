@@ -1,0 +1,248 @@
+/* Hugo's desk and the Cook's call share the same playback keys. */
+.tape-unread {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font: 700 16px/1 var(--hud-font);
+  color: #fff2d6;
+  background: #962e19;
+  box-shadow: inset 0 0 0 1px #ff9465, 0 1px 5px #160600;
+}
+.band-desk .tape-unread { position: absolute; top: 4px; right: 4px; }
+dialog.phone-room[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(1120px, 96vw);
+  height: clamp(460px, 52vw, 580px);
+  overflow: hidden;
+}
+.phone-room header { gap: 12px; }
+.phone-room h2 { text-align: right; }
+.phone-room .band-exit { min-height: 44px; flex: none; }
+.phone-room .band-body {
+  display: grid;
+  grid-template-columns: minmax(0, 56fr) minmax(330px, 44fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  padding: 0;
+  background: linear-gradient(115deg, #100d0b, #332217);
+}
+.phone-room .band-view, .phone-room .band-print { justify-self: center; margin: auto; }
+.phone-room .band-view { width: min(100%, calc((94dvh - 60px) * 1.5)); max-width: none; }
+.phone-room .band-view[data-item] { overflow: hidden; }
+.phone-room [data-item=box] img { transform: scale(1.95); transform-origin: 60% 19%; }
+.phone-room [data-item=date] img { transform: scale(2.2); transform-origin: 100% 0; }
+.phone-room .band-print { width: min(83%, calc((94dvh - 145px) * 1.32)); }
+.phone-room .band-body article {
+  gap: clamp(12px, 2.3dvh, 20px);
+  min-height: 0;
+  height: 100%;
+  padding: clamp(16px, 3.5dvh, 32px) clamp(14px, 2.5vw, 38px);
+  background: linear-gradient(155deg, #39281d, #1d130d 82%);
+  border-left: 1px solid #6d4c32;
+}
+.phone-room .btn {
+  touch-action: manipulation;
+  min-height: 46px;
+  min-width: 0;
+  line-height: 1.14;
+}
+.phone-room .band-body .btn { padding-inline: 8px; min-height: 46px; }
+.phone-room .tape-menu { grid-template-rows: auto minmax(0, 1fr); }
+.tape-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tape-tabs .btn {
+  border: none;
+  border-bottom: 2px solid #75614c;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  color: #c6b39a;
+}
+.tape-tabs .btn[aria-pressed=true] { border-color: #ffc35f; color: #ffce83; }
+.tape-list { display: grid; grid-auto-rows: minmax(46px, 1fr); gap: 10px; align-self: start; max-height: 100%; }
+.tape-list .btn {
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 0;
+  border: 1px solid #8e7152;
+  color: #f7e4c4;
+  padding-block: clamp(9px, 2.6dvh, 21px);
+  letter-spacing: .035em;
+}
+.tape-list .btn::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin: 0 6px;
+  background: #17110b;
+  box-shadow: inset 0 1px 3px #000, 0 1px #8f7357;
+  border-radius: 50%;
+}
+.tape-list .unheard::before { background: #ff6946; box-shadow: 0 0 6px #f8310c; }
+.tape-list .unheard { border-color: #d29f58; background: linear-gradient(#59402b, #3c2616); }
+.tape-menu:has(.tape-tabs button:last-child[aria-pressed=true]) .tape-list .btn::before {
+  border-radius: 1px;
+  width: 12px;
+  height: 15px;
+  background: #885735;
+  border: 2px solid #f1d8a8;
+  transform: rotate(-6deg);
+}
+.phone-room .tape-player { grid-template-rows: auto minmax(0, 1fr) auto; }
+.tape-player > small, .tape-count { font: 500 1.02em/1.12 var(--hud-font); letter-spacing: .045em; }
+.tape-count { flex: none; font-variant-numeric: tabular-nums; }
+.tape-transcript, .tape-copy { overflow: auto; overscroll-behavior: contain; }
+.tape-speaker { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.tape-controls { display: grid; grid-template-columns: 1fr 1fr minmax(116px, 2.5fr); gap: 8px; }
+.tape-controls .btn:last-child { background: linear-gradient(#ffd28b, #e5a84c); border-color: #ffcf78; color: #24160d; }
+.phone-room .band-body .tape-controls .btn:nth-child(2) { font: bold 26px/1 system-ui; }
+.phone-room .tape-keepsake { grid-template-rows: minmax(0, 1fr) auto; }
+.tape-copy { align-self: center; max-height: 100%; }
+.tape-copy h3 { margin-bottom: .5em; }
+
+@media (orientation: portrait) {
+  dialog.phone-room[open] { height: min(96dvh, 63vw + 432px); max-height: 96dvh; }
+  .phone-room .band-body { grid-template-columns: 100%; grid-template-rows: min(64vw, 40dvh) minmax(0, 1fr); }
+  .phone-room .band-view { width: min(100%, 60dvh); }
+  .phone-room .band-print { width: min(75%, 36dvh); }
+  .phone-room .band-body article { border-left: none; border-top: 1px solid #6d4c32; gap: 12px; padding: 14px; }
+}
+@media (max-height: 600px), (max-width: 720px) {
+  .phone-room header { padding: 1px 10px; }
+  .phone-room .band-body article { gap: 7px; padding: 10px 12px; font-size: 15px; }
+  .phone-room .band-body article .btn { min-height: 44px; padding: 4px 6px; letter-spacing: .02em; }
+  .phone-room .tape-list { gap: 6px; grid-auto-rows: minmax(44px, 1fr); }
+  .phone-room .tape-tabs .btn { gap: 5px; }
+  .phone-room .tape-line blockquote { font-size: 16px; margin-block: 6px; }
+  .phone-room .tape-controls { gap: 6px; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  dialog.phone-room[open] { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; }
+  .phone-room .band-body { grid-template-columns: minmax(0, 1fr) max(55%, 275px); }
+  .phone-room .band-view { width: min(100%, calc((100dvh - 48px) * 1.5)); }
+  .phone-room .band-body article { padding: 8px 10px; }
+  .phone-room .band-body h3 { font-size: 17px; }
+  .phone-room .tape-copy, .phone-room .tape-line { line-height: 1.22; }
+  .phone-room .tape-line { margin-top: 2px; }
+  .phone-room .tape-copy h3 { margin-bottom: 4px; }
+  .phone-room .tape-copy blockquote { font-size: 15px; margin: 6px 0 0; }
+  .phone-room .tape-copy { text-wrap: pretty; }
+  .phone-room .band-body:has(.tape-keepsake) { grid-template-columns: minmax(0, 1fr) max(60%, 300px); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  dialog.phone-room[open] { height: 100dvh; width: 100vw; max-height: 100dvh; border: 0; }
+  .phone-room .band-body { grid-template-rows: min(57vw, 36dvh) minmax(0, 1fr); }
+  .phone-room .band-view { width: min(85%, 54dvh); }
+  .phone-room .band-print { width: min(68%, 33dvh); }
+  .phone-room .tape-copy { line-height: 1.25; }
+}
+
+/* Label and two spools on the answering machine tapes. */
+.tape-label { display: grid; gap: 2px; }
+.tape-label small {
+  font: 16px/1.1 var(--slab-font);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tape-reels {
+  flex: none;
+  width: 52px;
+  height: 22px;
+  margin-left: auto;
+  margin-right: 5px;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 11px 50%, #150f0a 3px, #c0a376 4px 6px, transparent 7px),
+    radial-gradient(circle at calc(100% - 11px) 50%, #150f0a 3px, #c0a376 4px 6px, transparent 7px),
+    linear-gradient(#978064,#978064) center / 10px 4px no-repeat, #17120e;
+  box-shadow: inset 0 2px 6px #0009, 0 1px 1px #ccb48980;
+}
+.phone-room .tape-list .btn:has(.tape-label) { padding-block: clamp(7px, 1.45dvh, 13px); }
+.phone-room .tape-list .btn:only-child:has(.tape-label) { padding-block: 20px; }
+.tape-progress { display: flex; gap: 4px; height: 4px; margin-bottom: 12px; }
+.tape-progress span { flex: 1; background: #60523e; }
+.tape-progress .past { background: #ba8c4d; }
+.tape-progress .now { background: #fed38a; }
+@media (prefers-reduced-motion: no-preference) {
+  .tape-progress .now[style] { background: #60523e; }
+  .tape-progress .now[style]::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: #fed38a;
+    transform-origin: left center;
+    animation: tape-playing var(--playing) linear both;
+  }
+}
+@keyframes tape-playing { from { transform: scaleX(0); } }
+@media (max-width: 899px), (max-height: 640px) {
+  .phone-room .tape-list .btn:has(.tape-label) { padding-block: 4px; }
+  .phone-room .tape-label small { font-size: 14px; }
+  .tape-reels { display: none; }
+  .tape-progress { margin-bottom: 7px; }
+}
+@media (max-height: 395px) {
+  .phone-room .tape-list:has(:nth-child(4)) .tape-label small { display: none; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .phone-room .tape-list:has(:nth-child(4)) .tape-label small { display: none; }
+}
+
+/* On the first days there is only one tape on the desk. */
+@media (min-height: 530px) {
+  .phone-room .tape-list .btn:only-child:has(.tape-label) {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 12px 4px;
+    width: min(100%, 380px);
+    justify-self: center;
+    align-self: center;
+    margin-top: clamp(4px, 5dvh, 48px);
+    padding: 14px;
+    border-radius: 12px;
+    border: 2px solid #735b41;
+    box-shadow: inset 0 2px 0 #f7ce9a42, 0 4px #0e0906, 0 10px 24px #0a05048f;
+    background:
+      radial-gradient(circle at 8px 8px, #0b0805 2px, #997a55 3px, transparent 4px) 0 0 / calc(100% - 16px) calc(100% - 16px),
+      linear-gradient(#473e30, #211d18);
+  }
+  .phone-room .btn:only-child .tape-label {
+    padding: 7px 10px;
+    border-radius: 3px;
+    background: linear-gradient(175deg, #f8e6ba, #dbbb83);
+    color: #331e0c;
+    border-bottom: 5px solid #b2472c;
+    font-size: clamp(16px, 1.65vw, 21px);
+  }
+  .phone-room .btn:only-child .tape-label small {
+    display: block;
+    font: italic 16px/1.1 Georgia, serif;
+    color: #5b3e20;
+  }
+  .phone-room .btn:only-child .tape-reels {
+    display: block;
+    grid-column: 1 / -1;
+    width: 76%;
+    height: clamp(40px, 6dvh, 58px);
+    margin: 0 auto;
+    border-radius: 30px;
+    background:
+      radial-gradient(circle at 15% 50%, #181611 7px, #dec9a3 8px 12px, #44382c 13px, transparent 15px),
+      radial-gradient(circle at 85% 50%, #181611 7px, #dec9a3 8px 12px, #44382c 13px, transparent 15px),
+      repeating-linear-gradient(90deg, #746145 0 1px, #3c3325 1px 9px) center / 33% 11px no-repeat,
+      #191510;
+  }
+  .phone-room .tape-list .btn:only-child:has(.tape-label)::after {
+    content: '';
+    grid-column: 1 / -1;
+    width: 66%;
+    height: clamp(15px, 3dvh, 28px);
+    margin: 0 auto -14px;
+    background: radial-gradient(circle at 15% 65%, #0c0a08 4px, transparent 5px),
+      radial-gradient(circle at 85% 65%, #0c0a08 4px, transparent 5px), #3b342a;
+    clip-path: polygon(6% 0,94% 0,100% 100%,0 100%);
+  }
+}

@@ -171,7 +171,7 @@ try {
       await choose(/Décrocher|Pick up/i);
       await page.locator('.band-room[open]').waitFor();
       await shot('phone');
-      for(let n=0;n<3;n++)await choose(/^(Écouter|Listen)$/i);
+      for(let n=0;n<3;n++)await choose(/^(Suite|Next)$/i);
       assert.equal((await advance(0)).flags['epic.band.thanks'],3);
       await choose(/Raccrocher|Hang up/i);
       await page.locator('.band-room').waitFor({state:'detached'});
