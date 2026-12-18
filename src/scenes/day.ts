@@ -271,6 +271,7 @@ export class DayScene implements Scene {
   private previewHp: number | undefined;
   private reinforcementPreview: SectorId | null = null;
   private repairPreview: { readonly after: GameState; readonly devices: ReadonlyMap<number, DeviceInstance>; readonly bill: Cost; readonly elapsed: number; readonly left: number } | null = null;
+  private aimingRepair = false;
   private readonly reinforceButtons = new Map<SectorId, HTMLButtonElement>();
   private showRoutes = true;
   private departure!: WagonPlan;
@@ -562,6 +563,7 @@ export class DayScene implements Scene {
     const state = this.state;
     const yard = state.yard;
     this.repairPreview = null;
+    this.aimingRepair = false;
     this.trailPath = this.trail ? approachFrom(yard, this.trail) : null;
     if (frameTrail && this.trail && this.trailPath) {
       const door = this.trailPath.doors[0] ?? this.trail.sector;
@@ -677,6 +679,7 @@ export class DayScene implements Scene {
         repairAllButton.addEventListener(event, () => {
           const active = repairAllButton.matches(':focus-visible') || (HOVERS?.matches && repairAllButton.matches(':hover'));
           this.repairPreview = active ? preview : null;
+          this.aimingRepair = false;
           this.updateInfo();
         });
       }
@@ -1643,6 +1646,46 @@ export class DayScene implements Scene {
     });
   }
 
+  private appendCoverageWarning(): void {
+    const lost = SECTOR_IDS.filter(sector => this.committed.cover[sector] > 0 && !this.preview.cover[sector]);
+    if (!lost.length) return;
+    const s = S();
+    const warning = !this.batchRepair && this.mode.kind === 'dismantle' && this.hoverDevice && isTrap(this.hoverDevice.type)
+      ? s.day.noTrapLeft : s.day.losesCover;
+    this.info.append(el('div', {
+      class: 'plan-warning plan-detour',
+      text: [warning, ...lost.map(sector => s.sector[sector])].join(' · '),
+    }));
+  }
+
+  /** Focus previews the batch. A hammer over one site shows the price of the mouse click
+   * and leaves the batch bound to the focused button. */
+  private get batchRepair() {
+    return this.aimingRepair ? null : this.repairPreview;
+  }
+
+  private repairPrice(bill: Cost, hours: number, after: GameState | null): HTMLElement {
+    return el('div', { class: 'plan-price' }, [
+      S().day.repair, costLine(bill, this.state.inventory), el('time', { text: durationLabel(hours) }),
+      after && el('span', { class: 'plan-end', text: fmt(S().day.buildEnd, { time: clockLabel(after.hoursLeft) }) }),
+    ]);
+  }
+
+  private repairHint(): HTMLElement {
+    const s = S().day;
+    const hint = el('div', { class: 'repair-hint' }, [
+      el('span', { text: s.repairHint }),
+      el('span', { text: s.releaseRepair }),
+    ]);
+    if (this.repairPreview) {
+      const { bill, elapsed, devices } = this.repairPreview;
+      hint.append(el('div', { class: 'muted plan-price keyboard-repair' }, [
+        line('Entrée', 'Enter') + ' · ' + fmt(s.repairAll, { n: devices.size }), costLine(bill), durationLabel(elapsed),
+      ]));
+    }
+    return hint;
+  }
+
   private appendDrivewayNote(note = drivewayNote(this.departure, this.nextDeparture)) {
     this.impactPreview = note?.changes ?? [];
     // The magnifier keeps this warning next to the release instruction.
@@ -1653,7 +1696,7 @@ export class DayScene implements Scene {
   private updateInfo(): void {
     const s = S();
     const controls = HOVERS?.matches === false ? s.day.touch : s.day;
-    this.previewWork();
+    const quote = this.previewWork();
     this.impactPreview = [];
     this.info.classList.remove('yard-plan', 'yard-inspection', 'moped-aim');
     this.refundTag.hidden = true;
@@ -1704,12 +1747,14 @@ export class DayScene implements Scene {
       this.showDeviceInfo(this.inspectedCard);
       return;
     }
-    if (this.repairPreview) {
-      const { bill, elapsed, left } = this.repairPreview;
+    if (this.batchRepair) {
+      const { bill, elapsed, left, after } = this.batchRepair;
+      this.info.classList.add('yard-plan');
       this.info.replaceChildren(
         el('b', { text: s.day.repairPreview }),
-        el('div', {}, [costLine(bill, this.state.inventory), ` · ${durationLabel(elapsed)}`]),
+        this.repairPrice(bill, elapsed, after),
       );
+      this.appendCoverageWarning();
       if (left > 0) this.info.append(el('div', { class: 'muted', text: fmt(s.day.repairPreviewLeft, { n: left }) }));
       this.appendDrivewayNote();
       return;
@@ -1770,7 +1815,11 @@ export class DayScene implements Scene {
         `${s.day.doorReinforce} · `, costLine(BARRICADE.reinforceCost, this.state.inventory),
         ` · ${durationLabel(BARRICADE.reinforceHours)}`,
       ]));
-      else if (hp !== undefined) this.info.append(el('div', { text: this.doorRepairLabel(hp - door.hp) }));
+      else if (door.hp < barricadeMaxHp(door.level)) {
+        this.info.classList.add('yard-plan');
+        this.info.append(this.repairPrice({ wood: 1 }, BARRICADE.repairHours, work.ok ? work.value : null));
+        if (work.ok && this.hoverDoor === sector && this.mode.kind === 'idle') this.info.append(this.repairHint());
+      }
       if (!work.ok && (reinforcing || door.hp < barricadeMaxHp(door.level))) this.info.append(el('div', { class: 'bad', text: yardErrorText(work.error) }));
       if (this.showRoutes && this.mode.kind !== 'build' && this.committed.byDoor[sector].traffic.size === 0) {
         this.info.append(el('div', { class: 'muted', text: s.day.noDoorPaths }));
@@ -1835,13 +1884,7 @@ export class DayScene implements Scene {
         }
       } else if (this.showRoutes && (!bill || this.change)) this.info.append(this.routePreviewNote(this.change));
       else if (!bill) this.info.append(el('div', { class: 'muted', text: controls.dragHint }));
-      if (def.blocks) {
-        const lost = SECTOR_IDS.filter(sector => this.committed.cover[sector] > 0 && !this.preview.cover[sector]);
-        if (lost.length) this.info.append(el('div', {
-          class: 'plan-warning plan-detour',
-          text: [s.day.losesCover, ...lost.map(sector => s.sector[sector])].join(' · '),
-        }));
-      }
+      if (def.blocks) this.appendCoverageWarning();
       this.appendDrivewayNote(drivewayNote(this.departure, this.nextDeparture, plan?.posts.at(-1) ?? ghost ?? undefined));
       return;
     }
@@ -1850,23 +1893,28 @@ export class DayScene implements Scene {
       this.info.classList.add('yard-inspection');
       const def = DEVICES[device.type];
       const hp = deviceHealth(device);
-      const lines: (HTMLElement | string)[] = [el('b', { text: `${s.device[device.type].name}${device.broken ? ` · ${s.day.broken}` : ''}` })];
-      lines.push(`${hp} / ${def.maxHp}`);
+      const repairing = this.mode.kind === 'idle' && this.quickRepair;
+      const lines: HTMLElement[] = [
+        el('div', { class: 'plan-price' }, [
+          el('b', { text: s.device[device.type].name }),
+          device.broken && el('span', { class: 'bad', text: s.day.broken }),
+          el('span', { class: 'device-hp', text: repairing && quote?.ok
+            ? fmt(s.day.repairHp, { from: hp, to: def.maxHp }) : `${hp} / ${def.maxHp}` }),
+        ]),
+      ];
+      if (repairing && quote) {
+        this.info.classList.add('yard-plan');
+        lines.push(this.repairPrice(repairCostOf(device.type), def.buildHours / 2, quote.ok ? quote.value : null));
+        lines.push(quote.ok ? this.repairHint() : el('div', { class: 'bad', text: yardErrorText(quote.error) }));
+        if (quote.ok && device.broken && def.blocks && this.showRoutes) lines.push(this.routePreviewNote(this.change));
+      }
       const tally = tallyOf(this.state, device);
       if (tally) lines.push(el('div', { class: tally.fired === 0 ? 'tally silent' : 'tally', text: deviceRecord(device, tally) }));
-      if (device.broken || device.hp < def.maxHp) {
-        lines.push(el('div', {}, [fmt(s.day.repairHp, { from: hp, to: def.maxHp }), ' · ', costLine(repairCostOf(device.type), this.state.inventory), ` · ${durationLabel(def.buildHours / 2)}`]));
-      }
-      if (this.mode.kind === 'idle' && this.quickRepair) {
-        const repair = repairDevice(this.state, device.id);
-        lines.push(repair.ok ? controls.repairHint : el('div', { class: 'bad', text: yardErrorText(repair.error) }));
-        if (repair.ok && device.broken && def.blocks && this.showRoutes) lines.push(this.routePreviewNote(this.change));
-      }
       const fresh = isFresh(device, this.state.day);
       const refund = refundOf(device, this.state.day);
       const timeBack = daylightRefund(device, this.state);
       const timeText = timeBack > 0 ? ` · +${durationLabel(timeBack)}` : '';
-      lines.push(el('div', {}, [`${s.day.dismantle} → ${s.day.refund} `, costLine(refund), timeText]));
+      if (!repairing) lines.push(el('div', {}, [`${s.day.dismantle} → ${s.day.refund} `, costLine(refund), timeText]));
       if (this.mode.kind === 'dismantle') {
         const point = project(this.view, device.x + 0.5, device.y + 0.5);
         this.refundTag.replaceChildren(costLine(refund, undefined, '+'), timeText);
@@ -1883,6 +1931,7 @@ export class DayScene implements Scene {
       if (fresh) lines.push(el('div', { class: 'tally', text: s.day.freshNote }));
       if (HOVERS?.matches && this.mode.kind === 'idle') lines.push(el('div', { class: 'muted', text: s.day.placedTurnHint }));
       this.info.replaceChildren(...lines);
+      this.appendCoverageWarning();
       this.appendDrivewayNote();
       return;
     }
@@ -2032,6 +2081,7 @@ export class DayScene implements Scene {
       this.updateInfo();
       return;
     }
+    this.endPress();
     if (this.hoverDevice) this.apply(turnDevice(this.state, this.hoverDevice.id), '', 'click', { kind: 'turn', type: this.hoverDevice.type });
   }
 
@@ -2078,7 +2128,7 @@ export class DayScene implements Scene {
   }
 
   private reviseWork(direction: Direction): void {
-    if (this.drag?.plan) return this.onPointerCancel();
+    if (this.drag?.plan || (this.drag?.button === 0 && !this.drag.moved)) return this.onPointerCancel();
     this.endPress();
     const next = this.workHistory.take(this.state, direction);
     if (!next) {
@@ -2328,7 +2378,7 @@ export class DayScene implements Scene {
     const last = this.construction.size ? Math.max(...this.construction.keys()) : -1;
     return state.yard.devices.map(d => {
       const job = this.construction.get(d.id);
-      const repaired = repairs?.get(d.id);
+      const repaired = this.batchRepair || this.hoverDevice?.id === d.id ? repairs?.get(d.id) : undefined;
       const work = this.deviceWork.get(d.id);
       return {
         ...dayDeviceVisual(repaired ?? d, d.id === hoverId, marksSilent && wasSilent(state, d)),
@@ -2370,14 +2420,15 @@ export class DayScene implements Scene {
   }
 
   /** Forecasts use the result of the action under the pointer. The original counts remain on the doors. */
-  private previewWork(): void {
+  private previewWork() {
+    let quote: Result<GameState, YardError> | null = null;
     let after: GameState | null = null;
-    if (this.repairPreview) after = this.repairPreview.after;
+    if (this.batchRepair) after = this.batchRepair.after;
     else if (this.mode.kind === 'build') after = this.drag?.plan?.after ?? this.currentGhost().after;
     else if (this.hoverDevice && (this.mode.kind === 'dismantle' || this.quickRepair)) {
       const action = this.mode.kind === 'dismantle' ? dismantle : repairDevice;
-      const result = action(this.state, this.hoverDevice.id);
-      if (result.ok) after = result.value;
+      quote = action(this.state, this.hoverDevice.id);
+      if (quote.ok) after = quote.value;
     }
 
     this.nextDeparture = after ? wagonPlan(after) : this.departure;
@@ -2397,6 +2448,7 @@ export class DayScene implements Scene {
         counter.setAttribute('aria-label', fmt(S().day.coverPreview, { from, to }));
       }
     }
+    return quote;
   }
 
   // ───────────────────────────── Loop ─────────────────────────────
@@ -2639,7 +2691,10 @@ export class DayScene implements Scene {
     }
     if (this.app.canvas.dataset.yardCursor !== cursor) this.app.canvas.dataset.yardCursor = cursor;
     const after = `${this.hover?.x},${this.hover?.y},${this.hoverDevice?.id},${this.inspectedDoor},${this.hoverMail},${this.hoverWreck},${this.hoverKindling},${this.hoverInvoice},${this.hoverWhistle},${this.hoverTins},${this.hoverHouse?.dataset.room}`;
-    if (refreshInfo || before !== after) this.updateInfo();
+    const aiming = !!this.repairPreview && cursor === 'repair';
+    const changed = aiming !== this.aimingRepair;
+    this.aimingRepair = aiming;
+    if (refreshInfo || changed || before !== after) this.updateInfo();
   }
 
   onPointerDown(pointer: Pointer, event: PointerEvent): void {
@@ -2678,6 +2733,10 @@ export class DayScene implements Scene {
       repairs: event.button === 0 ? this.repairPreview?.devices : undefined,
       strokeCell: null,
     };
+    if (event.button === 0 && this.mode.kind === 'idle' && this.quickRepair && !mail) {
+      this.info.classList.add('holding-repair');
+      this.app.clearToast();
+    }
     // A first finger might start a pinch. Wait for a stroke or a tap before spending wood.
     if (!this.drag.pan && this.paintsLine()) {
       this.app.clearToast();
@@ -2698,7 +2757,9 @@ export class DayScene implements Scene {
   }
 
   private endPress(): void {
-    this.drag?.loupe?.dispose();
+    if (!this.drag) return;
+    this.drag.loupe?.dispose();
+    this.info.classList.remove('holding-repair');
     this.drag = null;
   }
 
@@ -2799,6 +2860,7 @@ export class DayScene implements Scene {
       if (Math.hypot(dx, dy) > drag.slop) drag.moved = true;
       if (!drag.moved) return;
       if (drag.pan) {
+        this.info.classList.remove('holding-repair');
         this.moveView(drag, pointer, 1);
         drag.x = pointer.x;
         drag.y = pointer.y;
@@ -2868,7 +2930,7 @@ export class DayScene implements Scene {
       if (this.overDeliverySlip(at)) this.openMailbox();
     } else if (drag.button === 2) this.openBuildWheel(pointer);
     else if (drag.button === 0) {
-      if (this.mode.kind === 'idle' && this.hoverDevice && (!this.quickRepair || performance.now() - drag.started >= AIM_HOLD_MS)) {
+      if (this.mode.kind === 'idle' && this.hoverDevice && !this.quickRepair) {
         this.openInspection(this.hoverDevice.id);
       } else this.click();
     }
@@ -2889,8 +2951,11 @@ export class DayScene implements Scene {
       return;
     }
     if (this.mode.kind === 'idle' && this.quickRepair) {
-      if (this.hoverDevice) this.apply(repairDevice(state, this.hoverDevice.id), s.day.repaired, 'build', { kind: 'repair', target: this.hoverDevice.type });
-      else if (this.hoverDoor) this.workOnDoor(this.hoverDoor, false);
+      if (this.hoverDevice) {
+        const d = this.hoverDevice;
+        const message = s.device[d.type].name + ' · ' + fmt(s.day.repairHp, { from: deviceHealth(d), to: DEVICES[d.type].maxHp });
+        this.apply(repairDevice(state, d.id), message, 'build', { kind: 'repair', target: d.type });
+      } else if (this.hoverDoor) this.workOnDoor(this.hoverDoor, false);
       return;
     }
     if (this.mode.kind === 'dismantle') {
@@ -2988,11 +3053,8 @@ export class DayScene implements Scene {
 
   onKeyDown(code: string, event: KeyboardEvent): void {
     if (this.clearance || this.survey || this.inspection) return;
-    if (this.drag?.plan && code === 'Escape') return this.onPointerCancel();
-    if (this.drag?.loupe) {
-      if (code === 'Escape') this.onPointerCancel();
-      return;
-    }
+    if (this.drag && code === 'Escape') return this.onPointerCancel();
+    if (this.drag?.loupe) return;
     if (this.drill) return this.drill.onKeyDown(event);
     if (this.closeGuide) {
       if (code === 'Escape') this.closeGuide();

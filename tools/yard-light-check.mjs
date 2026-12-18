@@ -69,8 +69,21 @@ try {
   await shot('tree-repair');
   assert.equal(await page.evaluate(()=>window.__app.scene.quickRepair),true);
   assert.deepEqual(await sample(),[.5,1,1]);
-  await page.mouse.click(p.x,p.y);
-  await page.waitForFunction(()=>window.__app.state.yard.devices[0].hp>1);
+  const resources=()=>page.evaluate(()=>{
+    const {state}=window.__app;
+    return [state.yard.devices[0].hp,state.inventory.wood,state.hoursLeft,localStorage.getItem('putrid-swarm.save.v1')];
+  });
+  const before=await resources();
+  await page.mouse.down();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  assert.deepEqual(await resources(),before,'Escape cancels the repair under the apple tree');
+  assert.equal(await page.locator('.device-survey').count(),0);
+  assert.deepEqual(await sample(),[.5,1,1]);
+  await page.mouse.down();
+  await page.waitForTimeout(540);
+  await page.mouse.up();
+  assert.deepEqual((await resources()).slice(0,3),[140,before[1]-1,before[2]-.05]);
   assert.deepEqual(await sample(),[1,1,1]);
   await page.mouse.move(92,30);
   for(const rot of [0,1]) for(const hours of [12,6,1]) {

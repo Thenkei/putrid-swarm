@@ -1322,6 +1322,10 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 .plan-price time { color: #ebd6b3; }
+.plan-price .device-hp { color: #ffcd7b; margin-left: auto; }
+.info-card:not(.holding-repair) .repair-hint > span:last-of-type,
+.info-card.holding-repair .repair-hint > span:first-child { display: none; }
+.info-card.holding-repair .repair-hint { color: #c8f08a; }
 .plan-end { color: #ffcd7b; margin-left: auto; }
 .info-card .plan-price .cost { margin: 0; }
 .info-card .yard-route-legend { margin-top: 0; }

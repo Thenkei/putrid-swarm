@@ -129,6 +129,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | `R` | look at the lot from the other side |
 | Day | `T` | show or hide the predicted walking routes, and the "zz" over the traps that never went off last night |
 | Day | `Backspace` or `Ctrl+Z` to undo, `Ctrl+Y` to redo | restore time, materials and defenses for the last job. A whole stroke of palisades counts as one job. Spending time or supplies elsewhere ends the undo sequence |
+| Day | point at a damaged defense or door with an empty hand | check the repair cost and finish time. Release the left mouse button to repair the target under the initial press, or press `Esc` while holding it to cancel |
 | Day | click an intact defense, choose **Inspect** or press `I` over any device | check condition and last night’s tally. Compare a move, turn, repair or removal before confirming |
 | Inspect | select **Move**, then click a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
 | Day | "Tout réparer" | repair every broken device the stock and the daylight allow |
@@ -137,7 +138,6 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | right-drag | pan |
 | Day | `+` or `-` | zoom at the cursor, even when holding a defense |
 | Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
-| Day | click a damaged device or door with an empty hand | repair the target under the initial press |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
 | Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
 | Driveway | click a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |
@@ -312,7 +312,7 @@ The house falls when its integrity reaches zero; infected only get in through a 
 
 **A misplaced piece costs a click.** Anything laid today can be taken back whole until the night — its materials and the daylight it took — one piece at a time, the last first (`Backspace`). Once it has been through a night it is part of the yard: dismantling gives half back, as before. Each build card says how many pieces the stock and daylight still pay for. The quick repair button fixes broken defenses oldest first, skipping any it cannot afford or that would close the last route into the yard.
 
-**Damage survey.** Open Plan repairs from the morning report or Damage survey in the yard. Select a door, the house or a damaged defense to see it up close. Tap the gain on the picture or use `+` to add one repair. Use `−` to take one back. The list ends with the cost of the remaining work. You can include it all if supplies and time allow, then adjust individual jobs or clear the plan. The picture, health bars, supplies and finish time follow the proposed work. Confirm to pay once, or cancel to keep the morning untouched. A chapter due at dawn comes first. The village map includes all these repairs and the wagon’s predicted damage in its time estimate. When a shorter trip leaves enough daylight, the Repairs button adjusts the planned searches. The return target stays advisory.
+**Damage survey.** Open Plan repairs from the morning report or Damage survey in the yard. Select a door, the house or a damaged defense to see it up close. Click the health gain on the picture or use `+` to add one repair. Use `−` to take one back. The list ends with the cost of the remaining work. You can include it all if supplies and time allow, then adjust individual jobs or clear the plan. The picture, health bars, supplies and finish time follow the proposed work. The plan flags changes to trap coverage and new collisions with the wagon, even if you run out of supplies for the next job. Confirm to pay once, or cancel to keep the morning untouched. A chapter due at dawn comes first. The village map includes all these repairs and the wagon’s predicted damage in its time estimate. When a shorter trip leaves enough daylight, the Repairs button adjusts the planned searches. The return target stays advisory.
 
 | Device | Fires | Role |
 | --- | --- | --- |

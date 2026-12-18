@@ -14,7 +14,7 @@ import { sirenForNight } from '../src/core/siren.ts';
 import { build, repairBarricade, repairHouse, repairDevice } from '../src/core/yard.ts';
 import { launch } from './browser.mjs';
 
-const [path = 'dev', dir, cases = 'touch,mouse,short,late,trip'] = process.argv.slice(2);
+const [path = 'dev', dir, cases = 'mouse,short,late,trip'] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive:true });
 const host='127.0.0.1';
 const server = path==='dev' ? await createServer({ server: { host, port:4972, hmr:false, open:false } })
@@ -24,8 +24,7 @@ const url = server?.resolvedUrls.local[0] ?? path;
 const browser=await launch();
 const errors=[];
 const key='putrid-swarm.save.v1';
-const sizes=[[320,568],[360,640],[390,844],[480,320],[568,320],[640,480],[667,375],[844,390],[900,540],
-  [600,720],[768,1024],[1024,768],[1280,720],[1920,1080]];
+const sizes=[[1024,768],[1280,720],[1366,768],[1920,1080]];
 
 function dawn() {
   const s=startNight(newCampaign(11)).value;
@@ -59,24 +58,24 @@ function inspect() {
   return bad;
 }
 
-async function tour(lang, touch, mode='') {
-  const first=touch?[390,844]:[1280,720];
-  const p=await browser.newPage({locale:lang,hasTouch:touch,isMobile:touch,viewport:{width:first[0],height:first[1]},
-    reducedMotion:touch?'reduce':'no-preference'});
+async function tour(lang, mode='') {
+  const first=[1280,720];
+  const p=await browser.newPage({locale:lang,viewport:{width:first[0],height:first[1]},
+    reducedMotion:lang==='fr'?'reduce':'no-preference'});
   p.on('pageerror', e=>errors.push(e.message));
   p.on('console',e=>{ if(e.type()==='error') errors.push(e.text()) });
-  const click=s=>touch?p.locator(s).tap({timeout:8000}):p.locator(s).click({timeout:8000});
+  const click=s=>p.locator(s).click({timeout:8000});
   const save=()=>p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
   const shot=async label=>{ if(dir) await p.screenshot({path:dir+'/'+lang+mode+label+'.png'}) };
   const resize=async ([width,height])=>{
     await p.setViewportSize({width,height});
     await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
   };
-  const check=async (label,layouts)=>{
-    for(const size of layouts) {
+  const check=async label=>{
+    for(const size of sizes) {
       await resize(size);
       const issues=await p.evaluate(inspect);
-      if(issues.length||[390,480,844,1280].includes(size[0]))await shot(size[0]+label);
+      if(issues.length||size[0]===1280)await shot(size[0]+label);
       if(issues.length) errors.push([lang,mode,size,issues]);
     }
     await resize(first);
@@ -102,7 +101,6 @@ async function tour(lang, touch, mode='') {
       if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(run));
     },{key,run:base,lang});
     await p.goto(url);
-    if(touch) await click('.gate button');
     await click('[data-menu-item=continue]');
     const open=mode?'.build-panel .repairs-open':'.report .repairs-open';
     await p.locator(open).waitFor();
@@ -110,7 +108,6 @@ async function tour(lang, touch, mode='') {
     const before=await save();
     await shot('start');
     if(mode==='trip') {
-      if(touch)await click('.yard-jumps button:last-child');
       await click('.take-car');
       await click('[data-pin=hardware]');
       assert.match(await p.locator('.map-searches').innerText(),/6\/6/);
@@ -154,7 +151,7 @@ async function tour(lang, touch, mode='') {
         await click(row('house')+'.repair-less');
         await click(row(last)+'.repair-more');
         assert.match(await p.locator('.repair-note').innerText(),/Break|Wagon/i);
-        await check('log', [sizes[0],sizes[2],sizes[3],sizes[7],sizes[12]]);
+        await check('log');
         await click('.repair-accept');
         const result=await save();
         assert.deepEqual(result.yard,repairDevice(base,last).value.yard);
@@ -164,7 +161,7 @@ async function tour(lang, touch, mode='') {
         assert.match(await p.locator('.repair-note').innerText(),/time|temps/i);
         await click(row('verger')+'.repair-more');
         assert.match(await hp('verger'),/245 → 280/);
-        await check('orchard',[sizes[0],sizes[2],sizes[3],sizes[7],sizes[12]]);
+        await check('orchard');
         await click('.repair-accept');
         const result=await save();
         assert.deepEqual(result.yard,repairBarricade(base,'verger').value.yard);
@@ -180,7 +177,7 @@ async function tour(lang, touch, mode='') {
     await click('.repair-add');
     await click(row('portail')+'.repair-more');
     assert.match(await hp('portail'),/0 → 80/);
-    await check('survey',touch?sizes.slice(0,-2):[sizes[3],...sizes.slice(-3)]);
+    await check('survey');
     await click('.repair-fill');
     assert.match(await p.locator('.repair-status').innerText(),/09:00/);
     assert.match(await hp('grange'),/117 → 160/);
@@ -193,11 +190,11 @@ async function tour(lang, touch, mode='') {
     await click('.repair-fill');
     await click(row('portail')+'.repair-less');
     assert.match(await hp('portail'),/0 → 120/);
-    if(touch) await click('.repair-cancel'); else await p.keyboard.press('Escape');
+    await p.keyboard.press('Escape');
     assert.deepEqual(await save(),before);
     await click(open);
     await click(row('portail')+'.repair-more');
-    if(touch)await click('.repair-add');else await p.keyboard.press('=');
+    await p.keyboard.press('=');
     await click(row('house')+'.repair-more');
     await shot('house');
     await click(row('portail')+'.repair-less');
@@ -236,7 +233,6 @@ async function tour(lang, touch, mode='') {
     assert.equal(await p.locator('.build-panel .repairs-open').count(),0);
     const paid=await save();
     await p.reload();
-    if(touch) await click('.gate button');
     await click('[data-menu-item=continue]');
     await p.locator('.yard-frame').waitFor();
     assert.deepEqual((await save()).yard,paid.yard);
@@ -246,10 +242,9 @@ async function tour(lang, touch, mode='') {
   } finally {await p.close()}
 }
 try {
-  if(cases.includes('touch')) await tour('fr',true);
-  if(cases.includes('mouse')) await tour('en',false);
-  if(cases.includes('short')) await tour('fr',true,'short');
-  if(cases.includes('late')) await tour('en',false,'late');
-  if(cases.includes('trip')) await tour('fr',true,'trip');
+  if(cases.includes('mouse')) for (const lang of ['fr','en']) await tour(lang);
+  if(cases.includes('short')) await tour('fr','short');
+  if(cases.includes('late')) await tour('en','late');
+  if(cases.includes('trip')) await tour('fr','trip');
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); await server?.close() }

@@ -76,7 +76,7 @@
 .repairs .repair-add:enabled { color:#272314; background:#f7d380; border-color:#ffe8b6; }
 .repairs .repair-add:disabled { color:#dec8a4; }
 .repair-note { text-align:center; color:#e4cc9f; font-size:.94em; text-wrap:balance; }
-.repair-note.risk, .repair-row.open-breach .repair-site > span:first-of-type { color:#ffa38d; }
+.repair-note .risk, .repair-row.open-breach .repair-site > span:first-of-type { color:#ffa38d; }
 .repairs aside { grid-template-rows:minmax(0,1fr) auto auto; }
 .repair-list {
   overflow:auto;

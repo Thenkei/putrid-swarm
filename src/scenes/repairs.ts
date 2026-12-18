@@ -36,6 +36,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
   const supplies = el('div', { class: 'repair-supplies' });
   const caption = el('div', { class: 'repair-caption' });
   const note = el('div', { class: 'repair-note' });
+  note.setAttribute('aria-live', 'polite');
   const status = el('div', { class: 'repair-status' }, [time, supplies]);
   status.setAttribute('aria-live', 'polite');
   const list = el('div', { class: 'repair-list' });
@@ -163,26 +164,30 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     add.disabled = !next.ok;
     add.textContent = next.ok ? '+' + (healthAt(next.value.yard, key) - now) + L(' PV', ' HP')
       : now >= max ? L('✓ En état', '✓ Restored') : L('Indisponible', 'Unavailable');
-    note.classList.remove('risk');
+    // A refused next step does not undo the risks of work already on the bill.
+    note.replaceChildren();
     if (!next.ok && now < max) {
-      note.classList.add('risk');
       const error = next.error;
-      if (error.code === 'cannot_afford') note.replaceChildren(L('Il manque ', 'Short by '), costLine(error.missing));
-      else note.textContent = error.code === 'seals_routes'
+      const reason = el('div', { class: 'risk' });
+      if (error.code === 'cannot_afford') reason.append(L('Pour cette réparation, il manque ', 'Short for this repair · '), costLine(error.missing));
+      else reason.textContent = error.code === 'seals_routes'
         ? L('Cette palissade fermerait le dernier passage.', 'This fence would block the last way in.')
         : L('Temps insuffisant · ', 'Not enough time · ') + durationLabel(selected.hours);
-    } else {
-      const forecast = yardForecast(preview.yard.devices, original);
-      const changed = SECTOR_IDS.filter(s => forecast.cover[s] !== original.cover[s]);
-      const car = drivewayNote(departure, wagonPlan(preview));
-      const losses = changed.filter(s => forecast.cover[s] < original.cover[s]);
-      note.classList.toggle('risk', !!car?.danger || losses.length > 0);
-      const lanes = changed.length ? changed : sector ? [sector] : [];
-      note.textContent = car?.danger ? car.text : lanes.length ? L('Pièges à portée · ', 'Traps in range · ')
+      note.append(reason);
+    }
+    const forecast = yardForecast(preview.yard.devices, original);
+    const changed = SECTOR_IDS.filter(s => forecast.cover[s] !== original.cover[s]);
+    const car = drivewayNote(departure, wagonPlan(preview));
+    if (car?.danger) note.append(el('div', { class: 'risk', text: car.text }));
+    const lanes = changed.length ? changed : sector ? [sector] : [];
+    if (changed.length || !note.childElementCount) {
+      const loss = changed.some(s => forecast.cover[s] < original.cover[s]);
+      const text = lanes.length ? L('Pièges à portée · ', 'Traps in range · ')
         + lanes.map(s => S().sector[s] + ' ' + original.cover[s] +
           (forecast.cover[s] === original.cover[s] ? '' : ' → ' + forecast.cover[s])).join(' · ')
         : L('Portes à réparer · ', 'Doors to repair · ') + sites.filter(site => site.sector && !site.type &&
           healthAt(preview.yard, site.key) < site.max).length;
+      note.append(el('div', { class: loss ? 'risk' : '', text }));
     }
     time.textContent = clockLabel(start.hoursLeft) + ' → ' + clockLabel(preview.hoursLeft) +
       ' · ' + durationLabel(start.hoursLeft - preview.hoursLeft);

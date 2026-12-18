@@ -546,15 +546,24 @@ try {
       const app = window.__app, game = newGame(5);
       const lamp = { id: 71, type: 'floodlight', facing: 0, x: 10, y: rot ? 4 : 17, hp: 0, broken: true };
       const inventory = Object.fromEntries(Object.keys(game.inventory).map(key => [key, 12]));
-      app.state = { ...game, day: 2, inventory, yard: { ...game.yard, devices: [lamp] } };
+      const fence = { ...lamp, id: 72, type: 'fence', x: 3, y: 10 };
+      app.state = { ...game, day: 2, inventory, yard: { ...game.yard, devices: [lamp, fence], nextDeviceId: 73 } };
       app.swap(new DayScene(app));
       Object.assign(app.scene, { rot, cx: lamp.x + .5, cy: lamp.y + .5, zoom: 1.35 });
       app.scene.root.querySelector('.tool-row button.btn-alert').focus();
     }, rot);
+    const finish = page.locator('.info-card .plan-end');
+    assert.match(await finish.innerText(), /07:18/);
     await page.mouse.move(rot ? 776.5 : 770.5, 282.5);
     assert.equal(await page.evaluate(() => window.__app.scene.hoverDevice?.id), 71);
+    assert.match(await finish.innerText(), /07:15/);
+    assert.match(await page.locator('.keyboard-repair').innerText(), /18 min/);
+    assert.deepEqual(await page.evaluate(() => window.__app.scene.deviceVisuals().filter(d => d.repairPreview).map(d => d.id)), [71]);
     await page.mouse.down();
+    assert.match(await finish.innerText(), /07:15/);
     await page.mouse.up();
+    assert.equal(await page.evaluate(() => window.__app.state.yard.devices[1].broken), true);
+    assert.equal(await page.evaluate(() => window.__app.state.hoursLeft), 11.75);
     assert.equal(await page.evaluate(() => window.__app.state.yard.devices[0].broken), false,
       'Releasing over the displayed lamp repairs it even though pressing the canvas blurred the preview button');
 

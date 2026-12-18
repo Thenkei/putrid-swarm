@@ -318,6 +318,8 @@ export const en: Strings = {
     drivewaySpikes: 'The wagon can drive over the stakes safely.',
     onRoute: 'Routes covered',
     losesCover: 'Last trap bypassed',
+    noTrapLeft: 'Last trap removed',
+    releaseRepair: 'Release to repair · Esc to cancel',
     dragHint: 'Drag to plan a row of palisades. Release to build.',
     placedTurnHint: 'I to inspect · F to turn.',
     freeHand: 'Free hand',
