@@ -731,6 +731,16 @@ export const clarity = (radio: Radio): number => (radio.said ? 0 : strength(radi
 /** The one hand is free to turn the dial (with two, the dial hand always is). */
 export const canTurn = (radio: Radio): boolean => radio.beat !== 'arrive' && radio.beat !== 'over' && (!radio.oneArmed || radio.hand === 'dial');
 
+/** Apply the same physical stop and hand constraint to the keys and the painted dial.
+ * A sweep out of range breaks reception even if the pointer returns between two frames. */
+export function turnDial(radio: Radio, delta: number): Radio {
+  if (!canTurn(radio) || !Number.isFinite(delta)) return radio;
+  const dial = clamp01(radio.dial + delta);
+  if (radio.dial === dial) return radio;
+  const losesLock = radio.beat === 'search' && radio.lockFor > 0 && strength(radio, 'caller', dial) < RADIO.lock;
+  return { ...radio, dial, lockFor: losesLock ? 0 : radio.lockFor };
+}
+
 /** The set can be switched off, or hung up, while nobody is speaking into it. */
 export const canSwitchOff = (radio: Radio): boolean => ['search', 'hail', 'talk', 'answer', 'response'].includes(radio.beat) && radio.said === null && radio.pending === null;
 
@@ -936,7 +946,7 @@ export function tick(radio: Radio, dt: number, held: Held = NOTHING_HELD): Turn 
   // ── Hands ──
   next = moveHand(next, dt, cues);
   const wanted = held.left === held.right ? 0 : held.left ? -1 : 1;
-  if (wanted !== 0 && canTurn(next)) next = { ...next, dial: clamp01(next.dial + wanted * RADIO.turnRate * dt) };
+  if (wanted !== 0) next = turnDial(next, wanted * RADIO.turnRate * dt);
   const switching = held.back && canSwitchOff(next);
   if (switching || next.off > 0) {
     const off = clamp01(next.off + (switching ? dt : -dt * RADIO.retreat) / RADIO.offSeconds);

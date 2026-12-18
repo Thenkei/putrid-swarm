@@ -46,6 +46,7 @@ import {
   stockAfter,
   strength,
   tick,
+  turnDial,
   wordHeard,
   type AnswerId,
   type Call,
@@ -209,6 +210,25 @@ describe('the radio: finding the voice', () => {
     expect(signalAt(r, RADIO.dialStart)).toBeLessThan(0.01);
     expect(strength(r, 'caller')).toBeLessThan(0.01);
     expect(signalAt(r, r.call.news)).toBeCloseTo(1, 5);
+  });
+
+  it('allows fine tuning between frames but never keeps a lock through a sweep', () => {
+    const call = callOf('ham');
+    const dial = callerAt(call, 0);
+    const radio: Radio = { ...startRadio(call, true), beat: 'search', dial, lockFor: 0.8 };
+    expect(turnDial(radio, .001).lockFor).toBe(.8);
+    const back = turnDial(turnDial(radio, -.4), .4);
+    expect(back.dial).toBeCloseTo(dial);
+    expect(tick(back, .12).radio.beat).toBe('search');
+    expect(turnDial(radio, -2).dial).toBe(0);
+    expect(turnDial(radio, 2).dial).toBe(1);
+    expect(turnDial(radio, NaN)).toBe(radio);
+    for (const hand of ['to_mic', 'mic', 'to_dial'] as const) {
+      const busy = { ...radio, hand };
+      expect(turnDial(busy, .3)).toBe(busy);
+    }
+    const chair = startRadio(call, false);
+    expect(turnDial(chair, .1)).toBe(chair);
   });
 
   it('turns with ← and →, at its own pace, and stops at the ends of the band', () => {

@@ -1434,7 +1434,7 @@ export const en: Strings = {
       unheard: 'You spoke too far off the dial: nothing got through. At the other end they waited, then hung up. You answered afterwards.',
       off: 'A clack, and the hiss died with the voice. The coffee was still warm.',
     },
-    missed: 'Too far off the dial: they heard nothing.',
+    missed: 'They couldn’t hear you',
     cost: 'The radio took {duration}.',
     paths: 'Endings seen: {n} of {total}',
     next: 'Start day {n}',

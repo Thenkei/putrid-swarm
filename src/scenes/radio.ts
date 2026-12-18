@@ -11,8 +11,12 @@ import { PauseMenu } from './pause';
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { calmMotion } from '../render/lighting';
 import HANDS from '../render/fp-hands.json';
-import { settleRadio } from '../core/game';
-import { hasLeftArm } from '../core/orchard';
+import './orchard.css';
+import './radio.css';
+import { TRACE_SPAN, mhz, offerNote, radioPanel } from './radio-panel';
+import { clockLabel, settleRadio } from '../core/game';
+import { SHED } from '../core/shed';
+import { ORCHARD, hasLeftArm } from '../core/orchard';
 import { createRng } from '../core/rng';
 import {
   RADIO,
@@ -33,6 +37,7 @@ import {
   stockAfter,
   strength,
   tick,
+  turnDial,
   type Cue,
   type Ending,
   type Held,
@@ -119,9 +124,6 @@ function frameShot(shot: Shot, cam: Cam): Cam {
   return { zoom, x: clamp(cam.x, CX / zoom, PLATE.w - CX / zoom), y: clamp(cam.y, top + CY / zoom, top + PLATE.h - CY / zoom) };
 }
 
-/** The band, in megahertz, as the readout shows it. */
-const mhz = (dial: number): string => (26.965 + dial * 0.44).toFixed(3);
-
 // ───────────────────────────── Keys and prompts ─────────────────────────────
 
 type KeyName = 'up' | 'down' | 'left' | 'right' | 'space' | '1' | '2' | '3';
@@ -131,25 +133,21 @@ interface PromptSpec {
   readonly how?: 'hold';
   readonly hold?: keyof Held;
   readonly tap?: Press;
-  readonly at: Point;
   readonly big?: boolean;
-  /** One of the answers: laid out in a column. */
+  /** One of the answers: separate from the hand controls. */
   readonly ask?: boolean;
 }
 
-const LOW = 604;
-const askAt = (row: number): Point => ({ x: 404, y: 204 + row * 42 });
-
 const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
-  lean: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: CX, y: LOW } },
-  tune: { keys: ['left', 'right'], how: 'hold', at: { x: 196, y: LOW } },
-  hello: { keys: ['space'], tap: 'act', at: { x: 676, y: LOW }, big: true },
-  answer_1: { keys: ['1'], tap: 'answer_1', at: askAt(0), ask: true },
-  answer_2: { keys: ['2'], tap: 'answer_2', at: askAt(1), ask: true },
-  answer_3: { keys: ['3'], tap: 'answer_3', at: askAt(2), ask: true },
-  off: { keys: ['down'], how: 'hold', hold: 'back', at: { x: 1086, y: LOW } },
-  hang_up: { keys: ['down'], how: 'hold', hold: 'back', at: { x: 1086, y: LOW } },
-  hand: { keys: [], at: { x: CX, y: LOW } },
+  lean: { keys: ['up'], how: 'hold', hold: 'forward' },
+  tune: { keys: ['left', 'right'], how: 'hold' },
+  hello: { keys: ['space'], tap: 'act', big: true },
+  answer_1: { keys: ['1'], tap: 'answer_1', ask: true },
+  answer_2: { keys: ['2'], tap: 'answer_2', ask: true },
+  answer_3: { keys: ['3'], tap: 'answer_3', ask: true },
+  off: { keys: ['down'], how: 'hold', hold: 'back' },
+  hang_up: { keys: ['down'], how: 'hold', hold: 'back' },
+  hand: { keys: [] },
 };
 
 /** Physical keys, so the same fingers work on AZERTY and QWERTY. */
@@ -325,12 +323,15 @@ export class RadioScene implements Scene {
   private logWho!: HTMLElement;
   private logLine!: HTMLElement;
   private logFoley!: HTMLElement;
-  private waitEl!: HTMLElement;
-  private waitFill!: HTMLElement;
-  private weakEl!: HTMLElement;
+  private readonly panel = radioPanel(delta => {
+    if (this.paused || this.phase !== 'play' || this.left) return;
+    const before = this.radio.dial;
+    this.radio = turnDial(this.radio, delta);
+    this.detents(before);
+  });
   private answersEl!: HTMLElement;
   private promptsEl!: HTMLElement;
-  private noteEl!: HTMLElement;
+  private missedUntil = 0;
   private overlay!: HTMLElement;
   private pauseMenu!: PauseMenu;
   private pauseButton!: HTMLButtonElement;
@@ -361,17 +362,15 @@ export class RadioScene implements Scene {
     this.logFoley = el('p', { class: 'radio-foley' });
     this.logFoley.setAttribute('role', 'status');
     this.logEl = el('div', { class: 'radio-log' }, [this.logPrev, this.logWho, this.logLine, this.logFoley]);
-    this.waitFill = el('i');
-    this.waitEl = el('div', { class: 'radio-wait' }, [el('span', { text: s.radio.waiting }), el('span', { class: 'bar' }, [this.waitFill])]);
-    this.weakEl = el('div', { class: 'radio-weak', text: s.radio.prompt.weak });
     // The answers sit on a panel of their own, under what was said, while they wait.
     this.answersEl = el('div', { class: 'radio-answers' });
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
-    this.noteEl = el('div', { class: 'orchard-note' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
-    this.root = el('div', { class: 'orchard orchard-run radio' }, [this.titleEl, this.logEl, this.answersEl, this.waitEl, this.weakEl, this.promptsEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Like the dial, pause must still work when a swipe suppresses the next synthetic click.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
+    this.root = el('div', { class: 'orchard orchard-run orchard-scene radio' }, [this.titleEl, this.panel.plate, this.panel.status, this.logEl, this.answersEl, this.promptsEl, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.radio.title);
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
@@ -495,7 +494,7 @@ export class RadioScene implements Scene {
         break;
       case 'unkeyed':
         audio.play('radio_squelch', 0.5);
-        if (!cue.reached) this.note(S().radio.missed, 3);
+        if (!cue.reached) this.missedUntil = this.time + 3;
         break;
       case 'ended':
         this.finish(cue.ending);
@@ -509,6 +508,7 @@ export class RadioScene implements Scene {
     this.ending = ending;
     this.phase = 'outro';
     this.phaseTime = 0;
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
     this.keyHold = null;
@@ -521,12 +521,6 @@ export class RadioScene implements Scene {
       this.shake = 5;
     }
     this.after(this.hungUp ? 1 : 0.7, () => say(END_LINE[ending], { interrupt: true }));
-  }
-
-  private note(text: string, seconds: number): void {
-    this.noteEl.textContent = text;
-    this.noteEl.classList.add('on');
-    this.after(seconds, () => this.noteEl.classList.remove('on'));
   }
 
   /** Writes the outcome into the campaign and leaves. */
@@ -569,25 +563,43 @@ export class RadioScene implements Scene {
 
     const follows = this.follows(result.answer, result.sighted.length);
     const seen = endingsTally('radio');
-    const portrait = assetUrl(rivalOf(caller) ? `por_rival_${rivalOf(caller)}` : 'por_ham');
+    const known = o.trail.includes('hailed');
+    const portrait = known && assetUrl(rivalOf(caller) ? `por_rival_${rivalOf(caller)}` : 'por_ham');
     const face = el('img', { class: 'radio-face' });
-    if (portrait) (face as HTMLImageElement).src = portrait;
-    const card = el('div', { class: `card orchard-card radio-card ${this.ending}` }, [
+    face.alt = '';
+    if (portrait) face.src = portrait;
+    const next = settleRadio(state, result);
+    const morning = [
+      this.oneArm && line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours),
+      state.shed === 'chained' && line('Eau à la remise', 'Water at the shed') + ' · ' + durationLabel(SHED.upkeepHours),
+    ].filter(Boolean).join('   /   ');
+    const record = el('div', { class: 'orchard-record' }, [
       portrait ? face : null,
       el('h2', { text: s.radio.ending[this.ending].title }),
-      el('p', { class: 'who', text: this.callerName() }),
+      el('p', { class: 'who', text: known ? this.callerName() : s.radio.unknown }),
       el('p', { text: said }),
       el('ol', { class: 'trail' }, o.trail.map((step) => el('li', { text: s.radio.step[step] }))),
-      transcript.length > 0 ? el('div', { class: 'radio-heard' }, [el('b', { text: s.radio.heard }), el('ol', {}, transcript)]) : null,
       el('div', { class: 'radio-follows' }, [el('b', { text: s.radio.follows }), el('ul', {}, follows.map((line) => el('li', { text: line })))]),
       el('p', { class: 'cost bad', text: fmt(s.radio.cost, { duration: durationLabel(result.hours) }) }),
+      morning && el('div', { class: 'radio-morning', text: morning }),
+      transcript.length > 0 ? el('details', { class: 'radio-heard' }, [
+        el('summary', { text: s.radio.heard + ' · ' + transcript.length }), el('ol', {}, transcript),
+      ]) : null,
+    ]);
+    const card = el('div', { class: `card orchard-card radio-card ${this.ending}` }, [
+      record,
       el('div', { class: 'actions' }, [
-        el('span', { class: 'paths', text: fmt(s.radio.paths, { n: seen.seen, total: seen.total }) }),
-        el('button', { class: 'btn btn-primary', text: fmt(s.radio.next, { n: state.day + 1 }), onClick: () => this.settle() }),
+        el('div', { class: 'radio-return' }, [
+          next.ok && el('div', { class: 'orchard-hour', text: line('Retour', 'Back home') + ' · ' + clockLabel(next.value.hoursLeft) }),
+          el('span', { class: 'paths', text: fmt(s.radio.paths, { n: seen.seen, total: seen.total }) }),
+        ]),
+        el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : fmt(s.radio.next, { n: state.day + 1 }), onClick: () => this.settle() }),
       ]),
     ]);
     chapterReport(card, line('Revoir le poste', 'Look at the set'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
+    record.tabIndex = -1;
+    record.focus({ preventScroll: true });
   }
 
   /** What the day will bring, as far as anyone can say this morning. */
@@ -626,11 +638,14 @@ export class RadioScene implements Scene {
     if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
     const name = KEY_OF[code];
     if (!name) return;
-    event.preventDefault();
     if (this.phase === 'card') {
-      if (name === 'act' && this.phaseTime > 0.6) this.settle();
+      if (name !== 'act' || this.overlay.querySelector('.chapter-revisit[open]')) return;
+      if (event.target instanceof HTMLElement && event.target.closest('summary')) return;
+      event.preventDefault();
+      if (!event.repeat && this.phaseTime > 0.6) this.settle();
       return;
     }
+    event.preventDefault();
     if (this.phase === 'intro' && this.phaseTime > 0.8) this.phaseTime = INTRO_SECONDS;
     if (!isHeld(name)) {
       if (!event.repeat) this.send(name);
@@ -645,6 +660,7 @@ export class RadioScene implements Scene {
   }
 
   onBlur(): void {
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
     this.keyHold = null;
@@ -667,6 +683,7 @@ export class RadioScene implements Scene {
   private togglePause(auto = false): void {
     if (this.phase === 'card' || this.left) return;
     this.paused = !this.paused;
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
     this.keyHold = null;
@@ -723,6 +740,10 @@ export class RadioScene implements Scene {
   private play(dt: number): void {
     const before = this.radio.dial;
     this.apply(tick(this.radio, dt, this.held()));
+    this.detents(before);
+  }
+
+  private detents(before: number): void {
     // Carry the fraction of the last detent into the next turn.
     const moved = this.radio.dial - before;
     this.turnedSince += Math.abs(moved);
@@ -809,7 +830,7 @@ export class RadioScene implements Scene {
     const o = this.radio;
     const still = calmMotion();
     const target: Cam = { zoom: 1.04, x: CX + (still ? 0 : Math.sin(this.time * 0.4) * 5), y: CY + (still ? 0 : Math.cos(this.time * 0.31) * 3) };
-    if (o.beat === 'talk' || o.beat === 'response') {
+    if (!still && (o.beat === 'talk' || o.beat === 'response')) {
       // Leaning in to a voice that comes through.
       target.zoom = 1.06 + 0.06 * this.glow;
       target.y -= 10 * this.glow;
@@ -843,7 +864,10 @@ export class RadioScene implements Scene {
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
-      replacePrompts(this.promptsEl, prompts.map((prompt) => this.buildPrompt(prompt)), this.root);
+      const controls: HTMLElement[] = [], answers: HTMLElement[] = [];
+      for (const prompt of prompts) (SPEC[prompt.id].ask ? answers : controls).push(this.buildPrompt(prompt));
+      replacePrompts(this.promptsEl, controls, this.root, false);
+      replacePrompts(this.answersEl, answers, this.root, false);
     }
     const held = this.held();
     for (const prompt of prompts) {
@@ -858,10 +882,10 @@ export class RadioScene implements Scene {
         node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
       }
       node.classList.toggle('weak', prompt.weak === true);
+      if (spec.tap && node instanceof HTMLButtonElement) node.disabled = o.off > 0;
     }
-    const weak = prompts.some((p) => p.weak);
-    this.weakEl.classList.toggle('on', weak);
-    this.weakEl.classList.toggle('low', prompts.some((p) => p.id === 'hello'));
+    this.panel.sync(o, this.phase === 'play' && !this.paused, this.time < this.missedUntil, this.onScreen(SPOT.knob),
+      this.onScreen(SPOT.readout.a), this.onScreen(SPOT.readout.b), this.cam.zoom);
 
     // Whose voice is on the set, and what of it comes through.
     this.updateShown();
@@ -901,11 +925,7 @@ export class RadioScene implements Scene {
     this.root.dataset['peak'] = (callerAt(o.call, o.elapsed) - o.dial).toFixed(4);
     this.root.dataset['beat'] = this.phase === 'play' ? o.beat : this.phase;
 
-    const waiting = this.phase === 'play' && o.beat === 'answer' && o.said === null;
-    this.waitEl.classList.toggle('on', waiting);
-    this.answersEl.classList.toggle('on', prompts.some((p) => SPEC[p.id].ask));
     this.logEl.classList.toggle('asking', o.beat === 'answer');
-    if (waiting) this.waitFill.style.width = `${(1 - clamp01(o.clock / RADIO.answerWindow)) * 100}%`;
   }
 
   /** The line to show: theirs while they are on air or were last, or another station when the dial sits on one. */
@@ -940,19 +960,18 @@ export class RadioScene implements Scene {
         bindPromptButton(button, this.promptsEl, `tune-${direction}`, true, code => this.holdPrompt(direction, code));
         return button;
       });
-      const node = el('div', { class: 'qte-tune radio-tuning', style: { left: `${spec.at.x}px`, top: `${spec.at.y}px` } }, [...buttons, el('span', { class: 'what', text: label })]);
+      const node = el('div', { class: 'qte-tune radio-tuning' }, [...buttons, el('span', { class: 'what', text: label })]);
       this.promptEls.set(prompt.id, node);
       return node;
     }
     const keys = spec.keys.map((key) => el('kbd', { class: `key-${key}`, text: key in s.orchard.key ? s.orchard.key[key as keyof typeof s.orchard.key] : key }));
-    const row = spec.ask ? Number(prompt.id.slice(-1)) - 1 : 0;
+    const hint = prompt.answer ? offerNote(prompt.answer, this.state.inventory) : spec.how ? s.orchard.how.hold : '';
     const node = el(
       prompt.id === 'hand' ? 'div' : 'button',
       {
         class: `qte qte-${prompt.id}${spec.how || prompt.id === 'hand' ? ' how-hold' : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}`,
-        style: { left: `${spec.at.x}px`, top: `${spec.ask ? askAt(row).y : spec.at.y}px` },
       },
-      [keys.length > 0 ? el('span', { class: 'keys' }, keys) : null, el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how.hold }) : null])],
+      [keys.length > 0 ? el('span', { class: 'keys' }, keys) : null, el('span', { class: 'what' }, [label, hint ? el('small', { text: hint }) : null])],
     );
     if (node instanceof HTMLButtonElement) bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
     else node.setAttribute('role', 'status');
@@ -1069,7 +1088,7 @@ export class RadioScene implements Scene {
       ctx.save();
       ctx.globalAlpha *= this.displayPower;
       // A span of the band either side of the dial: peaks are stations.
-      const span = 0.16;
+      const span = TRACE_SPAN;
       const base = a.y + h * 0.84;
       const tall = h * 0.58;
       ctx.lineWidth = 2;
@@ -1188,7 +1207,7 @@ export class RadioScene implements Scene {
     if (this.phase === 'intro' || o.beat === 'arrive') {
       // From the chair, leaning in toward the set.
       const w = smooth(o.lean);
-      const cam: Cam = { zoom: 1.02 + this.time * 0.004 + w * 0.7, x: lerp(CX, SPOT.wideSet.x, w), y: lerp(CY, SPOT.wideSet.y - 40, w) };
+      const cam: Cam = { zoom: 1.02 + (calmMotion() ? 0 : Math.min(this.time, INTRO_SECONDS) * .004) + w * .7, x: lerp(CX, SPOT.wideSet.x, w), y: lerp(CY, SPOT.wideSet.y - 40, w) };
       this.drawShot(ctx, WIDE, cam, 1);
       const arriving = clamp01((o.lean - 0.7) / 0.3);
       if (arriving > 0) this.drawSet(ctx, { zoom: 1.2 - 0.16 * arriving, x: CX, y: CY }, arriving);

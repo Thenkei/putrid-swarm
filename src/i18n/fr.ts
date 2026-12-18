@@ -1532,7 +1532,7 @@ export const fr = {
       unheard: 'Tu as parlé trop loin du bouton : rien n’est passé. À l’autre bout, on a attendu, puis raccroché. Tu as répondu après.',
       off: 'Un clac, et le grésillement s’est tu avec la voix. Le café était encore chaud.',
     },
-    missed: 'Trop loin du bouton : ils n’ont rien entendu.',
+    missed: 'Ils n’ont rien entendu',
     cost: 'La radio a pris {duration}.',
     paths: 'Fins vues : {n} sur {total}',
     next: 'Commencer le jour {n}',

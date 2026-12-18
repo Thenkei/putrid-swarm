@@ -24,7 +24,8 @@ export function chapterLook(app: App, chapter: Chapter) {
     const width = STAGE_W * (chapter === 'orchard' ? .29 : .48);
     const height = width * frame.height / frame.width;
     const x = Math.max(0, Math.min(STAGE_W - width, STAGE_W * point.x - width / 2));
-    const y = Math.max(chapter === 'orchard' ? STAGE_H * .075 : 0, Math.min(STAGE_H - height, STAGE_H * point.y - height / 2));
+    const bar = chapter === 'orchard' || chapter === 'radio' ? STAGE_H * .075 : 0;
+    const y = Math.max(bar, Math.min(STAGE_H - bar - height, STAGE_H * point.y - height / 2));
     const sx = app.canvas.width / STAGE_W, sy = app.canvas.height / STAGE_H;
     frame.getContext('2d')?.drawImage(app.canvas, x * sx, y * sy, width * sx, height * sy, 0, 0, frame.width, frame.height);
     const flag = chapter + 'Look';
