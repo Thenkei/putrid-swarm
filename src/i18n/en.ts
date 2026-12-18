@@ -864,7 +864,12 @@ export const en: Strings = {
       /** Left at the letter or in the shed, before the first note. */
       unplayed: 'Seven nights held. In the morning they did not leave: the whole village was waiting in the garden, the way a crowd waits for an encore. You did not play it. They are still waiting.',
     },
-    stats: '{held} {held:night|nights} held · {kills} infected stopped · {triggers} {triggers:trigger|triggers} · {searches} {searches:search|searches}',
+    stats: {
+      held: '{n:night|nights} held',
+      kills: 'infected stopped',
+      triggers: '{n:trigger|triggers}',
+      searches: '{n:search|searches}',
+    },
     jam: {
       mown: 'infected {n:mown|mown}',
       detail: '{hits} {hits:note|notes} hit · {perfect} perfect · best streak {best}',

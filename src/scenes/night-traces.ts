@@ -7,7 +7,18 @@ import { drawMobStride } from '../render/infected';
 import { printTrack, printView, printYard } from '../render/night-tracks';
 import './night-traces.css';
 
-type Visit = (button: HTMLButtonElement, spot: Cell, sector: SectorId, label: string, detail: string, mark: TraceMark) => void;
+export interface TraceSpot {
+  spot: Cell;
+  sector: SectorId;
+  label: string;
+  detail: string;
+  trace: TraceMark;
+}
+
+interface Visit {
+  label: string;
+  inspect: (target: TraceSpot, dialog: HTMLDialogElement, launch: HTMLButtonElement) => void;
+}
 
 function resultOf(track: NightTrack) {
   switch (track.finish) {
@@ -84,14 +95,17 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     seek.setAttribute('aria-label', L('Position sur la trace', 'Position on the trail'));
     seek.addEventListener('input', () => { stop(); draw(seek.valueAsNumber); });
     const play = el('button', { class: 'traces-play', onClick: replay });
-    const inspect = visit && el('button', { class: 'traces-visit', text: L('Voir sur place', 'Inspect spot') + ' →', onClick: () => {
+    const inspect = visit && el('button', { class: 'traces-visit', text: visit.label + ' →', onClick: () => {
+      stop();
       const i = Math.round(step);
       const { x, y } = trackCell(selected.cells[i]!);
       const atEnd = i === selected.cells.length - 1;
       const side = atEnd && selected.finish === 'inside' ? selected.doors.at(-1)! : sectorOf(x, y);
       const detail = atEnd ? resultOf(selected) : L('Sur la trace', 'Along the trail');
-      dialog.close();
-      visit(launch, { x: x + .5, y: y + .5 }, side, s.enemy[selected.type] + ' · ' + s.sector[side], detail, { track: selected, step: i });
+      visit.inspect({
+        spot: { x: x + .5, y: y + .5 }, sector: side, label: s.enemy[selected.type] + ' · ' + s.sector[side],
+        detail, trace: { track: selected, step: i },
+      }, dialog, launch);
     } });
     const dialog = el('dialog', { class: 'night-traces' }, [
       el('header', {}, [el('h3', { text: title }), turn, close]),

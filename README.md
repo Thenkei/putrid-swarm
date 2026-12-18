@@ -16,6 +16,8 @@ Open the failing screen on Monday to see the orchard as you built it. The small 
 
 In the morning, **Inspect spot** brings that step into view. If you go straight to the yard from there, white prints show the route alongside the red forecasts. Press **T** or tap **Tracks ×** to clear the prints. Older saves start recording with the next night you play.
 
+After losing the house, **Retry here** is available in the tracks when **Take the day again** is offered. Choose a step and confirm to go back to that morning’s checkpoint. The white footprints are from the previous attempt. You can dismiss them with **T**. The end screen now asks before starting a new campaign and replacing your checkpoints.
+
 In the full campaign, the baker and the radio operator can give Hugo an early look at the approaches. Pick a reported hedge and a figure on their map. **Follow in the yard** highlights possible paths in gold. Placing a trap can make a Prowler pick another door.
 
 ## Alpha 0.14 · On the hedge

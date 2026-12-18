@@ -78,9 +78,11 @@ export function groundMatrix(view: View): readonly [number, number, number, numb
   return [(TW / 2) * z, (TH / 2) * z, (-TW / 2) * z, (TH / 2) * z, o.x, o.y];
 }
 
+export const sectorRotation = (sector: SectorId): Rot => sector === 'portail' || sector === 'grange' ? 0 : 1;
+
 /** The camera framing of each sector: which side it is seen from and where it is centred. */
 export function cameraView(sector: SectorId, rect: { x: number; y: number; w: number; h: number }, zoom: number): View {
-  const rot: Rot = sector === 'portail' || sector === 'grange' ? 0 : 1;
+  const rot = sectorRotation(sector);
   const reach = 5.4;
   const centre: Record<SectorId, Cell> = {
     portail: { x: HOUSE_CENTER.x - 0.4, y: HOUSE_CENTER.y + reach },

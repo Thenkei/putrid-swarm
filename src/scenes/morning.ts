@@ -230,8 +230,13 @@ export class MorningScene implements Scene {
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
         chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
-        nightTraces(this.app.ui, state, (button, spot, sector, label, detail, trace) =>
-          this.inspect({ spot, sector, label, detail, trace }, button)),
+        nightTraces(this.app.ui, state, {
+          label: line('Voir sur place', 'Inspect spot'),
+          inspect: (target, dialog, button) => {
+            dialog.close();
+            this.inspect(target, button);
+          },
+        }),
         el('table', {}, rows),
         el('p', { class: 'note', text: bossLine }),
         left,

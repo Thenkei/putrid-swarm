@@ -215,9 +215,11 @@ export function yardErrorText(error: YardError): string {
   }
 }
 
+type YardTrace = TraceMark & { readonly previousAttempt?: boolean };
+
 export interface DayOptions {
   /** An inspection still open when the player starts the day. Not part of the save. */
-  readonly footprints?: TraceMark;
+  readonly footprints?: YardTrace;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: boolean;
   readonly reveal?: boolean;
@@ -252,7 +254,7 @@ export class DayScene implements Scene {
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
   private carHover = false;
-  private footprints: TraceMark | null = null;
+  private footprints: YardTrace | null = null;
   private trail: Trail | null = null;
   private trailAt = -Infinity;
   private trailPath: ReturnType<typeof approachFrom> | null = null;
@@ -509,8 +511,11 @@ export class DayScene implements Scene {
       el('button', { class: 'btn icon-btn', text: '☰', title: s.end.menu, onClick: () => goTitle(this.app) }),
     ]);
 
-    // Build menu.
+    // The control that led here can leave a stationary pointer over a different button.
+    // Wait for a real move before replacing the inspected spot with a cost preview.
+    const restoreHover = HOVERS?.matches === true && (!this.options.morningView || this.root.hasChildNodes());
     const previewCost = () => {
+      cards.forEach((card, i) => card.classList.toggle('inspected', DEVICE_TYPE_IDS[i] === this.inspectedCard));
       const type = this.inspectedCard ?? (this.mode.kind === 'build' ? this.mode.type : null);
       const cost = type && DEVICES[type].cost;
       for (const chip of stock.querySelectorAll<HTMLElement>('[data-resource]')) {
@@ -533,7 +538,9 @@ export class DayScene implements Scene {
       this.buildIcons.set(type, img);
       const count = affordableCount(state.inventory, type, state.hoursLeft);
       const affordable = count > 0;
-      const show = () => inspect(type);
+      const show = () => {
+        if (this.inspectedCard !== type) inspect(type);
+      };
       const restore = () => {
         if (this.inspectedCard === type) inspect(null);
       };
@@ -544,8 +551,6 @@ export class DayScene implements Scene {
           class: `dev-card ${selected ? 'sel' : ''} ${affordable ? '' : 'poor'}`,
           title: `${i + 1}`,
           onClick: () => this.setMode(selected ? { kind: 'idle' } : { kind: 'build', type }),
-          onEnter: show,
-          onLeave: restore,
         },
         [
           el('span', { class: 'device-thumb' }, [
@@ -562,7 +567,9 @@ export class DayScene implements Scene {
       );
       button.setAttribute('aria-pressed', String(selected));
       button.setAttribute('aria-keyshortcuts', String(i + 1));
-      button.addEventListener('focus', show);
+      button.addEventListener('pointermove', event => { if (event.pointerType !== 'touch') show(); });
+      button.addEventListener('pointerleave', restore);
+      button.addEventListener('focus', () => { if (button.matches(':focus-visible')) show(); });
       button.addEventListener('blur', restore);
       return button;
     });
@@ -588,7 +595,8 @@ export class DayScene implements Scene {
       const preview = { after, devices, bill, elapsed, left: repairs.value.left };
       for (const event of ['mouseenter', 'mouseleave', 'focus', 'blur']) {
         repairAllButton.addEventListener(event, () => {
-          this.repairPreview = repairAllButton.matches(':hover, :focus') ? preview : null;
+          const active = repairAllButton.matches(':focus-visible') || (HOVERS?.matches && repairAllButton.matches(':hover'));
+          this.repairPreview = active ? preview : null;
           this.updateInfo();
         });
       }
@@ -656,8 +664,10 @@ export class DayScene implements Scene {
         ]),
         button,
       ]);
-      row.addEventListener('mouseenter', () => this.inspectDoor(sector));
-      row.addEventListener('mouseleave', () => this.inspectDoor(null));
+      row.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'touch' && this.panelDoor !== sector) this.inspectDoor(sector);
+      });
+      row.addEventListener('pointerleave', () => this.inspectDoor(null));
       row.addEventListener('focusin', () => this.inspectDoor(sector));
       row.addEventListener('focusout', () => this.inspectDoor(null));
       return row;
@@ -727,9 +737,7 @@ export class DayScene implements Scene {
       badge.setAttribute('aria-hidden', 'true');
       takeCar.append(badge);
     }
-    // The morning's Next button can leave a stationary pointer over the car.
-    // Keep the inspected spot until the player actually moves or focuses here.
-    let moved = !this.options.morningView;
+    let moved = restoreHover;
     const reviewing = () => !outOfTime && (takeCar.matches(':focus-visible') || (moved && takeCar.matches(':hover')));
     for (const event of ['mouseenter', 'pointermove', 'mouseleave', 'focus', 'blur']) {
       takeCar.addEventListener(event, () => {
@@ -927,11 +935,11 @@ export class DayScene implements Scene {
     renderYardDesk(this.root, frame, topbar, panel, lying, sidebar, this.mode.kind === 'idle'
       ? null : () => this.setMode({ kind: 'idle' }));
     this.carHover = reviewing();
-    this.inspectedCard = HOVERS?.matches ? DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null : null;
+    this.inspectedCard = restoreHover ? DEVICE_TYPE_IDS[cards.findIndex(card => card.matches(':hover'))] ?? null : null;
     previewCost();
     this.positionHouseRooms();
     this.layThings();
-    this.panelDoor = HOVERS?.matches ? SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null : null;
+    this.panelDoor = restoreHover ? SECTOR_IDS.find((_, index) => doorRows[index]?.matches(':hover')) ?? null : null;
     this.updateHover(this.app.pointer, true);
   }
 
@@ -1739,7 +1747,9 @@ export class DayScene implements Scene {
     if (this.footprints && this.mode.kind === 'idle') {
       const { type, sector } = this.footprints.track;
       this.info.replaceChildren(el('b', { text: s.enemy[type] + ' · ' + s.sector[sector] }),
-        el('div', { text: line('En blanc, les pas de la nuit passée.', 'White tracks show last night’s steps.') }));
+        el('div', { text: this.footprints.previousAttempt
+          ? line('En blanc, les pas de l’essai précédent.', 'White tracks show your previous attempt.')
+          : line('En blanc, les pas de la nuit passée.', 'White tracks show last night’s steps.') }));
       return;
     }
     if (this.trail && this.trailPreview && this.mode.kind === 'idle') {
@@ -1883,8 +1893,8 @@ export class DayScene implements Scene {
     button.setAttribute('aria-pressed', String(this.showRoutes));
     if (this.footprints) {
       button.dataset.footprints = this.footprints.track.type;
-      button.textContent = line('Hier ×', 'Tracks ×');
-      button.title = line('Effacer les empreintes', 'Hide last night’s tracks') + ' (T)';
+      button.textContent = this.footprints.previousAttempt ? line('Essai ×', 'Retry ×') : line('Hier ×', 'Tracks ×');
+      button.title = line('Effacer les empreintes', 'Hide tracks') + ' (T)';
       button.setAttribute('aria-label', button.title);
     } else if (this.trail) {
       button.dataset.trail = this.trail.sector;

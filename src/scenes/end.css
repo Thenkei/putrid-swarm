@@ -1,0 +1,205 @@
+/* Keep the painting, the story and all the ways out on the same screen.
+   Only the story scrolls, even with both retries, the album and the night's tracks. */
+.center-col.end:not([hidden]) {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 14px 36px;
+  gap: 8px;
+}
+.end .end-details {
+  display: grid;
+  align-content: safe end;
+  justify-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 8px 4px;
+  overflow: auto;
+  scrollbar-color: #9c744b #24190f;
+  scrollbar-width: thin;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+.end-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: min(100%, 704px);
+  margin: 0;
+  padding: 8px 0;
+  list-style: none;
+  border-block: 1px solid #af88685e;
+  color: #e6d5b9;
+  text-shadow: 0 2px 3px #000;
+  font: 18px/1.12 var(--hud-font);
+}
+.end-stats li { text-align: center; }
+.end-stats li + li:not(.end-arm) { border-left: 1px solid #af88685e; }
+.end-stats b { display: block; color: #ffcd7c; font-size: 1.48em; }
+.end-stats .end-arm { grid-column: 1/-1; margin-top: 5px; font-style: italic; }
+.center-col.end .end-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.center-col.end .end-actions button, .end-links button { min-height: max(46px, calc(44px / var(--stage-scale))); }
+.end-links { display: flex; justify-content: center; gap: 18px; }
+.end .end-links button.end-seen { opacity: 1; }
+.end :is(button, .end-details):focus-visible { outline: 2px solid #ffc96c; outline-offset: -2px; }
+
+/* Keep the fallen scavenger in the lower foreground visible under the ending controls. */
+.center-col.end.lift-ending {
+  text-align: left;
+  background: linear-gradient(160deg, #100c08f2 0%, #100c08bf 21%, transparent 55%);
+}
+.center-col.end.lift-ending p { max-width: 600px; }
+.center-col.end.lift-ending h1 { font-size: 48px; }
+
+@media (width > 1100px) and (height > 620px) and (pointer: fine) and (orientation: landscape) {
+  .center-col.end.lift-ending:not([hidden]) {
+    grid-template-rows: minmax(0, auto) auto auto;
+    align-content: start;
+    justify-items: start;
+    height: 75%;
+  }
+  .end.lift-ending .end-details { justify-items: start; align-content: start; }
+}
+
+/* Native-size controls on tablets, phones and small windows. In portrait the stage
+   starts at the top. The picture never loses its aspect ratio as the page turns. */
+@media (max-width: 1100px), (max-height: 620px), (pointer: coarse), (orientation: portrait) {
+  #stage:has(.end:not([hidden])) {
+    --end-art: min(85vw, 37dvh, max(24dvh, 100dvh - 425px));
+    top: calc(360px * var(--stage-scale));
+    overflow: visible;
+  }
+  .center-col.end:not([hidden]) {
+    inset: calc(var(--end-art) / var(--stage-scale)) auto auto 50%;
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: 100vw;
+    height: calc(100dvh - var(--end-art));
+    padding: 5px max(12px, 3vw) max(6px, env(safe-area-inset-bottom));
+    gap: 6px;
+    text-align: left;
+    background: linear-gradient(165deg, #281b11, #100b08 72%);
+    border-top: 2px solid #825f39;
+  }
+  .end .end-details {
+    align-content: safe center;
+    justify-items: start;
+    gap: clamp(6px, 1.4dvh, 16px);
+    padding: 9px 5px;
+  }
+  .center-col.end .end-new { font-size: 13px; padding: 5px 10px; }
+  .center-col.end .end-details h1 { font-size: clamp(22px, 6.7vw, 36px); letter-spacing: .02em; line-height: 1.08; }
+  .center-col.end .end-details p { font-size: clamp(15px, min(4.5vw, 2.2dvh), 20px); }
+  .end-stats { font-size: clamp(14px, min(4.2vw, 2.1dvh), 19px); }
+  @media (max-width: 485px) and (orientation: portrait), (max-width: 800px) and (orientation: landscape) {
+    .end-stats { grid-template-columns: auto auto; gap: 5px 8px; }
+    .end .end-stats li:not(.end-arm) { display: flex; align-items: center; gap: 5px; border: 0; text-align: left; }
+    .end-stats b { min-width: 1.15em; text-align: right; font-size: 1.27em; }
+  }
+  .center-col.end .end-actions, .end-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+  }
+  .center-col.end .end-actions button:first-child:nth-last-child(odd), .end-links button:only-child { grid-column: 1/-1; }
+  .center-col.end .end-actions .btn, .end-links button.traces-open, .center-col.end button.end-seen {
+    min-width: 0;
+    min-height: clamp(44px, 6dvh, 60px);
+    padding: 3px 4px;
+    font-size: clamp(14px, min(4.1vw, 2.1dvh), 19px);
+    line-height: 1.12;
+    letter-spacing: .03em;
+  }
+  .center-col.end button.end-seen { text-align: center; }
+  .ending-skip {
+    min-height: calc(44px / var(--stage-scale));
+    font-size: calc(15px / var(--stage-scale));
+  }
+  .end.dawn .jam-result { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; padding: 7px 0; width: 100%; }
+  .end.dawn:has(.jam-result) :is(.end-story, .end-radio, .end-stats) { order: 1; }
+  /* Use the same animation across rotations, so the record never vanishes and stamps twice. */
+  .end.dawn .jam-record.beaten { --record-start: scale(1.05); }
+  .end.dawn .jam-total b { font-size: 34px; }
+  .end.dawn .jam-total span, .end.dawn .jam-lines, .end.dawn .jam-record { font-size: 13px; }
+  .end.dawn .jam-lines { gap: 4px; }
+  .end.dawn .jam-record {
+    grid-column: 1/-1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+    max-width: none;
+    padding: 4px;
+    transform: none;
+  }
+  .end.dawn .jam-record.beaten b { font-size: 16px; }
+
+  @media (orientation: portrait) {
+    .end.dawn:has(.jam-result) .end-details { gap: 6px; }
+    .end.dawn .end-stats .end-arm { margin: 0; }
+    .end.dawn:has(.jam-result) .end-details p { font-size: clamp(15px, 3.8vw, 19px); }
+    #stage:has(.end .jam-result) { --end-art: min(720px * var(--stage-scale), 23dvh, max(21dvh, 100dvh - 455px)); }
+    #stage:has(.end:not([hidden])) #game {
+      height: calc(var(--end-art) / var(--stage-scale));
+      object-fit: cover;
+    }
+  }
+  @media (orientation: landscape) {
+    #stage:has(.end:not([hidden])) { top: 50%; }
+    #stage:has(.end:not([hidden])) #game {
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      width: calc(100vw / var(--stage-scale));
+      height: calc(100dvh / var(--stage-scale));
+      object-fit: cover;
+    }
+    .center-col.end:not([hidden]) {
+      inset: 50% auto auto 50%;
+      transform: scale(calc(1 / var(--stage-scale))) translate(-50%, -50%);
+      width: 100vw;
+      height: 100dvh;
+      grid-template-columns: minmax(0, 1fr) clamp(216px, 41vw, 485px);
+      grid-template-rows: minmax(0, 1fr) auto;
+      column-gap: max(10px, 2vw);
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+      background: linear-gradient(0deg, #100a07ef, #100a0760 90%), linear-gradient(90deg, #100a0788, transparent);
+      border: none;
+    }
+    .end .end-details { grid-row: 1/-1; align-content: safe end; }
+    .end .end-actions { align-self: end; }
+    .center-col.end button.end-seen { background: #100a07dd; border-radius: 4px; }
+  }
+  @media (max-width: 360px), (max-height: 400px) {
+    .center-col.end .end-details h1 { font-size: 21px; }
+    .end .end-details .end-new { padding-block: 4px; }
+    .end .end-stats { padding: 4px 0; }
+    .end .end-details { gap: 5px; }
+    .end.dawn .jam-result { padding: 4px 0; gap: 4px 9px; }
+    .center-col.end .end-actions .btn, .end-links button.traces-open, .center-col.end button.end-seen { letter-spacing: 0; }
+  }
+}
+
+/* Confirm separately from the end panel, including when a trail is open. */
+#ui > dialog.end-confirm {
+  pointer-events: auto;
+  width: min(460px, 94vw);
+  max-width: none;
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(14px, 4vw, 24px);
+  background: linear-gradient(155deg, #35261b, #1a110b);
+  border: 1px solid #b78a54;
+  border-radius: 5px;
+  color: #f9e8c6;
+  font: 17px/1.36 var(--slab-font);
+}
+.end-confirm::backdrop { background: #090603ce; }
+.end-confirm h2 { margin: 0; font-size: 1.3em; }
+.end-confirm footer { display: grid; grid-template-columns: 2fr 3fr; gap: 8px; }
+.end-confirm button.btn { min-height: 46px; padding: 5px; font-size: 16px; }
+.end-confirm button:focus-visible { outline: 2px solid #ffcc78; outline-offset: 2px; }

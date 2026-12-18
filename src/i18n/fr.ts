@@ -960,7 +960,12 @@ export const fr = {
       /** Left at the letter or in the shed, before the first note. */
       unplayed: 'Sept nuits tenues. Au matin, ils ne sont pas repartis : le village entier attendait dans le jardin, comme on attend un rappel. Tu ne l’as pas joué. Ils attendent encore.',
     },
-    stats: '{held} {held:nuit tenue|nuits tenues} · {kills} {kills:infecté arrêté|infectés arrêtés} · {triggers} {triggers:déclenchement|déclenchements} · {searches} {searches:fouille|fouilles}',
+    stats: {
+      held: '{n:nuit tenue|nuits tenues}',
+      kills: '{n:infecté arrêté|infectés arrêtés}',
+      triggers: '{n:déclenchement|déclenchements}',
+      searches: '{n:fouille|fouilles}',
+    },
     jam: {
       mown: '{n:infecté tondu|infectés tondus}',
       detail: '{hits} {hits:note réussie|notes réussies} · {perfect} {perfect:parfaite|parfaites} · série max. {best}',
