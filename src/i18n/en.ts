@@ -425,7 +425,7 @@ export const en: Strings = {
   },
   stashCover: {
     start: 'Hide a stash · {n} min',
-    choose: 'Choose a stash to cover. You might find it untouched next time.',
+    choose: 'Choose a blue outline. Hiding a lot deters looters.',
     cancel: 'Cancel',
     target: 'Hide this stash',
     intact: 'Cover intact',

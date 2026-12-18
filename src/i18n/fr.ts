@@ -451,7 +451,7 @@ export const fr = {
   },
   stashCover: {
     start: 'Cacher une réserve · {n} min',
-    choose: 'Choisissez un lot à couvrir. Il sera peut-être encore là à votre retour.',
+    choose: 'Choisissez un lot en bleu. Le cacher limite les pillages.',
     cancel: 'Annuler',
     target: 'Cacher ce lot',
     intact: 'Cache intacte',

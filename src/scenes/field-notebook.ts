@@ -219,8 +219,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       let target: HTMLElement | undefined;
       if (day === today.day && trips.length) {
         const leads = el('section', { class: 'notebook-entry outing-notes' }, [el('h4', { text: beforeDark })]);
-        trips.forEach(({ place, words }, i) => {
-          const note = el('p', { data: { entry: 'trip.' + i } }, [el('strong', { text: s.location[place].name }), ' · ', words]);
+        trips.forEach(({ place, words, tag }, i) => {
+          const note = el('p', { data: { entry: 'trip.' + i, ...(tag === 'stash' && { lead: tag }) } }, [el('strong', { text: s.location[place].name }), ' · ', words]);
           if (planTrip) note.append(el('button', { class: 'notebook-trip', data: { place },
             text: L('Voir sur la carte', 'Show on map'), onClick: () => { dialog.close(); planTrip(place); } }));
           if (note.dataset.entry === anchor) target = note;

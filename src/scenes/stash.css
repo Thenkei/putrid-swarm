@@ -1,0 +1,94 @@
+/* A short strip of blue cloth ties the note, the map pin and the real shelf together. */
+.pin[data-stash] .tag { position:relative; border-color:#87c5d8; }
+.pin[data-stash] .tag::after, .stash-detail::before, .stash-tie,
+[data-lead=stash] strong::before, .place-list-item[data-ribbon] b::before {
+  content:"";
+  display:inline-block;
+  background:center / contain no-repeat url('./stash-ribbon.svg');
+  filter:drop-shadow(0 1px 1px #0f1723aa);
+  pointer-events:none;
+}
+.pin[data-stash] .tag::after {
+  position:absolute;
+  width:clamp(18px,4.4cqw,38px);
+  aspect-ratio:1;
+  top:0;
+  right:0;
+  transform:translate(44%,-48%) rotate(9deg);
+}
+[data-lead=stash] strong::before, .place-list-item[data-ribbon] b::before {
+  width:1.28em; height:1.2em; vertical-align:middle; margin-right:5px;
+}
+.map-stash {
+  display:grid;
+  grid-template-columns:58px minmax(0,1fr);
+  gap:4px 10px;
+  padding:7px;
+  background:linear-gradient(114deg,#dcc695,#faedc8 70%,#dfc99e);
+  border-radius:3px 4px 3px 6px;
+  border:1px solid #e8cd90;
+  box-shadow:0 2px 3px #140d0791;
+  font:17px/1.1 var(--hud-font);
+  color:#3e2e22;
+  align-items:center;
+  text-align:left;
+}
+.map-stash .stash-detail {
+  position:relative;
+  height:48px;
+  border:2px solid #fdf2d5;
+  box-shadow:0 1px 2px #2f1e0f9c;
+  background-color:#48331f;
+  background-size:270% auto;
+  transform:rotate(-4deg);
+}
+.stash-detail::before {
+  position:absolute;
+  width:30px;
+  aspect-ratio:1;
+  left:-8px;
+  top:-9px;
+}
+.map-stash b, .map-stash small { display:block; }
+.map-stash small { font-size:15px; color:#265572; }
+.stash-time {
+  grid-column:1/-1;
+  padding:5px 0 0;
+  border-top:1px dashed #846844;
+  color:#58371e;
+  text-align:center;
+}
+.map-stash[aria-pressed=true] .stash-time { color:#1e5170; }
+.map-stash[aria-pressed=true] .stash-time::before { content:"✓ "; }
+.map-stash:disabled { opacity:1; cursor:default; }
+.map-stash:disabled .stash-time { color:#8b2f1b; }
+.map-stash:enabled:is(:hover,:focus-visible) { outline:2px solid #9adbfa; outline-offset:1px; }
+.map-stash:enabled:is(:hover,:focus-visible) .stash-time { text-decoration:underline; }
+
+/* Decoration only. The button below the knot remains the sole target. */
+.place-art .stash-tie {
+  position:absolute;
+  width:52px;
+  height:47px;
+  transform:translate(-50%,-44%) rotate(-7deg);
+  filter:drop-shadow(0 3px 2px #0b0b16bd);
+}
+.stash-tie[data-ribbon=torn], .place-list-item[data-ribbon=torn] b::before { background-image:url('./stash-torn.svg'); }
+.place-art .stash-tie[data-ribbon=torn] { width:42px; height:38px; transform:translate(-50%,-44%) rotate(7deg); }
+.stash-tie[data-receipt] { translate:-15px 0; }
+.place-art .place-shape.is-target {
+  stroke:#92e1ff; stroke-dasharray:6 4; stroke-opacity:.94; stroke-width:2px; fill:#4d9ce328;
+  filter:drop-shadow(0 1px 2px #160c08);
+}
+.place-art .place-shape.is-target:is(.is-on,.is-linked) { stroke:#f1fbff; stroke-dasharray:none; fill:#6ac4f64d; stroke-width:3px; }
+.place-desk .place-list-item.is-target, .place-desk .place-list-item[data-ribbon=tied]:not(.supply-target) {
+  border-color:#80c0e0; background:#1e313a;
+}
+.place-desk .place-list-item:is(.is-target,[data-ribbon=tied]) .place-thing-state { color:#a0e2ff; }
+.place-desk .place-list-item[data-ribbon=torn] .place-thing-state { color:#ffb596; }
+@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+  .map-stash { font-size:16px; }
+  .place-art .place-shape.is-target { stroke-width:4px; stroke-dasharray:11 7; }
+  .place-art .stash-tie { width:68px; height:62px; }
+  .place-art .stash-tie[data-ribbon=torn] { width:54px; height:49px; }
+}

@@ -14,6 +14,7 @@
 
 .spot.place-point { display:block; min-width:44px; min-height:44px; padding:0; border:0; border-radius:14px; background:none; outline:0; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; }
 .spot.place-point:disabled, .spot.place-point[aria-disabled='true'] { cursor:default; }
+.spot.place-point-large { clip-path:var(--outline); }
 @media (hover:hover) and (pointer:fine) { .spot.place-point-fitted { min-width:0; min-height:0; border-radius:0; clip-path:var(--outline); } }
 /* The ring and the label are the button's words, not its looks. */
 .spot.place-point > .ring, .spot.place-point > .tag { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; animation:none; border:0; padding:0; margin:0; }
@@ -223,6 +224,8 @@
     left:var(--place-x);
     top:calc(var(--place-y) - 320px * var(--place-zoom));
     bottom:auto;
+    /* A looted room also sets a desktop bottom inset. Limit the backdrop to the words. */
+    height:max-content;
     width:max-content;
     max-width:calc(1260px * var(--place-zoom) * var(--stage-scale));
     font-size:clamp(14px,2vw,17px);
@@ -231,6 +234,16 @@
     transform:translateX(-50%) scale(calc(1 / var(--stage-scale)));
   }
   #stage:has(.place-desk) #subtitle::before { inset:-3px 0; mask-image:none; }
+  /* The unscaled frame belongs to the room. Keep feedback off the touch list
+     and leave the top of the painting for the spoken line. */
+  #stage:has(.place-desk) #toast {
+    inset:calc(var(--place-y) + 337px * var(--place-zoom)) auto auto var(--place-x);
+    width:calc(1240px * var(--place-zoom) * var(--stage-scale));
+    transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale))) translate(-50%,-100%);
+  }
+  #stage:has(.place-desk) .toast { padding:5px 9px; font-size:16px; text-align:center; }
+  #stage:has(.place-desk):has(.modal) #toast { visibility:hidden; }
   #stage:has(.place-desk):has(.modal) #subtitle {
     left:50%;
     top:calc(50% - (50dvh - 4px) / var(--stage-scale));

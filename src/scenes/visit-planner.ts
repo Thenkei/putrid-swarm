@@ -6,6 +6,7 @@ import { RESOURCE_IDS, type GameState } from '../core/types';
 import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
+import { stashPlan } from './stash';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
@@ -57,11 +58,18 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     el('div', {}, [title, el('small', { text: durationLabel(SEARCH_HOURS) + L(' par fouille', ' per search') })]),
     more,
   ]);
+  const stash = stashPlan(state, place.id, () => {
+    count = 1;
+    change(count);
+    update();
+    times.scrollIntoView({ block: 'nearest' });
+  });
   const plan = el('section', { class: 'map-plan' }, [limit ? stepper : title, budget, times, warning]);
   times.setAttribute('aria-live', 'polite');
   times.setAttribute('aria-atomic', 'true');
   function update() {
     const { hoursAfterReturn, spots, paid } = visitBudget(state, place, count);
+    if (stash && !stash.disabled) stash.setAttribute('aria-pressed', String(paid === 1));
     const atDusk = hoursAfterReturn < 1e-9;
     const work = Math.max(0, state.hoursLeft - roundTripHours(place) - hoursAfterReturn);
     const phases = [
@@ -98,7 +106,8 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     const materials = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
     const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, place.id);
     loot.replaceChildren();
-    if (materials.length || shells || !pickup) {
+    // A lack of daylight says nothing about the materials left on the shelf.
+    if (materials.length || shells || (!pickup && limit > 0)) {
       loot.append(el('span', { class: 'muted', text: materials.length || shells ? s.loot : !paid && limit ? L('Pas de fouille prévue', 'No search planned') : s.noMaterials }),
         ...materials.map(resource => resourceChip(resource, '')));
       if (shells) loot.append(shellChip(''));
@@ -108,5 +117,5 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     ]));
   }
   update();
-  return { plan, loot };
+  return { plan, stash, loot };
 }

@@ -1,4 +1,5 @@
 import { drawSearch, takeFind, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
+import { isGarageVice } from '../core/garage-vice';
 import { RESOURCE_IDS, type Cost, type LocationId, type LocationProgress } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
 import { audio } from '../engine/audio';
@@ -120,12 +121,14 @@ export class PlaceDepth {
   private readonly room: Room;
   private readonly paper: ReturnType<typeof pinnedPaper>;
   private readonly note: HTMLButtonElement;
+  private slipPaper?: ReturnType<typeof pinnedPaper>;
+  private slip: { button: HTMLButtonElement; x: number; y: number } | null = null;
   private dialog: HTMLDialogElement | undefined;
 
   constructor(private readonly id: LocationId) {
     this.room = ROOMS[id];
     const [x, y, slope] = this.room.pin;
-    this.paper = pinnedPaper(id, slope, this.room.window < x);
+    this.paper = pinnedPaper(slope, this.room.window < x, id === 'grocery');
     this.note = el('button', {
       class: 'pinned-scrap',
       style: { left: x + 'px', top: y + 'px' },
@@ -145,6 +148,25 @@ export class PlaceDepth {
   }
   attach(hud: HTMLElement) {
     hud.append(this.note);
+    this.slip = null;
+    for (const button of hud.querySelectorAll<HTMLButtonElement>('.spot.covered, .has-receipt, .vice-leftovers')) {
+      // The centre of the fitted workbench is Hugo's back. Pin his ribbon or the
+      // note from the mechanic to the cupboard on the right, below the petrol can.
+      const vice = isGarageVice(this.id, Number(button.dataset.spot));
+      const x = vice ? 494 : parseFloat(button.style.left);
+      const y = vice ? 236 : parseFloat(button.style.top);
+      const tied = button.classList.contains('covered');
+      const receipt = button.classList.contains('has-receipt');
+      if (tied) {
+        const ribbon = button.classList.contains('looted') ? 'torn' : 'tied';
+        hud.append(el('span', { class: 'stash-tie', style: { left: x + 'px', top: y + 'px' },
+          data: { ribbon, ...(receipt && { receipt: 'true' }) } }));
+      }
+      if (receipt || button.classList.contains('vice-leftovers')) {
+        this.slipPaper ??= pinnedPaper(-.18, true, receipt);
+        this.slip = { button, x: x + (tied ? 19 : 0), y };
+      }
+    }
   }
 
   update(dt: number, still: boolean) {
@@ -194,6 +216,15 @@ export class PlaceDepth {
     }
     this.paper(ctx, x, y);
     ctx.restore();
+    if (this.slip && this.slipPaper) {
+      ctx.save();
+      if (this.slip.button.matches(':hover,:focus-visible')) {
+        ctx.shadowColor = '#ffd57b';
+        ctx.shadowBlur = 9;
+      }
+      this.slipPaper(ctx, this.slip.x, this.slip.y);
+      ctx.restore();
+    }
   }
 
   foreground(ctx: CanvasRenderingContext2D, dusk: number, still: boolean) {

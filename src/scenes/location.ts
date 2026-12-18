@@ -320,6 +320,7 @@ export class LocationScene implements Scene {
     const freeReceipt = this.id === 'hardware' && state.springReceipt === 'left' && progress.looted.includes(HARDWARE_SPRING_BIN);
     const pickup = freeVice ? s.viceLeftovers.found : freeReceipt ? s.springReceipt.found : '';
     // The repair list reuses each object's hover outline. Its description stays at the foot.
+    const entering = !this.things;
     const listTop = this.things?.list.scrollTop ?? 0;
     const things = this.things = placeThings(locationPlate(this.id, state.day));
     const spots = location.spots.map((spot, index) => {
@@ -371,7 +372,7 @@ export class LocationScene implements Scene {
         {
           class: `spot ${done ? 'done' : ''} ${looted ? 'looted' : ''} ${blocked ? 'blocked' : ''} ${receipt ? 'has-receipt' : ''} ${covered ? 'covered' : ''} ${coverTarget ? 'cover-target' : ''} ${opened ? 'vice-leftovers' : ''}`,
           style: { left: `${p.x}px`, top: `${p.y}px` },
-          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status && !repeat ? status : this.searchForecast(afterSearch),
+          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status && !repeat && (!covered || done) ? status : this.searchForecast(afterSearch),
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
@@ -400,7 +401,7 @@ export class LocationScene implements Scene {
     const title = el('div', { class: 'panel loc-title' }, [
       things.line,
       el('p', {
-        text: this.concealing ? s.stashCover.choose : dispute
+        text: this.concealing ? s.stashCover.choose + ' ' + fmt(s.loc.arrival, { clock: this.returnClock(state.hoursLeft - CONCEAL_HOURS) }) : dispute
           ? fmt(s.encounter.spotted, { spot: claimedSpot })
           : gone && neighbor
             ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
@@ -533,6 +534,10 @@ export class LocationScene implements Scene {
       }
     }
     if (listTop && !load) things.list.scrollTop = listTop;
+    if (entering && !load) {
+      const ribbon = things.list.querySelector('[data-ribbon=tied]') ?? things.list.querySelector('[data-ribbon=torn]');
+      ribbon?.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   private showSpringReceipt(at: { x: number; y: number }): void {
@@ -552,7 +557,10 @@ export class LocationScene implements Scene {
     if (this.meeting || this.panel.open || this.hud.inert) return;
     this.concealing = !this.concealing;
     this.refresh();
-    this.hud.querySelector<HTMLButtonElement>(this.concealing ? '.cover-target' : '.conceal-button')?.focus();
+    const choice = this.things?.list.querySelector<HTMLButtonElement>('.is-target');
+    const target = choice?.offsetWidth ? choice : this.hud.querySelector<HTMLButtonElement>(this.concealing ? '.cover-target' : '.conceal-button');
+    target?.focus({ preventScroll: true });
+    if (target === choice) choice?.scrollIntoView({ block: 'nearest' });
   }
 
   private hideStash(index: number, at: { x: number; y: number }): void {
@@ -566,7 +574,14 @@ export class LocationScene implements Scene {
       this.roomLife.disturbed(at);
     }
     this.refresh();
-    this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus();
+    if (next !== state) {
+      const label = (S().spot[this.id] as Readonly<Record<string, string>>)[LOCATIONS[this.id].spots[index]!.key];
+      this.app.toast(line('Cache notée sur la carte · ', 'Stash marked on the map · ') + label, 'good');
+    }
+    const item = this.things?.list.querySelector<HTMLButtonElement>('[data-ribbon=tied]');
+    const target = item?.offsetWidth ? item : this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`);
+    (target && !target.disabled ? target : this.hud).focus({ preventScroll: true });
+    if (target === item) item?.scrollIntoView({ block: 'nearest' });
   }
 
   private showStashNote(

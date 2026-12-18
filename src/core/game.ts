@@ -292,12 +292,29 @@ export function concealSpot(state: GameState, index: number): GameState {
   };
 }
 
-/** Discover at most one missing lot per visit. A resident keeps watch until their night. */
-function rollLooting(state: GameState, location: LocationDef, rng: Rng): number | undefined {
-  const { lootCheckedDay, searched, covered } = state.locations[location.id];
-  if (lootCheckedDay === null || searched.length >= location.spots.length) return;
+/** A resident keeps watch until their night. The clock starts on the first successful search. */
+function daysUnwatched(state: GameState, location: LocationDef): number {
+  const { lootCheckedDay } = state.locations[location.id];
   const guardedThrough = location.neighbor ? BOSS_NIGHT[location.neighbor] : 0;
-  const daysExposed = state.day - Math.max(lootCheckedDay, guardedThrough);
+  return lootCheckedDay === null ? 0 : Math.max(0, state.day - Math.max(lootCheckedDay, guardedThrough));
+}
+
+/** Only one ribbon can still be tied here. Torn ones remain on the painting, never on the itinerary.
+ * Hugo remembers where to look, not what the next visit will roll. */
+export function knownStash(state: GameState, id: LocationId) {
+  const { covered, searched } = state.locations[id];
+  const index = covered.find(i => !searched.includes(i));
+  if (index === undefined) return null;
+  const place = LOCATIONS[id];
+  const spot = place.spots[index];
+  if (!spot || !spotRevealed(state, spot)) return null;
+  return { index, spot, unwatched: daysUnwatched(state, place) > 0 };
+}
+
+/** Discover at most one missing lot per visit. */
+function rollLooting(state: GameState, location: LocationDef, rng: Rng): number | undefined {
+  const { searched, covered } = state.locations[location.id];
+  const daysExposed = daysUnwatched(state, location);
   if (daysExposed <= 0) return;
   // Equipment puzzles such as the crossbow case have no material lot to steal.
   const lots = location.spots.flatMap((spot, index) => {

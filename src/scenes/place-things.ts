@@ -163,12 +163,15 @@ export function placeThings(plate: string): PlaceThings {
       path.setAttribute('class', 'place-shape' + (rest ? ' is-held' : ''));
       path.setAttribute('d', outlinePath(points));
       layer.append(path);
-      // With a mouse a thing is pressed on its outline; a small thing, a thing whose outline leaves the middle of its
-      // box empty, and any thing under a finger, on the box about it: the middle of the box is where a finger, the
-      // keyboard and the browser checks press.
+      // Large props follow their painted silhouette even on touch: the rectangular
+      // bounds of the till otherwise swallow the shelves behind it. Keep a generous
+      // box for small details and for shapes whose centre would fall in a hole.
       const fitted = traced && x1 - x0 >= SMALL && y1 - y0 >= SMALL && holds(points, (x0 + x1) / 2, (y0 + y1) / 2);
       button.classList.add('place-point');
-      if (fitted) button.classList.add('place-point-fitted');
+      if (fitted) {
+        button.classList.add('place-point-fitted');
+        if (Math.min(x1 - x0, y1 - y0) >= 2 * SMALL) button.classList.add('place-point-large');
+      }
       Object.assign(button.style, { left: `${(x0 + x1) / 2}px`, top: `${(y0 + y1) / 2}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
       if (fitted) button.style.setProperty('--outline', `polygon(${points.map(p => `${((p[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((p[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
       const lit = (): void => {
@@ -185,7 +188,13 @@ export function placeThings(plate: string): PlaceThings {
       item.type = 'button';
       item.disabled = button.disabled || button.getAttribute('aria-disabled') === 'true';
       if (rest) item.classList.add('is-held');
-      if (button.classList.contains('cover-target')) item.classList.add('is-target');
+      if (button.classList.contains('cover-target')) {
+        item.classList.add('is-target');
+        path.classList.add('is-target');
+      }
+      if (button.classList.contains('covered')) {
+        item.dataset.ribbon = button.classList.contains('looted') ? 'torn' : 'tied';
+      }
       if (button.classList.contains('blocked')) item.title = button.title;
       const link = (event: Event) => path.classList.toggle('is-linked',
         !item.disabled && (event.type === 'pointerenter' || item.matches(':focus-visible')));

@@ -4,7 +4,7 @@ import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
-import { isUnlocked, planVisit, roundTripHours } from '../core/game';
+import { isUnlocked, knownStash, planVisit, roundTripHours, visitBudget } from '../core/game';
 import { ashtrayLead } from '../core/lamp';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { hasUnclaimedPlanque } from '../core/planque';
@@ -37,6 +37,16 @@ export function outingNotes(state: GameState): OutingNote[] {
       notes.push({ place, words, search, ...(pin && { pin }), ...(tag && { tag }) });
   };
 
+  for (const id of LOCATION_IDS) {
+    const stash = knownStash(state, id);
+    if (!stash) continue;
+    const names: Readonly<Record<string, string>> = s.spot[id];
+    const spot = names[stash.spot.key];
+    const status = stash.unwatched
+      ? L('Quelqu’un a pu passer. Vérifier le ruban bleu.', 'Someone may have been through. Check the blue ribbon.')
+      : L('Retrouver le ruban bleu.', 'Look for the blue ribbon.');
+    add(id, L('Cache · ', 'Stash · ') + spot + '. ' + status, undefined, 'stash', true);
+  }
   if (detectorLead(state)) add('hardware', L('La quatre saute. Voir ce qui traîne au comptoir des réparations.', 'Camera four keeps cutting out. Check the repair counter.'), L('Les dépôts, au comptoir', 'Repairs, at the counter'), 'repairs', true);
   if (snackOpen(day) && epicFlag(state, 'found.cone') && !epicFlag(state, 'menu'))
     add('grocery', L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.'), L('Le snack, au fond', 'The snack, at the back'));
@@ -83,6 +93,8 @@ export function outingNotes(state: GameState): OutingNote[] {
 export function reachableNotes(state: GameState): OutingNote[] {
   return outingNotes(state).filter(note => {
     const place = LOCATIONS[note.place];
+    // An opened vice can be emptied for free. A hidden lot still needs its own paid search.
+    if (note.tag === 'stash') return visitBudget(state, place, 1).paid === 1;
     return note.search ? planVisit(state, place).searches > 0 : state.hoursLeft + 1e-9 >= roundTripHours(place);
   });
 }
