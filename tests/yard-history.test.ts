@@ -5,7 +5,8 @@ import { repairPlan } from '../src/core/repairs';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, Result } from '../src/core/types';
 import { answerIncident } from '../src/core/week';
-import { build, dismantle, reinforceBarricade, repairAll, repairDevice, repairHouse, turnDevice } from '../src/core/yard';
+import { build, dismantle, reinforceBarricade, repairAll, repairDevice, repairHouse } from '../src/core/yard';
+import { FencePlan } from '../src/core/fence-plan';
 import { YardHistory } from '../src/core/yard-history';
 
 function unwrap<T, E>(result: Result<T, E>): T {
@@ -46,25 +47,70 @@ describe('revising work during a visit to the yard', () => {
     }
   });
 
-  it('groups a partly paid fence stroke, including alignment, without swallowing the previous post', () => {
+  it('quotes a partial fence and records the affordable posts together, apart from the previous job', () => {
     const history = new YardHistory();
     const start = { ...home, inventory: { ...home.inventory, wood: 4 } };
     const post = unwrap(build(start, 'fence', 2, 16));
     const work = { kind: 'build', type: 'fence' } as const;
-    history.record(start, post, work, start);
-    let next = post;
-    for (const x of [3, 4, 5]) {
-      const after = unwrap(build(next, 'fence', x, 16));
-      const aligned = x === 4 ? unwrap(turnDevice(after, 4, 1)) : after;
-      history.record(next, aligned, work, post);
-      next = aligned;
-    }
-    expect(build(next, 'fence', 8, 16).ok).toBe(false);
+    history.record(start, post, work);
+    const plan = new FencePlan(post, 3);
+    plan.paint({ x: 3, y: 16 });
+    expect(plan.posts[0]?.facing).toBe(3);
+    for (const x of [4, 5, 6, 8]) plan.paint({ x, y: 16 }, 0);
+    expect(plan.posts.map(p => [p.x, p.facing])).toEqual([[3, 0], [4, 0], [5, 0]]);
+    expect(plan.problem?.code).toBe('cannot_afford');
+    expect(plan.stopped).toBe(true);
+    expect(post.inventory.wood).toBe(3);
+    expect(post.yard.devices).toHaveLength(3);
+    const next = plan.finish(post)!;
+    expect(next.inventory.wood).toBe(0);
+    history.record(post, next, work);
     const previous = history.take(next, 'undo')!.state;
     expect(previous).toEqual(post);
     const all = history.take(previous, 'undo')!.state;
     expect(all).toEqual(start);
     expect(history.take(history.take(all, 'redo')!.state, 'redo')!.state).toEqual(next);
+  });
+
+  it('stops at the last open path and skips occupied tiles and repeated samples', () => {
+    let state: GameState = { ...home, inventory: { ...home.inventory, wood: 50 } };
+    for (let x = 7; x <= 14; x++) for (let y = 7; y <= 14; y++) {
+      if (x !== 7 && x !== 14 && y !== 7 && y !== 14) continue;
+      if (x === 14 && y === 12) continue;
+      const next = build(state, 'fence', x, y);
+      if (next.ok) state = next.value;
+    }
+    const plan = new FencePlan(state, 1);
+    plan.paint({ x: 7, y: 16 });
+    expect(plan.problem?.code).toBe('occupied');
+    plan.paint({ x: 14, y: 16 });
+    expect(plan.turnSingle(3)).toBe(true);
+    plan.paint({ x: 14, y: 16 }, 1);
+    plan.paint({ x: 14, y: 12 }, 1);
+    plan.paint({ x: 14, y: 11 }, 1);
+    expect(plan.problem?.code).toBe('seals_routes');
+    expect(plan.stopped).toBe(true);
+    expect(plan.finish(state)).toEqual(unwrap(build(state, 'fence', 14, 16, 3)));
+  });
+
+  it('keeps new clues but discards a stale row if the yard, stock or daylight changed', () => {
+    const plan = new FencePlan(home, 1);
+    plan.paint({ x: 6, y: 16 });
+    expect(plan.finish(home)).toBeNull();
+    plan.paint({ x: 5, y: 16 });
+    expect(plan.finish({ ...home, flags: { found: 1 } })?.flags).toEqual({ found: 1 });
+    expect(plan.finish({ ...home, hoursLeft: home.hoursLeft - 1 })).toBeNull();
+    expect(plan.finish(unwrap(repairHouse(home)))).toBeNull();
+    expect(plan.finish({ ...home, inventory: { ...home.inventory, wood: 0 } })).toBeNull();
+  });
+
+  it('keeps the first orientation if dusk prevents the next post, even when work is interrupted', () => {
+    const day = { ...home, hoursLeft: 0.1 };
+    const plan = new FencePlan(day, 2);
+    plan.paint({ x: 4, y: 16 });
+    plan.paint({ x: 5, y: 16 }, 0);
+    expect(plan.problem?.code).toBe('no_time');
+    expect(plan.finish(day)).toEqual(unwrap(build(day, 'fence', 4, 16, 2)));
   });
 
   it('reverses a survey and an upgrade separately, preserving clues, RNG and the current journal', () => {

@@ -14,7 +14,7 @@ function frame({ day, seed, inventory, yard, hoursLeft }: GameState): Frame {
   return { day, seed, inventory, yard, hoursLeft };
 }
 
-function matches(state: GameState, snapshot: Frame) {
+export function sameWorkState(state: GameState, snapshot: Frame) {
   return state.seed === snapshot.seed && state.day === snapshot.day && state.yard === snapshot.yard &&
     state.inventory === snapshot.inventory && state.hoursLeft === snapshot.hoursLeft;
 }
@@ -29,24 +29,16 @@ export class YardHistory {
   private sync(state: GameState) {
     const current = this.done.at(-1)?.after ?? this.undone.at(-1)?.before;
     const home = state.phase === 'day' && state.where === 'home';
-    if (!home || (current && !matches(state, current))) {
+    if (!home || (current && !sameWorkState(state, current))) {
       this.done.length = this.undone.length = 0;
     }
     return home;
   }
 
-  record(before: GameState, after: GameState, work: Work, stroke?: GameState) {
+  record(before: GameState, after: GameState, work: Work) {
     if (!this.sync(before) || before.yard === after.yard) return;
     this.undone.length = 0;
-    const last = this.done.at(-1);
-    // Each post is paid and saved immediately. Only the posts actually laid
-    // by this drag, including the first one's alignment, come back together.
-    if (stroke && work.kind === 'build' && work.type === 'fence' &&
-      last?.work.kind === 'build' && last.work.type === 'fence' && matches(stroke, last.before)) {
-      last.after = frame(after);
-    } else {
-      this.done.push({ before: frame(before), after: frame(after), work });
-    }
+    this.done.push({ before: frame(before), after: frame(after), work });
   }
 
   peek(state: GameState, direction: Direction) {

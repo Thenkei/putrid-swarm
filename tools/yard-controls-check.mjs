@@ -117,6 +117,78 @@ try {
       Object.fromEntries(chips.map(chip => [chip.dataset.resource, chip.dataset.delta])));
     assert.deepEqual(spent, { scrap: '−2', springs: '−1' });
 
+    // Crossing a tile edge by four pixels is still a click on the original cell.
+    for (const [tool, facing] of [['Digit1', 3], ['Digit2', 1]]) {
+      await day(rot, 7.5, 16.5);
+      await page.keyboard.press(tool);
+      await page.keyboard.press('f');
+      await moveTo(5.45, 16);
+      await page.mouse.down();
+      await moveTo(5.55, 16);
+      await page.mouse.up();
+      assert.deepEqual(await built(), [[5, 16, facing]]);
+      assert.equal(await page.locator('.plan-done').count(), 1);
+    }
+
+    await day(rot, 7.5, 16.5);
+    await page.keyboard.press('Digit1');
+    await moveTo(5, 16);
+    await page.mouse.down();
+    await page.keyboard.press('f');
+    assert.equal(await page.evaluate(() => window.__app.scene.currentGhost().ghost.facing), 3);
+    await page.mouse.up();
+    assert.deepEqual(await built(), [[5, 16, 3]]);
+
+    await day(rot, 7.5, 16.5, 5);
+    await page.keyboard.press('Digit1');
+    const budget = () => page.evaluate(() => {
+      const { state, savesDuringStroke } = window.__app;
+      return [state.inventory.wood, Math.round(state.hoursLeft * 60), savesDuringStroke];
+    });
+    await page.evaluate(() => {
+      const app = window.__app;
+      app.savesDuringStroke = 0;
+      app.save = (...args) => {
+        app.savesDuringStroke++;
+        return Object.getPrototypeOf(app).save.call(app, ...args);
+      };
+    });
+    const initial = await budget();
+    for (const interrupt of ['Escape', 'blur', 'outside', 'release']) {
+      await moveTo(5, 16);
+      await page.mouse.down();
+      await moveTo(9, 16, 6);
+      assert.deepEqual(await built(), []);
+      assert.deepEqual(await budget(), initial, 'A draft cannot spend or save');
+      assert.equal(await page.locator('.info-card .plan-price .res').textContent(), '5');
+      assert.equal(await page.locator('.info-card .plan-confirm').count(), 1);
+      if (interrupt === 'Escape') await page.keyboard.press('Escape');
+      if (interrupt === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      if (interrupt === 'outside') await page.mouse.move(110, 50);
+      await page.mouse.up();
+      assert.equal(await page.locator('.info-card .plan-confirm').count(), 0);
+      if (interrupt !== 'release') {
+        assert.deepEqual(await built(), []);
+        assert.deepEqual(await budget(), initial, interrupt);
+      }
+    }
+    const row = [5, 6, 7, 8, 9].map(x => [x, 16, 0]);
+    assert.deepEqual(await built(), row);
+    assert.deepEqual(await budget(), [0, initial[1] - 30, 1]);
+    // An invalid draft on a full yard cannot undo the previous job.
+    await moveTo(5, 16);
+    await page.mouse.down();
+    await page.keyboard.press('Backspace');
+    await page.mouse.up();
+    assert.deepEqual(await built(), row);
+    await page.keyboard.press('Control+z');
+    assert.deepEqual(await built(), []);
+    assert.deepEqual(await budget(), [5, initial[1], 2]);
+    await page.keyboard.press('Control+y');
+    assert.deepEqual(await built(), row);
+    assert.deepEqual(await budget(), [0, initial[1] - 30, 3]);
+    await page.evaluate(() => { delete window.__app.save; delete window.__app.savesDuringStroke; });
+
     await day(rot, 7.5, 15.5);
     await page.keyboard.press('Digit1');
     await moveTo(5, 16);
@@ -450,7 +522,9 @@ try {
       const { project } = await import('/src/render/projection.ts');
       const app = window.__app, scene = app.scene;
       scene.zoom = 1;
-      const id = scene.placeDevice('spikes', { x: 7, y: 16 });
+      const { build } = await import('/src/core/yard.ts');
+      const id = app.state.yard.nextDeviceId;
+      scene.placeDevices(build(app.state, 'spikes', 7, 16));
       const foot = project(scene.view, 7.5, 16.5);
       // The plank fades in before it lands. Its edge only catches the pointer
       // mid-lift, not while the plank is invisible or after it settles.
@@ -535,7 +609,7 @@ try {
   }, parked);
   assert.deepEqual(resized.hover, resized.expected, 'Resizing keeps the build preview under a stationary cursor');
   await page.mouse.up();
-  assert.deepEqual(await built(), [[7, 16, 0]], 'A resized fence stroke cannot place on the newly hovered cells');
+  assert.deepEqual(await built(), [], 'Resizing discards the entire unconfirmed stroke');
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.waitForFunction(() => window.__app.scale === 1);
 

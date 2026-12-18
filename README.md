@@ -122,7 +122,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Practice | click the trap in the picture, click its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
 | Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
-| Day | select the palisade and drag straight away | draw a line of palisades. Each post follows the stroke, including diagonals |
+| Day | select the palisade and drag | preview the row, including diagonals. Release in the yard to build or press `Esc` to cancel |
 | Day | `F` | turn the piece in hand, or the placed device under the pointer |
 | Day | `1`–`7` | pick a device |
 | Build wheel | hover or use the arrow keys, then click or press Enter | preview costs and daylight, then select |
@@ -306,7 +306,7 @@ The house falls when its integrity reaches zero; infected only get in through a 
 
 **The first night teaches itself.** The yard starts with a palisade across the drive, automatic stakes in its one gap, a log over the front step and stakes on the barn doorstep. The night holds still twice, the first time each thing matters: once until the log has been dropped, once until the camera has been switched. After that the yellow key is the only prompt.
 
-**Planning a defense.** The yard shows the cost and finish time before you build. Dragging a palisade gives a single total for the pieces actually laid. Each door counts working traps within reach of its walking routes. An arrow previews a change in coverage when you build, repair or dismantle. A warning names doors that would lose their last trap to a detour. The Tonight card lists the approaches with fresh tracks. Press `T` to hide the paths while keeping those warnings. The game explains why it refuses a palisade that would cut a stretch of tree line off from every door.
+**Planning a defense.** The yard shows the cost and finish time before you build. Dragging a palisade shows the total for the posts you can build. The row costs nothing until you release the mouse in the yard. Switching windows cancels the draft. Each door counts working traps within reach of its walking routes. An arrow previews a change in coverage when you build, repair or dismantle. A warning names doors that would lose their last trap to a detour. The Tonight card lists the approaches with fresh tracks. Press `T` to hide the paths while keeping those warnings. The game explains why it refuses a palisade that would cut a stretch of tree line off from every door.
 
 **The night reviews the yard.** Every trap is tallied over the night: how often it went off, how many stood in it, how many it stopped. The next day a trap says so when it is pointed at, with its reach drawn on the ground; a working trap that never went off wears a "zz" for as long as the routes are shown, and the morning report counts them. A prediction says where a trap should work; the tally says whether it did.
 

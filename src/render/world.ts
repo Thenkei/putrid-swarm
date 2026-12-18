@@ -213,6 +213,7 @@ export interface WorldFrame {
   readonly fallen?: readonly Fallen[];
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
+  readonly fencePlan?: readonly DeviceInstance[];
   readonly routes?: readonly (readonly Cell[])[];
   readonly markedTrail?: boolean;
   readonly footprints?: TraceMark;
@@ -985,24 +986,29 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
 
   // Placement ghost.
   let coveredPlacement = false;
-  if (frame.ghost) {
-    const ghost = frame.ghost;
+  const previewPlacement = (ghost: Ghost, lead: boolean) => {
     const p = project(view, ghost.x + 0.5, ghost.y + 0.5);
     const depth = depthOf(view.rot, ghost.x + 0.5, ghost.y + 0.5) + 0.31;
-    coveredPlacement = !!frame.showBuildable && !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices);
+    const covered = lead && !!frame.showBuildable && !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices);
+    if (lead) coveredPlacement = covered;
     const device: DeviceVisual = { ...ghost, id: -1, state: 'idle', hpRatio: 1 };
     queueDeviceLayers(drawables, view, device, layer => {
       ctx.save();
-      if (coveredPlacement && layer !== 'near') {
+      if (covered && layer !== 'near') {
         ctx.setLineDash([4 * z, 3 * z]);
         drawBuildTile(ctx, view, ghost, ghost);
         ctx.setLineDash([]);
       }
-      ctx.globalAlpha *= (ghost.ok ? 0.75 : 0.4) * (coveredPlacement ? 0.7 : 1);
+      ctx.globalAlpha *= (ghost.ok ? 0.75 : 0.4) * (covered ? 0.7 : 1);
       drawDevice(ctx, view, frame, device, p, layer);
       ctx.restore();
-    }, coveredPlacement);
+    }, covered);
+  };
+  if (frame.fencePlan) for (const post of frame.fencePlan) {
+    if (post.x === frame.ghost?.x && post.y === frame.ghost.y) continue;
+    previewPlacement({ ...post, ok: true }, false);
   }
+  if (frame.ghost) previewPlacement(frame.ghost, true);
 
   /** A thing lying in the yard, drawn with a light about its own shape while the pointer is near or on it. */
   const lit = (thing: string, draw: () => void) => (): void => {
@@ -1259,6 +1265,15 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     ctx.stroke();
   }
 
+  if (frame.fencePlan) {
+    ctx.save();
+    ctx.globalAlpha *= .52;
+    for (const post of frame.fencePlan) {
+      if (post.x === frame.ghost?.x && post.y === frame.ghost.y) continue;
+      drawBuildTile(ctx, view, post, { ...post, ok: true });
+    }
+    ctx.restore();
+  }
   if (frame.showBuildable && frame.hoverCell && !coveredPlacement) drawBuildTile(ctx, view, frame.hoverCell, frame.ghost);
 
   const { hoverCell, hoverRadius, inspectionSpot } = frame;
