@@ -1,6 +1,7 @@
 import { refugeRoom, stoveWaiting } from './refuge-room';
 import './epic.css';
 import { showGarageBoot } from './garage-boot';
+import { garagePrint } from './garage-print';
 import { discover } from './scene-evidence';
 import { stoveMorning } from './stove-return';
 import { hullSheet } from './shell-trail';
@@ -103,7 +104,11 @@ export function refugeThings(app: App, refresh: () => void, aimMoped?: (sector: 
   if (flag('garagePrint') && !flag('moped') && !flag('garageKey') && !flag('garageStarterBroken')) {
     things.push({
       key: 'garagePrint', at: onHouse(-58, 30),
-      node: paper(line('Tirage du garage', 'Garage print'), line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.')),
+      node: lyingPaper(el('details', {}, [
+        el('summary', { text: line('Tirage du garage', 'Garage print') }),
+        garagePrint(state.seed, flag('garagePrintHeld'), 'sharp'),
+        el('p', { text: line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.') }),
+      ])),
     });
   }
   // Gérard's moped is turned where it stands, the yard in sight: each press points it down the next lane, which the

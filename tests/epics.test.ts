@@ -226,6 +226,13 @@ describe('daily epics', () => {
     expect(epicFlag(deserialize(serialize(state))!, print)).toBe(0);
     expect(epicFlag(deserialize(serialize({ ...state, phase: 'morning' }))!, print)).toBe(1);
   });
+  it('keeps the photographed ring unchanged after a key swap and discards it on a night-three restart', () => {
+    const night = { ...newGame(17), day: 3, phase: 'night' as const,
+      flags: { 'epic.garageHeldKey': 2, 'epic.garagePrint': 1, 'epic.garagePrintHeld': 2 } };
+    expect(deserialize(serialize(night))!.flags).toEqual({ 'epic.garageHeldKey': 2 });
+    const next = markEpic({ ...night, day: 4, phase: 'day' }, 'garageHeldKey', 4);
+    expect(epicFlag(deserialize(serialize(next))!, 'garagePrintHeld')).toBe(2);
+  });
   it.each(SECTOR_IDS)('waits for the wheel to clear the %s sill before enabling the blades', sector => {
     const state = newGame(12);
     const sim = new NightSim(3, state.yard, state.seed);

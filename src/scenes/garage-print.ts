@@ -8,6 +8,7 @@ import { line as L } from '../engine/i18n';
 import './garage-print.css';
 
 const CONTACT = .19;
+const LIFT_READY = .45;
 const OUTLINE = 1;
 const SHARP = 2.6;
 const DARK = 5.4;
@@ -46,15 +47,52 @@ function paintWater(ctx: CanvasRenderingContext2D, dip: number, drain: number) {
   ctx.restore();
 }
 
-/** The paper develops on the night clock so pausing also holds the exposure. */
-export function developGaragePrint(field: HTMLElement, note: HTMLElement, actions: HTMLElement, seed: number, onSharp: () => void, finish: (outcome: 'early' | 'sharp' | 'spoiled') => void) {
-  void audio.prepareSample('photo_dip');
-  void audio.prepareSample('photo_lift');
+type PrintOutcome = 'early' | 'sharp' | 'spoiled';
+
+/** Each print records the keys still on Gérard's ring when the camera caught it. */
+function pocketPhoto(seed: number, held: number) {
   const emulsion = el('img', { class: 'garage-print-emulsion' });
   emulsion.alt = '';
   emulsion.decoding = 'async';
   emulsion.src = pocketPlate;
-  const photo = el('span', { class: 'garage-print-photo' }, [emulsion, garageRing(seed, 'pocket')]);
+  const photo = el('span', { class: 'garage-print-photo' }, [emulsion, garageRing(seed, 'pocket', held)]);
+  return { photo, emulsion };
+}
+
+/** The same sheet in the darkroom and back at the house. Only a clear print can be examined. */
+export function garagePrint(seed: number, held: number, outcome: PrintOutcome) {
+  const sheet = el('div', { class: 'garage-print-sheet', data: { outcome } });
+  if (outcome !== 'sharp') {
+    sheet.append(el('div', { class: 'garage-print-ruined' }), el('span', {
+      text: outcome === 'early' ? L('Tirage trop clair', 'Pale print') : L('Tirage noirci', 'Blackened print'),
+    }));
+    return sheet;
+  }
+  const { photo } = pocketPhoto(seed, held);
+  const label = el('span', { class: 'garage-print-zoom' });
+  const button = el('button', { class: 'garage-print-inspect' }, [
+    el('span', { class: 'garage-print-window' }, [photo]), label,
+  ]);
+  let close = false;
+  function show() {
+    button.setAttribute('aria-pressed', String(close));
+    label.textContent = close ? L('Voir le tirage entier', 'Show full print') : L('Agrandir les clés', 'Enlarge the keys');
+  }
+  button.addEventListener('click', () => {
+    close = !close;
+    audio.play('click');
+    show();
+  });
+  show();
+  sheet.append(button);
+  return sheet;
+}
+
+/** The paper develops on the night clock so pausing also holds the exposure. */
+export function developGaragePrint(field: HTMLElement, note: HTMLElement, seed: number, held: number, onSharp: () => void, finish: (outcome: PrintOutcome) => void) {
+  void audio.prepareSample('photo_dip');
+  void audio.prepareSample('photo_lift');
+  const { emulsion, photo } = pocketPhoto(seed, held);
   const frame = el('button', { class: 'garage-print-paper', disabled: true }, [photo]);
   frame.setAttribute('aria-label', L('Plonger le papier', 'Dip the paper'));
   const water = el('canvas', { class: 'garage-print-water' });
@@ -62,10 +100,21 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
   water.height = 360;
   water.setAttribute('aria-hidden', 'true');
   const bath = el('div', { class: 'garage-print-bath' }, [frame, water]);
-  const status = el('output', { class: 'garage-print-status' });
-  status.setAttribute('aria-live', 'polite');
-  const stages = [L('Papier vierge', 'Blank paper'), L('Les contours apparaissent', 'Outlines emerging'),
-    L('Les détails sont nets', 'Details are sharp'), L('Les ombres se bouchent', 'Shadows closing in')];
+  const status = el('span', { class: 'garage-print-status' });
+  const strip = el('span', { class: 'garage-print-strip' });
+  strip.setAttribute('aria-hidden', 'true');
+  strip.style.setProperty('--clear', SHARP / SPOILED * 100 + '%');
+  strip.style.setProperty('--dark', DARK / SPOILED * 100 + '%');
+  const stages = [
+    L('Le papier trempe', 'Paper in the bath'),
+    L('Les contours apparaissent', 'Outlines emerging'),
+    L('Les détails sont nets · Retire-la', 'Details are sharp · Lift the print'),
+    L('Les ombres se bouchent', 'Shadows closing in'),
+  ];
+  function indicate(text: string, state: string) {
+    status.textContent = text;
+    status.dataset.stage = state;
+  }
   let elapsed = 0;
   let stage = 0;
   let dipped = false;
@@ -91,28 +140,41 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
     frame.disabled = true;
     audio.fadeOut('photo_dip', .045);
     audio.play('photo_lift');
-    status.value = L('Le tirage s’égoutte', 'The print is draining');
+    indicate(L('Le tirage s’égoutte', 'The print is draining'), 'draining');
   };
+  frame.addEventListener('keydown', event => {
+    if (event.repeat && event.key === 'Enter') event.preventDefault();
+  });
   frame.addEventListener('click', () => {
-    if (dipped) { takeOut(stage === 2); return; }
+    if (dipped) {
+      // A double tap during the dip must not waste the only sheet.
+      if (elapsed >= LIFT_READY) takeOut(stage === 2);
+      return;
+    }
     dipped = true;
+    indicate(stages[0]!, 'wet');
     if (still) {
       audio.play('photo_dip');
       frame.style.setProperty('--wet', '.7');
     }
     frame.setAttribute('aria-label', L('Retirer le tirage', 'Lift the print'));
   });
-  status.value = L('Le papier se prépare', 'Preparing the paper');
-  field.replaceChildren(el('div', { class: 'garage-print-tray' }, [bath, status]));
-  actions.replaceChildren();
-  note.textContent = L('Touche le papier pour le plonger, puis retire-le quand les détails sont nets. Une exposition trop longue efface les ombres.',
-    'Touch the paper to dip it, then lift it when the details are sharp. Leave it too long and the shadows fill in.');
+  indicate(L('Le papier se prépare', 'Preparing the paper'), 'loading');
+  field.replaceChildren(el('div', { class: 'garage-print-tray' }, [bath]));
+  note.replaceChildren(status, strip, el('span', {
+    class: 'garage-print-guide',
+    text: L('Touche la feuille pour la plonger. Quand le trait atteint la bande claire, touche-la à nouveau.',
+      'Tap the paper to dip it. When the marker reaches the light band, tap the paper again.'),
+  }));
   function ready() {
     if (!frame.isConnected) return;
     emulsion.hidden = !emulsion.naturalWidth;
-    status.value = stages[0]!;
+    indicate(L('Papier vierge · Une seule feuille', 'Blank paper · One sheet only'), 'ready');
     frame.disabled = false;
-    if (document.activeElement === document.body) frame.focus({ preventScroll: true });
+    const active = document.activeElement;
+    if (active === document.body || (active?.matches('.epic-pause') && field.closest('dialog')?.contains(active))) {
+      frame.focus({ preventScroll: true });
+    }
   }
   if (emulsion.complete) ready();
   else void emulsion.decode().then(ready, ready);
@@ -146,12 +208,13 @@ export function developGaragePrint(field: HTMLElement, note: HTMLElement, action
     }
     if (before < SHARP && elapsed >= SHARP) onSharp();
     const next = elapsed < OUTLINE ? 0 : elapsed < SHARP ? 1 : elapsed < DARK ? 2 : 3;
+    // Even in reduced motion the marker must show how much of the clear band is left.
+    if (!still || next !== stage || Math.floor(before * 5) !== Math.floor(elapsed * 5)) {
+      strip.style.setProperty('--position', Math.min(1, elapsed / SPOILED) * 100 + '%');
+    }
     if (next !== stage) {
       stage = next;
-      status.value = stages[stage]!;
-      if (stage === 2) {
-        status.value += L(' · Un anneau de laiton dépasse de la poche.', ' · A brass ring peeks out of the pocket.');
-      }
+      indicate(stages[stage]!, stage === 2 ? 'sharp' : stage === 3 ? 'dark' : 'wet');
     }
     const emergence = still ? [0, .55, 1, 1][stage]! : smoothstep(CONTACT, SHARP, elapsed);
     const fogged = still ? Number(stage === 3) : smoothstep(4.6, SPOILED, elapsed);

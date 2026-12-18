@@ -12,10 +12,6 @@
   #stage:has(.epic-night) #subtitle { bottom:auto; top:44px; width:max-content; max-width:88%; font-size:15px; }
   #ui .moon-feed-id, #ui .moon-evidence, #ui .moon-caption { font-size:13px; padding:3px 6px; }
   #ui .moon-caption { bottom:3px; left:4px; max-width:96%; }
-  #ui .garage-print-tray { gap:4px; }
-  #ui .garage-print-paper { padding:4px 4px 7px; }
-  #ui .garage-print-photo { width:min(65vw,45vh); height:auto; aspect-ratio:2.4; }
-  #ui .garage-print-status { font-size:14px; }
 }
 @media (orientation:portrait) and (max-width:880px) {
   #stage #ui .epic-night:not(.lived) { grid-template-rows:auto auto auto auto; }
@@ -188,7 +184,7 @@
 .lived.epic-night .lived-choices > * { pointer-events:auto; }
 /* The notebook and the pause are a thumb high at the top of the screen. */
 .lived.epic-night .epic-pause { position:static; min-width:44px; min-height:44px; padding:4px 10px 2px; }
-.lived.epic-night .lived-top .notebook-open { min-height:44px; }
+.lived.epic-night .lived-top :is(.notebook-open, .lived-leave) { min-height:44px; }
 /* A page that explains before it lets him act, and the count kept under a mechanism, run to several lines: the story takes them and the picture gives them up. */
 @media (orientation:landscape) {
   .lived.epic-night .lived-story { height:auto; min-height:clamp(92px,23dvh,190px); max-height:58dvh; }

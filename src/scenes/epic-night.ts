@@ -36,7 +36,7 @@ import { holdVhsGate } from './vhs-gate';
 import { rememberEnding } from '../engine/progress';
 import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
-import { developGaragePrint } from './garage-print';
+import { developGaragePrint, garagePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
 import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReady, stoveReserved } from '../core/stove';
 import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
@@ -579,14 +579,21 @@ export class EpicNight {
     }
     const develop = () => {
       this.stage(title, '', false);
-      this.showField(16 / 9);
-      this.clock = developGaragePrint(this.field, this.note, this.actions, this.app.state!.seed, () => discover(this.app, 'pocket'), outcome => {
-        if (outcome === 'sharp') this.mark('garagePrint');
+      this.showField(16 / 9, 1.65, .71);
+      const { seed } = this.app.state!;
+      const held = this.flag('garageHeldKey');
+      this.clock = developGaragePrint(this.field, this.note, seed, held, () => discover(this.app, 'pocket'), outcome => {
+        if (outcome === 'sharp') {
+          this.mark('garagePrint');
+          if (held) this.mark('garagePrintHeld', held);
+        }
         this.stage(title, outcome === 'sharp'
           ? L('Sur le tirage, un reflet de laiton au bord d’une poche. Tu reconnais le bleu de travail de Gérard.', 'In the print, brass glints at the edge of a pocket. You recognise Gérard’s coveralls.')
           : outcome === 'spoiled'
             ? L('Le tirage a noirci. Tu as quand même vu l’anneau dépasser du bleu de Gérard.', 'The print went dark. You still saw the ring sticking out of Gérard’s coveralls.')
             : L('Retiré trop tôt. La poche est encore blanche. Tu pourras regarder au garage en plein jour.', 'Lifted too soon. The pocket is still blank. You can look in the garage by daylight.'));
+        this.showField(16 / 9);
+        this.field.replaceChildren(el('div', { class: 'garage-print-result' }, [garagePrint(seed, held, outcome)]));
       });
     };
     this.stage(title, L('La caméra a gardé une image de l’atelier de Gérard. Il reste une feuille pour la tirer. La veille est en pause.', 'The camera saved a frame of Gérard’s workshop. There’s one sheet left to print it. The watch is paused.'));
