@@ -280,7 +280,9 @@ export class OrchardScene implements Scene {
     this.noteEl = el('div', { class: 'orchard-note' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Clicking Pause must leave Space available for the next action after resuming.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
     this.root = el('div', { class: 'orchard orchard-run orchard-scene' }, [this.titleEl, this.caption, this.promptsEl, this.meterEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.orchard.title);

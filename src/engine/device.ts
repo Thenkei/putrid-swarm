@@ -1,4 +1,4 @@
-// Show the touch guide before the large download on devices without a fine pointer.
+// Show desktop requirements before the large download on devices without a fine pointer.
 
 export interface Pointers {
   /** The screen takes fingers. */

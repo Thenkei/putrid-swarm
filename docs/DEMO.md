@@ -26,7 +26,7 @@ node --import tsx tools/orchard-play-check.mjs "$folder/game" node_modules/orcha
 
 The second check opens two post-orchard saves in Chrome, one in each language. It checks the end card, replay exit, newspaper count and persistence.
 
-The orchard check starts from Tuesday morning and plays all five outcomes through the controls. It checks the two clues, the countdown, the return after each failure, the newspaper and replay save isolation. It runs in a separate Chrome profile with keyboard and simulated touch input. For the full campaign, replace the game directory with the preview URL and omit `--demo`.
+The orchard check starts from Tuesday morning and plays all five outcomes through the controls. It checks the two clues, the countdown, the return after each failure, the newspaper and replay save isolation. It runs in a separate Chrome profile using a keyboard and mouse at 1280 × 720, 1366 × 768 and 1920 × 1080. For the full campaign, replace the game directory with the preview URL and omit `--demo`.
 
 To exercise the working yard on a local development server, run these checks with the server URL.
 

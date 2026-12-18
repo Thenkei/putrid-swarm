@@ -14,20 +14,18 @@ if (dir) await mkdir(dir,{recursive:true});
 const browser = await launch();
 const errors = [];
 
-async function show(lang, touch) {
-  const size = touch ? [390,844] : [1280,720];
-  const sizes = !dev ? [size] : touch
-    ? [[320,568],[360,640],[768,1024],[480,320],[568,320],[640,360],[844,390],size]
-    : [[800,600],[900,540],[1920,1080],size];
-  const page = await browser.newPage({ viewport:{width:size[0],height:size[1]},hasTouch:touch,isMobile:touch,
-    reducedMotion:touch?'reduce':'no-preference' });
+async function show(lang) {
+  const size = lang === 'fr' ? [1366,768] : [1920,1080];
+  const sizes = dev ? [[1280,720],[1600,900],size] : [size];
+  const page = await browser.newPage({ viewport:{width:size[0],height:size[1]},
+    reducedMotion:lang==='fr'?'reduce':'no-preference' });
   page.on('pageerror', e=>errors.push(e.message));
   page.setDefaultTimeout(14000);
   const act = control => {
     const target = typeof control === 'string' ? page.locator(control) : control;
-    return touch ? target.tap() : target.click();
+    return target.click();
   };
-  const button = (fr,en) => page.getByRole('button',{name:touch?fr:en,exact:true});
+  const button = (fr,en) => page.getByRole('button',{name:lang==='fr'?fr:en,exact:true});
   const shot = async name => {
     if(dir)await page.screenshot({path:dir+'/'+lang+page.viewportSize().width+'-'+name+'.png'});
   };
@@ -55,7 +53,7 @@ async function show(lang, touch) {
       await shot(name);
     }
   };
-  const state={...newGame(54),day:4,where:'home',hoursLeft:0,orchard:touch?'spared':'maimed',
+  const state={...newGame(54),day:4,where:'home',hoursLeft:0,orchard:lang==='fr'?'spared':'maimed',
     flags:{'epic.vhs':1,'epic.moped':1,'epic.spent':1}};
   try {
     await page.addInitScript(({lang,state})=>{
@@ -63,7 +61,6 @@ async function show(lang, touch) {
         localStorage.setItem('putrid-swarm.'+k,v);
     },{lang,state});
     await page.goto(url);
-    if(touch)await act('.gate button');
     await act('[data-menu-item=continue]');
     await act(button('Attendre la nuit','Wait for night'));
     await act(button('Prendre le poste','Take the desk'));
@@ -100,8 +97,7 @@ async function show(lang, touch) {
       const r=canvas.getBoundingClientRect();
       return {x:r.x+r.width*window.wing.x/canvas.width,y:r.y+r.height*window.wing.y/canvas.height};
     });
-    if(touch)await page.touchscreen.tap(wing.x,wing.y);
-    else await page.mouse.click(wing.x,wing.y);
+    await page.mouse.click(wing.x,wing.y);
     await page.locator('.vhs-lane[aria-pressed=true][data-lane="-1"]').waitFor({timeout:2000});
     await act('.vhs-lane[data-lane="0"]');
     const status=page.locator('.epic-night .lived-note');
@@ -115,19 +111,20 @@ async function show(lang, touch) {
     await page.locator('.field-notebook').waitFor({state:'detached'});
     const b=await pad.boundingBox();
     const x=b.x+b.width*.16, y=b.y+b.height*.48;
-    const cdp=touch ? await page.context().newCDPSession(page) : null;
-    const drag=(type,x)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:x==null?[]:[{x,y}]});
-    if(touch) await drag('touchStart',x);
-    else { await page.mouse.move(x,y); await page.mouse.down(); }
+    await page.mouse.move(x,y);
+    await page.mouse.down();
     const selected=async lane=>page.locator('.vhs-lane[aria-pressed=true][data-lane="'+lane+'"]').waitFor({timeout:2000});
     await selected(-1);
-    if(touch)await drag('touchMove',x+b.width*.67);
-    else await page.mouse.move(x+b.width*.67,y,{steps:5});
+    await page.mouse.move(x+b.width*.67,y,{steps:5});
     await selected(1);
-    if(touch) { await drag('touchEnd'); await cdp.detach(); }
-    else await page.mouse.up();
+    await page.mouse.up();
     await page.waitForTimeout(250);
     await selected(1);
+    await page.keyboard.press('ArrowLeft');
+    await selected(0);
+    await page.keyboard.down('Space');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('Space');
     await act('.vhs-auto');
     await page.locator('.vhs-auto[aria-pressed=true]').waitFor({timeout:2000});
     await page.locator('.vhs-lane.blocked').waitFor();
@@ -158,12 +155,12 @@ async function show(lang, touch) {
     await shot('rewound');
     await act(button('Reprendre la veille','Back to the desk'));
     await page.locator('.epic-night').waitFor({state:'detached'});
-    console.log(lang,'OK label, signature, sleeve, lane tap and drag, notebook, cart, postman, gate, rewind');
+    console.log(lang,'OK label, signature, sleeve, keyboard, lane click and drag, notebook, cart, postman, gate, rewind');
   } catch(e) { await shot('error'); console.log(JSON.stringify(errors)); throw e; }
   finally {await page.close();}
 }
 try {
-  await show('fr',true);
-  await show('en',false);
+  await show('fr');
+  await show('en');
   assert.deepEqual(errors,[]);
 } finally { await browser.close(); if(server) await server.close(); }

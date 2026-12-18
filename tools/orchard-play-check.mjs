@@ -19,17 +19,15 @@ const url = server?.resolvedUrls.local[0] ?? path;
 const browser = await launch();
 const errors = [];
 const morning = {...newCampaign(83),day:2,phase:'morning',orchard:'cut'};
-const layouts = [[320,568],[390,844],[480,320],[568,320],[740,360],[844,390],[768,1024],[1280,720]];
+const layouts = [[1280,720],[1366,768],[1920,1080]];
 async function play(branch) {
   const replay=branch==='replay', safe=branch==='spared'||replay;
-  const phone=branch!=='turned' && branch!=='throat';
   const lang=branch==='bled'||branch==='throat'||replay?'en':'fr';
-  const home=phone?(branch==='maimed'?[568,320]:[390,844]):[1280,720];
+  const home=lang==='fr'?[1366,768]:[1920,1080];
   const [width,height]=home;
-  const page=await browser.newPage({viewport:{width,height},hasTouch:phone,isMobile:phone,reducedMotion:phone?'reduce':'no-preference'});
+  const page=await browser.newPage({viewport:{width,height},reducedMotion:lang==='fr'?'reduce':'no-preference'});
   page.setDefaultTimeout(18000);
   page.on('pageerror',e=>errors.push(String(e)));
-  const cdp=await page.context().newCDPSession(page);
   const initial=replay?newCampaign(122):morning;
   await page.addInitScript(({initial,morning,lang,replay})=>{
     // The branch at the door should never reappear over the pole, tree or fence.
@@ -44,7 +42,7 @@ async function play(branch) {
     for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
   },{initial,morning,lang,replay});
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
-  const tap=q=>phone?page.locator(q).tap():page.locator(q).click();
+  const click=q=>page.locator(q).click();
   const shot=async label=>{if(dir) await page.screenshot({path:dir+'/'+branch+'-'+label+'.png'})};
   const see=q=>page.locator(q).waitFor();
   const resize=async ([width,height])=>{
@@ -54,16 +52,18 @@ async function play(branch) {
   const hold=async (id,to,linger=0)=>{
     const el=page.locator('.qte-'+id);
     await el.waitFor();
-    const b=await el.boundingBox();
     const code=id==='go_left'?'ArrowLeft':id==='go_right'?'ArrowRight':id==='splice'||id==='tie'?'Space':'ArrowUp';
-    if(phone)await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
-    else await page.keyboard.down(code);
+    // A held arrow keeps walking. A held button stops at the named destination.
+    if(linger) {
+      await el.hover();
+      await page.mouse.down();
+    } else await page.keyboard.down(code);
     try {
       if(to) await see(to);
       else await el.waitFor({state:'detached'});
       if(linger) await page.waitForTimeout(linger);
     } finally {
-      if(phone) await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      if(linger) await page.mouse.up();
       else await page.keyboard.up(code);
     }
   };
@@ -80,9 +80,14 @@ async function play(branch) {
         for(const el of buttons) {
           const b=box(el),name=el.className || el.textContent;
           if(b.x<-.5||b.right>innerWidth+.5||b.y<-.5||b.bottom>innerHeight+.5)bad.push(name+' outside screen');
-          if(b.width<43.9||b.height<43.9) bad.push(name+' small '+b.width+'x'+b.height);
+          if(b.width<24||b.height<24) bad.push(name+' small '+b.width+'x'+b.height);
           if(!el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)))bad.push(name+' covered');
-          if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)bad.push(name+' overflows');
+          if(el.classList.contains('chapter-point')) {
+            // The + sits beside the clue, intentionally outside the button.
+            const pin=getComputedStyle(el,'::before');
+            const x=b.left+(parseFloat(pin.left)+parseFloat(pin.width)/2)*b.width/el.offsetWidth;
+            if(!el.contains(document.elementFromPoint(x,b.top+b.height/2)))bad.push(name+' marker unreachable');
+          } else if(el.scrollWidth>el.clientWidth+1 || el.scrollHeight>el.clientHeight+1)bad.push(name+' overflows');
         }
         const meter=document.querySelector('.orchard-meter.on');
         if(meter)for(const el of buttons) {
@@ -97,15 +102,14 @@ async function play(branch) {
     await resize(home);
   };
   await page.goto(url);
-  if(phone)await tap('.gate button');
   if(replay){
-    await tap('.crt-endings');
-    await tap('li.seen .issue');
-    await tap('[data-replay=orchard]');
+    await click('.crt-endings');
+    await click('li.seen .issue');
+    await click('[data-replay=orchard]');
     await see('.replay-exit');
   }else{
-    await tap('[data-menu-item=continue]');
-    await tap('.report .actions button');
+    await click('[data-menu-item=continue]');
+    await click('.report .actions button');
   }
   await see('.qte-walk_in');
   await page.waitForTimeout(380);
@@ -115,10 +119,10 @@ async function play(branch) {
   if(safe){
     await check('opening');
     for(let i=0;i<2;++i){
-      await tap('.chapter-point:nth-child('+(i+1)+')');
+      await click('.chapter-point:nth-child('+(i+1)+')');
       await see('.chapter-look-dialog[open]');
       await check(i?'camera':'ears');
-      await tap('.chapter-look-dialog[open] > button');
+      await click('.chapter-look-dialog[open] > button');
     }
     if(!replay)assert.equal(Object.keys((await save()).chapterPrints).length,2);
   }
@@ -128,48 +132,49 @@ async function play(branch) {
   if(safe){
     await see('.qte-clap');
     await check('clap');
-    await tap('.qte-clap');
+    await click('.qte-clap');
     await hold('splice');
   }else{
     await hold('approach');
     await see('.qte-guard');
     if(branch!=='throat'){
-      if(phone)await tap('.qte-guard');else await page.keyboard.press('Space');
+      await page.keyboard.press('Space');
       await see('.qte-tug');
       for(let i=0;i<ORCHARD.tugs;i++){
-        if(phone)await tap('.qte-tug');else await page.keyboard.press('Space');
+        await page.keyboard.press('Space');
         await page.waitForTimeout(85);
       }
       await see('.qte-go_right');
       if(branch==='maimed'||branch==='bled'){
         await hold('go_left','.qte-take_saw');
-        await tap('.qte-take_saw');
+        await click('.qte-take_saw');
         await see('.orchard-meter.unsafe');
-        await tap('.qte-kneel');
+        await click('.qte-kneel');
         await see('.qte-stand');
         await shot('warning');
         if(branch==='maimed'){
-          await tap('.qte-stand');
+          await click('.qte-stand');
           await hold('go_right','.qte-go_left',400);
           await hold('go_right','.qte-take_rope');
-          await tap('.qte-take_rope');
+          await click('.qte-take_rope');
           await see('.qte-tie');
           await check('rope');
-          await tap('.orchard-pause');
+          await click('.orchard-pause');
           await see('.pause');
           const seconds=()=>page.locator('.orchard-meter time').textContent();
           const before=await seconds();
           await check('pause');
           await page.waitForTimeout(1100);
           assert.equal(await seconds(),before);
-          await tap('.pause .btn-primary');
+          await click('.pause .btn-primary');
+          assert.equal(await page.locator('.orchard-pause:focus').count(),0,'Space must still tie the rope after resuming');
           await hold('tie','.orchard-meter.tied');
           assert.ok(parseInt(await seconds())>parseInt(before));
           await shot('tied');
-          await tap('.qte-kneel');
+          await click('.qte-kneel');
         }
         for(let i=1;i<=ORCHARD.sawStrokes;i++){
-          await tap('.qte-saw');
+          await click('.qte-saw');
           if(i===2)assert.equal(await page.locator('.qte-stand').count(),0);
           if(i===6){await see('[data-count="6/14"]');await shot('strokes');}
         }
@@ -186,12 +191,12 @@ async function play(branch) {
     const primary = await page.locator('.orchard-card .btn').textContent();
     assert.match(primary,replay ? /menu/i : demo ? /journal|paper/i : /3/);
     await check('report');
-    await tap('.chapter-revisit summary');
+    await click('.chapter-revisit summary');
     await see('.chapter-revisit[open]');
     assert.equal(await page.locator('.orchard-card .btn:visible').count(),0);
     await shot('revisit');
-    await tap('.chapter-revisit summary');
-    await tap('.orchard-card .btn');
+    await click('.chapter-revisit summary');
+    await click('.orchard-card .btn');
     await see(replay?'[data-menu-item=continue]':demo?'.demo-end':'.yard-frame');
   }else{
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).phase==='lost',null,{timeout:110000});
@@ -215,7 +220,7 @@ async function play(branch) {
     assert.ok(paths.includes('orchard.'+outcome));
   }
   await page.close();
-  console.log(branch,lang,phone?'touch':'keyboard','OK');
+  console.log(branch,lang,'keyboard and mouse','OK');
 }
 try{
   for(const branch of branches.split(','))await play(branch);

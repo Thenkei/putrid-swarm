@@ -842,10 +842,10 @@ export const en: Strings = {
       go: 'Understood',
     },
     touch: {
-      title: 'Touch controls',
+      title: 'Desktop only',
       lines: [
-        'In the yard, tap an object to inspect it. Spread two fingers to zoom in.',
-        'A keyboard and mouse are still recommended for some scenes.',
+        'Play Putrid Swarm on a computer with a keyboard and mouse.',
+        'Phones and tablets are unsupported.',
       ],
       note: 'The first download can use a lot of data.',
       go: 'Load game',

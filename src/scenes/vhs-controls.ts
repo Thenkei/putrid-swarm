@@ -117,7 +117,7 @@ export function vhsControls(note: HTMLElement, actions: HTMLElement, toggle: () 
   const write = (node: Element, value: string) => {
     if (node.textContent !== value) node.textContent = value;
   };
-  const hold = L('Maintiens une voie pour tirer', 'Hold a lane to fire');
+  const hold = L('Maintiens Espace pour tirer', 'Hold Space to fire');
   const auto = L('Tir automatique actif', 'Auto fire on');
   const warning = L('Obstacle', 'Obstacle');
   const decimal = L(',', '.');

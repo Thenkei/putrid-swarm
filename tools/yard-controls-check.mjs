@@ -315,7 +315,7 @@ try {
     await page.mouse.up({ button: 'right' });
     assert.ok(Math.hypot(original.gx - moved.gx, original.gy - moved.gy) < 0.025, JSON.stringify({ rot, original, moved }));
   }
-  if (BROWSER === 'chrome') {
+  if (BROWSER === 'chrome' && process.argv.includes('--legacy-touch')) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points });

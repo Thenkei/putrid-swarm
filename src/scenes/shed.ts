@@ -465,7 +465,9 @@ export class ShedScene implements Scene {
     this.gestureStatus.setAttribute('role', 'status');
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Clicking Pause must leave Space available for the next action after resuming.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
     this.root = el('div', { class: 'orchard orchard-run orchard-scene shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.suppliesEl, this.questionsEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.shed.title);

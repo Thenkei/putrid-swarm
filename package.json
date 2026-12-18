@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run && vite build",
+    "check:desktop": "node tools/desktop-check.mjs",
     "art:gen": "node tools/gen-art.mjs",
     "art:process": "node tools/process-art.mjs",
     "balance": "tsx tools/balance.ts",

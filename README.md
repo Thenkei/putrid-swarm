@@ -1,5 +1,7 @@
 # Putrid Swarm
 
+**Desktop only.** Play in a desktop browser or the Windows demo with a keyboard and mouse. Phones and tablets are unsupported.
+
 A 2D isometric survival and defense game. By day, take the old yellow break into the village, search what the neighbours left behind and set improvised traps around the house. By night, sit at the camera desk: the simple traps go off by themselves, the big ones wait for your signal, one sector at a time, while familiar neighbours come back as bosses who still cling to their habits.
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
@@ -18,7 +20,7 @@ After firing a trap, watch its camera for the result. Switch away and the result
 
 **Traces de la nuit / Tracks in the yard** opens from the morning report and the recap after the house falls or holds out all seven nights. Pick a hedge, filter by enemy and use the arrows to switch trails. Play follows the cells in order at a steady pace. Drag the slider to stop at a particular step. The count inside includes anyone who crossed the threshold, even if Hugo stopped them with the shotgun.
 
-In the morning, **Inspect spot** brings that step into view. If you go straight to the yard from there, white prints show the route alongside the red forecasts. Press **T** or tap **Tracks ×** to clear the prints. Older saves start recording with the next night you play.
+In the morning, **Inspect spot** brings that step into view. If you go straight to the yard from there, white prints show the route alongside the red forecasts. Press **T** or click **Tracks ×** to clear the prints. Older saves start recording with the next night you play.
 
 After losing the house, **Retry here** is available in the tracks when **Take the day again** is offered. Choose a step and confirm to go back to that morning’s checkpoint. The white footprints are from the previous attempt. You can dismiss them with **T**. The end screen now asks before starting a new campaign and replacing your checkpoints.
 
@@ -62,7 +64,7 @@ On the second and fourth days, someone can flag down the wagon. Keep to the orig
 
 Searches now open on clues from the scene. The optional hint is free and the cost of a first move stays visible.
 
-Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Use the arrow keys, hover or tap to check the time, the state of the house, the defenses and your supplies. New departure entries name the destination and take you back to the yard before leaving. The confirmation shows how many newer checkpoints you will lose. Your handwritten notes and discovered endings survive. Canceling returns you to the same screen, including your concert score and photos. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
+Choose **Rewind** on the title or ending screen to revisit the last two days. The game keeps the yard, the latest departure, dusk and the start of a story chapter when one occurs. Use the arrow keys, hover or click to check the time, the state of the house, the defenses and your supplies. New departure entries name the destination and take you back to the yard before leaving. The confirmation shows how many newer checkpoints you will lose. Your handwritten notes and discovered endings survive. Canceling returns you to the same screen, including your concert score and photos. Existing saves start building their history as you play. With limited browser storage the current save takes priority over photos and older checkpoints.
 
 ## Alpha 0.6 · On the other side of the glass
 
@@ -75,23 +77,17 @@ Watch an empty channel at dusk on nights three, five and seven. Breath fogs the 
 
 </details>
 
-With the dev server running, `node tools/refuge-check.mjs [output-directory]` tours the monitors on French desktop and English touch layouts. Give it a directory to capture the yard, control room and camera moments from sample checkpoints. Set `PS_URL` for another port.
-
 ## Alpha 0.5 · Before dark
 
 Each morning the village map changes. Follow the tyre marks across the Mower’s lawn, watch for the blue light at the station and count the empty chairs outside the town hall. The map keeps the same landmarks and roads all week.
 
-**Hugo’s field notebook** opens from the shelf in the yard. Select **Index** or press Ctrl+F inside the book to look up a name, clue or date. Accents are optional. **My notes** and **Pictures** filter the results. Pick a line to find its page, then open a print or key tracing to inspect it. Tap the image or use + and − to zoom, drag to move around and press 0 to see it whole. **Write** takes you to today's page. You can edit older notes in place. Your words survive a rewind, while discoveries follow the restored game.
+**Hugo’s field notebook** opens from the shelf in the yard. Select **Index** or press Ctrl+F inside the book to look up a name, clue or date. Accents are optional. **My notes** and **Pictures** filter the results. Pick a line to find its page, then open a print or key tracing to inspect it. Click the image or use + and − to zoom, drag to move around and press 0 to see it whole. **Write** takes you to today's page. You can edit older notes in place. Your words survive a rewind, while discoveries follow the restored game.
 
 **Avant la nuit / Before dark** appears in Hugo’s notebook at home and beside the map. Choose **Show on map** on the shelf copy or select a line on the map to see the trip budget. You still decide whether to drive. The list follows the leads Hugo has found, who will be there at arrival, the time left to get home and what is missing for repairs. It can point to an unsearched lot, but a rival or an earlier visitor may still get there first.
 
 **La quatorzième / The fourteenth** starts in the empty shed on Tuesday. Look at the daisies, then ask about them at the satchel on the bicycle in the post office. You have through Thursday to take the last one back. The last gesture takes fifteen minutes and always leaves time to drive home. The notebook keeps what happened, the village remembers and the Mail Carrier’s arrival on night five changes with your answer.
 
 The last rush of night one puts more pressure on the gate. On day two, the Mail Carrier warns Hugo about the crowd in the woods while he still has the day to prepare. That night 51 villagers come up the lane before the Mower. The closing waves of nights five, six and seven pair heavy arrivals at different doors. The radio forecast still gives the same totals for each door on the last night.
-
-Run `node --import tsx tools/notebook-check.mjs dev` for the index, zoom, map, handwriting and rewind checks. For the two-night demo, use the path to its extracted game folder in place of `dev` and pass a screenshot directory followed by `touch,mouse`.
-
-With the dev server running, `node --import tsx tools/village-check.mjs [output-directory]` follows the three trips on French desktop and English touch layouts, reloads the save and checks the time spent and the notebook. Set `PS_URL` for another port.
 
 ## Play
 
@@ -111,16 +107,19 @@ pnpm dev        # http://localhost:5173
 pnpm test       # simulation and campaign rules (Vitest)
 pnpm typecheck
 pnpm build      # static build in dist/
-pnpm check      # typecheck + tests + build: what the deployment runs
+pnpm check      # typecheck + tests + build for deployment
+pnpm check:desktop  # with pnpm dev running and Chrome installed
 ```
+
+Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` plays through the village map, scavenging, save and reload, the return home and rewind in French at 1366 × 768 and English at 1920 × 1080. Pass a preview URL as an argument to check a production build. With dependencies already installed, you can invoke the same check directly with `node tools/desktop-check.mjs [URL]`. For night four, run `node --import tsx tools/projection-check.mjs dev`.
 
 ### Controls
 
-**Test traps** under **Tonight** opens a practice camera in the yard. On the first day you can also tap **Practice** beside the building tips on a phone. Choose a hedge and start. Three villagers follow the same lane each time, so you can test changes to your defenses. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
+**Test traps** under **Tonight** opens a practice camera in the yard. Choose a hedge and start. Three villagers follow the same lane each time, so you can test changes to your defenses. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
 
 | When | Input | Action |
 | --- | --- | --- |
-| Practice | click the trap in the picture, tap its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
+| Practice | click the trap in the picture, click its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
 | Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
 | Day | select the palisade and drag straight away | draw a line of palisades. Each post follows the stroke, including diagonals |
@@ -131,20 +130,17 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Day | `T` | show or hide the predicted walking routes, and the "zz" over the traps that never went off last night |
 | Day | `Backspace` or `Ctrl+Z` to undo, `Ctrl+Y` to redo | restore time, materials and defenses for the last job. A whole stroke of palisades counts as one job. Spending time or supplies elsewhere ends the undo sequence |
 | Day | click an intact defense, choose **Inspect** or press `I` over any device | check condition and last night’s tally. Compare a move, turn, repair or removal before confirming |
-| Inspect | select **Move**, then tap a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
+| Inspect | select **Move**, then click a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
 | Day | "Tout réparer" | repair every broken device the stock and the daylight allow |
 | Day | point at a trap | what it did last night, and how far it reaches |
 | Day | wheel | rotate the piece in hand, or zoom while panning, drawing a fence, or using an empty hand |
 | Day | right-drag | pan |
 | Day | `+` or `-` | zoom at the cursor, even when holding a defense |
 | Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
-| Day on touchscreens | hold still in the yard until the magnifier appears, then slide | release to inspect a defense, review a removal or build one piece, depending on the selected tool. Slide outside the yard to cancel |
-| Day on touchscreens | pinch or slide with two fingers | zoom and pan without placing, repairing or removing a defense |
-| Day on touchscreens | pick a defense, tap ↻ to turn it, then tap a tile or drag a palisade with one finger | build or draw a row. Tap the selected card again to free your hand |
-| Day | click or briefly tap a damaged device or door with an empty hand | repair the target under the initial press |
+| Day | click a damaged device or door with an empty hand | repair the target under the initial press |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
 | Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
-| Driveway | tap a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |
+| Driveway | click a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |
 | Driveway | play or scrub the maneuver | watch the wagon move and see which traps it touches. Red marks show breaks, gold marks show pushes |
 | Driveway | use the arrows to switch defenses, then choose a marked spot or **Dismantle** | compare coverage, supplies, daylight and the return trip. **Before** restores the original preview. Changes apply only on confirmation |
 | Village map | select a destination, then use the − and + buttons beside the search count | Compare the return time and remaining daylight. Plan fewer searches to set a target for this trip. Waiting for the herd, searching again or losing time at a puzzle can put you behind schedule. You can still change your mind. |
@@ -154,7 +150,7 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Encounter | `1`–`8` | pick a way out (each shows what it costs before it is chosen) |
 | Encounter | `Space` or click the plank | throw a washer where the marker is |
 | Night | `1`–`4`, `Tab` | switch camera (or click a thumbnail) |
-| Night | `Space` or tap the alert | check a breach or failing door first, then a trap with targets, then movement. If the alert names a trap, it opens its camera and page. Fire separately with its key or button. |
+| Night | `Space` or click the alert | check a breach or failing door first, then a trap with targets, then movement. If the alert names a trap, it opens its camera and page. Fire separately with its key or button. |
 | Night | `A Z E R T Y` (the top-left letter row on any layout) | fire the hand-fired traps of the current camera |
 | Night, one arm | the same keys | one hand works both rows: a key on the other row than the last one waits for the hand to get there (the hand on the trap bar shows it), then is done by itself |
 | Night | click a hand-fired trap in the feed | fire it |
@@ -169,11 +165,11 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Orchard | `Esc` | pause (every prompt can also be clicked or held with the pointer) |
 | Shed | hold `↑` (or `W`) | walk in, then release and hold again to crouch within his reach |
 | Shed | hold `←` / `→` (or `A` `D`) | move one place at a time between the workbench, the post and the shelf |
-| Shed | click or tap the painting | pick up the leads or hammer on the bench, take flour from the sack or fill the bowl at the tap |
+| Shed | click the painting | pick up the leads or hammer on the bench, take flour from the sack or fill the bowl at the tap |
 | Shed | `Space` (or `E`) at the bench or the shelf, `↑` there | the leads or the bowl; the hammer or the flour (taking one puts the other back) |
 | Shed | hold `Space` | sit in silence, out of reach; let him drink; send the current, from the bench; open the padlock |
 | Shed | `Space` crouched | flour in his hands, or the hammer |
-| Shed | `1`–`4` or tap a question | A steady voice means he has time to finish that answer if asked now. A fading voice may break off. |
+| Shed | `1`–`4` or click a question | A steady voice means he has time to finish that answer if asked now. A fading voice may break off. |
 | Shed | `↓` | step back, or out of his lunge; held at the post, go back out and leave him chained |
 | Radio | hold `↑` (or `W`) | lean in to the set |
 | Radio | hold `←` / `→` (or `A` `D`) | turn the dial |
@@ -182,7 +178,7 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Radio | hold `↓` | switch the set off; once answered, hang up |
 | The end | hold one of `A Z E R T Y`, hit `Space` | a chord, and the strings; `Enter` leaves once it is offered |
 | The end | `←` `→` at the shed, `Tab` during the song | choose how it is played: easy (three keys, slower notes, the default) or furious (six keys) |
-| The end | tap a difficulty, then tap the matching chord as its note reaches the box | play the song with one finger. Pause with the on-screen button or `Esc`. |
+| The end | click a difficulty, then click the matching chord as its note reaches the box | play the song with the mouse. Pause with the on-screen button or `Esc`. |
 | Band photos | swipe, tap a thumbnail, or use `←` and `→` | choose a photo and pause the slideshow. `Home` and `End` go to the first and last photos. `Esc` goes to the credits or back to the score. |
 | End screen | "Rejouer le morceau" | at the seventh dawn only, after the mower: the song again from the shed, for the record; the run stays where it ended. Left before the first note, it reads "Jouer le morceau" |
 | Title | `↑` and `↓`, `Home`, `End`, `Enter` | choose an available action. In Options, use `−` and `+` or the left and right arrows on the volume control. |
@@ -379,7 +375,7 @@ The handoff listed these as open. They are settled here so the game could be bui
 | Winning | there is none. Holding the seventh night leads to the mower, through the quiet dawn that used to be the victory, and the run is lost on it all the same; it is told apart by its words, its morning light, its nights held and by offering the song again instead of a night to replay. A save made as `won` before this loads as a run that held |
 | Records and endings seen | kept in the browser's local storage, apart from the save, so a new run keeps them; one record per way of playing; endings listed by chapter in `core/endings.ts`, where a new chapter adds its own in one line and an ending that can no longer be reached is listed as retired: still read, never counted. The title only shows the count once one ending has been seen |
 | Campaign | seven scripted nights; neighbours turn on fixed nights |
-| Before the game | a content warning, shown once per browser before the title; it names the kind of thing shown (violence, blood, flicker) and never a scene, so it cannot give the story away. On a touch screen without a mouse, a short guide to tapping and zooming in the yard appears before the large download. A keyboard and mouse are still recommended for some scenes. |
+| Before the game | a content warning, shown once per browser before the title; it names the kind of thing shown (violence, blood, flicker) and never a scene, so it cannot give the story away. Devices that report only touch input see the desktop requirements before downloading the game. |
 | Credits | a scene, not a list, opened from the title menu and from the end screen: the camera goes into the sticky note on the monitor ("A²&M, 2013, Le Puy-en-Velay"), comes out that summer behind a sofa in a student flat where three friends are having the idea, and returns to the desk thirteen years later, where the names roll on the protagonist's own screen and leave it to a photograph of that summer — the one real picture in the game (`art/photos/`). The room and the sofa are two layers, so the camera leans in between them; the three on the sofa are drawn only from behind, after that photograph as described in words (it is never sent to the image generator), in the pose it shows them in: arms round shoulders, looking up. What rises from the sofa as ideas is the game's own art, and only what the player has met: the rabbit waits for a finished run, and the rider on the mower for the seventh dawn. Escape leaves at any moment (`scenes/credits.ts`) |
 | Key labels | keys are read by position, so any layout plays; what is shown on them comes from the browser's layout map where there is one (Chromium), otherwise from what the keys type when pressed — one telling key gives the whole row (AZERTY, QWERTY, QWERTZ), and until then the language guesses (`engine/keys.ts`) |
 | Setting | a French village, following the concept art; names stay role labels |
@@ -435,6 +431,12 @@ docs/          concept, lore and art direction
 
 Tuning never requires touching combat logic: change `src/core/data/*`, then run `pnpm balance` to replay all seven nights against reference layouts. `pnpm balance --stove` plays night 5 and its crowd with the stove left in the kitchen or taken out on the porch, for the yard as it starts, the one five days pay for and the same work all laid on the gate (`playStoveNight`, `tests/operator.ts`); with the stove out, the two hours it takes to rig are taken off day 2, so that row stands behind one piece less. `pnpm balance --radio` plays night 7 with nobody at the back door, with someone holding it, and with someone holding it until he turns. `pnpm balance --relay` plays night 7 with what answers the relay, one at a time and together (nobody, the old +12 energy, the neighbour's lamp, the family at the gate, the Chief's whistle). `pnpm balance --arm` plays two arms against one, night by night, with an operator that watches one camera at a time through the same desk as the player; each run gets the yard its own daylight pays for, from a day-by-day model of searching and building (`yardBy` in `tests/operator.ts`, which says what it leaves out). `pnpm balance --shells` plays the week in a row with the shotgun's count carried from one dawn to the next evening, for the yards daylight pays for and the reference tiers, without finds and with a route that searches the three spots holding shells on the first day each is open (`yardBy(…, hunt)`), and with the trail, which searches them only from the morning after the gun first fired, as the papers lead a player to (`yardBy(…, day)`); it prints the shells fired each night, those left at each dawn and the nights lost with an empty gun. `--start n` replays it with another count in the gun, to weigh a change to `SHELLS.start` before making it. `--bolt` also prints the shells each plan fires. `pnpm balance --siren` plays nights 4 to 7 with the siren left in its box and with the call from each post, behind the yard its 45 minutes leave (and the one both wrong turns leave), then night 7 with the Mayor speaking through it and letting it pass (`mayorYields` on the simulation), for the yard daylight pays for and the reference tiers. Encounter numbers (odds, tolls, prices, daylight, how well each survivor throws) are in `src/core/data/rivals.ts`.
 
+### Additional development tools
+
+Older tours below include historical phone and tablet scenarios. These are outside the supported platform and the desktop test plan. Use the desktop checks under [Play](#play) and [Windows demo verification](docs/DEMO.md#verification) for releases.
+
+`tools/refuge-check.mjs`, `tools/notebook-check.mjs` and `tools/village-check.mjs` are older tours of the monitors, field notebook and village trips. They include touch profiles.
+
 `node tools/home-shots.mjs <dir> [url]` photographs the home phase on a running dev server: the yard by day from both sides, up close, at the edge of the world and at four hours of the day, then the night desk on each camera. `node tools/home-perf.mjs [url]` prints what that costs: the one-off painting of the ground, and the frame pace and scene work by day and at the night desk (`PS_GPU=1` to rasterise on the GPU).
 
 `node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop and phone. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
@@ -447,9 +449,9 @@ Tuning never requires touching combat logic: change `src/core/data/*`, then run 
 
 `node --import tsx tools/drill-check.mjs dev` tries the gate and barn, builds a log on the highlighted route, tests it again and undoes the build with touch and mouse controls. It also checks that practice leaves the campaign and the night lesson untouched.
 
-`node --import tsx tools/opening-check.mjs dev` exercises the touch guide, the first warning, the desk controls, the opening broadcast, the return to the yard and the protection against replacing a save with a double tap. Substitute a preview URL or the demo’s extracted `game` directory for `dev` to test a built copy.
+`node --import tsx tools/opening-check.mjs dev` exercises the desktop requirements, the first warning, the desk controls, the opening broadcast, the return to the yard and the protection against replacing a save with a double tap. Substitute a preview URL or the demo’s extracted `game` directory for `dev` to test a built copy.
 
-Every tour drives the installed Chrome by default; `PS_BROWSER=firefox` or `PS_BROWSER=webkit` (the nearest thing to Safari) runs it in Playwright's own build of those, once `npx playwright-core install firefox webkit` has fetched them. `node tools/credits-shots.mjs <dir> [url]` opens the credits and saves a screenshot at each moment of their script (`PS_SEEN=1` as someone who has finished a run, `PS_REAL=1` at their own pace). `node tools/boot-shots.mjs <dir> [url]` shows what a visitor meets first: the content warning, the title behind it, touch controls on a phone, and the trap keys relabelled when the keyboard gives its layout away. `node tools/egg-shots.mjs <dir> [url]` shows the things that are of no use: the test card, the screensaver and its corner, the horn and the well.
+Every tour drives the installed Chrome by default; `PS_BROWSER=firefox` or `PS_BROWSER=webkit` (the nearest thing to Safari) runs it in Playwright's own build of those, once `npx playwright-core install firefox webkit` has fetched them. `node tools/credits-shots.mjs <dir> [url]` opens the credits and saves a screenshot at each moment of their script (`PS_SEEN=1` as someone who has finished a run, `PS_REAL=1` at their own pace). `node tools/boot-shots.mjs <dir> [url]` shows what a visitor meets first: the content warning, the title behind it, the desktop requirements, and the trap keys relabelled when the keyboard gives its layout away. `node tools/egg-shots.mjs <dir> [url]` shows the things that are of no use: the test card, the screensaver and its corner, the horn and the well.
 
 `node --import tsx tools/seals-check.mjs dev [dir]` plays the garage padlock and the police rack in both orders. It checks the papers, the two wrong seals, the locked cell, the last day and nine viewport sizes in French and English. Use a full-game URL or build directory in place of `dev` to test a release. The two-night demo ends before the police station opens.
 

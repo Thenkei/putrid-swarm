@@ -931,10 +931,10 @@ export const fr = {
       go: 'J’ai compris',
     },
     touch: {
-      title: 'Jouer au toucher',
+      title: 'Version pour ordinateur',
       lines: [
-        'Dans la cour, touchez un objet pour l’examiner. Écartez deux doigts pour zoomer.',
-        'Pour certaines scènes, le clavier et la souris restent conseillés.',
+        'Pour jouer à Putrid Swarm, utilisez un ordinateur avec un clavier et une souris.',
+        'Les téléphones et les tablettes ne sont pas pris en charge.',
       ],
       note: 'Le premier chargement peut consommer beaucoup de données.',
       go: 'Charger le jeu',
