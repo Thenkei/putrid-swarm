@@ -48,7 +48,7 @@ export class MapScene implements Scene {
   private readonly hour: string;
   private toll = false;
 
-  constructor(private readonly app: App) {
+  constructor(private readonly app: App, private readonly lead?: LocationId) {
     this.hour = [this.state.seed, this.state.day, Math.floor(DAY_HOURS - this.state.hoursLeft)].join('/');
   }
 
@@ -64,6 +64,12 @@ export class MapScene implements Scene {
     this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
     this.build();
+    if (this.lead && reachableNotes(this.state).some(note => note.place === this.lead)) this.follow(this.lead);
+  }
+
+  private follow(place: LocationId): void {
+    this.select(place);
+    this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
   }
 
   private build(): void {
@@ -172,10 +178,8 @@ export class MapScene implements Scene {
         el('p', { text: s.map.choose }),
         notes.length ? el('section', { class: 'map-notes' }, [
           el('b', { text: L('Avant la nuit', 'Before dark') }),
-          ...notes.map(({ place, words }) => el('button', { data: { route: place }, onClick: () => {
-            this.select(place);
-            this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
-          } }, [el('strong', { text: s.location[place].name }), words])),
+          ...notes.map(({ place, words }) => el('button', { data: { route: place }, onClick: () => this.follow(place) },
+            [el('strong', { text: s.location[place].name }), words])),
         ]) : null,
       ]),
       el('div', { class: 'map-actions' }, [back]),

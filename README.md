@@ -77,11 +77,15 @@ With the dev server running, `node tools/refuge-check.mjs [output-directory]` to
 
 Each morning the village map changes. Follow the tyre marks across the Mower’s lawn, watch for the blue light at the station and count the empty chairs outside the town hall. The map keeps the same landmarks and roads all week.
 
-**Avant la nuit / Before dark** appears in Hugo’s notebook at home and beside the map. A line on the map selects the destination and shows the trip budget. You still decide whether to drive. The list follows the leads Hugo has found, who will be there at arrival, the time left to get home and what is missing for repairs. It can point to an unsearched lot, but a rival or an earlier visitor may still get there first.
+**Hugo’s field notebook** opens from the shelf in the yard. Select **Index** or press Ctrl+F inside the book to look up a name, clue or date. Accents are optional. **My notes** and **Pictures** filter the results. Pick a line to find its page, then open a print or key tracing to inspect it. Tap the image or use + and − to zoom, drag to move around and press 0 to see it whole. **Write** takes you to today's page. You can edit older notes in place. Your words survive a rewind, while discoveries follow the restored game.
+
+**Avant la nuit / Before dark** appears in Hugo’s notebook at home and beside the map. Choose **Show on map** on the shelf copy or select a line on the map to see the trip budget. You still decide whether to drive. The list follows the leads Hugo has found, who will be there at arrival, the time left to get home and what is missing for repairs. It can point to an unsearched lot, but a rival or an earlier visitor may still get there first.
 
 **La quatorzième / The fourteenth** starts in the empty shed on Tuesday. Look at the daisies, then ask about them at the satchel on the bicycle in the post office. You have through Thursday to take the last one back. The last gesture takes fifteen minutes and always leaves time to drive home. The notebook keeps what happened, the village remembers and the Mail Carrier’s arrival on night five changes with your answer.
 
 The last rush of night one puts more pressure on the gate. On day two, the Mail Carrier warns Hugo about the crowd in the woods while he still has the day to prepare. That night 51 villagers come up the lane before the Mower. The closing waves of nights five, six and seven pair heavy arrivals at different doors. The radio forecast still gives the same totals for each door on the last night.
+
+Run `node --import tsx tools/notebook-check.mjs dev` for the index, zoom, map, handwriting and rewind checks. For the two-night demo, use the path to its extracted game folder in place of `dev` and pass a screenshot directory followed by `touch,mouse`.
 
 With the dev server running, `node --import tsx tools/village-check.mjs [output-directory]` follows the three trips on French desktop and English touch layouts, reloads the save and checks the time spent and the notebook. Set `PS_URL` for another port.
 

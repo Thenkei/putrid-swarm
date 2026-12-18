@@ -13,13 +13,13 @@ export const keys = [
 ] as const;
 type Key = (typeof keys)[number];
 
-export function keyDrawing(key: Key, rubbing = false) {
+export function keyDrawing(key: Key, rubbing = false, scale = 2) {
   const canvas = el('canvas');
-  canvas.width = 360;
-  canvas.height = 130;
+  canvas.width = 180 * scale;
+  canvas.height = 65 * scale;
   canvas.setAttribute('aria-hidden', 'true');
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  ctx.scale(scale, scale);
   const shape = new Path2D('M 54 24 Q 52 9 38 8 L 24 8 Q 9 9 9 27 L 9 37 Q 9 54 24 55 L 38 55 Q 51 54 54 40 L 61 40 L 62 44 L 69 44 L 69 38');
   for (const cut of key.cuts) {
     shape.lineTo(cut - 7, 38);
@@ -87,10 +87,10 @@ export function garageRing(seed: number, place: 'pocket' | 'cart', held = 0, cho
   return ring;
 }
 
-export function notebookPage(seed: number, index: number) {
+export function notebookPage(seed: number, index: number, scale = 2) {
   const key = keys[keyForGarageModel(seed, index)]!;
   const page = el('figure', { class: 'garage-key-rubbing' }, [
-    el('figcaption', { text: garageModels[index]! }), keyDrawing(key, true),
+    el('figcaption', { text: garageModels[index]! }), keyDrawing(key, true, scale),
   ]);
   page.setAttribute('role', 'img');
   page.setAttribute('aria-label', garageModels[index] + ' · ' + L(key.fr, key.en));

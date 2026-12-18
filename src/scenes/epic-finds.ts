@@ -211,6 +211,10 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
   spot.setAttribute('aria-label', words.title);
   spot.setAttribute('aria-haspopup', 'dialog');
   function inspect(kind: Find) {
+    // A small screen opens the same discovery from a line beneath the painting.
+    const from = document.activeElement;
+    const origin = from instanceof HTMLButtonElement && from.classList.contains('place-list-item')
+      && from.dataset.line === spot.dataset.line ? from : spot;
     const duration = actionSeconds[kind];
     let actionAge: number = duration;
     const frame = el('canvas', { class: 'room-overlay' });
@@ -364,7 +368,9 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
         activeDialog = null;
         advance = undefined;
       }
-      if (spot.isConnected && !activeDialog) spot.focus({ preventScroll: true });
+      if (spot.isConnected && !activeDialog) {
+        (origin.getClientRects().length ? origin : spot).focus({ preventScroll: true });
+      }
     }, { once: true });
     activeDialog = dialog;
     advance = dt => {

@@ -39,7 +39,7 @@ export function goDay(app: App, options: DayOptions = {}): void {
   if (import.meta.env.MODE === 'demo' && app.state && app.state.day > 2) return app.go(() => new DemoEnd(app));
   app.go(() => new DayScene(app, options));
 }
-export const goMap = (app: App): void => app.go(() => new MapScene(app));
+export const goMap = (app: App, lead?: LocationId): void => app.go(() => new MapScene(app, lead));
 export const goCrossing = (app: App, id: LocationId, yardMinutes?: number): void => app.go(() => new CrossingScene(app, id, yardMinutes));
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void => app.go(() => new LocationScene(app, id, meeting));
 export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));

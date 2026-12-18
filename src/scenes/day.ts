@@ -619,7 +619,7 @@ export class DayScene implements Scene {
         title: fresh ? fmt(s.day.undoTitle, { name: s.device[fresh.type].name }) : s.day.undoNone,
         onClick: () => this.undo(),
       })]),
-      el('div', { class: 'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, 'shelf')]),
+      el('div', { class: 'band-shelf' }, [deskButton(this.app), notebookButton(this.app, undefined, undefined, place => goMap(this.app, place))]),
     ]);
 
     // Doors and house. Each door also says how many working traps stand on the way to it.

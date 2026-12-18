@@ -229,7 +229,7 @@ export function weekButton(app: App, refresh: () => void) {
   const id = today(state);
   const pending = id && !decision(state,id) ? id : undefined;
   if (!pending && !log(state).length) return null;
-  const notebook = L('Carnet','Week notes');
+  const notebook = L('La semaine','Week notes');
   const button = el('button', { class: 'btn week-button', data: { incident: pending ?? 'log' },
     text: pending ? '✦  ' + story(pending)[1] : notebook, onClick: open,
   });
