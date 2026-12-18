@@ -390,7 +390,11 @@ export const zoneOf = (presence: number): Zone =>
   presence < SHED.feral ? 'feral' : presence < SHED.lucid ? 'drift' : presence <= SHED.breaking ? 'lucid' : 'breaking';
 
 /** He is there, nothing else is going on, and there is something left to ask. */
-export const canAsk = (shed: Shed): boolean => shed.beat === 'play' && shed.presence >= SHED.lucid && questionsLeft(shed).length > 0;
+export const canAsk = (shed: Shed): boolean => shed.beat === 'play' && shed.hold === 0 && shed.presence >= SHED.lucid && questionsLeft(shed).length > 0;
+
+/** Seconds he could keep speaking if asked now, before the next surge. */
+const speechDrain = (shed: Shed): number => pullOf(shed) + SHED.answerDrain;
+export const voiceSeconds = (shed: Shed): number => Math.max(0, shed.presence - SHED.lucid) / speechDrain(shed);
 
 export const questionsLeft = (shed: Pick<Shed, 'learned' | 'fragments'>): Question[] =>
   QUESTIONS.filter((q) => (q === 'first' ? shed.fragments < SHED.firstCuts.length : !shed.learned.includes(q)));
@@ -494,7 +498,7 @@ export function tick(shed: Shed, dt: number, held: Held = NOTHING_HELD): Turn {
 function answering(shed: Shed, dt: number): Turn {
   const question = shed.asking;
   if (question === null) return same({ ...shed, beat: 'play', clock: 0 });
-  const next: Shed = { ...shed, presence: clamp01(shed.presence - (pullOf(shed) + SHED.answerDrain) * dt) };
+  const next: Shed = { ...shed, presence: clamp01(shed.presence - speechDrain(shed) * dt) };
   const cues: Cue[] = [];
   if (question === 'first') {
     // That one, the virus never lets out whole.
@@ -599,7 +603,7 @@ export function press(shed: Shed, key: Press): Turn {
 
   if (key.startsWith('ask_')) {
     const question = key.slice(4) as Question;
-    if (!canAsk(shed) || !questionsLeft(shed).includes(question) || shed.hold > 0) return same(shed);
+    if (!canAsk(shed) || !questionsLeft(shed).includes(question)) return same(shed);
     return { shed: { ...shed, beat: 'answer', clock: 0, asking: question }, cues: [{ type: 'asked', question }] };
   }
 
@@ -714,7 +718,7 @@ export function promptsOf(shed: Shed): Prompt[] {
       const still = shed.heading === null;
       if (still && shed.place === 'post') {
         if (shed.hold === 0) prompts.push({ id: 'approach', progress: shed.near });
-        if (shed.holding === 'leads') prompts.push({ id: 'clip' });
+        if (shed.holding === 'leads' && shed.near === 0 && shed.hold === 0) prompts.push({ id: 'clip' });
         else if (shed.near === 0 && shed.hold === 0 && quietHands(shed)) prompts.push({ id: 'silence' });
         if (shed.near === 0) prompts.push({ id: 'leave', progress: shed.hold });
       }

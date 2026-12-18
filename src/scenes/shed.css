@@ -1,0 +1,127 @@
+/* Dialogue stays separate from the hands, even as the voice fades mid-gesture. */
+.shed .shed-questions {
+  position:absolute; left:22px; top:48%; transform:translateY(-50%);
+  display:grid; gap:7px; width:304px; z-index:1; pointer-events:none;
+}
+#ui .shed .shed-questions .ask {
+  position:relative; inset:auto !important; transform:none; animation:none; pointer-events:auto;
+  opacity:1; max-width:none; padding:7px 10px; min-height:56px; gap:10px; justify-content:start;
+  flex-direction:row; background:linear-gradient(100deg,#18120df7,#2e2119ee); border:1px solid #aa8d60;
+  border-radius:4px; filter:none; color:#f8ecd1;
+}
+.shed .shed-questions .ask .what {
+  position:static; width:auto; height:auto; clip-path:none; overflow:visible; margin:0;
+  white-space:normal; font-size:19px; line-height:1.04; letter-spacing:.01em;
+  text-transform:none; align-items:start; text-align:left;
+}
+.shed .shed-questions .ask .what small {
+  margin:3px 0 0; color:#c2dfa7; font-size:13px; letter-spacing:.09em; text-transform:uppercase;
+}
+.shed .shed-questions .ask.fragile .what small { color:#ffb375; }
+.shed .shed-questions .qte-ask_first .what small { color:#cabfa9; }
+.shed .shed-questions .ask kbd { min-width:28px; height:28px; font-size:18px; }
+#ui .shed .shed-questions .ask:is(:hover,:focus-visible,:active) {
+  border-color:#ffdd85; background:#4d361c; color:#fff6d8;
+}
+.shed.orchard-run .shed-window {
+  font:600 19px/1.1 var(--hud-font); animation:none; letter-spacing:.02em;
+  top:0; height:54px; width:235px; display:flex; align-items:center;
+}
+.shed.orchard-run .shed-window.danger { color:#ff9e74; }
+.shed.orchard-run .shed-gauge { padding:3px 0; gap:12px; }
+.shed .shed-gauge b { min-width:100px; }
+.shed .shed-gauge .remnant { font-size:14px; letter-spacing:.05em; }
+.shed .shed-gauge .remnant .bar { width:110px; }
+.shed .orchard-pause { min-height:44px; }
+.shed:has(.orchard-card) .orchard-pause { display:none; }
+.shed .qte-layer .qte-dodge { z-index:2; }
+.shed .chapter-point::before { left:auto; right:0; }
+.shed .shed-questions[inert] { visibility:hidden; }
+.shed .qte-told .qte-tell { min-height:44px; }
+.shed .qte-told:has(.qte-tell:nth-child(5)) { gap:0 15px; }
+.shed .qte-go_left, .shed .qte-go_right { top:510px !important; }
+.shed .orchard-card:not(:has(.chapter-revisit[open])) {
+  display:grid; grid-template-rows:minmax(0,1fr) auto auto;
+}
+.shed .orchard-record { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.shed .shed-dressing { margin:4px 0; font:600 16px/1.1 var(--hud-font); letter-spacing:.03em; color:#7e4027; }
+@media (pointer:fine) and (min-width:1101px) and (min-height:611px) {
+  body:has(.replay-exit) .shed .shed-gauge { left:265px; transform:none; }
+  body:has(.replay-exit) .shed .shed-gauge .bands { width:170px; }
+  body:has(.replay-exit) .shed .shed-gauge .remnant { margin-left:210px; }
+}
+
+/* The orchard and shed share the letterbox, captions, inspection and report.
+   The shed needs room for four replies as well as five simultaneous actions. */
+@media (pointer:coarse), (max-width:1100px), (max-height:610px) {
+  #stage:has(.shed.orchard-run) { --head:54px; --foot:72px; }
+  .shed .shed-questions {
+    width:clamp(146px,28vw,296px); left:5px; gap:3px;
+    top:calc(var(--upper) + var(--picture) / 2);
+  }
+  #ui .shed .shed-questions .ask {
+    grid-column:auto; width:100%; min-height:44px; height:clamp(44px,11dvh,60px);
+    padding:1px 5px; gap:4px;
+  }
+  .shed .shed-questions .ask .what { font-size:clamp(14px,2.1vw,18px); line-height:1; }
+  .shed .shed-questions .ask .what small { margin-top:1px; font-size:12px; line-height:1; }
+  .shed .shed-questions .ask kbd { min-width:18px; height:22px; padding:2px; font-size:14px; }
+  .shed.orchard-run .shed-gauge {
+    top:calc(var(--upper) - 52px); height:50px; bottom:auto; left:6px; align-items:stretch;
+    width:min(340px,48vw); min-height:0; transform:none; flex-direction:column;
+    justify-content:center; gap:3px; padding:0; background:none; border:none;
+  }
+  .shed .shed-gauge :is(.row,.remnant) { width:100%; gap:8px; }
+  .shed .shed-gauge .bands, .shed .shed-gauge .remnant .bar { flex:1; width:auto; height:10px; }
+  .shed .shed-gauge .remnant { font-size:12px; letter-spacing:.035em; }
+  .shed .shed-gauge b { font-size:15px; min-width:0; letter-spacing:.045em; }
+  .shed.orchard-run .shed-window {
+    top:calc(var(--upper) - 51px); height:48px; left:calc(min(340px,48vw) + 16px);
+    width:auto; right:86px; justify-content:center; text-align:center;
+    font-size:clamp(15px,2.2vw,18px); line-height:1.05; text-shadow:none;
+  }
+  .shed.orchard-run .shed-gauge:not(.on) + .shed-window { left:8px; justify-content:start; }
+  #ui .shed .orchard-pause { top:calc(var(--upper) - 49px); right:5px; }
+  #ui .shed .qte-layer .qte { padding:2px; max-width:320px; }
+  #ui .shed .qte-layer .qte .what { font-size:clamp(14px,2.25vw,19px); line-height:1.02; letter-spacing:.01em; }
+  .shed .qte-layer .qte .what small { letter-spacing:.04em; font-size:12px; }
+  #ui .shed .qte-layer .qte-dodge { max-width:none; background:#742619; border-color:#ffbd8a; }
+  #ui .shed .qte-layer .qte-go_left { margin-right:auto; }
+  #ui .shed .qte-layer .qte-go_right { margin-left:auto; }
+  .shed .shed-card .learned { font-size:16px; line-height:1.16; margin:6px 0; }
+  .shed .shed-card .learned li + li { margin-top:2px; }
+  #stage:has(.shed .ask) #subtitle { left:64%; max-width:65vw; }
+  body:has(.replay-exit) .shed .shed-window { display:none; }
+  body:has(.shed.orchard-run) .replay-exit { left:auto; right:84px; top:3px; transform:none; }
+}
+@media (max-aspect-ratio:5/4) and (max-width:1100px), (pointer:coarse) and (orientation:portrait) {
+  #stage:has(.shed.orchard-run) {
+    --head:76px; --speech:clamp(36px,6.8dvh,58px);
+    --foot:calc(162px + var(--speech));
+    --shot:min(108vw,(100dvh - var(--head) - var(--foot)) * 1280 / 612);
+  }
+  #stage:has(.shed.orchard-run[data-talking]) { --foot:calc(266px + var(--speech)); }
+  #stage:has(.shed.orchard-run .ask) #subtitle { left:50%; max-width:94vw; }
+  .shed.orchard-run .shed-gauge { width:calc(100vw - 90px); }
+  .shed.orchard-run .shed-window {
+    left:6px; top:calc(var(--upper) - 74px); height:22px; text-align:left;
+    justify-content:start; right:6px; font-size:16px;
+  }
+  .shed.orchard-run .shed-gauge:not(.on) + .shed-window { top:calc(var(--upper) - 48px); height:44px; right:86px; }
+  .shed .shed-questions, .shed .qte-layer {
+    grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px;
+    left:50%; width:min(100vw,640px); transform:translateX(-50%);
+  }
+  .shed .shed-questions { top:calc(var(--lower) + var(--speech) + 3px); padding:0 6px; }
+  #ui .shed .shed-questions .ask { height:48px; }
+  .shed .shed-questions .ask .what { font-size:clamp(14px,4.2vw,17px); }
+  .shed .qte-layer { grid-auto-rows:48px; height:162px; }
+  .shed[data-talking] .qte-layer { top:calc(var(--lower) + var(--speech) + 104px); }
+  #ui .shed .qte-layer .qte { width:100%; max-width:none; }
+  #ui .shed .qte-layer .qte .what { font-size:clamp(14px,4.2vw,17px); }
+  #ui .shed .qte-layer .qte .what small { margin-top:1px; line-height:1; }
+  #ui .shed .qte-layer .qte:is(.qte-go_left,.qte-go_right) { grid-row:3; }
+  #ui .shed .qte-layer .qte-leave { grid-column:1/-1; }
+  body:has(.shed.orchard-run) .replay-exit { top:4px; left:50%; right:auto; transform:translateX(-50%); }
+  body:has(.replay-exit) #stage:has(.shed.orchard-run) { --head:102px; }
+}

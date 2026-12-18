@@ -24,6 +24,7 @@ import {
   shedVisit,
   startShed,
   tick,
+  voiceSeconds,
   zoneOf,
   type Cue,
   type Held,
@@ -37,6 +38,37 @@ import type { GameState, NightReport } from '../src/core/types';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
+
+describe('the voice at the post', () => {
+  it('predicts a complete reply or an interruption at the actual speaking pace', () => {
+    for (const answers of [0, 1, 2, 4]) for (const question of ['stash', 'tonight', 'chief'] as const) {
+      for (const presence of [.55, .65, .71, .78, .84, .92]) {
+        const state: Shed = { ...startShed(), beat: 'play', named: true, answers, presence };
+        const time = voiceSeconds(state);
+        const delay = SHED.answerSeconds[question];
+        let current = press(state, `ask_${question}`).shed;
+        for (let n = 0; n < 400 && current.beat === 'answer'; ++n) current = tick(current, STEP).shed;
+        expect(current.answers).toBe(answers + 1);
+        if (Math.abs(time - delay) > STEP) expect(current.learned.includes(question)).toBe(time > delay);
+      }
+    }
+    expect(voiceSeconds(startShed())).toBe(0);
+  });
+
+  it('offers no unanswered controls during a held exit, unlock or reach for the chain', () => {
+    const state: Shed = { ...startShed(), beat: 'play', named: true, presence: .78 };
+    for (const close of [false, true]) {
+      const busy = { ...state, close, hold: .4 };
+      expect(promptsOf(busy).some(p => p.id.startsWith('ask_'))).toBe(false);
+      expect(press(busy, 'ask_stash').shed).toBe(busy);
+    }
+    for (const extra of [{ near: .5 }, { hold: .5 }]) {
+      const busy: Shed = { ...state, holding: 'leads', ...extra };
+      expect(promptsOf(busy).some(p => p.id === 'clip')).toBe(false);
+      expect(press(busy, 'act').shed.wired).toBe(false);
+    }
+  });
+});
 const unwrap = <T>(r: { ok: true; value: T } | { ok: false; error: unknown }): T => {
   if (!r.ok) throw new Error(`expected ok, got ${JSON.stringify(r.error)}`);
   return r.value;

@@ -43,11 +43,11 @@ export function bindPromptButton(button: HTMLButtonElement, layer: HTMLElement, 
 }
 
 /** Timed scenes can replace their controls between a press and its release. */
-export function replacePrompts(layer: HTMLElement, nodes: HTMLElement[], fallback: HTMLElement): void {
+export function replacePrompts(layer: HTMLElement, nodes: HTMLElement[], fallback: HTMLElement, showLegend = true): void {
   const active = document.activeElement;
   const id = active instanceof HTMLElement && layer.contains(active) ? active.dataset['promptFocus'] : undefined;
   layer.replaceChildren(...nodes);
-  tell(nodes, fallback);
+  if (showLegend) tell(nodes, fallback);
   if (id) (layer.querySelector<HTMLElement>(`[data-prompt-focus="${CSS.escape(id)}"]`) ?? fallback).focus({ preventScroll: true });
 }
 
