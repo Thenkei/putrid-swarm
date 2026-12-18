@@ -90,6 +90,17 @@ const BENCH_ITEMS: Readonly<Record<'leads' | 'hammer', { readonly x: number; rea
   hammer: { x: 628, y: 438, w: 344, h: 166 },
 };
 const BENCH_BARE = 'plate_shed_bench_bare';
+// Match the painted objects and the hand animation. Only reversible pickups
+// live on the scenery. Using a tool on the baker requires a separate action.
+const SUPPLIES = {
+  ...BENCH_ITEMS,
+  bowl: { x: 18, y: 205, w: 228, h: 329 },
+  flour: { x: 250, y: 227, w: 188, h: 273 },
+};
+const PICKUP: Partial<Record<PromptId, Item>> = {
+  take_bowl: 'bowl', refill: 'bowl', take_flour: 'flour', take_hammer: 'hammer', take_leads: 'leads',
+  put_bowl: 'bowl', put_flour: 'flour', put_hammer: 'hammer', put_leads: 'leads',
+};
 
 /**
  * The hand taking the leads or the hammer off the bench, painted key by key (tools/fp-hands.py): it reaches in
@@ -399,6 +410,8 @@ export class ShedScene implements Scene {
   private titleEl!: HTMLElement;
   private promptsEl!: HTMLElement;
   private questionsEl!: HTMLElement;
+  private suppliesEl!: HTMLElement;
+  private readonly pickups = new Map<PromptId, HTMLButtonElement>();
   private gaugeEl!: HTMLElement;
   private needleEl!: HTMLElement;
   private zoneEl!: HTMLElement;
@@ -433,6 +446,7 @@ export class ShedScene implements Scene {
     this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: fmt(s.shed.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.questionsEl = el('div', { class: 'shed-questions' });
+    this.suppliesEl = el('div', { class: 'shed-supplies' });
     this.needleEl = el('i', { class: 'needle' });
     this.zoneEl = el('b');
     const bands = el('span', { class: 'bands' }, [
@@ -452,7 +466,7 @@ export class ShedScene implements Scene {
     this.overlay = el('div');
     const pauseOverlay = el('div');
     this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
-    this.root = el('div', { class: 'orchard orchard-run orchard-scene shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.questionsEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
+    this.root = el('div', { class: 'orchard orchard-run orchard-scene shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.suppliesEl, this.questionsEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.shed.title);
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
@@ -1282,11 +1296,14 @@ export class ShedScene implements Scene {
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
+      this.pickups.clear();
+      this.suppliesEl.replaceChildren();
       const nodes = prompts.map((prompt) => this.buildPrompt(prompt));
       replacePrompts(this.questionsEl, nodes.filter(node => node.classList.contains('ask')), this.root, false);
       replacePrompts(this.promptsEl, nodes.filter(node => !node.classList.contains('ask')), this.root);
     }
     const held = this.held();
+    this.positionSupplies();
     for (const prompt of prompts) {
       const node = this.promptEls.get(prompt.id);
       if (!node) continue;
@@ -1333,6 +1350,27 @@ export class ShedScene implements Scene {
     this.noteEl.classList.toggle('on', note !== '');
   }
 
+  /** Map the hit areas and key hints through the actual camera, including the settling motion. */
+  private positionSupplies(): void {
+    if (!this.pickups.size) return;
+    const layer = this.groundShots()[0]!;
+    const top = -OVER * layer.shot.focusY;
+    for (const [id, button] of this.pickups) {
+      const box = SUPPLIES[PICKUP[id]!];
+      const a = pointOnShot(layer.shot, layer.cam, { x: box.x, y: box.y + top });
+      const b = pointOnShot(layer.shot, layer.cam, { x: box.x + box.w, y: box.y + box.h + top });
+      button.style.left = a.x / STAGE_W * 100 + '%';
+      button.style.top = a.y / STAGE_H * 100 + '%';
+      button.style.width = (b.x - a.x) / STAGE_W * 100 + '%';
+      button.style.height = (b.y - a.y) / STAGE_H * 100 + '%';
+      const key = this.promptEls.get(id)!;
+      key.style.left = (a.x + b.x) / 2 + 'px';
+      key.style.top = Math.max(BAR + 30, a.y - 20) + 'px';
+    }
+    // The camera turns toward the wall while the current flows.
+    this.suppliesEl.hidden = this.away > .05;
+  }
+
   private buildPrompt(prompt: Prompt): HTMLElement {
     const s = S();
     const o = this.shed;
@@ -1361,6 +1399,18 @@ export class ShedScene implements Scene {
       }));
     }
     bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
+    const item = PICKUP[prompt.id];
+    if (item) {
+      const pickup = el('button', {
+        class: 'shed-pickup', data: { item }, title: label,
+        onClick: () => this.promptDown(prompt.id),
+        onEnter: () => node.classList.add('aimed'), onLeave: () => node.classList.remove('aimed'),
+      });
+      pickup.tabIndex = -1; // Tab already reaches this action via its labelled key.
+      pickup.setAttribute('aria-label', label);
+      this.pickups.set(prompt.id, pickup);
+      this.suppliesEl.append(pickup);
+    }
     this.promptEls.set(prompt.id, node);
     return node;
   }
@@ -1701,7 +1751,7 @@ export class ShedScene implements Scene {
     if (this.phase === 'intro' || o.beat === 'arrive') {
       // In at the door, toward the shape against the post.
       const w = smooth(o.walk);
-      const zoom = 1.04 + this.time * 0.005 + w * 0.9;
+      const zoom = 1.04 + (still ? 0 : Math.min(this.time, INTRO_SECONDS) * .005) + w * 0.9;
       const cam: Cam = { zoom, x: lerp(CX, SPOT.far.x, w), y: lerp(CY, SPOT.far.y - 60, w) + bob };
       const arriving = clamp01((o.walk - POST_FADE_START) / (1 - POST_FADE_START));
       const shots: ShotLayer<Place>[] = [{ shot: WIDE, cam, alpha: 1 }];

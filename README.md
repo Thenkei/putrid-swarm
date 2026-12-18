@@ -143,6 +143,7 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 | Orchard | `Esc` | pause (every prompt can also be clicked or held with the pointer) |
 | Shed | hold `↑` (or `W`) | walk in, then release and hold again to crouch within his reach |
 | Shed | hold `←` / `→` (or `A` `D`) | move one place at a time between the workbench, the post and the shelf |
+| Shed | click or tap the painting | pick up the leads or hammer on the bench, take flour from the sack or fill the bowl at the tap |
 | Shed | `Space` (or `E`) at the bench or the shelf, `↑` there | the leads or the bowl; the hammer or the flour (taking one puts the other back) |
 | Shed | hold `Space` | sit in silence, out of reach; let him drink; send the current, from the bench; open the padlock |
 | Shed | `Space` crouched | flour in his hands, or the hammer |

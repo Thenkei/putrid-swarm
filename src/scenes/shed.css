@@ -37,6 +37,22 @@
 .shed .qte-layer .qte-dodge { z-index:2; }
 .shed .chapter-point::before { left:auto; right:0; }
 .shed .shed-questions[inert] { visibility:hidden; }
+.shed .shed-supplies {
+  position:absolute; inset:0; pointer-events:none;
+}
+.shed .shed-pickup {
+  position:absolute; border:0; border-radius:20%; padding:0;
+  background:none; cursor:grab; pointer-events:auto; touch-action:manipulation;
+}
+.shed .shed-pickup:is(:hover,:focus-visible) {
+  background:radial-gradient(closest-side,#ffda751c,#ffe2990f 65%,transparent);
+  outline:2px dashed #ffe1a0b3; outline-offset:-3px;
+}
+.shed .qte.aimed kbd { color:#311c0c; background:#ffca66; }
+#ui .shed .qte-layer .qte.aimed { border-color:#ffca66; }
+@media (aspect-ratio > 5/4) {
+  .shed:has(.shed-pickup:is([data-item=bowl],[data-item=flour])) .shed-questions { left:auto; right:6px; }
+}
 .shed .qte-told .qte-tell { min-height:44px; }
 .shed .qte-told:has(.qte-tell:nth-child(5)) { gap:0 15px; }
 .shed .qte-go_left, .shed .qte-go_right { top:510px !important; }
@@ -55,6 +71,10 @@
    The shed needs room for four replies as well as five simultaneous actions. */
 @media (pointer:coarse), (max-width:1100px), (max-height:610px) {
   #stage:has(.shed.orchard-run) { --head:54px; --foot:72px; }
+  .shed .shed-supplies {
+    inset:calc(50% + var(--shift)) auto auto 50%; width:var(--shot); height:calc(var(--shot) * 9 / 16);
+    transform:translate(-50%,-50%);
+  }
   .shed .shed-questions {
     width:clamp(146px,28vw,296px); left:5px; gap:3px;
     top:calc(var(--upper) + var(--picture) / 2);
@@ -91,6 +111,9 @@
   .shed .shed-card .learned { font-size:16px; line-height:1.16; margin:6px 0; }
   .shed .shed-card .learned li + li { margin-top:2px; }
   #stage:has(.shed .ask) #subtitle { left:64%; max-width:65vw; }
+  @media (aspect-ratio > 5/4) {
+    #stage:has(.shed .ask):has(.shed-pickup:is([data-item=bowl],[data-item=flour])) #subtitle { left:36%; }
+  }
   body:has(.replay-exit) .shed .shed-window { display:none; }
   body:has(.shed.orchard-run) .replay-exit { left:auto; right:84px; top:3px; transform:none; }
 }

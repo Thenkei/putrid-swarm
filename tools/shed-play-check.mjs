@@ -7,7 +7,7 @@ import { SHED } from '../src/core/shed.ts';
 import { markEpic } from '../src/core/epics.ts';
 import { launch } from './browser.mjs';
 
-const [path='dev', dir, chosen='freed,water,flour,current,finished,emptied,bitten,replay'] = process.argv.slice(2);
+const [path='dev', dir, chosen='freed,water,flour,current,finished,emptied,bitten,replay,supplies'] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
 const server=path==='dev' ? await createServer({ server: { host:'127.0.0.1', port:4979, hmr:false, open:false } }) : null;
 await server?.listen();
@@ -65,6 +65,19 @@ async function play(branch) {
   const resize=async ([width,height])=>{
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  };
+  // Aim at the painting itself, independent of the DOM button positions.
+  const pick=async (item,action)=>{
+    const [u,v]={bowl:[.15,.525],flour:[.255,.345],leads:[.36,.62],hammer:[.64,.62]}[item];
+    const box=await page.locator('#game').boundingBox();
+    const x=box.x+box.width*u, y=box.y+box.height*v;
+    const target=await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.dataset.item,[x,y]);
+    assert.equal(target,item);
+    if(!phone)await page.mouse.move(x,y);
+    await shot(action);
+    if(phone)await page.touchscreen.tap(x,y);
+    else await page.mouse.click(x,y);
+    await see('.qte-'+action);
   };
   const measure=async (label,all=true)=>{
     for(const size of all?layouts:[home]){
@@ -138,9 +151,22 @@ async function play(branch) {
       await hold('silence',79);
       await hold('approach','.qte-unlock');
       await hold('unlock');
+    }else if(branch==='supplies'){
+      await hold('go_left','.qte-take_leads');
+      await pick('hammer','put_hammer');
+      await pick('leads','put_leads');
+      await pick('leads','take_leads');
+      await hold('go_right','.qte-approach');
+      await hold('go_right','.qte-take_bowl');
+      await pick('flour','put_flour');
+      await pick('flour','take_flour');
+      await pick('bowl','put_bowl');
+      await pick('bowl','take_bowl');
+      await hold('go_left','.qte-leave');
+      await hold('leave');
     }else if(branch==='current'||branch==='emptied'){
       await hold('go_left','.qte-take_leads');
-      await tap('.qte-take_leads');
+      await pick('leads','put_leads');
       await hold('go_right','.qte-clip',1900);
       await see('.qte-clip');
       await tap('.qte-clip');
@@ -174,7 +200,7 @@ async function play(branch) {
       const item=hammer?'hammer':water?'bowl':'flour';
       await hold('silence',44);
       await hold(hammer?'go_left':'go_right','.qte-take_'+item);
-      await tap('.qte-take_'+item);
+      await pick(item,'put_'+item);
       await hold(hammer?'go_right':'go_left','.qte-approach');
       await hold('approach',hammer?'.qte-strike':water?'.qte-give_water':'.qte-give_flour');
       if(hammer)await tap('.qte-strike');
@@ -184,6 +210,12 @@ async function play(branch) {
         await see('.qte-ask_stash');
         await measure('near',false);
         await tap('.qte-step_back');
+        if(water){
+          await hold('go_right','.qte-refill');
+          await pick('bowl','put_bowl');
+          await pick('bowl','take_bowl');
+          await hold('go_left','.qte-leave');
+        }
         await hold('leave');
       }
     }
