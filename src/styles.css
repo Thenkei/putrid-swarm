@@ -6318,46 +6318,13 @@ button:disabled {
 }
 
 /* Keep arrival subtitles clear of looted spots and puzzle controls. */
-#stage:has(.spot.looted, .scavenge, .crossbow-modal) #subtitle { bottom: 16px; }
+#stage:has(.spot.looted, .scavenge) #subtitle { bottom: 16px; }
 .equipment-chip {
   padding: 4px 10px;
   border: 1px solid #806338;
   border-radius: 4px;
   color: #ffd58c;
 }
-.crossbow-reveal {
-  position: relative;
-  display: grid;
-  align-items: end;
-  width: 896px;
-  height: 544px;
-  overflow: hidden;
-  border: 2px solid #786045;
-  border-radius: 6px;
-  background: var(--ink);
-  box-shadow: 0 20px 80px #000;
-}
-.crossbow-art {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.crossbow-caption {
-  position: relative;
-  padding: 88px 36px 26px;
-  background: linear-gradient(transparent, #14100bf5 46%);
-}
-.crossbow-caption h2 { margin: 0; font: bold 44px/1.05 var(--slab-font); }
-.crossbow-caption p { margin: 9px 0 16px; font-size: 21px; }
-.crossbow-caption .crossbow-kicker {
-  margin-bottom: 8px;
-  color: #ffd58c;
-  font-size: 15px;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-
 /*
  * The herd across the road (scenes/crossing.ts), lived as the scenes of the house are (scenes/lived-scene.css): the
  * painting is the screen, the story is told at its foot, the way back stands at the top left, and each road is a

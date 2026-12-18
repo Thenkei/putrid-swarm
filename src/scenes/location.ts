@@ -57,7 +57,7 @@ import { caseAnswersLeft, crossbowChip, rackPlace, recordCaseAnswer, recordSealM
 import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
 import { hasSiren, mayorHeardCall, recordMayorHeard } from '../core/siren';
 import { openSirenFind, soundNoonTest } from './siren-box';
-import { openRack, openRegister, policeProps, receiptPaper } from './seal-rack';
+import { openRack, openRegister, policeProps, revealCase } from './seal-rack';
 import { markGaugeStrayed, strayGauge } from '../core/shell-trail';
 import { cashBookLying, cashBookSpot, gaugeReveal, openCashBook } from './shell-trail';
 import './met.css';
@@ -933,7 +933,10 @@ export class LocationScene implements Scene {
       return;
     }
     if (foundCrossbow) {
-      this.revealCrossbow(pencilled ? pencil : undefined);
+      revealCase(this.app, assetUrl('plate_crossbow'), () => {
+        if (pencilled) pencil();
+        this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus({ preventScroll: true });
+      });
       return;
     }
     // A clean finish says so, so the top of the range reads as earned rather than lucky.
@@ -973,51 +976,6 @@ export class LocationScene implements Scene {
       : chip.bolts > 0 ? fmt(line('Arbalète · {n} {n:carreau|carreaux}', 'Crossbow · {n} {n:bolt|bolts}'), { n: chip.bolts })
       : line('Arbalète · plus de carreaux', 'Crossbow · no bolts left');
     return el('span', { class: 'equipment-chip', text, title: S().scavenge.crossbow.name });
-  }
-
-  private revealCrossbow(closed?: () => void): void {
-    const s = S().scavenge.crossbow;
-    const art = assetUrl('plate_crossbow');
-    const close = el('button', { class: 'btn btn-primary', text: s.take, onClick: () => {
-      audio.play('click');
-      reveal.remove();
-      closed?.();
-      this.hud.inert = false;
-      this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus();
-    } });
-    const panel = el('div', { class: 'crossbow-reveal' }, [
-      art ? el('img', { class: 'crossbow-art' }) : null,
-      receiptPaper(this.state.seed),
-      el('div', { class: 'crossbow-caption' }, [
-        el('p', { class: 'crossbow-kicker', text: s.title }),
-        el('h2', { text: s.name }),
-        el('p', { text: s.text }),
-        el('p', { class: 'crossbow-tips', text: s.tips }),
-        close,
-      ]),
-    ]);
-    const img = panel.querySelector('img');
-    if (img && art) {
-      img.src = art;
-      img.alt = '';
-    }
-    const reveal = el('div', { class: 'modal crossbow-modal' }, [panel]);
-    reveal.setAttribute('role', 'dialog');
-    reveal.setAttribute('aria-modal', 'true');
-    reveal.setAttribute('aria-label', s.title);
-    reveal.addEventListener('keydown', event => {
-      if (event.code === 'Escape') close.click();
-      if (event.code === 'Tab') event.preventDefault();
-    });
-    this.hud.inert = true;
-    this.overlay.append(reveal);
-    audio.play('loot');
-    close.focus();
-    // Hugo's thought over the case. With the crossbow already in hand there is no idea left to have.
-    const thought = hasCrossbow(this.state) ? 'vo_crossbow_case_bolts' : 'vo_crossbow_case_idea';
-    void audio.prepareSample(thought).then(() => {
-      if (reveal.isConnected) say(thought, { interrupt: true });
-    });
   }
 
   private leave(): void {

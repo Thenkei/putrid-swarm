@@ -10,15 +10,18 @@ import reportArt from '../assets/chief-report.webp';
 import type { ChiefReport } from '../core/chief-report';
 import {
   breakSeal, parcelBroken, rackParcels, rackPlace, rackVisible, readRegister, receiptDigit, registerDigit, registerNotesMissingSeal,
-  registerReadable, sealHours, sealNumber, sealRefusal, type ParcelContent,
+  registerRead, registerReadable, sealHours, sealNumber, sealRefusal, WRONG_SEALS_TO_BACKROOM, wrongSeals, type ParcelContent,
 } from '../core/crossbow-search';
-import { neighborStatus } from '../core/game';
+import { caseOpened, hasCrossbow } from '../core/crossbow';
+import { LOCATIONS } from '../core/data/locations';
+import { chiefAllowance, clockLabel, neighborStatus } from '../core/game';
 import { readSeizure, registerNotesMissingShells } from '../core/shell-trail';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
+import { say } from '../engine/voice';
 import { platePoint } from './common';
 import { fitPaper } from './hand-paper';
 import './seal-rack.css';
@@ -111,7 +114,26 @@ export function paperDialog(app: App, label: string, paper: HTMLElement, foot: r
   stage.tabIndex = -1;
   const dialog = el('dialog', { class: 'paper-scene seal-read' }, [back, stage, el('div', { class: 'paper-foot' }, [...foot])]);
   dialog.setAttribute('aria-label', label);
-  const fit = () => fitPaper(stage, paper);
+  // A short viewport can't fit the entire page at a readable scale. Let the player
+  // move a screenful at a time, keeping a line in common between the two views.
+  const allowPaging = paper.matches('.seal-register, .seal-receipt');
+  const more = el('button', { class: 'seal-read-more', onClick: () => {
+    if (atEnd()) stage.scrollTop = 0;
+    else stage.scrollTop += Math.max(1, stage.clientHeight - 36);
+  } });
+  const atEnd = () => stage.scrollHeight - stage.clientHeight - stage.scrollTop <= 2;
+  const update = () => {
+    more.hidden = stage.scrollHeight <= stage.clientHeight + 2;
+    more.textContent = atEnd() ? L('↑ Début', '↑ Top') : L('Suite ↓', 'More ↓');
+  };
+  if (allowPaging) {
+    dialog.append(more);
+    stage.addEventListener('scroll', update);
+  }
+  const fit = () => {
+    fitPaper(stage, paper, allowPaging ? .88 : undefined);
+    if (allowPaging) update();
+  };
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('click', event => { if (!(event.target as Element).closest('.seal-paper, button')) dialog.close(); });
   dialog.addEventListener('close', () => { window.removeEventListener('resize', fit); dialog.remove(); closed(); }, { once: true });
@@ -136,6 +158,52 @@ export function openRegister(app: App, closed: () => void): void {
   }
   audio.play('letter_fold', .6);
   paperDialog(app, L('La main courante', 'The day register'), registerPaper(app.state!), [], closed);
+}
+
+/** Hugo can unfold a copy without searching the station again. Only the half he actually saw is legible. */
+function sealClue(app: App, source: 'receipt' | 'register', backLabel: string) {
+  const state = app.state!;
+  const receipt = source === 'receipt';
+  const label = receipt ? L('Reçu rose', 'Pink receipt') : L('Main courante', 'Day register');
+  const digit = String(receipt ? receiptDigit(state.seed) : registerDigit(state.seed));
+  const clue = el('button', { class: 'seal-clue', data: { source }, onClick: () => {
+    audio.play('letter_fold', .6);
+    const paper = receipt ? receiptPaper(state.seed) : registerPaper(state);
+    paperDialog(app, label, paper, [], () => clue.focus({ preventScroll: true }), backLabel);
+  } }, [
+    el('span', { text: label }),
+    el('b', {}, receipt ? [blot(), digit] : [digit, blot()]),
+  ]);
+  const missing = L('chiffre illisible', 'illegible digit');
+  clue.setAttribute('aria-label', [label, ...(receipt ? [missing, digit] : [digit, missing])].join(' · '));
+  clue.setAttribute('aria-haspopup', 'dialog');
+  return clue;
+}
+
+/** The first reveal. Print Hugo's line inside the modal so it also reads with the sound off. */
+export function revealCase(app: App, art: string | undefined, closed: () => void) {
+  const s = S().scavenge.crossbow;
+  const found = hasCrossbow(app.state!);
+  const thought = found ? 'vo_crossbow_case_bolts' : 'vo_crossbow_case_idea';
+  const image = el('img', { class: 'crossbow-art' });
+  image.alt = '';
+  if (art) image.src = art;
+  const { dialog, back } = sealDialog(app, s.name, [
+    image,
+    el('div', { class: 'crossbow-caption' }, [
+      el('p', { class: 'crossbow-kicker', text: found ? L('Trois carreaux pour l’arbalète', 'Three bolts for the crossbow') : s.title }),
+      el('p', { text: s.text }),
+      el('p', { class: 'crossbow-tips', text: s.tips }),
+    ]),
+    sealClue(app, 'receipt', L('Revenir à la housse', 'Back to the case')),
+    el('p', { class: 'crossbow-voice', text: S().voice[thought] }),
+  ], closed, s.take);
+  dialog.classList.add('crossbow-reveal');
+  back.classList.add('btn-primary');
+  audio.play('loot');
+  void audio.prepareSample(thought).then(() => {
+    if (dialog.open && dialog.isConnected) say(thought, { interrupt: true, subtitle: false });
+  });
 }
 
 /** Where the rack hotspot stands: at the foot of the counter, or at the cell's barred door once he has locked it in there. */
@@ -173,11 +241,14 @@ export function policeProps(app: App, open: { register: () => void; rack: () => 
 
 /** What the rack's close-up says before a seal is chosen. */
 function rackStatus(state: GameState): string {
-  if (neighborStatus('chief', state.day) === 'alive') return L('Quatre colis de kraft, un scellé de cire sur chaque ficelle. Le Chef te regarde faire.',
-    'Four kraft parcels, a wax seal on every string. The Chief watches you.');
+  if (neighborStatus('chief', state.day) === 'alive') {
+    if (chiefAllowance(state, LOCATIONS.police) <= 0) return L('Le Chef a refermé sa montre. La fouille est terminée.', 'The Chief shut his watch. No more searches.');
+    if (wrongSeals(state) + 1 >= WRONG_SEALS_TO_BACKROOM) return L('Encore une erreur et le Chef enferme le râtelier dans la cellule.', 'One more mistake and the Chief locks the rack in the cell.');
+    return L('Le Chef te surveille. Un mauvais scellé et la visite s’arrête.', 'The Chief is watching. One wrong seal ends the visit.');
+  }
   return rackPlace(state) === 'backroom'
-    ? L('La grille de la cellule est ouverte. Le râtelier est dedans. Personne au bureau.', 'The cell’s barred door is open. The rack is inside. Nobody at the desk.')
-    : L('Le râtelier est toujours là. Personne au bureau.', 'The rack is still there. Nobody at the desk.');
+    ? L('La cellule est ouverte. Personne au bureau.', 'The cell is open. Nobody at the desk.')
+    : L('Le râtelier est toujours là. Personne au bureau.', 'The rack is still here. Nobody at the desk.');
 }
 
 /**
@@ -189,22 +260,36 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   // Load the counter close-up while Hugo is looking at the seals.
   new Image().src = unsealedArt;
   for (const sample of ['seal_break_1', 'seal_break_2', 'crossbow_lift', 'chief_watch']) void audio.prepareSample(sample);
-  const parcels = rackParcels(app.state!.seed);
-  const status = el('p', { class: 'seal-status', text: rackStatus(app.state!) });
+  const initial = app.state!;
+  const parcels = rackParcels(initial.seed);
+  const backLabel = L('Revenir au râtelier', 'Back to the rack');
+  const notes = el('div', { class: 'seal-notes' }, [
+    registerRead(initial) ? sealClue(app, 'register', backLabel) : null,
+    caseOpened(initial) ? sealClue(app, 'receipt', backLabel) : null,
+  ]);
+  const status = el('p', { class: 'seal-status', text: rackStatus(initial) });
+  const forecast = el('p', { class: 'seal-forecast' });
   status.setAttribute('role', 'status');
   const picture = el('div', { class: 'seal-rack' });
   picture.style.backgroundImage = `url("${rackArt}")`;
   let chosen = -1;
-  // The cost is written only when there is one: on day 7 nobody counts the time.
-  const hours = sealHours(app.state!);
-  const breakButton = el('button', { class: 'btn btn-primary seal-break',
-    text: L('Briser le scellé', 'Break the seal') + (hours > 0 ? ' · ' + durationLabel(hours) : ''), onClick: () => crack() });
+  // After the Chief's night the same seal no longer costs time.
+  const hours = sealHours(initial);
+  const breakButton = el('button', { class: 'btn btn-primary seal-break', onClick: crack });
   breakButton.hidden = true;
+  // The larger tags and those tied to the parcels are the same choices, in the same order.
+  const numbers = el('div', { class: 'seal-numbers' });
+  const labels = parcels.map((parcel, index) => {
+    const label = el('button', { text: String(parcel.number), onClick: () => choose(index) });
+    numbers.append(label);
+    return label;
+  });
   const tags = parcels.map((parcel, index) => {
     const tag = el('button', { class: 'seal-parcel', data: { parcel: String(index) }, onClick: () => choose(index) }, [
       el('span', { class: 'seal-tag', text: String(parcel.number) }),
     ]);
-    tag.setAttribute('aria-label', L('Colis n° ', 'Parcel no. ') + parcel.number);
+    // Keep a single tab stop per parcel on the larger labels.
+    tag.tabIndex = -1;
     return tag;
   });
   // An opened parcel: its end gaping, the kraft folded back over the front, the wax split on the cut string, the tag left on.
@@ -219,7 +304,8 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
   });
   picture.append(...opened, ...tags);
   let revealTimer: number | undefined;
-  const { dialog, back } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [picture, status, breakButton], () => {
+  const art = el('div', { class: 'seal-display' }, [picture]);
+  const { dialog, back } = sealDialog(app, L('Râtelier des saisies', 'Rack of seized goods'), [art, notes, numbers, status, forecast], () => {
     if (revealTimer !== undefined) {
       window.clearTimeout(revealTimer);
       if (app.state?.where === 'police' && !app.ui.inert) {
@@ -230,16 +316,21 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
     }
     closed();
   });
-  dialog.querySelector('.seal-actions')!.prepend(breakButton);
+  dialog.classList.add('seal-inspect');
+  dialog.querySelector('.seal-actions')!.append(breakButton);
   paint();
 
-  function paint() {
+  function paint(done = false) {
     const state = app.state!;
     tags.forEach((tag, index) => {
-      tag.classList.toggle('broken', parcelBroken(state, index));
-      opened[index]!.hidden = !parcelBroken(state, index);
-      tag.setAttribute('aria-pressed', String(index === chosen));
-      tag.disabled = parcelBroken(state, index) || !rackVisible(state);
+      const broken = parcelBroken(state, index);
+      opened[index]!.hidden = !broken;
+      for (const button of [tag, labels[index]!]) {
+        button.classList.toggle('broken', broken);
+        button.setAttribute('aria-pressed', String(index === chosen));
+        button.setAttribute('aria-label', L('Colis n° ', 'Parcel no. ') + parcels[index]!.number + (broken ? L(' · ouvert', ' · open') : ''));
+        button.disabled = done || !rackVisible(state);
+      }
     });
   }
 
@@ -249,12 +340,29 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
     chosen = index;
     paint();
     breakButton.hidden = refusal !== null;
-    // The close-up speaks to Hugo as « tu »; the station's own line, in « vous », belongs to the place's screen.
-    status.textContent = refusal === 'escorted' ? L('Le Chef te raccompagne à la porte, montre refermée.', 'The Chief walks you to the door, his watch snapped shut.')
-      : refusal === 'no_time' ? S().loc.noTime
-      : refusal === null ? L('Le colis n° ', 'Parcel no. ') + parcels[index]!.number + L('. La cire est froide sous le pouce.', '. The wax is cold under your thumb.')
-      : rackStatus(state);
-    if (refusal === null) breakButton.focus({ preventScroll: true });
+    forecast.replaceChildren();
+    const parcel = parcels[index]!;
+    if (refusal === 'broken') {
+      status.textContent = parcel.content === 'crossbow' ? L('L’arbalète était ici.', 'The crossbow was here.') : parcelContent(parcel.content);
+      return;
+    }
+    status.textContent = refusal === 'no_time' ? S().loc.noTime : rackStatus(state);
+    if (refusal !== null) return;
+
+    const arrival = state.hoursLeft - LOCATIONS.police.travelHours - hours;
+    const goal = state.outing?.yardMinutes;
+    const before = chiefAllowance(state, LOCATIONS.police);
+    const allowance = !Number.isFinite(before) ? L('Gratuit', 'Free')
+      : before === 1 ? L('Dernière fouille', 'Last search')
+      : L('1 fouille sur ', '1 search of ') + before;
+    forecast.append(el('span', { text: allowance }), el('span', { text: L('Retour ', 'Home ') + clockLabel(arrival) }));
+    if (goal !== undefined) {
+      const late = arrival * 60 < goal;
+      forecast.append(el('span', { class: late ? 'late' : '',
+        text: (late ? L('Retard sur ', 'Past ') : L('Objectif ', 'Target ')) + clockLabel(goal / 60),
+      }));
+    }
+    breakButton.textContent = L('Briser le scellé ', 'Break seal ') + parcel.number + (hours > 0 ? ' · ' + durationLabel(hours) : '');
   }
 
   function crack() {
@@ -265,12 +373,13 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
     app.save();
     refresh();
     breakButton.hidden = true;
-    paint();
+    forecast.replaceChildren();
+    paint(outcome.result === 'crossbow' || !!outcome.chief);
+    if (outcome.result === 'crossbow') notes.inert = true;
     opened[chosen]!.classList.add('unwrapping');
     // The wax cracks, the string goes, the kraft comes off a long parcel.
     audio.play('seal_break', .8);
     if (outcome.result === 'crossbow') {
-      tags.forEach(tag => { tag.disabled = true; });
       status.textContent = L('La cire se fend. La ficelle retombe.', 'The wax splits. The string falls slack.');
       back.textContent = L('Déballer le colis', 'Unwrap the parcel');
       back.focus({ preventScroll: true });
@@ -287,7 +396,6 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
       const after = outcome.chief === 'warned' ? L('“Encore un, et je mets tout au coffre.”', '“One more, and it all goes under lock.”')
         : L('Il emporte le râtelier dans la cellule et donne deux tours de clé.', 'He carries the rack into the cell and turns the key twice.');
       status.textContent = `${content} ${chief} ${after}`;
-      tags.forEach(tag => { tag.disabled = true; });
       back.textContent = L('Sortir', 'Leave the desk');
     } else {
       status.textContent = content;
@@ -299,7 +407,7 @@ export function openRack(app: App, refresh: () => void, closed: () => void): voi
 /** The second reveal: the crossbow out of its kraft. */
 function revealUnsealed(app: App, closed: () => void): void {
   const art = el('img');
-  art.alt = '';
+  art.alt = L('L’arbalète déballée sur le comptoir.', 'The unwrapped crossbow on the counter.');
   const picture = el('figure', { class: 'seal-counter' }, [art]);
   art.addEventListener('load', () => { picture.dataset.ready = 'true'; }, { once: true });
   art.src = unsealedArt;
@@ -308,7 +416,7 @@ function revealUnsealed(app: App, closed: () => void): void {
     el('p', { class: 'seal-caption', text: L('Scellé n° ', 'Seal no. ') + sealNumber(app.state!.seed) + ' · ' +
       L('Sous le kraft, une arbalète. La corde est restée tendue.', 'Under the kraft, a crossbow. The string has stayed drawn.') }),
   ], closed, L('Prendre l’arbalète', 'Take the crossbow'));
-  dialog.classList.add('seal-reveal-dialog');
+  dialog.classList.add('seal-reveal-dialog', 'seal-unwrapped');
   back.classList.add('btn-primary');
 }
 

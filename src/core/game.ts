@@ -195,7 +195,7 @@ export function remainingSearches(state: GameState, location: LocationDef): numb
 }
 
 /** Searches the chief still allows on this visit; Infinity where nobody counts them. */
-function chiefAllowance(state: GameState, location: LocationDef): number {
+export function chiefAllowance(state: GameState, location: LocationDef): number {
   return visitSearchLimit(location, state.day) - (state.flags[visitKeyFor(state, location.id)] ?? 0);
 }
 
