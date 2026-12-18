@@ -1,5 +1,5 @@
 import { sectorOf } from '../core/map';
-import { mopedTally, trackCell, type NightTrack, type TraceMark } from '../core/night-tracks';
+import { mopedTally, trackCell, type CorridorEntry, type NightTrack, type TraceMark } from '../core/night-tracks';
 import { SECTOR_IDS, type Cell, type GameState, type SectorId } from '../core/types';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
@@ -22,7 +22,12 @@ interface Visit {
   inspect: (target: TraceSpot, dialog: HTMLDialogElement, launch: HTMLButtonElement) => void;
 }
 
-function resultOf(track: NightTrack) {
+function resultOf(track: NightTrack, entry?: CorridorEntry) {
+  if (entry) {
+    const shot = entry.result === 'shot' ? L('1 cartouche', '1 shell')
+      : entry.result === 'dry' ? L('Fusil vide', 'Shotgun empty') : L('Aucun tir', 'No shot');
+    return shot + ' · ' + (entry.damage ? L('Maison −', 'House −') + Math.round(entry.damage) : L('Sans dégâts', 'No damage'));
+  }
   switch (track.finish) {
     case 'inside': return L('Dans la maison', 'Entered the house');
     case 'left': return L('Retour au bois', 'Returned to the woods');
@@ -41,6 +46,10 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
   if (!report?.tracks?.length || report.night !== state.day || state.fate) return null;
   const tracks = report.tracks;
   const pass = report.moped;
+  const entries = new Map((report.corridor ?? []).map(entry => [tracks[entry.index]!, entry]));
+  const visitors = Array.from(entries.keys());
+  const entryDoor = (track: NightTrack) => track.doors.at(-1)!;
+  let inHouse = false;
   const first = tracks.find(t => t.finish === 'inside') ?? tracks.find(t => t.doors.length) ?? tracks[0]!;
   let sector = first.sector;
   let filter = '';
@@ -64,6 +73,17 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       layer.height = view.h;
     }
     const image = el('div', { class: 'traces-yard' }, [canvas, ink]);
+    const house = entries.size ? el('button', { class: 'traces-house',
+      text: L('Intrus', 'Intruders') + ' · ' + entries.size,
+      onClick: () => {
+        if (inHouse) return;
+        inHouse = true;
+        filter = '';
+        selected = visitors[0]!;
+        step = selected.cells.length - 1;
+        showSector();
+      },
+    }) : null;
     const arrival = L('Haie de départ', 'Starting hedge');
     const ride = pass && el('button', { class: 'traces-moped', disabled: !pass.hits.length, onClick: () => {
       if (impact >= 0) return;
@@ -76,7 +96,8 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     const tabs = SECTOR_IDS.map(id => {
       const n = tracks.filter(t => t.sector === id).length;
       const button = el('button', { data: { sector: id }, disabled: n === 0, onClick: () => {
-        if (id === sector && impact < 0) return;
+        if (id === sector && impact < 0 && !inHouse) return;
+        inHouse = false;
         sector = id;
         filter = '';
         showSector();
@@ -85,7 +106,6 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       return button;
     });
     const kind = el('select', { class: 'traces-kind' });
-    kind.setAttribute('aria-label', L('Filtrer par silhouette', 'Filter by figure'));
     kind.addEventListener('change', () => { filter = kind.value; showGroup(); });
     const totals = el('div', { class: 'traces-totals' });
     const figure = el('canvas');
@@ -112,14 +132,14 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       const atEnd = i === selected.cells.length - 1;
       const side = atEnd && selected.finish === 'inside' ? selected.doors.at(-1)! : sectorOf(x, y);
       const hit = pass?.hits[impact];
-      const detail = hit?.step === i ? impactLabel(hit) : atEnd ? resultOf(selected) : L('Sur la trace', 'Along the trail');
+      const detail = hit?.step === i ? impactLabel(hit) : atEnd ? resultOf(selected, entries.get(selected)) : L('Sur la trace', 'Along the trail');
       visit.inspect({
         spot: { x: x + .5, y: y + .5 }, sector: side, label: s.enemy[selected.type] + ' · ' + s.sector[side],
         detail, trace: { track: selected, step: i },
       }, dialog, launch);
     } });
     const dialog = el('dialog', { class: 'night-traces' }, [
-      el('header', {}, [el('h3', { text: title }), turn, close]),
+      el('header', {}, [el('h3', { text: title }), house, turn, close]),
       el('div', { class: 'traces-hedges' }, [ride ? null : el('span', { text: arrival }), ...tabs, ride]),
       image,
       el('div', { class: 'traces-list' }, [kind, totals, label,
@@ -146,7 +166,7 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
     printYard(canvas.getContext('2d')!, view, state);
     if (impact >= 0) showImpact(impact);
     else showSector();
-    (impact >= 0 ? ride! : tabs[SECTOR_IDS.indexOf(sector)]!).focus({ preventScroll: true });
+    (impact >= 0 ? ride! : inHouse ? house! : tabs[SECTOR_IDS.indexOf(sector)]!).focus({ preventScroll: true });
 
     function flip() {
       view = printView(view.rot === 1 ? 0 : 1);
@@ -156,6 +176,8 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
 
     function showImpact(index: number) {
       if (!pass?.hits.length) return;
+      inHouse = false;
+      house?.setAttribute('aria-pressed', 'false');
       impact = (index + pass.hits.length) % pass.hits.length;
       const hit = pass.hits[impact]!;
       selected = tracks[hit.index]!;
@@ -173,23 +195,30 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       impact = -1;
       ride?.setAttribute('aria-pressed', 'false');
       reset.replaceWith(kind);
-      for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.sector === sector));
-      const rows = tracks.filter(t => t.sector === sector);
+      house?.setAttribute('aria-pressed', String(inHouse));
+      for (const tab of tabs) tab.setAttribute('aria-pressed', String(!inHouse && tab.dataset.sector === sector));
+      const rows = inHouse ? visitors : tracks.filter(t => t.sector === sector);
+      const key = (t: NightTrack) => inHouse ? entryDoor(t) : t.type;
+      const options = new Map(rows.map(t => [key(t), inHouse ? s.sector[entryDoor(t)] : s.enemy[t.type]]));
+      kind.setAttribute('aria-label', inHouse ? L('Filtrer par porte', 'Filter by door') : L('Filtrer par silhouette', 'Filter by figure'));
       const option = (id: string, text: string) => {
         const node = el('option', { text });
         node.value = id;
         return node;
       };
-      kind.replaceChildren(option('', L('Toutes les silhouettes', 'All figures') + ' · ' + rows.length),
-        ...Array.from(new Set(rows.map(t => t.type)), type =>
-          option(type, s.enemy[type] + ' × ' + rows.filter(t => t.type === type).length)));
+      const all = inHouse ? L('Toutes les portes', 'All doors') : L('Toutes les silhouettes', 'All figures');
+      kind.replaceChildren(option('', all + ' · ' + rows.length),
+        ...Array.from(options, ([id, text]) => option(id, text + ' × ' + rows.filter(t => key(t) === id).length)));
       kind.value = filter;
       showGroup();
     }
 
     function showGroup() {
-      group = tracks.filter(t => t.sector === sector && (!filter || t.type === filter));
-      totals.textContent = fmt(L('{n} au seuil, dont {i} {i:entré|entrés}', '{n} at the door, {i} got in'), {
+      group = inHouse ? visitors.filter(t => !filter || entryDoor(t) === filter)
+        : tracks.filter(t => t.sector === sector && (!filter || t.type === filter));
+      totals.textContent = inHouse ? fmt(L('{n} {n:entrée|entrées} · {i} {i:tir|tirs}', '{n} {n:entry|entries} · {i} {i:shot|shots}'), {
+        n: group.length, i: group.filter(t => entries.get(t)?.result === 'shot').length,
+      }) : fmt(L('{n} au seuil, dont {i} {i:entré|entrés}', '{n} at the door, {i} got in'), {
         n: group.filter(t => t.doors.length > 0).length,
         i: group.filter(t => t.finish === 'inside').length,
       });
@@ -222,12 +251,18 @@ export function nightTraces(root: HTMLElement, state: GameState, visit?: Visit) 
       ctx.restore();
       name.textContent = s.enemy[selected.type] + ' · ' + L('Vague ', 'Wave ') + selected.wave;
       const visited = selected.doors.map(id => s.sector[id]);
-      door.textContent = visited.length ? L('Au seuil · ', 'Reached · ') + visited.join(' → ') : L('Aucune porte atteinte', 'No door reached');
-      finish.textContent = resultOf(selected);
+      if (inHouse) {
+        const via = selected.sector === entryDoor(selected) ? '' : s.sector[selected.sector] + ' → ';
+        door.textContent = via + L('Porte · ', 'Door · ') + s.sector[entryDoor(selected)];
+      } else {
+        door.textContent = visited.length ? L('Au seuil · ', 'Reached · ') + visited.join(' → ') : L('Aucune porte atteinte', 'No door reached');
+      }
+      finish.textContent = resultOf(selected, entries.get(selected));
       finish.dataset.finish = selected.finish;
       seek.max = String(Math.max(1, selected.cells.length - 1));
       seek.disabled = play.disabled = selected.cells.length < 2;
-      draw(step);
+      if (inHouse && view.rot !== sectorRotation(entryDoor(selected))) flip();
+      else draw(step);
     }
 
     function draw(position: number) {

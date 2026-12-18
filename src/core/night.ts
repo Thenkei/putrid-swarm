@@ -5,7 +5,7 @@ import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
 import { blocksCharge, canDistract, doorPressure, mowerSpeed } from './door-pressure';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { NightTracks, type MopedHit, type MopedPass, type YardKill } from './night-tracks';
+import { NightTracks, type CorridorEntry, type MopedHit, type MopedPass, type YardKill } from './night-tracks';
 import { HedgeWatch, holdSeconds, watchEnabled, watchFor, type Burst, type HedgeCatch, type Rig } from './watch';
 import { tonightPlan } from './week';
 import { NIGHT_LEAD_IN, PACING, sirenPackFor, type NightPlan, type SirenSector, type SpawnGroup } from './data/waves';
@@ -265,7 +265,7 @@ export type SimEvent = (
   | { readonly type: 'house_shot'; readonly sector: SectorId; readonly shells: number }
   /** The trigger on an empty chamber, as someone gets in: the house is theirs. */
   | { readonly type: 'house_dry'; readonly sector: SectorId }
-  | { readonly type: 'desk_return' }
+  | { readonly type: 'desk_return'; readonly spent: number }
   | { readonly type: 'entered'; readonly sector: SectorId; readonly enemy: EnemyTypeId; readonly damage: number }
   | { readonly type: 'telegraph'; readonly kind: TelegraphKind; readonly enemyId: number; readonly x: number; readonly y: number; readonly sector: SectorId; readonly seconds: number }
   | { readonly type: 'interrupt'; readonly x: number; readonly y: number; readonly pose: EnemyImpact }
@@ -403,12 +403,15 @@ export const HOUSE_WATCH_SECONDS = 4;
 /** His breath back at the desk between two sorties. Whoever gets in meanwhile waits in the house for the next one; three of them cut it short. */
 export const DESK_RECOVERY_SECONDS = 12;
 
+interface Intruder { type: EnemyTypeId; sector: SectorId; entry: CorridorEntry | undefined }
+
 interface HouseDefense {
+  readonly shotsBefore: number;
   readonly started: number;
   /** The earliest the next blast can go: he is not down yet, or the pump is being worked. */
   nextShotAt: number;
   /** In the corridor with him, not shot yet. */
-  readonly intruders: { type: EnemyTypeId; sector: SectorId }[];
+  readonly intruders: Intruder[];
   /** Since when the corridor has stood empty; null while someone is in it. */
   clearSince: number | null;
   /** He has turned for the stairs: at the desk then, unless someone walks in behind him. */
@@ -509,9 +512,10 @@ export class NightSim {
   private killCount = 0;
   private indoorKills = 0;
   private defense: HouseDefense | null = null;
+  private readonly corridor: CorridorEntry[] = [];
   private nextDefenseAt = 0;
   /** Got in and not met yet: each has cost the house, and each is owed a shell at the next sortie. */
-  private readonly inside: { type: EnemyTypeId; sector: SectorId }[] = [];
+  private readonly inside: Intruder[] = [];
   private operatorOutside = false;
   /** The doorstep he stands on while he is out with the stove's lance, the door shut behind him: nobody walks in by it. */
   private doorstepHeld: SectorId | null = null;
@@ -535,15 +539,36 @@ export class NightSim {
   }
   /**
    * Seconds before he is back at the desk, as things stand: a blast for each of those in the corridor, then the stairs.
-   * It grows with whoever walks in meanwhile, and never runs out while he holds the corridor.
+   * No finite return while he is watching the door or short of shells. The window shadow
+   * must not start up the stairs while the desk still says he is holding the corridor.
    */
   get deskReturnIn(): number {
     const defense = this.defense;
     if (!defense) return 0;
     if (defense.backAt !== null) return Math.max(0, defense.backAt - this.time);
     const waiting = defense.intruders.length;
-    const lastBlast = waiting > 0 ? Math.max(defense.nextShotAt, this.time) + (waiting - 1) * HOUSE_PUMP_SECONDS : this.time;
+    if (!waiting || waiting > this.shells) return Infinity;
+    const lastBlast = Math.max(defense.nextShotAt, this.time) + (waiting - 1) * HOUSE_PUMP_SECONDS;
     return Math.max(defense.started + HOUSE_RETURN_SECONDS, lastBlast + HOUSE_CLIMB_SECONDS) - this.time;
+  }
+  /** A time to return only makes sense if he can clear the queue and nobody is keeping him downstairs. */
+  get corridorStatus() {
+    const d = this.defense;
+    if (!d || this.houseHp <= 0) return null;
+    const spent = this.shellsFired - d.shotsBefore;
+    const waiting = d.intruders.length;
+    const short = Math.max(0, waiting - this.shells);
+    const returnIn = this.deskReturnIn;
+    const phase = waiting ? (spent ? 'pump' : 'down') : this.holdingCorridor ? 'watch' : 'back';
+    // Across the lot, excluding the door where the carrier is waiting for a signature.
+    const held = this.signatureSector();
+    const ready = this.devices.filter(d => d.state === 'armed' && isAuto(d.type) && sectorOf(d.x, d.y) !== held).length;
+    return {
+      phase, spent, waiting, short, ready,
+      sector: d.intruders[0]?.sector ?? this.lastHouseShot!.sector,
+      returnIn: Number.isFinite(returnIn) ? returnIn : null,
+      shotIn: waiting && this.shells > 0 ? Math.max(0, d.nextShotAt - this.time) : null,
+    } as const;
   }
   /** Shells left in the house. Unlimited unless the night is given a count (the game always gives one). */
   shells: number;
@@ -1774,10 +1799,13 @@ export class NightSim {
     return e.type === 'boar' ? 'boar' : 'ram';
   }
 
-  private enterHouse(type: EnemyTypeId, sector: SectorId, damage: number): void {
+  private enterHouse(type: EnemyTypeId, sector: SectorId, damage: number, index?: number): void {
+    const entry: CorridorEntry | undefined = index === undefined ? undefined : { index, damage: 0, result: 'inside' };
+    if (entry) this.corridor.push(entry);
+    const intruder = { type, sector, entry };
     // Nothing left in the shotgun: whoever gets in takes the house.
     if (this.shells <= 0) {
-      this.takeHouse(sector);
+      this.takeHouse(intruder);
       return;
     }
     const defense = this.defense;
@@ -1786,6 +1814,7 @@ export class NightSim {
     const met = defense !== null && defense.intruders.length < HOUSE_FACED;
     if (!met) {
       // Met by nobody: the house pays first.
+      if (entry) entry.damage = Math.min(this.houseHp, damage);
       this.loseHouse(damage);
       this.events.push({ type: 'entered', sector, enemy: type, damage });
       if (this.houseHp <= 0) return;
@@ -1793,12 +1822,12 @@ export class NightSim {
     if (defense) {
       // The pump was ready and the corridor empty: the blast is for the moment he comes through the door.
       if (defense.intruders.length === 0) defense.nextShotAt = Math.max(defense.nextShotAt, this.time);
-      defense.intruders.push({ type, sector });
+      defense.intruders.push(intruder);
       defense.clearSince = defense.backAt = null;
       return;
     }
     // Nobody is in the corridor: he waits inside for the next sortie, and its shell.
-    this.inside.push({ type, sector });
+    this.inside.push(intruder);
     this.answerIntruders();
   }
 
@@ -1810,7 +1839,7 @@ export class NightSim {
     if (this.defense || this.inside.length === 0 || this.houseHp <= 0 || this.closingOutcome) return;
     // The gun went empty with someone still in there.
     if (this.shells <= 0) {
-      this.takeHouse(this.inside[0]!.sector);
+      this.takeHouse(this.inside[0]!);
       return;
     }
     if (this.operatorOutside || (this.time < this.nextDefenseAt && this.inside.length < HOUSE_FACED)) return;
@@ -1818,7 +1847,7 @@ export class NightSim {
     const intruders = this.inside.splice(0);
     const { sector } = intruders[0]!;
     this.lastHouseShot = null;
-    this.defense = { started: this.time, nextShotAt: this.time + HOUSE_FIRST_BLAST, intruders, clearSince: null, backAt: null };
+    this.defense = { shotsBefore: this.shellsFired, started: this.time, nextShotAt: this.time + HOUSE_FIRST_BLAST, intruders, clearSince: null, backAt: null };
     if (this.hand) this.hand.queue.length = 0;
     // Leave a live picture of the breach on the monitor as the operator gets up.
     let feed = sector;
@@ -1841,11 +1870,12 @@ export class NightSim {
       defense.nextShotAt += HOUSE_PUMP_SECONDS;
       // The trigger on an empty chamber: the one still standing in the corridor takes the house.
       if (this.shells <= 0) {
-        this.takeHouse(target.sector);
+        this.takeHouse(target);
         return;
       }
       this.shells--;
       this.shellsFired++;
+      if (target.entry) target.entry.result = 'shot';
       this.kills[target.type] = (this.kills[target.type] ?? 0) + 1;
       this.killCount++;
       this.indoorKills++;
@@ -1862,7 +1892,7 @@ export class NightSim {
     if (defense.backAt !== null && this.time >= defense.backAt) {
       this.defense = null;
       this.nextDefenseAt = this.time + DESK_RECOVERY_SECONDS;
-      this.events.push({ type: 'desk_return' });
+      this.events.push({ type: 'desk_return', spent: this.shellsFired - defense.shotsBefore });
     }
   }
 
@@ -1900,7 +1930,7 @@ export class NightSim {
     if (!e.def.boss) {
       e.alive = false;
       this.tracks.finish(e, 'inside');
-      this.enterHouse(e.type, sector, e.def.houseDamage);
+      this.enterHouse(e.type, sector, e.def.houseDamage, this.tracks.mark(e.id)?.index);
       return;
     }
     // Bosses stay on the doorstep and keep hammering the house itself.
@@ -1949,8 +1979,12 @@ export class NightSim {
   }
 
   /** Someone got in and there was nothing left to stop him: the night is lost at once, by the usual way out. */
-  private takeHouse(sector: SectorId): void {
+  private takeHouse({ sector, entry }: Intruder): void {
     if (this.houseHp <= 0) return;
+    if (entry) {
+      entry.result = 'dry';
+      entry.damage += this.houseHp;
+    }
     this.dry = true;
     this.events.push({ type: 'house_dry', sector });
     this.loseHouse(this.houseHp);
@@ -2405,7 +2439,7 @@ export class NightSim {
    * Rebuild the stateful helpers and share only the pure cub trajectory. */
   private releasePreview(enemies: Enemy[]): NightSim {
     const state = structuredClone({
-      ...this, enemies, rng: null, cubRun: null, watch: null, tracks: null,
+      ...this, enemies, rng: null, cubRun: null, watch: null, tracks: null, corridor: [],
       events: [], decals: [], pending: [], arrivalsEnabled: false,
     });
     return Object.assign(Object.create(NightSim.prototype), state, {
@@ -2751,6 +2785,7 @@ export class NightSim {
     return {
       night: this.night,
       ...(tracks.length && { tracks }),
+      ...(this.corridor.length && { corridor: this.corridor.map(entry => ({ ...entry })) }),
       ...(moped && { moped }),
       ...(this.watch && { watch: this.watch.snapshot() }),
       ...(this.highlight && { highlight: this.highlight }),

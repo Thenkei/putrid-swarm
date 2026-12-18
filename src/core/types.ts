@@ -139,6 +139,8 @@ export interface TrapSighting {
 export interface NightReport {
   /** Cell-by-cell traces of this night only. Older mornings have no map. */
   readonly tracks?: readonly import('./night-tracks').NightTrack[];
+  /** In order of entry, which can differ from the order at the hedge. */
+  readonly corridor?: readonly import('./night-tracks').CorridorEntry[];
   /** Only a completed ride leaves a record, including an empty one. */
   readonly moped?: import('./night-tracks').MopedPass;
   readonly watch?: import('./watch').WatchReport;

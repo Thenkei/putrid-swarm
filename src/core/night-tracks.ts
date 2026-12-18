@@ -1,5 +1,6 @@
+import { HOUSE_MAX_HP } from './data/devices';
 import { GRID_H, GRID_W, idx, inGrid } from './map';
-import { ENEMY_TYPE_IDS, SECTOR_IDS, type Cell, type EnemyTypeId, type SectorId } from './types';
+import { ENEMY_TYPE_IDS, SECTOR_IDS, type Cell, type EnemyTypeId, type NightReport, type SectorId } from './types';
 
 const deaths = ['spikes', 'log', 'barrier', 'bolt', 'moped', 'pack', 'flame'] as const;
 export type YardKill = typeof deaths[number];
@@ -16,6 +17,38 @@ export interface NightTrack {
 }
 
 export interface TraceMark { readonly track: NightTrack; readonly step: number }
+
+/** Each visitor keeps their own trail, even when two doors give way together.
+ * Damage is what this entry cost the house, including the final loss on a dry gun. */
+export interface CorridorEntry {
+  readonly index: number;
+  damage: number;
+  result: 'inside' | 'shot' | 'dry';
+}
+
+export function validCorridor(report: NightReport): boolean {
+  const { corridor, tracks } = report;
+  if (!tracks || !Array.isArray(corridor) || !corridor.length
+    || corridor.length !== tracks.filter(t => t.finish === 'inside').length) return false;
+  const seen = new Set<number>();
+  let shots = 0, dry = 0, damage = 0;
+  for (const entry of corridor) {
+    if (!entry || !Number.isInteger(entry.index) || seen.has(entry.index) || tracks[entry.index]?.finish !== 'inside'
+      || !Number.isFinite(entry.damage) || entry.damage < 0 || entry.damage > HOUSE_MAX_HP) return false;
+    seen.add(entry.index);
+    damage += entry.damage;
+    if (entry.result === 'shot') {
+      // The pump always takes the first in line.
+      if (++shots !== seen.size) return false;
+    } else if (entry.result === 'dry') {
+      if (!entry.damage) return false;
+      dry++;
+    } else if (entry.result !== 'inside') return false;
+  }
+  return shots === (report.shellsFired ?? 0) && shots === (report.indoorKills ?? 0)
+    && dry === (report.dry ? 1 : 0) && (!report.survived || shots === corridor.length)
+    && Math.round(damage) <= report.houseDamage;
+}
 
 /** Each impact indexes the same trail used by the dawn report. A survivor can
  * appear twice, first under the blades and then within the blast. */

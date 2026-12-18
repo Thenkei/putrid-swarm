@@ -45,7 +45,7 @@ import { ShellCounter } from './shells-desk';
 import { MOON_NIGHT, MOPED_BLAST_RADIUS, wreckSector } from '../core/epics';
 import { ENTRIES, HOUSE, idx, LANES, sectorOf, type Prop } from '../core/map';
 import { LAST_WATCH } from '../core/last-watch';
-import { IntruderNotice } from './intruders-desk';
+import { CorridorNotice, IntruderNotice } from './intruders-desk';
 import { NIGHT_STEP as STEP, NightSim, hoistAge, type DeskPress, type DeviceRuntime, type Enemy, type SimEvent, type TriggerError } from '../core/night';
 import { deskFor, outageFor } from '../core/orchard';
 import { latchLeftUp, shedDoorBangs, shedDoorSign } from '../core/shed';
@@ -307,10 +307,8 @@ export class NightScene implements Scene {
   private get scanEnds() { return this.scanRun?.endsAt ?? 0; }
   private lastSignalClock: string | null = null;
   private trapBar!: HTMLElement;
-  private readonly awayTitle = el('strong');
-  private readonly returnClock = el('span');
-  private readonly awayRule = el('small');
-  private readonly awayNotice = el('div', { class: 'desk-away' }, [this.awayTitle, this.returnClock, this.awayRule]);
+  private readonly corridorNotice = new CorridorNotice();
+  private readonly gear = el('div', { class: 'desk-gear' });
   private readonly intruderNotice = new IntruderNotice();
   private doorContact!: HTMLElement;
   private doorContactState!: HTMLElement;
@@ -508,10 +506,8 @@ export class NightScene implements Scene {
     this.doorContact = el('div', { class: 'door-contact' }, [
       this.doorStrength, contactLamp, this.doorContactState,
     ]);
-    this.awayNotice.setAttribute('role', 'status');
     this.trapBar = el('div', { class: 'trap-bar' });
     this.banners = el('div', { class: 'banner' });
-    const tools = el('div', { class: 'desk-gear' });
     const pauseOverlay = this.pauseOverlay = el('div');
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, pauseButton);
     this.coachText = el('span', { class: 'coach-text' });
@@ -520,7 +516,7 @@ export class NightScene implements Scene {
     this.coachKey.setAttribute('aria-hidden', 'true');
     this.coachButton = el('button', { class: 'coach-action', onClick: () => this.doCoachAction() });
     this.coachEl = el('div', { class: 'coach' }, [this.coachText, this.coachButton, this.coachKey]);
-    this.root = el('div', { class: 'night-desk' }, [topbar, this.camFrame, ...minis, this.trapBar, this.awayNotice, this.intruderNotice.root, this.banners, this.coachEl, tools]);
+    this.root = el('div', { class: 'night-desk' }, [topbar, this.camFrame, ...minis, this.trapBar, this.corridorNotice.root, this.intruderNotice.root, this.banners, this.coachEl, this.gear]);
     pauseOverlay.className = 'desk-pause';
     this.app.ui.append(this.root, pauseOverlay);
     const patrol=lotPatrol();
@@ -556,7 +552,7 @@ export class NightScene implements Scene {
     });
     const deskHeld = () => this.epic.active || this.sim.awayFromDesk || !!this.coach;
     this.crossbow = new CrossbowPick(this.app, this.sim, this.root, () => this.cam, () => deskHeld() || this.root.inert);
-    tools.append(...this.root.querySelectorAll<HTMLElement>(':scope > :is(.epic-launch, .porch-call)'));
+    this.gear.append(...this.root.querySelectorAll<HTMLElement>(':scope > :is(.epic-launch, .porch-call)'));
     if (this.sim.handView()) this.hand = new HandGauge();
     this.layoutMinis();
     for (const sector of SECTOR_IDS) this.renderMini(sector);
@@ -1408,15 +1404,8 @@ export class NightScene implements Scene {
     const away = sim.awayFromDesk;
     const deskLeft = this.deskLeft;
     this.trapBar.inert = deskLeft;
-    this.awayNotice.hidden = !away;
-    if (away) {
-      setText(this.awayTitle, s.night.defendingHouse);
-      // The count is a blast for each of those in the corridor, then the stairs: it grows with whoever walks in, and
-      // gives way to a plain word while he holds an empty corridor for those on the doorstep.
-      setText(this.returnClock, sim.holdingCorridor ? s.night.corridorHeld : fmt(s.night.deskReturn, { s: Math.ceil(sim.deskReturnIn) }));
-      // The seconds he is away are the ones the rule is read in: what a body costs, or how many still stand in front of him.
-      setText(this.awayRule, sim.intrudersFaced > 1 ? fmt(s.night.sortieLeft, { n: sim.intrudersFaced }) : s.night.sortieRule);
-    }
+    this.gear.inert = away;
+    this.corridorNotice.sync(sim);
     // Whoever got in while he could not go down waits in the house: the desk says how many, and when he goes.
     this.intruderNotice.sync(away || this.ending ? 0 : sim.intrudersInside, sim.sortieIn);
     const handView = sim.handView();
@@ -2085,7 +2074,7 @@ export class NightScene implements Scene {
             this.houseVictoryUntil = this.time + seconds;
             return seconds;
           });
-          this.banner(s.night.deskBack, 'good');
+          this.banner(fmt(s.night.deskBack, { n: event.spent }), 'good');
           break;
         case 'house_dry':
           audio.play('shotgun_dry');

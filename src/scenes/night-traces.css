@@ -39,7 +39,11 @@
 .traces-hedges > span { padding-right:8px; }
 .traces-hedges button { flex:1; display:flex; align-items:center; justify-content:center; gap:6px; }
 .traces-hedges b { color:#98370f; }
-.night-traces .traces-moped { background:#ffdb88; }
+.night-traces .traces-moped, .night-traces .traces-house { background:#ffdb88; }
+@media (max-width:510px) {
+  .night-traces header:has(.traces-house) h3 { display:none; }
+  .night-traces .traces-house { margin-right:auto; font-weight:700; }
+}
 .night-traces .traces-impact { background:#ffdb88; font-weight:700; }
 .night-traces button:disabled { opacity:.58; cursor:default; }
 .night-traces button[aria-pressed=true] { color:#fff5da; background:#482d1b; border-color:#301908; }

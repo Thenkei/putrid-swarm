@@ -30,6 +30,10 @@ describe('what the ground remembers', () => {
     const { end, report, kills, remaining } = play(day);
     const tracks = report.tracks!;
     expect(validTracks(tracks)).toBe(true);
+    const entries = report.corridor ?? [];
+    expect(entries.length).toBe(tracks.filter(track => track.finish === 'inside').length);
+    expect(entries.filter(entry => entry.result === 'shot')).toHaveLength(report.indoorKills ?? 0);
+    expect(deserialize(serialize(end))?.lastNight?.corridor).toEqual(report.corridor);
     expect(deserialize(serialize(end))?.lastNight?.tracks).toEqual(tracks);
     const outside = tracks.flatMap((t, i) => ['inside', 'left', 'yard'].includes(t.finish) ? [] : [i + 1]);
     expect(outside).toEqual(kills.sort((a, b) => a - b));
@@ -72,7 +76,8 @@ describe('what the ground remembers', () => {
     const { tracks: _tracks, ...plain } = report;
     const restore = (tracks: unknown) => deserialize(JSON.stringify({ ...end, lastNight: { ...plain, tracks } }));
     // A sighting survives missing footage. Its pointer into the discarded tracks cannot.
-    const expected = { ...plain, traps: Object.fromEntries(Object.entries(plain.traps).map(([id, tally]) => {
+    const { corridor: _entries, ...unlinked } = plain;
+    const expected = { ...unlinked, traps: Object.fromEntries(Object.entries(plain.traps).map(([id, tally]) => {
       if (!tally.sighting) return [id, tally];
       const { trace, ...sighting } = tally.sighting;
       return [id, { ...tally, sighting }];
