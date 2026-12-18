@@ -89,6 +89,8 @@ export interface LivedOptions {
   heading?: readonly HTMLElement[];
   /** Escape steps back from a thing before it leaves: return true when it was used for that. */
   onEscape?: () => boolean;
+  /** A physical object following an unfinished gesture, e.g. a tape being wound. */
+  onProgress?: (steps: number) => void;
 }
 
 export function livedScene(options: LivedOptions): Lived {
@@ -166,6 +168,7 @@ export function livedScene(options: LivedOptions): Lived {
 
   /** Show how far the gesture under way has come: in its line, and as chevrons about the thing held. */
   function draw() {
+    options.onProgress?.(made.length);
     for (const g of gestures) {
       const under = made.length > 0 && made.every((key, i) => g.keys[i] === key);
       g.button.classList.toggle('lived-under-way', under);

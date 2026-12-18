@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { freeTape, settleTape } from '../src/core/tape';
 import { setLamp, strayLamp } from '../src/core/lamp';
 import { markEpic } from '../src/core/epics';
 import { deserialize, serialize } from '../src/core/save';
@@ -92,6 +93,19 @@ describe('the last daylight in the yard', () => {
     const recovered = removeWatch(old)!;
     expect(recovered.hoursLeft).toBe(.25);
     expect(duskChoices(recovered)?.watch?.recover).toBeNull();
+  });
+
+  it('offers the pencil on later days only when there is time to put the camera tape back in', () => {
+    const jam = settleTape({ ...newGame(33), day: 4, hoursLeft: .25, inventory: NO_STOCK }, 'jammed');
+    expect(duskChoices(jam)).toBeNull();
+    for (const day of [5, 6, 7]) {
+      const morning = deserialize(serialize({ ...jam, day }))!;
+      expect(duskChoices(morning)?.tape).toBe(true);
+      expect(duskChoices({ ...morning, hoursLeft: .25 - 1 / 3600 })).toBeNull();
+      expect(duskChoices(freeTape(morning))).toBeNull();
+      for (const end of ['early', 'unplayed', 'rewound'] as const)
+        expect(duskChoices(settleTape(morning, end))).toBeNull();
+    }
   });
 
   it('leaves the last attempt at the study window to the player, only with the print and enough daylight', () => {

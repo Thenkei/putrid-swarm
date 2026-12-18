@@ -206,12 +206,13 @@ export class MapScene implements Scene {
     const id = location.id;
     const unlocked = isUnlocked(location, state.day);
     const enough = state.hoursLeft + 1e-9 >= roundTripHours(location);
+    const freeVisits = notes.filter(n => n.place === id && (n.tag === 'snack' || n.tag === 'window' || n.tag === 'tape'));
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
-      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && (!enough || (n.tag !== 'snack' && n.tag !== 'window'))).map(n => el('p', { class: 'village-line', text: n.words })),
+      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && (!enough || !freeVisits.includes(n))).map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
@@ -229,7 +230,7 @@ export class MapScene implements Scene {
       const planner = visitPlanner(state, location, this.searches.get(id), paid => {
         if (paid === undefined) this.searches.delete(id);
         else this.searches.set(id, paid);
-      });
+      }, freeVisits);
       lines.push(planner.plan);
       if (planner.single) lines.push(planner.single);
       lines.push(planner.loot);

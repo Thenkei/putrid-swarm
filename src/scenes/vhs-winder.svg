@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 500" aria-hidden="true">
+  <defs>
+    <linearGradient id="tape-shell" x2=".8" y2="1">
+      <stop stop-color="#625040"/><stop offset=".08" stop-color="#372e25"/><stop offset=".38" stop-color="#201e19"/><stop offset=".82" stop-color="#28241e"/><stop offset="1" stop-color="#171611"/>
+    </linearGradient>
+    <linearGradient id="tape-label" x1="0" x2=".7" y2="1">
+      <stop stop-color="#edcc88"/><stop offset=".65" stop-color="#d2ad71"/><stop offset="1" stop-color="#ac7844"/>
+    </linearGradient>
+    <linearGradient id="tape-glass" x2=".15" y2="1">
+      <stop stop-color="#d8ae6d" stop-opacity=".36"/><stop offset=".44" stop-color="#a5774c" stop-opacity=".02"/><stop offset=".87" stop-color="#8f6c3e" stop-opacity=".11"/><stop offset="1" stop-color="#9d7647" stop-opacity=".34"/>
+    </linearGradient>
+    <radialGradient id="tape-spool">
+      <stop stop-color="#675036"/><stop offset=".48" stop-color="#231c17"/><stop offset=".5" stop-color="#151411"/><stop offset=".91" stop-color="#0e0d0a"/><stop offset="1" stop-color="#32281f"/>
+    </radialGradient>
+    <linearGradient id="tape-film" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#1b100c"/><stop offset=".34" stop-color="#824226"/><stop offset=".49" stop-color="#e4a775"/><stop offset=".54" stop-color="#823d20"/><stop offset=".64" stop-color="#20120f"/><stop offset=".82" stop-color="#5a2916"/><stop offset="1" stop-color="#211411"/>
+    </linearGradient>
+    <pattern id="tape-knurl" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(42)">
+      <path d="M1 0V9" stroke="#907456" stroke-opacity=".23" stroke-width="2"/>
+      <path d="M3 0V9" stroke="#060503" stroke-opacity=".72" stroke-width="2"/>
+    </pattern>
+    <g id="tape-bolt">
+      <circle r="11" fill="#14100d" stroke="#776342" stroke-width="2"/>
+      <circle r="7" fill="#847359"/>
+      <path d="M-5 0H5M0 -5V5" stroke="#352617" stroke-width="3"/>
+    </g>
+    <g id="tape-hub">
+      <circle r="122" fill="#130f0a" stroke="#896e49" stroke-width="2"/>
+      <circle r="117" fill="url(#tape-spool)" stroke="#5d4834" stroke-width="3"/>
+      <circle r="96" fill="none" stroke="#b09a76" stroke-opacity=".26" stroke-width="18" stroke-dasharray="1 19"/>
+      <circle r="65" fill="#d2b380" stroke="#8f7856" stroke-width="7"/>
+      <circle r="53" fill="#817052" stroke="#f4d493" stroke-width="3"/>
+      <circle r="44" fill="#16130d" stroke="#382d20" stroke-width="3"/>
+      <circle r="40" fill="none" stroke="#cdb17a" stroke-width="17" stroke-dasharray="18 23.89"/>
+      <circle r="16" fill="#0b0806" stroke="#675438" stroke-width="3"/>
+    </g>
+    <g id="tape-deck">
+      <rect x="57" y="46" width="886" height="423" rx="19" fill="#100c08" stroke="#110c09" stroke-width="9"/>
+      <rect x="54" y="34" width="892" height="422" rx="18" fill="url(#tape-shell)" stroke="#594d3d" stroke-width="4"/>
+      <path d="M59 74V53Q60 39 74 39H928M64 89H936" fill="none" stroke="#b5976e" stroke-width="2"/>
+      <path d="M64 82H936M69 423H931" stroke="#0a0907" stroke-width="9"/>
+      <rect x="75" y="103" width="850" height="299" rx="14" fill="url(#tape-knurl)" stroke="#14110d" stroke-width="4"/>
+      <use href="#tape-bolt" x="90" y="118"/><use href="#tape-bolt" x="910" y="118"/>
+      <use href="#tape-bolt" x="90" y="385"/><use href="#tape-bolt" x="910" y="385"/>
+      <path d="M400 96H600L578 126H422Z" fill="#090807"/>
+      <path d="M480 113L500 98L520 113Z" fill="#796953"/>
+    </g>
+  </defs>
+  <use href="#tape-deck"/>
+  <g transform="translate(260 250)">
+    <use href="#tape-hub"/>
+    <circle r="118" fill="url(#tape-glass)"/>
+  </g>
+  <g transform="translate(740 250)">
+    <g class="tape-wheel">
+      <use href="#tape-hub"/>
+      <path d="M-88 -10L-68 -2L-69 7L-90 4Z" fill="#edb956"/>
+    </g>
+    <circle r="118" fill="url(#tape-glass)"/>
+    <circle r="139" fill="none" stroke="#806d4d" stroke-width="5" stroke-dasharray="203 15.34"/>
+    <circle class="tape-progress" r="139" fill="none" stroke="#ebba64" stroke-width="8" pathLength="4" stroke-dasharray="0 4" transform="rotate(180)"/>
+    <g class="tape-pointer">
+      <path d="M-141 -13A142 142 0 0 1 -42 -135" fill="none" stroke="#ffe0a2" stroke-width="8" stroke-linecap="round"/>
+      <path d="M-55 -151L-14 -141L-45 -114Z" fill="#ffe0a2"/>
+    </g>
+    <g class="tape-pencil">
+      <path d="M-1 14L-127 55L-119 90L11 19Z" fill="#080604" opacity=".66"/>
+      <g transform="rotate(-32)">
+        <path d="M-118 -19L4 -16L14 -9V9L4 16L-118 19Z" fill="#d68717" stroke="#2e1707" stroke-width="3"/>
+        <path d="M-116 -18L5 -15L8 -8L-118 -10Z" fill="#ffe39b"/>
+        <path d="M-118 -10L8 -8V3L-118 5Z" fill="#f3b632"/>
+        <path d="M-116 6L10 3L4 14L-116 18Z" fill="#ab5317"/>
+        <path d="M-107 -18H-87V18H-107Z" fill="#a19874" stroke="#564536" stroke-width="2"/>
+        <path d="M-107 -10H-87M-107 -6H-87" stroke="#fff4c4" stroke-width="2"/>
+        <path d="M-107 8H-87M-107 11H-87" stroke="#62503b" stroke-width="2"/>
+        <ellipse cx="-118" cy="0" rx="15" ry="19" fill="#cb7160" stroke="#492219" stroke-width="3"/>
+        <text x="-78" y="4" font-family="serif" font-size="16" font-weight="bold" fill="#70441b">HB</text>
+      </g>
+    </g>
+  </g>
+  <g transform="rotate(-2 500 252)">
+    <path d="M414 143H583L587 337L568 353L413 350Z" fill="url(#tape-label)" stroke="#937148" stroke-width="2"/>
+    <path d="M417 165H581M416 324H578" stroke="#8e3325" stroke-width="7"/>
+    <text class="tape-title" x="500" y="224" fill="#321708" font-family="Georgia,serif" font-size="34" text-anchor="middle" font-weight="bold" font-style="italic"/>
+    <path d="M445 247H550L548 293H446Z" fill="none" stroke="#963622" stroke-width="3"/>
+    <text class="tape-return" x="500" y="280" fill="#963622" font-weight="bold" font-size="26" text-anchor="middle" font-family="monospace"/>
+    <path d="M587 337L566 334L568 353" fill="#ecd49c"/>
+  </g>
+  <path class="tape-shadow" fill="none" stroke="#0e0806" stroke-width="19" opacity=".82" transform="translate(0 6)"/>
+  <path class="tape-loop" fill="none" stroke="url(#tape-film)" stroke-width="15"/>
+  <path class="tape-edge" fill="none" stroke="#f1c291" stroke-width="1.5" opacity=".7" transform="translate(0 -7)"/>
+</svg>

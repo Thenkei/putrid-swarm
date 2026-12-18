@@ -6,6 +6,8 @@ import { hasStoveIdea, kitchenWork, stoveReserved } from '../core/stove';
 import type { GameState } from '../core/types';
 import { el } from '../engine/dom';
 import { durationLabel, line as L } from '../engine/i18n';
+import { sleeveKept } from '../core/tape';
+import { sleeveButton } from './vhs-sleeve';
 import { seenFind } from './find-notes';
 import type { Lived } from './lived-scene';
 import type { paintedRoom } from './painted-room';
@@ -28,11 +30,11 @@ function returnTime(state: GameState, kind: 'menu' | 'photo') {
 
 /** Two ways to handle the same papers. A finger can use the labels even when
  * the folded menu in the painting is only a few pixels high. */
-export function snackCounter(scene: Lived, room: ReturnType<typeof paintedRoom>, inspectOnly: boolean, kind: 'photo' | 'menu') {
+export function snackCounter(scene: Lived, room: ReturnType<typeof paintedRoom>, inspectOnly: boolean, kind: 'photo' | 'menu' | 'vhs') {
   const { dialog, frame } = scene;
   dialog.classList.add('at-snack');
   const points = room.board.querySelectorAll<HTMLButtonElement>('.room-point');
-  const labels = kind === 'photo' ? [L('Addition', 'Bill'), L('Tirage', 'Print')] : [L('Page au mur', 'Wall page'), L('Menu plié', 'Folded menu')];
+  const labels = kind === 'vhs' ? [L('Bordereau', 'Slip'), L('Jaquette', 'Sleeve')] : kind === 'photo' ? [L('Addition', 'Bill'), L('Tirage', 'Print')] : [L('Page au mur', 'Wall page'), L('Menu plié', 'Folded menu')];
   let held: number | null = null;
   const tabs = labels.map((text, i) => el('button', {
     text, onClick: () => (held === i ? room.back : points[i]!).click(),
@@ -51,7 +53,11 @@ export function snackCounter(scene: Lived, room: ReturnType<typeof paintedRoom>,
   return (state: GameState, selected: number | null) => {
     held = selected;
     center();
-    if (kind === 'photo' ? hasWindowPrint(state) : hasStoveIdea(state)) {
+    if (kind === 'vhs' && sleeveKept(state)) {
+      strip.replaceChildren(sleeveButton(dialog));
+      return;
+    }
+    if (kind !== 'vhs' && (kind === 'photo' ? hasWindowPrint(state) : hasStoveIdea(state))) {
       if (kind === 'photo' ? lampSet(state) : stoveReserved(state)) strip.hidden = true;
       else strip.replaceChildren(returnTime(state, kind));
       return;
@@ -63,8 +69,8 @@ export function snackCounter(scene: Lived, room: ReturnType<typeof paintedRoom>,
       tab.setAttribute('aria-pressed', String(i === held));
       tab.setAttribute('aria-label', labels[i] + (read ? L(' · lu', ' · read') : L(' · à lire', ' · unread')));
     });
-    if (kind === 'photo') {
-      if (inspectOnly && held === 1) scene.narrate(scene.note.textContent + L(' Trop de bruit. Il faudra revenir le chercher.', ' Too much noise. Come back for it later.'));
+    if (kind !== 'menu') {
+      if (inspectOnly && held === 1) scene.narrate(scene.note.textContent + L(' Trop de bruit. Il faudra revenir.', ' Too much noise. Come back for it later.'));
       return;
     }
     if (held === null && seen) scene.narrate(inspectOnly

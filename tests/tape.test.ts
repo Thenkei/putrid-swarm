@@ -7,7 +7,7 @@ import { mechanicKnocks, pinnedInvoice } from '../src/core/mechanic-invoice';
 import { deserialize, serialize } from '../src/core/save';
 import { hasDaylight } from '../src/core/stove';
 import {
-  canFreeTape, freeTape, nightRecorded, settleTape, sleeveKept, sleeveSeen, TAPE_FREE_HOURS, TAPE_NIGHT, tapeCardRead, tapeEcho,
+  canFreeTape, freeTape, nightRecorded, postmanPoints, settleTape, sleeveKept, sleeveSeen, TAPE_FREE_HOURS, TAPE_NIGHT, tapeCardRead, tapeEcho,
   tapeJammed, tapeLead, tapeMorning, tapeOutcome, tapeRelief, tvCorner, tvCornerCalls, type TapeOutcome,
 } from '../src/core/tape';
 import type { GameState, NightReport } from '../src/core/types';
@@ -48,6 +48,13 @@ describe('the NUIT IV tape', () => {
     expect(sleeveSeen(looked)).toBe(true);
     expect(sleeveKept(looked)).toBe(false);
     expect(sleeveSeen(markEpic(newGame(4), 'examined.vhs', 2))).toBe(true);
+  });
+
+  it('only pays the double fee for a sleeve Hugo took home', () => {
+    const seen = markEpic(newGame(4), 'examined.vhs', 2);
+    const kept = markEpic(seen, 'vhs');
+    expect(postmanPoints(sleeveKept(seen))).toBe(200);
+    expect(postmanPoints(sleeveKept(kept))).toBe(400);
   });
 
   it('puts a pocketed sleeve beside the tape', () => {
@@ -98,6 +105,10 @@ describe('the television corner on day 4', () => {
     expect(tapeLead({ ...read, day: TAPE_NIGHT + 1 })).toBe(false);
     // Only read on the parcel, the sleeve is still there to take.
     expect(tapeLead(markEpic(read, 'notes.vhs', 2))).toBe(true);
+    const independent = markEpic(on(TAPE_NIGHT), 'examined.vhs', 2);
+    expect(tapeLead(independent)).toBe(true);
+    expect(tapeLead(markEpic(independent, 'vhs'))).toBe(false);
+    expect(tapeLead(markEpic(on(TAPE_NIGHT), 'notes.vhs', 1))).toBe(false);
   });
 
   it('writes the card and the two tapes on the tape page of the notebook, in the first person', () => {
@@ -221,6 +232,8 @@ describe('the film stuck in the recorder', () => {
     expect(canFreeTape(on(5, played('rewound')))).toBe(false);
     const late = { ...jammed, hoursLeft: 0.2 };
     expect(hasDaylight(late, TAPE_FREE_HOURS)).toBe(false);
+    expect(tvCornerCalls(late)).toBe(false);
+    expect(tvCorner(late)).toBe('jammed');
     expect(freeTape(late)).toBe(late);
     expect(tapeJammed(late)).toBe(true);
   });

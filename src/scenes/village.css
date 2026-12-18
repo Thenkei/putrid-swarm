@@ -43,6 +43,32 @@
     --map-y:calc(var(--start) + (var(--room) - var(--map-h)) / 2);
     background:transparent;
   }
+  /* The village fills the viewport while the stage is still letterboxed.
+     Keep Hugo's line at the top, clear of the pins and the return plan. */
+  #stage:has(.travel-map) > #subtitle {
+    inset:calc(360px - 50dvh / var(--stage-scale)) auto auto 50%;
+    transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width:100vw;
+    max-width:760px;
+    padding:3px 8px;
+    font-size:clamp(15px,2.1vw,18px);
+    line-height:1.15;
+    background:#100b07f5;
+    border-radius:0 0 6px 6px;
+  }
+  #stage:has(.travel-map) > #subtitle::before { display:none; }
+  /* When the top margin is too short, lend the status strip to the
+     subtitle for the duration of the line. The controls never move. */
+  @media (max-height:830px) {
+    #stage:has(.travel-map) > #subtitle {
+      display:grid;
+      place-items:center;
+      max-width:none;
+      min-height:min(100px, calc(var(--start) - var(--gap)));
+      background:#100b07;
+    }
+  }
   #stage:has(.travel-map) #game {
     --unit:calc(var(--map-h) / 652 / var(--stage-scale));
     left:calc(640px + (var(--map-x) - 50vw) / var(--stage-scale) - 12 * var(--unit));

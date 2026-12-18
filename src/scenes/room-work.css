@@ -29,12 +29,12 @@
   .room-work .lived-choices .btn-primary { font-size:15px; }
 }
 @media (orientation:landscape) and (max-height:520px) {
-  .room-work:is(.lived-close,.study-room) {
+  .room-work:is(.lived-close,.study-room,.tv-room) {
     grid-template-columns:minmax(0,41fr) minmax(0,59fr);
     grid-template-rows:auto minmax(0,1fr) auto;
   }
-  .room-work:is(.lived-close,.study-room) .work-progress { grid-area:3/1/4/-1; }
-  .room-work:is(.lived-close,.study-room) .lived-top { grid-column:1/-1; }
+  .room-work:is(.lived-close,.study-room,.tv-room) .work-progress { grid-area:3/1/4/-1; }
+  .room-work:is(.lived-close,.study-room,.tv-room) .lived-top { grid-column:1/-1; }
   .room-work .lived-top { justify-content:space-between; }
   .room-work .lived-top h2 { display:none; }
   .room-work .lived-top .room-wide { margin:0; }
@@ -45,7 +45,7 @@
   .room-work.lived-close .room-mat {
     position:relative; height:100%; width:max(100%,calc((100dvh - 102px) * var(--room-ratio)));
   }
-  .room-work:is(.lived-close,.study-room) .lived-story {
+  .room-work:is(.lived-close,.study-room,.tv-room) .lived-story {
     grid-area:2/2; background:none; max-height:none; min-height:0; margin:0;
     height:100%; padding:6px 12px; pointer-events:auto;
   }

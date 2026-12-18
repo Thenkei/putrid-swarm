@@ -7,12 +7,12 @@ import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { singleSearchPlan } from './stash';
-import { snackLead, windowLead } from './find-notes';
+import type { OutingNote } from './outing-notes';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
  * taps, keyboard focus and the scroll position of a small map card. */
-export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void) {
+export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void, notes: OutingNote[]) {
   const s = S().map;
   const oneWay = place.travelHours;
   const repairs = repairEstimate(driveThroughYard(state.yard));
@@ -66,20 +66,18 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     times.scrollIntoView({ block: 'nearest' });
   };
   const single = singleSearchPlan(state, place.id, () => setTarget(1));
-  const lead = place.id === 'grocery' && snackLead(state);
-  const sill = place.id === 'grocery' && windowLead(state);
-  const snack = lead || sill ? el('button', { class: 'map-single map-snack', onClick: () => setTarget(0) }, [
+  const trolley = place.id === 'post';
+  const directTrip = notes.length ? el('button', { class: 'map-single map-snack' + (trolley ? ' map-trolley' : ''), onClick: () => setTarget(0) }, [
     el('span', { class: 'snack-photo' }),
-    lead ? el('b', { text: lead.words }) : null,
-    sill ? el('b', { class: 'map-window', text: sill.words }) : null,
+    ...notes.map(note => el('b', { class: note.tag === 'window' ? 'map-window' : '', text: note.words })),
     el('span', { class: 'stash-time', text: L('Sans fouille · retour ', 'No searches · home ') + clockLabel(direct) }),
   ]) : null;
-  const plan = el('section', { class: 'map-plan' }, [snack, limit ? stepper : title, budget, times, warning]);
+  const plan = el('section', { class: 'map-plan' }, [directTrip, limit ? stepper : title, budget, times, warning]);
   times.setAttribute('aria-live', 'polite');
   times.setAttribute('aria-atomic', 'true');
   function update() {
     const { hoursAfterReturn, spots, paid } = visitBudget(state, place, count);
-    snack?.setAttribute('aria-pressed', String(!paid));
+    directTrip?.setAttribute('aria-pressed', String(!paid));
     if (single && !single.disabled) single.setAttribute('aria-pressed', String(paid === 1));
     const atDusk = hoursAfterReturn < 1e-9;
     const work = Math.max(0, state.hoursLeft - roundTripHours(place) - hoursAfterReturn);
@@ -98,7 +96,7 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     less.setAttribute('aria-disabled', String(!paid));
     more.setAttribute('aria-disabled', String(paid === limit));
     title.textContent = limit ? L('Fouilles', 'Searches') + ` · ${paid}/${limit}`
-      : pickup ? L('Retrait sans fouille', 'Pickup only') : snack ? L('Passage au snack', 'Snack counter only') : s.noSearches;
+      : pickup ? L('Retrait sans fouille', 'Pickup only') : directTrip ? trolley ? L('Chariot des colis', 'Parcel trolley') : L('Passage au snack', 'Snack counter only') : s.noSearches;
     goal.textContent = !limit ? L('Retour direct', 'Direct return') : paid === limit ? s.returnEstimate : L('Retour visé', 'Target return');
     time.textContent = clockLabel(hoursAfterReturn);
     home.textContent = atDusk ? s.dusk : durationLabel(hoursAfterReturn);

@@ -1,3 +1,4 @@
+import { postmanPoints } from '../core/tape';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { sprite } from '../engine/assets';
@@ -197,7 +198,7 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
       if (hit && (!walker(hit.kind) || elapsed - hit.struck >= VHS_RECOIL_SECONDS)) hit.struck = elapsed;
       if (hit && hit.kind !== 'cart' && --hit.hp <= 0) {
         combo++;
-        award = (hit.kind === 'mail' ? (sleeve ? 400 : 200) : hit.kind === 'brute' ? 150 : 75) * Math.min(4, 1 + Math.floor(combo / 4));
+        award = (hit.kind === 'mail' ? postmanPoints(sleeve) : hit.kind === 'brute' ? 150 : 75) * Math.min(4, 1 + Math.floor(combo / 4));
         score += award;
         targets.splice(targets.indexOf(hit), 1);
         if (walker(hit.kind)) bodies.push({ kind: hit.kind, lane: hit.lane, depth: hit.depth, age: vhsFallStart(hit.kind, elapsed - hit.struck) });

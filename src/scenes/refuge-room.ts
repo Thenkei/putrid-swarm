@@ -5,7 +5,7 @@ import { canTrySignal, coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHo
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
-import { freeTape, sleeveKept, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
+import { canWindTape, freeTape, sleeveKept, sleeveSeen, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
 import { SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { armSiren, canHangSiren, canPlanSiren, canSetSirenCall, canStraySiren, hangSiren, setSirenCall, SIREN_COST, SIREN_HOURS, SIREN_WORK_HOURS, sirenForNight, sirenOnCall, sirenPole, sirenReady, sirenStage, sirenStrayed, sirenStrayHours, sirenWrongTurnHours, straySiren } from '../core/siren';
 import type { GameState } from '../core/types';
@@ -24,6 +24,7 @@ import tvCornerArt from '../assets/epic-vhs-room.webp';
 import sirenBoxArt from '../assets/siren-box.webp';
 import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './painted-room';
 import { livedScene, type Arrow } from './lived-scene';
+import { television, type Television } from './television';
 import { jammedTape } from './vhs-ejection';
 import { snackLead } from './find-notes';
 import { focusYardThing } from './yard-desk';
@@ -401,18 +402,21 @@ function tvRoom(state: GameState): Room {
   if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }],
     L('La bande est rentrée. Plus rien à faire dans ce coin.', 'The tape is back in. Nothing left to do in this corner.'));
   const tape = S().cassette;
-  // Once the card has been read the corner has nothing left to give before the night: it says so, and where the sleeve is.
+  // Follow what Hugo actually saw, even when he went to the post office before reading the card.
   const sleeved = sleeveKept(state);
+  const leftBehind = !sleeved && sleeveSeen(state);
   const opening = sleeved
-    ? L('Rien à faire dans ce coin avant ce soir. Le film est là, et sa jaquette dans ta poche.', 'Nothing to do in this corner before tonight. The film is here, and its sleeve in your pocket.')
-    : tapeCardRead(state)
-      ? L('Rien à faire dans ce coin avant ce soir. Le film est là, sans sa jaquette. La jaquette, d’après le carton, est à la poste.', 'Nothing to do in this corner before tonight. The film is here, without its sleeve. The sleeve, by the card, is at the post office.')
-      : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
+    ? L('Le film attend ce soir. Au dos de la jaquette, le facteur a écrit un mot sous les photos.', 'The film can wait until tonight. On the back of the sleeve, the postman has left a note under the pictures.')
+    : leftBehind
+      ? L('Le film est là. Tu as laissé la jaquette sur le chariot des colis, à la poste.', 'The film is here. You left the sleeve on the parcel trolley at the post office.')
+      : tapeCardRead(state)
+        ? L('D’après le carton, la jaquette est à la poste. Le film, lui, attend ce soir.', 'The card says the sleeve is at the post office. The film can wait until tonight.')
+        : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
   // Nothing here is a gesture by day: in front of each thing Hugo says so, and what is left to follow.
   const lead = sleeved
     // What he said as he pocketed the sleeve (scenes/epic-finds.ts), thought again in front of the recorder.
     ? S().voice.vo_tape_tonight
-    : tapeCardRead(state)
+    : leftBehind || tapeCardRead(state)
       ? L('La jaquette est à la poste. Ici, rien à lancer avant ce soir.', 'The sleeve is at the post office. Nothing to start here before tonight.')
       : L('Ici, rien à lancer avant ce soir. C’est quoi, ce carton sur le bureau ?', 'Nothing to start here before tonight. What is that card on the desk?');
   return room(opening, [
@@ -423,8 +427,11 @@ function tvRoom(state: GameState): Room {
     },
     {
       ...DECK, evidence: 'tapeDeck', label: look,
-      read: L(`Dans le magnétoscope, la cassette des caméras : « ${tape.label} · ${tape.keep} ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.`,
-        `In the VCR, the cameras’ tape: “${tape.label} · ${tape.keep}”. You record over it every night. The one from the video shop is waiting its turn, with no sleeve. That one you have never touched.`),
+      read: sleeved
+        ? L(`Dans le magnétoscope, « ${tape.label} · ${tape.keep} ». Pour passer le film du vidéoclub ce soir, il faudra sortir la cassette des caméras.`,
+          `In the VCR, “${tape.label} · ${tape.keep}”. To play the rental tonight, you’ll have to take out the cameras’ tape.`)
+        : L(`Dans le magnétoscope, la cassette des caméras : « ${tape.label} · ${tape.keep} ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.`,
+          `In the VCR, the cameras’ tape: “${tape.label} · ${tape.keep}”. You record over it every night. The one from the video shop is waiting its turn, with no sleeve. That one you have never touched.`),
     },
     {
       ...BOLT, label: L('Regarder le verrou', 'Look at the bolt'),
@@ -535,7 +542,9 @@ function roomHint(state: GameState, key: Keepsake): string {
   }
   if (key === 'tape') {
     const corner = tvCorner(state);
-    if (corner === 'jammed') return L('La bande est prise dans le lecteur', 'The tape is caught in the VCR');
+    if (corner === 'jammed') return canWindTape(state)
+      ? L('Cassette coincée · ', 'Jammed tape · ') + durationLabel(TAPE_FREE_HOURS)
+      : L('Trop tard pour enregistrer', 'Too late to record');
     // On its day it is only a corner of the house, and a card nobody has read.
     return corner === 'card' && !tapeCardRead(state) ? L('Un carton scotché au bureau', 'A card taped to the desk') : '';
   }
@@ -593,7 +602,9 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     /** The room now shown, and the point Hugo is standing at in it. */
     let room: ReturnType<typeof paintedRoom> | undefined;
     let chosen: number | null = null;
+    let tv: Television | undefined;
     const scene = livedScene({
+      onProgress: steps => tv?.wind(steps),
       name: 'refuge-room', title, leave: L('Revenir à la cour', 'Back to the yard'), heading: [clock, notebookButton(app, house.page)],
       // Escape steps back from a thing before it leaves the room.
       onEscape: () => { if (chosen === null || !room) return false; room.back.click(); return true; },
@@ -672,6 +683,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
         }
         if (short) read += L(' (Il ne reste plus assez de jour pour ça.)', ' (There is not enough daylight left for that.)');
         scene.narrate(read);
+        tv?.select(index);
         if (index === null) { scene.release(); return; }
         scene.hold(painted.board, painted.anchor(index));
         scene.lookAt(painted.board, painted.anchor(index).x);
@@ -693,7 +705,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       // The new state of the room comes in over the old one: the work is seen being done.
       painted.host.classList.add('room-arrives');
       frame.replaceChildren(painted.host);
-      if (stove || key === 'lamp') roomDaylight(painted.layer, app.state!.hoursLeft, stove);
+      if (key !== 'siren') roomDaylight(painted.layer, app.state!.hoursLeft, key);
+      if (key === 'tape') tv = television(scene, painted, app.state!);
       if (stove) setKitchenTable(dialog, painted.layer, app.state!);
       if (key === 'lamp') setWindowPrint(dialog, painted.layer, app.state!);
       if (comesOn) {

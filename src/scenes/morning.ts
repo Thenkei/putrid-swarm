@@ -15,7 +15,7 @@ import { hoofSheets } from '../core/crossing';
 import { rattleDawn } from '../core/rattle';
 import { letterAtDawn, letterOpened, openLetter } from '../core/registered-letter';
 import { breadBagNote } from './hand-paper';
-import { tapeJammed, tapeMorning } from '../core/tape';
+import { TAPE_FREE_HOURS, tapeJammed, tapeMorning } from '../core/tape';
 import { sirenDawn } from '../core/siren';
 import { noteWhenOpened } from './scene-evidence';
 import { kitchenDoor } from './kitchen-bolts';
@@ -39,7 +39,7 @@ import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, line } from '../engine/i18n';
+import { S, durationLabel, fmt, line } from '../engine/i18n';
 import { THRESHOLDS } from '../house-layout';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { MorningGarden } from '../render/morning-garden';
@@ -237,6 +237,10 @@ export class MorningScene implements Scene {
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
         chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
+        tapeJammed(state) ? el('p', { class: 'note tape-reminder',
+          text: line('Coin télé · ', 'TV corner · ') + durationLabel(TAPE_FREE_HOURS) +
+            line(' pour dégager la bande et enregistrer la nuit prochaine.', ' to free the tape and record the next night.'),
+        }) : null,
         nightTraces(this.app.ui, state, {
           label: line('Voir sur place', 'Inspect spot'),
           inspect: (target, dialog, button) => {

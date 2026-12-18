@@ -16,6 +16,9 @@ export function sleeveKept(state: GameState): boolean {
   return epicFlag(state, 'vhs') > 0;
 }
 
+/** The dedication applies to the postman's base points, before the combo. */
+export const postmanPoints = (sleeve: boolean) => sleeve ? 400 : 200;
+
 /** Looking at the sleeve on the parcel is enough to remember the face printed on it. */
 export function sleeveSeen(state: GameState): boolean {
   return sleeveKept(state) || ((epicFlag(state, 'notes.vhs') | epicFlag(state, 'examined.vhs')) & 2) > 0;
@@ -25,12 +28,11 @@ export function sleeveSeen(state: GameState): boolean {
 export const tapeCardRead = (state: GameState): boolean => epicFlag(state, 'found.tapeCard') > 0;
 
 /**
- * The lead of day 4: the reminder says the sleeve goes back through the post, so the post office's pin remembers the
- * parcel trolley for the day, as the grocery's remembered the snack, until the sleeve is in Hugo's pocket. Without a
- * look at the card the pin says nothing, and the sleeve can be found all the same.
+ * The card points to the trolley. A player who found the sleeve independently
+ * can also retrace the visit without reading the reminder at home.
  */
 export const tapeLead = (state: GameState): boolean =>
-  state.day === TAPE_NIGHT && tapeCardRead(state) && !sleeveKept(state);
+  state.day === TAPE_NIGHT && (tapeCardRead(state) || sleeveSeen(state)) && !sleeveKept(state);
 
 /**
  * How the film left the recorder on night 4. The tape snags where everybody stops it, at the red gate of its last
@@ -68,9 +70,12 @@ export const TAPE_FREE_HOURS = 0.25;
 export const canFreeTape = (state: GameState): boolean =>
   state.phase === 'day' && state.day > TAPE_NIGHT && tapeJammed(state);
 
+/** The room remains open after 18:45, but the last quarter hour can no longer be spent. */
+export const canWindTape = (state: GameState): boolean => canFreeTape(state) && hasDaylight(state, TAPE_FREE_HOURS);
+
 /** Nothing is freed twice, before its day, or in daylight the day no longer has: the same state comes back. */
 export function freeTape(state: GameState): GameState {
-  if (!canFreeTape(state) || !hasDaylight(state, TAPE_FREE_HOURS)) return state;
+  if (!canWindTape(state)) return state;
   return { ...markEpic(state, 'tapeFreed', state.day), hoursLeft: Math.max(0, state.hoursLeft - TAPE_FREE_HOURS) };
 }
 
@@ -89,7 +94,7 @@ export function tvCorner(state: GameState): TvCorner | undefined {
 }
 
 /** The plaque on the house calls only while a gesture waits inside: never on day 4. */
-export const tvCornerCalls = (state: GameState): boolean => tvCorner(state) === 'jammed';
+export const tvCornerCalls = canWindTape;
 
 /** What the recorder's sheet says at the dawn after the film: where the tape is, for whoever pressed « Lecture ». */
 export type TapeMorning = 'sleeved' | 'rewound' | 'early' | 'jammed' | 'legacy';

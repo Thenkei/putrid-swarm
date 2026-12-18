@@ -254,9 +254,9 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
       said.textContent = id ? L('« ', '“') + S().voice[id] + L(' »', '”') : '';
       said.hidden = !id;
     };
-    /** The paper held up beside the thing: the second one everywhere, either one at the snack counter. */
+    /** Lift the selected paper from the counter or the parcel. The trail has no paper. */
     const showPaper = (side: number) => {
-      const shown = kind !== 'trail' && (side === 2 || ((both || kind === 'photo') && side === 1));
+      const shown = kind !== 'trail' && side !== 0;
       if (shown) paper.src = papers[kind as Exclude<Find, 'trail'>][side - 1]!;
       paper.hidden = !shown;
       snack?.held(shown ? side : 0);
@@ -346,7 +346,7 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
         if (counter) counter(app.state!, index);
         else scene.lookAt(room.board, at.x);
       });
-    const counter = kind === 'menu' || kind === 'photo' ? snackCounter(scene, room, inspectOnly, kind) : null;
+    const counter = kind === 'trail' ? null : snackCounter(scene, room, inspectOnly, kind);
     if (snack) room.image.after(...snack.papers);
     else room.image.after(frame);
     snack?.taken(Boolean(epicFlag(app.state!, kind)), false);
@@ -359,7 +359,7 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
     room.board.addEventListener('click', event => {
       if (held !== null && !(event.target as HTMLElement).closest('button')) room.back.click();
     });
-    // At the snack counter or till the paper is lifted from its place. Other finds
+    // At the counter, the till or the parcel trolley the paper is lifted from its place. Other finds
     // share the story area on portrait screens.
     const upright = window.matchMedia('(orientation:portrait)');
     const seat = () => { if (upright.matches && !counter) scene.story.prepend(paper); else room.board.append(paper); };

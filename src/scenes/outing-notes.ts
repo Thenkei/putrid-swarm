@@ -8,7 +8,7 @@ import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
-import { tapeLead } from '../core/tape';
+import { sleeveSeen, tapeLead } from '../core/tape';
 import { repairNeed, repairSupplies } from '../core/repair-supplies';
 import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
 import { describeCost, line as L, S } from '../engine/i18n';
@@ -50,7 +50,10 @@ export function outingNotes(state: GameState): OutingNote[] {
   if (snack) add('grocery', snack.words, L('Le snack, au fond', 'The snack, at the back'), 'snack');
   const sill = windowLead(state);
   if (sill) add('grocery', sill.words, L('Sous la caisse', 'Under the till'), 'window');
-  if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
+  if (tapeLead(state)) add('post', sleeveSeen(state)
+    ? L('J’ai laissé la jaquette sur le chariot. La reprendre.', 'I left the sleeve on the trolley. Go get it.')
+    : L('Retrouver la jaquette sur le chariot des colis.', 'Find the sleeve on the parcel trolley.'),
+    L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
 
   if (day >= 4 && !remembers(state, 'mix') && (day === 7 || remembers(state, 'date') || remembers(state, 'message') || remembers(state, 'fair')))

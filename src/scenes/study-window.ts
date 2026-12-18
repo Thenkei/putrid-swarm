@@ -8,11 +8,11 @@ import { daylightAt } from '../render/sky';
 import { papers, printMessage } from './find-notes';
 import './study-window.css';
 
-/** Use the yard's clock on both sides of the house. The kitchen was painted
- * at noon and the study at dusk. All light stays in painting coordinates. */
-export function roomDaylight(layer: HTMLElement, hours: number, kitchen: boolean) {
+/** The kitchen was painted at noon, the study at dusk and the TV corner
+ * at night. All three follow the same clock as the yard. */
+export function roomDaylight(layer: HTMLElement, hours: number, key: 'stove' | 'lamp' | 'tape') {
   const { dawn, sunset, twilight } = daylightAt(1 - hours / DAY_HOURS);
-  layer.classList.add(kitchen ? 'kitchen-light' : 'study-light');
+  layer.classList.add(({ stove: 'kitchen-light', lamp: 'study-light', tape: 'tv-light' })[key]);
   layer.style.setProperty('--first-light', String(dawn));
   layer.style.setProperty('--evening', String(sunset * (1 - twilight)));
   layer.style.setProperty('--blue-hour', String(twilight));
