@@ -10,7 +10,7 @@ The campaign follows Hugo from the opening on his computer screen to the seventh
 
 The desktop demo plays Sunday, Monday and the orchard on Tuesday morning. A newspaper recaps the two nights. Replay the orchard from the paper or return to the desk. A normal build still includes the whole week. See [building and testing the Windows demo](docs/DEMO.md).
 
-In the yard, pushing down the mouse leaves the picture intact. The close branches recede when you pan and clear the view as you zoom in. Only a tree in front of a build site or damaged repair target fades. The dawn and evening light stays on the terrain, with the original painted contrast on the barn.
+In the yard, pushing down the mouse leaves the picture intact. The close branches recede when you pan and clear the view as you zoom in. Only trees covering the current build site, a planned fence post or a damaged repair target fade. The dawn and evening light stays on the terrain, with the original painted contrast on the barn.
 
 Open the failing screen on Monday to see the orchard as you built it. The small monitor holds a still image and the larger view shows the signal cutting out. The baker, the radio lookout and the hedge tracks account for the same changes to the approaching waves, including the migration and the siren.
 
@@ -122,9 +122,9 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Practice | click the trap in the picture, click its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
 | Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
-| Day | select the palisade and drag | preview the row, including diagonals. Release in the yard to build or press `Esc` to cancel |
+| Day | select the palisade and drag | preview the row, including diagonals. Red crosses mark skipped tiles. Only the posts in the quote cost wood and time. Release in the yard to build, release outside or press `Esc` to cancel |
 | Day | `F` | turn the piece in hand, or the placed device under the pointer |
-| Day | `1`–`7` | pick a device |
+| Day | `1`–`7` on the number row or keypad | pick a device. On French AZERTY, type `6` with Shift for the horn. The unshifted `-` zooms out |
 | Build wheel | hover or use the arrow keys, then click or press Enter | preview costs and daylight, then select |
 | Day | `R` | look at the lot from the other side |
 | Day | `T` | show or hide the predicted walking routes, and the "zz" over the traps that never went off last night |
@@ -136,7 +136,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | point at a trap | what it did last night, and how far it reaches |
 | Day | wheel | rotate the piece in hand, or zoom while panning, drawing a fence, or using an empty hand |
 | Day | right-drag | pan |
-| Day | `+` or `-` | zoom at the cursor, even when holding a defense |
+| Day | `+` or `-` | zoom at the cursor, even while drawing a row. At the camera limit, the row stops if the cursor slips onto another tile |
 | Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
 | Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
@@ -446,6 +446,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node tools/home-shots.mjs <dir> [url]` photographs the home phase on a running dev server: the yard by day from both sides, up close, at the edge of the world and at four hours of the day, then the night desk on each camera. `node tools/home-perf.mjs [url]` prints what that costs: the one-off painting of the ground, and the frame pace and scene work by day and at the night desk (`PS_GPU=1` to rasterise on the GPU).
 
 `node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
+
+`node tools/yard-controls-check.mjs <dev URL>` checks mouse and keyboard construction, fractional cursor positions, zoom and cancellation. `node tools/yard-light-check.mjs <dev URL> [screenshots]` checks fence visibility through the orchard, repairs and both facades. Start a fresh Vite server for these checks.
 
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 

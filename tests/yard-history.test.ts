@@ -56,8 +56,10 @@ describe('revising work during a visit to the yard', () => {
     const plan = new FencePlan(post, 3);
     plan.paint({ x: 3, y: 16 });
     expect(plan.posts[0]?.facing).toBe(3);
-    for (const x of [4, 5, 6, 8]) plan.paint({ x, y: 16 }, 0);
+    for (const x of [4, 5, 6, 8, 9]) plan.paint({ x, y: 16 }, 0);
     expect(plan.posts.map(p => [p.x, p.facing])).toEqual([[3, 0], [4, 0], [5, 0]]);
+    // The broken log, then the first unaffordable post. The pointer carried on to 9.
+    expect(plan.gaps).toEqual([{ x: 6, y: 16 }, { x: 8, y: 16 }]);
     expect(plan.problem?.code).toBe('cannot_afford');
     expect(plan.stopped).toBe(true);
     expect(post.inventory.wood).toBe(3);
@@ -70,6 +72,16 @@ describe('revising work during a visit to the yard', () => {
     const all = history.take(previous, 'undo')!.state;
     expect(all).toEqual(start);
     expect(history.take(history.take(all, 'redo')!.state, 'redo')!.state).toEqual(next);
+  });
+
+  it('marks each obstacle once and charges only for the open tiles on either side', () => {
+    const plan = new FencePlan(home, 0);
+    for (const x of [5, 6, 7, 6, 7, 8, 8]) plan.paint({ x, y: 16 }, 0);
+    expect(plan.gaps).toEqual([{ x: 6, y: 16 }, { x: 7, y: 16 }]);
+    expect(plan.problem).toBeNull();
+    expect(plan.stopped).toBe(false);
+    expect(plan.posts.map(p => p.x)).toEqual([5, 8]);
+    expect(plan.finish(home)).toEqual(unwrap(build(unwrap(build(home, 'fence', 5, 16)), 'fence', 8, 16)));
   });
 
   it('stops at the last open path and skips occupied tiles and repeated samples', () => {

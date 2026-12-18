@@ -313,6 +313,9 @@ export const en: Strings = {
     buildEnd: 'Ready at {time}',
     fencePlan: '{n} palisades',
     fenceConfirm: 'Release to build · Esc to cancel',
+    fenceOutside: 'Outside the lot · Release to cancel',
+    fenceGap: '1 tile skipped',
+    fenceGaps: '{n} tiles skipped',
     fenceRow: '{n} palisades built',
     offRoute: 'No predicted route within reach of this trap.',
     drivewaySpikes: 'The wagon can drive over the stakes safely.',
@@ -390,7 +393,7 @@ export const en: Strings = {
     guideSections: [
       { title: 'Survey the yard', controls: [
         { gesture: 'Drag', action: 'Drag to pan with an empty hand. While building, drag with the right button.' },
-        { gesture: 'Wheel', action: 'With an empty hand, zoom towards the pointer.' },
+        { gesture: 'Wheel', action: 'Zoom with an empty hand or while drawing a row.' },
         { gesture: '+ / −', action: 'Zoom even while holding a defense.' },
         { gesture: '0 / Home', action: 'Return to the overview from the same side.' },
         { gesture: 'R', action: 'View the yard from the other side.' },

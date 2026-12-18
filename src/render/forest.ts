@@ -8,7 +8,7 @@ import { castShadow, contactShadow } from './shadows';
 import { foliageAt } from './painted-pixel';
 import { windAt } from './wind';
 import { vegetationView } from './vegetation';
-import type { Drawable } from './world';
+import type { Drawable, WorkTarget } from './world';
 
 const TILE = 384;
 const PAD = 2;
@@ -258,7 +258,7 @@ function drawTileStand(ctx: CanvasRenderingContext2D, stamp: Stamp, time: number
 }
 
 /** Transparent canopy tiles sit over the continuous forest floor, with identical border stamps. */
-export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, foreground?: Drawable[], work?: (Point & { depth: number }) | null): void {
+export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, foreground?: Drawable[], work: readonly WorkTarget[] = []): void {
   const { left, top, x0, y0, x1, y1 } = forestBounds(view);
   const z = view.zoom;
   const transform = ctx.getTransform();
@@ -286,7 +286,8 @@ export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, 
         if (crown.cover) ctx.drawImage(crown.cover, crown.x, crown.y);
       }
       ctx.restore();
-      const point = work ? { x: (work.x - x) / z, y: (work.y - y) / z } : null;
+      if (!chunk.foreground.length) continue;
+      const targets = work.length ? work.map(p => ({ x: (p.x - x) / z, y: (p.y - y) / z, depth: p.depth })) : work;
       for (const stamp of chunk.foreground) {
         const depth = depthOf(view.rot, stamp.tree.gx, stamp.tree.gy);
         const s = stamp.s, radius = s.w / 2 + 7;
@@ -297,7 +298,8 @@ export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, 
           ctx.save();
           if (crossesEdge) tileSpace();
           else { ctx.translate(x, y); ctx.scale(z, z); }
-          drawTileStand(ctx, stamp, time, view.rot, work && depth > work.depth && point && stampAt(stamp, point, time, view.rot) ? .5 : 1);
+          const coversWork = targets.length && targets.some(p => depth > p.depth && stampAt(stamp, p, time, view.rot));
+          drawTileStand(ctx, stamp, time, view.rot, coversWork ? .5 : 1);
           ctx.restore();
         };
         if (foreground) foreground.push({ depth, draw });

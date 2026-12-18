@@ -138,6 +138,13 @@ export interface SceneryAction {
   readonly startedAt: number;
 }
 
+/** A screen position plus the painter's depth of the work it represents. */
+export interface WorkTarget {
+  readonly x: number;
+  readonly y: number;
+  readonly depth: number;
+}
+
 export interface WorldFrame {
   /** 0..1: the house stands out from the yard, a warm edge around it: the pointer is on it and it can be stepped into. */
   readonly houseGlow?: number;
@@ -156,7 +163,7 @@ export interface WorldFrame {
   readonly mailboxPapers?: readonly MailboxPaper[];
   readonly registeredLetter?: LetterTransfer;
   /** Only a build site or damaged target can ask the covering foliage to part. */
-  readonly workTarget?: { readonly x: number; readonly y: number; readonly depth: number } | null;
+  readonly workTarget?: WorkTarget | null;
   readonly indoorPassage?: IndoorPassage;
   readonly barnMoth?: BarnMoth;
   readonly foxAge?: number | null;
@@ -216,6 +223,7 @@ export interface WorldFrame {
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
   readonly fencePlan?: readonly DeviceInstance[];
+  readonly fenceGaps?: readonly Cell[];
   readonly routes?: readonly (readonly Cell[])[];
   readonly markedTrail?: boolean;
   readonly footprints?: TraceMark;
@@ -558,7 +566,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       ctx.restore();
     }});
   }
-  drawGround(ctx, view, frame.time, passage, drawables, frame.workTarget);
+  // A stroke is still a preview until release. Keep its earlier posts visible
+  // as the pointer moves on, using the current camera and each post's own depth.
+  const work: WorkTarget[] = frame.workTarget ? [frame.workTarget] : [];
+  if (frame.showBuildable && frame.fencePlan) for (const post of frame.fencePlan) {
+    const x = post.x + .5, y = post.y + .5;
+    work.push({ ...project(view, x, y), depth: depthOf(view.rot, x, y) + .31 });
+  }
+  drawGround(ctx, view, frame.time, passage, drawables, work);
   const darkness = frame.night ? 1 - sunlight(frame.sunriseAge) : 0;
   const moon = darkness ? moonRay(view, frame.wear?.day ?? 1, frame.nightProgress ?? 0, darkness) : undefined;
   if (moon) moonPatches(ctx, view, moon, frame.time);
@@ -637,7 +652,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034);
     const part = (passage?.bend(tree.gx, tree.gy, view.rot, frame.time) ?? 0) * 0.24;
     let opacity = canopyOpacity(stand.x, stand.y - stand.h * 0.54, stand.w * 0.57, stand.h * 0.56, depth);
-    if (frame.workTarget && depth > frame.workTarget.depth && standAt(stand, frame.workTarget, lean)) opacity = Math.min(.5, opacity);
+    if (work.length && work.some(target => depth > target.depth && standAt(stand, target, lean))) opacity = Math.min(.5, opacity);
     drawables.push({ depth, draw: () => drawStand(ctx, stand, lean, opacity, part) });
   }
 
@@ -790,12 +805,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       // A fighting figure can reveal a device through this canopy on the live camera.
       if (opacity < .75) revealedProps?.add(prop);
     }
-    if (frame.workTarget && centreDepth > frame.workTarget.depth && SWAYS.has(prop.kind)) {
+    if (work.length && SWAYS.has(prop.kind)) {
       const image = sprite(key);
       if (image) {
-        const dy = frame.workTarget.y - p.y, height = art.h * z, aspect = image.w / image.h;
-        const u = foot[0] + (frame.workTarget.x - p.x + lean * dy) / (height * aspect);
-        if (foliageAt(image.img, u, foot[1] + dy / height, aspect)) opacity = Math.min(.5, opacity);
+        const height = art.h * z, aspect = image.w / image.h;
+        const coversWork = work.some(target => {
+          if (centreDepth <= target.depth) return false;
+          const dy = target.y - p.y;
+          const u = foot[0] + (target.x - p.x + lean * dy) / (height * aspect);
+          return foliageAt(image.img, u, foot[1] + dy / height, aspect);
+        });
+        if (coversWork) opacity = Math.min(.5, opacity);
       }
     }
     drawables.push({
@@ -994,18 +1014,25 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
 
   // Placement ghost.
   let coveredPlacement = false;
+  const groundPosts: Ghost[] = [];
   const previewPlacement = (ghost: Ghost, lead: boolean) => {
     const p = project(view, ghost.x + 0.5, ghost.y + 0.5);
     const depth = depthOf(view.rot, ghost.x + 0.5, ghost.y + 0.5) + 0.31;
-    const covered = lead && !!frame.showBuildable && !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices);
+    // A row passing behind the house needs the same dashed projection as its tip.
+    const covered = !!frame.showBuildable && (lead
+      ? !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices)
+      : behindScenery(view, p.x, p.y, depth, frame.houseHpRatio, frame.time));
     if (lead) coveredPlacement = covered;
+    else if (!covered) groundPosts.push(ghost);
     const device: DeviceVisual = { ...ghost, id: -1, state: 'idle', hpRatio: 1 };
     queueDeviceLayers(drawables, view, device, layer => {
       ctx.save();
       if (covered && layer !== 'near') {
+        ctx.save();
         ctx.setLineDash([4 * z, 3 * z]);
+        if (!lead) ctx.globalAlpha *= .52;
         drawBuildTile(ctx, view, ghost, ghost);
-        ctx.setLineDash([]);
+        ctx.restore();
       }
       ctx.globalAlpha *= (ghost.ok ? 0.75 : 0.4) * (covered ? 0.7 : 1);
       drawDevice(ctx, view, frame, device, p, layer);
@@ -1138,7 +1165,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawMopedTracks(ctx, view, frame.parkedMoped);
     drawables.push(parked);
   }
-  drawGroundOverlays(ctx, view, frame, coveredPlacement);
+  drawGroundOverlays(ctx, view, frame, coveredPlacement, groundPosts);
   if (frame.night) drawGlowworms(ctx, view, frame.enemies, frame.time, calmMotion(), 1 - sunlight(frame.sunriseAge));
 
   if (frame.mopedWreck) {
@@ -1260,7 +1287,7 @@ function drawBuildTile(ctx: CanvasRenderingContext2D, view: View, cell: Cell, gh
   ctx.stroke();
 }
 
-function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, coveredPlacement: boolean): void {
+function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, coveredPlacement: boolean, groundPosts: readonly Ghost[]): void {
   const z = view.zoom;
   // A cue identifies the trigger's footprint. The hovered trap still shows its full area of effect.
   for (const d of frame.devices) {
@@ -1273,13 +1300,10 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     ctx.stroke();
   }
 
-  if (frame.fencePlan) {
+  if (groundPosts.length) {
     ctx.save();
     ctx.globalAlpha *= .52;
-    for (const post of frame.fencePlan) {
-      if (post.x === frame.ghost?.x && post.y === frame.ghost.y) continue;
-      drawBuildTile(ctx, view, post, { ...post, ok: true });
-    }
+    for (const post of groundPosts) drawBuildTile(ctx, view, post, post);
     ctx.restore();
   }
   if (frame.showBuildable && frame.hoverCell && !coveredPlacement) drawBuildTile(ctx, view, frame.hoverCell, frame.ghost);
@@ -1798,6 +1822,20 @@ export function drawBarrierFootprint(ctx: CanvasRenderingContext2D, view: View, 
 }
 
 function drawTopOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame): void {
+  // Keep the gaps legible over a roof or a tree without fading that scenery.
+  if (frame.fenceGaps?.length) {
+    ctx.save();
+    const r = Math.max(4, view.zoom * 5);
+    for (const cell of frame.fenceGaps) {
+      const p = project(view, cell.x + .5, cell.y + .5);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 1.85, 0, 2 * Math.PI);
+      ctx.fillStyle = '#221611';
+      ctx.fill();
+      cross(ctx, p.x, p.y, r);
+    }
+    ctx.restore();
+  }
   if (!frame.focusSector) return;
   // The lot is split along the grid diagonals, which are the screen's horizontal and vertical
   // through the house: each camera owns one screen quadrant. Shade the rest, softly.

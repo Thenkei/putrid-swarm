@@ -7,6 +7,8 @@ import { sameWorkState } from './yard-history';
 export class FencePlan {
   after: GameState;
   posts: readonly DeviceInstance[] = [];
+  /** Keep rejected squares visible even after the pointer reaches clear ground. */
+  readonly gaps: Cell[] = [];
   problem: YardError | null = null;
   stopped = false;
   private first: number | null = null;
@@ -48,6 +50,7 @@ export class FencePlan {
       const skip = result.error.code === 'occupied' || result.error.code === 'not_buildable';
       // A refused starting tile still lets the player drag onto open ground.
       this.stopped = !skip && this.after !== this.start;
+      if ((skip || this.stopped) && !this.gaps.some(p => p.x === at.x && p.y === at.y)) this.gaps.push(at);
       return;
     }
     this.problem = null;

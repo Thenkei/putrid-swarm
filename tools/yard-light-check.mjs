@@ -27,12 +27,13 @@ try {
     const a=window.__app, base=newCampaign(11);
     const ctx=document.querySelector('#game').getContext('2d');
     const draw=ctx.drawImage;
-    const apple=sprite(propSpriteKey('apple',0));
+    const apples=[0,1].map(rot=>sprite(propSpriteKey('apple',rot)));
     window.alphas=[];
     ctx.drawImage=function(img,...args) {
-      if(img===apple.img || img===paintingImage(apple)) window.alphas.push(this.globalAlpha);
+      if(apples.some(apple=>img===apple.img || img===paintingImage(apple))) window.alphas.push(this.globalAlpha);
       return draw.call(this,img,...args);
     };
+    window.cell=(x,y)=>project(a.scene.view,x+.5,y+.5);
     window.yard = (damaged, zoom, rot=0, hoursLeft=12) => {
       const devices = damaged ? [{id:90,x:3,y:10,type:'fence',facing:0,hp:1,broken:false}] : [];
       a.state={...base,day:2,hoursLeft,yard:{...base.yard,devices}};
@@ -59,6 +60,48 @@ try {
   await page.keyboard.press('Digit1');
   await page.mouse.move(380,90);
   assert.deepEqual(await sample(),[1,1,1]);
+  // Earlier posts remain visible while the tip is well clear of the tree.
+  for (const rot of [0,1]) {
+    const x=rot ? 7 : 3, y=rot ? 14 : 10;
+    const move=async offset=>{
+      const p=await page.evaluate(([x,y])=>window.cell(x,y),[x+offset,y]);
+      await page.mouse.move(p.x,p.y);
+    };
+    await page.evaluate(r=>window.yard(false,1,r),rot);
+    const stock=()=>page.evaluate(()=>{
+      const {state}=window.__app;
+      return [state.inventory.wood,state.hoursLeft,state.yard.devices.length,localStorage.getItem('putrid-swarm.save.v1')];
+    });
+    const before=await stock();
+    await page.keyboard.press('Digit1');
+    await move(0);
+    assert.deepEqual(await sample(),[.5,1,1]);
+    await page.mouse.down();
+    await move(3);
+    await page.keyboard.press('Equal');
+    await move(4);
+    await shot('tree-stroke-'+rot);
+    assert.deepEqual(await sample(),[.5,1,1],'Only the apple tree in front of the first post fades');
+    const line=()=>page.evaluate(()=>{
+      const s=window.__app.scene;
+      return [s.mode.type,s.zoom,s.drag?.plan?.posts.map(p=>p.x)];
+    });
+    assert.deepEqual(await line(),['fence',1.2,[x,x+1,x+2,x+3,x+4]]);
+    // A real French minus sends Digit6. It must zoom out without switching to the horn.
+    await page.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'Digit6',key:'-',cancelable:true})));
+    assert.deepEqual(await line(),['fence',1,[x,x+1,x+2,x+3,x+4]]);
+    if(!rot) {
+      await move(5);
+      await shot('tree-gap');
+      assert.match(await page.locator('.info-card .plan-warning').first().innerText(),/1 case ignorée.*Impossible/);
+    }
+    assert.deepEqual(await stock(),before);
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.deepEqual(await sample(),[1,1,1]);
+    assert.deepEqual(await stock(),before);
+    await page.keyboard.press('Escape');
+  }
   await page.evaluate(()=>window.yard(true,1));
   const dismantle=page.getByRole('button',{name:'Démonter',exact:true});
   await dismantle.click();
@@ -113,5 +156,5 @@ try {
     if(s.progress===.88)assert.ok(s.glass>20,'missing sunset reflection '+JSON.stringify(s));
   }
   assert.deepEqual(errors,[]);
-  console.log('Tree opacity, construction, cancel, dismantling, repair, wall ink and sunset glass OK');
+  console.log('Tree opacity, fence strokes, AZERTY zoom, gaps, cancellation, dismantling, repair, wall ink and sunset glass OK');
 } finally { await browser.close(); }

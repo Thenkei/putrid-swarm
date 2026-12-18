@@ -338,6 +338,9 @@ export const fr = {
     buildEnd: 'Fin à {time}',
     fencePlan: '{n} palissades',
     fenceConfirm: 'Relâchez pour poser · Échap pour annuler',
+    fenceOutside: 'Hors du terrain · Relâchez pour annuler',
+    fenceGap: '1 case ignorée',
+    fenceGaps: '{n} cases ignorées',
     fenceRow: '{n} palissades posées',
     offRoute: 'Aucun trajet prévu à portée de ce piège.',
     drivewaySpikes: 'Le break roule sur les pieux sans les abîmer.',
@@ -415,8 +418,8 @@ export const fr = {
     guideSections: [
       { title: 'Observer le terrain', controls: [
         { gesture: 'Glisser', action: 'Glissez pour déplacer la vue. En construction, utilisez le bouton droit.' },
-        { gesture: 'Molette', action: 'Main libre, zoomez vers le pointeur.' },
-        { gesture: '+ / −', action: 'Zoomez même avec une défense en main.' },
+        { gesture: 'Molette', action: 'Zoomez à main libre ou pendant le tracé.' },
+        { gesture: '+ / −', action: 'Zoomez sans lâcher votre défense.' },
         { gesture: '0 / Origine', action: 'Retrouvez la vue d’ensemble du même côté.' },
         { gesture: 'R', action: 'Regardez la cour depuis l’autre côté.' },
         { gesture: 'N', action: 'Ouvrez ou refermez le carnet. Ctrl + F ouvre son index.' },

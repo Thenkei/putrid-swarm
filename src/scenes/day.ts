@@ -260,6 +260,8 @@ export class DayScene implements Scene {
   private mode: Mode = { kind: 'idle' };
   /** Which way the piece in hand is turned. */
   private facing: Facing = 0;
+  private wheelTravel = 0;
+  private lastWheel = 0;
   private hover: Cell | null = null;
   private hoverDevice: DeviceInstance | null = null;
   private hoverDoor: SectorId | null = null;
@@ -1864,8 +1866,17 @@ export class DayScene implements Scene {
         finish && el('span', { class: 'plan-end', text: fmt(s.day.buildEnd, { time: clockLabel(finish.hoursLeft) }) }),
       ]));
       if (plan) {
+        if (!this.hover) {
+          this.info.append(el('div', { class: 'plan-cancel plan-warning', text: s.day.fenceOutside }));
+          return;
+        }
         this.info.append(el('div', { class: 'plan-confirm', text: s.day.fenceConfirm }));
-        if (plan.stopped && plan.problem) this.info.append(el('div', { class: 'bad', text: yardErrorText(plan.problem) }));
+        const gaps = plan.gaps.length;
+        if (gaps) {
+          const label = gaps === 1 ? s.day.fenceGap : fmt(s.day.fenceGaps, { n: gaps });
+          const text = plan.problem ? label + ' · ' + yardErrorText(plan.problem) : label;
+          this.info.append(el('div', { class: plan.stopped ? 'bad' : 'plan-warning', text }));
+        }
       } else {
         const warning = this.buildShortage(type) || (problem && yardErrorText(problem));
         if (warning) {
@@ -2058,6 +2069,7 @@ export class DayScene implements Scene {
   }
 
   private setMode(mode: Mode): void {
+    this.wheelTravel = 0;
     audio.play('click');
     this.endPress();
     this.inspectDriveway = false;
@@ -2081,6 +2093,7 @@ export class DayScene implements Scene {
 
   /** Turns the piece in hand, or the placed device under the pointer when nothing is being built. */
   private turn(direction: 1 | -1 = 1): void {
+    this.wheelTravel = 0;
     if (this.mode.kind === 'build') {
       const facing = turned(this.mode.type, this.facing, direction);
       if (this.drag?.plan && !this.drag.plan.turnSingle(facing)) return;
@@ -2409,7 +2422,8 @@ export class DayScene implements Scene {
     const plan = this.drag?.plan;
     if (plan) {
       const post = plan.posts.find(p => p.x === x && p.y === y);
-      const ghost = post || plan.problem ? { type, x, y, facing: post?.facing ?? plan.facing, ok: !!post } : null;
+      // Leave the cross where the line failed as the pointer moves on.
+      const ghost = post || (plan.problem && !plan.stopped) ? { type, x, y, facing: post?.facing ?? plan.facing, ok: !!post } : null;
       return { ghost, problem: plan.problem, after: plan.after };
     }
     const key = `${type}:${this.facing}:${x}:${y}`;
@@ -2539,6 +2553,7 @@ export class DayScene implements Scene {
     const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
     const driveway = this.carHover || this.inspectDriveway;
     const overlay = this.showRoutes && !driveway ? (focus ? this.preview.byDoor[focus] : this.trailPreview ?? this.preview) : null;
+    const plan = this.drag?.plan;
     const placing = this.currentGhost().ghost;
     const ghost = placing ? { ...placing, idle: placing.ok && isTrap(placing.type) && !coversRoute(placing, this.trailPreview ?? this.committed) } : null;
     const hoverId = (this.mode.kind === 'idle' && this.quickRepair) || this.mode.kind === 'dismantle' ? this.hoverDevice?.id : undefined;
@@ -2567,12 +2582,12 @@ export class DayScene implements Scene {
       ...(this.houseWork && { houseWork: this.houseWork }),
       particles: this.particles,
       ghost,
-      ...(this.drag?.plan && { fencePlan: this.drag.plan.posts }),
+      ...(plan?.posts.length && { fencePlan: plan.posts, fenceGaps: plan.gaps }),
       ...(driveway && { drivewayPreview: this.departure.route }),
       ...(overlay && { routes: overlay.routes, traffic: overlay.traffic, markedTrail: !!this.trail }),
       ...(this.footprints && { footprints: this.footprints }),
       ...(overlay && this.change && { routeChange: this.change }),
-      hoverCell: reaching ? { x: reaching.x, y: reaching.y } : this.hover,
+      hoverCell: reaching ?? (plan?.stopped && !ghost ? null : this.hover),
       hoverRadius: !barrier && reachDef && reachDef.mode !== 'passive' ? Math.max(reachDef.radius, reachDef.reach) : 0,
       ...(barrier && (ghost?.ok === true || (this.mode.kind === 'idle' && reaching !== null)) && { hoverBarrier: ghost?.facing ?? reaching?.facing ?? 0 }),
       showBuildable: this.mode.kind === 'build',
@@ -2710,6 +2725,7 @@ export class DayScene implements Scene {
 
   onPointerDown(pointer: Pointer, event: PointerEvent): void {
     if (!inView(this.view, pointer.x, pointer.y)) return;
+    this.wheelTravel = 0;
     // A finger cannot hover to move the note aside. A tap on its visible surface
     // reveals the ground, without spending materials or repairing through it.
     if (event.pointerType === 'touch') {
@@ -3049,17 +3065,29 @@ export class DayScene implements Scene {
   }
 
   onWheel(deltaY: number, pointer: Pointer): void {
-    if (this.drag?.loupe) return;
-    if (!inView(this.view, pointer.x, pointer.y)) return;
+    if (deltaY === 0 || this.drag?.loupe || !inView(this.view, pointer.x, pointer.y)) return;
     if (this.mode.kind === 'build' && !this.drag?.plan && !this.drag?.pan) {
-      if (deltaY !== 0) this.turn(deltaY > 0 ? 1 : -1);
+      // A high-resolution wheel can deliver a single turn in many small events.
+      const now = performance.now();
+      if (now - this.lastWheel > 180 || this.wheelTravel * deltaY < 0) this.wheelTravel = 0;
+      this.lastWheel = now;
+      this.wheelTravel += deltaY;
+      if (Math.abs(this.wheelTravel) >= 40) this.turn(deltaY > 0 ? 1 : -1);
       return;
     }
-    const before = this.moveView(pointer, pointer, Math.exp(-deltaY * 0.0015));
+    this.zoomAtPointer(pointer, Math.exp(-deltaY * .0015));
+  }
+
+  private zoomAtPointer(pointer: Pointer, factor: number): void {
+    this.wheelTravel = 0;
+    const inside = pointer.overCanvas && inView(this.view, pointer.x, pointer.y);
+    const anchor = inside ? pointer : { x: RECT.x + RECT.w / 2, y: RECT.y + RECT.h / 2 };
+    const before = this.moveView(anchor, anchor, factor);
     this.updateHover(pointer, true);
-    // At the pan limits a zoom can put a different tile under the pointer.
+    // Keep drawing through either kind of zoom. If the camera hits a limit
+    // and slips off the tile, never bridge the jump with extra paid posts.
     if (this.drag && !(this.drag.pan && this.drag.moved)
-      && (this.hover?.x !== Math.floor(before.gx) || this.hover?.y !== Math.floor(before.gy))) this.stopStroke();
+      && (!inside || this.hover?.x !== Math.floor(before.gx) || this.hover?.y !== Math.floor(before.gy))) this.stopStroke();
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
@@ -3080,11 +3108,12 @@ export class DayScene implements Scene {
       return;
     }
     if (this.whistle) return;
+    const key = event.key.toLowerCase();
+    const numberKey = (code.startsWith('Digit') && key !== '-') || (code.startsWith('Numpad') && /^[1-7]$/.test(key));
     if (this.buildWheel) {
       if (code === 'Escape') this.closeBuildWheel();
-      if (!code.startsWith('Digit')) return;
+      if (!numberKey) return;
     }
-    const key = event.key.toLowerCase();
     const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || key === 'y');
     if (code === 'Backspace' || shortcut) {
       if (event.defaultPrevented || document.querySelector('dialog[open]') ||
@@ -3093,7 +3122,8 @@ export class DayScene implements Scene {
       this.reviseWork(shortcut && (key === 'y' || event.shiftKey) ? 'redo' : 'undo');
       return;
     }
-    if (!event.ctrlKey && !event.altKey && !event.metaKey && !this.buildWheel) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (!this.buildWheel) {
       if (code === 'KeyI' && !event.repeat && !document.querySelector('dialog[open]') &&
           !(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable]'))) {
         this.openInspection(this.hoverDevice?.id);
@@ -3104,14 +3134,12 @@ export class DayScene implements Scene {
         this.recenter();
         return;
       }
-      const zoomIn = code === 'Equal' || code === 'NumpadAdd';
-      if (zoomIn || code === 'Minus' || code === 'NumpadSubtract') {
+      // On French AZERTY, the printed minus shares Digit6 with the horn.
+      const zoomIn = key === '+' || code === 'Equal' || code === 'NumpadAdd';
+      if (zoomIn || key === '-' || code === 'Minus' || code === 'NumpadSubtract') {
         event.preventDefault();
-        this.stopStroke();
-        const p = this.app.pointer;
-        const anchor = p.overCanvas && inView(this.view, p.x, p.y) ? p : { x: RECT.x + RECT.w / 2, y: RECT.y + RECT.h / 2 };
-        this.moveView(anchor, anchor, zoomIn ? 1.2 : 1 / 1.2);
-        this.updateHover(p, true);
+        if (this.drag && !this.drag.plan && !(this.drag.pan && this.drag.moved)) this.endPress();
+        this.zoomAtPointer(this.app.pointer, zoomIn ? 1.2 : 1 / 1.2);
         return;
       }
     }
@@ -3121,8 +3149,8 @@ export class DayScene implements Scene {
     else if (code === 'Escape') {
       if (this.inspectDriveway || (this.mode.kind === 'idle' && (this.trail || this.footprints))) this.recenter();
       else if (this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });
-    } else if (code.startsWith('Digit')) {
-      const type = DEVICE_TYPE_IDS[Number(code.slice(5)) - 1];
+    } else if (numberKey) {
+      const type = DEVICE_TYPE_IDS[Number(code.at(-1)) - 1];
       if (type) this.setMode({ kind: 'build', type });
     }
   }

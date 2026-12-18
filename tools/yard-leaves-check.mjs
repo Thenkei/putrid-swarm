@@ -121,7 +121,7 @@ try {
           ctx.clearRect(0,0,canvas.width,canvas.height); alpha = []; phase = 'backdrop';
           if (tree) {
             const foreground = [];
-            drawForest(ctx,view,frame.time,foreground,workTarget);
+            drawForest(ctx,view,frame.time,foreground,workTarget ? [workTarget] : []);
             phase = 'roadside';
             for (const item of foreground.sort((a,b) => a.depth-b.depth)) item.draw();
           } else drawWorld(ctx,view,{ ...frame, workTarget });

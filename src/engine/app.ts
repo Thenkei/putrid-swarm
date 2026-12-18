@@ -161,8 +161,16 @@ export class App {
     window.addEventListener('pointercancel', cancel);
     this.canvas.addEventListener('lostpointercapture', cancel);
     this.canvas.addEventListener('wheel', (event) => {
-      toStage(event);
-      if (!this.pendingScene) this.scene?.onWheel?.(event.deltaY, this.pointer);
+      // Chrome rounds WheelEvent coordinates down to whole CSS pixels, even
+      // when the last pointer sample was fractional. Keep that precise aim.
+      const last = this.clientPointer;
+      if (last && Math.floor(last.x) === event.clientX && Math.floor(last.y) === event.clientY) {
+        this.locatePointer(last.x, last.y, event.target);
+      } else toStage(event);
+      // A typical desktop notch is three lines or about 120 pixels. Read
+      // deltaMode first so browsers reporting lines keep their native units.
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 120 : 1;
+      if (!this.pendingScene) this.scene?.onWheel?.(event.deltaY * unit, this.pointer);
       event.preventDefault();
     }, { passive: false });
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());

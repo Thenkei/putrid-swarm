@@ -93,21 +93,25 @@ try {
       canvas.height = 720;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       const p = project(scene.view, x + 0.5, y + 0.5);
-      const sample = ghost => {
+      const sample = (ghost, fencePlan) => {
         drawWorld(ctx, scene.view, { time: 2, night: false, carPresent: true, houseHpRatio: 1,
           enemies: [], particles: [], decals: [], barricades: state.yard.barricades, devices: [],
-          showBuildable: true, hoverCell: ghost, ghost });
+          showBuildable: true, hoverCell: ghost, ghost, fencePlan });
         return ctx.getImageData(p.x - 40, p.y - 34, 80, 60).data;
       };
       const before = sample(null);
-      const after = sample({ x, y, type: 'spikes', ok: true, facing: 0 });
-      let changed = 0;
-      for (let i = 0; i < before.length; i += 4) {
-        if ([0, 1, 2].some(c => Math.abs(before[i + c] - after[i + c]) > 8)) changed++;
-      }
-      return changed;
+      return [
+        sample({ x, y, type: 'spikes', ok: true, facing: 0 }),
+        sample(null, [{ x, y, type: 'fence', facing: 0 }]),
+      ].map(after => {
+        let changed = 0;
+        for (let i = 0; i < before.length; i += 4) {
+          if ([0, 1, 2].some(c => Math.abs(before[i + c] - after[i + c]) > 8)) changed++;
+        }
+        return changed;
+      });
     }, { x, y });
-    assert.ok(previewPixels > 150, `Covered spikes preview disappeared in view ${rot}: ${previewPixels} pixels`);
+    assert.ok(previewPixels.every(n => n > 150), `Covered spikes or row disappeared in view ${rot}: ${previewPixels} pixels`);
     await page.keyboard.press('Digit2');
     await moveTo(x, y);
     await page.mouse.down();
@@ -164,7 +168,11 @@ try {
       assert.equal(await page.locator('.info-card .plan-confirm').count(), 1);
       if (interrupt === 'Escape') await page.keyboard.press('Escape');
       if (interrupt === 'blur') await page.evaluate(() => window.dispatchEvent(new Event('blur')));
-      if (interrupt === 'outside') await page.mouse.move(110, 50);
+      if (interrupt === 'outside') {
+        await page.mouse.move(110, 50);
+        assert.equal(await page.locator('.info-card .plan-confirm').count(), 0);
+        assert.equal(await page.locator('.info-card .plan-cancel').count(), 1);
+      }
       await page.mouse.up();
       assert.equal(await page.locator('.info-card .plan-confirm').count(), 0);
       if (interrupt !== 'release') {
@@ -240,7 +248,17 @@ try {
     await stroke([5, 16], [9, 16]);
     assert.deepEqual(await built(), [[5, 16, 0], [6, 16, 0]]);
     await day(rot, 14.5, 13.5);
-    await stroke([13, 14], [18, 14]); // The parked wagon occupies (15,14) and (16,14).
+    // The wagon occupies two squares. Backtracking cannot double their warnings or price.
+    await page.keyboard.press('Digit1');
+    await moveTo(13, 14);
+    await page.mouse.down();
+    await moveTo(18, 14);
+    await moveTo(14, 14);
+    await moveTo(18, 14);
+    assert.match(await page.locator('.info-card .plan-warning').first().innerText(),/2 (cases ignorées|tiles skipped)/);
+    assert.equal(await page.locator('.info-card .plan-price .res').textContent(), '4');
+    assert.deepEqual(await built(), []);
+    await page.mouse.up();
     assert.deepEqual(await built(), [[13, 14, 0], [14, 14, 0], [17, 14, 0], [18, 14, 0]]);
 
     await day(rot, 7.5, 16.5);
@@ -272,6 +290,46 @@ try {
     await moveTo(9, 16);
     await page.mouse.up();
     assert.equal((await built()).length, 5);
+
+    // Line and pixel wheel units must provide the same zoom under a held button.
+    await day(rot, 7.5, 16.5);
+    await moveTo(5, 16);
+    const wheel = (mode, deltas) => page.evaluate(([deltaMode,values]) => {
+      const {canvas,pointer}=window.__app;
+      for (const deltaY of values) canvas.dispatchEvent(new WheelEvent('wheel', {
+        deltaMode, deltaY, clientX:pointer.x, clientY:pointer.y, cancelable:true,
+      }));
+    }, [mode,deltas]);
+    const anchor = await mouseWorld();
+    await wheel(1, [-3]);
+    assert.ok(Math.abs((await snapshot())[2] - 1.18*Math.exp(.18)) < 1e-6);
+    await wheel(0, [120]);
+    assert.ok(Math.abs((await snapshot())[2] - 1.18) < 1e-6);
+    const returned = await mouseWorld();
+    assert.ok(Math.hypot(anchor.gx-returned.gx,anchor.gy-returned.gy)<1e-6, JSON.stringify({anchor,returned}));
+    // A subpixel position near a grid seam must stay on the same side.
+    await moveTo(rot ? 5.499 : 5.501, 16);
+    const atEdge = await page.evaluate(()=>window.__app.scene.hover);
+    assert.deepEqual(atEdge,{x:rot ? 5 : 6,y:16});
+    await wheel(2,[-1]);
+    assert.deepEqual(await page.evaluate(()=>window.__app.scene.hover),atEdge);
+    await wheel(0,[120]);
+    await moveTo(5, 16);
+    await page.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'Numpad6',key:'6'})));
+    assert.equal((await snapshot())[3].type,'horn');
+    await page.keyboard.press('Digit1');
+    await wheel(0,[4,4,4,4,4,4,4,4,4,4]);
+    assert.equal((await snapshot())[4],3,'Ten fine wheel events turn a single step');
+    await wheel(1,[-3]);
+    assert.equal((await snapshot())[4],0);
+    await page.mouse.down();
+    await wheel(1,[-3]);
+    await moveTo(7,16);
+    await page.keyboard.press('NumpadSubtract');
+    await moveTo(9,16);
+    assert.deepEqual(await built(), []);
+    await page.mouse.up();
+    assert.deepEqual(await built(),row);
 
     await day(rot, 2, 2);
     await page.keyboard.press('Digit1');
