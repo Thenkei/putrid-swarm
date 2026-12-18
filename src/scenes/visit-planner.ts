@@ -1,5 +1,5 @@
 import { driveThroughYard } from '../core/driveway';
-import type { LocationDef } from '../core/data/locations';
+import { SEARCH_HOURS, type LocationDef } from '../core/data/locations';
 import { clockLabel, roundTripHours, visitBudget } from '../core/game';
 import { showsShellsOnMap } from '../core/shell-trail';
 import { RESOURCE_IDS, type GameState } from '../core/types';
@@ -44,7 +44,10 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
   };
   const less = adjust(-1, L('Prévoir une fouille de moins', 'Plan one fewer search'));
   const more = adjust(1, L('Prévoir une fouille de plus', 'Plan one more search'));
-  const stepper = el('div', { class: 'map-searches' }, [less, title, more]);
+  const stepper = el('div', { class: 'map-searches' }, [less,
+    el('div', {}, [title, el('small', { text: durationLabel(SEARCH_HOURS) + L(' par fouille', ' per search') })]),
+    more,
+  ]);
   const plan = el('section', { class: 'map-plan' }, [limit ? stepper : title, budget, times, warning]);
   times.setAttribute('aria-live', 'polite');
   times.setAttribute('aria-atomic', 'true');

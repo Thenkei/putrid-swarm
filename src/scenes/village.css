@@ -18,16 +18,176 @@
   font:16px/1.25 Georgia,serif; border:none; color:inherit; width:100%; }
 .map-notes button { border-top:1px solid #6d473751; min-height:44px; }
 .map-notes strong { display:block; font:400 18px/1.15 var(--hud-font); letter-spacing:.04em; color:#354564; }
+.map-notes-back .short-notes { display:none; }
 .map-notes-back { color:#ebcc94; font:20px/1.2 var(--hud-font); padding:3px 0; }
 .map-notes button:is(:hover,:focus-visible) strong, .map-notes-back:is(:hover,:focus-visible) { text-decoration:underline; }
 .map-notes button:focus-visible { outline:2px dashed #7b3924; outline-offset:1px; }
 #ui .notebook-leaf .outing-notes p { font-size:clamp(21px,2.4vw,25px); }
 .outing-notes strong { color:#774531; font-weight:400; }
 .outing-notes { border-bottom:1px solid #987d5588; margin-bottom:16px; }
-@media (pointer:coarse) and (orientation:portrait) {
-  .travel-map .map-card { max-height:calc((100dvh - 720px * var(--stage-scale,1)) / 2 - 9px + var(--map-offset)); }
+/* On a small screen the painting and the buttons share a single rectangle.
+   Resize only the canvas. The controls stay in CSS pixels on either axis. */
+@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+  #stage:has(.travel-map) {
+    overflow:visible;
+    --gap:clamp(4px, .75vw, 8px);
+    --head:36px;
+    --side:clamp(222px, 34vw, 340px);
+    --available:calc(100dvh - var(--head) - 3 * var(--gap));
+    --map-w:min(100vw - var(--side) - 3 * var(--gap), var(--available) * 1280 / 853);
+    --room:min(var(--available), max(360px, var(--map-h)));
+    --map-h:calc(var(--map-w) * 853 / 1280);
+    --map-x:calc((100vw - var(--map-w) - var(--side) - var(--gap)) / 2);
+    --start:calc((100dvh - var(--room) + var(--head) + var(--gap)) / 2);
+    --map-y:calc(var(--start) + (var(--room) - var(--map-h)) / 2);
+    background:transparent;
+  }
+  #stage:has(.travel-map) #game {
+    --unit:calc(var(--map-h) / 652 / var(--stage-scale));
+    left:calc(640px + (var(--map-x) - 50vw) / var(--stage-scale) - 12 * var(--unit));
+    top:calc(360px + (var(--map-y) - 50dvh) / var(--stage-scale) - 56 * var(--unit));
+    width:calc(1280 * var(--unit));
+    height:calc(720 * var(--unit));
+    clip-path:inset(calc(56 * var(--unit)) calc(1268 * var(--unit) - var(--map-w) / var(--stage-scale)) calc(12 * var(--unit)) calc(12 * var(--unit)) round 4px);
+  }
+  #ui .travel-map {
+    inset:50% auto auto 50%;
+    transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale))) translate(-50%,-50%);
+    width:100vw;
+    height:100dvh;
+  }
+  .travel-map .topbar {
+    inset:calc(var(--start) - var(--head) - var(--gap)) var(--map-x) auto;
+    height:var(--head);
+    padding:0 8px;
+    font-size:clamp(15px, 2vw, 19px);
+    gap:6px;
+    letter-spacing:.02em;
+  }
+  .travel-map .topbar .meter { width:clamp(60px, 12vw, 145px); }
+  .travel-map .topbar .cost { gap:5px; }
+  .travel-map .topbar .res { gap:2px; }
+  .travel-map .topbar .res img { width:22px; height:20px; }
+  .travel-map .map-pins {
+    inset:var(--map-y) auto auto var(--map-x);
+    width:var(--map-w);
+    height:var(--map-h);
+  }
+  .travel-map .map-card {
+    inset:var(--start) var(--map-x) auto auto;
+    width:var(--side);
+    max-height:var(--room);
+    padding:7px 9px;
+    gap:6px;
+  }
+  .travel-map .map-details { overflow-x:hidden; scrollbar-width:thin; }
+  .map-card .map-loot { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+  .map-card .map-notes-back { min-height:44px; font-size:17px; }
   .map-notes { padding:8px; }
   .map-notes button { font-size:15px; }
+  .map-card .map-searches { grid-template-columns:46px 1fr 46px; }
+  .map-searches button { min-height:44px; }
+  .map-card h3 { font-size:19px; }
+  .map-card p, .map-card .village-line { font-size:16px; }
+  .map-card .map-plan { padding-block:4px; }
+  .map-plan dt { min-height:0; }
+  .map-card .map-actions { flex-wrap:nowrap; gap:6px; }
+  .map-card .map-actions .btn { flex:1 1 auto; min-height:44px; font-size:15px; letter-spacing:.03em; padding:4px; }
+  .map-card .map-actions .btn-primary { flex:1 0 32%; }
+  @media (max-width:680px) {
+    #stage:has(.travel-map) { --head:58px; }
+    .travel-map .topbar { flex-wrap:wrap; justify-content:center; gap:0 6px; padding:2px 4px; }
+    .travel-map .topbar .cost { flex-basis:100%; justify-content:center; }
+  }
+  @media (max-width:400px) {
+    .travel-map .topbar .meter { display:none; }
+  }
+  @media (max-aspect-ratio:6/5), (max-width:465px) {
+    #stage:has(.travel-map) {
+      --side:min(100vw - 2 * var(--gap), 740px);
+      --room:min(var(--available), var(--side) * 853 / 1280 + 430px);
+      --map-w:min(var(--side), max(180px, (var(--room) - 266px) * 1280 / 853));
+      --map-x:calc((100vw - var(--map-w)) / 2);
+      --map-y:var(--start);
+    }
+    .travel-map .topbar { left:calc((100vw - var(--side)) / 2); right:calc((100vw - var(--side)) / 2); }
+    .travel-map .map-card {
+      inset:calc(var(--map-y) + var(--map-h) + var(--gap)) auto auto calc((100vw - var(--side)) / 2);
+      max-height:calc(var(--room) - var(--map-h) - var(--gap));
+    }
+  }
+  @media (max-aspect-ratio:6/5) and (min-height:780px) {
+    .travel-map .map-card { padding:12px; gap:10px; }
+    .map-card .map-actions .btn { font-size:17px; min-height:48px; }
+    .map-card h3 { font-size:22px; }
+  }
+  @media (max-height:380px), (max-width:360px) {
+    .travel-map .map-card:has(.map-notes-back) { grid-template-columns:50px minmax(0,1fr); }
+    .map-card .map-details { grid-column:1 / -1; }
+    .map-card .map-notes-back span:first-child { display:none; }
+    .map-card .map-notes-back .short-notes { display:inline; font-size:15px; }
+    .map-card .map-actions .btn { font-size:14px; letter-spacing:0; }
+    .map-card .map-actions .btn-primary { flex-basis:max(34%, 57px); }
+  }
+  @media (max-height:750px) {
+    .travel-map .map-card { gap:4px; padding:5px 7px; }
+    .map-card .map-plan { padding:0; border:0; }
+    .map-card .map-budget, .map-card .map-plan dl { margin-top:4px; }
+    .map-card .map-plan dd { line-height:1.04; }
+    .map-details .map-route:not(.map-hooves), .map-details:has(h3) .village-line, .map-details .map-loot { order:1; }
+  }
+}
+@container village (max-width:870px) {
+  .map-pins .pin-full, .map-pins .home small { display:none; }
+  .map-pins .pin-short { display:block; }
+  .map-pins .pin { justify-content:flex-end; translate:0 5px; min-height:44px; min-width:44px; -webkit-tap-highlight-color:transparent; }
+  .map-pins .pin .tag { padding:3px 10px 2px; font-size:clamp(13px,3cqw,19px); letter-spacing:.02em; }
+  .map-pins .pin .tag small { font-size:clamp(12px,2.4cqw,15px); }
+  .map-pins .pin .stem { height:clamp(2px,2cqw,14px); }
+  .map-pins .pin .dot { width:11px; height:11px; }
+  .map-pins .pin:has(.map-cache) .tag {
+    max-width:27cqw;
+    padding-inline:5px;
+    background-image:none;
+    border-color:#bb8f4a;
+  }
+  .map-pins .pin.sel:has(.map-cache) .tag { border-color:#ffe8b5; }
+  .map-pins .pin:not(.late):has(.map-cache) .pin-short small { display:none; }
+  .map-pins .pin .tag .map-cache { white-space:normal; text-transform:none; letter-spacing:0; }
+}
+@container village (max-width:400px) {
+  .map-pins .pin .tag { padding:2px 7px; font-size:13px; letter-spacing:0; }
+  .map-pins .pin .stem { height:3px; }
+  .map-pins .pin .dot { width:9px; height:9px; }
+}
+/* The post office is only 19% of the painting above the garage. Keep its
+   sign clear of the second row even when there is no room for a stem. */
+@container village (max-width:465px) {
+  .map-pins .pin:is([data-pin=post],[data-pin=police],[data-pin=townhall]) {
+    translate:0 min(0px, 13cqw - 44px);
+  }
+  .map-pins .pin:is([data-pin=post],[data-pin=police],[data-pin=townhall]) :is(.stem,.dot) { display:none; }
+}
+@container village (max-width:305px) {
+  .map-pins .pin .tag { padding:2px 3px; font-size:12px; background-image:none; }
+  .map-pins [data-pin=garage] .tag { translate:-7px; }
+  .map-pins [data-pin=grocery] .tag { translate:7px; }
+}
+/* Two lines of leads can belong to the same shop. Let the sign grow on
+   either side of the building instead of covering the one above it. */
+@container village (max-width:580px) {
+  .map-pins:has(.map-cache) .pin { transform:translate(-50%,-50%); translate:0 0; }
+  .map-pins:has(.map-cache) .pin :is(.stem,.dot) { display:none; }
+  .map-pins:has(.map-cache) .pin:is([data-pin=post],[data-pin=police],[data-pin=townhall]) { translate:0 -4cqw; }
+  .map-pins:has(.map-cache) .pin:is([data-pin=shed],.home) { translate:0 3cqw; }
+  .map-pins:has(.map-cache) .pin .tag { display:grid; align-content:center; min-height:40px; }
+  .map-pins .pin:has(.map-cache) .tag { padding-inline:2px; max-width:28cqw; }
+}
+@container village (max-width:305px) {
+  .map-pins:has(.map-cache) .pin:is([data-pin=post],[data-pin=police],[data-pin=townhall]) { translate:0 -9cqw; }
+  .map-pins:has(.map-cache) .pin:is([data-pin=shed],.home) { translate:0 7cqw; }
+  .map-pins .pin[data-pin=hardware]:has(.map-cache) .tag { max-width:33cqw; }
 }
 .spot.flower-spot.place-point { z-index:2; }
 .flower-scene[open] { position:fixed; margin:auto; padding:0; border:none; width:min(100vw,177.778dvh); height:min(56.25vw,100dvh); max-width:none; max-height:none; background:none; pointer-events:auto; }

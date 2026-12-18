@@ -1827,11 +1827,19 @@ button:disabled {
 
 /* ───────── Map & location ───────── */
 
-.travel-map,
-.map-pins {
+.travel-map {
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.map-pins {
+  position: absolute;
+  left: 12px;
+  top: 56px;
+  width: calc(652px * 1280 / 853);
+  height: 652px;
+  container: village / inline-size;
 }
 
 .pin {
@@ -1936,6 +1944,11 @@ button:disabled {
   background: var(--green);
 }
 
+.pin .pin-short { display: none; }
+.pin.late .dot { background: #d4775d; }
+.pin.late .tag small { color: #ffad8b; }
+.pin.locked.sel .tag, .pin.late.sel .tag { border-color: #ffbb84; color: #fff3d6; }
+
 .map-card {
   position: absolute;
   right: 12px;
@@ -2016,8 +2029,9 @@ button:disabled {
   color: #ffdfa2;
   font-variant-numeric: tabular-nums;
 }
+.map-searches small { display: block; font-size: 14px; color: var(--cream-dim); }
 .map-searches button {
-  min-height: 36px;
+  min-height: 40px;
   background: linear-gradient(#53402e, #342518);
   color: #ffda92;
   border: 1px solid #98754d;
@@ -2099,75 +2113,6 @@ button:disabled {
 
 .map-card .return-at-dusk {
   color: #ffc27e;
-}
-
-@media (pointer: coarse) and (orientation: portrait) {
-  #stage:has(.travel-map) {
-    /* Keep room for four rows of pins above and the visit budget below. */
-    --map-offset: clamp(34px, calc((100dvh - 720px * var(--stage-scale, 1)) / 2 - 210px), 88px);
-    top: calc(50% - var(--map-offset));
-    overflow: visible;
-  }
-  .map-pins {
-    inset: auto auto calc(100% + 6px / var(--stage-scale,1)) 50%;
-    width: min(96vw, 520px);
-    max-height: calc((100dvh - 720px * var(--stage-scale,1)) / 2 - 9px - var(--map-offset));
-    transform-origin: bottom left;
-    transform: scale(calc(1 / var(--stage-scale,1))) translateX(-50%);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    overflow: auto;
-    pointer-events: auto;
-  }
-  .map-pins .pin {
-    position: static;
-    transform: none;
-    min-height: 44px;
-    align-items: stretch;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .map-pins .pin.home, .map-pins .stem, .map-pins .dot { display: none; }
-  .map-pins .tag {
-    min-height: 44px;
-    height: 100%;
-    padding: 4px 6px;
-    font-size: 14px;
-    white-space: normal;
-  }
-  .map-pins .tag small { font-size: 12px; }
-  .map-card {
-    inset: calc(100% + 6px / var(--stage-scale,1)) auto auto 50%;
-    width: min(96vw, 520px);
-    max-height: calc((100dvh - 720px * var(--stage-scale,1)) / 2 - 9px + var(--map-offset));
-    transform-origin: top left;
-    transform: scale(calc(1 / var(--stage-scale,1))) translateX(-50%);
-    overflow: hidden;
-    grid-template-rows: minmax(0, 1fr);
-    grid-auto-rows: max-content;
-    padding: 7px 9px;
-    gap: 6px;
-  }
-  .map-card .map-details { overflow: auto; overscroll-behavior: contain; }
-  .map-details .map-loot { order: 1; display: flex; flex-wrap: wrap; align-items: center; }
-  .map-card .map-notes-back { font-size: 17px; }
-  .map-searches { grid-template-columns: 46px 1fr 46px; }
-  .map-searches button { min-height: 44px; }
-  .map-card h3 { font-size: 19px; }
-  .map-card p { font-size: 16px; }
-  .map-plan { padding-block: 4px; }
-  .map-plan dt { min-height: 0; }
-  .map-actions .btn { flex: 1 1 auto; min-height: 44px; font-size: 15px; }
-}
-
-@media (pointer: coarse) and (orientation: portrait) and (max-height: 690px) {
-  .map-pins { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .map-card .map-details { gap: 4px; }
-  .map-details .map-loot, .map-details .map-route { order: 1; }
-  .map-plan { padding: 0; border: 0; }
-  .map-budget { margin-top: 5px; }
-  .map-plan dl { margin-top: 4px; }
-  .map-plan dd { line-height: 1.04; }
 }
 
 .spot {
