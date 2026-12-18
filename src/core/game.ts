@@ -347,7 +347,7 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
 
   const progress = state.locations[id];
   const rng = createRng(state.rng);
-  const arrival = openViceOnReturn(state, id);
+  const { outbound, ...arrival } = openViceOnReturn(state, id);
   const looted = rollLooting(arrival, location, rng);
   // Every approach, including the farm track, reaches the same shutter. The
   // visit is rolled once. Reloading here must not cost a second drive or gift.
@@ -360,7 +360,7 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
   let next: GameState = {
     ...arrival,
-    yard: driveThroughYard(arrival.yard),
+    yard: outbound ? arrival.yard : driveThroughYard(arrival.yard),
     where: id,
     hoursLeft: state.hoursLeft - location.travelHours,
     outing,

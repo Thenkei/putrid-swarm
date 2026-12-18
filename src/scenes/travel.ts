@@ -305,9 +305,10 @@ export class TravelScene implements Scene {
     this.drive?.stop();
     const flags = this.drive?.memory;
     const state = this.app.state;
+    const parked = stop && this.drive && state?.outbound ? { ...state.outbound, parked: this.drive.parked } : undefined;
     // The escape is a replayable branch. Do not write its radio discoveries into Saturday at home.
-    if (state && state.phase !== 'escape' && flags && Object.keys(flags).some(key => flags[key] !== state.flags[key])) {
-      this.app.state = { ...state, flags: { ...state.flags, ...flags } };
+    if (state && state.phase !== 'escape' && (parked || (flags && Object.keys(flags).some(key => flags[key] !== state.flags[key])))) {
+      this.app.state = { ...state, ...(parked && { outbound: parked }), flags: { ...state.flags, ...flags } };
       this.app.save();
     }
     this.stopEngine();

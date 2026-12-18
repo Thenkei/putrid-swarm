@@ -43,7 +43,7 @@ function restorePoints(raw: string, current: GameState): Checkpoint[] {
   for (const entry of entries.slice(-8)) {
     const moment = entry?.moment;
     const state = entry?.state && deserialize(JSON.stringify(entry.state));
-    if (!state || state.seed !== current.seed || state.where !== 'home' || state.day + Number(moment === 'chapter') < current.day - 1 || state.day > current.day) continue;
+    if (!state || state.seed !== current.seed || state.where !== 'home' || state.outbound || state.day + Number(moment === 'chapter') < current.day - 1 || state.day > current.day) continue;
     if (moment === 'night' && entry.state.phase === 'night') {
       // deserialize normally returns a night to the yard. A deliberate replay goes straight to dusk.
       points.push({ moment, state: { ...state, phase: 'night' } });
@@ -74,7 +74,7 @@ export class CampaignStorage {
     // a night or after a trip must never replace that morning or the initial evening.
     const moment = state.phase === 'night' ? 'night'
       : state.phase === 'morning' && chapterWaiting(state) ? 'chapter'
-      : state.phase === 'day' && state.where === 'home' ? (outing ? 'outing' : 'morning') : null;
+      : state.phase === 'day' && state.where === 'home' && !state.outbound ? (outing ? 'outing' : 'morning') : null;
     const today = state.day + Number(moment === 'chapter');
     this.points = this.points.filter(p => p.state.seed === state.seed && dayOf(p) >= today - 1);
     if (moment) {

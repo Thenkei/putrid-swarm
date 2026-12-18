@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { newGame } from '../src/core/game';
+import { outboundStop } from '../src/core/outbound';
 import { serialize } from '../src/core/save';
 import { CampaignStorage } from '../src/engine/campaign-storage';
 
@@ -21,6 +22,25 @@ function browser() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('resumes a road choice separately from the point before departure, even without an existing dawn', () => {
+  const { localStorage } = browser();
+  const key = 'putrid-swarm.save.v1';
+  const home = { ...newGame(11), day: 2, hoursLeft: 3 };
+  const pending = outboundStop(home, 'hardware', new Map([['hardware', 1]]))!;
+  const storage = new CampaignStorage();
+  storage.save(home, 'outing', 'hardware');
+  storage.save(pending);
+  const reload = new CampaignStorage();
+  expect(reload.load()?.outbound).toEqual(pending.outbound);
+  expect(reload.history(pending)).toMatchObject([{ moment: 'outing', destination: 'hardware' }]);
+  expect(reload.history(pending)[0]!.state.outbound).toBeUndefined();
+  const bad = { moment: 'morning', state: pending };
+  localStorage.setItem(key, JSON.stringify({ ...pending, checkpoints: [bad] }));
+  const older = new CampaignStorage();
+  expect(older.load()?.outbound).toEqual(pending.outbound);
+  expect(older.history(pending)).toEqual([]);
+});
 
 it('ignores a damaged rewind point without making the active campaign unreadable', () => {
   const { localStorage } = browser();

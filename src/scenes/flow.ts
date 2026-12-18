@@ -23,6 +23,8 @@ import { AmbushScene } from './encounter';
 import { CrossingScene } from './crossing';
 import { LocationScene } from './location';
 import { atShutter } from '../core/roadside';
+import { departureTarget } from '../core/outbound';
+import { RoadsideScene } from './roadside';
 import { GarageShutter } from './garage-shutter';
 import { MapScene, type MapDraft } from './map';
 import { MorningScene } from './morning';
@@ -43,7 +45,15 @@ export function goDay(app: App, options: DayOptions = {}): void {
   app.go(() => new DayScene(app, options));
 }
 export const goMap = (app: App, lead?: LocationId | MapDraft): void => app.go(() => new MapScene(app, lead));
-export const goCrossing = (app: App, id: LocationId, yardMinutes?: number): void => app.go(() => new CrossingScene(app, id, yardMinutes));
+/** Both the drive and Continue enter the same uncommitted road choice. */
+export function goOutbound(app: App, windscreen?: HTMLCanvasElement, seamless = false): void {
+  const state = app.state;
+  if (!state?.outbound) return goMap(app);
+  const { stop, selected, searches, destination } = state.outbound;
+  const target = departureTarget(state, selected, searches[selected]);
+  if (stop === 'herd') return app.go(() => new CrossingScene(app, destination, target));
+  app.go(() => new RoadsideScene(app, state, destination, stop, windscreen, target), seamless ? 'cut' : 'fade');
+}
 export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | null): void =>
   app.go(() => id === 'garage' && app.state && atShutter(app.state)
     ? new GarageShutter(app, app.state) : new LocationScene(app, id, meeting));
@@ -138,7 +148,8 @@ export function resumeGame(app: App, state: GameState): void {
       goEscape(app);
       break;
     case 'day':
-      if (state.where === 'home') goDay(app);
+      if (state.outbound) goOutbound(app);
+      else if (state.where === 'home') goDay(app);
       // Resume unfinished road encounters and show the load before delivering the moped.
       else if (state.where === 'road') {
         if (state.encounter) goAmbush(app);

@@ -6243,6 +6243,7 @@ button:disabled {
 .crossing-way { display: grid; gap: 1px; }
 .crossing-way small { color: #d9c391; font: 400 max(16px, calc(13px / var(--stage-scale, 1)))/1.25 var(--hud-font); letter-spacing: .02em; }
 .crossing-way .crossing-searches { font-weight: 600; }
+.crossing-way .crossing-late { color: #ffb095; }
 .crossing-way .crossing-workshop { font-style: italic; color: #f2c261; }
 .crossing-route:is(:hover, :focus-visible) { color: #ffd98a; outline: none; }
 .crossing-route:is(:hover, :focus-visible) .crossing-way { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }

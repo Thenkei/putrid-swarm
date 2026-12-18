@@ -1,5 +1,6 @@
 import { chooseCrossing, crossingBudget, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
-import { clockLabel } from '../core/game';
+import { clockLabel, daylightMinutes } from '../core/game';
+import { turnBack } from '../core/outbound';
 import { DAY_HOURS } from '../core/data/locations';
 import { smoothstep } from '../core/math';
 import type { LocationId } from '../core/types';
@@ -165,9 +166,15 @@ export class CrossingScene implements Scene {
       const plan = state && crossingBudget(state, this.planned, route, this.yardMinutes);
       if (!plan) return null;
       const count = plan.searches > 0 ? fmt(s.searches, { n: plan.searches }) : s.noSearches;
-      const text = this.yardMinutes === undefined ? count
-        : plan.late ? line('Retour au plus tôt à ', 'Earliest return ') + clockLabel(plan.earliest)
-        : line('Retour ', 'Home by ') + clockLabel(this.yardMinutes / 60) + ' · ' + (plan.searches ? count : line('sans fouiller', 'no time to search'));
+      const target = this.yardMinutes;
+      if (target !== undefined && plan.late) {
+        const delay = durationLabel((target - daylightMinutes(plan.earliest)) / 60);
+        return el('small', { class: 'crossing-searches crossing-late',
+          text: line('Objectif ', 'Target ') + clockLabel(target / 60) + line(' · au plus tôt ', ' · earliest ')
+            + clockLabel(plan.earliest) + ' (+' + delay + ')' });
+      }
+      const text = target === undefined ? count
+        : line('Retour ', 'Home by ') + clockLabel(target / 60) + ' · ' + (plan.searches ? count : line('sans fouiller', 'no time to search'));
       return el('small', { class: 'crossing-searches', text });
     };
     // Each road is a line of the story with its arrow before it: the arrow of the keyboard takes it, and so does a
@@ -257,7 +264,11 @@ export class CrossingScene implements Scene {
   private back(): void {
     if (this.leaving) return;
     this.leaving = true;
-    goMap(this.app);
+    if (!this.app.state) return goMap(this.app);
+    const { state, draft } = turnBack(this.app.state);
+    this.app.state = state;
+    this.app.save();
+    goMap(this.app, draft);
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {

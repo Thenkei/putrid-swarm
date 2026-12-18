@@ -389,6 +389,8 @@ export interface GameState {
   readonly hoursLeft: number;
   /** `road`: driving back, the load not yet unloaded. */
   readonly where: 'home' | LocationId | 'road';
+  /** Outbound choices precede a paid visit. 'road' is reserved for the return with cargo. */
+  readonly outbound?: import('./outbound').Outbound;
   /** The refuge's stock. An outing can add to it on arrival and never takes from it. */
   readonly inventory: Inventory;
   /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the count of a new run. */

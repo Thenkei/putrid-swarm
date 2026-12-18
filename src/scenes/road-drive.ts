@@ -31,6 +31,10 @@ export class RoadDrive {
   get driving() { return !this.stopped; }
   get secondsToStop() { return this.duration - this.elapsed; }
   get memory() { return this.radio.memory; }
+  get parked() {
+    return calmMotion() ? { metres: 0, seconds: 0 }
+      : { metres: roadMotion(this.duration, true).remaining + this.extraDistance, seconds: this.duration };
+  }
   key(code: string) { if (!this.summary.hidden) this.radio.key(code); }
 
   stop(arrived = false) {

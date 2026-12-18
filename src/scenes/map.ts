@@ -2,14 +2,13 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 // The village map: pick a destination for the break, or stay home.
 
 import type { Approach } from '../core/journey';
-import { driveThroughYard, wagonPlan } from '../core/driveway';
+import { wagonPlan } from '../core/driveway';
 import { coverAfterDeparture } from '../core/clear-driveway';
 import { yardForecast } from '../core/yard-forecast';
 import { impactCount, lostTrapWarning } from './driveway';
-import { roadStop } from '../core/roadside';
-import { RoadsideScene } from './roadside';
+import { departureTarget, outboundStop } from '../core/outbound';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
-import { clockLabel, daylightMinutes, isUnlocked, neighborStatus, remainingSearches, roundTripHours, travelTo, visitBudget } from '../core/game';
+import { clockLabel, isUnlocked, neighborStatus, remainingSearches, roundTripHours, travelTo, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { mowerGoneNote } from '../core/neighbor-day';
 import { hasUnclaimedPlanque } from '../core/planque';
@@ -31,7 +30,7 @@ import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
-import { goCrossing, goDay, goLocation, goTravel } from './flow';
+import { goDay, goLocation, goOutbound, goTravel } from './flow';
 import { drawVillageRoad } from '../render/village-roads';
 
 const MAP_PLATE = 'plate_map';
@@ -40,7 +39,7 @@ const pinPosition = ({ x, y }: { x: number; y: number }) => ({ left: `${100 * x}
 const BELL_AT = 1.35;
 const lastToll = new WeakMap<App, string>();
 
-/** Kept only for the round trip from the map to the driveway and back. */
+/** Retained while checking the driveway or turning back from the herd. */
 export interface MapDraft {
   readonly selected: LocationId | null;
   readonly searches: ReadonlyMap<LocationId, number>;
@@ -267,28 +266,18 @@ export class MapScene implements Scene {
 
   private drive(id: LocationId): void {
     const departure = this.state;
-    const count = this.searches.get(id);
-    const yardMinutes = count === undefined ? undefined
-      : daylightMinutes(visitBudget(departure, LOCATIONS[id], count).hoursAfterReturn);
     this.app.save('outing', id);
-    const stop = roadStop(departure, id);
-    if (stop && stop !== 'shutter') {
-      this.travel(id, departure, (windscreen, seamless) => this.app.go(
-        () => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen, yardMinutes),
-        seamless ? 'cut' : 'fade'),
-        undefined, stop);
+    const pending = outboundStop(departure, id, this.searches);
+    if (pending) {
+      // The rollback point stays in the yard. Continue goes to the decision
+      // with the same damage as the departure shown from the original yard.
+      this.app.state = pending;
+      this.app.save();
+      this.travel(id, departure, (windscreen, seamless) => goOutbound(this.app, windscreen, seamless),
+        undefined, pending.outbound.stop);
       return;
     }
-    if (shouldPlayCrossing(departure, id)) {
-      // The wagon has left the yard even if the herd makes the driver turn back.
-      const yard = driveThroughYard(departure.yard);
-      if (yard !== departure.yard) {
-        this.app.state = { ...departure, yard };
-        this.app.save();
-      }
-      this.travel(id, departure, () => goCrossing(this.app, id, yardMinutes), undefined, 'herd');
-      return;
-    }
+    const yardMinutes = departureTarget(departure, id, this.searches.get(id));
     const result = travelTo(departure, id, yardMinutes);
     if (!result.ok) {
       audio.play('deny');

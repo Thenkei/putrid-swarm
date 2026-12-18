@@ -144,6 +144,8 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Driveway | play or scrub the maneuver | watch the wagon move and see which traps it touches. Red marks show breaks, gold marks show pushes |
 | Driveway | use ← / → to switch defenses, then press A, B or C, click a spot or choose **Dismantle** | compare trap coverage after departure, supplies, daylight and the return trip. **Before** restores the original preview. Changes apply only on confirmation |
 | Village map | select a destination, then use the − and + buttons beside the search count | Compare the return time and remaining daylight. Plan fewer searches to set a target for this trip. Waiting for the herd, searching again or losing time at a puzzle can put you behind schedule. You can still change your mind. |
+| Roadside | ↑ / ↓ and Enter, or click a reply | Continue resumes the conversation with the Mail Carrier or the Camper. The original return target follows you if you change roads. |
+| Herd | ↑ to wait, ← for the farm track, Esc to turn back | Check the earliest return before choosing. Turning back restores the original map selection and search counts. Any damage from leaving the yard remains. Rewind to the departure checkpoint to go back before the collision. |
 | Outing | watch the time above the drive home button | The target survives a save and reload. Free pickups cost no daylight. With the moped aboard, each find shows how much more fits beside it. |
 | Outing | click a spot | read the clue for free. The first move spends half an hour. Solve the puzzle to load the find into the boot. Click a face to talk about a claimed lot. |
 | Scavenging | click or use `Tab` and `Enter` | a failed attempt gives no loot. Retry for another half-hour if the drive home still fits. Leaving with `Esc` keeps any time already spent. A missed pull beneath the garage lift ends the run. The street hears a failed attempt, a broken window or a rummage that spends nearly all its noise: every third noise costs one search on that visit (the top bar shows the gauge), and the next visit starts quiet. Backing out of a panel keeps the noise already made. Hiding a stash is silent, is not a search, and stays possible once the noise or the Chief has ended searching. |
@@ -446,6 +448,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
+
+`node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 
 `node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
 
