@@ -11,6 +11,9 @@ import { yardCamera } from './yard-camera';
 import { drillButton, DrillPanel } from './yard-drill';
 import type { MapDraft } from './map';
 import { ClearDriveway } from './clear-driveway';
+import { repairPlan, repairSites, type RepairKey } from '../core/repairs';
+import { repairView } from '../render/repairs';
+import { openRepairs } from './repairs';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -223,6 +226,7 @@ export interface DayOptions {
   readonly footprints?: YardTrace;
   readonly morningView?: Pick<View, 'rot' | 'zoom' | 'cx' | 'cy'>;
   readonly inspectDriveway?: MapDraft;
+  readonly dawnRepairs?: readonly RepairKey[];
   readonly reveal?: boolean;
   readonly beforeUnload?: GameState;
   readonly deliveredMoped?: boolean;
@@ -255,6 +259,7 @@ export class DayScene implements Scene {
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
   private clearance: ClearDriveway | null = null;
+  private survey: ReturnType<typeof openRepairs> | null = null;
   private carHover = false;
   private footprints: YardTrace | null = null;
   private trail: Trail | null = null;
@@ -403,7 +408,8 @@ export class DayScene implements Scene {
         (this.markOf(key) ?? this.mailboxButton ?? this.root.querySelector<HTMLButtonElement>('.topbar button'))?.focus({ preventScroll: true });
       });
     }, true);
-    this.refresh();
+    // Record the untouched morning above, even when starting work from the report.
+    if (!this.options.dawnRepairs || !this.finishRepairs(this.options.dawnRepairs)) this.refresh();
     grillVisit(this.app);
     void audio.prepareSample('vo_car_placement');
     // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
@@ -428,6 +434,7 @@ export class DayScene implements Scene {
   exit(): void {
     hush();
     this.whistle?.pause();
+    this.survey?.dispose();
     this.clearance?.dispose();
     this.clearance = null;
     this.drill?.dispose();
@@ -582,6 +589,7 @@ export class DayScene implements Scene {
     });
     this.refreshBuildArt();
     const fresh = lastFresh(state);
+    const sites = repairSites(yard);
     const broken = brokenDevices(yard);
     const wrecks = broken.length;
     const repairs = repairAll(state);
@@ -613,7 +621,18 @@ export class DayScene implements Scene {
     const panel = el('div', { class: 'panel build-panel' }, [
       el('div', { class: 'build-heading' }, [el('h3', { text: s.day.build }), guideButton]),
       ...cards,
-      el('h3', { text: s.day.tools }),
+      sites.length ? el('button', {
+        class: 'repairs-open', text: line('Tour des dégâts', 'Damage survey') + ' · ' + sites.length,
+        onClick: () => {
+          if (this.survey) return;
+          this.drag = null;
+          this.survey = openRepairs(this.state, sites, false, undefined, steps => {
+            this.survey = null;
+            if (steps) this.finishRepairs(steps);
+            this.app.refreshPointer();
+          });
+        },
+      }) : el('h3', { text: s.day.tools }),
       el('div', { class: 'tool-row' }, [
         el('button', {
           class: `btn ${this.mode.kind === 'dismantle' ? 'sel' : ''}`,
@@ -686,8 +705,12 @@ export class DayScene implements Scene {
       doorActionButton(
         repairIcon,
         `${s.day.repair} · ${s.day.house}`,
-        `${fmt(s.day.houseRepair, { hp: HOUSE_REPAIR.amount })} · ${describeCost(HOUSE_REPAIR.cost)} · ${durationLabel(HOUSE_REPAIR.hours)}`,
-        () => this.apply(repairHouse(this.state), s.day.repaired, 'build'),
+        `${fmt(s.day.houseRepair, { hp: Math.min(HOUSE_REPAIR.amount, HOUSE_MAX_HP - yard.houseHp) })} · ${describeCost(HOUSE_REPAIR.cost)} · ${durationLabel(HOUSE_REPAIR.hours)}`,
+        () => {
+          const repair = repairHouse(this.state);
+          const message = repair.ok ? s.day.repaired + ' · ' + fmt(s.day.repairHp, { from: yard.houseHp, to: repair.value.yard.houseHp }) : '';
+          this.apply(repair, message, 'build');
+        },
       ),
     ]) : null;
 
@@ -1981,6 +2004,22 @@ export class DayScene implements Scene {
     this.apply(ok(result.value.state), fmt(S().day.undone, { name: S().device[device.type].name }), 'click');
   }
 
+  private finishRepairs(steps: readonly RepairKey[]): boolean {
+    const result = repairPlan(this.state, steps);
+    if (!result.ok) return this.apply(result, '', null);
+    const last = steps.at(-1);
+    if (last === undefined) return false;
+    const target = repairView(this.state, last);
+    this.mode = { kind: 'idle' };
+    this.placed = null;
+    this.hoverDevice = null;
+    this.rot = target.rot;
+    this.zoom = target.zoom;
+    this.moveView(project(this.view, target.cx, target.cy), { x: (RECT.x + SIDEBAR_X) / 2, y: RECT.y + RECT.h / 2 }, 1);
+    const message = fmt(line('{n} {n:réparation|réparations}', '{n} {n:repair|repairs}'), { n: steps.length });
+    return this.apply(result, message + ' · ' + clockLabel(result.value.hoursLeft), 'build');
+  }
+
   /** Repairs every broken device the stock and the daylight allow, and says what is left. */
   private repairEverything(): void {
     const s = S();
@@ -2267,7 +2306,7 @@ export class DayScene implements Scene {
   update(dt: number): void {
     if (this.drill) { this.drill.update(dt); return; }
     if (this.clearance) { this.clearance.update(dt); return; }
-    if (this.closeGuide || this.cancelNight) return;
+    if (this.closeGuide || this.cancelNight || this.survey) return;
     if (this.whistle) { this.whistle.update(dt); return; }
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
     this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
@@ -2331,7 +2370,7 @@ export class DayScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    if (this.drill || this.clearance) return;
+    if (this.drill || this.clearance || this.survey) return;
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
     const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
@@ -2618,7 +2657,7 @@ export class DayScene implements Scene {
   }
 
   onPointerMove(pointer: Pointer): void {
-    if (this.closeGuide || this.drill || this.clearance) return;
+    if (this.closeGuide || this.drill || this.clearance || this.survey) return;
     const drag = this.drag;
     if (drag && pointer.down) {
       const dx = pointer.x - drag.x;
@@ -2772,7 +2811,7 @@ export class DayScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
-    if (this.clearance) return;
+    if (this.clearance || this.survey) return;
     if (this.drill) return this.drill.onKeyDown(event);
     if (this.closeGuide) {
       if (code === 'Escape') this.closeGuide();

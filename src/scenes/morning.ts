@@ -5,6 +5,8 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 import type { TraceMark } from '../core/night-tracks';
 import { dawnYard } from '../render/night-tracks';
 import { nightTraces } from './night-traces';
+import { repairSites, type RepairKey } from '../core/repairs';
+import { openRepairs } from './repairs';
 import { epicFlag, markEpic, packTrail } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
 import { breadSheets } from '../core/shed';
@@ -103,6 +105,7 @@ export class MorningScene implements Scene {
   private marksLaidStill: boolean | null = null;
   private stacked = false;
   private nextButton!: HTMLButtonElement;
+  private survey: ReturnType<typeof openRepairs> | null = null;
   private nextLabel = '';
   private readonly layMarksAgain = () => {
     this.marksLaidStill = null;
@@ -216,6 +219,8 @@ export class MorningScene implements Scene {
 
     // A chapter waiting for this morning comes before anything else: a camera gone dark, someone in the shed.
     const chapter = chapterWaiting(state);
+    const sites = chapter || this.app.replaying || (import.meta.env.MODE === 'demo' && state.day >= 2)
+      ? [] : repairSites(state.yard);
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
     if (dark) rows.push(row(fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(dark) + 1).padStart(2, '0'), name: s.sector[dark] }), s.morning.signal, 'bad'));
     // What the night left is not marked on the picture: the report only says how much of it is still to be found.
@@ -237,6 +242,17 @@ export class MorningScene implements Scene {
             this.inspect(target, button);
           },
         }),
+        sites.length ? el('button', {
+          class: 'repairs-open', text: line('Prévoir les réparations', 'Plan repairs') + ' · ' + sites.length,
+          onClick: () => {
+            if (this.survey) return;
+            const key = this.inspecting ? this.inspection?.frame.doorHighlight ?? undefined : undefined;
+            this.survey = openRepairs(startNextDay(this.state), sites, true, key, steps => {
+              this.survey = null;
+              if (steps) this.next(steps);
+            });
+          },
+        }) : null,
         el('table', {}, rows),
         el('p', { class: 'note', text: bossLine }),
         left,
@@ -564,7 +580,7 @@ export class MorningScene implements Scene {
   }
 
   /** On to the day — or to the chapter this morning is waiting for. */
-  private next(): void {
+  private next(dawnRepairs?: RepairKey[]): void {
     const chapter = chapterWaiting(this.state);
     if (chapter) {
       goChapter(this.app, chapter);
@@ -572,7 +588,7 @@ export class MorningScene implements Scene {
     }
     this.app.state = startNextDay(this.state);
     this.app.save();
-    goDay(this.app, this.inspecting && this.inspection ? {
+    goDay(this.app, dawnRepairs ? { dawnRepairs } : this.inspecting && this.inspection ? {
       morningView: this.inspection.view,
       ...(this.inspection.frame.footprints && { footprints: this.inspection.frame.footprints }),
     } : {});
@@ -589,6 +605,7 @@ export class MorningScene implements Scene {
   }
 
   exit(): void {
+    this.survey?.dispose();
     this.cassette?.stopSound();
     window.removeEventListener('resize', this.layMarksAgain);
   }
@@ -650,6 +667,7 @@ export class MorningScene implements Scene {
   onPointerDown(pointer: Pointer): void { this.onPointerMove(pointer); }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.survey) return;
     if (this.cassette && !this.cassette.root.hidden) {
       if (code === 'Escape') this.cassette.close();
       return;

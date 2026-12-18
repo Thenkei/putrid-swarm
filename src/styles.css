@@ -2027,6 +2027,18 @@ button:disabled {
   line-height: 1.15;
 }
 .map-repairs { margin-top: 5px; }
+.map-plan button.map-repairs {
+  width: 100%;
+  min-height: 44px;
+  padding: 3px 6px;
+  border: 1px solid #956637;
+  background: #422d18;
+  border-radius: 4px;
+  justify-content: center;
+  font-family: var(--hud-font);
+  text-wrap: balance;
+}
+.map-plan button.map-repairs:is(:hover, :focus-visible) { background: #684021; border-color: #edbe6b; }
 .map-loot .map-pickup { grid-column: 1 / -1; color: #cfdf97; }
 .map-plan dl {
   display: grid;

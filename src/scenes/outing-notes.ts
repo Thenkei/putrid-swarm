@@ -12,7 +12,8 @@ import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
 import { tapeLead } from '../core/tape';
-import { missingFor, repairAllCost } from '../core/yard';
+import { missingFor } from '../core/yard';
+import { repairEstimate } from '../core/repairs';
 import { LOCATION_IDS, RESOURCE_IDS, type GameState, type LocationId } from '../core/types';
 import { line as L, S } from '../engine/i18n';
 
@@ -69,7 +70,7 @@ export function outingNotes(state: GameState): OutingNote[] {
   }
   // One suggestion for the yard's actual shortage. Do not send Hugo to the lift, a hidden
   // cache or an emptied lot. A clue says where to look, never that the haul is guaranteed.
-  const { cost } = repairAllCost(driveThroughYard(state.yard));
+  const { cost } = repairEstimate(driveThroughYard(state.yard));
   const shortage = missingFor(state.inventory, cost);
   const missing = RESOURCE_IDS.filter(id => shortage[id]);
   if (missing.length) {
@@ -80,7 +81,7 @@ export function outingNotes(state: GameState): OutingNote[] {
       if (!resource) continue;
       const count = shortage[resource]!;
       const part = count === 1 ? s.resOne[resource] : s.res[resource].toLowerCase();
-      notes.push({ place: place.id, words: L('Pour tout réparer, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });
+      notes.push({ place: place.id, words: L('Pour les réparations, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });
       break;
     }
   }

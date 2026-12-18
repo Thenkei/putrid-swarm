@@ -108,13 +108,15 @@ function guardHome(state: GameState, hours: number): Result<null, YardError> {
 export function placementProblem(yard: YardState, type: DeviceTypeId, x: number, y: number): YardError | null {
   if (!isBuildable(x, y)) return { code: 'not_buildable' };
   if (deviceAt(yard, x, y)) return { code: 'occupied' };
-  if (DEVICES[type].blocks) {
-    const fences = fenceCells(yard.devices);
-    fences.add(idx(x, y));
-    const audit = auditRoutes(fences, ENTRIES);
-    if (audit.sealed.length > 0) return { code: 'seals_routes', sectors: audit.sealed };
-  }
-  return null;
+  return DEVICES[type].blocks ? fenceProblem(yard, x, y) : null;
+}
+
+// A gap left by a broken fence may now be the last way in after new construction.
+export function fenceProblem(yard: YardState, x: number, y: number): YardError | null {
+  const fences = fenceCells(yard.devices);
+  fences.add(idx(x, y));
+  const { sealed } = auditRoutes(fences, ENTRIES);
+  return sealed.length ? { code: 'seals_routes', sectors: sealed } : null;
 }
 
 export function build(state: GameState, type: DeviceTypeId, x: number, y: number, facing: Facing = 0): Result<GameState, YardError> {
@@ -188,6 +190,10 @@ export function repairDevice(state: GameState, deviceId: number): Result<GameSta
   const hours = def.buildHours / 2;
   const guard = guardHome(state, hours);
   if (!guard.ok) return guard;
+  if (device.broken && def.blocks) {
+    const problem = fenceProblem(state.yard, device.x, device.y);
+    if (problem) return err(problem);
+  }
   const paid = spend(state.inventory, repairCostOf(device.type));
   if (!paid.ok) return paid;
   return ok({
@@ -220,7 +226,7 @@ export function repairAllCost(yard: YardState): { readonly cost: Cost; readonly 
 export interface RepairAll {
   readonly state: GameState;
   readonly repaired: number;
-  /** Still broken afterwards: the stock or the daylight ran out. */
+  /** Still broken afterwards for lack of supplies, daylight or a way in. */
   readonly left: number;
 }
 
@@ -260,7 +266,7 @@ export const silentTraps = (state: Pick<GameState, 'lastNight' | 'yard'>): Devic
 
 export const barricadeMaxHp = (level: 0 | 1): number => BARRICADE.maxHp[level];
 
-/** One plank of repair: +25 hp for 1 wood. */
+/** One plank restores up to BARRICADE.repairPerWood. */
 export function repairBarricade(state: GameState, sector: SectorId): Result<GameState, YardError> {
   const barricade = state.yard.barricades[sector];
   const max = barricadeMaxHp(barricade.level);

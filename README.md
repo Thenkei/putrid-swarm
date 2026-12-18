@@ -305,7 +305,9 @@ The house falls when its integrity reaches zero; infected only get in through a 
 
 **The night reviews the yard.** Every trap is tallied over the night: how often it went off, how many stood in it, how many it stopped. The next day a trap says so when it is pointed at, with its reach drawn on the ground; a working trap that never went off wears a "zz" for as long as the routes are shown, and the morning report counts them. A prediction says where a trap should work; the tally says whether it did.
 
-**A misplaced piece costs a click.** Anything laid today can be taken back whole until the night — its materials and the daylight it took — one piece at a time, the last first (`Backspace`). Once it has been through a night it is part of the yard: dismantling gives half back, as before. Each build card says how many of the device the stock and the daylight still pay for, and one button repairs everything the night broke, as far as the stock goes.
+**A misplaced piece costs a click.** Anything laid today can be taken back whole until the night — its materials and the daylight it took — one piece at a time, the last first (`Backspace`). Once it has been through a night it is part of the yard: dismantling gives half back, as before. Each build card says how many pieces the stock and daylight still pay for. The quick repair button fixes broken defenses oldest first, skipping any it cannot afford or that would close the last route into the yard.
+
+**Damage survey.** Open Plan repairs from the morning report or Damage survey in the yard. Select a door, the house or a damaged defense to see it up close. Tap the gain on the picture or use `+` to add one repair. Use `−` to take one back. The list ends with the cost of the remaining work. You can include it all if supplies and time allow, then adjust individual jobs or clear the plan. The picture, health bars, supplies and finish time follow the proposed work. Confirm to pay once, or cancel to keep the morning untouched. A chapter due at dawn comes first. The village map includes all these repairs and the wagon’s predicted damage in its time estimate. When a shorter trip leaves enough daylight, the Repairs button adjusts the planned searches. The return target stays advisory.
 
 | Device | Fires | Role |
 | --- | --- | --- |
@@ -426,7 +428,9 @@ Tuning never requires touching combat logic: change `src/core/data/*`, then run 
 
 `node tools/home-shots.mjs <dir> [url]` photographs the home phase on a running dev server: the yard by day from both sides, up close, at the edge of the world and at four hours of the day, then the night desk on each camera. `node tools/home-perf.mjs [url]` prints what that costs: the one-off painting of the ground, and the frame pace and scene work by day and at the night desk (`PS_GPU=1` to rasterise on the GPU).
 
-`node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, everything repaired in one click (`PS_LANG=en` for the English texts).
+`node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop and phone. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
+
+`node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
 

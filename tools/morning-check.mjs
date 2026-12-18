@@ -196,6 +196,7 @@ try {
       await putBack(page);
     }
     await show('orchard');
+    assert.equal(await page.locator('.report .repairs-open').count(),0);
     await layout(report);
     const chapter=await page.locator(next).innerText();
     await press(door('verger'));

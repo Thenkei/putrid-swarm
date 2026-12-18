@@ -69,6 +69,13 @@ try {
     await screen('.map-repairs');
     await shot('dusk');
     const less = '[data-adjust="-1"]', more = '[data-adjust="1"]';
+    assert.match(await text('.map-repairs'),/23 min.*2/);
+    await click('button.map-repairs');
+    assert.match(await text('.map-searches'),/2\/3/);
+    assert.equal(await text('.return-time dd'),'18:30');
+    assert.equal(await page.locator('.map-repairs').isVisible(),false);
+    assert.deepEqual(await save(),before);
+    await click(more);
     await click(less);
     await click(less);
     assert.equal(await text('.return-time dd'),'18:00');

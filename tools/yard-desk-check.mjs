@@ -68,7 +68,7 @@ try {
           const hit = document.elementFromPoint(canvas.x + x*canvas.width,canvas.y + y*canvas.height);
           if (hit !== window.__app.canvas) issues.push(['blocked',x,y,hit?.className]);
         }
-        for (const node of document.querySelectorAll('.yard-scroll,.topbar,.dev-card,.yard-jumps button,.tool-row button,.door-chips button,.day-actions button,.view-tools button,.topbar button,.crowd-warning,.yard-free')) {
+        for (const node of document.querySelectorAll('.yard-scroll,.topbar,.dev-card,.yard-jumps button,.tool-row button,.build-panel .repairs-open,.door-chips button,.day-actions button,.view-tools button,.topbar button,.crowd-warning,.yard-free')) {
           const r = node.getBoundingClientRect();
           if (!r.width) continue;
           if (node.matches('button') && (r.width < 43.5 || r.height < 43.5))

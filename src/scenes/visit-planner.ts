@@ -3,9 +3,9 @@ import { SEARCH_HOURS, type LocationDef } from '../core/data/locations';
 import { clockLabel, roundTripHours, visitBudget } from '../core/game';
 import { showsShellsOnMap } from '../core/shell-trail';
 import { RESOURCE_IDS, type GameState } from '../core/types';
-import { repairAllCost } from '../core/yard';
+import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
-import { S, durationLabel, line as L } from '../engine/i18n';
+import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
@@ -13,7 +13,7 @@ import { resourceChip, shellChip } from './common';
 export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void) {
   const s = S().map;
   const oneWay = place.travelHours;
-  const repairs = repairAllCost(driveThroughYard(state.yard));
+  const repairs = repairEstimate(driveThroughYard(state.yard));
   const loot = el('div', { class: 'map-loot' });
   const title = el('h4');
   const budget = el('div', { class: 'map-budget' });
@@ -26,8 +26,17 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     el('div', { class: 'return-time' }, [goal, time]),
     el('div', {}, [el('dt', { text: s.prepTime }), home]),
   ]);
-  const warning = el('small', { class: 'map-repairs' });
-  const { limit, pickup } = visitBudget(state, place);
+  const { limit, pickup, hoursAfterReturn: direct } = visitBudget(state, place, 0);
+  // Respect greetings, free pickups and the real search limit. Never recommend
+  // an empty out-and-back just to buy time for the yard.
+  const fitting = Math.min(limit, Math.floor((direct - repairs.hours + 1e-9) / SEARCH_HOURS));
+  const canAdjust = fitting > 0 || (fitting === 0 && pickup !== null);
+  const warning = canAdjust ? el('button', { class: 'map-repairs', onClick: () => {
+    count = fitting;
+    change(count);
+    update();
+    more.focus({ preventScroll: true });
+  } }) : el('small', { class: 'map-repairs' });
   let count = requested ?? limit;
   const adjust = (delta: number, label: string) => {
     const button = el('button', {
@@ -76,7 +85,13 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     home.textContent = atDusk ? s.dusk : durationLabel(hoursAfterReturn);
     times.classList.toggle('return-at-dusk', atDusk);
     warning.hidden = repairs.hours <= hoursAfterReturn + 1e-9;
-    if (!warning.hidden) warning.textContent = L('Tout réparer demande ', 'All repairs need ') + durationLabel(repairs.hours);
+    if (!warning.hidden) {
+      const work = L('Réparations · ', 'Repairs · ') + durationLabel(repairs.hours);
+      const adjust = fitting ? fmt(L('{n} {n:fouille|fouilles}', '{n} {n:search|searches}'), { n: fitting })
+        : L('Retrait seul', 'Pickup only');
+      warning.textContent = canAdjust ? work + ' → ' + adjust : work +
+        (fitting < 0 ? L(' · trop tard', ' · too late') : L(' · sans fouille', ' · no searches'));
+    }
 
     // Keep unrevealed caches and cartridges secret. A free pickup is available
     // even if the player plans to leave without searching a single lot.

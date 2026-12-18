@@ -107,10 +107,10 @@ await page.keyboard.press('Backspace');
 await wait(500);
 await shot('06-taken-back');
 
-await page.getByRole('button', { name: /Tout réparer|Repair all/ }).hover();
+await page.locator('.tool-row button.btn-alert').hover();
 await wait(300);
 await shot('07-repair-all-hover');
-await page.getByRole('button', { name: /Tout réparer|Repair all/ }).click();
+await page.locator('.tool-row button.btn-alert').click();
 await wait(500);
 await shot('08-repaired');
 
