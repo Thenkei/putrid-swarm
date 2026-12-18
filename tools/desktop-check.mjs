@@ -25,7 +25,35 @@ async function outing(locale, width, height) {
     await page.locator('[data-menu-item=rewind]').waitFor();
     await page.locator('[data-menu-item=start]').dblclick();
     await click('[data-menu-item=continue]');
-    await click('.day-actions .btn-primary');
+    await page.locator('.tonight').waitFor();
+    // With the floodlight selected, even the last shortcut should fit.
+    await press('Digit7');
+    await click('.guide-toggle');
+    await page.locator('.yard-guide-piece').waitFor();
+    assert.ok(await page.locator('.yard-guide-sections').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
+    await press('Escape');
+    await press('Escape');
+    const trip = page.locator('.day-actions .btn-primary');
+    await trip.focus();
+    await press('n');
+    await page.locator('.notebook-close:focus').waitFor();
+    await press('Control+f');
+    await page.locator('.notebook-query:focus').waitFor();
+    await page.keyboard.type('nina');
+    assert.equal(await page.locator('.notebook-query').inputValue(), 'nina');
+    await click('.notebook-write');
+    await page.locator('.notebook-ink:focus').waitFor();
+    await page.keyboard.type('Nuit 1');
+    assert.equal(await page.locator('.notebook-ink').first().inputValue(), 'Nuit 1');
+    await press('Escape');
+    await page.locator('.field-notebook').waitFor({ state: 'detached' });
+    assert.ok(await trip.evaluate(node => document.activeElement === node), 'Return to the previous control');
+    await press('n');
+    await page.locator('.notebook-close:focus').waitFor();
+    assert.equal(await page.locator('.notebook-ink').first().inputValue(), 'Nuit 1');
+    await press('n');
+    await page.locator('.field-notebook').waitFor({state:'detached'});
+    await press('Enter');
     assert.equal((await save()).seed, initial.seed);
 
     await click('[data-pin=police]');
@@ -98,7 +126,7 @@ async function outing(locale, width, height) {
     assert.equal(restored.hoursLeft, initial.hoursLeft);
     assert.deepEqual(restored.inventory, initial.inventory);
     assert.deepEqual(errors, []);
-    console.log(`${locale} ${width}×${height} passed save protection, map, search, reload, return and rewind`);
+    console.log(`${locale} ${width}×${height} passed save protection, notebook, map, search, reload, return and rewind`);
   } finally { await page.close(); }
 }
 

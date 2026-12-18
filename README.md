@@ -81,7 +81,7 @@ Watch an empty channel at dusk on nights three, five and seven. Breath fogs the 
 
 Each morning the village map changes. Follow the tyre marks across the Mower’s lawn, watch for the blue light at the station and count the empty chairs outside the town hall. The map keeps the same landmarks and roads all week.
 
-**Hugo’s field notebook** opens from the shelf in the yard. Select **Index** or press Ctrl+F inside the book to look up a name, clue or date. Accents are optional. **My notes** and **Pictures** filter the results. Pick a line to find its page, then open a print or key tracing to inspect it. Click the image or use + and − to zoom, drag to move around and press 0 to see it whole. **Write** takes you to today's page. You can edit older notes in place. Your words survive a rewind, while discoveries follow the restored game.
+Press **N** to open or close **Hugo’s field notebook** wherever its button is available, including the pause menu. While you type a personal note or search the index, N writes a letter. Select **Index** or press Ctrl+F inside the book to look up a name, clue or date. Accents are optional. **My notes** and **Pictures** filter the results. Pick a line to find its page, then open a print or key tracing to inspect it. Click the image or use + and − to zoom, drag to move around and press 0 to see it whole. **Write** takes you to today's page. You can edit older notes in place. Your words survive a rewind, while discoveries follow the restored game.
 
 **Avant la nuit / Before dark** appears in Hugo’s notebook at home and beside the map. Choose **Show on map** on the shelf copy or select a line on the map to see the trip budget. You still decide whether to drive. The list follows the leads Hugo has found, who will be there at arrival, the time left to get home and what is missing for repairs. It can point to an unsearched lot, but a rival or an earlier visitor may still get there first.
 
@@ -111,7 +111,7 @@ pnpm check      # typecheck + tests + build for deployment
 pnpm check:desktop  # with pnpm dev running and Chrome installed
 ```
 
-Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` plays through the village map, scavenging, save and reload, the return home and rewind in French at 1366 × 768 and English at 1920 × 1080. Pass a preview URL as an argument to check a production build. With dependencies already installed, you can invoke the same check directly with `node tools/desktop-check.mjs [URL]`. For night four, run `node --import tsx tools/projection-check.mjs dev`.
+Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` checks the yard controls, notebook, village map, scavenging, save and reload, return home and rewind in French at 1366 × 768 and English at 1920 × 1080. Pass a preview URL as an argument to check a production build. With dependencies already installed, you can invoke the same check directly with `node tools/desktop-check.mjs [URL]`. For night four, run `node --import tsx tools/projection-check.mjs dev`.
 
 ### Controls
 

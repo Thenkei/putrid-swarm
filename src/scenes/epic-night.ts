@@ -342,6 +342,13 @@ export class EpicNight {
     pause.setAttribute('aria-label', S().night.paused);
     const page = kitchen ? 'menu' : garden ? 'photo' : ({ 3: 'garage', 4: 'vhs', 7: 'relay' } as Record<number, string | undefined>)[day];
     const book = page ? notebookButton(this.app, page, open => { this.reading = open; }) : null;
+    // A mouse click on the header should leave the current game control as
+    // the return target. Tab and Enter still return to the header button.
+    for (const control of [book, pause]) {
+      control?.addEventListener('mousedown', event => {
+        if (event.button === 0 && this.panel?.contains(document.activeElement)) event.preventDefault();
+      });
+    }
     if (manual || LIVED_NIGHTS.includes(day)) this.openScene([...(book ? [book] : []), pause]);
     else {
       const heading = book ? el('div', { class: 'epic-heading' }, [this.title, book]) : this.title;
@@ -1068,7 +1075,7 @@ export class EpicNight {
       // Space drives the key in wherever the focus is, as the button says. The listener goes with the button.
       const onSpace = (event: KeyboardEvent) => {
         if (!tap.isConnected) { window.removeEventListener('keydown', onSpace, true); return; }
-        if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLButtonElement || this.reading) return;
+        if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLButtonElement || this.reading || tap.closest('[inert]')) return;
         event.preventDefault();
         event.stopPropagation();
         tap.click();

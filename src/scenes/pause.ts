@@ -6,6 +6,7 @@ import { notebookButton } from './field-notebook';
 export class PauseMenu {
   private previousFocus: HTMLElement | null = null;
   private blocked: HTMLElement[] = [];
+  private waiting: AbortController | null = null;
 
   constructor(private readonly app: App, private readonly overlay: HTMLElement, private readonly fallbackFocus?: HTMLElement) {}
 
@@ -13,6 +14,17 @@ export class PauseMenu {
     choice?: { title: string; note: string; resume: string }): void {
     const s = S().night;
     const focused = document.activeElement;
+    // Play is already stopped. Let the reader put down a modal page first,
+    // so the pause menu can receive focus and remember the real game control.
+    const page = focused?.closest('dialog[open]');
+    if (auto && page && !page.contains(this.overlay)) {
+      this.waiting = new AbortController();
+      page.addEventListener('close', () => {
+        this.waiting = null;
+        if (this.overlay.isConnected) this.open(onResume, onLeave, auto, leaveLabel, choice);
+      }, { once: true, signal: this.waiting.signal });
+      return;
+    }
     this.previousFocus = focused instanceof HTMLElement ? focused : null;
     this.blocked = Array.from(this.overlay.parentElement?.children ?? []).filter(
       (node): node is HTMLElement => node instanceof HTMLElement && node !== this.overlay && !node.inert,
@@ -34,6 +46,8 @@ export class PauseMenu {
       dialog.setAttribute('aria-describedby', note.id);
     }
     dialog.addEventListener('keydown', event => {
+      // Modal navigation must never move a character or complete a gesture underneath.
+      if (event.code !== 'Escape' && event.code !== 'KeyP') event.stopPropagation();
       if (event.code !== 'Tab') return;
       event.preventDefault();
       const current = actions.findIndex(button => button === document.activeElement);
@@ -44,6 +58,11 @@ export class PauseMenu {
   }
 
   close(): void {
+    if (this.waiting) {
+      this.waiting.abort();
+      this.waiting = null;
+      return;
+    }
     this.overlay.replaceChildren();
     for (const node of this.blocked) node.inert = false;
     this.blocked = [];

@@ -1,7 +1,16 @@
 .find-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
 .find-heading h2 { margin:0; }
-.notebook-shelf { align-self:flex-end; width:108px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
+.notebook-shelf { position:relative; align-self:flex-end; width:108px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
   background:transparent url('../assets/refuge-notebook.webp') center / contain no-repeat; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.notebook-shelf::after, .field-notebook .notebook-close::after {
+  content:'N'; display:inline-grid; place-items:center; box-sizing:border-box; width:21px; height:21px;
+  font:700 14px/1 var(--hud-font); border:1px solid; border-radius:4px;
+}
+.notebook-shelf::after {
+  position:absolute; right:4px; bottom:4px; color:#f4dfb0; background:#282011;
+  border-color:#ac8b5a; box-shadow:0 2px 2px #160c08aa;
+}
+.field-notebook .notebook-close::after { margin-left:9px; vertical-align:middle; transform:rotate(-4deg); }
 .notebook-shelf:is(:hover,:focus-visible) { filter:brightness(1.16); }
 .notebook-shelf:focus-visible { outline:2px solid #f1d997; }
 @media(prefers-reduced-motion:no-preference) {

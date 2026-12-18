@@ -109,6 +109,30 @@ async function show(lang) {
     assert.equal(await status.innerText(),held);
     await page.keyboard.press('Escape');
     await page.locator('.field-notebook').waitFor({state:'detached'});
+    const track=page.locator('.vhs-track:focus');
+    const resume=page.locator('.pause .btn-primary:focus');
+    await track.waitFor();
+    await page.keyboard.press('Space');
+    assert.equal(await page.locator('.field-notebook').count(),0,'Fire should not reopen the notebook');
+    await act('.epic-pause');
+    await resume.waitFor();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('n');
+    await page.locator('.field-notebook[open]').waitFor();
+    await page.keyboard.press('n');
+    await resume.waitFor();
+    await page.keyboard.press('Enter');
+    await track.waitFor();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.equal(await page.locator('.vhs-lane[aria-pressed=true]').getAttribute('data-lane'),'0','No steering behind pause');
+    await page.keyboard.press('n');
+    await page.locator('.field-notebook[open]').waitFor();
+    await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+    await page.keyboard.press('Escape');
+    await resume.waitFor();
+    await page.locator('.pause-reason').waitFor();
+    await page.keyboard.press('Escape');
+    await track.waitFor();
     const b=await pad.boundingBox();
     const x=b.x+b.width*.16, y=b.y+b.height*.48;
     await page.mouse.move(x,y);
@@ -155,7 +179,7 @@ async function show(lang) {
     await shot('rewound');
     await act(button('Reprendre la veille','Back to the desk'));
     await page.locator('.epic-night').waitFor({state:'detached'});
-    console.log(lang,'OK label, signature, sleeve, keyboard, lane click and drag, notebook, cart, postman, gate, rewind');
+    console.log(lang,'OK label, signature, sleeve, keyboard, lane click and drag, notebook, pause and blur, cart, postman, gate, rewind');
   } catch(e) { await shot('error'); console.log(JSON.stringify(errors)); throw e; }
   finally {await page.close();}
 }

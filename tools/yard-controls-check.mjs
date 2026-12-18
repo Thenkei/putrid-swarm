@@ -56,6 +56,9 @@ try {
     return [scene.time, scene.rot, scene.zoom, scene.mode, scene.facing, state.hoursLeft, state.yard.devices.length];
   });
   const paused = await snapshot();
+  assert.ok(await guide.getByText('N',{exact:true}).isVisible());
+  await page.keyboard.press('KeyN');
+  assert.equal(await page.locator('.field-notebook').count(),0,'The guide covers the notebook');
   await page.keyboard.press('KeyR');
   await page.keyboard.press('Digit2');
   await page.mouse.click(290, 78);
@@ -71,6 +74,13 @@ try {
   await guideButton.click();
   await guide.locator('button').click();
   await guide.waitFor({ state: 'detached' });
+  await page.keyboard.press('KeyN');
+  await page.locator('.field-notebook[open]').waitFor();
+  await page.keyboard.press('KeyR');
+  await page.keyboard.press('Digit2');
+  await page.keyboard.press('KeyN');
+  await page.locator('.field-notebook').waitFor({state:'detached'});
+  assert.deepEqual((await snapshot()).slice(1), paused.slice(1), 'The notebook keeps the selected defense and camera');
 
   for (const rot of [0, 1]) {
     const [x, y] = rot === 0 ? [10, 8] : [11, 13];

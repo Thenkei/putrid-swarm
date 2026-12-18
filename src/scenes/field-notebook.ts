@@ -71,15 +71,37 @@ function settlePrint(figure: HTMLElement, line: JournalLine): void {
   else image.addEventListener('load', settle, { once: true });
 }
 
+/** Only a notebook the player can actually click can answer the shortcut.
+ * This also handles a pause menu on top of a scene with its own notebook. */
+export function bindNotebookShortcut(app: App) {
+  window.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'n' || event.repeat || event.isComposing || event.defaultPrevented
+      || event.altKey || event.ctrlKey || event.metaKey || app.pointer.down) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))) return;
+    const buttons = app.ui.querySelectorAll<HTMLButtonElement>('.notebook-open:enabled, .notebook-close:enabled');
+    for (const button of buttons) {
+      const r = button.getBoundingClientRect();
+      if (!r.width || !r.height || !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) continue;
+      event.preventDefault();
+      event.stopPropagation();
+      button.click();
+      return;
+    }
+  }, true);
+}
+
 export function notebookButton(app: App, preferred?: string, onRead?: (open: boolean) => void, planTrip?: (place: LocationId) => void) {
   const title = L('Carnet de terrain', 'Field notebook');
   const shelf = !!planTrip;
   const button = el('button', { class: shelf ? 'notebook-open notebook-shelf' : 'btn notebook-open',
-    title, text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
+    title: title + ' (N)', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
   button.setAttribute('aria-label', title);
+  button.setAttribute('aria-keyshortcuts', 'N');
   button.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
+    const origin = document.activeElement;
     const state = app.state!;
     const today = journalDate(state);
     const entries = new Map(notebookEntries(state).map(e => [e.id, e]));
@@ -96,6 +118,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       mower: s.enemy.mower, mechanic: s.enemy.mechanic, mail: s.enemy.mail, mayor: s.enemy.mayor,
     };
     const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => dialog.close() });
+    close.setAttribute('aria-label', close.textContent!);
+    close.setAttribute('aria-keyshortcuts', 'N Escape');
     const index = el('nav', { class: 'notebook-index' });
     index.setAttribute('aria-label', L('Pages du carnet', 'Notebook pages'));
     const leaf = el('article', { class: 'notebook-leaf' });
@@ -339,7 +363,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       viewport?.removeEventListener('scroll', fitKeyboard);
       dialog.remove();
       onRead?.(false);
-      button.focus({ preventScroll: true });
+      const back = origin instanceof HTMLElement && origin !== document.body && origin.isConnected ? origin : button;
+      back.focus({ preventScroll: true });
     }, { once: true });
     app.ui.append(dialog);
     onRead?.(true);

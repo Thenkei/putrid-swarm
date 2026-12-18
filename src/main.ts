@@ -8,6 +8,7 @@ import { resolveKeyLabels } from './engine/keys';
 import { WarningScene, touchGate, warningSeen } from './scenes/notice';
 import { TitleScene } from './scenes/title';
 import { recordDiscoveries } from './scenes/notebook-entries';
+import { bindNotebookShortcut } from './scenes/field-notebook';
 
 /** Used at boot and when a player leaves the desk before the campaign art is ready. */
 class LoadingScene implements Scene {
@@ -36,6 +37,7 @@ async function boot(): Promise<void> {
   // Let mobile visitors choose when to start the large download.
   if (touchOnly(readPointers())) await touchGate();
   const app = new App(recordDiscoveries);
+  bindNotebookShortcut(app);
   let campaignReady = false;
   let queued: (() => void) | null = null;
   const loading = new LoadingScene(app, () => {

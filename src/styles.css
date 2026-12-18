@@ -1742,8 +1742,8 @@ button:disabled {
   display: flex;
   flex-direction: column;
   max-height: 690px;
-  width: 870px;
-  padding: 26px 32px 22px;
+  width: 1000px;
+  padding: 24px 32px 20px;
   color: var(--cream);
   background: #261f17;
   border: 2px solid #806541;
@@ -1751,8 +1751,11 @@ button:disabled {
   box-shadow: 0 16px 56px #000a;
 }
 @media (min-width: 1025px) and (min-height: 561px) {
-  .yard-guide-sheet:has(.yard-guide-piece) { width: 970px; padding: 18px 26px; }
-  .yard-guide-sheet:has(.yard-guide-piece) .yard-guide-sections dl { gap: 9px 12px; }
+  .yard-guide-sheet:has(.yard-guide-piece) { width: 1110px; padding: 18px 26px; }
+  .yard-guide-sheet:has(.yard-guide-piece) .yard-guide-sections dl { gap: 8px 12px; }
+  .yard-guide-sheet:has(.yard-guide-piece) header { padding-bottom: 10px; }
+  .yard-guide-sheet:has(.yard-guide-piece) footer { margin-top: 12px; padding-top: 10px; }
+  .yard-guide-sections .yard-guide-piece ~ section h3 { margin-top: 12px; }
 }
 .yard-guide-sheet header, .yard-guide-sheet footer { display: flex; align-items: center; justify-content: space-between; }
 .yard-guide-sheet header { padding-bottom: 16px; border-bottom: 1px solid var(--edge); }
@@ -1760,7 +1763,7 @@ button:disabled {
 .yard-guide-sheet header span { color: var(--amber); font-size: 18px; }
 .yard-guide-sections { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; overflow-y: auto; }
 .yard-guide-sections h3 { margin: 18px 0 10px; color: var(--amber); font-size: 22px; }
-.yard-guide-sections dl { display: grid; grid-template-columns: max-content 1fr; gap: 12px; align-items: baseline; margin: 0; }
+.yard-guide-sections dl { display: grid; grid-template-columns: max-content 1fr; gap: 12px; align-items: baseline; margin: 0; padding-bottom: 4px; }
 .yard-guide-sections dd { margin: 0; font-size: 19px; line-height: 1.18; }
 .yard-guide-sections kbd { padding: 2px 6px; border: 1px solid #77664f; border-bottom-width: 2px; border-radius: 4px; background: #342c22; font: inherit; font-size: 17px; white-space: nowrap; }
 .yard-guide-sheet footer { justify-content: flex-end; border-top: 1px solid var(--edge); margin-top: 20px; padding-top: 14px; }
