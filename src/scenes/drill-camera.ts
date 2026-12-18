@@ -12,6 +12,7 @@ import { cameraView, project, unproject, type View } from '../render/projection'
 import { applyCctv, applyNight, drawWorld, houseLights, pickDevice,
   type DeviceVisual, type Fallen, type Light, type Particle } from '../render/world';
 import { yardSetting } from '../render/yard-picture';
+import type { TrapPages } from './trap-pages';
 import { addTrapLights, trapVisuals, TRIGGER_SOUND } from './trap-camera';
 
 // Three fixed backing sizes keep the lighting cache bounded during a window resize.
@@ -31,7 +32,7 @@ export class DrillCamera {
   private readonly scene;
   hover: number | null = null;
 
-  constructor(private readonly canvas: HTMLCanvasElement, state: GameState, private readonly run: YardDrill) {
+  constructor(private readonly canvas: HTMLCanvasElement, state: GameState, private readonly run: YardDrill, private readonly pages: TrapPages) {
     this.scene = yardSetting(state);
     this.path = approachFrom(state.yard, run.trail);
     this.motion.update(run.sim);
@@ -111,7 +112,7 @@ export class DrillCamera {
     const view = this.view, time = sim.time, houseHpRatio = sim.houseHp / HOUSE_MAX_HP;
     const focus = aim ?? this.hover;
     const target = focus !== null ? sim.device(focus) : null;
-    this.devices = trapVisuals(sim, sim.manualDevicesIn(sector), !finished, focus);
+    this.devices = trapVisuals(sim, this.pages.visible(sector, sim.manualDevicesIn(sector)), !finished, focus);
     if (!view) return;
     ctx.clearRect(0, 0, view.w, view.h);
     drawWorld(ctx, view, {

@@ -11,6 +11,7 @@ import { lotPatrol, lotView, moonView, porchAttack } from '../render/moon-yard';
 import { porchLights, type PorchBurst } from '../render/porch-flame';
 import { CrossbowPick } from './crossbow-pick';
 import './night-desk.css';
+import { TrapPages, trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { drawPlantedBolts } from '../render/crossbow-sight';
 import { drawMopedTarget, mopedBlastLight, mopedDoorOpen } from '../render/moped';
 import { project } from '../render/projection';
@@ -53,7 +54,7 @@ import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { addTrapLights, trapVisuals, TRIGGER_SOUND } from './trap-camera';
+import { addTrapLights, trapCue, trapVisuals, TRIGGER_SOUND } from './trap-camera';
 import { el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
@@ -325,6 +326,11 @@ export class NightScene implements Scene {
   private readonly trapButtons = new Map<number, TrapButton>();
   private readonly trapStrokes = new Map<number, { readonly at: number; readonly accepted: boolean }>();
   private trapSignature = '';
+  private readonly pages = new TrapPages(page => {
+    if (this.held || this.coach || this.deskLeft || this.ending || this.epic.active) return;
+    this.pages.select(this.cam, page);
+    this.syncHud();
+  });
   private autoTrapList!: HTMLElement;
   private autoTrapSignature = '';
 
@@ -366,7 +372,7 @@ export class NightScene implements Scene {
     if (this.sim.night === 1 && !coachSeen()) {
       // Only offer the fire lesson for a log still on the desk after the day's building.
       for (const sector of SECTOR_IDS) {
-        this.camTraps(sector).forEach((device, slot) => {
+        this.sim.manualDevicesIn(sector).forEach((device, slot) => {
           if (device.type === 'log' && device.state !== 'broken') this.coachLogs.push({ sector, id: device.id, slot });
         });
       }
@@ -655,8 +661,9 @@ export class NightScene implements Scene {
       : [];
     const log = ready.find(log => log.sector === this.cam);
     if (log) {
+      this.pages.select(log.sector, trapPage(log.slot));
       this.coach = { kind: 'fire', deviceId: log.id };
-      this.showCoach(s.night.coachFire, s.night.coachFireAction, trapKeyLabels()[log.slot] ?? '');
+      this.showCoach(s.night.coachFire, s.night.coachFireAction, trapKeyLabels()[log.slot % TRAPS_PER_PAGE] ?? '');
       say('vo_fire', { subtitle: false, interrupt: true });
       return;
     }
@@ -1172,7 +1179,7 @@ export class NightScene implements Scene {
       // No cue from a trap that would refuse the registered letter (see syncTraps).
       if (!opportunity.now || this.sim.reachesCarrier(d.id)) continue;
       if (!opportunity.group) return S().night.now;
-      group = line('Groupe', 'Group') + ' ×' + opportunity.targets;
+      group = trapCue(opportunity);
     }
     return group;
   }
@@ -1187,12 +1194,13 @@ export class NightScene implements Scene {
   // ───────────────────────────── HUD sync ─────────────────────────────
 
   private camTraps(sector: SectorId = this.cam): DeviceRuntime[] {
-    return this.sim.manualDevicesIn(sector).slice(0, TRAP_KEY_CODES.length);
+    return this.pages.visible(sector, this.sim.manualDevicesIn(sector));
   }
 
   /** The trap bar of another camera than the desk's, as the monitor shows it while the night is held on it. */
   private showTrapsOf(sector: SectorId): void {
     this.buildTrapBar(sector);
+    this.pages.sync(this.sim, sector, this.sim.manualDevicesIn(sector), false, true);
     this.syncAutomaticTraps(sector);
     this.syncDoorContact(sector, calmMotion());
     this.syncTraps(this.isDark(sector), false, new Set());
@@ -1204,6 +1212,7 @@ export class NightScene implements Scene {
     const s = S();
     const labels = trapKeyLabels();
     const focused = document.activeElement;
+    const focusedPage = focused instanceof HTMLButtonElement && this.pages.root.contains(focused);
     const focusedTrap = [...this.trapButtons].find(([, button]) => button.root === focused)?.[0];
     this.trapButtons.clear();
     const traps = this.camTraps(sector);
@@ -1220,7 +1229,7 @@ export class NightScene implements Scene {
       const fill = el('span', { class: 'fill' });
       const root = el(
         'button',
-        { class: 'trap', onClick: () => this.fire(device.id) },
+        { class: 'trap', data:{ trap:String(device.id) }, onClick: () => this.fire(device.id) },
         [
           el('span', { class: 'key' }, [keycap, s.device[device.type].name]),
           img,
@@ -1237,9 +1246,10 @@ export class NightScene implements Scene {
     this.autoTrapSignature = '';
     children.push(this.autoTrapList);
     if (this.hand) children.push(this.hand.root);
-    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: s.night.cameras }), this.alertButton, this.doorContact]));
+    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: s.night.cameras }), this.pages.root, this.alertButton, this.doorContact]));
     this.trapBar.replaceChildren(...children);
     if (focusedTrap !== undefined) (this.trapButtons.get(focusedTrap)?.root ?? this.camFrame).focus({ preventScroll: true });
+    else if (focusedPage) focused.focus({ preventScroll: true });
     else if (focused === this.alertButton) this.alertButton.focus({ preventScroll: true });
   }
 
@@ -1247,7 +1257,7 @@ export class NightScene implements Scene {
   private syncAutomaticTraps(sector: SectorId): void {
     const counts = new Map<DeviceTypeId, number>();
     for (const d of this.sim.devices) {
-      if (isAuto(d.type) && d.state !== 'broken' && sectorOf(d.x, d.y) === sector) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
+      if (isAuto(d.type) && d.state !== 'broken' && sectorOf(d.x, d.y) === sector && !this.sim.takesOrder(d.id)) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
     }
     const s = S();
     const lines = [...counts].map(([type, n]) => `${s.device[type].name} ×${n}`);
@@ -1440,11 +1450,14 @@ export class NightScene implements Scene {
     // Two doors reached in the same instant are one sound.
     if (doorNews) audio.play('alert');
 
-    const signature = `${this.cam}:${this.camTraps().map(d => d.id).join(',')}`;
+    const devices = sim.manualDevicesIn(this.cam);
+    const locked = deskLeft || !!this.ending || !!this.coach;
+    const signature = `${this.cam}:${this.pages.current(this.cam, devices.length)}:${devices.map(d => d.id).join(',')}`;
     if (signature !== this.trapSignature) {
       this.trapSignature = signature;
       this.buildTrapBar();
     }
+    this.pages.sync(sim, this.cam, devices, !blind && !locked, locked);
     this.syncAutomaticTraps(this.cam);
     const previewCost = this.syncTraps(blind, !deskLeft && !this.ending, fireAwaited);
     this.energyPreview.style.left = `${powerPercent(sim.energy - previewCost)}%`;
@@ -1530,8 +1543,7 @@ export class NightScene implements Scene {
       } else {
         const opportunity = sim.opportunity(id);
         cls += opportunity.now ? ' ready now' : ' ready';
-        if (opportunity.group) status = line('Groupe', 'Group') + ' ×' + opportunity.targets;
-        else status = opportunity.now ? s.night.now : opportunity.targets > 0 ? `${s.night.ready} ×${opportunity.targets}` : s.night.ready;
+        status = opportunity.now ? trapCue(opportunity) : opportunity.targets > 0 ? `${s.night.ready} ×${opportunity.targets}` : s.night.ready;
       }
       if (fireAwaited.has(id)) {
         cls += ' queued';
@@ -1617,7 +1629,7 @@ export class NightScene implements Scene {
     if (this.held || this.ending) return;
     if (this.coach?.kind === 'switch' && (press.kind !== 'look' || press.sector !== this.coach.sector)) return;
     if (this.coach?.kind === 'fire') {
-      const deviceId = press.kind === 'fire' ? press.deviceId : press.kind === 'key' ? this.camTraps()[press.slot]?.id : null;
+      const deviceId = press.kind === 'fire' ? press.deviceId : press.kind === 'key' ? this.sim.manualDevicesIn(this.cam)[press.slot]?.id : null;
       if (deviceId !== this.coach.deviceId) return;
     }
     this.sim.act(press);
@@ -1746,13 +1758,19 @@ export class NightScene implements Scene {
       this.jumpToAlert();
       return;
     }
+    if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, this.cam, this.sim.manualDevicesIn(this.cam).length)) return;
     const trapIndex = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
     // A trap key stands for a trap of the camera on screen when the hand gets to it.
-    if (trapIndex >= 0) this.press({ kind: 'key', slot: trapIndex });
+    if (trapIndex >= 0) {
+      const sector = cameraAwaitingHand(this.sim.handView()) ?? this.cam;
+      const devices = this.sim.manualDevicesIn(sector);
+      const slot = this.pages.current(sector, devices.length) * TRAPS_PER_PAGE + trapIndex;
+      if (slot < devices.length) this.press({ kind: 'key', slot });
+    }
   }
 
   private deviceVisuals(sector: SectorId | null, showCues = true): DeviceVisual[] {
-    const keyed = sector && !this.deskLeft && !this.ending ? this.sim.manualDevicesIn(sector).slice(0, TRAP_KEY_CODES.length) : [];
+    const keyed = sector && !this.deskLeft && !this.ending ? this.camTraps(sector) : [];
     return trapVisuals(this.sim, keyed, showCues && sector !== null && !this.isDark(sector),
       sector === null ? null : this.hoverDevice, this.ending?.t);
   }

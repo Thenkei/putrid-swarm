@@ -244,7 +244,7 @@
   .night-desk .trap:only-of-type { grid-template-columns: 1fr 1fr; }
   .night-desk .trap .status { font-size: 14px; padding: 3px; margin: 0; letter-spacing: .02em; }
   .night-desk .trap img { height: 42px; width: 42px; justify-self: end; }
-  .night-desk .trap .power-cost { top: 3px; right: 3px; bottom: auto; font-size: 13px; }
+  .night-desk .trap .power-cost { top: auto; right: 3px; bottom: 3px; font-size: 13px; }
   .night-desk .hand-track { flex: 1; padding-top: 16px; }
   .night-desk .hand-pad { font-size: 13px; }
   .night-desk .hand-glyph { font-size: 20px; line-height: 22px; }

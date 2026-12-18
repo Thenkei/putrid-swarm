@@ -8,7 +8,9 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
 import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { trapCue } from './trap-camera';
 import { DrillCamera } from './drill-camera';
+import { TrapPages, trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import './yard-drill.css';
 
 function text(node: HTMLElement, value: string) {
@@ -36,6 +38,13 @@ export class DrillPanel {
   private readonly count = el('b');
   private readonly energy = el('span');
   private readonly caption = el('p', { class:'drill-tip' });
+  private readonly pages = new TrapPages(page => {
+    if (this.run.phase === 'aim') return;
+    this.pages.select(this.run.sector, page);
+    this.camera.hover = null;
+    this.sync();
+    this.switches.scrollTo(0,0);
+  });
   private readonly switches = el('div', { class:'drill-traps' });
   private readonly buttons = new Map<DeviceRuntime, HTMLButtonElement | HTMLDivElement>();
   private readonly play = el('button', { class:'drill-play', onClick: () => this.toggle() });
@@ -60,7 +69,7 @@ export class DrillPanel {
     this.root.setAttribute('aria-label', title);
     this.caption.setAttribute('role','status');
     this.root.append(
-      el('header', {}, [el('h2', { text:title }), el('span', { text:L('Temps et stock intacts', 'No time or supplies spent') }), close]),
+      el('header', {}, [el('h2', { text:title }), el('span', { text:L('Temps et stock intacts', 'No time or supplies spent') }), this.pages.root, close]),
       el('section', { class:'drill-screen' }, [
         el('div', { class:'drill-glass' }, [this.canvas]),
         el('div', { class:'drill-meter' }, [this.count, this.energy]),
@@ -90,9 +99,12 @@ export class DrillPanel {
 
   onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const { sector, sim } = this.run;
+    const devices = sim.manualDevicesIn(sector);
+    if (this.pages.keyDown(event, sector, devices.length)) return;
     const slot = TRAP_KEY_CODES.findIndex(code => code === event.code);
     if (slot < 0) return;
-    const trap = this.run.sim.manualDevicesIn(this.run.sector)[slot];
+    const trap = this.pages.visible(sector, devices)[slot];
     if (trap) this.fire(trap.id);
     else this.sync();
   }
@@ -114,7 +126,7 @@ export class DrillPanel {
     run.guided = guided;
     this.accumulator = 0;
     this.lastHit = '';
-    this.camera = new DrillCamera(this.canvas, this.state, run);
+    this.camera = new DrillCamera(this.canvas, this.state, run, this.pages);
     this.root.querySelectorAll<HTMLElement>('[data-side]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.side === sector)));
     this.buttons.clear();
@@ -196,6 +208,12 @@ export class DrillPanel {
 
   private sync() {
     const run = this.run, sim = run.sim;
+    const devices = sim.manualDevicesIn(run.sector);
+    const aiming = run.aim !== null;
+    const showLog = aiming && this.root.dataset.phase !== 'aim';
+    if (showLog) this.pages.select(run.sector, trapPage(devices.findIndex(d => d.id === run.aim)));
+    this.pages.sync(sim, run.sector, devices, run.phase === 'running', aiming);
+    const page = this.pages.current(run.sector, devices.length);
     this.root.dataset.phase = run.phase;
     this.root.dataset.sector = run.sector;
     text(this.count, L('Arrêtés ', 'Stopped ') + run.stopped + ' / ' + DRILL_SIZE);
@@ -211,12 +229,14 @@ export class DrillPanel {
     for (const [device, button] of this.buttons) {
       const { state, id } = device;
       const available = state === 'armed' && sim.energy >= DEVICES[device.type].energy;
-      const cue = sim.opportunity(id).now;
+      const opportunity = sim.opportunity(id);
       const held = run.phase === 'aim' && run.aim !== id;
       if (button instanceof HTMLButtonElement) {
+        const hidden = trapPage(slot) !== page;
+        if (button.hidden !== hidden) button.hidden = hidden;
         button.disabled = !available || held || !(run.phase === 'aim' || run.phase === 'running');
-        button.classList.toggle('cue', cue && !button.disabled);
-        text(button.firstElementChild as HTMLElement, labels[slot++] ?? '');
+        button.classList.toggle('cue', opportunity.now && !button.disabled);
+        text(button.firstElementChild as HTMLElement, labels[slot++ % TRAPS_PER_PAGE] ?? '');
       }
       const result = results?.[id];
       const status = state === 'broken' ? S().night.broken
@@ -224,7 +244,7 @@ export class DrillPanel {
         : result?.hits ? fmt(L('{n} {n:touché|touchés}', '{n} hit'), { n:result.hits })
         : result ? (result.fired ? L('Activé', 'Fired') : L('Inutilisé', 'Unused'))
         : state === 'active' ? S().night.active : state === 'rearming' ? Math.ceil(device.timer) + ' s'
-        : !available ? S().night.denied.no_energy : cue ? L('Feu !', 'Fire!') : S().night.ready;
+        : !available ? S().night.denied.no_energy : opportunity.now ? trapCue(opportunity) : S().night.ready;
       text(button.lastElementChild as HTMLElement, status);
     }
     this.camera.paint();

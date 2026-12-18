@@ -1,11 +1,18 @@
 import { DEVICES } from '../core/data/devices';
-import type { DeviceRuntime, NightSim } from '../core/night';
+import type { DeviceRuntime, NightSim, Opportunity } from '../core/night';
+import { line, S } from '../engine/i18n';
 import type { Sfx } from '../engine/audio';
 import { trapKeyLabels } from '../engine/keys';
 import { floodlightOutput } from '../render/lighting';
 import type { DeviceVisual, Light } from '../render/world';
 
 export const TRIGGER_SOUND: Readonly<Record<string, Sfx>> = { spikes: 'spikes', log: 'log', net: 'net', barrier: 'barrier', horn: 'horn', floodlight: 'floodlight' };
+
+/** Count those in triggering range, not predicted hits or kills. */
+export function trapCue({targets, group}: Opportunity): string {
+  if (group) return line('Groupe', 'Group') + ' ×' + targets;
+  return targets > 1 ? targets + line(' cibles', ' targets') : S().night.now;
+}
 
 /** Same cues, rearming, log contact and lighting at the desk and during a dry run. */
 export function trapVisuals(sim: NightSim, keyed: readonly DeviceRuntime[], cues: boolean, hover: number | null, tail = 0): DeviceVisual[] {

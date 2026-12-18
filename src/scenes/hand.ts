@@ -10,6 +10,7 @@ import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
+import { trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 
@@ -17,19 +18,24 @@ export { cameraAwaitingHand } from '../core/night';
 // Whether the one-handed desk has been explained is kept per run, in the save (core/orchard.ts), not per browser.
 export { handCoached, withHandCoached } from '../core/orchard';
 
+function queuedLabel(slot: number) {
+  const key = trapKeyLabels()[slot % TRAPS_PER_PAGE];
+  return key && slot >= TRAPS_PER_PAGE ? `${key}/${trapPage(slot) + 1}` : key;
+}
+
 /** What the desk will do for each waiting press, as the key that was pressed for it. */
 function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {
   switch (press.kind) {
     case 'look':
       return String(SECTOR_IDS.indexOf(press.sector) + 1);
     case 'key':
-      return trapKeyLabels()[press.slot] ?? '?';
+      return queuedLabel(press.slot) ?? '?';
     case 'fire': {
       const device = sim.device(press.deviceId);
       if (!device) return '?';
       const sector = sectorOf(device.x, device.y);
       const slot = sim.manualDevicesIn(sector).findIndex(d => d.id === device.id);
-      const label = trapKeyLabels()[slot] ?? S().device[device.type].name.slice(0, 1);
+      const label = queuedLabel(slot) ?? S().device[device.type].name.slice(0, 1);
       return sector === camera ? label : `${SECTOR_IDS.indexOf(sector) + 1}·${label}`;
     }
   }
