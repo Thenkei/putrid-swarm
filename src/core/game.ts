@@ -588,6 +588,10 @@ export function leaveLocation(state: GameState): Result<Departure, DayError> {
     if (!settled.ok) return err({ code: 'busy' });
     next = settled.value.state;
     forfeit = settled.value.resolution;
+    const change = forfeit?.standing;
+    if (next.outing && change && change.before !== change.after && forfeit?.outcome === 'conceded') {
+      next = { ...next, outing: { ...next.outing, returnFavor: change } };
+    }
   }
 
   next = { ...next, where: 'road', hoursLeft: Math.max(0, next.hoursLeft - location.travelHours) };

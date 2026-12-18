@@ -1,25 +1,24 @@
 // Scene navigation in one place. Scenes call these instead of constructing each other,
 // which keeps the phase order (day → night → morning → …) readable and avoids import knots.
 
-import { epicFlag, mopedCargo } from '../core/epics';
+import { epicFlag } from '../core/epics';
 import type { ChapterId } from '../core/chapters';
 import { LOCATIONS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
-import { affordableDevices } from '../core/yard';
-import { repairNeed } from '../core/repair-supplies';
+import { returnReport } from '../core/return-report';
 import { units } from '../core/encounters';
 import { arriveHome, clockLabel, daylightMinutes, type NeighborMeeting } from '../core/game';
 import type { GameState, LocationId } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import type { Replay } from '../engine/replays';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel, line as L, describeCost } from '../engine/i18n';
+import { S, fmt, durationLabel, line as L } from '../engine/i18n';
 import { tripLine } from './common';
 import { DemoEnd } from './demo-end';
 import { DayScene, type DayOptions } from './day';
 import { EndScene, type EndOptions } from './end';
 import { FinaleScene, type FinaleOptions } from './finale';
-import { AmbushScene } from './encounter';
+import { AmbushScene, memoryLine } from './encounter';
 import { CrossingScene } from './crossing';
 import { LocationScene } from './location';
 import { atShutter } from '../core/roadside';
@@ -104,38 +103,23 @@ function unload(app: App, surveyOnArrival = false): void {
  * The last stretch of the road: shows what is still in the boot and what was left on the way,
  * then unloads. Nothing is counted as brought home before this.
  */
-export function goHomeStretch(app: App, sub = '', ignitionAt?: number): void {
+export function goHomeStretch(app: App, options: { ignitionAt?: number; resume?: boolean } = {}): void {
   const state = app.state;
-  const outing = state?.outing;
-  if (!state || !outing) {
-    goDay(app);
-    return;
-  }
+  if (!state?.outing) return goDay(app);
+  if (state.encounter) return goAmbush(app);
+  const report = returnReport(state);
+  if (!report) return goDay(app);
+  const { to, yardMinutes } = state.outing;
   const s = S();
-  const moped = epicFlag(state, 'loaded') ? mopedCargo(outing.trunk) : undefined;
-  const cargo = moped?.kept ?? outing.trunk;
-  const drive = sub || (moped ? fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[outing.to].travelHours) }) : '');
-  const late = outing.yardMinutes === undefined ? undefined : outing.yardMinutes - daylightMinutes(state.hoursLeft);
+  const drive = fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[to].travelHours) });
+  const late = yardMinutes === undefined ? undefined : yardMinutes - daylightMinutes(state.hoursLeft);
   const timing = late === undefined ? '' : late <= 0 ? L('À temps', 'On time') : L('Retard de ', 'Late by ') + durationLabel(late / 60);
-  const need = repairNeed(state);
-  const shortage = describeCost(need.missing);
-  const repairNote = [
-    shortage ? L('Il manque ', 'Still need ') + shortage : L('Matériaux réunis', 'All materials packed'),
-    L('Travaux ', 'Repairs ') + durationLabel(need.hours),
-    ...(need.home + 1e-9 < need.hours ? [L('Trop tard pour tout finir', 'Too late to finish everything')] : []),
-  ].join(' · ');
-  const buildable = affordableDevices(state.inventory, cargo, state.hoursLeft).map((type) => s.device[type].name);
   goTravel(app, {
-    plate: !moped && units(cargo) > 0 ? 'plate_trunk' : 'plate_return',
+    plate: !report.displaced && units(report.brought) > 0 ? 'plate_trunk' : 'plate_return',
     title: s.location.home,
-    sub: [drive, clockLabel(state.hoursLeft), timing].filter(Boolean).join(' · '),
-    ...(ignitionAt !== undefined && { ignitionAt }),
-    loot: cargo,
-    ...(outing.shells && { shells: outing.shells }),
-    lost: outing.parted,
-    ...(moped && { mopedDisplaced: moped.displaced }),
-    note: buildable.length > 0 ? fmt(s.encounter.arrival.canBuild, { list: buildable.join(', ') }) : s.encounter.arrival.cannotBuild,
-    ...(need.hours && { repairs: { hint: repairNote, open: () => unload(app, true) } }),
+    sub: [drive, memoryLine(state.outing.returnFavor), clockLabel(state.hoursLeft), timing].filter(Boolean).join(' · '),
+    ...(options.ignitionAt !== undefined && { ignitionAt: options.ignitionAt }),
+    load: { report, resume: !!options.resume, review: () => unload(app, true) },
     next: () => unload(app),
   });
 }
@@ -150,12 +134,8 @@ export function resumeGame(app: App, state: GameState): void {
     case 'day':
       if (state.outbound) goOutbound(app);
       else if (state.where === 'home') goDay(app);
-      // Resume unfinished road encounters and show the load before delivering the moped.
-      else if (state.where === 'road') {
-        if (state.encounter) goAmbush(app);
-        else if (epicFlag(state, 'loaded')) goHomeStretch(app);
-        else unload(app);
-      }
+      // The road is paid. A roadblock must still be resolved before inspecting the load.
+      else if (state.where === 'road') goHomeStretch(app, { resume: true });
       else goLocation(app, state.where, null);
       break;
     case 'morning':

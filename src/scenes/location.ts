@@ -56,7 +56,7 @@ import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { daylightMeter, heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
-import { EncounterPanel, memoryLine, nameOf, roadPlate } from './encounter';
+import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
@@ -1065,20 +1065,16 @@ export class LocationScene implements Scene {
   private leave(): void {
     const result = leaveLocation(this.state);
     if (!result.ok) return;
-    const { state, forfeit } = result.value;
+    const { state } = result.value;
     audio.play('car_door');
     const ignitionAt = this.app.time + 0.35;
     const s = S();
     this.app.state = state;
     this.app.save();
-    // A lot left behind on the way out is still a good turn: it is said on the drive home.
-    const memory = forfeit ? memoryLine(forfeit) : null;
-    const drive = fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[this.id].travelHours) });
-    const sub = memory ? `${drive} · ${memory}` : drive;
     if (state.encounter) {
       // Seen from the wheel before anything is said: there is time to take it in.
       goTravel(this.app, { plate: roadPlate(state), approach: 'ambush', title: s.encounter.road.title, sub: s.encounter.road.ahead, ignitionAt, next: () => goAmbush(this.app) });
-    } else goHomeStretch(this.app, sub, ignitionAt);
+    } else goHomeStretch(this.app, { ignitionAt });
   }
 
   update(dt: number): void {

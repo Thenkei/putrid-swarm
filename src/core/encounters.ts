@@ -33,6 +33,7 @@ import type {
   RivalId,
   Stance,
   Standing,
+  StandingChange,
 } from './types';
 import { GROUP_IDS, RESOURCE_IDS, RIVAL_IDS, err, ok } from './types';
 
@@ -474,7 +475,7 @@ export interface Resolution {
   readonly hours: number;
   readonly appraisal?: AppraisalResult;
   /** How the survivor concerned stood before and stands now; null when nobody the player knows was involved. */
-  readonly standing: { readonly rival: RivalId; readonly before: Standing; readonly after: Standing } | null;
+  readonly standing: StandingChange | null;
 }
 
 /** What one exchange of a scuffle did, to show before the next. */

@@ -6,6 +6,7 @@ import { validCorridor, validPass, validTracks, type NightTrack } from './night-
 import { validWatchReport } from './watch';
 import { isMorningTape } from './cassette';
 import { restoreJournal } from './journal';
+import { readParkedView } from './journey';
 import { restoreSearch } from './search-progress';
 import { restoreOutbound } from './outbound';
 import { chiefFall } from './chief-whistle';
@@ -228,7 +229,19 @@ function parseTrip(data: Record<string, unknown>, where: GameState['where']): Pi
       encounter = parseAmbush(raw);
     }
   }
-  return { where, outing: trip, encounter, people };
+  if (where !== 'road' || encounter || !isRecord(data['outing'])) return { where, outing: trip, encounter, people };
+  const returnStop = readParkedView(data['outing']['returnStop']);
+  const favor = data['outing']['returnFavor'];
+  let returnFavor: Outing['returnFavor'];
+  if (isRecord(favor)) {
+    const { rival, before, after } = favor;
+    if (isRival(rival) && people[rival]?.standing === after &&
+      trip.marks.some(mark => mark.who === rival && mark.outcome === 'conceded') &&
+      ((before === 'grudge' && after === 'stranger') || (before === 'stranger' && after === 'owes'))) {
+      returnFavor = { rival, before, after };
+    }
+  }
+  return { where, outing: { ...trip, ...(returnStop && { returnStop }), ...(returnFavor && { returnFavor }) }, encounter, people };
 }
 
 // ───────────────────────────── The orchard ─────────────────────────────

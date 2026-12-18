@@ -216,6 +216,11 @@ export type SpringReceipt = 'none' | 'left' | 'held' | 'answered';
 
 /** How a survivor stands with the player. One favour is owed at most, and a grudge is not a score. */
 export type Standing = 'grudge' | 'stranger' | 'owes';
+export interface StandingChange {
+  readonly rival: RivalId;
+  readonly before: Standing;
+  readonly after: Standing;
+}
 
 export interface Acquaintance {
   readonly standing: Standing;
@@ -323,6 +328,10 @@ export interface Outing {
   readonly to: LocationId;
   /** Daylight the player wanted to keep at home when adjusting the village map. */
   readonly yardMinutes?: number;
+  /** Stopped to read the boot report. The load still belongs to this outing. */
+  readonly returnStop?: import('./journey').ParkedView;
+  /** A disputed lot left behind on departure, acknowledged during the drive. */
+  readonly returnFavor?: StandingChange;
   /** Behind the garage, before entering the workshop. Visit zero means
    * nobody is waiting. Any gift in this greeting is already in the boot. */
   readonly shutter?: {

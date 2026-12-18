@@ -98,7 +98,44 @@
 .travel-load :is(.res, .cost) { gap: 3px; font-size: inherit; }
 .travel-load .res img { width: 1.35em; height: 1.1em; }
 .travel-load .muted { flex-basis: 100%; color: #d3b88e; }
-.travel-summary.reading .travel-load { border-color: #f6b94e; }
+.travel-hud .btn kbd {
+  display: inline-block;
+  margin-right: .55em;
+  padding: .08em .34em;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: inherit;
+  line-height: 1.05;
+  opacity: .8;
+}
+.travel-summary.reading .travel-load {
+  width: min(1120px, 100%);
+  max-width: 100%;
+  max-height: 36dvh;
+  border-color: #f6b94e;
+  background: linear-gradient(110deg, #211710fa, #281b13fa);
+  box-shadow: 0 5px 25px #150b06aa;
+}
+.travel-summary.reading .travel-cargo, .return-stock { display: none; }
+.travel-summary.reading .return-stock {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr 1.25fr 1fr 1fr;
+  align-items: center;
+  font: clamp(15px, 1.48vw, 19px)/1.13 var(--hud-font);
+  color: #dec7a1;
+  border-bottom: 1px solid #916b4288;
+  padding: 1px 0 8px;
+}
+.return-stock > strong { color: #ffda8d; text-wrap: balance; text-align: left; }
+.return-item { border-left: 1px solid #916b4277; font-variant-numeric: tabular-nums; }
+.return-item > :is(span, div) { display: flex; justify-content: center; gap: .35em; }
+.return-item > span { align-items: center; font-size: .94em; }
+.return-item > div { margin-top: 4px; align-items: baseline; }
+.return-item b { font-weight: normal; color: #ac9476; }
+.return-item .gain { color: #d3eba1; }
+.return-item strong { color: #fff3d4; font-size: 1.12em; }
 @media (prefers-reduced-motion: no-preference) {
   .travel-load { animation: road-arrival .16s ease-out; }
   @keyframes road-arrival { from { opacity: 0; } }

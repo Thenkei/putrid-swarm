@@ -148,6 +148,8 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Herd | ↑ to wait, ← for the farm track, Esc to turn back | Check the earliest return before choosing. Turning back restores the original map selection and search counts. Any damage from leaving the yard remains. Rewind to the departure checkpoint to go back before the collision. |
 | Outing | watch the time above the drive home button | The target survives a save and reload. Free pickups cost no daylight. With the moped aboard, each find shows how much more fits beside it. |
 | Outing | click a spot | read the clue for free. The first move spends half an hour. Solve the puzzle to load the find into the boot. Click a face to talk about a claimed lot. |
+| Drive home | `C` or **Boot** | Stop and compare the load with your stock at home. The totals account for goods handed over and space taken by the moped. Press Enter to unload, or T to unload and review repairs. A repair estimate spends nothing. |
+| Continue on the road | click **Continue** | A pending roadblock comes first. Otherwise you return to the parked wagon with the boot report open. The drive has already used its daylight. |
 | Scavenging | click or use `Tab` and `Enter` | a failed attempt gives no loot. Retry for another half-hour if the drive home still fits. Leaving with `Esc` keeps any time already spent. A missed pull beneath the garage lift ends the run. The street hears a failed attempt, a broken window or a rummage that spends nearly all its noise: every third noise costs one search on that visit (the top bar shows the gauge), and the next visit starts quiet. Backing out of a panel keeps the noise already made. Hiding a stash is silent, is not a search, and stays possible once the noise or the Chief has ended searching. |
 | Encounter | `1`–`8` | pick a way out (each shows what it costs before it is chosen) |
 | Encounter | `Space` or click the plank | throw a washer where the marker is |
@@ -448,6 +450,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, the broken defenses repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
+
+`node --import tsx tools/return-load-check.mjs <URL> [screenshots]` checks the drive home, saved radio, parked view, stock, moped, roadblocks, favours and repairs in French and English.
 
 `node --import tsx tools/search-resume-check.mjs <URL> [screenshots]` reloads the eight search puzzles in French and English on desktop. It checks the last half-hour, retries, noise, extra time, cancellation and taking the find.
 

@@ -8,7 +8,7 @@ import './road-drive.css';
 
 // The painted wagon, wheels and verge share the distance travelled, even when braking.
 export class RoadDrive {
-  private readonly radio: RoadRadio;
+  private readonly radio?: RoadRadio;
   private readonly plan: Journey;
   private elapsed = 0;
   private duration: number;
@@ -21,26 +21,35 @@ export class RoadDrive {
     approach: Approach | undefined,
     private readonly summary: HTMLElement,
     arrivalSeconds: number,
+    resumeLoad = false,
   ) {
     this.plan = journey(state, outbound, approach);
     this.duration = this.plan.seconds + arrivalSeconds;
+    if (resumeLoad) {
+      // Return directly to the parked frame, with no second ignition or radio broadcast.
+      const stop = state.outing?.returnStop;
+      this.duration = this.elapsed = stop?.seconds ?? this.duration;
+      if (stop) this.extraDistance = stop.metres - roadMotion(this.duration, true).remaining;
+      this.stopped = true;
+      return;
+    }
     this.radio = new RoadRadio(state, this.plan, summary);
     summary.classList.add('on-road');
   }
 
   get driving() { return !this.stopped; }
   get secondsToStop() { return this.duration - this.elapsed; }
-  get memory() { return this.radio.memory; }
+  get memory() { return this.radio?.memory; }
   get parked() {
     return calmMotion() ? { metres: 0, seconds: 0 }
       : { metres: roadMotion(this.duration, true).remaining + this.extraDistance, seconds: this.duration };
   }
-  key(code: string) { if (!this.summary.hidden) this.radio.key(code); }
+  key(code: string) { if (!this.summary.hidden) this.radio?.key(code); }
 
   stop(arrived = false) {
     if (this.stopped) return;
     this.stopped = true;
-    this.radio.stop();
+    this.radio?.stop();
     // A skip during boarding or on the road must not flash the arrival receipt.
     if (arrived) this.summary.classList.remove('on-road');
     else this.summary.style.visibility = 'hidden';
@@ -54,7 +63,7 @@ export class RoadDrive {
   }
 
   update(dt: number) {
-    if (this.stopped) return;
+    if (this.stopped || !this.radio) return;
     if (!this.radio.extended) this.elapsed += dt;
     const left = this.plan.seconds - this.elapsed;
     if (left <= 0) {
@@ -71,7 +80,7 @@ export class RoadDrive {
     // Keep rolling under the arrival text. The car, tyres and verge all stop at
     // the same point, even when the radio has extended the trip.
     const duration = this.duration;
-    const time = arrivalAge === 'stop' ? duration : this.elapsed + arrivalAge;
+    const time = arrivalAge === 'stop' ? duration : Math.min(duration, this.elapsed + arrivalAge);
     const motion = roadMotion(duration - time, true);
     const distance = roadMotion(duration, true).remaining - motion.remaining + this.extraDistance;
     return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,

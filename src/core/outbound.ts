@@ -2,6 +2,7 @@ import { shouldPlayCrossing } from './crossing';
 import { LOCATIONS } from './data/locations';
 import { driveThroughYard } from './driveway';
 import { daylightMinutes, isUnlocked, roundTripHours, visitBudget } from './game';
+import { readParkedView, type ParkedView } from './journey';
 import { roadStop } from './roadside';
 import { LOCATION_IDS, type GameState, type LocationId } from './types';
 
@@ -14,7 +15,7 @@ export interface Outbound {
   readonly stop: 'mail' | 'camper' | 'herd';
   readonly reply?: 'window' | 'stop';
   /** Enough to reconstruct the parked illustration even after a longer radio segment. */
-  readonly parked?: { readonly metres: number; readonly seconds: number };
+  readonly parked?: ParkedView;
 }
 
 export function departureTarget(state: GameState, selected: LocationId, searches?: number) {
@@ -71,10 +72,6 @@ export function restoreOutbound(state: GameState, raw: unknown): Outbound | unde
     }
   }
   const outbound: Outbound = { selected, destination, stop, searches, ...(reply && { reply }) };
-  if (stop !== 'herd' && parked && typeof parked === 'object') {
-    const { metres, seconds } = parked as Record<string, unknown>;
-    if (typeof metres === 'number' && metres >= 0 && metres < 1e6 &&
-      typeof seconds === 'number' && seconds >= 0 && seconds <= 60) return { ...outbound, parked: { metres, seconds } };
-  }
-  return outbound;
+  const view = stop !== 'herd' && readParkedView(parked);
+  return view ? { ...outbound, parked: view } : outbound;
 }

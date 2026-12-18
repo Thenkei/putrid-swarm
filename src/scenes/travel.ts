@@ -10,11 +10,13 @@ import { wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway
 import type { DepartureRoute } from '../core/car-path';
 import { DAY_HOURS } from '../core/data/locations';
 import { MIGRATION_NIGHT } from '../core/data/waves';
-import type { Cost, GameState } from '../core/types';
+import type { GameState } from '../core/types';
+import type { ReturnReport } from '../core/return-report';
+import { returnLoad } from './return-load';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, keepTab } from '../engine/dom';
 import { S, line } from '../engine/i18n';
 import { impactCount } from './driveway';
 import { hush, say } from '../engine/voice';
@@ -26,7 +28,7 @@ import { smoothstep } from '../render/noise';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { drivewayDevices } from '../render/driveway-devices';
 import { applyDaylight, drawWorld, houseLights, prepareWorld, type Particle, type View } from '../render/world';
-import { costLine, drawPlate, oneArmed, shellChip, tripLine } from './common';
+import { drawPlate, oneArmed, tripLine } from './common';
 import { leavingValley } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
 
@@ -84,16 +86,8 @@ export interface TravelOptions {
   readonly departure?: GameState;
   /** App clock when the return starter follows the door slam at the location. */
   readonly ignitionAt?: number;
-  /** What is in the boot, when driving home. */
-  readonly loot?: Cost;
-  /** Shotgun shells in the boot with it. */
-  readonly shells?: number;
-  readonly mopedDisplaced?: Cost;
-  /** What the outing handed over or had taken on the way. */
-  readonly lost?: Cost;
-  /** A last line under the load: what it still allows before dark. */
-  readonly note?: string;
-  readonly repairs?: { hint: string; open: () => void };
+  /** Only the last stretch has an unload decision. */
+  readonly load?: { report: ReturnReport; resume: boolean; review: () => void };
   readonly next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void;
 }
 
@@ -136,7 +130,7 @@ export class TravelScene implements Scene {
 
   enter(): void {
     audio.setMusic('none');
-    const { title, sub, arrival, loot, shells, lost, mopedDisplaced, note, departure } = this.options;
+    const { title, sub, arrival, departure, load: cargo } = this.options;
     if (departure) {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
       if (this.firstBreak) void audio.prepareSample('vo_car_crush');
@@ -169,30 +163,12 @@ export class TravelScene implements Scene {
       if (showYard && !this.approach) this.departureLine(departure);
       if (this.firstBreak && !this.shot) this.reactToBreak();
     }
-    if (!this.shot) audio.setAmbience('car', ROAD_AUDIO_FADE_IN);
-    const some = (cost: Cost | undefined): cost is Cost => cost !== undefined && Object.values(cost).some((n) => (n ?? 0) > 0);
+    if (cargo?.resume) {
+      this.engineStopped = true;
+      this.parkedAmbience();
+    } else if (!this.shot) audio.setAmbience('car', ROAD_AUDIO_FADE_IN);
     const s = S();
-    const bikeArt = mopedDisplaced && assetUrl('epic_moped_art');
-    const bike = bikeArt ? el('img') : null;
-    if (bike && bikeArt) {
-      bike.src = bikeArt;
-      bike.alt = '';
-    }
-    const load = loot ? el('section', { class: 'travel-load' }, [
-      mopedDisplaced ? el('p', { class: 'moped-delivery' }, [
-        bike,
-        s.encounter.arrival.mopedOnBoard,
-      ]) : null,
-      some(loot) || shells ? el('p', { class: 'travel-cargo' }, [`${s.loc.trunk} : `, costLine(loot, undefined, '+'), shells ? shellChip(`+${shells}`) : null]) : !mopedDisplaced ? el('p', { text: s.encounter.arrival.empty }) : null,
-      some(mopedDisplaced) ? el('p', { class: 'lost' }, [s.encounter.arrival.mopedLeft + ' · ', costLine(mopedDisplaced, undefined, '−')]) : null,
-      some(lost) ? el('p', { class: 'lost' }, [`${s.encounter.arrival.lost} : `, costLine(lost, undefined, '−')]) : null,
-      this.options.repairs ? el('p', { class: 'travel-repairs' }, [
-        this.options.repairs.hint,
-        el('button', { class: 'btn', text: line('Décharger et voir les travaux', 'Unload and review repairs'),
-          onClick: event => { event.stopPropagation(); this.finish(true); } }),
-      ]) : null,
-      note ? el('p', { class: 'muted', text: note }) : null,
-    ]) : null;
+    const load = cargo ? returnLoad(cargo.report, () => this.finish(true)) : null;
     const summary = el('div', { class: 'center-col hit' }, [
       el('header', {}, [
         el('h1', { text: title }),
@@ -211,29 +187,34 @@ export class TravelScene implements Scene {
 
     const state = this.app.state ?? departure;
     if (state) {
-      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds);
+      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds, cargo?.resume);
     }
     this.proceed = el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() });
     if (load) {
       this.readLoad = el('button', { class: 'btn travel-inspect', text: line('Coffre', 'Boot'), onClick: () => this.inspectLoad() });
+      this.readLoad.prepend(el('kbd', { text: 'C' }));
       this.readLoad.setAttribute('aria-keyshortcuts', 'C');
       this.readLoad.title = line('Lire le bilan du retour', 'Read the return report') + ' (C)';
       load.addEventListener('wheel', () => this.inspectLoad(), { passive: true });
       load.addEventListener('touchstart', () => this.inspectLoad(), { passive: true });
     }
-    this.app.ui.append(el('div', { class: 'travel-hud' }, [
+    const hud = el('div', { class: 'travel-hud' }, [
       this.summary, el('div', { class: 'travel-controls' }, [this.readLoad ?? null, this.proceed]),
-    ]));
+    ]);
+    hud.addEventListener('keydown', event => { if (this.held) keepTab(hud, event); });
+    this.app.ui.append(hud);
+    if (cargo?.resume) this.inspectLoad();
   }
 
   private get arrivalSeconds(): number {
-    return this.options.mopedDisplaced ? 2.4 : this.options.approach ? 0 : 1.25;
+    return this.options.load?.report.displaced ? 2.4 : this.options.approach ? 0 : 1.25;
   }
 
   // Reading is free. Only the normal completion callback unloads the car.
   private showLoad(): void {
     if (!this.readLoad) return;
-    this.readLoad.textContent = line('Lire le bilan', 'Read report');
+    this.readLoad.replaceChildren(el('kbd', { text: 'C' }), line('Lire le bilan', 'Read report'));
+    if (!this.options.load?.resume) this.saveDrive('return');
     this.proceed.textContent = line('Décharger', 'Unload');
     this.proceed.classList.add('btn-primary');
   }
@@ -251,6 +232,10 @@ export class TravelScene implements Scene {
     this.proceed.focus({preventScroll: true});
   }
 
+  private parkedAmbience(): void {
+    audio.setAmbience(this.app.state?.day === MIGRATION_NIGHT ? 'none' : 'day');
+  }
+
   private startEngine(): void {
     audio.play('engine_depart');
     this.engineStarted = true;
@@ -264,7 +249,7 @@ export class TravelScene implements Scene {
       audio.fadeOut(this.options.departure ? 'engine_depart' : 'engine', 0.5);
       audio.play('engine_stop');
     }
-    if (this.readLoad) audio.setAmbience(this.app.state?.day === MIGRATION_NIGHT ? 'none' : 'day');
+    if (this.readLoad) this.parkedAmbience();
   }
 
   private departureLine(departure: GameState): void {
@@ -303,17 +288,25 @@ export class TravelScene implements Scene {
       this.summary.style.visibility = 'hidden';
     }
     this.drive?.stop();
-    const flags = this.drive?.memory;
-    const state = this.app.state;
-    const parked = stop && this.drive && state?.outbound ? { ...state.outbound, parked: this.drive.parked } : undefined;
-    // The escape is a replayable branch. Do not write its radio discoveries into Saturday at home.
-    if (state && state.phase !== 'escape' && (parked || (flags && Object.keys(flags).some(key => flags[key] !== state.flags[key])))) {
-      this.app.state = { ...state, ...(parked && { outbound: parked }), flags: { ...state.flags, ...flags } };
-      this.app.save();
-    }
+    this.saveDrive(stop ? 'outbound' : undefined);
     this.stopEngine();
-    if (survey && this.options.repairs) this.options.repairs.open();
+    if (survey && this.options.load?.report.repairs) this.options.load.review();
     else this.options.next(stop, !!this.lastView);
+  }
+
+  /** Save a stop and the dial together. Reading never delivers cargo or advances the day. */
+  private saveDrive(stop?: 'outbound' | 'return'): void {
+    const state = this.app.state;
+    const drive = this.drive;
+    // The escape is a replayable branch. Do not write its discoveries into Saturday.
+    if (!state || !drive || state.phase !== 'day') return;
+    const flags = drive.memory;
+    const outbound = stop === 'outbound' && state.outbound && { ...state.outbound, parked: drive.parked };
+    const outing = stop === 'return' && state.where === 'road' && !state.encounter && state.outing &&
+      { ...state.outing, returnStop: drive.parked };
+    if (!outbound && !outing && (!flags || !Object.keys(flags).some(key => flags[key] !== state.flags[key]))) return;
+    this.app.state = { ...state, ...(outbound && { outbound }), ...(outing && { outing }), flags: { ...state.flags, ...flags } };
+    this.app.save();
   }
 
   update(dt: number): void {
@@ -367,10 +360,14 @@ export class TravelScene implements Scene {
     if (this.drive && this.time >= roadStart) {
       const wasDriving = this.drive.driving;
       this.drive.update(dt);
-      if (this.drive.driving) return;
+      if (this.drive.driving) {
+        if (this.readLoad) this.saveDrive();
+        return;
+      }
       if (wasDriving) {
         this.recapAt = this.time;
         this.showLoad();
+        if (document.hidden || !document.hasFocus()) this.inspectLoad();
       }
     }
     // Let the tyres finish braking independently of how long the report stays up.
@@ -477,8 +474,15 @@ export class TravelScene implements Scene {
     if (!this.held) this.finish();
   }
 
+  onBlur(): void {
+    if (this.recapAt !== null) this.inspectLoad();
+    else if (!this.done && this.readLoad) this.saveDrive();
+  }
+
   exit(): void { this.drive?.stop(); }
   onKeyDown(code: string, event?: KeyboardEvent): void {
+    if (event?.ctrlKey || event?.metaKey || event?.altKey) return;
+    if (code === 'KeyT' && this.held && this.options.load?.report.repairs) return this.finish(true);
     if (event && event.target instanceof HTMLButtonElement && (code === 'Enter' || code === 'Space')) return;
     if (code.startsWith('Arrow')) event?.preventDefault();
     if (code === 'KeyC') this.inspectLoad();

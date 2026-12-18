@@ -49,7 +49,8 @@ function resumeLabel(state: GameState): string {
     case 'held': return day + L(' · Bilan', ' · Results');
     case 'escape': return day + L(' · Départ', ' · Departure');
     case 'day': {
-      const place = state.outbound || state.where === 'road' ? L('Route', 'Road')
+      const place = state.where === 'road' && !state.encounter ? L('Coffre à décharger', 'Unload the boot')
+        : state.outbound || state.where === 'road' ? L('Route', 'Road')
         : state.where === 'home' ? L('Cour', 'Yard') : S().location[state.where].name;
       const activity = state.paidSearch ? L('Fouille · ', 'Search · ') : '';
       return day + ' · ' + clockLabel(state.hoursLeft) + ' · ' + activity + place;

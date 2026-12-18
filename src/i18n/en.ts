@@ -1074,7 +1074,7 @@ export const en: Strings = {
       brought: 'Unloaded at the refuge',
       lost: 'Left on the way',
       empty: 'Empty boot.',
-      canBuild: 'Enough to set up before dark: {list}.',
+      canBuild: 'Available before dark · {list}',
       cannotBuild: 'Nothing more can be set up before dark.',
     },
     rival: {

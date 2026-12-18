@@ -59,9 +59,8 @@ export function nameOf(who: RivalId | GroupId): string {
 }
 
 /** What a survivor now thinks of the player, when this encounter changed it. */
-export function memoryLine(resolution: Resolution): string | null {
+export function memoryLine(standing: Resolution['standing'] | undefined): string | null {
   const s = S().encounter.standing;
-  const standing = resolution.standing;
   if (!standing || standing.before === standing.after) return null;
   const name = nameOf(standing.rival);
   if (standing.after === 'owes') return fmt(s.owes, { name });
@@ -710,7 +709,7 @@ export class EncounterPanel {
     const text = isRival(who)
       ? (s.rival[who].result as Readonly<Record<string, string>>)[resolution.outcome]
       : (s.group[who].result as Readonly<Record<string, string>>)[resolution.outcome];
-    const memory = memoryLine(resolution);
+    const memory = memoryLine(resolution.standing);
     const row = (label: string, cost: Cost, transfer: 'gained' | 'lost' | 'kept'): HTMLElement | null => {
       if (units(cost) <= 0) return null;
       const sign = transfer === 'gained' ? '+' : transfer === 'lost' ? '−' : '';

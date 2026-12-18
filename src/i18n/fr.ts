@@ -1170,8 +1170,8 @@ export const fr = {
       brought: 'Déchargé au refuge',
       lost: 'Laissé en route',
       empty: 'Coffre vide.',
-      canBuild: 'De quoi poser avant la nuit : {list}.',
-      cannotBuild: 'Plus de quoi rien poser avant la nuit.',
+      canBuild: 'Défenses possibles avant la nuit · {list}',
+      cannotBuild: 'Aucune défense supplémentaire avant la nuit.',
     },
     rival: {
       dealer: {
