@@ -118,9 +118,18 @@ export type NightHighlight =
 
 /** What one trap did over a night: how often it went off, what stood in it when it did, what it put down. */
 export interface TrapTally {
+  /** The best group seen by a trap that never fired. Earlier reports have only the counters. */
+  readonly sighting?: TrapSighting;
   readonly fired: number;
   readonly hits: number;
   readonly kills: number;
+}
+
+export interface TrapSighting {
+  readonly targets: number;
+  readonly reason: 'manual' | 'away' | 'power' | 'signature' | 'threshold';
+  /** One member of that group, in the same order as NightReport.tracks. */
+  readonly trace?: { readonly index: number; readonly step: number };
 }
 
 export interface NightReport {

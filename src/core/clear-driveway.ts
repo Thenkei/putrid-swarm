@@ -1,7 +1,7 @@
 import { crossedByWagon, wagonPlan, type WagonPlan } from './driveway';
 import { sectorOf } from './map';
 import { SECTOR_IDS, type Cell, type DeviceInstance, type GameState } from './types';
-import { build, dismantle, isFresh } from './yard';
+import { dismantle, isFresh, moveDevice } from './yard';
 import { yardForecast, type YardForecast } from './yard-forecast';
 
 /** The player may leave some hazards for the next move, but never trade
@@ -58,21 +58,16 @@ export function drivewayChoices(state: GameState, obstacle: DrivewayObstacle) {
   const old = yardForecast(state.yard.devices);
   const moves = [];
   const best: Cell[] = [];
-  const fresh = isFresh(device, state.day);
   let short: 'no_time' | 'cannot_afford' | null = null;
   for (const { dx, dy, distance } of nearby) {
     const x = device.x + dx, y = device.y + dy;
-    const rebuilt = build(removed, device.type, x, y, device.facing);
+    const rebuilt = moveDevice(state, device.id, { x, y });
     if (!rebuilt.ok) {
       const code = rebuilt.error.code;
       if (code === 'no_time' || code === 'cannot_afford') { short = code; break; }
       continue;
     }
-    // Keep today's undamaged piece in its original hotkey and undo order.
-    // Older pieces pay the normal salvage and rebuild price and get a new ID.
-    const target = fresh ? { ...device, x, y } : rebuilt.value.yard.devices.at(-1)!;
-    const candidate = fresh ? { ...state, yard: { ...state.yard,
-      devices: state.yard.devices.map(d => d.id === device.id ? target : d) } } : rebuilt.value;
+    const { state: candidate, target } = rebuilt.value;
     const plan = wagonPlan(candidate);
     if (plan.impacts.some(hit => hit.before.id === target.id) || !safer(before, plan)) continue;
     const { cover } = yardForecast(candidate.yard.devices, old);

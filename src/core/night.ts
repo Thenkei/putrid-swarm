@@ -19,7 +19,7 @@ import { computeField, doorFields, flankScore, FLANK_VARIATION, nextStep, walkin
 import { MOON_NIGHT, MOON_WAVE, mopedImpact, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
 import { DOOR_REACH, doorStance } from '../house-layout';
-import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapTally, WireFate, YardState } from './types';
+import type { Cell, Decal, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
 import { SECTOR_IDS, err, ok } from './types';
 
 export type DeviceRuntimeState = 'passive' | 'armed' | 'active' | 'rearming' | 'broken';
@@ -529,7 +529,7 @@ export class NightSim {
   private triggers = 0;
   private autoTriggers = 0;
   /** What each trap of the yard did tonight, by device id. Every trap has an entry, fired or not. */
-  private readonly tallies = new Map<number, { fired: number; hits: number; kills: number }>();
+  private readonly tallies = new Map<number, { fired: number; hits: number; kills: number; sighting?: TrapSighting }>();
   private letterDelivered = false;
   private letterRefused = false;
   private mechanicStoppedAt?: SectorId;
@@ -880,6 +880,7 @@ export class NightSim {
     }
     const tally = this.tallies.get(device.id);
     if (tally) {
+      delete tally.sighting;
       tally.fired++;
       tally.hits += device.type === 'barrier' ? waiting : hits;
       tally.kills += kills;
@@ -891,13 +892,14 @@ export class NightSim {
    * Infected standing within a trap's reach. `pressing` when one of them is worth the trap alone:
    * a heavy one, or — for a trap that hurts — anything already at work on a door or a palisade.
    */
-  private underTrap(device: DeviceRuntime): { count: number; pressing: boolean; hoistSet: boolean } {
+  private underTrap(device: DeviceRuntime) {
     const def = DEVICES[device.type];
     const cx = device.x + 0.5;
     const cy = device.y + 0.5;
     let count = 0;
     let pressing = false;
     let hoistSet = false;
+    let witness = -1;
     for (const e of this.enemies) {
       // The raised engine can be caught at the outer edge of the timber's actual sweep.
       const hoist = device.type === 'log' && e.type === 'mechanic';
@@ -908,6 +910,7 @@ export class NightSim {
       // The horn means nothing to a boss or to the chief's file; the floodlight adds nothing to the already dazzled.
       if (device.type === 'horn' && (e.def.boss || e.shielded || e.lureDevice !== null)) continue;
       if (device.type === 'floodlight' && e.lit) continue;
+      if (count === 0) witness = e.id;
       count++;
       if (device.type === 'barrier') continue;
       // A lone mechanic walking through still takes damage. The desk calls the counter
@@ -919,7 +922,7 @@ export class NightSim {
       if (e.def.boss || e.def.tramples) pressing = true;
       if (def.damage > 0 && (e.action === 'attack' || e.action === 'windup')) pressing = true;
     }
-    return { count, pressing, hoistSet };
+    return { count, pressing, hoistSet, witness };
   }
 
   /** The desk's cue for a manual trap: what is under it, and whether that is worth firing now. */
@@ -1315,13 +1318,27 @@ export class NightSim {
   private updateDevices(dt: number): void {
     const held = this.signatureSector();
     for (const device of this.devices) {
-      if (device.state === 'armed' && DEVICES[device.type].mode === 'auto') {
-        // She is waiting for a signature: at that door, refusing it has to be a gesture, not a trap laid the day before.
-        if (held !== null && sectorOf(device.x, device.y) === held) continue;
-        const { count, pressing } = this.underTrap(device);
-        if (count >= DEVICES[device.type].targets || pressing) {
+      if (device.state === 'armed') {
+        const def = DEVICES[device.type];
+        const auto = def.mode === 'auto';
+        const tally = this.tallies.get(device.id);
+        if (!auto && (!tally || tally.fired)) continue;
+        // Automatic traps wait for a manual order while the carrier holds out her pen.
+        const waiting = auto && held !== null && sectorOf(device.x, device.y) === held;
+        const { count, pressing, witness } = this.underTrap(device);
+        if (auto && !waiting && (count >= def.targets || pressing)) {
           this.autoTriggers++;
           this.fire(device, true);
+        } else if (count && tally && !tally.fired) {
+          const reason = waiting ? 'signature' : auto ? 'threshold' : this.awayFromDesk || this.operatorOutside
+            ? 'away' : this.energy < def.energy ? 'power' : 'manual';
+          const last = tally.sighting;
+          // Prefer the largest usable group over a crowd seen with an empty battery.
+          const samePriority = (reason === 'manual') === (last?.reason === 'manual');
+          if (!last || (samePriority ? count > last.targets : reason === 'manual')) {
+            const trace = this.tracks.mark(witness);
+            tally.sighting = { reason, targets: count, ...(trace && { trace }) };
+          }
         }
         continue;
       }
@@ -2628,7 +2645,7 @@ export class NightSim {
       durationSeconds: Math.round(this.time),
       cameraLost: this.cameraLost,
       ...(this.rattleSector && { rattle: { sector: this.rattleSector, height: this.rattleHeight, rings: this.rattleRings, seen: this.rattleSeen, fate: this.rattleFate } }),
-      traps: Object.fromEntries([...this.tallies].map(([id, tally]) => [id, { ...tally }])) as Record<number, TrapTally>,
+      traps: Object.fromEntries([...this.tallies].map(([id, tally]) => [id, { ...tally }])),
     };
   }
 

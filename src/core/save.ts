@@ -2,7 +2,7 @@
 // never a half-valid GameState.
 
 import type { Acquaintance, Ambush, Cost, DeviceInstance, Dispute, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
-import { validTracks } from './night-tracks';
+import { validTracks, type NightTrack } from './night-tracks';
 import { validWatchReport } from './watch';
 import { isMorningTape } from './cassette';
 import { restoreJournal } from './journal';
@@ -57,13 +57,23 @@ function restoreDevices(devices: readonly DeviceInstance[]): DeviceInstance[] {
 }
 
 /** Reports saved before traps were tallied have nothing per trap; a malformed entry is dropped. */
-function parseTallies(v: unknown): Record<number, TrapTally> {
+function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Record<number, TrapTally> {
   if (!isRecord(v)) return {};
   const tallies: Record<number, TrapTally> = {};
   for (const [id, raw] of Object.entries(v)) {
     const count = (n: unknown): n is number => isNumber(n) && Number.isInteger(n) && n >= 0;
     if (Number.isInteger(Number(id)) && isRecord(raw) && count(raw['fired']) && count(raw['hits']) && count(raw['kills'])) {
-      tallies[Number(id)] = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'] };
+      const base = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'] };
+      tallies[Number(id)] = base;
+      const seen = raw['sighting'];
+      if (base.fired || !isRecord(seen) || !count(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
+      const reason = seen['reason'];
+      if (reason !== 'manual' && reason !== 'power' && reason !== 'away' && reason !== 'threshold' && reason !== 'signature') continue;
+      const mark = seen['trace'];
+      const trace = isRecord(mark) && count(mark['index']) && count(mark['step']) &&
+        mark['step'] < (tracks?.[mark['index']]?.cells.length ?? 0)
+        ? { index: mark['index'], step: mark['step'] } : null;
+      tallies[Number(id)] = { ...base, sighting: { targets: seen['targets'], reason, ...(trace && { trace }) } };
     }
   }
   return tallies;
@@ -333,14 +343,15 @@ export function deserialize(raw: string): GameState | null {
   if (!isCount(campaign['shells'])) delete campaign['shells'];
   const parsed = { ...campaign, ...(journal && { journal }), ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.
+  const tracks = validTracks(parsed.lastNight?.tracks) ? parsed.lastNight.tracks : undefined;
   const lastNight = parsed.lastNight && {
     ...parsed.lastNight,
     autoTriggers: isNumber(parsed.lastNight.autoTriggers) ? parsed.lastNight.autoTriggers : 0,
     // Reports saved before a camera could go dark have none.
     cameraLost: SECTOR_IDS.includes(parsed.lastNight.cameraLost as SectorId) ? parsed.lastNight.cameraLost : null,
-    traps: parseTallies((parsed.lastNight as { traps?: unknown }).traps),
+    traps: parseTallies(parsed.lastNight.traps, tracks),
   };
-  if (lastNight && !validTracks(lastNight.tracks)) delete lastNight.tracks;
+  if (lastNight && !tracks) delete lastNight.tracks;
   if (lastNight && !validWatchReport(lastNight.watch)) delete lastNight.watch;
   if (lastNight && !isNightHighlight(lastNight.highlight)) delete lastNight.highlight;
   if (lastNight && !chiefFall(lastNight)) delete lastNight.chiefFellAt;

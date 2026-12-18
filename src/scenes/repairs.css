@@ -156,19 +156,6 @@
   .repairs .repair-add { bottom:2px; }
   .repairs .repair-track i { height:4px; }
 }
-.build-panel .repairs-open {
-  min-height:26px;
-  padding:2px 8px;
-  font:18px var(--hud-font);
-  letter-spacing:.04em;
-  color:#ffd78b;
-  border:1px solid #936d38;
-  border-radius:4px;
-  background:#462f1b;
-}
-@media (max-width:1024px) {
-  .yard-desk .build-panel .repairs-open { grid-column:1 / -1; min-height:44px; }
-}
 .morning-layout .report .repairs-open {
   width:100%;
   min-height:44px;

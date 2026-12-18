@@ -15,6 +15,7 @@ import { ClearDriveway } from './clear-driveway';
 import { repairPlan, repairSites, type RepairKey } from '../core/repairs';
 import { repairView } from '../render/repairs';
 import { openRepairs } from './repairs';
+import { deviceHealth, deviceRecord, openDeviceSurvey } from './device-survey';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -90,7 +91,7 @@ import { STAGE_H, STAGE_W, type App, type Pinch, type Pointer, type Scene } from
 import { assetUrl } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, decimalLabel, daylightLabel, durationLabel, fmt, getLang, line } from '../engine/i18n';
+import { S, decimalLabel, daylightLabel, durationLabel, fmt, line } from '../engine/i18n';
 import { hush, say, sayAny, sayOnce } from '../engine/voice';
 import { depthOf } from '../render/projection';
 import { applyDaylight, barricadeDepth, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
@@ -261,6 +262,7 @@ export class DayScene implements Scene {
   private impactPreview: WagonPlan['impacts'] = [];
   private inspectDriveway = false;
   private clearance: ClearDriveway | null = null;
+  private inspection: ReturnType<typeof openDeviceSurvey> | null = null;
   private survey: ReturnType<typeof openRepairs> | null = null;
   private carHover = false;
   private footprints: YardTrace | null = null;
@@ -288,6 +290,7 @@ export class DayScene implements Scene {
   private placed: { note: ReturnType<typeof drivewayNote>; yard: GameState['yard']; at: Cell; count: number; cost: Cost; hours: number } | null = null;
   private drag: {
     start: GameState;
+    started: number;
     x: number;
     y: number;
     moved: boolean;
@@ -446,6 +449,7 @@ export class DayScene implements Scene {
     hush();
     this.whistle?.pause();
     this.cancelNight?.();
+    this.inspection?.dispose();
     this.survey?.dispose();
     this.clearance?.dispose();
     this.clearance = null;
@@ -455,6 +459,28 @@ export class DayScene implements Scene {
   }
 
   onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); this.clearance?.pause(); }
+
+  private openInspection(id?: number): void {
+    if (this.inspection || !this.state.yard.devices.length) return;
+    this.drag = null;
+    this.closeBuildWheel();
+    const fromPanel = document.activeElement?.classList.contains('device-inspect-open');
+    this.inspection = openDeviceSurvey(this.state, id, yardErrorText, change => {
+      this.inspection = null;
+      if (change) {
+        this.hoverDevice = null;
+        this.placed = null;
+        this.mode = { kind: 'idle' };
+        this.inspectDriveway = false;
+        const { work, state } = change;
+        const text = work.kind === 'move' ? line('Défense déplacée', 'Defense moved')
+          : work.kind === 'dismantle' ? S().day.dismantled : work.kind === 'repair' ? S().day.repaired : '';
+        this.apply(ok(state), text, work.kind === 'move' || work.kind === 'repair' ? 'build' : 'click', work);
+      }
+      this.app.refreshPointer();
+      if (fromPanel) this.root.querySelector<HTMLButtonElement>('.device-inspect-open')?.focus({ preventScroll: true });
+    });
+  }
 
   private reviewRepairs(initial?: RepairKey): void {
     const sites = repairSites(this.state.yard);
@@ -644,10 +670,16 @@ export class DayScene implements Scene {
     const panel = el('div', { class: 'panel build-panel' }, [
       el('div', { class: 'build-heading' }, [el('h3', { text: s.day.build }), guideButton]),
       ...cards,
-      sites.length ? el('button', {
-        class: 'repairs-open', text: line('Tour des dégâts', 'Damage survey') + ' · ' + sites.length,
-        onClick: () => this.reviewRepairs(),
-      }) : el('h3', { text: s.day.tools }),
+      el('div', { class: 'device-reviews' }, [
+        state.yard.devices.length > 0 && el('button', {
+          class: 'device-inspect-open', text: line('Examiner', 'Inspect') + ' · ' + state.yard.devices.length,
+          onClick: () => this.openInspection(),
+        }),
+        sites.length ? el('button', {
+          class: 'repairs-open', text: line('Tour des dégâts', 'Damage survey') + ' · ' + sites.length,
+          onClick: () => this.reviewRepairs(),
+        }) : !state.yard.devices.length && el('h3', { text: s.day.tools }),
+      ]),
       el('div', { class: 'tool-row' }, [
         el('button', {
           class: `btn ${this.mode.kind === 'dismantle' ? 'sel' : ''}`,
@@ -1765,21 +1797,11 @@ export class DayScene implements Scene {
     if (device) {
       this.info.classList.add('yard-inspection');
       const def = DEVICES[device.type];
-      const format = new Intl.NumberFormat(getLang(), { maximumFractionDigits: 2 });
-      const hp = device.hp > 0 && device.hp < .01 ? `< ${format.format(.01)}` : format.format(device.hp);
+      const hp = deviceHealth(device);
       const lines: (HTMLElement | string)[] = [el('b', { text: `${s.device[device.type].name}${device.broken ? ` · ${s.day.broken}` : ''}` })];
       lines.push(`${hp} / ${def.maxHp}`);
       const tally = tallyOf(this.state, device);
-      if (tally && !device.broken) {
-        // What the night made of it: the one honest review of where it stands.
-        const text =
-          tally.fired === 0
-            ? s.day.tallySilent
-            : device.type === 'barrier'
-              ? fmt(s.day.tallyBarrier, { fired: tally.fired, hits: tally.hits })
-              : fmt(tally.kills > 0 ? s.day.tallyKills : s.day.tally, { fired: tally.fired, hits: tally.hits, kills: tally.kills });
-        lines.push(el('div', { class: tally.fired === 0 ? 'tally silent' : 'tally', text }));
-      }
+      if (tally) lines.push(el('div', { class: tally.fired === 0 ? 'tally silent' : 'tally', text: deviceRecord(device, tally) }));
       if (device.broken || device.hp < def.maxHp) {
         lines.push(el('div', {}, [fmt(s.day.repairHp, { from: hp, to: def.maxHp }), ' · ', costLine(repairCostOf(device.type), this.state.inventory), ` · ${durationLabel(def.buildHours / 2)}`]));
       }
@@ -2169,6 +2191,9 @@ export class DayScene implements Scene {
           this.dismantling.push({ device, lift: this.placementLift(device.id), age: 0 });
           this.construction.delete(device.id);
           this.deviceWork.delete(device.id);
+        } else if (next.x !== device.x || next.y !== device.y) {
+          this.construction.delete(device.id);
+          this.deviceWork.delete(device.id);
         } else if (next.hp > device.hp || (device.broken && !next.broken)) {
           this.deviceWork.set(device.id, { from: device.hp, wasBroken: device.broken, age: 0 });
           repaired = true;
@@ -2317,7 +2342,7 @@ export class DayScene implements Scene {
   update(dt: number): void {
     if (this.drill) { this.drill.update(dt); return; }
     if (this.clearance) { this.clearance.update(dt); return; }
-    if (this.closeGuide || this.cancelNight || this.survey) return;
+    if (this.closeGuide || this.cancelNight || this.survey || this.inspection) return;
     if (this.whistle) { this.whistle.update(dt); return; }
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
     this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
@@ -2381,7 +2406,7 @@ export class DayScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
-    if (this.drill || this.clearance || this.survey) return;
+    if (this.drill || this.clearance || this.survey || this.inspection) return;
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
     const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
@@ -2543,6 +2568,7 @@ export class DayScene implements Scene {
       if (this.hoverMail || this.drivewayMark(pointer) !== undefined) cursor = 'inspect';
       else if (this.mode.kind === 'dismantle') cursor = this.mode.kind;
       else if (this.mode.kind === 'idle' && this.quickRepair) cursor = 'repair';
+      else if (this.mode.kind === 'idle' && this.hoverDevice) cursor = 'inspect';
       else if (this.hoverHouse || this.hoverWhistle || this.hoverInvoice || this.hoverKindling || this.hoverTins || (this.hoverWreck && !epicFlag(this.state, 'wreckSeen'))) cursor = 'inspect';
     }
     if (this.app.canvas.dataset.yardCursor !== cursor) this.app.canvas.dataset.yardCursor = cursor;
@@ -2571,6 +2597,7 @@ export class DayScene implements Scene {
     }
     this.drag = {
       start: this.state,
+      started: performance.now(),
       mail,
       x: pointer.x,
       y: pointer.y,
@@ -2670,7 +2697,7 @@ export class DayScene implements Scene {
   }
 
   onPointerMove(pointer: Pointer): void {
-    if (this.closeGuide || this.drill || this.clearance || this.survey) return;
+    if (this.closeGuide || this.drill || this.clearance || this.survey || this.inspection) return;
     const drag = this.drag;
     if (drag && pointer.down) {
       const dx = pointer.x - drag.x;
@@ -2711,7 +2738,11 @@ export class DayScene implements Scene {
     if (drag.mail) {
       if (this.overDeliverySlip(pointer)) this.openMailbox();
     } else if (drag.button === 2) this.openBuildWheel(pointer);
-    else if (drag.button === 0) this.click();
+    else if (drag.button === 0) {
+      if (this.mode.kind === 'idle' && this.hoverDevice && (!this.quickRepair || performance.now() - drag.started >= 450)) {
+        this.openInspection(this.hoverDevice.id);
+      } else this.click();
+    }
   }
 
   onPointerCancel(): void {
@@ -2825,7 +2856,7 @@ export class DayScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
-    if (this.clearance || this.survey) return;
+    if (this.clearance || this.survey || this.inspection) return;
     if (this.drill) return this.drill.onKeyDown(event);
     if (this.closeGuide) {
       if (code === 'Escape') this.closeGuide();
@@ -2854,6 +2885,11 @@ export class DayScene implements Scene {
       return;
     }
     if (!event.ctrlKey && !event.altKey && !event.metaKey && !this.buildWheel) {
+      if (code === 'KeyI' && !event.repeat && !document.querySelector('dialog[open]') &&
+          !(event.target instanceof Element && event.target.closest('input,textarea,[contenteditable]'))) {
+        this.openInspection(this.hoverDevice?.id);
+        return;
+      }
       if (code === 'Home' || code === 'Digit0' || code === 'Numpad0') {
         event.preventDefault();
         this.recenter();

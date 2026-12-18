@@ -6,7 +6,7 @@ import { BARRICADE, DEVICES, DISMANTLE_REFUND_FRACTION, HOUSE_MAX_HP, HOUSE_REPA
 import { DAY_HOURS } from './data/locations';
 import { ENTRIES, idx, isBuildable } from './map';
 import { auditRoutes } from './pathing';
-import type { Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Inventory, ResourceId, Result, SectorId, TrapTally, YardState } from './types';
+import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Inventory, ResourceId, Result, SectorId, TrapTally, YardState } from './types';
 import { DEVICE_TYPE_IDS, RESOURCE_IDS, err, ok } from './types';
 
 export type YardError =
@@ -171,6 +171,26 @@ export function dismantle(state: GameState, deviceId: number): Result<GameState,
   });
 }
 
+/** A single transaction, also used to clear the wagon's path. Never salvage
+ * first if the new spot, daylight or supplies make the rebuild impossible. */
+export function moveDevice(state: GameState, id: number, at: Cell, facing?: Facing): Result<{
+  state: GameState; target: DeviceInstance;
+}, YardError> {
+  const device = state.yard.devices.find(d => d.id === id);
+  if (!device) return err({ code: 'unknown_device' });
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.y)) return err({ code: 'not_buildable' });
+  if (device.x === at.x && device.y === at.y) return err({ code: 'occupied' });
+  const removed = dismantle(state, id);
+  if (!removed.ok) return removed;
+  const rebuilt = build(removed.value, device.type, at.x, at.y, facing ?? device.facing);
+  if (!rebuilt.ok) return rebuilt;
+  if (!isFresh(device, state.day)) return ok({ state: rebuilt.value, target: rebuilt.value.yard.devices.at(-1)! });
+  // Fresh work keeps its original hotkey, place in the undo order and exact stock.
+  const target = { ...device, x: at.x, y: at.y, facing: facing ?? device.facing };
+  const devices = state.yard.devices.map(d => d.id === id ? target : d);
+  return ok({ state: { ...state, yard: { ...state.yard, devices } }, target });
+}
+
 /** The last piece laid today that can still be taken back whole, if there is one. */
 export const lastFresh = (state: Pick<GameState, 'yard' | 'day'>): DeviceInstance | undefined =>
   state.yard.devices.reduce<DeviceInstance | undefined>((last, d) => (isFresh(d, state.day) && (!last || d.id > last.id) ? d : last), undefined);
@@ -259,7 +279,7 @@ export function repairAll(state: GameState): Result<RepairAll, YardError> {
 export const tallyOf = (state: Pick<GameState, 'lastNight'>, device: DeviceInstance): TrapTally | undefined =>
   state.lastNight && isTrap(device.type) ? state.lastNight.traps[device.id] : undefined;
 
-/** A working trap that stood there all of last night and never went off: nobody walked into it. */
+/** A working trap that never went off last night, even if targets were in reach. */
 export const wasSilent = (state: Pick<GameState, 'lastNight'>, device: DeviceInstance): boolean => !device.broken && tallyOf(state, device)?.fired === 0;
 
 /** The working traps of the yard that never went off last night. */

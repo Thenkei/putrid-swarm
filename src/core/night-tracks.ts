@@ -56,6 +56,14 @@ export class NightTracks {
     this.step(e);
   }
 
+  /** Lookup only when a trap has a new best sighting. Map insertion order
+   * stays the same when more walkers arrive or the witness leaves. */
+  mark(id: number) {
+    const path = this.paths.get(id);
+    if (!path?.cells.length) return;
+    return { index: [...this.paths.keys()].indexOf(id), step: path.cells.length - 1 };
+  }
+
   snapshot(): NightTrack[] {
     return Array.from(this.paths.values(), path => ({ ...path, cells: [...path.cells], doors: [...path.doors] }));
   }

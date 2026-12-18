@@ -71,12 +71,18 @@ describe('what the ground remembers', () => {
     const t = report.tracks![0]!;
     const { tracks: _tracks, ...plain } = report;
     const restore = (tracks: unknown) => deserialize(JSON.stringify({ ...end, lastNight: { ...plain, tracks } }));
+    // A sighting survives missing footage. Its pointer into the discarded tracks cannot.
+    const expected = { ...plain, traps: Object.fromEntries(Object.entries(plain.traps).map(([id, tally]) => {
+      if (!tally.sighting) return [id, tally];
+      const { trace, ...sighting } = tally.sighting;
+      return [id, { ...tally, sighting }];
+    })) };
     for (const tracks of [undefined, [], [null], {}, [{ ...t, cells: [] }], [{ ...t, cells: [GRID_H * GRID_W] }],
       [{ ...t, type: 'unknown' }], [{ ...t, doors: ['unknown'] }], [{ ...t, wave: 0 }],
       [{ ...t, finish: 'inside', doors: [] }], [{ ...t, finish: 'unknown' }]]) {
       const loaded = restore(tracks);
       expect(loaded?.phase).toBe('morning');
-      expect(loaded?.lastNight).toEqual(plain);
+      expect(loaded?.lastNight).toEqual(expected);
     }
   });
 });
