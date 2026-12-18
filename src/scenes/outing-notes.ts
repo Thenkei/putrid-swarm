@@ -1,8 +1,7 @@
 import { remembers } from '../core/band';
-import { snackOpen } from '../core/stove';
+import { snackLead } from './find-notes';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
-import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
 import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { ashtrayLead } from '../core/lamp';
@@ -48,8 +47,8 @@ export function outingNotes(state: GameState): OutingNote[] {
     add(id, L('Cache · ', 'Stash · ') + spot + '. ' + status, undefined, 'stash', true);
   }
   if (detectorLead(state)) add('hardware', L('La quatre saute. Voir ce qui traîne au comptoir des réparations.', 'Camera four keeps cutting out. Check the repair counter.'), L('Les dépôts, au comptoir', 'Repairs, at the counter'), 'repairs', true);
-  if (snackOpen(day) && epicFlag(state, 'found.cone') && !epicFlag(state, 'menu'))
-    add('grocery', L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.'), L('Le snack, au fond', 'The snack, at the back'));
+  const snack = snackLead(state);
+  if (snack) add('grocery', snack.words, L('Le snack, au fond', 'The snack, at the back'), 'snack');
   if (ashtrayLead(state)) add('grocery', L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.'), L('Le snack, au fond', 'The snack, at the back'));
   if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);

@@ -195,7 +195,7 @@ export class MapScene implements Scene {
         el('p', { text: s.map.choose }),
         notes.length ? el('section', { class: 'map-notes' }, [
           el('b', { text: L('Avant la nuit', 'Before dark') }),
-          ...notes.map(({ place, words, tag }) => el('button', { data: { route: place, ...(tag === 'stash' && { lead: tag }) }, onClick: () => this.follow(place) },
+          ...notes.map(({ place, words, tag }) => el('button', { data: { route: place, ...(tag && { lead: tag }) }, onClick: () => this.follow(place) },
             [el('strong', { text: s.location[place].name }), words])),
         ]) : null,
       ]),
@@ -211,7 +211,7 @@ export class MapScene implements Scene {
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
-      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells').map(n => el('p', { class: 'village-line', text: n.words })),
+      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && n.tag !== 'snack').map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.

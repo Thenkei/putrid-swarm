@@ -9,12 +9,27 @@ import photo from '../assets/find-photo.webp';
 export const papers = { menu: [cone, menu], vhs: [dispatch, sleeve], photo: [sum, photo] } as const;
 import { line as L } from '../engine/i18n';
 import { epicFlag } from '../core/epics';
+import { hasStoveIdea, snackOpen } from '../core/stove';
 import type { GameState } from '../core/types';
 
 export type Find = 'menu' | 'vhs' | 'trail' | 'photo';
 
 export function seenFind(state: GameState, kind: Find) {
   return epicFlag(state, 'notes.' + kind) | epicFlag(state, 'examined.' + kind) | (epicFlag(state, kind) ? 2 : 0);
+}
+
+/** A return visit starts with what Hugo actually read. A drive past the mail carrier gives no tip. */
+export function snackLead(state: GameState) {
+  if (!snackOpen(state.day) || hasStoveIdea(state)) return null;
+  switch (seenFind(state, 'menu') & 3) {
+    case 1: return { from: 'wall', words: L('Au snack, il me reste à lire le menu plié.', 'I still need to read the folded menu at the snack counter.') };
+    case 2: return { from: 'menu', words: L('Au snack, il me reste à lire la page au mur.', 'I still need to read the page on the snack counter wall.') };
+    case 3: return { from: 'both', words: L('J’ai laissé les deux papiers au snack. Les récupérer.', 'I left both papers at the snack counter. Go get them.') };
+  }
+  if (state.flags['road:mail'])
+    return { from: 'mail', words: L('La Factrice a parlé d’un dessin du cuistot au snack.', 'The mail carrier mentioned a drawing by the cook at the snack counter.') };
+  return epicFlag(state, 'found.cone')
+    ? { from: 'cone', words: L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.') } : null;
 }
 
 /** The snack counter gives an idea in two papers: neither is taken until both have been read. */
@@ -27,7 +42,7 @@ export function story(kind: Find) {
       opening: L('Le cuistot roule ses cornets de frites dans de vieux magazines. Une page a fini punaisée au mur, au-dessus du comptoir. Près de la friteuse, son menu, plié.', 'The cook rolls his fry cones out of old magazines. One page ended up pinned to the wall above the counter. By the fryer, his menu, folded.'),
       other: L('Une page de reportage. Viêt Nam. Un soldat de dos, un réservoir sanglé aux épaules, un tuyau, une lance, et au bout de la lance, le feu. La légende est déchirée. Une giclée de friture a fait un rond sur le réservoir.', 'A page from a news report. Vietnam. A soldier seen from behind, a tank strapped to his shoulders, a hose, a lance, and at the end of the lance, fire. The caption is torn off. A splash of frying oil left a ring on the tank.'),
       clue: L('Sous les prix, le cuistot a fait d’un rond de gras un bouton de four, l’encoche entre 0 et 1. Dessous, au crayon : « La tienne crache toujours à ce cran-là ? Fais-la régler, ducon. » C’est lui qui te l’avait montée.', 'Beneath the prices the cook turned a grease ring into an oven dial, its notch between 0 and 1. Under it, in pencil: “Does yours still spit at that notch? Get it fixed, you clown.” He was the one who fitted it for you.'),
-      act: L('Décrocher la page et emporter le dessin', 'Take the page down and keep the drawing'), result: L('Il reste une punaise au mur et un rond de gras sur le comptoir. La page et le dessin tiennent dans ta poche, l’un sur l’autre.', 'A drawing pin is left on the wall and a grease ring on the counter. The page and the drawing fit in your pocket, one on the other.')
+      act: L('Emporter les deux papiers', 'Take both papers'), result: L('Il reste une punaise au mur et un rond de gras sur le comptoir. La page et le dessin tiennent dans ta poche, l’un sur l’autre.', 'A drawing pin is left on the wall and a grease ring on the counter. The page and the drawing fit in your pocket, one on the other.')
     };
     case 'vhs': return {
       title: L('Sur le chariot des colis', 'On the parcel trolley'), first: L('Bordereau', 'Dispatch slip'), second: L('Jaquette cornée', 'Dog-eared sleeve'),

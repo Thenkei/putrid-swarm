@@ -25,6 +25,7 @@ import sirenBoxArt from '../assets/siren-box.webp';
 import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './painted-room';
 import { livedScene, type Arrow } from './lived-scene';
 import { jammedTape } from './vhs-ejection';
+import { snackLead } from './find-notes';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
 import type { HouseOpening } from '../render/world';
@@ -159,9 +160,11 @@ function kitchenRoom(state: GameState): Room {
   if (!hasStoveIdea(state)) {
     // Nothing to do here yet, but two things to notice: where last night's fries came from, and what the stove does.
     // Once the cone has been read the kitchen has said all it has to say for now: it sends Hugo out, and says so.
-    return room(epicFlag(state, 'found.cone') > 0
+    const hint = snackLead(state);
+    const cone = hint?.from === 'cone';
+    return room(cone
       ? L('Rien à bricoler dans cette cuisine pour l’instant. Sur la table, le cornet du snack ; la suite de sa page est restée là-bas, au fond de l’épicerie.', 'Nothing to tinker with in this kitchen for now. On the table, the fry cone from the snack; the rest of its page stayed over there, at the back of the grocery.')
-      : L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
+      : hint?.words ?? L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
       {
         ...TABLE, evidence: 'cone',
         read: L('Un seul verre sur la nappe. Sous le torchon, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'One glass on the tablecloth. Flattened under the tea towel, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
@@ -171,9 +174,9 @@ function kitchenRoom(state: GameState): Room {
         read: L('Entre 0 et 1, elle crache une flamme longue comme l’avant-bras. C’est le cuistot du snack qui te l’a montée. Il devait repasser la régler.', 'Between 0 and 1 it spits a flame as long as your forearm. The cook from the snack fitted it for you. He was meant to come back and adjust it.'),
       },
     // Nothing in the kitchen is a gesture yet: in front of each thing Hugo says so, and what is left to follow.
-    ], epicFlag(state, 'found.cone') > 0
+    ], cone
       ? L('Rien à bricoler ici pour l’instant. La suite de la page est restée au snack, au fond de l’épicerie.', 'Nothing to tinker with here for now. The rest of the page stayed at the snack, at the back of the grocery.')
-      : L('Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?', 'Nothing to tinker with here for now. And under that tea towel, on the table?'));
+      : hint?.words ?? L('Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?', 'Nothing to tinker with here for now. And under that tea towel, on the table?'));
   }
   if (stage === 'untouched') {
     return room(L('La page et le dessin sont sur la table. Un réservoir, un tuyau, une lance. Tout est dans cette cuisine, mais rien n’est au bon endroit.', 'The page and the drawing are on the table. A tank, a hose, a lance. It is all in this kitchen, but none of it is in the right place.'), [

@@ -33,6 +33,16 @@
   align-items:center;
   text-align:left;
 }
+.map-snack { width:100%; margin-bottom:5px; grid-template-columns:58px 1fr; gap:3px 9px; }
+.map-snack .snack-photo {
+  grid-row:1/3;
+  height:48px;
+  background:center / cover url('../assets/find-snack.webp');
+  border:2px solid #fff4d6;
+  box-shadow:1px 2px 3px #2f1e0f9c;
+  transform:rotate(-4deg);
+}
+.map-snack .stash-time { grid-column:2; text-align:left; padding-top:3px; }
 .map-single .stash-detail {
   position:relative;
   height:48px;

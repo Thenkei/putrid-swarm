@@ -1,4 +1,5 @@
 import { snackOpen } from '../core/stove';
+import { snackCounter } from './snack-counter';
 import { notebookButton } from './field-notebook';
 import type { GameState } from '../core/types';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT } from '../core/epics';
@@ -240,8 +241,9 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
     let taken = false;
     // The place is lived in (scenes/lived-scene.ts): its picture is the screen, what Hugo reads
     // is told under it, the paper he reads is held up beside it, and taking it is offered on the thing itself.
+    let pending = 0;
     const scene = livedScene({
-      name: 'find-dialog', title: words.title, leave: L('Reprendre la fouille', 'Keep searching'), heading: [notebookButton(app, kind)],
+      name: 'find-dialog', title: words.title, leave: L('Reprendre la fouille', 'Keep searching'), heading: [notebookButton(app, kind, () => window.clearTimeout(pending))],
       // Escape steps back from a thing before it leaves the place.
       onEscape: () => { if (held === null) return false; room.back.click(); return true; },
     });
@@ -260,7 +262,6 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
       snack?.held(shown ? side : 0);
     };
     const readBoth = () => (seenFind(app.state!, kind) & 3) === 3;
-    let pending = 0;
     const detail = el('button', {
       class: 'btn btn-primary', text: words.act, onClick: () => {
         if (epicFlag(app.state!, kind)) return;
@@ -328,19 +329,24 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
       index => {
         held = index;
         if (index === null) {
+          window.clearTimeout(pending);
           showPaper(0);
           // Said as he pockets the sleeve, written under the place ever after.
           quote(kind === 'vhs' && epicFlag(app.state!, kind) ? 'vo_tape_tonight' : null);
           scene.release();
           scene.narrate(epicFlag(app.state!, kind) ? words.result + (taken ? ' ' + L('Noté dans le carnet.', 'Written in the notebook.') : '') : words.opening);
+          counter?.(app.state!, null);
           return;
         }
         choose(index === 1);
         paper.dataset.held = things[index]!.held;
         const at = room.anchor(index);
+        if (snack) paper.style.setProperty('--paper-x', at.x + '%');
         scene.hold(room.board, at);
-        scene.lookAt(room.board, at.x);
+        if (counter) counter(app.state!, index);
+        else scene.lookAt(room.board, at.x);
       });
+    const counter = snack ? snackCounter(scene, room, inspectOnly) : null;
     if (snack) room.image.after(...snack.papers);
     else room.image.after(frame);
     snack?.taken(Boolean(epicFlag(app.state!, kind)), false);
@@ -353,16 +359,17 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
     room.board.addEventListener('click', event => {
       if (held !== null && !(event.target as HTMLElement).closest('button')) room.back.click();
     });
-    // On a wide screen the paper is held up over the picture, on the side its thing leaves free; on a phone held
-    // upright the picture is too small for it and it is read with the story.
+    // In the snack panorama the paper is lifted from its place. Other finds
+    // share the story area on portrait screens.
     const upright = window.matchMedia('(orientation:portrait)');
-    const seat = () => { if (upright.matches) scene.story.prepend(paper); else room.board.append(paper); };
+    const seat = () => { if (upright.matches && !snack) scene.story.prepend(paper); else room.board.append(paper); };
     upright.addEventListener('change', seat);
     seat();
     scene.narrate(epicFlag(app.state!, kind) ? words.result : words.opening);
     if (kind === 'vhs' && epicFlag(app.state!, kind)) quote('vo_tape_tonight');
     dialog.addEventListener('close', () => {
       window.clearTimeout(pending);
+      if (counter) spot.dispatchEvent(new Event('change'));
       upright.removeEventListener('change', seat);
       if (activeDialog === dialog) {
         activeDialog = null;
@@ -379,6 +386,7 @@ export function epicFind(app: App, kind: Find, inspectOnly: boolean, renderRoom:
       paint();
     };
     scene.open(app.ui);
+    counter?.(app.state!, null);
     (room.board.querySelector<HTMLElement>('.room-point') ?? scene.leave).focus({ preventScroll: true });
     if (both) for (const id of ['vo_stove_napalm', 'vo_stove_idea']) void audio.prepareSample(id);
     if (kind === 'photo') void audio.prepareSample('vo_lamp_print');

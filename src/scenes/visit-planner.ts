@@ -7,6 +7,7 @@ import { repairEstimate } from '../core/repairs';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { singleSearchPlan } from './stash';
+import { snackLead } from './find-notes';
 import { resourceChip, shellChip } from './common';
 
 /** Recalculate estimates in place. Keep the buttons stable for repeated
@@ -58,17 +59,25 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     el('div', {}, [title, el('small', { text: durationLabel(SEARCH_HOURS) + L(' par fouille', ' per search') })]),
     more,
   ]);
-  const single = singleSearchPlan(state, place.id, () => {
-    count = 1;
+  const setTarget = (paid: number) => {
+    count = paid;
     change(count);
     update();
     times.scrollIntoView({ block: 'nearest' });
-  });
-  const plan = el('section', { class: 'map-plan' }, [limit ? stepper : title, budget, times, warning]);
+  };
+  const single = singleSearchPlan(state, place.id, () => setTarget(1));
+  const lead = place.id === 'grocery' && snackLead(state);
+  const snack = lead ? el('button', { class: 'map-single map-snack', onClick: () => setTarget(0) }, [
+    el('span', { class: 'snack-photo' }),
+    el('b', { text: lead.words }),
+    el('span', { class: 'stash-time', text: L('Sans fouille · retour ', 'No searches · home ') + clockLabel(direct) }),
+  ]) : null;
+  const plan = el('section', { class: 'map-plan' }, [snack, limit ? stepper : title, budget, times, warning]);
   times.setAttribute('aria-live', 'polite');
   times.setAttribute('aria-atomic', 'true');
   function update() {
     const { hoursAfterReturn, spots, paid } = visitBudget(state, place, count);
+    snack?.setAttribute('aria-pressed', String(!paid));
     if (single && !single.disabled) single.setAttribute('aria-pressed', String(paid === 1));
     const atDusk = hoursAfterReturn < 1e-9;
     const work = Math.max(0, state.hoursLeft - roundTripHours(place) - hoursAfterReturn);
@@ -87,7 +96,7 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     less.setAttribute('aria-disabled', String(!paid));
     more.setAttribute('aria-disabled', String(paid === limit));
     title.textContent = limit ? L('Fouilles', 'Searches') + ` · ${paid}/${limit}`
-      : pickup ? L('Retrait sans fouille', 'Pickup only') : s.noSearches;
+      : pickup ? L('Retrait sans fouille', 'Pickup only') : snack ? L('Passage au snack', 'Snack counter only') : s.noSearches;
     goal.textContent = !limit ? L('Retour direct', 'Direct return') : paid === limit ? s.returnEstimate : L('Retour visé', 'Target return');
     time.textContent = clockLabel(hoursAfterReturn);
     home.textContent = atDusk ? s.dusk : durationLabel(hoursAfterReturn);

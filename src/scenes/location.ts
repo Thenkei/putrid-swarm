@@ -5,6 +5,7 @@ import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
 import type { Find } from './find-notes';
+import { snackLead } from './find-notes';
 import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
@@ -504,7 +505,19 @@ export class LocationScene implements Scene {
     if (caption) this.frame.append(caption);
     if (!this.concealing) {
       for (const { spot, kind } of this.finds) {
-        things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
+        const item = things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
+        if (kind === 'menu' && !this.stop) {
+          const mark = () => {
+            const lead = snackLead(this.state);
+            for (const target of [spot, item]) {
+              target.classList.toggle('snack-lead', !!lead);
+              if (lead) target.setAttribute('aria-description', lead.words);
+              else target.removeAttribute('aria-description');
+            }
+          };
+          mark();
+          spot.addEventListener('change', mark);
+        }
         art.append(spot);
       }
       if (this.id === 'townhall') art.append(hallDoor(this.app, things, () => this.refresh(), hours => this.repairWarning(hours)));

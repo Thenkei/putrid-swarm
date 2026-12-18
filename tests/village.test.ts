@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { beatSteps, withBeatSeen } from '../src/core/beats';
 import { FLOWERS, FLOWER_HOURS, flowerAction, tendFlowers } from '../src/core/flowers';
+import { hearTip, passBy } from '../src/core/roadside';
+import { markEpic } from '../src/core/epics';
 import { LOCATIONS } from '../src/core/data/locations';
 import { VICE_ATTEMPT_DAY } from '../src/core/garage-vice';
 import { shellBoxIndex } from '../src/core/shell-trail';
@@ -68,6 +70,32 @@ describe('before dark', () => {
     expect(has(seen, 'hardware')).toBe(true);
     expect(has({ ...seen, day: 3 }, 'hardware')).toBe(false);
     expect(has({ ...seen, hoursLeft: 1.5 }, 'hardware')).toBe(false);
+  });
+
+  it('keeps the snack tip until the papers leave the shop, even with no paid searches left', () => {
+    const lead = (s: GameState) => reachableNotes(s).find(n => n.tag === 'snack');
+    const base = day(2);
+    expect(lead(base)).toBeUndefined();
+    expect(lead(passBy(base, 'mail'))).toBeUndefined();
+    const mail = hearTip(base, 'mail');
+    const exact = { ...mail, hoursLeft: 1.5 };
+    expect(visitBudget(exact, LOCATIONS.grocery).limit).toBe(0);
+    expect(lead(exact)).toMatchObject({ place: 'grocery', search: false });
+    expect(lead({ ...exact, hoursLeft: 1.25 })).toBeUndefined();
+    expect(lead(markEpic(base, 'found.cone'))).toBeDefined();
+    expect(reachableNotes(markEpic(mail, 'found.cone')).filter(n => n.tag === 'snack')).toHaveLength(1);
+    expect(lead({ ...mail, day: 5 })).toBeDefined();
+    expect(lead({ ...mail, day: 6 })).toBeUndefined();
+    expect(lead(markEpic(mail, 'menu'))).toBeUndefined();
+  });
+
+  it('remembers the missing paper across a save, including older single-paper notes', () => {
+    const reminder = (s: GameState) => reachableNotes(deserialize(serialize(s))!).find(n => n.tag === 'snack')?.words;
+    const one = markEpic(day(3), 'examined.menu', 1);
+    const two = markEpic(day(3), 'notes.menu', 2);
+    const both = markEpic(two, 'examined.menu', 1);
+    expect(new Set([one, two, both].map(reminder).filter(Boolean)).size).toBe(3);
+    expect(reminder(markEpic(both, 'menu'))).toBeUndefined();
   });
 
   it('does not send Hugo to the locker when only the free vice pickup still fits', () => {

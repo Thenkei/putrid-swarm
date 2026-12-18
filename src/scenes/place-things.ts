@@ -93,7 +93,7 @@ export interface PlaceThings {
    * foot says of it is read off the button itself (its name, its state, what it holds). `rest` keeps a little of the
    * outline lit while the pointer is away: for a state of the place (a lot somebody stands on), never for a hint.
    */
-  dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): void;
+  dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): HTMLButtonElement;
   /** The optional repair list uses the same marks on the painting and the touch controls. */
   markSupplies(spots: readonly number[], label: string): void;
   /** The pointer has moved over the place: the outlines near it answer. */
@@ -203,6 +203,7 @@ export function placeThings(plate: string): PlaceThings {
       button.dataset.line = item.dataset.line = String(list.childElementCount);
       list.append(item);
       dressed.push({ button, path, item });
+      return item;
     },
     markSupplies(spots, label) {
       for (const { button, path, item } of dressed) {
