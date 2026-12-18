@@ -6993,6 +6993,90 @@ button:disabled {
   }
 }
 
+/* Keep the concert score and the way back into the photos at touch size.
+   The picture stays above the score in portrait and behind it in landscape. */
+@media (max-width: 1024px), (max-height: 620px), (pointer: coarse) and (max-width: 1280px) {
+  #stage:has(.end.dawn .jam-result) {
+    --score-art: min(720px * var(--stage-scale), 26dvh);
+    top: calc(360px * var(--stage-scale));
+    overflow: visible;
+  }
+  .center-col.end.dawn:has(.jam-result) {
+    inset: calc(var(--score-art) / var(--stage-scale)) auto auto 50%;
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale))) translateX(-50%);
+    width: min(100vw, 840px);
+    height: calc(100dvh - var(--score-art));
+    max-height: none;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    align-items: stretch;
+    justify-content: stretch;
+    padding: 8px max(12px, 3vw) max(6px, env(safe-area-inset-bottom));
+    gap: 5px;
+    text-align: left;
+    background: linear-gradient(#1b110af7, #100b08);
+    border: 0;
+    border-radius: 0;
+  }
+  .end.dawn:has(.jam-result) .end-details {
+    display: grid;
+    align-content: safe center;
+    gap: 6px;
+    padding: 6px;
+    pointer-events: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .end.dawn:has(.jam-result) .end-new { justify-self: start; font-size: 13px; padding: 5px 10px; }
+  .end.dawn:has(.jam-result) h1 { font-size: clamp(20px, 5vw, 32px); letter-spacing: .03em; }
+  .end.dawn:has(.jam-result) p { font-size: clamp(14px, 2.2vw, 17px); }
+  .end.dawn .jam-result { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; padding: 7px 0; }
+  .end.dawn .jam-total b { font-size: 34px; }
+  .end.dawn .jam-total span, .end.dawn .jam-lines, .end.dawn .jam-record { font-size: 13px; }
+  .end.dawn .jam-lines { gap: 4px; }
+  .end.dawn .jam-record {
+    grid-column: 1/-1;
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+    max-width: none;
+    padding: 4px;
+    transform: none;
+  }
+  .end.dawn .jam-record.beaten b { font-size: 16px; }
+  .end.dawn:has(.jam-result) .end-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+    margin: 0;
+  }
+  .end.dawn:has(.jam-result) .end-actions .btn { font-size: 14px; padding: 4px; min-height: 44px; }
+  .end.dawn:has(.jam-result) .end-actions .btn:last-child:nth-child(odd) { grid-column: 1/-1; }
+  .end.dawn:has(.jam-result) .end-seen { min-height: 44px; font-size: 13px; }
+
+  @media (max-width: 360px), (max-height: 360px) {
+    .end.dawn:has(.jam-result) .end-story, .end.dawn:has(.jam-result) .end-radio, .end.dawn:has(.jam-result) .muted { order: 1; }
+  }
+
+  @media (orientation: landscape) {
+    #stage:has(.end.dawn .jam-result) { top: 50%; }
+    .center-col.end.dawn:has(.jam-result) {
+      inset: 50% auto auto 50%;
+      transform: scale(calc(1 / var(--stage-scale))) translate(-50%, -50%);
+      width: 100vw;
+      height: 100dvh;
+      grid-template-columns: minmax(0, 1fr) clamp(170px, 38vw, 420px);
+      grid-template-rows: 1fr auto;
+      gap: 8px;
+      background: linear-gradient(90deg, #100a07eb, #100a07a8 62%, #100a0744);
+    }
+    .end.dawn:has(.jam-result) .end-details { grid-row: 1/-1; }
+    .end.dawn:has(.jam-result) .end-actions { align-self: end; }
+    .end.dawn:has(.jam-result) .end-seen { background: #100a07ee; }
+  }
+}
+
 /* The overwrite tab is still in this Sunday tape. */
 .tape-launch, .vcr-key {
   font: inherit;

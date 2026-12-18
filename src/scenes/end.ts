@@ -32,6 +32,7 @@ import { calmMotion } from '../render/lighting';
 import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
+import { bandPhotosButton } from './band-credits';
 import { endingsTally } from '../engine/progress';
 import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
@@ -151,6 +152,7 @@ export class EndScene implements Scene {
     // Left before its first note, the song was never played: the same action plays it, not again.
     const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
     if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
+    if (dawn && state && this.options.song?.result.full) buttons.push(bandPhotosButton(this.app, state));
     if (state && this.app.history(state).length) {
       buttons.push(primary(rewindLabel(), () => this.app.go(() => new RewindScene(this.app, state, true))));
     }

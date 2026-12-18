@@ -11,12 +11,15 @@ import album from '../assets/band-album.webp';
 import './band.css';
 import './answerphone.css';
 
-export function print(index: number, caption: string) {
-  const img = el('div', { class: 'band-print-image', style: {
+export function printImage(index: number) {
+  return el('div', { class: 'band-print-image', style: {
     backgroundImage: 'url("' + album + '")',
     backgroundPosition: (index % 3 * 50) + '% ' + (Math.floor(index / 3) * 50) + '%',
   } });
-  return el('figure', { class: 'band-print' }, [img, el('figcaption', { text: caption })]);
+}
+
+export function print(index: number, caption: string) {
+  return el('figure', { class: 'band-print' }, [printImage(index), el('figcaption', { text: caption })]);
 }
 
 export function bandDialog(app: App, title: string, done: () => void) {
