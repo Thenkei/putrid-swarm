@@ -15,7 +15,7 @@ import './approach-report.css';
 type Picture = { canvas: HTMLCanvasElement; view: View };
 type Forecast = ReturnType<typeof approachFrom>;
 
-function markPaths(picture: Picture, trace: HTMLCanvasElement, forecast: Forecast) {
+export function markPaths(picture: Picture, trace: HTMLCanvasElement, forecast: Forecast) {
   const { view } = picture;
   const ctx = trace.getContext('2d');
   if (!ctx) return;

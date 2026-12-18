@@ -303,7 +303,7 @@ export const fr = {
     waitNight: 'Attendre la nuit',
     waitNightConfirm: 'Il reste {duration} de jour. Attendre la nuit quand même ?',
     waitYes: 'Attendre',
-    waitNo: 'Continuer',
+    waitNo: 'Retour à la cour',
     house: 'Maison',
     door: 'Porte · {sector}',
     showDoor: 'Voir la porte · {sector}',

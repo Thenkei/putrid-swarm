@@ -1,7 +1,8 @@
 import { smoothstep } from '../render/noise';
 import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
-import { tonightPlan } from '../core/week';
+import { duskChoices, expectedSectors } from '../core/dusk';
+import { openDusk } from './dusk';
 import { drawYardPicture, yardSetting } from '../render/yard-picture';
 import { watchPoint } from '../render/watch';
 import type { TraceMark } from '../core/night-tracks';
@@ -435,6 +436,7 @@ export class DayScene implements Scene {
   exit(): void {
     hush();
     this.whistle?.pause();
+    this.cancelNight?.();
     this.survey?.dispose();
     this.clearance?.dispose();
     this.clearance = null;
@@ -445,11 +447,11 @@ export class DayScene implements Scene {
 
   onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); this.clearance?.pause(); }
 
-  private reviewRepairs(): void {
+  private reviewRepairs(initial?: RepairKey): void {
     const sites = repairSites(this.state.yard);
     if (this.survey || !sites.length) return;
     this.drag = null;
-    this.survey = openRepairs(this.state, sites, false, undefined, steps => {
+    this.survey = openRepairs(this.state, sites, false, initial, steps => {
       this.survey = null;
       if (steps) this.finishRepairs(steps);
       this.app.refreshPointer();
@@ -655,7 +657,7 @@ export class DayScene implements Scene {
     ]);
 
     // Doors and house. Each door also says how many working traps stand on the way to it.
-    const expected = this.expectedSectors();
+    const expected = expectedSectors(this.state);
     this.departure = this.nextDeparture = wagonPlan(state);
     this.committed = this.preview = yardForecast(yard.devices, this.preview);
     this.counters.clear();
@@ -1179,12 +1181,13 @@ export class DayScene implements Scene {
     ]);
   }
 
-  private followTrail(trail: Trail): void {
+  private followTrail(trail: Trail, build?: DeviceTypeId): void {
     this.footprints = null;
     this.trail = trail;
     this.trailAt = this.time;
     this.inspectDriveway = false;
-    this.mode = { kind: 'idle' };
+    this.mode = build ? { kind: 'build', type: build } : { kind: 'idle' };
+    if (build && this.facing >= facingsOf(build)) this.facing = 0;
     this.placed = null;
     this.drag = null;
     this.showRoutes = true;
@@ -1253,7 +1256,7 @@ export class DayScene implements Scene {
     if (this.drill) return;
     this.closeBuildWheel();
     this.drag = null;
-    const sector = this.trail?.sector ?? this.footprints?.track.sector ?? this.expectedSectors()[0] ?? 'portail';
+    const sector = this.trail?.sector ?? this.footprints?.track.sector ?? expectedSectors(this.state)[0] ?? 'portail';
     this.drill = new DrillPanel(this.state, sector, trail => {
       this.drill = null;
       if (trail) {
@@ -2039,7 +2042,6 @@ export class DayScene implements Scene {
 
   private askNight(opener: HTMLElement): void {
     if (this.cancelNight) return;
-    const s = S();
     const proceed = (): void => {
       const result = startNight(this.state);
       if (!result.ok) return;
@@ -2048,40 +2050,27 @@ export class DayScene implements Scene {
       this.app.save();
       goNightfall(this.app, { yard, rot: this.rot });
     };
-    if (this.state.hoursLeft < 1) {
-      proceed();
-      return;
-    }
-    const stay = el('button', { class: 'btn', text: s.day.waitNo, onClick: () => this.cancelNight?.() });
-    const leave = el('button', { class: 'btn btn-primary', text: s.day.waitYes, onClick: proceed });
-    const prompt = el('p', { text: fmt(s.day.waitNightConfirm, { duration: durationLabel(this.state.hoursLeft) }) });
-    prompt.id = 'wait-night-question';
-    const modal = el('div', { class: 'modal' }, [
-      el('div', { class: 'card', style: { width: '520px', padding: '20px 24px' } }, [
-        prompt, el('div', { class: 'actions' }, [stay, leave]),
-      ]),
-    ]);
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-labelledby', prompt.id);
-    modal.addEventListener('keydown', event => {
-      if (event.code !== 'Tab') return;
-      event.preventDefault();
-      (document.activeElement === stay ? leave : stay).focus();
-    });
-    const overlay = el('div', {}, [modal]);
-    this.cancelNight = () => {
-      overlay.remove();
+    const work = duskChoices(this.state);
+    if (!work) return proceed();
+    this.drag = null;
+    this.cancelNight = openDusk(this.state, work, this.yardPicture(), choice => {
       this.cancelNight = null;
-      this.root.inert = false;
+      if (choice === 'wait') return proceed();
       opener.focus({ preventScroll: true });
       this.app.refreshPointer();
-    };
-    this.drag = null;
-    this.root.inert = true;
-    this.app.ui.append(overlay);
+      switch (choice) {
+        case 'stay': return;
+        case 'repair': return this.reviewRepairs(work.repair?.site.key);
+        case 'tins': return this.openWire();
+        case 'siren': return this.markOf('sirenBox')?.click();
+        case 'incident':
+        case 'watch': return this.root.querySelector<HTMLButtonElement>(`.week-button[data-${choice}]`)?.click();
+        default:
+          this.followTrail(choice.trail, choice.build);
+          this.root.querySelector<HTMLButtonElement>('.yard-jumps button')?.click();
+      }
+    });
     this.app.refreshPointer();
-    stay.focus();
   }
 
   /** Commits a state transition or explains why it was refused. */
@@ -2297,12 +2286,6 @@ export class DayScene implements Scene {
         counter.setAttribute('aria-label', fmt(S().day.coverPreview, { from, to }));
       }
     }
-  }
-
-  /** The approaches tonight's infected come from: the tracks the protagonist found this morning. */
-  private expectedSectors(): SectorId[] {
-    const seen = new Set(tonightPlan(this.state.day, this.state).waves.flatMap((wave) => wave.groups.map((group) => group.sector)));
-    return SECTOR_IDS.filter((sector) => seen.has(sector));
   }
 
   // ───────────────────────────── Loop ─────────────────────────────

@@ -1,3 +1,4 @@
+import { daylightAfter, hasDaylight } from './calendar';
 import { createRng } from './rng';
 import type { GameState, Cost, SectorId } from './types';
 import { gain, spend } from './yard';
@@ -48,10 +49,10 @@ export const offers: Record<Incident,Record<Answer,Offer>> = {
 export function answerIncident(s: GameState, id: Incident, answer: Answer): GameState | null {
   if (s.phase !== 'day' || s.where !== 'home' || today(s) !== id || decision(s,id)) return null;
   const offer = offers[id][answer];
-  const hoursLeft = s.hoursLeft - (offer.minutes ?? 0)/60;
+  const hours = (offer.minutes ?? 0) / 60;
   const payment = spend(s.inventory,offer.cost ?? {});
-  if (!payment.ok || hoursLeft < 0) return null;
-  return { ...s, hoursLeft, inventory: gain(payment.value,offer.loot ?? {}),
+  if (!payment.ok || !hasDaylight(s, hours)) return null;
+  return { ...s, hoursLeft: daylightAfter(s, hours), inventory: gain(payment.value,offer.loot ?? {}),
     flags: { ...s.flags, ['week.answer.' + id]: answer === 'help' ? 1 : 2 } };
 }
 

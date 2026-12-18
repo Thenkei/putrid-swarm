@@ -1,3 +1,4 @@
+import { daylightAfter, hasDaylight } from './calendar';
 import type { Enemy, SimEvent } from './night';
 import { SECTOR_IDS, type Cost, type GameState, type SectorId } from './types';
 import { gain, spend } from './yard';
@@ -34,11 +35,11 @@ export function approachCounts(s: GameState) {
 
 export function prepareWatch(s: GameState, kind: Rig, sector: SectorId): GameState | null {
   if (s.phase !== 'day' || s.where !== 'home' || !watchEnabled(s.day,s) || watchFor(s,s.day)
-    || s.hoursLeft < rigHours || !approachCounts(s)(sector,kind)) return null;
+    || !hasDaylight(s, rigHours) || !approachCounts(s)(sector,kind)) return null;
   const paid = spend(s.inventory, rigs[kind].cost);
   if (!paid.ok) return null;
   const code = SECTOR_IDS.indexOf(sector) + (kind === 'wire' ? 1 : 5);
-  return { ...s, inventory: paid.value, hoursLeft: s.hoursLeft - rigHours, flags: { ...s.flags, ['watch.'+s.day]: code } };
+  return { ...s, inventory: paid.value, hoursLeft: daylightAfter(s, rigHours), flags: { ...s.flags, ['watch.'+s.day]: code } };
 }
 
 /** Like the tins, a hedge rig can be taken down in the yard until dark.

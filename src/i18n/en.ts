@@ -279,7 +279,7 @@ export const en: Strings = {
     waitNight: 'Wait for night',
     waitNightConfirm: '{duration} of daylight left. Wait for night anyway?',
     waitYes: 'Wait',
-    waitNo: 'Keep working',
+    waitNo: 'Back to yard',
     house: 'House',
     door: '{sector} door',
     showDoor: 'Show door · {sector}',

@@ -1,6 +1,7 @@
 // Daytime work on the homestead: build, repair, dismantle. Every operation is a pure
 // GameState -> Result<GameState> function, so a rejected action can never half-spend resources.
 
+import { daylightAfter, hasDaylight } from './calendar';
 import { BARRICADE, DEVICES, DISMANTLE_REFUND_FRACTION, HOUSE_MAX_HP, HOUSE_REPAIR, REPAIR_COST_FRACTION, facingsOf, isTrap, turned } from './data/devices';
 import { DAY_HOURS } from './data/locations';
 import { ENTRIES, idx, isBuildable } from './map';
@@ -100,7 +101,7 @@ export const fenceCells = (devices: readonly DeviceInstance[]): Set<number> =>
 function guardHome(state: GameState, hours: number): Result<null, YardError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
-  if (state.hoursLeft + 1e-9 < hours) return err({ code: 'no_time', needed: hours });
+  if (!hasDaylight(state, hours)) return err({ code: 'no_time', needed: hours });
   return ok(null);
 }
 
@@ -133,7 +134,7 @@ export function build(state: GameState, type: DeviceTypeId, x: number, y: number
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - def.buildHours,
+    hoursLeft: daylightAfter(state, def.buildHours),
     yard: { ...state.yard, devices: [...state.yard.devices, device], nextDeviceId: state.yard.nextDeviceId + 1 },
   });
 }
@@ -199,7 +200,7 @@ export function repairDevice(state: GameState, deviceId: number): Result<GameSta
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - hours,
+    hoursLeft: daylightAfter(state, hours),
     yard: {
       ...state.yard,
       devices: state.yard.devices.map((d) => (d.id === deviceId ? { ...d, hp: def.maxHp, broken: false } : d)),
@@ -278,7 +279,7 @@ export function repairBarricade(state: GameState, sector: SectorId): Result<Game
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - BARRICADE.repairHours,
+    hoursLeft: daylightAfter(state, BARRICADE.repairHours),
     yard: {
       ...state.yard,
       barricades: { ...state.yard.barricades, [sector]: { ...barricade, hp: Math.min(max, barricade.hp + BARRICADE.repairPerWood) } },
@@ -296,7 +297,7 @@ export function reinforceBarricade(state: GameState, sector: SectorId): Result<G
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - BARRICADE.reinforceHours,
+    hoursLeft: daylightAfter(state, BARRICADE.reinforceHours),
     yard: {
       ...state.yard,
       barricades: { ...state.yard.barricades, [sector]: { level: 1, hp: barricade.hp + (BARRICADE.maxHp[1] - BARRICADE.maxHp[0]) } },
@@ -313,7 +314,7 @@ export function repairHouse(state: GameState): Result<GameState, YardError> {
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - HOUSE_REPAIR.hours,
+    hoursLeft: daylightAfter(state, HOUSE_REPAIR.hours),
     yard: { ...state.yard, houseHp: Math.min(HOUSE_MAX_HP, state.yard.houseHp + HOUSE_REPAIR.amount) },
   });
 }

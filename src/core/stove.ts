@@ -1,3 +1,4 @@
+import { daylightAfter, hasDaylight } from './calendar';
 import { LOCATIONS } from './data/locations';
 import { MIGRATION_NIGHT } from './data/waves';
 import { epicFlag, markEpic } from './epics';
@@ -55,9 +56,8 @@ export const stoveOnPorch = stoveReserved;
 
 export const rigDone = (state: GameState, step: RigStep): boolean => epicFlag(state, STEP_FLAG[step]) > 0;
 
-/** Whether the day still has `hours` in it. */
-export const hasDaylight = (state: GameState, hours: number): boolean => state.hoursLeft + 1e-9 >= hours;
-const spend = (state: GameState, hours: number): GameState => ({ ...state, hoursLeft: Math.max(0, state.hoursLeft - hours) });
+export { hasDaylight };
+const spend = (state: GameState, hours: number): GameState => ({ ...state, hoursLeft: daylightAfter(state, hours) });
 
 /** A gesture is open once Hugo has the idea and what it needs, and until the stove has gone out. */
 export const canRig = (state: GameState, step: RigStep): boolean =>

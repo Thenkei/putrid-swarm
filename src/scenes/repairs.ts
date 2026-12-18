@@ -12,7 +12,7 @@ import { costLine, resourceChip } from './common';
 import { drivewayNote } from './driveway';
 import './repairs.css';
 
-function nameOf(site: RepairSite) {
+export function repairName(site: RepairSite) {
   const s = S();
   if (site.key === 'house') return s.day.house;
   const sector = s.sector[site.sector!];
@@ -62,7 +62,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
   const paint = () => { if (root.open) paintRepair(canvas, preview, selected.key); };
   const observer = new ResizeObserver(paint);
   const rows = sites.map(site => {
-    const name = nameOf(site);
+    const name = repairName(site);
     const hp = el('span');
     const less = el('button', { class: 'repair-less', text: '−', onClick: () => change(site, -1) });
     const more = el('button', { class: 'repair-more', text: '+', onClick: () => change(site, 1) });
@@ -159,7 +159,7 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     const { key, max, sector } = selected;
     const now = healthAt(preview.yard, key);
     const next = repairStep(preview, key);
-    caption.textContent = nameOf(selected) + ' · ' + now + ' / ' + max;
+    caption.textContent = repairName(selected) + ' · ' + now + ' / ' + max;
     add.disabled = !next.ok;
     add.textContent = next.ok ? '+' + (healthAt(next.value.yard, key) - now) + L(' PV', ' HP')
       : now >= max ? L('✓ En état', '✓ Restored') : L('Indisponible', 'Unavailable');

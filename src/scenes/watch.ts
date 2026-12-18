@@ -1,3 +1,4 @@
+import { hasDaylight } from '../core/calendar';
 import { RESOURCE_IDS, SECTOR_IDS, type GameState } from '../core/types';
 import { approachCounts, charges, prepareWatch, removeWatch, rigHours, rigs, watchEnabled, watchFor, type Rig } from '../core/watch';
 import { missingFor } from '../core/yard';
@@ -79,7 +80,7 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
       if (!built) tools.forEach((tool,i) => tool.setAttribute('aria-pressed',String(types[i] === kind)));
       const shortage = missingFor(current.inventory, rigs[kind].cost);
       const short = RESOURCE_IDS.filter(id=>shortage[id]).map(id=>S().res[id]).join(', ');
-      const reason = current.hoursLeft < rigHours ? L('Il ne reste plus assez de jour.','Not enough daylight left.')
+      const reason = !hasDaylight(current, rigHours) ? L('Il ne reste plus assez de jour.','Not enough daylight left.')
         : short ? L('Il manque du matériel','Missing parts') + ' · ' + short : '';
       const lost = built && !count(built.sector, kind);
       note.classList.toggle('watch-warning', built ? !!lost : !!reason);

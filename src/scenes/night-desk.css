@@ -58,20 +58,17 @@
     font-size: clamp(23px, calc(13px / var(--stage-scale)), 28px);
   }
   .night-desk .night-top .icon-btn { width: 96px; min-height: 36px; font-size: 22px; }
-  #stage:has(.nightfall, #wait-night-question, .desk-pause .pause) { overflow: visible; }
-  #ui :is(.modal[aria-labelledby="wait-night-question"], .desk-pause > .pause) {
+  #stage:has(.nightfall, .desk-pause .pause) { overflow: visible; }
+  #ui .desk-pause > .pause {
     inset: 50% auto auto 50%;
     transform-origin: top left;
     transform: scale(calc(1 / var(--stage-scale))) translate(-50%, -50%);
     width: 100vw;
     height: 100dvh;
   }
-  #ui .modal[aria-labelledby="wait-night-question"] .card { max-width: 95vw; font-size: 17px; }
-  #ui .modal[aria-labelledby="wait-night-question"] .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  #ui .modal[aria-labelledby="wait-night-question"] .btn { flex: 1 1 auto; }
   #ui .desk-pause .pause h1 { font-size: 34px; }
   #ui .desk-pause .pause-reason { max-width: 92vw; font-size: 17px; }
-  #ui :is(.nightfall, .modal[aria-labelledby="wait-night-question"], .desk-pause) .btn {
+  #ui :is(.nightfall, .desk-pause) .btn {
     max-width: 86vw;
     min-height: 46px;
     font-size: 17px;

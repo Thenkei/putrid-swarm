@@ -80,6 +80,8 @@ const photographs: Record<Incident, [tile: number, x: number, y: number]> = {
   toll: [4,39,68], tracks: [5,39,76], rail: [6,64,70], flood: [7,49,33],
 };
 
+export const incidentTitle = (id: Incident) => story(id)[1];
+
 function photograph(id: Incident) {
   const [tile,x,y] = photographs[id];
   const photo = el('span', { class:'case-photo' }, [
@@ -231,7 +233,7 @@ export function weekButton(app: App, refresh: () => void) {
   if (!pending && !log(state).length) return null;
   const notebook = L('La semaine','Week notes');
   const button = el('button', { class: 'btn week-button', data: { incident: pending ?? 'log' },
-    text: pending ? '✦  ' + story(pending)[1] : notebook, onClick: open,
+    text: pending ? '✦  ' + incidentTitle(pending) : notebook, onClick: open,
   });
   button.setAttribute('aria-haspopup','dialog');
   return button;
