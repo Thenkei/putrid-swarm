@@ -1,5 +1,5 @@
 import type { EscapeEnding, Move, Route, Stop } from '../core/escape';
-import { CONVOY } from '../core/escape';
+import { landing } from '../core/escape';
 import { line as L } from '../engine/i18n';
 
 export const endingNames = (): Record<EscapeEnding, string> => ({
@@ -52,7 +52,7 @@ export function labels(r: Route): Record<Move, string> {
     rush: r.can ? L('Filer au barrage', 'Drive straight to the roadblock') : L('Filer sans faire le plein', 'Drive on without refuelling'),
     ledger: L('Ouvrir le registre', 'Read the register'),
     vouch: L('Répondre de ', 'Vouch for ') + (r.passenger === 'marcel' ? 'Marcel' : 'Léonie'),
-    drop: L('Laisser le comité décider', 'Hand them over to the committee'),
+    drop: L('Repartir sans ', 'Leave without ') + (r.passenger === 'marcel' ? 'Marcel' : 'Léonie'),
     pass: L('Montrer la banquette vide', 'Show the empty back seat'),
     stone: L('Traverser sur le pont de pierre', 'Take the stone bridge'),
     rail: L('Descendre sous le pont de fer', 'Drive down beneath the iron bridge'),
@@ -61,8 +61,8 @@ export function labels(r: Route): Record<Move, string> {
     cut: L('Couper la chaîne du gué', 'Cut the chain across the ford'),
     guide: L('Suivre la barque du passeur', 'Follow the ferryman’s boat'),
     return: L('Revenir par la déviation', 'Take the diversion back'),
-    welcome: L('Suivre la voix vers le centre', 'Follow the voice to the shelter'),
-    silence: L('Couper la CB et garder le cap', 'Switch off the CB and keep going'),
+    welcome: L('Tourner à droite vers le centre', 'Turn right towards the shelter'),
+    silence: L('Couper la CB et continuer tout droit', 'Switch off the CB and drive straight on'),
     turn: L('Faire demi-tour', 'Turn the wagon around'),
     stayOut: L('Continuer vers la plaine', 'Keep driving into the plains'),
   };
@@ -132,20 +132,21 @@ export function account(r: Route, log: readonly Move[]): string {
       + (r.jam ? L('Bouchon, 15 min. ', 'Traffic jam, 15 min. ') : '')
       + (!r.passenger ? L('Le comité soulève la bâche, compte les sièges et regarde longuement la place vide.', 'The committee lifts the tarp, counts the seats and stares at the empty one.')
       : r.checked ? (withMarcel
-        ? L('« Marcel · isolé après morsure au dépôt, vendredi 23 h. » Il défait son bandage. Deux marques noires.', '“Marcel · isolated after a bite at the depot, Friday 11 pm.” He unwraps his wrist. Two black marks.')
-        : L('« Léonie · sortie autorisée pour le dernier ramassage. » Le tampon traverse le papier.', '“Léonie · cleared for the last collection.” The stamp has gone right through the paper.'))
-      : L('« Je te reconnais. Tu devais rester au dépôt. » Un homme pose le registre sur le capot. Il attend ta signature.', '“I know you. You were supposed to stay at the depot.” A man puts the register on the bonnet. He wants your signature.'));
+        ? L('Marcel défait son bandage. Deux marques noires. L’homme du comité me tend son stylo. « Tu signes quand même ? »', 'Marcel unwraps his wrist. Two black marks. The man holds out his pen. “Still willing to sign?”')
+        : L('Léonie pose le doigt sur sa ligne. « Le dernier ramassage, c’était moi. » Le tampon traverse le papier.', 'Léonie points to her name. “I was on the last collection.” The stamp has gone right through the paper.'))
+      : L('« Je te reconnais. Tu devais rester au dépôt. » L’homme au registre cherche un nom. Il attend ta signature.', '“I know you. You were supposed to stay at the depot.” The man with the register looks for a name. He wants your signature.'));
     case 'bridge': return withMarcel ? L('Marcel montre le viaduc. « On faisait descendre les camions sous les rails. D’ici, la Brocanteuse ne pouvait rien voir. »',
       'Marcel points at the viaduct. “We sent the lorries under the tracks. The Dealer couldn’t see a thing from here.”')
       : L('La Brocanteuse dort sous les arches de pierre. En amont, un train de marchandises passe sur le fer. Quel pont indiquait le Radioamateur ?',
       'The Dealer sleeps under the stone arches. Upstream a freight train rattles over iron. Which bridge did the Ham mean?');
-    case 'crossing': return !r.can ? L('Le moteur cale sur la rampe. Il reste assez de pente pour redescendre au village en roue libre.', 'The engine stalls on the ramp. You could still coast back down to the village.')
-      : r.minutes <= CONVOY ? L('Les camions embarquent sous le viaduc, hors de vue du vieux pont. Le passeur garde une place pour le break.', 'Trucks board beneath the viaduct, hidden from the old bridge. The ferryman holds a space for the wagon.')
-      : r.rescued ? L('Le bac est parti. Le passeur des Pins ouvre le gué. « Suis ma barque, il y a un trou à droite. »', 'The ferry is gone. The man from the Pines unlocks the ford. “Follow my boat. Deep water on the right.”')
+    case 'crossing': return !r.can ? L('Le moteur cale. On a laissé le bidon à la maison et filé sans faire le plein chez Fernand. D’ici, le break peut encore redescendre au village en roue libre.',
+      'The engine stalls. We left the can behind and drove past Fernand’s without refuelling. From here the wagon can still coast back down to the village.')
+      : landing(r) === 'ferry' ? L('Sous le viaduc, à l’abri des regards, un camion se range sur le pont du bac. Le pilote nous fait signe. Il reste juste assez de place pour le break.', 'Out of sight beneath the viaduct, a lorry pulls onto the ferry deck. The pilot waves us on. Just enough room for the wagon.')
+      : landing(r) === 'skiff' ? L('Le bac est parti. Le passeur des Pins ouvre le gué. « Suis ma barque, il y a un trou à droite. »', 'The ferry is gone. The man from the Pines unlocks the ford. “Follow my boat. Deep water on the right.”')
       : L('Le bac est déjà sur l’autre rive. Une chaîne ferme le gué.', 'The ferry has reached the opposite bank. A chain blocks the ford.')
         + (r.cutters ? L(' La pince est sous le siège.', ' The cutters are under the seat.') : L(' La pince est restée à la maison.', ' The cutters are back home.'));
-    case 'signal': return L('« Bienvenue au centre. Première à droite… » Un raclement de gorge. Onze secondes plus tard, la même voix, le même raclement. Tout droit, des traces de pneus encore mouillées.',
-      '“Welcome to the shelter. First right…” A throat clears. Eleven seconds later, the same voice, the same cough. Straight ahead, tyre tracks still wet.');
+    case 'signal': return L('« Bienvenue au centre. Première à droite… » Un raclement de gorge. Onze secondes plus tard, la même voix, le même raclement.',
+      '“Welcome to the shelter. First right…” A throat clears. Eleven seconds later, the same voice, the same cough.');
     case 'ridge': return L('Après une nuit sur le col, Hugo rallume la CB. Trois coups de baguette. La basse démarre. Le Cuistot reprend depuis le début. Il attend la guitare.',
       'After a night on the ridge, Hugo switches the CB back on. Three taps. The bass comes in. The Cook starts the count again. He’s waiting for the guitar.')
       + (r.week?.mixed ? L(' C’est le réglage de la répétition. Même le petit larsen.', ' It’s the mix from rehearsal. Even that little squeal of feedback.') : '');

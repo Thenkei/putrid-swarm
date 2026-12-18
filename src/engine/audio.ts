@@ -56,6 +56,7 @@ export type Sfx =
   | 'car_door'
   | 'car_latch'
   | 'fuel_stroke' | 'fuel_valve' | 'fuel_prime'
+  | 'river_ramp' | 'river_splash'
   | 'groan' | 'owl_call' | 'hedge_leaves' | 'hedge_twig' | 'moth_tick'
   | 'engine_stop'
   | 'loot_wood'
@@ -1118,6 +1119,16 @@ class AudioEngine {
         this.noise('lowpass', 500, 120, 0.45, 0.5);
         this.tone('sine', 110, 38, 0.4, 0.55, 0.22);
         this.noise('bandpass', 1400, 400, 0.18, 0.35, 0.24, 1.2);
+        break;
+      case 'river_ramp':
+        this.tone('triangle', 115, 64, .25, .16);
+        this.noise('bandpass', 750, 180, .35, .22);
+        this.tone('sine', 321, 298, .38, .08, .045);
+        break;
+      case 'river_splash':
+        this.noise('lowpass', 1250, 320, .85, .23);
+        this.noise('bandpass', 1750, 3600, .66, .18, .07);
+        this.noise('highpass', 5100, 1600, .73, .06, .16);
         break;
       case 'fuel_stroke':
         // Plunger drawn against the seal, then the metal stop.

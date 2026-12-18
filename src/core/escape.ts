@@ -77,6 +77,27 @@ export function travelEstimate(r: Route, move: Move, after: Route) {
   return { minutes, arrival: after.minutes, wait: departureWait(r) };
 }
 
+// The shore is the same even if the wagon runs dry before reaching the ramp.
+export function landing(r: Route) {
+  return r.minutes <= CONVOY ? 'ferry' : r.rescued ? 'skiff' : 'chain';
+}
+
+export type Passage = 'cross' | 'guide' | 'cut';
+function passage(r: Route): Passage | undefined {
+  if (!r.can) return;
+  const shore = landing(r);
+  if (shore === 'ferry') return 'cross';
+  if (shore === 'skiff') return 'guide';
+  if (r.cutters) return 'cut';
+}
+
+// Revisit the last chance to get petrol, keeping any work at the pump.
+export function beforeEmptyTank(r: Route, log: readonly Move[]) {
+  if (r.ending || r.stop !== 'crossing' || r.can) return;
+  const index = log.indexOf('rush');
+  if (index >= 0) return log.slice(0, index);
+}
+
 export function moves(r: Route): readonly Move[] {
   if (r.ending) return [];
   if (r.stop === 'call') return r.week ? ['goodbye'] : ['pack'];
@@ -93,10 +114,8 @@ export function moves(r: Route): readonly Move[] {
     return r.checked ? ['vouch', 'drop'] : ['ledger', 'vouch', 'drop'];
   }
   if (r.stop === 'crossing') {
-    if (!r.can) return ['wait', 'return'];
-    if (r.minutes <= CONVOY) return ['cross', 'wait', 'return'];
-    if (r.rescued) return ['guide', 'wait', 'return'];
-    return r.cutters ? ['cut', 'wait', 'return'] : ['wait', 'return'];
+    const drive = passage(r);
+    return drive ? [drive, 'wait', 'return'] : ['wait', 'return'];
   }
   return choices[r.stop];
 }

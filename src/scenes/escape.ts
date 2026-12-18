@@ -1,5 +1,5 @@
 import { endingId } from '../core/endings';
-import { CB, CONVOY, convoyChannel, escapeGear, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
+import { beforeEmptyTank, CB, CONVOY, convoyChannel, escapeGear, landing, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -7,6 +7,9 @@ import { line as L, S } from '../engine/i18n';
 import { archiveReplay } from '../engine/replays';
 import { rememberEnding } from '../engine/progress';
 import { loadFilm } from '../render/escape-film';
+import { calmMotion } from '../render/lighting';
+import { loadRiver, paintShore, type RiverView } from '../render/river';
+import { RiverTrip } from './river-trip';
 import { Screening } from './escape-screening';
 import { hush, say } from '../engine/voice';
 import { drawPlate, oneArmed } from './common';
@@ -25,6 +28,7 @@ export class EscapeScene implements Scene {
   constructor(private readonly app: App) {}
   private get log() { return this.app.state!.escape ?? []; }
   private plate = 'plate_radio_set';
+  private bank: RiverView | undefined;
   private screening: Screening | undefined;
   private listening: { button: HTMLButtonElement; started: boolean } | null = null;
 
@@ -55,6 +59,9 @@ export class EscapeScene implements Scene {
     }
     const shot = ending ?? (stop === 'farewell' || stop === 'forest' || stop === 'ridge' ? stop : undefined);
     const root = el('div', { class: 'escape', data: { stop: ending ?? stop, ...(shot && { shot }) } });
+    this.bank = ending ? undefined : stop === 'crossing' ? landing(r) : stop === 'signal' ? 'tracks' : undefined;
+    if (this.bank || stop === 'barrier' || stop === 'bridge') loadRiver();
+    if (this.bank) root.dataset.bank = this.bank;
     const panel = el('section', { class: 'escape-page' });
     this.plate = ending === 'detour' ? 'plate_return' : ending === 'cold' ? 'plate_drive_cabin'
       : stop === 'call' ? 'plate_radio_set' : stop === 'barrier' ? 'plate_roadblock'
@@ -77,8 +84,20 @@ export class EscapeScene implements Scene {
       heading,
     );
     if (driving || stop === 'boot') panel.append(el('div', { class: 'escape-cargo', text: cargo }));
+    const station = beforeEmptyTank(r,log);
+    if (station) panel.append(el('strong', { class: 'escape-dry', text: L('Panne sèche', 'Out of fuel') }));
     panel.append(el('p', { text: account(r, log) }));
     if (stop === 'call') panel.append(this.tape());
+    if (stop === 'barrier' && r.checked) {
+      const isolated = r.passenger === 'marcel';
+      root.append(el('figure', { class: 'escape-register', data: { status: isolated ? 'isolated' : 'cleared' } }, [
+        el('figcaption', { text: L('Registre du dépôt', 'Depot register') }),
+        el('b', { text: passenger }),
+        el('span', { text: isolated ? L('Vendredi · 23 h', 'Friday · 11 pm') : L('Dernier ramassage', 'Last collection') }),
+        el('strong', { text: isolated ? L('Morsure · isolé', 'Bite · isolated') : L('Sortie autorisée', 'Cleared to leave') }),
+      ]));
+    }
+    if (!ending && stop === 'signal') this.tracks(root, panel, log.at(-1) === 'cross');
     if (stop === 'fork' && r.inspected) {
       root.append(el('figure', { class: 'escape-rubbing' }, [
         el('figcaption', { text: L('Empreinte sous la flèche', 'Mark under the sign') }),
@@ -119,7 +138,7 @@ export class EscapeScene implements Scene {
         actions.append(gauge.panel, button);
       } else actions.append(button);
     }
-    if (!ending && driving && stop !== 'signal' && stop !== 'ridge') {
+    if (!ending && !station && driving && stop !== 'signal' && stop !== 'ridge') {
       const left = CONVOY - r.minutes;
       const deadline = left > 0 ? L(`Bac à 11 h · encore ${left} min`, `Ferry at 11 am · ${left} min left`)
         : left === 0 ? L('11 h · Dernière minute pour embarquer', '11 am · Last minute to board')
@@ -131,11 +150,42 @@ export class EscapeScene implements Scene {
     }
     if (stop === 'call' || stop === 'farewell') actions.append(el('button', { data: { stay: '' }, text: L('Rester pour le concert', 'Stay for the concert'), onClick: () => this.home() }));
     panel.append(actions);
+    if (station) {
+      const earlier = route(state.hoursLeft, station, state)!;
+      panel.append(el('button', { class: 'escape-station-back',
+        text: L('↶ Reprendre à la pompe', '↶ Rewind to the pump') + ' · ' + clock(earlier.minutes),
+        onClick: () => { this.save(station, earlier); this.show(); },
+      }));
+    }
     if (log.length) panel.append(el('button', { class: 'escape-back', text: L('↶  Reprendre avant ce choix', '↶  Rewind one choice'), onClick: () => this.back() }));
     root.append(panel);
     this.app.ui.replaceChildren(root);
     heading.focus({ preventScroll: true });
     if (shot) this.screening = new Screening(shot, r, panel, heading);
+  }
+
+  private tracks(root: HTMLElement, panel: HTMLElement, ferry: boolean) {
+    const evidence = el('p', { class: 'escape-evidence', text: ferry
+      ? L('Même dessin que les pneus du camion sur le bac. Les traces filent tout droit. À droite, la poussière est intacte.',
+        'The tread matches the lorry on the ferry. The tracks lead straight on. The dust on the right is undisturbed.')
+      : L('Deux sillons pleins de boue, comme au gué. Ils filent tout droit. À droite, la poussière est intacte.',
+        'Two ruts full of mud, just like at the ford. They lead straight on. The dust on the right is undisturbed.') });
+    evidence.hidden = true;
+    evidence.id = 'river-tracks';
+    const inspect = L('Voir les traces', 'Check the tracks');
+    const label = el('span', { class: 'escape-label', text: inspect });
+    const check = el('button', { class: 'escape-clue escape-tracks', onClick: () => {
+      evidence.hidden = !evidence.hidden;
+      check.setAttribute('aria-expanded', String(!evidence.hidden));
+      label.textContent = evidence.hidden ? inspect : L('Traces humides', 'Wet tracks');
+      if (!evidence.hidden) evidence.scrollIntoView({ block: 'nearest' });
+      audio.play('step_gravel', .35);
+    } }, [label]);
+    check.setAttribute('aria-controls',evidence.id);
+    check.setAttribute('aria-expanded','false');
+    evidence.setAttribute('role','status');
+    root.append(check);
+    panel.append(evidence);
   }
 
   private tape() {
@@ -190,7 +240,9 @@ export class EscapeScene implements Scene {
     hush();
     audio.play('click');
     this.save(next, r);
-    if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass', 'cross', 'cut', 'guide'].includes(move)) {
+    if (move === 'cross' || move === 'cut' || move === 'guide') {
+      this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app)));
+    } else if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass'].includes(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });
     } else this.show();
@@ -220,6 +272,7 @@ export class EscapeScene implements Scene {
     if (this.listening?.started && !audio.speaking) this.stopTape();
   }
   render(ctx: CanvasRenderingContext2D) {
+    if (this.bank) return paintShore(ctx, this.bank, calmMotion() ? 0 : this.app.time);
     drawPlate(ctx, this.plate, { oneArmed: oneArmed(this.app.state) });
     this.screening?.draw(ctx);
   }

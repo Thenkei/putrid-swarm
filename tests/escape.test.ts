@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canLeave, CONVOY, convoyChannel, ESCAPE_ENDINGS, moves, route, travelEstimate, type Move } from '../src/core/escape';
+import { beforeEmptyTank, canLeave, CONVOY, convoyChannel, ESCAPE_ENDINGS, landing, moves, route, travelEstimate, type Move, type Route } from '../src/core/escape';
 import { REACHABLE_ENDINGS, endingId, parseSeen, tallyOf } from '../src/core/endings';
 import { newGame, startNight, travelTo } from '../src/core/game';
 import { journey } from '../src/core/journey';
@@ -79,6 +79,39 @@ it('does not disclose the faster road until the sign is inspected, even for an u
     expect(after.missedTurn).toBe(false);
   }
   expect(travelEstimate(fork, 'postal', route(11, [...log, 'postal'], state)!)).toMatchObject({ minutes: 8, arrival: 510 });
+});
+
+it('shows the correct bank even when the tank is dry, and only offers crossings the crew can make', () => {
+  for (const minutes of [CONVOY - 1, CONVOY, CONVOY + 1]) {
+    for (const rescued of [true,false]) for (const cutters of [true,false]) for (const can of [true,false]) {
+      const r: Route = { stop:'crossing', minutes, rescued, cutters, can };
+      const bank = minutes <= CONVOY ? 'ferry' : rescued ? 'skiff' : 'chain';
+      expect(landing(r)).toBe(bank);
+      const possible = !can ? [] : minutes <= CONVOY ? ['cross'] : rescued ? ['guide'] : cutters ? ['cut'] : [];
+      expect(moves(r)).toEqual([...possible,'wait','return']);
+    }
+  }
+});
+
+it('rewinds a dry tank to the instant before leaving the station, including on an old journey', () => {
+  const injured: GameState = { ...saturday, orchard: 'maimed' };
+  const pump: Move[] = [...start,'leonie','cutters','tracks','rescue','brace','receipt'];
+  const old: Move[] = ['pack','leonie','cutters','tracks','receipt'];
+  for (const station of [pump,old]) {
+    const log: Move[] = [...station,'rush','ledger','vouch','rail'];
+    const r = route(9,log,injured)!;
+    expect(r.can).toBe(false);
+    const back = beforeEmptyTank(r,log)!;
+    expect(back).toEqual(station);
+    const restored = route(9,back,injured)!;
+    expect(restored).toMatchObject({ stop:'station', ticket:true, passenger:'leonie', cutters:true });
+    expect(restored.braced).toBe(station===pump ? true : undefined);
+    expect(moves(restored)).toContain('fill');
+    expect(beforeEmptyTank(restored,back)).toBeUndefined();
+    expect(beforeEmptyTank(route(9,[...log,'wait'],injured)!,[...log,'wait'])).toBeUndefined();
+    const refuelled: Move[] = [...station,'fill','vouch','rail'];
+    expect(beforeEmptyTank(route(9,refuelled,injured)!,refuelled)).toBeUndefined();
+  }
 });
 
 it('plays the rehearsal only on departure, respecting the off switch and old saves', () => {
