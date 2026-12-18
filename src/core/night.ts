@@ -2,6 +2,7 @@
 // Mutable on purpose (it steps 60 times a second); everything it reports back is a snapshot.
 
 import { COMBAT, DEVICES, isAuto, isManual, isTrap } from './data/devices';
+import { blocksCharge, canDistract, doorPressure, mowerSpeed } from './door-pressure';
 import { BOSS, ENEMIES, type EnemyDef } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { NightTracks, type MopedHit, type MopedPass, type YardKill } from './night-tracks';
@@ -196,6 +197,12 @@ export type EnemyImpact = Pick<Enemy, 'x' | 'y' | 'fx' | 'fy' | 'type' | 'def' |
 
 const clearsLog = (e: Enemy, log: DeviceRuntime): boolean =>
   e.action === 'crawl' && e.crawlLog === log && e.crawlDepth >= 1 && e.nettedFor <= 0 && e.stunnedFor <= 0;
+
+/** Physical sweep shared by the lever, the letter warning and the door alert. */
+export function catchesEnemy(device: DeviceRuntime, e: Enemy): boolean {
+  return e.alive && Math.hypot(e.x - device.x - .5, e.y - device.y - .5) <= DEVICES[device.type].radius + e.def.size * .15 &&
+    !(device.type === 'log' && clearsLog(e, device));
+}
 
 export interface LogSweep {
   readonly before: Enemy;
@@ -703,9 +710,7 @@ export class NightSim {
     const def = DEVICES[device.type];
     if (def.damage <= 0) return false;
     return this.enemies.some((e) =>
-      e.alive && e.type === 'mail' && e.boss?.phase === 'signature' &&
-      Math.hypot(e.x - (device.x + 0.5), e.y - (device.y + 0.5)) <= def.radius + e.def.size * 0.15 &&
-      !(device.type === 'log' && clearsLog(e, device)));
+      e.type === 'mail' && e.boss?.phase === 'signature' && catchesEnemy(device, e));
   }
 
   /** Her call asks for the signature: once the letter is under the door, only her two knocks are left. */
@@ -980,7 +985,15 @@ export class NightSim {
     if (!device || device.state !== 'armed' || !isManual(device.type) || this.outcome !== 'ongoing' || this.closingOutcome) return { targets: 0, now: false };
     const def = DEVICES[device.type];
     if (this.energy < def.energy) return { targets: 0, now: false };
+    if (device.type === 'barrier' && this.enemies.some(e => blocksCharge(e, device, this.devices))) {
+      return { targets: 1, now: true };
+    }
     const { count, pressing, hoistSet } = this.underTrap(device);
+    if (device.type === 'horn' && count && !pressing && count < def.targets) {
+      // A single walker is worth the horn when taking the last plank.
+      const pressure = doorPressure(this, sectorOf(device.x, device.y));
+      if (pressure?.attackers.some(e => canDistract(device, e))) return { targets: count, now: true };
+    }
     if (device.type === 'log' && count >= def.targets && !hoistSet && this.night === BOSS_NIGHT.mechanic &&
       this.threat(sectorOf(device.x, device.y)).boss === 'mechanic') return { targets: count, now: true, group: true };
     return { targets: count, now: count >= def.targets || pressing };
@@ -990,7 +1003,7 @@ export class NightSim {
     const def = DEVICES[device.type];
     const cx = device.x + 0.5;
     const cy = device.y + 0.5;
-    const inRange = this.enemies.filter((e) => e.alive && Math.hypot(e.x - cx, e.y - cy) <= def.radius + e.def.size * 0.15);
+    const inRange = this.enemies.filter(e => catchesEnemy(device, e));
 
     switch (device.type) {
       case 'spikes':
@@ -1000,13 +1013,12 @@ export class NightSim {
         }
         return inRange.length;
       case 'log': {
-        const swept = inRange.filter((e) => !clearsLog(e, device));
         const sweeps: LogSweep[] = [];
         delete device.logTarget;
         let nearest = Infinity;
         const contactAt = this.time + LOG_CONTACT_SECONDS;
         const feedbackStart = this.events.length;
-        for (const e of swept) {
+        for (const e of inRange) {
           const before = { ...e, boss: e.boss && { ...e.boss } };
           const distance = Math.hypot(e.x - cx, e.y - cy);
           if (distance < nearest) {
@@ -1024,7 +1036,7 @@ export class NightSim {
         this.events.push({ type: 'log_release', contactAt, sweeps },
           { type: 'log_contact', deviceId: device.id, x: cx, y: cy, showAt: contactAt, ...(device.logTarget && { target: device.logTarget }) });
         for (const event of feedback) this.events.push({ ...event, showAt: contactAt });
-        return swept.length;
+        return inRange.length;
       }
       case 'net':
         for (const e of inRange) {
@@ -1913,13 +1925,17 @@ export class NightSim {
     this.hitBarricade(ally.sector, barricade.hp - Math.round(barricade.hp * (1 - ally.loss)), false);
   }
 
+  /** The ally bracing the planks and the lamp across the street soften outside blows. */
+  doorDamage(sector: SectorId, amount: number): number {
+    if (this.ally && this.heldDoor === sector) amount *= this.ally.factor;
+    if (this.lampDoor === sector) amount *= LAST_WATCH.lamp.blows;
+    return amount;
+  }
+
   private hitBarricade(sector: SectorId, amount: number, announce: boolean, fromInside = false): void {
     const barricade = this.barricades[sector];
     if (barricade.hp <= 0) return;
-    // Someone on the other side of the planks, leaning on them.
-    if (this.ally && this.heldDoor === sector && !fromInside) amount *= this.ally.factor;
-    // Dazzled from across the street, they find the planks less often.
-    if (this.lampDoor === sector && !fromInside) amount *= LAST_WATCH.lamp.blows;
+    if (!fromInside) amount = this.doorDamage(sector, amount);
     barricade.hp = Math.max(0, barricade.hp - amount);
     this.engaged = true;
     if (announce) this.events.push({ type: 'barricade_hit', sector, damage: amount });
@@ -2082,7 +2098,7 @@ export class NightSim {
         e.action = 'charge';
         const cell = lane[Math.min(boss.laneIndex + 1, lane.length - 1)] as Cell;
         const wasInCell = Math.floor(e.x) === cell.x && Math.floor(e.y) === cell.y;
-        const reached = this.moveToward(e, cell.x + 0.5, cell.y + 0.5, BOSS.mower.chargeSpeed * (e.lit ? 0.8 : 1), dt);
+        const reached = this.moveToward(e, cell.x + 0.5, cell.y + 0.5, mowerSpeed(e), dt);
         const enteredCell = !wasInCell && Math.floor(e.x) === cell.x && Math.floor(e.y) === cell.y;
         if (!enteredCell && !reached) return;
         this.addDecal('mown', cell.x, cell.y);

@@ -632,7 +632,7 @@ export const en: Strings = {
     breath: 'Lull · wave {i} / {n} on its way',
     energy: 'Power {p}%',
     powerCost: '−{p}%',
-    doorContact: { label: 'Door contact', closed: 'Closed', hit: 'Impact', open: 'Open' },
+    doorContact: { label: 'Door', closed: 'Closed', hit: 'Impact', open: 'Open', warning: '{sector} · {time} left' },
     cam: 'CAM {i} · {name}',
     cameras: '1-4 · Cameras',
     space: 'Space',

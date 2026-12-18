@@ -699,7 +699,7 @@ export const fr = {
     breath: 'Répit · vague {i} / {n} en approche',
     energy: 'Énergie {p} %',
     powerCost: '−{p} %',
-    doorContact: { label: 'Contact porte', closed: 'Fermé', hit: 'Impact', open: 'Ouvert' },
+    doorContact: { label: 'Porte', closed: 'Fermée', hit: 'Impact', open: 'Ouverte', warning: '{sector} · tient {time}' },
     cam: 'CAM {i} · {name}',
     cameras: '1-4 · Caméras',
     space: 'Espace',

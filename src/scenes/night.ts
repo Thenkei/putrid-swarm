@@ -24,6 +24,7 @@ import { BannerQueue, BreathLines, BREACH_LINE_GRACE, DoorAlerts, voiceOrder, Wa
 import { arrivalShowsNow, beatSeen, beatSteps, crossbowBeatDue, detectorBeatDue, withBeatSeen, type BeatId } from '../core/beats';
 import { CassetteRecorder, defenseTapeView } from '../render/cassette';
 import { TAPE } from '../core/cassette';
+import { doorPressure } from '../core/door-pressure';
 import { cameraPriority, trapSignal, type CameraPriority, type TrapSignal } from '../core/camera-priority';
 import { BARRICADE, COMBAT, DEVICES, HOUSE_MAX_HP, isAuto } from '../core/data/devices';
 import { BOSS } from '../core/data/enemies';
@@ -100,6 +101,8 @@ const END_HOLD_SECONDS = 3;
 const LATCH_AFTER_DOOR = 0.95;
 const DOOR_CONTACT_SECONDS = 0.65;
 const DOOR_METER_SETTLE_SECONDS = 0.36;
+const doorColor = (ratio: number) => ratio > .5 ? '#a3cf5c' : ratio > .2 ? '#f2a531' : '#dc4330';
+const holdTime = (seconds: number) => seconds < 1 ? '<\u202f1\u202fs' : '≈\u202f' + Math.round(seconds) + '\u202fs';
 const TRAP_KEY_STROKE_SECONDS = 0.22;
 /** How long the night's last line (dawn, or lost) waits for a line still running to end before it cuts it. */
 const LAST_LINE_WAIT = 0.6;
@@ -311,6 +314,7 @@ export class NightScene implements Scene {
   private readonly intruderNotice = new IntruderNotice();
   private doorContact!: HTMLElement;
   private doorContactState!: HTMLElement;
+  private readonly doorStrength = el('span', { class: 'door-strength' });
   private alertButton!: HTMLButtonElement;
   private alertLabel!: HTMLElement;
   private readonly alertTrap = el('span', { class: 'alert-trap' });
@@ -320,7 +324,7 @@ export class NightScene implements Scene {
   private pauseMenu!: PauseMenu;
   private pauseOverlay!: HTMLElement;
   private readonly impactLabel = el('span', { class: 'trap-outcome' });
-  private readonly miniEls = new Map<SectorId, { root: HTMLElement; count: HTMLElement; cue: HTMLElement; result: HTMLElement; door: HTMLElement; doorMeter: HTMLElement }>();
+  private readonly miniEls = new Map<SectorId, { root: HTMLElement; count: HTMLElement; cue: HTMLElement; result: HTMLElement; door: HTMLElement; doorMeter: HTMLElement; warn: HTMLElement }>();
   private readonly trapButtons = new Map<number, TrapButton>();
   private readonly trapStrokes = new Map<number, { readonly at: number; readonly accepted: boolean }>();
   private trapSignature = '';
@@ -467,12 +471,13 @@ export class NightScene implements Scene {
       const result = el('span', { class: 'trap-outcome' });
       const door = el('i');
       const doorMeter = el('span', { class: 'door-bar' }, [door]);
+      const warn = el('span', { class: 'warn', text: '⚠' });
       const root = el(
         'button',
         { class: 'mini', style: { left: `${MINI.x - 3}px`, width: `${MINI.w + 6}px`, height: `${MINI.h + 6}px` }, onClick: () => this.switchCam(sector) },
         [
           el('span', { class: 'name', text: `${SECTOR_IDS.indexOf(sector) + 1} · ${s.sector[sector]}` }),
-          el('span', { class: 'warn', text: '⚠', style: { fontSize: '30px', lineHeight: '30px' } }),
+          warn,
           cue,
           result,
           count,
@@ -480,7 +485,7 @@ export class NightScene implements Scene {
         ],
       );
       root.setAttribute('aria-keyshortcuts', String(SECTOR_IDS.indexOf(sector) + 1));
-      this.miniEls.set(sector, { root, count, cue, result, door, doorMeter });
+      this.miniEls.set(sector, { root, count, cue, result, door, doorMeter, warn });
       minis.push(root);
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(MINI.w * miniPixelRatio);
@@ -501,7 +506,7 @@ export class NightScene implements Scene {
     const contactLamp = el('i', { class: 'door-contact-lamp' });
     contactLamp.setAttribute('aria-hidden', 'true');
     this.doorContact = el('div', { class: 'door-contact' }, [
-      el('span', { text: s.night.doorContact.label }), contactLamp, this.doorContactState,
+      this.doorStrength, contactLamp, this.doorContactState,
     ]);
     this.awayNotice.setAttribute('role', 'status');
     this.trapBar = el('div', { class: 'trap-bar' });
@@ -1172,14 +1177,16 @@ export class NightScene implements Scene {
     }
   }
 
-  private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, waiting: SectorId | null): void {
+  private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, waiting: SectorId | null, breakIn: number | null): void {
     const s = S();
     this.alertTarget = alert && { ...alert, signal };
     const here = alert?.sector === this.cam;
     const changePage = !!signal && !this.trapButtons.has(signal.device.id);
     const urgent = !!alert && alert.reason !== 'movement';
     const onWay = alert?.sector === waiting;
-    const label = alert ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] }) : s.night.alert.quiet;
+    const label = !alert ? s.night.alert.quiet : breakIn === null
+      ? fmt(s.night.alert[alert.reason], { sector: s.sector[alert.sector] })
+      : fmt(s.night.doorContact.warning, { sector: s.sector[alert.sector], time: holdTime(breakIn) });
     this.alertButton.disabled = this.deskLeft || !!this.ending || this.coach?.kind === 'fire' || !alert
       || (here && !changePage) || onWay;
     this.alertButton.classList.toggle('urgent', urgent);
@@ -1282,13 +1289,22 @@ export class NightScene implements Scene {
     this.autoTrapList.replaceChildren(el('b', { text: s.night.autoTraps }), ...lines.map(text => el('span', { text })));
   }
 
-  private syncDoorContact(sector: SectorId, still: boolean): void {
+  private syncDoorContact(sector: SectorId, still: boolean, breakIn: number | null = null): void {
     const age = this.sim.time - (this.defenseMotion.at(sector)?.hitAt ?? -Infinity);
-    const contact = this.sim.barricades[sector].hp <= 0 ? 'open' : age < DOOR_CONTACT_SECONDS ? 'hit' : 'closed';
-    if (this.doorContact.dataset.contact !== contact) {
-      this.doorContact.dataset.contact = contact;
-      setText(this.doorContactState, S().night.doorContact[contact]);
-    }
+    const { hp, level } = this.sim.barricades[sector];
+    const percent = Math.min(100, Math.ceil(hp * 100 / BARRICADE.maxHp[level]));
+    const contact = hp <= 0 ? 'open' : age < DOOR_CONTACT_SECONDS ? 'hit' : 'closed';
+    const words = S().night.doorContact;
+    if (this.doorContact.dataset.contact !== contact) this.doorContact.dataset.contact = contact;
+    this.doorContact.classList.toggle('giving-way', breakIn !== null);
+    this.doorContact.style.setProperty('--strength', percent + '%');
+    this.doorContact.style.setProperty('--door-color', doorColor(hp / BARRICADE.maxHp[level]));
+    // The alert beside this gauge can be about a different camera.
+    const door = words.label + ' ' + (SECTOR_IDS.indexOf(sector) + 1);
+    setText(this.doorStrength, door + ' · ' + percent + '%');
+    const title = door + ' · ' + S().sector[sector];
+    if (this.doorContact.title !== title) this.doorContact.title = title;
+    setText(this.doorContactState, breakIn === null ? words[contact] : holdTime(breakIn));
     const glow = still ? (age < DOOR_CONTACT_SECONDS ? .52 : 0) : 1 - smoothstep(0, .42, age);
     this.doorContact.style.setProperty('--door-glow', glow.toFixed(2));
   }
@@ -1409,7 +1425,8 @@ export class NightScene implements Scene {
     this.fireAwaited = trapsAwaitingHand(handView, sim);
     const cameras = SECTOR_IDS.map(sector => {
       const barricade = sim.barricades[sector];
-      const signal = deskLeft ? null : trapSignal(sim, sector, this.fireAwaited);
+      const pressure = deskLeft || this.ending ? null : doorPressure(sim, sector);
+      const signal = deskLeft ? null : trapSignal(sim, sector, this.fireAwaited, pressure);
       const doorMax = BARRICADE.maxHp[barricade.level];
       const doorRatio = Math.max(0, barricade.hp / doorMax);
       const wear = this.defenseMotion.at(sector);
@@ -1420,6 +1437,7 @@ export class NightScene implements Scene {
         sector,
         threat: sim.threat(sector),
         doorRatio,
+        breakIn: pressure?.seconds ?? null,
         trail,
         dark: this.isDark(sector),
         cue: !!signal,
@@ -1436,16 +1454,16 @@ export class NightScene implements Scene {
     const priority: CameraPriority | null = this.coach?.kind === 'switch'
       ? { sector: this.coach.sector, reason: 'movement' }
       : cameraPriority(cameras, this.cam);
-    const signal = !priority || this.coach ? null : cameras.find(c => c.sector === priority.sector)?.signal;
-    this.syncAlert(priority, signal ?? null, lookAwaited);
-
-    this.syncDoorContact(this.cam, still);
+    const target = !priority || this.coach ? null : cameras.find(c => c.sector === priority.sector);
+    this.syncAlert(priority, target?.signal ?? null, lookAwaited, target?.breakIn ?? null);
 
     let doorNews = false;
-    for (const { sector, threat, doorRatio: ratio, trail, dark, cue, signal } of cameras) {
+    for (const { sector, threat, doorRatio: ratio, breakIn, trail, dark, cue, signal } of cameras) {
       const mini = this.miniEls.get(sector)!;
       mini.root.inert = deskLeft;
-      const danger = dark ? threat.atDoor > 0 : threat.atDoor > 0 || threat.boss !== null || (threat.breached && threat.count > 0);
+      const danger = breakIn !== null || threat.atDoor > 0 || (!dark && (threat.boss !== null || (threat.breached && threat.count > 0)));
+      mini.warn.classList.toggle('giving-way', breakIn !== null);
+      setText(mini.warn, breakIn === null ? '⚠' : holdTime(breakIn));
       const coached = this.coach?.kind === 'switch' && this.coach.sector === sector;
       const cls = `mini ${danger ? 'danger' : !dark && threat.count > 0 ? 'alert' : ''}${cue ? ' cue' : ''}${this.alertTarget?.sector === sector ? ' priority' : ''}${dark ? ' dark' : ''}${lookAwaited === sector ? ' queued' : ''}${coached ? ' coaching-target' : ''}`;
       if (mini.root.className !== cls) mini.root.className = cls;
@@ -1453,6 +1471,7 @@ export class NightScene implements Scene {
       // Only confirm what this camera actually saw. A new shot takes
       // precedence over the previous result on a small thumbnail.
       const main = sector === this.cam;
+      if (main) this.syncDoorContact(sector, still, breakIn);
       const result = dark || deskLeft || this.ending || (!main && cue) ? null : recentTrap(sim.devices, sim.time, sector);
       const label = main ? this.impactLabel : mini.result;
       const shot = result?.activation;
@@ -1460,7 +1479,7 @@ export class NightScene implements Scene {
       label.classList.toggle('miss', !!shot && (shot.refused || !(shot.contacts?.size ?? shot.hits)));
       setText(mini.count, dark ? '' : threat.count > 0 ? `${threat.count}${threat.boss ? ` · ${s.enemy[threat.boss]}` : ''}` : '');
       mini.door.style.width = `${ratio * 100}%`;
-      mini.door.style.background = ratio > 0.5 ? '#a3cf5c' : ratio > 0.2 ? '#f2a531' : '#dc4330';
+      mini.door.style.background = doorColor(ratio);
       mini.doorMeter.style.setProperty('--door-loss', `${trail * 100}%`);
 
       // Someone just reached a door we are not watching, or the neighbour did: the thumbnail says the rest.

@@ -1,4 +1,5 @@
-import type { DeviceRuntime, NightSim, Opportunity, SectorThreat } from './night';
+import { catchesEnemy, type DeviceRuntime, type NightSim, type Opportunity, type SectorThreat } from './night';
+import { blocksCharge, canDistract, type DoorPressure } from './door-pressure';
 import type { SectorId } from './types';
 
 interface CameraStatus {
@@ -7,6 +8,7 @@ interface CameraStatus {
   readonly doorRatio: number;
   readonly dark: boolean;
   readonly cue: boolean;
+  readonly breakIn?: number | null;
 }
 
 export interface CameraPriority {
@@ -30,12 +32,18 @@ export function trapOpening(sim: NightSim, id: number, queued?: ReadonlySet<numb
 /** One specific key, across every page of the feed. A log's short sweep
  * takes precedence over a support device covering a much wider area.
  * Otherwise prefer the larger catch, keeping key order on a tie. */
-export function trapSignal(sim: NightSim, sector: SectorId, queued: ReadonlySet<number>): TrapSignal | null {
+export function trapSignal(sim: NightSim, sector: SectorId, queued: ReadonlySet<number>, pressure?: DoorPressure | null): TrapSignal | null {
   if (sim.cameraLost === sector || sim.awayFromDesk) return null;
   let best: TrapSignal | null = null;
   for (const [slot, device] of sim.manualDevicesIn(sector).entries()) {
     const opportunity = trapOpening(sim, device.id, queued);
     if (!opportunity) continue;
+    // Do not label a remote crowd or a lamp as the answer to an imminent blow.
+    if (pressure && !pressure.attackers.some(e => {
+      if (device.type === 'barrier') return blocksCharge(e, device, sim.devices);
+      if (device.type === 'horn') return canDistract(device, e);
+      return device.type === 'log' && catchesEnemy(device, e);
+    })) continue;
     if (best) {
       const log = device.type === 'log';
       const previousLog = best.device.type === 'log';
@@ -51,18 +59,28 @@ export function cameraPriority(cameras: readonly CameraStatus[], current: Sector
   let target: CameraPriority | null = null;
   let bestRank = 0;
   let bestScore = 0;
-  for (const { sector, threat, doorRatio, dark, cue } of cameras) {
+  let soonest = Infinity;
+  for (const { sector, threat, doorRatio, dark, cue, breakIn } of cameras) {
     // The door can still be heard after its camera goes dark.
     const count = dark ? 0 : threat.count;
     const canAct = !dark && cue;
     const score = threat.atDoor * 3 + count + (!dark && threat.boss ? 6 : 0) + (canAct ? 8 : 0);
-    if (score === 0) continue;
+    const remaining = dark ? Infinity : breakIn ?? Infinity;
+    if (score === 0 && remaining === Infinity) continue;
     const pressured = threat.atDoor > 0 || count > 0;
     // Doors about to fall still come first. A passing crowd should not
     // bury a short opening to use a trap on another camera.
-    const rank = threat.breached && pressured ? 3 : threat.atDoor > 0 && doorRatio <= 0.25 ? 2 : canAct ? 1 : 0;
-    if (rank < bestRank || (rank === bestRank && (score < bestScore || (score === bestScore && sector !== current)))) continue;
-    target = { sector, reason: rank === 3 ? 'breached' : rank === 2 ? 'critical' : 'movement' };
+    // Someone entering now beats an impending break. A distant crowd on
+    // the camera of an open door can wait until the blow is dealt with.
+    const rank = threat.breached && threat.atDoor ? 5 : remaining < Infinity ? 4
+      : threat.breached && pressured ? 3 : threat.atDoor > 0 && doorRatio <= 0.25 ? 2 : canAct ? 1 : 0;
+    if (rank < bestRank) continue;
+    if (rank === bestRank) {
+      if (remaining > soonest) continue;
+      if (remaining === soonest && (score < bestScore || (score === bestScore && sector !== current))) continue;
+    }
+    target = { sector, reason: threat.breached ? 'breached' : rank >= 2 ? 'critical' : 'movement' };
+    soonest = remaining;
     bestRank = rank;
     bestScore = score;
   }
