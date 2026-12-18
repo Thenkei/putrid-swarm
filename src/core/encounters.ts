@@ -9,6 +9,7 @@
 //     no time to drive home; one way out always costs nothing;
 //   - a closed encounter is gone: its lot is spent once, and acting on it again is an error.
 
+import { epicFlag, mopedCargo } from './epics';
 import { wavedThrough } from './week';
 import { ENCOUNTER, GROUPS, RESOURCE_VALUE, RIVALS, WASHERS, type StanceWeights } from './data/rivals';
 import { LOCATIONS, type LocationDef, type SearchSpot } from './data/locations';
@@ -68,6 +69,37 @@ const without = (lot: Cost, taken: Cost): Cost => {
 
 const missing = (stock: Inventory, cost: Cost): Cost => without(cost, stock);
 const covers = (stock: Inventory, cost: Cost): boolean => units(missing(stock, cost)) === 0;
+
+/** What would actually reach the refuge after handing over these items.
+ * The toll comes out of the full boot before the moped takes its share. */
+export function deliveryAfterPayment(state: GameState, payment: Cost): Inventory {
+  const cargo = minus(state.outing?.trunk ?? NO_STOCK, payment);
+  return epicFlag(state, 'loaded') ? mopedCargo(cargo).kept : cargo;
+}
+
+/** Start the offer with the least loss at home. With the moped aboard,
+ * odd singles cost nothing. Each pair then costs one delivered item, so
+ * finish the cheapest pair before breaking another one. */
+export function suggestPayment(state: GameState, ambush: Ambush): Inventory {
+  const trunk = state.outing?.trunk ?? NO_STOCK;
+  const payment = { ...NO_STOCK };
+  const accepted = [...ambush.accepts].sort((a, b) => RESOURCE_VALUE[a] - RESOURCE_VALUE[b]);
+  let left = ambush.toll;
+  if (epicFlag(state, 'loaded')) {
+    for (const id of accepted) {
+      if (left && trunk[id] % 2) {
+        payment[id]++;
+        left--;
+      }
+    }
+  }
+  for (const id of accepted) {
+    const n = Math.min(left, trunk[id] - payment[id]);
+    payment[id] += n;
+    left -= n;
+  }
+  return payment;
+}
 
 /** Rarest first; pieces worth the same keep the inventory order. */
 const BY_WORTH: readonly ResourceId[] = [...RESOURCE_IDS].sort((a, b) => RESOURCE_VALUE[b] - RESOURCE_VALUE[a]);

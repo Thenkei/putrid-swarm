@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { radioAppraisal } from '../src/core/appraisal';
 import { HARDWARE_SPRING_BIN, LOCATIONS } from '../src/core/data/locations';
 import { ENCOUNTER, WASHERS } from '../src/core/data/rivals';
-import { NO_STOCK, act, choicesOf, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, units, washerScore, type Action, type Away, type Step } from '../src/core/encounters';
+import { NO_STOCK, act, choicesOf, deliveryAfterPayment, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, suggestPayment, units, washerScore, worth, type Action, type Away, type Step } from '../src/core/encounters';
 import { arriveHome, leaveLocation, newGame, searchSpot, startNextDay, takeSpringReceipt, travelTo } from '../src/core/game';
 import { QUIET_RADIO, type Call, type RadioChapter } from '../src/core/radio';
 import { createRng } from '../src/core/rng';
@@ -454,6 +454,45 @@ describe('the load is not safe until the refuge', () => {
     expect(arrival.parted).toEqual(stock({ wood: 3 }));
     expect(arrival.marks).toEqual([{ who: 'committee', outcome: 'paid' }]);
     expect(arrival.state.inventory.wood).toBe(state.inventory.wood + 3);
+  });
+
+  it('offers spare singles first beside the moped, but lets the player pay with pairs instead', () => {
+    const stoppedCar = stopped({ wood: 6, springs: 3 });
+    const ambush = stoppedCar.encounter as Ambush;
+    expect(suggestPayment(stoppedCar, ambush)).toEqual(stock({ wood: 3 }));
+    const state = { ...stoppedCar, flags: { ...stoppedCar.flags, 'epic.loaded': 1 } };
+    const offer = suggestPayment(state, ambush);
+    expect(offer).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, offer)).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, { wood: 3 })).toEqual(stock({ wood: 1, springs: 1 }));
+    for (const payment of [offer, { wood: 3 }, { springs: 3 }]) {
+      const paid = play(state, { type: 'pay', payment });
+      expect(unwrap(arriveHome(paid.state)).brought).toEqual(deliveryAfterPayment(state, payment));
+    }
+    expect(trunkOf(state)).toEqual(stock({ wood: 6, springs: 3 }));
+  });
+
+  it('protects the value of the delivery for every toll, including refusals and odd loads', () => {
+    const road = stopped({ wood: 6, springs: 3 });
+    for (const aboard of [0, 1]) for (const accepts of [['wood', 'wire', 'battery'], ['wire', 'battery']] as const) {
+      for (const wood of [3, 4]) for (const wire of [2, 3]) for (const battery of [3, 4]) {
+        const state = { ...road, flags: { 'epic.loaded': aboard }, outing: { ...road.outing!, trunk: stock({ wood, wire, battery }) } };
+        for (let toll = 1; toll <= ENCOUNTER.tollMax + 1; toll++) {
+          const ambush = { ...road.encounter as Ambush, accepts, toll };
+          const payment = suggestPayment(state, ambush);
+          expect(units(payment)).toBe(toll);
+          const paid = play({ ...state, encounter: ambush }, { type: 'pay', payment });
+          const delivered = unwrap(arriveHome(paid.state)).brought;
+          expect(delivered).toEqual(deliveryAfterPayment(state, payment));
+          let best = 0;
+          for (let w = 0; w <= (accepts.length === 3 ? wood : 0); w++) for (let i = 0; i <= wire; i++) {
+            const b = toll - w - i;
+            if (b >= 0 && b <= battery) best = Math.max(best, worth(deliveryAfterPayment(state, { wood: w, wire: i, battery: b })));
+          }
+          expect(worth(delivered)).toBe(best);
+        }
+      }
+    }
   });
 
   it('strangers with no use for planks say so, unless planks are all there is', () => {
