@@ -1,3 +1,4 @@
+import './scavenge.css';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
 import { GATE_HALF_ANGLE, Padlock } from '../core/padlock';
@@ -30,6 +31,7 @@ export class ScavengePanel {
   private readonly board = el('div', { class: 'salvage-board' });
   private readonly status = el('div', { class: 'salvage-status' });
   private readonly instruction = el('p', { class: 'salvage-instruction' });
+  private readonly cost = el('small', { class: 'search-cost' });
   private readonly returnPreview = el('small', { class: 'search-return' });
   private advance: ((dt: number) => void) | null = null;
   private finishPresentation: (() => void) | null = null;
@@ -63,7 +65,9 @@ export class ScavengePanel {
   ) {
     const s = S().scavenge;
     this.setForecast(options.forecast);
-    const cost = el('small', { text: fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) }) });
+    const cost = this.cost;
+    cost.textContent = fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) });
+    cost.setAttribute('role', 'status');
     const photo = el('aside', { class: 'salvage-photo', style: { backgroundPosition: `${spot.x * 100}% ${spot.y * 100}%` } }, [
       el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]),
     ]);
@@ -84,17 +88,26 @@ export class ScavengePanel {
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', puzzle.title);
-    this.root.classList.toggle('scavenge-portrait', ['scale', 'rummage', 'padlock', 'timing', 'circuit', 'directory'].includes(puzzle.kind));
     this.status.setAttribute('role', 'status');
     this.board.classList.add(`board-${puzzle.kind}`);
     const fairground = puzzle.kind === 'vachette';
-    this.root.append(el('div', { class: fairground ? 'salvage-case vachette-case' : 'salvage-case' }, [fairground ? null : photo, el('div', { class: 'salvage-sheet' }, [
+    const brief = el('div', { class: 'salvage-brief' }, [
       el('h2', { text: puzzle.title }), el('p', { class: 'salvage-clue', text: puzzle.clue }),
-      spot.fatalMiss ? el('strong', { class: 'salvage-danger', text: s.liftWarning }) : null,
+      this.instruction,
+    ]);
+    const main = el('div', { class: 'salvage-main' }, [
+      brief, el('div', { class: 'salvage-play' }, [
+        // Keep the lift warning in the same scroll area as the risky action.
+        spot.fatalMiss ? el('strong', { class: 'salvage-danger', text: s.liftWarning }) : null,
+        this.board,
+      ]),
+    ]);
+    const sheet = el('div', { class: 'salvage-sheet' }, [
       fairground ? el('div', { class: 'vachette-cost' }, [cost, this.returnPreview]) : null,
-      this.instruction, this.board, this.status,
+      main, this.status,
       el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }),
-    ])]));
+    ]);
+    this.root.append(el('div', { class: fairground ? 'salvage-case vachette-case' : 'salvage-case' }, [fairground ? null : photo, sheet]));
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
       case 'scale': this.scale(puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
@@ -116,10 +129,13 @@ export class ScavengePanel {
     const toggle = el('button', { class: 'salvage-hint', text: s.hint, onClick: () => {
       hint.hidden = !hint.hidden;
       toggle.textContent = hint.hidden ? s.hint : s.hideHint;
+      toggle.setAttribute('aria-label', toggle.textContent);
       toggle.setAttribute('aria-expanded', String(!hint.hidden));
+      if (!hint.hidden) hint.scrollIntoView({ block: 'nearest' });
     } });
     toggle.setAttribute('aria-expanded', 'false');
-    this.instruction.replaceChildren(toggle, stakes, hint);
+    toggle.setAttribute('aria-label', s.hint);
+    this.instruction.replaceChildren(toggle, ...(stakes ? [el('span', { class: 'salvage-stakes', text: stakes })] : []), hint);
   }
 
   close(): void {
@@ -130,6 +146,8 @@ export class ScavengePanel {
   start(): void {
     if (this.started) return;
     this.started = true;
+    this.cost.textContent = fmt(S().scavenge.paid, { duration: durationLabel(SEARCH_HOURS) });
+    this.cost.classList.add('paid');
     this.onStart();
   }
 
@@ -141,7 +159,7 @@ export class ScavengePanel {
 
   showFailure(message: string, retry: (() => void) | null, retryForecast?: string): void {
     const s = S().scavenge;
-    this.setForecast(retryForecast);
+    this.setForecast(retryForecast && S().scavenge.ifRetry + retryForecast);
     this.board.replaceChildren(el('strong', { text: fmt(s.spent, { duration: durationLabel(SEARCH_HOURS) }) }));
     this.board.className = 'salvage-board';
     this.status.textContent = message;

@@ -37,7 +37,9 @@ try {
   await page.getByRole('button', { name: 'Continuer', exact: true }).click();
   await page.locator(`[data-spot="${index}"]`).click();
   const status = page.locator('.salvage-status');
-  const forecast = () => page.locator('.salvage-caption').innerText();
+  const forecast = () => page.locator('.search-return').innerText();
+  const cost = page.locator('.search-cost');
+  assert.match(await cost.innerText(), /30 min.*premier geste/);
   assert.match(await page.locator('.salvage-instruction').innerText(), new RegExp(`Au-delà de ${free} pièces tournées, chacune coûte 1 min de jour\\.`));
   assert.equal(await status.innerText(), `Pièces tournées : 0 sur ${free}`);
   const before = await forecast();
@@ -49,6 +51,7 @@ try {
   const paid = await read();
   assert.equal(minutes(save.hoursLeft - paid.hoursLeft), minutes(SEARCH_HOURS), 'the turns the board allows for cost the search and nothing more');
   assert.equal(await forecast(), before);
+  assert.match(await cost.innerText(), /30 min déjà décomptées/);
   if (shots) await page.screenshot({ path: `${shots}/circuit-1-allowed.png` });
 
   for (let extra = 1; extra <= 4; extra++) await piece.click();

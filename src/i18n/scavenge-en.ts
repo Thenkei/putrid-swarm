@@ -3,7 +3,8 @@ import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
   hint: 'A hint', hideHint: 'Hide', noiseRisk: 'They can hear you outside. One wrong pick ends the attempt.',
-  back: 'Leave it', cost: '{duration} per attempt · paid on your first move', loaded: 'Total',
+  back: 'Leave it', cost: '{duration} on your first move', loaded: 'Total',
+  paid: '{duration} already spent', ifRetry: 'If you retry · ',
   retry: 'Retry · {duration}', spent: 'Attempt lost · {duration} spent.', routeTest: 'Test the route', routeBroken: 'The line breaks before the exit.',
   cleanJob: 'Clean job · the best of the lot',
   liftWarning: 'The ratchet creaks. With every shudder, the top crate slips a little further.',

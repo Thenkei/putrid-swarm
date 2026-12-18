@@ -2,7 +2,8 @@ import { circuit, directory, padlock, records, rummage, scale, timing, vachette,
 
 export const scavengeFr = {
   hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte jusque dans la rue. Une mauvaise prise et c’est fini.',
-  back: 'Laisser tomber', cost: '{duration} par tentative · dès le premier geste', loaded: 'Total',
+  back: 'Laisser tomber', cost: '{duration} dès le premier geste', loaded: 'Total',
+  paid: '{duration} déjà décomptées', ifRetry: 'Nouvel essai · ',
   retry: 'Réessayer · {duration}', spent: 'Tentative ratée · −{duration}', routeTest: 'Tester le passage', routeBroken: 'Le passage est coupé avant la sortie.',
   cleanJob: 'Travail propre · le meilleur du lot',
   liftWarning: 'Le cliquet grince. À chaque secousse, la caisse du haut glisse un peu plus.',

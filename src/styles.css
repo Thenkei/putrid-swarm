@@ -6519,10 +6519,10 @@ button:disabled {
 .salvage-sheet h2 { margin: 0; font: bold 34px/1.06 var(--slab-font); }
 .salvage-clue { margin: 10px 0 15px; font: 19px/1.34 var(--slab-font); }
 .salvage-instruction { display: flow-root; margin: 0; padding: 7px 0; border-top: 1px solid #a48c68; font-size: 18px; }
-.salvage-hint { float: right; margin-left: 12px; font: 400 20px/1.15 Kalam, 'Segoe Print', 'Bradley Hand', cursive; transform: rotate(-3deg); color: #763811; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.salvage-hint { float: right; min-height: 38px; margin-left: 12px; font: 400 20px/1.6 Kalam, 'Segoe Print', 'Bradley Hand', cursive; transform: rotate(-3deg); color: #763811; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .salvage-hint:hover { color: #24160c; text-decoration-thickness: 2px; }
 .salvage-hint:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.salvage-instruction span:not([hidden]) { display: block; font-style: italic; }
+.salvage-instruction span:not([hidden],.salvage-stakes) { display: block; font-style: italic; }
 .salvage-board {
   padding: 16px;
   border: 2px solid #574531;
@@ -6844,7 +6844,11 @@ button:disabled {
 .catch-swing .catch-needle::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; transform: translateX(-50%); background: radial-gradient(circle at 38% 30%, #ffdc94, #b48347 63%, #654026); box-shadow: 0 0 0 1px #382512; }
 .catch-swing::before { content: ''; position: absolute; left: calc(50% - 6px); top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ae9973; }
 
-/* A rummage: six containers, a noise meter, and two buttons per container. */
+/* Keep the six containers and the way out on the page with the hint unfolded. */
+.salvage-sheet:has(.board-rummage) { padding: 14px 20px 10px; }
+.salvage-sheet:has(.board-rummage) .salvage-clue { margin: 6px 0; }
+.salvage-sheet:has(.board-rummage) .salvage-instruction { padding: 4px 0; }
+.salvage-board.board-rummage { padding-block: 12px; }
 .rummage-noise { display: block; margin-bottom: 10px; color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
 .rummage-pile { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rummage-item { position: relative; display: grid; gap: 4px; padding: 8px; border: 1px dashed #8d7b5c; border-radius: 4px; background: #2b2d25; }
@@ -6900,28 +6904,6 @@ button:disabled {
 .rummage-item[data-state='taken'] { border: 1px solid #ffcf72; background: #4a3d25; }
 .rummage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .rummage-actions .salvage-piece { min-height: 34px; padding: 4px 2px; font-size: 15px; }
-@media (max-width:680px) and (orientation:portrait) {
-  #stage:has(.scavenge-portrait) { overflow: visible; }
-  .scavenge-portrait .salvage-case {
-    display: block; width: min(94vw, 460px); max-height: 91dvh; overflow-y: auto;
-    transform: scale(calc(1 / var(--stage-scale,1)));
-  }
-  .scavenge-portrait .salvage-photo { min-height: 64px; border-right: 0; border-bottom: 2px solid #523a23; }
-  .scavenge-portrait .salvage-caption { padding: 8px 12px; }
-  .scavenge-portrait .salvage-caption strong { font-size: 20px; }
-  .scavenge-portrait .salvage-caption small { margin-top: 4px; font-size: 15px; }
-  .scavenge-portrait .salvage-sheet { padding: 12px; }
-  .scavenge-portrait .salvage-sheet h2 { font-size: 25px; }
-  .scavenge-portrait :is(.salvage-clue, .salvage-instruction, .salvage-status) { font-size: 16px; }
-  .scavenge-portrait .salvage-clue { margin: 6px 0 8px; }
-  .scavenge-portrait .salvage-instruction { padding: 6px 0; }
-  .scavenge-portrait .salvage-board { padding: 8px; }
-  .scavenge-portrait .board-padlock { padding-top: 44px; }
-  .scavenge-portrait :is(.salvage-piece, .salvage-back) { min-height: 44px; font-size: 16px; }
-  .rummage-pile { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .rummage-item { padding: 6px; }
-  .rummage-reveal { min-height: 1.55em; }
-}
 
 /* A cutaway padlock. The fixed brass sector and the catch test share one tolerance. */
 .board-padlock {
