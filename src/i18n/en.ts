@@ -811,17 +811,17 @@ export const en: Strings = {
         'It contains violence, blood and scenes some may find disturbing.',
         'Some images flicker or shake.',
       ],
-      note: 'For a mature audience. Played with keyboard and mouse, preferably with the sound on.',
+      note: 'For a mature audience. Sound recommended.',
       go: 'Understood',
     },
-    keyboard: {
-      title: 'You need a keyboard',
+    touch: {
+      title: 'Touch controls',
       lines: [
-        'Putrid Swarm is played with a keyboard and a mouse, on a computer.',
-        'On a phone or a tablet most scenes cannot be played, and the game weighs several dozen megabytes.',
+        'In the yard, tap an object to inspect it. Spread two fingers to zoom in.',
+        'A keyboard and mouse are still recommended for some scenes.',
       ],
-      note: 'Keep the link for later, in front of a real keyboard.',
-      go: 'Continue anyway',
+      note: 'The first download can use a lot of data.',
+      go: 'Load game',
     },
   },
   credits: {

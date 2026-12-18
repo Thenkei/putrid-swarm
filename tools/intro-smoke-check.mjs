@@ -60,6 +60,17 @@ try {
           ui.replaceChildren();
           const cut = new IntroScene(fixture);
           cut.enter();
+          const read = ui.querySelector('.intro-read');
+          const line = () => ui.querySelector('.caption')?.textContent;
+          const openingLine = line();
+          advance(6, cut);
+          const heldLine = line();
+          if (!heldLine || heldLine === openingLine) throw new Error('The bulletin did not advance');
+          read.click();
+          advance(60, cut);
+          if (!ui.querySelector('.intro.reading') || line() !== heldLine) throw new Error('Reading must pause the news');
+          read.click();
+          if (line() !== openingLine || ui.querySelector('.intro.reading')) throw new Error('Replay must restart the news');
           for (let seconds = 0; seconds < 60 && ui.querySelector('.news'); seconds++) cut.update(1);
           if (ui.querySelector('.news, .desk-note')) throw new Error('The news and post-it should be gone after the automatic cut');
           advance(4.9, cut);

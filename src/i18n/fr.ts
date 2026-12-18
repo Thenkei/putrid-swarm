@@ -900,17 +900,17 @@ export const fr = {
         'Elle contient de la violence, du sang et des scènes qui peuvent heurter.',
         'Certaines images clignotent ou tremblent.',
       ],
-      note: 'Public averti. Se joue au clavier et à la souris, de préférence avec le son.',
+      note: 'Public averti. Le son est recommandé.',
       go: 'J’ai compris',
     },
-    keyboard: {
-      title: 'Il faut un clavier',
+    touch: {
+      title: 'Jouer au toucher',
       lines: [
-        'Putrid Swarm se joue au clavier et à la souris, sur un ordinateur.',
-        'Sur un téléphone ou une tablette, la plupart des scènes ne peuvent pas être jouées, et le jeu pèse plusieurs dizaines de mégaoctets.',
+        'Dans la cour, touchez un objet pour l’examiner. Écartez deux doigts pour zoomer.',
+        'Pour certaines scènes, le clavier et la souris restent conseillés.',
       ],
-      note: 'Gardez le lien pour plus tard, devant un vrai clavier.',
-      go: 'Continuer quand même',
+      note: 'Le premier chargement peut consommer beaucoup de données.',
+      go: 'Charger le jeu',
     },
   },
   // Where the game comes from. Names are spelt as their owners spell them and are not translated.

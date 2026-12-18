@@ -2,7 +2,7 @@
 // Dev aid: what a visitor meets before the game, and whether the keys shown are the keys they have.
 //   node tools/boot-shots.mjs <outDir> [baseUrl]
 // Shots: the content warning on a first visit and the title behind it, the title straight away on a
-// second visit, "you need a keyboard" on a phone, and the night desk before and after the keyboard
+// second visit, touch controls on a phone, and the night desk before and after the keyboard
 // gives its layout away (a key pressed on an AZERTY keyboard, then on a QWERTY one).
 // PS_BROWSER=chrome|firefox|webkit, PS_LANG=en for English.
 import { execFileSync } from 'node:child_process';
@@ -20,8 +20,8 @@ mkdirSync(OUT, { recursive: true });
 
 const T =
   LANG === 'fr'
-    ? { understood: 'J’ai compris', cont: 'Continuer', night: 'Attendre la nuit', begin: 'Prendre le poste', anyway: 'Continuer quand même' }
-    : { understood: 'Understood', cont: 'Continue', night: 'Wait for night', begin: 'Take the desk', anyway: 'Continue anyway' };
+    ? { understood: 'J’ai compris', cont: 'Continuer', night: 'Attendre la nuit', begin: 'Prendre le poste', load: 'Charger le jeu' }
+    : { understood: 'Understood', cont: 'Continue', night: 'Wait for night', begin: 'Take the desk', load: 'Load game' };
 const locale = LANG === 'fr' ? 'fr-FR' : 'en-GB';
 
 const saves = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', 'tools/orchard-saves.ts'], { cwd: ROOT, encoding: 'utf8' }));
@@ -145,7 +145,7 @@ const shot = async (page, name) => {
 }
 
 // ── On a phone ──
-if (BROWSER === 'firefox') console.log('(phone emulation is not available in Firefox: the keyboard notice is not shot)');
+if (BROWSER === 'firefox') console.log('(phone emulation is not available in Firefox: the touch notice is not shot)');
 else {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale });
   const page = await context.newPage();
@@ -153,14 +153,14 @@ else {
   const fetched = [];
   page.on('request', (request) => fetched.push(request.url()));
   await page.goto(URL);
-  await page.getByText(T.anyway, { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByText(T.load, { exact: true }).waitFor({ timeout: 30000 });
   await wait(page, 400);
-  await shot(page, '05-phone-keyboard');
+  await shot(page, '05-phone-touch');
   // Nothing heavy may have been asked for yet.
   console.log('fetched before going on:', fetched.filter((url) => /\/assets\//.test(url)).length, 'asset file(s)');
-  await page.getByText(T.anyway, { exact: true }).tap();
+  await page.getByText(T.load, { exact: true }).tap();
   await page.getByText(T.understood, { exact: true }).waitFor({ timeout: 90000 });
-  console.log('went on anyway: the game loads');
+  console.log('the game loads after tapping the download button');
   await context.close();
 }
 

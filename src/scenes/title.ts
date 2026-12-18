@@ -3,14 +3,16 @@
 
 import { RewindScene, rewindLabel } from './rewind';
 import { watched, markWatched } from '../engine/replays';
-import { newCampaign } from '../core/game';
+import { clockLabel, newCampaign } from '../core/game';
+import type { GameState } from '../core/types';
+import { openingFrame } from './opening';
 import { fallenDeskPicture } from '../core/pictures';
 import { shownVersion } from '../core/version';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, getLang, setLang } from '../engine/i18n';
+import { S, fmt, getLang, line as L, setLang } from '../engine/i18n';
 import { albumButton } from './ending-album';
 import { hush, say, sayOnce } from '../engine/voice';
 import { SAVER_AFTER, SAVER_CORNER_AT, saverAt } from '../engine/saver';
@@ -38,7 +40,24 @@ function versionLabel(): HTMLElement {
   return node;
 }
 
+function resumeLabel(state: GameState): string {
+  const day = L('Jour ', 'Day ') + state.day;
+  switch (state.phase) {
+    case 'morning': return L('Après la nuit ', 'After night ') + state.day;
+    case 'night': return L('Nuit ', 'Night ') + state.day;
+    case 'lost':
+    case 'held': return day + L(' · Bilan', ' · Results');
+    case 'escape': return day + L(' · Départ', ' · Departure');
+    case 'day': {
+      const place = state.where === 'home' ? L('Cour', 'Yard')
+        : state.where === 'road' ? L('Route', 'Road') : S().location[state.where].name;
+      return day + ' · ' + clockLabel(state.hoursLeft) + ' · ' + place;
+    }
+  }
+}
+
 export class TitleScene implements Scene {
+  private frame!: ReturnType<typeof openingFrame>;
   /** Scene time of the last sign of life from the player. */
   private lastInput = 0;
   private saver: { readonly node: HTMLElement; readonly logo: HTMLElement; readonly at: number; cornered: boolean } | null = null;
@@ -57,7 +76,8 @@ export class TitleScene implements Scene {
     desk.reset();
     audio.setAmbience('room');
     audio.setMusic('title');
-    this.root = el('div', { class: 'crt' });
+    this.frame = openingFrame(this.app, () => 'desk');
+    this.root = el('div', { class: 'crt title-desk' });
     this.app.ui.append(this.root);
     desk.mount(this.app.ui);
     this.build();
@@ -65,6 +85,7 @@ export class TitleScene implements Scene {
 
   exit(): void {
     this.alive = false;
+    this.frame.close();
     this.app.canvas.style.cursor = '';
     this.app.canvas.style.filter = '';
     // Whatever the hand was doing, the news finds the desk as it was.
@@ -194,12 +215,19 @@ export class TitleScene implements Scene {
 
   private syncMenuAvailability(): void {
     const menu = this.root.querySelector<HTMLElement>('.crt-menu');
-    if (menu) menu.inert = !desk.powered || !!this.saver || !!this.mire;
+    if (!menu) return;
+    menu.inert = !desk.powered || !!this.saver || !!this.mire;
+    const wake = this.root.querySelector<HTMLButtonElement>('.crt-return');
+    if (wake) {
+      wake.hidden = !menu.inert || !!this.mire;
+      wake.textContent = desk.powered ? L('Réveiller l’écran', 'Wake screen') : L('Rallumer', 'Power on');
+    }
   }
 
   private build(focusItem = (document.activeElement as HTMLElement | null)?.dataset.menuItem): void {
     const s = S();
     const saved = this.app.loadSave();
+    const canRewind = saved && this.app.history(saved).length > 0;
     const logoUrl = assetUrl('logo');
     const logo = logoUrl ? el('img', { class: 'logo' }) : el('div', { class: 'logo-text', html: 'PUTRID<b>SWARM</b>' });
     if (logoUrl) (logo as HTMLImageElement).src = logoUrl;
@@ -217,6 +245,13 @@ export class TitleScene implements Scene {
 
     let menu: HTMLElement;
     if (this.view === 'options') {
+      const adjust = (up: boolean) => {
+        const button = item(up ? 'volume-up' : 'volume', up ? '+' : '−', () =>
+          this.setVolume(audio.volume + (up ? 1 : -1) * VOLUME_STEP_CLICK));
+        button.setAttribute('aria-label', up ? L('Monter le volume', 'Volume up') : L('Baisser le volume', 'Volume down'));
+        return button;
+      };
+      const level = el('output', { text: s.title.volume + ' ' + Math.round(audio.volume * 100) + ' %' });
       menu = el('div', { class: 'menu options' }, [
         item('language', `${s.title.language} · ${s.lang}`, () => {
           setLang(getLang() === 'fr' ? 'en' : 'fr');
@@ -230,10 +265,7 @@ export class TitleScene implements Scene {
           audio.setMusicEnabled(!audio.musicEnabled);
           this.build();
         }),
-        item('volume', `${s.title.volume} · ${Math.round(audio.volume * 100)} %`, () => {
-          audio.setVolume(audio.volume < VOLUME_STEP_CLICK / 2 ? 1 : audio.volume - VOLUME_STEP_CLICK);
-          this.build();
-        }),
+        el('div', { class: 'crt-volume' }, [adjust(false), level, adjust(true)]),
         item('back', s.title.back, () => {
           this.view = 'main';
           this.build('options');
@@ -246,6 +278,7 @@ export class TitleScene implements Scene {
           this.view = 'main';
           this.build('start');
         }),
+        el('p', { class: 'crt-confirm', text: s.title.confirmNew }),
         item('replace', s.title.yes, () => this.begin()),
       ]);
     } else {
@@ -264,7 +297,7 @@ export class TitleScene implements Scene {
           },
           !saved,
         ),
-        saved && this.app.history(saved).length > 0
+        canRewind
           ? item('rewind', getLang() === 'fr' ? 'Reprendre à…' : rewindLabel(), () => this.whenReady(() => this.app.go(() => new RewindScene(this.app, saved))))
           : null,
         item('options', s.title.options, () => {
@@ -279,11 +312,19 @@ export class TitleScene implements Scene {
     const inset = el('div', { class: 'crt-inset' }, [el('span', { text: s.intro.live })]);
     if (newsUrl) inset.style.backgroundImage = `url(${newsUrl})`;
 
-    const note = this.view === 'confirm' ? s.title.confirmNew : import.meta.env.MODE === 'demo'
-      ? (getLang() === 'fr' ? 'Deux nuits et le verger' : 'Two nights and the orchard') : '';
+    const note = saved && this.view !== 'options' ? resumeLabel(saved)
+      : import.meta.env.MODE === 'demo' ? L('Deux nuits et le verger', 'Two nights and the orchard') : '';
     // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
-    const seen = this.view === 'confirm' ? null : albumButton('crt',(id,snapshot)=>this.whenReady(()=>replayChapter(this.app,id,snapshot)));
-    this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, menu, inset, el('div', { class: 'crt-note', text: note }), seen, versionLabel()]));
+    const seen = albumButton('crt',(id,snapshot)=>this.whenReady(()=>replayChapter(this.app,id,snapshot)));
+    if (seen && this.view === 'confirm') seen.disabled = true;
+    const controls = el('div', { class: 'crt-controls', data: { view: this.view, rows: canRewind ? '5' : '4' } }, [
+      menu, el('div', { class: 'crt-note', text: note }), seen, versionLabel(),
+    ]);
+    const wake = el('button', { class: 'crt-return', onClick: () => {
+      this.awake();
+      if (!desk.powered) this.togglePower();
+    } });
+    this.root.replaceChildren(el('div', { class: 'crt-menu' }, [logo, inset, controls]), wake);
     // Whatever was over the menu stays over it when the menu is redrawn.
     if (this.mire) this.root.append(this.mire.node);
     if (this.saver) this.root.append(this.saver.node);
@@ -330,6 +371,21 @@ export class TitleScene implements Scene {
     if (this.typed === CODE.length) {
       this.typed = 0;
       this.showMire();
+      return;
+    }
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(code)) {
+      event.preventDefault();
+      const items = Array.from(this.root.querySelectorAll<HTMLButtonElement>('.crt-controls button:enabled'));
+      const index = items.findIndex(item => item === document.activeElement);
+      const next = code === 'Home' ? 0 : code === 'End' ? items.length - 1
+        : code === 'ArrowDown' ? (index + 1) % items.length : index <= 0 ? items.length - 1 : index - 1;
+      items[next]?.focus();
+      return;
+    }
+    if (this.view === 'options' && (code === 'ArrowLeft' || code === 'ArrowRight')
+      && document.activeElement?.closest('.crt-volume')) {
+      event.preventDefault();
+      this.setVolume(audio.volume + (code === 'ArrowRight' ? 1 : -1) * VOLUME_STEP_CLICK);
       return;
     }
     // The way out of a sub-menu never depends on reaching its last line.
@@ -409,6 +465,7 @@ function smokeVeil(elapsed: number): number {
 }
 
 export class IntroScene implements Scene {
+  private frame!: ReturnType<typeof openingFrame>;
   private phase: IntroPhase = 'news';
   private phaseTime = 0;
   private time = 0;
@@ -416,6 +473,7 @@ export class IntroScene implements Scene {
   private caption!: HTMLElement;
   private advanceButton!: HTMLButtonElement;
   private broadcast = '';
+  private reading = false;
   private sentences: RegExpMatchArray[] = [];
   private readonly puffs: Puff[] = [];
   private emitted = 0;
@@ -432,6 +490,7 @@ export class IntroScene implements Scene {
   enter(): void {
     audio.setAmbience('room');
     audio.setMusic('none');
+    this.frame = openingFrame(this.app, () => this.phase);
     audio.play('news');
     void audio.prepareSample('vo_broadcast');
     void audio.prepareSample('vo_later');
@@ -452,27 +511,55 @@ export class IntroScene implements Scene {
       event.stopPropagation();
       this.next();
     } });
-    this.root = el('div', { class: 'intro hit', data: { phase: this.phase }, onClick: () => this.next() }, [
+    const transcript = el('p', { class: 'intro-transcript', text: this.broadcast });
+    transcript.id = 'intro-transcript';
+    const readLabel = L('Lire le flash', 'Read bulletin');
+    const read = el('button', { class: 'intro-read', text: readLabel, onClick: event => {
+      event.stopPropagation();
+      this.reading = !this.reading;
+      this.root.classList.toggle('reading', this.reading);
+      read.setAttribute('aria-expanded', String(this.reading));
+      read.textContent = this.reading ? L('Revoir le flash', 'Replay bulletin') : readLabel;
+      if (this.reading) {
+        hush();
+        transcript.tabIndex = 0;
+        transcript.scrollTop = 0;
+      } else {
+        transcript.removeAttribute('tabindex');
+        this.voiced = false;
+        this.phaseTime = 0;
+        this.caption.textContent = this.sentences[0]?.[0] ?? '';
+        audio.play('news');
+      }
+    } });
+    read.setAttribute('aria-expanded', 'false');
+    read.setAttribute('aria-controls', transcript.id);
+    this.root = el('div', { class: 'intro hit', data: { phase: this.phase }, onClick: () => {
+      if (!this.reading) this.next();
+    } }, [
       el('div', { class: 'crt intro-crt' }, [news]),
-      el('p', { class: 'intro-transcript', text: this.broadcast }),
-      this.caption, this.advanceButton,
+      el('div', { class: 'intro-page' }, [this.caption, read, transcript, this.advanceButton]),
     ]);
     desk.mountNote(this.root);
     this.app.ui.append(this.root);
   }
 
   exit(): void {
+    this.frame.close();
     hush();
   }
 
   private showPhase(phase: IntroPhase, ...content: HTMLElement[]): void {
     const focused = document.activeElement === this.advanceButton;
     this.phase = phase;
+    this.reading = false;
+    this.root.classList.remove('reading');
     this.phaseTime = 0;
     this.voiced = false;
     this.root.dataset.phase = phase;
     this.advanceButton.textContent = phase === 'later' ? S().intro.enterYard : S().intro.continue;
-    this.root.replaceChildren(...content, this.advanceButton);
+    this.root.replaceChildren(el('div', { class: 'intro-page' }, [...content, this.advanceButton]));
+    this.frame.fit();
     if (focused) this.advanceButton.focus({ preventScroll: true });
   }
 
@@ -500,7 +587,7 @@ export class IntroScene implements Scene {
   }
 
   update(dt: number): void {
-    if (this.done) return;
+    if (this.done || this.reading) return;
     this.time += dt;
     this.phaseTime += dt;
 
@@ -611,6 +698,8 @@ export class IntroScene implements Scene {
 
   onKeyDown(code: string, event?: KeyboardEvent): void {
     if (code !== 'Space' && code !== 'Enter' && code !== 'Escape') return;
+    if (code !== 'Escape' && event?.target instanceof HTMLElement
+      && event.target.matches('.intro-read, .intro-transcript')) return;
     event?.preventDefault();
     this.next();
   }

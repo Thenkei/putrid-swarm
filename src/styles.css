@@ -838,7 +838,7 @@ button:disabled {
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
 }
 
-.intro-transcript {
+.intro:not(.reading) .intro-transcript {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -863,7 +863,7 @@ button:disabled {
   border-radius: 8px;
 }
 
-.intro .skip {
+.intro :is(.skip, .intro-read) {
   position: absolute;
   right: 22px;
   top: 18px;
@@ -879,8 +879,7 @@ button:disabled {
   cursor: pointer;
 }
 
-.intro .skip:hover,
-.intro .skip:focus-visible {
+.intro :is(.skip, .intro-read):is(:hover, :focus-visible) {
   color: #201405;
   background: #f0e6cd;
 }
@@ -926,31 +925,6 @@ button:disabled {
 @keyframes later-ink {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-@media (pointer: coarse) and (orientation: portrait) {
-  #stage:has(.intro) { overflow: visible; }
-  .intro .caption {
-    left: 50%;
-    right: auto;
-    bottom: 28px;
-    transform-origin: bottom left;
-    transform: scale(calc(1 / var(--stage-scale, 1))) translateX(-50%);
-    width: min(94vw, 550px);
-    padding: 6px 10px;
-    font-size: 15px;
-  }
-  .intro .skip {
-    top: auto;
-    bottom: calc(100% + 6px / var(--stage-scale, 1));
-    transform-origin: bottom right;
-    transform: scale(calc(1 / var(--stage-scale, 1)));
-    font-size: 15px;
-  }
-  .intro[data-phase="later"] .later p {
-    font-size: max(26px, calc(14px / var(--stage-scale, 1)));
-    max-width: 90%;
-  }
 }
 
 /* ───────── Parchment cards (dialogue, reports) ───────── */
@@ -5796,67 +5770,54 @@ button:disabled {
   bottom: 31px;
 }
 
-/* ───────── Before the game: what it shows, and what it needs ───────── */
-
-.notice {
+/* Before the game, keep the page at native size, even before the canvas exists. */
+#stage:has(.notice, .loading) { overflow: visible; }
+#ui > :is(.notice, .loading) {
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: radial-gradient(ellipse at 50% 40%, #2a2118 0%, #0d0b09 70%);
+  inset: 50% auto auto 50%;
+  transform-origin: top left;
+  transform: scale(calc(1 / var(--stage-scale))) translate(-50%, -50%);
+  width: 100vw;
+  height: 100dvh;
+  pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 40%, #2a2118 0%, #0d0b09 75%);
 }
 
-.notice-card {
-  width: 760px;
-  padding: 30px 40px 28px;
-}
-
-.notice-card p {
-  font-size: 22px;
-}
-
-.notice-actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 22px;
-}
-
-/* Outside the stage, in real pixels: this one has to be readable on a phone held upright. */
+.loading .meter { max-width: 76vw; }
 .gate {
   position: fixed;
   inset: 0;
   z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-  overflow: auto;
   background: #0d0b09;
   user-select: text;
 }
 
-.gate .notice-card {
-  width: min(100%, 560px);
-  padding: 22px 24px 20px;
+.gate, .notice {
+  display: flex;
+  padding: clamp(8px, 3vmin, 24px);
+  overflow: auto;
 }
 
-.gate .notice-card h2 {
-  font-size: 26px;
+.notice-card {
+  width: min(100%, 760px);
+  flex-shrink: 0;
+  margin: auto;
+  padding: clamp(14px, 4vmin, 32px) clamp(18px, 5vmin, 40px);
 }
 
-.gate .notice-card p {
-  font-size: 17px;
+.gate .notice-card { max-width: 580px; }
+.notice-card h2 { font-size: clamp(20px, 5vmin, 32px); }
+.notice-card p { font-size: clamp(16px, 3.8vmin, 21px); }
+.notice-actions { margin-top: clamp(12px, 3vmin, 22px); text-align: right; }
+.notice-actions .btn { min-height: 48px; font-size: 18px; }
+
+@media (max-width: 620px), (max-height: 440px) {
+  .notice-actions .btn { width: 100%; }
 }
 
-.gate .notice-actions {
-  justify-content: stretch;
-}
-
-.gate .notice-actions .btn {
-  width: 100%;
-  min-height: 48px;
-  font-size: 18px;
+@media (max-height: 360px) {
+  .notice-card { padding: 8px 14px; }
+  .notice-card p { margin: 4px 0; font-size: 15px; }
 }
 
 /* A coach note sits where the subtitles are: while one is up, they are spoken above it. */

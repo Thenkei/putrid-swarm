@@ -1,5 +1,4 @@
-// The two things said before the game starts: what it shows, once, to everyone; and that it needs a
-// keyboard, to whoever opens it on a touch screen. Neither is part of the story.
+// Touch guidance before downloading the art, then a one-time content warning.
 
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { el } from '../engine/dom';
@@ -25,7 +24,7 @@ function rememberWarning(): void {
   }
 }
 
-type Notice = 'warning' | 'keyboard';
+type Notice = 'warning' | 'touch';
 
 function card(kind: Notice, onGo: () => void): HTMLElement {
   const s = S().notice[kind];
@@ -69,15 +68,11 @@ export class WarningScene implements Scene {
   }
 }
 
-/**
- * "You need a keyboard", laid over the whole page rather than drawn on the stage: the stage is
- * 1280 units wide whatever the screen, and on a phone nothing on it can be read.
- * Resolves when the visitor chooses to go on anyway.
- */
-export function keyboardGate(): Promise<void> {
+/** The stage does not exist until the visitor starts the download. */
+export function touchGate(): Promise<void> {
   return new Promise((resolve) => {
     const gate = el('div', { class: 'gate' }, [
-      card('keyboard', () => {
+      card('touch', () => {
         gate.remove();
         resolve();
       }),
