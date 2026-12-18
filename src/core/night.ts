@@ -572,7 +572,7 @@ export class NightSim {
   mayorYields: boolean = BOSS.mayor.yieldsToSiren;
 
   constructor(
-    night: number,
+    scenario: number | NightPlan,
     yard: YardState,
     seed: number,
     private readonly outage: CameraOutage | null = null,
@@ -585,6 +585,9 @@ export class NightSim {
     shells = Infinity,
     campaign?: Pick<import('./types').GameState,'flags'>,
   ) {
+    // A standalone practice wave uses the first night's rules without the campaign schedule.
+    const night = typeof scenario === 'number' ? scenario : 1;
+    const plan = typeof scenario === 'number' ? tonightPlan(night, campaign, siren) : { ...scenario, siren: null };
     this.shells = shells;
     this.rattleSector = rattle?.sector ?? null;
     this.rattleHeight = rattle?.height ?? 'knee';
@@ -622,7 +625,6 @@ export class NightSim {
     };
 
     if (campaign && watchEnabled(night, campaign)) this.watch = new HedgeWatch(watchFor(campaign, night));
-    const plan = tonightPlan(night, campaign, siren);
     this.plan = plan;
     this.sirenWave = plan.siren ? sirenPackFor(night)?.wave ?? null : null;
     this.waveCount = this.plan.waves.length;

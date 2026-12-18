@@ -52,7 +52,8 @@ import type { DeviceTypeId, GameState, NeighborId, SectorId } from '../core/type
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
-import { audio, type Sfx } from '../engine/audio';
+import { audio } from '../engine/audio';
+import { addTrapLights, trapVisuals, TRIGGER_SOUND } from './trap-camera';
 import { el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
@@ -68,7 +69,7 @@ import { rattlePoint } from '../render/rattle';
 import { DefenseMotion, deviceArt } from '../render/defenses';
 import { DOOR_OUTWARD, THRESHOLDS, doorStance, houseDamageStage } from '../render/house';
 import { HOUSE_BREAK_SECONDS, type HouseBreak } from '../render/house-debris';
-import { calmMotion, drawNoSignal, drawRetune, drawSignalKnock, floodlightOutput, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
+import { calmMotion, drawNoSignal, drawRetune, drawSignalKnock, SIGNAL_BREAKUP_SECONDS } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
@@ -119,8 +120,6 @@ const RATTLE_LINE_SECONDS = 5;
 /** First-night guidance: the simulation holds still until the player has done the thing once. */
 type Coach = { readonly kind: 'fire'; readonly deviceId: number } | { readonly kind: 'switch'; readonly sector: SectorId };
 type CoachStep = Coach['kind'];
-
-const TRIGGER_SOUND: Readonly<Record<string, Sfx>> = { spikes: 'spikes', log: 'log', net: 'net', barrier: 'barrier', horn: 'horn', floodlight: 'floodlight' };
 
 export interface DuskView {
   readonly yard: WorldFrame;
@@ -1753,29 +1752,9 @@ export class NightScene implements Scene {
   }
 
   private deviceVisuals(sector: SectorId | null, showCues = true): DeviceVisual[] {
-    const labels = trapKeyLabels();
     const keyed = sector && !this.deskLeft && !this.ending ? this.sim.manualDevicesIn(sector).slice(0, TRAP_KEY_CODES.length) : [];
-    return this.sim.devices.map((d) => {
-      const def = DEVICES[d.type];
-      const slot = keyed.findIndex((k) => k.id === d.id);
-      const label = slot >= 0 ? labels[slot] : undefined;
-      const outroMotion = d.type === 'log' || d.type === 'horn' ? this.ending?.t ?? 0 : 0;
-      return {
-        id: d.id,
-        type: d.type,
-        x: d.x,
-        y: d.y,
-        facing: d.facing,
-        state: d.state,
-        activeAge: d.state === 'active' ? Math.min(def.activeSeconds, def.activeSeconds - d.timer + outroMotion) : 0,
-        ...(d.logTarget && (d.state === 'active' || d.state === 'broken') && { logTarget: d.logTarget }),
-        hpRatio: Math.max(0, d.hp / def.maxHp),
-        rearm: d.state === 'rearming' ? 1 - d.timer / def.rearmSeconds : 0,
-        highlight: sector !== null && d.id === this.hoverDevice,
-        cue: showCues && slot >= 0 && sector !== null && !this.isDark(sector) && this.sim.opportunity(d.id).now && !this.sim.reachesCarrier(d.id),
-        ...(label ? { label } : {}),
-      };
-    });
+    return trapVisuals(this.sim, keyed, showCues && sector !== null && !this.isDark(sector),
+      sector === null ? null : this.hoverDevice, this.ending?.t);
   }
 
   private manualDeviceAt(pointer: Pointer): DeviceVisual | null {
@@ -2510,16 +2489,7 @@ export class NightScene implements Scene {
     // The neighbour's lamp from across the street, on the doorstep it watches until dawn.
     const lamp = this.sim.lampDoor;
     if (lamp) lights.push({ gx: ENTRIES[lamp].x + 0.5, gy: ENTRIES[lamp].y + 0.5, radius: LAST_WATCH.lamp.radius, color: 'rgba(255,238,176,0.9)', lift: 10 });
-    for (const device of this.sim.devices) {
-      if (device.state === 'broken') continue;
-      if (device.type === 'floodlight' && device.state === 'active') {
-        // The lamp warms up across its full working range from the moment it switches on.
-        const def = DEVICES.floodlight;
-        lights.push({ gx: device.x + 0.5, gy: device.y + 0.5, radius: def.radius, ...floodlightOutput(def.activeSeconds - device.timer) });
-      }
-      else if (device.state === 'active') lights.push({ gx: device.x + 0.5, gy: device.y + 0.5, radius: 1.6, color: 'rgba(255,180,90,0.6)' });
-      else if (device.state === 'armed') lights.push({ gx: device.x + 0.5, gy: device.y + 0.5, radius: 0.9, color: 'rgba(255,170,70,0.35)', lift: 20 });
-    }
+    addTrapLights(this.sim, lights);
     return lights;
   }
 

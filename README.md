@@ -112,8 +112,12 @@ pnpm check      # typecheck + tests + build: what the deployment runs
 
 ### Controls
 
+**Test traps** under **Tonight** opens a practice camera in the yard. On the first day you can also tap **Practice** beside the building tips on a phone. Choose a hedge and start. Three villagers follow the same lane each time, so you can test changes to your defenses. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
+
 | When | Input | Action |
 | --- | --- | --- |
+| Practice | click the trap in the picture, tap its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
+| Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
 | Day | hold and drag with the palisade selected | draw a line of palisades (they turn to follow the stroke, diagonals included) |
 | Day | `F` | turn the piece in hand, or the placed device under the pointer |
@@ -420,6 +424,8 @@ Tuning never requires touching combat logic: change `src/core/data/*`, then run 
 `node tools/yard-shots.mjs <dir> [url]` plays a night with the reference operator and shows the day after: the morning report, the yard with its silent traps marked, a trap's tally and reach, a piece laid and taken back, everything repaired in one click (`PS_LANG=en` for the English texts).
 
 `node tools/encounter-shots.mjs <dir> [url]` opens a running dev server on each kind of encounter, plays through the ways out and saves a screenshot of every step (`PS_LANG=en` for the English texts).
+
+`node --import tsx tools/drill-check.mjs dev` tries the gate and barn, builds a log on the highlighted route, tests it again and undoes the build with touch and mouse controls. It also checks that practice leaves the campaign and the night lesson untouched.
 
 `node --import tsx tools/opening-check.mjs dev` exercises the touch guide, the first warning, the desk controls, the opening broadcast, the return to the yard and the protection against replacing a save with a double tap. Substitute a preview URL or the demo’s extracted `game` directory for `dev` to test a built copy.
 

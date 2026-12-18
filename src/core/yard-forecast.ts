@@ -2,7 +2,7 @@
 // walking path, including the ones between the dashed lines.
 import { DEVICES, isTrap } from './data/devices';
 import { ENEMIES } from './data/enemies';
-import { GRID_W, SPAWN_CELLS, idx, sectorOf } from './map';
+import { GRID_W, LANES, SPAWN_CELLS, idx, sectorOf } from './map';
 import { doorFields, flankScore, FLANK_VARIATION, traceRoute, walkingDoor } from './pathing';
 import { SECTOR_IDS, type Cell, type DeviceInstance, type DeviceTypeId, type EnemyTypeId, type SectorId, type YardState } from './types';
 import { fenceCells } from './yard';
@@ -62,16 +62,18 @@ function walkingPaths(fences: Set<number>): Paths {
 export interface Trail {
   sector: SectorId;
   type: EnemyTypeId;
+  /** A practice file always starts on the lane, unlike a report from a whole hedge. */
+  approach?: 'file';
 }
 
-export function approachFrom(yard: YardState, { sector, type }: Trail) {
+export function approachFrom(yard: YardState, { sector, type, approach }: Trail) {
   const def = ENEMIES[type];
   const fences = fenceCells(yard.devices);
   const breach = def.breaksFences || def.jumps;
   const fields = doorFields(fences, breach);
   const flank = def.flanks ? vulnerableDoors(sector, yard) : null;
   const path = empty();
-  const cells = SPAWN_CELLS[sector];
+  const cells = approach === 'file' ? [LANES[sector][0]!] : SPAWN_CELLS[sector];
   const doors = new Map<SectorId, Cell[]>();
   const shown = new Set<SectorId>();
   for (const [i, cell] of cells.entries()) {

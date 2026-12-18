@@ -8,6 +8,7 @@ import type { TraceMark } from '../core/night-tracks';
 import { approachReport, trailCaption, trailTarget } from './approach-report';
 import { watchButton } from './watch';
 import { yardCamera } from './yard-camera';
+import { drillButton, DrillPanel } from './yard-drill';
 import { weekButton } from './week';
 import { grillVisit, migrationClue } from './migration';
 import { MIGRATION_NIGHT } from '../core/data/waves';
@@ -313,6 +314,7 @@ export class DayScene implements Scene {
   private thingGlow: Readonly<Record<string, number>> = {};
   private overThing: { readonly node: HTMLElement; readonly name: string; readonly said: string; readonly how: string } | null = null;
   private closeGuide: (() => void) | null = null;
+  private drill: DrillPanel | null = null;
   private bakerVisit: ReturnType<typeof bakerMorning> | null = null;
   private invoice: ReturnType<typeof invoiceDetail> | null = null;
   private whistle: WhistleDawn | null = null;
@@ -423,10 +425,12 @@ export class DayScene implements Scene {
   exit(): void {
     hush();
     this.whistle?.pause();
+    this.drill?.dispose();
+    this.drill = null;
     delete this.app.canvas.dataset.yardCursor;
   }
 
-  onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); }
+  onBlur(): void { this.closeBuildWheel(); this.whistle?.pause(); this.drill?.pause(); }
 
   private openWhistle(): void {
     if (this.whistle || !whistleInGrass(this.state)) return;
@@ -707,7 +711,7 @@ export class DayScene implements Scene {
     const clue = migrationClue(state.day);
     const carrier = state.day === 2 ? assetUrl('por_mail_alive') : undefined;
     const tonight = el('div', { class: 'panel tonight' }, [
-      el('b', { text: s.day.tonight }),
+      el('b', {}, [s.day.tonight, drillButton(this.openDrill)]),
       state.day === 2 ? el('div', { class: 'crowd-warning' }, [
         carrier ? el('i', { style: { backgroundImage: `url("${carrier}")` } }) : null,
         el('strong', { text: s.neighbor.mail.name }), ' ', s.day.crowdWarning,
@@ -1212,6 +1216,21 @@ export class DayScene implements Scene {
     return approachReport('baker', brief.sectors, 0, this.state, () => this.yardPicture(),
       trail => this.followTrail(trail), this.trail);
   }
+
+  private readonly openDrill = (opener: HTMLButtonElement) => {
+    if (this.drill) return;
+    this.closeBuildWheel();
+    this.drag = null;
+    const sector = this.trail?.sector ?? this.footprints?.track.sector ?? this.expectedSectors()[0] ?? 'portail';
+    this.drill = new DrillPanel(this.state, sector, trail => {
+      this.drill = null;
+      if (trail) {
+        this.followTrail(trail);
+        this.root.querySelector<HTMLButtonElement>('.yard-jumps button')?.click();
+      } else opener.focus({ preventScroll: true });
+      this.app.refreshPointer();
+    });
+  };
 
   private openGuide(opener: HTMLButtonElement): void {
     if (this.closeGuide) return;
@@ -1724,12 +1743,16 @@ export class DayScene implements Scene {
       return;
     }
     if (this.trail && this.trailPreview && this.mode.kind === 'idle') {
-      this.info.replaceChildren(el('b', { text: line('Depuis la haie', 'From the hedge') + ' · ' + s.sector[this.trail.sector] }),
+      const label = this.trail.approach === 'file' ? line('Essai à blanc', 'Practice run') : line('Depuis la haie', 'From the hedge');
+      this.info.replaceChildren(el('b', { text: label + ' · ' + s.sector[this.trail.sector] }),
         el('div', { text: trailCaption(this.trail, this.trailPreview) }));
+      if (this.trail.approach === 'file') this.info.append(drillButton(this.openDrill, true));
       return;
     }
     const hint = this.mode.kind === 'dismantle' ? controls.dismantleHint : controls.selectHint;
-    this.info.replaceChildren(el('span', { class: this.mode.kind === 'idle' ? 'muted yard-tip' : 'muted', text: hint }));
+    const tip = el('span', { class: this.mode.kind === 'idle' ? 'muted yard-tip' : 'muted', text: hint });
+    if (this.state.day === 1 && this.mode.kind === 'idle') tip.append(drillButton(this.openDrill, true));
+    this.info.replaceChildren(tip);
   }
 
   private openBuildWheel(pointer: Pointer): void {
@@ -2198,6 +2221,7 @@ export class DayScene implements Scene {
   // ───────────────────────────── Loop ─────────────────────────────
 
   update(dt: number): void {
+    if (this.drill) { this.drill.update(dt); return; }
     if (this.closeGuide || this.cancelNight) return;
     if (this.whistle) { this.whistle.update(dt); return; }
     const target = 1 - this.state.hoursLeft / DAY_HOURS;
@@ -2262,6 +2286,7 @@ export class DayScene implements Scene {
   }
 
   render(ctx: CanvasRenderingContext2D): void {
+    if (this.drill) return;
     const state = this.state;
     this.cameraPreview?.expose(this.time, this.cameraScreen?.open === true);
     const focus = this.trail || this.mode.kind === 'build' || this.change ? null : this.inspectedDoor;
@@ -2551,7 +2576,7 @@ export class DayScene implements Scene {
   }
 
   onPointerMove(pointer: Pointer): void {
-    if (this.closeGuide) return;
+    if (this.closeGuide || this.drill) return;
     const drag = this.drag;
     if (drag && pointer.down) {
       const dx = pointer.x - drag.x;
@@ -2699,6 +2724,7 @@ export class DayScene implements Scene {
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.drill) return this.drill.onKeyDown(event);
     if (this.closeGuide) {
       if (code === 'Escape') this.closeGuide();
       if (code === 'Tab') {
