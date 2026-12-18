@@ -27,13 +27,14 @@ export function visibleEffect(device: DeviceRuntime, now: number, detail = false
 }
 
 /** Let the latest result follow the feed when it changes monitors. Use
- * simulation time so a pause or a story insert never consumes the message. */
-export function recentTrap(devices: readonly DeviceRuntime[], now: number, sector: SectorId, practice = false) {
+ * simulation time so a pause or a story insert never consumes the message.
+ * The practice camera follows a whole route, including automatic traps on any side. */
+export function recentTrap(devices: readonly DeviceRuntime[], now: number, sector?: SectorId) {
   let newest: DeviceRuntime | null = null;
   let latest = now - 3;
   for (const device of devices) {
     const shot = device.activation;
-    if (!shot || (shot.auto && !practice) || sectorOf(device.x, device.y) !== sector) continue;
+    if (!shot || (sector && (shot.auto || sectorOf(device.x, device.y) !== sector))) continue;
     let at = shot.updatedAt;
     if (shot.contacts?.size === 0) {
       if (device.state !== 'rearming') continue;

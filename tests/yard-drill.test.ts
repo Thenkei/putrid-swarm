@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { newCampaign } from '../src/core/game';
-import { LANES } from '../src/core/map';
+import { ENTRIES, LANES } from '../src/core/map';
 import { LOG_CONTACT_SECONDS } from '../src/core/night';
 import { trackCell } from '../src/core/night-tracks';
-import { SECTOR_IDS } from '../src/core/types';
+import { SECTOR_IDS, type GameState } from '../src/core/types';
 import { build, dismantle, undoLastBuild } from '../src/core/yard';
 import { DRILL_SIZE, DRILL_STEP, YardDrill } from '../src/core/yard-drill';
 import { approachFrom } from '../src/core/yard-forecast';
@@ -104,6 +104,47 @@ describe('daytime trap practice', () => {
       expect([run.phase, run.door]).toEqual(['reached', 'portail']);
       expect(run.sim.report().tracks?.some(t => t.finish === 'inside')).toBe(true);
     }
+  });
+
+  it.each([
+    ['portail', 'grange', 14, 13],
+    ['grange', 'portail', 14, 14],
+    ['arriere', 'grange', 13, 9],
+    ['verger', 'portail', 8, 13],
+  ] as const)('keeps the %s file running while operating the %s log', (start, door, x, y) => {
+    const base = newCampaign(51);
+    let game: GameState = { ...base, yard: { ...base.yard, devices: [] } };
+    const entry = ENTRIES[start];
+    for (const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]] as const) {
+      const wall = build(game, 'fence', entry.x+dx, entry.y+dy);
+      if (wall.ok) game = wall.value;
+    }
+    const log = build(game, 'log', x, y);
+    if (!log.ok) throw Error(log.error.code);
+    const yard = log.value.yard;
+    const before = structuredClone(yard);
+    const id = yard.devices.at(-1)!.id;
+    const run = new YardDrill(yard, start);
+    expect(run.path.doors).toEqual([door]);
+    expect(run.onRoute.has(id)).toBe(true);
+    expect(run.controls).toBe(door);
+    run.play();
+    run.step();
+    const t = run.sim.time;
+    run.selectControls(start);
+    expect(run.manual).toHaveLength(0);
+    expect(run.sim.time).toBe(t);
+    advance(run);
+    expect([run.phase, run.aim, run.controls]).toEqual(['aim', id, door]);
+    run.selectControls(start);
+    expect(run.manual[0]?.id).toBe(id);
+    expect(run.fire(id)).toBe(true);
+    advance(run);
+    expect(run.stopped).toBe(2);
+    expect(run.sim.report().traps[id]).toMatchObject({ fired:1, hits:2, kills:2 });
+    expect(run.door).toBe(door);
+    expect(run.trail.sector).toBe(start);
+    expect(yard).toEqual(before);
   });
 
   it('uses the new detour around a palisade', () => {

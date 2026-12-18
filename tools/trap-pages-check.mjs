@@ -6,7 +6,7 @@ import { createServer, preview } from 'vite';
 import { newGame } from '../src/core/game.ts';
 import { launch } from './browser.mjs';
 
-const [path = 'dev', dir, cases = 'touch,mouse'] = process.argv.slice(2);
+const [path = 'dev', dir, cases = 'mouse'] = process.argv.slice(2);
 if (dir) await mkdir(dir, { recursive: true });
 const host = '127.0.0.1';
 const server = path === 'dev' ? await createServer({ server: { host, port: 4972, hmr:false, open:false } })

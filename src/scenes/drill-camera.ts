@@ -1,7 +1,6 @@
 import { DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
 import type { Prop } from '../core/map';
-import type { SimEvent } from '../core/night';
-import { approachFrom } from '../core/yard-forecast';
+import { catchesEnemy, type SimEvent } from '../core/night';
 import { DRILL_STEP, type YardDrill } from '../core/yard-drill';
 import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
@@ -22,7 +21,6 @@ const glass = (ratio: number) => ratio < 1.1 ? [736, 960] as const
 /** A stationary camera which includes the whole route, even after a fence detour. */
 export class DrillCamera {
   private view!: View;
-  private readonly path;
   private readonly motion = new DefenseMotion();
   private readonly reactions = new LogReactions();
   private readonly particles: Particle[] = [];
@@ -34,7 +32,6 @@ export class DrillCamera {
 
   constructor(private readonly canvas: HTMLCanvasElement, state: GameState, private readonly run: YardDrill, private readonly pages: TrapPages) {
     this.scene = yardSetting(state);
-    this.path = approachFrom(state.yard, run.trail);
     this.motion.update(run.sim);
   }
 
@@ -44,8 +41,8 @@ export class DrillCamera {
     const [w,h] = glass(width / height);
     this.canvas.width = w;
     this.canvas.height = h;
-    const view = cameraView(this.path.doors[0] ?? this.run.sector, { x:0, y:0, w, h }, 1);
-    const steps = this.path.routes.flat().map(c => project(view, c.x + .5, c.y + .5));
+    const view = cameraView(this.run.path.doors[0] ?? this.run.sector, { x:0, y:0, w, h }, 1);
+    const steps = this.run.path.routes.flat().map(c => project(view, c.x + .5, c.y + .5));
     const xs = steps.map(p => p.x), ys = steps.map(p => p.y);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
     const middle = unproject(view, (x0 + x1) / 2, (y0 + y1) / 2 - 28);
@@ -61,10 +58,10 @@ export class DrillCamera {
     const scale = Math.max(rect.width / this.view.w, rect.height / this.view.h);
     const x = this.view.w / 2 + (event.clientX - rect.left - rect.width / 2) / scale;
     const y = this.view.h / 2 + (event.clientY - rect.top - rect.height / 2) / scale;
-    const { sim, sector } = this.run;
+    const { sim, aim } = this.run;
     const hit = pickDevice(this.view, this.devices, x, y, true, sim.houseHp / HOUSE_MAX_HP,
       { time: sim.time, defenseMotion: this.motion, revealedProps: this.revealed });
-    return hit && sim.manualDevicesIn(sector).some(d => d.id === hit.id) ? hit.id : null;
+    return hit && sim.takesOrder(hit.id) && (aim === null || aim === hit.id) ? hit.id : null;
   }
 
   step(events: SimEvent[]) {
@@ -112,7 +109,7 @@ export class DrillCamera {
     const view = this.view, time = sim.time, houseHpRatio = sim.houseHp / HOUSE_MAX_HP;
     const focus = aim ?? this.hover;
     const target = focus !== null ? sim.device(focus) : null;
-    this.devices = trapVisuals(sim, this.pages.visible(sector, sim.manualDevicesIn(sector)), !finished, focus);
+    this.devices = trapVisuals(sim, this.pages.visible(this.run.controls, this.run.manual), !finished, focus);
     if (!view) return;
     ctx.clearRect(0, 0, view.w, view.h);
     drawWorld(ctx, view, {
@@ -120,10 +117,11 @@ export class DrillCamera {
       barricades: sim.barricades, defenseMotion: this.motion, particles: this.particles,
       enemies: this.reactions.enemies(sim.enemies, time),
       fallen: this.reactions.bodies(this.fallen, time),
-      routes: this.path.routes, markedTrail: true,
+      routes: this.run.path.routes, markedTrail: true,
+      drivewayTargets: this.run.path.routes[0] ?? [],
       ...(target && { hoverCell: target, hoverRadius: DEVICES[target.type].radius }),
     }, this.revealed);
-    const sill = THRESHOLDS[this.path.doors[0] ?? sector];
+    const sill = THRESHOLDS[this.run.path.doors[0] ?? sector];
     const lights: Light[] = [
       ...houseLights(view.rot, sim.barricades, houseHpRatio),
       { gx:sill.gx, gy:sill.gy, radius:3, color:'rgba(255,196,120,.72)', lift:10 },
@@ -134,7 +132,7 @@ export class DrillCamera {
     if (aim !== null && target) {
       // Mark the actual targets while the drill is stopped, including the villager at the door.
       for (const enemy of sim.enemies) {
-        if (Math.hypot(enemy.x - target.x - .5, enemy.y - target.y - .5) > DEVICES.log.reach) continue;
+        if (!catchesEnemy(target, enemy)) continue;
         const foot = doorStance(enemy);
         const point = project(view, foot.x, foot.y);
         ctx.save();

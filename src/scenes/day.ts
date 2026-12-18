@@ -63,7 +63,7 @@ import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
 import { weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
-import { GRID_H, GRID_W, HOUSE_CENTER, idx, inGrid, isBuildable, sectorOf } from '../core/map';
+import { GRID_H, GRID_W, HOUSE_CENTER, idx, inGrid, isBuildable, sectorOf, type Prop } from '../core/map';
 import { approachFrom, coversRoute, yardForecast, type Trail, type YardForecast } from '../core/yard-forecast';
 import { TH, TW, type Point } from '../render/projection';
 import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Result, SectorId } from '../core/types';
@@ -348,6 +348,7 @@ export class DayScene implements Scene {
   private overThing: { readonly node: HTMLElement; readonly name: string; readonly said: string; readonly how: string } | null = null;
   private closeGuide: (() => void) | null = null;
   private drill: DrillPanel | null = null;
+  private readonly practiceReveal = new Set<Prop>();
   private bakerVisit: ReturnType<typeof bakerMorning> | null = null;
   private invoice: ReturnType<typeof invoiceDetail> | null = null;
   private whistle: WhistleDawn | null = null;
@@ -2137,6 +2138,7 @@ export class DayScene implements Scene {
     if (!this.trail && !this.footprints) return;
     this.footprints = null;
     this.trail = this.trailPath = this.trailPreview = null;
+    this.practiceReveal.clear();
     this.routeLabel();
   }
 
@@ -2585,6 +2587,7 @@ export class DayScene implements Scene {
       ...(plan?.posts.length && { fencePlan: plan.posts, fenceGaps: plan.gaps }),
       ...(driveway && { drivewayPreview: this.departure.route }),
       ...(overlay && { routes: overlay.routes, traffic: overlay.traffic, markedTrail: !!this.trail }),
+      ...(this.trail?.approach === 'file' && overlay?.routes[0] && { drivewayTargets: overlay.routes[0] }),
       ...(this.footprints && { footprints: this.footprints }),
       ...(overlay && this.change && { routeChange: this.change }),
       hoverCell: reaching ?? (plan?.stopped && !ghost ? null : this.hover),
@@ -2604,7 +2607,7 @@ export class DayScene implements Scene {
     ctx.beginPath();
     ctx.roundRect(RECT.x, RECT.y, RECT.w, RECT.h, FRAME_RADIUS);
     ctx.clip();
-    drawWorld(ctx, this.view, frame);
+    drawWorld(ctx, this.view, frame, frame.drivewayTargets ? this.practiceReveal : undefined);
     this.positionMailboxButton();
     this.positionTinsButton();
     this.positionHouseRooms();
@@ -2692,7 +2695,10 @@ export class DayScene implements Scene {
         this.hoverDevice = null;
         this.hoverDoor = null;
       } else {
-        const picked = pickDevice(view, visuals, pointer.x, pointer.y, false, health, { time: this.time, repairs: this.mode.kind === 'idle' });
+        const picked = pickDevice(view, visuals, pointer.x, pointer.y, false, health, {
+          time: this.time, repairs: this.mode.kind === 'idle',
+          ...(this.trail?.approach === 'file' && !this.reviewingDriveway && { revealedProps: this.practiceReveal }),
+        });
         this.hoverDevice = picked ? (this.state.yard.devices.find((d) => d.id === picked.id) ?? null) : null;
         this.hoverDoor = this.hoverDevice ? null : pickDoor(view, pointer.x, pointer.y, health, this.time, sector => {
           const door = this.state.yard.barricades[sector];

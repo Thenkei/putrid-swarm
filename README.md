@@ -115,11 +115,13 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 
 ### Controls
 
-**Test traps** under **Tonight** opens a practice camera in the yard. Choose a hedge and start. Three villagers follow the same lane each time, so you can test changes to your defenses. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
+**Test traps** under **Tonight** opens a practice camera in the yard. Choose a starting hedge in the top row. Three villagers follow the same lane each time. If fences lead them to another door, the strip below the picture shows the detour. The first page with a trap in range opens for each sector. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
 
 | When | Input | Action |
 | --- | --- | --- |
-| Practice | click the trap in the picture, click its button or use its displayed key | trigger the trap. The camera pauses at the first yellow log cue unless you turn off **Pause at log** |
+| Practice | `1`–`4` or the numbered sector buttons | switch sectors without restarting the practice wave. Yellow marks a shot in another sector |
+| Practice | `Page Up` / `Page Down` | change trap pages. Each sector remembers its own page during the run |
+| Practice | click the trap in the picture, click its button or use its displayed key | trigger the trap. **Pause at log** selects the right sector, page and key at the first yellow log cue |
 | Practice | **Show route** | return to the yard with the approach highlighted. Use `T` to see all routes again |
 | Day | right-click for the build wheel or pick a device in the sidebar, then left-click a tile | build |
 | Day | select the palisade and drag | preview the row, including diagonals. Red crosses mark skipped tiles. Only the posts in the quote cost wood and time. Release in the yard to build, release outside or press `Esc` to cancel |
@@ -461,7 +463,7 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
 
-`node --import tsx tools/drill-check.mjs dev` tries the gate and barn, builds a log on the highlighted route, tests it again and undoes the build with touch and mouse controls. It also checks that practice leaves the campaign and the night lesson untouched.
+`node --import tsx tools/drill-check.mjs dev` tries the gate and barn at three desktop sizes, builds a log on the highlighted route, tests it again and undoes the build. It also checks that practice leaves the campaign and the night lesson untouched. `node --import tsx tools/drill-detour-check.mjs dev` sends the file from the gate to the barn and checks keyboard and mouse controls across sectors, the log behind the wagon, the second trap page and the return to the original trail.
 
 `node --import tsx tools/opening-check.mjs dev` exercises the desktop requirements, the first warning, the desk controls, the opening broadcast, the return to the yard and the protection against replacing a save with a double tap. Substitute a preview URL or the demo’s extracted `game` directory for `dev` to test a built copy.
 

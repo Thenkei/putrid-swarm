@@ -7,7 +7,7 @@ import type { Trail } from '../core/yard-forecast';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
-import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
 import { trapCue } from './trap-camera';
 import { recentTrap, trapEffect, trapMessage, visibleEffect } from './trap-result';
 import { DrillCamera } from './drill-camera';
@@ -36,11 +36,18 @@ export class DrillPanel {
   private readonly root = el('dialog', { class: 'yard-drill' });
   private readonly canvas = el('canvas');
   private readonly count = el('b');
+  private readonly route = el('span', { class:'drill-route' });
+  private readonly sectors = SECTOR_IDS.map((side, i) => {
+    const button = el('button', { data: { controls:side }, onClick: () => this.selectControls(side) },
+      [el('kbd', { text:String(i+1) }), S().sector[side]]);
+    button.setAttribute('aria-keyshortcuts', String(i+1));
+    return button;
+  });
   private readonly energy = el('span');
   private readonly caption = el('p', { class:'drill-tip' });
   private readonly pages = new TrapPages(page => {
     if (this.run.phase === 'aim') return;
-    this.pages.select(this.run.sector, page);
+    this.pages.select(this.run.controls, page);
     this.camera.hover = null;
     this.sync();
     this.switches.scrollTo(0,0);
@@ -56,7 +63,7 @@ export class DrillPanel {
 
   constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void) {
     const title = L('Essai à blanc', 'Practice run');
-    const close = el('button', { class: 'drill-close', text: L('Retour', 'Back'), onClick: () => this.close() });
+    const close = el('button', { class: 'drill-close', text: L('Retour à la cour', 'Back to yard'), onClick: () => this.close() });
     const trace = el('button', { class: 'drill-trace', text: L('Voir le trajet', 'Show route'),
       onClick: () => this.close(this.run.trail) });
     const tabs = SECTOR_IDS.map(side => el('button', {
@@ -64,19 +71,27 @@ export class DrillPanel {
         if (side === this.run.sector) return;
         audio.play('camera');
         this.reset(side);
+        this.play.focus({ preventScroll:true });
       },
     }));
     this.root.setAttribute('aria-label', title);
     this.caption.setAttribute('role','status');
     this.root.append(
-      el('header', {}, [el('h2', { text:title }), el('span', { text:L('Temps et stock intacts', 'No time or supplies spent') }), this.pages.root, close]),
+      el('header', {}, [
+        el('div', { class:'drill-title' }, [el('h2', { text:title }), el('span', { text:L('Temps et stock intacts', 'No time or supplies spent') })]),
+        el('div', { class:'drill-hedges' }, [el('span', { text:L('Départ', 'Start from') }), ...tabs]),
+        close,
+      ]),
       el('section', { class:'drill-screen' }, [
         el('div', { class:'drill-glass' }, [this.canvas]),
-        el('div', { class:'drill-meter' }, [this.count, this.energy]),
+        el('div', { class:'drill-meter' }, [this.count, this.route, this.energy]),
         this.caption,
       ]),
       el('section', { class:'drill-keys' }, [
-        el('div', { class:'drill-hedges' }, tabs),
+        el('div', { class:'drill-controls' }, [
+          el('span', { text:L('Commandes de nuit', 'Night controls') }), this.pages.root,
+        ]),
+        el('div', { class:'drill-sectors' }, this.sectors),
         this.switches, this.guide, el('footer', {}, [trace, this.play]),
       ]),
     );
@@ -99,12 +114,17 @@ export class DrillPanel {
 
   onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
-    const { sector, sim } = this.run;
-    const devices = sim.manualDevicesIn(sector);
-    if (this.pages.keyDown(event, sector, devices.length)) return;
+    const { controls, manual } = this.run;
+    const side = SECTOR_IDS[DIGIT_CODES.findIndex((code,i) => event.code === code || event.code === NUMPAD_CODES[i])];
+    if (side) {
+      event.preventDefault();
+      this.selectControls(side);
+      return;
+    }
+    if (this.pages.keyDown(event, controls, manual.length)) return;
     const slot = TRAP_KEY_CODES.findIndex(code => code === event.code);
     if (slot < 0) return;
-    const trap = this.pages.visible(sector, devices)[slot];
+    const trap = this.pages.visible(controls, manual)[slot];
     if (trap) this.fire(trap.id);
     else this.sync();
   }
@@ -125,12 +145,37 @@ export class DrillPanel {
     const run = this.run = new YardDrill(this.state.yard, sector);
     run.guided = guided;
     this.accumulator = 0;
+    // Start with an actionable page, then remember each side's page until the next run.
+    for (const side of SECTOR_IDS) {
+      const first = run.sim.manualDevicesIn(side).findIndex(d => run.onRoute.has(d.id));
+      this.pages.select(side, first < 0 ? 0 : trapPage(first));
+    }
     this.camera = new DrillCamera(this.canvas, this.state, run, this.pages);
     this.root.querySelectorAll<HTMLElement>('[data-side]').forEach(button =>
       button.setAttribute('aria-pressed', String(button.dataset.side === sector)));
+    const door = run.path.doors[0] ?? sector;
+    text(this.route, door === sector ? L('Porte visée · ', 'Target door · ') + S().sector[door]
+      : S().sector[sector] + ' → ' + S().sector[door]);
+    this.showControls();
+    if (this.root.open) this.camera.resize();
+    this.sync();
+  }
+
+  private selectControls(side: SectorId) {
+    if (this.run.aim !== null || this.run.controls === side) return;
+    this.run.selectControls(side);
+    this.sync();
+  }
+
+  private showControls() {
+    const run = this.run;
+    this.root.dataset.controls = run.controls;
+    this.camera.hover = null;
+    this.canvas.style.cursor = '';
     this.buttons.clear();
     this.switches.replaceChildren();
-    for (const device of run.sim.manualDevicesIn(sector)) {
+    this.switches.scrollTop = 0;
+    for (const device of run.manual) {
       const button = el('button', { data: { trap:String(device.id) }, onClick: () => this.fire(device.id) }, [
         el('kbd'), el('span', { text:S().device[device.type].name }), el('small'),
       ]);
@@ -142,7 +187,7 @@ export class DrillPanel {
       this.buttons.set(device, button);
     }
     for (const device of run.sim.devices) {
-      if (!isAuto(device.type) || sectorOf(device.x, device.y) !== sector) continue;
+      if (!isAuto(device.type) || sectorOf(device.x, device.y) !== run.controls) continue;
       const row = el('div', { class:'drill-auto', data:{ trap:String(device.id) } }, [
         el('em', { text:S().day.tagAuto }), el('span', { text:S().device[device.type].name }), el('small'),
       ]);
@@ -150,13 +195,6 @@ export class DrillPanel {
       this.buttons.set(device, row);
     }
     if (!this.buttons.size) this.switches.append(el('span', { text:L('Aucun piège de ce côté.', 'No traps on this side.') }));
-    this.guide.hidden = !this.hasLog();
-    if (this.root.open) this.camera.resize();
-    this.sync();
-  }
-
-  private hasLog() {
-    return [...this.buttons.keys()].some(d => d.type === 'log' && d.state !== 'broken');
   }
 
   private highlight(id: number | null) {
@@ -167,8 +205,15 @@ export class DrillPanel {
   }
 
   private fire(id: number) {
-    if (!this.run.fire(id)) return;
-    this.play.focus({ preventScroll: true });
+    const device = this.run.sim.device(id);
+    if (!device || (this.run.aim !== null && this.run.aim !== id)) return;
+    const side = sectorOf(device.x, device.y);
+    const slot = this.run.sim.manualDevicesIn(side).indexOf(device);
+    if (slot < 0) return;
+    // A click on a painted trap also finds its night key, even while paused.
+    this.run.selectControls(side);
+    this.pages.select(side, trapPage(slot));
+    if (this.run.fire(id)) this.play.focus({ preventScroll: true });
     this.sync();
   }
 
@@ -187,21 +232,30 @@ export class DrillPanel {
   private hint() {
     const run = this.run;
     switch (run.phase) {
-      case 'ready': return L('Arrêtez les trois villageois avant la porte.', 'Stop all three villagers before the door.');
+      case 'ready': return run.path.cover
+        ? fmt(L('{n} {n:piège|pièges} à portée · Arrêtez les trois villageois avant la porte.',
+          '{n} {n:trap|traps} in range · Stop all three villagers before the door.'), { n:run.path.cover })
+        : L('Aucun piège à portée. « Voir le trajet » permet de préparer cette défense dans la cour.',
+          'No traps in range. Choose “Show route” to defend this approach in the yard.');
       case 'paused': return L('Essai en pause.', 'Practice paused.');
-      case 'aim': return L('Ils sont à portée. Lâchez le rondin !', 'They’re in range. Release the log!');
+      case 'aim': {
+        const slot = run.manual.findIndex(d => d.id === run.aim) % TRAPS_PER_PAGE;
+        return S().sector[run.controls] + ' · ' + fmt(L('Appuyez sur {key} ou cliquez sur le rondin !',
+          'Press {key} or click the log!'), { key:trapKeyLabels()[slot]! });
+      }
       case 'clear': return L('Porte intacte. Essayez une autre haie.', 'Door intact. Try another hedge.');
       case 'timeout': return L('Il reste des villageois dans la cour.', 'Time is up. Villagers are still in the yard.');
       case 'reached': return S().sector[run.door!] + L(' · Porte atteinte. ', ' · Door reached. ') + (run.missed
         ? L('Rondin lâché à vide. Attendez le jaune.', 'The log missed. Wait for yellow.')
         : L('Renforcez ce trajet.', 'Reinforce this route.'));
       case 'running': {
-        const result = recentTrap(run.sim.devices, run.sim.time, run.sector, true);
-        if (result) return trapMessage(result, run.sim.time);
+        const result = recentTrap(run.sim.devices, run.sim.time);
+        if (result) return S().sector[sectorOf(result.x, result.y)] + ' · ' + trapMessage(result, run.sim.time);
         if (run.missed && run.sim.devices.some(d => d.type === 'log' && d.state === 'rearming'))
           return L('Le rondin est passé à vide. Il doit se réarmer.', 'The log missed. It has to reset.');
-        if (this.hasLog()) return L('Attendez le signal jaune du rondin.', 'Wait for the yellow log cue.');
-        if ([...this.buttons.keys()].some(d => isAuto(d.type) && d.state !== 'broken'))
+        if (run.sim.devices.some(d => d.type === 'log' && run.onRoute.has(d.id) && d.state === 'armed'))
+          return L('Attendez le signal jaune du rondin.', 'Wait for the yellow log cue.');
+        if (run.sim.devices.some(d => isAuto(d.type) && run.onRoute.has(d.id)))
           return L('Les pieux et filets se déclenchent seuls.', 'Stakes and nets fire automatically.');
         return L('Observez par où ils arrivent.', 'Watch where they come from.');
       }
@@ -210,12 +264,21 @@ export class DrillPanel {
 
   private sync() {
     const run = this.run, sim = run.sim;
-    const devices = sim.manualDevicesIn(run.sector);
+    const { controls, manual } = run;
+    if (this.root.dataset.controls !== controls) this.showControls();
     const aiming = run.aim !== null;
-    const showLog = aiming && this.root.dataset.phase !== 'aim';
-    if (showLog) this.pages.select(run.sector, trapPage(devices.findIndex(d => d.id === run.aim)));
-    this.pages.sync(sim, run.sector, devices, run.phase === 'running', aiming);
-    const page = this.pages.current(run.sector, devices.length);
+    if (aiming) this.pages.select(controls, trapPage(manual.findIndex(d => d.id === run.aim)));
+    this.pages.sync(sim, controls, manual, run.phase === 'running', aiming);
+    const page = this.pages.current(controls, manual.length);
+    this.guide.hidden = !run.hasLog;
+    for (const [i, side] of SECTOR_IDS.entries()) {
+      const button = this.sectors[i]!;
+      const selected = side === controls;
+      const cue = !selected && run.phase === 'running' && sim.manualDevicesIn(side).some(d => sim.opportunity(d.id).now);
+      if (button.disabled !== aiming) button.disabled = aiming;
+      if (button.getAttribute('aria-pressed') !== String(selected)) button.setAttribute('aria-pressed', String(selected));
+      button.classList.toggle('cue', cue);
+    }
     this.root.dataset.phase = run.phase;
     this.root.dataset.sector = run.sector;
     text(this.count, L('Arrêtés ', 'Stopped ') + run.stopped + ' / ' + DRILL_SIZE);
@@ -242,6 +305,7 @@ export class DrillPanel {
       }
       const result = results?.[id];
       const status = state === 'broken' ? S().night.broken
+        : run.phase === 'ready' && !run.onRoute.has(id) ? L('Hors trajet', 'Off route')
         : result?.fired ? trapEffect(device.type, result.contacts ?? result.hits, result.kills)
         : result ? L('Inutilisé', 'Unused')
         : state === 'active' ? visibleEffect(device, sim.time) || S().night.active : state === 'rearming' ? Math.ceil(device.timer) + ' s'

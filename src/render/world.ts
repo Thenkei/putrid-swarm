@@ -199,7 +199,7 @@ export interface WorldFrame {
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
   readonly drivewayPreview?: DepartureRoute;
-  /** Only the stationary clearance diagram can reveal a piece behind the wagon. */
+  /** In clearance and practice views, reveal only the route or pieces actually under the wagon. */
   readonly drivewayTargets?: readonly Cell[];
   /** Seconds since the car shut off after returning from an outing. */
   readonly exhaustAge?: number;
@@ -797,7 +797,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       if (depthOf(view.rot, x, y) + .3 >= centreDepth) return false;
       const point = project(view, x, y);
       return propPaintedAt(view, prop, point.x, point.y);
-    })) opacity = .32;
+    })) {
+      opacity = .32;
+      revealedProps?.add(prop);
+    }
     if (SWAYS.has(prop.kind) && sightlines.length) {
       const height = art.h * z;
       const canopyY = p.y + height * (0.38 - foot[1]);
@@ -1951,7 +1954,10 @@ export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: num
   if (!inView(view, sx, sy)) return null;
   const front = frontDevicePaint(view, devices, sx, sy, nightControls, frame);
   const time = frame?.time ?? 0;
-  const revealed = (d: DeviceVisual) => frame?.repairs && (d.hpRatio < 1 || d.state === 'broken') ? leafyProps : frame?.revealedProps;
+  const revealed = (d: DeviceVisual) => {
+    if (!frame?.repairs || (d.hpRatio >= 1 && d.state !== 'broken')) return frame?.revealedProps;
+    return frame.revealedProps?.size ? new Set([...leafyProps, ...frame.revealedProps]) : leafyProps;
+  };
   if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, revealed(front.device))) return front.device;
   const g = unproject(view, sx, sy);
   const tile = devices.find(d => d.x === Math.floor(g.gx) && d.y === Math.floor(g.gy));

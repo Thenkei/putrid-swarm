@@ -1,7 +1,8 @@
 import { NIGHT_LEAD_IN } from './data/waves';
+import { sectorOf } from './map';
 import { NightSim, type SimEvent } from './night';
 import { SECTOR_IDS, type SectorId, type YardState } from './types';
-import type { Trail } from './yard-forecast';
+import { approachFrom, coversRoute, type Trail } from './yard-forecast';
 
 export const DRILL_SIZE = 3;
 export const DRILL_STEP = 1 / 60;
@@ -12,6 +13,10 @@ type Phase = 'ready' | 'running' | 'paused' | 'aim' | 'reached' | 'clear' | 'tim
 export class YardDrill {
   readonly sim: NightSim;
   readonly trail: Trail;
+  readonly path;
+  readonly onRoute: ReadonlySet<number>;
+  private selected: SectorId;
+  private readonly logs;
   phase: Phase = 'ready';
   door: SectorId | null = null;
   aim: number | null = null;
@@ -27,6 +32,21 @@ export class YardDrill {
     const practice = { breath: 0, hold: 0, dawn: 55, waves: [{ groups: [group] }] };
     this.sim = new NightSim(practice, yard, 0);
     this.sim.time = NIGHT_LEAD_IN;
+    this.path = approachFrom(yard, this.trail);
+    this.onRoute = new Set(this.sim.devices.filter(d => d.state !== 'broken' && coversRoute(d, this.path)).map(d => d.id));
+    this.logs = this.sim.devices.filter(d => d.type === 'log' && d.state !== 'broken').sort((a, b) => a.id - b.id);
+    // Keep the starting hedge fixed even if the fences send this file to another door.
+    const door = this.path.doors[0] ?? sector;
+    const useful = (side: SectorId) => this.sim.manualDevicesIn(side).some(d => this.onRoute.has(d.id));
+    this.selected = door !== sector && !useful(sector) && useful(door) ? door : sector;
+  }
+
+  get controls() { return this.selected; }
+  get manual() { return this.sim.manualDevicesIn(this.selected); }
+  get hasLog() { return this.logs.some(d => d.state !== 'broken'); }
+
+  selectControls(sector: SectorId) {
+    if (this.aim === null) this.selected = sector;
   }
 
   get finished() { return this.phase === 'clear' || this.phase === 'reached' || this.phase === 'timeout'; }
@@ -44,9 +64,12 @@ export class YardDrill {
   fire(id: number): boolean {
     if (this.phase !== 'running' && this.phase !== 'aim') return false;
     if (this.aim !== null && this.aim !== id) return false;
-    if (!this.sim.manualDevicesIn(this.sector).some(device => device.id === id)) return false;
-    if (!this.sim.trigger(id).ok) return false;
-    if (this.sim.device(id)?.type === 'log') this.missed = false;
+    if (!this.sim.takesOrder(id)) return false;
+    const result = this.sim.trigger(id);
+    if (!result.ok) return false;
+    const device = result.value;
+    this.selected = sectorOf(device.x, device.y);
+    if (device.type === 'log') this.missed = false;
     this.play();
     return true;
   }
@@ -72,8 +95,10 @@ export class YardDrill {
     if (this.door) this.phase = 'reached';
     else if (sim.outcome !== 'ongoing') this.phase = this.stopped === DRILL_SIZE ? 'clear' : 'timeout';
     else if (!this.coached && this.guided) {
-      const log = sim.manualDevicesIn(this.sector).find(d => d.type === 'log' && sim.opportunity(d.id).now);
+      // A horn can pull them off the predicted line. Trust the same live cue as the night desk.
+      const log = this.logs.find(d => sim.opportunity(d.id).now);
       if (log) {
+        this.selected = sectorOf(log.x, log.y);
         this.coached = true;
         this.aim = log.id;
         this.phase = 'aim';
