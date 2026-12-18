@@ -26,6 +26,41 @@
 .meeting-cargo { border-top:1px solid #584229; }
 .meeting .meeting-cargo .res { padding:0; background:none; }
 .meeting .encounter:not(:has(.pay)) .meeting-cargo { display:none; }
+.meeting-work { padding:6px 10px; border-top:1px solid #584229; }
+.meeting .work-balance {
+  display:flex;
+  align-items:center;
+  gap:3px 6px;
+  flex-wrap:wrap;
+  color:#cdd7ac;
+  font:17px/1.2 var(--hud-font);
+}
+.meeting .work-balance.late { color:#ffa789; }
+.meeting .work-balance .res { padding:0; background:none; color:inherit; }
+.meeting .work-offer {
+  display:none;
+  width:100%;
+  background:#43331d;
+  border:1px solid #b78a4c;
+  border-radius:4px;
+  color:#ffda90;
+  font:inherit;
+  cursor:pointer;
+}
+.meeting .work-duration { display:none; color:var(--cream-dim); }
+.meeting .has-offer .work-offer:enabled,
+.meeting .has-offer .work-offer:disabled + .work-duration {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:1px 5px;
+  min-height:44px;
+  margin-top:5px;
+}
+.meeting .work-offer .res { padding:0; background:none; }
+.meeting .work-offer:is(:hover,:focus-visible) { background:#644a27; border-color:#ffda90; }
+.meeting .choice .net-delivery { color:#ebcb91; }
 .meeting .encounter h2:has(.meeting-jump) {
   display:flex;
   justify-content:space-between;
@@ -49,6 +84,9 @@
 .meeting .choice.blocked { opacity:1; background:#221d18; border-color:#56452f; }
 .meeting .choice.blocked :is(.key,.what > :not(.why),.when) { opacity:.64; }
 .meeting .choice .why { flex-wrap:wrap; gap:3px; }
+.meeting .pay-items { display:flex; flex-wrap:wrap; gap:4px; }
+.meeting .pay-items .res { font-size:18px; }
+.meeting .pay-items .res img { width:22px; height:20px; object-fit:contain; }
 .meeting .pay-row.refused { opacity:1; color:#aa987b; }
 .meeting .pay-refused { color:#eeac90; font-size:16px; }
 .meeting .pay-row .btn.step { min-height:44px; }
@@ -130,7 +168,10 @@
     background:#20170f;
     font-size:16px;
   }
-  .meeting .meeting-time, .meeting .meeting-cargo { padding:4px 6px; gap:2px 5px; }
+  .meeting .meeting-time, .meeting .meeting-cargo, .meeting .meeting-work { padding:4px 6px; gap:2px 5px; }
+  .meeting .work-balance { gap:2px 4px; font-size:15px; }
+  .meeting .work-offer { font-size:15px; padding:2px; }
+  .meeting .choice .work-balance { font-size:14px; }
   .meeting .encounter:not(:has(.pay)) .meeting-cargo { display:flex; }
   .meeting .meeting-cargo .cost { gap:3px; }
   .meeting .encounter .res { padding:0; font-size:16px; gap:2px; }
@@ -201,6 +242,13 @@
     overflow-y:auto;
     scrollbar-width:thin;
     overscroll-behavior:contain;
+  }
+  @media (max-width:680px) {
+    #ui .meeting .pay-stake b { display:none; }
+    #ui .meeting .pay-stake .tally { letter-spacing:0; }
+    .meeting .pay-stake .pay-items { gap:3px; }
+    .meeting .pay-stake .pay-items .res { gap:1px; }
+    .meeting .pay-stake .pay-items .res img { width:17px; height:16px; }
   }
   .meeting .pay-row { font-size:16px; gap:5px; min-height:45px; border-bottom:1px solid #57412d; }
   .meeting .pay-row .res { min-width:37px; }

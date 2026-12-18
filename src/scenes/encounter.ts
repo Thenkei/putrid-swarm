@@ -35,6 +35,7 @@ import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
 import { daylightMeter, costLine, inventoryBar, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
 import { goHomeStretch } from './flow';
 import { WashersBoard, type Landing, type Side } from './washers';
+import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
 import guardedCamperUrl from '../assets/camper-guarded.webp';
 import './met.css';
@@ -235,11 +236,11 @@ export class EncounterPanel {
     if (encounter.kind === 'dispute') {
       if (encounter.stage === 'game') {
         // The table keeps its own animation: it is built once and left alone.
-        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), '', 'wide');
+        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), '', null);
         return;
       }
       if (encounter.stage === 'price') {
-        this.mount(encounter.rival, this.appraisalView(encounter), '', 'wide');
+        this.mount(encounter.rival, this.appraisalView(encounter), '', null);
         this.modal?.querySelector<HTMLButtonElement>('button')?.focus();
         return;
       }
@@ -247,10 +248,13 @@ export class EncounterPanel {
       return this.mount(encounter.rival, this.disputeView(encounter), reaction);
     }
     if (encounter.stage === 'fight') return this.mount(encounter.group, this.fightView(encounter.group, encounter.fight, 'ambush'), exchange || reaction);
-    return this.mount(encounter.group, this.payment ? this.payView(encounter, this.payment) : this.ambushView(encounter), reaction);
+    const summary = this.returnSummary();
+    const body = this.payment ? this.payView(encounter, this.payment, summary) : this.ambushView(encounter);
+    return this.mount(encounter.group, body, reaction, summary);
   }
 
-  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], reaction: Reaction, layout: 'side' | 'wide' = 'side'): void {
+  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], reaction: Reaction, summary: HTMLElement | null = this.returnSummary()): void {
+    const layout = summary ? 'side' : 'wide';
     const opening = !this.modal;
     const encounter = this.state.encounter;
     const guarded = who === 'camper' && (encounter?.stage === 'refused' || acquaintance(this.state, 'camper').standing === 'grudge');
@@ -275,7 +279,7 @@ export class EncounterPanel {
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
     const card = el('div', { class: `card dialogue encounter met ${layout}`, data: { motion: opening ? 'enter' : reaction } },
-      [layout === 'side' ? illustration : null, layout === 'side' ? this.returnSummary() : null, el('div', { class: 'body' }, body)]);
+      [layout === 'side' ? illustration : null, summary, el('div', { class: 'body' }, body)]);
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
@@ -381,6 +385,7 @@ export class EncounterPanel {
     const deal: (HTMLElement | string)[] = [];
     if (choice.gives) deal.push(el('span', { class: 'deal' }, [s.gives, ' ', costLine(choice.gives, undefined, '−')]));
     if (choice.gains) deal.push(el('span', { class: 'deal' }, [s.yours, ' ', costLine(choice.gains, undefined, '+')]));
+    deal.push(...choiceDetails(this.state, choice));
     const run = (): void => this.choose(choice);
     this.keys[index] = run;
     const remaining = Math.max(0, spareHours(this.state) - choice.maxHours);
@@ -479,12 +484,16 @@ export class EncounterPanel {
     this.modal?.querySelector<HTMLButtonElement>('[data-choice="pay"]')?.focus();
   }
 
-  private payView(ambush: Ambush, payment: Record<ResourceId, number>): (HTMLElement | null)[] {
+  private payView(ambush: Ambush, payment: Record<ResourceId, number>, summary: HTMLElement): (HTMLElement | null)[] {
     const s = S().encounter;
     const trunk = this.state.outing?.trunk;
     if (!trunk) return [];
     const tally = el('span', { class: 'tally' });
-    tally.setAttribute('role', 'status');
+    const items = el('span', { class: 'pay-items' });
+    // The last payment row can be off screen in landscape. Keep every
+    // selected item next to the count, including after an automatic swap.
+    const stake = el('p', { class: 'stake pay-stake' }, [el('b', { text: s.pay.title }), tally, items]);
+    stake.setAttribute('role', 'status');
     const confirm = el('button', { class: 'btn btn-primary', text: s.pay.confirm, onClick: () => {
       if (units(payment) !== ambush.toll) return;
       const step = this.apply({ type: 'pay', payment });
@@ -504,9 +513,7 @@ export class EncounterPanel {
           onClick: () => {
             payment[id] += by;
             audio.play('click');
-            refresh();
-            const delivery = this.modal?.querySelector('.meeting-cargo');
-            delivery?.replaceChildren(...this.deliveryLine().childNodes);
+            refresh(true);
             if (button.disabled) (by === -1 ? more : less).focus({ preventScroll: true });
           },
         });
@@ -521,9 +528,14 @@ export class EncounterPanel {
       ]);
       return { id, row, count, less, more };
     });
-    const refresh = () => {
+    const work = paymentWork(this.state, ambush, payment, () => refresh());
+    if (work) summary.append(work.element);
+    const refresh = (manual = false) => {
+      work?.update(manual);
+      summary.querySelector('.meeting-cargo')?.replaceChildren(...this.deliveryLine().childNodes);
       const picked = units(payment);
       tally.textContent = fmt(s.pay.count, { n: picked, total: ambush.toll });
+      items.replaceChildren(...RESOURCE_IDS.filter(id => payment[id]).map(id => resourceChip(id, payment[id])));
       confirm.disabled = picked !== ambush.toll;
       for (const { id, count, less, more } of rows) {
         count.textContent = String(payment[id]);
@@ -535,7 +547,7 @@ export class EncounterPanel {
     this.keys = [];
     return [
       el('h2', { text: s.group[ambush.group].name }),
-      el('p', { class: 'stake' }, [el('b', { text: s.pay.title }), tally]),
+      stake,
       el('div', { class: 'pay' }, rows.map(({ row }) => row)),
       el('div', { class: 'actions' }, [
         el('button', { class: 'btn', text: s.pay.back, onClick: () => this.cancelPayment() }),

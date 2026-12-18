@@ -1,7 +1,8 @@
 import { BARRICADE, DEVICES, HOUSE_MAX_HP, HOUSE_REPAIR } from './data/devices';
+import { driveThroughYard } from './driveway';
 import { sectorOf } from './map';
 import { ok, RESOURCE_IDS, SECTOR_IDS, type Cost, type ResourceId, type DeviceTypeId, type GameState, type Result, type SectorId, type YardState } from './types';
-import { barricadeMaxHp, fenceProblem, repairBarricade, repairCostOf, repairDevice, repairHouse, type YardError } from './yard';
+import { barricadeMaxHp, fenceProblem, missingFor, repairBarricade, repairCostOf, repairDevice, repairHouse, type YardError } from './yard';
 
 export type RepairKey = 'house' | SectorId | number;
 
@@ -64,6 +65,12 @@ export function repairEstimate(yard: YardState) {
     }
   }
   return { cost, hours, blocked, actions };
+}
+
+/** Materials the wagon must bring back, including damage from crossing the yard. */
+export function repairReserve(state: GameState) {
+  const { cost, hours } = repairEstimate(driveThroughYard(state.yard));
+  return { required: missingFor(state.inventory, cost), hours };
 }
 
 export function healthAt(yard: YardState, key: RepairKey): number {

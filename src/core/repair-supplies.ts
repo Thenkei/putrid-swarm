@@ -1,21 +1,19 @@
 import { HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef } from './data/locations';
-import { driveThroughYard } from './driveway';
 import { deliveryAfterPayment, NO_STOCK, units } from './encounters';
 import { epicFlag, mopedGain } from './epics';
 import { hasSlipped } from './finish';
 import { isUnlocked, visitBudget, visitSearchesLeft } from './game';
 import { GARAGE_WORKBENCH, hasViceLeftovers } from './garage-vice';
 import { spotRevealed } from './planque';
-import { repairEstimate } from './repairs';
+import { repairReserve } from './repairs';
 import { RESOURCE_IDS, type Cost, type GameState, type LocationId, type ResourceId } from './types';
 import { gain, missingFor } from './yard';
 
 /** Count only the portion of the current cargo that will reach the yard. */
 export function repairNeed(state: GameState) {
-  const { cost, hours } = repairEstimate(driveThroughYard(state.yard));
-  const stock = gain(state.inventory, deliveryAfterPayment(state, {}));
+  const { required, hours } = repairReserve(state);
   const home = state.hoursLeft - (state.where === 'home' || state.where === 'road' ? 0 : LOCATIONS[state.where].travelHours);
-  return { missing: missingFor(stock, cost), hours, home };
+  return { missing: missingFor(deliveryAfterPayment(state, {}), required), hours, home };
 }
 
 type Amounts = Partial<Record<ResourceId, number>>;

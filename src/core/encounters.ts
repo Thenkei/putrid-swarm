@@ -72,8 +72,8 @@ const covers = (stock: Inventory, cost: Cost): boolean => units(missing(stock, c
 
 /** What would actually reach the refuge after handing over these items.
  * The toll comes out of the full boot before the moped takes its share. */
-export function deliveryAfterPayment(state: GameState, payment: Cost): Inventory {
-  const cargo = minus(state.outing?.trunk ?? NO_STOCK, payment);
+export function deliveryAfterPayment(state: GameState, payment: Cost, received: Cost = {}): Inventory {
+  const cargo = minus(plus(state.outing?.trunk ?? NO_STOCK, received), payment);
   return epicFlag(state, 'loaded') ? mopedCargo(cargo).kept : cargo;
 }
 
