@@ -470,10 +470,7 @@ def board_turn():
             atlas.paste(Image.fromarray(cel, "RGBA"), (i * BOARD_CEL[0], v * BOARD_CEL[1]))
     atlas.save(SPRITES / "hero_board_turn.webp", quality=88, method=5)
     print(f"✓ hero_board_turn.webp {atlas.width}x{atlas.height}")
-    listing = SPRITES.parent / "manifest.json"
-    manifest = json.loads(listing.read_text())
-    manifest["hero_board_turn"] = {"file": "sprites/hero_board_turn.webp", "w": atlas.width, "h": atlas.height}
-    listing.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    # This sheet is a reference. tools/bake-wagon.mjs produces the runtime poses.
     acts = json.loads(LAYOUT.read_text())
     acts["boardTurn"] = {"cels": 3, "variants": len(strips)}
     LAYOUT.write_text(json.dumps(acts, indent=2) + "\n")
@@ -507,11 +504,7 @@ def board(sheet_dir):
             atlas.paste(Image.fromarray(cel, "RGBA"), (i % columns * BOARD_CEL[0], (v * per + i // columns) * BOARD_CEL[1]))
     atlas.save(SPRITES / "hero_board.webp", quality=88, method=5)
     print(f"✓ hero_board.webp {atlas.width}x{atlas.height}")
-    # Its entry in the asset list, read again just before it is written: other tools write that file too.
-    listing = SPRITES.parent / "manifest.json"
-    manifest = json.loads(listing.read_text())
-    manifest["hero_board"] = {"file": "sprites/hero_board.webp", "w": atlas.width, "h": atlas.height}
-    listing.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
+    # Keep the original painted poses as inputs for tools/wagon-boarding.mjs.
     acts = json.loads(LAYOUT.read_text())
     acts["board"] = {**layout, "columns": columns, "rowsPerVariant": per}
     LAYOUT.write_text(json.dumps(acts, indent=2) + "\n")

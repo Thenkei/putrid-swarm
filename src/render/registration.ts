@@ -50,16 +50,23 @@ export function gardenBase(kind: 'veg' | 'woodpile', rot: Rot) {
   return kind === 'veg' ? beds[rot] : shelter[rot];
 }
 
-// Both cameras see the near pair of tyres. Register their midpoint to the same
-// screen offset from the parking-space centre as the front and boarding paintings.
-const frontWheelOffset = { x: (137 + 268) / 2 - 320 * .5, y: (239 + 170) / 2 - 242 * .76 };
-const rearCarFit: PaintFit = { shearY: -TH / TW - (148 - 222) / (268 - 137), scaleY: 1 };
-const rearCarFoot: Foot = [.5, ((222 + 148) / 2 - frontWheelOffset.y + rearCarFit.shearY * frontWheelOffset.x) / 225];
+// Measurements on the 2D paintings, in a 320 × 242 reference frame.
+// Both cameras use the same axle midpoint. The images are stored at 1.5×.
+export const WAGON = {
+  front: 'wagon_front', back: 'wagon_back', occupied: 'wagon_return', ferry: 'wagon_ferry',
+  foot: [.5, .76], w: 320, h: 242, yardHeight: 112,
+  frontContacts: [[136,235], [265,177]],
+  rearContacts: [[159,237], [271,159]],
+  rearFoot: [.5+14/320, .76-8/242],
+  tailLights: [[26,153], [120,181]],
+  rearHubs: [[169.81,201.72,11.57,19.89,-.537], [279.89,127.09,9.25,17.64,-.55]],
+  ferryHubs: [[150.19,201.72,11.57,19.89,.537], [40.11,127.09,9.25,17.64,.55]],
+} as const;
 
 // Paired landmarks measured on the artwork: wheelbase centre, masonry base, post base or
 // trunk at soil level. Roofs, canopies, buckets and batteries are outside these footprints.
 export const PROP_FEET: Readonly<Record<PropKind, readonly [Foot, Foot]>> = {
-  car: [[0.50, 0.76], rearCarFoot], well: [[0.455, 0.895], [0.50, 0.89]],
+  car: [WAGON.foot, WAGON.rearFoot], well: [[0.455, 0.895], [0.50, 0.89]],
   woodpile: [shelter[0].foot, shelter[1].foot], veg: [beds[0].foot, beds[1].foot],
   apple: [[0.46, 0.932], [0.486, 0.931]], oak: [[0.494, 0.926], [0.466, 0.932]],
   rock: [[0.49, 0.812], [0.487, 0.812]], barrel: [[0.504, 0.901], [0.50, 0.90]],
@@ -68,8 +75,7 @@ export const PROP_FEET: Readonly<Record<PropKind, readonly [Foot, Foot]>> = {
 
 export function propMount(kind: PropKind, rot: Rot, height: number): { h: number; foot: Foot; fit?: PaintFit } {
   if (kind === 'veg' || kind === 'woodpile') return gardenBase(kind, rot);
-  const foot = PROP_FEET[kind][rot];
-  return kind === 'car' && rot === 1 ? { h: height * 225 / 242, foot, fit: rearCarFit } : { h: height, foot };
+  return { h: height, foot: PROP_FEET[kind][rot] };
 }
 
 export function propRoot(view: View, prop: Prop): Point {

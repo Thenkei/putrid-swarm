@@ -2,7 +2,9 @@ import { BRAKING_SECONDS, journey, roadMotion, type Approach, type Journey } fro
 import type { GameState } from '../core/types';
 import { calmMotion } from '../render/lighting';
 import { countryRoad } from '../render/country-road';
+import { smoothstep } from '../render/noise';
 import { DAY_HOURS } from '../core/data/locations';
+import { oneArmed } from './common';
 import { RoadRadio } from './road-radio';
 import './road-drive.css';
 
@@ -74,7 +76,16 @@ export class RoadDrive {
     this.radio.update(dt, left);
   }
 
-  render(ctx: CanvasRenderingContext2D, arrivalAge: number | 'stop') {
+  /** Outbound travel has already charged the fare in hours. Let the light
+   * travel with the car, reaching the committed clock at the arrival. */
+  daylight(departureHours: number | undefined, arrivalAge: number | 'stop') {
+    const end = this.state.hoursLeft;
+    if (departureHours === undefined || arrivalAge === 'stop' || calmMotion()) return 1 - end / DAY_HOURS;
+    const progress = smoothstep(0, this.plan.seconds, this.elapsed + arrivalAge);
+    return 1 - (departureHours + (end - departureHours) * progress) / DAY_HOURS;
+  }
+
+  render(ctx: CanvasRenderingContext2D, arrivalAge: number | 'stop', dusk = 1 - this.state.hoursLeft / DAY_HOURS) {
     const {approach} = this.plan;
     const still = calmMotion();
     // Keep rolling under the arrival text. The car, tyres and verge all stop at
@@ -84,7 +95,7 @@ export class RoadDrive {
     const motion = roadMotion(duration - time, true);
     const distance = roadMotion(duration, true).remaining - motion.remaining + this.extraDistance;
     return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,
-      still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || this.state.escape ? -1 : 1,
-      approach, still ? 0 : time, 1-this.state.hoursLeft/DAY_HOURS);
+      still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || !!this.state.escape,
+      approach, still ? 0 : time, dusk, oneArmed(this.state));
   }
 }

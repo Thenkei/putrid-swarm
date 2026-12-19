@@ -43,7 +43,7 @@
   text-align: left;
   text-shadow: 0 2px 6px #000;
 }
-.travel-summary:has(.travel-load) header { max-width: calc(100% - clamp(224px, 32vw, 380px)); }
+.travel-summary:has(.travel-load) header { max-width: calc(100% - clamp(266px, 32vw, 380px)); }
 .travel-summary .center-col h1 {
   width: 100%;
   font-size: clamp(16px, 2.1vw, 28px);
@@ -272,12 +272,19 @@
 /* The camera can crop a little canopy on a wide phone, keeping the wagon
    and the verge in frame with no vertical bars under the controls. */
 @media (min-aspect-ratio: 16/9) {
-  #stage:has(.travel-summary:not([hidden]), .road-talk.at-stop) #game {
+  #stage:has(.travel-hud, .road-talk.at-stop) #game {
     inset: 50% auto auto 50%;
     transform: translate(-50%, -50%);
     width: min(1664px, calc(100vw / var(--stage-scale)));
     height: auto;
   }
+}
+/* The radio has not appeared yet. Leave the roof and windscreen clear
+   during the ignition close-up, even on a short landscape phone. */
+#stage:has(.travel-summary[hidden]) #subtitle {
+  top: auto;
+  bottom: calc(var(--road-bottom) / var(--stage-scale));
+  width: max-content;
 }
 @media (orientation: portrait) {
   #stage:has(.travel-hud, .road-talk) {
@@ -285,7 +292,7 @@
     --road-y: calc(46dvh - var(--road-height) / 2);
     --road-end: calc(var(--road-y) + var(--road-height));
   }
-  #stage:has(.travel-summary:not([hidden]), .road-talk.at-stop) #game {
+  #stage:has(.travel-hud, .road-talk.at-stop) #game {
     inset: calc(360px - 4dvh / var(--stage-scale)) auto auto 50%;
     transform: translate(-50%, -50%);
     height: calc(var(--road-height) / var(--stage-scale));
@@ -299,7 +306,7 @@
   }
   .travel-summary .center-col header { max-width: 100%; }
   .travel-summary header h1 { font-size: clamp(17px, 4.9vw, 25px); }
-  .travel-summary .travel-load {
+  .travel-summary .travel-load, .travel-summary.reading .travel-load {
     position: absolute;
     top: calc(var(--road-end) + 5px);
     max-width: calc(100% - var(--road-left) - var(--road-right));
@@ -310,6 +317,13 @@
     gap: 6px;
   }
   .travel-load p { flex: none; }
+  .travel-summary.reading .return-stock {
+    flex: none;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px 0;
+  }
+  .return-stock > strong { grid-column: 1 / -1; text-align: center; }
   .travel-summary.on-road:not([hidden]) {
     display: flex;
     flex-direction: column;
@@ -326,5 +340,10 @@
   #stage:has(.travel-hud) #subtitle {
     top: calc(360px + (var(--road-y) - 50dvh + 8px) / var(--stage-scale));
     max-width: 96%;
+  }
+  #stage:has(.travel-summary[hidden]) #subtitle {
+    top: calc(360px + (var(--road-end) - 50dvh + 12px) / var(--stage-scale));
+    bottom: auto;
+    max-width: 90%;
   }
 }

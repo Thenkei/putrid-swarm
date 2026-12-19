@@ -43,6 +43,42 @@ try {
     const stock=()=>page.evaluate(()=>{const s=window.__app.state;return [s.inventory,s.hoursLeft,s.yard];});
     const text=()=>page.locator('.info-card').innerText();
     if (!phone) {
+      // Compare the actual decoded artwork at one scale, without the camera
+      // cut. A different body or pivot at ignition should fail visibly here.
+      const seams = await page.evaluate(async () => {
+        const {carDepartureShot,departingCar,drawDepartingCar}=await import('/src/render/car-departure.ts');
+        const {sprite}=await import('/src/engine/assets.ts');
+        const {WAGON}=await import('/src/render/registration.ts');
+        const surface=document.createElement('canvas');
+        surface.width=600; surface.height=444;
+        const c=surface.getContext('2d',{willReadFrequently:true});
+        const root={x:255,y:18+363*WAGON.foot[1]};
+        const paint=draw=>{
+          c.clearRect(0,0,600,444);
+          draw();
+          return c.getImageData(0,0,600,444).data;
+        };
+        const parked=paint(()=>c.drawImage(sprite(WAGON.front).img,15,18,480,363));
+        function overlap(a,b,limit=600) {
+          let both=0, either=0;
+          for(let i=3;i<a.length;i+=4) {
+            if((i>>2)%600>=limit)continue;
+            const u=a[i]>127,v=b[i]>127;
+            if(u&&v)both++;
+            if(u||v)either++;
+          }
+          return both/either;
+        }
+        return [false,true].map(oneArm=>{
+          const s=carDepartureShot(oneArm);
+          const pose=(t,way)=>paint(()=>drawDepartingCar(c,departingCar(s,t,0,way),root,363));
+          // Exclude the figure standing on the right at the end of the walk.
+          return {oneArm,arrival:overlap(parked,pose(0,'up'),300),turn:overlap(parked,pose(0,'left'),300),
+            ignition:overlap(pose(s.ignitionAt-.001),pose(s.ignitionAt))};
+        });
+      });
+      console.log('Parked, boarding and ignition overlap',seams);
+      for (const {arrival,turn,ignition} of seams) assert.ok(Math.min(arrival,turn,ignition)>.98);
       // Hugo can pull out nose first past the log. Only closing that exit
       // with the next placement should make him ask how he will get out.
       await yard([],[15,11]);
@@ -194,6 +230,45 @@ try {
     await click('.travel-skip');
     await page.waitForSelector('.take-car');
     assert.deepEqual((await stock())[2].devices,result.devices);
+    // A clear repeat trip joins the actual manoeuvre in progress. A driver
+    // who chose reduced motion still goes straight to the road.
+    for (const visits of [1,2]) {
+      const start = await page.evaluate(async visits=>{
+        const {newGame}=await import('/src/core/game.ts');
+        const {MapScene}=await import('/src/scenes/map.ts');
+        const a=window.__app, base=newGame(11);
+        base.locations.garage.visits=visits;
+        a.state=base;
+        a.swap(new MapScene(a));
+        a.scene.drive('garage');
+        a.tick(.23);
+        const s=a.scene;
+        s.update=()=>{};
+        return {route:s.shot?.route, road:s.roadStart, hidden:s.summary.hidden, walking:!!s.approach,
+          cruising:s.drive.elapsed>0, started:s.engineStarted};
+      },visits);
+      const reduced=width===390;
+      assert.equal(start.walking,false);
+      assert.equal(start.started,true);
+      assert.equal(start.hidden,!reduced);
+      assert.equal(start.cruising,reduced);
+      assert.equal(start.route,reduced?undefined:visits===1?'forward':'reverse');
+      assert.ok(reduced ? start.road===0 : start.road>1 && start.road<3);
+      await page.waitForFunction(()=>window.__app.fade===0);
+      await shot('repeat-'+visits);
+      if (visits===1) {
+        await page.evaluate(()=>{
+          const s=window.__app.scene;
+          delete s.update;
+          for(let t=0;t<s.roadStart+.5;t+=.05) s.update(.05);
+          s.update=()=>{};
+        });
+        await check('.travel-summary h1');
+      }
+      await click('.travel-skip');
+      await page.waitForSelector('.travel-hud',{state:'detached'});
+      await page.waitForFunction(()=>!window.__app.pendingScene);
+    }
     assert.deepEqual(errors,[]);
     console.log(lang,width,'driveway preview, map, departure, damage, both arrival frames and unloading OK');
     await page.close();

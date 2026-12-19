@@ -4,25 +4,62 @@ import ACTS from './hero-acts.json';
 import { carManeuver, departureTiming, PARKED, type DepartureRoute } from '../core/car-path';
 import { sprite, type Sprite } from '../engine/assets';
 import { clamp01, smoothstep } from './noise';
-import { PROP_FEET } from './registration';
+import { PROP_FEET, WAGON } from './registration';
 import type { DrivewayImpact } from '../core/driveway';
-import { groundMatrix, project, type Point, type View } from './projection';
+import { groundMatrix, project, TH, TW, type Point, type View } from './projection';
+import type { Particle } from './world';
 
 export { carManeuver } from '../core/car-path';
 
 // Seconds spent approaching, opening the door, ducking in, then pulling it shut.
 // With one hand he has to turn, brace and change his grip before the door can close.
-const BOARDING = [0.36, 0.65, 0.98, 1.25] as const;
-const BOARDING_ONE_ARM = [0.53, 1.22, 1.94, 2.37] as const;
 /**
- * The painted boarding (hero_board, tools/hero-acts.py): when each of its eight keys is reached, from his halt where
+ * The painted boarding (wagon_board, tools/wagon-boarding.mjs): when each of its eight keys is reached, from his halt where
  * the walk leaves him (turned to the door, at the handle, the door opening, stepping in, sitting down, pulling it,
  * shut) to the latch, which sounds on the last. With one arm it takes him as long as the older poses did.
  */
-const BOARD_KEYS = [0, .2, .34, .5, .68, .86, 1.05, BOARDING[3]] as const;
-const BOARD_KEYS_ONE_ARM = [0, .3, .52, .8, 1.15, 1.55, 1.98, BOARDING_ONE_ARM[3]] as const;
+const BOARD_KEYS = [0, .2, .34, .5, .68, .86, 1.05, 1.25] as const;
+const BOARD_KEYS_ONE_ARM = [0, .3, .52, .8, 1.15, 1.55, 1.98, 2.37] as const;
 const IGNITION_DELAY = 0.1;
 const ROLL_DELAY = 0.45;
+
+// Keep the tracks and the loose gravel under the same two tyres. The samples
+// are in yard space so the wake stays behind even on a skipped render frame.
+function rearContact({ position, yaw }: ReturnType<typeof carManeuver>, side: number) {
+  return {
+    x: position.x + Math.cos(yaw) * side + Math.sin(yaw) * .95,
+    y: position.y + Math.sin(yaw) * side - Math.cos(yaw) * .95,
+  };
+}
+
+function gravelContacts(route: DepartureRoute) {
+  const { duration, forwardAt } = departureTiming(route);
+  const contacts: (Point & { at: number; radius: number; life: number })[] = [];
+  let last = 0;
+  for (let tick = 1; tick <= duration * 60; tick++) {
+    const at = tick / 60;
+    const pose = carManeuver(at, route);
+    if (Math.abs(pose.distance - last) < .38) continue;
+    last = pose.distance;
+    const side = contacts.length % 2 ? .57 : -.57;
+    const speed = Math.abs(pose.distance - carManeuver(at - .1, route).distance) * 10;
+    contacts.push({ ...rearContact(pose, side), at, radius: .46 + .15 * speed, life: at < forwardAt ? .4 : .62 });
+  }
+  return contacts;
+}
+
+const GRAVEL = { reverse: gravelContacts('reverse'), carefulReverse: gravelContacts('carefulReverse'), forward: gravelContacts('forward') };
+
+export function wagonDust(route: DepartureRoute, elapsed: number): Particle[] {
+  const dust: Particle[] = [];
+  for (const puff of GRAVEL[route]) {
+    const age = elapsed - puff.at;
+    if (age <= 0) break;
+    if (age < puff.life) dust.push({ kind: 'dust', x: puff.x, y: puff.y, radius: puff.radius, life: puff.life, age });
+  }
+  return dust;
+}
+
 // Two patches on the near shoulder. Place each leaf at the rear wheel's actual
 // crossing, so it stays put while the camera follows the walk from the house.
 const laneLeaves = (route: DepartureRoute) => Array.from({ length: 11 }, (_, i) => {
@@ -57,14 +94,7 @@ export function* wagonLeaves(secondsSinceRoll: number, route: DepartureRoute = '
   }
 }
 
-interface CarArt {
-  readonly art: Sprite;
-  readonly columnCut: number;
-  // The car body within a cell (left, top, width and height), in source pixels.
-  readonly body: readonly [number, number, number, number];
-}
-
-/** The painted boarding: the car and him in one cel, the car sprite inside it where ACTS.board.car puts it. */
+/** The same empty, articulated and seated rig, with Hugo's painted gestures. */
 interface BoardArt {
   readonly art: Sprite;
   readonly oneArmed: boolean;
@@ -76,13 +106,10 @@ interface BoardArt {
 interface DepartureShot {
   readonly route: DepartureRoute;
   readonly reverseEnd: number;
-  readonly boarding: CarArt;
-  /** Without it the four older poses are switched as before. */
-  readonly board: BoardArt | undefined;
-  /** His turn round to the door when he arrives facing the camera (hero_board_turn): halt, quarter, three quarters. */
+  readonly board: BoardArt;
+  /** His turn round to the door when he arrives facing the camera (wagon_board_turn): halt, quarter, three quarters. */
   readonly turnRound: Sprite | undefined;
   readonly turn: Sprite;
-  readonly poseEnds: readonly number[];
   readonly latchAt: number;
   readonly ignitionAt: number;
   readonly rollAt: number;
@@ -91,35 +118,28 @@ interface DepartureShot {
 }
 
 export type DepartingCar = { readonly position: Point } & (
-  | { readonly kind: 'boarding'; readonly picture: CarArt; readonly pose: number; readonly board?: BoardArt; readonly cel?: number; readonly turning?: Sprite }
-  | { readonly kind: 'driving'; readonly brake: number; readonly pitch: number; readonly steer: number; readonly distance: number; readonly turn: Sprite; readonly yaw: number; readonly shake: number; readonly headlights: number }
+  | { readonly kind: 'boarding'; readonly board: BoardArt; readonly cel: number; readonly turning?: Sprite }
+  | { readonly kind: 'driving'; readonly oneArm?: boolean; readonly brake: number; readonly reverseLamp?: number; readonly pitch: number; readonly steer: number; readonly distance: number; readonly turn: Sprite; readonly yaw: number; readonly shake: number; readonly headlights: number }
 );
 
+export function wagonTurn(oneArm: boolean) {
+  if (!sprite('wagon_tyres') || (oneArm && !sprite('wagon_cabin_one_arm'))) return null;
+  return sprite('car_turn_sweep');
+}
+
 export function carDepartureShot(oneArmed: boolean, route: DepartureRoute = 'reverse', checkingBehind = false): DepartureShot | null {
-  const boarding = sprite(oneArmed ? 'car_boarding_one_arm' : 'car_boarding');
-  const turn = sprite('car_turn_sweep');
-  if (!boarding || !turn || !sprite('car_tyre')) return null;
-  const poseEnds = oneArmed ? BOARDING_ONE_ARM : BOARDING;
-  const latchAt = poseEnds[3];
+  const painted = sprite('wagon_board');
+  const turn = wagonTurn(oneArmed);
+  if (!painted || !turn) return null;
+  const keys = oneArmed ? BOARD_KEYS_ONE_ARM : BOARD_KEYS;
+  const latchAt = keys[7];
   const timing = departureTiming(route);
   const rollAt = latchAt + ROLL_DELAY + (checkingBehind ? .8 : 0);
-  // Two-armed rows first, then one-armed ones: an atlas baked before the one-armed sheet was painted has only the first.
-  const painted = sprite('hero_board');
-  const variants = painted ? Math.round(painted.h / (ACTS.board.rowsPerVariant * ACTS.board.cellHeight)) : 0;
-  const board = painted && variants > (oneArmed ? 1 : 0)
-    ? { art: painted, oneArmed, variants, keys: oneArmed ? BOARD_KEYS_ONE_ARM : BOARD_KEYS } : undefined;
-  const turning = sprite('hero_board_turn');
-  const turnRound = board && turning && ACTS.boardTurn.variants > (oneArmed ? 1 : 0) ? turning : undefined;
   return {
-    route, reverseEnd: timing.reverseEnd, board, turnRound,
-    boarding: {
-      art: boarding,
-      // The retouched right-hand poses start 32 px left of the atlas midpoint.
-      columnCut: oneArmed ? 736 : 768,
-      body: oneArmed ? [4, 7, 630, 474] : [17, 12, 621, 466],
-    },
+    route, reverseEnd: timing.reverseEnd,
+    board: { art: painted, oneArmed, variants: 2, keys },
+    turnRound: sprite('wagon_board_turn'),
     turn,
-    poseEnds,
     latchAt,
     ignitionAt: latchAt + IGNITION_DELAY,
     rollAt,
@@ -148,47 +168,73 @@ const TURN_ROUND = [0, .2, .6] as const;
  * round to the door in the time the boarding gives his halt before that first step, instead of its halt seen from behind.
  */
 export function departingCar(shot: DepartureShot, time: number, dusk: number, arrived?: string | null): DepartingCar {
-  if (shot.board && shot.turnRound && arrived === 'left' && time < shot.board.keys[1]!) {
+  if (shot.turnRound && arrived === 'left' && time < shot.board.keys[1]!) {
     const progress = time / shot.board.keys[1]!;
     const cel = TURN_ROUND.filter(at => at <= progress).length - 1;
-    return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose: 0, board: shot.board, cel, turning: shot.turnRound };
+    return { kind: 'boarding', position: PARKED, board: shot.board, cel, turning: shot.turnRound };
   }
   // The painted boarding holds its last cel, the door shut on him, from the latch until the engine turns over.
-  if (shot.board && time < shot.ignitionAt) {
-    return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose: 0, board: shot.board, cel: boardCel(shot.board.keys, time) };
+  if (time < shot.ignitionAt) {
+    return { kind: 'boarding', position: PARKED, board: shot.board, cel: boardCel(shot.board.keys, time) };
   }
-  const pose = shot.poseEnds.findIndex((end) => time < end);
-  if (pose >= 0) return { kind: 'boarding', position: PARKED, picture: shot.boarding, pose };
   const crank = time - shot.ignitionAt;
-  const shake = crank >= 0 && crank < ROLL_DELAY - IGNITION_DELAY ? Math.sin(crank * 75) * (1 - crank / (ROLL_DELAY - IGNITION_DELAY)) : 0;
-  const headlights = smoothstep(0.78, 0.96, dusk) * smoothstep(0, 0.17, crank);
+  const shake = Math.sin(crank * 58) * smoothstep(0, .04, crank) * (1 - smoothstep(.08, ROLL_DELAY - IGNITION_DELAY, crank));
+  const headlights = smoothstep(.62, .9, dusk) * smoothstep(0, .17, crank);
   const roll = time - shot.rollAt;
   const forward = shot.forwardAt - shot.rollAt;
+  const pose = carManeuver(roll, shot.route);
+  const reverseLamp = shot.route === 'forward' ? 0 : smoothstep(-.24, -.17, roll) * (1 - smoothstep(shot.reverseEnd, forward, roll));
   const brake = shot.route === 'forward' ? 0 : smoothstep(shot.reverseEnd - .32, shot.reverseEnd - .24, roll) * (1 - smoothstep(forward, forward + .08, roll));
-  // The nose lifts as the reversing wagon stops, then settles before it pulls away.
-  const load = smoothstep(shot.reverseEnd - .24, shot.reverseEnd, roll);
-  const rebound = smoothstep(shot.reverseEnd, forward + .12, roll);
-  const pitch = shot.route === 'forward' ? 0 : -.015 * load * (1 - rebound) + .005 * Math.sin(Math.PI * rebound);
-  return { kind: 'driving', turn: shot.turn, ...carManeuver(roll, shot.route), shake, headlights, brake, pitch };
+  // Load the suspension under acceleration and braking. The nose changes
+  // sides on screen mid-turn, so project its lift onto the visible axle span.
+  const rocking = (age: number) => age <= 0 ? 0 : Math.sin(11 * age) * Math.exp(-4 * age);
+  const back = shot.route === 'forward' ? 0 : rocking(roll) - rocking(roll - shot.reverseEnd + .19);
+  const nose = -Math.sin(pose.yaw) - Math.cos(pose.yaw);
+  const pitch = .039 * nose * (back - rocking(roll - forward)) + .004 * Math.sin(pose.distance * 5);
+  return { kind: 'driving', oneArm: shot.board.oneArmed, turn: shot.turn, ...pose, shake, headlights, brake, reverseLamp, pitch };
 }
 
 export const BOARDING_VIEW: View = { x: 0, y: 0, w: 1280, h: 720, rot: 0, zoom: 2.74, cx: 15.62, cy: 12.93 };
 
-// A dolly follows the vehicle, with room in the frame for the next turn. Sample
-// the same path as the tyres and collisions, including the longer careful reverse.
-export function departureView(route: DepartureRoute, elapsed: number): View {
-  const board = BOARDING_VIEW;
-  const { forwardAt, duration } = departureTiming(route);
-  const unfold = smoothstep(-.26, forwardAt + .69, elapsed);
-  const run = smoothstep(forwardAt, duration, elapsed);
-  const follow = smoothstep(-.12, route === 'forward' ? 1.15 : forwardAt, elapsed);
-  const car = carManeuver(elapsed, route).position;
+// The same pivot runs through the door latch, starter and first tyre roll.
+// Move closer as the door shuts, then let the wagon overtake the camera.
+export function departureView(shot: DepartureShot, time: number): View {
+  if (time <= shot.latchAt) return BOARDING_VIEW;
+  const { route, rollAt, forwardAt, duration } = shot;
+  const car = carManeuver(time - rollAt, route).position;
+  const bend = route === 'forward' ? rollAt + 1.3 : forwardAt;
+  const wide = smoothstep(rollAt - .13, bend + .44, time);
+  const lead = smoothstep(bend - .68, bend + .58, time);
+  const exit = smoothstep(duration - 1.65, duration, time);
+  const approach = smoothstep(shot.latchAt, shot.latchAt + .55, time);
+  const zoom = BOARDING_VIEW.zoom + (3.78 - BOARDING_VIEW.zoom) * approach - 1.28 * wide - .46 * exit;
+  // Allow some travel across the frame on the way out of the bay.
+  const drift = .58 * (1 - lead);
+  const dx = -12 + drift * TW / 2 * (car.x - PARKED.x - car.y + PARKED.y) - 42 * lead + 66 * exit;
+  const dy = 30 + drift * TH / 2 * (car.x - PARKED.x + car.y - PARKED.y) - 9 * lead + 6 * exit;
   return {
-    ...board,
-    zoom: board.zoom - .54 * unfold + .56 * run,
-    cx: board.cx + (car.x - 1.12 - board.cx) * follow,
-    cy: board.cy + (car.y - 1.37 - board.cy) * follow,
+    ...BOARDING_VIEW, zoom,
+    cx: BOARDING_VIEW.cx + approach * (car.x - dy / TH - dx / TW - BOARDING_VIEW.cx),
+    cy: BOARDING_VIEW.cy + approach * (car.y - dy / TH + dx / TW - BOARDING_VIEW.cy),
   };
+}
+
+/** A close pair of crowns passes between the camera and both roads. The
+ * foreground keeps moving through the cut, even while the ground changes. */
+export function drawCanopyCut(ctx: CanvasRenderingContext2D, age: number) {
+  if (Math.abs(age) >= .58) return;
+  const beech = sprite('forest_stands_beech'), oak = sprite('forest_stands_oak');
+  if (!beech || !oak) return;
+  const { w, h } = BOARDING_VIEW;
+  ctx.save();
+  ctx.globalAlpha = 1 - smoothstep(.34, .58, Math.abs(age));
+  const x = w / 2 - age * 3100;
+  const y = h / 2 - age * 1488;
+  ctx.drawImage(oak.img, x - 1120, y - 455, 2098, 1892);
+  ctx.drawImage(beech.img, x - 867, y - 920, 1914, 2236);
+  ctx.fillStyle = 'rgba(25, 16, 14, ' + (.62 * (1 - smoothstep(0, .44, Math.abs(age)))) + ')';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
 }
 
 // The two rear tyres compress the gravel. Follow the actual reversing arc
@@ -201,9 +247,7 @@ export function tyreTracks(ctx: CanvasRenderingContext2D, view: View, route: Dep
   const steps = Math.ceil(elapsed * 24);
   for (const side of [-.57, .57]) {
     for (let i = 0; i <= steps; i++) {
-      const { position, yaw } = carManeuver(Math.min(elapsed,i/24), route);
-      const x = position.x + Math.cos(yaw)*side + Math.sin(yaw)*.95;
-      const y = position.y + Math.sin(yaw)*side - Math.cos(yaw)*.95;
+      const { x, y } = rearContact(carManeuver(Math.min(elapsed,i/24), route), side);
       if (i === 0) ctx.moveTo(x,y);
       else ctx.lineTo(x,y);
     }
@@ -262,8 +306,15 @@ export function drawHeadlightPools(ctx: CanvasRenderingContext2D, view: View, ca
   ctx.save();
   ctx.transform(...groundMatrix(view));
   ctx.transform(c, s, -s, c, car.position.x, car.position.y);
+  drawLowBeams(ctx, car.headlights);
+  ctx.restore();
+}
+
+/** In the wagon's ground plane, facing down the positive Y axis. */
+export function drawLowBeams(ctx: CanvasRenderingContext2D, strength: number): void {
+  ctx.save();
   ctx.globalCompositeOperation = 'screen';
-  ctx.globalAlpha = car.headlights;
+  ctx.globalAlpha = strength;
   for (const lamp of [-0.42, 0.42]) {
     ctx.save();
     ctx.translate(lamp, 1.36);
@@ -285,22 +336,8 @@ export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCa
     drawDrivingCar(ctx, car, root, height);
     return;
   }
-  if (car.board && car.cel !== undefined) {
-    drawBoardCel(ctx, car.turning ? { ...car.board, art: car.turning, variants: ACTS.boardTurn.variants } : car.board, car.cel, root, height,
-      car.turning ? ACTS.boardTurn.cels : ACTS.board.columns, car.turning ? 1 : ACTS.board.rowsPerVariant);
-    return;
-  }
-  const { art, columnCut, body } = car.picture;
-  const [left, top, width, bodyHeight] = body;
-  const [footX, footY] = PROP_FEET.car[0];
-  const rightColumn = car.pose % 2 === 1;
-  const cellW = rightColumn ? 1536 - columnCut : columnCut;
-  const sourceX = rightColumn ? art.w * columnCut / 1536 : 0;
-  const sourceY = Math.floor(car.pose / 2) * art.h / 2;
-  const scale = height / bodyHeight;
-  const x = root.x - (left + width * footX) * scale;
-  const y = root.y - (top + bodyHeight * footY) * scale;
-  ctx.drawImage(art.img, sourceX, sourceY, art.w * cellW / 1536, art.h / 2, x, y, cellW * scale, 512 * scale);
+  drawBoardCel(ctx, car.turning ? { ...car.board, art: car.turning, variants: ACTS.boardTurn.variants } : car.board, car.cel, root, height,
+    car.turning ? ACTS.boardTurn.cels : ACTS.board.columns, car.turning ? 1 : ACTS.board.rowsPerVariant);
 }
 
 /**
@@ -322,97 +359,103 @@ function drawBoardCel(ctx: CanvasRenderingContext2D, board: BoardArt, cel: numbe
     x, y, cellWidth * scale, cellHeight * scale);
 }
 
-/** Every baked direction has the same ground pivot and pixel scale. */
+/** Paintings are denser near the turn onto the road. Select the nearest
+ * heading without blending silhouettes, so every glass seal stays sharp. */
+export function wagonFrame(yaw: number) {
+  const angle = -yaw * 180 / Math.PI - 45;
+  for (let i = 1; i < sweep.angles.length; i++) {
+    if (angle < (sweep.angles[i-1]! + sweep.angles[i]!) / 2) return i-1;
+  }
+  return sweep.angles.length-1;
+}
+
+/** Rotate just the ink inside each rim, in its own projected wheel plane.
+ * Keep the outer lip, tyre, brake shadow and surrounding paint stationary. */
+function spinHubs(ctx: CanvasRenderingContext2D, art: Sprite, hubs: readonly (readonly number[])[],
+  phase: number, sx: number, sy: number, resolution: number, degrees: number) {
+  const co = Math.cos(phase), si = Math.sin(phase);
+  for (let i = 0; i < hubs.length; i++) {
+    const [x,y,rx,ry,shear] = hubs[i]! as readonly [number,number,number,number,number];
+    ctx.save();
+    // Two oblique views put the chrome bumper in front of the rim.
+    if (degrees === -15 && i === 0 || degrees === 22.5 && i === 1) {
+      ctx.beginPath();
+      const cut = degrees === -15 ? 231 : 167;
+      ctx.rect(degrees === -15 ? cut : 0, 0, degrees === -15 ? sweep.width-cut : cut, sweep.height);
+      ctx.clip();
+    }
+    ctx.transform(rx, shear*rx, 0, ry, x, y);
+    ctx.beginPath();
+    ctx.arc(0,0,.89,0,Math.PI*2);
+    ctx.clip();
+    ctx.transform(co,si,-si,co,0,0);
+    ctx.transform(1/rx,-shear/ry,0,1/ry,0,0);
+    const r = Math.ceil(ry + Math.abs(rx*shear));
+    ctx.drawImage(art.img, sx + (x-r)*resolution, sy + (y-r)*resolution,
+      2*r*resolution, 2*r*resolution, -r,-r,2*r,2*r);
+    ctx.restore();
+  }
+}
+
+export function drawRearWheels(ctx: CanvasRenderingContext2D, art: Sprite, ferry: boolean, distance: number) {
+  spinHubs(ctx, art, ferry ? WAGON.ferryHubs : WAGON.rearHubs,
+    (ferry ? -1 : 1)*distance/.30, 0, 0, art.w/WAGON.w, ferry ? -135 : 135);
+}
+
 function drawDrivingCar(ctx: CanvasRenderingContext2D, car: Extract<DepartingCar, { kind: 'driving' }>, root: Point, height: number): void {
-  const turn = -car.yaw / (Math.PI / 2);
-  const frame = Math.min(sweep.lamps.length - 1, Math.max(0, Math.round(turn * 90 / sweep.stepDegrees)));
-  const [lampX, lampY, otherX, otherY, tailX, tailY] = sweep.lamps[frame]!;
+  const frame = wagonFrame(car.yaw);
+  const degrees = sweep.angles[frame]!;
+  const angle = degrees * Math.PI / 180;
+  const c = Math.cos(angle), s = Math.sin(angle);
   const scale = height / sweep.unit;
   const cosine = Math.cos(car.pitch) * scale, sine = Math.sin(car.pitch) * scale;
+  const { columns, resolution, tyreTop, pivot } = sweep;
+  const w = sweep.width * resolution, h = sweep.height * resolution;
+  const tyres = sprite('wagon_tyres');
+  if (tyres) {
+    // At the change of gear the driver turns the front wheels in place.
+    const pose = degrees === 20 && car.steer > .22 ? sweep.angles.length : frame;
+    const strip = h - tyreTop * resolution;
+    const sx = pose % columns * w, sy = Math.floor(pose/columns) * strip;
+    ctx.save();
+    ctx.transform(scale, 0, 0, scale, root.x, root.y);
+    // Opposite lock on the nose-first route. Only the rubber changes sides.
+    if (degrees === 0 && car.steer > 0) ctx.scale(-1,1);
+    ctx.translate(-pivot[0]!, -pivot[1]!);
+    ctx.drawImage(tyres.img, sx,sy,w,strip,0,tyreTop,sweep.width,sweep.height-tyreTop);
+    spinHubs(ctx,tyres,sweep.hubs[pose]!,Math.sign(degrees)*car.distance/.30,sx,sy-tyreTop*resolution,resolution,degrees);
+    ctx.restore();
+  }
   ctx.save();
   ctx.transform(cosine, sine, -sine, cosine, root.x, root.y + height * car.shake * .009);
-  ctx.translate(-sweep.pivot[0]!, -sweep.pivot[1]!);
-  drawRollingWheels(ctx, frame, car.distance, car.steer);
-  ctx.drawImage(car.turn.img, (frame % sweep.columns) * sweep.width, Math.floor(frame / sweep.columns) * sweep.height,
-    sweep.width, sweep.height, 0, 0, sweep.width, sweep.height);
+  ctx.translate(-pivot[0]!, -pivot[1]!);
+  ctx.drawImage(car.turn.img, (frame % columns) * w, Math.floor(frame / columns) * h,
+    w, h, 0, 0, sweep.width, sweep.height);
+  if (car.oneArm) drawCabin(ctx, frame);
   if (car.headlights > 0) {
-    glow(ctx, lampX!, lampY!, 16, car.headlights, '#ffe4a0', 'rgba(255,202,116,.65)');
-    glow(ctx, otherX!, otherY!, 16, car.headlights, '#ffe4a0', 'rgba(255,202,116,.65)');
+    for (const x of [-50, 50]) {
+      glow(ctx, sweep.pivot[0]! + x*c + 157*s, sweep.pivot[1]! + sweep.slope*(157*c - x*s) - 66,
+        24, car.headlights * smoothstep(0, .23, c), '#fff4bd', 'rgba(255,202,116,.72)');
+    }
   }
   // Head-on, the rear lights are hidden by the body.
-  const visible = smoothstep(.04, .20, Math.abs(turn - .5));
-  if (car.brake * visible > 0) glow(ctx, tailX!, tailY!, 9, car.brake * visible, '#ff9d70', 'rgba(255,41,17,.9)');
+  const side = s < 0 ? 71 : -71;
+  const tailX = sweep.pivot[0]! + side*c - 152*s;
+  const tailY = sweep.pivot[1]! - sweep.slope*(152*c + side*s) - 67;
+  const visible = smoothstep(.14, .53, Math.abs(s));
+  if (car.reverseLamp && visible) glow(ctx, tailX, tailY + 11, 14, car.reverseLamp * visible, '#fffbe3', 'rgba(230,239,255,.72)');
+  if (car.brake * visible > 0) glow(ctx, tailX, tailY, 18, car.brake * visible, '#ff9d70', 'rgba(255,41,17,.9)');
   ctx.restore();
 }
 
-function drawRollingWheels(ctx: CanvasRenderingContext2D, frame: number, distance: number, steer: number): void {
-  const rubber = sprite('car_tyre'), art = sprite('car_wheel_faces');
-  if (!rubber) return;
-  const bodyAngle = (frame * sweep.stepDegrees - 45) * Math.PI / 180;
-  const { cell, columns, radius, halfWidth } = sweep.tyre;
-  const phase = -distance / .30;
-  const rollCos = Math.cos(phase), rollSin = Math.sin(phase);
-  // Draw the far wheels first. The fenders and bumper cover all four afterwards.
-  const near = bodyAngle < 0 ? 0 : 1;
-  for (const side of [1-near, near]) for (const axle of [1, 0]) {
-    const sign = side === 0 ? 1 : -1;
-    const tangent = axle === 0 ? Math.tan(steer) : 0;
-    // Half track / wheelbase: the inside front wheel follows the tighter circle.
-    const angle = bodyAngle + Math.atan2(tangent, 1 - sign * (63/194) * tangent);
-    const s = Math.sin(angle), c = Math.cos(angle);
-    const [x, y] = sweep.wheels[frame]![side]![axle]!;
-    const tile = Math.round(Math.atan2(Math.abs(s), Math.abs(c)) * 180 / Math.PI / sweep.stepDegrees);
-    ctx.save();
-    ctx.translate(x!, y!);
-    // The inside of the wheel arch stays in the body plane when the tyre
-    // turns away from it. Gravel should only show below the sill.
-    ctx.save();
-    const arch = radius + 7;
-    ctx.transform(arch*Math.sin(bodyAngle), .48*arch*Math.cos(bodyAngle), 0, -arch,
-      sign*halfWidth*Math.cos(bodyAngle), 3-sign*halfWidth*.48*Math.sin(bodyAngle));
-    ctx.fillStyle = '#2f231b';
-    ctx.beginPath();
-    ctx.arc(0, 0, 1, 0, Math.PI);
-    ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.scale(s*c < 0 ? -1 : 1, 1);
-    ctx.drawImage(rubber.img, tile%columns*cell, Math.floor(tile/columns)*cell, cell, cell,
-      -cell/2, -cell/2, cell, cell);
-    ctx.restore();
-
-    // Tread travels down the exposed face as the wheel rolls forward.
-    const headOn = 1 - smoothstep(.15, .52, Math.abs(s));
-    if (headOn > 0) {
-      ctx.save();
-      ctx.fillStyle = '#b09778';
-      for (let i = 0; i < 3; i++) {
-        const cycle = distance/.25 + i/3;
-        const t = cycle - Math.floor(cycle);
-        const arc = .35 + .92*t;
-        const along = Math.cos(arc)*radius*Math.sign(c);
-        ctx.save();
-        ctx.transform(c, -.48*s, 0, 1, along*s, radius*Math.sin(arc) + .48*along*c);
-        ctx.globalAlpha *= .42 * headOn * Math.sin(Math.PI*t);
-        ctx.fillRect(-6, 0, 5, 1);
-        ctx.fillRect(1, .7, 5, 1);
-        ctx.restore();
-      }
-      ctx.restore();
-    }
-    // Only the outward face carries a hubcap. Its ground and vertical axes
-    // are projected before spinning the paint in the plane of the wheel.
-    if (art && -sign*s > .001) {
-      const disc = art.h, index = side*2 + axle;
-      const faceRadius = radius - 4;
-      ctx.transform(s*faceRadius, .48*c*faceRadius, 0, -faceRadius,
-        sign*halfWidth*c, -sign*halfWidth*.48*s);
-      ctx.drawImage(art.img, (4+index)*disc, 0, disc, disc, -1, -1, 2, 2);
-      ctx.transform(rollCos, rollSin, -rollSin, rollCos, 0, 0);
-      ctx.drawImage(art.img, index*disc, 0, disc, disc, -.68, -.68, 1.36, 1.36);
-    }
-    ctx.restore();
-  }
+/** Only the visible change in Hugo's sleeve and its shadow is stored per angle. */
+function drawCabin(ctx: CanvasRenderingContext2D, frame: number) {
+  const patch = sprite('wagon_cabin_one_arm');
+  if (!patch) return;
+  const { cabin, resolution, columns } = sweep;
+  const w = cabin.w * resolution, h = cabin.h * resolution;
+  ctx.drawImage(patch.img, frame % columns * w, Math.floor(frame / columns) * h, w, h,
+    cabin.x, cabin.y, cabin.w, cabin.h);
 }
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, opacity: number, centre: string, edge: string): void {

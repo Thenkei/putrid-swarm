@@ -46,6 +46,7 @@ export type Sfx =
   | 'hand'
   | 'engine'
   | 'engine_depart'
+  | 'wagon_gravel'
   | 'news'
   | 'exhale'
   | 'marcel_cough'
@@ -238,6 +239,9 @@ const VARIANTS: Partial<Record<Sfx, readonly string[]>> = {
 const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 0.06, spikes: 0.05, groan: 0.1, build: 0.05, rummage: 0.05, loot: 0.06, car_door: 0.04, engine: 0.03, washer: 0.08, tin: 0.06, scuffle: 0.05, probe_shake: 0.07, probe_weigh: 0.05, probe_feel: 0.07, step_grass: 0.08, chew: 0.06, pain: 0.05, yank: 0.06, saw: 0.06, heartbeat: 0.03, hand: 0.06, step_shed: 0.08, chain: 0.06, snarl: 0.06, cry: 0.04, gulp: 0.05, radio_knob: 0.08, radio_ptt: 0.04, radio_squelch: 0.06, crossbow_shot: 0.03, bolt_hit: 0.05, shutter_close: 0.03, cub_whine: 0.06, wolf_howl: 0.03 };
 /** Minimum seconds between two plays of the same effect. */
 const MIN_GAP: Partial<Record<Sfx, number>> = { hit: 0.09, kill: 0.14, door: 0.35, spikes: 0.08, groan: 1.5 };
+const CUE_SECONDS: Partial<Record<Sfx, number>> = {
+  mechanic_chain: .72, chief_watch: .22, chief_dawn_whistle: 1.04, wagon_gravel: .46,
+};
 const LOOPING_MUSIC: ReadonlySet<Music> = new Set<Music>(['title', 'day', 'night', 'boss', 'orchard', 'shed', 'panic']);
 const LOOP_CROSSFADE = 1.4;
 const DUCK = 0.4;
@@ -520,13 +524,30 @@ class AudioEngine {
 
   /** These short cues are synchronised to poses. A buffer can seek or stop even before the recording loads. */
   private fallbackCue(name: Sfx, ctx: AudioContext): AudioBuffer | null {
-    if (name !== 'mechanic_chain' && name !== 'chief_watch' && name !== 'chief_dawn_whistle') return null;
+    const seconds = CUE_SECONDS[name];
+    if (!seconds) return null;
     const cached = this.fallbackCues.get(name);
     if (cached) return cached;
-    const seconds = name === 'mechanic_chain' ? .72 : name === 'chief_watch' ? .22 : 1.04;
     const buffer = ctx.createBuffer(1, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
     const waveform = buffer.getChannelData(0);
-    if (name === 'chief_dawn_whistle') {
+    if (name === 'wagon_gravel') {
+      // The tyre rolls low under short, uneven cracks that bunch up as it gains speed.
+      const noise = this.noiseBuffer?.getChannelData(0);
+      if (!noise) return null;
+      const low = 1 - Math.exp(-2 * Math.PI * 320 / ctx.sampleRate);
+      const high = 1 - Math.exp(-2 * Math.PI * 2400 / ctx.sampleRate);
+      const decay = Math.exp(-1 / (.004 * ctx.sampleRate));
+      let tyre = 0, grit = 0, crack = 0;
+      for (let i = 0; i < waveform.length; i++) {
+        const t = i / ctx.sampleRate;
+        tyre += low * (noise[i]! - tyre);
+        grit += high * (noise[i]! - grit);
+        crack *= decay;
+        if (Math.random() < (75 + 230 * t) / ctx.sampleRate) crack = .12 + .37 * Math.random();
+        const weight = Math.min(1, t / .08, (seconds - t) / .16);
+        waveform[i] = weight * (.22 * tyre + crack * (grit - tyre));
+      }
+    } else if (name === 'chief_dawn_whistle') {
       const breath = this.noiseBuffer?.getChannelData(0);
       for (let i = 0; i < waveform.length; i++) {
         const t = i / ctx.sampleRate;

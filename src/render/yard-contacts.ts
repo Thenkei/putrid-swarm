@@ -53,19 +53,17 @@ export function wagonContact(c: Brush, x: number, y: number, yaw: number, progre
   c.translate(x, y);
   if (progress !== undefined) {
     const { shadowX, shadowY, twilight } = daylightAt(progress);
-    // Project the whole roof, including its rack, in lot space as the car turns.
+    // The high rack throws the longest, softest part of the shadow. Keep
+    // the dense contact under the chassis as the sun moves around the lot.
     c.save();
-    c.globalAlpha *= .36 * (1 - twilight);
-    c.fillStyle = '#211728';
-    c.beginPath();
-    for (let i = 0; i <= 6; i++) {
+    c.globalAlpha *= 1 - twilight;
+    for (let i = 1; i <= 4; i++) {
       c.save();
-      c.translate(shadowX * i * .045, shadowY * i * .045);
+      c.translate(shadowX * i * .067, shadowY * i * .067);
       c.rotate(yaw);
-      c.roundRect(-.76, -1.65 + i * .024, 1.52, 3.3 - i * .1, .19);
+      contactShadow(c, 0, -i * .085, 1.16, 2.15 - i * .16, .29 - .025 * i);
       c.restore();
     }
-    c.fill();
     c.restore();
   }
   c.rotate(yaw);
