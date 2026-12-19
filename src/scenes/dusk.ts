@@ -65,7 +65,7 @@ function approaches(state: GameState, picture: Picture, leave: (choice: Choice) 
 
 /** Every row just opens the existing tool. Only the player can commit a repair,
  * choose an answer, arm the defence or spend the rest of the day. */
-function tasks(work: Work, leave: (choice: Choice) => void) {
+function tasks(work: Work, leave: (choice: Choice) => void, hoursLeft: number) {
   const { incident, repair, watch, tins, siren, lamp, tape, kitchen } = work;
   const s = S();
   const task = (action: Task, title: string, detail: string, price?: Cost, refund = false) => el('button', {
@@ -90,7 +90,8 @@ function tasks(work: Work, leave: (choice: Choice) => void) {
       L('Voir les réparations · ', 'Review repairs · ') + durationLabel(repair.site.hours), repair.site.cost),
     watch && !watch.recover ? task('watch', s.night.rig[watch.kind],
       L('Choisir une haie · ', 'Choose a hedge · ') + durationLabel(rigHours), rigs[watch.kind].cost) : null,
-    tins ? task('tins', s.rattle.title, L('Tendre le fil · ', 'String the wire · ') + durationLabel(RATTLE_HOURS), RATTLE_COST) : null,
+    tins ? task('tins', s.rattle.title, L('Tendre le fil · ', 'String the wire · ') + durationLabel(RATTLE_HOURS)
+      + ' → ' + clockLabel(hoursLeft - RATTLE_HOURS), RATTLE_COST) : null,
     siren ? task('siren', s.spot.townhall.siren, L('La batterie peut encore être branchée', 'Still time to connect the battery'), SIREN_COST) : null,
   ];
 }
@@ -118,7 +119,7 @@ export function openDusk(state: GameState, work: Work, picture: Picture, done: (
     ]);
   });
   const choices = el('div', { class: 'dusk-tasks' }, [
-    ...tasks(work, leave),
+    ...tasks(work, leave, state.hoursLeft),
     plans.length ? el('h3', { text: L('À poser dans la cour', 'Place in the yard') }) : null,
     plans.length ? el('div', { class: 'dusk-tools' }, plans) : null,
   ]);

@@ -2,6 +2,17 @@
    on it and the inspection camera. Give the paper a readable type size
    when the stage is scaled down, with its own scrolling body. */
 .morning-layout { display: contents; }
+.report.compact { bottom:auto; max-height:calc(100% - 56px); }
+.report.compact tr:not(.dawn-key) { display:none; }
+.report:not(.compact) .dawn-wire { display:none; }
+.report .dawn-wire { border-left:3px solid #996126; padding-left:10px; }
+.report-toggle {
+  align-self:flex-start; flex:none; margin:5px 0 0; padding:5px 0;
+  font-size:19px; color:#613a1f; text-decoration:underline dotted; text-underline-offset:4px;
+}
+.report-toggle::before { content:'＋ '; }
+.report-toggle[aria-expanded=true]::before { content:'− '; }
+.report-toggle:is(:focus-visible,:hover) { text-decoration-style:solid; color:#8d3c13; }
 
 .morning-device-link {
   padding: 2px 6px 2px 0;

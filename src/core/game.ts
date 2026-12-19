@@ -618,7 +618,11 @@ export function arriveHome(state: GameState): Result<Arrival, DayError> {
   if (state.encounter) return err({ code: 'encounter_pending' });
   const { trunk, parted, state: unloaded } = unloadMoped(state, state.outing.trunk, state.outing.parted);
   return ok({
-    state: { ...withShellsFound(unloaded, state.outing.shells ?? 0), yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null },
+    state: {
+      ...withShellsFound(unloaded, state.outing.shells ?? 0),
+      ...(state.day === 2 && { flags: { ...unloaded.flags, 'monday.returned': 1 } }),
+      yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null,
+    },
     brought: trunk,
     parted,
     marks: state.outing.marks,

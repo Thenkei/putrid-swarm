@@ -242,12 +242,14 @@ export function weekButton(app: App, refresh: () => void) {
     // Checking a camera can change the notebook without rebuilding the yard controls.
     const current = app.state;
     if (!current) return;
+    const opener = document.activeElement;
     const dialog = el('dialog',{class:'week-paper case-book'});
     const close = el('button',{class:'week-close',text:L('Fermer','Close'), onClick:()=>dialog.close()});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('close',()=>{
       dialog.remove();
       if (app.state !== current) refresh();
+      else if (opener instanceof HTMLElement && opener.matches('.yard-mark')) opener.focus({preventScroll:true});
       else button.focus();
     },{once:true});
     const draw = (s: GameState) => {

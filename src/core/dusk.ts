@@ -1,7 +1,7 @@
 import { hasDaylight } from './calendar';
 import { canTrySignal } from './lamp';
 import { GRID_H, GRID_W } from './map';
-import { canRigRattle } from './rattle';
+import { canPrepareRattle } from './rattle';
 import { healthAt, repairSites, repairStep } from './repairs';
 import { scheduleSiren } from './siren';
 import { kitchenWork } from './stove';
@@ -50,7 +50,7 @@ export function duskChoices(state: GameState) {
   const incident = id && !decision(state, id) ? id : null;
   const repair = firstRepair(state);
   const watch = hedgeWork(state);
-  const tins = canRigRattle(state);
+  const tins = canPrepareRattle(state);
   const siren = scheduleSiren(state) !== null;
   const lamp = canTrySignal(state);
   const tape = canWindTape(state);

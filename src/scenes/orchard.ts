@@ -499,7 +499,7 @@ export class OrchardScene implements Scene {
     this.app.state = result.value;
     this.app.save();
     if (result.value.phase === 'lost') goEnd(this.app, { firstTime: this.firstTime });
-    else goDay(this.app);
+    else goDay(this.app, { fromOrchard: true });
   }
 
   private showCard(): void {
