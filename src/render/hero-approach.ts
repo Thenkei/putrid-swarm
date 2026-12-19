@@ -321,7 +321,7 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
   const descent = start === 'window' ? sprite('hero_window_descent') : undefined;
   if (start === 'window' && !descent) start = 'portail';
 
-  // Where he stops beside the wagon, with one arm or two: the painted boarding (hero_board) starts from his halt there.
+  // Where he stops beside the wagon, with one arm or two. The boarding starts from his halt there.
   const tail = { x: PARKED_CAR.x + 2.83, y: PARKED_CAR.y + 1.22 };
   const landing = start === 'window' ? LANDING : stepFromSill(start, OUTSIDE_SILL);
   // The bends are laid so that each stretch runs the way one of the painted walks goes (see wayFor): along the

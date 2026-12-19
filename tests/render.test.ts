@@ -7,7 +7,7 @@ import { newGame } from '../src/core/game';
 import { NightSim } from '../src/core/night';
 import { GRID_H, GRID_W, HOUSE, HOUSE_CENTER, LANES, PARKED_CAR, PROPS, SPAWN_CELLS } from '../src/core/map';
 import { DEVICE_TYPE_IDS, SECTOR_IDS } from '../src/core/types';
-import { carManeuver } from '../src/render/car-departure';
+import { carManeuver, wagonFrame } from '../src/render/car-departure';
 import { defensePaintMatrix, deviceArt, floodlightEmitter, type DefenseArt } from '../src/render/defenses';
 import { fbm, hash2, periodicFbm, seeded, smoothstep, valueNoise } from '../src/render/noise';
 import { cameraView, depthOf, groundMatrix, project, TH, TW, unproject, viewBounds, type Rot, type View } from '../src/render/projection';
@@ -51,6 +51,23 @@ describe('departure maneuver', () => {
     expect(outside.position.x).toBeGreaterThan(GRID_W);
     expect(outside.position.y).toBe(roadCentre('barn', outside.position.x));
     expect(onTrack(outside.position.x, outside.position.y)).toBe(true);
+  });
+
+  it('rolls through every painted angle of the nose-first bend without a jump in speed', () => {
+    const fps = 60;
+    let previous = carManeuver(0, 'forward'), speed = 0;
+    for (let frame = 1; frame <= 3.5 * fps; frame++) {
+      const pose = carManeuver(frame / fps, 'forward');
+      const degrees = Math.abs(pose.yaw - previous.yaw) * 180 / Math.PI;
+      expect(degrees).toBeLessThan(2.5); // Finest interval in the painted turn.
+      expect(Math.abs(wagonFrame(pose.yaw) - wagonFrame(previous.yaw))).toBeLessThanOrEqual(1);
+      const nextSpeed = (pose.distance - previous.distance) * fps;
+      expect(nextSpeed).toBeGreaterThan(0);
+      expect(Math.abs(nextSpeed - speed) * fps).toBeLessThan(7); // cells/s²
+      previous = pose;
+      speed = nextSpeed;
+    }
+    expect(previous.position.y).toBe(roadCentre('barn', previous.position.x));
   });
 
   it('unwinds the front wheels progressively as the nose-first departure joins the road', () => {

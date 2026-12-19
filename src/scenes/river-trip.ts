@@ -13,7 +13,8 @@ export class RiverTrip implements Scene {
   private finished = false;
   private still = false;
 
-  constructor(private readonly ui: HTMLElement, private readonly move: Passage, private readonly clock: string, private readonly arrive: () => void) {}
+  constructor(private readonly ui: HTMLElement, private readonly move: Passage, private readonly clock: string,
+    private readonly arrive: () => void, private readonly oneArm = false) {}
 
   enter() {
     loadRiver();
@@ -60,7 +61,7 @@ export class RiverTrip implements Scene {
 
   render(ctx: CanvasRenderingContext2D) {
     const still = this.move === 'cross' ? 2.95 : this.move === 'cut' ? 2.28 : 1.28;
-    paintPassage(ctx, this.move, this.still ? still : this.elapsed);
+    paintPassage(ctx, this.move, this.still ? still : this.elapsed, this.oneArm);
   }
 
   exit() { audio.fadeOut('engine', .18); }

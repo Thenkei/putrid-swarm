@@ -2,6 +2,11 @@ import valleyUrl from '../assets/escape-valley.webp';
 import peopleUrl from '../assets/escape-passengers.webp';
 import type { EscapeEnding } from '../core/escape';
 import { sprite } from '../engine/assets';
+import { drawDepartingCar, drawRearWheels, wagonTurn } from './car-departure';
+import { TH, TW } from './projection';
+import { WAGON } from './registration';
+import { wagonContact } from './yard-contacts';
+import { contactShadow } from './shadows';
 import { drawMobStride } from './infected';
 import { cub, wolf, WOLF_RUN } from './moon-pack';
 import { smoothstep as ease, clamp01, hash2 } from './noise';
@@ -43,7 +48,7 @@ function mirror(c: Ctx) {
 }
 
 /** Brief mirror insert over the painted road as the house falls away. */
-export function houseInMirror(c: Ctx, time: number) {
+export function houseInMirror(c: Ctx, time: number, reduced: boolean) {
   const home = sprite('plate_return');
   if (!home || time > 4) return;
   c.save();
@@ -51,9 +56,12 @@ export function houseInMirror(c: Ctx, time: number) {
   c.fillStyle='#281c14';
   c.beginPath(); c.roundRect(614,56,268,69,13); c.fill();
   mirror(c);
-  const size = 465 / (1 + time * .9);
+  // Keep the right edge just past the glass as the house recedes. Even at
+  // four seconds the plate spans 258 px, with the parked wagon below the crop.
+  const width = 465 / (1 + (reduced ? 1 : time) * .2);
+  const height = width * home.h / home.w;
   c.globalAlpha = .85 * (1 - ease(2.5, 4, time));
-  c.drawImage(home.img, 750 - .7 * size, 90 - size * .2, size, size * .64);
+  c.drawImage(home.img, 877 - width, 119 - .44 * height, width, height);
   c.restore();
 }
 
@@ -181,22 +189,68 @@ function lastBus(c: Ctx, t: number) {
   });
 }
 
-function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean) {
+/** Scale both the ramp and ridge paintings about the lowest tyre. */
+export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
+  view: 'front' | 'rear' | 'ferry' | 'parked', distance: number, bounce: number, brake = 0, oneArm = false) {
+  const front = view === 'front', ferry = view === 'ferry';
+  const turn = front && wagonTurn(oneArm);
+  const rear = !front && view !== 'parked' && sprite(ferry ? WAGON.ferry : WAGON.occupied);
+  const car = turn || rear || sprite(front ? WAGON.front : WAGON.back);
+  if (!car) return;
+  c.save();
+  c.translate(x,y);
+  c.scale(width/WAGON.w, width/WAGON.w);
+  c.translate(0,WAGON.h * (WAGON.foot[1] - 1));
+  // The rear view has a different axle midpoint. The ferry camera
+  // looks at the other flank, so the horizontal offset changes sign.
+  c.save();
+  if (!front) c.translate(
+    (ferry ? -1 : 1) * WAGON.w * (WAGON.rearFoot[0] - WAGON.foot[0]),
+    WAGON.h * (WAGON.rearFoot[1] - WAGON.foot[1]),
+  );
+  const sx = WAGON.h * TW / (2 * WAGON.yardHeight), sy = sx * TH / TW;
+  c.transform(sx,sy,-sx,sy,0,0);
+  wagonContact(c,0,0,ferry ? Math.PI/2 : 0);
+  c.restore();
+  if (turn) {
+    drawDepartingCar(c, {kind:'driving', oneArm, position:{x:0,y:0}, turn, yaw:0, steer:0, distance,
+      brake, pitch:0, shake:bounce/(WAGON.h*.009), headlights:0}, {x:0,y:0}, WAGON.h);
+  } else {
+    // The driver's replacement door faces the ferry camera, the yellow
+    // passenger door faces the ford. Only mirror the static fallback.
+    if (ferry && !rear) c.scale(-1,1);
+    c.translate(-WAGON.w * WAGON.foot[0], -WAGON.h * WAGON.foot[1]+bounce);
+    if (!front) for (const [tx,ty] of WAGON.rearContacts) {
+      contactShadow(c, ferry && rear ? WAGON.w-tx : tx, ty-1, 21, 6, .77);
+    }
+    c.drawImage(car.img,0,0,WAGON.w,WAGON.h);
+    if (rear) drawRearWheels(c, rear, ferry, distance);
+    if (brake) {
+      c.globalCompositeOperation = 'screen';
+      c.globalAlpha *= brake;
+      for (const [lx,sy] of WAGON.tailLights) {
+        const sx = ferry && rear ? WAGON.w-lx : lx;
+        const lamp = c.createRadialGradient(sx,sy,0,sx,sy,18);
+        lamp.addColorStop(0,'#ffb554'); lamp.addColorStop(.35,'#ff3e10'); lamp.addColorStop(1,'#ff240000');
+        c.fillStyle = lamp; c.fillRect(sx-18,sy-18,36,36);
+      }
+    }
+  }
+  c.restore();
+}
+
+function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm: boolean) {
   landscape(c,1);
   const u = returning ? 1-ease(.1,3.5,t) : parked ? .46 : .06 + .91 * (1-(1-clamp01(t/6))**1.45);
   // Follow the bend as it recedes, with the wheels on the gravel.
   const x = 440 + 760*u;
   const y = 667 - 350*u + 64*Math.sin(u*Math.PI);
   const width = 337/(1+5*u);
-  const car = sprite(returning ? 'obj_car_front' : 'obj_car_back');
-  if (car) {
-    c.save(); c.translate(x,y);
-    c.fillStyle = '#22161c91'; c.beginPath(); c.ellipse(0,-width*.08,width*.5,width*.105,-.24,0,Math.PI*2); c.fill();
-    const h = width*car.h/car.w;
-    c.translate(0,parked ? 0 : Math.sin(t*17)*width*.005);
-    c.drawImage(car.img,-width*.5,-h,width,h);
-    c.restore();
-  }
+  // At the near end, one unit of u covers about eight tiles. Integrate
+  // the inverse scale (1 + 5u) to keep the wheels rolling into the bend.
+  const distance = 8*(u+2.5*u*u);
+  drawFilmWagon(c,x,y,width,returning ? 'front' : parked ? 'parked' : 'rear',
+    returning ? 28-distance : distance, parked ? 0 : Math.sin(t*17)*WAGON.w*.005, 0, oneArm);
   shade(c, .37*(1-ease(0,3,t)));
 }
 
@@ -251,16 +305,16 @@ function ferryman(c: Ctx, t: number) {
   c.restore();
 }
 
-export function paintFilm(c: Ctx, shot: Shot, t: number, drummer: boolean, pack: boolean) {
+export function paintFilm(c: Ctx, shot: Shot, t: number, drummer: boolean, pack: boolean, oneArm = false) {
   c.save();
   switch (shot) {
     case 'detour': house(c,t); break;
     case 'cold': mirrorAttack(c,t); break;
     case 'bus': lastBus(c,t); break;
-    case 'survivors': sunrise(c,t,false,false); break;
-    case 'ridge': sunrise(c,t,false,true); break;
+    case 'survivors': sunrise(c,t,false,false,oneArm); break;
+    case 'ridge': sunrise(c,t,false,true,oneArm); break;
     case 'sunday':
-      if (t < 3.5) sunrise(c,t,true,false);
+      if (t < 3.5) sunrise(c,t,true,false,oneArm);
       else {
         const hall = sprite('plate_finale_shed');
         if (hall) c.drawImage(hall.img,0,0,1280,720);

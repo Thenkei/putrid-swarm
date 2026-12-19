@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import manifest from '../public/assets/manifest.json';
-import { carDepartureShot, departingCar, drawDepartingCar } from '../src/render/car-departure';
+import { carDepartureShot, departingCar, drawDepartingCar, wagonFrame } from '../src/render/car-departure';
 import { FORWARD_START, REVERSE_SECONDS } from '../src/core/car-path';
 import sweep from '../src/render/wagon-turn.json';
 import { drawForest, drawStand, projectStand } from '../src/render/forest';
@@ -34,6 +34,7 @@ class Surface implements Image {
   scale(x: number, y: number) { this.transform(x,0,0,y,0,0); }
   beginPath() {} arc() {} fill() {} rect() {} clip() {} fillRect() {}
   createRadialGradient() { return { addColorStop() {} }; }
+  createLinearGradient() { return { addColorStop() {} }; }
   clearRect() { this.draws.length = 0; }
   drawImage(image: Image, ...args: number[]) {
     let sx = 0, sy = 0, sw = image.width, sh = image.height;
@@ -51,7 +52,7 @@ vi.mock('../src/render/shadows', () => ({ castShadow() {}, contactShadow() {} })
 const pixels = new Map<string, Uint8Array>();
 beforeAll(async () => {
   for (const [key, entry] of Object.entries(manifest).filter(([k]) => k.startsWith('forest_stands') || k.startsWith('obj_trees') ||
-    ['car_boarding', 'car_turn_sweep', 'car_tyre', 'car_wheel_faces'].includes(k))) {
+    ['wagon_board', 'wagon_cabin_one_arm', 'car_turn_sweep', 'wagon_tyres'].includes(k))) {
     sprites.set(key, { ...entry, img: { key, width: entry.w, height: entry.h } });
     pixels.set(key, await sharp('public/assets/' + entry.file).ensureAlpha().raw().toBuffer());
   }
@@ -126,92 +127,161 @@ describe('the woodland fringe', () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it.each([0, 90, 125])('rotates the painted rims around both fixed hubs at %s degrees', angle => {
+  const angles = sweep.angles.map(degrees => degrees + 45);
+  const stripHeight = (sweep.height-sweep.tyreTop)*sweep.resolution;
+  const stripWidth = sweep.width*sweep.resolution;
+
+  it.each(angles)('keeps the painted rims centred while rolling in either direction at %s degrees', angle => {
     const shot = carDepartureShot(false)!;
     const car = departingCar(shot, shot.rollAt, 0);
     if (car.kind !== 'driving') throw Error('Driver must be seated');
-    const discs = (distance: number) => {
+    const yaw = -angle*Math.PI/180, frame = wagonFrame(yaw);
+    expect(sweep.angles[frame]).toBe(angle-45);
+    const hubs = sweep.hubs[frame]!;
+    const paint = (distance: number) => {
       const surface = new Surface();
-      drawDepartingCar(surface.ctx, { ...car, steer: 0, distance, yaw: -angle * Math.PI / 180 }, { x: 0, y: 0 }, 112);
-      return surface.draws.filter(draw => draw.image.key === 'car_wheel_faces' && draw.source[0] < 4*64)
-        .sort((a, b) => a.source[0]-b.source[0]);
+      drawDepartingCar(surface.ctx, { ...car, steer: 0, distance, yaw }, { x: 0, y: 0 }, sweep.unit);
+      return surface.draws.filter(draw => draw.image.key === 'wagon_tyres');
     };
-    const rest = discs(0);
-    expect(rest).toHaveLength(2);
-    for (const direction of [-1, 1]) {
-      const rolled = discs(direction * .30 * Math.PI / 2);
-      for (const [axle, draw] of rolled.entries()) {
-        const cell = (angle < 45 ? 0 : 2) + axle;
-        const centre = (cell + .5) * 64;
-        const hub = map(rest[axle]!.matrix, centre, 32), movingHub = map(draw.matrix, centre, 32);
-        const mark = map(draw.matrix, centre, 64), quarterTurn = map(rest[axle]!.matrix, centre + direction * 32, 32);
-        expect(movingHub.x).toBeCloseTo(hub.x, 8);
-        expect(movingHub.y).toBeCloseTo(hub.y, 8);
-        expect(mark.x).toBeCloseTo(quarterTurn.x, 8);
-        expect(mark.y).toBeCloseTo(quarterTurn.y, 8);
+    const [base,...discs] = paint(0);
+    expect(discs.length).toBe(hubs.length);
+    expect(base!.source).toEqual([frame%sweep.columns*stripWidth,Math.floor(frame/sweep.columns)*stripHeight,stripWidth,stripHeight]);
+    for (const direction of [-1,1]) {
+      const [tyres,...rolling] = paint(direction*.30*Math.PI/2);
+      expect(tyres).toEqual(base);
+      for (const [j,draw] of rolling.entries()) {
+        const [x,y,rx,ry,m] = hubs[j]! as [number,number,number,number,number];
+        const cx = base!.source[0]+x*sweep.resolution;
+        const cy = base!.source[1]+(y-sweep.tyreTop)*sweep.resolution;
+        expect(alpha('wagon_tyres',cx,cy)).toBeGreaterThan(220);
+        const here = map(draw.matrix,cx,cy), rest = map(base!.matrix,cx,cy);
+        expect(here.x).toBeCloseTo(rest.x,8);
+        expect(here.y).toBeCloseTo(rest.y,8);
+        const mark = map(draw.matrix,cx+rx*sweep.resolution,cy+rx*m*sweep.resolution);
+        expect(mark.x).toBeCloseTo(rest.x,8);
+        expect(mark.y-rest.y).toBeCloseTo(ry*direction*Math.sign(angle-45),8);
       }
     }
   });
 
-  it('keeps the painted hub fixed and centres the rotating ink on each axle', () => {
-    const key = 'car_wheel_faces';
-    const size = sprites.get(key)!.h;
-    for (let wheel = 0; wheel < 4; wheel++) {
-      let mass = 0, momentX = 0, momentY = 0;
-      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-        const dx = x + .5 - size/2, dy = y + .5 - size/2;
-        const weight = alpha(key, wheel*size+x, y);
-        if (Math.hypot(dx, dy) < size/8) {
-          expect(weight).toBe(0);
-          expect(alpha(key, (4+wheel)*size+x, y)).toBe(255);
-        }
-        mass += weight;
-        momentX += dx*weight;
-        momentY += dy*weight;
+  it.each(angles)('keeps visible rubber on both sides at %s degrees with no cut atlas edges', angle => {
+    const frame = angles.indexOf(angle), ox=frame%sweep.columns*stripWidth;
+    const oy=Math.floor(frame/sweep.columns)*stripHeight;
+    const tyre = (x:number,y:number) => alpha('wagon_tyres',ox+x,oy+y);
+    // A front wheel can straddle the centreline. Sample both actual hubs,
+    // or the two sides of the bumper when looking directly into the tread.
+    const hubs = sweep.hubs[frame]!;
+    const windows = hubs.length ? hubs.map(hub => Math.round(hub[0]!*sweep.resolution)) : [184,392];
+    for(const centre of windows) {
+      let bottom=-1;
+      const radius=hubs.length ? 39 : 64;
+      const start=centre-radius, end=centre+radius;
+      for(let y=stripHeight-1;y>=0 && bottom<0;y--)for(let x=start;x<end;x++){
+        if(tyre(x,y)>127){bottom=y;break;}
       }
-      expect(mass).toBeGreaterThan(0);
-      expect(Math.hypot(momentX, momentY)/mass).toBeLessThan(.1);
+      expect(bottom).toBeGreaterThan(stripHeight*.32);
+      expect(bottom).toBeLessThan(stripHeight-2);
+      let tread=0;
+      for(let x=start;x<end;x++)if(tyre(x,bottom-4)>127)tread++;
+      expect(tread).toBeGreaterThan(10);
+    }
+    let cut=0;
+    for(let x=0;x<stripWidth;x++)cut+=tyre(x,0);
+    expect(cut).toBe(0);
+  });
+
+  it('falls back when the wheels or the required cabin variant are missing', () => {
+    for (const key of ['wagon_tyres', 'wagon_cabin_one_arm']) {
+      const art = sprites.get(key)!;
+      sprites.delete(key);
+      try {
+        expect(carDepartureShot(true)).toBeNull();
+        expect(Boolean(carDepartureShot(false))).toBe(key !== 'wagon_tyres');
+      } finally {
+        sprites.set(key, art);
+      }
     }
   });
 
-  it('keeps a broad rubber contact patch through the head-on view', () => {
-    const { cell, columns } = sweep.tyre;
-    for (let frame = 0; frame <= 3; frame++) {
-      const left = frame % columns * cell, top = Math.floor(frame / columns) * cell;
-      const rubberWidth = (y: number) => {
-        let width = 0;
-        for (let x = 0; x < cell; x++) if (alpha('car_tyre', left+x, top+y) > 128) width++;
-        return width;
-      };
-      let bottom = cell - 1;
-      while (bottom > cell/2 && !rubberWidth(bottom)) bottom--;
-      expect(rubberWidth(bottom-2)).toBeGreaterThan(12);
-    }
-  });
-
-  it('steers the front pair independently of the rear axle through the forward exit', () => {
-    const shot = carDepartureShot(false, 'forward')!;
-    const pose = (time: number) => {
-      const car = departingCar(shot, shot.rollAt + time, 0);
+  it.each(angles)('keeps the knotted sleeve registered to the cabin at %s degrees', angle => {
+    const paint = (oneArm: boolean) => {
+      const shot = carDepartureShot(oneArm)!;
+      const car = departingCar(shot, shot.rollAt, 0);
       if (car.kind !== 'driving') throw Error('Driver must be seated');
-      return car;
-    };
-    expect(pose(.8).steer).toBeGreaterThan(.3);
-    expect(pose(2.9).steer).toBeLessThan(0);
-    expect(pose(3.35).steer).toBeCloseTo(0, 6);
-    const car = pose(.9);
-    const wheels = (steer: number) => {
       const surface = new Surface();
-      drawDepartingCar(surface.ctx, { ...car, steer, yaw: -Math.PI/4 }, { x: 0, y: 0 }, 112);
-      return surface.draws.filter(draw => draw.image.key === 'car_tyre');
+      drawDepartingCar(surface.ctx, { ...car, yaw: -angle * Math.PI / 180, pitch: .02, shake: .3 },
+        { x: 310, y: 180 }, 225);
+      return surface.draws;
     };
-    const straight = wheels(0), turning = wheels(car.steer);
-    expect(turning).toHaveLength(4);
-    for (const i of [0,2]) expect(turning[i]).toEqual(straight[i]);
-    for (const i of [1,3]) expect(turning[i]).not.toEqual(straight[i]);
-    const tile = ({ source: [x, y] }: Draw) => (x + y*sweep.tyre.columns)/sweep.tyre.cell;
-    expect(tile(turning[1]!)).toBeGreaterThan(tile(turning[3]!));
-    expect(tile(turning[3]!)).toBeGreaterThan(0);
+    const key = 'wagon_cabin_one_arm';
+    expect(paint(false).some(d => d.image.key === key)).toBe(false);
+    const draws = paint(true);
+    const overlay = draws.find(d => d.image.key === key)!;
+    const body = draws.find(d => d.image.key === 'car_turn_sweep')!;
+    const [x,y,w,h] = overlay.source;
+    const origin = map(overlay.matrix, x, y);
+    const target = map(body.matrix, body.source[0] + sweep.cabin.x * sweep.resolution,
+      body.source[1] + sweep.cabin.y * sweep.resolution);
+    expect(Math.hypot(origin.x - target.x, origin.y - target.y)).toBeLessThan(.001);
+    let ink = 0, margin = Infinity;
+    for (let j = y; j < y+h; j++) for (let i = x; i < x+w; i++) {
+      if (alpha(key, i, j) <= 127) continue;
+      ink++;
+      margin = Math.min(margin, j-y, i-x, x+w-1-i, y+h-1-j);
+    }
+    // Filtering at the edge of a cropped sleeve must never pick up the next pose.
+    expect(margin).toBeGreaterThan(1);
+    expect(ink).toBeGreaterThan(50);
+    expect(ink).toBeLessThan(w*h*.1);
+  });
+
+  it('changes lock without changing the body, sleeve or rear wheel during the gear change', () => {
+    const shot=carDepartureShot(true)!;
+    const car=departingCar(shot,shot.rollAt,0);
+    if(car.kind!=='driving')throw Error('Driver must be seated');
+    const paint=(steer:number,yaw=-65*Math.PI/180)=>{
+      const surface=new Surface();
+      drawDepartingCar(surface.ctx,{...car,steer,yaw},{x:0,y:0},112);
+      return surface.draws;
+    };
+    const straight=paint(0), locked=paint(.45);
+    const body=(draws:Draw[])=>draws.filter(d=>d.image.key!=='wagon_tyres');
+    expect(body(straight)).toEqual(body(locked));
+    const atRest=straight[0]!,turned=locked[0]!;
+    expect(atRest.source).not.toEqual(turned.source);
+    const layer=pixels.get('wagon_tyres')!, width=manifest.wagon_tyres.w;
+    const difference=(from:number,to:number)=>{
+      let sum=0;
+      for(let y=0;y<stripHeight;y++)for(let x=from;x<to;x++){
+        const opacity=(d:Draw)=>layer[((y+d.source[1])*width+d.source[0]+x)*4+3]!;
+        sum+=Math.abs(opacity(atRest)-opacity(turned));
+      }
+      return sum;
+    };
+    expect(difference(0,180)).toBe(0);
+    expect(difference(190,260)).toBeGreaterThan(10000);
+    const nose=-Math.PI/4;
+    expect(paint(.4,nose)[0]!.matrix[0]).toBe(-paint(-.4,nose)[0]!.matrix[0]);
+    expect(body(paint(.4,nose))).toEqual(body(paint(-.4,nose)));
+  });
+
+  it('keeps the wheels on the ground while the engine and suspension move the body', () => {
+    const shot = carDepartureShot(false)!;
+    const car = departingCar(shot, shot.rollAt, 0);
+    if (car.kind !== 'driving') throw Error('Driver must be seated');
+    const paint = (shake: number, pitch: number) => {
+      const surface = new Surface();
+      drawDepartingCar(surface.ctx, { ...car, shake, pitch }, { x: 320, y: 210 }, 220);
+      return surface.draws;
+    };
+    const tyres = (draws: Draw[]) => draws.filter(d => d.image.key === 'wagon_tyres');
+    const body = (draws: Draw[]) => draws.find(d => d.image.key === 'car_turn_sweep')!.matrix;
+    const rest = paint(0, 0);
+    expect(tyres(rest)).toHaveLength(3);
+    for (const moving of [paint(1, 0), paint(0, -.024)]) {
+      expect(tyres(moving)).toEqual(tyres(rest));
+      expect(body(moving)).not.toEqual(body(rest));
+    }
   });
 
   it('turns the wagon about one ground mount at a constant scale, including while braking', () => {
@@ -228,21 +298,21 @@ describe('the woodland fringe', () => {
       const m = surface.draws.find(draw => draw.image.key === 'car_turn_sweep')!.matrix;
       expect(m[0]).toBeCloseTo(m[3], 10);
       expect(m[1]).toBeCloseTo(-m[2], 10);
-      expect(Math.hypot(m[0], m[1])).toBeCloseTo(height / sweep.unit, 10);
-      const frame = Math.round(-car.yaw * 180 / Math.PI / sweep.stepDegrees);
+      expect(Math.hypot(m[0], m[1])).toBeCloseTo(height / (sweep.unit * sweep.resolution), 10);
+      const frame = wagonFrame(car.yaw);
       frames.add(frame);
-      const mount = map(m, frame % sweep.columns * sweep.width + sweep.pivot[0]!,
-        Math.floor(frame / sweep.columns) * sweep.height + sweep.pivot[1]!);
+      const mount = map(m, (frame % sweep.columns * sweep.width + sweep.pivot[0]!) * sweep.resolution,
+        (Math.floor(frame / sweep.columns) * sweep.height + sweep.pivot[1]!) * sweep.resolution);
       expect(mount.x).toBeCloseTo(root.x, 8);
       expect(mount.y).toBeCloseTo(root.y, 8);
     }
-    for (let f = 0; f <= 90 / sweep.stepDegrees; f++) expect(frames.has(f)).toBe(true);
+    for (const angle of angles.filter(a => a<=90)) expect(frames.has(angles.indexOf(angle))).toBe(true);
   });
 
   it.each([
-    [4.70, 28.294, 17.667, 11, 25],
-    [5.40, 30.500, 14.251, 26, 22],
-  ] as const)('keeps the departing wagon behind the foreground branches at %s seconds', (time, gx, gy, dx, dy) => {
+    [4.85, 28.294, 17.667],
+    [5.40, 30.500, 14.251],
+  ] as const)('keeps the departing wagon behind the foreground branches at %s seconds', (time, gx, gy) => {
     vi.stubGlobal('document', { createElement: () => new Surface() });
     try {
       const car = departingCar(carDepartureShot(false)!, time, .5), p = car.position;
@@ -256,17 +326,25 @@ describe('the woodland fringe', () => {
       c.draws.length = 0;
       drawDepartingCar(c.ctx, car, root, 112);
       let overlapping = 0;
-      for (let x = root.x + dx - 1.5; x < root.x + dx + 2; x++) for (let y = root.y + dy - 1.5; y < root.y + dy + 2; y++) {
-        const art = sprites.get(stand.key)!;
-        const leafX = (x - stand.x + stand.w/2) * art.w / stand.w, leafY = (y - stand.y + stand.h) * art.h / stand.h;
+      // Test the actual visible silhouettes, including the direction of the tree.
+      const art = sprites.get(stand.key)!;
+      const scale = 112 / sweep.unit;
+      const left = Math.max(stand.x - stand.w/2, root.x - sweep.pivot[0]! * scale);
+      const right = Math.min(stand.x + stand.w/2, root.x + (sweep.width - sweep.pivot[0]!) * scale);
+      const top = Math.max(stand.y - stand.h, root.y - sweep.pivot[1]! * scale);
+      const bottom = Math.min(stand.y, root.y + (sweep.height - sweep.pivot[1]!) * scale);
+      for (let x = Math.floor(left)+.5; x < right; x++) for (let y = Math.floor(top)+.5; y < bottom; y++) {
+        const leafX = ((stand.mirror ? -1 : 1) * (x - stand.x) / stand.w + .5) * art.w;
+        const leafY = (y - stand.y + stand.h) * art.h / stand.h;
+        if (leafX < 0 || leafX >= art.w || leafY < 0 || leafY >= art.h || alpha(stand.key, leafX, leafY) <= 160) continue;
         const wagonInk = c.draws.some(({ matrix: [a,b,k,d,e,f], source, image }) => {
           const u = ((x-e)*d - (y-f)*k) / (a*d-b*k), v = ((y-f)*a - (x-e)*b) / (a*d-b*k);
           const [sx, sy, sw, sh] = source;
           return u >= sx && u < sx+sw && v >= sy && v < sy+sh && alpha(image.key!, u, v) > 160;
         });
-        if (wagonInk && alpha(stand.key, leafX, leafY) > 160) overlapping++;
+        if (wagonInk) overlapping++;
       }
-      expect(overlapping).toBeGreaterThan(0);
+      expect(overlapping).toBeGreaterThan(10);
     } finally { vi.unstubAllGlobals(); }
   });
 });

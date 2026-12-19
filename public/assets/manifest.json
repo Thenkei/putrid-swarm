@@ -114,15 +114,25 @@
     "w": 760,
     "h": 739
   },
-  "obj_car_front": {
-    "file": "sprites/obj_car_front.webp",
-    "w": 320,
-    "h": 242
+  "wagon_front": {
+    "file": "sprites/wagon_front.webp",
+    "w": 480,
+    "h": 363
   },
-  "obj_car_back": {
-    "file": "sprites/obj_car_back.webp",
-    "w": 320,
-    "h": 225
+  "wagon_back": {
+    "file": "sprites/wagon_back.webp",
+    "w": 480,
+    "h": 363
+  },
+  "wagon_return": {
+    "file": "sprites/wagon_return.webp",
+    "w": 480,
+    "h": 363
+  },
+  "wagon_ferry": {
+    "file": "sprites/wagon_ferry.webp",
+    "w": 480,
+    "h": 363
   },
   "obj_trees_pine": {
     "file": "sprites/obj_trees_pine.webp",
@@ -2093,40 +2103,15 @@
     "w": 1920,
     "h": 1728
   },
-  "car_boarding": {
-    "file": "sprites/car_boarding.webp",
-    "w": 1152,
-    "h": 768
-  },
-  "car_boarding_one_arm": {
-    "file": "sprites/car_boarding_one_arm.webp",
-    "w": 1152,
-    "h": 768
-  },
-  "car_driver": {
-    "file": "sprites/car_driver.webp",
-    "w": 676,
-    "h": 511
-  },
   "car_turn_sweep": {
     "file": "sprites/car_turn_sweep.webp",
-    "w": 2688,
-    "h": 2432
+    "w": 2880,
+    "h": 2280
   },
-  "car_tyre": {
-    "file": "sprites/car_tyre.webp",
-    "w": 704,
-    "h": 440
-  },
-  "car_wheel_faces": {
-    "file": "sprites/car_wheel_faces.webp",
-    "w": 512,
-    "h": 64
-  },
-  "car_turn_road": {
-    "file": "sprites/car_turn_road.webp",
-    "w": 1152,
-    "h": 768
+  "wagon_cabin_one_arm": {
+    "file": "sprites/wagon_cabin_one_arm.webp",
+    "w": 1290,
+    "h": 900
   },
   "plate_crossing": {
     "file": "plates/plate_crossing.webp",
@@ -2873,8 +2858,8 @@
     "w": 2816,
     "h": 608
   },
-  "hero_board": {
-    "file": "sprites/hero_board.webp",
+  "wagon_board": {
+    "file": "sprites/wagon_board.webp",
     "w": 4800,
     "h": 1776
   },
@@ -2888,9 +2873,14 @@
     "w": 4800,
     "h": 1408
   },
-  "hero_board_turn": {
-    "file": "sprites/hero_board_turn.webp",
+  "wagon_board_turn": {
+    "file": "sprites/wagon_board_turn.webp",
     "w": 1800,
     "h": 888
+  },
+  "wagon_tyres": {
+    "file": "sprites/wagon_tyres.webp",
+    "w": 2880,
+    "h": 1410
   }
 }

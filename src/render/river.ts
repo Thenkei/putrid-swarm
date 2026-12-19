@@ -1,7 +1,8 @@
 import type { landing, Passage } from '../core/escape';
-import { sprite } from '../engine/assets';
 import riverUrl from '../assets/escape-river.webp';
+import { drawFilmWagon } from './escape-film';
 import { hash2, smoothstep as ease } from './noise';
+import { WAGON } from './registration';
 
 type Brush = CanvasRenderingContext2D;
 export type RiverView = ReturnType<typeof landing> | 'tracks';
@@ -54,62 +55,16 @@ export function paintShore(c: Brush, view: RiverView, time: number) {
   c.restore();
 }
 
-// A rear three-quarter view of the same wagon as in the yard. Turn the hubs
-// in the plane of the wheels and roll the suspension over the lip of the ramp.
-function wagon(c: Brush, x: number, y: number, width: number, distance: number, ferry: boolean, brake: number) {
-  const car = sprite('obj_car_back');
-  if (!car) return;
-  c.save();
-  const scale = width/320;
-  c.translate(x,y);
-  c.scale(ferry ? -scale : scale, scale);
-  c.translate(-160,-225);
-  c.save();
-  c.translate(149,160);
-  c.transform(1,-.38,0,.42,0,0);
-  const contact = c.createRadialGradient(0,0,58,0,0,180);
-  contact.addColorStop(0, ferry ? '#160b05d6' : '#271a0fab');
-  contact.addColorStop(.68,'#2816058f');
-  contact.addColorStop(1,'#29181000');
-  c.fillStyle=contact;
-  c.fillRect(-182,-182,364,364);
-  c.restore();
-  const bounce = ferry ? Math.sin(distance * .046) * 4 * (1 - ease(260,340,distance))
-    : 1.4 * Math.sin(distance*.08);
-  c.translate(0,bounce);
-  c.drawImage(car.img,0,0,320,225);
-  for (const [axleX,axleY] of [[149,190],[280,119]] as const) {
-    c.save();
-    c.translate(axleX,axleY);
-    c.transform(.59,-.34,0,1,0,0);
-    c.rotate(distance/32);
-    c.fillStyle = '#301c13da';
-    for (let i=0; i<5; i++) {
-      c.rotate(2*Math.PI/5);
-      c.beginPath(); c.arc(12,0,2.4,0,Math.PI*2); c.fill();
-    }
-    c.restore();
-  }
-  if (brake) {
-    c.globalCompositeOperation = 'screen';
-    c.globalAlpha = brake;
-    for (const [sx,sy] of [[9,159],[102,177]] as const) {
-      const lamp = c.createRadialGradient(sx,sy,0,sx,sy,18);
-      lamp.addColorStop(0,'#ffb554'); lamp.addColorStop(.35,'#ff3e10'); lamp.addColorStop(1,'#ff240000');
-      c.fillStyle = lamp; c.fillRect(sx-18,sy-18,36,36);
-    }
-  }
-  c.restore();
-}
-
 function wake(c: Brush, time: number, x: number, y: number, width: number) {
   c.save();
-  for (const [dx,dy] of [[-.025,0],[.38,-.22]] as const) {
-    const bottom = y+width*dy;
+  // The foam begins at the two visible tyre contacts of the ford view.
+  const scale = width/WAGON.w;
+  for (const [tx,ty] of WAGON.rearContacts) {
+    const bottom = y+(ty-WAGON.h)*scale;
     const depth = ease(203,255,bottom)*(1-ease(341,396,bottom));
     if (!depth) continue;
     c.save();
-    c.translate(x+width*dx,bottom);
+    c.translate(x+(tx-WAGON.w/2)*scale,bottom);
     c.scale(width/220,width/220);
     c.fillStyle='#514232'; c.globalAlpha=.88*depth;
     c.beginPath(); c.ellipse(0,-2,31,9,-.08,0,Math.PI*2); c.fill();
@@ -158,7 +113,7 @@ function shears(c: Brush, time: number) {
   c.restore();
 }
 
-export function paintPassage(c: Brush, move: Passage, t: number) {
+export function paintPassage(c: Brush, move: Passage, t: number, oneArm = false) {
   c.save();
   c.scale(1280/836,720/470);
   const cutting = move==='cut' && t < 1;
@@ -184,7 +139,10 @@ export function paintPassage(c: Brush, move: Passage, t: number) {
     const x = ferry ? 839-369*p : (move==='cut'?415:320) + (move==='cut'?242:337)*p;
     const y = ferry ? 547-198*p : 521-311*p;
     const w = (ferry?312:303)*z;
-    wagon(c,x,y,w,u*635,ferry,ferry?ease(2.15,2.55,t):0);
+    const distance = u*635;
+    const bounce = ferry ? Math.sin(distance*.046)*4*(1-ease(260,340,distance)) : 1.4*Math.sin(distance*.08);
+    // The ramp covers 32 painted pixels per turn of one radian, equivalent to .30 tiles.
+    drawFilmWagon(c,x,y,w,ferry?'ferry':'rear',distance*.30/32,bounce,ferry?ease(2.15,2.55,t):0,oneArm);
     if (!ferry) wake(c,t,x,y,w);
   }
   c.restore();

@@ -6,7 +6,7 @@ import ACTS from '../src/render/hero-acts.json';
 import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../src/render/yard-cat';
 import { groundTerrainAt } from '../src/render/terrainfield';
 import { project } from '../src/render/projection';
-import { BOARDING_VIEW, departureView, boardCel, carDepartureShot, carManeuver, departingCar } from '../src/render/car-departure';
+import { BOARDING_VIEW, departureView, boardCel, carDepartureShot, carManeuver, departingCar, wagonDust } from '../src/render/car-departure';
 import WALK from '../src/render/hero-walk.json';
 
 // The route uses the registered feet, timing and scene geometry without drawing the atlas.
@@ -14,12 +14,18 @@ vi.mock('../src/engine/assets', () => ({ sprite: () => ({}) }));
 
 it.each(['reverse', 'carefulReverse', 'forward'] as const)('frames the whole wagon from boarding to road (%s)', route => {
   const shot = carDepartureShot(false, route)!;
-  expect(departureView(route, -shot.rollAt)).toEqual(BOARDING_VIEW);
+  expect(departureView(shot, 0)).toEqual(BOARDING_VIEW);
+  expect(departureView(shot, shot.latchAt)).toEqual(BOARDING_VIEW);
+  expect(departureView(shot, shot.ignitionAt).zoom).toBeGreaterThan(BOARDING_VIEW.zoom);
+  // Switching from the closed door to rolling wheels must not reframe the shot.
+  const before = departureView(shot, shot.ignitionAt - .0001);
+  const after = departureView(shot, shot.ignitionAt);
+  for (const key of ['zoom', 'cx', 'cy'] as const) expect(after[key]).toBeCloseTo(before[key], 3);
   const duration = shot.duration - shot.rollAt;
   for (let i = 0; i <= 80; i++) {
     const t = duration * i / 80;
     const { position } = carManeuver(t, route);
-    const view = departureView(route, t);
+    const view = departureView(shot, shot.rollAt + t);
     const foot = project(view, position.x, position.y);
     // Allow room for the sweep of the nose, the rack and the near tyre.
     expect(foot.x).toBeGreaterThan(100 * view.zoom);
@@ -27,6 +33,32 @@ it.each(['reverse', 'carefulReverse', 'forward'] as const)('frames the whole wag
     expect(foot.y).toBeGreaterThan(90 * view.zoom);
     expect(foot.y).toBeLessThan(view.h - 50 * view.zoom);
   }
+});
+
+it.each(['reverse', 'carefulReverse', 'forward'] as const)('leaves gravel at actual tyre contacts and clears the reverse light on the %s exit', route => {
+  const shot = carDepartureShot(true, route, true)!;
+  expect(wagonDust(route, 0)).toEqual([]);
+  expect(departingCar(shot, shot.rollAt, 1)).toMatchObject({ reverseLamp: route === 'forward' ? 0 : 1, headlights: 1 });
+  expect(departingCar(shot, shot.forwardAt + .01, 0)).toMatchObject({ reverseLamp: 0, headlights: 0 });
+  const duration = shot.duration - shot.rollAt;
+  const sides = new Set<number>();
+  const phases = new Set<string>();
+  for (let t = 0; t < duration; t += .1) {
+    for (const puff of wagonDust(route, t)) {
+      const at = t - puff.age;
+      const { position, yaw } = carManeuver(at, route);
+      const x = puff.x - position.x, y = puff.y - position.y;
+      const side = x * Math.cos(yaw) + y * Math.sin(yaw);
+      expect(Math.abs(side)).toBeCloseTo(.57);
+      expect(y * Math.cos(yaw) - x * Math.sin(yaw)).toBeCloseTo(-.95);
+      sides.add(Math.sign(side));
+      phases.add(at < shot.reverseEnd ? 'reverse' : 'forward');
+      expect(at < shot.reverseEnd || at >= shot.forwardAt - shot.rollAt).toBe(true);
+    }
+  }
+  expect(sides.size).toBe(2);
+  expect(phases.size).toBe(route === 'forward' ? 1 : 2);
+  expect(wagonDust(route, duration + 1)).toEqual([]);
 });
 
 describe('the walk from the house to the wagon', () => {

@@ -111,7 +111,8 @@ export class Screening {
 
   draw(ctx: CanvasRenderingContext2D) {
     const still = this.shot === 'forest' ? 4 : this.shot === 'cold' ? 3.52 : this.shot === 'bus' ? 5.85 : seconds[this.shot];
-    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,!!this.route.week?.drummer,!!this.route.week?.wolves);
+    const week = this.route.week;
+    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,!!week?.drummer,!!week?.wolves,!!week?.oneArm);
   }
 
   stop() {

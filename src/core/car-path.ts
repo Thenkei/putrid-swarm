@@ -27,6 +27,7 @@ export const MANEUVER_SECONDS = FORWARD_START + TURN_SECONDS + EXIT_SECONDS;
 export type DepartureRoute = 'reverse' | 'forward' | 'carefulReverse';
 const CAREFUL_RATE = 1.85;
 const FRONT_SECONDS = 3.35;
+const UNWIND_AT = FRONT_SECONDS - .5;
 const FRONT_JOIN = GRID_W + 1.6;
 const FRONT_CONTROL_X = PARKED.x + 2.5;
 const FRONT_EXIT_SPEED = 3 * (FRONT_JOIN - FRONT_CONTROL_X) / FRONT_SECONDS;
@@ -37,6 +38,17 @@ export function departureTiming(route: DepartureRoute) {
   if (route === 'forward') return { reverseEnd: 0, forwardAt: 0, duration: FRONT_SECONDS + (EXIT_X - FRONT_JOIN) / FRONT_EXIT_SPEED };
   const extra = route === 'carefulReverse' ? REVERSE_SECONDS * (CAREFUL_RATE - 1) : 0;
   return { reverseEnd: REVERSE_SECONDS + extra, forwardAt: FORWARD_START + extra, duration: MANEUVER_SECONDS + extra };
+}
+
+// Give the tightest part of the bend an extra .28 s, borrowed equally from
+// the approach and the run out. The clock is back in sync at the unwind,
+// with the same speed at every handoff and the same path past the traps.
+function frontProgress(elapsed: number) {
+  const enter = .65, leave = 1.5;
+  const offset = .14 * (smoothstep(0, enter, elapsed) - 2 * smoothstep(enter, leave, elapsed)
+    + smoothstep(leave, UNWIND_AT, elapsed));
+  const t = clamp01((elapsed + offset) / FRONT_SECONDS);
+  return t*t*(2-t);
 }
 
 // The open side of the parking bay lets the driver pull out nose first, swing
@@ -88,11 +100,11 @@ function onRoad(x: number, distanceAtEntry: number) {
 export function carManeuver(elapsed: number, route: DepartureRoute = 'reverse') {
   if (route === 'forward') {
     if (elapsed <= FRONT_SECONDS) {
-      const t = clamp01(elapsed / FRONT_SECONDS), u = t*t*(2-t);
+      const u = frontProgress(elapsed);
       const pose = frontCurve(u);
       // Begin unwinding before the merge. Using time here keeps the wheel
       // movement readable even as the wagon accelerates through the last cell.
-      const unwind = smoothstep(FRONT_SECONDS - .50, FRONT_SECONDS, elapsed);
+      const unwind = smoothstep(UNWIND_AT, FRONT_SECONDS, elapsed);
       return { ...pose, distance: frontLength(u),
         steer: pose.steer * smoothstep(-.35, .16, elapsed) * (1 - unwind) };
     }

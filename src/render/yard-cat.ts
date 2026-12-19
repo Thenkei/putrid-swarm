@@ -6,8 +6,8 @@ import { project, type Point, type View } from './projection';
 import moves from './yard-cat.json';
 
 interface Perch extends Point { readonly lift: number }
-// The timber and bonnet surfaces were measured in both wagon paintings.
-const rack = { x: PARKED_CAR.x + 1.25, y: PARKED_CAR.y + 1.11, lift: 70 };
+// Midway along the strapped boards in both projections of the same rack.
+const rack = { x: PARKED_CAR.x + 1, y: PARKED_CAR.y + 1.09, lift: 61 };
 const bonnet = { x: PARKED_CAR.x + .97, y: PARKED_CAR.y + 2.52, lift: 38 };
 const gravel = { x: PARKED_CAR.x + 1.26, y: PARKED_CAR.y + 3.86, lift: 0 };
 const verge = { x: PARKED_CAR.x + .72, y: PARKED_CAR.y + 4.75, lift: 0 };

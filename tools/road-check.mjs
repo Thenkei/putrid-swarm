@@ -156,18 +156,22 @@ try {
         const ctx=image.getContext('2d');
         ctx.scale(1/8,1/8);
         road.render(ctx,0);
-        return image.toDataURL();
+        return Array.from(ctx.getImageData(0,0,image.width,image.height).data);
       });
       const rolling=await frame();
       if (phone) await press('.travel-inspect');
       else await page.keyboard.press('KeyC');
       await settle('.travel-summary.reading .travel-load');
-      assert.equal(await frame()===rolling,true,'no camera jump when the boot opens');
+      // Repeated Chrome draws can round a handful of downsampled channels
+      // up or down by one, even with no change to the scene at all.
+      const afterOpen=await frame();
+      const changes=afterOpen.map((value,i)=>Math.abs(value-rolling[i])).filter(Boolean);
+      assert.ok(changes.length<=64 && changes.every(d=>d===1),'no camera jump when the boot opens');
       await shot('load');
       await check([...buttons,'.travel-load']);
       assert.equal(await page.locator('.travel-load .lost').count(),2);
       assert.match(await page.locator('.travel-time').innerText(),/17:15.*15 min/i);
-      await page.evaluate(()=>{
+      const returnStop=await page.evaluate(()=>{
         const s=window.__app.scene;
         delete s.update;
         const delay=s.drive.secondsToStop;
@@ -176,8 +180,14 @@ try {
         if (s.engineStopped) throw Error('engine stopped with the wagon still moving');
         s.update(30);
         if (!s.engineStopped) throw Error('engine still running over the receipt');
+        return s.drive.parked;
       });
-      assert.deepEqual(await save(),road,'no early unload while reading');
+      // Reading now persists the stopped wagon and the dial for a reload.
+      // No stock, cargo, time or other campaign state may change yet.
+      assert.deepEqual(await save(),{...road,
+        flags:{...road.flags,'fm:preset':2,'fm:dance':1,'fm:firstDance':road.day},
+        outing:{...road.outing,returnStop},
+      },'no early unload while reading');
       await press('.travel-skip');
       await settle('.yard-frame');
       const after=await save();
