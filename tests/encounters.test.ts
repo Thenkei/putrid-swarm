@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { radioAppraisal } from '../src/core/appraisal';
 import { HARDWARE_SPRING_BIN, LOCATIONS } from '../src/core/data/locations';
 import { ENCOUNTER, WASHERS } from '../src/core/data/rivals';
-import { NO_STOCK, act, choicesOf, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, units, washerScore, type Action, type Away, type Step } from '../src/core/encounters';
+import { NO_STOCK, act, choicesOf, deliveryAfterPayment, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, suggestPayment, units, washerScore, worth, type Action, type Away, type Step } from '../src/core/encounters';
 import { arriveHome, leaveLocation, newGame, searchSpot, startNextDay, takeSpringReceipt, travelTo } from '../src/core/game';
+import { choiceReturn, repairOffer } from '../src/core/encounter-return';
+import { repairEstimate, repairPlan, repairReserve } from '../src/core/repairs';
+import { missingFor } from '../src/core/yard';
 import { QUIET_RADIO, type Call, type RadioChapter } from '../src/core/radio';
 import { createRng } from '../src/core/rng';
 import { deserialize, serialize } from '../src/core/save';
@@ -68,6 +71,76 @@ const play = (state: GameState, ...actions: Action[]): Step => {
 };
 
 const trunkOf = (state: GameState): Inventory => state.outing?.trunk ?? NO_STOCK;
+
+describe('Repairs after meeting someone on the way home', () => {
+  const yard = newGame(3).yard;
+  const damage = { yard: { ...yard, houseHp: yard.houseHp - 10 }, inventory: NO_STOCK };
+
+  it('can pay the same toll and still repair the house, without changing the original offer', () => {
+    const state = stopped({ wood: 2, scrap: 5 }, damage);
+    const ambush = state.encounter as Ambush;
+    const reserve = repairReserve(state);
+    const before = serialize(state);
+    expect(reserve).toEqual({ required: { wood: 2, scrap: 1 }, hours: 0.5 });
+    const cheapest = suggestPayment(state, ambush);
+    const alternate = repairOffer(state, ambush, reserve.required)!;
+    expect(cheapest).toEqual(stock({ wood: 2, scrap: 1 }));
+    expect(alternate).toEqual(stock({ scrap: 3 }));
+    expect(serialize(state)).toBe(before);
+    for (const payment of [cheapest, alternate]) {
+      const home = unwrap(arriveHome(play(state, { type: 'pay', payment }).state)).state;
+      const repaired = repairPlan(home, repairEstimate(home.yard).actions);
+      expect(repaired.ok).toBe(payment === alternate);
+      if (repaired.ok) expect(repaired.value.yard.houseHp).toBe(yard.houseHp);
+    }
+    const stocked = { ...state, inventory: stock({ wood: 2, scrap: 1 }) };
+    expect(repairOffer(stocked, ambush, repairReserve(stocked).required)).toBeNull();
+  });
+
+  it('compares legal deliveries by missing materials then by value, even with partial supplies', () => {
+    const road = stopped({ wood: 4, wire: 3, battery: 3 });
+    for (const aboard of [0, 1]) for (const accepts of [['wood', 'wire', 'battery'], ['wire', 'battery']] as const) {
+      for (let toll = 2; toll <= ENCOUNTER.tollMax + 1; toll++) {
+        const encounter = { ...road.encounter as Ambush, accepts, toll };
+        const state = { ...road, encounter, flags: { 'epic.loaded': aboard } };
+        const required = { wood: 3, wire: 1, scrap: 2 };
+        const payment = repairOffer(state, encounter, required)!;
+        const delivered = unwrap(arriveHome(play(state, { type: 'pay', payment }).state)).brought;
+        const short = units(missingFor(delivered, required));
+        for (let wood = 0; wood <= (accepts.length === 3 ? 4 : 0); wood++) for (let wire = 0; wire <= 3; wire++) {
+          const battery = toll - wood - wire;
+          if (battery < 0 || battery > 3) continue;
+          const other = deliveryAfterPayment(state, { wood, wire, battery });
+          const deficit = units(missingFor(other, required));
+          expect(deficit).toBeGreaterThanOrEqual(short);
+          if (deficit === short) expect(worth(other)).toBeLessThanOrEqual(worth(delivered));
+        }
+      }
+    }
+  });
+
+  it('charges the drive once, and only forecasts known outcomes, including the moped after a trade', () => {
+    const state = disputed({}, { ...damage, flags: { 'epic.loaded': 1 },
+      outing: { to: 'hardware', trunk: stock({ wood: 4, scrap: 1 }), parted: NO_STOCK, major: true, marks: [] } });
+    for (const choice of choicesOf(state)) {
+      const quote = choiceReturn(state, choice);
+      if (choice.id !== 'share' && choice.id !== 'trade' && choice.id !== 'concede') {
+        expect(quote).toBeNull();
+        continue;
+      }
+      const dealt = play(state, { type: choice.id }).state;
+      const home = unwrap(arriveHome(unwrap(leaveLocation(dealt)).state));
+      expect(quote?.after).toEqual(home.brought);
+      expect(quote?.missing).toEqual(repairReserve(home.state).required);
+      if (choice.id === 'trade') expect(quote).toMatchObject({ missing: { wood: 2 }, changed: true });
+    }
+    const road = { ...stopped({ wood: 2, scrap: 5 }, damage), hoursLeft: 0.75 };
+    const detour = choicesOf(road).find(choice => choice.id === 'detour')!;
+    expect(choiceReturn(road, detour)).toMatchObject({ shortHours: 0.25, missing: {} });
+    const blocked = choicesOf(road).find(choice => choice.id === 'bargain')!;
+    expect(choiceReturn(road, blocked)).toBeNull();
+  });
+});
 
 describe('Le Dernier Prix', () => {
   it('keeps the radio clue and guesses stable after a reload and resolves each outcome once', () => {
@@ -454,6 +527,45 @@ describe('the load is not safe until the refuge', () => {
     expect(arrival.parted).toEqual(stock({ wood: 3 }));
     expect(arrival.marks).toEqual([{ who: 'committee', outcome: 'paid' }]);
     expect(arrival.state.inventory.wood).toBe(state.inventory.wood + 3);
+  });
+
+  it('offers spare singles first beside the moped, but lets the player pay with pairs instead', () => {
+    const stoppedCar = stopped({ wood: 6, springs: 3 });
+    const ambush = stoppedCar.encounter as Ambush;
+    expect(suggestPayment(stoppedCar, ambush)).toEqual(stock({ wood: 3 }));
+    const state = { ...stoppedCar, flags: { ...stoppedCar.flags, 'epic.loaded': 1 } };
+    const offer = suggestPayment(state, ambush);
+    expect(offer).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, offer)).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, { wood: 3 })).toEqual(stock({ wood: 1, springs: 1 }));
+    for (const payment of [offer, { wood: 3 }, { springs: 3 }]) {
+      const paid = play(state, { type: 'pay', payment });
+      expect(unwrap(arriveHome(paid.state)).brought).toEqual(deliveryAfterPayment(state, payment));
+    }
+    expect(trunkOf(state)).toEqual(stock({ wood: 6, springs: 3 }));
+  });
+
+  it('protects the value of the delivery for every toll, including refusals and odd loads', () => {
+    const road = stopped({ wood: 6, springs: 3 });
+    for (const aboard of [0, 1]) for (const accepts of [['wood', 'wire', 'battery'], ['wire', 'battery']] as const) {
+      for (const wood of [3, 4]) for (const wire of [2, 3]) for (const battery of [3, 4]) {
+        const state = { ...road, flags: { 'epic.loaded': aboard }, outing: { ...road.outing!, trunk: stock({ wood, wire, battery }) } };
+        for (let toll = 1; toll <= ENCOUNTER.tollMax + 1; toll++) {
+          const ambush = { ...road.encounter as Ambush, accepts, toll };
+          const payment = suggestPayment(state, ambush);
+          expect(units(payment)).toBe(toll);
+          const paid = play({ ...state, encounter: ambush }, { type: 'pay', payment });
+          const delivered = unwrap(arriveHome(paid.state)).brought;
+          expect(delivered).toEqual(deliveryAfterPayment(state, payment));
+          let best = 0;
+          for (let w = 0; w <= (accepts.length === 3 ? wood : 0); w++) for (let i = 0; i <= wire; i++) {
+            const b = toll - w - i;
+            if (b >= 0 && b <= battery) best = Math.max(best, worth(deliveryAfterPayment(state, { wood: w, wire: i, battery: b })));
+          }
+          expect(worth(delivered)).toBe(best);
+        }
+      }
+    }
   });
 
   it('strangers with no use for planks say so, unless planks are all there is', () => {

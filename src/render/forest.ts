@@ -8,7 +8,7 @@ import { castShadow, contactShadow } from './shadows';
 import { foliageAt } from './painted-pixel';
 import { windAt } from './wind';
 import { vegetationView } from './vegetation';
-import type { Drawable } from './world';
+import type { Drawable, WorkTarget } from './world';
 
 const TILE = 384;
 const PAD = 2;
@@ -29,9 +29,6 @@ interface ForestTile {
   picture: HTMLCanvasElement;
   crowns: Crown[];
   foreground: Stamp[];
-  backdrop: Stamp[];
-  all: Stamp[];
-  shadows?: HTMLCanvasElement;
   pixels: number;
 }
 const movingCrown = (t: Tree): boolean => t.trait > 0.835 && !isDepthSortedTree(t);
@@ -203,7 +200,7 @@ function bakeTile(rot: Rot, tx: number, ty: number): ForestTile | null {
     }
     crowns.push({ ...stamp, x, y, w, h, cover });
   }
-  return { picture: canvas, crowns, foreground, backdrop, all: visible, pixels };
+  return { picture: canvas, crowns, foreground, pixels };
 }
 
 function tile(rot: Rot, tx: number, ty: number): ForestTile | null {
@@ -218,7 +215,6 @@ function tile(rot: Rot, tx: number, ty: number): ForestTile | null {
       if (evicted) {
         residentPixels -= evicted.pixels;
         evicted.picture.width = evicted.picture.height = 0;
-        if (evicted.shadows) evicted.shadows.width = evicted.shadows.height = 0;
         for (const c of evicted.crowns) if (c.cover) c.cover.width = c.cover.height = 0;
       }
       tiles.delete(oldest);
@@ -247,7 +243,7 @@ export function prepareForest(view: View): void {
   }
 }
 
-/** A hovered tree may be baked on one side of a tile seam and depth-sorted on the other. */
+/** A tree over the work site may straddle a seam between two forest tiles. */
 function drawTileStand(ctx: CanvasRenderingContext2D, stamp: Stamp, time: number, rot: Rot, opacity: number): void {
   ctx.save();
   ctx.globalAlpha *= opacity;
@@ -261,21 +257,8 @@ function drawTileStand(ctx: CanvasRenderingContext2D, stamp: Stamp, time: number
   ctx.restore();
 }
 
-function shadowLayer(chunk: ForestTile): HTMLCanvasElement {
-  if (chunk.shadows) return chunk.shadows;
-  const layer = document.createElement('canvas');
-  layer.width = layer.height = TILE + 2 * PAD;
-  const ctx = layer.getContext('2d')!;
-  ctx.translate(PAD, PAD);
-  drawStampShadows(ctx, chunk.all);
-  chunk.shadows = layer;
-  chunk.pixels += layer.width * layer.height;
-  residentPixels += layer.width * layer.height;
-  return layer;
-}
-
 /** Transparent canopy tiles sit over the continuous forest floor, with identical border stamps. */
-export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, foreground?: Drawable[], pointer?: Point | null): void {
+export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, foreground?: Drawable[], work: readonly WorkTarget[] = []): void {
   const { left, top, x0, y0, x1, y1 } = forestBounds(view);
   const z = view.zoom;
   const transform = ctx.getTransform();
@@ -294,22 +277,19 @@ export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, 
         ctx.beginPath(); ctx.rect(tileLeft, tileTop, w, h); ctx.clip();
         ctx.translate(x, y); ctx.scale(z, z);
       };
-      const point = pointer ? { x: (pointer.x - x) / z, y: (pointer.y - y) / z } : null;
-      const hovered = point ? chunk.backdrop.filter(stamp => stampAt(stamp, point, time, view.rot)) : [];
+      // Background trees never obscure a repair or placement.
       ctx.save(); tileSpace();
-      if (hovered.length) {
-        ctx.drawImage(shadowLayer(chunk), -PAD, -PAD);
-        for (const stamp of chunk.backdrop) drawTileStand(ctx, stamp, time, view.rot, hovered.includes(stamp) ? .5 : 1);
-      } else {
-        ctx.drawImage(chunk.picture, -PAD, -PAD);
-        for (const crown of chunk.crowns) {
-          ctx.save(); ctx.beginPath(); ctx.rect(crown.x, crown.y, crown.w, Math.min(crown.h, hinge(crown.s)-crown.y)); ctx.clip();
-          crownInWind(ctx, crown, time, view.rot); ctx.restore();
-          if (crown.cover) ctx.drawImage(crown.cover, crown.x, crown.y);
-        }
+      ctx.drawImage(chunk.picture, -PAD, -PAD);
+      for (const crown of chunk.crowns) {
+        ctx.save(); ctx.beginPath(); ctx.rect(crown.x, crown.y, crown.w, Math.min(crown.h, hinge(crown.s)-crown.y)); ctx.clip();
+        crownInWind(ctx, crown, time, view.rot); ctx.restore();
+        if (crown.cover) ctx.drawImage(crown.cover, crown.x, crown.y);
       }
       ctx.restore();
+      if (!chunk.foreground.length) continue;
+      const targets = work.length ? work.map(p => ({ x: (p.x - x) / z, y: (p.y - y) / z, depth: p.depth })) : work;
       for (const stamp of chunk.foreground) {
+        const depth = depthOf(view.rot, stamp.tree.gx, stamp.tree.gy);
         const s = stamp.s, radius = s.w / 2 + 7;
         if (x + (s.x + radius) * z < view.x || x + (s.x - radius) * z > view.x + view.w ||
           y + s.y * z < view.y || y + (s.y - s.h) * z > view.y + view.h) continue;
@@ -318,10 +298,11 @@ export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, 
           ctx.save();
           if (crossesEdge) tileSpace();
           else { ctx.translate(x, y); ctx.scale(z, z); }
-          drawTileStand(ctx, stamp, time, view.rot, point && stampAt(stamp, point, time, view.rot) ? .5 : 1);
+          const coversWork = targets.length && targets.some(p => depth > p.depth && stampAt(stamp, p, time, view.rot));
+          drawTileStand(ctx, stamp, time, view.rot, coversWork ? .5 : 1);
           ctx.restore();
         };
-        if (foreground) foreground.push({ depth: depthOf(view.rot, stamp.tree.gx, stamp.tree.gy), draw });
+        if (foreground) foreground.push({ depth, draw });
         else draw();
       }
     }

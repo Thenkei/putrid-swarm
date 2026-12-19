@@ -1,6 +1,4 @@
-// What the game is being opened on. It is played with a keyboard and a mouse: a browser cannot say
-// whether a keyboard is plugged in, but a touch screen with no mouse and nothing to hover with is a
-// phone or a tablet, and that is worth saying before several dozen megabytes are fetched.
+// Show desktop requirements before the large download on devices without a fine pointer.
 
 export interface Pointers {
   /** The screen takes fingers. */

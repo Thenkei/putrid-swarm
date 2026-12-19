@@ -2,26 +2,31 @@ import { calls, remember, remembers, type Memory } from '../core/band';
 import type { App } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
-import { el } from '../engine/dom';
+import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
 import type { PlaceThings } from './place-things';
 import desk from '../assets/band-desk.webp';
 import album from '../assets/band-album.webp';
 import './band.css';
+import './answerphone.css';
 
-export function print(index: number, caption: string) {
-  const img = el('div', { class: 'band-print-image', style: {
+export function printImage(index: number) {
+  return el('div', { class: 'band-print-image', style: {
     backgroundImage: 'url("' + album + '")',
     backgroundPosition: (index % 3 * 50) + '% ' + (Math.floor(index / 3) * 50) + '%',
   } });
-  return el('figure', { class: 'band-print' }, [img, el('figcaption', { text: caption })]);
+}
+
+export function print(index: number, caption: string) {
+  return el('figure', { class: 'band-print' }, [printImage(index), el('figcaption', { text: caption })]);
 }
 
 export function bandDialog(app: App, title: string, done: () => void) {
   const dialog = el('dialog', { class: 'band-room' });
   const body = el('div', { class: 'band-body' });
-  const leave = el('button', { class: 'band-exit', text: L('‹ Retour', '‹ Back'), onClick: () => dialog.close() });
+  const leave = el('button', { class: 'band-exit', text: L('‹ Retour', '‹ Back') });
+  leave.onclick = () => dialog.close();
   dialog.setAttribute('aria-label', title);
   dialog.append(el('header', {}, [leave, el('h2', { text: title })]), body);
   dialog.addEventListener('keydown', e => e.stopPropagation());
@@ -32,13 +37,15 @@ export function bandDialog(app: App, title: string, done: () => void) {
   }, { once: true });
   app.ui.append(dialog);
   dialog.showModal();
-  return { dialog, body };
+  return { dialog, body, leave };
 }
 
-export function speakIn(owner: HTMLElement, id: VoiceId) {
+export function speakIn(owner: HTMLElement, id: VoiceId, started?: (seconds: number) => void) {
   hush();
   void audio.prepareSample(id).then(() => {
-    if (owner.isConnected && owner.closest('dialog[open]')) say(id, { interrupt: true, subtitle: false });
+    if (!owner.isConnected || !owner.closest('dialog[open]')) return;
+    const duration = say(id, { interrupt: true, subtitle: false });
+    if (audio.speaking) started?.(duration);
   });
 }
 
@@ -63,13 +70,20 @@ export function illustration(url: string, alt: string) {
 }
 
 type Line = [string, VoiceId];
+export function convoyTape(): { title: string; lines: Line[] } {
+  return {
+    title: L('Vendredi · Bande CB', 'Friday · CB recording'),
+    lines: [[L('Le Radioamateur', 'The Ham'), 'vo_band_convoy'], [L('La Brocanteuse', 'The Dealer'), 'vo_band_bridge']],
+  };
+}
+
 function recordings() {
   const cook = L('Le Cuistot', 'The Cook');
   return {
     message: { title: L('Samedi dernier · 18 h 42', 'Last Saturday · 6:42 pm'), lines: [[cook, 'vo_band_msg'], ['Hugo', 'vo_band_oops']] },
     thanks: { title: L('Mardi soir · La fenêtre', 'Tuesday night · The window'), lines: [[cook, 'vo_band_thanks'], ['Hugo', 'vo_band_idiot'], [cook, 'vo_band_saturday'], ['Hugo', 'vo_band_laugh']] },
     dance: { title: L('Samedi · Un appel d’en face', 'Saturday · Across the street'), lines: [[cook, 'vo_band_bad'], ['Hugo', 'vo_band_what'], [cook, 'vo_band_dance'], [cook, 'vo_band_here']] },
-    convoy: { title: L('Vendredi · Bande CB', 'Friday · CB recording'), lines: [[L('Le Radioamateur', 'The Ham'), 'vo_band_convoy'], [L('La Brocanteuse', 'The Dealer'), 'vo_band_bridge']] },
+    convoy: convoyTape(),
   } satisfies Record<string, { title: string; lines: Line[] }>;
 }
 
@@ -77,60 +91,159 @@ type Recording = keyof ReturnType<typeof recordings>;
 
 function playCall(app: App, body: HTMLElement, key: Recording, back: () => void) {
   const record = recordings()[key];
-  const next = (index: number) => {
-    const [speaker, id] = record.lines[index]!;
-    const last = index === record.lines.length - 1;
-    const words = el('blockquote', { text: S().voice[id] });
-    const button = bandButton(last ? L('Raccrocher', 'Hang up') : L('Écouter', 'Listen'), () => {
-      if (last) { hush(); back(); } else next(index + 1);
-    });
-    const photo = key === 'convoy' ? illustration(assetUrl('plate_radio_set') ?? desk, record.title) : print(0, L('Devant le snack', 'Outside the snack bar'));
-    body.replaceChildren(photo, el('article', {}, [
-      el('small', { text: record.title }), el('h3', { text: speaker }), words,
-      last && key === 'convoy' ? el('p', { text: L('J’ai attendu sur le canal. Aucun des deux n’a confirmé.', 'I waited on the channel. Neither confirmed it.') }) : null,
-      button,
-    ]));
-    button.focus({ preventScroll: true });
-    speakIn(words, id);
-    if (last) archive(app, key);
+  const photo = key === 'convoy' ? illustration(assetUrl('plate_radio_set') ?? desk, record.title) : print(0, L('Devant le snack', 'Outside the snack bar'));
+  const speaker = el('h3');
+  const count = el('small', { class: 'tape-count' });
+  const line = el('div', { class: 'tape-line' });
+  const transcript = el('div', { class: 'tape-transcript' }, [
+    el('div', { class: 'tape-speaker' }, [speaker, count]), line,
+  ]);
+  transcript.setAttribute('aria-live', 'polite');
+  transcript.setAttribute('aria-atomic', 'true');
+  let index = 0;
+  const previous = bandButton('◀◀', () => play(index - 1));
+  const replay = bandButton('↻', () => play(index));
+  const forward = bandButton('', () => {
+    if (index + 1 < record.lines.length) play(index + 1);
+    else { hush(); back(); }
+  });
+  replay.disabled = !audio.enabled || audio.volume === 0;
+  const labels = [L('Réplique précédente', 'Previous line'), replay.disabled
+    ? L('Réécoute indisponible · Son coupé', 'Replay unavailable · Sound off') : L('Réécouter', 'Replay line')];
+  for (const [i, button] of [previous, replay].entries()) {
+    button.title = labels[i]!;
+    button.setAttribute('aria-label', button.title);
+  }
+  previous.setAttribute('aria-keyshortcuts', 'ArrowLeft');
+  forward.setAttribute('aria-keyshortcuts', 'ArrowRight');
+  const controls = el('div', { class: 'tape-controls' }, [previous, replay, forward]);
+  controls.onkeydown = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.repeat && (event.key === 'Enter' || event.code === 'Space')) event.preventDefault();
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    if (!event.repeat) (event.key === 'ArrowLeft' ? previous : forward).click();
   };
-  next(0);
+  const progress = el('div', { class: 'tape-progress' });
+  progress.setAttribute('aria-hidden', 'true');
+  body.replaceChildren(photo, el('article', { class: 'tape-player', data: { recording: key } }, [
+    el('small', { text: record.title }), transcript, el('div', {}, [progress, controls]),
+  ]));
+  function play(position: number) {
+    index = position;
+    const [name, id] = record.lines[index]!;
+    const last = index === record.lines.length - 1;
+    speaker.textContent = name;
+    count.textContent = (index + 1) + ' / ' + record.lines.length;
+    const words = el('blockquote', { text: S().voice[id] });
+    // Retire the old subtitle so a late audio load cannot interrupt the current line.
+    line.replaceChildren(words);
+    if (last && key === 'convoy') line.append(el('p', { text: L('J’ai attendu sur le canal. Aucun des deux n’a confirmé.', 'I waited on the channel. Neither confirmed it.') }));
+    transcript.scrollTop = 0;
+    if (index === 0 && document.activeElement === previous) forward.focus({ preventScroll: true });
+    previous.disabled = index === 0;
+    forward.textContent = last ? L('Raccrocher', 'Hang up') : L('Suite', 'Next');
+    const marks = record.lines.map((_, i) => el('span', { class: i < index ? 'past' : i === index ? 'now' : '' }));
+    progress.replaceChildren(...marks);
+    speakIn(words, id, duration => marks[index]!.style.setProperty('--playing', duration + 's'));
+    if (last) archive(app, key);
+  }
+  play(0);
+  forward.focus({ preventScroll: true });
+}
+
+function phoneDialog(app: App, title: string, done: () => void) {
+  const room = bandDialog(app, title, done);
+  room.dialog.classList.add('phone-room');
+  room.dialog.addEventListener('keydown', event => keepTab(room.dialog, event));
+  return room;
 }
 
 export function cookCall(app: App) {
-  const { dialog, body } = bandDialog(app, L('La cuisine d’en face', 'The kitchen across the street'), () => {});
+  const { dialog, body } = phoneDialog(app, L('La cuisine d’en face', 'The kitchen across the street'), () => {});
   playCall(app, body, 'thanks', () => dialog.close());
 }
 
 function deskScene(app: App, done: () => void) {
-  const { body } = bandDialog(app, L('Chez Hugo', 'Hugo’s place'), done);
+  const { dialog, body, leave } = phoneDialog(app, L('Chez Hugo', 'Hugo’s place'), done);
   const view = illustration(desk, L('Sur le bureau, un répondeur et une photo retournée.', 'An answering machine and a face-down photo.'));
   view.classList.add('band-phone');
   const pane = el('article');
+  const menu = recordings();
+  const inbox = calls(app.state!);
+  const items = ['box','date','car', ...(app.state!.day >= 5 ? ['bike'] as const : [])] as const;
+  type Item = typeof items[number];
+  const unheard = () => inbox.filter(key => !remembers(app.state!, key));
+  // One step back from a recording or a keepsake returns to the same drawer.
+  let reading = false;
+  let messages = true;
+  let selected: Item | Recording | undefined;
+  const back = () => reading ? open() : dialog.close();
+  leave.onclick = back;
+  dialog.addEventListener('cancel', event => {
+    if (reading) { event.preventDefault(); open(); }
+  });
+  function take(key: Item | Recording, recording: boolean) {
+    reading = true;
+    selected = key;
+    messages = recording;
+    leave.textContent = L('‹ Bureau', '‹ Desk');
+  }
+  function listen(key: Recording) {
+    take(key, true);
+    playCall(app, body, key, open);
+  }
   function open() {
     hush();
-    const day = app.state!.day;
-    const unread = calls(app.state!).some(k => !remembers(app.state!, k));
-    view.classList.toggle('has-mail', unread);
+    reading = false;
+    leave.textContent = L('‹ La cour', '‹ Yard');
+    const pending = unheard();
+    view.classList.toggle('has-mail', pending.length > 0);
     body.replaceChildren(view, pane);
-    const menu = recordings();
-    pane.replaceChildren(
-      el('small', { text: L('Chemin du Lavoir', 'Chemin du Lavoir') }),
-      el('h3', { text: L('Les affaires d’Hugo', 'Hugo’s things') }),
-      ...calls(app.state!).map(k => {
-        const label = (remembers(app.state!, k) ? '' : '● ') + menu[k].title;
-        return bandButton(label, () => playCall(app, body, k, open));
-      }),
-      ...(['box','date','car', ...(day >= 5 ? ['bike'] as const : [])] as const).map(key =>
-        bandButton(labels[key], () => inspect(key))),
-    );
-    pane.querySelector('button')?.focus({ preventScroll: true });
+    pane.className = 'tape-menu';
+    const list = el('div', { class: 'tape-list' });
+    const tabs = [L('Messages', 'Messages'), L('Souvenirs', 'Keepsakes')].map((label, index) => {
+      const tab = bandButton(label, () => {
+        messages = index === 0;
+        fill();
+      });
+      if (index === 0 && pending.length) tab.append(el('span', { class: 'tape-unread', text: String(pending.length) }));
+      return tab;
+    });
+    function fill() {
+      tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(messages === (i === 0))));
+      list.replaceChildren();
+      if (messages) {
+        for (const key of inbox) {
+          const { title, lines } = menu[key];
+          const sender = lines[0]![0];
+          const button = bandButton('', () => listen(key));
+          button.dataset.memory = key;
+          const fresh = !remembers(app.state!, key);
+          button.classList.toggle('unheard', fresh);
+          button.setAttribute('aria-label', (fresh ? L('Nouveau message · ', 'New message · ') : '') + title + ' · ' + sender);
+          button.append(el('span', { class: 'tape-label' }, [title, el('small', { text: sender })]), el('i', { class: 'tape-reels' }));
+          list.append(button);
+        }
+      } else {
+        for (const key of items) {
+          const button = bandButton(labels[key], () => inspect(key));
+          button.dataset.memory = key;
+          list.append(button);
+        }
+      }
+    }
+    pane.replaceChildren(el('div', { class: 'tape-tabs' }, tabs), list);
+    fill();
+    const target = selected ?? pending[0] ?? inbox[0];
+    list.querySelector<HTMLButtonElement>('[data-memory="' + target + '"]')?.focus({ preventScroll: true });
   }
   const labels = {
     box: L('Le carton', 'Moving box'), date: L('Le samedi entouré', 'Circled Saturday'),
     car: L('Retourner la photo', 'Turn the photo over'), bike: L('Le sac à pain', 'The bread bag'),
   };
-  function inspect(key: keyof typeof labels) {
+  function inspect(key: Item) {
+    take(key, false);
     hush();
     const text = {
       box: L('« Chambre du gamin. À vider avant avril. » L’écriture de maman. La trentaine et je dors à nouveau dans ma chambre chez mes parents. Mes affaires sont dans l’armoire. Les leurs, dans le carton.',
@@ -145,17 +258,21 @@ function deskScene(app: App, done: () => void) {
     const id = key === 'date' ? null : key === 'box' ? 'vo_band_box' : key === 'bike' ? 'vo_band_bike' : 'vo_band_car';
     const words = el('blockquote', { text: id ? S().voice[id] : app.state!.day === 7 ? L('C’était aujourd’hui.', 'That was today.') : L('Il a même réservé la salle.', 'He even booked the hall.') });
     const back = bandButton(L('Reposer', 'Put it back'), open);
-    body.replaceChildren(key === 'bike' ? print(3, L('Au fournil', 'At the bakery')) : key === 'car' ? print(0, L('Les deux qui restent', 'The two who stayed')) : view, pane);
-    pane.replaceChildren(el('h3', { text: labels[key] }), el('p', { text: text[key] }), words, back);
+    const picture = key === 'bike' ? print(3, L('Au fournil', 'At the bakery'))
+      : key === 'car' ? print(0, L('Les deux qui restent', 'The two who stayed')) : illustration(desk, labels[key]);
+    picture.dataset.item = key;
+    body.replaceChildren(picture, pane);
+    pane.className = 'tape-keepsake';
+    pane.replaceChildren(el('div', { class: 'tape-copy' }, [
+      el('h3', { text: labels[key] }), el('p', { text: text[key] }), words,
+    ]), back);
     back.focus({ preventScroll: true });
     if (id) speakIn(words, id);
     archive(app, key);
   }
   const spots = [
     [46,65,48,35,L('Répondeur', 'Answering machine'), () => {
-      const state = app.state!;
-      const inbox = calls(state);
-      playCall(app, body, inbox.find(k => !remembers(state, k)) ?? inbox[0]!, open);
+      listen(unheard()[0] ?? inbox[0]!);
     }],
     [57,32,31,22,labels.box, () => inspect('box')],
     [87,21,21,37,labels.date, () => inspect('date')],
@@ -172,9 +289,10 @@ function deskScene(app: App, done: () => void) {
 export function deskButton(app: App) {
   const button = el('button', { class: 'band-desk', onClick: () => deskScene(app, update) });
   function update() {
-    const unread = calls(app.state!).some(k => !remembers(app.state!, k));
-    button.classList.toggle('has-mail', unread);
-    button.textContent = unread ? L('Répondeur', 'Messages') : L('Bureau', 'Desk');
+    const count = calls(app.state!).filter(k => !remembers(app.state!, k)).length;
+    button.classList.toggle('has-mail', count > 0);
+    button.textContent = count ? L('Répondeur', 'Messages') : L('Bureau', 'Desk');
+    if (count) button.append(el('span', { class: 'tape-unread', text: String(count) }));
   }
   update();
   return button;

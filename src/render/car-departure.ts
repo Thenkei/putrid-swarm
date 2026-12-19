@@ -5,7 +5,8 @@ import { carManeuver, departureTiming, PARKED, type DepartureRoute } from '../co
 import { sprite, type Sprite } from '../engine/assets';
 import { clamp01, smoothstep } from './noise';
 import { PROP_FEET } from './registration';
-import { groundMatrix, type Point, type View } from './projection';
+import type { DrivewayImpact } from '../core/driveway';
+import { groundMatrix, project, type Point, type View } from './projection';
 
 export { carManeuver } from '../core/car-path';
 
@@ -192,7 +193,7 @@ export function departureView(route: DepartureRoute, elapsed: number): View {
 
 // The two rear tyres compress the gravel. Follow the actual reversing arc
 // instead of connecting screen positions, even at a low frame rate.
-export function tyreTracks(ctx: CanvasRenderingContext2D, view: View, route: DepartureRoute, elapsed: number) {
+export function tyreTracks(ctx: CanvasRenderingContext2D, view: View, route: DepartureRoute, elapsed: number, preview = false) {
   if (elapsed <= 0) return;
   ctx.save();
   ctx.transform(...groundMatrix(view));
@@ -208,13 +209,48 @@ export function tyreTracks(ctx: CanvasRenderingContext2D, view: View, route: Dep
     }
   }
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#351f163d';
-  ctx.lineWidth = .16;
+  ctx.strokeStyle = preview ? '#341b0bc9' : '#351f163d';
+  ctx.lineWidth = preview ? .2 : .16;
   ctx.stroke();
-  ctx.setLineDash([.034,.077]);
-  ctx.lineWidth = .21;
-  ctx.strokeStyle = '#321e1736';
+  ctx.setLineDash(preview ? [.32, .16] : [.034, .077]);
+  ctx.lineWidth = preview ? .1 : .21;
+  ctx.strokeStyle = preview ? '#ffdb84' : '#321e1736';
   ctx.stroke();
+  ctx.restore();
+}
+
+/** Draw over scenery so a fence or the parked car cannot hide a threatened device. */
+export function drawDrivewayImpacts(ctx: CanvasRenderingContext2D, view: View, impacts: readonly DrivewayImpact[]) {
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const { before, after } of impacts) {
+    const from = project(view, before.x + .5, before.y + .5);
+    const to = project(view, after.x + .5, after.y + .5);
+    ctx.save();
+    ctx.translate(from.x, from.y);
+    ctx.beginPath();
+    if (after.broken) {
+      ctx.moveTo(-7, -7);
+      ctx.lineTo(7, 7);
+      ctx.moveTo(7, -7);
+      ctx.lineTo(-7, 7);
+    } else {
+      const length = Math.hypot(to.x - from.x, to.y - from.y);
+      ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+      ctx.moveTo(0, 0);
+      ctx.lineTo(length, 0);
+      ctx.moveTo(length - 8, -6);
+      ctx.lineTo(length, 0);
+      ctx.lineTo(length - 8, 6);
+    }
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#291807';
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = after.broken ? '#ff8064' : '#ffda73';
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.restore();
 }
 

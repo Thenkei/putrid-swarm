@@ -1,21 +1,176 @@
-.rewind { position:absolute; inset:0; display:grid; place-items:center; background:#1b1009a8; }
-.rewind-sheet { width:min(660px,94%); max-height:96%; padding:24px 32px; overflow:auto; pointer-events:auto; background:#ead6a8; color:#37291d; box-shadow:0 12px 40px #150f09aa; }
-.rewind-sheet h1 { font-size:32px; margin:0; }
-.rewind-sheet p { font:italic 20px/1.3 Georgia,serif; margin:8px 0 20px; }
-.rewind-list { border-block:2px solid #6c442a; margin-bottom:22px; }
-.rewind-list button { width:100%; display:grid; grid-template-columns:20% 20% 1fr; text-align:left; font:21px/1.3 Georgia,serif; color:inherit; border:0; border-bottom:1px solid #9a7a5277; background:none; padding:12px 10px; cursor:pointer; }
-.rewind-list button:is(:hover,:focus-visible):enabled { background:#593522; color:#fff1cf; }
-.rewind-list button:disabled { opacity:1; cursor:default; }
-.rewind-list time { font:19px/1.4 monospace; }
-.rewind-list b { color:#a13923; }
-.rewind-list button:is(:hover,:focus-visible):enabled b { color:#ffcb77; }
-.rewind-sheet .row { display:flex; justify-content:space-between; gap:12px; }
-@media (max-width:680px) and (orientation:portrait) {
-  #stage:has(.rewind) { overflow:visible; }
-  .rewind-sheet { width:94vw; max-height:93dvh; transform:scale(calc(1 / var(--stage-scale,1))); }
-  .rewind-sheet .btn { font-size:17px; }
-  .rewind-list button { grid-template-columns:22% 21% 1fr; }
-  .rewind-sheet { padding:18px 12px; }
-  .rewind-list button { font-size:17px; padding:12px 4px; }
-  .rewind-list time { font-size:15px; }
+/* Two pages of the refuge register. Only the list and the long confirmation
+   scroll. The photograph and the two check-out keys stay put between them. */
+#ui > dialog.rewind {
+  --ink-red: #963821;
+  --rule: #a9865e;
+  width: min(96vw, 1010px);
+  height: min(95dvh, 642px);
+  max-width: none;
+  max-height: none;
+  color: #382817;
+  font: 20px/1.17 var(--hud-font);
+  padding: 0;
+  border: 1px solid #684729;
+  border-radius: 4px;
+  background: linear-gradient(122deg, #fff1cd, #ecd5a9 55%, #e0c397);
+  box-shadow: inset 0 0 36px #ab744322, 0 16px 75px #100703a6;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.rewind::backdrop { background: #100906b0; }
+.rewind [hidden] { display: none; }
+.rewind-sheet {
+  display: grid;
+  height: 100%;
+  padding: 18px 24px;
+  grid-template-areas: 'head head' 'list preview' 'foot foot';
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 14px 22px;
+}
+.rewind-sheet header, .rewind-sheet footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rewind-sheet header {
+  grid-area: head;
+  padding-bottom: 10px;
+  border-bottom: 3px double #6f4a2d;
+}
+.rewind-sheet h1, .rewind-sheet h2 {
+  margin: 0;
+  font: bold 32px/1.12 var(--slab-font);
+  letter-spacing: -.025em;
+}
+.rewind-count {
+  color: var(--ink-red);
+  border: 1px solid;
+  padding: 3px 9px;
+  font: bold 18px/1.05 monospace;
+  white-space: nowrap;
+}
+.rewind-sheet footer {
+  grid-area: foot;
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+  text-align: right;
+}
+.rewind-sheet .btn { min-height: 46px; }
+.rewind-sheet button:focus-visible { outline: 2px solid #9a4016; outline-offset: 2px; }
+
+.rewind-list, .rewind-warning {
+  grid-area: list;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #97522e transparent;
+  scrollbar-width: thin;
+}
+.rewind-list button {
+  width: 100%;
+  min-height: 52px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #b3926caa;
+  text-align: left;
+  font: 20px/1.1 var(--hud-font);
+  color: inherit;
+  touch-action: manipulation;
+}
+.rewind-list b { color: var(--ink-red); text-transform: uppercase; letter-spacing: .035em; }
+.rewind-list time { font: bold .9em/1.1 monospace; }
+.rewind-list button span { grid-column: 1/-1; }
+.rewind-list button[aria-current="true"] { background: #442b1d; color: #ffefc9; }
+.rewind-list button[aria-current="true"] b { color: #ffcc72; }
+.rewind-list button:focus-visible { outline: 2px solid #cb7834; outline-offset: -2px; }
+.rewind-warning { align-content: safe center; line-height: 1.28; }
+.rewind-warning h2 { font-size: 1.37em; margin-bottom: .45em; text-wrap: balance; }
+.rewind-warning strong { color: var(--ink-red); }
+.rewind-warning p { margin: .72em 0 0; }
+.rewind-erased { border-left: 3px solid var(--ink-red); padding-left: 9px; color: var(--ink-red); }
+
+.rewind-preview { grid-area: preview; min-height: 0; }
+.rewind-print {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+  margin: 0;
+  padding: 10px;
+  color: #f9e9c2;
+  background: linear-gradient(135deg,#3b2d21,#201710);
+  box-shadow: 0 4px 9px #3b180e61, inset 0 0 0 1px #704d32;
+}
+.rewind-photo { position: relative; min-height: 0; }
+.rewind-photo canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rewind-photo time {
+  position: absolute;
+  bottom: 5px;
+  left: 5px;
+  padding: 3px 6px;
+  font: 600 .84em/1.12 monospace;
+  color: #ffefd2;
+  background: #130e08cc;
+}
+.rewind-print figcaption { display: grid; gap: 8px; padding: 12px 5px 1px; }
+.rewind-print strong { color: #ffce77; font: bold 1.15em/1.12 var(--slab-font); }
+.rewind-state { display: flex; flex-wrap: wrap; gap: 4px 0; }
+.rewind-state span { white-space: nowrap; padding-right: .55em; }
+.rewind-state span + span { border-left: 1px solid #ad8b60; padding-left: .55em; }
+.rewind-print .cost {
+  justify-content: space-between;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px solid #916941;
+}
+.rewind-print .res { gap: 3px; font-size: 1.08em; }
+.rewind-print .res img { width: 1.17em; height: 1.05em; }
+
+@media (max-width: 860px), (max-height: 570px) {
+  #ui > dialog.rewind { width: min(98vw, 904px); height: min(97dvh, 650px); font-size: 17px; }
+  .rewind-sheet { padding: 9px 12px; gap: 8px 12px; grid-template-columns: minmax(0, 43fr) minmax(0, 57fr); }
+  .rewind-sheet h1 { font-size: 25px; }
+  .rewind-sheet header { padding-bottom: 5px; }
+  .rewind-count { padding: 3px 6px; font-size: 15px; }
+  .rewind-sheet footer { padding-top: 5px; }
+  .rewind-sheet .btn { min-height: 44px; padding: 4px 10px; font-size: 16px; }
+  .rewind-list button { font-size: 17px; padding: 7px; }
+  .rewind-print { padding: 6px; }
+  .rewind-print figcaption { gap: 5px; padding: 7px 2px 1px; }
+  .rewind-print .cost { padding-top: 4px; }
+}
+
+@media (orientation: portrait), (max-width: 590px) and (height > 490px) {
+  #ui > dialog.rewind { height: min(96dvh, 980px); width: min(96vw, 700px); }
+  .rewind-sheet {
+    grid-template-areas: 'head' 'preview' 'list' 'foot';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 590px), (max-height: 380px) {
+  #ui > dialog.rewind { width: 98vw; height: 98dvh; font-size: 15px; }
+  .rewind-sheet { padding: 5px 7px; gap: 5px 8px; }
+  .rewind-sheet h1 { font-size: 21px; }
+  .rewind-sheet header, .rewind-sheet footer { border: none; padding: 0; }
+  .rewind-sheet .btn { font-size: 15px; }
+  .rewind-sheet h2 { font-size: 18px; }
+  .rewind-list button { font-size: 15px; min-height: 46px; padding: 5px; }
+  .rewind-count { font-size: 13px; }
+  .rewind-print { padding: 4px; }
+  .rewind-photo time { bottom: 2px; left: 2px; font-size: 12px; }
+  .rewind-print figcaption { gap: 4px; padding: 5px 2px 1px; }
+  .rewind-print strong { font-size: 16px; }
+  .rewind-print .res { gap: 2px; font-size: 15px; }
+  .rewind-state span { padding-right: .34em; }
+  .rewind-state span + span { padding-left: .34em; }
+  .rewind-warning p { margin-top: .5em; }
+}
+
+/* A new run can have just a single entry. Reserve room for its warning without
+   stretching a single line of the register to fill a tall phone. */
+@media (orientation: portrait) and (max-width: 590px) {
+  #ui > dialog.rewind:not(:has(.rewind-list button:nth-child(4))) { max-height: 645px; }
 }

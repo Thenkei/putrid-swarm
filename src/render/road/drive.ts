@@ -345,7 +345,7 @@ function createRoad(canvas: HTMLCanvasElement, art: Record<string, HTMLImageElem
 
 // The painted dash includes the wheel rim. Its leather binding and Hugo's
 // grips share a pivot, leaving the instruments and windshield fixed.
-function wheelGrip(c: CanvasRenderingContext2D, steering: number, oneArm: boolean, tap: number) {
+export function wheelGrip(c: CanvasRenderingContext2D, steering: number, oneArm: boolean, tap: number) {
   const grip = sprite('radio_hands_dial');
   c.save();
   c.translate(333, 866);

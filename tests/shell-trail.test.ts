@@ -8,7 +8,7 @@ import { mechanicInvoice, mechanicShellsBilled, pinnedInvoice } from '../src/cor
 import { NightSim } from '../src/core/night';
 import { deserialize, serialize } from '../src/core/save';
 import {
-  GAUGE_STRAY_HOURS, SHELL_PLACES, bookRead, bookReadable, bookShowsHugoLine, boxNoted, canStrayGauge, gaugeStrayed, hullCount,
+  GAUGE_STRAY_HOURS, SHELL_PLACES, bookRead, bookReadable, bookShowsHugoLine, boxNoted, canStrayGauge, gaugeMinutes, gaugeStrayed, hullCount,
   hullPocketed, hullsWaiting, isShellPlace, ledgerSetBeside, markGaugeStrayed, pocketHull, readBook, readSeizure,
   registerNotesMissingShells, seizureRead, shellBoxIndex, shellBoxSearched, shellLead, shellLeadLeftBehind, shellsOnChiefReport,
   showsShellsOnMap, strayGauge, trailRead, type ShellPlace,
@@ -173,12 +173,14 @@ describe('the two boxes in the till’s drawer', () => {
     expect(GAUGE_STRAY_HOURS).toBe(0.25);
     const shop = at('hardware', 1);
     expect(canStrayGauge(shop)).toBe(true);
+    expect(gaugeMinutes(shop)).toBe(15);
     const strayed = strayGauge(shop);
     expect(gaugeStrayed(strayed)).toBe(true);
     expect(strayed.hoursLeft).toBe(shop.hoursLeft - GAUGE_STRAY_HOURS);
     expect(shellsOf(strayed)).toBe(shellsOf(shop));
     expect(strayed.outing).toEqual(shop.outing);
     expect(canStrayGauge(strayed)).toBe(false);
+    expect(gaugeMinutes(strayed)).toBe(0);
     expect(strayGauge(strayed)).toBe(strayed);
     expect(gaugeStrayed(deserialize(serialize(strayed))!)).toBe(true);
     expect(markGaugeStrayed(strayed)).toBe(strayed);
@@ -186,7 +188,11 @@ describe('the two boxes in the till’s drawer', () => {
 
   it('never takes the drive home: it costs what the day has left beyond it, none if need be', () => {
     const drive = LOCATIONS.hardware.travelHours;
-    const late = strayGauge({ ...at('hardware', 1), hoursLeft: drive + 0.1 });
+    const shop = at('hardware', 1);
+    expect(gaugeMinutes({ ...shop, hoursLeft: drive + .1 })).toBe(6);
+    expect(gaugeMinutes({ ...shop, hoursLeft: drive + 5.5 / 60 })).toBe(5);
+    expect(gaugeMinutes({ ...shop, hoursLeft: drive })).toBe(0);
+    const late = strayGauge({ ...shop, hoursLeft: drive + 0.1 });
     expect(late.hoursLeft).toBeCloseTo(drive);
     expect(gaugeStrayed(late)).toBe(true);
     const last = strayGauge({ ...at('hardware', 1), hoursLeft: drive });

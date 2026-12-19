@@ -1,0 +1,230 @@
+/* The two details are real crops of the stationary shot. Mark the inspection
+   points just beside the objects so neither the rabbit nor the camera is covered. */
+.orchard-scene .chapter-point::before {
+  content:'+'; position:absolute; left:90%; top:50%; transform:translateY(-50%);
+  display:grid; place-items:center; width:var(--pin,27px); height:var(--pin,27px);
+  border:2px solid #f0dfab; border-radius:50%; color:#ffdf92; background:#25180be0;
+  box-shadow:0 2px 6px #160903b8; font:700 calc(.8 * var(--pin,27px))/1 var(--hud-font);
+}
+.orchard-scene .chapter-point[data-seen=true]::before { content:'✓'; color:#dbecb6; background:#24402c; border-color:#c0d29d; }
+.orchard-scene .chapter-point:is(:hover,:focus-visible)::before { color:#291807; background:#ffd277; }
+.orchard-scene .chapter-point::after { display:none; }
+.orchard-scene .orchard-caption {
+  position:absolute; left:26px; top:0; height:54px; display:flex; align-items:center;
+  text-transform:uppercase; letter-spacing:.075em; font-size:19px; color:#eddaae;
+}
+.orchard-scene .orchard-caption.urgent { color:#ffb08c; }
+.orchard-scene .orchard-meter { height:38px; padding:2px 0; gap:9px; letter-spacing:.06em; }
+.orchard-scene .orchard-meter .bar { width:188px; background:#463528; }
+.orchard-scene .orchard-meter:not(.high) .bar i { background:linear-gradient(90deg,#67924a,#c3de78); }
+.orchard-scene .orchard-meter time { font-variant-numeric:tabular-nums; white-space:nowrap; color:#fff1cf; }
+.orchard-scene .orchard-meter b:not(:empty) { display:block; white-space:nowrap; }
+.orchard-scene .orchard-meter.unsafe b { color:#ffdeca; border:1px solid #da7650; background:#561d12; }
+.orchard-scene .orchard-meter.high { animation:none; }
+.orchard-scene .qte[data-count]::after {
+  content:attr(data-count); position:absolute; left:50%; bottom:calc(100% + 13px); transform:translateX(-50%);
+  font:700 21px/1 var(--hud-font); white-space:nowrap; background:#191208e6; border-radius:4px; padding:5px 10px;
+}
+.orchard-scene .qte-tell { min-height:44px; touch-action:none; }
+.orchard-scene .orchard-card { animation:none; position:relative; }
+.orchard-record:focus { outline:none; }
+.orchard-scene .orchard-card .actions { justify-content:space-between; }
+.orchard-hour {
+  position:absolute; top:42px; right:34px; font:600 19px/1 var(--hud-font);
+  text-transform:uppercase; letter-spacing:.04em; color:#77512e;
+}
+.orchard-scene .orchard-card .btn, .orchard-scene .chapter-revisit summary { min-height:44px; }
+.orchard-scene .chapter-revisit summary { padding:11px 15px; }
+.orchard-scene .orchard-card:has(.chapter-revisit[open]) { padding:0 8px; }
+.orchard-scene .chapter-revisit[open] { margin:0; }
+#stage:has(.orchard-scene :is(.pause,.orchard-card)) #subtitle { display:none; }
+
+/* Keep the shot at 16:9. The 54 px bars are already painted into the frame.
+   The handset controls use viewport pixels, even if the canvas is scaled down. */
+@media (pointer:coarse), (max-width:1100px), (max-height:610px) {
+  #stage:has(.orchard-scene) {
+    --head:50px;
+    --foot:72px;
+    --speech:0px;
+    --shift:calc((var(--head) - var(--foot)) / 2);
+    --shot:min(100vw, (100dvh - var(--head) - var(--foot)) * 1280 / 612);
+    --picture:calc(var(--shot) * 612 / 1280);
+    --upper:calc(50dvh + var(--shift) - var(--picture) / 2);
+    --lower:calc(var(--upper) + var(--picture));
+    --unscale:scale(calc(1 / var(--stage-scale)));
+    overflow:visible; background:transparent;
+  }
+  #stage:has(.orchard-scene) #game, #ui .orchard-scene {
+    position:absolute; left:50%; top:50%; transform-origin:top left;
+    transform:var(--unscale) translate(-50%,-50%); width:100vw; height:100dvh;
+  }
+  #stage:has(.orchard-scene) #game {
+    width:var(--shot); height:calc(var(--shot) * 9 / 16);
+    transform:var(--unscale) translate(-50%,calc(-50% + var(--shift)));
+  }
+  .orchard-scene .chapter-look {
+    inset:calc(50% + var(--shift)) auto auto 50%; width:var(--shot); height:calc(var(--shot) * 9 / 16);
+    transform:translate(-50%,-50%); --pin:21px;
+  }
+  .orchard-scene .chapter-point { width:76px; height:44px; }
+  .orchard-scene .chapter-point::before { left:auto; right:0; }
+  .orchard-scene .orchard-title { top:calc(50% + var(--shift)); transform:translateY(-50%); }
+  .orchard-scene .orchard-title h1 { font-size:clamp(34px,6vw,60px); }
+  .orchard-scene .orchard-title p { font-size:18px; }
+  #ui .orchard-scene .orchard-pause {
+    -webkit-tap-highlight-color:transparent;
+    top:calc(var(--upper) - 48px); right:max(5px, (100vw - var(--shot)) / 2);
+    transform:none; min-width:64px; min-height:44px; padding:4px 10px; font-size:16px;
+  }
+  .orchard-scene .orchard-caption, .orchard-scene .orchard-meter {
+    top:calc(var(--upper) - 48px); left:max(6px, (100vw - var(--shot)) / 2);
+    height:44px; padding:0; font-size:clamp(15px,2.4vw,18px); letter-spacing:.02em;
+    border:none; background:none; max-width:calc(100vw - 90px);
+  }
+  .orchard-scene .orchard-meter { gap:6px; }
+  .orchard-scene .orchard-meter .bar { width:clamp(40px,16vw,180px); height:10px; flex-shrink:1; }
+  .orchard-scene .orchard-meter b { font-size:14px; padding:3px 5px; }
+  .orchard-scene .qte-told { display:none; }
+  .orchard-scene .qte-layer, .orchard-scene .orchard-note {
+    position:absolute; inset:calc(var(--lower) + var(--speech)) auto auto 50%;
+    transform:translateX(-50%); width:min(100vw,960px); height:calc(var(--foot) - var(--speech));
+  }
+  .orchard-scene .orchard-note { font-size:22px; line-height:52px; }
+  .orchard-scene .qte-layer {
+    display:flex; justify-content:center; gap:5px; padding:5px 6px;
+    align-items:stretch; touch-action:none;
+  }
+  .orchard-scene .qte-layer[inert] { visibility:hidden; }
+  #ui .orchard-scene .qte {
+    position:relative; left:auto !important; top:auto !important; transform:none; animation:none;
+    flex:1 1 0; min-width:0; max-width:360px; min-height:44px; padding:4px;
+    border:1px solid #806746; border-radius:5px; background:linear-gradient(#35291e,#211810);
+    color:#f9edcf; justify-content:center; gap:4px; filter:none; flex-direction:column;
+  }
+  #ui .orchard-scene .qte-go_left { order:-1; }
+  #ui .orchard-scene .qte-go_right { order:1; }
+  #ui .orchard-scene .qte:is(.held,:active,:focus-visible) { background:#54391c; border-color:#ffd783; }
+  #ui .orchard-scene .qte-guard { background:#7c2414; border-color:#ffae82; max-width:none; }
+  #ui .orchard-scene .qte-tug { max-width:none; }
+  .orchard-scene .qte .what {
+    position:static; width:100%; height:auto; margin:0; clip-path:none; overflow:visible;
+    font-size:clamp(16px,2.2vw,20px); font-weight:600; line-height:1.04; letter-spacing:.02em;
+    white-space:normal; align-items:center; text-align:center; text-transform:none;
+  }
+  .orchard-scene .qte .what small {
+    margin:3px 0 0; letter-spacing:.09em; font-size:12px; color:#ffc05d; text-transform:uppercase;
+  }
+  .orchard-scene .qte .what::after { display:none; }
+  .orchard-scene .qte:not(.how-both)[class*="how-"]::before {
+    position:absolute; content:''; left:2px; right:2px; bottom:1px; border-radius:2px; height:4px;
+    background:linear-gradient(to right,#ffb439 calc(var(--p) * 100%),#ffffff20 0);
+  }
+  .orchard-scene .qte[data-count]::after {
+    position:static; transform:none; padding:0; background:none; font-size:16px; color:#ffde9e;
+  }
+  .orchard-scene .qte .keys { display:none; }
+  @media (pointer:coarse) {
+    .orchard-scene .qte.how-both .what small, .orchard-scene .qte[data-touch] .what small { display:none; }
+    .orchard-scene .qte[data-touch]::after { content:attr(data-touch) ' · ' attr(data-count); }
+  }
+  @media (pointer:fine) {
+    #ui .orchard-scene .qte { flex-direction:row; }
+    .orchard-scene .qte .keys { display:flex; gap:2px; }
+    .orchard-scene .qte kbd { min-width:21px; height:25px; padding:1px 5px; font-size:14px; box-shadow:none; }
+    .orchard-scene .qte .what { width:auto; }
+  }
+  #stage:has(.orchard-scene) #subtitle {
+    top:calc(360px + (var(--shift) + var(--picture) / 2 - 4px) / var(--stage-scale)); bottom:auto;
+    width:max-content; max-width:min(94vw,620px); font-size:clamp(15px,2vw,18px); padding:3px 6px;
+    transform-origin:top left; transform:var(--unscale) translate(-50%,-100%);
+  }
+  #stage:has(.orchard-scene) #subtitle::before { inset:-6px -14px; }
+  .orchard-scene .pause { background:#0c0805ed; gap:8px; }
+  .orchard-scene .pause h1 { font-size:32px; }
+  .orchard-scene .pause-reason { font-size:16px; }
+  #ui .orchard-scene .pause .btn { width:min(90vw,360px); min-height:44px; font-size:17px; }
+}
+
+@media (max-aspect-ratio: 5/4) and (max-width:1100px), (pointer:coarse) and (orientation:portrait) {
+  #stage:has(.orchard-scene) {
+    --shot:min(128vw, (100dvh - var(--head) - var(--foot)) * 1280 / 612);
+    --speech:clamp(36px,8.5dvh,62px);
+    --foot:calc(132px + var(--speech));
+  }
+  #stage:has(.orchard-scene) #subtitle {
+    top:calc(360px + (var(--shift) + var(--picture) / 2 + var(--speech) / 2) / var(--stage-scale));
+    transform:var(--unscale) translate(-50%,-50%); line-height:1.13;
+  }
+  .orchard-scene .qte-layer {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:59px;
+    align-content:start; width:min(100vw,620px);
+  }
+  #ui .orchard-scene .qte { max-width:none; }
+  #ui .orchard-scene .qte:is(.qte-go_left,.qte-go_right) { grid-row:2; }
+  #ui .orchard-scene .qte-go_right { grid-column:2; }
+  #ui .orchard-scene .qte-go_left { grid-column:1; }
+  #ui .orchard-scene .qte:only-child:not(.qte-go_left,.qte-go_right) { grid-column:1/-1; }
+  .orchard-scene .orchard-meter .bar { width:13vw; }
+}
+@media (max-width:1100px), (max-height:610px), (pointer:coarse) {
+  .orchard-scene .orchard-modal { padding:6px; background:#0b0704a6; }
+  .orchard-scene .orchard-card {
+    display:grid; grid-template-rows:minmax(0,1fr) auto auto;
+    width:min(100%,720px); max-height:100%; padding:14px; font-size:16px;
+  }
+  .orchard-record { overflow:auto; scrollbar-width:thin; scrollbar-color:#896038 #b7905644; overscroll-behavior:contain; }
+  .orchard-scene .orchard-card h2 { font-size:25px; margin:0; }
+  .orchard-hour { position:static; margin-top:6px; font-size:16px; }
+  .orchard-scene .orchard-card p { margin:6px 0; font-size:16px; line-height:1.26; }
+  .orchard-scene .orchard-card .trail { margin:4px 0; gap:4px; }
+  .orchard-scene .orchard-card .trail li { padding:4px 7px; font-size:15px; letter-spacing:.02em; }
+  .orchard-scene .orchard-card .trail li + li::before { margin:0 6px 0 -2px; }
+  .orchard-scene .orchard-card .actions { margin:0; gap:6px; padding-top:5px; flex-wrap:wrap; }
+  .orchard-scene .orchard-card .paths { font-size:15px; letter-spacing:0; }
+  .orchard-scene .orchard-card .btn { font-size:17px; padding-inline:9px; }
+  .orchard-scene .chapter-revisit { margin-top:2px; }
+  .orchard-scene .orchard-modal:has(.chapter-revisit[open]) { background:none; }
+  .orchard-scene .orchard-card:has(.chapter-revisit[open]) { bottom:4px; display:block; }
+}
+@media (max-height:510px) and (min-width:450px) {
+  .orchard-scene .chapter-look-dialog[open] {
+    display:grid; grid-template-columns:47% 1fr; gap:5px 12px; align-items:center;
+    width:min(96vw,920px); max-width:98vw;
+  }
+  .orchard-scene .chapter-look-dialog .find-heading { grid-column:1/-1; margin:0; }
+  .orchard-scene .chapter-look-dialog canvas { grid-row:2/4; }
+  .orchard-scene .chapter-look-dialog p { margin:0; font-size:16px; line-height:1.15; }
+  .orchard-scene .chapter-look-dialog .btn { font-size:16px; }
+}
+@media (max-height:435px) and (min-width:450px) {
+  .orchard-scene .orchard-card:not(:has(.chapter-revisit[open])) {
+    grid-template-columns:minmax(0,1fr) 150px; grid-template-rows:minmax(0,1fr) auto;
+    padding:9px; column-gap:10px;
+  }
+  .orchard-scene .orchard-card h2 { font-size:21px; }
+  .orchard-scene .orchard-card p { font-size:15px; margin:4px 0; line-height:1.15; }
+  .orchard-record { grid-row:1/3; display:flex; flex-direction:column; }
+  .orchard-scene .orchard-card .trail { order:1; }
+  .orchard-scene .orchard-card .actions { grid-column:2; grid-row:1; align-self:center; justify-content:center; }
+  .orchard-scene .orchard-card .chapter-revisit:not([open]) { grid-column:2; grid-row:2; }
+  .orchard-scene .chapter-revisit summary { padding-inline:4px; font-size:15px; }
+}
+@media (max-width:365px) {
+  .orchard-scene .orchard-card:not(:has(.chapter-revisit[open])) { padding:8px; }
+  .orchard-scene .orchard-card .actions { justify-content:center; }
+  .orchard-scene .orchard-card p { margin:4px 0; font-size:15px; line-height:1.15; }
+  .orchard-scene .orchard-card .trail li { font-size:14px; letter-spacing:0; }
+  .orchard-scene .orchard-card .btn { padding-inline:6px; font-size:16px; letter-spacing:.015em; }
+  .orchard-scene .chapter-look-dialog .btn { font-size:16px; padding-inline:10px; }
+}
+body:has(.orchard-scene) .replay-exit { min-height:44px; }
+body:has(.orchard-scene :is(.pause,.orchard-card)) .replay-exit { display:none; }
+@media (max-height:540px), (max-width:940px) {
+  body:has(.orchard-scene) .replay-exit { top:3px; left:auto; transform:none; right:84px; padding:5px 9px; }
+  body:has(.orchard-scene) .orchard-scene :is(.orchard-meter,.orchard-caption) { left:5px; max-width:calc(100vw - 232px); }
+  body:has(.orchard-scene) #ui .orchard-scene .orchard-pause { right:5px; }
+}
+@media (max-aspect-ratio:5/4) {
+  body:has(.orchard-scene) .replay-exit { top:4px; right:auto; left:50%; transform:translateX(-50%); }
+  body:has(.orchard-scene) .orchard-scene :is(.orchard-meter,.orchard-caption) { max-width:calc(100vw - 88px); }
+}

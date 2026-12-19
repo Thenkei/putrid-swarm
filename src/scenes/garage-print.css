@@ -17,4 +17,129 @@
 .garage-print-emulsion { display:block; width:100%; height:100%; object-fit:cover; }
 .garage-print-emulsion[hidden] { display:none; }
 #ui .garage-print-bath .garage-print-water { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
-.garage-print-status { position:absolute; bottom:2.5%; left:50%; transform:translateX(-50%); pointer-events:none; width:max-content; max-width:95%; text-align:center; padding:3px 12px; color:#f7e0bc; background:#21130de8; border:1px solid #a0714d; font-size:18px; }
+
+/* Keep the exposure cue out of the gradient over the painting. */
+.lived.epic-night:has(.garage-print-tray, .garage-print-result) .lived-story {
+  margin-top: 0;
+  background: #100c09;
+  padding: clamp(8px, 1.8dvh, 18px) clamp(14px, 4vw, 52px);
+  height: auto;
+  min-height: 0;
+}
+.lived.epic-night .lived-note:has(.garage-print-strip) {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: clamp(8px, 1.6dvh, 16px);
+  font-size: clamp(15px, 2.4dvh, 20px);
+}
+.garage-print-status {
+  color: #efd0a0;
+  font: 600 clamp(17px, 2.8dvh, 24px)/1.1 var(--hud-font);
+  letter-spacing: .03em;
+}
+.garage-print-status[data-stage=sharp] { color: #ffe192; }
+.garage-print-status[data-stage=dark] { color: #ff9774; }
+.garage-print-strip {
+  position: relative;
+  width: min(94%, 480px);
+  height: 10px;
+  background: linear-gradient(90deg, #664236 var(--clear), #e5b874 var(--clear) var(--dark), #512b21 var(--dark));
+  box-shadow: 0 0 0 1px #b07d52;
+}
+.garage-print-strip::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: var(--position, 0%);
+  translate: -50% 0;
+  width: 4px;
+  background: ivory;
+  box-shadow: 0 0 0 2px #24100a;
+}
+.garage-print-guide { max-width: 62ch; }
+@media (orientation: portrait) {
+  .lived.epic-night .lived-picture.epic-whole:has(.garage-print-tray) {
+    max-height: 53dvh;
+  }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .lived.epic-night:has(.garage-print-tray) .lived-story { padding-block: 6px; }
+  .lived.epic-night .lived-note:has(.garage-print-strip) { font-size: 14px; line-height: 1.2; }
+  .garage-print-status { font-size: 16px; }
+}
+
+/* The finished print can be picked up again in the yard. */
+.garage-print-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  background: linear-gradient(#1b090272, #1b0902bd), url('../assets/darkroom-bath.webp') center / cover;
+}
+.garage-print-sheet {
+  padding: clamp(6px, 1.2vw, 16px);
+  background: linear-gradient(165deg, #ffedc9, #d5b68c);
+  box-shadow: 0 6px 20px #1a0c09a6, inset 0 1px 2px #fff5;
+  color: #482c20;
+  text-align: center;
+  font: 600 clamp(15px, 2.2dvh, 20px)/1.2 var(--hud-font);
+}
+.garage-print-result .garage-print-sheet { width: min(88cqw, 158cqh); rotate: -1.5deg; }
+.garage-print-inspect {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: zoom-in;
+}
+.garage-print-inspect[aria-pressed=true] { cursor: zoom-out; }
+.garage-print-window, .garage-print-ruined {
+  display: block;
+  aspect-ratio: 2.4;
+  overflow: hidden;
+  margin-bottom: 6px;
+  background: #493328;
+}
+.garage-print-sheet .garage-print-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: grayscale(.86) sepia(.54);
+  transform-origin: 71% 59%;
+}
+.garage-print-inspect[aria-pressed=true] .garage-print-photo { transform: translate(-21%, -9%) scale(1.65); }
+.garage-print-zoom { border-bottom: 1px dotted currentColor; }
+.garage-print-ruined::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: url('../assets/garage-key-pocket.webp') center / cover;
+  filter: grayscale(1) sepia(.65);
+  opacity: .14;
+}
+.garage-print-sheet[data-outcome=early] .garage-print-ruined { background: radial-gradient(ellipse at 68% 42%, #f6e5c4, #c2a280); }
+.garage-print-sheet[data-outcome=spoiled] .garage-print-ruined { background: radial-gradient(ellipse at 68% 42%, #39291f, #150d0b); }
+.held-sheet:has(.garage-print-sheet) { width: min(92vw, 800px, 143dvh); }
+.held-sheet .garage-print-emulsion { height: 100%; }
+@media (orientation: landscape) and (max-height: 620px) {
+  .held-sheet[open]:has(.garage-print-sheet) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(132px, 30vw, 220px);
+    grid-template-rows: auto 1fr auto;
+    gap: 6px 16px;
+    width: min(96vw, 166dvh + 200px);
+    max-height: 94dvh;
+    padding: 14px;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+  .held-sheet:has(.garage-print-sheet) .held-body { display: contents; }
+  .held-sheet .garage-print-sheet { grid-area: 1 / 1 / 4 / 2; align-self: center; }
+  .held-sheet:has(.garage-print-sheet) :is(h3, p, .held-back) { grid-column: 2; margin-block: 0; }
+}

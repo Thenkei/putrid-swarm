@@ -155,6 +155,92 @@ describe('the desk with one hand', () => {
     expect(desk.fired()).toEqual([desk.log('grange')]);
   });
 
+  it.each(['mouse', 'keyboard'])('counts mixed input once with %s first, even across a camera change', first => {
+    const desk = new Desk(HAND);
+    const gate = desk.log('portail'), barn = desk.log('grange');
+    const click: DeskPress = { kind: 'fire', deviceId: barn };
+    desk.press(key(0), look('grange'));
+    expect(desk.sim.camera).toBe('portail');
+    expect(desk.sim.trapCamera).toBe('grange');
+    if (first === 'mouse') desk.press(click, key(0));
+    else desk.press(key(0), click);
+    expect(desk.sim.queuedTraps()).toEqual(new Set([barn]));
+    expect(desk.sim.handView()?.queue).toHaveLength(2);
+    // Last free place goes to the next camera. No extra draw or denial.
+    expect(desk.sim.act(look('arriere'))).toBe('waiting');
+    expect(desk.sim.trapCamera).toBe('arriere');
+    desk.wait(3.1);
+    expect(desk.fired()).toEqual([gate, barn]);
+    expect(desk.events.some(e => e.type === 'trigger_denied' || e.type === 'hand_full')).toBe(false);
+  });
+
+  it('distinguishes a direct click in the old picture from the same key on the next camera', () => {
+    const desk = new Desk(HAND);
+    const gate = desk.log('portail'), barn = desk.log('grange');
+    desk.press(look('portail'), key(0), look('grange'), key(0), { kind: 'fire', deviceId: gate });
+    expect(desk.sim.queuedTraps()).toEqual(new Set([gate, barn]));
+    expect(desk.events.some(e => e.type === 'hand_full')).toBe(false);
+    desk.wait(3.1);
+    expect(desk.fired()).toEqual([gate, barn]);
+  });
+
+  it('takes back the last waiting order only, leaving the previous camera and hand travel intact', () => {
+    const desk = new Desk(HAND).press(look('portail'), key(0), look('grange'), key(0)).wait(.5);
+    const ready = desk.sim.handView()?.ready;
+    expect(desk.sim.cancelLastPress()).toBe(true);
+    expect(desk.sim.trapCamera).toBe('grange');
+    expect(desk.sim.cancelLastPress()).toBe(true);
+    expect(desk.sim.trapCamera).toBe('portail');
+    expect(desk.sim.handView()?.ready).toBe(ready);
+    expect(desk.sim.queuedTraps()).toEqual(new Set([desk.log('portail')]));
+    desk.wait(.55);
+    expect(desk.fired()).toEqual([desk.log('portail')]);
+    expect(desk.sim.cancelLastPress()).toBe(false);
+    desk.wait(3);
+    expect(desk.looked()).toEqual([]);
+    expect(desk.fired()).toHaveLength(1);
+  });
+
+  it('leaves no hand at the keyboard during a sortie and never replays the orders on return', () => {
+    const desk = new Desk(HAND).press(look('portail'), key(0), look('grange'));
+    expect(desk.sim.hasPendingOrders).toBe(true);
+    desk.sim.step(STEP, true);
+    expect(desk.sim.hasPendingOrders).toBe(false);
+    for (let n = 0; n < 135; n++) desk.sim.step(STEP, true);
+    desk.wait(3);
+    expect(desk.sim.camera).toBe('portail');
+    expect(desk.looked()).toEqual([]);
+    expect(desk.fired()).toEqual([]);
+    expect(desk.events.some(e => e.type === 'trigger_denied')).toBe(false);
+    desk.press(key(0));
+    expect(desk.fired()).toEqual([desk.log('portail')]);
+  });
+
+  it('drops pending orders at dawn and ignores new requests on the final picture', () => {
+    const sim = new NightSim(1, yard(), 1, null, HAND);
+    sim.dawnAt = .5; // Half a second left, too late to reach the other row.
+    sim.act(look('portail'));
+    sim.act(key(0));
+    expect(sim.hasPendingOrders).toBe(true);
+    for (let frame = 0; frame < 60; frame++) sim.step(STEP);
+    expect(sim.outcome).toBe('survived');
+    expect(sim.hasPendingOrders).toBe(false);
+    expect(sim.act(look('arriere'))).toBe('refused');
+    expect(sim.camera).toBe('portail');
+    expect(sim.report().triggers).toBe(0);
+  });
+
+  it('can withdraw a last queued mouse click without firing it or spending energy', () => {
+    const desk = new Desk(HAND).press(look('grange'));
+    const before = desk.sim.energy;
+    desk.press({ kind: 'fire', deviceId: desk.log('grange') });
+    expect(desk.sim.cancelLastPress()).toBe(true);
+    desk.wait(2);
+    expect(desk.sim.energy).toBe(before);
+    expect(desk.fired()).toEqual([]);
+    expect(new Desk(null).sim.cancelLastPress()).toBe(false);
+  });
+
   it('refuses a press when too much is already waiting, and says so', () => {
     const desk = new Desk(HAND);
     desk.press(look('grange'), key(0), key(1), { kind: 'fire', deviceId: desk.log('arriere') });

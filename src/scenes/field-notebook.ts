@@ -1,13 +1,16 @@
 import { weekdayOf } from '../core/calendar';
-import { journalDate } from '../core/journal';
-import type { JournalLine } from '../core/types';
+import { journalDate, writeNote } from '../core/journal';
+import type { JournalLine, LocationId } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { reachableNotes } from './outing-notes';
+import { notebookPage } from './garage-key-art';
 import { notebookEntries } from './notebook-entries';
 import type { EvidencePicture } from './scene-evidence';
+import { indexRows, notebookIndex } from './notebook-index';
+import { enlargeable } from './notebook-print';
 import './field-notebook.css';
 
 const readLines = new WeakSet<JournalLine>();
@@ -68,15 +71,37 @@ function settlePrint(figure: HTMLElement, line: JournalLine): void {
   else image.addEventListener('load', settle, { once: true });
 }
 
-export function notebookButton(app: App, preferred?: string, onRead?: (open: boolean) => void, presentation: 'button' | 'shelf' = 'button') {
+/** Only a notebook the player can actually click can answer the shortcut.
+ * This also handles a pause menu on top of a scene with its own notebook. */
+export function bindNotebookShortcut(app: App) {
+  window.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() !== 'n' || event.repeat || event.isComposing || event.defaultPrevented
+      || event.altKey || event.ctrlKey || event.metaKey || app.pointer.down) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))) return;
+    const buttons = app.ui.querySelectorAll<HTMLButtonElement>('.notebook-open:enabled, .notebook-close:enabled');
+    for (const button of buttons) {
+      const r = button.getBoundingClientRect();
+      if (!r.width || !r.height || !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) continue;
+      event.preventDefault();
+      event.stopPropagation();
+      button.click();
+      return;
+    }
+  }, true);
+}
+
+export function notebookButton(app: App, preferred?: string, onRead?: (open: boolean) => void, planTrip?: (place: LocationId) => void) {
   const title = L('Carnet de terrain', 'Field notebook');
-  const shelf = presentation === 'shelf';
+  const shelf = !!planTrip;
   const button = el('button', { class: shelf ? 'notebook-open notebook-shelf' : 'btn notebook-open',
-    title, text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
+    title: title + ' (N)', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
   button.setAttribute('aria-label', title);
+  button.setAttribute('aria-keyshortcuts', 'N');
   button.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
+    const origin = document.activeElement;
     const state = app.state!;
     const today = journalDate(state);
     const entries = new Map(notebookEntries(state).map(e => [e.id, e]));
@@ -93,20 +118,41 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       mower: s.enemy.mower, mechanic: s.enemy.mechanic, mail: s.enemy.mail, mayor: s.enemy.mayor,
     };
     const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => dialog.close() });
+    close.setAttribute('aria-label', close.textContent!);
+    close.setAttribute('aria-keyshortcuts', 'N Escape');
     const index = el('nav', { class: 'notebook-index' });
     index.setAttribute('aria-label', L('Pages du carnet', 'Notebook pages'));
     const leaf = el('article', { class: 'notebook-leaf' });
-    const pageFrame = el('div', { class: 'notebook-page-frame' }, [leaf]);
-    const bookmark = el('aside', { class: 'notebook-binding' }, [el('h2', { text: L('Mon carnet', 'My notebook') }), el('span', { class: 'notebook-owner', text: 'Hugo' }), index]);
+    const dayName = (day: number) => day ? s.weekday[weekdayOf(day)] : L('Sans date', 'Undated');
+    const dayLabel = (day: number) => day ? L('Jour ', 'Day ') + day : dayName(day);
+    const look = el('button', { class: 'notebook-lookup', text: 'Index', onClick: () => toggleIndex() });
+    look.setAttribute('aria-pressed', 'false');
+    const write = el('button', { class: 'notebook-write', text: L('Écrire', 'Write'), onClick: addNote });
+    write.title = L('Écrire une ligne pour aujourd’hui', 'Write a line for today');
+    write.setAttribute('aria-label', write.title);
+    const trips = reachableNotes(state);
+    const beforeDark = L('Avant la nuit', 'Before dark');
+    const catalog = notebookIndex(() => [
+      ...trips.map((n, i) => ({ id: 'trip.' + i, day: today.day, date: beforeDark, topic: s.location[n.place].name, words: n.words })),
+      ...indexRows(lines(), entries, topics, day => day ? dayLabel(day) + ' · ' + dayName(day) : dayName(day)),
+    ], row => turn(row.day, row.id, undefined, true));
+    const pageFrame = el('div', { class: 'notebook-page-frame' }, [leaf, catalog.root]);
+    const bookmark = el('aside', { class: 'notebook-binding' }, [
+      el('h2', { text: L('Mon carnet', 'My notebook') }), el('span', { class: 'notebook-owner', text: 'Hugo' }),
+      look, index, write,
+    ]);
     const dialog = el('dialog', { class: shelf ? 'field-notebook from-shelf' : 'field-notebook' }, [bookmark, close, pageFrame]);
     dialog.setAttribute('aria-label', title);
     let activeDay: number | undefined;
     let turning: HTMLElement | null = null;
-    const dayName = (day: number) => day ? s.weekday[weekdayOf(day)] : L('Sans date', 'Undated');
-    const dayLabel = (day: number) => day ? L('Jour ', 'Day ') + day : dayName(day);
+
     function size(input: HTMLTextAreaElement) {
       input.style.height = 'auto';
       input.style.height = input.scrollHeight + 3 + 'px';
+      if (document.activeElement === input && input.selectionEnd === input.value.length) {
+        const spill = input.getBoundingClientRect().bottom + 8 - leaf.getBoundingClientRect().bottom;
+        if (spill > 0) leaf.scrollTop += spill;
+      }
     }
     function edit(line: JournalLine) {
       const input = el('textarea', { class: 'notebook-ink' });
@@ -116,25 +162,65 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       input.value = line.words ?? '';
       input.addEventListener('input', () => {
         size(input);
-        const current = app.state!;
-        const written = { ...line, words: input.value };
-        const before = current.journal ?? [];
-        const journal = before.some(l => l.id === line.id)
-          ? before.flatMap(l => l.id !== line.id ? [l] : input.value ? [written] : [])
-          : input.value ? [...before, written] : before;
-        app.state = { ...current, journal };
+        app.state = writeNote(app.state!, line, input.value);
         app.save();
       });
       return input;
     }
 
-    function turn(day: number, anchor?: string, fresh?: JournalLine) {
+    function addNote() {
+      if (activeDay !== today.day || !catalog.root.hidden) turn(today.day);
+      let input = [...leaf.querySelectorAll('textarea')].find(field => !field.value);
+      if (!input) {
+        let i = lines().length;
+        while (lines().some(l => l.id === 'ink.' + i)) i++;
+        const line = { id: 'ink.' + i, ...today };
+        input = edit(line);
+        leaf.append(el('div', { class: 'notebook-entry', data: { entry: line.id, topic: 'ink' } }, [input]));
+      }
+      size(input);
+      input.focus({ preventScroll: true });
+      input.scrollIntoView({ block: 'center' });
+    }
+
+    function toggleIndex(focusSearch = false) {
       turning?.remove();
       turning = null;
-      if (activeDay !== undefined && day !== activeDay && !calmMotion()) {
+      dialog.classList.add('notebook-cover-open');
+      const opened = catalog.root.hidden || focusSearch;
+      look.setAttribute('aria-pressed', String(opened));
+      leaf.hidden = opened;
+      if (opened) catalog.show(focusSearch);
+      else {
+        catalog.root.hidden = true;
+        look.focus({ preventScroll: true });
+      }
+    }
+
+    function alignTab() {
+      const current = index.querySelector<HTMLElement>('[aria-pressed=true]');
+      if (!current) return;
+      const frame = index.getBoundingClientRect(), tab = current.getBoundingClientRect();
+      if (tab.left < frame.left - .5 || tab.right > frame.right + .5) {
+        index.scrollLeft += tab.x - frame.x - Math.floor((frame.width/tab.width - .9)/2)*tab.width;
+      }
+      if (tab.top < frame.top || tab.bottom > frame.bottom) index.scrollTop += tab.y - frame.y + (tab.height-frame.height)/2;
+    }
+
+    function turn(day: number, anchor?: string, fresh?: JournalLine, fromIndex = false) {
+      const fromPage = catalog.root.hidden;
+      catalog.root.hidden = true;
+      leaf.hidden = false;
+      look.setAttribute('aria-pressed', 'false');
+      turning?.remove();
+      turning = null;
+      if (fromPage && activeDay !== undefined && day !== activeDay && !calmMotion()) {
         dialog.classList.add('notebook-cover-open');
         // Keep the old page at its scroll position while the real page can already be read and edited.
         const page = leaf.cloneNode(true) as HTMLElement;
+        // Cloning a canvas loses its pixels. Keep the key rubbings on the turning page.
+        const drawings = leaf.querySelectorAll('canvas');
+        page.querySelectorAll('canvas').forEach((drawing, i) => drawing.getContext('2d')!.drawImage(drawings[i]!, 0, 0));
         page.classList.add('notebook-outgoing');
         page.dataset.turn = day > activeDay ? 'forward' : 'back';
         page.setAttribute('aria-hidden', 'true');
@@ -154,13 +240,19 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       Array.from(index.children).forEach((tab, i) => tab.setAttribute('aria-pressed', String(days[i] === day)));
       const heading = el('header', {}, [el('span', { class: 'notebook-dateline', text: day ? dayLabel(day) : '' }), el('h3', { text: dayName(day) })]);
       leaf.replaceChildren(heading);
-      const notes = day === today.day ? reachableNotes(state) : [];
-      if (notes.length) leaf.append(el('section', { class: 'notebook-entry outing-notes' }, [
-        el('h4', { text: L('Avant la nuit', 'Before dark') }),
-        ...notes.map(n => el('p', {}, [el('strong', { text: s.location[n.place].name }), ' · ', n.words])),
-      ]));
-      let previous = '';
       let target: HTMLElement | undefined;
+      if (day === today.day && trips.length) {
+        const leads = el('section', { class: 'notebook-entry outing-notes' }, [el('h4', { text: beforeDark })]);
+        trips.forEach(({ place, words, tag }, i) => {
+          const note = el('p', { data: { entry: 'trip.' + i, ...(tag && { lead: tag }) } }, [el('strong', { text: s.location[place].name }), ' · ', words]);
+          if (planTrip) note.append(el('button', { class: 'notebook-trip', data: { place },
+            text: L('Voir sur la carte', 'Show on map'), onClick: () => { dialog.close(); planTrip(place); } }));
+          if (note.dataset.entry === anchor) target = note;
+          leads.append(note);
+        });
+        leaf.append(leads);
+      }
+      let previous = '';
       let freshWords: HTMLElement | undefined;
       let freshPrint: HTMLElement | undefined;
       for (const line of lines().filter(l => l.day === day && readable(l))) {
@@ -178,8 +270,15 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
           block.append(words);
           if (line === fresh) freshWords = words;
         }
+        if (entry?.tracing !== undefined) {
+          // The same drawing must resolve the cuts under the ×3 magnifier.
+          const figure = notebookPage(state.seed, entry.tracing, 8);
+          enlargeable(figure, figure.getAttribute('aria-label') ?? entry.text);
+          block.append(figure);
+        }
         if (entry?.picture) {
           const figure = print(entry.picture, entry.text || topics[topic] || title);
+          enlargeable(figure, entry.picture.caption || topics[topic] || dayName(day), entry.picture.crop);
           block.append(figure);
           if (line === fresh) freshPrint = figure;
         }
@@ -187,36 +286,92 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
         leaf.append(block);
         if (line.id === anchor) target = block;
       }
-      if (day === today.day) {
-        const write = el('button', { class: 'notebook-write', text: L('Écrire une ligne', 'Write a line'), onClick: () => {
-          const blank = [...leaf.querySelectorAll('textarea')].find(field => !field.value);
-          if (blank) { blank.focus(); return; }
-          let i = lines().length;
-          while (lines().some(l => l.id === 'ink.' + i)) i++;
-          const input = edit({ id: 'ink.' + i, ...today });
-          write.before(input);
-          input.focus();
-          size(input);
-        } });
-        leaf.append(write);
+      if (fromIndex && target) {
+        target.classList.add('notebook-match');
+        target.tabIndex = -1;
+        target.focus({ preventScroll: true });
       }
+      leaf.scrollTop = 0;
+      alignTab();
       requestAnimationFrame(async () => {
         await document.fonts.ready;
-        if (!dialog.open || !heading.isConnected) return;
+        if (!dialog.open || !heading.isConnected || leaf.hidden) return;
         leaf.querySelectorAll('textarea').forEach(size);
-        if (target) target.scrollIntoView({ block: 'nearest' });
-        else leaf.scrollTop = 0;
+        alignTab();
+        // Wait for crops to acquire their real aspect ratios before aligning the entry.
+        if (target) {
+          await Promise.all([...leaf.querySelectorAll('img')].map(img => img.decode().catch(() => {})));
+          if (!heading.isConnected || leaf.hidden) return;
+          const offset = target.getBoundingClientRect().top - leaf.getBoundingClientRect().top;
+          leaf.scrollTop += offset - 14;
+        }
         if (fresh && freshWords) writeOn(freshWords, fresh);
         if (fresh && freshPrint) settlePrint(freshPrint, fresh);
       });
     }
-    days.forEach(day => index.append(el('button', { text: dayName(day), title: dayLabel(day), data: { day: String(day) }, onClick: () => turn(day) })));
-    dialog.addEventListener('keydown', e => e.stopPropagation());
+    days.forEach(day => {
+      const tab = el('button', { title: dayLabel(day), data: { day: String(day) }, onClick: () => turn(day) }, [
+        el('span', { text: dayName(day) }),
+        el('span', { class: 'notebook-short', text: day ? dayName(day).slice(0,3) : L('S. d.', 'N.d.') }),
+        day ? el('small', { text: String(day) }) : null,
+      ]);
+      tab.setAttribute('aria-label', day ? dayLabel(day) + ' · ' + dayName(day) : dayName(day));
+      if (day === today.day) tab.setAttribute('aria-current', 'date');
+      index.append(tab);
+    });
+    const resize = new ResizeObserver(() => {
+      alignTab();
+      if (!leaf.hidden) leaf.querySelectorAll('textarea').forEach(size);
+    });
+    // On phones the software keyboard can shrink the visible area without
+    // changing CSS viewport units. Keep the whole writing surface reachable.
+    const viewport = window.visualViewport;
+    function fitKeyboard() {
+      if (viewport && viewport.scale === 1 && viewport.height < innerHeight - 80) {
+        dialog.style.maxHeight = viewport.height + 'px';
+        dialog.style.marginTop = viewport.offsetTop + 'px';
+      } else {
+        dialog.style.removeProperty('max-height');
+        dialog.style.removeProperty('margin-top');
+      }
+    }
+    viewport?.addEventListener('resize', fitKeyboard);
+    viewport?.addEventListener('scroll', fitKeyboard);
+    dialog.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        toggleIndex(true);
+        return;
+      }
+      if (!catalog.root.hidden || e.target instanceof HTMLTextAreaElement || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const i = days.indexOf(activeDay!) + (e.key === 'ArrowRight' ? 1 : -1);
+        const tab = index.children[i] as HTMLButtonElement | undefined;
+        tab?.focus({ preventScroll: true });
+        tab?.click();
+      }
+    });
     dialog.addEventListener('keyup', e => e.stopPropagation());
-    dialog.addEventListener('close', () => { dialog.remove(); onRead?.(false); button.focus({ preventScroll: true }); }, { once: true });
+    dialog.addEventListener('cancel', e => {
+      if (!catalog.root.hidden) { e.preventDefault(); toggleIndex(); }
+    });
+    dialog.addEventListener('close', () => {
+      resize.disconnect();
+      viewport?.removeEventListener('resize', fitKeyboard);
+      viewport?.removeEventListener('scroll', fitKeyboard);
+      dialog.remove();
+      onRead?.(false);
+      const back = origin instanceof HTMLElement && origin !== document.body && origin.isConnected ? origin : button;
+      back.focus({ preventScroll: true });
+    }, { once: true });
     app.ui.append(dialog);
     onRead?.(true);
     dialog.showModal();
+    fitKeyboard();
+    resize.observe(leaf);
+    resize.observe(index);
     if (shelf && !calmMotion()) {
       const source = button.getBoundingClientRect();
       const page = dialog.getBoundingClientRect();
@@ -225,9 +380,9 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       dialog.animate([{ transform: `translate(${x}px,${y}px) scale(${source.height / page.height})` }, { transform: 'none' }],
         { duration: 380, easing: 'ease-out' });
     }
-    const recent = [...lines()].reverse().find(l => preferred ? entries.get(l.id)?.topic === preferred : shelf && readable(l));
+    const recent = [...lines()].reverse().find(l => preferred ? entries.get(l.id)?.topic === preferred : shelf && l.day <= today.day && readable(l));
     const fresh = recent ?? lines().at(-1);
-    if (shelf && !preferred && reachableNotes(state).length) turn(today.day);
+    if (shelf && !preferred && trips.length) turn(today.day);
     else turn(recent?.day ?? today.day, recent?.id, fresh?.day === today.day ? fresh : undefined);
     close.focus({ preventScroll: true });
   }

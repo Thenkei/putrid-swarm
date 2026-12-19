@@ -1,11 +1,11 @@
 import { discover, type FindingId } from './scene-evidence';
 import { notebookButton } from './field-notebook';
 import { epicFlag } from '../core/epics';
-import { coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
+import { canTrySignal, coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
 import { kitchenPicture, type KitchenPicture } from '../core/pictures';
 import { clockLabel } from '../core/game';
 import { canReserveStove, hasDaylight, hasStoveIdea, kitchenStage, reserveStove, rig, RIG_HOURS, RIG_TOTAL_HOURS, rigDone, stoveReserved, stray, strayed, strayHours, wrongTurnHours, type RigStep, type WrongTurn } from '../core/stove';
-import { freeTape, sleeveKept, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
+import { canWindTape, freeTape, sleeveKept, sleeveSeen, TAPE_FREE_HOURS, tapeCardRead, tvCorner, tvCornerCalls } from '../core/tape';
 import { SIREN_SECTORS, sirenPackFor, type SirenSector } from '../core/data/waves';
 import { armSiren, canHangSiren, canPlanSiren, canSetSirenCall, canStraySiren, hangSiren, setSirenCall, SIREN_COST, SIREN_HOURS, SIREN_WORK_HOURS, sirenForNight, sirenOnCall, sirenPole, sirenReady, sirenStage, sirenStrayed, sirenStrayHours, sirenWrongTurnHours, straySiren } from '../core/siren';
 import type { GameState } from '../core/types';
@@ -24,7 +24,13 @@ import tvCornerArt from '../assets/epic-vhs-room.webp';
 import sirenBoxArt from '../assets/siren-box.webp';
 import { lightRoomWindow, paintedRoom, type Detail, type Framing } from './painted-room';
 import { livedScene, type Arrow } from './lived-scene';
+import { television, type Television } from './television';
 import { jammedTape } from './vhs-ejection';
+import { snackLead } from './find-notes';
+import { focusYardThing } from './yard-desk';
+import './room-work.css';
+import { roomDaylight, setWindowPrint } from './study-window';
+import { setKitchenTable } from './kitchen-table';
 import { kitchenMorning } from './stove-return';
 import { houseRoomMark } from './house-room';
 import type { HouseOpening } from '../render/world';
@@ -159,9 +165,11 @@ function kitchenRoom(state: GameState): Room {
   if (!hasStoveIdea(state)) {
     // Nothing to do here yet, but two things to notice: where last night's fries came from, and what the stove does.
     // Once the cone has been read the kitchen has said all it has to say for now: it sends Hugo out, and says so.
-    return room(epicFlag(state, 'found.cone') > 0
+    const hint = snackLead(state);
+    const cone = hint?.from === 'cone';
+    return room(cone
       ? L('Rien à bricoler dans cette cuisine pour l’instant. Sur la table, le cornet du snack ; la suite de sa page est restée là-bas, au fond de l’épicerie.', 'Nothing to tinker with in this kitchen for now. On the table, the fry cone from the snack; the rest of its page stayed over there, at the back of the grocery.')
-      : L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
+      : hint?.words ?? L('Plus que deux raviolis. Le couvercle du four est encore tiède.', 'Two ravioli left. The oven lid is still warm.'), [
       {
         ...TABLE, evidence: 'cone',
         read: L('Un seul verre sur la nappe. Sous le torchon, aplati, un cornet du snack : une page de vieux magazine, grasse. Un reportage. Des bottes dans l’herbe, un tuyau qui traîne. En bas : « suite page 14 ». La suite est restée là-bas.', 'One glass on the tablecloth. Flattened under the tea towel, a fry cone from the snack: a page of an old magazine, greasy. A news report. Boots in the grass, a hose trailing. At the bottom: “continued on page 14”. The rest stayed over there.'),
@@ -171,9 +179,9 @@ function kitchenRoom(state: GameState): Room {
         read: L('Entre 0 et 1, elle crache une flamme longue comme l’avant-bras. C’est le cuistot du snack qui te l’a montée. Il devait repasser la régler.', 'Between 0 and 1 it spits a flame as long as your forearm. The cook from the snack fitted it for you. He was meant to come back and adjust it.'),
       },
     // Nothing in the kitchen is a gesture yet: in front of each thing Hugo says so, and what is left to follow.
-    ], epicFlag(state, 'found.cone') > 0
+    ], cone
       ? L('Rien à bricoler ici pour l’instant. La suite de la page est restée au snack, au fond de l’épicerie.', 'Nothing to tinker with here for now. The rest of the page stayed at the snack, at the back of the grocery.')
-      : L('Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?', 'Nothing to tinker with here for now. And under that tea towel, on the table?'));
+      : hint?.words ?? L('Rien à bricoler ici pour l’instant. Et sous ce torchon, sur la table ?', 'Nothing to tinker with here for now. And under that tea towel, on the table?'));
   }
   if (stage === 'untouched') {
     return room(L('La page et le dessin sont sur la table. Un réservoir, un tuyau, une lance. Tout est dans cette cuisine, mais rien n’est au bon endroit.', 'The page and the drawing are on the table. A tank, a hose, a lance. It is all in this kitchen, but none of it is in the right place.'), [
@@ -258,7 +266,7 @@ function kitchenRoom(state: GameState): Room {
     return room(L('La lance est posée en travers de la gazinière. Reste le bouton du four.', 'The lance lies across the stove. That leaves the oven dial.'), [
       {
         ...RIG, label: L('Examiner le bouton', 'Inspect the dial'),
-        read: L('Zéro, puis six crans. Sur l’émail, une flèche gravée : « MAXI », vers le 6. Dans ta poche, le dessin du cuistot.', 'Zero, then six notches. On the enamel, an engraved arrow: “MAXI”, toward the 6. In your pocket, the cook’s drawing.')
+        read: L('Zéro, puis six crans. Sur l’émail, une flèche gravée : « MAXI », vers le 6. Sur la table, le dessin du cuistot.', 'Zero, then six notches. On the enamel, an engraved arrow: “MAXI”, toward the 6. On the table, the cook’s drawing.')
           + (strayed(state, 'full') || strayed(state, 'low') ? L(' Il reste des allumettes.', ' There are matches left.') : ''),
         acts: tries,
       },
@@ -394,18 +402,21 @@ function tvRoom(state: GameState): Room {
   if (corner === 'freed') return room(freed, [{ ...DECK, label: look, read: freed }],
     L('La bande est rentrée. Plus rien à faire dans ce coin.', 'The tape is back in. Nothing left to do in this corner.'));
   const tape = S().cassette;
-  // Once the card has been read the corner has nothing left to give before the night: it says so, and where the sleeve is.
+  // Follow what Hugo actually saw, even when he went to the post office before reading the card.
   const sleeved = sleeveKept(state);
+  const leftBehind = !sleeved && sleeveSeen(state);
   const opening = sleeved
-    ? L('Rien à faire dans ce coin avant ce soir. Le film est là, et sa jaquette dans ta poche.', 'Nothing to do in this corner before tonight. The film is here, and its sleeve in your pocket.')
-    : tapeCardRead(state)
-      ? L('Rien à faire dans ce coin avant ce soir. Le film est là, sans sa jaquette. La jaquette, d’après le carton, est à la poste.', 'Nothing to do in this corner before tonight. The film is here, without its sleeve. The sleeve, by the card, is at the post office.')
-      : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
+    ? L('Le film attend ce soir. Au dos de la jaquette, le facteur a écrit un mot sous les photos.', 'The film can wait until tonight. On the back of the sleeve, the postman has left a note under the pictures.')
+    : leftBehind
+      ? L('Le film est là. Tu as laissé la jaquette sur le chariot des colis, à la poste.', 'The film is here. You left the sleeve on the parcel trolley at the post office.')
+      : tapeCardRead(state)
+        ? L('D’après le carton, la jaquette est à la poste. Le film, lui, attend ce soir.', 'The card says the sleeve is at the post office. The film can wait until tonight.')
+        : L('Le coin télé : le bureau, le magnétoscope, et la porte d’entrée juste à côté.', 'The TV corner: the desk, the VCR, and the front door right beside them.');
   // Nothing here is a gesture by day: in front of each thing Hugo says so, and what is left to follow.
   const lead = sleeved
     // What he said as he pocketed the sleeve (scenes/epic-finds.ts), thought again in front of the recorder.
     ? S().voice.vo_tape_tonight
-    : tapeCardRead(state)
+    : leftBehind || tapeCardRead(state)
       ? L('La jaquette est à la poste. Ici, rien à lancer avant ce soir.', 'The sleeve is at the post office. Nothing to start here before tonight.')
       : L('Ici, rien à lancer avant ce soir. C’est quoi, ce carton sur le bureau ?', 'Nothing to start here before tonight. What is that card on the desk?');
   return room(opening, [
@@ -416,8 +427,11 @@ function tvRoom(state: GameState): Room {
     },
     {
       ...DECK, evidence: 'tapeDeck', label: look,
-      read: L(`Dans le magnétoscope, la cassette des caméras : « ${tape.label} · ${tape.keep} ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.`,
-        `In the VCR, the cameras’ tape: “${tape.label} · ${tape.keep}”. You record over it every night. The one from the video shop is waiting its turn, with no sleeve. That one you have never touched.`),
+      read: sleeved
+        ? L(`Dans le magnétoscope, « ${tape.label} · ${tape.keep} ». Pour passer le film du vidéoclub ce soir, il faudra sortir la cassette des caméras.`,
+          `In the VCR, “${tape.label} · ${tape.keep}”. To play the rental tonight, you’ll have to take out the cameras’ tape.`)
+        : L(`Dans le magnétoscope, la cassette des caméras : « ${tape.label} · ${tape.keep} ». Tu enregistres dessus toutes les nuits. Celle du vidéoclub attend son tour, sans jaquette. Celle-là, tu n’y as jamais touché.`,
+          `In the VCR, the cameras’ tape: “${tape.label} · ${tape.keep}”. You record over it every night. The one from the video shop is waiting its turn, with no sleeve. That one you have never touched.`),
     },
     {
       ...BOLT, label: L('Regarder le verrou', 'Look at the bolt'),
@@ -528,20 +542,25 @@ function roomHint(state: GameState, key: Keepsake): string {
   }
   if (key === 'tape') {
     const corner = tvCorner(state);
-    if (corner === 'jammed') return L('La bande est prise dans le lecteur', 'The tape is caught in the VCR');
+    if (corner === 'jammed') return canWindTape(state)
+      ? L('Cassette coincée · ', 'Jammed tape · ') + durationLabel(TAPE_FREE_HOURS)
+      : L('Trop tard pour enregistrer', 'Too late to record');
     // On its day it is only a corner of the house, and a card nobody has read.
     return corner === 'card' && !tapeCardRead(state) ? L('Un carton scotché au bureau', 'A card taped to the desk') : '';
   }
   if (key === 'lamp') {
     const stage = windowStage(state);
     if (stage === 'set') return L('La lampe éclaire le cendrier', 'The lamp lights the ashtray');
-    if (stage === 'print') return L('Le tirage est sur le bureau', 'The print is on the desk');
+    if (stage === 'print') return canTrySignal(state)
+      ? L('Le tirage est sur le bureau', 'The print is on the desk') + ' · ' + durationLabel(LAMP_HOURS)
+      : L('Tirage · trop tard pour un essai', 'Print · too late to try');
     // In the morning it is only a sill, and what has gone cold on it.
     return coldAshtraySeen(state) ? '' : L('Le cendrier est sur le rebord', 'The ashtray is on the sill');
   }
   if (stoveReserved(state)) return L('La gazinière est sur le perron', 'The stove is out on the porch');
   // Before the idea the kitchen only holds last night's dinner, and what was eaten it out of.
   if (!hasStoveIdea(state)) return epicFlag(state, 'found.cone') ? '' : L('Les restes d’hier soir', 'Last night’s leftovers');
+  if (canReserveStove(state)) return L('Prête à sortir sur le perron', 'Ready for the porch');
   return kitchenStage(state) === 'untouched' ? L('La page est sur la table', 'The page is on the table') : L('La gazinière est en morceaux', 'The stove is in pieces');
 }
 
@@ -576,30 +595,42 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     const clock = el('span', { class: 'room-clock' });
     const tell = (spent = 0) => {
       const left = app.state!.hoursLeft;
-      clock.textContent = (spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left) + ' · ' + daylightLabel(left);
+      clock.replaceChildren((spent > 0 ? '−' + durationLabel(spent) + ' · ' : '') + clockLabel(left),
+        el('span', { text: ' · ' + daylightLabel(left) }));
       clock.classList.toggle('room-clock-spent', spent > 0);
     };
     /** The room now shown, and the point Hugo is standing at in it. */
     let room: ReturnType<typeof paintedRoom> | undefined;
     let chosen: number | null = null;
+    let tv: Television | undefined;
     const scene = livedScene({
+      onProgress: steps => tv?.wind(steps),
       name: 'refuge-room', title, leave: L('Revenir à la cour', 'Back to the yard'), heading: [clock, notebookButton(app, house.page)],
       // Escape steps back from a thing before it leaves the room.
       onEscape: () => { if (chosen === null || !room) return false; room.back.click(); return true; },
     });
     const { dialog, frame, choices, said } = scene;
+    // Keep the selected object in the frame when the phone turns or the
+    // story changes height. A manual pan stays put between those changes.
+    const reframe = () => {
+      if (!room || !room.layer.querySelector('.room-point')) return;
+      scene.lookAt(room.board, room.anchor(chosen ?? 0).x);
+    };
+    const observer = new ResizeObserver(reframe);
+    observer.observe(frame);
     const hoursAtOpen = app.state!.hoursLeft;
     const stateAtOpen = app.state!;
     dialog.addEventListener('close', () => {
+      observer.disconnect();
       // Daylight spent in here is the yard's too: its clock and what can still be built are drawn again.
       // A thing of the desk can also take something that is not daylight (the siren's battery): the yard counts that too.
       if (refresh && (app.state!.hoursLeft !== hoursAtOpen || (house.thing && app.state !== stateAtOpen))) {
         refresh();
-        app.ui.querySelector<HTMLElement>('.' + kind)?.focus({ preventScroll: true });
+        focusYardThing(app.ui.querySelector<HTMLElement>('.' + kind + '[data-room="' + key + '"]'));
         return;
       }
       label();
-      trigger.focus({ preventScroll: true });
+      focusYardThing(trigger);
     }, { once: true });
 
     /** One gesture: the state it changes, its sound, then the room as it now is. */
@@ -624,6 +655,8 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const painted = paintedRoom(view.art, view.ratio, view.opening, view.points, index => {
         const point = index === null ? undefined : view.points[index];
         chosen = index;
+        const papers = painted.layer.querySelector<HTMLElement>('.kitchen-pages, .window-print');
+        if (papers) papers.inert = index !== null;
         if (point?.evidence) discover(app, point.evidence);
         // The look has just been noted: the room is asked again, as it now stands.
         const now = house.view(app.state!);
@@ -650,6 +683,7 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
         }
         if (short) read += L(' (Il ne reste plus assez de jour pour ça.)', ' (There is not enough daylight left for that.)');
         scene.narrate(read);
+        tv?.select(index);
         if (index === null) { scene.release(); return; }
         scene.hold(painted.board, painted.anchor(index));
         scene.lookAt(painted.board, painted.anchor(index).x);
@@ -671,6 +705,10 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       // The new state of the room comes in over the old one: the work is seen being done.
       painted.host.classList.add('room-arrives');
       frame.replaceChildren(painted.host);
+      if (key !== 'siren') roomDaylight(painted.layer, app.state!.hoursLeft, key);
+      if (key === 'tape') tv = television(scene, painted, app.state!);
+      if (stove) setKitchenTable(dialog, painted.layer, app.state!);
+      if (key === 'lamp') setWindowPrint(dialog, painted.layer, app.state!);
       if (comesOn) {
         // Drawn dark first, so that the light is seen coming up over the ashtray.
         void painted.host.offsetWidth;
@@ -692,13 +730,13 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
       const name = scene.dialog.querySelector<HTMLElement>('h2')!;
       name.tabIndex = -1;
       name.focus({ preventScroll: true });
-      if (view.points.length) scene.lookAt(painted.board, painted.anchor(0).x);
+      reframe();
     }
 
     if (stove) void audio.prepareSample('vo_stove_rig');
     show();
     scene.open(app.ui);
-    if (room && house.view(app.state!).points.length) scene.lookAt(room.board, room.anchor(0).x);
+    reframe();
   }
   return trigger;
 }

@@ -73,13 +73,28 @@ export function journey(s: GameState, outbound: boolean, approach?: Approach) {
 }
 export type Journey = ReturnType<typeof journey>;
 
+/** A stopped view of the road, including any extra distance travelled while listening. */
+export interface ParkedView {
+  readonly metres: number;
+  readonly seconds: number;
+}
+
+export function readParkedView(raw: unknown): ParkedView | undefined {
+  if (!raw || typeof raw !== 'object') return;
+  const { metres, seconds } = raw as Record<string, unknown>;
+  if (typeof metres === 'number' && metres >= 0 && metres < 1e6 &&
+      typeof seconds === 'number' && seconds >= 0 && seconds <= 60) return { metres, seconds };
+}
+
+export const BRAKING_SECONDS = 2.8;
+
 /** Close the distance in the final seconds, even after an extended listen.
  * Distance and speed are the integral and derivative of the same braking curve. */
 export function roadMotion(secondsLeft: number, stopping: boolean) {
   const cruise = 9.6;
   const t = Math.max(0, secondsLeft);
   if (!stopping) return { speed: cruise, remaining: t * cruise };
-  const braking = 2.8;
+  const braking = BRAKING_SECONDS;
   const u = Math.min(1, t / braking);
   return {
     speed: cruise * u * u * (3 - 2 * u),

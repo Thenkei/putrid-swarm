@@ -31,6 +31,7 @@ export const FINALE = {
  */
 export type JamMode = 'soft' | 'hard';
 export const JAM_MODES: readonly JamMode[] = ['soft', 'hard'];
+export const GUITAR = { perfect: 3, good: 2, streak: 8 } as const;
 
 export interface JamRules {
   /** How far from a note, in seconds, a strum still counts. */
@@ -456,14 +457,19 @@ export interface JamResult {
   readonly mode: JamMode;
   /** Everything knocked over: by the sound, and by the blade. */
   readonly mown: number;
+  /** Only the right chords played in time, including their streak bonus. */
+  readonly score: number;
+  readonly hits: number;
   readonly best: number;
   readonly perfect: number;
   /** Played to the final chord, rather than left once leaving was offered. */
   readonly full: boolean;
 }
 
-/** The best song so far in one mode, kept across runs. */
+/** Personal bests for one mode. The three peaks may come from different songs. */
 export interface JamRecord {
+  /** Older records only know the blade + amps total. They have no guitar score yet. */
+  readonly score: number;
   readonly mown: number;
   /** The longest streak ever, not necessarily in that song. */
   readonly best: number;
@@ -473,22 +479,25 @@ export interface JamRecord {
 export const recordMode = (played: readonly JamMode[]): JamMode => (played.includes('soft') || played.length === 0 ? 'soft' : 'hard');
 
 export interface RecordOutcome {
-  readonly record: JamRecord;
-  /** More mown than the record before it. */
+  readonly record: JamRecord | null;
+  /** A previous guitar score was beaten. */
   readonly beaten: boolean;
   /** What it stood at before; null the first time this mode was played. */
   readonly previous: JamRecord | null;
 }
 
 export function recordAfter(previous: JamRecord | null, result: JamResult): RecordOutcome {
-  const beaten = previous !== null && result.mown > previous.mown;
-  const first = previous === null;
+  // Listening to the end still earns the ending and photos. The blade, wrong
+  // chords and improvised strums alone cannot set or overwrite any record.
+  if (!result.score) return { record: previous, beaten: false, previous };
+  const high = previous?.score ?? 0;
   return {
     record: {
-      mown: first || beaten ? result.mown : previous.mown,
+      score: Math.max(high, result.score),
+      mown: Math.max(previous?.mown ?? 0, result.mown),
       best: Math.max(previous?.best ?? 0, result.best),
     },
-    beaten,
+    beaten: high > 0 && result.score > high,
     previous,
   };
 }
@@ -498,8 +507,8 @@ const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isI
 /** A stored record, or null when it is missing or makes no sense. */
 export function parseRecord(raw: unknown): JamRecord | null {
   if (typeof raw !== 'object' || raw === null) return null;
-  const { mown, best } = raw as Record<string, unknown>;
-  return isCount(mown) && isCount(best) ? { mown, best } : null;
+  const { mown, best, score = 0 } = raw as Record<string, unknown>;
+  return isCount(mown) && isCount(best) && isCount(score) && score <= mown ? { mown, best, score } : null;
 }
 
 /** The endings a finished last scene counts for. */
@@ -513,8 +522,10 @@ export function endingsOf(kind: FinaleKind, full: boolean): EndingId[] {
 export interface Jam {
   /** Index of the first note not yet played or let go by. */
   readonly next: number;
-  /** Infected mown down by sound alone. */
+  /** Infected mown down by sound alone, including off-beat hits. */
   readonly mown: number;
+  /** Same power as the amps on a successful note. */
+  readonly score: number;
   readonly combo: number;
   readonly best: number;
   readonly perfect: number;
@@ -523,7 +534,7 @@ export interface Jam {
   readonly strums: number;
 }
 
-export const startJam = (): Jam => ({ next: 0, mown: 0, combo: 0, best: 0, perfect: 0, good: 0, missed: 0, strums: 0 });
+export const startJam = (): Jam => ({ next: 0, mown: 0, score: 0, combo: 0, best: 0, perfect: 0, good: 0, missed: 0, strums: 0 });
 
 /**
  * `perfect` / `good`: the right chord on a note. `wrong`: a note was due, another chord was held.
@@ -558,7 +569,7 @@ export function strum(before: Jam, chart: readonly Note[], time: number, chord: 
   const perfect = Math.abs(time - note.time) <= rules.perfect;
   const combo = jam.combo + 1;
   // A run of right notes carries: every eight in a row is one more body per strum.
-  const mown = (perfect ? 3 : 2) + Math.floor(combo / 8);
+  const mown = (perfect ? GUITAR.perfect : GUITAR.good) + Math.floor(combo / GUITAR.streak);
   return {
     jam: {
       ...jam,
@@ -568,6 +579,7 @@ export function strum(before: Jam, chart: readonly Note[], time: number, chord: 
       perfect: jam.perfect + (perfect ? 1 : 0),
       good: jam.good + (perfect ? 0 : 1),
       mown: jam.mown + mown,
+      score: jam.score + mown,
     },
     verdict: perfect ? 'perfect' : 'good',
     mown,

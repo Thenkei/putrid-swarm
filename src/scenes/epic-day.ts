@@ -1,6 +1,7 @@
 import { refugeRoom, stoveWaiting } from './refuge-room';
 import './epic.css';
 import { showGarageBoot } from './garage-boot';
+import { garagePrint } from './garage-print';
 import { discover } from './scene-evidence';
 import { stoveMorning } from './stove-return';
 import { hullSheet } from './shell-trail';
@@ -103,7 +104,11 @@ export function refugeThings(app: App, refresh: () => void, aimMoped?: (sector: 
   if (flag('garagePrint') && !flag('moped') && !flag('garageKey') && !flag('garageStarterBroken')) {
     things.push({
       key: 'garagePrint', at: onHouse(-58, 30),
-      node: paper(line('Tirage du garage', 'Garage print'), line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.')),
+      node: lyingPaper(el('details', {}, [
+        el('summary', { text: line('Tirage du garage', 'Garage print') }),
+        garagePrint(state.seed, flag('garagePrintHeld'), 'sharp'),
+        el('p', { text: line('Un petit anneau dépasse de la poche du bleu de travail.', 'A small ring peeks out of the coverall pocket.') }),
+      ])),
     });
   }
   // Gérard's moped is turned where it stands, the yard in sight: each press points it down the next lane, which the
@@ -122,8 +127,8 @@ export function refugeThings(app: App, refresh: () => void, aimMoped?: (sector: 
     mark.removeAttribute('aria-haspopup');
     const aim = line('Départ vers ', 'Pointed toward ') + S().sector[current];
     mark.querySelector('.yard-tag')!.replaceChildren(el('strong', { text: line('Mob à lames de Gérard', 'Gérard’s bladed moped') }), el('small', { text: aim }));
-    moped.dataset.said = aim + line('. Les lames ouvrent le passage. La mob et sa charge explosent au fond du jardin. Un seul départ.', '. The blades cut a path. The charge blows the moped apart at the far end of the yard. One ride.');
-    moped.dataset.how = line('Cliquer pour la tourner vers ', 'Click to turn it toward ') + S().sector[SECTOR_IDS[next]!];
+    moped.dataset.said = S().sector[current] + line(' · Lames puis explosion à 2,5 s', ' · Blades then blast at 2.5s');
+    moped.dataset.how = line('Un seul départ · Tourner vers ', 'One ride · Turn toward ') + S().sector[SECTOR_IDS[next]!];
     const spot = mopedParkingSpot(current);
     things.push({ key: 'moped', node: moped, at: onGround(spot.x, spot.y, 30) });
   }

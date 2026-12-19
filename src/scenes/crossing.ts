@@ -1,4 +1,6 @@
-import { chooseCrossing, crossingSearches, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
+import { chooseCrossing, crossingBudget, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
+import { clockLabel, daylightMinutes } from '../core/game';
+import { turnBack } from '../core/outbound';
 import { DAY_HOURS } from '../core/data/locations';
 import { smoothstep } from '../core/math';
 import type { LocationId } from '../core/types';
@@ -6,7 +8,7 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite, type Sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, durationLabel } from '../engine/i18n';
+import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { lightPool } from '../render/epic-night-light';
@@ -148,7 +150,7 @@ export class CrossingScene implements Scene {
   /** Which end of the day this is: at dawn the herd goes home to the woods, at dusk it comes out of them, the other way. */
   private readonly end: 'dawn' | 'dusk';
 
-  constructor(private readonly app: App, private readonly planned: LocationId) {
+  constructor(private readonly app: App, private readonly planned: LocationId, private readonly yardMinutes?: number) {
     this.end = herdHour(app.state?.hoursLeft ?? DAY_HOURS) ?? 'dawn';
   }
 
@@ -161,9 +163,19 @@ export class CrossingScene implements Scene {
     if (leaving && roadLineDue(leaving)) void audio.prepareSample('vo_herd_road');
     const estimate = (route: CrossingRoute): HTMLElement | null => {
       const state = this.app.state;
-      const count = state ? crossingSearches(state, this.planned, route) : null;
-      if (count === null) return null;
-      return el('small', { class: 'crossing-searches', text: count > 0 ? fmt(s.searches, { n: count }) : s.noSearches });
+      const plan = state && crossingBudget(state, this.planned, route, this.yardMinutes);
+      if (!plan) return null;
+      const count = plan.searches > 0 ? fmt(s.searches, { n: plan.searches }) : s.noSearches;
+      const target = this.yardMinutes;
+      if (target !== undefined && plan.late) {
+        const delay = durationLabel((target - daylightMinutes(plan.earliest)) / 60);
+        return el('small', { class: 'crossing-searches crossing-late',
+          text: line('Objectif ', 'Target ') + clockLabel(target / 60) + line(' · au plus tôt ', ' · earliest ')
+            + clockLabel(plan.earliest) + ' (+' + delay + ')' });
+      }
+      const text = target === undefined ? count
+        : line('Retour ', 'Home by ') + clockLabel(target / 60) + ' · ' + (plan.searches ? count : line('sans fouiller', 'no time to search'));
+      return el('small', { class: 'crossing-searches', text });
     };
     // Each road is a line of the story with its arrow before it: the arrow of the keyboard takes it, and so does a
     // press on the line or on its chevron on the painting.
@@ -238,7 +250,7 @@ export class CrossingScene implements Scene {
   private choose(route: CrossingRoute): void {
     if (this.leaving) return;
     const state = this.app.state;
-    const trip = state && chooseCrossing(state, this.planned, route);
+    const trip = state && chooseCrossing(state, this.planned, route, this.yardMinutes);
     if (!trip) {
       this.back();
       return;
@@ -252,7 +264,11 @@ export class CrossingScene implements Scene {
   private back(): void {
     if (this.leaving) return;
     this.leaving = true;
-    goMap(this.app);
+    if (!this.app.state) return goMap(this.app);
+    const { state, draft } = turnBack(this.app.state);
+    this.app.state = state;
+    this.app.save();
+    goMap(this.app, draft);
   }
 
   onKeyDown(code: string, event: KeyboardEvent): void {

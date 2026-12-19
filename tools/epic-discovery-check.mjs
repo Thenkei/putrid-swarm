@@ -35,11 +35,13 @@ async function dayFind(day, where, kind, phone) {
   await p.locator('[data-pin="' + where + '"]').click();
   await p.locator('.map-actions .btn-primary').click();
   await p.locator('.btn.skip').click();
-  if (where !== 'shed') await p.locator('[data-route=wait]').click();
-  await p.locator('.epic-find').waitFor();
+  if (day === 2 || day === 4) await p.getByRole('button', { name: 'Continuer sans s’arrêter' }).click();
+  if (where !== 'shed') await p.locator('.crossing-route[data-route=wait]').click();
+  const painted = p.locator('.epic-find[data-find="' + kind + '"]');
+  await painted.waitFor();
+  const spot = phone ? p.locator('.place-list-item[data-line="' + await painted.getAttribute('data-line') + '"]') : painted;
   if (await p.getByRole('button', { name: 'OK', exact: true }).isVisible()) await p.getByRole('button', { name: 'OK', exact: true }).click();
   await p.waitForTimeout(550);
-  const spot = p.locator('.epic-find');
   await shot(p, 'jour-' + day + '-vue-' + (phone ? 'mobile' : 'bureau'));
   await spot.click();
   const d = p.locator('.find-dialog');
@@ -151,14 +153,14 @@ async function refuge(day, phone) {
   const p = await open(day, 'home', phone, { [stove ? 'epic.menu' : 'epic.photo']: 1 }, stove ? 8 : 1);
   // A room of the house is entered by its plaque on the house, in one press.
   assert.equal(await p.locator('.house-room-calls').count(), 1);
-  await p.locator('.house-room').click();
+  await p.locator('.house-room-calls[data-room="' + (stove ? 'stove' : 'lamp') + '"]').click();
   const d = p.locator('.refuge-room'), pts = d.locator('.room-point');
   await pts.first().click();
   await d.getByText('Vue d’ensemble').click();
   if (stove) {
     // One gesture at a time, and the painting changes with each: the stove to the door, the bottle on it, the rod and a burner made into a lance.
     // Each takes its daylight, written on its button; what only looks right takes its time too and changes nothing.
-    const painting = d.locator('.room-painting img');
+    const painting = d.locator('.room-painting > img');
     const hours = () => p.evaluate(() => window.__app.state.hoursLeft);
     const flagOf = key => p.evaluate(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] ?? 0, key);
     const gesture = async (look, act, flag, cost, changes = true) => {
@@ -227,7 +229,7 @@ async function refuge(day, phone) {
     await make(d.getByRole('button', { name: 'Rabattre l’abat-jour sur le cendrier · 15 min', exact: true }));
   }
   await p.waitForFunction(k => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.' + k] === 1, stove ? 'stove' : 'lamp');
-  await d.locator('.room-painting img').evaluate(image => image.decode());
+  await d.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(p, 'refuge-' + day + '-' + (phone ? 'mobile' : 'bureau'));
   await p.keyboard.press('Escape');
   // Back in the yard, its clock has the hours the kitchen took.
@@ -236,11 +238,11 @@ async function refuge(day, phone) {
   assert.equal(await d.locator('.room-point').count(), 2);
   // The work done, the room has nothing left to give: in front of what is left to look at, Hugo says so and when the rest comes.
   await d.getByRole('button', { name: stove ? 'Regarder le mur' : 'Examiner la lampe', exact: true }).press('Enter');
-  assert.equal(await d.locator('.find-said').innerText(), stove ? 'Plus rien à démonter ici. Le reste, c’est ce soir, sur le perron.' : 'Plus rien à régler ici. Le reste se joue cette nuit.');
+  assert.equal(await d.locator('.find-said').innerText(), stove ? 'Plus rien à démonter ici. Une seule bouteille. Je la garde pour quand ça se bousculera au portail.' : 'Plus rien à régler ici. Le reste se joue cette nuit.');
   await p.close();
 }
 try {
-  for (const phone of [false, true]) {
+  for (const phone of [true, false]) {
     for (const [day, place, kind] of [[2, 'grocery', 'menu'], [3, 'grocery', 'photo'], [4, 'post', 'vhs'], [6, 'shed', 'trail']]) await dayFind(day, place, kind, phone);
     await refuge(2, phone);
     await refuge(3, phone);

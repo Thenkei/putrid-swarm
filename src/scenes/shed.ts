@@ -16,8 +16,8 @@ import { BAKER, EXIT, LOOPS, SEATED as SEAT_UNITS, cycleIndex, frameAt, pathBetw
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { BOSS_NIGHT } from '../core/data/locations';
 import { markEpic } from '../core/epics';
-import { settleShed } from '../core/game';
-import { hasLeftArm } from '../core/orchard';
+import { clockLabel, settleShed } from '../core/game';
+import { hasLeftArm, ORCHARD } from '../core/orchard';
 import {
   ENDINGS,
   PLACES,
@@ -32,6 +32,7 @@ import {
   silenceCeilingOf,
   startShed,
   tick,
+  voiceSeconds,
   zoneOf,
   type Cue,
   type Ending,
@@ -57,10 +58,13 @@ import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, pickLine, say, sayAny, type VoiceId } from '../engine/voice';
 import { Atmosphere, drawArm } from './atmosphere';
 import { goDay, goEnd, goTitle } from './flow';
+import './orchard.css';
+import './shed.css';
 
 // ───────────────────────────── Framing ─────────────────────────────
 
 const BAR = 54;
+const POST_FADE_START = .74;
 const CX = STAGE_W / 2;
 const CY = STAGE_H / 2;
 
@@ -86,6 +90,17 @@ const BENCH_ITEMS: Readonly<Record<'leads' | 'hammer', { readonly x: number; rea
   hammer: { x: 628, y: 438, w: 344, h: 166 },
 };
 const BENCH_BARE = 'plate_shed_bench_bare';
+// Match the painted objects and the hand animation. Only reversible pickups
+// live on the scenery. Using a tool on the baker requires a separate action.
+const SUPPLIES = {
+  ...BENCH_ITEMS,
+  bowl: { x: 18, y: 205, w: 228, h: 329 },
+  flour: { x: 250, y: 227, w: 188, h: 273 },
+};
+const PICKUP: Partial<Record<PromptId, Item>> = {
+  take_bowl: 'bowl', refill: 'bowl', take_flour: 'flour', take_hammer: 'hammer', take_leads: 'leads',
+  put_bowl: 'bowl', put_flour: 'flour', put_hammer: 'hammer', put_leads: 'leads',
+};
 
 /**
  * The hand taking the leads or the hammer off the bench, painted key by key (tools/fp-hands.py): it reaches in
@@ -189,17 +204,16 @@ interface PromptSpec {
   readonly hold?: keyof Held;
   /** What clicking it presses. */
   readonly tap?: Press;
-  readonly at: Point;
+  /** Dialogue uses a separate column. Only actions need a position in the shot. */
+  readonly at?: Point;
   readonly big?: boolean;
-  /** A question: laid out in the column on the left. */
-  readonly ask?: boolean;
+  readonly ask?: Question;
 }
 
 const LEFT = 250;
 const MID = 640;
 const RIGHT = 1000;
 const LOW = 604;
-const askAt = (row: number): Point => ({ x: 58, y: 196 + row * 56 });
 
 const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
   walk_in: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: MID, y: LOW } },
@@ -225,10 +239,10 @@ const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
   unlock: { keys: ['space'], how: 'hold', hold: 'act', at: { x: 560, y: LOW } },
   step_back: { keys: ['down'], tap: 'down', at: { x: 960, y: LOW } },
   dodge: { keys: ['down'], how: 'now', tap: 'down', at: { x: 1014, y: 454 }, big: true },
-  ask_stash: { keys: ['1'], tap: 'ask_stash', at: askAt(0), ask: true },
-  ask_tonight: { keys: ['2'], tap: 'ask_tonight', at: askAt(1), ask: true },
-  ask_chief: { keys: ['3'], tap: 'ask_chief', at: askAt(2), ask: true },
-  ask_first: { keys: ['4'], tap: 'ask_first', at: askAt(3), ask: true },
+  ask_stash: { keys: ['1'], tap: 'ask_stash', ask: 'stash' },
+  ask_tonight: { keys: ['2'], tap: 'ask_tonight', ask: 'tonight' },
+  ask_chief: { keys: ['3'], tap: 'ask_chief', ask: 'chief' },
+  ask_first: { keys: ['4'], tap: 'ask_first', ask: 'first' },
 };
 
 /** Physical keys, so the same fingers work on AZERTY and QWERTY. */
@@ -395,6 +409,9 @@ export class ShedScene implements Scene {
   private root!: HTMLElement;
   private titleEl!: HTMLElement;
   private promptsEl!: HTMLElement;
+  private questionsEl!: HTMLElement;
+  private suppliesEl!: HTMLElement;
+  private readonly pickups = new Map<PromptId, HTMLButtonElement>();
   private gaugeEl!: HTMLElement;
   private needleEl!: HTMLElement;
   private zoneEl!: HTMLElement;
@@ -428,6 +445,8 @@ export class ShedScene implements Scene {
     const s = S();
     this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: fmt(s.shed.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
+    this.questionsEl = el('div', { class: 'shed-questions' });
+    this.suppliesEl = el('div', { class: 'shed-supplies' });
     this.needleEl = el('i', { class: 'needle' });
     this.zoneEl = el('b');
     const bands = el('span', { class: 'bands' }, [
@@ -446,8 +465,10 @@ export class ShedScene implements Scene {
     this.gestureStatus.setAttribute('role', 'status');
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
-    this.root = el('div', { class: 'orchard orchard-run shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Clicking Pause must leave Space available for the next action after resuming.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
+    this.root = el('div', { class: 'orchard orchard-run orchard-scene shed' }, [this.titleEl, this.gaugeEl, this.windowEl, this.suppliesEl, this.questionsEl, this.promptsEl, this.noteEl, this.gestureStatus, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.shed.title);
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
@@ -507,6 +528,14 @@ export class ShedScene implements Scene {
   private onCue(cue: Cue): void {
     switch (cue.type) {
       case 'arrived':
+        // Stop at the post long enough to act. A fresh press is required to cross
+        // the room or crouch within reach, even when the key is still repeating.
+        this.pointerHold = null;
+        this.keyHold = null;
+        for (const code of this.keys) {
+          const direction = KEY_OF[code];
+          if (direction === 'forward' || direction === 'left' || direction === 'right') this.latched.add(direction);
+        }
         if (cue.place === 'post' && !this.greeted) {
           this.greeted = true;
           this.errandFrom = this.time + GREETING_DELAY + 0.1;
@@ -701,6 +730,7 @@ export class ShedScene implements Scene {
     const s = S();
     const text = s.shed.ending[ending];
     const seen = endingsTally('shed');
+    const next = settleShed(this.state, result);
     const learned: string[] = this.shed.learned.map((intel) =>
       intel === 'stash'
         ? fmt(s.shed.learned.stash, { wood: SHED.stash.wood ?? 0, battery: SHED.stash.battery ?? 0 })
@@ -710,23 +740,31 @@ export class ShedScene implements Scene {
     );
     if (this.shed.fragments > 0) learned.push(fmt(s.shed.learned.first, { n: this.shed.fragments }));
     const cost = fmt(text.cost, { duration: durationLabel(result.hours), n: SHED.delivery.wood ?? 0, upkeep: durationLabel(SHED.upkeepHours) });
+    const dressing = this.oneArm ? line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours) : '';
     const card = el('div', { class: `card orchard-card shed-card ${ending}` }, [
-      el('h2', { text: text.title }),
-      el('p', { text: text.text }),
-      el(
-        'ol',
-        { class: 'trail' },
-        this.shed.trail.map((step) => el('li', { text: s.shed.step[step] })),
-      ),
-      el('ul', { class: 'learned' }, (learned.length > 0 ? learned : [s.shed.learned.nothing]).map((line) => el('li', { text: line }))),
-      el('p', { class: `cost ${ending === 'freed' ? 'good' : 'bad'}`, text: cost }),
+      el('div', { class: 'orchard-record' }, [
+        el('h2', { text: text.title }),
+        next.ok && el('div', { class: 'orchard-hour', text: line('Retour à la maison', 'Back home') + ' · ' + clockLabel(next.value.hoursLeft) }),
+        dressing && el('div', { class: 'shed-dressing', text: dressing }),
+        el('p', { text: text.text }),
+        el(
+          'ol',
+          { class: 'trail' },
+          this.shed.trail.map((step) => el('li', { text: s.shed.step[step] })),
+        ),
+        el('ul', { class: 'learned' }, (learned.length > 0 ? learned : [s.shed.learned.nothing]).map((line) => el('li', { text: line }))),
+        el('p', { class: `cost ${ending === 'freed' ? 'good' : 'bad'}`, text: cost }),
+      ]),
       el('div', { class: 'actions' }, [
         el('span', { class: 'paths', text: fmt(s.shed.paths, { n: seen.seen, total: seen.total }) }),
-        el('button', { class: 'btn btn-primary', text: fmt(s.shed.next, { n: this.state.day + 1 }), onClick: () => this.settle() }),
+        el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : fmt(s.shed.next, { n: this.state.day + 1 }), onClick: () => this.settle() }),
       ]),
     ]);
     chapterReport(card, line('Revoir le poteau', 'Look at the post'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
+    const record = card.querySelector<HTMLElement>('.orchard-record')!;
+    record.tabIndex = -1;
+    record.focus({ preventScroll: true });
   }
 
   // ───────────────────────────── Input ─────────────────────────────
@@ -740,11 +778,13 @@ export class ShedScene implements Scene {
     if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
     const name = KEY_OF[code];
     if (!name) return;
-    event.preventDefault();
     if (this.phase === 'card') {
-      if (name === 'act' && this.phaseTime > 0.6) this.settle();
+      if (name !== 'act' || this.overlay.querySelector('.chapter-revisit[open]')) return;
+      event.preventDefault();
+      if (this.phaseTime > 0.6) this.settle();
       return;
     }
+    event.preventDefault();
     if (this.phase === 'intro' && this.phaseTime > 0.8) this.phaseTime = INTRO_SECONDS;
     if (!isHeld(name)) {
       this.send(`ask_${name}`);
@@ -1244,7 +1284,7 @@ export class ShedScene implements Scene {
   // ───────────────────────────── HUD ─────────────────────────────
 
   private syncHud(): void {
-    this.opening.layer.hidden = this.phase !== 'play' || this.shed.beat !== 'arrive' || this.shed.walk > .01;
+    this.opening.layer.hidden = this.paused || this.phase !== 'play' || this.shed.beat !== 'arrive' || this.shed.walk > .01;
     const s = S();
     const o = this.shed;
 
@@ -1252,20 +1292,34 @@ export class ShedScene implements Scene {
     this.titleEl.classList.toggle('on', titleOn);
 
     const inPlay = this.phase === 'play' && this.flourInsert === null;
+    this.root.toggleAttribute('data-talking', o.named && this.phase === 'play');
     const prompts = inPlay && !this.paused ? promptsOf(o) : [];
     const signature = prompts.map((p) => `${p.id}:${p.to ?? ''}:${p.id === 'silence' ? o.named : ''}`).join('|');
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
-      replacePrompts(this.promptsEl, prompts.map((prompt) => this.buildPrompt(prompt)), this.root);
+      this.pickups.clear();
+      this.suppliesEl.replaceChildren();
+      const nodes = prompts.map((prompt) => this.buildPrompt(prompt));
+      replacePrompts(this.questionsEl, nodes.filter(node => node.classList.contains('ask')), this.root, false);
+      replacePrompts(this.promptsEl, nodes.filter(node => !node.classList.contains('ask')), this.root);
     }
     const held = this.held();
+    this.positionSupplies();
     for (const prompt of prompts) {
       const node = this.promptEls.get(prompt.id);
       if (!node) continue;
       node.style.setProperty('--p', String(clamp01(prompt.progress ?? (prompt.id === 'silence' ? o.presence / silenceCeilingOf(o) : 0))));
       const spec = SPEC[prompt.id];
       node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
+      if (spec.ask && spec.ask !== 'first') {
+        // Leave one frame of margin when estimating whether he can finish.
+        const fragile = voiceSeconds(o) < SHED.answerSeconds[spec.ask] + .1;
+        const state = fragile ? line('Voix fragile', 'Fading voice') : line('Voix stable', 'Steady voice');
+        const hint = node.querySelector('small')!;
+        if (hint.textContent !== state) hint.textContent = state;
+        node.classList.toggle('fragile', fragile);
+      }
     }
 
     // The gauge: where he is, between the virus and the man.
@@ -1278,18 +1332,45 @@ export class ShedScene implements Scene {
     this.remnantEl.classList.toggle('on', o.hurt);
     this.remnantEl.classList.toggle('low', o.remnant < 0.35);
     this.remnantFill.style.width = `${o.remnant * 100}%`;
-    this.windowEl.classList.toggle('on', inPlay && canAsk(o));
+    const draining = o.hurt && this.lastDoing === 'current' && o.presence > SHED.breaking;
+    const tip = !inPlay ? ''
+      : o.beat === 'arrive' ? line('Sur le seuil · Examiner', 'Doorway · Inspect')
+      : o.beat === 'lunge' ? s.shed.prompt.dodge
+      : o.beat === 'answer' && o.close ? line('Reculer pendant sa réponse', 'Step back while he speaks')
+      : draining ? line('Coupe le courant !', 'Cut the power!')
+      : canAsk(o) ? s.shed.window
+      : o.close ? line('À sa portée', 'Within reach')
+      : o.place === 'post' && o.near > 0 && o.presence < SHED.feral ? line('Il va bondir', 'He’ll lunge')
+      : this.lastDoing === 'silence' && !o.named && !o.briefed && o.presence >= SHED.silenceCeiling
+        ? line('Le silence ne suffit plus.', 'Silence is not enough.') : '';
+    if (this.windowEl.textContent !== tip) this.windowEl.textContent = tip;
+    this.windowEl.classList.toggle('on', !!tip);
+    this.windowEl.classList.toggle('danger', draining || o.beat === 'lunge' || (o.near > 0 && o.presence < SHED.feral));
 
     const note = this.phase === 'outro' && this.ending === 'chained' && this.phaseTime > 1.8 ? s.shed.later : '';
     if (this.noteEl.textContent !== note) this.noteEl.textContent = note;
     this.noteEl.classList.toggle('on', note !== '');
   }
 
-  /** Questions close up when one has been answered: their keys stay, their rows do not. */
-  private askRow(id: PromptId): number {
-    return promptsOf(this.shed)
-      .filter((p) => SPEC[p.id].ask)
-      .findIndex((p) => p.id === id);
+  /** Map the hit areas and key hints through the actual camera, including the settling motion. */
+  private positionSupplies(): void {
+    if (!this.pickups.size) return;
+    const layer = this.groundShots()[0]!;
+    const top = -OVER * layer.shot.focusY;
+    for (const [id, button] of this.pickups) {
+      const box = SUPPLIES[PICKUP[id]!];
+      const a = pointOnShot(layer.shot, layer.cam, { x: box.x, y: box.y + top });
+      const b = pointOnShot(layer.shot, layer.cam, { x: box.x + box.w, y: box.y + box.h + top });
+      button.style.left = a.x / STAGE_W * 100 + '%';
+      button.style.top = a.y / STAGE_H * 100 + '%';
+      button.style.width = (b.x - a.x) / STAGE_W * 100 + '%';
+      button.style.height = (b.y - a.y) / STAGE_H * 100 + '%';
+      const key = this.promptEls.get(id)!;
+      key.style.left = (a.x + b.x) / 2 + 'px';
+      key.style.top = Math.max(BAR + 30, a.y - 20) + 'px';
+    }
+    // The camera turns toward the wall while the current flows.
+    this.suppliesEl.hidden = this.away > .05;
   }
 
   private buildPrompt(prompt: Prompt): HTMLElement {
@@ -1309,11 +1390,29 @@ export class ShedScene implements Scene {
       'button',
       {
         class: `qte qte-${prompt.id}${spec.how ? ` how-${spec.how}` : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}`,
-        style: { left: `${spec.at.x}px`, top: `${spec.ask ? askAt(this.askRow(prompt.id)).y : spec.at.y}px` },
+        style: spec.at ? { left: `${spec.at.x}px`, top: `${spec.at.y}px` } : {},
       },
       [el('span', { class: 'keys' }, keys), el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how[spec.how] }) : null])],
     );
+    if (spec.ask) {
+      const first = spec.ask === 'first';
+      node.querySelector('.what')!.append(el('small', {
+        text: !first ? '' : o.fragments ? line('Bribes', 'Fragments') + ' · ' + o.fragments : line('Inconnu', 'Unknown'),
+      }));
+    }
     bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
+    const item = PICKUP[prompt.id];
+    if (item) {
+      const pickup = el('button', {
+        class: 'shed-pickup', data: { item }, title: label,
+        onClick: () => this.promptDown(prompt.id),
+        onEnter: () => node.classList.add('aimed'), onLeave: () => node.classList.remove('aimed'),
+      });
+      pickup.tabIndex = -1; // Tab already reaches this action via its labelled key.
+      pickup.setAttribute('aria-label', label);
+      this.pickups.set(prompt.id, pickup);
+      this.suppliesEl.append(pickup);
+    }
     this.promptEls.set(prompt.id, node);
     return node;
   }
@@ -1654,9 +1753,9 @@ export class ShedScene implements Scene {
     if (this.phase === 'intro' || o.beat === 'arrive') {
       // In at the door, toward the shape against the post.
       const w = smooth(o.walk);
-      const zoom = 1.04 + this.time * 0.005 + w * 0.9;
+      const zoom = 1.04 + (still ? 0 : Math.min(this.time, INTRO_SECONDS) * .005) + w * 0.9;
       const cam: Cam = { zoom, x: lerp(CX, SPOT.far.x, w), y: lerp(CY, SPOT.far.y - 60, w) + bob };
-      const arriving = clamp01((o.walk - 0.74) / 0.26);
+      const arriving = clamp01((o.walk - POST_FADE_START) / (1 - POST_FADE_START));
       const shots: ShotLayer<Place>[] = [{ shot: WIDE, cam, alpha: 1 }];
       if (arriving > 0) shots.push({ shot: SHOT.post, place: 'post', cam: { zoom: 1.22 - 0.17 * arriving, x: CX, y: CY + bob }, alpha: arriving });
       return shots;
@@ -1752,31 +1851,20 @@ export class ShedScene implements Scene {
     ctx.restore();
   }
 
-  /** What is between the eye and the picture: the door's edge, hanging rope, pots. */
+  /** The door, rope and pots frame the threshold. They stay behind as Hugo goes in. */
   private drawForeground(ctx: CanvasRenderingContext2D): void {
     const o = this.shed;
-    const alpha = 1 - this.away;
-    if (alpha <= 0) return;
+    if (o.beat !== 'arrive' || o.walk >= POST_FADE_START) return;
     const still = calmMotion();
     const sway = still ? 0 : Math.sin(this.time * 0.9) * 0.02;
     const bob = still ? 0 : this.gaitWeight * Math.sin(this.stride * Math.PI) * 10;
-    const arriving = this.phase === 'intro' || o.beat === 'arrive';
-    const push = arriving ? smooth(o.walk) * 520 : (this.cam.zoom - 1.05) * 480;
-    const drag = arriving ? 0 : -(this.cam.x - CX) * 1.5;
-    const sets: { shift: number }[] = [{ shift: 0 }];
-    if (!arriving && o.heading !== null && o.walk > 0) {
-      const direction = Math.sign(PLACES.indexOf(o.heading) - PLACES.indexOf(o.place));
-      const e = smooth(o.walk);
-      sets[0] = { shift: -direction * e * 1500 };
-      sets.push({ shift: direction * (1 - e) * 1500 });
-    }
+    const progress = o.walk / POST_FADE_START;
+    const push = still ? 0 : smooth(progress) * 420;
     ctx.save();
-    ctx.globalAlpha = alpha;
-    for (const set of sets) {
-      if (arriving) this.drawSprite(ctx, 'shed_fg_door', 40 - push * 1.2, STAGE_H + 40 + bob, 900, { ay: 1 });
-      this.drawSprite(ctx, 'shed_fg_rope', 1170 + push * 0.6 + drag * 0.7 + set.shift, -40 + bob * 0.4 + this.seated * 30, 380, { ay: 0, rot: sway });
-      this.drawSprite(ctx, 'shed_fg_pots', 1210 + push + drag + set.shift, STAGE_H + 60 + bob + this.seated * 20, 400 + this.seated * 60);
-    }
+    ctx.globalAlpha *= 1 - smooth((progress - .35) / .65);
+    this.drawSprite(ctx, 'shed_fg_door', 40 - push * 1.2, STAGE_H + 40 + bob, 900, { ay: 1 });
+    this.drawSprite(ctx, 'shed_fg_rope', 1170 + push * .6, -40 + bob * .4, 380, { ay: 0, rot: sway });
+    this.drawSprite(ctx, 'shed_fg_pots', 1210 + push, STAGE_H + 60 + bob, 400);
     ctx.restore();
   }
 

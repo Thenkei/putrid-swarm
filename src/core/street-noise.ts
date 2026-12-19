@@ -33,7 +33,7 @@ const RUMMAGE_HEARD_NOISE = 1;
 export const rummageNoise = (used: number, budget: number): number =>
   (budget - used <= RUMMAGE_HEARD_WITHIN ? RUMMAGE_HEARD_NOISE : 0);
 
-const noiseKey = (state: GameState, id: LocationId): string => `noise:${id}:${state.day}:${state.locations[id].visits}`;
+export const noiseKey = (state: GameState, id: LocationId): string => `noise:${id}:${state.day}:${state.locations[id].visits}`;
 
 /** Noise made so far on the current visit; nothing is heard at home or on the road. */
 export function streetNoise(state: GameState): number {

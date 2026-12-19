@@ -48,14 +48,14 @@ export function facadeLight(c: Brush, rot: Rot, progress: number, time: number, 
   c.save();
   c.globalCompositeOperation = 'multiply';
   c.fillStyle = '#58455d';
-  c.globalAlpha = .06 + .48 * Math.max(0, sun) * (1 - twilight);
+  c.globalAlpha = .04 + .22 * Math.max(0, sun) * (1 - twilight);
   c.fill(m.left);
-  c.globalAlpha = .06 + .48 * Math.max(0, -sun) * (1 - twilight);
+  c.globalAlpha = .04 + .22 * Math.max(0, -sun) * (1 - twilight);
   c.fill(m.right);
   if (stage < 3) {
-    c.globalAlpha = .28 + .2 * low;
+    c.globalAlpha = .15 + .09 * low;
     c.fill(m.eaves);
-    c.globalAlpha = .29 * Math.max(0, -sun) * (1 - twilight);
+    c.globalAlpha = .17 * Math.max(0, -sun) * (1 - twilight);
     c.fill(m.roof);
   }
   // The orchard throws broken shadows across the masonry as the sun drops.
@@ -63,17 +63,15 @@ export function facadeLight(c: Brush, rot: Rot, progress: number, time: number, 
   if (crown && low > .08) {
     c.save();
     c.clip(sun > 0 ? m.right : m.left);
-    c.globalAlpha = .48 * low;
+    c.globalAlpha = .23 * low;
     const drift = 23 * crownWind(time, 5, 12, rot);
     c.drawImage(crown, (sun > 0 ? 730 - low * 355 : -487 + low * 348) + drift, 235 + 90 * low, 510, 552);
     c.restore();
   }
-  c.globalCompositeOperation = 'screen';
-  c.fillStyle = '#ffbd61';
-  c.globalAlpha = .24 * low;
-  c.fill(sun > 0 ? m.right : m.left);
-  if (stage < 3 && sun > 0) c.fill(m.roof);
+  // The paint already contains the sunlit plaster, timber and tiles.
+  // Reserve additive light for glass so the ink stays dark on the barn.
   if (stage < 4 && sunset > 0) {
+    c.globalCompositeOperation = 'screen';
     c.clip(m.panes);
     const x = 245 + 360 * sunset;
     const shine = c.createLinearGradient(x - 195, 335, x + 116, 511);

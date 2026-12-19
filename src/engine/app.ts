@@ -1,8 +1,9 @@
 // Application shell: one canvas, one HUD layer, one active scene, one fixed-step loop.
 
+import { archiveReplay, type Replay } from './replays';
 import { CampaignStorage, type Checkpoint } from './campaign-storage';
 import { S } from './i18n';
-import type { GameState } from '../core/types';
+import type { GameState, LocationId } from '../core/types';
 import { audio, type Sfx } from './audio';
 import { el } from './dom';
 import { hearKey } from './keys';
@@ -16,6 +17,13 @@ export interface Pointer {
   y: number;
   down: boolean;
   overCanvas: boolean;
+}
+
+interface Contact { id: number; x: number; y: number }
+export interface Pinch { x: number; y: number; span: number }
+
+function pinchOf([a, b]: [Contact, Contact]): Pinch {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) };
 }
 
 export interface Scene {
@@ -35,6 +43,8 @@ export interface Scene {
   /** The keyboard turned out not to be the one guessed: key labels on screen are out of date. */
   onKeyLabels?(): void;
   onWheel?(deltaY: number, pointer: Pointer): void;
+  /** A pair of fingers replaces a press. Neither release should trigger a click. */
+  startPinch?(from: Pinch): (to: Pinch) => void;
 }
 
 export class App {
@@ -60,7 +70,8 @@ export class App {
   private fadeTarget = 0;
   private pendingScene: (() => Scene) | null = null;
   private cutPending = false;
-  private canvasPointer: { id: number; button: number; buttons: number } | null = null;
+  private canvasPointer: { id: number; button: number; buttons: number; touch: boolean } | null = null;
+  private pinch: { contacts: [Contact, Contact]; move: (to: Pinch) => void } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
 
   constructor(private readonly recordDiscoveries: (state: GameState) => GameState) {
@@ -87,10 +98,20 @@ export class App {
       this.locatePointer(event.clientX, event.clientY, target);
     };
     this.canvas.addEventListener('pointerdown', (event) => {
-      if (this.pendingScene || !event.isPrimary || this.canvasPointer !== null) return;
+      if (this.pendingScene || this.pinch) return;
+      const touch = event.pointerType === 'touch';
+      if (!event.isPrimary && touch && this.canvasPointer?.touch && this.scene?.startPinch) {
+        const first = { id: this.canvasPointer.id, x: this.pointer.x, y: this.pointer.y };
+        this.cancelPointer();
+        const contacts: [Contact, Contact] = [first, { id: event.pointerId, ...this.stagePoint(event.clientX, event.clientY) }];
+        this.pinch = { contacts, move: this.scene.startPinch(pinchOf(contacts)) };
+        event.preventDefault();
+        return;
+      }
+      if (!event.isPrimary || this.canvasPointer !== null) return;
       audio.unlock();
       toStage(event);
-      this.canvasPointer = { id: event.pointerId, button: event.button, buttons: event.buttons };
+      this.canvasPointer = { id: event.pointerId, button: event.button, buttons: event.buttons, touch };
       this.pointer.down = true;
       this.scene?.onPointerDown?.(this.pointer, event);
     });
@@ -105,7 +126,16 @@ export class App {
       }
     };
     window.addEventListener('pointermove', (event) => {
+      if (this.pinch) {
+        const contact = this.pinch.contacts.find(p => p.id === event.pointerId);
+        if (!contact || this.pendingScene) return;
+        Object.assign(contact, this.stagePoint(event.clientX, event.clientY));
+        this.pinch.move(pinchOf(this.pinch.contacts));
+        return;
+      }
       const held = this.canvasPointer;
+      // A finger left over after a pinch or a cancellation cannot hover.
+      if (!held && event.pointerType === 'touch' && this.scene?.startPinch) return;
       if (!event.isPrimary || (held && held.id !== event.pointerId)) return;
       if (held && !(event.buttons & held.buttons)) {
         // Releasing the initiating button while another is down generates pointermove.
@@ -120,18 +150,27 @@ export class App {
       if (!this.pendingScene) this.scene?.onPointerMove?.(this.pointer);
     });
     window.addEventListener('pointerup', (event) => {
+      if (this.pinch?.contacts.some(p => p.id === event.pointerId)) this.pinch = null;
       if (event.pointerId !== this.canvasPointer?.id) return;
       if (event.button === this.canvasPointer.button) finishPointer(event);
       else this.cancelPointer();
     });
     const cancel = (event: PointerEvent) => {
-      if (event.pointerId === this.canvasPointer?.id) this.cancelPointer();
+      if (event.pointerId === this.canvasPointer?.id || this.pinch?.contacts.some(p => p.id === event.pointerId)) this.cancelPointer();
     };
     window.addEventListener('pointercancel', cancel);
     this.canvas.addEventListener('lostpointercapture', cancel);
     this.canvas.addEventListener('wheel', (event) => {
-      toStage(event);
-      if (!this.pendingScene) this.scene?.onWheel?.(event.deltaY, this.pointer);
+      // Chrome rounds WheelEvent coordinates down to whole CSS pixels, even
+      // when the last pointer sample was fractional. Keep that precise aim.
+      const last = this.clientPointer;
+      if (last && Math.floor(last.x) === event.clientX && Math.floor(last.y) === event.clientY) {
+        this.locatePointer(last.x, last.y, event.target);
+      } else toStage(event);
+      // A typical desktop notch is three lines or about 120 pixels. Read
+      // deltaMode first so browsers reporting lines keep their native units.
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 40 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? 120 : 1;
+      if (!this.pendingScene) this.scene?.onWheel?.(event.deltaY * unit, this.pointer);
       event.preventDefault();
     }, { passive: false });
     this.canvas.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -157,6 +196,7 @@ export class App {
   }
 
   private cancelPointer(): void {
+    this.pinch = null;
     if (this.canvasPointer === null) return;
     this.canvasPointer = null;
     this.pointer.down = false;
@@ -164,10 +204,15 @@ export class App {
     this.scene?.onPointerCancel?.();
   }
 
+  private stagePoint(clientX: number, clientY: number): { x: number; y: number } {
+    // On small screens the yard resizes just the painted part of the canvas.
+    // Use the same bounds for taps, dragging and both fingers of a pinch.
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: (clientX - rect.left) * STAGE_W / rect.width, y: (clientY - rect.top) * STAGE_H / rect.height };
+  }
+
   private locatePointer(clientX: number, clientY: number, target: EventTarget | null): void {
-    const rect = this.stage.getBoundingClientRect();
-    this.pointer.x = (clientX - rect.left) / this.scale;
-    this.pointer.y = (clientY - rect.top) / this.scale;
+    Object.assign(this.pointer, this.stagePoint(clientX, clientY));
     this.pointer.overCanvas = target === this.canvas;
   }
 
@@ -221,6 +266,9 @@ export class App {
     if (this.pendingScene) return;
     this.pendingScene = factory;
     this.ui.inert = true;
+    // The replay control lives outside the HUD. A press during a transition
+    // would otherwise reach go() while there is already a scene queued.
+    if (this.replayOrigin) this.replayOrigin.exit.hidden = true;
     this.cutPending = transition === 'cut';
     this.fadeTarget = this.cutPending ? 0 : 1;
   }
@@ -231,8 +279,9 @@ export class App {
     this.ui.replaceChildren();
     this.ui.inert = false;
     this.pointer.down = false;
-    this.toastHost.replaceChildren();
+    this.clearToast();
     this.scene = scene;
+    if (this.replayOrigin) this.replayOrigin.exit.hidden = false;
     scene.enter?.();
   }
 
@@ -274,6 +323,10 @@ export class App {
 
   // ───────────────────────────── Feedback ─────────────────────────────
 
+  clearToast(): void {
+    this.toastHost.replaceChildren();
+  }
+
   toast(message: string, kind: 'info' | 'error' | 'good' = 'info'): void {
     if (!message) return;
     const node = el('div', { class: `toast toast-${kind}`, text: message });
@@ -284,19 +337,49 @@ export class App {
 
   // ───────────────────────────── Persistence ─────────────────────────────
 
+  private replayOrigin: { state: GameState | null; exit: HTMLElement } | null = null;
+  private chapterEntry: { id: Replay; state: GameState } | null = null;
+  get replaying() { return this.replayOrigin !== null; }
+
+  stageChapter(id: Replay) {
+    if (!this.replaying && this.state) this.chapterEntry = { id, state: this.state };
+  }
+
+  beginReplay(state: GameState, exit: HTMLElement) {
+    if (this.replaying) return;
+    this.replayOrigin = { state: this.state, exit };
+    this.campaign = state;
+    document.body.append(exit);
+  }
+
+  leaveReplay() {
+    this.chapterEntry = null;
+    if (!this.replayOrigin) return;
+    this.replayOrigin.exit.remove();
+    this.campaign = this.replayOrigin.state;
+    this.replayOrigin = null;
+  }
+
   history(state: GameState): Checkpoint[] {
+    if (this.replaying) return [];
     return this.saves.history(state);
   }
 
   rewind(point: Checkpoint, state: GameState): void {
+    if (this.replaying) return;
     this.saves.rewind(point);
     this.state = state;
     this.save();
   }
 
-  save(moment?: 'outing'): void {
-    if (!this.state) return;
-    this.saves.save(this.state, moment);
+  save(moment?: 'outing', destination?: LocationId): void {
+    if (!this.state || this.replaying) return;
+    this.saves.save(this.state, moment, destination);
+    if (this.chapterEntry && (this.state.phase === 'day' || this.state.phase === 'lost')) {
+      const { id, state } = this.chapterEntry;
+      this.chapterEntry = null;
+      if (state.seed === this.state.seed) archiveReplay(id,state);
+    }
     this.updateSaveStatus();
   }
 
@@ -307,6 +390,7 @@ export class App {
   }
 
   clearSave(): void {
+    if (this.replaying) return;
     this.saves.clear();
     this.updateSaveStatus();
   }

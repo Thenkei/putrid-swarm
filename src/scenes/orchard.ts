@@ -11,7 +11,7 @@ import { PauseMenu } from './pause';
 import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
 import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
-import { settleOrchard } from '../core/game';
+import { clockLabel, settleOrchard } from '../core/game';
 import {
   NOTHING_HELD,
   ORCHARD,
@@ -45,6 +45,7 @@ import { calmMotion } from '../render/lighting';
 import { drawArmInfection } from '../render/orchard-infection';
 import { CELS, CLAP_KEYS, TUMBLE_ON_ARM, celArt, drawCelAt, drawFlyingCel, drawRabbitCel, hasCels } from '../render/orchard-cels';
 import { goDay, goEnd, goTitle } from './flow';
+import './orchard.css';
 
 // ───────────────────────────── Framing ─────────────────────────────
 
@@ -68,6 +69,8 @@ interface Point {
 
 /** A point of a plate, given as fractions of the picture, in stage units for that shot. */
 const at = (shot: Shot, fx: number, fy: number): Point => ({ x: fx * PLATE.w, y: fy * PLATE.h - OVER * shot.focusY });
+
+const POLE_FADE_START = 0.74;
 
 /** Where things stand in the pictures. */
 const SPOT = {
@@ -247,6 +250,8 @@ export class OrchardScene implements Scene {
   private meterEl!: HTMLElement;
   private meterFill!: HTMLElement;
   private meterTag!: HTMLElement;
+  private countdown!: HTMLElement;
+  private caption!: HTMLElement;
   private noteEl!: HTMLElement;
   private overlay!: HTMLElement;
   private pauseMenu!: PauseMenu;
@@ -268,13 +273,17 @@ export class OrchardScene implements Scene {
     this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.orchard.title }), el('p', { text: fmt(s.orchard.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.meterFill = el('i');
-    this.meterTag = el('b', { text: s.orchard.tourniquet });
-    this.meterEl = el('div', { class: 'orchard-meter' }, [el('span', { text: s.orchard.infection }), el('span', { class: 'bar' }, [this.meterFill]), this.meterTag]);
+    this.meterTag = el('b');
+    this.countdown = el('time');
+    this.caption = el('div', { class: 'orchard-caption' });
+    this.meterEl = el('div', { class: 'orchard-meter' }, [el('span', { text: s.orchard.infection }), el('span', { class: 'bar' }, [this.meterFill]), this.countdown, this.meterTag]);
     this.noteEl = el('div', { class: 'orchard-note' });
     this.overlay = el('div');
     const pauseOverlay = el('div');
-    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause, onClick: () => this.togglePause() });
-    this.root = el('div', { class: 'orchard orchard-run' }, [this.titleEl, this.promptsEl, this.meterEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Clicking Pause must leave Space available for the next action after resuming.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
+    this.root = el('div', { class: 'orchard orchard-run orchard-scene' }, [this.titleEl, this.caption, this.promptsEl, this.meterEl, this.noteEl, this.pauseButton, this.overlay, pauseOverlay]);
     this.root.tabIndex = -1;
     this.root.setAttribute('aria-label', s.orchard.title);
     this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
@@ -327,6 +336,10 @@ export class OrchardScene implements Scene {
   private onCue(cue: Cue): void {
     switch (cue.type) {
       case 'arrived':
+        // A labelled hold only takes Hugo to the destination it named. Direct
+        // directional keys still allow continuous walking across the cut.
+        this.pointerHold = null;
+        this.keyHold = null;
         if (cue.place === 'pole' && this.orchard.beat === 'watch' && !this.greeted) {
           this.greeted = true;
           this.line('vo_orchard_see', true);
@@ -499,25 +512,34 @@ export class OrchardScene implements Scene {
     const s = S();
     const text = s.orchard.ending[ending];
     const seen = endingsTally('orchard');
+    const next = settleOrchard(this.state, ending);
+    const onward = this.app.replaying ? s.end.menu : import.meta.env.MODE === 'demo'
+      ? line('Lire le journal', 'Read the paper') : fmt(s.orchard.next, { n: this.state.day + 1 });
     const cost = ending === 'maimed' ? fmt(text.cost, { faint: durationLabel(ORCHARD.faintHours + ORCHARD.dressingHours), dressing: durationLabel(ORCHARD.dressingHours) }) : text.cost;
     const card = el('div', { class: `card orchard-card ${ending}` }, [
-      el('h2', { text: text.title }),
-      el('p', { text: text.text }),
-      el(
-        'ol',
-        { class: 'trail' },
-        this.orchard.trail.map((step) => el('li', { text: s.orchard.step[step] })),
-      ),
-      el('p', { class: `cost ${ending === 'maimed' ? 'bad' : 'good'}`, text: cost }),
-      // His last word on it is on the card itself, so it is not laid over the button as a subtitle.
-      ending === 'maimed' ? el('p', { class: 'quote', text: `« ${s.voice.vo_orchard_one_arm} »` }) : null,
+      el('div', { class: 'orchard-record' }, [
+        el('h2', { text: text.title }),
+        next.ok && el('div', { class: 'orchard-hour', text: line('Retour à la maison', 'Back home') + ' · ' + clockLabel(next.value.hoursLeft) }),
+        el('p', { text: text.text }),
+        el(
+          'ol',
+          { class: 'trail' },
+          this.orchard.trail.map((step) => el('li', { text: s.orchard.step[step] })),
+        ),
+        el('p', { class: `cost ${ending === 'maimed' ? 'bad' : 'good'}`, text: cost }),
+        // His last word on it is on the card itself, so it is not laid over the button as a subtitle.
+        ending === 'maimed' ? el('p', { class: 'quote', text: `« ${s.voice.vo_orchard_one_arm} »` }) : null,
+      ]),
       el('div', { class: 'actions' }, [
         el('span', { class: 'paths', text: fmt(s.orchard.paths, { n: seen.seen, total: seen.total }) }),
-        el('button', { class: 'btn btn-primary', text: fmt(s.orchard.next, { n: this.state.day + 1 }), onClick: () => this.settle() }),
+        el('button', { class: 'btn btn-primary', text: onward, onClick: () => this.settle() }),
       ]),
     ]);
     chapterReport(card, line('Revoir le verger', 'Look at the orchard'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
+    const record = card.querySelector<HTMLElement>('.orchard-record')!;
+    record.tabIndex = -1;
+    record.focus({ preventScroll: true });
     if (ending === 'maimed') this.after(0.8, () => say('vo_orchard_one_arm', { subtitle: false }));
   }
 
@@ -532,11 +554,13 @@ export class OrchardScene implements Scene {
     if (event.target === this.pauseButton && (code === 'Space' || code === 'Enter')) return;
     const name = KEY_OF[code];
     if (!name) return;
-    event.preventDefault();
     if (this.phase === 'card') {
-      if (name === 'act' && this.phaseTime > 0.6) this.settle();
+      if (name !== 'act' || this.overlay.querySelector('.chapter-revisit[open]')) return;
+      event.preventDefault();
+      if (this.phaseTime > 0.6) this.settle();
       return;
     }
+    event.preventDefault();
     if (this.phase === 'intro') {
       // Any of the scene's keys cuts the title short, once it has been readable.
       if (this.phaseTime > 0.8) this.phaseTime = INTRO_SECONDS;
@@ -800,6 +824,13 @@ export class OrchardScene implements Scene {
       node.style.setProperty('--p', String(clamp01(prompt.progress ?? 0)));
       const spec = SPEC[prompt.id];
       node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
+      if (prompt.id === 'saw' || prompt.id === 'tug') {
+        const count = prompt.id === 'tug' ? o.tugs + '/' + ORCHARD.tugs : o.strokes + '/' + ORCHARD.sawStrokes;
+        if (node.dataset.count !== count) {
+          node.dataset.count = count;
+          node.setAttribute('aria-description', count);
+        }
+      }
       if (prompt.id === 'saw') {
         node.classList.toggle('next-left', o.lastStroke !== 'left');
         node.classList.toggle('next-right', o.lastStroke === 'left');
@@ -809,6 +840,24 @@ export class OrchardScene implements Scene {
     const bitten = o.infection > 0 || o.beat === 'clamped';
     const meterOn = bitten && this.phase === 'play' && (o.beat === 'clamped' || o.beat === 'loose' || o.beat === 'sawing');
     this.meterEl.classList.toggle('on', meterOn);
+    if (meterOn) {
+      const remaining = Math.ceil((1 - o.infection) / infectionPace(o));
+      const seconds = remaining + ' s';
+      if (this.countdown.textContent !== seconds) this.countdown.textContent = seconds;
+      const unsafe = !o.tied && o.saw;
+      const tag = o.tied ? s.orchard.tourniquet + ' ✓'
+        : unsafe ? line('Sans garrot', 'No tourniquet') : o.rope ? line('Corde', 'Rope') : '';
+      if (this.meterTag.textContent !== tag) this.meterTag.textContent = tag;
+      this.meterEl.classList.toggle('unsafe', unsafe);
+    }
+    const caption = this.phase !== 'play' || meterOn ? ''
+      : o.beat === 'arrive' && o.walk === 0 ? line('Caméra 4 · Examiner les détails', 'Camera 4 · Inspect the details')
+      : o.beat === 'reveal' && o.clock >= FACE_REVEAL ? line('Il va bondir…', 'It’s about to leap…')
+      : o.beat === 'guard' ? line('Protéger la gorge !', 'Guard your throat!')
+      : o.beat === 'watch' && o.place === 'pole' && !o.heading && this.twitch > 0 ? line('L’oreille a bougé.', 'Its ear twitched.')
+      : '';
+    if (this.caption.textContent !== caption) this.caption.textContent = caption;
+    this.caption.classList.toggle('urgent', o.beat === 'reveal' || o.beat === 'guard');
     this.meterEl.classList.toggle('tied', o.tied);
     this.meterEl.classList.toggle('high', o.infection > 0.7);
     this.meterFill.style.width = `${o.infection * 100}%`;
@@ -831,6 +880,9 @@ export class OrchardScene implements Scene {
       },
       [el('span', { class: 'keys' }, keys), el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how[spec.how] }) : null])],
     );
+    // The pointer alternates each stroke on its own. Only directional keys
+    // require the player to alternate, or to press both hands together.
+    if (spec.how === 'alternate' || spec.how === 'mash') node.dataset.touch = line('Tapoter', 'Tap repeatedly');
     bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
     this.promptEls.set(prompt.id, node);
     return node;
@@ -1004,7 +1056,7 @@ export class OrchardScene implements Scene {
       const w = smooth(o.walk);
       const zoom = 1.04 + (still ? 0 : Math.min(this.time, INTRO_SECONDS) * 0.012) + w * 0.82;
       const cam: Cam = { zoom, x: lerp(CX, SPOT.far.x, w), y: lerp(CY, SPOT.far.y - 20, w) + bob };
-      const arriving = clamp01((o.walk - 0.74) / 0.26);
+      const arriving = clamp01((o.walk - POLE_FADE_START) / (1 - POLE_FADE_START));
       const shots: ShotLayer<Place>[] = [{ shot: WIDE, cam, alpha: 1 }];
       if (arriving > 0) shots.push({ shot: SHOT.pole, place: 'pole', cam: { zoom: 1.24 - 0.2 * arriving, x: CX, y: CY + bob }, alpha: arriving });
       return shots;
@@ -1034,36 +1086,21 @@ export class OrchardScene implements Scene {
     }
   }
 
-  /**
-   * Grass and a branch between the eye and the picture. They slide further than the plate for the
-   * same camera move, and sweep past when walking: that difference is what reads as depth.
-   */
+  /** The grass and overhanging bough are by the back door. Walk past them before the pole comes into view. */
   private drawForeground(ctx: CanvasRenderingContext2D): void {
     const o = this.orchard;
-    const alpha = 1 - this.canopy;
-    if (alpha <= 0) return;
+    if (o.beat !== 'arrive' || o.walk >= POLE_FADE_START) return;
     const still = calmMotion();
     const sway = still ? 0 : Math.sin(this.time * 1.1) * 0.025 + Math.sin(this.time * 2.7) * 0.008;
     const bob = still ? 0 : Math.sin(this.stride * Math.PI) * this.gaitWeight * 12;
-    const arriving = this.phase === 'intro' || o.beat === 'arrive';
-    // Pushing in parts the grass; panning drags it the other way, faster than the ground behind.
-    const push = arriving ? smooth(o.walk) * 420 : (this.cam.zoom - 1.05) * 520;
-    const drag = arriving ? 0 : -(this.cam.x - CX) * 1.5;
-    const sets: { shift: number; alpha: number }[] = [{ shift: 0, alpha }];
-    if (!arriving && o.heading !== null && o.walk > 0) {
-      const direction = Math.sign(PLACES.indexOf(o.heading) - PLACES.indexOf(o.place));
-      const e = smooth(o.walk);
-      sets[0] = { shift: -direction * e * 1500, alpha };
-      sets.push({ shift: direction * (1 - e) * 1500, alpha });
-    }
-    for (const set of sets) {
-      ctx.save();
-      ctx.globalAlpha = set.alpha;
-      this.drawSprite(ctx, 'orchard_fg_grass_a', 96 - push + drag + set.shift, STAGE_H + 84 + bob, 590, { rot: sway });
-      this.drawSprite(ctx, 'orchard_fg_grass_b', 1196 + push + drag + set.shift, STAGE_H + 80 + bob, 560, { rot: -sway * 0.8 });
-      this.drawSprite(ctx, 'orchard_fg_branch', 1072 + push * 0.5 + drag * 0.7 + set.shift, -34 + bob * 0.4, 268, { ay: 0, rot: sway * 0.8 });
-      ctx.restore();
-    }
+    const progress = o.walk / POLE_FADE_START;
+    const push = still ? 0 : smooth(progress);
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth((progress - 0.35) / 0.65);
+    this.drawSprite(ctx, 'orchard_fg_grass_a', 96 - 400 * push, STAGE_H + 84 + bob, 590, { rot: sway });
+    this.drawSprite(ctx, 'orchard_fg_grass_b', 1196 + 400 * push, STAGE_H + 80 + bob, 560, { rot: -sway * 0.8 });
+    this.drawSprite(ctx, 'orchard_fg_branch', 1072 + 220 * push, -34 - 170 * push + bob * 0.4, 268, { ay: 0, rot: sway * 0.8 });
+    ctx.restore();
   }
 
   /** Looking anywhere but down: the branches, swaying more with every stroke. */
@@ -1387,7 +1424,7 @@ export class OrchardScene implements Scene {
       ctx.save();
       if (!calmMotion()) ctx.translate(Math.sin(this.time * 49) * this.shake, Math.sin(this.time * 61) * this.shake * .64);
       // He comes to on his back under the apple tree: the branches, and no plate with the rabbit painted back in it.
-      if (this.phase === 'card' && this.ending === 'maimed') this.drawShot(ctx, CANOPY, { zoom: 1.08 + this.phaseTime * 0.004, x: CX, y: CY }, 1);
+      if (this.phase === 'card' && this.ending === 'maimed') this.drawShot(ctx, CANOPY, { zoom: 1.08 + (calmMotion() ? 0 : 0.04 * (1 - Math.exp(-this.phaseTime / 10))), x: CX, y: CY }, 1);
       else {
         if (this.canopy < 1) this.drawGround(ctx);
         if (this.canopy > 0) this.drawCanopy(ctx, this.canopy);

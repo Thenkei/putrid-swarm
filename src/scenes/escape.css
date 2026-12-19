@@ -4,13 +4,48 @@
   inset: 0;
 }
 .escape { background: linear-gradient(90deg, transparent 40%, #150f08ba 100%); }
-.escape:is([data-stop=fork], [data-stop=station], [data-stop=bridge], [data-stop=crossing]) {
+.escape:is([data-stop=fork], [data-stop=station], [data-stop=bridge]) {
   background-image: url('./escape.webp');
   background-size: 201% 201%;
 }
-.escape[data-stop=station] { background-position: right top; }
-.escape:is([data-stop=bridge],[data-stop=crossing]) { background-position: left bottom; }
+.escape[data-stop=station] { background-color:#21170f; background-position:115% top; background-repeat:no-repeat; }
+@media (min-aspect-ratio:1001/1000) {
+  .escape[data-stop=station] {
+    background-image:linear-gradient(90deg, transparent 56%, #21170f 73%), url('./escape.webp');
+    background-size:100% 100%,201% 201%;
+  }
+}
+.escape[data-stop=bridge] { background-position: left bottom; }
 .escape[data-shot] { background: transparent; }
+.escape[data-bank] { background:linear-gradient(90deg, transparent 53%, #21160efa 79%); }
+.escape .escape-dry { display:block; margin-top:12px; color:#ffb588; }
+.escape-page .escape-station-back { display:block; width:100%; margin-top:12px; color:#ffce85; }
+@media (max-aspect-ratio:1/1) {
+  .escape[data-bank] { background:transparent; }
+}
+@media (max-height:430px), (max-width:680px) {
+  .river-trip.escape-strip { border-block-width:12px; padding:6px; }
+  .river-trip.escape-strip .escape-skip { right:8px; top:4px; }
+  .escape .escape-page header { letter-spacing:.3px; padding-inline:7px; }
+  .escape .escape-page .escape-jump { white-space:nowrap; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #stage:has(.river-trip) { overflow:visible; }
+  .river-trip.escape-strip:not([hidden]) {
+    border-block-width:0; padding:0; background:none; overflow:visible;
+  }
+  .river-trip.escape-strip span, .river-trip.escape-strip .escape-skip {
+    position:absolute; left:50%; right:auto;
+    width:max-content; max-width:90vw;
+    transform:translateX(-50%) scale(calc(1 / var(--stage-scale)));
+  }
+  .river-trip.escape-strip span {
+    bottom:101%; font-size:19px; padding:10px 0; transform-origin:bottom center; background:none;
+  }
+  .river-trip.escape-strip .escape-skip {
+    top:101%; min-width:140px; min-height:46px; font-size:17px; transform-origin:top center;
+  }
+}
 .escape-strip:not([hidden]) {
   position: absolute;
   inset: 0;
@@ -35,15 +70,11 @@
   border:1px solid #c69a68;
 }
 @media (min-aspect-ratio: 1/1) {
-  .escape:is([data-stop=bridge],[data-stop=crossing]) {
+  .escape[data-stop=bridge] {
     background-image: linear-gradient(90deg,transparent 56%, #1d140d 69%), url('./escape.webp');
     background-size: 100% 100%, 180% 201%;
     background-position: left bottom, 25% bottom;
   }
-  .escape[data-stop=bridge] .escape-page { width:465px; padding: 10px 20px; }
-  .escape[data-stop=bridge] .escape-page p { margin: 8px 0; font-size: 18px; }
-  .escape[data-stop=bridge] .escape-actions button { min-height:42px; }
-  .escape[data-stop=bridge] .escape-page h1 { font-size:28px; margin: 6px 0; }
 }
 .escape-page {
   position: absolute;
@@ -87,7 +118,15 @@
   text-decoration: underline;
 }
 .escape-page .escape-back { margin-top: 10px; }
+.escape .escape-page button { min-height:44px; }
+@media (min-aspect-ratio: 1001/1000) and (min-width:1161px) and (min-height:646px) {
+  .escape .escape-page button { min-height:max(44px, calc(44px / var(--stage-scale))); }
+}
 .escape-actions { display: grid; gap: 7px; margin-top: 12px; }
+.escape-jump { display:none; }
+@media (max-height:540px), (max-width:420px) {
+  .escape .escape-page .escape-jump { display:block; font-size:15px; padding:4px; color:#ffca76; }
+}
 .escape-actions button, .escape-clue {
   display:flex;
   align-items:center;
@@ -96,50 +135,190 @@
   min-height: 48px;
 }
 .escape-actions button { background: linear-gradient(#49331e,#302011); }
-.escape-page .escape-voice { display: block; width:100%; margin-bottom: 8px; font: italic 18px/1.25 Georgia,serif; }
-.escape button small { white-space: nowrap; color: #ffcd86; }
-.escape-clue {
-  position: absolute;
-  transform: translate(-50%,-50%);
-  box-shadow: 0 5px 25px #0e0908ad;
-  border: 2px solid #ffd390;
+.escape-label {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  width:100%;
 }
-.escape-clue::before { content: '⊕'; color: #ffce7f; font-size: 25px; }
-.escape button:is(:hover, :focus-visible) { background: #68401b; color:white; border-color:#ffce7f; }
-.escape-page aside {
-  white-space: pre-line;
-  background: #f2dfb6;
-  color:#422512;
-  padding:10px 12px;
-  margin: 12px 0;
-  font: bold 16px/1.35 monospace;
-  transform: rotate(-1deg);
+.escape-label em { display:block; font-size:.86em; color:#e4caa2; font-style:normal; font-weight:normal; margin-top:4px; }
+.escape-label small { text-align:right; color:#ffcd86; white-space:nowrap; }
+.escape-label time { display:block; color:#fae9c9; font-size:1.04em; font-variant-numeric:tabular-nums; }
+.escape-label time.late { color:#ffa08c; }
+.escape-label time::before { content:'→ '; }
+.escape-tape { display:grid; gap:7px; }
+.escape-tape small, .escape-voice b { color:#edbe7c; text-transform:uppercase; font: bold 16px var(--hud-font); letter-spacing:.08em; }
+.escape-page .escape-voice {
+  position:relative; overflow:hidden; padding:8px 12px;
+  display:grid; gap:4px; width:100%; font:italic 17px/1.26 Georgia,serif;
 }
-.escape-cb { display:grid; grid-template-columns: 48px 1fr 48px; align-items:center; text-align:center; gap: 6px; }
-.escape-cb b { font: bold 24px monospace; color:#ffb752; background:#140e0b; padding: 7px; }
-.escape-cb button { text-align:center; font-size:22px; }
-.escape-cb div { grid-column:1/-1; font:italic 18px/1.25 Georgia,serif; }
-.escape-pump { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.escape-pump meter, .escape-pump output { grid-column:1/-1; width:100%; font: bold 16px var(--hud-font); }
-.escape-pump button { justify-content:center; min-height:42px; }
+.escape-voice:not(:disabled) b::before { content:'▶ '; font-size:.85em; }
+.escape-voice[aria-pressed=true] b::before { content:'■ '; }
+.escape-voice[aria-pressed=true] { border-color:#ffba53; }
+@media (prefers-reduced-motion:no-preference) {
+  .escape-voice[aria-pressed=true]::after {
+    content:''; position:absolute; inset:auto 0 0; height:3px; background:#ffbe61;
+    transform-origin:left; animation:escape-line var(--playing, 0s) linear;
+  }
+  @keyframes escape-line { from { transform:scaleX(0); } }
+}
+.escape button:enabled:is(:hover, :focus-visible) { background:#68401b; color:white; border-color:#ffce7f; }
+.escape .escape-clue {
+  -webkit-tap-highlight-color:transparent;
+  position:absolute; left:28%; top:75%; transform:translate(-50%,-50%); padding:0;
+  background:none; border:none; display:grid; place-items:center;
+}
+.escape-clue .escape-label {
+  padding:10px 12px; min-height:48px; color:#fff1cf; background:#261b12f5;
+  border:2px solid #ffd390; box-shadow:0 5px 25px #0e0908ad;
+}
+.escape-clue .escape-label::before { content:'⊕'; color:#ffce7f; font-size:24px; }
+.escape button.escape-clue:is(:hover, :focus-visible) { background:none; }
+.escape-clue:is(:hover, :focus-visible) .escape-label { background:#67421c; color:white; }
+.escape[data-stop=fork] {
+  background-image:linear-gradient(90deg, transparent 58%, #1d140d 82%), url('./escape.webp');
+  background-size:100% 100%,201% 201%; background-position:left top, 12% top;
+}
+.escape .escape-clue[data-move=inspect] {
+  left:34%; top:28%; height:43%; transform:translateX(-50%);
+  min-width:24%; place-items:end center;
+}
+.escape-clue[data-move=inspect] .escape-label {
+  position:absolute; bottom:0; left:50%; transform:translateX(-50%); width:max-content;
+}
+.escape-clue[data-move=inspect] .escape-label::after {
+  content:''; position:absolute; bottom:100%; height:36px; width:2px; left:50%;
+  background:#ffe0a6; box-shadow:0 1px 3px #241308;
+}
+.escape-rubbing {
+  position:absolute; top:58%; left:31%; margin:0; transform:translateX(-50%) rotate(-3deg);
+  width:30%; padding:0 4px 5px; background:#f0d7a7; color:#4b2514; text-align:center;
+  box-shadow:0 4px 16px #2110059e; font:22px/1.1 'La Belle Aurore',cursive;
+}
+.escape-rubbing::before { content:''; display:block; background:url('./escape-imprint.svg') center / contain no-repeat; aspect-ratio:360/124; }
+@media (prefers-reduced-motion:no-preference) {
+  .escape-rubbing::before { animation:sign-trace .56s ease-out; }
+  @keyframes sign-trace { from { clip-path:inset(0 0 0 100%); } to { clip-path:inset(0); } }
+}
 .escape .escape-actions button:disabled { opacity:.55; cursor:default; background:#231912; }
 .day-actions .escape-start { border-color:#edb259; color:#ffce7f; }
+/* Work at screen size on smaller displays. Keep the illustration beside
+   the log when there is room, and put the log under it in portrait. */
+@media (max-width: 1160px), (max-height: 645px), (max-aspect-ratio: 1/1) {
+  #stage:has(.escape) { overflow:visible; }
+  .escape .escape-page {
+    top:50%; right:0; transform-origin:right center;
+    transform:translateY(-50%) scale(calc(1 / var(--stage-scale)));
+    width:clamp(246px, calc(566px * var(--stage-scale)), 458px);
+    max-height:100dvh; padding:0 12px 12px; font-size:16px; line-height:1.29;
+    overscroll-behavior:contain; touch-action:pan-y; scroll-padding-top:52px;
+  }
+  .escape-page header {
+    position:sticky; top:0; z-index:1; background:#281d13; margin:0 -12px;
+    padding:0 12px; font-size:15px; border-bottom:1px solid #79552c;
+  }
+  .escape .escape-page h1 { font-size:23px; margin:10px 0; }
+  .escape .escape-page p { margin:10px 0; font-size:16px; }
+  .escape-page button, .escape-page .escape-back { font-size:16px; padding:7px; }
+  .escape-page .escape-voice, .escape-cb div { font-size:16px; }
+  .escape .escape-clue { transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); }
+  .escape-clue .escape-label { font-size:16px; min-height:44px; gap:6px; padding:6px; }
+  .escape .escape-clue[data-move=inspect] { top:27%; left:26%; width:30%; height:56%; }
+  .escape-clue[data-move=inspect] .escape-label {
+    transform:translateX(-50%) scale(calc(1 / var(--stage-scale))); transform-origin:center bottom;
+  }
+  .escape-clue[data-move=inspect] .escape-label::after { height:14px; }
+  .escape-rubbing {
+    left:25%; top:56%; width:min(42%, calc(264px / var(--stage-scale)));
+    font-size:calc(16px / var(--stage-scale));
+  }
+  .escape-strip .escape-skip {
+    font-size:max(20px,calc(15px / var(--stage-scale))); min-width:calc(54px / var(--stage-scale));
+    min-height:calc(44px / var(--stage-scale));
+  }
+  .escape-strip span { font-size:max(25px,calc(15px / var(--stage-scale))); }
+  .escape[data-stop=fork] { background-position:left top, 20% top; }
+}
+@media (min-aspect-ratio: 1001/1000) and (max-width: 1160px) {
+  #stage:has(.escape:is([data-stop=seat],[data-stop=boot])) #game { transform:translateX(-14%); }
+  #stage:has(.escape[data-stop=call]) #game { transform:translateX(-6%); }
+  #stage:has(.escape[data-stop=forest]) #game { transform:translateX(-12%); }
+  .escape[data-stop=bridge] { background-position:left bottom, 33% bottom; }
+  .escape .escape-clue:not([data-move=inspect]) { max-width:min(100%,46vw); }
+}
 @media (max-aspect-ratio: 1/1) {
-  #stage:has(.escape) { top: 0; margin-top: calc(360px * var(--stage-scale)); overflow:visible; }
-  .escape-page {
+  #stage:has(.escape) { top:0; margin-top:calc(360px * var(--stage-scale)); }
+  .escape .escape-page {
     top:100%; left:0; right:auto;
     transform-origin:top left;
     transform:scale(calc(1 / var(--stage-scale)));
     width:100vw;
     height: calc(100dvh - 720px * var(--stage-scale));
-    max-height:none;
-    padding:12px 18px 26px;
-    font-size:17px;
+    max-height:none; padding:0 16px 22px;
   }
-  .escape-page h1 { font-size:25px; }
-  .escape-page button { font-size:17px; }
-  .escape-page aside { font-size:14px; }
-  .escape-strip .escape-skip { font-size:42px; padding:18px 26px; }
-  .escape-strip span { font-size:40px; }
-  .escape-clue { left:50% !important; top:80% !important; transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); white-space:nowrap; font-size:16px; }
+  .escape-page header { margin:0 -16px; padding:0 16px; }
+  .escape .escape-page h1 { font-size:25px; }
+  .escape .escape-page button { font-size:17px; }
+  .escape[data-stop=fork] { background-image:url('./escape.webp'); background-size:201% 201%; background-position:0 top; }
+  .escape .escape-clue[data-move=inspect] { left:46%; height:62%; }
+  .escape-rubbing { left:50%; top:auto; bottom:5%; width:min(50%, calc(246px / var(--stage-scale))); }
+}
+
+/* The man holds the register 44% of the way across the uncut plate. */
+.escape[data-stop=barrier] .escape-clue[data-move=ledger],
+.escape[data-stop=signal] .escape-clue.escape-tracks {
+  transform:translateX(-50%); top:32%; left:44%; width:18%; height:37%;
+}
+.escape[data-stop=signal] .escape-clue.escape-tracks {
+  top:50%; left:25%; width:24%; height:42%;
+}
+.escape[data-stop=barrier] .escape-clue .escape-label, .escape-tracks .escape-label {
+  position:absolute; bottom:0; left:50%; width:max-content;
+  transform:translateX(-50%) scale(max(1,calc(1 / var(--stage-scale)))); transform-origin:bottom center;
+}
+.escape[data-stop=barrier] .escape-clue .escape-label::after {
+  content:''; position:absolute; bottom:100%; height:46px; width:2px; left:50%;
+  background:#ffe0a6; box-shadow:0 1px 3px #241308;
+}
+.escape-tracks[aria-expanded=true] .escape-label { color:#e4eca6; border-color:#cdd87b; }
+.escape-tracks[aria-expanded=true] .escape-label::before { content:'✓'; }
+.escape-page .escape-evidence {
+  border-inline-start:3px solid #e6b869; padding:6px 12px; color:#ffddab; font-style:italic;
+}
+.escape-register {
+  position:absolute; top:70%; left:34%; width:330px;
+  padding:13px 15px; margin:0; border:6px solid #593820;
+  color:#322318; background:repeating-linear-gradient(#eddeb9 0 23px,#c3b697 24px);
+  outline:2px solid #321e13; box-shadow:0 5px 16px #211005b5;
+  transform:translate(-50%,-50%) rotate(-3deg);
+  display:grid; justify-items:start; gap:5px;
+  font:17px/1.18 monospace;
+}
+.escape-register figcaption { font-weight:bold; text-transform:uppercase; }
+.escape-register b { font:bold 26px/1.2 'La Belle Aurore',cursive; color:#233b56; }
+.escape-register strong {
+  margin-top:4px; justify-self:end; font:bold 19px/1.1 var(--hud-font);
+  color:#275548; padding:3px 6px; border:3px double; letter-spacing:1px;
+  text-transform:uppercase; transform:rotate(-3deg);
+}
+.escape-register[data-status=isolated] strong { color:#912d21; }
+@media (max-width:1160px), (max-height:645px), (max-aspect-ratio:1/1) {
+  #stage:has(.escape[data-stop=barrier]) #game { transform:translateX(-18%); }
+  .escape[data-stop=barrier] .escape-clue[data-move=ledger] { left:26%; top:30%; height:46%; }
+  .escape[data-stop=barrier] .escape-clue .escape-label::after { height:20px; }
+  .escape[data-stop=signal] .escape-clue.escape-tracks { left:21%; }
+  .escape-register {
+    top:62%; left:25%; width:min(298px,calc(549px * var(--stage-scale)));
+    transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))) rotate(-2deg);
+    font-size:15px; padding:6px 9px; gap:2px; border-width:4px;
+  }
+  .escape-register b { font-size:23px; }
+  .escape-register strong { font-size:16px; }
+}
+@media (max-aspect-ratio:1/1) {
+  #stage:has(.escape[data-stop=barrier]) #game { transform:none; }
+  .escape[data-stop=barrier] .escape-clue[data-move=ledger] { left:44%; top:28%; height:57%; }
+  .escape[data-stop=signal] .escape-clue.escape-tracks { left:34%; }
+  .escape-register { top:58%; left:50%; width:min(280px,80vw); }
 }

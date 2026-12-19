@@ -8,12 +8,12 @@
 import { GRID_H, GRID_W } from '../core/map';
 import { sprite, type Sprite } from '../engine/assets';
 import { fbm, smoothstep } from './noise';
-import { TH, TW, groundMatrix, project, viewBounds, viewX, viewY, world, type Point, type Rot, type View } from './projection';
+import { TH, TW, groundMatrix, project, viewBounds, viewX, viewY, world, type Rot, type View } from './projection';
 import { SHADOW_RGB } from './shadows';
 import { FIELD_MARGIN, GROUND_TERRAINS, TRACKS, layerAlpha, roadCentre, terrainField, type GroundTerrain, type TerrainField } from './terrainfield';
 import { dressYardFloor } from './yard-floor';
 import { drawForest } from './forest';
-import type { Drawable } from './world';
+import type { Drawable, WorkTarget } from './world';
 import { drawWindPlants, drawYardPlants, vegetableRowDrawables } from './yard-plants';
 import type { BrushPassage } from './brush';
 
@@ -450,7 +450,7 @@ function outerRoad(ctx: CanvasRenderingContext2D, road: keyof typeof TRACKS, fro
 }
 
 /** Draws the ground for a view. The context is expected to be clipped to the view already. */
-export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage, foreground?: Drawable[], treePointer?: Point | null): void {
+export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage, foreground?: Drawable[], work?: readonly WorkTarget[]): void {
   const z = view.zoom;
   const bounds = viewBounds(view);
 
@@ -479,7 +479,7 @@ export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, 
   const vegetables = vegetableRowDrawables(ctx, view, time, passage);
   if (foreground) foreground.push(...vegetables);
   else for (const plant of vegetables) plant.draw();
-  drawForest(ctx, view, time, foreground, treePointer);
+  drawForest(ctx, view, time, foreground, work);
   if (!foreground) drawWoodlandShade(ctx, view);
 }
 

@@ -1,7 +1,8 @@
 // Distance fields over the lot grid. Every infected follows the gradient of one of these fields,
 // so "where will they walk?" has a single answer shared by the simulation and the route preview.
 
-import { GRID_H, GRID_W, SPAWN_CELLS, idx, inGrid, isStaticBlocked } from './map';
+import { BARRICADE } from './data/devices';
+import { ENTRIES, GRID_H, GRID_W, SPAWN_CELLS, idx, inGrid, isStaticBlocked } from './map';
 import type { Cell, SectorId } from './types';
 import { SECTOR_IDS } from './types';
 
@@ -88,6 +89,50 @@ export function nextStep(field: Field, x: number, y: number, blocked?: ReadonlyS
     if (value < bestValue) {
       bestValue = value;
       best = { x: nx, y: ny };
+    }
+  }
+  return best;
+}
+
+/** Horn range is measured through the air, but the walker needs a way to get there.
+ * Reuse the same field for previews, firing cues and actual footsteps until a fence changes. */
+export class HornPaths {
+  private readonly fields = new Map<number, Field>();
+
+  constructor(private readonly fences: ReadonlySet<number>) {}
+
+  to(horn: Cell): Field {
+    const key = idx(horn.x, horn.y);
+    let field = this.fields.get(key);
+    if (!field) {
+      field = computeField(horn, { blocked: this.fences });
+      this.fields.set(key, field);
+    }
+    return field;
+  }
+}
+
+/** The same field and door preferences drive the night and the scouts' map. */
+export function doorFields(fences: ReadonlySet<number>, breach: boolean): Record<SectorId, Field> {
+  const fields = {} as Record<SectorId, Field>;
+  const options = breach ? { costly: fences, costlyPenalty: 3 } : { blocked: fences };
+  for (const sector of SECTOR_IDS) fields[sector] = computeField(ENTRIES[sector], options);
+  return fields;
+}
+
+export const FLANK_VARIATION = .2;
+export const flankScore = (hp: number, traps: number, home: boolean): number =>
+  hp / BARRICADE.maxHp[0] + traps * .6 + (home ? -.25 : 0);
+
+/** Walkers leave their usual entrance only for a clearly shorter path to another door. */
+export function walkingDoor(fields: Readonly<Record<SectorId, Field>>, home: SectorId, cell: number): SectorId {
+  let best = home;
+  let distance = fields[best][cell]!;
+  for (const sector of SECTOR_IDS) {
+    const d = fields[sector][cell]!;
+    if (d * 1.35 < distance) {
+      best = sector;
+      distance = d;
     }
   }
   return best;

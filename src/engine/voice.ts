@@ -76,6 +76,7 @@ export function linesFor(moment: Moment, oneArmed = false, quietTrip = false): r
 let hideTimer: number | null = null;
 
 const host = (): HTMLElement | null => document.getElementById('subtitle');
+export const subtitleActive = (): boolean => hideTimer !== null;
 
 /** Reading time for a line that has no recording. */
 const readingSeconds = (text: string): number => Math.min(6, 1.2 + text.length * 0.055);

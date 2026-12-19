@@ -9,6 +9,8 @@
 //     no time to drive home; one way out always costs nothing;
 //   - a closed encounter is gone: its lot is spent once, and acting on it again is an error.
 
+import { epicFlag, mopedCargo } from './epics';
+import { wavedThrough } from './week';
 import { ENCOUNTER, GROUPS, RESOURCE_VALUE, RIVALS, WASHERS, type StanceWeights } from './data/rivals';
 import { LOCATIONS, type LocationDef, type SearchSpot } from './data/locations';
 import { APPRAISAL_FLAG, radioAppraisal } from './appraisal';
@@ -31,6 +33,7 @@ import type {
   RivalId,
   Stance,
   Standing,
+  StandingChange,
 } from './types';
 import { GROUP_IDS, RESOURCE_IDS, RIVAL_IDS, err, ok } from './types';
 
@@ -67,6 +70,37 @@ const without = (lot: Cost, taken: Cost): Cost => {
 
 const missing = (stock: Inventory, cost: Cost): Cost => without(cost, stock);
 const covers = (stock: Inventory, cost: Cost): boolean => units(missing(stock, cost)) === 0;
+
+/** What would actually reach the refuge after handing over these items.
+ * The toll comes out of the full boot before the moped takes its share. */
+export function deliveryAfterPayment(state: GameState, payment: Cost, received: Cost = {}): Inventory {
+  const cargo = minus(plus(state.outing?.trunk ?? NO_STOCK, received), payment);
+  return epicFlag(state, 'loaded') ? mopedCargo(cargo).kept : cargo;
+}
+
+/** Start the offer with the least loss at home. With the moped aboard,
+ * odd singles cost nothing. Each pair then costs one delivered item, so
+ * finish the cheapest pair before breaking another one. */
+export function suggestPayment(state: GameState, ambush: Ambush): Inventory {
+  const trunk = state.outing?.trunk ?? NO_STOCK;
+  const payment = { ...NO_STOCK };
+  const accepted = [...ambush.accepts].sort((a, b) => RESOURCE_VALUE[a] - RESOURCE_VALUE[b]);
+  let left = ambush.toll;
+  if (epicFlag(state, 'loaded')) {
+    for (const id of accepted) {
+      if (left && trunk[id] % 2) {
+        payment[id]++;
+        left--;
+      }
+    }
+  }
+  for (const id of accepted) {
+    const n = Math.min(left, trunk[id] - payment[id]);
+    payment[id] += n;
+    left -= n;
+  }
+  return payment;
+}
 
 /** Rarest first; pieces worth the same keep the inventory order. */
 const BY_WORTH: readonly ResourceId[] = [...RESOURCE_IDS].sort((a, b) => RESOURCE_VALUE[b] - RESOURCE_VALUE[a]);
@@ -281,7 +315,7 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
 export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Ambush> | null {
   const { day, flags, outing } = state;
   if (!outing || outing.major) return null;
-  if (day < ENCOUNTER.ambushFromDay) return null;
+  if (wavedThrough(state) || day < ENCOUNTER.ambushFromDay) return null;
   const load = units(outing.trunk);
   if (load < ENCOUNTER.ambushMinLoad) return null;
   if ((flags[majorsKey(day)] ?? 0) >= ENCOUNTER.majorsPerDay) return null;
@@ -441,7 +475,7 @@ export interface Resolution {
   readonly hours: number;
   readonly appraisal?: AppraisalResult;
   /** How the survivor concerned stood before and stands now; null when nobody the player knows was involved. */
-  readonly standing: { readonly rival: RivalId; readonly before: Standing; readonly after: Standing } | null;
+  readonly standing: StandingChange | null;
 }
 
 /** What one exchange of a scuffle did, to show before the next. */

@@ -1,11 +1,183 @@
-/* Keep the art in its recorded aspect ratio and physical controls large enough for touch. */
+/* Intro. A narrow portrait crop leaves one of the two objects off-screen. */
+.vhs-objects {
+  grid-area:4/1; display:flex; align-items:center; justify-content:center;
+  gap:6px; flex-wrap:wrap; padding:4px; background:#1b1610; border-top:1px solid #5f4b35;
+}
+.vhs-objects .sleeve-open { gap:8px; padding:2px 6px; font-size:16px; }
+.vhs-object {
+  background:#251d14; color:#f8deb4; border:1px solid #805934; padding:4px 14px;
+  min-height:44px; cursor:pointer; font:17px/1 var(--hud-font); text-transform:uppercase;
+}
+.vhs-object:is(:hover,[aria-pressed=true]) { color:#ffd684; border-color:#eabc75; box-shadow:inset 0 -3px #eabc75; }
+.epic-night:has(> .vhs-objects) .lived-story { pointer-events:auto; }
+.epic-night:has(> .vhs-objects) .lived-choices { position:sticky; bottom:0; background:#0c0a08; }
+
+/* Film and gate. The transport stays below the picture instead of
+   obscuring the road, and the player's hands don't cover the targets. */
 .epic-field:has(.vhs-room) { background:#151612 !important; }
 .epic-field canvas.vhs-room { display:block; object-fit:contain; }
-@media (pointer: coarse) {
-  .epic-night:has(.vhs-track) .epic-actions { gap:5px; }
-  .epic-night:has(.vhs-track) .epic-actions .btn { flex:1 1 auto; min-height:44px; padding:6px 10px; font-size:15px; }
+.epic-field canvas.vhs-track:not(.vhs-gate) { cursor:crosshair; }
+.lived.epic-night:has(.vhs-track) .lived-story {
+  margin:0; padding:8px clamp(8px,2vw,24px) 12px; min-height:0;
+  background:linear-gradient(#1b1715,#0e0c0a); border-top:1px solid #4d3e2e; pointer-events:auto;
 }
-@media (pointer:coarse) and (orientation:portrait) {
-  #ui .epic-night:not(.lived):has(:is(.vhs-track,.vhs-room)) { align-content:center; grid-template-rows:auto auto auto auto; }
-  .epic-night:not(.lived):has(:is(.vhs-track,.vhs-room)) .epic-field { aspect-ratio:960/412; }
+.lived.epic-night:has(.vhs-track) .epic-actions { margin-top:5px; }
+.epic-night:has(.vhs-console) .lived-note {
+  color:#eece93; font:clamp(16px,2.4vh,20px)/1.25 var(--hud-font);
+  text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; animation:none;
+}
+.epic-night:has(.vhs-console) .lived-note b { color:#fff1ce; font-weight:500; }
+
+.vhs-console {
+  --type:clamp(16px,2.45vh,20px);
+  display:grid; width:100%; min-width:0; gap:7px; grid-template-columns:minmax(0,1fr);
+}
+.vhs-counter, .vhs-switches, .vhs-transport, .vhs-lanes { display:flex; gap:6px; }
+.vhs-counter {
+  justify-content:space-between; align-items:center; padding:4px 10px; min-height:34px;
+  font:var(--type)/1.16 var(--hud-font); color:#e4cc9d; background:#100e0b;
+  box-shadow:inset 0 0 0 1px #68503980;
+}
+.vhs-counter b { color:#f8c56d; font-weight:400; text-align:right; }
+.vhs-counter b.danger { color:#ff967d; }
+.vhs-alert { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.vhs-lanes { touch-action:none; user-select:none; }
+.vhs-lane {
+  flex:1 1 0; min-width:0; min-height:58px; cursor:pointer; display:grid; gap:2px; place-content:center;
+  padding:4px 1px; border-radius:4px; border:1px solid #776149;
+  box-shadow:inset 0 1px #fff3,inset 0 -4px #0e0b09aa;
+  color:#f4dfbb; background:linear-gradient(#45382b,#241d16);
+  font:var(--type)/1.12 var(--hud-font); -webkit-tap-highlight-color:transparent;
+}
+.vhs-lane b { text-transform:uppercase; font-weight:500; letter-spacing:.04em; }
+.vhs-lane span { color:#b6986e; font-size:.94em; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.vhs-lane[aria-pressed=true] {
+  border-color:#ffce72; background:#4d361a; color:#ffe2a6; box-shadow:inset 0 -4px #efb651;
+}
+.vhs-lane[aria-pressed=true] span { color:#ffca73; }
+.vhs-lane.blocked {
+  background:repeating-linear-gradient(130deg,#381911 0 9px,#50251b 10px 18px); border-color:#c5664a;
+}
+.vhs-lane.blocked span { color:#ffb49a; }
+.vhs-lane.blocked[aria-pressed=true] { border-color:#ffd48b; color:#fff1ce; }
+.epic-actions .vhs-switches .btn, .epic-actions .vhs-transport .btn, .vhs-end {
+  flex:1 1 0; min-width:0; min-height:44px; font-size:clamp(15px,2.2vh,18px); line-height:1.04; padding:4px;
+  letter-spacing:.025em;
+}
+.vhs-switches .vhs-auto { gap:4px; }
+.vhs-switches .vhs-auto::before { content:"○"; }
+.vhs-switches .vhs-auto[aria-pressed=true]::before { content:"●"; color:#b4d576; }
+.vhs-switches .vhs-eject { color:#f2b496; }
+.vhs-end { display:grid; place-items:center; color:#d5b788; background:#0e0b09; text-transform:uppercase; }
+
+.epic-night:has(.vhs-gate) .lived-note { font-size:clamp(16px,2.55vh,20px); line-height:1.29; }
+.epic-actions:has(.vhs-transport) { align-items:center; justify-content:center; }
+.vhs-transport { flex:2 1 380px; }
+.vhs-label {
+  display:flex; align-items:center; justify-content:center; gap:8px; flex:1 1 275px; min-height:50px;
+  padding:2px 6px; color:#e7bf83; background:none; border:none; font:17px/1.1 var(--hud-font); cursor:zoom-in;
+}
+.vhs-label i {
+  flex:0 0 54px; height:43px; rotate:-5deg; border:1px solid #9a7a4d;
+  background:url(../assets/epic-vhs-tape.webp) 62% 41% / 568% auto;
+}
+.vhs-label.signed i {
+  flex-basis:38px; background:url(../assets/epic-vhs-signed.webp) 74% 49% / 714% auto;
+}
+.vhs-label span { text-decoration:underline; text-underline-offset:3px; }
+.vhs-label[aria-pressed=true] { color:#372313; background:#e2bf86; cursor:zoom-out; }
+.vhs-label[aria-pressed=true] span { text-decoration:none; font:italic 16px/1.12 Georgia,serif; }
+.vhs-label:disabled { opacity:.64; cursor:default; }
+
+@media (min-width:880px) and (min-height:521px) {
+  .vhs-console { grid-template-columns:minmax(0,1fr) 190px; }
+  .vhs-switches { grid-area:1/2/3/3; flex-direction:column; }
+}
+@media (orientation:portrait) {
+  .lived.epic-night:has(.vhs-track) { grid-template-rows:auto auto minmax(0,1fr); }
+  .lived.epic-night:has(.vhs-track) .lived-story { max-height:none; }
+  .epic-night:has(.vhs-track) .epic-actions { max-width:540px; }
+  .epic-night:has(.vhs-gate) .vhs-label { flex-basis:100%; }
+  .vhs-counter { min-height:48px; }
+  .vhs-lane { min-height:clamp(68px,10dvh,100px); }
+  .epic-actions .vhs-switches .btn, .epic-actions .vhs-transport .btn { min-height:54px; }
+  .lived.epic-night:has(> .vhs-objects) .lived-picture { height:min(37dvh,100vw); }
+  .lived.epic-night:has(> .vhs-objects) .room-mat { width:max(100%,calc(min(37dvh,100vw) * var(--room-ratio))); }
+}
+@media (max-width:440px) {
+  .vhs-objects .sleeve-open { flex-basis:100%; }
+  .vhs-object { flex:1; font-size:15px; }
+  .vhs-objects { row-gap:0; }
+  .vhs-counter { font-size:15px; }
+  .vhs-counter span { max-width:43%; }
+  .vhs-lane span { font-size:14px; }
+  .epic-actions .vhs-transport .btn { letter-spacing:0; font-size:14px; }
+  .epic-night:has(> .vhs-objects) .lived-story { padding:8px 12px; }
+  .epic-night:has(> .vhs-objects) .lived-note { font-size:16px; line-height:1.26; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .lived.epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) {
+    grid-template-columns:minmax(0,1fr) min(45vw,352px);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  .lived.epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) .lived-top { grid-column:1/-1; }
+  .lived.epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) .lived-story {
+    grid-area:2/2; margin:0; padding:4px 6px; min-height:0; max-height:none; pointer-events:auto;
+  }
+  .lived.epic-night:has(.vhs-track, .vhs-room) .room-mat { place-items:center; }
+  .vhs-objects { grid-area:3/1/4/-1; }
+  .vhs-console { gap:5px; --type:15px; }
+  .vhs-counter { min-height:45px; font-size:14px; padding:2px 4px; }
+  .vhs-counter span { max-width:40%; }
+  .vhs-lane span { font-size:13px; white-space:normal; }
+  .epic-actions .vhs-switches .vhs-auto { font-size:14px; letter-spacing:0; }
+  .vhs-lane { min-height:63px; }
+  .epic-night:has(.vhs-console) .lived-note { font-size:14px; white-space:normal; }
+  .epic-night:has(.vhs-gate) .lived-note, .epic-night:has(> .vhs-objects) .lived-note { font-size:15px; line-height:1.2; }
+  .epic-night:has(.vhs-gate) .epic-actions { position:sticky; bottom:0; background:#100e0b; }
+  .epic-actions .vhs-transport .btn, .vhs-end { font-size:13px; letter-spacing:0; min-height:48px; }
+  .vhs-transport, .vhs-switches, .vhs-lanes { gap:3px; }
+  .epic-night:has(.vhs-track, .vhs-room, > .vhs-objects) .lived-top h2 { font-size:14px; letter-spacing:.04em; }
+}
+/* Four exposures from this run. Keep the film full-size when the
+   controls and the street share a short landscape screen. */
+.vhs-strip {
+  display:none; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
+  padding:10px 4px; background:
+    repeating-linear-gradient(90deg,transparent 0 4px,#766551 4px 11px,transparent 11px 15px) center 2px/100% 4px no-repeat,
+    repeating-linear-gradient(90deg,transparent 0 4px,#766551 4px 11px,transparent 11px 15px) center calc(100% - 2px)/100% 4px no-repeat,#100e0b;
+}
+.vhs-strip figure {
+  min-width:0; margin:0; color:#e7cda5; border:1px solid #433527;
+  font:15px/1.35 var(--hud-font); font-variant-numeric:tabular-nums; text-align:center;
+}
+.vhs-strip canvas { width:100%; display:block; opacity:.72; }
+.vhs-strip .current { border-color:#ffbf59; background:#422b15; color:#ffdf99; }
+.vhs-strip .current canvas { opacity:1; }
+.vhs-strip .loss span { color:#ff9e7d; }
+
+@media (orientation:portrait) and (min-height:640px) {
+  .vhs-strip { display:grid; }
+  .vhs-console { gap:clamp(7px,1.8dvh,18px); }
+  .epic-night:has(.vhs-console) .lived-note { padding-block:6px; font-size:clamp(16px,4.6vw,21px); }
+  .epic-actions .vhs-strip { flex-basis:100%; }
+  .epic-night:has(.vhs-gate) .lived-story { display:flex; flex-direction:column; }
+  .epic-night:has(.vhs-gate) .lived-note {
+    flex:1 1 auto; min-height:0; max-height:clamp(140px,24dvh,230px);
+    overflow-y:auto; width:100%; padding:8px;
+  }
+  .epic-night:has(.vhs-gate) .epic-actions { width:100%; gap:10px; }
+  .epic-night:has(.vhs-gate) .vhs-label { min-height:clamp(52px,10dvh,90px); }
+  .vhs-label i { flex-basis:74px; height:55px; }
+  .vhs-label.signed i { flex-basis:46px; }
+}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:620px) {
+  .epic-actions > .vhs-strip { display:grid; flex:1 1 32%; }
+  .epic-actions:has(.vhs-transport) .vhs-label { flex:1 1 21%; }
+  .vhs-transport { flex:1 1 40%; }
+}
+@media (orientation:landscape) and (max-width:560px) {
+  .epic-actions .vhs-transport .btn:last-child { flex-grow:1.28; }
+  .epic-actions .vhs-transport .btn, .vhs-end { padding:2px; }
+  .vhs-lane.blocked span { white-space:pre-line; }
 }

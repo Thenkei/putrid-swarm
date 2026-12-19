@@ -18,7 +18,7 @@ export function recordMechanicGift(flags: GameState['flags'], gift: Cost): GameS
  * The shells of his locker he counts one by one, and names: they get a row of their own, beside the lot they came with.
  */
 export function recordMechanicSearch(flags: GameState['flags'], day: number, hoursLeft: number, shells = 0): GameState['flags'] {
-  if (mechanicWhereabouts(day, hoursLeft) !== 'bench') return flags;
+  if (mechanicWhereabouts(day, hoursLeft, flags) !== 'bench') return flags;
   return {
     ...flags,
     'bills:supplies': (flags['bills:supplies'] ?? 0) + 1,
@@ -78,7 +78,8 @@ export function mechanicInvoice(state: GameState) {
   const unitemized = Math.max(0, (state.flags.bills ?? 0) - springs - scrap / 2);
   // Lots searched in front of him. Earlier saves searched his garage without being counted.
   const supplies = state.flags['bills:supplies'] ?? 0;
-  return { springs, scrap, unitemized, supplies };
+  // The pink copy survives even if the battery later leaves the boot.
+  return { springs, scrap, unitemized, supplies, ...(state.flags['road:battery'] && { battery: 1 }) };
 }
 
 /** Gérard never saw his moped leave. He bills it because he finds it at Hugo's on his night, if it left his garage by then. */
@@ -91,8 +92,8 @@ function mopedOwed(state: GameState, night: number): boolean {
 
 /** Whether Gérard has anything to count against Hugo on his night: a part handed over, a lot taken, or the moped. */
 export function mechanicOwed(state: GameState): boolean {
-  const { springs, scrap, unitemized, supplies } = mechanicInvoice(state);
-  return springs + scrap + unitemized + supplies > 0 || mopedOwed(state, BOSS_NIGHT.mechanic);
+  const { springs, scrap, unitemized, supplies, battery = 0 } = mechanicInvoice(state);
+  return springs + scrap + unitemized + supplies + battery > 0 || mopedOwed(state, BOSS_NIGHT.mechanic);
 }
 
 /** He has been asking round the village. At the start of his night he comes to Hugo's door, and that is where he finds it. */

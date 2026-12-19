@@ -3,11 +3,15 @@
 
 import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
 import { radioAppraisal } from '../core/appraisal';
-import { ENCOUNTER, RESOURCE_VALUE } from '../core/data/rivals';
+import { epicFlag } from '../core/epics';
+import { ENCOUNTER } from '../core/data/rivals';
 import {
   acquaintance,
   act,
   choicesOf,
+  deliveryAfterPayment,
+  spareHours,
+  suggestPayment,
   fightHours,
   greetingOf,
   stanceOf,
@@ -20,20 +24,22 @@ import {
   type Resolution,
   type Step,
 } from '../core/encounters';
-import { clockLabel } from '../core/game';
+import { clockLabel, daylightMinutes } from '../core/game';
 import type { Ambush, Cost, Dispute, Encounter, Fight, GameState, GroupId, ResourceId, RivalId } from '../core/types';
 import { RESOURCE_IDS, RIVAL_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, daylightLabel, durationLabel } from '../engine/i18n';
-import { daylightMeter, costLine, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
+import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
+import { daylightMeter, costLine, inventoryBar, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
 import { goHomeStretch } from './flow';
 import { WashersBoard, type Landing, type Side } from './washers';
+import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
 import guardedCamperUrl from '../assets/camper-guarded.webp';
 import './met.css';
+import './meeting.css';
 
 export interface PanelHost {
   /** The game state changed: whatever shows the clock or the boot is out of date. */
@@ -53,9 +59,8 @@ export function nameOf(who: RivalId | GroupId): string {
 }
 
 /** What a survivor now thinks of the player, when this encounter changed it. */
-export function memoryLine(resolution: Resolution): string | null {
+export function memoryLine(standing: Resolution['standing'] | undefined): string | null {
   const s = S().encounter.standing;
-  const standing = resolution.standing;
   if (!standing || standing.before === standing.after) return null;
   const name = nameOf(standing.rival);
   if (standing.after === 'owes') return fmt(s.owes, { name });
@@ -78,18 +83,6 @@ function resultReaction(outcome: Resolution['outcome']): Reaction {
   }
 }
 
-/** The cheapest way to make up a payment, as a starting point the player then adjusts. */
-function cheapestPayment(ambush: Ambush, trunk: Readonly<Record<ResourceId, number>>): Record<ResourceId, number> {
-  const payment: Record<ResourceId, number> = { wood: 0, scrap: 0, springs: 0, wire: 0, battery: 0 };
-  let left = ambush.toll;
-  for (const id of [...ambush.accepts].sort((a, b) => RESOURCE_VALUE[a] - RESOURCE_VALUE[b])) {
-    const n = Math.min(left, trunk[id]);
-    payment[id] = n;
-    left -= n;
-  }
-  return payment;
-}
-
 export class EncounterPanel {
   private modal: HTMLElement | null = null;
   private resolution: Resolution | null = null;
@@ -99,6 +92,7 @@ export class EncounterPanel {
   private pocket: CamperPocket | null = null;
   private backgroundWasInert = false;
   private previousFocus: HTMLElement | null = null;
+  private choiceSize?: ResizeObserver;
   /** What the number keys do in the view on screen. */
   private keys: (() => void)[] = [];
 
@@ -126,6 +120,7 @@ export class EncounterPanel {
 
   hide(): void {
     this.onBlur();
+    this.choiceSize?.disconnect();
     if (this.modal) {
       this.modal.remove();
       this.background.inert = this.backgroundWasInert;
@@ -150,6 +145,11 @@ export class EncounterPanel {
   onKeyDown(code: string, event: KeyboardEvent): boolean {
     if (!this.modal) return false;
     if (event.defaultPrevented) return true;
+    if (this.payment && code === 'Escape') {
+      event.preventDefault();
+      this.cancelPayment();
+      return true;
+    }
     const activate = code === 'Space' || code === 'Enter' || code === 'NumpadEnter';
     if (activate && event.target instanceof HTMLButtonElement && this.modal.contains(event.target)) return true;
     if (this.board) {
@@ -186,7 +186,7 @@ export class EncounterPanel {
     if (choice.id === 'pay') {
       if (encounter?.kind !== 'ambush' || !this.state.outing) return;
       audio.play('click');
-      this.payment = cheapestPayment(encounter, this.state.outing.trunk);
+      this.payment = suggestPayment(this.state, encounter);
       this.render();
       return;
     }
@@ -235,11 +235,11 @@ export class EncounterPanel {
     if (encounter.kind === 'dispute') {
       if (encounter.stage === 'game') {
         // The table keeps its own animation: it is built once and left alone.
-        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), '', 'wide');
+        if (!this.board) this.mount(encounter.rival, this.gameView(encounter), '', null);
         return;
       }
       if (encounter.stage === 'price') {
-        this.mount(encounter.rival, this.appraisalView(encounter), '', 'wide');
+        this.mount(encounter.rival, this.appraisalView(encounter), '', null);
         this.modal?.querySelector<HTMLButtonElement>('button')?.focus();
         return;
       }
@@ -247,10 +247,13 @@ export class EncounterPanel {
       return this.mount(encounter.rival, this.disputeView(encounter), reaction);
     }
     if (encounter.stage === 'fight') return this.mount(encounter.group, this.fightView(encounter.group, encounter.fight, 'ambush'), exchange || reaction);
-    return this.mount(encounter.group, this.payment ? this.payView(encounter, this.payment) : this.ambushView(encounter), reaction);
+    const summary = this.returnSummary();
+    const body = this.payment ? this.payView(encounter, this.payment, summary) : this.ambushView(encounter);
+    return this.mount(encounter.group, body, reaction, summary);
   }
 
-  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], reaction: Reaction, layout: 'side' | 'wide' = 'side'): void {
+  private mount(who: RivalId | GroupId, body: readonly (HTMLElement | null)[], reaction: Reaction, summary: HTMLElement | null = this.returnSummary()): void {
+    const layout = summary ? 'side' : 'wide';
     const opening = !this.modal;
     const encounter = this.state.encounter;
     const guarded = who === 'camper' && (encounter?.stage === 'refused' || acquaintance(this.state, 'camper').standing === 'grudge');
@@ -275,7 +278,7 @@ export class EncounterPanel {
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
     const card = el('div', { class: `card dialogue encounter met ${layout}`, data: { motion: opening ? 'enter' : reaction } },
-      [layout === 'side' ? illustration : null, el('div', { class: 'body' }, body)]);
+      [layout === 'side' ? illustration : null, summary, el('div', { class: 'body' }, body)]);
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
@@ -292,7 +295,7 @@ export class EncounterPanel {
     });
     if (this.pocket && !card.contains(this.pocket.figure)) this.pocket.pause();
     // Lived as the scenes of the house are (scenes/met.css): the place stays the screen, they stand in it, the story is at its foot.
-    const modal = el('div', { class: 'modal met' }, [card]);
+    const modal = el('div', { class: 'modal met meeting' }, [card]);
     if (opening) {
       this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       this.backgroundWasInert = this.background.inert;
@@ -301,7 +304,64 @@ export class EncounterPanel {
     this.modal?.remove();
     this.modal = modal;
     this.parent.append(modal);
+    this.linkChoices(card);
     (this.resolution ? card.querySelector('button') ?? card : card).focus({ preventScroll: true });
+  }
+
+  /** Short screens can hide entire rows of options below the greeting.
+   * Offer a shortcut only when the panel actually scrolls. */
+  private linkChoices(card: HTMLElement): void {
+    this.choiceSize?.disconnect();
+    const choices = card.querySelector<HTMLElement>('.choices');
+    const heading = card.querySelector('h2');
+    const story = choices?.parentElement;
+    if (!choices || !heading || !story) return;
+    const jump = el('button', {
+      class: 'meeting-jump',
+      text: choices.childElementCount + line(' choix ↓', ' choices ↓'),
+      onClick: () => {
+        story.scrollTop += choices.getBoundingClientRect().top - story.getBoundingClientRect().top - 4;
+        choices.querySelector('button')?.focus({ preventScroll: true });
+      },
+    });
+    this.choiceSize = new ResizeObserver(() => {
+      // Measure without the shortcut, so it cannot cause its own overflow.
+      jump.remove();
+      if (story.scrollHeight > story.clientHeight + 1) heading.append(jump);
+    });
+    this.choiceSize.observe(story);
+    this.choiceSize.observe(choices);
+  }
+
+  // On the road the drive has already been paid. On site spareHours
+  // reserves it. A fight is charged only when the exchange ends.
+  private returnSummary(): HTMLElement {
+    const state = this.state;
+    const pending = state.encounter?.stage === 'fight' ? fightHours(state.encounter.fight.blows) : 0;
+    const remaining = Math.max(0, spareHours(state) - pending);
+    const target = state.outing?.yardMinutes;
+    const summary = el('div', { class: 'meeting-return' }, [
+      el('div', { class: 'meeting-time' }, [
+        el('b', { text: line('Retour ', 'Home ') + clockLabel(remaining) }),
+        target === undefined ? null : el('span', {
+          class: daylightMinutes(remaining) < target ? 'late' : '',
+          text: line('Objectif ', 'Target ') + clockLabel(target / 60),
+        }),
+      ]),
+      this.deliveryLine(),
+    ]);
+    return summary;
+  }
+
+  private deliveryLine(): HTMLElement {
+    const moped = epicFlag(this.state, 'loaded');
+    const label = this.payment
+      ? moped ? line('Après paiement · mob à bord', 'After payment · moped aboard') : line('Après paiement', 'After payment')
+      : moped ? S().encounter.arrival.withMoped : S().loc.trunk;
+    const cargo = inventoryBar(deliveryAfterPayment(this.state, this.payment ?? {}), this.state.outing?.shells || undefined);
+    const delivery = el('div', { class: 'meeting-cargo' }, [el('span', { text: label }), cargo]);
+    delivery.setAttribute('role', 'status');
+    return delivery;
   }
 
   private timeLabel(choice: Choice): string {
@@ -324,13 +384,23 @@ export class EncounterPanel {
     const deal: (HTMLElement | string)[] = [];
     if (choice.gives) deal.push(el('span', { class: 'deal' }, [s.gives, ' ', costLine(choice.gives, undefined, '−')]));
     if (choice.gains) deal.push(el('span', { class: 'deal' }, [s.yours, ' ', costLine(choice.gains, undefined, '+')]));
+    deal.push(...choiceDetails(this.state, choice));
     const run = (): void => this.choose(choice);
     this.keys[index] = run;
-    return el('button', { class: `choice ${choice.blocked ? 'blocked' : ''}`, onClick: run }, [
+    const remaining = Math.max(0, spareHours(this.state) - choice.maxHours);
+    const target = this.state.outing?.yardMinutes;
+    const late = target !== undefined && daylightMinutes(remaining) < target;
+    const forecast = !choice.blocked && choice.maxHours > 0 ? el('small', {
+      class: 'choice-return' + (late ? ' late' : ''),
+      text: (choice.hours === choice.maxHours ? line('Retour ', 'Home ') : line('Au plus tard ', 'By ')) + clockLabel(remaining),
+    }) : null;
+    const button = el('button', { class: `choice ${choice.blocked ? 'blocked' : ''}`, data: { choice: choice.id }, onClick: run }, [
       el('span', { class: 'key', text: String(index + 1) }),
-      el('span', { class: 'what' }, [el('b', { text: label }), el('small', { text: hint }), ...deal, ...extra, this.blockedLine(choice)]),
-      el('span', { class: 'when', text: this.timeLabel(choice) }),
+      el('span', { class: 'what' }, [el('b', { text: label }), el('small', { text: hint }), deal.length ? el('span', { class: 'choice-deals' }, deal) : null, ...extra, this.blockedLine(choice)]),
+      el('span', { class: 'when', text: this.timeLabel(choice) }, [forecast]),
     ]);
+    if (choice.blocked) button.setAttribute('aria-disabled', 'true');
+    return button;
   }
 
   private disputeView(dispute: Dispute): (HTMLElement | null)[] {
@@ -406,35 +476,24 @@ export class EncounterPanel {
     ];
   }
 
-  private payView(ambush: Ambush, payment: Record<ResourceId, number>): (HTMLElement | null)[] {
+  private cancelPayment(): void {
+    audio.play('click');
+    this.payment = null;
+    this.render();
+    this.modal?.querySelector<HTMLButtonElement>('[data-choice="pay"]')?.focus();
+  }
+
+  private payView(ambush: Ambush, payment: Record<ResourceId, number>, summary: HTMLElement): (HTMLElement | null)[] {
     const s = S().encounter;
     const trunk = this.state.outing?.trunk;
     if (!trunk) return [];
-    const picked = units(payment);
-    const nudge = (id: ResourceId, by: number): void => {
-      const next = payment[id] + by;
-      if (next < 0 || next > trunk[id] || (by > 0 && picked >= ambush.toll)) {
-        audio.play('deny');
-        return;
-      }
-      audio.play('click');
-      payment[id] = next;
-      this.render();
-      const same = this.modal?.querySelector<HTMLButtonElement>(`[data-pay-adjust="${id}:${by}"]:enabled`);
-      const reverse = this.modal?.querySelector<HTMLButtonElement>(`[data-pay-adjust="${id}:${-by}"]:enabled`);
-      (same ?? reverse)?.focus();
-    };
-    const rows = RESOURCE_IDS.filter((id) => trunk[id] > 0).map((id) => {
-      const accepted = ambush.accepts.includes(id);
-      return el('div', { class: `pay-row ${accepted ? '' : 'refused'}` }, [
-        resourceChip(id, trunk[id]),
-        el('span', { class: 'name', text: S().res[id] }),
-        el('button', { class: 'btn step', text: '−', data: { payAdjust: `${id}:-1` }, disabled: !accepted || payment[id] <= 0, onClick: () => nudge(id, -1) }),
-        el('span', { class: 'count', text: String(payment[id]) }),
-        el('button', { class: 'btn step', text: '+', data: { payAdjust: `${id}:1` }, disabled: !accepted || payment[id] >= trunk[id] || picked >= ambush.toll, onClick: () => nudge(id, 1) }),
-      ]);
-    });
-    const confirm = (): void => {
+    const tally = el('span', { class: 'tally' });
+    const items = el('span', { class: 'pay-items' });
+    // The last payment row can be off screen in landscape. Keep every
+    // selected item next to the count, including after an automatic swap.
+    const stake = el('p', { class: 'stake pay-stake' }, [el('b', { text: s.pay.title }), tally, items]);
+    stake.setAttribute('role', 'status');
+    const confirm = el('button', { class: 'btn btn-primary', text: s.pay.confirm, onClick: () => {
       if (units(payment) !== ambush.toll) return;
       const step = this.apply({ type: 'pay', payment });
       if (!step) return;
@@ -442,20 +501,56 @@ export class EncounterPanel {
       this.resolution = step.resolution;
       audio.play('rummage');
       this.render();
+    } });
+    // Changing the proposed offer must not rebuild the dialog, move the
+    // scroll position, or spend anything before the player confirms.
+    const rows = RESOURCE_IDS.filter(id => trunk[id] > 0).map(id => {
+      const accepted = ambush.accepts.includes(id);
+      const adjust = (by: -1 | 1) => {
+        const button = el('button', {
+          class: 'btn step', text: by === -1 ? '−' : '+', data: { payAdjust: `${id}:${by}` },
+          onClick: () => {
+            payment[id] += by;
+            audio.play('click');
+            refresh(true);
+            if (button.disabled) (by === -1 ? more : less).focus({ preventScroll: true });
+          },
+        });
+        button.setAttribute('aria-label', (by === -1 ? line('Retirer ', 'Remove ') : line('Ajouter ', 'Add ')) + S().res[id]);
+        return button;
+      };
+      const less = adjust(-1), more = adjust(1);
+      const count = el('span', { class: 'count' });
+      const row = el('div', { class: `pay-row ${accepted ? '' : 'refused'}` }, [
+        resourceChip(id, trunk[id]), el('span', { class: 'name', text: S().res[id] }),
+        ...(accepted ? [less, count, more] : [el('span', { class: 'pay-refused', text: line('Refusé', 'Not accepted') })]),
+      ]);
+      return { id, row, count, less, more };
+    });
+    const work = paymentWork(this.state, ambush, payment, () => refresh());
+    if (work) summary.append(work.element);
+    const refresh = (manual = false) => {
+      work?.update(manual);
+      summary.querySelector('.meeting-cargo')?.replaceChildren(...this.deliveryLine().childNodes);
+      const picked = units(payment);
+      tally.textContent = fmt(s.pay.count, { n: picked, total: ambush.toll });
+      items.replaceChildren(...RESOURCE_IDS.filter(id => payment[id]).map(id => resourceChip(id, payment[id])));
+      confirm.disabled = picked !== ambush.toll;
+      for (const { id, count, less, more } of rows) {
+        count.textContent = String(payment[id]);
+        less.disabled = payment[id] <= 0;
+        more.disabled = payment[id] >= trunk[id] || picked >= ambush.toll;
+      }
     };
-    const back = (): void => {
-      audio.play('click');
-      this.payment = null;
-      this.render();
-    };
+    refresh();
     this.keys = [];
     return [
       el('h2', { text: s.group[ambush.group].name }),
-      el('p', { class: 'stake' }, [el('b', { text: s.pay.title }), el('span', { class: 'tally', text: fmt(s.pay.count, { n: picked, total: ambush.toll }) })]),
-      el('div', { class: 'pay' }, rows),
+      stake,
+      el('div', { class: 'pay' }, rows.map(({ row }) => row)),
       el('div', { class: 'actions' }, [
-        el('button', { class: 'btn', text: s.pay.back, onClick: back }),
-        el('button', { class: 'btn btn-primary', text: s.pay.confirm, disabled: picked !== ambush.toll, onClick: confirm }),
+        el('button', { class: 'btn', text: s.pay.back, onClick: () => this.cancelPayment() }),
+        confirm,
       ]),
     ];
   }
@@ -485,7 +580,7 @@ export class EncounterPanel {
       const move = choice.move;
       const run = (): void => this.choose(choice);
       this.keys[index] = run;
-      return el('button', { class: `choice ${move?.move === 'yield' ? 'quiet' : ''}`, onClick: run }, [
+      return el('button', { class: `choice ${move?.move === 'yield' ? 'quiet' : ''}`, data: { choice: choice.id }, onClick: run }, [
         el('span', { class: 'key', text: String(index + 1) }),
         el('span', { class: 'what' }, [el('b', { text: move ? labels[move.move] : '' }), el('small', { text: move ? this.moveHint(move, fight, kind) : '' })]),
       ]);
@@ -614,7 +709,7 @@ export class EncounterPanel {
     const text = isRival(who)
       ? (s.rival[who].result as Readonly<Record<string, string>>)[resolution.outcome]
       : (s.group[who].result as Readonly<Record<string, string>>)[resolution.outcome];
-    const memory = memoryLine(resolution);
+    const memory = memoryLine(resolution.standing);
     const row = (label: string, cost: Cost, transfer: 'gained' | 'lost' | 'kept'): HTMLElement | null => {
       if (units(cost) <= 0) return null;
       const sign = transfer === 'gained' ? '+' : transfer === 'lost' ? '−' : '';
@@ -661,7 +756,7 @@ export class AmbushScene implements Scene {
   enter(): void {
     audio.setAmbience('day');
     audio.setMusic('day');
-    this.hud = el('div');
+    this.hud = el('div', { class: 'road-ambush' });
     const overlay = el('div');
     this.app.ui.append(this.hud, overlay);
     this.panel = new EncounterPanel(this.app, overlay, this.hud, {

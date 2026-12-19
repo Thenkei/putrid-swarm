@@ -1,8 +1,7 @@
 /*
- * The things of a place (scenes/place-things.ts). Nothing is laid on the painting to mark them: the old ring and
- * label stay in the button for its name and its state, unseen; the thing has its outline, drawn under the buttons,
- * which shows nothing at rest, a little as the pointer comes near (`--heat`) and lights up soberly under it. What it
- * is, what it holds and what it costs are told on the line at the foot of the place.
+ * Each thing keeps its name and state inside its button. The outline underneath
+ * brightens as the pointer approaches (--heat) and can also mark repair supplies.
+ * The line at the foot of the room describes the thing under the pointer.
  */
 .place-shapes { position:absolute; left:0; top:0; width:1280px; height:720px; overflow:visible; pointer-events:none; }
 .place-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1.5px; stroke-linejoin:round; filter:drop-shadow(0 0 2px #ffdc9c66); }
@@ -15,6 +14,7 @@
 
 .spot.place-point { display:block; min-width:44px; min-height:44px; padding:0; border:0; border-radius:14px; background:none; outline:0; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; }
 .spot.place-point:disabled, .spot.place-point[aria-disabled='true'] { cursor:default; }
+.spot.place-point-large { clip-path:var(--outline); }
 @media (hover:hover) and (pointer:fine) { .spot.place-point-fitted { min-width:0; min-height:0; border-radius:0; clip-path:var(--outline); } }
 /* The ring and the label are the button's words, not its looks. */
 .spot.place-point > .ring, .spot.place-point > .tag { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; animation:none; border:0; padding:0; margin:0; }
@@ -30,52 +30,290 @@
 /* What is read or opened lies on or in front of what is searched (a book on a counter, a rack behind a cell's door): it is pressed first. */
 .spot.seal-spot.place-point { z-index:1; }
 /* The place's name takes the focus the scene places itself (so that no thing is lit by it): it shows no ring for it. */
-.topbar .label-strong:focus { outline:0; }
+.place-hud:focus { outline:0; }
+.modal.met:has(.stash-note) { align-items:center; justify-content:center; }
 
 /* What the day left lying in a place (scenes/epic-finds.ts) answers in its shape as well: no dashed ring about it. */
 .epic-find.place-point, .epic-find.place-point:is(:hover, :focus-visible) { min-width:44px; min-height:44px; border-radius:0; background:none; outline:0; }
 
-/*
- * A phone held upright shows the painting as a strip across its middle: too small to press a thing on, or to read the
- * bar. The bar and the readouts go above the strip, at reading size; under it, the things by name, a line each, then
- * the foot of the place and the way home, at a finger's size. Elsewhere the two groups are nothing: `display:contents`.
- */
-.place-over, .place-under { display:contents; }
-.place-list { display:none; }
-@media (max-width: 680px) and (orientation: portrait) {
-  #stage:has(.place-list) { top:calc(50% - 96px); overflow:visible; }
-  .place-over, .place-under { display:flex; flex-direction:column; gap:6px; position:absolute; left:0; width:100vw; box-sizing:border-box; padding:0 8px; }
-  .place-over { bottom:calc(100% + 8px / var(--stage-scale, 1)); transform-origin:bottom left; transform:scale(calc(1 / var(--stage-scale, 1))); pointer-events:none; }
-  .place-under { top:calc(100% + 8px / var(--stage-scale, 1)); transform-origin:top left; transform:scale(calc(1 / var(--stage-scale, 1)));
-    max-height:calc(50dvh - 360px * var(--stage-scale, 1) + 96px - 16px); overflow:auto; pointer-events:auto; }
-  .place-over > .topbar { position:static; height:auto; min-height:40px; flex-wrap:wrap; gap:2px 8px; padding:5px 10px 4px; font-size:15px; white-space:normal; }
-  .place-over > .topbar > .meter { flex:1 1 60px; }
-  .place-over > .location-status { position:static; }
-  .place-over .location-readouts { justify-content:flex-start; gap:4px 6px; }
-  .place-over .location-readouts > * { padding:2px 7px 1px; font-size:14px; gap:5px; }
-  .place-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:5px; }
-  .place-list-item { display:flex; flex-wrap:wrap; align-items:center; gap:0 .5em; min-height:44px; box-sizing:border-box; padding:7px 11px 5px; text-align:left;
-    border:1px solid #6b5636; border-radius:4px; background:#231d16f2; color:#efe1bb; font:600 16px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); letter-spacing:.03em; cursor:pointer; }
+/* The stage and the cropped painting are independent. The frame reserves
+   the area between the clock and stock. fitPlace aligns the canvas, every
+   painted prop and its hit target with the same rectangle. */
+.place-art, .place-desk, .place-over, .place-under, .place-window { display:contents; }
+.place-list { display:contents; }
+.place-list-item { display:none; }
+@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+  #stage:has(.place-desk) { overflow:visible; background:transparent; }
+  #stage:has(.place-desk) #game, .place-art {
+    position:absolute;
+    inset:0;
+    display:block;
+    transform-origin:top left;
+    transform:translate(var(--place-x),var(--place-y)) scale(var(--place-zoom)) translate(-50%,-50%);
+  }
+  .place-desk {
+    --pad:clamp(4px,.7vw,8px);
+    display:grid;
+    position:absolute;
+    left:50%;
+    top:50%;
+    transform:translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+    grid-template-columns:minmax(0,1fr) clamp(210px,35vw,356px);
+    grid-template-rows:auto minmax(0,1fr) auto;
+    grid-template-areas:'head head' 'view things' 'stock things';
+    gap:var(--pad);
+    width:min(100vw,145dvh + 360px);
+    height:min(100dvh, 64vw + 90px);
+    padding:var(--pad);
+  }
+  .place-over { grid-area:head; display:block; min-width:0; }
+  .place-window { grid-area:view; display:block; position:relative; min-width:0; min-height:0; }
+  .place-over .topbar {
+    position:static;
+    height:auto;
+    min-height:46px;
+    flex-wrap:wrap;
+    gap:2px 8px;
+    padding:0 4px 0 9px;
+    font-size:clamp(15px,2.1vw,20px);
+    white-space:normal;
+    letter-spacing:.02em;
+  }
+  .place-over .topbar .meter { flex:1 1 54px; max-width:180px; }
+  .place-over .notebook-open { margin-inline-start:auto; min-height:44px; padding:4px 10px; font-size:16px; }
+  .place-over .equipment-chip { font-size:15px; }
+  .place-desk .location-status { grid-area:stock; position:static; min-width:0; }
+  .place-desk .location-readouts { gap:3px 4px; justify-content:center; }
+  .place-desk .location-readouts > * {
+    max-width:100%;
+    flex:1 1 auto;
+    gap:5px;
+    padding:3px 6px;
+    justify-content:space-between;
+    font-size:15px;
+    white-space:normal;
+    line-height:1.04;
+    opacity:1;
+    background:#201a13;
+  }
+  .place-desk .street-noise { justify-content:center; flex-wrap:wrap; gap:3px 6px; margin:0; }
+  .place-desk .street-noise .noise-warning { font-size:14px; }
+  /* Point changes out over the painting, away from the refuge totals. */
+  .place-desk .cargo-stock { order:-1; }
+  .place-desk .cargo-stock .res[data-change]::after {
+    top:auto;
+    bottom:calc(100% + 4px);
+    padding:1px 3px;
+    font-size:15px;
+  }
+  .place-desk .location-readouts .cost { gap:5px; }
+  .place-desk .location-readouts .res { gap:2px; font-size:16px; }
+  .place-desk .location-readouts .res img { width:21px; height:18px; }
+  .place-under {
+    display:grid;
+    grid-area:things;
+    grid-template-rows:minmax(0,1fr) auto auto;
+    gap:var(--pad);
+    min-height:0;
+    min-width:0;
+    pointer-events:auto;
+  }
+  .place-list {
+    display:grid;
+    align-content:start;
+    gap:5px;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-auto-rows:max-content;
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .place-list::-webkit-scrollbar, .place-under .loc-title::-webkit-scrollbar { width:6px; }
+  .place-list::-webkit-scrollbar-thumb, .place-under .loc-title::-webkit-scrollbar-thumb { background:#ad8c52; border-radius:4px; }
+  @supports not selector(::-webkit-scrollbar) {
+    .place-list { scrollbar-width:thin; scrollbar-color:#ad8c52 #241e19; }
+  }
+  .place-list-item {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    align-content:center;
+    gap:2px 7px;
+    min-height:46px;
+    padding:6px 9px;
+    text-align:left;
+    border:1px solid #6b5636;
+    border-radius:5px;
+    background:linear-gradient(#2c241a,#211b14);
+    color:#efe1bb;
+    font:16px/1.1 var(--hud-font);
+    letter-spacing:.02em;
+    cursor:pointer;
+  }
   .place-list-item b { font-weight:600; text-transform:uppercase; }
-  .place-list-item .place-thing-state { font:400 14px/1.2 var(--hud-font, 'Arial Narrow', sans-serif); color:#d9c391; }
-  .place-list-item .cost { gap:5px; font-size:14px; }
+  .place-list-item .place-thing-state { font-size:14px; color:#d9c391; }
+  .place-list-item .cost { gap:4px; font-size:14px; }
   .place-list-item.is-held { border-color:#a8604f; }
-  .place-list-item:disabled { background:#1c1711f2; color:#8f8163; cursor:default; }
-  .place-list-item:is(:active, :focus-visible):not(:disabled) { background:#3a2f1f; color:#fff1cc; outline:0; }
-  .place-under > .loc-title { position:static; max-width:none; flex-wrap:wrap; gap:6px 10px; padding:6px 10px; }
-  .place-under > .loc-title p { font-size:15px; }
-  .place-under > .loc-title .place-thing { display:none; }
-  .place-under > .loc-title .conceal-button { min-height:44px; }
-  .place-under > .loc-leave { position:static; width:auto; }
-  .place-under > .loc-leave .btn { min-height:50px; font-size:20px; }
-  /* What opens over the place is centred on the screen, not on the strip, which stands above the middle. */
-  #stage:has(.place-list) .modal { translate:0 calc(96px / var(--stage-scale, 1)); }
-  /* What Hugo says is read at the foot of the strip, at reading size; while somebody is met, at the top of the screen. */
-  #stage:has(.place-list) #subtitle { left:50%; top:auto; bottom:calc(6px / var(--stage-scale, 1)); width:max-content; max-width:92vw; font-size:14px;
-    transform-origin:bottom left; transform:scale(calc(1 / var(--stage-scale, 1))) translateX(-50%); }
-  #stage:has(.place-list):has(.modal.met) #subtitle { bottom:auto; top:calc(360px - (50dvh - 104px) / var(--stage-scale, 1)); transform-origin:top left; }
-  /* While something is open over the place, what is under the strip steps back. */
-  div[inert] > :is(.place-over, .place-under) { opacity:.3; }
-  /* The strip itself answers no finger: its things are the list. */
-  #stage:has(.place-list) .spot.place-point { pointer-events:none; }
+  .place-list-item.is-target { border-color:#aac46e; }
+  .place-list-item:disabled { background:#17140f; border-color:#403524; color:#ac9a7a; cursor:default; }
+  .place-list-item:disabled .cost { opacity:.45; }
+  .place-list-item:disabled .place-thing-state { color:#b79c72; }
+  .place-list-item:is(:active,:focus-visible,.is-linked):enabled {
+    background:#4d361f;
+    color:#fff1cc;
+    outline:2px solid #ffcd87;
+    outline-offset:-2px;
+  }
+  .place-list-item.place-extra { color:#ffda8a; }
+  .place-list .garage-load {
+    position:static;
+    grid-column:1 / -1;
+    max-width:none;
+    padding:6px 8px;
+    border:1px solid #ae874d;
+    background:#2e2316;
+  }
+  .place-list .garage-load p, .place-list .garage-load p b { font-size:15px; }
+  .place-list .garage-load-button { min-height:44px; font-size:17px; }
+  .place-window .garage-moped-memory:not([hidden]) {
+    left:4px;
+    bottom:4px;
+    right:4px;
+    max-width:none;
+    padding:5px 8px;
+    font-size:15px;
+  }
+  .place-art .place-shape.is-linked { --lit:1; stroke:#ffce83; stroke-width:4px; fill:#fcb65322; }
+  .place-art .place-shape.is-on { stroke-width:3px; }
+  .place-under .loc-title {
+    position:static;
+    max-width:none;
+    flex-wrap:wrap;
+    justify-content:space-between;
+    gap:4px 6px;
+    padding:3px 6px;
+    max-height:clamp(64px,23dvh,136px);
+    overflow:auto;
+    overscroll-behavior:contain;
+  }
+  .place-under .loc-title p { font-size:15px; flex:1 1 65px; }
+  .place-under .loc-title .place-thing { display:none; }
+  .place-under .loc-title .conceal-button { min-height:44px; padding:4px 7px; font-size:15px; letter-spacing:.02em; }
+  .place-under .loc-title .search-warning { flex-basis:100%; font-size:14px; margin:0; }
+  .place-under .loc-leave { position:static; width:auto; }
+  .place-under .return-aim { font-size:16px; padding-block:3px; }
+  .place-under .loc-leave .btn { min-height:48px; font-size:19px; padding:5px 7px; }
+  .place-under .loc-leave .btn small { font-size:14px; }
+  .place-window .loot-pop {
+    left:50% !important;
+    top:50% !important;
+    transform:translate(-50%,-50%);
+    max-width:100%;
+    width:max-content;
+    font-size:17px;
+    white-space:normal;
+    text-align:center;
+    padding:6px 9px;
+  }
+  .place-window .loot-packed { flex-wrap:wrap; justify-content:center; }
+  .place-window .loot-clean { font-size:15px; }
+  .place-window .loot-pop .cost { display:inline-flex; flex-wrap:wrap; justify-content:center; }
+  .place-hud[inert] .place-desk { opacity:.25; }
+  #stage:has(.place-desk) #subtitle {
+    left:var(--place-x);
+    top:calc(var(--place-y) - 320px * var(--place-zoom));
+    bottom:auto;
+    /* A looted room also sets a desktop bottom inset. Limit the backdrop to the words. */
+    height:max-content;
+    width:max-content;
+    max-width:calc(1260px * var(--place-zoom) * var(--stage-scale));
+    font-size:clamp(14px,2vw,17px);
+    padding:5px 9px;
+    transform-origin:top center;
+    transform:translateX(-50%) scale(calc(1 / var(--stage-scale)));
+  }
+  #stage:has(.place-desk) #subtitle::before { inset:-3px 0; mask-image:none; }
+  /* The unscaled frame belongs to the room. Keep feedback off the touch list
+     and leave the top of the painting for the spoken line. */
+  #stage:has(.place-desk) #toast {
+    inset:calc(var(--place-y) + 337px * var(--place-zoom)) auto auto var(--place-x);
+    width:calc(1240px * var(--place-zoom) * var(--stage-scale));
+    transform-origin:top left;
+    transform:scale(calc(1 / var(--stage-scale))) translate(-50%,-100%);
+  }
+  #stage:has(.place-desk) .toast { padding:5px 9px; font-size:16px; text-align:center; }
+  #stage:has(.place-desk):has(.modal) #toast { visibility:hidden; }
+  #stage:has(.place-desk):has(.modal) #subtitle {
+    left:50%;
+    top:calc(50% - (50dvh - 4px) / var(--stage-scale));
+    max-width:94vw;
+  }
+  .modal.met:has(.stash-note) {
+    inset:50% auto auto 50%;
+    width:100vw;
+    height:100dvh;
+    transform:translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+    background:#080604ab;
+  }
+  .modal .stash-note {
+    width:min(94vw,560px);
+    max-height:95dvh;
+    overflow:auto;
+    padding:clamp(9px,2vw,18px);
+    font-size:16px;
+  }
+  .modal .stash-note h2 { font-size:22px; }
+  .modal .stash-note blockquote { margin:6px 0; padding:8px; line-height:1.32; }
+  .modal .stash-note p { font-size:16px; }
+  .modal .stash-note .actions { gap:5px; flex-wrap:wrap; padding-top:7px; }
+  .modal .stash-note .actions button { min-height:44px; flex:1 1 124px; padding:5px; font-size:16px; }
+  .modal .stash-note .actions button small { font-size:14px; }
+  @media (max-width:740px) {
+    .place-over .topbar { gap:3px 5px; font-size:15px; padding-left:6px; }
+    .place-over .topbar .meter { display:none; }
+    .place-over .notebook-open { padding-inline:6px; font-size:15px; }
+    .place-desk .location-readouts > * { font-size:13px; padding:3px 4px; gap:3px; }
+    .place-desk .location-readouts .cost { gap:3px; }
+    .place-desk .location-readouts .res { font-size:14px; }
+    .place-desk .location-readouts .res img { width:17px; height:16px; }
+    .place-list-item { min-height:44px; padding:4px 6px; font-size:15px; }
+    .place-under .loc-title p { font-size:14px; }
+    .place-under .loc-title .conceal-button { font-size:14px; padding-inline:4px; }
+  }
+  @media (orientation:landscape) and (max-height:500px) {
+    .place-desk { --pad:4px; }
+    @media (min-width:731px) {
+      .place-desk { grid-template-columns:minmax(0,1fr) clamp(320px,38vw,356px); }
+    }
+    .place-list { gap:4px; }
+    .place-list-item:has(.cost) b { flex:1 1 70px; }
+    .place-list-item { min-height:44px; padding:3px 6px; column-gap:4px; font-size:15px; }
+  }
+  @media (max-width:730px) and (orientation:landscape) {
+    .place-list { grid-template-columns:minmax(0,1fr); }
+    .place-under .loc-title { max-height:30dvh; }
+    .place-under .loc-leave .btn { font-size:17px; }
+    .place-under .loc-title .conceal-button { flex:1 0 108px; }
+  }
+  @media (orientation:portrait) {
+    .place-desk {
+      width:min(100vw,820px);
+      height:min(100dvh,1100px);
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto auto minmax(0,min(55vw,33dvh)) minmax(220px,1fr);
+      grid-template-areas:'head' 'stock' 'view' 'things';
+    }
+    .place-over .topbar .muted { display:none; }
+    .place-desk .cargo-stock { order:1; }
+    .place-desk .cargo-stock .res[data-change]::after { top:calc(100% + 4px); bottom:auto; }
+    .place-list { grid-auto-rows:minmax(max-content,10dvh); }
+    .place-list-item { font-size:clamp(15px,2dvh,20px); }
+    .place-list-item .cost { flex-basis:100%; }
+    .place-over .topbar .label-strong { max-width:48%; }
+    .place-under .loc-title { max-height:16dvh; }
+    @media (max-width:680px) {
+      #ui .place-art .place-point { pointer-events:none; }
+    }
+  }
 }

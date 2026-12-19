@@ -117,7 +117,7 @@ export class CassettePlayer {
     }
     audio.play('vhs_play', .54);
     this.start();
-    this.transport.focus();
+    this.transport.focus({ preventScroll: true });
   }
 
   stopSound(): void { audio.fadeOut('tape_shot', .025); }
@@ -130,7 +130,7 @@ export class CassettePlayer {
     this.winding = false;
     this.insert = 0;
     this.launch.setAttribute('aria-expanded', 'false');
-    this.launch.focus();
+    this.launch.focus({ preventScroll: true });
   }
 
   private toggle(): void {

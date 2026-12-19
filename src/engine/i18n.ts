@@ -1,3 +1,4 @@
+import { RESOURCE_IDS, type Cost } from '../core/types';
 import { en } from '../i18n/en';
 import { fr, type Strings } from '../i18n/fr';
 
@@ -37,6 +38,12 @@ export const line = (french: string, english: string): string => current === 'fr
 /** Typed access to the whole table, for structured lookups (`S().device[type].name`). */
 export const S = (): Strings => TABLES[current];
 
+export function describeCost(cost: Cost): string {
+  return RESOURCE_IDS.filter((id) => (cost[id] ?? 0) > 0)
+    .map((id) => `${cost[id]} ${isSingular(cost[id] ?? 0) ? S().resOne[id] : S().res[id].toLowerCase()}`)
+    .join(', ');
+}
+
 /** French counts zero and one as singular; English only one. */
 export const isSingular = (n: number): boolean => (current === 'fr' ? Math.abs(n) < 2 : n === 1);
 
@@ -51,6 +58,11 @@ export function fmt(template: string, params: Readonly<Record<string, string | n
 export function decimalLabel(value: number): string {
   const text = String(Math.round(value * 100) / 100);
   return current === 'fr' ? text.replace('.', ',') : text;
+}
+
+/** Fractional damage must never make a surviving defense look destroyed. */
+export function healthLabel(hp: number): string {
+  return hp > 0 && hp < .01 ? '< ' + decimalLabel(.01) : decimalLabel(hp);
 }
 
 /** A daylight budget or travel duration, distinct from a clock time such as 10:15. */

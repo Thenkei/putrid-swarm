@@ -1,0 +1,113 @@
+.day-prep .week-button {
+  min-height:42px; padding:4px 6px; line-height:1.04; letter-spacing:.03em;
+  font-size:17px; color:#e7d4af; border-color:#7e6648; text-wrap:balance;
+}
+.day-prep [data-incident]:not([data-incident=log]) {
+  border-color:#dda94e; color:#ffe3a2; background:linear-gradient(#503920,#332212);
+}
+.day-prep [data-watch]:not([data-watch=open]) { color:#c8df99; border-color:#708044; }
+.week-paper { width:min(94vw,630px); max-height:90dvh; padding:16px 22px 24px; overflow:auto; background:#ead5a9; border:5px solid #392819; color:#302219; box-shadow:0 12px 50px #100905a6; font:clamp(16px,2.1vw,20px)/1.32 Georgia,serif; pointer-events:auto; }
+.week-paper::backdrop { background:#0f0907bf; }
+.week-paper header { display:flex; align-items:center; justify-content:space-between; color:#743416; border-bottom:3px double; letter-spacing:.12em; }
+.week-paper h2,.week-paper p { margin:10px 0; }
+.week-paper section { border-top:1px solid #885e36; padding-top:.7em; margin-top:.7em; }
+.week-close { color:inherit; font:bold 17px var(--hud-font); border:0; background:none; padding:12px; }
+
+/* Incident notebook. The hedge map also uses week-paper, at its own scale. */
+.week-paper.case-book {
+  width:min(96vw,920px); max-width:98vw; max-height:96dvh; padding:0 18px 16px;
+  background:linear-gradient(110deg,#f9e9c8,#ead3a5 78%,#e0c397);
+  font-size:clamp(16px,1.5vw,19px); overscroll-behavior:contain;
+}
+.case-book button, .day-prep [data-incident] { -webkit-tap-highlight-color:transparent; }
+.case-book header {
+  position:sticky; top:0; z-index:1; background:#f0ddb4; text-transform:uppercase;
+  font:700 19px var(--hud-font); letter-spacing:.06em;
+}
+.case-book header b { padding-left:6px; }
+.case-book .week-close { line-height:20px; letter-spacing:0; }
+.case-book button:focus-visible { outline:3px solid #095951; outline-offset:1px; }
+.case-book .week-close:is(:hover,:focus-visible) { background:#7b3617; color:#fff5d8; }
+.case-page, .case-entry { display:grid; gap:20px; align-items:center; padding-top:16px; }
+.case-page { grid-template-columns:42% 1fr; }
+.case-copy { min-width:0; }
+.case-copy h2 { margin:0; line-height:1.04; font-size:1.5em; }
+.case-copy p { margin:9px 0 0; text-wrap:pretty; }
+.case-detail:empty { display:none; }
+.case-detail:focus { outline:none; }
+.case-detail { font-style:italic; color:#663411; border-left:3px solid #995530; padding-left:10px; }
+.week-picture {
+  width:100%; align-self:center; justify-self:center; border:5px solid #fff3d4; color:#432914;
+  box-shadow:1px 3px 6px #391b1466; background:#fff3d4; transform:rotate(-1deg);
+}
+.case-photo { display:block; position:relative; aspect-ratio:4/3; overflow:hidden; background:#382817; }
+.case-print { position:absolute; inset:-1%; background:url('../assets/week-clues.webp') no-repeat 0 0/200% 400%; }
+.case-inspect {
+  display:block; font-size:19px; line-height:1.15; padding:10px 0 6px; font-weight:bold;
+  letter-spacing:.04em; text-transform:uppercase;
+}
+.week-picture:is(:hover,:focus-visible):enabled { background:#ffdf89; border-color:#ffdf89; }
+.week-picture:disabled { opacity:1; filter:none; cursor:default; }
+.week-picture:disabled .case-inspect { display:none; }
+.week-picture:disabled .case-ring {
+  position:absolute; width:30%; aspect-ratio:1.3; border:3px solid #fff8cc; border-radius:54% 46% 52% 48%;
+  transform:translate(-50%,-50%) rotate(-12deg); box-shadow:0 1px 3px #371200,inset 0 1px 3px #371200;
+}
+.week-answers:not([hidden]) { display:grid; gap:7px; margin-top:14px; }
+.case-choice {
+  display:grid; grid-template-columns:1fr auto; align-items:center; gap:3px 8px; padding:9px 12px;
+  min-height:48px; background:linear-gradient(#403124,#251913); color:#ffedc8;
+  text-align:left; border:2px solid #5b3e22; border-radius:5px; font-size:19px; line-height:1.1;
+}
+.case-choice b { font-weight:600; }
+.case-price { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; color:#ffda8b; }
+.case-impact, .case-rig { grid-column:1/-1; font-size:.91em; color:#e4d1aa; }
+.case-rig { color:#badddc; }
+.case-choice:is(:hover,:focus-visible):enabled { background:#563a21; border-color:#e2a235; }
+.case-choice:disabled { background:#5a493c; color:#e8d8bc; border-style:dashed; }
+.case-choice:disabled .case-impact { color:#ffbda0; font-weight:bold; }
+.case-entry { grid-template-columns:23% 1fr; }
+.case-page + .case-entry, .case-entry + .case-entry { border-top:1px solid #946d45; margin-top:16px; }
+.case-entry .case-photo { border:4px solid #fff3d4; box-shadow:1px 2px 6px #391b1466; }
+.case-entry b span { text-transform:capitalize; }
+.case-action { display:flex; align-items:center; flex-wrap:wrap; gap:2px 12px; color:#71301a; font:600 18px var(--hud-font); margin:5px 0; }
+.case-action .case-price { color:#513818; }
+.case-entry p { margin:0; }
+
+@media (max-width:760px), (max-height:520px) {
+  .week-paper.case-book { padding:0 10px 10px; width:97vw; border-width:3px; font-size:16px; line-height:1.18; }
+  .case-page, .case-entry { padding-top:10px; gap:12px; }
+  .case-book header { font-size:16px; letter-spacing:.025em; }
+  .case-book .week-close { font-size:16px; padding-inline:7px; }
+  .case-choice { padding:6px 8px; gap:2px 5px; font-size:17px; }
+  .case-price .res { gap:3px; font-size:16px; }
+  .case-price .res img { width:20px; height:18px; }
+  .case-copy p, .week-answers:not([hidden]) { margin-top:7px; }
+  .case-inspect { font-size:17px; }
+  .case-action { font-size:16px; }
+}
+@media (max-width:620px) and (min-height:481px), (max-width:449px) {
+  .case-page { grid-template-columns:100%; gap:10px; }
+  .week-picture { width:min(95%,40dvh); }
+  .case-copy h2 { font-size:1.33em; }
+  .case-entry { grid-template-columns:27% 1fr; align-items:start; gap:9px; }
+  .case-entry .case-photo { border-width:2px; }
+  .case-action { display:grid; }
+  .case-book header b { padding-left:0; }
+  .case-book header { font-size:15px; }
+}
+@media (max-height:640px) and (max-width:620px), (max-height:435px) {
+  .examined .case-intro { display:none; }
+  .case-page { padding-top:7px; gap:8px; }
+  .case-copy h2 { font-size:1.15em; }
+  .week-picture { max-width:85dvh; }
+  .case-copy p, .week-answers:not([hidden]) { margin-top:5px; }
+  .week-answers:not([hidden]) { gap:4px; }
+  .case-choice { padding:4px 6px; gap:1px 4px; font-size:16px; }
+}
+@media (max-height:380px) and (min-width:450px) {
+  .case-page { grid-template-columns:36% 1fr; }
+  .week-paper.case-book { max-height:99dvh; padding:0 6px 5px; }
+  .case-copy p { line-height:1.1; }
+  .case-book header { line-height:1; }
+}

@@ -38,9 +38,12 @@ const spend = (state: GameState, hours: number): GameState => ({ ...state, hours
 export const canSetLamp = (state: GameState): boolean =>
   state.day === GARDEN_NIGHT && hasWindowPrint(state) && !lampSet(state);
 
+/** The time check shared by the yard, the dusk reminder and the action. */
+export const canTrySignal = (state: GameState): boolean => canSetLamp(state) && hasDaylight(state, LAMP_HOURS);
+
 /** Nothing is set twice, without the print, or in daylight the day no longer has: the same state comes back. */
 export function setLamp(state: GameState): GameState {
-  return canSetLamp(state) && hasDaylight(state, LAMP_HOURS) ? spend(markEpic(state, 'lamp'), LAMP_HOURS) : state;
+  return canTrySignal(state) ? spend(markEpic(state, 'lamp'), LAMP_HOURS) : state;
 }
 
 export const lampStrayed = (state: GameState, turn: LampWrongTurn): boolean => epicFlag(state, 'lampWrong.' + turn) > 0;
@@ -70,7 +73,7 @@ export const ashtrayLead = (state: GameState): boolean =>
 
 /** Whether the plaque on the house still has something to ask: the ashtray to look at, or the print to answer. */
 export const windowCalls = (state: GameState): boolean =>
-  windowStage(state) === 'print' || (windowStage(state) === 'before' && !coldAshtraySeen(state));
+  canTrySignal(state) || (windowStage(state) === 'before' && !coldAshtraySeen(state));
 
 /** The night of the gardens, the print brought home and the lamp never set: the work left undone is said once. */
 export const lampLeftUnset = (state: GameState): boolean => hasWindowPrint(state) && !lampSet(state);

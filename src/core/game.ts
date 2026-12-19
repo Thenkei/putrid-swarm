@@ -2,9 +2,9 @@
 // Every transition is a pure function; scenes never mutate GameState.
 
 import { BARRICADE, HOUSE_MAX_HP } from './data/devices';
-import { mechanicAtBench } from './mechanic-hours';
+import { camperBatteryDue, mechanicAtBench } from './mechanic-hours';
 import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMechanicSearch, recordMopedAskedRound, recordMopedAtDoor, recordMopedMissed } from './mechanic-invoice';
-import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef } from './data/locations';
+import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef, type SearchSpot } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
 import { markRefuge } from './refuge';
@@ -20,7 +20,7 @@ import { spotRevealed } from './planque';
 import { FAILED_ATTEMPT_NOISE, makeNoise, searchesLostToNoise } from './street-noise';
 import { hasSlipped, lootFor, recordSlip, type Finish } from './finish';
 import { unloadMoped } from './epics';
-import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationProgress, NeighborId, NightReport, OutingMark, ResourceId, Result } from './types';
+import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationProgress, NeighborId, NightReport, Outing, OutingMark, ResourceId, Result } from './types';
 import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
 import { gain } from './yard';
@@ -60,6 +60,11 @@ const STARTING_DEVICES: readonly Omit<DeviceInstance, 'id' | 'hp' | 'broken' | '
   { type: 'log', x: 10, y: 14 },
   { type: 'spikes', x: 14, y: 11 },
 ];
+
+import { beginWeek } from './week';
+
+/** Live campaigns get a saved schedule. Bare games remain useful for legacy saves and balance comparisons. */
+export const newCampaign = (seed: number) => beginWeek(newGame(seed));
 
 export function newGame(seed: number): GameState {
   const emptyProgress: LocationProgress = { searched: [], looted: [], covered: [], lootCheckedDay: null, visits: 0 };
@@ -190,7 +195,7 @@ export function remainingSearches(state: GameState, location: LocationDef): numb
 }
 
 /** Searches the chief still allows on this visit; Infinity where nobody counts them. */
-function chiefAllowance(state: GameState, location: LocationDef): number {
+export function chiefAllowance(state: GameState, location: LocationDef): number {
   return visitSearchLimit(location, state.day) - (state.flags[visitKeyFor(state, location.id)] ?? 0);
 }
 
@@ -220,13 +225,47 @@ export function noticeChiefEscort(state: GameState): GameState {
   return { ...state, flags: { ...state.flags, 'chief:escortedVisit': visit } };
 }
 
-/** Search limit and yard daylight after a trip at that limit, before any encounters. */
+/** Known opportunities before the trip. Never roll looting, encounters or actual yields
+ * for a forecast. A receipt is a pickup, not another search of the emptied bin. */
+export function visitBudget(state: GameState, location: LocationDef, requested = Infinity) {
+  const available = state.hoursLeft - roundTripHours(location) - greetingHours(state, location);
+  const reachable = available >= -1e-9;
+  const arrival = openViceOnReturn(state, location.id);
+  const progress = state.locations[location.id];
+  const freeVice = reachable && hasViceLeftovers(arrival, location.id, GARAGE_WORKBENCH)
+    && !progress.searched.includes(GARAGE_WORKBENCH);
+  const receipt = reachable && location.id === 'hardware' && state.springReceipt === 'left'
+    && progress.looted.includes(HARDWARE_SPRING_BIN);
+  const remaining = remainingSearches(state, location) - Number(freeVice);
+  const limit = Math.max(0, Math.min(Math.floor((available + 1e-9) / SEARCH_HOURS), remaining, visitSearchLimit(location, state.day)));
+  const paid = Math.min(limit, Math.max(0, Math.floor(requested)));
+  const hoursAfterReturn = Math.max(0, available - paid * SEARCH_HOURS);
+  const spots = location.spots.filter((spot, index) => paid > 0 && spotRevealed(state, spot)
+    && !progress.searched.includes(index) && !(freeVice && index === GARAGE_WORKBENCH));
+  const pickup = freeVice ? 'springs' : receipt ? 'wire' : null;
+  return { limit, paid, hoursAfterReturn, spots, pickup } as const;
+}
+
+/** What fits before the return time chosen on the map, even on a different road.
+ * Only known travel and greeting costs count. Never roll a meeting for a preview. */
+export function routeBudget(state: GameState, id: LocationId, yardMinutes?: number) {
+  const { limit, pickup, hoursAfterReturn } = visitBudget(state, LOCATIONS[id], 0);
+  const spare = daylightMinutes(hoursAfterReturn) - (yardMinutes ?? 0);
+  const paid = Math.min(limit, Math.max(0, Math.floor(spare / (SEARCH_HOURS * 60))));
+  return { searches: paid + Number(pickup === 'springs'), late: spare < 0, earliest: hoursAfterReturn };
+}
+
+/** The opened vice still counts as a search. Lifting a receipt does not. */
 export function planVisit(state: GameState, location: LocationDef): { searches: number; hoursAfterReturn: number } {
-  const time = state.hoursLeft - roundTripHours(location) - greetingHours(state, location);
-  const remaining = remainingSearches(state, location);
-  const free = time >= -1e-9 && hasViceLeftovers(state, location.id, GARAGE_WORKBENCH) && !state.locations.garage.searched.includes(GARAGE_WORKBENCH) ? 1 : 0;
-  const timed = Math.max(0, Math.min(Math.floor((time + 1e-9) / SEARCH_HOURS), remaining - free, visitSearchLimit(location, state.day)));
-  return { searches: free + timed, hoursAfterReturn: Math.max(0, time - timed * SEARCH_HOURS) };
+  const { paid, pickup, hoursAfterReturn } = visitBudget(state, location);
+  return { searches: paid + Number(pickup === 'springs'), hoursAfterReturn };
+}
+
+/** A chosen return time is advisory. Unplanned stops and search costs never change it. */
+export function returnMargin(state: GameState, hoursLeft = state.hoursLeft): number | null {
+  const target = state.outing?.yardMinutes;
+  if (target === undefined || state.where === 'home' || state.where === 'road') return null;
+  return daylightMinutes(hoursLeft - LOCATIONS[state.where].travelHours) - target;
 }
 
 /**
@@ -262,12 +301,29 @@ export function concealSpot(state: GameState, index: number): GameState {
   };
 }
 
-/** Discover at most one missing lot per visit. A resident keeps watch until their night. */
-function rollLooting(state: GameState, location: LocationDef, rng: Rng): number | undefined {
-  const { lootCheckedDay, searched, covered } = state.locations[location.id];
-  if (lootCheckedDay === null || searched.length >= location.spots.length) return;
+/** A resident keeps watch until their night. The clock starts on the first successful search. */
+function daysUnwatched(state: GameState, location: LocationDef): number {
+  const { lootCheckedDay } = state.locations[location.id];
   const guardedThrough = location.neighbor ? BOSS_NIGHT[location.neighbor] : 0;
-  const daysExposed = state.day - Math.max(lootCheckedDay, guardedThrough);
+  return lootCheckedDay === null ? 0 : Math.max(0, state.day - Math.max(lootCheckedDay, guardedThrough));
+}
+
+/** Only one ribbon can still be tied here. Torn ones remain on the painting, never on the itinerary.
+ * Hugo remembers where to look, not what the next visit will roll. */
+export function knownStash(state: GameState, id: LocationId) {
+  const { covered, searched } = state.locations[id];
+  const index = covered.find(i => !searched.includes(i));
+  if (index === undefined) return null;
+  const place = LOCATIONS[id];
+  const spot = place.spots[index];
+  if (!spot || !spotRevealed(state, spot)) return null;
+  return { index, spot, unwatched: daysUnwatched(state, place) > 0 };
+}
+
+/** Discover at most one missing lot per visit. */
+function rollLooting(state: GameState, location: LocationDef, rng: Rng): number | undefined {
+  const { searched, covered } = state.locations[location.id];
+  const daysExposed = daysUnwatched(state, location);
   if (daysExposed <= 0) return;
   // Equipment puzzles such as the crossbow case have no material lot to steal.
   const lots = location.spots.flatMap((spot, index) => {
@@ -281,7 +337,7 @@ function rollLooting(state: GameState, location: LocationDef, rng: Rng): number 
   return !covered.includes(target) || rng.chance(COVER_FIND_CHANCE) ? target : undefined;
 }
 
-export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome, DayError> {
+export function travelTo(state: GameState, id: LocationId, yardMinutes?: number): Result<TravelOutcome, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
   const location = LOCATIONS[id];
@@ -291,13 +347,20 @@ export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome
 
   const progress = state.locations[id];
   const rng = createRng(state.rng);
-  const arrival = openViceOnReturn(state, id);
+  const { outbound, ...arrival } = openViceOnReturn(state, id);
   const looted = rollLooting(arrival, location, rng);
-  const outing = { to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: true };
+  // Every approach, including the farm track, reaches the same shutter. The
+  // visit is rolled once. Reloading here must not cost a second drive or gift.
+  const shutter = id === 'garage' && camperBatteryDue(state);
+  const outing: Outing = {
+    to: id, trunk: NO_STOCK, parted: NO_STOCK, major: false, marks: [], quiet: !shutter,
+    ...(shutter && { shutter: { visit: 0, gift: {} } }),
+    ...(yardMinutes !== undefined && { yardMinutes }),
+  };
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
   let next: GameState = {
     ...arrival,
-    yard: driveThroughYard(arrival.yard),
+    yard: outbound ? arrival.yard : driveThroughYard(arrival.yard),
     where: id,
     hoursLeft: state.hoursLeft - location.travelHours,
     outing,
@@ -353,14 +416,18 @@ export function travelTo(state: GameState, id: LocationId): Result<TravelOutcome
           break;
       }
     }
+    const greeting = { visit, gift, ...(missesMoped && { missesMoped: true as const }), ...(askedRound && { askedRound: true as const }) };
     next = {
       ...next,
-      outing: next.outing && { ...next.outing, trunk: gain(next.outing.trunk, gift), quiet: false },
+      outing: next.outing && {
+        ...next.outing, trunk: gain(next.outing.trunk, gift), quiet: false,
+        ...(shutter && { shutter: greeting }),
+      },
       hoursLeft: next.hoursLeft - hoursLost,
       // Counts the day's meetings. Earlier saves stopped at 1, which still reads as met.
       flags: { ...next.flags, [key]: visit },
     };
-    meeting = { neighbor, first, gift, hoursLost, visit, ...(missesMoped && { missesMoped }), ...(askedRound && { askedRound }) };
+    meeting = { neighbor, first, hoursLost, ...greeting };
   }
 
   // Where nobody minds the place any more, somebody else may have had the same idea. Gérard on the road still minds his.
@@ -400,7 +467,10 @@ export interface SearchAttempt {
   readonly graded: (finish: Finish, portion?: 'oneBox') => SearchOutcome;
 }
 
-export function prepareSearch(state: GameState, spotIndex: number): Result<SearchAttempt, DayError> {
+/** Eligibility and price only. Showing the way out of a failed attempt never deals the next one. */
+export function searchTerms(state: GameState, spotIndex: number): Result<{
+  location: LocationDef; spot: SearchSpot; progress: LocationProgress; outing: Outing; opened: boolean; searchHours: number;
+}, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where === 'home' || state.where === 'road') return err({ code: 'not_there' });
   const location = LOCATIONS[state.where];
@@ -421,6 +491,13 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
   if (state.hoursLeft + 1e-9 < needed) return err({ code: 'no_time', needed });
 
   if (visitSearchesLeft(state, location) === 0) return err({ code: 'escorted_out' });
+  return ok({ location, spot, progress, outing, opened, searchHours });
+}
+
+export function prepareSearch(state: GameState, spotIndex: number): Result<SearchAttempt, DayError> {
+  const terms = searchTerms(state, spotIndex);
+  if (!terms.ok) return terms;
+  const { location, spot, progress, outing, opened, searchHours } = terms.value;
   const visitKey = visitKeyFor(state, location.id);
   const searchesThisVisit = state.flags[visitKey] ?? 0;
 
@@ -511,6 +588,10 @@ export function leaveLocation(state: GameState): Result<Departure, DayError> {
     if (!settled.ok) return err({ code: 'busy' });
     next = settled.value.state;
     forfeit = settled.value.resolution;
+    const change = forfeit?.standing;
+    if (next.outing && change && change.before !== change.after && forfeit?.outcome === 'conceded') {
+      next = { ...next, outing: { ...next.outing, returnFavor: change } };
+    }
   }
 
   next = { ...next, where: 'road', hoursLeft: Math.max(0, next.hoursLeft - location.travelHours) };
@@ -659,10 +740,18 @@ export function settleRadio(state: GameState, result: RadioResult): Result<GameS
   return ok({ ...day, hoursLeft: Math.min(DAY_HOURS, Math.max(0, day.hoursLeft - result.hours - after.hours)) });
 }
 
-export const clockLabel = (hoursLeft: number): string => {
-  const elapsed = DAY_HOURS - hoursLeft;
-  const total = Math.round((7 + elapsed) * 60);
+const clockMinutes = (hoursLeft: number) => Math.round((7 + (DAY_HOURS - hoursLeft)) * 60);
+
+/** Round once on the same side of the clock. A half-minute repair must not move the target a minute earlier. */
+export const daylightMinutes = (hoursLeft: number) => clockMinutes(0) - clockMinutes(hoursLeft);
+
+/** The yard closes at 19:00. The desk runs from 21:00 through midnight to 06:00. */
+export const nightClockLabel = (progress: number): string => timeLabel(Math.round((21 + progress * 9) * 60) % (24 * 60));
+
+export const clockLabel = (hoursLeft: number): string => timeLabel(clockMinutes(hoursLeft));
+
+function timeLabel(total: number): string {
   const h = Math.floor(total / 60);
   const m = total % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-};
+}

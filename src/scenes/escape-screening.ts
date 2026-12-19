@@ -1,5 +1,6 @@
 import type { Route } from '../core/escape';
 import { audio, type Sfx } from '../engine/audio';
+import { watched, markWatched } from '../engine/replays';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
 import { paintFilm, seconds, type Shot } from '../render/escape-film';
@@ -51,8 +52,13 @@ export class Screening {
     panel.after(this.strip);
     if (!calmMotion()) {
       panel.append(el('button', { class: 'escape-back escape-replay', text: L('Revoir la scène', 'Replay scene'), onClick: () => this.play() }));
-      this.play();
+      if (watched('skip') && watched(this.film)) this.finish();
+      else this.play();
     } else this.finish();
+  }
+
+  private get film() {
+    return this.shot + (this.shot === 'farewell' && this.route.week?.drummer ? '.knocks' : '');
   }
 
   private play() {
@@ -100,7 +106,7 @@ export class Screening {
     }
     if (this.shot === 'ridge' && crossed(2)) this.startBand(false);
     if (this.shot === 'sunday' && crossed(4.49)) this.startBand(true);
-    if (this.running && this.age >= seconds[this.shot]) this.finish();
+    if (this.running && this.age >= seconds[this.shot]) { markWatched(this.film); this.finish(); }
   }
 
   draw(ctx: CanvasRenderingContext2D) {

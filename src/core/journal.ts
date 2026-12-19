@@ -31,6 +31,19 @@ export function restoreJournal(value: unknown): JournalLine[] | undefined {
   });
 }
 
+/** Each written line belongs to its original page, even after going back in time. */
+export function writeNote(state: GameState, line: JournalLine, words: string): GameState {
+  if (!line.id.startsWith('ink.')) return state;
+  const before = state.journal ?? [];
+  const index = before.findIndex(l => l.id === line.id);
+  if (index < 0 && !words) return state;
+  const journal = [...before];
+  if (index < 0) journal.push({ ...line, words });
+  else if (!words) journal.splice(index, 1);
+  else journal[index] = { ...before[index]!, words };
+  return { ...state, journal };
+}
+
 /** Replaying the evening rolls its discoveries back, but keeps what the player wrote or edited by hand. */
 export function journalAfterRetry(evening: GameState, lost: GameState): GameState {
   if (!lost.journal) return evening;

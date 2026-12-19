@@ -120,7 +120,7 @@ try {
     const highlights = [...SECTOR_IDS.map(sector => ({ kind: 'breach', sector })),
       { kind: 'broken', deviceId: 1 }, ...[2, 3, 4].map(deviceId => ({ kind: 'catch', deviceId, kills: 4 }))];
     return highlights.map(highlight => {
-      const fixture = { ui: document.createElement('div'), state: { ...state, morningTape: undefined,
+      const fixture = { ui: document.createElement('div'), pointer: window.__app.pointer, state: { ...state, morningTape: undefined,
         yard: { ...state.yard, devices }, lastNight: { ...state.lastNight, highlight } } };
       const morning = new MorningScene(fixture);
       morning.enter();

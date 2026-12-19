@@ -1,40 +1,33 @@
 import { shouldPlayCrossing } from '../core/crossing';
-import { LOCATIONS } from '../core/data/locations';
-import { driveThroughYard } from '../core/driveway';
-import { clockLabel, travelTo, type TravelOutcome } from '../core/game';
-import { mechanicAtBench } from '../core/mechanic-hours';
-import { hearTip, passBy, honkTwice, type RoadStop } from '../core/roadside';
+import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
+import { journey, roadMotion } from '../core/journey';
+import { turnBack } from '../core/outbound';
+import { clockLabel, routeBudget, travelTo } from '../core/game';
+import { hearTip, passBy } from '../core/roadside';
 import type { GameState, LocationId } from '../core/types';
-import type { App, Scene } from '../engine/app';
+import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { line as L, S } from '../engine/i18n';
-import { rememberEnding } from '../engine/progress';
+import { fmt, line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
-import { calmMotion } from '../render/lighting';
-import { drawWindscreen } from '../render/windscreen';
+import { applyDayGrade, calmMotion } from '../render/lighting';
+import { countryRoad } from '../render/country-road';
 import { drawPlate, oneArmed } from './common';
-import { goCrossing, goEnd, goLocation, goMap } from './flow';
+import { goOutbound, goLocation, goMap } from './flow';
 import './roadside.css';
 
 /** A fork before travelTo commits a destination. Both branches share the same departure and RNG. */
 export class RoadsideScene implements Scene {
-  private atGarage = false;
-  private signal = -1;
-  private first = false;
-  private delivery: TravelOutcome | null = null;
-
-  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: RoadStop, private readonly windscreen?: HTMLCanvasElement) {}
+  constructor(private readonly app: App, private departure: GameState, private readonly planned: LocationId, private readonly stop: 'mail' | 'camper', private windscreen?: HTMLCanvasElement, private readonly yardMinutes?: number) {}
 
   enter(): void {
     hush();
     audio.setAmbience('day');
-    if (this.stop !== 'mail') {
-      for (const id of ['horn', 'broken', 'vo_road_invoice', 'vo_road_absent']) void audio.prepareSample(id);
-    }
-    if (this.stop === 'shutter') return this.drive('garage');
     const speaker = this.stop;
+    if (!this.windscreen) this.windscreen = this.parkedView();
+    const reply = this.departure.outbound?.reply;
+    if (reply) return this.routes(speaker, reply === 'window');
     const mail = speaker === 'mail';
     this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
       mail ? 'por_mail_alive' : 'por_rival_camper', null,
@@ -49,13 +42,39 @@ export class RoadsideScene implements Scene {
   }
 
   private listen(speaker: 'mail' | 'camper', windowOnly: boolean) {
+    const pending = this.departure.outbound;
+    if (!pending || pending.reply) return;
+    this.app.state = { ...hearTip(this.departure, speaker),
+      outbound: { ...pending, reply: windowOnly ? 'window' : 'stop' } };
+    this.app.save();
+    this.departure = this.app.state;
+    this.routes(speaker, windowOnly);
+  }
+
+  private routes(speaker: 'mail' | 'camper', windowOnly: boolean) {
     const mail = speaker === 'mail';
-    this.departure = hearTip(this.departure, speaker);
     const suggested = mail ? 'grocery' : 'garage';
-    const route = (id: LocationId, verb: string) => this.button(
-      verb + ' · ' + S().location[id].name + ' · ' + clockLabel(this.departure.hoursLeft - LOCATIONS[id].travelHours),
-      () => this.drive(id),
-    );
+    const route = (id: LocationId, verb: string) => {
+      const plan = routeBudget(this.departure, id, this.yardMinutes);
+      const arrival = clockLabel(this.departure.hoursLeft - LOCATIONS[id].travelHours);
+      const name = S().location[id].name;
+      const button = this.button(verb + ' · ' + name + ' · ' + arrival, () => this.drive(id));
+      button.dataset.destination = id;
+      const target = this.yardMinutes;
+      const count = fmt(L('{n} {n:fouille|fouilles}', '{n} {n:search|searches}'), { n: plan.searches });
+      const tip = target === undefined || plan.late
+        ? L('Retour au plus tôt ', 'Earliest return ') + clockLabel(plan.earliest)
+        : count + L(' · retour visé ', ' · home by ') + clockLabel(target / 60);
+      button.append(el('small', { class: 'road-return', text: tip }));
+      if (plan.late && target !== undefined) {
+        button.classList.add('road-late');
+        button.append(el('small', { text: L('Objectif dépassé · ', 'Misses target · ') + clockLabel(target / 60) }));
+      }
+      if (shouldPlayCrossing(this.departure, id)) {
+        button.append(el('small', { text: L('Traces de sabots sur la route', 'Hoofprints on the road') }));
+      }
+      return button;
+    };
     this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
       mail ? 'por_mail_alive' : 'por_rival_camper', windowOnly ? null : mail ? 'vo_road_mail' : 'vo_road_camper',
       windowOnly ? mail
@@ -79,14 +98,25 @@ export class RoadsideScene implements Scene {
     const image = el('img');
     image.alt = '';
     if (url) image.src = url;
-    const card = el('section', { class: 'road-talk' }, [
-      url ? image : null,
-      el('div', {}, [
+    const card = el('section', { class: this.windscreen ? 'road-talk at-stop' : 'road-talk' }, [
+      el('div', { class: 'road-speaker' }, [
+        url ? image : null,
         el('h2', { text: name }), el('p', { text: detail }),
+      ]),
+      el('div', { class: 'road-reply' }, [
         voice && el('blockquote', { text: S().voice[voice] }),
         el('div', { class: 'road-choices' }, actions),
       ]),
     ]);
+    card.addEventListener('keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.repeat && (event.key === 'Enter' || event.code === 'Space')) event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      const at = actions.findIndex(button => button === document.activeElement);
+      actions[(at + step + actions.length) % actions.length]?.focus();
+    });
     this.app.ui.replaceChildren(card);
     actions[0]?.focus({ preventScroll: true });
     if (voice) void audio.prepareSample(voice).then(() => {
@@ -97,77 +127,54 @@ export class RoadsideScene implements Scene {
   private drive(id: LocationId): void {
     hush();
     const state = this.departure;
-    if (shouldPlayCrossing(state, id)) {
-      this.app.state = { ...state, yard: driveThroughYard(state.yard) };
+    if (state.outbound && shouldPlayCrossing(state, id)) {
+      const { selected, searches } = state.outbound;
+      this.app.state = { ...state, outbound: { selected, searches, destination: id, stop: 'herd' } };
       this.app.save();
-      goCrossing(this.app, id);
+      goOutbound(this.app);
       return;
     }
-    const trip = travelTo(state, id);
-    if (!trip.ok) return goMap(this.app);
+    const trip = travelTo(state, id, this.yardMinutes);
+    if (!trip.ok) {
+      const back = turnBack(state);
+      this.app.state = back.state;
+      this.app.save();
+      return goMap(this.app, back.draft);
+    }
     const { state: arrived, meeting } = trip.value;
     const outing = arrived.outing && { ...arrived.outing, quiet: false };
-    const arrival = { state: { ...arrived, outing }, meeting };
-    if (id !== 'garage' || this.stop === 'mail' || state.flags['fm:passed:camper']) return this.enterShop(id, arrival);
-    this.atGarage = true;
-    const home = mechanicAtBench(arrival.state);
-    audio.play(home ? 'tin' : 'groan', .46);
-    this.show(L('Derrière le garage', 'Behind the garage') + ' · ' + clockLabel(arrival.state.hoursLeft),
-      null, home ? null : 'vo_road_absent',
-      home ? L('La dépanneuse est là. Gérard tousse derrière le rideau. « Une seconde, je finis ma colonne ! »', 'The tow truck is here. Gérard coughs behind the shutter. “One second, just adding this up!”')
-        : L('Deux traces fraîches de pneus. Sous le rideau, des doigts gris raclent le gravier. Puis d’autres.', 'Fresh tyre tracks. Grey fingers scrape the gravel under the shutter. Then more fingers.'),
-      [this.button(L('Rejoindre l’atelier à pied', 'Walk round to the workshop'), () => this.enterShop(id, arrival)),
-       this.button(L('Klaxonner deux fois', 'Honk twice'), () => this.honk(arrival))]);
-  }
-
-  private enterShop(id: LocationId, arrival: TravelOutcome): void {
-    this.app.state = arrival.state;
+    this.app.state = { ...arrived, outing };
     this.app.save();
-    goLocation(this.app, id, arrival.meeting);
+    goLocation(this.app, id, meeting);
   }
 
-  private honk(arrival: TravelOutcome): void {
-    hush();
-    this.app.ui.replaceChildren();
-    const state = honkTwice(arrival.state);
-    this.app.state = state;
-    this.app.save();
-    if (state.fate === 'horn') this.first = rememberEnding('town.horn');
-    else this.delivery = { ...arrival, state };
-    this.signal = 0;
-    audio.play('horn', .8);
-  }
-
-  update(dt: number): void {
-    if (this.signal < 0) return;
-    const was = this.signal;
-    this.signal += dt;
-    const at = (t: number) => was < t && this.signal >= t;
-    if (at(.23) || at(.74)) audio.fadeOut('horn', .05);
-    if (at(.49)) audio.play('horn', .8);
-    const trip = this.delivery;
-    if (trip && at(1)) {
-      this.signal = -1;
-      this.show(S().enemy.mechanic, 'por_mechanic_alive', 'vo_road_invoice',
-        L('Il cale la batterie dans le coffre et me tend le double rose.', 'He wedges the battery into the boot and hands me the pink copy.'),
-        [this.button(L('Entrer dans l’atelier', 'Enter the workshop'), () => this.enterShop('garage', trip))]);
-      return;
-    }
-    if (at(1)) audio.play('broken');
-    if (at(1.45)) audio.play('horn', .72, .9);
-    if (at(3.2)) goEnd(this.app, { firstTime: this.first });
-  }
+  update(): void {}
 
   exit(): void { hush(); }
 
+  /** Rebuild the illustrated stop after reload without replaying boarding or the radio. */
+  private parkedView(): HTMLCanvasElement | undefined {
+    const state = this.departure;
+    const frame = document.createElement('canvas');
+    frame.width = STAGE_W;
+    frame.height = STAGE_H;
+    const ctx = frame.getContext('2d')!;
+    const parked = state.outbound?.parked;
+    const time = parked?.seconds ?? (calmMotion() ? 0 : journey(state, true, this.stop).seconds);
+    const metres = parked?.metres ?? roadMotion(time, true).remaining;
+    const dusk = 1 - state.hoursLeft / DAY_HOURS;
+    if (!countryRoad(ctx, state.seed + state.day * 17, metres, 0, 0, -1, this.stop, time, dusk)) return;
+    applyDayGrade(ctx, { x: 0, y: 0, w: STAGE_W, h: STAGE_H }, dusk);
+    return frame;
+  }
+
   render(ctx: CanvasRenderingContext2D): void {
-    if (this.signal >= 1 && !this.delivery) return drawWindscreen(ctx, calmMotion() ? 1 : Math.min(1, this.signal - 1));
-    if (!this.atGarage && this.windscreen) {
+    if (this.windscreen) {
       ctx.drawImage(this.windscreen, 0, 0);
       return;
     }
-    drawPlate(ctx, this.atGarage ? 'plate_town' : 'plate_drive_road', { oneArmed: oneArmed(this.departure), focusY: .64 });
-    if (this.atGarage || this.departure.day !== 4) return;
+    drawPlate(ctx, 'plate_drive_road', { oneArmed: oneArmed(this.departure), focusY: .64 });
+    if (this.departure.day !== 4) return;
     // The line disappears behind the hedges on either side of the road.
     const t = calmMotion() ? 0 : performance.now() / 1000;
     ctx.save();

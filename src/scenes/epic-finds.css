@@ -49,3 +49,89 @@
 .find-dialog .room-painting .snack-menu { left:76%; top:85.8%; width:10.5%; translate:-50% -50%; transform:perspective(420px) rotateX(58deg) rotate(-14deg); filter:drop-shadow(0 2px 2px #1d120977); }
 .find-dialog .room-painting :is(.is-gone,.is-held) { opacity:0; }
 .find-dialog .room-painting .is-leaving { transition:opacity .5s ease-in, translate .5s ease-in; translate:-50% 14%; }
+
+/* A small folded corner at the till echoes the paper tab on the route card.
+ * Keep the painted spot and its touch-list entry on the same clue. */
+.epic-find.snack-lead::after {
+  content:""; position:absolute; width:17px; height:17px; top:-11px; left:50%;
+  translate:-50% -50%; rotate:45deg; background:#fff0bf;
+  border-right:5px solid #bc7330; border-bottom:5px solid #bc7330;
+  box-shadow:2px 2px 4px #1f0a01a8; pointer-events:none;
+}
+.place-list-item.snack-lead { border-color:#e4b770; box-shadow:inset 4px 0 #e4b770; padding-left:10px; }
+.place-list-item.snack-lead b { color:#ffdb91; }
+
+.at-snack .snack-papers {
+  display:flex; grid-row:4; align-items:center; justify-content:center;
+  gap:8px; padding:4px 10px 8px; color:#f3e8ca; background:#100e0b; border-top:1px solid #423421;
+}
+.at-snack .snack-papers[hidden] { display:none; }
+.snack-papers button {
+  display:flex; justify-content:center; align-items:center; gap:9px; flex:1; max-width:242px;
+  min-height:44px; padding:4px 6px; border:1px solid #685130; border-radius:3px;
+  background:#251d14; color:#f4e3ba; font:600 clamp(15px,2.4vh,18px)/1 var(--hud-font);
+  text-transform:uppercase; cursor:pointer;
+}
+.snack-papers button::before {
+  content:""; display:grid; place-items:center; width:17px; height:20px; rotate:-6deg;
+  background:linear-gradient(225deg,#251d14 4px,#c2a876 4px 7px,#f6e1ab 7px);
+  color:#325447; font:bold 17px/1 Georgia,serif;
+}
+.snack-papers button[data-read=true]::before { content:"✓" / ""; }
+.snack-papers button:is(:hover,:focus-visible,[aria-pressed=true]) { border-color:#efb556; color:#ffcb6a; }
+.snack-papers button[aria-pressed=true] { box-shadow:inset 0 -3px #efb556; }
+.snack-hours {
+  display:flex; flex-wrap:wrap; gap:2px 16px; justify-content:center; align-items:center;
+  min-height:44px; font-size:clamp(16px,2.5vh,20px);
+}
+.snack-hours b { color:#efbd64; }
+.at-snack .lived-choices {
+  position:sticky; bottom:0; clear:both; background:#0c0a08; box-shadow:0 -4px 10px #0c0a08;
+}
+.at-snack .lived-story { padding-bottom:0; }
+.at-snack.lived-close .lived-story { pointer-events:auto; }
+.at-snack .lived-choices .btn-primary { min-height:44px; }
+@media (orientation:portrait) {
+  .at-snack .lived-top .room-wide { position:static; order:2; margin:0 auto 0 6px; }
+  .at-snack .lived-top:has(.room-wide:not([hidden])) h2 { display:none; }
+  .at-snack .lived-picture { height:min(38dvh,100vw); }
+  .at-snack .room-mat { width:max(100%,min(76dvh,200vw)); }
+}
+@media (orientation:portrait), (max-height:520px) {
+  /* The lifted sheet occupies the centre. Leave its drawing clear and keep
+     the same gesture in the action line under the text. */
+  .at-snack .lived-chevrons { display:none; }
+  .at-snack .room-board > .find-insert[data-held] {
+    top:50%; left:var(--paper-x); translate:-50% -50%; max-height:86%; max-width:39%;
+    animation:none;
+  }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .at-snack {
+    grid-template-columns:minmax(0,53fr) minmax(0,47fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  .at-snack .snack-papers { padding-block:2px; grid-column:1/-1; grid-row:3; }
+  .at-snack .lived-top { grid-column:1/-1; justify-content:space-between; }
+  .at-snack .lived-top h2 { display:none; }
+  .at-snack .lived-top .room-wide { margin:0 auto; }
+  .at-snack .lived-picture {
+    --counter-h:min(100dvh - 106px,48vw);
+    height:var(--counter-h); align-self:center; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  }
+  .at-snack .room-mat { position:relative; height:100%; width:max(100%,calc(var(--counter-h) * 2)); }
+  .at-snack .lived-story {
+    grid-area:2/2; background:none; max-height:none; min-height:0; margin:0; padding:6px 12px 0;
+    height:100%; pointer-events:auto;
+  }
+  .at-snack .lived-note, .at-snack .lived-story > .find-said { font-size:16px; line-height:1.32; }
+}
+@media (max-width:540px) {
+  .at-snack .lived-top { column-gap:4px; padding-inline:6px; }
+  .at-snack .lived-top :is(.lived-leave,.notebook-open,.room-wide) { font-size:15px; letter-spacing:0; padding-inline:6px; }
+}
+@media (max-width:380px) {
+  .at-snack .lived-top h2 { font-size:14px; letter-spacing:.08em; }
+  .at-snack .lived-note, .at-snack .lived-story > .find-said { font-size:16px; line-height:1.32; }
+  .at-snack .lived-choices .btn-primary { font-size:16px; }
+}

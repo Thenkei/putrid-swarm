@@ -36,6 +36,19 @@ export function clear(node: HTMLElement): void {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
 
+/** Let the arrows choose a side without overriding native Space, Enter or Tab. */
+export function choiceRow(left: HTMLButtonElement, right: HTMLButtonElement): HTMLDivElement {
+  const row = el('div', { class: 'row' }, [left, right]);
+  row.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'ArrowLeft') left.focus();
+    else if (event.code === 'ArrowRight') right.focus();
+    else return;
+    event.preventDefault();
+  });
+  return row;
+}
+
 /** Keep Tab inside an open dialog. Leaving the game window also pauses play. */
 export function keepTab(panel: HTMLElement, event: KeyboardEvent): void {
   if (event.key !== 'Tab' || event.defaultPrevented) return;

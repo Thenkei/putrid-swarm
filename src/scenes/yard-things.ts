@@ -92,6 +92,12 @@ export function layThings(things: readonly Lying[], view: View, frame: { x: numb
     const wide = mark?.offsetWidth || 160, high = mark?.offsetHeight || 36;
     let x = Math.max(clear.left, Math.min(clear.right, p.x - frame.x));
     const y = Math.max(clear.top + high / 2, Math.min(clear.bottom - high / 2, p.y - frame.y));
+    // On the map the mark is a centred circle. Keep the entire hit area clear
+    // of the desk, including the larger targets used on touch screens.
+    if (wide === high) {
+      x = Math.max(clear.left + wide / 2, Math.min(clear.right - wide / 2, x));
+      return { thing, x, y, side: 'right' as const, from: x - wide / 2, to: x + wide / 2, high };
+    }
     // To the right of the pin if the name fits there, else to its left; on a window too narrow for either, the pin gives way.
     const fitsRight = x - PIN_LEAD + wide <= clear.right + PIN_LEAD, fitsLeft = x + PIN_LEAD - wide >= clear.left - PIN_LEAD;
     const side: 'left' | 'right' = fitsRight && (x <= (clear.left + clear.right) / 2 || !fitsLeft) ? 'right' : fitsLeft ? 'left' : 'right';

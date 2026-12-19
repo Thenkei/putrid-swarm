@@ -3,23 +3,22 @@
 // of that scene held still, with what the song was worth written over it. A fallen house is told in
 // one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
+import { nightTraces, type TraceSpot } from './night-traces';
+import { sectorRotation } from '../render/projection';
+import './end.css';
 import { drawLastMenu } from '../render/last-menu';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { hush, say } from '../engine/voice';
 import { drawWindscreen } from '../render/windscreen';
-import { RewindScene, rewindLabel, replayState } from './rewind';
-import { daybreakOf, legacyEvening, offersDayAgain } from './day-retry';
+import { openRewind, rewindLabel } from './rewind';
+import { daybreakOf, legacyEvening, lostNight, offersDayAgain, replayState } from './day-retry';
 import { stoveReserved } from '../core/stove';
 import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
-import { keepBeatsSeen } from '../core/beats';
-import { journalAfterRetry } from '../core/journal';
-import { keepEbbHeard } from '../core/ebb-lines';
-import { keepHerdLines } from '../core/crossing';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
-import { neighborsStopped, newGame, retryChapter } from '../core/game';
+import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
 import { fallenGardenPicture } from '../core/pictures';
 import { hasLeftArm } from '../core/orchard';
 import { allyOf, epilogueOf } from '../core/radio';
@@ -27,11 +26,12 @@ import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt } from '../engine/i18n';
+import { S, fmt, line as L } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
 import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
 import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
+import { bandPhotosButton } from './band-credits';
 import { endingsTally } from '../engine/progress';
 import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
@@ -62,7 +62,7 @@ export class EndScene implements Scene {
   private album: HTMLButtonElement | null = null;
   private collapse = false;
   private recap!: HTMLElement;
-  /** Null when the orchard ended the run. */
+  /** Null for an ending with its own scene, such as the orchard or garage. */
   private readonly kind: FinaleKind | null;
   /** The evening before the lost night, so "replay this night" restores exactly what was at stake. */
   private readonly retry: GameState | null = null;
@@ -76,13 +76,13 @@ export class EndScene implements Scene {
     const state = app.state;
     this.kind = state ? finaleOf(state) : null;
     // Nobody replays a night after holding all seven: only a lost house offers it.
-    if (state && state.phase === 'lost' && (state.fate === null || state.fate === 'charred' || state.fate === 'outside' || state.fate === 'werewolves')) {
+    if (state && lostNight(state)) {
       const points = app.history(state).filter(point => point.state.day === state.day);
       const dusk = points.find(point => point.moment === 'night');
       const saved = dusk?.state ?? legacyEvening(state);
       this.retry = saved ? replayState({ moment: 'night', state: saved }, state) : null;
       const morning = offersDayAgain(state) && (points.find(point => point.moment === 'morning')?.state ?? daybreakOf(state));
-      this.dayRetry = morning ? journalAfterRetry(keepHerdLines(keepEbbHeard(keepBeatsSeen(morning, state), state), state), state) : null;
+      this.dayRetry = morning ? replayState({ moment: 'morning', state: morning }, state) : null;
     }
   }
 
@@ -109,6 +109,11 @@ export class EndScene implements Scene {
     // Nights held: all of them at the seventh dawn; up to the lost one otherwise; the orchard comes the morning after its night.
     const held = dawn ? LAST_NIGHT : (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
 
+    const counts = { ...totals, held };
+    const stats = el('ul', { class: 'end-stats' }, (['held', 'kills', 'triggers', 'searches'] as const).map(key =>
+      el('li', {}, [el('b', { text: String(counts[key]) }), ' ', fmt(s.end.stats[key], { n: counts[key] })])));
+    if (state && !hasLeftArm(state)) stats.append(el('li', { class: 'end-arm', text: s.end.oneArm }));
+
     const buttons: HTMLElement[] = [];
     const primary = (label: string, onClick: () => void): HTMLElement => el('button', { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`, text: label, onClick });
     // A chapter ended it: the night before was won, so it is that morning that is played again.
@@ -133,34 +138,27 @@ export class EndScene implements Scene {
         }),
       );
     }
-    if (this.dayRetry) {
-      const morning = this.dayRetry;
-      buttons.push(
-        primary(s.end.retryDay, () => {
-          const dawn = this.app.history(morning).find(p => p.moment === 'morning' && p.state.day === morning.day);
-          if (dawn) this.app.rewind(dawn, morning);
-          else {
-            this.app.state = morning;
-            this.app.save();
-          }
-          goDay(this.app, { reveal: true });
-        }),
-      );
-    }
+    const morning = this.dayRetry;
+    if (morning) buttons.push(primary(s.end.retryDay, () => this.retryDay(morning)));
     // The song again, from the shed: the run stays where it ended, only the record can move.
     // Left before its first note, the song was never played: the same action plays it, not again.
     const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
     if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
+    if (dawn && state && this.options.song?.result.full) buttons.push(bandPhotosButton(this.app, state));
     if (state && this.app.history(state).length) {
-      buttons.push(primary(rewindLabel(), () => this.app.go(() => new RewindScene(this.app, state, true))));
+      buttons.push(primary(rewindLabel(), () => openRewind(this.app, state)));
     }
     buttons.push(
-      primary(s.end.newGame, () => {
-        // A new run starts from a clean state: nothing of the previous one survives.
-        this.app.state = newGame((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-        this.app.save();
-        goDay(this.app, { reveal: true });
-      }),
+      primary(s.end.newGame, () => this.confirm(
+        L('Remplacer cette partie ?', 'Replace this run?'),
+        L('Tu repartiras au jour 1. Les points de reprise de cette partie seront effacés. Tu garderas tes fins et tes records.',
+          'You’ll start on day 1 and lose the checkpoints for this run. Your endings and records will stay.'),
+        s.end.newGame, () => {
+          this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+          this.app.save();
+          goDay(this.app, { reveal: true });
+        },
+      )),
       el('button', { class: 'btn', text: s.end.menu, onClick: () => goTitle(this.app) }),
       el('button', { class: 'btn', text: s.credits.menu, onClick: () => this.app.go(() => new CreditsScene(this.app)) }),
     );
@@ -181,6 +179,22 @@ export class EndScene implements Scene {
       const n = this.options.previousCount ?? Math.max(0, seen - 1);
       this.album.textContent = fmt(s.end.seen, { n, total });
     }
+    const tracks = state && nightTraces(this.app.ui, state, morning ? {
+      label: L('Reprendre ici', 'Retry here'),
+      inspect: (target, dialog) => {
+        const hour = clockLabel(morning.hoursLeft);
+        this.confirm(
+          L(`Reprendre le jour ${morning.day} à ${hour} ?`, `Retry day ${morning.day} at ${hour}?`),
+          target.label + ' · ' + target.detail + '. ' +
+            L('Tu retrouveras ces pas en blanc dans le jardin. La suite de cette partie sera remplacée.',
+              'You’ll see these steps in white in the yard. Progress after this point will be replaced.'),
+          s.end.retryDay, () => {
+            dialog.close();
+            this.retryDay(morning, target);
+          },
+        );
+      },
+    } : undefined);
     this.recap = el('div', { class: `center-col end ${fate === 'lift' ? 'lift-ending' : this.kind ?? 'fate'}` }, [
       el('div', { class: 'end-details' }, [
         this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
@@ -188,10 +202,10 @@ export class EndScene implements Scene {
         el('p', { class: 'end-story', text }),
         this.songCard(),
         this.radioLine(state),
-        el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
+        stats,
       ]),
       el('div', { class: 'row end-actions' }, buttons),
-      this.album,
+      el('div', { class: 'end-links' }, [tracks, this.album]),
     ]);
     this.recap.hidden = this.collapse;
     this.app.ui.append(this.recap);
@@ -199,6 +213,40 @@ export class EndScene implements Scene {
       this.skip = el('button', { class: 'btn ending-skip', text: s.end.recap, onClick: () => this.showRecap() });
       this.app.ui.append(this.skip);
     }
+  }
+
+  /** A marked step is a visual aid only. Both ways back restore the exact same checkpoint. */
+  private retryDay(morning: GameState, target?: TraceSpot): void {
+    const dawn = this.app.history(morning).find(p => p.moment === 'morning' && p.state.day === morning.day);
+    if (dawn) this.app.rewind(dawn, morning);
+    else {
+      this.app.state = morning;
+      this.app.save();
+    }
+    goDay(this.app, target ? {
+      morningView: { rot: sectorRotation(target.sector), zoom: 1.2, cx: target.spot.x, cy: target.spot.y },
+      footprints: { ...target.trace, previousAttempt: true },
+    } : { reveal: true });
+  }
+
+  private confirm(title: string, text: string, label: string, proceed: () => void): void {
+    const back = el('button', { class: 'btn', text: S().title.back, onClick: () => dialog.close() });
+    const accept = el('button', { class: 'btn btn-primary', text: label, onClick: () => {
+      dialog.close();
+      proceed();
+    } });
+    const dialog = el('dialog', { class: 'end-confirm' }, [
+      el('h2', { text: title }), el('p', { text }), el('footer', {}, [back, accept]),
+    ]);
+    dialog.setAttribute('aria-label', title);
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    this.app.ui.append(dialog);
+    dialog.showModal();
+    back.focus({ preventScroll: true });
+    // The second tap of a double tap can land on the newly opened dialog.
+    accept.disabled = true;
+    window.setTimeout(() => { accept.disabled = false; }, 320);
   }
 
   /** A fallen house: the sentence of that night's neighbour or the plain one, then the tarp nobody has lifted. */
@@ -233,15 +281,23 @@ export class EndScene implements Scene {
     const s = S().end.jam;
     const { result, record } = song;
     const mode = S().finale.mode[result.mode].name;
-    const standing = record.beaten
-      ? el('div', { class: 'jam-record beaten' }, [el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous?.mown ?? 0 }) })])
-      : record.previous === null
-        ? el('div', { class: 'jam-record first' }, [el('span', { text: fmt(s.firstRecord, { mode }) })])
-        : el('div', { class: 'jam-record' }, [el('span', { text: fmt(s.record, { mode, n: record.record.mown }) })]);
+    const standing = el('div', { class: 'jam-record' });
+    if (!record.record?.score) {
+      standing.textContent = s.noScore;
+    } else if (record.beaten && record.previous) {
+      standing.classList.add('beaten');
+      standing.append(el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous.score }) }));
+    } else if (!record.previous?.score) {
+      standing.classList.add('first');
+      standing.textContent = fmt(s.firstRecord, { mode });
+    } else {
+      standing.textContent = fmt(s.record, { mode, n: record.record.score });
+    }
     return el('div', { class: 'jam-result' }, [
-      el('div', { class: 'jam-total' }, [el('b', { text: String(result.mown) }), el('span', { text: fmt(s.mown, { n: result.mown }) })]),
+      el('div', { class: 'jam-total' }, [el('b', { text: String(result.score) }), el('span', { text: S().finale.guitar })]),
       el('div', { class: 'jam-lines' }, [
-        el('span', { text: fmt(s.detail, { best: result.best, perfect: result.perfect, mode }) }),
+        el('span', { text: fmt(s.detail, { hits: result.hits, best: result.best, perfect: result.perfect }) }),
+        el('span', { text: `${result.mown} ${fmt(s.mown, { n: result.mown })} · ${mode}` }),
         el('span', { class: result.full ? 'full' : 'early', text: result.full ? s.full : s.early }),
       ]),
       standing,

@@ -37,6 +37,143 @@
 .seal-counter img { display: block; width: 100%; height: auto; }
 .seal-caption { margin: 9px 0 0; font-size: clamp(16px, 2.4vw, 21px); }
 
+/* Short screens keep the register legible. The page can also be scrolled with keys or a finger. */
+.seal-read:has(.seal-read-more) > .lived-leave { grid-column: 1; max-width: calc(100% - 102px); }
+.seal-read-more {
+  grid-area: 1 / 1; justify-self: end; align-self: center; margin: 5px 10px 0 0;
+  min-height: 44px; padding: 3px 8px; color: #ffda8b;
+  font: 600 17px/1.1 var(--hud-font); border: 1px solid #aa8555; border-radius: 3px; background: #211d18;
+}
+/* Full-size close-ups use the viewport, independent of the scale of the room behind them. */
+.seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) {
+  --space: clamp(5px, 1.5dvh, 14px);
+  --words: clamp(16px, 2.7dvh, 20px);
+  grid-template-columns: minmax(0, 1fr);
+  width: min(96vw, 910px); max-width: 96vw; padding: var(--space); gap: var(--space);
+}
+.seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped)[open] { display: grid; }
+.seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) h2 {
+  grid-area: title; margin: 0; font-size: clamp(19px, 3.8dvh, 29px); line-height: 1.1;
+}
+.seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) .seal-actions {
+  grid-area: actions; margin: 0; justify-content: center; flex-wrap: nowrap; gap: var(--space);
+}
+.seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) .btn {
+  flex: 1; padding: 3px 4px; max-width: 355px; font-size: clamp(15px, 2.4dvh, 18px); line-height: 1.1;
+  letter-spacing: .02em; text-wrap: balance;
+}
+
+/* Copies of the two clues can be unfolded in either order. The missing digit stays blotted. */
+.seal-notes { grid-area: notes; display: flex; gap: var(--space); justify-content: center; }
+.seal-notes:empty, .seal-forecast:empty { display: none; }
+.seal-clue {
+  background: repeating-linear-gradient(0deg,#71512b17 0 1px, transparent 1px 18px),#e2cc9c;
+  box-shadow: 0 2px 3px #100c0899; border: 0; border-left: 4px double #956755;
+  color: #473522; padding: 4px; min-height: 44px;
+  display: flex; align-items: center; justify-content: space-evenly; gap: 5px;
+  font: 600 clamp(15px,2.4dvh,19px)/1.05 var(--hud-font);
+}
+.seal-clue[data-source=receipt] { background-color: #e4b7aa; color: #512e36; }
+.seal-clue:hover, .seal-clue:focus-visible { outline: 2px dashed currentColor; outline-offset: -4px; }
+.seal-notes .seal-clue { flex: 1; max-width: 230px; }
+.seal-clue b { font: bold clamp(21px,3dvh,25px)/1.4 Kalam, cursive; white-space: nowrap; }
+/* The glyph behind the ink blot is wider than the ink itself. */
+.seal-clue .seal-blot { width: .56em; height: .7em; line-height: .7; vertical-align: middle; overflow: hidden; }
+
+/* Rack. Leave the whole illustration, the numbers and the player's way out visible together. */
+.seal-dialog.seal-inspect {
+  height: min(96dvh, 530px); grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  grid-template-areas: 'art title' 'art notes' 'art numbers' 'art status' 'art forecast' 'art actions';
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
+}
+.seal-inspect h2, .seal-inspect .seal-status { align-self: center; }
+.seal-numbers { grid-area: numbers; display: grid; grid-template-columns: repeat(4,1fr); gap: var(--space); }
+.seal-numbers button {
+  min-height: 44px; padding: 4px 2px 0; border: 1px solid #916e48; background: #372b20; color: #ffe5b6;
+  font: 700 clamp(21px, 3.2dvh, 26px)/1.38 Kalam, cursive; border-radius: 3px;
+}
+.seal-numbers button.broken { color: #cabb9f; text-decoration: line-through; text-decoration-color: #ee9476; }
+.seal-numbers button[aria-pressed=true], .seal-numbers button:hover:enabled { color: #261b12; background: #ffcd73; }
+.seal-inspect .seal-status {
+  grid-area: status; min-height: 0; margin: 0; max-height: 100%; overflow: auto; font-size: var(--words);
+  line-height: 1.27; text-wrap: pretty; color: #f3e5c4;
+}
+.seal-forecast {
+  grid-area: forecast; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; margin: 0;
+  font-size: clamp(14px, 2.5dvh, 19px); line-height: 1.1; color: #ffcf7e;
+}
+.seal-forecast .late { color: #ff9a76; text-decoration: underline; }
+
+/* The canvas case, then the open parcel on the counter. */
+.seal-dialog.crossbow-reveal {
+  width: min(96vw, 1050px);
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas: 'art title' 'art story' 'art clue' 'voice actions';
+  grid-template-rows: auto minmax(0, auto) auto auto;
+}
+.crossbow-art { grid-area: art; align-self: stretch; width: 100%; height: 100%; min-height: 0; object-fit: contain; background: #120e09; }
+.crossbow-reveal .seal-clue { grid-area: clue; }
+.crossbow-caption { grid-area: story; overflow: auto; min-height: 0; align-self: center; max-height: 100%; }
+.crossbow-caption p, .crossbow-voice, .seal-unwrapped .seal-caption { margin: 0; font-size: var(--words); line-height: 1.25; text-wrap: pretty; }
+.crossbow-caption .crossbow-kicker { color: #ffd58c; font-weight: 600; }
+.crossbow-caption p + p { margin-top: var(--space); }
+.crossbow-tips { font-style: italic; }
+.crossbow-voice { grid-area: voice; align-self: center; color: #ffda8b; padding-left: 9px; border-left: 2px solid #976a39; }
+.seal-dialog.seal-unwrapped {
+  grid-template-areas: 'title' 'art' 'caption' 'actions'; grid-template-rows: auto minmax(0, auto) auto auto;
+}
+.seal-unwrapped .seal-counter { grid-area: art; width: 100%; height: 100%; min-height: 0; aspect-ratio: auto; }
+.seal-unwrapped img { width: 100%; height: 100%; object-fit: contain; }
+.seal-unwrapped .seal-caption { grid-area: caption; text-align: center; }
+
+@media (min-height: 610px) and (min-width: 930px) and (orientation: landscape) {
+  .seal-inspect { --words: 19px; }
+  .seal-inspect h2 { padding: 7px 0; }
+  .seal-inspect .seal-clue { flex-direction: column; min-height: 114px; transform: rotate(-1deg); }
+  .seal-inspect .seal-clue[data-source=receipt] { transform: rotate(1deg); }
+  .seal-inspect .seal-clue b { font-size: 39px; }
+  .seal-numbers { margin-top: 12px; }
+  .seal-numbers button { min-height: 58px; font-size: 30px; }
+  .seal-inspect .seal-status { padding: 0 6px; font: italic 18px/1.4 Georgia, serif; }
+  .seal-forecast { border-top: 1px solid #785836; padding-top: 12px; }
+}
+@media (orientation: portrait) {
+  .seal-dialog.seal-inspect {
+    height: min(96dvh, 105vw + 268px, 860px); width: min(96vw, 540px);
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto auto auto auto;
+    grid-template-areas: 'title' 'art' 'numbers' 'notes' 'status' 'forecast' 'actions';
+  }
+  .seal-dialog.crossbow-reveal {
+    width: min(96vw, 600px); grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'title' 'art' 'clue' 'story' 'voice' 'actions';
+    grid-template-rows: auto minmax(80px, 1fr) auto auto auto auto;
+  }
+}
+@media (max-height: 620px), (max-width: 640px) {
+  .seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) { --space: 5px; --words: 16px; }
+  .seal-dialog:is(.seal-inspect, .crossbow-reveal, .seal-unwrapped) h2 { font-size: 19px; }
+  .seal-inspect .seal-status { line-height: 1.14; }
+  .seal-dialog.crossbow-reveal { --words: 15px; }
+  .crossbow-caption p, .crossbow-voice { line-height: 1.15; }
+}
+@media (max-width: 540px) and (orientation: landscape) {
+  .seal-notes .seal-clue > span { max-width: 63px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .seal-dialog.seal-inspect { grid-template-columns: minmax(0, 1fr) minmax(250px, 1.33fr); }
+  .seal-notes .seal-clue { justify-content: space-around; }
+  .seal-dialog.crossbow-reveal {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, .92fr);
+    grid-template-areas: 'art title' 'art story' 'clue story' 'voice actions';
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+  .seal-dialog.seal-unwrapped {
+    grid-template-areas: 'art title' 'art caption' 'art actions';
+    grid-template-columns: minmax(0, 2.2fr) minmax(165px, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .seal-unwrapped .seal-caption { text-align: left; align-self: center; }
+}
+
 /* Papers: the picture carries no word; every line is written over it. */
 .seal-paper {
   position: relative; box-sizing: border-box; margin: 0 auto;
@@ -59,12 +196,6 @@
 .seal-receipt { width: min(300px, 80vw); aspect-ratio: 500 / 763; padding: 13% 9% 0 11%; font-size: 18px; line-height: 1.55; color: #3b2b35; }
 .seal-receipt .seal-stamp { margin: 0 0 4px; }
 .seal-receipt .seal-printed { font: 700 15px/1.6 Georgia, serif; letter-spacing: .08em; text-transform: uppercase; color: #5b3550; }
-.crossbow-reveal > .seal-receipt {
-  position: absolute; right: 34px; top: 26px; width: 214px; padding: 30px 18px 0 24px; font-size: 15px; line-height: 1.5;
-  transform: rotate(3deg); box-shadow: 4px 9px 22px #000c;
-}
-.crossbow-reveal > .seal-receipt .seal-printed { font-size: 12px; }
-
 /* The register's page: the red margin a fifth of the way in, a ruled line every thirtieth of the height. */
 /* The page holds six entries at most (day 5, since the tow truck's half box of shells came in); on a narrow screen they run long,
    and the paper stretches rather than let the last one fall off its curled foot. */
@@ -76,42 +207,34 @@
 .seal-register li + li { margin-top: .8em; }
 .seal-register .seal-register-late { color: #24324f; }
 
-/* The rack, at the size of its retouch; the numbers are written on its four blank tags. */
+/* The close-up is painted at 460 × 520. Give each parcel its own lean from top to bottom,
+   including the hit area, the selection and the opened paper. */
+.seal-display { grid-area: art; display: grid; place-items: center; container-type: size; background: #130f0a; }
 .seal-rack {
-  position: relative; width: min(400px, 86vw, calc(58dvh * 460 / 520)); aspect-ratio: 460 / 520; margin: 0 auto;
+  position: relative; width: min(100cqw, 88.46cqh); aspect-ratio: 460 / 520;
   background: #332b22 center / 100% 100% no-repeat; container-type: inline-size;
 }
-.seal-parcel {
-  position: absolute; top: 6%; width: 14%; height: 64%; padding: 0; border: 0; border-radius: 4px; background: transparent;
-  transform: translateX(-50%); cursor: url('../cursors/inspect.svg') 12 12, pointer;
+.seal-parcel, .seal-open {
+  position: absolute; left: calc(var(--x) / 460 * 100%); top: calc(var(--y) / 520 * 100%);
+  width: 12.4%; height: calc(var(--len) / 520 * 100%);
+  transform: translateX(-50%) rotate(var(--lean)); transform-origin: 50% 0;
 }
-/* Each tag's centre, measured on the retouch: (30.3%, 30.4%), (45.1%, 33.3%), (60%, 35.9%), (75.1%, 38.8%) of the close-up. */
-.seal-parcel[data-parcel="0"] { left: 30.3%; --tag: 38.7%; }
-.seal-parcel[data-parcel="1"] { left: 45.1%; --tag: 42.6%; }
-.seal-parcel[data-parcel="2"] { left: 60%; --tag: 46.7%; }
-.seal-parcel[data-parcel="3"] { left: 75.1%; --tag: 51.2%; }
+.seal-rack :is([data-parcel="0"], [data-open="0"]) { --x: 167; --y: 38; --len: 324; --lean: 11.2deg; --tag: 38%; }
+.seal-rack :is([data-parcel="1"], [data-open="1"]) { --x: 237; --y: 49; --len: 331; --lean: 11.8deg; --tag: 38%; }
+.seal-rack :is([data-parcel="2"], [data-open="2"]) { --x: 306; --y: 62; --len: 333; --lean: 12.1deg; --tag: 38.5%; }
+.seal-rack :is([data-parcel="3"], [data-open="3"]) { --x: 375; --y: 76; --len: 336; --lean: 12.2deg; --tag: 38.5%; }
+.seal-parcel { padding: 0; border: 0; border-radius: 4px; background: transparent; cursor: url('../cursors/inspect.svg') 12 12, pointer; }
 .seal-tag {
-  position: absolute; left: 50%; top: var(--tag); transform: translate(-50%, -50%) rotate(-4deg);
+  position: absolute; left: 44%; top: var(--tag); transform: translate(-50%, -50%) rotate(-16deg);
   color: #2b211b; font: 700 3.6cqw/1 Kalam, 'Segoe Print', cursive; white-space: nowrap; pointer-events: none;
 }
 .seal-parcel:is(:hover, :focus-visible, [aria-pressed="true"]):not(:disabled) { box-shadow: 0 0 0 2px #ffe3a4, 0 0 14px #ffe3a466; }
 .seal-parcel:focus-visible { outline: none; }
-.seal-parcel.broken { cursor: default; }
-
-/* An opened parcel, laid along its own lean: top centre (--x, --y) and length --len in pixels of the 460 × 520 close-up. */
 .seal-open {
-  position: absolute; left: calc(var(--x) / 460 * 100%); top: calc(var(--y) / 520 * 100%);
-  width: 12.4%; height: calc(var(--len) / 520 * 100%);
-  transform: translateX(-50%) rotate(var(--lean)); transform-origin: 50% 0;
   pointer-events: none;
-  /* Inked like the picture: a hairline of dark brown round every piece, then the shadow it casts. */
   filter: drop-shadow(0 0 .5px #2a1a0e) drop-shadow(0 0 .5px #2a1a0e) drop-shadow(1px 3px 2px #000a);
 }
 .seal-open[hidden] { display: none; }
-.seal-open[data-open="0"] { --x: 167; --y: 38; --len: 324; --lean: 11.2deg; }
-.seal-open[data-open="1"] { --x: 237; --y: 49; --len: 331; --lean: 11.8deg; }
-.seal-open[data-open="2"] { --x: 306; --y: 62; --len: 333; --lean: 12.1deg; }
-.seal-open[data-open="3"] { --x: 375; --y: 76; --len: 336; --lean: 12.2deg; }
 .seal-open > span { position: absolute; display: block; }
 .seal-string {
   left: -2%; top: 21%; width: 100%; height: 7%; border-bottom: 2px solid #d5b17b;
@@ -187,7 +310,7 @@
   background: linear-gradient(135deg,#d86a54,#7e2721 62%);
   clip-path: polygon(13% 11%, 93% 25%, 68% 100%, 0 62%);
 }
-.seal-parcel:disabled:not(.broken) { cursor: default; }
+.seal-parcel:disabled { cursor: default; }
 
 .seal-spot .tag small { display: block; }
 

@@ -1,11 +1,12 @@
 // Daytime work on the homestead: build, repair, dismantle. Every operation is a pure
 // GameState -> Result<GameState> function, so a rejected action can never half-spend resources.
 
+import { daylightAfter, hasDaylight } from './calendar';
 import { BARRICADE, DEVICES, DISMANTLE_REFUND_FRACTION, HOUSE_MAX_HP, HOUSE_REPAIR, REPAIR_COST_FRACTION, facingsOf, isTrap, turned } from './data/devices';
 import { DAY_HOURS } from './data/locations';
 import { ENTRIES, idx, isBuildable } from './map';
 import { auditRoutes } from './pathing';
-import type { Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Inventory, ResourceId, Result, SectorId, TrapTally, YardState } from './types';
+import type { Cell, Cost, DeviceInstance, DeviceTypeId, Facing, GameState, Inventory, ResourceId, Result, SectorId, TrapTally, YardState } from './types';
 import { DEVICE_TYPE_IDS, RESOURCE_IDS, err, ok } from './types';
 
 export type YardError =
@@ -100,7 +101,7 @@ export const fenceCells = (devices: readonly DeviceInstance[]): Set<number> =>
 function guardHome(state: GameState, hours: number): Result<null, YardError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
-  if (state.hoursLeft + 1e-9 < hours) return err({ code: 'no_time', needed: hours });
+  if (!hasDaylight(state, hours)) return err({ code: 'no_time', needed: hours });
   return ok(null);
 }
 
@@ -108,13 +109,15 @@ function guardHome(state: GameState, hours: number): Result<null, YardError> {
 export function placementProblem(yard: YardState, type: DeviceTypeId, x: number, y: number): YardError | null {
   if (!isBuildable(x, y)) return { code: 'not_buildable' };
   if (deviceAt(yard, x, y)) return { code: 'occupied' };
-  if (DEVICES[type].blocks) {
-    const fences = fenceCells(yard.devices);
-    fences.add(idx(x, y));
-    const audit = auditRoutes(fences, ENTRIES);
-    if (audit.sealed.length > 0) return { code: 'seals_routes', sectors: audit.sealed };
-  }
-  return null;
+  return DEVICES[type].blocks ? fenceProblem(yard, x, y) : null;
+}
+
+// A gap left by a broken fence may now be the last way in after new construction.
+export function fenceProblem(yard: YardState, x: number, y: number): YardError | null {
+  const fences = fenceCells(yard.devices);
+  fences.add(idx(x, y));
+  const { sealed } = auditRoutes(fences, ENTRIES);
+  return sealed.length ? { code: 'seals_routes', sectors: sealed } : null;
 }
 
 export function build(state: GameState, type: DeviceTypeId, x: number, y: number, facing: Facing = 0): Result<GameState, YardError> {
@@ -131,7 +134,7 @@ export function build(state: GameState, type: DeviceTypeId, x: number, y: number
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - def.buildHours,
+    hoursLeft: daylightAfter(state, def.buildHours),
     yard: { ...state.yard, devices: [...state.yard.devices, device], nextDeviceId: state.yard.nextDeviceId + 1 },
   });
 }
@@ -168,6 +171,26 @@ export function dismantle(state: GameState, deviceId: number): Result<GameState,
   });
 }
 
+/** A single transaction, also used to clear the wagon's path. Never salvage
+ * first if the new spot, daylight or supplies make the rebuild impossible. */
+export function moveDevice(state: GameState, id: number, at: Cell, facing?: Facing): Result<{
+  state: GameState; target: DeviceInstance;
+}, YardError> {
+  const device = state.yard.devices.find(d => d.id === id);
+  if (!device) return err({ code: 'unknown_device' });
+  if (!Number.isInteger(at.x) || !Number.isInteger(at.y)) return err({ code: 'not_buildable' });
+  if (device.x === at.x && device.y === at.y) return err({ code: 'occupied' });
+  const removed = dismantle(state, id);
+  if (!removed.ok) return removed;
+  const rebuilt = build(removed.value, device.type, at.x, at.y, facing ?? device.facing);
+  if (!rebuilt.ok) return rebuilt;
+  if (!isFresh(device, state.day)) return ok({ state: rebuilt.value, target: rebuilt.value.yard.devices.at(-1)! });
+  // Fresh work keeps its original hotkey, place in the undo order and exact stock.
+  const target = { ...device, x: at.x, y: at.y, facing: facing ?? device.facing };
+  const devices = state.yard.devices.map(d => d.id === id ? target : d);
+  return ok({ state: { ...state, yard: { ...state.yard, devices } }, target });
+}
+
 /** The last piece laid today that can still be taken back whole, if there is one. */
 export const lastFresh = (state: Pick<GameState, 'yard' | 'day'>): DeviceInstance | undefined =>
   state.yard.devices.reduce<DeviceInstance | undefined>((last, d) => (isFresh(d, state.day) && (!last || d.id > last.id) ? d : last), undefined);
@@ -188,12 +211,16 @@ export function repairDevice(state: GameState, deviceId: number): Result<GameSta
   const hours = def.buildHours / 2;
   const guard = guardHome(state, hours);
   if (!guard.ok) return guard;
+  if (device.broken && def.blocks) {
+    const problem = fenceProblem(state.yard, device.x, device.y);
+    if (problem) return err(problem);
+  }
   const paid = spend(state.inventory, repairCostOf(device.type));
   if (!paid.ok) return paid;
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - hours,
+    hoursLeft: daylightAfter(state, hours),
     yard: {
       ...state.yard,
       devices: state.yard.devices.map((d) => (d.id === deviceId ? { ...d, hp: def.maxHp, broken: false } : d)),
@@ -220,7 +247,7 @@ export function repairAllCost(yard: YardState): { readonly cost: Cost; readonly 
 export interface RepairAll {
   readonly state: GameState;
   readonly repaired: number;
-  /** Still broken afterwards: the stock or the daylight ran out. */
+  /** Still broken afterwards for lack of supplies, daylight or a way in. */
   readonly left: number;
 }
 
@@ -252,15 +279,41 @@ export function repairAll(state: GameState): Result<RepairAll, YardError> {
 export const tallyOf = (state: Pick<GameState, 'lastNight'>, device: DeviceInstance): TrapTally | undefined =>
   state.lastNight && isTrap(device.type) ? state.lastNight.traps[device.id] : undefined;
 
-/** A working trap that stood there all of last night and never went off: nobody walked into it. */
+/** A working trap that never went off last night, even if targets were in reach. */
 export const wasSilent = (state: Pick<GameState, 'lastNight'>, device: DeviceInstance): boolean => !device.broken && tallyOf(state, device)?.fired === 0;
 
 /** The working traps of the yard that never went off last night. */
 export const silentTraps = (state: Pick<GameState, 'lastNight' | 'yard'>): DeviceInstance[] => state.yard.devices.filter((d) => wasSilent(state, d));
 
+export const deviceLoss = (state: GameState, device: DeviceInstance) =>
+  state.lastNight?.deviceLosses?.find(loss => loss.deviceId === device.id);
+
+/** The same encounter on the morning picture and in the daytime inspection.
+ * A trap that never fired can have both a sighting and a fatal hit. */
+export function deviceTrace(state: GameState, device: DeviceInstance) {
+  const loss = deviceLoss(state, device);
+  const trace = loss ? loss.trace : tallyOf(state, device)?.sighting?.trace;
+  const track = trace && state.lastNight?.tracks?.[trace.index];
+  return track && trace ? { track, step: trace.step } : undefined;
+}
+
+/** Older reports can identify the night's losses only if no earlier wrecks
+ * remain in the yard. Never send the player to a different broken device. */
+export function brokenAtDawn(state: GameState): DeviceInstance[] {
+  const report = state.lastNight;
+  if (state.phase !== 'morning' || !report?.devicesBroken || report.night !== state.day) return [];
+  const broken = state.yard.devices.filter(d => d.broken);
+  if (report.deviceLosses) {
+    const byId = new Map(broken.map(d => [d.id, d]));
+    const pieces = report.deviceLosses.flatMap(loss => byId.get(loss.deviceId) ?? []);
+    if (pieces.length === report.devicesBroken) return pieces;
+  }
+  return broken.length === report.devicesBroken ? broken : [];
+}
+
 export const barricadeMaxHp = (level: 0 | 1): number => BARRICADE.maxHp[level];
 
-/** One plank of repair: +25 hp for 1 wood. */
+/** One plank restores up to BARRICADE.repairPerWood. */
 export function repairBarricade(state: GameState, sector: SectorId): Result<GameState, YardError> {
   const barricade = state.yard.barricades[sector];
   const max = barricadeMaxHp(barricade.level);
@@ -272,7 +325,7 @@ export function repairBarricade(state: GameState, sector: SectorId): Result<Game
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - BARRICADE.repairHours,
+    hoursLeft: daylightAfter(state, BARRICADE.repairHours),
     yard: {
       ...state.yard,
       barricades: { ...state.yard.barricades, [sector]: { ...barricade, hp: Math.min(max, barricade.hp + BARRICADE.repairPerWood) } },
@@ -290,7 +343,7 @@ export function reinforceBarricade(state: GameState, sector: SectorId): Result<G
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - BARRICADE.reinforceHours,
+    hoursLeft: daylightAfter(state, BARRICADE.reinforceHours),
     yard: {
       ...state.yard,
       barricades: { ...state.yard.barricades, [sector]: { level: 1, hp: barricade.hp + (BARRICADE.maxHp[1] - BARRICADE.maxHp[0]) } },
@@ -307,7 +360,7 @@ export function repairHouse(state: GameState): Result<GameState, YardError> {
   return ok({
     ...state,
     inventory: paid.value,
-    hoursLeft: state.hoursLeft - HOUSE_REPAIR.hours,
+    hoursLeft: daylightAfter(state, HOUSE_REPAIR.hours),
     yard: { ...state.yard, houseHp: Math.min(HOUSE_MAX_HP, state.yard.houseHp + HOUSE_REPAIR.amount) },
   });
 }

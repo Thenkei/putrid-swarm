@@ -1,0 +1,198 @@
+/* The canvas remains the coordinate system for the painting, the marks
+   on it and the inspection camera. Give the paper a readable type size
+   when the stage is scaled down, with its own scrolling body. */
+.morning-layout { display: contents; }
+
+.morning-device-link {
+  padding: 2px 6px 2px 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: #613a1f;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.morning-device-link::after { content: '  →'; }
+.morning-device-link:hover, .morning-device-link[aria-expanded=true] {
+  background: #a56d2e25;
+  text-decoration-style: solid;
+}
+.morning-device-link:focus-visible { outline: 2px solid #945315; }
+.morning-browse:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+.morning-loss { color: #ffba89; }
+.morning-browse b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.morning-browse button, .morning-quote {
+  background: #46321e;
+  border: 1px solid #b79661;
+  border-radius: 4px;
+  color: #ffe6b4;
+  font: inherit;
+  min-width: 40px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.morning-browse button { font-size: 26px; line-height: 1; }
+.morning-quote { padding: 4px 12px; font-size: 17px; color: #ffdc84; }
+.morning-browse button:is(:hover, :focus-visible), .morning-quote:is(:hover, :focus-visible) {
+  border-color: #ffdf97;
+  background: #73502d;
+}
+.morning-layout .morning-inspect-caption:has(.morning-browse:not([hidden]), .morning-quote:not([hidden])) {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.morning-inspect-caption:has(.morning-browse:not([hidden])) .morning-inspect-label {
+  flex-basis: 100%;
+  line-height: 1.24;
+}
+.morning-browse:not([hidden]) ~ .btn { margin-left: auto; }
+
+@media (max-width: 1100px), (max-height: 610px) {
+  .morning-layout {
+    --unit: calc(1px / var(--stage-scale));
+    --paper: clamp(440px, calc(314 * var(--unit)), 614px);
+  }
+  .morning-layout .report {
+    inset: 12px 12px 12px auto;
+    width: var(--paper);
+    padding: calc(9 * var(--unit)) calc(11 * var(--unit));
+  }
+  .morning-layout .report h2 {
+    margin: 0;
+    font-size: calc(19 * var(--unit));
+    letter-spacing: .025em;
+  }
+  .morning-layout .report p {
+    margin: calc(5 * var(--unit)) 0;
+    font-size: calc(14 * var(--unit));
+    line-height: 1.25;
+  }
+  .morning-layout .report .actions { padding-top: calc(6 * var(--unit)); }
+  .morning-layout .btn, .morning-layout .tape-launch {
+    padding: calc(5 * var(--unit)) calc(8 * var(--unit));
+    font-size: calc(15 * var(--unit));
+    min-height: calc(44 * var(--unit));
+    line-height: 1.1;
+    letter-spacing: .02em;
+  }
+  .morning-layout .report-body { touch-action: pan-y; }
+  .morning-layout .report table {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(6 * var(--unit));
+    margin: 0;
+    font-size: calc(14 * var(--unit));
+    line-height: 1.22;
+  }
+  .morning-layout tr {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(3 * var(--unit));
+    padding: calc(1.5 * var(--unit)) 0;
+    border-bottom: 1px dashed #63431c66;
+  }
+  .morning-layout .report :is(th,td) { padding: 0; border: 0; }
+  .morning-layout .morning-house { order: -2; }
+  .morning-layout .morning-door {
+    order: -1;
+    position: relative;
+    grid-column: span 1;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: calc(4 * var(--unit)) calc(3 * var(--unit));
+    min-height: calc(50 * var(--unit));
+  }
+  .morning-layout .morning-door :is(.morning-door-link, td) {
+    display: block;
+    text-align: left;
+    min-height: 0;
+    padding: 0;
+    font-size: calc(13 * var(--unit));
+  }
+  /* The whole readout responds, including the damage figure and its bar. */
+  .morning-layout .morning-door-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .morning-layout .morning-door:has([aria-expanded=true], :focus-visible) { background: #9c6a3240; }
+  .morning-layout .morning-door-track { width: 100%; margin-top: calc(3 * var(--unit)); height: calc(3 * var(--unit)); }
+  .morning-layout .morning-headline, .morning-layout .morning-inspect-caption {
+    left: 12px;
+    right: calc(var(--paper) + 24px);
+    max-width: none;
+    padding: calc(6 * var(--unit));
+    font-size: calc(14 * var(--unit));
+    gap: calc(6 * var(--unit));
+  }
+  .morning-layout .morning-headline {
+    bottom: 46px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    line-height: 1.18;
+  }
+  .morning-layout .morning-headline > div { grid-column: 1 / -1; }
+  .morning-layout .morning-headline strong { margin-right: .4em; }
+  .morning-layout .morning-headline strong::after { content: ' ·'; }
+  .morning-layout .morning-headline > div > div { display: inline; }
+  .morning-layout .tape-launch { gap: calc(4 * var(--unit)); font-size: calc(13 * var(--unit)); }
+  .morning-layout .tape-mini { font-size: calc(10 * var(--unit)); }
+  .morning-layout .morning-inspect-caption { top: 12px; flex-wrap: nowrap; justify-content: space-between; }
+  .morning-layout .morning-inspect-caption .btn { max-width: 45%; }
+  .morning-layout .dawn-line { left: 12px; max-width: calc(100% - var(--paper) - 36px); }
+  @media (pointer: coarse) {
+    .morning-layout .morning-headline { bottom: 12px; }
+    .morning-layout .dawn-line { display: none; }
+  }
+}
+
+/* In portrait the whole painting goes above the journal. Keep the centre
+   of the shot on a short screen and use the full width for door inspections. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #stage:has(.morning-layout) {
+    --dawn-centre: min(28.125vw, 17dvh);
+    top: var(--dawn-centre);
+    overflow: visible;
+  }
+  #ui .morning-layout {
+    --unit: 1px;
+    display: grid;
+    grid-template-areas: 'headline' 'finds' 'report';
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    position: absolute;
+    top: calc(50% + var(--dawn-centre) / var(--stage-scale));
+    left: 0;
+    width: 100vw;
+    height: calc(100dvh - 2 * var(--dawn-centre));
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale)));
+    background: #15100b;
+    padding: 5px max(6px, (100vw - 600px) / 2) max(6px, env(safe-area-inset-bottom));
+  }
+  .morning-layout .morning-headline {
+    position: static;
+    grid-area: headline;
+    padding: 4px 5px 7px;
+    color: #f3e7cb;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .morning-layout .morning-headline strong { color: #f8c575; }
+  .morning-layout .morning-inspect-caption { inset: auto 5px calc(100% + 4px); }
+  .morning-layout .report { position: static; grid-area: report; width: auto; min-height: 0; }
+  .morning-layout .report h2 { font-size: clamp(20px, 5vw, 26px); }
+  .morning-layout .report table { font-size: clamp(14px, 3.9vw, 17px); }
+  .morning-layout .report :is(.morning-door-link, .morning-door td) { font-size: clamp(13px, 3.8vw, 16px); }
+  .morning-layout .report .actions .btn { font-size: 17px; }
+  #stage:has(.morning-layout) #ui .vcr-deck { top: calc(50% + (50dvh - var(--dawn-centre)) / var(--stage-scale)); }
+  @media (max-height: 650px) {
+    #ui .morning-layout { padding: 3px 4px 4px; }
+    .morning-layout .morning-headline { font-size: 13px; padding: 3px 2px 4px; gap: 3px; }
+    .morning-layout .report { padding: 5px 8px; }
+    .morning-layout .report h2 { font-size: 17px; }
+    .morning-layout .report p { margin: 3px 0; font-size: 13px; }
+  }
+}

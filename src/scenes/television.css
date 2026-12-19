@@ -1,0 +1,94 @@
+/* A late-night plate reused in the daytime. Keep the lamp's warm light;
+   admit daylight through the panes, right down to the edge of the casing. */
+.tv-light { position:relative; isolation:isolate; container-type:inline-size; }
+.tv-light > img {
+  filter:brightness(calc(1.16 - .16 * var(--blue-hour))) saturate(calc(.81 + .19 * var(--blue-hour)));
+}
+.tv-light::before, .tv-light::after { content:""; position:absolute; pointer-events:none; inset:0; opacity:calc(1 - var(--blue-hour)); }
+.tv-light::before {
+  z-index:1;
+  background:
+    radial-gradient(ellipse 4% 12% at 60% 8.6%,#b4ccd2 25%,#bacbd6b8 50%,transparent),
+    linear-gradient(168deg, #a4c4d2 0%, #c1e0e9b5 19%, #ffdfba36 42%, transparent 58%);
+  clip-path:polygon(46% 0,52.3% 0,52.3% 19.5%,48.9% 19.5%,48.9% 22.8%,52.3% 22.8%,52.3% 46.6%,48.9% 46.6%,48.9% 22.8%,
+    54% 22.8%,60.6% 22.8%,60.7% 46.6%,54% 46.6%,54% 22.8%,54% 19.5%,54% 0,60.4% 0,60.4% 19.5%,54% 19.5%,
+    54% 22.8%,48.9% 22.8%,48.9% 19.5%,48.6% 8%,46% 6%);
+}
+.tv-light::after {
+  background:radial-gradient(ellipse 42% 100% at 56% 10%,rgb(214 232 240 / calc(.13 + .09 * var(--first-light))),transparent 85%),
+    linear-gradient(128deg,rgb(255 172 72 / calc(.14 * var(--evening))),transparent 66%);
+}
+.tv-card {
+  position:absolute; left:45.1%; top:87.8%; width:7.3%; color:#622b14;
+  text-align:center; font:bold 1.48cqw/1 Georgia,serif;
+  transform:skewX(-19deg) rotate(-5deg) scaleY(.8);
+  pointer-events:none; mix-blend-mode:multiply;
+}
+.tv-card::after {
+  display:block; content:""; height:1.75cqw; margin:.18cqw;
+  background:repeating-linear-gradient(0deg,#4b2111 0 .11cqw,transparent .14cqw .48cqw);
+}
+.tv-strip { cursor:default; text-align:center; padding:3px 8px; }
+.tv-strip.work-progress:hover { outline:none; color:inherit; }
+.tv-objects { display:flex; gap:6px; justify-content:center; }
+.tv-objects button {
+  min-height:44px; padding:4px clamp(8px,2.4vw,36px); border:1px solid #845e36;
+  background:#251d14; color:#f7dfb0; cursor:pointer; font:inherit; text-transform:uppercase;
+}
+.tv-objects button:is(:hover,:focus-visible,[aria-pressed=true]) {
+  color:#ffcb6a; border-color:#efb556; box-shadow:inset 0 -3px #efb556;
+}
+.tv-strip:has(.sleeve-open) { flex-wrap:wrap; row-gap:0; }
+.tv-winding .lived-picture { overflow:hidden; mask-image:none; }
+.tv-winding .room-mat { display:none; }
+.tv-winding .lived-story { margin:0; padding-block:8px; background:none; }
+.tv-winding .lived-choices { margin-top:3px; }
+.tv-winding .lived-note { font-size:clamp(16px,2.65vh,22px); line-height:1.3; }
+.tv-winder {
+  position:absolute; inset:0; display:grid; grid-template-rows:minmax(0,1fr) auto;
+  background:radial-gradient(ellipse at 38% 30%,#7d4923aa,#1d120de6),
+    repeating-linear-gradient(2deg,#482717 0 2px,#361d11 3px 4px);
+}
+.tv-winder-field { display:grid; min-height:0; place-items:center; container-type:size; }
+.tv-cassette { position:relative; width:min(100cqw,calc(100cqh * 2)); aspect-ratio:2; }
+.tv-cassette svg { display:block; width:100%; height:100%; }
+.tv-spool {
+  position:absolute; width:32%; aspect-ratio:1; top:50%; left:74%; translate:-50% -50%;
+  border-radius:50%; border:0; background:none; touch-action:none; cursor:grab;
+}
+.tv-spool:active { cursor:grabbing; }
+.tv-spool:disabled { cursor:default; }
+.tv-spool:focus-visible { outline:2px solid #ffde93; }
+.tv-instruction {
+  display:flex; justify-content:center; align-items:center; gap:12px; text-align:center;
+  padding:4px 8px; color:#ebd5ab; background:#150d0985; font:clamp(15px,2.4vh,20px)/1.1 var(--hud-font);
+}
+.tv-instruction b { color:#ffcb74; white-space:nowrap; }
+@media (orientation:portrait) {
+  .tv-room.room-work { --work-h:min(39dvh,90vw); }
+  .tv-winding.room-work { --work-h:min(36dvh,64vw); }
+  .tv-winding .lived-story { padding:9px 14px; }
+  .tv-strip:has(.sleeve-open) .tv-objects { width:100%; }
+  .tv-strip .sleeve-open img { height:33px; }
+}
+@media (orientation:landscape) and (max-height:520px) {
+  .tv-room.room-work .lived-picture {
+    height:100%; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  }
+  .tv-room.room-work .room-mat {
+    position:relative; inset:auto; height:100%; width:max(100%,calc((100dvh - 106px) * var(--room-ratio)));
+  }
+  .tv-room.tv-winding.room-work { grid-template-columns:minmax(0,52fr) minmax(0,48fr); }
+  .tv-room .lived-choices { position:sticky; bottom:0; background:#0c0a08; }
+  .tv-room .lived-story { padding:6px 10px 0; }
+  .tv-room .lived-note, .tv-room .find-said { font-size:15px; line-height:1.21; }
+  .tv-objects { gap:3px; }
+  .tv-objects button { padding-inline:7px; }
+  .tv-strip .sleeve-open { gap:5px; padding:2px; font-size:15px; }
+  .tv-instruction { gap:6px; }
+}
+@media (orientation:portrait) and (max-height:660px) {
+  .tv-room .lived-note, .tv-room .lived-story > .find-said { font-size:15px; line-height:1.24; }
+  .tv-room.room-work:not(.tv-winding) { --work-h:32dvh; }
+  .tv-winding.room-work { --work-h:33dvh; }
+}

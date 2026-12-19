@@ -53,6 +53,17 @@ describe('the village hall', () => {
     expect(home.ok && home.value.state.hoursLeft).toBe(0);
   });
 
+  it.each(['mix','lights','feedback'] as const)('reserves the exact trip at the limit of %s', action => {
+    const travel = LOCATIONS.townhall.travelHours;
+    const s = { ...visit(), hoursLeft: travel + (action === 'mix' ? .25 : .5) };
+    const close = { ...s, hoursLeft: s.hoursLeft - 1e-12 };
+    const late = { ...s, hoursLeft: s.hoursLeft - 1 / 60 };
+    expect(hallAction(close, action).hoursLeft).toBe(travel);
+    expect(hallAction(late, action)).toBe(late);
+    expect(streetNoise(late)).toBe(0);
+    expect(leaveLocation(hallAction(s, action)).ok).toBe(true);
+  });
+
   it('loses half an hour and closes the hall until tomorrow after a loud take', () => {
     const s = visit();
     const loud = hallAction(s, 'feedback');

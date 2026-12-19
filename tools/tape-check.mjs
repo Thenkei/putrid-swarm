@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch, make } from './browser.mjs';
+import { launch, make, pressThing } from './browser.mjs';
 import { marksClear, pickUp } from './dawn-things.mjs';
 import { newGame } from '../src/core/game.ts';
 import { NightSim } from '../src/core/night.ts';
@@ -61,13 +61,13 @@ async function daySteps(phone) {
   const size = phone ? 'mobile' : 'bureau';
   // ── Day 4 at home: a third plaque on the house that does not call, and the mailbox still has the baker's wife's note.
   const home = await open(onDay(4), phone);
-  const plaque = home.locator('.house-room');
+  const plaque = home.locator('.house-room[data-room=tape]');
   await plaque.waitFor();
   assert.equal(await plaque.count(), 1);
   assert.match(await plaque.innerText(), /^LE COIN TÉLÉ\s+Un carton scotché au bureau$/i);
-  assert.equal(await home.locator('.house-room-calls').count(), 0);
+  assert.equal(await home.locator('.house-room-calls[data-room=tape]').count(), 0);
   assert.equal(await home.locator('.mailbox-read').count(), 1, 'the mailbox keeps its note on day 4');
-  const [plate, box] = await Promise.all(['.house-room', '.mailbox-read'].map(sel => home.locator(sel).evaluate(node => { const r = node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })));
+  const [plate, box] = await Promise.all(['.house-room[data-room=tape]', '.mailbox-read'].map(sel => home.locator(sel).evaluate(node => { const r = node.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; })));
   assert.ok(plate[2] <= box[0] || box[2] <= plate[0] || plate[3] <= box[1] || box[3] <= plate[1], 'the plaque does not cover the mailbox: ' + JSON.stringify([plate, box]));
   await shot(home, 'jour4-cour-' + size);
   await plaque.click();
@@ -77,7 +77,7 @@ async function daySteps(phone) {
   assert.equal(await apart(corner), 3);
   assert.equal(await corner.locator('.room-clock').isVisible(), false);
   assert.equal(await corner.locator('.room-overlay').count(), 0);
-  await corner.locator('.room-painting img').evaluate(image => image.decode());
+  await corner.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(home, 'jour4-coin-tele-' + size);
   await corner.getByRole('button', { name: 'Lire le carton', exact: true }).press('Enter');
   assert.equal(await corner.locator('[role=status]').innerText(), 'Scotché au bureau, au pied de la tasse, un carton du vidéoclub : « RAPPEL. NUIT IV, louée pour une nuit, n’est pas rentrée. Sans nouvelles de vous, la jaquette repart chez l’éditeur, par la poste. » Le scotch a eu le temps de jaunir.');
@@ -102,7 +102,7 @@ async function daySteps(phone) {
   await home.locator('.field-notebook').getByRole('button', { name: 'Refermer' }).click();
   await corner.getByRole('button', { name: 'Revenir à la cour' }).click();
   // The card read, the plaque has said its piece and the post office's pin says where the sleeve went.
-  await home.waitForFunction(() => document.querySelector('.house-room small')?.hidden === true);
+  await home.waitForFunction(() => document.querySelector('.house-room[data-room=tape] small')?.hidden === true);
   assert.equal(await hours(home), 12, 'the corner costs no daylight');
   await home.getByRole('button', { name: 'Prendre le break', exact: true }).click();
   assert.match(await home.locator('[data-pin="post"]').innerText(), /Le chariot des colis/i);
@@ -111,11 +111,13 @@ async function daySteps(phone) {
   await home.locator('[data-pin="post"]').click();
   await home.locator('.map-actions .btn-primary').click();
   await home.locator('.btn.skip').click();
+  await home.locator('.road-choices button:first-child').click();
+  await home.locator('[data-destination=post]').click();
   await home.locator('[data-route=wait]').click();
   await home.locator('.epic-find').waitFor();
   if (await home.getByRole('button', { name: 'OK', exact: true }).isVisible()) await home.getByRole('button', { name: 'OK', exact: true }).click();
   await home.waitForTimeout(550);
-  await home.locator('.epic-find').click();
+  await pressThing(home.locator('.epic-find[data-find=vhs]'));
   const find = home.locator('.find-dialog');
   await find.locator('.room-point').nth(0).click();
   assert.equal(await find.locator('.find-said').isVisible(), false);
@@ -130,10 +132,10 @@ async function daySteps(phone) {
   assert.equal(await find.locator('.find-said').innerText(), '« Ce soir, avant qu’ils rappliquent, je me la passe enfin. »');
   await shot(home, 'jour4-jaquette-dos-' + size);
   await home.keyboard.press('Escape');
-  const taken = await home.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
-  await home.close();
+  await home.locator('.loc-leave button').click();
+  await home.locator('.travel-skip').click();
   // The sleeve taken, the pin has nothing more to say.
-  const pinned = await open({ ...taken, where: 'home', encounter: null }, phone);
+  const pinned = home;
   await pinned.getByRole('button', { name: 'Prendre le break', exact: true }).click();
   assert.doesNotMatch(await pinned.locator('[data-pin="post"]').innerText(), /Le chariot des colis/i);
   await pinned.close();
@@ -148,14 +150,14 @@ async function daySteps(phone) {
   await english.getByRole('button', { name: 'Look at the VCR', exact: true }).press('Enter');
   assert.match(await english.locator('.refuge-room [role=status]').innerText(), /“Gran’s birthday · DO NOT ERASE”\. You record over it every night\./);
   await english.close();
-  // ── The other days have no such plaque: day 3 keeps its window alone, day 5 has none while nothing is stuck.
+  // Day 3 keeps its window and other rooms. No TV before day 4 or after it unless the film jams.
   const day3 = await open(onDay(3), phone);
-  await day3.locator('.house-room').waitFor();
-  assert.deepEqual(await day3.locator('.house-room strong').allInnerTexts(), ['Fenêtre']);
+  await day3.locator('.house-room[data-room=lamp]').waitFor();
+  assert.equal(await day3.locator('.house-room[data-room=tape]').count(), 0);
   await day3.close();
   const day5 = await open(onDay(5, { 'epic.vhsPlayed': 1, 'epic.tapeOutcome': 1 }), phone);
   await day5.getByRole('button', { name: 'Prendre le break', exact: true }).waitFor();
-  assert.equal(await day5.locator('.house-room').count(), 0);
+  assert.equal(await day5.locator('.house-room[data-room=tape]').count(), 0);
   await day5.close();
   console.log('Day 4,', phone ? 'phone' : 'desktop', 'verified.');
 }
@@ -174,7 +176,7 @@ async function toGate({ page, button, title }) {
   await page.getByRole('heading', { name: 'Le portail rouge', exact: true }).waitFor({ timeout: 60000 });
   assert.equal(await title(), 'Le portail rouge');
   // Nobody ejects by firing: the three keys answer after a moment, and none of them has the focus.
-  assert.deepEqual(await page.locator('.epic-actions button').allTextContents(), ['⏏ Éjecter', '▶▶ Avancer', '◀◀ Rembobiner']);
+  assert.deepEqual(await page.locator('.vhs-transport button').allTextContents(), ['⏏ Éjecter', '▶▶ Avancer', '◀◀ Rembobiner']);
   await page.waitForFunction(() => [...document.querySelectorAll('.epic-actions button')].every(key => !key.disabled));
   assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'CANVAS');
 }
@@ -192,9 +194,14 @@ async function nightSteps() {
   await shot(good.page, 'nuit4-portail-bureau');
   await good.button('Avancer').click();
   assert.match(await good.note(), /Tu avances\. Le portail tremble, se couche, puis de la neige\. À force d’être rembobinée là, la bande n’a plus rien derrière\. L’étiquette le disait à sa façon\./);
-  assert.deepEqual(await good.page.locator('.epic-actions button').allTextContents(), ['⏏ Éjecter', '◀◀ Rembobiner'], 'winding on is tried once');
+  assert.deepEqual(await good.page.locator('.vhs-transport button').allTextContents(), ['⏏ Éjecter', '◀◀ Rembobiner'], 'winding on is tried once');
   await good.page.waitForTimeout(1200);
   await shot(good.page, 'nuit4-neige-bureau');
+  assert.equal(await flagOf(good.page, 'found.rewind'), 0);
+  await good.button('Lire l’étiquette').click();
+  assert.equal(await flagOf(good.page, 'found.rewind'), 1);
+  assert.match(await good.page.locator('.vhs-label').innerText(), /Rembobiner au portail rouge/);
+  await shot(good.page, 'nuit4-etiquette-bureau');
   assert.equal(await flagOf(good.page, 'tapeOutcome'), 0);
   await good.button('Rembobiner').click();
   await good.page.getByText(/Le film repasse à l’envers : le garage, les rails, le cinéma, les halles\.$/).waitFor();
@@ -241,13 +248,14 @@ async function nightSteps() {
   await ribbon.page.close();
 
   // ── Ejected before the gate, then never played: nothing snags, and the spine is read both times.
-  const early = await dusk(MOPED, false, true);
+  const early = await dusk({ ...MOPED, 'epic.vhs': 1 }, false, true);
   await early.button('Lecture ▶').click();
   await early.page.waitForTimeout(1500);
   await early.button('Éjecter').click();
   await early.page.getByText(/Clac\. La cassette ressort\. Sur la tranche : « RETOUR »\. Tu remets Mamie\./).waitFor();
   assert.equal(await early.title(), 'NUIT IV · Édition vidéo');
   assert.equal(await flagOf(early.page, 'tapeOutcome'), 3);
+  assert.equal(await flagOf(early.page, 'found.stuntDouble'), 0, 'no cyclist has appeared yet');
   await early.page.getByText(/Ça recommence\. Trois coups du plat de la main/).waitFor();
   await early.page.close();
   const unplayed = await dusk({}, true, true);
@@ -317,10 +325,10 @@ async function freeSteps(phone) {
   const size = phone ? 'mobile' : 'bureau';
   const JAM = { 'epic.vhsPlayed': 1, 'epic.tapeOutcome': 2 };
   const page = await open(onDay(5, JAM), phone);
-  const plaque = page.locator('.house-room');
+  const plaque = page.locator('.house-room[data-room=tape]');
   await plaque.waitFor();
-  assert.match(await plaque.innerText(), /^LE COIN TÉLÉ\s+La bande est prise dans le lecteur$/i);
-  assert.equal(await page.locator('.house-room-calls').count(), 1);
+  assert.match(await plaque.innerText(), /^LE COIN TÉLÉ\s+Cassette coincée · 15 min$/i);
+  assert.equal(await page.locator('.house-room-calls[data-room=tape]').count(), 1);
   await shot(page, 'jour5-cour-' + size);
   await plaque.click();
   const corner = page.locator('.refuge-room');
@@ -328,7 +336,7 @@ async function freeSteps(phone) {
   assert.equal(await corner.locator('.room-clock').isVisible(), true);
   assert.equal(await corner.locator('.room-overlay').count(), 1);
   assert.equal(await apart(corner), 1);
-  await corner.locator('.room-painting img').evaluate(image => image.decode());
+  await corner.locator('.room-painting > img').evaluate(image => image.decode());
   await page.waitForTimeout(300);
   await shot(page, 'jour5-coincee-' + size);
   await corner.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
@@ -347,12 +355,12 @@ async function freeSteps(phone) {
   await corner.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
   assert.equal(await corner.locator('.find-said').innerText(), 'La bande est rentrée. Plus rien à faire dans ce coin.');
   await corner.getByRole('button', { name: 'Revenir à la cour' }).click();
-  await page.waitForFunction(() => document.querySelector('.house-room small')?.hidden === true);
-  assert.equal(await page.locator('.house-room-calls').count(), 0);
+  await page.waitForFunction(() => document.querySelector('.house-room[data-room=tape] small')?.hidden === true);
+  assert.equal(await page.locator('.house-room-calls[data-room=tape]').count(), 0);
   await page.close();
   // Too late in the day: the gesture is shown with its price, and cannot be made.
   const late = await open(onDay(6, JAM, 0.2), phone);
-  await late.locator('.house-room').click();
+  await late.locator('.house-room[data-room=tape]').click();
   await late.getByRole('button', { name: 'Regarder le magnétoscope', exact: true }).press('Enter');
   assert.equal(await late.getByRole('button', { name: 'Dégager la bande au crayon · 15 min', exact: true }).isDisabled(), true);
   assert.match(await late.locator('.refuge-room [role=status]').innerText(), /plus assez de jour/);

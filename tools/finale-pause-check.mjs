@@ -9,7 +9,7 @@ const [url, out] = process.argv.slice(2);
 if (!url) throw new Error('Pass the URL of the game preview.');
 if (out) await mkdir(out, { recursive: true });
 const { newGame } = await tsImport('../src/core/game.ts', import.meta.url);
-const { FINALE } = await tsImport('../src/core/finale.ts', import.meta.url);
+const { FINALE, chartOf } = await tsImport('../src/core/finale.ts', import.meta.url);
 const viewport = { width: 1280, height: 720 };
 const browser = await launch();
 
@@ -92,7 +92,13 @@ async function run(sound, touch = false) {
     await page.keyboard.down('KeyQ');
     await page.locator('.jam-keys .held').waitFor();
     await page.keyboard.press('Space');
-    await page.waitForFunction(() => Number(document.querySelector('.jam-count b')?.textContent) > 0);
+    const guitar = () => page.locator('.jam-score b').textContent();
+    assert.equal(await guitar(), '0', 'A stroke during the count-in cannot set a guitar record');
+    const first = chartOf('soft')[0];
+    assert.equal(first.chord, 0);
+    await page.waitForFunction(time => window.beatTime >= time - .05, first.time, {polling:'raf'});
+    await page.keyboard.press('Space');
+    assert.ok(Number(await guitar()) >= 2, 'The first real chord earned guitar points');
     if (touch) {
       const pause = page.locator('.jam-pause');
       const box = await pause.boundingBox();
@@ -120,6 +126,7 @@ async function run(sound, touch = false) {
       song: window.song?.currentTime ?? null,
       halted: window.song?.paused ?? true,
       tally: document.querySelector('.jam-count b')?.textContent,
+      score: document.querySelector('.jam-score b')?.textContent,
     }));
     const frozen = await read();
     assert.ok(frozen.halted);
@@ -155,6 +162,8 @@ async function run(sound, touch = false) {
     assert.equal(await page.evaluate(records), 1, 'Leaving the scored song keeps its record');
     const record = await page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.jam.record.soft') ?? 'null'));
     assert.equal(record?.mown, lastTally);
+    assert.equal(record?.score, Number(frozen.score));
+    assert.equal(await page.locator('.jam-total b').textContent(), frozen.score);
     assert.deepEqual(errors, []);
     console.log((sound ? 'FR with music' : 'EN muted') + ': shed cue, held chord, pause, resume, mode switch and exit verified');
   } finally { await page.close(); }

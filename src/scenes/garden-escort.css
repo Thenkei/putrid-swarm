@@ -1,0 +1,106 @@
+/* The same sill stays under the player's hand as the cameras change. */
+.lived.garden-window:has(.garden-signal) .lived-story {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(210px, 26vw, 320px);
+  align-items: center;
+  gap: clamp(14px, 3vw, 42px);
+  min-height: 0;
+  padding: clamp(12px, 2.4dvh, 26px) max(16px, (100vw - 1060px) / 2);
+  background: #100e0b;
+  border-top: 1px solid #554630;
+}
+.lived.garden-window .lived-note:has(.garden-title) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  row-gap: 5px;
+  width: 100%;
+  color: #d3bb94;
+  font: 500 clamp(16px, 2.3dvh, 20px)/1.15 var(--hud-font);
+}
+.garden-title { letter-spacing: .04em; }
+.garden-strikes { font-variant-numeric: tabular-nums; }
+.garden-situation, .garden-hint { grid-column: 1 / -1; }
+.garden-situation { font: 600 clamp(21px, 3.2dvh, 28px)/1.2 var(--slab-font); color: #f5e7cc; }
+.garden-window .warn { color: #ff9774; }
+.garden-hint.shelter { color: #b7e5a0; }
+.lived.garden-window .epic-actions:has(.garden-signal) { margin: 0; width: 100%; }
+.garden-window .btn.garden-signal {
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 78px;
+  font-size: 22px;
+  background: linear-gradient(#ffd986, #e6a239);
+  color: #22170a;
+  border-color: #db9f43;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.garden-window .btn.garden-signal:active { transform: none; }
+.garden-window .btn.garden-signal[aria-disabled=true] { filter: none; }
+.garden-signal > kbd { display: none; }
+@media (pointer: fine) and (min-width: 840px) {
+  .garden-window .btn.garden-signal { position: relative; }
+  .garden-signal > kbd {
+    display: block;
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    padding: 2px 6px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    font: 18px/1 system-ui;
+  }
+}
+.garden-signal > span { text-transform: none; font-size: 17px; letter-spacing: .02em; }
+.garden-window .garden-signal[aria-pressed=true] {
+  background: linear-gradient(#5f3721,#46281a);
+  border-color: #e6a678;
+  color: #ffdfc1;
+  box-shadow: none;
+}
+.garden-window .garden-signal.shelter { border-color: #a7cf8e; background: #283a24; color: #e3ffc7; }
+.garden-window .garden-signal[aria-disabled=true] {
+  background: #2b261f;
+  border-color: #635749;
+  color: #cab89a;
+  cursor: default;
+}
+.lived.garden-window .garden-signal:focus-visible { outline: 2px solid #ffe6ae; outline-offset: 3px; }
+
+/* Open up the picture without moving the controls or cropping the overview.
+   With reduced motion the full lane stays in a single fixed shot. */
+@media (orientation: portrait) and (prefers-reduced-motion: no-preference) {
+  .lived.garden-window:has(.garden-signal) .lived-picture.epic-whole { height: min(80vw, 42dvh); }
+  .lived.garden-window:has(.garden-signal) .epic-whole .room-board { width: 100%; height: 100%; }
+  .garden-window:has(.garden-signal) .epic-field .garden-feed { object-fit: cover; }
+}
+@media (orientation: portrait) {
+  .lived.garden-window:has(.garden-signal) .lived-story {
+    grid-template-columns: 1fr;
+    align-content: start;
+    justify-items: center;
+    max-height: none;
+    padding: 18px clamp(12px, 4vw, 28px);
+    gap: 18px;
+  }
+  .lived.garden-window .lived-note:has(.garden-title) { grid-template-rows: 24px 36px 24px; }
+  .garden-window .garden-situation { font-size: clamp(18px, 5vw, 26px); }
+  .garden-window .btn.garden-signal { min-height: 70px; }
+  .lived.garden-window .lived-note:not(:has(.garden-title)) { font-size: clamp(15px, 2.25dvh, 19px); line-height: 1.32; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .lived.garden-window:has(.garden-signal) .lived-story {
+    grid-template-columns: 1fr clamp(150px, 28vw, 222px);
+    gap: 10px;
+    padding: 7px 12px;
+  }
+  .lived.garden-window .lived-note:has(.garden-title) { font-size: 14px; row-gap: 1px; }
+  .garden-window .garden-situation { font-size: 16px; }
+  .garden-window .btn.garden-signal { min-height: 58px; padding: 4px; font-size: 17px; }
+  .garden-signal > span { font-size: 14px; }
+  .lived.garden-window .lived-choices .btn-primary { min-height: 44px; }
+}

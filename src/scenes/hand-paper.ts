@@ -18,11 +18,13 @@ import './hand-paper.css';
 const PAPER_ZOOM = { min: .62, max: 1.9 };
 
 /** Draw the paper as large as its stage has room for, whatever is written on it. */
-export function fitPaper(stage: HTMLElement, paper: HTMLElement): void {
+export function fitPaper(stage: HTMLElement, paper: HTMLElement, minZoom = PAPER_ZOOM.min): void {
   paper.style.zoom = '1';
   const w = paper.offsetWidth, h = paper.offsetHeight;
   if (!w || !h || !stage.clientWidth || !stage.clientHeight) return;
-  paper.style.zoom = String(Math.max(PAPER_ZOOM.min, Math.min(PAPER_ZOOM.max, stage.clientWidth * .94 / w, stage.clientHeight * .95 / h)));
+  const width = stage.clientWidth * .94 / w;
+  const height = stage.clientHeight * .95 / h;
+  paper.style.zoom = String(Math.max(PAPER_ZOOM.min, Math.min(PAPER_ZOOM.max, width, Math.max(minZoom, height))));
 }
 
 /**

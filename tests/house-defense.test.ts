@@ -55,6 +55,7 @@ describe('inside the house', () => {
     expect(start.filter(e => e.type === 'house_defense')).toHaveLength(1);
     expect(sim.houseHp).toBe(100 - damage);
     expect(sim.camera).toBe('verger');
+    expect(sim.corridorStatus?.ready).toBe(2);
     expect(sim.firstHouseDefense).toEqual({ kind: 'defense', sector: 'verger', feed: 'verger', started: sim.time });
     expect(sim.handView()?.queue).toHaveLength(0);
     expect(sim.act({ kind: 'fire', deviceId: log.id })).toBe('refused');

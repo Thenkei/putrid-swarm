@@ -2,15 +2,18 @@ import { MIGRATION_NIGHT } from '../core/data/waves';
 // The village map: pick a destination for the break, or stay home.
 
 import type { Approach } from '../core/journey';
-import { roadStop } from '../core/roadside';
-import { RoadsideScene } from './roadside';
+import { wagonPlan } from '../core/driveway';
+import { coverAfterDeparture } from '../core/clear-driveway';
+import { yardForecast } from '../core/yard-forecast';
+import { impactCount, lostTrapWarning } from './driveway';
+import { departureTarget, outboundStop } from '../core/outbound';
 import { DAY_HOURS, HOME_PIN, LOCATIONS } from '../core/data/locations';
-import { clockLabel, isUnlocked, neighborStatus, planVisit, remainingSearches, roundTripHours, travelTo } from '../core/game';
+import { clockLabel, isUnlocked, neighborStatus, remainingSearches, roundTripHours, travelTo, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { mowerGoneNote } from '../core/neighbor-day';
-import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
+import { hasUnclaimedPlanque } from '../core/planque';
 import type { GameState, LocationId } from '../core/types';
-import { LOCATION_IDS, RESOURCE_IDS } from '../core/types';
+import { LOCATION_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
@@ -20,36 +23,49 @@ import { outingNotes, reachableNotes, villageLine } from './outing-notes';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
-import { showsShellsOnMap } from '../core/shell-trail';
-import { daylightMeter, inventoryBar, resourceChip, shellChip } from './common';
+import { singleSearchPlan } from './stash';
+import { visitPlanner } from './visit-planner';
+import { daylightMeter, inventoryBar } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
-import { driveThroughYard } from '../core/driveway';
-import { goCrossing, goDay, goLocation, goTravel } from './flow';
+import { goDay, goLocation, goOutbound, goTravel } from './flow';
 import { drawVillageRoad } from '../render/village-roads';
 
 const MAP_PLATE = 'plate_map';
-const MAP_HEIGHT = 652;
-const MAP_WIDTH = MAP_HEIGHT * STAGE_W / 853;
+const MAP_FRAME = { x: 12, y: 56, w: 652 * STAGE_W / 853, h: 652 };
+const pinPosition = ({ x, y }: { x: number; y: number }) => ({ left: `${100 * x}%`, top: `${100 * y}%` });
 const BELL_AT = 1.35;
 const lastToll = new WeakMap<App, string>();
+
+/** Retained while checking the driveway or turning back from the herd. */
+export interface MapDraft {
+  readonly selected: LocationId | null;
+  readonly searches: ReadonlyMap<LocationId, number>;
+}
 
 export class MapScene implements Scene {
   private root!: HTMLElement;
   private plan!: HTMLElement;
-  private home!: HTMLButtonElement;
   private readonly pins = new Map<LocationId, HTMLButtonElement>();
-  private readonly portrait = window.matchMedia('(pointer:coarse) and (orientation:portrait)');
   private selected: LocationId | null = null;
   private pickedAt = 0;
+  private readonly searches = new Map<LocationId, number>();
   private time = 0;
   private readonly hour: string;
+  private readonly drivewayWarning: string;
   private toll = false;
 
-  constructor(private readonly app: App) {
+  constructor(private readonly app: App, private readonly lead?: LocationId | MapDraft) {
     this.hour = [this.state.seed, this.state.day, Math.floor(DAY_HOURS - this.state.hoursLeft)].join('/');
+    const plan = wagonPlan(this.state);
+    this.drivewayWarning = impactCount(plan.impacts);
+    if (plan.impacts.length) {
+      const standing = yardForecast(this.state.yard.devices);
+      const lost = lostTrapWarning(standing.cover, coverAfterDeparture(this.state, plan, standing));
+      if (lost) this.drivewayWarning += ' · ' + lost;
+    }
   }
 
   private get state(): GameState {
@@ -64,27 +80,20 @@ export class MapScene implements Scene {
     this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
     this.build();
-    this.portrait.addEventListener('change', this.positionPins);
+    const lead = this.lead;
+    if (typeof lead === 'object') {
+      // Moving older gear can cost daylight. Respect the new search limit.
+      for (const [id, count] of lead.searches) {
+        this.searches.set(id, visitBudget(this.state, LOCATIONS[id], count).paid);
+      }
+      if (lead.selected) this.follow(lead.selected);
+    } else if (lead && reachableNotes(this.state).some(note => note.place === lead)) this.follow(lead);
   }
 
-  exit(): void {
-    this.portrait.removeEventListener('change', this.positionPins);
+  private follow(place: LocationId): void {
+    this.select(place);
+    this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
   }
-
-  private get mapFrame() {
-    return { x: this.portrait.matches ? (STAGE_W - MAP_WIDTH) / 2 : 12, y: 56, w: MAP_WIDTH, h: MAP_HEIGHT };
-  }
-
-  private positionPins = () => {
-    const frame = this.mapFrame;
-    for (const [id, pin] of this.pins) {
-      const { x, y } = LOCATIONS[id].pin;
-      pin.style.left = `${frame.x + x * frame.w}px`;
-      pin.style.top = `${frame.y + y * frame.h}px`;
-    }
-    this.home.style.left = `${frame.x + HOME_PIN.x * frame.w}px`;
-    this.home.style.top = `${frame.y + HOME_PIN.y * frame.h}px`;
-  };
 
   private build(): void {
     // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
@@ -101,13 +110,26 @@ export class MapScene implements Scene {
       inventoryBar(state.inventory, shellsOf(state)),
     ]);
 
+    const names = {
+      shed: L('Cabanon', 'Shed'), garage: 'Garage', hardware: L('Quincaillerie', 'Hardware'),
+      grocery: L('Épicerie', 'Grocery'), post: L('Poste', 'Post office'), police: 'Police',
+      townhall: L('Mairie', 'Town hall'),
+    };
     const notes = outingNotes(state);
     const pins = LOCATION_IDS.map((id) => {
       const location = LOCATIONS[id];
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
-      const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : left > 0 ? fmt(s.map.left, { n: left }) : s.map.empty;
+      const late = unlocked && state.hoursLeft + 1e-9 < roundTripHours(location);
+      const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay })
+        : late ? L('Trop tard', 'Too late')
+        : left ? fmt(s.map.left, { n: left })
+        : id === 'hardware' && state.springReceipt === 'left' ? s.springReceipt.found : s.map.empty;
+      const short = !unlocked ? L('Jour ', 'Day ') + location.unlockDay
+        : late ? sub : left ? fmt(L('{n} {n:zone|zones}', '{n} {n:spot|spots}'), { n: left })
+        : sub === s.map.empty ? sub : L('Reçu', 'Receipt');
       const cache = id === 'shed' && hasUnclaimedPlanque(state);
+      const stash = notes.find(n => n.place === id && n.tag === 'stash');
       const reminders = new Map<string, HTMLElement>();
       for (const { place, pin, tag } of notes) {
         if (place !== id || !pin || reminders.has(pin)) continue;
@@ -115,33 +137,38 @@ export class MapScene implements Scene {
       }
       const neighbor = location.neighbor;
       // The garage is read at the hour the break would pull up, not the hour it leaves the yard.
-      const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours) === 'road';
+      const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road';
       const note = !neighbor || !unlocked ? '' : neighborStatus(neighbor, state.day) === 'gone' ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
         : onRoad ? s.neighbor.mechanic.onRoad : '';
       const pin = el(
         'button',
         {
-          class: unlocked ? 'pin' : 'pin locked',
-          data: { pin: id },
-          title: [note, cache ? s.scavenge.directoryCache : ''].filter(Boolean).join('\n'),
+          class: !unlocked ? 'pin locked' : late ? 'pin late' : 'pin',
+          style: pinPosition(location.pin),
+          data: { pin: id, ...(stash && { stash: 'true' }) },
+          title: [note, stash?.words, cache ? s.scavenge.directoryCache : ''].filter(Boolean).join('\n'),
           onClick: () => this.select(id),
         },
         [
-          el('span', { class: 'tag' }, [s.location[id].name, el('small', { text: sub }), ...reminders.values()]),
+          el('span', { class: 'tag' }, [
+            el('span', { class: 'pin-full' }, [s.location[id].name, el('small', { text: sub })]),
+            el('span', { class: 'pin-short' }, [names[id], el('small', { text: short })]),
+            ...reminders.values(),
+          ]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
+      pin.setAttribute('aria-label', [s.location[id].name, sub, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
       pin.setAttribute('aria-pressed', 'false');
       this.pins.set(id, pin);
       return pin;
     });
-    this.home = el('button', { class: 'pin home', onClick: () => goDay(this.app) }, [
+    const home = el('button', { class: 'pin home', style: pinPosition(HOME_PIN), onClick: () => goDay(this.app) }, [
       el('span', { class: 'tag' }, [s.location.home, el('small', { text: s.map.stayHome })]),
       el('span', { class: 'stem' }), el('span', { class: 'dot' }),
     ]);
     this.plan = this.card();
-    this.root.replaceChildren(topbar, el('div', { class: 'map-pins' }, [...pins, this.home]), this.plan);
-    this.positionPins();
+    this.root.replaceChildren(topbar, el('div', { class: 'map-pins' }, [...pins, home]), this.plan);
   }
 
   private select(id: LocationId | null): void {
@@ -161,7 +188,14 @@ export class MapScene implements Scene {
   private card(): HTMLElement {
     const s = S();
     const state = this.state;
-    const back = el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
+    const back = this.drivewayWarning ? el('button', {
+      class: 'btn check-driveway', onClick: () => goDay(this.app, {
+        inspectDriveway: { selected: this.selected, searches: new Map(this.searches) },
+      }),
+    }, [
+      L('‹ Revoir l’allée', '‹ Check driveway'),
+      el('small', { text: this.drivewayWarning }),
+    ]) : el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
     const notes = reachableNotes(state);
     if (!this.selected) return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, [
@@ -169,10 +203,8 @@ export class MapScene implements Scene {
         el('p', { text: s.map.choose }),
         notes.length ? el('section', { class: 'map-notes' }, [
           el('b', { text: L('Avant la nuit', 'Before dark') }),
-          ...notes.map(({ place, words }) => el('button', { data: { route: place }, onClick: () => {
-            this.select(place);
-            this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
-          } }, [el('strong', { text: s.location[place].name }), words])),
+          ...notes.map(({ place, words, tag }) => el('button', { data: { route: place, ...(tag && { lead: tag }) }, onClick: () => this.follow(place) },
+            [el('strong', { text: s.location[place].name }), words])),
         ]) : null,
       ]),
       el('div', { class: 'map-actions' }, [back]),
@@ -182,61 +214,44 @@ export class MapScene implements Scene {
     const id = location.id;
     const unlocked = isUnlocked(location, state.day);
     const enough = state.hoursLeft + 1e-9 >= roundTripHours(location);
-    const spots = location.spots.filter((spot, index) =>
-      spotRevealed(state, spot) && !state.locations[id].searched.includes(index));
-    const loot = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
-    // The cartridge shows on a place's card only once its trail has been read; on the lot itself, once there, it always does.
-    const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, id);
+    const freeVisits = notes.filter(n => n.place === id && (n.tag === 'snack' || n.tag === 'window' || n.tag === 'tape'));
     const lines: HTMLElement[] = [
       el('h3', { text: s.location[id].name }),
     ];
     if (unlocked) lines.push(
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
-      ...notes.filter(n => n.place === id).map(n => el('p', { class: 'village-line', text: n.words })),
-      el('div', { class: 'map-loot' }, [
-        el('span', { class: 'muted', text: loot.length || shells ? s.map.loot : s.map.noMaterials }),
-        ...loot.map(resource => resourceChip(resource, '')),
-        shells ? shellChip('') : null,
-      ]),
+      ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && (!enough || !freeVisits.includes(n))).map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
     if (unlocked && enough && shouldPlayCrossing(state, id)) lines.push(el('span', { class: 'map-route map-hooves', text: s.map.hooves }));
     const reason = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : !enough ? s.map.noTime : '';
-    if (reason) lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
-    else {
-      const { searches, hoursAfterReturn } = planVisit(state, location);
-      const atDusk = hoursAfterReturn < 1e-9;
-      const oneWay = location.travelHours;
-      const work = Math.max(0, state.hoursLeft - roundTripHours(location) - hoursAfterReturn);
-      const phases = [
-        { hours: oneWay, label: s.map.outbound, class: 'outbound' },
-        { hours: work, label: s.map.atStop, class: 'at-stop' },
-        { hours: oneWay, label: s.map.homebound, class: 'homebound' },
-        { hours: hoursAfterReturn, label: s.map.prepTime, class: 'at-home' },
-      ].filter(phase => phase.hours > 1e-9);
-      const budget = el('div', { class: 'map-budget' }, phases.map(phase => el('span', {
-        class: phase.class, title: `${phase.label} · ${durationLabel(phase.hours)}`,
-        style: { flexGrow: String(phase.hours) },
-      })));
-      budget.setAttribute('role', 'img');
-      budget.setAttribute('aria-label', phases.map(phase => `${phase.label} · ${durationLabel(phase.hours)}`).join(', '));
-      lines.push(el('section', { class: 'map-plan' }, [
-        el('h4', { text: searches ? fmt(s.map.searchBudget, { n: searches }) : s.map.noSearches }),
-        budget,
-        el('dl', { class: atDusk ? 'return-at-dusk' : '' }, [
-          el('div', {}, [el('dt', { text: s.map.arrival }), el('dd', { text: clockLabel(state.hoursLeft - oneWay) })]),
-          el('div', { class: 'return-time' }, [el('dt', { text: s.map.returnEstimate }), el('dd', { text: clockLabel(hoursAfterReturn) })]),
-          el('div', {}, [el('dt', { text: s.map.prepTime }), el('dd', { text: atDusk ? s.map.dusk : durationLabel(hoursAfterReturn) })]),
-        ]),
-      ]));
+    if (reason) {
+      lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
+      const single = unlocked && singleSearchPlan(state, id);
+      if (single) lines.push(single);
+      if (unlocked) lines.push(el('p', {
+        text: L('Retour au plus tôt à ', 'Earliest return at ') + clockLabel(state.hoursLeft - roundTripHours(location))
+          + L(' · nuit à ', ' · nightfall at ') + clockLabel(0),
+      }));
+    } else {
+      const planner = visitPlanner(state, location, this.searches.get(id), paid => {
+        if (paid === undefined) this.searches.delete(id);
+        else this.searches.set(id, paid);
+      }, freeVisits);
+      lines.push(planner.plan);
+      if (planner.single) lines.push(planner.single);
+      lines.push(planner.loot);
     }
     return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, lines),
-      notes.length ? el('button', { class: 'map-notes-back', text: L('‹ Avant la nuit', '‹ Before dark'), onClick: () => {
+      notes.length ? el('button', { class: 'map-notes-back', onClick: () => {
         this.select(null);
         this.plan.querySelector<HTMLButtonElement>('[data-route]')?.focus({ preventScroll: true });
-      } }) : null,
+      } }, [
+        el('span', { text: L('‹ Avant la nuit', '‹ Before dark') }),
+        el('span', { class: 'short-notes', text: L('‹ Pistes', '‹ Leads') }),
+      ]) : null,
       el('div', { class: 'map-actions' }, [
         el('button', {
           class: 'btn btn-primary',
@@ -251,24 +266,19 @@ export class MapScene implements Scene {
 
   private drive(id: LocationId): void {
     const departure = this.state;
-    this.app.save('outing');
-    const stop = roadStop(departure, id);
-    if (stop) {
-      this.travel(id, departure, windscreen => this.app.go(() => new RoadsideScene(this.app, this.app.state ?? departure, id, stop, windscreen)),
-        undefined, stop === 'shutter' ? undefined : stop);
+    this.app.save('outing', id);
+    const pending = outboundStop(departure, id, this.searches);
+    if (pending) {
+      // The rollback point stays in the yard. Continue goes to the decision
+      // with the same damage as the departure shown from the original yard.
+      this.app.state = pending;
+      this.app.save();
+      this.travel(id, departure, (windscreen, seamless) => goOutbound(this.app, windscreen, seamless),
+        undefined, pending.outbound.stop);
       return;
     }
-    if (shouldPlayCrossing(departure, id)) {
-      // The wagon has left the yard even if the herd makes the driver turn back.
-      const yard = driveThroughYard(departure.yard);
-      if (yard !== departure.yard) {
-        this.app.state = { ...departure, yard };
-        this.app.save();
-      }
-      this.travel(id, departure, () => goCrossing(this.app, id), undefined, 'herd');
-      return;
-    }
-    const result = travelTo(departure, id);
+    const yardMinutes = departureTarget(departure, id, this.searches.get(id));
+    const result = travelTo(departure, id, yardMinutes);
     if (!result.ok) {
       audio.play('deny');
       this.app.toast(result.error.code === 'no_time' ? S().map.noTime : S().err.generic, 'error');
@@ -279,7 +289,7 @@ export class MapScene implements Scene {
     this.travel(id, departure, () => goLocation(this.app, id, result.value.meeting), departure.hoursLeft - LOCATIONS[id].travelHours);
   }
 
-  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement) => void, arrival?: number, approach?: Approach): void {
+  private travel(id: LocationId, departure: GameState, next: (windscreen?: HTMLCanvasElement, seamless?: boolean) => void, arrival?: number, approach?: Approach): void {
     const s = S();
     goTravel(this.app, {
       // The village illustration in the rotation depends on the destination.
@@ -307,7 +317,7 @@ export class MapScene implements Scene {
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     const art = sprite(MAP_PLATE);
     if (!art) return;
-    const frame = this.mapFrame;
+    const frame = MAP_FRAME;
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(frame.x, frame.y, frame.w, frame.h, 6);
@@ -325,19 +335,6 @@ export class MapScene implements Scene {
       const location = LOCATIONS[this.selected];
       const available = isUnlocked(location, this.state.day) && this.state.hoursLeft + 1e-9 >= roundTripHours(location);
       drawVillageRoad(ctx, location.id, frame, this.time - this.pickedAt, available, still);
-    }
-    if (this.portrait.matches) {
-      for (const id of LOCATION_IDS) {
-        const location = LOCATIONS[id];
-        const p = location.pin;
-        ctx.beginPath();
-        ctx.arc(frame.x + p.x * frame.w, frame.y + p.y * frame.h, id === this.selected ? 9 : 6, 0, Math.PI * 2);
-        ctx.fillStyle = id === this.selected ? '#ffeda9' : isUnlocked(location, this.state.day) ? '#daaa63' : '#9a8872';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#25190e';
-        ctx.fill();
-        ctx.stroke();
-      }
     }
     ctx.restore();
     ctx.strokeStyle = '#735638';

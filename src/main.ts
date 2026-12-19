@@ -5,9 +5,10 @@ import { readPointers, touchOnly } from './engine/device';
 import { el } from './engine/dom';
 import { S, initLang } from './engine/i18n';
 import { resolveKeyLabels } from './engine/keys';
-import { WarningScene, keyboardGate, warningSeen } from './scenes/notice';
+import { WarningScene, touchGate, warningSeen } from './scenes/notice';
 import { TitleScene } from './scenes/title';
 import { recordDiscoveries } from './scenes/notebook-entries';
+import { bindNotebookShortcut } from './scenes/field-notebook';
 
 /** Used at boot and when a player leaves the desk before the campaign art is ready. */
 class LoadingScene implements Scene {
@@ -33,9 +34,10 @@ class LoadingScene implements Scene {
 
 async function boot(): Promise<void> {
   initLang();
-  // Said before anything heavy is fetched: on a phone there is no point in loading the game to find out.
-  if (touchOnly(readPointers())) await keyboardGate();
+  // Let mobile visitors choose when to start the large download.
+  if (touchOnly(readPointers())) await touchGate();
   const app = new App(recordDiscoveries);
+  bindNotebookShortcut(app);
   let campaignReady = false;
   let queued: (() => void) | null = null;
   const loading = new LoadingScene(app, () => {

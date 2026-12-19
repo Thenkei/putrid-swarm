@@ -2,14 +2,20 @@ import type { GameState } from './types';
 import { DAY_HOURS } from './data/locations';
 import { drummerHome, remembers } from './band';
 import { epicFlag } from './epics';
+import { decision } from './week';
 import { hasLeftArm } from './orchard';
 
 export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] as const;
 export type EscapeEnding = typeof ESCAPE_ENDINGS[number];
 export const CONVOY = 11 * 60;
+const ROAD_OPEN = 8 * 60 + 10;
 export const departureMinute = (hours: number) => 420 + Math.round((DAY_HOURS - hours) * 60);
 export const canLeave = (s: GameState) => s.phase === 'day' && s.day === 7 && s.where === 'home'
   && departureMinute(s.hoursLeft) <= CONVOY - 60;
+
+export const PASS_SAVING = 8;
+export const knowsPostalRoute = (s: Pick<GameState,'flags'>) =>
+  Boolean(s.flags['road:mail']) || decision(s,'parcel') === 'help';
 
 // Old journeys start with "pack". Keep their clocks and decisions intact on reload and rewind.
 function history(s: GameState) {
@@ -17,7 +23,9 @@ function history(s: GameState) {
   return {
     drummer: drummerHome(s),
     mixed: remembers(s, 'mix'),
-    mail: Boolean(s.flags['road:mail']),
+    mail: knowsPostalRoute(s),
+    depotKey: decision(s,'rail') === 'help',
+    permit: decision(s,'toll') === 'help',
     wolves: pact === 1 || (!pact && Boolean(epicFlag(s, 'cub'))),
     oneArm: !hasLeftArm(s),
     grudge: s.people.dealer?.standing === 'grudge',
@@ -59,12 +67,47 @@ export interface Route {
   ending?: EscapeEnding;
 }
 
+/** Only the current convoy waits for the road to open. Old saves left at once. */
+export function departureWait(r: Route): number {
+  return r.week && (r.stop === 'seat' || r.stop === 'boot') ? Math.max(0, ROAD_OPEN - r.minutes) : 0;
+}
+
+/** A sign that has not been checked must not give away the detour through
+ * either a travel time or an arrival time. */
+export function travelEstimate(r: Route, move: Move, after: Route) {
+  if (!r.inspected && (move === 'tracks' || move === 'arrow')) return null;
+  const minutes = after.minutes - r.minutes;
+  if (!minutes) return null;
+  return { minutes, arrival: after.minutes, wait: departureWait(r) };
+}
+
+// The shore is the same even if the wagon runs dry before reaching the ramp.
+export function landing(r: Route) {
+  return r.minutes <= CONVOY ? 'ferry' : r.rescued ? 'skiff' : 'chain';
+}
+
+export type Passage = 'cross' | 'guide' | 'cut';
+function passage(r: Route): Passage | undefined {
+  if (!r.can) return;
+  const shore = landing(r);
+  if (shore === 'ferry') return 'cross';
+  if (shore === 'skiff') return 'guide';
+  if (r.cutters) return 'cut';
+}
+
+// Revisit the last chance to get petrol, keeping any work at the pump.
+export function beforeEmptyTank(r: Route, log: readonly Move[]) {
+  if (r.ending || r.stop !== 'crossing' || r.can) return;
+  const index = log.indexOf('rush');
+  if (index >= 0) return log.slice(0, index);
+}
+
 export function moves(r: Route): readonly Move[] {
   if (r.ending) return [];
   if (r.stop === 'call') return r.week ? ['goodbye'] : ['pack'];
   if (r.stop === 'fork') return choices.fork.filter(m => m === 'postal' ? r.week?.mail : m !== 'inspect' || !r.inspected);
   if (r.stop === 'forest') return choices.forest.filter(m =>
-    m === 'packAid' ? r.week?.wolves : m === 'siding' ? r.passenger === 'marcel' : true);
+    m === 'packAid' ? r.week?.wolves : m === 'siding' ? r.passenger === 'marcel' || r.week?.depotKey : true);
   if (r.stop === 'station') {
     const brace = r.week?.oneArm && !r.braced;
     return choices.station.filter(m => m === 'receipt' ? !r.ticket : m === 'brace' ? !r.can && brace
@@ -75,15 +118,39 @@ export function moves(r: Route): readonly Move[] {
     return r.checked ? ['vouch', 'drop'] : ['ledger', 'vouch', 'drop'];
   }
   if (r.stop === 'crossing') {
-    if (!r.can) return ['wait', 'return'];
-    if (r.minutes <= CONVOY) return ['cross', 'wait', 'return'];
-    if (r.rescued) return ['guide', 'wait', 'return'];
-    return r.cutters ? ['cut', 'wait', 'return'] : ['wait', 'return'];
+    const drive = passage(r);
+    return drive ? [drive, 'wait', 'return'] : ['wait', 'return'];
   }
   return choices[r.stop];
 }
 
-// Store only the decisions. Replaying a prefix restores the exact passenger, supplies and clock.
+export const PUMP = { target: 5, max: 8 } as const;
+export const CB = { first: 12, last: 24, start: 14 } as const;
+export const convoyChannel = (seed: number) => 16 + (seed >>> 0) % 7;
+export interface EscapeGear {
+  readonly pressure?: number;
+  readonly dial?: number;
+}
+
+// These settings take no time. Keep them on reload and when undoing a later
+// choice, but never carry a primed hose or a tuned CB back before its stop.
+export function escapeGear(r: Route, log: readonly Move[], input: unknown): EscapeGear | undefined {
+  if (!input || typeof input !== 'object') return;
+  const { pressure, dial } = input as Record<string, unknown>;
+  const atPump = r.stop === 'station' && moves(r).includes('fill');
+  const usedPump = log.includes('cutters') && (log.includes('fill') || log.includes('rush'))
+    && (!r.week?.oneArm || r.braced);
+  const reachedRadio = log.some(m => m === 'vouch' || m === 'drop' || m === 'pass');
+  const gear: EscapeGear = {
+    ...((atPump || usedPump) && typeof pressure === 'number' && Number.isInteger(pressure)
+      && pressure > 0 && pressure <= PUMP.max && { pressure }),
+    ...(reachedRadio && typeof dial === 'number' && Number.isInteger(dial)
+      && dial >= CB.first && dial <= CB.last && dial !== CB.start && { dial }),
+  };
+  return gear.pressure || gear.dial ? gear : undefined;
+}
+
+// Replaying a prefix restores the exact passenger, supplies and clock.
 export function route(hours: number, log: readonly unknown[], state?: GameState): Route | null {
   const r: Route = { stop: 'call', minutes: departureMinute(hours), can: false, cutters: false };
   if (state && log[0] !== 'pack') r.week = history(state);
@@ -101,8 +168,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
         r.can = action !== 'cutters';
         r.cutters = action !== 'can';
         // The first outbound convoy is held until the road opens at 08:10.
-        if (week) r.minutes = Math.max(490, r.minutes);
-        r.minutes += 12;
+        r.minutes += departureWait(r) + 12;
         r.stop = 'fork';
         break;
       case 'inspect': r.inspected = true; r.minutes += 3; break;
@@ -119,7 +185,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
         break;
       case 'rescue': case 'leave': case 'packAid': case 'siding':
         r.rescued = action === 'rescue' || action === 'packAid';
-        if (action === 'leave' && r.passenger === 'leonie') delete r.passenger;
+        if ((action === 'leave' || action === 'siding') && r.passenger === 'leonie') delete r.passenger;
         r.minutes += action === 'siding' ? 6 : action === 'packAid' ? 8
           : r.delay! + (action !== 'rescue' ? 0 : r.passenger === 'leonie' ? 5 : 18);
         r.stop = 'station';
@@ -138,7 +204,7 @@ export function route(hours: number, log: readonly unknown[], state?: GameState)
       case 'ledger': r.checked = true; r.minutes += 3; break;
       case 'drop': case 'vouch': case 'pass':
         if (action === 'drop') delete r.passenger;
-        r.minutes += action === 'vouch' ? 20 : 12;
+        r.minutes += (action === 'vouch' ? 20 : 12) - (week?.permit ? PASS_SAVING : 0);
         r.stop = 'bridge';
         break;
       case 'rail': r.stop = 'crossing'; break;

@@ -1,0 +1,252 @@
+// node --import tsx tools/search-resume-check.mjs <preview URL> [screenshots]
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { newCampaign, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game.ts';
+import { makeNoise, streetNoise } from '../src/core/street-noise.ts';
+import { bookRead } from '../src/core/shell-trail.ts';
+import { circuitFreeTurns, circuitTiles, spotRng, traceCircuit, turnTile } from '../src/core/scavenge.ts';
+import { PUZZLE_CURVE } from '../src/core/difficulty.ts';
+import { launch } from './browser.mjs';
+
+const [url = 'http://127.0.0.1:5173/', dir] = process.argv.slice(2);
+if (dir) await mkdir(dir, {recursive:true});
+const browser = await launch();
+const key = 'putrid-swarm.save.v1';
+async function tour(lang, width, height) {
+  const page = await browser.newPage({locale:lang, viewport:{width,height}, reducedMotion:lang==='fr'?'reduce':'no-preference'});
+  page.setDefaultTimeout(13000);
+  const errors = [];
+  page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
+  const click = selector => page.locator(selector).click();
+  const read = () => page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+  const shot = async name => {
+    if (!dir) return;
+    await page.waitForFunction(()=>document.querySelector('#ui').style.opacity==='1');
+    await page.screenshot({path:dir+'/'+lang+'-'+name+'.png'});
+  };
+  const again = async selector => {
+    const before = await read();
+    await page.reload();
+    await page.locator('[data-menu-item=continue]').waitFor();
+    if (before.paidSearch) assert.match(await page.locator('.crt-note').innerText(),/fouille|search/i);
+    await click('[data-menu-item=continue]');
+    await page.locator(selector).waitFor();
+    const after = await read();
+    for (const field of ['hoursLeft','rng','flags','locations','paidSearch','totals','outing'])
+      assert.deepEqual(after[field],before[field],field+' changed on reload');
+    assert.equal(await page.locator('.search-cost.paid').count(),before.paidSearch ? 1 : 0);
+    if (before.paidSearch) {
+      const bad = await page.locator('.search-cost,.search-return,.salvage-back,.salvage-status').evaluateAll(nodes =>
+        nodes.filter(el=>el.scrollHeight>el.clientHeight+2 || el.scrollWidth>el.clientWidth+2).map(el=>el.className));
+      assert.deepEqual(bad,[],before.paidSearch.move.kind+' overflow '+bad);
+    }
+    await page.waitForFunction(()=>document.querySelector('#ui').style.opacity==='1');
+  };
+  const open = async (id, index, day=1, noise=0, hoursLeft=6) => {
+    const visit = travelTo({...newCampaign(11),day,hoursLeft},id,60);
+    assert.ok(visit.ok);
+    const base = makeNoise(visit.value.state,noise);
+    const game = {...base,encounter:null,outing:{...base.outing,major:true}};
+    if (id==='hardware' && index===1) Object.values(game.yard.barricades)[0].hp=1;
+    if (id==='grocery') game.flags = {...game.flags,'epic.familySeen':day};
+    await page.evaluate(({key,game})=>localStorage.setItem(key,JSON.stringify(game)),{key,game});
+    const selector = '[data-spot="'+index+'"]';
+    await again(selector);
+    await click(selector);
+    await page.locator('.salvage-case').waitFor();
+    return game;
+  };
+  const collected = async (id,index) => {
+    await page.locator('.scavenge').waitFor({state:'detached'});
+    const state = await read();
+    assert.equal(state.paidSearch,undefined);
+    assert.deepEqual(state.locations[id].searched,[index]);
+    return state;
+  };
+  const weigh = async (correct,reload) => {
+    const target = parseInt(await page.locator('.scale-target').textContent());
+    const pieces = page.locator('.salvage-weights button');
+    const values = () => pieces.evaluateAll(nodes => nodes.map(n=>Number(n.value)));
+    const weights = await values();
+    const a = weights.findIndex((v,i)=>weights.some((w,j)=>i!==j && (v+w===target)===correct));
+    const b = weights.findIndex((v,j)=>a!==j && (v+weights[a]===target)===correct);
+    await pieces.nth(a).click();
+    if (reload) {
+      await again('.salvage-weights button[aria-pressed=true]');
+      assert.deepEqual(await values(),weights);
+      assert.equal(await pieces.nth(a).getAttribute('aria-pressed'),'true');
+      await shot('scale');
+    }
+    await pieces.nth(b).click();
+  };
+  try {
+    await page.addInitScript(lang=>{
+      for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
+    },lang);
+    await page.goto(url);
+    const last = await open('hardware',0,1,0,2);
+    await click('.salvage-hint');
+    assert.equal((await read()).paidSearch,undefined);
+    await weigh(true,true);
+    const result = await collected('hardware',0);
+    assert.equal(result.hoursLeft,.75);
+    assert.deepEqual(result.outing.trunk,prepareSearch(last,0).value.graded('clean').state.outing.trunk);
+    const start = await open('hardware',0);
+    await weigh(false,false);
+    await click('.salvage-retry');
+    await again('.board-scale');
+    const retry = prepareSearch(prepareSearch(start,0).value.failure,0).value;
+    await weigh(true,true);
+    const second = await collected('hardware',0);
+    assert.equal(second.hoursLeft,retry.paid.hoursLeft);
+    assert.deepEqual(second.outing.trunk,retry.graded('rough').state.outing.trunk);
+    console.log(lang,'last search, retry and reduced haul OK');
+
+    const wire = await open('hardware',1,1,0,2.25);
+    const warning = /réparer la porte|repair the door/i;
+    assert.doesNotMatch(await page.locator('.search-return').innerText(),warning);
+    const board = circuitTiles(spotRng(wire.seed,'hardware','meshrolls',searchAttemptKey(wire)),PUZZLE_CURVE[0].circuit);
+    const cells = page.locator('.wire-grid button');
+    const wires = () => cells.evaluateAll(nodes=>nodes.map(b=>b.ariaLabel));
+    for(let i=0;i<circuitFreeTurns(board)+2;i++) await cells.nth(i%9).click();
+    assert.match(await page.locator('.search-return').innerText(),warning);
+    const labels = await wires(), counter = await page.locator('.salvage-status').innerText();
+    await again('.wire-grid');
+    assert.deepEqual(await wires(),labels);
+    assert.equal(await page.locator('.salvage-status').innerText(),counter);
+    assert.match(await page.locator('.search-cost').innerText(),/32 min/);
+    assert.match(await page.locator('.search-return').innerText(),warning);
+    await shot('circuit');
+    await cells.first().click();
+    await page.keyboard.press('Escape');
+    await again('.loc-leave button');
+    assert.equal((await read()).paidSearch,undefined);
+    assert.ok(Math.abs((await read()).hoursLeft-wire.hoursLeft+.55)<1e-8);
+    console.log(lang,'circuit, paid rotations and Escape OK');
+
+    const detector = await open('hardware',5);
+    const puzzle = circuitTiles(spotRng(detector.seed,'hardware','detector',searchAttemptKey(detector)),PUZZLE_CURVE[0].circuit);
+    function solve(i) {
+      if (traceCircuit(puzzle).complete) return [];
+      if (i===puzzle.tiles.length) return;
+      for(let n=0;n<4;n++) {
+        const path=solve(i+1);
+        if(path) return Array(n).fill(i).concat(path);
+        puzzle.tiles[i]=turnTile(puzzle.tiles[i]);
+      }
+    }
+    for (const i of solve(0)) await cells.nth(i).click();
+    await click('.board-circuit > button');
+    await again('.salvage-reveal');
+    await click('.salvage-reveal button');
+    await collected('hardware',5);
+
+    await open('hardware',3);
+    const ring = () => page.waitForFunction(()=>{
+      if (!document.querySelector('.lock-housing.aligned')) return false;
+      document.querySelector('.lock-controls button').click();
+      return true;
+    });
+    await ring();
+    await again('.lock-ring.latched');
+    await ring();
+    await ring();
+    await again('.lock-housing.unlatched');
+    await click('.lock-controls button');
+    await collected('hardware',3);
+    const till = await open('hardware',4);
+    const grab = () => page.waitForFunction(()=>{
+      const val = (node,key) => parseFloat(document.querySelector(node).style.getPropertyValue(key));
+      const d = val('.catch-needle','--needle')-val('.catch-band','--band-start');
+      if(d<1 || d>val('.catch-band','--band-size')-1) return false;
+      document.querySelector('.catch-action').click();
+      return true;
+    });
+    await grab();
+    await again('.catch-action');
+    await grab();
+    await again('.till-drawer[data-stage=choose]');
+    assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H3');
+    await click('.till-book');
+    await page.locator('.cash-book').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('.till-entry').waitFor();
+    await click('[data-gauge="16"]');
+    assert.match(await page.locator('.search-cost').innerText(),/45 min/);
+    await again('.till-drawer[data-stage=retry]');
+    await click('[data-gauge="12"]');
+    await again('.till-drawer[data-stage=found]');
+    assert.match(await page.locator('.search-cost').innerText(),/45 min/);
+    await shot('till');
+    await click('.till-drawer button');
+    const paid = await collected('hardware',4);
+    assert.ok(bookRead(paid));
+    assert.equal(paid.hoursLeft,till.hoursLeft-.75);
+    assert.equal(paid.outing.shells,prepareSearch(till,4).value.graded('clean').shells);
+    console.log(lang,'lock, timing, gauge and uncollected shells OK');
+
+    const garage = await open('garage',3,2,2);
+    for(const card of await page.locator('.rummage-item:not(.loud)').all()) await card.locator('button').first().click();
+    await page.locator('.rummage-item.loud button').first().click();
+    await page.locator('.rummage-item[data-state=good]').first().locator('button').last().click();
+    assert.equal(streetNoise(await read()),3);
+    await again('.rummage-item[data-state=taken]');
+    await shot('rummage');
+    const good = page.locator('.rummage-item[data-state=good]');
+    const next = await good.count() ? good : page.locator('.rummage-item[data-state=unknown]');
+    await next.locator('button').last().click();
+    const found = await collected('garage',3);
+    assert.equal(streetNoise(found),3);
+    assert.deepEqual(found.outing.trunk,prepareSearch(garage,3).value.success.state.outing.trunk);
+    console.log(lang,'rummage, noise and retained box OK');
+
+    await open('grocery',5,2);
+    await click('[data-cover="1"]');
+    await again('.record-targets');
+    await page.getByRole('button',{name:/paniers métalliques|empty metal baskets/i}).click();
+    await again('.board-records > button');
+    await click('.board-records > button');
+    await collected('grocery',5);
+    await open('post',5,2);
+    await click('.directory-keys button');
+    await again('.directory-screen[data-page=index]');
+    await page.getByRole('button',{name:'B / 12'}).click();
+    await again('.directory-screen[data-page=address]');
+    await click('.directory-keys button');
+    await collected('post',5);
+    console.log(lang,'record throw and Minitel address OK');
+
+    await open('grocery',6,2);
+    await page.locator('.vachette-controls button').last().click();
+    await click('.vachette-controls button');
+    await again('.vachette-gate[data-state=closed]');
+    await click('.vachette-controls button');
+    await click('.vachette-controls button');
+    await again('.vachette-controls button');
+    assert.equal(await page.locator('.vachette-gate[data-state=closed]').count(),3);
+    await click('.vachette-controls button');
+    await collected('grocery',6);
+    await open('grocery',6,2);
+    await page.locator('.vachette-controls button').first().click();
+    await page.waitForFunction(()=>{
+      if(!document.querySelector('.vachette-arena[data-in-band=true]')) return false;
+      document.querySelector('.vachette-controls button').click();
+      return true;
+    });
+    await again('.vachette-gate[data-state=closed]');
+    await page.waitForTimeout(3000);
+    await shot('fair');
+    await page.getByRole('button',{name:/reprendre|resume/i}).click();
+    await click('.salvage-back');
+    assert.equal((await read()).paidSearch,undefined);
+    assert.deepEqual(errors,[]);
+    console.log(lang,'fairground timed and untimed OK');
+  } catch(e) {
+    if(dir) await page.screenshot({path:dir+'/'+lang+'-error.png'});
+    throw e;
+  } finally { await page.close(); }
+}
+try {
+  await tour('fr',1280,720);
+  await tour('en',1366,768);
+} finally { await browser.close(); }

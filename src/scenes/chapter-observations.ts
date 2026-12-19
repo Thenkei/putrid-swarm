@@ -11,7 +11,7 @@ export function observations(chapter: Chapter): Look[] {
     ];
     case 'shed': return [
       { x: .47, y: .66, label: L('Écouter près du poteau', 'Listen by the post'), evidence: L('Deux maillons raclent le sol, puis le silence. Quand je reste sur le seuil, la chaîne retombe.', 'Two links scrape the floor, then silence. When I stand still in the doorway, the chain goes slack.') },
-      { x: .24, y: .53, label: L('Regarder l’établi', 'Look over the workbench'), evidence: L('J’ai de la place sur l’établi pour poser mes affaires. Je peux les y laisser le temps de revenir au poteau.', 'Room on the bench for what I’m carrying. I can leave my things there while I go back to the post.') },
+      { x: .24, y: .53, label: L('Regarder l’établi', 'Look over the workbench'), evidence: L('Des câbles et un marteau sur l’établi. De l’autre côté, près de la bâche, un sac de farine. Ses mains se souviennent peut-être de la pâte.', 'Jumper leads and a hammer on the bench. Across the shed, a sack of flour by the tarp. His hands might still remember.') },
     ];
     case 'radio': return [
       { x: .32, y: .81, label: L('Écouter le poste', 'Listen to the set'), evidence: L('Une voix continue de parler par-dessus le grésillement. Une autre dit « à vous » et attend. C’est dans ce silence qu’on pourrait répondre.', 'One voice talks straight through the static. Another says “over” and waits. There’s room to answer in that silence.') },

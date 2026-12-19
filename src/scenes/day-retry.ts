@@ -1,8 +1,34 @@
 // The quick day retry also works for tabs opened before the campaign gained its own history.
 import { deserialize } from '../core/save';
+import { keepBeatsSeen } from '../core/beats';
+import { keepBoltsShot } from '../core/crossbow-night';
+import { keepHerdLines } from '../core/crossing';
+import { keepEbbHeard } from '../core/ebb-lines';
+import { epicFlag, markEpic } from '../core/epics';
+import { journalAfterRetry } from '../core/journal';
+import type { Checkpoint } from '../engine/campaign-storage';
 import type { GameState } from '../core/types';
 
 const KEY = 'putrid-swarm.daybreak';
+
+export function lostNight(state: GameState): boolean {
+  return state.phase === 'lost' && (state.fate === null || state.fate === 'charred'
+    || state.fate === 'outside' || state.fate === 'werewolves');
+}
+
+/** The history preview, the selected save and the shortcuts on the recap must all agree. */
+export function replayState(point: Checkpoint, current: GameState): GameState {
+  const snapshot = journalAfterRetry(point.state, current);
+  if (point.moment === 'chapter' || snapshot.day !== current.day) return snapshot;
+  // A replay of this day after the house fell remembers lines already heard, but
+  // the moped and bolts only stay spent when restarting directly at dusk.
+  const evening = point.moment === 'night';
+  if (!evening && !lostNight(current)) return snapshot;
+  const remembered = keepHerdLines(keepEbbHeard(keepBeatsSeen(snapshot, current), current), current);
+  if (!evening) return remembered;
+  const armed = keepBoltsShot(remembered, current);
+  return epicFlag(current, 'spent') ? markEpic(armed, 'spent') : armed;
+}
 
 // Before Alpha 0.7 the only copy of dusk was in the tab.
 export function legacyEvening(lost: GameState): GameState | null {

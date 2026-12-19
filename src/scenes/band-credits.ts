@@ -4,86 +4,157 @@ import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
-import { hush, say } from '../engine/voice';
-import { bandButton, print } from './band-memories';
+import { hush } from '../engine/voice';
+import { bandButton, print, printImage, speakIn } from './band-memories';
 import { CreditsScene } from './credits';
 
-export class BandCredits implements Scene {
-  private readonly photos: number[];
-  private readonly page = el('div', { class: 'band-page' });
-  private index = 0;
-  private elapsed = 0;
-  private paused = false;
-  private left = false;
+const photosLabel = () => L('Photos du groupe', 'Band photos');
 
-  constructor(private readonly app: App, state: GameState, private readonly done: () => void) {
-    this.photos = albumPrints(state);
+export function bandPhotosButton(app: App, state: GameState) {
+  const button = bandButton(photosLabel(), () => openAlbum(app, state));
+  button.classList.add('band-revisit');
+  return button;
+}
+
+// Only the first showing runs on a clock. Revisiting from the score keeps the
+// recap underneath, including its record, focus and scroll position.
+function openAlbum(app: App, state: GameState, credits?: () => void) {
+  const photos = albumPrints(state);
+  void audio.prepareSample('vo_band_again');
+  const captions = [
+    L('Les deux qui restent', 'The two who stayed'),
+    L('Chez Gérard, le jour de l’ouverture', 'Gérard’s opening day'),
+    L('Avant qu’on lui donne la mobylette', 'Before they gave her the moped'),
+    L('Les premiers debout', 'First ones up'),
+    L('Prix du plus beau jardin, trois ans de suite', 'Best garden, three years running'),
+    L('Il a fini par la remettre à l’eau.', 'He did let it go in the end.'),
+    L('Inauguration de la salle des fêtes', 'Opening day at the village hall'),
+    L('Saint-Jean 2009 · Une seule plainte', 'Midsummer 2009 · Only one complaint'),
+    L('Putrid Swarm · Tous les quatre', 'Putrid Swarm · All four of us'),
+  ];
+  const dialog = el('dialog', { class: 'band-roll' });
+  dialog.setAttribute('aria-label', photosLabel());
+  const page = el('div', { class: 'band-page' });
+  page.setAttribute('aria-live', 'polite');
+  const count = el('span', { class: 'band-position' });
+  const exit = bandButton(credits ? S().credits.menu : L('‹ Bilan', '‹ Recap'), () => dialog.close());
+  const previous = bandButton('‹', () => select(index - 1));
+  const next = bandButton('›', () => select(index + 1));
+  previous.setAttribute('aria-label', L('Photo précédente', 'Previous photo'));
+  next.setAttribute('aria-label', L('Photo suivante', 'Next photo'));
+  const play = bandButton('Pause', () => pause(!paused));
+  const progress = el('i');
+  const strip = el('div', { class: 'band-strip' }, photos.map((id, i) => {
+    const button = el('button', { onClick: () => select(i) }, [printImage(id)]);
+    button.setAttribute('aria-label', (i + 1) + ' · ' + captions[id]);
+    return button;
+  }));
+  const title = el('h2', { text: photosLabel() });
+  title.tabIndex = -1;
+  title.autofocus = true;
+  dialog.append(el('header', {}, [title, exit]), page, strip,
+    el('nav', {}, [previous, count, credits && play, next]));
+  if (credits) dialog.append(el('div', { class: 'band-time' }, [progress]));
+
+  let index = 0;
+  let elapsed = 0;
+  let paused = !credits;
+  function pause(value = true) {
+    paused = value;
+    play.textContent = paused ? L('Reprendre', 'Resume') : 'Pause';
   }
 
-  enter() {
+  function show(i: number) {
+    index = i;
+    elapsed = 0;
+    progress.style.transform = 'scaleX(0)';
+    previous.disabled = i === 0;
+    next.disabled = i === photos.length - 1;
+    count.textContent = (i + 1) + ' / ' + photos.length;
+    const id = photos[i]!;
     hush();
+    page.replaceChildren(print(id, captions[id]!));
+    if (id === 8) {
+      const words = el('blockquote', { text: S().voice.vo_band_again });
+      page.append(words);
+      speakIn(words, 'vo_band_again');
+    }
+    const current = strip.children[i] as HTMLElement;
+    strip.querySelector('[aria-current]')?.removeAttribute('aria-current');
+    current.setAttribute('aria-current', 'true');
+    strip.scrollLeft = current.offsetLeft + (current.offsetWidth - strip.clientWidth) / 2;
+  }
+
+  function select(i: number) {
+    pause();
+    if (i !== index && i >= 0 && i < photos.length) show(i);
+  }
+
+  dialog.addEventListener('keydown', event => {
+    event.stopPropagation();
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === 'ArrowLeft') select(index - 1);
+    else if (event.code === 'ArrowRight') select(index + 1);
+    else if (event.code === 'Home') select(0);
+    else if (event.code === 'End') select(photos.length - 1);
+    else if (event.code === 'Space' && credits && !(event.target instanceof HTMLButtonElement)) {
+      if (!event.repeat) pause(!paused);
+    } else return;
+    event.preventDefault();
+  });
+  let startX = 0;
+  page.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    pause();
+    startX = e.clientX;
+    page.setPointerCapture(e.pointerId);
+  };
+  page.onpointerup = e => {
+    if (!page.hasPointerCapture(e.pointerId)) return;
+    const dx = e.clientX - startX;
+    if (Math.abs(dx) >= 36) select(index - Math.sign(dx));
+  };
+  strip.onpointerdown = () => pause();
+  strip.addEventListener('focusin', () => pause());
+  dialog.onclose = () => {
+    dialog.remove();
+    hush();
+    credits?.();
+  };
+  app.ui.append(dialog);
+  dialog.showModal();
+  show(0);
+  return {
+    pause,
+    update(dt: number) {
+      if (paused || !dialog.open) return;
+      elapsed += dt;
+      const duration = next.disabled ? 5.5 : 3.2;
+      if (elapsed < duration) progress.style.transform = 'scaleX(' + elapsed / duration + ')';
+      else if (next.disabled) dialog.close();
+      else show(index + 1);
+    },
+  };
+}
+
+export class BandCredits implements Scene {
+  private album!: ReturnType<typeof openAlbum>;
+
+  constructor(private readonly app: App, private readonly state: GameState, private readonly done: () => void) {}
+
+  enter() {
     // Save the full credits theme for the creators' story, timed to its last chord.
     audio.setAmbience('day');
     audio.setMusic('won');
-    void audio.prepareSample('vo_band_again');
-    const pause = bandButton('Pause', () => {
-      this.paused = !this.paused;
-      pause.textContent = this.paused ? L('Reprendre', 'Resume') : 'Pause';
-    });
-    this.app.ui.append(el('div', { class: 'band-roll' }, [this.page,
-      el('nav', {}, [
-        bandButton(L('‹ Avant', '‹ Back'), () => this.show(this.index - 1)),
-        pause,
-        bandButton(L('Après ›', 'Next ›'), () => this.show(this.index + 1)),
-        bandButton(S().credits.menu, () => this.leave()),
-      ]),
-    ]));
-    this.show(0);
+    this.album = openAlbum(this.app, this.state, () => this.app.go(() => new CreditsScene(this.app, this.done)));
   }
 
-  private show(index: number) {
-    if (this.left || index < 0) return;
-    if (index >= this.photos.length) return this.leave();
-    this.index = index;
-    this.elapsed = 0;
-    hush();
-    const id = this.photos[index]!;
-    const captions = [
-      L('Les deux qui restent', 'The two who stayed'),
-      L('Chez Gérard, le jour de l’ouverture', 'Gérard’s opening day'),
-      L('Avant qu’on lui donne la mobylette', 'Before they gave her the moped'),
-      L('Les premiers debout', 'First ones up'),
-      L('Prix du plus beau jardin, trois ans de suite', 'Best garden, three years running'),
-      L('Il a fini par la remettre à l’eau.', 'He did let it go in the end.'),
-      L('Inauguration de la salle des fêtes', 'Opening day at the village hall'),
-      L('Saint-Jean 2009 · Une seule plainte', 'Midsummer 2009 · Only one complaint'),
-      L('Putrid Swarm · Tous les quatre', 'Putrid Swarm · All four of us'),
-    ];
-    this.page.replaceChildren(print(id, captions[id]!));
-    if (id === 8) {
-      this.page.append(el('blockquote', { text: S().voice.vo_band_again }));
-      say('vo_band_again', { interrupt: true, subtitle: false });
-    }
-  }
-
-  private leave() {
-    if (this.left) return;
-    this.left = true;
-    this.app.go(() => new CreditsScene(this.app, this.done));
-  }
-
-  onKeyDown(code: string, event: KeyboardEvent) {
-    if (event.repeat) return;
-    if (code === 'Escape') this.leave();
-    if (code === 'ArrowLeft') this.show(this.index - 1);
-    if (code === 'ArrowRight') this.show(this.index + 1);
+  onBlur() {
+    this.album.pause();
   }
 
   update(dt: number) {
-    if (this.paused || this.left) return;
-    this.elapsed += dt;
-    const duration = this.index === this.photos.length - 1 ? 5.5 : 3.2;
-    if (this.elapsed >= duration) this.show(this.index + 1);
+    this.album.update(dt);
   }
 
   exit() {

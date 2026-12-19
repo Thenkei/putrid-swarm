@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { newGame } from '../src/core/game';
+import { clockLabel, newGame, nightClockLabel } from '../src/core/game';
+import { outboundStop } from '../src/core/outbound';
 import { serialize } from '../src/core/save';
 import { CampaignStorage } from '../src/engine/campaign-storage';
 
@@ -21,6 +22,25 @@ function browser() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('resumes a road choice separately from the point before departure, even without an existing dawn', () => {
+  const { localStorage } = browser();
+  const key = 'putrid-swarm.save.v1';
+  const home = { ...newGame(11), day: 2, hoursLeft: 3 };
+  const pending = outboundStop(home, 'hardware', new Map([['hardware', 1]]))!;
+  const storage = new CampaignStorage();
+  storage.save(home, 'outing', 'hardware');
+  storage.save(pending);
+  const reload = new CampaignStorage();
+  expect(reload.load()?.outbound).toEqual(pending.outbound);
+  expect(reload.history(pending)).toMatchObject([{ moment: 'outing', destination: 'hardware' }]);
+  expect(reload.history(pending)[0]!.state.outbound).toBeUndefined();
+  const bad = { moment: 'morning', state: pending };
+  localStorage.setItem(key, JSON.stringify({ ...pending, checkpoints: [bad] }));
+  const older = new CampaignStorage();
+  expect(older.load()?.outbound).toEqual(pending.outbound);
+  expect(older.history(pending)).toEqual([]);
+});
 
 it('ignores a damaged rewind point without making the active campaign unreadable', () => {
   const { localStorage } = browser();
@@ -92,6 +112,44 @@ it('keeps the latest explicit save in memory when both writes fail and clears ev
   expect(new CampaignStorage().load()).toBeNull();
 });
 
+it('shows the yard close and the night shift on their respective clocks', () => {
+  expect(clockLabel(0)).toBe('19:00');
+  expect([0, 1 / 3, 1].map(nightClockLabel)).toEqual(['21:00', '00:00', '06:00']);
+});
+
+it.each(['device', 'tab', 'page'] as const)('distinguishes an interrupted night from a late day in %s storage', scope => {
+  const { localStorage, sessionStorage } = browser();
+  const saves = new CampaignStorage();
+  const yard = { ...newGame(11), day: 3, hoursLeft: 0 };
+  saves.save(yard);
+  expect(saves.load()).toMatchObject({ phase: 'day', hoursLeft: 0 });
+  if (scope !== 'device') localStorage.limit = 0;
+  if (scope === 'page') sessionStorage.limit = 0;
+  const dusk = { ...yard, phase: 'night' as const, flags: { 'epic.moped': 1, 'crossbow:found': 1 } };
+  saves.save(dusk);
+  saves.save({ ...dusk, flags: { ...dusk.flags, 'epic.spent': 1, 'crossbow:shot': 2, 'epic.gardenShut': 1 } });
+  const reader = scope === 'page' ? saves : new CampaignStorage();
+  const active = reader.load()!;
+  expect(reader.scope).toBe(scope);
+  expect(active).toMatchObject({ phase: 'night', day: 3, hoursLeft: 0, where: 'home', inventory: yard.inventory });
+  expect(active.flags).toEqual({ ...dusk.flags, 'epic.spent': 1, 'crossbow:shot': 2 });
+  expect(reader.history(active)[0]!.state.flags).toEqual(dusk.flags);
+  reader.save(yard);
+  expect(reader.load()!.phase).toBe('day');
+});
+
+it('offers a restart for an old night without history and keeps the yard for a normal day', () => {
+  const { localStorage } = browser();
+  const saves = new CampaignStorage();
+  const late = { ...newGame(19), hoursLeft: 0 };
+  localStorage.setItem('putrid-swarm.save.v1', serialize({ ...late, phase: 'night' }));
+  const dusk = saves.load()!;
+  expect(dusk.phase).toBe('night');
+  expect(saves.history(dusk)).toEqual([]);
+  localStorage.setItem('putrid-swarm.save.v1', serialize(late));
+  expect(saves.load()!.phase).toBe('day');
+});
+
 it('keeps the previous day, first dusk and last departure across a reload, then drops the abandoned future', () => {
   browser();
   const saves = new CampaignStorage();
@@ -100,8 +158,8 @@ it('keeps the previous day, first dusk and last departure across a reload, then 
   for (const day of [2, 3]) {
     const morning = { ...start, day };
     saves.save(morning);
-    saves.save({ ...morning, hoursLeft: 9 }, 'outing');
-    saves.save({ ...morning, hoursLeft: 5, rng: 401 }, 'outing');
+    saves.save({ ...morning, hoursLeft: 9 }, 'outing', 'garage');
+    saves.save({ ...morning, hoursLeft: 5, rng: 401 }, 'outing', 'hardware');
     saves.save({ ...morning, hoursLeft: 4 });
     saves.save({ ...morning, phase: 'night', hoursLeft: 0 });
     saves.save({ ...morning, phase: 'night', hoursLeft: 0, rng: 999 });
@@ -116,14 +174,45 @@ it('keeps the previous day, first dusk and last departure across a reload, then 
   ]);
   expect(points[0]!.state).toMatchObject({ phase: 'night', rng: start.rng });
   const outing = points[4]!;
+  expect(outing.destination).toBe('hardware');
+  expect(outing.state).not.toHaveProperty('destination');
   reloaded.rewind(outing);
   reloaded.save(outing.state);
   const restored = new CampaignStorage();
   const back = restored.load()!;
   expect(back).toMatchObject({ rng: 401, day: 2, hoursLeft: 5 });
   expect(restored.history(back).map(p => p.moment)).toEqual(['outing', 'morning']);
+  expect(restored.history(back)[0]?.destination).toBe('hardware');
   restored.save(newGame(88));
   expect(restored.history(start)).toEqual([]);
+});
+
+it('keeps the destination even when the browser can only store a history without photos', () => {
+  const { localStorage } = browser();
+  const game = newGame(17);
+  localStorage.limit = serialize(game).length * 3;
+  const image = 'data:image/webp;base64,' + 'A'.repeat(localStorage.limit);
+  const saves = new CampaignStorage();
+  saves.save({ ...game, chapterPrints: { orchard0: image } }, 'outing', 'post');
+  const reload = new CampaignStorage();
+  const loaded = reload.load()!;
+  expect(loaded.chapterPrints).toBeUndefined();
+  expect(reload.history(loaded)[0]?.destination).toBe('post');
+});
+
+it('keeps old departures, ignoring invalid or misplaced destination labels', () => {
+  const { localStorage } = browser();
+  const today = { ...newGame(23), day: 2 };
+  const checkpoints = [
+    { moment: 'outing', state: { ...today, day: 1 } },
+    { moment: 'morning', state: today, destination: 'shed' },
+    { moment: 'outing', state: today, destination: 'constructor' },
+  ];
+  localStorage.setItem('putrid-swarm.save.v1', JSON.stringify({ ...today, checkpoints }));
+  const reload = new CampaignStorage();
+  const history = reload.history(reload.load()!);
+  expect(history.map(p => p.moment)).toEqual(['outing', 'morning', 'outing']);
+  for (const point of history) expect(point.destination).toBeUndefined();
 });
 
 it('keeps the orchard decision on the following calendar day and filters broken or foreign snapshots', () => {

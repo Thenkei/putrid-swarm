@@ -5,33 +5,40 @@ import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
 import type { Find } from './find-notes';
+import { tapeLead } from '../core/tape';
+import { snackLead, windowLead } from './find-notes';
 import { drawEpicFind, epicFind, findsAt, FIND_OUTLINES } from './epic-finds';
 // A searchable interior. Each hotspot costs daylight and is emptied for good; what is found
 // rides in the boot until the refuge. Someone else may already be standing at the best lot.
 
 import { epicObject } from './epic-day';
-import { placeThings, type PlaceThings } from './place-things';
+import { fitPlace, placeThings, type PlaceThings } from './place-things';
 import { loadedGarageBoot } from './garage-boot';
 import { garageEmptyPlace } from './garage-empty-place';
 import { closedGarageDrawer, type GarageFind, garageFinds, parkedGarageMoped, pullGarageDrawer, searchGarageKeys } from './garage-keys';
 import { canOpenGarageDrawer, garageDrawerOpen } from '../core/garage-drawer';
 import { MOPED_UNLOCK_DAY } from '../core/garage-ignition';
-import { epicFlag, markEpic } from '../core/epics';
+import { epicFlag, markEpic, mopedGain } from '../core/epics';
 import { familyAtGrocery } from '../core/moon-family';
 import { PlaceDepth } from './place-depth';
 import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
+import { reducedHaul, searchReview } from '../core/search-review';
+import { repairNeed } from '../core/repair-supplies';
+import { haulMarks } from './search-review';
+import { showSupplies, supplyButton } from './repair-supplies';
 import { BARRICADE } from '../core/data/devices';
 import { barricadeMaxHp } from '../core/yard';
 import { gradeFinish, hasSlipped, type Finish } from '../core/finish';
-import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
+import { clockLabel, concealableSpots, concealSpot, leaveLocation, loseDaylight, neighborStatus, noticeChiefEscort, prepareSearch, returnMargin, searchAttemptKey, searchStop, takeSpringReceipt, type NeighborMeeting, type SearchOutcome, type SearchStop } from '../core/game';
 import { hasViceLeftovers } from '../core/garage-vice';
 import { mechanicAtBench, mechanicOnRoad } from '../core/mechanic-hours';
 import { mechanicInvoice, mechanicShellsBilled, mopedAnswersLeft, recordMopedAnswer } from '../core/mechanic-invoice';
 import { chiefGreeting, mailDayNote, mowerGoneNote, mowerReturnLine, neighborDay, type NeighborNote } from '../core/neighbor-day';
 import { spotRng, type Puzzle } from '../core/scavenge';
+import { searchOrigin, type SearchMove } from '../core/search-progress';
 import { puzzleLevel } from '../core/difficulty';
 import { locationPlate } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
@@ -49,7 +56,7 @@ import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
 import { daylightMeter, heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
-import { EncounterPanel, memoryLine, nameOf, roadPlate } from './encounter';
+import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
@@ -57,9 +64,10 @@ import { caseAnswersLeft, crossbowChip, rackPlace, recordCaseAnswer, recordSealM
 import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
 import { hasSiren, mayorHeardCall, recordMayorHeard } from '../core/siren';
 import { openSirenFind, soundNoonTest } from './siren-box';
-import { openRack, openRegister, policeProps, receiptPaper } from './seal-rack';
-import { markGaugeStrayed, strayGauge } from '../core/shell-trail';
-import { cashBookLying, cashBookSpot, gaugeReveal, openCashBook } from './shell-trail';
+import { openRack, openRegister, policeProps, revealCase } from './seal-rack';
+import { bookRead, markGaugeStrayed, readBook, strayGauge } from '../core/shell-trail';
+import { cashBookLying, cashBookSpot, openCashBook } from './shell-trail';
+import { gaugeReveal } from './till-drawer';
 import './met.css';
 
 const SEARCH_DUST_SECONDS = 0.78;
@@ -77,6 +85,8 @@ function neighborNote(id: NeighborId, note: NeighborNote, day?: number): string 
 
 export class LocationScene implements Scene {
   private hud!: HTMLElement;
+  private readonly frame = el('div', { class: 'place-window' });
+  private stopFitting?: () => void;
   private previousStock: GameState | undefined;
   /** The things of the place in their own shape, built again with the hud. */
   private things: PlaceThings | null = null;
@@ -95,6 +105,7 @@ export class LocationScene implements Scene {
   private towTruckLeft = false;
   private chiefStation: ChiefStation | null = null;
   private concealing = false;
+  private tracking = false;
   private readonly roomLife: ShopLife;
   private readonly depth: PlaceDepth;
   private readouts!: HTMLElement;
@@ -132,9 +143,9 @@ export class LocationScene implements Scene {
   }
 
   /** The last paid search may spend the quarter-hour a damaged door needs. */
-  private repairWarning(afterSearch: number): string {
+  private repairWarning(afterSearch: number, hoursBefore = this.state.hoursLeft): string {
     const travel = LOCATIONS[this.id].travelHours;
-    if (this.state.hoursLeft - travel + 1e-9 < BARRICADE.repairHours ||
+    if (hoursBefore - travel + 1e-9 < BARRICADE.repairHours ||
         afterSearch - travel + 1e-9 >= BARRICADE.repairHours) return '';
     const doors = this.state.yard.barricades;
     const health = (sector: SectorId) => doors[sector].hp / barricadeMaxHp(doors[sector].level);
@@ -142,8 +153,10 @@ export class LocationScene implements Scene {
     return health(weakest) < 1 ? fmt(S().loc.repairWindowLost, { sector: S().sector[weakest] }) : '';
   }
 
-  private searchForecast(hoursLeft: number): string {
-    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), this.repairWarning(hoursLeft)].filter(Boolean).join(' · ');
+  private searchForecast(hoursLeft: number, hoursBefore = this.state.hoursLeft): string {
+    const margin = returnMargin(this.state, hoursLeft);
+    const late = margin !== null && margin < 0 ? line('Retard de ', 'Late by ') + durationLabel(-margin / 60) : '';
+    return [fmt(S().loc.afterSearch, { clock: this.returnClock(hoursLeft) }), late, this.repairWarning(hoursLeft, hoursBefore)].filter(Boolean).join(' · ');
   }
 
   /** Whoever claims a lot here, while that is not settled. */
@@ -155,10 +168,14 @@ export class LocationScene implements Scene {
   enter(): void {
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
-    this.hud = el('div');
+    this.hud = el('div', { class: 'place-hud' });
+    this.hud.tabIndex = -1;
+    this.hud.setAttribute('role', 'group');
+    this.hud.setAttribute('aria-label', S().location[this.id].name);
     this.overlay = el('div');
     this.lootAnnouncement.setAttribute('role', 'status');
     this.app.ui.append(this.hud, this.overlay, this.lootAnnouncement);
+    this.stopFitting = fitPlace(this.app, this.frame);
     window.addEventListener('pointermove', this.nearThings);
     const returnToRoom = () => {
       this.refresh();
@@ -172,6 +189,18 @@ export class LocationScene implements Scene {
     });
     this.mechanicIn = this.id === 'garage' && mechanicAtBench(this.state);
     this.refresh();
+    const saved = this.state.paidSearch;
+    if (saved) {
+      const location = LOCATIONS[this.id];
+      const spot = location.spots[saved.spot];
+      const puzzles: Readonly<Record<string, Puzzle>> = S().scavenge.spots[this.id];
+      const kind = saved.move.kind;
+      if (spot && (kind === 'start' || kind === 'reveal' || kind === puzzles[spot.key]?.kind)) {
+        this.search(saved.spot, platePoint(location.plate, spot.x, spot.y));
+        if (this.puzzle) return;
+      }
+      this.discardSearch();
+    }
     const lootNotice = this.state.outing?.lootNotice;
     if (lootNotice) void this.reactToLooting(lootNotice);
     const settle = (): void => {
@@ -188,8 +217,9 @@ export class LocationScene implements Scene {
    * lit by a focus the scene placed itself. With nothing left to search, on the way home.
    */
   private focusSearch(): void {
-    const left = this.hud.querySelector('.spot:not(.done,.blocked,.claimed):enabled') !== null;
-    this.hud.querySelector<HTMLElement>(left ? '.topbar .label-strong' : '.loc-leave button')?.focus({ preventScroll: true });
+    const left = this.hud.querySelector('.spot:not(.done,.blocked,.claimed):enabled, .has-receipt');
+    const target = left ? this.hud : this.hud.querySelector<HTMLButtonElement>('.loc-leave button');
+    target?.focus({ preventScroll: true });
   }
 
   /** Three people crossed on the grocery's doorstep, once: a card, no word from them, no daylight lost. */
@@ -262,6 +292,14 @@ export class LocationScene implements Scene {
     this.hud.inert = false;
   }
 
+  private toggleSupplies(): void {
+    const button = this.hud.querySelector<HTMLButtonElement>('.supply-toggle');
+    if (!button || !this.things || this.hud.inert || this.panel.open || this.meeting || this.puzzle || this.concealing || this.finds.some(find => find.open)) return;
+    this.tracking = !this.tracking;
+    showSupplies(this.state, this.things, this.readouts, button, this.tracking);
+    this.things.list.querySelector('.supply-target')?.scrollIntoView({ block: 'nearest' });
+  }
+
   private refresh(): void {
     for (const find of this.finds) find.close();
     this.noticeTowTruck();
@@ -272,11 +310,12 @@ export class LocationScene implements Scene {
     const location = LOCATIONS[this.id];
     const progress = state.locations[this.id];
     const spotNames = s.spot[this.id] as Readonly<Record<string, string>>;
+    const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const dispute = this.dispute;
     const coverTargets = concealableSpots(state);
 
     const placeName = el('span', { class: 'label-strong', text: s.location[this.id].name, title: s.location[this.id].name });
-    placeName.tabIndex = -1;
+    const supplies = !this.concealing && repairNeed(state).hours ? supplyButton(() => this.toggleSupplies()) : null;
     const topbar = el('div', { class: 'topbar' }, [
       placeName,
       el('span', { class: 'sep' }),
@@ -284,6 +323,7 @@ export class LocationScene implements Scene {
       daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft),
       el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
       this.crossbowChip(),
+      supplies,
       notebookButton(this.app),
     ]);
     // What is already safe at home, to judge what this trip still has to bring back.
@@ -291,7 +331,13 @@ export class LocationScene implements Scene {
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
     const afterSearch = state.hoursLeft - SEARCH_HOURS;
-    // Nothing is laid on the painting: each thing lights up in its own shape under the pointer, and is told at the foot.
+    const freeVice = location.spots.some((_, index) =>
+      !progress.searched.includes(index) && hasViceLeftovers(state, this.id, index)) && !this.stop;
+    const freeReceipt = this.id === 'hardware' && state.springReceipt === 'left' && progress.looted.includes(HARDWARE_SPRING_BIN);
+    const pickup = freeVice ? s.viceLeftovers.found : freeReceipt ? s.springReceipt.found : '';
+    // The repair list reuses each object's hover outline. Its description stays at the foot.
+    const entering = !this.things;
+    const listTop = this.things?.list.scrollTop ?? 0;
     const things = this.things = placeThings(locationPlate(this.id, state.day));
     const spots = location.spots.map((spot, index) => {
       if (!spotRevealed(state, spot)) return null;
@@ -316,19 +362,24 @@ export class LocationScene implements Scene {
       const opened = !done && hasViceLeftovers(state, this.id, index);
       const coverTarget = this.concealing && coverTargets.includes(index);
       const receipt = looted && this.id === 'hardware' && index === HARDWARE_SPRING_BIN && state.springReceipt === 'left';
-      const blocked = !done && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
+      const blocked = !done && !receipt && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
+      const repeat = !done && !blocked && !this.concealing && hasSlipped(state, this.id, index)
+        ? reducedHaul(state, spot, puzzles[spot.key]!.kind) : null;
+      const reduced = repeat ? [line('Lot réduit', 'Reduced haul'), repeat.loaded && s.encounter.arrival.withMoped].filter(Boolean).join(' · ') : null;
       const status = coverTarget ? s.stashCover.target
         : receipt ? covered ? s.stashCover.tornReceipt : s.springReceipt.found
-        : covered ? looted ? s.stashCover.torn : s.stashCover.intact
+        : covered ? looted ? s.stashCover.torn : [s.stashCover.intact, reduced].filter(Boolean).join(' · ')
         : looted ? s.loc.looted
-        : opened ? s.viceLeftovers.found : null;
-      const hint = el(
+        : done ? s.loc.searched
+        : opened ? s.viceLeftovers.found : reduced;
+      const hint = repeat ? haulMarks(repeat) : el(
         'span',
         { class: 'cost' },
         [...RESOURCE_IDS.filter((id) => spot.loot[id]).map((id) => {
           const url = assetUrl(`icons_${id}`);
           const img = el('img', { style: { width: '20px', height: '18px', objectFit: 'contain' } });
           if (url) img.src = url;
+          img.alt = s.res[id];
           return img;
         }), spot.shells ? shellChip('', 'spot-shells') : null],
       );
@@ -337,8 +388,7 @@ export class LocationScene implements Scene {
         {
           class: `spot ${done ? 'done' : ''} ${looted ? 'looted' : ''} ${blocked ? 'blocked' : ''} ${receipt ? 'has-receipt' : ''} ${covered ? 'covered' : ''} ${coverTarget ? 'cover-target' : ''} ${opened ? 'vice-leftovers' : ''}`,
           style: { left: `${p.x}px`, top: `${p.y}px` },
-          title: status ?? (done ? s.loc.searched : blocked ? this.stop ? this.stopLine : s.loc.noTime
-            : this.searchForecast(afterSearch)),
+          title: blocked ? this.stop ? this.stopLine : s.loc.noTime : status && !repeat && (!covered || done) ? status : this.searchForecast(afterSearch),
           disabled: this.concealing && !coverTarget,
           data: { spot: String(index) },
           onClick: () => {
@@ -352,7 +402,8 @@ export class LocationScene implements Scene {
           el('span', { class: 'tag' }, [name, status ? el('small', { text: status }) : null, done || opened || this.concealing ? null : hint]),
         ],
       );
-      button.setAttribute('aria-label', [name, status ?? (done ? s.loc.searched : null)].filter(Boolean).join(' · '));
+      button.setAttribute('aria-label', [name, status, blocked ? button.title : null].filter(Boolean).join(' · '));
+      if ((done && !receipt) || blocked) button.setAttribute('aria-disabled', 'true');
       things.dress(button, spot.key);
       return button;
     });
@@ -366,14 +417,14 @@ export class LocationScene implements Scene {
     const title = el('div', { class: 'panel loc-title' }, [
       things.line,
       el('p', {
-        text: this.concealing ? s.stashCover.choose : dispute
+        text: this.concealing ? s.stashCover.choose + ' ' + fmt(s.loc.arrival, { clock: this.returnClock(state.hoursLeft - CONCEAL_HOURS) }) : dispute
           ? fmt(s.encounter.spotted, { spot: claimedSpot })
           : gone && neighbor
             ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
             : away ?? (this.stop
               ? this.stopLine
               : !canStillSearch
-                ? s.loc.noTime
+                ? pickup ? pickup + line(' · sans délai', ' · no time cost') : s.loc.noTime
                 : fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) })),
       }),
       !this.concealing && !this.stop && canStillSearch && this.repairWarning(afterSearch) && location.spots.some((spot, i) =>
@@ -388,37 +439,52 @@ export class LocationScene implements Scene {
     // Driving off leaves the lot to whoever is standing on it: said on the button, not after the fact.
     const arrival = fmt(s.loc.arrival, { clock: this.returnClock(state.hoursLeft) });
     const leaveNote = dispute ? `${arrival} · ${fmt(s.encounter.leaveKeeps, { name: nameOf(dispute.rival) })}` : arrival;
-    const leave = el('div', { class: 'loc-leave' }, [el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
-      s.loc.leave, el('small', { text: leaveNote }),
-    ])]);
+    const margin = returnMargin(state);
+    const target = state.outing?.yardMinutes;
+    const aim = margin === null || target === undefined ? null : el('small', {
+      class: 'return-aim' + (margin < 0 ? ' late' : margin < SEARCH_HOURS * 60 ? ' due' : ''),
+      text: line('Objectif ', 'Target ') + clockLabel(target / 60) + ' · ' + (margin < 0
+        ? line('retard ', 'late by ') + durationLabel(-margin / 60)
+        : !margin ? line('à l’heure', 'on time') : line('marge ', 'spare ') + durationLabel(margin / 60)),
+    });
+    const leave = el('div', { class: 'loc-leave' }, [
+      aim,
+      el('button', { class: 'btn btn-primary', onClick: () => this.leave() }, [
+        s.loc.leave, el('small', { text: leaveNote }),
+      ]),
+    ]);
     this.readouts = el('div', { class: 'location-readouts' }, [returnCargoBar(state, this.previousStock), stash]);
+    if (supplies) showSupplies(state, things, this.readouts, supplies, this.tracking);
     this.previousStock = state;
     const status = el('div', { class: 'location-status' }, [this.readouts]);
 
-    // Two groups that are nothing on a wide screen (each child stands where it always stood) and, on a phone held
-    // upright, what is read above the strip of the painting and what is pressed under it (place-things.css).
-    const over = el('div', { class: 'place-over' }, [topbar, status]);
+    // The painting, its props and its outlines share one transform. The
+    // controls and the overlaid puzzles keep their own screen coordinates.
+    const art = el('div', { class: 'place-art' }, [things.layer, ...spots]);
+    const over = el('div', { class: 'place-over' }, [topbar]);
     const under = el('div', { class: 'place-under' }, [things.list, title, leave]);
-    this.hud.replaceChildren(things.layer, over, ...spots.filter(spot => spot !== null), under);
-    this.depth.attach(this.hud);
+    this.frame.replaceChildren();
+    const desk = el('div', { class: 'place-desk' }, [over, this.frame, status, under]);
+    this.hud.replaceChildren(art, desk);
+    this.depth.attach(art);
     this.updateNoiseGauge();
     if (this.id === 'garage' && epicFlag(state, 'loaded')) {
-      this.hud.prepend(loadedGarageBoot(this.app));
+      art.prepend(loadedGarageBoot(this.app));
     }
-    if (this.id === 'garage' && epicFlag(state, 'moped') > 0) this.hud.append(garageEmptyPlace(mechanicAtBench(state)));
+    if (this.id === 'garage' && epicFlag(state, 'moped') > 0) art.append(garageEmptyPlace(mechanicAtBench(state)));
     // Gérard's drawer is scenery before it is a find: shut until somebody pulls it, whatever became of the moped.
     const drawerShut = this.id === 'garage' && !garageDrawerOpen(state);
     // The canvas veils the room toward dusk (see render): the picture of the shut drawer takes the same veil, or it would glow.
-    if (drawerShut) this.hud.prepend(closedGarageDrawer(Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5));
+    if (drawerShut) art.prepend(closedGarageDrawer(Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5));
     if (this.id === 'garage' && state.day >= MOPED_UNLOCK_DAY && !epicFlag(state, 'loaded') && !epicFlag(state, 'moped')) {
       // While Gérard is at his bench the moped is only looked at: no close-up, no key, no try.
       const watched = mechanicAtBench(state);
       const searching = !watched && !epicFlag(state, 'garageKey') && !epicFlag(state, 'garageStarterBroken') && !this.stop && !this.concealing;
       const inspect = (place: GarageFind) => searchGarageKeys(this.app, place,
         assetUrl(heroArt(location.plate, oneArmed(state))), searching, () => this.refresh());
-      this.hud.append(parkedGarageMoped(this.app, () => inspect('model'), watched));
+      art.append(parkedGarageMoped(this.app, () => inspect('model'), watched));
       const pull = canOpenGarageDrawer(state) ? () => pullGarageDrawer(this.app, () => this.refresh()) : undefined;
-      if (searching) this.hud.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect, { shut: drawerShut, pull }));
+      if (searching) art.append(garageFinds(state.seed, epicFlag(state, 'garageHeldKey'), inspect, { shut: drawerShut, pull }));
     }
     if (this.id === 'police' && !this.concealing) {
       const veil = Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5;
@@ -426,7 +492,7 @@ export class LocationScene implements Scene {
         this.refresh();
         this.hud.querySelector<HTMLButtonElement>(`[data-seal="${kind}"]`)?.focus({ preventScroll: true });
       };
-      this.hud.prepend(...policeProps(this.app, {
+      art.prepend(...policeProps(this.app, {
         register: () => openRegister(this.app, reopen('register')),
         rack: () => openRack(this.app, () => this.refresh(), () => { reopen('rack')(); this.checkEscort(); }),
       }, location.plate, veil));
@@ -437,9 +503,9 @@ export class LocationScene implements Scene {
         this.refresh();
         this.hud.querySelector<HTMLButtonElement>('[data-seal="book"]')?.focus({ preventScroll: true });
       }));
-      if (book) this.hud.prepend(book);
+      if (book) art.prepend(book);
       const lying = cashBookLying(this.app, location.plate, Math.max(0, 1 - state.hoursLeft / DAY_HOURS - 0.55) * 0.5);
-      if (lying) this.hud.prepend(lying);
+      if (lying) art.prepend(lying);
     }
     // What is read or opened here lights up in its own shape too: the book, the register, the rack.
     for (const seal of this.hud.querySelectorAll<HTMLButtonElement>('.seal-spot')) {
@@ -449,23 +515,57 @@ export class LocationScene implements Scene {
     }
     this.finds = this.concealing ? [] : findsAt(this.state).map(kind =>
       epicFind(this.app, kind, !!this.stop, (ctx, age) => this.render(ctx, age, kind)));
+    const caption = art.querySelector('.garage-moped-memory');
+    if (caption) this.frame.append(caption);
     if (!this.concealing) {
       for (const { spot, kind } of this.finds) {
-        things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
-        this.hud.append(spot);
+        const item = things.dress(spot, 'find-' + kind, false, FIND_OUTLINES[kind]);
+        if ((kind === 'menu' || kind === 'photo' || kind === 'vhs') && !this.stop) {
+          const mark = () => {
+            const lead = kind === 'menu' ? snackLead(this.state) : kind === 'photo' ? windowLead(this.state)
+              : tapeLead(this.state) && { words: line('La jaquette du vidéoclub', 'The video shop sleeve') };
+            for (const target of [spot, item]) {
+              target.classList.toggle('snack-lead', !!lead);
+              if (lead) target.setAttribute('aria-description', lead.words);
+              else target.removeAttribute('aria-description');
+            }
+          };
+          mark();
+          spot.addEventListener('change', mark);
+        }
+        art.append(spot);
       }
-      if (!this.finds.length && !this.stop) {
-        const curiosity = epicObject(this.app, () => this.refresh());
-        if (curiosity) this.hud.append(curiosity);
-      }
-      if (this.id === 'townhall') this.hud.append(hallDoor(this.app, things, () => this.refresh()));
+      if (this.id === 'townhall') art.append(hallDoor(this.app, things, () => this.refresh(), hours => this.repairWarning(hours)));
       if (!this.stop && (this.id === 'grocery' || (this.id === 'garage' && state.day >= 5))) {
-        this.hud.append(bandPhoto(this.app, things));
+        art.append(bandPhoto(this.app, things));
       }
       const spare = spareSpot(this.app, things, () => this.refresh());
-      if (spare) this.hud.append(spare);
+      if (spare) art.append(spare);
       const flowers = flowerSpot(this.app, things, () => this.refresh());
-      if (flowers) this.hud.append(flowers);
+      if (flowers) art.append(flowers);
+    }
+    // Keep the terms of loading the moped together with the action.
+    const load = !this.concealing && !this.finds.length && !this.stop ? epicObject(this.app, () => this.refresh()) : null;
+    if (load) things.list.prepend(load);
+    // Small notes and garage props have no searchable outline. Reuse
+    // their actions, including the first inspection and Gérard's locks.
+    if (!this.concealing) {
+      const props = '.pinned-scrap, .garage-boot-inspect, button.garage-parked-moped, .garage-key-spot, .garage-oil-stain';
+      for (const prop of art.querySelectorAll<HTMLButtonElement>(props)) {
+        const label = prop.getAttribute('aria-label');
+        if (label) things.list.append(el('button', {
+          class: 'place-list-item place-extra', text: label, disabled: prop.disabled,
+          onClick: () => {
+            if (prop.hasAttribute('aria-controls')) prop.focus({ preventScroll: true });
+            prop.click();
+          },
+        }));
+      }
+    }
+    if (listTop && !load) things.list.scrollTop = listTop;
+    if (entering && !load) {
+      const ribbon = things.list.querySelector('[data-ribbon=tied]') ?? things.list.querySelector('[data-ribbon=torn]');
+      ribbon?.scrollIntoView({ block: 'nearest' });
     }
   }
 
@@ -486,7 +586,10 @@ export class LocationScene implements Scene {
     if (this.meeting || this.panel.open || this.hud.inert) return;
     this.concealing = !this.concealing;
     this.refresh();
-    this.hud.querySelector<HTMLButtonElement>(this.concealing ? '.cover-target' : '.conceal-button')?.focus();
+    const choice = this.things?.list.querySelector<HTMLButtonElement>('.is-target');
+    const target = choice?.offsetWidth ? choice : this.hud.querySelector<HTMLButtonElement>(this.concealing ? '.cover-target' : '.conceal-button');
+    target?.focus({ preventScroll: true });
+    if (target === choice) choice?.scrollIntoView({ block: 'nearest' });
   }
 
   private hideStash(index: number, at: { x: number; y: number }): void {
@@ -500,7 +603,14 @@ export class LocationScene implements Scene {
       this.roomLife.disturbed(at);
     }
     this.refresh();
-    this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus();
+    if (next !== state) {
+      const label = (S().spot[this.id] as Readonly<Record<string, string>>)[LOCATIONS[this.id].spots[index]!.key];
+      this.app.toast(line('Cache notée sur la carte · ', 'Stash marked on the map · ') + label, 'good');
+    }
+    const item = this.things?.list.querySelector<HTMLButtonElement>('[data-ribbon=tied]');
+    const target = item?.offsetWidth ? item : this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`);
+    (target && !target.disabled ? target : this.hud).focus({ preventScroll: true });
+    if (target === item) item?.scrollIntoView({ block: 'nearest' });
   }
 
   private showStashNote(
@@ -674,10 +784,21 @@ export class LocationScene implements Scene {
     this.showChief(null);
   }
 
+  private discardSearch(): void {
+    if (!this.state.paidSearch) return;
+    const { paidSearch: _, ...rest } = this.state;
+    this.app.state = rest;
+    this.app.save();
+  }
+
   private search(index: number, at: { x: number; y: number }, retry = false): void {
     if (this.puzzle || this.meeting || this.panel.open) return;
     const s = S();
-    const result = prepareSearch(this.state, index);
+    const saved = this.state.paidSearch;
+    const start = saved ? searchOrigin(this.state, saved) : { before: this.state, heard: 0 };
+    if (!start) return;
+    const beforeSearch = start.before;
+    const result = prepareSearch(beforeSearch, index);
     if (!result.ok) {
       const code = result.error.code;
       if (code === 'already_searched') return;
@@ -705,7 +826,14 @@ export class LocationScene implements Scene {
     const puzzles: Readonly<Record<string, Puzzle>> = s.scavenge.spots[this.id];
     const names: Readonly<Record<string, string>> = s.spot[this.id];
     this.depth.settle();
-    let handled = false;
+    let handled = !!saved;
+    const deal = searchAttemptKey(beforeSearch);
+    const progress = (move: SearchMove) => {
+      this.app.state = { ...this.state, paidSearch: { spot: index, attempt: deal, hoursBefore: beforeSearch.hoursLeft, move } };
+      this.app.save();
+    };
+    const forecast = (hours: number) => this.searchForecast(hours, beforeSearch.hoursLeft);
+    const updateCost = () => this.puzzle?.setForecast(forecast(this.state.hoursLeft), beforeSearch.hoursLeft - this.state.hoursLeft);
     const close = (): void => {
       this.puzzle?.close();
       this.puzzle = null;
@@ -715,30 +843,31 @@ export class LocationScene implements Scene {
     };
     const attempt = result.value;
     const puzzle = puzzles[spot.key]!;
-    // Outcomes were prepared before the attempt. Carry the noise and the lost minutes already saved into them.
-    let heard = 0;
-    let fumbled = 0;
-    // The red box of the till was tried during this attempt: its minutes are in `fumbled`, its mark is carried too.
+    // A prepared outcome predates live noise and extra turns. Keep the saved clock
+    // exactly, including a partial last minute when only the return drive is left.
+    let heard = start.heard;
     let strayed = false;
-    const withNoise = (state: GameState): GameState => {
-      const next = loseDaylight(makeNoise(state, heard), fumbled);
+    const withCosts = (state: GameState): GameState => {
+      // The book can be read with the drawer open, after this outcome was prepared.
+      const current = bookRead(this.state) ? readBook(state) : state;
+      const next = { ...makeNoise(current, heard), hoursLeft: this.state.hoursLeft };
       heard = 0;
-      fumbled = 0;
       return strayed ? markGaugeStrayed(next) : next;
     };
     const collect = (portion?: 'oneBox') => {
       close();
       const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
       const success = attempt.graded(finish, portion);
-      this.collect(index, { ...success, state: withNoise(success.state) }, at, portion ? 'plain' : finish);
+      this.collect(index, { ...success, state: withCosts(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
       this.checkEscort();
     };
     this.puzzle = new ScavengePanel(
-      puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, searchAttemptKey(this.state)), puzzleLevel(this.state),
+      puzzle, names[spot.key]!, spot, heroArt(locationPlate(this.id, this.state.day), oneArmed(this.state)), spotRng(this.state.seed, this.id, spot.key, deal), puzzleLevel(this.state),
       () => collect(),
       () => {
-        if (heard > 0 || fumbled > 0 || strayed) this.refresh();
+        this.discardSearch();
+        if (heard > 0 || strayed || bookRead(this.state) !== bookRead(beforeSearch) || (handled && this.state.hoursLeft !== attempt.paid.hoursLeft)) this.refresh();
         if (heard > 0) this.noticeLostSearch(attempt.paid);
         if (handled) {
           this.roomLife.disturbed(at);
@@ -751,7 +880,8 @@ export class LocationScene implements Scene {
       () => {
         handled = true;
         this.app.state = attempt.paid;
-        this.app.save();
+        // A retry is charged immediately. Other starts save with the first move or outcome.
+        if (retry) progress({ kind: 'start' });
         this.refresh();
       },
       (message, present = show => show()) => {
@@ -763,31 +893,35 @@ export class LocationScene implements Scene {
           return;
         }
         this.depth.disturb(index);
-        this.app.state = withNoise(attempt.failure);
+        this.app.state = withCosts(attempt.failure);
         this.app.save();
         this.refresh();
         present(() => {
-          this.noticeLostSearch(attempt.paid);
-          const next = prepareSearch(this.state, index);
-          if (next.ok) this.puzzle?.showFailure(message, () => {
+          const report = searchReview(beforeSearch, this.state, index, puzzle.kind);
+          if (!report || !this.puzzle) return;
+          this.puzzle.showFailure(message, () => {
             this.roomLife.disturbed(at);
             close();
             this.search(index, at, true);
-          }, this.searchForecast(next.value.paid.hoursLeft));
-          else {
-            const reason = next.error.code === 'escorted_out' ? this.stopLine : s.loc.noTime;
-            this.puzzle?.showFailure(`${message} ${reason}`, null);
-          }
+          }, {
+            report,
+            cover: () => {
+              close();
+              this.hideStash(index, at);
+              this.checkEscort();
+            },
+            leave: () => { close(); this.leave(); },
+          });
         });
       },
       amount => {
         if (amount <= 0) return;
         heard += amount;
         this.app.state = makeNoise(this.state, amount);
-        this.app.save();
         this.updateNoiseGauge();
       },
-      { forecast: this.searchForecast(attempt.paid.hoursLeft),
+      { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
+        ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
         // The Chief's detector, its board mended: the amber screen counts to ten and goes off, then it is his to take.
@@ -797,23 +931,19 @@ export class LocationScene implements Scene {
           take: s.scavenge.detector.take, sound: 'tracker_ping' as const,
         } }),
         // The till's drawer open for the second time: two boxes, and the number is what counts (core/shell-trail.ts).
-        ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.state, () => {
+        ...(this.id === 'hardware' && spot.key === 'counter' && { reveal: gaugeReveal(this.app, () => {
           // Saved as it is lost, like a fumble: it stands however the attempt ends.
-          const before = this.state.hoursLeft;
           this.app.state = strayGauge(this.state);
           this.app.save();
           strayed = true;
-          fumbled += Math.round((before - this.state.hoursLeft) * 60);
-          this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+          updateCost();
         }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
         onFumble: minutes => {
           // Saved as it is lost, so it stands however the attempt ends, backing out included.
           const before = this.state.hoursLeft;
           this.app.state = loseDaylight(this.state, minutes);
-          this.app.save();
-          const lost = Math.round((before - this.state.hoursLeft) * 60);
-          fumbled += lost;
-          if (lost > 0) this.puzzle?.setForecast(this.searchForecast(this.state.hoursLeft));
+          const lost = (before - this.state.hoursLeft) * 60;
+          if (lost > 0) updateCost();
           return lost;
         } },
     );
@@ -850,6 +980,8 @@ export class LocationScene implements Scene {
   }
 
   private collect(index: number, result: SearchOutcome, at: { x: number; y: number }, finish: Finish = 'plain'): void {
+    const carried = epicFlag(result.state, 'loaded') && this.state.outing && result.state.outing
+      ? mopedGain(this.state.outing.trunk, result.state.outing.trunk) : null;
     const foundCrossbow = !caseOpened(this.state) && caseOpened(result.state);
     const foundDetector = !hasDetector(this.state) && hasDetector(result.state);
     const foundSiren = !hasSiren(this.state) && hasSiren(result.state);
@@ -885,7 +1017,10 @@ export class LocationScene implements Scene {
       return;
     }
     if (foundCrossbow) {
-      this.revealCrossbow(pencilled ? pencil : undefined);
+      revealCase(this.app, assetUrl('plate_crossbow'), () => {
+        if (pencilled) pencil();
+        this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus({ preventScroll: true });
+      });
       return;
     }
     // A clean finish says so, so the top of the range reads as earned rather than lucky.
@@ -893,16 +1028,24 @@ export class LocationScene implements Scene {
     if (found) {
       const supplies = describeCost(result.loot);
       const shells = result.shells ? `${result.shells} ${S().shells.name.toLowerCase()}` : '';
-      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, shells, clean?.textContent].filter(Boolean).join(' · ');
-      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } },
-        [supplies ? costLine(result.loot, undefined, '+') : null, result.shells ? shellChip(`+${result.shells}`) : null, clean]);
+      const packed = carried && supplies ? describeCost(carried) || '0' : '';
+      const kept = packed ? S().encounter.arrival.withMoped + ' · ' + packed : '';
+      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent].filter(Boolean).join(' · ');
+      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${Math.max(packed ? 170 : 124, at.y - 34)}px` } }, [
+        packed ? line('Trouvé ', 'Found ') : null,
+        supplies ? costLine(result.loot, undefined, '+') : null,
+        result.shells ? shellChip(`+${result.shells}`) : null,
+        carried && packed ? el('div', { class: 'loot-packed' }, [
+          S().encounter.arrival.withMoped + ' ', packed === '0' ? ' +0' : costLine(carried, undefined, '+'),
+        ]) : null, clean,
+      ]);
       if (!calmMotion()) {
         // Leave the opening and the grasp unobstructed, then show the count.
         pop.style.animationDelay = '.56s';
         pop.style.animationDuration = '1.29s';
         pop.style.animationFillMode = 'both';
       }
-      this.hud.append(pop);
+      this.frame.append(pop);
       window.setTimeout(() => pop.remove(), 1900);
     }
   }
@@ -919,68 +1062,19 @@ export class LocationScene implements Scene {
     return el('span', { class: 'equipment-chip', text, title: S().scavenge.crossbow.name });
   }
 
-  private revealCrossbow(closed?: () => void): void {
-    const s = S().scavenge.crossbow;
-    const art = assetUrl('plate_crossbow');
-    const close = el('button', { class: 'btn btn-primary', text: s.take, onClick: () => {
-      audio.play('click');
-      reveal.remove();
-      closed?.();
-      this.hud.inert = false;
-      this.hud.querySelector<HTMLButtonElement>('.loc-leave button')?.focus();
-    } });
-    const panel = el('div', { class: 'crossbow-reveal' }, [
-      art ? el('img', { class: 'crossbow-art' }) : null,
-      receiptPaper(this.state.seed),
-      el('div', { class: 'crossbow-caption' }, [
-        el('p', { class: 'crossbow-kicker', text: s.title }),
-        el('h2', { text: s.name }),
-        el('p', { text: s.text }),
-        el('p', { class: 'crossbow-tips', text: s.tips }),
-        close,
-      ]),
-    ]);
-    const img = panel.querySelector('img');
-    if (img && art) {
-      img.src = art;
-      img.alt = '';
-    }
-    const reveal = el('div', { class: 'modal crossbow-modal' }, [panel]);
-    reveal.setAttribute('role', 'dialog');
-    reveal.setAttribute('aria-modal', 'true');
-    reveal.setAttribute('aria-label', s.title);
-    reveal.addEventListener('keydown', event => {
-      if (event.code === 'Escape') close.click();
-      if (event.code === 'Tab') event.preventDefault();
-    });
-    this.hud.inert = true;
-    this.overlay.append(reveal);
-    audio.play('loot');
-    close.focus();
-    // Hugo's thought over the case. With the crossbow already in hand there is no idea left to have.
-    const thought = hasCrossbow(this.state) ? 'vo_crossbow_case_bolts' : 'vo_crossbow_case_idea';
-    void audio.prepareSample(thought).then(() => {
-      if (reveal.isConnected) say(thought, { interrupt: true });
-    });
-  }
-
   private leave(): void {
     const result = leaveLocation(this.state);
     if (!result.ok) return;
-    const { state, forfeit } = result.value;
+    const { state } = result.value;
     audio.play('car_door');
     const ignitionAt = this.app.time + 0.35;
     const s = S();
     this.app.state = state;
     this.app.save();
-    // A lot left behind on the way out is still a good turn: it is said on the drive home.
-    const memory = forfeit ? memoryLine(forfeit) : null;
-    const drive = fmt(s.loc.leaveCost, { duration: durationLabel(LOCATIONS[this.id].travelHours) });
-    const sub = memory ? `${drive} · ${memory}` : drive;
     if (state.encounter) {
       // Seen from the wheel before anything is said: there is time to take it in.
       goTravel(this.app, { plate: roadPlate(state), approach: 'ambush', title: s.encounter.road.title, sub: s.encounter.road.ahead, ignitionAt, next: () => goAmbush(this.app) });
-    } else goHomeStretch(this.app, sub, ignitionAt);
+    } else goHomeStretch(this.app, { ignitionAt });
   }
 
   update(dt: number): void {
@@ -1012,6 +1106,7 @@ export class LocationScene implements Scene {
   }
 
   exit(): void {
+    this.stopFitting?.();
     this.depth.close();
     window.removeEventListener('pointermove', this.nearThings);
     this.puzzle?.close();
@@ -1062,6 +1157,7 @@ export class LocationScene implements Scene {
       if (code === 'Escape') this.puzzle.cancel();
       return;
     }
+    if (code === 'KeyT' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]')) this.toggleSupplies();
     if (this.concealing && code === 'Escape') this.toggleConceal();
     this.panel.onKeyDown(code, event);
   }

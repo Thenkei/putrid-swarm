@@ -1,0 +1,114 @@
+import { DAY_HOURS, LOCATIONS, SEARCH_HOURS } from './data/locations';
+import { isDetectorSpot } from './dead-channel';
+import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
+import { COURSE } from './fairground';
+import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
+import { atShutter } from './roadside';
+import { RUMMAGE, Rummage, probeCost } from './rummage';
+import { scaleWeights, spotRng } from './scavenge';
+import { noiseKey, rummageNoise, streetNoise } from './street-noise';
+import type { GameState } from './types';
+
+/** Only committed gestures. Animations, translated labels and loot are never saved here. */
+export type SearchMove =
+  | { kind: 'start' } // An explicit retry is paid even before its first move.
+  | { kind: 'scale'; weight: number }
+  | { kind: 'circuit'; turns: number; rotations: readonly number[] }
+  | { kind: 'timing' }
+  | { kind: 'padlock'; rings: number }
+  | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[] }
+  | { kind: 'records'; album: number; landed: boolean }
+  | { kind: 'directory'; page: 'index' | 'address' }
+  | { kind: 'vachette'; gates: number; untimed: boolean }
+  | { kind: 'reveal'; found: boolean };
+
+export interface PaidSearch {
+  readonly spot: number;
+  readonly attempt: string;
+  readonly hoursBefore: number;
+  readonly move: SearchMove;
+}
+
+const count = (n: unknown, max: number): n is number =>
+  typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= max;
+const items = (xs: unknown, max: number): xs is number[] => Array.isArray(xs) &&
+  xs.length <= max && xs.every(i => count(i, RUMMAGE.items - 1)) && new Set(xs).size === xs.length;
+
+function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
+  if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found } = raw as Record<string, unknown>;
+  const tuning = PUZZLE_CURVE[puzzleLevel(state)];
+  const rng = spotRng(state.seed, state.where, key, deal);
+  switch (kind) {
+    case 'start': case 'timing': return { kind };
+    case 'scale':
+      if (weight === 0 || (typeof weight === 'number' && scaleWeights(rng, tuning.scale).weights.includes(weight))) return { kind, weight };
+      break;
+    case 'circuit': {
+      if (!count(turns, Number.MAX_SAFE_INTEGER) || !turns || !Array.isArray(rotations) ||
+          rotations.length !== tuning.circuit.side ** 2 || !rotations.every(n => count(n, 3))) return;
+      const extra = turns - rotations.reduce((a, b) => a + b, 0);
+      if (extra >= 0 && extra % 4 === 0) return { kind, turns, rotations };
+      break;
+    }
+    case 'padlock':
+      if (count(rings, 3) && rings) return { kind, rings };
+      break;
+    case 'rummage': {
+      if (!items(probed, RUMMAGE.items) || !items(taken, RUMMAGE.wanted - 1)) return;
+      const pile = new Rummage(rng, tuning.rummage);
+      if (probed.every(i => pile.probe(i)) && taken.every(i => pile.reveal(i).good)) return { kind, probed, taken };
+      break;
+    }
+    case 'records':
+      if (count(album, 2) && typeof landed === 'boolean') return { kind, album, landed };
+      break;
+    case 'directory':
+      if (page === 'index' || page === 'address') return { kind, page };
+      break;
+    case 'vachette':
+      if (count(gates, COURSE.length) && typeof untimed === 'boolean') return { kind, gates, untimed };
+      break;
+    case 'reveal':
+      if (typeof found === 'boolean' && ((state.where === 'hardware' && key === 'counter') ||
+          (!found && isDetectorSpot(state.where, key)))) return { kind, found };
+  }
+}
+
+/** Recreate the deal and its original budget for prepareSearch and the results.
+ * Never install this snapshot as live state. Even the last search of a visit can be resumed. */
+export function searchOrigin(state: GameState, saved: PaidSearch) {
+  const { where, paidSearch: _, ...rest } = state;
+  if (state.phase !== 'day' || where === 'home' || where === 'road' || state.outing?.to !== where || atShutter(state)) return;
+  const visit = visitKeyFor(state, where);
+  const used = state.flags[visit];
+  if (!used || used < 1 || !Number.isSafeInteger(used)) return;
+  const flags = { ...state.flags, [visit]: used - 1 };
+  let heard = 0;
+  if (saved.move.kind === 'rummage') {
+    const shape = PUZZLE_CURVE[puzzleLevel(state)].rummage;
+    const noise = saved.move.probed.reduce((n, i) => n + probeCost(i, shape), 0);
+    heard = rummageNoise(noise, shape.noise);
+    if (heard > streetNoise(state)) return;
+    if (heard) flags[noiseKey(state, where)] = streetNoise(state) - heard;
+  }
+  const before: GameState = { ...rest, where, flags, hoursLeft: saved.hoursBefore };
+  if (saved.attempt === searchAttemptKey(before)) return { before, heard };
+}
+
+export function restoreSearch(state: GameState, raw: unknown): PaidSearch | undefined {
+  if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
+  const { spot, attempt, hoursBefore, move } = raw as Record<string, unknown>;
+  const location = LOCATIONS[state.where];
+  if (!count(spot, location.spots.length - 1) || typeof attempt !== 'string' || attempt.length > 128 ||
+      typeof hoursBefore !== 'number' || !Number.isFinite(hoursBefore) || hoursBefore > DAY_HOURS ||
+      state.hoursLeft + 1e-9 < location.travelHours || hoursBefore < state.hoursLeft + SEARCH_HOURS - 1e-9) return;
+  const entry = { spot, attempt, hoursBefore };
+  const parsed = parseMove(state, move, location.spots[spot]!.key, attempt);
+  if (!parsed) return;
+  const saved = { ...entry, move: parsed };
+  const start = searchOrigin(state, saved);
+  if (!start) return;
+  const terms = searchTerms(start.before, spot);
+  if (terms.ok && !terms.value.opened) return saved;
+}

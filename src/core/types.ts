@@ -118,12 +118,40 @@ export type NightHighlight =
 
 /** What one trap did over a night: how often it went off, what stood in it when it did, what it put down. */
 export interface TrapTally {
+  /** The best group seen by a trap that never fired. Earlier reports have only the counters. */
+  readonly sighting?: TrapSighting;
   readonly fired: number;
+  /** Immediate catch (for support traps, the crowd in reach at release). */
   readonly hits: number;
+  /** Distinct enemies actually blocked, drawn or dazzled per activation.
+   * Older reports only recorded the crowd at release. */
+  readonly contacts?: number;
   readonly kills: number;
 }
 
+export interface TrapSighting {
+  readonly targets: number;
+  readonly reason: 'manual' | 'away' | 'power' | 'signature' | 'threshold';
+  /** One member of that group, in the same order as NightReport.tracks. */
+  readonly trace?: { readonly index: number; readonly step: number };
+}
+
+/** The hit that finished a device, at the exact step on its attacker's track. */
+export interface DeviceLoss {
+  readonly deviceId: number;
+  readonly enemy: EnemyTypeId;
+  readonly cause: 'attack' | 'trample' | 'gnaw' | 'charge';
+  readonly trace?: TrapSighting['trace'];
+}
+
 export interface NightReport {
+  /** Cell-by-cell traces of this night only. Older mornings have no map. */
+  readonly tracks?: readonly import('./night-tracks').NightTrack[];
+  /** In order of entry, which can differ from the order at the hedge. */
+  readonly corridor?: readonly import('./night-tracks').CorridorEntry[];
+  /** Only a completed ride leaves a record, including an empty one. */
+  readonly moped?: import('./night-tracks').MopedPass;
+  readonly watch?: import('./watch').WatchReport;
   /** Absent in older saves, or on nights without a qualifying event. */
   readonly highlight?: NightHighlight;
   readonly night: number;
@@ -132,6 +160,8 @@ export interface NightReport {
   readonly breaches: number;
   readonly houseDamage: number;
   readonly devicesBroken: number;
+  /** In order of failure during this night only. Older mornings kept just the count. */
+  readonly deviceLosses?: readonly DeviceLoss[];
   readonly barricadeDamage: Readonly<Record<SectorId, number>>;
   /** Traps fired from the desk. */
   readonly triggers: number;
@@ -196,6 +226,11 @@ export type SpringReceipt = 'none' | 'left' | 'held' | 'answered';
 
 /** How a survivor stands with the player. One favour is owed at most, and a grudge is not a score. */
 export type Standing = 'grudge' | 'stranger' | 'owes';
+export interface StandingChange {
+  readonly rival: RivalId;
+  readonly before: Standing;
+  readonly after: Standing;
+}
 
 export interface Acquaintance {
   readonly standing: Standing;
@@ -301,6 +336,20 @@ export interface OutingMark {
 /** One trip in the break. What it loads is not safe until the refuge. */
 export interface Outing {
   readonly to: LocationId;
+  /** Daylight the player wanted to keep at home when adjusting the village map. */
+  readonly yardMinutes?: number;
+  /** Stopped to read the boot report. The load still belongs to this outing. */
+  readonly returnStop?: import('./journey').ParkedView;
+  /** A disputed lot left behind on departure, acknowledged during the drive. */
+  readonly returnFavor?: StandingChange;
+  /** Behind the garage, before entering the workshop. Visit zero means
+   * nobody is waiting. Any gift in this greeting is already in the boot. */
+  readonly shutter?: {
+    readonly visit: number;
+    readonly gift: Cost;
+    readonly missesMoped?: true;
+    readonly askedRound?: true;
+  };
   /** The load: everything found or won since leaving, less what was handed over. */
   readonly trunk: Inventory;
   /** What left the boot again before the refuge: traded, paid, taken. */
@@ -346,6 +395,7 @@ export type Intel = (typeof INTEL_IDS)[number];
 
 export interface GameState {
   readonly escape?: readonly import('./escape').Move[];
+  readonly escapeGear?: import('./escape').EscapeGear;
   /** Discovery order in this run. Day zero is an undated page from an older save. */
   readonly journal?: readonly JournalLine[];
   readonly version: 1;
@@ -358,6 +408,10 @@ export interface GameState {
   readonly hoursLeft: number;
   /** `road`: driving back, the load not yet unloaded. */
   readonly where: 'home' | LocationId | 'road';
+  /** Outbound choices precede a paid visit. 'road' is reserved for the return with cargo. */
+  readonly outbound?: import('./outbound').Outbound;
+  /** Committed progress on the active lot, before it is taken or abandoned. */
+  readonly paidSearch?: import('./search-progress').PaidSearch;
   /** The refuge's stock. An outing can add to it on arrival and never takes from it. */
   readonly inventory: Inventory;
   /** Shotgun shells left (core/shells.ts). Absent in a save written before they were counted: it has the count of a new run. */

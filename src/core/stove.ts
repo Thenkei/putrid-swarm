@@ -1,3 +1,4 @@
+import { daylightAfter, hasDaylight } from './calendar';
 import { LOCATIONS } from './data/locations';
 import { MIGRATION_NIGHT } from './data/waves';
 import { epicFlag, markEpic } from './epics';
@@ -55,9 +56,8 @@ export const stoveOnPorch = stoveReserved;
 
 export const rigDone = (state: GameState, step: RigStep): boolean => epicFlag(state, STEP_FLAG[step]) > 0;
 
-/** Whether the day still has `hours` in it. */
-export const hasDaylight = (state: GameState, hours: number): boolean => state.hoursLeft + 1e-9 >= hours;
-const spend = (state: GameState, hours: number): GameState => ({ ...state, hoursLeft: Math.max(0, state.hoursLeft - hours) });
+export { hasDaylight };
+const spend = (state: GameState, hours: number): GameState => ({ ...state, hoursLeft: daylightAfter(state, hours) });
 
 /** A gesture is open once Hugo has the idea and what it needs, and until the stove has gone out. */
 export const canRig = (state: GameState, step: RigStep): boolean =>
@@ -94,6 +94,20 @@ export function kitchenStage(state: GameState): KitchenStage {
 /** The stove can go out on the porch once the lance is on it and the dial set. A stove reserved by an older save stays reserved. */
 export const canReserveStove = (state: GameState): boolean =>
   hasStoveIdea(state) && !stoveReserved(state) && rigDone(state, 'dial');
+
+/** Daylight still needed on the shortest route, excluding time already spent
+ * on false leads. Moving to the porch is a separate, free decision. */
+export function kitchenWork(state: GameState) {
+  if (!hasStoveIdea(state) || kitchenView(state) !== 'usual') return null;
+  const unfinished = RIG_STEPS.filter(step => !rigDone(state, step));
+  const porch = canReserveStove(state);
+  const left = porch ? 0 : unfinished.reduce((sum, step) => sum + RIG_HOURS[step], 0);
+  const next = unfinished.find(step => canRig(state, step));
+  if (!porch && !next) return null;
+  const cost = !porch && next ? RIG_HOURS[next] : 0;
+  return { left, porch, cost, done: RIG_STEPS.length - unfinished.length,
+    canAdvance: hasDaylight(state, cost), canFinish: hasDaylight(state, left) };
+}
 
 /** Reserving pushes the stove out on the porch for the night. `stoveByDoor` tells a tracked trip from an older save. */
 export function reserveStove(state: GameState): GameState {

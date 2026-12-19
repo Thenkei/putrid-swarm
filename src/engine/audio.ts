@@ -55,6 +55,8 @@ export type Sfx =
   | 'broken'
   | 'car_door'
   | 'car_latch'
+  | 'fuel_stroke' | 'fuel_valve' | 'fuel_prime'
+  | 'river_ramp' | 'river_splash'
   | 'groan' | 'owl_call' | 'hedge_leaves' | 'hedge_twig' | 'moth_tick'
   | 'engine_stop'
   | 'loot_wood'
@@ -69,6 +71,8 @@ export type Sfx =
   | 'bulb'
   | 'washer'
   | 'tin'
+  | 'spring_snap'
+  | 'hedge_chimes'
   | 'scuffle'
   | 'crate'
   /** Testing a container in a rummage puzzle, by the spot's verb (see `ProbeSound`). */
@@ -1115,6 +1119,47 @@ class AudioEngine {
         this.noise('lowpass', 500, 120, 0.45, 0.5);
         this.tone('sine', 110, 38, 0.4, 0.55, 0.22);
         this.noise('bandpass', 1400, 400, 0.18, 0.35, 0.24, 1.2);
+        break;
+      case 'river_ramp':
+        this.tone('triangle', 115, 64, .25, .16);
+        this.noise('bandpass', 750, 180, .35, .22);
+        this.tone('sine', 321, 298, .38, .08, .045);
+        break;
+      case 'river_splash':
+        this.noise('lowpass', 1250, 320, .85, .23);
+        this.noise('bandpass', 1750, 3600, .66, .18, .07);
+        this.noise('highpass', 5100, 1600, .73, .06, .16);
+        break;
+      case 'fuel_stroke':
+        // Plunger drawn against the seal, then the metal stop.
+        this.noise('bandpass', 470 * rate, 1380 * rate, .32, .16, 0, 1.6);
+        this.tone('triangle', 134 * rate, 82 * rate, .21, .095);
+        this.noise('bandpass', 1900, 720, .085, .17, .14);
+        this.tone('sine', 175, 69, .14, .12, .14);
+        break;
+      case 'fuel_valve':
+        this.noise('highpass', 3200, 1700, .42, .12);
+        this.noise('bandpass', 6100 * rate, 1600, .32, .11, .012, 2.3);
+        break;
+      case 'fuel_prime':
+        this.noise('bandpass', 2100, 820, .08, .14, .18);
+        this.tone('triangle', 381, 363, .22, .095, .18);
+        this.tone('sine', 780, 754, .17, .038, .18);
+        break;
+      case 'spring_snap':
+        // Latch, a rapidly unwinding coil, then the short strike of the loose end.
+        this.noise('highpass', 3500, 1700, .068, .18);
+        this.tone('triangle', 830 * rate, 184 * rate, .27, .16);
+        this.tone('sine', 1230 * rate, 520 * rate, .21, .075, .024);
+        this.noise('bandpass', 1400, 490, .12, .13, .11);
+        break;
+      case 'hedge_chimes':
+        // Unequal brass tubes ring at the same instant as the dog pulls back.
+        this.noise('highpass', 6200, 3800, .055, .09);
+        this.tone('sine', 1288 * rate, 1285 * rate, .64, .135);
+        this.tone('sine', 2720 * rate, 2713 * rate, .34, .05);
+        this.tone('sine', 963 * rate, 961 * rate, .77, .12, .063);
+        this.tone('sine', 1986 * rate, 1982 * rate, .42, .038, .074);
         break;
       case 'net':
         this.noise('bandpass', 600, 2400, 0.3, 0.35, 0, 1.2);

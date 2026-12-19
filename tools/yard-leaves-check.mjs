@@ -88,7 +88,7 @@ try {
     const { treesIn } = await import('/src/render/scenery.ts');
     const { drawWorld, propSpriteKey } = await import('/src/render/world.ts');
     const { sprite, paintingImage } = await import('/src/engine/assets.ts');
-    const { project } = await import('/src/render/projection.ts');
+    const { project, depthOf } = await import('/src/render/projection.ts');
     const { PROPS } = await import('/src/core/map.ts');
     const canvas = document.createElement('canvas');
     canvas.width = 450; canvas.height = 360;
@@ -117,27 +117,36 @@ try {
         const root = project(view, cx, cy);
         const point = tree ? { x: stand.x, y: stand.y - stand.h * .53 }
           : { x: root.x, y: root.y - ({oak:78,apple:65,bush:20}[label])*zoom };
-        function sample(pointer) {
+        function sample(workTarget) {
           ctx.clearRect(0,0,canvas.width,canvas.height); alpha = []; phase = 'backdrop';
           if (tree) {
             const foreground = [];
-            drawForest(ctx,view,frame.time,foreground,pointer);
+            drawForest(ctx,view,frame.time,foreground,workTarget ? [workTarget] : []);
             phase = 'roadside';
             for (const item of foreground.sort((a,b) => a.depth-b.depth)) item.draw();
-          } else drawWorld(ctx,view,{ ...frame, treePointer: pointer });
+          } else drawWorld(ctx,view,{ ...frame, workTarget });
           return ctx.getImageData(point.x-10,point.y-10,20,20).data;
         }
-        const before = sample(null), hovered = sample(point);
-        if (!alpha.some(([pass,opacity]) => opacity === .5 && (!tree || pass === label))) throw Error('Missing half opacity: '+[label,rot,zoom]);
-        if (!before.some((v,i)=>Math.abs(v-hovered[i])>3)) throw Error('No visible change: '+[label,rot,zoom]);
+        const depth = depthOf(rot,cx,cy);
+        const before = sample(null);
+        const faded = () => alpha.some(([pass,opacity]) => opacity === .5 && (!tree || pass === label));
+        if (faded()) throw Error('Faded without work: '+[label,rot,zoom]);
+        // Same screen pixel, with the work in front of the tree and then behind it.
+        const inFront = sample({...point,depth:depth+1});
+        // Other trees can still stand in front of this work, e.g. the apple over the rear bush.
+        if (faded()) throw Error('Tree behind work faded: '+[label,rot,zoom]);
+        const behind = sample({...point,depth:depth-1});
+        const expected = label !== 'backdrop'; // Baked trees never obscure the yard.
+        const changed = inFront.some((v,i)=>Math.abs(v-behind[i])>3);
+        if (faded() !== expected || changed !== expected) throw Error('Unexpected canopy fade: '+[label,rot,zoom,faded(),changed]);
         const after = sample(null);
-        if (!before.every((v,i)=>v===after[i])) throw Error('Hover did not restore: '+[label,rot,zoom]);
+        if (!before.every((v,i)=>v===after[i])) throw Error('Work did not restore opacity: '+[label,rot,zoom]);
         checked++;
       }
     }
     return checked;
   });
-  console.log(canopyChecks+' canopy hover/leave checks passed.');
+  console.log(canopyChecks+' canopy depth and opacity checks passed.');
   console.log('Leaf depth and flower facing passed in both views at two zoom levels.', result);
 } finally {
   await browser.close();

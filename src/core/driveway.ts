@@ -1,6 +1,6 @@
 import { carManeuver, departureTiming, PARKED, REVERSE_SECONDS, type DepartureRoute } from './car-path';
 import { idx, inGrid, isBuildable } from './map';
-import type { Cell, DeviceInstance, DeviceTypeId, YardState } from './types';
+import type { Cell, DeviceInstance, DeviceTypeId, GameState, YardState } from './types';
 
 interface Contact {
   readonly at: number;
@@ -110,8 +110,23 @@ export function drivewayImpacts(yard: YardState, route = departurePlan(yard).rou
   return impacts;
 }
 
-export function driveThroughYard(yard: YardState): YardState {
-  const impacts = drivewayImpacts(yard);
+/** Match the upcoming departure, including the alternating exits on clear repeat trips. */
+export function wagonPlan(state: Pick<GameState, 'yard' | 'locations'>) {
+  const outings = Object.values(state.locations).reduce((n, location) => n + location.visits, 0);
+  const plan = departurePlan(state.yard, outings);
+  const impacts = drivewayImpacts(state.yard, plan.route);
+  // Only a warning makes the driver take a cleared forward exit to avoid a collision.
+  const frontBlockers = plan.route === 'carefulReverse'
+    ? state.yard.devices.filter(d => !d.broken && crossedByWagon('forward', d.x, d.y)) : [];
+  return { ...plan, outings, impacts, frontBlockers };
+}
+export type WagonPlan = ReturnType<typeof wagonPlan>;
+
+export function crossedByWagon(route: DepartureRoute, x: number, y: number): boolean {
+  return inGrid(x, y) && paths[route].has(idx(x, y));
+}
+
+export function driveThroughYard(yard: YardState, impacts = drivewayImpacts(yard)): YardState {
   if (!impacts.length) return yard;
   const changed = new Map(impacts.map(({ after }) => [after.id, after]));
   return { ...yard, devices: yard.devices.map(device => changed.get(device.id) ?? device) };

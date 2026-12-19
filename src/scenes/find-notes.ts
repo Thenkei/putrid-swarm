@@ -8,13 +8,41 @@ import photo from '../assets/find-photo.webp';
 // The page is pinned to the snack's wall, the menu lies folded on its counter.
 export const papers = { menu: [cone, menu], vhs: [dispatch, sleeve], photo: [sum, photo] } as const;
 import { line as L } from '../engine/i18n';
-import { epicFlag } from '../core/epics';
+import { ashtrayLead, hasWindowPrint } from '../core/lamp';
+import { epicFlag, GARDEN_NIGHT } from '../core/epics';
+import { hasStoveIdea, snackOpen } from '../core/stove';
 import type { GameState } from '../core/types';
 
 export type Find = 'menu' | 'vhs' | 'trail' | 'photo';
 
+export const printMessage = () => L('De chez moi, je vois encore ta fenêtre. Je passe au snack et je rentre avant la nuit.',
+  'I can still see your window from mine. I’m stopping by the snack counter and I’ll be home before dark.');
+
 export function seenFind(state: GameState, kind: Find) {
   return epicFlag(state, 'notes.' + kind) | epicFlag(state, 'examined.' + kind) | (epicFlag(state, kind) ? 2 : 0);
+}
+
+/** The two papers under the till are independent of the menu at the back. */
+export function windowLead(state: GameState) {
+  if (state.day !== GARDEN_NIGHT || hasWindowPrint(state)) return null;
+  const seen = seenFind(state, 'photo');
+  if (seen & 2) return { words: L('J’ai laissé son tirage sous la caisse. Le rapporter à la fenêtre.', 'I left his print under the till. Bring it back to the window.') };
+  if (seen & 1) return { words: L('Sous la caisse, un coin de papier dépasse encore de l’addition.', 'Under the till, a corner still sticks out behind the bill.') };
+  return ashtrayLead(state) ? { words: L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.') } : null;
+}
+
+/** A return visit starts with what Hugo actually read. A drive past the mail carrier gives no tip. */
+export function snackLead(state: GameState) {
+  if (!snackOpen(state.day) || hasStoveIdea(state)) return null;
+  switch (seenFind(state, 'menu') & 3) {
+    case 1: return { from: 'wall', words: L('Au snack, il me reste à lire le menu plié.', 'I still need to read the folded menu at the snack counter.') };
+    case 2: return { from: 'menu', words: L('Au snack, il me reste à lire la page au mur.', 'I still need to read the page on the snack counter wall.') };
+    case 3: return { from: 'both', words: L('J’ai laissé les deux papiers au snack. Les récupérer.', 'I left both papers at the snack counter. Go get them.') };
+  }
+  if (state.flags['road:mail'])
+    return { from: 'mail', words: L('La Factrice a parlé d’un dessin du cuistot au snack.', 'The mail carrier mentioned a drawing by the cook at the snack counter.') };
+  return epicFlag(state, 'found.cone')
+    ? { from: 'cone', words: L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.') } : null;
 }
 
 /** The snack counter gives an idea in two papers: neither is taken until both have been read. */
@@ -27,7 +55,7 @@ export function story(kind: Find) {
       opening: L('Le cuistot roule ses cornets de frites dans de vieux magazines. Une page a fini punaisée au mur, au-dessus du comptoir. Près de la friteuse, son menu, plié.', 'The cook rolls his fry cones out of old magazines. One page ended up pinned to the wall above the counter. By the fryer, his menu, folded.'),
       other: L('Une page de reportage. Viêt Nam. Un soldat de dos, un réservoir sanglé aux épaules, un tuyau, une lance, et au bout de la lance, le feu. La légende est déchirée. Une giclée de friture a fait un rond sur le réservoir.', 'A page from a news report. Vietnam. A soldier seen from behind, a tank strapped to his shoulders, a hose, a lance, and at the end of the lance, fire. The caption is torn off. A splash of frying oil left a ring on the tank.'),
       clue: L('Sous les prix, le cuistot a fait d’un rond de gras un bouton de four, l’encoche entre 0 et 1. Dessous, au crayon : « La tienne crache toujours à ce cran-là ? Fais-la régler, ducon. » C’est lui qui te l’avait montée.', 'Beneath the prices the cook turned a grease ring into an oven dial, its notch between 0 and 1. Under it, in pencil: “Does yours still spit at that notch? Get it fixed, you clown.” He was the one who fitted it for you.'),
-      act: L('Décrocher la page et emporter le dessin', 'Take the page down and keep the drawing'), result: L('Il reste une punaise au mur et un rond de gras sur le comptoir. La page et le dessin tiennent dans ta poche, l’un sur l’autre.', 'A drawing pin is left on the wall and a grease ring on the counter. The page and the drawing fit in your pocket, one on the other.')
+      act: L('Emporter les deux papiers', 'Take both papers'), result: L('Il reste une punaise au mur et un rond de gras sur le comptoir. La page et le dessin tiennent dans ta poche, l’un sur l’autre.', 'A drawing pin is left on the wall and a grease ring on the counter. The page and the drawing fit in your pocket, one on the other.')
     };
     case 'vhs': return {
       title: L('Sur le chariot des colis', 'On the parcel trolley'), first: L('Bordereau', 'Dispatch slip'), second: L('Jaquette cornée', 'Dog-eared sleeve'),
@@ -47,7 +75,7 @@ export function story(kind: Find) {
       title: L('Au pied de la caisse', 'Beside the till'), first: L('Papier quadrillé', 'Squared paper'), second: L('Coin de tirage', 'Photograph corner'),
       opening: L('Un bord blanc dépasse sous la caisse. Le papier brille là où un pouce a frotté.', 'A white edge sticks out beneath the till. A thumb has polished the paper.'),
       other: L('Une addition au crayon. Un fond de tasse a laissé un cercle sur les chiffres.', 'A pencilled sum. A cup has left a ring across the figures.'),
-      clue: L('Ton cendrier ébréché, photographié de chez lui, à travers ta vitre. Au dos : « De chez moi, je vois encore ta fenêtre. Je passe au snack et je rentre avant la nuit. »', 'Your chipped ashtray, photographed from his place, through your windowpane. On the back: “I can still see your window from mine. I’m stopping by the snack counter and I’ll be home before dark.”'),
+      clue: L('Ton cendrier ébréché, photographié de chez lui, à travers ta vitre. Au dos, il a écrit « ', 'Your chipped ashtray, photographed from his place, through your windowpane. On the back he wrote “') + printMessage() + L(' »', '”'),
       act: L('Emporter le tirage', 'Take the photograph'), result: L('La feuille quadrillée reste sous la caisse. Sur le tirage en poche, la lumière accroche l’encoche du cendrier.', 'The squared paper stays under the till. In your pocket print, light catches the chip in the ashtray.')
     };
   }

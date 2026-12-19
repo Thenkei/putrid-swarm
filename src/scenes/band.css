@@ -5,7 +5,7 @@
   border-radius:4px; color:#f9deb5; font:18px var(--title-font,serif); pointer-events:auto; cursor:pointer;
 }
 .band-desk:hover { border-color:#ffca73; }
-.band-desk.has-mail::after,.band-view.has-mail::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; top:8px; right:8px; background:#ff6840; box-shadow:0 0 8px #f8310c; pointer-events:none; }
+.band-view.has-mail::after { content:''; position:absolute; width:8px; height:8px; border-radius:50%; top:8px; right:8px; background:#ff6840; box-shadow:0 0 8px #f8310c; pointer-events:none; }
 /* Dim the painted LED when the last message is read. */
 .band-phone:not(.has-mail)::after {
   content:''; position:absolute; left:61%; top:64.5%; width:8%; height:3.3%;
@@ -13,16 +13,15 @@
 }
 .band-view.has-mail::after { left:65%; top:66.3%; transform:translate(-50%,-50%); }
 @media (prefers-reduced-motion:no-preference) {
-  .band-desk.has-mail::after,.band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
+  .band-view.has-mail::after { animation:band-led 2.4s ease-in-out infinite; }
   @keyframes band-led { 50% { box-shadow:0 0 15px 4px #ff4905c9; background:#fff0aa; } }
 }
-@media(max-width:880px) and (orientation:portrait) {
-  .build-panel .band-shelf { position:absolute; top:-58px; left:0; width:1256px; height:0; }
-  .band-desk { position:absolute; right:calc(80px / var(--stage-scale)); bottom:calc(100% + 6px / var(--stage-scale)); transform-origin:bottom right; transform:scale(calc(.72 / var(--stage-scale))); }
-}
+/* The UI layer ignores pointer input by default. These dialogs also have
+   native faders and scrollable text outside of their buttons. */
+#ui > dialog.band-room { pointer-events: auto; }
 dialog.band-room {
   margin:auto; padding:0; border:1px solid #aa7348; width:min(1130px,96vw); max-width:none; max-height:94dvh;
-  color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; pointer-events:auto; overflow:auto;
+  color:#ffeacf; background:#211914; box-shadow:0 20px 70px #000b; overflow:auto;
   font:clamp(16px,1.52vw,20px)/1.38 var(--slab-font);
 }
 .band-room::backdrop { background:#0e0906cf; }
@@ -68,7 +67,6 @@ dialog.band-room {
 }
 .band-poster { left:91.5%; top:22%; transform:translate(-50%,-50%) rotate(-7deg); font-size:clamp(10px,1.25vw,17px); }
 .band-view.dark { filter:brightness(.38); }
-.band-view.packed img { filter:sepia(.25); }
 .band-spill { position:absolute; inset:0; pointer-events:none; overflow:hidden; mix-blend-mode:screen; }
 .band-spill span {
   position:absolute; width:4.2%; aspect-ratio:.86; transform:translate(-50%,-50%);
@@ -115,23 +113,64 @@ dialog.band-room {
   .band-strips input { height:30px; }
 }
 
-.band-roll { position:absolute; inset:0; pointer-events:auto; background:radial-gradient(ellipse at 32% 45%,#553921,#100a08 71%); color:#ffe9c9; font:25px/1.26 var(--slab-font); }
-.band-page { position:absolute; inset:0 0 84px; display:grid; place-items:center; grid-template-rows:1fr 54px; }
-.band-page .band-print { width:660px; margin:0; padding:16px 16px 8px; }
-.band-page blockquote { margin:0; color:#ffcb88; text-align:center; font:italic 32px Georgia,serif; }
-.band-roll nav { position:absolute; bottom:24px; inset-inline:0; justify-content:center; display:flex; gap:14px; }
-.band-roll nav button { min-width:125px; }
+/* This modal lives above the scaled stage, at the same size during the credits
+   and when opened over the final score. */
+#ui > dialog.band-roll[open] {
+  pointer-events:auto; margin:0; border:0; width:100vw; height:100dvh; max-width:none; max-height:none;
+  padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+  overflow:hidden; background:radial-gradient(ellipse at 38% 38%,#63412a,#1b0f09 64%,#100a08);
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto auto; justify-items:center; gap:clamp(6px,1.3dvh,16px);
+  color:#ffe9c9; font:clamp(16px,2.4dvh,24px)/1.2 var(--slab-font);
+}
+.band-roll header, .band-roll nav { display:flex; align-items:center; gap:8px; }
+.band-roll header { width:min(100%,850px); justify-content:space-between; }
+.band-roll h2 { margin:0; font-size:1.04em; font-weight:normal; color:#dfbe90; outline:none; }
+.band-roll .btn { font-size:clamp(15px,2.2dvh,20px); min-height:44px; padding:4px 12px; }
+.band-roll nav button[aria-label] { width:48px; font:32px/1 Georgia,serif; padding:0 0 5px; }
+.band-position { text-align:center; min-width:3.6em; font-variant-numeric:tabular-nums; }
+.band-page {
+  display:grid; grid-template-rows:1fr 10%; place-items:center; width:100%; min-height:0;
+  touch-action:pan-y; container-type:size;
+}
+.band-page .band-print {
+  width:min(92cqw,107cqh,940px); margin:0; padding:clamp(5px,2.3cqh,18px);
+  padding-bottom:clamp(3px,1cqh,10px); transform:rotate(-2deg);
+  font-size:clamp(16px,min(5.3cqw,4.7cqh),34px);
+}
+.band-page .band-print figcaption { font-size:1em; }
+.band-page blockquote { margin:0; color:#ffcb88; text-align:center; font:italic clamp(17px,5cqh,34px)/1.1 Georgia,serif; }
+.band-strip {
+  position:relative; display:flex; gap:5px; align-items:center; max-width:100%; min-width:0;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:none; padding:4px; background:#0b0604ab;
+}
+.band-strip button { -webkit-tap-highlight-color:transparent; width:clamp(64px,9vw,88px); min-height:44px; flex:none; border:2px solid transparent; opacity:.72; }
+.band-strip button[aria-current] { border-color:#ffbe50; background:#ffbe50; opacity:1; }
+.band-strip button:hover, .band-strip button:focus-visible { opacity:1; outline:2px solid #fff4d3; }
+.band-time { position:absolute; inset:auto 0 0; height:4px; background:#402d20; }
+.band-time i { display:block; height:100%; background:#efb76b; transform-origin:left; }
 @media (prefers-reduced-motion:no-preference) {
-  .band-page .band-print { animation:band-develop .65s ease-out; }
-  @keyframes band-develop { from { opacity:0; transform:translateY(-8px) rotate(-5deg); } }
+  .band-page .band-print { animation:band-develop .32s ease-out; }
+  @keyframes band-develop { from { opacity:.4; transform:translateY(-5px) rotate(-3deg); } }
 }
-
-@media (max-width:880px) and (orientation:portrait) {
-  #stage:has(.band-roll) { overflow:visible; }
-  #ui > .band-roll { inset:50% auto auto 50%; width:100vw; height:100dvh; transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale))); font-size:clamp(15px,2.1dvh,23px); pointer-events:auto; }
-  .band-page { inset:12px 10px 68px; grid-template-rows:auto auto; align-content:center; gap:4dvh; }
-  .band-page .band-print { width:min(88vw,65dvh); padding:2% 2% 1%; }
-  .band-page blockquote { font-size:1.2em; }
-  .band-roll nav { inset:auto 8px 12px; justify-content:center; gap:5px; }
-  .band-roll nav button { min-height:44px; min-width:0; padding:4px 8px; font-size:15px; }
+@media (max-width:640px) {
+  .band-roll .btn { padding-inline:8px; font-size:14px; }
+  .band-strip { flex-wrap:wrap; width:fit-content; justify-content:center; max-width:min(100%,352px); gap:4px; }
+  .band-strip button { width:clamp(52px,16vw,64px); }
 }
+@media (orientation:landscape) and (max-height:520px) {
+  #ui > dialog.band-roll[open] {
+    grid-template-columns:minmax(0,1fr) clamp(176px,35vw,248px); grid-template-rows:auto 1fr auto;
+    align-items:center;
+  }
+  .band-page { grid-column:1; grid-row:1/-1; height:100%; }
+  .band-roll header { flex-direction:column; gap:4px; }
+  .band-roll h2 { font-size:15px; }
+  .band-strip { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; max-height:100%; }
+  .band-strip button { width:clamp(50px,calc(34dvh - 51px),72px); }
+  .band-roll nav { gap:3px; }
+  .band-roll .btn { min-width:44px; padding-inline:4px; font-size:13px; }
+  .band-roll nav button[aria-label] { width:44px; }
+  .band-position { position:absolute; left:12px; bottom:12px; font-size:14px; min-width:0; }
+}
+.center-col.end .end-actions:has(.band-revisit) { flex-wrap:wrap; justify-content:center; }
+.band-revisit { border-color:#af834f; color:#ffda99; }

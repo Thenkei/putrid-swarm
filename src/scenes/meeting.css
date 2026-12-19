@@ -1,0 +1,391 @@
+/* The return time is the same one used on the map. At the barrier,
+   the stock beside it follows the offer until the player commits. */
+.meeting-return {
+  position:absolute;
+  right:26px;
+  top:86px;
+  max-width:42%;
+  z-index:1;
+  background:#160f09ed;
+  border:1px solid #6f5635;
+  border-radius:5px;
+  font:18px/1.2 var(--hud-font);
+  color:var(--cream);
+}
+.meeting-time, .meeting-cargo {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:4px 13px;
+  padding:6px 10px;
+}
+.meeting-time b { font-weight:500; color:#ffcc7b; }
+.meeting-time span { color:var(--cream-dim); }
+.meeting .late { color:#ffa789; }
+.meeting-cargo { border-top:1px solid #584229; }
+.meeting .meeting-cargo .res { padding:0; background:none; }
+.meeting .encounter:not(:has(.pay)) .meeting-cargo { display:none; }
+.meeting-work { padding:6px 10px; border-top:1px solid #584229; }
+.meeting .work-balance {
+  display:flex;
+  align-items:center;
+  gap:3px 6px;
+  flex-wrap:wrap;
+  color:#cdd7ac;
+  font:17px/1.2 var(--hud-font);
+}
+.meeting .work-balance.late { color:#ffa789; }
+.meeting .work-balance .res { padding:0; background:none; color:inherit; }
+.meeting .work-offer {
+  display:none;
+  width:100%;
+  background:#43331d;
+  border:1px solid #b78a4c;
+  border-radius:4px;
+  color:#ffda90;
+  font:inherit;
+  cursor:pointer;
+}
+.meeting .work-duration { display:none; color:var(--cream-dim); }
+.meeting .has-offer .work-offer:enabled,
+.meeting .has-offer .work-offer:disabled + .work-duration {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:1px 5px;
+  min-height:44px;
+  margin-top:5px;
+}
+.meeting .work-offer .res { padding:0; background:none; }
+.meeting .work-offer:is(:hover,:focus-visible) { background:#644a27; border-color:#ffda90; }
+.meeting .choice .net-delivery { color:#ebcb91; }
+.meeting .encounter h2:has(.meeting-jump) {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:8px;
+}
+.meeting-jump {
+  flex:none;
+  min-height:44px;
+  padding:0 10px;
+  background:#392a19;
+  color:#ffcc7b;
+  border:1px solid #866337;
+  border-radius:4px;
+  font:17px/1 var(--hud-font);
+}
+.meeting .choice-deals { display:contents; }
+.meeting .choice .when { letter-spacing:.02em; }
+.meeting .choice-return { display:block; font-size:15px; color:#cdd7ac; text-transform:none; }
+.meeting .choice-return.late { color:#ffa789; }
+.meeting .choice.blocked { opacity:1; background:#221d18; border-color:#56452f; }
+.meeting .choice.blocked :is(.key,.what > :not(.why),.when) { opacity:.64; }
+.meeting .choice .why { flex-wrap:wrap; gap:3px; }
+.meeting .pay-items { display:flex; flex-wrap:wrap; gap:4px; }
+.meeting .pay-items .res { font-size:18px; }
+.meeting .pay-items .res img { width:22px; height:20px; object-fit:contain; }
+.meeting .pay-row.refused { opacity:1; color:#aa987b; }
+.meeting .pay-refused { color:#eeac90; font-size:16px; }
+.meeting .pay-row .btn.step { min-height:44px; }
+.meeting .pay-row .count { color:#ffd58b; font-variant-numeric:tabular-nums; }
+
+/* At small sizes the dialog gets its own viewport. Keep the character
+   and the return forecast in sight as long choices scroll. */
+@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+  #stage:has(.modal.meeting) { overflow:visible; }
+  .place-hud[inert]:has(~ div .meeting) .place-desk { visibility:hidden; }
+  .modal.met.meeting {
+    inset:50% auto auto 50%;
+    transform:translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+    width:100vw;
+    height:100dvh;
+    padding:clamp(4px,1vw,12px);
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(90deg, #0d090573, #0a0704d9 55%);
+    -webkit-tap-highlight-color:transparent;
+  }
+  #ui .meeting .encounter {
+    display:grid;
+    grid-template-columns:clamp(176px,32vw,320px) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) auto;
+    grid-template-areas:'portrait story' 'forecast story';
+    gap:6px;
+    width:min(100%,1080px);
+    height:min(100%,820px);
+    max-height:none;
+    padding:0;
+    margin:0;
+    transform:none;
+    overflow:hidden;
+    background:none;
+    box-shadow:none;
+    border:0;
+  }
+  #ui .meeting .encounter > :is(img.portrait,.camper-study) {
+    grid-area:portrait;
+    align-self:end;
+    justify-self:center;
+    min-height:0;
+    width:100%;
+    height:100%;
+    max-height:430px;
+    margin:0;
+  }
+  #ui .meeting .encounter > .camper-study {
+    display:grid;
+    grid-template-columns:1fr;
+    grid-template-rows:minmax(0,1fr) auto;
+    gap:4px;
+    align-items:end;
+    justify-items:center;
+  }
+  #ui .meeting .encounter .camper-study img.portrait {
+    width:100%;
+    height:100%;
+    min-height:0;
+    align-self:end;
+    object-fit:contain;
+  }
+  #ui .meeting .encounter .camper-pocket {
+    width:min(100%,44dvh,225px);
+    margin:0;
+  }
+  #ui .meeting .encounter figcaption {
+    margin:2px 0;
+    font-size:14px;
+    text-align:center;
+    line-height:1.15;
+  }
+  .meeting .meeting-return {
+    position:static;
+    grid-area:forecast;
+    max-width:none;
+    min-width:0;
+    background:#20170f;
+    font-size:16px;
+  }
+  .meeting .meeting-time, .meeting .meeting-cargo, .meeting .meeting-work { padding:4px 6px; gap:2px 5px; }
+  .meeting .work-balance { gap:2px 4px; font-size:15px; }
+  .meeting .work-offer { font-size:15px; padding:2px; }
+  .meeting .choice .work-balance { font-size:14px; }
+  .meeting .encounter:not(:has(.pay)) .meeting-cargo { display:flex; }
+  .meeting .meeting-cargo .cost { gap:3px; }
+  .meeting .encounter .res { padding:0; font-size:16px; gap:2px; }
+  .meeting .encounter .res img { width:20px; height:18px; object-fit:contain; }
+  #ui .meeting .encounter .body {
+    grid-area:story;
+    min-width:0;
+    min-height:0;
+    max-height:100%;
+    align-self:center;
+    padding:clamp(8px,1.5vw,16px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:#a7804d #20180f;
+    border:1px solid #685237;
+    border-radius:6px;
+    background:linear-gradient(135deg,#251b12f7,#0f0b08fa 70%);
+  }
+  #ui .meeting .encounter h2 { font-size:clamp(19px,2.4vw,25px); letter-spacing:.06em; }
+  #ui .meeting .encounter p { font-size:clamp(15px,1.8vw,18px); line-height:1.28; margin:4px 0; }
+  #ui .meeting .encounter .stake { padding:5px 7px; gap:3px 9px; }
+  .meeting .encounter .stake b, #ui .meeting .encounter .tally { font-size:17px; }
+  #ui .meeting .encounter .choices {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:5px;
+  }
+  .meeting .choice {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:'key label time' 'key hint hint' 'key details details' 'key why why';
+    align-items:center;
+    gap:0 6px;
+    padding:6px 8px;
+    min-height:46px;
+  }
+  .meeting .choice .what { display:contents; }
+  .meeting .choice .key { grid-area:key; width:20px; height:22px; line-height:22px; font-size:16px; }
+  .meeting .choice .what b { grid-area:label; font-size:17px; letter-spacing:.025em; line-height:1.1; }
+  #ui .meeting .choice .what small { grid-area:hint; font-size:14px; line-height:1.23; }
+  .meeting .choice .when { grid-area:time; font-size:15px; line-height:1.12; color:#ffcd79; }
+  .meeting .choice .choice-return { font-size:14px; }
+  .meeting .choice-deals { display:flex; grid-area:details; flex-wrap:wrap; gap:0 10px; }
+  .meeting .choice .deal { flex-wrap:wrap; gap:3px; font-size:14px; }
+  .meeting .choice .why { grid-area:why; font-size:14px; }
+  @media (orientation:landscape) and (min-width:790px) {
+    #ui .meeting .encounter .choices:has(> :nth-child(4)) {
+      grid-template-columns:repeat(2,minmax(0,1fr));
+    }
+    .meeting .choice { padding:5px 6px; gap:1px 5px; align-content:center; }
+    .meeting .choice .what b { font-size:16px; }
+    .meeting .choice .key { align-self:start; }
+  }
+  #ui .meeting .encounter .body .actions { padding-top:5px; gap:4px 17px; }
+  #ui .meeting .encounter .body .actions .btn { font-size:17px; min-height:44px; }
+  #ui .meeting .encounter .body:has(.pay) {
+    display:grid;
+    grid-template-rows:auto auto minmax(0,1fr) auto;
+    padding:7px 10px;
+    overflow:hidden;
+  }
+  #ui .meeting .encounter .pay {
+    display:flex;
+    flex-direction:column;
+    margin:0;
+    gap:2px;
+    overflow-y:auto;
+    scrollbar-width:thin;
+    overscroll-behavior:contain;
+  }
+  @media (max-width:680px) {
+    #ui .meeting .pay-stake b { display:none; }
+    #ui .meeting .pay-stake .tally { letter-spacing:0; }
+    .meeting .pay-stake .pay-items { gap:3px; }
+    .meeting .pay-stake .pay-items .res { gap:1px; }
+    .meeting .pay-stake .pay-items .res img { width:17px; height:16px; }
+  }
+  .meeting .pay-row { font-size:16px; gap:5px; min-height:45px; border-bottom:1px solid #57412d; }
+  .meeting .pay-row .res { min-width:37px; }
+  .meeting .pay-row .count { width:24px; font-size:22px; }
+  .meeting .pay-row .btn.step { flex:none; }
+  .meeting .pay-row .name { line-height:1.08; letter-spacing:.01em; }
+  #ui .meeting .pay + .actions { justify-content:space-between; }
+  #ui .meeting .pay + .actions .btn-primary:enabled { color:#ffcf79; }
+  @media (orientation:portrait) {
+    #ui .meeting .encounter {
+      width:min(100%,640px);
+      height:min(100%,970px);
+      grid-template-columns:clamp(72px,23vw,160px) minmax(0,1fr);
+      grid-template-rows:auto minmax(0,1fr);
+      grid-template-areas:'portrait forecast' 'story story';
+      align-content:center;
+    }
+    #ui .meeting .encounter > img.portrait { height:clamp(84px,13dvh,155px); }
+    .meeting .meeting-return { align-self:center; }
+    #ui .meeting .encounter .body { align-self:start; }
+    #ui .meeting .encounter:has(.camper-study) {
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto auto minmax(0,1fr);
+      grid-template-areas:'portrait' 'forecast' 'story';
+    }
+    #ui .meeting .encounter > .camper-study {
+      grid-template-columns:30% minmax(0,1fr);
+      grid-template-rows:minmax(0,1fr);
+      width:min(100%,430px);
+      height:clamp(128px,24dvh,210px);
+    }
+    #ui .meeting .encounter .camper-pocket { width:min(100%,26dvh,220px); }
+  }
+  @media (max-width:540px) {
+    .meeting .choice { column-gap:4px; padding:6px; }
+    @media (orientation:landscape) {
+      #ui .meeting .encounter .camper-pocket { width:min(100%,37dvh); }
+    }
+    .meeting .choice .key { width:17px; font-size:14px; }
+    .meeting .choice .what b { font-size:16px; }
+    .meeting .meeting-cargo { font-size:14px; }
+    .meeting .meeting-cargo .res img { width:16px; height:15px; }
+    .meeting .meeting-cargo .res { font-size:14px; }
+    #ui .meeting .encounter .body { padding:7px; }
+    .meeting .pay-row { gap:3px; font-size:15px; }
+    #ui .meeting .encounter .tally, #ui .meeting .encounter .stance { font-size:16px; }
+    #ui .meeting .appraisal-table { gap:6px; }
+    #ui .meeting .appraisal-form p { font-size:14px; }
+    #ui .meeting .appraisal-tags span { padding:4px; font-size:13px; }
+    #ui .meeting .appraisal-tags b { font-size:17px; }
+  }
+}
+
+/* The radio and the plank occupy the space normally used by the portrait.
+   Keep the throw button, aim and current score on screen together. */
+@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+  #stage:has(.modal.meeting) #game {
+    inset:50% auto auto 50%;
+    transform-origin:center;
+    transform:translate(-50%,-50%) scale(calc(1 / var(--stage-scale)));
+    width:max(100vw,177.78dvh);
+    height:max(56.25vw,100dvh);
+  }
+  #stage:has(.modal.meeting) .place-art, #stage:has(.modal.meeting) .road-ambush { visibility:hidden; }
+  #ui .meeting .encounter.wide {
+    display:block;
+    height:auto;
+    max-height:100%;
+    width:min(100%,920px);
+    overflow-y:auto;
+  }
+  #ui .meeting .encounter.wide .body {
+    display:flex;
+    flex-direction:column;
+    padding:clamp(7px,1.4vw,16px);
+    min-height:0;
+    overflow:visible;
+    background:#17100aee;
+  }
+  #ui .meeting .encounter.wide .washers {
+    flex:none;
+    width:min(100%,860px,135dvh);
+    margin:0 auto 6px;
+  }
+  #ui .meeting .encounter.wide .actions { justify-content:space-between; }
+  #ui .meeting .encounter.wide .actions .note { flex:1; font-size:15px; }
+  #ui .meeting .encounter.wide .actions .btn-primary { min-width:105px; justify-content:center; color:#ffcc7b; }
+  #ui .meeting .encounter.wide .actions .btn-primary:enabled {
+    border:1px solid #bc8747;
+    background:#3a2616;
+    border-radius:5px;
+  }
+  #ui .meeting .encounter.wide .actions .btn-primary small { display:none; }
+  #ui .meeting .appraisal-table {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(265px,62%);
+    align-items:center;
+    gap:10px;
+  }
+  #ui .meeting .appraisal-radio {
+    min-height:0;
+    height:min(62dvh,385px);
+    background-size:contain;
+    background-color:transparent;
+    box-shadow:none;
+    border:0;
+  }
+  #ui .meeting .appraisal-form { min-width:0; }
+  #ui .meeting .appraisal-bids, #ui .meeting .appraisal-tags { gap:5px; margin-top:7px; }
+  #ui .meeting .appraisal-tags span { padding:5px 7px; font-size:14px; }
+  #ui .meeting .appraisal-tags b { margin-top:2px; font-size:20px; }
+  #ui .meeting .appraisal-bids .btn { padding:4px; font-size:17px; }
+  #ui .meeting .appraisal-bids kbd { display:none; }
+  @media (orientation:portrait) {
+    #ui .meeting .encounter.side {
+      height:auto;
+      max-height:min(100%,970px);
+    }
+    #ui .meeting .encounter.wide { width:min(100%,600px); }
+    #ui .meeting .appraisal-table { display:block; }
+    #ui .meeting .appraisal-radio { height:clamp(120px,32dvh,340px); margin-bottom:12px; }
+    #ui .meeting .encounter.wide .washers { margin-block:8px; }
+  }
+  @media (max-height:450px) and (orientation:landscape) {
+    #ui .meeting .encounter.wide .body:has(.washers) {
+      display:grid;
+      grid-template-columns:minmax(0,1fr) clamp(164px,34vw,295px);
+      grid-template-areas:'board title' 'board rules' 'score actions';
+      align-items:center;
+      gap:2px 9px;
+    }
+    #ui .meeting .encounter.wide:has(.washers) h2 { grid-area:title; align-self:end; }
+    #ui .meeting .encounter.wide .washers { grid-area:board; width:100%; }
+    #ui .meeting .encounter.wide .washers + .actions { grid-area:actions; padding-top:0; gap:3px; }
+    #ui .meeting .encounter.wide .washers + .actions .grow { display:none; }
+    #ui .meeting .encounter.wide .washers + .actions .btn { min-width:76px; }
+    #ui .meeting .encounter.wide .body:has(.washers) h2 + p { grid-area:rules; font-size:14px; align-self:start; }
+    #ui .meeting .encounter.wide .body:has(.washers) .tally { grid-area:score; text-align:center; }
+  }
+}

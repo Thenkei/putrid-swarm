@@ -31,12 +31,13 @@ import { escortFeed } from './garden-escort';
 import { gardenAftermath, gardenShutter, warmGardenArt } from '../render/garden-scenery';
 import { beatSteps, textAt, withBeatSeen } from '../core/beats';
 import { playVhs } from './vhs-arcade';
+import { sleeveButton } from './vhs-sleeve';
 import { ejectVhs, warmVhsRoom } from './vhs-ejection';
 import { holdVhsGate } from './vhs-gate';
 import { rememberEnding } from '../engine/progress';
 import { goEnd } from './flow';
 import { moonWatch } from './moon-pack';
-import { developGaragePrint } from './garage-print';
+import { developGaragePrint, garagePrint } from './garage-print';
 import { epicFlag, GARDEN_NIGHT, markEpic, MOON_NIGHT, moonResolvedNight } from '../core/epics';
 import { carryStoveOut, fireStove, keyDeadline, kitchenStage, reserveStove, rigDone, STOVE_BURSTS, stoveReady, stoveReserved } from '../core/stove';
 import { nightKitchenPicture, type NightKitchenPicture } from '../core/pictures';
@@ -52,7 +53,8 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
 import { el, keepTab } from '../engine/dom';
-import { line as L, S } from '../engine/i18n';
+import { mopedTally } from '../core/night-tracks';
+import { fmt, line as L, S } from '../engine/i18n';
 import { heroArt, oneArmed } from './common';
 
 const button = (text: string, onClick: () => void) => el('button', { class: 'btn', text, onClick });
@@ -68,7 +70,6 @@ const KITCHEN_DOOR = { x: 89.5, y: 47 } as const;
 const BOLTS = [{ x: 40, y: 31 }, { x: 40, y: 69 }] as const;
 const KEYHOLE = { x: 51, y: 36 } as const;
 const WICKET = { x: 53, y: 66 } as const;
-const SILL = { x: 5, y: 88 } as const;
 const SHUTTER = { x: 4, y: 40 } as const;
 // The outline of each thing pressed on the kitchen's paintings, as it is painted (corner after corner, in percent of
 // the painting): it is what lights up under the hand. The door is whole while nothing stands before it; with the
@@ -147,8 +148,12 @@ export class EpicNight {
   private reading = false;
   private launchButton: HTMLButtonElement | null = null;
   private launchHint: HTMLElement | null = null;
+  private whistleClock: Text | null = null;
   private nextMopedCheck = 0;
+  private projection: ReturnType<NightSim['previewMoped']> | null = null;
+  private lostFeed: SectorId | null = null;
   mopedGroup = false;
+  mopedMarks: readonly number[] = [];
   private previousFocus: HTMLElement | null = null;
 
   get mopedSector(): SectorId | undefined {
@@ -184,6 +189,8 @@ export class EpicNight {
         launch.dataset.stage = 'run';
         launch.textContent = L('Mob lancée…', 'Moped away…');
         this.launchHint = null;
+        this.projection = null;
+        this.mopedMarks = [];
         launch.classList.add('epic-launched');
       });
       launch.classList.add('epic-launch');
@@ -192,7 +199,7 @@ export class EpicNight {
         launch.style.setProperty('--moped-art', 'url("' + art + '")');
         launch.classList.add('moped-illustrated');
       }
-      launch.title = L('Un seul départ. Regarde la zone pointillée sur la caméra. La mob y arrive en deux secondes et demie.', 'One ride. Watch the dashed area on the feed. The moped reaches it in two and a half seconds.');
+      launch.title = L('Un seul départ. Les marques au sol indiquent les cibles probables. Les lames passent entre les traits, puis la mob explose dans le cercle après 2,5 s.', 'One ride. Marks at their feet indicate likely hits. Blades sweep between the lines, then the moped explodes in the circle after 2.5s.');
       this.launchButton = launch;
       this.launchHint = el('small');
       launch.append(this.launchHint);
@@ -201,20 +208,22 @@ export class EpicNight {
     }
     if (whistleInPocket(this.app.state!)) {
       const hint = el('small', { text: L('Un seul coup', 'One blast') });
+      hint.setAttribute('aria-live', 'polite');
       const blow = button(L('Souffler dans le sifflet', 'Blow the whistle'), () => {
         if (this.active || this.sim.outcome !== 'ongoing' || this.desk.inert || this.sim.awayFromDesk || this.sim.whistledAt !== null) return;
         const stopped = this.sim.blowWhistle();
         // Hugo's own single breath, the one of the morning at the hedge.
         audio.play('chief_dawn_whistle', .9);
         blow.disabled = true;
-        hint.textContent = stopped
-          ? L('Ils attendent le deuxième coup.', 'They wait for the second blast.')
-          : L('Personne dans le jardin pour l’entendre.', 'Nobody in the yard to hear it.');
+        const label = document.createTextNode(L('Sifflet utilisé', 'Whistle used'));
+        blow.replaceChildren(label, hint);
+        hint.textContent = stopped === 0 ? L('Personne n’a réagi.', 'Nobody reacted.')
+          : fmt(L('{n} {n:infecté arrêté|infectés arrêtés}', '{n} infected stopped'), { n: stopped });
+        if (stopped) this.whistleClock = label;
       });
       blow.classList.add('epic-launch', 'epic-whistle');
       blow.title = L('Le sifflet du Chef. Un seul coup cette nuit.', 'The Chief’s whistle. One blast tonight.');
       blow.append(hint);
-      blow.setAttribute('aria-live', 'polite');
       void audio.prepareSample('chief_dawn_whistle');
       this.desk.append(blow);
     }
@@ -230,28 +239,60 @@ export class EpicNight {
   dispose(): void { this.returnSubtitle(); }
 
   finishMoped(kills: number): void {
-    if (!this.launchButton) return;
-    this.launchButton.textContent = L('Mob détruite', 'Moped wrecked');
+    const pass = this.sim.mopedPass;
+    if (!this.launchButton || !pass) return;
+    const { touched } = mopedTally(pass);
+    this.launchButton.textContent = L('Mob détruite', 'Moped wrecked') + ' · ' + (touched
+      ? fmt(L('{n} {n:touché|touchés}', '{n} hit'), { n: touched }) : L('Raté', 'Miss'));
     const blades = this.sim.mopedRide?.bladeKills ?? 0;
-    this.launchButton.append(el('small', { text: L('Lames ', 'Blades ') + blades + L(' · Souffle ', ' · Blast ') + kills }));
+    this.launchButton.append(el('small', { text: L('À terre · Lames ', 'Down · Blades ') + blades + L(' · Souffle ', ' · Blast ') + kills }));
     this.launchButton.dataset.stage = 'spent';
     this.launchButton = null;
   }
 
-  syncMoped(): void {
+  syncEquipment(): void {
+    if (this.whistleClock && this.sim.whistledAt !== null) {
+      const seconds = Math.ceil(this.sim.whistledAt + LAST_WATCH.whistle.seconds - this.sim.time);
+      const label = seconds > 0 ? L(`Sifflet · ${seconds} s`, `Whistle · ${seconds}s`) : L('Sifflet utilisé', 'Whistle used');
+      if (this.whistleClock.data !== label) this.whistleClock.data = label;
+      if (seconds <= 0) this.whistleClock = null;
+    }
     const sector = this.mopedSector;
-    if (!sector || !this.launchHint || !this.launchButton || this.sim.time < this.nextMopedCheck) return;
-    this.nextMopedCheck = this.sim.time + 0.15;
+    if (!sector || !this.launchHint || !this.launchButton) return;
     const blind = this.sim.cameraLost === sector;
-    const targets = blind ? 0 : this.sim.mopedTargets(sector);
-    this.mopedGroup = targets >= 3;
-    const cue = blind ? L('Caméra coupée · Tir à l’aveugle', 'No signal · Blind release')
-      : this.mopedGroup ? L('Groupe en approche · Lâche !', 'Group incoming · Release!')
-      : targets ? L('Peu de monde · Attends le groupe', 'Few targets · Wait for more')
-      : L('Haie dégagée · Attends', 'Hedge clear · Wait');
+    const away = this.sim.awayFromDesk;
+    // A feed cutting out must also invalidate an unfinished estimate.
+    if (away || blind || this.lostFeed !== this.sim.cameraLost) {
+      this.projection = null;
+      this.nextMopedCheck = this.sim.time;
+      this.lostFeed = this.sim.cameraLost;
+    }
+    if (!this.projection && this.sim.time < this.nextMopedCheck) return;
+    const until = performance.now() + 2;
+    if (!this.projection) {
+      this.projection = this.sim.previewMoped(sector);
+      if (!blind && !away) this.nextMopedCheck = this.sim.time + .15;
+    }
+    let slice = this.projection.next();
+    while (!slice.done && performance.now() < until) slice = this.projection.next();
+    if (!slice.done) return;
+    this.projection = null;
+    const { targets, traps, risksLetter } = slice.value;
+    const n = targets.length;
+    this.mopedGroup = n >= 3 && !risksLetter;
+    this.mopedMarks = risksLetter ? [] : targets;
+    const trap = traps.length && traps.every(id => id === traps[0])
+      ? S().device[traps[0]!].name : L('Pièges', 'Traps');
+    const cue = blind ? L('Départ à l’aveugle', 'Blind release')
+      : away ? L('Hugo est descendu', 'Hugo is downstairs')
+      : risksLetter ? L('Lettre en danger · Attends', 'Letter at risk · Wait')
+      : this.mopedGroup ? L(`≈ ${n} cibles · Lâche !`, `≈ ${n} targets · Release!`)
+      : traps.length ? L('Mob', 'Moped') + ' ≈ ' + n + ' · ' + trap + ' ≈ ' + traps.length
+      : n ? L(`≈ ${n} · Attends le groupe`, `≈ ${n} · Wait for more`)
+      : L('Voie libre · Attends', 'Lane clear · Wait');
     if (this.launchHint.textContent !== cue) {
       this.launchHint.textContent = cue;
-      this.launchButton.dataset.stage = this.mopedGroup ? 'crowd' : 'armed';
+      this.launchButton.dataset.stage = risksLetter ? 'letter' : this.mopedGroup ? 'crowd' : 'armed';
     }
   }
 
@@ -301,6 +342,13 @@ export class EpicNight {
     pause.setAttribute('aria-label', S().night.paused);
     const page = kitchen ? 'menu' : garden ? 'photo' : ({ 3: 'garage', 4: 'vhs', 7: 'relay' } as Record<number, string | undefined>)[day];
     const book = page ? notebookButton(this.app, page, open => { this.reading = open; }) : null;
+    // A mouse click on the header should leave the current game control as
+    // the return target. Tab and Enter still return to the header button.
+    for (const control of [book, pause]) {
+      control?.addEventListener('mousedown', event => {
+        if (event.button === 0 && this.panel?.contains(document.activeElement)) event.preventDefault();
+      });
+    }
     if (manual || LIVED_NIGHTS.includes(day)) this.openScene([...(book ? [book] : []), pause]);
     else {
       const heading = book ? el('div', { class: 'epic-heading' }, [this.title, book]) : this.title;
@@ -398,6 +446,12 @@ export class EpicNight {
     // The night's own keys stop at a page that fills the screen: Escape steps back from a thing, then, like P, pauses the night.
     scene.dialog.addEventListener('keydown', event => {
       keepTab(scene.dialog, event);
+      // The window still answers a right arrow after inspecting the feed or closing the notebook.
+      if (event.key === 'ArrowRight' && !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey
+        && !this.reading && !scene.dialog.querySelector('.pause')) {
+        const signal = this.actions.querySelector<HTMLButtonElement>('.garden-signal');
+        if (signal && !event.repeat) signal.click();
+      }
       if (event.code !== 'Escape' && event.code !== 'KeyP') return;
       if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
       event.preventDefault();
@@ -557,7 +611,7 @@ export class EpicNight {
       const spent = this.flag('spent');
       this.stage(title, spent
         ? L('La caméra se rallume. Une roue tourne encore près de la haie. Gérard va demander où est passée sa mob.', 'The feed comes back. A wheel is still spinning by the hedge. Gérard is going to ask about his moped.')
-        : L('Les pointillés sur la caméra marquent la haie où la mob va exploser. Lâche-la quand le groupe approche, le temps qu’elle traverse le jardin. Gérard peut rentrer à pied.', 'The dashed ring on the feed marks where the moped will blow. Release it as a group approaches so it has time to cross the yard. Gérard can walk home.'));
+        : L('Les lames passent entre les deux traits. La mob explose dans le cercle en pointillés. Lâche-la quand le groupe approche, le temps qu’elle traverse le jardin. Gérard peut rentrer à pied.', 'The blades sweep between the two lines. The moped explodes in the dashed ring. Release it as a group approaches so it has time to cross the yard. Gérard can walk home.'));
       if (spent) {
         const feed = el('canvas', { class: 'garden-feed' });
         feed.width = 960;
@@ -579,14 +633,21 @@ export class EpicNight {
     }
     const develop = () => {
       this.stage(title, '', false);
-      this.showField(16 / 9);
-      this.clock = developGaragePrint(this.field, this.note, this.actions, this.app.state!.seed, () => discover(this.app, 'pocket'), outcome => {
-        if (outcome === 'sharp') this.mark('garagePrint');
+      this.showField(16 / 9, 1.65, .71);
+      const { seed } = this.app.state!;
+      const held = this.flag('garageHeldKey');
+      this.clock = developGaragePrint(this.field, this.note, seed, held, () => discover(this.app, 'pocket'), outcome => {
+        if (outcome === 'sharp') {
+          this.mark('garagePrint');
+          if (held) this.mark('garagePrintHeld', held);
+        }
         this.stage(title, outcome === 'sharp'
           ? L('Sur le tirage, un reflet de laiton au bord d’une poche. Tu reconnais le bleu de travail de Gérard.', 'In the print, brass glints at the edge of a pocket. You recognise Gérard’s coveralls.')
           : outcome === 'spoiled'
             ? L('Le tirage a noirci. Tu as quand même vu l’anneau dépasser du bleu de Gérard.', 'The print went dark. You still saw the ring sticking out of Gérard’s coveralls.')
             : L('Retiré trop tôt. La poche est encore blanche. Tu pourras regarder au garage en plein jour.', 'Lifted too soon. The pocket is still blank. You can look in the garage by daylight.'));
+        this.showField(16 / 9);
+        this.field.replaceChildren(el('div', { class: 'garage-print-result' }, [garagePrint(seed, held, outcome)]));
       });
     };
     this.stage(title, L('La caméra a gardé une image de l’atelier de Gérard. Il reste une feuille pour la tirer. La veille est en pause.', 'The camera saved a frame of Gérard’s workshop. There’s one sheet left to print it. The watch is paused.'));
@@ -1014,7 +1075,7 @@ export class EpicNight {
       // Space drives the key in wherever the focus is, as the button says. The listener goes with the button.
       const onSpace = (event: KeyboardEvent) => {
         if (!tap.isConnected) { window.removeEventListener('keydown', onSpace, true); return; }
-        if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLButtonElement || this.reading) return;
+        if (event.code !== 'Space' || event.repeat || event.target instanceof HTMLButtonElement || this.reading || tap.closest('[inert]')) return;
         event.preventDefault();
         event.stopPropagation();
         tap.click();
@@ -1099,7 +1160,7 @@ export class EpicNight {
     this.stage(L('NUIT IV · Édition vidéo', 'NIGHT IV · Video edition'), swap + (sleeve
       ? L('La jaquette est posée à côté. Cette sacoche jaune… « Il a vraiment tourné ça pendant sa tournée ? »', 'The sleeve lies beside it. That yellow satchel… “Did he really film this on his round?”')
       : L('À la place, la cassette du vidéoclub, sans jaquette. Sur l’étiquette : « Rembobiner au portail rouge. »', 'In her place, the tape from the video shop, with no sleeve. On the label: “Rewind at the red gate.”')), false);
-    const label = (x: number, y: number, shape: Outline) => ({ finding: 'rewind' as const, x, y, shape, label: L('Lire l’étiquette de la bande', 'Read the tape label'), read: L('« Rembobiner au portail rouge. » ← → changent de voie, Espace tire. Au doigt ou à la souris, appuie et glisse.', '“Rewind at the red gate.” ← → change lanes, Space fires. Press and drag with touch or mouse.') });
+    const label = (x: number, y: number, shape: Outline) => ({ finding: 'rewind' as const, x, y, shape, label: L('Lire l’étiquette de la bande', 'Read the tape label'), read: L('« Rembobiner au portail rouge. » ← → changent de voie, Espace tire. À la souris, maintiens le clic et glisse.', '“Rewind at the red gate.” ← → change lanes, Space fires. Click and drag with the mouse.') });
     // The outlines: the words written on the satchel, and the paper label of the tape as each painting has it.
     const dedication = { finding: 'signature' as const, x: 41, y: 74, shape: [[35.8, 76], [36.6, 73.2], [42.2, 70.8], [46.7, 70.2], [47.2, 72], [46.6, 77.2], [43.9, 80.8], [41.5, 82.1], [38.1, 82.7], [37.8, 80], [36.1, 78.5]] as const, label: L('Lire la dédicace', 'Read the dedication'), read: L('Même sacoche que sur le colis. Le facteur a signé « cachet double » à côté de son portrait.', 'The same satchel as on the parcel. The postman signed “double fee” beside his portrait.') };
     // The lone tape lies on the recorder in a painting of its own, so its label is measured there.
@@ -1107,9 +1168,26 @@ export class EpicNight {
     const tape = sleeve
       ? { x: 70, y: 49, shape: [[64.1, 37.3], [66.4, 35.4], [70, 36.2], [74, 35.2], [75.2, 36.5], [75.6, 44.5], [76.2, 52], [76.7, 57.5], [76.5, 60.5], [75.5, 61.3], [73, 62.1], [70.5, 63], [68.3, 63.7], [66.4, 62.4], [65.3, 61], [64.9, 52], [64.4, 44]] as const }
       : { x: 60, y: 43, shape: [[52.2, 36.6], [55.8, 35.3], [60.9, 34.2], [63, 33.6], [64, 34.3], [64.7, 37], [65.7, 42], [66.9, 46], [67.6, 48.8], [67.5, 50.2], [65, 51], [61, 51.7], [58, 52.5], [56.4, 52.7], [55.5, 51.4], [54.6, 48.1], [53.7, 43.9], [52.7, 39.7]] as const };
-    this.paint(plate, 16 / 9, sleeve ? [dedication, label(tape.x, tape.y, tape.shape)] : [label(tape.x, tape.y, tape.shape)], {
+    const room = this.paint(plate, 16 / 9, sleeve ? [dedication, label(tape.x, tape.y, tape.shape)] : [label(tape.x, tape.y, tape.shape)], {
       at: tape, point: sleeve ? 1 : 0, choices: [choice(L('Lecture ▶', 'Play ▶'), () => this.arcade()), choice(L('Éjecter', 'Eject'), () => this.ejectUnplayed())],
     });
+    // The label and the satchel can be on opposite edges of a phone's
+    // sliding painting. These shortcuts inspect the original points.
+    const { dialog } = this.scene!;
+    const bar = el('div', { class: 'vhs-objects' });
+    const tags = sleeve ? [L('Dédicace', 'Dedication'), L('Étiquette', 'Label')] : [L('Étiquette', 'Label')];
+    const points = room.board.querySelectorAll<HTMLButtonElement>('.room-point');
+    const buttons = tags.map((text, i) => el('button', { class: 'vhs-object', text,
+      onClick: () => (buttons[i]!.getAttribute('aria-pressed') === 'true' ? room.back : points[i]!).click(),
+    }));
+    const select = (index: number) => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === index)));
+    points.forEach((point, i) => point.addEventListener('click', () => select(i)));
+    room.back.addEventListener('click', () => select(-1));
+    select(-1);
+    bar.append(...buttons);
+    if (sleeve) bar.append(sleeveButton(dialog));
+    dialog.append(bar);
+    this.words.push(bar);
   }
 
   /** What the room hears once the tape is out: on his night, the owner of the moped is at the door. */
@@ -1147,12 +1225,13 @@ export class EpicNight {
     void audio.prepareSample('vo_tape_rewound');
     void audio.prepareSample('signal_lost');
     const rightHandOnly = oneArmed(this.app.state);
-    this.clock = playVhs(this.field, this.controls(), this.note, sleeveKept(this.app.state!), rightHandOnly, (score, complete, fired, frame) => {
+    this.clock = playVhs(this.field, this.controls(), this.note, sleeveKept(this.app.state!), rightHandOnly, playback => {
+      const { score, complete, fired, frame, sawPostman, reel } = playback;
       this.mark('vhsPlayed');
       this.mark('vhsScore', score);
       this.app.save();
-      // Hugo can only compare the screen with the sleeve if he has looked at the sleeve.
-      if (sleeveSeen(this.app.state!)) discover(this.app, 'stuntDouble');
+      // An early eject may be before the cyclist even enters the film.
+      if (sawPostman && sleeveSeen(this.app.state!)) discover(this.app, 'stuntDouble');
       let best = score;
       try {
         best = Math.max(score, Number(localStorage.getItem('putrid-swarm.vhs-best')) || 0);
@@ -1166,7 +1245,8 @@ export class EpicNight {
       this.stage(L('Le portail rouge', 'The red gate'), '', false);
       this.showField(TAPE_RATIO);
       this.clock = holdVhsGate(this.field, this.note, this.controls(), {
-        frame, result, fired, knocking: mechanicKnocks(this.app.state!),
+        frame, result, fired, reel, knocking: mechanicKnocks(this.app.state!),
+        sleeve: sleeveKept(this.app.state!), readLabel: () => discover(this.app, 'rewind'),
         decide: (outcome, screen) => this.eject(outcome, screen, result),
       });
     });
@@ -1208,6 +1288,7 @@ export class EpicNight {
 
   /** The man at the wicket: who he is and what is between him and home, a page at a time, then how to guide him. */
   private windows(briefed = false) {
+    this.scene!.dialog.classList.add('garden-window');
     warmGardenArt();
     const title = L('Quelqu’un fait tourner', 'Pass it around');
     this.field.style.backgroundImage = 'url("' + neighbourPlate + '")';
@@ -1234,9 +1315,10 @@ export class EpicNight {
       return;
     }
     const play = () => {
-      const signal = choice('', () => {});
       this.stage(title, '', false);
       this.showField(GARDEN_RATIO);
+      const signal = el('button', { class: 'btn' });
+      this.controls().append(signal);
       this.clock = escortFeed(this.field, this.note, signal, lamp, this.app.state!.seed, id => discover(this.app, id), (home, canvas) => {
         if (home) this.mark('neighbor');
         this.mark('gardenNight', GARDEN_NIGHT);
@@ -1253,8 +1335,6 @@ export class EpicNight {
           this.way(button(L('Décrocher', 'Pick up'), () => cookCall(this.app)));
         }
       });
-      // The signal is given from his own sill, at the foot of the picture.
-      this.offer(SILL, signal);
       signal.focus({ preventScroll: true });
     };
     const shutter = () => {

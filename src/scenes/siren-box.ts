@@ -7,7 +7,7 @@ import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
-import { say } from '../engine/voice';
+import { say, subtitleActive } from '../engine/voice';
 import sirenBox from '../assets/siren-box.webp';
 import { discover } from './scene-evidence';
 import './seal-rack.css';
@@ -36,9 +36,14 @@ export function soundNoonTest(app: App): void {
     const now = app.state;
     // The day went on without him saying it (night fell, another run was loaded): the line is dropped, the note stays.
     if (!now || now.seed !== seed || now.day !== SIREN_TEST_DAY || now.phase !== 'day') return;
-    if ((audio.speaking || document.querySelector('dialog[open]')) && waited < LINE_PATIENCE_SECONDS) {
-      waited += 0.4;
-      window.setTimeout(speak, 400);
+    // A quick departure can leave the timer running over a road conversation.
+    // Wait for a clear beat even when muted. Never speak over the choices.
+    if (app.ui.inert || audio.speaking || subtitleActive()
+      || document.querySelector('dialog[open], .travel-hud, .road-talk, .crossing-card, .shutter')) {
+      if (waited < LINE_PATIENCE_SECONDS) {
+        waited += 0.4;
+        window.setTimeout(speak, 400);
+      }
       return;
     }
     say('vo_siren_noon');

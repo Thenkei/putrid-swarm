@@ -5,9 +5,8 @@ import { paintProp } from '../render/prop-paint';
 type Brush = CanvasRenderingContext2D;
 
 // Slope follows the boards of the particular drawer, door or wall the paper is pinned to.
-export function pinnedPaper(id: LocationId, slope: number, lightFromLeft: boolean) {
+export function pinnedPaper(slope: number, lightFromLeft: boolean, receipt: boolean) {
   return paintProp(76, 80, c => {
-    const receipt = id === 'grocery';
     const direction = lightFromLeft ? 1 : -1;
     c.transform(receipt ? .69 : .91, slope, .035, receipt ? 1.14 : .93, 0, 0);
     const sheet = new Path2D('M-21 -23 L-10 -22 L-8 -23 L20 -23 L19 -8 L21 -7 L20 15 L12 23 L-20 22 L-19 9 L-21 7Z');

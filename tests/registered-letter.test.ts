@@ -9,7 +9,7 @@ import { THRESHOLDS } from '../src/house-layout';
 import { layout, operate, playStoveNight } from './operator';
 import { DEVICES } from '../src/core/data/devices';
 import { letterAtDawn } from '../src/core/registered-letter';
-import type { DeviceTypeId } from '../src/core/types';
+import type { DeviceTypeId, SectorId } from '../src/core/types';
 
 it.each([false, true])('plays the night-five delivery with the gate log fired = %s', (fireAtPostman) => {
   const state = { ...layout(newGame(42), 5), day: 5, phase: 'night' as const };
@@ -201,6 +201,23 @@ it('says which traps would land on her while she waits: those that hurt and reac
   // The stakes she stands on and the log beside the door; not the stakes three cells down the lane, nor anything that hurts nobody.
   expect(reach).toEqual({ doorstep: true, lane: false, log: true, horn: false, barrier: false, net: false, floodlight: false, nothing: false });
   expect(stages.at(-1)).toBe('delivered');
+});
+
+it.each([false, true])('previews the blade at the signature without deciding for the player, release = %s', launch => {
+  const { sim, stages } = waitAtGate([], night => {
+    const risk = (id: SectorId) => {
+      const shot = night.previewMoped(id);
+      let slice = shot.next();
+      while (!slice.done) slice = shot.next();
+      return slice.value.risksLetter;
+    };
+    expect(risk('grange')).toBe(false);
+    expect(risk('portail')).toBe(true);
+    expect(night.report().letterRefused).toBeUndefined();
+    if (launch) expect(night.launchMoped('portail')).toBe(true);
+  });
+  expect(stages.at(-1)).toBe(launch ? 'missed' : 'delivered');
+  expect(!!sim.report().letterRefused).toBe(launch);
 });
 
 it('lets the stakes down the lane be ordered onto the others without refusing the letter', () => {

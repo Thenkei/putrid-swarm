@@ -89,6 +89,8 @@ export interface LivedOptions {
   heading?: readonly HTMLElement[];
   /** Escape steps back from a thing before it leaves: return true when it was used for that. */
   onEscape?: () => boolean;
+  /** A physical object following an unfinished gesture, e.g. a tape being wound. */
+  onProgress?: (steps: number) => void;
 }
 
 export function livedScene(options: LivedOptions): Lived {
@@ -166,6 +168,7 @@ export function livedScene(options: LivedOptions): Lived {
 
   /** Show how far the gesture under way has come: in its line, and as chevrons about the thing held. */
   function draw() {
+    options.onProgress?.(made.length);
     for (const g of gestures) {
       const under = made.length > 0 && made.every((key, i) => g.keys[i] === key);
       g.button.classList.toggle('lived-under-way', under);
@@ -205,7 +208,9 @@ export function livedScene(options: LivedOptions): Lived {
   /** How far down the picture is in sight: the story is told over its last strip. */
   function floor(board: HTMLElement): number {
     const box = board.getBoundingClientRect();
-    return Math.max(60, Math.min(box.height, story.getBoundingClientRect().top + 34 - box.top));
+    const text = story.getBoundingClientRect();
+    if (text.left >= frame.getBoundingClientRect().right - 1) return box.height;
+    return Math.max(60, Math.min(box.height, text.top + 34 - box.top));
   }
 
   /** One arrow: the next move of a gesture, or a wrong one that drops what was under way. */
@@ -250,10 +255,19 @@ export function livedScene(options: LivedOptions): Lived {
     const gesture = gestures.find(g => g.button === button);
     if (!gesture || gesture.button.disabled) return;
     const under = made.every((key, i) => gesture.keys[i] === key);
-    if (gesture.keys.length === 1 && (under || !made.length)) return;
+    if (!under) made = [];
+    // Let this last click reach the action itself. During keyboard activation
+    // browsers suppress a second .click() on the same button.
+    if (made.length === gesture.keys.length - 1) {
+      if (made.length) {
+        shake(held?.board, TOWARDS[gesture.keys[made.length]!]);
+        made = [];
+        draw();
+      }
+      return;
+    }
     event.stopImmediatePropagation();
     event.preventDefault();
-    if (!under) made = [];
     move(gesture.keys[made.length]!, gesture);
   }, true);
 

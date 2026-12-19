@@ -1,19 +1,17 @@
 import { remembers } from '../core/band';
-import { snackOpen } from '../core/stove';
+import { snackLead, windowLead } from './find-notes';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
-import { epicFlag } from '../core/epics';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
-import { isUnlocked, planVisit, roundTripHours } from '../core/game';
-import { ashtrayLead } from '../core/lamp';
+import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
-import { hasUnclaimedPlanque, spotRevealed } from '../core/planque';
+import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
-import { tapeLead } from '../core/tape';
-import { missingFor, repairAllCost } from '../core/yard';
-import { LOCATION_IDS, RESOURCE_IDS, type GameState, type LocationId } from '../core/types';
-import { line as L, S } from '../engine/i18n';
+import { sleeveSeen, tapeLead } from '../core/tape';
+import { repairNeed, repairSupplies } from '../core/repair-supplies';
+import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
+import { describeCost, line as L, S } from '../engine/i18n';
 
 export interface OutingNote {
   place: LocationId;
@@ -37,11 +35,25 @@ export function outingNotes(state: GameState): OutingNote[] {
       notes.push({ place, words, search, ...(pin && { pin }), ...(tag && { tag }) });
   };
 
+  for (const id of LOCATION_IDS) {
+    const stash = knownStash(state, id);
+    if (!stash) continue;
+    const names: Readonly<Record<string, string>> = s.spot[id];
+    const spot = names[stash.spot.key];
+    const status = stash.unwatched
+      ? L('Quelqu’un a pu passer. Vérifier le ruban bleu.', 'Someone may have been through. Check the blue ribbon.')
+      : L('Retrouver le ruban bleu.', 'Look for the blue ribbon.');
+    add(id, L('Cache · ', 'Stash · ') + spot + '. ' + status, undefined, 'stash', true);
+  }
   if (detectorLead(state)) add('hardware', L('La quatre saute. Voir ce qui traîne au comptoir des réparations.', 'Camera four keeps cutting out. Check the repair counter.'), L('Les dépôts, au comptoir', 'Repairs, at the counter'), 'repairs', true);
-  if (snackOpen(day) && epicFlag(state, 'found.cone') && !epicFlag(state, 'menu'))
-    add('grocery', L('Retrouver l’autre moitié du cornet au snack.', 'Find the other half of the paper cone at the snack counter.'), L('Le snack, au fond', 'The snack, at the back'));
-  if (ashtrayLead(state)) add('grocery', L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.'), L('Le snack, au fond', 'The snack, at the back'));
-  if (tapeLead(state)) add('post', L('Fouiller le chariot des colis pour la jaquette.', 'Look for the tape sleeve on the parcel trolley.'), L('Le chariot des colis', 'The parcel trolley'), 'tape');
+  const snack = snackLead(state);
+  if (snack) add('grocery', snack.words, L('Le snack, au fond', 'The snack, at the back'), 'snack');
+  const sill = windowLead(state);
+  if (sill) add('grocery', sill.words, L('Sous la caisse', 'Under the till'), 'window');
+  if (tapeLead(state)) add('post', sleeveSeen(state)
+    ? L('J’ai laissé la jaquette sur le chariot. La reprendre.', 'I left the sleeve on the trolley. Go get it.')
+    : L('Retrouver la jaquette sur le chariot des colis.', 'Find the sleeve on the parcel trolley.'),
+    L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
 
   if (day >= 4 && !remembers(state, 'mix') && (day === 7 || remembers(state, 'date') || remembers(state, 'message') || remembers(state, 'fair')))
@@ -54,7 +66,7 @@ export function outingNotes(state: GameState): OutingNote[] {
 
   if (day === 1 && !flags['met:mower:1']) add('shed', L('Il râle encore pour mes pneus. Passer voir sa pelouse.', 'He’s still going on about my tyres. Go see his lawn.'));
   if (day === 2 && flags['met:mower:1'] && !flags['met:mower:2']) add('shed', L('Il a laissé une bande de travers. Aller voir si ça va.', 'He left one stripe crooked. Check on him.'));
-  if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours) === 'bench')
+  if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours, flags) === 'bench')
     add('garage', L('Voir Gérard avant 14 h. Il me gardera bien une pièce.', 'Catch Gérard before 2 pm. He might spare a part.'));
   if (day === BOSS_NIGHT.mail && !flags['met:mail:' + day] && flower !== 'asked')
     add('post', L('La Factrice n’est pas passée. Voir au guichet.', 'No mail today. Check the counter.'));
@@ -66,22 +78,16 @@ export function outingNotes(state: GameState): OutingNote[] {
   for (const id of LOCATION_IDS) {
     if (isShellPlace(id) && shellLead(state, id)) add(id, s.shellTrail.lead[id], s.shellTrail.lead[id], 'shells', true);
   }
-  // One suggestion for the yard's actual shortage. Do not send Hugo to the lift, a hidden
-  // cache or an emptied lot. A clue says where to look, never that the haul is guaranteed.
-  const { cost } = repairAllCost(state.yard);
-  const shortage = missingFor(state.inventory, cost);
-  const missing = RESOURCE_IDS.filter(id => shortage[id]);
-  if (missing.length) {
-    const places = Object.values(LOCATIONS).filter(p => isUnlocked(p, day)).sort((a, b) => a.travelHours - b.travelHours);
-    for (const place of places) {
-      const resource = missing.find(id => place.spots.some((spot, index) => !spot.fatalMiss && spot.loot[id] &&
-        spotRevealed(state, spot) && !state.locations[place.id].searched.includes(index)));
-      if (!resource || !planVisit(state, place).searches) continue;
-      const count = shortage[resource]!;
-      const part = count === 1 ? s.resOne[resource] : s.res[resource].toLowerCase();
-      notes.push({ place: place.id, words: L('Pour tout réparer, il me manque ', 'Still need ') + count + ' ' + part + L('.', ' for repairs.') });
-      break;
-    }
+  const need = repairNeed(state);
+  const plan = repairSupplies(state, need);
+  if (plan) {
+    const names: Readonly<Record<string, string>> = s.spot[plan.place];
+    const leads = plan.spots.map(i => names[LOCATIONS[plan.place].spots[i]!.key]).join(', ');
+    const wanted = describeCost(need.missing);
+    // Keep room for story clues on the small map signs.
+    const pin = notes.some(n => n.place === plan.place && n.pin) ? undefined : L('Travaux', 'Repairs');
+    add(plan.place, L(`Il me manque ${wanted} pour les travaux. Pistes possibles · ${leads}.`,
+      `Still need ${wanted} for repairs. Places to check · ${leads}.`), pin, 'supplies');
   }
   return notes;
 }
@@ -89,7 +95,8 @@ export function outingNotes(state: GameState): OutingNote[] {
 export function reachableNotes(state: GameState): OutingNote[] {
   return outingNotes(state).filter(note => {
     const place = LOCATIONS[note.place];
-    return note.search ? planVisit(state, place).searches > 0 : state.hoursLeft + 1e-9 >= roundTripHours(place);
+    // An opened vice can be emptied for free. It buys no time for the locker or another paid search.
+    return note.search ? visitBudget(state, place, 1).paid === 1 : state.hoursLeft + 1e-9 >= roundTripHours(place);
   });
 }
 

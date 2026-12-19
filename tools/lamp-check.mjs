@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
-import { launch, make } from './browser.mjs';
+import { launch, make, pressThing } from './browser.mjs';
 import { newGame } from '../src/core/game.ts';
 
 const output = process.argv[2];
@@ -61,7 +61,7 @@ async function daySteps(phone) {
   const size = phone ? 'mobile' : 'bureau';
   // ── The morning: a plaque on the house, a sill with nothing to do on it, and a cold ashtray.
   const morning = await open(day3({ 'epic.stoveWrong.lamp': 1 }), phone);
-  const plaque = morning.locator('.house-room');
+  const plaque = morning.locator('.house-room[data-room=lamp]');
   await plaque.waitFor();
   assert.match(await plaque.innerText(), /^FENÊTRE\s+Le cendrier est sur le rebord$/i);
   assert.equal(await morning.locator('.house-room-calls').count(), 1);
@@ -73,7 +73,7 @@ async function daySteps(phone) {
   assert.equal(await apart(sill), 2);
   await heldOnSill(sill);
   assert.equal(await sill.locator('.room-clock').isVisible(), false);
-  await sill.locator('.room-painting img').evaluate(image => image.decode());
+  await sill.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(morning, 'matin-rebord-' + size);
   await sill.getByRole('button', { name: 'Examiner la lampe', exact: true }).press('Enter');
   // Whoever took the arm off the kitchen's wall lamp on day 2 is told to leave this one whole.
@@ -96,20 +96,21 @@ async function daySteps(phone) {
   await morning.locator('.field-notebook').getByRole('button', { name: 'Refermer' }).click();
   await sill.getByRole('button', { name: 'Revenir à la cour' }).click();
   // The ashtray seen, the plaque has said its piece and the grocery's pin says where the cook must be.
-  await morning.waitForFunction(() => document.querySelector('.house-room small')?.hidden === true);
+  await morning.waitForFunction(() => document.querySelector('.house-room[data-room=lamp] small')?.hidden === true);
   assert.equal(await morning.locator('.house-room-calls').count(), 0);
   await morning.getByRole('button', { name: 'Prendre le break', exact: true }).click();
-  assert.match(await morning.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
+  assert.match(await morning.locator('[data-pin="grocery"]').innerText(), /Sous la caisse/i);
   await shot(morning, 'carte-' + size);
   // ── The grocery: he is not there, his print is. Hugo says one line the first time he reads it.
   await morning.locator('[data-pin="grocery"]').click();
   await morning.locator('.map-actions .btn-primary').click();
   await morning.locator('.btn.skip').click();
   await morning.locator('[data-route=wait]').click();
-  await morning.locator('.epic-find').waitFor();
+  const photo = morning.locator('.epic-find[data-find=photo]');
+  await photo.waitFor();
   if (await morning.getByRole('button', { name: 'OK', exact: true }).isVisible()) await morning.getByRole('button', { name: 'OK', exact: true }).click();
   await morning.waitForTimeout(550);
-  await morning.locator('.epic-find').click();
+  await pressThing(photo);
   const find = morning.locator('.find-dialog');
   await find.locator('.room-point').nth(0).click();
   assert.equal(await find.locator('.find-said').isVisible(), false);
@@ -121,16 +122,15 @@ async function daySteps(phone) {
   await morning.waitForFunction(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')).flags['epic.photo'] === 1);
   await morning.keyboard.press('Escape');
   // The print taken, the pin has nothing more to say.
-  const taken = await morning.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
+  await morning.locator('.loc-leave button').click();
+  await morning.locator('.travel-skip').click();
+  await morning.getByRole('button', { name: 'Prendre le break', exact: true }).click();
+  assert.doesNotMatch(await morning.locator('[data-pin="grocery"]').innerText(), /Sous la caisse/i);
   await morning.close();
-  const pinned = await open({ ...taken, where: 'home', encounter: null }, phone);
-  await pinned.getByRole('button', { name: 'Prendre le break', exact: true }).click();
-  assert.doesNotMatch(await pinned.locator('[data-pin="grocery"]').innerText(), /Le snack, au fond/i);
-  await pinned.close();
 
   // ── Back with the print: four points, the hour in the heading, each gesture with its time on its button.
   const back = await open(day3({ 'epic.photo': 1, 'epic.found.coldAshtray': 1 }, 1), phone);
-  const calls = back.locator('.house-room');
+  const calls = back.locator('.house-room[data-room=lamp]');
   await calls.waitFor();
   assert.match(await calls.innerText(), /Le tirage est sur le bureau/);
   assert.equal(await back.locator('.house-room-calls').count(), 1);
@@ -141,7 +141,7 @@ async function daySteps(phone) {
   await heldOnSill(room);
   assert.match(await room.locator('.room-clock').innerText(), /avant la nuit/);
   assert.equal(await room.locator('.room-painting').getAttribute('data-window-light'), 'false');
-  await room.locator('.room-painting img').evaluate(image => image.decode());
+  await room.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(back, 'enigme-' + size);
   const lost = async (look, act, flag, said, after) => {
     const left = await hours(back);
@@ -175,7 +175,7 @@ async function daySteps(phone) {
   // The lamp set, what only looked like it is no longer offered: the sill has its two points again.
   assert.equal(await apart(room), 2);
   assert.equal(await hours(back), .25);
-  await room.locator('.room-painting img').evaluate(image => image.decode());
+  await room.locator('.room-painting > img').evaluate(image => image.decode());
   await shot(back, 'reglee-' + size);
   await room.getByRole('button', { name: 'Carnet de terrain' }).click();
   const page = await back.locator('.field-notebook [data-topic="photo"] p').allInnerTexts();
@@ -185,13 +185,13 @@ async function daySteps(phone) {
   await back.keyboard.press('Escape');
   // Back in the yard, its clock has the three quarters of an hour the window took, and the plaque no longer calls.
   await back.waitForFunction(() => /18:45/.test(document.querySelector('.topbar')?.textContent ?? ''));
-  assert.match(await back.locator('.house-room').innerText(), /La lampe éclaire le cendrier/);
+  assert.match(await back.locator('.house-room[data-room=lamp]').innerText(), /La lampe éclaire le cendrier/);
   assert.equal(await back.locator('.house-room-calls').count(), 0);
   await back.close();
 
   // ── A day with less than a quarter of an hour left does not offer the gesture: the night will be played at the curtain.
   const late = await open(day3({ 'epic.photo': 1 }, .1), phone);
-  await late.locator('.house-room').click();
+  await late.locator('.house-room[data-room=lamp]').click();
   await late.getByRole('button', { name: 'Examiner la lampe', exact: true }).press('Enter');
   assert.equal(await late.getByRole('button', { name: 'Rabattre l’abat-jour sur le cendrier · 15 min' }).isDisabled(), true);
   assert.match(await late.locator('.refuge-room [role=status]').innerText(), /plus assez de jour/);

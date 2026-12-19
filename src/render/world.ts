@@ -1,3 +1,5 @@
+import { drawFootsteps } from './footsteps';
+import type { TraceMark } from '../core/night-tracks';
 import { porchStoveDrawable } from './porch-stove';
 import { wolf, wolfStride } from './moon-pack';
 import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-yard';
@@ -5,7 +7,7 @@ import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-y
 // One renderer serves the daytime yard and all four night cameras, so the views cannot disagree.
 
 import { BARRICADE, DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
-import { PARKED } from '../core/car-path';
+import { departureTiming, PARKED } from '../core/car-path';
 import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
 import type { DeviceRuntimeState, Enemy, LogTarget, NightSim } from '../core/night';
 import type { Cell, Decal, DeviceInstance, DeviceTypeId, Facing, GroundContact, SectorId } from '../core/types';
@@ -49,7 +51,6 @@ import { smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
 import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES } from './scenery';
-import { STACK_TRAVEL, hitsOverhang } from './yard-depth';
 import { drawStand, prepareForest, projectStand, standAt } from './forest';
 import { crownWind, windAt } from './wind';
 import type { BrushPassage } from './brush';
@@ -64,6 +65,8 @@ import { drawYardCat, type YardCatPose } from './yard-cat';
 import { drawGlowworms, drawPropLife, drawSquirrelCache, groundLifeDrawable, squirrelRun, MAILBOX_PERCH, type HomesteadLife } from './homestead-life';
 import { drawWellWasher, drawWellWater } from './well-water';
 import { dawnCel, firstSwallows, FLOWER_STAGGER, flowerPose, gateHare, projectSwallow, sunlight } from './sunrise';
+import type { SetRig } from '../core/watch';
+import { drawWatch, watchPoint } from './watch';
 import { drawRattle, drawTinStake, rattlePoint, tinStakeDepth, type RattleVisual, type TinStakeVisual } from './rattle';
 
 export { TH, TW, cameraView, inView, project, unproject, type Rot, type View } from './projection';
@@ -88,6 +91,8 @@ export interface DeviceVisual {
   readonly rearm?: number;
   readonly label?: string;
   readonly highlight?: boolean;
+  /** Interactive inspection still. Draw and pick these pieces above scenery. */
+  readonly cutaway?: boolean;
   /** Daytime repair forecast. Restored art without committing the repair. */
   readonly repairPreview?: boolean;
   readonly repair?: DeviceWork;
@@ -135,6 +140,13 @@ export interface SceneryAction {
   readonly startedAt: number;
 }
 
+/** A screen position plus the painter's depth of the work it represents. */
+export interface WorkTarget {
+  readonly x: number;
+  readonly y: number;
+  readonly depth: number;
+}
+
 export interface WorldFrame {
   /** 0..1: the house stands out from the yard, a warm edge around it: the pointer is on it and it can be stepped into. */
   readonly houseGlow?: number;
@@ -152,7 +164,8 @@ export interface WorldFrame {
   /** What sticks out of the mailbox, oldest first (core/mailbox.ts). */
   readonly mailboxPapers?: readonly MailboxPaper[];
   readonly registeredLetter?: LetterTransfer;
-  readonly treePointer?: { readonly x: number; readonly y: number } | null;
+  /** Only a build site or damaged target can ask the covering foliage to part. */
+  readonly workTarget?: WorkTarget | null;
   readonly indoorPassage?: IndoorPassage;
   readonly barnMoth?: BarnMoth;
   readonly foxAge?: number | null;
@@ -187,6 +200,9 @@ export interface WorldFrame {
   readonly departingCar?: DepartingCar;
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
+  readonly drivewayPreview?: DepartureRoute;
+  /** In clearance and practice views, reveal only the route or pieces actually under the wagon. */
+  readonly drivewayTargets?: readonly Cell[];
   /** Seconds since the car shut off after returning from an outing. */
   readonly exhaustAge?: number;
   readonly sceneryAction?: SceneryAction | null;
@@ -201,13 +217,18 @@ export interface WorldFrame {
   readonly enemies: readonly Enemy[];
   readonly brushPassage?: BrushPassage;
   readonly rattle?: RattleVisual;
+  readonly rig?: SetRig | null;
   /** The tins on their stake by the wagon, whenever they are not on a hedge. The full-moon scene draws its own (`moonLot`). */
   readonly tinStake?: TinStakeVisual;
   /** Infected that have just been put down, kept a moment so they are seen to fall. */
   readonly fallen?: readonly Fallen[];
   readonly particles: readonly Particle[];
   readonly ghost?: Ghost | null;
+  readonly fencePlan?: readonly DeviceInstance[];
+  readonly fenceGaps?: readonly Cell[];
   readonly routes?: readonly (readonly Cell[])[];
+  readonly markedTrail?: boolean;
+  readonly footprints?: TraceMark;
   readonly routeChange?: YardRouteChange;
   /** Predicted footfall per cell (grid index → number of routes), painted as worn ground under the routes. */
   readonly traffic?: ReadonlyMap<number, number>;
@@ -216,6 +237,8 @@ export interface WorldFrame {
   readonly hoverRadius?: number;
   /** Exact ground point marked by the morning report, including a sill between cell centres. */
   readonly inspectionSpot?: Cell;
+  /** In a close-up the lens sits behind intervening branches. */
+  readonly inspectionForeground?: ReadonlySet<Prop>;
   /** A raised barrier blocks its own square. The stripes mark that square. */
   readonly hoverBarrier?: Facing;
   /** Dim everything outside this camera's sector. */
@@ -362,11 +385,12 @@ const NIGHT_DEVICE_CAST: Readonly<Record<DeviceTypeId, number>> = {
 
 /** Things with leaves, which the wind moves. */
 const SWAYS: ReadonlySet<PropKind> = new Set<PropKind>(['apple', 'oak', 'bush']);
+const leafyProps = new Set(PROPS.filter(prop => SWAYS.has(prop.kind)));
 const propLean = (prop: Prop, time: number, rot: Rot): number => SWAYS.has(prop.kind)
   ? crownWind(time, prop.x, prop.y, rot) * (prop.kind === 'bush' ? .092 : .035) : 0;
 
 const houseDepth = (rot: Rot): number => depthOf(rot, HOUSE_CENTER.x, HOUSE_CENTER.y) + 1.2;
-const barricadeDepth = (rot: Rot): number => houseDepth(rot) + .1;
+export const barricadeDepth = (rot: Rot): number => houseDepth(rot) + .1;
 const propDepth = (rot: Rot, gx: number, gy: number): number => depthOf(rot, gx, gy) + 0.4;
 
 // ───────────────────────────── Drawing helpers ─────────────────────────────
@@ -546,7 +570,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       ctx.restore();
     }});
   }
-  drawGround(ctx, view, frame.time, passage, drawables, frame.treePointer);
+  // A stroke is still a preview until release. Keep its earlier posts visible
+  // as the pointer moves on, using the current camera and each post's own depth.
+  const work: WorkTarget[] = frame.workTarget ? [frame.workTarget] : [];
+  if (frame.showBuildable && frame.fencePlan) for (const post of frame.fencePlan) {
+    const x = post.x + .5, y = post.y + .5;
+    work.push({ ...project(view, x, y), depth: depthOf(view.rot, x, y) + .31 });
+  }
+  drawGround(ctx, view, frame.time, passage, drawables, work);
   const darkness = frame.night ? 1 - sunlight(frame.sunriseAge) : 0;
   const moon = darkness ? moonRay(view, frame.wear?.day ?? 1, frame.nightProgress ?? 0, darkness) : undefined;
   if (moon) moonPatches(ctx, view, moon, frame.time);
@@ -554,7 +585,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   if (frame.daylightProgress !== undefined) drawRoofShadow(ctx, view, frame.daylightProgress);
   doorstepLight(ctx, view, frame.night ? darkness : frame.daylightProgress ?? 0, frame.barricades.verger.hp > 0);
   drawMowerTrails(ctx, view, frame.decals);
-  if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
+  if (frame.drivewayPreview) {
+    tyreTracks(ctx, view, frame.drivewayPreview, departureTiming(frame.drivewayPreview).duration, true);
+  } else if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
     tyreTracks(ctx, view, frame.departureRoute, frame.secondsSinceCarRoll);
   }
   /** Shadows go down before anything stands on them; they are collected as the scene is. */
@@ -620,10 +653,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     if (!stand || !onScreen(stand, Math.max(100, stand.h / z))) continue;
     const depth = depthOf(view.rot, tree.gx, tree.gy);
     const wind = windAt(frame.time, tree.gx, tree.gy, tree.trait, view.rot);
-    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034) - (view.look?.x ?? 0) * .064;
+    const lean = wind * (stand.key.includes('fir') ? 0.024 : 0.034);
     const part = (passage?.bend(tree.gx, tree.gy, view.rot, frame.time) ?? 0) * 0.24;
     let opacity = canopyOpacity(stand.x, stand.y - stand.h * 0.54, stand.w * 0.57, stand.h * 0.56, depth);
-    if (frame.treePointer && standAt(stand, frame.treePointer, lean)) opacity = Math.min(.5, opacity);
+    if (work.length && work.some(target => depth > target.depth && standAt(stand, target, lean))) opacity = Math.min(.5, opacity);
     drawables.push({ depth, draw: () => drawStand(ctx, stand, lean, opacity, part) });
   }
 
@@ -670,8 +703,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             }
             ctx.restore();
           }
-          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor, view.look);
-          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w, view.look);
+          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
+          if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w);
           if (frame.daylightProgress !== undefined) {
             ctx.save();
             ctx.translate(left, top);
@@ -709,9 +742,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             showRepairGain(ctx, barX, barY, barW, 5 * z, from, houseHp, houseWork.age, reduced);
           }
           const chimney = houseOffset(view.rot, side.chimney.x, side.chimney.y);
-          const shift = houseDamageStage(houseHp) < 3 ? STACK_TRAVEL * HOUSE_PAINT_SCALE : 0;
-          drawChimneySmoke(ctx, root.x + (chimney.dx - shift * (view.look?.x ?? 0)) * z,
-            root.y - (chimney.lift + shift * .65 * (view.look?.y ?? 0)) * z, view, frame.time);
+          drawChimneySmoke(ctx, root.x + chimney.dx * z, root.y - chimney.lift * z, view, frame.time);
           if (frame.night && !calmMotion()) {
             for (const lamp of side.lamps) {
               if (!lamp.barnLantern) continue;
@@ -733,6 +764,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
 
   // Scenery.
   for (const prop of PROPS) {
+    if (frame.inspectionForeground?.has(prop)) continue;
     if (prop.kind === 'car' && !frame.carPresent) continue;
     const departure = prop.kind === 'car' ? frame.departingCar : undefined;
     const art = propMount(prop.kind, view.rot, PROP_ART[prop.kind].h);
@@ -765,6 +797,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       }
     }
     let opacity = 1;
+    if (prop.kind === 'car' && frame.drivewayTargets?.some(cell => {
+      const x = cell.x + .5, y = cell.y + .5;
+      if (depthOf(view.rot, x, y) + .3 >= centreDepth) return false;
+      const point = project(view, x, y);
+      return propPaintedAt(view, prop, point.x, point.y);
+    })) {
+      opacity = .32;
+      revealedProps?.add(prop);
+    }
     if (SWAYS.has(prop.kind) && sightlines.length) {
       const height = art.h * z;
       const canopyY = p.y + height * (0.38 - foot[1]);
@@ -772,12 +813,17 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       // A fighting figure can reveal a device through this canopy on the live camera.
       if (opacity < .75) revealedProps?.add(prop);
     }
-    if (frame.treePointer && SWAYS.has(prop.kind)) {
+    if (work.length && SWAYS.has(prop.kind)) {
       const image = sprite(key);
       if (image) {
-        const dy = frame.treePointer.y - p.y, height = art.h * z, aspect = image.w / image.h;
-        const u = foot[0] + (frame.treePointer.x - p.x + lean * dy) / (height * aspect);
-        if (foliageAt(image.img, u, foot[1] + dy / height, aspect)) opacity = Math.min(.5, opacity);
+        const height = art.h * z, aspect = image.w / image.h;
+        const coversWork = work.some(target => {
+          if (centreDepth <= target.depth) return false;
+          const dy = target.y - p.y;
+          const u = foot[0] + (target.x - p.x + lean * dy) / (height * aspect);
+          return foliageAt(image.img, u, foot[1] + dy / height, aspect);
+        });
+        if (coversWork) opacity = Math.min(.5, opacity);
       }
     }
     drawables.push({
@@ -900,14 +946,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const p = project(view, device.x + 0.5, device.y + 0.5);
     if (!onScreen(p, 125)) continue;
     const broken = device.state === 'broken';
-    // The morning close-up keeps the recorded camera angle, even behind the farmhouse.
-    const cutaway = !!frame.inspectionSpot && !!device.highlight && !yardItemVisible(view, p.x, p.y,
-      depthOf(view.rot, device.x + .5, device.y + .5) + .3, frame.houseHpRatio, frame.time, frame.devices.filter(other => other.id !== device.id));
+    // A gap at ground level can expose the tile centre while hiding the entire mechanism.
+    // Keep the inspection layer in front without fading trees in the yard.
+    const inspecting = !!device.cutaway || (!!frame.inspectionSpot && !!device.highlight);
     queueDeviceLayers(drawables, view, device, layer => {
-      if (cutaway) { ctx.save(); ctx.globalAlpha *= .8; }
       drawDevice(ctx, view, frame, device, p, layer);
-      if (cutaway) ctx.restore();
-    }, cutaway);
+    }, inspecting);
     if (device.builder && device.assemblyAge !== undefined && !calmMotion()) {
       const hero = sprite('hero_tin');
       const age = device.assemblyAge;
@@ -976,30 +1020,47 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
 
   // Placement ghost.
   let coveredPlacement = false;
-  if (frame.ghost) {
-    const ghost = frame.ghost;
+  const groundPosts: Ghost[] = [];
+  const previewPlacement = (ghost: Ghost, lead: boolean) => {
     const p = project(view, ghost.x + 0.5, ghost.y + 0.5);
     const depth = depthOf(view.rot, ghost.x + 0.5, ghost.y + 0.5) + 0.31;
-    coveredPlacement = !!frame.showBuildable && !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices);
+    // A row passing behind the house needs the same dashed projection as its tip.
+    const covered = !!frame.showBuildable && (lead
+      ? !yardItemVisible(view, p.x, p.y, depth, frame.houseHpRatio, frame.time, frame.devices)
+      : behindScenery(view, p.x, p.y, depth, frame.houseHpRatio, frame.time));
+    if (lead) coveredPlacement = covered;
+    else if (!covered) groundPosts.push(ghost);
     const device: DeviceVisual = { ...ghost, id: -1, state: 'idle', hpRatio: 1 };
     queueDeviceLayers(drawables, view, device, layer => {
       ctx.save();
-      if (coveredPlacement && layer !== 'near') {
+      if (covered && layer !== 'near') {
+        ctx.save();
         ctx.setLineDash([4 * z, 3 * z]);
+        if (!lead) ctx.globalAlpha *= .52;
         drawBuildTile(ctx, view, ghost, ghost);
-        ctx.setLineDash([]);
+        ctx.restore();
       }
-      ctx.globalAlpha *= (ghost.ok ? 0.75 : 0.4) * (coveredPlacement ? 0.7 : 1);
+      ctx.globalAlpha *= (ghost.ok ? 0.75 : 0.4) * (covered ? 0.7 : 1);
       drawDevice(ctx, view, frame, device, p, layer);
       ctx.restore();
-    }, coveredPlacement);
+    }, covered);
+  };
+  if (frame.fencePlan) for (const post of frame.fencePlan) {
+    if (post.x === frame.ghost?.x && post.y === frame.ghost.y) continue;
+    previewPlacement({ ...post, ok: true }, false);
   }
+  if (frame.ghost) previewPlacement(frame.ghost, true);
 
   /** A thing lying in the yard, drawn with a light about its own shape while the pointer is near or on it. */
   const lit = (thing: string, draw: () => void) => (): void => {
     glowing(ctx, frame.thingGlow?.[thing], view.zoom, draw);
     draw();
   };
+  const rig = frame.rig;
+  if (rig) {
+    const point = watchPoint(rig.sector);
+    drawables.push({ depth: depthOf(view.rot, point.x, point.y), draw: () => drawWatch(ctx, view, rig, frame.time, still) });
+  }
   const rattle = frame.rattle;
   if (rattle) {
     const point = rattlePoint(rattle.sector);
@@ -1110,7 +1171,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawMopedTracks(ctx, view, frame.parkedMoped);
     drawables.push(parked);
   }
-  drawGroundOverlays(ctx, view, frame, coveredPlacement);
+  drawGroundOverlays(ctx, view, frame, coveredPlacement, groundPosts);
   if (frame.night) drawGlowworms(ctx, view, frame.enemies, frame.time, calmMotion(), 1 - sunlight(frame.sunriseAge));
 
   if (frame.mopedWreck) {
@@ -1232,7 +1293,7 @@ function drawBuildTile(ctx: CanvasRenderingContext2D, view: View, cell: Cell, gh
   ctx.stroke();
 }
 
-function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, coveredPlacement: boolean): void {
+function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, coveredPlacement: boolean, groundPosts: readonly Ghost[]): void {
   const z = view.zoom;
   // A cue identifies the trigger's footprint. The hovered trap still shows its full area of effect.
   for (const d of frame.devices) {
@@ -1245,6 +1306,12 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     ctx.stroke();
   }
 
+  if (groundPosts.length) {
+    ctx.save();
+    ctx.globalAlpha *= .52;
+    for (const post of groundPosts) drawBuildTile(ctx, view, post, post);
+    ctx.restore();
+  }
   if (frame.showBuildable && frame.hoverCell && !coveredPlacement) drawBuildTile(ctx, view, frame.hoverCell, frame.ghost);
 
   const { hoverCell, hoverRadius, inspectionSpot } = frame;
@@ -1285,15 +1352,16 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
         else ctx.lineTo(p.x, p.y);
       });
       // A dark seat under the dashes keeps them legible on pale gravel as on dark earth.
-      ctx.lineWidth = 5.5 * z;
-      ctx.strokeStyle = 'rgba(46, 12, 6, 0.42)';
+      ctx.lineWidth = (frame.markedTrail ? 8 : 5.5) * z;
+      ctx.strokeStyle = frame.markedTrail ? '#291703ee' : 'rgba(46, 12, 6, 0.42)';
       ctx.stroke();
-      ctx.lineWidth = 2.8 * z;
-      ctx.strokeStyle = 'rgba(255, 108, 72, 0.95)';
+      ctx.lineWidth = (frame.markedTrail ? 4 : 2.8) * z;
+      ctx.strokeStyle = frame.markedTrail ? '#ffdb72' : 'rgba(255, 108, 72, 0.95)';
       ctx.stroke();
     }
     ctx.setLineDash([]);
   }
+  if (frame.footprints) drawFootsteps(ctx, view, frame.footprints);
   if (frame.routeChange) drawYardRouteChange(ctx, view, frame.routeChange);
 
   for (const lane of frame.lanes ?? []) {
@@ -1477,7 +1545,7 @@ function deviceBounds(art: DefenseArt) {
   return { top: f + Math.min(0, 200 * b), bottom: f + Math.max(0, 200 * b) + 200 * d };
 }
 
-type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion'> & { readonly revealedProps?: ReadonlySet<Prop> };
+type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion'> & { readonly revealedProps?: ReadonlySet<Prop>; readonly repairs?: boolean };
 
 function drawDevicePose(ctx: CanvasRenderingContext2D, x: number, y: number, view: View, p: { x: number; y: number },
   frame: DeviceFrame, device: DeviceVisual, art: DefenseArt, logLayer?: LogLayer): boolean {
@@ -1760,6 +1828,20 @@ export function drawBarrierFootprint(ctx: CanvasRenderingContext2D, view: View, 
 }
 
 function drawTopOverlays(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame): void {
+  // Keep the gaps legible over a roof or a tree without fading that scenery.
+  if (frame.fenceGaps?.length) {
+    ctx.save();
+    const r = Math.max(4, view.zoom * 5);
+    for (const cell of frame.fenceGaps) {
+      const p = project(view, cell.x + .5, cell.y + .5);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 1.85, 0, 2 * Math.PI);
+      ctx.fillStyle = '#221611';
+      ctx.fill();
+      cross(ctx, p.x, p.y, r);
+    }
+    ctx.restore();
+  }
   if (!frame.focusSector) return;
   // The lot is split along the grid diagonals, which are the screen's horizontal and vertical
   // through the house: each camera owns one screen quadrant. Shade the rest, softly.
@@ -1844,7 +1926,7 @@ function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: numb
     const art = deviceArt(device.type, device.facing, devicePose(device), view.rot);
     const centre = depthOf(view.rot, device.x + 0.5, device.y + 0.5);
     const splitLog = device.type === 'log' && device.state !== 'broken';
-    let depth = splitLog ? logLayerDepth(centre, art, 'near') : centre + 0.3;
+    let depth = device.cutaway ? Infinity : splitLog ? logLayerDepth(centre, art, 'near') : centre + 0.3;
     if (depth < bestDepth) continue;
     const p = project(view, device.x + 0.5, device.y + 0.5);
     const dx = (sx - p.x) / view.zoom, dy = (sy - p.y) / view.zoom;
@@ -1861,7 +1943,7 @@ function frontDevicePaint(view: View, devices: readonly DeviceVisual[], sx: numb
     const paintY = dy + (device.placementLift ?? 0);
     if (!control && !devicePixel(device, view, p, art, dx, paintY, frame, splitLog ? 'near' : undefined)) {
       if (!splitLog) continue;
-      depth = logLayerDepth(centre, art, 'far');
+      depth = device.cutaway ? Infinity : logLayerDepth(centre, art, 'far');
       if (depth < bestDepth || !devicePixel(device, view, p, art, dx, paintY, frame, 'far')) continue;
     }
     bestDepth = depth;
@@ -1875,10 +1957,15 @@ export function pickDevice(view: View, devices: readonly DeviceVisual[], sx: num
   if (!inView(view, sx, sy)) return null;
   const front = frontDevicePaint(view, devices, sx, sy, nightControls, frame);
   const time = frame?.time ?? 0;
-  if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, frame?.revealedProps)) return front.device;
+  const revealed = (d: DeviceVisual) => {
+    if (!frame?.repairs || (d.hpRatio >= 1 && d.state !== 'broken')) return frame?.revealedProps;
+    return frame.revealedProps?.size ? new Set([...leafyProps, ...frame.revealedProps]) : leafyProps;
+  };
+  if (front && !behindScenery(view, sx, sy, front.depth, houseHpRatio, time, revealed(front.device))) return front.device;
   const g = unproject(view, sx, sy);
   const tile = devices.find(d => d.x === Math.floor(g.gx) && d.y === Math.floor(g.gy));
-  if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, frame?.revealedProps)) return null;
+  if (tile?.cutaway) return tile;
+  if (!tile || behindScenery(view, sx, sy, depthOf(view.rot, g.gx, g.gy), houseHpRatio, time, revealed(tile))) return null;
   return tile;
 }
 
@@ -1904,11 +1991,10 @@ function housePaintedAt(view: View, sx: number, sy: number, houseHpRatio: number
   const origin = houseOffset(view.rot, 0, 0);
   const u = ((sx - root.x) / view.zoom - origin.dx) / (art.w * HOUSE_PAINT_SCALE);
   const v = ((sy - root.y) / view.zoom + origin.lift) / (art.h * HOUSE_PAINT_SCALE);
-  if (u < -.04 || u > 1.04 || v < -.04 || v >= 1) return false;
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
   const stage = houseDamageStage(houseHpRatio);
   const image = facadeForStage(view.rot, key, art, stage);
-  return paintedPixel(art, u, v, image) || (!!view.look && stage < 3 &&
-    hitsOverhang(image, view.rot, art.w, art.h, view.look, u * art.w, v * art.h));
+  return paintedPixel(art, u, v, image);
 }
 
 /**
@@ -1936,6 +2022,19 @@ export function cameraFigureVisible(view: View, enemy: Pick<Enemy, 'x' | 'y'> & 
   return !behindScenery(view, x, y, depth, houseHealth);
 }
 
+/** The fixed close-up can be inside an orchard tree. Test the selected
+ * mechanism above its foot too, as the centre may be in a gap between leaves. */
+export function inspectionForeground(view: View, focus: Cell): ReadonlySet<Prop> {
+  const p = project(view, focus.x, focus.y);
+  const depth = depthOf(view.rot, focus.x, focus.y) + .3;
+  const foreground = new Set<Prop>();
+  for (const prop of leafyProps) {
+    if (propDepth(view.rot, prop.x + prop.w / 2, prop.y + prop.h / 2) <= depth) continue;
+    if ([0, 14, 28].some(h => propPaintedAt(view, prop, p.x, p.y - h * view.zoom, propLean(prop, 0, view.rot)))) foreground.add(prop);
+  }
+  return foreground;
+}
+
 /** A keepsake can be seen through a gap in a raised trap or tree, or from its other side. */
 export function yardItemVisible(view: View, sx: number, sy: number, depth: number, houseHpRatio: number, time: number, devices: readonly DeviceVisual[]): boolean {
   if (behindScenery(view, sx, sy, depth, houseHpRatio, time)) return false;
@@ -1959,7 +2058,7 @@ export function pickProp(view: View, kinds: readonly PropKind[], sx: number, sy:
 }
 
 /** Which door, if any, is under the pointer (for daytime repairs). */
-export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0): SectorId | null {
+export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, time = 0, repair?: (sector: SectorId) => boolean): SectorId | null {
   if (!inView(view, sx, sy)) return null;
   const g = unproject(view, sx, sy);
   for (const sector of VISIBLE_DOORS[view.rot]) {
@@ -1971,7 +2070,7 @@ export function pickDoor(view: View, sx: number, sy: number, houseHpRatio = 1, t
     if (!jamb && Math.hypot(g.gx - (entry.x + 0.5), g.gy - (entry.y + 0.5)) >= 1.1) continue;
     // The boards stand on the facade. The alternative repair target lies flat at the approach.
     const depth = jamb ? barricadeDepth(view.rot) : depthOf(view.rot, g.gx, g.gy);
-    if (!behindScenery(view, sx, sy, depth, houseHpRatio, time)) return sector;
+    if (!behindScenery(view, sx, sy, depth, houseHpRatio, time, repair?.(sector) ? leafyProps : undefined)) return sector;
   }
   return null;
 }

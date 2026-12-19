@@ -5,7 +5,7 @@
 // name, their state, their keyboard order): only what is drawn changes.
 
 import { el } from '../engine/dom';
-import { STAGE_H, STAGE_W } from '../engine/app';
+import { STAGE_H, STAGE_W, type App } from '../engine/app';
 import { platePoint } from './common';
 import { PLACE_SHAPES } from './place-shapes';
 import './place-things.css';
@@ -84,8 +84,7 @@ export interface PlaceThings {
   /** What is under the pointer or the focus, told at the foot of the place. Empty, and hidden, when nothing is. */
   readonly line: HTMLElement;
   /**
-   * The same things by name, one line each: shown only on a phone held upright, where the painting is a strip too
-   * small to be pressed, under it. A line presses its thing.
+   * On compact screens the same actions are also available by name beside or below the room.
    */
   readonly list: HTMLElement;
   /**
@@ -94,10 +93,40 @@ export interface PlaceThings {
    * foot says of it is read off the button itself (its name, its state, what it holds). `rest` keeps a little of the
    * outline lit while the pointer is away: for a state of the place (a lot somebody stands on), never for a hint.
    */
-  dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): void;
+  dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): HTMLButtonElement;
+  /** The optional repair list uses the same marks on the painting and the touch controls. */
+  markSupplies(spots: readonly number[], label: string): void;
   /** The pointer has moved over the place: the outlines near it answer. */
   warm(clientX: number, clientY: number): void;
   cool(): void;
+}
+
+/** Keep the entire 16:9 room in the space left by the live controls. On
+ * desktop the frame has no box and the ordinary stage is already correct.
+ * Work in stage units so the canvas and every prop share the same rounding. */
+export function fitPlace(app: App, frame: HTMLElement): () => void {
+  const stage = app.canvas.parentElement!;
+  const clear = () => {
+    for (const name of ['--place-x', '--place-y', '--place-zoom']) stage.style.removeProperty(name);
+  };
+  const fit = () => {
+    const area = frame.getBoundingClientRect();
+    if (!area.width || !area.height) return clear();
+    const bounds = app.ui.getBoundingClientRect();
+    const unit = bounds.width / STAGE_W;
+    const zoom = Math.min(area.width / STAGE_W, area.height / STAGE_H) / unit;
+    stage.style.setProperty('--place-x', (area.left + area.width / 2 - bounds.left) / unit + 'px');
+    stage.style.setProperty('--place-y', (area.top + area.height / 2 - bounds.top) / unit + 'px');
+    stage.style.setProperty('--place-zoom', String(zoom));
+  };
+  const observer = new ResizeObserver(fit);
+  observer.observe(frame);
+  window.addEventListener('resize', fit);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener('resize', fit);
+    clear();
+  };
 }
 
 /** The things of one place on one painting. */
@@ -109,7 +138,7 @@ export function placeThings(plate: string): PlaceThings {
   const line = el('p', { class: 'place-thing' });
   line.hidden = true;
   const list = el('div', { class: 'place-list' });
-  const dressed: { button: HTMLButtonElement; path: SVGPathElement }[] = [];
+  const dressed: { button: HTMLButtonElement; path: SVGPathElement; item: HTMLButtonElement }[] = [];
   let shown: HTMLButtonElement | null = null;
   const tell = (button: HTMLButtonElement | null, told?: () => (Node | string | null)[]): void => {
     if (button === null) {
@@ -134,31 +163,59 @@ export function placeThings(plate: string): PlaceThings {
       path.setAttribute('class', 'place-shape' + (rest ? ' is-held' : ''));
       path.setAttribute('d', outlinePath(points));
       layer.append(path);
-      // With a mouse a thing is pressed on its outline; a small thing, a thing whose outline leaves the middle of its
-      // box empty, and any thing under a finger, on the box about it: the middle of the box is where a finger, the
-      // keyboard and the browser checks press.
+      // Large props follow their painted silhouette even on touch: the rectangular
+      // bounds of the till otherwise swallow the shelves behind it. Keep a generous
+      // box for small details and for shapes whose centre would fall in a hole.
       const fitted = traced && x1 - x0 >= SMALL && y1 - y0 >= SMALL && holds(points, (x0 + x1) / 2, (y0 + y1) / 2);
       button.classList.add('place-point');
-      if (fitted) button.classList.add('place-point-fitted');
+      if (fitted) {
+        button.classList.add('place-point-fitted');
+        if (Math.min(x1 - x0, y1 - y0) >= 2 * SMALL) button.classList.add('place-point-large');
+      }
       Object.assign(button.style, { left: `${(x0 + x1) / 2}px`, top: `${(y0 + y1) / 2}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
       if (fitted) button.style.setProperty('--outline', `polygon(${points.map(p => `${((p[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((p[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
       const lit = (): void => {
         const on = button.matches(':hover, :focus-visible');
         path.classList.toggle('is-on', on);
+        item.classList.toggle('is-linked', on);
         path.classList.toggle('is-focus', button.matches(':focus-visible'));
         if (on) tell(button, told);
         else if (shown === button) tell(null);
       };
       for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, lit);
-      // Its line in the list: what the foot would tell of it, without the hour of the return (the leave button has it).
+      // The list and the painting activate the same action and light up together.
       const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, told().slice(0, 3).filter((part): part is Node | string => part !== null));
       item.type = 'button';
       item.disabled = button.disabled || button.getAttribute('aria-disabled') === 'true';
       if (rest) item.classList.add('is-held');
+      if (button.classList.contains('cover-target')) {
+        item.classList.add('is-target');
+        path.classList.add('is-target');
+      }
+      if (button.classList.contains('covered')) {
+        item.dataset.ribbon = button.classList.contains('looted') ? 'torn' : 'tied';
+      }
+      if (button.classList.contains('blocked')) item.title = button.title;
+      const link = (event: Event) => path.classList.toggle('is-linked',
+        !item.disabled && (event.type === 'pointerenter' || item.matches(':focus-visible')));
+      for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) item.addEventListener(type, link);
       // Which line is whose: the checks press the line where the thing itself cannot be pressed.
       button.dataset.line = item.dataset.line = String(list.childElementCount);
       list.append(item);
-      dressed.push({ button, path });
+      dressed.push({ button, path, item });
+      return item;
+    },
+    markSupplies(spots, label) {
+      for (const { button, path, item } of dressed) {
+        if (button.dataset.spot === undefined) continue;
+        if (!spots.length && !button.classList.contains('supply-target')) continue;
+        const mark = spots.includes(Number(button.dataset.spot));
+        for (const node of [button, path, item]) node.classList.toggle('supply-target', mark);
+        for (const node of [button, item]) {
+          if (mark) node.setAttribute('aria-description', label);
+          else node.removeAttribute('aria-description');
+        }
+      }
     },
     warm(clientX, clientY) {
       const scale = layer.getBoundingClientRect().width / STAGE_W || 1;

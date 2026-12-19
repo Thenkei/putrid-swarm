@@ -6,6 +6,7 @@
 // Strung at ankle height at the orchard, it rings once at nightfall for nobody and lies in the grass: something small
 // goes under that hedge, and the morning in the orchard says what. On night 6 the same tins are struck for the cub.
 
+import { daylightAfter, hasDaylight } from './calendar';
 import { TIN_STAKE } from './map';
 import { ORCHARD, failingCamera, failingCameraKnown, type CameraOutage } from './orchard';
 import type { EnemyTypeId, GameState, NightReport, RattleNight, SectorId, WireFate, WireHeight } from './types';
@@ -92,7 +93,7 @@ export const tinsBack = (state: Pick<GameState, 'day' | 'flags'>): boolean => {
 
 export function canRigRattle(state: GameState): boolean {
   return state.phase === 'day' && state.where === 'home' && wireOffered(state) && !wireForNight(state)
-    && state.hoursLeft >= RATTLE_HOURS && canAfford(state.inventory, RATTLE_COST);
+    && hasDaylight(state, RATTLE_HOURS) && canAfford(state.inventory, RATTLE_COST);
 }
 
 /** Two stakes, a wire, the tins in the middle: across any of the four hedges, at ankle or knee height. */
@@ -103,7 +104,7 @@ export function rigRattle(state: GameState, sector: SectorId, height: WireHeight
   return {
     ...state,
     inventory: stock.value,
-    hoursLeft: state.hoursLeft - RATTLE_HOURS,
+    hoursLeft: daylightAfter(state, RATTLE_HOURS),
     flags: { ...state.flags, [NIGHT]: state.day, [SECTOR]: SECTOR_IDS.indexOf(sector) + 1, [HEIGHT]: height === 'low' ? 1 : 2 },
   };
 }

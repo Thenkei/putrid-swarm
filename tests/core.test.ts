@@ -683,6 +683,11 @@ describe('night simulation', () => {
     expect(sim.device(fence.id)?.state).toBe('broken');
     expect(inLane).toMatchObject({ state: 'broken', hp: 0, timer: 0 });
     expect(sim.device(besideLane.id)?.state).toBe('armed');
+    const report = sim.report();
+    const loss = report.deviceLosses?.find(d => d.deviceId === inLane.id);
+    expect(loss).toMatchObject({ enemy: 'mower', cause: 'charge' });
+    const mark = loss!.trace!;
+    expect(report.tracks![mark.index]!.cells[mark.step]).toBe(idx(log.x, log.y));
     expect(sim.toYard(state.yard).devices.find((d) => d.id === inLane.id)).toMatchObject({ broken: true, hp: 0 });
   });
 
@@ -718,7 +723,7 @@ describe('night simulation', () => {
     expect(sim.device(barrier.id)).toMatchObject({ state: 'broken', hp: 0 });
   });
 
-  it('a raised barrier in the lane stops the charge', () => {
+  it.each([false, true])('a raised barrier stops the charge and records the impact (fatal: %s)', (fatal) => {
     let state = rich(newGame(1));
     state = unwrap(build(state, 'barrier', 10, 18));
     const barrier = state.yard.devices.at(-1)!;
@@ -728,11 +733,17 @@ describe('night simulation', () => {
     let jammed = false;
     run(sim, 200, (s) => {
       const mower = s.enemies.find((e) => e.type === 'mower');
-      if (mower?.action === 'rev' && s.device(barrier.id)?.state === 'armed') s.trigger(barrier.id);
+      if (mower?.action === 'rev' && s.device(barrier.id)?.state === 'armed') {
+        if (fatal) mower.hp = 80;
+        s.trigger(barrier.id);
+      }
       if (mower?.action === 'jam' && mower.y > 14) jammed = true;
     });
-    expect(jammed).toBe(true);
+    if (!fatal) expect(jammed).toBe(true);
     expect(sim.device(barrier.id)?.state).toBe('broken');
+    const record = sim.report().traps[barrier.id];
+    expect(record?.contacts).toBeGreaterThan(0);
+    expect(record?.kills).toBe(fatal ? 1 : 0);
   });
 
   describe('trap effects', () => {
@@ -751,6 +762,8 @@ describe('night simulation', () => {
       expect(sim.trigger(horn!.id).ok).toBe(true);
       run(sim, 3.5);
       expect(enemy.lureDevice).toBe(horn!.id);
+      expect(horn!.activation?.contacts?.has(enemy.id)).toBe(true);
+      expect(barrier!.activation?.contacts?.has(enemy.id)).toBe(type !== 'deer');
       const jumped = sim.drainEvents().some(e => e.type === 'jump' && e.x === 17.5 && e.y === 8.5);
       if (type === 'deer') {
         expect(jumped).toBe(true);

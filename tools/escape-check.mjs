@@ -69,8 +69,17 @@ async function tour(phone) {
     await move(phone ? 'siding' : 'rescue',true);
     await stop('station');
     assert.ok(await page.locator('.escape').evaluate(e => getComputedStyle(e).backgroundImage.includes('url(')));
+    await click('.fuel-handle');
     await move('receipt');
-    for (const i of [1,1,2]) {
+    const before = await page.locator('.escape-page header span').textContent();
+    await resume();
+    assert.equal(await page.locator('.escape-page header span').textContent(),before);
+    assert.match(await page.locator('.escape-pump output b').textContent(),/^3 /);
+    assert.match(await page.locator('.fuel-receipt').innerText(),/CB\s+19/);
+    await click('.fuel-receipt');
+    assert.match(await page.locator('.fuel-receipt').innerText(),/06:12/);
+    await click('.fuel-receipt');
+    for (const i of [1,2]) {
       assert.ok(await page.locator('[data-move=fill]').isDisabled());
       await click('.escape-pump button:nth-of-type('+i+')');
     }
@@ -83,6 +92,9 @@ async function tour(phone) {
     await move('vouch',true);
     await stop('bridge');
     for (let i=0; i<5; i++) await click('.escape-cb button:last-of-type');
+    assert.match(await page.locator('.escape-cb').textContent(), /train/);
+    await resume();
+    assert.equal(await page.locator('.escape-cb input').inputValue(),'19');
     assert.match(await page.locator('.escape-cb').textContent(), /train/);
     await shot('tuned');
     await move('stone');
@@ -125,13 +137,17 @@ async function tour(phone) {
     await skip();
     await click('.escape .end-seen');
     assert.equal(await page.locator('.ending-album li.seen').count(),phone ? 3 : 4);
-    await click('.ending-album button');
+    await click('.ending-album .press-close');
     await click('[data-restart]');
     await page.locator('.escape-start').waitFor();
     const save = await page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
     assert.equal(save.phase,'day');
     assert.equal(save.hoursLeft,11);
     assert.equal(save.escape,undefined);
+    assert.equal(save.escapeGear,undefined);
+    const replay = await page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.replay.v1.escape')));
+    assert.equal(replay.phase,'day');
+    assert.equal(replay.escapeGear,undefined);
     assert.deepEqual(errors,[]);
     console.log(lang, 'passed driving, investigation, rewind, detour, bus,',phone ? end : 'Sunday, survivors','and return to Saturday');
   } catch (e) {

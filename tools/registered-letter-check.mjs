@@ -249,10 +249,17 @@ try {
         // The stakes down the lane wait for an order; the horn and the barrier read as on any night.
         assert.equal(at('spikes', 17).status, 'Attend un ordre');
         for (const key of [at('horn', 17), at('barrier', 16)]) assert.ok(!/Factrice|ordre/.test(key.status), JSON.stringify(key));
-        // Whatever still calls « MAINTENANT » at the gate, key or thumbnail, is something that touches nobody.
+        // Every cue, including the thumbnail and alert, must leave the carrier alone.
         const calling = during.filter(k => /\bnow\b/.test(k.cls) || k.cue);
         assert.ok(calling.every(k => k.type === 'horn' || k.type === 'barrier'), JSON.stringify(calling));
-        assert.equal(await page.evaluate(() => window.__app.scene.sectorCue('portail')), calling.length ? 'MAINTENANT' : '');
+        const advice = await page.evaluate(() => {
+          const scene = window.__app.scene;
+          const signal = scene.alertTarget?.signal;
+          return { tag: scene.miniEls.get('portail').cue.textContent, unsafe: !!signal && scene.sim.reachesCarrier(signal.device.id) };
+        });
+        assert.equal(advice.unsafe, false);
+        assert.equal(!!advice.tag, calling.length > 0);
+        if (advice.tag) assert.ok(calling.some(k => k.status === advice.tag));
         if (gesture === 'log') await shot(page, 'nuit-5-attente-' + side(phone));
 
         const logs = () => page.evaluate(() => [...document.querySelectorAll('.banner, .night-banner, [class*=banner]')].map(n => n.textContent).join(' | '));
@@ -262,6 +269,7 @@ try {
           await page.waitForFunction(() => window.__app.scene.sim.report().letterRefused === true, null, { timeout: 15000 });
           await page.waitForTimeout(1200);
           assert.match(await logs(), /Le pli tombe dans la boue/);
+          assert.match(await page.locator('.cam-frame .trap-outcome').innerText(), /Pli refusé/i);
           const after = await keys();
           assert.ok(after.every(k => k.status !== 'Touche la Factrice'), JSON.stringify(after));
           await shot(page, 'nuit-5-refus-' + side(phone));
