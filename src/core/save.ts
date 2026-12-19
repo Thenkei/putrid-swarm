@@ -15,9 +15,10 @@ import { BOSS_NIGHT, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
 import { DEVICE_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
 import { LAST_NIGHT } from './data/waves';
 import { GRID_H, GRID_W } from './map';
+import { canLeave, route } from './escape';
 
 export const SAVE_VERSION = 1;
-const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
+const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held', 'escape'];
 /** Saved when holding the seventh night still counted as winning: the same run, under its new name. */
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
 /** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
@@ -315,7 +316,7 @@ export function deserialize(raw: string): GameState | null {
 
   const receipt = data['springReceipt'];
   const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
-  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, ...campaign } = data;
+  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, ...campaign } = data;
   const journal = restoreJournal(savedJournal);
   const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
   const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
@@ -346,6 +347,10 @@ export function deserialize(raw: string): GameState | null {
   // Outside the day nobody is out: the trip, if a save still carries one, is over.
   const trip = reported.fate === 'lift' || reported.fate === 'horn' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
   const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
+  if (state.phase === 'escape') {
+    const home = { ...state, phase: 'day' as const };
+    return canLeave(home) && Array.isArray(escape) && route(state.hoursLeft, escape, state) ? { ...state, escape } : home;
+  }
   if (state.phase !== 'night') return state;
   // The desk saves immediately when the single-use moped leaves. Rewind the night's
   // unfinished encounter alongside its simulation, preserving the spent moped and earlier nights.

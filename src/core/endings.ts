@@ -8,6 +8,7 @@
 import type { Ending as OrchardEnding } from './orchard';
 import type { Ending as ShedEnding } from './shed';
 import type { Ending as RadioEnding } from './radio';
+import { ESCAPE_ENDINGS } from './escape';
 
 /**
  * In the order they are listed to the player. Never rename an entry: ids are what browsers have
@@ -28,6 +29,7 @@ export const ENDINGS = {
   finale: ['desk', 'rampage', 'dawn', 'chord'],
   town: ['lift', 'horn', 'charred'],
   moon: ['outside','parents'],
+  escape: ESCAPE_ENDINGS,
 } as const;
 
 export type Chapter = keyof typeof ENDINGS;

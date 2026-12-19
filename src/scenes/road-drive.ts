@@ -39,7 +39,8 @@ export class RoadDrive {
       dusk: smoothstep(0.43, 0.99, 1 - daylight),
       steer: 0,
       tap: 0,
-      start: this.plan.chapter === 'fading' ? 120 : this.plan.chapter ? 1 : (outings * 83 + (outbound ? 1 : 36)) % 512,
+      start: state.escape ? (state.escape.length * 71) % 512
+        : this.plan.chapter === 'fading' ? 120 : this.plan.chapter ? 1 : (outings * 83 + (outbound ? 1 : 36)) % 512,
     };
     this.radio = new RoadRadio(state, this.plan, summary);
     summary.classList.add('on-road');

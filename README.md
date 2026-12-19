@@ -4,17 +4,27 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
+## Alpha 0.11 · Leave the valley
+
+After Saturday’s radio chapter, choose **Convoy** in the yard by 10 am. Listen to Friday’s messages and decide whether to stay for Sunday’s concert or load the wagon. There’s room for one passenger if you leave some gear behind. At the fork, station and roadblock, click the objects in the scene to investigate. The clock advances with your decisions. The last ferry leaves at 11.
+
+At the Pines a fallen tree blocks the road. Someone is trapped under the shelter. Who you brought and who you helped during the week can change how you get through. Listen for three taps on the glass.
+
+Continue resumes at the last committed choice. You can rewind a choice, replay a scene or return to Saturday after an ending. Journeys already underway in Alpha 0.10 keep their original timings. The fifth escape ending brings the album to 29. [Route notes and spoilers](docs/ALPHA_0.11.md).
+
+To test both languages and all five escape endings against a running preview, run `node --import tsx tools/escape-check.mjs http://127.0.0.1:4173/`.
+
 ## Alpha 0.9 · The Saturday dance
 
 Someone left Hugo a message. The village still remembers when he used to play. There are photographs to turn over, a door behind the town hall lectern from Wednesday onwards, and a rehearsal to listen to. All of it is optional. Who makes it home and what comes back in the wagon change the sound and the sight of the last concert. Stay through the song to see the village as it was, then meet the three friends behind the game before returning to your score.
 
-The two reports about the bridge are rumours. [Alpha 0.10 design notes](docs/ALPHA_0.10.md) cover possible future campaigns.
+The Friday recording introduces two conflicting reports about a bridge.
 
 ## Alpha 0.8 · The migration
 
 The Mail Carrier has seen people gathering in the woods. Watch the fields and listen to the village on the way to Thursday. The stove can wait on the porch for several nights. Looking out is free. Going outside costs a whole bottle, even if Hugo comes right back in.
 
-If Hugo goes out early, the Camper drops by the next morning. A second bottle means a trip back to the grocery and a deal with the dealer. The album now has 24 endings.
+If Hugo goes out early, the Camper drops by the next morning. A second bottle means a trip back to the grocery and a deal with the dealer.
 
 ## Alpha 0.7 · Two honks
 

@@ -102,7 +102,8 @@ import { openingSmoke } from '../render/opening-smoke';
 import { VISIBLE_DOORS } from '../render/house';
 import { daylightMeter, costLine, describeCost, inventoryBar, showStockChanges } from './common';
 import { shellsOf } from '../core/shells';
-import { goMap, goNightfall, goTitle } from './flow';
+import { goEscape, goMap, goNightfall, goTitle } from './flow';
+import { canLeave } from '../core/escape';
 
 
 function yardActionIcon(src: string): HTMLImageElement {
@@ -660,6 +661,8 @@ export class DayScene implements Scene {
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
       el('button', { class: `btn ${outOfTime ? '' : 'btn-primary'}`, disabled: outOfTime, onClick: () => goMap(this.app) }, [s.day.takeCar]),
+      canLeave(state) && el('button', { class: 'btn escape-start', onClick: () => goEscape(this.app) },
+        [line('Convoi · Départ jusqu’à 10 h', 'Convoy · Leave by 10 am')]),
       el('button', { class: `btn ${outOfTime ? 'btn-primary' : ''}`, onClick: event => this.askNight(event.currentTarget as HTMLElement) }, [s.day.waitNight]),
     ]);
 

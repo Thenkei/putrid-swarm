@@ -1,9 +1,11 @@
 import rock from '../assets/band-solo.mp3';
+import duo from '../assets/band-duo.mp3';
+import { drummerHome } from '../core/band';
 import dance from '../assets/road-musette.mp3';
 import hum from '../assets/road-hum.mp3';
 import whim from '../assets/road-whim.mp3';
 import { FINALE } from '../core/finale';
-import { STATIONS, tuned, type Journey, type Station } from '../core/journey';
+import { leavingValley, STATIONS, tuned, type Journey, type Station } from '../core/journey';
 import type { GameState } from '../core/types';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -169,7 +171,8 @@ export class RoadRadio {
       this.changes['fm:dance'] = this.flag('fm:dance') + 1;
       if (!this.flag('fm:firstDance')) this.changes['fm:firstDance'] = this.day;
     } else if (station === 'rock') {
-      if (this.day < 5) this.song = audio.carSong(rock);
+      if (leavingValley(this.state)) this.song = audio.carSong(drummerHome(this.state) ? duo : rock);
+      else if (this.day < 5) this.song = audio.carSong(rock);
       else audio.play('radio_squelch', 0.22);
     } else if (station === 'off' && !manual && (this.plan.chapter === 'hum' || this.plan.thought === 'dance')) {
       this.song = audio.carSong(this.plan.thought ? whim : hum, true);
@@ -195,6 +198,8 @@ export class RoadRadio {
       return this.hugo('vo_fm_musette');
     }
     if (this.retuned || this.time < 0.8) return '';
+    if (this.station === 'rock' && leavingValley(this.state))
+      return L('♪ Répétition · Salle des fêtes', '♪ Rehearsal · Village hall');
     if (thought) {
       this.changes['fm:thought:' + thought] = 1;
       const [first, second] = thoughts[thought];
@@ -239,7 +244,7 @@ export class RoadRadio {
     const rockFM = this.station === 'rock';
     const weak =
       rockFM && this.day === 3 && ((this.age > 1.6 && this.age < 2.42) || (this.age > 3.45 && this.age < 4.5));
-    const dead = rockFM && this.day >= 5;
+    const dead = rockFM && this.day >= 5 && !leavingValley(this.state);
     if (rockFM && this.day === 4 && !this.alert && this.age > 2.55 && !approaching) {
       this.alert = true;
       this.silence();

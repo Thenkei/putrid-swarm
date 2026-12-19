@@ -48,6 +48,8 @@ export type Sfx =
   | 'engine_depart'
   | 'news'
   | 'exhale'
+  | 'marcel_cough'
+  | 'stick_tap'
   | 'dawn'
   | 'lost'
   | 'broken'
@@ -1277,6 +1279,19 @@ class AudioEngine {
         this.tone('triangle', 523, 523, 0.14, 0.14);
         this.tone('triangle', 659, 659, 0.14, 0.14, 0.15);
         this.tone('triangle', 784, 784, 0.34, 0.14, 0.3);
+        break;
+      case 'marcel_cough':
+        // Two short, voiced bursts through a sleeve, then an abrupt silence.
+        for (const delay of [0, .39]) {
+          this.noise('bandpass', 2050, 620, .21, .22, delay, .65);
+          this.noise('lowpass', 850, 330, .27, .16, delay + .035);
+          this.tone('triangle', 172, 81, .16, .055, delay + .02);
+        }
+        break;
+      case 'stick_tap':
+        this.noise('highpass', 3700, 1700, .026, .09);
+        this.tone('triangle', 1680, 1290, .046, .105);
+        this.tone('sine', 884, 832, .083, .064);
         break;
       case 'exhale':
         this.noise('bandpass', 1400, 400, 2.4, 0.3, 0, 0.6);

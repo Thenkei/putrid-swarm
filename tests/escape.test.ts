@@ -1,0 +1,130 @@
+import { expect, it } from 'vitest';
+import { canLeave, CONVOY, ESCAPE_ENDINGS, moves, route, type Move } from '../src/core/escape';
+import { REACHABLE_ENDINGS, endingId, parseSeen, tallyOf } from '../src/core/endings';
+import { newGame, startNight, travelTo } from '../src/core/game';
+import { journey } from '../src/core/journey';
+import { deserialize, serialize } from '../src/core/save';
+import type { GameState } from '../src/core/types';
+
+const saturday: GameState = { ...newGame(3), day: 7, hoursLeft: 9 };
+const leaving = (escape: readonly Move[]): GameState => ({ ...saturday, phase: 'escape', escape });
+
+it('keeps the normal last night and the car available until the player commits', () => {
+  expect(canLeave(saturday)).toBe(true);
+  expect(canLeave({ ...saturday, day: 6 })).toBe(false);
+  expect(canLeave({ ...saturday, hoursLeft: 8.75 })).toBe(false);
+  expect(canLeave({ ...saturday, where: 'hardware' })).toBe(false);
+  expect(startNight(saturday).ok).toBe(true);
+  expect(startNight(leaving(['pack'])).ok).toBe(false);
+  expect(travelTo(leaving(['pack']), 'hardware').ok).toBe(false);
+});
+
+it('carries a seat, gear, evidence and the exact clock across a mid-trip reload', () => {
+  const log = ['pack', 'leonie', 'cutters', 'inspect', 'tracks', 'receipt', 'fill', 'ledger'] as const;
+  const state = deserialize(serialize(leaving(log)))!;
+  expect(state).toEqual(leaving(log));
+  expect(route(state.hoursLeft, state.escape!)).toMatchObject({
+    passenger: 'leonie', cutters: true, can: true, ticket: true, checked: true, inspected: true, minutes: 658,
+  });
+  const late = route(9, [...log, 'vouch', 'rail'])!;
+  expect(moves(late)).toEqual(['cut', 'wait', 'return']);
+  expect(route(9, [...log, 'drop'])?.passenger).toBeUndefined();
+  expect(route(9, log.slice(0, -2))).toMatchObject({ can: false, cutters: true });
+});
+
+it('closes the ferry after 11 and requires both fuel and cutters at the ford', () => {
+  const fast = ['pack', 'leonie', 'can', 'tracks', 'rush', 'vouch', 'rail'];
+  const last = route(9, [...fast.slice(0, 4), 'receipt', ...fast.slice(4)])!;
+  expect(last.minutes).toBe(CONVOY);
+  expect(moves(last)).toContain('cross');
+  expect(moves(route(9, [...fast.slice(0, 3), 'arrow', ...fast.slice(4)])!)).toEqual(['wait','return']);
+  expect(moves(route(11, ['pack', 'marcel', 'cutters', 'tracks', 'rush', 'vouch', 'rail'])!)).toEqual(['wait','return']);
+});
+
+it('rejects forged shortcuts and recovers the yard from a broken route', () => {
+  for (const log of [['silence'], ['pack','alone','can'], ['pack','alone','inspect','inspect'], ['pack',null]]) {
+    expect(route(9, log)).toBeNull();
+    expect(deserialize(JSON.stringify({ ...leaving([]), escape: log }))).toEqual(saturday);
+  }
+  expect(deserialize(serialize(saturday))).toEqual(saturday);
+});
+
+const start: Move[] = ['goodbye', 'load'];
+const crew: Move[] = [...start, 'leonie', 'can'];
+const band = { ...saturday, flags: { 'epic.neighbor': 1, 'epic.band.mix': 1 } };
+
+it('plays the rehearsal only on departure, respecting the off switch and old saves', () => {
+  const first = leaving(crew);
+  expect(journey(first, false)).toMatchObject({ station: 'rock', seconds: 6.5 });
+  expect(journey({ ...first, flags: { 'fm:preset': 5 } }, false).station).toBe('off');
+  expect(journey(leaving([...crew, 'tracks']), false).station).toBe('off');
+  const old = leaving(['pack', 'alone', 'tracks']);
+  expect(route(9, old.escape!, old)).toEqual(route(9, old.escape!));
+  expect(route(9, old.escape!, old)?.stop).toBe('station');
+});
+
+it('replays the same traffic and keeps a late rescue useful even without cutters', () => {
+  const log: Move[] = [...crew, 'tracks', 'rescue', 'rush', 'vouch', 'rail'];
+  const restored = deserialize(serialize(leaving(log)))!;
+  const crossing = route(9, restored.escape!, restored)!;
+  expect(crossing).toEqual(route(9, log, saturday));
+  expect(crossing).toMatchObject({ passenger: 'leonie', jam: true, rescued: true, cutters: false });
+  expect(moves(crossing)).toEqual(['guide', 'wait', 'return']);
+  expect(route(9, [...crew, 'tracks', 'leave'], saturday)?.passenger).toBeUndefined();
+  expect(route(9, [...crew, 'tracks', 'siding'], saturday)).toBeNull();
+  expect(route(9, [...crew, 'tracks', 'packAid'], saturday)).toBeNull();
+  expect(route(9, [...crew, 'postal'], saturday)).toBeNull();
+  expect(route(9, [...crew, 'tracks', 'leave', 'rush', 'pass', 'rail', 'guide'], saturday)).toBeNull();
+  expect(route(9, [...log, 'guide', 'silence'], saturday)?.ending).toBe('survivors');
+  expect(route(9, [...log, 'guide', 'silence', 'turn'], saturday)).toBeNull();
+  expect(route(9, [...log, 'guide', 'silence', 'turn'], band)?.ending).toBe('sunday');
+});
+
+it('uses the week at the fork, forest, pump and checkpoint, including on reload', () => {
+  const state: GameState = { ...saturday, orchard: 'maimed',
+    flags: { 'road:mail': 1, 'epic.moonPact': 1 },
+    people: { dealer: { met: 1, fought: true, standing: 'grudge' } } };
+  const log: Move[] = [...start, 'leonie', 'cutters', 'postal', 'packAid'];
+  const station = route(11, log, state)!;
+  expect(moves(station)).toEqual(['receipt', 'brace', 'rush']);
+  expect(route(11, [...log, 'fill'], state)).toBeNull();
+  const road: Move[] = [...log, 'brace', 'fill'];
+  const restored = deserialize(serialize({ ...state, hoursLeft: 11, phase: 'escape', escape: road }))!;
+  expect(restored.escape).toEqual(road);
+  expect(route(11, road, restored)?.minutes).toBe(station.minutes + 1 + 26 + 20);
+  expect(route(11, log, { ...state, flags: { ...state.flags, 'epic.moonPact': 2 } })).toBeNull();
+  expect(route(11, [...start, 'alone', 'tracks'], state)?.missedTurn).toBe(true);
+  expect(route(11, [...start, 'alone', 'inspect', 'tracks'], state)?.missedTurn).toBe(false);
+});
+
+it('can miss the ferry on an early departure and board at exactly 11 after a late one', () => {
+  const slow = [...start, 'marcel', 'cutters', 'inspect', 'arrow', 'rescue', 'receipt', 'fill', 'ledger', 'vouch', 'rail'];
+  expect(route(11, slow, { ...saturday, seed: 5 })!.minutes).toBeGreaterThan(CONVOY);
+  const mail = { ...saturday, flags: { 'road:mail': 1 } };
+  const fast = [...start, 'marcel', 'can', 'postal', 'siding', 'rush', 'vouch', 'rail'];
+  expect(route(9, fast, mail)?.minutes).toBe(CONVOY);
+  expect(route(9, [...fast, 'cross', 'silence'], band)).toBeNull();
+  expect(route(9, [...fast, 'cross', 'silence'], mail)?.ending).toBe('cold');
+});
+
+it('lets every legal route finish, with five collectible endings and no moves after the credits', () => {
+  const seen = new Set<string>();
+  function visit(log: Move[]) {
+    expect(log.length).toBeLessThan(19);
+    const r = route(9, log, band)!;
+    const available = moves(r);
+    if (!r.ending) {
+      expect(available.length).toBeGreaterThan(0);
+      for (const action of available) visit([...log, action]);
+      return;
+    }
+    expect(available).toEqual([]);
+    if (r.ending === 'cold') expect(r.passenger).toBe('marcel');
+    if (r.ending === 'survivors') expect(r.passenger).not.toBe('marcel');
+    seen.add(endingId('escape', r.ending));
+  }
+  visit([]);
+  expect(tallyOf(parseSeen([...seen]), 'escape')).toEqual({ seen: 5, total: 5 });
+  expect(REACHABLE_ENDINGS).toHaveLength(29);
+  for (const id of ESCAPE_ENDINGS) expect(seen.has('escape.' + id)).toBe(true);
+});
