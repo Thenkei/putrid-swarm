@@ -49,7 +49,7 @@ import { deviceSunCast, wagonContact, yardCast, yardContacts } from './yard-cont
 import { actorLight, calmMotion, drawCloudShadows, drawLampHalo, drawMist, floodlightOutput, litMist, moonPatches, moonRay, type Light } from './lighting';
 import { smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
-import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
+import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, WAGON, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES } from './scenery';
 import { drawStand, prepareForest, projectStand, standAt } from './forest';
 import { crownWind, windAt } from './wind';
@@ -256,7 +256,7 @@ export interface WorldFrame {
 // ───────────────────────────── Sprite tables ─────────────────────────────
 
 const PROP_ART: Readonly<Record<PropKind, { key: string; h: number }>> = {
-  car: { key: 'obj_car', h: 112 },
+  car: { key: WAGON.front, h: WAGON.yardHeight },
   well: { key: 'obj_props_well', h: 86 },
   woodpile: { key: 'obj_props_woodpile', h: 74 },
   veg: { key: 'obj_props_veg', h: 84 },
@@ -270,8 +270,8 @@ const PROP_ART: Readonly<Record<PropKind, { key: string; h: number }>> = {
 
 /** The barn and gate share a side of the lot, as do the orchard and rear cameras. */
 export function propSpriteKey(kind: PropKind, rot: Rot): string {
-  if (kind === 'car') return rot === 0 ? 'obj_car_front' : 'obj_car_back';
-  return rot === 0 ? PROP_ART[kind].key : `yard_rear_${kind}`;
+  if (rot === 0) return PROP_ART[kind].key;
+  return kind === 'car' ? WAGON.back : `yard_rear_${kind}`;
 }
 
 
@@ -444,7 +444,7 @@ function drawHornPulse(ctx: CanvasRenderingContext2D, w: number, h: number, age:
   const still = calmMotion();
   ctx.lineCap = 'round';
   // The bonnet faces the opposite corner in the reverse painting.
-  ctx.translate(w * (rot === 0 ? 0.13 : 0.894), h * (rot === 0 ? 0.79 : 0.32));
+  ctx.translate(w * (rot === 0 ? .17 : .83), h * (rot === 0 ? .74 : .32));
   ctx.rotate(rot === 0 ? 2.85 : -0.38);
   for (let i = 0; i < 2; i++) {
     const t = (age - i * 0.13) / 0.62;
@@ -834,7 +834,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
           if (frame.exhaustAge !== undefined) {
             // Exhaust stays at the ignition point as the car backs through it.
             const parked = project(view, PARKED.x, PARKED.y);
-            drawExhaust(ctx, spriteRect(parked, 150 * z, art.h * z, foot, false), view.rot, z, frame.exhaustAge);
+            drawExhaust(ctx, spriteRect(parked, art.h * z * WAGON.w / WAGON.h, art.h * z, foot), view.rot, z, frame.exhaustAge);
           }
           drawDepartingCar(ctx, departure, p, art.h * z);
           return;
@@ -1224,8 +1224,8 @@ function softPuff(): HTMLCanvasElement {
 function drawExhaust(ctx: CanvasRenderingContext2D, car: { x: number; y: number; w: number; h: number }, rot: Rot, zoom: number, age: number): void {
   if (age < 0 || age >= 1.55 || calmMotion()) return;
   const direction = rot === 0 ? 1 : -1;
-  const x = car.x + car.w * (rot === 0 ? 0.97 : 0.094);
-  const y = car.y + car.h * (rot === 0 ? 0.49 : 0.91);
+  const x = car.x + car.w * (rot === 0 ? .93 : .07);
+  const y = car.y + car.h * (rot === 0 ? .51 : .83);
   const blob = softPuff();
   ctx.save();
   const opacity = ctx.globalAlpha;

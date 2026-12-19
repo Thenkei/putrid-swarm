@@ -1,13 +1,21 @@
 import type { Approach } from '../core/journey';
 import { sprite } from '../engine/assets';
-import { drawDepartingCar } from './car-departure';
+import { drawDepartingCar, drawLowBeams, wagonTurn } from './car-departure';
+import sweep from './wagon-turn.json';
 import { hash2, smoothstep } from './noise';
+import { TW } from './projection';
+import { WAGON } from './registration';
 import { callerPainting } from './road-paint';
+import { wagonContact } from './yard-contacts';
 
 type Brush = CanvasRenderingContext2D;
 const PERIOD = 2048;
-const SLOPE = .48;
-const PX = 34;
+// Cover the uphill corner at full pan, including a margin for filtering.
+const HALF_HEIGHT = 848;
+const SLOPE = sweep.slope;
+const PX_PER_METRE = 34;
+const HEIGHT = 226;
+const PX_PER_TILE = TW / 2 * HEIGHT / WAGON.yardHeight;
 let surface: CanvasPattern | null = null;
 
 // Paint in coordinates along and across the road. Opposite ends of the strip
@@ -15,7 +23,7 @@ let surface: CanvasPattern | null = null;
 function roadSurface() {
   const tile = document.createElement('canvas');
   tile.width=PERIOD;
-  tile.height=1560;
+  tile.height=2*HALF_HEIGHT;
   const c=tile.getContext('2d')!;
   c.translate(0,tile.height/2);
   function texture(name:string, fallback:string) {
@@ -25,10 +33,10 @@ function roadSurface() {
     return pattern ?? fallback;
   }
   c.fillStyle=texture('forest','#544328');
-  c.fillRect(0,-780,PERIOD,1560);
+  c.fillRect(0,-HALF_HEIGHT,PERIOD,tile.height);
   c.fillStyle=texture('grass','#83713d');
   c.globalAlpha=.42;
-  c.fillRect(0,-780,PERIOD,1560);
+  c.fillRect(0,-HALF_HEIGHT,PERIOD,tile.height);
   const trail=texture('path','#a57346');
   const gravel=texture('gravel','#756052');
   const strip = (width:number, opacity:number, paint: string|CanvasPattern) => {
@@ -117,45 +125,60 @@ function stop(c:Brush,kind:Approach,x:number,y:number,t:number) {
 }
 
 export function countryRoad(c:Brush, seed:number, metres:number, speed:number, remaining:number,
-  direction:1|-1, approach:Approach|undefined, time:number, dusk:number) {
-  const turn=sprite('car_turn_sweep');
+  outbound:boolean, approach:Approach|undefined, time:number, dusk:number, oneArm:boolean) {
+  const turn=wagonTurn(oneArm);
   if (!turn) return false;
   surface ??= c.createPattern(roadSurface(),'repeat');
   if (!surface) return false;
-  const offset=(seed%311)*31-metres*PX;
-  // Frame the driver and the caller together, leaving room for the conversation.
-  const cx=approach==='camper'||approach==='mail' ? 580 : 663, cy=399;
+  // Pan the ground, verge and wagon together. Anchor the pan at the stop
+  // so the caller and the trees also match a reloaded conversation.
+  const caller=outbound && (approach==='camper'||approach==='mail');
+  const pan=caller ? 218*smoothstep(0,20,remaining) : 0;
+  const cx=outbound ? (caller ? 866-pan : 648) : 663, cy=412;
+  const travel=metres*PX_PER_METRE;
+  const offset=(seed%311)*31-travel+pan;
   c.save();
-  if (direction===1) { c.translate(1280,0); c.scale(-1,1); }
+  if (outbound) { c.translate(1280,0); c.scale(-1,1); }
   c.translate(0,cy+cx*SLOPE);
   // A single isometric transform fixes every tyre and verge to the same road.
   c.transform(1,-SLOPE,0,1,0,0);
-  surface.setTransform(new DOMMatrix().translate(-(offset%PERIOD),-780));
+  surface.setTransform(new DOMMatrix().translate(-(offset%PERIOD),-HALF_HEIGHT));
   c.fillStyle=surface;
-  c.fillRect(0,-780,1280,1560);
-  c.save();
-  c.translate(cx+12,-29);
-  c.scale(1,.54);
-  const shadow=c.createRadialGradient(0,0,44,0,0,162);
-  shadow.addColorStop(0,'#1b0c08de');shadow.addColorStop(.7,'#210e0b98');shadow.addColorStop(1,'#2c140500');
-  c.fillStyle=shadow;c.fillRect(-163,-163,326,326);
+  c.fillRect(0,-HALF_HEIGHT,1280,2*HALF_HEIGHT);
   c.restore();
+  // Project the same axles, cast shadow and low beams as at the gate.
+  // The sun keeps its direction even when the scenery is mirrored.
+  const yaw=outbound ? -Math.PI/2 : 0;
+  const headlights=smoothstep(.62,.9,dusk);
+  const sx=PX_PER_TILE, sy=sx*SLOPE;
+  c.save();
+  c.transform(sx,sy,-sx,sy,outbound ? 1280-cx : cx,cy);
+  wagonContact(c,0,0,yaw,dusk);
+  if (headlights>0) {
+    c.rotate(yaw);
+    drawLowBeams(c,headlights);
+  }
   c.restore();
   c.save();
-  if (direction===1) { c.translate(1280,0); c.scale(-1,1); }
+  if (outbound) { c.translate(1280,0); c.scale(-1,1); }
   // Standing paintings stay upright, only their ground contact is projected.
   const row = (sign:number) => verge(c,offset,sign,seed,cx,cy);
   row(-1);
-  const x = cx-231-remaining*PX;
+  const x = cx-231-remaining*PX_PER_METRE;
   if (approach && x>-300) stop(c,approach,x,cy+(cx-x)*SLOPE,time);
   for(let i=0;i<13 && speed>0;i++) {
     const life=(time*1.35+i/13)%1;
     c.fillStyle='rgba(232,185,119,'+(.105*(1-life)*speed/9.6)+')';
     c.beginPath(); c.ellipse(cx+110+170*life,cy-38-137*life+(i%3)*15,21+43*life,12+32*life,-.25,0,Math.PI*2); c.fill();
   }
-  drawDepartingCar(c,{kind:'driving',position:{x:0,y:0},turn,yaw:0,steer:0,distance:metres,
-    brake:1-smoothstep(7.5,9.5,speed), pitch:0,shake:.38*Math.sin(metres*2.7)*smoothstep(0,4,speed),headlights:smoothstep(.55,.9,dusk)},
-    {x:cx,y:cy},226);
+  // Undo the scenery flip and draw the opposing angle of the same model.
+  // The replacement door and Hugo stay on the driver's side.
+  c.save();
+  if (outbound) { c.translate(2*cx,0); c.scale(-1,1); }
+  drawDepartingCar(c,{kind:'driving',position:{x:0,y:0},turn,yaw,oneArm,steer:0,distance:travel/PX_PER_TILE,
+    brake:1-smoothstep(7.5,9.5,speed), pitch:0,shake:.38*Math.sin(metres*2.7)*smoothstep(0,4,speed),headlights},
+    {x:cx,y:cy},HEIGHT);
+  c.restore();
   row(1);
   const shade=c.createRadialGradient(cx,cy,147,cx,cy,760);
   shade.addColorStop(0,'#fff2c405');shade.addColorStop(1,'#210e0696');c.fillStyle=shade;c.fillRect(0,0,1280,720);

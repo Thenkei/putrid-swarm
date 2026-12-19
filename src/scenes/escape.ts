@@ -241,7 +241,7 @@ export class EscapeScene implements Scene {
     audio.play('click');
     this.save(next, r);
     if (move === 'cross' || move === 'cut' || move === 'guide') {
-      this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app)));
+      this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app), !!r.week?.oneArm));
     } else if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass'].includes(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });

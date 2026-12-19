@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Cost } from '../../core/types';
 import type { landscape } from './land';
 import {
@@ -21,6 +22,12 @@ import {
 } from './lib';
 
 type V = [number, number, number];
+
+// Rolled edges catch a narrow strip of light even at the small yard scale.
+function rounded(parent: T.Object3D, material: T.Material, centre: V, size: V, bevel: number) {
+  return mesh(parent, new RoundedBoxGeometry(...size, 1, bevel), material, ...centre);
+}
+
 function enamel(base: string, seed: number) {
   return texture(
     surface(768, 220, (c, w, h) => {
@@ -112,9 +119,23 @@ function glazing() {
   );
   return paint(0xffffff, map, { transparent: true, opacity: 0.48, depthWrite: false });
 }
-function glass(p: T.Object3D, frame: T.Material, m: T.Material, a: V, b: V, c: V, d: V) {
-  quad(p, m, a, b, c, d);
-  rail(p, frame, 0.025, [a, b, c, d, a]);
+type Pane = 'windshield' | 'door' | 'passenger' | 'quarter' | 'hatch';
+function glass(p: T.Object3D, pane: Pane, frame: T.Material, m: T.Material, a: V, b: V, c: V, d: V) {
+  // Follow the sloping pillars with a bilinear grid. A single pair of
+  // triangles would put a diagonal kink through the painted seat backs.
+  const grid = new T.PlaneGeometry(1, 1, 8, 8);
+  const { position, uv } = grid.attributes;
+  for (let i = 0; i < position!.count; i++) {
+    const u = uv!.getX(i), v = uv!.getY(i);
+    const coord = (j: 0 | 1 | 2) =>
+      (1-v) * (a[j]*(1-u) + b[j]*u) + v * (d[j]*(1-u) + c[j]*u);
+    position!.setXYZ(i, coord(0), coord(1), coord(2));
+  }
+  grid.computeVertexNormals();
+  const window = mesh(p, grid, m);
+  // Keep the five sets of UVs separate when batching the rest of the car.
+  window.userData = { keep: true, pane };
+  rail(p, frame, .018, [a, b, c, d, a]);
 }
 function wheel(m: ReturnType<typeof finishes>) {
   const w = new T.Group();
@@ -156,14 +177,20 @@ function wing(p: T.Object3D, m: ReturnType<typeof finishes>, s: number, a: numbe
   for (const z of [-1.46, 1.43]) {
     if (z < a || z > b) continue;
     for (let i = 0; i <= 16; i++)
-      pts.push([z - 0.407 * Math.cos((i * PI) / 16), 0.34 + 0.424 * Math.sin((i * PI) / 16)]);
+      pts.push([z - 0.525 * Math.cos((i * PI) / 16), 0.34 + 0.53 * Math.sin((i * PI) / 16)]);
     const arch = pts.slice(-17).map(([v, h]) => edge(v, h));
+    // Close the wheel well behind the lip. The inside of the painted
+    // outer panel would otherwise show through the arch on a tight turn.
+    const liner = arch.map(([, y, v]) => [s * .58, y, v]);
+    for (let i = 1; i < arch.length; i++) {
+      quad(p, m.dark, arch[i-1]!, arch[i]!, liner[i]!, liner[i-1]!);
+    }
     rail(p, m.rust, 0.028, arch);
     rail(
       p,
       m.gold,
-      0.013,
-      arch.map(([x, y, z]) => [x + s * 0.017, y + 0.018, z]),
+      0.022,
+      arch.map(([x, y, z]) => [x + s * 0.027, y + 0.019, z]),
     );
   }
   pts.push([b, 0.34]);
@@ -202,6 +229,7 @@ function finishes() {
     rim: paint(0xdac291),
     rust: paint(0x643a26),
     dark: paint(0x19191b),
+    steering: paint(0x30251e),
     seat: paint(0x5c4235),
     glass: glazing(),
     tag: tag(),
@@ -212,39 +240,45 @@ function finishes() {
     rope: paint(0xe4c89e),
   };
 }
-export function wagon(environment: ReturnType<typeof landscape>) {
+/** Both the perspective road and the orthographic sprite baker pose this rig. */
+export function wagon(environment?: ReturnType<typeof landscape>) {
   const root = new T.Group(),
     body = group(root);
   const m = finishes();
   for (const material of [m.yellow, m.red, m.gold, m.glass, m.cargo, m.rim, m.alloy]) {
-    roadFinish(material, environment, material === m.glass);
+    if (environment) roadFinish(material, environment, material === m.glass);
   }
   const shadow = shade(root, 3.6, 6.84, 0.98);
   shadow.position.y = 0.045;
   box(body, m.dark, 0, 0.392, 0, 1.36, 0.213, 4.4);
   box(body, m.seat, 0, 0.535, 0.44, 1.54, 0.07, 3.55);
-  box(body, m.yellow, 0, 0.63, -2.066, 1.716, 0.545, 0.402);
+  rounded(body, m.yellow, [0, .63, -2.066], [1.716, .545, .402], .065);
   for (const s of [-1, 1]) box(body, m.yellow, 0.788 * s, 0.64, 2.055, 0.15, 0.551, 0.365);
-  box(body, m.yellow, 0, 0.835, -1.62, 1.744, 0.148, 1.23);
-  box(body, m.yellow, 0, 0.911, -1.665, 1.69, 0.062, 1.163).rotation.x = -0.044;
+  rounded(body, m.yellow, [0, .835, -1.62], [1.744, .148, 1.23], .068);
+  rounded(body, m.yellow, [0, .907, -1.665], [1.664, .079, 1.163], .038).rotation.x = -.044;
   for (const s of [-1, 1]) {
     const X = (x: number) => s * x;
-    wing(body, m, s, -2.25, -1.003);
+    wing(body, m, s, -2.25, -.91);
     wing(body, m, s, 0.05, 2.23);
     for (const z of [-1.46, 1.43]) {
-      rod(body, m.dark, 0.395, [X(0.58), 0.345, z], [X(0.732), 0.345, z], 32);
+      // Recess the brake drum inside the tyre. Even at full lock the
+      // lower edge of the visible wheel must be rolling rubber.
+      rod(body, m.dark, .247, [X(.656), .389, z], [X(.732), .389, z], 32);
       box(body, m.rubber, X(0.771), 0.292, z + 0.385, 0.225, 0.285, 0.027);
     }
     rod(body, m.rust, 0.042, [X(0.852), 0.342, -1.02], [X(0.852), 0.342, 1.02]);
     rod(body, m.alloy, 0.016, [X(0.883), 0.368, -1.02], [X(0.883), 0.368, 1.02]);
     rod(body, m.rust, 0.01, [X(0.748), 0.927, -2.219], [X(0.748), 0.975, -1.066]);
+    // Small side repeaters and the pinched fold of the front wing.
+    rounded(body, m.rust, [X(.881), .821, -2.06], [.022, .064, .101], .011);
+    rounded(body, m.amber, [X(.897), .823, -2.06], [.019, .042, .077], .009);
     for (const z of [0.054, 1.014]) {
       rod(body, m.dark, 0.012, [X(0.884), z > 1 ? 0.47 : 0.36, z], [X(0.884), 0.925, z]);
       rod(body, m.gold, 0.045, [X(0.847), 0.92, z], [X(0.753), 1.497, z]);
       rod(body, m.dark, 0.022, [X(0.855), 0.929, z - 0.032], [X(0.77), 1.496, z - 0.032]);
     }
-    rod(body, m.gold, 0.061, [X(0.835), 0.92, -1.1], [X(0.745), 1.505, -0.544]);
-    rod(body, m.gold, 0.065, [X(0.835), 0.902, 2.17], [X(0.751), 1.48, 1.861]);
+    rod(body, m.gold, .046, [X(.835), .92, -1.1], [X(.745), 1.505, -.544]);
+    rod(body, m.gold, .052, [X(.835), .902, 2.17], [X(.751), 1.48, 1.861]);
     box(body, m.gold, X(0.815), 0.942, 1.106, 0.108, 0.075, 2.15);
     for (const [z1, z2, z3, z4] of [
       [0.102, 0.967, 0.957, 0.102],
@@ -252,6 +286,7 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     ] as const) {
       glass(
         body,
+        z1 < 1 ? 'passenger' : 'quarter',
         m.rubber,
         m.glass,
         [X(0.852), 0.978, z1],
@@ -263,12 +298,12 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     box(body, m.dark, X(0.893), 0.842, 0.843, 0.045, 0.058, 0.17);
     box(body, m.rim, X(0.921), 0.855, 0.843, 0.016, 0.018, 0.131);
     rod(body, m.alloy, 0.023, [X(0.78), 1.504, -0.52], [X(0.78), 1.504, 1.9]);
-    // The door hinge follows the front edge of the red replacement panel.
   }
-  box(body, m.gold, 0, 1.512, 0.684, 1.544, 0.073, 2.461);
-  box(body, m.yellow, 0, 1.546, 0.684, 1.46, 0.043, 2.326);
+  rounded(body, m.gold, [0, 1.512, .684], [1.544, .073, 2.461], .035);
+  rounded(body, m.yellow, [0, 1.546, .684], [1.46, .043, 2.326], .019);
   glass(
     body,
+    'windshield',
     m.dark,
     m.glass,
     [-0.795, 0.972, -1.103],
@@ -276,12 +311,16 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     [0.717, 1.48, -0.567],
     [-0.717, 1.48, -0.567],
   );
-  for (const x of [-0.65, 0.048]) {
-    rod(body, m.dark, 0.012, [x, 0.982, -1.13], [x + 0.57, 1.04, -1.07]);
-    rod(body, m.dark, 0.009, [x + 0.06, 0.964, -1.12], [x + 0.36, 1.023, -1.08]);
+  for (const x of [-.68, .02]) {
+    rod(body, m.dark, .022, [x, 1.017, -1.129], [x + .586, 1.071, -1.067]);
+    rod(body, m.alloy, .006, [x, 1.037, -1.132], [x + .572, 1.089, -1.071]);
+    rod(body, m.dark, .013, [x+.53, .977, -1.16], [x+.24, 1.04, -1.117]);
+    rod(body, m.rubber, .028, [x+.53, .965, -1.148], [x+.53, .996, -1.179]);
   }
-  box(body, m.dark, 0, 0.908, -0.875, 1.572, 0.169, 0.342);
-  box(body, m.dark, 0, 1.392, -0.551, 0.28, 0.078, 0.052);
+  box(body, m.dark, 0, .867, -.875, 1.572, .147, .342);
+  rod(body, m.dark, .019, [0, 1.466, -.546], [0, 1.394, -.605]);
+  rounded(body, m.dark, [0, 1.394, -.605], [.286, .083, .051], .023);
+  box(body, m.rim, 0, 1.422, -.632, .238, .009, .004);
   box(body, m.seat, 0, 0.698, 0.993, 1.42, 0.235, 0.388);
   box(body, m.seat, 0, 0.927, 1.142, 1.42, 0.561, 0.124).rotation.x = 0.12;
   for (const x of [-0.409, 0.409]) {
@@ -291,29 +330,29 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     for (let j = 0; j < 5; j++)
       box(body, m.rust, x - 0.2 + j * 0.1, 0.953, -0.05, 0.013, 0.46, 0.014).rotation.x = 0.18;
   }
-  mesh(body, new T.TorusGeometry(0.164, 0.019, 8, 26), m.dark, -0.414, 1.025, -0.59).rotation.x = -0.44;
+  mesh(body, new T.TorusGeometry(0.164, 0.019, 8, 26), m.steering, -0.414, 1.025, -0.59).rotation.x = -0.44;
   const wheelHub = group(body, -.414, 1.025, -.59);
   wheelHub.rotation.x = -.44;
   const wheelSpoke = group(wheelHub);
-  rod(wheelSpoke, m.dark, .017, [-.16, 0, 0], [.16, 0, 0]);
-  // Hugo is only seen from the road camera, through the glass.
-  const driver = group(body, -0.409, 0.9, -0.22);
+  rod(wheelSpoke, m.steering, .017, [-.16, 0, 0], [.16, 0, 0]);
+  // The boarding and road views both see Hugo through the glass.
+  const driver = group(body, -.522, .804, -.08);
   function form(mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
     const o = mesh(driver, new T.SphereGeometry(1, 14, 9), mat, x, y, z);
     o.scale.set(w, h, d);
   }
   const skin = paint(0xce8d59);
   form(m.cargo, 0, 0.097, 0, 0.237, 0.271, 0.131);
-  form(skin, 0, 0.391, -0.041, 0.112, 0.155, 0.121);
-  form(m.rubber, 0, 0.448, -0.009, 0.12, 0.128, 0.127);
-  form(m.rubber, 0, 0.385, 0.041, 0.118, 0.123, 0.079);
+  form(skin, 0, 0.391, -0.042, 0.135, 0.171, 0.153);
+  form(m.rubber, 0, 0.448, -0.009, 0.142, 0.14, 0.152);
+  form(m.rubber, 0, 0.385, 0.041, 0.127, 0.126, 0.096);
   form(m.gold, 0, 0.259, 0.004, 0.191, 0.077, 0.148);
   const sleeves = [-1, 1].map(side => group(driver, side * .165, .176, 0));
   for (const side of [-1, 1]) {
     const arm: [V, V, V] = [
       [side * 0.165, 0.176, 0],
-      [side * 0.238, 0.02, -0.16],
-      [side * 0.138, 0.135, -0.342],
+      [side * 0.205 + .05, 0.04, -0.22],
+      [side * 0.138 + .108, 0.22, -0.51],
     ];
     const sleeve = sleeves[side < 0 ? 0 : 1]!;
     for (const v of arm) { v[0] -= side * .165; v[1] -= .176; }
@@ -322,9 +361,11 @@ export function wagon(environment: ReturnType<typeof landscape>) {
   }
   bake(driver);
 
+  // The door hinge follows the front edge of the red replacement panel.
+  const driverDoor = group(body, -.875, 0, -1);
   for (const s of [-1, 1]) {
-    const door = group(body, s * 0.875, 0, -1);
-    box(door, m.red, 0, 0.65, 0.517, 0.047, 0.568, 1.029);
+    const door = s < 0 ? driverDoor : group(body, .875, 0, -1);
+    box(door, s < 0 ? m.red : m.yellow, 0, 0.65, 0.517, 0.047, 0.568, 1.029);
     box(door, m.dark, s * 0.027, 0.814, 0.517, 0.014, 0.032, 1.02);
     box(door, m.rim, s * 0.036, 0.826, 0.517, 0.012, 0.008, 1.01);
     box(door, m.alloy, 0, 0.932, 0.517, 0.065, 0.028, 1.04);
@@ -334,18 +375,20 @@ export function wagon(environment: ReturnType<typeof landscape>) {
       [-s * 0.107, 1.466, 1.016],
       [-s * 0.107, 1.466, 0.502],
     ];
-    glass(door, m.dark, m.glass, ...corners);
+    glass(door, 'door', m.dark, m.glass, ...corners);
     rail(
       door,
-      m.red,
+      s < 0 ? m.red : m.gold,
       0.017,
       corners.slice(1).map(([x, y, z]) => [x + s * 0.012, y + 0.017, z]),
     );
     box(door, m.dark, s * 0.035, 0.852, 0.882, 0.042, 0.063, 0.17);
     box(door, m.rim, s * 0.066, 0.856, 0.882, 0.017, 0.021, 0.128);
     rod(door, m.alloy, 0.026, [0, 0.945, 0.152], [s * 0.165, 1.034, 0.112]);
-    box(door, m.dark, s * 0.181, 1.041, 0.092, 0.183, 0.108, 0.09);
-    box(door, m.alloy, s * 0.181, 1.041, 0.142, 0.148, 0.083, 0.012);
+    rounded(door, m.dark, [s*.181, 1.052, .092], [.187, .139, .094], .034);
+    rounded(door, m.alloy, [s*.181, 1.052, .056], [.166, .114, .044], .021);
+    rounded(door, m.alloy, [s*.181, 1.052, .133], [.156, .11, .029], .014);
+    rod(door, m.rim, .013, [s*.035, .806, .869], [s*.067, .806, .869]);
     bake(door);
   }
   const hatch = group(body, 0, 1.49, 1.912);
@@ -355,7 +398,7 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     [0.806, -0.552, 0.328],
     [-0.806, -0.552, 0.328],
   ];
-  glass(hatch, m.rubber, m.glass, ...rear);
+  glass(hatch, 'hatch', m.rubber, m.glass, ...rear);
   rail(
     hatch,
     m.gold,
@@ -369,9 +412,18 @@ export function wagon(environment: ReturnType<typeof landscape>) {
   }
   box(hatch, m.rim, 0, -.566, .38, 1.37, .015, .009);
   box(hatch, m.rust, 0, -.995, .378, 1.39, .027, .013);
-  box(hatch, m.dark, 0, -0.64, 0.389, 0.286, 0.043, 0.039);
-  box(hatch, m.tag, 0, -0.825, 0.385, 0.48, 0.111, 0.008);
-  rod(hatch, m.dark, 0.014, [-0.51, -0.467, 0.311], [0.35, -0.502, 0.336]);
+  rounded(hatch, m.rust, [0, -.827, .38], [.622, .211, .035], .016);
+  rounded(hatch, m.gold, [0, -.827, .392], [.608, .19, .035], .016);
+  rounded(hatch, m.dark, [0, -.819, .409], [.524, .144, .021], .01);
+  box(hatch, m.tag, 0, -.819, .422, .48, .111, .008);
+  rounded(hatch, m.dark, [0, -.707, .414], [.48, .041, .063], .02);
+  rod(hatch, m.rim, .008, [-.198, -.688, .44], [.198, -.688, .44]);
+  // The blade and its sprung arm sit just proud of the sloping rear screen.
+  rod(hatch, m.dark, .018, [-.53, -.394, .282], [.26, -.44, .311]);
+  rod(hatch, m.dark, .014, [.41, -.547, .384], [-.15, -.422, .319]);
+  rod(hatch, m.rim, .027, [.41, -.547, .361], [.41, -.547, .4]);
+  rod(hatch, m.dark, .038, [0, -.636, .372], [0, -.636, .402]);
+  rod(hatch, m.alloy, .023, [0, -.636, .402], [0, -.636, .412]);
   bake(hatch);
   // Rear load floor, spare, parcel and straps.
   box(body, m.rust, 0, 0.595, 1.658, 1.348, 0.07, 0.87);
@@ -381,42 +433,70 @@ export function wagon(environment: ReturnType<typeof landscape>) {
   box(body, m.red, 0.32, 0.787, 1.704, 0.26, 0.357, 0.329);
   rod(body, m.dark, 0.042, [0.32, 0.965, 1.713], [0.32, 0.997, 1.713]);
   // Period grille, plate, bumper stops and paired glass lenses.
-  box(body, m.dark, 0, 0.697, -2.263, 1.715, 0.315, 0.054);
-  for (let i = 0; i < 7; i++) box(body, m.alloy, 0, 0.583 + i * 0.034, -2.297, 0.943, 0.009, 0.019);
-  box(body, m.rim, 0, 0.727, -2.311, 0.088, 0.083, 0.018).rotation.z = PI / 4;
+  rounded(body, m.dark, [0, .698, -2.26], [1.71, .307, .082], .04);
+  rounded(body, m.alloy, [0, .698, -2.3], [.888, .302, .04], .019);
+  rounded(body, m.dark, [0, .698, -2.325], [.828, .269, .034], .016);
+  for (let i = 0; i < 7; i++) box(body, m.alloy, 0, .594 + i * .034, -2.344, .808, .009, .019);
+  box(body, m.rim, 0, .71, -2.364, .091, .091, .021).rotation.z = PI / 4;
+  box(body, m.rust, 0, .71, -2.379, .041, .041, .012).rotation.z = PI / 4;
   for (const s of [-1, 1]) {
-    box(body, m.rim, s * 0.622, 0.711, -2.3, 0.292, 0.236, 0.062);
-    box(body, m.lamp, s * 0.622, 0.711, -2.342, 0.262, 0.202, 0.048);
+    rounded(body, m.rim, [s*.597, .702, -2.296], [.327, .262, .079], .032);
+    rounded(body, m.lamp, [s*.597, .702, -2.335], [.289, .223, .056], .026);
     for (let i = 0; i < 6; i++)
-      box(body, m.alloy, s * 0.622 - 0.103 + i * 0.042, 0.711, -2.368, 0.005, 0.187, 0.005);
-    box(body, m.amber, s * 0.807, 0.705, -2.291, 0.094, 0.222, 0.06);
+      box(body, m.alloy, s*.597 - .109 + i*.043, .702, -2.365, .004, .187, .005);
+    rounded(body, m.amber, [s*.807, .702, -2.292], [.102, .226, .094], .038);
     box(body, m.rubber, s * 0.775, 0.719, 2.255, 0.19, 0.421, 0.092);
     box(body, m.tail, s * 0.775, 0.776, 2.31, 0.158, 0.17, 0.025);
     box(body, m.amber, s * 0.775, 0.892, 2.31, 0.154, 0.055, 0.022);
     box(body, m.rim, s * 0.775, 0.639, 2.31, 0.15, 0.062, 0.025);
     box(body, m.tail, s * 0.775, 0.565, 2.31, 0.15, 0.059, 0.022);
-    box(body, m.alloy, 0, 0.43, s * 2.279, 1.869, 0.139, 0.174);
-    box(body, m.dark, 0, 0.43, s * 2.367, 1.842, 0.041, 0.013);
-    for (const x of [-0.581, 0.581]) box(body, m.rubber, x, 0.426, s * 2.324, 0.08, 0.173, 0.123);
+    // The lenses wrap the corner so that the stop and reverse lights
+    // still have a visible housing as the wagon backs towards the camera.
+    box(body, m.dark, s * .876, .721, 2.246, .023, .409, .113);
+    box(body, m.tail, s * .889, .779, 2.246, .017, .18, .092);
+    box(body, m.rim, s * .889, .646, 2.246, .017, .061, .092);
+    box(body, m.tail, s * .889, .563, 2.246, .017, .062, .092);
+    rounded(body, m.alloy, [0, .43, s*2.262], [1.854, .15, .213], .072);
+    rounded(body, m.dark, [0, .43, s*2.347], [1.783, .033, .055], .016);
+    for (const x of [-.581, .581]) rounded(body, m.rubber, [x, .426, s*2.325], [.077, .164, .123], .035);
   }
-  box(body, m.tag, 0, 0.451, -2.383, 0.481, 0.106, 0.017);
+  // The return of each bumper wraps a shallow painted valance.
+  rounded(body, m.yellow, [0, .328, -2.246], [1.706, .092, .168], .046);
+  rounded(body, m.rust, [0, .29, -2.244], [1.628, .027, .144], .013);
+  box(body, m.rust, 0, .305, 2.236, 1.724, .144, .178);
+  box(body, m.alloy, 0, .34, 2.28, 1.803, .073, .16);
+  rod(body, m.dark, .032, [0, .265, 2.26], [0, .265, 2.461]);
+  rod(body, m.alloy, .037, [0, .245, 2.461], [0, .31, 2.461]);
+  box(body, m.tag, 0, 0.39, -2.383, 0.481, 0.12, 0.017);
   rod(body, m.rubber, 0.048, [-0.547, 0.282, 2.166], [-0.547, 0.282, 2.404]);
   // Welded roof basket, weathered wooden luggage, leather straps.
   for (const s of [-1, 1]) {
     for (const z of [-0.202, 0.624, 1.475]) rod(body, m.dark, 0.027, [s * 0.76, 1.513, z], [s * 0.604, 1.663, z]);
-    for (const y of [1.622, 1.758]) rod(body, m.dark, 0.025, [s * 0.631, y, -0.299], [s * 0.631, y, 1.565]);
+    for (const y of [1.68, 1.81, 1.94]) {
+      rod(body, m.dark, .022, [s*.631, y, -.299], [s*.631, y, 1.565]);
+      rod(body, m.alloy, .005, [s*.644, y+.016, -.299], [s*.644, y+.016, 1.565]);
+    }
     for (const z of [-0.299, 1.565]) {
-      rod(body, m.dark, 0.023, [s * 0.631, 1.625, z], [s * 0.631, 1.758, z]);
-      rod(body, m.dark, 0.024, [0, 1.758, z], [s * 0.631, 1.758, z]);
+      const tip = z < 0 ? -.38 : 1.646;
+      rail(body, m.dark, .024, [[s*.631,1.68,z], [s*.631,1.72,tip], [s*.631,1.875,tip], [s*.631,1.94,z]]);
+      rod(body, m.dark, 0.024, [0, 1.68, z], [s * 0.631, 1.68, z]);
     }
   }
   for (let i = 0; i < 7; i++) box(body, m.rubber, 0, 1.627, -0.23 + 0.28 * i, 1.254, 0.041, 0.031);
-  box(body, m.rust, 0, 1.752, 0.613, 1.055, 0.188, 1.59);
-  for (let j = 0; j < 6; j++) box(body, j % 2 ? m.cargo : m.seat, 0, 1.88, -0.057 + j * 0.27, 1.095, 0.071, 0.26);
-  for (const x of [-0.357, 0.357]) {
-    box(body, m.dark, x, 1.807, 0.613, 0.075, 0.233, 1.624);
-    box(body, m.rope, x, 1.928, 0.613, 0.052, 0.019, 1.607);
-    box(body, m.alloy, x, 1.818, 1.431, 0.084, 0.085, 0.023);
+  box(body, m.rust, 0, 1.752, 0.613, 1.055, 0.188, 1.73);
+  for (let j = 0; j < 4; j++) {
+    rounded(body, j % 2 ? m.cargo : m.seat,
+      [(j - 1.5) * .28, 1.88, .61 + (j % 2 ? .016 : -.016)], [.268, .108, 1.81 - j*.011], .018);
+  }
+  for (const z of [.06, 1.12]) {
+    rounded(body, m.rope, [0, 1.952, z], [1.154, .036, .184], .017);
+    for (const s of [-1, 1]) {
+      rounded(body, m.rope, [s*.607, 1.926, z], [.157, .035, .184], .017).rotation.z = -s*.44;
+      rounded(body, m.rope, [s*.666, 1.803, z], [.035, .248, .184], .017);
+      box(body, m.dark, s*.688, 1.814, z, .023, .102, .183);
+      box(body, m.rim, s*.705, 1.814, z, .018, .073, .146);
+      box(body, m.rust, s*.716, 1.814, z, .012, .036, .101);
+    }
   }
   bake(body);
   const cargo = luggage(body, m);
@@ -472,7 +552,7 @@ export function wagon(environment: ReturnType<typeof landscape>) {
     });
   }
   move({});
-  return { root, move, body, load: cargo.load };
+  return { root, move, body, load: cargo.load, driver, driverDoor, finishes: m };
 }
 
 // Sample the same moving canopy as the pavement. The reflection uses the road's

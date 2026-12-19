@@ -5,7 +5,7 @@ import { defensePaintMatrix, deviceArt } from '../src/render/defenses';
 import { hitsWhistle } from '../src/render/fallen-whistle';
 import { hitsInvoice, invoiceNail } from '../src/render/pinned-invoice';
 import { depthOf, project, type Rot, type View } from '../src/render/projection';
-import { pickDevice, pickDoor, yardItemVisible, type DeviceVisual } from '../src/render/world';
+import { pickDevice, pickDoor, pickProp, propSpriteKey, yardItemVisible, type DeviceVisual } from '../src/render/world';
 import { SECTOR_IDS } from '../src/core/types';
 import { mopedPath } from '../src/core/epics';
 import { VISIBLE_DOORS } from '../src/house-layout';
@@ -15,7 +15,7 @@ const masks = new Map<HTMLImageElement, { width: number; height: number; data: U
 
 beforeAll(async () => {
   const devices = ['', 'back_'].flatMap(side => ['spikes_resting', 'spikes_armed', 'net_resting', 'barrier_armed'].map(pose => `dev_${side}${pose}`));
-  for (const key of [...devices, 'obj_car_front', 'obj_car_back', 'obj_house_front', 'obj_house_back', 'obj_trees_apple', 'yard_rear_apple', 'yard_rear_oak']) {
+  for (const key of [...devices, propSpriteKey('car', 0), propSpriteKey('car', 1), 'obj_house_front', 'obj_house_back', 'obj_trees_apple', 'yard_rear_apple', 'yard_rear_oak']) {
     const file = sharp(`public/assets/sprites/${key}.webp`);
     const { width: w, height: h } = await file.metadata();
     if (!w || !h) throw new Error(`Missing dimensions for ${key}`);
@@ -44,7 +44,12 @@ describe('yard pointer targets', () => {
     const yard = { x: 292, y: 56, w: 976, h: 652, cx: 11, cy: 11, zoom: 1.35 };
     const front = { ...yard, rot: 0 as const }, rear = { ...yard, rot: 1 as const };
     // At the barn, the visible roofline crosses the edge of the entry target.
-    expect(pickDoor(front, 874.5, 453.5, 1, 4)).toBeNull();
+    expect(pickDoor(front, 874.5, 457.5, 1, 4)).toBe('grange');
+    expect(pickProp(front, ['car'], 874.5, 457.5)).toBeNull();
+    expect(pickDoor(front, 874.5, 458.5, 1, 4)).toBeNull();
+    expect(pickProp(front, ['car'], 874.5, 458.5)).toBe('car');
+    expect(pickDoor(front, 874.5, 466.5, 1, 4)).toBeNull();
+    expect(pickProp(front, ['car'], 874.5, 466.5)).toBe('car');
     expect(pickDoor(front, 842.5, 415.5, 1, 4)).toBe('grange');
     expect(pickDoor(front, 628.5, 393.5, 1, 4)).toBe('portail');
     expect(pickDoor(rear, 890.5, 421.5, 1, 4)).toBeNull();

@@ -11,7 +11,7 @@
 // - textures → cut at exact fractions (inner crop), resized
 // - poses    → animation frames of one character: cut like a split, then scaled by one common factor
 //              and centred on the body, so the frames can be swapped without the figure jumping
-// Writes public/assets/manifest.json describing every produced file.
+// Writes public/assets/manifest.json describing the runtime files.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -33,6 +33,10 @@ const only = onlyIndex >= 0 ? args[onlyIndex + 1].split(',') : null;
 for (const dir of ['plates', 'sprites', 'textures']) mkdirSync(join(OUT_DIR, dir), { recursive: true });
 
 const manifest = existsSync(MANIFEST_PATH) ? JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) : {};
+// Keep the source paintings available to the artists and wagon baker.
+const wagonSources = new Set([
+  'obj_car_front', 'obj_car_back', 'car_driver', 'car_turn_road', 'car_boarding', 'car_boarding_one_arm',
+]);
 
 // ───────────────────────────── Chroma key ─────────────────────────────
 
@@ -188,7 +192,7 @@ async function writeSprite(img, box, entry, name) {
   }
   const file = `sprites/${name}.webp`;
   const info = await pipeline.webp({ quality: 90, alphaQuality: 95, effort: 5 }).toFile(join(OUT_DIR, file));
-  manifest[name] = { file, w: info.width, h: info.height };
+  if (!wagonSources.has(name)) manifest[name] = { file, w: info.width, h: info.height };
   // On these single-stemmed shrubs, most ink near the ground belongs to hanging
   // leaves and fruit. The cut end of the woody stem is the planting point.
   const stem = {
@@ -295,7 +299,7 @@ async function processPlate(entry, source) {
   const atlas = entry.kind === 'atlas';
   const file = `${atlas ? 'sprites' : 'plates'}/${entry.id}.webp`;
   const info = await sharp(source).resize({ width: entry.w, withoutEnlargement: true }).webp({ quality: atlas ? 90 : 84, effort: 5 }).toFile(join(OUT_DIR, file));
-  manifest[entry.id] = { file, w: info.width, h: info.height };
+  if (!wagonSources.has(entry.id)) manifest[entry.id] = { file, w: info.width, h: info.height };
 }
 
 /**
