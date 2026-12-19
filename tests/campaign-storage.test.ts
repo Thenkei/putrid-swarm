@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { newGame } from '../src/core/game';
+import { clockLabel, newGame, nightClockLabel } from '../src/core/game';
 import { outboundStop } from '../src/core/outbound';
 import { serialize } from '../src/core/save';
 import { CampaignStorage } from '../src/engine/campaign-storage';
@@ -110,6 +110,44 @@ it('keeps the latest explicit save in memory when both writes fail and clears ev
   saves.clear();
   expect(saves.load()).toBeNull();
   expect(new CampaignStorage().load()).toBeNull();
+});
+
+it('shows the yard close and the night shift on their respective clocks', () => {
+  expect(clockLabel(0)).toBe('19:00');
+  expect([0, 1 / 3, 1].map(nightClockLabel)).toEqual(['21:00', '00:00', '06:00']);
+});
+
+it.each(['device', 'tab', 'page'] as const)('distinguishes an interrupted night from a late day in %s storage', scope => {
+  const { localStorage, sessionStorage } = browser();
+  const saves = new CampaignStorage();
+  const yard = { ...newGame(11), day: 3, hoursLeft: 0 };
+  saves.save(yard);
+  expect(saves.load()).toMatchObject({ phase: 'day', hoursLeft: 0 });
+  if (scope !== 'device') localStorage.limit = 0;
+  if (scope === 'page') sessionStorage.limit = 0;
+  const dusk = { ...yard, phase: 'night' as const, flags: { 'epic.moped': 1, 'crossbow:found': 1 } };
+  saves.save(dusk);
+  saves.save({ ...dusk, flags: { ...dusk.flags, 'epic.spent': 1, 'crossbow:shot': 2, 'epic.gardenShut': 1 } });
+  const reader = scope === 'page' ? saves : new CampaignStorage();
+  const active = reader.load()!;
+  expect(reader.scope).toBe(scope);
+  expect(active).toMatchObject({ phase: 'night', day: 3, hoursLeft: 0, where: 'home', inventory: yard.inventory });
+  expect(active.flags).toEqual({ ...dusk.flags, 'epic.spent': 1, 'crossbow:shot': 2 });
+  expect(reader.history(active)[0]!.state.flags).toEqual(dusk.flags);
+  reader.save(yard);
+  expect(reader.load()!.phase).toBe('day');
+});
+
+it('offers a restart for an old night without history and keeps the yard for a normal day', () => {
+  const { localStorage } = browser();
+  const saves = new CampaignStorage();
+  const late = { ...newGame(19), hoursLeft: 0 };
+  localStorage.setItem('putrid-swarm.save.v1', serialize({ ...late, phase: 'night' }));
+  const dusk = saves.load()!;
+  expect(dusk.phase).toBe('night');
+  expect(saves.history(dusk)).toEqual([]);
+  localStorage.setItem('putrid-swarm.save.v1', serialize(late));
+  expect(saves.load()!.phase).toBe('day');
 });
 
 it('keeps the previous day, first dusk and last departure across a reload, then drops the abandoned future', () => {

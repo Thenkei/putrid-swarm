@@ -1,9 +1,6 @@
 import { weekdayOf } from '../core/calendar';
 import { chapterWaiting } from '../core/chapters';
-import { boltsLeft, hasCrossbow } from '../core/crossbow';
-import { HOUSE_MAX_HP } from '../core/data/devices';
-import { epicFlag } from '../core/epics';
-import { clockLabel } from '../core/game';
+import { clockLabel, nightClockLabel } from '../core/game';
 import { shellsOf } from '../core/shells';
 import type { GameState } from '../core/types';
 import type { App, Scene } from '../engine/app';
@@ -15,7 +12,7 @@ import { hush } from '../engine/voice';
 import { printView } from '../render/night-tracks';
 import { prepareWorld } from '../render/world';
 import { drawYardPicture } from '../render/yard-picture';
-import { drawPlate, inventoryBar, oneArmed } from './common';
+import { defenseSummary, drawPlate, inventoryBar, oneArmed } from './common';
 import { replayState } from './day-retry';
 import { goTitle, resumeGame } from './flow';
 import './rewind.css';
@@ -37,6 +34,7 @@ function label(point: Checkpoint): string {
 }
 
 function hour(point: Checkpoint) {
+  if (point.moment === 'night') return nightClockLabel(0);
   return point.moment === 'chapter' ? L('Aube', 'Dawn') : clockLabel(point.state.hoursLeft);
 }
 
@@ -58,15 +56,7 @@ function preview(point: Checkpoint, state: GameState) {
     prepareWorld(view);
     drawYardPicture(ctx, view, state);
   }
-  const devices = state.yard.devices.filter(d => !d.broken).length;
-  const fields = [
-    S().day.house + ' ' + Math.ceil(state.yard.houseHp) + '/' + HOUSE_MAX_HP,
-    fmt(L('{n} {n:défense en état|défenses en état}', '{n} working {n:defense|defenses}'), { n: devices }),
-  ];
-  if (hasCrossbow(state)) fields.push(fmt(L('{n} {n:carreau|carreaux}', '{n} {n:bolt|bolts}'), { n: boltsLeft(state) }));
-  if (epicFlag(state, 'moped')) fields.push(epicFlag(state, 'spent')
-    ? L('Mob utilisée', 'Moped spent') : L('Mob prête', 'Moped ready'));
-  if (oneArmed(state)) fields.push(S().day.oneArm);
+  const fields = defenseSummary(state);
   const stock = inventoryBar(state.inventory, shellsOf(state));
   stock.setAttribute('aria-label', L('Réserves au refuge', 'Stock at home'));
   return el('figure', { class: 'rewind-print', data: { moment: point.moment } }, [

@@ -340,7 +340,8 @@ function isNightHighlight(value: unknown): value is NightHighlight {
   return isCount(value.deviceId) && (value.kind === 'broken' || (value.kind === 'catch' && isCount(value.kills) && value.kills > 0));
 }
 
-export function deserialize(raw: string): GameState | null {
+/** A saved night always rolls back to dusk. The title and rewind menu can offer the desk directly. */
+export function deserialize(raw: string, night: 'yard' | 'nightfall' = 'yard'): GameState | null {
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -449,5 +450,5 @@ export function deserialize(raw: string): GameState | null {
     delete flags['epic.neighbor'];
     delete flags['epic.gardenWalk'];
   }
-  return { ...state, flags, phase: 'day', where: 'home', hoursLeft: 0 };
+  return { ...state, flags, phase: night === 'nightfall' ? 'night' : 'day', where: 'home', hoursLeft: 0 };
 }

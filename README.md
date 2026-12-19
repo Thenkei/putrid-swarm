@@ -115,7 +115,7 @@ pnpm check      # typecheck + tests + build for deployment
 pnpm check:desktop  # with pnpm dev running and Chrome installed
 ```
 
-Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` checks the yard controls, notebook, village map, scavenging, save and reload, return home and rewind in French at 1366 × 768 and English at 1920 × 1080. Pass a preview URL as an argument to check a production build. With dependencies already installed, you can invoke the same check directly with `node tools/desktop-check.mjs [URL]`. For night four, run `node --import tsx tools/projection-check.mjs dev`.
+Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` checks the yard controls, notebook, village map, scavenging, save and reload, return home and rewind in French at 1366 × 768 and English at 1920 × 1080. Pass a preview URL as an argument to check a production build. With dependencies already installed, you can invoke the same check directly with `node tools/desktop-check.mjs [URL]`. For interrupted nights, run `node --import tsx tools/night-resume-check.mjs dev`. For night four, run `node --import tsx tools/projection-check.mjs dev`.
 
 ### Controls
 
@@ -168,7 +168,8 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Night | click a hand-fired trap in the feed | fire it |
 | Night | `G`, or the detector's button | scan the orchard on camera four after it goes dark on night two. One battery gives ten seconds of readings. The distance and timer stay on the thumbnail when you change cameras. |
 | Intrusion | the operator leaves the desk for five seconds, or for as long as they keep walking in | The first intruder damages the house. The hero takes his shotgun and holds the corridor: one shell for each intruder, him included and whoever walks in meanwhile, and he does not come back up before the last one. Nobody waits in an open doorway. One more than the three he faces at once damages the house before his turn comes. Anyone who gets in while he cannot go down damages it too and waits in there: the desk counts them and he goes down for all of them when he has his breath back, or at once when they are three. With no shell left, whoever is in takes the house. Automatic traps continue firing while he is away. |
-| Night | `Esc` / `P` | pause |
+| Night | `Esc` / `P` | pause or resume in place. Abandoning a night asks for confirmation. |
+| Interrupted night | **Continue**, then `←` / `→` and `Enter` | Take the desk at 21:00 before wave one, or review the yard at 19:00 with no daylight left. Fired bolts and a launched moped stay spent. `Esc` returns to the title. |
 | Night | `F3` | debug overlay: phase, wave, balances, per-sector counts, trap states |
 | Orchard | hold `↑` / `←` / `→` (or `W` `A` `D`, by position) | walk in, go closer, go to the next place; letting go steps back |
 | Orchard | `←` and `→` together | clap your hands |

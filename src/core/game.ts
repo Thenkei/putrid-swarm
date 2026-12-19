@@ -745,9 +745,13 @@ const clockMinutes = (hoursLeft: number) => Math.round((7 + (DAY_HOURS - hoursLe
 /** Round once on the same side of the clock. A half-minute repair must not move the target a minute earlier. */
 export const daylightMinutes = (hoursLeft: number) => clockMinutes(0) - clockMinutes(hoursLeft);
 
-export const clockLabel = (hoursLeft: number): string => {
-  const total = clockMinutes(hoursLeft);
+/** The yard closes at 19:00. The desk runs from 21:00 through midnight to 06:00. */
+export const nightClockLabel = (progress: number): string => timeLabel(Math.round((21 + progress * 9) * 60) % (24 * 60));
+
+export const clockLabel = (hoursLeft: number): string => timeLabel(clockMinutes(hoursLeft));
+
+function timeLabel(total: number): string {
   const h = Math.floor(total / 60);
   const m = total % 60;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-};
+}

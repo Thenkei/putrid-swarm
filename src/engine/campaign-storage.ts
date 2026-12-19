@@ -42,11 +42,10 @@ function restorePoints(raw: string, current: GameState): Checkpoint[] {
   const points: Checkpoint[] = [];
   for (const entry of entries.slice(-8)) {
     const moment = entry?.moment;
-    const state = entry?.state && deserialize(JSON.stringify(entry.state));
+    const state = entry?.state && deserialize(JSON.stringify(entry.state), 'nightfall');
     if (!state || state.seed !== current.seed || state.where !== 'home' || state.outbound || state.day + Number(moment === 'chapter') < current.day - 1 || state.day > current.day) continue;
-    if (moment === 'night' && entry.state.phase === 'night') {
-      // deserialize normally returns a night to the yard. A deliberate replay goes straight to dusk.
-      points.push({ moment, state: { ...state, phase: 'night' } });
+    if (moment === 'night' && state.phase === 'night') {
+      points.push({ moment, state });
     } else if (moment === 'chapter' && state.phase === 'morning' && chapterWaiting(state)) {
       points.push({ moment, state });
     } else if ((moment === 'morning' || moment === 'outing') && state.phase === 'day' && entry.state.phase === 'day') {
@@ -123,10 +122,10 @@ export class CampaignStorage {
   }
 
   load(): GameState | null {
-    if (this.pending) return deserialize(this.pending);
+    if (this.pending) return deserialize(this.pending, 'nightfall');
     for (const [store, key] of [['sessionStorage', TAB_COPY], ['localStorage', CAMPAIGN]] as const) {
       const raw = read(store, key);
-      const state = raw && deserialize(raw);
+      const state = raw && deserialize(raw, 'nightfall');
       if (state && raw) {
         this.points = restorePoints(raw, state);
         this.scope = store === 'sessionStorage' ? 'tab' : 'device';

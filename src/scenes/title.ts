@@ -3,7 +3,7 @@
 
 import { RewindScene, rewindLabel } from './rewind';
 import { watched, markWatched } from '../engine/replays';
-import { clockLabel, newCampaign } from '../core/game';
+import { clockLabel, newCampaign, nightClockLabel } from '../core/game';
 import type { GameState } from '../core/types';
 import { openingFrame } from './opening';
 import { fallenDeskPicture } from '../core/pictures';
@@ -44,7 +44,7 @@ function resumeLabel(state: GameState): string {
   const day = L('Jour ', 'Day ') + state.day;
   switch (state.phase) {
     case 'morning': return L('Après la nuit ', 'After night ') + state.day;
-    case 'night': return L('Nuit ', 'Night ') + state.day;
+    case 'night': return L('Début de la nuit ', 'Start of night ') + state.day + ' · ' + nightClockLabel(0);
     case 'lost':
     case 'held': return day + L(' · Bilan', ' · Results');
     case 'escape': return day + L(' · Départ', ' · Departure');

@@ -1,5 +1,7 @@
 // Pieces shared by several scenes: plates, resource chips, key labels.
 
+import { boltsLeft, hasCrossbow } from '../core/crossbow';
+import { HOUSE_MAX_HP } from '../core/data/devices';
 import { DAY_HOURS } from '../core/data/locations';
 import { refugeWear } from '../core/refuge';
 import { drawWatchRoom } from '../render/refuge';
@@ -14,7 +16,7 @@ import { assetUrl, sprite, type Sprite } from '../engine/assets';
 import type { Sfx } from '../engine/audio';
 import { sayAny } from '../engine/voice';
 import { el } from '../engine/dom';
-import { S } from '../engine/i18n';
+import { fmt, line as L, S } from '../engine/i18n';
 import './shells.css';
 
 // ───────────────────────────── The protagonist as he is ─────────────────────────────
@@ -33,6 +35,20 @@ const ONE_ARMED_TWINS: ReadonlySet<string> = new Set([
 
 /** Whether the run on screen has lost the arm. No run (title, menus) is two arms. */
 export const oneArmed = (state: Pick<GameState, 'orchard'> | null | undefined): boolean => (state ? !hasLeftArm(state) : false);
+
+/** Keep the rewind preview and the actual restart in agreement, including single-use gear. */
+export function defenseSummary(state: GameState): string[] {
+  const devices = state.yard.devices.filter(d => !d.broken).length;
+  const fields = [
+    S().day.house + ' ' + Math.ceil(state.yard.houseHp) + '/' + HOUSE_MAX_HP,
+    fmt(L('{n} {n:défense en état|défenses en état}', '{n} working {n:defense|defenses}'), { n: devices }),
+  ];
+  if (hasCrossbow(state)) fields.push(fmt(L('{n} {n:carreau|carreaux}', '{n} {n:bolt|bolts}'), { n: boltsLeft(state) }));
+  if (epicFlag(state, 'moped')) fields.push(epicFlag(state, 'spent')
+    ? L('Mob utilisée', 'Moped spent') : L('Mob prête', 'Moped ready'));
+  if (oneArmed(state)) fields.push(S().day.oneArm);
+  return fields;
+}
 
 /**
  * The picture to show for `key`: once the orchard has taken the arm, the twin he has one arm in.

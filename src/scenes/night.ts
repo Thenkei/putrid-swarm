@@ -36,7 +36,8 @@ import type { LetterTransfer } from '../render/registered-paper';
 import { DetectorScan, hasDetector, settleScan, trapDistance } from '../core/dead-channel';
 import { DetectorPanel, distanceLabel } from './detector';
 import { dawnLinesOn } from '../core/finale';
-import { concludeNight } from '../core/game';
+import { concludeNight, nightClockLabel } from '../core/game';
+import { recordMopedAtDoor } from '../core/mechanic-invoice';
 import { deskReturnRemark, shellsOf } from '../core/shells';
 import { nightRecorded } from '../core/tape';
 import { afterEbbLine, ebbLine, isEbbLine } from '../core/ebb-lines';
@@ -58,7 +59,7 @@ import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { addTrapLights, trapCue, trapTargets, trapVisuals, TRIGGER_SOUND } from './trap-camera';
 import { recentTrap, trapMessage, visibleEffect } from './trap-result';
-import { el } from '../engine/dom';
+import { choiceRow, el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
 import { BarnMoth } from '../render/house-reactions';
@@ -79,8 +80,8 @@ import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
 import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
 import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
-import { drawControlRoom, oneArmed } from './common';
-import { goFinale, goMorning, goNight, goTitle } from './flow';
+import { defenseSummary, drawControlRoom, oneArmed } from './common';
+import { goDay, goFinale, goMorning, goNight, goTitle } from './flow';
 import { HandGauge, handCoached, withHandCoached } from './hand';
 import { PauseMenu } from './pause';
 import { discover } from './scene-evidence';
@@ -131,6 +132,10 @@ export interface DuskView {
   readonly rot: Rot;
 }
 
+function restartSummary(state: GameState) {
+  return el('div', { class: 'restart-state' }, defenseSummary(state).map(text => el('span', { text })));
+}
+
 export class NightfallScene implements Scene {
   private time = 0;
 
@@ -144,16 +149,34 @@ export class NightfallScene implements Scene {
     audio.setAmbience('night');
     audio.setMusic('night');
     if (this.dusk && !calmMotion()) prepareWorld(this.view());
-    // The line is the screen's own text: no subtitle.
-    const line = pickLine('nightfall', oneArmed(this.app.state));
-    say(line, { subtitle: false });
-    const s = S();
-    const night = this.app.state?.day ?? 1;
+    const s = S().night;
+    const state = this.app.state;
+    if (!state) throw new Error('Nightfall needs a running game');
+    const label = fmt(s.night, { n: state.day });
+    const begin = el('button', { class: 'btn btn-primary', text: s.begin, onClick: () => this.begin() });
+    if (!this.dusk) {
+      // Continue and explicit retries both start before wave one. Keep the saved
+      // night untouched until the player acts, even when they inspect the yard.
+      const review = el('button', { class: 'btn', text: line('Revoir la cour', 'Review yard'), onClick: () => {
+        this.app.state = { ...state, phase: 'day', hoursLeft: 0 };
+        goDay(this.app);
+      } });
+      this.app.ui.append(el('div', { class: 'center-col nightfall night-restart' }, [
+        el('h1', { text: label + ' · ' + nightClockLabel(0) }),
+        el('p', { text: line('Tu reprends juste avant la première vague.', 'You’re back just before the first wave.') }),
+        restartSummary(state),
+        choiceRow(begin, review),
+      ]));
+      begin.focus();
+      return;
+    }
+    const voice = pickLine('nightfall', oneArmed(state));
+    say(voice, { subtitle: false });
     this.app.ui.append(
       el('div', { class: 'center-col nightfall' }, [
-        el('h1', { text: `${s.night.nightfall} · ${fmt(s.night.night, { n: night })}` }),
-        el('p', { text: s.voice[line] }),
-        el('div', { class: 'row' }, [el('button', { class: 'btn btn-primary', text: s.night.begin, onClick: () => goNight(this.app) })]),
+        el('h1', { text: `${s.nightfall} · ${label}` }),
+        el('p', { text: S().voice[voice] }),
+        el('div', { class: 'row' }, [begin]),
       ]),
     );
   }
@@ -185,8 +208,25 @@ export class NightfallScene implements Scene {
     }
   }
 
-  onKeyDown(code: string): void {
-    if (code === 'Enter' || code === 'Space') goNight(this.app);
+  onKeyDown(code: string, event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!this.dusk && code === 'Escape') {
+      event.preventDefault();
+      goTitle(this.app);
+      return;
+    }
+    // A focused button owns Enter and Space, especially when reviewing the yard.
+    if (event.target instanceof HTMLButtonElement) return;
+    if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space') {
+      event.preventDefault();
+      this.begin();
+    }
+  }
+
+  private begin(): void {
+    // A restart after a launch changes what Gérard finds at the door.
+    if (!this.dusk && this.app.state) this.app.state = recordMopedAtDoor(this.app.state);
+    goNight(this.app);
   }
 }
 
@@ -1103,8 +1143,7 @@ export class NightScene implements Scene {
   private deskClock(): string {
     const night = this.sim.progress();
     const progress = night + (1 - night) * sunlight(this.sunriseAge);
-    const minutes = Math.round(21 * 60 + progress * 9 * 60) % (24 * 60);
-    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    return nightClockLabel(progress);
   }
 
   private cameraTimestamp(clock: string): string {
@@ -1723,11 +1762,23 @@ export class NightScene implements Scene {
       this.fadeWildlife();
       this.hushChain();
       this.beat?.quiet();
-    }
-    // A page of the night that fills the screen is above the stage: the menu is shown inside it.
-    if (this.paused) (this.epic.screen ?? this.app.ui).append(this.pauseOverlay);
-    if (this.paused) this.pauseMenu.open(() => this.togglePause(), () => goTitle(this.app), auto, S().night.abandon);
-    else {
+      // A page of the night that fills the screen is above the stage: show the menu inside it.
+      (this.epic.screen ?? this.app.ui).append(this.pauseOverlay);
+      const resume = () => this.togglePause();
+      const leave = () => goTitle(this.app);
+      const s = S().night;
+      if (this.state.phase !== 'night' || this.app.replaying) {
+        this.pauseMenu.open(resume, leave, auto);
+      } else {
+        this.pauseMenu.open(resume, () => this.pauseMenu.confirm(resume, leave, {
+          title: line('Quitter le poste ?', 'Leave the desk?'),
+          note: fmt(line('Si tu quittes, la nuit reprendra à {time}, avant la première vague.',
+            'If you leave, the night will restart at {time}, before the first wave.'), { time: nightClockLabel(0) }),
+          summary: restartSummary(this.state),
+          resume: s.resume,
+        }), auto, s.abandon);
+      }
+    } else {
       this.pauseMenu.close();
       this.app.refreshPointer();
       // Back to a moment still being read: the desk behind it stays as the moment left it.

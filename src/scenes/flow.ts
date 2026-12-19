@@ -38,9 +38,11 @@ import { EscapeScene } from './escape';
 export const goEscape = (app: App): void => app.go(() => new EscapeScene(app));
 
 export const goTitle = (app: App): void => app.go(() => { app.leaveReplay(); return new TitleScene(app); });
+const pastDemo = (app: App) => import.meta.env.MODE === 'demo' && app.state && app.state.day > 2;
+
 export function goDay(app: App, options: DayOptions = {}): void {
   if (app.replaying) return goTitle(app);
-  if (import.meta.env.MODE === 'demo' && app.state && app.state.day > 2) return app.go(() => new DemoEnd(app));
+  if (pastDemo(app)) return app.go(() => new DemoEnd(app));
   app.go(() => new DayScene(app, options));
 }
 export const goMap = (app: App, lead?: LocationId | MapDraft): void => app.go(() => new MapScene(app, lead));
@@ -58,7 +60,10 @@ export const goLocation = (app: App, id: LocationId, meeting: NeighborMeeting | 
     ? new GarageShutter(app, app.state) : new LocationScene(app, id, meeting));
 export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
-export const goNightfall = (app: App, dusk?: DuskView): void => app.go(() => new NightfallScene(app, dusk));
+export function goNightfall(app: App, dusk?: DuskView): void {
+  if (pastDemo(app)) return app.go(() => new DemoEnd(app));
+  app.go(() => new NightfallScene(app, dusk));
+}
 export const goNight = (app: App): void => app.go(() => new NightScene(app));
 export const goMorning = (app: App, dawnAge?: number): void => app.go(() => new MorningScene(app, dawnAge));
 export const goEnd = (app: App, options: EndOptions = {}): void =>
