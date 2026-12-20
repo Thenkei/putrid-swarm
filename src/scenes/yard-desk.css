@@ -22,7 +22,7 @@
 .door-chips:has(.door-toggle[aria-expanded=false]) > :is(.view-tools,.row:not(.damaged,.house-repair)),
 .tonight:has(.tonight-toggle[aria-expanded=false]) > :not(b,.rattle-plan,.rattle-pair,.wire-panel,.siren-forecast,.radio-briefing),
 .tonight:has(.tonight-toggle[aria-expanded=false]) > b > :not(.tonight-toggle),
-.day-actions:has(.tonight-toggle[aria-expanded=false]) .day-prep:is(.monday,:not(:has([data-incident]:not([data-incident=log])))),
+.day-actions:has(.tonight-toggle[aria-expanded=false]) .day-prep,
 .yard-desk .info-card:has(.yard-tip:only-child):not(:has(button)) { display:none; }
 .tonight-toggle[aria-expanded=false] { width:100%; min-height:30px; }
 .build-panel:has(.work-toggle[aria-expanded=false]) :is(.build-heading,.band-shelf) {
@@ -51,13 +51,13 @@
 #ui .yard-moment .yard-mark i { width:32px; height:32px; border-radius:5px; background:center 15% / cover; margin-right:4px; }
 #ui .yard-moment .yard-mark:is(:focus-visible,:hover) { outline:2px solid var(--amber); }
 #ui .yard-things .yard-moment:not([data-lying=carrier]) > .yard-mark { top:17px; }
-#ui .yard-things .yard-moment[data-lying=orchardFeed] > .yard-mark { top:-58px; }
+#ui .yard-things .yard-moment:is([data-lying=orchardFeed],[data-lying=lamp],[data-lying=stove],[data-lying=tape]) > .yard-mark { top:-58px; }
 #ui .yard-moment:not([data-lying=carrier]) .yard-mark::after {
   content:''; position:absolute; bottom:100%; left:-2px; width:30px; height:32px;
   background:linear-gradient(#ffce78,#bf8f51) center bottom / 2px 17px no-repeat;
 }
 #ui .yard-moment[data-side=left] .yard-mark::after { left:auto; right:-2px; }
-#ui .yard-moment[data-lying=orchardFeed] .yard-mark::after { top:100%; transform:rotate(180deg); }
+#ui .yard-moment:is([data-lying=orchardFeed],[data-lying=lamp],[data-lying=stove],[data-lying=tape]) .yard-mark::after { top:100%; transform:rotate(180deg); }
 #ui .yard-things-aside .yard-moment { display:none; }
 .yard-jumps, .yard-free, .door-price, .door-health { display: none; }
 .undo-build button span { display: flex; width: 18px; height: 18px; color: var(--amber); }

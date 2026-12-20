@@ -3,6 +3,7 @@
 import { boltsLeft, hasCrossbow } from '../core/crossbow';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { DAY_HOURS } from '../core/data/locations';
+import { dayPeriod } from '../core/day-rhythm';
 import { refugeWear } from '../core/refuge';
 import { drawWatchRoom } from '../render/refuge';
 import { calmMotion } from '../render/lighting';
@@ -148,10 +149,10 @@ const tripsSpoken = new Set<string>();
 const LATER_TRIP_CHANCE = 0.6;
 
 /** Getting into the break (`car`) or back from it (`home`): always remarked on once a day, then now and then. */
-export function tripLine(moment: 'car' | 'home', state: Pick<GameState, 'day' | 'orchard' | 'outing'>): void {
+export function tripLine(moment: 'car' | 'home', state: Pick<GameState, 'day' | 'orchard' | 'outing' | 'hoursLeft'>): void {
   const key = `${moment}:${state.day}`;
   if (tripsSpoken.has(key) && Math.random() > LATER_TRIP_CHANCE) return;
-  if (sayAny(moment, { oneArmed: oneArmed(state), quietTrip: state.outing?.quiet === true }) > 0) tripsSpoken.add(key);
+  if (sayAny(moment, { oneArmed: oneArmed(state), quietTrip: state.outing?.quiet === true, hoursLeft: state.hoursLeft }) > 0) tripsSpoken.add(key);
 }
 
 export function resourceChip(id: ResourceId, amount: number | string, extraClass = ''): HTMLElement {
@@ -189,6 +190,15 @@ export function shellChip(amount: number | string, extraClass = ''): HTMLElement
   icon.src = SHELL_ICON;
   icon.alt = S().shells.name;
   return el('span', { class: `res shells ${extraClass}`.trim(), title: S().shells.name, data: { resource: 'shells', amount: String(amount) } }, [icon, String(amount)]);
+}
+
+export function periodChip(hours: number): HTMLElement {
+  const period = dayPeriod(hours);
+  const text = {
+    early: L('Matin', 'Morning'), morning: L('Fin de matinée', 'Late morning'), noon: L('Midi', 'Midday'),
+    afternoon: L('Après-midi', 'Afternoon'), evening: L('Soir', 'Evening'), night: L('Nuit', 'Night'),
+  }[period];
+  return el('span', { class: 'yard-period', text, data: { period } });
 }
 
 /** The bright part of the track is the daylight still available, from the sun to dusk. */
@@ -237,6 +247,7 @@ export function returnCargoBar(state: GameState, previous?: GameState): HTMLElem
   }
   return el('div', { class: 'cargo-stock' }, [
     el('span', { class: 'muted', text: withMoped ? s.encounter.arrival.withMoped : s.loc.trunk }),
+    !withMoped ? el('span', { class: 'trunk-empty', text: L('Coffre vide', 'Empty boot') }) : null,
     stock,
   ]);
 }

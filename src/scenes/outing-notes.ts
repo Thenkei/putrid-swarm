@@ -5,6 +5,7 @@ import { detectorLead } from '../core/dead-channel';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
 import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
+import { dayPeriod } from '../core/day-rhythm';
 import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
@@ -101,8 +102,14 @@ export function reachableNotes(state: GameState): OutingNote[] {
 }
 
 export function villageLine(state: GameState): string {
+  const period = dayPeriod(state.hoursLeft);
+  if (period === 'evening' || period === 'night')
+    return L('Les volets se ferment. Garder de quoi rentrer avant la nuit.', 'Shutters are closing. Leave time to get home before dark.');
+  if (period === 'afternoon' && mechanicWhereabouts(state.day, state.hoursLeft, state.flags) === 'road')
+    return L('Le camion a quitté la cour du garage. La porte est restée ouverte.', 'The tow truck has left the garage. The door is still open.');
   switch (state.day) {
-    case 1: return L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
+    case 1: return period === 'noon' ? L('Midi. Il tond encore.', 'Noon. He’s still mowing.')
+      : L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
     case 2: return L('Une seule bande abîmée, tout au bout. Il doit être furieux.', 'One stripe trampled at the far end. He must be furious.');
     case 3: return L('La trace de la tondeuse traverse la haie. Personne n’a refermé.', 'The mower track cuts through the hedge. Nobody shut the gate.');
     case 4: return L('Les volets de l’épicerie sont cloués. La porte de côté reste ouverte.', 'The grocery windows are boarded up. The side door’s still open.');

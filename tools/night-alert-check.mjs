@@ -61,6 +61,7 @@ async function sealedHorn(lang) {
     await shot('enclosed');
     await key('Escape');
     const check = async blocked=>{
+      if (!await page.locator('.drill-launch').isVisible()) await click('.tonight-toggle');
       await click('.drill-launch');
       await page.locator('.yard-drill[data-phase=ready]').waitFor();
       await key('Digit4');
@@ -87,6 +88,7 @@ async function sealedHorn(lang) {
     await click('.device-actions [data-action=dismantle]');
     await click('.device-confirm');
     await check(false);
+    if (!await page.locator('[data-work=undo]').isVisible()) await click('.work-toggle');
     await click('[data-work=undo]');
     await check(true);
     console.log(lang,'enclosed horn, inspection, open a path, retest and undo');

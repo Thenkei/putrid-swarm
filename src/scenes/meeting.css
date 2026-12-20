@@ -79,6 +79,19 @@
 }
 .meeting .choice-deals { display:contents; }
 .meeting .choice .when { letter-spacing:.02em; }
+.meeting-time b.preview { padding-left:9px; border-left:3px solid currentColor; }
+.meeting-time b.preview.late { color:#ffac8c; }
+@media (min-width:1101px) and (min-height:621px) {
+  .place-hud[inert]:has(~ div .meeting) :is(.location-readouts, .street-noise) { visibility:hidden; }
+  .modal.meeting .card.met .choices:has(> :nth-child(3)) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 12px;
+  }
+  .modal.meeting .card.met .choices > .choice:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .meeting .choices:has(.choice:is(:hover,:focus-visible)) .choice:not(:hover,:focus-visible,.blocked) {
+    border-color:#745737;
+  }
+  .meeting .choice:focus-visible { outline:2px solid var(--amber); outline-offset:-2px; }
+}
 .meeting .choice-return { display:block; font-size:15px; color:#cdd7ac; text-transform:none; }
 .meeting .choice-return.late { color:#ffa789; }
 .meeting .choice.blocked { opacity:1; background:#221d18; border-color:#56452f; }

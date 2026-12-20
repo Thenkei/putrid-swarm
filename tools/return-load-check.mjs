@@ -10,7 +10,9 @@ import { launch } from './browser.mjs';
 const [url='http://127.0.0.1:4175/',dir] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
 const key='putrid-swarm.save.v1';
-const browser=await launch();
+// Chrome can switch between GPU and CPU canvas filtering across reloads.
+// Use the same renderer on both sides of the byte-for-byte parked frame check.
+const browser=await launch({softwareCanvas:true});
 function fixture(moped=false) {
   const arrived = travelTo({...newCampaign(11), day:2}, 'garage', 120).value.state;
   const state = moped ? markEpic(arrived,'loaded') : arrived;

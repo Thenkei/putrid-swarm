@@ -72,6 +72,11 @@ async function outing(locale, width, height) {
     await press('Escape');
 
     const spot = '[data-spot="0"]';
+    await page.locator('.trunk-empty').waitFor();
+    assert.equal(await page.locator('.stash [data-resource]:visible').count(), 0);
+    await click('.stash summary');
+    assert.ok(await page.locator('.stash [data-resource]:visible').count());
+    await click('.stash summary');
     await click(spot);
     const arrival = await save();
     assert.equal(await page.locator('.salvage-photo .street-noise').count(), 1);
@@ -96,6 +101,8 @@ async function outing(locale, width, height) {
     const loaded = await save();
     assert.equal(loaded.hoursLeft, arrival.hoursLeft - 0.5);
     assert.ok(loaded.outing.trunk.wood > 0);
+    assert.equal(await page.locator('.cargo-stock [data-resource]:visible').count(), 1);
+    assert.equal(await page.locator('.trunk-empty:visible').count(), 0);
     const gain = '+' + loaded.outing.trunk.wood;
     assert.equal(await page.locator('.cargo-stock [data-resource=wood]').getAttribute('data-delta'), gain);
     assert.deepEqual(loaded.inventory, arrival.inventory);

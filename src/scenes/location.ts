@@ -1,4 +1,5 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
+import { dayPeriod } from '../core/day-rhythm';
 import { bandPhoto } from './band-memories';
 import { hallDoor } from './dance-hall';
 import { drawSpare, spareSpot } from './migration';
@@ -54,7 +55,7 @@ import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
-import { daylightMeter, heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, platePoint, returnCargoBar, shellChip } from './common';
+import { daylightMeter, heroArt, costLine, describeCost, drawPlate, inventoryBar, lootSfx, oneArmed, periodChip, platePoint, returnCargoBar, shellChip } from './common';
 import { shellsOf } from '../core/shells';
 import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
@@ -107,6 +108,8 @@ export class LocationScene implements Scene {
   private concealing = false;
   private tracking = false;
   private readonly roomLife: ShopLife;
+  private stashOpen = false;
+  private lastPeriod?: ReturnType<typeof dayPeriod>;
   private readonly depth: PlaceDepth;
   private readouts!: HTMLElement;
   private readonly gauge = el('span', { class: 'street-noise' });
@@ -307,6 +310,13 @@ export class LocationScene implements Scene {
     soundNoonTest(this.app);
     const s = S();
     const state = this.state;
+    const period = dayPeriod(state.hoursLeft);
+    if (period !== this.lastPeriod && state.day !== MIGRATION_NIGHT && !state.encounter && !this.meeting) {
+      if (period === 'early') audio.play('dawn_swallows', .19);
+      if (period === 'noon' && state.day !== 4) audio.play('village_bell', .24);
+      if (period === 'evening') audio.play('shutter_close', .26);
+    }
+    this.lastPeriod = period;
     const location = LOCATIONS[this.id];
     const progress = state.locations[this.id];
     const spotNames = s.spot[this.id] as Readonly<Record<string, string>>;
@@ -320,6 +330,7 @@ export class LocationScene implements Scene {
       placeName,
       el('span', { class: 'sep' }),
       el('span', { text: clockLabel(state.hoursLeft) }),
+      periodChip(state.hoursLeft),
       daylightMeter(state.hoursLeft, this.previousStock?.hoursLeft),
       el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
       this.crossbowChip(),
@@ -327,7 +338,9 @@ export class LocationScene implements Scene {
       notebookButton(this.app),
     ]);
     // What is already safe at home, to judge what this trip still has to bring back.
-    const stash = el('div', { class: 'stash' }, [el('span', { class: 'muted', text: s.encounter.stash }), inventoryBar(state.inventory, shellsOf(state))]);
+    const stash = el('details', { class: 'stash' }, [el('summary', { text: s.encounter.stash }), inventoryBar(state.inventory, shellsOf(state))]);
+    stash.open = this.stashOpen;
+    stash.addEventListener('toggle', () => { if (stash.isConnected) this.stashOpen = stash.open; });
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
     const afterSearch = state.hoursLeft - SEARCH_HOURS;

@@ -122,6 +122,29 @@ function traces(c: Brush, id: LocationId, plate: string, indices: readonly numbe
     smudge.addColorStop(1, '#32190c00');
     c.fillStyle = smudge;
     c.fillRect(p.x - 126, p.y - 126, 252, 252);
+    // Narrow gaps left between the painted boards. The trace is clipped
+    // to the pile on this plate and survives a second trip to the shop.
+    if (spot.key === 'timber' || spot.key === 'boards' || spot.key === 'planks') {
+      c.save();
+      const laid = spot.key === 'planks';
+      c.translate(p.x, p.y);
+      c.rotate(laid ? -1.32 : spot.key === 'boards' ? -.13 : .055);
+      for (const x of laid ? [-6] : [-9, 36]) {
+        const hollow = c.createLinearGradient(x, 0, x + 17, 0);
+        hollow.addColorStop(0, '#35190df0');
+        hollow.addColorStop(.73, '#562e15ef');
+        hollow.addColorStop(1, '#28180eef');
+        c.fillStyle = hollow;
+        c.fillRect(x, -235, 17, 470);
+        c.fillStyle = '#ffc57995';
+        c.fillRect(x + 17, -235, 2, 470);
+        c.fillStyle = '#aa7546';
+        c.fillRect(x, 4, 17, 3);
+        c.fillStyle = '#3a2517';
+        c.fillRect(x + 3, 4, 2, 2);
+      }
+      c.restore();
+    }
     const r = seeded(381 + index);
     for (let j = 0; j < 31; j++) {
       c.fillStyle = j % 3 ? '#31170970' : '#f7d4949c';
@@ -217,6 +240,15 @@ export function roomLight(c: Brush, id: LocationId, source: number, dusk: number
   c.fillStyle = shadow;
   c.fillRect(0, 0, STAGE_W, STAGE_H);
   c.globalCompositeOperation = 'screen';
+  const lowSun = Math.max(0, 1 - dusk * 3) + .8 * smoothstep(.5, .82, dusk) * (1 - smoothstep(.82, 1, dusk));
+  if (lowSun > 0) {
+    const wash = c.createRadialGradient(source, 128, 0, source, 128, 790);
+    wash.addColorStop(0, '#ffb35c');
+    wash.addColorStop(1, '#dc782400');
+    c.globalAlpha = .14 * lowSun;
+    c.fillStyle = wash;
+    c.fillRect(0, 0, STAGE_W, STAGE_H);
+  }
   for (const [x, y, u, v] of rooms[id].gleam) {
     const at = .5 + .31 * Math.sin(time * .62 + y);
     const g = c.createLinearGradient(x, y, u, v);

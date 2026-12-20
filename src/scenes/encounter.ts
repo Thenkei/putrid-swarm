@@ -316,6 +316,24 @@ export class EncounterPanel {
     const heading = card.querySelector('h2');
     const story = choices?.parentElement;
     if (!choices || !heading || !story) return;
+    // Keep the original estimate visible until a player examines a choice.
+    // No action is committed by hovering or tabbing between replies.
+    const clock = card.querySelector<HTMLElement>('.meeting-time b');
+    if (clock) {
+      const original = clock.textContent;
+      const preview = (button: Element | null) => {
+        const forecast = button?.querySelector('.choice-return');
+        clock.textContent = forecast?.textContent ?? original;
+        clock.classList.toggle('late', !!forecast?.classList.contains('late'));
+        clock.classList.toggle('preview', !!forecast);
+      };
+      for (const row of choices.querySelectorAll<HTMLElement>('.choice')) {
+        row.addEventListener('pointerenter', () => preview(row));
+        row.addEventListener('pointerleave', () => preview(choices.querySelector('.choice:focus-visible')));
+        row.addEventListener('focus', () => preview(row));
+        row.addEventListener('blur', () => preview(choices.querySelector('.choice:hover')));
+      }
+    }
     const jump = el('button', {
       class: 'meeting-jump',
       text: choices.childElementCount + line(' choix ↓', ' choices ↓'),

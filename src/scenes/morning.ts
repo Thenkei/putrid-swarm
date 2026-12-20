@@ -38,6 +38,7 @@ import type { DefenseTake } from '../core/cassette';
 import type { Cell, DeviceInstance, GameState, NightHighlight, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
+import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line } from '../engine/i18n';
@@ -319,6 +320,27 @@ export class MorningScene implements Scene {
       el('div', { class: 'actions' }, [this.nextButton]),
     ]);
     const layout = el('div', { class: 'morning-layout' }, [card, this.inspectCaption]);
+    if (chapter) {
+      const { photo, sound, label } = ({
+        orchard: { photo: 'plate_orchard_pole', sound: 'radio_static', label: line('Caméra 04 · Signal perdu', 'Camera 04 · Signal lost') },
+        shed: { photo: 'plate_shed_post', sound: 'chain', label: line('La chaîne remue', 'The chain rattles') },
+        radio: { photo: 'plate_radio_set', sound: 'radio_squelch', label: line('Un appel sur la CB', 'A voice on the CB') },
+      } as const)[chapter];
+      const source = assetUrl(photo);
+      const clue = el('button', { class: 'dawn-call', data: { chapter }, onClick: () => this.next() }, [
+        source ? el('i', { style: { backgroundImage: `url("${source}")` } }) : null,
+        el('span', { text: label }),
+      ]);
+      clue.setAttribute('aria-label', label + ' · ' + this.nextLabel);
+      let heard = false;
+      const listen = () => {
+        if (!heard) audio.play(sound, .35);
+        heard = true;
+      };
+      clue.addEventListener('pointerenter', listen);
+      clue.addEventListener('focus', listen);
+      layout.append(clue);
+    }
     this.app.ui.append(layout);
     // What the night left is found, not listed: each lies in the painting at the place it was found.
     const letters = el('div', { class: 'morning-mail' });
@@ -501,7 +523,8 @@ export class MorningScene implements Scene {
   private markRoom(): Box {
     const right = (this.report?.offsetLeft ?? STAGE_W) - MARK_MARGIN;
     const bottom = Math.min(this.caption?.offsetTop ?? STAGE_H, STAGE_H - NAME_LINE) - MARK_MARGIN;
-    return { x: MARK_MARGIN, y: MARK_MARGIN, w: right - MARK_MARGIN, h: bottom - MARK_MARGIN };
+    const top = chapterWaiting(this.state) ? 126 : MARK_MARGIN;
+    return { x: MARK_MARGIN, y: top, w: right - MARK_MARGIN, h: bottom - top };
   }
 
   /**

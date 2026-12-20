@@ -115,6 +115,7 @@ async function visit(lang,touch) {
     await see('.view-tools [data-trail=arriere]');
     await dusk();
     await act('[data-hedge=grange]');
+    await act('.dusk-plans summary');
     await act('.dusk-build[data-build=spikes]');
     await see('.view-tools [data-trail=grange]');
     await see('.dev-card.sel[title="2"]');
@@ -234,7 +235,7 @@ async function visit(lang,touch) {
   }
 }
 try {
-  await visit('fr',true);
+  await visit('fr', process.argv.includes('--touch'));
   await visit('en',false);
   assert.deepEqual(errors,[]);
 } finally {

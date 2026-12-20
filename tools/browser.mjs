@@ -4,17 +4,19 @@
 import { chromium, firefox, webkit } from 'playwright-core';
 
 const ENGINES = {
-  chrome: () => chromium.launch({ channel: 'chrome', headless: true }),
+  chrome: ({ softwareCanvas }) => chromium.launch({
+    channel: 'chrome', headless: true, args: softwareCanvas ? ['--disable-accelerated-2d-canvas'] : [],
+  }),
   firefox: () => firefox.launch({ headless: true }),
   webkit: () => webkit.launch({ headless: true }),
 };
 
 export const BROWSER = process.env.PS_BROWSER ?? 'chrome';
 
-export async function launch() {
+export async function launch({ softwareCanvas = false } = {}) {
   const start = ENGINES[BROWSER];
   if (!start) throw new Error(`PS_BROWSER must be one of ${Object.keys(ENGINES).join(', ')}; got "${BROWSER}"`);
-  return start();
+  return start({ softwareCanvas });
 }
 
 /**

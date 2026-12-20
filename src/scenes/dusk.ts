@@ -1,4 +1,5 @@
 import { DEVICES } from '../core/data/devices';
+import { canLeave } from '../core/escape';
 import { duskChoices, expectedSectors } from '../core/dusk';
 import { clockLabel, daylightMinutes } from '../core/game';
 import { LAMP_HOURS } from '../core/lamp';
@@ -30,9 +31,13 @@ function approaches(state: GameState, picture: Picture, leave: (choice: Choice) 
   const name = S().sector;
   const paths = expectedSectors(state).map(sector => {
     const trail: Trail = { sector, type: 'shambler' };
-    return { trail, forecast: approachFrom(state.yard, trail) };
+    const forecast = approachFrom(state.yard, trail);
+    const breach = forecast.doors.find(door => state.yard.barricades[door].hp <= 0);
+    return { trail, forecast, breach };
   });
-  let active = paths.find(p => !p.forecast.cover) ?? paths[0]!;
+  // A route may end at a different door after a fence redirects the walkers.
+  let active = paths.find(p => p.breach && !p.forecast.cover) ?? paths.find(p => p.breach)
+    ?? paths.find(p => p.forecast.doors.length && !p.forecast.cover) ?? paths[0]!;
   const trace = el('canvas');
   trace.width = picture.canvas.width;
   trace.height = picture.canvas.height;
@@ -43,16 +48,25 @@ function approaches(state: GameState, picture: Picture, leave: (choice: Choice) 
   const see = el('button', { class: 'dusk-picture', onClick: () => leave({ trail: active.trail }) }, [
     picture.canvas, trace, label, el('span', { class: 'dusk-follow', text: L('Suivre dans la cour', 'Follow in the yard') + ' →' }),
   ]);
-  const tabs = paths.map(p => el('button', {
-    data: { hedge: p.trail.sector }, text: name[p.trail.sector], onClick: () => select(p.trail.sector),
-  }));
+  const tabs = paths.map(p => {
+    const warning = p.breach ? L('Brèche · ', 'Breach · ') + name[p.breach] : '';
+    const button = el('button', {
+      data: { hedge: p.trail.sector }, text: name[p.trail.sector], onClick: () => select(p.trail.sector),
+    });
+    if (warning) {
+      button.title = warning;
+      button.setAttribute('aria-label', name[p.trail.sector] + ' · ' + warning);
+      button.classList.add('breach');
+    }
+    return button;
+  });
   function select(sector: SectorId) {
     active = paths.find(p => p.trail.sector === sector)!;
     tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.hedge === sector)));
     markPaths(picture, trace, active.forecast);
-    route.textContent = trailTarget(active.trail, active.forecast);
+    route.textContent = active.breach ? L('Brèche · ', 'Breach · ') + name[active.breach] : trailTarget(active.trail, active.forecast);
     const n = active.forecast.cover;
-    count.textContent = n ? fmt(L('{n} {n:piège|pièges} à portée', '{n} {n:trap|traps} in range'), { n })
+    count.textContent = !active.forecast.doors.length ? '' : n ? fmt(L('{n} {n:piège|pièges} à portée', '{n} {n:trap|traps} in range'), { n })
       : L('Aucun piège à portée', 'No traps in range');
     count.classList.toggle('bare', !n);
   }
@@ -75,7 +89,11 @@ function tasks(work: Work, leave: (choice: Choice) => void, hoursLeft: number) {
     price ? costLine(price, undefined, refund ? '+' : '') : null, el('i', { text: '›' }),
   ]);
   return [
-    incident && task('incident', '✦ ' + incidentTitle(incident), L('Dernière occasion de répondre', 'Last chance to answer')),
+    repair && task('repair', repairName(repair.site) + ' · ' + healthLabel(repair.site.hp) + ' → ' + healthLabel(repair.hp),
+      L('Réparer · ', 'Repair · ') + durationLabel(repair.site.hours) + ' → ' + clockLabel(hoursLeft - repair.site.hours), repair.site.cost),
+    incident && task('incident', '✦ ' + incidentTitle(incident), hoursLeft > 1
+      ? L('Laisser sans réponse en passant la nuit', 'Skipping to night leaves this unanswered')
+      : L('Dernière occasion de répondre', 'Last chance to answer')),
     tape && task('tape', L('Coin télé · cassette coincée', 'TV corner · jammed tape'),
       L('Pour enregistrer cette nuit · ', 'To record tonight · ') + durationLabel(TAPE_FREE_HOURS)),
     lamp && task('lamp', L('Fenêtre du bureau', 'Study window'),
@@ -86,8 +104,6 @@ function tasks(work: Work, leave: (choice: Choice) => void, hoursLeft: number) {
         : L('Avancer de ', 'Work for ') + durationLabel(kitchen.cost) + L(' · à finir plus tard', ' · finish later')),
     watch?.recover && task('watch', s.night.rig[watch.kind] + ' · ' + s.sector[watch.recover],
       L('Hors du passage · récupérer ', 'Off the route · reclaim ') + durationLabel(rigHours), rigs[watch.kind].cost, true),
-    repair && task('repair', repairName(repair.site) + ' · ' + healthLabel(repair.site.hp) + ' → ' + healthLabel(repair.hp),
-      L('Voir les réparations · ', 'Review repairs · ') + durationLabel(repair.site.hours), repair.site.cost),
     watch && !watch.recover ? task('watch', s.night.rig[watch.kind],
       L('Choisir une haie · ', 'Choose a hedge · ') + durationLabel(rigHours), rigs[watch.kind].cost) : null,
     tins ? task('tins', s.rattle.title, L('Tendre le fil · ', 'String the wire · ') + durationLabel(RATTLE_HOURS)
@@ -119,10 +135,19 @@ export function openDusk(state: GameState, work: Work, picture: Picture, done: (
     ]);
   });
   const choices = el('div', { class: 'dusk-tasks' }, [
+    canLeave(state) && el('button', { class: 'dusk-task convoy-warning', onClick: () => leave('stay') }, [
+      el('span', {}, [el('b', { text: L('Le convoi partira sans toi', 'The convoy will leave without you') }),
+        el('small', { text: L('Revenir à la cour · départ jusqu’à 10 h', 'Back to the yard · leave by 10 am') })]),
+    ]),
+    el('h3', { text: L('Encore possible aujourd’hui', 'Still possible today') }),
     ...tasks(work, leave, state.hoursLeft),
-    plans.length ? el('h3', { text: L('À poser dans la cour', 'Place in the yard') }) : null,
-    plans.length ? el('div', { class: 'dusk-tools' }, plans) : null,
+    plans.length ? el('details', { class: 'dusk-plans' }, [
+      el('summary', { text: L('Travaux disponibles', 'Available defenses') + ' · ' + plans.length }),
+      el('div', { class: 'dusk-tools' }, plans),
+    ]) : null,
   ]);
+  if (choices.childElementCount === 1) choices.replaceChildren(el('p', { class:'muted',
+    text:L('Plus de travaux à temps. Vérifie une dernière fois les accès.', 'No time for more work. Check the approaches one last time.') }));
   const minutes = daylightMinutes(state.hoursLeft);
   dialog.classList.toggle('dusk-brief', !plans.length && choices.childElementCount < 3);
   const stay = el('button', { class: 'btn', text: s.day.waitNo, onClick: () => leave('stay') });

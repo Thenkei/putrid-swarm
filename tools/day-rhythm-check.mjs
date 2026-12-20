@@ -155,6 +155,26 @@ async function run(lang, width, height) {
   await click('.report-toggle');
   await wait('.report.compact .dawn-wire');
   console.log(lang, width, 'Monday to orchard', result);
+  const dawn = await state();
+  for (const [chapter,night] of [['orchard',2],['shed',4],['radio',6]]) {
+    if (night !== 2) await page.evaluate(async ({dawn,night}) => {
+      const { MorningScene } = await import('/src/scenes/morning.ts');
+      const { openChapters } = await import('/src/core/chapters.ts');
+      const a = window.__app;
+      const report = { ...dawn.lastNight, night, cameraLost:null };
+      a.state = openChapters({ ...dawn, day:night, lastNight:report, orchard:'spared',
+        shed:night === 6 ? 'freed' : dawn.shed }, report);
+      a.swap(new MorningScene(a));
+    }, {dawn,night});
+    const clue = '.dawn-call[data-chapter='+chapter+']';
+    await wait(clue);
+    await shot('call-'+chapter);
+    await click(clue);
+    await wait((night === 2 ? '.orchard-run' : '.orchard-run.'+chapter) + ' .orchard-pause');
+    await page.waitForFunction(()=>!window.__app.pendingScene && window.__app.fade===0);
+    assert.equal((await state()).phase, 'morning');
+  }
+  console.log(lang, 'all three chapter entrances opened from the dawn picture');
   await morning('tow', 7);
   await cue('tow');
   await click('.yard-moment button');

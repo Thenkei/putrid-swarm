@@ -1225,6 +1225,7 @@ export class NightScene implements Scene {
     this.alertButton.disabled = this.deskLeft || !!this.ending || this.coach?.kind === 'fire' || !alert
       || (here && !changePage);
     this.alertButton.classList.toggle('urgent', urgent);
+    this.alertButton.classList.toggle('quiet', !alert);
     setText(this.alertLabel, here && changePage && !urgent ? `Page ${trapPage(signal.slot) + 1}` : label);
     // Never advertise a key until it maps to this trap. On a one-handed
     // desk, the next key already belongs to the last requested camera.
@@ -1630,6 +1631,8 @@ export class NightScene implements Scene {
       }
       if (this.coach?.kind === 'fire' && this.coach.deviceId === id) cls += ' coaching-target';
       if (this.hoverDevice === id) cls += ' focus';
+      if (!blind && !fireAwaited.has(id) && this.alertTarget?.signal?.device.id === id
+        && device.state === 'armed' && sim.energy >= def.energy) cls += ' suggested';
       if (canAim && (hovered ? this.hoverDevice === id : button.root === focused) && device.state === 'armed' && sim.energy >= def.energy) {
         previewCost = def.energy;
       }
