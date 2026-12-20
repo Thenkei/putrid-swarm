@@ -32,6 +32,7 @@ import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
 import { goDay, goLocation, goOutbound, goTravel } from './flow';
 import { drawVillageRoad } from '../render/village-roads';
+import { confirmConvoy } from './day-choices';
 
 const MAP_PLATE = 'plate_map';
 const MAP_FRAME = { x: 12, y: 56, w: 652 * STAGE_W / 853, h: 652 };
@@ -74,7 +75,7 @@ export class MapScene implements Scene {
   }
 
   enter(): void {
-    this.toll = lastToll.get(this.app) !== this.hour;
+    this.toll = this.state.day !== MIGRATION_NIGHT && lastToll.get(this.app) !== this.hour;
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     this.root = el('div', { class: 'travel-map' });
@@ -274,8 +275,10 @@ export class MapScene implements Scene {
     ]);
   }
 
-  private drive(id: LocationId): void {
+  private drive(id: LocationId, confirmed = false): void {
     const departure = this.state;
+    const { hoursAfterReturn } = visitBudget(departure, LOCATIONS[id], this.searches.get(id));
+    if (!confirmed && !confirmConvoy(departure, hoursAfterReturn, () => this.drive(id, true))) return;
     this.app.save('outing', id);
     const pending = outboundStop(departure, id, this.searches);
     if (pending) {
@@ -335,7 +338,7 @@ export class MapScene implements Scene {
     ctx.drawImage(art.img, frame.x, frame.y, frame.w, frame.h);
     const still = calmMotion();
     drawVillageWeek(ctx, frame, this.state, still ? 0 : this.time);
-    drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
+    if (this.state.day !== MIGRATION_NIGHT) drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
       { x: frame.x + frame.w * .538, y: frame.y + frame.h * .322 }, this.toll ? this.time - BELL_AT : 6, still);
     // Late light as the day runs out.
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;

@@ -4,6 +4,7 @@ import { driveThroughYard } from './driveway';
 import { daylightMinutes, isUnlocked, roundTripHours, visitBudget } from './game';
 import { readParkedView, type ParkedView } from './journey';
 import { roadStop } from './roadside';
+import { shedInYard } from './shed-time';
 import { LOCATION_IDS, type GameState, type LocationId } from './types';
 
 /** The wagon has left the yard but no visit has been rolled or paid for yet.
@@ -24,6 +25,7 @@ export function departureTarget(state: GameState, selected: LocationId, searches
 }
 
 export function outboundStop(state: GameState, selected: LocationId, searches: ReadonlyMap<LocationId, number>) {
+  if (shedInYard(state)) return null;
   const speaker = roadStop(state, selected);
   const stop = speaker === 'mail' || speaker === 'camper' ? speaker
     : shouldPlayCrossing(state, selected) ? 'herd' : null;
@@ -49,7 +51,7 @@ function location(value: unknown): value is LocationId {
 /** Optional in older saves. Invalid stops fall back to the intact campaign,
  * never to a locked destination or a second conversation with the camper. */
 export function restoreOutbound(state: GameState, raw: unknown): Outbound | undefined {
-  if (state.phase !== 'day' || state.where !== 'home' || !raw || typeof raw !== 'object') return;
+  if (state.phase !== 'day' || state.where !== 'home' || shedInYard(state) || !raw || typeof raw !== 'object') return;
   const { selected, destination, stop, reply, searches: counts, parked } = raw as Record<string, unknown>;
   if (!location(selected) || !location(destination) || !isUnlocked(LOCATIONS[selected], state.day)
     || state.hoursLeft + 1e-9 < roundTripHours(LOCATIONS[selected])) return;

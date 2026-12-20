@@ -2,7 +2,11 @@ import { smoothstep } from '../render/noise';
 import { YARD_OVERVIEW, yardFringe } from '../render/yard-depth';
 import { deskButton } from './band-memories';
 import { duskChoices, expectedSectors } from '../core/dusk';
-import { pendingIncident, yardMoment } from '../core/day-rhythm';
+import { callCamper, camperAtGate, pendingIncident, yardMoment } from '../core/day-rhythm';
+import { confirmConvoy } from './day-choices';
+import { inspectSign, signInYard, type YardSign } from '../core/day-signs';
+import { signWords } from './day-signs';
+import { gateCaller, groundSign } from '../render/yard-visits';
 import { openDusk } from './dusk';
 import { drawYardPicture, yardSetting } from '../render/yard-picture';
 import { watchPoint } from '../render/watch';
@@ -55,7 +59,7 @@ import { BOSS } from '../core/data/enemies';
 import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
 import { ORCHARD, failingCamera, failingCameraKnown, hasLeftArm, noteFailingCamera } from '../core/orchard';
 import { hasDetector } from '../core/dead-channel';
-import { SHED, briefingFor, shedVisit, type Briefing } from '../core/shed';
+import { SHED, SHED_RESERVE, briefingFor, shedInYard, shedVisit, type Briefing } from '../core/shed';
 import { allyFor, guestOf, lookoutFor } from '../core/radio';
 import { pokeTins, RATTLE, RATTLE_COST, RATTLE_HOURS, tinsBack, tinsCall, tinsOnStake, wireForNight, wireOffered } from '../core/rattle';
 import { hitsTinStake, rattlePoint, tinStakeRect } from '../render/rattle';
@@ -63,7 +67,7 @@ import { LAST_NIGHT, sirenPackFor } from '../core/data/waves';
 import { sirenForNight } from '../core/siren';
 import { soundNoonTest } from './siren-box';
 import { drawSirenApproach } from '../render/siren-approach';
-import { weekdayOf } from '../core/calendar';
+import { availableDaylight, weekdayOf } from '../core/calendar';
 import { bossOfNight, clockLabel, isUnlocked, roundTripHours, startNight } from '../core/game';
 import { GRID_H, GRID_W, HOUSE_CENTER, MAILBOX, PARKED_CAR, idx, inGrid, isBuildable, sectorOf, type Prop } from '../core/map';
 import { approachFrom, coversRoute, routeCoverage, yardForecast, type Trail, type YardForecast } from '../core/yard-forecast';
@@ -124,7 +128,7 @@ import { YardHistory, type Work, type Direction } from '../core/yard-history';
 import { workControls, workLabel } from './yard-history';
 import { daylightMeter, costLine, describeCost, inventoryBar, periodChip, showStockChanges } from './common';
 import { shellsOf } from '../core/shells';
-import { goEscape, goMap, goNightfall, goTitle } from './flow';
+import { goChapter, goEscape, goMap, goNightfall, goTitle } from './flow';
 import { canLeave } from '../core/escape';
 
 
@@ -307,6 +311,9 @@ export class DayScene implements Scene {
   private hornAt = -Infinity;
   private frogStart = -Infinity;
   private time = 0;
+  private sign: YardSign | undefined;
+  private signAt = -Infinity;
+  private readonly heardHere = new Set<string>();
   private daylightProgress = 0;
   private readonly squirrelMotion = new SquirrelMotion();
   private reveal: number;
@@ -462,11 +469,9 @@ export class DayScene implements Scene {
     // Record the untouched morning above, even when starting work from the report.
     if (!this.options.dawnRepairs || !this.finishRepairs(this.options.dawnRepairs)) this.refresh();
     const { surveyOnArrival, morningDevice } = this.options;
-    grillVisit(this.app, () => {
-      if (surveyOnArrival) this.reviewRepairs();
-      else if (morningDevice !== undefined && this.state.yard.devices.some(d => d.id === morningDevice))
-        this.openInspection(morningDevice);
-    });
+    if (surveyOnArrival) this.reviewRepairs();
+    else if (morningDevice !== undefined && this.state.yard.devices.some(d => d.id === morningDevice))
+      this.openInspection(morningDevice);
     void audio.prepareSample('vo_car_placement');
     // The idea the tins give is one touch away once the orchard screen was seen to jump (core/rattle.ts).
     if (tinsCall(this.state)) void audio.prepareSample('vo_rattle_idea');
@@ -583,6 +588,14 @@ export class DayScene implements Scene {
     return this.root.querySelector<HTMLElement>(`[data-lying="${key}"] .yard-mark, [data-lying="${key}"] > summary`);
   }
 
+  private atGate(): boolean {
+    const visitor = callCamper(this.state);
+    if (visitor === this.state) return false;
+    this.app.state = visitor;
+    this.app.save();
+    return true;
+  }
+
   private refresh(frameTrail = false): void {
     // A sheet held up to the screen is not taken out of Hugo's hands: the yard is drawn again once it is put back.
     if (this.root.querySelector('.held-sheet[open]')) {
@@ -590,6 +603,7 @@ export class DayScene implements Scene {
       return;
     }
     this.redrawWaits = false;
+    if (this.previousStock && this.previousStock.hoursLeft > this.state.hoursLeft) this.atGate();
     // Day 4, the first picture after noon: the Wednesday test, a sound and a line, nothing on screen.
     soundNoonTest(this.app);
     const s = S();
@@ -652,7 +666,7 @@ export class DayScene implements Scene {
       const selected = this.mode.kind === 'build' && this.mode.type === type;
       const img = el('img');
       this.buildIcons.set(type, img);
-      const count = affordableCount(state.inventory, type, state.hoursLeft);
+      const count = affordableCount(state.inventory, type, availableDaylight(state));
       const affordable = count > 0;
       const show = () => {
         if (this.inspectedCard !== type) inspect(type);
@@ -724,6 +738,7 @@ export class DayScene implements Scene {
       class: 'yard-fold work-toggle', text: line('Travaux', 'Build'),
       onClick: () => {
         this.workOpen = !this.workOpen;
+        if (this.workOpen) this.atGate();
         if (!this.workOpen && this.mode.kind !== 'idle') this.setMode({ kind: 'idle' });
         else this.refresh();
         this.root.querySelector<HTMLButtonElement>('.work-toggle')?.focus({ preventScroll: true });
@@ -840,6 +855,11 @@ export class DayScene implements Scene {
       class: 'yard-fold door-toggle', text: line('Portes et vue', 'Doors and view'),
       onClick: () => {
         this.doorsOpen = !this.doorsOpen;
+        if (this.doorsOpen && this.atGate()) {
+          this.refresh();
+          this.root.querySelector<HTMLButtonElement>('.door-toggle')?.focus({ preventScroll: true });
+          return;
+        }
         doorToggle.setAttribute('aria-expanded', String(this.doorsOpen));
       },
     });
@@ -900,13 +920,19 @@ export class DayScene implements Scene {
         this.updateInfo();
       });
     }
+    const awaitingShed = shedInYard(state);
+    const visitShed = () => goChapter(this.app, 'shed');
+    const shedHint = line('Entrer au plus tard à ', 'Enter by ') + clockLabel(SHED_RESERVE);
     const actions = el('div', { class: 'day-actions' }, [
       tonight,
       (watch || week) && el('div', { class: 'day-prep' }, [watch, week]),
-      takeCar,
+      awaitingShed ? el('div', { class: 'shed-deadline' }, [
+        el('span', { text: shedHint }),
+        el('button', { class: 'btn btn-primary', text: line('Voir la remise', 'Visit the shed'), onClick: visitShed }),
+      ]) : takeCar,
       canLeave(state) && el('button', { class: 'btn escape-start', onClick: () => goEscape(this.app) },
         [line('Convoi · jusqu’à 10 h', 'Convoy · leave by 10 am')]),
-      el('button', { class: `btn ${outOfTime ? 'btn-primary' : ''}`, onClick: event => this.askNight(event.currentTarget as HTMLElement) }, [s.day.waitNight]),
+      !awaitingShed && el('button', { class: `btn ${outOfTime ? 'btn-primary' : ''}`, onClick: event => this.askNight(event.currentTarget as HTMLElement) }, [s.day.waitNight]),
     ]);
 
     this.info = el('div', { class: 'panel info-card' });
@@ -957,6 +983,13 @@ export class DayScene implements Scene {
     // until the idea has come: from then on they are one of the things of the yard, under their name.
     const wire = wireForNight(state);
     const moment = yardMoment(state);
+    const sign = signInYard(state);
+    if (sign && !this.sign && previous?.where === 'home' && !sign.read && !this.heardHere.has('sign')) {
+      this.heardHere.add('sign');
+      this.signAt = this.time;
+      audio.play(signWords(sign.sign)[3], .28);
+    }
+    this.sign = sign;
     if (tinsOnStake(state) && !wireOffered(state) && moment !== 'tins') {
       this.tinsButton = el('button', { class: 'tins-poke', title: s.rattle.title, onClick: () => this.pokeTins() });
       this.tinsButton.setAttribute('aria-label', s.rattle.title);
@@ -985,6 +1018,38 @@ export class DayScene implements Scene {
       things.push({ key: 'delivery', node, at });
     }
     const incident = pendingIncident(state);
+    if (sign && !sign.read) {
+      const [name,, note] = signWords(sign.sign);
+      const node = lyingThing(name, () => {
+        this.app.state = inspectSign(this.state);
+        this.app.save();
+        this.followTrail({ sector: sign.sector, type: 'shambler' });
+        this.app.toast(note);
+      });
+      node.dataset.said = (sign.away ? line('Pendant mon absence. ', 'While I was out. ') : '') + note;
+      node.dataset.how = line('Suivre la piste', 'Follow the trail') + ' · ' + s.sector[sign.sector];
+      node.dataset.sign = sign.sign.id;
+      node.querySelector('button')!.removeAttribute('aria-haspopup');
+      // In the last half-hour leave the label to a task Hugo can still finish.
+      if (!moment && !ready && state.hoursLeft > .5) node.classList.add('yard-moment');
+      things.push({ key: 'sign', node, at: atHedge(sign.sector, 2.4, 2.2) });
+    }
+    if (awaitingShed) {
+      const node = lyingThing(line('Ça cogne dans la remise', 'Knocking in the shed'), visitShed);
+      node.dataset.said = shedHint;
+      node.dataset.how = line('Ouvrir la remise', 'Open the shed');
+      node.querySelector('button')!.removeAttribute('aria-haspopup');
+      things.push({ key: 'shed', node, at: atHedge(SHED.doorSign.sector, 2, -1.6) });
+    }
+    if (camperAtGate(state)) {
+      const node = lyingThing(line('Le Campeur', 'The Camper'), () => grillVisit(this.app, () => {
+        this.refresh();
+        this.root.querySelector<HTMLButtonElement>('.take-car, .shed-deadline button')?.focus({ preventScroll: true });
+      }));
+      node.dataset.how = line('Écouter le Campeur', 'Listen to the Camper');
+      node.dataset.said = line('Il fait signe depuis le portail.', 'He waves from the gate.');
+      things.push({ key: 'camper', node, at: onGround(MAILBOX.x + 1.8, MAILBOX.y + .6, 8) });
+    }
     if (moment === 'convoy') {
       const node = lyingThing(line('Convoi · jusqu’à 10 h', 'Convoy · leave by 10 am'), () => goEscape(this.app));
       node.querySelector('button')!.removeAttribute('aria-haspopup');
@@ -1002,7 +1067,8 @@ export class DayScene implements Scene {
     }
     if (week && incident) {
       const parcel = incident === 'parcel';
-      const label = parcel ? line('Un colis grésille', 'A humming parcel')
+      const label = incident === 'visitor' && moment !== 'visitor' ? line('Une caisse au volet', 'A crate by the shutter')
+        : parcel ? line('Un colis grésille', 'A humming parcel')
         : incident === 'tow' ? line('Gérard en panne', 'Gérard broke down') : incidentTitle(incident);
       const at = {
         visitor: onHouse(-85, -36), parcel: parcelPoint, tow: onGround(PARKED_CAR.x + 2, PARKED_CAR.y + 3),
@@ -1096,7 +1162,7 @@ export class DayScene implements Scene {
     // What was looked at this morning keeps its hollow pin when the yard is drawn again.
     for (const { key, node } of things) {
       node.dataset.lying = key;
-      if (key !== 'delivery') node.classList.toggle('yard-moment', key === (moment === 'camera' ? 'orchardFeed' : moment));
+      if (key !== 'delivery' && key !== 'sign') node.classList.toggle('yard-moment', key === (moment === 'camera' ? 'orchardFeed' : moment));
       if (key === 'tins' && moment === 'tins') {
         node.dataset.said = [describeCost(RATTLE_COST), durationLabel(RATTLE_HOURS),
           fmt(s.day.buildEnd, { time: clockLabel(state.hoursLeft - RATTLE_HOURS) })].join(' · ');
@@ -1479,7 +1545,7 @@ export class DayScene implements Scene {
       const { type } = this.mode;
       const { name, desc } = s.device[type];
       const { cost, buildHours } = DEVICES[type];
-      const { inventory, hoursLeft } = this.state;
+      const { inventory } = this.state;
       const art = this.buildIcons.get(type)?.cloneNode();
       const shortage = this.buildShortage(type);
       sections.unshift(el('section', { class: 'yard-guide-piece' }, [
@@ -1487,7 +1553,7 @@ export class DayScene implements Scene {
         el('div', { class: 'plan-price' }, [
           costLine(cost, inventory), durationLabel(buildHours),
           el('span', { class: shortage ? 'bad' : 'plan-covered',
-            text: shortage || fmt(s.day.buildCapacity, { n: affordableCount(inventory, type, hoursLeft) }) }),
+            text: shortage || fmt(s.day.buildCapacity, { n: affordableCount(inventory, type, availableDaylight(this.state)) }) }),
         ]),
       ]));
     }
@@ -1702,7 +1768,7 @@ export class DayScene implements Scene {
     const def = DEVICES[type];
     const s = S();
     const missing = describeCost(missingFor(this.state.inventory, def.cost));
-    const timeShort = def.buildHours - this.state.hoursLeft;
+    const timeShort = def.buildHours - availableDaylight(this.state);
     return [
       missing && fmt(s.err.cannot_afford, { list: missing }),
       timeShort > 1e-9 && fmt(s.err.missingDaylight, { duration: durationLabel(timeShort) }),
@@ -1881,7 +1947,8 @@ export class DayScene implements Scene {
       );
       if (this.hoverCar && !this.inspectDriveway) {
         const late = this.root.querySelector<HTMLButtonElement>('.take-car')?.disabled;
-        this.info.append(el('div', { class: 'muted', text: (late ? line('Trop tard pour sortir', 'Too late to leave') : s.day.takeCar)
+        this.info.append(el('div', { class: 'muted', text: (shedInYard(this.state) ? line('La remise attend', 'Check the shed first')
+          : late ? line('Trop tard pour sortir', 'Too late to leave') : s.day.takeCar)
           + line(' · Maj + clic pour klaxonner', ' · Shift + click to honk') }));
       }
       if (this.inspectDriveway) {
@@ -2144,7 +2211,7 @@ export class DayScene implements Scene {
       if (!type) return;
       const def = DEVICES[type];
       const shortage = this.buildShortage(type);
-      const count = affordableCount(this.state.inventory, type, this.state.hoursLeft);
+      const count = affordableCount(this.state.inventory, type, availableDaylight(this.state));
       preview.replaceChildren(
         el('div', { class: 'wheel-price' }, [
           el('strong', { text: s.device[type].name }), costLine(def.cost, this.state.inventory),
@@ -2157,7 +2224,7 @@ export class DayScene implements Scene {
       const bearing = i * 360 / DEVICE_TYPE_IDS.length;
       const angle = bearing * Math.PI / 180;
       const selected = this.mode.kind === 'build' && this.mode.type === type;
-      const count = affordableCount(this.state.inventory, type, this.state.hoursLeft);
+      const count = affordableCount(this.state.inventory, type, availableDaylight(this.state));
       const button = el('button', {
         class: `wheel-choice ${selected ? 'sel' : ''} ${count ? '' : 'poor'}`,
         style: { left: `${radius + 90 * Math.sin(angle)}px`, top: `${radius - 90 * Math.cos(angle)}px` },
@@ -2295,9 +2362,11 @@ export class DayScene implements Scene {
     this.updateInfo();
   }
 
-  private reviseWork(direction: Direction): void {
+  private reviseWork(direction: Direction, confirmed = false): void {
     if (this.drag?.plan || (this.drag?.button === 0 && !this.drag.moved)) return this.onPointerCancel();
     this.endPress();
+    const preview = this.workHistory.peek(this.state, direction);
+    if (preview && !confirmed && !confirmConvoy(this.state, preview.state.hoursLeft, () => this.reviseWork(direction, true))) return;
     const next = this.workHistory.take(this.state, direction);
     if (!next) {
       audio.play('deny');
@@ -2318,7 +2387,7 @@ export class DayScene implements Scene {
     const redo = direction === 'redo';
     const kind = next.entry.work.kind;
     const sound = redo && kind === 'upgrade' ? 'bolt_seat' : redo && kind === 'repair' ? 'build' : 'click';
-    this.apply(ok(next.state), workLabel(next, redo ? 'redone' : 'undone'), sound);
+    this.apply(ok(next.state), workLabel(next, redo ? 'redone' : 'undone'), sound, undefined, true);
     if (active) {
       const match = this.root.querySelector<HTMLButtonElement>(`[data-work="${direction}"]:enabled`);
       (match ?? this.root.querySelector<HTMLButtonElement>('.undo-build button:enabled'))?.focus({ preventScroll: true });
@@ -2393,12 +2462,16 @@ export class DayScene implements Scene {
   }
 
   /** Commits a state transition or explains why it was refused. */
-  private apply(result: Result<GameState, YardError>, okMessage: string, sound: Sfx | null, work?: Work): boolean {
+  private apply(result: Result<GameState, YardError>, okMessage: string, sound: Sfx | null, work?: Work, confirmed = false): boolean {
     if (!result.ok) {
       audio.play('deny');
-      this.app.toast(yardErrorText(result.error), 'error');
+      const reserved = result.error.code === 'no_time' && shedInYard(this.state);
+      this.app.toast(reserved ? line('Garde du temps pour la remise · ', 'Leave time for the shed · ') +
+        durationLabel(SHED_RESERVE) : yardErrorText(result.error), 'error');
       return false;
     }
+    if (!confirmed && !confirmConvoy(this.state, result.value.hoursLeft,
+      () => this.apply(result, okMessage, sound, work, true))) return false;
     const before = this.state.yard;
     if (work) this.workHistory.record(this.state, result.value, work);
     this.app.state = result.value;
@@ -2479,12 +2552,13 @@ export class DayScene implements Scene {
     return repaired;
   }
 
-  private placeDevices(result: Result<GameState, YardError>): void {
+  private placeDevices(result: Result<GameState, YardError>, confirmed = false): void {
     if (!result.ok) {
       this.apply(result, '', null);
       return;
     }
     const start = this.state, end = result.value;
+    if (!confirmed && !confirmConvoy(start, end.hoursLeft, () => this.placeDevices(result, true))) return;
     const added = end.yard.devices.slice(start.yard.devices.length);
     const last = added.at(-1)!;
     const { type, id } = last;
@@ -2496,7 +2570,7 @@ export class DayScene implements Scene {
       note: drivewayNote(wagonPlan(start), wagonPlan(end), last),
       yard: end.yard, at, ...buildBill(start, end),
     };
-    this.apply(result, '', null, { kind: 'build', type });
+    this.apply(result, '', null, { kind: 'build', type }, true);
     if (this.placed?.note?.danger) say('vo_car_placement');
     this.dismantling = this.dismantling.filter(({ device }) => !added.some(d => d.x === device.x && d.y === device.y));
     // One hammer strike at the end of the row, even when the mouse skipped several tiles.
@@ -2632,6 +2706,14 @@ export class DayScene implements Scene {
     this.daylightProgress += (target - this.daylightProgress) * (calmMotion() ? 1 : 1 - Math.exp(-6 * dt));
     const previousTime = this.time;
     this.time += dt;
+    const moment = this.things.find(t => t.node.classList.contains('yard-moment'));
+    if (this.time > .6 && this.mode.kind === 'idle' && moment && !this.heardHere.has(moment.key) &&
+      !this.drag && !this.app.ui.inert && !document.querySelector('dialog[open]')) {
+      this.heardHere.add(moment.key);
+      if (moment.key === 'shed') audio.play('shed_door', .45);
+      if (moment.key === 'visitor') audio.play('vhs_knock', .48);
+      if (moment.key === 'camper') audio.play('step_gravel', .32);
+    }
     if (this.options.fromOrchard) {
       if (previousTime < .6 && this.time >= .6) audio.play('dawn_swallows', .35);
       if (previousTime < 2.8 && this.time >= 2.8) audio.play('hedge_twig', .65);
@@ -2752,6 +2834,12 @@ export class DayScene implements Scene {
     ctx.roundRect(RECT.x, RECT.y, RECT.w, RECT.h, FRAME_RADIUS);
     ctx.clip();
     drawWorld(ctx, this.view, frame, frame.drivewayTargets ? this.practiceReveal : undefined);
+    if (this.mode.kind === 'idle' && !driveway) {
+      const caller = this.things.find(t => t.key === 'carrier' || t.key === 'camper');
+      if (caller) gateCaller(ctx, this.view, caller.at(this.view), caller.key === 'carrier', calmMotion() ? 0 : this.time);
+      if (this.sign) groundSign(ctx, this.view, atHedge(this.sign.sector, 2.4, 2.2)(this.view), this.sign.sign,
+        calmMotion() ? -1 : this.time - this.signAt);
+    }
     this.positionMailboxButton();
     this.positionTinsButton();
     this.positionHouseRooms();
@@ -3182,6 +3270,10 @@ export class DayScene implements Scene {
     }
     if (this.hoverHouse) { this.hoverHouse.click(); return; }
     if (this.hoverCar && !shift) {
+      if (shedInYard(this.state)) {
+        this.markOf('shed')?.focus({ preventScroll: true });
+        return this.app.toast(line('Regarder dans la remise avant de partir.', 'Check the shed before leaving.'));
+      }
       this.root.querySelector<HTMLButtonElement>('.take-car')?.click();
       return;
     }

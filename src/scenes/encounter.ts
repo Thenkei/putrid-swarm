@@ -34,10 +34,11 @@ import { el } from '../engine/dom';
 import { S, fmt, daylightLabel, durationLabel, line } from '../engine/i18n';
 import { daylightMeter, costLine, inventoryBar, drawPlate, returnCargoBar, lootSfx, oneArmed, resourceChip } from './common';
 import { goHomeStretch } from './flow';
+import { confirmConvoy } from './day-choices';
 import { WashersBoard, type Landing, type Side } from './washers';
 import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
-import guardedCamperUrl from '../assets/camper-guarded.webp';
+import { meetingFigure, roadGesture } from './meeting-gestures';
 import './met.css';
 import './meeting.css';
 
@@ -68,8 +69,6 @@ export function memoryLine(standing: Resolution['standing'] | undefined): string
   return fmt(standing.before === 'grudge' ? s.settled : s.quits, { name });
 }
 
-const portraitOf = (who: RivalId | GroupId): string | undefined => assetUrl(isRival(who) ? `por_rival_${who}` : `por_group_${who}`);
-
 type Reaction = 'brace' | 'offer' | 'release' | 'receipt' | 'hit' | 'opening' | '';
 
 function resultReaction(outcome: Resolution['outcome']): Reaction {
@@ -85,6 +84,8 @@ function resultReaction(outcome: Resolution['outcome']): Reaction {
 
 export class EncounterPanel {
   private modal: HTMLElement | null = null;
+  // The encounter is removed from the save before the result is shown.
+  private arrival: Encounter | null = null;
   private resolution: Resolution | null = null;
   private exchange: Exchange | null = null;
   private payment: Record<ResourceId, number> | null = null;
@@ -115,6 +116,7 @@ export class EncounterPanel {
   /** Opens on the encounter in progress, at whatever stage it was left. */
   show(): void {
     if (!this.state.encounter && !this.resolution) return;
+    this.arrival = this.state.encounter;
     this.render();
   }
 
@@ -177,11 +179,13 @@ export class EncounterPanel {
     return result.value;
   }
 
-  private choose(choice: Choice): void {
+  private choose(choice: Choice, confirmed = false): void {
     if (choice.blocked) {
       audio.play('deny');
       return;
     }
+    if (!confirmed && choice.maxHours && !confirmConvoy(this.state, spareHours(this.state) - choice.maxHours,
+      () => this.choose(choice, true), choice.maxHours > choice.hours)) return;
     const encounter = this.state.encounter;
     if (choice.id === 'pay') {
       if (encounter?.kind !== 'ambush' || !this.state.outing) return;
@@ -257,10 +261,7 @@ export class EncounterPanel {
     const opening = !this.modal;
     const encounter = this.state.encounter;
     const guarded = who === 'camper' && (encounter?.stage === 'refused' || acquaintance(this.state, 'camper').standing === 'grudge');
-    const url = guarded ? guardedCamperUrl : portraitOf(who);
-    const portrait = el('img', { class: 'portrait' });
-    portrait.alt = '';
-    if (url) portrait.src = url;
+    const portrait = meetingFigure(who, this.state, this.arrival, guarded);
     let illustration: HTMLElement = portrait;
     if (who === 'camper' && encounter?.kind === 'dispute' && (encounter.stage === 'open' || encounter.stage === 'refused')) {
       const standing = guarded ? 'grudge' : acquaintance(this.state, 'camper').standing;
@@ -277,8 +278,13 @@ export class EncounterPanel {
       // The deal can be taken immediately. His hands finish their gesture on the receipt.
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
-    const card = el('div', { class: `card dialogue encounter met ${layout}`, data: { motion: opening ? 'enter' : reaction } },
-      [layout === 'side' ? illustration : null, summary, el('div', { class: 'body' }, body)]);
+    const card = el('div', { class: `card dialogue encounter met ${layout}`, data: {
+      motion: opening ? 'enter' : reaction, speaker: who, outcome: this.resolution?.outcome ?? '',
+    } }, [
+      this.arrival?.kind === 'ambush' ? roadGesture(this.arrival.group) : null,
+      layout === 'side' ? illustration : null,
+      summary, el('div', { class: 'body' }, body),
+    ]);
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
@@ -304,6 +310,7 @@ export class EncounterPanel {
     this.modal?.remove();
     this.modal = modal;
     this.parent.append(modal);
+    this.markOffer();
     this.linkChoices(card);
     (this.resolution ? card.querySelector('button') ?? card : card).focus({ preventScroll: true });
   }
@@ -321,17 +328,18 @@ export class EncounterPanel {
     const clock = card.querySelector<HTMLElement>('.meeting-time b');
     if (clock) {
       const original = clock.textContent;
-      const preview = (button: Element | null) => {
+      const preview = (button: HTMLElement | null) => {
+        card.dataset.reply = button && !button.classList.contains('blocked') ? button.dataset.choice ?? '' : '';
         const forecast = button?.querySelector('.choice-return');
         clock.textContent = forecast?.textContent ?? original;
         clock.classList.toggle('late', !!forecast?.classList.contains('late'));
         clock.classList.toggle('preview', !!forecast);
       };
-      for (const row of choices.querySelectorAll<HTMLElement>('.choice')) {
+      for (const row of card.querySelectorAll<HTMLElement>('[data-choice]')) {
         row.addEventListener('pointerenter', () => preview(row));
-        row.addEventListener('pointerleave', () => preview(choices.querySelector('.choice:focus-visible')));
+        row.addEventListener('pointerleave', () => preview(card.querySelector('[data-choice]:focus-visible')));
         row.addEventListener('focus', () => preview(row));
-        row.addEventListener('blur', () => preview(choices.querySelector('.choice:hover')));
+        row.addEventListener('blur', () => preview(card.querySelector('[data-choice]:hover')));
       }
     }
     const jump = el('button', {
@@ -447,7 +455,7 @@ export class EncounterPanel {
       el('div', { class: 'choices' }, buttons),
       !refused && (later || receipt)
         ? el('div', { class: 'actions' }, [
-            receipt ? el('button', { class: 'btn btn-primary', text: springReceipt.show, onClick: () => this.choose(receipt) }) : null,
+            receipt ? el('button', { class: 'btn btn-primary', text: springReceipt.show, data: { choice: receipt.id }, onClick: () => this.choose(receipt) }) : null,
             later ? el('button', {
               class: 'btn',
               text: s.later,
@@ -501,6 +509,14 @@ export class EncounterPanel {
     this.modal?.querySelector<HTMLButtonElement>('[data-choice="pay"]')?.focus();
   }
 
+  /** The clipboard is a second view of the current draft. The group only
+   * ticks it off for good when payment has been accepted. */
+  private markOffer(): void {
+    if (!this.payment) return;
+    const offered = units(this.payment);
+    this.modal?.querySelectorAll('.toll-mark').forEach((mark, i) => mark.classList.toggle('missing', i >= offered));
+  }
+
   private payView(ambush: Ambush, payment: Record<ResourceId, number>, summary: HTMLElement): (HTMLElement | null)[] {
     const s = S().encounter;
     const trunk = this.state.outing?.trunk;
@@ -549,6 +565,7 @@ export class EncounterPanel {
     if (work) summary.append(work.element);
     const refresh = (manual = false) => {
       work?.update(manual);
+      if (summary.isConnected) this.markOffer();
       summary.querySelector('.meeting-cargo')?.replaceChildren(...this.deliveryLine().childNodes);
       const picked = units(payment);
       tally.textContent = fmt(s.pay.count, { n: picked, total: ambush.toll });

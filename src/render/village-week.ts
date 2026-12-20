@@ -4,6 +4,7 @@ import { mechanicAtBench } from '../core/mechanic-hours';
 import type { GameState } from '../core/types';
 import { hash2 } from './noise';
 import { contactShadow } from './prop-paint';
+import { drawVillageLife } from './village-life';
 
 type Brush = CanvasRenderingContext2D;
 type Frame = { x: number; y: number; w: number; h: number };
@@ -107,6 +108,10 @@ function towTruck(c: Brush) {
 // Coordinates refer to the 978 × 652 map. Scenery never draws from the campaign RNG.
 export function drawVillageWeek(c: Brush, frame: Frame, state: GameState, t: number) {
   const { day, flags } = state;
+  c.save();
+  c.translate(frame.x, frame.y); c.scale(frame.w / 1280, frame.h / 853);
+  drawVillageLife(c, state, t);
+  c.restore();
   c.save();
   c.translate(frame.x, frame.y); c.scale(frame.w / 978, frame.h / 652);
   if (mechanicAtBench(state)) towTruck(c);

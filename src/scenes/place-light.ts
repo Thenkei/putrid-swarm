@@ -1,5 +1,8 @@
-import type { LocationId, LocationProgress, ResourceId } from '../core/types';
-import { LOCATIONS } from '../core/data/locations';
+import { LOCATION_IDS, type GameState, type LocationId, type LocationProgress, type ResourceId } from '../core/types';
+import { DAY_HOURS, DAY_START_HOUR, LOCATIONS } from '../core/data/locations';
+import { MIGRATION_NIGHT } from '../core/data/waves';
+import { visitKeyFor } from '../core/game';
+import { drawAnimal } from '../render/life-art';
 import { locationPlate } from '../core/pictures';
 import { sprite } from '../engine/assets';
 import { STAGE_H, STAGE_W } from '../engine/app';
@@ -7,6 +10,7 @@ import { seeded, smoothstep } from '../render/noise';
 import { contactShadow } from '../render/prop-paint';
 import { PLACE_SHAPES } from './place-shapes';
 import { platePoint } from './common';
+import { emptyShelves } from './empty-shelves';
 
 type Brush = CanvasRenderingContext2D;
 type Edge = readonly [number, number, number, number];
@@ -56,6 +60,49 @@ const rooms: Record<LocationId, Room> = {
     drawer: ['sideboard', 781, 210, 82, 23, .17], paper: ['leaflets', 948, 552, .2],
   },
 };
+
+// Sills on the uncropped paintings. Light, birds and gusts stay within
+// the same panes when the camera or cursor moves over the search spots.
+const windows: Record<LocationId, readonly [x: number, y: number, w: number, slope: number]> = {
+  shed: [60, 377, 168, -.29], garage: [84, 214, 144, -.47],
+  hardware: [756, 223, 132, .2], grocery: [878, 137, 124, .22],
+  post: [672, 164, 180, .2], police: [198, 256, 116, -.33], townhall: [192, 336, 138, -.35],
+};
+
+export function streetWindow(c: Brush, id: LocationId, state: GameState, t: number) {
+  const [x, y, w, slope] = windows[id];
+  const hours = DAY_START_HOUR + DAY_HOURS - state.hoursLeft;
+  const top = platePoint(locationPlate(id, state.day), 0, 0).y;
+  c.save();
+  c.translate(x, y + top);
+  c.transform(1, slope, 0, 1, 0, 0);
+  if (hours < 12 && state.day !== MIGRATION_NIGHT) {
+    // At the sill until the first lot has disturbed the room.
+    if (!state.flags[visitKeyFor(state, id)] && (LOCATION_IDS.indexOf(id) + state.day + state.locations[id].visits) % 3 !== 0) {
+      const perch = (id === 'shed' ? .58 : id === 'townhall' ? .79 : .43) * w;
+      const pigeon = id === 'townhall' || id === 'post' || id === 'police';
+      contactShadow(c, perch, 10, 20, 4, 0, .56);
+      c.transform(1, -slope, 0, 1, perch, 10);
+      drawAnimal(c, pigeon ? 4 : 0, t % 3.8 > 3.39 ? 1 : 0, 0, 1, 55, slope < 0);
+    }
+  } else if (hours >= 12) {
+    const height = Math.min(115, y - 67 - Math.abs(slope * w));
+    c.beginPath(); c.rect(0, -height, w, height); c.clip();
+    const dark = smoothstep(13, 18, hours);
+    c.fillStyle = 'rgba(58,38,33,' + .58 * dark + ')';
+    c.fillRect(0, -123, w, 130);
+    for (let i = 0; i < 6; i++) {
+      const f = (t * .33 + i * .381) % 1;
+      const gust = Math.sin(t * 3 + i * 7);
+      c.save();
+      c.translate(i * w / 6 + 25 * gust, -133 + f * 148);
+      c.rotate(5 * f + gust); c.fillStyle = i % 2 ? '#913c18a8' : '#db8316d9';
+      c.beginPath(); c.ellipse(0, 0, 6, 1 + 2 * Math.abs(gust), 0, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+  }
+  c.restore();
+}
 
 // Sample the actual painted front once the drawer has been searched. Only
 // the newly visible interior, side panel and shadow need to be painted.
@@ -124,12 +171,11 @@ function traces(c: Brush, id: LocationId, plate: string, indices: readonly numbe
     c.fillRect(p.x - 126, p.y - 126, 252, 252);
     // Narrow gaps left between the painted boards. The trace is clipped
     // to the pile on this plate and survives a second trip to the shop.
-    if (spot.key === 'timber' || spot.key === 'boards' || spot.key === 'planks') {
+    if (spot.key === 'timber' || spot.key === 'boards') {
       c.save();
-      const laid = spot.key === 'planks';
       c.translate(p.x, p.y);
-      c.rotate(laid ? -1.32 : spot.key === 'boards' ? -.13 : .055);
-      for (const x of laid ? [-6] : [-9, 36]) {
+      c.rotate(spot.key === 'boards' ? -.13 : .055);
+      for (const x of [-9, 36]) {
         const hollow = c.createLinearGradient(x, 0, x + 17, 0);
         hollow.addColorStop(0, '#35190df0');
         hollow.addColorStop(.73, '#562e15ef');
@@ -151,15 +197,14 @@ function traces(c: Brush, id: LocationId, plate: string, indices: readonly numbe
       c.fillRect(p.x + r() * 130 - 65, p.y + r() * 29, 1 + r() * 9, 1 + r() * 2);
     }
     c.restore();
+    // The opening follows the shelf itself, including the side where a
+    // cylindrical roll used to end, rather than the old object's outline.
+    c.save();
+    c.globalAlpha *= amount;
+    emptyShelves(c, id, spot.key, platePoint(plate, 0, 0).y);
+    c.restore();
     if (room.drawer?.[0] === spot.key) opened(c, plate, room.drawer, amount);
     if (id === 'post' && spot.key === 'parcels') parcel(c, amount);
-    if (spot.key === 'springbin') {
-      c.save();
-      c.globalAlpha *= smoothstep(.5, 1, amount);
-      c.fillStyle = '#482816e6';
-      c.beginPath(); c.moveTo(514, 501); c.lineTo(583, 475); c.lineTo(649, 526); c.lineTo(580, 552); c.closePath(); c.fill();
-      c.restore();
-    }
     const [key, x, y, slope] = room.paper;
     if (key !== spot.key) continue;
     if (id === 'grocery') {

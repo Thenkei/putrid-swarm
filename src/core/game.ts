@@ -7,12 +7,13 @@ import { mechanicAskedRound, mechanicMissesMoped, recordMechanicGift, recordMech
 import { BOSS_NIGHT, CONCEAL_HOURS, COVER_FIND_CHANCE, DAILY_LOOT_CHANCE, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER, type LocationDef, type SearchSpot } from './data/locations';
 import { GARAGE_WORKBENCH, VICE_ATTEMPT_DAY, hasViceLeftovers, isGarageVice, openViceOnReturn } from './garage-vice';
 import { LAST_NIGHT } from './data/waves';
+import { signToday } from './day-signs';
 import { markRefuge } from './refuge';
 import type { NightSim } from './night';
 import { NO_STOCK, rollAmbush, rollDispute, walkAway, type Resolution } from './encounters';
 import { ORCHARD, awaitsOrchard, isFate, type Ending } from './orchard';
 import { chapterWaiting, dawnOf, openChapters, type ChapterId } from './chapters';
-import { SHED, awaitsShed, isShedFate, type ShedResult } from './shed';
+import { SHED, awaitsShed, isShedFate, shedInYard, type ShedResult } from './shed';
 import { QUIET_RADIO, aftermathOf, awaitsRadio, offRoad, rivalOf, stockAfter, type RadioResult } from './radio';
 import { acquaintance } from './encounters';
 import { createRng, type Rng } from './rng';
@@ -41,7 +42,7 @@ export type DayError =
   | { readonly code: 'escorted_out' }
   /** Someone claims this spot: it is settled with them, not rummaged behind their back. */
   | { readonly code: 'disputed' }
-  /** A wager or a scuffle is in progress. */
+  /** A wager, scuffle or unfinished visit to the shed takes priority. */
   | { readonly code: 'busy' }
   | { readonly code: 'not_on_road' }
   /** The road home is barred: that comes first. */
@@ -337,9 +338,10 @@ function rollLooting(state: GameState, location: LocationDef, rng: Rng): number 
   return !covered.includes(target) || rng.chance(COVER_FIND_CHANCE) ? target : undefined;
 }
 
-export function travelTo(state: GameState, id: LocationId, yardMinutes?: number): Result<TravelOutcome, DayError> {
+export function travelTo(state: GameState, id: LocationId, yardMinutes?: number, departureHours = state.hoursLeft): Result<TravelOutcome, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
+  if (shedInYard(state)) return err({ code: 'busy' });
   const location = LOCATIONS[id];
   if (!isUnlocked(location, state.day)) return err({ code: 'locked', unlockDay: location.unlockDay });
   const needed = roundTripHours(location);
@@ -360,6 +362,7 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
   let next: GameState = {
     ...arrival,
+    flags: { ...arrival.flags, 'yard.departedMinutes': clockMinutes(departureHours) },
     yard: outbound ? arrival.yard : driveThroughYard(arrival.yard),
     where: id,
     hoursLeft: state.hoursLeft - location.travelHours,
@@ -617,10 +620,18 @@ export function arriveHome(state: GameState): Result<Arrival, DayError> {
   if (state.where !== 'road' || !state.outing) return err({ code: 'not_on_road' });
   if (state.encounter) return err({ code: 'encounter_pending' });
   const { trunk, parted, state: unloaded } = unloadMoped(state, state.outing.trunk, state.outing.parted);
+  // Keep the first evidence even if Hugo heads out again. Older trips have
+  // no recorded departure, so their signs use the ordinary at-home wording.
+  const { 'yard.departedMinutes': departed, ...flags } = unloaded.flags;
+  const sign = signToday(state);
+  const away = sign && departed !== undefined && departed < sign.hour * 60;
   return ok({
     state: {
       ...withShellsFound(unloaded, state.outing.shells ?? 0),
-      ...(state.day === 2 && { flags: { ...unloaded.flags, 'monday.returned': 1 } }),
+      flags: {
+        ...flags, 'yard.lastReturn': state.day, ...(away && { 'yard.signAway': state.day }),
+        ...(state.day === 2 && { 'monday.returned': 1 }),
+      },
       yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null,
     },
     brought: trunk,
@@ -635,6 +646,7 @@ export function arriveHome(state: GameState): Result<Arrival, DayError> {
 export function startNight(state: GameState): Result<GameState, DayError> {
   if (state.phase !== 'day') return err({ code: 'wrong_phase' });
   if (state.where !== 'home') return err({ code: 'not_home' });
+  if (shedInYard(state)) return err({ code: 'busy' });
   return ok({ ...recordMopedAtDoor(state), phase: 'night', hoursLeft: 0 });
 }
 
@@ -669,6 +681,17 @@ export function concludeNight(state: GameState, sim: NightSim): GameState {
 /** Morning → next day. Not before a chapter this morning waits for has been played (a camera is dark, someone is in the shed). */
 export function startNextDay(state: GameState): GameState {
   if (state.phase !== 'morning' || chapterWaiting(state) !== null) return state;
+  return beginDay(state);
+}
+
+/** At Thursday's dawn the player can walk into the yard first. The same shed
+ * is still waiting, with all the morning costs and gifts already settled. */
+export function yardBeforeShed(state: GameState): GameState {
+  if (state.phase !== 'morning' || state.day !== SHED.night || chapterWaiting(state) !== 'shed') return state;
+  return beginDay(state);
+}
+
+function beginDay(state: GameState): GameState {
   const { morningTape: _played, ...campaign } = state;
   const next: GameState = { ...campaign, phase: 'day', day: state.day + 1, where: 'home', outing: null, encounter: null };
   // What the chapters already played still do to every morning: a dressing, a man to water, a bundle at the gate.
@@ -693,13 +716,13 @@ export function settleOrchard(state: GameState, ending: Ending): Result<GameStat
   return ok({ ...day, hoursLeft: Math.max(0, day.hoursLeft - (ending === 'maimed' ? ORCHARD.faintHours : ORCHARD.sparedHours)) });
 }
 
-/** A run a chapter ended goes back to that morning, the night before still won, the chapter waiting again. */
+/** Restore the entry, including work done before opening the shed from the yard. */
 export function retryChapter(state: GameState): Result<{ state: GameState; chapter: ChapterId }, OrchardError> {
   if (state.phase !== 'lost' || state.fate === null || state.fate === 'charred' || state.fate === 'horn' || state.fate === 'lift' || state.fate === 'outside' || state.fate === 'werewolves') return err({ code: 'no_fate' });
-  const morning: GameState = { ...state, phase: 'morning', fate: null };
-  const chapter = chapterWaiting(morning);
+  const entry: GameState = { ...state, phase: state.fate === 'bitten' && state.day === SHED.night + 1 ? 'day' : 'morning', fate: null };
+  const chapter = chapterWaiting(entry);
   if (chapter === null) return err({ code: 'no_fate' });
-  return ok({ state: morning, chapter });
+  return ok({ state: entry, chapter });
 }
 
 /** The orchard's own name for it, kept for its callers. */
@@ -720,8 +743,9 @@ export function settleShed(state: GameState, result: ShedResult): Result<GameSta
   if (isShedFate(result.ending)) return ok({ ...state, phase: 'lost', fate: result.ending });
   const learned = [...new Set([...state.intel, ...result.learned])];
   const stocked = learned.includes('stash') && !state.intel.includes('stash') ? gain(state.inventory, SHED.stash) : state.inventory;
-  // The day that follows is the one the shed was played on: what it does to later mornings starts tomorrow.
-  const day = startNextDay({ ...state, shed: result.ending, intel: learned, inventory: stocked });
+  // The yard entry has already started Thursday. No second dressing or dawn.
+  const settled = { ...state, shed: result.ending, intel: learned, inventory: stocked };
+  const day = state.phase === 'morning' ? startNextDay(settled) : settled;
   return ok({ ...day, hoursLeft: Math.max(0, day.hoursLeft - result.hours) });
 }
 

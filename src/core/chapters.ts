@@ -1,4 +1,4 @@
-// Played chapters: scripted mornings that hold the day back until they have been played.
+// Scripted mornings. Thursday alone may start at home with a chapter still waiting.
 //
 // Each chapter says which night opens it, whether this morning is waiting for it, what it still does to
 // every morning once it has been played, and which fates it can end a run with. The campaign and the
@@ -57,7 +57,7 @@ const CHAPTERS: readonly Chapter[] = [
   },
 ];
 
-/** The chapter this morning is waiting for, if any. */
+/** The chapter still waiting at dawn or in Thursday's yard, if any. */
 export const chapterWaiting = (state: GameState): ChapterId | null => CHAPTERS.find((chapter) => chapter.awaits(state))?.id ?? null;
 
 /** Lets every chapter see the night that was just survived. */

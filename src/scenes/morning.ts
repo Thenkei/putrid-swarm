@@ -10,7 +10,7 @@ import { repairSites, type RepairKey, type RepairSite } from '../core/repairs';
 import { openRepairs } from './repairs';
 import { epicFlag, markEpic, packTrail } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
-import { breadSheets } from '../core/shed';
+import { breadSheets, SHED, SHED_RESERVE } from '../core/shed';
 import { hoofSheets } from '../core/crossing';
 import { rattleDawn } from '../core/rattle';
 import { letterAtDawn, letterOpened, openLetter } from '../core/registered-letter';
@@ -29,7 +29,7 @@ import { morningPicture, type Picture } from '../core/pictures';
 import { mechanicOwed, pinnedInvoice } from '../core/mechanic-invoice';
 import { whistleInGrass } from '../core/chief-whistle';
 import { prepareWhistlePaintings } from './chief-whistle';
-import { bossOfNight, neighborsStopped, startNextDay } from '../core/game';
+import { bossOfNight, clockLabel, neighborsStopped, startNextDay, yardBeforeShed } from '../core/game';
 import { sectorOf } from '../core/map';
 import { brokenAtDawn, deviceTrace, silentTraps, tallyOf } from '../core/yard';
 import { deviceLossText, deviceRecord } from './device-survey';
@@ -263,8 +263,10 @@ export class MorningScene implements Scene {
       }),
     ];
 
-    // A chapter waiting for this morning comes before anything else: a camera gone dark, someone in the shed.
+    // The latch can wait while Hugo works in the yard. Keep the direct route
+    // on the painting and on the main button, including on an older save.
     const chapter = chapterWaiting(state);
+    const yardFirst = chapter === 'shed' && state.day === SHED.night && !this.app.replaying && import.meta.env.MODE !== 'demo';
     this.canStartDay = !chapter && !this.app.replaying && !(import.meta.env.MODE === 'demo' && state.day >= 2);
     this.sites = this.canStartDay ? repairSites(state.yard) : [];
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
@@ -295,7 +297,10 @@ export class MorningScene implements Scene {
       el('p', { text: `${fmt(s.day.day, { n: state.day + 1, weekday: s.weekday[weekdayOf(state.day + 1)] })} — ${fmt(s.morning.survived, { n: night })}` }),
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
-        chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
+        chapter ? el('p', { class: 'note alarm', text: yardFirst
+          ? line('À l’aube, tu as enchaîné l’infecté pris dans la remise. Le fer cogne encore. Va le voir avant de prendre le break, au plus tard à ',
+            'At dawn you chained up the infected man trapped in the shed. The chain still rattles. Check on him before driving out, no later than ') + clockLabel(SHED_RESERVE) + '.'
+          : s.chapter[chapter].note }) : null,
         atHedge && el('p', { class: 'note dawn-wire', text: atHedge }),
         tapeJammed(state) ? el('p', { class: 'note tape-reminder',
           text: line('Coin télé · ', 'TV corner · ') + durationLabel(TAPE_FREE_HOURS) +
@@ -317,6 +322,13 @@ export class MorningScene implements Scene {
         left,
       ]),
       expand,
+      yardFirst && el('button', { class: 'dawn-yard', text: line('Passer d’abord par la cour', 'Check the yard first'), onClick: () => {
+        const day = yardBeforeShed(this.state);
+        if (day === this.state) return;
+        this.app.state = day;
+        this.app.save();
+        goDay(this.app, this.inspecting && this.inspection ? { morningView: this.inspection.view } : {});
+      } }),
       el('div', { class: 'actions' }, [this.nextButton]),
     ]);
     const layout = el('div', { class: 'morning-layout' }, [card, this.inspectCaption]);

@@ -17,7 +17,7 @@ describe('week in the yard', () => {
       if (hours < 12) expect(dayPeriod(hours + 1 / 60)).not.toBe(period);
     });
 
-  it.each([['visitor', 12], ['tracks', 9], ['rail', 9], ['fuse', 7], ['toll', 7], ['flood', 5]] as const)
+  it.each([['visitor', 3], ['tracks', 9], ['rail', 9], ['fuse', 7], ['toll', 7], ['flood', 5]] as const)
     ('announces %s in its own time and accepts an early decision', (id, hoursLeft) => {
       const day = incidents[id];
       const start = { ...newGame(11), day, flags: { 'week.version': 1, ['week.date.' + id]: day } };

@@ -14,6 +14,7 @@ import { hush, say, type VoiceId } from '../engine/voice';
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { countryRoad } from '../render/country-road';
 import { drawPlate, oneArmed } from './common';
+import { confirmConvoy } from './day-choices';
 import { goOutbound, goLocation, goMap } from './flow';
 import './roadside.css';
 
@@ -124,7 +125,7 @@ export class RoadsideScene implements Scene {
     });
   }
 
-  private drive(id: LocationId): void {
+  private drive(id: LocationId, confirmed = false): void {
     hush();
     const state = this.departure;
     if (state.outbound && shouldPlayCrossing(state, id)) {
@@ -134,6 +135,7 @@ export class RoadsideScene implements Scene {
       goOutbound(this.app);
       return;
     }
+    if (!confirmed && !confirmConvoy(state, routeBudget(state,id).earliest, () => this.drive(id, true))) return;
     const trip = travelTo(state, id, this.yardMinutes);
     if (!trip.ok) {
       const back = turnBack(state);

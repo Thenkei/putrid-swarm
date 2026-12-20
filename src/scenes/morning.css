@@ -33,6 +33,12 @@
 .report-toggle::before { content:'＋ '; }
 .report-toggle[aria-expanded=true]::before { content:'− '; }
 .report-toggle:is(:focus-visible,:hover) { text-decoration-style:solid; color:#8d3c13; }
+.report .dawn-yard {
+  flex:none; margin-top:7px; padding:7px 10px;
+  border:1px solid #916638; border-radius:4px; background:#9d662016;
+  color:#502f15; font:20px/1.1 var(--hud-font);
+}
+.report .dawn-yard:is(:hover,:focus-visible) { background:#9d662035; outline:1px solid #613a1f; }
 
 .morning-device-link {
   padding: 2px 6px 2px 0;

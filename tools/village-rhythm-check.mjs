@@ -48,7 +48,7 @@ async function run(lang, width, height) {
   try {
     await page.goto(server.resolvedUrls.local[0], {timeout:60000});
     await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, {timeout:90000});
-    for (const [day, hours, id] of [[1,12,'visitor'],[4,7,'toll'],[4,7,'fuse'],[5,9,'tracks'],[6,9,'rail'],[6,5,'flood']]) {
+    for (const [day, hours, id] of [[1,3,'visitor'],[4,7,'toll'],[4,7,'fuse'],[5,9,'tracks'],[6,9,'rail'],[6,5,'flood']]) {
       await yard(day,hours,id);
       const before = await resources();
       assert.equal(await page.locator('.yard-moment').count(),1);
