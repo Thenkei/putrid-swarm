@@ -1,3 +1,5 @@
+import type { WagonCondition } from '../core/wagon-condition';
+import { drawRoadWake, ROAD_PX_PER_METRE as PX_PER_METRE } from './wagon-wake';
 import type { Approach } from '../core/journey';
 import { sprite } from '../engine/assets';
 import { drawDepartingCar, drawLowBeams, wagonTurn } from './car-departure';
@@ -13,7 +15,6 @@ const PERIOD = 2048;
 // Cover the uphill corner at full pan, including a margin for filtering.
 const HALF_HEIGHT = 848;
 const SLOPE = sweep.slope;
-const PX_PER_METRE = 34;
 const HEIGHT = 226;
 const PX_PER_TILE = TW / 2 * HEIGHT / WAGON.yardHeight;
 let surface: CanvasPattern | null = null;
@@ -124,8 +125,60 @@ function stop(c:Brush,kind:Approach,x:number,y:number,t:number) {
   c.restore();
 }
 
+// Use the very same crowns as the verge. Their penumbra crosses ground,
+// windscreen and luggage together. Distance fixes its position on reload.
+let shadeTile: HTMLCanvasElement | undefined;
+function crowns(c:Brush,offset:number,cx:number,cy:number,light:number) {
+  const size=1024;
+  if (!shadeTile) {
+    const oak=sprite('forest_stands_oak'), beech=sprite('forest_stands_beech');
+    if (!oak || !beech) return;
+    shadeTile=document.createElement('canvas');
+    shadeTile.width=size; shadeTile.height=640;
+    const mask=shadeTile.getContext('2d')!;
+    mask.filter='blur(5px)';
+    for (let i=0;i<9;i++) {
+      const x=hash2(i,1,93)*size;
+      const y=i%2 ? -155 : 315;
+      const width=182+hash2(i,2,93)*292;
+      for (const shift of [-size,0,size]) {
+        mask.drawImage((i%3 ? oak : beech).img,x+shift,y,width,width*1.04);
+      }
+    }
+    mask.filter='none';
+    mask.globalCompositeOperation='source-in';
+    mask.fillStyle='#261e2d';
+    mask.fillRect(0,0,size,640);
+    mask.globalCompositeOperation='destination-in';
+    const fade=mask.createLinearGradient(0,0,0,640);
+    fade.addColorStop(0,'transparent'); fade.addColorStop(.21,'black');
+    fade.addColorStop(.75,'black'); fade.addColorStop(1,'transparent');
+    mask.fillStyle=fade; mask.fillRect(0,0,size,640);
+  }
+  c.save();
+  c.globalAlpha *= .23 * (1-.82*light);
+  c.transform(1,-SLOPE,.28,1,0,cy+cx*SLOPE);
+  for (let x=-(offset%size)-size; x<1500; x+=size) c.drawImage(shadeTile,x,-365);
+  c.restore();
+}
+
+// Front and rear axles encounter the same ruts in sequence. Attenuate
+// motion at walking speed, then settle the nose as the brakes release.
+export function roadSuspension(metres:number,speed:number,outbound:boolean) {
+  const moving=smoothstep(0,4,speed);
+  const road=(m:number)=>.5*Math.sin(1.38*m)+.29*Math.sin(2.74*m+.9)+.14*Math.sin(4.6*m);
+  const front=road(metres), back=road(metres-1.9*PX_PER_TILE/PX_PER_METRE);
+  const u=Math.min(1,Math.max(0,speed/9.6));
+  const dip=4*u*(1-u);
+  return {
+    shake: moving*(front+back)*.57 + dip*.24,
+    pitch: (outbound ? 1 : -1)*(.008*moving*(front-back)+.021*dip),
+    brake: 1-smoothstep(9.1,9.59,speed),
+  };
+}
+
 export function countryRoad(c:Brush, seed:number, metres:number, speed:number, remaining:number,
-  outbound:boolean, approach:Approach|undefined, time:number, dusk:number, oneArm:boolean) {
+  outbound:boolean, approach:Approach|undefined, time:number, dusk:number, oneArm:boolean, condition?:WagonCondition) {
   const turn=wagonTurn(oneArm);
   if (!turn) return false;
   surface ??= c.createPattern(roadSurface(),'repeat');
@@ -166,19 +219,16 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
   row(-1);
   const x = cx-231-remaining*PX_PER_METRE;
   if (approach && x>-300) stop(c,approach,x,cy+(cx-x)*SLOPE,time);
-  for(let i=0;i<13 && speed>0;i++) {
-    const life=(time*1.35+i/13)%1;
-    c.fillStyle='rgba(232,185,119,'+(.105*(1-life)*speed/9.6)+')';
-    c.beginPath(); c.ellipse(cx+110+170*life,cy-38-137*life+(i%3)*15,21+43*life,12+32*life,-.25,0,Math.PI*2); c.fill();
-  }
+  drawRoadWake(c,cx,cy,metres,speed,time,condition?.wet ?? 0);
   // Undo the scenery flip and draw the opposing angle of the same model.
   // The replacement door and Hugo stay on the driver's side.
   c.save();
   if (outbound) { c.translate(2*cx,0); c.scale(-1,1); }
   drawDepartingCar(c,{kind:'driving',position:{x:0,y:0},turn,yaw,oneArm,steer:0,distance:travel/PX_PER_TILE,
-    brake:1-smoothstep(7.5,9.5,speed), pitch:0,shake:.38*Math.sin(metres*2.7)*smoothstep(0,4,speed),headlights},
-    {x:cx,y:cy},HEIGHT);
+    ...roadSuspension(metres,speed,outbound),headlights},
+    {x:cx,y:cy},HEIGHT,condition);
   c.restore();
+  crowns(c,offset,cx,cy,headlights);
   row(1);
   const shade=c.createRadialGradient(cx,cy,147,cx,cy,760);
   shade.addColorStop(0,'#fff2c405');shade.addColorStop(1,'#210e0696');c.fillStyle=shade;c.fillRect(0,0,1280,720);

@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { BRAKING_SECONDS, journey, roadMotion, type Approach, type Journey } from '../core/journey';
 import type { GameState } from '../core/types';
 import { calmMotion } from '../render/lighting';
@@ -94,8 +95,10 @@ export class RoadDrive {
     const time = arrivalAge === 'stop' ? duration : Math.min(duration, this.elapsed + arrivalAge);
     const motion = roadMotion(duration - time, true);
     const distance = roadMotion(duration, true).remaining - motion.remaining + this.extraDistance;
+    const condition = wagonCondition(this.state, time);
     return countryRoad(ctx, this.state.seed + this.state.day*17, still ? 0 : distance,
       still ? 0 : motion.speed, still ? 0 : motion.remaining, this.outbound || !!this.state.escape,
-      approach, still ? 0 : time, dusk, oneArmed(this.state));
+      approach, still ? 0 : time, dusk, oneArmed(this.state),
+      this.outbound && !this.state.escape ? { ...condition, load: 0 } : condition);
   }
 }

@@ -1,3 +1,4 @@
+import type { WagonCondition } from '../core/wagon-condition';
 import type { landing, Passage } from '../core/escape';
 import riverUrl from '../assets/escape-river.webp';
 import { drawFilmWagon } from './escape-film';
@@ -113,7 +114,9 @@ function shears(c: Brush, time: number) {
   c.restore();
 }
 
-export function paintPassage(c: Brush, move: Passage, t: number, oneArm = false) {
+export interface CrossingWear { before: WagonCondition; after: WagonCondition }
+
+export function paintPassage(c: Brush, move: Passage, t: number, oneArm = false, crossing?: CrossingWear) {
   c.save();
   c.scale(1280/836,720/470);
   const cutting = move==='cut' && t < 1;
@@ -142,7 +145,13 @@ export function paintPassage(c: Brush, move: Passage, t: number, oneArm = false)
     const distance = u*635;
     const bounce = ferry ? Math.sin(distance*.046)*4*(1-ease(260,340,distance)) : 1.4*Math.sin(distance*.08);
     // The ramp covers 32 painted pixels per turn of one radian, equivalent to .30 tiles.
-    drawFilmWagon(c,x,y,w,ferry?'ferry':'rear',distance*.30/32,bounce,ferry?ease(2.15,2.55,t):0,oneArm);
+    const wash = ferry ? 0 : ease(.58,1.66,elapsed);
+    const wagon = crossing && {
+      ...crossing.before,
+      mud: crossing.before.mud + wash*(crossing.after.mud-crossing.before.mud),
+      wet: ferry ? crossing.before.wet : ease(.52,.84,elapsed),
+    };
+    drawFilmWagon(c,x,y,w,ferry?'ferry':'rear',distance*.30/32,bounce,ferry?ease(2.15,2.55,t):0,oneArm,wagon);
     if (!ferry) wake(c,t,x,y,w);
   }
   c.restore();

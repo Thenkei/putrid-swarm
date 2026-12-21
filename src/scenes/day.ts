@@ -304,6 +304,8 @@ export class DayScene implements Scene {
   private readonly particles: Particle[] = [];
   private readonly workHistory = new YardHistory();
   private readonly construction = new Map<number, Construction>();
+  /** One pair of boots, even when a whole row or a repair list goes through. */
+  private workingAt: RepairKey | undefined;
   private dismantling: { readonly device: DeviceInstance; readonly lift: number; age: number }[] = [];
   private readonly deviceWork = new Map<number, DeviceWork>();
   private readonly doorWork = new Map<SectorId, DoorWork>();
@@ -2175,6 +2177,7 @@ export class DayScene implements Scene {
     this.placed = null;
     this.hoverDevice = null;
     this.construction.clear();
+    this.workingAt = undefined;
     this.dismantling = [];
     this.deviceWork.clear();
     this.doorWork.clear();
@@ -2204,7 +2207,9 @@ export class DayScene implements Scene {
     this.moveView(project(this.view, target.cx, target.cy), { x: (RECT.x + SIDEBAR_X) / 2, y: RECT.y + RECT.h / 2 }, 1);
     const message = fmt(line('{n} {n:réparation|réparations}', '{n} {n:repair|repairs}'), { n: steps.length });
     const targetKey = steps.length > 1 ? steps.length : typeof last === 'number' ? this.state.yard.devices.find(d => d.id === last)!.type : last;
-    return this.apply(result, message + ' · ' + clockLabel(result.value.hoursLeft), 'build', { kind: 'repair', target: targetKey });
+    const applied = this.apply(result, message + ' · ' + clockLabel(result.value.hoursLeft), 'build', { kind: 'repair', target: targetKey });
+    if (applied) this.workingAt = last; // Follow the same job as the camera.
+    return applied;
   }
 
   /** Repairs every broken device the stock and the daylight allow, and says what is left. */
@@ -2311,17 +2316,17 @@ export class DayScene implements Scene {
   /** Visual work follows the successful transaction, including each paid repair in a partial batch. */
   private recordWork(before: GameState['yard'], after: GameState['yard']): boolean {
     if (before === after) return false;
-    let repaired = false;
+    let repaired: RepairKey | undefined;
     if (after.houseHp > before.houseHp) {
       this.houseWork = { from: before.houseHp, age: 0 };
-      repaired = true;
+      repaired = 'house';
     }
     for (const sector of SECTOR_IDS) {
       const previous = before.barricades[sector];
       const next = after.barricades[sector];
       if (next.hp > previous.hp || next.level > previous.level) {
         this.doorWork.set(sector, { from: previous.hp, fromLevel: previous.level, age: 0 });
-        repaired = true;
+        repaired = sector;
       }
     }
     if (before.devices !== after.devices) {
@@ -2337,11 +2342,12 @@ export class DayScene implements Scene {
           this.deviceWork.delete(device.id);
         } else if (next.hp > device.hp || (device.broken && !next.broken)) {
           this.deviceWork.set(device.id, { from: device.hp, wasBroken: device.broken, age: 0 });
-          repaired = true;
+          repaired = device.id;
         }
       }
     }
-    return repaired;
+    if (repaired !== undefined) this.workingAt = repaired;
+    return repaired !== undefined;
   }
 
   private placeDevices(result: Result<GameState, YardError>): void {
@@ -2369,6 +2375,7 @@ export class DayScene implements Scene {
     else {
       const height = type === 'log' ? 7 : type === 'horn' ? 3 : 12;
       this.construction.set(id, { at: last, height, type, age: 0 });
+      this.workingAt = id;
     }
   }
 
@@ -2407,8 +2414,6 @@ export class DayScene implements Scene {
   private deviceVisuals(hoverId?: number, marksSilent = false) {
     const state = this.state;
     const repairs = this.repairPreview?.devices ?? (this.drag?.moved ? undefined : this.drag?.repairs);
-    // A drag can place a whole row. Hugo follows the last successful cell.
-    const last = this.construction.size ? Math.max(...this.construction.keys()) : -1;
     return state.yard.devices.map(d => {
       const job = this.construction.get(d.id);
       const repaired = this.batchRepair || this.hoverDevice?.id === d.id ? repairs?.get(d.id) : undefined;
@@ -2416,7 +2421,6 @@ export class DayScene implements Scene {
       return {
         ...dayDeviceVisual(repaired ?? d, d.id === hoverId, marksSilent && wasSilent(state, d)),
         ...(job && !calmMotion() && { assemblyAge: job.age }),
-        ...(last === d.id && job && { builder: { oneArm: !hasLeftArm(state) } }),
         placementLift: this.placementLift(d.id), repairPreview: repaired !== undefined,
         ...(work && { repair: work }),
       };
@@ -2545,6 +2549,7 @@ export class DayScene implements Scene {
       this.houseWork.age += dt;
       if (this.houseWork.age >= WORK_SECONDS) this.houseWork = undefined;
     }
+    if (!this.construction.size && !this.deviceWork.size && !this.doorWork.size && !this.houseWork) this.workingAt = undefined;
     if (paintingWork && this.mode.kind !== 'build' && this.app.pointer.overCanvas && !this.drag) this.updateHover(this.app.pointer);
     if (this.drag?.touch && !this.drag.loupe && !this.drag.moved && !this.drag.plan &&
         performance.now() - this.drag.started >= AIM_HOLD_MS) this.beginAim();
@@ -2590,6 +2595,7 @@ export class DayScene implements Scene {
       }),
       ...(this.doorWork.size && { doorWork: this.doorWork }),
       ...(this.houseWork && { houseWork: this.houseWork }),
+      ...(this.workingAt !== undefined && !calmMotion() && { worker: { key: this.workingAt, oneArm: !hasLeftArm(state) } }),
       particles: this.particles,
       ghost,
       ...(plan?.posts.length && { fencePlan: plan.posts, fenceGaps: plan.gaps }),

@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 // A short beat in the old break between the refuge and the village, and back with the boot full.
 
 import { refugeWear } from '../core/refuge';
@@ -6,7 +7,7 @@ import { RoadDrive } from './road-drive';
 import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
-import { wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
+import { scuffedBy, wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
 import { DAY_HOURS } from '../core/data/locations';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import type { GameState } from '../core/types';
@@ -118,11 +119,16 @@ export class TravelScene implements Scene {
       const plate = variants[outings % variants.length];
       if (plate && sprite(plate)) this.plate = plate;
       const armless = oneArmed(departure);
-      const full = !outings || (armless && !departure.flags['fm:thought:arm']) || !!this.plan?.warning || this.impacts.size > 0;
+      const eventful = !outings || (armless && !departure.flags['fm:thought:arm']) || !!this.plan?.warning || this.impacts.size > 0;
       this.stills = calmMotion();
-      if (full || !this.stills) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      if (eventful || !this.stills) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      // Check the yard before the wagon leaves. A climb is worth showing
+      // even on a repeat outing with a completely clear driving route.
+      const approach = this.shot ? heroApproachShot(this.stills ? 0 : outings, armless,
+        departure.yard.houseHp / HOUSE_MAX_HP, departure.yard.devices) : null;
+      const full = eventful || !!approach?.climbs.length;
       if (this.shot && full) {
-        this.approach = heroApproachShot(this.stills ? 0 : outings, armless, departure.yard.houseHp / HOUSE_MAX_HP);
+        this.approach = approach;
         if (this.approach && sprite('yard_cat')) this.catWake = catWakeTime(this.approach);
         if (this.stills && !this.approach) this.shot = null;
       }
@@ -329,6 +335,12 @@ export class TravelScene implements Scene {
       if (crossed(this.stills ? STILL_SEATED + .12 : boardingStart + shot.ignitionAt)) this.startEngine();
       if (crossed(this.stills ? STILL_ROAD : boardingStart + shot.forwardAt)) audio.setAmbience('car', 1);
       if (!this.stills) {
+        if (approach) {
+          // Short pivot step, then the hand closes on the door handle.
+          const [,turn,handle] = shot.board.keys;
+          if (crossed(boardingStart + turn! + .22 * (handle! - turn!))) audio.play('step_gravel', .24, .93);
+          if (crossed(boardingStart + handle!)) audio.play('hand', .32, .88);
+        }
         if (shot.reverseEnd && crossed(boardingStart + shot.rollAt + .15)) audio.play('wagon_gravel', .6, .84);
         if (crossed(boardingStart + shot.forwardAt + .23)) audio.play('wagon_gravel', .8, 1.08);
         if (crossed(roadStart - .25)) audio.play('hedge_leaves', .32, .78);
@@ -424,7 +436,13 @@ export class TravelScene implements Scene {
         }
       }
       const devices = drivewayDevices(yard, this.impacts, this.stills ? -1 : boardingTime - shot.rollAt, particles);
+      const wagon = wagonCondition(departure);
+      let scratches = wagon.scratches;
+      for (const hit of this.impacts.values()) {
+        if (boardingTime >= shot.rollAt + hit.at) scratches = scuffedBy(scratches, hit);
+      }
       drawWorld(ctx, view, {
+        wagon: { ...wagon, scratches },
         time: this.app.time,
         night: false,
         daylightProgress: dusk,
@@ -440,7 +458,7 @@ export class TravelScene implements Scene {
         departureRoute: shot.route,
         homesteadLife: { day: departure.day, hornAge: this.stills || boardingTime < shot.ignitionAt ? -1 : boardingTime - shot.ignitionAt },
         ...(cat && { yardCat: cat }),
-        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk, this.approach && sampleApproach(this.approach, this.approach.duration).stride?.way) }),
+        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk, approach?.plan.legs.at(-1)?.way) }),
         ...(hero && hero.shot.start !== 'window' && hero.opening > 0 && { houseDoor: { sector: hero.shot.start, open: hero.opening } }),
         devices,
         barricades: yard.barricades,

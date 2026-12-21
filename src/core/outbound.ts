@@ -1,6 +1,6 @@
 import { shouldPlayCrossing } from './crossing';
 import { LOCATIONS } from './data/locations';
-import { driveThroughYard } from './driveway';
+import { passDriveway } from './driveway';
 import { daylightMinutes, isUnlocked, roundTripHours, visitBudget } from './game';
 import { readParkedView, type ParkedView } from './journey';
 import { roadStop } from './roadside';
@@ -29,7 +29,7 @@ export function outboundStop(state: GameState, selected: LocationId, searches: R
     : shouldPlayCrossing(state, selected) ? 'herd' : null;
   if (!stop) return null;
   const outbound: Outbound = { selected, destination: selected, searches: Object.fromEntries(searches), stop };
-  return { ...state, yard: driveThroughYard(state.yard), outbound };
+  return { ...passDriveway(state), outbound };
 }
 
 /** Turning round preserves the tip, radio and driveway damage. */

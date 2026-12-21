@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { endingId } from '../core/endings';
 import { beforeEmptyTank, CB, CONVOY, convoyChannel, escapeGear, landing, moves, route, travelEstimate, type EscapeGear, type Move, type Route } from '../core/escape';
 import type { App, Scene } from '../engine/app';
@@ -161,7 +162,7 @@ export class EscapeScene implements Scene {
     root.append(panel);
     this.app.ui.replaceChildren(root);
     heading.focus({ preventScroll: true });
-    if (shot) this.screening = new Screening(shot, r, panel, heading);
+    if (shot) this.screening = new Screening(shot, r, panel, heading, wagonCondition(state));
   }
 
   private tracks(root: HTMLElement, panel: HTMLElement, ferry: boolean) {
@@ -241,7 +242,8 @@ export class EscapeScene implements Scene {
     audio.play('click');
     this.save(next, r);
     if (move === 'cross' || move === 'cut' || move === 'guide') {
-      this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app), !!r.week?.oneArm));
+      const crossing = { before: wagonCondition(state), after: wagonCondition(this.app.state!) };
+      this.app.go(() => new RiverTrip(this.app.ui, move, clock(r.minutes), () => goEscape(this.app), !!r.week?.oneArm, crossing));
     } else if (['alone', 'can', 'cutters', 'tracks', 'arrow', 'postal', 'rescue', 'leave', 'siding', 'packAid', 'fill', 'rush', 'vouch', 'drop', 'pass'].includes(move)) {
       goTravel(this.app, { plate: 'plate_drive_road', title: titles()[r.stop], sub: clock(r.minutes),
         ignitionAt: this.app.time, next: () => goEscape(this.app) });

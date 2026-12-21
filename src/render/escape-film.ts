@@ -1,3 +1,5 @@
+import type { WagonCondition } from '../core/wagon-condition';
+import { parkedWear, wetTyres } from './wagon-wear';
 import valleyUrl from '../assets/escape-valley.webp';
 import peopleUrl from '../assets/escape-passengers.webp';
 import type { EscapeEnding } from '../core/escape';
@@ -191,7 +193,8 @@ function lastBus(c: Ctx, t: number) {
 
 /** Scale both the ramp and ridge paintings about the lowest tyre. */
 export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
-  view: 'front' | 'rear' | 'ferry' | 'parked', distance: number, bounce: number, brake = 0, oneArm = false) {
+  view: 'front' | 'rear' | 'ferry' | 'parked', distance: number, bounce: number, brake = 0, oneArm = false,
+  wagon?: WagonCondition) {
   const front = view === 'front', ferry = view === 'ferry';
   const turn = front && wagonTurn(oneArm);
   const rear = !front && view !== 'parked' && sprite(ferry ? WAGON.ferry : WAGON.occupied);
@@ -214,7 +217,7 @@ export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
   c.restore();
   if (turn) {
     drawDepartingCar(c, {kind:'driving', oneArm, position:{x:0,y:0}, turn, yaw:0, steer:0, distance,
-      brake, pitch:0, shake:bounce/(WAGON.h*.009), headlights:0}, {x:0,y:0}, WAGON.h);
+      brake, pitch:0, shake:bounce/(WAGON.h*.009), headlights:0}, {x:0,y:0}, WAGON.h, wagon);
   } else {
     // The driver's replacement door faces the ferry camera, the yellow
     // passenger door faces the ford. Only mirror the static fallback.
@@ -225,12 +228,16 @@ export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
     }
     c.drawImage(car.img,0,0,WAGON.w,WAGON.h);
     if (rear) drawRearWheels(c, rear, ferry, distance);
-    if (brake) {
+    if (wagon) {
+      parkedWear(c,wagon,!front,ferry && !!rear);
+      if (rear) wetTyres(c,ferry ? WAGON.ferryHubs : WAGON.rearHubs,wagon.wet);
+    }
+    if (rear) {
       c.globalCompositeOperation = 'screen';
-      c.globalAlpha *= brake;
+      c.globalAlpha *= .14+.86*brake;
       for (const [lx,sy] of WAGON.tailLights) {
         const sx = ferry && rear ? WAGON.w-lx : lx;
-        const lamp = c.createRadialGradient(sx,sy,0,sx,sy,18);
+        const lamp = c.createRadialGradient(sx,sy,0,sx,sy,9+9*brake);
         lamp.addColorStop(0,'#ffb554'); lamp.addColorStop(.35,'#ff3e10'); lamp.addColorStop(1,'#ff240000');
         c.fillStyle = lamp; c.fillRect(sx-18,sy-18,36,36);
       }
@@ -239,7 +246,7 @@ export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
   c.restore();
 }
 
-function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm: boolean) {
+function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm: boolean, wagon?: WagonCondition) {
   landscape(c,1);
   const u = returning ? 1-ease(.1,3.5,t) : parked ? .46 : .06 + .91 * (1-(1-clamp01(t/6))**1.45);
   // Follow the bend as it recedes, with the wheels on the gravel.
@@ -250,7 +257,7 @@ function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm:
   // the inverse scale (1 + 5u) to keep the wheels rolling into the bend.
   const distance = 8*(u+2.5*u*u);
   drawFilmWagon(c,x,y,width,returning ? 'front' : parked ? 'parked' : 'rear',
-    returning ? 28-distance : distance, parked ? 0 : Math.sin(t*17)*WAGON.w*.005, 0, oneArm);
+    returning ? 28-distance : distance, parked ? 0 : Math.sin(t*17)*WAGON.w*.005, 0, oneArm, wagon);
   shade(c, .37*(1-ease(0,3,t)));
 }
 
@@ -305,16 +312,16 @@ function ferryman(c: Ctx, t: number) {
   c.restore();
 }
 
-export function paintFilm(c: Ctx, shot: Shot, t: number, drummer: boolean, pack: boolean, oneArm = false) {
+export function paintFilm(c: Ctx, shot: Shot, t: number, drummer: boolean, pack: boolean, oneArm = false, wagon?: WagonCondition) {
   c.save();
   switch (shot) {
     case 'detour': house(c,t); break;
     case 'cold': mirrorAttack(c,t); break;
     case 'bus': lastBus(c,t); break;
-    case 'survivors': sunrise(c,t,false,false,oneArm); break;
-    case 'ridge': sunrise(c,t,false,true,oneArm); break;
+    case 'survivors': sunrise(c,t,false,false,oneArm,wagon); break;
+    case 'ridge': sunrise(c,t,false,true,oneArm,wagon); break;
     case 'sunday':
-      if (t < 3.5) sunrise(c,t,true,false,oneArm);
+      if (t < 3.5) sunrise(c,t,true,false,oneArm,wagon);
       else {
         const hall = sprite('plate_finale_shed');
         if (hall) c.drawImage(hall.img,0,0,1280,720);

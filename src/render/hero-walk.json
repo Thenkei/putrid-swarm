@@ -4,19 +4,46 @@
   "cellWidth": 288,
   "cellHeight": 352,
   "haltFrames": 8,
+  "profile_right": {
+    "footX": 112,
+    "footY": 264,
+    "height": 246,
+    "step": [
+      -117,
+      0
+    ]
+  },
+  "profile_left": {
+    "footX": 112,
+    "footY": 264,
+    "height": 246,
+    "step": [
+      117,
+      0
+    ]
+  },
+  "away": {
+    "footX": 112,
+    "footY": 264,
+    "height": 246,
+    "step": [
+      0,
+      41
+    ]
+  },
   "right": {
     "footX": 165.2,
     "footY": 322.2,
     "height": 304.5,
     "step": [
       -110.8,
-      -40.0
+      -40
     ]
   },
   "left": {
     "footX": 135.4,
-    "footY": 326.0,
-    "height": 305.0,
+    "footY": 326,
+    "height": 305,
     "step": [
       66.1,
       -43.8
@@ -28,13 +55,13 @@
     "height": 304.5,
     "step": [
       3.6,
-      -45.0
+      -45
     ]
   },
   "up": {
-    "footX": 137.0,
-    "footY": 322.0,
-    "height": 303.0,
+    "footX": 137,
+    "footY": 322,
+    "height": 303,
     "step": [
       -108.5,
       42.5
@@ -42,8 +69,8 @@
   },
   "up_left": {
     "footX": 151.2,
-    "footY": 322.0,
-    "height": 303.0,
+    "footY": 322,
+    "height": 303,
     "step": [
       108.5,
       42.5
