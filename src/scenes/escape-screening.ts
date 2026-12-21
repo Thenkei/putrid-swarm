@@ -1,3 +1,4 @@
+import type { WagonCondition } from '../core/wagon-condition';
 import type { Route } from '../core/escape';
 import { audio, type Sfx } from '../engine/audio';
 import { watched, markWatched } from '../engine/replays';
@@ -46,7 +47,7 @@ export class Screening {
   private rehearsal: ReturnType<typeof audio.rehearsal> | undefined;
 
   constructor(private readonly shot: Shot, private readonly route: Route,
-    private readonly panel: HTMLElement, private readonly heading: HTMLElement) {
+    private readonly panel: HTMLElement, private readonly heading: HTMLElement, private readonly wagon?: WagonCondition) {
     if (shot === 'forest') return;
     this.strip.append(el('span', { text: caption(shot, !!route.week?.drummer) }), this.skip);
     panel.after(this.strip);
@@ -112,7 +113,7 @@ export class Screening {
   draw(ctx: CanvasRenderingContext2D) {
     const still = this.shot === 'forest' ? 4 : this.shot === 'cold' ? 3.52 : this.shot === 'bus' ? 5.85 : seconds[this.shot];
     const week = this.route.week;
-    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,!!week?.drummer,!!week?.wolves,!!week?.oneArm);
+    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,!!week?.drummer,!!week?.wolves,!!week?.oneArm,this.wagon);
   }
 
   stop() {

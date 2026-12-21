@@ -25,7 +25,7 @@ import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
 import { gain } from './yard';
 import { SHELLS, afterFiring, withGunFired, withShellsFound, withShellsTaken } from './shells';
-import { driveThroughYard } from './driveway';
+import { passDriveway } from './driveway';
 import { withLetterUnderDoor } from './registered-letter';
 import { isDetectorSpot, withDetectorFound } from './dead-channel';
 import { withRattleNight } from './rattle';
@@ -347,7 +347,7 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
 
   const progress = state.locations[id];
   const rng = createRng(state.rng);
-  const { outbound, ...arrival } = openViceOnReturn(state, id);
+  const { outbound, ...arrival } = passDriveway(openViceOnReturn(state, id));
   const looted = rollLooting(arrival, location, rng);
   // Every approach, including the farm track, reaches the same shutter. The
   // visit is rolled once. Reloading here must not cost a second drive or gift.
@@ -360,7 +360,6 @@ export function travelTo(state: GameState, id: LocationId, yardMinutes?: number)
   const visit = { ...progress, visits: progress.visits + 1, lootCheckedDay: progress.lootCheckedDay === null ? null : state.day };
   let next: GameState = {
     ...arrival,
-    yard: outbound ? arrival.yard : driveThroughYard(arrival.yard),
     where: id,
     hoursLeft: state.hoursLeft - location.travelHours,
     outing,
@@ -618,7 +617,7 @@ export function arriveHome(state: GameState): Result<Arrival, DayError> {
   if (state.encounter) return err({ code: 'encounter_pending' });
   const { trunk, parted, state: unloaded } = unloadMoped(state, state.outing.trunk, state.outing.parted);
   return ok({
-    state: { ...withShellsFound(unloaded, state.outing.shells ?? 0), yard: driveThroughYard(unloaded.yard), where: 'home', inventory: gain(state.inventory, trunk), outing: null },
+    state: { ...passDriveway(withShellsFound(unloaded, state.outing.shells ?? 0)), where: 'home', inventory: gain(state.inventory, trunk), outing: null },
     brought: trunk,
     parted,
     marks: state.outing.marks,

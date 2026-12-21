@@ -14,6 +14,7 @@ import { cubSpoor, easeLens, lotLens, lotView, tinPoint, trackPoint, trackExit, 
 import type { Enemy } from '../core/night';
 import { actCel, footfalls, footstepSound, heroApproachShot, leadAfter, sampleApproach, SETTLE, STEP_OFF, strideAt, stridePlan, TIN_KEYS, type ApproachingHero, type Stride, type StridePlan } from '../render/hero-approach';
 import { project, unproject, type Point, type View } from '../render/projection';
+import { RUN_STRIDE } from '../render/hero-run';
 import { THRESHOLDS } from '../house-layout';
 import { say } from '../engine/voice';
 import { S } from '../engine/i18n';
@@ -99,6 +100,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   let sawCrowd=false,lastClose=0;
   let hero:ApproachingHero|null=null, elapsed=0, yardLive=true, heldAt=0, struck:number|null=null, voiceUntil=0, stageLine='';
   let steps:Point[]=[], walked:Point[]=[landing], walkEnd:'tin'|'trail'|'home'|'wood'='trail', lastStep=0;
+  let running=false;
   // The painted strides of the route he is on, how long he stands lifting a boot before he sets off, and the
   // last cel a footstep was listened for on.
   let plan:StridePlan|undefined, setOff=0, heard:Stride|undefined, heardOn:'door'|'route'='door';
@@ -231,6 +233,11 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   function yard() {
     const shake=still()?{x:0,y:0}:tremor(elapsed,jolt*Math.exp(-(elapsed-joltAt)*7));
     const seen=shake.x||shake.y?lotLensShifted(shake):lens;
+    // At a halt he draws breath more sharply as a walker closes in.
+    if(hero && !still()){
+      const gap=crowd.reduce((d,e)=>canGrab(e)?Math.min(d,Math.hypot(e.x-heroFoot.x,e.y-heroFoot.y)):d,5);
+      hero={...hero,clock:elapsed,alert:1-smoothstep(1.5,5,gap),fatigue:running?1:0};
+    }
     crowd=camera(canvas,'grange',undefined,{view:seen,hero,held:!yardLive||struck!==null,elapsed,struck,...(attack&&{attack}),
       spoor,cubAge:yardLive?hunt.age():CUB_REACHES_WOOD,fresh})??[];
     place();
@@ -282,7 +289,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   }
   function pose(p:Point,fx:number,fy:number,frame:number,stride?:Stride) {
     heroFoot=p;
-    if(approach) hero={shot:approach,position:p,opening:0,lift:0,frame,left:fx<fy,...(stride&&{stride})};
+    if(approach) hero={shot:approach,position:p,opening:0,lift:0,frame,left:fx<fy,...(stride&&{stride}),run:running};
   }
   function emerge(){
     audio.play('moped_door',.65);
@@ -291,14 +298,18 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   }
   function move(end:typeof walkEnd, waypoints:Point[]) {
     walkEnd=end; steps=[heroFoot,...waypoints]; lastStep=0;
+    // He approaches quietly, then breaks into a run to reach the cub or
+    // escape the clearing. Keep the route and the time available unchanged.
+    running=end==='wood'||(end==='home'&&(phase==='forest'||phase==='warning'||phase==='arrive'));
     // From standing he lifts a boot on the spot first; turned back mid-stride he is already on his way. Into the
     // wood he walks on out of the picture; anywhere else the last step brings him to a stop.
     const standing=hero?.stride?.halt!==undefined;
     setOff=standing&&approach?.cycle?STEP_OFF:0;
-    plan=approach?.cycle?stridePlan(steps,{lead:leadAfter(hero?.stride),halts:end!=='wood'}):undefined;
+    plan=approach?.cycle?stridePlan(steps,{lead:leadAfter(hero?.stride),halts:end!=='wood',
+      ...(running&&{strideCells:RUN_STRIDE})}):undefined;
     view('walk',L('La cour','The yard'),'');
     if(end==='tin'||end==='trail'){
-      // He is running: the way back is offered where the hand already is, not on a door that slides across the frame.
+      // Keep the way back under the player's hand as the door moves out of the picture.
       choice(L('Rentrer à la maison','Go back inside'),50,84,'ArrowDown',()=>{
         const passed=[steps[0]!];
         let distance=Math.max(0,time-setOff)*4.4;
@@ -637,6 +648,7 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     } else if(phase==='walk'){
       const speed=4.4, distance=Math.max(0,time-setOff)*speed;
       const point=walkRoute(steps,distance), ahead=walkRoute(steps,distance+2.4);
+      const length=plan?.length??steps.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-steps[i]!.x,p.y-steps[i]!.y),0);
       // The painted stride follows the ground he covers; the four older cels keep their own beat as the fallback.
       pose(point,point.fx,point.fy,Math.floor(distance/.54)%4,plan&&strideAt(plan,distance,0,time<setOff?time:undefined));
       if(!point.done){heard=hero?.stride;heardOn='route';}
@@ -644,14 +656,21 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
       // and the path deal their four recordings, the lone gravel one is pitched a little each time. None once he stops.
       for(const fall of plan?footfalls(plan,lastStep,distance):[]){
         const sound=footstepSound(fall);
-        audio.play(sound,.35,sound==='step_gravel'?1+.06*Math.sin((fall.x+fall.y)*11):1);
+        const pitch=sound==='step_gravel'?1+.06*Math.sin((fall.x+fall.y)*11):1;
+        audio.play(sound,running?.52:.35,pitch*(running?1.12:1));
       }
       lastStep=distance;
+      if(running) {
+        // The branches brush his jacket on the way through in either direction.
+        once('brush',walkEnd==='home'||distance>=length-1.6,()=>audio.play('hedge_leaves',.46,1.14));
+        if(struck!==null&&walkEnd==='wood')once('pursuit',distance>1&&near(point,3),()=>{
+          audio.play('groan',.52,1.07);shove(1.7);
+        });
+      }
       // Running from a yard he has just woken, the camera stays back enough to keep them in the frame.
       aim(lotLens({x:clamp((point.x+ahead.x)/2,5.5,17.5),y:clamp((point.y+ahead.y)/2,5,18)},walkEnd==='wood'&&struck!==null?1.08:1.3),dt,3,point);
       if(point.done){
         if(walkEnd==='home'){
-          const length=steps.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-steps[i]!.x,p.y-steps[i]!.y),0);
           const backTime=time-setOff-length/speed;
           // The trailing boot comes down at the foot of the steps; then he backs up them into the hall.
           if(plan && backTime<SETTLE){pose(point,point.fx,point.fy,0,strideAt(plan,plan.length,backTime));treads(hero?.stride,'route',footstepSound(point),.35);}
@@ -661,7 +680,6 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
         else {walked=steps;atPlace();}
       }
       yard();
-      const length=steps.slice(1).reduce((n,p,i)=>n+Math.hypot(p.x-steps[i]!.x,p.y-steps[i]!.y),0);
       // He turns his head to the wood as he reaches it, and from it when he runs.
       if(walkEnd==='wood')whip(900*clamp(1-(length/speed+setOff-time)/WHIP,0,1)**2);
       else if(walkEnd==='home')whip(900*(1-clamp((elapsed-whipIn)/WHIP,0,1))**2);

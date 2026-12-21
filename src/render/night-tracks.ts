@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
 import { GRID_H, GRID_W } from '../core/map';
@@ -26,6 +27,7 @@ export function dawnYard(state: GameState, deviceId?: number): WorldFrame {
     fallenWhistle: whistleInGrass(state),
     packTrail: packTrail(state),
     carPresent: true,
+    wagon: wagonCondition(state),
     ...(wire ? { rattle: { sector: wire.sector, struckAt: null, height: wire.height, fate: wire.fate } }
       : { tinStake: { struckAt: null } }),
     wear: refugeWear(state),

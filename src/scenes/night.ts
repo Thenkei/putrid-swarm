@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { charges } from '../core/watch';
 import { hedgeView } from '../render/watch';
 import { HOUSE_CENTER } from '../core/map';
@@ -2576,6 +2577,7 @@ export class NightScene implements Scene {
       ...(this.wildlife.owl && { nightOwl: this.wildlife.owl }),
       ...(this.sunriseAge !== undefined && { sunriseAge: this.sunriseAge }),
       carPresent: true,
+      wagon: wagonCondition(this.state),
       wear: refugeWear(this.state),
       houseHpRatio: this.sim.houseHp / HOUSE_MAX_HP,
       houseBreaks: this.houseBreaks,

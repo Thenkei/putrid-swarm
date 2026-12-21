@@ -2105,13 +2105,13 @@
   },
   "car_turn_sweep": {
     "file": "sprites/car_turn_sweep.webp",
-    "w": 2880,
-    "h": 2280
+    "w": 3456,
+    "h": 3648
   },
   "wagon_cabin_one_arm": {
     "file": "sprites/wagon_cabin_one_arm.webp",
-    "w": 1290,
-    "h": 900
+    "w": 1548,
+    "h": 1440
   },
   "plate_crossing": {
     "file": "plates/plate_crossing.webp",
@@ -2153,10 +2153,30 @@
     "w": 2304,
     "h": 7040
   },
+  "hero_between": {
+    "file": "sprites/hero_between.webp",
+    "w": 2304,
+    "h": 2112
+  },
+  "hero_climb": {
+    "file": "sprites/hero_climb.webp",
+    "w": 2304,
+    "h": 1800
+  },
   "hero_halt": {
     "file": "sprites/hero_halt.webp",
     "w": 2304,
     "h": 7040
+  },
+  "hero_pivots": {
+    "file": "sprites/hero_pivots.webp",
+    "w": 2016,
+    "h": 2880
+  },
+  "hero_run": {
+    "file": "sprites/hero_run.webp",
+    "w": 2688,
+    "h": 3584
   },
   "hero_tin": {
     "file": "sprites/hero_tin.webp",
@@ -2863,6 +2883,11 @@
     "w": 4800,
     "h": 1776
   },
+  "wagon_board_ink": {
+    "file": "sprites/wagon_board_ink.webp",
+    "w": 2040,
+    "h": 1344
+  },
   "hero_window": {
     "file": "sprites/hero_window.webp",
     "w": 2400,
@@ -2880,7 +2905,17 @@
   },
   "wagon_tyres": {
     "file": "sprites/wagon_tyres.webp",
-    "w": 2880,
-    "h": 1410
+    "w": 3456,
+    "h": 3267
+  },
+  "wagon_motion": {
+    "file": "sprites/wagon_motion.webp",
+    "w": 1440,
+    "h": 750
+  },
+  "wagon_sill": {
+    "file": "sprites/wagon_sill.webp",
+    "w": 1152,
+    "h": 864
   }
 }

@@ -393,6 +393,12 @@ export type ShedChapter = 'quiet' | 'waiting' | 'freed' | 'finished' | 'chained'
 export const INTEL_IDS = ['stash', 'tonight', 'chief'] as const;
 export type Intel = (typeof INTEL_IDS)[number];
 
+/** Cosmetic wear, measured from clean (0) to fully marked (1). */
+export interface WagonWear {
+  readonly mud: number;
+  readonly scratches: number;
+}
+
 export interface GameState {
   readonly escape?: readonly import('./escape').Move[];
   readonly escapeGear?: import('./escape').EscapeGear;
@@ -418,6 +424,8 @@ export interface GameState {
   readonly shells?: number;
   /** The trip in progress; null at the refuge. */
   readonly outing: Outing | null;
+  /** Older campaigns can reconstruct dirt from visits, but have no collision history. */
+  readonly wagon?: WagonWear;
   /** The encounter in progress, at whatever stage it was left. */
   readonly encounter: Encounter | null;
   readonly people: Readonly<Partial<Record<RivalId, Acquaintance>>>;

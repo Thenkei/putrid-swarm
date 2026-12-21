@@ -4,6 +4,8 @@ import manifest from '../public/assets/manifest.json';
 import { carDepartureShot, departingCar, drawDepartingCar, wagonFrame } from '../src/render/car-departure';
 import { FORWARD_START, REVERSE_SECONDS } from '../src/core/car-path';
 import sweep from '../src/render/wagon-turn.json';
+import { wagonDetails } from '../src/render/wagon-details';
+import { roadSuspension } from '../src/render/country-road';
 import { drawForest, drawStand, projectStand } from '../src/render/forest';
 import { depthOf, project, type Rot, type View } from '../src/render/projection';
 import { DEPTH_SORTED_TREES, treesIn, type Tree } from '../src/render/scenery';
@@ -130,6 +132,65 @@ describe('the woodland fringe', () => {
   const angles = sweep.angles.map(degrees => degrees + 45);
   const stripHeight = (sweep.height-sweep.tyreTop)*sweep.resolution;
   const stripWidth = sweep.width*sweep.resolution;
+
+  it('keeps the lamps on the painted lenses and the grille moving in one direction', () => {
+    expect(angles).toHaveLength(48);
+    let previous = -Infinity;
+    for (const [i,tag] of sweep.tags.entries()) {
+      const { head, tail } = wagonDetails[tag]!;
+      const [x,y,k] = (sweep.places as Record<string, number[]>)[tag]! as [number,number,number];
+      const surface = (u:number,v:number) => alpha('car_turn_sweep',
+        (i%sweep.columns*sweep.width+x+k*u)*sweep.resolution,
+        (Math.floor(i/sweep.columns)*sweep.height+y+k*v)*sweep.resolution);
+      for (const [u,v] of head) expect(surface(u,v),tag).toBeGreaterThan(220);
+      if (tail) for (const v of [tail[1],tail[4]]) expect(surface(tail[0],v),tag).toBeGreaterThan(220);
+      const grille=x+k*(head[0][0]+head[1][0])/2;
+      expect(grille,tag).toBeGreaterThan(previous);
+      if (i) expect(grille-previous,tag).toBeLessThan(12);
+      previous=grille;
+    }
+  });
+
+  it('keeps contact shadows at the tread through both steering locks', () => {
+    expect(sweep.contacts).toHaveLength(sweep.hubs.length);
+    for (const [pose,contacts] of sweep.contacts.entries()) {
+      expect(contacts.length).toBeGreaterThanOrEqual(2);
+      expect(contacts.length).toBeLessThanOrEqual(3);
+      for (const [x,y] of contacts) {
+        const px=pose%sweep.columns*stripWidth+x!*sweep.resolution;
+        const py=Math.floor(pose/sweep.columns)*stripHeight+(y!-sweep.tyreTop)*sweep.resolution;
+        expect(alpha('wagon_tyres',px,py-3),String(pose)).toBeGreaterThan(120);
+        expect(alpha('wagon_tyres',px,py+3),String(pose)).toBeLessThan(120);
+      }
+    }
+  });
+
+  it('checks behind before reversing and settles on the road with the load on the rear springs', () => {
+    const reverse = carDepartureShot(false)!;
+    const forward = carDepartureShot(true,'forward')!;
+    const glance = departingCar(reverse,reverse.rollAt,0);
+    const ahead = departingCar(forward,forward.rollAt,0);
+    if (glance.kind!=='driving' || ahead.kind!=='driving') throw Error('Expected the driver');
+    expect(glance.lookBack).toBe(1);
+    expect(ahead.lookBack).toBe(0);
+    for (const outbound of [true,false]) {
+      expect(roadSuspension(70,0,outbound).shake).toBe(0);
+      expect(Math.abs(roadSuspension(70,0,outbound).pitch)).toBe(0);
+      expect(roadSuspension(70,4.8,outbound).pitch*(outbound ? 1 : -1)).toBeGreaterThan(0);
+      const paint=(load:number)=>{
+        const surface=new Surface();
+        drawDepartingCar(surface.ctx,{...glance,yaw:outbound ? -Math.PI/2 : 0},
+          {x:0,y:0},sweep.unit,{load,mud:0,scratches:0,wet:0});
+        const body=surface.draws.find(d=>d.image.key==='car_turn_sweep')!;
+        const rear=sweep.hubs[wagonFrame(outbound ? -Math.PI/2 : 0)]![outbound ? 0 : 1]!;
+        const y=map(body.matrix,body.source[0]+rear[0]!*sweep.resolution,body.source[1]+rear[1]!*sweep.resolution).y;
+        return { y, tyres:surface.draws.filter(d=>d.image.key==='wagon_tyres') };
+      };
+      const empty=paint(0), loaded=paint(1);
+      expect(loaded.tyres).toEqual(empty.tyres);
+      expect(loaded.y-empty.y).toBeGreaterThan(4);
+    }
+  });
 
   it.each(angles)('keeps the painted rims centred while rolling in either direction at %s degrees', angle => {
     const shot = carDepartureShot(false)!;
@@ -310,12 +371,13 @@ describe('the woodland fringe', () => {
   });
 
   it.each([
-    [4.85, 28.294, 17.667],
-    [5.40, 30.500, 14.251],
-  ] as const)('keeps the departing wagon behind the foreground branches at %s seconds', (time, gx, gy) => {
+    [3.15, 28.294, 17.667],
+    [3.70, 30.500, 14.251],
+  ] as const)('keeps the departing wagon behind the foreground branches %s seconds after rolling', (roll, gx, gy) => {
     vi.stubGlobal('document', { createElement: () => new Surface() });
     try {
-      const car = departingCar(carDepartureShot(false)!, time, .5), p = car.position;
+      const shot = carDepartureShot(false)!, time = shot.rollAt + roll;
+      const car = departingCar(shot, time, .5), p = car.position;
       const v: View = { ...view(0, p.x, p.y), zoom: 1 }, root = project(v, p.x, p.y);
       const tree = treesIn(gx - .01, gy - .01, gx + .01, gy + .01)[0]!, stand = projectStand(v, tree)!;
       const c = new Surface(), foreground: Drawable[] = [];
