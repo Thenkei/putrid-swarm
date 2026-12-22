@@ -408,13 +408,20 @@ export function shoulderAt(view: View, target: LogTarget) {
 
 const grounded: Movement = { pose: 'p', forward: 0, up: 0, lean: 0, squash: 1, flash: 0, step: 1 };
 
+const gaitPhase = (e: Pick<Enemy, 'id' | 'travel'>, stride: number) => (e.travel / stride + trait(e.id)) % 1;
+
+/** A wrap marks an audible plant of the same boot or paw that touches the picture. */
+export function infectedStep(e: Pick<Enemy, 'id' | 'travel' | 'type'>) {
+  const profile = mobCycle(e.type);
+  return profile && strideBeat(e.type, gaitPhase(e, profile.stride))?.step;
+}
+
 // Length and onset of each footfall come from the painted gait. The hind legs
 // of a galloping animal carry one full phase, unlike two alternating boots.
 function locomotion(e: Enemy, art: CharacterArt, m: Movement, reduced: boolean, leader?: Enemy): void {
   const profile = mobCycle(e.type);
-  const cycle = leader ? leader.travel / (mobCycle('chief')?.stride ?? ART.chief.stride) + trait(leader.id)
-    : e.travel / (profile?.stride ?? art.stride) + trait(e.id);
-  const phase = cycle % 1;
+  const phase = leader ? gaitPhase(leader, mobCycle('chief')?.stride ?? ART.chief.stride)
+    : gaitPhase(e, profile?.stride ?? art.stride);
   const segment = Math.floor(phase * 4);
   const run = e.action === 'charge' || e.moveSpeed >= 1.45 || e.hasteFor > 0;
   m.pose = segment === 0 ? 'a' : segment === 1 ? (run ? 'run' : 'walk') : segment === 2 ? 'b' : 'p';

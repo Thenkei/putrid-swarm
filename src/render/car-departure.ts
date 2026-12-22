@@ -1,6 +1,8 @@
 import type { WagonCondition } from '../core/wagon-condition';
 import { drawWagonLight } from './wagon-light';
-import { drawWagonMotion } from './wagon-motion';
+import { drawWagonMotion, seatDip, wagonJolt } from './wagon-motion';
+import { beamDust } from './wagon-wake';
+import { calmMotion } from './lighting';
 import { boardingWear, parkedWear, runningWear, wetTyres } from './wagon-wear';
 import { contactShadow } from './shadows';
 import { windAt } from './wind';
@@ -10,7 +12,7 @@ import ink from './wagon-board-ink.json';
 import { carManeuver, departureTiming, PARKED, type DepartureRoute } from '../core/car-path';
 import { sprite, type Sprite } from '../engine/assets';
 import { clamp01, smoothstep } from './noise';
-import { PROP_FEET, WAGON } from './registration';
+import { WAGON } from './registration';
 import type { DrivewayImpact } from '../core/driveway';
 import { groundMatrix, project, TH, TW, type Point, type View } from './projection';
 import type { Particle } from './world';
@@ -54,7 +56,7 @@ function gravelContacts(route: DepartureRoute) {
   return contacts;
 }
 
-const GRAVEL = { reverse: gravelContacts('reverse'), carefulReverse: gravelContacts('carefulReverse'), forward: gravelContacts('forward') };
+export const GRAVEL = { reverse: gravelContacts('reverse'), carefulReverse: gravelContacts('carefulReverse'), forward: gravelContacts('forward') };
 
 export function wagonDust(route: DepartureRoute, elapsed: number): Particle[] {
   const dust: Particle[] = [];
@@ -124,8 +126,8 @@ interface DepartureShot {
 }
 
 export type DepartingCar = { readonly position: Point } & (
-  | { readonly kind: 'boarding'; readonly board: BoardArt; readonly cel: number; readonly turning?: Sprite; readonly inbetween?: number }
-  | { readonly kind: 'driving'; readonly oneArm?: boolean; readonly brake: number; readonly lookBack?: number; readonly reverseLamp?: number; readonly pitch: number; readonly steer: number; readonly distance: number; readonly turn: Sprite; readonly yaw: number; readonly shake: number; readonly headlights: number }
+  | { readonly kind: 'boarding'; readonly board: BoardArt; readonly cel: number; readonly turning?: Sprite; readonly inbetween?: number; readonly dip?: number }
+  | { readonly kind: 'driving'; readonly oneArm?: boolean; readonly brake: number; readonly lookBack?: number; readonly reverseLamp?: number; readonly pitch: number; readonly steer: number; readonly distance: number; readonly turn: Sprite; readonly yaw: number; readonly shake: number; readonly headlights: number; readonly jolt?: ReturnType<typeof wagonJolt> }
 );
 
 export function wagonTurn(oneArm: boolean) {
@@ -180,7 +182,8 @@ const TURN_ROUND = [0, .2, .6] as const;
  * `arrived` is the way the walk to the car ended on: from the barn he comes down-left, facing the camera, and turns
  * round to the door in the time the boarding gives his halt before that first step, instead of its halt seen from behind.
  */
-export function departingCar(shot: DepartureShot, time: number, dusk: number, arrived?: string | null): DepartingCar {
+export function departingCar(shot: DepartureShot, time: number, dusk: number, arrived?: string | null,
+  impacts?: ReadonlyMap<number, DrivewayImpact>, load = 0): DepartingCar {
   if (shot.turnRound && arrived === 'left' && time < shot.board.keys[1]!) {
     const progress = time / shot.board.keys[1]!;
     const cel = TURN_ROUND.filter(at => at <= progress).length - 1;
@@ -188,7 +191,8 @@ export function departingCar(shot: DepartureShot, time: number, dusk: number, ar
   }
   // The painted boarding holds its last cel, the door shut on him, from the latch until the engine turns over.
   if (time < shot.ignitionAt) {
-    return { kind: 'boarding', position: PARKED, board: shot.board, ...boardFrame(shot.board.keys, time) };
+    const dip = calmMotion() ? 0 : seatDip(time - shot.board.keys[5]!, load);
+    return { kind: 'boarding', position: PARKED, board: shot.board, dip, ...boardFrame(shot.board.keys, time) };
   }
   const crank = time - shot.ignitionAt;
   const shake = Math.sin(crank * 58) * smoothstep(0, .04, crank) * (1 - smoothstep(.08, ROLL_DELAY - IGNITION_DELAY, crank));
@@ -206,7 +210,9 @@ export function departingCar(shot: DepartureShot, time: number, dusk: number, ar
   const back = shot.route === 'forward' ? 0 : rocking(roll) - rocking(roll - shot.reverseEnd + .19);
   const nose = -Math.sin(pose.yaw) - Math.cos(pose.yaw);
   const pitch = .039 * nose * (back - rocking(roll - forward)) + .004 * Math.sin(pose.distance * 5);
-  return { kind: 'driving', oneArm: shot.board.oneArmed, turn: shot.turn, ...pose, shake, headlights, brake, reverseLamp, lookBack, pitch };
+  const jolt = impacts?.size && !calmMotion() ? wagonJolt(shot.route, roll, impacts, load) : null;
+  return { kind: 'driving', oneArm: shot.board.oneArmed, turn: shot.turn, ...pose, headlights, brake, reverseLamp, lookBack,
+    shake: shake + (jolt?.heave ?? 0), pitch: pitch + (jolt?.pitch ?? 0), ...(jolt && { jolt }) };
 }
 
 export const BOARDING_VIEW: View = { x: 0, y: 0, w: 1280, h: 720, rot: 0, zoom: 2.74, cx: 15.62, cy: 12.93 };
@@ -314,7 +320,7 @@ export function drawDrivewayImpacts(ctx: CanvasRenderingContext2D, view: View, i
 }
 
 /** Paint the two low beams on the ground before the props and the wagon are drawn. */
-export function drawHeadlightPools(ctx: CanvasRenderingContext2D, view: View, car: DepartingCar): void {
+export function drawHeadlightPools(ctx: CanvasRenderingContext2D, view: View, car: DepartingCar, time = 0): void {
   if (car.kind !== 'driving' || car.headlights <= 0) return;
   const s = Math.sin(car.yaw);
   const c = Math.cos(car.yaw);
@@ -322,6 +328,7 @@ export function drawHeadlightPools(ctx: CanvasRenderingContext2D, view: View, ca
   ctx.transform(...groundMatrix(view));
   ctx.transform(c, s, -s, c, car.position.x, car.position.y);
   drawLowBeams(ctx, car.headlights);
+  beamDust(ctx, car.position.x, car.position.y, car.yaw, time, car.headlights);
   ctx.restore();
 }
 
@@ -345,6 +352,27 @@ export function drawLowBeams(ctx: CanvasRenderingContext2D, strength: number): v
   ctx.restore();
 }
 
+// Inside the dark lips of the wheel arches, in the parked painting's 480 × 363
+// source pixels. The two boarding sheets share the same parked body.
+const arches = 'M153 325L178 307C185 259 211 242 230 245Q257 246 254 299L266 304V362H153Z ' +
+  'M369 244L383 236C385 194 406 172 421 171Q441 171 441 220L449 224V277H369Z';
+let boardMasks: { tyres: Path2D; body: Path2D } | undefined;
+
+/** Split the stationary tyres from the painted door only while the driver
+ * settles. The same displacement carries the sill, glass, door and driver. */
+function loadSeat(ctx: CanvasRenderingContext2D, dip: number, parked: Sprite) {
+  boardMasks ??= { tyres: new Path2D(arches), body: new Path2D('M-16 -19H586V427H-16Z ' + arches) };
+  const scale = ACTS.board.car[2]!;
+  ctx.scale(1 / scale, 1 / scale);
+  ctx.save();
+  ctx.clip(boardMasks.tyres);
+  ctx.drawImage(parked.img, 0, 0, WAGON.w * scale, WAGON.h * scale);
+  ctx.restore();
+  ctx.translate(0, dip * scale);
+  ctx.clip(boardMasks.body, 'evenodd');
+  ctx.scale(scale, scale);
+}
+
 /** The rack and wheelbase are registered to the same point as the parked yard sprite. */
 export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCar, root: Point, height: number, condition?: WagonCondition): void {
   if (car.kind === 'driving') {
@@ -355,10 +383,12 @@ export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCa
   ctx.save();
   ctx.transform(k,0,0,k,root.x-WAGON.w*WAGON.foot[0]*k,root.y-WAGON.h*WAGON.foot[1]*k);
   for (const [x,y] of WAGON.frontContacts) contactShadow(ctx,x,y-1,21,6,.78);
+  const parked = sprite(WAGON.front);
+  if (car.dip && parked && typeof Path2D !== 'undefined') loadSeat(ctx, car.dip, parked);
   // Only the moving paint is stored for the intervening drawings. Keep
   // the parked car and its wear under Hugo, the glass and the open door.
   if (car.inbetween !== undefined) {
-    const overlay = sprite('wagon_board_ink'), parked = sprite(WAGON.front);
+    const overlay = sprite('wagon_board_ink');
     if (overlay && parked) {
       ctx.drawImage(parked.img, 0, 0, WAGON.w, WAGON.h);
       if (condition) parkedWear(ctx, condition, false);
@@ -371,24 +401,21 @@ export function drawDepartingCar(ctx: CanvasRenderingContext2D, car: DepartingCa
       return;
     }
   }
-  ctx.restore();
-  drawBoardCel(ctx, car.turning ? { ...car.board, art: car.turning, variants: ACTS.boardTurn.variants } : car.board, car.cel, root, height,
+  drawBoardCel(ctx, car.turning ? { ...car.board, art: car.turning, variants: ACTS.boardTurn.variants } : car.board, car.cel,
     car.turning ? ACTS.boardTurn.cels : ACTS.board.columns, car.turning ? 1 : ACTS.board.rowsPerVariant, condition);
+  ctx.restore();
 }
 
 /**
  * One cel of the painted boarding. The parked car sprite lies inside it at its own registration, so the car is
  * drawn exactly where and as large as the parked car is, and he stands where his walk left him.
  */
-function drawBoardCel(ctx: CanvasRenderingContext2D, board: BoardArt, cel: number, root: Point, height: number,
+function drawBoardCel(ctx: CanvasRenderingContext2D, board: BoardArt, cel: number,
   columns: number, rowsPerVariant: number, condition?: WagonCondition): void {
   // The turn round is laid on the same car, at the same size, as the boarding.
   const { cellWidth, cellHeight, car } = ACTS.board;
-  const [left, top, k, carW, carH] = car as [number, number, number, number, number];
-  const [footX, footY] = PROP_FEET.car[0];
-  const scale = height / (carH * k);
-  const x = root.x - (left + carW * k * footX) * scale;
-  const y = root.y - (top + carH * k * footY) * scale;
+  const [left, top, k] = car as [number, number, number, number, number];
+  const scale = 1 / k, x = -left * scale, y = -top * scale;
   const row = (board.oneArmed ? rowsPerVariant : 0) + Math.floor(cel / columns);
   const sx = board.art.w / (columns * cellWidth), sy = board.art.h / (board.variants * rowsPerVariant * cellHeight);
   ctx.drawImage(board.art.img, (cel % columns) * cellWidth * sx, row * cellHeight * sy, cellWidth * sx, cellHeight * sy,

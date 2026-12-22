@@ -527,6 +527,8 @@ The cub of the sixth night runs on a 16-cel bound made the same way from a six-k
 
 [Watch Hugo detour and climb a palisade](docs/previews/hugo-palissade.mp4). When an intact player-built fence crosses his walk to the wagon, Hugo looks for an opening. A longer wall can make it quicker to climb over on a clear pair of footholds. His one-arm climb holds the rail and the seated pose longer. Run `node tools/hero-climb.mjs` to rebuild the [painted climbs](docs/sources/HUGO-CLIMB.md).
 
+[Watch the departure at dusk with sound](docs/previews/hugo-depart-vivant.mp4). The rail bends and creaks under Hugo’s hand, leaves scatter when he lands and the wagon dips as he sits down. The footsteps, tyre contacts and sounds follow the same scene clock. To reproduce this crossing, run a fence along the yard’s y-axis from (12, 13) through (12, 15) before the first outing.
+
 The front and right three-quarter walks use 21 poses per cycle on the way to the wagon. Run `node tools/hero-inbetweens.mjs` after rebuilding the walks and pivots to register the [additional paintings](docs/sources/HUGO-INBETWEENS.md). The [boarding sequence](docs/sources/HUGO-BOARD.md) uses 27 frames per variant, including four extra door angles. Run `node tools/bake-wagon.mjs` to rebuild it. The [earlier articulation comparison](docs/previews/hugo-peint.mp4) records the previous experiment.
 
 After rebuilding the original walk, run `node tools/hero-pivots.mjs` and `node tools/hero-run.mjs`. These use [painted references](docs/sources/HUGO.md) and support both arm variants. The running cycle uses 12 frames. The yard places the face of the hammer on the joint at the time of each impact. Reduced motion holds a planted pose and skips the hammer strokes.

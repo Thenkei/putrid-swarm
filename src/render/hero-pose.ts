@@ -3,7 +3,7 @@ import type { ApproachingHero, Stride, StridePlan, WalkWay } from './hero-approa
 import { calmMotion } from './lighting';
 import { smoothstep } from './noise';
 import { castSilhouette, contactShadow, SHADOW_RGB } from './shadows';
-import type { Point } from './projection';
+import { world, type Point } from './projection';
 import anchors from './hero-anchors.json';
 import between from './hero-between.json';
 import WALK from './hero-walk.json';
@@ -16,6 +16,10 @@ const around: readonly Facing[] = [
 const angles: readonly Facing[] = ['profile_right','profile_left','away','inside_right','inside_left'];
 const old: readonly Facing[] = ['right','left','down','up','up_left'];
 const next = (index:number) => around[(index+around.length)%around.length]!;
+const east: Record<Facing, number> = {
+  profile_right:1,right:.86,inside_right:.42,down:0,inside_left:-.42,
+  left:-.86,profile_left:-1,up_left:-.86,away:0,up:.86,
+};
 
 export interface Pivot {
   readonly body: Facing;
@@ -130,6 +134,43 @@ function stance(ctx:CanvasRenderingContext2D, f:Pose, k:number, hero:Approaching
   if(stop>.05 || side)contactShadow(ctx,-x,-y*.64,6,2.2,(side ? .24 : .28*stop)*solid);
 }
 
+// Hold the painted sole over its heel strike as the hips move forward.
+// The lowest mark can switch to the swinging boot near the passing pose,
+// so release early and limit the correction on mismatched drawings.
+function stepBalance(hero:ApproachingHero, stride:Stride, body:Facing, f:Pose) {
+  const k=78/f.size;
+  const soleX=(f.marks[2]!-f.ax)*k, soleY=(f.marks[3]!-f.ay)*k;
+  const heel=Math.floor(2*stride.phase+1e-9)/2;
+  const support=1-smoothstep(.08,.24,stride.phase-heel);
+  let dx=0, dy=0;
+  if(hero.plant && support>0) {
+    const heelFrame=frame(hero,{way:stride.way,phase:heel},body,false);
+    const shift=world(0,hero.plant.x-hero.position.x,hero.plant.y-hero.position.y);
+    const x=shift.x+(heelFrame.marks[2]!-heelFrame.ax)*78/heelFrame.size-soleX;
+    const y=shift.y+(heelFrame.marks[3]!-heelFrame.ay)*78/heelFrame.size-soleY;
+    const strength=support*2.35/Math.max(2.35,Math.hypot(x,y));
+    dx=x*strength;
+    dy=y*strength;
+  }
+  // Lead the painted turn with the head, by leaning the complete drawing
+  // about the boot. Return upright on the exact boarding and climb poses.
+  const pivot=stride.pivot;
+  const look=pivot ? east[pivot.gaze]-east[body] : 0;
+  const strideLean=.009*Math.sin(4*Math.PI*stride.phase);
+  const push=hero.emergence===undefined ? 0 : .026*Math.sin(Math.PI*hero.emergence);
+  const effort=(hero.shot.oneArmed ? .007 : 0)+.011*(hero.fatigue??0);
+  const stop=smoothstep(0,5,stride.halt??0);
+  const tilt=(.025*look+.013*(pivot?.lean??0)+(push+strideLean+effort)*east[body]-dx/84)*(1-stop);
+  return {soleX,soleY,dx,dy,tilt};
+}
+
+function balance(ctx:CanvasRenderingContext2D, hero:ApproachingHero, stride:Stride, body:Facing, f:Pose) {
+  const {soleX,soleY,dx,dy,tilt}=stepBalance(hero,stride,body,f);
+  ctx.translate(soleX+dx,soleY+dy);
+  ctx.rotate(tilt);
+  ctx.translate(-soleX,-soleY);
+}
+
 let outline: HTMLCanvasElement | undefined;
 
 /** Project this particular cel, including the raised boot and the correct
@@ -148,9 +189,14 @@ export function castHeroStep(ctx:CanvasRenderingContext2D, hero:ApproachingHero,
   const mask=outline.getContext('2d');
   if(!mask)return;
   mask.clearRect(0,0,56,64);
-  const f=frame(hero,stride,(still?undefined:stride.pivot?.body)??stride.way,still);
-  const k=52/f.size;
-  mask.drawImage(f.art.img,f.x,f.y,f.w,f.h,28-f.ax*k,56-f.ay*k,f.w*k,f.h*k);
+  const body=(still?undefined:stride.pivot?.body)??stride.way;
+  const f=frame(hero,stride,body,still), k=78/f.size;
+  mask.save();
+  mask.translate(28,56);
+  mask.scale(52/78,52/78);
+  if(hero.wholePose && !still)balance(mask,hero,stride,body,f);
+  mask.drawImage(f.art.img,f.x,f.y,f.w,f.h,-f.ax*k,-f.ay*k,f.w*k,f.h*k);
+  mask.restore();
   mask.globalCompositeOperation='source-in';
   mask.fillStyle='rgb('+SHADOW_RGB+')';
   mask.fillRect(0,0,56,64);
@@ -165,9 +211,14 @@ export function drawHeroStep(ctx:CanvasRenderingContext2D, hero:ApproachingHero,
   const body=pivot?.body??stride.way;
   const f=frame(hero,stride,body,still), k=78/f.size;
   const stop=smoothstep(4,7,stride.halt??0);
+  if(hero.wholePose && !still) {
+    ctx.save();
+    balance(ctx,hero,stride,body,f);
+  }
   if (!still) stance(ctx,f,k,hero,stop);
   if (hero.wholePose || still || hero.fallen!==undefined) {
     ctx.drawImage(f.art.img,f.x,f.y,f.w,f.h,-f.ax*k,-f.ay*k,f.w*k,f.h*k);
+    if(hero.wholePose && !still)ctx.restore();
     return;
   }
   const clock=hero.clock??0, alert=hero.alert??0;
@@ -187,8 +238,11 @@ export function drawHeroStep(ctx:CanvasRenderingContext2D, hero:ApproachingHero,
   ctx.translate(0,-(waist-f.ay)*k+chest);
   const seam=waist+Math.ceil((Math.abs(shift)*.65+Math.max(0,-chest))/k);
   const turn=pivot?.gaze;
-  const watch=stop>.95 && alert>0 && Math.sin(clock*2.35)>.64;
-  const gaze=turn??(watch?next(around.indexOf(body)+1):body);
+  const target=stop>.95 && hero.watch ? hero.watch : body;
+  const delta=around.indexOf(target)-around.indexOf(body);
+  // Keep the head within one painted angle of its collar. He cannot turn
+  // his neck all the way round for an enemy behind him.
+  const gaze=turn??next(around.indexOf(body)+Math.sign(delta>5?delta-10:delta< -5?delta+10:delta));
   const beat=4*Math.PI*stride.phase;
   const nod=facing*(.022*effort+.021*breath*stop)+.012*Math.sin(beat);
   const neck=Math.round(f.marks[1]!+headDepth(body)*f.size);

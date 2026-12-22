@@ -61,8 +61,8 @@ it.each([0,1,2])('matches the front stride and footstep cues to the path (exit %
 it.each([0,1,2])('uses a single, uniformly scaled painting from sill to halt (exit %i)', visit => {
   for (const injured of [false,true]) {
     const shot=heroApproachShot(visit,injured,1)!;
-    const drawImage=vi.fn(), scale=vi.fn();
-    const ctx={save(){},restore(){},translate(){},scale,drawImage} as unknown as CanvasRenderingContext2D;
+    const drawImage=vi.fn(), scale=vi.fn(), rotate=vi.fn();
+    const ctx={save(){},restore(){},translate(){},scale,rotate,drawImage} as unknown as CanvasRenderingContext2D;
     const seen=new Set<string>();
     for(let i=0;i<=Math.ceil(shot.duration*60);i++) {
       const hero=sampleApproach(shot,Math.min(i/60,shot.duration));
@@ -80,6 +80,9 @@ it.each([0,1,2])('uses a single, uniformly scaled painting from sill to halt (ex
       expect(dw/w).toBeCloseTo(dh/h,10);
     }
     expect(seen).toEqual(new Set(['hero_walk','hero_between','hero_pivots','hero_halt']));
+    expect(rotate.mock.calls.some(([angle])=>Math.abs(angle)>.01)).toBe(true);
+    expect(rotate.mock.calls.every(([angle])=>Math.abs(angle)<.1)).toBe(true);
+    expect(rotate.mock.lastCall![0]).toBeCloseTo(0);
     expect(drawImage.mock.lastCall!.slice(0,2)).toEqual(['hero_halt',7*288]);
   }
 });

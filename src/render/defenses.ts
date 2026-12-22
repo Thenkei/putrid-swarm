@@ -9,6 +9,7 @@ import { calmMotion, floodlightOutput } from './lighting';
 import { BUILD_BOUNCE, BUILD_CONTACT, BUILD_SEAT } from './yard-work';
 import { HORN_BLAST, hornDrive } from './trap-fx';
 import { TH, type Point, type Rot, type View } from './projection';
+import { RAIL_HEIGHT } from './rail-load';
 import type { Foot, PaintFit } from './registration';
 import { castShadow, castSilhouette, SHADOW_REACH, SHADOW_RGB } from './shadows';
 import breakLayout from './defense-breaks.json';
@@ -776,6 +777,7 @@ function drawBreakCel(ctx: CanvasRenderingContext2D, d: DefenseDrawing, strip: B
 }
 
 interface DefenseDrawing {
+  railSink?: number;
   assemblyAge?: number;
   kind: Kind; art: DefenseArt; rot: Rot; previous: (pose: Pose) => DefenseArt;
   hpRatio: number; id: number | SectorId; state?: DeviceRuntimeState | 'idle'; activeAge?: number;
@@ -837,6 +839,14 @@ export function drawDefense(ctx: CanvasRenderingContext2D, x: number, y: number,
   if (timber && d.hpRatio > 0) {
     const lean = timberLean(d.hpRatio, side);
     ctx.transform(1, 0, lean.shear, lean.scale, 0, 0);
+    if (d.railSink && !still) {
+      // The feet of the two posts are on a sloped line. Only the wood
+      // above that line gives under Hugo, including the mirrored run.
+      const support = d.art.fit?.support;
+      const squeeze = d.railSink / RAIL_HEIGHT;
+      ctx.transform(1, squeeze * (support?.slope ?? 0), 0, 1 - squeeze,
+        0, squeeze * (support?.interceptPerHeight ?? 0) * d.art.h);
+    }
   }
   // A door or a fence goes from one painting to the next on painted cels, from the blow that changed it.
   const passage = timber && !still && w ? passageOf(d, w) : null;

@@ -34,6 +34,12 @@ export class BrushPassage {
   private readonly contacts: BrushContact[] = [];
   private readonly bursts: LeafBurst[] = [];
 
+  /** Scripted passages are keyed to the same clock as the yard. A camera
+   * cut or a missed frame must not restart a footfall or a tyre wake. */
+  press(hit: BrushContact) {
+    this.contacts.push(hit);
+  }
+
   update(time: number, enemies: readonly Enemy[]): void {
     while (this.contacts.length && time - this.contacts[0]!.at >= SETTLED) this.contacts.shift();
     while (this.bursts.length && time - this.bursts[0]!.at >= LEAF_LIFE) this.bursts.shift();
@@ -98,18 +104,28 @@ export class BrushPassage {
   }
 
   bend(gx: number, gy: number, rot: Rot, time: number): number {
-    if (!this.contacts.length) return 0;
-    let weighted = 0, weight = 0;
+    return this.displacement(gx, gy, rot, time).bend;
+  }
+
+  displacement(gx: number, gy: number, rot: Rot, time: number) {
+    let weighted = 0, weight = 0, pressure = 0;
     for (const hit of this.contacts) {
+      const age = time - hit.at;
+      if (age <= 0 || age >= SETTLED) continue;
       const dx = gx - hit.x;
       if (Math.abs(dx) >= hit.radius) continue;
       const dy = gy - hit.y;
       const distance2 = dx * dx + dy * dy;
       if (distance2 >= hit.radius * hit.radius) continue;
-      const age = time - hit.at;
       const push = smoothstep(0, 0.11, age) * (1 - smoothstep(0.16, 0.49, age));
       const rebound = 0.23 * smoothstep(0.32, 0.55, age) * (1 - smoothstep(0.55, SETTLED, age));
       const strength = 1 - smoothstep(0.05, hit.radius * hit.radius, distance2);
+      // Stems underneath a foot fold down even when two opposing pushes
+      // cancel. The blades outlast the sideways motion of the crown.
+      if (distance2 < .42) {
+        pressure = Math.max(pressure, (1 - smoothstep(.02, .42, distance2)) *
+          smoothstep(0, .075, age) * (1 - smoothstep(.28, SETTLED, age)));
+      }
       const side = Math.max(-1, Math.min(1, (dx - dy) * 1.55 + hit.direction * 0.65));
       const displacement = side * strength * (push - rebound);
       // Opposing shoulders can meet the same stem. Blending avoids a snap as one passes the other.
@@ -118,6 +134,6 @@ export class BrushPassage {
       weight += influence;
     }
     const bend = weight > 0 ? weighted / weight : 0;
-    return rot === 0 ? bend : -bend;
+    return { bend: rot === 0 ? bend : -bend, pressure };
   }
 }

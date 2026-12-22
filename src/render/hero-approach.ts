@@ -10,6 +10,7 @@ import { HOUSE_PAINT_SCALE, houseOffset } from './registration';
 import { groundTerrainAt } from './terrainfield';
 import { drawHeroRun } from './hero-run';
 import { climbDrawing, drawClimb } from './hero-climb';
+import { GRIP, ASTRIDE, LET_GO, TOUCHDOWN } from './rail-load';
 import { drawHeroStep, pivotAt, pivotBetween, type Pivot } from './hero-pose';
 import { heroRoute } from './hero-route';
 import { PARKED } from '../core/car-path';
@@ -38,7 +39,7 @@ const FULL_HANG = .76;
 const RELEASE = .80;
 const LAND = .89;
 const EDGE_GRIP = .41;
-const GRIP = .16, ASTRIDE = .48, LET_GO = .68, TOUCHDOWN = .82;
+export { GRIP, ASTRIDE, LET_GO, TOUCHDOWN };
 type GripPose = 0 | 1 | 2 | 3;
 // Source landmarks on the load-bearing right hand and the lowest boot. The final pose
 // belongs to the original walk sheet, where the fingers extend above the nominal cell.
@@ -424,6 +425,10 @@ export interface ApproachingHero {
   readonly clock?: number;
   readonly alert?: number;
   readonly fatigue?: number;
+  /** Bearing of the walker he can see while standing watch. */
+  readonly watch?: WalkWay | null;
+  /** Ground point under the hips at heel strike, before the next painting. */
+  readonly plant?: Point;
   readonly position: Point;
   readonly climb?: Crossing & { readonly progress: number };
   /** Keep the complete walk paintings in the close-up on the way to the wagon. */
@@ -601,12 +606,17 @@ function walkToCar(shot:ApproachShot,covered:number,time:number) {
     const halt = pivot.body === facing && elapsed < .12
       ? join - (join - HALT_PASSING) * elapsed / .12 : undefined;
     const stride = halt === undefined ? { ...step, pivot } : { ...step, pivot, halt, row: 0 as const };
-    return { position, stride, wholePose: true };
+    return { position, stride, wholePose: true, clock: time };
   }
   // The two boarding sequences start on the up and left halts. A detour
   // can also arrive from the side, in which case he faces the handle.
   const stride = step.halt !== undefined && step.way !== 'left' ? { ...step, way: 'up' as const } : step;
-  return {position,stride,wholePose:true};
+  // Sample the original bend, including the doorway, at the exact sound
+  // cue. Seeking midway through a step must give the same support point.
+  const heel = Math.floor(2 * stride.phase + 1e-9) / 2;
+  const plant = heel >= plan.lead && stride.phase - heel < .25 && !stride.pivot
+    ? roundBend(plan, distanceAtPhase(plan, heel)) : undefined;
+  return {position,stride,wholePose:true,clock:time,...(plant && {plant})};
 }
 
 /**
