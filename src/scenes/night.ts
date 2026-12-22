@@ -2522,6 +2522,8 @@ export class NightScene implements Scene {
     else {
       const step = this.treads.sample(this.sim.enemies, this.cam);
       if (step) this.soundAt(step.sound, step.source, step.level, step.rate);
+      const strain = this.treads.strain(this.sim, this.cam, this.mainView, this.defenseMotion);
+      if (strain && !step && !hedgeSound) this.soundAt(strain.sound, strain.source, strain.level, strain.rate, this.cam);
     }
   }
 

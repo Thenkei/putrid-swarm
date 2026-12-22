@@ -6,7 +6,7 @@ import { newGame } from '../src/core/game';
 import { ENTRIES } from '../src/core/map';
 import { HIT_REACTION_SECONDS, NightSim, type Enemy } from '../src/core/night';
 import { SECTOR_IDS, type EnemyTypeId } from '../src/core/types';
-import { DOOR_OUTWARD, doorStance } from '../src/house-layout';
+import { DOOR_OUTWARD, THRESHOLDS, doorStance } from '../src/house-layout';
 import { drawEnemy, drawFallen, shoulderAt } from '../src/render/infected';
 import { mobCycle, mobGaitSheets } from '../src/render/mob-cycles';
 import mobGaits from '../src/render/mob-gaits.json';
@@ -107,6 +107,32 @@ describe('infected registration on the yard', () => {
       expect(sole(press)).toEqual(sole(contact));
       const front = contact!.top < 2 * mobGaits.cellHeight;
       expect(Math.abs(reach(press!, front) - reach(contact!, front))).toBeLessThan(8);
+    }
+    // At a door the hand itself must reach wood. Measure the actual
+    // painted fingers on both camera banks, independently of stanceReach.
+    for (const sector of SECTOR_IDS) {
+      const door = THRESHOLDS[sector], view = camera(door.view.rot);
+      const entry = ENTRIES[sector], [nx, ny] = DOOR_OUTWARD[sector];
+      const centre = project(view, door.gx, door.gy);
+      const palms: number[] = [];
+      for (const side of [-.54, 0, .54]) {
+        const x = entry.x + .5 + nx + side * ny, y = entry.y + .5 + ny - side * nx;
+        const posed = doorStance({ ...e, x, y, target: sector, gripTarget: sector });
+        const soles = [.04, .31, .49, .85].map(actionSeconds => {
+          const sample = capture();
+          drawEnemy(sample.ctx, view, frame, { ...posed, actionSeconds });
+          const cel = sample.blits[0]!;
+          if (actionSeconds === .49) {
+            const finger = cel.pixel(cel.left + reach(cel, false), cel.top + 60);
+            const offset = (finger.x - centre.x) / view.zoom;
+            expect(Math.abs(offset)).toBeLessThan(door.width * .5);
+            palms.push(offset);
+          }
+          return cel.pixel(cel.left + cel.sw / 2, cel.top + cel.sh);
+        });
+        for (const sole of soles) expect(sole).toEqual(soles[0]);
+      }
+      expect(Math.abs(palms[0]! - palms[2]!)).toBeGreaterThan(door.width * .6);
     }
     // With motion reduced, the older pose holds the board.
     motion.reduced = true;

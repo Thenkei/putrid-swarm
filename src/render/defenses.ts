@@ -4,7 +4,8 @@ import { SECTOR_IDS, type DeviceTypeId, type Facing, type SectorId } from '../co
 import { sprite, type Sprite } from '../engine/assets';
 import { defenseMount, type DefensePose as Pose } from './defense-mounts';
 import { DOOR_OUTWARD, doorStance } from './house';
-import { attackBeat, shoulderAt } from './infected';
+import { attackBeat, handsOnBoard, shoulderAt } from './infected';
+import { BoardPressure, brushFence, type BoardLoad } from './board-pressure';
 import { calmMotion, floodlightOutput } from './lighting';
 import { BUILD_BOUNCE, BUILD_CONTACT, BUILD_SEAT } from './yard-work';
 import { HORN_BLAST, hornDrive } from './trap-fx';
@@ -78,6 +79,7 @@ interface Wear {
   pullY: number;
   lowPullX: number;
   lowPullY: number;
+  pressure: BoardPressure | undefined;
   /** When the painting last changed, and the one shown before: a painted passage plays from there. */
   poseAt: number;
   poseFrom: Pose;
@@ -86,31 +88,52 @@ interface Wear {
 /** Sample the authoritative lot once after stepping. Looking through another camera never restarts a hit. */
 export class DefenseMotion {
   private readonly wear = new Map<number | SectorId, Wear>();
+  private readonly shoulders = new Map<number, NonNullable<ReturnType<typeof brushFence>>>();
   private time = 0;
 
   update(sim: Pick<NightSim, 'time' | 'devices' | 'barricades' | 'enemies'>): void {
     const dt = Math.max(0, sim.time - this.time);
     this.time = sim.time;
-    for (const d of sim.devices) this.sample(d.id, d.hp, devicePose({ type: d.type, state: d.state, hpRatio: d.hp / DEVICES[d.type].maxHp }), d.state, d.timer);
+    for (const d of sim.devices) this.sample(d.id, d.hp, devicePose({ type: d.type, state: d.state, hpRatio: d.hp / DEVICES[d.type].maxHp }), d.state, d.timer, d.type === 'fence');
     for (const sector of SECTOR_IDS) {
       const b = sim.barricades[sector];
-      this.sample(sector, b.hp, doorPose(b.hp / BARRICADE.maxHp[b.level], b.level), 'idle', 0);
+      this.sample(sector, b.hp, doorPose(b.hp / BARRICADE.maxHp[b.level], b.level), 'idle', 0, true);
     }
 
     // Add world-space forces once per simulation sample. Two jaws on the same rail
     // reinforce one another; pulls from opposite sides cancel, in every camera.
-    const loads = new Map<SectorId | number, { x: number; y: number }>();
-    const lowLoads = new Map<SectorId | number, { x: number; y: number }>();
+    const loads = new Map<SectorId | number, BoardLoad>();
+    const lowLoads = new Map<SectorId | number, BoardLoad>();
+    this.shoulders.clear();
+    const still = calmMotion();
     for (const enemy of sim.enemies) {
       const target = enemy.gripTarget;
+      if (target === null && !still) {
+        const contact = brushFence(enemy, sim.devices);
+        if (contact) {
+          this.shoulders.set(enemy.id, contact);
+          const total = loads.get(contact.id) ?? { x: 0, y: 0, hands: 0, braceX: 0, braceY: 0 };
+          total.x += contact.x * contact.force * .54;
+          total.y += contact.y * contact.force * .54;
+          loads.set(contact.id, total);
+        }
+      }
       if (target === null || !enemy.alive || enemy.hitFlash > 0 || enemy.stunnedFor > 0 || enemy.nettedFor > 0) continue;
       const outward = typeof target === 'string' ? DOOR_OUTWARD[target] : [-enemy.fx, -enemy.fy] as const;
-      const load = attackBeat(enemy).load * enemy.def.size;
+      const beat = attackBeat(enemy);
+      const load = beat.load * enemy.def.size;
       const low = enemy.type === 'dog' || enemy.type === 'boar' || enemy.type === 'mower';
       const rail = typeof target === 'string' && low ? lowLoads : loads;
-      const total = rail.get(target) ?? { x: 0, y: 0 };
+      const total = rail.get(target) ?? { x: 0, y: 0, hands: 0, braceX: 0, braceY: 0 };
       total.x += outward[0] * load;
       total.y += outward[1] * load;
+      if (handsOnBoard(enemy)) {
+        // The hands pull a door outward and drive a freestanding rail away.
+        const brace = beat.reach * enemy.def.size * (typeof target === 'string' ? .34 : -.34);
+        total.hands++;
+        total.braceX += outward[0] * brace;
+        total.braceY += outward[1] * brace;
+      }
       rail.set(target, total);
     }
     const release = Math.exp(-24 * dt);
@@ -119,18 +142,23 @@ export class DefenseMotion {
       const lowLoad = lowLoads.get(id);
       const divisor = load ? Math.max(1, Math.hypot(load.x, load.y) / 1.3) : 1;
       const lowDivisor = lowLoad ? Math.max(1, Math.hypot(lowLoad.x, lowLoad.y) / 1.3) : 1;
-      // Interrupting the grip releases the spring from its last displacement.
-      w.pullX = load ? load.x / divisor : w.pullX * release;
-      w.pullY = load ? load.y / divisor : w.pullY * release;
+      if (!still && w.hp > 0 && w.pressure?.update(this.time, dt, load, w.pullX, w.pullY)) {
+        w.pullX = w.pressure.x;
+        w.pullY = w.pressure.y;
+      } else {
+        w.pullX = load ? load.x / divisor : w.pullX * release;
+        w.pullY = load ? load.y / divisor : w.pullY * release;
+      }
       w.lowPullX = lowLoad ? lowLoad.x / lowDivisor : w.lowPullX * release;
       w.lowPullY = lowLoad ? lowLoad.y / lowDivisor : w.lowPullY * release;
     }
   }
 
-  private sample(id: number | SectorId, hp: number, pose: Pose, state: DeviceRuntimeState | 'idle', timer: number): void {
+  private sample(id: number | SectorId, hp: number, pose: Pose, state: DeviceRuntimeState | 'idle', timer: number, timber: boolean): void {
     const w = this.wear.get(id);
     if (!w) {
-      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, beforeHitHp: hp, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0, poseAt: -Infinity, poseFrom: pose });
+      this.wear.set(id, { hp, pose, state, timer, hitAt: -Infinity, beforeHitHp: hp, brokeAt: -Infinity, beforeBreak: pose, beforeBreakHp: hp, beforeState: state, beforeTimer: timer, strikes: 0, pullX: 0, pullY: 0, lowPullX: 0, lowPullY: 0,
+        pressure: timber ? new BoardPressure() : undefined, poseAt: -Infinity, poseFrom: pose });
       return;
     }
     if (pose !== w.pose) {
@@ -158,6 +186,10 @@ export class DefenseMotion {
 
   at(id: number | SectorId): Readonly<Wear> | undefined {
     return this.wear.get(id);
+  }
+
+  shoulder(id: number) {
+    return this.shoulders.get(id);
   }
 }
 
@@ -341,16 +373,44 @@ function bearingPlank(key: string): Plank {
   return key.endsWith('_armed') ? planks.sheet : planks.upright;
 }
 
+// A deep fence almost faces end-on. Its narrow projected span must
+// never turn inside out or pull the loose tip through its own nail.
+const plankShear = (dx:number, span:number) => Math.max(-.55, Math.min(.55, dx / span));
+
 function drawPlank(ctx: CanvasRenderingContext2D, art: Sprite, image: CanvasImageSource, plank: Plank, dx: number, dy: number): void {
   if (Math.abs(dx) + Math.abs(dy) < 0.1) return;
   const layer = cut(art, image, plank.outline, undefined, true);
   if (!layer) return;
   ctx.drawImage(layer.base, 0, 0, 200, 200);
   ctx.save();
-  const x = dx / plank.span, y = dy / plank.span;
+  const x = plankShear(dx, plank.span), y = dy / plank.span;
   if (plank.vertical) ctx.transform(1, 0, x, 1 + y, -x * plank.nail, -y * plank.nail);
   else ctx.transform(1 + x, y, 0, 1, -x * plank.nail, -y * plank.nail);
   ctx.drawImage(layer.moving, 0, 0, 200, 200);
+  ctx.restore();
+}
+
+/** A few splinters from the moving brace, inside its own depth pass.
+ * Project the load at release, so a subsequent recoil cannot pull them back. */
+function boardFlecks(ctx: CanvasRenderingContext2D, plank: Plank, d: DefenseDrawing,
+  pressure: BoardPressure, across: number, down: number): void {
+  const age = d.time - pressure.fleckAt;
+  if (age < 0 || age >= .34 || plank === planks.doorIron || plank === planks.sheet) return;
+  const dx = plankShear((pressure.fleckX - pressure.fleckY) * across, plank.span) * plank.span;
+  const dy = (pressure.fleckX + pressure.fleckY) * down;
+  // The centre of each traced region is well inside its painted board.
+  let x = 0, y = 0;
+  const points = plank.outline;
+  for (let i=0; i<points.length; i+=2) {
+    x += points[i]! * 2 / points.length;
+    y += points[i+1]! * 2 / points.length;
+  }
+  const t = ((plank.vertical ? y : x) - plank.nail) / plank.span;
+  ctx.save();
+  ctx.translate(x + dx*t, y + dy*t);
+  ctx.scale(.68,.68);
+  ctx.translate(-104,-111);
+  chips(ctx, d.kind, age, false, Math.sign(dx));
   ctx.restore();
 }
 
@@ -884,8 +944,15 @@ export function drawDefense(ctx: CanvasRenderingContext2D, x: number, y: number,
       // The painted cels carry no grip; the boards of the new painting take it up again.
       const settled = passage ? ease((passage.age - breakLength(passage.route)) / PULL_RETURN) : 1;
       const across = 23 * localX / aspect * settled, down = 11.5 * viewSign * settled;
-      drawPlank(ctx, art, image, bearingPlank(d.art.key), (w.pullX - w.pullY) * across, (w.pullX + w.pullY) * down);
-      if (d.kind === 'barricade') drawPlank(ctx, art, image, planks.tabletop, (w.lowPullX - w.lowPullY) * across, (w.lowPullX + w.lowPullY) * down);
+      const brace = bearingPlank(d.art.key);
+      drawPlank(ctx, art, image, brace, (w.pullX - w.pullY) * across, (w.pullX + w.pullY) * down);
+      if (d.kind === 'barricade') {
+        // A crowd strains both boards. A low jaw still has its own grip.
+        const coupling = w.pressure?.coupling ?? 0;
+        const x = w.lowPullX + coupling * w.pullX, y = w.lowPullY + coupling * w.pullY;
+        drawPlank(ctx, art, image, planks.tabletop, (x - y) * across, (x + y) * down);
+      }
+      if (w.pressure && settled === 1) boardFlecks(ctx, brace, d, w.pressure, across, down);
     } else drawOperation(ctx, d, art, image, still);
     if (d.logLayer !== 'far' && !timber && !still && hitAge < 0.34 && d.hpRatio > 0) chips(ctx, d.kind, hitAge, false, direction);
   }

@@ -1,6 +1,7 @@
 import { HIT_REACTION_SECONDS, type Enemy, type LogSweep } from '../core/night';
 import type { Fallen } from './infected';
 import { smoothstep } from './noise';
+import { commonWalker } from './infected-reaction';
 
 // A rope release commits the hit immediately. All four cameras show the short interval
 // between that input, the painted timber reaching the shoulder, and the feet leaving it.
@@ -9,15 +10,39 @@ const LAND = 0.23;
 
 interface Flight extends LogSweep { readonly contactAt: number }
 
+/** Relative to standing height. The projected tumble follows the actual
+ * swept distance, so a body pinned against timber can't jump in place. */
+export interface SweepPose {
+  readonly lift: number;
+  readonly roll: number;
+  readonly compression: number;
+  readonly landed: number;
+}
+
 function position(flights: readonly Flight[], time: number, x: number, y: number) {
+  let lift = 0, roll = 0, compression = 0, landed = 0;
   for (const flight of flights) {
     const age = time - flight.contactAt;
     if (age < 0) break;
     const remaining = 1 - smoothstep(FEET_LEAVE, LAND, age);
-    x += (flight.before.x - flight.landingX) * remaining;
-    y += (flight.before.y - flight.landingY) * remaining;
+    const dx = flight.landingX - flight.before.x, dy = flight.landingY - flight.before.y;
+    x -= dx * remaining;
+    y -= dy * remaining;
+    const e = flight.before;
+    if (!commonWalker(e.type) || e.crawlDepth > 0 || e.nettedFor > 0) continue;
+    const distance = Math.hypot(dx, dy);
+    const force = smoothstep(.1, 1.4, distance) * (e.type === 'brute' ? .74 : 1);
+    const air = (age - FEET_LEAVE) / (LAND - FEET_LEAVE);
+    const arc = air > 0 && air < 1 ? 4 * air * (1 - air) : 0;
+    const hit = smoothstep(LAND, LAND + .04, age) * (1 - smoothstep(LAND + .04, HIT_REACTION_SECONDS, age));
+    lift = Math.max(lift, .17 * force * arc);
+    roll += .14 * force * (dx - dy) / (.2 + distance) * (arc - .36 * hit);
+    if (.115 * force * hit > compression) {
+      compression = .115 * force * hit;
+      landed = (age - LAND) / (HIT_REACTION_SECONDS - LAND);
+    }
   }
-  return { x, y };
+  return { x, y, ...(lift || compression ? { sweep: { lift, roll: Math.max(-.2, Math.min(.2, roll)), compression, landed } } : {}) };
 }
 
 export class LogReactions {
