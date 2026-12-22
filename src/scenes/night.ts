@@ -1,6 +1,6 @@
 import { wagonCondition } from '../core/wagon-condition';
 import { charges } from '../core/watch';
-import { hedgeView } from '../render/watch';
+import { hedgeView, watchPoint } from '../render/watch';
 import { HOUSE_CENTER } from '../core/map';
 import { moonPhase, paintMoon } from '../render/sky';
 import { refugeWear } from '../core/refuge';
@@ -15,7 +15,7 @@ import './night-desk.css';
 import { TrapPages, trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { drawPlantedBolts } from '../render/crossbow-sight';
 import { drawMopedMarks, drawMopedTarget, mopedBlastLight, mopedDoorOpen } from '../render/moped';
-import { project } from '../render/projection';
+import { project, type Point } from '../render/projection';
 import { EpicNight } from './epic-night';
 import { NightBeat, type BeatFeed } from './beat';
 import { CHIEF_ENTRANCE, chiefEntranceShot } from '../render/chief-entrance';
@@ -57,14 +57,15 @@ import type { DeviceTypeId, GameState, NeighborId, SectorId } from '../core/type
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
 import { assetUrl } from '../engine/assets';
-import { audio } from '../engine/audio';
+import { audio, type Sfx } from '../engine/audio';
+import { NightTreads, yardSound } from './yard-audio';
 import { addTrapLights, trapCue, trapTargets, trapVisuals, TRIGGER_SOUND } from './trap-camera';
 import { recentTrap, trapMessage, visibleEffect } from './trap-result';
 import { choiceRow, el } from '../engine/dom';
 import { S, decimalLabel, fmt, line } from '../engine/i18n';
 import { hush, LINES, linesFor, pickLine, say, sayAny, sayOnce, type Moment, type VoiceId } from '../engine/voice';
 import { BarnMoth } from '../render/house-reactions';
-import { GateHedge } from '../render/gate-hedge';
+import { GateHedge, GATE_HEDGE } from '../render/gate-hedge';
 import { MonitorMemory, displaced } from '../core/afterimage';
 import { drawAfterimage } from '../render/afterimage';
 import { NightWildlife } from './night-wildlife';
@@ -391,6 +392,7 @@ export class NightScene implements Scene {
   private readonly monitor: MonitorMemory;
   private readonly wildlife: NightWildlife;
   private nextGroan = 5;
+  private readonly treads = new NightTreads();
   private nextBark = 9;
   /** Night 4: the shed door on the barn camera, once, and how far the night had got on the last frame. */
   private readonly shedDoor: ReturnType<typeof shedDoorSign>;
@@ -842,6 +844,7 @@ export class NightScene implements Scene {
     const sector = sectorOf(Math.floor(enemy.x), Math.floor(enemy.y));
     const camera = fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(sector) + 1).padStart(2, '0'), name: s.sector[sector] });
     // The desk holds on his camera while his first entrance is read.
+    audio.hushWoods();
     audio.play('camera');
     setText(this.camLabel, camera);
     this.camFrame.classList.toggle('no-link', this.isDark(sector));
@@ -996,7 +999,7 @@ export class NightScene implements Scene {
   private heardRattle(event: Extract<SimEvent, { type: 'rattle' }>): void {
     const sim = this.sim;
     const loud = event.kind !== 'ring' || event.count === 1;
-    audio.play('tin', loud ? 0.85 : 0.55, event.kind === 'torn' ? 0.62 : 0.85);
+    this.soundAt('tin', rattlePoint(event.sector), loud ? 0.85 : 0.55, event.kind === 'torn' ? 0.62 : 0.85, event.sector);
     if (event.kind === 'torn') {
       if (this.assaultWithBreathAhead) this.breathLines.hold(RATTLE_TORN, sim.time, Infinity);
       else this.writeRattleLine(RATTLE_TORN);
@@ -1120,6 +1123,18 @@ export class NightScene implements Scene {
   private get mainView(): View {
     const view = this.viewFor(this.cam, MAIN, MAIN_ZOOM);
     return this.crossbow?.frame(view) ?? view;
+  }
+
+  /** Only world sounds come through the camera. Speech and desk signals stay centred. */
+  private soundAt(sound: Sfx, source: Point, level = 1, rate = 1,
+    sector = sectorOf(Math.floor(source.x), Math.floor(source.y))): void {
+    const lost = this.sim.awayFromDesk || this.isDark(this.cam) || this.isDark(sector);
+    yardSound(this.mainView, source, sound, level, rate, lost ? 'lost' : this.cam === sector ? 'live' : 'remote');
+  }
+
+  private doorSound(sound: 'door' | 'breach', sector: SectorId): void {
+    const { gx, gy } = THRESHOLDS[sector];
+    this.soundAt(sound, { x: gx, y: gy }, 1, 1, sector);
   }
 
   private scan(): void {
@@ -2019,9 +2034,9 @@ export class NightScene implements Scene {
             wire: s.night.rig.wire + line(' · coureur arrêté', ' · runner stopped'),
           }[cue];
           if ('left' in event) {
-            audio.play(cue === 'wire' ? 'spring_snap' : 'hedge_chimes', 1, .9 + .08 * event.left);
+            this.soundAt(cue === 'wire' ? 'spring_snap' : 'hedge_chimes', watchPoint(event.sector), 1, .9 + .08 * event.left, event.sector);
             if (event.left !== charges - 1) break; // Let later catches speak through the sound and the tally.
-          } else audio.play(cue === 'pack' ? 'snarl' : 'hedge_twig');
+          } else this.soundAt(cue === 'pack' ? 'snarl' : 'hedge_twig', watchPoint(event.sector), 1, 1, event.sector);
           this.banner(text + ' · ' + s.sector[event.sector], cue === 'pack' || cue === 'sprint' ? 'bad' : 'good');
           break;
         }
@@ -2050,7 +2065,7 @@ export class NightScene implements Scene {
         case 'trigger': {
           const sound = TRIGGER_SOUND[event.device];
           // Automatic traps are part of the background; the ones fired by hand are louder.
-          if (sound && event.device !== 'log') audio.play(sound, event.auto ? 0.6 : 1);
+          if (sound && event.device !== 'log') this.soundAt(sound, { x: event.x + .5, y: event.y + .5 }, event.auto ? .6 : 1);
           if (!event.auto) this.markTrapKey(event.deviceId, true);
           if (!event.auto && this.coach?.kind === 'fire' && this.coach.deviceId === event.deviceId) this.endCoach('fire');
           const cx = event.x + 0.5;
@@ -2081,13 +2096,13 @@ export class NightScene implements Scene {
           this.logReactions.release(event.contactAt, event.sweeps, now);
           break;
         case 'log_contact': {
-          audio.play('log');
+          const foot = event.target && doorStance(event.target);
+          this.soundAt('log', foot ?? event);
           // React at impact only if Hugo could see it. No « Joli. » over the fallen letter.
           const log = this.sim.device(event.deviceId);
           const shot = log?.activation;
           if (log && shot && shot.kills >= 2 && !shot.refused && !this.isDark(sectorOf(log.x, log.y)) && !this.sim.awayFromDesk)
             this.speak(false, () => this.aside('praise', ASIDE_GAP.praise, 25));
-          const foot = event.target && doorStance(event.target);
           this.particles.push({ kind: 'dust', x: foot?.x ?? event.x, y: foot?.y ?? event.y,
             ...(foot?.threshold && { threshold: foot.threshold }), age: now - (event.showAt ?? now), life: 0.42, radius: 1.1 });
           break;
@@ -2099,24 +2114,24 @@ export class NightScene implements Scene {
           audio.play('ready');
           break;
         case 'device_broken':
-          audio.play('broken');
+          this.soundAt('broken', { x: event.x + .5, y: event.y + .5 });
           // Still true in the breath, and the trap bar says it meanwhile: it waits for one, however long.
           if (event.device !== 'fence') this.speak(false, () => this.aside('vo_trap_broken', ASIDE_GAP.vo_trap_broken, Infinity));
           this.particles.push({ kind: 'dust', x: event.x + 0.5, y: event.y + 0.5, age: 0, life: 0.7, radius: 1.4 });
           break;
         case 'enemy_hit': {
+          const p = doorStance(event.pose);
           if (event.amount >= 30) {
-            const p = doorStance(event.pose);
             this.particles.push({ kind: 'text', x: p.x, y: p.y, ...(p.threshold && { threshold: p.threshold }), age: 0, life: 0.7, text: `-${event.amount}` });
           }
           // A bolt was heard going in at the opening; a club on wet meat would be the wrong object.
-          if (!event.bolt) audio.play('hit');
+          if (!event.bolt) this.soundAt('hit', p);
           break;
         }
         case 'enemy_dead': {
-          audio.play('kill');
           this.warnings.forget(event.id);
           const pose = doorStance(event.pose);
+          this.soundAt('kill', pose);
           if (event.showAt === undefined) this.logReactions.cancel(event.id);
           this.fallen.push({ id: event.id, type: event.enemy, x: pose.x, y: pose.y, fx: pose.fx, fy: pose.fy, crawlDepth: pose.crawlDepth, age: now - (event.showAt ?? now),
             ...(event.pose.nettedFor !== undefined && { nettedFor: event.pose.nettedFor }),
@@ -2128,13 +2143,13 @@ export class NightScene implements Scene {
             this.signalKnockAt = this.time;
           }
           if (event.sector === 'grange') this.barnMoth.knock(this.sim.time);
-          if (!this.insideKnockRinging(event.sector)) audio.play('door');
+          if (!this.insideKnockRinging(event.sector)) this.doorSound('door', event.sector);
           this.particles.push({ kind: 'dust', x: THRESHOLDS[event.sector].gx, y: THRESHOLDS[event.sector].gy, threshold: event.sector, age: 0, life: 0.4, radius: 0.8 });
           break;
         case 'breach':
           if (event.sector === 'grange') this.barnMoth.knock(this.sim.time);
           if (!this.insideKnockRinging(event.sector)) {
-            audio.play('breach');
+            this.doorSound('breach', event.sector);
             // Said a moment later, unless Hugo is already up with the shotgun (house_defense).
             this.breachLineAt = this.sim.time + BREACH_LINE_GRACE;
             this.banner(fmt(s.night.breach, { sector: s.sector[event.sector] }), 'bad', true);
@@ -2476,6 +2491,7 @@ export class NightScene implements Scene {
   }
 
   private quietWildlife(dt = 0): void {
+    this.treads.reset();
     if (this.wildlife.hush(dt)) this.fadeWildlife();
   }
 
@@ -2498,10 +2514,14 @@ export class NightScene implements Scene {
     const hedgeSound = contact ?? (cue === 'owl_call' ? undefined : cue);
     if (hedgeSound && !audio.speaking) {
       // The same crack can draw attention from another monitor, whatever disturbed the hedge.
-      const distance = this.cam === 'portail' ? 1 : .65;
       const level = hedgeSound === 'hedge_twig' ? .65 : .5;
       const pitch = contact === 'hedge_leaves' ? .87 : .96 + Math.random() * .08;
-      audio.play(hedgeSound, level * distance, pitch);
+      this.soundAt(hedgeSound, GATE_HEDGE[2], level, pitch, 'portail');
+    }
+    if (audio.speaking || this.isDark(this.cam) || this.crossbow.out) this.treads.reset();
+    else {
+      const step = this.treads.sample(this.sim.enemies, this.cam);
+      if (step) this.soundAt(step.sound, step.source, step.level, step.rate);
     }
   }
 
@@ -2509,7 +2529,11 @@ export class NightScene implements Scene {
   private murmur(): void {
     const count = this.sim.enemies.length;
     if (!this.silentWave && count > 0 && this.time >= this.nextGroan) {
-      audio.play('groan', 0.5 + Math.min(count, 12) / 24);
+      const nearest = this.sim.enemies.reduce((a, b) => {
+        const distance = (e: Enemy) => (e.x - HOUSE_CENTER.x) ** 2 + (e.y - HOUSE_CENTER.y) ** 2;
+        return distance(a) <= distance(b) ? a : b;
+      });
+      this.soundAt('groan', doorStance(nearest), .5 + Math.min(count, 12) / 24);
       this.nextGroan = this.time + 2.5 + Math.random() * 5;
     }
     const bark = this.bossAlive && this.sim.bossCalls(this.bossAlive) ? BOSS_BARK[this.bossAlive] : undefined;

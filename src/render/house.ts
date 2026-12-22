@@ -6,6 +6,7 @@ import { depthOf, project, type Rot, type View } from './projection';
 import { houseOffset, HOUSE_PAINT_SCALE } from './registration';
 import { DOOR_OPENINGS, THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
 import { smoothstep } from './noise';
+import { lightDust } from './light-dust';
 
 export { DOOR_OPENINGS, DOOR_OUTWARD, THRESHOLDS, VISIBLE_DOORS, doorStance } from '../house-layout';
 
@@ -194,7 +195,7 @@ export function hingedLeaves(ctx: CanvasRenderingContext2D, sector: SectorId, op
 
 /** The hall, floor reflection and original leaf all use the measured corners of this facade. */
 function launchOpening(ctx: CanvasRenderingContext2D, sector: SectorId, open: number,
-  facade: CanvasImageSource, intact: boolean, overBarn = false) {
+  facade: CanvasImageSource, intact: boolean, overBarn = false, sunlight?: { time: number; x: number; strength: number }) {
   const d = overBarn ? BARN_WINDOW : DOOR_OPENINGS[sector];
   const { x, y, w, h, rise } = d;
   ctx.save();
@@ -217,6 +218,15 @@ function launchOpening(ctx: CanvasRenderingContext2D, sector: SectorId, open: nu
   warmth.addColorStop(0, '#21161015'); warmth.addColorStop(.77, '#da99532b'); warmth.addColorStop(1, '#f9c37c9e');
   ctx.globalAlpha = open; ctx.fillStyle = warmth; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#d6ae77'; ctx.fillRect(0, h - 3, w, 3);
+  if (sunlight && !overBarn) {
+    // Inside the jamb and behind both door leaves. The widening gap admits
+    // light while the angle of the sun sets its travel across the floor.
+    const barn = sector === 'grange';
+    const power = sunlight.strength * smoothstep(.24, .93, open);
+    const drift = h * (.32 * sunlight.x + (barn ? -.19 : .25));
+    lightDust(ctx, sunlight.time, power, w * (barn ? .58 : .32), drift, w * .34, h, 8);
+    if (barn) lightDust(ctx, sunlight.time, .63 * power, w * .32, drift, w * .095, h, 13);
+  }
   ctx.restore();
   // Spill travels away from the threshold and is occluded by the barricade and vehicle above it.
   if (!overBarn) {
@@ -282,7 +292,8 @@ function breachedDoor(ctx: CanvasRenderingContext2D, sector: SectorId): void {
   ctx.restore();
 }
 
-export function paintHouse(ctx: CanvasRenderingContext2D, rot: Rot, key: string, intact: Sprite, left: number, top: number, width: number, health: number, barricades: Readonly<Record<SectorId, { hp: number }>>, door?: HouseDoor): void {
+export function paintHouse(ctx: CanvasRenderingContext2D, rot: Rot, key: string, intact: Sprite, left: number, top: number, width: number, health: number, barricades: Readonly<Record<SectorId, { hp: number }>>, door?: HouseDoor,
+  sunlight?: { time: number; x: number; strength: number }): void {
   const image = facadeForStage(rot, key, intact, houseDamageStage(health));
   ctx.save();
   ctx.translate(left, top);
@@ -292,7 +303,7 @@ export function paintHouse(ctx: CanvasRenderingContext2D, rot: Rot, key: string,
   const visible = VISIBLE_DOORS[rot];
   for (const sector of visible) if (barricades[sector].hp <= 0) breachedDoor(ctx, sector);
   if (door && door.open > 0 && visible.includes(door.sector)) {
-    launchOpening(ctx, door.sector, door.open, image, door.overBarn || barricades[door.sector].hp > 0, door.overBarn);
+    launchOpening(ctx, door.sector, door.open, image, door.overBarn || barricades[door.sector].hp > 0, door.overBarn, sunlight);
   }
   ctx.restore();
 }

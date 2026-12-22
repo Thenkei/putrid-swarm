@@ -39,7 +39,7 @@ export function paintDriveway(canvas: HTMLCanvasElement, state: GameState, plan:
     const impacts = new Map(plan.impacts.map(hit => [hit.before.id, hit]));
     const devices = drivewayDevices(state.yard, impacts, elapsed, particles);
     drawYardPicture(ctx, view, state, { ...scene, time: elapsed, secondsSinceCarRoll: elapsed,
-      departureRoute: plan.route, departingCar: departingCar(shot, shot.rollAt + elapsed, scene.daylightProgress) },
+      departureRoute: plan.route, departingCar: departingCar(shot, shot.rollAt + elapsed, scene.daylightProgress, null, impacts) },
       { devices, particles });
     return [];
   }

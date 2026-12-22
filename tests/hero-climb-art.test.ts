@@ -5,6 +5,8 @@ import {newGame} from '../src/core/game';
 import {build} from '../src/core/yard';
 import {heroApproachShot, sampleApproach} from '../src/render/hero-approach';
 import {climbDrawing, queueClimb} from '../src/render/hero-climb';
+import {world} from '../src/render/projection';
+import {RAIL_HEIGHT, railSink} from '../src/render/rail-load';
 import atlas from '../src/render/hero-climb.json';
 import {BOARDING_VIEW} from '../src/render/car-departure';
 
@@ -55,6 +57,16 @@ describe('the painted fence crossing',()=>{
         expect(Math.floor(pose.sy/(2*atlas.h))).toBe(view);
         expect(pose.k).toBeCloseTo(78/atlas.heights[view]!);
         expect(pose.width/atlas.w).toBeCloseTo(pose.height/atlas.h,10);
+        if(pose.palm) {
+          const fence=hero.climb!.fence;
+          const ground=world(0,hero.position.x-fence.x-.5,hero.position.y-fence.y-.5);
+          const handX=ground.x+pose.sign*(pose.dx+pose.palm[0]*pose.width/atlas.w);
+          const handY=ground.y+pose.dy+pose.palm[1]*pose.height/atlas.h;
+          // Both post angles, including when the intact arm bears weight
+          // on the far side. Compare in world pixels as the camera moves.
+          expect(handX).toBeCloseTo(view===2 ? -8 : visit ? 15 : -15,7);
+          expect(handY).toBeCloseTo(-RAIL_HEIGHT+handX*(visit ? .5 : -.5)+railSink(hero.climb!.progress),7);
+        }
         const [,,boot]=atlas.crowns[view]![pose.cel]!;
         const sole=pose.dy+boot!*pose.k;
         if(pose.cel>=9) {
@@ -65,6 +77,8 @@ describe('the painted fence crossing',()=>{
       }
       expect(seen.size).toBe(16);
       expect(climbDrawing(sample(.16))!.cel).toBe(3);
+      expect(climbDrawing(sample(.16))!.palm).toBeDefined();
+      expect(climbDrawing(sample(.89))!.tilt).toBeGreaterThan(0);
       expect(climbDrawing(sample(.82))!.cel).toBe(13);
       for (const t of [.28,.35,.40,.48]) {
         const hero=sample(t);

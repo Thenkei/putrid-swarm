@@ -65,6 +65,8 @@ import { drawDepartingCar, drawHeadlightPools, tyreTracks, wagonLeaves, type Dep
 import { drawApproachWindow, drawApproachingHero, type ApproachingHero } from './hero-approach';
 import { castHeroStep } from './hero-pose';
 import { castClimb, climbDrawing, queueClimb } from './hero-climb';
+import { railSink } from './rail-load';
+import { lightDust } from './light-dust';
 import type { NightOwl } from '../scenes/night-wildlife';
 import { owlDrawable } from './night-owl';
 import { drawYardCat, type YardCatPose } from './yard-cat';
@@ -223,6 +225,7 @@ export interface WorldFrame {
   readonly decals: readonly Decal[];
   readonly enemies: readonly Enemy[];
   readonly brushPassage?: BrushPassage;
+  readonly disturbedLeaves?: Iterable<YardLeaf>;
   readonly rattle?: RattleVisual;
   readonly rig?: SetRig | null;
   /** The tins on their stake by the wagon, whenever they are not on a hedge. The full-moon scene draws its own (`moonLot`). */
@@ -728,7 +731,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
             }
             ctx.restore();
           }
-          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor);
+          paintHouse(ctx, view.rot, side.key, art, left, top, w, houseHp, visibleBarricades, frame.houseDoor,
+            sun && frame.houseDoor && !reduced ? { ...sun, time: frame.time } : undefined);
           if (frame.wear) drawFacadeWear(ctx, frame.wear, view.rot, visibleBarricades, houseDamageStage(houseHp), left, top, w / art.w);
           if (frame.daylightProgress !== undefined) {
             ctx.save();
@@ -977,7 +981,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     }
   }
   if (frame.approachingHero) {
-    const hero = frame.approachingHero;
+    const sample = frame.approachingHero;
+    const hero = {
+      ...sample, clock: sample.clock ?? frame.time,
+      alert: sample.alert ?? (frame.night ? 1 : 0),
+      fatigue: sample.fatigue ?? (frame.night ? 0 : frame.daylightProgress ?? 0),
+    };
     const { x, y } = hero.position;
     const foot = project(view, x, y);
     const climbing = climbDrawing(hero);
@@ -985,10 +994,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
       queueClimb(drawables,ctx,climbing,hero,foot,view,deviceDepth(view,hero.climb.fence));
     } else drawables.push({
       depth: outsideSillDepth(view.rot, depthOf(view.rot, x, y)),
-      draw: () => drawApproachingHero(ctx, {
-        ...hero, clock: frame.time,
-        alert: frame.night ? 1 : 0, fatigue: frame.night ? 0 : frame.daylightProgress ?? 0,
-      }, foot, view),
+      draw: () => drawApproachingHero(ctx, hero, foot, view),
     });
     const outside = hero.emergence === undefined ? 1 : smoothstep(.52, 1, hero.emergence);
     if (sun && outside>0) casts.push(() => climbing ? castClimb(ctx,climbing,foot,z,sun) : castHeroStep(ctx,hero,foot,z,sun));
@@ -1010,7 +1016,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     const clearance = smoothstep(0, 12, device.placementLift ?? 0);
     contacts.push({ gx: device.x + 0.5, gy: device.y + 0.5, rx: 0.56, ry: 0.56, alpha: (device.type === 'fence' || broken ? .3 : .42) * (1 - .5 * clearance) });
     if (sun) {
-      if (!broken) casts.push(() => deviceSunCast(ctx, view, device, p, sun));
+      const climb = frame.approachingHero?.climb;
+      const sink = climb?.fence.id === device.id && !calmMotion() ? railSink(climb.progress) : 0;
+      if (!broken) casts.push(() => deviceSunCast(ctx, view, device, p, sun, sink));
       continue;
     }
     const wear = broken ? frame.defenseMotion?.at(device.id) : undefined;
@@ -1154,7 +1162,9 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     if (!onScreen(project(view, particle.x, particle.y), 95)) continue;
     let depth = depthOf(view.rot, particle.x, particle.y) + 0.6;
     if (particle.threshold && VISIBLE_DOORS[view.rot].includes(particle.threshold)) depth = Math.max(depth, outsideWall);
-    drawables.push({ depth, draw: () => drawParticle(ctx, view, particle) });
+    const light = particle.kind === 'dust' && !still ? lamps.reduce((peak, lamp) =>
+      Math.max(peak, lamp.intensity * (1 - smoothstep(.5, lamp.radius, Math.hypot(particle.x - lamp.x, particle.y - lamp.y)))), 0) : 0;
+    drawables.push({ depth, draw: () => drawParticle(ctx, view, particle, light) });
   }
   const groundLeaves: Array<() => void> = [];
   const addLeaves = (leaves: Iterable<YardLeaf>) => {
@@ -1173,6 +1183,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
   };
   if (frame.secondsSinceCarRoll !== undefined) addLeaves(wagonLeaves(frame.secondsSinceCarRoll, frame.departureRoute));
   else if (passage) addLeaves(passage.leaves(frame.time));
+  if (frame.disturbedLeaves) addLeaves(frame.disturbedLeaves);
   if (!frame.night && !calmMotion()) addLeaves(fallingLeaves(frame.time));
 
   // Shadows first, on the bare ground: what is painted over it afterwards (routes, rings) stays legible.
@@ -1195,7 +1206,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     drawables.push(blast);
   }
   if (frame.packTrail) yardPackTrail(ctx, view, frame.packTrail);
-  if (frame.departingCar) drawHeadlightPools(ctx, view, frame.departingCar);
+  if (frame.departingCar) drawHeadlightPools(ctx, view, frame.departingCar, frame.time);
   const bike = frame.mopedRide && mopedRideDrawable(ctx, view, frame.mopedRide, frame.time);
   if (bike) {
     bike.drawGround();
@@ -1586,14 +1597,16 @@ function deviceBounds(art: DefenseArt) {
   return { top: f + Math.min(0, 200 * b), bottom: f + Math.max(0, 200 * b) + 200 * d };
 }
 
-type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion'> & { readonly revealedProps?: ReadonlySet<Prop>; readonly repairs?: boolean };
+type DeviceFrame = Pick<WorldFrame, 'time' | 'defenseMotion' | 'approachingHero'> & { readonly revealedProps?: ReadonlySet<Prop>; readonly repairs?: boolean };
 
 function drawDevicePose(ctx: CanvasRenderingContext2D, x: number, y: number, view: View, p: { x: number; y: number },
   frame: DeviceFrame, device: DeviceVisual, art: DefenseArt, logLayer?: LogLayer): boolean {
+  const climb = frame.approachingHero?.climb;
   return drawDefense(ctx, x, y, view.zoom, {
     kind: device.type, art, rot: view.rot, previous: pose => deviceArt(device.type, device.facing, pose, view.rot), id: device.id,
     hpRatio: device.hpRatio, state: device.state, activeAge: device.activeAge ?? 0, rearm: device.rearm ?? 0,
     time: frame.time, motion: frame.defenseMotion, ...(logLayer && { logLayer }),
+    ...(climb?.fence.id === device.id && { railSink: railSink(climb.progress) }),
     ...(device.assemblyAge !== undefined && { assemblyAge: device.assemblyAge }),
     ...(device.logTarget && { aim: logAim(view, p, art, device.logTarget, false, device.hpRatio) }),
   });
@@ -1650,6 +1663,13 @@ function drawDevice(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame
     const power = floodlightOutput(device.activeAge ?? 0).intensity * (1 - .92 * sunlight(frame.sunriseAge));
     const x = p.x + bulb.dx * z, y = baseY - bulb.lift * z;
     litMist(ctx, p.x, baseY, z, power, frame.time);
+    if (!calmMotion() && z > .8) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(view.rot ? -z : z, z);
+      lightDust(ctx, frame.time, power, 0, view.rot ? bulb.dx : -bulb.dx, 49, bulb.lift, device.id, 'lamp');
+      ctx.restore();
+    }
     drawLampHalo(ctx, x, y, 35 * z, .65 * power);
     drawLanternMoths(ctx, x, y, .83 * z, calmMotion() ? 0 : frame.time + device.id, undefined,
       power * smoothstep(.18, 1.2, device.activeAge ?? 0));
@@ -1807,7 +1827,7 @@ function cross(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): 
   ctx.stroke();
 }
 
-export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle: Particle): void {
+export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle: Particle, light = 0): void {
   if (particle.kind === 'burst') {
     drawTrapGrit(ctx, view, particle, calmMotion());
     return;
@@ -1836,11 +1856,12 @@ export function drawParticle(ctx: CanvasRenderingContext2D, view: View, particle
   ctx.scale(rotation * z, z);
   const dust = sprite('fx_dust');
   if (dust) {
+    if (light > .05) ctx.globalCompositeOperation = 'screen';
     for (const side of [-1, 1]) {
       const width = force * (10 + t * 21);
       const height = width * (side < 0 ? 0.33 : 0.44);
       const spread = side * force * (3 + 13 * Math.sin(t * Math.PI / 2));
-      ctx.globalAlpha = Math.min(1, t * 14) * (1 - t) ** 1.6 * 0.62;
+      ctx.globalAlpha = Math.min(1, t * 14) * (1 - t) ** 1.6 * (.62 + .32 * light);
       ctx.drawImage(dust.img, spread - width / 2, -height - 3 * t, width, height);
     }
   }

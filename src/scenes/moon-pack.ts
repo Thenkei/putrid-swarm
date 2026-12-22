@@ -15,6 +15,7 @@ import type { Enemy } from '../core/night';
 import { actCel, footfalls, footstepSound, heroApproachShot, leadAfter, sampleApproach, SETTLE, STEP_OFF, strideAt, stridePlan, TIN_KEYS, type ApproachingHero, type Stride, type StridePlan } from '../render/hero-approach';
 import { project, unproject, type Point, type View } from '../render/projection';
 import { RUN_STRIDE } from '../render/hero-run';
+import { HeroWatch } from '../render/hero-watch';
 import { THRESHOLDS } from '../house-layout';
 import { say } from '../engine/voice';
 import { S } from '../engine/i18n';
@@ -96,6 +97,8 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
   const porchLens:View={...lotView,cx:crossroads.gx,cy:crossroads.gy,zoom:1.12};
   const air=new Atmosphere({mist:3,leaves:7});
   let crowd:readonly Enemy[]=[];
+  const attention=new HeroWatch();
+  let nextBreath=0;
   let attack:MoonLot['attack'], exitTime=0, impact=false;
   let sawCrowd=false,lastClose=0;
   let hero:ApproachingHero|null=null, elapsed=0, yardLive=true, heldAt=0, struck:number|null=null, voiceUntil=0, stageLine='';
@@ -235,8 +238,12 @@ export function moonWatch(field: HTMLElement, note: HTMLElement, actions: HTMLEl
     const seen=shake.x||shake.y?lotLensShifted(shake):lens;
     // At a halt he draws breath more sharply as a walker closes in.
     if(hero && !still()){
-      const gap=crowd.reduce((d,e)=>canGrab(e)?Math.min(d,Math.hypot(e.x-heroFoot.x,e.y-heroFoot.y)):d,5);
-      hero={...hero,clock:elapsed,alert:1-smoothstep(1.5,5,gap),fatigue:running?1:0};
+      const focus=attention.sample(elapsed,heroFoot,seen,crowd);
+      hero={...hero,clock:elapsed,...focus,fatigue:running?1:0};
+      if((hero.stride?.halt??0)>=6 && focus.alert>.48 && elapsed>=nextBreath && !audio.speaking && !attack){
+        audio.play('effort_breath',.3+.32*focus.alert,.94+.21*focus.alert);
+        nextBreath=elapsed+2.25-.6*focus.alert;
+      }
     }
     crowd=camera(canvas,'grange',undefined,{view:seen,hero,held:!yardLive||struck!==null,elapsed,struck,...(attack&&{attack}),
       spoor,cubAge:yardLive?hunt.age():CUB_REACHES_WOOD,fresh})??[];

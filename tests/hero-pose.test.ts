@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import manifest from '../public/assets/manifest.json';
 import { heroApproachShot, sampleApproach, strideAt, stridePlan, wayFor, type ApproachingHero } from '../src/render/hero-approach';
 import { drawHeroStep } from '../src/render/hero-pose';
+import { world } from '../src/render/projection';
+import { HeroWatch } from '../src/render/hero-watch';
+import type { Enemy } from '../src/core/night';
 import anchors from '../src/render/hero-anchors.json';
 import between from '../src/render/hero-between.json';
 import walk from '../src/render/hero-walk.json';
@@ -30,6 +33,44 @@ const compass=[
 ] as const;
 
 describe('painted pivots and planted boots',()=>{
+  it('pins the stance pivot to a heel strike even when sampled between frames',()=>{
+    for (const injured of [false,true]) {
+      const shot=heroApproachShot(0,injured,1)!;
+      const cue=shot.cues.find(c=>c.position && sampleApproach(shot,c.at).stride?.way==='down')!;
+      function support(t:number) {
+        const hero=sampleApproach(shot,t);
+        const translate=vi.fn();
+        const brush=ctx([]);
+        brush.translate=translate;
+        drawHeroStep(brush,hero,hero.stride!);
+        const [u,v]=translate.mock.calls[0]!;
+        const p=world(0,hero.position.x,hero.position.y);
+        return {x:p.x+u,y:p.y+v};
+      }
+      const planted=support(cue.at);
+      for (const elapsed of [.016,.008,.021]) {
+        const p=support(cue.at+elapsed);
+        expect(p.x).toBeCloseTo(planted.x,6);
+        expect(p.y).toBeCloseTo(planted.y,6);
+      }
+    }
+  });
+
+  it('tracks a visible walker, holds through a near-tie and releases after a brief absence',()=>{
+    const watch=new HeroWatch();
+    const lens={rot:0,x:0,y:0,w:240,h:200,cx:10,cy:10,zoom:1} as const;
+    const foot={x:10,y:10};
+    const walker=(id:number,x:number,y:number)=>({id,x,y,alive:true,type:'shambler',stunnedFor:0,nettedFor:0,crawlDepth:0}) as Enemy;
+    const right=walker(1,12,10),left=walker(2,10,11.8);
+    const ignored=[{...left,stunnedFor:1},walker(3,13,7)];
+    expect(watch.sample(0,foot,lens,ignored)).toEqual({watch:null,alert:0});
+    expect(watch.sample(.1,foot,lens,[right]).watch).toBe('right');
+    expect(watch.sample(.2,foot,lens,[left,right]).watch).toBe('right');
+    expect(watch.sample(.3,foot,lens,[right,{...left,y:11}])).toEqual({watch:'left',alert:1});
+    expect(watch.sample(.4,foot,lens,[]).watch).toBe('left');
+    expect(watch.sample(.6,foot,lens,[]).watch).toBeNull();
+  });
+
   it('picks all eight bearings in the isometric projection',()=>{
     for(const [x,y,way] of compass)expect(wayFor(x,y)).toBe(way);
   });

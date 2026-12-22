@@ -206,8 +206,9 @@ function paintWindPlant(ctx: CanvasRenderingContext2D, view: View, time: number,
   plant: MovingPlant, x: number, y: number, sourceHeight: number): void {
   const w = plant.width * view.zoom, h = plant.height * view.zoom;
   const cap = h * plant.root / plant.art.h;
+  const contact = plant.compliance ? passage?.displacement(plant.gx, plant.gy, view.rot, time) : undefined;
   const bend = plant.compliance && plant.compliance * (windAt(time, plant.gx, plant.gy, plant.trait, view.rot)
-    + 2.3 * (passage?.bend(plant.gx, plant.gy, view.rot, time) ?? 0));
+    + 2.3 * (contact?.bend ?? 0));
   if (plant.drawBase) {
     ctx.save();
     ctx.transform(plant.flip ? -1 : 1, 0, 0, 1, x, y + cap);
@@ -215,7 +216,7 @@ function paintWindPlant(ctx: CanvasRenderingContext2D, view: View, time: number,
     ctx.restore();
   }
   ctx.save();
-  ctx.transform(plant.flip ? -1 : 1, 0, -bend, 1, x, y + cap);
+  ctx.transform(plant.flip ? -1 : 1, 0, -bend, 1 - 2.5 * plant.compliance * (contact?.pressure ?? 0), x, y + cap);
   ctx.drawImage(plant.art.img, 0, 0, plant.art.w, sourceHeight, -w / 2, -cap, w, h * sourceHeight / plant.art.h);
   ctx.restore();
 }
