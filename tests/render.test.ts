@@ -18,6 +18,7 @@ import { drawHornWaves, netFlightAt, netWrapAt } from '../src/render/trap-fx';
 import { yardSun } from '../src/render/sky';
 import { castSilhouette } from '../src/render/shadows';
 import { DOOR_OPENINGS, VISIBLE_DOORS, THRESHOLDS, doorStance } from '../src/render/house';
+import { stanceReach } from '../src/house-layout';
 import { HOUSE_PAINT_SCALE, PROP_FEET, houseOffset, propRoot, spriteRect } from '../src/render/registration';
 
 const view = (rot: Rot, zoom = 1, cx = 11, cy = 11): View => ({ rot, zoom, cx, cy, x: 292, y: 56, w: 976, h: 652 });
@@ -470,7 +471,7 @@ describe('sprite registration through a camera change', () => {
         const sill = THRESHOLDS[posed.threshold], opening = DOOR_OPENINGS[posed.threshold];
         // Follow the actual planted feet inward to the board. The contact falls inside the jamb,
         // at the bottom of its sloping leaf, independently of the attacker's original route cell.
-        const reach = Math.min(0.66, 0.32 * e.def.size + 0.07);
+        const reach = stanceReach(e);
         const x = posed.x + posed.fx * reach, y = posed.y + posed.fy * reach;
         const p = project(sill.view, x, y);
         const across = p.x - sill.sx;
