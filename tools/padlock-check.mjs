@@ -4,74 +4,23 @@
 // Run against the Vite dev server: node --import tsx tools/padlock-check.mjs [baseUrl] [screenshotDir]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations.ts';
-import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
-import { newCampaign, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game.ts';
+import { SEARCH_HOURS } from '../src/core/data/locations.ts';
 import { PIN_FUMBLE, PinLock } from '../src/core/pin-lock.ts';
 import { RING_CODES, RING_DIGITS, RING_FUMBLE, RING_RISE, RingLock } from '../src/core/ring-lock.ts';
-import { spotRng } from '../src/core/scavenge.ts';
-import { launch, pressThing } from './browser.mjs';
+import { launch } from './browser.mjs';
 import { jamRings } from './lock-hands.mjs';
+import { fingerOn, middle, minutes, searchTour, spotOf } from './search-tour.mjs';
 
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
 if (shots) await mkdir(shots, { recursive: true });
-const KEY = 'putrid-swarm.save.v1';
-const minutes = hours => Math.round(hours * 60);
-const spotOf = (id, key) => LOCATIONS[id].spots.findIndex(spot => spot.key === key);
-const errors = [];
 
-async function play(browser, lang, touch, tour) {
-  const [width, height] = touch ? [390, 844] : [1280, 720];
-  const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: touch ? 'reduce' : 'no-preference' });
-  page.setDefaultTimeout(15000);
-  page.on('pageerror', error => errors.push(`${lang}: ${error.message}`));
-  await page.addInitScript(values => {
-    for (const [name, value] of Object.entries(values)) localStorage.setItem(`putrid-swarm.${name}`, value);
-  }, { lang, coach: '1', sound: 'off', warned: '1' });
-  const read = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
-  const open = async (id, key, hoursLeft = 6) => {
-    const visit = travelTo({ ...newCampaign(11), day: LOCATIONS[id].unlockDay, hoursLeft }, id, 60);
-    assert.ok(visit.ok);
-    const { state } = visit.value;
-    // The family in the grocery has its own scene on a first visit: it has been seen.
-    const game = { ...state, encounter: null, flags: { ...state.flags, 'epic.familySeen': state.day }, outing: { ...state.outing, major: true } };
-    await page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), { key: KEY, game });
-    await page.reload();
-    if (touch) await page.locator('.gate button').tap();
-    await page.locator('[data-menu-item=continue]')[touch ? 'tap' : 'click']();
-    await pressThing(page.locator(`[data-spot="${spotOf(id, key)}"]`));
-    await page.locator('.salvage-case').waitFor();
-    const { rings, pins } = PUZZLE_CURVE[puzzleLevel(game)], rng = () => spotRng(game.seed, id, key, searchAttemptKey(game));
-    return { game, rings: () => new RingLock(rng(), rings, RING_CODES[key]), pins: () => new PinLock(rng(), pins) };
-  };
-  const collected = async ({ game }, id, key) => {
-    await page.locator('.scavenge').waitFor({ state: 'detached' });
-    const home = await read(), won = prepareSearch(game, spotOf(id, key)).value.graded('clean').state;
-    assert.equal(home.paidSearch, undefined);
-    assert.deepEqual(home.outing.trunk, won.outing.trunk, `${key} pays what a clean search pays`);
-    return minutes(game.hoursLeft - home.hoursLeft);
-  };
-  try {
-    await page.goto(url);
-    await tour({
-      page, read, open, collected,
-      shot: async name => { if (shots) await page.screenshot({ path: `${shots}/${lang}-${name}.png` }); },
-      status: () => page.locator('.salvage-status').innerText(),
-      digits: () => page.locator('.ring-roll').evaluateAll(rings => rings.map(ring => Number(ring.ariaValueNow))),
-      pull: page.locator('.ring-stage ~ .salvage-piece'),
-      middle: async locator => {
-        const box = await locator.boundingBox();
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2, height: box.height };
-      },
-    });
-  } catch (error) {
-    if (shots) await page.screenshot({ path: `${shots}/${lang}-error.png` });
-    throw error;
-  } finally { await page.close(); }
-}
+const ringsOf = ({ tuning, rng }, key) => new RingLock(rng(), tuning.rings, RING_CODES[key]);
+const pinsOf = ({ tuning, rng }) => new PinLock(rng(), tuning.pins);
+const digitsOn = page => () => page.locator('.ring-roll').evaluateAll(rings => rings.map(ring => Number(ring.ariaValueNow)));
+const pullOn = page => page.locator('.ring-stage ~ .salvage-piece');
 
-async function desktop({ page, read, open, collected, shot, status, digits, pull, middle }) {
-  const ring = n => page.locator('.ring-roll').nth(n);
+async function desktop({ page, read, open, collected, shot, status }) {
+  const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);
 
   // The Mayor's code, each ring rolled in a different way. A wheel passing over a ring pays for nothing by itself.
   const dresser = await open('townhall', 'sideboard');
@@ -104,7 +53,7 @@ async function desktop({ page, read, open, collected, shot, status, digits, pull
 
   // Wandering: as many clicks as are part of the search, then a minute each. Everything by keyboard.
   const drawers = await open('shed', 'drawers');
-  const { free } = drawers.rings();
+  const { free } = ringsOf(drawers, 'drawers');
   await page.locator('.ring-roll:focus').waitFor();
   for (let click = 0; click < free; click++) await page.keyboard.press(click % 2 ? 'ArrowUp' : 'ArrowDown');
   assert.equal(minutes(drawers.game.hoursLeft - (await read()).hoursLeft), minutes(SEARCH_HOURS));
@@ -120,7 +69,7 @@ async function desktop({ page, read, open, collected, shot, status, digits, pull
 
   // Pulled too soon, it says which rings hold it.
   await open('shed', 'drawers');
-  const model = drawers.rings();
+  const model = ringsOf(drawers, 'drawers');
   await jamRings(page);
   await page.locator('.search-review').waitFor();
   const named = await page.locator('.search-review').innerText();
@@ -135,7 +84,7 @@ async function desktop({ page, read, open, collected, shot, status, digits, pull
 
   // The pins, pushed right where they are seen.
   const locker = await open('garage', 'locker');
-  const pins = locker.pins();
+  const pins = pinsOf(locker);
   const column = async pin => {
     const box = await page.locator('.pin-column .pin-edge').nth(pin).boundingBox();
     return { x: box.x + box.width / 2, y: box.y + 20 };
@@ -162,7 +111,7 @@ async function desktop({ page, read, open, collected, shot, status, digits, pull
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   assert.equal(await page.locator('.pin-row .held').count(), 0, 'nothing is pushed while the player looks away');
   const { height, pushes } = (await read()).paidSearch.move;
-  assert.ok(pushes === 1 && height > PUZZLE_CURVE[0].pins.tell && height < pins.cuts[pinched]);
+  assert.ok(pushes === 1 && height > locker.tuning.pins.tell && height < pins.cuts[pinched]);
   await page.mouse.up();
   await page.waitForTimeout(150);
   assert.equal((await read()).paidSearch.move.height, height);
@@ -198,13 +147,12 @@ async function desktop({ page, read, open, collected, shot, status, digits, pull
   console.log('pins: the wire snaps past the edge');
 }
 
-async function phone({ page, read, open, collected, shot, digits, pull, middle }) {
-  const finger = await page.context().newCDPSession(page);
-  const touch = (type, ...points) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x, y })) });
-  const ring = n => page.locator('.ring-roll').nth(n);
+async function phone({ page, read, open, collected, shot }) {
+  const finger = await fingerOn(page);
+  const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);
 
   const batteries = await open('grocery', 'batteries');
-  const model = batteries.rings();
+  const model = ringsOf(batteries, 'batteries');
   const start = await digits();
   let at = await middle(ring(0));
   await page.touchscreen.tap(at.x, at.y + at.height / 4);
@@ -213,9 +161,9 @@ async function phone({ page, read, open, collected, shot, digits, pull, middle }
   assert.deepEqual(await digits(), start, 'and one above it takes it back');
   const scrolled = () => page.evaluate(() => [...document.querySelectorAll('.scavenge, .scavenge *')].reduce((sum, node) => sum + node.scrollTop, 0));
   const still = await scrolled();
-  await touch('touchStart', at);
-  for (let step = 1; step <= 12; step++) await touch('touchMove', { x: at.x, y: at.y - step / 12 * at.height / 2 });
-  await touch('touchEnd');
+  await finger.down(at);
+  for (let step = 1; step <= 12; step++) await finger.move({ x: at.x, y: at.y - step / 12 * at.height / 2 });
+  await finger.up();
   assert.equal((await digits())[0], (start[0] + 2) % RING_DIGITS, 'dragged by two digits');
   assert.equal(await scrolled(), still, 'the sheet does not scroll under a ring');
   await shot('rings');
@@ -231,12 +179,12 @@ async function phone({ page, read, open, collected, shot, digits, pull, middle }
   console.log('phone: rings tapped and dragged by finger');
 
   const cage = await open('post', 'cage');
-  const { order } = cage.pins();
+  const { order } = pinsOf(cage);
   for (const pin of order) {
     const box = await page.locator('.pin-column .pin-edge').nth(pin).boundingBox();
-    await touch('touchStart', { x: box.x + box.width / 2, y: box.y + 14 });
+    await finger.down({ x: box.x + box.width / 2, y: box.y + 14 });
     await page.waitForFunction(n => document.querySelectorAll('.pin-column')[n].classList.contains('pin-level'), pin);
-    await touch('touchEnd');
+    await finger.up();
     if (pin === order[0]) await shot('pins');
   }
   await collected(cage, 'post', 'cage');
@@ -246,7 +194,6 @@ async function phone({ page, read, open, collected, shot, digits, pull, middle }
 
 const browser = await launch();
 try {
-  await Promise.all([play(browser, 'en', false, desktop), play(browser, 'fr', true, phone)]);
-  assert.deepEqual(errors, []);
+  await Promise.all([searchTour(browser, { url, shots }, 'en', false, desktop), searchTour(browser, { url, shots }, 'fr', true, phone)]);
 } finally { await browser.close(); }
 console.log('Both padlocks opened and failed by mouse, wheel, finger and keyboard.');

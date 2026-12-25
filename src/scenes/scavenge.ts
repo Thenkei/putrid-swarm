@@ -1,11 +1,13 @@
 import './scavenge.css';
 import { haulBoard } from './haul-board';
+import { MowerAtWork } from './mower-at-work';
 import { pinBoard } from './pin-board';
 import { reachBoard, type ReachFind } from './reach-board';
 import { ringBoard } from './ring-board';
+import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
-import { CONTAINERS, cssProp, floorOf, HELD, wheelOf, type PropName } from './search-props';
+import { cssProp, floorOf, HELD, wheelOf } from './search-props';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
@@ -14,9 +16,8 @@ import { catchBands, catchResult, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
-import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle } from '../core/scavenge';
-import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
+import { RECORD_DECOY_NOISE } from '../core/street-noise';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
 import { fmt, S, line, durationLabel } from '../engine/i18n';
@@ -58,7 +59,7 @@ export class ScavengePanel {
   private finishPresentation: (() => void) | null = null;
 
   private returnToReview: (() => void) | null = null;
-  private mowerRunning = false;
+  private mower: MowerAtWork | null = null;
   private started = false;
   private finished = false;
   private coursePaused = false;
@@ -149,7 +150,7 @@ export class ScavengePanel {
       case 'rings': ringBoard(this.desk(plate), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate), spot.key, tuning.pins, rng); break;
       case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng, spot.key, plate); break;
-      case 'rummage': this.rummage(puzzle, tuning.rummage, rng, spot.key === 'bench', CONTAINERS[spot.key]); break;
+      case 'rummage': rummageBoard(this.desk(plate), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
@@ -203,7 +204,7 @@ export class ScavengePanel {
 
   close(): void {
     this.closed = true;
-    if (this.mowerRunning) audio.fadeOut('mower', .12);
+    this.mower?.stop(0.12);
     this.root.remove();
   }
 
@@ -312,8 +313,7 @@ export class ScavengePanel {
   }
 
   private miss(message: string, struck?: HTMLElement): void {
-    if (this.mowerRunning) audio.fadeOut('mower', .08);
-    this.mowerRunning = false;
+    this.mower?.stop(0.08);
     this.finished = true;
     this.advance = null;
     audio.play('deny');
@@ -741,120 +741,21 @@ export class ScavengePanel {
     this.board.append(grab);
   }
 
-  private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean, pictures?: readonly PropName[]): void {
+  /** What each rummage lets out: the street hears them all, and the Mower the one at his own bench. */
+  private earshot(spot: string): Earshot {
+    const street = this.onNoise;
+    if (spot !== 'bench') return { street };
     const s = S().scavenge;
-    const pile = new Rummage(rng, shape);
-    const saved = this.options.resume;
-    if (saved?.kind === 'rummage') {
-      for (const id of saved.probed) pile.probe(id);
-      for (const id of saved.taken) pile.take(id);
-    }
-    const progress = () => this.options.progress?.({
-      kind: 'rummage', probed: pile.order.filter(i => pile.isProbed(i)), taken: pile.order.filter(i => pile.isTaken(i)),
-    });
-    if (bench) this.instruction.textContent = pile.noiseUsed === 0 ? s.benchListen : this.options.mowerPresent ? s.benchHeard : s.benchQuiet;
-    else this.offerHint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
-    let footstep = 0;
-    let elapsed = 0;
-    this.mowerRunning = bench && !pile.noiseUsed && this.options.mowerPresent === true;
-    if (this.mowerRunning) audio.play('mower', .32);
-    if (bench) this.instruction.setAttribute('role', 'status');
-    if (bench) this.advance = dt => {
-      elapsed += dt;
-      if (this.mowerRunning && elapsed >= 1.4) {
-        audio.play('mower', .32);
-        elapsed = 0;
-      } else if (footstep > 0 && elapsed >= .45) {
-        audio.play('step_gravel', footstep === 2 ? .4 : .62);
-        footstep--;
-        elapsed = 0;
-      }
-    };
-    const leaveWithBox = bench && this.options.takeBox ? this.button(s.benchLeave, this.options.takeBox) : null;
-    const heard = (): number => rummageNoise(pile.noiseUsed, shape.noise);
-    const meter = el('span', { class: 'rummage-noise' });
-    const grid = el('div', { class: 'rummage-pile', data: { gesture: puzzle.sound } });
-    const said = (item: number): string => {
-      const result = pile.reveal(item);
-      return result.good ? puzzle.good : puzzle.junk[result.found];
-    };
-    const cards = pile.order.map(item => {
-      const name = puzzle.items[item]!;
-      const reveal = el('small', { class: 'rummage-reveal', text: s.rummageUnknown });
-      const gesture = el('span', { class: 'rummage-gesture' });
-      gesture.setAttribute('aria-hidden', 'true');
-      const picture = pictures?.[item];
-      if (picture) gesture.style.backgroundImage = cssProp(picture);
-      const cost = pile.cost(item);
-      const loud = cost > 1;
-      // A loud container's cost rides on its tag, not its button: the button stays one line at every width.
-      const probe = this.button(puzzle.probe, () => {
-        const before = heard();
-        const firstShake = pile.noiseUsed === 0;
-        if (!pile.probe(item)) return;
-        if (bench && firstShake) {
-          this.instruction.textContent = this.mowerRunning ? s.benchHeard : s.benchQuiet;
-          if (this.mowerRunning) {
-            audio.fadeOut('mower', .08);
-            this.mowerRunning = false;
-            elapsed = 0;
-            footstep = 2;
-          }
-        }
-        const louder = heard() - before;
-        if (louder > 0) this.onNoise(louder);
-        progress();
-        // The spot's own gesture, louder for the containers the game calls loud.
-        audio.play(`probe_${puzzle.sound}`, loud ? 0.7 : 0.5);
-        gesture.classList.add('probed');
-        paint();
-      });
-      const take = this.button(s.rummageTake, () => {
-        const result = pile.take(item);
-        if (result === 'wrong') {
-          card.classList.add('missed-choice');
-          reveal.textContent = said(item);
-          return this.miss(fmt(s.rummageWrong, { item: name, what: said(item) }));
-        }
-        audio.play('ready');
-        paint();
-        if (result === 'done') return this.succeed();
-        progress();
-        this.focus();
-      });
-      probe.setAttribute('aria-label', `${puzzle.probe} · ${name}${loud ? ` · ${s.rummageLoud}` : ''}`);
-      take.setAttribute('aria-label', `${s.rummageTake} · ${name}`);
-      const card = el('div', { class: loud ? 'rummage-item loud' : 'rummage-item' }, [
-        el('div', { class: 'rummage-label' }, [gesture, el('strong', { text: name })]),
-        loud ? el('em', { class: 'rummage-loud', text: `${s.rummageLoud} ${'●'.repeat(cost)}` }) : null, reveal,
-        el('div', { class: 'rummage-actions' }, [probe, take]),
-      ]);
-      if (bench) {
-        const label = card.querySelector('strong')!;
-        probe.replaceChildren(label);
-        probe.title = puzzle.probe;
-        card.prepend(probe);
-      }
-      return { item, card, reveal, probe, take };
-    });
-    const paint = (): void => {
-      for (const { item, card, reveal, probe, take } of cards) {
-        const known = pile.isProbed(item);
-        reveal.textContent = known ? said(item) : s.rummageUnknown;
-        card.dataset.state = pile.isTaken(item) ? 'taken' : known ? (pile.reveal(item).good ? 'good' : 'junk') : 'unknown';
-        probe.disabled = !pile.canProbe(item);
-        // Something already heard to be junk is not worth a grab.
-        take.disabled = pile.isTaken(item) || (known && !pile.reveal(item).good);
-      }
-      if (leaveWithBox) leaveWithBox.hidden = pile.found !== 1;
-      const used = pile.noiseUsed;
-      meter.textContent = `${fmt(s.rummageNoise, { n: used, max: shape.noise })} ${'●'.repeat(used)}${'○'.repeat(pile.noiseLeft)}`;
-      const stuck = cards.every(({ item }) => !pile.canProbe(item));
-      this.status.textContent = `${fmt(s.rummageFound, { n: pile.found, total: RUMMAGE.wanted })}${stuck ? ` · ${s.rummageQuiet}` : ''}`;
-    };
-    grid.append(...cards.map(({ card }) => card));
-    paint();
-    this.board.append(meter, grid);
-    if (leaveWithBox) this.board.append(leaveWithBox);
+    const { mowerPresent, takeBox } = this.options;
+    this.instruction.setAttribute('role', 'status');
+    return { street, bench: {
+      tell: shaken => {
+        this.instruction.textContent = !shaken ? s.benchListen : mowerPresent ? s.benchHeard : s.benchQuiet;
+        if (shaken) this.mower?.startle();
+        else if (mowerPresent) this.mower = new MowerAtWork();
+      },
+      update: dt => this.mower?.update(dt),
+      leave: takeBox,
+    } };
   }
 }

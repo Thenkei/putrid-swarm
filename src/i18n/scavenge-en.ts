@@ -107,8 +107,10 @@ export const scavengeEn: typeof scavengeFr = {
   },
   rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'In on the left, {a} row; out on the right, {b} row.',
   rummageTimes: { 2: 'twice as much', 3: 'three times as much' },
-  rummage: 'Every test makes noise, {times} for a noisy container. Find the two good ones before you are heard. A wrong grab ends the attempt.', rummageLoud: 'Noisy',
-  rummageTake: 'Take', rummageUnknown: '?', rummageNoise: 'Noise {n}/{max}', rummageFound: '{n} / {total} found',
+  rummageHow: { shake: 'Pick one up and shake it.', weigh: 'Pick one up and weigh it in your hand.', feel: 'Pick one up and feel through it.' },
+  rummage: 'Every test makes noise, {times} for a noisy container. Drop the two good ones in the bag before you are heard. A wrong pick ends the attempt.', rummageLoud: 'Noisy',
+  rummageTake: 'Take', rummageNoise: 'Noise {n}/{max}', rummageFound: '{n} / {total} found',
+  rummageUnknown: 'Could be anything.', rummageTooLoud: 'One more test would be heard.', rummageKept: 'In the bag.',
   rummageQuiet: 'No more noise to spare: take what you know.', rummageWrong: '{item}: {what}. Wrong pick.',
   spots: {
     shed: {

@@ -128,33 +128,35 @@ Montré par `HELD` et `wheelOf` dans `src/scenes/search-props.ts`.
 
 ## Contenants des fouilles
 
-Montrés à 44 px de haut : une silhouette nette compte plus que le détail. Ordre dans `CONTAINERS`, `src/scenes/search-props.ts`.
+Posés sur le sol du lieu, pris en main et secoués, puis mis dans le sac (`src/scenes/rummage-board.ts`). Montrés à 75 px de haut environ : une silhouette nette compte plus que le détail. Ordre dans `CONTAINERS`, `src/scenes/search-props.ts`.
 
 | Fichier | Taille | Préfixe | État | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
-| `box-tin` | 86×85 | O | dessin | Établi, Poste | A round biscuit tin with a red and cream band and a grey lid, slightly dented |
-| `box-jar` | 76×95 | O | dessin | Établi | A glass preserving jar half full of brown seeds, with a red metal lid |
-| `box-cigars` | 111×81 | O | dessin | Établi | A flat wooden cigar box with a gold paper trim and blank red labels |
-| `box-shoebox` | 121×95 | O | dessin | Établi | A pale grey cardboard shoebox with its lid on, one corner towards the viewer |
-| `box-folder` | 104×77 | O | dessin | Établi | A thick brown cardboard document folder closed with a dark red elastic band |
-| `box-metalbox` | 107×98 | O | dessin | Garage | A grey-green metal case with a latch and a side handle |
-| `box-can` | 72×101 | O | dessin | Garage | A square blue-grey oil can with a handle, a screw cap and a blank yellow label |
-| `box-carton` | 109×103 | O | dessin | Garage | A plain closed cardboard box, one corner towards the viewer, no marking |
-| `box-carton-greasy` | 109×103 | O | dessin | Garage | The same cardboard box, darkened by large oil stains |
-| `box-carton-taped` | 109×103 | O | dessin | Garage | The same cardboard box, wrapped in too many strips of pale tape |
-| `box-carton-blue` | 109×103 | O | dessin | Garage, mairie | The same cardboard box with one large blank paper label under a slate-blue band |
-| `box-carton-red` | 109×103 | O | dessin | Mairie | The same cardboard box with one large blank paper label under a dark red band |
-| `box-carton-green` | 109×103 | O | dessin | Mairie | The same cardboard box with one large blank paper label under an olive-green band |
-| `box-carton-fragile` | 109×103 | O | dessin | Poste, mairie | The same cardboard box with a wide dark red band showing two cream arrows pointing up |
-| `box-kraft` | 112×88 | O | dessin | Poste | A flat parcel wrapped in brown kraft paper with a blank address label |
-| `box-envelope` | 106×82 | O | dessin | Poste | A thick padded brown envelope with a blank label and a blue stamp |
-| `box-tube` | 98×88 | O | dessin | Poste | A long cardboard mailing tube, one open end towards the viewer |
-| `box-bubbles` | 92×88 | O | dessin | Commissariat | A clear bubble-wrap pouch sealed with a dark red strip |
-| `box-kraftbag` | 78×82 | O | dessin | Commissariat | A brown paper evidence bag folded over and stapled at the top |
-| `box-evidence` | 88×92 | O | dessin | Commissariat, quatre fois | A clear plastic evidence bag with a dark red seal, a blank paper label and an unreadable grey shape inside |
-| `box-cartons` | 128×77 | O | dessin | Boîte de cartouches à ramener : quincaillerie, commissariat, garage | A small dark green cardboard box of hunting cartridges, half open, a few red cartridges with brass bases showing, no writing |
-| `box-urn` | 100×104 | O | dessin | Mairie | A small grey sheet-metal ballot box with a slot on top and a brass padlock |
-| `box-badges` | 112×88 | O | dessin | Mairie | A shallow wooden box with a few round tin badges in plain colours lying on top |
+| `bag-back` | 260×380 | O | dessin | Le sac d’Hugo, dans les cinq coins à fouiller : le fond et l’anse de derrière | **Une seule image pour les deux fichiers**, à enregistrer sous `art/raw/search/bag.png`, puis `python tools/search-props.py bag-back bag-front` : l’outil la coupe le long du bord avant de l’ouverture. A tall khaki canvas tool bag standing open, seen face on and slightly from above so that its dark empty inside shows as a flat oval, two brown leather handles, one standing up behind the opening and one hanging down in front of it, a buckled flat pocket on the front, a brown leather foot. **Cadrage** : 104 sur 152 ; le bord avant de l’ouverture descend de 45 sur les côtés à 58 au milieu, l’anse de derrière touche le haut |
+| `bag-front` | 260×380 | O | dessin | Le devant du sac, dessiné par-dessus ce qui y est déjà | La même image que `bag-back` |
+| `box-tin` | 126×125 | O | dessin | Établi, Poste | A round biscuit tin with a red and cream band and a grey lid, slightly dented |
+| `box-jar` | 112×140 | O | dessin | Établi | A glass preserving jar half full of brown seeds, with a red metal lid |
+| `box-cigars` | 163×120 | O | dessin | Établi | A flat wooden cigar box with a gold paper trim and blank red labels |
+| `box-shoebox` | 179×141 | O | dessin | Établi | A pale grey cardboard shoebox with its lid on, one corner towards the viewer |
+| `box-folder` | 154×113 | O | dessin | Établi | A thick brown cardboard document folder closed with a dark red elastic band |
+| `box-metalbox` | 158×144 | O | dessin | Garage | A grey-green metal case with a latch and a side handle |
+| `box-can` | 106×149 | O | dessin | Garage | A square blue-grey oil can with a handle, a screw cap and a blank yellow label |
+| `box-carton` | 161×152 | O | dessin | Garage | A plain closed cardboard box, one corner towards the viewer, no marking |
+| `box-carton-greasy` | 161×152 | O | dessin | Garage | The same cardboard box, darkened by large oil stains |
+| `box-carton-taped` | 161×152 | O | dessin | Garage | The same cardboard box, wrapped in too many strips of pale tape |
+| `box-carton-blue` | 161×152 | O | dessin | Garage, mairie | The same cardboard box with one large blank paper label under a slate-blue band |
+| `box-carton-red` | 161×152 | O | dessin | Mairie | The same cardboard box with one large blank paper label under a dark red band |
+| `box-carton-green` | 161×152 | O | dessin | Mairie | The same cardboard box with one large blank paper label under an olive-green band |
+| `box-carton-fragile` | 161×152 | O | dessin | Poste, mairie | The same cardboard box with a wide dark red band showing two cream arrows pointing up |
+| `box-kraft` | 166×130 | O | dessin | Poste | A flat parcel wrapped in brown kraft paper with a blank address label |
+| `box-envelope` | 157×121 | O | dessin | Poste | A thick padded brown envelope with a blank label and a blue stamp |
+| `box-tube` | 145×130 | O | dessin | Poste | A long cardboard mailing tube, one open end towards the viewer |
+| `box-bubbles` | 136×130 | O | dessin | Commissariat | A clear bubble-wrap pouch sealed with a dark red strip |
+| `box-kraftbag` | 115×121 | O | dessin | Commissariat | A brown paper evidence bag folded over and stapled at the top |
+| `box-evidence` | 130×136 | O | dessin | Commissariat, quatre fois | A clear plastic evidence bag with a dark red seal, a blank paper label and an unreadable grey shape inside |
+| `box-cartons` | 192×113 | O | dessin | Boîte de cartouches à ramener : quincaillerie, commissariat, garage | A small dark green cardboard box of hunting cartridges, half open, a few red cartridges with brass bases showing, no writing |
+| `box-urn` | 148×154 | O | dessin | Mairie | A small grey sheet-metal ballot box with a slot on top and a brass padlock |
+| `box-badges` | 166×130 | O | dessin | Mairie | A shallow wooden box with a few round tin badges in plain colours lying on top |
 
 ## Sols et établis
 

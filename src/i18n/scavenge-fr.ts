@@ -116,8 +116,10 @@ export const scavengeFr = {
   },
   rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Entrée à gauche {a}, sortie à droite {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
-  rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Trouvez les deux bons avant d’être entendu. Une mauvaise prise met fin à la tentative.', rummageLoud: 'Bruyant',
-  rummageTake: 'Prendre', rummageUnknown: '?', rummageNoise: 'Bruit {n}/{max}', rummageFound: '{n} / {total} trouvés',
+  rummageHow: { shake: 'Prenez un objet et secouez-le.', weigh: 'Prenez un objet et soupesez-le.', feel: 'Prenez un objet et palpez-le.' },
+  rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Mettez les deux bons dans le sac avant d’être entendu. Une mauvaise prise met fin à la tentative.', rummageLoud: 'Bruyant',
+  rummageTake: 'Prendre', rummageNoise: 'Bruit {n}/{max}', rummageFound: '{n} / {total} trouvés',
+  rummageUnknown: 'Contenu inconnu.', rummageTooLoud: 'Un test de plus s’entendrait.', rummageKept: 'Dans le sac.',
   rummageQuiet: 'Plus de bruit possible : prenez ce que vous savez.', rummageWrong: '{item} : {what}. Mauvaise pioche.',
   spots: {
     shed: {

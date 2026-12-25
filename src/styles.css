@@ -6619,8 +6619,6 @@ button:disabled {
 .board-timing { text-align: center; }
 .board-timing .catch-action { display: block; width: 100%; background: transparent; }
 .catch-track { display: block; position: relative; }
-.rummage-item > button:first-child { width: 100%; }
-.rummage-item > button:first-child ~ .rummage-actions { grid-template-columns: 1fr; }
 .catch-band { position: absolute; background: repeating-linear-gradient(135deg, #80945a 0 5px, #52673e 5px 9px); }
 .catch-needle {
   position: absolute; background: linear-gradient(90deg, #b8813e, #ffe1a0 48%, #9b6530);
@@ -6679,65 +6677,6 @@ button:disabled {
 /* The tool or the chair hangs from the pivot; the ball at the end of the line still says where it points. */
 .catch-swing .catch-needle::before { top: var(--held-top); translate: -50% 0; background-position: center top; }
 .catch-swing::before { content: ''; position: absolute; left: calc(50% - 6px); top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ae9973; }
-
-/* Keep the six containers and the way out on the page with the hint unfolded. */
-.salvage-sheet:has(.board-rummage) { padding: 14px 20px 10px; }
-.salvage-sheet:has(.board-rummage) .salvage-clue { margin: 6px 0; }
-.salvage-sheet:has(.board-rummage) .salvage-instruction { padding: 4px 0; }
-.salvage-board.board-rummage { padding-block: 12px; }
-.rummage-noise { display: block; margin-bottom: 10px; color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
-.rummage-pile { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.rummage-item { position: relative; display: grid; gap: 4px; padding: 8px; border: 1px dashed #8d7b5c; border-radius: 4px; background: #2b2d25; }
-/* The container itself (`CONTAINERS` in search-props.ts) stands beside its name and what it gave away. */
-.rummage-item { grid-template-columns: 42px minmax(0, 1fr); column-gap: 6px; }
-.rummage-label { display: contents; }
-.rummage-item strong { font-size: 16px; line-height: 1.12; }
-.rummage-gesture {
-  grid-row: span 2; align-self: center; height: 44px;
-  background: center / contain no-repeat; filter: drop-shadow(1px 2px 1px #080907b0); transform-origin: center bottom;
-}
-.rummage-item > button:first-child, .rummage-actions { grid-column: 1 / -1; }
-.rummage-item > button:first-child ~ .rummage-label .rummage-gesture { grid-row: auto; }
-.rummage-item.loud .rummage-gesture { --rummage-shake: 6px; }
-.rummage-item[data-state=taken] .rummage-gesture { opacity: .45; }
-@media (prefers-reduced-motion:no-preference) {
-  [data-gesture=shake] .rummage-gesture.probed { animation: rummage-rattle .35s ease-out; }
-  [data-gesture=weigh] .rummage-gesture.probed { animation: rummage-lift .43s ease-out; }
-  [data-gesture=feel] .rummage-gesture.probed { animation: rummage-press .31s ease-out; }
-  .rummage-item[data-state=taken] .rummage-gesture { animation: rummage-take .25s ease-out; }
-}
-@keyframes rummage-rattle {
-  22% { transform: translateX(var(--rummage-shake,3px)) rotate(12deg); }
-  49% { transform: translateX(calc(-1 * var(--rummage-shake,3px))) rotate(-9deg); }
-  70% { transform: translateX(2px) rotate(4deg); }
-}
-@keyframes rummage-lift { 45% { transform: translateY(-7px) rotate(-5deg); } 76% { transform: translateY(3px) rotate(2deg); } }
-@keyframes rummage-press { 43% { transform: scale(1.13,.7); } 78% { transform: scale(.98,1.05); } }
-@keyframes rummage-take { from { opacity: 1; } 44% { transform: translateY(-5px) rotate(-8deg); } }
-/* Set into the top border like a legend, so a loud container is no taller than a quiet one. */
-.rummage-loud {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  padding: 0 4px;
-  transform: translateY(-50%);
-  background: inherit;
-  color: #f0a85a;
-  font-size: 13px;
-  font-style: normal;
-  line-height: 1;
-  white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-}
-.rummage-item.loud { border-color: #b77b3c; }
-.rummage-reveal { min-height: 2.2em; color: #c9bb98; font-size: 15px; line-height: 1.1; }
-.rummage-item[data-state='good'] { border: 1px solid #b9d18c; }
-.rummage-item[data-state='good'] .rummage-reveal { color: #cfe6a3; }
-.rummage-item[data-state='junk'] { opacity: .62; }
-.rummage-item[data-state='taken'] { border: 1px solid #ffcf72; background: #4a3d25; }
-.rummage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.rummage-actions .salvage-piece { min-height: 34px; padding: 4px 2px; font-size: 15px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .catch-track[data-impact=miss] { animation: catch-recoil .26s ease-out; }

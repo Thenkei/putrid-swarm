@@ -7,7 +7,7 @@ export type PropName =
   | 'alternator' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
   | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut'
-  | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver';
+  | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver' | 'bag-back' | 'bag-front';
 type BoxName =
   | 'badges' | 'bubbles' | 'can' | 'carton' | 'carton-blue' | 'carton-fragile' | 'carton-greasy' | 'carton-green' | 'carton-red' | 'carton-taped' | 'cartons'
   | 'cigars' | 'envelope' | 'evidence' | 'folder' | 'jar' | 'kraft' | 'kraftbag' | 'metalbox' | 'shoebox' | 'tin' | 'tube' | 'urn';

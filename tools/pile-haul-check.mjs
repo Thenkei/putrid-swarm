@@ -4,51 +4,26 @@
 // Run against the Vite dev server: node --import tsx tools/pile-haul-check.mjs [baseUrl] [screenshotDir]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations.ts';
-import { newCampaign, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game.ts';
+import { SEARCH_HOURS } from '../src/core/data/locations.ts';
+import { prepareSearch, searchAttemptKey } from '../src/core/game.ts';
 import { restoreSearch } from '../src/core/search-progress.ts';
 import { launch } from './browser.mjs';
+import { middle, minutes, SAVE, searchTour, spotOf } from './search-tour.mjs';
 import { drawHaul, fillTimberOrder, readHaul } from './timber.mjs';
 
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
 if (shots) await mkdir(shots, { recursive: true });
-const KEY = 'putrid-swarm.save.v1';
-const minutes = hours => Math.round(hours * 60);
-const spotOf = (id, key) => LOCATIONS[id].spots.findIndex(spot => spot.key === key);
 
-const browser = await launch();
-try {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: 'en-GB' });
-  page.setDefaultTimeout(15000);
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.addInitScript(() => {
-    for (const [name, value] of Object.entries({ lang: 'en', coach: '1', sound: 'off', warned: '1' })) localStorage.setItem(`putrid-swarm.${name}`, value);
-  });
-  const read = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
-  const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-  const status = page.locator('.salvage-status');
-  const hold = page.locator('.hold-button');
-  const open = async (id, key) => {
-    const visit = travelTo({ ...newCampaign(11), day: LOCATIONS[id].unlockDay, hoursLeft: 6 }, id, 60);
-    assert.ok(visit.ok);
-    const game = { ...visit.value.state, encounter: null, outing: { ...visit.value.state.outing, major: true } };
-    await page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), { key: KEY, game });
-    await page.reload();
-    await page.locator('[data-menu-item=continue]').click();
-    await page.locator(`[data-spot="${spotOf(id, key)}"]`).click();
-    await page.locator('.salvage-case').waitFor();
-    return game;
-  };
-  const mouse = async () => {
-    const box = await hold.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    return { grip: () => page.mouse.down(), release: () => page.mouse.up() };
-  };
-  await page.goto(url);
+const holdOn = page => page.locator('.hold-button');
+const mouseOn = page => async () => {
+  const { x, y } = await middle(holdOn(page));
+  await page.mouse.move(x, y);
+  return { grip: () => page.mouse.down(), release: () => page.mouse.up() };
+};
 
+async function pile({ page, read, open, collected, shot }) {
   // Loose pieces come away for nothing, until they do not.
-  const rack = await open('hardware', 'timber');
+  const { game: rack } = await open('hardware', 'timber');
   const loose = () => page.evaluate(() => {
     const needed = new Set();
     const add = piece => {
@@ -81,11 +56,12 @@ try {
 
   // The haul with the mouse, at a steady hand's price.
   const mesh = await open('hardware', 'meshrolls');
-  await drawHaul(page, await mouse());
-  await page.locator('.scavenge').waitFor({ state: 'detached' });
-  const home = await read();
-  assert.deepEqual(home.outing.trunk, prepareSearch(mesh, spotOf('hardware', 'meshrolls')).value.graded('clean').state.outing.trunk);
-  console.log(`haul: home by mouse, ${minutes(mesh.hoursLeft - home.hoursLeft)} minutes in all`);
+  await drawHaul(page, await mouseOn(page)());
+  console.log(`haul: home by mouse, ${await collected(mesh, 'hardware', 'meshrolls')} minutes in all`);
+}
+
+async function haul({ page, read, load, open, shot, status }) {
+  const hold = holdOn(page), mouse = mouseOn(page);
 
   // Looking away lets go, and Escape with the line in hand leaves no search behind it.
   await open('hardware', 'meshrolls');
@@ -97,7 +73,7 @@ try {
   assert.equal(await page.locator('.hold-button.held').count(), 0, 'nothing pulls while the player looks away');
   await hands.release();
   await hands.grip();
-  assert.match(await status.innerText(), /^Pulls: 2 of/);
+  assert.match(await status(), /^Pulls: 2 of/);
   await page.keyboard.press('Escape');
   await page.locator('.scavenge').waitFor({ state: 'detached' });
   await hands.release();
@@ -122,7 +98,7 @@ try {
   console.log('haul: snapped for whoever just holds on');
 
   // A save left mid-search on the board this spot had before: the half hour stays paid, on a fresh haul.
-  const old = await open('hardware', 'meshrolls');
+  const { game: old } = await open('hardware', 'meshrolls');
   await page.keyboard.press('Escape');
   const index = spotOf('hardware', 'meshrolls');
   const paid = {
@@ -130,9 +106,7 @@ try {
     paidSearch: { spot: index, attempt: searchAttemptKey(old), hoursBefore: old.hoursLeft, move: { kind: 'circuit', turns: 1, rotations: [1, 0, 0, 0, 0, 0, 0, 0, 0] } },
   };
   assert.ok(restoreSearch(paid, paid.paidSearch), 'the old save is a sound one');
-  await page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), { key: KEY, game: paid });
-  await page.reload();
-  await page.locator('[data-menu-item=continue]').click();
+  await load(paid);
   await hold.waitFor();
   assert.equal(await page.locator('.search-cost.paid').count(), 1);
   await drawHaul(page, await mouse());
@@ -150,7 +124,7 @@ try {
   await open('garage', 'wreck');
   hands = await mouse();
   await hands.grip();
-  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).phase === 'lost', KEY);
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).phase === 'lost', SAVE);
   await hands.release();
   const dead = await read();
   assert.equal(dead.fate, 'lift');
@@ -158,7 +132,9 @@ try {
   assert.equal(await readHaul(page), null);
   await shot('wreck-fallen');
   console.log('wreck: out in one piece, then under it');
-  assert.deepEqual(errors, []);
-} finally {
-  await browser.close();
 }
+
+const browser = await launch();
+try {
+  await Promise.all([pile, haul].map(tour => searchTour(browser, { url, shots }, 'en', false, tour)));
+} finally { await browser.close(); }

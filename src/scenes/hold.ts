@@ -8,14 +8,15 @@ export interface Grip {
   readonly letGo: () => void;
 }
 
-function pressed(handle: HTMLElement | SVGElement, take: (event: PointerEvent) => void, letGo: () => void): void {
+/** Follows a pointer from its press on `handle` until it lets go, wherever it has got to by then. */
+export function pressed(handle: HTMLElement | SVGElement, take: (event: PointerEvent) => void, letGo: (event: PointerEvent) => void): void {
   handle.addEventListener('pointerdown', down => {
     const event = down as PointerEvent;
     if (event.button !== 0) return;
     handle.setPointerCapture(event.pointerId);
     take(event);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, letGo);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, event => letGo(event as PointerEvent));
   handle.addEventListener('contextmenu', event => event.preventDefault());
   // Letting go can end the search. The tap a touch screen makes of it would then land on the room behind, and open
   // whatever lies there.

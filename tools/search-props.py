@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from search_bag import BAG, layer_of, whole_bag
 from search_locks import LOCKS
 from search_traps import TRAPS
 
@@ -324,9 +325,9 @@ class Sketch:
         self.fill([side(u0, v0), side(u1, v0), side(u1, v1), side(u0, v1)], colour, ink)
 
 
-def sketched(paint_it, size=(128, 112), strength=7):
+def sketched(paint_it, size=(192, 168), strength=7):
     def draw(c, k):
-        paint_it(Sketch(c, k))
+        paint_it(Sketch(c, k * size[0] / 128))
         return rough(c, 21, strength)
     return trim(drawn(size, draw))
 
@@ -578,7 +579,7 @@ PROPS = {
     "ground-counter": lambda: ground(WOOD, (300, 640, 1100, 385), (960, 336), .8),
 }
 PROPS |= {f"box-{name}": lambda draw=draw: sketched(draw) for name, draw in BOXES.items()}
-PROPS |= TRAPS | LOCKS
+PROPS |= TRAPS | LOCKS | BAG
 # A folding chair of the meeting room, and the wrench of the bottom drawer hung by its ring.
 PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
@@ -613,14 +614,16 @@ def framed(rgba, stand_in):
 
 
 def painted_final(name):
-    source = RAW / "search" / f"{name}.png"
+    # Both layers of the bag come out of one picture: two could never be painted to fit.
+    source = RAW / "search" / f"{'bag' if name in BAG else name}.png"
     if not source.exists():
         return None
     # Its size and its place in the frame are the stand-in's: the boards lay some of these over one another.
-    stand_in, picture = PROPS[name](), Image.open(source).convert("RGB")
+    stand_in, picture = whole_bag() if name in BAG else PROPS[name](), Image.open(source).convert("RGB")
     if name in OPAQUE:
         return np.asarray(ImageOps.fit(picture, stand_in.shape[1::-1], Image.LANCZOS))
-    return framed(trim(unkeyed(np.asarray(picture))), stand_in)
+    painted = framed(trim(unkeyed(np.asarray(picture))), stand_in)
+    return layer_of(name, painted) if name in BAG else painted
 
 
 OUT.mkdir(parents=True, exist_ok=True)

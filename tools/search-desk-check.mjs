@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launch } from './browser.mjs';
 import { jamRings, snapWire } from './lock-hands.mjs';
+import { boxes } from './rummage-hands.mjs';
 import { dropTimber, liftTimber } from './timber.mjs';
 
 const [url, dir] = process.argv.slice(2);
@@ -234,7 +235,8 @@ try {
         const pile=new Rummage(spotRng(state.seed,'shed','bench',searchAttemptKey(state)),PUZZLE_CURVE[puzzleLevel(state)].rummage);
         return pile.order.findIndex(item=>!pile.reveal(item).good);
       });
-      await page.locator('.rummage-item').nth(wrong).locator('button').last().tap();
+      await boxes(page).nth(wrong).tap();
+      await page.locator('.rummage-actions button').last().tap();
     }
     await page.locator('.search-review').waitFor();
     const saved=await save();

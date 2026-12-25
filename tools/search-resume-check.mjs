@@ -9,6 +9,7 @@ import { PUZZLE_CURVE } from '../src/core/difficulty.ts';
 import { launch } from './browser.mjs';
 import { finishRings, rollRing, setPins } from './lock-hands.mjs';
 import { bringOne } from './reach-hand.mjs';
+import { bagBoth, bagBox, boxes, loudBoxes, quietBoxes, shakeBox } from './rummage-hands.mjs';
 import { drawHaul, dropTimber, fillTimberOrder, liftTimber } from './timber.mjs';
 
 const [url = 'http://127.0.0.1:5173/', dir] = process.argv.slice(2);
@@ -246,15 +247,13 @@ async function tour(lang, width, height) {
     console.log(lang,'reach, gauge and uncollected shells OK');
 
     const garage = await open('garage',3,2,2);
-    for(const card of await page.locator('.rummage-item:not(.loud)').all()) await card.locator('button').first().click();
-    await page.locator('.rummage-item.loud button').first().click();
-    await page.locator('.rummage-item[data-state=good]').first().locator('button').last().click();
+    for(const box of await quietBoxes(page).all()) await shakeBox(page,box);
+    await shakeBox(page,loudBoxes(page).first());
+    await bagBox(page,boxes(page,'good').first());
     assert.equal(streetNoise(await read()),3);
-    await again('.rummage-item[data-state=taken]');
+    await again('.rummage-kept span');
     await shot('rummage');
-    const good = page.locator('.rummage-item[data-state=good]');
-    const next = await good.count() ? good : page.locator('.rummage-item[data-state=unknown]');
-    await next.locator('button').last().click();
+    await bagBoth(page);
     const found = await collected('garage',3);
     assert.equal(streetNoise(found),3);
     assert.deepEqual(found.outing.trunk,prepareSearch(garage,3).value.success.state.outing.trunk);

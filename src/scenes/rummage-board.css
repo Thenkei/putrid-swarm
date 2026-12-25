@@ -1,0 +1,124 @@
+/* Six containers on the floor of the place searched, and the bag the two good ones go in. */
+.board-rummage .scene-bench { gap: 8px; }
+.rummage-noise { color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
+.rummage-scene {
+  position: relative;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)) minmax(0, .84fr);
+  gap: 2px;
+  aspect-ratio: 480 / 212;
+  padding: 5px 6px 4px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: linear-gradient(#17100673, #1710064d), var(--ground) center / cover;
+  box-shadow: 0 0 0 1px #150e07;
+}
+.rummage-box {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+  min-width: 0;
+  padding: 2px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.rummage-box.held { z-index: 3; cursor: grabbing; }
+.rummage-box:focus-visible { outline: 3px solid #f3a739; outline-offset: -2px; border-radius: 4px; }
+.rummage-art {
+  background: center bottom / contain no-repeat;
+  filter: drop-shadow(1px 3px 2px #0c0703cc);
+  transform-origin: center 60%;
+}
+.rummage-box:hover:not(:disabled) .rummage-art { filter: brightness(1.12) drop-shadow(1px 3px 2px #0c0703cc); }
+.rummage-box[aria-pressed=true] .rummage-art { filter: brightness(1.08) drop-shadow(0 0 2px #ffe3a6) drop-shadow(1px 9px 4px #0c0703b0); }
+/* A long name runs over the edges of its place rather than being cut: no two that long stand side by side. */
+.rummage-name {
+  display: flex;
+  justify-content: center;
+  color: #f1e3c1;
+  font: 600 13px/1.3 var(--hud-font);
+  text-shadow: 0 1px 2px #000, 0 0 3px #000;
+  white-space: nowrap;
+}
+/* What a test of it would cost, in the noise meter's own dots, then what the test said. */
+.rummage-mark {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: #1a120bd9;
+  color: #ffe1a8;
+  font: 600 11px/1.3 var(--hud-font);
+  letter-spacing: 1px;
+}
+.rummage-box.loud .rummage-mark { color: #ffb066; }
+.rummage-box[data-state=good] .rummage-mark { background: #4f6a2c; color: #f4ffdc; }
+.rummage-box[data-state=good] .rummage-name { color: #dcf0b0; }
+.rummage-box[data-state=junk] .rummage-mark { background: #4b2d1f; color: #e8c3a3; }
+.rummage-box[data-state=junk]:not(.held) :is(.rummage-art, .rummage-name) { opacity: .5; }
+.rummage-box[data-state=taken] { visibility: hidden; }
+
+.rummage-bag {
+  position: relative;
+  z-index: 2;
+  grid-area: 1 / 4 / 3 / 5;
+  align-self: end;
+  justify-self: center;
+  height: 94%;
+  max-width: 100%;
+  aspect-ratio: 260 / 380;
+  pointer-events: auto;
+}
+.rummage-bag i { position: absolute; inset: 0; background: center / 100% 100% no-repeat; }
+.rummage-bag.ready { cursor: pointer; }
+.rummage-bag.ready i { filter: brightness(1.12); }
+.rummage-bag.over i { filter: brightness(1.22) drop-shadow(0 0 3px #ffd98a); }
+/* What is in it stands behind its front, leaning the way it fell. */
+.rummage-kept { position: absolute; inset: 0; }
+.rummage-kept span { position: absolute; bottom: 60%; left: 6%; width: 60%; height: 42%; background: center bottom / contain no-repeat; }
+.rummage-kept span + span { bottom: 57%; left: 36%; }
+
+.rummage-hand {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  /* Long enough for the sleeve to go out under the scene from its top row. */
+  height: 84%;
+  aspect-ratio: 224 / 158;
+  background: center / 100% 100% no-repeat;
+  transform-origin: 6.25% 19%;
+  pointer-events: none;
+}
+.rummage-telling { margin: 0; min-height: 1.25em; color: #d8c8a4; font-size: 17px; line-height: 1.25; text-align: center; }
+.rummage-telling strong { margin-right: .5em; color: #fff0cd; }
+.rummage-telling[data-state=good] { color: #cfe6a3; }
+.rummage-telling[data-state=junk] { color: #dba98b; }
+.rummage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+/* No room for six names side by side: the one in hand is named under the picture. */
+@container play (max-width: 480px) {
+  .rummage-scene { aspect-ratio: 330 / 196; padding: 3px; }
+  .rummage-name { display: none; }
+  .rummage-mark { right: 2px; }
+}
+/* What is told may take two lines there: the picture gives way beforehand, so that the buttons never move. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .board-rummage .scene-bench { gap: 4px; }
+  .rummage-noise { font-size: 16px; }
+  .rummage-scene { aspect-ratio: auto; height: min(100dvh - 200px, 43cqw); }
+  .rummage-name { display: none; }
+  .rummage-telling { min-height: 2.3em; font-size: 15px; line-height: 1.15; align-content: center; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .rummage-scene { animation: rummage-spills .26s ease-out; }
+}
+@keyframes rummage-spills {
+  20% { transform: translate(5px, 3px); }
+  55% { transform: translate(-4px, -1px); }
+}

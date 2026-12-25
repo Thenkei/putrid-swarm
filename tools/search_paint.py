@@ -21,6 +21,7 @@ SWATCHES = {
     "red": ("src/assets/garage-key-cart.webp", (690, 545, 120, 115)),
     "green": ("art/raw/garage_drawer_closed.png", (508, 578, 100, 84)),
     "wood": ("art/raw/mechanic_plate_springs.png", (300, 640, 1000, 340)),
+    "jute": ("art/raw/plate_loc_post.png", (748, 350, 58, 70)),
 }
 
 
