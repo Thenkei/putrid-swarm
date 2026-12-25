@@ -195,7 +195,11 @@ export class LocationScene implements Scene {
       const spot = location.spots[saved.spot];
       const puzzles: Readonly<Record<string, Puzzle>> = S().scavenge.spots[this.id];
       const kind = saved.move.kind;
-      if (spot && (kind === 'start' || kind === 'reveal' || kind === puzzles[spot.key]?.kind)) {
+      if (spot) {
+        // A spot can have been given another board since the save: its half hour is paid, only the moves mean nothing.
+        if (kind !== 'start' && kind !== 'reveal' && kind !== puzzles[spot.key]?.kind) {
+          this.app.state = { ...this.state, paidSearch: { ...saved, move: { kind: 'start' } } };
+        }
         this.search(saved.spot, platePoint(location.plate, spot.x, spot.y));
         if (this.puzzle) return;
       }

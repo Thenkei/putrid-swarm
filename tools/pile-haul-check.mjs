@@ -5,7 +5,8 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations.ts';
-import { newCampaign, prepareSearch, travelTo } from '../src/core/game.ts';
+import { newCampaign, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game.ts';
+import { restoreSearch } from '../src/core/search-progress.ts';
 import { launch } from './browser.mjs';
 import { drawHaul, fillTimberOrder, readHaul } from './timber.mjs';
 
@@ -119,6 +120,25 @@ try {
   assert.equal(await page.locator('.salvage-board button:enabled').count(), 0);
   await shot('haul-snapped');
   console.log('haul: snapped for whoever just holds on');
+
+  // A save left mid-search on the board this spot had before: the half hour stays paid, on a fresh haul.
+  const old = await open('hardware', 'meshrolls');
+  await page.keyboard.press('Escape');
+  const index = spotOf('hardware', 'meshrolls');
+  const paid = {
+    ...prepareSearch(old, index).value.paid,
+    paidSearch: { spot: index, attempt: searchAttemptKey(old), hoursBefore: old.hoursLeft, move: { kind: 'circuit', turns: 1, rotations: [1, 0, 0, 0, 0, 0, 0, 0, 0] } },
+  };
+  assert.ok(restoreSearch(paid, paid.paidSearch), 'the old save is a sound one');
+  await page.evaluate(({ key, game }) => localStorage.setItem(key, JSON.stringify(game)), { key: KEY, game: paid });
+  await page.reload();
+  await page.locator('[data-menu-item=continue]').click();
+  await hold.waitFor();
+  assert.equal(await page.locator('.search-cost.paid').count(), 1);
+  await drawHaul(page, await mouse());
+  await page.locator('.scavenge').waitFor({ state: 'detached' });
+  assert.equal(minutes(old.hoursLeft - (await read()).hoursLeft), minutes(SEARCH_HOURS), 'paid once');
+  console.log('haul: a search saved on the spot’s former board is not paid twice');
 
   // The wreck: brought out by a careful hand, then not.
   await open('garage', 'wreck');
