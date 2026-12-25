@@ -863,7 +863,7 @@ export class LocationScene implements Scene {
     const collect = (portion?: 'oneBox') => {
       close();
       const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
-      const success = attempt.graded(finish, portion);
+      const success = attempt.graded(finish, portion, this.state.hoursLeft);
       this.collect(index, { ...success, state: withCosts(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
       this.checkEscort();

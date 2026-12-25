@@ -37,8 +37,10 @@ export function holdInPicture(picture: SVGElement, take: (event: PointerEvent) =
  */
 export function holdByButton(button: HTMLButtonElement, { held, take, letGo }: Grip): void {
   button.classList.add('hold-button');
-  pressed(button, take, letGo);
-  button.addEventListener('blur', letGo);
+  // Pointerdown on a new pin precedes blur on the old one. Only release this button's own grip.
+  const release = (): void => { if (held()) letGo(); };
+  pressed(button, take, release);
+  button.addEventListener('blur', release);
   button.addEventListener('keydown', event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
@@ -47,7 +49,7 @@ export function holdByButton(button: HTMLButtonElement, { held, take, letGo }: G
   button.addEventListener('keyup', event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    letGo();
+    release();
   });
   // A press that comes without a pointer or a key is a screen reader's: it cannot be held, so it takes hold, then lets go.
   button.addEventListener('click', event => {

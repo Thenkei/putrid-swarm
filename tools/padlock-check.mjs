@@ -8,7 +8,7 @@ import { SEARCH_HOURS } from '../src/core/data/locations.ts';
 import { PIN_FUMBLE, PinLock } from '../src/core/pin-lock.ts';
 import { RING_CODES, RING_DIGITS, RING_FUMBLE, RING_RISE, RingLock } from '../src/core/ring-lock.ts';
 import { launch } from './browser.mjs';
-import { jamRings } from './lock-hands.mjs';
+import { jamRings, setPins } from './lock-hands.mjs';
 import { fingerOn, middle, minutes, searchTour, spotOf } from './search-tour.mjs';
 
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
@@ -81,6 +81,33 @@ async function desktop({ page, read, open, collected, shot, status }) {
   for (const n of model.jammed) assert.match(named, new RegExp(`\\b${n + 1}\\b`));
   await shot('jammed');
   console.log(`rings: jammed on ${model.jammed.map(n => n + 1).join(', ')}`);
+
+  // Pressing a different numbered button blurs the previous one after the new push has begun.
+  await open('garage', 'locker');
+  const buttons = page.locator('.pin-row button');
+  await buttons.first().focus();
+  const next = await middle(buttons.nth(1));
+  await page.mouse.move(next.x, next.y);
+  await page.mouse.down();
+  assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'true');
+  await page.mouse.up();
+  assert.equal(await buttons.nth(1).getAttribute('aria-pressed'), 'false');
+  assert.equal((await read()).paidSearch.move.pushes, 1);
+
+  // Escape releases a level pin. On the final pin it must collect once, even when animations are skipped.
+  for (const reducedMotion of ['reduce', 'no-preference']) {
+    await page.emulateMedia({ reducedMotion });
+    const last = await open('garage', 'locker');
+    await setPins(page, last.tuning.pins.pins - 1);
+    await page.locator('.pin-row button[aria-label*="binding"]').focus();
+    await page.keyboard.down('Space');
+    await page.waitForFunction(() => document.querySelector('.pin-column.pin-level:not(.pin-held)'));
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Space');
+    assert.equal(await collected(last, 'garage', 'locker'), minutes(SEARCH_HOURS));
+    assert.deepEqual((await read()).locations.garage.searched, [spotOf('garage', 'locker')]);
+  }
+  console.log('pins: numbered button focus and Escape at the last pin OK');
 
   // The pins, pushed right where they are seen.
   const locker = await open('garage', 'locker');

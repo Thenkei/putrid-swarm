@@ -267,13 +267,12 @@ export class ScavengePanel {
   }
 
   cancel(): void {
-    // A committed action goes straight to its result when its animation is dismissed.
-    if (this.returnToReview) this.returnToReview();
-    else if (this.finishPresentation) this.finishPresentation();
-    else {
-      this.letGo?.();
-      this.onCancel();
-    }
+    if (this.returnToReview) return this.returnToReview();
+    // Releasing the last pin can itself solve the search. With reduced motion it even closes it.
+    this.letGo?.();
+    if (this.closed) return;
+    if (this.finishPresentation) this.finishPresentation();
+    else this.onCancel();
   }
 
   update(dt: number): void {

@@ -127,10 +127,14 @@ async function tour(lang, width, height) {
     assert.deepEqual(second.outing.trunk,retry.graded('rough').state.outing.trunk);
     console.log(lang,'last search, retry and reduced haul OK');
 
-    const load = await open('garage',2);
+    // Paid at 13:59. The final weighing costs two minutes, so Gérard has left by collection.
+    const load = await open('garage',2,1,0,6 + 1/60);
     await weigh(true,true);
-    assert.deepEqual((await collected('garage',2)).outing.trunk,prepareSearch(load,2).value.graded('clean').state.outing.trunk);
-    console.log(lang,'scale tag kept on its pan OK');
+    const weighed = await collected('garage',2);
+    assert.deepEqual(weighed.outing.trunk,prepareSearch(load,2).value.graded('clean').state.outing.trunk);
+    assert.equal(Math.round(weighed.hoursLeft * 60), 299);
+    assert.equal(weighed.flags['bills:supplies'], load.flags['bills:supplies']);
+    console.log(lang,'scale tag kept on its pan, no invoice after 14:00 OK');
 
     // One snag through, let go, reload: the wire lies where it was left.
     const mesh = await open('hardware',1);
