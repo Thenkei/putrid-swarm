@@ -94,31 +94,6 @@ def unkeyed(picture):
     return np.dstack([r - spill, g, b - spill, alpha * 255]).clip(0, 255).astype(np.uint8)
 
 
-# ── Hugo's hand, from the sheet where he takes the jump leads: the handle in his fist becomes the line's end.
-def hand():
-    picture = paint("hands_shed_take_leads")[236:836, 1160:1536]
-    r, g, b = (picture[..., i].astype(np.float32) for i in range(3))
-    keyed = (r > 170) & (b > 170) & (g < 110)
-    alpha = np.where(keyed, 0, 255).astype(np.uint8)
-    yy, xx = np.mgrid[0:picture.shape[0], 0:picture.shape[1]]
-    # The clamp above the fist, the sleeve of the lead under it, and the lead itself.
-    alpha[(yy < 26)] = 0
-    alpha[(yy < 44) & (xx > 44) & (xx < 92) & (r > g * 2)] = 0
-    alpha[(yy > 172) & (xx < 105)] = 0
-    alpha[(yy > 160) & (xx < 108) & ((r > g * 1.9) | (r + g + b < 170))] = 0
-    # Where the arm is, so that the lead hanging beside it goes too.
-    arm = np.zeros(alpha.shape, np.uint8)
-    cv2.fillPoly(arm, [np.array([(24, 20), (120, 0), (190, 60), (250, 190), (376, 520), (376, 600), (222, 600), (182, 520), (148, 380), (132, 290), (112, 200), (24, 190)], np.int32)], 1)
-    alpha[arm == 0] = 0
-    red = (r > g * 1.75) & (r > b * 1.75) & (xx > 60) & (xx < 125) & (yy < 185)
-    tan = np.dstack([r * .86 + 26, r * .66 + 18, r * .38 + 10])
-    picture = np.where(red[..., None], tan, picture).clip(0, 255).astype(np.uint8)
-    alpha = cv2.GaussianBlur(cv2.erode(alpha, np.ones((3, 3), np.uint8)), (0, 0), .8)
-    rgba = np.dstack([picture, alpha])
-    # A quarter turn: the line now leaves the fist to the right, the arm comes in from the left.
-    return fit(trim(np.rot90(rgba, 3).copy()), 560)
-
-
 # ── A carton whose near corner is clear of the trolley's rail: its right half, mirrored, makes the left one.
 def parcel():
     half = paint("plate_loc_post")[450:578, 452:526]
@@ -208,7 +183,7 @@ def fridge():
     return fit(cut(source, [(633, 100), (633, 337), (640, 347), (694, 365), (704, 370), (713, 364), (788, 336), (806, 327), (830, 339), (830, 100)], 3, 5), 340)
 
 
-# ── The Mayor's PA: the hall it howls in, its amplifier, the mic in Hugo's hand, and whoever is out in the street.
+# ── The Mayor's PA: the hall it howls in, its amplifier, its microphone, and whoever is out in the street.
 HALL = "plate_loc_townhall"
 
 
@@ -239,8 +214,33 @@ def amp():
 
 
 def mic():
-    # Down to where the lower edge of the scene hides the sleeve, however high it is held.
-    return fit(trim(unkeyed(paint("hands_radio_mic_right")[150:940, 1180:1536]))[:540], 196)
+    """Upright, its head on top: the scene leans it, and draws the lead that runs from its other end to the amplifier."""
+    def draw(c, k):
+        p = lambda points: [np.array([(x * k, y * k) for x, y in points], np.float32).round().astype(np.int32)]
+        def shape(points, tone, ink=5):
+            cv2.fillPoly(c, p(points), (*tone, 255), cv2.LINE_AA)
+            cv2.polylines(c, p(points), True, (*INK, 255), round(ink * k), cv2.LINE_AA)
+        shape([(24, 146), (36, 146), (35, 160), (25, 160)], (150, 146, 132))
+        shape([(17, 50), (43, 50), (38, 148), (22, 148)], (58, 60, 58))
+        cv2.fillPoly(c, p([(21, 56), (27, 56), (28, 142), (25, 142)]), (112, 114, 106, 255), cv2.LINE_AA)
+        shape([(13, 40), (47, 40), (43, 56), (17, 56)], (92, 90, 82))
+        # Live: that is the whole trouble.
+        shape([(27, 74), (35, 74), (34.4, 92), (27.4, 92)], (206, 186, 142), 2.4)
+        shape([(28, 75), (34.4, 75), (34, 82), (28.2, 82)], (176, 58, 42), 1.6)
+        for reach, tone in ((24, INK), (20.6, (146, 142, 128))):
+            cv2.circle(c, (30 * k, 26 * k), round(reach * k), (*tone, 255), -1, cv2.LINE_AA)
+        mesh = np.zeros(c.shape[:2], np.uint8)
+        cv2.circle(mesh, (30 * k, 26 * k), round(20 * k), 255, -1)
+        lines = c.copy()
+        for i in range(-60, 100, 5):
+            for slope in (1, -1):
+                cv2.line(lines, (round(i * k), 0), (round((i + slope * 52) * k), 52 * k), (74, 70, 60, 255), round(1.5 * k), cv2.LINE_AA)
+        c[mesh > 0] = lines[mesh > 0]
+        cv2.ellipse(c, (30 * k, 26 * k), (round(20.6 * k), round(5 * k)), 0, 0, 180, (*INK, 255), round(6 * k), cv2.LINE_AA)
+        cv2.ellipse(c, (30 * k, 26 * k), (round(20.6 * k), round(5 * k)), 0, 0, 180, (186, 178, 154, 255), round(3 * k), cv2.LINE_AA)
+        cv2.ellipse(c, (24 * k, 17 * k), (round(8 * k), round(5 * k)), -35, 0, 360, (226, 220, 196, 255), -1, cv2.LINE_AA)
+        return rough(c, 53, 10)
+    return drawn((60, 164), draw)
 
 
 def street(side):
@@ -298,14 +298,58 @@ def barrier():
             cv2.line(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*colour, 255), thick * k, cv2.LINE_AA)
             off = -1 if y0 == y1 else 0
             cv2.line(c, (x0 * k + (0 if off else -k), y0 * k + off * 2 * k), (x1 * k + (0 if off else -k), y1 * k + off * 2 * k), (*light, 255), 2 * k, cv2.LINE_AA)
-        for x in range(72, 300, 24):
-            rail(x, 10, x, 50, 5, (124, 114, 98), (190, 180, 158))
+        # Close set, as on a crowd barrier: with fewer of them it is a ladder.
+        for x in range(68, 300, 16):
+            rail(x, 10, x, 50, 3, (124, 114, 98), (190, 180, 158))
         for y in (9, 51):
             rail(8, y, 352, y, 8, (146, 136, 118), (222, 212, 188))
         for x in (10, 350, 48, 312):
             rail(x, 10, x, 50, 7, (146, 136, 118), (222, 212, 188))
         return rough(c, 4, 12)
     return drawn((360, 60), draw)
+
+
+# The barn scales: a tray of planks hung by its corners, and the cast-iron weights that face it.
+def pan():
+    oak = cv2.resize(paint(WOOD)[660:760, 340:740], (256 * 4, 52 * 4), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    def draw(c, k):
+        top, front = [(22, 3), (234, 3), (253, 28), (3, 28)], [(3, 28), (253, 28), (253, 48), (3, 48)]
+        for outline, light in ((top, 1.24), (front, .8)):
+            inside = np.zeros(c.shape[:2], np.uint8)
+            cv2.fillPoly(inside, [np.array(outline, np.int32) * k], 1)
+            c[inside > 0, :3] = (oak * light).clip(0, 255).astype(np.uint8)[inside > 0]
+            c[inside > 0, 3] = 255
+        ink = lambda points, thick: cv2.polylines(c, [np.array(points, np.int32) * k], False, (*INK, 255), thick * k, cv2.LINE_AA)
+        for i in range(1, 7):
+            ink([(22 + 212 * i // 7, 3), (3 + 250 * i // 7, 28)], 2)
+        ink(top + top[:1], 3)
+        ink(front + front[:1], 3)
+        # An iron strap under each pair of ropes.
+        for x in (14, 228):
+            cv2.rectangle(c, (x * k, 28 * k), ((x + 14) * k, 48 * k), (*INK, 255), -1)
+            cv2.rectangle(c, ((x + 2) * k, 30 * k), ((x + 12) * k, 46 * k), (96, 92, 84, 255), -1)
+            cv2.circle(c, ((x + 7) * k, 38 * k), 3 * k, (*INK, 255), -1, cv2.LINE_AA)
+        return rough(c, 31, 6)
+    return drawn((256, 52), draw)
+
+
+def weight():
+    def draw(c, k):
+        def iron(x, base, w, h):
+            """One of them, by its foot: six-sided, narrower at the top, with its ring."""
+            at = lambda points: np.array([(round((x + a * w) * k), round((base + b * h) * k)) for a, b in points], np.int32)
+            ring = (round(x * k), round((base - h * 1.1) * k))
+            for thick, tone in ((8, INK), (4, (104, 100, 96))):
+                cv2.ellipse(c, ring, (round(w * .17 * k), round(h * .22 * k)), 0, 0, 360, (*tone, 255), thick * k // 2, cv2.LINE_AA)
+            faces = (([(-.5, -.1), (-.24, 0), (-.2, -.86), (-.4, -.94)], (92, 90, 88)), ([(-.24, 0), (.24, 0), (.2, -.86), (-.2, -.86)], (70, 68, 68)),
+                     ([(.24, 0), (.5, -.1), (.4, -.94), (.2, -.86)], (48, 46, 48)), ([(-.4, -.94), (-.2, -.86), (.2, -.86), (.4, -.94), (.2, -1.02), (-.2, -1.02)], (116, 112, 106)))
+            for face, tone in faces:
+                cv2.fillPoly(c, [at(face)], (*tone, 255), cv2.LINE_AA)
+                cv2.polylines(c, [at(face)], True, (*INK, 255), 2 * k, cv2.LINE_AA)
+        iron(33, 92, 50, 52)
+        iron(88, 94, 36, 38)
+        return rough(c, 32, 7)
+    return trim(drawn((112, 98), draw))
 
 
 # The election boards: row 0 is the sound one, bare; the five others carry the lists.
@@ -546,19 +590,6 @@ def wing_nut():
             cv2.circle(c, (40 * k, 33 * k), round(reach * k), (*tone, 255), -1, cv2.LINE_AA)
         return rough(c, 43, 10)
     return drawn((80, 52), draw)
-
-
-def split_pin():
-    """A pin with its ring, the end a hand pulls it by on the right."""
-    def draw(c, k):
-        p = lambda points: [np.array([(x * k, y * k) for x, y in points], np.float32).round().astype(np.int32)]
-        for thick, tone in ((10, INK), (6.4, (168, 164, 150)), (2, (226, 220, 200))):
-            cv2.polylines(c, p([(6, 20), (48, 20)]), False, (*tone, 255), round(thick * k), cv2.LINE_AA)
-        cv2.polylines(c, p([(6, 21.4), (40, 21.4)]), False, (*INK, 255), round(1.2 * k), cv2.LINE_AA)
-        for thick, tone in ((9.4, INK), (5.4, (196, 146, 62)), (1.8, (240, 206, 128))):
-            cv2.circle(c, (63 * k, 20 * k), round(13 * k), (*tone, 255), round(thick * k), cv2.LINE_AA)
-        return rough(c, 47, 9)
-    return drawn((84, 40), draw)
 
 
 # ── What a rummage goes through: small things no painting shows from close enough.
@@ -815,7 +846,6 @@ def wreck_car():
 POST, SHED, GROCER, GARAGE = "plate_loc_post", "plate_loc_shed", "plate_loc_grocery", "plate_loc_garage_one_arm"
 WOOD = "mechanic_plate_springs"
 PROPS = {
-    "hand": hand,
     "parcel": parcel,
     "wheel": wheel,
     "wrench": wrench,
@@ -829,13 +859,14 @@ PROPS = {
                                    (518, 775), (500, 790), (470, 798), (445, 794), (425, 782), (410, 768), (403, 740), (400, 700), (402, 660), (405, 640)]), 300),
     "rolls": lambda: fit(cut(SHED, [(1168, 470), (1172, 440), (1185, 420), (1200, 414), (1218, 412), (1225, 406), (1400, 440), (1425, 455), (1428, 480), (1424, 505),
                                     (1430, 520), (1430, 545), (1425, 562), (1412, 565), (1370, 558), (1220, 520), (1190, 512), (1180, 500), (1172, 490)]), 420),
+    "reel": lambda: fit(cut("plate_loc_hardware", [(831, 369), (836, 363), (848, 359), (866, 357), (884, 358), (900, 363), (910, 370), (909, 377), (902, 383), (902, 431),
+                                                   (909, 438), (908, 446), (897, 452), (880, 455), (860, 455), (848, 450), (845, 440), (844, 420), (840, 405), (839, 386),
+                                                   (832, 376)], 3, 3), 170),
     "spools": lambda: fit(cut(POST, [(1161, 555), (1180, 547), (1200, 551), (1207, 560), (1207, 590), (1214, 590), (1226, 594), (1224, 550), (1236, 542), (1262, 538),
                                      (1290, 543), (1302, 552), (1298, 566), (1300, 590), (1298, 612), (1302, 624), (1290, 634), (1262, 638), (1230, 632), (1226, 636),
                                      (1200, 636), (1196, 622), (1176, 622), (1160, 616)]), 300),
-    "pan": lambda: fit(cut(POST, [(928, 474), (936, 470), (950, 465), (975, 463), (1000, 465), (1018, 471), (1026, 474), (1024, 484), (1014, 494), (1000, 502), (985, 505),
-                                  (965, 505), (948, 497), (938, 487), (930, 484)], 3, 3), 220),
-    "weight": lambda: fit(cut(POST, [(878, 501), (886, 499), (894, 502), (894, 507), (892, 511), (901, 513), (902, 520), (901, 543), (896, 549), (885, 551), (875, 549),
-                                     (870, 543), (870, 518), (872, 511), (881, 509), (880, 506)], 3, 3), 120),
+    "pan": pan,
+    "weight": weight,
     "sack": lambda: fit(cut(POST, [(700, 318), (712, 316), (728, 303), (745, 301), (765, 304), (790, 302), (797, 312), (786, 322), (792, 330), (805, 342), (814, 358),
                                    (818, 375), (815, 400), (820, 415), (828, 428), (815, 434), (780, 435), (762, 441), (740, 434), (710, 428), (690, 420), (671, 420),
                                    (680, 405), (690, 395), (684, 380), (688, 362), (700, 345), (712, 337), (703, 330)]), 220),
@@ -856,7 +887,7 @@ PROPS = {
     "held-shears": shears,
     "held-letter": letter,
     "held-nut": wing_nut,
-    "held-pin": split_pin,
+   
     "bike-room": bike_room,
     "bike-fork": bike_fork,
     "caster-mount": caster_mount,

@@ -6,7 +6,7 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { holdByButton, holdInPicture, showHeld } from './hold';
-import { floor, move, painted, pointIn, shade, view, within, type Point } from './scene-parts';
+import { move, painted, pointIn, setting, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 import { PIN_BODIES } from './search-props';
 
@@ -20,8 +20,8 @@ const TIP = 148;
 const PIN = { width: 18, longest: 64, driver: 26 } as const;
 /** Pins stand this far apart, or as far as the window lets the most of them. */
 const APART = 52;
-/** Where the hand holds the wire, and where the wire goes in. */
-const GRIP: Point = { x: 388, y: 116 };
+/** Where the wire comes from, out of the picture, and where it goes in. */
+const OUTSIDE: Point = { x: 494, y: 112 };
 const MOUTH: Point = { x: 346, y: 151 };
 /** The barrel shuts on a pin again and again: how often it shivers, and for how long. Whoever watches knows which one. */
 const SHIVER = { every: 2.2, seconds: 0.45 } as const;
@@ -81,12 +81,11 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   const shackle = svg('g', {}, [painted('pin-shackle', 4, 24, 90, 120)]);
   const wire = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
   const broken = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
-  const hand = svg('g', {}, [painted('hand-shut', -14, -30, 224, 158)]);
   const picture = view('pin-scene', [svg('g', {}, [
-    ...floor(desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
+    ...setting(desk.room, desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
     svg('rect', { class: 'pin-band pin-band-shell', x: WINDOW.left, y: EDGE - shape.play * TRAVEL, width: WINDOW.right - WINDOW.left, height: shape.play * TRAVEL }),
     svg('path', { class: 'pin-line', d: `M${WINDOW.left} ${EDGE}H${WINDOW.right}` }),
-    ...columns.map(({ root }) => root), ...broken, ...wire, hand,
+    ...columns.map(({ root }) => root), ...broken, ...wire,
   ])]);
 
   const buttons = columns.map((_, pin) => el('button', { class: 'salvage-piece', text: String(pin + 1) }));
@@ -134,9 +133,8 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     const hook = `L${(x + 13).toFixed(1)} ${(y + 5).toFixed(1)}Q${(x + 2).toFixed(1)} ${(y + 7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
     if (snapped) {
       strand(broken, `M${(x + 30).toFixed(1)} ${(y + 9).toFixed(1)}${hook}`);
-      strand(wire, `M${GRIP.x + 14} ${GRIP.y + 4}Q${MOUTH.x + 12} ${MOUTH.y} ${MOUTH.x - 18} ${MOUTH.y - 8}`);
-    } else strand(wire, `M${GRIP.x} ${GRIP.y}Q${MOUTH.x + 14} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
-    setSvg(hand, { transform: move(snapped ? { x: GRIP.x + 14, y: GRIP.y + 4 } : GRIP) });
+      strand(wire, `M${OUTSIDE.x} ${OUTSIDE.y}Q${MOUTH.x + 40} ${MOUTH.y - 6} ${MOUTH.x - 12} ${MOUTH.y - 8}`);
+    } else strand(wire, `M${OUTSIDE.x} ${OUTSIDE.y}Q${MOUTH.x + 40} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
     // The lock lies on its side: open, the shackle springs out to the left.
     setSvg(shackle, { transform: move({ x: -15 * Math.min(1, open * 1.6), y: 0 }) });
   };

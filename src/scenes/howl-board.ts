@@ -16,6 +16,12 @@ const SPEAKER: Point = { x: 84, y: 106 };
 const STREET = { x: 174, y: -2, step: 60, width: 62, height: 52 } as const;
 const TURN_SECONDS = 0.26;
 
+/** The mic hangs back from its head by this much, in degrees, and swings a little farther behind a quick move. */
+const MIC = { lean: -32, swing: 16, length: 52 } as const;
+/** Where its lead goes in, on the amplifier's panel, and the floor its slack lies on. */
+const SOCKET: Point = { x: 106, y: 66 };
+const FLOOR = 166;
+
 /** Hertz of each note when it is almost gone: every one is lower than the one before. All of them rise as they swell. */
 const NOTES = [500, 405, 330] as const;
 const WAVES = [0, 1, 2, 3, 4] as const;
@@ -72,11 +78,13 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   const waves = WAVES.map(() => svg('path', { class: 'howl-wave' }));
   const amp = svg('g', {}, [painted('amp', 10, 36, 107, 128)]);
   const hush = svg('circle', { class: 'howl-hush', r: 23, pathLength: 1, transform: 'rotate(-90)' });
-  // The middle of its grille, 22 across and 12 down in the painting, is what listens.
-  const mic = svg('g', {}, [painted('mic', -22, -12, 66, 128), hush]);
+  // The middle of its grille, 11 across and 9.5 down in the picture, is what listens.
+  const body = svg('g', {}, [painted('mic', -11, -9.5, 22, 60)]);
+  const mic = svg('g', {}, [body, hush]);
+  const lead = ['ink', 'rubber', 'shine'].map(layer => svg('path', { class: `howl-lead howl-lead-${layer}` }));
   const picture = view('howl-scene', [svg('g', {}, [
     painted('howl-room', 0, 0, 480, 168), ...street.map(({ root }) => root),
-    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, mic,
+    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, ...lead, mic,
   ])]);
 
   const swell = el('i', { class: 'howl-level' });
@@ -101,8 +109,23 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
 
   let time = 0;
   let level = howl.level;
+  /** How far behind it swings, and where it was a frame ago. */
+  let swung = 0;
+  let before = howl.mic.x;
+  const swing = (dt: number): void => {
+    const speed = (howl.mic.x - before) / Math.max(dt, 1e-3);
+    before = howl.mic.x;
+    const goal = still ? 0 : Math.max(-MIC.swing, Math.min(MIC.swing, speed * 0.09));
+    swung += (goal - swung) * (1 - Math.exp(-dt * 9));
+  };
   const draw = (): void => {
     const shake = live && !still ? level : 0;
+    const lean = MIC.lean + swung, angle = lean * Math.PI / 180;
+    setSvg(body, { transform: `rotate(${lean.toFixed(1)})` });
+    // Out of the end of the mic the way it points, down to the floor, and back up to the amplifier.
+    const tail = { x: CORNER.x + howl.mic.x - MIC.length * Math.sin(angle), y: CORNER.y + howl.mic.y + MIC.length * Math.cos(angle) };
+    const d = `M${tail.x.toFixed(1)} ${tail.y.toFixed(1)}C${(tail.x - 34 * Math.sin(angle)).toFixed(1)} ${FLOOR + 14} ${SOCKET.x + 70} ${FLOOR + 6} ${SOCKET.x + 34} ${FLOOR - 14}S${SOCKET.x + 26} ${SOCKET.y} ${SOCKET.x} ${SOCKET.y}`;
+    for (const layer of lead) setSvg(layer, { d });
     setSvg(amp, { transform: move({ x: shake * 1.1 * Math.sin(time * 97), y: shake * 0.7 * Math.sin(time * 83) }) });
     setSvg(mic, { transform: move({ x: CORNER.x + howl.mic.x + shake * Math.sin(time * 91), y: CORNER.y + howl.mic.y + shake * Math.cos(time * 79) }) });
     setSvg(hush, { 'stroke-dasharray': `${howl.dying.toFixed(3)} 1`, opacity: howl.dying > 0 ? 1 : 0 });
@@ -184,6 +207,7 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     for (const one of street) one.update(dt);
     if (!live) return;
     time += dt;
+    swing(dt);
     if (held.size) {
       const way = [...held].reduce((sum, key) => ({ x: sum.x + ARROWS[key]!.x, y: sum.y + ARROWS[key]!.y }), { x: 0, y: 0 });
       const far = arrowSpeed(howl.level) * dt / Math.max(1, Math.hypot(way.x, way.y));

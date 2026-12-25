@@ -8,7 +8,7 @@ import { el } from '../engine/dom';
 import { fmt, S } from '../engine/i18n';
 import { pressed } from './hold';
 import type { SearchDesk } from './search-desk';
-import { CONTAINERS, cssProp } from './search-props';
+import { CONTAINER_SIZES, CONTAINERS, cssProp } from './search-props';
 import { Shake } from './shake';
 
 /** Who is within earshot of a rummage. */
@@ -40,16 +40,14 @@ const ANSWERS_AFTER = 0.15;
 const COLUMNS = 3;
 /** Pixels a press may wander and still be a press. */
 const PRESS_SLACK = 6;
-/** How far a hand has to go one way for it to count as shaking, as a share of the scene's width. */
+/** How far it has to go one way for it to count as shaking, as a share of the scene's width. */
 const STROKE = 0.032;
 /** How far a container in hand stands out of its row, in pixels. */
 const LIFT = 7;
-/** How far over the edge of the scene one may be lifted, as a share of its height: the arm is painted no longer. */
+/** How far over the edge of the scene one may be lifted, as a share of its height: never out of sight. */
 const HEADROOM = 0.09;
-/** Seconds the hand takes to test one by itself. */
+/** Seconds a test takes when it is asked for rather than done by shaking. */
 const TESTING = 0.42;
-/** Where the fist closes in the painting `hand-shut`, and its turn: the arm always comes in from under the scene. */
-const FIST = { x: 14 / 224, y: 30 / 158, turn: 52 } as const;
 
 interface Pose {
   readonly x: number;
@@ -58,7 +56,7 @@ interface Pose {
   readonly squash: number;
 }
 const AT_REST: Pose = { x: 0, y: 0, turn: 0, squash: 0 };
-/** What the hand does to test one, from 0 to 1. */
+/** How one is moved about to test it, from 0 to 1. */
 const TESTS: Readonly<Record<ProbeSound, (t: number) => Pose>> = {
   shake: t => ({ x: 13 * Math.sin(t * Math.PI * 5) * (1 - t), y: 0, turn: 9 * Math.sin(t * Math.PI * 5 + 0.7) * (1 - t), squash: 0 }),
   weigh: t => ({ x: 0, y: -15 * Math.abs(Math.sin(t * Math.PI * 2)) * (1 - 0.6 * t), turn: -3 * Math.sin(t * Math.PI), squash: 0 }),
@@ -104,7 +102,8 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
 
   const boxes = pile.order.map((item): Box => {
     const name = puzzle.items[item]!;
-    const art = el('span', { class: 'rummage-art', style: { backgroundImage: cssProp(CONTAINERS[spot]![item]!) } });
+    const holds = CONTAINERS[spot]![item]!, share = `${100 * (CONTAINER_SIZES[holds] ?? 1)}%`;
+    const art = el('span', { class: 'rummage-art', style: { backgroundImage: cssProp(holds), width: share, height: share } });
     const mark = el('i', { class: 'rummage-mark' });
     const root = el('button', { class: pile.cost(item) > 1 ? 'rummage-box loud' : 'rummage-box' }, [art, el('span', { class: 'rummage-name', text: name }), mark]);
     return { item, name, root, art, mark, at: { x: 0, y: 0 } };
@@ -113,9 +112,8 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   const bag = el('div', { class: 'rummage-bag' }, [
     el('i', { style: { backgroundImage: cssProp('bag-back') } }), kept, el('i', { style: { backgroundImage: cssProp('bag-front') } }),
   ]);
-  const hand = el('i', { class: 'rummage-hand', style: { backgroundImage: cssProp('hand-shut') } });
-  for (const drawn of [bag, hand]) drawn.setAttribute('aria-hidden', 'true');
-  const scene = el('div', { class: 'rummage-scene' }, [...boxes.map(({ root }) => root), bag, hand]);
+  bag.setAttribute('aria-hidden', 'true');
+  const scene = el('div', { class: 'rummage-scene' }, [...boxes.map(({ root }) => root), bag]);
   scene.style.setProperty('--ground', cssProp(desk.floor));
   const meter = el('span', { class: 'rummage-noise' });
   const telling = el('p', { class: 'rummage-telling' });
@@ -125,7 +123,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   /** The last one that went into the bag. */
   let last: Box | null = null;
   let grip: Grip | null = null;
-  /** How far the hand has got testing the container by itself, from 0 to 1. */
+  /** How far that test has got, from 0 to 1. */
   let testing: number | null = null;
   let answer: { left: number; readonly sound: Sfx } | null = null;
 
@@ -328,11 +326,6 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
       box.art.style.translate = box.mark.style.translate = `${(box.at.x + x).toFixed(1)}px ${(box.at.y + y).toFixed(1)}px`;
       box.art.style.transform = `rotate(${turn.toFixed(1)}deg) scale(${(1 + squash * 0.6).toFixed(3)}, ${(1 - squash).toFixed(3)})`;
     }
-    hand.hidden = !inHand || (!grip && testing === null);
-    if (!inHand || hand.hidden) return;
-    const from = scene.getBoundingClientRect(), thing = inHand.art.getBoundingClientRect();
-    const x = thing.x + thing.width * 0.74 - from.x - hand.offsetWidth * FIST.x, y = thing.y + thing.height * 0.55 - from.y - hand.offsetHeight * FIST.y;
-    hand.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${FIST.turn}deg)`;
   };
   desk.everyFrame(dt => {
     bench?.update(dt);

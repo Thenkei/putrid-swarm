@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Plays the four catches in the real game with a real mouse, finger and keyboard: the hand closing the moment it is
-// told to, what each hand closed on nothing costs, what a reload brings back, and how the third one ends it.
+// Plays the four catches in the real game with a real mouse, finger and keyboard: each thing taken the moment it is
+// pressed for, what a press for nothing costs, what a reload brings back, and how the third one ends it.
 // Run against the Vite dev server: node --import tsx tools/catch-check.mjs [baseUrl] [screenshotDir]
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -29,9 +29,8 @@ async function stopWhen(page, inside) {
   });
   await page.waitForFunction(inside => {
     const dot = document.querySelector('.catch-dot'), band = document.querySelector('.catch-arc path');
-    // Shut on something, the hand has to open again first.
-    const [open] = document.querySelectorAll('.catch-scene image[href*="hand-"]');
-    if (!dot?.getAttribute('transform') || dot.getAttribute('display') === 'none' || open.getAttribute('display') === 'none') return false;
+    // While the arc is lit by a press, no other one counts.
+    if (!dot?.getAttribute('transform') || dot.getAttribute('display') === 'none' || document.querySelector('.catch-shut')) return false;
     const [, x, y] = dot.getAttribute('transform').match(/translate\(([-\d.]+)[ ,]+([-\d.]+)/);
     const at = new DOMPoint(+x, +y), box = band.getBBox();
     const there = inside ? band.isPointInFill(at) : Math.hypot(at.x - box.x - box.width / 2, at.y - box.y - box.height / 2) > 45;
@@ -41,7 +40,7 @@ async function stopWhen(page, inside) {
 }
 const goOn = page => page.evaluate(() => window.goOn());
 
-/** Closes the hand on a thing, or on nothing, with `press`: a real one, on what the screen shows at that moment. */
+/** Takes a thing, or nothing, with `press`: a real one, on what the screen shows at that moment. */
 async function take(page, status, press) {
   const [had, all] = numbers(await status());
   await stopWhen(page, true);
@@ -66,7 +65,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   };
   const press = async () => { await inPicture(); await page.mouse.up(); };
 
-  // The bicycle: nothing is paid for until the hand closes, and what the hand took survives a reload.
+  // The bicycle: nothing is paid for until the first press, and what was taken survives a reload.
   const bicycle = await open('post', 'bicycle');
   await page.waitForTimeout(600);
   assert.equal((await read()).paidSearch, undefined);
@@ -79,21 +78,22 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   await resume();
   await page.locator(SCENE).waitFor();
   assert.deepEqual(numbers(await status()).slice(0, 2), [1, 2]);
-  assert.equal(await page.locator('.catch-things image').count(), 1, 'the first letter is gone');
+  assert.equal(await page.locator('.catch-things image').count(), 1, 'the first letter is out of the spokes');
+  assert.equal(await page.locator('.catch-kept image').count(), 1, 'and still in the bag');
   await take(page, status, press);
   assert.equal(await collected(bicycle, 'post', 'bicycle'), minutes(SEARCH_HOURS));
   console.log('letters: both out of the spokes by mouse, through a reload');
 
-  // The chairs, on the narrowest band. The first empty hand is free, the second costs, the third brings the pile down.
+  // The chairs, on the narrowest band. The first press for nothing is free, the second costs, the third brings the pile down.
   const chairs = await open('townhall', 'chairs', { day: 6 });
   const lost = async () => minutes(chairs.game.hoursLeft - (await read()).hoursLeft);
   await stopWhen(page, false);
   await inPicture();
-  assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'it closes as the button goes down');
+  assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'it counts as the button goes down');
   await page.mouse.up();
   await page.mouse.down();
   await page.mouse.up();
-  assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'a second tap closes no other hand');
+  assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'a second tap counts for nothing more');
   await goOn(page);
   assert.equal(await lost(), minutes(SEARCH_HOURS));
   await shot('chairs-missed');
@@ -110,7 +110,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   await page.locator('.attempt-frozen').waitFor();
   assert.equal(await page.locator('.salvage-board button:enabled').count(), 0);
   await shot('chairs-down');
-  console.log('chairs: one empty hand forgiven, one paid for, the third brings them down');
+  console.log('chairs: one miss forgiven, one paid for, the third brings them down');
 }
 
 async function keyboard({ page, open, collected, read, status, shot }) {

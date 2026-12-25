@@ -44,6 +44,11 @@ export class Weighing {
     this.target = rng.pick(pairs.filter(sum => sum < highest));
   }
 
+  /** The place of each thing by weight, from the lightest (0) up: no two weigh the same. The board draws it, so that what looks heavy is. */
+  get ranks(): readonly number[] {
+    return this.goods.map(weight => this.goods.filter(other => other < weight).length);
+  }
+
   /** Weighings that belong to the search. */
   get free(): number {
     return this.goods.length + SCALE_FUMBLE.spareWeighings;

@@ -3,9 +3,10 @@ import list from '../docs/ART_SEARCH.md?raw';
 import { LOCATIONS } from '../src/core/data/locations';
 import { scavengeEn } from '../src/i18n/scavenge-en';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
-import { CONTAINERS, floorOf, PIN_BODIES, prop, RING_BODIES } from '../src/scenes/search-props';
+import { CONTAINER_SIZES, CONTAINERS, floorOf, PIN_BODIES, prop, RING_BODIES } from '../src/scenes/search-props';
 
 const files = Object.keys(import.meta.glob('../src/assets/search/*')).map(path => path.split('/').pop()!.replace('.webp', '')).sort();
+const scenes = import.meta.glob<string>('../src/scenes/*.ts', { eager: true, import: 'default', query: '?raw' });
 const spots = Object.values(scavengeFr.spots).flatMap(book => Object.entries(book));
 
 describe('the things searches are played with', () => {
@@ -29,9 +30,26 @@ describe('the things searches are played with', () => {
   });
 
   it('lays things on the floor of the place searched', () => {
-    for (const { plate } of Object.values(LOCATIONS)) expect(prop(floorOf(plate))).toBeTruthy();
-    expect(floorOf(LOCATIONS.police.plate)).toBe('ground-police');
-    expect(floorOf(LOCATIONS.post.plate)).toBe('ground-counter');
+    for (const { plate, spots: found } of Object.values(LOCATIONS)) for (const { key } of found) expect(prop(floorOf(plate, key))).toBeTruthy();
+    expect(floorOf(LOCATIONS.police.plate, 'locker')).toBe('ground-police');
+    expect(floorOf(LOCATIONS.post.plate, 'parcels')).toBe('ground-counter');
+    expect(floorOf(LOCATIONS.shed.plate, 'bench')).toBe('ground-counter');
+  });
+
+  it('shows containers at their size next to each other', () => {
+    const size = (name: keyof typeof CONTAINER_SIZES) => CONTAINER_SIZES[name] ?? 1;
+    const used = new Set(Object.values(CONTAINERS).flat());
+    for (const name of Object.keys(CONTAINER_SIZES)) expect([...used], name).toContain(name);
+    expect(size('box-jar')).toBeLessThan(size('box-tin'));
+    expect(size('box-tin')).toBeLessThan(size('box-cigars'));
+    expect(size('box-cigars')).toBeLessThan(size('box-shoebox'));
+  });
+
+  it('shows a hand only in the searches where the hand is what is risked', () => {
+    const drawn = Object.entries(scenes).filter(([, source]) => /'hand-(open|shut)'/.test(source)).map(([path]) => path.split('/').pop());
+    // search-props.ts names it, reach-board.ts draws it.
+    expect(drawn.sort()).toEqual(['reach-board.ts', 'search-props.ts']);
+    expect(files.filter(name => name.includes('hand'))).toEqual(['hand-open', 'hand-shut']);
   });
 
   it('lists every picture with its prompt, and no picture that is gone', () => {

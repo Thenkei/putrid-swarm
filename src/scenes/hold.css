@@ -20,6 +20,9 @@
 .hold-button.held { background: #f5d79d; color: #372914; }
 /* The painted floor under a scene, darker so that what is played with stands out. */
 .scene-dusk { fill: #17100699; opacity: .42; }
+/* What there still is to take, chalked where it will be put. */
+.scene-wanted { filter: brightness(0) invert(.86) sepia(.3); opacity: .34; }
+.scene-room { opacity: .72; }
 .scene-shade { fill: #0d0804; opacity: .5; filter: blur(3px); }
 
 .scene-gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: #dacaab; font-size: 18px; }

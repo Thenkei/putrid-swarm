@@ -31,7 +31,7 @@ export const scavengeFr = {
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
   catch: {
-    hint: 'Le point clair, c’est ce qu’il faut prendre. Appuyez quand il traverse l’arc de craie, sur l’image ou avec le bouton : la main se ferme aussitôt. L’anneau laissé derrière montre où il était.',
+    hint: 'Le point clair, c’est ce qu’il faut prendre. Appuyez quand il traverse l’arc de craie, sur l’image ou avec le bouton. L’anneau laissé derrière montre où il était.',
     allowance: 'Prises à vide : une gratuite, la deuxième coûte {duration} de jour, la troisième met fin à la fouille.',
     early: 'Trop tôt', late: 'Trop tard',
     caught: 'Prises : {n} / {total}', empty: 'à vide : {n} / {total}', lost: '−{duration}',
@@ -69,11 +69,11 @@ export const scavengeFr = {
   },
   /** Things weighed against each other (core/weighing.ts). */
   scales: {
-    hint: 'Posez un objet sur le plateau : son poids se marque à la craie, et la balance dit ce qui manque. Il en faut deux, pile le compte. Un kilo de trop et tout tombe.',
+    hint: 'Posez un objet sur le plateau : son poids se marque à la craie, et la balance dit ce qui manque. Il en faut deux, pile le compte. Ce qui a l’air lourd l’est. Un kilo de trop et tout tombe.',
     allowance: 'Au-delà de {free} pesées, chacune coûte {duration} de jour.',
     missing: 'Il manque', weighings: 'Pesées : {n} sur {free}', fumbled: 'Pesées : {n} · temps perdu : −{duration}',
     full: 'Le plateau n’en prend que deux. Il faut en ôter un.', dropped: '{n} {unit} de trop. Le plateau a tout lâché.',
-    unknown: 'poids inconnu', onPan: 'sur le plateau', apple: 'Cagette {n}', sack: 'Sac {n}',
+    unknown: 'poids inconnu', onPan: 'sur le plateau', apple: 'Cagette {n}, {size}', sack: 'Sac {n}, {size}', sizes: ['petite taille', 'taille moyenne', 'grande taille'],
     parts: { battery: 'Batterie', tyres: 'Pneus', alternator: 'Alternateur', jerrycan: 'Jerrican', rim: 'Jante', crate: 'Caisse', muffler: 'Silencieux' },
   },
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
@@ -82,9 +82,9 @@ export const scavengeFr = {
     allowance: 'Au-delà de {free} tractions, chacune coûte {duration} de jour.',
     hold: 'Maintenir pour tirer',
     pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs : {n} / {total}',
-    gauge: { wire: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
+    gauge: { wire: 'Tension', reel: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
     snapped: {
-      wire: 'Le fil a cassé net.', string: 'La ficelle a cassé.', copper: 'Le tube s’est fendu. Un demi-serpentin ne vaut plus rien.',
+      wire: 'Le fil a cassé net.', reel: 'Le fil a cassé net.', string: 'La ficelle a cassé.', copper: 'Le tube s’est fendu. Un demi-serpentin ne vaut plus rien.',
       parcel: 'La ficelle a cassé. Le colis reste sous la cuve.', crate: 'Le cliquet a lâché.',
     },
   },
@@ -153,7 +153,7 @@ export const scavengeFr = {
     },
     hardware: {
       timber: stack('Vendu au mètre', 'Les chevrons sont tombés en vrac dans le râtelier. Deux sont marqués à la craie : droits, secs, déjà payés.', 'plank'),
-      meshrolls: haul('Défaire les spires', 'Le fil est pris dans le dévidoir. Le quincaillier a tiré trop fort : il en reste les plis, et sa pince.', 'wire'),
+      meshrolls: haul('Défaire les spires', 'Le fil est pris dans le dévidoir. Le quincaillier a tiré trop fort : il en reste les plis, et sa pince.', 'reel'),
       springbin: reach('Le couvercle à ressort', 'Le couvercle bat tout seul sur son ressort. Au fond, une poignée de ressorts et des ferrures. Une marque de pouce sur le bord, couleur prune.', 'lid'),
       shelves: pins('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, taillé en coupe pour montrer ses goupilles. Clé vendue séparément. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
       counter: reach('Aucune vente', 'Un coup sur le comptoir, et le tiroir saute, claque, ressaute. Une pile de secours et une boîte de cartouches dans deux cases voisines.', 'till'),
@@ -191,7 +191,7 @@ export const scavengeFr = {
       boards: stack('Gouvernement de coalition', 'Les panneaux électoraux se sont effondrés, tous partis confondus. Deux sont encore solides, cochés à la craie. Pour les atteindre, il faudra écarter des candidats.', 'board'),
       pa: howl('Une minute de larsen', 'La sono de la Maire hurle encore : le micro entend sa propre enceinte. Dans la rue, des têtes se tournent. Débranchée d’un coup, elle claquerait jusqu’à l’église.'),
       sideboard: rings('L’argenterie', 'La Maire a cadenassé son buffet d’apparat : trois bagues, une cocarde, et la seule date qu’elle n’oublie jamais. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
-      chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. Deux goupilles tiennent les dernières, et leurs anneaux me passent sous les doigts.', 'Tirer la goupille', 'chairs'),
+      chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. À chaque balancement, le dossier de celle du dessus revient à portée de main. Deux chaises, et j’ai mes ressorts.', 'Attraper la chaise', 'chairs'),
       leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
       siren: circuit('L’essai du mercredi', 'Le calendrier des essais est collé dans le boîtier. Sous la poussière, deux contacts en laiton brillent encore.'),
     },

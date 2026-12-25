@@ -5,7 +5,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
-import { floor, move, painted, shade, view, within } from './scene-parts';
+import { move, painted, setting, shade, view, within } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 import { RING_BODIES } from './search-props';
 
@@ -18,14 +18,11 @@ const RING = { top: 84, width: 80, height: 72, radius: 38 } as const;
 const DIGIT_TURN = 2 * Math.PI / RING_DIGITS;
 /** The strokes milled into both edges of a ring, over a full turn. */
 const MILLING = 48;
-/** Where the hand has hold of the shackle, and how the arm comes in over it. */
-const GRIP = { x: 250, y: 48 } as const;
-const ARM_TURN = -18;
 /** The leg that stays in the lock, and that it swings round on once open. */
 const LONG_LEG = 41;
-/** The lock is painted for a frame it would fill less: how much larger it stands, and how far from the left. */
+/** The lock is painted for a frame it would fill less: how much larger it stands, and how far from the left to be in the middle. */
 const SCALE = 1.1;
-const LEFT = 14;
+const LEFT = 61;
 const FRAME = { width: 480, height: 168 } as const;
 /** Pixels a press may wander and still be a tap. */
 const TAP_SLACK = 5;
@@ -141,11 +138,10 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
 
   const views = WINDOWS.map(ringView);
   const shackle = svg('g', {}, [painted('ring-shackle', 28, 34, 262, 112)]);
-  const hand = svg('g', {}, [svg('g', { transform: `rotate(${ARM_TURN})` }, [painted('hand-shut', -14, -30, 224, 158)])]);
   const picture = view('ring-picture', [
-    ...floor(desk.floor),
+    ...setting(desk.room, desk.floor),
     svg('g', { transform: `${move({ x: LEFT, y: FRAME.height * (1 - SCALE) })} scale(${SCALE})` }, [
-      svg('g', { transform: 'translate(164 163)' }, [shade(170, 8)]), shackle, hand, painted(RING_BODIES[spot]!, 4, 68, 318, 100), ...views.map(({ root }) => root),
+      svg('g', { transform: 'translate(164 163)' }, [shade(170, 8)]), shackle, painted(RING_BODIES[spot]!, 4, 68, 318, 100), ...views.map(({ root }) => root),
     ]),
   ]);
 
@@ -228,11 +224,10 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   };
   const draw = (): void => {
     turned.forEach(({ at }, ring) => views[ring]!.turn(at));
-    // Free, it jumps clear of the hand and swings round on its long leg.
+    // Free, it jumps up and swings round on its long leg.
     const swung = 1 - 0.62 * opening;
     const lifted = RISE * up + 9 * Math.min(1, opening * 3);
     setSvg(shackle, { transform: `${move({ x: LONG_LEG * (1 - swung), y: -lifted })} scale(${swung.toFixed(3)} 1)` });
-    setSvg(hand, { transform: move({ x: GRIP.x, y: GRIP.y - lifted }) });
   };
   desk.everyFrame(dt => {
     const settled = still ? 1 : 1 - Math.exp(-dt * 22);

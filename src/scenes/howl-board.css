@@ -1,5 +1,9 @@
 /* The howl: a painted hall (search-props.ts), the waves drawn over it, how loud it is, and the button that takes the mic. */
 .howl-wave { fill: none; stroke-linecap: round; }
+.howl-lead { fill: none; stroke-linecap: round; }
+.howl-lead-ink { stroke: #1b130b; stroke-width: 6; }
+.howl-lead-rubber { stroke: #4a463e; stroke-width: 3.4; }
+.howl-lead-shine { stroke: #8f8877; stroke-width: 1; }
 /* Closes round the mic while the note dies. */
 .howl-hush { fill: none; stroke: #f7ecc4; stroke-width: 3.4; filter: drop-shadow(0 0 1.4px #1b130b) drop-shadow(0 0 1.4px #1b130b); }
 .howl-gauge .scene-track { background: #151810; }

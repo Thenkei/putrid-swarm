@@ -28,7 +28,7 @@ export const scavengeEn: typeof scavengeFr = {
   circuitAllowance: 'Past {free} turned pieces, each one costs {duration} of daylight.', circuitTurns: 'Pieces turned: {n} of {free}', circuitFumbled: 'Pieces turned: {n} · fumbling: −{duration}',
   tile: 'Piece {n}', directions: ['up', 'right', 'down', 'left'],
   catch: {
-    hint: 'The bright dot is what to take. Press as it goes through the chalk arc, in the picture or with the button: the hand closes at once. The ring left behind shows where it was.',
+    hint: 'The bright dot is what to take. Press as it goes through the chalk arc, in the picture or with the button. The ring left behind shows where it was.',
     allowance: 'Closing on nothing: the first is free, the second costs {duration} of daylight, the third ends the search.',
     early: 'Too early', late: 'Too late',
     caught: 'Caught: {n} / {total}', empty: 'on nothing: {n} / {total}', lost: '−{duration}',
@@ -63,11 +63,11 @@ export const scavengeEn: typeof scavengeFr = {
     piece: 'Piece {n}', marked: 'marked in chalk', under: 'under: {list}', bare: 'nothing on top',
   },
   scales: {
-    hint: 'Set something on the pan: its weight is chalked on it, and the scales say what is missing. It takes two, to the kilo. A touch too much and the lot comes down.',
+    hint: 'Set something on the pan: its weight is chalked on it, and the scales say what is missing. It takes two, to the kilo. What looks heavy is. A touch too much and the lot comes down.',
     allowance: 'Past {free} weighings, each one costs {duration} of daylight.',
     missing: 'Missing', weighings: 'Weighings: {n} of {free}', fumbled: 'Weighings: {n} · time lost: −{duration}',
     full: 'The pan only holds two. Take one off first.', dropped: '{n} {unit} too much. The pan let everything go.',
-    unknown: 'weight unknown', onPan: 'on the pan', apple: 'Crate {n}', sack: 'Sack {n}',
+    unknown: 'weight unknown', onPan: 'on the pan', apple: 'Crate {n}, {size}', sack: 'Sack {n}, {size}', sizes: ['small', 'medium', 'large'],
     parts: { battery: 'Battery', tyres: 'Tyres', alternator: 'Alternator', jerrycan: 'Jerrycan', rim: 'Rim', crate: 'Crate', muffler: 'Muffler' },
   },
   pull: {
@@ -75,9 +75,9 @@ export const scavengeEn: typeof scavengeFr = {
     allowance: 'Past {free} pulls, each one costs {duration} of daylight.',
     hold: 'Hold to pull',
     pulls: 'Pulls: {n} of {free}', fumbled: 'Pulls: {n} · time lost: −{duration}', passed: 'snags: {n} / {total}',
-    gauge: { wire: 'Strain', string: 'Strain', copper: 'Strain', parcel: 'Strain', crate: 'Ratchet' },
+    gauge: { wire: 'Strain', reel: 'Strain', string: 'Strain', copper: 'Strain', parcel: 'Strain', crate: 'Ratchet' },
     snapped: {
-      wire: 'The wire snapped clean through.', string: 'The string snapped.', copper: 'The tube split. Nobody wants half a coil.',
+      wire: 'The wire snapped clean through.', reel: 'The wire snapped clean through.', string: 'The string snapped.', copper: 'The tube split. Nobody wants half a coil.',
       parcel: 'The string snapped. The parcel stays under the butt.', crate: 'The ratchet let go.',
     },
   },
@@ -142,7 +142,7 @@ export const scavengeEn: typeof scavengeFr = {
     },
     hardware: {
       timber: stack('Sold by the metre', 'The rafters have come down across the rack. Two carry a chalk mark: straight, dry, already paid for.', 'plank'),
-      meshrolls: haul('Unwinding the reel', 'The wire has snagged on the reel. The shopkeeper pulled too hard: he left the kinks, and his pliers.', 'wire'),
+      meshrolls: haul('Unwinding the reel', 'The wire has snagged on the reel. The shopkeeper pulled too hard: he left the kinks, and his pliers.', 'reel'),
       springbin: reach('Spring-loaded lid', 'The lid flaps on its own spring. A handful of springs and some brackets at the bottom. A plum-coloured thumbprint on the rim.', 'lid'),
       shelves: pins('Aisle in chains', 'The shopkeeper chained up the fixings aisle with a display padlock, cut open to show off its pins. Key sold separately. The bins of bolts and the spool of wire are behind the chain.'),
       counter: reach('No sale', 'One knock on the counter and the drawer jumps, slams, jumps again. A spare battery and a box of shells in adjacent slots.', 'till'),
@@ -180,7 +180,7 @@ export const scavengeEn: typeof scavengeFr = {
       boards: stack('Coalition government', 'The election boards have collapsed, all parties together. Two are still solid, ticked in chalk. Reaching them means setting a few candidates aside.', 'board'),
       pa: howl('A minute of feedback', 'The Mayor’s PA is still howling: the mic hears its own speaker. Heads turn in the street. Pull the plug now and the bang will turn the rest.'),
       sideboard: rings('The family silver', 'The Mayor padlocked her dresser: three rings, a cockade, and the one date she never forgets. Inside it’s mostly extension leads, the 14 July fairy lights carefully coiled, and the complaints register. Your name is in it twice, for the mower.'),
-      chairs: timing('Musical chairs, quorum of one', 'The stack of chairs sways. Two pins hold the top ones together, and their rings brush past my fingers.', 'Pull the pin', 'chairs'),
+      chairs: timing('Musical chairs, quorum of one', 'The stack of chairs sways. Each time it leans back, the top one comes within reach. Two chairs, and I’ve got my springs.', 'Grab the chair', 'chairs'),
       leaflets: rummage('End of the campaign', 'Under the stage sits a row of campaign cartons. Two hold not leaflets but the planks and brackets of the dismantled stand. Every carton you pull makes the stage creak.', 'Weigh', ['Tin ballot box', 'Badge crate', '“Vote wisely”', '“With you”', '“Together”', '“Fragile”'], 'Heavy, it knocks: wood', ['Light: leaflets', 'Rustling: posters'], 'weigh'),
       siren: circuit('The Wednesday Test', 'The test calendar is stuck inside the box. Two brass contacts still gleam under the dust.'),
     },

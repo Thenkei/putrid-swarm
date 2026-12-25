@@ -7,9 +7,8 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { holdable } from './hold';
-import { floor, move, painted, shade, view, type Point } from './scene-parts';
+import { floor, move, painted, setting, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
-import type { PropName } from './search-props';
 
 /** Where a thing is, and how far round it is turned, in degrees. */
 interface Placed extends Point {
@@ -18,14 +17,14 @@ interface Placed extends Point {
 
 interface Stage {
   readonly behind: readonly SVGElement[];
-  /** What the things pass behind. The hand stays in front of it all. */
+  /** What the things pass behind. */
   readonly over: readonly SVGElement[];
-  /** Each of them, drawn around the point the hand closes on. */
+  /** Each of them, drawn around the point to take it by. */
   readonly things: readonly [SVGElement, SVGElement];
+  /** Where each of them is put down once it is taken. */
+  readonly kept: readonly [Placed, Placed];
   /** Where the nth of them has got to, from 0 to 1 across the swing or round the turn. */
   at(position: number, nth: number): Placed;
-  /** How far off the middle of the arc the hand waits, where it hides the least. */
-  readonly waits: Point;
   /** Moves what carries them. */
   draw(position: number): void;
   /** Where it brushes against something on every turn. What swings is heard at both ends instead. */
@@ -33,13 +32,18 @@ interface Stage {
 }
 
 type Cue = readonly [sound: Sfx, volume: number, rate: number];
-/** What it sounds like as it comes round, over and over, so kept low; then what the hand came away with. */
+/** What it sounds like as it comes round, over and over, so kept low; then as it is put down. */
 const SOUNDS: Readonly<Record<CatchScene, { readonly round: Cue; readonly taken: Cue }>> = {
   tools: { round: ['rail_creak', 0.1, 1.25], taken: ['tin', 0.5, 0.8] },
-  chairs: { round: ['wagon_spring', 0.12, 1.1], taken: ['bolt_seat', 0.35, 1.5] },
+  chairs: { round: ['wagon_spring', 0.12, 1.1], taken: ['loot_wood', 0.5, 0.9] },
   letters: { round: ['probe_feel', 0.5, 1.3], taken: ['probe_feel', 1, 0.8] },
   nuts: { round: ['knob', 0.3, 1.5], taken: ['tin', 0.4, 1.5] },
 };
+
+/** Where the top of the workbench starts, under the tools. */
+const BENCH = 137;
+/** Where the chairs are stacked (`catch-topples` in catch-board.css turns them about their feet). */
+const STACK = 206;
 
 /** From a point of something that is turned to where that point is in the picture. */
 function on({ x, y, turn }: Placed, across: number, down: number): Point {
@@ -48,9 +52,9 @@ function on({ x, y, turn }: Placed, across: number, down: number): Point {
 }
 const turned = (at: Placed): string => `${move(at)} rotate(${at.turn.toFixed(2)})`;
 
-/** Degrees either side of three o'clock that a band may face: the hand comes from the right, clear of the hub. */
+/** Degrees either side of three o'clock that a band may face: clear of whatever holds the hub. */
 const FACING = 62;
-/** Things going round with a wheel, each brought past the hand's side of it. */
+/** Things going round with a wheel, each brought past that side of it. */
 function riding({ bands, width }: Catch, hub: Point, radius: number): (position: number, nth: number) => Placed {
   return (position, nth) => {
     const middle = bands[nth]! + width / 2;
@@ -64,7 +68,7 @@ const pastFork = ({ bands, width }: Catch) => (nth: number): number => {
   return (middle + (180 - FACING * (2 * middle - 1)) / 360) % 1;
 };
 
-const STAGES: Readonly<Record<CatchScene, (catching: Catch, ground: PropName) => Stage>> = {
+const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) => Stage>> = {
   tools: () => {
     const nail = { x: 240, y: 7 };
     const board = svg('g', {}, [painted('tool-plank', -78, -5, 156, 39), svg('circle', { class: 'catch-nail', r: 3.4 })]);
@@ -72,7 +76,12 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, ground: PropName) =>
     const ends = [{ x: 47, y: 112 }, { x: -21, y: 113 }];
     const hanging = (position: number): Placed => ({ ...nail, turn: 36 * (1 - 2 * position) });
     return {
-      behind: [painted('tool-wall', 0, 0, 480, 168), svg('g', { class: 'catch-rig' }, [board])],
+      behind: [
+        painted('tool-wall', 0, 0, 480, 168),
+        // The workbench under it, where they are put down.
+        within(0, BENCH, 480, 168 - BENCH, [painted('ground-bench', 0, BENCH - 60, 480, 168)]), svg('path', { class: 'catch-edge', d: `M0 ${BENCH}H480` }),
+        svg('g', { class: 'catch-rig' }, [board]),
+      ],
       things: [
         svg('g', {}, [painted('held-wrench', -10, -96, 20, 103), svg('circle', { class: 'catch-nail', cx: 1, cy: -84, r: 2.6 })]),
         svg('g', {}, [painted('held-shears', -31.5, -99, 36, 103)]),
@@ -82,30 +91,33 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, ground: PropName) =>
         const from = hanging(position), end = ends[nth]!;
         return { ...on(from, end.x, end.y), turn: from.turn };
       },
-      waits: { x: 25, y: 4 },
+      kept: [{ x: 352, y: 153, turn: 90 }, { x: 118, y: 136, turn: -90 }],
       draw: position => setSvg(board, { transform: turned(hanging(position)) }),
     };
   },
-  chairs: (_, ground) => {
-    const chairs = Array.from({ length: 5 }, () => svg('g', {}, [painted('held-chair', -31, -85, 62, 85)]));
-    const last = chairs.length - 1;
+  chairs: (_, desk) => {
+    /** A chair is taken by the middle of its back: that far from where it stands. */
+    const back = { x: -15, y: -86 };
+    const chair = ({ x, y }: Point): SVGElement => svg('g', {}, [painted('held-chair', -39 - x, -107 - y, 78, 107)]);
+    // Two that stay, and the two on top.
+    const under = [chair({ x: 0, y: 0 }), chair({ x: 0, y: 0 })];
+    const last = under.length + 1;
     const standing = (i: number, position: number): Placed => {
       const lean = 2 * position - 1, up = i / last;
-      return { x: 226 + 82 * lean * up, y: 165 - 17 * i * (1 - 0.12 * Math.abs(lean)), turn: 17 * lean * up };
+      return { x: STACK + 74 * lean * up, y: 163 - 16 * i * (1 - 0.12 * Math.abs(lean)), turn: 17 * lean * up };
     };
-    const pin = (): SVGElement => svg('g', {}, [painted('held-pin', -31, -10, 42, 20)]);
+    const byTheBack = (at: Placed): Placed => ({ ...on(at, back.x, back.y), turn: at.turn });
     return {
-      behind: [...floor(ground), svg('g', { transform: 'translate(226 160)' }, [shade(52, 7)]), svg('g', { class: 'catch-rig' }, chairs)],
-      things: [pin(), pin()],
+      behind: [
+        ...setting(desk.room, desk.floor),
+        ...[STACK, 372, 438].map((x, i) => svg('g', { transform: `translate(${x} 160)` }, [shade(i ? 34 : 46, 6)])), svg('g', { class: 'catch-rig' }, under),
+      ],
+      things: [chair(back), chair(back)],
       over: [],
-      // By the ring, off the corner of the seat: the top chair's, then the next one's.
-      at: (position, nth) => {
-        const chair = standing(last - nth, position);
-        return { ...on(chair, 45, -44), turn: chair.turn };
-      },
-      // Low enough to leave the top of the pile in sight.
-      waits: { x: 36, y: 46 },
-      draw: position => chairs.forEach((chair, i) => setSvg(chair, { transform: turned(standing(i, position)) })),
+      // The top one, then the next.
+      at: (position, nth) => byTheBack(standing(last - nth, position)),
+      kept: [byTheBack({ x: 372, y: 160, turn: 0 }), byTheBack({ x: 438, y: 163, turn: 0 })],
+      draw: position => under.forEach((each, i) => setSvg(each, { transform: turned(standing(i, position)) })),
     };
   },
   letters: catching => {
@@ -119,41 +131,42 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, ground: PropName) =>
       things: [letter(78), letter(104)],
       over: [wheel, painted('bike-fork', 0, 0, 480, 168)],
       at: ride,
-      waits: { x: 23, y: 14 },
+      // Back in the postwoman's bag.
+      kept: [{ x: 34, y: 17, turn: -14 }, { x: 58, y: 24, turn: 9 }],
       draw: position => setSvg(wheel, { transform: turned({ ...hub, turn: 360 * position }) }),
       brushes: pastFork(catching),
     };
   },
-  nuts: (catching, ground) => {
+  nuts: (catching, desk) => {
     const hub = { x: 250, y: 88 };
     const wheel = svg('g', {}, [painted('caster', -61, -61, 122, 122)]);
     const nut = (): SVGElement => svg('g', {}, [svg('g', { transform: 'rotate(90)' }, [painted('held-nut', -17, -14, 34, 22)])]);
     return {
-      behind: [...floor(ground), svg('g', { transform: 'translate(252 150)' }, [shade(74, 10)]), wheel],
+      behind: [...floor(desk.floor), svg('g', { transform: 'translate(252 150)' }, [shade(74, 10)]), wheel],
       things: [nut(), nut()],
       over: [painted('caster-mount', 0, 0, 280, 168)],
       at: riding(catching, hub, 37),
-      waits: { x: 23, y: 14 },
+      kept: [{ x: 366, y: 134, turn: -20 }, { x: 410, y: 141, turn: 24 }],
       draw: position => setSvg(wheel, { transform: turned({ ...hub, turn: 360 * position }) }),
       brushes: pastFork(catching),
     };
   },
 };
 
-/** The hand goes away down to the right. */
-const GONE: Point = { x: 180, y: 130 };
 const SECONDS = {
-  /** Shut on something and gone with it, then back for the next one. */
-  away: 0.34, back: 0.24,
-  /** Shut on nothing. A second tap in that time closes nothing more: the hand is already shut. */
+  /** From where it was taken to where it is put down. */
+  hop: 0.32,
+  /** The arc stays lit this long after a press. A second tap in that time takes nothing more. */
   shut: 0.24,
   /** How long the ring stays where the thing was. */
   ring: 1.4,
 } as const;
+/** How high it hops on its way. */
+const HOP = 24;
 
 /** Half as wide as the arc is across: the dot goes through it with room to spare. */
 const ARC_HALF = 6.5;
-/** The stretch of its path where the hand can close on a thing, as one outline. */
+/** The stretch of its path where a thing can be taken, as one outline. */
 function chalked(stage: Stage, from: number, width: number, nth: number): string {
   const points = Array.from({ length: 17 }, (_, i) => stage.at(from + width * i / 16, nth));
   const edge = (side: number): string[] => points.map(({ x, y }, i) => {
@@ -164,7 +177,7 @@ function chalked(stage: Stage, from: number, width: number, nth: number): string
   return `M${[...edge(ARC_HALF), ...edge(-ARC_HALF).reverse()].join('L')}Z`;
 }
 
-/** The catch: something swings or turns past a hand that waits for it, and the hand closes the moment the player presses. */
+/** The catch: something swings or turns past, over and over, and is taken by a press as it goes through the arc. */
 export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, width: number, rng: Rng): void {
   const s = S().scavenge.catch;
   const catching = new Catch(rng, width, CATCH_MOTION[scene]);
@@ -173,73 +186,74 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   let lost = desk.lostBefore;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const stage = STAGES[scene](catching, desk.floor);
-  const hand = { open: painted('hand-open', -14, -30, 224, 158), shut: painted('hand-shut', -14, -30, 224, 158) };
-  const arm = svg('g', {}, [hand.open, hand.shut]);
-  const things = svg('g', { class: 'catch-things' }, stage.things);
-  const carried = svg('g');
+  const stage = STAGES[scene](catching, desk);
+  // The first to be taken is the last drawn: it is the one on top.
+  const things = svg('g', { class: 'catch-things' }, [...stage.things].reverse());
+  // Each is drawn where it will be put down as well, in chalk until it is there.
+  const wanted = stage.things.map((thing, i) => svg('g', { class: 'scene-wanted', transform: turned(stage.kept[i]!) }, [thing.cloneNode(true) as SVGElement]));
+  const kept = svg('g', { class: 'catch-kept' });
   const arc = svg('g', { class: 'catch-arc' }, [svg('path'), svg('path')]);
   const dot = svg('circle', { class: 'catch-dot', r: 4.4 });
   const ring = svg('circle', { class: 'catch-ring', r: 7.5, display: 'none' });
-  const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [...stage.behind, things, ...stage.over, carried, arm, arc, ring, dot])]);
+  const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [...stage.behind, ...wanted, things, ...stage.over, kept, arc, ring, dot])]);
   const button = el('button', { class: 'salvage-piece', text: action });
   const bench = el('div', { class: 'scene-bench' }, [button]);
   bench.prepend(picture);
 
-  /** The last time the hand closed: where, on which of them if any, and how long ago. */
-  let closed: { readonly at: Placed; readonly holding: number | null; since: number } | null = null;
+  let sincePress = Infinity;
+  /** Which of them the arc is drawn for: it stays where one was taken until its light goes out. */
+  let aimed = -1;
+  /** The last one taken, on its way: where from, and for how long. */
+  let hopping: { readonly nth: number; readonly from: Placed; since: number } | null = null;
   let ringFor = 0;
-  const middle = (nth: number): Placed => stage.at(catching.bands[nth]! + width / 2, nth);
 
   const count = (verdict = ''): void => desk.status([
     verdict, fmt(s.caught, { n: catching.caught, total: CATCHES }),
     catching.empty ? fmt(s.empty, { n: catching.empty, total: CATCH_FUMBLE.last }) : '',
     lost > 0 ? fmt(s.lost, { duration: durationLabel(lost / 60) }) : '',
   ].filter(Boolean).join(' · '), lost > 0);
-  const aim = (): void => {
-    const nth = catching.caught;
+  const aim = (nth: number): void => {
+    aimed = nth;
     for (const path of arc.children) setSvg(path as SVGElement, { d: chalked(stage, catching.bands[nth]!, width, nth) });
   };
 
-  const drawHand = (): void => {
-    const holding = closed?.holding ?? null;
-    const shut = closed !== null && closed.since < (holding === null ? SECONDS.shut : SECONDS.away);
-    setSvg(hand.open, { display: shut ? 'none' : 'inline' });
-    setSvg(hand.shut, { display: shut ? 'inline' : 'none' });
-    setSvg(carried, { display: shut ? 'inline' : 'none' });
-    if (shut && closed) {
-      const gone = holding === null || still ? 0 : (closed.since / SECONDS.away) ** 2;
-      const at = { x: closed.at.x + GONE.x * gone, y: closed.at.y + GONE.y * gone, turn: closed.at.turn };
-      setSvg(arm, { transform: move(at) });
-      if (holding !== null) setSvg(stage.things[holding]!, { transform: turned(at) });
-      return;
-    }
-    setSvg(arm, { display: catching.done ? 'none' : 'inline' });
-    if (catching.done) return;
-    const { x, y } = middle(catching.caught);
-    const left = closed && holding !== null && !still ? Math.max(0, 1 - (closed.since - SECONDS.away) / SECONDS.back) ** 2 : 0;
-    setSvg(arm, { transform: move({ x: x + stage.waits.x + GONE.x * left, y: y + stage.waits.y + GONE.y * left }) });
+  /** Puts the nth where it goes, or on its way there. */
+  const putDown = (nth: number, from: Placed | null, share: number): void => {
+    const to = stage.kept[nth]!;
+    // The short way round: a wheel has turned it any number of times.
+    const turn = from ? ((from.turn - to.turn + 180) % 360 + 360) % 360 - 180 : 0;
+    const at = from && share < 1
+      ? { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share - HOP * Math.sin(share * Math.PI), turn: to.turn + turn * (1 - share) }
+      : to;
+    setSvg(stage.things[nth]!, { transform: turned(at) });
+    setSvg(wanted[nth]!, { display: 'none' });
   };
   const draw = (): void => {
     const { position } = catching;
     stage.draw(position);
     stage.things.forEach((thing, i) => { if (i >= catching.caught) setSvg(thing, { transform: turned(stage.at(position, i)) }); });
-    for (const mark of [arc, dot]) setSvg(mark, { display: catching.done ? 'none' : 'inline' });
-    if (!catching.done) setSvg(dot, { transform: move(stage.at(position, catching.caught)) });
+    const lit = sincePress < SECONDS.shut;
+    if (!lit && !catching.done && aimed !== catching.caught) aim(catching.caught);
+    const sought = !catching.done && aimed === catching.caught;
+    arc.classList.toggle('catch-shut', lit);
+    setSvg(arc, { display: lit || sought ? 'inline' : 'none' });
+    setSvg(dot, { display: sought ? 'inline' : 'none', ...(sought ? { transform: move(stage.at(position, aimed)) } : {}) });
     setSvg(ring, { display: ringFor > 0 ? 'inline' : 'none', opacity: Math.min(1, ringFor / SECONDS.ring * 2).toFixed(2) });
-    drawHand();
+    if (hopping) putDown(hopping.nth, hopping.from, hopping.since / SECONDS.hop);
   };
 
   const cue = ([sound, volume, rate]: Cue): void => audio.play(sound, volume, rate);
   const take = (): void => {
-    if (closed && closed.since < SECONDS.shut || !desk.gesture()) return;
+    if (sincePress < SECONDS.shut || !desk.gesture()) return;
     const nth = catching.caught;
     const at = stage.at(catching.position, nth);
     const result = catching.grab();
+    sincePress = 0;
     if (result === 'caught') {
-      closed = { at, holding: nth, since: 0 };
+      if (hopping) putDown(hopping.nth, null, 1);
+      hopping = { nth, from: at, since: still ? SECONDS.hop : 0 };
       ringFor = 0;
-      carried.replaceChildren(stage.things[nth]!);
+      kept.append(stage.things[nth]!);
       audio.play('hand', 0.9, 1.15);
       cue(SOUNDS[scene].taken);
       count();
@@ -247,9 +261,7 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
         draw();
         return desk.succeed();
       }
-      aim();
     } else {
-      closed = { at: middle(nth), holding: null, since: 0 };
       ringFor = SECONDS.ring;
       setSvg(ring, { transform: move(at) });
       audio.play('hand', 0.7, 0.8);
@@ -263,11 +275,12 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     desk.progress({ kind: 'timing', caught: catching.caught, empty: catching.empty });
     draw();
   };
-  // Nothing goes on being held: the hand closes, once, as soon as it is told to.
+  // Nothing goes on being held: a press takes, once, at once.
   holdable(button, picture, { held: () => false, take, letGo: () => {} });
 
   desk.everyFrame(dt => {
-    if (closed) closed.since += dt;
+    sincePress += dt;
+    if (hopping) hopping.since += dt;
     ringFor = Math.max(0, ringFor - dt);
     const before = catching.position;
     const round = catching.update(dt);
@@ -278,9 +291,11 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     }
     draw();
   });
-  if (!catching.done) aim();
-  // Whatever an earlier visit took is no longer there.
-  for (const thing of stage.things.slice(0, catching.caught)) thing.remove();
+  // Whatever an earlier visit took is where it put it.
+  for (let nth = 0; nth < catching.caught; nth++) {
+    kept.append(stage.things[nth]!);
+    putDown(nth, null, 1);
+  }
   draw();
   count();
   desk.board.append(bench);

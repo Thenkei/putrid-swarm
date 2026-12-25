@@ -7,14 +7,13 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { holdable, showHeld } from './hold';
-import { floor, move, painted, shade, view, type Point } from './scene-parts';
+import { move, painted, setting, shade, view, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
-import type { PropName } from './search-props';
 
 /** Strain at which the line is heard to complain, once a pull, and is seen to shake. */
 const CREAK = 0.78;
-const CREAK_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'spring_snap', string: 'yank', copper: 'rail_creak', parcel: 'yank', crate: 'chain' };
-const SNAP_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'chain_snap', string: 'fling', copper: 'chain_snap', parcel: 'fling', crate: 'chain_snap' };
+const CREAK_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'spring_snap', reel: 'spring_snap', string: 'yank', copper: 'rail_creak', parcel: 'yank', crate: 'chain' };
+const SNAP_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'chain_snap', reel: 'chain_snap', string: 'fling', copper: 'chain_snap', parcel: 'fling', crate: 'chain_snap' };
 
 /** What a scene is told each frame. `drawn` follows the rules' position smoothly when a snag slips back. */
 interface HaulView {
@@ -30,43 +29,46 @@ interface HaulScene {
   draw(view: HaulView): void;
 }
 /** Ink, colour, then the lay of the strands: the same three strokes the paintings draw a rope with. */
-function cord(): { readonly root: SVGElement; along(d: string): void } {
+function cord(): { readonly root: SVGElement; along(d: string, drawn?: number): void } {
   const strokes = ['ink', 'body', 'lay'].map(layer => svg('path', { class: `haul-${layer}` }));
-  return { root: svg('g', { class: 'haul-line' }, strokes), along: d => { for (const stroke of strokes) setSvg(stroke, { d }); } };
-}
-
-/** A line between two points that hangs when slack and straightens as it strains; broken, both ends drop. */
-function linePath(from: Point, to: Point, { strain, snapped, shiver }: HaulView, hang: number): string {
-  const middle = (from.x + to.x) / 2;
-  if (snapped) {
-    return `M${from.x} ${from.y}q${(middle - from.x) * 0.45} 4 ${(middle - from.x) * 0.5} ${hang * 1.7}` +
-      `M${to.x} ${to.y}q${(middle - to.x) * 0.4} 6 ${(middle - to.x) * 0.45} ${hang * 1.4}`;
-  }
-  return `M${from.x} ${from.y}Q${middle} ${(from.y + to.y) / 2 + hang * 2 * (1 - strain) + shiver * 2} ${to.x} ${to.y}`;
-}
-
-/**
- * Hugo's hand on the line, from the left. It draws back as the line comes and reaches forward again for the next
- * length, `lengths` times over the whole haul.
- */
-function hand(near: number, far: number, y: number, lengths: number): { readonly root: SVGElement; at(view: HaulView): Point } {
-  // The fist closes 160 by 17 into a picture 188 wide.
-  const root = svg('g', {}, [painted('hand', -160, -17, 188, 108)]);
   return {
-    root,
-    at(view) {
-      const beat = view.drawn * lengths % 1;
-      const back = beat < 0.8 ? beat / 0.8 : (1 - beat) / 0.2;
-      const point = { x: far - (far - near) * back - view.strain * 3, y: y + view.shiver * 0.6 + (beat > 0.8 ? -4 * Math.sin((beat - 0.8) / 0.2 * Math.PI) : 0) };
-      setSvg(root, { transform: move(point) });
-      return point;
+    root: svg('g', { class: 'haul-line' }, strokes),
+    /** `drawn` is how much of it has gone by its first end, in pixels: its strands are seen travelling that way. */
+    along: (d, drawn = 0) => {
+      for (const stroke of strokes) setSvg(stroke, { d });
+      setSvg(strokes[2]!, { 'stroke-dashoffset': drawn.toFixed(1) });
     },
   };
 }
 
+/** A length of line between two points: it hangs when slack, and straightens as it strains. */
+interface Run {
+  readonly from: Point;
+  readonly to: Point;
+  /** How far below straight its middle is. */
+  readonly drop: number;
+}
+const run = (from: Point, to: Point, { strain, shiver }: HaulView, hang: number): Run => ({ from, to, drop: hang * (1 - strain) + shiver });
+/** The curve itself, to go on from wherever a path has got to. */
+const along = ({ from, to, drop }: Run): string => `Q${(from.x + to.x) / 2} ${((from.y + to.y) / 2 + 2 * drop).toFixed(2)} ${to.x} ${to.y}`;
+const heightAt = ({ from, to, drop }: Run, x: number): number => {
+  const t = (x - from.x) / (to.x - from.x);
+  return from.y + (to.y - from.y) * t + 4 * drop * t * (1 - t);
+};
+/** Broken, both ends fall. */
+function broken({ from, to }: Run, hang: number): string {
+  const half = (to.x - from.x) / 2;
+  return `M${from.x} ${from.y}q${half * 0.45} 4 ${half * 0.5} ${hang * 1.7}M${to.x} ${to.y}q${-half * 0.4} 6 ${-half * 0.45} ${hang * 1.4}`;
+}
+
+/** Whoever pulls stands to the left, out of the picture. */
+const PULLED_TO = -12;
+
 /** Kinks in wire are loops, a knot in string is a ball with its two ends out, and copper tube has kept its bends. */
+const KINK = (r: number): readonly string[] =>
+  [`M${-r * 1.5} 0C${-r} ${-r * 1.5} ${r * 1.5} ${-r} ${r * 0.4} ${r * 0.5}S${-r * 1.4} ${r * 0.2} ${-r * 0.2} ${-r * 0.5}S${r * 1.2} ${r * 0.9} ${r * 1.5} 0`];
 const SNAGS: Readonly<Record<ReelLoad, (r: number) => readonly string[]>> = {
-  wire: r => [`M${-r * 1.5} 0C${-r} ${-r * 1.5} ${r * 1.5} ${-r} ${r * 0.4} ${r * 0.5}S${-r * 1.4} ${r * 0.2} ${-r * 0.2} ${-r * 0.5}S${r * 1.2} ${r * 0.9} ${r * 1.5} 0`],
+  wire: KINK, reel: KINK,
   string: r => [
     `M${-r * 0.3} ${r * 0.4}q${-r * 0.6} ${r * 0.4} ${-r * 0.4} ${r}M${r * 0.2} ${-r * 0.5}q${r * 0.6} ${-r * 0.2} ${r * 0.5} ${-r * 0.9}`,
     `M${-r * 0.7} ${-r * 0.2}Q0 ${-r * 1.1} ${r * 0.6} ${-r * 0.2}T${-r * 0.4} ${r * 0.5}T${r * 0.7} ${r * 0.25}M${-r * 0.6} ${r * 0.2}Q0 ${-r * 0.5} ${r * 0.5} ${r * 0.5}`,
@@ -86,8 +88,9 @@ function snagMark(load: ReelLoad, { bite }: Snag): SVGElement {
   ]);
 }
 
-type ReelLoad = 'wire' | 'string' | 'copper';
+type ReelLoad = 'wire' | 'reel' | 'string' | 'copper';
 interface Reel {
+  /** Laid over the same thing in the painting of its place (search-rooms.ts), to lean after the line. */
   readonly art: () => SVGElement;
   /** Where the line leaves it: one point of a roll, or a whole coil seen unrolling, the end that goes first in front. */
   readonly from: readonly [Point, ...Point[]];
@@ -95,6 +98,10 @@ interface Reel {
   readonly mouth: number;
   /** How far it leans after the line, in pixels. */
   readonly gives: number;
+  /** What the line is drawn through, too narrow for a snag: an eye screwed into an upright of the room, or a staple standing on `foot`. */
+  readonly eye: Point & { readonly foot?: number };
+  /** Where what came through piles up, if the picture shows anything for it to lie on. */
+  readonly heap?: Point;
 }
 /** The tube behind the fridge: five runs back and forth, the way its side leans, joined by half turns. */
 const COIL = [0, 1, 2, 3, 4].flatMap(row => {
@@ -105,9 +112,10 @@ const COIL = [0, 1, 2, 3, 4].flatMap(row => {
   return row < 4 ? [...run, ...turn] : run;
 }) as [Point, ...Point[]];
 const REELS: Readonly<Record<ReelLoad, Reel>> = {
-  wire: { art: () => painted('rolls', 326, 32, 178, 108), from: [{ x: 338, y: 88 }], mouth: 335, gives: 3 },
-  string: { art: () => painted('spools', 336, 34, 156, 105), from: [{ x: 352, y: 92 }], mouth: 349, gives: 3 },
-  copper: { art: () => painted('fridge', 338, -40, 148, 201), from: COIL, mouth: 334, gives: 0 },
+  wire: { art: () => painted('rolls', 326, 22.7, 178, 108), from: [{ x: 338, y: 79 }], mouth: 335, gives: 3, eye: { x: 149, y: 76 }, heap: { x: 40, y: 152 } },
+  reel: { art: () => painted('reel', 380, 38, 84, 105), from: [{ x: 391, y: 84 }], mouth: 388, gives: 2, eye: { x: 201, y: 84 } },
+  string: { art: () => painted('spools', 336, 34, 156, 105), from: [{ x: 352, y: 92 }], mouth: 349, gives: 3, eye: { x: 122, y: 82, foot: 138 }, heap: { x: 40, y: 154 } },
+  copper: { art: () => painted('fridge', 338, -40, 148, 201), from: COIL, mouth: 334, gives: 0, eye: { x: 187, y: 82 } },
 };
 /** What is left of a coil once this share of it has gone. */
 function leftOf(coil: Reel['from'], share: number): Reel['from'] {
@@ -116,46 +124,57 @@ function leftOf(coil: Reel['from'], share: number): Reel['from'] {
   return [{ x: start.x + (next.x - start.x) * (gone - i), y: start.y + (next.y - start.y) * (gone - i) }, ...coil.slice(i + 1)];
 }
 
-/** Line off a roll: the snags ride on it to a staple too small for them, and what came through is coiled below. */
-function reelScene(haul: Haul, load: ReelLoad, ground: PropName): HaulScene {
-  const STAPLE = { x: 196, y: 82 };
-  const { art, from, mouth, gives } = REELS[load];
-  /** Pixels the whole haul would cover: about two snags are in sight at a time. */
+/** The iron the line goes through, as what is seen behind the line and what is seen in front of it. */
+function ironEye({ x, y, foot }: Reel['eye']): readonly [behind: SVGElement, front: SVGElement] {
+  if (foot === undefined) return [
+    svg('g', {}, [
+      svg('circle', { class: 'haul-plate', cx: x + 5, cy: y, r: 6.5 }),
+      svg('path', { class: 'haul-iron', d: `M${x} ${y - 10}a5.5 10 0 0 1 0 20` }),
+    ]),
+    svg('path', { class: 'haul-iron', d: `M${x} ${y - 10}a5.5 10 0 0 0 0 20` }),
+  ];
+  return [
+    svg('g', {}, [
+      svg('g', { transform: move({ x, y: foot }) }, [shade(14, 4)]),
+      svg('path', { class: 'haul-iron', d: `M${x + 5} ${foot - 4}V${y - 6}` }),
+    ]),
+    svg('path', { class: 'haul-iron', d: `M${x + 5} ${y - 6}q-1 -11 -6 -10t-6 12V${foot}` }),
+  ];
+}
+
+/** Line off a roll: the snags ride on it to an eye too small for them, and what came through is coiled below. */
+function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): HaulScene {
+  const { art, from, mouth, gives, eye, heap: lies } = REELS[load];
+  /** Pixels the whole haul would cover: two or three snags are in sight at a time. */
   const SPAN = 400;
-  const LENGTHS = 8;
+  const HANG = 16;
   const line = cord(), tail = cord(), left = cord();
-  const fist = hand(72, 132, 88, LENGTHS);
   const marks = haul.snags.map(snag => snagMark(load, snag));
-  const coil = svg('g', { class: 'haul-line' }, [0, 1, 2, 3, 4].map(i => svg('g', {}, ['ink', 'body', 'lay'].map(layer =>
-    svg('ellipse', { class: `haul-${layer}`, cx: 206 + (i % 2) * 3, cy: 150 - i * 4.5, rx: 34 - i * 2, ry: 9 })))));
+  // What came through, at the feet of whoever pulls.
+  const heap = svg('g', { class: 'haul-line' }, [0, 1, 2, 3, 4].map(i => svg('g', {}, ['ink', 'body', 'lay'].map(layer =>
+    svg('ellipse', { class: `haul-${layer}`, cx: (i % 2) * 3, cy: -i * 4.5, rx: 38 - i * 2, ry: 9 })))));
+  const [behindLine, beforeLine] = ironEye(eye);
   const roll = art();
   return {
     root: svg('g', {}, [
-      ...floor(ground), svg('g', { transform: 'translate(414 136)' }, [shade(82, 12)]), svg('g', { transform: 'translate(206 153)' }, [shade(40, 9)]), coil,
-      // The leg of the staple behind the line, then the line, then the leg in front.
-      svg('path', { class: 'haul-iron', d: `M${STAPLE.x + 5} 134V${STAPLE.y - 6}` }),
-      ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks,
-      svg('path', { class: 'haul-iron', d: `M${STAPLE.x + 5} ${STAPLE.y - 6}q-1 -11 -6 -10t-6 12V138` }),
-      tail.root, fist.root,
+      ...behind, svg('g', lies ? { transform: move(lies) } : { display: 'none' }, [svg('g', { transform: 'translate(0 3)' }, [shade(46, 9)]), heap]),
+      behindLine, ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks, beforeLine,
+      tail.root,
     ]),
     draw(view) {
-      const grip = fist.at(view);
-      const hang = 16;
+      const drawn = view.drawn * SPAN;
       const coiled = leftOf(from, view.drawn), [reel] = coiled;
-      left.along(`M${coiled.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`);
-      const beyond = linePath(STAPLE, reel, view, hang);
-      line.along(view.snapped ? beyond : `M${grip.x} ${grip.y}L${STAPLE.x} ${STAPLE.y}${beyond.slice(beyond.indexOf('Q'))}`);
-      tail.along(`M${grip.x - 18} ${grip.y + 3}C${grip.x - 30} ${grip.y + 40} ${grip.x + 34} ${grip.y + 74} 178 ${152 - view.drawn * 8}`);
+      left.along(`M${coiled.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`, drawn);
+      const near = run({ x: PULLED_TO, y: 90 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
+      line.along(view.snapped ? broken(near, HANG) + broken(far, HANG) : `M${near.from.x} ${near.from.y}${along(near)}${along(far)}`, drawn);
+      if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - view.drawn * 14} ${lies.x + 26} ${lies.y - 2 - view.drawn * 18}`, -drawn);
       setSvg(roll, { transform: `translate(${(-view.strain * gives).toFixed(1)} ${(view.shiver * gives / 6).toFixed(1)})` });
-      coil.childNodes.forEach((ring, i) => setSvg(ring as SVGElement, { opacity: Math.max(0, Math.min(1, view.drawn * 5.5 - i)) }));
+      heap.childNodes.forEach((ring, i) => setSvg(ring as SVGElement, { opacity: Math.max(0, Math.min(1, view.drawn * 5.5 - i)) }));
       marks.forEach((mark, i) => {
-        const x = STAPLE.x + (haul.snags[i]!.at + SNAG_WIDTH / 2 - view.drawn) * SPAN;
-        const t = (x - STAPLE.x) / (reel.x - STAPLE.x);
-        // Past the staple it goes on to the hand, which closes over it.
-        const visible = !view.snapped && x > grip.x + 14 && x < mouth;
-        const y = t > 0 ? STAPLE.y + (reel.y - STAPLE.y) * t + hang * 4 * (1 - view.strain) * t * (1 - t) : STAPLE.y + (grip.y - STAPLE.y) * (x - STAPLE.x) / (grip.x - STAPLE.x);
+        const x = eye.x + (haul.snags[i]!.at + SNAG_WIDTH / 2 - view.drawn) * SPAN;
         // Not merely hidden: what is still on the roll would widen the drawing past the sheet.
-        setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y }) });
+        const visible = !view.snapped && x > PULLED_TO && x < mouth;
+        setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y: heightAt(x > eye.x ? far : near, x) }) });
       });
     },
   };
@@ -172,19 +191,21 @@ interface GroundLoad {
   readonly over: SVGElement;
   /** How far what stands over the load has come down. */
   readonly drop: (view: HaulView) => number;
+  /** Drawn out to the right instead: everything above but `behind` and `over` is then measured from that side. */
+  readonly rightwards?: true;
 }
 const GROUND = 148;
 
-function parcelLoad(ground: PropName): GroundLoad {
+function parcelLoad(behind: readonly SVGElement[]): GroundLoad {
   const block = (x: number): SVGElement => svg('g', { class: 'haul-stone', transform: `translate(${x} 0)` }, [
     svg('path', { d: 'M-2 92L30 88L38 92V141L30 147H-1z' }), svg('path', { class: 'haul-stone-face', d: 'M0 95L29 92V143H1z' }),
     svg('path', { class: 'haul-stone-crack', d: 'M5 108l9 5l-3 9M20 98l4 8M9 134l11-4' }),
   ]);
   return {
-    line: 104, start: 372, span: 262, box: { w: 60, h: 50 },
-    behind: [...floor(ground), svg('g', { transform: 'translate(402 142)' }, [shade(88, 14)]), svg('rect', { class: 'haul-gap', x: 352, y: 86, width: 100, height: 54 })],
+    line: 104, start: 364, span: 318, box: { w: 60, h: 50 }, rightwards: true,
+    behind: [...behind, svg('g', { transform: 'translate(90 142)' }, [shade(88, 14)]), svg('rect', { class: 'haul-gap', x: 36, y: 86, width: 100, height: 54 })],
     pieces: [painted('parcel', 0, 0, 60, 50)],
-    over: svg('g', {}, [block(330), block(444), painted('butt', 336, -108, 132, 209)]),
+    over: svg('g', {}, [block(14), block(128), painted('butt', 20, -108, 132, 209)]),
     drop: ({ strain, passed, snapped }) => snapped ? 5 : passed + strain * 1.5,
   };
 }
@@ -192,7 +213,7 @@ function parcelLoad(ground: PropName): GroundLoad {
 /** Played in the painting the car comes down in (render/lift-ending.ts): the same posts, the same car, the same crates. */
 function wreckLoad(): GroundLoad {
   return {
-    line: 118, start: 252, span: 146, box: { w: 84, h: 45 },
+    line: 118, start: 252, span: 236, box: { w: 84, h: 45 },
     behind: [painted('wreck-room', 0, -22.5, 480, 190.5)],
     // Two crates, tied one behind the other.
     pieces: [painted('crate', 58, -13, 84, 45), svg('path', { class: 'haul-tie', d: 'M80 14L64 12' }), painted('crate', 0, 0, 84, 45)],
@@ -205,7 +226,6 @@ function wreckLoad(): GroundLoad {
 /** A load drawn out over the ground: the snags are in its way, and what stands over it leans down as the line strains. */
 function groundScene(haul: Haul, load: GroundLoad): HaulScene {
   const line = cord();
-  const fist = hand(34, 78, load.line, 6);
   const box = svg('g', {}, load.pieces);
   const under = svg('g', {}, [shade(load.box.w * 0.6, 7)]);
   const ridges = haul.snags.map(({ at, bite }) => {
@@ -216,8 +236,9 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
     ]);
   });
   const over = svg('g', {}, [load.over]);
+  const outwards = (...drawn: readonly SVGElement[]): SVGElement => svg('g', load.rightwards ? { transform: 'matrix(-1 0 0 1 480 0)' } : {}, drawn);
   return {
-    root: svg('g', {}, [...load.behind, under, ...ridges, box, over, line.root, fist.root]),
+    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root)]),
     draw(view) {
       const snag = haul.snags[view.passed];
       const inside = snag ? Math.max(0, Math.min(1, (view.drawn - snag.at) / SNAG_WIDTH)) : 0;
@@ -225,16 +246,17 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       const x = load.start - view.drawn * load.span, y = GROUND - load.box.h - climb;
       setSvg(box, { transform: `${move({ x, y })} rotate(${(climb * 0.5).toFixed(1)} ${load.box.w} ${load.box.h})` });
       setSvg(under, { transform: move({ x: x + load.box.w * 0.55, y: GROUND - 1 }) });
-      line.along(linePath(fist.at(view), { x: x + 4, y: y + load.box.h * 0.5 }, view, 15));
+      const pulled = run({ x: PULLED_TO, y: load.line }, { x: x + 4, y: y + load.box.h * 0.5 }, view, 15);
+      line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
     },
   };
 }
 
-function sceneFor(haul: Haul, load: HaulLoad, ground: PropName): HaulScene {
+function sceneFor(haul: Haul, load: HaulLoad, { room, floor }: SearchDesk): HaulScene {
   switch (load) {
-    case 'wire': case 'string': case 'copper': return reelScene(haul, load, ground);
-    case 'parcel': return groundScene(haul, parcelLoad(ground));
+    case 'wire': case 'reel': case 'string': case 'copper': return reelScene(haul, load, setting(room, floor));
+    case 'parcel': return groundScene(haul, parcelLoad(setting(room, floor)));
     case 'crate': return groundScene(haul, wreckLoad());
   }
 }
@@ -248,7 +270,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   let lost = desk.lostBefore;
   let creaked = false;
 
-  const scene = sceneFor(haul, load, desk.floor);
+  const scene = sceneFor(haul, load, desk);
   const picture = view(`haul-scene haul-load-${load}`, [scene.root]);
   const strain = el('i', { class: 'haul-strain' });
   const limit = el('i', { class: 'haul-limit' });

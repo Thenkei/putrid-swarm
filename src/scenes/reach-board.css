@@ -4,9 +4,6 @@
 .reach-chain .reach-ink { stroke: #1b130b; stroke-width: 7; }
 .reach-chain .reach-link { stroke: #9a9484; stroke-width: 3.4; stroke-dasharray: 6 5; }
 .reach-blank { fill: #a99a74; stroke: #1b130b; stroke-width: 2; }
-/* What there still is to bring out, chalked up in the corner. */
-.reach-wanted { filter: brightness(0) invert(.86) sepia(.3); opacity: .34; }
-
 /* Every blow leaves a mark, as long as it stayed down, and drifts away as time goes by: the long pause is the wide gap. */
 .reach-beat .scene-track { background: #151810; }
 .reach-beat i {

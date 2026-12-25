@@ -6,64 +6,95 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
+import { move, painted, setting, view } from './scene-parts';
 import type { SearchDesk } from './search-desk';
-import { cssProp, prop, type PropName } from './search-props';
+import { cssProp, type PropName } from './search-props';
 
-const VIEW = { width: 480, height: 172 } as const;
-const PIVOT = { x: 240, y: 40 } as const;
-/** From the pivot to each hook, and from a hook down to what lies on its pan. */
-const ARM = 132;
-const DROP = 70;
-/** Degrees the beam leans with an empty pan, and the least it leans when anything at all is missing. */
+/** Barn scales: a beam hung from the rafters, a tray on ropes at either end. */
+const PIVOT = { x: 240, y: 32 } as const;
+/** From the pivot to each hook, and from a hook down to the middle of its tray. */
+const ARM = 128;
+const DROP = 82;
+/** Degrees the beam leans with an empty tray, and the least it leans when anything at all is missing. */
 const LEAN = 9.5;
 const LEAST = 2;
-const GOODS: Readonly<Record<ScaleGoods, { readonly art: readonly PropName[]; readonly sound: Sfx }>> = {
-  parts: { art: ['battery', 'tyres', 'alternator', 'jerrycan', 'rim', 'crate', 'muffler'], sound: 'tin' },
-  apples: { art: ['apples'], sound: 'crate' },
-  sacks: { art: ['sack'], sound: 'thud' },
-};
 
-const painted = (name: PropName, x: number, y: number, width: number, height: number): SVGElement =>
-  svg('image', { href: prop(name), x, y, width, height, preserveAspectRatio: 'xMidYMax meet' });
+/** What there is to weigh, with the width each has in the room seen behind (search-rooms.ts), and its height for one of width. */
+interface Good {
+  readonly art: PropName;
+  readonly width: number;
+  readonly tall: number;
+}
+const good = (art: PropName, width: number, tall: number): Good => ({ art, width, tall });
+/** The storeroom's, from what anyone would call light to what nobody lifts alone. */
+const PARTS = [
+  good('alternator', 32, 0.95), good('muffler', 46, 0.63), good('rim', 42, 1.03), good('battery', 30, 0.92), good('jerrycan', 34, 1.24), good('tyres', 61, 0.92), good('crate', 58, 0.52),
+] as const;
+/** Left on the shelf when there are fewer things to choose from. */
+const SPARE: readonly PropName[] = ['muffler', 'crate'];
+/** Two of a kind differ by how full they are. */
+const filled = ({ art, width, tall }: Good, share: number): Good => good(art, width * (0.6 + 0.4 * share), tall);
+const CRATE = good('apples', 62, 0.81), SACK = good('sack', 58, 0.92);
 
-/** A brass pan on its three cords, hung from the origin. */
-const pan = (load: SVGElement): SVGElement => svg('g', {}, [
-  svg('path', { class: 'scale-cord', d: `M0 0L-52 ${DROP - 2}M0 0L52 ${DROP - 2}M0 0L4 ${DROP - 12}` }),
-  painted('pan', -64, DROP - 14, 128, 58), load,
-  // The near rim passes in front of what stands on it.
-  svg('path', { class: 'scale-rim', d: `M-55 ${DROP - 1}Q0 ${DROP + 20} 55 ${DROP - 1}` }),
+/** What each thing on the shelf looks like: what looks heavier weighs more, so that a first guess can be made by eye. */
+function looksOf(kind: ScaleGoods, { goods, ranks }: Weighing, heaviest: number): readonly Good[] {
+  if (kind !== 'parts') return goods.map(weight => filled(kind === 'apples' ? CRATE : SACK, weight / heaviest));
+  const spare = SPARE.slice(0, PARTS.length - goods.length);
+  const shelf = PARTS.filter(({ art }) => !spare.includes(art));
+  return ranks.map(rank => shelf[rank]!);
+}
+const SOUNDS: Readonly<Record<ScaleGoods, Sfx>> = { parts: 'tin', apples: 'crate', sacks: 'thud' };
+const highest = (goods: readonly Good[]): number => Math.max(...goods.map(({ width, tall }) => width * tall));
+
+/** Stood on the middle of the tray, side by side. */
+function laden(goods: readonly Good[]): readonly SVGElement[] {
+  let x = -goods.reduce((sum, { width }) => sum + width, 0) / 2;
+  return goods.map(({ art, width, tall }) => {
+    const node = painted(art, x, DROP + 4 - width * tall, width, width * tall);
+    x += width;
+    return node;
+  });
+}
+
+/** A tray of planks on its four ropes, hung from the origin: two pass behind what it carries, two in front. */
+const tray = (load: SVGElement): SVGElement => svg('g', {}, [
+  svg('path', { class: 'scale-cord scale-far', d: `M0 0L-50 ${DROP - 5}M0 0L50 ${DROP - 5}` }),
+  painted('pan', -64, DROP - 7, 128, 26), load,
+  svg('path', { class: 'scale-cord', d: `M0 0L-57 ${DROP + 7}M0 0L57 ${DROP + 7}` }),
+  svg('circle', { class: 'scale-iron', r: 4 }),
 ]);
 
 /** The scales: what a thing weighs is learnt by putting it on, and two of them must bring the beam level. */
 export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, gauge: string, shape: ScaleShape, rng: Rng): void {
   const s = S().scavenge.scales;
   const scales = new Weighing(rng, shape);
-  const { art, sound } = GOODS[goods];
-  const picture = (index: number): PropName => art[index % art.length]!;
+  const looks = looksOf(goods, scales, shape.heaviest);
   desk.hint(s.hint, fmt(s.allowance, { free: scales.free, duration: durationLabel(SCALE_FUMBLE.minutesPerWeighing / 60) }));
   if (desk.resume?.kind === 'scale') scales.resume(desk.resume.pan, desk.resume.known, desk.resume.weighings);
   let lost = desk.lostBefore;
 
   const carried = svg('g');
-  const left = pan(painted('weight', -18, DROP - 46, 36, 54)), right = pan(carried);
+  const left = tray(painted('weight', -33, DROP - 44, 66, 49)), right = tray(carried);
   const beam = svg('g', {}, [
-    svg('path', { class: 'scale-beam', d: `M${-ARM - 6} 0Q${-ARM / 2} -15 0 -9Q${ARM / 2} -15 ${ARM + 6} 0Q${ARM / 2} -4 0 9Q${-ARM / 2} -4 ${-ARM - 6} 0z` }),
-    svg('circle', { class: 'scale-brass', cx: -ARM, r: 4.5 }), svg('circle', { class: 'scale-brass', cx: ARM, r: 4.5 }),
-    svg('path', { class: 'scale-hand', d: 'M-3 4L0 62L3 4z' }),
+    svg('path', { class: 'scale-beam', d: `M${-ARM - 13} -4L-14 -8H14L${ARM + 13} -4V5L14 8H-14L${-ARM - 13} 5z` }),
+    svg('path', { class: 'scale-grain', d: `M${-ARM - 4} -1.5L-18 -3M18 -2.5L${ARM + 2} -1M${-ARM + 18} 2.6L-30 4M34 4.2L${ARM - 26} 2.8` }),
+    ...[-ARM, ARM].map(x => svg('rect', { class: 'scale-iron', x: x - 5, y: -6, width: 10, height: 13, rx: 1 })),
+    svg('rect', { class: 'scale-iron', x: -11, y: -9.5, width: 22, height: 19, rx: 1 }),
+    svg('path', { class: 'scale-hand', d: 'M-3 8L0 61L3 8z' }),
   ]);
-  const scene = svg('svg', { class: 'scale-scene', viewBox: `0 0 ${VIEW.width} ${VIEW.height}`, preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' }, [
-    svg('ellipse', { class: 'scale-shade', cx: 240, cy: 163, rx: 74, ry: 8 }),
-    svg('path', { class: 'scale-brass', d: 'M190 164Q192 152 226 150Q234 146 235 120V46h10V120Q246 146 254 150Q288 152 290 164z' }),
-    // The dial the hand hangs over: its mark is where the beam lies level.
-    svg('path', { class: 'scale-dial', d: 'M214 84Q240 96 266 84L271 100Q240 114 209 100z' }),
-    svg('path', { class: 'scale-ticks', d: 'M220 89l-3 8M230 92l-1 9M250 92l1 9M260 89l3 8' }), svg('path', { class: 'scale-level', d: 'M240 92V105' }),
-    left, right, beam, svg('circle', { class: 'scale-brass', cx: PIVOT.x, cy: PIVOT.y, r: 8 }),
+  const scene = view('scale-scene', [
+    ...setting(desk.room, desk.floor),
+    // The iron it hangs by, down to the dial the hand swings over: its mark is where the beam lies level.
+    svg('path', { class: 'scale-strap', d: `M240 -4V${PIVOT.y - 12}M225 86V${PIVOT.y}Q225 ${PIVOT.y - 14} 240 ${PIVOT.y - 14}T255 ${PIVOT.y}V86` }),
+    svg('path', { class: 'scale-dial', d: 'M214 80Q240 92 266 80L271 96Q240 110 209 96z' }),
+    svg('path', { class: 'scale-ticks', d: 'M220 85l-3 8M230 88l-1 9M250 88l1 9M260 85l3 8' }), svg('path', { class: 'scale-level', d: 'M240 88V101' }),
+    left, right, beam, svg('circle', { class: 'scale-pin', cx: PIVOT.x, cy: PIVOT.y, r: 5 }),
   ]);
   const lay = (degrees: number): void => {
     const a = degrees * Math.PI / 180, dx = Math.cos(a) * ARM, dy = Math.sin(a) * ARM;
     setSvg(beam, { transform: `translate(${PIVOT.x} ${PIVOT.y}) rotate(${degrees.toFixed(2)})` });
-    setSvg(left, { transform: `translate(${(PIVOT.x - dx).toFixed(1)} ${(PIVOT.y - dy).toFixed(1)})` });
-    setSvg(right, { transform: `translate(${(PIVOT.x + dx).toFixed(1)} ${(PIVOT.y + dy).toFixed(1)})` });
+    setSvg(left, { transform: move({ x: PIVOT.x - dx, y: PIVOT.y - dy }) });
+    setSvg(right, { transform: move({ x: PIVOT.x + dx, y: PIVOT.y + dy }) });
   };
   /** Counterclockwise while something is missing: the counterweight's side hangs lower. */
   const leaning = (): number => {
@@ -81,10 +112,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   bench.prepend(scene);
 
   const paint = (): void => {
-    carried.replaceChildren(...scales.on.map((index, place) => {
-      const x = scales.on.length === 1 ? -30 : place === 0 ? -53 : -3;
-      return painted(picture(index), x, DROP - 46, scales.on.length === 1 ? 60 : 56, 54);
-    }));
+    carried.replaceChildren(...laden(scales.on.map(index => looks[index]!)));
     reading.textContent = `${Math.max(0, scales.missing)} ${unit}`;
     buttons.forEach((button, index) => {
       const known = scales.known.has(index), on = scales.on.includes(index);
@@ -94,7 +122,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       button.dataset.known = known ? String(scales.goods[index]) : '';
       const label = known ? `${scales.goods[index]} ${unit}` : '?';
       button.querySelector('b')!.textContent = label;
-      const name = art.length > 1 ? s.parts[picture(index) as keyof typeof s.parts] : fmt(s[goods === 'apples' ? 'apple' : 'sack'], { n: index + 1 });
+      const share = scales.goods[index]! / shape.heaviest;
+      const name = goods === 'parts' ? s.parts[looks[index]!.art as keyof typeof s.parts]
+        : fmt(s[goods === 'apples' ? 'apple' : 'sack'], { n: index + 1, size: s.sizes[share < 0.4 ? 0 : share < 0.75 ? 1 : 2]! });
       button.setAttribute('aria-label', [name, known ? label : s.unknown, on && s.onPan].filter(Boolean).join(' · '));
     });
     const count = lost > 0 ? fmt(s.fumbled, { n: scales.weighings, duration: durationLabel(lost / 60) }) : fmt(s.weighings, { n: scales.weighings, free: scales.free });
@@ -109,7 +139,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
         return desk.status(s.full, false);
       }
       if (scales.lastMinutes > 0) lost += desk.fumble(scales.lastMinutes);
-      audio.play(result === 'off' ? 'click' : sound, 0.5);
+      audio.play(result === 'off' ? 'click' : SOUNDS[goods], 0.5);
       paint();
       if (result === 'level') {
         audio.play('bolt_seat', 0.5);
@@ -118,7 +148,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       if (result === 'heavy') {
         const over = -scales.missing;
         settle(true, LEAN * 1.5);
-        // Too much for the pan: it hits the bench and what it carried goes over the rim.
+        // Too much for the tray: it hits the ground and what it carried goes over the edge.
         setSvg(carried, { transform: `translate(16 14) rotate(26 0 ${DROP})` });
         button.classList.add('missed-choice');
         audio.play('crate', 0.8);
@@ -127,7 +157,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       }
       desk.progress({ kind: 'scale', pan: [...scales.on], known: [...scales.known], weighings: scales.weighings });
     });
-    button.append(el('i', { style: { backgroundImage: cssProp(picture(index)) } }), el('b'));
+    // Smaller things stay smaller on the shelf, but only by the root of it: a battery must still be told from an alternator.
+    const { art, width, tall } = looks[index]!;
+    button.append(el('i', { style: { backgroundImage: cssProp(art), backgroundSize: `auto ${(Math.sqrt(width * tall / highest(looks)) * 100).toFixed(0)}%` } }), el('b'));
     return button;
   });
 

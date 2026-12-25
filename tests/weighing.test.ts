@@ -58,6 +58,24 @@ describe('the scales', () => {
     expect(share('heavy')).toBeGreaterThan(0.15);
   });
 
+  it.each(PUZZLE_LEVELS)('shows by eye which things are the heavier, but not what they weigh, at level %i', level => {
+    let sure = 0;
+    for (const seed of SEEDS) {
+      const { goods, ranks, target } = deal(seed, level);
+      expect([...ranks].sort((a, b) => a - b)).toEqual(goods.map((_, i) => i));
+      goods.forEach((a, i) => goods.forEach((b, j) => { if (a > b) expect(ranks[i]!).toBeGreaterThan(ranks[j]!); }));
+      // Whoever takes the weights for evenly spread and puts the best pair on at once.
+      const guess = (i: number) => (ranks[i]! + 1) * (PUZZLE_CURVE[level].scale.heaviest + 1) / (goods.length + 1);
+      const pairs = goods.flatMap((_, i) => goods.slice(i + 1).map((_, k) => [i, i + 1 + k] as const));
+      const [i, j] = pairs.reduce((best, pair) => {
+        const off = ([a, b]: readonly [number, number]) => Math.abs(guess(a) + guess(b) - target);
+        return off(pair) < off(best) ? pair : best;
+      });
+      if (goods[i]! + goods[j]! === target) sure++;
+    }
+    expect(sure / SEEDS.length).toBeLessThan(0.5);
+  });
+
   it('tells what a thing weighs once it has carried it, and holds two at most', () => {
     const scales = deal(4, 0);
     const byWeight = scales.goods.map((_, i) => i).sort((a, b) => scales.goods[a]! - scales.goods[b]!);

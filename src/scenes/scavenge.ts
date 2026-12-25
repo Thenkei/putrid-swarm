@@ -10,6 +10,7 @@ import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { floorOf } from './search-props';
+import { roomOf } from './search-rooms';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
@@ -146,26 +147,27 @@ export class ScavengePanel {
     }
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
-      case 'scale': scaleBoard(this.desk(plate), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
+      case 'scale': scaleBoard(this.desk(plate, spot), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
       case 'circuit': this.circuit(tuning.circuit, rng); break;
-      case 'rings': ringBoard(this.desk(plate), spot.key, tuning.rings, rng); break;
-      case 'pins': pinBoard(this.desk(plate), spot.key, tuning.pins, rng); break;
-      case 'timing': catchBoard(this.desk(plate), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
-      case 'rummage': rummageBoard(this.desk(plate), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
+      case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
+      case 'pins': pinBoard(this.desk(plate, spot), spot.key, tuning.pins, rng); break;
+      case 'timing': catchBoard(this.desk(plate, spot), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
+      case 'rummage': rummageBoard(this.desk(plate, spot), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
-      case 'stack': stackBoard(this.desk(plate), puzzle.piece, tuning.stack, rng); break;
-      case 'haul': haulBoard(this.desk(plate), puzzle.load, tuning.haul, rng); break;
-      case 'reach': reachBoard(this.desk(plate), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
-      case 'howl': howlBoard(this.desk(plate), tuning.howl, rng); break;
+      case 'stack': stackBoard(this.desk(plate, spot), puzzle.piece, tuning.stack, rng); break;
+      case 'haul': haulBoard(this.desk(plate, spot), puzzle.load, tuning.haul, rng); break;
+      case 'reach': reachBoard(this.desk(plate, spot), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
+      case 'howl': howlBoard(this.desk(plate, spot), tuning.howl, rng); break;
     }
   }
 
-  private desk(plate: string): SearchDesk {
+  private desk(plate: string, spot: SearchSpot): SearchDesk {
     return {
       board: this.board,
-      floor: floorOf(plate),
+      floor: floorOf(plate, spot.key),
+      room: roomOf(plate, spot),
       resume: this.options.resume,
       lostBefore: this.options.extraMinutes ?? 0,
       gesture: () => this.gesture(),

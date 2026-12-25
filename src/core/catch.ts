@@ -1,17 +1,17 @@
-// The catch: something swings or turns past a hand, with two things to take from it, each inside its own band.
+// The catch: something swings or turns, with two things to take from it as it goes by, each inside its own band.
 
 import type { Rng } from './rng';
 import type { CatchMotion } from './scavenge';
 
 /** Things to take in every one of these searches. */
 export const CATCHES = 2;
-/** The first hand to close on nothing is forgiven, the next one costs daylight, and the last ends the attempt. */
+/** The first grab at nothing is forgiven, the next one costs daylight, and the last ends the attempt. */
 export const CATCH_FUMBLE = { free: 1, minutesPerGrab: 5, last: 3 } as const;
 
 /** Clear track left between the two bands so the second never sits where the first one was. */
 const CATCH_GAP = 0.08;
 const FIRST = [15, 35] as const;
-/** Furthest left edge for the second band, so even mirrored the widest band stays a hand's width off the stop. */
+/** Furthest left edge for the second band, so even mirrored the widest band stays well off the stop. */
 const LAST = 72;
 /** Half-sweeps per second: the needle crosses the whole track in about 1.6 s. */
 export const NEEDLE_PACE = 0.62;
@@ -65,12 +65,12 @@ export class Catch {
   }
 
   get caught(): number { return this.taken; }
-  /** Hands closed on nothing. */
+  /** Grabs at nothing. */
   get empty(): number { return this.missed; }
   get position(): number { return needleAt(this.phase, this.motion); }
   get done(): boolean { return this.taken === CATCHES; }
   get over(): boolean { return this.missed === CATCH_FUMBLE.last; }
-  /** Minutes of daylight the last empty hand cost. The one that ends the attempt has already lost it all. */
+  /** Minutes of daylight the last grab at nothing cost. The one that ends the attempt has already lost it all. */
   get toll(): number { return this.missed > CATCH_FUMBLE.free && !this.over ? CATCH_FUMBLE.minutesPerGrab : 0; }
 
   /** Goes on turning or swinging. True when it comes round: a pendulum at either end, a wheel once a turn. */
@@ -82,7 +82,7 @@ export class Catch {
     return round;
   }
 
-  /** Closes the hand where things are now. */
+  /** Takes what is within the band now, if anything is. */
   grab(): Grab {
     const result = catchResult(this.phase, this.position, this.bands[this.taken]!, this.width, this.motion);
     if (result === 'caught') this.taken++;

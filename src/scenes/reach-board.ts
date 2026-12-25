@@ -26,13 +26,20 @@ const BEAT: Readonly<Record<ReachTrap, { readonly warning: Cue; readonly blow: C
   bunk: { warning: ['chain', 0.22, 1.1], blow: ['bolt_seat', 0.55, 0.62] },
 };
 
+/**
+ * Everything here is drawn to one scale, 3.4 to the centimetre: a bed 70 cm wide, a hand of 19 cm, a moped's battery.
+ * It is the hand that is at stake, so it is the one search it is seen in: too large or too small, it would spoil that.
+ */
+const HAND = 0.88;
+/** Turned about the pinch, in degrees, for the end of the sleeve to stay under the picture's edge. */
+const ARM_TURN = 9;
 /** Where the fingers close: drawn back, at the lip, and on the nearer thing then the farther one. */
-const PINCH = { y: 112, back: 346, lip: 289, things: [214, 180] } as const;
-const THING = { width: 46, height: 34 } as const;
+const PINCH = { y: 106, back: 340, lip: 289, things: [220, 174] } as const;
+const THING = { width: 62, height: 46 } as const;
 /** Something held clears whatever it was lying in. */
 const LIFTED = 12;
 /** What is safe waits up here, drawn in chalk until then. */
-const SAFE: readonly Point[] = [{ x: 374, y: 14 }, { x: 426, y: 14 }];
+const SAFE: readonly Point[] = [{ x: 358, y: 14 }, { x: 430, y: 14 }];
 const FLIGHT_SECONDS = 0.28;
 
 const pinchAt = (depth: number, goal: number): number => depth <= REACH.lip
@@ -63,7 +70,7 @@ const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) =
         svg('path', { class: 'reach-hollow', d: 'M60 138L72 121H282L290 138z' }), things, painted('trap-bin', 48, 132, 252, 54),
       ],
       over: [lid],
-      stopped: under => 0.06 + 0.24 * under,
+      stopped: under => 0.05 * under,
       draw: open => setSvg(lid, { transform: `rotate(${(-22 * open).toFixed(2)} 68 95)` }),
     };
   },
@@ -83,7 +90,7 @@ const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) =
     return {
       behind: [...floor(ground), painted('trap-bunk-wall', 0, 0, 72, 168), svg('g', { transform: 'translate(176 146)' }, [shade(120, 14)]), things],
       over: [chain, slab],
-      stopped: under => 0.1 + 0.35 * under,
+      stopped: under => 0.03 * under,
       draw: open => {
         const turn = -12 * open * Math.PI / 180;
         setSvg(slab, { transform: `rotate(${(-12 * open).toFixed(2)} 66 95)` });
@@ -99,7 +106,7 @@ function press(things: SVGElement, ground: PropName, frame: SVGElement, head: SV
   return {
     behind: [...floor(ground), svg('g', { transform: 'translate(162 158)' }, [shade(160, 11)]), frame, things],
     over: [within(0, 23, 480, 145, [moving])],
-    stopped: under => 0.1 + 0.36 * under,
+    stopped: under => 0.1 * under,
     draw: open => setSvg(moving, { transform: move({ x: 0, y: -36 * open }) }),
   };
 }
@@ -131,9 +138,9 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   const scene = TRAPS[trap](lying, desk.floor);
   const raised = scene.raised ?? 0;
   // Each thing is drawn twice: in chalk, up where it will be safe, and as itself wherever it has got to.
-  const things = finds.map((find, i) => ({ body: drawing(find), wanted: svg('g', { class: 'reach-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
-  const fist = { open: painted('hand-open', -14, -30, 224, 158), shut: painted('hand-shut', -14, -30, 224, 158) };
-  const arm = svg('g', {}, [fist.open, fist.shut]);
+  const things = finds.map((find, i) => ({ body: drawing(find), wanted: svg('g', { class: 'scene-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
+  const [open, shut] = (['hand-open', 'hand-shut'] as const).map(name => painted(name, -14 * HAND, -30 * HAND, 224 * HAND, 158 * HAND)) as [SVGElement, SVGElement];
+  const arm = svg('g', {}, [svg('g', { transform: `rotate(${ARM_TURN})` }, [open, shut])]);
   const carried = svg('g');
   const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), carried, arm, ...scene.over])]);
 
@@ -180,8 +187,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     const grip = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() };
     setSvg(arm, { transform: move(grip) });
     pictureOf.dataset.hand = reach.laden ? 'laden' : 'empty';
-    setSvg(fist.open, { display: reach.laden ? 'none' : 'inline' });
-    setSvg(fist.shut, { display: reach.laden ? 'inline' : 'none' });
+    setSvg(open, { display: reach.laden ? 'none' : 'inline' });
+    setSvg(shut, { display: reach.laden ? 'inline' : 'none' });
     things.forEach(({ body, wanted, flight }, i) => {
       const safe = i < reach.brought;
       const held = reach.laden && i === fetching;

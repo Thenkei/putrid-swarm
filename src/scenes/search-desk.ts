@@ -3,11 +3,14 @@
 
 import type { SearchMove } from '../core/search-progress';
 import type { PropName } from './search-props';
+import type { Room } from './search-rooms';
 
 export interface SearchDesk {
   readonly board: HTMLElement;
   /** The painted floor of the place being searched. */
   readonly floor: PropName;
+  /** What stands around the spot, in the painting of that place, unless it is missing. */
+  readonly room: Room | null;
   /** The move a reload brings back, if this attempt was already paid for. */
   readonly resume: SearchMove | undefined;
   /** Minutes this attempt had already lost before the reload. */

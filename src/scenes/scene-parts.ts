@@ -3,6 +3,7 @@
 
 import { svg } from '../engine/svg';
 import { prop, type PropName } from './search-props';
+import { roomFrame, type Room } from './search-rooms';
 
 const VIEW = { width: 480, height: 168 } as const;
 
@@ -36,4 +37,13 @@ export const floor = (ground: PropName): readonly SVGElement[] => [
   svg('image', { href: prop(ground), width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid slice' }),
   svg('rect', { class: 'scene-dusk', width: VIEW.width, height: VIEW.height }),
 ];
+/** The room a scene is set in, darker too, or a piece of its floor while the painting is missing. */
+export function setting(room: Room | null, ground: PropName): readonly SVGElement[] {
+  if (!room) return floor(ground);
+  const { x, y, width, height } = roomFrame(room, VIEW);
+  return [
+    within(0, 0, VIEW.width, VIEW.height, [picture(room.painting.href, x, y, width, height)]),
+    svg('rect', { class: 'scene-dusk scene-room', width: VIEW.width, height: VIEW.height }),
+  ];
+}
 export const shade = (rx: number, ry: number): SVGElement => svg('ellipse', { class: 'scene-shade', rx, ry });

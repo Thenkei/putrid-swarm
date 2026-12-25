@@ -93,7 +93,6 @@ async function desktop({ page, read, resume, open, collected, shot, status }) {
   assert.equal(await page.locator('.missed-choice').count(), 1);
   assert.equal(await box(wrong).evaluate(node => node.classList.contains('missed-choice')), true);
   assert.equal(await page.locator('.salvage-board button:enabled').count(), 0);
-  assert.equal(await page.locator('.rummage-hand').isVisible(), false);
   await shot('rummage-wrong');
   console.log('rummage: a wrong one shows what it was');
 

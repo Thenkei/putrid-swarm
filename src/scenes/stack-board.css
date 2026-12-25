@@ -7,8 +7,8 @@
   aspect-ratio: var(--floor-width) / var(--floor-height);
   overflow: hidden;
   border-radius: 3px;
-  /* The floor of the place searched (search-props.ts), dimmed so that the pile stands out. */
-  background: linear-gradient(#1a110899, #1a110899), var(--ground) center / cover;
+  /* The place itself (search-rooms.ts), dimmed so that the pile stands out. */
+  background: linear-gradient(#1a110899, #1a110899), var(--ground);
   box-shadow: inset 0 0 26px #0009;
 }
 .stack-piece {

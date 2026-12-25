@@ -43,7 +43,7 @@ export const stack = (title: string, clue: string, piece: StackPieceSkin) => ({ 
 /** A live mic moved about until its speaker goes quiet: see `Howl`. */
 export const howl = (title: string, clue: string) => ({ kind: 'howl' as const, title, clue });
 /** What is drawn in by hand: line off a roll, or a load over the ground. The rules are the same: see `Haul`. */
-export type HaulLoad = 'wire' | 'string' | 'copper' | 'parcel' | 'crate';
+export type HaulLoad = 'wire' | 'reel' | 'string' | 'copper' | 'parcel' | 'crate';
 export const haul = (title: string, clue: string, load: HaulLoad) => ({ kind: 'haul' as const, title, clue, load });
 export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof rings | typeof pins | typeof records | typeof directory | typeof vachette | typeof stack | typeof haul | typeof reach | typeof howl>;
 export type PuzzleBook = { readonly [L in LocationId]: Record<SpotKey<L>, Puzzle> };

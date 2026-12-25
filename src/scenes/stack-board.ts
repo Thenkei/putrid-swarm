@@ -7,6 +7,7 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import type { SearchDesk } from './search-desk';
 import { cssProp } from './search-props';
+import { roomBackground } from './search-rooms';
 
 /** Pictures each skin has to share out between the pieces (stack-board.css). */
 const LOOKS = 6;
@@ -38,7 +39,8 @@ export function stackBoard(desk: SearchDesk, skin: StackPieceSkin, shape: StackS
 
   const floor = el('div', { class: `stack-floor stack-${skin}` });
   // The wrenches lie in their drawer.
-  floor.style.setProperty('--ground', cssProp(skin === 'wrench' ? 'ground-drawer' : desk.floor));
+  floor.style.setProperty('--ground', skin === 'wrench' || !desk.room
+    ? `center / cover ${cssProp(skin === 'wrench' ? 'ground-drawer' : desk.floor)}` : roomBackground(desk.room, STACK_FLOOR.height / STACK_FLOOR.width));
   floor.style.setProperty('--floor-width', String(STACK_FLOOR.width));
   floor.style.setProperty('--floor-height', String(STACK_FLOOR.height));
   floor.style.setProperty('--thickness', String(STACK_FLOOR.thickness));

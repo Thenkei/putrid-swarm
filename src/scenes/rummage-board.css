@@ -27,13 +27,17 @@
 }
 .rummage-box.held { z-index: 3; cursor: grabbing; }
 .rummage-box:focus-visible { outline: 3px solid #f3a739; outline-offset: -2px; border-radius: 4px; }
+/* Each as large as it is next to the others, standing on the same floor. */
 .rummage-art {
+  place-self: end center;
   background: center bottom / contain no-repeat;
   filter: drop-shadow(1px 3px 2px #0c0703cc);
   transform-origin: center 60%;
 }
 .rummage-box:hover:not(:disabled) .rummage-art { filter: brightness(1.12) drop-shadow(1px 3px 2px #0c0703cc); }
 .rummage-box[aria-pressed=true] .rummage-art { filter: brightness(1.08) drop-shadow(0 0 2px #ffe3a6) drop-shadow(1px 9px 4px #0c0703b0); }
+/* Off the floor, so nearer. */
+.rummage-box.held .rummage-art { scale: 1.07; }
 /* They are dealt in any order: the longest has to fit its place, or it runs into its neighbour's. */
 .rummage-name {
   display: flex;
@@ -83,18 +87,6 @@
 .rummage-kept span { position: absolute; bottom: 60%; left: 6%; width: 60%; height: 42%; background: center bottom / contain no-repeat; }
 .rummage-kept span + span { bottom: 57%; left: 36%; }
 
-.rummage-hand {
-  position: absolute;
-  z-index: 4;
-  top: 0;
-  left: 0;
-  /* Long enough for the sleeve to go out under the scene from its top row. */
-  height: 84%;
-  aspect-ratio: 224 / 158;
-  background: center / 100% 100% no-repeat;
-  transform-origin: 6.25% 19%;
-  pointer-events: none;
-}
 .rummage-telling { margin: 0; min-height: 1.25em; color: #d8c8a4; font-size: 17px; line-height: 1.25; text-align: center; }
 .rummage-telling strong { margin-right: .5em; color: #fff0cd; }
 .rummage-telling[data-state=good] { color: #cfe6a3; }
