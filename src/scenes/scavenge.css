@@ -97,7 +97,6 @@
   .scavenge :is(.salvage-main,.salvage-play):has(.rummage-noise) { scroll-padding-top: 32px; }
   .scavenge .rummage-reveal { min-height: 1.55em; }
   .scavenge .rummage-actions .salvage-piece { font-size: 15px; }
-  .scavenge .board-padlock { padding-top: 45px; gap: 14px; }
   .scavenge .board-vachette { padding: 6px; }
   .scavenge .vachette-arena { height: clamp(118px,45cqw,275px); }
   .scavenge .vachette-controls { gap: 5px; }
@@ -106,7 +105,7 @@
   @media (max-width: 740px), (max-height: 415px) {
     .scavenge .salvage-play { padding: 6px; }
     .scavenge .salvage-brief { padding: 8px; }
-    .scavenge .salvage-board:not(.board-padlock) { padding: 7px; }
+    .scavenge .salvage-board { padding: 7px; }
     .scavenge .wire-grid { --tile: 44px; }
     .scavenge .board-circuit { padding-block: 4px; }
     .scavenge .board-circuit > .salvage-piece { margin-top: 6px; }
@@ -187,10 +186,6 @@
   .scavenge .directory-screen { padding: 8px; }
   .scavenge .record-albums, .scavenge .record-targets { gap: 4px; }
   .scavenge .record-albums .salvage-piece { font-size: 14px; }
-  .scavenge .board-padlock { gap: 6px; padding-inline: 5px; flex-wrap: nowrap; }
-  .scavenge .lock-housing { flex-basis: 132px; }
-  .scavenge .lock-shackle { left: 18px; }
-  .scavenge .lock-controls { gap: 5px; }
   .scavenge .rummage-pile { grid-template-columns: repeat(2, minmax(0,1fr)); }
   /* The name comes before the picture: a long word gets the width. */
   .scavenge .rummage-item { grid-template-columns: 26px minmax(0, 1fr); column-gap: 4px; }

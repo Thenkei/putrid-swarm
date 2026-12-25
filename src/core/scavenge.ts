@@ -25,7 +25,10 @@ export type ProbeSound = 'shake' | 'weigh' | 'feel';
  */
 export const rummage = (title: string, clue: string, probe: string, items: Six, good: string, junk: readonly [string, string], sound: ProbeSound) =>
   ({ kind: 'rummage' as const, title, clue, probe, items, good, junk, sound });
-export const padlock = (title: string, clue: string) => ({ kind: 'padlock' as const, title, clue });
+/** A padlock with three numbered rings, felt open: see `RingLock`. */
+export const rings = (title: string, clue: string) => ({ kind: 'rings' as const, title, clue });
+/** A key lock whose key is out of reach, opened pin by pin with a wire: see `PinLock`. */
+export const pins = (title: string, clue: string) => ({ kind: 'pins' as const, title, clue });
 /** The distraction lands at a safe target, or at one of two targets with distinct consequences. */
 export const records = (title: string, clue: string, albums: Three, target: string, decoys: readonly [readonly [string, string], readonly [string, string]]) =>
   ({ kind: 'records' as const, title, clue, albums, target, decoys });
@@ -37,7 +40,7 @@ export const stack = (title: string, clue: string, piece: StackPieceSkin) => ({ 
 /** What is drawn in by hand: line off a roll, or a load over the ground. The rules are the same: see `Haul`. */
 export type HaulLoad = 'wire' | 'string' | 'parcel' | 'crate';
 export const haul = (title: string, clue: string, load: HaulLoad) => ({ kind: 'haul' as const, title, clue, load });
-export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof padlock | typeof records | typeof directory | typeof vachette | typeof stack | typeof haul | typeof reach>;
+export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof rings | typeof pins | typeof records | typeof directory | typeof vachette | typeof stack | typeof haul | typeof reach>;
 export type PuzzleBook = { readonly [L in LocationId]: Record<SpotKey<L>, Puzzle> };
 
 /**

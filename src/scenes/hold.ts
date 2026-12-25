@@ -1,6 +1,6 @@
 import './hold.css';
 
-/** Something the player keeps hold of: a line, or their own hand going in somewhere. */
+/** Something the player keeps hold of: a line, a pin, or their own hand going in somewhere. */
 export interface Grip {
   /** Whether it is held at this moment. */
   readonly held: () => boolean;
@@ -8,25 +8,35 @@ export interface Grip {
   readonly letGo: () => void;
 }
 
+function pressed(handle: HTMLElement | SVGElement, take: (event: PointerEvent) => void, letGo: () => void): void {
+  handle.addEventListener('pointerdown', down => {
+    const event = down as PointerEvent;
+    if (event.button !== 0) return;
+    handle.setPointerCapture(event.pointerId);
+    take(event);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, letGo);
+  handle.addEventListener('contextmenu', event => event.preventDefault());
+  // Letting go can end the search. The tap a touch screen makes of it would then land on the room behind, and open
+  // whatever lies there.
+  handle.addEventListener('touchend', event => event.preventDefault());
+}
+
+/** Held right where it is seen; `take` is told where the picture was pressed. */
+export function holdInPicture(picture: SVGElement, take: (event: PointerEvent) => void, letGo: () => void): void {
+  picture.classList.add('hold-scene');
+  pressed(picture, take, letGo);
+  // Pressing the picture must neither take the focus from a button, which would let go, nor drag a painting away.
+  picture.addEventListener('mousedown', event => event.preventDefault());
+}
+
 /**
- * Held by its button, with a pointer or with Space and Enter, or right where it is seen in `picture`.
+ * Held by its button, with a pointer or with Space and Enter.
  * Looking away lets go: nothing goes on being held behind the player's back.
  */
-export function holdable(button: HTMLButtonElement, picture: SVGElement, { held, take, letGo }: Grip): void {
+export function holdByButton(button: HTMLButtonElement, { held, take, letGo }: Grip): void {
   button.classList.add('hold-button');
-  picture.classList.add('hold-scene');
-  for (const handle of [button, picture] as readonly (HTMLElement | SVGElement)[]) {
-    handle.addEventListener('pointerdown', event => {
-      const { button: which, pointerId } = event as PointerEvent;
-      if (which !== 0) return;
-      handle.setPointerCapture(pointerId);
-      take();
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, letGo);
-    handle.addEventListener('contextmenu', event => event.preventDefault());
-  }
-  // Pressing the picture must neither take the focus from the button, which would let go, nor drag a painting away.
-  picture.addEventListener('mousedown', event => event.preventDefault());
+  pressed(button, take, letGo);
   button.addEventListener('blur', letGo);
   button.addEventListener('keydown', event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
@@ -42,6 +52,12 @@ export function holdable(button: HTMLButtonElement, picture: SVGElement, { held,
   button.addEventListener('click', event => {
     if (event.detail === 0) (held() ? letGo : take)();
   });
+}
+
+/** One thing to hold, by its button or in the picture. */
+export function holdable(button: HTMLButtonElement, picture: SVGElement, grip: Grip): void {
+  holdByButton(button, grip);
+  holdInPicture(picture, grip.take, grip.letGo);
 }
 
 /** Says on the button itself, for the eye and for a reader, whether it is being held. */

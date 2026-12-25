@@ -1,5 +1,5 @@
-// What the painted search scenes are put together from (haul-board.ts, reach-board.ts): they share one frame, and
-// everything in them is placed in its units.
+// What the painted search scenes are put together from (haul-board.ts, reach-board.ts, ring-board.ts, pin-board.ts): they
+// share one frame, and everything in them is placed in its units.
 
 import { svg } from '../engine/svg';
 import { prop, type PropName } from './search-props';
@@ -20,6 +20,16 @@ export const move = ({ x, y }: Point): string => `translate(${x.toFixed(1)} ${y.
 export const picture = (href: string, x: number, y: number, width: number, height: number): SVGElement =>
   svg('image', { href, x, y, width, height, preserveAspectRatio: 'none' });
 export const painted = (name: PropName, x: number, y: number, width: number, height: number): SVGElement => picture(prop(name), x, y, width, height);
+
+/** Shows only what is inside that rectangle: a rod in its sleeve, a drawer in its till, a ring in its window. */
+export const within = (x: number, y: number, width: number, height: number, children: readonly SVGElement[]): SVGElement =>
+  svg('svg', { x, y, width, height, viewBox: `${x} ${y} ${width} ${height}` }, children);
+
+/** Where in the frame a pointer is. */
+export function pointIn(scene: SVGElement, { clientX, clientY }: Pick<PointerEvent, 'clientX' | 'clientY'>): Point {
+  const placed = (scene as SVGSVGElement).getScreenCTM();
+  return placed ? new DOMPoint(clientX, clientY).matrixTransform(placed.inverse()) : { x: 0, y: 0 };
+}
 
 /** The floor of the place, darker so that what is played with stands out. */
 export const floor = (ground: PropName): readonly SVGElement[] => [

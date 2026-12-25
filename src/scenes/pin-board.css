@@ -1,0 +1,31 @@
+/* The key lock seen through its side: pins pushed up with a wire, where they are seen or by their number. */
+.pin-bore { fill: #1a120a; stroke: #1b130b; stroke-width: 1.6; }
+/* A cut let go of anywhere in this band holds. It gets thinner as the week goes by. */
+.pin-band { fill: #ffe3a0; opacity: .82; }
+.pin-band-shell { opacity: .4; }
+.pin-line { fill: none; stroke: #ffe6a6; stroke-width: 1.6; opacity: .85; }
+.pin-edge { fill: none; stroke: #ffe6a6; stroke-width: 1.4; }
+.pin-spring-ink, .pin-spring, .pin-wire-ink, .pin-wire { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pin-spring-ink { stroke: #120c06; stroke-width: 4; }
+.pin-spring { stroke: #a7a797; stroke-width: 1.8; }
+.pin-wire-ink { stroke: #1b130b; stroke-width: 6; }
+.pin-wire { stroke: #cfd2c4; stroke-width: 3; }
+/* Where the brass pin ends: what has to come level with the edge. */
+.pin-cut { fill: none; stroke: #fff4cf; stroke-width: 2.6; }
+.pin-level .pin-cut { stroke: #fffdf0; stroke-width: 3.6; }
+.pin-held .pin-band { fill: #cfe58f; opacity: 1; }
+/* With motion turned down, the pinched pin only lights up. */
+.pin-shivers .pin-body { filter: brightness(1.45); }
+
+.pin-row { display: flex; align-items: center; gap: 10px; color: #dacaab; font-size: 18px; }
+.pin-row .salvage-piece { flex: 1 1 0; min-width: 44px; }
+.pin-row .pin-set { border-color: #87935f; background: #39412b; color: #cfe0a4; cursor: default; }
+/* Five pins need the whole width of a small phone. */
+@container play (max-width: 355px) {
+  .pin-row { gap: 4px; }
+  .pin-row span { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .pin-scene { animation: pin-snaps .26s ease-out; }
+}
+@keyframes pin-snaps { 18% { translate: 6px -2px; } 45% { translate: -4px 1px; } 70% { translate: 2px 0; } }

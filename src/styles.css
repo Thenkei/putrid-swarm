@@ -6739,91 +6739,9 @@ button:disabled {
 .rummage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .rummage-actions .salvage-piece { min-height: 34px; padding: 4px 2px; font-size: 15px; }
 
-/* A cutaway padlock. The fixed brass sector and the catch test share one tolerance. */
-.board-padlock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  min-height: 208px;
-  padding-top: 49px;
-  background: radial-gradient(ellipse at 40% 35%, #46473a, #242921 78%);
-}
-.lock-housing {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: 0 0 160px;
-  height: 138px;
-  border: 3px solid #52412c;
-  border-radius: 18px 18px 24px 24px;
-  background:
-    radial-gradient(circle at 10px 10px, #463d30 2px, #e4cb8d 3px, transparent 4px),
-    radial-gradient(circle at calc(100% - 10px) 10px, #463d30 2px, #e4cb8d 3px, transparent 4px),
-    repeating-linear-gradient(0deg, transparent 0 3px, #382e1f23 3px 4px),
-    linear-gradient(115deg, #ae8c53, #d9b879 37%, #846332 78%, #b59659);
-  box-shadow: inset 0 2px 1px #f5dba5, inset 0 -5px 2px #6f532e, 0 5px 8px #0007;
-}
-.lock-shackle {
-  position: absolute;
-  bottom: 100%;
-  left: 32px;
-  width: 90px;
-  height: 34px;
-  border: 10px solid #b3b8aa;
-  border-bottom: 0;
-  border-radius: 35px 35px 0 0;
-  box-shadow: inset 1px 2px 2px #373c34, 1px -2px 0 #ece7c6;
-  transform-origin: bottom left;
-}
-.lock-housing.unlatched .lock-shackle { transform: translateY(-6px) rotate(-14deg); }
-.lock-dial {
-  position: relative;
-  width: 118px;
-  height: 118px;
-  border: 4px solid #413929;
-  border-radius: 50%;
-  background: #272923;
-  box-shadow: 0 1px 1px #f0d194, inset 0 0 4px #000;
-}
-.lock-ring {
-  position: absolute;
-  inset: 1px;
-  border: 1px solid #282a24;
-  border-radius: 50%;
-  background: conic-gradient(from -4deg, var(--notch, #998977) 0 8deg, transparent 8deg),
-    repeating-conic-gradient(#0002 0 2deg, transparent 2deg 16deg), linear-gradient(135deg, #847e6b, #494b40);
-}
-.lock-ring:nth-child(2) { inset: 15px; }
-.lock-ring:nth-child(3) { inset: 29px; }
-.lock-ring.turning { --notch: #fff4c8; background-color: #b08a44; box-shadow: inset 0 0 0 2px #c6974f; }
-.lock-ring.latched { --notch: #c4e693; box-shadow: inset 0 0 0 2px #718851; }
-.lock-spindle { position: absolute; inset: 44px; border: 2px solid #4d452f; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ebd39b, #876c3b 75%); }
-.lock-guide {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from calc(0deg - var(--gate)), #ffe3a9 0 2deg, #ffc85c22 2deg calc(2 * var(--gate) - 2deg), #ffe3a9 calc(2 * var(--gate) - 2deg) calc(2 * var(--gate)), transparent calc(2 * var(--gate)));
-  mask-image: radial-gradient(circle, transparent 0 13px, black 14px);
-}
-.lock-housing.aligned .lock-guide { filter: drop-shadow(0 0 3px #ffe094); }
-.lock-housing[data-impact=miss] .lock-guide { filter: drop-shadow(0 0 5px #c3694a); }
-.lock-controls { display: grid; gap: 14px; justify-items: center; }
-.lock-progress { display: flex; gap: 8px; }
-.lock-progress span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid #797362; color: #c1baa4; }
-.lock-progress .latched { color: #212719; background: #b3c783; }
 @media (prefers-reduced-motion: no-preference) {
-  .lock-ring.latched { animation: lock-seat .25s ease-out; }
-  .lock-housing.unlatched .lock-shackle { animation: shackle-opens .36s ease-out; }
-  .lock-housing[data-impact=miss], .catch-track[data-impact=miss] { animation: catch-recoil .26s ease-out; }
+  .catch-track[data-impact=miss] { animation: catch-recoil .26s ease-out; }
   .catch-track[data-impact=caught] .catch-needle { animation: catch-caught .29s ease-out; }
-}
-@keyframes lock-seat {
-  0% { scale: 1.035; } 35% { scale: .975; box-shadow: inset 0 0 0 2px #c3d89a; } 100% { scale: 1; }
-}
-@keyframes shackle-opens {
-  0% { transform: none; } 47% { transform: translateY(-10px) rotate(-21deg); } 75% { transform: translateY(-5px) rotate(-12deg); }
 }
 @keyframes catch-recoil {
   22% { transform: translateX(-5px); } 48% { transform: translateX(3px); } 70% { transform: translateX(-1px); }

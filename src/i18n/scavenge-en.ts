@@ -1,4 +1,4 @@
-import { circuit, directory, haul, padlock, reach, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
@@ -36,9 +36,7 @@ export const scavengeEn: typeof scavengeFr = {
     swing: { early: 'Too early. The pendulum hadn’t reached the wedge.', late: 'Too late. The pendulum had left the wedge.' },
     spin: { early: 'Too early. The spoke hadn’t reached the arc.', late: 'Too late. The spoke had passed the arc.' },
   },
-  padlock: 'Catch each moving notch inside the brass mark at twelve o’clock. Work from the outside in.',
-  catchRing: 'Catch ring', ringCount: '{n} of 3 rings set', slipped: 'The notch was near {hour} o’clock. Aim for twelve.',
-  lockOpen: 'The shackle is open.', take: 'Take supplies',
+  take: 'Take supplies',
   directory: 'Look up the delivery stop in the local directory.',
   directoryOpen: 'Open directory',
   directoryMiss: 'That delivery doesn’t match the slip.',
@@ -93,6 +91,20 @@ export const scavengeEn: typeof scavengeFr = {
       bunk: 'The bunk dropped on my hand.',
     },
   },
+  rings: {
+    hint: 'Roll the rings and watch the shackle rise. Each has one deep notch, worth four marks; its other notches stop short. Only pull at twelve marks: one ring out of place jams the lot.',
+    allowance: 'Past {free} clicks, each one costs {duration} of daylight.',
+    ring: 'Ring {n}', gauge: 'Shackle play', pull: 'Pull the shackle',
+    clicks: 'Clicks: {n} of {free}', fumbled: 'Clicks: {n} · time lost: −{duration}', rise: 'play: {n} / {total}',
+    jammed: '{n:Ring|Rings} {list} {n:was|were} not in {n:its|their} deep notch. The shackle jammed.', and: 'and',
+  },
+  pins: {
+    hint: 'Only one pin binds at a time: the one that twitches and stands higher. Hold to push it, and let go when its cut enters the pale band. It stays where you leave it, so take your time. Too high, and the wire snaps.',
+    allowance: 'Past {free} pushes, each one costs {duration} of daylight.',
+    push: 'Push', pin: 'Pin {n}', pinched: 'Pin {n}, binding', placed: 'Pin {n}, set',
+    pushes: 'Pushes: {n} of {free}', fumbled: 'Pushes: {n} · time lost: −{duration}', set: '{n} of {total} set',
+    snapped: 'Pin {n} pushed too far. The wire snapped in the lock.',
+  },
   rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'In on the left, {a} row; out on the right, {b} row.',
   rummageTimes: { 2: 'twice as much', 3: 'three times as much' },
   rummage: 'Every test makes noise, {times} for a noisy container. Find the two good ones before you are heard. A wrong grab ends the attempt.', rummageLoud: 'Noisy',
@@ -103,29 +115,29 @@ export const scavengeEn: typeof scavengeFr = {
       planks: stack('Sunday pick-up sticks', 'The Mower threw his planks down in a heap. Two are sound and marked in chalk. Only paint holds the others together.', 'plank'),
       mesh: haul('Follow the loose end', 'Three tangled rolls. One loose end sticks out. It comes, then it catches.', 'wire'),
       bench: rummage('The bench drawer', 'Two boxes of spare parts are buried among the old seeds.', 'Shake', ['Tin box', 'Glass jar', 'Cigar box', 'Shoebox', 'Canvas bag', 'Card folder'], 'It rattles: springs', ['Seeds hissing', 'Nothing at all'], 'shake'),
-      drawers: padlock('Seeds under lock and key', 'The Mower padlocked his seed cabinet against the field mice. Behind the packets he keeps his springs and a spool of wire. The ring padlock is rusty, but it still turns.'),
+      drawers: rings('Seeds under lock and key', 'The Mower padlocked his seed cabinet against the field mice. Behind the packets he keeps his springs and a spool of wire. The ring padlock is rusty, but it still turns, and the shackle has some play.'),
       toolwall: timing('Hanging by a nail', 'Two tools on a board swinging from its last nail. The handles brush my fingertips on each pass.', 'Lift off', 'swing'),
       'parcel-cache': haul('Sorry we missed you', 'Route B, stop 12. The parcel is under the full water butt, tied up tight. It catches on every cobble.', 'parcel'),
     },
     garage: {
       workbench: reach('The hiccuping vice', 'The vice loosens its teeth when the compressor hiccups, then bites again. A battery between the jaws. A bag of springs behind it.', 'vice'),
-      locker: padlock('Three clicks to closing time', 'The mechanic fitted a cutaway padlock to his locker so he could show off the works. The key is inside, naturally, with his sheet offcuts and an opened box of shotgun shells.'),
+      locker: pins('A few clicks to closing time', 'The mechanic fitted a cutaway padlock to his locker so he could show off the works. The key is inside, naturally, with his sheet offcuts and an opened box of shotgun shells. That leaves a length of stiff wire.'),
       storeroom: scale('Stocktake by weight', 'Two spaces in the goods lift. On the gate Gérard wrote “EXACT WEIGHT” and underlined it three times.', 'kg', 'Lift load', 'parts'),
       shelves: rummage('The parts man’s boxes', 'The top shelf sags under unlabelled boxes. Two weigh what real spares weigh. Every box you lift sets the whole rack shaking.', 'Weigh', ['Metal crate', 'Square can', 'Greasy box', 'Taped box', 'Peugeot box', 'Plain box'], 'Heavy and dense: parts', ['Light: manuals', 'Soft: rags'], 'weigh'),
       toolchest: stack('The bottom drawer', 'Wrenches thrown crosswise into the drawer. Gérard chalked the two that are pinning down the box of springs.', 'wrench'),
       wreck: haul('Going down', 'Two crates under the wreck, tied together. Every snag slips the lift’s ratchet a notch, and the roof comes down another inch.', 'crate'),
-      crossbow: padlock('The rider’s case', 'A canvas case is rolled up under the bench, its zip held by a small ring padlock. A swallow is scratched into the body of the lock. Something long and stiff weighs inside.'),
+      crossbow: rings('The rider’s case', 'A canvas case is rolled up under the bench, its zip held by a small ring padlock. A swallow is scratched into the body of the lock. Something long and stiff weighs inside.'),
     },
     hardware: {
       timber: stack('Sold by the metre', 'The rafters have come down across the rack. Two carry a chalk mark: straight, dry, already paid for.', 'plank'),
       meshrolls: haul('Unwinding the reel', 'The wire has snagged on the reel. The shopkeeper pulled too hard: he left the kinks, and his pliers.', 'wire'),
       springbin: reach('Spring-loaded lid', 'The lid flaps on its own spring. A handful of springs and some brackets at the bottom. A plum-coloured thumbprint on the rim.', 'lid'),
-      shelves: padlock('Aisle in chains', 'The shopkeeper chained up the fixings aisle with a display padlock, its blister pack still hanging open. The bins of bolts and the spool of wire are behind the chain.'),
+      shelves: pins('Aisle in chains', 'The shopkeeper chained up the fixings aisle with a display padlock, cut open to show off its pins. Key sold separately. The bins of bolts and the spool of wire are behind the chain.'),
       counter: reach('No sale', 'One knock on the counter and the drawer jumps, slams, jumps again. A spare battery and a box of shells in adjacent slots.', 'till'),
       detector: circuit('Dead Channel', '“Police station. Motion detector. Fault: goes off after ten seconds. Ready Thursday.” A cracked board in the case. Two contacts circled in pencil.'),
     },
     grocery: {
-      batteries: padlock('Anti-theft', 'The battery stand is locked with an anti-theft padlock, the one they demonstrate at the till. Three rings, a brass mark, and the batteries just behind the glass.'),
+      batteries: rings('Anti-theft', 'The battery stand is locked with an anti-theft padlock, the one they demonstrate at the till. Three rings, a brass mark, and the batteries just behind the glass.'),
       crates: scale('The grocer’s seesaw', 'The hatch pulls on the scales. Two empty hooks hang at crate height on the other side.', 'kg', 'Counterweight', 'apples'),
       fridge: circuit('The cooling coil', 'The fridge is dead. Its copper coil is worth a fortune if it comes out in one piece.'),
       trolley: timing('The fourth wheel', 'The trolley rolls down the car park. For a split second every turn, the wobbly wheel straightens up.', 'Stamp brake', 'spin'),
@@ -140,7 +152,7 @@ export const scavengeEn: typeof scavengeFr = {
     post: {
       parcels: rummage('Return to sender', 'The trolley is piled with parcels that never went out. Two rattle with batteries and springs. Every shake rings round the glass roof of the sorting hall.', 'Shake', ['Tin box', '“Fragile” parcel', 'Brown parcel', 'Padded envelope', 'Tied-up parcel', 'Cardboard tube'], 'It rattles: batteries', ['Paper sliding', 'Something soft'], 'shake'),
       string: haul('The postman’s knot', 'The clerk tied string to the first hook and wire to the last. A lifetime’s work in between.', 'string'),
-      cage: padlock('Registered lock', 'The postman sent the cage key to himself by registered mail. You can see the envelope through the bars.'),
+      cage: pins('Registered lock', 'The postman sent the cage key to himself by registered mail. You can see the envelope through the bars. You can see the pins of the padlock too: it has lost its side plate.'),
       sacks: scale('Last collection', 'Two sacks per collection. The last shipment’s weight is still on the slip.', 'kg', 'Dispatch slip', 'sacks'),
       bicycle: timing('One last delivery', 'The mail carrier’s bike is upside down. Two bent spokes skim a chalk mark on each turn.', 'Catch spoke', 'spin'),
       minitel: directory('3615 PLANQUE', 'An old parcel slip is tucked under the terminal. Route B, stop 12. The postman kept an offline copy of the delivery directory.', ['B / 12', 'B / 17', 'D / 12']),
@@ -155,7 +167,7 @@ export const scavengeEn: typeof scavengeFr = {
     townhall: {
       boards: stack('Coalition government', 'The election boards have collapsed, all parties together. Two are still solid, ticked in chalk. Reaching them means setting a few candidates aside.', 'board'),
       pa: circuit('A minute of feedback', 'The Mayor’s PA is still howling. Heads turn in the street. The test load light is out.'),
-      sideboard: padlock('The family silver', 'The Mayor padlocked her dresser to guard the silver. Inside it’s mostly extension leads, the Bastille Day fairy lights carefully coiled, and the complaints register. Your name is in it twice, for the mower.'),
+      sideboard: rings('The family silver', 'The Mayor padlocked her dresser: three rings, a cockade, and the one date she never forgets. Inside it’s mostly extension leads, the 14 July fairy lights carefully coiled, and the complaints register. Your name is in it twice, for the mower.'),
       chairs: timing('Musical chairs, quorum of one', 'The stack of chairs sways. Two pins slide out of their sockets whenever the seats line up.', 'Pull pin', 'swing'),
       leaflets: rummage('End of the campaign', 'Under the stage sits a row of campaign cartons. Two hold not leaflets but the planks and brackets of the dismantled stand. Every carton you pull makes the stage creak.', 'Weigh', ['Tin ballot box', 'Badge crate', '“Vote wisely”', '“With you”', '“Together”', '“Fragile”'], 'Heavy, it knocks: wood', ['Light: leaflets', 'Rustling: posters'], 'weigh'),
       siren: circuit('The Wednesday Test', 'The test calendar is stuck inside the box. Two brass contacts still gleam under the dust.'),

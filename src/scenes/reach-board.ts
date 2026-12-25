@@ -9,7 +9,7 @@ import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
 import { holdable, showHeld } from './hold';
-import { floor, move, painted, picture, shade, view, type Point } from './scene-parts';
+import { floor, move, painted, picture, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 import { prop, type PropName } from './search-props';
 
@@ -52,10 +52,6 @@ interface TrapView {
   draw(open: number): void;
 }
 
-/** Shows only what is past that line: a rod inside its sleeve, a drawer inside its till. */
-const past = (x: number, y: number, children: readonly SVGElement[]): SVGElement =>
-  svg('svg', { x, y, width: 480 - x, height: 168 - y, viewBox: `${x} ${y} ${480 - x} ${168 - y}` }, children);
-
 const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) => TrapView>> = {
   stamp: things => press(things, 'ground-counter', painted('trap-stamp', 14, -8, 280, 170), painted('trap-stamp-head', 146, -62, 140, 168)),
   vice: things => press(things, 'ground-bench', painted('trap-vice', -2, -8, 296, 170), painted('trap-vice-jaw', 144, -62, 144, 168)),
@@ -74,7 +70,7 @@ const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) =
   till: things => {
     const drawer = svg('g', {}, [things, painted('trap-till-drawer', 64, 106, 234, 48)]);
     return {
-      behind: [...floor('ground-counter'), svg('g', { transform: 'translate(150 158)' }, [shade(160, 12)]), painted('trap-till', 8, 2, 176, 160), past(172, 0, [drawer])],
+      behind: [...floor('ground-counter'), svg('g', { transform: 'translate(150 158)' }, [shade(160, 12)]), painted('trap-till', 8, 2, 176, 160), within(172, 0, 308, 168, [drawer])],
       over: [],
       raised: 10,
       stopped: () => 0.42,
@@ -102,7 +98,7 @@ function press(things: SVGElement, ground: PropName, frame: SVGElement, head: SV
   const moving = svg('g', {}, [head]);
   return {
     behind: [...floor(ground), svg('g', { transform: 'translate(162 158)' }, [shade(160, 11)]), frame, things],
-    over: [past(0, 23, [moving])],
+    over: [within(0, 23, 480, 145, [moving])],
     stopped: under => 0.1 + 0.36 * under,
     draw: open => setSvg(moving, { transform: move({ x: 0, y: -36 * open }) }),
   };

@@ -1,4 +1,4 @@
-import { circuit, directory, haul, padlock, reach, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 
 export const scavengeFr = {
   hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte jusque dans la rue. Une mauvaise prise et c’est fini.',
@@ -38,9 +38,7 @@ export const scavengeFr = {
     swing: { early: 'Trop tôt, le balancier approchait du secteur.', late: 'Trop tard, le balancier était sorti du secteur.' },
     spin: { early: 'Trop tôt, le rayon approchait de l’arc.', late: 'Trop tard, le rayon avait dépassé l’arc.' },
   },
-  padlock: 'Bloquez chaque encoche mobile sous le repère en laiton, à midi. Commencez par la bague extérieure.',
-  catchRing: 'Bloquer la bague', ringCount: '{n} bagues sur 3 en place', slipped: 'L’encoche était vers {hour} h. Visez midi.',
-  lockOpen: 'L’anse est ouverte.', take: 'Récupérer le matériel',
+  take: 'Récupérer le matériel',
   directory: 'Retrouvez le point de livraison dans l’annuaire local.',
   directoryOpen: 'Ouvrir l’annuaire',
   directoryMiss: 'Cette livraison ne correspond pas à l’avis de passage.',
@@ -100,6 +98,22 @@ export const scavengeFr = {
       bunk: 'La couchette est retombée sur ma main.',
     },
   },
+  /** A padlock with numbered rings, felt open (core/ring-lock.ts). */
+  rings: {
+    hint: 'Tournez les bagues et regardez monter l’anse. Chacune a une seule encoche profonde, qui vaut quatre traits ; les autres s’arrêtent avant. Ne tirez qu’aux douze traits : une bague mal placée coince tout.',
+    allowance: 'Au-delà de {free} crans, chacun coûte {duration} de jour.',
+    ring: 'Bague {n}', gauge: 'Jeu de l’anse', pull: 'Tirer sur l’anse',
+    clicks: 'Crans : {n} sur {free}', fumbled: 'Crans : {n} · temps perdu : −{duration}', rise: 'jeu : {n} / {total}',
+    jammed: '{n:La bague|Les bagues} {list} {n:n’était|n’étaient} pas dans {n:son|leur} encoche profonde. L’anse s’est coincée.', and: 'et',
+  },
+  /** A key lock opened with a wire, pin by pin (core/pin-lock.ts). */
+  pins: {
+    hint: 'Une seule goupille coince à la fois : celle qui tressaille et se tient plus haut. Maintenez pour la pousser, et lâchez quand sa coupure entre dans la bande claire. Elle reste où on la laisse : on peut s’y reprendre. Trop haut, le fil casse.',
+    allowance: 'Au-delà de {free} poussées, chacune coûte {duration} de jour.',
+    push: 'Pousser', pin: 'Goupille {n}', pinched: 'Goupille {n}, coincée', placed: 'Goupille {n}, en place',
+    pushes: 'Poussées : {n} sur {free}', fumbled: 'Poussées : {n} · temps perdu : −{duration}', set: '{n} sur {total} en place',
+    snapped: 'Goupille {n} poussée trop haut. Le fil a cassé dans la serrure.',
+  },
   rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Entrée à gauche {a}, sortie à droite {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
   rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Trouvez les deux bons avant d’être entendu. Une mauvaise prise met fin à la tentative.', rummageLoud: 'Bruyant',
@@ -110,29 +124,29 @@ export const scavengeFr = {
       planks: stack('Mikado du dimanche', 'Le Tondeur a jeté ses planches en tas. Deux sont saines, marquées à la craie. Les autres ne tiennent que par la peinture.', 'plank'),
       mesh: haul('Ça ne tient qu’à un fil', 'Trois rouleaux emmêlés. Un bout de fil dépasse. Il vient, puis il accroche.', 'wire'),
       bench: rummage('Le tiroir de l’établi', 'Deux boîtes de pièces se cachent parmi les vieilles graines.', 'Secouer', ['Boîte en fer', 'Bocal en verre', 'Boîte à cigares', 'Boîte à chaussures', 'Sac en toile', 'Pochette en carton'], 'Ça cliquette : des ressorts', ['Des graines qui crissent', 'Rien du tout'], 'shake'),
-      drawers: padlock('Graines sous clé', 'Le Tondeur a cadenassé son meuble à graines contre les mulots. Derrière les sachets, il range ses ressorts et une bobine de fil. Le cadenas à bagues est rouillé, mais il tourne encore.'),
+      drawers: rings('Graines sous clé', 'Le Tondeur a cadenassé son meuble à graines contre les mulots. Derrière les sachets, il range ses ressorts et une bobine de fil. Le cadenas à bagues est rouillé, mais il tourne encore, et l’anse a du jeu.'),
       toolwall: timing('Pendu à un clou', 'Deux outils pendent au panneau. Il oscille sur son dernier clou. À chaque passage, les manches me frôlent les doigts.', 'Décrocher', 'swing'),
       'parcel-cache': haul('Désolé de vous avoir manqué', 'Tournée B, arrêt 12. Le colis est sous la cuve pleine, ficelé serré. Il bute sur chaque pavé.', 'parcel'),
     },
     garage: {
       workbench: reach('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents, puis remord. Entre les mâchoires, une batterie. Derrière, un paquet de ressorts.', 'vice'),
-      locker: padlock('Trois clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée.'),
+      locker: pins('Quelques clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée. Reste un bout de fil raide.'),
       storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge', 'parts'),
       shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
       toolchest: stack('Le tiroir du bas', 'Les clés ont été jetées en travers du tiroir. Gérard a marqué à la craie les deux qui coincent la boîte de ressorts.', 'wrench'),
       wreck: haul('Fin de course', 'Deux caisses sous l’épave, attachées ensemble. À chaque accroc, le cliquet du pont lâche un cran et la voiture descend d’un doigt.', 'crate'),
-      crossbow: padlock('La housse du motard', 'Une housse en toile est roulée sous l’établi, la fermeture tenue par un petit cadenas à bagues. Une hirondelle est gravée sur le corps du cadenas. Quelque chose de long et de rigide pèse à l’intérieur.'),
+      crossbow: rings('La housse du motard', 'Une housse en toile est roulée sous l’établi, la fermeture tenue par un petit cadenas à bagues. Une hirondelle est gravée sur le corps du cadenas. Quelque chose de long et de rigide pèse à l’intérieur.'),
     },
     hardware: {
       timber: stack('Vendu au mètre', 'Les chevrons sont tombés en vrac dans le râtelier. Deux sont marqués à la craie : droits, secs, déjà payés.', 'plank'),
       meshrolls: haul('Défaire les spires', 'Le fil est pris dans le dévidoir. Le quincaillier a tiré trop fort : il en reste les plis, et sa pince.', 'wire'),
       springbin: reach('Le couvercle à ressort', 'Le couvercle bat tout seul sur son ressort. Au fond, une poignée de ressorts et des ferrures. Une marque de pouce sur le bord, couleur prune.', 'lid'),
-      shelves: padlock('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, le blister encore ouvert. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
+      shelves: pins('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, taillé en coupe pour montrer ses goupilles. Clé vendue séparément. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
       counter: reach('Aucune vente', 'Un coup sur le comptoir, et le tiroir saute, claque, ressaute. Une pile de secours et une boîte de cartouches dans deux cases voisines.', 'till'),
       detector: circuit('Canal mort', '“Poste de police. Détecteur de mouvement. Motif : s’éteint au bout de dix secondes. Prêt jeudi.” Dans la mallette, un circuit fendu. Deux contacts entourés au crayon.'),
     },
     grocery: {
-      batteries: padlock('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),
+      batteries: rings('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),
       crates: scale('La bascule du primeur', 'La trappe tire sur la bascule. De l’autre côté, deux crochets vides à hauteur de cagette.', 'kg', 'Contrepoids', 'apples'),
       fridge: circuit('Le serpentin', 'Le frigo est mort. Le cuivre du serpentin vaut de l’or, à condition de le sortir en un seul morceau.'),
       trolley: timing('La quatrième roue', 'Le caddie dévale le parking. Sa roue folle se redresse une fraction de seconde à chaque tour.', 'Freiner', 'spin'),
@@ -147,7 +161,7 @@ export const scavengeFr = {
     post: {
       parcels: rummage('Retour à l’expéditeur', 'Le chariot déborde de colis jamais livrés. Deux cliquettent de piles et de ressorts. Chaque secousse résonne sous la verrière du tri.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe matelassée', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
       string: haul('Le nœud du facteur', 'Le préposé a noué la ficelle au premier crochet, le fil de fer au dernier. Entre les deux, toute une carrière.', 'string'),
-      cage: padlock('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux.'),
+      cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
       bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est à l’envers. Deux rayons tordus frôlent un trait de craie à chaque tour.', 'Saisir le rayon', 'spin'),
       minitel: directory('3615 PLANQUE', 'Un vieil avis de passage dépasse du terminal. Tournée B, arrêt 12. Le facteur a gardé une copie locale de son annuaire de livraison.', ['B / 12', 'B / 17', 'D / 12']),
@@ -162,7 +176,7 @@ export const scavengeFr = {
     townhall: {
       boards: stack('Gouvernement de coalition', 'Les panneaux électoraux se sont effondrés, tous partis confondus. Deux sont encore solides, cochés à la craie. Pour les atteindre, il faudra écarter des candidats.', 'board'),
       pa: circuit('Une minute de larsen', 'La sono de la Maire hurle encore. Dans la rue, des têtes se tournent. Le voyant de la charge de test est éteint.'),
-      sideboard: padlock('L’argenterie', 'La Maire a cadenassé son buffet d’apparat pour protéger l’argenterie. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
+      sideboard: rings('L’argenterie', 'La Maire a cadenassé son buffet d’apparat : trois bagues, une cocarde, et la seule date qu’elle n’oublie jamais. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
       chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. Deux goupilles sortent de leur logement chaque fois que les assises s’alignent.', 'Tirer la goupille', 'swing'),
       leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
       siren: circuit('L’essai du mercredi', 'Le calendrier des essais est collé dans le boîtier. Sous la poussière, deux contacts en laiton brillent encore.'),

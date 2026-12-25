@@ -6,12 +6,16 @@ const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true,
 export type PropName =
   | 'alternator' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
-  | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut';
+  | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut'
+  | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver';
 type BoxName =
   | 'badges' | 'bubbles' | 'can' | 'carton' | 'carton-blue' | 'carton-fragile' | 'carton-greasy' | 'carton-green' | 'carton-red' | 'carton-taped' | 'cartons'
   | 'cigars' | 'envelope' | 'evidence' | 'folder' | 'jar' | 'kraft' | 'kraftbag' | 'metalbox' | 'shoebox' | 'tin' | 'tube' | 'urn';
 type HeldName = 'chair' | 'wrench';
 type TrapPart = 'bin' | 'bin-lid' | 'bunk' | 'bunk-wall' | 'stamp' | 'stamp-head' | 'till' | 'till-drawer' | 'vice' | 'vice-jaw';
+/** The body of a ring padlock, and of a key lock cut open. */
+export type RingBody = `ring-lock-${'brass' | 'dark' | 'nickel' | 'rust'}`;
+export type PinBody = `pin-lock-${'brass' | 'steel' | 'yellow'}`;
 const FLOORS = ['grocery', 'hardware', 'police', 'shed', 'townhall'] as const;
 type GroundName = typeof FLOORS[number] | 'bench' | 'counter' | 'drawer';
 
@@ -47,6 +51,13 @@ export const CONTAINERS: Readonly<Record<string, Six<PropName>>> = {
   locker: ['box-bubbles', 'box-kraftbag', 'box-evidence', 'box-evidence', 'box-evidence', 'box-evidence'],
   leaflets: ['box-urn', 'box-badges', 'box-carton-red', 'box-carton-blue', 'box-carton-green', 'box-carton-fragile'],
 };
+
+/** The padlock on each ring lock: the Mower's rusty one, the rider's with its swallow, the shop's, the Mayor's with its cockade. */
+export const RING_BODIES: Readonly<Record<string, RingBody>> = {
+  drawers: 'ring-lock-rust', crossbow: 'ring-lock-brass', batteries: 'ring-lock-dark', sideboard: 'ring-lock-nickel',
+};
+/** The padlock on each picked lock: Gérard's, the display one, the Post's. */
+export const PIN_BODIES: Readonly<Record<string, PinBody>> = { locker: 'pin-lock-steel', shelves: 'pin-lock-brass', cage: 'pin-lock-yellow' };
 
 /** What swings in each `swing` catch, the room it takes around the line the hand is judged by, and how far under the pivot it starts. */
 export interface HeldThing {

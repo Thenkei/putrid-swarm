@@ -3,6 +3,8 @@ import { LOCATIONS } from '../src/core/data/locations';
 import { CHIEF_SEARCH_LIMIT, loseDaylight, newCampaign, prepareSearch, searchAttemptKey, searchTerms, travelTo, visitKeyFor } from '../src/core/game';
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty';
 import { Haul, SNAG_WIDTH } from '../src/core/haul';
+import { PinLock } from '../src/core/pin-lock';
+import { RING_CODES, RingLock } from '../src/core/ring-lock';
 import { deserialize, serialize } from '../src/core/save';
 import { spotRng } from '../src/core/scavenge';
 import { Stack } from '../src/core/stack';
@@ -104,6 +106,35 @@ describe('resuming a paid search', () => {
     for (const [brought, trips] of [[0, 0], [0, 7], [1, 1], [1, 90]]) expect(saved(brought, trips)).toEqual({ kind: 'reach', brought, trips });
     // Both things out: that search was over. One out without a trip under: it never was.
     for (const [brought, trips] of [[2, 2], [1, 0], [-1, 3], [0, -1], [.5, 2], [1, 1.5], ['1', 2], [1, null]]) expect(saved(brought, trips)).toBeUndefined();
+  });
+
+  it('brings a ring padlock back on digits it can have been rolled to, the Mayor’s on her own code', () => {
+    const spotOf = (id: 'grocery' | 'townhall', key: string) => {
+      const before = visit(id, 6);
+      const lock = new RingLock(spotRng(before.seed, id, key, searchAttemptKey(before)), PUZZLE_CURVE[puzzleLevel(before)].rings, RING_CODES[key]);
+      const index = LOCATIONS[id].spots.findIndex(spot => spot.key === key);
+      return { lock, saved: (move: unknown) => resume(pay(before, index, move as SearchMove)).paidSearch?.move };
+    };
+    for (const { lock, saved } of [spotOf('grocery', 'batteries'), spotOf('townhall', 'sideboard')]) {
+      const [a, b, c] = lock.digits as [number, number, number];
+      const digits = [(a + 1) % 10, b, (c + 9) % 10];
+      for (const clicks of [2, 4, 12]) expect(saved({ kind: 'rings', digits, clicks })).toEqual({ kind: 'rings', digits, clicks });
+      for (const patch of [{ clicks: 1 }, { clicks: 3 }, { clicks: '2' }, { digits: [a + 10, b, c] }, { digits: [-1, b, c] }, { digits: [a, b] }, { digits: `${a}${b}${c}` }, { digits: null }]) {
+        expect(saved({ kind: 'rings', digits, clicks: 2, ...patch })).toBeUndefined();
+      }
+    }
+  });
+
+  it('brings a key lock back with its pins where they were left, and starts over a save from the self-turning rings', () => {
+    const before = visit('hardware');
+    const shelves = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'shelves');
+    const lock = new PinLock(spotRng(before.seed, 'hardware', 'shelves', searchAttemptKey(before)), PUZZLE_CURVE[0].pins);
+    const saved = (move: unknown) => resume(pay(before, shelves, move as SearchMove)).paidSearch?.move;
+    const { tell } = PUZZLE_CURVE[0].pins, cut = lock.cuts[lock.order[1]!]!;
+    for (const [held, height, pushes] of [[0, tell, 1], [1, tell, 1], [1, (tell + cut) / 2, 6]]) expect(saved({ kind: 'pins', held, height, pushes })).toEqual({ kind: 'pins', held, height, pushes });
+    // Every pin held: that search was over. Level with the edge: it would have held.
+    for (const [held, height, pushes] of [[3, tell, 3], [1, cut, 3], [1, 0, 3], [1, tell, 0], [-1, tell, 1], [1, '0.2', 3], [1, null, 3], [1, tell, 1.5]]) expect(saved({ kind: 'pins', held, height, pushes })).toBeUndefined();
+    for (const rings of [1, 3]) expect(saved({ kind: 'padlock', rings })).toEqual({ kind: 'start' });
   });
 
   it('brings the scales back with what was on them, and starts over a save from when weights were printed', () => {

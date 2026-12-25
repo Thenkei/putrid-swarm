@@ -1,0 +1,77 @@
+/* The ring padlock: a painted lock, its rings rolled where they are seen, and how far the shackle has come. */
+.ring-stage {
+  display: grid;
+  /* A sheet too low for it loses the top of the shackle, never the rings. */
+  align-content: end;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #2d2519;
+  box-shadow: 0 0 0 1px #150e07;
+}
+.ring-scene { position: relative; aspect-ratio: 480 / 168; }
+.ring-picture { display: block; width: 100%; height: 100%; }
+.ring-digit {
+  fill: #2a190b;
+  stroke: #f4d99a66;
+  stroke-width: 1.4;
+  paint-order: stroke;
+  font: 700 34px/1 var(--hud-font);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.ring-milling { fill: none; stroke: #3c260f; stroke-width: 1; }
+.ring-fault { display: none; fill: #7a1d1040; stroke: #d0573c; stroke-width: 3; }
+.ring-jammed .ring-fault { display: inline; }
+
+/* Each ring is its own button, a little taller than its window so that a thumb finds it. */
+.ring-roll {
+  position: absolute;
+  top: 36%;
+  height: 64%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ring-roll::before, .ring-roll::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border: solid #ffe7ae;
+  border-width: 2px 0 0 2px;
+  filter: drop-shadow(0 0 1px #000);
+  opacity: .5;
+  transform: translateX(-50%) rotate(45deg);
+  transition: opacity .12s;
+}
+.ring-roll::before { top: 5%; }
+.ring-roll::after { bottom: 1%; transform: translateX(-50%) rotate(225deg); }
+.ring-roll:is(:hover, :focus-visible)::before, .ring-roll:is(:hover, :focus-visible)::after { opacity: 1; }
+.ring-roll:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 4px; }
+
+/* Twelve marks of play: a ring in its deep notch gives four. */
+.ring-gauge .scene-track { background: #151810; }
+.ring-gauge .scene-track i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
+.ring-gauge .scene-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#f0e3bb, #f0e3bb) calc(100% / 3) 0 / 2px 100% no-repeat,
+    linear-gradient(#f0e3bb, #f0e3bb) calc(200% / 3) 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, #0000 0 calc(100% / 12 - 1px), #8a795973 calc(100% / 12 - 1px) calc(100% / 12));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring-gauge .scene-track i { transition: width .12s ease-out; }
+  .scene-bench[data-impact=miss] .ring-stage { animation: ring-jams .26s ease-out; }
+}
+@keyframes ring-jams { 20% { translate: 0 -5px; } 45% { translate: 3px 2px; } 70% { translate: -2px 0; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .ring-stage { max-height: 46dvh; }
+}

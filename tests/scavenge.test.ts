@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { GATE_HALF_ANGLE, Padlock } from '../src/core/padlock';
 import { createRng } from '../src/core/rng';
 import { catchBands, catchResult, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
@@ -192,38 +191,6 @@ function solve({ side, tiles, inlet, outlet }: CircuitBoard): number[] {
   if (!route) throw new Error('Unsolvable board');
   return route;
 }
-
-describe('padlock rings', () => {
-  it('accepts either edge of twelve o’clock and keeps earlier catches through a miss', () => {
-    const lock = new Padlock(createRng(12), 1);
-    expect(lock.catchRing()).toBe(false);
-    lock.advance((360 - GATE_HALF_ANGLE - lock.angles[0]!) / 94);
-    expect(lock.catchRing()).toBe(true);
-    expect(lock.catchRing()).toBe(false);
-    lock.advance((lock.angles[1]! - GATE_HALF_ANGLE) / 116);
-    expect(lock.catchRing()).toBe(true);
-    lock.advance((360 - lock.angles[2]!) / 142);
-    expect(lock.catchRing()).toBe(true);
-    lock.advance(100);
-    expect(lock.open).toBe(true);
-    expect(lock.angles).toEqual([0, 0, 0]);
-    expect(lock.catchRing()).toBe(false);
-  });
-
-  it.each(PUZZLE_LEVELS)('keeps every gate open long enough, and opens for a player on the slowest frames, at level %i', level => {
-    const pace = PUZZLE_CURVE[level].ringPace;
-    for (const speed of new Padlock(createRng(0), pace).speeds) expect((2 * GATE_HALF_ANGLE) / Math.abs(speed)).toBeGreaterThanOrEqual(FAIR_WINDOW);
-    for (let seed = 0; seed < 300; seed++) {
-      const lock = new Padlock(createRng(seed), pace);
-      // Presses on the first frame the notch shows inside the guide: no ring can jump the gate between two frames.
-      for (let frame = 0; frame < 100 && !lock.open; frame++) {
-        lock.advance(SLOWEST_FRAME);
-        if (lock.aligned) expect(lock.catchRing()).toBe(true);
-      }
-      expect(lock.open).toBe(true);
-    }
-  });
-});
 
 describe('the fairground', () => {
   it('accepts both edges of a gate and distinguishes early and late closures', () => {
@@ -434,7 +401,6 @@ describe('the puzzle difficulty curve', () => {
       const now = PUZZLE_CURVE[level];
       const before = PUZZLE_CURVE[(level - 1) as PuzzleLevel];
       expect(now.catchWidth).toBeLessThan(before.catchWidth);
-      expect(now.ringPace).toBeGreaterThan(before.ringPace);
       expect(now.circuit.side).toBeGreaterThanOrEqual(before.circuit.side);
       expect(now.circuit.minRoute).toBeGreaterThanOrEqual(before.circuit.minRoute);
       expect(now.scale.tags).toBeGreaterThan(before.scale.tags);
@@ -445,6 +411,15 @@ describe('the puzzle difficulty curve', () => {
       expect(now.haul.snags).toBeGreaterThanOrEqual(before.haul.snags);
       expect(now.haul.bite[0]).toBeGreaterThan(before.haul.bite[0]);
       expect(now.haul.bite[1]).toBeGreaterThan(before.haul.bite[1]);
+      expect(now.reach.blows).toBeGreaterThan(before.reach.blows);
+      expect(now.reach.pause).toBeLessThan(before.reach.pause);
+      expect(now.reach.warning).toBeLessThan(before.reach.warning);
+      // A deep notch felt from no further off, and shallow ones that come no less close to it.
+      now.rings.slope.forEach((rise, away) => expect(rise).toBeLessThanOrEqual(before.rings.slope[away]!));
+      expect(now.rings.shallow.reduce((a, b) => a + b)).toBeGreaterThan(before.rings.shallow.reduce((a, b) => a + b));
+      expect(now.pins.pins).toBeGreaterThan(before.pins.pins);
+      expect(now.pins.play).toBeLessThan(before.pins.play);
+      expect(now.pins.tell).toBeLessThan(before.pins.tell);
       expect(now.rummage.noise).toBeLessThanOrEqual(before.rummage.noise);
       expect(now.rummage.loudCost).toBeGreaterThanOrEqual(before.rummage.loudCost);
       expect(carelessOdds(now.rummage)).toBeLessThan(carelessOdds(before.rummage));
@@ -470,7 +445,6 @@ describe('the puzzle difficulty curve', () => {
     expect(circuitTiles(createRng(1), opening.circuit)).toMatchObject({ side: 3, tiles: [5, 9, 5, 6, 10, 10, 3, 3, 3], inlet: 1, outlet: 0 });
     expect(circuitTiles(createRng(2), opening.circuit)).toMatchObject({ side: 3, tiles: [10, 3, 10, 3, 9, 10, 12, 5, 3], inlet: 2, outlet: 0 });
     expect(catchBands(createRng(1), opening.catchWidth)).toEqual([0.28, 0.59]);
-    expect(new Padlock(createRng(1), opening.ringPace)).toMatchObject({ angles: [209, 65, 186], speeds: [94, -116, 142] });
     const pile = (seed: number) => {
       const dealt = new Rummage(createRng(seed), opening.rummage);
       return { order: dealt.order, good: PILE.filter(item => dealt.reveal(item).good), costs: PILE.map(item => dealt.cost(item)), noise: dealt.noiseLeft };

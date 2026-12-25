@@ -7,6 +7,7 @@ import { bookRead } from '../src/core/shell-trail.ts';
 import { circuitFreeTurns, circuitTiles, spotRng, traceCircuit, turnTile } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE } from '../src/core/difficulty.ts';
 import { launch } from './browser.mjs';
+import { finishRings, rollRing, setPins } from './lock-hands.mjs';
 import { bringOne } from './reach-hand.mjs';
 import { drawHaul, dropTimber, fillTimberOrder, liftTimber } from './timber.mjs';
 
@@ -187,19 +188,33 @@ async function tour(lang, width, height) {
     await click('.salvage-reveal button');
     await collected('hardware',5);
 
-    await open('hardware',3);
-    const ring = () => page.waitForFunction(()=>{
-      if (!document.querySelector('.lock-housing.aligned')) return false;
-      document.querySelector('.lock-controls button').click();
-      return true;
-    });
-    await ring();
-    await again('.lock-ring.latched');
-    await ring();
-    await ring();
-    await again('.lock-housing.unlatched');
-    await click('.lock-controls button');
-    await collected('hardware',3);
+    // One pin set and the rest to do: the lock comes back so, and the wire goes on from there.
+    const chain = await open('hardware',3);
+    const buttons = () => page.locator('.pin-row button').evaluateAll(nodes=>nodes.map(b=>b.ariaLabel));
+    await setPins(page,1);
+    const pins = await buttons(), pushes = await page.locator('.salvage-status').innerText();
+    assert.equal(await page.locator('.pin-set').count(),1);
+    await again('.pin-set');
+    assert.deepEqual(await buttons(),pins);
+    assert.equal(await page.locator('.salvage-status').innerText(),pushes);
+    await shot('pins');
+    await setPins(page);
+    assert.deepEqual((await collected('hardware',3)).outing.trunk,prepareSearch(chain,3).value.graded('clean').state.outing.trunk);
+
+    // One ring home, another only leaning: the digits and the play come back as they were.
+    const drawers = await open('shed',3);
+    const digits = () => page.locator('.ring-roll').evaluateAll(nodes=>nodes.map(b=>b.ariaValueNow));
+    await rollRing(page,0);
+    await rollRing(page,1,1);
+    const shown = await digits(), clicks = await page.locator('.salvage-status').innerText();
+    await again('.ring-stage');
+    assert.deepEqual(await digits(),shown);
+    assert.equal(await page.locator('.salvage-status').innerText(),clicks);
+    await shot('rings');
+    await finishRings(page);
+    assert.deepEqual((await collected('shed',3)).outing.trunk,prepareSearch(drawers,3).value.graded('clean').state.outing.trunk);
+    console.log(lang,'pins and rings picked up where they were left OK');
+
     const till = await open('hardware',4);
     await bringOne(page);
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).paidSearch.move.brought===1,key);
@@ -228,7 +243,7 @@ async function tour(lang, width, height) {
     assert.ok(bookRead(paid));
     assert.equal(paid.hoursLeft,till.hoursLeft-.75);
     assert.equal(paid.outing.shells,prepareSearch(till,4).value.graded('clean').shells);
-    console.log(lang,'lock, reach, gauge and uncollected shells OK');
+    console.log(lang,'reach, gauge and uncollected shells OK');
 
     const garage = await open('garage',3,2,2);
     for(const card of await page.locator('.rummage-item:not(.loud)').all()) await card.locator('button').first().click();

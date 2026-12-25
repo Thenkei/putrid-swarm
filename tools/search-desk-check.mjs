@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launch } from './browser.mjs';
+import { jamRings, snapWire } from './lock-hands.mjs';
 import { dropTimber, liftTimber } from './timber.mjs';
 
 const [url, dir] = process.argv.slice(2);
@@ -205,7 +206,7 @@ try {
   console.log('Records, untimed fairground and directory collected in portrait');
 
   // Inspect the exact missed choice. No redeal, payment or extra noise while studying a mistake.
-  for(const [id,key] of [['grocery','records'],['grocery','vachette'],['post','minitel'],['hardware','shelves'],['shed','bench']]) {
+  for(const [id,key] of [['grocery','records'],['grocery','vachette'],['post','minitel'],['hardware','shelves'],['shed','drawers'],['shed','bench']]) {
     const index=await shop('fr',id,key);
     if(await page.locator('.modal.met').isVisible()) await tap('.modal.met .btn-primary');
     await tap('.place-list-item[data-line="'+index+'"]');
@@ -220,8 +221,9 @@ try {
       await tap('.directory-keys button');
       await page.locator('.directory-keys button',{hasText:'B / 17'}).tap();
     } else if(key==='shelves') {
-      await page.waitForFunction(()=>!document.querySelector('.lock-housing').classList.contains('aligned'));
-      await tap('.lock-controls button');
+      await snapWire(page);
+    } else if(key==='drawers') {
+      await jamRings(page);
     } else {
       const wrong=await page.evaluate(async () => {
         const { Rummage } = await import('/src/core/rummage.ts');
@@ -247,5 +249,5 @@ try {
     await tap('.salvage-back');
   }
   assert.deepEqual(errors,[]);
-  console.log('Record, course, directory, lock and rummage misses reviewed without extra cost');
+  console.log('Record, course, directory, padlock and rummage misses reviewed without extra cost');
 } finally { await browser.close(); }

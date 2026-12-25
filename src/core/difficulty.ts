@@ -1,7 +1,9 @@
 // The town's puzzles tighten as the campaign wears on. The opening days keep the boards the game was tuned
 // on; every later setting stays solvable by skill alone (tests/scavenge.test.ts proves it for each level).
 import type { HaulShape } from './haul';
+import type { PinShape } from './pin-lock';
 import type { ReachShape } from './reach';
+import type { RingShape } from './ring-lock';
 import type { RummageShape } from './rummage';
 import type { CircuitShape } from './scavenge';
 import type { StackShape } from './stack';
@@ -21,8 +23,6 @@ export interface PuzzleTuning {
   /** Width of each catch band, as a share of the track. */
   readonly catchWidth: number;
   readonly circuit: CircuitShape;
-  /** How many times faster than on the opening days the padlock rings turn. */
-  readonly ringPace: number;
   /**
    * The noise is always every container's cost but one loud one's: exactly what testing the quiet ones
    * first needs. One less leaves a guess; any more only forgives careless orders. So the noise follows
@@ -45,26 +45,36 @@ export interface PuzzleTuning {
    * gets through, whoever only pulls back in time does not for long (tests/reach.test.ts).
    */
   readonly reach: ReachShape;
+  /**
+   * The shallow notches get closer to the deep one, then there are two of them and nothing beside a notch tells
+   * which it is. Whoever goes on until the full rise opens it just the same.
+   */
+  readonly rings: RingShape;
+  /** More pins, less room past the edge, and a pinched pin that is harder to pick out. */
+  readonly pins: PinShape;
 }
 
 /** Records, directory and the fairground do not change with the day: see the README. */
 export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
   0: {
-    catchWidth: 0.23, circuit: { side: 3, minRoute: 5 }, ringPace: 1,
+    catchWidth: 0.23, circuit: { side: 3, minRoute: 5 },
     rummage: { loud: 2, loudCost: 2, noise: 6 }, scale: { tags: 5, heaviest: 8 },
     stack: { pieces: 7, moves: 4, loose: 2 }, haul: { snags: 3, bite: [0.34, 0.56] },
     reach: { blows: 3, pause: 2.4, warning: 0.6 },
+    rings: { slope: [2, 1], shallow: [2] }, pins: { pins: 3, play: 0.15, tell: 0.1 },
   },
   1: {
-    catchWidth: 0.2, circuit: { side: 3, minRoute: 7 }, ringPace: 1.15,
+    catchWidth: 0.2, circuit: { side: 3, minRoute: 7 },
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
     stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
     reach: { blows: 4, pause: 2.1, warning: 0.5 },
+    rings: { slope: [2, 1], shallow: [3] }, pins: { pins: 4, play: 0.125, tell: 0.08 },
   },
   2: {
-    catchWidth: 0.17, circuit: { side: 4, minRoute: 8 }, ringPace: 1.3,
+    catchWidth: 0.17, circuit: { side: 4, minRoute: 8 },
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
     stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },
     reach: { blows: 5, pause: 1.85, warning: 0.42 },
+    rings: { slope: [1, 0], shallow: [3, 3] }, pins: { pins: 5, play: 0.1, tell: 0.06 },
   },
 };

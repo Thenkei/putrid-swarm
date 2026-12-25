@@ -1,6 +1,8 @@
 import './scavenge.css';
 import { haulBoard } from './haul-board';
+import { pinBoard } from './pin-board';
 import { reachBoard, type ReachFind } from './reach-board';
+import { ringBoard } from './ring-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { CONTAINERS, cssProp, floorOf, HELD, wheelOf, type PropName } from './search-props';
@@ -8,7 +10,6 @@ import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
-import { GATE_HALF_ANGLE, Padlock } from '../core/padlock';
 import { catchBands, catchResult, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
@@ -145,7 +146,8 @@ export class ScavengePanel {
     switch (puzzle.kind) {
       case 'scale': scaleBoard(this.desk(plate), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
       case 'circuit': this.circuit(tuning.circuit, rng); break;
-      case 'padlock': this.padlock(tuning.ringPace, rng); break;
+      case 'rings': ringBoard(this.desk(plate), spot.key, tuning.rings, rng); break;
+      case 'pins': pinBoard(this.desk(plate), spot.key, tuning.pins, rng); break;
       case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng, spot.key, plate); break;
       case 'rummage': this.rummage(puzzle, tuning.rummage, rng, spot.key === 'bench', CONTAINERS[spot.key]); break;
       case 'records': this.records(puzzle, rng); break;
@@ -673,62 +675,6 @@ export class ScavengePanel {
     const take = this.button(reveal.take, this.solved);
     this.board.replaceChildren(...reveal.lines.map(words => el('p', { text: words })), take);
     take.focus();
-  }
-
-  private padlock(pace: number, rng: Rng): void {
-    const lock = new Padlock(rng, pace);
-    if (this.options.resume?.kind === 'padlock') {
-      lock.setRings = this.options.resume.rings;
-      lock.angles.fill(0, 0, lock.setRings);
-    }
-    const s = S().scavenge;
-    this.offerHint(s.padlock);
-    const rings = lock.angles.map(() => el('i', { class: 'lock-ring' }));
-    const dial = el('div', { class: 'lock-dial' }, [...rings, el('i', { class: 'lock-spindle' }), el('i', { class: 'lock-guide' })]);
-    dial.style.setProperty('--gate', `${GATE_HALF_ANGLE}deg`);
-    const housing = el('div', { class: 'lock-housing' }, [el('i', { class: 'lock-shackle' }), dial]);
-    housing.setAttribute('aria-hidden', 'true');
-    const stamps = rings.map((_, i) => el('span', { text: String(i + 1) }));
-    const progress = el('div', { class: 'lock-progress' }, stamps);
-    progress.setAttribute('aria-hidden', 'true');
-    const action = this.button(s.catchRing, () => {
-      if (lock.open) return this.solved();
-      if (!lock.catchRing()) {
-        const hour = Math.round(lock.angles[lock.setRings]! / 30) || 12;
-        this.miss(`${fmt(s.ringCount, { n: lock.setRings })} · ${fmt(s.slipped, { hour })}`, housing);
-        return;
-      }
-      this.options.progress?.({ kind: 'padlock', rings: lock.setRings });
-      paint();
-      if (lock.open) {
-        audio.play('unlock');
-        action.textContent = s.take;
-        this.advance = null;
-      } else audio.play('bolt_seat', .48, 1.12);
-    });
-    const rotate = (index: number): void => {
-      rings[index]!.style.transform = `rotate(${lock.angles[index]}deg)`;
-    };
-    const paint = (): void => {
-      rings.forEach((ring, i) => {
-        rotate(i);
-        ring.classList.toggle('turning', i === lock.setRings);
-        ring.classList.toggle('latched', i < lock.setRings);
-        stamps[i]!.classList.toggle('latched', i < lock.setRings);
-      });
-      housing.classList.toggle('unlatched', lock.open);
-      housing.classList.toggle('aligned', lock.aligned);
-      this.status.textContent = lock.open ? s.lockOpen : fmt(s.ringCount, { n: lock.setRings });
-    };
-    const speed = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.55 : 1;
-    if (lock.open) action.textContent = s.take;
-    else this.advance = dt => {
-      lock.advance(dt * speed);
-      rotate(lock.setRings);
-      housing.classList.toggle('aligned', lock.aligned);
-    };
-    paint();
-    this.board.append(housing, el('div', { class: 'lock-controls' }, [progress, action]));
   }
 
   private timing(action: string, motion: CatchMotion, width: number, rng: Rng, key: string, plate: string): void {

@@ -67,7 +67,7 @@ Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel pr
 | Fichier | Taille | Préfixe | État | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `hand-open` | 560×395 | O | découpe | La main d’Hugo qui entre sous le piège | A man's right hand reaching to the left, palm down, thumb and forefinger open and ready to pinch, sleeve of a worn mustard-yellow jacket with a brown ribbed cuff leaving through the lower right corner. **Cadrage** : le bout de l’index à 6 % de la largeur et 19 % de la hauteur |
-| `hand-shut` | 560×395 | O | découpe | La même main, refermée sur ce qu’elle rapporte | The same right hand and sleeve, thumb and forefinger now closed on something small that is not drawn. **Cadrage** : la pointe des doigts à 6 % de la largeur et 19 % de la hauteur |
+| `hand-shut` | 560×395 | O | découpe | La même main, refermée : sur ce qu’elle rapporte, sur l’anse d’un cadenas, au bout du fil de fer | The same right hand and sleeve, thumb and forefinger now closed on something small that is not drawn. **Cadrage** : la pointe des doigts à 6 % de la largeur et 19 % de la hauteur |
 | `trap-stamp` | 700×425 | O | dessin | Le bâti du tampon électrique : bureau du Chef | The fixed frame of an electric office date-stamping press seen exactly from the side: olive-green enamelled steel, thick column on the left with a small blank brass plate, overhanging arm on top, flat base plate with a thin dark red rubber pad, power lead leaving on the left. Nothing under the arm |
 | `trap-stamp-head` | 350×420 | O | dessin | *Mobile.* La tête du tampon | The moving head of the same press seen from the side: a long vertical steel rod, a brass collar, a wide wooden block and a dark red rubber face under it |
 | `trap-vice` | 740×425 | O | dessin | Le bâti de l’étau pneumatique : établi du garage | The fixed frame of a red pneumatic bench press seen exactly from the side: thick column on the left with a round pressure gauge, overhanging arm on top, steel lower jaw with a serrated face, orange air hose leaving on the left. Nothing under the arm |
@@ -78,6 +78,25 @@ Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel pr
 | `trap-till-drawer` | 585×120 | O | dessin | *Mobile.* Le tiroir de la caisse | The wooden cash drawer of the same register seen exactly from the side, long and low, bronze front plate with a brass knob at the right end |
 | `trap-bunk` | 600×150 | O | dessin | *Mobile.* La couchette de la cellule, charnière à gauche | A narrow steel prison bunk seen from the side, thin striped mattress, folded brown blanket hanging over the near edge on the left half, riveted steel frame, an eye bolt at the right end for a chain |
 | `trap-bunk-wall` | 180×420 | O | dessin | Le mur où la couchette est fixée | A narrow vertical strip of a peeling two-tone cell wall seen face on, brown above and grey-green below, five tally marks scratched in the plaster, a riveted steel hinge plate at mid-height sticking out of its uneven right edge |
+
+## Cadenas (à bagues et à clé)
+
+Montrés par `src/scenes/ring-board.ts` et `src/scenes/pin-board.ts`. Le jeu superpose ces images au pixel près et dessine lui-même ce qui bouge dedans : donner la version provisoire comme image de référence, garder sa silhouette et surtout ses ouvertures.
+
+| Fichier | Taille | Préfixe | État | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `ring-lock-rust` | 795×250 | O | dessin | Le cadenas du meuble à graines : remise | The body of a wide combination padlock seen exactly face on, a rectangle with rounded corners in brown, heavily rusted steel, a rivet near each corner. In the middle one long rectangular window, empty, flat dark brown inside, crossed by two thin uprights; a small brass arrowhead points at it from each side at mid-height. No ring, no digit, no shackle |
+| `ring-lock-brass` | 795×250 | O | dessin | Le cadenas de la housse : garage | The same padlock body in scratched, worn brass, with a small flying swallow roughly engraved by hand in its upper left corner |
+| `ring-lock-dark` | 795×250 | O | dessin | L’antivol du présentoir à piles : épicerie | The same padlock body in dark blue-grey painted steel, a shop anti-theft lock, its paint chipped along the edges |
+| `ring-lock-nickel` | 795×250 | O | dessin | Le cadenas du buffet : mairie | The same padlock body in dull nickel, with a small round enamel cockade in its upper left corner, dark red outside, then cream, then navy blue |
+| `ring-shackle` | 655×280 | O | dessin | *Mobile.* L’anse du cadenas à bagues | A wide steel padlock shackle seen exactly face on, standing on its two legs, flat across the top with rounded corners, the right leg clearly shorter than the left. Twelve fine evenly spaced strokes are engraved low on the right leg, every fourth one filled with brass |
+| `ring-part` | 200×180 | O | dessin | *Mobile.* Une bague, sans ses chiffres | The front of one smooth brass ring of a combination padlock seen exactly face on, so a plain upright rectangle filling the picture: bright across the middle, turning dark at the top and bottom edges, a slightly raised plain rim down the left and right sides. No digit, no notch, no milling |
+| `pin-lock-steel` | 670×410 | O | dessin | Le cadenas en coupe de l’armoire : garage | A large padlock lying on its side, seen exactly face on and cut open to show its inside, dark grey steel. A plain end with two screws on the left; then, up to the right edge, a sawn face painted flat red over the upper half, a narrow level brass band under it, and below that a long dark empty keyway open on the right, with a thin brass strip at the very bottom. No pin, no spring, no shackle, no key |
+| `pin-lock-brass` | 670×410 | O | dessin | Le cadenas de démonstration : quincaillerie | The same cutaway padlock with a shiny brass body |
+| `pin-lock-yellow` | 670×410 | O | dessin | Le cadenas de la cage : la Poste | The same cutaway padlock with a body in chipped yellow paint, the yellow of French post offices |
+| `pin-shackle` | 225×300 | O | dessin | *Mobile.* L’anse du cadenas en coupe | A thick steel padlock shackle lying on its side, seen exactly face on, its rounded end on the left and both legs running to the right edge |
+| `pin-key` | 45×160 | O | dessin | *Mobile.* Une goupille de laiton, que le jeu coupe à sa longueur | One slim smooth brass cylinder standing upright and filling the picture, flat on top, its lower end tapering to a blunt tip |
+| `pin-driver` | 45×65 | O | dessin | *Mobile.* La goupille d’acier posée dessus | One short steel cylinder standing upright and filling the picture, flat at both ends, two thin grooves around it |
 
 ## Balance
 
@@ -156,5 +175,6 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 
 Quelques pièces doivent plier, tourner ou changer de longueur et restent tracées en SVG ou en CSS : les lignes, leurs
 nœuds et leurs boucles, le piquet de fer, les pavés et les deux blocs sous la cuve (`haul-board.ts`), la chaîne de la
-couchette (`reach-board.ts`), le fléau, le pied et le cadran de la balance (`scale-board.ts`), les pièces des circuits
+couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
+fil de fer qui les pousse (`pin-board.ts`), le fléau, le pied et le cadran de la balance (`scale-board.ts`), les pièces des circuits
 (`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.

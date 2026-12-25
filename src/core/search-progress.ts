@@ -4,7 +4,9 @@ import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
 import { COURSE } from './fairground';
 import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
 import { Haul } from './haul';
+import { PinLock } from './pin-lock';
 import { REACH_THINGS } from './reach';
+import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
 import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, probeCost } from './rummage';
 import { spotRng } from './scavenge';
@@ -19,7 +21,8 @@ export type SearchMove =
   | { kind: 'scale'; pan: readonly number[]; known: readonly number[]; weighings: number }
   | { kind: 'circuit'; turns: number; rotations: readonly number[] }
   | { kind: 'timing' }
-  | { kind: 'padlock'; rings: number }
+  | { kind: 'rings'; digits: readonly number[]; clicks: number }
+  | { kind: 'pins'; held: number; height: number; pushes: number }
   | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[] }
   | { kind: 'stack'; lifted: readonly number[] }
   | { kind: 'haul'; position: number; pulls: number }
@@ -43,7 +46,7 @@ const items = (xs: unknown, max: number, last: number = RUMMAGE.items - 1): xs i
 
 function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
   if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
-  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips } = raw as Record<string, unknown>;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips, digits, clicks, held, height, pushes } = raw as Record<string, unknown>;
   const tuning = PUZZLE_CURVE[puzzleLevel(state)];
   const rng = spotRng(state.seed, state.where, key, deal);
   switch (kind) {
@@ -62,7 +65,16 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       break;
     }
     case 'padlock':
-      if (count(rings, 3) && rings) return { kind, rings };
+      // Saved when the rings turned by themselves: the half hour stands, the lock starts over.
+      if (count(rings, 3) && rings) return { kind: 'start' };
+      break;
+    case 'rings':
+      if (Array.isArray(digits) && digits.length === RINGS && digits.every(digit => count(digit, RING_DIGITS - 1)) && count(clicks, Number.MAX_SAFE_INTEGER) &&
+          new RingLock(rng, tuning.rings, RING_CODES[key]).resume(digits, clicks)) return { kind, digits, clicks };
+      break;
+    case 'pins':
+      if (count(held, tuning.pins.pins - 1) && typeof height === 'number' && count(pushes, Number.MAX_SAFE_INTEGER) &&
+          new PinLock(rng, tuning.pins).resume(held, height, pushes)) return { kind, held, height, pushes };
       break;
     case 'rummage': {
       if (!items(probed, RUMMAGE.items) || !items(taken, RUMMAGE.wanted - 1)) return;

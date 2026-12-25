@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from search_locks import LOCKS
 from search_traps import TRAPS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -577,7 +578,7 @@ PROPS = {
     "ground-counter": lambda: ground(WOOD, (300, 640, 1100, 385), (960, 336), .8),
 }
 PROPS |= {f"box-{name}": lambda draw=draw: sketched(draw) for name, draw in BOXES.items()}
-PROPS |= TRAPS
+PROPS |= TRAPS | LOCKS
 # A folding chair of the meeting room, and the wrench of the bottom drawer hung by its ring.
 PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)

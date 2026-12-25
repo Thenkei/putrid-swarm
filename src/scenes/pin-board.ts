@@ -1,0 +1,206 @@
+import './pin-board.css';
+import { PIN_FUMBLE, PinLock, type PinShape } from '../core/pin-lock';
+import type { Rng } from '../core/rng';
+import { audio } from '../engine/audio';
+import { el } from '../engine/dom';
+import { durationLabel, fmt, S } from '../engine/i18n';
+import { setSvg, svg } from '../engine/svg';
+import { holdByButton, holdInPicture, showHeld } from './hold';
+import { floor, move, painted, pointIn, shade, view, within, type Point } from './scene-parts';
+import type { SearchDesk } from './search-desk';
+import { PIN_BODIES } from './search-props';
+
+/** Inside the cutaway, painted into the lock (tools/search_locks.py): the bores, the barrel's edge, the way in for the wire. */
+const BORE = { top: 12, foot: 106, width: 22 } as const;
+const WINDOW = { left: 98, right: 338, middle: 219 } as const;
+const EDGE = 84;
+/** How far up a pin goes, and where its tip hangs before that. */
+const TRAVEL = 44;
+const TIP = 148;
+const PIN = { width: 18, longest: 64, driver: 26 } as const;
+/** Pins stand this far apart, or as far as the window lets the most of them. */
+const APART = 52;
+/** Where the hand holds the wire, and where the wire goes in. */
+const GRIP: Point = { x: 388, y: 116 };
+const MOUTH: Point = { x: 346, y: 151 };
+/** The barrel shuts on a pin again and again: how often it shivers, and for how long. Whoever watches knows which one. */
+const SHIVER = { every: 2.2, seconds: 0.45 } as const;
+
+/** A coil from the top of its bore down to that depth. */
+const coil = (foot: number): string => {
+  const turns = 7;
+  const step = (foot - BORE.top) / turns;
+  return `M0 ${BORE.top}${Array.from({ length: turns }, (_, i) => `L${i % 2 ? -7 : 7} ${(BORE.top + step * (i + 0.5)).toFixed(1)}`).join('')}L0 ${foot.toFixed(1)}`;
+};
+
+interface PinView {
+  readonly root: SVGElement;
+  readonly x: number;
+  /** `up` is how far up the brass pin stands, `foot` where the steel one above it rests. */
+  draw(up: number, foot: number, shiver: number): void;
+}
+
+function pinView(x: number, cut: number, play: number): PinView {
+  // Every tip hangs level: what differs is how long the pin is, so how far its cut is from the edge.
+  const length = TIP - EDGE - cut * TRAVEL;
+  const band = play * TRAVEL;
+  const key = svg('g', { class: 'pin-body' }, [
+    within(-PIN.width / 2, TIP - length, PIN.width, length, [painted('pin-key', -PIN.width / 2, TIP - PIN.longest, PIN.width, PIN.longest)]),
+    svg('path', { class: 'pin-cut', d: `M${-PIN.width / 2} ${TIP - length}h${PIN.width}` }),
+  ]);
+  const driver = painted('pin-driver', -PIN.width / 2, -PIN.driver, PIN.width, PIN.driver);
+  const spring = ['pin-spring-ink', 'pin-spring'].map(name => svg('path', { class: name }));
+  const root = svg('g', { class: 'pin-column', transform: move({ x, y: 0 }) }, [
+    svg('rect', { class: 'pin-bore', x: -BORE.width / 2, y: BORE.top, width: BORE.width, height: BORE.foot - BORE.top }),
+    svg('rect', { class: 'pin-band', x: -BORE.width / 2, y: EDGE - band, width: BORE.width, height: band }),
+    ...spring, driver, key,
+    svg('path', { class: 'pin-edge', d: `M${-BORE.width / 2} ${EDGE}h${BORE.width}` }),
+  ]);
+  return {
+    root, x,
+    draw(up, foot, shiver) {
+      setSvg(key, { transform: move({ x: shiver, y: -up * TRAVEL }) });
+      setSvg(driver, { transform: move({ x: shiver, y: foot }) });
+      const d = coil(foot - PIN.driver);
+      for (const line of spring) setSvg(line, { d });
+    },
+  };
+}
+
+/** The lock and a wire: push up the pin that is pinched, and let go of it with its cut at the edge of the barrel. */
+export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: Rng): void {
+  const s = S().scavenge.pins;
+  const lock = new PinLock(rng, shape);
+  desk.hint(s.hint, fmt(s.allowance, { free: lock.free, duration: durationLabel(PIN_FUMBLE.minutesPerPush / 60) }));
+  if (desk.resume?.kind === 'pins') lock.resume(desk.resume.held, desk.resume.height, desk.resume.pushes);
+  let lost = desk.lostBefore;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const apart = Math.min(APART, (WINDOW.right - WINDOW.left - 24) / shape.pins);
+  const columns = lock.cuts.map((cut, pin) => pinView(WINDOW.middle + (pin - (shape.pins - 1) / 2) * apart, cut, shape.play));
+  const shackle = svg('g', {}, [painted('pin-shackle', 4, 24, 90, 120)]);
+  const wire = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
+  const broken = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
+  const hand = svg('g', {}, [painted('hand-shut', -14, -30, 224, 158)]);
+  const picture = view('pin-scene', [svg('g', {}, [
+    ...floor(desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
+    svg('rect', { class: 'pin-band pin-band-shell', x: WINDOW.left, y: EDGE - shape.play * TRAVEL, width: WINDOW.right - WINDOW.left, height: shape.play * TRAVEL }),
+    svg('path', { class: 'pin-line', d: `M${WINDOW.left} ${EDGE}H${WINDOW.right}` }),
+    ...columns.map(({ root }) => root), ...broken, ...wire, hand,
+  ])]);
+
+  const buttons = columns.map((_, pin) => el('button', { class: 'salvage-piece', text: String(pin + 1) }));
+  const row = el('div', { class: 'pin-row' }, [el('span', { text: s.push }), ...buttons]);
+  const bench = el('div', { class: 'scene-bench' }, [row]);
+  bench.prepend(picture);
+
+  const save = (): void => {
+    const next = lock.pinched;
+    if (next !== undefined) desk.progress({ kind: 'pins', held: lock.held, height: lock.heights[next]!, pushes: lock.pushes });
+  };
+  const tell = (): void => {
+    buttons.forEach((button, pin) => {
+      const holds = lock.holds(pin);
+      button.classList.toggle('pin-set', holds);
+      button.setAttribute('aria-disabled', String(holds));
+      // What the eye reads off the picture: which one stands higher than the others, and which are done with.
+      button.setAttribute('aria-label', fmt(holds ? s.placed : pin === lock.pinched ? s.pinched : s.pin, { n: pin + 1 }));
+    });
+    const pushes = lost > 0 ? fmt(s.fumbled, { n: lock.pushes, duration: durationLabel(lost / 60) }) : fmt(s.pushes, { n: lock.pushes, free: lock.free });
+    desk.status(`${pushes} · ${fmt(s.set, { n: lock.held, total: shape.pins })}`, lost > 0);
+  };
+
+  /** How far up each brass pin is drawn: one that holds drops back down, and leaves the steel one above the edge. */
+  const ups = lock.heights.map((height, pin) => lock.holds(pin) ? 0 : height);
+  let sinceShut: number = SHIVER.every - 0.7;
+  let time = 0;
+  let last = shape.pins - 1;
+  let open = 0;
+  let opened = false;
+  let snapped = false;
+  let tip: Point = { x: columns[last]!.x, y: TIP + 5 };
+  const strand = (lines: readonly SVGElement[], d: string): void => { for (const line of lines) setSvg(line, { d }); };
+  const draw = (): void => {
+    columns.forEach((column, pin) => {
+      const height = lock.heights[pin]!;
+      const into = sinceShut % SHIVER.every;
+      const shivers = pin === lock.pinched && lock.pushing !== pin && into < SHIVER.seconds;
+      column.draw(ups[pin]!, EDGE + (lock.cuts[pin]! - height) * TRAVEL, shivers && !still ? 1.6 * (1 - into / SHIVER.seconds) * Math.sin(time * 85) : 0);
+      column.root.classList.toggle('pin-shivers', shivers);
+      column.root.classList.toggle('pin-held', lock.holds(pin));
+      column.root.classList.toggle('pin-level', height >= lock.cuts[pin]!);
+    });
+    const { x, y } = tip;
+    const hook = `L${(x + 13).toFixed(1)} ${(y + 5).toFixed(1)}Q${(x + 2).toFixed(1)} ${(y + 7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    if (snapped) {
+      strand(broken, `M${(x + 30).toFixed(1)} ${(y + 9).toFixed(1)}${hook}`);
+      strand(wire, `M${GRIP.x + 14} ${GRIP.y + 4}Q${MOUTH.x + 12} ${MOUTH.y} ${MOUTH.x - 18} ${MOUTH.y - 8}`);
+    } else strand(wire, `M${GRIP.x} ${GRIP.y}Q${MOUTH.x + 14} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
+    setSvg(hand, { transform: move(snapped ? { x: GRIP.x + 14, y: GRIP.y + 4 } : GRIP) });
+    // The lock lies on its side: open, the shackle springs out to the left.
+    setSvg(shackle, { transform: move({ x: -15 * Math.min(1, open * 1.6), y: 0 }) });
+  };
+
+  const take = (pin: number): void => {
+    if (lock.pushing !== null || lock.holds(pin) || !desk.gesture()) return;
+    lock.push(pin);
+    last = pin;
+    if (lock.toll > 0) lost += desk.fumble(lock.toll);
+    showHeld(buttons[pin]!, true);
+    audio.play('knob', 0.35, 1.3);
+    save();
+    tell();
+  };
+  const letGo = (): void => {
+    const pin = lock.pushing;
+    if (pin === null) return;
+    showHeld(buttons[pin]!, false);
+    const events = lock.release();
+    if (events.includes('set')) {
+      audio.play('bolt_seat', 0.5, 1.05);
+      sinceShut = 0;
+    }
+    tell();
+    if (events.includes('open')) {
+      audio.play('unlock');
+      opened = true;
+      return desk.succeed();
+    }
+    save();
+  };
+  buttons.forEach((button, pin) => {
+    showHeld(button, false);
+    holdByButton(button, { held: () => lock.pushing === pin, take: () => take(pin), letGo });
+  });
+  holdInPicture(picture, event => {
+    const { x } = pointIn(picture, event);
+    take(columns.reduce((nearest, column, pin) => Math.abs(column.x - x) < Math.abs(columns[nearest]!.x - x) ? pin : nearest, 0));
+  }, letGo);
+  desk.onPause(letGo);
+
+  desk.everyFrame(dt => {
+    time += dt;
+    sinceShut += dt;
+    if (opened) open = Math.min(1, open + dt / 0.3);
+    const events = lock.update(dt);
+    lock.heights.forEach((height, pin) => { ups[pin] = lock.holds(pin) ? Math.max(0, ups[pin]! - dt * 5) : height; });
+    const target = { x: columns[last]!.x, y: TIP - ups[last]! * TRAVEL + (lock.pushing === last || snapped ? 1 : 6) };
+    const near = still ? 1 : 1 - Math.exp(-dt * 26);
+    tip = { x: tip.x + (target.x - tip.x) * near, y: tip.y + (target.y - tip.y) * near };
+    for (const event of events) {
+      if (event === 'level') audio.play('bolt_seat', 0.4, 1.7);
+      else if (event === 'top') audio.play('relay_spring', 0.35, 1.2);
+      else if (event === 'snapped') {
+        snapped = true;
+        showHeld(buttons[last]!, false);
+        draw();
+        audio.play('chain_snap', 0.6, 1.3);
+        return desk.miss(fmt(s.snapped, { n: last + 1 }), bench);
+      }
+    }
+    draw();
+  });
+  tell();
+  draw();
+  desk.board.append(bench);
+}
