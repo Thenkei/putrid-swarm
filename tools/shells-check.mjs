@@ -55,6 +55,8 @@ async function open(state, phone, session = {}) {
   await page.goto(server.resolvedUrls.local[0]);
   if (phone) await page.locator('.gate button').tap();
   await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+  // The scene first, however long a busy machine takes to bring it, then its entrance.
+  await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading, [data-menu-item]'), null, { timeout: 30000 });
   await page.waitForTimeout(900);
   return page;
 }
@@ -127,8 +129,11 @@ try {
       // Held, the sheet carries its own button, on the sheet and on the screen, desktop and upright phone alike.
       const held5 = await pickUp(full, full.locator('.morning-mail [data-hull]'));
       const pocket = held5.locator('.held-body button');
-      const within = await pocket.evaluate(n => { const b = n.getBoundingClientRect(), box = n.closest('dialog').getBoundingClientRect(); return b.top >= box.top - 1 && b.bottom <= box.bottom + 1 && b.height >= 43.5; });
-      assert.ok(within, 'the button lies on the held sheet, 44 px high');
+      // A busy machine may still be raising the sheet.
+      await full.waitForFunction(n => {
+        const b = n.getBoundingClientRect(), box = n.closest('dialog').getBoundingClientRect();
+        return b.top >= box.top - 1 && b.bottom <= box.bottom + 1 && b.height >= 43.5;
+      }, await pocket.elementHandle()).catch(() => assert.fail('the button lies on the held sheet, 44 px high'));
       await onScreen(full, '.morning-mail [data-hull] .held-body button');
       await shot(full, 'aube-4-feuillets-' + side(phone));
       await full.close();
