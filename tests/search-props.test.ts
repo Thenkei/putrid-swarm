@@ -1,5 +1,7 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import list from '../docs/ART_SEARCH.md?raw';
+import frames from '../tools/search-frames.json';
 import { LOCATIONS } from '../src/core/data/locations';
 import { scavengeEn } from '../src/i18n/scavenge-en';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
@@ -50,6 +52,19 @@ describe('the things searches are played with', () => {
     // search-props.ts names it, reach-board.ts draws it.
     expect(drawn.sort()).toEqual(['reach-board.ts', 'search-props.ts']);
     expect(files.filter(name => name.includes('hand'))).toEqual(['hand-open', 'hand-shut']);
+  });
+
+  it('has a painting for every frame and keeps each playable picture at its documented size', async () => {
+    const sources = Object.keys(import.meta.glob('../art/raw/search/*.png')).map(path => path.split('/').pop()!.replace('.png', ''));
+    const expected = [...new Set(files.map(name => name === 'bag-front' || name === 'bag-back' ? 'bag' : name))].sort();
+    expect(sources.sort()).toEqual(expected);
+    expect(Object.keys(frames).sort()).toEqual(expected);
+    for (const name of files) {
+      const { width, height } = await sharp(`src/assets/search/${name}.webp`).metadata();
+      const key = name.startsWith('bag-') ? 'bag' : name;
+      expect([width, height], name).toEqual(frames[key as keyof typeof frames].slice(0, 2));
+      expect(list).toContain(`| \`${name}\` | ${width}×${height} |`);
+    }
   });
 
   it('lists every picture with its prompt, and no picture that is gone', () => {

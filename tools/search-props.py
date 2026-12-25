@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""The things handled on the search boards, cut out of the paintings they stand in.
+"""Bake the paintings for the search boards.
 
     python tools/search-props.py [name …]      writes src/assets/search/<name>.webp
 
-These are stand-ins: each file has a fixed place, size and framing (docs/ART_SEARCH.md, with the prompt of the
-final picture). A picture saved as art/raw/search/<name>.png is keyed, trimmed and brought to that size instead
-of the stand-in, whenever the tool runs, so nothing painted is ever overwritten by a stand-in.
+Each painting in art/raw/search is keyed and fitted to the frame of the original stand-in.
+Keep the stand-ins as framing templates and as fallbacks for missing paintings (docs/ART_SEARCH.md).
 
 An object is outlined loosely by hand and grabCut finds its ink. Needs opencv-python, numpy and pillow.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from search_bag import BAG, layer_of, whole_bag
+from search_bag import BAG, layer_of
 from search_locks import LOCKS
 from search_traps import TRAPS
 
@@ -960,31 +960,28 @@ PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 OPAQUE = {"wreck-room", "howl-room", "tool-wall", "bike-room", *(name for name in PROPS if name.startswith("ground-"))}
 
 
-def framed(rgba, stand_in):
-    """Whole and undistorted where the stand-in was drawn, on its lower edge; a small difference in proportions is taken up."""
-    ys, xs = np.nonzero(stand_in[..., 3] > 60)
-    left, top, width, height = xs.min(), ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1
-    h, w = rgba.shape[:2]
-    if abs(w / h / (width / height) - 1) < .08:
-        size = (width, height)
-    else:
-        scale = min(width / w, height / h)
-        size = (round(w * scale), round(h * scale))
-    frame = Image.new("RGBA", stand_in.shape[1::-1])
-    frame.paste(Image.fromarray(rgba).resize(size, Image.LANCZOS), (int(left + (width - size[0]) // 2), int(top + height - size[1])))
-    return np.asarray(frame)
+# Original frame width, height and ink rectangle (x, y, width, height). Re-running
+# grabCut for each bake can move a pivot or change a frame by a pixel.
+FRAMES = json.loads(Path(__file__).with_name("search-frames.json").read_text())
 
 
 def painted_final(name):
     # Both layers of the bag come out of one picture: two could never be painted to fit.
-    source = RAW / "search" / f"{'bag' if name in BAG else name}.png"
+    key = "bag" if name in BAG else name
+    source = RAW / "search" / f"{key}.png"
     if not source.exists():
         return None
-    # Its size and its place in the frame are the stand-in's: the boards lay some of these over one another.
-    stand_in, picture = whole_bag() if name in BAG else PROPS[name](), Image.open(source).convert("RGB")
+    w, h, left, top, width, height = FRAMES[key]
+    picture = Image.open(source).convert("RGB")
     if name in OPAQUE:
-        return np.asarray(ImageOps.fit(picture, stand_in.shape[1::-1], Image.LANCZOS))
-    painted = framed(trim(unkeyed(np.asarray(picture))), stand_in)
+        return np.asarray(ImageOps.fit(picture, (w, h), Image.LANCZOS))
+    rgba = unkeyed(np.asarray(picture))
+    # Each cell turns independently. Trimming the strip would move the cuts between cells.
+    if name in {"boards", "street-away", "street-turned"}:
+        return np.asarray(Image.fromarray(rgba).resize((w, h), Image.LANCZOS))
+    frame = Image.new("RGBA", (w, h))
+    frame.paste(Image.fromarray(trim(rgba, margin=0)).resize((width, height), Image.LANCZOS), (left, top))
+    painted = np.asarray(frame)
     return layer_of(name, painted) if name in BAG else painted
 
 

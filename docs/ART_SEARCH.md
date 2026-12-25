@@ -1,8 +1,11 @@
 # Images des fouilles
 
-Tout ce qu'on manipule pendant une fouille est une image de `src/assets/search/`. Les fichiers en place sont
-**provisoires** : ils tiennent la bonne taille, le bon cadrage et le bon rôle, et le jeu se joue avec. Chacun se remplace
-sans toucher au code.
+Les 43 coins de fouille utilisent 97 images WebP dans `src/assets/search/`. Les 96 peintures de
+[`art/raw/search/`](../art/raw/search/) comprennent un seul sac pour les deux plans qui entourent le butin.
+Les [prompts des planches](ART_SEARCH_PROMPTS.md) décrivent la série complète. Les tableaux ci-dessous servent
+à remplacer une pièce à la fois.
+
+![Les fouilles en jeu](previews/fouilles-peintes.webp)
 
 ## Remplacer une image
 
@@ -11,12 +14,15 @@ sans toucher au code.
 2. L'enregistrer sous `art/raw/search/<nom>.png`. Un objet reste sur son fond magenta : l'outil le détoure.
 3. Lancer `python tools/search-props.py <nom>` (`opencv-python`, `numpy`, `pillow`).
 
-L'outil préfère toujours une image de `art/raw/search/` à la version provisoire. Il la détoure et la pose exactement là où
-était dessinée la version provisoire, à la taille du tableau. Vérifier ensuite sur `/puzzles.html`, qui ouvre chaque coin en français et en anglais.
+Sans argument, la commande régénère toute la série. Elle utilise les dimensions de `tools/search-frames.json`.
+Chaque ligne donne la largeur et la hauteur du fichier, puis la position et la taille de la silhouette (x, y, largeur,
+hauteur). Les fonds opaques remplissent le cadre. Les six panneaux superposés et les cinq personnages de chaque
+bande de rue gardent leurs marges pour que les découpes restent fixes. Pour le sac, régénérer les deux plans ensemble.
+Vérifier ensuite les raccords sur `/puzzles.html` dans les deux langues.
 
-**État** : *découpe* = pris dans un tableau du jeu, donc déjà du bon pinceau mais petit et un peu flou ; *montage* =
-découpe retouchée, raccords visibles de près ; *dessin* = tracé par le code, sans vraie matière. Commencer par les
-dessins, puis les montages.
+La colonne **Gabarit** indique l'origine du cadrage initial. Une *découpe* vient du tableau du lieu,
+un *montage* en assemble plusieurs morceaux et un *dessin* vient de l'outil. Ces gabarits restent
+disponibles en secours si le PNG manque.
 
 ## Préfixes
 
@@ -43,18 +49,18 @@ Joindre comme référence de style le tableau du lieu (`art/raw/plate_loc_<lieu>
   (`src/scenes/search-rooms.ts`), et tout ce qui est joué devant est dessiné à l'échelle de ce cadrage. Sous la main, un
   centimètre fait 3,4 pixels.
 - **`rolls`, `reel`, `spools`, `fridge`, `butt` et `amp` se superposent à eux-mêmes** dans ce tableau : garder la
-  silhouette et l'angle de la version provisoire. Si le tableau d'un lieu est repeint, revoir son cadrage dans le même fichier.
+  silhouette et l'angle de l’image actuelle. Si le tableau d'un lieu est repeint, revoir son cadrage dans le même fichier.
 
 ## Tirer (grillage, dévidoir, ficelle, serpentin, colis, épave)
 
 Montré par `src/scenes/haul-board.ts`.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `rolls` | 420×255 | O | découpe | Rouleaux de grillage : remise, posés sur ceux du tableau | A stack of three rolls of galvanised wire mesh tied with rusty straps, lying on their side, seen in three-quarter view from the left, a loose end of wire leaving the front roll on the left |
 | `reel` | 170×206 | O | découpe | Le dévidoir de la quincaillerie, posé sur celui du tableau | A cable reel standing upright on its lower flange, two round worn wooden flanges, steel wire wound tightly between them, seen in three-quarter view from slightly above |
 | `spools` | 300×202 | O | découpe | Ficelle et fil : la Poste, posés sur ceux du tableau | Three spools side by side: a tall one of pale kitchen twine on the left with its loose end leaving to the left, a tiny one of waxed thread in front, a wooden drum of steel wire on the right |
-| `fridge` | 340×462 | O | montage | Le frigo de l’épicerie, vu de trois quarts, l’arrière ouvert. Le jeu dessine lui-même le tube dans la trappe | A tall cream-coloured 1960s shop fridge with a rounded top, seen in three-quarter view from its left side, front door closed on the right, chrome handle. In the narrow left side panel, a tall rectangular service hatch, open, with a riveted steel edge, showing only flat darkness inside: **no tube and no coil**, they are drawn by the game. **Cadrage** : donner la version provisoire comme image de référence, la trappe doit rester exactement au même endroit |
+| `fridge` | 340×462 | O | montage | Le frigo de l’épicerie, vu de trois quarts, l’arrière ouvert. Le jeu dessine lui-même le tube dans la trappe | A tall cream-coloured 1960s shop fridge with a rounded top, seen in three-quarter view from its left side, front door closed on the right, chrome handle. In the narrow left side panel, a tall rectangular service hatch, open, with a riveted steel edge, showing only flat darkness inside: **no tube and no coil**, they are drawn by the game. **Cadrage** : donner l’image actuelle comme image de référence, la trappe doit rester exactement au même endroit |
 | `butt` | 300×476 | O | découpe | La cuve au-dessus du colis : remise, posée sur celle du tableau | A tall blue plastic rainwater butt with moulded hoops, a flat lid and a small brass tap low on the front, full and heavy, seen from slightly above |
 | `parcel` | 200×167 | O | montage | Le colis ficelé : sous la cuve et sur le chariot de la Poste | A cardboard parcel tied both ways with pale string knotted on top, one corner towards the viewer, slightly crushed |
 | `crate` | 260×138 | O | montage | Les deux caisses sous l’épave, et la caisse de la réserve | A heavy olive-brown wooden tool crate with riveted iron corners and three latches, long side towards the viewer, closed lid |
@@ -65,19 +71,19 @@ Montré par `src/scenes/haul-board.ts`.
 
 Montré par `src/scenes/howl-board.ts`. Le micro suit le pointeur au bout de son câble, les têtes se retournent une à une.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `howl-room` | 960×336 | F | montage | Le fond : la salle, le muret et la rue derrière | A long low wide picture in two bands. Top third: a village lane at dusk in autumn, dark foliage and brick, deliberately dim and empty. A low brick wall with a flat coping runs straight across the whole width at one third of the height. Below it: the warm wooden floorboards of a meeting room, bare. **Cadrage** : le dessus du muret entre 30 % et 37 % de la hauteur, bien horizontal |
 | `amp` | 230×275 | O | découpe | L’enceinte qui hurle, à gauche | A battered blue-grey guitar amplifier with brass corner guards, a row of cream knobs on an orange panel along the top, a dark speaker grille on its right-hand face, a carrying strap, three-quarter view, standing on the floor |
 | `mic` | 60×164 | O | dessin | Le micro, que le joueur promène au bout de son câble | An old stage microphone standing perfectly upright, dented steel mesh head at the top, tapered black body with a small red slide switch, cable socket at the bottom. No cable, no stand, no hand |
-| `street-away` | 775×130 | O | découpe | Les cinq infectés dans la rue, de dos | A sprite strip of five equal cells side by side with no gap, one figure per cell, cut at the waist, seen from behind and leaning slightly forward: a butcher in a stained apron, a villager in a waistcoat and flat cap, a cyclist with a helmet and a blue jersey, the same villager, the same butcher |
+| `street-away` | 775×130 | O | découpe | Les cinq infectés dans la rue, de dos | A sprite strip of five equal cells side by side with no gap, one figure per cell, cut at the waist, seen from behind and leaning slightly forward: a butcher in a stained apron, a villager in a waistcoat and flat cap, a cyclist with a yellow cap and a yellow jersey, the same villager, the same butcher |
 | `street-turned` | 775×130 | O | découpe | Les mêmes, retournés vers la salle | The same strip, same five figures in the same order and at the same size, now turned towards the viewer: grey-green infected faces, empty eyes, mouths open |
 
 ## Piles (planches, barrières, panneaux, clés)
 
 Montré par `src/scenes/stack-board.css`. Les planches ont déjà leur image finale (`src/assets/stack-planks.webp`).
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `barrier` | 364×154 | O | dessin | Barrières du commissariat | One steel crowd-control barrier lying flat on its back, seen exactly from above, perfectly horizontal and filling the frame: a bent tube with rounded top corners, eleven thin close-set vertical bars, a bottom rail, two short T-shaped feet below it, chain hooks on both sides, worn galvanised steel with rust specks. Nothing between the bars but a very faint dark shade. **Proportions** : 26 × 11, celles d’une vraie barrière ; toutes sont identiques |
 | `boards` | 308×1050 | O | dessin | Panneaux électoraux de la mairie | A sprite sheet of six election boards of identical size, stacked in one column with no gap. Each is a cream canvas panel in a wooden frame with a screw in each corner, on two short wooden legs, seen face on and lying on its side: its top edge to the left, its legs to the right. First: bare canvas in good condition. The five others: one slightly tilted campaign poster with a plain faceless bust portrait and a blank name band, no writing, tinted dark red, ochre, slate blue, olive green and tan. **Découpe** : six rangées de 308×175 |
@@ -85,9 +91,9 @@ Montré par `src/scenes/stack-board.css`. Les planches ont déjà leur image fin
 
 ## Glisser la main (tampon, étau, bac à ressorts, tiroir-caisse, couchette)
 
-Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel près : donner la version provisoire comme image de référence et garder sa silhouette. Les pièces marquées *mobile* montent et descendent devant la main.
+Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel près : donner l’image actuelle comme image de référence et garder sa silhouette. Les pièces marquées *mobile* montent et descendent devant la main.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `hand-open` | 560×395 | O | découpe | La main d’Hugo qui entre sous le piège | A man's right hand reaching to the left, palm down, thumb and forefinger open and ready to pinch, sleeve of a worn mustard-yellow jacket with a brown ribbed cuff leaving through the lower right corner. **Cadrage** : le bout de l’index à 6 % de la largeur et 19 % de la hauteur |
 | `hand-shut` | 560×395 | O | découpe | La même main, refermée sur ce qu’elle rapporte | The same right hand and sleeve, thumb and forefinger now closed on something small that is not drawn. **Cadrage** : la pointe des doigts à 6 % de la largeur et 19 % de la hauteur |
@@ -104,9 +110,9 @@ Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel pr
 
 ## Cadenas (à bagues et à clé)
 
-Montrés par `src/scenes/ring-board.ts` et `src/scenes/pin-board.ts`. Le jeu superpose ces images au pixel près et dessine lui-même ce qui bouge dedans : donner la version provisoire comme image de référence, garder sa silhouette et surtout ses ouvertures.
+Montrés par `src/scenes/ring-board.ts` et `src/scenes/pin-board.ts`. Le jeu superpose ces images au pixel près et dessine lui-même ce qui bouge dedans : donner l’image actuelle comme image de référence, garder sa silhouette et surtout ses ouvertures.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `ring-lock-rust` | 795×250 | O | dessin | Le cadenas du meuble à graines : remise | The body of a wide combination padlock seen exactly face on, a rectangle with rounded corners in brown, heavily rusted steel, a rivet near each corner. In the middle one long rectangular window, empty, flat dark brown inside, crossed by two thin uprights; a small brass arrowhead points at it from each side at mid-height. No ring, no digit, no shackle |
 | `ring-lock-brass` | 795×250 | O | dessin | Le cadenas de la housse : garage | The same padlock body in scratched, worn brass, with a small flying swallow roughly engraved by hand in its upper left corner |
@@ -125,15 +131,15 @@ Montrés par `src/scenes/ring-board.ts` et `src/scenes/pin-board.ts`. Le jeu sup
 
 Montré par `src/styles.css` (`.wire-casing`), devant le comptoir, les chargeurs ou le pupitre. Le câble arrive à gauche, la lampe témoin s’allume à droite quand le passage tient.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
-| `casing` | 160×160 | F | dessin | Le boîtier ouvert où sont vissées les pièces du circuit | A square steel enclosure seen exactly face on with its door off: a frame of equal width on all four sides in chipped grey-green enamel, one slotted screw in each corner, rust along the edges, and a flat empty near-black interior. **Découpe** : 32 px sur chaque bord restent fixes, l’intérieur s’étire |
+| `casing` | 160×160 | O | dessin | Le boîtier ouvert où sont vissées les pièces du circuit | A square steel enclosure seen exactly face on with its door off: a frame of equal width on all four sides in chipped grey-green enamel, one slotted screw in each corner, rust along the edges, and a flat empty near-black interior. **Découpe** : 32 px sur chaque bord restent fixes, l’intérieur s’étire |
 
 ## Balance de grange (monte-charge, bascule, levée)
 
 Montré par `src/scenes/scale-board.ts`, devant la réserve, la boutique ou la Poste. Chaque objet y a la taille qu’il a dans le tableau, et ce qui a l’air lourd pèse plus : les cagettes et les sacs rapetissent quand ils sont légers.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `pan` | 256×52 | O | dessin | Les deux plateaux, pendus à des cordes | A square wooden tray made of six thick worn planks running from back to front, seen from slightly above so that its top shows as a flat trapezoid, a riveted iron strap near each front corner, empty, no rope |
 | `weight` | 106×79 | O | dessin | Le contrepoids | Two old cast-iron scale weights side by side, six-sided and narrower at the top, each with an iron ring, the left one larger, worn black iron, unmarked |
@@ -150,7 +156,7 @@ Montré par `src/scenes/scale-board.ts`, devant la réserve, la boutique ou la P
 
 Montré par `src/scenes/catch-board.ts`. Ce qui se balance ou tourne repasse sous un arc de craie, et se décroche si on appuie à ce moment-là. Ce qui reste à prendre est dessiné à la craie là où on le posera.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `tool-wall` | 960×336 | F | découpe | Remise : le mur derrière le panneau | A garden-shed wall painted dark olive green, seen perfectly flat and straight on, with the pale painted outlines of missing garden tools in a row: rake, spades, trowels, hand forks |
 | `tool-plank` | 300×75 | O | dessin | Remise : la planche pendue à un clou | A short horizontal oak board with four old nails near its corners, seen perfectly straight on, long side horizontal, nothing hanging from it. **Cadrage** : la planche remplit l’image |
@@ -169,7 +175,7 @@ Montré par `src/scenes/catch-board.ts`. Ce qui se balance ou tourne repasse sou
 
 Posés sur le sol du lieu, pris en main et secoués, puis mis dans le sac (`src/scenes/rummage-board.ts`). Montrés à 75 px de haut environ : une silhouette nette compte plus que le détail. Ordre dans `CONTAINERS`, `src/scenes/search-props.ts`.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `bag-back` | 260×380 | O | dessin | Le sac d’Hugo, dans les cinq coins à fouiller : le fond et l’anse de derrière | **Une seule image pour les deux fichiers**, à enregistrer sous `art/raw/search/bag.png`, puis `python tools/search-props.py bag-back bag-front` : l’outil la coupe le long du bord avant de l’ouverture. A tall khaki canvas tool bag standing open, seen face on and slightly from above so that its dark empty inside shows as a flat oval, two brown leather handles, one standing up behind the opening and one hanging down in front of it, a buckled flat pocket on the front, a brown leather foot. **Cadrage** : 104 sur 152 ; le bord avant de l’ouverture descend de 45 sur les côtés à 58 au milieu, l’anse de derrière touche le haut |
 | `bag-front` | 260×380 | O | dessin | Le devant du sac, dessiné par-dessus ce qui y est déjà | La même image que `bag-back` |
@@ -201,7 +207,7 @@ Posés sur le sol du lieu, pris en main et secoués, puis mis dans le sac (`src/
 
 Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 
-| Fichier | Taille | Préfixe | État | Où | Prompt |
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `ground-shed` | 960×460 | F | découpe | Remise | The stone floor of a garden shed seen from above, a few dried leaves, a faded chalk rectangle |
 | `ground-hardware` | 960×460 | F | découpe | Quincaillerie | The large worn flagstones of an old hardware shop seen from above, one maple leaf near the edge |

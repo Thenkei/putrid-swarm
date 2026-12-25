@@ -1,5 +1,4 @@
-// The painted things the search boards are played with. docs/ART_SEARCH.md lists each file with the prompt that
-// would paint its final version: a new picture under the same name and size replaces the one here.
+// The painted things the search boards are played with. See docs/ART_SEARCH.md for sources and framing.
 
 const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true, import: 'default', query: '?url' });
 

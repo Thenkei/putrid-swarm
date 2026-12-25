@@ -3,6 +3,16 @@
 .scavenge .search-cost.paid { color: #ffdfa3; font-weight: 600; }
 .scavenge .vachette-cost .paid { color: #734322; }
 
+/* Keep the tallest boards inside the 720px stage when the hint takes a second line. */
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .salvage-sheet:has(.board-rummage, .board-circuit):has(.salvage-hint[aria-expanded=true]) {
+    padding-block: 12px 8px;
+  }
+  .salvage-sheet:has(.board-rummage, .board-circuit):has(.salvage-hint[aria-expanded=true]) .salvage-clue {
+    margin-block: 5px 6px;
+  }
+}
+
 /* The puzzle uses the physical viewport independently of the room behind it. */
 @media (max-width: 1100px), (max-height: 620px), (orientation: portrait) {
   #stage:has(.scavenge) { overflow: visible; }
