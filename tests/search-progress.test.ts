@@ -97,6 +97,18 @@ describe('resuming a paid search', () => {
     for (const pulls of [0, -1, 1.5, '3', null]) expect(saved(through, pulls)).toBeUndefined();
   });
 
+  it('brings the scales back with what was on them, and starts over a save from when weights were printed', () => {
+    const before = visit('garage');
+    const storeroom = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'storeroom');
+    const saved = (move: unknown) => resume(pay(before, storeroom, move as SearchMove)).paidSearch?.move;
+    const move = { kind: 'scale', pan: [1], known: [1, 0], weighings: 3 };
+    expect(saved(move)).toEqual(move);
+    for (const weight of [0, 3]) expect(saved({ kind: 'scale', weight })).toEqual({ kind: 'start' });
+    for (const patch of [{ pan: [4] }, { pan: null }, { known: [] }, { known: '10' }, { pan: [], known: ['length'] }, { pan: [], known: ['0'] }, { weighings: 1 }, { weighings: 2.5 }, { pan: [0, 1, 2], known: [0, 1, 2] }]) {
+      expect(saved({ ...move, ...patch })).toBeUndefined();
+    }
+  });
+
   it('rejects stale, impossible and malformed progress without a refund or collateral damage', () => {
     const before = visit('hardware');
     const paid = pay(before, 1, { kind: 'start' });

@@ -6368,46 +6368,6 @@ button:disabled {
 .salvage-readout { display: flex; gap: 28px; padding-bottom: 14px; }
 .salvage-readout span { display: grid; gap: 2px; color: #dacaab; font-size: 16px; }
 .salvage-readout b { color: #ffe1a8; font: bold 28px/1.1 var(--hud-font); }
-/* A balance: what is asked for hangs on the left, what is picked on the right, and the beam says which is heavier. */
-.board-scale .salvage-readout { justify-content: space-between; padding: 0 8px 14px; }
-.board-scale .salvage-readout span { width: 116px; text-align: center; }
-.salvage-balance { position: relative; height: 100px; margin: 8px 65px 24px; }
-.balance-post {
-  position: absolute; left: calc(50% - 5px); top: 14px; bottom: 0; width: 10px; border-radius: 3px 3px 0 0;
-  background: linear-gradient(90deg, #5f4726, #b18a4c 45%, #5b4121); box-shadow: 0 0 0 1px #21170b;
-}
-.balance-post::after {
-  content: ''; position: absolute; left: 50%; bottom: 0; width: 92px; height: 8px; translate: -50% 0;
-  border-radius: 6px 6px 0 0; background: inherit; box-shadow: 0 0 0 1px #21170b;
-}
-.balance-beam {
-  position: absolute; left: 0; right: 0; top: 14px; height: 7px; rotate: calc(var(--tilt) * 1deg);
-  border-radius: 4px; background: linear-gradient(#d5ae69, #7c5a2c); box-shadow: 0 0 0 1px #21170b;
-}
-.balance-pan { position: absolute; top: 3px; width: 92px; height: 62px; translate: -50% 0; rotate: calc(var(--tilt) * -1deg); transform-origin: 50% 0; }
-.balance-pan:first-child { left: 0; }
-.balance-pan:last-child { left: 100%; }
-.balance-pan::before {
-  content: ''; position: absolute; inset: 0 8px 7px;
-  background:
-    linear-gradient(to bottom right, #0000 calc(50% - 1px), #c3b28a 50%, #0000 calc(50% + 1px)) 0 0 / 50% 100% no-repeat,
-    linear-gradient(to bottom left, #0000 calc(50% - 1px), #c3b28a 50%, #0000 calc(50% + 1px)) 100% 0 / 50% 100% no-repeat;
-}
-.balance-pan::after {
-  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 2px 2px 40px 40px;
-  background: linear-gradient(#caa05a, #6f4d24); box-shadow: 0 0 0 1px #21170b;
-}
-.balance-pan i {
-  position: relative; display: inline-block; vertical-align: bottom; width: 26px; height: calc(8px + var(--load) * 26px); margin-inline: 1px;
-  border-radius: 2px; background: linear-gradient(90deg, #6f6d60, #a9a693 40%, #5d5b4f); box-shadow: 0 0 0 1px #21170b;
-}
-.balance-pan i[hidden] { display: none; }
-.balance-pan div { position: absolute; inset: auto 0 9px; text-align: center; line-height: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .balance-beam, .balance-pan { transition: rotate .34s cubic-bezier(.3, 1.6, .5, 1); }
-}
-.salvage-weights { display: grid; grid-template-columns: repeat(var(--tags, 5), 1fr); gap: 6px; }
-.salvage-weights .salvage-piece { padding: 8px 2px; border-top: 5px solid #a08960; }
 .directory-screen {
   position: relative;
   isolation: isolate;
@@ -6577,7 +6537,10 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) { .record-flight { animation: none; } }
 .board-circuit { display: grid; justify-content: center; }
 .wire-grid { --tile: 48px; --gap: 2px; position: relative; display: grid; grid-template-columns: repeat(var(--side, 3), var(--tile)); gap: var(--gap); }
-.wire-grid::before, .wire-grid::after { position: absolute; transform: translateY(-50%); content: '➜'; color: #f9bb5c; font-size: 30px; }
+/* The pieces lie on the bench. The grid is no wider than they are, so that its arrows touch the ends of the line. */
+.wire-grid { width: max-content; justify-self: center; }
+.board-circuit { background: linear-gradient(#1a1108a6, #1a1108a6), url('./assets/search/ground-counter.webp') center / cover; }
+.wire-grid::before, .wire-grid::after { position: absolute; transform: translateY(-50%); content: '➜'; color: #f9bb5c; font-size: 30px; text-shadow: 0 0 2px #1b120a, 0 0 2px #1b120a, 0 2px 3px #0c0703; }
 /* Each terminal sits on the centre of its row, whatever the board's side. */
 .wire-grid::before { right: calc(100% + 6px); top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
 .wire-grid::after { left: calc(100% + 6px); top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
@@ -6586,19 +6549,31 @@ button:disabled {
   height: var(--tile);
   padding: 0;
   overflow: hidden;
-  border: 1px solid #78725c;
-  background: #33382e;
-  box-shadow: inset 0 1px #b1aa7f33;
+  --wire: #8d8a78;
+  --shine: #cfcbb4;
+  --edge: #55523f;
+  border: 1px solid #1b120a;
+  border-radius: 3px;
+  background:
+    radial-gradient(circle at 5px 5px, #a59a78 0 1.4px, #1b120a 1.6px 2.4px, #0000 2.6px),
+    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #a59a78 0 1.4px, #1b120a 1.6px 2.4px, #0000 2.6px),
+    linear-gradient(150deg, #46503f, #2c342a 70%);
+  box-shadow: inset 0 1px #c3c49a40, inset 0 -2px 3px #0f140d80, 0 2px 3px #0c070399;
   color: #b5b09c;
   -webkit-tap-highlight-color: transparent;
 }
-.wire-grid button.connected { color: #ffbf54; background: #53422b; }
+/* Copper comes up warm where the line reaches. */
+.wire-grid button.connected { --wire: #d0762f; --shine: #ffd08a; --edge: #7a3b14; color: #ffbf54; background-color: #53422b; filter: brightness(1.08); }
 .wire-grid.complete::after { color: #ffdea1; text-shadow: 0 0 7px #ffbd68; }
 .wire-rotor { position: absolute; inset: 0; }
-.wire-rotor::after { content: ''; position: absolute; inset: calc(50% - 5px); border: 1px solid #362e24; border-radius: 50%; background: currentColor; }
-.lead { position: absolute; background: currentColor; }
-.lead-1, .lead-4 { left: calc(50% - 3px); width: 6px; height: 50%; }
-.lead-2, .lead-8 { top: calc(50% - 3px); height: 6px; width: 50%; }
+.wire-rotor::after {
+  content: ''; position: absolute; inset: calc(50% - 7px); border: 2px solid #1b120a; border-radius: 50%;
+  background: linear-gradient(42deg, #0000 43%, #1b120a 44% 56%, #0000 57%), radial-gradient(circle at 35% 30%, var(--shine), var(--wire) 55%, var(--edge));
+}
+/* Insulated lead: ink on both sides, the light along the top. */
+.lead { position: absolute; box-shadow: 0 0 0 1.6px #1b120a; }
+.lead-1, .lead-4 { left: calc(50% - 4px); width: 8px; height: 50%; background: linear-gradient(90deg, var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge)); }
+.lead-2, .lead-8 { top: calc(50% - 4px); height: 8px; width: 50%; background: linear-gradient(var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge)); }
 .lead-1 { top: 0; } .lead-4 { bottom: 0; }
 .lead-2 { right: 0; } .lead-8 { left: 0; }
 .wire-grid .route-glint {
@@ -6651,20 +6626,29 @@ button:disabled {
   position: absolute; background: linear-gradient(90deg, #b8813e, #ffe1a0 48%, #9b6530);
   box-shadow: 0 0 0 1px #382512; border-radius: 2px;
 }
+/* What the hand waits for (`HELD` in search-props.ts) moves with the line it is judged by, which stays in front. */
+.catch-held .catch-needle::before {
+  content: ''; position: absolute; left: 50%; top: 50%; width: var(--held-width); height: var(--held-height); translate: -50% -50%;
+  background: var(--held-art) center / contain no-repeat; filter: drop-shadow(2px 4px 2px #0c0703b8);
+}
 .catch-slide .catch-needle::after, .catch-rise .catch-needle::after {
-  content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%,-50%);
-  border: 1px solid #674623; border-radius: 3px; background: radial-gradient(circle at 42% 38%, #f7dfa6 1px, #8b5a2c 2px, #c39353 4px, #684829 8px);
-  box-shadow: 0 1px 3px #241b12a6;
+  content: ''; position: absolute; inset: 0; border-radius: 2px; background: linear-gradient(90deg, #ffe1a0, #fff6dc 48%, #e0a04e); box-shadow: 0 0 0 1px #382512;
 }
 .catch-track[data-impact=caught] .catch-needle { box-shadow: 0 0 0 1px #70683e; }
 .catch-track[data-impact=miss] .catch-needle { background: linear-gradient(90deg, #b96849, #f7c88e 48%, #8d4834); }
 /* Along a bench: the band and needle run left to right. */
-.catch-slide { height: 42px; margin: 9px 12px 18px; border-bottom: 2px solid #ae9973; background: repeating-linear-gradient(90deg, #787565 0 1px, transparent 1px 5%) bottom/100% 8px no-repeat; }
-.catch-slide .catch-band { top: 0; bottom: 0; left: var(--band-start); width: var(--band-size); border-inline: 2px solid #b9d18c; }
+.catch-slide {
+  height: 76px; margin: 5px 12px 14px; border: 1px solid #1c140b; border-radius: 3px;
+  background: repeating-linear-gradient(90deg, #e9d9b0a0 0 1px, #0000 1px 5%) bottom / 100% 9px no-repeat, linear-gradient(#1a110866, #1a1108b0), url('./assets/search/ground-counter.webp') center / cover;
+}
+.catch-slide .catch-band { top: 0; bottom: 0; left: var(--band-start); width: var(--band-size); border-inline: 2px solid #dcecb2; opacity: .82; }
 .catch-slide .catch-needle { top: -4px; bottom: -4px; left: var(--needle); width: 4px; transform: translateX(-50%); }
 /* A lid or a load going up and down: the same track stood on end. */
-.catch-rise { width: 72px; height: 150px; margin: 4px auto 16px; border-left: 2px solid #ae9973; background: repeating-linear-gradient(0deg, #787565 0 1px, transparent 1px 10%) left/10px 100% no-repeat; }
-.catch-rise .catch-band { left: 0; right: 0; bottom: var(--band-start); height: var(--band-size); border-block: 2px solid #b9d18c; }
+.catch-rise {
+  width: 168px; height: 150px; margin: 4px auto 14px; border: 1px solid #1c140b; border-radius: 3px;
+  background: repeating-linear-gradient(0deg, #e9d9b0a0 0 1px, #0000 1px 10%) left / 10px 100% no-repeat, linear-gradient(#1a110866, #1a1108b0), url('./assets/search/ground-counter.webp') center / cover;
+}
+.catch-rise .catch-band { left: 0; right: 0; bottom: var(--band-start); height: var(--band-size); border-block: 2px solid #dcecb2; opacity: .82; }
 .catch-rise .catch-needle { left: -6px; right: -6px; bottom: var(--needle); height: 4px; transform: translateY(50%); }
 /* Something hanging from a pivot: the band is a slice of the arc it sweeps. */
 .catch-swing {
@@ -6694,21 +6678,23 @@ button:disabled {
   -webkit-mask: radial-gradient(circle, #0000 59%, #000 60% 70%, #0000 71%);
   mask: radial-gradient(circle, #0000 59%, #000 60% 70%, #0000 71%);
 }
+/* The wheel itself (`wheelOf` in search-props.ts), its spoke whitewashed where the hand has to land. */
 .catch-track.catch-spin .catch-needle {
   inset: 14px;
+  border: 0;
   border-radius: 50%;
-  border: 3px solid #a5a392;
   box-shadow: none;
   background:
-    radial-gradient(circle, #6d6a5c 0 9px, #26211a 10px 11px, #0000 12px),
-    linear-gradient(#ffe1a0, #ffe1a0) 50% 0 / 5px 50% no-repeat,
-    repeating-conic-gradient(from -1deg, #8f8d7f 0 2deg, #0000 2deg 30deg);
+    linear-gradient(#fff3d0, #ffd98c) 50% 10% / 5px 40% no-repeat,
+    var(--wheel) center / contain no-repeat;
 }
 .catch-spin .catch-needle::after {
   content: ''; position: absolute; left: calc(50% - 7px); top: -9px; width: 14px; height: 14px; border-radius: 50%;
   background: radial-gradient(circle at 38% 30%, #fff0c4, #e0a04e 70%); box-shadow: 0 0 0 1px #382512;
 }
-.catch-track.catch-spin[data-impact=miss] .catch-needle { border-color: #b96849; background-color: #6b2a2055; }
+.catch-track.catch-spin[data-impact=miss] .catch-needle { filter: sepia(1) saturate(3) hue-rotate(-28deg); }
+/* The tool or the chair hangs from the pivot; the ball at the end of the line still says where it points. */
+.catch-swing .catch-needle::before { top: var(--held-top); translate: -50% 0; background-position: center top; }
 .catch-swing::before { content: ''; position: absolute; left: calc(50% - 6px); top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ae9973; }
 
 /* Keep the six containers and the way out on the page with the hint unfolded. */
@@ -6719,18 +6705,16 @@ button:disabled {
 .rummage-noise { display: block; margin-bottom: 10px; color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
 .rummage-pile { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .rummage-item { position: relative; display: grid; gap: 4px; padding: 8px; border: 1px dashed #8d7b5c; border-radius: 4px; background: #2b2d25; }
-.rummage-label { display: flex; align-items: center; gap: 6px; min-height: 23px; }
-.rummage-item strong { font-size: 17px; line-height: 1.1; }
+/* The container itself (`CONTAINERS` in search-props.ts) stands beside its name and what it gave away. */
+.rummage-item { grid-template-columns: 42px minmax(0, 1fr); column-gap: 6px; }
+.rummage-label { display: contents; }
+.rummage-item strong { font-size: 16px; line-height: 1.12; }
 .rummage-gesture {
-  display: inline-block; flex: 0 0 21px; width: 21px; height: 15px; border: 1px solid #282317;
-  border-top: 3px ridge #c6a579; border-radius: 2px;
-  background: linear-gradient(90deg, transparent 47%, #d1aa655a 48% 58%, transparent 59%), linear-gradient(#91764d, #59472f);
-  box-shadow: 0 1px 2px #08090794; transform-origin: center bottom;
+  grid-row: span 2; align-self: center; height: 44px;
+  background: center / contain no-repeat; filter: drop-shadow(1px 2px 1px #080907b0); transform-origin: center bottom;
 }
-.rummage-pile[data-gesture=feel] .rummage-gesture {
-  border-radius: 45% 45% 22% 22%; border-top-width: 1px;
-  background: linear-gradient(136deg, #a49369, #5c5644 56%, #93886c);
-}
+.rummage-item > button:first-child, .rummage-actions { grid-column: 1 / -1; }
+.rummage-item > button:first-child ~ .rummage-label .rummage-gesture { grid-row: auto; }
 .rummage-item.loud .rummage-gesture { --rummage-shake: 6px; }
 .rummage-item[data-state=taken] .rummage-gesture { opacity: .45; }
 @media (prefers-reduced-motion:no-preference) {

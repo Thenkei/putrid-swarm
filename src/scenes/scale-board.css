@@ -1,0 +1,61 @@
+/* The scales: a painted pan either side of a drawn beam, the readings, and the goods waiting on the bench. */
+.scale-bench { display: grid; gap: 8px; }
+.scale-scene {
+  display: block;
+  width: 100%;
+  aspect-ratio: 480 / 172;
+  border-radius: 3px;
+  background:
+    linear-gradient(#1b120acc 0 58%, #0000 58.5%),
+    linear-gradient(#0000 58%, #120b06 58% 59.5%, #0000 72%),
+    url('../assets/search/ground-counter.webp') center / cover;
+  box-shadow: 0 0 0 1px #150e07;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.scale-brass { fill: #b88a44; stroke: #21160b; stroke-width: 2; }
+.scale-beam { fill: #cfa35a; stroke: #21160b; stroke-width: 2; }
+.scale-hand { fill: #f3e2b5; stroke: #21160b; stroke-width: 1.4; }
+.scale-dial { fill: #e8d9b0; stroke: #21160b; stroke-width: 2; }
+.scale-ticks { fill: none; stroke: #6d5333; stroke-width: 1.6; }
+.scale-level { fill: none; stroke: #a8331c; stroke-width: 3; }
+.scale-cord { fill: none; stroke: #d9c08c; stroke-width: 1.8; filter: drop-shadow(0 0 1px #1b120a) drop-shadow(0 0 1px #1b120a); }
+.scale-rim { fill: none; stroke: #e9c06d; stroke-width: 2.4; filter: drop-shadow(0 1px 0 #21160b); }
+.scale-shade { fill: #0d0804; opacity: .55; filter: blur(3px); }
+.scavenge .scale-readout { justify-content: space-between; padding: 0 8px; }
+.scale-readout span:last-child { text-align: right; }
+
+.scale-goods { display: grid; grid-template-columns: repeat(var(--goods), minmax(0, 1fr)); gap: 5px; }
+.scale-goods .salvage-piece {
+  display: grid;
+  grid-template-rows: 46px auto;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 2px 3px;
+  border: 1px solid #1c140b;
+  background: linear-gradient(#0000 60%, #1a110980), #4a3a26;
+}
+.scale-goods i { background: center bottom / contain no-repeat; filter: drop-shadow(1px 2px 1px #0c0703b0); }
+/* Chalk on the thing itself, once the scales have told. */
+.scale-goods b { color: #b9a57e; font: 600 17px/1.1 var(--hud-font); }
+.scale-goods .weighed b { color: #fffdf2; }
+.scale-goods [aria-pressed=true] { background: #6d5228; box-shadow: inset 0 0 0 2px #f0c56f; }
+.scale-goods [aria-pressed=true] i { opacity: .3; }
+.scale-goods .missed-choice { box-shadow: inset 0 0 0 3px #d8492e; }
+
+/* Five to seven things keep a finger's width on a phone: they go on a second row before they shrink. */
+@container play (max-width: 355px) {
+  .scale-goods { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .scale-scene { max-height: 38dvh; }
+  .scale-goods .salvage-piece { grid-template-rows: 34px auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scale-bench[data-impact=miss] .scale-scene { animation: scale-drops .26s ease-out; }
+}
+@keyframes scale-drops {
+  20% { transform: translateY(6px); }
+  55% { transform: translateY(-3px); }
+}

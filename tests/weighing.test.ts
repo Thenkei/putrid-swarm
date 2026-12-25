@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
+import { createRng } from '../src/core/rng';
+import { PAN_ROOM, SCALE_FUMBLE, Weighing } from '../src/core/weighing';
+
+const deal = (seed: number, level: 0 | 1 | 2) => new Weighing(createRng(seed), PUZZLE_CURVE[level].scale);
+const SEEDS = Array.from({ length: 300 }, (_, seed) => seed);
+
+/** Weighs things one at a time and stops as soon as one already known makes up what is missing. Answers with the minutes lost. */
+function sizeUp(scales: Weighing): number {
+  let minutes = 0;
+  const put = (index: number) => {
+    const result = scales.move(index);
+    minutes += scales.lastMinutes;
+    return result;
+  };
+  for (let i = 0; i < scales.goods.length; i++) {
+    expect(put(i)).toBe('light');
+    const mate = [...scales.known].find(j => j !== i && scales.goods[j] === scales.missing);
+    if (mate !== undefined) {
+      expect(put(mate)).toBe('level');
+      return minutes;
+    }
+    expect(put(i)).toBe('off');
+  }
+  throw new Error('no pair makes the weight');
+}
+
+describe('the scales', () => {
+  it.each(PUZZLE_LEVELS)('deals things of their own weight, two of which are level, at level %i', level => {
+    const shape = PUZZLE_CURVE[level].scale;
+    for (const seed of SEEDS) {
+      const { goods, target } = deal(seed, level);
+      expect(goods).toHaveLength(shape.tags);
+      expect(new Set(goods).size).toBe(shape.tags);
+      expect(Math.min(...goods)).toBeGreaterThanOrEqual(1);
+      expect(Math.max(...goods)).toBeLessThanOrEqual(shape.heaviest);
+      const sums = goods.flatMap((a, i) => goods.slice(i + 1).map(b => a + b));
+      expect(sums).toContain(target);
+      // A first weighing never ends the search, and a blind second one can.
+      expect(Math.max(...goods)).toBeLessThan(target);
+      expect(Math.max(...sums)).toBeGreaterThan(target);
+    }
+  });
+
+  it.each(PUZZLE_LEVELS)('never costs a careful hand a minute at level %i', level => {
+    for (const seed of SEEDS) expect(sizeUp(deal(seed, level))).toBe(0);
+  });
+
+  it.each(PUZZLE_LEVELS)('is not to be had by putting two things on and hoping, at level %i', level => {
+    const results = SEEDS.map(seed => {
+      const scales = deal(seed, level);
+      scales.move(0);
+      return scales.move(1);
+    });
+    const share = (result: string) => results.filter(r => r === result).length / results.length;
+    expect(share('level')).toBeLessThan(0.25);
+    expect(share('heavy')).toBeGreaterThan(0.15);
+  });
+
+  it('tells what a thing weighs once it has carried it, and holds two at most', () => {
+    const scales = deal(4, 0);
+    const byWeight = scales.goods.map((_, i) => i).sort((a, b) => scales.goods[a]! - scales.goods[b]!);
+    const [light, next, third] = byWeight as [number, number, number];
+    expect(scales.missing).toBe(scales.target);
+    expect(scales.move(light)).toBe('light');
+    expect(scales.known).toEqual(new Set([light]));
+    expect(scales.missing).toBe(scales.target - scales.goods[light]!);
+    expect(scales.goods[light]! + scales.goods[next]!).toBeLessThan(scales.target);
+    expect(scales.move(next)).toBe('light');
+    expect(scales.on).toHaveLength(PAN_ROOM);
+    // No room: nothing is weighed, nothing is learnt, nothing is paid.
+    expect(scales.move(third)).toBe('full');
+    expect(scales.weighings).toBe(2);
+    expect(scales.known.has(third)).toBe(false);
+    expect(scales.move(light)).toBe('off');
+    expect(scales.known.has(light)).toBe(true);
+  });
+
+  it('charges every weighing past those of the search, and never for taking one off', () => {
+    const scales = deal(7, 1);
+    for (let n = 1; n <= scales.free + 3; n++) {
+      scales.move(0);
+      expect(scales.lastMinutes).toBe(n > scales.free ? SCALE_FUMBLE.minutesPerWeighing : 0);
+      expect(scales.move(0)).toBe('off');
+      expect(scales.lastMinutes).toBe(0);
+    }
+  });
+
+  it('comes back only as it can have been left', () => {
+    const resume = (on: number[], known: number[], weighings: number) => deal(3, 0).resume(on, known, weighings);
+    const { goods, target } = deal(3, 0);
+    expect(resume([0], [0], 1)).toBe(true);
+    expect(resume([], [0, 2], 5)).toBe(true);
+    const pair = goods.flatMap((a, i) => goods.map((b, j) => [i, j, a + b] as const)).find(([i, j, sum]) => i < j && sum >= target)!;
+    expect(resume([pair[0], pair[1]], [pair[0], pair[1]], 2)).toBe(false);
+    for (const [on, known, weighings] of [[[], [], 0], [[1], [0], 1], [[0], [0], 0], [[0, 0], [0], 2], [[], [9], 1], [[], [-1], 1], [[], [0, 0], 2]] as [number[], number[], number][]) {
+      expect(resume(on, known, weighings)).toBe(false);
+    }
+    const back = deal(3, 0);
+    back.resume([pair[0], pair[1]], [pair[0], pair[1]], 2);
+    expect([back.on, back.known.size, back.weighings]).toEqual([[], 0, 0]);
+    back.resume([0], [0, 1], 4);
+    expect([back.on, [...back.known], back.weighings, back.missing]).toEqual([[0], [0, 1], 4, target - goods[0]!]);
+  });
+});

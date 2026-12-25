@@ -4,7 +4,7 @@ import { createRng } from '../src/core/rng';
 import { catchBands, catchResult, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
 import { probeCost, Rummage, RUMMAGE, type LoudCost, type RummageShape, type TakeResult } from '../src/core/rummage';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, scaleWeights, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { caseOpened } from '../src/core/crossbow';
 import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations';
@@ -422,20 +422,6 @@ describe('rummage', () => {
   });
 });
 
-describe('scale tags', () => {
-  it.each(PUZZLE_LEVELS)('shows distinct tags, two of which always make up the target, at level %i', level => {
-    const shape = PUZZLE_CURVE[level].scale;
-    for (let seed = 0; seed < 300; seed++) {
-      const { weights, target } = scaleWeights(createRng(seed), shape);
-      expect(weights).toHaveLength(shape.tags);
-      expect(new Set(weights).size).toBe(shape.tags);
-      expect(Math.min(...weights)).toBeGreaterThanOrEqual(1);
-      expect(Math.max(...weights)).toBeLessThanOrEqual(shape.heaviest);
-      expect(weights.some((a, i) => weights.some((b, j) => i < j && a + b === target))).toBe(true);
-    }
-  });
-});
-
 describe('the puzzle difficulty curve', () => {
   it('keeps the opening days at the first level and reaches the last on the final day', () => {
     const levels = Array.from({ length: LAST_NIGHT }, (_, i) => puzzleLevel({ day: i + 1 }));
@@ -485,8 +471,6 @@ describe('the puzzle difficulty curve', () => {
     expect(circuitTiles(createRng(2), opening.circuit)).toMatchObject({ side: 3, tiles: [10, 3, 10, 3, 9, 10, 12, 5, 3], inlet: 2, outlet: 0 });
     expect(catchBands(createRng(1), opening.catchWidth)).toEqual([0.28, 0.59]);
     expect(new Padlock(createRng(1), opening.ringPace)).toMatchObject({ angles: [209, 65, 186], speeds: [94, -116, 142] });
-    expect(scaleWeights(createRng(1), opening.scale)).toEqual({ weights: [5, 3, 7, 2, 8], target: 5 });
-    expect(scaleWeights(createRng(2), opening.scale)).toEqual({ weights: [8, 7, 5, 4, 1], target: 6 });
     const pile = (seed: number) => {
       const dealt = new Rummage(createRng(seed), opening.rummage);
       return { order: dealt.order, good: PILE.filter(item => dealt.reveal(item).good), costs: PILE.map(item => dealt.cost(item)), noise: dealt.noiseLeft };

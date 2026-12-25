@@ -88,6 +88,11 @@ function measure() {
   };
   // Absolutely positioned pieces (a record in flight, the vachette cow) move by design; their containers are checked instead.
   const inFlow = (el) => getComputedStyle(el).position !== 'absolute';
+  // A drawing cuts what it shows at its own frame, an arm coming in from outside included: the frame is what is checked.
+  const drawnInside = (el) => {
+    const drawing = el.ownerSVGElement;
+    return drawing !== null && drawing !== undefined && getComputedStyle(drawing).overflow === 'hidden';
+  };
   const contain = (el, frame, frameName) => {
     const r = local(el);
     const past = [
@@ -103,7 +108,7 @@ function measure() {
     contain(column, c, 'case');
     const frame = local(column);
     const name = column.classList.contains('salvage-sheet') ? 'sheet' : 'photo';
-    for (const el of column.querySelectorAll('*')) if (visible(el) && inFlow(el)) contain(el, frame, name);
+    for (const el of column.querySelectorAll('*')) if (visible(el) && inFlow(el) && !drawnInside(el)) contain(el, frame, name);
   }
 
   // 3. Text is never wider or taller than its own box: a clue, instruction, title or label that overflows, wraps out

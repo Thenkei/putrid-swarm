@@ -1,0 +1,647 @@
+#!/usr/bin/env python3
+"""The things handled on the search boards, cut out of the paintings they stand in.
+
+    python tools/search-props.py [name …]      writes src/assets/search/<name>.webp
+
+These are stand-ins: each file has a fixed place, size and framing (docs/ART_SEARCH.md, with the prompt of the
+final picture). A picture saved as art/raw/search/<name>.png is keyed, trimmed and brought to that size instead
+of the stand-in, whenever the tool runs, so nothing painted is ever overwritten by a stand-in.
+
+An object is outlined loosely by hand and grabCut finds its ink. Needs opencv-python, numpy and pillow.
+"""
+
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
+
+ROOT = Path(__file__).resolve().parents[1]
+RAW = ROOT / "art/raw"
+OUT = ROOT / "src/assets/search"
+
+
+def paint(source):
+    """A painting as RGB floats."""
+    if not isinstance(source, str):
+        return source
+    path = ROOT / source if "/" in source else RAW / f"{source}.png"
+    return np.asarray(Image.open(path).convert("RGB")).copy()
+
+
+def cut(source, outline, loose=5, sure=7):
+    """The object inside `outline` (source pixels) as RGBA, its edge found within `loose` px of the hand's."""
+    picture = paint(source)
+    pts = np.array(outline, np.int32)
+    x0, y0 = np.maximum(pts.min(0) - 14, 0)
+    x1, y1 = np.minimum(pts.max(0) + 14, [picture.shape[1], picture.shape[0]])
+    crop = picture[y0:y1, x0:x1]
+    hand = np.zeros(crop.shape[:2], np.uint8)
+    cv2.fillPoly(hand, [pts - [x0, y0]], 255)
+    grow = cv2.dilate(hand, np.ones((loose, loose), np.uint8))
+    core = cv2.erode(hand, np.ones((sure * 2 + 1, sure * 2 + 1), np.uint8))
+    mask = np.where(core > 0, cv2.GC_FGD, np.where(hand > 0, cv2.GC_PR_FGD, np.where(grow > 0, cv2.GC_PR_BGD, cv2.GC_BGD))).astype(np.uint8)
+    big = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    mask = cv2.resize(mask, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+    cv2.grabCut(cv2.cvtColor(big, cv2.COLOR_RGB2BGR), mask, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
+    found = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    found = cv2.morphologyEx(found, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    found = cv2.morphologyEx(found, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(found)
+    found = (labels == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.float32)
+    # The rim keeps the ink and drops the last pixel of whatever stood behind it.
+    alpha = cv2.GaussianBlur(cv2.erode(found, np.ones((3, 3), np.uint8)), (0, 0), 1.0)
+    return trim(np.dstack([big, (alpha * 255).astype(np.uint8)]))
+
+
+def trim(rgba, margin=2):
+    ys, xs = np.nonzero(rgba[..., 3] > 8)
+    return rgba[max(0, ys.min() - margin):ys.max() + margin + 1, max(0, xs.min() - margin):xs.max() + margin + 1]
+
+
+def fit(rgba, width):
+    height = round(rgba.shape[0] * width / rgba.shape[1])
+    return np.asarray(Image.fromarray(rgba).resize((width, height), Image.LANCZOS))
+
+
+def ground(source, box, size, shade=1.0, tint=None):
+    """A piece of floor or bench, enlarged to lie under a board."""
+    x, y, w, h = box
+    crop = Image.fromarray(paint(source)[y:y + h, x:x + w]).resize(size, Image.LANCZOS)
+    pixels = np.asarray(crop).astype(np.float32) * shade
+    if tint is not None:
+        grey = pixels.mean(2, keepdims=True)
+        pixels = grey / 128 * np.array(tint, np.float32)
+    return pixels.clip(0, 255).astype(np.uint8)
+
+
+# ── Hugo's hand, from the sheet where he takes the jump leads: the handle in his fist becomes the line's end.
+def hand():
+    picture = paint("hands_shed_take_leads")[236:836, 1160:1536]
+    r, g, b = (picture[..., i].astype(np.float32) for i in range(3))
+    keyed = (r > 170) & (b > 170) & (g < 110)
+    alpha = np.where(keyed, 0, 255).astype(np.uint8)
+    yy, xx = np.mgrid[0:picture.shape[0], 0:picture.shape[1]]
+    # The clamp above the fist, the sleeve of the lead under it, and the lead itself.
+    alpha[(yy < 26)] = 0
+    alpha[(yy < 44) & (xx > 44) & (xx < 92) & (r > g * 2)] = 0
+    alpha[(yy > 172) & (xx < 105)] = 0
+    alpha[(yy > 160) & (xx < 108) & ((r > g * 1.9) | (r + g + b < 170))] = 0
+    # Where the arm is, so that the lead hanging beside it goes too.
+    arm = np.zeros(alpha.shape, np.uint8)
+    cv2.fillPoly(arm, [np.array([(24, 20), (120, 0), (190, 60), (250, 190), (376, 520), (376, 600), (222, 600), (182, 520), (148, 380), (132, 290), (112, 200), (24, 190)], np.int32)], 1)
+    alpha[arm == 0] = 0
+    red = (r > g * 1.75) & (r > b * 1.75) & (xx > 60) & (xx < 125) & (yy < 185)
+    tan = np.dstack([r * .86 + 26, r * .66 + 18, r * .38 + 10])
+    picture = np.where(red[..., None], tan, picture).clip(0, 255).astype(np.uint8)
+    alpha = cv2.GaussianBlur(cv2.erode(alpha, np.ones((3, 3), np.uint8)), (0, 0), .8)
+    rgba = np.dstack([picture, alpha])
+    # A quarter turn: the line now leaves the fist to the right, the arm comes in from the left.
+    return fit(trim(np.rot90(rgba, 3).copy()), 560)
+
+
+# ── A carton whose near corner is clear of the trolley's rail: its right half, mirrored, makes the left one.
+def parcel():
+    half = paint("plate_loc_post")[450:578, 452:526]
+    mask = np.zeros(half.shape[:2], np.uint8)
+    cv2.fillPoly(mask, [np.array([[0, 6], [18, 4], [69, 20], [69, 97], [0, 119]], np.int32)], 255, cv2.LINE_AA)
+    left = half[:, ::-1].astype(np.float32)
+    lid = np.zeros(half.shape[:2], np.uint8)
+    cv2.fillPoly(lid, [np.array([[0, 6], [18, 4], [69, 20], [0, 42]], np.int32)], 1)
+    left *= np.where(lid[:, ::-1, None] > 0, 1, .74)
+    rgba = np.dstack([np.hstack([left.clip(0, 255).astype(np.uint8), half]), np.hstack([mask[:, ::-1], mask])])
+    rgba = cv2.resize(rgba, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
+    colour = np.ascontiguousarray(rgba[..., :3])
+    middle = 148
+    def twine(*points):
+        line = [np.array(points, np.int32)]
+        cv2.polylines(colour, line, False, (52, 32, 16), 9, cv2.LINE_AA)
+        cv2.polylines(colour, line, False, (226, 196, 138), 5, cv2.LINE_AA)
+    twine((middle - 72, 220), (middle - 72, 60), (middle + 64, 24), )
+    twine((middle + 72, 216), (middle + 72, 62), (middle - 66, 26))
+    twine((12, 124), (middle, 168), (286, 122))
+    return fit(trim(np.dstack([colour, rgba[..., 3]])), 200)
+
+
+# ── The bicycle's front wheel, stood upright: tyre and rim from the quarter that neither fork nor mudguard
+#    touches, folded round so that its ends meet, and the spokes drawn again.
+def wheel():
+    picture = paint("plate_loc_post")
+    centre, across, down, size = (652.5, 853.5), 91.0, 102.5, 480
+    grid = np.linspace(-1.04, 1.04, size, dtype=np.float32)
+    u, v = np.meshgrid(grid, grid)
+    radius, angle = np.hypot(u, v), np.degrees(np.arctan2(v, u)) + 180
+    fold = np.abs((angle / 90) % 2 - 1) * 78 - 32
+    face = cv2.remap(picture, (centre[0] + radius * np.cos(np.radians(fold)) * across).astype(np.float32),
+                     (centre[1] + radius * np.sin(np.radians(fold)) * down).astype(np.float32), cv2.INTER_CUBIC)
+    ring = np.clip((radius - .80) * 70, 0, 1) * np.clip((1.0 - radius) * 90, 0, 1)
+    spokes = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
+    drawn = np.asarray(spokes).copy()
+    middle, hub, rim = size, 30, int(size / 1.04 * .815)
+    for i in range(28):
+        at, side = 2 * np.pi * i / 28, 1 if i % 2 else -1
+        start = (int(middle + hub * np.cos(at + side * 1.25)), int(middle + hub * np.sin(at + side * 1.25)))
+        end = (int(middle + rim * np.cos(at)), int(middle + rim * np.sin(at)))
+        cv2.line(drawn, start, end, (30, 20, 12, 255), 7, cv2.LINE_AA)
+        cv2.line(drawn, start, end, (196, 170, 128, 255), 3, cv2.LINE_AA)
+    for reach, colour in ((44, (30, 20, 12, 255)), (38, (128, 100, 66, 255)), (24, (30, 20, 12, 255)), (19, (208, 176, 122, 255)), (8, (40, 28, 18, 255))):
+        cv2.circle(drawn, (middle, middle), reach, colour, -1, cv2.LINE_AA)
+    drawn = np.asarray(Image.fromarray(drawn).resize((size, size), Image.LANCZOS)).astype(np.float32)
+    inner = drawn[..., 3:] / 255
+    colour = face * ring[..., None] + drawn[..., :3] * (1 - ring[..., None])
+    return np.dstack([colour, np.maximum(ring, inner[..., 0]) * 255]).clip(0, 255).astype(np.uint8)
+
+
+# ── The battery of the bench, from the close-up of the drawer: the face Hugo leans on is continued under his fingers.
+def battery():
+    source = ROOT / "art/raw/garage_drawer_crop.png"
+    picture = np.asarray(Image.open(source).convert("RGB")).copy()
+    yy, xx = np.mgrid[0:picture.shape[0], 0:picture.shape[1]]
+    face = (xx > 540) & (xx < 640) & (yy > 236 - xx * .19) & (yy < 330)
+    picture[face] = picture[np.minimum(yy + 36, picture.shape[0] - 1), xx - 78][face]
+    return fit(cut(picture, [(348, 108), (384, 78), (398, 92), (505, 34), (520, 24), (530, 40), (555, 50), (570, 46), (590, 62), (622, 78), (620, 140), (614, 222),
+                             (460, 308), (440, 300), (354, 252), (350, 140)], 3, 9), 220)
+
+
+# ── The wrench of the red tool cart, laid flat.
+def wrench():
+    rgba = cut("src/assets/garage-key-cart.webp", [
+        (252, 168), (258, 163), (282, 178), (300, 172), (302, 160), (276, 152), (275, 146), (300, 140), (318, 146), (326, 162), (324, 172), (345, 180),
+        (470, 218), (590, 262), (603, 268), (600, 284), (590, 296), (560, 290), (440, 246), (318, 200), (292, 212), (268, 208), (254, 194)], 5, 3)
+    h, w = rgba.shape[:2]
+    turn = cv2.getRotationMatrix2D((w / 2, h / 2), 19.6, 1)
+    flat = cv2.warpAffine(rgba, turn + np.array([[0, 0, 60], [0, 0, 60]]), (w + 120, h + 120), flags=cv2.INTER_CUBIC)
+    return fit(trim(flat), 676)
+
+
+# ── No painting shows these from above or face on: they are drawn, in the paintings' own colours.
+INK = (30, 21, 12)
+
+
+def drawn(size, draw):
+    """`draw(canvas, scale)` paints RGBA at four times the size."""
+    canvas = np.zeros((size[1] * 4, size[0] * 4, 4), np.uint8)
+    canvas = draw(canvas, 4)
+    return np.asarray(Image.fromarray(canvas).resize(size, Image.LANCZOS))
+
+
+def grain(shape, seed, strength):
+    """Worn paint and dirt: soft blotches and fine scratches along the length."""
+    rng = np.random.default_rng(seed)
+    blotch = cv2.GaussianBlur(rng.normal(0, 1, shape).astype(np.float32), (0, 0), 14)
+    lines = cv2.GaussianBlur(rng.normal(0, 1, shape).astype(np.float32), (0, 0), sigmaX=22, sigmaY=.9)
+    return (blotch / blotch.std() * .6 + lines / lines.std() * .7)[..., None] * strength
+
+
+def rough(canvas, seed, strength=9):
+    colour = canvas[..., :3].astype(np.float32) + grain(canvas.shape[:2], seed, strength)
+    return np.dstack([colour.clip(0, 255).astype(np.uint8), canvas[..., 3]])
+
+
+# A crowd barrier lying down: 60 px of rail and hook at each end, and 240 px of bars between that repeat.
+def barrier():
+    def draw(c, k):
+        def rail(x0, y0, x1, y1, thick, colour, light):
+            cv2.line(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*INK, 255), (thick + 4) * k, cv2.LINE_AA)
+            cv2.line(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*colour, 255), thick * k, cv2.LINE_AA)
+            off = -1 if y0 == y1 else 0
+            cv2.line(c, (x0 * k + (0 if off else -k), y0 * k + off * 2 * k), (x1 * k + (0 if off else -k), y1 * k + off * 2 * k), (*light, 255), 2 * k, cv2.LINE_AA)
+        for x in range(72, 300, 24):
+            rail(x, 10, x, 50, 5, (124, 114, 98), (190, 180, 158))
+        for y in (9, 51):
+            rail(8, y, 352, y, 8, (146, 136, 118), (222, 212, 188))
+        for x in (10, 350, 48, 312):
+            rail(x, 10, x, 50, 7, (146, 136, 118), (222, 212, 188))
+        return rough(c, 4, 12)
+    return drawn((360, 60), draw)
+
+
+# The election boards: row 0 is the sound one, bare; the five others carry the lists.
+def boards():
+    lists = [(130, 62, 50), (163, 128, 58), (74, 98, 122), (98, 116, 62), (146, 108, 84)]
+    canvas_cloth = np.asarray(Image.fromarray(paint("plate_loc_townhall")[345:470, 215:320]).resize((3120, 240), Image.BICUBIC))
+    def draw(c, k):
+        rng = np.random.default_rng(12)
+        for row in range(6):
+            y = row * 60 * k
+            c[y:y + 60 * k, :, :3], c[y:y + 60 * k, :, 3] = canvas_cloth, 255
+            cv2.rectangle(c, (0, y), (780 * k, y + 60 * k - 1), (*INK, 255), 5 * k)
+            for edge in (y + 4 * k, y + 56 * k):
+                cv2.line(c, (0, edge), (780 * k, edge), (134, 92, 52, 255), 5 * k)
+                cv2.line(c, (0, edge - k), (780 * k, edge - k), (178, 130, 78, 255), k)
+            cv2.line(c, (0, y + 8 * k), (780 * k, y + 8 * k), (*INK, 255), k)
+            cv2.line(c, (0, y + 52 * k), (780 * k, y + 52 * k), (*INK, 255), k)
+            if not row:
+                continue
+            tint, dark = np.array(lists[row - 1]), (np.array(lists[row - 1]) * .55).astype(int)
+            for left in range(12, 760, 52):
+                tilt = rng.uniform(-3.5, 3.5)
+                turn = cv2.getRotationMatrix2D(((left + 21) * k, y + 30 * k), tilt, 1)
+                at = lambda *pts: (np.array([turn @ (px * k, y + py * k, 1) for px, py in pts])).astype(np.int32)
+                sheet = at((left, 10), (left + 42, 10), (left + 42, 50 if rng.random() > .25 else 38), (left, 50))
+                cv2.fillPoly(c, [sheet], (*(int(v) for v in tint), 255), cv2.LINE_AA)
+                bust = at((left + 8, 50), (left + 11, 38), (left + 18, 34), (left + 24, 34), (left + 31, 38), (left + 34, 50))
+                head = tuple(int(v) for v in at((left + 21, 25))[0])
+                cv2.fillPoly(c, [bust], (*(int(v) for v in dark), 255), cv2.LINE_AA)
+                cv2.circle(c, head, 8 * k, (222, 190, 150, 255), -1, cv2.LINE_AA)
+                cv2.ellipse(c, head, (8 * k, 8 * k), 0, 180, 360, (*(int(v) for v in dark), 255), -1, cv2.LINE_AA)
+                cv2.circle(c, head, 8 * k, (*INK, 255), k + 1, cv2.LINE_AA)
+                band = at((left + 2, 46), (left + 40, 46), (left + 40, 49), (left + 2, 49))
+                cv2.fillPoly(c, [band], (236, 224, 196, 255), cv2.LINE_AA)
+                cv2.polylines(c, [sheet], True, (*INK, 255), k + 2, cv2.LINE_AA)
+        return rough(c, 7, 7)
+    return drawn((780, 360), draw)
+
+
+# The trolley's wheel: a worn rubber tyre on five steel spokes.
+def caster():
+    def draw(c, k):
+        middle = (120 * k, 120 * k)
+        for reach, colour in ((118, INK), (114, (52, 46, 40)), (92, INK), (89, (150, 140, 122)), (78, INK)):
+            cv2.circle(c, middle, reach * k, (*colour, 255), -1, cv2.LINE_AA)
+        cv2.circle(c, middle, 103 * k, (78, 70, 60, 255), 3 * k, cv2.LINE_AA)
+        cv2.circle(c, middle, 76 * k, (0, 0, 0, 0), -1)
+        for i in range(5):
+            a = 2 * np.pi * i / 5 - np.pi / 2
+            end = (int(120 * k + 84 * k * np.cos(a)), int(120 * k + 84 * k * np.sin(a)))
+            for thick, colour in ((24, INK), (19, (134, 124, 106)), (6, (196, 186, 162))):
+                cv2.line(c, middle, end, (*colour, 255), thick * k, cv2.LINE_AA)
+        for reach, colour in ((28, INK), (24, (158, 148, 128)), (13, INK), (10, (110, 72, 40))):
+            cv2.circle(c, middle, reach * k, (*colour, 255), -1, cv2.LINE_AA)
+        return rough(c, 9, 12)
+    return drawn((240, 240), draw)
+
+
+# ── What a rummage goes through, and what a catch is played with: small things no painting shows from close enough.
+class Sketch:
+    """Ink and flat colour in a 128 by 112 frame, y down; `faces` gives the three visible sides of a box."""
+
+    def __init__(self, canvas, k):
+        self.c, self.k = canvas, k
+
+    def pts(self, points):
+        return np.array([(x * self.k, y * self.k) for x, y in points], np.float32).round().astype(np.int32)
+
+    def fill(self, points, colour, ink=2.6):
+        cv2.fillPoly(self.c, [self.pts(points)], (*colour, 255), cv2.LINE_AA)
+        if ink:
+            self.line([*points, points[0]], INK, ink)
+
+    def line(self, points, colour=INK, width=2.6):
+        cv2.polylines(self.c, [self.pts(points)], False, (*colour, 255), max(1, round(width * self.k)), cv2.LINE_AA)
+
+    def oval(self, x, y, rx, ry, colour, ink=2.6):
+        at, axes = (round(x * self.k), round(y * self.k)), (round(rx * self.k), round(ry * self.k))
+        cv2.ellipse(self.c, at, axes, 0, 0, 360, (*colour, 255), -1, cv2.LINE_AA)
+        if ink:
+            cv2.ellipse(self.c, at, axes, 0, 0, 360, (*INK, 255), round(ink * self.k), cv2.LINE_AA)
+
+    def box(self, w, d, h, colour, foot=(64, 104)):
+        """Returns (left, right, top): each maps u, v in 0..1 to the frame, v from the top edge down."""
+        x, y = foot
+        x += (d - w) * .43
+        right, left = (w * .87, -w * .42), (-d * .87, -d * .42)
+        shade = lambda f: tuple(int(min(255, v * f)) for v in colour)
+        sides = {
+            "left": lambda u, v: (x + left[0] * (1 - u), y + left[1] * (1 - u) - h * (1 - v)),
+            "right": lambda u, v: (x + right[0] * u, y + right[1] * u - h * (1 - v)),
+            "top": lambda u, v: (x + right[0] * u + left[0] * v, y + right[1] * u + left[1] * v - h),
+        }
+        for name, light in (("left", .66), ("right", .9), ("top", 1.14)):
+            side = sides[name]
+            self.fill([side(0, 0), side(1, 0), side(1, 1), side(0, 1)], shade(light))
+        for i in range(5):
+            u = .08 + i * .09
+            self.line([sides["left"](u, .55 + i * .06), sides["left"](u, .95)], shade(.45), 1)
+        self.line([sides["right"](.04, .06), sides["right"](.96, .06)], shade(1.25), 1.1)
+        return sides["left"], sides["right"], sides["top"]
+
+    def patch(self, side, u0, v0, u1, v1, colour, ink=1.6):
+        self.fill([side(u0, v0), side(u1, v0), side(u1, v1), side(u0, v1)], colour, ink)
+
+
+def sketched(paint_it, size=(128, 112), strength=7):
+    def draw(c, k):
+        paint_it(Sketch(c, k))
+        return rough(c, 21, strength)
+    return trim(drawn(size, draw))
+
+
+KRAFT, PAPER, STEEL, WOODEN = (186, 142, 92), (232, 216, 178), (142, 140, 126), (150, 104, 60)
+
+
+def tin(q):
+    q.fill([(26, 44), (102, 44), (102, 90), (90, 98), (64, 102), (38, 98), (26, 90)], (128, 60, 44))
+    q.fill([(26, 60), (64, 70), (102, 60), (102, 78), (64, 88), (26, 78)], (214, 176, 108), 1.6)
+    q.line([(34, 50), (34, 92)], (196, 120, 92), 3)
+    q.oval(64, 42, 39, 13, (150, 146, 130)); q.oval(64, 38, 39, 13, (178, 172, 152)); q.oval(64, 38, 29, 9, (156, 150, 132), 1.4)
+
+
+def jar(q):
+    q.fill([(36, 38), (92, 38), (98, 50), (98, 96), (88, 104), (40, 104), (30, 96), (30, 50)], (150, 168, 146))
+    q.fill([(34, 66), (94, 62), (94, 95), (86, 100), (42, 100), (34, 95)], (128, 92, 52), 1.4)
+    rng = np.random.default_rng(3)
+    for x, y in rng.uniform((38, 68), (90, 97), (46, 2)):
+        q.oval(x, y, 2.6, 1.8, (176, 132, 74), .8)
+    q.line([(40, 50), (40, 92)], (232, 240, 220), 3.4); q.line([(87, 54), (87, 70)], (206, 220, 198), 2)
+    q.fill([(34, 24), (94, 24), (94, 38), (34, 38)], (168, 74, 52)); q.oval(64, 24, 30, 7, (192, 96, 68))
+
+
+def cigars(q):
+    left, right, top = q.box(76, 42, 24, WOODEN)
+    q.patch(right, .28, .2, .72, .85, PAPER); q.patch(right, .4, .36, .6, .68, (156, 52, 40), 1.2)
+    q.patch(top, .12, .15, .88, .85, (204, 162, 88), 1.4); q.patch(top, .3, .3, .7, .7, (156, 52, 40), 1.2)
+
+
+def shoebox(q):
+    q.box(74, 46, 32, (168, 164, 146))
+    left, right, top = q.box(80, 50, 11, (196, 190, 168), (64, 82))
+    q.line([right(.1, .5), right(.9, .5)], (120, 60, 48), 2)
+
+
+def folder(q):
+    q.fill([(18, 60), (74, 32), (114, 60), (56, 96)], (150, 96, 62)); q.fill([(18, 55), (74, 27), (114, 55), (56, 91)], (196, 138, 88))
+    q.fill([(56, 91), (114, 55), (114, 60), (56, 96)], PAPER, 1.4); q.line([(38, 45), (80, 77)], (88, 30, 26), 3)
+    q.fill([(68, 48), (84, 40), (94, 47), (78, 55)], PAPER, 1.3)
+
+
+def metalbox(q):
+    left, right, top = q.box(66, 48, 42, (112, 124, 112))
+    for v in (.3, .72):
+        q.line([left(0, v), left(1, v)], INK, 1.4); q.line([right(0, v), right(1, v)], INK, 1.4)
+    q.patch(right, .38, .1, .62, .34, (176, 172, 150)); q.line([left(.32, .44), left(.38, .58), left(.62, .58), left(.68, .44)], (190, 186, 164), 2.6)
+
+
+def can(q):
+    left, right, top = q.box(40, 34, 62, (92, 108, 118))
+    q.patch(right, .14, .3, .86, .74, (206, 164, 70)); q.line([right(.28, .52), right(.72, .52)], INK, 2)
+    q.oval(*top(.72, .3), 8, 5, (176, 170, 150)); q.line([top(.2, .75), (top(.2, .75)[0], top(.2, .75)[1] - 10), (top(.55, .55)[0], top(.55, .55)[1] - 10), top(.55, .55)], INK, 3.6)
+
+
+def carton(mark=None):
+    def draw(q):
+        left, right, top = q.box(62, 54, 46, (168, 124, 78) if mark != "greasy" else (140, 102, 66))
+        q.patch(top, .0, .42, 1, .58, (214, 186, 132), 1.2); q.patch(left, .42, 0, .58, .3, (150, 126, 84), 1.2)
+        if mark == "greasy":
+            for u, v, r in ((.3, .6, 11), (.62, .35, 8), (.8, .75, 6)):
+                q.oval(*right(u, v), r, r * .8, (84, 58, 36), 0)
+            q.oval(*left(.6, .62), 9, 10, (66, 46, 30), 0)
+        elif mark == "taped":
+            for v in (.28, .66):
+                q.patch(right, 0, v, 1, v + .17, (226, 206, 158), 1.2); q.patch(left, 0, v, 1, v + .17, (166, 146, 104), 1.2)
+        elif mark == "fragile":
+            q.patch(right, 0, .3, 1, .7, (176, 54, 40), 1.4)
+            for u in (.24, .62):
+                q.line([right(u, .62), right(u, .38), right(u - .07, .48)], PAPER, 2); q.line([right(u, .38), right(u + .07, .47)], PAPER, 2)
+            q.patch(left, 0, .3, 1, .7, (122, 38, 30), 1.4)
+        elif mark:
+            q.patch(right, .14, .2, .86, .82, PAPER, 1.4); q.patch(right, .14, .2, .86, .46, mark, 1.2)
+            q.line([right(.24, .58), right(.76, .58)], INK, 1.4); q.line([right(.24, .7), right(.62, .7)], INK, 1.4)
+    return draw
+
+
+def kraft(q):
+    left, right, top = q.box(72, 48, 30, KRAFT)
+    q.line([top(.5, 0), top(.5, 1)], (128, 92, 56), 1.6); q.patch(top, .56, .2, .9, .62, PAPER, 1.3)
+    q.patch(top, .74, .28, .86, .46, (156, 60, 48), 1); q.line([right(0, .5), right(1, .5)], (132, 98, 60), 1.2)
+
+
+def envelope(q):
+    q.fill([(16, 58), (78, 28), (114, 58), (52, 96)], (150, 112, 66)); q.fill([(16, 52), (78, 22), (114, 52), (52, 90)], (216, 172, 106))
+    q.line([(16, 52), (66, 60), (78, 22)], (138, 100, 58), 1.8); q.fill([(76, 56), (94, 47), (103, 54), (85, 64)], PAPER, 1.2)
+    q.fill([(94, 40), (101, 37), (106, 41), (99, 45)], (74, 98, 122), 1)
+
+
+def tube(q):
+    q.fill([(22, 84), (92, 26), (110, 44), (42, 102)], (182, 138, 90)); q.line([(33, 80), (94, 31)], (222, 182, 130), 3)
+    q.oval(32, 93, 12, 13, (206, 170, 120)); q.oval(32, 93, 7, 8, (74, 52, 34), 1.4); q.line([(58, 54), (76, 74)], INK, 1.2)
+    q.fill([(66, 52), (80, 40), (92, 54), (78, 66)], PAPER, 1.3)
+
+
+def bubbles(q):
+    q.fill([(24, 28), (100, 22), (108, 94), (30, 102)], (170, 178, 164))
+    for row in range(6):
+        for col in range(7):
+            q.oval(35 + col * 10.3 + row * .6 + (row % 2) * 4, 38 + row * 10.6 - col * .7, 3.8, 3.4, (206, 212, 196), 1)
+    q.fill([(24, 28), (100, 22), (101, 32), (25, 38)], (150, 60, 46), 1.8)
+
+
+def kraftbag(q):
+    q.fill([(32, 34), (92, 30), (100, 100), (30, 104)], (176, 132, 82)); q.fill([(32, 34), (44, 44), (42, 104), (30, 104)], (126, 92, 56), 1.4)
+    q.fill([(32, 34), (92, 30), (94, 44), (38, 49)], (200, 156, 102)); q.line([(56, 60), (60, 96)], (138, 102, 62), 1.4); q.line([(78, 56), (74, 92)], (138, 102, 62), 1.4)
+    for x in (52, 72):
+        q.fill([(x, 38), (x + 8, 37), (x + 8, 43), (x, 44)], (160, 158, 146), 1.1)
+
+
+def evidence(q):
+    q.fill([(26, 24), (102, 20), (106, 98), (28, 104)], (188, 190, 170)); q.fill([(38, 66), (62, 58), (92, 64), (96, 92), (44, 96)], (112, 104, 88), 0)
+    q.fill([(26, 24), (102, 20), (103, 32), (26, 36)], (164, 58, 44)); q.fill([(42, 42), (90, 39), (91, 58), (43, 61)], (238, 230, 204), 1.4)
+    q.line([(48, 48), (84, 46)], INK, 1.3); q.line([(48, 54), (72, 52)], INK, 1.3); q.line([(34, 44), (37, 94)], (232, 234, 216), 3)
+
+
+def urn(q):
+    left, right, top = q.box(56, 50, 52, (122, 132, 134))
+    q.patch(top, .22, .44, .78, .56, INK, 1); q.patch(right, .2, .24, .8, .7, PAPER, 1.4); q.patch(right, .3, .36, .7, .5, (74, 98, 122), 1)
+    q.oval(*left(.98, .22), 6, 7, (206, 166, 84), 1.6)
+
+
+def badges(q):
+    left, right, top = q.box(70, 50, 30, (160, 112, 64))
+    for v in (.33, .66):
+        q.line([left(0, v), left(1, v)], INK, 1.6); q.line([right(0, v), right(1, v)], INK, 1.6)
+    for u, v, colour in ((.2, .3, (164, 58, 44)), (.45, .6, (74, 98, 122)), (.7, .28, (222, 184, 92)), (.76, .7, (98, 116, 62)), (.25, .78, (232, 216, 178))):
+        q.oval(*top(u, v), 7, 5, colour, 1.4)
+
+
+def lid(q):
+    for i in range(6):
+        q.oval(64, 60 + i * 7, 13, 5, (156, 150, 130), 0); q.line([(51, 60 + i * 7), (64, 65 + i * 7), (77, 57 + i * 7)], INK, 3.4); q.line([(51, 60 + i * 7), (64, 65 + i * 7), (77, 57 + i * 7)], (196, 190, 168), 1.6)
+    q.oval(64, 44, 54, 17, (108, 100, 84)); q.oval(64, 38, 54, 17, (168, 160, 140)); q.oval(64, 38, 43, 12, (146, 138, 118), 1.4)
+    q.oval(64, 32, 9, 6, (190, 142, 72)); q.oval(98, 40, 6, 3.4, (96, 44, 62), 0)
+
+
+def till(q):
+    left, right, top = q.box(78, 52, 26, (150, 98, 54))
+    q.patch(top, .08, .1, .92, .9, (58, 38, 24), 1.4)
+    for u, colour in ((.12, (206, 166, 84)), (.38, (178, 172, 152)), (.64, (164, 58, 44))):
+        q.patch(top, u, .18, u + .22, .82, tuple(int(v * .5) for v in colour), 1.2)
+        for i in range(3):
+            q.oval(*top(u + .11, .32 + i * .18), 5, 3, colour, 1.1)
+    q.oval(*right(.5, .5), 6, 5, (212, 174, 96))
+
+
+def hook(q):
+    for i, y in enumerate((8, 28, 48)):
+        for colour, width in ((INK, 9), ((158, 152, 134), 5)):
+            cv2.ellipse(q.c, (64 * q.k, (y + 6) * q.k), ((7 if i % 2 else 10) * q.k, 13 * q.k), 0, 0, 360, (*colour, 255), width * q.k // 2, cv2.LINE_AA)
+    curve = [(64, 62), (64, 74), (78, 82), (78, 96), (64, 104), (50, 98), (47, 88)]
+    q.line(curve, INK, 10); q.line(curve, (170, 162, 142), 6); q.line(curve[1:4], (214, 208, 186), 1.8)
+
+
+def stamp(q):
+    q.fill([(28, 78), (100, 78), (106, 96), (22, 96)], (92, 40, 34)); q.fill([(30, 66), (98, 66), (100, 80), (28, 80)], (146, 102, 60))
+    q.fill([(54, 34), (74, 34), (78, 68), (50, 68)], (168, 116, 66)); q.line([(58, 38), (56, 64)], (214, 164, 104), 2.4)
+    q.oval(64, 24, 18, 15, (176, 122, 70)); q.oval(58, 18, 6, 4, (226, 180, 120), 0)
+
+
+BOXES = {
+    "tin": tin, "jar": jar, "cigars": cigars, "shoebox": shoebox, "folder": folder, "metalbox": metalbox, "can": can, "carton": carton(),
+    "carton-greasy": carton("greasy"), "carton-taped": carton("taped"), "carton-fragile": carton("fragile"), "carton-blue": carton((74, 98, 122)),
+    "carton-red": carton((156, 60, 48)), "carton-green": carton((98, 116, 62)), "kraft": kraft, "envelope": envelope, "tube": tube, "bubbles": bubbles,
+    "kraftbag": kraftbag, "evidence": evidence, "urn": urn, "badges": badges,
+}
+HELD = {"lid": lid, "till": till, "hook": hook, "stamp": stamp}
+
+
+# ── Under the wreck, seen from the pit side: the picture of the fall, before it, without Hugo and with the car on its own.
+LIFT = (205, 262, 620, 246)
+
+
+def wreck_room():
+    picture = paint("plate_lift_raised")
+    floor = Image.fromarray(paint("plate_loc_hardware")[872:986, 826:1066]).resize((330, 130), Image.LANCZOS)
+    def lay(patch, hole, at):
+        nonlocal picture
+        patch = np.asarray(patch)
+        canvas = np.zeros_like(picture)
+        x, y = at
+        canvas[y:y + patch.shape[0], x:x + patch.shape[1]] = patch
+        mask = np.zeros(picture.shape[:2], np.uint8)
+        cv2.fillPoly(mask, [np.array(hole, np.int32)], 255)
+        xs, ys, w, h = cv2.boundingRect(mask)
+        picture = cv2.seamlessClone(canvas, picture, mask, (xs + w // 2, ys + h // 2), cv2.NORMAL_CLONE)
+    # The planks right of Hugo go on behind him, then under the car: plain copies with soft edges, so that the
+    # lamp's light on them is not smeared by the car's shadow.
+    plate = paint("plate_lift_raised")
+    wall = plate[300:404, 612:700]
+    wall = np.vstack([wall[40:0:-1], wall])
+    run = np.hstack([wall, wall[:, ::-1], wall])[:, :236]
+    soft = np.zeros(picture.shape[:2], np.float32)
+    soft[256:404, 396:616] = 1
+    soft = cv2.GaussianBlur(soft, (0, 0), 5)[..., None]
+    behind = picture.copy()
+    behind[260:404, 388:624] = run
+    picture = (picture * (1 - soft) + behind * soft).astype(np.uint8)
+    lay(floor, [(392, 401), (700, 401), (700, 512), (392, 512)], (382, 392))
+    x, y, w, h = LIFT
+    return np.asarray(Image.fromarray(picture[y:y + h, x:x + w]).resize((960, round(960 * h / w)), Image.LANCZOS))
+
+
+def crate():
+    picture = paint("plate_lift_raised").copy()
+    # Hugo's arm is across it: the slats beside his hand go on where it was.
+    slats = picture[400:486, 617:655].copy()
+    for left in (579, 541):
+        picture[400:486, left:left + 38] = slats
+    return fit(cut(picture, [(550, 412), (654, 410), (684, 412), (687, 420), (684, 468), (660, 474), (650, 482), (550, 482)], 3, 4), 260)
+
+
+def wreck_car():
+    rgba = cut("plate_lift_raised", [
+        (336, 60), (520, 62), (640, 60), (720, 80), (720, 262), (716, 270), (660, 272), (650, 262), (640, 268),
+        (620, 268), (606, 262), (560, 268), (556, 290), (540, 301), (520, 300), (508, 288), (502, 268), (440, 262), (436, 268), (416, 270), (392, 262),
+        (380, 248), (376, 210), (352, 206), (338, 190)], 5, 4)
+    # Only what hangs over the crates: the panel never shows more of it.
+    scale = 960 / LIFT[2] / 2
+    return trim(np.asarray(Image.fromarray(rgba[-260:]).resize((round(rgba.shape[1] * scale), round(260 * scale)), Image.LANCZOS)))
+
+
+CHAIR = [(694, 440), (712, 424), (742, 420), (760, 428), (768, 470), (800, 494), (826, 508), (818, 520), (806, 524), (822, 590), (812, 596), (790, 530),
+         (764, 540), (746, 560), (730, 604), (716, 600), (736, 530), (712, 500)]
+POST, SHED, GROCER, GARAGE = "plate_loc_post", "plate_loc_shed", "plate_loc_grocery", "plate_loc_garage_one_arm"
+WOOD = "mechanic_plate_springs"
+PROPS = {
+    "hand": hand,
+    "parcel": parcel,
+    "wheel": wheel,
+    "wrench": wrench,
+    "barrier": barrier,
+    "boards": boards,
+    "caster": caster,
+    "wreck-room": wreck_room,
+    "wreck-car": wreck_car,
+    "crate": crate,
+    "butt": lambda: fit(cut(SHED, [(404, 622), (412, 608), (435, 597), (460, 592), (490, 596), (515, 607), (527, 620), (526, 640), (530, 660), (530, 700), (527, 740),
+                                   (518, 775), (500, 790), (470, 798), (445, 794), (425, 782), (410, 768), (403, 740), (400, 700), (402, 660), (405, 640)]), 300),
+    "rolls": lambda: fit(cut(SHED, [(1168, 470), (1172, 440), (1185, 420), (1200, 414), (1218, 412), (1225, 406), (1400, 440), (1425, 455), (1428, 480), (1424, 505),
+                                    (1430, 520), (1430, 545), (1425, 562), (1412, 565), (1370, 558), (1220, 520), (1190, 512), (1180, 500), (1172, 490)]), 420),
+    "spools": lambda: fit(cut(POST, [(1161, 555), (1180, 547), (1200, 551), (1207, 560), (1207, 590), (1214, 590), (1226, 594), (1224, 550), (1236, 542), (1262, 538),
+                                     (1290, 543), (1302, 552), (1298, 566), (1300, 590), (1298, 612), (1302, 624), (1290, 634), (1262, 638), (1230, 632), (1226, 636),
+                                     (1200, 636), (1196, 622), (1176, 622), (1160, 616)]), 300),
+    "pan": lambda: fit(cut(POST, [(928, 474), (936, 470), (950, 465), (975, 463), (1000, 465), (1018, 471), (1026, 474), (1024, 484), (1014, 494), (1000, 502), (985, 505),
+                                  (965, 505), (948, 497), (938, 487), (930, 484)], 3, 3), 220),
+    "weight": lambda: fit(cut(POST, [(878, 501), (886, 499), (894, 502), (894, 507), (892, 511), (901, 513), (902, 520), (901, 543), (896, 549), (885, 551), (875, 549),
+                                     (870, 543), (870, 518), (872, 511), (881, 509), (880, 506)], 3, 3), 120),
+    "sack": lambda: fit(cut(POST, [(700, 318), (712, 316), (728, 303), (745, 301), (765, 304), (790, 302), (797, 312), (786, 322), (792, 330), (805, 342), (814, 358),
+                                   (818, 375), (815, 400), (820, 415), (828, 428), (815, 434), (780, 435), (762, 441), (740, 434), (710, 428), (690, 420), (671, 420),
+                                   (680, 405), (690, 395), (684, 380), (688, 362), (700, 345), (712, 337), (703, 330)]), 220),
+    "apples": lambda: fit(cut(GROCER, [(266, 739), (280, 735), (327, 703), (334, 700), (341, 703), (420, 725), (430, 730), (431, 755), (429, 772), (432, 795), (375, 832),
+                                       (366, 830), (272, 799), (268, 795), (270, 770)]), 220),
+    "tyres": lambda: fit(cut(GARAGE, [(1289, 100), (1296, 82), (1318, 73), (1345, 71), (1380, 76), (1402, 92), (1404, 120), (1402, 158), (1385, 173), (1350, 180),
+                                      (1312, 176), (1291, 162), (1288, 130)]), 220),
+    "rim": lambda: fit(cut(GARAGE, [(1401, 160), (1406, 138), (1422, 124), (1445, 121), (1468, 130), (1482, 150), (1484, 178), (1472, 197), (1445, 207), (1425, 204),
+                                    (1408, 188)]), 200),
+    "alternator": lambda: fit(cut(GARAGE, [(1273, 218), (1280, 204), (1300, 199), (1318, 205), (1334, 218), (1337, 234), (1334, 248), (1322, 256), (1304, 260), (1284, 252),
+                                           (1276, 238)], 5, 5), 200),
+    "muffler": lambda: fit(cut(GARAGE, [(1342, 236), (1358, 238), (1364, 233), (1380, 236), (1412, 248), (1418, 262), (1424, 266), (1422, 278), (1410, 280), (1402, 286),
+                                        (1376, 278), (1358, 266), (1356, 256), (1344, 250)], 3, 3), 220),
+    "battery": battery,
+    "jerrycan": lambda: fit(cut("plate_lift_raised", [(245, 250), (250, 240), (262, 238), (276, 238), (283, 246), (287, 252), (287, 290), (246, 290)], 3, 3), 160),
+    "ground-shed": lambda: ground(SHED, (528, 660, 470, 226), (960, 460), .8),
+    "ground-hardware": lambda: ground("plate_loc_hardware", (772, 846, 288, 138), (960, 460), .72),
+    "ground-grocery": lambda: ground(GROCER, (452, 590, 284, 136), (960, 460), .78),
+    "ground-townhall": lambda: ground("plate_loc_townhall", (384, 700, 204, 98), (960, 460), .78),
+    "ground-police": lambda: ground("plate_loc_police", (312, 860, 246, 118), (960, 460), .78),
+    "ground-drawer": lambda: ground(WOOD, (120, 480, 1000, 480), (960, 460), .92, (112, 38, 28)),
+    "ground-counter": lambda: ground(WOOD, (300, 640, 1100, 385), (960, 336), .8),
+}
+PROPS |= {f"box-{name}": lambda draw=draw: sketched(draw) for name, draw in BOXES.items()}
+PROPS |= {f"held-{name}": lambda draw=draw: sketched(draw) for name, draw in HELD.items()}
+# A folding chair of the meeting room, and the wrench of the bottom drawer hung by its ring.
+PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
+PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
+
+# Backgrounds fill their frame; everything else comes on magenta.
+OPAQUE = {"wreck-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
+
+
+def unkeyed(picture):
+    """Magenta to transparency, and its glow off the ink."""
+    r, g, b = (picture[..., i].astype(np.float32) for i in range(3))
+    key = np.minimum(r, b) - g
+    alpha = 1 - np.clip((key - 40) / 110, 0, 1)
+    rim = cv2.dilate((alpha < 1).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    spill = np.where(rim, np.maximum(key, 0), 0)
+    return np.dstack([r - spill, g, b - spill, alpha * 255]).clip(0, 255).astype(np.uint8)
+
+
+def framed(rgba, size):
+    """Whole and undistorted in `size`, standing on its lower edge; a small difference in proportions is taken up."""
+    (width, height), (h, w) = size, rgba.shape[:2]
+    if abs(w / h / (width / height) - 1) < .08:
+        return np.asarray(Image.fromarray(rgba).resize(size, Image.LANCZOS))
+    scale = min(width / w, height / h)
+    small = Image.fromarray(rgba).resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+    frame = Image.new("RGBA", size)
+    frame.paste(small, ((width - small.width) // 2, height - small.height))
+    return np.asarray(frame)
+
+
+def painted_final(name):
+    source, path = RAW / "search" / f"{name}.png", OUT / f"{name}.webp"
+    if not source.exists():
+        return None
+    size = Image.open(path).size
+    if name in OPAQUE:
+        return np.asarray(ImageOps.fit(Image.open(source).convert("RGB"), size, Image.LANCZOS))
+    return framed(trim(unkeyed(np.asarray(Image.open(source).convert("RGB")))), size)
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for name in sys.argv[1:] or PROPS:
+    final = painted_final(name)
+    picture = PROPS[name]() if final is None else final
+    path = OUT / f"{name}.webp"
+    Image.fromarray(np.ascontiguousarray(picture)).save(path, quality=84, method=6, alpha_quality=90)
+    print(f"{path.relative_to(ROOT)}: {picture.shape[1]}x{picture.shape[0]}, {path.stat().st_size // 1024} kB{" (final)" if final is not None else ""}")

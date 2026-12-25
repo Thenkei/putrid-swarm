@@ -2,7 +2,7 @@ import { circuit, directory, haul, padlock, records, rummage, scale, stack, timi
 
 export const scavengeFr = {
   hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte jusque dans la rue. Une mauvaise prise et c’est fini.',
-  back: 'Laisser tomber', cost: '{duration} dès le premier geste', loaded: 'Total',
+  back: 'Laisser tomber', cost: '{duration} dès le premier geste',
   paid: '{duration} déjà décomptées', ifRetry: 'Nouvel essai · ',
   retry: 'Réessayer · {duration}', spent: 'Tentative ratée · −{duration}', routeTest: 'Tester le passage', routeBroken: 'Le passage s’arrête à la pièce {n}.', inletBlocked: 'La première pièce bloque l’entrée.',
   cleanJob: 'Travail propre · le meilleur du lot',
@@ -26,7 +26,6 @@ export const scavengeFr = {
     late: 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.',
     take: 'Emporter le détecteur',
   },
-  scale: 'Choisissez deux étiquettes dont la somme donne le chiffre demandé. Retouchez une étiquette pour la reposer.',
   circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.',
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
@@ -46,7 +45,6 @@ export const scavengeFr = {
   padlock: 'Bloquez chaque encoche mobile sous le repère en laiton, à midi. Commencez par la bague extérieure.',
   catchRing: 'Bloquer la bague', ringCount: '{n} bagues sur 3 en place', slipped: 'L’encoche était vers {hour} h. Visez midi.',
   lockOpen: 'L’anse est ouverte.', take: 'Récupérer le matériel',
-  wrongSum: 'Total de {n} {unit} au lieu de {target} {unit}.',
   directory: 'Retrouvez le point de livraison dans l’annuaire local.',
   directoryOpen: 'Ouvrir l’annuaire',
   directoryMiss: 'Cette livraison ne correspond pas à l’avis de passage.',
@@ -70,6 +68,15 @@ export const scavengeFr = {
     fell: '{n} {n:pièce reposait|pièces reposaient} encore dessus. Tout s’est écroulé.',
     /** Said by a screen reader, piece by piece. */
     piece: 'Pièce {n}', marked: 'marquée à la craie', under: 'sous : {list}', bare: 'rien dessus',
+  },
+  /** Things weighed against each other (core/weighing.ts). */
+  scales: {
+    hint: 'Posez un objet sur le plateau : son poids se marque à la craie, et la balance dit ce qui manque. Il en faut deux, pile le compte. Un kilo de trop et tout tombe.',
+    allowance: 'Au-delà de {free} pesées, chacune coûte {duration} de jour.',
+    missing: 'Il manque', weighings: 'Pesées : {n} sur {free}', fumbled: 'Pesées : {n} · temps perdu : −{duration}',
+    full: 'Le plateau n’en prend que deux. Il faut en ôter un.', dropped: '{n} {unit} de trop. Le plateau a tout lâché.',
+    unknown: 'poids inconnu', onPan: 'sur le plateau', apple: 'Cagette {n}', sack: 'Sac {n}',
+    parts: { battery: 'Batterie', tyres: 'Pneus', alternator: 'Alternateur', jerrycan: 'Jerrican', rim: 'Jante', crate: 'Caisse', muffler: 'Silencieux' },
   },
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
   pull: {
@@ -100,7 +107,7 @@ export const scavengeFr = {
     garage: {
       workbench: timing('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents. La batterie bouge. Derrière, un paquet de ressorts.', 'Tirer'),
       locker: padlock('Trois clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée.'),
-      storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge'),
+      storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge', 'parts'),
       shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
       toolchest: stack('Le tiroir du bas', 'Les clés ont été jetées en travers du tiroir. Gérard a marqué à la craie les deux qui coincent la boîte de ressorts.', 'wrench'),
       wreck: haul('Fin de course', 'Deux caisses sous l’épave, attachées ensemble. À chaque accroc, le cliquet du pont lâche un cran et la voiture descend d’un doigt.', 'crate'),
@@ -116,7 +123,7 @@ export const scavengeFr = {
     },
     grocery: {
       batteries: padlock('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),
-      crates: scale('La bascule du primeur', 'La trappe tire sur la bascule. De l’autre côté, deux crochets vides à hauteur de cagette.', 'kg', 'Contrepoids'),
+      crates: scale('La bascule du primeur', 'La trappe tire sur la bascule. De l’autre côté, deux crochets vides à hauteur de cagette.', 'kg', 'Contrepoids', 'apples'),
       fridge: circuit('Le serpentin', 'Le frigo est mort. Le cuivre du serpentin vaut de l’or, à condition de le sortir en un seul morceau.'),
       trolley: timing('La quatrième roue', 'Le caddie dévale le parking. Sa roue folle se redresse une fraction de seconde à chaque tour.', 'Freiner', 'spin'),
       backroom: stack('Revenez demain', 'On a barricadé la porte avec ce qui traînait. Deux planches à la craie tiennent tout le reste. Par la vitre, je distingue des cagettes et une lampe de poche.', 'plank'),
@@ -131,7 +138,7 @@ export const scavengeFr = {
       parcels: rummage('Retour à l’expéditeur', 'Le chariot déborde de colis jamais livrés. Deux cliquettent de piles et de ressorts. Chaque secousse résonne sous la verrière du tri.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe matelassée', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
       string: haul('Le nœud du facteur', 'Le préposé a noué la ficelle au premier crochet, le fil de fer au dernier. Entre les deux, toute une carrière.', 'string'),
       cage: padlock('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux.'),
-      sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau'),
+      sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
       bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est à l’envers. Deux rayons tordus frôlent un trait de craie à chaque tour.', 'Saisir le rayon', 'spin'),
       minitel: directory('3615 PLANQUE', 'Un vieil avis de passage dépasse du terminal. Tournée B, arrêt 12. Le facteur a gardé une copie locale de son annuaire de livraison.', ['B / 12', 'B / 17', 'D / 12']),
     },

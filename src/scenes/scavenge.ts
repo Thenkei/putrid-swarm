@@ -1,6 +1,8 @@
 import './scavenge.css';
 import { haulBoard } from './haul-board';
+import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
+import { CONTAINERS, cssProp, floorOf, HELD, wheelOf, type PropName } from './search-props';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
@@ -11,7 +13,7 @@ import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
 import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, scaleWeights, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle, type ScaleShape } from '../core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, rummageNoise } from '../core/street-noise';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
@@ -100,9 +102,9 @@ export class ScavengePanel {
       photo.classList.add('records-photo');
     }
     if (url) photo.style.backgroundImage = `url("${url}")`;
-    // The pile and the haul word their own hint, with what the board allows.
+    // The pile, the haul and the scales word their own hint, with what the board allows.
     if (puzzle.kind === 'timing') this.offerHint(s.timing[puzzle.motion]);
-    else if (puzzle.kind !== 'stack' && puzzle.kind !== 'haul') this.offerHint(s[puzzle.kind]);
+    else if (puzzle.kind !== 'stack' && puzzle.kind !== 'haul' && puzzle.kind !== 'scale') this.offerHint(s[puzzle.kind]);
     this.root.setAttribute('role', 'dialog');
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
@@ -136,22 +138,23 @@ export class ScavengePanel {
     }
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
-      case 'scale': this.scale(puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
+      case 'scale': scaleBoard(this.desk(plate), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
       case 'circuit': this.circuit(tuning.circuit, rng); break;
       case 'padlock': this.padlock(tuning.ringPace, rng); break;
-      case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng); break;
-      case 'rummage': this.rummage(puzzle, tuning.rummage, rng, spot.key === 'bench'); break;
+      case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng, spot.key, plate); break;
+      case 'rummage': this.rummage(puzzle, tuning.rummage, rng, spot.key === 'bench', CONTAINERS[spot.key]); break;
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
-      case 'stack': stackBoard(this.desk(), puzzle.piece, tuning.stack, rng); break;
-      case 'haul': haulBoard(this.desk(), puzzle.load, tuning.haul, rng); break;
+      case 'stack': stackBoard(this.desk(plate), puzzle.piece, tuning.stack, rng); break;
+      case 'haul': haulBoard(this.desk(plate), puzzle.load, tuning.haul, rng); break;
     }
   }
 
-  private desk(): SearchDesk {
+  private desk(plate: string): SearchDesk {
     return {
       board: this.board,
+      floor: floorOf(plate),
       resume: this.options.resume,
       lostBefore: this.options.extraMinutes ?? 0,
       gesture: () => this.gesture(),
@@ -541,56 +544,6 @@ export class ScavengePanel {
     this.focus();
   }
 
-  private scale(unit: string, gauge: string, shape: ScaleShape, rng: Rng): void {
-    const s = S().scavenge;
-    const { weights, target } = scaleWeights(rng, shape);
-    const selected = new Set<number>();
-    const saved = this.options.resume;
-    if (saved?.kind === 'scale' && saved.weight) selected.add(saved.weight);
-    const load = el('b');
-    const dial = el('div', { class: 'salvage-readout' }, [
-      el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${target} ${unit}` })]), el('span', {}, [s.loaded, load]),
-    ]);
-    // The beam leans towards the heavier side, as far as it goes when the pan is empty or holds twice too much.
-    const picked = [el('i'), el('i')];
-    const asked = el('i');
-    asked.style.setProperty('--load', '1');
-    const balance = el('div', { class: 'salvage-balance' }, [
-      el('span', { class: 'balance-post' }),
-      el('div', { class: 'balance-beam' }, [[asked], picked].map(load => el('div', { class: 'balance-pan' }, [el('div', {}, load)]))),
-    ]);
-    balance.setAttribute('aria-hidden', 'true');
-    const pieces = el('div', { class: 'salvage-weights' });
-    pieces.style.setProperty('--tags', String(weights.length));
-    const update = (): number => {
-      const tags = [...selected];
-      const sum = tags.reduce((n, value) => n + value, 0);
-      load.textContent = `${sum} ${unit}`;
-      for (const [index, load] of picked.entries()) {
-        load.hidden = tags[index] === undefined;
-        load.style.setProperty('--load', String(Math.min(1, (tags[index] ?? 0) / target)));
-      }
-      balance.style.setProperty('--tilt', (11 * Math.max(-1, Math.min(1, (sum - target) / target))).toFixed(1));
-      for (const btn of pieces.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(selected.has(Number(btn.value))));
-      return sum;
-    };
-    for (const weight of weights) {
-      const button = this.button(`${weight} ${unit}`, () => {
-        if (selected.has(weight)) selected.delete(weight);
-        else selected.add(weight);
-        const sum = update();
-        this.status.textContent = '';
-        if (selected.size !== 2) return this.options.progress?.({ kind: 'scale', weight: [...selected][0] ?? 0 });
-        if (sum === target) this.solved();
-        else this.miss(fmt(s.wrongSum, { n: sum, unit, target }));
-      });
-      button.value = String(weight);
-      pieces.append(button);
-    }
-    update();
-    this.board.append(balance, dial, pieces);
-  }
-
   private circuit(shape: CircuitShape, rng: Rng): void {
     const board = circuitTiles(rng, shape);
     const { tiles } = board;
@@ -756,12 +709,20 @@ export class ScavengePanel {
     this.board.append(housing, el('div', { class: 'lock-controls' }, [progress, action]));
   }
 
-  private timing(action: string, motion: CatchMotion, width: number, rng: Rng): void {
+  private timing(action: string, motion: CatchMotion, width: number, rng: Rng, key: string, plate: string): void {
     const s = S().scavenge;
     const needle = el('i', { class: 'catch-needle' });
     const band = el('i', { class: 'catch-band' });
     const track = el('span', { class: `catch-track catch-${motion}` }, [band, needle]);
     track.setAttribute('aria-hidden', 'true');
+    if (motion === 'spin') track.style.setProperty('--wheel', cssProp(wheelOf(plate)));
+    const held = HELD[key];
+    if (held) {
+      track.classList.add('catch-held');
+      for (const [name, value] of Object.entries({ art: cssProp(held.art), width: `${held.width}px`, height: `${held.height}px`, top: `${held.top ?? 0}px` })) {
+        track.style.setProperty(`--held-${name}`, value);
+      }
+    }
     const bands = catchBands(rng, width);
     let count = this.options.resume?.kind === 'timing' ? 1 : 0;
     let phase = rng.next() * 2;
@@ -811,7 +772,7 @@ export class ScavengePanel {
     this.board.append(grab);
   }
 
-  private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean): void {
+  private rummage(puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, bench: boolean, pictures?: readonly PropName[]): void {
     const s = S().scavenge;
     const pile = new Rummage(rng, shape);
     const saved = this.options.resume;
@@ -853,6 +814,8 @@ export class ScavengePanel {
       const reveal = el('small', { class: 'rummage-reveal', text: s.rummageUnknown });
       const gesture = el('span', { class: 'rummage-gesture' });
       gesture.setAttribute('aria-hidden', 'true');
+      const picture = pictures?.[item];
+      if (picture) gesture.style.backgroundImage = cssProp(picture);
       const cost = pile.cost(item);
       const loud = cost > 1;
       // A loud container's cost rides on its tag, not its button: the button stays one line at every width.

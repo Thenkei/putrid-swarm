@@ -3,7 +3,7 @@ import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
   hint: 'A hint', hideHint: 'Hide', noiseRisk: 'They can hear you outside. One wrong pick ends the attempt.',
-  back: 'Leave it', cost: '{duration} on your first move', loaded: 'Total',
+  back: 'Leave it', cost: '{duration} on your first move',
   paid: '{duration} already spent', ifRetry: 'If you retry · ',
   retry: 'Retry · {duration}', spent: 'Attempt lost · {duration} spent.', routeTest: 'Test the route', routeBroken: 'The line stops at tile {n}.', inletBlocked: 'The first tile blocks the inlet.',
   cleanJob: 'Clean job · the best of the lot',
@@ -24,7 +24,6 @@ export const scavengeEn: typeof scavengeFr = {
     late: 'Too late for number four: it works again, and nothing cuts out any more. Ten seconds that will be no use to anyone.',
     take: 'Take the detector',
   },
-  scale: 'Pick exactly two tags that add up to the number asked for. Tap a tag again to put it back.',
   circuit: 'Turn the pieces to make one continuous line between the two arrows, then test it.',
   circuitAllowance: 'Past {free} turned pieces, each one costs {duration} of daylight.', circuitTurns: 'Pieces turned: {n} of {free}', circuitFumbled: 'Pieces turned: {n} · fumbling: −{duration}',
   tile: 'Piece {n}', directions: ['up', 'right', 'down', 'left'],
@@ -44,7 +43,6 @@ export const scavengeEn: typeof scavengeFr = {
   padlock: 'Catch each moving notch inside the brass mark at twelve o’clock. Work from the outside in.',
   catchRing: 'Catch ring', ringCount: '{n} of 3 rings set', slipped: 'The notch was near {hour} o’clock. Aim for twelve.',
   lockOpen: 'The shackle is open.', take: 'Take supplies',
-  wrongSum: 'The total was {n} {unit} instead of {target} {unit}.',
   directory: 'Look up the delivery stop in the local directory.',
   directoryOpen: 'Open directory',
   directoryMiss: 'That delivery doesn’t match the slip.',
@@ -66,6 +64,14 @@ export const scavengeEn: typeof scavengeFr = {
     moved: 'Moved: {n} of {free}', fumbled: 'Moved: {n} · time lost: −{duration}', found: 'chalked: {n} / {total}',
     fell: '{n} {n:piece was|pieces were} still resting on it. The whole lot came down.',
     piece: 'Piece {n}', marked: 'marked in chalk', under: 'under: {list}', bare: 'nothing on top',
+  },
+  scales: {
+    hint: 'Set something on the pan: its weight is chalked on it, and the scales say what is missing. It takes two, to the kilo. A touch too much and the lot comes down.',
+    allowance: 'Past {free} weighings, each one costs {duration} of daylight.',
+    missing: 'Missing', weighings: 'Weighings: {n} of {free}', fumbled: 'Weighings: {n} · time lost: −{duration}',
+    full: 'The pan only holds two. Take one off first.', dropped: '{n} {unit} too much. The pan let everything go.',
+    unknown: 'weight unknown', onPan: 'on the pan', apple: 'Crate {n}', sack: 'Sack {n}',
+    parts: { battery: 'Battery', tyres: 'Tyres', alternator: 'Alternator', jerrycan: 'Jerrycan', rim: 'Rim', crate: 'Crate', muffler: 'Muffler' },
   },
   pull: {
     hint: 'Hold to pull, let go to slacken. A snag has to come through in one pull: reach it while the gauge is still below its mark. Let go halfway and it slips back.',
@@ -95,7 +101,7 @@ export const scavengeEn: typeof scavengeFr = {
     garage: {
       workbench: timing('The hiccuping vice', 'The vice loosens when the compressor hiccups. The battery shifts. A bag of springs behind it.', 'Pull free'),
       locker: padlock('Three clicks to closing time', 'The mechanic fitted a cutaway padlock to his locker so he could show off the works. The key is inside, naturally, with his sheet offcuts and an opened box of shotgun shells.'),
-      storeroom: scale('Stocktake by weight', 'Two spaces in the goods lift. On the gate Gérard wrote “EXACT WEIGHT” and underlined it three times.', 'kg', 'Lift load'),
+      storeroom: scale('Stocktake by weight', 'Two spaces in the goods lift. On the gate Gérard wrote “EXACT WEIGHT” and underlined it three times.', 'kg', 'Lift load', 'parts'),
       shelves: rummage('The parts man’s boxes', 'The top shelf sags under unlabelled boxes. Two weigh what real spares weigh. Every box you lift sets the whole rack shaking.', 'Weigh', ['Metal crate', 'Square can', 'Greasy box', 'Taped box', 'Peugeot box', 'Plain box'], 'Heavy and dense: parts', ['Light: manuals', 'Soft: rags'], 'weigh'),
       toolchest: stack('The bottom drawer', 'Wrenches thrown crosswise into the drawer. Gérard chalked the two that are pinning down the box of springs.', 'wrench'),
       wreck: haul('Going down', 'Two crates under the wreck, tied together. Every snag slips the lift’s ratchet a notch, and the roof comes down another inch.', 'crate'),
@@ -111,7 +117,7 @@ export const scavengeEn: typeof scavengeFr = {
     },
     grocery: {
       batteries: padlock('Anti-theft', 'The battery stand is locked with an anti-theft padlock, the one they demonstrate at the till. Three rings, a brass mark, and the batteries just behind the glass.'),
-      crates: scale('The grocer’s seesaw', 'The hatch pulls on the scales. Two empty hooks hang at crate height on the other side.', 'kg', 'Counterweight'),
+      crates: scale('The grocer’s seesaw', 'The hatch pulls on the scales. Two empty hooks hang at crate height on the other side.', 'kg', 'Counterweight', 'apples'),
       fridge: circuit('The cooling coil', 'The fridge is dead. Its copper coil is worth a fortune if it comes out in one piece.'),
       trolley: timing('The fourth wheel', 'The trolley rolls down the car park. For a split second every turn, the wobbly wheel straightens up.', 'Stamp brake', 'spin'),
       backroom: stack('Back tomorrow', 'Someone barred the door with whatever was lying about. Two chalked planks hold up the rest. I can see crates and a torch through the glass.', 'plank'),
@@ -126,7 +132,7 @@ export const scavengeEn: typeof scavengeFr = {
       parcels: rummage('Return to sender', 'The trolley is piled with parcels that never went out. Two rattle with batteries and springs. Every shake rings round the glass roof of the sorting hall.', 'Shake', ['Tin box', '“Fragile” parcel', 'Brown parcel', 'Padded envelope', 'Tied-up parcel', 'Cardboard tube'], 'It rattles: batteries', ['Paper sliding', 'Something soft'], 'shake'),
       string: haul('The postman’s knot', 'The clerk tied string to the first hook and wire to the last. A lifetime’s work in between.', 'string'),
       cage: padlock('Registered lock', 'The postman sent the cage key to himself by registered mail. You can see the envelope through the bars.'),
-      sacks: scale('Last collection', 'Two sacks per collection. The last shipment’s weight is still on the slip.', 'kg', 'Dispatch slip'),
+      sacks: scale('Last collection', 'Two sacks per collection. The last shipment’s weight is still on the slip.', 'kg', 'Dispatch slip', 'sacks'),
       bicycle: timing('One last delivery', 'The mail carrier’s bike is upside down. Two bent spokes skim a chalk mark on each turn.', 'Catch spoke', 'spin'),
       minitel: directory('3615 PLANQUE', 'An old parcel slip is tucked under the terminal. Route B, stop 12. The postman kept an offline copy of the delivery directory.', ['B / 12', 'B / 17', 'D / 12']),
     },

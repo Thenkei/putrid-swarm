@@ -1,44 +1,46 @@
-/* The haul puzzle: the scene is a drawing in the sheet's own brown ink, the gauge and the hold button are the controls. */
+/* The haul puzzle: a painted scene (search-props.ts) with the line drawn over it, then the gauge and the hold button. */
 .haul-bench { display: grid; gap: 12px; }
 .haul-scene {
   --ink: #1b130b;
+  --body: #a9ada0;
+  --lay: #e6e8da;
+  --thick: 2.6px;
   display: block;
   width: 100%;
   aspect-ratio: 480 / 168;
   border-radius: 3px;
-  background: radial-gradient(ellipse at 40% 30%, #5b4c36, #0000 75%), #2d2519;
+  background: #2d2519;
+  box-shadow: 0 0 0 1px #150e07;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* The interface lets presses through to the stage: this drawing is held like a button. */
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-.haul-scene * { vector-effect: non-scaling-stroke; }
-.haul-line { fill: none; stroke: #b9bcae; stroke-width: 2.6; filter: drop-shadow(0 1px 0 #120c06); }
-.haul-load-string .haul-line, .haul-load-parcel .haul-line { stroke: #d9b980; stroke-width: 3.2; }
-.haul-load-crate .haul-line { stroke: #c4a474; stroke-width: 4; }
-.haul-snag { fill: none; stroke: #cfd2c3; stroke-width: 2.4; filter: drop-shadow(0 1px 1px #120c06); }
-.haul-load-string .haul-snag { stroke: #7a5a2f; stroke-width: 2.2; }
-.haul-ball { fill: #dcbd86; }
-.haul-reel { fill: #6d4c2b; stroke: var(--ink); stroke-width: 2; }
-.haul-wound { fill: #8d9084; stroke: #474a41; stroke-width: 3; stroke-dasharray: 5 2; }
-.haul-load-string .haul-wound { fill: #c8a56c; stroke: #8a6735; }
-.haul-spoke { stroke: #4b321a; stroke-width: 4; opacity: .62; }
-.haul-hub { fill: #a7a291; stroke: var(--ink); stroke-width: 2; }
-.haul-ground { fill: none; stroke: #16100a; stroke-width: 3; }
-.haul-fill { fill: #40331f; }
-.haul-coil { fill: none; stroke: #b9bcae; stroke-width: 2.4; }
-.haul-load-string .haul-coil { stroke: #d9b980; }
-.haul-post { fill: #775636; stroke: var(--ink); stroke-width: 2; }
-.haul-eye { fill: #171009; stroke: #c9a35a; stroke-width: 3.4; }
-.haul-parcel rect { fill: #b58d57; stroke: var(--ink); stroke-width: 2; }
-.haul-crate rect { fill: #96713f; stroke: var(--ink); stroke-width: 2; }
-.haul-slats { stroke: #5d4322; stroke-width: 2; }
-.haul-tie { fill: none; stroke: #ead09a; stroke-width: 2.4; }
-.haul-ridge { fill: #7b6d55; stroke: var(--ink); stroke-width: 2; }
-.haul-load-crate .haul-ridge { fill: #6d6a60; }
-.haul-butt { fill: #3c5c80; stroke: var(--ink); stroke-width: 2.5; }
-.haul-hoop { fill: none; stroke: #2a4260; stroke-width: 5; }
-.haul-car { fill: #77412f; stroke: var(--ink); stroke-width: 2.5; }
-.haul-sill { stroke: #c0a17a; stroke-width: 3; }
-.haul-wheel { fill: #1d1a16; stroke: #0e0b08; stroke-width: 3; }
+.haul-scene:active { cursor: grabbing; }
+.haul-load-string, .haul-load-parcel { --body: #cfa766; --lay: #f3d9a0; --thick: 3.4px; }
+.haul-load-crate { --body: #bd955c; --lay: #ecd09a; --thick: 5px; }
+/* A line that is about to give goes white. */
+.haul-scene.tight { --body: #f2c9a4; --lay: #fff3dc; }
+.haul-ink, .haul-body, .haul-lay { fill: none; }
+.haul-ink { stroke: var(--ink); stroke-width: calc(var(--thick) + 2.6px); }
+.haul-body { stroke: var(--body); stroke-width: var(--thick); }
+.haul-lay { stroke: var(--lay); stroke-width: calc(var(--thick) * .42); stroke-dasharray: 4 4; stroke-linecap: butt; }
+.haul-ball { fill: var(--body); stroke: var(--ink); stroke-width: 2.4; }
+.haul-load-string .haul-snag .haul-body { stroke: #f0d298; stroke-width: 2.4; }
+.haul-load-string .haul-snag .haul-ink { stroke-width: 4.4; }
+.haul-iron { fill: none; stroke: #5a5145; stroke-width: 5; filter: drop-shadow(0 0 .8px #120c06) drop-shadow(0 0 .8px #120c06) drop-shadow(1px 1px 1px #120c06); }
+.haul-dusk { fill: #17100699; opacity: .42; }
+.haul-shade { fill: #0d0804; opacity: .5; filter: blur(3px); }
+.haul-gap { fill: #0f0a06; }
+.haul-tie { fill: none; stroke: #d8b273; stroke-width: 4; }
+.haul-stone { fill: #6d5a45; stroke: var(--ink); stroke-width: 2; filter: drop-shadow(1px 2px 2px #0c0703a0); }
+.haul-stone .haul-stone-face { fill: #947c5fd0; stroke: #b99f7a; stroke-width: 1.2; }
+.haul-stone .haul-stone-crack { fill: none; stroke: #4a3a2a; stroke-width: 1.3; }
 
 .haul-gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: #dacaab; font-size: 18px; }
 .haul-track {

@@ -6,6 +6,7 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import type { SearchDesk } from './search-desk';
+import { cssProp } from './search-props';
 
 /** Pictures each skin has to share out between the pieces (stack-board.css). */
 const LOOKS = 6;
@@ -36,6 +37,8 @@ export function stackBoard(desk: SearchDesk, skin: StackPieceSkin, shape: StackS
   let lost = desk.lostBefore;
 
   const floor = el('div', { class: `stack-floor stack-${skin}` });
+  // The wrenches lie in their drawer.
+  floor.style.setProperty('--ground', cssProp(skin === 'wrench' ? 'ground-drawer' : desk.floor));
   floor.style.setProperty('--floor-width', String(STACK_FLOOR.width));
   floor.style.setProperty('--floor-height', String(STACK_FLOOR.height));
   floor.style.setProperty('--thickness', String(STACK_FLOOR.thickness));

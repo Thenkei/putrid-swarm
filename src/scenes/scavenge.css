@@ -89,13 +89,12 @@
   .scavenge .rummage-pile { grid-template-columns: repeat(auto-fit,minmax(min(100%, 132px), 1fr)); gap: 9px 5px; }
   .scavenge .rummage-item { min-width: 0; padding: 6px; }
   .scavenge .rummage-item strong { font-size: 16px; }
-  .scavenge .rummage-item:has(> button:first-child) { grid-template-columns: 21px 1fr; }
-  .scavenge .rummage-item > button:first-child, .scavenge .rummage-actions { grid-column: 1 / -1; }
+  .scavenge .rummage-item { grid-template-columns: 34px minmax(0, 1fr); column-gap: 6px; }
+  .scavenge .rummage-gesture { height: 36px; }
   .scavenge .rummage-noise { position: sticky; top: 0; z-index: 1; background: #313329; padding: 3px; }
   .scavenge :is(.salvage-main,.salvage-play):has(.rummage-noise) { scroll-padding-top: 32px; }
   .scavenge .rummage-reveal { min-height: 1.55em; }
   .scavenge .rummage-actions .salvage-piece { font-size: 15px; }
-  .scavenge .salvage-weights { grid-template-columns: repeat(auto-fit,minmax(52px,1fr)); }
   .scavenge .board-padlock { padding-top: 45px; gap: 14px; }
   .scavenge .board-vachette { padding: 6px; }
   .scavenge .vachette-arena { height: clamp(118px,45cqw,275px); }
@@ -184,7 +183,6 @@
 }
 @container play (max-width: 355px) {
   .scavenge .directory-screen { padding: 8px; }
-  .scavenge .salvage-weights { grid-template-columns: repeat(auto-fit,minmax(46px,1fr)); gap: 4px; }
   .scavenge .record-albums, .scavenge .record-targets { gap: 4px; }
   .scavenge .record-albums .salvage-piece { font-size: 14px; }
   .scavenge .board-padlock { gap: 6px; padding-inline: 5px; flex-wrap: nowrap; }
@@ -192,4 +190,8 @@
   .scavenge .lock-shackle { left: 18px; }
   .scavenge .lock-controls { gap: 5px; }
   .scavenge .rummage-pile { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  /* The name comes before the picture: a long word gets the width. */
+  .scavenge .rummage-item { grid-template-columns: 26px minmax(0, 1fr); column-gap: 4px; }
+  .scavenge .rummage-gesture { height: 28px; }
+  .scavenge .rummage-item strong { font-size: 15px; overflow-wrap: anywhere; }
 }

@@ -6,15 +6,16 @@ import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
 import { Haul } from './haul';
 import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, probeCost } from './rummage';
-import { scaleWeights, spotRng } from './scavenge';
+import { spotRng } from './scavenge';
 import { Stack } from './stack';
 import { noiseKey, rummageNoise, streetNoise } from './street-noise';
 import type { GameState } from './types';
+import { PAN_ROOM, Weighing } from './weighing';
 
 /** Only committed gestures. Animations, translated labels and loot are never saved here. */
 export type SearchMove =
   | { kind: 'start' } // An explicit retry is paid even before its first move.
-  | { kind: 'scale'; weight: number }
+  | { kind: 'scale'; pan: readonly number[]; known: readonly number[]; weighings: number }
   | { kind: 'circuit'; turns: number; rotations: readonly number[] }
   | { kind: 'timing' }
   | { kind: 'padlock'; rings: number }
@@ -35,18 +36,21 @@ export interface PaidSearch {
 
 const count = (n: unknown, max: number): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= max;
-const items = (xs: unknown, max: number): xs is number[] => Array.isArray(xs) &&
-  xs.length <= max && xs.every(i => count(i, RUMMAGE.items - 1)) && new Set(xs).size === xs.length;
+const items = (xs: unknown, max: number, last: number = RUMMAGE.items - 1): xs is number[] => Array.isArray(xs) &&
+  xs.length <= max && xs.every(i => count(i, last)) && new Set(xs).size === xs.length;
 
 function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
   if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
-  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls } = raw as Record<string, unknown>;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings } = raw as Record<string, unknown>;
   const tuning = PUZZLE_CURVE[puzzleLevel(state)];
   const rng = spotRng(state.seed, state.where, key, deal);
   switch (kind) {
     case 'start': case 'timing': return { kind };
     case 'scale':
-      if (weight === 0 || (typeof weight === 'number' && scaleWeights(rng, tuning.scale).weights.includes(weight))) return { kind, weight };
+      // Saved when the goods still had their weight printed on them: the half hour stands, the scales start over.
+      if (pan === undefined && count(weight, tuning.scale.heaviest)) return { kind: 'start' };
+      if (items(pan, PAN_ROOM, tuning.scale.tags - 1) && items(known, tuning.scale.tags, tuning.scale.tags - 1) && count(weighings, Number.MAX_SAFE_INTEGER) &&
+          new Weighing(rng, tuning.scale).resume(pan, known, weighings)) return { kind, pan, known, weighings };
       break;
     case 'circuit': {
       if (!count(turns, Number.MAX_SAFE_INTEGER) || !turns || !Array.isArray(rotations) ||

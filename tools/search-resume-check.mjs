@@ -64,21 +64,29 @@ async function tour(lang, width, height) {
     assert.deepEqual(state.locations[id].searched,[index]);
     return state;
   };
+  // Weighs things one by one, as a player does, until two known ones make the load; or puts on two that are too much.
   const weigh = async (correct,reload) => {
     const target = parseInt(await page.locator('.scale-target').textContent());
-    const pieces = page.locator('.salvage-weights button');
-    const values = () => pieces.evaluateAll(nodes => nodes.map(n=>Number(n.value)));
-    const weights = await values();
-    const a = weights.findIndex((v,i)=>weights.some((w,j)=>i!==j && (v+w===target)===correct));
-    const b = weights.findIndex((v,j)=>a!==j && (v+weights[a]===target)===correct);
-    await pieces.nth(a).click();
-    if (reload) {
-      await again('.salvage-weights button[aria-pressed=true]');
-      assert.deepEqual(await values(),weights);
-      assert.equal(await pieces.nth(a).getAttribute('aria-pressed'),'true');
-      await shot('scale');
+    const goods = page.locator('.scale-goods button');
+    const chalk = () => goods.evaluateAll(nodes => nodes.map(n=>Number(n.dataset.known)));
+    const n = await goods.count();
+    for (let i = 0; i < n; i++) {
+      await goods.nth(i).click();
+      if (reload && i === 0) {
+        const known = await chalk();
+        await again('.scale-goods button[aria-pressed=true]');
+        assert.deepEqual(await chalk(),known);
+        assert.equal(await goods.nth(0).getAttribute('aria-pressed'),'true');
+        await shot('scale');
+      }
+      await goods.nth(i).click();
     }
-    await pieces.nth(b).click();
+    const weights = await chalk();
+    const fits = (a,b) => a!==b && (correct ? weights[a]+weights[b]===target : weights[a]+weights[b]>target);
+    const a = weights.findIndex((_,i)=>weights.some((_,j)=>fits(i,j)));
+    const b = weights.findIndex((_,j)=>fits(a,j));
+    await goods.nth(a).click();
+    await goods.nth(b).click();
   };
   const pieces = () => page.locator('.stack-piece').evaluateAll(nodes=>nodes.map(b=>b.ariaLabel+b.disabled));
   const lift = async (correct,reload) => {

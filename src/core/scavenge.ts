@@ -6,8 +6,10 @@ import type { LocationId } from './types';
 type Three = readonly [string, string, string];
 type Six = readonly [string, string, string, string, string, string];
 
-/** `gauge` names the number the two tags must make up: a gap, a height, an overload. */
-export const scale = (title: string, clue: string, unit: string, gauge: string) => ({ kind: 'scale' as const, title, clue, unit, gauge });
+/** What is weighed. It changes the pictures and the sound, never the rules: see `Weighing`. */
+export type ScaleGoods = 'parts' | 'apples' | 'sacks';
+/** `gauge` names what hangs on the other side: a lift's load, a counterweight, a slip. */
+export const scale = (title: string, clue: string, unit: string, gauge: string, goods: ScaleGoods) => ({ kind: 'scale' as const, title, clue, unit, gauge, goods });
 export const circuit = (title: string, clue: string) => ({ kind: 'circuit' as const, title, clue });
 /** `slide` runs along a bench, `swing` hangs from a pivot, `rise` lifts and drops, `spin` turns one way like a wheel. */
 export type CatchMotion = 'slide' | 'swing' | 'rise' | 'spin';
@@ -173,16 +175,4 @@ export function circuitTiles(rng: Rng, { side, minRoute }: CircuitShape): Circui
     const board = { side, tiles, inlet, outlet, par };
     if (scrambled >= Math.min(MIN_SCRAMBLED, route.length) && !traceCircuit(board).complete) return board;
   }
-}
-
-/** The scale shows `tags` distinct weights drawn from 1 to `heaviest`. */
-export interface ScaleShape {
-  readonly tags: number;
-  readonly heaviest: number;
-}
-
-/** Weights in display order, and a target that two of them always make up. Any pair that does is accepted. */
-export function scaleWeights(rng: Rng, { tags, heaviest }: ScaleShape): { weights: number[]; target: number } {
-  const drawn = shuffled(Array.from({ length: heaviest }, (_, i) => i + 1), rng).slice(0, tags);
-  return { weights: shuffled(drawn, rng), target: drawn[0]! + drawn[1]! };
 }

@@ -59,6 +59,7 @@ import { shellsOf } from '../core/shells';
 import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
+import { warmProps } from './search-props';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
 import { caseAnswersLeft, crossbowChip, rackPlace, recordCaseAnswer, recordSealMissed, sealNumber } from '../core/crossbow-search';
 import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
@@ -176,6 +177,7 @@ export class LocationScene implements Scene {
     this.lootAnnouncement.setAttribute('role', 'status');
     this.app.ui.append(this.hud, this.overlay, this.lootAnnouncement);
     this.stopFitting = fitPlace(this.app, this.frame);
+    warmProps();
     window.addEventListener('pointermove', this.nearThings);
     const returnToRoom = () => {
       this.refresh();

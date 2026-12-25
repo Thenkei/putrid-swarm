@@ -2,9 +2,10 @@
 // on; every later setting stays solvable by skill alone (tests/scavenge.test.ts proves it for each level).
 import type { HaulShape } from './haul';
 import type { RummageShape } from './rummage';
-import type { CircuitShape, ScaleShape } from './scavenge';
+import type { CircuitShape } from './scavenge';
 import type { StackShape } from './stack';
 import type { GameState } from './types';
+import type { ScaleShape } from './weighing';
 
 export type PuzzleLevel = 0 | 1 | 2;
 export const PUZZLE_LEVELS: readonly PuzzleLevel[] = [0, 1, 2];

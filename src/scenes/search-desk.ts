@@ -2,9 +2,12 @@
 // keeps the clock, the cost, the save and the way an attempt ends, so every board pays and fails the same way.
 
 import type { SearchMove } from '../core/search-progress';
+import type { PropName } from './search-props';
 
 export interface SearchDesk {
   readonly board: HTMLElement;
+  /** The painted floor of the place being searched. */
+  readonly floor: PropName;
   /** The move a reload brings back, if this attempt was already paid for. */
   readonly resume: SearchMove | undefined;
   /** Minutes this attempt had already lost before the reload. */
