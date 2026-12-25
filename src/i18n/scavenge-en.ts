@@ -82,7 +82,7 @@ export const scavengeEn: typeof scavengeFr = {
     },
   },
   howl: {
-    hint: 'The mic hears its own speaker. Move it, with the pointer or the arrow keys: the howl falls as you near the one place where the hall throws nothing back. Keep it there until the note dies, then find the next one. Where it only drops, look elsewhere.',
+    hint: 'Move the mic round the hall, with the pointer or the arrow keys: the howl falls near the one place that throws nothing back. Keep it there until the note dies, then find the next.',
     allowance: 'Past {free} heads turned, each one costs {duration} of daylight. The fifth brings them all in.',
     take: 'Take the mic', seek: 'Find where it goes quiet', keep: 'Keep it there', drops: 'It only drops here',
     gauge: 'Howl', notes: 'Notes: {n} / {total}', heads: 'heads turned: {n} / {total}', lost: 'time lost: −{duration}',
@@ -102,7 +102,7 @@ export const scavengeEn: typeof scavengeFr = {
     },
   },
   rings: {
-    hint: 'Roll the rings and watch the shackle rise. Each has one deep notch, worth four marks; its other notches stop short. Only pull at twelve marks: one ring out of place jams the lot.',
+    hint: 'Roll the rings and watch the shackle rise: the deep notch of each is worth four marks, the others less. Only pull at twelve: one ring out of place jams the lot.',
     allowance: 'Past {free} clicks, each one costs {duration} of daylight.',
     ring: 'Ring {n}', gauge: 'Shackle play', pull: 'Pull the shackle',
     clicks: 'Clicks: {n} of {free}', fumbled: 'Clicks: {n} · time lost: −{duration}', rise: 'play: {n} / {total}',
@@ -118,7 +118,7 @@ export const scavengeEn: typeof scavengeFr = {
   rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'In on the left, {a} row; out on the right, {b} row.',
   rummageTimes: { 2: 'twice as much', 3: 'three times as much' },
   rummageHow: { shake: 'Pick one up and shake it.', weigh: 'Pick one up and weigh it in your hand.', feel: 'Pick one up and feel through it.' },
-  rummage: 'Every test makes noise, {times} for a noisy container. Drop the two good ones in the bag before you are heard. A wrong pick ends the attempt.', rummageLoud: 'Noisy',
+  rummage: 'Every test makes noise, {times} for a noisy container. The two good ones go in the bag.', rummageLoud: 'Noisy',
   rummageTake: 'Take', rummageNoise: 'Noise {n}/{max}', rummageFound: '{n} / {total} found',
   rummageUnknown: 'Could be anything.', rummageTooLoud: 'One more test would be heard.', rummageKept: 'In the bag.',
   rummageQuiet: 'No more noise to spare: take what you know.', rummageWrong: '{item}: {what}. Wrong pick.',

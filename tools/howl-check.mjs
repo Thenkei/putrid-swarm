@@ -53,15 +53,36 @@ function quietAt({ tuning, rng }, dead, seconds) {
   return howl.quiet;
 }
 
+/**
+ * Keeps `window.ringing`: how long the note being heard has been ringing, in the game's own seconds. Its clock only
+ * runs with the mic in hand, and runs slow when frames come late (`MAX_FRAME` in src/engine/app.ts).
+ */
+const clock = page => page.evaluate(longest => {
+  let last = performance.now(), note;
+  window.ringing = 0;
+  const tick = now => {
+    const heard = document.querySelector('.salvage-status')?.textContent.match(/\d+/)[0];
+    if (heard === undefined) return;
+    if (heard !== note) [note, window.ringing] = [heard, 0];
+    else if (document.querySelector('.howl-grip.held')) window.ringing += Math.min(longest, Math.max(0, now - last) / 1000);
+    last = now;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}, .1);
+
 /** Kills one note, keeping the mic on its quiet place with `to`. That it can be found by ear is for tests/howl.test.ts to show. */
 async function silence(page, visit, dead, to) {
-  const heard = () => page.evaluate(({ scene, dead }) => document.querySelector(scene) !== null
-    && Number(document.querySelector('.salvage-status').textContent.match(/\d+/)[0]) === dead, { scene: SCENE, dead });
-  for (const began = Date.now(); await heard();) {
-    const seconds = (Date.now() - began) / 1000;
-    assert.ok(seconds < 12, `note ${dead} dies`);
+  const look = () => page.evaluate(({ scene, dead }) => ({
+    heard: document.querySelector(scene) !== null && Number(document.querySelector('.salvage-status').textContent.match(/\d+/)[0]) === dead,
+    ringing: window.ringing,
+  }), { scene: SCENE, dead });
+  for (const began = Date.now(); ;) {
+    const { heard, ringing } = await look();
+    if (!heard) return;
+    assert.ok(ringing < 15 && Date.now() - began < 60_000, `note ${dead} dies`);
     // The last one takes the board with it, perhaps between a look and a move.
-    await to(quietAt(visit, dead, seconds)).catch(async error => { if (await heard()) throw error; });
+    await to(quietAt(visit, dead, ringing)).catch(async error => { if ((await look()).heard) throw error; });
     await page.waitForTimeout(80);
   }
 }
@@ -71,6 +92,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   const to = async at => { const { x, y } = await place(at); await page.mouse.move(x, y, { steps: 3 }); };
   const visit = await open('townhall', 'pa');
   await listen(page);
+  await clock(page);
 
   // Nobody has touched it yet: no time passes and nothing is paid for.
   await page.waitForTimeout(500);
@@ -105,6 +127,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   assert.equal(move.dead, 1);
   await resume();
   await page.locator(SCENE).waitFor();
+  await clock(page);
   assert.deepEqual(numbers(await status()).slice(0, 3), [1, visit.tuning.howl.notes, move.heads]);
   await to(ROOM.start);
   await page.mouse.down();
@@ -132,6 +155,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
 
 async function keyboard({ page, read, open, collected }) {
   const visit = await open('townhall', 'pa');
+  await clock(page);
   await page.locator('.howl-grip').focus();
   await page.keyboard.press('ArrowRight');
   assert.equal((await read()).paidSearch, undefined, 'an arrow moves nothing before the mic is taken');
@@ -181,6 +205,7 @@ async function keyboard({ page, read, open, collected }) {
 async function phone({ page, read, open, collected, shot }) {
   const finger = await fingerOn(page), place = onPage(page);
   const visit = await open('townhall', 'pa');
+  await clock(page);
   const scrolled = () => page.evaluate(() => [...document.querySelectorAll('.scavenge, .scavenge *')].reduce((sum, node) => sum + node.scrollTop, 0));
   const still = await scrolled();
 

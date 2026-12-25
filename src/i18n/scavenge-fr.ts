@@ -90,7 +90,7 @@ export const scavengeFr = {
   },
   /** A live mic moved about until its speaker goes quiet (core/howl.ts). */
   howl: {
-    hint: 'Le micro entend sa propre enceinte. Déplacez-le, à la souris, au doigt ou avec les flèches : le larsen baisse quand on approche du seul endroit où la salle ne renvoie rien. Gardez-le là jusqu’à ce que la note meure, puis cherchez la suivante. Là où il baisse sans se taire, cherchez ailleurs.',
+    hint: 'Promenez le micro dans la salle, à la souris, au doigt ou avec les flèches : le larsen baisse près du seul endroit qui ne renvoie rien. Gardez-le là jusqu’à ce que la note meure, puis cherchez la suivante.',
     allowance: 'Au-delà de {free} têtes tournées, chacune coûte {duration} de jour. La cinquième les fait tous entrer.',
     take: 'Prendre le micro', seek: 'Chercher où il se tait', keep: 'Ne plus bouger', drops: 'Ici, il baisse seulement',
     gauge: 'Larsen', notes: 'Notes : {n} / {total}', heads: 'têtes : {n} / {total}', lost: 'temps perdu : −{duration}',
@@ -112,7 +112,7 @@ export const scavengeFr = {
   },
   /** A padlock with numbered rings, felt open (core/ring-lock.ts). */
   rings: {
-    hint: 'Tournez les bagues et regardez monter l’anse. Chacune a une seule encoche profonde, qui vaut quatre traits ; les autres s’arrêtent avant. Ne tirez qu’aux douze traits : une bague mal placée coince tout.',
+    hint: 'Tournez chaque bague en regardant l’anse : son encoche profonde la lève de quatre traits. Ne tirez qu’à douze : une seule mal placée coince tout.',
     allowance: 'Au-delà de {free} crans, chacun coûte {duration} de jour.',
     ring: 'Bague {n}', gauge: 'Jeu de l’anse', pull: 'Tirer sur l’anse',
     clicks: 'Crans : {n} sur {free}', fumbled: 'Crans : {n} · temps perdu : −{duration}', rise: 'jeu : {n} / {total}',
@@ -129,7 +129,7 @@ export const scavengeFr = {
   rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Entrée à gauche {a}, sortie à droite {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
   rummageHow: { shake: 'Prenez un objet et secouez-le.', weigh: 'Prenez un objet et soupesez-le.', feel: 'Prenez un objet et palpez-le.' },
-  rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Mettez les deux bons dans le sac avant d’être entendu. Une mauvaise prise met fin à la tentative.', rummageLoud: 'Bruyant',
+  rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Les deux bons vont dans le sac.', rummageLoud: 'Bruyant',
   rummageTake: 'Prendre', rummageNoise: 'Bruit {n}/{max}', rummageFound: '{n} / {total} trouvés',
   rummageUnknown: 'Contenu inconnu.', rummageTooLoud: 'Un test de plus s’entendrait.', rummageKept: 'Dans le sac.',
   rummageQuiet: 'Plus de bruit possible : prenez ce que vous savez.', rummageWrong: '{item} : {what}. Mauvaise pioche.',
@@ -173,7 +173,7 @@ export const scavengeFr = {
       vachette: vachette('La Vachette', 'Derrière l’épicerie, une vachette infectée bloque le stand de lots. Trois barrières mènent à l’enclos.'),
     },
     post: {
-      parcels: rummage('Retour à l’expéditeur', 'Le chariot déborde de colis jamais livrés. Deux cliquettent de piles et de ressorts. Chaque secousse résonne sous la verrière du tri.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe matelassée', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
+      parcels: rummage('Retour à l’expéditeur', 'Le chariot déborde de colis jamais livrés. Deux cliquettent de piles et de ressorts. Chaque secousse résonne sous la verrière du tri.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe à bulles', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
       string: haul('Le nœud du facteur', 'Le préposé a noué la ficelle au premier crochet, le fil de fer au dernier. Entre les deux, toute une carrière.', 'string'),
       cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),

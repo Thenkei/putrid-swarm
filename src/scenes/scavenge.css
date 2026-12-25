@@ -153,6 +153,11 @@
     .scavenge .salvage-caption small { font-size: 15px; line-height: 1.08; }
     .scavenge .salvage-brief { padding: 5px 7px; }
   }
+  /* On the shortest ones the heading says enough: the name of the spot gives its line to the clue. */
+  @media (orientation: landscape) and (max-height: 330px) {
+    .scavenge .salvage-caption strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .scavenge :is(.salvage-caption small, .vachette-cost) { font-size: 14px; }
+  }
   /* Portrait has one reading area. The cost and exit stay visible while the
      player works through the six containers or reads a lengthy hint. */
   @media (orientation: portrait), (max-width: 465px) {

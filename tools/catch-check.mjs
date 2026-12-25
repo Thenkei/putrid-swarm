@@ -15,42 +15,46 @@ if (shots) await mkdir(shots, { recursive: true });
 const SCENE = '.catch-scene', BUTTON = '.scene-bench .salvage-piece';
 const numbers = text => [...text.matchAll(/\d+/g)].map(([n]) => +n);
 /**
- * Waits for the dot to be inside the chalked band, or well out of it, going by the drawing alone. To be caught it has
- * to have just come in, which leaves the press most of the band to land in.
+ * Waits for the dot to be inside the chalked band, or well out of it, going by the drawing alone, and stops the game
+ * there, between two frames: the press then lands on what is shown, however long this machine takes to send it.
  */
-const waitFor = (page, inside) => page.waitForFunction(inside => {
-  const dot = document.querySelector('.catch-dot'), band = document.querySelector('.catch-arc path');
-  if (!dot?.getAttribute('transform') || dot.getAttribute('display') === 'none') return false;
-  const [, x, y] = dot.getAttribute('transform').match(/translate\(([-\d.]+)[ ,]+([-\d.]+)/);
-  const at = new DOMPoint(+x, +y), within = band.isPointInFill(at);
-  const box = band.getBBox(), far = Math.hypot(at.x - box.x - box.width / 2, at.y - box.y - box.height / 2) > 45;
-  const entered = within && window.dotWasOut;
-  window.dotWasOut = !within;
-  return inside ? entered : far;
-}, inside, { polling: 'raf' });
-/** The hand is open again, and would close on what comes next. */
-const opened = page => page.waitForFunction(() => {
-  const [open] = document.querySelectorAll('.catch-scene image[href*="hand-"]');
-  return open?.getAttribute('display') !== 'none';
-});
+async function stopWhen(page, inside) {
+  await page.evaluate(() => {
+    if (window.goOn) return;
+    const next = window.requestAnimationFrame.bind(window), held = [];
+    let stopped = false;
+    window.requestAnimationFrame = frame => next(now => { if (stopped) held.push(frame); else frame(now); });
+    window.stopHere = () => { stopped = true; };
+    window.goOn = () => { stopped = false; held.splice(0).forEach(frame => next(frame)); };
+  });
+  await page.waitForFunction(inside => {
+    const dot = document.querySelector('.catch-dot'), band = document.querySelector('.catch-arc path');
+    // Shut on something, the hand has to open again first.
+    const [open] = document.querySelectorAll('.catch-scene image[href*="hand-"]');
+    if (!dot?.getAttribute('transform') || dot.getAttribute('display') === 'none' || open.getAttribute('display') === 'none') return false;
+    const [, x, y] = dot.getAttribute('transform').match(/translate\(([-\d.]+)[ ,]+([-\d.]+)/);
+    const at = new DOMPoint(+x, +y), box = band.getBBox();
+    const there = inside ? band.isPointInFill(at) : Math.hypot(at.x - box.x - box.width / 2, at.y - box.y - box.height / 2) > 45;
+    if (there) window.stopHere();
+    return there;
+  }, inside, { polling: 'raf' });
+}
+const goOn = page => page.evaluate(() => window.goOn());
 
-/** Closes the hand on a thing with `press`, trying again if this machine was too slow: that is what the free one is for. */
+/** Closes the hand on a thing, or on nothing, with `press`: a real one, on what the screen shows at that moment. */
 async function take(page, status, press) {
-  const [had] = numbers(await status());
-  for (let tries = 0; tries < CATCH_FUMBLE.last; tries++) {
-    await opened(page);
-    await waitFor(page, true);
-    await press();
-    // The last one takes the board with it.
-    const now = await page.locator('.salvage-status').innerText({ timeout: 300 }).catch(() => null);
-    if (now === null || numbers(now)[0] > had) return;
-  }
-  assert.fail(`nothing caught: ${await status()}`);
+  const [had, all] = numbers(await status());
+  await stopWhen(page, true);
+  await press();
+  // The last one takes the board with it: at once where nothing is animated.
+  if (had + 1 < all) assert.equal(numbers(await status())[0], had + 1, `caught: ${await status()}`);
+  await goOn(page);
+  if (had + 1 === all) await page.locator(SCENE).waitFor({ state: 'detached' });
 }
 async function miss(page, press) {
-  await opened(page);
-  await waitFor(page, false);
+  await stopWhen(page, false);
   await press();
+  await goOn(page);
 }
 
 async function mouse({ page, read, resume, open, collected, shot, status }) {
@@ -77,21 +81,20 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   assert.deepEqual(numbers(await status()).slice(0, 2), [1, 2]);
   assert.equal(await page.locator('.catch-things image').count(), 1, 'the first letter is gone');
   await take(page, status, press);
-  let spent = await collected(bicycle, 'post', 'bicycle');
-  assert.ok(spent === minutes(SEARCH_HOURS) || spent === minutes(SEARCH_HOURS) + CATCH_FUMBLE.minutesPerGrab, `${spent} minutes`);
-  console.log(`letters: both out of the spokes by mouse through a reload, ${spent} minutes`);
+  assert.equal(await collected(bicycle, 'post', 'bicycle'), minutes(SEARCH_HOURS));
+  console.log('letters: both out of the spokes by mouse, through a reload');
 
   // The chairs, on the narrowest band. The first empty hand is free, the second costs, the third brings the pile down.
   const chairs = await open('townhall', 'chairs', { day: 6 });
   const lost = async () => minutes(chairs.game.hoursLeft - (await read()).hoursLeft);
-  await opened(page);
-  await waitFor(page, false);
+  await stopWhen(page, false);
   await inPicture();
   assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'it closes as the button goes down');
   await page.mouse.up();
   await page.mouse.down();
   await page.mouse.up();
   assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'a second tap closes no other hand');
+  await goOn(page);
   assert.equal(await lost(), minutes(SEARCH_HOURS));
   await shot('chairs-missed');
   await miss(page, press);
@@ -111,9 +114,10 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
 }
 
 async function keyboard({ page, open, collected, read, status, shot }) {
-  const press = key => async () => { await page.locator(BUTTON).focus(); await page.keyboard.press(key); };
+  const press = key => () => page.keyboard.press(key);
   for (const [id, key, stroke] of [['shed', 'toolwall', 'Enter'], ['grocery', 'trolley', 'Space']]) {
     const visit = await open(id, key);
+    await page.locator(BUTTON).focus();
     await take(page, status, press(stroke));
     await shot(key);
     await take(page, status, press(stroke));
@@ -122,6 +126,7 @@ async function keyboard({ page, open, collected, read, status, shot }) {
   }
   // Escape after a first catch: no search, nothing taken.
   await open('shed', 'toolwall');
+  await page.locator(BUTTON).focus();
   await take(page, status, press('Enter'));
   await page.keyboard.press('Escape');
   await page.locator('.scavenge').waitFor({ state: 'detached' });

@@ -116,7 +116,8 @@ function measure() {
   const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
   const TEXT_BOXES = 'h2, .salvage-clue, .salvage-danger, .salvage-instruction, .salvage-status, .salvage-board, .salvage-back, .vachette-cost';
   for (const el of box.querySelectorAll('*')) {
-    if (!visible(el) || el.clientWidth === 0) continue; // inline boxes have no client size; their block parent is checked
+    // Inline boxes have no client size, their block parent is checked; words in a drawing are placed, not laid out in a box.
+    if (!visible(el) || el.clientWidth === 0 || el.ownerSVGElement) continue;
     if (!ownText(el) && !el.matches(TEXT_BOXES)) continue;
     const overX = el.scrollWidth - el.clientWidth;
     const overY = el.scrollHeight - el.clientHeight;
