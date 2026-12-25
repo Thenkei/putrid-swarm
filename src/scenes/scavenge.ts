@@ -1,4 +1,5 @@
 import './scavenge.css';
+import { catchBoard } from './catch-board';
 import { haulBoard } from './haul-board';
 import { howlBoard } from './howl-board';
 import { MowerAtWork } from './mower-at-work';
@@ -8,16 +9,15 @@ import { ringBoard } from './ring-board';
 import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
-import { cssProp, floorOf, HELD, wheelOf } from './search-props';
+import { floorOf } from './search-props';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
-import { catchBands, catchResult, NEEDLE_PACE, needleAt } from '../core/catch';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, shuffled, traceCircuit, turnTile, type CatchMotion, type CircuitShape, type Puzzle } from '../core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, shuffled, traceCircuit, turnTile, type CircuitShape, type Puzzle } from '../core/scavenge';
 import { RECORD_DECOY_NOISE } from '../core/street-noise';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
@@ -150,7 +150,7 @@ export class ScavengePanel {
       case 'circuit': this.circuit(tuning.circuit, rng); break;
       case 'rings': ringBoard(this.desk(plate), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate), spot.key, tuning.pins, rng); break;
-      case 'timing': this.timing(puzzle.action, puzzle.motion, tuning.catchWidth, rng, spot.key, plate); break;
+      case 'timing': catchBoard(this.desk(plate), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
       case 'rummage': rummageBoard(this.desk(plate), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
@@ -678,70 +678,6 @@ export class ScavengePanel {
     const take = this.button(reveal.take, this.solved);
     this.board.replaceChildren(...reveal.lines.map(words => el('p', { text: words })), take);
     take.focus();
-  }
-
-  private timing(action: string, motion: CatchMotion, width: number, rng: Rng, key: string, plate: string): void {
-    const s = S().scavenge;
-    this.offerHint(s.timing[motion]);
-    const needle = el('i', { class: 'catch-needle' });
-    const band = el('i', { class: 'catch-band' });
-    const track = el('span', { class: `catch-track catch-${motion}` }, [band, needle]);
-    track.setAttribute('aria-hidden', 'true');
-    if (motion === 'spin') track.style.setProperty('--wheel', cssProp(wheelOf(plate)));
-    const held = HELD[key];
-    if (held) {
-      track.classList.add('catch-held');
-      for (const [name, value] of Object.entries({ art: cssProp(held.art), width: `${held.width}px`, height: `${held.height}px`, top: `${held.top}px` })) {
-        track.style.setProperty(`--held-${name}`, value);
-      }
-    }
-    const bands = catchBands(rng, width);
-    let count = this.options.resume?.kind === 'timing' ? 1 : 0;
-    let phase = rng.next() * 2;
-    let position = 0;
-    const placeBand = (): void => {
-      const start = bands[count]!;
-      if (motion === 'swing') {
-        // Conic angles run clockwise from twelve; the pendulum hangs at six and sweeps 45° either way.
-        track.style.setProperty('--band-from', `${225 - 90 * (start + width)}deg`);
-        track.style.setProperty('--band-to', `${225 - 90 * start}deg`);
-      } else {
-        // A whole turn, clockwise from twelve like the bright spoke itself.
-        track.style.setProperty('--band-from', `${360 * start}deg`);
-        track.style.setProperty('--band-to', `${360 * (start + width)}deg`);
-      }
-    };
-    this.advance = dt => {
-      phase = (phase + dt * NEEDLE_PACE) % 2;
-      position = needleAt(phase, motion);
-      needle.style.transform = `rotate(${motion === 'swing' ? 45 - 90 * position : 360 * position}deg)`;
-    };
-    this.advance(0);
-    placeBand();
-    this.status.textContent = fmt(s.caught, { n: count });
-    const grab = this.button(action, () => {
-      const result = catchResult(phase, position, bands[count]!, width, motion);
-      if (result !== 'caught') {
-        this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion][result]}`, track);
-        return;
-      }
-      count++;
-      // Taken off and read back, so that the pulse starts again on every catch and not only the first.
-      delete track.dataset.impact;
-      void track.offsetWidth;
-      track.dataset.impact = 'caught';
-      this.status.textContent = fmt(s.caught, { n: count });
-      if (count === bands.length) {
-        // It stays where it was caught.
-        this.advance = null;
-        return this.succeed();
-      }
-      this.options.progress?.({ kind: 'timing' });
-      placeBand();
-    });
-    grab.classList.add('catch-action');
-    grab.prepend(track);
-    this.board.append(grab);
   }
 
   /** What each rummage lets out: the street hears them all, and the Mower the one at his own bench. */

@@ -120,6 +120,17 @@ describe('resuming a paid search', () => {
     expect(resume(pay(before, pa, former)).paidSearch?.move).toEqual(former);
   });
 
+  it('brings a catch back with what the hand had taken and the times it had closed on nothing', () => {
+    const before = visit('shed');
+    const toolwall = LOCATIONS.shed.spots.findIndex(spot => spot.key === 'toolwall');
+    const saved = (move: object) => resume(pay(before, toolwall, { kind: 'timing', ...move } as SearchMove)).paidSearch?.move;
+    for (const [caught, empty] of [[1, 0], [0, 1], [0, 2], [1, 2]]) expect(saved({ caught, empty })).toEqual({ kind: 'timing', caught, empty });
+    // Both taken or the third hand on nothing: that search was over. Neither: it had not begun.
+    for (const [caught, empty] of [[2, 0], [0, 3], [1, 3], [0, 0], [-1, 1], [.5, 1], ['1', 0], [1, null], [1, undefined]]) expect(saved({ caught, empty })).toBeUndefined();
+    // Saved when one hand closed on nothing ended the search: the first thing was already taken.
+    expect(saved({})).toEqual({ kind: 'timing', caught: 1, empty: 0 });
+  });
+
   it('brings a ring padlock back on digits it can have been rolled to, the Mayor’s on her own code', () => {
     const spotOf = (id: 'grocery' | 'townhall', key: string) => {
       const before = visit(id, 6);

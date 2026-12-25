@@ -1,5 +1,12 @@
+// The catch: something swings or turns past a hand, with two things to take from it, each inside its own band.
+
 import type { Rng } from './rng';
 import type { CatchMotion } from './scavenge';
+
+/** Things to take in every one of these searches. */
+export const CATCHES = 2;
+/** The first hand to close on nothing is forgiven, the next one costs daylight, and the last ends the attempt. */
+export const CATCH_FUMBLE = { free: 1, minutesPerGrab: 5, last: 3 } as const;
 
 /** Clear track left between the two bands so the second never sits where the first one was. */
 const CATCH_GAP = 0.08;
@@ -21,10 +28,12 @@ export function catchBands(rng: Rng, width: number): readonly [number, number] {
   return [1 - first - width, 1 - second - width];
 }
 
+export type Grab = 'caught' | 'early' | 'late';
+
 export const inBand = (position: number, start: number, width: number): boolean => position >= start && position <= start + width;
 
 /** The same side of the band can be early or late depending on the direction of travel. */
-export function catchResult(phase: number, position: number, start: number, width: number, motion: CatchMotion) {
+export function catchResult(phase: number, position: number, start: number, width: number, motion: CatchMotion): Grab {
   if (inBand(position, start, width)) return 'caught';
   // A wheel comes round to the band from behind it only: the nearer edge says which side of the turn it was on.
   if (motion === 'spin') return aheadOnTurn(position, start) < aheadOnTurn(start + width, position) ? 'early' : 'late';
@@ -42,4 +51,50 @@ const aheadOnTurn = (from: number, to: number): number => (((to - from) % 1) + 1
 export function needleAt(phase: number, motion: CatchMotion): number {
   if (motion === 'spin') return phase % 1;
   return (1 - Math.cos((1 - Math.abs(phase - 1)) * Math.PI)) / 2;
+}
+
+export class Catch {
+  readonly bands: readonly [number, number];
+  private phase: number;
+  private taken = 0;
+  private missed = 0;
+
+  constructor(rng: Rng, readonly width: number, readonly motion: CatchMotion) {
+    this.bands = catchBands(rng, width);
+    this.phase = rng.next() * 2;
+  }
+
+  get caught(): number { return this.taken; }
+  /** Hands closed on nothing. */
+  get empty(): number { return this.missed; }
+  get position(): number { return needleAt(this.phase, this.motion); }
+  get done(): boolean { return this.taken === CATCHES; }
+  get over(): boolean { return this.missed === CATCH_FUMBLE.last; }
+  /** Minutes of daylight the last empty hand cost. The one that ends the attempt has already lost it all. */
+  get toll(): number { return this.missed > CATCH_FUMBLE.free && !this.over ? CATCH_FUMBLE.minutesPerGrab : 0; }
+
+  /** Goes on turning or swinging. True when it comes round: a pendulum at either end, a wheel once a turn. */
+  update(dt: number): boolean {
+    const before = Math.floor(this.phase);
+    this.phase += dt * NEEDLE_PACE;
+    const round = Math.floor(this.phase) !== before;
+    this.phase %= 2;
+    return round;
+  }
+
+  /** Closes the hand where things are now. */
+  grab(): Grab {
+    const result = catchResult(this.phase, this.position, this.bands[this.taken]!, this.width, this.motion);
+    if (result === 'caught') this.taken++;
+    else this.missed++;
+    return result;
+  }
+
+  /** Back to a saved attempt. False if no attempt still being played can stand there. */
+  resume(caught: number, empty: number): boolean {
+    if (caught + empty === 0 || caught >= CATCHES || empty >= CATCH_FUMBLE.last) return false;
+    this.taken = caught;
+    this.missed = empty;
+    return true;
+  }
 }

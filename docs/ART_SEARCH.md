@@ -128,16 +128,25 @@ Montré par `src/scenes/scale-board.ts`.
 | `rim` | 200×197 | O | découpe | Réserve du garage | A bare five-spoke alloy car rim standing upright, three-quarter view |
 | `muffler` | 220×131 | O | découpe | Réserve du garage | A rusty car muffler with a short pipe at each end, three-quarter view |
 
-## Attrapés au bon moment
+## Attrapés au passage
 
-Montré par `HELD` et `wheelOf` dans `src/scenes/search-props.ts`.
+Montré par `src/scenes/catch-board.ts`. Ce qui se balance ou tourne passe devant la main d’Hugo, qui se ferme et l’emporte.
 
 | Fichier | Taille | Préfixe | État | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
-| `wheel` | 480×480 | O | montage | Roue du vélo : la Poste | An old bicycle front wheel seen exactly side on, perfect circle filling the picture, dark tyre, pale worn rim, thin spokes with nothing painted between them, brass hub in the exact centre |
-| `caster` | 240×240 | O | dessin | Roue du caddie : épicerie | A small shopping-trolley caster wheel seen exactly side on, perfect circle filling the picture, worn black rubber, five thick steel spokes with nothing painted between them, rusty bolt in the exact centre |
-| `held-wrench` | 74×382 | O | découpe | Mur d’outils de la remise | A long rusty open-ended wrench hanging perfectly vertical, jaw at the top |
-| `held-chair` | 150×213 | O | découpe | Chaises de la mairie | A folding metal chair with a torn red leatherette seat and back, three-quarter view, nothing visible between its legs |
+| `tool-wall` | 960×336 | F | découpe | Remise : le mur derrière le panneau | A garden-shed wall painted dark olive green, seen perfectly flat and straight on, with the pale painted outlines of missing garden tools in a row: rake, spades, trowels, hand forks |
+| `tool-plank` | 300×75 | O | dessin | Remise : la planche pendue à un clou | A short horizontal oak board with four old nails near its corners, seen perfectly straight on, long side horizontal, nothing hanging from it. **Cadrage** : la planche remplit l’image |
+| `held-wrench` | 74×382 | O | découpe | Remise : le premier outil à décrocher | A long rusty open-ended wrench hanging perfectly vertical, jaw at the top |
+| `held-shears` | 100×286 | O | dessin | Remise : le second outil | Old garden shears hanging perfectly vertical, closed steel blades at the top, two wooden handles apart at the bottom, flat front view |
+| `held-chair` | 180×248 | O | découpe | Mairie : chaque chaise de la pile | A folding metal chair with a torn red leatherette seat and back, three-quarter view facing right, nothing visible between its legs |
+| `held-pin` | 84×40 | O | dessin | Mairie : les deux goupilles | A steel split pin lying perfectly horizontal, its point on the left, a brass pull ring through its head on the right |
+| `bike-room` | 960×336 | F | montage | Poste : le vélo de la Factrice, sans sa roue avant | A yellow mail-delivery bicycle on its kickstand seen side on, canvas pannier over the back wheel, on dark cobbles strewn with envelopes, a peeling ochre counter behind on the right. **The front wheel and the front fork are missing**: they are two other pictures, and only the floor shows there. **Cadrage** : le moyeu absent à 51 % de la largeur et 55 % de la hauteur |
+| `bike-fork` | 960×336 | O | découpe | Poste : la fourche, la tringle et le garde-boue, dessinés par-dessus la roue | The curved yellow front fork, its thin stay and the front mudguard of that same bicycle, nothing else, no wheel. **Cadrage** : le même que `bike-room`, au pixel près |
+| `wheel` | 480×480 | O | montage | Poste : la roue avant, qui tourne | An old bicycle front wheel seen exactly side on, perfect circle filling the picture, dark tyre with a clear tread, pale worn rim, thin spokes with nothing painted between them, brass hub in the exact centre |
+| `held-letter` | 98×64 | O | dessin | Poste : les deux lettres prises dans les rayons | The back of a cream paper envelope closed with a small red wax seal, flat, seen perfectly straight on, long side horizontal |
+| `caster` | 240×240 | O | dessin | Épicerie : la roue folle du caddie, qui tourne | A small shopping-trolley caster wheel seen exactly side on, perfect circle filling the picture, worn black rubber, five thick steel spokes with nothing painted between them, rusty bolt in the exact centre |
+| `caster-mount` | 560×336 | O | dessin | Épicerie : le coin du caddie renversé et la patte de sa roue, dessinés par-dessus elle | The corner of a grey wire shopping trolley lying on its side, cut off by the left edge of the picture, and a horizontal steel wheel bracket leaving it to the right, ending in a round bolt. No wheel. **Cadrage** : le boulon à 89 % de la largeur et 52 % de la hauteur |
+| `held-nut` | 80×52 | O | dessin | Épicerie : les deux écrous | A brass wing nut seen face on, its two wings spread to the left and right and slightly raised |
 
 ## Contenants des fouilles
 

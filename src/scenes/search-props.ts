@@ -6,12 +6,13 @@ const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true,
 export type PropName =
   | 'alternator' | 'amp' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'fridge' | 'howl-room' | 'mic' | 'street-away' | 'street-turned' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
+  | 'bike-fork' | 'bike-room' | 'caster-mount' | 'tool-plank' | 'tool-wall'
   | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut'
   | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver' | 'bag-back' | 'bag-front';
 type BoxName =
   | 'badges' | 'bubbles' | 'can' | 'carton' | 'carton-blue' | 'carton-fragile' | 'carton-greasy' | 'carton-green' | 'carton-red' | 'carton-taped' | 'cartons'
   | 'cigars' | 'envelope' | 'evidence' | 'folder' | 'jar' | 'kraft' | 'kraftbag' | 'metalbox' | 'shoebox' | 'tin' | 'tube' | 'urn';
-type HeldName = 'chair' | 'wrench';
+type HeldName = 'chair' | 'letter' | 'nut' | 'pin' | 'shears' | 'wrench';
 type TrapPart = 'bin' | 'bin-lid' | 'bunk' | 'bunk-wall' | 'stamp' | 'stamp-head' | 'till' | 'till-drawer' | 'vice' | 'vice-jaw';
 /** The body of a ring padlock, and of a key lock cut open. */
 export type RingBody = `ring-lock-${'brass' | 'dark' | 'nickel' | 'rust'}`;
@@ -28,9 +29,6 @@ export const cssProp = (name: PropName): string => `url("${prop(name)}")`;
 
 /** What lies on the floor is laid on the floor of the place searched; the rest goes on a bench. */
 export const floorOf = (plate: string): PropName => `ground-${FLOORS.find(place => plate.includes(`_${place}`)) ?? 'counter'}`;
-
-/** What turns under the hand in a `spin` catch: the trolley's wheel at the grocer's, the bicycle's at the Post. */
-export const wheelOf = (plate: string): PropName => plate.includes('_grocery') ? 'caster' : 'wheel';
 
 let warmed = false;
 /** Fetches them ahead of the first search, once the game is idle: a board never opens on empty frames. */
@@ -58,15 +56,3 @@ export const RING_BODIES: Readonly<Record<string, RingBody>> = {
 };
 /** The padlock on each picked lock: Gérard's, the display one, the Post's. */
 export const PIN_BODIES: Readonly<Record<string, PinBody>> = { locker: 'pin-lock-steel', shelves: 'pin-lock-brass', cage: 'pin-lock-yellow' };
-
-/** What swings in each `swing` catch, the room it takes around the line the hand is judged by, and how far under the pivot it starts. */
-export interface HeldThing {
-  readonly art: PropName;
-  readonly width: number;
-  readonly height: number;
-  readonly top: number;
-}
-export const HELD: Readonly<Record<string, HeldThing>> = {
-  toolwall: { art: 'held-wrench', width: 32, height: 144, top: -4 },
-  chairs: { art: 'held-chair', width: 66, height: 92, top: 48 },
-};

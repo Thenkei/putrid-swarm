@@ -36,7 +36,11 @@ def paint(source):
 
 def cut(source, outline, loose=5, sure=7):
     """The object inside `outline` (source pixels) as RGBA, its edge found within `loose` px of the hand's."""
-    picture = paint(source)
+    return trim(found(paint(source), outline, loose, sure)[0])
+
+
+def found(picture, outline, loose, sure):
+    """The same with the frame it was found in: twice the size of the source, from that corner of it."""
     pts = np.array(outline, np.int32)
     x0, y0 = np.maximum(pts.min(0) - 14, 0)
     x1, y1 = np.minimum(pts.max(0) + 14, [picture.shape[1], picture.shape[0]])
@@ -49,14 +53,14 @@ def cut(source, outline, loose=5, sure=7):
     big = cv2.resize(crop, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     mask = cv2.resize(mask, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
     cv2.grabCut(cv2.cvtColor(big, cv2.COLOR_RGB2BGR), mask, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
-    found = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
-    found = cv2.morphologyEx(found, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
-    found = cv2.morphologyEx(found, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(found)
-    found = (labels == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.float32)
+    inside = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    inside = cv2.morphologyEx(inside, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    inside = cv2.morphologyEx(inside, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(inside)
+    inside = (labels == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.float32)
     # The rim keeps the ink and drops the last pixel of whatever stood behind it.
-    alpha = cv2.GaussianBlur(cv2.erode(found, np.ones((3, 3), np.uint8)), (0, 0), 1.0)
-    return trim(np.dstack([big, (alpha * 255).astype(np.uint8)]))
+    alpha = cv2.GaussianBlur(cv2.erode(inside, np.ones((3, 3), np.uint8)), (0, 0), 1.0)
+    return np.dstack([big, (alpha * 255).astype(np.uint8)]), (x0, y0)
 
 
 def trim(rgba, margin=2):
@@ -161,8 +165,16 @@ def wheel():
         cv2.line(drawn, start, end, (196, 170, 128, 255), 3, cv2.LINE_AA)
     for reach, colour in ((44, (30, 20, 12, 255)), (38, (128, 100, 66, 255)), (24, (30, 20, 12, 255)), (19, (208, 176, 122, 255)), (8, (40, 28, 18, 255))):
         cv2.circle(drawn, (middle, middle), reach, colour, -1, cv2.LINE_AA)
+    # The painting's tyre is too thin on the side it shows: this one is thick enough to be seen turning, by its tread.
+    edge = size / 1.04
+    for reach, thick, colour in ((.945, .112, (30, 20, 12)), (.945, .092, (66, 57, 50)), (.925, .02, (112, 99, 84))):
+        cv2.circle(drawn, (middle, middle), round(edge * reach), (*colour, 255), round(edge * thick), cv2.LINE_AA)
+    for i in range(60):
+        a = 2 * np.pi * i / 60
+        cv2.line(drawn, *(tuple(int(middle + edge * r * f(a)) for f in (np.cos, np.sin)) for r in (.962, .992)), (30, 20, 12, 255), 5, cv2.LINE_AA)
     drawn = np.asarray(Image.fromarray(drawn).resize((size, size), Image.LANCZOS)).astype(np.float32)
     inner = drawn[..., 3:] / 255
+    ring *= np.clip((.89 - radius) * 90, 0, 1)
     colour = face * ring[..., None] + drawn[..., :3] * (1 - ring[..., None])
     return np.dstack([colour, np.maximum(ring, inner[..., 0]) * 255]).clip(0, 255).astype(np.uint8)
 
@@ -352,7 +364,204 @@ def caster():
     return drawn((240, 240), draw)
 
 
-# ── What a rummage goes through, and what a catch is played with: small things no painting shows from close enough.
+# ── What a catch is played with: the shed's tool wall, the postwoman's bicycle, the loose wheel of the trolley.
+def tool_wall():
+    warp = cv2.getPerspectiveTransform(np.float32([(325, 141), (661, 38), (661, 156), (325, 259)]), np.float32([(0, 0), (960, 0), (960, 336), (0, 336)]))
+    return (cv2.warpPerspective(paint(SHED), warp, (960, 336), flags=cv2.INTER_CUBIC) * .58).clip(0, 255).astype(np.uint8)
+
+
+def shears():
+    """The outline painted on that wall, given its steel and its wood back."""
+    k, (left, top, w, h) = 8, (614, 126, 52, 136)
+    lean = np.float32([(left, top + 8), (left + w, top - 8), (left + w, top + h - 8), (left, top + h + 8)])
+    warp = cv2.getPerspectiveTransform(lean, np.float32([(0, 0), (w * k, 0), (w * k, h * k), (0, h * k)]))
+    flat = cv2.warpPerspective(paint(SHED), warp, (w * k, h * k), flags=cv2.INTER_CUBIC).astype(np.float32)
+    mask = (cv2.GaussianBlur(flat, (0, 0), 5)[..., 0] > 150).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    mask = (labels == 1 + stats[1:, cv2.CC_STAT_AREA].argmax()).astype(np.uint8)
+    # Rounder towards the light, from the upper left.
+    deep = np.minimum(cv2.distanceTransform(mask, cv2.DIST_L2, 5) / 16, 1)
+    side = np.clip(.5 + cv2.GaussianBlur(cv2.Sobel(cv2.GaussianBlur(mask.astype(np.float32), (0, 0), 9), cv2.CV_32F, 1, 0), (0, 0), 3) * 9, 0, 1)
+    light = (.62 + .3 * deep + .42 * (side - .5))[..., None]
+    wood = (np.arange(h * k) > 88 * k)[:, None, None]
+    colour = np.where(wood, np.float32((176, 112, 58)), np.float32((158, 162, 156))) * light + grain((h * k, w * k), 21, 11)
+    ink = cv2.dilate(mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (15, 15)))
+    colour = np.where(mask[..., None] > 0, colour, np.float32(INK))
+    out = np.dstack([colour.clip(0, 255), ink * 255]).astype(np.uint8)
+    cv2.line(out, (0, 88 * k), (w * k, 88 * k), (*INK, 0), 1)
+    band = (np.abs(np.arange(h * k) - 88 * k) < 7)[:, None] & (mask > 0)
+    out[band] = (*INK, 255)
+    middle = tuple(int(v) for v in np.argwhere(mask[45 * k:49 * k].any(0)).mean(0))
+    for reach, tone in ((22, INK), (16, (196, 186, 150)), (6, INK)):
+        cv2.circle(out, (middle[0], 47 * k), reach, (*tone, 255), -1, cv2.LINE_AA)
+    return fit(trim(out), 100)
+
+
+def tool_plank():
+    """What the two tools hang from: an oak board with its nail hole and its two hooks."""
+    oak = cv2.resize(paint(WOOD)[660:760, 340:740], (1200, 300), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+    def draw(c, k):
+        w, h = 300 * k, 75 * k
+        shape = np.array([(3, 5), (76, 2), (180, 4), (297, 3), (296, 38), (298, 70), (210, 73), (90, 71), (4, 72), (5, 40)], np.float32) * k
+        cv2.fillPoly(c, [shape.astype(np.int32)], (*INK, 255), cv2.LINE_AA)
+        inner = np.zeros((h, w), np.uint8)
+        cv2.fillPoly(inner, [((shape - [150 * k, 37 * k]) * [.982, .93] + [150 * k, 37 * k]).astype(np.int32)], 1, cv2.LINE_AA)
+        lit = cv2.resize(oak, (w, h), interpolation=cv2.INTER_CUBIC) * np.linspace(1.28, .86, h, dtype=np.float32)[:, None, None]
+        c[inner > 0, :3] = lit.clip(0, 255).astype(np.uint8)[inner > 0]
+        for x in (14, 286):
+            for y in (14, 60):
+                cv2.circle(c, (x * k, y * k), 4 * k, (*INK, 255), -1, cv2.LINE_AA)
+                cv2.circle(c, (x * k - k, y * k - k), 2 * k, (170, 150, 116, 255), -1, cv2.LINE_AA)
+        return c
+    return drawn((300, 75), draw)
+
+
+# Thin tubes over floorboards of the same brown: traced by hand, one piece at a time, with daylight between them.
+CHAIR = [
+    # The back and the long front leg, the seat, its underside, then the legs and bars from left to right.
+    [(696.5, 447), (697, 438), (701, 432.5), (711, 429), (722, 424), (731, 421), (739, 421), (746, 424), (752, 431), (758, 442), (765, 456), (772, 469), (779, 482),
+     (785, 494), (779, 494.5), (773, 490), (767, 478), (761, 466), (758.5, 458), (717, 479.5), (723, 488), (730, 502), (737, 517), (745, 533), (753, 550), (762, 569),
+     (771, 588), (777.5, 605), (776.5, 611.5), (771, 613), (766.5, 609.5), (760, 596), (751, 575), (742, 556), (734, 536), (725, 517), (715, 497), (706, 477), (699, 460)],
+    [(730, 504.5), (745, 497), (756, 490.5), (764, 490), (790, 495), (808, 500), (818, 501.5), (823, 506), (824, 512), (821, 517), (812, 522), (797, 529),
+     (783, 535.5), (776, 538), (768, 537), (755, 533.5), (741, 529.5), (735, 517)],
+    [(719, 509), (725, 509), (735, 529), (717.5, 523.5)],
+    [(765, 477), (768, 476), (771, 483), (770, 492), (762, 491), (763, 483)],
+    [(718, 500.5), (721, 503), (721, 509), (716, 527), (710, 548), (704, 570), (698.5, 590), (694, 592), (690.5, 590), (691, 586), (699, 560), (706, 535), (711, 519),
+     (711, 513), (714, 511)],
+    [(707, 558), (720, 551), (740, 542.5), (757, 534), (765, 535.5), (757, 541), (745, 547), (741, 549.5), (722, 559), (706, 566)],
+    [(759, 536), (768, 536), (764, 549), (759, 563), (753, 566), (747, 567), (746, 561), (753, 556), (756, 545)],
+    [(796, 530), (804, 525.5), (811, 540), (819, 556), (826, 570), (829, 577), (827, 580.5), (822, 581), (819, 578), (812, 563), (805, 549)],
+    [(762, 572.5), (780, 564), (800, 554), (809, 549.5), (811, 555.5), (800, 560), (780, 570), (763, 580)],
+]
+
+
+def chair():
+    k, (left, top, w, h) = 8, (684, 414, 152, 206)
+    mask = np.zeros((h * k, w * k), np.uint8)
+    for piece in CHAIR:
+        cv2.fillPoly(mask, [((np.float32(piece) + .5 - [left, top]) * k).round().astype(np.int32)], 255)
+    crop = Image.fromarray(paint("plate_loc_townhall")[top:top + h, left:left + w].astype(np.uint8)).resize((w * 2, h * 2), Image.LANCZOS)
+    return fit(trim(np.dstack([np.asarray(crop), np.asarray(Image.fromarray(mask).resize((w * 2, h * 2), Image.LANCZOS))])), 180)
+
+
+# The front of the bicycle stays as it was painted; its wheel is another picture, which turns behind the fork.
+BIKE = {"at": (247, 701, 793, 278), "hub": (652.5, 853.5)}
+
+
+def bike_room():
+    picture = paint("plate_loc_post").copy()
+    x, y = (round(v) for v in BIKE["hub"])
+    # The floor where the wheel was, from farther along.
+    patch = picture[y - 64:y + 160, x + 104:x + 328]
+    hole = np.zeros((224, 224), np.uint8)
+    cv2.ellipse(hole, (112, 112), (97, 105), 0, 0, 360, 255, -1)
+    hole = cv2.GaussianBlur(hole, (0, 0), 1.5).astype(np.float32)[..., None] / 255
+    area = picture[y - 112:y + 112, x - 112:x + 112]
+    area[:] = (patch * .82 * hole + area * (1 - hole)).clip(0, 255).astype(picture.dtype)
+    left, top, w, h = BIKE["at"]
+    return np.asarray(Image.fromarray(picture[top:top + h, left:left + w].astype(np.uint8)).resize((960, 336), Image.LANCZOS))
+
+
+def bike_fork():
+    left, top, w, h = BIKE["at"]
+    layer = np.zeros((h * 2, w * 2, 4), np.float32)
+    parts = [
+        # The far blade, the stay, the mudguard, then the near blade with its axle.
+        ([(613, 756), (621, 760), (632, 784), (641, 804), (650, 820), (663, 837), (665, 845), (655, 842), (645, 829), (635, 812), (626, 790)], 2, 1),
+        ([(550, 854), (600, 852), (640, 850), (645, 856), (600, 859), (550, 862)], 2, 1),
+        ([(680, 744), (676, 738), (650, 737), (628, 740), (606, 747), (586, 758), (568, 778), (555, 805), (548, 838), (549, 866), (556, 894), (562, 890), (559, 862),
+          (560, 836), (566, 808), (578, 786), (594, 768), (612, 757), (634, 750), (656, 748), (670, 752)], 3, 2),
+        ([(596, 742), (611, 739), (614, 756), (620, 780), (629, 803), (638, 822), (650, 838), (664, 843), (668, 855), (662, 867), (648, 866), (638, 858), (630, 842),
+          (619, 821), (610, 797), (603, 772), (598, 756)], 3, 2),
+    ]
+    for outline, loose, sure in parts:
+        part, (x, y) = found(paint("plate_loc_post"), outline, loose, sure)
+        x, y = (x - left) * 2, (y - top) * 2
+        under = layer[y:y + part.shape[0], x:x + part.shape[1]]
+        alpha = part[..., 3:].astype(np.float32) / 255
+        under[..., :3] = part[..., :3] * alpha + under[..., :3] * (1 - alpha)
+        under[..., 3:] = np.maximum(under[..., 3:], alpha * 255)
+    return np.asarray(Image.fromarray(layer.clip(0, 255).astype(np.uint8)).resize((960, 336), Image.LANCZOS))
+
+
+def caster_mount():
+    """The corner of an overturned trolley, and the steel leg its wheel turns in. The hub is 250 across and 88 down, in a scene 480 wide."""
+    def draw(c, k):
+        p = lambda points: [np.array([(x * k * 2, y * k * 2) for x, y in points], np.float32).round().astype(np.int32)]
+        def bar(points, thick, tone):
+            for extra, colour in ((3.4, INK), (0, tone), (-thick * .62, tuple(min(255, int(v * 1.38)) for v in tone))):
+                cv2.polylines(c, p(points if extra >= 0 else [(x - thick * .16, y - thick * .16) for x, y in points]), False, (*colour, 255), max(1, round((thick + extra) * k * 2)), cv2.LINE_AA)
+        for x in (10, 32, 54, 76, 98):
+            bar([(x, -8), (x + 5, 176)], 2.6, (118, 114, 104))
+        for y in (34, 78, 122):
+            bar([(-8, y - 3), (122, y + 4)], 2.6, (118, 114, 104))
+        bar([(-8, 8), (124, 16)], 9, (128, 124, 112))
+        bar([(-8, 152), (126, 158)], 9, (128, 124, 112))
+        bar([(124, -10), (128, 178)], 13, (138, 134, 122))
+        bar([(128, 76), (158, 78)], 15, (112, 106, 96))
+        # The leg, then the swivel it turns on.
+        leg = [(154, 56), (180, 60), (226, 72), (252, 72), (266, 80), (268, 92), (258, 103), (244, 105), (218, 98), (178, 98), (154, 98)]
+        cv2.fillPoly(c, p([(203 + (x - 203) * 1.03, 82 + (y - 82) * 1.09) for x, y in leg]), (*INK, 255), cv2.LINE_AA)
+        cv2.fillPoly(c, p(leg), (142, 136, 122, 255), cv2.LINE_AA)
+        cv2.fillPoly(c, p([(160, 62), (182, 65), (226, 77), (250, 77), (250, 81), (222, 82), (180, 72), (160, 69)]), (190, 182, 160, 255), cv2.LINE_AA)
+        for x, y, r in ((190, 84, 5), (212, 87, 4)):
+            cv2.circle(c, (x * k * 2, y * k * 2), round(r * k * 2), (*INK, 255), -1, cv2.LINE_AA)
+        cv2.rectangle(c, (149 * k * 2, 44 * k * 2), (167 * k * 2, 112 * k * 2), (*INK, 255), -1, cv2.LINE_AA)
+        cv2.rectangle(c, (151 * k * 2, 46 * k * 2), (165 * k * 2, 110 * k * 2), (120, 112, 98, 255), -1, cv2.LINE_AA)
+        cv2.rectangle(c, (153 * k * 2, 48 * k * 2), (156 * k * 2, 108 * k * 2), (184, 172, 146, 255), -1, cv2.LINE_AA)
+        for reach, tone in ((13, INK), (11, (168, 158, 134)), (6, INK), (4.4, (196, 184, 150))):
+            cv2.circle(c, (250 * k * 2, 88 * k * 2), round(reach * k * 2), (*tone, 255), -1, cv2.LINE_AA)
+        return rough(c, 31, 12)
+    return drawn((560, 336), draw)
+
+
+def letter():
+    """One of the letters lying around the bicycle, seen flat: stuck in the spokes, it turns with them."""
+    def draw(c, k):
+        p = lambda points: [np.array([(x * k, y * k) for x, y in points], np.float32).round().astype(np.int32)]
+        cv2.fillPoly(c, p([(3, 5), (92, 2), (95, 58), (5, 62)]), (*INK, 255), cv2.LINE_AA)
+        cv2.fillPoly(c, p([(6, 8), (89, 5), (92, 55), (8, 59)]), (232, 214, 178, 255), cv2.LINE_AA)
+        cv2.fillPoly(c, p([(8, 59), (50, 30), (92, 55)]), (214, 192, 152, 255), cv2.LINE_AA)
+        cv2.fillPoly(c, p([(6, 8), (89, 5), (50, 37)]), (242, 228, 196, 255), cv2.LINE_AA)
+        for line in ([(6, 8), (50, 37), (89, 5)], [(8, 59), (42, 32)], [(92, 55), (57, 32)]):
+            cv2.polylines(c, p(line), False, (*INK, 255), round(1.7 * k), cv2.LINE_AA)
+        cv2.circle(c, (50 * k, 36 * k), round(6.5 * k), (*INK, 255), -1, cv2.LINE_AA)
+        cv2.circle(c, (50 * k, 36 * k), round(5 * k), (168, 52, 38, 255), -1, cv2.LINE_AA)
+        cv2.circle(c, (round(48.6 * k), round(34.6 * k)), round(2 * k), (214, 104, 78, 255), -1, cv2.LINE_AA)
+        return rough(c, 41, 9)
+    return drawn((98, 64), draw)
+
+
+def wing_nut():
+    """Brass, face on: the two wings a hand turns it by."""
+    def draw(c, k):
+        p = lambda points: [np.array([(x * k, y * k) for x, y in points], np.float32).round().astype(np.int32)]
+        wing = [(36, 27), (24, 25), (16, 17), (12, 8), (5, 6), (2, 14), (4, 26), (12, 37), (24, 43), (36, 41)]
+        for side in (wing, [(80 - x, y) for x, y in wing]):
+            cv2.fillPoly(c, p(side), (*INK, 255), cv2.LINE_AA)
+            middle = np.float32(side).mean(0)
+            cv2.fillPoly(c, p([middle + (np.float32(q) - middle) * .8 for q in side]), (206, 158, 72, 255), cv2.LINE_AA)
+            cv2.fillPoly(c, p([middle + (np.float32(q) - middle) * .42 - (1, 3) for q in side]), (238, 202, 122, 255), cv2.LINE_AA)
+        for reach, tone in ((17, INK), (14.4, (196, 146, 62)), (10.5, (232, 194, 112)), (7, INK), (5, (92, 78, 58))):
+            cv2.circle(c, (40 * k, 33 * k), round(reach * k), (*tone, 255), -1, cv2.LINE_AA)
+        return rough(c, 43, 10)
+    return drawn((80, 52), draw)
+
+
+def split_pin():
+    """A pin with its ring, the end a hand pulls it by on the right."""
+    def draw(c, k):
+        p = lambda points: [np.array([(x * k, y * k) for x, y in points], np.float32).round().astype(np.int32)]
+        for thick, tone in ((10, INK), (6.4, (168, 164, 150)), (2, (226, 220, 200))):
+            cv2.polylines(c, p([(6, 20), (48, 20)]), False, (*tone, 255), round(thick * k), cv2.LINE_AA)
+        cv2.polylines(c, p([(6, 21.4), (40, 21.4)]), False, (*INK, 255), round(1.2 * k), cv2.LINE_AA)
+        for thick, tone in ((9.4, INK), (5.4, (196, 146, 62)), (1.8, (240, 206, 128))):
+            cv2.circle(c, (63 * k, 20 * k), round(13 * k), (*tone, 255), round(thick * k), cv2.LINE_AA)
+        return rough(c, 47, 9)
+    return drawn((84, 40), draw)
+
+
+# ── What a rummage goes through: small things no painting shows from close enough.
 class Sketch:
     """Ink and flat colour in a 128 by 112 frame, y down; `faces` gives the three visible sides of a box."""
 
@@ -603,8 +812,6 @@ def wreck_car():
     return trim(np.asarray(Image.fromarray(rgba[-260:]).resize((round(rgba.shape[1] * scale), round(260 * scale)), Image.LANCZOS)))
 
 
-CHAIR = [(694, 440), (712, 424), (742, 420), (760, 428), (768, 470), (800, 494), (826, 508), (818, 520), (806, 524), (822, 590), (812, 596), (790, 530),
-         (764, 540), (746, 560), (730, 604), (716, 600), (736, 530), (712, 500)]
 POST, SHED, GROCER, GARAGE = "plate_loc_post", "plate_loc_shed", "plate_loc_grocery", "plate_loc_garage_one_arm"
 WOOD = "mechanic_plate_springs"
 PROPS = {
@@ -644,6 +851,15 @@ PROPS = {
                                         (1376, 278), (1358, 266), (1356, 256), (1344, 250)], 3, 3), 220),
     "battery": battery,
     "fridge": fridge,
+    "tool-wall": tool_wall,
+    "tool-plank": tool_plank,
+    "held-shears": shears,
+    "held-letter": letter,
+    "held-nut": wing_nut,
+    "held-pin": split_pin,
+    "bike-room": bike_room,
+    "bike-fork": bike_fork,
+    "caster-mount": caster_mount,
     "howl-room": howl_room,
     "amp": amp,
     "mic": mic,
@@ -662,11 +878,11 @@ PROPS = {
 PROPS |= {f"box-{name}": lambda draw=draw: sketched(draw) for name, draw in BOXES.items()}
 PROPS |= TRAPS | LOCKS | BAG
 # A folding chair of the meeting room, and the wrench of the bottom drawer hung by its ring.
-PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
+PROPS["held-chair"] = chair
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 
 # Backgrounds fill their frame; everything else comes on magenta.
-OPAQUE = {"wreck-room", "howl-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
+OPAQUE = {"wreck-room", "howl-room", "tool-wall", "bike-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
 
 
 def framed(rgba, stand_in):

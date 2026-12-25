@@ -29,14 +29,18 @@ export const scavengeFr = {
   circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.',
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
-  timing: {
-    swing: 'Attrapez deux fois le balancier dans le secteur vert.',
-    spin: 'Attrapez deux fois le rayon clair au moment où il passe dans l’arc de craie.',
-  },
-  caught: '{n} / 2 prises',
-  missed: {
-    swing: { early: 'Trop tôt, le balancier approchait du secteur.', late: 'Trop tard, le balancier était sorti du secteur.' },
-    spin: { early: 'Trop tôt, le rayon approchait de l’arc.', late: 'Trop tard, le rayon avait dépassé l’arc.' },
+  /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
+  catch: {
+    hint: 'Le point clair, c’est ce qu’il faut prendre. Appuyez quand il traverse l’arc de craie, sur l’image ou avec le bouton : la main se ferme aussitôt. L’anneau laissé derrière montre où il était.',
+    allowance: 'Prises à vide : une gratuite, la deuxième coûte {duration} de jour, la troisième met fin à la fouille.',
+    early: 'Trop tôt', late: 'Trop tard',
+    caught: 'Prises : {n} / {total}', empty: 'à vide : {n} / {total}', lost: '−{duration}',
+    over: {
+      tools: 'Le clou a lâché. Panneau et outils sont partis derrière l’établi.',
+      chairs: 'La pile a penché une fois de trop. Séance levée.',
+      letters: 'Les rayons m’ont tapé sur les doigts. Le courrier reste en tournée.',
+      nuts: 'La roue m’a tapé sur les doigts. Elle tourne toujours.',
+    },
   },
   take: 'Récupérer le matériel',
   directory: 'Retrouvez le point de livraison dans l’annuaire local.',
@@ -135,7 +139,7 @@ export const scavengeFr = {
       mesh: haul('Ça ne tient qu’à un fil', 'Trois rouleaux emmêlés. Un bout de fil dépasse. Il vient, puis il accroche.', 'wire'),
       bench: rummage('Le tiroir de l’établi', 'Deux boîtes de pièces se cachent parmi les vieilles graines.', 'Secouer', ['Boîte en fer', 'Bocal en verre', 'Boîte à cigares', 'Boîte à chaussures', 'Sac en toile', 'Pochette en carton'], 'Ça cliquette : des ressorts', ['Des graines qui crissent', 'Rien du tout'], 'shake'),
       drawers: rings('Graines sous clé', 'Le Tondeur a cadenassé son meuble à graines contre les mulots. Derrière les sachets, il range ses ressorts et une bobine de fil. Le cadenas à bagues est rouillé, mais il tourne encore, et l’anse a du jeu.'),
-      toolwall: timing('Pendu à un clou', 'Deux outils pendent au panneau. Il oscille sur son dernier clou. À chaque passage, les manches me frôlent les doigts.', 'Décrocher', 'swing'),
+      toolwall: timing('Pendu à un clou', 'Deux outils pendent au panneau. Il oscille sur son dernier clou. À chaque passage, les manches me frôlent les doigts.', 'Décrocher', 'tools'),
       'parcel-cache': haul('Désolé de vous avoir manqué', 'Tournée B, arrêt 12. Le colis est sous la cuve pleine, ficelé serré. Il bute sur chaque pavé.', 'parcel'),
     },
     garage: {
@@ -159,7 +163,7 @@ export const scavengeFr = {
       batteries: rings('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),
       crates: scale('La bascule du primeur', 'La trappe tire sur la bascule. De l’autre côté, deux crochets vides à hauteur de cagette.', 'kg', 'Contrepoids', 'apples'),
       fridge: haul('Le serpentin', 'Le frigo est mort. Le cuivre du serpentin vaut de l’or, à condition de le sortir en un seul morceau. Chaque coude accroche au passage.', 'copper'),
-      trolley: timing('La quatrième roue', 'Le caddie dévale le parking. Sa roue folle se redresse une fraction de seconde à chaque tour.', 'Freiner', 'spin'),
+      trolley: timing('La quatrième roue', 'Le caddie s’est renversé tout seul, et sa roue folle tourne encore. Deux écrous papillon la tiennent. Ils me filent sous les doigts à chaque tour.', 'Saisir l’écrou', 'nuts'),
       backroom: stack('Revenez demain', 'On a barricadé la porte avec ce qui traînait. Deux planches à la craie tiennent tout le reste. Par la vitre, je distingue des cagettes et une lampe de poche.', 'plank'),
       records: records(
         'Un dernier tour', 'Un infecté bloque le rayon. Un bruit dans la boutique le ferait bouger. La rue en est pleine.',
@@ -173,7 +177,7 @@ export const scavengeFr = {
       string: haul('Le nœud du facteur', 'Le préposé a noué la ficelle au premier crochet, le fil de fer au dernier. Entre les deux, toute une carrière.', 'string'),
       cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
-      bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est à l’envers. Deux rayons tordus frôlent un trait de craie à chaque tour.', 'Saisir le rayon', 'spin'),
+      bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est sur sa béquille, roue avant encore en mouvement. Deux lettres sont prises dans les rayons. Tant qu’elles y sont, la roue ne se démonte pas.', 'Saisir la lettre', 'letters'),
       minitel: directory('3615 PLANQUE', 'Un vieil avis de passage dépasse du terminal. Tournée B, arrêt 12. Le facteur a gardé une copie locale de son annuaire de livraison.', ['B / 12', 'B / 17', 'D / 12']),
     },
     police: {
@@ -187,7 +191,7 @@ export const scavengeFr = {
       boards: stack('Gouvernement de coalition', 'Les panneaux électoraux se sont effondrés, tous partis confondus. Deux sont encore solides, cochés à la craie. Pour les atteindre, il faudra écarter des candidats.', 'board'),
       pa: howl('Une minute de larsen', 'La sono de la Maire hurle encore : le micro entend sa propre enceinte. Dans la rue, des têtes se tournent. Débranchée d’un coup, elle claquerait jusqu’à l’église.'),
       sideboard: rings('L’argenterie', 'La Maire a cadenassé son buffet d’apparat : trois bagues, une cocarde, et la seule date qu’elle n’oublie jamais. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
-      chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. Deux goupilles sortent de leur logement chaque fois que les assises s’alignent.', 'Tirer la goupille', 'swing'),
+      chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. Deux goupilles tiennent les dernières, et leurs anneaux me passent sous les doigts.', 'Tirer la goupille', 'chairs'),
       leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
       siren: circuit('L’essai du mercredi', 'Le calendrier des essais est collé dans le boîtier. Sous la poussière, deux contacts en laiton brillent encore.'),
     },

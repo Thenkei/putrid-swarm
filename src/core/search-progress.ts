@@ -1,3 +1,4 @@
+import { Catch, CATCHES, CATCH_FUMBLE } from './catch';
 import { DAY_HOURS, LOCATIONS, SEARCH_HOURS } from './data/locations';
 import { isDetectorSpot } from './dead-channel';
 import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
@@ -21,7 +22,7 @@ export type SearchMove =
   | { kind: 'start' } // An explicit retry is paid even before its first move.
   | { kind: 'scale'; pan: readonly number[]; known: readonly number[]; weighings: number }
   | { kind: 'circuit'; turns: number; rotations: readonly number[] }
-  | { kind: 'timing' }
+  | { kind: 'timing'; caught: number; empty: number }
   | { kind: 'rings'; digits: readonly number[]; clicks: number }
   | { kind: 'pins'; held: number; height: number; pushes: number }
   | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[] }
@@ -48,11 +49,17 @@ const items = (xs: unknown, max: number, last: number = RUMMAGE.items - 1): xs i
 
 function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
   if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
-  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips, dead, heads, digits, clicks, held, height, pushes } = raw as Record<string, unknown>;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips, dead, heads, digits, clicks, held, height, pushes, caught, empty } = raw as Record<string, unknown>;
   const tuning = PUZZLE_CURVE[puzzleLevel(state)];
   const rng = spotRng(state.seed, state.where, key, deal);
   switch (kind) {
-    case 'start': case 'timing': return { kind };
+    case 'start': return { kind };
+    case 'timing':
+      // Saved when one hand closed on nothing ended the search: all there was to save was the first catch.
+      if (caught === undefined && empty === undefined) return { kind, caught: 1, empty: 0 };
+      // What moves decides nothing here: either motion stands for both.
+      if (count(caught, CATCHES) && count(empty, CATCH_FUMBLE.last) && new Catch(rng, tuning.catchWidth, 'swing').resume(caught, empty)) return { kind, caught, empty };
+      break;
     case 'scale':
       // Saved when the goods still had their weight printed on them: the half hour stands, the scales start over.
       if (pan === undefined && count(weight, tuning.scale.heaviest)) return { kind: 'start' };

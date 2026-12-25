@@ -11,9 +11,12 @@ export type ScaleGoods = 'parts' | 'apples' | 'sacks';
 /** `gauge` names what hangs on the other side: a lift's load, a counterweight, a slip. */
 export const scale = (title: string, clue: string, unit: string, gauge: string, goods: ScaleGoods) => ({ kind: 'scale' as const, title, clue, unit, gauge, goods });
 export const circuit = (title: string, clue: string) => ({ kind: 'circuit' as const, title, clue });
-/** `swing` hangs from a pivot, `spin` turns one way like a wheel. */
+/** `swing` leans one way then the other, `spin` turns one way like a wheel. */
 export type CatchMotion = 'swing' | 'spin';
-export const timing = (title: string, clue: string, action: string, motion: CatchMotion) => ({ kind: 'timing' as const, title, clue, action, motion });
+/** What is caught, on what moves it: see `Catch`. */
+export const CATCH_MOTION = { tools: 'swing', chairs: 'swing', letters: 'spin', nuts: 'spin' } as const satisfies Record<string, CatchMotion>;
+export type CatchScene = keyof typeof CATCH_MOTION;
+export const timing = (title: string, clue: string, action: string, scene: CatchScene) => ({ kind: 'timing' as const, title, clue, action, scene });
 /** What comes down over the hand. It changes the picture and the sound, never the rules: see `Reach`. */
 export type ReachTrap = 'stamp' | 'vice' | 'lid' | 'till' | 'bunk';
 export const reach = (title: string, clue: string, trap: ReachTrap) => ({ kind: 'reach' as const, title, clue, trap });

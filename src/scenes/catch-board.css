@@ -1,0 +1,23 @@
+/* The catch: a painted scene (search-props.ts), the arc the hand has to close in, chalked over it, and the button that closes it too. */
+.catch-arc path { fill: none; stroke: #1b130bcc; stroke-width: 4.6; stroke-linejoin: round; }
+.catch-arc path + path { fill: #f3eed27a; stroke: #f3eed2; stroke-width: 1.8; }
+.catch-dot { fill: #ffe09a; stroke: #1b130b; stroke-width: 1.8; }
+/* Where it was when the hand closed on nothing. */
+.catch-ring { fill: none; stroke: #f2935f; stroke-width: 3; filter: drop-shadow(0 0 1.2px #1b130b) drop-shadow(0 0 1.2px #1b130b); }
+.catch-nail { fill: #a79c82; stroke: #1b130b; stroke-width: 1.6; }
+
+/* What is caught goes by near the top as well: a low sheet shrinks the picture, and never cuts it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .catch-scene { width: min(100%, 120dvh); margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .catch-scene { animation: catch-recoil .26s ease-out; }
+  .scene-bench[data-impact=miss] .catch-tools :is(.catch-rig, .catch-things) { animation: catch-drops .26s ease-in forwards; }
+  .scene-bench[data-impact=miss] .catch-chairs :is(.catch-rig, .catch-things) { transform-box: view-box; transform-origin: 226px 166px; animation: catch-topples .26s ease-in forwards; }
+}
+@keyframes catch-recoil {
+  22% { transform: translateX(-5px); } 48% { transform: translateX(3px); } 70% { transform: translateX(-1px); }
+}
+@keyframes catch-drops { to { transform: translateY(104px); } }
+@keyframes catch-topples { to { transform: rotate(48deg); } }

@@ -21,7 +21,7 @@ export const puzzleLevel = ({ day }: Pick<GameState, 'day'>): PuzzleLevel =>
   LEVEL_STARTS.filter(start => day >= start).length as PuzzleLevel;
 
 export interface PuzzleTuning {
-  /** Width of each catch band, as a share of the track. */
+  /** Width of each catch band, as a share of the swing or of the turn. One hand closed on nothing is forgiven at every level: see `CATCH_FUMBLE`. */
   readonly catchWidth: number;
   readonly circuit: CircuitShape;
   /**
@@ -70,14 +70,14 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
     rings: { slope: [2, 1], shallow: [2] }, pins: { pins: 3, play: 0.15, tell: 0.1 },
   },
   1: {
-    catchWidth: 0.2, circuit: { side: 3, minRoute: 7 },
+    catchWidth: 0.19, circuit: { side: 3, minRoute: 7 },
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
     stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
     reach: { blows: 4, pause: 2.1, warning: 0.5 }, howl: { notes: 3, quiet: 21, drift: 8, dips: 2 },
     rings: { slope: [2, 1], shallow: [3] }, pins: { pins: 4, play: 0.125, tell: 0.08 },
   },
   2: {
-    catchWidth: 0.17, circuit: { side: 4, minRoute: 8 },
+    catchWidth: 0.16, circuit: { side: 4, minRoute: 8 },
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
     stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },
     reach: { blows: 5, pause: 1.85, warning: 0.42 }, howl: { notes: 3, quiet: 16, drift: 14, dips: 2 },
