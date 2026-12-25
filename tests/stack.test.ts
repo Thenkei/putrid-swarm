@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
 import { createRng } from '../src/core/rng';
-import { contact, Stack, STACK_FLOOR, STACK_FUMBLE, STACK_WANTED, type StackPiece } from '../src/core/stack';
+import { contact, covers, Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut } from '../src/core/stack';
 
 const SEEDS = Array.from({ length: 60 }, (_, seed) => seed);
+/** One spot for each way a pile is cut: long things, crowd barriers, election boards. */
+const PILES = PUZZLE_LEVELS.flatMap(level => (['planks', 'barriers', 'boards'] as const).map(spot => ({ level, spot })));
 const left = (pile: Stack): number[] => pile.pieces.map((_, i) => i).filter(i => !pile.isLifted(i));
 const free = (pile: Stack): number[] => left(pile).filter(i => pile.resting(i).length === 0);
 
@@ -14,9 +16,9 @@ function nextUseful(pile: Stack): number {
   return piece;
 }
 
-describe.each(PUZZLE_LEVELS)('the pile at level %i', level => {
-  const shape = PUZZLE_CURVE[level].stack;
-  const deal = (seed: number) => new Stack(createRng(seed), shape);
+describe.each(PILES)('the pile of $spot at level $level', ({ level, spot }) => {
+  const shape = PUZZLE_CURVE[level].stack, cut = stackCut(spot);
+  const deal = (seed: number) => new Stack(createRng(seed), shape, cut);
 
   it('lies plainly on the floor: every pair of pieces crosses or stands clear, and none is hidden', () => {
     for (const seed of SEEDS) {
@@ -24,13 +26,13 @@ describe.each(PUZZLE_LEVELS)('the pile at level %i', level => {
       expect(pieces).toHaveLength(shape.pieces);
       for (const [i, piece] of pieces.entries()) {
         const lean = piece.angle * Math.PI / 180;
-        const halfWidth = (piece.length * Math.abs(Math.cos(lean)) + STACK_FLOOR.thickness * Math.sin(lean)) / 2;
-        const halfHeight = (piece.length * Math.sin(lean) + STACK_FLOOR.thickness * Math.abs(Math.cos(lean))) / 2;
+        const halfWidth = (piece.length * Math.abs(Math.cos(lean)) + piece.width * Math.sin(lean)) / 2;
+        const halfHeight = (piece.length * Math.sin(lean) + piece.width * Math.abs(Math.cos(lean))) / 2;
         expect(piece.x - halfWidth).toBeGreaterThanOrEqual(-1e-6);
         expect(piece.x + halfWidth).toBeLessThanOrEqual(STACK_FLOOR.width + 1e-6);
         expect(piece.y - halfHeight).toBeGreaterThanOrEqual(-1e-6);
         expect(piece.y + halfHeight).toBeLessThanOrEqual(STACK_FLOOR.height + 1e-6);
-        for (const other of pieces.slice(i + 1)) expect(contact(piece, other)).not.toBeNull();
+        for (const other of pieces.slice(i + 1)) expect(contact(piece, other, cut)).not.toBeNull();
       }
     }
   });
@@ -79,15 +81,18 @@ describe.each(PUZZLE_LEVELS)('the pile at level %i', level => {
     }
   });
 
-  it('puts each mark on wood the pile leaves bare', () => {
+  it('puts each mark where the pile leaves its piece bare', () => {
     for (const seed of SEEDS) {
       const pile = deal(seed);
       for (const marked of pile.wanted) {
-        const piece = pile.pieces[marked]!;
-        const from = (pile.bareAt(marked) - 0.5) * piece.length, lean = piece.angle * Math.PI / 180;
-        // A stub as short as the mark, on the same line: nothing above may cross it.
-        const stub: StackPiece = { ...piece, x: piece.x + Math.cos(lean) * from, y: piece.y + Math.sin(lean) * from, length: 1 };
-        for (const above of pile.resting(marked)) expect(contact(stub, pile.pieces[above]!)).not.toBe('cross');
+        const piece = pile.pieces[marked]!, lean = piece.angle * Math.PI / 180;
+        const middle = (pile.bareAt(marked) - 0.5) * piece.length;
+        // All of the mark, to its four corners: half of one under another piece no longer reads as a mark.
+        for (const along of [middle - STACK_MARK.length / 2, middle, middle + STACK_MARK.length / 2]) for (const across of [-STACK_MARK.width / 2, 0, STACK_MARK.width / 2]) {
+          const chalk = { x: piece.x + Math.cos(lean) * along - Math.sin(lean) * across, y: piece.y + Math.sin(lean) * along + Math.cos(lean) * across };
+          expect(covers(piece, chalk)).toBe(true);
+          for (const above of pile.pieces.slice(marked + 1)) expect(covers(above, chalk)).toBe(false);
+        }
       }
     }
   });

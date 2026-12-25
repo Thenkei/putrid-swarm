@@ -290,23 +290,31 @@ def rough(canvas, seed, strength=9):
     return np.dstack([colour.clip(0, 255).astype(np.uint8), canvas[..., 3]])
 
 
-# A crowd barrier lying down: 60 px of rail and hook at each end, and 240 px of bars between that repeat.
+# A crowd barrier lying on its back, 14 px to each unit of the pile (src/core/stack.ts): a bent tube, close-set bars, two feet.
 def barrier():
+    steel, light, bar = (150, 137, 116), (224, 212, 186), (122, 110, 92)
     def draw(c, k):
-        def rail(x0, y0, x1, y1, thick, colour, light):
-            cv2.line(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*INK, 255), (thick + 4) * k, cv2.LINE_AA)
-            cv2.line(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*colour, 255), thick * k, cv2.LINE_AA)
-            off = -1 if y0 == y1 else 0
-            cv2.line(c, (x0 * k + (0 if off else -k), y0 * k + off * 2 * k), (x1 * k + (0 if off else -k), y1 * k + off * 2 * k), (*light, 255), 2 * k, cv2.LINE_AA)
-        # Close set, as on a crowd barrier: with fewer of them it is a ladder.
-        for x in range(68, 300, 16):
-            rail(x, 10, x, 50, 3, (124, 114, 98), (190, 180, 158))
-        for y in (9, 51):
-            rail(8, y, 352, y, 8, (146, 136, 118), (222, 212, 188))
-        for x in (10, 350, 48, 312):
-            rail(x, 10, x, 50, 7, (146, 136, 118), (222, 212, 188))
-        return rough(c, 4, 12)
-    return drawn((360, 60), draw)
+        def tube(points, thick, colour, shine):
+            line = [np.array(points, np.float32) * k]
+            for width, tint, off in ((thick + 4, INK, 0), (thick, colour, 0), (2, shine, -thick * .22)):
+                cv2.polylines(c, [(line[0] + off * k).astype(np.int32)], False, (*tint, 255), int(width * k), cv2.LINE_AA)
+        bend = lambda x, y, start: [(x + 32 * np.cos(a), y + 32 * np.sin(a)) for a in np.linspace(start, start + np.pi / 2, 10)]
+        frame = [(14, 126), *bend(46, 42, np.pi), *bend(318, 42, 1.5 * np.pi), (350, 126)]
+        # What shows between the bars lies in their shade: it is what tells the barrier on top from the one under it.
+        cv2.fillPoly(c, [(np.array(frame) * k).astype(np.int32)], (*INK, 104), cv2.LINE_AA)
+        for x in (72, 292):
+            tube([(x, 126), (x, 144)], 9, steel, light)
+            tube([(x - 20, 146), (x + 20, 146)], 8, steel, light)
+        for i in range(1, 12):
+            tube([(14 + 28 * i, 14), (14 + 28 * i, 124)], 5, bar, (184, 172, 148))
+        # The eyes and hooks that chain it to the next.
+        for y in (52, 98):
+            cv2.circle(c, (7 * k, y * k), 6 * k, (*INK, 255), 4 * k, cv2.LINE_AA)
+            tube([(350, y), (359, y), (359, y + 9)], 3, steel, light)
+        tube([(14, 124), (350, 124)], 10, steel, light)
+        tube(frame, 11, steel, light)
+        return rough(c, 4, 14)
+    return drawn((364, 154), draw)
 
 
 # The barn scales: a tray of planks hung by its corners, and the cast-iron weights that face it.
@@ -355,38 +363,44 @@ def weight():
 # The election boards: row 0 is the sound one, bare; the five others carry the lists.
 def boards():
     lists = [(130, 62, 50), (163, 128, 58), (74, 98, 122), (98, 116, 62), (146, 108, 84)]
-    canvas_cloth = np.asarray(Image.fromarray(paint("plate_loc_townhall")[345:470, 215:320]).resize((3120, 240), Image.BICUBIC))
-    def draw(c, k):
-        rng = np.random.default_rng(12)
-        for row in range(6):
-            y = row * 60 * k
-            c[y:y + 60 * k, :, :3], c[y:y + 60 * k, :, 3] = canvas_cloth, 255
-            cv2.rectangle(c, (0, y), (780 * k, y + 60 * k - 1), (*INK, 255), 5 * k)
-            for edge in (y + 4 * k, y + 56 * k):
-                cv2.line(c, (0, edge), (780 * k, edge), (134, 92, 52, 255), 5 * k)
-                cv2.line(c, (0, edge - k), (780 * k, edge - k), (178, 130, 78, 255), k)
-            cv2.line(c, (0, y + 8 * k), (780 * k, y + 8 * k), (*INK, 255), k)
-            cv2.line(c, (0, y + 52 * k), (780 * k, y + 52 * k), (*INK, 255), k)
+    cloth = np.asarray(Image.fromarray(paint("plate_loc_townhall")[345:470, 215:320]).resize((175 * 4, 231 * 4), Image.BICUBIC))
+    def panel(row):
+        """One of them standing up, 175 by 308: a framed panel on its two legs."""
+        def draw(c, k):
+            rng = np.random.default_rng(12 + row)
+            def plank(x0, y0, x1, y1):
+                cv2.rectangle(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*INK, 255), -1)
+                cv2.rectangle(c, ((x0 + 2) * k, (y0 + 2) * k), ((x1 - 2) * k, (y1 - 2) * k), (150, 104, 60, 255), -1)
+                cv2.line(c, ((x0 + 4) * k, (y0 + 4) * k), ((x1 - 4 if y1 - y0 < 30 else x0 + 4) * k, (y0 + 4 if y1 - y0 < 30 else y1 - 4) * k), (196, 146, 90, 255), k)
+            for x in (6, 153):
+                plank(x, 220, x + 16, 306)
+            c[2 * k:231 * k, 2 * k:173 * k, :3], c[2 * k:231 * k, 2 * k:173 * k, 3] = cloth[2 * k:231 * k, 2 * k:173 * k], 255
+            for edge in ((0, 0, 175, 14), (0, 217, 175, 231), (0, 0, 14, 231), (161, 0, 175, 231)):
+                plank(*edge)
+            for x in (7, 168):
+                for y in (7, 224):
+                    cv2.circle(c, (x * k, y * k), 3 * k, (*INK, 255), -1, cv2.LINE_AA)
             if not row:
-                continue
-            tint, dark = np.array(lists[row - 1]), (np.array(lists[row - 1]) * .55).astype(int)
-            for left in range(12, 760, 52):
-                tilt = rng.uniform(-3.5, 3.5)
-                turn = cv2.getRotationMatrix2D(((left + 21) * k, y + 30 * k), tilt, 1)
-                at = lambda *pts: (np.array([turn @ (px * k, y + py * k, 1) for px, py in pts])).astype(np.int32)
-                sheet = at((left, 10), (left + 42, 10), (left + 42, 50 if rng.random() > .25 else 38), (left, 50))
-                cv2.fillPoly(c, [sheet], (*(int(v) for v in tint), 255), cv2.LINE_AA)
-                bust = at((left + 8, 50), (left + 11, 38), (left + 18, 34), (left + 24, 34), (left + 31, 38), (left + 34, 50))
-                head = tuple(int(v) for v in at((left + 21, 25))[0])
-                cv2.fillPoly(c, [bust], (*(int(v) for v in dark), 255), cv2.LINE_AA)
-                cv2.circle(c, head, 8 * k, (222, 190, 150, 255), -1, cv2.LINE_AA)
-                cv2.ellipse(c, head, (8 * k, 8 * k), 0, 180, 360, (*(int(v) for v in dark), 255), -1, cv2.LINE_AA)
-                cv2.circle(c, head, 8 * k, (*INK, 255), k + 1, cv2.LINE_AA)
-                band = at((left + 2, 46), (left + 40, 46), (left + 40, 49), (left + 2, 49))
-                cv2.fillPoly(c, [band], (236, 224, 196, 255), cv2.LINE_AA)
-                cv2.polylines(c, [sheet], True, (*INK, 255), k + 2, cv2.LINE_AA)
-        return rough(c, 7, 7)
-    return drawn((780, 360), draw)
+                return rough(c, 7, 7)
+            tint, dark = lists[row - 1], tuple(int(v * .5) for v in lists[row - 1])
+            turn = cv2.getRotationMatrix2D((87 * k, 116 * k), float(rng.uniform(-4, 4)), 1)
+            at = lambda *pts: np.array([turn @ (x * k, y * k, 1) for x, y in pts]).astype(np.int32)
+            fill = lambda pts, colour: cv2.fillPoly(c, [pts], (*colour, 255), cv2.LINE_AA)
+            # A corner torn off some of them.
+            sheet = at((28, 26), (147, 26), (147, 206), (28, 206)) if row % 2 else at((28, 26), (147, 26), (147, 172), (120, 206), (28, 206))
+            fill(sheet, tint)
+            fill(at((42, 160), (50, 122), (74, 108), (101, 108), (125, 122), (133, 160)), dark)
+            head = tuple(int(v) for v in at((87, 82))[0])
+            cv2.circle(c, head, 27 * k, (224, 192, 152, 255), -1, cv2.LINE_AA)
+            cv2.ellipse(c, head, (27 * k, 27 * k), 0, 184, 356, (*dark, 255), -1, cv2.LINE_AA)
+            cv2.circle(c, head, 27 * k, (*INK, 255), 3 * k, cv2.LINE_AA)
+            fill(at((28, 160), (147, 160), (147, 172), (120, 196), (28, 196)) if row % 2 == 0 else at((28, 160), (147, 160), (147, 196), (28, 196)), (238, 226, 198))
+            cv2.polylines(c, [at((42, 172), (104, 172))], False, (*dark, 255), 7 * k, cv2.LINE_AA)
+            cv2.polylines(c, [at((42, 186), (92, 186))], False, (*dark, 255), 4 * k, cv2.LINE_AA)
+            cv2.polylines(c, [sheet], True, (*INK, 255), 3 * k, cv2.LINE_AA)
+            return rough(c, 7 + row, 7)
+        return np.rot90(drawn((175, 308), draw))
+    return np.vstack([panel(row) for row in range(6)])
 
 
 # The trolley's wheel: a worn rubber tyre on five steel spokes.
@@ -913,7 +927,7 @@ PROPS["held-chair"] = chair
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 
 # Backgrounds fill their frame; everything else comes on magenta.
-OPAQUE = {"wreck-room", "howl-room", "tool-wall", "bike-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
+OPAQUE = {"wreck-room", "howl-room", "tool-wall", "bike-room", *(name for name in PROPS if name.startswith("ground-"))}
 
 
 def framed(rgba, stand_in):

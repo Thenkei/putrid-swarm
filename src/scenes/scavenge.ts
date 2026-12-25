@@ -156,7 +156,7 @@ export class ScavengePanel {
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
-      case 'stack': stackBoard(this.desk(plate, spot), puzzle.piece, tuning.stack, rng); break;
+      case 'stack': stackBoard(this.desk(plate, spot), spot.key, puzzle.piece, tuning.stack, rng); break;
       case 'haul': haulBoard(this.desk(plate, spot), puzzle.load, tuning.haul, rng); break;
       case 'reach': reachBoard(this.desk(plate, spot), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
       case 'howl': howlBoard(this.desk(plate, spot), tuning.howl, rng); break;

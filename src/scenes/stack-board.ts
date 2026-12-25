@@ -1,7 +1,7 @@
 import './stack-board.css';
 import type { Rng } from '../core/rng';
 import type { StackPieceSkin } from '../core/scavenge';
-import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_WANTED, type StackPiece, type StackShape } from '../core/stack';
+import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut, type StackPiece, type StackShape } from '../core/stack';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
@@ -30,9 +30,9 @@ function place(button: HTMLElement, piece: StackPiece, index: number): void {
 }
 
 /** The pile: what lies on what is drawn, and a piece comes away only when nothing is left on it. */
-export function stackBoard(desk: SearchDesk, skin: StackPieceSkin, shape: StackShape, rng: Rng): void {
+export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin, shape: StackShape, rng: Rng): void {
   const s = S().scavenge.pile;
-  const pile = new Stack(rng, shape);
+  const pile = new Stack(rng, shape, stackCut(spot));
   desk.hint(s.hint, fmt(s.allowance, { free: pile.free, duration: durationLabel(STACK_FUMBLE.minutesPerPiece / 60) }));
   if (desk.resume?.kind === 'stack') for (const piece of desk.resume.lifted) pile.lift(piece);
   let lost = desk.lostBefore;
@@ -41,9 +41,10 @@ export function stackBoard(desk: SearchDesk, skin: StackPieceSkin, shape: StackS
   // The wrenches lie in their drawer.
   floor.style.setProperty('--ground', skin === 'wrench' || !desk.room
     ? `center / cover ${cssProp(skin === 'wrench' ? 'ground-drawer' : desk.floor)}` : roomBackground(desk.room, STACK_FLOOR.height / STACK_FLOOR.width));
-  floor.style.setProperty('--floor-width', String(STACK_FLOOR.width));
-  floor.style.setProperty('--floor-height', String(STACK_FLOOR.height));
-  floor.style.setProperty('--thickness', String(STACK_FLOOR.thickness));
+  const sizes = {
+    'floor-width': STACK_FLOOR.width, 'floor-height': STACK_FLOOR.height, thickness: pile.cut.width, 'mark-length': STACK_MARK.length, 'mark-width': STACK_MARK.width,
+  };
+  for (const [name, size] of Object.entries(sizes)) floor.style.setProperty(`--${name}`, String(size));
 
   const paint = (): void => {
     buttons.forEach((button, piece) => {

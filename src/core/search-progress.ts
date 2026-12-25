@@ -12,7 +12,7 @@ import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
 import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, probeCost } from './rummage';
 import { spotRng } from './scavenge';
-import { Stack } from './stack';
+import { Stack, stackCut } from './stack';
 import { noiseKey, rummageNoise, streetNoise } from './street-noise';
 import type { GameState } from './types';
 import { PAN_ROOM, Weighing } from './weighing';
@@ -94,7 +94,7 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
     case 'stack': {
       // Every lift must have been free to make, and none of them the one that ended the search.
       if (!Array.isArray(lifted) || !lifted.length || lifted.length >= tuning.stack.pieces) return;
-      const pile = new Stack(rng, tuning.stack);
+      const pile = new Stack(rng, tuning.stack, stackCut(key));
       if (lifted.every(i => count(i, tuning.stack.pieces - 1) && !pile.isLifted(i) && pile.lift(i) === 'lifted')) return { kind, lifted };
       break;
     }

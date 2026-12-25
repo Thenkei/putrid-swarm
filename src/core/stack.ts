@@ -1,4 +1,4 @@
-// The pile: long things thrown down across one another, two of them worth taking. What lies on what is
+// The pile: things thrown down across one another, two of them worth taking. What lies on what is
 // all on the board, so nothing here is luck: a piece comes away when nothing rests on it, and the pile
 // comes down when something does.
 
@@ -8,8 +8,31 @@ import { shuffled } from './scavenge';
 /** How many marked pieces a pile hides. Both must come out. */
 export const STACK_WANTED = 2;
 
-/** The floor the pile lies on and the width of a piece, in hundredths of the floor's width. */
-export const STACK_FLOOR = { width: 100, height: 48, thickness: 5.6 } as const;
+/** The floor the pile lies on, in hundredths of its width. */
+export const STACK_FLOOR = { width: 100, height: 48 } as const;
+/** The chalk mark on a piece worth taking, along it and across, in the same units. */
+export const STACK_MARK = { length: 5.9, width: 4.5 } as const;
+
+/** What a pile is made of, in the units of its floor. The pieces of one pile are all cut alike. */
+export interface StackCut {
+  readonly width: number;
+  /** Picked at random between these. A steep piece is never longer than the floor is high. */
+  readonly length: readonly [number, number];
+  /** How far one has to come over another to lie plainly on it, and how far from parallel, in degrees. */
+  readonly overlap: number;
+  readonly skew: number;
+  /** Every piece shows at least this much of itself, in one run as wide as a mark, for the eye and for the pointer. */
+  readonly bare: number;
+}
+
+/** Planks and wrenches: where two of them meet they are drawn as a clear X, never nearly parallel, never tip to tip. */
+const LONG: StackCut = { width: 5.6, length: [34, 72], overlap: 7, skew: 24, bare: 8 };
+/** The spots whose pile is of wide things, which keep the proportions they have in the painting of the place. */
+const WIDE: Readonly<Record<string, StackCut>> = {
+  barriers: { width: 11, length: [26, 26], overlap: 3, skew: 0, bare: 6.5 },
+  boards: { width: 12.5, length: [22, 22], overlap: 3, skew: 0, bare: 6.5 },
+};
+export const stackCut = (spot: string): StackCut => WIDE[spot] ?? LONG;
 
 /**
  * `pieces` in the pile; `moves` is the fewest that must be lifted, marked ones included, before both are
@@ -27,6 +50,7 @@ export interface StackPiece {
   readonly x: number;
   readonly y: number;
   readonly length: number;
+  readonly width: number;
   readonly angle: number;
 }
 
@@ -36,74 +60,57 @@ export interface StackPiece {
  */
 export const STACK_FUMBLE = { sparePieces: 1, minutesPerPiece: 5 } as const;
 
-const { width: W, height: H, thickness: T } = STACK_FLOOR;
-/** A crossing is drawn as a clear X: never nearly parallel, never at the very tip of a piece. */
-const MIN_CROSSING = 24;
-const CROSSING_INSET = T * 0.8;
-/** Two pieces that do not cross leave this much floor between them. */
+const { width: W, height: H } = STACK_FLOOR;
+/** Two pieces that do not lie on each other leave this much floor between them. */
 const CLEARANCE = 1.6;
-/** Every piece shows at least this much of itself, in one run, for the eye and for the pointer. */
-const MIN_VISIBLE = T * 1.7;
 /** From flat enough to read as thrown down to steep enough to be a target on a small screen, short pieces included. */
 const LEAN = [21, 62] as const;
-const LENGTH = [34, 72] as const;
 /** Pieces thrown before a floor is given up as too crowded, and stacking orders tried on one that filled. */
 const THROWS = 400;
 const ORDERS = 12;
 
 interface Point { readonly x: number; readonly y: number }
 
-const along = ({ x, y, angle }: StackPiece, distance: number): Point => {
-  const a = angle * Math.PI / 180;
-  return { x: x + Math.cos(a) * distance, y: y + Math.sin(a) * distance };
-};
-const tips = (piece: StackPiece): readonly [Point, Point] => [along(piece, -piece.length / 2), along(piece, piece.length / 2)];
-
-/** Degrees between two leans, from 0 (parallel) to 90. */
-function crossingAngle(a: StackPiece, b: StackPiece): number {
-  const apart = Math.abs(a.angle - b.angle) % 180;
-  return Math.min(apart, 180 - apart);
+/** Where a point lies seen from a piece: along it, then across. */
+function seenFrom(piece: StackPiece, { x, y }: Point): Point {
+  const a = piece.angle * Math.PI / 180, dx = x - piece.x, dy = y - piece.y;
+  return { x: dx * Math.cos(a) + dy * Math.sin(a), y: dy * Math.cos(a) - dx * Math.sin(a) };
 }
 
-/** How far along each piece from its centre the two centre lines meet, or null when they are parallel. */
-function meeting(a: StackPiece, b: StackPiece): readonly [number, number] | null {
-  const p = a.angle * Math.PI / 180, q = b.angle * Math.PI / 180;
-  const cross = Math.sin(q - p);
-  if (Math.abs(cross) < 1e-6) return null;
-  const dx = b.x - a.x, dy = b.y - a.y;
-  return [(dx * Math.sin(q) - dy * Math.cos(q)) / cross, (dx * Math.sin(p) - dy * Math.cos(p)) / cross];
-}
-
-function distanceToPiece(point: Point, piece: StackPiece): number {
-  const a = piece.angle * Math.PI / 180;
-  const dx = point.x - piece.x, dy = point.y - piece.y;
-  const on = Math.max(-piece.length / 2, Math.min(piece.length / 2, dx * Math.cos(a) + dy * Math.sin(a)));
-  const nearest = along(piece, on);
-  return Math.hypot(point.x - nearest.x, point.y - nearest.y);
+/** Whether a piece hides that point of the floor. */
+export function covers(piece: StackPiece, point: Point): boolean {
+  const { x, y } = seenFrom(piece, point);
+  return Math.abs(x) <= piece.length / 2 && Math.abs(y) <= piece.width / 2;
 }
 
 /** `cross` when one plainly lies over the other, `apart` when they plainly do not touch, null for anything doubtful. */
-export function contact(a: StackPiece, b: StackPiece): 'cross' | 'apart' | null {
-  const met = meeting(a, b);
-  const reach = (piece: StackPiece, at: number) => piece.length / 2 - Math.abs(at);
-  if (met && reach(a, met[0]) >= 0 && reach(b, met[1]) >= 0) {
-    const clear = crossingAngle(a, b) >= MIN_CROSSING && reach(a, met[0]) >= CROSSING_INSET && reach(b, met[1]) >= CROSSING_INSET;
-    return clear ? 'cross' : null;
-  }
-  // Two centre lines that do not meet are nearest at one of their four tips, and no point of a piece is
-  // further than half its width from its own.
-  const gap = Math.min(...tips(a).map(tip => distanceToPiece(tip, b)), ...tips(b).map(tip => distanceToPiece(tip, a)));
-  return gap >= T + CLEARANCE ? 'apart' : null;
+export function contact(a: StackPiece, b: StackPiece, cut: StackCut): 'cross' | 'apart' | null {
+  const turn = (b.angle - a.angle) * Math.PI / 180, along = Math.abs(Math.cos(turn)), across = Math.abs(Math.sin(turn));
+  const fromA = seenFrom(a, b), fromB = seenFrom(b, a);
+  // How far they would have to be pushed apart to stop touching, by the side where that is shortest; below 0, how
+  // far apart they lie at least. Two rectangles are apart when a side of one of them has the whole of the other beyond it.
+  const over = Math.min(
+    (a.length + b.length * along + b.width * across) / 2 - Math.abs(fromA.x), (a.width + b.length * across + b.width * along) / 2 - Math.abs(fromA.y),
+    (b.length + a.length * along + a.width * across) / 2 - Math.abs(fromB.x), (b.width + a.length * across + a.width * along) / 2 - Math.abs(fromB.y),
+  );
+  if (over <= -CLEARANCE) return 'apart';
+  return over >= cut.overlap && across >= Math.sin(cut.skew * Math.PI / 180) ? 'cross' : null;
 }
 
-/** The longest run of a piece's centre line that nothing above it hides, and how far from its centre that run's middle is. */
+/** A point of the floor under a piece, that far along it from its centre and that far across. */
+function on({ x, y, angle }: StackPiece, along: number, across: number): Point {
+  const a = angle * Math.PI / 180;
+  return { x: x + Math.cos(a) * along - Math.sin(a) * across, y: y + Math.sin(a) * along + Math.cos(a) * across };
+}
+
+/** The longest run down the middle of a piece, as wide as a mark, that nothing above it hides; and how far from its centre that run's middle is. */
 function longestVisible(piece: StackPiece, above: readonly StackPiece[]): { readonly run: number; readonly middle: number } {
-  const step = 0.5;
+  const step = 0.5, edge = STACK_MARK.width / 2;
   let run = 0, best = { run: 0, middle: 0 };
   for (let at = -piece.length / 2; at <= piece.length / 2; at += step) {
-    const point = along(piece, at);
-    run = above.some(other => distanceToPiece(point, other) <= T / 2) ? 0 : run + step;
-    if (run > best.run) best = { run, middle: at - run / 2 };
+    run = [0, -edge, edge].some(across => above.some(other => covers(other, on(piece, at, across)))) ? 0 : run + step;
+    // The points found bare go from `at` back to one step short of the run.
+    if (run > best.run) best = { run, middle: at - (run - step) / 2 };
   }
   return best;
 }
@@ -116,27 +123,27 @@ interface Deal {
   readonly wanted: readonly [number, number];
 }
 
-function throwPiece(rng: Rng): StackPiece {
+function throwPiece(rng: Rng, { width, length: [shortest, longest] }: StackCut): StackPiece {
   const lean = LEAN[0] + rng.next() * (LEAN[1] - LEAN[0]);
   const angle = rng.chance(0.5) ? lean : 180 - lean;
   const a = lean * Math.PI / 180;
-  const tallest = (H - T * Math.cos(a) - 1) / Math.sin(a);
-  const length = Math.min(LENGTH[0] + rng.next() * (LENGTH[1] - LENGTH[0]), tallest);
-  const halfWidth = (length * Math.cos(a) + T * Math.sin(a)) / 2, halfHeight = (length * Math.sin(a) + T * Math.cos(a)) / 2;
+  const tallest = (H - width * Math.cos(a) - 1) / Math.sin(a);
+  const length = Math.min(shortest + rng.next() * (longest - shortest), tallest);
+  const halfWidth = (length * Math.cos(a) + width * Math.sin(a)) / 2, halfHeight = (length * Math.sin(a) + width * Math.cos(a)) / 2;
   return {
     x: halfWidth + rng.next() * (W - 2 * halfWidth),
     y: halfHeight + rng.next() * (H - 2 * halfHeight),
-    length, angle,
+    length, width, angle,
   };
 }
 
 /** Where `count` pieces fall, whichever lies on which; null when one of them finds no plain place. */
-function throwPieces(rng: Rng, count: number): StackPiece[] | null {
+function throwPieces(rng: Rng, count: number, cut: StackCut): StackPiece[] | null {
   const pieces: StackPiece[] = [];
   for (let tries = 0; pieces.length < count; tries++) {
     if (tries > THROWS) return null;
-    const piece = throwPiece(rng);
-    if (piece.length >= LENGTH[0] && pieces.every(other => contact(other, piece) !== null)) pieces.push(piece);
+    const piece = throwPiece(rng, cut);
+    if (piece.length >= cut.length[0] && pieces.every(other => contact(other, piece, cut) !== null)) pieces.push(piece);
   }
   return pieces;
 }
@@ -146,31 +153,31 @@ function throwPieces(rng: Rng, count: number): StackPiece[] | null {
  * `loose` others free for nothing. `held[i]` lists the later pieces lying straight on piece `i`.
  */
 function chooseWanted(held: readonly (readonly number[])[], { moves, loose }: StackShape, rng: Rng): readonly [number, number] | null {
-  // Everything to lift for each piece: it, all that lies on it, and on that. Only later pieces can, so from the top down.
-  const lifts: Set<number>[] = [];
-  for (let i = held.length - 1; i >= 0; i--) lifts[i] = new Set([i, ...held[i]!.flatMap(above => [...lifts[above]!])]);
+  // Everything to lift for each piece, a bit each: it, all that lies on it, and on that. Only later pieces can, so from the top down.
+  const lifts: number[] = [];
+  for (let i = held.length - 1; i >= 0; i--) lifts[i] = held[i]!.reduce((all, above) => all | lifts[above]!, 1 << i);
   const pairs: [number, number][] = [];
   for (let i = 0; i < held.length; i++) for (let j = i + 1; j < held.length; j++) {
     if (!held[i]!.length || !held[j]!.length) continue;
-    const both = new Set([...lifts[i]!, ...lifts[j]!]);
-    if (both.size === moves && held.filter((above, piece) => !above.length && !both.has(piece)).length >= loose) pairs.push([i, j]);
+    const both = lifts[i]! | lifts[j]!;
+    if (held.filter((_, piece) => both & 1 << piece).length === moves && held.filter((above, piece) => !above.length && !(both & 1 << piece)).length >= loose) pairs.push([i, j]);
   }
   return pairs.length ? rng.pick(pairs) : null;
 }
 
-function deal(rng: Rng, shape: StackShape): Deal {
+function deal(rng: Rng, shape: StackShape, cut: StackCut): Deal {
   for (;;) {
-    const thrown = throwPieces(rng, shape.pieces);
+    const thrown = throwPieces(rng, shape.pieces, cut);
     if (!thrown) continue;
     // Which crosses which does not depend on what lies on top: many piles come out of one throw.
-    const crossing = thrown.map(a => thrown.map(b => a !== b && contact(a, b) === 'cross'));
+    const crossing = thrown.map(a => thrown.map(b => a !== b && contact(a, b, cut) === 'cross'));
     for (let tries = 0; tries < ORDERS; tries++) {
       const order = shuffled(thrown.map((_, i) => i), rng);
       const held = order.map((a, i) => order.flatMap((b, j) => (j > i && crossing[a]![b] ? [j] : [])));
       const wanted = chooseWanted(held, shape, rng);
       if (!wanted) continue;
       const pieces = order.map(i => thrown[i]!);
-      if (pieces.every((piece, i) => longestVisible(piece, held[i]!.map(j => pieces[j]!)).run >= MIN_VISIBLE)) return { pieces, wanted };
+      if (pieces.every((piece, i) => longestVisible(piece, held[i]!.map(j => pieces[j]!)).run >= cut.bare)) return { pieces, wanted };
     }
   }
 }
@@ -183,8 +190,8 @@ export class Stack {
   readonly par: number;
   private readonly gone = new Set<number>();
 
-  constructor(rng: Rng, shape: StackShape) {
-    const { pieces, wanted } = deal(rng, shape);
+  constructor(rng: Rng, shape: StackShape, readonly cut: StackCut) {
+    const { pieces, wanted } = deal(rng, shape, cut);
     this.pieces = pieces;
     this.wanted = new Set(wanted);
     this.par = shape.moves;
@@ -214,12 +221,12 @@ export class Stack {
 
   /** The pieces still lying on `piece`. */
   resting(piece: number): number[] {
-    return this.pieces.flatMap((other, i) => (i > piece && !this.gone.has(i) && contact(this.pieces[piece]!, other) === 'cross' ? [i] : []));
+    return this.pieces.flatMap((other, i) => (i > piece && !this.gone.has(i) && contact(this.pieces[piece]!, other, this.cut) === 'cross' ? [i] : []));
   }
 
   /** Where along `piece`, from 0 to 1, the pile leaves most of it bare as it was thrown: the place for a mark. */
   bareAt(piece: number): number {
-    const above = this.pieces.filter((other, i) => i > piece && contact(this.pieces[piece]!, other) === 'cross');
+    const above = this.pieces.filter((other, i) => i > piece && contact(this.pieces[piece]!, other, this.cut) === 'cross');
     return 0.5 + longestVisible(this.pieces[piece]!, above).middle / this.pieces[piece]!.length;
   }
 

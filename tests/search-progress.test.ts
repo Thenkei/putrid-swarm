@@ -7,7 +7,7 @@ import { PinLock } from '../src/core/pin-lock';
 import { RING_CODES, RingLock } from '../src/core/ring-lock';
 import { deserialize, serialize } from '../src/core/save';
 import { spotRng } from '../src/core/scavenge';
-import { Stack } from '../src/core/stack';
+import { Stack, stackCut } from '../src/core/stack';
 import { searchOrigin, type SearchMove } from '../src/core/search-progress';
 import { makeNoise, streetNoise } from '../src/core/street-noise';
 import type { GameState, LocationId } from '../src/core/types';
@@ -33,7 +33,7 @@ describe('resuming a paid search', () => {
     const before = { ...room, flags: { ...room.flags, [visitKeyFor(room, 'police')]: CHIEF_SEARCH_LIMIT - 1 },
       hoursLeft: LOCATIONS.police.travelHours + .5 };
     // Barriers: one lifted off the pile.
-    const pile = new Stack(spotRng(before.seed, 'police', 'barriers', searchAttemptKey(before)), PUZZLE_CURVE[puzzleLevel(before)].stack);
+    const pile = new Stack(spotRng(before.seed, 'police', 'barriers', searchAttemptKey(before)), PUZZLE_CURVE[puzzleLevel(before)].stack, stackCut('barriers'));
     const top = pile.pieces.length - 1;
     const paid = pay(before, 1, { kind: 'stack', lifted: [top] });
     const after = resume(resume(paid));
@@ -77,7 +77,7 @@ describe('resuming a paid search', () => {
 
   it('brings a pile back only as it can really have been left', () => {
     const before = visit('hardware');
-    const deal = () => new Stack(spotRng(before.seed, 'hardware', 'timber', searchAttemptKey(before)), PUZZLE_CURVE[0].stack);
+    const deal = () => new Stack(spotRng(before.seed, 'hardware', 'timber', searchAttemptKey(before)), PUZZLE_CURVE[0].stack, stackCut('timber'));
     const saved = (lifted: unknown) => resume(pay(before, 0, { kind: 'stack', lifted } as SearchMove)).paidSearch?.move;
     // From the top down everything comes away; the marked pieces last, so the pile is not yet done.
     const pile = deal();
