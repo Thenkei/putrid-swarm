@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { LOCATIONS } from '../src/core/data/locations';
 import { CHIEF_SEARCH_LIMIT, loseDaylight, newCampaign, prepareSearch, searchAttemptKey, searchTerms, travelTo, visitKeyFor } from '../src/core/game';
+import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty';
+import { Haul, SNAG_WIDTH } from '../src/core/haul';
 import { deserialize, serialize } from '../src/core/save';
+import { spotRng } from '../src/core/scavenge';
+import { Stack } from '../src/core/stack';
 import { searchOrigin, type SearchMove } from '../src/core/search-progress';
 import { makeNoise, streetNoise } from '../src/core/street-noise';
 import type { GameState, LocationId } from '../src/core/types';
@@ -26,7 +30,10 @@ describe('resuming a paid search', () => {
     const room = visit('police', 3);
     const before = { ...room, flags: { ...room.flags, [visitKeyFor(room, 'police')]: CHIEF_SEARCH_LIMIT - 1 },
       hoursLeft: LOCATIONS.police.travelHours + .5 };
-    const paid = pay(before, 1, { kind: 'scale', weight: 0 });
+    // Barriers: one lifted off the pile.
+    const pile = new Stack(spotRng(before.seed, 'police', 'barriers', searchAttemptKey(before)), PUZZLE_CURVE[puzzleLevel(before)].stack);
+    const top = pile.pieces.length - 1;
+    const paid = pay(before, 1, { kind: 'stack', lifted: [top] });
     const after = resume(resume(paid));
     expect(searchTerms(after, 1).ok).toBe(false);
     expect(after.paidSearch).toEqual(paid.paidSearch);
@@ -58,11 +65,36 @@ describe('resuming a paid search', () => {
 
   it('preserves fractional time at the return floor and the original deal across many turns', () => {
     const before = { ...visit('hardware'), hoursLeft: 1.26 };
+    const detector = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'detector');
     const move = { kind: 'circuit', turns: 80, rotations: Array(9).fill(0) } as const;
-    const saved = resume(loseDaylight(pay(before, 1, move), 2));
+    const saved = resume(loseDaylight(pay(before, detector, move), 2));
     expect(saved.hoursLeft).toBe(.75);
     expect(saved.paidSearch?.move).toEqual(move);
     expect(searchOrigin(saved, saved.paidSearch!)?.before.hoursLeft).toBe(1.26);
+  });
+
+  it('brings a pile back only as it can really have been left', () => {
+    const before = visit('hardware');
+    const deal = () => new Stack(spotRng(before.seed, 'hardware', 'timber', searchAttemptKey(before)), PUZZLE_CURVE[0].stack);
+    const saved = (lifted: unknown) => resume(pay(before, 0, { kind: 'stack', lifted } as SearchMove)).paidSearch?.move;
+    // From the top down everything comes away; the marked pieces last, so the pile is not yet done.
+    const pile = deal();
+    const free = pile.pieces.map((_, i) => i).filter(i => pile.resting(i).length === 0);
+    const pinned = pile.pieces.map((_, i) => i).filter(i => pile.resting(i).length > 0);
+    expect(saved(free)).toEqual({ kind: 'stack', lifted: free });
+    // Everything lifted from the top down: that search was over, not left halfway.
+    const all = pile.pieces.map((_, i) => i).reverse();
+    for (const lifted of [[], [free[0], free[0]], [pinned[0]], [-1], [pile.pieces.length], [1.5], ['0'], all, 'top', null]) expect(saved(lifted)).toBeUndefined();
+  });
+
+  it('brings a haul back where it can lie, and never halfway through a snag', () => {
+    const before = visit('hardware');
+    const { snags } = new Haul(spotRng(before.seed, 'hardware', 'meshrolls', searchAttemptKey(before)), PUZZLE_CURVE[0].haul);
+    const saved = (position: unknown, pulls: unknown) => resume(pay(before, 1, { kind: 'haul', position, pulls } as SearchMove)).paidSearch?.move;
+    const through = snags[0]!.at + SNAG_WIDTH;
+    for (const position of [0, snags[0]!.at, through, 0.999]) expect(saved(position, 3)).toEqual({ kind: 'haul', position, pulls: 3 });
+    for (const position of [snags[0]!.at + SNAG_WIDTH / 2, -0.1, 1, 2, '0', null]) expect(saved(position, 3)).toBeUndefined();
+    for (const pulls of [0, -1, 1.5, '3', null]) expect(saved(through, pulls)).toBeUndefined();
   });
 
   it('rejects stale, impossible and malformed progress without a refund or collateral damage', () => {

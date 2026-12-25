@@ -24,16 +24,23 @@ export function catchBands(rng: Rng, width: number): readonly [number, number] {
 export const inBand = (position: number, start: number, width: number): boolean => position >= start && position <= start + width;
 
 /** The same side of the band can be early or late depending on the direction of travel. */
-export function catchResult(phase: number, position: number, start: number, width: number) {
+export function catchResult(phase: number, position: number, start: number, width: number, motion: CatchMotion) {
   if (inBand(position, start, width)) return 'caught';
+  // A wheel comes round to the band from behind it only: the nearer edge says which side of the turn it was on.
+  if (motion === 'spin') return aheadOnTurn(position, start) < aheadOnTurn(start + width, position) ? 'early' : 'late';
   return (phase < 1) === (position < start) ? 'early' : 'late';
 }
 
+/** Share of a turn from one place on a wheel round to another, the way it turns. */
+const aheadOnTurn = (from: number, to: number): number => (((to - from) % 1) + 1) % 1;
+
 /**
  * The needle's place on the track, in [0, 1], at `phase` in [0, 2): out on the first half, back on the
- * second. A hanging load slows at the ends of its swing; a slide or a lift keeps an even pace.
+ * second. A hanging load slows at the ends of its swing; a slide or a lift keeps an even pace. A wheel
+ * never comes back: it makes a whole turn on each half, at the pace the others cross their track.
  */
 export function needleAt(phase: number, motion: CatchMotion): number {
+  if (motion === 'spin') return phase % 1;
   const sweep = 1 - Math.abs(phase - 1);
   return motion === 'swing' ? (1 - Math.cos(sweep * Math.PI)) / 2 : sweep;
 }

@@ -1,6 +1,7 @@
 // node tools/desktop-check.mjs <preview URL>
 import assert from 'node:assert/strict';
 import { launch } from './browser.mjs';
+import { fillTimberOrder } from './timber.mjs';
 
 const url = process.argv[2] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const browser = await launch();
@@ -87,11 +88,7 @@ async function outing(locale, width, height) {
     assert.equal((await save()).hoursLeft, arrival.hoursLeft);
 
     await press('Enter');
-    const target = parseInt(await page.locator('.scale-target').innerText(), 10);
-    const weights = await page.locator('.salvage-weights button').evaluateAll(nodes => nodes.map(n => Number(n.value)));
-    const first = weights.find(n => n * 2 !== target && weights.includes(target - n));
-    assert.ok(first, 'The cutting order must be solvable with two different labels');
-    for (const n of [first, target - first]) await click(`.salvage-weights button[value="${n}"]`);
+    await fillTimberOrder(page);
     await page.locator('.scavenge').waitFor({ state: 'detached' });
     const loaded = await save();
     assert.equal(loaded.hoursLeft, arrival.hoursLeft - 0.5);

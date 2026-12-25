@@ -3,9 +3,11 @@ import { isDetectorSpot } from './dead-channel';
 import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
 import { COURSE } from './fairground';
 import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
+import { Haul } from './haul';
 import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, probeCost } from './rummage';
 import { scaleWeights, spotRng } from './scavenge';
+import { Stack } from './stack';
 import { noiseKey, rummageNoise, streetNoise } from './street-noise';
 import type { GameState } from './types';
 
@@ -17,6 +19,8 @@ export type SearchMove =
   | { kind: 'timing' }
   | { kind: 'padlock'; rings: number }
   | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[] }
+  | { kind: 'stack'; lifted: readonly number[] }
+  | { kind: 'haul'; position: number; pulls: number }
   | { kind: 'records'; album: number; landed: boolean }
   | { kind: 'directory'; page: 'index' | 'address' }
   | { kind: 'vachette'; gates: number; untimed: boolean }
@@ -36,7 +40,7 @@ const items = (xs: unknown, max: number): xs is number[] => Array.isArray(xs) &&
 
 function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
   if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
-  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found } = raw as Record<string, unknown>;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls } = raw as Record<string, unknown>;
   const tuning = PUZZLE_CURVE[puzzleLevel(state)];
   const rng = spotRng(state.seed, state.where, key, deal);
   switch (kind) {
@@ -60,6 +64,17 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       if (probed.every(i => pile.probe(i)) && taken.every(i => pile.reveal(i).good)) return { kind, probed, taken };
       break;
     }
+    case 'stack': {
+      // Every lift must have been free to make, and none of them the one that ended the search.
+      if (!Array.isArray(lifted) || !lifted.length || lifted.length >= tuning.stack.pieces) return;
+      const pile = new Stack(rng, tuning.stack);
+      if (lifted.every(i => count(i, tuning.stack.pieces - 1) && !pile.isLifted(i) && pile.lift(i) === 'lifted')) return { kind, lifted };
+      break;
+    }
+    case 'haul':
+      if (count(pulls, Number.MAX_SAFE_INTEGER) && pulls && typeof position === 'number' &&
+          new Haul(rng, tuning.haul).canRest(position)) return { kind, position, pulls };
+      break;
     case 'records':
       if (count(album, 2) && typeof landed === 'boolean') return { kind, album, landed };
       break;

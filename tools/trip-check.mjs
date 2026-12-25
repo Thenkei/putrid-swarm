@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { fillTimberOrder } from './timber.mjs';
 import { newCampaign, travelTo } from '../src/core/game.ts';
 import { HARDWARE_SPRING_BIN } from '../src/core/data/locations.ts';
 import { VICE_ATTEMPT_DAY } from '../src/core/garage-vice.ts';
@@ -137,11 +138,7 @@ try {
     await screen('.return-aim');
     await screen('.loc-leave button');
     await click(spot(0));
-    const target=parseInt(await text('.scale-target'),10);
-    const weights=await page.locator('.salvage-weights button').evaluateAll(all=>all.map(n=>Number(n.value)));
-    const first=weights.find(n=>n*2!==target && weights.includes(target-n));
-    assert.ok(first);
-    for(const n of [first,target-first]) await click('.salvage-weights button[value="'+n+'"]');
+    await fillTimberOrder(page,piece=>phone?piece.tap():piece.click());
     await page.locator('.scavenge').waitFor({state:'detached'});
     await page.locator('.return-aim.due').waitFor();
     assert.match(await text('.return-aim'),/18:00/);
@@ -178,7 +175,7 @@ try {
     assert.equal(arrived.hoursLeft,1);
     assert.equal(arrived.inventory.wood,before.inventory.wood+loaded.outing.trunk.wood);
     assert.equal(arrived.outing,null);
-    console.log(lang,width,'target, daylight, real scales puzzle, reload, late warning, cancel and unload OK');
+    console.log(lang,width,'target, daylight, real pile of timber, reload, late warning, cancel and unload OK');
 
     const vice={...initial,day:2,hoursLeft:1,flags:{...initial.flags,[VICE_ATTEMPT_DAY]:1,'met:mechanic:2':1}};
     await resume(vice);

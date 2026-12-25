@@ -1,7 +1,9 @@
 // The town's puzzles tighten as the campaign wears on. The opening days keep the boards the game was tuned
 // on; every later setting stays solvable by skill alone (tests/scavenge.test.ts proves it for each level).
+import type { HaulShape } from './haul';
 import type { RummageShape } from './rummage';
 import type { CircuitShape, ScaleShape } from './scavenge';
+import type { StackShape } from './stack';
 import type { GameState } from './types';
 
 export type PuzzleLevel = 0 | 1 | 2;
@@ -29,6 +31,13 @@ export interface PuzzleTuning {
    */
   readonly rummage: RummageShape;
   readonly scale: ScaleShape;
+  /**
+   * More pieces and more of them on top of the marked ones. The loose ones stay at two: a third needs a
+   * floor so crowded that few throws give one, and two already cost a careless hand its spare lift.
+   */
+  readonly stack: StackShape;
+  /** Bigger snags, so less strain is left over when one is reached. The line itself never pays out faster. */
+  readonly haul: HaulShape;
 }
 
 /** Records, directory and the fairground do not change with the day: see the README. */
@@ -36,13 +45,16 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
   0: {
     catchWidth: 0.23, circuit: { side: 3, minRoute: 5 }, ringPace: 1,
     rummage: { loud: 2, loudCost: 2, noise: 6 }, scale: { tags: 5, heaviest: 8 },
+    stack: { pieces: 7, moves: 4, loose: 2 }, haul: { snags: 3, bite: [0.34, 0.56] },
   },
   1: {
     catchWidth: 0.2, circuit: { side: 3, minRoute: 7 }, ringPace: 1.15,
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
+    stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
   },
   2: {
     catchWidth: 0.17, circuit: { side: 4, minRoute: 8 }, ringPace: 1.3,
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
+    stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },
   },
 };

@@ -1,5 +1,8 @@
 import './scavenge.css';
+import { haulBoard } from './haul-board';
+import type { SearchDesk } from './search-desk';
 import { showSearchReview, type ReviewActions } from './search-review';
+import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
 import { GATE_HALF_ANGLE, Padlock } from '../core/padlock';
@@ -48,6 +51,9 @@ export class ScavengePanel {
   private started = false;
   private finished = false;
   private coursePaused = false;
+  private closed = false;
+  /** Lets go of whatever the player is holding on to: nothing is held while they look away, or on the way out. */
+  private letGo: (() => void) | null = null;
 
   constructor(
     puzzle: Puzzle, private readonly spotName: string, spot: SearchSpot, plate: string, rng: Rng, level: PuzzleLevel,
@@ -94,7 +100,9 @@ export class ScavengePanel {
       photo.classList.add('records-photo');
     }
     if (url) photo.style.backgroundImage = `url("${url}")`;
-    this.offerHint(puzzle.kind === 'timing' ? s.timing[puzzle.motion] : s[puzzle.kind]);
+    // The pile and the haul word their own hint, with what the board allows.
+    if (puzzle.kind === 'timing') this.offerHint(s.timing[puzzle.motion]);
+    else if (puzzle.kind !== 'stack' && puzzle.kind !== 'haul') this.offerHint(s[puzzle.kind]);
     this.root.setAttribute('role', 'dialog');
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
@@ -136,7 +144,33 @@ export class ScavengePanel {
       case 'records': this.records(puzzle, rng); break;
       case 'directory': this.directory(puzzle.entries, rng); break;
       case 'vachette': this.vachette(); break;
+      case 'stack': stackBoard(this.desk(), puzzle.piece, tuning.stack, rng); break;
+      case 'haul': haulBoard(this.desk(), puzzle.load, tuning.haul, rng); break;
     }
+  }
+
+  private desk(): SearchDesk {
+    return {
+      board: this.board,
+      resume: this.options.resume,
+      lostBefore: this.options.extraMinutes ?? 0,
+      gesture: () => this.gesture(),
+      button: (label, action) => this.button(label, action),
+      hint: (rule, stakes) => this.offerHint(rule, stakes),
+      status: (text, fumbling) => {
+        this.status.textContent = text;
+        this.status.classList.toggle('fumbling', fumbling);
+      },
+      progress: move => {
+        // A line let go of because the panel went away is not a move: that search is over, or already put down.
+        if (!this.closed) this.options.progress?.(move);
+      },
+      fumble: minutes => this.options.onFumble?.(minutes) ?? minutes,
+      everyFrame: step => { this.advance = step; },
+      onPause: letGo => { this.letGo = letGo; },
+      succeed: () => this.succeed(),
+      miss: (message, struck) => this.miss(message, struck),
+    };
   }
 
   // Looking closer never calls button(), which commits the first gesture and spends daylight.
@@ -157,6 +191,7 @@ export class ScavengePanel {
   }
 
   close(): void {
+    this.closed = true;
     if (this.mowerRunning) audio.fadeOut('mower', .12);
     this.root.remove();
   }
@@ -216,7 +251,10 @@ export class ScavengePanel {
     // A committed action goes straight to its result when its animation is dismissed.
     if (this.returnToReview) this.returnToReview();
     else if (this.finishPresentation) this.finishPresentation();
-    else this.onCancel();
+    else {
+      this.letGo?.();
+      this.onCancel();
+    }
   }
 
   update(dt: number): void {
@@ -225,12 +263,19 @@ export class ScavengePanel {
 
   pauseCourse(): void {
     this.coursePaused = true;
+    this.letGo?.();
+  }
+
+  /** The first gesture pays for the search. False once the attempt is over and gestures no longer count. */
+  private gesture(): boolean {
+    if (this.finished || !this.root.isConnected) return false;
+    this.start();
+    return true;
   }
 
   private button(label: string, action: () => void): HTMLButtonElement {
     return el('button', { class: 'salvage-piece', text: label, onClick: () => {
-      if (this.finished || !this.root.isConnected) return;
-      this.start();
+      if (!this.gesture()) return;
       audio.play('click');
       action();
     } });
@@ -506,18 +551,26 @@ export class ScavengePanel {
     const dial = el('div', { class: 'salvage-readout' }, [
       el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${target} ${unit}` })]), el('span', {}, [s.loaded, load]),
     ]);
-    const segments = [el('i'), el('i')];
-    const gaugeBar = el('div', { class: 'salvage-measure' }, [...segments, el('b')]);
-    gaugeBar.setAttribute('aria-hidden', 'true');
-    const capacity = [...weights].sort((a, b) => b - a).slice(0, 2).reduce((sum, weight) => sum + weight, 0);
-    gaugeBar.style.setProperty('--target', `${100 * target / capacity}%`);
+    // The beam leans towards the heavier side, as far as it goes when the pan is empty or holds twice too much.
+    const picked = [el('i'), el('i')];
+    const asked = el('i');
+    asked.style.setProperty('--load', '1');
+    const balance = el('div', { class: 'salvage-balance' }, [
+      el('span', { class: 'balance-post' }),
+      el('div', { class: 'balance-beam' }, [[asked], picked].map(load => el('div', { class: 'balance-pan' }, [el('div', {}, load)]))),
+    ]);
+    balance.setAttribute('aria-hidden', 'true');
     const pieces = el('div', { class: 'salvage-weights' });
     pieces.style.setProperty('--tags', String(weights.length));
     const update = (): number => {
       const tags = [...selected];
       const sum = tags.reduce((n, value) => n + value, 0);
       load.textContent = `${sum} ${unit}`;
-      for (const [index, segment] of segments.entries()) segment.style.width = `${100 * (tags[index] ?? 0) / capacity}%`;
+      for (const [index, load] of picked.entries()) {
+        load.hidden = tags[index] === undefined;
+        load.style.setProperty('--load', String(Math.min(1, (tags[index] ?? 0) / target)));
+      }
+      balance.style.setProperty('--tilt', (11 * Math.max(-1, Math.min(1, (sum - target) / target))).toFixed(1));
       for (const btn of pieces.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(selected.has(Number(btn.value))));
       return sum;
     };
@@ -535,7 +588,7 @@ export class ScavengePanel {
       pieces.append(button);
     }
     update();
-    this.board.append(dial, gaugeBar, pieces);
+    this.board.append(balance, dial, pieces);
   }
 
   private circuit(shape: CircuitShape, rng: Rng): void {
@@ -719,6 +772,10 @@ export class ScavengePanel {
         // Conic angles run clockwise from twelve; the pendulum hangs at six and sweeps 45° either way.
         track.style.setProperty('--band-from', `${225 - 90 * (start + width)}deg`);
         track.style.setProperty('--band-to', `${225 - 90 * start}deg`);
+      } else if (motion === 'spin') {
+        // A whole turn, clockwise from twelve like the bright spoke itself.
+        track.style.setProperty('--band-from', `${360 * start}deg`);
+        track.style.setProperty('--band-to', `${360 * (start + width)}deg`);
       } else {
         band.style.setProperty('--band-start', `${(start * 100).toFixed(1)}%`);
         band.style.setProperty('--band-size', `${(width * 100).toFixed(1)}%`);
@@ -728,13 +785,14 @@ export class ScavengePanel {
       phase = (phase + dt * NEEDLE_PACE) % 2;
       position = needleAt(phase, motion);
       if (motion === 'swing') needle.style.transform = `rotate(${45 - 90 * position}deg)`;
+      else if (motion === 'spin') needle.style.transform = `rotate(${360 * position}deg)`;
       else needle.style.setProperty('--needle', `${position * 100}%`);
     };
     this.advance(0);
     placeBand();
     this.status.textContent = fmt(s.caught, { n: count });
     const grab = this.button(action, () => {
-      const result = catchResult(phase, position, bands[count]!, width);
+      const result = catchResult(phase, position, bands[count]!, width, motion);
       if (result !== 'caught') {
         this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion][result]}`, track);
         return;

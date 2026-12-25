@@ -1,0 +1,114 @@
+/* The pile puzzle. One unit of the pile (core/stack.ts) is a hundredth of the floor's width, so what is drawn is
+   exactly what the rules lay down, at every size of the panel. */
+.scavenge .board-stack { padding: 10px; }
+.stack-floor {
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: var(--floor-width) / var(--floor-height);
+  overflow: hidden;
+  border-radius: 3px;
+  background:
+    radial-gradient(ellipse at 50% 42%, #5a4a34 0, #0000 72%),
+    repeating-linear-gradient(91deg, #0000 0 46px, #150f0966 46px 48px),
+    #33291c;
+  box-shadow: inset 0 0 26px #0009;
+}
+.stack-piece {
+  --unit: 1cqw;
+  --wide: calc(var(--thickness) * var(--unit));
+  position: absolute;
+  left: calc((var(--x) - var(--length) / 2) * var(--unit));
+  top: calc((var(--y) - var(--thickness) / 2) * var(--unit));
+  width: calc(var(--length) * var(--unit));
+  height: var(--wide);
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  rotate: calc(var(--angle) * 1deg);
+  background: #8a6b46;
+  box-shadow:
+    inset 0 0 0 1px #21160bcc, inset 0 2px 1px -1px #fff0c866, inset 0 -3px 3px -1px #1a100899,
+    calc(var(--shade-x) * 5px) calc(var(--shade-y) * 5px) 5px 1px #0c0703b8;
+  cursor: pointer;
+}
+.stack-piece:hover:not(:disabled) { filter: brightness(1.18); }
+.stack-piece:focus-visible { outline: 3px solid #f3a739; outline-offset: 1px; }
+.stack-piece.lifted { visibility: hidden; opacity: 0; transform: translateX(calc(var(--out) * 125%)); }
+
+/* The two worth taking: paler, and crossed in chalk where the pile leaves them bare. */
+.stack-chalk {
+  position: absolute;
+  top: 50%;
+  width: calc(var(--wide) * 1.05);
+  height: calc(var(--wide) * .8);
+  translate: -50% -50%;
+  background:
+    linear-gradient(52deg, #0000 44%, #fffdf2 46% 54%, #0000 56%),
+    linear-gradient(-49deg, #0000 43%, #fffdf2 45% 54%, #0000 56%);
+  filter: drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 1px 1px #2b1a0c);
+}
+
+/* Boards of the shed's own wall (tools/stack-planks.mjs): six rows, each thirteen times as long as it is wide. */
+.stack-plank .stack-piece {
+  background: url('../assets/stack-planks.webp') 0 calc(var(--look) * -1 * var(--wide)) / calc(var(--wide) * 13) calc(var(--wide) * 6);
+  filter: brightness(.86);
+}
+.stack-plank .stack-piece.marked { filter: brightness(1.22) saturate(.72); }
+.stack-plank .stack-piece:hover:not(:disabled) { filter: brightness(1.06); }
+.stack-plank .stack-piece.marked:hover:not(:disabled) { filter: brightness(1.38) saturate(.72); }
+
+/* Election boards: a row of the same face, under the colours of its list. */
+.stack-board .stack-piece {
+  --party: #7c4038;
+  --poster: calc(var(--wide) * 1.1);
+  background:
+    linear-gradient(#fff2, #0000 30% 72%, #1a120a80),
+    radial-gradient(circle at 50% 36%, #d9c9a6 calc(var(--wide) * .15), #0000 calc(var(--wide) * .18)) 0 0 / var(--poster) 100%,
+    radial-gradient(circle at 50% 108%, #d9c9a6 calc(var(--wide) * .42), #0000 calc(var(--wide) * .45)) 0 0 / var(--poster) 100%,
+    linear-gradient(90deg, #2c241a 7%, var(--party) 0 93%, #2c241a 0) 0 0 / var(--poster) 100%;
+}
+.stack-board .stack-piece:nth-child(5n + 1) { --party: #a3843f; }
+.stack-board .stack-piece:nth-child(5n + 2) { --party: #4d6477; }
+.stack-board .stack-piece:nth-child(5n + 3) { --party: #66743f; }
+.stack-board .stack-piece:nth-child(5n + 4) { --party: #93705a; }
+/* Still solid: no poster ever held on them. */
+.stack-board .stack-piece.marked { background: linear-gradient(#fff5, #0000 30% 70%, #1a120a66), repeating-linear-gradient(2deg, #0000 0 5px, #a98f5f59 6px 7px), #e2d3ad; }
+
+/* The steel barriers of the painting: two rails and their bars, seen from above. */
+.stack-barrier .stack-piece {
+  --steel: #8f8878;
+  background:
+    linear-gradient(#0000 3%, #ded6c499 6%, var(--steel) 10% 20%, #2d2820 23%, #0000 24% 76%, #ded6c466 78%, var(--steel) 82% 93%, #2d2820),
+    repeating-linear-gradient(90deg, var(--steel) 0 calc(var(--wide) * .13), #221d15 calc(var(--wide) * .16) calc(var(--wide) * .46));
+}
+.stack-barrier .stack-piece.marked { --steel: #cfc9b8; }
+
+/* Ring spanners: a shank between two heads. The shank is slimmer than the piece the rules know, never wider. */
+.stack-wrench .stack-piece {
+  --steel: #83857c;
+  border-radius: var(--wide);
+  background:
+    radial-gradient(circle at calc(var(--wide) / 2) 50%, #2b2419 0 calc(var(--wide) * .21), #22241f 0 calc(var(--wide) * .24), var(--steel) 0 calc(var(--wide) * .47), #0000 0),
+    radial-gradient(circle at calc(100% - var(--wide) / 2) 50%, #2b2419 0 calc(var(--wide) * .17), #22241f 0 calc(var(--wide) * .2), var(--steel) 0 calc(var(--wide) * .47), #0000 0),
+    linear-gradient(#0000 21%, #d9dacd 22%, var(--steel) 34%, var(--steel) 62%, #3c3d37 78%, #0000 79%) 50% / calc(100% - var(--wide) * 1.3) 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9);
+}
+.stack-wrench .stack-piece:nth-child(3n + 1) { --steel: #6f6f66; }
+.stack-wrench .stack-piece:nth-child(3n + 2) { --steel: #8c7a63; }
+.stack-wrench .stack-piece.marked { --steel: #c3c5b6; }
+.stack-wrench .stack-piece:hover:not(:disabled) { filter: brightness(1.18) drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9); }
+
+/* What was still lying on it, for whoever looks back at the pile. */
+.stack-piece.pinning { outline: 3px solid #d8492e; outline-offset: -1px; }
+.stack-piece.missed-choice { outline: 3px dashed #f7e2ae; outline-offset: -1px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stack-piece.lifted { transition: transform .3s cubic-bezier(.5, 0, .8, .6), opacity .12s .18s, visibility 0s .3s; }
+  .stack-floor[data-impact=miss] .stack-piece { animation: stack-falls .26s ease-in; }
+}
+@keyframes stack-falls {
+  30% { translate: 0 -5px; }
+  70% { translate: calc(var(--shade-x) * 5px) 9px; }
+  100% { translate: 0 0; }
+}

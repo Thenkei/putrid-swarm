@@ -6368,16 +6368,43 @@ button:disabled {
 .salvage-readout { display: flex; gap: 28px; padding-bottom: 14px; }
 .salvage-readout span { display: grid; gap: 2px; color: #dacaab; font-size: 16px; }
 .salvage-readout b { color: #ffe1a8; font: bold 28px/1.1 var(--hud-font); }
-.salvage-measure {
-  position: relative; display: flex; height: 13px; margin: 0 2px 14px; border: 1px solid #85704b;
-  border-radius: 2px; background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 1px), #8a795945 calc(10% - 1px) 10%), #151810;
-  box-shadow: inset 0 2px 3px #0008;
+/* A balance: what is asked for hangs on the left, what is picked on the right, and the beam says which is heavier. */
+.board-scale .salvage-readout { justify-content: space-between; padding: 0 8px 14px; }
+.board-scale .salvage-readout span { width: 116px; text-align: center; }
+.salvage-balance { position: relative; height: 100px; margin: 8px 65px 24px; }
+.balance-post {
+  position: absolute; left: calc(50% - 5px); top: 14px; bottom: 0; width: 10px; border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #5f4726, #b18a4c 45%, #5b4121); box-shadow: 0 0 0 1px #21170b;
 }
-.salvage-measure i { background: linear-gradient(#e9c384, #9f702f); box-shadow: inset 0 0 0 1px #695332; }
-.salvage-measure i:nth-child(2) { background: linear-gradient(#e7ae6b, #9b6030); }
-.salvage-measure b { position: absolute; left: var(--target); top: -4px; bottom: -4px; width: 2px; background: #e8dfbc; box-shadow: 0 0 2px #151810; }
-@media (prefers-reduced-motion:no-preference) {
-  .salvage-measure i { transition: width .27s cubic-bezier(.15,.55,.3,1); }
+.balance-post::after {
+  content: ''; position: absolute; left: 50%; bottom: 0; width: 92px; height: 8px; translate: -50% 0;
+  border-radius: 6px 6px 0 0; background: inherit; box-shadow: 0 0 0 1px #21170b;
+}
+.balance-beam {
+  position: absolute; left: 0; right: 0; top: 14px; height: 7px; rotate: calc(var(--tilt) * 1deg);
+  border-radius: 4px; background: linear-gradient(#d5ae69, #7c5a2c); box-shadow: 0 0 0 1px #21170b;
+}
+.balance-pan { position: absolute; top: 3px; width: 92px; height: 62px; translate: -50% 0; rotate: calc(var(--tilt) * -1deg); transform-origin: 50% 0; }
+.balance-pan:first-child { left: 0; }
+.balance-pan:last-child { left: 100%; }
+.balance-pan::before {
+  content: ''; position: absolute; inset: 0 8px 7px;
+  background:
+    linear-gradient(to bottom right, #0000 calc(50% - 1px), #c3b28a 50%, #0000 calc(50% + 1px)) 0 0 / 50% 100% no-repeat,
+    linear-gradient(to bottom left, #0000 calc(50% - 1px), #c3b28a 50%, #0000 calc(50% + 1px)) 100% 0 / 50% 100% no-repeat;
+}
+.balance-pan::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; border-radius: 2px 2px 40px 40px;
+  background: linear-gradient(#caa05a, #6f4d24); box-shadow: 0 0 0 1px #21170b;
+}
+.balance-pan i {
+  position: relative; display: inline-block; vertical-align: bottom; width: 26px; height: calc(8px + var(--load) * 26px); margin-inline: 1px;
+  border-radius: 2px; background: linear-gradient(90deg, #6f6d60, #a9a693 40%, #5d5b4f); box-shadow: 0 0 0 1px #21170b;
+}
+.balance-pan i[hidden] { display: none; }
+.balance-pan div { position: absolute; inset: auto 0 9px; text-align: center; line-height: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .balance-beam, .balance-pan { transition: rotate .34s cubic-bezier(.3, 1.6, .5, 1); }
 }
 .salvage-weights { display: grid; grid-template-columns: repeat(var(--tags, 5), 1fr); gap: 6px; }
 .salvage-weights .salvage-piece { padding: 8px 2px; border-top: 5px solid #a08960; }
@@ -6652,6 +6679,36 @@ button:disabled {
 .catch-swing .catch-band { display: none; }
 .catch-swing .catch-needle { left: calc(50% - 2px); top: 0; width: 4px; height: 138px; transform-origin: 50% 0; }
 .catch-swing .catch-needle::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; transform: translateX(-50%); background: radial-gradient(circle at 38% 30%, #ffdc94, #b48347 63%, #654026); box-shadow: 0 0 0 1px #382512; }
+/* A wheel turning one way only: the bright spoke is the needle, and the band is chalked on the tyre around it. */
+.catch-spin {
+  width: 168px;
+  height: 168px;
+  margin: 2px auto 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #0000 60.5%, #17140f 61% 69%, #0000 70%);
+}
+.catch-spin .catch-band {
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(transparent 0 var(--band-from), #d6e2b4 var(--band-from) var(--band-to), transparent var(--band-to));
+  -webkit-mask: radial-gradient(circle, #0000 59%, #000 60% 70%, #0000 71%);
+  mask: radial-gradient(circle, #0000 59%, #000 60% 70%, #0000 71%);
+}
+.catch-track.catch-spin .catch-needle {
+  inset: 14px;
+  border-radius: 50%;
+  border: 3px solid #a5a392;
+  box-shadow: none;
+  background:
+    radial-gradient(circle, #6d6a5c 0 9px, #26211a 10px 11px, #0000 12px),
+    linear-gradient(#ffe1a0, #ffe1a0) 50% 0 / 5px 50% no-repeat,
+    repeating-conic-gradient(from -1deg, #8f8d7f 0 2deg, #0000 2deg 30deg);
+}
+.catch-spin .catch-needle::after {
+  content: ''; position: absolute; left: calc(50% - 7px); top: -9px; width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 30%, #fff0c4, #e0a04e 70%); box-shadow: 0 0 0 1px #382512;
+}
+.catch-track.catch-spin[data-impact=miss] .catch-needle { border-color: #b96849; background-color: #6b2a2055; }
 .catch-swing::before { content: ''; position: absolute; left: calc(50% - 6px); top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ae9973; }
 
 /* Keep the six containers and the way out on the page with the hint unfolded. */

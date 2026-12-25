@@ -11,7 +11,7 @@ export type Finish = 'clean' | 'plain' | 'rough';
 
 /**
  * Whether a kind of puzzle can be solved well or badly. The graded ones are skill puzzles where a
- * wrong move fails the attempt (a sum, a route, a catch, a ring, a grab), and a rummage can also be
+ * wrong move fails the attempt (a sum, a route, a catch, a ring, a grab, a lift, a pull), and a rummage can also be
  * heard. Records and the directory are a single choice and the fairground can be run untimed: they
  * always roll.
  */
@@ -21,6 +21,8 @@ const GRADED: Readonly<Record<Puzzle['kind'], boolean>> = {
   timing: true,
   padlock: true,
   rummage: true,
+  stack: true,
+  haul: true,
   records: false,
   directory: false,
   vachette: false,

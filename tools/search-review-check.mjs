@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { dropTimber, fillTimberOrder } from './timber.mjs';
 import { newCampaign, travelTo, prepareSearch, searchAttemptKey, concealSpot } from '../src/core/game.ts';
 import { circuitFreeTurns, circuitTiles, spotRng } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
@@ -50,21 +51,16 @@ async function visit(lang,touch) {
     await page.locator('.loc-leave button').waitFor();
     await page.waitForTimeout(360);
   };
-  const weigh=async correct=>{
-    const goal=parseInt(await text('.scale-target'),10);
-    const weights=page.locator('.salvage-weights button');
-    const values=await weights.evaluateAll(nodes=>nodes.map(b=>Number(b.value)));
-    const a=values.findIndex((v,i)=>values.some((w,j)=>i!==j && (v+w===goal)===correct));
-    const b=values.findIndex((v,j)=>a!==j && (v+values[a]===goal)===correct);
-    assert.ok(a>=0 && b>=0);
-    await click(weights.nth(a)); await click(weights.nth(b));
-    if(!correct) await page.locator('.search-review').waitFor();
+  const lift=async correct=>{
+    if(correct) return fillTimberOrder(page,click);
+    await dropTimber(page,click);
+    await page.locator('.search-review').waitFor();
   };
   try {
     await resume();
     const before=await read();
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     const failed=await read();
     const expected=prepareSearch(before,0).value.failure;
     // The first save also writes the opening journal and creates the rewind history.
@@ -98,10 +94,11 @@ async function visit(lang,touch) {
     await page.waitForTimeout(150);
     await act('.review-inspect');
     await page.locator('.attempt-frozen').waitFor();
-    assert.equal(await page.locator('.salvage-weights button[aria-pressed=true]').count(),2);
+    assert.equal(await page.locator('.stack-piece.missed-choice').count(),1);
+    assert.ok(await page.locator('.stack-piece.pinning').count()>0,'what was still on it is shown');
     assert.equal(await page.locator('.salvage-board button:enabled').count(),0);
-    assert.match(await text('.salvage-status'),/\d+ m .*\d+ m/);
-    await shot('weighed');
+    assert.match(await text('.salvage-status'),/\d+ (pièce|piece)/);
+    await shot('fallen');
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('.review-inspect:focus').count());
     assert.deepEqual(await read(),failed);
@@ -113,14 +110,14 @@ async function visit(lang,touch) {
     await resume();
     assert.match(await text(spot(0)),/lot réduit|reduced haul/i);
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     const second=await read();
     await act('.salvage-retry');
     const retry=prepareSearch(second,0).value;
     const {paidSearch,...charged}=await read();
     assert.equal(paidSearch.move.kind,'start');
     assert.deepEqual(charged,retry.paid);
-    await weigh(true);
+    await lift(true);
     await page.locator('.scavenge').waitFor({state:'detached'});
     assert.deepEqual((await read()).outing.trunk,retry.graded('rough').state.outing.trunk);
     assert.equal((await read()).hoursLeft,retry.paid.hoursLeft);
@@ -128,7 +125,7 @@ async function visit(lang,touch) {
 
     await resume(room('hardware',2.25));
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     const saved=await read();
     assert.equal(await page.locator('.salvage-retry').count(),0);
     assert.match(await text('.salvage-cover'),/19:00/);
@@ -141,7 +138,7 @@ async function visit(lang,touch) {
     const one={...base,locations:{...base.locations,hardware:{...base.locations.hardware,searched:[1,2,3,4,5]}}};
     await resume(makeNoise(one,NOISE_PER_LOST_SEARCH-1));
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     assert.match(await text('.review-noise'),/−1/);
     assert.equal(await page.locator('.salvage-retry').count(),0);
     await shot('noise');
@@ -154,8 +151,8 @@ async function visit(lang,touch) {
     if(!touch) {
       const shop=room();
       await resume(shop);
-      await act(spot(1));
-      const board=circuitTiles(spotRng(shop.seed,'hardware','meshrolls',searchAttemptKey(shop)), PUZZLE_CURVE[puzzleLevel(shop)].circuit);
+      await act(spot(5));
+      const board=circuitTiles(spotRng(shop.seed,'hardware','detector',searchAttemptKey(shop)), PUZZLE_CURVE[puzzleLevel(shop)].circuit);
       for(let n=0;n<circuitFreeTurns(board)+4;n++) await click(page.locator('.wire-grid button').first());
       await act('.board-circuit > button');
       await page.locator('.search-review').waitFor();
@@ -189,9 +186,9 @@ async function visit(lang,touch) {
       if(mode!=='demo') {
         await resume(room('police',7,3));
         await act(spot(1));
-        await weigh(false);
+        await lift(false);
         await act('.salvage-retry');
-        await weigh(false);
+        await lift(false);
         await shot('chief');
         assert.equal(await page.locator('.salvage-home,.salvage-retry').count(),0);
         await act('.salvage-cover');

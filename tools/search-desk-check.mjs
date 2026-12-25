@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launch } from './browser.mjs';
+import { dropTimber, liftTimber } from './timber.mjs';
 
 const [url, dir] = process.argv.slice(2);
 if (dir) await mkdir(dir, {recursive:true});
@@ -105,7 +106,7 @@ try {
           if(!back.contains(document.elementFromPoint(br.x+br.width/2,br.y+br.height/2))) bad.push([label,'exit covered']);
           const warning=root.querySelector('.salvage-danger');
           if (warning) {
-            for(const node of [warning,root.querySelector('.catch-action')]) {
+            for(const node of [warning,root.querySelector('.haul-hold')]) {
               const box=rect(node);
               if (box.y<0 || box.bottom>br.top+1 || !node.contains(document.elementFromPoint(box.x+box.width/2,box.y+2)))
                 bad.push([label,'lift warning or action clipped']);
@@ -157,21 +158,19 @@ try {
   await tap('.salvage-back');
   assert.deepEqual(await save(),start);
   await tap('[data-spot="0"]');
-  const weights=page.locator('.salvage-weights button');
-  const target=parseInt(await page.locator('.scale-target').innerText(),10);
-  const values=await weights.evaluateAll(all=>all.map(b=>Number(b.value)));
-  await weights.first().tap();
+  const touch=locator=>locator.tap();
+  await liftTimber(page,touch);
   assert.equal((await save()).hoursLeft,start.hoursLeft-.5);
   await resize(390,844);
   assert.match(await page.locator('.search-cost').innerText(),/décomptées/);
-  assert.ok(await weights.first().getAttribute('aria-pressed')==='true');
+  assert.equal(await page.locator('.stack-piece.lifted').count(),1);
   await shot('paid');
-  await weights.nth(values.findIndex((v,i)=>i>0 && v+values[0]!==target)).tap();
+  await dropTimber(page,touch);
   assert.match(await page.locator('.search-return').innerText(),/Nouvel essai/);
   await shot('retry');
   await tap('.salvage-retry');
   assert.equal((await save()).hoursLeft,start.hoursLeft-1);
-  await weights.first().tap();
+  await liftTimber(page,touch);
   await tap('.salvage-back');
   assert.equal((await save()).hoursLeft,start.hoursLeft-1,'no double charge on the first move after retry');
   console.log('Free hint, paid first move, rotation, retry and cancel OK');

@@ -1,0 +1,82 @@
+/* The haul puzzle: the scene is a drawing in the sheet's own brown ink, the gauge and the hold button are the controls. */
+.haul-bench { display: grid; gap: 12px; }
+.haul-scene {
+  --ink: #1b130b;
+  display: block;
+  width: 100%;
+  aspect-ratio: 480 / 168;
+  border-radius: 3px;
+  background: radial-gradient(ellipse at 40% 30%, #5b4c36, #0000 75%), #2d2519;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.haul-scene * { vector-effect: non-scaling-stroke; }
+.haul-line { fill: none; stroke: #b9bcae; stroke-width: 2.6; filter: drop-shadow(0 1px 0 #120c06); }
+.haul-load-string .haul-line, .haul-load-parcel .haul-line { stroke: #d9b980; stroke-width: 3.2; }
+.haul-load-crate .haul-line { stroke: #c4a474; stroke-width: 4; }
+.haul-snag { fill: none; stroke: #cfd2c3; stroke-width: 2.4; filter: drop-shadow(0 1px 1px #120c06); }
+.haul-load-string .haul-snag { stroke: #7a5a2f; stroke-width: 2.2; }
+.haul-ball { fill: #dcbd86; }
+.haul-reel { fill: #6d4c2b; stroke: var(--ink); stroke-width: 2; }
+.haul-wound { fill: #8d9084; stroke: #474a41; stroke-width: 3; stroke-dasharray: 5 2; }
+.haul-load-string .haul-wound { fill: #c8a56c; stroke: #8a6735; }
+.haul-spoke { stroke: #4b321a; stroke-width: 4; opacity: .62; }
+.haul-hub { fill: #a7a291; stroke: var(--ink); stroke-width: 2; }
+.haul-ground { fill: none; stroke: #16100a; stroke-width: 3; }
+.haul-fill { fill: #40331f; }
+.haul-coil { fill: none; stroke: #b9bcae; stroke-width: 2.4; }
+.haul-load-string .haul-coil { stroke: #d9b980; }
+.haul-post { fill: #775636; stroke: var(--ink); stroke-width: 2; }
+.haul-eye { fill: #171009; stroke: #c9a35a; stroke-width: 3.4; }
+.haul-parcel rect { fill: #b58d57; stroke: var(--ink); stroke-width: 2; }
+.haul-crate rect { fill: #96713f; stroke: var(--ink); stroke-width: 2; }
+.haul-slats { stroke: #5d4322; stroke-width: 2; }
+.haul-tie { fill: none; stroke: #ead09a; stroke-width: 2.4; }
+.haul-ridge { fill: #7b6d55; stroke: var(--ink); stroke-width: 2; }
+.haul-load-crate .haul-ridge { fill: #6d6a60; }
+.haul-butt { fill: #3c5c80; stroke: var(--ink); stroke-width: 2.5; }
+.haul-hoop { fill: none; stroke: #2a4260; stroke-width: 5; }
+.haul-car { fill: #77412f; stroke: var(--ink); stroke-width: 2.5; }
+.haul-sill { stroke: #c0a17a; stroke-width: 3; }
+.haul-wheel { fill: #1d1a16; stroke: #0e0b08; stroke-width: 3; }
+
+.haul-gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: #dacaab; font-size: 18px; }
+.haul-track {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid #85704b;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 1px), #8a795945 calc(10% - 1px) 10%), #151810;
+  box-shadow: inset 0 2px 3px #0008;
+}
+.haul-strain { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
+.haul-gauge.tight .haul-strain { background: linear-gradient(#ef9a70, #a33f22); }
+/* Too tight to take the next snag: everything past its mark. The strain runs through it once the snag has begun. */
+.haul-limit {
+  position: absolute;
+  inset: 0 0 0 auto;
+  border-left: 3px solid #f0e3bb;
+  background: repeating-linear-gradient(135deg, #a8412bb3 0 5px, #5c241ab3 5px 9px);
+}
+.haul-limit.biting { opacity: .45; }
+.haul-limit[hidden] { display: none; }
+.haul-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.haul-hold.pulling { background: #f5d79d; color: #372914; }
+
+/* The scene gives way before the warning, the gauge or the button do: what goes is the space above it. */
+.salvage-danger + .board-haul .haul-scene { aspect-ratio: 480 / 128; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .haul-scene { max-height: 42dvh; }
+  .scavenge .salvage-danger + .board-haul .haul-scene { max-height: 30dvh; }
+  .haul-bench { gap: 6px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .haul-bench[data-impact=miss] .haul-scene { animation: haul-snaps .26s ease-out; }
+}
+@keyframes haul-snaps {
+  18% { transform: translateX(-7px); }
+  46% { transform: translateX(4px); }
+  72% { transform: translateX(-1px); }
+}

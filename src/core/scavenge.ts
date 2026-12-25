@@ -9,8 +9,8 @@ type Six = readonly [string, string, string, string, string, string];
 /** `gauge` names the number the two tags must make up: a gap, a height, an overload. */
 export const scale = (title: string, clue: string, unit: string, gauge: string) => ({ kind: 'scale' as const, title, clue, unit, gauge });
 export const circuit = (title: string, clue: string) => ({ kind: 'circuit' as const, title, clue });
-/** `slide` runs along a bench, `swing` hangs from a pivot, `rise` lifts and drops. */
-export type CatchMotion = 'slide' | 'swing' | 'rise';
+/** `slide` runs along a bench, `swing` hangs from a pivot, `rise` lifts and drops, `spin` turns one way like a wheel. */
+export type CatchMotion = 'slide' | 'swing' | 'rise' | 'spin';
 export const timing = (title: string, clue: string, action: string, motion: CatchMotion = 'slide') => ({ kind: 'timing' as const, title, clue, action, motion });
 /** What a rummage test sounds like: a container rattled, lifted and set down, or plastic felt through. */
 export type ProbeSound = 'shake' | 'weigh' | 'feel';
@@ -26,7 +26,13 @@ export const records = (title: string, clue: string, albums: Three, target: stri
   ({ kind: 'records' as const, title, clue, albums, target, decoys });
 export const directory = (title: string, clue: string, entries: Three) => ({ kind: 'directory' as const, title, clue, entries });
 export const vachette = (title: string, clue: string) => ({ kind: 'vachette' as const, title, clue });
-export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof padlock | typeof records | typeof directory | typeof vachette>;
+/** What the pile is made of. It changes the picture and the sound, never the rules: see `Stack`. */
+export type StackPieceSkin = 'plank' | 'board' | 'barrier' | 'wrench';
+export const stack = (title: string, clue: string, piece: StackPieceSkin) => ({ kind: 'stack' as const, title, clue, piece });
+/** What is drawn in by hand: line off a roll, or a load over the ground. The rules are the same: see `Haul`. */
+export type HaulLoad = 'wire' | 'string' | 'parcel' | 'crate';
+export const haul = (title: string, clue: string, load: HaulLoad) => ({ kind: 'haul' as const, title, clue, load });
+export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof padlock | typeof records | typeof directory | typeof vachette | typeof stack | typeof haul>;
 export type PuzzleBook = { readonly [L in LocationId]: Record<SpotKey<L>, Puzzle> };
 
 /**

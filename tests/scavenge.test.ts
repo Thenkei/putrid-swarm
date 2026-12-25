@@ -127,10 +127,10 @@ describe('salvage circuits', () => {
     const visit = travelTo(newGame(7), 'hardware');
     if (!visit.ok) throw new Error('The hardware store is reachable on day one');
     const town = visit.value.state;
-    const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'meshrolls');
+    const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'detector');
     const attempt = prepareSearch(town, index);
-    if (!attempt.ok) throw new Error('The mesh rolls are searchable');
-    const deal = (state: typeof town) => circuitTiles(spotRng(state.seed, 'hardware', 'meshrolls', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);
+    if (!attempt.ok) throw new Error('The detector is searchable');
+    const deal = (state: typeof town) => circuitTiles(spotRng(state.seed, 'hardware', 'detector', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);
     expect(deal(town)).toEqual(deal(town));
     expect(deal(attempt.value.failure)).not.toEqual(deal(town));
   });
@@ -256,10 +256,21 @@ describe('the fairground', () => {
 describe('timing bands', () => {
   it('reports the direction of the miss, accepting either edge on both sweeps', () => {
     for (const phase of [.25, 1.75]) {
-      expect(catchResult(phase, .2, .4, .1)).toBe(phase < 1 ? 'early' : 'late');
-      expect(catchResult(phase, .6, .4, .1)).toBe(phase < 1 ? 'late' : 'early');
-      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1)).toBe('caught');
+      expect(catchResult(phase, .2, .4, .1, 'slide')).toBe(phase < 1 ? 'early' : 'late');
+      expect(catchResult(phase, .6, .4, .1, 'slide')).toBe(phase < 1 ? 'late' : 'early');
+      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1, 'slide')).toBe('caught');
     }
+  });
+  it('tells which side of the band a wheel was on, across the top of the turn as well', () => {
+    for (const phase of [.3, 1.3]) {
+      const result = (position: number, start: number) => catchResult(phase, position, start, .2, 'spin');
+      expect([result(.2, .4), result(.4, .4), result(.6, .4), result(.7, .4)]).toEqual(['early', 'caught', 'caught', 'late']);
+      // Just past twelve o'clock the band at nine is behind the spoke; just before twelve the band at one is ahead of it.
+      expect(result(.05, .75)).toBe('late');
+      expect(result(.95, .1)).toBe('early');
+    }
+    // One way round, a whole turn to each half of the phase, never back.
+    expect([0, .25, .75, 1, 1.25].map(phase => needleAt(phase, 'spin'))).toEqual([0, .25, .75, 0, .25]);
   });
   it.each(PUZZLE_LEVELS)('keeps both bands on the track, apart, and moves the second one between attempts at level %i', level => {
     const width = PUZZLE_CURVE[level].catchWidth;
@@ -280,7 +291,7 @@ describe('timing bands', () => {
     const width = PUZZLE_CURVE[level].catchWidth;
     const starts = new Set<number>();
     for (let seed = 0; seed < 300; seed++) for (const start of catchBands(createRng(seed), width)) starts.add(start);
-    const motions: readonly CatchMotion[] = ['slide', 'swing', 'rise'];
+    const motions: readonly CatchMotion[] = ['slide', 'swing', 'rise', 'spin'];
     const samples = 4000;
     for (const motion of motions) {
       // The outward half-sweep, finely sampled; the way back mirrors it.
@@ -289,7 +300,10 @@ describe('timing bands', () => {
         const dwell = track.filter(position => inBand(position, start, width)).length / samples / NEEDLE_PACE;
         expect(dwell).toBeGreaterThanOrEqual(FAIR_WINDOW);
       }
-      const longestStep = Math.max(...track.map((position, i) => Math.abs(needleAt(i / samples + SLOWEST_FRAME * NEEDLE_PACE, motion) - position)));
+      const longestStep = Math.max(...track.map((position, i) => {
+        const step = Math.abs(needleAt(i / samples + SLOWEST_FRAME * NEEDLE_PACE, motion) - position);
+        return Math.min(step, 1 - step); // A wheel goes from the end of one turn straight into the next.
+      }));
       expect(longestStep).toBeLessThan(width);
     }
   });
@@ -439,6 +453,12 @@ describe('the puzzle difficulty curve', () => {
       expect(now.circuit.minRoute).toBeGreaterThanOrEqual(before.circuit.minRoute);
       expect(now.scale.tags).toBeGreaterThan(before.scale.tags);
       expect(now.scale.heaviest).toBeGreaterThan(before.scale.heaviest);
+      expect(now.stack.pieces).toBeGreaterThan(before.stack.pieces);
+      expect(now.stack.moves).toBeGreaterThan(before.stack.moves);
+      expect(now.stack.loose).toBeGreaterThanOrEqual(before.stack.loose);
+      expect(now.haul.snags).toBeGreaterThanOrEqual(before.haul.snags);
+      expect(now.haul.bite[0]).toBeGreaterThan(before.haul.bite[0]);
+      expect(now.haul.bite[1]).toBeGreaterThan(before.haul.bite[1]);
       expect(now.rummage.noise).toBeLessThanOrEqual(before.rummage.noise);
       expect(now.rummage.loudCost).toBeGreaterThanOrEqual(before.rummage.loudCost);
       expect(carelessOdds(now.rummage)).toBeLessThan(carelessOdds(before.rummage));
