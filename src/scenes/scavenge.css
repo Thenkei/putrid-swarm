@@ -97,15 +97,20 @@
     .scavenge .salvage-play { padding: 6px; }
     .scavenge .salvage-brief { padding: 8px; }
     .scavenge .salvage-board { padding: 7px; }
-    .scavenge .wire-grid { --tile: 44px; }
+    .scavenge .wire-casing { --tile: 44px; --frame: 9px; --room: 4px; }
     .scavenge .board-circuit { padding-block: 4px; }
     .scavenge .board-circuit > .salvage-piece { margin-top: 6px; }
-    .scavenge .wire-grid::before, .scavenge .wire-grid::after { font-size: 22px; }
     .scavenge .salvage-piece { padding-inline: 4px; font-size: 16px; }
     .scavenge .salvage-readout { gap: 14px; }
     .scavenge .salvage-readout b { font-size: 23px; }
     .scavenge .salvage-reveal p { font-size: 16px; }
     .scavenge .salvage-status { font-size: 16px; padding: 4px 7px; }
+  }
+  /* Four rows of tiles and the button under them, on the shortest phones held sideways. */
+  @media (orientation: landscape) and (max-height: 340px) {
+    .scavenge .wire-casing { --frame: 5px; --room: 1px; }
+    .scavenge .board-circuit { padding-block: 2px; }
+    .scavenge .board-circuit > .salvage-piece { margin-top: 4px; }
   }
   /* Give the hint its own hit area next to the heading on short screens.
      The clue and any stakes still belong to the same scrollable page. */

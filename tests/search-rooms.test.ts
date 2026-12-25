@@ -15,7 +15,7 @@ describe('the room behind a search', () => {
   it('frames spots that exist, in games that show it', () => {
     for (const { place, key, kind } of framed) {
       expect(LOCATIONS[place].spots.map(spot => spot.key), place).toContain(key);
-      expect(['stack', 'haul', 'scale', 'timing'], `${place}/${key}`).toContain(kind);
+      expect(['stack', 'haul', 'scale', 'timing', 'circuit'], `${place}/${key}`).toContain(kind);
     }
   });
 

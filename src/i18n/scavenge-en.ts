@@ -24,7 +24,7 @@ export const scavengeEn: typeof scavengeFr = {
     late: 'Too late for number four: it works again, and nothing cuts out any more. Ten seconds that will be no use to anyone.',
     take: 'Take the detector',
   },
-  circuit: 'Turn the pieces to make one continuous line between the two arrows, then test it.',
+  circuit: 'Turn the pieces to link the cable to the test lamp, then test the route.',
   circuitAllowance: 'Past {free} turned pieces, each one costs {duration} of daylight.', circuitTurns: 'Pieces turned: {n} of {free}', circuitFumbled: 'Pieces turned: {n} · fumbling: −{duration}',
   tile: 'Piece {n}', directions: ['up', 'right', 'down', 'left'],
   catch: {
@@ -115,7 +115,7 @@ export const scavengeEn: typeof scavengeFr = {
     pushes: 'Pushes: {n} of {free}', fumbled: 'Pushes: {n} · time lost: −{duration}', set: '{n} of {total} set',
     snapped: 'Pin {n} pushed too far. The wire snapped in the lock.',
   },
-  rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'In on the left, {a} row; out on the right, {b} row.',
+  rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'The cable comes in on the left, {a} row; the lamp is on the right, {b} row.',
   rummageTimes: { 2: 'twice as much', 3: 'three times as much' },
   rummageHow: { shake: 'Pick one up and shake it.', weigh: 'Pick one up and weigh it in your hand.', feel: 'Pick one up and feel through it.' },
   rummage: 'Every test makes noise, {times} for a noisy container. The two good ones go in the bag.', rummageLoud: 'Noisy',

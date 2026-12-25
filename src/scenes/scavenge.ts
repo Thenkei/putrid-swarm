@@ -10,7 +10,7 @@ import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { floorOf } from './search-props';
-import { roomOf } from './search-rooms';
+import { roomBackground, roomOf, type Room } from './search-rooms';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
@@ -42,6 +42,8 @@ export type Reveal = {
   button: (label: string, action?: () => void) => HTMLButtonElement;
 }) => void);
 
+/** Height of a circuit's board for one of width, about: it follows the screen, and its place is framed for the middle of that. */
+const CIRCUIT_RATIO = 0.6;
 /** How long a solved board stays up before the lot is taken. */
 const SOLVED_SECONDS = 0.55;
 
@@ -148,7 +150,7 @@ export class ScavengePanel {
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
       case 'scale': scaleBoard(this.desk(plate, spot), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
-      case 'circuit': this.circuit(tuning.circuit, rng); break;
+      case 'circuit': this.circuit(roomOf(plate, spot), tuning.circuit, rng); break;
       case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate, spot), spot.key, tuning.pins, rng); break;
       case 'timing': catchBoard(this.desk(plate, spot), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
@@ -563,15 +565,17 @@ export class ScavengePanel {
     this.focus();
   }
 
-  private circuit(shape: CircuitShape, rng: Rng): void {
+  private circuit(room: Room | null, shape: CircuitShape, rng: Rng): void {
     const board = circuitTiles(rng, shape);
     const { tiles } = board;
     const s = S().scavenge;
     const grid = el('div', { class: 'wire-grid' });
-    grid.style.setProperty('--side', String(board.side));
-    grid.style.setProperty('--inlet-row', String(board.inlet));
-    grid.style.setProperty('--outlet-row', String(board.outlet));
-    // The arrows are drawn by CSS; the instruction says where they are for anyone who cannot see them.
+    const casing = el('div', { class: 'wire-casing' }, [grid]);
+    casing.style.setProperty('--side', String(board.side));
+    casing.style.setProperty('--inlet-row', String(board.inlet));
+    casing.style.setProperty('--outlet-row', String(board.outlet));
+    if (room) this.board.style.setProperty('--ground', roomBackground(room, CIRCUIT_RATIO));
+    // The cable and the lamp are drawn by CSS; the instruction says where they are for anyone who cannot see them.
     // What the board needs is part of the search; trying every position is paid for in daylight, a piece at a time.
     const free = circuitFreeTurns(board);
     const ends = fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! });
@@ -632,7 +636,7 @@ export class ScavengePanel {
     };
     draw();
     grid.append(...buttons);
-    this.board.append(grid, this.button(s.routeTest, () => {
+    this.board.append(casing, this.button(s.routeTest, () => {
       const trace = traceCircuit(board);
       if (trace.complete) return this.succeed();
       const last = [...trace.lit].at(-1);

@@ -51,6 +51,18 @@
   .scale-scene { max-height: 38dvh; }
   .scale-goods { --shelf: 34px; }
 }
+/* The shortest phones held sideways: a line to each reading, and the whole shelf above the footer. */
+@media (orientation: landscape) and (max-height: 340px) {
+  .scavenge .board-scale { padding: 4px; }
+  .scale-bench { gap: 4px; }
+  .scavenge .scale-readout { display: grid; grid-template-columns: 1fr; gap: 0; padding: 0 4px; }
+  .scale-readout span { display: flex; justify-content: space-between; align-items: baseline; }
+  .scavenge .scale-readout b { font-size: 19px; }
+  .scale-goods { --shelf: 22px; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 2px; }
+  @container play (min-width: 300px) {
+    .scale-goods { --shelf: 32px; }
+  }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .scale-bench[data-impact=miss] .scale-scene { animation: scale-drops .26s ease-out; }

@@ -24,7 +24,8 @@ export const VIEWS: Readonly<Partial<Record<LocationId, Readonly<Record<string, 
   hardware: { timber: [0.5273, 0.5, 0.28], meshrolls: [0.4574, 0.3902, 0.2885] },
   grocery: { crates: [0.4, 0.72, 0.8], fridge: [0.3244, 0.26, 0.4265], backroom: [0.371, 0.665, 0.26] },
   post: { string: [0.6956, 0.5714, 0.2885], sacks: [0.42, 0.42, 0.78] },
-  police: { barriers: [0.36, 0.868, 0.36] },
+  // The five radios in their chargers, left of the casing that feeds them.
+  police: { barriers: [0.36, 0.868, 0.36], radios: [0.216, 0.36, 0.3] },
   townhall: { boards: [0.29, 0.74, 0.5], chairs: [0.24, 0.6, 0.39] },
 };
 

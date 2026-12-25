@@ -6536,14 +6536,55 @@ button:disabled {
 }
 @media (prefers-reduced-motion: reduce) { .record-flight { animation: none; } }
 .board-circuit { display: grid; justify-content: center; }
-.wire-grid { --tile: 48px; --gap: 2px; position: relative; display: grid; grid-template-columns: repeat(var(--side, 3), var(--tile)); gap: var(--gap); }
-/* The pieces lie on the bench. The grid is no wider than they are, so that its arrows touch the ends of the line. */
-.wire-grid { width: max-content; justify-self: center; }
-.board-circuit { background: linear-gradient(#1a1108a6, #1a1108a6), url('./assets/search/ground-counter.webp') center / cover; }
-.wire-grid::before, .wire-grid::after { position: absolute; transform: translateY(-50%); content: '➜'; color: #f9bb5c; font-size: 30px; text-shadow: 0 0 2px #1b120a, 0 0 2px #1b120a, 0 2px 3px #0c0703; }
-/* Each terminal sits on the centre of its row, whatever the board's side. */
-.wire-grid::before { right: calc(100% + 6px); top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
-.wire-grid::after { left: calc(100% + 6px); top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+/* A casing opened in front of the place it stands in (scenes/search-rooms.ts): a cable comes in on the left, a test lamp hangs on the right. */
+.board-circuit { overflow: hidden; background: linear-gradient(#1a11088c, #1a11088c), var(--ground, url('./assets/search/ground-counter.webp') center / cover); }
+.wire-casing {
+  --tile: 48px; --gap: 2px; --frame: 16px; --room: 7px;
+  position: relative;
+  justify-self: center;
+  width: max-content;
+  padding: var(--room);
+  border: var(--frame) solid #0000;
+  border-image: url('./assets/search/casing.webp') 32 fill / var(--frame);
+  filter: drop-shadow(0 5px 5px #0c0703b3);
+}
+.wire-grid { position: relative; display: grid; grid-template-columns: repeat(var(--side, 3), var(--tile)); gap: var(--gap); }
+/* What leads in and out sits on the centre of its row, whatever the board's side: inside the casing a bare lead… */
+.wire-casing::before, .wire-casing::after, .wire-grid::before, .wire-grid::after { position: absolute; content: ''; translate: 0 -50%; }
+.wire-grid::before, .wire-grid::after {
+  --wire: #8d8a78; --shine: #cfcbb4; --edge: #55523f;
+  width: var(--room); height: 8px;
+  background: linear-gradient(var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge));
+  box-shadow: 0 0 0 1.6px #1b120a;
+}
+.wire-grid::before { right: 100%; top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+.wire-grid::after { left: 100%; top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+.wire-grid::before, .wire-grid.complete::after { --wire: #d0762f; --shine: #ffd08a; --edge: #7a3b14; }
+/* …outside it the rubber cable, held by a brass gland, and the lamp in its brass cap. Rows are counted from inside the padding. */
+.wire-casing::before {
+  right: 100%; top: calc(var(--room) + var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
+  width: 400px; height: 14px; margin-right: calc(var(--frame) - 7px);
+  background:
+    linear-gradient(#6b4a1c, #f0cd7c 32%, #b98533 62%, #5d3d14) right / 13px 100% no-repeat,
+    linear-gradient(#1b120a, #1b120a) right 13px center / 2px 100% no-repeat,
+    linear-gradient(#0000 14%, #1b120a 15%, #6a6156 34%, #37302a 56%, #1b120a 85%, #0000 86%);
+}
+.wire-casing::after {
+  left: 100%; top: calc(var(--room) + var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
+  width: 42px; height: 30px; margin-left: calc(var(--frame) - 7px);
+  background:
+    linear-gradient(#5d3d14, #f0cd7c 34%, #b98533 62%, #5d3d14) left / 13px 16px no-repeat,
+    radial-gradient(circle at 26px 50%, #0000 13px, #1b120a 13.5px 15px, #0000 15.5px),
+    radial-gradient(circle at 22px 36%, #fff3d0c0 0 2px, #0000 4px),
+    radial-gradient(circle at 26px 50%, #7c6a47 0 3px, #4b3f2c 13px, #0000 13.5px);
+}
+.board-circuit.solved .wire-casing::after {
+  background:
+    linear-gradient(#5d3d14, #f0cd7c 34%, #b98533 62%, #5d3d14) left / 13px 16px no-repeat,
+    radial-gradient(circle at 26px 50%, #0000 13px, #1b120a 13.5px 15px, #0000 15.5px),
+    radial-gradient(circle at 26px 50%, #fffbe6 0 5px, #ffd36b 13px, #0000 13.5px);
+  filter: drop-shadow(0 0 7px #ffc95e) drop-shadow(0 0 16px #ffb23a);
+}
 .wire-grid button {
   position: relative;
   height: var(--tile);
@@ -6564,7 +6605,6 @@ button:disabled {
 }
 /* Copper comes up warm where the line reaches. */
 .wire-grid button.connected { --wire: #d0762f; --shine: #ffd08a; --edge: #7a3b14; color: #ffbf54; background-color: #53422b; filter: brightness(1.08); }
-.wire-grid.complete::after { color: #ffdea1; text-shadow: 0 0 7px #ffbd68; }
 .wire-rotor { position: absolute; inset: 0; }
 .wire-rotor::after {
   content: ''; position: absolute; inset: calc(50% - 7px); border: 2px solid #1b120a; border-radius: 50%;

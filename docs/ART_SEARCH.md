@@ -121,6 +121,14 @@ Montrés par `src/scenes/ring-board.ts` et `src/scenes/pin-board.ts`. Le jeu sup
 | `pin-key` | 45×160 | O | dessin | *Mobile.* Une goupille de laiton, que le jeu coupe à sa longueur | One slim smooth brass cylinder standing upright and filling the picture, flat on top, its lower end tapering to a blunt tip |
 | `pin-driver` | 45×65 | O | dessin | *Mobile.* La goupille d’acier posée dessus | One short steel cylinder standing upright and filling the picture, flat at both ends, two thin grooves around it |
 
+## Circuits (détecteur, chargeurs radio, sirène)
+
+Montré par `src/styles.css` (`.wire-casing`), devant le comptoir, les chargeurs ou le pupitre. Le câble arrive à gauche, la lampe témoin s’allume à droite quand le passage tient.
+
+| Fichier | Taille | Préfixe | État | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `casing` | 160×160 | F | dessin | Le boîtier ouvert où sont vissées les pièces du circuit | A square steel enclosure seen exactly face on with its door off: a frame of equal width on all four sides in chipped grey-green enamel, one slotted screw in each corner, rust along the edges, and a flat empty near-black interior. **Découpe** : 32 px sur chaque bord restent fixes, l’intérieur s’étire |
+
 ## Balance de grange (monte-charge, bascule, levée)
 
 Montré par `src/scenes/scale-board.ts`, devant la réserve, la boutique ou la Poste. Chaque objet y a la taille qu’il a dans le tableau, et ce qui a l’air lourd pèse plus : les cagettes et les sacs rapetissent quand ils sont légers.
@@ -202,7 +210,7 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 | `ground-police` | 960×460 | F | découpe | Commissariat | The uneven flagstones of a small police station seen from above, leaves blown into the corners |
 | `ground-drawer` | 960×460 | F | découpe | Tiroir du bas : garage | The bottom of a red-painted steel tool drawer seen from above, scratched, with grease stains |
 | `ground-bench` | 960×336 | F | découpe | Établi du garage, sous l’étau | The dark oil-stained planks of a mechanic's workbench seen from slightly above, long grain running left to right |
-| `ground-counter` | 960×336 | F | découpe | Établi de la remise, étagères du garage, Poste, caisse, tampon, circuits | A worn oak counter top seen from above, long grain running left to right |
+| `ground-counter` | 960×336 | F | découpe | Établi de la remise, étagères du garage, Poste, caisse, tampon | A worn oak counter top seen from above, long grain running left to right |
 
 ## Ce qui n'a pas de fichier
 
@@ -210,5 +218,5 @@ Quelques pièces doivent plier, tourner ou changer de longueur et restent tracé
 nœuds et leurs boucles, le serpentin de cuivre, les pitons et l'arceau de fer, les pavés et les deux blocs sous la cuve
 (`haul-board.ts`), les ondes du larsen, le câble du micro et l'anneau qui l'entoure (`howl-board.ts`), la chaîne de la
 couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
-fil de fer qui les pousse (`pin-board.ts`), le fléau, les cordes et le cadran de la balance (`scale-board.ts`), les pièces des circuits
+fil de fer qui les pousse (`pin-board.ts`), le fléau, les cordes et le cadran de la balance (`scale-board.ts`), les pièces des circuits, leur câble et leur lampe témoin
 (`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.

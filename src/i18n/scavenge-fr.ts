@@ -26,7 +26,7 @@ export const scavengeFr = {
     late: 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.',
     take: 'Emporter le détecteur',
   },
-  circuit: 'Tournez les pièces pour former une ligne continue entre les deux flèches, puis testez le passage.',
+  circuit: 'Tournez les pièces pour relier le câble à la lampe témoin, puis testez le passage.',
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
@@ -126,7 +126,7 @@ export const scavengeFr = {
     pushes: 'Poussées : {n} sur {free}', fumbled: 'Poussées : {n} · temps perdu : −{duration}', set: '{n} sur {total} en place',
     snapped: 'Goupille {n} poussée trop haut. Le fil a cassé dans la serrure.',
   },
-  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Entrée à gauche {a}, sortie à droite {b}.',
+  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Le câble arrive à gauche {a}, la lampe est à droite {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
   rummageHow: { shake: 'Prenez un objet et secouez-le.', weigh: 'Prenez un objet et soupesez-le.', feel: 'Prenez un objet et palpez-le.' },
   rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Les deux bons vont dans le sac.', rummageLoud: 'Bruyant',

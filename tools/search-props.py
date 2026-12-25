@@ -317,6 +317,35 @@ def barrier():
     return drawn((364, 154), draw)
 
 
+# The casing a circuit is mended in, opened: 32 px of enamelled frame all round, a screw in each corner, the dark inside.
+def casing():
+    def draw(c, k):
+        def slab(x0, y0, x1, y1, colour):
+            cv2.rectangle(c, (x0 * k, y0 * k), (x1 * k, y1 * k), (*colour, 255), -1)
+        slab(1, 1, 159, 159, INK)
+        slab(4, 4, 156, 156, (104, 104, 88))
+        slab(4, 4, 156, 8, (158, 156, 132))
+        slab(4, 4, 8, 156, (140, 138, 116))
+        slab(4, 150, 156, 156, (66, 66, 54))
+        slab(26, 26, 134, 134, (72, 71, 58))
+        slab(28, 28, 132, 132, INK)
+        slab(31, 34, 132, 132, (26, 21, 15))
+        for x in (17, 143):
+            for y in (17, 143):
+                cv2.circle(c, (x * k, y * k), 7 * k, (*INK, 255), -1, cv2.LINE_AA)
+                cv2.circle(c, (x * k, y * k), 5 * k, (176, 166, 136, 255), -1, cv2.LINE_AA)
+                cv2.line(c, ((x - 4) * k, (y + 2) * k), ((x + 4) * k, (y - 2) * k), (*INK, 255), 2 * k, cv2.LINE_AA)
+        # Rust where the enamel has gone, along the edges first.
+        rng = np.random.default_rng(31)
+        worn = cv2.GaussianBlur(rng.normal(0, 1, c.shape[:2]).astype(np.float32), (0, 0), 7 * k / 4)
+        frame = np.ones(c.shape[:2], bool)
+        frame[28 * k:132 * k, 28 * k:132 * k] = False
+        spots = frame & (worn / worn.std() > 1.35) & (c[..., 0] > 60)
+        c[spots, :3] = (c[spots, :3] * .35 + np.array((128, 70, 34)) * .65).astype(np.uint8)
+        return rough(c, 9, 9)
+    return drawn((160, 160), draw)
+
+
 # The barn scales: a tray of planks hung by its corners, and the cast-iron weights that face it.
 def pan():
     oak = cv2.resize(paint(WOOD)[660:760, 340:740], (256 * 4, 52 * 4), interpolation=cv2.INTER_CUBIC).astype(np.float32)
@@ -864,6 +893,7 @@ PROPS = {
     "wheel": wheel,
     "wrench": wrench,
     "barrier": barrier,
+    "casing": casing,
     "boards": boards,
     "caster": caster,
     "wreck-room": wreck_room,
