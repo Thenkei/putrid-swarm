@@ -44,7 +44,17 @@ function looksOf(kind: ScaleGoods, { goods, ranks }: Weighing, heaviest: number)
   return ranks.map(rank => shelf[rank]!);
 }
 const SOUNDS: Readonly<Record<ScaleGoods, Sfx>> = { parts: 'tin', apples: 'crate', sacks: 'thud' };
-const highest = (goods: readonly Good[]): number => Math.max(...goods.map(({ width, tall }) => width * tall));
+/**
+ * The width of each on the shelf, in heights of the shelf: the tallest just fits. Unlike things differ by the root of
+ * their size only, for a battery must still be told from an alternator; two of a kind by all of it, for that is their weight.
+ */
+function shelved(looks: readonly Good[], alike: boolean): readonly number[] {
+  const highest = Math.max(...looks.map(({ width, tall }) => width * tall));
+  return looks.map(({ width, tall }) => {
+    const share = width * tall / highest;
+    return (alike ? share : Math.sqrt(share)) / tall;
+  });
+}
 
 /** Stood on the middle of the tray, side by side. */
 function laden(goods: readonly Good[]): readonly SVGElement[] {
@@ -107,7 +117,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${scales.target} ${unit}` })]), el('span', {}, [s.missing, reading]),
   ]);
   const shelf = el('div', { class: 'scale-goods' });
+  const widths = shelved(looks, goods !== 'parts'), widest = Math.max(...widths);
   shelf.style.setProperty('--goods', String(scales.goods.length));
+  shelf.style.setProperty('--widest', widest.toFixed(3));
   const bench = el('div', { class: 'scale-bench' }, [dial, shelf]);
   bench.prepend(scene);
 
@@ -157,9 +169,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       }
       desk.progress({ kind: 'scale', pan: [...scales.on], known: [...scales.known], weighings: scales.weighings });
     });
-    // Smaller things stay smaller on the shelf, but only by the root of it: a battery must still be told from an alternator.
-    const { art, width, tall } = looks[index]!;
-    button.append(el('i', { style: { backgroundImage: cssProp(art), backgroundSize: `auto ${(Math.sqrt(width * tall / highest(looks)) * 100).toFixed(0)}%` } }), el('b'));
+    const icon = el('i', { style: { backgroundImage: cssProp(looks[index]!.art) } });
+    icon.style.setProperty('--share', (widths[index]! / widest).toFixed(3));
+    button.append(icon, el('b'));
     return button;
   });
 

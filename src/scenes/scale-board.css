@@ -24,17 +24,18 @@
 .scavenge .scale-readout { justify-content: space-between; padding: 0 8px; }
 .scale-readout span:last-child { text-align: right; }
 
-.scale-goods { display: grid; grid-template-columns: repeat(var(--goods), minmax(0, 1fr)); gap: 5px; }
+.scale-goods { --shelf: 46px; display: grid; grid-template-columns: repeat(var(--goods), minmax(0, 1fr)); gap: 5px; }
 .scale-goods .salvage-piece {
   display: grid;
-  grid-template-rows: 46px auto;
+  grid-template-rows: var(--shelf) auto;
   gap: 2px;
   min-width: 0;
   padding: 5px 2px 3px;
   border: 1px solid #1c140b;
   background: linear-gradient(#0000 60%, #1a110980), #4a3a26;
 }
-.scale-goods i { background: center bottom no-repeat; filter: drop-shadow(1px 2px 1px #0c0703b0); }
+/* All on one scale: the widest of them takes its button, or the height of the shelf stops them first (scale-board.ts). */
+.scale-goods i { background: center bottom / calc(min(100%, var(--shelf) * var(--widest)) * var(--share)) auto no-repeat; filter: drop-shadow(1px 2px 1px #0c0703b0); }
 /* Chalk on the thing itself, once the scales have told. */
 .scale-goods b { color: #b9a57e; font: 600 17px/1.1 var(--hud-font); }
 .scale-goods .weighed b { color: #fffdf2; }
@@ -48,7 +49,7 @@
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .scale-scene { max-height: 38dvh; }
-  .scale-goods .salvage-piece { grid-template-rows: 34px auto; }
+  .scale-goods { --shelf: 34px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

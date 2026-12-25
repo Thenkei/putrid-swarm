@@ -29,9 +29,9 @@ export const scavengeEn: typeof scavengeFr = {
   tile: 'Piece {n}', directions: ['up', 'right', 'down', 'left'],
   catch: {
     hint: 'The bright dot is what to take. Press as it goes through the chalk arc, in the picture or with the button. The ring left behind shows where it was.',
-    allowance: 'Closing on nothing: the first is free, the second costs {duration} of daylight, the third ends the search.',
+    allowance: 'Grabbing at nothing: the first is free, the second costs {duration} of daylight, the third ends the search.',
     early: 'Too early', late: 'Too late',
-    caught: 'Caught: {n} / {total}', empty: 'on nothing: {n} / {total}', lost: '−{duration}',
+    caught: 'Caught: {n} / {total}', empty: 'missed: {n} / {total}', lost: '−{duration}',
     over: {
       tools: 'The nail gave. Board and tools went down behind the workbench.',
       chairs: 'The stack leaned once too often. Meeting adjourned.',
