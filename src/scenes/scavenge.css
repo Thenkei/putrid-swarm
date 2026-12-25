@@ -109,6 +109,7 @@
   /* Four rows of tiles and the button under them, on the shortest phones held sideways. */
   @media (orientation: landscape) and (max-height: 340px) {
     .scavenge .wire-casing { --frame: 5px; --room: 1px; }
+    .scavenge .wire-casing::after { scale: .86; transform-origin: 0 50%; }
     .scavenge .board-circuit { padding-block: 2px; }
     .scavenge .board-circuit > .salvage-piece { margin-top: 4px; }
   }

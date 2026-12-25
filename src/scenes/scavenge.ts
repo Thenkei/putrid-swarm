@@ -42,7 +42,7 @@ export type Reveal = {
   button: (label: string, action?: () => void) => HTMLButtonElement;
 }) => void);
 
-/** Height of a circuit's board for one of width, about: it follows the screen, and its place is framed for the middle of that. */
+/** How high a circuit's board is for its width, about: the real figure follows the screen, and the painting behind is framed for this one. */
 const CIRCUIT_RATIO = 0.6;
 /** How long a solved board stays up before the lot is taken. */
 const SOLVED_SECONDS = 0.55;
