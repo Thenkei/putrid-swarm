@@ -1,6 +1,7 @@
 // The town's puzzles tighten as the campaign wears on. The opening days keep the boards the game was tuned
 // on; every later setting stays solvable by skill alone (tests/scavenge.test.ts proves it for each level).
 import type { HaulShape } from './haul';
+import type { ReachShape } from './reach';
 import type { RummageShape } from './rummage';
 import type { CircuitShape } from './scavenge';
 import type { StackShape } from './stack';
@@ -39,6 +40,11 @@ export interface PuzzleTuning {
   readonly stack: StackShape;
   /** Bigger snags, so less strain is left over when one is reached. The line itself never pays out faster. */
   readonly haul: HaulShape;
+  /**
+   * More blows to count before the long pause, which itself gets shorter, with less warning: whoever counts still
+   * gets through, whoever only pulls back in time does not for long (tests/reach.test.ts).
+   */
+  readonly reach: ReachShape;
 }
 
 /** Records, directory and the fairground do not change with the day: see the README. */
@@ -47,15 +53,18 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
     catchWidth: 0.23, circuit: { side: 3, minRoute: 5 }, ringPace: 1,
     rummage: { loud: 2, loudCost: 2, noise: 6 }, scale: { tags: 5, heaviest: 8 },
     stack: { pieces: 7, moves: 4, loose: 2 }, haul: { snags: 3, bite: [0.34, 0.56] },
+    reach: { blows: 3, pause: 2.4, warning: 0.6 },
   },
   1: {
     catchWidth: 0.2, circuit: { side: 3, minRoute: 7 }, ringPace: 1.15,
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
     stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
+    reach: { blows: 4, pause: 2.1, warning: 0.5 },
   },
   2: {
     catchWidth: 0.17, circuit: { side: 4, minRoute: 8 }, ringPace: 1.3,
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
     stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },
+    reach: { blows: 5, pause: 1.85, warning: 0.42 },
   },
 };

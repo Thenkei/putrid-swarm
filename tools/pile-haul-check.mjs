@@ -28,7 +28,7 @@ try {
   const read = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
   const shot = async name => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
   const status = page.locator('.salvage-status');
-  const hold = page.locator('.haul-hold');
+  const hold = page.locator('.hold-button');
   const open = async (id, key) => {
     const visit = travelTo({ ...newCampaign(11), day: LOCATIONS[id].unlockDay, hoursLeft: 6 }, id, 60);
     assert.ok(visit.ok);
@@ -94,7 +94,7 @@ try {
   await page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) > 8);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) === 0);
-  assert.equal(await page.locator('.haul-hold.pulling').count(), 0, 'nothing pulls while the player looks away');
+  assert.equal(await page.locator('.hold-button.held').count(), 0, 'nothing pulls while the player looks away');
   await hands.release();
   await hands.grip();
   assert.match(await status.innerText(), /^Pulls: 2 of/);

@@ -1,0 +1,39 @@
+/* A painted scene held where it is seen, what is read under it, and the button that holds it too (hold.ts). */
+.scene-bench { display: grid; gap: 12px; }
+.hold-scene {
+  display: block;
+  width: 100%;
+  aspect-ratio: 480 / 168;
+  border-radius: 3px;
+  background: #2d2519;
+  box-shadow: 0 0 0 1px #150e07;
+  /* The interface lets presses through to the stage: this drawing is held like a button. */
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.hold-scene:active { cursor: grabbing; }
+.hold-button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold-button.held { background: #f5d79d; color: #372914; }
+/* The painted floor under a scene, darker so that what is played with stands out. */
+.scene-dusk { fill: #17100699; opacity: .42; }
+.scene-shade { fill: #0d0804; opacity: .5; filter: blur(3px); }
+
+.scene-gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: #dacaab; font-size: 18px; }
+.scene-track {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid #85704b;
+  border-radius: 2px;
+  box-shadow: inset 0 2px 3px #0008;
+}
+
+/* The scene gives way before the gauge or the button do: what goes is the space above it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .hold-scene { max-height: 42dvh; }
+  .scene-bench { gap: 6px; }
+}

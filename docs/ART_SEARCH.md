@@ -11,8 +11,8 @@ sans toucher au code.
 2. L'enregistrer sous `art/raw/search/<nom>.png`. Un objet reste sur son fond magenta : l'outil le détoure.
 3. Lancer `python tools/search-props.py <nom>` (`opencv-python`, `numpy`, `pillow`).
 
-L'outil préfère toujours une image de `art/raw/search/` à la version provisoire. Il la détoure, la recadre et la ramène à
-la taille du tableau. Vérifier ensuite sur `/puzzles.html`, qui ouvre chaque coin en français et en anglais.
+L'outil préfère toujours une image de `art/raw/search/` à la version provisoire. Il la détoure et la pose exactement là où
+était dessinée la version provisoire, à la taille du tableau. Vérifier ensuite sur `/puzzles.html`, qui ouvre chaque coin en français et en anglais.
 
 **État** : *découpe* = pris dans un tableau du jeu, donc déjà du bon pinceau mais petit et un peu flou ; *montage* =
 découpe retouchée, raccords visibles de près ; *dessin* = tracé par le code, sans vraie matière. Commencer par les
@@ -60,6 +60,25 @@ Montré par `src/scenes/stack-board.css`. Les planches ont déjà leur image fin
 | `boards` | 780×360 | F | dessin | Panneaux électoraux de la mairie | A sprite sheet of six horizontal strips of equal height stacked with no gap, each a long wooden-framed election billboard seen face on. First strip: bare cream canvas in good condition. Strips two to six: a row of identical torn campaign posters with a plain bust portrait and no writing, tinted dark red, ochre, slate blue, olive green and tan |
 | `wrench` | 676×131 | O | découpe | Clés du tiroir du bas : garage | A long rusty open-ended wrench lying perfectly horizontal, seen from above, jaw on the left, small ring on the right. **Découpe** : 150 px à gauche et 92 px à droite restent fixes, le manche s’étire |
 
+## Glisser la main (tampon, étau, bac à ressorts, tiroir-caisse, couchette)
+
+Montré par `src/scenes/reach-board.ts`. Le jeu superpose ces images au pixel près : donner la version provisoire comme image de référence et garder sa silhouette. Les pièces marquées *mobile* montent et descendent devant la main.
+
+| Fichier | Taille | Préfixe | État | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `hand-open` | 560×395 | O | découpe | La main d’Hugo qui entre sous le piège | A man's right hand reaching to the left, palm down, thumb and forefinger open and ready to pinch, sleeve of a worn mustard-yellow jacket with a brown ribbed cuff leaving through the lower right corner. **Cadrage** : le bout de l’index à 6 % de la largeur et 19 % de la hauteur |
+| `hand-shut` | 560×395 | O | découpe | La même main, refermée sur ce qu’elle rapporte | The same right hand and sleeve, thumb and forefinger now closed on something small that is not drawn. **Cadrage** : la pointe des doigts à 6 % de la largeur et 19 % de la hauteur |
+| `trap-stamp` | 700×425 | O | dessin | Le bâti du tampon électrique : bureau du Chef | The fixed frame of an electric office date-stamping press seen exactly from the side: olive-green enamelled steel, thick column on the left with a small blank brass plate, overhanging arm on top, flat base plate with a thin dark red rubber pad, power lead leaving on the left. Nothing under the arm |
+| `trap-stamp-head` | 350×420 | O | dessin | *Mobile.* La tête du tampon | The moving head of the same press seen from the side: a long vertical steel rod, a brass collar, a wide wooden block and a dark red rubber face under it |
+| `trap-vice` | 740×425 | O | dessin | Le bâti de l’étau pneumatique : établi du garage | The fixed frame of a red pneumatic bench press seen exactly from the side: thick column on the left with a round pressure gauge, overhanging arm on top, steel lower jaw with a serrated face, orange air hose leaving on the left. Nothing under the arm |
+| `trap-vice-jaw` | 360×420 | O | dessin | *Mobile.* La mâchoire de l’étau | The moving upper jaw of the same press seen from the side: a threaded steel rod and a heavy steel block with sharp teeth along its lower edge |
+| `trap-bin` | 630×135 | O | dessin | Le devant du bac à ressorts : quincaillerie | The front of a long red sheet-metal storage bin seen exactly from the side, low and wide, rolled upper rim, two riveted steel corner straps, no lid |
+| `trap-bin-lid` | 605×85 | O | dessin | *Mobile.* Le couvercle du bac, charnière à gauche | The long red sheet-metal lid of the same bin seen edge on, a round steel spring hinge at the left end, a steel strap at the right end, a plum-coloured thumbprint near its edge |
+| `trap-till` | 440×400 | O | dessin | La caisse enregistreuse : quincaillerie | An old bronze cash register seen exactly from the side, crank on the near side, four round cream keys on the sloping front, a blank flag on top, an empty dark drawer slot low on the right |
+| `trap-till-drawer` | 585×120 | O | dessin | *Mobile.* Le tiroir de la caisse | The wooden cash drawer of the same register seen exactly from the side, long and low, bronze front plate with a brass knob at the right end |
+| `trap-bunk` | 600×150 | O | dessin | *Mobile.* La couchette de la cellule, charnière à gauche | A narrow steel prison bunk seen from the side, thin striped mattress, folded brown blanket hanging over the near edge on the left half, riveted steel frame, an eye bolt at the right end for a chain |
+| `trap-bunk-wall` | 180×420 | O | dessin | Le mur où la couchette est fixée | A narrow vertical strip of a peeling two-tone cell wall seen face on, brown above and grey-green below, five tally marks scratched in the plaster, a riveted steel hinge plate at mid-height sticking out of its uneven right edge |
+
 ## Balance
 
 Montré par `src/scenes/scale-board.ts`.
@@ -85,10 +104,6 @@ Montré par `HELD` et `wheelOf` dans `src/scenes/search-props.ts`.
 | --- | --- | --- | --- | --- | --- |
 | `wheel` | 480×480 | O | montage | Roue du vélo : la Poste | An old bicycle front wheel seen exactly side on, perfect circle filling the picture, dark tyre, pale worn rim, thin spokes with nothing painted between them, brass hub in the exact centre |
 | `caster` | 240×240 | O | dessin | Roue du caddie : épicerie | A small shopping-trolley caster wheel seen exactly side on, perfect circle filling the picture, worn black rubber, five thick steel spokes with nothing painted between them, rusty bolt in the exact centre |
-| `held-till` | 121×88 | O | dessin | Tiroir-caisse de la quincaillerie | An open wooden cash drawer with three compartments of coins and a brass knob, one corner towards the viewer |
-| `held-lid` | 116×88 | O | dessin | Bac à ressorts de la quincaillerie | A round tin lid held up by one thick coil spring under its centre, a small brass knob on top, a plum-coloured thumbprint on the edge |
-| `held-hook` | 47×112 | O | dessin | Couchette de la cellule | Three links of steel chain hanging straight down and ending in an open iron hook |
-| `held-stamp` | 92×95 | O | dessin | Bureau du chef | A wooden desk rubber stamp with a round turned handle, upright, dark red rubber base |
 | `held-wrench` | 74×382 | O | découpe | Mur d’outils de la remise | A long rusty open-ended wrench hanging perfectly vertical, jaw at the top |
 | `held-chair` | 150×213 | O | découpe | Chaises de la mairie | A folding metal chair with a torn red leatherette seat and back, three-quarter view, nothing visible between its legs |
 
@@ -118,6 +133,7 @@ Montrés à 44 px de haut : une silhouette nette compte plus que le détail. Ord
 | `box-bubbles` | 92×88 | O | dessin | Commissariat | A clear bubble-wrap pouch sealed with a dark red strip |
 | `box-kraftbag` | 78×82 | O | dessin | Commissariat | A brown paper evidence bag folded over and stapled at the top |
 | `box-evidence` | 88×92 | O | dessin | Commissariat, quatre fois | A clear plastic evidence bag with a dark red seal, a blank paper label and an unreadable grey shape inside |
+| `box-cartons` | 128×77 | O | dessin | Boîte de cartouches à ramener : quincaillerie, commissariat, garage | A small dark green cardboard box of hunting cartridges, half open, a few red cartridges with brass bases showing, no writing |
 | `box-urn` | 100×104 | O | dessin | Mairie | A small grey sheet-metal ballot box with a slot on top and a brass padlock |
 | `box-badges` | 112×88 | O | dessin | Mairie | A shallow wooden box with a few round tin badges in plain colours lying on top |
 
@@ -133,11 +149,12 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 | `ground-townhall` | 960×460 | F | découpe | Mairie | The old oak floorboards of a town hall meeting room seen from above |
 | `ground-police` | 960×460 | F | découpe | Commissariat | The uneven flagstones of a small police station seen from above, leaves blown into the corners |
 | `ground-drawer` | 960×460 | F | découpe | Tiroir du bas : garage | The bottom of a red-painted steel tool drawer seen from above, scratched, with grease stains |
-| `ground-counter` | 960×336 | F | découpe | Poste, balance, attrapés, circuits | A worn oak counter top seen from above, long grain running left to right |
+| `ground-bench` | 960×336 | F | découpe | Établi du garage, sous l’étau | The dark oil-stained planks of a mechanic's workbench seen from slightly above, long grain running left to right |
+| `ground-counter` | 960×336 | F | découpe | Poste, balance, caisse, tampon, circuits | A worn oak counter top seen from above, long grain running left to right |
 
 ## Ce qui n'a pas de fichier
 
 Quelques pièces doivent plier, tourner ou changer de longueur et restent tracées en SVG ou en CSS : les lignes, leurs
-nœuds et leurs boucles, le piquet de fer, les pavés et les deux blocs sous la cuve (`haul-board.ts`), le fléau, le pied et
-le cadran de la balance (`scale-board.ts`), les pièces des circuits (`styles.css`, `.wire-grid`). Pour en peindre une, il
-faut d'abord lui donner un fichier.
+nœuds et leurs boucles, le piquet de fer, les pavés et les deux blocs sous la cuve (`haul-board.ts`), la chaîne de la
+couchette (`reach-board.ts`), le fléau, le pied et le cadran de la balance (`scale-board.ts`), les pièces des circuits
+(`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.

@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { getCaught } from './reach-hand.mjs';
 import { dropTimber, fillTimberOrder } from './timber.mjs';
 import { newCampaign, travelTo, prepareSearch, searchAttemptKey, concealSpot } from '../src/core/game.ts';
 import { circuitFreeTurns, circuitTiles, spotRng } from '../src/core/scavenge.ts';
@@ -169,18 +170,14 @@ async function visit(lang,touch) {
       console.log(lang,'four extra minutes kept on a failed circuit OK');
       await resume(room());
       await act(spot(2));
-      await page.waitForFunction(()=> {
-        const pos=parseFloat(document.querySelector('.catch-needle')?.style.getPropertyValue('--needle'));
-        return pos<5 || pos>95;
-      });
-      await act('.catch-action');
-      if(await page.locator('.catch-action').count() && !await page.locator('[data-impact=miss]').count()) await act('.catch-action');
+      await getCaught(page);
       await act('.review-inspect');
-      const position=()=>page.locator('.catch-needle').getAttribute('style');
-      const held=await position();
-      await page.waitForTimeout(380);
-      assert.equal(await position(),held);
-      await shot('needle');
+      // The lid lies on the hand as it fell, and the beat has stopped.
+      const scene=()=>page.locator('.scene-bench').innerHTML();
+      const held=await scene();
+      await page.waitForTimeout(900);
+      assert.equal(await scene(),held);
+      await shot('caught');
       await page.keyboard.press('Escape');
       assert.ok(await page.locator('.review-inspect:focus').count());
       if(mode!=='demo') {
@@ -201,7 +198,6 @@ async function visit(lang,touch) {
   } finally {await page.close();}
 }
 try {
-  await visit('fr',false);
-  await visit('en',true);
+  await Promise.all([visit('fr',false), visit('en',true)]);
   assert.deepEqual(errors,[]);
 } finally {await browser.close(); await server?.close();}

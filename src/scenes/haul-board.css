@@ -1,27 +1,12 @@
 /* The haul puzzle: a painted scene (search-props.ts) with the line drawn over it, then the gauge and the hold button. */
-.haul-bench { display: grid; gap: 12px; }
 .haul-scene {
   --ink: #1b130b;
   --body: #a9ada0;
   --lay: #e6e8da;
   --thick: 2.6px;
-  display: block;
-  width: 100%;
-  aspect-ratio: 480 / 168;
-  border-radius: 3px;
-  background: #2d2519;
-  box-shadow: 0 0 0 1px #150e07;
   stroke-linecap: round;
   stroke-linejoin: round;
-  /* The interface lets presses through to the stage: this drawing is held like a button. */
-  pointer-events: auto;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
 }
-.haul-scene:active { cursor: grabbing; }
 .haul-load-string, .haul-load-parcel { --body: #cfa766; --lay: #f3d9a0; --thick: 3.4px; }
 .haul-load-crate { --body: #bd955c; --lay: #ecd09a; --thick: 5px; }
 /* A line that is about to give goes white. */
@@ -34,24 +19,13 @@
 .haul-load-string .haul-snag .haul-body { stroke: #f0d298; stroke-width: 2.4; }
 .haul-load-string .haul-snag .haul-ink { stroke-width: 4.4; }
 .haul-iron { fill: none; stroke: #5a5145; stroke-width: 5; filter: drop-shadow(0 0 .8px #120c06) drop-shadow(0 0 .8px #120c06) drop-shadow(1px 1px 1px #120c06); }
-.haul-dusk { fill: #17100699; opacity: .42; }
-.haul-shade { fill: #0d0804; opacity: .5; filter: blur(3px); }
 .haul-gap { fill: #0f0a06; }
 .haul-tie { fill: none; stroke: #d8b273; stroke-width: 4; }
 .haul-stone { fill: #6d5a45; stroke: var(--ink); stroke-width: 2; filter: drop-shadow(1px 2px 2px #0c0703a0); }
 .haul-stone .haul-stone-face { fill: #947c5fd0; stroke: #b99f7a; stroke-width: 1.2; }
 .haul-stone .haul-stone-crack { fill: none; stroke: #4a3a2a; stroke-width: 1.3; }
 
-.haul-gauge { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: #dacaab; font-size: 18px; }
-.haul-track {
-  position: relative;
-  height: 18px;
-  overflow: hidden;
-  border: 1px solid #85704b;
-  border-radius: 2px;
-  background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 1px), #8a795945 calc(10% - 1px) 10%), #151810;
-  box-shadow: inset 0 2px 3px #0008;
-}
+.haul-gauge .scene-track { background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 1px), #8a795945 calc(10% - 1px) 10%), #151810; }
 .haul-strain { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
 .haul-gauge.tight .haul-strain { background: linear-gradient(#ef9a70, #a33f22); }
 /* Too tight to take the next snag: everything past its mark. The strain runs through it once the snag has begun. */
@@ -63,19 +37,15 @@
 }
 .haul-limit.biting { opacity: .45; }
 .haul-limit[hidden] { display: none; }
-.haul-hold { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.haul-hold.pulling { background: #f5d79d; color: #372914; }
 
 /* The scene gives way before the warning, the gauge or the button do: what goes is the space above it. */
 .salvage-danger + .board-haul .haul-scene { aspect-ratio: 480 / 128; }
 @media (orientation: landscape) and (max-height: 520px) {
-  .scavenge .haul-scene { max-height: 42dvh; }
   .scavenge .salvage-danger + .board-haul .haul-scene { max-height: 30dvh; }
-  .haul-bench { gap: 6px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .haul-bench[data-impact=miss] .haul-scene { animation: haul-snaps .26s ease-out; }
+  .scene-bench[data-impact=miss] .haul-scene { animation: haul-snaps .26s ease-out; }
 }
 @keyframes haul-snaps {
   18% { transform: translateX(-7px); }

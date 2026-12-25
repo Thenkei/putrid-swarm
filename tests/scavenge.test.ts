@@ -256,9 +256,9 @@ describe('the fairground', () => {
 describe('timing bands', () => {
   it('reports the direction of the miss, accepting either edge on both sweeps', () => {
     for (const phase of [.25, 1.75]) {
-      expect(catchResult(phase, .2, .4, .1, 'slide')).toBe(phase < 1 ? 'early' : 'late');
-      expect(catchResult(phase, .6, .4, .1, 'slide')).toBe(phase < 1 ? 'late' : 'early');
-      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1, 'slide')).toBe('caught');
+      expect(catchResult(phase, .2, .4, .1, 'swing')).toBe(phase < 1 ? 'early' : 'late');
+      expect(catchResult(phase, .6, .4, .1, 'swing')).toBe(phase < 1 ? 'late' : 'early');
+      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1, 'swing')).toBe('caught');
     }
   });
   it('tells which side of the band a wheel was on, across the top of the turn as well', () => {
@@ -291,7 +291,7 @@ describe('timing bands', () => {
     const width = PUZZLE_CURVE[level].catchWidth;
     const starts = new Set<number>();
     for (let seed = 0; seed < 300; seed++) for (const start of catchBands(createRng(seed), width)) starts.add(start);
-    const motions: readonly CatchMotion[] = ['slide', 'swing', 'rise', 'spin'];
+    const motions: readonly CatchMotion[] = ['swing', 'spin'];
     const samples = 4000;
     for (const motion of motions) {
       // The outward half-sweep, finely sampled; the way back mirrors it.

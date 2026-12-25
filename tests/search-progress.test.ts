@@ -97,6 +97,15 @@ describe('resuming a paid search', () => {
     for (const pulls of [0, -1, 1.5, '3', null]) expect(saved(through, pulls)).toBeUndefined();
   });
 
+  it('brings a hand back out from under, with no more than it can have taken', () => {
+    const before = visit('hardware');
+    const counter = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'counter');
+    const saved = (brought: unknown, trips: unknown) => resume(pay(before, counter, { kind: 'reach', brought, trips } as SearchMove)).paidSearch?.move;
+    for (const [brought, trips] of [[0, 0], [0, 7], [1, 1], [1, 90]]) expect(saved(brought, trips)).toEqual({ kind: 'reach', brought, trips });
+    // Both things out: that search was over. One out without a trip under: it never was.
+    for (const [brought, trips] of [[2, 2], [1, 0], [-1, 3], [0, -1], [.5, 2], [1, 1.5], ['1', 2], [1, null]]) expect(saved(brought, trips)).toBeUndefined();
+  });
+
   it('brings the scales back with what was on them, and starts over a save from when weights were printed', () => {
     const before = visit('garage');
     const storeroom = LOCATIONS.garage.spots.findIndex(spot => spot.key === 'storeroom');

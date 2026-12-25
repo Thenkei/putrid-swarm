@@ -6,10 +6,11 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
+import { holdable, showHeld } from './hold';
+import { floor, move, painted, shade, view, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
-import { prop, type PropName } from './search-props';
+import type { PropName } from './search-props';
 
-const VIEW = { width: 480, height: 168 } as const;
 /** Strain at which the line is heard to complain, once a pull, and is seen to shake. */
 const CREAK = 0.78;
 const CREAK_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'spring_snap', string: 'yank', parcel: 'yank', crate: 'chain' };
@@ -28,21 +29,6 @@ interface HaulScene {
   readonly root: SVGElement;
   draw(view: HaulView): void;
 }
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-const move = ({ x, y }: Point): string => `translate(${x.toFixed(1)} ${y.toFixed(1)})`;
-const painted = (name: PropName, x: number, y: number, width: number, height: number): SVGElement =>
-  svg('image', { href: prop(name), x, y, width, height, preserveAspectRatio: 'none' });
-/** The floor of the place, darker towards the edges so that what is played with stands out. */
-const floor = (ground: PropName): readonly SVGElement[] => [
-  svg('image', { href: prop(ground), width: VIEW.width, height: VIEW.height, preserveAspectRatio: 'xMidYMid slice' }),
-  svg('rect', { class: 'haul-dusk', width: VIEW.width, height: VIEW.height }),
-];
-const shade = (rx: number, ry: number): SVGElement => svg('ellipse', { class: 'haul-shade', rx, ry });
-
 /** Ink, colour, then the lay of the strands: the same three strokes the paintings draw a rope with. */
 function cord(): { readonly root: SVGElement; along(d: string): void } {
   const strokes = ['ink', 'body', 'lay'].map(layer => svg('path', { class: `haul-${layer}` }));
@@ -222,16 +208,16 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   let creaked = false;
 
   const scene = sceneFor(haul, load, desk.floor);
-  const picture = svg('svg', { class: `haul-scene haul-load-${load}`, viewBox: `0 0 ${VIEW.width} ${VIEW.height}`, preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true' }, [scene.root]);
+  const picture = view(`haul-scene haul-load-${load}`, [scene.root]);
   const strain = el('i', { class: 'haul-strain' });
   const limit = el('i', { class: 'haul-limit' });
-  const gauge = el('div', { class: 'haul-gauge' }, [el('span', { text: s.gauge[load] }), el('div', { class: 'haul-track' }, [limit, strain])]);
+  const gauge = el('div', { class: 'scene-gauge haul-gauge' }, [el('span', { text: s.gauge[load] }), el('div', { class: 'scene-track' }, [limit, strain])]);
   gauge.setAttribute('role', 'meter');
   gauge.setAttribute('aria-label', s.gauge[load]);
   gauge.setAttribute('aria-valuemin', '0');
   gauge.setAttribute('aria-valuemax', '100');
-  const hold = el('button', { class: 'salvage-piece haul-hold', text: s.hold });
-  const bench = el('div', { class: 'haul-bench' }, [gauge, hold]);
+  const hold = el('button', { class: 'salvage-piece', text: s.hold });
+  const bench = el('div', { class: 'scene-bench' }, [gauge, hold]);
   bench.prepend(picture);
 
   const save = (): void => desk.progress({ kind: 'haul', position: haul.position, pulls: haul.pulls });
@@ -262,8 +248,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const minutes = haul.grip();
     if (minutes > 0) lost += desk.fumble(minutes);
     creaked = false;
-    hold.classList.add('pulling');
-    hold.setAttribute('aria-pressed', 'true');
+    showHeld(hold, true);
     audio.play('rope_take', 0.4);
     save();
     count();
@@ -272,39 +257,12 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     if (!haul.pulling) return;
     const slips = haul.biting !== null;
     haul.release();
-    hold.classList.remove('pulling');
-    hold.setAttribute('aria-pressed', 'false');
+    showHeld(hold, false);
     if (slips) audio.play('yank', 0.3, 0.8);
     save();
   };
-  hold.setAttribute('aria-pressed', 'false');
-  // The line is held where it is seen as well as by its button.
-  for (const handle of [hold, picture] as readonly (HTMLElement | SVGElement)[]) {
-    handle.addEventListener('pointerdown', event => {
-      if ((event as PointerEvent).button !== 0) return;
-      handle.setPointerCapture((event as PointerEvent).pointerId);
-      grip();
-    });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, release);
-    handle.addEventListener('contextmenu', event => event.preventDefault());
-  }
-  // Pressing the picture must neither take the focus from the button, which would let go, nor drag a painting away.
-  picture.addEventListener('mousedown', event => event.preventDefault());
-  hold.addEventListener('blur', release);
-  hold.addEventListener('keydown', event => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!event.repeat) grip();
-  });
-  hold.addEventListener('keyup', event => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    release();
-  });
-  // A press that comes without a pointer or a key is a screen reader's: it cannot be held, so it takes hold, then lets go.
-  hold.addEventListener('click', event => {
-    if (event.detail === 0) (haul.pulling ? release : grip)();
-  });
+  showHeld(hold, false);
+  holdable(hold, picture, { held: () => haul.pulling, take: grip, letGo: release });
   desk.onPause(release);
 
   desk.everyFrame(dt => {
@@ -319,15 +277,15 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
       audio.play('bolt_seat', 0.42, 1.1);
       count();
     }
-    if (!haul.pulling) hold.classList.remove('pulling');
+    if (!haul.pulling) showHeld(hold, false);
     if (events.includes('snapped')) {
       draw(true);
       audio.play(SNAP_SOUND[load], 0.7);
       return desk.miss(s.snapped[load], bench);
     }
     draw();
-    if (events.includes('home')) return desk.succeed();
-    if (events.includes('through')) save();
+    if (events.includes('home')) desk.succeed();
+    else if (events.includes('through')) save();
   });
   draw();
   count();

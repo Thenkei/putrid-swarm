@@ -1,4 +1,4 @@
-import { circuit, directory, haul, padlock, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, padlock, reach, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
@@ -28,16 +28,12 @@ export const scavengeEn: typeof scavengeFr = {
   circuitAllowance: 'Past {free} turned pieces, each one costs {duration} of daylight.', circuitTurns: 'Pieces turned: {n} of {free}', circuitFumbled: 'Pieces turned: {n} · fumbling: −{duration}',
   tile: 'Piece {n}', directions: ['up', 'right', 'down', 'left'],
   timing: {
-    slide: 'Catch the needle inside the striped band twice.',
     swing: 'Catch the pendulum inside the green wedge twice.',
-    rise: 'Catch the marker inside the striped band twice.',
     spin: 'Catch the bright spoke twice as it passes through the chalked arc.',
   },
   caught: '{n} / 2 catches',
   missed: {
-    slide: { early: 'Too early. The needle hadn’t reached the band.', late: 'Too late. The needle had passed the band.' },
     swing: { early: 'Too early. The pendulum hadn’t reached the wedge.', late: 'Too late. The pendulum had left the wedge.' },
-    rise: { early: 'Too early. The marker hadn’t reached the band.', late: 'Too late. The marker had passed the band.' },
     spin: { early: 'Too early. The spoke hadn’t reached the arc.', late: 'Too late. The spoke had passed the arc.' },
   },
   padlock: 'Catch each moving notch inside the brass mark at twelve o’clock. Work from the outside in.',
@@ -84,6 +80,19 @@ export const scavengeEn: typeof scavengeFr = {
       parcel: 'The string snapped. The parcel stays under the butt.', crate: 'The ratchet let go.',
     },
   },
+  reach: {
+    hint: 'It always comes down in the same order: short pauses, then a long one. Count the blows, and go in as soon as the long one starts. Hold to reach in, let go to draw back.',
+    allowance: 'Past {free} trips under, each one costs {duration} of daylight.',
+    hold: 'Hold to reach in', back: 'Let go to draw back', beat: 'Beat',
+    trips: 'Trips under: {n} of {free}', fumbled: 'Trips under: {n} · time lost: −{duration}', brought: 'brought out: {n} / {total}',
+    caught: {
+      stamp: 'The stamp came down on my fingers. “REJECTED”, in red ink.',
+      vice: 'The vice closed its teeth on my sleeve.',
+      lid: 'The lid shut on my thumb. Now that’s plum-coloured too.',
+      till: 'The drawer slammed on my fingers. No sale.',
+      bunk: 'The bunk dropped on my hand.',
+    },
+  },
   rows: { 3: ['top', 'middle', 'bottom'], 4: ['top', 'second', 'third', 'bottom'] }, circuitEnds: 'In on the left, {a} row; out on the right, {b} row.',
   rummageTimes: { 2: 'twice as much', 3: 'three times as much' },
   rummage: 'Every test makes noise, {times} for a noisy container. Find the two good ones before you are heard. A wrong grab ends the attempt.', rummageLoud: 'Noisy',
@@ -99,7 +108,7 @@ export const scavengeEn: typeof scavengeFr = {
       'parcel-cache': haul('Sorry we missed you', 'Route B, stop 12. The parcel is under the full water butt, tied up tight. It catches on every cobble.', 'parcel'),
     },
     garage: {
-      workbench: timing('The hiccuping vice', 'The vice loosens when the compressor hiccups. The battery shifts. A bag of springs behind it.', 'Pull free'),
+      workbench: reach('The hiccuping vice', 'The vice loosens its teeth when the compressor hiccups, then bites again. A battery between the jaws. A bag of springs behind it.', 'vice'),
       locker: padlock('Three clicks to closing time', 'The mechanic fitted a cutaway padlock to his locker so he could show off the works. The key is inside, naturally, with his sheet offcuts and an opened box of shotgun shells.'),
       storeroom: scale('Stocktake by weight', 'Two spaces in the goods lift. On the gate Gérard wrote “EXACT WEIGHT” and underlined it three times.', 'kg', 'Lift load', 'parts'),
       shelves: rummage('The parts man’s boxes', 'The top shelf sags under unlabelled boxes. Two weigh what real spares weigh. Every box you lift sets the whole rack shaking.', 'Weigh', ['Metal crate', 'Square can', 'Greasy box', 'Taped box', 'Peugeot box', 'Plain box'], 'Heavy and dense: parts', ['Light: manuals', 'Soft: rags'], 'weigh'),
@@ -110,9 +119,9 @@ export const scavengeEn: typeof scavengeFr = {
     hardware: {
       timber: stack('Sold by the metre', 'The rafters have come down across the rack. Two carry a chalk mark: straight, dry, already paid for.', 'plank'),
       meshrolls: haul('Unwinding the reel', 'The wire has snagged on the reel. The shopkeeper pulled too hard: he left the kinks, and his pliers.', 'wire'),
-      springbin: timing('Spring-loaded lid', 'The lid springs up by itself. Two handfuls of springs at the bottom. A plum-coloured thumbprint on the rim.', 'Reach in', 'rise'),
+      springbin: reach('Spring-loaded lid', 'The lid flaps on its own spring. A handful of springs and some brackets at the bottom. A plum-coloured thumbprint on the rim.', 'lid'),
       shelves: padlock('Aisle in chains', 'The shopkeeper chained up the fixings aisle with a display padlock, its blister pack still hanging open. The bins of bolts and the spool of wire are behind the chain.'),
-      counter: timing('No sale', 'Each knock on the counter makes the drawer jump and slam shut. A spare battery and a box of shells in adjacent slots.', 'Grab'),
+      counter: reach('No sale', 'One knock on the counter and the drawer jumps, slams, jumps again. A spare battery and a box of shells in adjacent slots.', 'till'),
       detector: circuit('Dead Channel', '“Police station. Motion detector. Fault: goes off after ten seconds. Ready Thursday.” A cracked board in the case. Two contacts circled in pencil.'),
     },
     grocery: {
@@ -140,8 +149,8 @@ export const scavengeEn: typeof scavengeFr = {
       radios: circuit('Dispatch on hold', 'Without power the batteries are locked in the charger. A scorched socket on each side of the board.'),
       barriers: stack('Crowd control for two', 'The barriers are lying down on top of each other, presumably in protest. Two still carry their chalk mark. The trailer holds no more.', 'barrier'),
       locker: rummage('Chain of custody', 'The evidence locker hangs open, full of plastic bags. Two hold sheet metal and hunting cartridges. The plastic crackles under your fingers, and the street is not far off.', 'Feel', ['Bubble bag', 'Paper sack', 'Exhibit B-102', 'Exhibit B-205', 'Exhibit B-307', 'Exhibit B-409'], 'Metal under the plastic', ['Cloth', 'Paperwork'], 'feel'),
-      cell: timing('Lights out', 'The bunk drops in fits and starts. Two bent links in the chain. Springs squeak under the mattress.', 'Hook chain', 'rise'),
-      desk: timing('The chief’s stamp', 'The Chief’s date stamp is still pounding away. Between blows I can see the battery pack and its cable.', 'Pull', 'rise'),
+      cell: reach('Lights out', 'The bunk keeps dropping to the end of its chains. Bent links and a handful of springs underneath.', 'bunk'),
+      desk: reach('The chief’s stamp', 'The Chief’s date stamp is still pounding away. Between blows I can see the battery pack and its cable underneath.', 'stamp'),
     },
     townhall: {
       boards: stack('Coalition government', 'The election boards have collapsed, all parties together. Two are still solid, ticked in chalk. Reaching them means setting a few candidates aside.', 'board'),

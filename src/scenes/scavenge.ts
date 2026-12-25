@@ -1,5 +1,6 @@
 import './scavenge.css';
 import { haulBoard } from './haul-board';
+import { reachBoard, type ReachFind } from './reach-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { CONTAINERS, cssProp, floorOf, HELD, wheelOf, type PropName } from './search-props';
@@ -36,6 +37,13 @@ export type Reveal = {
   status: HTMLElement;
   button: (label: string, action?: () => void) => HTMLButtonElement;
 }) => void);
+
+/** How long a solved board stays up before the lot is taken. */
+const SOLVED_SECONDS = 0.55;
+
+/** What a search of the spot can bring back, in the order its results name it. */
+export const findsOf = ({ loot, shells }: Pick<SearchSpot, 'loot' | 'shells'>): readonly ReachFind[] =>
+  [...Object.keys(loot) as (keyof typeof loot)[], ...(shells ? ['shells' as const] : [])];
 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
@@ -102,9 +110,6 @@ export class ScavengePanel {
       photo.classList.add('records-photo');
     }
     if (url) photo.style.backgroundImage = `url("${url}")`;
-    // The pile, the haul and the scales word their own hint, with what the board allows.
-    if (puzzle.kind === 'timing') this.offerHint(s.timing[puzzle.motion]);
-    else if (puzzle.kind !== 'stack' && puzzle.kind !== 'haul' && puzzle.kind !== 'scale') this.offerHint(s[puzzle.kind]);
     this.root.setAttribute('role', 'dialog');
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
@@ -148,6 +153,7 @@ export class ScavengePanel {
       case 'vachette': this.vachette(); break;
       case 'stack': stackBoard(this.desk(plate), puzzle.piece, tuning.stack, rng); break;
       case 'haul': haulBoard(this.desk(plate), puzzle.load, tuning.haul, rng); break;
+      case 'reach': reachBoard(this.desk(plate), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
     }
   }
 
@@ -294,7 +300,10 @@ export class ScavengePanel {
       this.advance = null;
       finish();
     };
+    // Whatever was moving on the board goes on to where it was going.
+    const play = this.advance;
     this.advance = dt => {
+      play?.(dt);
       seconds -= dt;
       if (seconds <= 0) this.finishPresentation?.();
     };
@@ -313,7 +322,8 @@ export class ScavengePanel {
   }
 
   private vachette(): void {
-    const { fairground: s, take } = S().scavenge;
+    const { fairground: s, take, vachette } = S().scavenge;
+    this.offerHint(vachette);
     const arenaArt = assetUrl('plate_vachette');
     // She walks on her painted cels (src/render/vachette-cow.ts); without them her older painting slides.
     const cowCels = assetUrl('vachette_cow_cels');
@@ -437,6 +447,7 @@ export class ScavengePanel {
   }
 
   private records(puzzle: Extract<Puzzle, { kind: 'records' }>, rng: Rng): void {
+    this.offerHint(S().scavenge.records);
     const saved = this.options.resume;
     if (saved?.kind === 'records') {
       if (saved.landed) return this.readyRecord();
@@ -456,6 +467,7 @@ export class ScavengePanel {
 
   private directory(entries: readonly string[], rng: Rng): void {
     const s = S().scavenge;
+    this.offerHint(s.directory);
     const screen = el('div', { class: 'directory-screen', data: { page: 'standby' } });
     const keys = el('div', { class: 'directory-keys' });
     const showAddress = () => {
@@ -623,11 +635,20 @@ export class ScavengePanel {
     }));
   }
 
-  /** The puzzle is solved: the lot is taken, or first shows what it has to show. */
+  /**
+   * The puzzle is solved. What came of the last gesture is seen for a moment, with every button dead: whoever is
+   * still pressing must not land on what comes next. Then the lot is taken, or first shows what it has to show.
+   */
   private succeed(): void {
-    if (!this.options.reveal) return this.solved();
-    this.options.progress?.({ kind: 'reveal', found: false });
-    this.unveil(this.options.reveal);
+    const { reveal } = this.options;
+    if (reveal) this.options.progress?.({ kind: 'reveal', found: false });
+    this.finished = true;
+    this.board.classList.add('solved');
+    this.settlePresentation(SOLVED_SECONDS, () => {
+      this.finished = false;
+      if (reveal) this.unveil(reveal);
+      else this.solved();
+    });
   }
 
   /** The work is done and the thing has something to show: read first, taken by its own button. */
@@ -661,6 +682,7 @@ export class ScavengePanel {
       lock.angles.fill(0, 0, lock.setRings);
     }
     const s = S().scavenge;
+    this.offerHint(s.padlock);
     const rings = lock.angles.map(() => el('i', { class: 'lock-ring' }));
     const dial = el('div', { class: 'lock-dial' }, [...rings, el('i', { class: 'lock-spindle' }), el('i', { class: 'lock-guide' })]);
     dial.style.setProperty('--gate', `${GATE_HALF_ANGLE}deg`);
@@ -711,6 +733,7 @@ export class ScavengePanel {
 
   private timing(action: string, motion: CatchMotion, width: number, rng: Rng, key: string, plate: string): void {
     const s = S().scavenge;
+    this.offerHint(s.timing[motion]);
     const needle = el('i', { class: 'catch-needle' });
     const band = el('i', { class: 'catch-band' });
     const track = el('span', { class: `catch-track catch-${motion}` }, [band, needle]);
@@ -719,7 +742,7 @@ export class ScavengePanel {
     const held = HELD[key];
     if (held) {
       track.classList.add('catch-held');
-      for (const [name, value] of Object.entries({ art: cssProp(held.art), width: `${held.width}px`, height: `${held.height}px`, top: `${held.top ?? 0}px` })) {
+      for (const [name, value] of Object.entries({ art: cssProp(held.art), width: `${held.width}px`, height: `${held.height}px`, top: `${held.top}px` })) {
         track.style.setProperty(`--held-${name}`, value);
       }
     }
@@ -733,21 +756,16 @@ export class ScavengePanel {
         // Conic angles run clockwise from twelve; the pendulum hangs at six and sweeps 45° either way.
         track.style.setProperty('--band-from', `${225 - 90 * (start + width)}deg`);
         track.style.setProperty('--band-to', `${225 - 90 * start}deg`);
-      } else if (motion === 'spin') {
+      } else {
         // A whole turn, clockwise from twelve like the bright spoke itself.
         track.style.setProperty('--band-from', `${360 * start}deg`);
         track.style.setProperty('--band-to', `${360 * (start + width)}deg`);
-      } else {
-        band.style.setProperty('--band-start', `${(start * 100).toFixed(1)}%`);
-        band.style.setProperty('--band-size', `${(width * 100).toFixed(1)}%`);
       }
     };
     this.advance = dt => {
       phase = (phase + dt * NEEDLE_PACE) % 2;
       position = needleAt(phase, motion);
-      if (motion === 'swing') needle.style.transform = `rotate(${45 - 90 * position}deg)`;
-      else if (motion === 'spin') needle.style.transform = `rotate(${360 * position}deg)`;
-      else needle.style.setProperty('--needle', `${position * 100}%`);
+      needle.style.transform = `rotate(${motion === 'swing' ? 45 - 90 * position : 360 * position}deg)`;
     };
     this.advance(0);
     placeBand();
@@ -758,14 +776,19 @@ export class ScavengePanel {
         this.miss(`${fmt(s.caught, { n: count })} · ${s.missed[motion][result]}`, track);
         return;
       }
-      if (++count === bands.length) return this.succeed();
-      this.options.progress?.({ kind: 'timing' });
+      count++;
       // Taken off and read back, so that the pulse starts again on every catch and not only the first.
       delete track.dataset.impact;
       void track.offsetWidth;
       track.dataset.impact = 'caught';
-      placeBand();
       this.status.textContent = fmt(s.caught, { n: count });
+      if (count === bands.length) {
+        // It stays where it was caught.
+        this.advance = null;
+        return this.succeed();
+      }
+      this.options.progress?.({ kind: 'timing' });
+      placeBand();
     });
     grab.classList.add('catch-action');
     grab.prepend(track);
@@ -848,9 +871,9 @@ export class ScavengePanel {
           return this.miss(fmt(s.rummageWrong, { item: name, what: said(item) }));
         }
         audio.play('ready');
-        if (result === 'done') return this.solved();
-        progress();
         paint();
+        if (result === 'done') return this.succeed();
+        progress();
         this.focus();
       });
       probe.setAttribute('aria-label', `${puzzle.probe} · ${name}${loud ? ` · ${s.rummageLoud}` : ''}`);

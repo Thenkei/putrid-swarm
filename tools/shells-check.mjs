@@ -9,7 +9,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { launch, pressThing } from './browser.mjs';
-import { catchTwice } from './catch-drawer.mjs';
+import { bringBoth } from './reach-hand.mjs';
 import { marksClear, pickUp, putBack } from './dawn-things.mjs';
 import { breakSeal, rackParcels } from '../src/core/crossbow-search.ts';
 import { DAY_HOURS, LOCATIONS } from '../src/core/data/locations.ts';
@@ -93,7 +93,7 @@ const RIGHT = 'Il reste 3 cartouches de 12 dans la boîte verte. Si tu la prends
 const SEIZED = 'Ouverture de la chasse. Dépanneuse, place de l’église, portière ouverte. Une demi-boîte de cartouches cal. 12 sur le siège. Saisie. Au casier.';
 
 try {
-  for (const phone of [false, true]) {
+  await Promise.all([false, true].map(async phone => {
     if (wants('dawn')) {
       // The dawn of day 3, the gun having fired three times in the night: one more thing found, at the house, not yet picked up.
       const page = await open(dawn(2, 3, { 'shells:fired': 2 }), phone);
@@ -260,15 +260,15 @@ try {
       await button(page, 'Reprendre la fouille').click();
       await paper.waitFor({ state: 'detached' });
 
-      // The till describes the two catches. The instruction is an optional hint.
+      // The till says what lies in it. The instruction is an optional hint.
       await pressThing(page.locator(`[data-spot="${COUNTER}"]`));
       const sheet = page.locator('.salvage-sheet');
       assert.match(await sheet.innerText(), /Une pile de secours et une boîte de cartouches/);
-      assert.doesNotMatch(await sheet.innerText(), /Attrapez deux fois/);
+      assert.doesNotMatch(await sheet.innerText(), /Comptez les coups/);
       await sheet.locator('.salvage-hint').click();
-      assert.match(await sheet.innerText(), /Attrapez deux fois l’aiguille dans la bande hachurée\./);
+      assert.match(await sheet.innerText(), /Comptez les coups/);
       await sheet.locator('.salvage-hint').click();
-      await catchTwice(page);
+      await bringBoth(page);
       const reveal = page.locator('.salvage-reveal');
       await reveal.waitFor();
       assert.equal(await sheet.locator('h3').innerText(), 'Deux boîtes au fond du tiroir');
@@ -276,7 +276,7 @@ try {
       assert.equal(await sheet.locator('.till-entry').innerText(), BOOK[2]);
       assert.deepEqual(await reveal.locator('.carton-number').allTextContents(), ['16','12']);
       assert.deepEqual(await reveal.locator('button').allInnerTexts(), ['CAL.\n16\nPrendre les rouges', 'CAL.\n12\nPrendre les vertes']);
-      // Neither answer is under the key that was catching the drawer.
+      // Neither answer is under the key that was holding the hand in.
       assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H3');
       assert.deepEqual((await saved(page)).locations.hardware.searched, []);
       for (const name of ['Prendre les rouges', 'Prendre les vertes']) assert.ok(await button(page, name).isVisible());
@@ -334,7 +334,7 @@ try {
       const pocket = visit(day(3, { 'shells:hull': 3 }), 'hardware');
       const straight = await open(pocket, phone);
       await pressThing(straight.locator(`[data-spot="${COUNTER}"]`));
-      await catchTwice(straight);
+      await bringBoth(straight);
       const card = straight.locator('.salvage-reveal');
       await card.waitFor();
       assert.equal(await card.locator('.salvage-choice').getAttribute('aria-label'), GAUGE);
@@ -462,7 +462,7 @@ try {
       await beaten.close();
       console.log('end', side(phone), 'ok');
     }
-  }
+  }));
   assert.deepEqual(errors, []);
   console.log('shells check ok');
 } finally {

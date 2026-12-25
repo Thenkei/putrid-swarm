@@ -17,6 +17,8 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from search_traps import TRAPS
+
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "art/raw"
 OUT = ROOT / "src/assets/search"
@@ -454,44 +456,21 @@ def badges(q):
         q.oval(*top(u, v), 7, 5, colour, 1.4)
 
 
-def lid(q):
-    for i in range(6):
-        q.oval(64, 60 + i * 7, 13, 5, (156, 150, 130), 0); q.line([(51, 60 + i * 7), (64, 65 + i * 7), (77, 57 + i * 7)], INK, 3.4); q.line([(51, 60 + i * 7), (64, 65 + i * 7), (77, 57 + i * 7)], (196, 190, 168), 1.6)
-    q.oval(64, 44, 54, 17, (108, 100, 84)); q.oval(64, 38, 54, 17, (168, 160, 140)); q.oval(64, 38, 43, 12, (146, 138, 118), 1.4)
-    q.oval(64, 32, 9, 6, (190, 142, 72)); q.oval(98, 40, 6, 3.4, (96, 44, 62), 0)
-
-
-def till(q):
-    left, right, top = q.box(78, 52, 26, (150, 98, 54))
-    q.patch(top, .08, .1, .92, .9, (58, 38, 24), 1.4)
-    for u, colour in ((.12, (206, 166, 84)), (.38, (178, 172, 152)), (.64, (164, 58, 44))):
-        q.patch(top, u, .18, u + .22, .82, tuple(int(v * .5) for v in colour), 1.2)
-        for i in range(3):
-            q.oval(*top(u + .11, .32 + i * .18), 5, 3, colour, 1.1)
-    q.oval(*right(.5, .5), 6, 5, (212, 174, 96))
-
-
-def hook(q):
-    for i, y in enumerate((8, 28, 48)):
-        for colour, width in ((INK, 9), ((158, 152, 134), 5)):
-            cv2.ellipse(q.c, (64 * q.k, (y + 6) * q.k), ((7 if i % 2 else 10) * q.k, 13 * q.k), 0, 0, 360, (*colour, 255), width * q.k // 2, cv2.LINE_AA)
-    curve = [(64, 62), (64, 74), (78, 82), (78, 96), (64, 104), (50, 98), (47, 88)]
-    q.line(curve, INK, 10); q.line(curve, (170, 162, 142), 6); q.line(curve[1:4], (214, 208, 186), 1.8)
-
-
-def stamp(q):
-    q.fill([(28, 78), (100, 78), (106, 96), (22, 96)], (92, 40, 34)); q.fill([(30, 66), (98, 66), (100, 80), (28, 80)], (146, 102, 60))
-    q.fill([(54, 34), (74, 34), (78, 68), (50, 68)], (168, 116, 66)); q.line([(58, 38), (56, 64)], (214, 164, 104), 2.4)
-    q.oval(64, 24, 18, 15, (176, 122, 70)); q.oval(58, 18, 6, 4, (226, 180, 120), 0)
+def cartons(q):
+    """The two boxes of the till, on the tray they lie in."""
+    left, right, top = q.box(84, 56, 10, WOODEN, (64, 106))
+    q.patch(top, .06, .08, .94, .92, (74, 48, 30), 1.4)
+    for colour, foot in (((164, 58, 44), (46, 92)), ((98, 116, 62), (80, 94))):
+        left, right, top = q.box(30, 34, 28, colour, foot)
+        q.patch(right, .12, .26, .88, .72, PAPER, 1.2); q.line([top(.5, 0), top(.5, 1)], INK, 1.2)
 
 
 BOXES = {
     "tin": tin, "jar": jar, "cigars": cigars, "shoebox": shoebox, "folder": folder, "metalbox": metalbox, "can": can, "carton": carton(),
     "carton-greasy": carton("greasy"), "carton-taped": carton("taped"), "carton-fragile": carton("fragile"), "carton-blue": carton((74, 98, 122)),
     "carton-red": carton((156, 60, 48)), "carton-green": carton((98, 116, 62)), "kraft": kraft, "envelope": envelope, "tube": tube, "bubbles": bubbles,
-    "kraftbag": kraftbag, "evidence": evidence, "urn": urn, "badges": badges,
+    "kraftbag": kraftbag, "evidence": evidence, "urn": urn, "badges": badges, "cartons": cartons,
 }
-HELD = {"lid": lid, "till": till, "hook": hook, "stamp": stamp}
 
 
 # ── Under the wreck, seen from the pit side: the picture of the fall, before it, without Hugo and with the car on its own.
@@ -594,10 +573,11 @@ PROPS = {
     "ground-townhall": lambda: ground("plate_loc_townhall", (384, 700, 204, 98), (960, 460), .78),
     "ground-police": lambda: ground("plate_loc_police", (312, 860, 246, 118), (960, 460), .78),
     "ground-drawer": lambda: ground(WOOD, (120, 480, 1000, 480), (960, 460), .92, (112, 38, 28)),
+    "ground-bench": lambda: ground(WOOD, (260, 620, 1100, 385), (960, 336), .74, (104, 100, 74)),
     "ground-counter": lambda: ground(WOOD, (300, 640, 1100, 385), (960, 336), .8),
 }
 PROPS |= {f"box-{name}": lambda draw=draw: sketched(draw) for name, draw in BOXES.items()}
-PROPS |= {f"held-{name}": lambda draw=draw: sketched(draw) for name, draw in HELD.items()}
+PROPS |= TRAPS
 # A folding chair of the meeting room, and the wrench of the bottom drawer hung by its ring.
 PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
@@ -616,26 +596,30 @@ def unkeyed(picture):
     return np.dstack([r - spill, g, b - spill, alpha * 255]).clip(0, 255).astype(np.uint8)
 
 
-def framed(rgba, size):
-    """Whole and undistorted in `size`, standing on its lower edge; a small difference in proportions is taken up."""
-    (width, height), (h, w) = size, rgba.shape[:2]
+def framed(rgba, stand_in):
+    """Whole and undistorted where the stand-in was drawn, on its lower edge; a small difference in proportions is taken up."""
+    ys, xs = np.nonzero(stand_in[..., 3] > 60)
+    left, top, width, height = xs.min(), ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1
+    h, w = rgba.shape[:2]
     if abs(w / h / (width / height) - 1) < .08:
-        return np.asarray(Image.fromarray(rgba).resize(size, Image.LANCZOS))
-    scale = min(width / w, height / h)
-    small = Image.fromarray(rgba).resize((round(w * scale), round(h * scale)), Image.LANCZOS)
-    frame = Image.new("RGBA", size)
-    frame.paste(small, ((width - small.width) // 2, height - small.height))
+        size = (width, height)
+    else:
+        scale = min(width / w, height / h)
+        size = (round(w * scale), round(h * scale))
+    frame = Image.new("RGBA", stand_in.shape[1::-1])
+    frame.paste(Image.fromarray(rgba).resize(size, Image.LANCZOS), (int(left + (width - size[0]) // 2), int(top + height - size[1])))
     return np.asarray(frame)
 
 
 def painted_final(name):
-    source, path = RAW / "search" / f"{name}.png", OUT / f"{name}.webp"
+    source = RAW / "search" / f"{name}.png"
     if not source.exists():
         return None
-    size = Image.open(path).size
+    # Its size and its place in the frame are the stand-in's: the boards lay some of these over one another.
+    stand_in, picture = PROPS[name](), Image.open(source).convert("RGB")
     if name in OPAQUE:
-        return np.asarray(ImageOps.fit(Image.open(source).convert("RGB"), size, Image.LANCZOS))
-    return framed(trim(unkeyed(np.asarray(Image.open(source).convert("RGB")))), size)
+        return np.asarray(ImageOps.fit(picture, stand_in.shape[1::-1], Image.LANCZOS))
+    return framed(trim(unkeyed(np.asarray(picture))), stand_in)
 
 
 OUT.mkdir(parents=True, exist_ok=True)

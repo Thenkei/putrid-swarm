@@ -36,11 +36,10 @@ const aheadOnTurn = (from: number, to: number): number => (((to - from) % 1) + 1
 
 /**
  * The needle's place on the track, in [0, 1], at `phase` in [0, 2): out on the first half, back on the
- * second. A hanging load slows at the ends of its swing; a slide or a lift keeps an even pace. A wheel
- * never comes back: it makes a whole turn on each half, at the pace the others cross their track.
+ * second, slowing at each end the way what hangs does. A wheel never comes back: it makes a whole turn
+ * on each half, at the pace a pendulum crosses its track.
  */
 export function needleAt(phase: number, motion: CatchMotion): number {
   if (motion === 'spin') return phase % 1;
-  const sweep = 1 - Math.abs(phase - 1);
-  return motion === 'swing' ? (1 - Math.cos(sweep * Math.PI)) / 2 : sweep;
+  return (1 - Math.cos((1 - Math.abs(phase - 1)) * Math.PI)) / 2;
 }

@@ -1,0 +1,270 @@
+import './reach-board.css';
+import { FREE_TRIPS, Reach, REACH, REACH_FUMBLE, REACH_THINGS, type ReachShape } from '../core/reach';
+import type { Rng } from '../core/rng';
+import type { ReachTrap } from '../core/scavenge';
+import type { ResourceId } from '../core/types';
+import { assetUrl } from '../engine/assets';
+import { audio, type Sfx } from '../engine/audio';
+import { el } from '../engine/dom';
+import { durationLabel, fmt, S } from '../engine/i18n';
+import { setSvg, svg } from '../engine/svg';
+import { holdable, showHeld } from './hold';
+import { floor, move, painted, picture, shade, view, type Point } from './scene-parts';
+import type { SearchDesk } from './search-desk';
+import { prop, type PropName } from './search-props';
+
+/** What there is to bring out: the kinds of loot the spot holds, the same ones its results will name. */
+export type ReachFind = ResourceId | 'shells';
+
+type Cue = readonly [sound: Sfx, volume: number, rate: number];
+/** Heard over and over, so kept low: the start it gives, then the blow. */
+const BEAT: Readonly<Record<ReachTrap, { readonly warning: Cue; readonly blow: Cue }>> = {
+  stamp: { warning: ['knob', 0.5, 0.9], blow: ['stamp', 1, 1] },
+  vice: { warning: ['relay_spring', 0.3, 0.8], blow: ['bolt_seat', 0.5, 0.8] },
+  lid: { warning: ['relay_spring', 0.25, 1.3], blow: ['tin', 0.4, 0.85] },
+  till: { warning: ['knob', 0.5, 1.2], blow: ['bolt_seat', 0.45, 1.3] },
+  bunk: { warning: ['chain', 0.22, 1.1], blow: ['bolt_seat', 0.55, 0.62] },
+};
+
+/** Where the fingers close: drawn back, at the lip, and on the nearer thing then the farther one. */
+const PINCH = { y: 112, back: 346, lip: 289, things: [214, 180] } as const;
+const THING = { width: 46, height: 34 } as const;
+/** Something held clears whatever it was lying in. */
+const LIFTED = 12;
+/** What is safe waits up here, drawn in chalk until then. */
+const SAFE: readonly Point[] = [{ x: 374, y: 14 }, { x: 426, y: 14 }];
+const FLIGHT_SECONDS = 0.28;
+
+const pinchAt = (depth: number, goal: number): number => depth <= REACH.lip
+  ? PINCH.back + (PINCH.lip - PINCH.back) * depth / REACH.lip
+  : PINCH.lip + (goal - PINCH.lip) * (depth - REACH.lip) / (1 - REACH.lip);
+
+/** What comes down, and where the things lie in it. */
+interface TrapView {
+  readonly behind: readonly SVGElement[];
+  /** Over the hand: this is what catches it. */
+  readonly over: readonly SVGElement[];
+  /** How much higher than on a bed the things lie: a drawer's side would hide them. */
+  readonly raised?: number;
+  /** How far up a hand stops it, from fingertips just under it (0) to the hand all the way in (1). */
+  stopped(under: number): number;
+  /** 0 is all the way down, 1 all the way up. */
+  draw(open: number): void;
+}
+
+/** Shows only what is past that line: a rod inside its sleeve, a drawer inside its till. */
+const past = (x: number, y: number, children: readonly SVGElement[]): SVGElement =>
+  svg('svg', { x, y, width: 480 - x, height: 168 - y, viewBox: `${x} ${y} ${480 - x} ${168 - y}` }, children);
+
+const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) => TrapView>> = {
+  stamp: things => press(things, 'ground-counter', painted('trap-stamp', 14, -8, 280, 170), painted('trap-stamp-head', 146, -62, 140, 168)),
+  vice: things => press(things, 'ground-bench', painted('trap-vice', -2, -8, 296, 170), painted('trap-vice-jaw', 144, -62, 144, 168)),
+  lid: (things, ground) => {
+    const lid = svg('g', {}, [painted('trap-bin-lid', 56, 74, 242, 34)]);
+    return {
+      behind: [
+        ...floor(ground), svg('g', { transform: 'translate(176 166)' }, [shade(150, 16)]),
+        svg('path', { class: 'reach-hollow', d: 'M60 138L72 121H282L290 138z' }), things, painted('trap-bin', 48, 132, 252, 54),
+      ],
+      over: [lid],
+      stopped: under => 0.06 + 0.24 * under,
+      draw: open => setSvg(lid, { transform: `rotate(${(-22 * open).toFixed(2)} 68 95)` }),
+    };
+  },
+  till: things => {
+    const drawer = svg('g', {}, [things, painted('trap-till-drawer', 64, 106, 234, 48)]);
+    return {
+      behind: [...floor('ground-counter'), svg('g', { transform: 'translate(150 158)' }, [shade(160, 12)]), painted('trap-till', 8, 2, 176, 160), past(172, 0, [drawer])],
+      over: [],
+      raised: 10,
+      stopped: () => 0.42,
+      draw: open => setSvg(drawer, { transform: move({ x: -112 * (1 - open), y: 0 }) }),
+    };
+  },
+  bunk: (things, ground) => {
+    const slab = svg('g', {}, [painted('trap-bunk', 56, 58, 240, 60)]);
+    const chain = svg('g', { class: 'reach-chain' }, ['ink', 'link'].map(layer => svg('path', { class: `reach-${layer}`, d: 'M0 0V-120' })));
+    return {
+      behind: [...floor(ground), painted('trap-bunk-wall', 0, 0, 72, 168), svg('g', { transform: 'translate(176 146)' }, [shade(120, 14)]), things],
+      over: [chain, slab],
+      stopped: under => 0.1 + 0.35 * under,
+      draw: open => {
+        const turn = -12 * open * Math.PI / 180;
+        setSvg(slab, { transform: `rotate(${(-12 * open).toFixed(2)} 66 95)` });
+        setSvg(chain, { transform: move({ x: 66 + 218 * Math.cos(turn), y: 92 + 218 * Math.sin(turn) }) });
+      },
+    };
+  },
+};
+
+/** A frame standing over its bed, and a head sliding down out of it. */
+function press(things: SVGElement, ground: PropName, frame: SVGElement, head: SVGElement): TrapView {
+  const moving = svg('g', {}, [head]);
+  return {
+    behind: [...floor(ground), svg('g', { transform: 'translate(162 158)' }, [shade(160, 11)]), frame, things],
+    over: [past(0, 23, [moving])],
+    stopped: under => 0.1 + 0.36 * under,
+    draw: open => setSvg(moving, { transform: move({ x: 0, y: -36 * open }) }),
+  };
+}
+
+function drawing(find: ReachFind): SVGElement {
+  const href = find === 'shells' ? prop('box-cartons') : assetUrl(`icons_${find}`);
+  // Hung by the middle of its upper edge, where the fingers take it.
+  const image = href ? picture(href, -THING.width / 2, -5, THING.width, THING.height) : svg('rect', { class: 'reach-blank', x: -16, y: -5, width: 32, height: 26 });
+  if (href) setSvg(image, { preserveAspectRatio: 'xMidYMin meet' });
+  return svg('g', {}, [image]);
+}
+
+/** How far up it stands: it hops up after each blow, sags and shakes while it warns, and is down in the last instant. */
+const MOTION = { rise: 0.15, fall: 0.07, sag: 0.18 } as const;
+
+/** Seconds of the beat the strip under the picture keeps in sight: at least one whole round, and part of the next. */
+const HEARD_SECONDS = 10;
+
+/** The reach: hold to slide a hand in, let go to draw it back, and be out from under before the next blow. */
+export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly ReachFind[], reachShape: ReachShape, rng: Rng): void {
+  const s = S().scavenge.reach;
+  const reach = new Reach(rng, reachShape);
+  desk.hint(s.hint, fmt(s.allowance, { free: FREE_TRIPS, duration: durationLabel(REACH_FUMBLE.minutesPerTrip / 60) }));
+  if (desk.resume?.kind === 'reach') reach.resume(desk.resume.brought, desk.resume.trips);
+  let lost = desk.lostBefore;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const lying = svg('g');
+  const scene = TRAPS[trap](lying, desk.floor);
+  const raised = scene.raised ?? 0;
+  // Each thing is drawn twice: in chalk, up where it will be safe, and as itself wherever it has got to.
+  const things = finds.map((find, i) => ({ body: drawing(find), wanted: svg('g', { class: 'reach-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
+  const fist = { open: painted('hand-open', -14, -30, 224, 158), shut: painted('hand-shut', -14, -30, 224, 158) };
+  const arm = svg('g', {}, [fist.open, fist.shut]);
+  const carried = svg('g');
+  const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), carried, arm, ...scene.over])]);
+
+  const track = el('div', { class: 'scene-track' });
+  const strip = el('div', { class: 'scene-gauge reach-beat' }, [el('span', { text: s.beat }), track]);
+  // The beat is there to be heard: a reader gains nothing from its marks.
+  strip.setAttribute('aria-hidden', 'true');
+  const hold = el('button', { class: 'salvage-piece', text: s.hold });
+  const bench = el('div', { class: 'scene-bench' }, [strip, hold]);
+  bench.prepend(pictureOf);
+
+  const save = (): void => desk.progress({ kind: 'reach', brought: reach.brought, trips: reach.trips });
+  const count = (): void => {
+    const trips = lost > 0 ? fmt(s.fumbled, { n: reach.trips, duration: durationLabel(lost / 60) }) : fmt(s.trips, { n: reach.trips, free: FREE_TRIPS });
+    desk.status(`${trips} · ${fmt(s.brought, { n: reach.brought, total: REACH_THINGS })}`, lost > 0);
+  };
+
+  const marks: { readonly node: HTMLElement; age: number }[] = [];
+  let blows = 0;
+  const mark = (): void => {
+    const node = el('i');
+    track.append(node);
+    marks.push({ node, age: 0 });
+    // The tours of tools/ count the blows here, as a player does by ear (tools/reach-hand.mjs).
+    track.dataset.blows = String(++blows);
+  };
+  let time = 0;
+  let sinceLift: number = MOTION.rise;
+  let caught = false;
+  let from: Point = { x: PINCH.back, y: PINCH.y };
+  const underBy = (): number => Math.max(0, (reach.depth - REACH.lip) / (1 - REACH.lip));
+  const openness = (): number => {
+    if (caught) return scene.stopped(underBy());
+    if (reach.down) return 0;
+    const left = reach.untilBlow;
+    const warned = left <= reachShape.warning ? Math.min(1, (reachShape.warning - left) / 0.08) : 0;
+    const up = Math.min(1, sinceLift / MOTION.rise) * Math.min(1, left / MOTION.fall);
+    return up * (1 - warned * (MOTION.sag + (still ? 0 : 0.035 * Math.sin(time * 75))));
+  };
+  const draw = (): void => {
+    scene.draw(openness());
+    const fetching = Math.min(reach.brought, REACH_THINGS - 1);
+    const lifted = reach.laden ? LIFTED * Math.min(1, (1 - reach.depth) / 0.12) : 0;
+    const grip = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() };
+    setSvg(arm, { transform: move(grip) });
+    pictureOf.dataset.hand = reach.laden ? 'laden' : 'empty';
+    setSvg(fist.open, { display: reach.laden ? 'none' : 'inline' });
+    setSvg(fist.shut, { display: reach.laden ? 'inline' : 'none' });
+    things.forEach(({ body, wanted, flight }, i) => {
+      const safe = i < reach.brought;
+      const held = reach.laden && i === fetching;
+      const home = safe || held ? carried : lying;
+      if (body.parentNode !== home) home.append(body);
+      const along = still ? 1 : flight;
+      const goal = SAFE[i]!;
+      const at = held ? grip : safe
+        ? { x: from.x + (goal.x - from.x) * along, y: from.y + (goal.y - from.y) * along - 26 * Math.sin(along * Math.PI) }
+        : { x: PINCH.things[i]!, y: PINCH.y - raised };
+      setSvg(body, { transform: move(at) });
+      setSvg(wanted, { display: safe ? 'none' : 'inline' });
+    });
+    for (const { node, age } of marks) node.style.right = `${(age / HEARD_SECONDS * 100).toFixed(2)}%`;
+  };
+
+  const take = (): void => {
+    if (reach.reaching || !desk.gesture()) return;
+    reach.reach();
+    showHeld(hold, true);
+    save();
+    count();
+  };
+  const letGo = (): void => {
+    if (!reach.reaching) return;
+    reach.release();
+    showHeld(hold, false);
+  };
+  showHeld(hold, false);
+  holdable(hold, pictureOf, { held: () => reach.reaching, take, letGo });
+  desk.onPause(letGo);
+
+  const cue = ([sound, volume, rate]: Cue): void => audio.play(sound, volume, rate);
+  desk.everyFrame(dt => {
+    time += dt;
+    sinceLift += dt;
+    for (const each of marks) each.age += dt;
+    for (const thing of things) thing.flight = Math.min(1, thing.flight + dt / FLIGHT_SECONDS);
+    while (marks[0] && marks[0].age > HEARD_SECONDS + 1) marks.shift()!.node.remove();
+    for (const event of reach.update(dt)) {
+      switch (event) {
+        case 'warning': cue(BEAT[trap].warning); break;
+        case 'blow': cue(BEAT[trap].blow); mark(); break;
+        case 'lift': sinceLift = 0; break;
+        case 'under':
+          if (reach.toll > 0) lost += desk.fumble(reach.toll);
+          audio.play('hand', 0.6);
+          save();
+          count();
+          break;
+        case 'grab':
+          audio.play('hand', 0.9, 1.15);
+          hold.textContent = s.back;
+          break;
+        case 'out': {
+          const thing = reach.brought - 1;
+          from = { x: pinchAt(REACH.lip, 0), y: PINCH.y - LIFTED };
+          things[thing]!.flight = 0;
+          const find = finds[thing]!;
+          audio.play(find === 'shells' ? 'loot' : `loot_${find}`, 0.5);
+          hold.textContent = s.hold;
+          count();
+          if (reach.brought === REACH_THINGS) {
+            draw();
+            return desk.succeed();
+          }
+          save();
+          break;
+        }
+        case 'caught':
+          caught = true;
+          draw();
+          return desk.miss(s.caught[trap], bench);
+      }
+    }
+    draw();
+  });
+  if (reach.down) mark();
+  draw();
+  count();
+  desk.board.append(bench);
+}

@@ -1,4 +1,4 @@
-import { circuit, directory, haul, padlock, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, padlock, reach, records, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 
 export const scavengeFr = {
   hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte jusque dans la rue. Une mauvaise prise et c’est fini.',
@@ -30,16 +30,12 @@ export const scavengeFr = {
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   timing: {
-    slide: 'Attrapez deux fois l’aiguille dans la bande hachurée.',
     swing: 'Attrapez deux fois le balancier dans le secteur vert.',
-    rise: 'Attrapez deux fois le repère dans la bande hachurée.',
     spin: 'Attrapez deux fois le rayon clair au moment où il passe dans l’arc de craie.',
   },
   caught: '{n} / 2 prises',
   missed: {
-    slide: { early: 'Trop tôt, l’aiguille approchait de la bande.', late: 'Trop tard, l’aiguille avait dépassé la bande.' },
     swing: { early: 'Trop tôt, le balancier approchait du secteur.', late: 'Trop tard, le balancier était sorti du secteur.' },
-    rise: { early: 'Trop tôt, le repère approchait de la bande.', late: 'Trop tard, le repère était sorti de la bande.' },
     spin: { early: 'Trop tôt, le rayon approchait de l’arc.', late: 'Trop tard, le rayon avait dépassé l’arc.' },
   },
   padlock: 'Bloquez chaque encoche mobile sous le repère en laiton, à midi. Commencez par la bague extérieure.',
@@ -90,6 +86,20 @@ export const scavengeFr = {
       parcel: 'La ficelle a cassé. Le colis reste sous la cuve.', crate: 'Le cliquet a lâché.',
     },
   },
+  /** A hand slid under something that keeps coming down (core/reach.ts). */
+  reach: {
+    hint: 'Ça retombe toujours dans le même ordre : des pauses courtes, puis une longue. Comptez les coups, et passez la main dès que la longue commence. Maintenez pour avancer, relâchez pour ressortir.',
+    allowance: 'Au-delà de {free} passages de main, chacun coûte {duration} de jour.',
+    hold: 'Maintenir pour avancer la main', back: 'Relâcher pour ressortir', beat: 'Cadence',
+    trips: 'Passages : {n} sur {free}', fumbled: 'Passages : {n} · temps perdu : −{duration}', brought: 'sortis : {n} / {total}',
+    caught: {
+      stamp: 'Le tampon est retombé sur mes doigts. « REFUSÉ », à l’encre rouge.',
+      vice: 'L’étau a refermé les dents sur ma manche.',
+      lid: 'Le couvercle s’est refermé sur mon pouce. Couleur prune, lui aussi.',
+      till: 'Le tiroir a claqué sur mes doigts. Aucune vente.',
+      bunk: 'La couchette est retombée sur ma main.',
+    },
+  },
   rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Entrée à gauche {a}, sortie à droite {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
   rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Trouvez les deux bons avant d’être entendu. Une mauvaise prise met fin à la tentative.', rummageLoud: 'Bruyant',
@@ -105,7 +115,7 @@ export const scavengeFr = {
       'parcel-cache': haul('Désolé de vous avoir manqué', 'Tournée B, arrêt 12. Le colis est sous la cuve pleine, ficelé serré. Il bute sur chaque pavé.', 'parcel'),
     },
     garage: {
-      workbench: timing('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents. La batterie bouge. Derrière, un paquet de ressorts.', 'Tirer'),
+      workbench: reach('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents, puis remord. Entre les mâchoires, une batterie. Derrière, un paquet de ressorts.', 'vice'),
       locker: padlock('Trois clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée.'),
       storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge', 'parts'),
       shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
@@ -116,9 +126,9 @@ export const scavengeFr = {
     hardware: {
       timber: stack('Vendu au mètre', 'Les chevrons sont tombés en vrac dans le râtelier. Deux sont marqués à la craie : droits, secs, déjà payés.', 'plank'),
       meshrolls: haul('Défaire les spires', 'Le fil est pris dans le dévidoir. Le quincaillier a tiré trop fort : il en reste les plis, et sa pince.', 'wire'),
-      springbin: timing('Le couvercle à ressort', 'Le couvercle remonte tout seul. Deux poignées de ressorts au fond. Une marque de pouce sur le bord, couleur prune.', 'Plonger la main', 'rise'),
+      springbin: reach('Le couvercle à ressort', 'Le couvercle bat tout seul sur son ressort. Au fond, une poignée de ressorts et des ferrures. Une marque de pouce sur le bord, couleur prune.', 'lid'),
       shelves: padlock('Rayon sous chaîne', 'Le quincaillier a enchaîné son rayon de visserie avec un cadenas de démonstration, le blister encore ouvert. Les bacs de boulons et la bobine de fil sont derrière la chaîne.'),
-      counter: timing('Aucune vente', 'À chaque coup sur le comptoir, le tiroir saute puis claque. Une pile de secours et une boîte de cartouches dans deux cases voisines.', 'Saisir'),
+      counter: reach('Aucune vente', 'Un coup sur le comptoir, et le tiroir saute, claque, ressaute. Une pile de secours et une boîte de cartouches dans deux cases voisines.', 'till'),
       detector: circuit('Canal mort', '“Poste de police. Détecteur de mouvement. Motif : s’éteint au bout de dix secondes. Prêt jeudi.” Dans la mallette, un circuit fendu. Deux contacts entourés au crayon.'),
     },
     grocery: {
@@ -146,8 +156,8 @@ export const scavengeFr = {
       radios: circuit('Veuillez patienter', 'Les batteries restent prisonnières du chargeur sans courant. Une prise noircie de chaque côté de la carte.'),
       barriers: stack('Maintien de l’ordre à deux', 'Les barrières se sont couchées les unes sur les autres, sans doute pour protester. Deux portent encore leur marque à la craie. La remorque n’en prend pas plus.', 'barrier'),
       locker: rummage('Sous scellés', 'Le casier à scellés est ouvert, plein de sachets plastique. Deux contiennent de la tôle et des cartouches de chasse. Le plastique crisse sous les doigts, et la rue n’est pas loin.', 'Palper', ['Sachet à bulles', 'Sac kraft', 'Scellé B-102', 'Scellé B-205', 'Scellé B-307', 'Scellé B-409'], 'Du métal sous le plastique', ['Du tissu', 'Des papiers'], 'feel'),
-      cell: timing('Extinction des feux', 'La couchette descend par à-coups. Deux maillons tordus dans la chaîne. Les ressorts grincent sous le matelas.', 'Accrocher la chaîne', 'rise'),
-      desk: timing('Le coup de tampon', 'Le tampon du chef tourne à vide. Entre deux coups, j’aperçois le boîtier à piles et son câble.', 'Tirer', 'rise'),
+      cell: reach('Extinction des feux', 'La couchette retombe par à-coups au bout de ses chaînes. Dessous, des maillons tordus et une poignée de ressorts.', 'bunk'),
+      desk: reach('Le coup de tampon', 'Le tampon du Chef frappe à vide. Entre deux coups, j’aperçois dessous le boîtier à piles et son câble.', 'stamp'),
     },
     townhall: {
       boards: stack('Gouvernement de coalition', 'Les panneaux électoraux se sont effondrés, tous partis confondus. Deux sont encore solides, cochés à la craie. Pour les atteindre, il faudra écarter des candidats.', 'board'),

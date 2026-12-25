@@ -112,7 +112,6 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       audio.play(result === 'off' ? 'click' : sound, 0.5);
       paint();
       if (result === 'level') {
-        settle(true);
         audio.play('bolt_seat', 0.5);
         return desk.succeed();
       }

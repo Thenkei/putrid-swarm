@@ -32,7 +32,7 @@ export async function dropTimber(page, press = click) {
 /** Where the haul stands, off its own gauge: null once the board is gone. */
 export const readHaul = page => page.evaluate(() => {
   const strain = document.querySelector('.haul-strain'), limit = document.querySelector('.haul-limit');
-  return strain && !document.querySelector('.haul-bench[data-impact]') ? {
+  return strain && !document.querySelector('.scene-bench[data-impact], .solved') ? {
     strain: parseFloat(strain.style.width), slack: limit.hidden ? 100 : parseFloat(limit.style.left), biting: limit.classList.contains('biting'),
   } : null;
 });

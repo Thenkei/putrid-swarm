@@ -106,7 +106,7 @@ try {
           if(!back.contains(document.elementFromPoint(br.x+br.width/2,br.y+br.height/2))) bad.push([label,'exit covered']);
           const warning=root.querySelector('.salvage-danger');
           if (warning) {
-            for(const node of [warning,root.querySelector('.haul-hold')]) {
+            for(const node of [warning,root.querySelector('.hold-button')]) {
               const box=rect(node);
               if (box.y<0 || box.bottom>br.top+1 || !node.contains(document.elementFromPoint(box.x+box.width/2,box.y+2)))
                 bad.push([label,'lift warning or action clipped']);

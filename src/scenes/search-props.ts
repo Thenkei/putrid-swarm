@@ -6,13 +6,14 @@ const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true,
 export type PropName =
   | 'alternator' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
-  | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}`;
+  | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut';
 type BoxName =
-  | 'badges' | 'bubbles' | 'can' | 'carton' | 'carton-blue' | 'carton-fragile' | 'carton-greasy' | 'carton-green' | 'carton-red' | 'carton-taped'
+  | 'badges' | 'bubbles' | 'can' | 'carton' | 'carton-blue' | 'carton-fragile' | 'carton-greasy' | 'carton-green' | 'carton-red' | 'carton-taped' | 'cartons'
   | 'cigars' | 'envelope' | 'evidence' | 'folder' | 'jar' | 'kraft' | 'kraftbag' | 'metalbox' | 'shoebox' | 'tin' | 'tube' | 'urn';
-type HeldName = 'chair' | 'hook' | 'lid' | 'stamp' | 'till' | 'wrench';
+type HeldName = 'chair' | 'wrench';
+type TrapPart = 'bin' | 'bin-lid' | 'bunk' | 'bunk-wall' | 'stamp' | 'stamp-head' | 'till' | 'till-drawer' | 'vice' | 'vice-jaw';
 const FLOORS = ['grocery', 'hardware', 'police', 'shed', 'townhall'] as const;
-type GroundName = typeof FLOORS[number] | 'counter' | 'drawer';
+type GroundName = typeof FLOORS[number] | 'bench' | 'counter' | 'drawer';
 
 export function prop(name: PropName): string {
   const url = FILES[`../assets/search/${name}.webp`];
@@ -47,20 +48,14 @@ export const CONTAINERS: Readonly<Record<string, Six<PropName>>> = {
   leaflets: ['box-urn', 'box-badges', 'box-carton-red', 'box-carton-blue', 'box-carton-green', 'box-carton-fragile'],
 };
 
-/** What each `slide`, `rise` or `swing` catch moves, and the room it takes around the line the hand is judged by. */
+/** What swings in each `swing` catch, the room it takes around the line the hand is judged by, and how far under the pivot it starts. */
 export interface HeldThing {
   readonly art: PropName;
   readonly width: number;
   readonly height: number;
-  /** For what hangs from the pivot: how far down it starts. */
-  readonly top?: number;
+  readonly top: number;
 }
 export const HELD: Readonly<Record<string, HeldThing>> = {
-  workbench: { art: 'battery', width: 66, height: 62 },
-  counter: { art: 'held-till', width: 82, height: 58 },
-  springbin: { art: 'held-lid', width: 92, height: 64 },
-  cell: { art: 'held-hook', width: 44, height: 92 },
-  desk: { art: 'held-stamp', width: 66, height: 62 },
   toolwall: { art: 'held-wrench', width: 32, height: 144, top: -4 },
   chairs: { art: 'held-chair', width: 66, height: 92, top: 48 },
 };

@@ -7,6 +7,7 @@ import { bookRead } from '../src/core/shell-trail.ts';
 import { circuitFreeTurns, circuitTiles, spotRng, traceCircuit, turnTile } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE } from '../src/core/difficulty.ts';
 import { launch } from './browser.mjs';
+import { bringOne } from './reach-hand.mjs';
 import { drawHaul, dropTimber, fillTimberOrder, liftTimber } from './timber.mjs';
 
 const [url = 'http://127.0.0.1:5173/', dir] = process.argv.slice(2);
@@ -131,14 +132,14 @@ async function tour(lang, width, height) {
 
     // One snag through, let go, reload: the wire lies where it was left.
     const mesh = await open('hardware',1);
-    const hold = page.locator('.haul-hold');
+    const hold = page.locator('.hold-button');
     await hold.focus();
     const hands = { grip:()=>page.keyboard.down('Space'), release:()=>page.keyboard.up('Space') };
     await drawHaul(page,{...hands,until:async()=>/[1-9] \/ \d/.test(await page.locator('.salvage-status').innerText())});
     const drawn = (await read()).paidSearch.move, tally = await page.locator('.salvage-status').innerText();
     assert.equal(drawn.kind,'haul');
     assert.ok(drawn.position>0 && drawn.pulls>0);
-    await again('.haul-hold');
+    await again('.hold-button');
     assert.deepEqual((await read()).paidSearch.move,drawn);
     assert.equal(await page.locator('.salvage-status').innerText(),tally);
     await shot('haul');
@@ -200,16 +201,15 @@ async function tour(lang, width, height) {
     await click('.lock-controls button');
     await collected('hardware',3);
     const till = await open('hardware',4);
-    const grab = () => page.waitForFunction(()=>{
-      const val = (node,key) => parseFloat(document.querySelector(node).style.getPropertyValue(key));
-      const d = val('.catch-needle','--needle')-val('.catch-band','--band-start');
-      if(d<1 || d>val('.catch-band','--band-size')-1) return false;
-      document.querySelector('.catch-action').click();
-      return true;
-    });
-    await grab();
-    await again('.catch-action');
-    await grab();
+    await bringOne(page);
+    await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).paidSearch.move.brought===1,key);
+    const passes = await page.locator('.salvage-status').innerText();
+    assert.match(passes,/1 \/ 2/);
+    await again('.reach-scene');
+    assert.equal(await page.locator('.salvage-status').innerText(),passes);
+    await shot('reach');
+    await bringOne(page);
+    await page.locator('.till-drawer[data-stage=choose]').waitFor();
     await again('.till-drawer[data-stage=choose]');
     assert.equal(await page.evaluate(()=>document.activeElement.tagName),'H3');
     await click('.till-book');
@@ -228,7 +228,7 @@ async function tour(lang, width, height) {
     assert.ok(bookRead(paid));
     assert.equal(paid.hoursLeft,till.hoursLeft-.75);
     assert.equal(paid.outing.shells,prepareSearch(till,4).value.graded('clean').shells);
-    console.log(lang,'lock, timing, gauge and uncollected shells OK');
+    console.log(lang,'lock, reach, gauge and uncollected shells OK');
 
     const garage = await open('garage',3,2,2);
     for(const card of await page.locator('.rummage-item:not(.loud)').all()) await card.locator('button').first().click();
@@ -292,6 +292,5 @@ async function tour(lang, width, height) {
   } finally { await page.close(); }
 }
 try {
-  await tour('fr',1280,720);
-  await tour('en',1366,768);
+  await Promise.all([tour('fr',1280,720), tour('en',1366,768)]);
 } finally { await browser.close(); }
