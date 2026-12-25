@@ -279,7 +279,7 @@ interface Hum {
 }
 
 /** Sounds held at a level: the recording of the same name, or a synthesised stand-in. */
-export type HumId = 'radio_static' | 'radio_whistle' | 'relay_hum';
+export type HumId = 'radio_static' | 'radio_whistle' | 'relay_hum' | 'pa_howl';
 /** Seconds a held recording loops over, when its file is longer than its loop (tools/audio-manifest.mjs). */
 const HUM_LOOP_END: Partial<Record<HumId, number>> = { relay_hum: 5.7 };
 
@@ -864,6 +864,15 @@ class AudioEngine {
       osc.connect(amp);
       osc.start();
       return { source: osc, amp, base: 0.035, pitch: osc.frequency };
+    }
+    if (name === 'pa_howl') {
+      // A mic hearing its own speaker: one note, with the edge an overdriven cone puts on it.
+      const osc = this.ctx.createOscillator();
+      osc.setPeriodicWave(this.ctx.createPeriodicWave(new Float32Array([0, 1, 0.34, 0.2, 0.07, 0.04]), new Float32Array(6)));
+      osc.frequency.value = 600;
+      osc.connect(amp);
+      osc.start();
+      return { source: osc, amp, base: 0.055, pitch: osc.frequency };
     }
     if (name === 'relay_hum') {
       // Mains hum through a transformer, until the recording is there.

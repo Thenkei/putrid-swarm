@@ -4,6 +4,7 @@ import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
 import { COURSE } from './fairground';
 import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
 import { Haul } from './haul';
+import { Howl } from './howl';
 import { PinLock } from './pin-lock';
 import { REACH_THINGS } from './reach';
 import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
@@ -27,6 +28,7 @@ export type SearchMove =
   | { kind: 'stack'; lifted: readonly number[] }
   | { kind: 'haul'; position: number; pulls: number }
   | { kind: 'reach'; brought: number; trips: number }
+  | { kind: 'howl'; dead: number; heads: number }
   | { kind: 'records'; album: number; landed: boolean }
   | { kind: 'directory'; page: 'index' | 'address' }
   | { kind: 'vachette'; gates: number; untimed: boolean }
@@ -46,7 +48,7 @@ const items = (xs: unknown, max: number, last: number = RUMMAGE.items - 1): xs i
 
 function parseMove(state: GameState, raw: unknown, key: string, deal: string): SearchMove | undefined {
   if (!raw || typeof raw !== 'object' || state.where === 'home' || state.where === 'road') return;
-  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips, digits, clicks, held, height, pushes } = raw as Record<string, unknown>;
+  const { kind, weight, turns, rotations, rings, probed, taken, album, landed, page, gates, untimed, found, lifted, position, pulls, pan, known, weighings, brought, trips, dead, heads, digits, clicks, held, height, pushes } = raw as Record<string, unknown>;
   const tuning = PUZZLE_CURVE[puzzleLevel(state)];
   const rng = spotRng(state.seed, state.where, key, deal);
   switch (kind) {
@@ -96,6 +98,9 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
     case 'reach':
       // Nothing comes out without a trip under, and the last thing out ends the search.
       if (count(brought, REACH_THINGS - 1) && count(trips, Number.MAX_SAFE_INTEGER) && trips >= brought) return { kind, brought, trips };
+      break;
+    case 'howl':
+      if (count(dead, tuning.howl.notes) && count(heads, Number.MAX_SAFE_INTEGER) && new Howl(rng, tuning.howl).resume(dead, heads)) return { kind, dead, heads };
       break;
     case 'records':
       if (count(album, 2) && typeof landed === 'boolean') return { kind, album, landed };

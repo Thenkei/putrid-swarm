@@ -4,7 +4,7 @@
 const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true, import: 'default', query: '?url' });
 
 export type PropName =
-  | 'alternator' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
+  | 'alternator' | 'amp' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'caster' | 'crate' | 'fridge' | 'howl-room' | 'mic' | 'street-away' | 'street-turned' | 'hand' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
   | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut'
   | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver' | 'bag-back' | 'bag-front';

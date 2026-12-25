@@ -15,7 +15,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 from search_bag import BAG, layer_of, whole_bag
 from search_locks import LOCKS
@@ -78,6 +78,16 @@ def ground(source, box, size, shade=1.0, tint=None):
         grey = pixels.mean(2, keepdims=True)
         pixels = grey / 128 * np.array(tint, np.float32)
     return pixels.clip(0, 255).astype(np.uint8)
+
+
+def unkeyed(picture):
+    """Magenta to transparency, and its glow off the ink."""
+    r, g, b = (picture[..., i].astype(np.float32) for i in range(3))
+    key = np.minimum(r, b) - g
+    alpha = 1 - np.clip((key - 40) / 110, 0, 1)
+    rim = cv2.dilate((alpha < 1).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    spill = np.where(rim, np.maximum(key, 0), 0)
+    return np.dstack([r - spill, g, b - spill, alpha * 255]).clip(0, 255).astype(np.uint8)
 
 
 # ── Hugo's hand, from the sheet where he takes the jump leads: the handle in his fist becomes the line's end.
@@ -166,6 +176,71 @@ def battery():
     picture[face] = picture[np.minimum(yy + 36, picture.shape[0] - 1), xx - 78][face]
     return fit(cut(picture, [(348, 108), (384, 78), (398, 92), (505, 34), (520, 24), (530, 40), (555, 50), (570, 46), (590, 62), (622, 78), (620, 140), (614, 222),
                              (460, 308), (440, 300), (354, 252), (350, 140)], 3, 9), 220)
+
+
+# ── The grocer's fridge from its shelves down, its side panel off. The hatch stays empty: the game draws the copper coil in it, and unrolls it.
+def fridge():
+    k = 6
+    picture = Image.fromarray(paint(GROCER)[96:384, 618:840]).resize((222 * k, 288 * k), Image.LANCZOS)
+    pen = ImageDraw.Draw(picture)
+    at = lambda points: [((x - 618) * k, (y - 96) * k) for x, y in points]
+    # What the panel hid. Its edges run the way the side of the fridge does.
+    pen.polygon(at([(638, 236), (686, 250), (686, 327), (638, 311)]), fill=INK)
+    pen.polygon(at([(640, 239), (684, 252), (684, 324), (640, 309)]), fill=(38, 28, 20))
+    pen.line(at([(638, 236), (686, 250), (686, 327), (638, 311), (638, 236)]), fill=INK, width=2 * k, joint="curve")
+    for x, y in ((641, 232), (683, 244.5), (641, 316), (683, 330)):
+        pen.ellipse([*at([(x - 1.6, y - 1.6)])[0], *at([(x + 1.6, y + 1.6)])[0]], fill=(216, 200, 160), outline=INK, width=k // 2)
+    source = paint(GROCER).copy()
+    source[96:384, 618:840] = np.asarray(picture.resize((222, 288), Image.LANCZOS))
+    # The door goes on past the edge of the scene, so it is cut straight there.
+    return fit(cut(source, [(633, 100), (633, 337), (640, 347), (694, 365), (704, 370), (713, 364), (788, 336), (806, 327), (830, 339), (830, 100)], 3, 5), 340)
+
+
+# ── The Mayor's PA: the hall it howls in, its amplifier, the mic in Hugo's hand, and whoever is out in the street.
+HALL = "plate_loc_townhall"
+
+
+def unrolled(quad, size, shade=1.0):
+    """A stretch of the hall's leaning wall laid straight, then repeated over the width, turned back on itself."""
+    (w, h), width = size, 960
+    warp = cv2.getPerspectiveTransform(np.float32(quad), np.float32([(0, 0), (w, 0), (w, h), (0, h)]))
+    piece = cv2.warpPerspective(paint(HALL), warp, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    run = np.hstack([piece if i % 2 == 0 else piece[:, ::-1] for i in range(width // w + 1)])[:, :width]
+    return run.astype(np.float32) * shade
+
+
+def howl_room():
+    """From the top: the street, the low wall that closes the hall on it, then the floor."""
+    street = np.asarray(Image.fromarray(paint("plate_village_one_arm")[205:280, 700:1300]).resize((960, 120), Image.LANCZOS)).astype(np.float32)
+    room = np.vstack([street[:100] * .62, unrolled([(205, 863), (405, 940), (378, 963), (178, 881)], (232, 24), .96),
+                      unrolled([(262, 925), (404, 981), (404, 1006), (262, 950)], (170, 24), .62), ground(HALL, (415, 698, 300, 60), (960, 188), .62)])
+    for y in (100, 124, 148):
+        room[y - 1:y + 2] = INK
+    # The wall's own shadow, on the boards.
+    room[149:] *= np.clip(.55 + np.arange(room.shape[0] - 149) / 60, 0, 1)[:, None, None]
+    return room.clip(0, 255).astype(np.uint8)
+
+
+def amp():
+    return fit(cut(HALL, [(107, 692), (110, 684), (120, 681), (192, 654), (204, 651), (216, 655), (262, 668), (276, 672), (277, 684), (275, 700), (275, 770), (277, 818),
+                          (266, 826), (256, 827), (188, 853), (172, 857), (160, 852), (150, 846), (118, 830), (108, 822), (105, 800), (105, 740)], 3, 5), 230)
+
+
+def mic():
+    # Down to where the lower edge of the scene hides the sleeve, however high it is held.
+    return fit(trim(unkeyed(paint("hands_radio_mic_right")[150:940, 1180:1536]))[:540], 196)
+
+
+def street(side):
+    """Five of them over the wall, in cells of the same size, so that each can turn on its own."""
+    w, h = 155, 130
+    strip = Image.new("RGBA", (w * 5, h))
+    for i, (kind, column, size) in enumerate((("brute", 2, 1.12), ("shambler", 2, 1), ("runner", 0, 1.08), ("shambler", 1, 1.04), ("brute", 1, 1.06))):
+        figure = trim(unkeyed(paint(f"gait_en_{kind}_{side}")[:512, column * 384:(column + 1) * 384]))
+        figure = fit(figure, round(figure.shape[1] * 244 * size / figure.shape[0]))
+        chest = np.nonzero(figure[:h, :, 3] > 128)[1]
+        strip.alpha_composite(Image.fromarray(figure[:h - 4]), (max(0, round(w * (i + .5) - chest.mean())), 4)) if figure.shape[1] <= strip.width else None
+    return np.asarray(strip)
 
 
 # ── The wrench of the red tool cart, laid flat.
@@ -568,6 +643,12 @@ PROPS = {
     "muffler": lambda: fit(cut(GARAGE, [(1342, 236), (1358, 238), (1364, 233), (1380, 236), (1412, 248), (1418, 262), (1424, 266), (1422, 278), (1410, 280), (1402, 286),
                                         (1376, 278), (1358, 266), (1356, 256), (1344, 250)], 3, 3), 220),
     "battery": battery,
+    "fridge": fridge,
+    "howl-room": howl_room,
+    "amp": amp,
+    "mic": mic,
+    "street-away": lambda: street("back"),
+    "street-turned": lambda: street("front"),
     "jerrycan": lambda: fit(cut("plate_lift_raised", [(245, 250), (250, 240), (262, 238), (276, 238), (283, 246), (287, 252), (287, 290), (246, 290)], 3, 3), 160),
     "ground-shed": lambda: ground(SHED, (528, 660, 470, 226), (960, 460), .8),
     "ground-hardware": lambda: ground("plate_loc_hardware", (772, 846, 288, 138), (960, 460), .72),
@@ -585,17 +666,7 @@ PROPS["held-chair"] = lambda: fit(cut("plate_loc_townhall", CHAIR, 3, 1), 150)
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 
 # Backgrounds fill their frame; everything else comes on magenta.
-OPAQUE = {"wreck-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
-
-
-def unkeyed(picture):
-    """Magenta to transparency, and its glow off the ink."""
-    r, g, b = (picture[..., i].astype(np.float32) for i in range(3))
-    key = np.minimum(r, b) - g
-    alpha = 1 - np.clip((key - 40) / 110, 0, 1)
-    rim = cv2.dilate((alpha < 1).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
-    spill = np.where(rim, np.maximum(key, 0), 0)
-    return np.dstack([r - spill, g, b - spill, alpha * 255]).clip(0, 255).astype(np.uint8)
+OPAQUE = {"wreck-room", "howl-room", "boards", *(name for name in PROPS if name.startswith("ground-"))}
 
 
 def framed(rgba, stand_in):

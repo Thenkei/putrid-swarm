@@ -1,5 +1,6 @@
 import './scavenge.css';
 import { haulBoard } from './haul-board';
+import { howlBoard } from './howl-board';
 import { MowerAtWork } from './mower-at-work';
 import { pinBoard } from './pin-board';
 import { reachBoard, type ReachFind } from './reach-board';
@@ -157,6 +158,7 @@ export class ScavengePanel {
       case 'stack': stackBoard(this.desk(plate), puzzle.piece, tuning.stack, rng); break;
       case 'haul': haulBoard(this.desk(plate), puzzle.load, tuning.haul, rng); break;
       case 'reach': reachBoard(this.desk(plate), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
+      case 'howl': howlBoard(this.desk(plate), tuning.howl, rng); break;
     }
   }
 
@@ -204,6 +206,7 @@ export class ScavengePanel {
 
   close(): void {
     this.closed = true;
+    this.letGo?.();
     this.mower?.stop(0.12);
     this.root.remove();
   }

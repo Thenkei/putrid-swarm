@@ -1,6 +1,7 @@
 // The town's puzzles tighten as the campaign wears on. The opening days keep the boards the game was tuned
 // on; every later setting stays solvable by skill alone (tests/scavenge.test.ts proves it for each level).
 import type { HaulShape } from './haul';
+import type { HowlShape } from './howl';
 import type { PinShape } from './pin-lock';
 import type { ReachShape } from './reach';
 import type { RingShape } from './ring-lock';
@@ -46,6 +47,11 @@ export interface PuzzleTuning {
    */
   readonly reach: ReachShape;
   /**
+   * Smaller quiet places that drift faster, and others where the howl only drops, never on the first note: that one is
+   * there to learn on. It is heard from day 4, when the town hall opens.
+   */
+  readonly howl: HowlShape;
+  /**
    * The shallow notches get closer to the deep one, then there are two of them and nothing beside a notch tells
    * which it is. Whoever goes on until the full rise opens it just the same.
    */
@@ -60,21 +66,21 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
     catchWidth: 0.23, circuit: { side: 3, minRoute: 5 },
     rummage: { loud: 2, loudCost: 2, noise: 6 }, scale: { tags: 5, heaviest: 8 },
     stack: { pieces: 7, moves: 4, loose: 2 }, haul: { snags: 3, bite: [0.34, 0.56] },
-    reach: { blows: 3, pause: 2.4, warning: 0.6 },
+    reach: { blows: 3, pause: 2.4, warning: 0.6 }, howl: { notes: 2, quiet: 26, drift: 0, dips: 0 },
     rings: { slope: [2, 1], shallow: [2] }, pins: { pins: 3, play: 0.15, tell: 0.1 },
   },
   1: {
     catchWidth: 0.2, circuit: { side: 3, minRoute: 7 },
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
     stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
-    reach: { blows: 4, pause: 2.1, warning: 0.5 },
+    reach: { blows: 4, pause: 2.1, warning: 0.5 }, howl: { notes: 3, quiet: 21, drift: 8, dips: 2 },
     rings: { slope: [2, 1], shallow: [3] }, pins: { pins: 4, play: 0.125, tell: 0.08 },
   },
   2: {
     catchWidth: 0.17, circuit: { side: 4, minRoute: 8 },
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
     stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },
-    reach: { blows: 5, pause: 1.85, warning: 0.42 },
+    reach: { blows: 5, pause: 1.85, warning: 0.42 }, howl: { notes: 3, quiet: 16, drift: 14, dips: 2 },
     rings: { slope: [1, 0], shallow: [3, 3] }, pins: { pins: 5, play: 0.1, tell: 0.06 },
   },
 };

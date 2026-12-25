@@ -8,6 +8,7 @@
   stroke-linejoin: round;
 }
 .haul-load-string, .haul-load-parcel { --body: #cfa766; --lay: #f3d9a0; --thick: 3.4px; }
+.haul-load-copper { --body: #b9693a; --lay: #f3bd90; --thick: 4.4px; }
 .haul-load-crate { --body: #bd955c; --lay: #ecd09a; --thick: 5px; }
 /* A line that is about to give goes white. */
 .haul-scene.tight { --body: #f2c9a4; --lay: #fff3dc; }
@@ -15,6 +16,8 @@
 .haul-ink { stroke: var(--ink); stroke-width: calc(var(--thick) + 2.6px); }
 .haul-body { stroke: var(--body); stroke-width: var(--thick); }
 .haul-lay { stroke: var(--lay); stroke-width: calc(var(--thick) * .42); stroke-dasharray: 4 4; stroke-linecap: butt; }
+/* A tube shines along one side; only what is twisted shows its strands. */
+.haul-load-copper .haul-lay { stroke-dasharray: none; stroke-width: 1.4px; }
 .haul-ball { fill: var(--body); stroke: var(--ink); stroke-width: 2.4; }
 .haul-load-string .haul-snag .haul-body { stroke: #f0d298; stroke-width: 2.4; }
 .haul-load-string .haul-snag .haul-ink { stroke-width: 4.4; }

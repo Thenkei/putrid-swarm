@@ -1,0 +1,230 @@
+import './howl-board.css';
+import { Howl, HOWL, HOWL_FUMBLE, type HowlShape } from '../core/howl';
+import type { Rng } from '../core/rng';
+import { audio } from '../engine/audio';
+import { el } from '../engine/dom';
+import { durationLabel, fmt, S } from '../engine/i18n';
+import { setSvg, svg } from '../engine/svg';
+import { holdInPicture, showHeld } from './hold';
+import { move, painted, pointIn, shade, view, within, type Point } from './scene-parts';
+import type { SearchDesk } from './search-desk';
+
+/** Where the room the mic is moved in starts in the picture, on the speaker's side. */
+const CORNER: Point = { x: 160, y: 76 };
+const SPEAKER: Point = { x: 84, y: 106 };
+/** Those in the street stand over the wall in cells this size, one every `step`. */
+const STREET = { x: 174, y: -2, step: 60, width: 62, height: 52 } as const;
+const TURN_SECONDS = 0.26;
+
+/** Hertz of each note when it is almost gone: every one is lower than the one before. All of them rise as they swell. */
+const NOTES = [500, 405, 330] as const;
+const WAVES = [0, 1, 2, 3, 4] as const;
+const WAVE = { first: 38, last: 350, halfAngle: 0.62, perSecond: 0.85 } as const;
+
+/** Units a second the arrows move the mic at. A key has no light touch of its own: the lower the howl, the slower it goes. */
+const arrowSpeed = (level: number): number => 180 * Math.min(1, 0.3 + 1.1 * level);
+const ARROWS: Readonly<Record<string, Point>> = {
+  ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
+};
+
+/** One of them, seen from behind until the howl makes them turn. */
+function passerBy(i: number, still: boolean): { readonly root: SVGElement; turn(turned: boolean): void; update(dt: number): void } {
+  const { x, y, step, width, height } = STREET;
+  const left = x + i * step, middle = left + width / 2;
+  const [away, turned] = (['street-away', 'street-turned'] as const).map(name =>
+    svg('g', {}, [within(left, y, width, height, [painted(name, left - i * width, y, width * HOWL.heads, height)])])) as [SVGElement, SVGElement];
+  const root = svg('g', {}, [away, turned]);
+  let goal = 0, at = 0;
+  const show = (): void => {
+    // Edge on halfway round, which is where one drawing takes over from the other.
+    setSvg(root, { transform: `translate(${middle} 0) scale(${Math.max(0.05, Math.abs(1 - 2 * at)).toFixed(3)} 1) translate(${-middle} 0)` });
+    setSvg(away, { display: at < 0.5 ? 'inline' : 'none' });
+    setSvg(turned, { display: at < 0.5 ? 'none' : 'inline' });
+  };
+  show();
+  return {
+    root,
+    turn: on => {
+      goal = Number(on);
+      if (still) at = goal;
+      show();
+    },
+    update: dt => {
+      if (at === goal) return;
+      at += Math.sign(goal - at) * Math.min(Math.abs(goal - at), dt / TURN_SECONDS);
+      show();
+    },
+  };
+}
+
+/** The howl: move a live mic about until its speaker goes quiet, and keep it there until the note has died. */
+export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): void {
+  const s = S().scavenge.howl;
+  const howl = new Howl(rng, howlShape);
+  desk.hint(s.hint, fmt(s.allowance, { free: HOWL_FUMBLE.freeHeads, duration: durationLabel(HOWL_FUMBLE.minutesPerHead / 60) }));
+  if (desk.resume?.kind === 'howl') howl.resume(desk.resume.dead, desk.resume.heads);
+  let lost = desk.lostBefore;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const street = Array.from({ length: HOWL.heads }, (_, i) => passerBy(i, still));
+  // The nearest to the speaker hears it first.
+  const listen = (): void => street.forEach((one, i) => one.turn(i < howl.heads));
+  const waves = WAVES.map(() => svg('path', { class: 'howl-wave' }));
+  const amp = svg('g', {}, [painted('amp', 10, 36, 107, 128)]);
+  const hush = svg('circle', { class: 'howl-hush', r: 23, pathLength: 1, transform: 'rotate(-90)' });
+  // The middle of its grille, 22 across and 12 down in the painting, is what listens.
+  const mic = svg('g', {}, [painted('mic', -22, -12, 66, 128), hush]);
+  const picture = view('howl-scene', [svg('g', {}, [
+    painted('howl-room', 0, 0, 480, 168), ...street.map(({ root }) => root),
+    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, mic,
+  ])]);
+
+  const swell = el('i', { class: 'howl-level' });
+  const gauge = el('div', { class: 'scene-gauge howl-gauge' }, [el('span', { text: s.gauge }), el('div', { class: 'scene-track' }, [swell])]);
+  gauge.setAttribute('role', 'meter');
+  gauge.setAttribute('aria-label', s.gauge);
+  gauge.setAttribute('aria-valuemin', '0');
+  gauge.setAttribute('aria-valuemax', '100');
+  /** The keyboard's hold on the mic, and what to do with it in a few words. */
+  const grip = el('button', { class: 'salvage-piece howl-grip' });
+  const bench = el('div', { class: 'scene-bench' }, [gauge, grip]);
+  bench.prepend(picture);
+
+  /** From the moment it is picked up the mic is live, held or not, until the player looks away. */
+  let live = false;
+  const save = (): void => desk.progress({ kind: 'howl', dead: howl.dead, heads: howl.heads });
+  const count = (): void => {
+    const told = [fmt(s.notes, { n: howl.dead, total: howlShape.notes }), fmt(s.heads, { n: howl.heads, total: HOWL.heads })];
+    if (lost > 0) told.push(fmt(s.lost, { duration: durationLabel(lost / 60) }));
+    desk.status(told.join(' · '), lost > 0);
+  };
+
+  let time = 0;
+  let level = howl.level;
+  const draw = (): void => {
+    const shake = live && !still ? level : 0;
+    setSvg(amp, { transform: move({ x: shake * 1.1 * Math.sin(time * 97), y: shake * 0.7 * Math.sin(time * 83) }) });
+    setSvg(mic, { transform: move({ x: CORNER.x + howl.mic.x + shake * Math.sin(time * 91), y: CORNER.y + howl.mic.y + shake * Math.cos(time * 79) }) });
+    setSvg(hush, { 'stroke-dasharray': `${howl.dying.toFixed(3)} 1`, opacity: howl.dying > 0 ? 1 : 0 });
+    waves.forEach((wave, i) => {
+      const along = (i + (still ? 0.5 : time * WAVE.perSecond % 1)) / WAVES.length;
+      const r = WAVE.first + (WAVE.last - WAVE.first) * along;
+      const x = SPEAKER.x + r * Math.cos(WAVE.halfAngle), up = r * Math.sin(WAVE.halfAngle);
+      setSvg(wave, {
+        d: `M${x.toFixed(1)} ${(SPEAKER.y - up).toFixed(1)}A${r.toFixed(1)} ${r.toFixed(1)} 0 0 1 ${x.toFixed(1)} ${(SPEAKER.y + up).toFixed(1)}`,
+        stroke: `hsl(${(44 - 30 * level).toFixed(0)} 95% ${(84 - 24 * level).toFixed(0)}%)`,
+        'stroke-width': (1 + 4.5 * level).toFixed(2),
+        opacity: (Math.min(1, level * 2.2) * (1 - along) ** 0.7).toFixed(3),
+      });
+    });
+    swell.style.width = `${(level * 100).toFixed(1)}%`;
+    gauge.classList.toggle('loud', level > 0.66);
+    // A reader is told in steps it can follow, and of silence only when it is one.
+    gauge.setAttribute('aria-valuenow', String(Math.ceil(howl.level * 10) * 10));
+    const told = !live ? s.take : howl.level === 0 ? s.keep : howl.dipped ? s.drops : s.seek;
+    if (grip.textContent !== told) grip.textContent = told;
+  };
+  const sing = (): void => {
+    const note = NOTES[Math.min(howl.dead, NOTES.length - 1)]!;
+    // It never quite holds its pitch.
+    audio.hum('pa_howl', live && howl.level > 0 ? 0.1 + 0.9 * level : 0, note * (1 + 0.34 * level) * (1 + 0.008 * Math.sin(time * 33)));
+  };
+  const quiet = (): void => {
+    live = false;
+    held.clear();
+    showHeld(grip, false);
+    sing();
+    draw();
+  };
+
+  const held = new Set<string>();
+  const take = (): boolean => {
+    if (live) return true;
+    if (!desk.gesture()) return false;
+    live = true;
+    showHeld(grip, true);
+    audio.play('hand', 0.6);
+    save();
+    count();
+    return true;
+  };
+  showHeld(grip, false);
+  grip.addEventListener('click', take);
+  grip.addEventListener('keydown', event => {
+    if (!(event.key in ARROWS)) return;
+    event.preventDefault();
+    if (live) held.add(event.key);
+  });
+  grip.addEventListener('keyup', event => held.delete(event.key));
+  grip.addEventListener('blur', () => held.clear());
+
+  /** From the pointer to the mic: a finger pushes it from wherever it lies, so as not to cover it; a mouse has it in hand. */
+  let from: Point = { x: 0, y: 0 };
+  let pushing = false;
+  const follow = (event: PointerEvent): void => {
+    const { x, y } = pointIn(picture, event);
+    howl.carry({ x: x + from.x, y: y + from.y });
+  };
+  holdInPicture(picture, event => {
+    if (!take()) return;
+    const { x, y } = pointIn(picture, event);
+    pushing = true;
+    from = event.pointerType === 'mouse' ? { x: -CORNER.x, y: -CORNER.y } : { x: howl.mic.x - x, y: howl.mic.y - y };
+    follow(event);
+  }, () => { pushing = false; });
+  picture.addEventListener('pointermove', event => {
+    const pointer = event as PointerEvent;
+    if (!live || !(pushing || pointer.pointerType === 'mouse')) return;
+    if (pointer.pointerType === 'mouse') from = { x: -CORNER.x, y: -CORNER.y };
+    follow(pointer);
+  });
+  desk.onPause(quiet);
+
+  desk.everyFrame(dt => {
+    for (const one of street) one.update(dt);
+    if (!live) return;
+    time += dt;
+    if (held.size) {
+      const way = [...held].reduce((sum, key) => ({ x: sum.x + ARROWS[key]!.x, y: sum.y + ARROWS[key]!.y }), { x: 0, y: 0 });
+      const far = arrowSpeed(howl.level) * dt / Math.max(1, Math.hypot(way.x, way.y));
+      howl.carry({ x: howl.mic.x + way.x * far, y: howl.mic.y + way.y * far });
+    }
+    const events = howl.update(dt);
+    level += (howl.level - level) * (1 - Math.exp(-dt * 24));
+    for (const event of events) {
+      switch (event) {
+        case 'died':
+          audio.play('knob', 0.5, 0.8);
+          save();
+          count();
+          break;
+        case 'turned':
+          if (howl.toll > 0) lost += desk.fumble(howl.toll);
+          audio.play('groan', 0.32);
+          listen();
+          save();
+          count();
+          break;
+        case 'silence':
+          count();
+          level = 0;
+          quiet();
+          audio.play('knob', 0.8, 0.7);
+          // They forget what they had turned for.
+          for (const one of street) one.turn(false);
+          return desk.succeed();
+        case 'found':
+          listen();
+          count();
+          quiet();
+          return desk.miss(s.found, bench);
+      }
+    }
+    sing();
+    draw();
+  });
+  listen();
+  draw();
+  count();
+  desk.board.append(bench);
+}

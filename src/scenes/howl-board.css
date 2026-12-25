@@ -1,0 +1,21 @@
+/* The howl: a painted hall (search-props.ts), the waves drawn over it, how loud it is, and the button that takes the mic. */
+.howl-wave { fill: none; stroke-linecap: round; }
+/* Closes round the mic while the note dies. */
+.howl-hush { fill: none; stroke: #f7ecc4; stroke-width: 3.4; filter: drop-shadow(0 0 1.4px #1b130b) drop-shadow(0 0 1.4px #1b130b); }
+.howl-gauge .scene-track { background: #151810; }
+.howl-level { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
+.howl-gauge.loud .howl-level { background: linear-gradient(#ef9a70, #a33f22); }
+
+/* Those in the street are how far along the danger is: a low sheet shrinks the picture, and never cuts them off. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .howl-scene { width: min(100%, 120dvh); margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .howl-scene { animation: howl-breaks .26s ease-out; }
+}
+@keyframes howl-breaks {
+  22% { transform: translate(-4px, 2px); }
+  52% { transform: translate(3px, -1px); }
+  80% { transform: translateX(-1px); }
+}

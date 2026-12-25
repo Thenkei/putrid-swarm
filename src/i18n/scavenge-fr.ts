@@ -1,4 +1,4 @@
-import { circuit, directory, haul, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, howl, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 
 export const scavengeFr = {
   hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte jusque dans la rue. Une mauvaise prise et c’est fini.',
@@ -78,11 +78,19 @@ export const scavengeFr = {
     allowance: 'Au-delà de {free} tractions, chacune coûte {duration} de jour.',
     hold: 'Maintenir pour tirer',
     pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs : {n} / {total}',
-    gauge: { wire: 'Tension', string: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
+    gauge: { wire: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
     snapped: {
-      wire: 'Le fil a cassé net.', string: 'La ficelle a cassé.',
+      wire: 'Le fil a cassé net.', string: 'La ficelle a cassé.', copper: 'Le tube s’est fendu. Un demi-serpentin ne vaut plus rien.',
       parcel: 'La ficelle a cassé. Le colis reste sous la cuve.', crate: 'Le cliquet a lâché.',
     },
+  },
+  /** A live mic moved about until its speaker goes quiet (core/howl.ts). */
+  howl: {
+    hint: 'Le micro entend sa propre enceinte. Déplacez-le, à la souris, au doigt ou avec les flèches : le larsen baisse quand on approche du seul endroit où la salle ne renvoie rien. Gardez-le là jusqu’à ce que la note meure, puis cherchez la suivante. Là où il baisse sans se taire, cherchez ailleurs.',
+    allowance: 'Au-delà de {free} têtes tournées, chacune coûte {duration} de jour. La cinquième les fait tous entrer.',
+    take: 'Prendre le micro', seek: 'Chercher où il se tait', keep: 'Ne plus bouger', drops: 'Ici, il baisse seulement',
+    gauge: 'Larsen', notes: 'Notes : {n} / {total}', heads: 'têtes : {n} / {total}', lost: 'temps perdu : −{duration}',
+    found: 'Dans la rue, toutes les têtes se sont tournées. Ils entrent.',
   },
   /** A hand slid under something that keeps coming down (core/reach.ts). */
   reach: {
@@ -150,7 +158,7 @@ export const scavengeFr = {
     grocery: {
       batteries: rings('Antivol', 'Le présentoir à piles est fermé par un cadenas antivol, celui qui sert de démonstration à la caisse. Trois bagues, un repère en laiton, et les piles juste derrière la vitre.'),
       crates: scale('La bascule du primeur', 'La trappe tire sur la bascule. De l’autre côté, deux crochets vides à hauteur de cagette.', 'kg', 'Contrepoids', 'apples'),
-      fridge: circuit('Le serpentin', 'Le frigo est mort. Le cuivre du serpentin vaut de l’or, à condition de le sortir en un seul morceau.'),
+      fridge: haul('Le serpentin', 'Le frigo est mort. Le cuivre du serpentin vaut de l’or, à condition de le sortir en un seul morceau. Chaque coude accroche au passage.', 'copper'),
       trolley: timing('La quatrième roue', 'Le caddie dévale le parking. Sa roue folle se redresse une fraction de seconde à chaque tour.', 'Freiner', 'spin'),
       backroom: stack('Revenez demain', 'On a barricadé la porte avec ce qui traînait. Deux planches à la craie tiennent tout le reste. Par la vitre, je distingue des cagettes et une lampe de poche.', 'plank'),
       records: records(
@@ -177,7 +185,7 @@ export const scavengeFr = {
     },
     townhall: {
       boards: stack('Gouvernement de coalition', 'Les panneaux électoraux se sont effondrés, tous partis confondus. Deux sont encore solides, cochés à la craie. Pour les atteindre, il faudra écarter des candidats.', 'board'),
-      pa: circuit('Une minute de larsen', 'La sono de la Maire hurle encore. Dans la rue, des têtes se tournent. Le voyant de la charge de test est éteint.'),
+      pa: howl('Une minute de larsen', 'La sono de la Maire hurle encore : le micro entend sa propre enceinte. Dans la rue, des têtes se tournent. Débranchée d’un coup, elle claquerait jusqu’à l’église.'),
       sideboard: rings('L’argenterie', 'La Maire a cadenassé son buffet d’apparat : trois bagues, une cocarde, et la seule date qu’elle n’oublie jamais. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
       chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. Deux goupilles sortent de leur logement chaque fois que les assises s’alignent.', 'Tirer la goupille', 'swing'),
       leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),

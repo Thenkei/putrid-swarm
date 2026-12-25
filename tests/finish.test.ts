@@ -17,7 +17,7 @@ const visit = (state: GameState, id: LocationId): GameState => unwrap(travelTo(s
 const FINISHES: readonly Finish[] = ['clean', 'plain', 'rough'];
 
 describe('puzzle finish', () => {
-  const graded: Puzzle['kind'][] = ['scale', 'circuit', 'timing', 'rings', 'pins', 'rummage', 'stack', 'haul', 'reach'];
+  const graded: Puzzle['kind'][] = ['scale', 'circuit', 'timing', 'rings', 'pins', 'rummage', 'stack', 'haul', 'reach', 'howl'];
   const ungraded: Puzzle['kind'][] = ['records', 'directory', 'vachette'];
 
   it('covers every kind of puzzle the town deals', () => {

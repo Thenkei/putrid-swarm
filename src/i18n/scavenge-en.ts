@@ -1,4 +1,4 @@
-import { circuit, directory, haul, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
+import { circuit, directory, haul, howl, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
@@ -72,11 +72,18 @@ export const scavengeEn: typeof scavengeFr = {
     allowance: 'Past {free} pulls, each one costs {duration} of daylight.',
     hold: 'Hold to pull',
     pulls: 'Pulls: {n} of {free}', fumbled: 'Pulls: {n} · time lost: −{duration}', passed: 'snags: {n} / {total}',
-    gauge: { wire: 'Strain', string: 'Strain', parcel: 'Strain', crate: 'Ratchet' },
+    gauge: { wire: 'Strain', string: 'Strain', copper: 'Strain', parcel: 'Strain', crate: 'Ratchet' },
     snapped: {
-      wire: 'The wire snapped clean through.', string: 'The string snapped.',
+      wire: 'The wire snapped clean through.', string: 'The string snapped.', copper: 'The tube split. Nobody wants half a coil.',
       parcel: 'The string snapped. The parcel stays under the butt.', crate: 'The ratchet let go.',
     },
+  },
+  howl: {
+    hint: 'The mic hears its own speaker. Move it, with the pointer or the arrow keys: the howl falls as you near the one place where the hall throws nothing back. Keep it there until the note dies, then find the next one. Where it only drops, look elsewhere.',
+    allowance: 'Past {free} heads turned, each one costs {duration} of daylight. The fifth brings them all in.',
+    take: 'Take the mic', seek: 'Find where it goes quiet', keep: 'Keep it there', drops: 'It only drops here',
+    gauge: 'Howl', notes: 'Notes: {n} / {total}', heads: 'heads turned: {n} / {total}', lost: 'time lost: −{duration}',
+    found: 'Every head in the street has turned. They are coming in.',
   },
   reach: {
     hint: 'It always comes down in the same order: short pauses, then a long one. Count the blows, and go in as soon as the long one starts. Hold to reach in, let go to draw back.',
@@ -141,7 +148,7 @@ export const scavengeEn: typeof scavengeFr = {
     grocery: {
       batteries: rings('Anti-theft', 'The battery stand is locked with an anti-theft padlock, the one they demonstrate at the till. Three rings, a brass mark, and the batteries just behind the glass.'),
       crates: scale('The grocer’s seesaw', 'The hatch pulls on the scales. Two empty hooks hang at crate height on the other side.', 'kg', 'Counterweight', 'apples'),
-      fridge: circuit('The cooling coil', 'The fridge is dead. Its copper coil is worth a fortune if it comes out in one piece.'),
+      fridge: haul('The cooling coil', 'The fridge is dead. Its copper coil is worth a fortune if it comes out in one piece. Every bend catches on the way.', 'copper'),
       trolley: timing('The fourth wheel', 'The trolley rolls down the car park. For a split second every turn, the wobbly wheel straightens up.', 'Stamp brake', 'spin'),
       backroom: stack('Back tomorrow', 'Someone barred the door with whatever was lying about. Two chalked planks hold up the rest. I can see crates and a torch through the glass.', 'plank'),
       records: records(
@@ -168,7 +175,7 @@ export const scavengeEn: typeof scavengeFr = {
     },
     townhall: {
       boards: stack('Coalition government', 'The election boards have collapsed, all parties together. Two are still solid, ticked in chalk. Reaching them means setting a few candidates aside.', 'board'),
-      pa: circuit('A minute of feedback', 'The Mayor’s PA is still howling. Heads turn in the street. The test load light is out.'),
+      pa: howl('A minute of feedback', 'The Mayor’s PA is still howling: the mic hears its own speaker. Heads turn in the street. Pull the plug now and the bang will turn the rest.'),
       sideboard: rings('The family silver', 'The Mayor padlocked her dresser: three rings, a cockade, and the one date she never forgets. Inside it’s mostly extension leads, the 14 July fairy lights carefully coiled, and the complaints register. Your name is in it twice, for the mower.'),
       chairs: timing('Musical chairs, quorum of one', 'The stack of chairs sways. Two pins slide out of their sockets whenever the seats line up.', 'Pull pin', 'swing'),
       leaflets: rummage('End of the campaign', 'Under the stage sits a row of campaign cartons. Two hold not leaflets but the planks and brackets of the dismantled stand. Every carton you pull makes the stage creak.', 'Weigh', ['Tin ballot box', 'Badge crate', '“Vote wisely”', '“With you”', '“Together”', '“Fragile”'], 'Heavy, it knocks: wood', ['Light: leaflets', 'Rustling: posters'], 'weigh'),

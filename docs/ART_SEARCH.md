@@ -35,20 +35,33 @@ Fond, à mettre devant chaque prompt marqué **F** :
 
 Joindre comme référence de style le tableau du lieu (`art/raw/plate_loc_<lieu>.png`) quand l'outil accepte une image.
 
-## Tirer (treuil, ficelle, colis, épave)
+## Tirer (treuil, ficelle, serpentin, colis, épave)
 
 Montré par `src/scenes/haul-board.ts`.
 
 | Fichier | Taille | Préfixe | État | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
-| `hand` | 560×323 | O | découpe | La main d’Hugo sur la ligne, dans les cinq coins à tirer | A man's right forearm in a worn mustard-yellow jacket sleeve with a brown ribbed cuff, entering from the lower left, fist closed palm down around a short piece of thick rope that sticks out a little on both sides, the fist at the upper right corner of the picture. **Cadrage** : le milieu du poing à 85 % de la largeur et 15 % de la hauteur |
+| `hand` | 560×323 | O | découpe | La main d’Hugo sur la ligne, dans les six coins à tirer | A man's right forearm in a worn mustard-yellow jacket sleeve with a brown ribbed cuff, entering from the lower left, fist closed palm down around a short piece of thick rope that sticks out a little on both sides, the fist at the upper right corner of the picture. **Cadrage** : le milieu du poing à 85 % de la largeur et 15 % de la hauteur |
 | `rolls` | 420×255 | O | découpe | Rouleaux de grillage : remise et quincaillerie | A stack of three rolls of galvanised wire mesh tied with rusty straps, lying on their side, seen in three-quarter view from the left, a loose end of wire leaving the front roll on the left |
 | `spools` | 300×202 | O | découpe | Ficelle et fil : la Poste | Three spools side by side: a tall one of pale kitchen twine on the left with its loose end leaving to the left, a tiny one of waxed thread in front, a wooden drum of steel wire on the right |
+| `fridge` | 340×462 | O | montage | Le frigo de l’épicerie, vu de trois quarts, l’arrière ouvert. Le jeu dessine lui-même le tube dans la trappe | A tall cream-coloured 1960s shop fridge with a rounded top, seen in three-quarter view from its left side, front door closed on the right, chrome handle. In the narrow left side panel, a tall rectangular service hatch, open, with a riveted steel edge, showing only flat darkness inside: **no tube and no coil**, they are drawn by the game. **Cadrage** : donner la version provisoire comme image de référence, la trappe doit rester exactement au même endroit |
 | `butt` | 300×476 | O | découpe | La cuve au-dessus du colis : remise | A tall blue plastic rainwater butt with moulded hoops, a flat lid and a small brass tap low on the front, full and heavy, seen from slightly above |
 | `parcel` | 200×167 | O | montage | Le colis ficelé : sous la cuve et sur le chariot de la Poste | A cardboard parcel tied both ways with pale string knotted on top, one corner towards the viewer, slightly crushed |
 | `crate` | 260×138 | O | montage | Les deux caisses sous l’épave, et la caisse de la réserve | A heavy olive-brown wooden tool crate with riveted iron corners and three latches, long side towards the viewer, closed lid |
 | `wreck-room` | 960×381 | F | montage | Le fond de l’épave, le même décor que sa chute (`plate_lift_raised`) | A garage bay seen from the floor: two red two-post car lift columns at 18 % and 86 % of the width, a green workbench on the left, a corrugated metal wall behind, cracked stone floor with a few maple leaves, empty between the posts |
 | `wreck-car` | 603×201 | O | montage | La voiture qui descend cran après cran | The underside and lower body of a rusty grey-blue 1970s sedan seen from below and in front, two front wheels hanging, yellow lift arms under the sills; only the lower part of the car, the picture cuts it off flat at the top |
+
+## Larsen (sono de la mairie)
+
+Montré par `src/scenes/howl-board.ts`. Le micro suit la main du joueur, les têtes se retournent une à une.
+
+| Fichier | Taille | Préfixe | État | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `howl-room` | 960×336 | F | montage | Le fond : la salle, le muret et la rue derrière | A long low wide picture in two bands. Top third: a village lane at dusk in autumn, dark foliage and brick, deliberately dim and empty. A low brick wall with a flat coping runs straight across the whole width at one third of the height. Below it: the warm wooden floorboards of a meeting room, bare. **Cadrage** : le dessus du muret entre 30 % et 37 % de la hauteur, bien horizontal |
+| `amp` | 230×275 | O | découpe | L’enceinte qui hurle, à gauche | A battered blue-grey guitar amplifier with brass corner guards, a row of cream knobs on an orange panel along the top, a dark speaker grille on its right-hand face, a carrying strap, three-quarter view, standing on the floor |
+| `mic` | 196×379 | O | découpe | La main d’Hugo et le micro, que le joueur déplace | A man's right hand holding a black handheld radio microphone upright in front of him, seen from behind the hand, dark metal grille at the top, short coiled cord hanging from the bottom, sleeve of a worn mustard-yellow jacket leaving through the bottom right. **Cadrage** : le milieu de la grille à 33 % de la largeur et 18 % de la hauteur |
+| `street-away` | 775×130 | O | découpe | Les cinq infectés dans la rue, de dos | A sprite strip of five equal cells side by side with no gap, one figure per cell, cut at the waist, seen from behind and leaning slightly forward: a butcher in a stained apron, a villager in a waistcoat and flat cap, a cyclist with a helmet and a blue jersey, the same villager, the same butcher |
+| `street-turned` | 775×130 | O | découpe | Les mêmes, retournés vers la salle | The same strip, same five figures in the same order and at the same size, now turned towards the viewer: grey-green infected faces, empty eyes, mouths open |
 
 ## Piles (planches, barrières, panneaux, clés)
 
@@ -176,7 +189,8 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 ## Ce qui n'a pas de fichier
 
 Quelques pièces doivent plier, tourner ou changer de longueur et restent tracées en SVG ou en CSS : les lignes, leurs
-nœuds et leurs boucles, le piquet de fer, les pavés et les deux blocs sous la cuve (`haul-board.ts`), la chaîne de la
+nœuds et leurs boucles, le serpentin de cuivre, le piquet de fer, les pavés et les deux blocs sous la cuve
+(`haul-board.ts`), les ondes du larsen et l'anneau autour du micro (`howl-board.ts`), la chaîne de la
 couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
 fil de fer qui les pousse (`pin-board.ts`), le fléau, le pied et le cadran de la balance (`scale-board.ts`), les pièces des circuits
 (`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.

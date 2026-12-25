@@ -108,6 +108,18 @@ describe('resuming a paid search', () => {
     for (const [brought, trips] of [[2, 2], [1, 0], [-1, 3], [0, -1], [.5, 2], [1, 1.5], ['1', 2], [1, null]]) expect(saved(brought, trips)).toBeUndefined();
   });
 
+  it('brings a howl back on the note it had got to, with the heads that had turned', () => {
+    const before = visit('townhall', 6);
+    const pa = LOCATIONS.townhall.spots.findIndex(spot => spot.key === 'pa');
+    const saved = (dead: unknown, heads: unknown) => resume(pay(before, pa, { kind: 'howl', dead, heads } as SearchMove)).paidSearch?.move;
+    for (const [dead, heads] of [[0, 0], [2, 4], [1, 3]]) expect(saved(dead, heads)).toEqual({ kind: 'howl', dead, heads });
+    // The last note dead or the last head turned: that search was over.
+    for (const [dead, heads] of [[3, 0], [0, 5], [-1, 0], [0, -1], [.5, 0], ['1', 0], [1, null]]) expect(saved(dead, heads)).toBeUndefined();
+    // Saved when the PA was still a circuit to repair: the half hour stands, the mic is there to take.
+    const former = { kind: 'circuit', turns: 2, rotations: Array(16).fill(0).fill(1, 0, 2) } as const;
+    expect(resume(pay(before, pa, former)).paidSearch?.move).toEqual(former);
+  });
+
   it('brings a ring padlock back on digits it can have been rolled to, the Mayor’s on her own code', () => {
     const spotOf = (id: 'grocery' | 'townhall', key: string) => {
       const before = visit(id, 6);

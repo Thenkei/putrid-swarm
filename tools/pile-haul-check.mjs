@@ -58,6 +58,18 @@ async function pile({ page, read, open, collected, shot }) {
   const mesh = await open('hardware', 'meshrolls');
   await drawHaul(page, await mouseOn(page)());
   console.log(`haul: home by mouse, ${await collected(mesh, 'hardware', 'meshrolls')} minutes in all`);
+
+  // The fridge's coil comes off its frame as it is pulled: none of it is left at the end.
+  const fridge = await open('grocery', 'fridge');
+  // Second of the lines drawn: the pile at the staple, the coil, the tube, its loose end.
+  const coil = () => page.locator('.haul-load-copper .haul-line').nth(1).locator('.haul-body').evaluate(tube => tube.getTotalLength());
+  const whole = await coil();
+  let unrolled = false;
+  const hands = await mouseOn(page)();
+  await drawHaul(page, { ...hands, until: async () => unrolled = await coil().catch(() => whole) < whole * .6 });
+  assert.ok(unrolled, 'the coil goes as the tube comes');
+  await drawHaul(page, hands);
+  console.log(`haul: the fridge’s coil unrolled, ${await collected(fridge, 'grocery', 'fridge')} minutes in all`);
 }
 
 async function haul({ page, read, load, open, shot, status }) {
