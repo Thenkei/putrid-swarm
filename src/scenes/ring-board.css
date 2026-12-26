@@ -11,15 +11,20 @@
 .ring-scene { position: relative; aspect-ratio: 480 / 168; }
 .ring-picture { display: block; width: 100%; height: 100%; }
 .ring-digit {
-  fill: #2a190b;
-  stroke: #f4d99a66;
-  stroke-width: 1.4;
+  fill: #1f120a;
+  stroke: #ffe4a592;
+  stroke-width: 1.6;
   paint-order: stroke;
   font: 700 34px/1 var(--hud-font);
   text-anchor: middle;
   dominant-baseline: central;
 }
-.ring-milling { fill: none; stroke: #3c260f; stroke-width: 1; }
+.ring-index, .ring-milling {
+  fill: none;
+  stroke: #3c210f;
+  filter: drop-shadow(0 1px 0 #ffda828a);
+}
+.ring-index { stroke-width: 1.8; }
 .ring-fault { display: none; fill: #7a1d1040; stroke: #d0573c; stroke-width: 3; }
 .ring-jammed .ring-fault { display: inline; }
 

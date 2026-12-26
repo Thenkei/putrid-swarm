@@ -957,7 +957,10 @@ PROPS["held-chair"] = chair
 PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 
 # Backgrounds fill their frame; everything else comes on magenta.
-OPAQUE = {"wreck-room", "howl-room", "tool-wall", "bike-room", *(name for name in PROPS if name.startswith("ground-"))}
+OPAQUE = {
+    "wreck-room", "howl-room", "tool-wall", "bike-room", "minitel", *(name for name in PROPS if name.startswith("ground-")),
+    "record-rain", "record-polka", "record-midnight", "record-baskets", "record-flour", "record-window",
+}
 
 
 # Original frame width, height and ink rectangle (x, y, width, height). Re-running
@@ -969,7 +972,7 @@ def painted_final(name):
     # Both layers of the bag come out of one picture: two could never be painted to fit.
     key = "bag" if name in BAG else name
     source = RAW / "search" / f"{key}.png"
-    if not source.exists():
+    if not source.exists() and name in PROPS:
         return None
     w, h, left, top, width, height = FRAMES[key]
     picture = Image.open(source).convert("RGB")
@@ -986,7 +989,7 @@ def painted_final(name):
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-for name in sys.argv[1:] or PROPS:
+for name in sys.argv[1:] or sorted((FRAMES.keys() - {"bag"}) | BAG.keys()):
     final = painted_final(name)
     picture = PROPS[name]() if final is None else final
     path = OUT / f"{name}.webp"

@@ -1,15 +1,17 @@
 /* The key lock seen through its side: pins pushed up with a wire, where they are seen or by their number. */
-.pin-bore { fill: #1a120a; stroke: #1b130b; stroke-width: 1.6; }
+.pin-bore { fill: #1b120c; stroke: #100a07; stroke-width: 1.6; filter: drop-shadow(1px 0 0 #f9bc6eaa); }
 /* A cut let go of anywhere in this band holds. It gets thinner as the week goes by. */
 .pin-band { fill: #ffe3a0; opacity: .82; }
 .pin-band-shell { opacity: .4; }
 .pin-line { fill: none; stroke: #ffe6a6; stroke-width: 1.6; opacity: .85; }
 .pin-edge { fill: none; stroke: #ffe6a6; stroke-width: 1.4; }
-.pin-spring-ink, .pin-spring, .pin-wire-ink, .pin-wire { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.pin-spring-ink { stroke: #120c06; stroke-width: 4; }
-.pin-spring { stroke: #a7a797; stroke-width: 1.8; }
+.pin-coil, .pin-wire-ink, .pin-wire, .pin-wire-glint { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pin-spring-back { stroke: #635440; stroke-width: 2.8; }
+.pin-spring { stroke: #a69377; stroke-width: 3; }
+.pin-spring-glint { stroke: #fff1ce; stroke-width: 1.1; }
 .pin-wire-ink { stroke: #1b130b; stroke-width: 6; }
-.pin-wire { stroke: #cfd2c4; stroke-width: 3; }
+.pin-wire { stroke: #939384; stroke-width: 3.5; }
+.pin-wire-glint { stroke: #fff0cf; stroke-width: 1.4; transform: translateY(-.7px); }
 /* Where the brass pin ends: what has to come level with the edge. */
 .pin-cut { fill: none; stroke: #fff4cf; stroke-width: 2.6; }
 .pin-level .pin-cut { stroke: #fffdf0; stroke-width: 3.6; }

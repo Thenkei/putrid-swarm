@@ -13,7 +13,7 @@ import type { SearchDesk } from './search-desk';
 const CORNER: Point = { x: 160, y: 76 };
 const SPEAKER: Point = { x: 84, y: 106 };
 /** Those in the street stand over the wall in cells this size, one every `step`. */
-const STREET = { x: 174, y: -2, step: 60, width: 62, height: 52 } as const;
+const STREET = { x: 174, y: 1, step: 60, width: 62, height: 49 } as const;
 const TURN_SECONDS = 0.26;
 
 /** The mic hangs back from its head by this much, in degrees, and swings a little farther behind a quick move. */

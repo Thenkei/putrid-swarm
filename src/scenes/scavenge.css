@@ -195,7 +195,7 @@
   }
 }
 @container play (max-width: 355px) {
-  .scavenge .directory-screen { padding: 8px; }
+  .scavenge .directory-screen { padding-inline: 9%; }
   .scavenge .record-albums, .scavenge .record-targets { gap: 4px; }
-  .scavenge .record-albums .salvage-piece { font-size: 14px; }
+  .scavenge :is(.record-albums, .record-targets) .salvage-piece { font: 600 15px/1.1 var(--hud-font); }
 }

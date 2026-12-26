@@ -26,12 +26,29 @@ const MOUTH: Point = { x: 346, y: 151 };
 /** The barrel shuts on a pin again and again: how often it shivers, and for how long. Whoever watches knows which one. */
 const SHIVER = { every: 2.2, seconds: 0.45 } as const;
 
-/** A coil from the top of its bore down to that depth. */
-const coil = (foot: number): string => {
-  const turns = 7;
-  const step = (foot - BORE.top) / turns;
-  return `M0 ${BORE.top}${Array.from({ length: turns }, (_, i) => `L${i % 2 ? -7 : 7} ${(BORE.top + step * (i + 0.5)).toFixed(1)}`).join('')}L0 ${foot.toFixed(1)}`;
-};
+/** Each half-turn catches the light on the way across and falls into shadow on its return. */
+function coil(): { root: SVGElement; compress(foot: number): void } {
+  const back = svg('path', { class: 'pin-spring-back' });
+  const front = svg('path', { class: 'pin-spring' });
+  const glint = svg('path', { class: 'pin-spring-glint', transform: 'translate(0 -.5)' });
+  let last = 0;
+  return {
+    root: svg('g', { class: 'pin-coil' }, [back, front, glint]),
+    compress(foot) {
+      if (foot === last) return;
+      last = foot;
+      const turns = 5;
+      const half = (foot - BORE.top) / (turns * 2);
+      const d = Array.from({ length: turns }, (_, i) => {
+        const y = BORE.top + i * 2 * half;
+        return `M-7 ${y.toFixed(1)}c0 3 14 ${(half - 3).toFixed(1)} 14 ${half.toFixed(1)}`;
+      }).join('');
+      setSvg(back, { d, transform: `translate(0 ${half.toFixed(1)}) scale(-1 1)` });
+      setSvg(front, { d });
+      setSvg(glint, { d });
+    },
+  };
+}
 
 interface PinView {
   readonly root: SVGElement;
@@ -49,11 +66,11 @@ function pinView(x: number, cut: number, play: number): PinView {
     svg('path', { class: 'pin-cut', d: `M${-PIN.width / 2} ${TIP - length}h${PIN.width}` }),
   ]);
   const driver = painted('pin-driver', -PIN.width / 2, -PIN.driver, PIN.width, PIN.driver);
-  const spring = ['pin-spring-ink', 'pin-spring'].map(name => svg('path', { class: name }));
+  const spring = coil();
   const root = svg('g', { class: 'pin-column', transform: move({ x, y: 0 }) }, [
     svg('rect', { class: 'pin-bore', x: -BORE.width / 2, y: BORE.top, width: BORE.width, height: BORE.foot - BORE.top }),
     svg('rect', { class: 'pin-band', x: -BORE.width / 2, y: EDGE - band, width: BORE.width, height: band }),
-    ...spring, driver, key,
+    spring.root, driver, key,
     svg('path', { class: 'pin-edge', d: `M${-BORE.width / 2} ${EDGE}h${BORE.width}` }),
   ]);
   return {
@@ -61,8 +78,7 @@ function pinView(x: number, cut: number, play: number): PinView {
     draw(up, foot, shiver) {
       setSvg(key, { transform: move({ x: shiver, y: -up * TRAVEL }) });
       setSvg(driver, { transform: move({ x: shiver, y: foot }) });
-      const d = coil(foot - PIN.driver);
-      for (const line of spring) setSvg(line, { d });
+      spring.compress(foot - PIN.driver);
     },
   };
 }
@@ -79,8 +95,9 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   const apart = Math.min(APART, (WINDOW.right - WINDOW.left - 24) / shape.pins);
   const columns = lock.cuts.map((cut, pin) => pinView(WINDOW.middle + (pin - (shape.pins - 1) / 2) * apart, cut, shape.play));
   const shackle = svg('g', {}, [painted('pin-shackle', 4, 24, 90, 120)]);
-  const wire = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
-  const broken = ['pin-wire-ink', 'pin-wire'].map(name => svg('path', { class: name }));
+  const strandPaths = () => ['pin-wire-ink', 'pin-wire', 'pin-wire-glint'].map(name => svg('path', { class: name }));
+  const wire = strandPaths();
+  const broken = strandPaths();
   const picture = view('pin-scene', [svg('g', {}, [
     ...setting(desk.room, desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
     svg('rect', { class: 'pin-band pin-band-shell', x: WINDOW.left, y: EDGE - shape.play * TRAVEL, width: WINDOW.right - WINDOW.left, height: shape.play * TRAVEL }),

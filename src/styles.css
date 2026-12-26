@@ -6375,10 +6375,9 @@ button:disabled {
   align-content: center;
   min-height: 204px;
   overflow: hidden;
-  padding: 18px 16px 14px;
-  border: 6px ridge #626350;
+  padding: 32px 42px 44px;
   border-radius: 9px;
-  background: radial-gradient(ellipse at 50% 35%, #213821, transparent 78%), #0a140c;
+  background: url('./assets/search/minitel.webp') center / 100% 100% no-repeat #0a140c;
   box-shadow: inset 0 0 24px #000b;
   color: #c6f4a2;
   font: 17px/1.3 'Courier New', monospace;
@@ -6386,7 +6385,8 @@ button:disabled {
 .directory-screen::before, .directory-screen::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 10% 6% 15%;
+  border-radius: 6%;
   pointer-events: none;
 }
 .directory-screen::before { z-index: -1; background: repeating-linear-gradient(#0000 0 3px, #0003 3px 4px); }
@@ -6396,8 +6396,15 @@ button:disabled {
   gap: 8px;
 }
 .directory-screen p { margin: 4px 2px; text-shadow: 0 0 8px #acd77f61; }
-.directory-screen .salvage-piece { background: #16241b; border-color: #61765b; color: inherit; font: inherit; }
-.directory-screen[data-page=standby] { background-color: #090f0a; }
+.directory-screen .salvage-piece {
+  background: #42774b24;
+  border-color: #8ed97582;
+  color: inherit;
+  text-shadow: 0 0 7px #9ffb7399;
+  box-shadow: inset 0 0 12px #80cf6821;
+  font: inherit;
+}
+.directory-screen[data-page=standby] button::before { content: ''; display: inline-block; width: .56em; height: 1em; margin-right: .55em; vertical-align: middle; background: currentColor; }
 @media (prefers-reduced-motion:no-preference) {
   .directory-screen[data-page=index]::after { animation: directory-wake .36s steps(9, end); }
   .directory-screen[data-page=address]::after { animation: directory-page .28s steps(7, end); }
@@ -6488,58 +6495,70 @@ button:disabled {
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
-.record-albums .salvage-piece {
+.board-records {
+  background: linear-gradient(#1b100761, #160b04a8), url('./assets/search/ground-counter.webp') center / cover;
+}
+.record-albums [data-cover='0'] { --art: url('./assets/search/record-rain.webp'); }
+.record-albums [data-cover='1'] { --art: url('./assets/search/record-polka.webp'); }
+.record-albums [data-cover='2'] { --art: url('./assets/search/record-midnight.webp'); }
+.record-targets [data-target=baskets] { --art: url('./assets/search/record-baskets.webp'); }
+.record-targets [data-target=flour] { --art: url('./assets/search/record-flour.webp'); }
+.record-targets [data-target=window] { --art: url('./assets/search/record-window.webp'); }
+/* The bilingual titles sit on the unprinted lower third of the sleeves. */
+.record-albums .salvage-piece, .record-targets .salvage-piece {
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 10px;
-  min-height: 144px;
-  padding: 12px 7px;
-  border: 1px solid #683e33;
-  border-radius: 2px;
-  background: #75403d;
-  color: #fff0ca;
-  font: bold 17px/1.15 var(--slab-font);
+  align-content: end;
+  min-width: 0;
+  padding: min(61%, 100px) 6px 9px;
+  border: 1px solid #241507;
+  border-radius: 3px;
+  background: linear-gradient(transparent 46%, #110b0799 69%, #110b07ba), var(--art) top center / 100% auto no-repeat, #261b11;
+  color: #fff3d4;
+  font: bold 16px/1.1 var(--slab-font);
+  text-wrap: balance;
+  text-shadow: 0 1px 2px #100905;
+  box-shadow: inset 0 0 0 1px #fff0ba55, 1px 3px 0 #23150d, 2px 6px 6px #10060099;
 }
-.record-albums [data-cover='1'] { background: #525b36; border-color: #4e4f35; }
-.record-albums [data-cover='2'] { background: #334c5d; border-color: #35404e; }
-.record-albums .salvage-piece::before, .record-flight {
-  content: '';
-  width: 47px;
-  height: 47px;
-  border: 1px solid #170f0c;
-  border-radius: 50%;
-  background: radial-gradient(circle, #141414 0 6%, #e6ab60 7% 31%, transparent 32%),
-    repeating-radial-gradient(circle, #353131 0 1px, #211d1c 2px 3px);
-  box-shadow: 2px 4px 4px #0006;
-}
-.record-targets .salvage-piece { min-height: 52px; }
+.record-targets .salvage-piece { padding-top: min(56%, 86px); font-family: var(--hud-font); font-size: 18px; }
 .record-lane {
   position: relative;
-  height: 63px;
+  height: 53px;
   margin-bottom: 8px;
   overflow: hidden;
-  border-bottom: 1px solid #ad9570;
 }
-.record-flight {
+.record-lane:empty::before, .record-flight {
+  content: '';
   position: absolute;
+  width: 47px;
+  height: 47px;
+  background: url('./assets/search/record-disc.webp') center / contain no-repeat;
+  filter: drop-shadow(2px 5px 3px #100600bb);
+}
+.record-lane:empty::before { left: 50%; top: 3px; transform: translateX(-50%) rotateX(40deg) scale(1.16); }
+.record-flight {
   left: var(--record-landing);
   bottom: 2px;
   transform: translateX(-50%) rotateX(68deg);
   animation: record-flight 0.58s linear both;
 }
 @keyframes record-flight {
-  0% { left: 50%; bottom: -10px; transform: translateX(-50%) rotateX(50deg) rotateZ(0deg) scale(1.12); }
-  44% { bottom: 22px; transform: translateX(-50%) rotateX(64deg) rotateZ(155deg) scale(0.85); }
+  0% { left: 50%; bottom: 3px; transform: translateX(-50%) rotateX(40deg) rotateZ(0deg) scale(1.16); }
+  44% { bottom: 17px; transform: translateX(-50%) rotateX(64deg) rotateZ(155deg) scale(0.85); }
   88% { bottom: 3px; transform: translateX(-50%) rotateX(54deg) rotateZ(325deg) scale(0.63); opacity: 1; }
   100% { bottom: 0; transform: translateX(-50%) rotateX(72deg) rotateZ(365deg) scale(0.55); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .record-flight { animation: none; } }
-.board-circuit { display: grid; justify-content: center; }
 /* A casing opened in front of the place it stands in (scenes/search-rooms.ts): a cable comes in on the left, a test lamp hangs on the right. */
-.board-circuit { overflow: hidden; background: linear-gradient(#1a11088c, #1a11088c), var(--ground, url('./assets/search/ground-counter.webp') center / cover); }
+.board-circuit {
+  display: grid;
+  justify-content: center;
+  overflow: hidden;
+  background: linear-gradient(#1a11088c, #1a11088c), var(--ground, url('./assets/search/ground-counter.webp') center / cover);
+}
 .wire-casing {
   --tile: 48px; --gap: 2px; --frame: 16px; --room: 7px;
+  --brass: linear-gradient(#211306 0 1px, #855020 10%, #ffe1a3 29%, #c8893c 47%, #74431b 74%, #b07637 87%, #211306 96%);
+  --threads: repeating-linear-gradient(90deg, #261608af 0 1px, #ffe0a84a 1px 2px, transparent 2px 4px);
   position: relative;
   justify-self: center;
   width: max-content;
@@ -6548,41 +6567,55 @@ button:disabled {
   border-image: url('./assets/search/casing.webp') 32 fill / var(--frame);
   filter: drop-shadow(0 5px 5px #0c0703b3);
 }
-.wire-grid { position: relative; display: grid; grid-template-columns: repeat(var(--side, 3), var(--tile)); gap: var(--gap); }
+.wire-grid {
+  --wire: #afa583; --shine: #fff3ce; --edge: #594f3e;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--side, 3), var(--tile));
+  gap: var(--gap);
+}
 /* What leads in and out sits on the centre of its row, whatever the board's side: inside the casing a bare lead… */
 .wire-casing::before, .wire-casing::after, .wire-grid::before, .wire-grid::after { position: absolute; content: ''; translate: 0 -50%; }
 .wire-grid::before, .wire-grid::after {
-  --wire: #8d8a78; --shine: #cfcbb4; --edge: #55523f;
   width: var(--room); height: 8px;
   background: linear-gradient(var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge));
   box-shadow: 0 0 0 1.6px #1b120a;
 }
 .wire-grid::before { right: 100%; top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
 .wire-grid::after { left: 100%; top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
-.wire-grid::before, .wire-grid.complete::after { --wire: #d0762f; --shine: #ffd08a; --edge: #7a3b14; }
+.wire-grid::before, .wire-grid.complete::after, .wire-grid button.connected {
+  --wire: #ff922b; --shine: #ffe294; --edge: #923606;
+}
 /* …outside it the rubber cable, held by a brass gland, and the lamp in its brass cap. Rows are counted from inside the padding. */
 .wire-casing::before {
   right: 100%; top: calc(var(--room) + var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
-  width: 400px; height: 14px; margin-right: calc(var(--frame) - 7px);
+  width: 400px; height: 18px; margin-right: calc(var(--frame) - 7px);
   background:
-    linear-gradient(#6b4a1c, #f0cd7c 32%, #b98533 62%, #5d3d14) right / 13px 100% no-repeat,
-    linear-gradient(#1b120a, #1b120a) right 13px center / 2px 100% no-repeat,
-    linear-gradient(#0000 14%, #1b120a 15%, #6a6156 34%, #37302a 56%, #1b120a 85%, #0000 86%);
+    var(--brass) right / 5px 100% no-repeat,
+    var(--threads) right / 17px 14px no-repeat,
+    var(--brass) right / 17px 14px no-repeat,
+    repeating-linear-gradient(115deg, #2115084f 0 1px, transparent 1px 5px) center / 100% 10px no-repeat,
+    linear-gradient(#1b120a, #82766a 29%, #473830 49%, #1b120a 83%) center / 100% 12px no-repeat;
 }
 .wire-casing::after {
+  --glass: radial-gradient(circle at 26px 50%, #baa5735c, #725b3585 9px, #301f12 13px, transparent 14px);
   left: 100%; top: calc(var(--room) + var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
   width: 42px; height: 30px; margin-left: calc(var(--frame) - 7px);
   background:
-    linear-gradient(#5d3d14, #f0cd7c 34%, #b98533 62%, #5d3d14) left / 13px 16px no-repeat,
+    var(--brass) left / 5px 18px no-repeat,
+    var(--threads) left / 14px 14px no-repeat,
+    var(--brass) left / 14px 14px no-repeat,
     radial-gradient(circle at 26px 50%, #0000 13px, #1b120a 13.5px 15px, #0000 15.5px),
-    radial-gradient(circle at 22px 36%, #fff3d0c0 0 2px, #0000 4px),
-    radial-gradient(circle at 26px 50%, #7c6a47 0 3px, #4b3f2c 13px, #0000 13.5px);
+    radial-gradient(ellipse 4px 2px at 22px 7px, #fff4dce6, transparent),
+    radial-gradient(circle at 33px 21px, #ffdb86 0 1px, transparent 2px),
+    radial-gradient(circle at 26px 50%, transparent 10px, #ffe7b583 12px, transparent 13px),
+    var(--glass),
+    linear-gradient(90deg, #0000 90%, #d29957 90%) 12px center / 16px 8px no-repeat,
+    linear-gradient(#1f120a 2px, #0000 2px 6px, #1f120a 6px) 12px center / 16px 8px no-repeat,
+    radial-gradient(circle at 26px 50%, #42321c 13px, transparent 14px);
 }
 .board-circuit.solved .wire-casing::after {
-  background:
-    linear-gradient(#5d3d14, #f0cd7c 34%, #b98533 62%, #5d3d14) left / 13px 16px no-repeat,
-    radial-gradient(circle at 26px 50%, #0000 13px, #1b120a 13.5px 15px, #0000 15.5px),
-    radial-gradient(circle at 26px 50%, #fffbe6 0 5px, #ffd36b 13px, #0000 13.5px);
+  --glass: radial-gradient(circle at 26px 50%, #fffef4 0 5px, #ffc448 11px, #ce570b 13px, transparent 14px);
   filter: drop-shadow(0 0 7px #ffc95e) drop-shadow(0 0 16px #ffb23a);
 }
 .wire-grid button {
@@ -6590,30 +6623,54 @@ button:disabled {
   height: var(--tile);
   padding: 0;
   overflow: hidden;
-  --wire: #8d8a78;
-  --shine: #cfcbb4;
-  --edge: #55523f;
+  --rivet: radial-gradient(circle, #e6c27f 0 1px, #714225 2px, #21160c 2.5px 3px, #c8b88163 3.5px, #0000 4px);
   border: 1px solid #1b120a;
-  border-radius: 3px;
+  border-radius: 4px;
   background:
-    radial-gradient(circle at 5px 5px, #a59a78 0 1.4px, #1b120a 1.6px 2.4px, #0000 2.6px),
-    radial-gradient(circle at calc(100% - 5px) calc(100% - 5px), #a59a78 0 1.4px, #1b120a 1.6px 2.4px, #0000 2.6px),
-    linear-gradient(150deg, #46503f, #2c342a 70%);
-  box-shadow: inset 0 1px #c3c49a40, inset 0 -2px 3px #0f140d80, 0 2px 3px #0c070399;
+    var(--rivet) left top / 12px 12px no-repeat,
+    var(--rivet) right bottom / 12px 12px no-repeat,
+    linear-gradient(140deg, #718975, #3a574c 46%, #1b312a);
+  box-shadow: inset 1px 2px 1px #ede2a864, inset -1px -3px 1px #15190f99, 0 2px 3px #0c070399;
   color: #b5b09c;
   -webkit-tap-highlight-color: transparent;
 }
-/* Copper comes up warm where the line reaches. */
-.wire-grid button.connected { --wire: #d0762f; --shine: #ffd08a; --edge: #7a3b14; color: #ffbf54; background-color: #53422b; filter: brightness(1.08); }
+/* The worn paint on the drawer doubles as scuffs in the enamel. */
+.wire-grid button::before {
+  content: ''; position: absolute; inset: 0;
+  background: url('./assets/search/ground-drawer.webp') var(--wear, 12% 45%) / 280px auto;
+  mix-blend-mode: soft-light;
+  filter: grayscale(1);
+  opacity: .6;
+}
+.wire-grid button:nth-child(2n) { --wear: 70% 22%; }
+.wire-grid button:nth-child(3n) { --wear: 26% 86%; }
+.wire-grid button:nth-child(5n) { --wear: 98% 74%; }
+.wire-grid button.connected { filter: brightness(1.1); }
+.wire-grid button:focus-visible { z-index: 2; }
 .wire-rotor { position: absolute; inset: 0; }
 .wire-rotor::after {
-  content: ''; position: absolute; inset: calc(50% - 7px); border: 2px solid #1b120a; border-radius: 50%;
-  background: linear-gradient(42deg, #0000 43%, #1b120a 44% 56%, #0000 57%), radial-gradient(circle at 35% 30%, var(--shine), var(--wire) 55%, var(--edge));
+  content: ''; position: absolute; inset: calc(50% - 8px); border: 2px solid #1b120a; border-radius: 50%;
+  background:
+    linear-gradient(42deg, #0000 40%, var(--edge) 41%, #1b120a 45% 55%, var(--shine) 59%, #0000 61%),
+    radial-gradient(circle at 34% 26%, var(--shine), var(--wire) 52%, var(--edge) 78%);
+  box-shadow: inset 0 1px 1px var(--shine), 0 2px 2px #150c07b3;
 }
-/* Insulated lead: ink on both sides, the light along the top. */
-.lead { position: absolute; box-shadow: 0 0 0 1.6px #1b120a; }
-.lead-1, .lead-4 { left: calc(50% - 4px); width: 8px; height: 50%; background: linear-gradient(90deg, var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge)); }
-.lead-2, .lead-8 { top: calc(50% - 4px); height: 8px; width: 50%; background: linear-gradient(var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge)); }
+/* A crimped ferrule sits just inside each port, clear of the slot in the screw. */
+.lead {
+  position: absolute; box-shadow: 0 0 0 1.6px #1b120a;
+  background: linear-gradient(var(--across), var(--edge), var(--shine) 29%, var(--wire) 51%, var(--edge) 94%);
+}
+.lead::after {
+  content: ''; position: absolute;
+  border: 1px solid #25170c;
+  background: linear-gradient(var(--across), var(--edge), var(--shine) 33%, var(--edge) 77%, var(--wire));
+}
+.lead-1, .lead-4 { --across: 90deg; left: calc(50% - 4px); width: 8px; height: 50%; }
+.lead-2, .lead-8 { --across: 180deg; top: calc(50% - 4px); height: 8px; width: 50%; }
+.lead-1::after, .lead-4::after { inset-inline: -2px; height: 5px; }
+.lead-2::after, .lead-8::after { inset-block: -2px; width: 5px; }
+.lead-1::after { top: 3px; } .lead-4::after { bottom: 3px; }
+.lead-2::after { right: 3px; } .lead-8::after { left: 3px; }
 .lead-1 { top: 0; } .lead-4 { bottom: 0; }
 .lead-2 { right: 0; } .lead-8 { left: 0; }
 .wire-grid .route-glint {

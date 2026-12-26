@@ -197,15 +197,12 @@ interface GroundLoad {
 const GROUND = 148;
 
 function parcelLoad(behind: readonly SVGElement[]): GroundLoad {
-  const block = (x: number): SVGElement => svg('g', { class: 'haul-stone', transform: `translate(${x} 0)` }, [
-    svg('path', { d: 'M-2 92L30 88L38 92V141L30 147H-1z' }), svg('path', { class: 'haul-stone-face', d: 'M0 95L29 92V143H1z' }),
-    svg('path', { class: 'haul-stone-crack', d: 'M5 108l9 5l-3 9M20 98l4 8M9 134l11-4' }),
-  ]);
+  const block = (x: number): SVGElement => painted('haul-block', x - 2, 88, 40, 60);
   return {
     line: 104, start: 364, span: 318, box: { w: 60, h: 50 }, rightwards: true,
     behind: [...behind, svg('g', { transform: 'translate(90 142)' }, [shade(88, 14)]), svg('rect', { class: 'haul-gap', x: 36, y: 86, width: 100, height: 54 })],
     pieces: [painted('parcel', 0, 0, 60, 50)],
-    over: svg('g', {}, [block(14), block(128), painted('butt', 20, -108, 132, 209)]),
+    over: svg('g', { class: 'haul-stone' }, [block(14), block(128), painted('butt', 20, -108, 132, 209)]),
     drop: ({ strain, passed, snapped }) => snapped ? 5 : passed + strain * 1.5,
   };
 }
@@ -217,7 +214,7 @@ function wreckLoad(): GroundLoad {
     behind: [painted('wreck-room', 0, -22.5, 480, 190.5)],
     // Two crates, tied one behind the other.
     pieces: [painted('crate', 58, -13, 84, 45), svg('path', { class: 'haul-tie', d: 'M80 14L64 12' }), painted('crate', 0, 0, 84, 45)],
-    over: painted('wreck-car', 101, -22, 301, 100),
+    over: painted('wreck-car', 101, -3, 301, 100),
     // A finger with every snag already through, and a little more while the ratchet strains.
     drop: ({ strain, passed, snapped }) => snapped ? 46 : passed * 5 + strain * 4,
   };
@@ -228,11 +225,11 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
   const line = cord();
   const box = svg('g', {}, load.pieces);
   const under = svg('g', {}, [shade(load.box.w * 0.6, 7)]);
-  const ridges = haul.snags.map(({ at, bite }) => {
+  const rocks = ['haul-rock-amber', 'haul-rock-grey', 'haul-rock-rust'] as const;
+  const ridges = haul.snags.map(({ at, bite }, i) => {
     const x = load.start - (at + SNAG_WIDTH / 2) * load.span, h = 4 + bite * 11, w = 7 + bite * 7;
     return svg('g', { class: 'haul-stone' }, [
-      svg('path', { d: `M${x - w} ${GROUND + 3}Q${x - w} ${GROUND - h * 0.8} ${x - w * 0.3} ${GROUND - h}T${x + w} ${GROUND + 3}Q${x} ${GROUND + 7} ${x - w} ${GROUND + 3}z` }),
-      svg('path', { class: 'haul-stone-face', d: `M${x - w * 0.62} ${GROUND - h * 0.35}Q${x - w * 0.5} ${GROUND - h * 0.75} ${x} ${GROUND - h * 0.72}` }),
+      painted(rocks[i % rocks.length]!, x - w, GROUND - h, w * 2, h + 4),
     ]);
   });
   const over = svg('g', {}, [load.over]);

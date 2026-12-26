@@ -47,6 +47,25 @@ describe('the things searches are played with', () => {
     expect(size('box-cigars')).toBeLessThan(size('box-shoebox'));
   });
 
+  it('gives each of the six containers in a rummage a distinct painting', () => {
+    for (const [spot, names] of Object.entries(CONTAINERS)) expect(new Set(names).size, spot).toBe(6);
+  });
+
+  it('keeps five different silhouettes in both poses in the street', async () => {
+    for (const pose of ['away', 'turned']) {
+      const strip = sharp(`src/assets/search/street-${pose}.webp`);
+      const cells: Uint8Array[] = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+        strip.clone().extract({ left: i * 155, top: 0, width: 155, height: 130 }).extractChannel('alpha').raw().toBuffer()));
+      for (const [i, cell] of cells.entries()) {
+        expect(cell.some(value => value > 200)).toBe(true);
+        for (const other of cells.slice(0, i)) {
+          const difference = cell.filter((alpha, j) => (alpha > 128) !== (other[j]! > 128));
+          expect(difference.length, pose).toBeGreaterThan(100);
+        }
+      }
+    }
+  });
+
   it('shows a hand only in the searches where the hand is what is risked', () => {
     const drawn = Object.entries(scenes).filter(([, source]) => /'hand-(open|shut)'/.test(source)).map(([path]) => path.split('/').pop());
     // search-props.ts names it, reach-board.ts draws it.

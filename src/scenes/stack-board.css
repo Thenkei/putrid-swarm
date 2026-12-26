@@ -40,13 +40,11 @@
   width: calc(var(--mark-length) * var(--unit));
   height: calc(var(--mark-width) * var(--unit));
   translate: -50% -50%;
-  background:
-    linear-gradient(52deg, #0000 44%, #fffdf2 46% 54%, #0000 56%),
-    linear-gradient(-49deg, #0000 43%, #fffdf2 45% 54%, #0000 56%);
+  background: url('../assets/search/chalk.webp') center / 100% 100% no-repeat;
   filter: drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 1px 1px #2b1a0c);
 }
 
-/* Boards of the shed's own wall (tools/stack-planks.mjs): six rows, each thirteen times as long as it is wide. */
+/* Six rows (tools/stack-planks.mjs), each thirteen times as long as it is wide. */
 .stack-plank .stack-piece {
   background: url('../assets/stack-planks.webp') 0 calc(var(--look) * -1 * var(--wide)) / calc(var(--wide) * 13) calc(var(--wide) * 6);
   filter: brightness(.86);
@@ -67,10 +65,7 @@
 .stack-barrier .stack-piece.marked { --light: 1.16; }
 /* Chalk needs something to be written on: a slate, wired to the bars. */
 .stack-barrier .stack-chalk {
-  background:
-    linear-gradient(52deg, #0000 44%, #fffdf2 46% 54%, #0000 56%),
-    linear-gradient(-49deg, #0000 43%, #fffdf2 45% 54%, #0000 56%),
-    #35332e;
+  background-color: #35332e;
   border-radius: 1px;
   box-shadow: 0 0 0 1px #8a7b62, 0 0 0 2px #1e150c;
   filter: none;

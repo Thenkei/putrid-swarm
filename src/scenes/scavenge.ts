@@ -528,9 +528,9 @@ export class ScavengePanel {
   private chooseRecordTarget(puzzle: Extract<Puzzle, { kind: 'records' }>, cover: number, rng: Rng): void {
     const s = S().scavenge;
     const targets = shuffled([
-      { label: puzzle.target, miss: null, sound: 'tin', noise: 0 },
-      { label: puzzle.decoys[0][0], miss: puzzle.decoys[0][1], sound: 'thud', noise: RECORD_DECOY_NOISE[0] },
-      { label: puzzle.decoys[1][0], miss: puzzle.decoys[1][1], sound: 'broken', noise: RECORD_DECOY_NOISE[1] },
+      { label: puzzle.target, art: 'baskets', miss: null, sound: 'tin', noise: 0 },
+      { label: puzzle.decoys[0][0], art: 'flour', miss: puzzle.decoys[0][1], sound: 'thud', noise: RECORD_DECOY_NOISE[0] },
+      { label: puzzle.decoys[1][0], art: 'window', miss: puzzle.decoys[1][1], sound: 'broken', noise: RECORD_DECOY_NOISE[1] },
     ] as const, rng);
     const lane = el('div', { class: 'record-lane' });
     const buttons = el('div', { class: 'record-targets' }, targets.map((target, index) => this.button(target.label, () => {
@@ -559,6 +559,7 @@ export class ScavengePanel {
       };
       this.settlePresentation(.58, land);
     })));
+    targets.forEach(({ art }, i) => buttons.children[i]!.setAttribute('data-target', art));
     this.instruction.textContent = fmt(s.recordAim, { album: puzzle.albums[cover]! });
     this.board.replaceChildren(lane, buttons);
     this.focus();

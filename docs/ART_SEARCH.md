@@ -1,6 +1,6 @@
 # Images des fouilles
 
-Les 43 coins de fouille utilisent 97 images WebP dans `src/assets/search/`. Les 96 peintures de
+Les 43 coins de fouille utilisent 115 images WebP dans `src/assets/search/`. Les 114 peintures de
 [`art/raw/search/`](../art/raw/search/) comprennent un seul sac pour les deux plans qui entourent le butin.
 Les [prompts des planches](ART_SEARCH_PROMPTS.md) décrivent la série complète. Les tableaux ci-dessous servent
 à remplacer une pièce à la fois.
@@ -22,7 +22,7 @@ Vérifier ensuite les raccords sur `/puzzles.html` dans les deux langues.
 
 La colonne **Gabarit** indique l'origine du cadrage initial. Une *découpe* vient du tableau du lieu,
 un *montage* en assemble plusieurs morceaux et un *dessin* vient de l'outil. Ces gabarits restent
-disponibles en secours si le PNG manque.
+disponibles en secours si le PNG manque. Les pièces marquées *peinture* demandent le PNG d’origine.
 
 ## Préfixes
 
@@ -57,6 +57,10 @@ Montré par `src/scenes/haul-board.ts`.
 
 | Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
+| `haul-block` | 162×240 | O | peinture | Sous la cuve | Chipped sandstone support block, flat top with a crack down the side |
+| `haul-rock-amber` | 110×74 | O | peinture | Sol du cabanon et du garage | Angular ochre cobblestone with a flat base |
+| `haul-rock-grey` | 110×74 | O | peinture | Sol du cabanon et du garage | Asymmetrical grey cobblestone with a flat base |
+| `haul-rock-rust` | 110×74 | O | peinture | Sol du cabanon et du garage | Rust-coloured cobblestone with a flat base |
 | `rolls` | 420×255 | O | découpe | Rouleaux de grillage : remise, posés sur ceux du tableau | A stack of three rolls of galvanised wire mesh tied with rusty straps, lying on their side, seen in three-quarter view from the left, a loose end of wire leaving the front roll on the left |
 | `reel` | 170×206 | O | découpe | Le dévidoir de la quincaillerie, posé sur celui du tableau | A cable reel standing upright on its lower flange, two round worn wooden flanges, steel wire wound tightly between them, seen in three-quarter view from slightly above |
 | `spools` | 300×202 | O | découpe | Ficelle et fil : la Poste, posés sur ceux du tableau | Three spools side by side: a tall one of pale kitchen twine on the left with its loose end leaving to the left, a tiny one of waxed thread in front, a wooden drum of steel wire on the right |
@@ -76,15 +80,16 @@ Montré par `src/scenes/howl-board.ts`. Le micro suit le pointeur au bout de son
 | `howl-room` | 960×336 | F | montage | Le fond : la salle, le muret et la rue derrière | A long low wide picture in two bands. Top third: a village lane at dusk in autumn, dark foliage and brick, deliberately dim and empty. A low brick wall with a flat coping runs straight across the whole width at one third of the height. Below it: the warm wooden floorboards of a meeting room, bare. **Cadrage** : le dessus du muret entre 30 % et 37 % de la hauteur, bien horizontal |
 | `amp` | 230×275 | O | découpe | L’enceinte qui hurle, à gauche | A battered blue-grey guitar amplifier with brass corner guards, a row of cream knobs on an orange panel along the top, a dark speaker grille on its right-hand face, a carrying strap, three-quarter view, standing on the floor |
 | `mic` | 60×164 | O | dessin | Le micro, que le joueur promène au bout de son câble | An old stage microphone standing perfectly upright, dented steel mesh head at the top, tapered black body with a small red slide switch, cable socket at the bottom. No cable, no stand, no hand |
-| `street-away` | 775×130 | O | découpe | Les cinq infectés dans la rue, de dos | A sprite strip of five equal cells side by side with no gap, one figure per cell, cut at the waist, seen from behind and leaning slightly forward: a butcher in a stained apron, a villager in a waistcoat and flat cap, a cyclist with a yellow cap and a yellow jersey, the same villager, the same butcher |
+| `street-away` | 775×130 | O | découpe | Les cinq infectés dans la rue, de dos | A sprite strip of five equal cells side by side with no gap, one figure per cell, cut at the waist, seen from behind and leaning slightly forward: a butcher in a stained apron, a villager in a waistcoat and flat cap, a cyclist with a yellow cap and a yellow jersey, a thin farmer in a straw hat and a mechanic in green overalls |
 | `street-turned` | 775×130 | O | découpe | Les mêmes, retournés vers la salle | The same strip, same five figures in the same order and at the same size, now turned towards the viewer: grey-green infected faces, empty eyes, mouths open |
 
 ## Piles (planches, barrières, panneaux, clés)
 
-Montré par `src/scenes/stack-board.css`. Les planches ont déjà leur image finale (`src/assets/stack-planks.webp`).
+Montré par `src/scenes/stack-board.css`. La commande `node tools/stack-planks.mjs` découpe les six planches de `art/raw/stack-planks.png` en bandes de 1 014 × 78 px.
 
 | Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
+| `chalk` | 130×100 | O | peinture | Les deux pièces à prendre | Ivory chalk cross made of two ragged carpenter’s strokes |
 | `barrier` | 364×154 | O | dessin | Barrières du commissariat | One steel crowd-control barrier lying flat on its back, seen exactly from above, perfectly horizontal and filling the frame: a bent tube with rounded top corners, eleven thin close-set vertical bars, a bottom rail, two short T-shaped feet below it, chain hooks on both sides, worn galvanised steel with rust specks. Nothing between the bars but a very faint dark shade. **Proportions** : 26 × 11, celles d’une vraie barrière ; toutes sont identiques |
 | `boards` | 308×1050 | O | dessin | Panneaux électoraux de la mairie | A sprite sheet of six election boards of identical size, stacked in one column with no gap. Each is a cream canvas panel in a wooden frame with a screw in each corner, on two short wooden legs, seen face on and lying on its side: its top edge to the left, its legs to the right. First: bare canvas in good condition. The five others: one slightly tilted campaign poster with a plain faceless bust portrait and a blank name band, no writing, tinted dark red, ochre, slate blue, olive green and tan. **Découpe** : six rangées de 308×175 |
 | `wrench` | 676×131 | O | découpe | Clés du tiroir du bas : garage | A long rusty open-ended wrench lying perfectly horizontal, seen from above, jaw on the left, small ring on the right. **Découpe** : 150 px à gauche et 92 px à droite restent fixes, le manche s’étire |
@@ -141,6 +146,8 @@ Montré par `src/scenes/scale-board.ts`, devant la réserve, la boutique ou la P
 
 | Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
+| `scale-beam` | 846×48 | O | peinture | Fléau de la balance | Straight wooden beam with iron straps at 7% and 93% of its length and a central brass pivot |
+| `scale-dial` | 248×84 | O | peinture | Cadran fixe sous l’aiguille | Blank ivory scale face with a bronze rim and corner screws, curved like a smile |
 | `pan` | 256×52 | O | dessin | Les deux plateaux, pendus à des cordes | A square wooden tray made of six thick worn planks running from back to front, seen from slightly above so that its top shows as a flat trapezoid, a riveted iron strap near each front corner, empty, no rope |
 | `weight` | 106×79 | O | dessin | Le contrepoids | Two old cast-iron scale weights side by side, six-sided and narrower at the top, each with an iron ring, the left one larger, worn black iron, unmarked |
 | `sack` | 220×204 | O | découpe | Sacs postaux, et sac de l’établi | A full burlap mail sack tied at the neck, one dark stripe down the front |
@@ -198,7 +205,10 @@ Posés sur le sol du lieu, pris en main et secoués, puis mis dans le sac (`src/
 | `box-tube` | 145×130 | O | dessin | Poste | A long cardboard mailing tube, one open end towards the viewer |
 | `box-bubbles` | 136×130 | O | dessin | Commissariat | A clear bubble-wrap pouch sealed with a dark red strip |
 | `box-kraftbag` | 115×121 | O | dessin | Commissariat | A brown paper evidence bag folded over and stapled at the top |
-| `box-evidence` | 130×136 | O | dessin | Commissariat, quatre fois | A clear plastic evidence bag with a dark red seal, a blank paper label and an unreadable grey shape inside |
+| `box-evidence` | 130×136 | O | dessin | Commissariat, B-102 | A clear plastic evidence bag with a dark red seal, a blank paper label and an unreadable grey shape inside |
+| `box-evidence-blue` | 130×136 | O | peinture | Commissariat, B-205 | Cloudy evidence bag with a blue seal and hanging inventory tag |
+| `box-evidence-yellow` | 130×136 | O | peinture | Commissariat, B-307 | Cloudy evidence bag with black and yellow tape and a folded corner |
+| `box-evidence-teal` | 130×136 | O | peinture | Commissariat, B-409 | Cloudy evidence bag with a teal zip strip, tied with twine and sealed with red wax |
 | `box-cartons` | 192×113 | O | dessin | Boîte de cartouches à ramener : quincaillerie, commissariat, garage | A small dark green cardboard box of hunting cartridges, half open, a few red cartridges with brass bases showing, no writing |
 | `box-urn` | 148×154 | O | dessin | Mairie | A small grey sheet-metal ballot box with a slot on top and a brass padlock |
 | `box-badges` | 166×130 | O | dessin | Mairie | A shallow wooden box with a few round tin badges in plain colours lying on top |
@@ -218,11 +228,26 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 | `ground-bench` | 960×336 | F | découpe | Établi du garage, sous l’étau | The dark oil-stained planks of a mechanic's workbench seen from slightly above, long grain running left to right |
 | `ground-counter` | 960×336 | F | découpe | Établi de la remise, étagères du garage, Poste, caisse, tampon | A worn oak counter top seen from above, long grain running left to right |
 
+## Disques de l’épicerie et Minitel de la Poste
+
+Le jeu inscrit les titres et les destinations dans la langue choisie. Laisser le bas des pochettes sombre et la vitre du terminal vide.
+
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `record-rain` | 396×396 | F | peinture | Ballades pour un dimanche pluvieux | Vintage red screenprint sleeve, couple sheltering under an umbrella in the rain |
+| `record-polka` | 396×396 | F | peinture | La polka du navet | Vintage green sleeve, dancing turnip with an accordion |
+| `record-midnight` | 396×396 | F | peinture | Minuit à la laverie | Midnight blue sleeve, a crescent moon in the porthole of a washing machine |
+| `record-disc` | 190×190 | O | peinture | Disque lancé | Black vinyl single with amber paper label, face on |
+| `record-baskets` | 396×396 | F | peinture | Paniers métalliques | Stack of wire shopping baskets on a wooden counter |
+| `record-flour` | 396×396 | F | peinture | Sacs de farine | Three tied flour sacks in a grocery shop |
+| `record-window` | 396×396 | F | peinture | Vitrine | Reflections on a shop window overlooking a village street |
+| `minitel` | 1100×500 | F | peinture | Annuaire | Olive CRT bezel with amber power light and blank green glass, straight on |
+
 ## Ce qui n'a pas de fichier
 
 Quelques pièces doivent plier, tourner ou changer de longueur et restent tracées en SVG ou en CSS : les lignes, leurs
-nœuds et leurs boucles, le serpentin de cuivre, les pitons et l'arceau de fer, les pavés et les deux blocs sous la cuve
+nœuds et leurs boucles, le serpentin de cuivre, les pitons et l'arceau de fer
 (`haul-board.ts`), les ondes du larsen, le câble du micro et l'anneau qui l'entoure (`howl-board.ts`), la chaîne de la
 couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
-fil de fer qui les pousse (`pin-board.ts`), le fléau, les cordes et le cadran de la balance (`scale-board.ts`), les pièces des circuits, leur câble et leur lampe témoin
+fil de fer qui les pousse (`pin-board.ts`), les cordes, l’aiguille et les graduations de la balance (`scale-board.ts`), les pièces des circuits, leur câble et leur lampe témoin
 (`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.

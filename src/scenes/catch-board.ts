@@ -127,7 +127,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
     // Across the spokes, each a little askew.
     const letter = (askew: number): SVGElement => svg('g', {}, [svg('g', { transform: `rotate(${askew})` }, [painted('held-letter', -19, -12.5, 38, 25)])]);
     return {
-      behind: [painted('bike-room', 0, 0, 480, 168)],
+      behind: [painted('bike-room', 0, 0, 480, 168), svg('g', { transform: 'translate(245 153)' }, [shade(48, 5)])],
       things: [letter(78), letter(104)],
       over: [wheel, painted('bike-fork', 0, 0, 480, 168)],
       at: ride,

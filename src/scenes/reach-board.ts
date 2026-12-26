@@ -64,10 +64,12 @@ const TRAPS: Readonly<Record<ReachTrap, (things: SVGElement, ground: PropName) =
   vice: things => press(things, 'ground-bench', painted('trap-vice', -2, -8, 296, 170), painted('trap-vice-jaw', 144, -62, 144, 168)),
   lid: (things, ground) => {
     const lid = svg('g', {}, [painted('trap-bin-lid', 56, 74, 242, 34)]);
+    // The riveted strap on the bin continues up the back to the fixed hinge.
+    const hinge = within(60, 94, 16, 44, [painted('trap-bin', 53, 89, 252, 54)]);
     return {
       behind: [
         ...floor(ground), svg('g', { transform: 'translate(176 166)' }, [shade(150, 16)]),
-        svg('path', { class: 'reach-hollow', d: 'M60 138L72 121H282L290 138z' }), things, painted('trap-bin', 48, 132, 252, 54),
+        svg('path', { class: 'reach-hollow', d: 'M60 138L72 121H282L290 138z' }), hinge, things, painted('trap-bin', 48, 132, 252, 54),
       ],
       over: [lid],
       stopped: under => 0.05 * under,

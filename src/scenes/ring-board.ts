@@ -14,7 +14,7 @@ const MOST = RINGS * RING_RISE;
 const RISE = 2;
 /** The windows the rings show through, and the size of a ring: painted into the lock (tools/search_locks.py). */
 const WINDOWS = [47, 131, 215] as const;
-const RING = { top: 84, width: 80, height: 72, radius: 38 } as const;
+const RING = { top: 83, width: 80, height: 72, radius: 40 } as const;
 const DIGIT_TURN = 2 * Math.PI / RING_DIGITS;
 /** The strokes milled into both edges of a ring, over a full turn. */
 const MILLING = 48;
@@ -39,10 +39,12 @@ function ringView(at: number): RingView {
   const digits = Array.from({ length: RING_DIGITS }, (_, digit) => {
     const text = svg('text', { class: 'ring-digit' });
     text.textContent = String(digit);
-    return text;
+    // Two short cuts travel with the number and line up with the pointers on the case.
+    return svg('g', {}, [svg('path', { class: 'ring-index', d: 'M-28 0h11M17 0h11' }), text]);
   });
   const milling = svg('path', { class: 'ring-milling' });
   const middle = { x: at + RING.width / 2, y: RING.top + RING.height / 2 };
+  let last: number | undefined;
   const root = svg('g', {}, [
     within(at, RING.top, RING.width, RING.height, [painted('ring-part', at, RING.top, RING.width, RING.height), milling, ...digits]),
     svg('rect', { class: 'ring-fault', x: at + 1.5, y: RING.top + 1.5, width: RING.width - 3, height: RING.height - 3, rx: 3 }),
@@ -50,12 +52,15 @@ function ringView(at: number): RingView {
   return {
     root,
     turn(shown) {
+      if (shown === last) return;
+      last = shown;
       digits.forEach((node, digit) => {
         const angle = (digit - shown) * DIGIT_TURN;
         const facing = Math.cos(angle);
         setSvg(node, {
-          display: facing > 0.12 ? 'inline' : 'none', opacity: 0.3 + 0.7 * Math.max(0, facing) ** 2,
-          transform: `translate(${middle.x} ${(middle.y + RING.radius * Math.sin(angle)).toFixed(2)}) scale(1 ${Math.max(0.01, facing).toFixed(3)})`,
+          // Foreshorten the neighbours so their ink never runs into the selected digit.
+          display: facing > 0.35 ? 'inline' : 'none', opacity: Math.max(0, facing) ** 3,
+          transform: `translate(${middle.x} ${(middle.y + RING.radius * Math.sin(angle)).toFixed(2)}) scale(1 ${(facing ** 2).toFixed(3)})`,
         });
       });
       const strokes: string[] = [];

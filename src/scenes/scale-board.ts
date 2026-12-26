@@ -71,7 +71,6 @@ const tray = (load: SVGElement): SVGElement => svg('g', {}, [
   svg('path', { class: 'scale-cord scale-far', d: `M0 0L-50 ${DROP - 5}M0 0L50 ${DROP - 5}` }),
   painted('pan', -64, DROP - 7, 128, 26), load,
   svg('path', { class: 'scale-cord', d: `M0 0L-57 ${DROP + 7}M0 0L57 ${DROP + 7}` }),
-  svg('circle', { class: 'scale-iron', r: 4 }),
 ]);
 
 /** The scales: what a thing weighs is learnt by putting it on, and two of them must bring the beam level. */
@@ -86,19 +85,17 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const carried = svg('g');
   const left = tray(painted('weight', -33, DROP - 44, 66, 49)), right = tray(carried);
   const beam = svg('g', {}, [
-    svg('path', { class: 'scale-beam', d: `M${-ARM - 13} -4L-14 -8H14L${ARM + 13} -4V5L14 8H-14L${-ARM - 13} 5z` }),
-    svg('path', { class: 'scale-grain', d: `M${-ARM - 4} -1.5L-18 -3M18 -2.5L${ARM + 2} -1M${-ARM + 18} 2.6L-30 4M34 4.2L${ARM - 26} 2.8` }),
-    ...[-ARM, ARM].map(x => svg('rect', { class: 'scale-iron', x: x - 5, y: -6, width: 10, height: 13, rx: 1 })),
-    svg('rect', { class: 'scale-iron', x: -11, y: -9.5, width: 22, height: 19, rx: 1 }),
-    svg('path', { class: 'scale-hand', d: 'M-3 8L0 61L3 8z' }),
+    svg('path', { class: 'scale-hand', d: 'M-3 4L0 62L3 4z' }),
+    // Both suspension straps sit 43% of the painted span from the pivot.
+    painted('scale-beam', -149, -8.5, 298, 17),
   ]);
   const scene = view('scale-scene', [
     ...setting(desk.room, desk.floor),
     // The iron it hangs by, down to the dial the hand swings over: its mark is where the beam lies level.
     svg('path', { class: 'scale-strap', d: `M240 -4V${PIVOT.y - 12}M225 86V${PIVOT.y}Q225 ${PIVOT.y - 14} 240 ${PIVOT.y - 14}T255 ${PIVOT.y}V86` }),
-    svg('path', { class: 'scale-dial', d: 'M214 80Q240 92 266 80L271 96Q240 110 209 96z' }),
+    painted('scale-dial', 204, 76, 72, 28),
     svg('path', { class: 'scale-ticks', d: 'M220 85l-3 8M230 88l-1 9M250 88l1 9M260 85l3 8' }), svg('path', { class: 'scale-level', d: 'M240 88V101' }),
-    left, right, beam, svg('circle', { class: 'scale-pin', cx: PIVOT.x, cy: PIVOT.y, r: 5 }),
+    left, right, beam,
   ]);
   const lay = (degrees: number): void => {
     const a = degrees * Math.PI / 180, dx = Math.cos(a) * ARM, dy = Math.sin(a) * ARM;

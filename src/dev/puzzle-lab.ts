@@ -28,9 +28,15 @@ Object.assign(lab.style, {
 });
 
 function fit(): void {
-  const width = window.innerWidth - SIDEBAR;
+  // Match scavenge.css. On a small screen the puzzle takes the physical viewport.
+  const compact = matchMedia('(max-width: 1100px), (max-height: 620px), (orientation: portrait)').matches;
+  const sidebar = compact ? 0 : SIDEBAR;
+  lab.style.width = compact ? '100%' : `${SIDEBAR}px`;
+  lab.style.visibility = compact && panel ? 'hidden' : 'visible';
+  const width = window.innerWidth - sidebar;
   const scale = Math.min(width / 1280, window.innerHeight / 720);
-  stage.style.left = `${SIDEBAR + width / 2}px`;
+  stage.style.left = `${sidebar + width / 2}px`;
+  stage.style.setProperty('--stage-scale', String(scale));
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
 }
 
@@ -73,6 +79,7 @@ function open(location: LocationId, index: number): void {
 }
 
 function render(): void {
+  fit();
   const s = S();
   const fr = getLang() === 'fr';
   const langButton = (lang: Lang, label: string) => el('button', {
@@ -135,7 +142,6 @@ function frame(now: number): void {
 }
 
 initLang();
-fit();
 window.addEventListener('resize', fit);
 window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
 window.addEventListener('keydown', event => { if (event.key === 'Escape' && panel) close(); });

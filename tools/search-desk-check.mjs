@@ -184,6 +184,11 @@ try {
     if(key==='records') {
       await page.locator('.record-albums button').first().tap();
       await shot('targets');
+      // The order changes each time. The picture must follow its destination.
+      for (const [label, art] of [['Paniers métalliques', 'baskets'], ['Sacs de farine', 'flour'], ['Vitrine', 'window']]) {
+        const target = page.locator('.record-targets button', { hasText: label });
+        assert.ok((await target.evaluate(el => getComputedStyle(el).backgroundImage)).includes(`record-${art}`), label);
+      }
       await page.locator('.record-targets button',{hasText:'Paniers métalliques'}).tap();
       await tap('.board-records > button');
     } else if(key==='vachette') {
