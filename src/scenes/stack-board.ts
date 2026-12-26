@@ -5,6 +5,7 @@ import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut, t
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
+import { pressed } from './hold';
 import type { SearchDesk } from './search-desk';
 import { cssProp } from './search-props';
 import { roomBackground } from './search-rooms';
@@ -15,6 +16,8 @@ const LIFT_SOUND: Readonly<Record<StackPieceSkin, Sfx>> = { plank: 'loot_wood', 
 const FALL_SOUND: Readonly<Record<StackPieceSkin, Sfx>> = { plank: 'crate', board: 'crate', barrier: 'chain_snap', wrench: 'chain' };
 /** Every shadow falls the same way across the floor, whichever way the piece that throws it is turned. */
 const LIGHT = { x: 0.5, y: 1 } as const;
+/** A deliberate hold tests the weight. From then on only a pull can lift the piece. */
+const FEEL = 0.3;
 
 function place(button: HTMLElement, piece: StackPiece, index: number): void {
   const lean = piece.angle * Math.PI / 180;
@@ -46,6 +49,12 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
   };
   for (const [name, size] of Object.entries(sizes)) floor.style.setProperty(`--${name}`, String(size));
 
+  const count = (): void => {
+    const spent = lost > 0
+      ? fmt(s.fumbled, { n: pile.moved, duration: durationLabel(lost / 60) })
+      : fmt(s.moved, { n: pile.moved, free: pile.free });
+    desk.status(`${spent} · ${fmt(s.found, { n: pile.found, total: STACK_WANTED })}`, lost > 0);
+  };
   const paint = (): void => {
     buttons.forEach((button, piece) => {
       const lifted = pile.isLifted(piece);
@@ -59,14 +68,40 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
         under.length ? fmt(s.under, { list: under.map(i => i + 1).join(', ') }) : s.bare,
       ].filter(Boolean).join(' · '));
     });
-    const count = lost > 0
-      ? fmt(s.fumbled, { n: pile.moved, duration: durationLabel(lost / 60) })
-      : fmt(s.moved, { n: pile.moved, free: pile.free });
-    desk.status(`${count} · ${fmt(s.found, { n: pile.found, total: STACK_WANTED })}`, lost > 0);
+    count();
   };
 
+  let grip: { index: number; pointer: number | null; x: number; y: number; elapsed: number; feeling: boolean; pulled: boolean } | null = null;
+  const feel = (index: number): void => {
+    if (!grip || grip.feeling) return;
+    grip.feeling = true;
+    const above = pile.resting(index);
+    floor.classList.add('testing');
+    buttons[index]!.classList.add(above.length ? 'wedged' : 'loose');
+    for (const piece of above) buttons[piece]!.classList.add('bearing');
+    desk.status(above.length ? fmt(s.snag, { n: above.length }) : s.loose, false);
+    audio.play(above.length ? 'rail_creak' : 'hand', .32);
+  };
+  const release = (): void => {
+    if (!grip) return;
+    if (grip.feeling) {
+      floor.classList.remove('testing');
+      buttons[grip.index]!.style.removeProperty('--tug-x');
+      buttons[grip.index]!.style.removeProperty('--tug-y');
+      for (const button of buttons) button.classList.remove('wedged', 'loose', 'bearing');
+      count();
+    }
+    grip = null;
+  };
+  desk.everyFrame(dt => {
+    if (grip && !grip.feeling && (grip.elapsed += dt) >= FEEL) feel(grip.index);
+  });
+  desk.onPause(release);
+  // Pointer releases below activate once, including taps on touch screens. Native keyboard clicks still work.
+  floor.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
   const buttons = pile.pieces.map((piece, index) => {
     const button = desk.button('', () => {
+      release();
       const pinning = pile.resting(index);
       const focused = document.activeElement === button;
       const result = pile.lift(index);
@@ -88,6 +123,42 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     button.className = 'stack-piece';
     button.dataset.piece = String(index);
     place(button, piece, index);
+    pressed(button, event => {
+      if (grip || button.disabled) return;
+      grip = { index, pointer: event.pointerId, x: event.clientX, y: event.clientY, elapsed: 0, feeling: false, pulled: false };
+    }, event => {
+      if (grip?.pointer !== event.pointerId || grip.index !== index) return;
+      const lift = event.type === 'pointerup' && (!grip.feeling || grip.pulled);
+      release();
+      if (lift) button.click();
+    });
+    button.addEventListener('pointermove', event => {
+      if (grip?.pointer !== event.pointerId || grip.index !== index) return;
+      const dx = event.clientX - grip.x, dy = event.clientY - grip.y;
+      const distance = Math.hypot(dx, dy);
+      if (!grip.feeling && distance < 7) return;
+      feel(index);
+      const width = floor.getBoundingClientRect().width;
+      grip.pulled = distance >= width * .09;
+      const limit = button.classList.contains('loose') ? 6 : .4;
+      const ratio = Math.min(100 / width, limit / Math.max(1, distance));
+      button.style.setProperty('--tug-x', `${dx * ratio}cqw`);
+      button.style.setProperty('--tug-y', `${dy * ratio}cqw`);
+    });
+    button.addEventListener('keydown', event => {
+      if (event.key !== ' ') return;
+      event.preventDefault();
+      if (event.repeat || grip) return;
+      grip = { index, pointer: null, x: 0, y: 0, elapsed: 0, feeling: false, pulled: false };
+    });
+    button.addEventListener('keyup', event => {
+      if (event.key !== ' ' || grip?.pointer !== null || grip.index !== index) return;
+      event.preventDefault();
+      const lift = !grip.feeling;
+      release();
+      if (lift) button.click();
+    });
+    button.addEventListener('blur', () => { if (grip?.pointer === null && grip.index === index) release(); });
     if (pile.wanted.has(index)) {
       button.classList.add('marked');
       button.append(el('i', { class: 'stack-chalk', style: { left: `${(pile.bareAt(index) * 100).toFixed(1)}%` } }));

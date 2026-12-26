@@ -27,7 +27,10 @@
   box-shadow:
     inset 0 0 0 1px #21160bcc, inset 0 2px 1px -1px #fff0c866, inset 0 -3px 3px -1px #1a100899,
     calc(var(--shade-x) * 5px) calc(var(--shade-y) * 5px) 5px 1px #0c0703b8;
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .stack-piece:hover:not(:disabled) { filter: brightness(1.18); }
 .stack-piece:focus-visible { outline: 3px solid #f3a739; outline-offset: 1px; }
@@ -96,6 +99,17 @@
 .stack-wrench .stack-piece:nth-child(3n + 1) { filter: brightness(.68) saturate(.6) drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9); }
 .stack-wrench .stack-piece.marked { filter: brightness(1.18) saturate(.6) drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9); }
 .stack-wrench .stack-piece:hover:not(:disabled) { filter: brightness(1.32) drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9); }
+
+/* Holding brings out only the immediate contacts, so the rest of the pile must still be read. */
+.stack-floor.testing .stack-piece:not(.loose, .wedged, .bearing, .lifted) { filter: brightness(.55) saturate(.65); }
+.stack-piece.bearing { outline: 2px solid #ffab5d; outline-offset: -1px; }
+.stack-piece:is(.wedged, .loose) {
+  translate: var(--tug-x, 0) var(--tug-y, 0);
+  cursor: grabbing;
+  outline: 2px dashed #ffeed0;
+  outline-offset: 0;
+}
+.stack-piece.loose { outline: 2px solid #cfee99; }
 
 /* What was still lying on it, for whoever looks back at the pile. */
 .stack-piece.pinning { outline: 3px solid #d8492e; outline-offset: -1px; }

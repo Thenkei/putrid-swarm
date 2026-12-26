@@ -16,6 +16,13 @@
 .pin-cut { fill: none; stroke: #fff4cf; stroke-width: 2.6; }
 .pin-level .pin-cut { stroke: #fffdf0; stroke-width: 3.6; }
 .pin-held .pin-band { fill: #cfe58f; opacity: 1; }
+.pin-sights { display: none; fill: #ffe6a6; stroke: #2a1206; stroke-width: 1.4; }
+.pin-pressed .pin-sights { display: inline; }
+.pin-pressed .pin-cut { stroke-width: 3; }
+.pin-pressed.pin-level .pin-cut, .pin-held .pin-edge { stroke: #ceff97; stroke-width: 3.6; }
+.pin-pressed.pin-level .pin-sights { fill: #ceff97; }
+.pin-pressed.pin-level .pin-spring-glint { stroke: #ceff97; }
+.pin-scene:has(.pin-pressed.pin-level) + .pin-row .held { background: #d3ec9f; }
 /* With motion turned down, the pinched pin only lights up. */
 .pin-shivers .pin-body { filter: brightness(1.45); }
 

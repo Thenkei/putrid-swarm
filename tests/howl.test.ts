@@ -144,6 +144,46 @@ describe.each(PUZZLE_LEVELS)('the howl at level %i', level => {
 describe('the street', () => {
   const shape = PUZZLE_CURVE[1].howl;
 
+  it('lets a hand over the grille trade reach for a quieter crossing without silencing a note', () => {
+    const loud = new Howl(createRng(4), { ...shape, drift: 0 });
+    const muffled = new Howl(createRng(4), { ...shape, drift: 0 });
+    muffled.cupped = true;
+    expect(muffled.heard).toBeCloseTo(loud.level * HOWL.cuppedVolume);
+    for (const mic of [loud, muffled]) {
+      mic.update(1);
+      expect(mic.dead).toBe(0);
+    }
+    expect(muffled.attention).toBeCloseTo(loud.attention * HOWL.cuppedVolume);
+    const to = { x: ROOM.width, y: ROOM.start.y };
+    for (const mic of [loud, muffled]) {
+      mic.carry(to);
+      mic.update(0.2);
+    }
+    expect(muffled.mic.x).toBeCloseTo(HOWL.cuppedHand * 0.2);
+    expect(muffled.mic.x).toBeLessThan(loud.mic.x);
+    muffled.cupped = false;
+    expect(muffled.heard).toBe(muffled.level);
+  });
+
+  it('points to a locally weaker echo, never through a false dip or out of a quiet spot', () => {
+    const howl = new Howl(createRng(7), shape);
+    howl.resume(shape.notes - 1, 0);
+    let directions = 0;
+    for (const { at, level } of levels(howl)) {
+      howl.mic = at;
+      const cue = howl.quieter;
+      if (level === 0) expect(cue).toBeNull();
+      if (!cue) continue;
+      directions++;
+      howl.mic = {
+        x: Math.max(0, Math.min(ROOM.width, at.x + cue.x * HOWL.handspan)),
+        y: Math.max(0, Math.min(ROOM.height, at.y + cue.y * HOWL.handspan)),
+      };
+      expect(howl.level).toBeLessThan(level);
+    }
+    expect(directions).toBeGreaterThan(0);
+  });
+
   it('forgives two heads, charges for the next two and comes in on the fifth', () => {
     const howl = new Howl(createRng(1), shape);
     const tolls: number[] = [];

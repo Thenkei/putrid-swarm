@@ -1,14 +1,11 @@
 /* The ring padlock: a painted lock, its rings rolled where they are seen, and how far the shackle has come. */
 .ring-stage {
-  display: grid;
-  /* A sheet too low for it loses the top of the shackle, never the rings. */
-  align-content: end;
   overflow: hidden;
   border-radius: 3px;
   background: #2d2519;
   box-shadow: 0 0 0 1px #150e07;
 }
-.ring-scene { position: relative; aspect-ratio: 480 / 168; }
+.ring-scene { position: relative; aspect-ratio: 480 / 168; min-height: 88px; }
 .ring-picture { display: block; width: 100%; height: 100%; }
 .ring-digit {
   fill: #1f120a;
@@ -27,12 +24,34 @@
 .ring-index { stroke-width: 1.8; }
 .ring-fault { display: none; fill: #7a1d1040; stroke: #d0573c; stroke-width: 3; }
 .ring-jammed .ring-fault { display: inline; }
+.ring-test {
+  position: absolute;
+  left: 18%;
+  top: 0;
+  width: 62%;
+  height: max(44px, 36%);
+  border: none;
+  padding: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.ring-test:active { cursor: grabbing; }
+.ring-test:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 6px; }
+.ring-grip { fill: none; stroke: #291609; stroke-width: 2.4; filter: drop-shadow(0 1px 0 #ffe7ae); }
+.ring-testing .ring-shackle, .ring-scene:has(.ring-test:hover) .ring-shackle { filter: brightness(1.25) drop-shadow(0 0 2px #eeb462); }
+.ring-marks { display: none; fill: #3e2513; stroke: #2a190d; stroke-width: 1.4; }
+.ring-testing .ring-index { display: none; }
+.ring-testing .ring-marks { display: inline; }
+.ring-marks .ring-gives { fill: #fff1b7; }
+.ring-stage ~ .salvage-piece.held { background: #f5d79d; color: #372914; }
 
 /* Each ring is its own button, a little taller than its window so that a thumb finds it. */
 .ring-roll {
   position: absolute;
-  top: 36%;
-  height: 64%;
+  top: max(44px, 36%);
+  bottom: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -56,7 +75,7 @@
   transition: opacity .12s;
 }
 .ring-roll::before { top: 5%; }
-.ring-roll::after { bottom: 1%; transform: translateX(-50%) rotate(225deg); }
+.ring-roll::after { bottom: 3px; transform: translateX(-50%) rotate(225deg); }
 .ring-roll:is(:hover, :focus-visible)::before, .ring-roll:is(:hover, :focus-visible)::after { opacity: 1; }
 .ring-roll:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 4px; }
 
@@ -74,9 +93,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .ring-gauge .scene-track i { transition: width .12s ease-out; }
+  .ring-testing + .ring-gauge .scene-track i { transition: none; }
   .scene-bench[data-impact=miss] .ring-stage { animation: ring-jams .26s ease-out; }
 }
 @keyframes ring-jams { 20% { translate: 0 -5px; } 45% { translate: 3px 2px; } 70% { translate: -2px 0; } }
 @media (orientation: landscape) and (max-height: 520px) {
-  .ring-stage { max-height: 46dvh; }
+  /* The shackle is a touch target too. Fit the whole painting on short screens. */
+  .board-rings .scene-bench { max-width: calc(46dvh * 480 / 168); margin-inline: auto; }
 }

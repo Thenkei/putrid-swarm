@@ -64,6 +64,8 @@ export class Reach {
   private beat: number;
   private falling = true;
   private holding = false;
+  private ready = false;
+  private heardPause = false;
   private over = false;
 
   constructor(rng: Rng, private readonly shape: ReachShape) {
@@ -78,6 +80,22 @@ export class Reach {
   get reaching(): boolean {
     return this.holding;
   }
+
+  /** Park at the safe edge between blows. Crossing it still takes a deliberate hold. */
+  get waiting(): boolean { return this.ready; }
+  waitAtEdge(): void {
+    if (!this.over && !this.holding && this.depth <= REACH.lip) this.ready = true;
+  }
+
+  /** After hearing a whole long pause, a hand at the edge recognises it on the next round.
+   *  Leave a third of a second to react to the grab before pulling back. */
+  get opening(): boolean {
+    const roundTrip = (1 - REACH.lip) * (REACH.in + REACH.laden);
+    return this.ready && this.heardPause && this.depth >= REACH.lip && this.untilBlow >= roundTrip + 1 / 3;
+  }
+
+  /** A hand already under the trap has to start coming back before the blow. */
+  get warning(): boolean { return !this.falling && this.left <= this.shape.warning; }
 
   /** It is down: nothing goes past the lip. */
   get down(): boolean {
@@ -101,11 +119,13 @@ export class Reach {
 
   /** Slides the hand in for as long as it is held. */
   reach(): void {
+    this.ready = false;
     if (!this.over) this.holding = true;
   }
 
   /** Draws it back. */
   release(): void {
+    this.ready = false;
     this.holding = false;
   }
 
@@ -138,6 +158,7 @@ export class Reach {
     } else {
       if (before > this.shape.warning && this.left <= this.shape.warning) events.push('warning');
       if (this.left > 0) return;
+      if (this.pauses[this.beat] === this.shape.pause) this.heardPause = true;
       this.falling = true;
       this.left += REACH.down;
       events.push('blow');
@@ -147,7 +168,8 @@ export class Reach {
 
   private move(dt: number, events: ReachEvent[]): void {
     const before = this.depth;
-    if (!this.holding) this.depth = Math.max(0, before - dt / (this.laden ? REACH.laden : REACH.out));
+    if (this.ready) this.depth = Math.min(REACH.lip, before + dt / REACH.in);
+    else if (!this.holding) this.depth = Math.max(0, before - dt / (this.laden ? REACH.laden : REACH.out));
     // With something in it the hand has nothing more to go in for: it stays until it is drawn back.
     else if (!this.laden) this.depth = Math.min(this.falling ? REACH.lip : 1, before + dt / REACH.in);
     if (before <= REACH.lip && this.depth > REACH.lip) {

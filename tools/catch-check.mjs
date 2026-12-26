@@ -12,7 +12,7 @@ import { fingerOn, middle, minutes, searchTour, spotOf } from './search-tour.mjs
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
 if (shots) await mkdir(shots, { recursive: true });
 
-const SCENE = '.catch-scene', BUTTON = '.scene-bench .salvage-piece';
+const SCENE = '.catch-scene', BUTTON = '.catch-take', AIM = '.catch-aim';
 const numbers = text => [...text.matchAll(/\d+/g)].map(([n]) => +n);
 /**
  * Waits for the dot to be inside the chalked band, or well out of it, going by the drawing alone, and stops the game
@@ -26,6 +26,8 @@ async function stopWhen(page, inside) {
     window.requestAnimationFrame = frame => next(now => { if (stopped) held.push(frame); else frame(now); });
     window.stopHere = () => { stopped = true; };
     window.goOn = () => { stopped = false; held.splice(0).forEach(frame => next(frame)); };
+    // Let the already scheduled frame run once. Every subsequent frame then goes through the hold.
+    return new Promise(resolve => next(() => resolve()));
   });
   await page.waitForFunction(inside => {
     const dot = document.querySelector('.catch-dot'), band = document.querySelector('.catch-arc path');
@@ -33,7 +35,7 @@ async function stopWhen(page, inside) {
     if (!dot?.getAttribute('transform') || dot.getAttribute('display') === 'none' || document.querySelector('.catch-shut')) return false;
     const [, x, y] = dot.getAttribute('transform').match(/translate\(([-\d.]+)[ ,]+([-\d.]+)/);
     const at = new DOMPoint(+x, +y), box = band.getBBox();
-    const there = inside ? band.isPointInFill(at) : Math.hypot(at.x - box.x - box.width / 2, at.y - box.y - box.height / 2) > 45;
+    const there = inside ? band.isPointInFill(at) && document.querySelector('.catch-ready') !== null : Math.hypot(at.x - box.x - box.width / 2, at.y - box.y - box.height / 2) > 45;
     if (there) window.stopHere();
     return there;
   }, inside, { polling: 'raf' });
@@ -113,7 +115,7 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   console.log('chairs: one miss forgiven, one paid for, the third brings them down');
 }
 
-async function keyboard({ page, open, collected, read, status, shot }) {
+async function keyboard({ page, open, collected, read, status, shot, resume }) {
   const press = key => () => page.keyboard.press(key);
   for (const [id, key, stroke] of [['shed', 'toolwall', 'Enter'], ['grocery', 'trolley', 'Space']]) {
     const visit = await open(id, key);
@@ -124,6 +126,27 @@ async function keyboard({ page, open, collected, read, status, shot }) {
     await collected(visit, id, key);
     console.log(`${key}: caught by keyboard`);
   }
+  // Looking away while aiming never spends a miss. Letting go in the arc takes one item.
+  await open('shed', 'toolwall');
+  await page.locator(AIM).focus();
+  await page.keyboard.down('Space');
+  assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'true');
+  await page.locator(BUTTON).focus();
+  await page.keyboard.up('Space');
+  assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'false');
+  const started = await read();
+  assert.deepEqual(started.paidSearch.move, { kind: 'start' });
+  await resume();
+  await page.locator(SCENE).waitFor();
+  assert.equal((await read()).hoursLeft, started.hoursLeft);
+  assert.deepEqual(numbers(await status()), [0, 2]);
+  await page.locator(AIM).focus();
+  await page.keyboard.down('Space');
+  await take(page, status, () => page.keyboard.up('Space'));
+  assert.deepEqual((await read()).paidSearch.move, {kind: 'timing', caught: 1, empty: 0});
+  await page.keyboard.press('Escape');
+  await page.locator('.scavenge').waitFor({ state: 'detached' });
+  console.log('aim: cancelled on blur and caught on release');
   // Escape after a first catch: no search, nothing taken.
   await open('shed', 'toolwall');
   await page.locator(BUTTON).focus();
@@ -142,7 +165,9 @@ async function phone({ page, open, collected, read, status, shot }) {
   };
   const visit = await open('post', 'bicycle');
   await shot('letters');
-  await take(page, status, press);
+  await finger.down(await middle(page.locator(AIM)));
+  assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'true');
+  await take(page, status, () => finger.up());
   await take(page, status, press);
   await collected(visit, 'post', 'bicycle');
   assert.deepEqual((await read()).locations.post.searched, [spotOf('post', 'bicycle')]);

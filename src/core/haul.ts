@@ -26,6 +26,12 @@ export const SNAG_SECONDS = 0.85;
 /** Share of the haul a snag takes up. */
 export const SNAG_WIDTH = 0.05;
 
+/** A heave gains more ground per unit of strain, but hits a snag harder and faster. */
+const HEAVE = { speed: 0.28, strain: 0.34, bite: 1.1, seconds: 0.64, recoil: 0.09 } as const;
+/** Leave enough line after a snag for the hand to let go, including the last step of the climb. */
+const RELEASE_AT = 0.87;
+const REACTION = 0.35;
+
 /**
  * Taking hold again and again costs daylight. What the haul needs is part of the search, with one pull
  * too many forgiven; every one after that is minutes, so a string of little tugs is no way through.
@@ -59,6 +65,8 @@ export class Haul {
   /** Times the line was taken hold of. */
   pulls = 0;
   private holding = false;
+  private hard = false;
+  private recoil = 0;
   private over = false;
 
   constructor(rng: Rng, shape: HaulShape) {
@@ -94,6 +102,39 @@ export class Haul {
     return this.holding;
   }
 
+  /** Choose a grip before taking hold. The normal allowance and the cost per grip stay the same. */
+  get heaving(): boolean { return this.hard; }
+  setHeave(hard: boolean): void {
+    if (!this.holding && !this.over) this.hard = hard;
+  }
+
+  private cost(snag: Snag): number { return snag.bite * (this.hard ? HEAVE.bite : 1); }
+  private get speed(): number { return this.hard ? HEAVE.speed : HAUL_SPEED; }
+  private get strainRate(): number { return this.hard ? HEAVE.strain : HAUL_STRAIN; }
+  private get snagTime(): number { return this.hard ? HEAVE.seconds : SNAG_SECONDS; }
+
+  /** Maximum safe strain at the entrance. The mark stays put while the snag is coming through. */
+  get limit(): number { return this.next ? 1 - this.cost(this.next) : 1; }
+
+  /** A grip that can finish its snag should keep going until it clears, even past the mark.
+   *  Allow one last simulation step of strain at the far end of each stretch. */
+  get easeOff(): boolean {
+    const snag = this.next;
+    if (!snag) {
+      const left = (1 - this.position) / this.speed;
+      return this.strain >= RELEASE_AT && this.strain + (left + STEP) * this.strainRate >= 1;
+    }
+    if (this.position > snag.at) {
+      const left = (snag.at + SNAG_WIDTH - this.position) / SNAG_WIDTH;
+      return this.strain + this.cost(snag) * (left + STEP / this.snagTime) >= 1;
+    }
+    if (this.strain >= RELEASE_AT) return true;
+    // Let clear line travel. Give a fresh grip at least half the reaction window to get moving.
+    const until = (snag.at - this.position) / this.speed;
+    return until <= REACTION && this.strain > this.strainRate * REACTION / 2
+      && this.strain + this.strainRate * until + this.cost(snag) >= RELEASE_AT;
+  }
+
   /** Takes hold. Returns the minutes of daylight this pull costs. */
   grip(): number {
     if (this.holding || this.over) return 0;
@@ -105,6 +146,7 @@ export class Haul {
   /** Lets go. A snag that was not all the way through slips back to where it caught. */
   release(): void {
     this.holding = false;
+    this.recoil = 0;
     const snag = this.biting;
     if (snag) this.position = snag.at;
   }
@@ -134,18 +176,24 @@ export class Haul {
       this.strain = Math.max(0, this.strain - HAUL_REST * dt);
       return;
     }
+    // When a hard pull breaks free, let the line settle briefly before it takes the load again.
+    if (this.recoil > 0) {
+      this.recoil -= dt;
+      return;
+    }
     const snag = this.next;
     if (snag && this.position >= snag.at) {
-      this.position += SNAG_WIDTH / SNAG_SECONDS * dt;
-      this.strain += snag.bite / SNAG_SECONDS * dt;
+      this.position += SNAG_WIDTH / this.snagTime * dt;
+      this.strain += this.cost(snag) / this.snagTime * dt;
       if (this.strain < 1 && this.position >= snag.at + SNAG_WIDTH) {
         this.passed++;
+        if (this.hard) this.recoil = HEAVE.recoil;
         events.push('through');
       }
     } else {
       // Up to the snag and no further: what is left of the step is too short to be felt.
-      this.position = Math.min(this.position + HAUL_SPEED * dt, snag?.at ?? 1);
-      this.strain += HAUL_STRAIN * dt;
+      this.position = Math.min(this.position + this.speed * dt, snag?.at ?? 1);
+      this.strain += this.strainRate * dt;
     }
     if (this.strain >= 1) {
       this.strain = 1;

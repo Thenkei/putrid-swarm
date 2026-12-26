@@ -142,7 +142,7 @@ await page.evaluate(() => {
   localStorage.setItem('putrid-swarm.lang', 'fr');
 });
 await page.reload();
-// The lab reopens the open panel once every asset is in: start after that, so a reopen cannot race a measurement.
+// The lab enables the spots once the location paintings are loaded.
 await page.waitForLoadState('networkidle');
 await page.locator('#lab section').first().waitFor();
 
@@ -161,7 +161,7 @@ for (let location = 0; location < (await sections.count()); location++) {
     spots.push({
       location, index, place,
       name: (await button.locator('span').textContent()).trim(),
-      kind: (await button.locator('small').textContent()).trim(),
+      kind: await button.getAttribute('data-kind'),
     });
   }
 }

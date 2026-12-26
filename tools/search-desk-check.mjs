@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launch } from './browser.mjs';
+import { aimRecord, slipPath } from './route-hands.mjs';
 import { jamRings, snapWire } from './lock-hands.mjs';
 import { boxes } from './rummage-hands.mjs';
 import { dropTimber, liftTimber } from './timber.mjs';
@@ -87,6 +88,9 @@ try {
       await resize(width,height);
       const failures=await page.evaluate(count=>{
         const bad=[];
+        const subtitle = document.querySelector('#subtitle');
+        subtitle.textContent = 'Noon. Wednesday. The test. Nobody left to hear it, but it’s on time.';
+        subtitle.classList.add('on');
         for (let i=0;i<count;i++) {
           const label=window.showPuzzle(i);
           const root=document.querySelector('.scavenge');
@@ -106,6 +110,13 @@ try {
           }
           const back=root.querySelector('.salvage-back'), br=rect(back);
           if(!back.contains(document.elementFromPoint(br.x+br.width/2,br.y+br.height/2))) bad.push([label,'exit covered']);
+          // A pointer-transparent subtitle can obscure a control without intercepting a click.
+          const words = rect(subtitle);
+          for (const node of root.querySelectorAll('.salvage-status,.salvage-back,.salvage-board')) {
+            const r = rect(node);
+            if (r.width && r.height && words.right > r.left && words.left < r.right && words.bottom > r.top && words.top < r.bottom)
+              bad.push([label,'subtitle over',node.className]);
+          }
           const warning=root.querySelector('.salvage-danger');
           if (warning) {
             for(const node of [warning,root.querySelector('.hold-button')]) {
@@ -122,6 +133,8 @@ try {
             if(root.querySelector('.search-cost.paid')) bad.push([label,'paid for hint']);
           }
         }
+        subtitle.classList.remove('on');
+        subtitle.textContent = '';
         // Last hour, damaged door, and noise one dot short of losing another search.
         for (let i=0;i<count;i++) {
           const label=window.showPuzzle(i,true);
@@ -183,24 +196,24 @@ try {
     await tap('.place-list-item[data-line="'+index+'"]');
     if(key==='records') {
       await page.locator('.record-albums button').first().tap();
+      await aimRecord(page, 'baskets', true);
+      for (const art of ['cart','sacks']) assert.match(await page.locator('.record-'+art+' image').getAttribute('href'), new RegExp('record-'+art));
       await shot('targets');
-      // The order changes each time. The picture must follow its destination.
-      for (const [label, art] of [['Paniers métalliques', 'baskets'], ['Sacs de farine', 'flour'], ['Vitrine', 'window']]) {
-        const target = page.locator('.record-targets button', { hasText: label });
-        assert.ok((await target.evaluate(el => getComputedStyle(el).backgroundImage)).includes(`record-${art}`), label);
-      }
-      await page.locator('.record-targets button',{hasText:'Paniers métalliques'}).tap();
-      await tap('.board-records > button');
+      await tap('.record-release');
+      await tap('.record-take');
     } else if(key==='vachette') {
       await page.locator('.vachette-controls button').last().tap();
       for(let gate=0;gate<3;gate++) {
+        const band = await page.locator('.vachette-gate[data-state=active]').boundingBox();
+        await page.touchscreen.tap(band.x+band.width/2,band.y+band.height/2);
         await page.locator('.vachette-arena[data-in-band=true]').waitFor();
         await tap('.vachette-controls button');
       }
       await tap('.vachette-controls button');
     } else {
       await tap('.directory-keys button');
-      await page.locator('.directory-keys button',{hasText:'B / 12'}).tap();
+      for (const i of await slipPath(page)) await page.locator('.post-map button').nth(i).tap();
+      await tap('.post-send');
       await shot('directory');
       await tap('.directory-keys button');
     }
@@ -218,14 +231,16 @@ try {
     await tap('.place-list-item[data-line="'+index+'"]');
     if(key==='records') {
       await page.locator('.record-albums button').first().tap();
-      await page.locator('.record-targets button',{hasText:'Vitrine'}).tap();
+      await aimRecord(page, 'window',true);
+      await tap('.record-release');
       assert.match(await page.locator('.review-noise').innerText(),/\+3.*−1/);
     } else if(key==='vachette') {
       await page.locator('.vachette-controls button').first().tap();
       await page.locator('.review-inspect').waitFor();
     } else if(key==='minitel') {
       await tap('.directory-keys button');
-      await page.locator('.directory-keys button',{hasText:'B / 17'}).tap();
+      for (const i of await slipPath(page,false)) await page.locator('.post-map button').nth(i).tap();
+      await tap('.post-send');
     } else if(key==='shelves') {
       await snapWire(page);
     } else if(key==='drawers') {

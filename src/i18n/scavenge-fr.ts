@@ -26,12 +26,24 @@ export const scavengeFr = {
     late: 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.',
     take: 'Emporter le détecteur',
   },
-  circuit: 'Tournez les pièces pour relier le câble à la lampe témoin, puis testez le passage.',
+  circuit: 'Touchez pour tourner ou tracez du câble à la lampe avec le doigt ou les flèches. Reculez pour effacer. Assemblez (Entrée), puis testez.',
+  circuitPlan: {
+    cable: 'Câble', lamp: 'Lampe', fit: 'Assembler', clear: 'Effacer',
+    begin: 'Partez de la pièce reliée au câble.',
+    open: 'Tracé', complete: 'Prêt', one: '1 quart de tour', many: '{n} quarts de tour',
+    loss: '−{duration} max.',
+    straight: 'Revenez sur la pièce {n} et allez tout droit.',
+    elbow: 'Revenez sur la pièce {n} et faites un coude.',
+    lampStraight: 'Entrez par la gauche sur la pièce {n}.',
+    lampElbow: 'Entrez par le haut ou le bas sur la pièce {n}.',
+    gap: 'Pièce {n} · passez par une case voisine.',
+  },
   circuitAllowance: 'Au-delà de {free} pièces tournées, chacune coûte {duration} de jour.', circuitTurns: 'Pièces tournées : {n} sur {free}', circuitFumbled: 'Pièces tournées : {n} · à tâtons : −{duration}',
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
   catch: {
-    hint: 'Le point clair, c’est ce qu’il faut prendre. Appuyez quand il traverse l’arc de craie, sur l’image ou avec le bouton. L’anneau laissé derrière montre où il était.',
+    hint: 'Appuyez quand le point entre dans l’arc de craie. Ou maintenez le bouton de visée pour ralentir le geste une seconde, puis relâchez dans l’arc.',
+    aim: 'Tenir pour viser', release: 'Attendez…', now: 'Lâchez !',
     allowance: 'Prises à vide : une gratuite, la deuxième coûte {duration} de jour, la troisième met fin à la fouille.',
     early: 'Trop tôt', late: 'Trop tard',
     caught: 'Prises : {n} / {total}', empty: 'à vide : {n} / {total}', lost: '−{duration}',
@@ -43,16 +55,33 @@ export const scavengeFr = {
     },
   },
   take: 'Récupérer le matériel',
-  directory: 'Retrouvez le point de livraison dans l’annuaire local.',
+  directory: 'Suivez l’avis sans diagonale ni retour sur vos pas. Chaque rond vaut une case au choix. Touchez une case déjà visitée pour revenir en arrière.',
+  postal: {
+    head: 'Tournée à reconstituer', open: 'Copie locale · 3615', trace: 'Reliez les numéros. Un rond, une case libre.',
+    send: 'Envoi', erase: 'Retour', plan: 'Avis de passage', empty: 'libre', start: 'Commencez au {n}.',
+    step: 'Étape {n} sur {total} · {stop}', adjacent: 'Une case voisine, sans diagonale.', check: 'Vérifiez le trajet avant l’envoi.',
+    error: 'Étape {n} · l’avis indiquait {stop}.', found: 'Tournée B · arrêt 12',
+    mismatch: 'Étape {n} · vous avez tapé {entered} au lieu de {stop}.',
+  },
   directoryOpen: 'Ouvrir l’annuaire',
   directoryMiss: 'Cette livraison ne correspond pas à l’avis de passage.',
   directoryCache: 'Colis en souffrance au cabanon du Tondeur, sous le récupérateur d’eau.',
   directoryMark: 'Marquer le cabanon sur la carte',
-  records: 'Choisissez un disque que vous êtes prêt à sacrifier.',
-  recordAim: 'Où lancer « {album} » ?',
+  records: 'Le 33 tours lourd retombe vite. Le 45 tours file droit. Le disque fin plane plus longtemps.',
+  recordAim: 'Glissez dans le rayon ou réglez les deux curseurs. Passez au-dessus de la farine. La vitre alerterait la rue.',
+  vinyl: {
+    stakes: 'Faites sonner les paniers sans casser la vitre.', pressings: ['Lourd', 'Rapide', 'Planeur'],
+    power: 'Force', loft: 'Hauteur', release: 'Lancer', change: 'Changer de disque',
+    guide: 'Glissez pour viser les paniers.', floor: 'Le disque glisse sur le sol. Il ne se retourne même pas.',
+    door: 'Le bas de la porte étouffe le choc. Il ne bouge pas.',
+    short: 'Trop court', over: 'Trop loin', level: 'Prêt à lancer', low: 'Trop bas',
+  },
   recordClear: 'Les paniers s’entrechoquent. Il file vers la porte et libère le rayon.',
   vachette: 'Fermez chaque barrière quand le repère entre dans la bande hachurée.',
   fairground: {
+    line: 'Glissez le repère sur les hachures ou utilisez les flèches.',
+    brake: 'Maintenez pour ralentir un instant. Relâchez dans les hachures.',
+    forward: 'Encore un peu à droite', back: 'Revenez à gauche', now: 'Fermez !', slow: 'Au pas…',
     start: 'Lancer la course', untimed: 'Jouer sans chrono', gate: 'Barrière {n} sur {total}', close: 'Fermer la barrière',
     early: 'Trop tôt. Elle fait demi-tour dans le couloir.',
     late: 'Trop tard. Elle retourne au galop dans l’arène.',
@@ -60,8 +89,9 @@ export const scavengeFr = {
   },
   /** A pile of long things, two of them worth taking (core/stack.ts). */
   pile: {
-    hint: 'Ôtez d’abord ce qui repose sur les pièces marquées à la craie, en commençant par le dessus. Toucher à une pièce encore coincée fait tout tomber.',
-    allowance: 'Au-delà de {free} pièces ôtées, chacune coûte {duration} de jour.',
+    hint: 'Maintenez une pièce ou Espace pour voir ce qui la coince. Relâchez pour la laisser. Touchez ou tirez pour ôter. Dégagez les deux croix par le haut ou tout tombe.',
+    allowance: 'Maintenez pour vérifier. Après {free} pièces, chaque retrait coûte {duration} de jour.',
+    snag: '{n} {n:pièce bloque|pièces bloquent} le passage. Relâchez.', loose: 'Libre. Tirez pour ôter ou relâchez.',
     moved: 'Ôtées : {n} sur {free}', fumbled: 'Ôtées : {n} · temps perdu : −{duration}', found: 'marquées : {n} / {total}',
     fell: '{n} {n:pièce reposait|pièces reposaient} encore dessus. Tout s’est écroulé.',
     /** Said by a screen reader, piece by piece. */
@@ -69,7 +99,8 @@ export const scavengeFr = {
   },
   /** Things weighed against each other (core/weighing.ts). */
   scales: {
-    hint: 'Posez un objet sur le plateau : son poids se marque à la craie, et la balance dit ce qui manque. Il en faut deux, pile le compte. Ce qui a l’air lourd l’est. Un kilo de trop et tout tombe.',
+    hint: 'Touchez ou glissez sur le plateau droit. Touchez la charge pour la retirer. Pesez un objet à la fois, puis trouvez la paire exacte. Un kilo de trop et tout tombe.',
+    load: 'Sur le plateau', afterAdding: 'Avec cet objet', afterTaking: 'Sans cet objet', level: 'Équilibre', over: 'Trop lourd', risk: 'Chute possible',
     allowance: 'Au-delà de {free} pesées, chacune coûte {duration} de jour.',
     missing: 'Il manque', weighings: 'Pesées : {n} sur {free}', fumbled: 'Pesées : {n} · temps perdu : −{duration}',
     full: 'Le plateau n’en prend que deux. Il faut en ôter un.', dropped: '{n} {unit} de trop. Le plateau a tout lâché.',
@@ -78,9 +109,9 @@ export const scavengeFr = {
   },
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
   pull: {
-    hint: 'Maintenez pour tirer, relâchez pour détendre. Un accroc doit passer d’une seule traite : abordez-le quand la jauge est encore sous son repère. Relâché en route, il recule.',
+    hint: 'Passez chaque accroc d’une traite. Arrivez sous le trait, relâchez pour détendre. La prise forte va plus vite mais force davantage sur les accrocs.',
     allowance: 'Au-delà de {free} tractions, chacune coûte {duration} de jour.',
-    hold: 'Maintenir pour tirer',
+    hold: 'Maintenir pour tirer', heave: 'Prise forte', fast: 'Tenir pour tirer fort', keep: 'Tenez bon', release: 'Relâchez !',
     pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs : {n} / {total}',
     gauge: { wire: 'Tension', reel: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
     snapped: {
@@ -90,17 +121,19 @@ export const scavengeFr = {
   },
   /** A live mic moved about until its speaker goes quiet (core/howl.ts). */
   howl: {
-    hint: 'Promenez le micro dans la salle, à la souris, au doigt ou avec les flèches : le larsen baisse près du seul endroit qui ne renvoie rien. Gardez-le là jusqu’à ce que la note meure, puis cherchez la suivante.',
+    hint: 'Déplacez le micro. Maintenez dans l’image ou gardez Maj enfoncée avec les flèches pour étouffer le son et suivre le repère. Restez au calme jusqu’au cercle plein. Le trait sur le mur annonce qui se retourne.',
     allowance: 'Au-delà de {free} têtes tournées, chacune coûte {duration} de jour. La cinquième les fait tous entrer.',
-    take: 'Prendre le micro', seek: 'Chercher où il se tait', keep: 'Ne plus bouger', drops: 'Ici, il baisse seulement',
+    take: 'Prendre le micro', seek: 'Tenez pour écouter', keep: 'Restez au calme', drops: 'Fausse piste',
+    right: 'Vers la droite', left: 'Vers la gauche', up: 'Vers le haut', down: 'Vers le bas',
+    sweep: 'Cherchez ailleurs', warn: 'Ils écoutent',
     gauge: 'Larsen', notes: 'Notes : {n} / {total}', heads: 'têtes : {n} / {total}', lost: 'temps perdu : −{duration}',
     found: 'Dans la rue, toutes les têtes se sont tournées. Ils entrent.',
   },
   /** A hand slid under something that keeps coming down (core/reach.ts). */
   reach: {
-    hint: 'Ça retombe toujours dans le même ordre : des pauses courtes, puis une longue. Comptez les coups, et passez la main dès que la longue commence. Maintenez pour avancer, relâchez pour ressortir.',
+    hint: 'Comptez les coups. Main au bord, le bouton s’éclaire quand la longue pause revient. Maintenez pour avancer, relâchez dès la prise.',
     allowance: 'Au-delà de {free} passages de main, chacun coûte {duration} de jour.',
-    hold: 'Maintenir pour avancer la main', back: 'Relâcher pour ressortir', beat: 'Cadence',
+    hold: 'Tenir pour avancer', now: 'Maintenant !', back: 'Relâchez !', beat: 'Cadence', wait: 'Main au bord', withdraw: 'Reculer',
     trips: 'Passages : {n} sur {free}', fumbled: 'Passages : {n} · temps perdu : −{duration}', brought: 'sortis : {n} / {total}',
     caught: {
       stamp: 'Le tampon est retombé sur mes doigts. « REFUSÉ », à l’encre rouge.',
@@ -112,7 +145,8 @@ export const scavengeFr = {
   },
   /** A padlock with numbered rings, felt open (core/ring-lock.ts). */
   rings: {
-    hint: 'Tournez chaque bague en regardant l’anse : son encoche profonde la lève de quatre traits. Ne tirez qu’à douze : une seule mal placée coince tout.',
+    hint: 'Tournez les bagues. Touchez l’anse pour voir le jeu de chacune. À quatre traits par bague, tirez l’anse vers le haut. Plus tôt, elle se coince.',
+    test: 'Tester le jeu des bagues',
     allowance: 'Au-delà de {free} crans, chacun coûte {duration} de jour.',
     ring: 'Bague {n}', gauge: 'Jeu de l’anse', pull: 'Tirer sur l’anse',
     clicks: 'Crans : {n} sur {free}', fumbled: 'Crans : {n} · temps perdu : −{duration}', rise: 'jeu : {n} / {total}',
@@ -120,15 +154,17 @@ export const scavengeFr = {
   },
   /** A key lock opened with a wire, pin by pin (core/pin-lock.ts). */
   pins: {
-    hint: 'Une seule goupille coince à la fois : celle qui tressaille et se tient plus haut. Maintenez pour la pousser, et lâchez quand sa coupure entre dans la bande claire. Elle reste où on la laisse : on peut s’y reprendre. Trop haut, le fil casse.',
+    hint: 'Poussez celle qui tressaille et se tient plus haut. Maintenez ou glissez vers le haut. Au clavier, maintenez Espace et affinez avec ↑. Lâchez au trait vert. Trop haut, le fil casse.',
+    release: 'Goupille {n} au niveau du trait. Lâchez !',
     allowance: 'Au-delà de {free} poussées, chacune coûte {duration} de jour.',
     push: 'Pousser', pin: 'Goupille {n}', pinched: 'Goupille {n}, coincée', placed: 'Goupille {n}, en place',
     pushes: 'Poussées : {n} sur {free}', fumbled: 'Poussées : {n} · temps perdu : −{duration}', set: '{n} sur {total} en place',
     snapped: 'Goupille {n} poussée trop haut. Le fil a cassé dans la serrure.',
   },
-  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'sur la deuxième rangée', 'sur la troisième rangée', 'en bas'] }, circuitEnds: 'Le câble arrive à gauche {a}, la lampe est à droite {b}.',
+  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'au 2ᵉ rang', 'au 3ᵉ rang', 'en bas'] }, circuitEnds: 'Tournez ou tracez · câble {a} → lampe {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
-  rummageHow: { shake: 'Prenez un objet et secouez-le.', weigh: 'Prenez un objet et soupesez-le.', feel: 'Prenez un objet et palpez-le.' },
+  rummageHow: { shake: 'Secouez un objet ou touchez-le deux fois.', weigh: 'Soulevez et maintenez, ou touchez deux fois.', feel: 'Glissez vers le bas et maintenez, ou touchez deux fois.' },
+  rummageWarn: 'La rue entendra', rummageHeard: 'La rue a entendu',
   rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Les deux bons vont dans le sac.', rummageLoud: 'Bruyant',
   rummageTake: 'Prendre', rummageNoise: 'Bruit {n}/{max}', rummageFound: '{n} / {total} trouvés',
   rummageUnknown: 'Contenu inconnu.', rummageTooLoud: 'Un test de plus s’entendrait.', rummageKept: 'Dans le sac.',
@@ -178,7 +214,7 @@ export const scavengeFr = {
       cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
       bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est sur sa béquille, roue avant encore en mouvement. Deux lettres sont prises dans les rayons. Tant qu’elles y sont, la roue ne se démonte pas.', 'Saisir la lettre', 'letters'),
-      minitel: directory('3615 PLANQUE', 'Un vieil avis de passage dépasse du terminal. Tournée B, arrêt 12. Le facteur a gardé une copie locale de son annuaire de livraison.', ['B / 12', 'B / 17', 'D / 12']),
+      minitel: directory('3615 PLANQUE', 'La pluie a lavé l’avis de passage. Trois numéros ont tenu. Le Minitel du facteur, lui, fonctionne encore.'),
     },
     police: {
       radios: circuit('Veuillez patienter', 'Les batteries restent prisonnières du chargeur sans courant. Une prise noircie de chaque côté de la carte.'),

@@ -1,38 +1,45 @@
-// Puzzle lab: every scavenging puzzle in town, opened on demand with a fresh deal each time.
-// Development only, served at /puzzles.html by `vite`; it plays the real ScavengePanel without a run.
+// Development only. Play the actual search panels with isolated deals and no campaign.
+import './puzzle-lab.css';
 import { LOCATIONS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
 import { PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../core/difficulty';
 import { LOCATION_IDS, type LocationId } from '../core/types';
 import { spotRng, type Puzzle } from '../core/scavenge';
-import { loadAssets } from '../engine/assets';
+import { assetUrl, loadAssets } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { getLang, initLang, S, setLang, type Lang } from '../engine/i18n';
+import { getLang, initLang, line, S, setLang, type Lang } from '../engine/i18n';
 import { ScavengePanel } from '../scenes/scavenge';
+import { warmProps } from '../scenes/search-props';
 
 const SIDEBAR = 340;
 const lab = document.getElementById('lab')!;
 const ui = document.getElementById('ui')!;
 const stage = document.getElementById('stage')!;
-const toast = document.getElementById('toast')!;
+const town = el('div', { class: 'lab-town' });
+stage.insertBefore(town, ui);
+const spots = LOCATION_IDS.flatMap(id => LOCATIONS[id].spots.map((spot, index) => ({ id, index, key: id + '.' + spot.key })));
+type Spot = typeof spots[number];
+const params = new URLSearchParams(location.search);
+const compact = matchMedia('(max-width: 1100px), (max-height: 620px), (orientation: portrait)');
+const sessionKey = 'putrid-swarm.lab.solved';
+const solved = new Set<string>();
+try {
+  for (const id of sessionStorage.getItem(sessionKey)?.split(',') ?? []) if (id) solved.add(id);
+} catch { /* Practice works without browser storage too. */ }
 
 let panel: ScavengePanel | null = null;
-let opened: { location: LocationId; index: number } | null = null;
-let deals = 0;
-let level: PuzzleLevel = 0;
-
-Object.assign(lab.style, {
-  position: 'fixed', inset: '0 auto 0 0', width: `${SIDEBAR}px`, overflow: 'auto', padding: '14px 16px', zIndex: '5',
-  background: '#17130e', borderRight: '2px solid #3b2f20', color: '#eadbb8', userSelect: 'text', font: '15px/1.3 system-ui, sans-serif',
-});
+let opened: Spot | undefined;
+let seed = 0;
+let level = PUZZLE_LEVELS.find(l => l === Number(params.get('level'))) ?? 0;
+let outcome = '';
+let ready = false;
+const done = (spot: Spot) => solved.has(level + '/' + spot.key);
 
 function fit(): void {
-  // Match scavenge.css. On a small screen the puzzle takes the physical viewport.
-  const compact = matchMedia('(max-width: 1100px), (max-height: 620px), (orientation: portrait)').matches;
-  const sidebar = compact ? 0 : SIDEBAR;
-  lab.style.width = compact ? '100%' : `${SIDEBAR}px`;
-  lab.style.visibility = compact && panel ? 'hidden' : 'visible';
+  const sidebar = compact.matches ? 0 : SIDEBAR;
+  lab.hidden = compact.matches && !!panel;
+  town.hidden = compact.matches || !!panel;
   const width = window.innerWidth - sidebar;
   const scale = Math.min(width / 1280, window.innerHeight / 720);
   stage.style.left = `${sidebar + width / 2}px`;
@@ -40,112 +47,170 @@ function fit(): void {
   stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
 }
 
-function say(text: string, ok: boolean): void {
-  toast.textContent = text;
-  Object.assign(toast.style, {
-    position: 'absolute', left: '50%', top: '18px', transform: 'translateX(-50%)', zIndex: '30', padding: '8px 18px', borderRadius: '4px',
-    background: ok ? '#3f5a2a' : '#6b2a20', color: '#fff3d6', font: 'bold 22px/1.2 system-ui, sans-serif', opacity: '1', transition: 'opacity .6s 1.4s',
-  });
-  requestAnimationFrame(() => { toast.style.opacity = '0'; });
+function address(): void {
+  const next = new URL(location.href);
+  next.searchParams.set('level', String(level));
+  if (panel && opened) {
+    next.searchParams.set('spot', opened.key);
+    next.searchParams.set('seed', String(seed));
+  } else {
+    next.searchParams.delete('spot');
+    next.searchParams.delete('seed');
+  }
+  history.replaceState(null, '', next);
 }
 
 function close(): void {
   panel?.close();
   panel = null;
   render();
+  lab.querySelector<HTMLElement>('.lab-next')?.focus({ preventScroll: true });
 }
 
-function open(location: LocationId, index: number): void {
+function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void {
+  if (!ready) return;
   panel?.close();
   const s = S();
-  const def = LOCATIONS[location];
-  const spot = def.spots[index]!;
-  const puzzle = (s.scavenge.spots[location] as Readonly<Record<string, Puzzle>>)[spot.key]!;
-  const name = (s.spot[location] as Readonly<Record<string, string>>)[spot.key]!;
-  // A fresh seed per opening stands in for a new paid attempt in the game.
-  const rng = spotRng((Date.now() ^ (++deals * 0x9e3779b1)) >>> 0, location, spot.key, `lab:${deals}`);
-  opened = { location, index };
-  const current: ScavengePanel = new ScavengePanel(puzzle, name, spot, def.plate, rng, level,
-    () => { say(getLang() === 'fr' ? 'Réussi' : 'Solved', true); close(); },
-    close,
-    () => {},
-    (message, present = show => show()) => present(() => current.showFailure(message, () => open(location, index))),
-    undefined, { mowerPresent: level === 0, takeBox: () => { say(s.scavenge.benchLeave, true); close(); } },
+  const { id, index } = spot;
+  const def = LOCATIONS[id];
+  const entry = def.spots[index]!;
+  const puzzle = (s.scavenge.spots[id] as Readonly<Record<string, Puzzle>>)[entry.key]!;
+  const name = (s.spot[id] as Readonly<Record<string, string>>)[entry.key]!;
+  opened = spot;
+  seed = deal;
+  outcome = '';
+  const win = (label: string) => {
+    solved.add(level + '/' + spot.key);
+    try { sessionStorage.setItem(sessionKey, [...solved].join(',')); } catch { /* Keep the in-memory tally. */ }
+    outcome = label;
+    close();
+  };
+  const current: ScavengePanel = new ScavengePanel(puzzle, name, entry, def.plate, spotRng(seed, id, entry.key, 'lab'), level,
+    () => win('✓ ' + name), close, () => {},
+    (message, present = show => show()) => present(() => current.showFailure(message, () => open(spot))),
+    undefined, { mowerPresent: level === 0, takeBox: () => win(s.scavenge.benchLeave) },
   );
   panel = current;
   ui.append(current.root);
-  current.focus();
   render();
+  current.focus();
+}
+
+function nextSpot(): Spot {
+  const start = opened ? spots.indexOf(opened) + 1 : 0;
+  const order = [...spots.slice(start), ...spots.slice(0, start)];
+  return order.find(spot => !done(spot)) ?? order[0]!;
 }
 
 function render(): void {
   fit();
+  if (ready) address();
   const s = S();
+  const L = line;
   const fr = getLang() === 'fr';
-  const langButton = (lang: Lang, label: string) => el('button', {
-    text: label,
-    style: { padding: '4px 10px', marginRight: '6px', background: getLang() === lang ? '#b98a46' : '#3b2f20', color: '#fff3d6', borderRadius: '3px' },
-    onClick: () => {
-      setLang(lang);
-      if (opened && panel) open(opened.location, opened.index);
-      render();
-    },
+  const refresh = () => {
+    outcome = '';
+    if (opened && panel) open(opened, seed);
+    else render();
+  };
+  const language = (lang: Lang) => el('button', {
+    class: getLang() === lang ? 'on' : '', text: lang.toUpperCase(),
+    onClick: () => { if (getLang() !== lang) { setLang(lang); refresh(); } },
   });
-  // Each level is labelled with the campaign days that play it, read from the curve itself.
-  const levelButton = (value: PuzzleLevel) => {
+  const difficulty = (value: PuzzleLevel) => {
     const days = Array.from({ length: LAST_NIGHT }, (_, i) => i + 1).filter(day => puzzleLevel({ day }) === value);
     return el('button', {
-      text: `${fr ? 'J' : 'D'}${days[0]}${days.length > 1 ? `–${days[days.length - 1]}` : ''}`,
-      title: `${fr ? 'Niveau' : 'Level'} ${value}`,
-      style: { padding: '4px 10px', marginRight: '6px', background: level === value ? '#b98a46' : '#3b2f20', color: '#fff3d6', borderRadius: '3px' },
-      onClick: () => {
-        level = value;
-        if (opened && panel) open(opened.location, opened.index);
-        render();
-      },
+      class: level === value ? 'on' : '', text: `${fr ? 'J' : 'D'}${days[0]}–${days.at(-1)}`,
+      title: `${L('Niveau', 'Level')} ${value}`,
+      onClick: () => { if (level !== value) { level = value; refresh(); } },
     });
   };
+  const count = spots.filter(done).length;
+  const next = nextSpot();
+  const summary = el('header', {}, [
+    el('div', { class: 'lab-row' }, [
+      el('h2', { text: L('Fouilles', 'Scavenging') }),
+      el('div', { class: 'lab-switch' }, [language('fr'), language('en')]),
+    ]),
+    el('div', { class: 'lab-row' }, [
+      el('div', { class: 'lab-switch' }, PUZZLE_LEVELS.map(difficulty)),
+      el('b', { class: 'lab-score', text: `${count} / ${spots.length} ${L('réussies','solved')}` }),
+    ]),
+    el('div', { class: 'lab-progress' }, spots.map(spot => el('i', { class: done(spot) ? 'done' : '' }))),
+    el('div', { class: 'lab-actions' }, [
+      el('button', { class: 'lab-next', disabled: !ready, text: opened ? L('Suivante', 'Next') + ' →' : L('Commencer','Start') + ' →', onClick: () => open(next) }),
+      opened && el('button', { text: L('Rejouer', 'Replay'), onClick: () => open(opened!, seed) }),
+    ]),
+    el('p', { text: outcome || (opened ? L('Rejouer garde la même donne.', 'Replay keeps the same deal.') : L('Entraînement sans toucher à la partie.', 'Practice without changing your save.')) }),
+  ]);
+  const pins: HTMLElement[] = [];
+  const kinds: Record<Puzzle['kind'], string> = fr ? {
+    stack: 'Pile', rings: 'Bagues', pins: 'Goupilles', circuit: 'Circuit', timing: 'Prise', haul: 'Traction', howl: 'Larsen',
+    scale: 'Pesée', rummage: 'Tri', reach: 'Piège', records: 'Lancer', directory: 'Tournée', vachette: 'Course',
+  } : {
+    stack: 'Stack', rings: 'Rings', pins: 'Pins', circuit: 'Circuit', timing: 'Catch', haul: 'Haul', howl: 'Howl',
+    scale: 'Scale', rummage: 'Sort', reach: 'Reach', records: 'Throw', directory: 'Route', vachette: 'Gates',
+  };
   const groups = LOCATION_IDS.map(id => {
-    const book = s.scavenge.spots[id] as Readonly<Record<string, Puzzle>>;
     const names = s.spot[id] as Readonly<Record<string, string>>;
-    return el('section', { style: { marginTop: '14px' } }, [
-      el('h3', { text: s.location[id].name, style: { margin: '0 0 6px', font: 'bold 16px/1.2 system-ui, sans-serif', color: '#ffd58c' } }),
-      ...LOCATIONS[id].spots.map((spot, index) => {
-        const puzzle = book[spot.key]!;
-        const active = opened?.location === id && opened.index === index && panel;
+    const book = s.scavenge.spots[id] as Readonly<Record<string, Puzzle>>;
+    const { pin, plate } = LOCATIONS[id];
+    const local = spots.filter(spot => spot.id === id);
+    const left = local.find(spot => !done(spot));
+    const place = s.location[id].name;
+    const tally = `${local.filter(done).length}/${local.length}`;
+    pins.push(el('button', {
+      class: 'lab-pin' + (left ? '' : ' done'), disabled: !ready,
+      style: { left: pin.x * 100 + '%', top: pin.y * 100 + '%' }, onClick: () => open(left ?? local[0]!),
+    }, [el('strong', { text: place }), el('small', { text: left ? tally : '✓' })]));
+    const art = assetUrl(plate);
+    return el('section', {}, [
+      el('h3', { text: place, style: { backgroundImage: art ? `linear-gradient(90deg, #1d100afb, #170c0459), url("${art}")` : '' } }),
+      ...local.map(spot => {
+        const key = LOCATIONS[id].spots[spot.index]!.key;
         return el('button', {
-          style: {
-            display: 'flex', justifyContent: 'space-between', gap: '8px', width: '100%', marginBottom: '3px', padding: '5px 8px', textAlign: 'left',
-            borderRadius: '3px', background: active ? '#5a4526' : '#2a231a', color: '#eadbb8', font: '14px/1.2 system-ui, sans-serif',
-          },
-          onClick: () => open(id, index),
-        }, [el('span', { text: names[spot.key] ?? spot.key }), el('small', { text: puzzle.kind, style: { color: puzzle.kind === 'rummage' ? '#cfe6a3' : '#a8977a' } })]);
+          class: [opened === spot && panel ? 'active' : '', done(spot) ? 'done' : ''].join(' '),
+          data: { spot: spot.key, kind: book[key]!.kind }, disabled: !ready, onClick: () => open(spot),
+        }, [el('span', { text: names[key]! }), el('small', { text: kinds[book[key]!.kind] })]);
       }),
     ]);
   });
-  lab.replaceChildren(
-    el('h2', { text: 'Puzzle Lab', style: { margin: '0 0 4px', font: 'bold 22px/1.2 system-ui, sans-serif' } }),
-    el('p', { text: fr ? 'Chaque ouverture tire une nouvelle donne. Un échec propose de réessayer.' : 'Every opening deals a fresh board. A failure offers a retry.', style: { margin: '0 0 10px', color: '#a8977a' } }),
-    el('div', {}, [langButton('fr', 'FR'), langButton('en', 'EN')]),
-    el('div', { style: { marginTop: '8px' } }, [
-      el('span', { text: fr ? 'Difficulté · ' : 'Difficulty · ', style: { color: '#a8977a' } }), ...PUZZLE_LEVELS.map(levelButton),
-    ]),
-    ...groups,
-  );
+  const scroll = lab.scrollTop;
+  lab.replaceChildren(summary, ...groups);
+  lab.scrollTop = scroll;
+  if (opened && panel && !compact.matches) {
+    const active = lab.querySelector<HTMLElement>('.active')!;
+    if (active.offsetTop < scroll + summary.offsetHeight || active.offsetTop + active.offsetHeight > scroll + lab.clientHeight)
+      lab.scrollTop = active.offsetTop - summary.offsetHeight - 60;
+  }
+  const map = assetUrl(panel && opened ? LOCATIONS[opened.id].plate : 'plate_map');
+  stage.style.backgroundImage = map ? `url("${map}")` : '';
+  town.replaceChildren(...pins, el('div', { class: 'lab-caption' }, [
+    el('strong', { text: outcome || L('Le village','The village') }),
+    el('span', { text: ready ? L('Choisissez un lieu ou une fouille dans le carnet.', 'Choose a location or a search from the list.') : L('Chargement…', 'Loading…') }),
+  ]));
 }
 
 let last = performance.now();
 function frame(now: number): void {
-  panel?.update(Math.min(0.1, (now - last) / 1000));
+  if (document.hasFocus() && !document.hidden) panel?.update(Math.min(0.1, (now - last) / 1000));
   last = now;
   requestAnimationFrame(frame);
 }
 
 initLang();
+warmProps();
 window.addEventListener('resize', fit);
+window.addEventListener('blur', () => panel?.pauseCourse());
 window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-window.addEventListener('keydown', event => { if (event.key === 'Escape' && panel) close(); });
+window.addEventListener('keydown', event => { if (event.key === 'Escape' && panel) panel.cancel(); });
 render();
 requestAnimationFrame(frame);
 void audio.preload().catch(() => {});
-void loadAssets(() => {}).then(() => { if (opened && panel) open(opened.location, opened.index); });
+void loadAssets(() => {}).then(() => {
+  ready = true;
+  const spot = spots.find(item => item.key === params.get('spot'));
+  const replay = params.get('seed');
+  if (spot) open(spot, replay && /^\d{1,10}$/.test(replay) ? Number(replay) >>> 0 : undefined);
+  else render();
+});

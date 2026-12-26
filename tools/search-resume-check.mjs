@@ -7,6 +7,7 @@ import { bookRead } from '../src/core/shell-trail.ts';
 import { circuitFreeTurns, circuitTiles, spotRng, traceCircuit, turnTile } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE } from '../src/core/difficulty.ts';
 import { launch } from './browser.mjs';
+import { aimRecord, leadCow, slipPath } from './route-hands.mjs';
 import { finishRings, rollRing, setPins } from './lock-hands.mjs';
 import { bringOne } from './reach-hand.mjs';
 import { bagBoth, bagBox, boxes, loudBoxes, quietBoxes, shakeBox } from './rummage-hands.mjs';
@@ -138,6 +139,9 @@ async function tour(lang, width, height) {
 
     // One snag through, let go, reload: the wire lies where it was left.
     const mesh = await open('hardware',1);
+    await click('.board-haul .scene-actions button:last-child');
+    assert.deepEqual((await read()).paidSearch.move, { kind: 'start' });
+    await again('.board-haul');
     const hold = page.locator('.hold-button');
     await hold.focus();
     const hands = { grip:()=>page.keyboard.down('Space'), release:()=>page.keyboard.up('Space') };
@@ -265,25 +269,38 @@ async function tour(lang, width, height) {
 
     await open('grocery',5,2);
     await click('[data-cover="1"]');
-    await again('.record-targets');
-    await page.getByRole('button',{name:/paniers métalliques|empty metal baskets/i}).click();
-    await again('.board-records > button');
-    await click('.board-records > button');
+    await again('.record-aisle');
+    await aimRecord(page, 'baskets');
+    await again('.record-aisle[data-aim=baskets]');
+    await shot('aim');
+    await click('.record-release');
+    await again('.record-take');
+    await click('.record-take');
     await collected('grocery',5);
     await open('post',5,2);
     await click('.directory-keys button');
     await again('.directory-screen[data-page=index]');
-    await page.getByRole('button',{name:'B / 12'}).click();
+    const path = await slipPath(page);
+    for (const [step,i] of path.entries()) {
+      await page.locator('.post-map button').nth(i).click();
+      if (step === 1) await again('.post-map button.post-last');
+    }
+    await shot('route');
+    await click('.post-send');
     await again('.directory-screen[data-page=address]');
+    assert.match(await page.locator('.directory-keys').innerText(),/B .*12/);
     await click('.directory-keys button');
     await collected('post',5);
     console.log(lang,'record throw and Minitel address OK');
 
     await open('grocery',6,2);
     await page.locator('.vachette-controls button').last().click();
+    await leadCow(page);
     await click('.vachette-controls button');
     await again('.vachette-gate[data-state=closed]');
+    await leadCow(page);
     await click('.vachette-controls button');
+    await leadCow(page);
     await click('.vachette-controls button');
     await again('.vachette-controls button');
     assert.equal(await page.locator('.vachette-gate[data-state=closed]').count(),3);

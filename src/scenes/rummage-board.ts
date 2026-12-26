@@ -48,6 +48,8 @@ const LIFT = 7;
 const HEADROOM = 0.09;
 /** Seconds a test takes when it is asked for rather than done by shaking. */
 const TESTING = 0.42;
+/** A deliberate pause at the top of a lift, or pressing down to feel through a packet. */
+const STEADY = 0.55;
 
 interface Pose {
   readonly x: number;
@@ -83,6 +85,8 @@ interface Grip {
   readonly again: boolean;
   moved: boolean;
   tested: boolean;
+  /** Seconds spent holding directly above or below the starting point. Null while carrying. */
+  steady: number | null;
 }
 
 /**
@@ -115,7 +119,12 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   bag.setAttribute('aria-hidden', 'true');
   const scene = el('div', { class: 'rummage-scene' }, [...boxes.map(({ root }) => root), bag]);
   scene.style.setProperty('--ground', cssProp(desk.floor));
-  const meter = el('span', { class: 'rummage-noise' });
+  const cost = el('span', { class: 'rummage-noise' });
+  const pips = el('span', { class: 'rummage-pips' });
+  pips.setAttribute('aria-hidden', 'true');
+  const risk = el('span', { class: 'rummage-risk' });
+  risk.setAttribute('role', 'status');
+  const meter = el('div', { class: 'rummage-meter' }, [cost, pips, risk]);
   const telling = el('p', { class: 'rummage-telling' });
   telling.setAttribute('role', 'status');
 
@@ -230,7 +239,10 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   const putDown = (): void => {
     grip = null;
     bag.classList.remove('over');
-    for (const { root } of boxes) root.classList.remove('held');
+    for (const { root } of boxes) {
+      root.classList.remove('held', 'steady');
+      root.style.removeProperty('--progress');
+    }
   };
   boxes.forEach((box, at) => {
     const { root } = box;
@@ -238,7 +250,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     pressed(root, event => {
       if (grip || root.disabled) return;
       grip = {
-        pointer: event.pointerId, x: event.clientX, y: event.clientY, shake: new Shake(scene.clientWidth * STROKE), again: inHand === box, moved: false, tested: false,
+        pointer: event.pointerId, x: event.clientX, y: event.clientY, shake: new Shake(scene.clientWidth * STROKE), again: inHand === box, moved: false, tested: false, steady: null,
       };
       testing = null;
       root.classList.add('held');
@@ -253,16 +265,25 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     });
     root.addEventListener('pointermove', event => {
       if (grip?.pointer !== event.pointerId) return;
-      const x = event.clientX - grip.x, y = event.clientY - grip.y;
       const room = scene.getBoundingClientRect(), place = root.getBoundingClientRect();
+      const factor = scene.clientWidth / room.width;
+      const x = (event.clientX - grip.x) * factor, y = (event.clientY - grip.y) * factor;
       box.at = {
-        x: Math.min(Math.max(x, room.x - place.x), room.right - place.right),
-        y: Math.min(Math.max(y, room.y - place.y - room.height * HEADROOM), room.bottom - place.bottom),
+        x: Math.min(Math.max(x, (room.x - place.x) * factor), (room.right - place.right) * factor),
+        y: Math.min(Math.max(y, (room.y - place.y - room.height * HEADROOM) * factor), (room.bottom - place.bottom) * factor),
       };
       grip.moved ||= Math.hypot(x, y) > PRESS_SLACK;
       bag.classList.toggle('over', wanted(box) && overBag(box, event));
-      if (grip.tested || !grip.shake.move(x, y)) return;
+      if (grip.tested) return;
+      // Only a deliberate lift or downward press counts. Travelling sideways towards the bag stays free.
+      const push = puzzle.sound === 'weigh' ? -y : puzzle.sound === 'feel' ? y : 0;
+      const hold = push >= 18 && Math.abs(x) <= 16 && pile.canProbe(box.item);
+      grip.steady = hold ? grip.steady ?? 0 : null;
+      root.classList.toggle('steady', hold);
+      if (!grip.shake.move(x, y)) return;
       grip.tested = true;
+      grip.steady = null;
+      root.classList.remove('steady');
       test();
     });
     // Without a pointer, the first press takes it in hand and the next one tests it.
@@ -308,8 +329,15 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     else if (last) say(last, s.rummageKept, 'good');
     else say(null, s.rummageHow[puzzle.sound], 'unknown');
     if (leave) leave.hidden = pile.found !== 1;
-    const used = pile.noiseUsed;
-    meter.textContent = `${fmt(s.rummageNoise, { n: used, max: shape.noise })} ${'●'.repeat(used)}${'○'.repeat(pile.noiseLeft)}`;
+    const used = pile.noiseUsed, after = used + (canTest ? pile.cost(inHand!.item) : 0);
+    cost.textContent = fmt(s.rummageNoise, { n: used, max: shape.noise });
+    const alert = rummageNoise(after, shape.noise) > heard();
+    pips.replaceChildren(...Array.from({ length: shape.noise }, (_, i) =>
+      el('i', { class: i < used ? 'spent' : i < after ? 'pending' : '' })));
+    meter.classList.toggle('alarming', alert);
+    risk.textContent = alert ? s.rummageWarn : heard() ? s.rummageHeard : '';
+    probe.classList.toggle('alarming', alert);
+    if (alert) probe.setAttribute('aria-label', `${puzzle.probe} · ${inHand!.name} · ${s.rummageWarn}`);
     const quiet = boxes.every(({ item }) => !pile.canProbe(item));
     desk.status(`${fmt(s.rummageFound, { n: pile.found, total: RUMMAGE.wanted })}${quiet ? ` · ${s.rummageQuiet}` : ''}`, false);
   };
@@ -322,13 +350,26 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
         box.at.x -= box.at.x * back;
         box.at.y += ((mine ? -LIFT : 0) - box.at.y) * back;
       }
-      const { x, y, turn, squash } = mine && testing !== null ? TESTS[puzzle.sound](testing) : AT_REST;
+      const holding = mine && grip?.steady != null && !still ? grip.steady / STEADY : 0;
+      const pose = mine && testing !== null ? TESTS[puzzle.sound](testing) : AT_REST;
+      const { x, y, turn } = pose;
+      const squash = pose.squash + (puzzle.sound === 'feel' ? holding * .18 : 0);
       box.art.style.translate = box.mark.style.translate = `${(box.at.x + x).toFixed(1)}px ${(box.at.y + y).toFixed(1)}px`;
       box.art.style.transform = `rotate(${turn.toFixed(1)}deg) scale(${(1 + squash * 0.6).toFixed(3)}, ${(1 - squash).toFixed(3)})`;
     }
   };
   desk.everyFrame(dt => {
     bench?.update(dt);
+    if (inHand && grip && grip.steady !== null) {
+      grip.steady += dt;
+      inHand.root.style.setProperty('--progress', `${100 * grip.steady / STEADY}%`);
+      if (grip.steady >= STEADY) {
+        grip.steady = null;
+        grip.tested = true;
+        inHand.root.classList.remove('steady');
+        test();
+      }
+    }
     if (answer && (answer.left -= dt) <= 0) {
       audio.play(answer.sound, 0.4);
       answer = null;

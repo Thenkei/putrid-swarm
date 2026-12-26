@@ -106,6 +106,27 @@ describe.each(PUZZLE_LEVELS)('the reach at level %i', level => {
     expect(Math.max(...runs.map(run => run.seconds))).toBeLessThan(35);
   });
 
+  it('recognises a repeated long pause at the edge, with enough time left to grab and get out', () => {
+    for (const seed of SEEDS) {
+      const reach = new Reach(createRng(seed), shape);
+      let long = 0;
+      for (let item = 1; item <= REACH_THINGS; item++) {
+        reach.waitAtEdge();
+        for (let f = 0; f < 60 * 20 && !reach.opening; f++) {
+          if (reach.update(FRAME).includes('lift') && reach.untilBlow > REACH.short[1]) long++;
+        }
+        expect([long, reach.opening, reach.trips]).toEqual([item + 1, true, item - 1]);
+        // Even at the very end of the cue the player gets time to react to the grip.
+        while (reach.opening) reach.update(FRAME);
+        reach.reach();
+        expect(reach.update((1 - REACH.lip) * REACH.in + 0.26)).toContain('grab');
+        reach.release();
+        expect(reach.update(REACH.laden)).toContain('out');
+      }
+      expect([reach.trips, reach.brought]).toEqual([REACH_THINGS, REACH_THINGS]);
+    }
+  });
+
   it('catches whoever holds on until it comes down', () => {
     for (const seed of SEEDS) expect(play(shape, seed, () => true).end).toBe('caught');
   });
@@ -145,6 +166,29 @@ describe('the hand in a reach', () => {
     }
     throw new Error(`${event} never happened`);
   }
+
+  it('can wait at the safe edge across several blows and move under only on a second gesture', () => {
+    const reach = new Reach(createRng(7), shape);
+    reach.waitAtEdge();
+    const idle = reach.update(12);
+    expect(idle.filter(event => event === 'blow').length).toBeGreaterThan(2);
+    expect([reach.waiting, reach.reaching, reach.trips, reach.depth]).toEqual([true, false, 0, REACH.lip]);
+    while (reach.down || reach.warning) reach.update(FRAME);
+    reach.reach();
+    expect(reach.update(FRAME)).toContain('under');
+    expect([reach.waiting, reach.reaching, reach.trips]).toEqual([false, true, 1]);
+    reach.waitAtEdge();
+    expect(reach.waiting).toBe(false);
+  });
+
+  it('withdraws from the edge without spending a trip or getting caught', () => {
+    const reach = new Reach(createRng(7), shape);
+    reach.waitAtEdge();
+    reach.update(1);
+    reach.release();
+    expect(reach.update(1)).not.toContain('caught');
+    expect([reach.depth, reach.trips, reach.waiting]).toEqual([0, 0, false]);
+  });
 
   it('waits at the lip while the thing is down, and goes no further', () => {
     const reach = new Reach(createRng(3), shape);

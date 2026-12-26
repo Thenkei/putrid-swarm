@@ -51,6 +51,7 @@ export class PinLock {
   readonly free: number;
   /** The pin being pushed. */
   private pushed: number | null = null;
+  private manual = false;
   private over = false;
 
   constructor(rng: Rng, private readonly shape: PinShape) {
@@ -83,8 +84,9 @@ export class PinLock {
 
   /** Pushes on a pin for as long as it is held. False for one that holds already: the wire finds nothing under it. */
   push(pin: number): boolean {
-    if (this.over || this.holds(pin)) return false;
+    if (this.over || this.pushed !== null || this.holds(pin)) return false;
     this.pushed = pin;
+    this.manual = false;
     this.pushes++;
     return true;
   }
@@ -108,6 +110,17 @@ export class PinLock {
     return events;
   }
 
+  /** Taking the wire in hand replaces the timed push until release. A binding pin stays up
+   * while the player stops to look. A loose one runs to its stop with much less pressure. */
+  lift(distance: number): PinEvent[] {
+    const pin = this.pushed;
+    if (pin === null || this.over || distance <= 0) return [];
+    this.manual = true;
+    const events: PinEvent[] = [];
+    this.raise(pin, distance, events);
+    return events;
+  }
+
   /** Picks the lock up again with that many pins holding and the next one left at `height`. False if it cannot be. */
   resume(held: number, height: number, pushes: number): boolean {
     const next = this.order[held];
@@ -126,18 +139,20 @@ export class PinLock {
 
   private step(dt: number, events: PinEvent[]): void {
     this.heights.forEach((height, pin) => {
-      if (pin === this.pinched || this.holds(pin)) return;
-      if (pin !== this.pushed) this.heights[pin] = Math.max(0, height - PIN.fall * dt);
-      else {
-        this.heights[pin] = Math.min(1, height + PIN.loose * dt);
-        if (height < 1 && this.heights[pin] === 1) events.push('top');
-      }
+      if (pin !== this.pushed && pin !== this.pinched && !this.holds(pin)) this.heights[pin] = Math.max(0, height - PIN.fall * dt);
     });
-    const pin = this.pinched;
-    if (pin === undefined || pin !== this.pushed) return;
+    if (this.pushed !== null && !this.manual) this.raise(this.pushed, PIN.stiff * dt, events);
+  }
+
+  private raise(pin: number, distance: number, events: PinEvent[]): void {
     const before = this.heights[pin]!;
+    if (pin !== this.pinched) {
+      this.heights[pin] = Math.min(1, before + distance * PIN.loose / PIN.stiff);
+      if (before < 1 && this.heights[pin] === 1) events.push('top');
+      return;
+    }
     const cut = this.cuts[pin]!;
-    const after = this.heights[pin] = before + PIN.stiff * dt;
+    const after = this.heights[pin] = Math.min(1, before + distance);
     if (before < cut && after >= cut) events.push('level');
     if (after > cut + this.shape.play) {
       this.over = true;

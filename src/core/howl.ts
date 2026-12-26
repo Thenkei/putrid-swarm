@@ -27,6 +27,10 @@ export const HOWL = {
   dying: 1.2,
   /** Distance the hand covers in a second, at most. */
   hand: 460,
+  /** Cupping the grille takes a second hand, quietening the sound but slowing a sweep across the room. */
+  cuppedHand: 86,
+  cuppedVolume: 0.55,
+  handspan: 16,
   /** How far a note's quiet place is, at least, from where the mic is when it starts: against the speaker, then in the last one. */
   apart: [130, 95],
   /** Heads in the street. The last one to turn brings them in. */
@@ -68,6 +72,7 @@ export class Howl {
   heads = 0;
   /** How far gone the note is: 1 and it is dead. */
   dying = 0;
+  cupped = false;
   private readonly notes: readonly Note[];
   private target: Spot = ROOM.start;
   private quiet: Spot;
@@ -103,7 +108,35 @@ export class Howl {
 
   /** 0 where it is quiet, 1 at its loudest. */
   get level(): number {
-    const swell = (from: Spot): number => Math.max(0, Math.min(1, (away(this.mic, from) - this.shape.quiet) / HOWL.swell));
+    return this.levelAt(this.mic);
+  }
+
+  /** What escapes into the street. A hand over the grille buys time but cannot kill a note. */
+  get heard(): number {
+    return this.level * (this.cupped ? HOWL.cuppedVolume : 1);
+  }
+
+  /** Fraction of the noise it takes to turn the next head. */
+  get attention(): number {
+    return this.noise / HOWL.perHead;
+  }
+
+  /** Listen one handspan either side of the mic. A flat spot gives no direction,
+   * and the shallow dips of the later notes can lead a player astray. */
+  get quieter(): Spot | null {
+    const { x, y } = this.mic;
+    const left = this.levelAt({ x: Math.max(0, x - HOWL.handspan), y });
+    const right = this.levelAt({ x: Math.min(ROOM.width, x + HOWL.handspan), y });
+    const above = this.levelAt({ x, y: Math.max(0, y - HOWL.handspan) });
+    const below = this.levelAt({ x, y: Math.min(ROOM.height, y + HOWL.handspan) });
+    if (Math.min(left, right, above, below) >= this.level) return null;
+    return Math.min(left, right) < Math.min(above, below)
+      ? { x: left < right ? -1 : 1, y: 0 }
+      : { x: 0, y: above < below ? -1 : 1 };
+  }
+
+  private levelAt(at: Spot): number {
+    const swell = (from: Spot): number => Math.max(0, Math.min(1, (away(at, from) - this.shape.quiet) / HOWL.swell));
     const dip = this.notes[this.dead]?.dip;
     return Math.min(swell(this.quiet), dip ? Math.max(HOWL.dip, swell(dip)) : 1);
   }
@@ -149,9 +182,9 @@ export class Howl {
 
   private step(dt: number, events: HowlEvent[]): void {
     this.move(dt);
-    const { level } = this;
-    if ((level === 0) !== this.hushed) {
-      this.hushed = level === 0;
+    const { heard } = this;
+    if ((heard === 0) !== this.hushed) {
+      this.hushed = heard === 0;
       events.push(this.hushed ? 'hush' : 'back');
     }
     this.dying = Math.max(0, this.dying + dt / HOWL.dying * (this.hushed ? 1 : -2));
@@ -162,7 +195,7 @@ export class Howl {
       if (!this.over) this.ring();
       return;
     }
-    this.noise += level * dt;
+    this.noise += heard * dt;
     if (this.noise < HOWL.perHead) return;
     this.noise -= HOWL.perHead;
     this.heads++;
@@ -172,7 +205,8 @@ export class Howl {
 
   private move(dt: number): void {
     const far = away(this.mic, this.target);
-    const share = far > 0 ? Math.min(1, HOWL.hand * dt / far) : 0;
+    const speed = this.cupped ? HOWL.cuppedHand : HOWL.hand;
+    const share = far > 0 ? Math.min(1, speed * dt / far) : 0;
     this.mic = { x: this.mic.x + (this.target.x - this.mic.x) * share, y: this.mic.y + (this.target.y - this.mic.y) * share };
     let x = this.quiet.x + Math.cos(this.heading) * this.shape.drift * dt, y = this.quiet.y + Math.sin(this.heading) * this.shape.drift * dt;
     // It turns back at the walls.

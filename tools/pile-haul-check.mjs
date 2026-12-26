@@ -47,6 +47,11 @@ async function pile({ page, read, open, collected, shot }) {
   await open('hardware', 'timber');
   await page.locator('.stack-piece:focus').waitFor();
   for (let press = 0; await page.locator('.scavenge').count(); press++) {
+    // The last lift has already won. Let the plank slide away before sending any more key presses.
+    if (await page.locator('.board-stack.solved').count()) {
+      await page.locator('.scavenge').waitFor({ state: 'detached' });
+      break;
+    }
     assert.ok(press < 40, 'the keyboard goes round the pile');
     if (await page.evaluate(() => document.activeElement.dataset.under === '')) await page.keyboard.press('Enter');
     else await page.keyboard.press('Tab');

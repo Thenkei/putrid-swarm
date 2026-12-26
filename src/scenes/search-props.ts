@@ -7,6 +7,9 @@ export type PropName =
   | 'reel' | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
   | 'bike-fork' | 'bike-room' | 'caster-mount' | 'tool-plank' | 'tool-wall'
   | 'scale-beam' | 'scale-dial' | 'haul-block' | 'haul-rock-amber' | 'haul-rock-grey' | 'haul-rock-rust' | 'chalk' | 'minitel'
+  | 'apples-light' | 'apples-full' | 'sack-light' | 'sack-full' | 'casing-radio' | 'casing-siren'
+  | 'fair-bolt' | 'fair-rail'
+  | 'record-aisle' | 'record-cart' | 'record-sacks' | 'post-slip'
   | 'record-rain' | 'record-polka' | 'record-midnight' | 'record-disc' | 'record-baskets' | 'record-flour' | 'record-window'
   | `box-${BoxName}` | `held-${HeldName}` | `ground-${GroundName}` | `trap-${TrapPart}` | 'hand-open' | 'hand-shut'
   | RingBody | 'ring-shackle' | 'ring-part' | PinBody | 'pin-shackle' | 'pin-key' | 'pin-driver' | 'bag-back' | 'bag-front';

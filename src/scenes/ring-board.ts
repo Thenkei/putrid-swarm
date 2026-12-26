@@ -26,11 +26,14 @@ const LEFT = 61;
 const FRAME = { width: 480, height: 168 } as const;
 /** Pixels a press may wander and still be a tap. */
 const TAP_SLACK = 5;
+/** A tug short of this many screen pixels only tests the play in each wheel. */
+const TUG = 34;
 /** Wheel travel that makes one click. */
 const WHEEL_STEP = 60;
 
 interface RingView {
   readonly root: SVGElement;
+  test(rise: number): void;
   /** Draws it with that digit on the mark, anywhere between two of them. */
   turn(digit: number): void;
 }
@@ -45,12 +48,16 @@ function ringView(at: number): RingView {
   const milling = svg('path', { class: 'ring-milling' });
   const middle = { x: at + RING.width / 2, y: RING.top + RING.height / 2 };
   let last: number | undefined;
+  const marks = Array.from({ length: RING_RISE }, (_, i) =>
+    svg('rect', { x: middle.x + [-29, -21, 15, 23][i]!, y: middle.y - 5, width: 6, height: 10, rx: 1.5 }));
   const root = svg('g', {}, [
     within(at, RING.top, RING.width, RING.height, [painted('ring-part', at, RING.top, RING.width, RING.height), milling, ...digits]),
+    svg('g', { class: 'ring-marks' }, marks),
     svg('rect', { class: 'ring-fault', x: at + 1.5, y: RING.top + 1.5, width: RING.width - 3, height: RING.height - 3, rx: 3 }),
   ]);
   return {
     root,
+    test: rise => marks.forEach((mark, i) => mark.classList.toggle('ring-gives', i < rise)),
     turn(shown) {
       if (shown === last) return;
       last = shown;
@@ -142,7 +149,10 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const views = WINDOWS.map(ringView);
-  const shackle = svg('g', {}, [painted('ring-shackle', 28, 34, 262, 112)]);
+  const shackle = svg('g', { class: 'ring-shackle' }, [
+    painted('ring-shackle', 28, 34, 262, 112),
+    svg('path', { class: 'ring-grip', d: 'M145 48l6 -4 6 4m3 0 6 -4 6 4' }),
+  ]);
   const picture = view('ring-picture', [
     ...setting(desk.room, desk.floor),
     svg('g', { transform: `${move({ x: LEFT, y: FRAME.height * (1 - SCALE) })} scale(${SCALE})` }, [
@@ -164,6 +174,8 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   let up = lock.rise;
   let opening = 0;
   let open = false;
+  let testing = false;
+  let travel = 0;
 
   const rolls = lock.digits.map((_, ring) => {
     const button = el('button', { class: 'ring-roll' });
@@ -179,6 +191,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
         if (!desk.gesture()) return;
         const before = lock.riseOf(ring);
         lock.roll(ring, by);
+        testing = false;
         turned[ring]!.to += by;
         if (lock.toll > 0) lost += desk.fumble(lock.toll);
         const now = lock.riseOf(ring);
@@ -199,11 +212,14 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     event.preventDefault();
     rolls[(from + step + RINGS) % RINGS]!.focus();
   };
-  const stage = el('div', { class: 'ring-stage' }, [el('div', { class: 'ring-scene' }, rolls)]);
+  const grip = el('button', { class: 'ring-test', title: s.test });
+  grip.setAttribute('aria-label', s.test);
+  const stage = el('div', { class: 'ring-stage' }, [el('div', { class: 'ring-scene' }, [...rolls, grip])]);
   stage.firstElementChild!.prepend(picture);
   stage.addEventListener('keydown', neighbours);
 
   const pull = desk.button(s.pull, () => {
+    settle();
     const { jammed } = lock;
     if (!jammed.length) {
       audio.play('unlock');
@@ -219,20 +235,73 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   const bench = el('div', { class: 'scene-bench' }, [stage, gauge, pull]);
 
   const tell = (): void => {
-    rolls.forEach((button, ring) => button.setAttribute('aria-valuenow', String(lock.digits[ring])));
+    grip.setAttribute('aria-pressed', String(testing));
+    stage.classList.toggle('ring-testing', testing);
+    if (testing) settle();
+    rolls.forEach((button, ring) => {
+      button.setAttribute('aria-valuenow', String(lock.digits[ring]));
+      if (testing) {
+        views[ring]!.test(lock.riseOf(ring));
+        button.setAttribute('aria-valuetext', `${lock.digits[ring]} · ${fmt(s.rise, { n: lock.riseOf(ring), total: RING_RISE })}`);
+      } else button.removeAttribute('aria-valuetext');
+    });
     gauge.setAttribute('aria-valuenow', String(lock.rise));
     bar.style.width = `${lock.rise / MOST * 100}%`;
     // Nothing to pull on while a ring still holds fast: a stray press must not cost the search.
     pull.disabled = !lock.gives;
+    if (testing) return desk.status([s.gauge, ...rolls.map((_, ring) => `${lock.riseOf(ring)}/${RING_RISE}`)].join(' · '), false);
     const clicks = lost > 0 ? fmt(s.fumbled, { n: lock.clicks, duration: durationLabel(lost / 60) }) : fmt(s.clicks, { n: lock.clicks, free: lock.free });
     desk.status(`${clicks} · ${fmt(s.rise, { n: lock.rise, total: MOST })}`, lost > 0);
   };
+  // Feel each wheel's contribution without spending a click. A deliberate full pull uses
+  // the same button action (and carries the same risk of a jam) as the keyboard.
+  let tug: { id: number; y: number; wasTesting: boolean } | null = null;
+  const cancelTug = () => {
+    tug = null;
+    travel = 0;
+    pull.classList.remove('held');
+  };
+  desk.onPause(cancelTug);
+  grip.addEventListener('pointerdown', event => {
+    if (grip.disabled || open || event.button !== 0 || !event.isPrimary) return;
+    grip.setPointerCapture(event.pointerId);
+    tug = { id: event.pointerId, y: event.clientY, wasTesting: testing };
+    testing = true;
+    tell();
+  });
+  grip.addEventListener('pointermove', event => {
+    if (tug?.id !== event.pointerId) return;
+    travel = Math.max(0, Math.min(1, (tug.y - event.clientY) / TUG));
+    pull.classList.toggle('held', travel === 1 && lock.gives);
+  });
+  grip.addEventListener('pointerup', event => {
+    if (tug?.id !== event.pointerId) return;
+    const commit = tug.y - event.clientY >= TUG && lock.gives;
+    if (tug.wasTesting && Math.abs(tug.y - event.clientY) < TAP_SLACK) testing = false;
+    cancelTug();
+    tell();
+    if (commit) pull.click();
+  });
+  grip.addEventListener('lostpointercapture', cancelTug);
+  grip.addEventListener('contextmenu', event => event.preventDefault());
+  grip.addEventListener('click', event => {
+    if (event.detail === 0) {
+      testing = !testing;
+      tell();
+    }
+  });
   const draw = (): void => {
     turned.forEach(({ at }, ring) => views[ring]!.turn(at));
     // Free, it jumps up and swings round on its long leg.
     const swung = 1 - 0.62 * opening;
-    const lifted = RISE * up + 9 * Math.min(1, opening * 3);
+    const lifted = RISE * up + (open ? 9 * Math.min(1, opening * 3) : travel * 6);
     setSvg(shackle, { transform: `${move({ x: LONG_LEG * (1 - swung), y: -lifted })} scale(${swung.toFixed(3)} 1)` });
+  };
+  // The shackle catches the wheels on their marks even if the last one is still turning.
+  const settle = (): void => {
+    for (const ring of turned) ring.at = ring.to;
+    up = lock.rise;
+    draw();
   };
   desk.everyFrame(dt => {
     const settled = still ? 1 : 1 - Math.exp(-dt * 22);

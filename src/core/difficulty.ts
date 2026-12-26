@@ -21,6 +21,10 @@ export const puzzleLevel = ({ day }: Pick<GameState, 'day'>): PuzzleLevel =>
   LEVEL_STARTS.filter(start => day >= start).length as PuzzleLevel;
 
 export interface PuzzleTuning {
+  /** Clear a higher pile of flour to reach a narrower stack of baskets. */
+  readonly basketWidth: number;
+  /** More missing streets between the three surviving marks on a delivery slip. */
+  readonly routeLength: number;
   /** Width of each catch band, as a share of the swing or of the turn. One hand closed on nothing is forgiven at every level: see `CATCH_FUMBLE`. */
   readonly catchWidth: number;
   readonly circuit: CircuitShape;
@@ -60,9 +64,9 @@ export interface PuzzleTuning {
   readonly pins: PinShape;
 }
 
-/** Records, directory and the fairground do not change with the day: see the README. */
 export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
   0: {
+    basketWidth: 88, routeLength: 5,
     catchWidth: 0.23, circuit: { side: 3, minRoute: 5 },
     rummage: { loud: 2, loudCost: 2, noise: 6 }, scale: { tags: 5, heaviest: 8 },
     stack: { pieces: 7, moves: 4, loose: 2 }, haul: { snags: 3, bite: [0.34, 0.56] },
@@ -70,6 +74,7 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
     rings: { slope: [2, 1], shallow: [2] }, pins: { pins: 3, play: 0.15, tell: 0.1 },
   },
   1: {
+    basketWidth: 74, routeLength: 6,
     catchWidth: 0.19, circuit: { side: 3, minRoute: 7 },
     rummage: { loud: 1, loudCost: 2, noise: 5 }, scale: { tags: 6, heaviest: 10 },
     stack: { pieces: 8, moves: 5, loose: 2 }, haul: { snags: 4, bite: [0.4, 0.66] },
@@ -77,6 +82,7 @@ export const PUZZLE_CURVE: Readonly<Record<PuzzleLevel, PuzzleTuning>> = {
     rings: { slope: [2, 1], shallow: [3] }, pins: { pins: 4, play: 0.125, tell: 0.08 },
   },
   2: {
+    basketWidth: 62, routeLength: 7,
     catchWidth: 0.16, circuit: { side: 4, minRoute: 8 },
     rummage: { loud: 1, loudCost: 3, noise: 5 }, scale: { tags: 7, heaviest: 12 },
     stack: { pieces: 9, moves: 6, loose: 2 }, haul: { snags: 4, bite: [0.5, 0.76] },

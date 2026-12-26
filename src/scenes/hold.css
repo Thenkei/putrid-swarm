@@ -18,6 +18,21 @@
 .hold-scene:active { cursor: grabbing; }
 .hold-button { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .hold-button.held { background: #f5d79d; color: #372914; }
+/* A direct gesture stays under the player's thumb. Its alternative sits alongside it. */
+.scene-actions { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+.scene-actions .salvage-piece { padding-inline: 5px; -webkit-tap-highlight-color: transparent; }
+.scene-actions .salvage-piece:last-child:not([aria-pressed=true]) { background: linear-gradient(#443725, #31281b); color: #efcf97; }
+/* The selected grip stays down. Reserve the bright face for the action to take now. */
+.scene-actions .salvage-piece[aria-pressed=true]:not(.hold-button) {
+  border-color: #efc983;
+  background: #574224;
+  color: #ffe4ab;
+  box-shadow: inset 0 2px 6px #24170d, inset 0 -3px 0 #f3bb64;
+}
+.scene-bench:is(.haul-release, .reach-warning) .hold-button.held { color: #fff3da; background: linear-gradient(#a64426, #712714); }
+@container play (max-width: 355px) {
+  .scavenge .scene-actions .salvage-piece { font-size: 16px; }
+}
 /* The painted floor under a scene, darker so that what is played with stands out. */
 .scene-dusk { fill: #17100699; opacity: .42; }
 /* What there still is to take, chalked where it will be put. */
@@ -39,4 +54,14 @@
 @media (orientation: landscape) and (max-height: 520px) {
   .scavenge .hold-scene { max-height: 42dvh; }
   .scene-bench { gap: 6px; }
+}
+/* Keep both grips above the fixed exit, even with the wreck's warning on a short phone. */
+@media (orientation: portrait) and (max-height: 640px) {
+  .scavenge .salvage-case:has(.scene-actions) {
+    .salvage-caption { padding-block: 3px 4px; }
+    .salvage-brief { padding-block: 5px; }
+    .salvage-clue { margin-block: 4px; font-size: 15px; line-height: 1.16; }
+    .salvage-danger { margin-bottom: 5px; padding-block: 4px; }
+    .scene-bench { gap: 6px; }
+  }
 }

@@ -15,6 +15,9 @@ const FIRST = [15, 35] as const;
 const LAST = 72;
 /** Half-sweeps per second: the needle crosses the whole track in about 1.6 s. */
 export const NEEDLE_PACE = 0.62;
+/** Holding one's breath slows the first second of the approach. Letting go makes the grab. */
+export const STEADY_SECONDS = 1;
+const STEADY_PACE = 0.4;
 
 /**
  * Where the two bands of a timing puzzle sit, left edges in [0, 1], for bands `width` of the track wide.
@@ -58,6 +61,7 @@ export class Catch {
   private phase: number;
   private taken = 0;
   private missed = 0;
+  private breath = 0;
 
   constructor(rng: Rng, readonly width: number, readonly motion: CatchMotion) {
     this.bands = catchBands(rng, width);
@@ -70,13 +74,20 @@ export class Catch {
   get position(): number { return needleAt(this.phase, this.motion); }
   get done(): boolean { return this.taken === CATCHES; }
   get over(): boolean { return this.missed === CATCH_FUMBLE.last; }
+  /** The highlight and the grab use precisely the same edges, whichever way the thing travels. */
+  get withinReach(): boolean { return !this.done && !this.over && inBand(this.position, this.bands[this.taken]!, this.width); }
+  get breathLeft(): number { return this.breath / STEADY_SECONDS; }
+  steady(): void { this.breath = STEADY_SECONDS; }
+  relax(): void { this.breath = 0; }
   /** Minutes of daylight the last grab at nothing cost. The one that ends the attempt has already lost it all. */
   get toll(): number { return this.missed > CATCH_FUMBLE.free && !this.over ? CATCH_FUMBLE.minutesPerGrab : 0; }
 
   /** Goes on turning or swinging. True when it comes round: a pendulum at either end, a wheel once a turn. */
   update(dt: number): boolean {
     const before = Math.floor(this.phase);
-    this.phase += dt * NEEDLE_PACE;
+    const slowed = Math.min(dt, this.breath);
+    this.breath -= slowed;
+    this.phase += (dt - slowed + slowed * STEADY_PACE) * NEEDLE_PACE;
     const round = Math.floor(this.phase) !== before;
     this.phase %= 2;
     return round;
@@ -84,6 +95,7 @@ export class Catch {
 
   /** Takes what is within the band now, if anything is. */
   grab(): Grab {
+    this.relax();
     const result = catchResult(this.phase, this.position, this.bands[this.taken]!, this.width, this.motion);
     if (result === 'caught') this.taken++;
     else this.missed++;

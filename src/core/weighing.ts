@@ -62,6 +62,13 @@ export class Weighing {
     return this.target - this.load;
   }
 
+  /** What can be predicted without spending another weighing. Never peek at an unweighed item. */
+  preview(index: number): number | null {
+    if (!this.known.has(index)) return null;
+    if (this.on.includes(index)) return this.load - this.goods[index]!;
+    return this.on.length < PAN_ROOM ? this.load + this.goods[index]! : null;
+  }
+
   /** Sets a thing on the pan, or takes it off. */
   move(index: number): Weighed {
     this.lastMinutes = 0;

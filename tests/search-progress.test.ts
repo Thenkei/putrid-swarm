@@ -28,6 +28,23 @@ function pay(state: GameState, spot: number, move: SearchMove): GameState {
 }
 
 describe('resuming a paid search', () => {
+  it('keeps aim and the route in progress, while accepting the older saves without them', () => {
+    const roundTrip = (move: SearchMove) => resume(pay(visit(move.kind === 'directory' ? 'post' : 'grocery', 2), 5, move)).paidSearch?.move;
+    for (const move of [
+      { kind: 'directory', page: 'index' }, { kind: 'directory', page: 'address' },
+      { kind: 'directory', page: 'index', path: [2, 1, 4] },
+      { kind: 'records', album: 1, landed: false }, { kind: 'records', album: 2, landed: true },
+      { kind: 'records', album: 0, landed: false, aim: { power: 64, loft: 85 } },
+    ] as const) expect(roundTrip(move)).toEqual(move);
+    for (const move of [
+      { kind: 'directory', page: 'index', path: [2, 3] },
+      { kind: 'directory', page: 'index', path: [2, 1, 2] },
+      { kind: 'directory', page: 'address', path: [0] },
+      { kind: 'records', album: 0, landed: false, aim: { power: 101, loft: 85 } },
+      { kind: 'records', album: 1, landed: false, aim: { power: 100, loft: -1 } },
+    ] as const) expect(roundTrip(move)).toBeUndefined();
+  });
+
   it('can finish the last allowed search at the police station, with no more time or allowance for another', () => {
     const room = visit('police', 3);
     const before = { ...room, flags: { ...room.flags, [visitKeyFor(room, 'police')]: CHIEF_SEARCH_LIMIT - 1 },

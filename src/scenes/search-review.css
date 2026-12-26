@@ -42,7 +42,6 @@
 .scavenge .attempt-frozen .salvage-board button:disabled { opacity:1; cursor:default; }
 .scavenge .attempt-frozen .missed-choice { outline:3px solid #ff9369; outline-offset:-2px; }
 .attempt-frozen .salvage-board *, .attempt-frozen .salvage-board *::after { animation:none !important; transition:none !important; }
-.attempt-frozen .record-flight { display:none; }
 .attempt-frozen .salvage-board { pointer-events:none; }
 .attempt-frozen .salvage-status { color:#82361d; }
 .review-stamp {

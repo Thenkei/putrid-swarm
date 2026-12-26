@@ -1,5 +1,5 @@
 import './pin-board.css';
-import { PIN_FUMBLE, PinLock, type PinShape } from '../core/pin-lock';
+import { PIN_FUMBLE, PinLock, type PinEvent, type PinShape } from '../core/pin-lock';
 import type { Rng } from '../core/rng';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -18,6 +18,9 @@ const EDGE = 84;
 const TRAVEL = 44;
 const TIP = 148;
 const PIN = { width: 18, longest: 64, driver: 26 } as const;
+/** A deliberate upward drag takes over from the timed push. Allow room to feel the edge on small screens. */
+const DRAG = { slack: 6, travel: 112 } as const;
+const FINE_STEP = 1 / 16;
 /** Pins stand this far apart, or as far as the window lets the most of them. */
 const APART = 52;
 /** Where the wire comes from, out of the picture, and where it goes in. */
@@ -72,6 +75,7 @@ function pinView(x: number, cut: number, play: number): PinView {
     svg('rect', { class: 'pin-band', x: -BORE.width / 2, y: EDGE - band, width: BORE.width, height: band }),
     spring.root, driver, key,
     svg('path', { class: 'pin-edge', d: `M${-BORE.width / 2} ${EDGE}h${BORE.width}` }),
+    svg('path', { class: 'pin-sights', transform: `translate(0 ${EDGE - band / 2})`, d: 'M-19 -5l7 5 -7 5Z M19 -5l-7 5 7 5Z' }),
   ]);
   return {
     root, x,
@@ -122,6 +126,9 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
       // What the eye reads off the picture: which one stands higher than the others, and which are done with.
       button.setAttribute('aria-label', fmt(holds ? s.placed : pin === lock.pinched ? s.pinched : s.pin, { n: pin + 1 }));
     });
+    if (lock.pushing === lock.pinched && lock.heights[lock.pushing]! >= lock.cuts[lock.pushing]!) {
+      return desk.status(fmt(s.release, { n: lock.pushing + 1 }), false);
+    }
     const pushes = lost > 0 ? fmt(s.fumbled, { n: lock.pushes, duration: durationLabel(lost / 60) }) : fmt(s.pushes, { n: lock.pushes, free: lock.free });
     desk.status(`${pushes} · ${fmt(s.set, { n: lock.held, total: shape.pins })}`, lost > 0);
   };
@@ -144,7 +151,8 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
       column.draw(ups[pin]!, EDGE + (lock.cuts[pin]! - height) * TRAVEL, shivers && !still ? 1.6 * (1 - into / SHIVER.seconds) * Math.sin(time * 85) : 0);
       column.root.classList.toggle('pin-shivers', shivers);
       column.root.classList.toggle('pin-held', lock.holds(pin));
-      column.root.classList.toggle('pin-level', height >= lock.cuts[pin]!);
+      column.root.classList.toggle('pin-pressed', pin === lock.pushing);
+      column.root.classList.toggle('pin-level', height >= lock.cuts[pin]! && (pin === lock.pinched || lock.holds(pin)));
     });
     const { x, y } = tip;
     const hook = `L${(x + 13).toFixed(1)} ${(y + 5).toFixed(1)}Q${(x + 2).toFixed(1)} ${(y + 7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
@@ -156,6 +164,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     setSvg(shackle, { transform: move({ x: -15 * Math.min(1, open * 1.6), y: 0 }) });
   };
 
+  let drag: { id: number; y: number; start: number } | null = null;
   const take = (pin: number): void => {
     if (lock.pushing !== null || lock.holds(pin) || !desk.gesture()) return;
     lock.push(pin);
@@ -167,6 +176,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     tell();
   };
   const letGo = (): void => {
+    drag = null;
     const pin = lock.pushing;
     if (pin === null) return;
     showHeld(buttons[pin]!, false);
@@ -185,26 +195,41 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   };
   buttons.forEach((button, pin) => {
     showHeld(button, false);
-    holdByButton(button, { held: () => lock.pushing === pin, take: () => take(pin), letGo });
+    holdByButton(button, { held: () => !drag && lock.pushing === pin, take: () => take(pin), letGo });
+    button.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowUp' || lock.pushing !== pin) return;
+      event.preventDefault();
+      if (!event.repeat) advance(0, lock.lift(FINE_STEP));
+    });
   });
   holdInPicture(picture, event => {
+    if (lock.pushing !== null) return;
     const { x } = pointIn(picture, event);
     take(columns.reduce((nearest, column, pin) => Math.abs(column.x - x) < Math.abs(columns[nearest]!.x - x) ? pin : nearest, 0));
-  }, letGo);
+    if (lock.pushing !== null) drag = { id: event.pointerId, y: event.clientY - DRAG.slack, start: lock.heights[lock.pushing]! };
+  }, () => { if (drag) letGo(); });
+  picture.addEventListener('pointermove', event => {
+    const pointer = event as PointerEvent;
+    if (!drag || pointer.pointerId !== drag.id || lock.pushing === null) return;
+    const aim = drag.start + (drag.y - pointer.clientY) / DRAG.travel;
+    const lift = aim - lock.heights[lock.pushing]!;
+    if (lift > 0) advance(0, lock.lift(lift));
+  });
   desk.onPause(letGo);
 
-  desk.everyFrame(dt => {
+  const advance = (dt: number, events: readonly PinEvent[]): void => {
     time += dt;
     sinceShut += dt;
     if (opened) open = Math.min(1, open + dt / 0.3);
-    const events = lock.update(dt);
     lock.heights.forEach((height, pin) => { ups[pin] = lock.holds(pin) ? Math.max(0, ups[pin]! - dt * 5) : height; });
     const target = { x: columns[last]!.x, y: TIP - ups[last]! * TRAVEL + (lock.pushing === last || snapped ? 1 : 6) };
-    const near = still ? 1 : 1 - Math.exp(-dt * 26);
+    const near = still || dt === 0 ? 1 : 1 - Math.exp(-dt * 26);
     tip = { x: tip.x + (target.x - tip.x) * near, y: tip.y + (target.y - tip.y) * near };
     for (const event of events) {
-      if (event === 'level') audio.play('bolt_seat', 0.4, 1.7);
-      else if (event === 'top') audio.play('relay_spring', 0.35, 1.2);
+      if (event === 'level') {
+        audio.play('bolt_seat', 0.4, 1.7);
+        tell();
+      } else if (event === 'top') audio.play('relay_spring', 0.35, 1.2);
       else if (event === 'snapped') {
         snapped = true;
         showHeld(buttons[last]!, false);
@@ -214,7 +239,8 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
       }
     }
     draw();
-  });
+  };
+  desk.everyFrame(dt => advance(dt, lock.update(dt)));
   tell();
   draw();
   desk.board.append(bench);

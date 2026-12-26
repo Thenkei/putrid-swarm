@@ -10,10 +10,8 @@ import type { GameState, LocationId } from './types';
 export type Finish = 'clean' | 'plain' | 'rough';
 
 /**
- * Whether a kind of puzzle can be solved well or badly. The graded ones are skill puzzles where a
- * wrong move fails the attempt (a sum, a route, a catch, a shackle, a pin, a grab, a lift, a pull, a reach, a howl), and a rummage
- * can also be heard. Records and the directory are a single choice and the fairground can be run untimed: they
- * always roll.
+ * Grade ordinary searches by slips and noise. The record diversion, postal route and
+ * fairground keep their original story rewards regardless of previous attempts.
  */
 const GRADED: Readonly<Record<Puzzle['kind'], boolean>> = {
   scale: true,

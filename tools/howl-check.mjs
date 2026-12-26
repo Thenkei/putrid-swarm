@@ -102,6 +102,9 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   // Pressed once, the mic follows the mouse, button up.
   await to({ x: 20, y: 40 });
   await page.mouse.down();
+  await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '1.00');
+  await page.waitForFunction(() => document.querySelector('.howl-cue')?.getAttribute('opacity') === '1.00');
+  await shot('howl-listen');
   await page.mouse.up();
   await to({ x: 120, y: 20 });
   const followed = await micComes(page, { x: 120, y: 20 });
@@ -141,6 +144,8 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   const lost = await open('townhall', 'pa', { day: 6 });
   await listen(page);
   await page.locator('.howl-grip').click();
+  await page.locator('.howl-warning.urgent').waitFor();
+  assert.equal(numbers(await status())[2], 0, 'the wall warns before the first head turns');
   await page.waitForFunction(() => /\b4\b[^·]*·/.test(document.querySelector('.salvage-status')?.textContent.split('·').slice(1).join('·') ?? ''));
   assert.equal(minutes(lost.game.hoursLeft - (await read()).hoursLeft), minutes(SEARCH_HOURS) + 2 * HOWL_FUMBLE.minutesPerHead);
   await shot('howl-turned');
@@ -161,8 +166,16 @@ async function keyboard({ page, read, open, collected }) {
   assert.equal((await read()).paidSearch, undefined, 'an arrow moves nothing before the mic is taken');
   await page.keyboard.press('Enter');
   const { x } = await micAt(page);
+  await page.keyboard.down('Shift');
+  await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '1.00');
+  await page.keyboard.up('Shift');
+  await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '0.00');
   await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(250);
+  // Wait on the game's clamped movement, not the wall clock on a busy machine.
+  await page.waitForFunction(start => {
+    const mic = document.querySelector('.howl-hush')?.parentNode.getAttribute('transform').match(/translate\(([-\d.]+)/);
+    return mic && Number(mic[1]) - 160 > start + 15;
+  }, x);
   await page.keyboard.up('ArrowRight');
   assert.ok((await micAt(page)).x > x + 10, 'the arrows move it');
   // The rest is held down inside the page, frame by frame: a busy machine can leave a real key down too long.
@@ -215,7 +228,10 @@ async function phone({ page, read, open, collected, shot }) {
   assert.ok((await micAt(page)).x < 5, 'it does not jump under the finger');
   await finger.up();
   const to = async goal => {
-    const mic = await micAt(page), from = await place(mic), there = await place({ x: Math.min(ROOM.width, Math.max(0, goal.x)), y: Math.min(ROOM.height, Math.max(0, goal.y)) });
+    const mic = await micAt(page);
+    // Let the last note die without starting a new touch just as the real room comes back.
+    if (Math.hypot(goal.x - mic.x, goal.y - mic.y) < visit.tuning.howl.quiet / 2) return;
+    const from = await place(mic), there = await place({ x: Math.min(ROOM.width, Math.max(0, goal.x)), y: Math.min(ROOM.height, Math.max(0, goal.y)) });
     at = await place({ x: ROOM.width / 2, y: ROOM.height / 2 });
     const end = { x: at.x + there.x - from.x, y: at.y + there.y - from.y };
     await finger.down(at);

@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { tsImport } from 'tsx/esm/api';
 import { launch } from './browser.mjs';
+import { leadCow } from './route-hands.mjs';
 
 const { newGame, prepareSearch, travelTo } = await tsImport('../src/core/game.ts', import.meta.url);
 const visit = travelTo({...newGame(11),day:3}, 'grocery');
@@ -53,6 +54,7 @@ try {
       await page.locator('.salvage-retry').waitFor();
       assert.deepEqual(await read(),missed);
     } else {
+      if (mode === 'untimed') await leadCow(page);
       await page.locator('.vachette-arena[data-in-band=true]').waitFor();
       await page.evaluate(() => {
         window.addEventListener('blur', () => {
@@ -70,6 +72,7 @@ try {
       assert.equal(jump,false);
       await page.bringToFront();
       for (let gate=0;gate<3;gate++) {
+        if (gate && mode === 'untimed') await leadCow(page);
         await page.locator('.vachette-arena[data-in-band=true]').waitFor();
         await buttons.click();
       }

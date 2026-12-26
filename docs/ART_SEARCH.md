@@ -1,6 +1,6 @@
 # Images des fouilles
 
-Les 43 coins de fouille utilisent 115 images WebP dans `src/assets/search/`. Les 114 peintures de
+Les 43 coins de fouille utilisent 127 images WebP dans `src/assets/search/`. Les 126 peintures de
 [`art/raw/search/`](../art/raw/search/) comprennent un seul sac pour les deux plans qui entourent le butin.
 Les [prompts des planches](ART_SEARCH_PROMPTS.md) décrivent la série complète. Les tableaux ci-dessous servent
 à remplacer une pièce à la fois.
@@ -138,7 +138,9 @@ Montré par `src/styles.css` (`.wire-casing`), devant le comptoir, les chargeurs
 
 | Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
-| `casing` | 160×160 | O | dessin | Le boîtier ouvert où sont vissées les pièces du circuit | A square steel enclosure seen exactly face on with its door off: a frame of equal width on all four sides in chipped grey-green enamel, one slotted screw in each corner, rust along the edges, and a flat empty near-black interior. **Découpe** : 32 px sur chaque bord restent fixes, l’intérieur s’étire |
+| `casing` | 160×160 | O | dessin | Mallette du détecteur | A square steel enclosure seen exactly face on, chipped grey-green enamel, one slotted screw in each corner, rust along the edges, a flat empty near-black interior |
+| `casing-radio` | 160×160 | O | peinture | Radios du commissariat | Square teal enamel radio faceplate with brass inner lip |
+| `casing-siren` | 160×160 | O | peinture | Sirène de la mairie | Square yellow industrial casing with a black and yellow stripe at the top |
 
 ## Balance de grange (monte-charge, bascule, levée)
 
@@ -151,7 +153,11 @@ Montré par `src/scenes/scale-board.ts`, devant la réserve, la boutique ou la P
 | `pan` | 256×52 | O | dessin | Les deux plateaux, pendus à des cordes | A square wooden tray made of six thick worn planks running from back to front, seen from slightly above so that its top shows as a flat trapezoid, a riveted iron strap near each front corner, empty, no rope |
 | `weight` | 106×79 | O | dessin | Le contrepoids | Two old cast-iron scale weights side by side, six-sided and narrower at the top, each with an iron ring, the left one larger, worn black iron, unmarked |
 | `sack` | 220×204 | O | découpe | Sacs postaux, et sac de l’établi | A full burlap mail sack tied at the neck, one dark stripe down the front |
+| `sack-light` | 220×128 | O | peinture | Petit sac | Slumped mail sack with a turquoise stripe |
+| `sack-full` | 220×242 | O | peinture | Gros sac | Bulging mail sack with red stripes and a wax seal |
 | `apples` | 220×178 | O | découpe | Cagettes de l’épicerie | A slatted wooden crate of red and yellow apples, one corner towards the viewer |
+| `apples-light` | 220×148 | O | peinture | Petite cagette | Three green apples in a shallow wooden crate |
+| `apples-full` | 220×232 | O | peinture | Grosse cagette | Three wooden slats and a pyramid of red apples |
 | `battery` | 220×222 | O | montage | Réserve et établi du garage | A grey car battery with two corroded copper terminals and blank worn labels, one corner towards the viewer |
 | `tyres` | 220×202 | O | découpe | Réserve du garage | Two worn car tyres stacked flat, seen from slightly above |
 | `alternator` | 200×205 | O | découpe | Réserve du garage | A greasy car alternator with cooling slots and a pulley on the right |
@@ -228,15 +234,21 @@ Fonds opaques, assombris par le jeu. Vue plongeante, sans perspective marquée.
 | `ground-bench` | 960×336 | F | découpe | Établi du garage, sous l’étau | The dark oil-stained planks of a mechanic's workbench seen from slightly above, long grain running left to right |
 | `ground-counter` | 960×336 | F | découpe | Établi de la remise, étagères du garage, Poste, caisse, tampon | A worn oak counter top seen from above, long grain running left to right |
 
-## Disques de l’épicerie et Minitel de la Poste
+## Disques de l’épicerie, fête et Minitel de la Poste
 
-Le jeu inscrit les titres et les destinations dans la langue choisie. Laisser le bas des pochettes sombre et la vitre du terminal vide.
+Le jeu inscrit les titres, le parcours et les destinations dans la langue choisie. Laisser le bas des pochettes sombre et la vitre du terminal vide. Le timbre occupe le cinquième gauche du papier. Dans le rayon, le sol est à 182 sur 200 et la vitre commence à 408 sur 480. Les sacs et les paniers restent mobiles. Les trois vignettes carrées montrent le point d’impact après le lancer.
 
 | Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
 | --- | --- | --- | --- | --- | --- |
 | `record-rain` | 396×396 | F | peinture | Ballades pour un dimanche pluvieux | Vintage red screenprint sleeve, couple sheltering under an umbrella in the rain |
 | `record-polka` | 396×396 | F | peinture | La polka du navet | Vintage green sleeve, dancing turnip with an accordion |
 | `record-midnight` | 396×396 | F | peinture | Minuit à la laverie | Midnight blue sleeve, a crescent moon in the porthole of a washing machine |
+| `fair-bolt` | 440×106 | O | peinture | Verrou | Battered iron bolt with a round brass pull, used whole or cropped to the knob |
+| `fair-rail` | 660×200 | O | peinture | Barrière | Worn red fairground gate, three slats with cream stripes and forged hinges |
+| `post-slip` | 900×300 | F | peinture | Avis de passage | Blank aged ivory postal slip with a teal horn stamp and a red postmark on the left |
+| `record-aisle` | 1200×500 | F | peinture | Rayon de l’épicerie | Wide dim shelves of jars, a little porcelain goose, blue shop window on the right, and clear tiled floor |
+| `record-cart` | 280×310 | O | peinture | Cible du lancer | Stack of wire baskets with red grips on casters |
+| `record-sacks` | 320×280 | O | peinture | Obstacle du lancer | Three flour sacks with wheat motifs and a small leak |
 | `record-disc` | 190×190 | O | peinture | Disque lancé | Black vinyl single with amber paper label, face on |
 | `record-baskets` | 396×396 | F | peinture | Paniers métalliques | Stack of wire shopping baskets on a wooden counter |
 | `record-flour` | 396×396 | F | peinture | Sacs de farine | Three tied flour sacks in a grocery shop |
@@ -250,4 +262,4 @@ nœuds et leurs boucles, le serpentin de cuivre, les pitons et l'arceau de fer
 (`haul-board.ts`), les ondes du larsen, le câble du micro et l'anneau qui l'entoure (`howl-board.ts`), la chaîne de la
 couchette (`reach-board.ts`), les chiffres et le moletage des bagues (`ring-board.ts`), les ressorts des goupilles et le
 fil de fer qui les pousse (`pin-board.ts`), les cordes, l’aiguille et les graduations de la balance (`scale-board.ts`), les pièces des circuits, leur câble et leur lampe témoin
-(`styles.css`, `.wire-grid`). Pour en peindre une, il faut d'abord lui donner un fichier.
+(`circuit-board.ts` et `circuit-board.css`). La trajectoire du disque, les éclats de verre et la farine suivent le point de contact calculé par `record-throw.ts`. Les chiffres du Minitel et les marques sur l’avis de passage dépendent du trajet tiré pour cette fouille.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { planCircuit } from '../src/core/circuit-plan';
 import { createRng } from '../src/core/rng';
 import { catchBands, catchResult, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
@@ -49,6 +50,43 @@ it('banks only one box when Hugo leaves the mower drawer early, including across
 });
 
 describe('salvage circuits', () => {
+  it('keeps the end of a draft unturned, identifies incompatible pieces and rejects skipped tiles', () => {
+    const board: CircuitBoard = { side: 3, tiles: [5, 6, 9, 12, 3, 10, 5, 6, 3], inlet: 0, outlet: 1, par: 5 };
+    expect(planCircuit(board, [0], 0)).toMatchObject({ state: 'open', turns: 0 });
+    expect(planCircuit(board, [0, 1], 0)).toMatchObject({ state: 'open', turns: 1 });
+    expect(planCircuit(board, [0, 3], 0)).toMatchObject({ state: 'straight', errorAt: 0 });
+    expect(planCircuit(board, [0, 1, 2], 0)).toMatchObject({ state: 'elbow', errorAt: 1 });
+    for (const path of [[1], [0, 2], [0, 1, 0], [0, 1, 5], [0, 1, 4, 5, 8]]) {
+      expect(planCircuit(board, path, 0).state).toBe('gap');
+    }
+    const edge: CircuitBoard = { ...board, tiles: board.tiles.map(() => 10) };
+    expect(planCircuit(edge, [0, 1, 2, 3], 0)).toMatchObject({ state: 'gap', errorAt: 2 });
+  });
+
+  it.each(PUZZLE_LEVELS)('previews the exact rotations and cost of a drawn route at level %i without moving a tile', level => {
+    for (let seed = 0; seed < 100; seed++) {
+      const board = circuitTiles(createRng(seed), PUZZLE_CURVE[level].circuit);
+      const path = solve(board);
+      const before = [...board.tiles];
+      const used = circuitFreeTurns(board) - 1;
+      const plan = planCircuit(board, path, used);
+      expect(board.tiles).toEqual(before);
+      expect(plan.state).toBe('complete');
+      let turned = used, minutes = 0;
+      plan.rotations.forEach((n, cell) => {
+        expect(n).toBeLessThan(4);
+        for (let j = 0; j < n; j++) {
+          board.tiles[cell] = turnTile(board.tiles[cell]!);
+          minutes += circuitTurnMinutes(board, ++turned);
+        }
+      });
+      expect(plan.turns).toBe(turned - used);
+      expect(plan.minutes).toBe(minutes);
+      expect(traceCircuit(board)).toEqual({ complete: true, lit: new Set(path) });
+      expect(planCircuit(board, path, turned)).toMatchObject({ state: 'complete', turns: 0, minutes: 0 });
+    }
+  });
+
   it('only powers pieces joined to the inlet and stops at a broken connection', () => {
     const board: CircuitBoard = { side: 3, tiles: [3, 6, 3, 10, 10, 10, 5, 3, 6], inlet: 1, outlet: 1, par: 0 };
     expect(traceCircuit(board)).toEqual({ lit: new Set([3, 4, 5]), complete: true });

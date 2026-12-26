@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// Run with `node --import tsx tools/circuit-trace-check.mjs [baseUrl] [screenshotDir]`.
+import assert from 'node:assert/strict';
+import { circuitFreeTurns, circuitOpposite, circuitStep, circuitTiles, PORTS, turnTile } from '../src/core/scavenge.ts';
+import { launch, pressThing } from './browser.mjs';
+import { fingerOn, middle, minutes, searchTour } from './search-tour.mjs';
+
+// Find a route in the dealt pieces independently of the preview, and sum its clockwise turns.
+function route({ side, inlet, outlet, tiles }) {
+  const walk = (path, entry, cost) => {
+    const cell = path.at(-1);
+    let tile = tiles[cell];
+    for (let n = 0; n < 4; n++, tile = turnTile(tile)) {
+      if (!(tile & entry)) continue;
+      const exit = tile ^ entry;
+      if (cell === outlet * side + side - 1 && exit === 2) return { path, cost: cost + n };
+      const next = circuitStep(cell, exit, side);
+      if (next === null || path.includes(next)) continue;
+      const found = walk([...path, next], circuitOpposite(exit), cost + n);
+      if (found) return found;
+    }
+  };
+  return walk([inlet * side], 8, 0);
+}
+
+const url = process.argv[2] ?? process.env.PS_URL ?? 'http://localhost:5173/';
+const shots = process.argv[3];
+const browser = await launch();
+try {
+  for (const [mode, day, lang] of [['mouse', 1, 'fr'], ['keys', 6, 'en'], ['touch', 6, 'fr']]) {
+    const touch = mode === 'touch';
+    await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, read, shot, collected, status }) => {
+      const session = await open('hardware', 'detector', { day });
+      const board = circuitTiles(session.rng(), session.tuning.circuit);
+      const { side } = board;
+      const { path, cost } = route(board);
+      const cells = page.locator('.wire-grid button');
+      const fit = page.locator('.wire-fit');
+      const wire = () => cells.evaluateAll(nodes => nodes.map(button => button.ariaLabel));
+      const first = cells.nth(path[0]);
+      const finger = touch ? await fingerOn(page) : null;
+      const draw = async (steps, cable = false) => {
+        if (mode === 'keys') {
+          await first.focus();
+          const keys = { [side]: 'ArrowDown', [-side]: 'ArrowUp', 1: 'ArrowRight', '-1': 'ArrowLeft' };
+          for (let i = 1; i < steps.length; i++) await page.keyboard.press(keys[steps[i] - steps[i-1]]);
+        } else {
+          const points = await Promise.all(steps.map(index => middle(cells.nth(index))));
+          if (cable) points.unshift(await middle(page.locator('.wire-start')));
+          if (finger) {
+            await finger.down(points[0]);
+            for (const point of points.slice(1)) await finger.move(point);
+            await finger.up();
+          } else {
+            await page.mouse.move(points[0].x, points[0].y);
+            await page.mouse.down();
+            for (const { x, y } of points.slice(1)) await page.mouse.move(x, y, { steps: 4 });
+            await page.mouse.up();
+          }
+        }
+      };
+      const firstStraight = [5, 10].includes(board.tiles[path[0]]);
+      const wrong = PORTS.map(port => circuitStep(path[0], port, side))
+        .find(cell => cell !== null && (cell === path[0] + 1) !== firstStraight);
+      await draw([path[0], wrong]);
+      assert.ok(await first.evaluate(cell => cell.classList.contains('snag')));
+      assert.ok(await fit.isDisabled());
+      await shot(mode + '-snag');
+      await pressThing(page.locator('.wire-actions button').first());
+      assert.equal((await read()).paidSearch, undefined);
+
+      // Deliberately use up the allowance on a spare tile. The same turn price must apply to the drawn line.
+      const manual = mode === 'keys' ? circuitFreeTurns(board) : Number(touch);
+      const spare = cells.nth(board.tiles.findIndex((_, i) => !path.includes(i)));
+      if (touch) await spare.tap();
+      else for (let i = 0; i < manual; i++) await spare.press('Space');
+      if (manual) assert.equal((await read()).paidSearch.move.turns, manual);
+      const wires = await wire(), before = await read();
+      await draw([path[0], path[1], path[0], ...path.slice(1)], mode === 'mouse');
+      assert.ok(await fit.isEnabled(), await status());
+      assert.deepEqual(await wire(), wires, 'preview leaves pieces untouched');
+      assert.deepEqual((await read()).paidSearch, before.paidSearch, 'preview neither charges nor saves');
+      assert.match(await status(), new RegExp(String(cost)));
+      if (mode === 'keys') assert.match(await status(), new RegExp('−' + cost + ' min'));
+      await shot(mode + '-draft');
+      if (mode === 'keys') await page.keyboard.press('Enter');
+      else await pressThing(fit);
+      await page.locator('.wire-grid.complete').waitFor();
+      const saved = await read();
+      assert.equal(saved.paidSearch.move.turns, manual + cost);
+      const expected = 30 + Math.max(0, manual + cost - circuitFreeTurns(board));
+      assert.equal(minutes(session.game.hoursLeft - saved.hoursLeft), expected);
+      const fitted = await wire();
+      await resume();
+      await page.locator('.wire-grid.complete').waitFor();
+      assert.deepEqual(await wire(), fitted);
+      assert.equal((await read()).hoursLeft, saved.hoursLeft);
+      await page.locator('.salvage-hint').click();
+      await shot(mode + '-resume');
+      await pressThing(page.locator('.board-circuit > button'));
+      await pressThing(page.locator('.salvage-reveal button'));
+      assert.equal(await collected(session, 'hardware', 'detector'), expected);
+      console.log(mode, side + 'x' + side, cost, 'turns fitted,', expected, 'minutes paid, reload and test OK');
+    });
+  }
+} finally { await browser.close(); }

@@ -9,14 +9,15 @@ const REACTION = 0.2;
 const SEEDS = Array.from({ length: 200 }, (_, seed) => seed);
 
 interface Run { readonly end: HaulEvent; readonly pulls: number; readonly minutes: number; readonly seconds: number }
+interface Reading { strain: number; biting: boolean; slack: number; easeOff: boolean }
 
 /** Plays a haul: `wants` says, from what the gauge showed a moment ago, whether to be pulling. */
-function play(haul: Haul, wants: (seen: { strain: number; biting: boolean; slack: number }, pulling: boolean) => boolean): Run {
-  const seen: { strain: number; biting: boolean; slack: number }[] = [];
+function play(haul: Haul, wants: (seen: Reading, pulling: boolean) => boolean, reaction = REACTION): Run {
+  const seen: Reading[] = [];
   let minutes = 0;
   for (let frame = 0; frame < 60 * 120; frame++) {
-    seen.push({ strain: haul.strain, biting: haul.biting !== null, slack: haul.next ? slackFor(haul.next) : 1 });
-    const wanted = wants(seen[Math.max(0, seen.length - 1 - Math.round(REACTION / FRAME))]!, haul.pulling);
+    seen.push({ strain: haul.strain, biting: haul.biting !== null, slack: haul.limit, easeOff: haul.easeOff });
+    const wanted = wants(seen[Math.max(0, seen.length - 1 - Math.round(reaction / FRAME))]!, haul.pulling);
     if (wanted && !haul.pulling) minutes += haul.grip();
     if (!wanted && haul.pulling) haul.release();
     const end = haul.update(FRAME).find(event => event !== 'through');
@@ -26,7 +27,7 @@ function play(haul: Haul, wants: (seen: { strain: number; biting: boolean; slack
 }
 
 /** Lets go before the mark of the next snag, holds through one, and rests right down. */
-const attentive = (seen: { strain: number; biting: boolean; slack: number }, pulling: boolean): boolean =>
+const attentive = (seen: Reading, pulling: boolean): boolean =>
   (pulling ? seen.biting || seen.strain < Math.min(seen.slack - 0.08, 0.86) : seen.strain < 0.02);
 
 describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
@@ -54,6 +55,18 @@ describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
     expect(runs.filter(run => run.minutes === 0).length / runs.length).toBeGreaterThan(0.6);
     expect(Math.max(...runs.map(run => run.minutes))).toBeLessThanOrEqual(3 * HAUL_FUMBLE.minutesPerPull);
     expect(Math.max(...runs.map(run => run.seconds))).toBeLessThan(30);
+  });
+
+  it('warns in time to rest before a dangerous snag at either pulling speed', () => {
+    for (const hard of [false, true]) {
+      const runs = SEEDS.map(seed => {
+        const haul = deal(seed);
+        haul.setHeave(hard);
+        return play(haul, (seen, pulling) => pulling ? !seen.easeOff : seen.strain < 0.01, 0.3);
+      });
+      expect(runs.filter(run => run.end !== 'home')).toEqual([]);
+      expect(Math.max(...runs.map(run => run.seconds))).toBeLessThan(30);
+    }
   });
 
   it('comes home in the pulls it promises with strain to spare', () => {
@@ -91,6 +104,62 @@ describe('holding and letting go', () => {
   const upTo = (haul: Haul, stop: () => boolean): void => {
     for (let i = 0; i < 6000 && !stop(); i++) haul.update(FRAME);
   };
+
+  it('trades speed on clear line for a harder bite, and locks that decision for a pull', () => {
+    const smooth = new Haul(createRng(3), shape), hard = new Haul(createRng(3), shape);
+    hard.setHeave(true);
+    expect(smooth.limit).toBe(slackFor(smooth.next!));
+    expect(hard.limit).toBeLessThan(smooth.limit);
+    expect(hard.free).toBe(smooth.free);
+    for (const haul of [smooth, hard]) {
+      haul.grip();
+      haul.update(0.3);
+    }
+    expect(hard.position).toBeGreaterThan(smooth.position);
+    hard.setHeave(false);
+    expect(hard.heaving).toBe(true);
+    hard.release();
+    hard.setHeave(false);
+    expect(hard.limit).toBe(smooth.limit);
+  });
+
+  it('keeps a safe snag marked safe until it clears, even past the entry mark', () => {
+    const haul = new Haul(createRng(4), PUZZLE_CURVE[2].haul);
+    haul.setHeave(true);
+    haul.resume(haul.next!.at, 1);
+    haul.grip();
+    upTo(haul, () => haul.strain > haul.limit);
+    expect(haul.biting).not.toBeNull();
+    expect(haul.easeOff).toBe(false);
+    upTo(haul, () => haul.passed === 1);
+    expect(haul.passed).toBe(1);
+  });
+
+  it('lets the line settle after a heave before loading up the next snag', () => {
+    const haul = new Haul(createRng(153), PUZZLE_CURVE[2].haul);
+    haul.setHeave(true);
+    haul.resume(haul.next!.at, 1);
+    haul.grip();
+    upTo(haul, () => haul.passed === 1);
+    const { position, strain } = haul;
+    haul.update(0.06);
+    expect([haul.position, haul.strain]).toEqual([position, strain]);
+    haul.update(0.1);
+    expect(haul.position).toBeGreaterThan(position);
+  });
+
+  it('warns before pulling a dangerous snag, and releases to the same rest point', () => {
+    const haul = new Haul(createRng(5), { snags: 1, bite: [0.76, 0.76] });
+    haul.setHeave(true);
+    haul.grip();
+    upTo(haul, () => haul.easeOff);
+    expect(haul.biting).toBeNull();
+    upTo(haul, () => haul.biting !== null);
+    expect(haul.easeOff).toBe(true);
+    haul.release();
+    expect(haul.position).toBe(haul.next!.at);
+    expect(haul.canRest(haul.position)).toBe(true);
+  });
 
   it('slips a snag back when let go of halfway, and keeps one that came through', () => {
     const haul = new Haul(createRng(3), shape);

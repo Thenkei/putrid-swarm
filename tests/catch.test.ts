@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Catch, CATCH_FUMBLE, CATCHES, inBand, NEEDLE_PACE } from '../src/core/catch';
+import { Catch, CATCH_FUMBLE, CATCHES, inBand, NEEDLE_PACE, STEADY_SECONDS } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
 import { createRng } from '../src/core/rng';
 import type { CatchMotion } from '../src/core/scavenge';
@@ -18,6 +18,36 @@ function wait(game: Catch, wanted = true): Catch {
 }
 
 describe('the catch', () => {
+  it.each(MOTIONS)('slows one breath then returns to the normal pace even on a long frame: %s', motion => {
+    const coarse = deal(6, motion), smooth = deal(6, motion);
+    coarse.steady();
+    smooth.steady();
+    coarse.update(STEADY_SECONDS + 0.25);
+    for (let i = 0; i < STEADY_SECONDS * 60; i++) smooth.update(FRAME);
+    smooth.update(0.25);
+    expect(smooth.position).toBeCloseTo(coarse.position);
+    expect(coarse.breathLeft).toBe(0);
+    expect(coarse.caught + coarse.empty).toBe(0);
+  });
+
+  it('lets the player release on the highlighted item, or drop their aim without grabbing', () => {
+    const game = deal(14, 'spin');
+    const fast = deal(14, 'spin');
+    game.steady();
+    game.update(0.25);
+    fast.update(0.25);
+    expect(game.position).not.toBeCloseTo(fast.position);
+    game.relax();
+    expect([game.caught, game.empty, game.breathLeft]).toEqual([0, 0, 0]);
+    wait(game);
+    game.steady();
+    expect(game.withinReach).toBe(true);
+    expect(game.grab()).toBe('caught');
+    expect(game.breathLeft).toBe(0);
+    expect(wait(game).grab()).toBe('caught');
+    expect(game.withinReach).toBe(false);
+  });
+
   it.each(MOTIONS)('gives up its two things to a hand that closes inside the bands: %s', motion => {
     for (let seed = 0; seed < 40; seed++) {
       const game = deal(seed, motion);

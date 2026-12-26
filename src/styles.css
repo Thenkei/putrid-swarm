@@ -6490,64 +6490,6 @@ button:disabled {
 }
 .vachette-arena[data-in-band='true'] .vachette-marker { width: 7px; }
 .vachette-controls { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
-.record-albums, .record-targets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.board-records {
-  background: linear-gradient(#1b100761, #160b04a8), url('./assets/search/ground-counter.webp') center / cover;
-}
-.record-albums [data-cover='0'] { --art: url('./assets/search/record-rain.webp'); }
-.record-albums [data-cover='1'] { --art: url('./assets/search/record-polka.webp'); }
-.record-albums [data-cover='2'] { --art: url('./assets/search/record-midnight.webp'); }
-.record-targets [data-target=baskets] { --art: url('./assets/search/record-baskets.webp'); }
-.record-targets [data-target=flour] { --art: url('./assets/search/record-flour.webp'); }
-.record-targets [data-target=window] { --art: url('./assets/search/record-window.webp'); }
-/* The bilingual titles sit on the unprinted lower third of the sleeves. */
-.record-albums .salvage-piece, .record-targets .salvage-piece {
-  display: grid;
-  align-content: end;
-  min-width: 0;
-  padding: min(61%, 100px) 6px 9px;
-  border: 1px solid #241507;
-  border-radius: 3px;
-  background: linear-gradient(transparent 46%, #110b0799 69%, #110b07ba), var(--art) top center / 100% auto no-repeat, #261b11;
-  color: #fff3d4;
-  font: bold 16px/1.1 var(--slab-font);
-  text-wrap: balance;
-  text-shadow: 0 1px 2px #100905;
-  box-shadow: inset 0 0 0 1px #fff0ba55, 1px 3px 0 #23150d, 2px 6px 6px #10060099;
-}
-.record-targets .salvage-piece { padding-top: min(56%, 86px); font-family: var(--hud-font); font-size: 18px; }
-.record-lane {
-  position: relative;
-  height: 53px;
-  margin-bottom: 8px;
-  overflow: hidden;
-}
-.record-lane:empty::before, .record-flight {
-  content: '';
-  position: absolute;
-  width: 47px;
-  height: 47px;
-  background: url('./assets/search/record-disc.webp') center / contain no-repeat;
-  filter: drop-shadow(2px 5px 3px #100600bb);
-}
-.record-lane:empty::before { left: 50%; top: 3px; transform: translateX(-50%) rotateX(40deg) scale(1.16); }
-.record-flight {
-  left: var(--record-landing);
-  bottom: 2px;
-  transform: translateX(-50%) rotateX(68deg);
-  animation: record-flight 0.58s linear both;
-}
-@keyframes record-flight {
-  0% { left: 50%; bottom: 3px; transform: translateX(-50%) rotateX(40deg) rotateZ(0deg) scale(1.16); }
-  44% { bottom: 17px; transform: translateX(-50%) rotateX(64deg) rotateZ(155deg) scale(0.85); }
-  88% { bottom: 3px; transform: translateX(-50%) rotateX(54deg) rotateZ(325deg) scale(0.63); opacity: 1; }
-  100% { bottom: 0; transform: translateX(-50%) rotateX(72deg) rotateZ(365deg) scale(0.55); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) { .record-flight { animation: none; } }
 /* A casing opened in front of the place it stands in (scenes/search-rooms.ts): a cable comes in on the left, a test lamp hangs on the right. */
 .board-circuit {
   display: grid;
@@ -6564,7 +6506,7 @@ button:disabled {
   width: max-content;
   padding: var(--room);
   border: var(--frame) solid #0000;
-  border-image: url('./assets/search/casing.webp') 32 fill / var(--frame);
+  border-image: var(--casing) 26 fill / var(--frame);
   filter: drop-shadow(0 5px 5px #0c0703b3);
 }
 .wire-grid {

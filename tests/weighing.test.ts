@@ -95,6 +95,26 @@ describe('the scales', () => {
     expect(scales.known.has(light)).toBe(true);
   });
 
+  it('only predicts known loads and never reveals or bills a weighing by previewing it', () => {
+    const scales = deal(6, 0);
+    const order = scales.goods.map((_, i) => i).sort((a, b) => scales.goods[a]! - scales.goods[b]!);
+    const [light, next, heavy] = [order[0]!, order[1]!, order.at(-1)!];
+    expect(scales.preview(light)).toBeNull();
+    expect(scales.weighings).toBe(0);
+    scales.move(heavy);
+    scales.move(heavy);
+    scales.move(light);
+    expect(scales.preview(light)).toBe(0);
+    expect(scales.preview(heavy)).toBe(scales.goods[light]! + scales.goods[heavy]!);
+    expect(scales.preview(next)).toBeNull();
+    expect(scales.known.has(next)).toBe(false);
+    expect(scales.weighings).toBe(2);
+    scales.move(next);
+    expect(scales.preview(heavy)).toBeNull();
+    expect(scales.preview(light)).toBe(scales.goods[next]);
+    expect(scales.on).toEqual([light, next]);
+  });
+
   it('charges every weighing past those of the search, and never for taking one off', () => {
     const scales = deal(7, 1);
     for (let n = 1; n <= scales.free + 3; n++) {

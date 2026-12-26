@@ -1,25 +1,27 @@
 import './scavenge.css';
 import { catchBoard } from './catch-board';
+import { circuitBoard } from './circuit-board';
+import { directoryBoard } from './directory-board';
 import { haulBoard } from './haul-board';
 import { howlBoard } from './howl-board';
 import { MowerAtWork } from './mower-at-work';
 import { pinBoard } from './pin-board';
 import { reachBoard, type ReachFind } from './reach-board';
+import { recordBoard, type Flight } from './record-board';
 import { ringBoard } from './ring-board';
 import { rummageBoard, type Earshot } from './rummage-board';
 import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
-import { floorOf } from './search-props';
-import { roomBackground, roomOf, type Room } from './search-rooms';
+import { cssProp, floorOf } from './search-props';
+import { roomOf } from './search-rooms';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
-import { COURSE, GATE_WINDOW, gateResult } from '../core/fairground';
+import { BRAKE, COURSE, courseStep, GATE_WINDOW, gateResult } from '../core/fairground';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, PORTS, shuffled, traceCircuit, turnTile, type CircuitShape, type Puzzle } from '../core/scavenge';
-import { RECORD_DECOY_NOISE } from '../core/street-noise';
+import type { Puzzle } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
 import { fmt, S, line, durationLabel } from '../engine/i18n';
@@ -42,8 +44,6 @@ export type Reveal = {
   button: (label: string, action?: () => void) => HTMLButtonElement;
 }) => void);
 
-/** How high a circuit's board is for its width, about: the real figure follows the screen, and the painting behind is framed for this one. */
-const CIRCUIT_RATIO = 0.6;
 /** How long a solved board stays up before the lot is taken. */
 const SOLVED_SECONDS = 0.55;
 
@@ -150,13 +150,22 @@ export class ScavengePanel {
     const tuning = PUZZLE_CURVE[level];
     switch (puzzle.kind) {
       case 'scale': scaleBoard(this.desk(plate, spot), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
-      case 'circuit': this.circuit(roomOf(plate, spot), tuning.circuit, rng); break;
+      case 'circuit':
+        this.board.style.setProperty('--casing', cssProp(spot.key === 'radios' ? 'casing-radio' : spot.key === 'siren' ? 'casing-siren' : 'casing'));
+        circuitBoard(this.desk(plate, spot), tuning.circuit, rng);
+        break;
       case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate, spot), spot.key, tuning.pins, rng); break;
       case 'timing': catchBoard(this.desk(plate, spot), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
       case 'rummage': rummageBoard(this.desk(plate, spot), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
-      case 'records': this.records(puzzle, rng); break;
-      case 'directory': this.directory(puzzle.entries, rng); break;
+      case 'records':
+        if (options.resume?.kind === 'records' && options.resume.landed) {
+          this.instruction.hidden = true;
+          photo.style.backgroundImage = cssProp('record-baskets');
+        }
+        recordBoard(this.desk(plate, spot), puzzle, tuning.basketWidth, rng, flight => this.launch(flight), this.solved);
+        break;
+      case 'directory': directoryBoard(this.desk(plate, spot), tuning.routeLength, rng, this.solved); break;
       case 'vachette': this.vachette(); break;
       case 'stack': stackBoard(this.desk(plate, spot), spot.key, puzzle.piece, tuning.stack, rng); break;
       case 'haul': haulBoard(this.desk(plate, spot), puzzle.load, tuning.haul, rng); break;
@@ -263,7 +272,7 @@ export class ScavengePanel {
   focus(): void {
     const title = this.board.matches('.till-drawer[data-stage="choose"]') && this.root.querySelector('h3');
     if (title) title.focus();
-    else this.board.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    else this.board.querySelector<HTMLElement>('button:enabled,input:enabled')?.focus();
   }
 
   cancel(): void {
@@ -301,6 +310,7 @@ export class ScavengePanel {
 
   private settlePresentation(seconds: number, finish: () => void): void {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.advance = null;
       finish();
       return;
     }
@@ -354,9 +364,13 @@ export class ScavengePanel {
         style: { left: `${gate.from + span * GATE_WINDOW.opens}%`, width: `${span * (GATE_WINDOW.closes - GATE_WINDOW.opens)}%` },
       });
     });
-    const arena = el('div', { class: 'vachette-arena' }, [cow, el('div', { class: 'vachette-track' }, [...gates, marker])]);
+    // Swing each real gate shut behind her when she clears its post.
+    const rails = COURSE.map(gate => el('i', { class: 'vachette-rail', style: { left: `${gate.from - 6}%` } }));
+    const guide = el('input', { class: 'vachette-guide' });
+    guide.type = 'range';
+    guide.setAttribute('aria-label', s.line);
+    const arena = el('div', { class: 'vachette-arena' }, [cow, ...rails, el('div', { class: 'vachette-track' }, [...gates, marker])]);
     if (arenaArt) arena.style.backgroundImage = `url("${arenaArt}")`;
-    arena.setAttribute('aria-hidden', 'true');
     const controls = el('div', { class: 'vachette-controls' });
     const leadIn = 0.55;
     const saved = this.options.resume?.kind === 'vachette' ? this.options.resume : null;
@@ -364,49 +378,95 @@ export class ScavengePanel {
     let elapsed = -leadIn;
     let untimed = saved?.untimed ?? false;
     let running = false;
+    let holding = false;
+    let breath: number = BRAKE.duration;
+    let progress = 0;
+    const slow = (): boolean => running && holding && breath > 0;
+    const release = (): void => {
+      holding = false;
+      arena.classList.remove('braking');
+    };
+    this.letGo = release;
     let markerAt: number = COURSE[index]?.from ?? COURSE.at(-1)!.to;
     const saveGates = () => this.options.progress?.({ kind: 'vachette', gates: index, untimed });
     // The marker is the game; the heifer follows it on foot, by the ground she covers.
     const walk = new CowWalk(markerAt);
     const markerSpeed = (): number => {
       const gate = COURSE[index]!;
-      return running && elapsed >= 0 ? (gate.to - gate.from) / gate.seconds : 0;
+      return running && elapsed >= 0 ? (gate.to - gate.from) / gate.seconds * (slow() ? BRAKE.speed : 1) : 0;
     };
     const stepCow = (dt: number): void => {
       if (!cowCels || !cow) return;
-      if (!still) walk.update(dt, markerAt, markerSpeed());
-      const { cel, x } = still ? { cel: COW_STILL, x: markerAt } : walk.frame();
+      if (!still && !untimed) walk.update(dt, markerAt, markerSpeed());
+      const { cel, x } = still || untimed ? { cel: COW_STILL, x: markerAt } : walk.frame();
       cow.style.backgroundPosition = cowCelPosition(cel);
       arena.style.setProperty('--vachette-cow', `${x}%`);
     };
 
-    const paint = (progress: number): void => {
+    const paint = (fraction: number): void => {
+      progress = Math.max(0, Math.min(1, fraction));
       const gate = COURSE[index]!;
-      markerAt = gate.from + (gate.to - gate.from) * Math.max(0, Math.min(1, progress));
+      markerAt = gate.from + (gate.to - gate.from) * progress;
       arena.style.setProperty('--vachette-position', `${markerAt}%`);
-      arena.dataset.inBand = String(gateResult(progress) === 'caught');
+      const result = gateResult(progress);
+      arena.dataset.inBand = String(result === 'caught');
+      arena.classList.toggle('braking', slow());
+      if (untimed) {
+        guide.valueAsNumber = markerAt;
+        guide.setAttribute('aria-valuetext', result === 'caught' ? s.now : result === 'early' ? s.forward : s.back);
+      }
+      if (!untimed && !running) return;
+      const cue = result === 'caught' ? s.now : untimed ? result === 'early' ? s.forward : s.back : slow() ? s.slow : '';
+      const message = fmt(s.gate, { n: index + 1, total: COURSE.length }) + (cue ? ' · ' + cue : '');
+      if (this.status.textContent !== message) this.status.textContent = message;
     };
     const setGate = (): void => {
       elapsed = -leadIn;
-      this.status.textContent = fmt(s.gate, { n: index + 1, total: COURSE.length });
+      breath = BRAKE.duration;
+      release();
+      action.style.setProperty('--breath', '100%');
+      rails.forEach((rail, i) => { rail.classList.toggle('closed', i < index); });
       gates.forEach((gate, i) => { gate.dataset.state = i < index ? 'closed' : i === index ? 'active' : 'pending'; });
-      paint(untimed ? (GATE_WINDOW.opens + GATE_WINDOW.closes) / 2 : 0);
+      paint(0);
+      stepCow(0);
+      if (untimed) guide.focus({ preventScroll: true });
+    };
+    guide.oninput = () => {
+      const gate = COURSE[index];
+      if (!gate || !untimed || this.finished) return;
+      paint((guide.valueAsNumber - gate.from) / (gate.to - gate.from));
       stepCow(0);
     };
     const action = this.button(s.close, () => {
       if (!untimed && elapsed < 0) return;
-      const gate = COURSE[index]!;
-      const result = untimed ? 'caught' : gateResult(elapsed / gate.seconds);
+      const result = gateResult(progress);
+      if (untimed && result !== 'caught') {
+        guide.focus();
+        return;
+      }
       if (result !== 'caught') return this.miss(s[result]);
+      audio.play('barrier', .56, .93 + index * .06);
       gates[index]!.dataset.state = 'closed';
+      rails[index]!.classList.add('closed');
       index++;
       saveGates();
       if (index < COURSE.length) setGate();
       else complete();
     });
+    // A brief press still closes the gate on release. Holding the catch buys precision.
+    const brake = () => { if (running && !this.finished) holding = true; };
+    action.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0) brake(); });
+    action.addEventListener('keydown', e => {
+      if (e.key === ' ') brake();
+      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    });
+    for (const event of ['keyup', 'pointerup', 'pointerleave', 'pointercancel', 'blur']) action.addEventListener(event, release);
     const complete = (): void => {
       // She walks on into the pen and halts there.
       running = false;
+      release();
+      guide.remove();
+      for (const rail of rails) rail.classList.add('closed');
       markerAt = COURSE.at(-1)!.to;
       for (const gate of gates) gate.dataset.state = 'closed';
       this.advance = stepCow;
@@ -418,10 +478,13 @@ export class ScavengePanel {
       controls.replaceChildren(collect);
       collect.focus();
     };
-    const begin = (withoutTimer: boolean): void => {
+    const begin = (withoutTimer: boolean, resume = false): void => {
       untimed = withoutTimer;
       running = !untimed;
-      saveGates();
+      if (!resume) saveGates();
+      this.offerHint(vachette, untimed ? s.line : s.brake);
+      if (untimed) arena.append(guide);
+      action.classList.toggle('vachette-brake', running);
       controls.replaceChildren(action);
       action.focus();
       setGate();
@@ -432,7 +495,10 @@ export class ScavengePanel {
             this.coursePaused = document.hidden || !document.hasFocus();
             return;
           }
-          elapsed += dt;
+          const step = courseStep(dt, breath, holding && elapsed >= 0);
+          if (step.left !== breath) action.style.setProperty('--breath', `${100 * step.left / BRAKE.duration}%`);
+          breath = step.left;
+          elapsed += step.elapsed;
           const progress = elapsed / COURSE[index]!.seconds;
           if (progress >= 1) return this.miss(s.late);
           paint(progress);
@@ -447,203 +513,34 @@ export class ScavengePanel {
       stepCow(0);
       controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
     } else if (index === COURSE.length) complete();
+    else if (untimed) begin(true, true);
     else {
       setGate();
+      this.status.textContent = fmt(s.gate, { n: index + 1, total: COURSE.length });
       // The clock cannot run while the player is still reading the restored scene.
-      controls.append(untimed ? action : this.button(line('Reprendre', 'Resume'), () => begin(false)));
+      controls.append(this.button(line('Reprendre', 'Resume'), () => begin(false, true)));
     }
   }
 
-  private records(puzzle: Extract<Puzzle, { kind: 'records' }>, rng: Rng): void {
-    this.offerHint(S().scavenge.records);
-    const saved = this.options.resume;
-    if (saved?.kind === 'records') {
-      if (saved.landed) return this.readyRecord();
-      return this.chooseRecordTarget(puzzle, saved.album, rng);
-    }
-    const albums = el('div', { class: 'record-albums' });
-    for (const [cover, album] of puzzle.albums.entries()) {
-      const button = this.button(album, () => {
-        this.options.progress?.({ kind: 'records', album: cover, landed: false });
-        this.chooseRecordTarget(puzzle, cover, rng);
-      });
-      button.dataset.cover = String(cover);
-      albums.append(button);
-    }
-    this.board.append(albums);
-  }
-
-  private directory(entries: readonly string[], rng: Rng): void {
-    const s = S().scavenge;
-    this.offerHint(s.directory);
-    const screen = el('div', { class: 'directory-screen', data: { page: 'standby' } });
-    const keys = el('div', { class: 'directory-keys' });
-    const showAddress = () => {
-      screen.dataset.page = 'address';
-      const mark = this.button(s.directoryMark, this.solved);
-      keys.replaceChildren(el('p', { text: s.directoryCache }), mark);
-      mark.focus();
-    };
-    const showIndex = () => {
-      screen.dataset.page = 'index';
-      const routes = shuffled([0, 1, 2], rng).map(index => this.button(entries[index]!, () => {
-        if (index !== 0) {
-          keys.querySelectorAll('button').forEach(button => {
-            button.disabled = true;
-            if (button.textContent === entries[index]) button.classList.add('missed-choice');
-          });
-          this.miss(s.directoryMiss, screen);
-          return;
-        }
-        audio.play('ready');
-        this.options.progress?.({ kind: 'directory', page: 'address' });
-        showAddress();
-      }));
-      keys.replaceChildren(...routes);
-      this.focus();
-    };
-    screen.append(keys);
-    this.board.append(screen);
-    const saved = this.options.resume;
-    if (saved?.kind === 'directory') {
-      if (saved.page === 'address') showAddress();
-      else showIndex();
-    } else keys.append(this.button(s.directoryOpen, () => {
-      audio.play('radio_squelch', 0.6);
-      this.options.progress?.({ kind: 'directory', page: 'index' });
-      showIndex();
-    }));
-  }
-
-  private readyRecord(): void {
+  /** A throwing decision is final even when the game closes while the disc is in the air. */
+  private launch(flight: Flight): void {
     this.finished = true;
-    this.instruction.hidden = true;
-    const s = S().scavenge;
-    const take = el('button', { class: 'salvage-piece', text: s.take, onClick: this.solved });
-    this.board.replaceChildren(take);
-    this.status.textContent = s.recordClear;
-    take.focus();
-  }
-
-  private chooseRecordTarget(puzzle: Extract<Puzzle, { kind: 'records' }>, cover: number, rng: Rng): void {
-    const s = S().scavenge;
-    const targets = shuffled([
-      { label: puzzle.target, art: 'baskets', miss: null, sound: 'tin', noise: 0 },
-      { label: puzzle.decoys[0][0], art: 'flour', miss: puzzle.decoys[0][1], sound: 'thud', noise: RECORD_DECOY_NOISE[0] },
-      { label: puzzle.decoys[1][0], art: 'window', miss: puzzle.decoys[1][1], sound: 'broken', noise: RECORD_DECOY_NOISE[1] },
-    ] as const, rng);
-    const lane = el('div', { class: 'record-lane' });
-    const buttons = el('div', { class: 'record-targets' }, targets.map((target, index) => this.button(target.label, () => {
-      this.finished = true;
-      for (const button of buttons.querySelectorAll('button')) button.disabled = true;
-      const disc = el('span', { class: 'record-flight' });
-      disc.style.setProperty('--record-landing', `${(index + 0.5) * 100 / targets.length}%`);
-      lane.append(disc);
-      audio.play('fling', 0.6);
-      let showMiss: (() => void) | undefined;
-      if (target.miss !== null) {
-        // The throw is committed now. Its consequences must survive a reload during the flight.
-        buttons.children[index]!.classList.add('missed-choice');
-        this.onNoise(target.noise);
-        this.onFailure(target.miss, show => { showMiss = show; });
-      } else this.options.progress?.({ kind: 'records', album: cover, landed: true });
-      const land = () => {
-        this.instruction.hidden = true;
-        audio.play(target.sound);
-        if (showMiss) {
-          audio.play('deny');
-          showMiss();
-          return;
-        }
-        this.readyRecord();
-      };
-      this.settlePresentation(.58, land);
-    })));
-    targets.forEach(({ art }, i) => buttons.children[i]!.setAttribute('data-target', art));
-    this.instruction.textContent = fmt(s.recordAim, { album: puzzle.albums[cover]! });
-    this.board.replaceChildren(lane, buttons);
-    this.focus();
-  }
-
-  private circuit(room: Room | null, shape: CircuitShape, rng: Rng): void {
-    const board = circuitTiles(rng, shape);
-    const { tiles } = board;
-    const s = S().scavenge;
-    const grid = el('div', { class: 'wire-grid' });
-    const casing = el('div', { class: 'wire-casing' }, [grid]);
-    casing.style.setProperty('--side', String(board.side));
-    casing.style.setProperty('--inlet-row', String(board.inlet));
-    casing.style.setProperty('--outlet-row', String(board.outlet));
-    if (room) this.board.style.setProperty('--ground', roomBackground(room, CIRCUIT_RATIO));
-    // The cable and the lamp are drawn by CSS; the instruction says where they are for anyone who cannot see them.
-    // What the board needs is part of the search; trying every position is paid for in daylight, a piece at a time.
-    const free = circuitFreeTurns(board);
-    const ends = fmt(s.circuitEnds, { a: s.rows[board.side][board.inlet]!, b: s.rows[board.side][board.outlet]! });
-    const allowance = fmt(s.circuitAllowance, { free, duration: durationLabel(CIRCUIT_FUMBLE.minutesPerTurn / 60) });
-    this.offerHint(s.circuit, `${ends} ${allowance}`);
-    const saved = this.options.resume?.kind === 'circuit' ? this.options.resume : null;
-    const rotations = tiles.map((_, i) => saved?.rotations[i] ?? 0);
-    rotations.forEach((n, i) => {
-      for (let j = 0; j < n; j++) tiles[i] = turnTile(tiles[i]!);
+    let review: (() => void) | undefined;
+    if (flight.miss) {
+      this.onNoise(flight.noise);
+      this.onFailure(flight.miss, show => { review = show; });
+    } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true });
+    this.advance = flight.advance;
+    this.settlePresentation(flight.seconds, () => {
+      this.instruction.hidden = true;
+      if (flight.hit !== 'floor' && flight.hit !== 'door') this.photo.style.backgroundImage = cssProp(`record-${flight.hit}`);
+      flight.land();
+      if (review) {
+        // The failure is already saved. Let the player see the impact before showing the bill.
+        const show = review;
+        this.settlePresentation(.52, () => { audio.play('deny'); show(); });
+      }
     });
-    let turns = saved?.turns ?? 0;
-    let fumbled = this.options.extraMinutes ?? 0;
-    const count = (): void => {
-      this.status.textContent = fumbled > 0 ? fmt(s.circuitFumbled, { n: turns, duration: durationLabel(fumbled / 60) }) : fmt(s.circuitTurns, { n: turns, free });
-      this.status.classList.toggle('fumbling', fumbled > 0);
-    };
-    count();
-    const buttons = tiles.map((_, index) => this.button('', () => {
-      tiles[index] = turnTile(tiles[index]!);
-      const minutes = circuitTurnMinutes(board, ++turns);
-      if (minutes > 0) fumbled += this.options.onFumble?.(minutes) ?? minutes;
-      rotations[index] = (rotations[index]! + 1) % 4;
-      this.options.progress?.({ kind: 'circuit', turns, rotations: [...rotations] });
-      count();
-      draw(index);
-    }));
-    let previousRoute: string | null = null;
-    const draw = (turned?: number): void => {
-      const trace = traceCircuit(board);
-      const order = [...trace.lit];
-      const route = order.map(index => `${index}:${tiles[index]}`).join(',');
-      const traceChange = previousRoute !== null && route !== previousRoute;
-      previousRoute = route;
-      grid.classList.toggle('complete', trace.complete);
-      buttons.forEach((button, i) => {
-        const step = order.indexOf(i);
-        if (turned === undefined || turned === i) {
-          const ends = PORTS.filter(port => tiles[i]! & port);
-          const rotor = el('span', { class: 'wire-rotor' }, ends.map(port => el('i', { class: `lead lead-${port}` })));
-          rotor.classList.toggle('turned', turned === i);
-          rotor.setAttribute('aria-hidden', 'true');
-          button.querySelector('.wire-rotor')?.remove();
-          button.prepend(rotor);
-          const sides = ends.map(port => s.directions[PORTS.indexOf(port)]).join(' / ');
-          button.setAttribute('aria-label', `${fmt(s.tile, { n: i + 1 })} · ${sides}`);
-        }
-        if (traceChange) {
-          button.querySelector('.route-glint')?.remove();
-          if (step >= 0) {
-            const glint = el('i', { class: 'route-glint', style: { animationDelay: `${120 + step * 55}ms` } });
-            glint.setAttribute('aria-hidden', 'true');
-            button.append(glint);
-          }
-        }
-        button.classList.toggle('connected', step >= 0);
-        button.classList.toggle('wire-end', !trace.complete && i === order.at(-1));
-      });
-    };
-    draw();
-    grid.append(...buttons);
-    this.board.append(casing, this.button(s.routeTest, () => {
-      const trace = traceCircuit(board);
-      if (trace.complete) return this.succeed();
-      const last = [...trace.lit].at(-1);
-      const index = last ?? board.inlet * board.side;
-      buttons[index]!.classList.add('missed-choice');
-      this.miss(last === undefined ? s.inletBlocked : fmt(s.routeBroken, { n: index + 1 }), grid);
-    }));
   }
 
   /**

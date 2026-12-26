@@ -886,8 +886,8 @@ export class LocationScene implements Scene {
       () => {
         handled = true;
         this.app.state = attempt.paid;
-        // A retry is charged immediately. Other starts save with the first move or outcome.
-        if (retry) progress({ kind: 'start' });
+        // A hold can be cancelled before the first move. Save the half-hour when it is paid.
+        progress({ kind: 'start' });
         this.refresh();
       },
       (message, present = show => show()) => {

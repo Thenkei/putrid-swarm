@@ -64,6 +64,46 @@ describe('the key lock', () => {
     expect(lock.pushes).toBe(3);
   });
 
+  it.each(PUZZLE_LEVELS)('lets a hand guide the wire and stop at the edge for one push per pin at level %i', level => {
+    const lock = deal(17, level);
+    for (const pin of lock.order) {
+      expect(lock.push(pin)).toBe(true);
+      lock.update(0.1);
+      const gap = lock.cuts[pin]! - lock.heights[pin]!;
+      expect(lock.lift(gap / 2)).toEqual([]);
+      const at = lock.heights[pin]!;
+      expect(lock.update(5)).toEqual([]);
+      expect(lock.heights[pin]).toBe(at);
+      expect(lock.lift(gap / 2 + 0.01)).toEqual(['level']);
+      expect(lock.update(2)).toEqual([]);
+      expect(lock.release()).toContain('set');
+      expect(lock.holds(pin)).toBe(true);
+    }
+    expect(lock.pushes).toBe(lock.order.length);
+    expect(lock.pinched).toBeUndefined();
+  });
+
+  it('lets loose pins fall, resumes timing on a fresh grip, and snaps on a single overlong stroke', () => {
+    const lock = deal(13);
+    const binding = lock.pinched!, loose = lock.order[1]!;
+    expect(lock.lift(1)).toEqual([]);
+    lock.push(loose);
+    expect(lock.lift(0.1)).toEqual(['top']);
+    expect(lock.release()).toEqual([]);
+    lock.push(binding);
+    lock.lift(0.1);
+    lock.update(1);
+    expect(lock.heights[loose]).toBe(0);
+    lock.release();
+    lock.push(binding);
+    const height = lock.heights[binding]!;
+    lock.update(0.1);
+    expect(lock.heights[binding]).toBeGreaterThan(height);
+    expect(lock.lift(2)).toEqual(['level', 'snapped']);
+    expect(lock.release()).toEqual([]);
+    expect(lock.push(binding)).toBe(false);
+  });
+
   it('snaps the wire on whoever keeps pushing, and is over', () => {
     const lock = deal(9);
     lock.push(lock.pinched!);

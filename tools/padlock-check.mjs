@@ -24,6 +24,11 @@ async function desktop({ page, read, open, collected, shot, status }) {
 
   // The Mayor's code, each ring rolled in a different way. A wheel passing over a ring pays for nothing by itself.
   const dresser = await open('townhall', 'sideboard');
+  const test = page.locator('.ring-test');
+  await test.press('Space');
+  assert.equal(await test.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.ring-gives').count(), 0);
+  assert.equal((await read()).paidSearch, undefined, 'testing an untouched shackle is free');
   const code = RING_CODES.sideboard, [first, second, third] = await digits();
   let at = await middle(ring(0));
   await page.mouse.move(at.x, at.y);
@@ -46,6 +51,10 @@ async function desktop({ page, read, open, collected, shot, status }) {
   at = await middle(ring(2));
   for (let click = 0; click < Math.abs(clicks[2]); click++) await page.mouse.click(at.x, at.y + Math.sign(clicks[2]) * at.height / 4);
   assert.deepEqual(await digits(), code);
+  assert.equal(await test.getAttribute('aria-pressed'), 'false', 'rolling clears the last reading');
+  await test.click();
+  assert.equal(await page.locator('.ring-gives').count(), RING_RISE * code.length);
+  await shot('play');
   await shot('mayor');
   await pull.click();
   assert.equal(await collected(dresser, 'townhall', 'sideboard'), minutes(SEARCH_HOURS), 'a straight way there costs the search and nothing else');
@@ -108,6 +117,30 @@ async function desktop({ page, read, open, collected, shot, status }) {
     assert.deepEqual((await read()).locations.garage.searched, [spotOf('garage', 'locker')]);
   }
   console.log('pins: numbered button focus and Escape at the last pin OK');
+
+  // Follow the wire by hand and stop at the edge for as long as needed.
+  const manual = await open('garage', 'locker');
+  const modelPins = pinsOf(manual);
+  const guided = modelPins.pinched;
+  const marker = await middle(page.locator('.pin-column .pin-edge').nth(guided));
+  await page.mouse.move(marker.x, marker.y + 20);
+  await page.mouse.down();
+  const travel = (modelPins.cuts[guided] - manual.tuning.pins.tell + 0.04) * 112 + 6;
+  await page.mouse.move(marker.x, marker.y + 20 - travel, { steps: 4 });
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.pin-pressed.pin-level').count(), 1);
+  await shot('guided');
+  await page.mouse.up();
+  assert.equal((await read()).paidSearch.move.held, 1);
+  assert.equal((await read()).paidSearch.move.pushes, 1);
+  const binding = page.locator('.pin-row button[aria-label*="binding"]');
+  await binding.focus();
+  await page.keyboard.down('Space');
+  for (let i = 0; i < 16 && !await page.locator('.pin-pressed.pin-level').count(); i++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.up('Space');
+  assert.equal((await read()).paidSearch.move.held, 2);
+  assert.equal((await read()).paidSearch.move.pushes, 2, 'fine steps are part of the same push');
+  console.log('pins: hand-guided lift and keyboard steps');
 
   // The pins, pushed right where they are seen.
   const locker = await open('garage', 'locker');
@@ -179,6 +212,20 @@ async function phone({ page, read, open, collected, shot }) {
   const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);
 
   const batteries = await open('grocery', 'batteries');
+  // The shackle must still be pressable above the wheels with the phone held sideways.
+  const upright = page.viewportSize();
+  for (const [width, height] of [[940, 320], [1080, 360], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    const shackle = page.locator('.ring-test');
+    const bounds = await shackle.boundingBox(), stage = await page.locator('.ring-stage').boundingBox();
+    assert.ok(bounds.height >= 44 && bounds.y >= stage.y && bounds.y + bounds.height <= stage.y + stage.height, 'the full shackle fits');
+    await shackle.tap();
+    assert.equal(await shackle.getAttribute('aria-pressed'), 'true');
+    await shackle.tap();
+    assert.equal(await shackle.getAttribute('aria-pressed'), 'false');
+    await shot('shackle-' + width);
+  }
+  await page.setViewportSize(upright);
   const model = ringsOf(batteries, 'batteries');
   const start = await digits();
   let at = await middle(ring(0));
@@ -201,19 +248,41 @@ async function phone({ page, read, open, collected, shot }) {
     at = await middle(ring(n));
     await page.touchscreen.tap(at.x, at.y + at.height / 4);
   }
-  await pull.tap();
+  const grip = await middle(page.locator('.ring-test'));
+  await finger.down(grip);
+  await finger.move({ x: grip.x, y: grip.y - 16 });
+  await finger.up();
+  assert.equal(await page.locator('.ring-gives').count(), start.length * RING_RISE, 'a gentle tug only feels the wheels');
+  await shot('play');
+  await finger.down(grip);
+  await finger.move({ x: grip.x, y: grip.y - 48 });
+  await finger.up();
   await collected(batteries, 'grocery', 'batteries');
   console.log('phone: rings tapped and dragged by finger');
 
   const cage = await open('post', 'cage');
   const { order } = pinsOf(cage);
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
   for (const pin of order) {
     const box = await page.locator('.pin-column .pin-edge').nth(pin).boundingBox();
-    await finger.down({ x: box.x + box.width / 2, y: box.y + 14 });
+    const first = { x: box.x + box.width / 2, y: box.y + 14, id: 1 };
+    await touch('touchStart', first);
+    if (pin === order[0]) {
+      // Another finger brushing the drawing cannot over-lift the wire or let it go.
+      const { x, y } = await middle(page.locator('.pin-scene'));
+      const second = { x: x + 120, y, id: 2 };
+      await touch('touchStart', first, second);
+      second.y -= 110;
+      await touch('touchMove', first, second);
+      await touch('touchEnd', second);
+      assert.equal(await page.locator('.pin-row button').nth(pin).getAttribute('aria-pressed'), 'true');
+    }
     await page.waitForFunction(n => document.querySelectorAll('.pin-column')[n].classList.contains('pin-level'), pin);
-    await finger.up();
+    await touch('touchEnd');
     if (pin === order[0]) await shot('pins');
   }
+  await session.detach();
   await collected(cage, 'post', 'cage');
   assert.deepEqual((await read()).locations.post.searched, [spotOf('post', 'cage')]);
   console.log('phone: pins pushed by finger, in the picture');

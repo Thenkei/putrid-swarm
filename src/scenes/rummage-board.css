@@ -1,6 +1,15 @@
 /* Six containers on the floor of the place searched, and the bag the two good ones go in. */
 .board-rummage .scene-bench { gap: 8px; }
 .rummage-noise { color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
+.rummage-meter { display: flex; align-items: center; gap: 8px; }
+.rummage-pips { display: flex; gap: 3px; }
+.rummage-pips i { width: 10px; height: 10px; background: #1d170f; border: 1px solid #b09a6c; border-radius: 50%; }
+.rummage-pips .spent { background: #ffe1a8; }
+.rummage-pips .pending { border: 2px solid #ffbc50; box-shadow: 0 0 4px #dca247; }
+.rummage-risk { margin-left: auto; font: 600 16px/1 var(--hud-font); color: #ffcd8e; }
+.rummage-meter.alarming .rummage-risk { color: #ffab7b; }
+.rummage-meter.alarming .pending { border-color: #ff8955; box-shadow: 0 0 4px #ff8955; }
+.rummage-actions .alarming { border-color: #ff8955; color: #ffceac; }
 .rummage-scene {
   position: relative;
   display: grid;
@@ -38,6 +47,17 @@
 .rummage-box[aria-pressed=true] .rummage-art { filter: brightness(1.08) drop-shadow(0 0 2px #ffe3a6) drop-shadow(1px 9px 4px #0c0703b0); }
 /* Off the floor, so nearer. */
 .rummage-box.held .rummage-art { scale: 1.07; }
+.rummage-box.steady .rummage-art::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  top: 55%;
+  height: 5px;
+  background: linear-gradient(90deg, #ffdb86 var(--progress, 0%), #100b08 0);
+  border: 1px solid #231609;
+  border-radius: 3px;
+}
 /* They are dealt in any order: the longest has to fit its place, or it runs into its neighbour's. */
 .rummage-name {
   display: flex;
@@ -98,6 +118,12 @@
   .rummage-scene { aspect-ratio: 330 / 196; padding: 3px; }
   .rummage-name { display: none; }
   .rummage-mark { right: 2px; }
+}
+@container play (max-width: 355px) {
+  .rummage-meter { gap: 5px; }
+  .rummage-pips { gap: 2px; }
+  .rummage-pips i { width: 8px; height: 8px; }
+  .rummage-risk { font-size: 14px; }
 }
 /* What is told may take two lines there: the picture gives way beforehand, so that the buttons never move. */
 @media (orientation: landscape) and (max-height: 520px) {

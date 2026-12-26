@@ -1,6 +1,6 @@
 import './haul-board.css';
 import type { Rng } from '../core/rng';
-import { Haul, HAUL_FUMBLE, slackFor, SNAG_WIDTH, type HaulShape, type Snag } from '../core/haul';
+import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulShape, type Snag } from '../core/haul';
 import type { HaulLoad } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -10,7 +10,7 @@ import { holdable, showHeld } from './hold';
 import { move, painted, setting, shade, view, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 
-/** Strain at which the line is heard to complain, once a pull, and is seen to shake. */
+/** Strain at which the line starts to shake. The sound warns of a dangerous pull. */
 const CREAK = 0.78;
 const CREAK_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'spring_snap', reel: 'spring_snap', string: 'yank', copper: 'rail_creak', parcel: 'yank', crate: 'chain' };
 const SNAP_SOUND: Readonly<Record<HaulLoad, Sfx>> = { wire: 'chain_snap', reel: 'chain_snap', string: 'fling', copper: 'chain_snap', parcel: 'fling', crate: 'chain_snap' };
@@ -85,8 +85,12 @@ function snagMark(load: ReelLoad, { bite }: Snag): SVGElement {
   return svg('g', { class: 'haul-snag' }, [
     ...(load === 'string' ? [svg('ellipse', { class: 'haul-ball', rx: r * 0.85, ry: r * 0.7 })] : []),
     ...['ink', 'body'].flatMap(layer => paths.map(d => svg('path', { class: `haul-${layer}`, d }))),
+    snagFlecks(),
   ]);
 }
+
+/** Chalk flecks point out the knot or stone being pulled through, on the line itself. */
+const snagFlecks = (): SVGElement => svg('path', { class: 'haul-flecks', d: 'M-7 -16l-4 -5M0 -19v-7M7 -16l4 -5' });
 
 type ReelLoad = 'wire' | 'reel' | 'string' | 'copper';
 interface Reel {
@@ -175,6 +179,7 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
         // Not merely hidden: what is still on the roll would widen the drawing past the sheet.
         const visible = !view.snapped && x > PULLED_TO && x < mouth;
         setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y: heightAt(x > eye.x ? far : near, x) }) });
+        mark.classList.toggle('haul-next', i === view.passed);
       });
     },
   };
@@ -232,18 +237,22 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       painted(rocks[i % rocks.length]!, x - w, GROUND - h, w * 2, h + 4),
     ]);
   });
+  // The rock disappears under the box, so show the effort where the line pulls on the box.
+  const flecks = snagFlecks();
   const over = svg('g', {}, [load.over]);
   const outwards = (...drawn: readonly SVGElement[]): SVGElement => svg('g', load.rightwards ? { transform: 'matrix(-1 0 0 1 480 0)' } : {}, drawn);
   return {
-    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root)]),
+    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, flecks)]),
     draw(view) {
       const snag = haul.snags[view.passed];
+      ridges.forEach((rock, index) => rock.classList.toggle('haul-next', index === view.passed));
       const inside = snag ? Math.max(0, Math.min(1, (view.drawn - snag.at) / SNAG_WIDTH)) : 0;
       const climb = snag ? Math.sin(inside * Math.PI / 2) * (3 + snag.bite * 10) * (1 - inside * 0.35) : 0;
       const x = load.start - view.drawn * load.span, y = GROUND - load.box.h - climb;
       setSvg(box, { transform: `${move({ x, y })} rotate(${(climb * 0.5).toFixed(1)} ${load.box.w} ${load.box.h})` });
       setSvg(under, { transform: move({ x: x + load.box.w * 0.55, y: GROUND - 1 }) });
       const pulled = run({ x: PULLED_TO, y: load.line }, { x: x + 4, y: y + load.box.h * 0.5 }, view, 15);
+      setSvg(flecks, { transform: move(pulled.to) });
       line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
     },
@@ -277,7 +286,13 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   gauge.setAttribute('aria-valuemin', '0');
   gauge.setAttribute('aria-valuemax', '100');
   const hold = el('button', { class: 'salvage-piece', text: s.hold });
-  const bench = el('div', { class: 'scene-bench' }, [gauge, hold]);
+  const heave = desk.button(s.heave, () => {
+    haul.setHeave(!haul.heaving);
+    heave.setAttribute('aria-pressed', String(haul.heaving));
+    draw();
+  });
+  heave.setAttribute('aria-pressed', 'false');
+  const bench = el('div', { class: 'scene-bench' }, [gauge, el('div', { class: 'scene-actions' }, [hold, heave])]);
   bench.prepend(picture);
 
   const save = (): void => desk.progress({ kind: 'haul', position: haul.position, pulls: haul.pulls });
@@ -299,8 +314,15 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     gauge.setAttribute('aria-valuenow', String(Math.round(tension / 10) * 10));
     const next = haul.next;
     limit.hidden = !next;
-    if (next) limit.style.left = `${(slackFor(next) * 100).toFixed(1)}%`;
+    if (next) limit.style.left = `${(haul.limit * 100).toFixed(1)}%`;
     limit.classList.toggle('biting', haul.biting !== null);
+    const biting = haul.pulling && !!haul.biting;
+    const ease = haul.pulling && haul.easeOff;
+    bench.classList.toggle('haul-biting', biting);
+    bench.classList.toggle('haul-release', ease);
+    const label = ease ? s.release : biting ? s.keep : haul.heaving ? s.fast : s.hold;
+    if (hold.textContent !== label) hold.textContent = label;
+    heave.disabled = haul.pulling || snapped;
   };
 
   const grip = (): void => {
@@ -309,7 +331,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     if (minutes > 0) lost += desk.fumble(minutes);
     creaked = false;
     showHeld(hold, true);
-    audio.play('rope_take', 0.4);
+    audio.play('rope_take', 0.4, haul.heaving ? 1.18 : 1);
     save();
     count();
   };
@@ -329,12 +351,12 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const events = haul.update(dt);
     time += dt;
     drawn += (haul.position - drawn) * (1 - Math.exp(-dt * 22));
-    if (haul.pulling && !creaked && haul.strain >= CREAK) {
+    if (haul.pulling && !creaked && haul.easeOff) {
       creaked = true;
       audio.play(CREAK_SOUND[load], 0.2);
     }
     if (events.includes('through')) {
-      audio.play('bolt_seat', 0.42, 1.1);
+      audio.play('bolt_seat', 0.42, haul.heaving ? 0.94 : 1.1);
       count();
     }
     if (!haul.pulling) showHeld(hold, false);

@@ -142,16 +142,27 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   // Each thing is drawn twice: in chalk, up where it will be safe, and as itself wherever it has got to.
   const things = finds.map((find, i) => ({ body: drawing(find), wanted: svg('g', { class: 'scene-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
   const [open, shut] = (['hand-open', 'hand-shut'] as const).map(name => painted(name, -14 * HAND, -30 * HAND, 224 * HAND, 158 * HAND)) as [SVGElement, SVGElement];
-  const arm = svg('g', {}, [svg('g', { transform: `rotate(${ARM_TURN})` }, [open, shut])]);
-  const carried = svg('g');
-  const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), carried, arm, ...scene.over])]);
+  const arm = svg('g', { class: 'reach-arm' }, [svg('g', { transform: `rotate(${ARM_TURN})` }, [open, shut])]);
+  const carried = svg('g', { class: 'reach-carried' });
+  // Two chalk ticks mark the safe edge. A last shudder above it warns of the falling trap.
+  const edge = svg('g', { class: 'reach-edge', transform: `translate(${PINCH.lip} ${PINCH.y})` }, [
+    svg('path', { d: 'M-4 -24L0 -18L4 -24M-4 36L0 30L4 36' }),
+    svg('path', { class: 'reach-alarm', d: 'M-4 -43L-3 -57M3 -39L12 -51M9 -33L23 -38' }),
+  ]);
+  const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), edge, carried, arm, ...scene.over])]);
 
   const track = el('div', { class: 'scene-track' });
   const strip = el('div', { class: 'scene-gauge reach-beat' }, [el('span', { text: s.beat }), track]);
   // The beat is there to be heard: a reader gains nothing from its marks.
   strip.setAttribute('aria-hidden', 'true');
   const hold = el('button', { class: 'salvage-piece', text: s.hold });
-  const bench = el('div', { class: 'scene-bench' }, [strip, hold]);
+  const wait = desk.button(s.wait, () => {
+    if (reach.waiting) reach.release();
+    else reach.waitAtEdge();
+    save();
+    draw();
+  });
+  const bench = el('div', { class: 'scene-bench' }, [strip, el('div', { class: 'scene-actions' }, [hold, wait])]);
   bench.prepend(pictureOf);
 
   const save = (): void => desk.progress({ kind: 'reach', brought: reach.brought, trips: reach.trips });
@@ -184,6 +195,20 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   };
   const draw = (): void => {
     scene.draw(openness());
+    const danger = reach.warning || caught;
+    bench.classList.toggle('reach-warning', danger);
+    bench.classList.toggle('reach-opening', reach.opening);
+    bench.classList.toggle('reach-laden', reach.laden);
+    const label = reach.waiting ? s.withdraw : s.wait;
+    if (wait.textContent !== label) wait.textContent = label;
+    wait.disabled = reach.reaching || reach.depth > REACH.lip || caught || reach.brought === REACH_THINGS;
+    wait.setAttribute('aria-pressed', String(reach.waiting));
+    const withdraw = reach.reaching && (reach.laden || (danger && reach.depth > REACH.lip));
+    const action = withdraw ? s.back : reach.opening ? s.now : s.hold;
+    if (hold.textContent !== action) {
+      if (reach.opening) audio.play('hand', 0.4, 1.3);
+      hold.textContent = action;
+    }
     const fetching = Math.min(reach.brought, REACH_THINGS - 1);
     const lifted = reach.laden ? LIFTED * Math.min(1, (1 - reach.depth) / 0.12) : 0;
     const grip = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() };
@@ -194,6 +219,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     things.forEach(({ body, wanted, flight }, i) => {
       const safe = i < reach.brought;
       const held = reach.laden && i === fetching;
+      body.classList.toggle('reach-next', i === fetching && !held && !safe);
       const home = safe || held ? carried : lying;
       if (body.parentNode !== home) home.append(body);
       const along = still ? 1 : flight;
@@ -221,7 +247,10 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   };
   showHeld(hold, false);
   holdable(hold, pictureOf, { held: () => reach.reaching, take, letGo });
-  desk.onPause(letGo);
+  desk.onPause(() => {
+    if (reach.waiting) reach.release();
+    else letGo();
+  });
 
   const cue = ([sound, volume, rate]: Cue): void => audio.play(sound, volume, rate);
   desk.everyFrame(dt => {
@@ -243,7 +272,6 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
           break;
         case 'grab':
           audio.play('hand', 0.9, 1.15);
-          hold.textContent = s.back;
           break;
         case 'out': {
           const thing = reach.brought - 1;
@@ -251,7 +279,6 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
           things[thing]!.flight = 0;
           const find = finds[thing]!;
           audio.play(find === 'shells' ? 'loot' : `loot_${find}`, 0.5);
-          hold.textContent = s.hold;
           count();
           if (reach.brought === REACH_THINGS) {
             draw();

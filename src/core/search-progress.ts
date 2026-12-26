@@ -7,6 +7,8 @@ import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
 import { Haul } from './haul';
 import { Howl } from './howl';
 import { PinLock } from './pin-lock';
+import { validPath } from './post-route';
+import type { Aim } from './record-throw';
 import { REACH_THINGS } from './reach';
 import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
 import { atShutter } from './roadside';
@@ -19,7 +21,7 @@ import { PAN_ROOM, Weighing } from './weighing';
 
 /** Only committed gestures. Animations, translated labels and loot are never saved here. */
 export type SearchMove =
-  | { kind: 'start' } // An explicit retry is paid even before its first move.
+  | { kind: 'start' } // A paid attempt before its first committed move.
   | { kind: 'scale'; pan: readonly number[]; known: readonly number[]; weighings: number }
   | { kind: 'circuit'; turns: number; rotations: readonly number[] }
   | { kind: 'timing'; caught: number; empty: number }
@@ -30,8 +32,8 @@ export type SearchMove =
   | { kind: 'haul'; position: number; pulls: number }
   | { kind: 'reach'; brought: number; trips: number }
   | { kind: 'howl'; dead: number; heads: number }
-  | { kind: 'records'; album: number; landed: boolean }
-  | { kind: 'directory'; page: 'index' | 'address' }
+  | { kind: 'records'; album: number; landed: boolean; aim?: Aim }
+  | { kind: 'directory'; page: 'index' | 'address'; path?: readonly number[] }
   | { kind: 'vachette'; gates: number; untimed: boolean }
   | { kind: 'reveal'; found: boolean };
 
@@ -109,12 +111,19 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
     case 'howl':
       if (count(dead, tuning.howl.notes) && count(heads, Number.MAX_SAFE_INTEGER) && new Howl(rng, tuning.howl).resume(dead, heads)) return { kind, dead, heads };
       break;
-    case 'records':
-      if (count(album, 2) && typeof landed === 'boolean') return { kind, album, landed };
+    case 'records': {
+      if (!count(album, 2) || typeof landed !== 'boolean') return;
+      const { aim } = raw as { aim?: Partial<Aim> };
+      if (aim === undefined) return { kind, album, landed };
+      if (!landed && aim && count(aim.power, 100) && count(aim.loft, 100)) return { kind, album, landed, aim: { power: aim.power, loft: aim.loft } };
       break;
-    case 'directory':
-      if (page === 'index' || page === 'address') return { kind, page };
+    }
+    case 'directory': {
+      const { path } = raw as Record<string, unknown>;
+      if (path === undefined && (page === 'index' || page === 'address')) return { kind, page };
+      if (page === 'index' && validPath(path, tuning.routeLength)) return { kind, page, path };
       break;
+    }
     case 'vachette':
       if (count(gates, COURSE.length) && typeof untimed === 'boolean') return { kind, gates, untimed };
       break;

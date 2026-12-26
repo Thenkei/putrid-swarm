@@ -8,15 +8,25 @@ export interface Grip {
   readonly letGo: () => void;
 }
 
-/** Follows a pointer from its press on `handle` until it lets go, wherever it has got to by then. */
-export function pressed(handle: HTMLElement | SVGElement, take: (event: PointerEvent) => void, letGo: (event: PointerEvent) => void): void {
+/** Only the pointer that took a handle can release it. Two-handed controls can each have their own finger. */
+export function pressed(
+  handle: HTMLElement | SVGElement, take: (event: PointerEvent) => void, letGo: (event: PointerEvent) => void,
+  { twoHanded = false } = {},
+): void {
+  let owner: number | null = null;
   handle.addEventListener('pointerdown', down => {
     const event = down as PointerEvent;
-    if (event.button !== 0) return;
+    if (owner !== null || event.button !== 0 || (!event.isPrimary && !twoHanded)) return;
     handle.setPointerCapture(event.pointerId);
+    owner = event.pointerId;
     take(event);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, event => letGo(event as PointerEvent));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(type, up => {
+    const event = up as PointerEvent;
+    if (owner !== event.pointerId) return;
+    owner = null;
+    letGo(event);
+  });
   handle.addEventListener('contextmenu', event => event.preventDefault());
   // Letting go can end the search. The tap a touch screen makes of it would then land on the room behind, and open
   // whatever lies there.
@@ -24,9 +34,11 @@ export function pressed(handle: HTMLElement | SVGElement, take: (event: PointerE
 }
 
 /** Held right where it is seen; `take` is told where the picture was pressed. */
-export function holdInPicture(picture: SVGElement, take: (event: PointerEvent) => void, letGo: () => void): void {
+export function holdInPicture(
+  picture: SVGElement, take: (event: PointerEvent) => void, letGo: () => void, options?: { twoHanded?: boolean },
+): void {
   picture.classList.add('hold-scene');
-  pressed(picture, take, letGo);
+  pressed(picture, take, letGo, options);
   // Pressing the picture must neither take the focus from a button, which would let go, nor drag a painting away.
   picture.addEventListener('mousedown', event => event.preventDefault());
 }

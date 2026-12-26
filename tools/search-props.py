@@ -958,6 +958,7 @@ PROPS["held-wrench"] = lambda: fit(np.rot90(wrench(), 3).copy(), 74)
 
 # Backgrounds fill their frame; everything else comes on magenta.
 OPAQUE = {
+    "record-aisle", "post-slip",
     "wreck-room", "howl-room", "tool-wall", "bike-room", "minitel", *(name for name in PROPS if name.startswith("ground-")),
     "record-rain", "record-polka", "record-midnight", "record-baskets", "record-flour", "record-window",
 }
