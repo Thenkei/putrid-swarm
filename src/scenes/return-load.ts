@@ -5,6 +5,7 @@ import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { describeCost, durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { costLine, resourceChip, shellChip } from './common';
+import { repairName } from './repairs';
 
 /** This projection changes no stock. The middle number
  * already excludes payments and the space taken by the moped. */
@@ -68,7 +69,10 @@ export function returnLoad(report: ReturnReport, review: () => void): HTMLElemen
     ]) : !displaced ? el('p', { text: labels.empty }) : null,
     displaced && units(displaced) ? el('p', { class: 'lost' }, [labels.mopedLeft, costLine(displaced, undefined, '−')]) : null,
     units(lost) ? el('p', { class: 'lost' }, [labels.lost, costLine(lost, undefined, '−')]) : null,
-    repairs ? el('p', { class: 'travel-repairs' }, [repairAdvice(repairs), action]) : null,
+    repairs ? el('p', { class: 'travel-repairs' }, [
+      report.unlocked[0] ? el('strong', { text: L('Réparable · ', 'Can repair · ') + repairName(report.unlocked[0]) }) : null,
+      el('span', { class: 'repair-advice', text: repairAdvice(repairs) }), action,
+    ]) : null,
     el('p', { class: 'muted', text: plan }),
   ]);
 }

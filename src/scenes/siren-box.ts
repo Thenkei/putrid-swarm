@@ -2,7 +2,7 @@
 // card that opens at the town hall once the box's circuit is mended. The box on the desk is a painted view like the
 // rooms of the house (scenes/refuge-room.ts); the night's page is in core/beats.ts.
 
-import { hearSirenTest, SIREN_TEST_DAY, sirenTestDue } from '../core/siren';
+import { hearSirenTest, SIREN_TEST_DAY, SIREN_TEST_HOURS_LEFT, sirenTestDue } from '../core/siren';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -28,6 +28,9 @@ export function soundNoonTest(app: App): void {
   if (!state || !sirenTestDue(state)) return;
   app.state = hearSirenTest(state);
   app.save();
+  // An old save or a long drive may land well after the noon test.
+  // The town hall lead remains in the notebook without a second noon.
+  if (state.hoursLeft < SIREN_TEST_HOURS_LEFT - .5 - 1e-9) return;
   audio.play('siren_test');
   void audio.prepareSample('vo_siren_noon');
   const seed = state.seed;

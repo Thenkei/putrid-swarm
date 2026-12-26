@@ -1,4 +1,5 @@
 import { weekdayOf } from '../core/calendar';
+import { pendingIncident } from '../core/day-rhythm';
 import { LOCATIONS } from '../core/data/locations';
 import { knowsPostalRoute, PASS_SAVING } from '../core/escape';
 import { clockLabel, roundTripHours } from '../core/game';
@@ -228,8 +229,7 @@ function entry(s: GameState, id: Incident) {
 
 export function weekButton(app: App, refresh: () => void) {
   const state = app.state!;
-  const id = today(state);
-  const pending = id && !decision(state,id) ? id : undefined;
+  const pending = pendingIncident(state);
   if (!pending && !log(state).length) return null;
   const notebook = L('La semaine','Week notes');
   const button = el('button', { class: 'btn week-button', data: { incident: pending ?? 'log' },
@@ -242,12 +242,14 @@ export function weekButton(app: App, refresh: () => void) {
     // Checking a camera can change the notebook without rebuilding the yard controls.
     const current = app.state;
     if (!current) return;
+    const opener = document.activeElement;
     const dialog = el('dialog',{class:'week-paper case-book'});
     const close = el('button',{class:'week-close',text:L('Fermer','Close'), onClick:()=>dialog.close()});
     dialog.addEventListener('keydown',e=>e.stopPropagation());
     dialog.addEventListener('close',()=>{
       dialog.remove();
       if (app.state !== current) refresh();
+      else if (opener instanceof HTMLElement && opener.matches('.yard-mark')) opener.focus({preventScroll:true});
       else button.focus();
     },{once:true});
     const draw = (s: GameState) => {

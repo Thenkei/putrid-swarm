@@ -10,7 +10,7 @@ import { repairSites, type RepairKey, type RepairSite } from '../core/repairs';
 import { openRepairs } from './repairs';
 import { epicFlag, markEpic, packTrail } from '../core/epics';
 import { familyTyres } from '../core/moon-family';
-import { breadSheets } from '../core/shed';
+import { breadSheets, SHED, SHED_RESERVE } from '../core/shed';
 import { hoofSheets } from '../core/crossing';
 import { rattleDawn } from '../core/rattle';
 import { letterAtDawn, letterOpened, openLetter } from '../core/registered-letter';
@@ -29,7 +29,7 @@ import { morningPicture, type Picture } from '../core/pictures';
 import { mechanicOwed, pinnedInvoice } from '../core/mechanic-invoice';
 import { whistleInGrass } from '../core/chief-whistle';
 import { prepareWhistlePaintings } from './chief-whistle';
-import { bossOfNight, neighborsStopped, startNextDay } from '../core/game';
+import { bossOfNight, clockLabel, neighborsStopped, startNextDay, yardBeforeShed } from '../core/game';
 import { sectorOf } from '../core/map';
 import { brokenAtDawn, deviceTrace, silentTraps, tallyOf } from '../core/yard';
 import { deviceLossText, deviceRecord } from './device-survey';
@@ -38,6 +38,7 @@ import type { DefenseTake } from '../core/cassette';
 import type { Cell, DeviceInstance, GameState, NightHighlight, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
+import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line } from '../engine/i18n';
@@ -210,19 +211,31 @@ export class MorningScene implements Scene {
     };
     const house = row(s.morning.house, `${state.yard.houseHp} / ${HOUSE_MAX_HP}${report && report.houseDamage > 0 ? `  (−${report.houseDamage})` : ''}`, report && report.houseDamage > 0 ? 'bad' : 'good');
     house.className = 'morning-house';
+    // Keep the actual inspection controls in the short report. Rank breached
+    // doors first, then the worst loss of the night, without moving the rows.
+    const worst = SECTOR_IDS.filter(id => (report?.barricadeDamage[id] ?? 0) > 0)
+      .sort((a, b) => Number(state.yard.barricades[b].hp <= 0) - Number(state.yard.barricades[a].hp <= 0)
+        || (report?.barricadeDamage[b] ?? 0) - (report?.barricadeDamage[a] ?? 0))[0];
+    const losses = devicesRow('broken', broken, s.morning.devices, report?.devicesBroken ?? 0);
+    const stopped = row(s.morning.kills, String(kills), 'good');
+    const shells = row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn');
+    if (report?.houseDamage) house.classList.add('dawn-key');
+    if (report?.devicesBroken) losses.classList.add('dawn-key');
+    if (!worst && !report?.devicesBroken && !report?.houseDamage) stopped.classList.add('dawn-key');
+    if (report?.shellsFired || (!worst && !report?.devicesBroken)) shells.classList.add('dawn-key');
     const rows = [
-      row(s.morning.kills, String(kills), 'good'),
+      stopped,
       ...(report?.moped ? [row(line('Mob', 'Moped') + ' · ' + s.sector[report.moped.sector], mopedResult(report.moped))] : []),
       ...(report?.indoorKills ? [row(s.morning.indoorKills, String(report.indoorKills))] : []),
       // What is left in the shotgun, and what the night took: the count the next night starts from.
-      row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn'),
+      shells,
       row(s.morning.autoTriggers, String(report?.autoTriggers ?? 0)),
       row(s.morning.triggers, String(report?.triggers ?? 0)),
       ...(report?.watch ? [row(line('Sprints / duos', 'Sprints / pairs'), report.watch.sprints + ' / ' + report.watch.packs)] : []),
       ...(report?.watch?.rig ? [row(s.night.rig[report.watch.rig.kind] +
         ' · ' + s.sector[report.watch.rig.sector], String(report.watch.stopped) + ' / ' + charges, report.watch.stopped ? 'good' : 'warn')] : []),
       row(s.morning.breaches, String(report?.breaches ?? 0), (report?.breaches ?? 0) > 0 ? 'bad' : 'good'),
-      devicesRow('broken', broken, s.morning.devices, report?.devicesBroken ?? 0),
+      losses,
       ...(silent.length ? [devicesRow('silent', silent, s.morning.silent)] : []),
       house,
       ...SECTOR_IDS.map((sector) => {
@@ -246,12 +259,14 @@ export class MorningScene implements Scene {
           track.style.setProperty('--door-before', `${before / max * 100}%`);
         }
         track.setAttribute('aria-hidden', 'true');
-        return el('tr', { class: 'morning-door' }, [el('th', {}, [button]), el('td', { class: barricade.hp <= 0 ? 'bad' : lost > 0 ? 'warn' : '', text: detail }, [track])]);
+        return el('tr', { class: sector === worst ? 'morning-door dawn-key' : 'morning-door' }, [el('th', {}, [button]), el('td', { class: barricade.hp <= 0 ? 'bad' : lost > 0 ? 'warn' : '', text: detail }, [track])]);
       }),
     ];
 
-    // A chapter waiting for this morning comes before anything else: a camera gone dark, someone in the shed.
+    // The latch can wait while Hugo works in the yard. Keep the direct route
+    // on the painting and on the main button, including on an older save.
     const chapter = chapterWaiting(state);
+    const yardFirst = chapter === 'shed' && state.day === SHED.night && !this.app.replaying && import.meta.env.MODE !== 'demo';
     this.canStartDay = !chapter && !this.app.replaying && !(import.meta.env.MODE === 'demo' && state.day >= 2);
     this.sites = this.canStartDay ? repairSites(state.yard) : [];
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
@@ -261,13 +276,32 @@ export class MorningScene implements Scene {
     left.hidden = true;
     this.nextLabel = chapter ? s.chapter[chapter].go : fmt(s.morning.next, { n: state.day + 1 });
     this.nextButton = el('button', { class: 'btn btn-primary', text: this.nextLabel, onClick: () => this.next() });
-    const card = el('div', { class: `card report${chapter ? ' tight' : ''}` }, [
+    const hedge = rattleDawn(state);
+    const atHedge = hedge && (hedge.kind === 'unstrung' ? s.rattle.dawn.unstrung
+      : fmt(s.rattle.dawn[hedge.kind], { sector: s.sector[hedge.sector], n: 'rings' in hedge ? hedge.rings : 0, seen: 'seen' in hedge ? hedge.seen : 0 }));
+    const full = line('Bilan complet', 'Full report');
+    const expand = el('button', { class: 'report-toggle', text: full, onClick: () => {
+      const short = card.classList.toggle('compact');
+      expand.setAttribute('aria-expanded', String(!short));
+      expand.textContent = short ? full : line('En bref', 'Summary');
+      if (body) {
+        body.scrollTop = 0;
+        if (body.scrollHeight > body.clientHeight) card.classList.add('tight');
+      }
+      this.layMarksAgain();
+    } });
+    expand.setAttribute('aria-expanded', 'false');
+    const card = el('div', { class: `card report compact${chapter ? ' tight' : ''}` }, [
       el('h2', { text: s.morning.title }),
       // The morning belongs to the day that is about to start: its number and its weekday, then the night behind it.
       el('p', { text: `${fmt(s.day.day, { n: state.day + 1, weekday: s.weekday[weekdayOf(state.day + 1)] })} — ${fmt(s.morning.survived, { n: night })}` }),
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
-        chapter ? el('p', { class: 'note alarm', text: s.chapter[chapter].note }) : null,
+        chapter ? el('p', { class: 'note alarm', text: yardFirst
+          ? line('À l’aube, tu as enchaîné l’infecté pris dans la remise. Le fer cogne encore. Va le voir avant de prendre le break, au plus tard à ',
+            'At dawn you chained up the infected man trapped in the shed. The chain still rattles. Check on him before driving out, no later than ') + clockLabel(SHED_RESERVE) + '.'
+          : s.chapter[chapter].note }) : null,
+        atHedge && el('p', { class: 'note dawn-wire', text: atHedge }),
         tapeJammed(state) ? el('p', { class: 'note tape-reminder',
           text: line('Coin télé · ', 'TV corner · ') + durationLabel(TAPE_FREE_HOURS) +
             line(' pour dégager la bande et enregistrer la nuit prochaine.', ' to free the tape and record the next night.'),
@@ -287,9 +321,38 @@ export class MorningScene implements Scene {
         el('p', { class: 'note', text: bossLine }),
         left,
       ]),
+      expand,
+      yardFirst && el('button', { class: 'dawn-yard', text: line('Passer d’abord par la cour', 'Check the yard first'), onClick: () => {
+        const day = yardBeforeShed(this.state);
+        if (day === this.state) return;
+        this.app.state = day;
+        this.app.save();
+        goDay(this.app, this.inspecting && this.inspection ? { morningView: this.inspection.view } : {});
+      } }),
       el('div', { class: 'actions' }, [this.nextButton]),
     ]);
     const layout = el('div', { class: 'morning-layout' }, [card, this.inspectCaption]);
+    if (chapter) {
+      const { photo, sound, label } = ({
+        orchard: { photo: 'plate_orchard_pole', sound: 'radio_static', label: line('Caméra 04 · Signal perdu', 'Camera 04 · Signal lost') },
+        shed: { photo: 'plate_shed_post', sound: 'chain', label: line('La chaîne remue', 'The chain rattles') },
+        radio: { photo: 'plate_radio_set', sound: 'radio_squelch', label: line('Un appel sur la CB', 'A voice on the CB') },
+      } as const)[chapter];
+      const source = assetUrl(photo);
+      const clue = el('button', { class: 'dawn-call', data: { chapter }, onClick: () => this.next() }, [
+        source ? el('i', { style: { backgroundImage: `url("${source}")` } }) : null,
+        el('span', { text: label }),
+      ]);
+      clue.setAttribute('aria-label', label + ' · ' + this.nextLabel);
+      let heard = false;
+      const listen = () => {
+        if (!heard) audio.play(sound, .35);
+        heard = true;
+      };
+      clue.addEventListener('pointerenter', listen);
+      clue.addEventListener('focus', listen);
+      layout.append(clue);
+    }
     this.app.ui.append(layout);
     // What the night left is found, not listed: each lies in the painting at the place it was found.
     const letters = el('div', { class: 'morning-mail' });
@@ -337,13 +400,10 @@ export class MorningScene implements Scene {
     ]), sheet === 'tracks' ? 'hoofTracks' : 'hoofTurned'));
     // The tins on their wire (core/rattle.ts), the dawn after the camera went: what the wire was worth, one sheet per
     // outcome, read before the orchard. Only the wire that counted writes its two figures in the notebook.
-    const hedge = rattleDawn(state);
-    if (hedge) {
-      const words = hedge.kind === 'unstrung' ? s.rattle.dawn.unstrung
-        : fmt(s.rattle.dawn[hedge.kind], { sector: s.sector[hedge.sector], n: 'rings' in hedge ? hedge.rings : 0, seen: 'seen' in hedge ? hedge.seen : 0 });
+    if (hedge && atHedge) {
       const sheet = el('details', { class: 'morning-letter postal-paper', data: { hedge: hedge.kind } }, [
         el('summary', { text: s.rattle.dawn.title }),
-        el('p', { text: words }),
+        el('p', { text: atHedge }),
       ]);
       found('hedge', hedge.kind === 'count' ? noteWhenOpened(this.app, sheet, 'rattleCount') : sheet);
     }
@@ -475,7 +535,8 @@ export class MorningScene implements Scene {
   private markRoom(): Box {
     const right = (this.report?.offsetLeft ?? STAGE_W) - MARK_MARGIN;
     const bottom = Math.min(this.caption?.offsetTop ?? STAGE_H, STAGE_H - NAME_LINE) - MARK_MARGIN;
-    return { x: MARK_MARGIN, y: MARK_MARGIN, w: right - MARK_MARGIN, h: bottom - MARK_MARGIN };
+    const top = chapterWaiting(this.state) ? 126 : MARK_MARGIN;
+    return { x: MARK_MARGIN, y: top, w: right - MARK_MARGIN, h: bottom - top };
   }
 
   /**

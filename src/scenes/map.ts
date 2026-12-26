@@ -25,13 +25,14 @@ import './village.css';
 import { soundNoonTest } from './siren-box';
 import { singleSearchPlan } from './stash';
 import { visitPlanner } from './visit-planner';
-import { daylightMeter, inventoryBar } from './common';
+import { daylightMeter, inventoryBar, periodChip } from './common';
 import { shellsOf } from '../core/shells';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
 import { goDay, goLocation, goOutbound, goTravel } from './flow';
 import { drawVillageRoad } from '../render/village-roads';
+import { confirmConvoy } from './day-choices';
 
 const MAP_PLATE = 'plate_map';
 const MAP_FRAME = { x: 12, y: 56, w: 652 * STAGE_W / 853, h: 652 };
@@ -74,7 +75,7 @@ export class MapScene implements Scene {
   }
 
   enter(): void {
-    this.toll = lastToll.get(this.app) !== this.hour;
+    this.toll = this.state.day !== MIGRATION_NIGHT && lastToll.get(this.app) !== this.hour;
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     this.root = el('div', { class: 'travel-map' });
@@ -101,12 +102,18 @@ export class MapScene implements Scene {
     const s = S();
     const state = this.state;
 
+    const labels = el('button', { class: 'btn map-labels', text: L('Noms des lieux', 'Place names'), onClick: () => {
+      labels.setAttribute('aria-pressed', String(this.root.classList.toggle('show-names')));
+    } });
+    labels.setAttribute('aria-pressed', 'false');
     const topbar = el('div', { class: 'topbar' }, [
       el('span', { class: 'label-strong', text: s.map.title }),
       el('span', { class: 'sep' }),
       el('span', { text: clockLabel(state.hoursLeft) }),
+      periodChip(state.hoursLeft),
       daylightMeter(state.hoursLeft),
       el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
+      labels,
       inventoryBar(state.inventory, shellsOf(state)),
     ]);
 
@@ -158,7 +165,8 @@ export class MapScene implements Scene {
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
-      pin.setAttribute('aria-label', [s.location[id].name, sub, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
+      if (notes.some(n => n.place === id) && unlocked && !late) pin.classList.add('has-lead');
+      pin.setAttribute('aria-label', [s.location[id].name, sub, note, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
       pin.setAttribute('aria-pressed', 'false');
       this.pins.set(id, pin);
       return pin;
@@ -167,6 +175,7 @@ export class MapScene implements Scene {
       el('span', { class: 'tag' }, [s.location.home, el('small', { text: s.map.stayHome })]),
       el('span', { class: 'stem' }), el('span', { class: 'dot' }),
     ]);
+    home.setAttribute('aria-label', s.map.stayHome);
     this.plan = this.card();
     this.root.replaceChildren(topbar, el('div', { class: 'map-pins' }, [...pins, home]), this.plan);
   }
@@ -197,7 +206,7 @@ export class MapScene implements Scene {
       el('small', { text: this.drivewayWarning }),
     ]) : el('button', { class: 'btn', text: s.map.home, onClick: () => goDay(this.app) });
     const notes = reachableNotes(state);
-    if (!this.selected) return el('div', { class: 'panel map-card' }, [
+    if (!this.selected) return el('div', { class: 'map-card map-rest' }, [
       el('div', { class: 'map-details' }, [
         el('p', { class: 'village-line', text: villageLine(state) }),
         el('p', { text: s.map.choose }),
@@ -219,6 +228,8 @@ export class MapScene implements Scene {
       el('h3', { text: s.location[id].name }),
     ];
     if (unlocked) lines.push(
+      ...(id === 'garage' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road'
+        ? [el('p', { class: 'village-line', text: L('À l’arrivée · ', 'On arrival · ') + s.neighbor.mechanic.onRoad })] : []),
       ...(id === 'townhall' ? [el('p', { class: 'village-line', text: L('Salle des fêtes · porte derrière le pupitre', 'Village hall · door behind the lectern') })] : []),
       ...notes.filter(n => n.place === id && n.tag !== 'stash' && n.tag !== 'shells' && (!enough || !freeVisits.includes(n))).map(n => el('p', { class: 'village-line', text: n.words })),
       el('span', { class: 'map-route', text: fmt(s.map.roundTrip, { duration: durationLabel(roundTripHours(location)) }) }),
@@ -264,8 +275,10 @@ export class MapScene implements Scene {
     ]);
   }
 
-  private drive(id: LocationId): void {
+  private drive(id: LocationId, confirmed = false): void {
     const departure = this.state;
+    const { hoursAfterReturn } = visitBudget(departure, LOCATIONS[id], this.searches.get(id));
+    if (!confirmed && !confirmConvoy(departure, hoursAfterReturn, () => this.drive(id, true))) return;
     this.app.save('outing', id);
     const pending = outboundStop(departure, id, this.searches);
     if (pending) {
@@ -325,7 +338,7 @@ export class MapScene implements Scene {
     ctx.drawImage(art.img, frame.x, frame.y, frame.w, frame.h);
     const still = calmMotion();
     drawVillageWeek(ctx, frame, this.state, still ? 0 : this.time);
-    drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
+    if (this.state.day !== MIGRATION_NIGHT) drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
       { x: frame.x + frame.w * .538, y: frame.y + frame.h * .322 }, this.toll ? this.time - BELL_AT : 6, still);
     // Late light as the day runs out.
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;

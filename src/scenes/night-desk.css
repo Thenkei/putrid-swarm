@@ -79,6 +79,17 @@
   color: #ffe3af;
 }
 .night-desk .night-alert.urgent:enabled { background: #572519; border-color: #ff9077; }
+/* No layout changes when a feed takes priority. Slot numbers, door strength,
+   queued commands and every other actionable trap stay in their usual places. */
+.night-desk .night-alert.quiet { color:var(--cream-dim); border-color:transparent; background:none; }
+.night-desk .trap-hint:has(.night-alert.urgent,.alert-trap:not(:empty)) > span { color:#aa987b; }
+.night-desk .trap-bar:has(.trap.now,.trap.suggested) .trap:not(.ready,.active,.queued,.focus,.coaching-target) img {
+  filter:saturate(.35); opacity:.58;
+}
+.night-desk .trap.suggested { outline:2px solid #ffdc72; outline-offset:-3px; }
+.night-desk .trap.suggested .key b { background:#ffdc72; color:#2b1d0c; }
+.night-desk .mini.priority.danger { outline-color:#ff967b; }
+.night-desk:has(.night-alert.urgent) .mini:not(.priority,.alert,.danger,.cue,.queued,.coaching-target) .name { color:#dbc59d; }
 /* This is the same door as the bar on the miniature that just disappeared. */
 .night-desk .door-contact {
   position: relative;

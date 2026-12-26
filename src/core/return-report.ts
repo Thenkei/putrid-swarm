@@ -1,10 +1,17 @@
 import { NO_STOCK } from './encounters';
 import { epicFlag, mopedCargo } from './epics';
 import { arriveHome } from './game';
-import { repairEstimate, repairPlan } from './repairs';
+import { repairEstimate, repairPlan, repairSites, repairStep } from './repairs';
 import { shellsOf } from './shells';
 import type { GameState } from './types';
 import { affordableDevices, missingFor } from './yard';
+
+/** Compare the same damaged yard, with the same daylight, on either side
+ * of the stock transfer. Each site is an alternative, not a bulk purchase. */
+export function unlockedRepairs(road: GameState, home: GameState) {
+  const before = { ...home, inventory: road.inventory };
+  return repairSites(home.yard).filter(({ key }) => !repairStep(before, key).ok && repairStep(home, key).ok);
+}
 
 /** Project the real unload, including damage from the driveway. Never apply
  * the projected state: the radio can still change while the car is moving. */
@@ -20,6 +27,7 @@ export function returnReport(road: GameState) {
     stock: home.inventory, shells: shellsOf(home), brought, rounds: trip.shells ?? 0,
     lost: trip.parted, displaced: epicFlag(road, 'loaded') ? mopedCargo(trip.trunk).displaced : undefined,
     buildable: options(home),
+    unlocked: unlockedRepairs(road, home),
     repairs: estimate.actions.length || estimate.blocked ? {
       missing: missingFor(home.inventory, estimate.cost), blocked: estimate.blocked,
       hours: estimate.hours, late: Math.max(0, estimate.hours - home.hoursLeft),

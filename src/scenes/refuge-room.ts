@@ -1,4 +1,5 @@
 import { discover, type FindingId } from './scene-evidence';
+import { confirmConvoy } from './day-choices';
 import { notebookButton } from './field-notebook';
 import { epicFlag } from '../core/epics';
 import { canTrySignal, coldAshtraySeen, LAMP_HOURS, lampStrayed, lampWrongTurnHours, setLamp, strayLamp, windowCalls, windowStage, type LampWrongTurn } from '../core/lamp';
@@ -634,9 +635,10 @@ export function refugeRoom(app: App, key: Keepsake, refresh?: () => void) {
     }, { once: true });
 
     /** One gesture: the state it changes, its sound, then the room as it now is. */
-    function commit(apply: (state: GameState) => GameState, refresh: () => void, sound: Sfx = house.sound) {
+    function commit(apply: (state: GameState) => GameState, refresh: () => void, sound: Sfx = house.sound, confirmed = false) {
       const next = apply(app.state!);
       if (next === app.state) return;
+      if (!confirmed && !confirmConvoy(app.state!, next.hoursLeft, () => commit(apply, refresh, sound, true))) return;
       app.state = next;
       app.save();
       audio.play(sound, .5);

@@ -19,7 +19,7 @@ import { wreckDrawable } from './moped-wreck';
 import { kindlingDrawable } from './baker-kindling';
 import { foliageAt, paintedPixel } from './painted-pixel';
 import { drawPinnedInvoice } from './pinned-invoice';
-import { drawMailboxPaper } from './mailbox-paper';
+import { drawMailboxPaper, drawParcel } from './mailbox-paper';
 import type { MailboxPaper } from '../core/mailbox';
 import { whistleDrawable } from './fallen-whistle';
 import sillCamperUrl from '../assets/camper-sill-figure.webp';
@@ -170,6 +170,7 @@ export interface WorldFrame {
   readonly moonLot?: MoonLot;
   /** What sticks out of the mailbox, oldest first (core/mailbox.ts). */
   readonly mailboxPapers?: readonly MailboxPaper[];
+  readonly parcel?: boolean;
   readonly registeredLetter?: LetterTransfer;
   /** Only a build site or damaged target can ask the covering foliage to part. */
   readonly workTarget?: WorkTarget | null;
@@ -904,6 +905,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
         }
         if (!drawn) placeholder(ctx, p.x, p.y, 40 * z, 40 * z, '#5a6a4a', prop.kind);
         if (view.rot === 0) for (const paper of post) drawMailboxPaper(ctx, view, paper);
+        if (prop.kind === 'mailbox' && frame.parcel) {
+          glowing(ctx, frame.thingGlow?.['parcel'], z, () => drawParcel(ctx, view));
+          drawParcel(ctx, view);
+        }
         const action = frame.sceneryAction;
         if (drawn && prop.kind === 'well') {
           const age = action?.kind === 'well' ? frame.time - action.startedAt : -1;

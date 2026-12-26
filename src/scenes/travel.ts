@@ -29,7 +29,7 @@ import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { drivewayDevices } from '../render/driveway-devices';
-import { applyDaylight, drawWorld, houseLights, prepareWorld, type View } from '../render/world';
+import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type View } from '../render/world';
 import { drawPlate, oneArmed, tripLine } from './common';
 import { BRAKING_SECONDS, leavingValley, roadMotion } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
@@ -76,6 +76,7 @@ export class TravelScene implements Scene {
   private time = 0;
   private done = false;
   private shot: ReturnType<typeof carDepartureShot> = null;
+  private disembark: ReturnType<typeof carDepartureShot> = null;
   private approach: ApproachShot | null = null;
   private catWake: number | null = null;
   private contacts?: DepartureAudio;
@@ -115,6 +116,10 @@ export class TravelScene implements Scene {
   enter(): void {
     audio.setMusic('none');
     const { title, sub, arrival, departure, load: cargo } = this.options;
+    if (cargo && !cargo.resume && !calmMotion()) {
+      this.disembark = carDepartureShot(oneArmed(this.app.state));
+      if (this.disembark) prepareWorld(BOARDING_VIEW);
+    }
     if (departure) {
       if (this.plan?.warning) void audio.prepareSample(this.plan.warning);
       if (this.firstBreak) void audio.prepareSample('vo_car_crush');
@@ -229,6 +234,7 @@ export class TravelScene implements Scene {
       this.showLoad();
     }
     this.readLoad.hidden = true;
+    this.stopEngine();
     this.summary.classList.add('reading');
     this.proceed.focus({preventScroll: true});
   }
@@ -363,11 +369,51 @@ export class TravelScene implements Scene {
       }
     }
     // Let the tyres finish braking independently of how long the report stays up.
-    const parkedAt = (this.recapAt ?? roadStart) + (this.drive?.secondsToStop ?? this.arrivalSeconds);
+    const parkedAt = this.parkedAt;
     if (this.readLoad && this.time >= parkedAt) this.stopEngine();
     if (this.held) return;
-    const duration = parkedAt + (this.readLoad ? 2.25 : 0);
+    if (this.disembark && !calmMotion()) {
+      if (crossed(parkedAt + .16)) audio.play('car_latch', .64);
+      if (crossed(parkedAt + this.disembark.latchAt * .66)) audio.play('step_gravel', .46);
+    }
+    const duration = parkedAt + (this.readLoad ? Math.max(2.25, (this.disembark?.latchAt ?? 0) + 1.15) : 0);
     if (this.time >= Math.max(duration, this.reactionEnds)) this.finish();
+  }
+
+  private get parkedAt() {
+    return (this.recapAt ?? this.roadStart) + (this.drive?.secondsToStop ?? this.arrivalSeconds);
+  }
+
+  // Only a visual cut. The boot is still on the road in the save until finish().
+  private paintArrival(ctx: CanvasRenderingContext2D, state: GameState) {
+    if (!this.options.load || this.recapAt === null) return false;
+    const age = this.time - this.parkedAt;
+    if (!this.held && age < 0) return false;
+    const shot = this.disembark;
+    const dusk = 1 - state.hoursLeft / DAY_HOURS;
+    // The open boot illustration shows a pile of goods, the dusk one a
+    // battery. For an empty boot or the moped, read at the saved stop.
+    const showBoot = this.plate === 'plate_trunk';
+    if (!showBoot && (this.held || !shot)) return this.paintRoad(ctx, 'stop');
+    if (!this.held && shot && (!showBoot || age < shot.latchAt + .18)) {
+      const yard = state.yard;
+      const wagon = wagonCondition(state);
+      const houseHpRatio = yard.houseHp / HOUSE_MAX_HP;
+      const time = this.app.time;
+      drawWorld(ctx, BOARDING_VIEW, {
+        time, night: false, daylightProgress: dusk, wear: refugeWear(state),
+        mopedWreck: wreckSector(state), porchStove: stoveOnPorch(state), laundrySheet: state.day === MOON_NIGHT,
+        packTrail: packTrail(state), houseHpRatio, carPresent: true, wagon, exhaustAge: age,
+        departingCar: departingCar(shot, Math.max(0, shot.latchAt + .1 - age), dusk, undefined, undefined, wagon.load),
+        devices: yard.devices.map(d => dayDeviceVisual(d)), barricades: yard.barricades, decals: yard.decals, enemies: [], particles: [],
+      });
+      applyDaylight(ctx, BOARDING_VIEW, dusk, houseLights(BOARDING_VIEW.rot, yard.barricades, houseHpRatio), time);
+      paintFade(ctx, .5 * (1 - smoothstep(0, .18, age)));
+    } else {
+      drawPlate(ctx, this.plate, { oneArmed: oneArmed(state) });
+      if (DAYLIGHT_PLATES.has(this.plate)) applyDayGrade(ctx, STAGE, dusk);
+    }
+    return true;
   }
 
   private paintRoad(ctx: CanvasRenderingContext2D, arrivalAge: number | 'stop'): boolean {
@@ -469,6 +515,7 @@ export class TravelScene implements Scene {
     }
     const state = this.app.state;
     const departing = state && leavingValley(state);
+    if (state && this.paintArrival(ctx, state)) return;
     if (this.paintRoad(ctx, this.recapAt === null ? 0 : this.time - this.recapAt)) {
       if (shot && !this.stills) drawCanopyCut(ctx, this.time - this.roadStart);
       return;

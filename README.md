@@ -6,7 +6,15 @@ A 2D isometric survival and defense game. By day, take the old yellow break into
 
 The campaign follows Hugo from the opening on his computer screen to the seventh dawn and the last concert, with earlier endings along the way. French is the source language; English is available in the options.
 
-## Alpha 0.15 · Windows demo
+## Alpha 0.16 · A day in the yard
+
+The yard stays centred when you fold or open **Build**, **Doors and view** or **Tonight**. Damaged doors and the failing camera remain visible. Inspect the wagon, doors and defenses directly in the painting. Press **Esc** to put away a tool, then again to close the panels.
+
+On Monday the mail carrier waits by the gate. At noon or on your first return, look by the mailbox or the driveway if a neighbour needs help. You can investigate earlier. Later, the house and the tins by the wagon point to the orchard camera. The morning paper recalls how the wire fared and offers **Full report** for every sector and defense.
+
+Run `node tools/day-rhythm-check.mjs` to check the Monday interactions, both incidents, a legacy game without an incident, the night simulation and the orchard report in French and English.
+
+## Windows demo
 
 The desktop demo plays Sunday, Monday and the orchard on Tuesday morning. A newspaper recaps the two nights. Replay the orchard from the paper or return to the desk. A normal build still includes the whole week. See [building and testing the Windows demo](docs/DEMO.md).
 
@@ -135,7 +143,8 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | `R` | look at the lot from the other side |
 | Day | `T` | show or hide the predicted walking routes, and the "zz" over the traps that never went off last night |
 | Day | `Backspace` or `Ctrl+Z` to undo, `Ctrl+Y` to redo | restore time, materials and defenses for the last job. A whole stroke of palisades counts as one job. Spending time or supplies elsewhere ends the undo sequence |
-| Day | point at a damaged defense or door with an empty hand | check the repair cost and finish time. Release the left mouse button to repair the target under the initial press, or press `Esc` while holding it to cancel |
+| Day | point at a damaged defense or door with an empty hand | check the cost and finish time. With **Build** closed, click to inspect. Shift + click repairs directly. With **Build** open, click to repair |
+| Day | click the wagon | open the map. Shift + click sounds the horn |
 | Day | click an intact defense, choose **Inspect** or press `I` over any device | check condition and last night’s tally. Compare a move, turn, repair or removal before confirming |
 | Inspect | select **Move**, then click a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
 | Day | "Tout réparer" | repair every broken device the stock and the daylight allow |

@@ -67,11 +67,13 @@ const ONE_ARMED: Partial<Record<Moment, { readonly add: readonly VoiceId[]; read
 };
 
 /** The lines available for this moment in the current context. */
-export function linesFor(moment: Moment, oneArmed = false, quietTrip = false): readonly VoiceId[] {
+export function linesFor(moment: Moment, oneArmed = false, quietTrip = false, hoursLeft?: number): readonly VoiceId[] {
   const lines = moment === 'home' && quietTrip ? [...LINES.home, ...QUIET_HOME_LINES] : LINES[moment];
   const change = oneArmed ? ONE_ARMED[moment] : undefined;
-  if (!change) return lines;
-  return [...lines.filter((line) => !change.drop?.includes(line)), ...change.add];
+  const available = change ? [...lines.filter((line) => !change.drop?.includes(line)), ...change.add] : lines;
+  // Hugo only comments on the setting sun on a late return.
+  return moment === 'home' && hoursLeft !== undefined && hoursLeft > 3
+    ? available.filter(line => line !== 'vo_home_8') : available;
 }
 let hideTimer: number | null = null;
 
@@ -90,6 +92,7 @@ export interface SayOptions {
   readonly oneArmed?: boolean;
   /** The just-ended outing was recorded as having no encounters. */
   readonly quietTrip?: boolean;
+  readonly hoursLeft?: number;
 }
 
 /** Speaks a line. Returns its duration in seconds, or 0 if it was dropped because another line is running. */
@@ -112,13 +115,13 @@ export function sayOnce(key: string, id: VoiceId, options: SayOptions = {}): num
 export type Moment = keyof typeof LINES;
 
 /** The next line for a recurring moment, never the one picked last time. */
-export const pickLine = (moment: Moment, oneArmed = false, quietTrip = false): VoiceId =>
-  decks.next(moment, linesFor(moment, oneArmed, quietTrip)) as VoiceId;
+export const pickLine = (moment: Moment, oneArmed = false, quietTrip = false, hoursLeft?: number): VoiceId =>
+  decks.next(moment, linesFor(moment, oneArmed, quietTrip, hoursLeft)) as VoiceId;
 
 /** Speaks one of the lines written for a recurring moment. A line is only used up when it can be said. */
 export function sayAny(moment: Moment, options: SayOptions = {}): number {
   if (audio.speaking && !options.interrupt) return 0;
-  return say(pickLine(moment, options.oneArmed, options.quietTrip), options);
+  return say(pickLine(moment, options.oneArmed, options.quietTrip, options.hoursLeft), options);
 }
 
 export function showSubtitle(text: string, seconds: number): void {

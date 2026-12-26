@@ -1,4 +1,5 @@
 import { hasDaylight } from '../core/calendar';
+import { confirmConvoy } from './day-choices';
 import { RESOURCE_IDS, SECTOR_IDS, type GameState } from '../core/types';
 import { approachCounts, charges, prepareWatch, removeWatch, rigHours, rigs, watchEnabled, watchFor, type Rig } from '../core/watch';
 import { missingFor } from '../core/yard';
@@ -66,8 +67,9 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
       return recipe;
     });
 
-    function commit(next: GameState | null) {
-      if (!next || app.state !== current) return;
+    function commit(next: GameState | null, confirmed = false) {
+      if (!next || !current || app.state !== current) return;
+      if (!confirmed && !confirmConvoy(current, next.hoursLeft, () => commit(next, true))) return;
       app.state = next;
       app.save();
       audio.play(built ? 'rummage' : 'build');

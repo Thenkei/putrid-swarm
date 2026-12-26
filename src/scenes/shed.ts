@@ -29,6 +29,7 @@ import {
   press,
   promptsOf,
   resultOf,
+  shedInYard,
   silenceCeilingOf,
   startShed,
   tick,
@@ -443,7 +444,11 @@ export class ShedScene implements Scene {
     audio.setAmbience('day');
     audio.setMusic('shed');
     const s = S();
-    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: fmt(s.shed.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
+    const day = this.state.day;
+    const when = shedInYard(this.state)
+      ? fmt(s.day.day, { n: day, weekday: s.weekday[weekdayOf(day)] }) + ' · ' + clockLabel(this.state.hoursLeft)
+      : fmt(s.shed.when, { n: day + 1, weekday: s.weekday[weekdayOf(day + 1)] });
+    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: when })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.questionsEl = el('div', { class: 'shed-questions' });
     this.suppliesEl = el('div', { class: 'shed-supplies' });
@@ -740,7 +745,9 @@ export class ShedScene implements Scene {
     );
     if (this.shed.fragments > 0) learned.push(fmt(s.shed.learned.first, { n: this.shed.fragments }));
     const cost = fmt(text.cost, { duration: durationLabel(result.hours), n: SHED.delivery.wood ?? 0, upkeep: durationLabel(SHED.upkeepHours) });
-    const dressing = this.oneArm ? line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours) : '';
+    const fromYard = shedInYard(this.state);
+    const dressing = this.oneArm && !fromYard ? line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours) : '';
+    const resume = fromYard ? line('Revenir dans la cour', 'Back to the yard') : fmt(s.shed.next, { n: this.state.day + 1 });
     const card = el('div', { class: `card orchard-card shed-card ${ending}` }, [
       el('div', { class: 'orchard-record' }, [
         el('h2', { text: text.title }),
@@ -757,7 +764,7 @@ export class ShedScene implements Scene {
       ]),
       el('div', { class: 'actions' }, [
         el('span', { class: 'paths', text: fmt(s.shed.paths, { n: seen.seen, total: seen.total }) }),
-        el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : fmt(s.shed.next, { n: this.state.day + 1 }), onClick: () => this.settle() }),
+        el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : resume, onClick: () => this.settle() }),
       ]),
     ]);
     chapterReport(card, line('Revoir le poteau', 'Look at the post'));
