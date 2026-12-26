@@ -24,6 +24,11 @@
 .post-stops .post-used[data-stop=""] { font-family: Kalam, cursive; transform: rotate(-7deg); }
 .post-stops .post-goal { color: #7d280b; border-color: currentColor; }
 .post-stops .post-next { border-color: #9c381a; background: #e3a34c73; }
+.salvage-case[data-hint] .post-slip:has(+ [data-page=index]) .post-goal::before {
+  content: ''; position: absolute; pointer-events: none; left: 50%; translate: -50%; rotate: -10deg;
+  width: min(95%, 23px); inset-block: 0 -1px;
+  border: 1.5px solid #8a3215; border-radius: 48% 53% 46% 57%;
+}
 .post-stops .post-error { background: #962f20; color: #fff3da; }
 .post-stops .post-error::after {
   content: '×'; position: absolute; top: -6px; right: -3px;
@@ -50,6 +55,21 @@
   background: #b6ec85; color: #092511; box-shadow: inset 0 0 10px #4c891699; text-shadow: none;
 }
 .scavenge .post-map button.post-last { background: #e6ffc7; color: #122814; }
+.salvage-case[data-hint] .post-map button.post-goal[aria-pressed=false]::before {
+  content: ''; position: absolute; pointer-events: none; inset: 3px;
+  border: 2px solid #ffdc8c;
+  mask: linear-gradient(90deg, #000 9px, transparent 9px calc(100% - 9px), #000 0),
+    linear-gradient(#000 9px, transparent 9px calc(100% - 9px), #000 0);
+  mask-composite: intersect;
+}
+.salvage-case[data-hint] .post-map button[data-approach]::after {
+  content: ''; position: absolute; pointer-events: none; left: 5px; top: 50%; translate: -50% -50%;
+  width: 6px; height: 10px; background: #c9fc9f;
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 0 73%, 46% 50%, 0 27%);
+}
+.salvage-case[data-hint] .post-map button[data-approach='-1']::after { left: calc(100% - 5px); rotate: 180deg; }
+.salvage-case[data-hint] .post-map button[data-approach='3']::after { left: 50%; top: 5px; rotate: 90deg; }
+.salvage-case[data-hint] .post-map button[data-approach='-3']::after { left: 50%; top: calc(100% - 5px); rotate: -90deg; }
 .post-map .post-barrier {
   position: absolute; z-index: 3; pointer-events: none;
   width: 9px; height: 28px; top: calc(50% - 14px); left: calc(100% - 1.5px);

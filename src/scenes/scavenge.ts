@@ -54,6 +54,7 @@ export const findsOf = ({ loot, shells }: Pick<SearchSpot, 'loot' | 'shells'>): 
   [...Object.keys(loot) as (keyof typeof loot)[], ...(shells ? ['shells' as const] : [])];
 
 export class ScavengePanel {
+  private static hintNumber = 0;
   readonly root = el('div', { class: 'modal scavenge' });
   private readonly photo = el('aside', { class: 'salvage-photo' });
   private outside = 0;
@@ -62,7 +63,7 @@ export class ScavengePanel {
   private lastBreath = -Infinity;
   private readonly board = el('div', { class: 'salvage-board' });
   private readonly status = el('div', { class: 'salvage-status' });
-  private readonly instruction = el('p', { class: 'salvage-instruction' });
+  private readonly instruction = el('div', { class: 'salvage-instruction' });
   private readonly cost = el('small', { class: 'search-cost' });
   private readonly returnPreview = el('small', { class: 'search-return' });
   private advance: ((dt: number) => void) | null = null;
@@ -157,8 +158,9 @@ export class ScavengePanel {
     ]);
     const sheet = el('div', { class: 'salvage-sheet' }, [
       fairground ? el('div', { class: 'vachette-cost' }, [cost, this.returnPreview]) : null,
-      main, this.status,
-      el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }),
+      main, el('div', { class: 'salvage-foot' }, [
+        el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }), this.status,
+      ]),
     ]);
     this.root.append(el('div', { class: fairground ? 'salvage-case vachette-case' : 'salvage-case' }, [fairground ? null : photo, sheet]));
     if (options.resume) {
@@ -205,6 +207,7 @@ export class ScavengePanel {
       gesture: () => this.gesture(),
       button: (label, action) => this.button(label, action),
       hint: (rule, stakes, onToggle) => this.offerHint(rule, stakes, onToggle),
+      retireHint: () => this.retireHint(),
       status: (text, fumbling) => {
         this.status.textContent = text;
         this.status.classList.toggle('fumbling', fumbling);
@@ -228,22 +231,51 @@ export class ScavengePanel {
     };
   }
 
+  onKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') return this.cancel();
+    if ((event.key !== '?' && event.key.toLowerCase() !== 'h') || event.altKey || event.ctrlKey ||
+        event.metaKey || event.repeat || event.defaultPrevented || this.finished || this.instruction.hidden ||
+        !this.instruction.isConnected || this.root.closest('[inert]') || document.querySelector('dialog[open]')) return;
+    event.preventDefault();
+    this.instruction.querySelector('button')?.click();
+  }
+
   // Looking closer never calls button(), which commits the first gesture and spends daylight.
-  private offerHint(rule: string, stakes = '', onToggle?: (shown: boolean) => void): void {
+  private offerHint(rule: string, stakes: string | HTMLElement = '', onToggle?: (shown: boolean) => void): HTMLSpanElement {
     const s = S().scavenge;
-    const hint = el('span', { text: rule });
+    const book = this.instruction.closest<HTMLElement>('.salvage-case')!;
+    book.removeAttribute('data-hint');
+    const hint = el('span', { class: 'salvage-note', text: rule });
     hint.hidden = true;
+    hint.setAttribute('aria-live', 'polite');
+    hint.id = 'search-hint-' + ++ScavengePanel.hintNumber;
     const toggle = el('button', { class: 'salvage-hint', text: s.hint, onClick: () => {
-      hint.hidden = !hint.hidden;
-      toggle.textContent = hint.hidden ? s.hint : s.hideHint;
+      const shown = book.toggleAttribute('data-hint');
+      hint.hidden = !shown;
+      toggle.textContent = shown ? s.hideHint : s.hint;
       toggle.setAttribute('aria-label', toggle.textContent);
-      toggle.setAttribute('aria-expanded', String(!hint.hidden));
-      onToggle?.(!hint.hidden);
-      if (!hint.hidden) hint.scrollIntoView({ block: 'nearest' });
+      toggle.setAttribute('aria-expanded', String(shown));
+      toggle.title = toggle.textContent + ' (H)';
+      if (shown) hint.scrollIntoView({ block: 'nearest' });
+      onToggle?.(shown);
     } });
+    toggle.title = s.hint + ' (H)';
+    toggle.setAttribute('aria-keyshortcuts', 'H ?');
+    toggle.setAttribute('aria-controls', hint.id);
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', s.hint);
-    this.instruction.replaceChildren(toggle, ...(stakes ? [el('span', { class: 'salvage-stakes', text: stakes })] : []), hint);
+    this.instruction.replaceChildren(toggle, hint);
+    if (stakes) {
+      const line = typeof stakes === 'string' ? el('span', { text: stakes }) : stakes;
+      line.classList.add('salvage-stakes');
+      this.instruction.append(line);
+    }
+    return hint;
+  }
+
+  private retireHint(): void {
+    this.instruction.closest('.salvage-case')?.removeAttribute('data-hint');
+    this.instruction.hidden = true;
   }
 
   close(): void {
@@ -548,6 +580,7 @@ export class ScavengePanel {
     });
     for (const event of ['keyup', 'pointerup', 'pointerleave', 'pointercancel', 'blur']) action.addEventListener(event, release);
     const complete = (): void => {
+      this.retireHint();
       // She walks on into the pen and halts there.
       running = false;
       release();
@@ -623,7 +656,7 @@ export class ScavengePanel {
     } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true, ...(flight.noise && { rim: true }) });
     this.advance = flight.advance;
     this.settlePresentation(flight.seconds, () => {
-      this.instruction.hidden = true;
+      this.retireHint();
       if (flight.hit !== 'floor' && flight.hit !== 'door') this.photo.style.backgroundImage = cssProp(`record-${flight.hit}`);
       flight.land();
       this.airborne = false;
@@ -657,7 +690,7 @@ export class ScavengePanel {
   private unveil(reveal: Reveal, resuming = false): void {
     if (!resuming) audio.play(typeof reveal === 'function' ? 'ready' : reveal.sound ?? 'ready');
     this.advance = null;
-    this.instruction.hidden = true;
+    this.retireHint();
     this.status.textContent = '';
     this.status.classList.remove('fumbling');
     this.board.className = 'salvage-board salvage-reveal';
@@ -683,13 +716,17 @@ export class ScavengePanel {
     const { mowerPresent, takeBox, boxContents } = this.options;
     if (spot !== 'bench') return { street, takeBox, boxContents };
     const s = S().scavenge;
-    this.instruction.setAttribute('role', 'status');
+    const cue = el('span');
+    cue.setAttribute('role', 'status');
+    const hint = this.offerHint(s.benchHint, cue);
     return { street, takeBox, boxContents, bench: {
       rev: () => this.mower?.rev,
       tell: shaken => {
-        this.instruction.textContent = shaken ? (mowerPresent ? s.benchHeard : s.benchQuiet) : (mowerPresent ? s.benchListen : s.benchRag);
-        if (shaken) this.mower?.startle();
-        else if (mowerPresent) this.mower = new MowerAtWork();
+        cue.textContent = shaken ? (mowerPresent ? s.benchHeard : s.benchQuiet) : (mowerPresent ? s.benchListen : s.benchRag);
+        if (shaken) {
+          hint.textContent = s.benchAfter;
+          this.mower?.startle();
+        } else if (mowerPresent) this.mower = new MowerAtWork();
       },
       update: dt => this.mower?.update(dt),
     } };

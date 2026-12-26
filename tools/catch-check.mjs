@@ -90,9 +90,14 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   assert.deepEqual(numbers(await status()).slice(0, 2), [1, 2]);
   assert.equal(await page.locator('.catch-things image').count(), 1, 'the first letter is out of the spokes');
   assert.equal(await page.locator('.catch-kept image').count(), 1, 'and still in the bag');
-  const support = await middle(page.locator('.catch-support'));
+  const pinch = page.locator('.catch-pinch');
+  assert.equal(await pinch.isVisible(), false);
+  await page.locator('.salvage-hint').click();
+  await pinch.waitFor();
+  const support = await middle(pinch);
   await page.mouse.move(support.x, support.y);
   await brace(page, () => page.mouse.down());
+  assert.equal(await pinch.isVisible(), false, 'the chalk clears as the brake is held');
   await take(page, status, () => page.mouse.up());
   assert.equal(await collected(bicycle, 'post', 'bicycle'), minutes(SEARCH_HOURS));
   console.log('letters: both out of the spokes by mouse, through a reload');

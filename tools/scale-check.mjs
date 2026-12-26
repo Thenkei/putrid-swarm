@@ -37,6 +37,16 @@ try {
           await page.mouse.up();
         }
       };
+      const drop = page.locator('.scale-drop');
+      const hint = page.locator('.salvage-hint');
+      if (!touch) {
+        assert.ok(!await drop.isVisible());
+        if (mode === 'keys') await hint.press('Space');
+        else await hint.click();
+        await drop.waitFor();
+        assert.equal((await read()).paidSearch, undefined);
+        await shot('tray-' + key);
+      }
       assert.ok((await chalk()).every(item => item === '?'));
       let count = 0;
       for (const [i, label] of labels.entries()) {
@@ -54,6 +64,15 @@ try {
           assert.ok(!saved.known.includes(partner), 'calculated chalk was never weighed');
         }
         if (i === tagged) {
+          if (!touch) {
+            assert.ok(!await drop.isVisible());
+            const rings = () => shelf.locator('.scale-tag strong').evaluateAll(nodes =>
+              nodes.filter(n => getComputedStyle(n, '::after').content !== 'none').map(n => n.textContent));
+            assert.deepEqual(await rings(), [label[0], label[0]]);
+            await shot('pair-' + key);
+            await hint.click();
+            assert.deepEqual(await rings(), []);
+          }
           await resume();
           await page.locator('.scale-cargo').waitFor();
           assert.deepEqual(await chalk(), weights);

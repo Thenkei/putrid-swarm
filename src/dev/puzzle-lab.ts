@@ -378,7 +378,7 @@ warmProps();
 window.addEventListener('resize', fit);
 window.addEventListener('blur', () => panel?.pauseCourse());
 window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-window.addEventListener('keydown', event => { if (event.key === 'Escape' && panel) panel.cancel(); });
+window.addEventListener('keydown', event => panel?.onKeyDown(event));
 render();
 requestAnimationFrame(frame);
 void audio.preload().catch(() => {});

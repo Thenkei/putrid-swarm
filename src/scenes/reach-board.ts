@@ -153,6 +153,9 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   const carried = svg('g', { class: 'reach-carried' });
   // Two chalk ticks mark the safe edge. A last shudder above it warns of the falling trap.
   const edge = svg('g', { class: 'reach-edge', transform: `translate(${PINCH.lip} ${PINCH.y})` }, [
+    // The safe rest, rubbed into the wood beneath the hand. It stays put
+    // through every beat and never points the player into the jaws.
+    svg('path', { class: 'reach-rest', d: 'M0 -14L-1 -5M0 -1V6M0 10L1 15M0 19V26M3 -12L7 -15M3 -7L9 -12M3 23L8 19M3 27L6 25' }),
     svg('path', { d: 'M-4 -24L0 -18L4 -24M-4 36L0 30L4 36' }),
     svg('path', { class: 'reach-alarm', d: 'M-4 -43L-3 -57M3 -39L12 -51M9 -33L23 -38' }),
   ]);

@@ -262,6 +262,11 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     svg('g', { transform: `${move({ x: LEFT, y: FRAME.height * (1 - SCALE) })} scale(${SCALE})` }, [
       svg('g', { transform: 'translate(164 163)' }, [shade(170, 8)]), shackle, painted(RING_BODIES[spot]!, 4, 68, 318, 100), ...views.map(({ root }) => root),
       ...(bird ? [bird.badge, bird.root] : []),
+      // The gesture starts on the engraving, or on the steel bow. Neither
+      // mark singles out a digit or changes the catch under the pointer.
+      svg('path', { class: 'ring-pencil', d: bird
+        ? 'M-10 87Q11 69 37 77Q55 86 42 108Q29 124 8 113Q-5 106 -2 89M0 85L5 81'
+        : 'M110 33Q104 55 116 58L122 58M199 33Q209 52 201 58L195 58' }),
     ]),
   ]);
 

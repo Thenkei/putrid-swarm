@@ -177,6 +177,19 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
 }
 
 async function keyboard({ page, read, open, collected }) {
+  // On both keyboard layouts, typing '?' can start with the echo key.
+  await open('townhall', 'pa');
+  await page.locator('.howl-grip').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.down('Shift');
+  await page.locator('.howl-returning').waitFor();
+  await page.keyboard.press('?');
+  await page.keyboard.up('Shift');
+  await page.locator('.salvage-note').waitFor();
+  assert.equal(await page.locator('.howl-diverted').count(), 0, 'looking for help cannot spend the echo');
+  assert.equal(await page.locator('.howl-grip:focus').count(), 1);
+  await page.keyboard.press('Escape');
+
   const visit = await open('townhall', 'pa');
   await clock(page);
   await page.locator('.howl-grip').focus();

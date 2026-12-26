@@ -257,6 +257,25 @@ async function tour(lang, width, height) {
     assert.equal(paid.outing.shells,prepareSearch(till,4).value.graded('clean').shells);
     console.log(lang,'reach, gauge and uncollected shells OK');
 
+    await open('shed',2);
+    const note = page.locator('.salvage-note');
+    const cue = page.locator('.salvage-stakes');
+    await page.keyboard.press('h');
+    await note.waitFor();
+    const beforeShake = [await note.innerText(), await cue.innerText()];
+    assert.equal((await read()).paidSearch,undefined);
+    await shakeBox(page,quietBoxes(page).first());
+    const afterShake = [await note.innerText(), await cue.innerText()];
+    assert.notEqual(afterShake[0],beforeShake[0]);
+    assert.notEqual(afterShake[1],beforeShake[1]);
+    await again('.rummage-box:not([data-state=unknown])');
+    assert.ok(!await note.isVisible());
+    await page.keyboard.press('?');
+    assert.deepEqual([await note.innerText(), await cue.innerText()],afterShake);
+    await shot('bench-hint');
+    await click('.salvage-back');
+    console.log(lang,'drawer hint follows the first shake and survives a reload');
+
     const garage = await open('garage',3,2,2);
     for(const box of await quietBoxes(page).all()) await shakeBox(page,box);
     await shakeBox(page,loudBoxes(page).first());
@@ -301,6 +320,7 @@ async function tour(lang, width, height) {
     await shot('route');
     await click('.post-send');
     await again('.directory-screen[data-page=address]');
+    assert.ok(!await page.locator('.salvage-hint').isVisible());
     assert.match(await page.locator('.directory-keys').innerText(),/B .*12/);
     await click('.directory-keys button');
     await collected('post',5);
@@ -317,6 +337,7 @@ async function tour(lang, width, height) {
     await click('.vachette-controls button');
     await again('.vachette-controls button');
     assert.equal(await page.locator('.vachette-gate[data-state=closed]').count(),3);
+    assert.ok(!await page.locator('.salvage-hint').isVisible());
     await click('.vachette-controls button');
     await collected('grocery',6);
     await open('grocery',6,2);

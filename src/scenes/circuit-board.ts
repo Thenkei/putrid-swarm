@@ -24,6 +24,10 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
   const lamp = el('i', { class: 'wire-finish' });
   cable.setAttribute('aria-hidden', 'true');
   lamp.setAttribute('aria-hidden', 'true');
+  // Two pencil brackets sit on the same fittings used to start a trace.
+  const bracket = (d: string) => svg('svg', { class: 'wire-bracket', viewBox: '0 0 40 40' }, [svg('path', { d })]);
+  cable.append(bracket('M4 13Q5 7 11 7L31 6Q36 6 36 11 M6 28Q6 33 12 33L33 32Q36 32 37 28'));
+  lamp.append(bracket('M6 11C11 1 27 -1 34 9 M5 28C11 39 27 41 35 29'));
   const casing = el('div', { class: 'wire-casing' }, [grid]);
   casing.style.setProperty('--side', String(side));
   casing.style.setProperty('--inlet-row', String(board.inlet));

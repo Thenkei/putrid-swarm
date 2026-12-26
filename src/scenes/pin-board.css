@@ -20,6 +20,12 @@
 .pin-scuff { stroke: #ffe5a7; stroke-width: 1.1; opacity: .63; filter: drop-shadow(0 1px 0 #361906); }
 .pin-contact, .pin-sweep { display: none; stroke: #ffe5a7; stroke-width: 2.5; filter: drop-shadow(0 1px 1px #1a0e06); }
 .pin-idle .pin-sweep, .pin-caught .pin-contact { display: inline; }
+.pin-rub {
+  display: none; pointer-events: none;
+  fill: none; stroke: #ffd788; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #1a0e06);
+}
+.salvage-case[data-hint] .scene-bench:not([data-impact]) .pin-idle + .pin-rub { display: inline; }
 .pin-feeling .pin-body { filter: brightness(1.2); }
 .pin-caught .pin-body { filter: brightness(1.28) drop-shadow(0 0 2px #ffc769); }
 .pin-caught .pin-spring-glint { stroke: #ffe19a; }

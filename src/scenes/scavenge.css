@@ -57,6 +57,10 @@
   color: #281809; background: linear-gradient(#fff0aa,#efb856); border-color: #ffe7b0;
   text-shadow: none; box-shadow: inset 0 0 0 2px #8f521c, 0 0 5px #eba748;
 }
+.salvage-case[data-hint] .vachette-gate[data-state=active] {
+  outline: 2px solid #ffebb0;
+  outline-offset: 2px;
+}
 .vachette-arena[data-passed=true] .vachette-marker { background: #ff9169; }
 /* Keep the catch under the thumb as the two-line approach changes to a short cue. */
 @media (max-width: 740px), (max-height: 415px) {
@@ -93,14 +97,95 @@
 .scavenge .search-cost.paid { color: #ffdfa3; font-weight: 600; }
 .scavenge .vachette-cost .paid { color: #734322; }
 
-/* Keep the tallest boards inside the 720px stage when the hint takes a second line. */
+/* A pencil note takes the place of the story. Both size the same row so
+   revealing the note never moves a grip, a dial or a timed control. */
+.salvage-foot { display: contents; }
 @media (width > 1100px) and (height > 620px) and (orientation: landscape) {
-  .salvage-sheet:has(.board-rummage, .board-circuit):has(.salvage-hint[aria-expanded=true]) {
-    padding-block: 12px 8px;
+  .scavenge .salvage-brief:has(.salvage-instruction:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) max-content;
+    grid-template-areas: 'title tab' 'words words' 'stakes stakes';
+    grid-auto-rows: max-content;
+    align-items: center;
+    column-gap: 10px;
   }
-  .salvage-sheet:has(.board-rummage, .board-circuit):has(.salvage-hint[aria-expanded=true]) .salvage-clue {
-    margin-block: 5px 6px;
+  .salvage-brief h2 { grid-area: title; text-wrap: balance; }
+  .salvage-instruction:not([hidden]) { display: contents; }
+  .salvage-clue, .salvage-note { grid-area: words; }
+  .salvage-stakes {
+    grid-area: stakes;
+    font: 18px/1.2 var(--hud-font);
+    color: #5e4026;
+    padding: 8px 0 11px;
+    border-top: 1px solid #a48c6896;
   }
+  .scavenge .salvage-instruction span.salvage-note {
+    display: block;
+    padding: 1px 5px 1px 13px;
+    margin-block: 8px 12px;
+    border-left: 2px solid #97521e;
+    color: #593213;
+    font: 18px/1.23 var(--hud-font);
+    text-wrap: pretty;
+    background: linear-gradient(90deg, #ba773418, transparent 90%);
+  }
+  .salvage-case:not([data-hint]) .salvage-note,
+  .salvage-case[data-hint] .salvage-clue { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .salvage-case[data-hint] .salvage-note { animation: read-note .14s ease-out; }
+    @keyframes read-note { from { opacity: .4; } }
+  }
+  .scavenge .salvage-hint {
+    margin: 0;
+    transform: none;
+    text-decoration: none;
+    grid-area: tab;
+    position: relative;
+    min-height: 44px;
+    min-width: 44px;
+    width: 6.1em;
+    white-space: nowrap;
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    align-items: center;
+    font: 400 19px/1.1 Kalam, 'Segoe Print', 'Bradley Hand', cursive;
+    color: #713411;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .salvage-hint::before {
+    content: '?';
+    display: grid;
+    place-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    line-height: 1;
+    padding-top: 2px;
+    border: 1.5px solid currentColor;
+    border-radius: 52% 47% 54% 46%;
+    transform: rotate(-6deg);
+  }
+  .salvage-hint[aria-expanded=true]::before { content: '×'; transform: none; }
+  .scavenge .salvage-hint:is(:hover,:focus-visible) { color: #391e0f; }
+  .salvage-hint:is(:hover,:focus-visible,[aria-expanded=true])::before { background: #ffedba; }
+  .scavenge .salvage-hint:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 4px; }
+  .salvage-foot .salvage-back::before { content: '←'; display: inline-block; margin-right: 5px; }
+  .scavenge .salvage-sheet { padding: 20px 26px 10px; }
+  .scavenge .salvage-brief h2 { font-size: 32px; }
+  .scavenge .salvage-clue { margin-block: 7px 12px; }
+  .salvage-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+    padding-top: 5px;
+  }
+  .salvage-foot .salvage-status { flex: 1; min-height: 1.15em; margin: 0; text-align: right; text-wrap: balance; }
+  .salvage-foot .salvage-back { min-height: 44px; flex: none; font-size: 18px; }
 }
 
 /* The puzzle uses the physical viewport independently of the room behind it. */

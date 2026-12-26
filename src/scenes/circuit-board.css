@@ -20,6 +20,14 @@
   .board-circuit { margin-inline: clamp(-5px, 50cqw - 137px, 0px); }
 }
 .wire-casing::before, .wire-casing::after { pointer-events: none; }
+.wire-bracket {
+  display: none; position: absolute; top: 50%; translate: 0 -50%;
+  fill: none; stroke: #ffe7b0; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #130a03); pointer-events: none; z-index: 4;
+}
+.wire-start .wire-bracket { width: 34px; right: calc(var(--frame) + var(--room) - 5px); }
+.wire-finish .wire-bracket { width: 40px; left: calc(var(--frame) + var(--room) - 1px); }
+.salvage-case[data-hint] .wire-grid:not(.planning, .complete) .wire-bracket { display: block; }
 /* The copper ends where the actual rotor points, sometimes against the case. */
 .wire-signal {
   position: absolute; inset: 0; width: 100%; height: 100%;

@@ -153,6 +153,10 @@ async function haul({ page, read, load, open, shot, status }) {
 
   // Looking away lets go, and Escape with the line in hand leaves no search behind it.
   await open('hardware', 'meshrolls');
+  const pullMark = page.locator('.haul-rub');
+  assert.equal(await pullMark.isVisible(), false);
+  await page.locator('.salvage-hint').click();
+  await pullMark.waitFor();
   let hands = await mouse();
   await hands.grip();
   await page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) > 8);
@@ -160,7 +164,13 @@ async function haul({ page, read, load, open, shot, status }) {
   await page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) === 0);
   assert.equal(await page.locator('.hold-button.held').count(), 0, 'nothing pulls while the player looks away');
   await hands.release();
-  await hands.grip();
+  await pullMark.waitFor();
+  const at = await middle(pullMark);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x - 42, at.y);
+  await page.locator('.haul-braced').waitFor();
+  assert.equal(await pullMark.isVisible(), false);
   assert.match(await status(), /^Pulls: 2 of/);
   await page.keyboard.press('Escape');
   await page.locator('.scavenge').waitFor({ state: 'detached' });
@@ -309,7 +319,9 @@ async function tools({ page, read, open, resume, shot, collected }) {
   // A single key at a time, including the first tug and the release.
   const spool = await open('post', 'string', { day: 6 });
   await hold.focus();
-  assert.match(await hold.getAttribute('aria-description'), /tap T/);
+  const description = await hold.getAttribute('aria-description');
+  assert.match(description, /\bT\b/);
+  assert.match(description, /\bSpace\b/);
   let sawBite = false;
   for (let steps = 0; steps < 100; steps++) {
     await page.keyboard.press('t');

@@ -83,7 +83,8 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
 
   const carried = svg('g');
   const target = svg('ellipse', { class: 'scale-landing', cx: 0, cy: DROP + 1, rx: 61, ry: 10 });
-  const left = tray(painted('weight', -33, DROP - 44, 66, 49)), right = tray(svg('g', {}, [target, carried]));
+  const drop = svg('path', { class: 'scale-drop', d: 'M-12 29Q4 38 1 65 M-9 54L1 66 12 54' });
+  const left = tray(painted('weight', -33, DROP - 44, 66, 49)), right = tray(svg('g', {}, [target, carried, drop]));
   const trial = svg('path', { class: 'scale-trial', d: 'M-61 -6v6H61v-6' });
   const prediction = svg('text', { x: 240, y: 145, class: 'scale-sum', 'text-anchor': 'middle' });
   const caption = svg('text', { x: 240, y: 124, class: 'scale-caption', 'text-anchor': 'middle' });
@@ -141,6 +142,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     const swapping = outgoing !== undefined && !removing;
     buttons.forEach((button, i) => {
       button.classList.toggle('scale-twin', tag?.other === i);
+      button.classList.toggle('scale-pair', !!tag && (i === followed || i === tag.other));
       button.classList.toggle('scale-in', swapping && i === index);
       button.classList.toggle('scale-out', i === outgoing);
     });

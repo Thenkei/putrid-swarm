@@ -23,6 +23,8 @@
   filter: drop-shadow(0 1px 1.4px #120c07);
 }
 .catch-brake { opacity: .63; }
+.catch-support .catch-pinch { display: none; pointer-events: none; stroke: #ffd481; stroke-width: 2.4; stroke-linejoin: round; }
+.salvage-case[data-hint] .scene-bench:not([data-impact], :has(.catch-aim.held)) .catch-pinch { display: inline; }
 .catch-clack { display: none; }
 .catch-braceable .catch-clack { display: inline; }
 .catch-braceable .catch-brake, .catch-braced .catch-brake { opacity: 1; stroke: #fff3cc; stroke-width: 4; }

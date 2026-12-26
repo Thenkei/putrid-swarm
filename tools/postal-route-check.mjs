@@ -73,10 +73,27 @@ try {
       if (touch) await page.setViewportSize({ width: 320, height: 568 });
       await page.waitForFunction(() => document.querySelector('#ui').style.opacity === '1');
       await shot('next-stop');
+      const hint = page.locator('.salvage-hint');
+      const marked = () => buttons.evaluateAll(nodes => nodes.flatMap((node, i) =>
+        node.dataset.approach && getComputedStyle(node, '::after').content !== 'none' ? [i] : []));
+      if (!touch) {
+        assert.deepEqual(await marked(), []);
+        await hint.click();
+        await page.locator('.salvage-case[data-hint]').waitFor();
+        // Both streets are open. Only one reaches the next printed number in time.
+        assert.deepEqual(await marked(), [2, 4]);
+        assert.equal(await page.locator('.post-stops .post-goal').innerText(), await target.innerText());
+        assert.deepEqual(await path(), route.slice(0, 2));
+        await shot('clues');
+      }
       // Only give the browser the corners. The actual slip may admit several turns.
       const corners = route.filter((i, n) => i - route[n - 1] !== route[n + 1] - i);
       await stroke(route[1], ...corners.filter(i => route.indexOf(i) > 1));
       assert.deepEqual(await path(), route);
+      if (!touch) {
+        assert.deepEqual(await marked(), []);
+        await hint.press('Enter');
+      }
       const send = page.locator('.post-send');
       for (const [width, height] of touch ? [[320, 568], [480, 320]] : [[1280, 720]]) {
         await page.setViewportSize({ width, height });

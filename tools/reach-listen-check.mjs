@@ -14,6 +14,11 @@ if (shots) await mkdir(shots, { recursive: true });
 async function keyboard({ page, open, resume, read, collected, shot }) {
   const search = await open('hardware', 'springbin', { day: 6 });
   const wait = page.locator('.reach-wait');
+  const edge = page.locator('.reach-rest');
+  assert.equal(await edge.isVisible(), false);
+  await page.locator('.salvage-hint').click();
+  await edge.waitFor();
+  assert.equal((await read()).paidSearch, undefined, 'finding the waiting edge is free');
   await wait.click();
   assert.equal(await wait.getAttribute('aria-pressed'), 'true');
   await wait.press('Enter');
@@ -21,6 +26,7 @@ async function keyboard({ page, open, resume, read, collected, shot }) {
   await wait.focus();
   await page.keyboard.down('Space');
   await page.locator('.reach-listening').waitFor();
+  assert.ok(await edge.isVisible(), 'the lip stays marked through the blows');
   await shot('listening');
   await page.keyboard.up('Space');
   assert.equal(await wait.getAttribute('aria-pressed'), 'true');

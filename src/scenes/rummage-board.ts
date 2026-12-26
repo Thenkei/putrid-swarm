@@ -112,9 +112,10 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     for (const item of saved.taken) pile.take(item);
   }
   if (bench) bench.tell(pile.noiseUsed > 0);
-  else if (limit) desk.hint(marks?.kind === 'label' ? s.parcelHint : s.sealHint, s.rummageRisk);
+  else if (marks?.kind === 'label') desk.hint(limit ? s.parcelHint : fmt(s.parcelQuiet, { times: s.rummageTimes[shape.loudCost] }), s.rummageRisk);
+  else if (marks?.kind === 'seal') desk.hint(s.sealHint, s.rummageRisk);
   else if (marks?.kind === 'thread' || marks?.kind === 'booth') desk.hint(s[marks.kind], s.rummageRisk);
-  else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), marks ? s.rummageRisk : s.noiseRisk);
+  else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const boxes = pile.order.map((item): Box => {

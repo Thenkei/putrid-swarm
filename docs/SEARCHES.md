@@ -4,6 +4,8 @@ Run `pnpm dev`, then open `/puzzles.html` on that server. Pick French or English
 
 ![Searches on the village map](previews/fouilles-labo.webp)
 
+Click **A hint** or press **H** or **?** to trade the story for a short note. Pencil marks point out where to act on the board. Press **?** again to return to the story. The shortcut keeps your current control focused and costs no daylight. A timed move already in progress keeps running.
+
 **Replay** and **Try this deal again** repeat the same layout. After a miss, **Review attempt** lets you see the last move before trying it again. The result shows time and street noise for that attempt. Leaving with one box records a partial haul and keeps that spot open for practice. Selecting a search from the list deals a fresh one. **Next** samples all 13 games before repeating a type. Keep pressing it to visit all 43 spots, then revisit the unfinished ones. Each of the three difficulty levels has its own tally for the life of the tab. **Escape** leaves the board or returns from an inspection to the results.
 
 Copy the URL while a board is open to share the deal. For example, `/puzzles.html?spot=post.minitel&level=2&seed=42` opens a seven-stop postal route. The seed fixes the layout. It does not record your moves.

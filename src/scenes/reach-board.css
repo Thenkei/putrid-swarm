@@ -29,6 +29,8 @@
   filter: drop-shadow(0 1px 1px #130a03) drop-shadow(0 0 1px #130a03);
 }
 .reach-alarm { display: none; }
+.reach-rest { display: none; pointer-events: none; stroke: #ffd888; stroke-width: 1.8; }
+.salvage-case[data-hint] .scene-bench:not([data-impact]) .reach-rest { display: inline; }
 .reach-warning .reach-alarm { display: inline; }
 .reach-warning .reach-edge { stroke: #ffb364; stroke-width: 3; }
 .reach-laden .hold-button.held { background: #ffe4a5; box-shadow: inset 0 0 0 2px #fffae5, 0 2px 4px #130a03; }

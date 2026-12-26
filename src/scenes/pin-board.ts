@@ -115,6 +115,12 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     svg('path', { class: 'pin-wrap-glint', d: 'M-12 -3h7m3 -.5h8m2 0h5' }),
     svg('path', { class: 'pin-sweep', d: 'M-23 0l6 -6m-6 6 6 6M-32 0l6 -6m-6 6 6 6' }),
   ]);
+  // Show the sweep from the taped end across the full width of the
+  // barrel, independent of how many pins it has or which one binds.
+  const sweepMark = svg('path', {
+    class: 'pin-rub', transform: move({ x: WRAP.x, y: OUTSIDE.y }),
+    d: 'M-11 -9Q0 -13 12 -9M-6 12Q-16 13 -26 24M-31 29Q-47 47 -74 48M-85 49L-107 50M-120 50L-150 49M-166 50L-189 50M-207 49L-228 50M-243 49L-267 49M-277 50L-302 49M-294 44L-305 49L-296 53M-300 50L-284 51',
+  });
   const witness = svg('g', { class: 'pin-witness', transform: move({ x: WRAP.x, y: EDGE }) }, [
     svg('rect', { x: -40, y: -shape.play * WRAP.travel, width: 80, height: shape.play * WRAP.travel }),
     svg('path', { d: 'M-43 0h26M17 0h24m-76 -4l5 4 -5 4M35 -4l-5 4 5 4' }),
@@ -123,7 +129,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     ...setting(desk.room, desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
     svg('rect', { class: 'pin-band pin-band-shell', x: WINDOW.left, y: EDGE - shape.play * TRAVEL, width: WINDOW.right - WINDOW.left, height: shape.play * TRAVEL }),
     svg('path', { class: 'pin-line', d: `M${WINDOW.left} ${EDGE}H${WINDOW.right}` }),
-    ...columns.map(({ root }) => root), witness, ...broken, ...wire, tape,
+    ...columns.map(({ root }) => root), witness, ...broken, ...wire, tape, sweepMark,
   ])]);
 
   const buttons = columns.map((_, pin) => el('button', { class: 'salvage-piece', text: String(pin + 1) }));

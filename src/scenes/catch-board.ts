@@ -203,6 +203,8 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     svg('circle', { r: 24, fill: 'transparent' }),
     // Keep the chalk below the nail, above the foot and on the fork side of a wheel.
     svg('g', { transform: `rotate(${scene === 'chairs' ? 180 : scene === 'tools' ? 0 : 90})` }, [
+      // The jaws of the chalk pinch stay entirely inside the existing hit area.
+      svg('path', { class: 'catch-pinch', d: 'M-22 -2L-15 3L-22 8M-20 1L-17 3M22 -2L15 3L21 8M20 5L17 4' }),
       svg('path', { class: 'catch-brake', d: 'M-10 2A10 10 0 0 0 10 2' }),
       svg('path', { class: 'catch-clack', d: 'M-10 12l-4 5M0 16v6M10 12l4 5' }),
     ]),

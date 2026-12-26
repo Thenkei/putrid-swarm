@@ -201,12 +201,33 @@ async function check(spot, lang, file) {
   if (spare !== null && (!tightest || spare < tightest.spare)) tightest = { spare, where: context };
   await page.locator('#stage').screenshot({ path: join(OUT, file) });
   const hint = page.locator('.salvage-hint');
-  if (await hint.count()) {
-    if (await hint.getAttribute('aria-expanded') !== 'false') fail('instructions visible on first look');
-    await hint.click();
-    if (await hint.getAttribute('aria-expanded') !== 'true') fail('hint did not open');
-    for (const problem of (await page.evaluate(measure)).problems) fail('hint open: ' + problem);
-  }
+  if (await hint.count() !== 1) return fail('expected a single free hint');
+  const board = page.locator('.salvage-board');
+  const note = page.locator('.salvage-note');
+  const clue = page.locator('.salvage-clue');
+  const before = await board.boundingBox();
+  if (await hint.getAttribute('aria-expanded') !== 'false' || await note.isVisible() || !await clue.isVisible())
+    fail('instructions visible on first look');
+  await hint.click();
+  if (await hint.getAttribute('aria-expanded') !== 'true' || !await note.isVisible() || await clue.isVisible() ||
+      await hint.getAttribute('aria-controls') !== await note.getAttribute('id') || !(await note.innerText()).trim())
+    fail('hint did not replace the story');
+  if (await page.locator('.salvage-stakes:not(:visible)').count()) fail('hint obscured the stakes');
+  const after = await board.boundingBox();
+  if (!before || !after || Object.keys(before).some(key => Math.abs(before[key] - after[key]) > .5))
+    fail('the board moved while opening the hint');
+  for (const problem of (await page.evaluate(measure)).problems) fail('hint open: ' + problem);
+  // Reading the page with the mouse can leave focus on the document itself.
+  await note.click();
+  await page.keyboard.press('?');
+  if (await hint.getAttribute('aria-expanded') !== 'false' || !await clue.isVisible() || await note.isVisible() ||
+      await page.locator('.salvage-case[data-hint],.search-cost.paid').count()) fail('keyboard hint failed to close for free');
+  const control = board.locator('button:enabled:visible').first();
+  await control.focus();
+  await page.keyboard.press('h');
+  if (!await note.isVisible() || !await control.evaluate(b => b === document.activeElement) ||
+      await page.locator('.search-cost.paid').count()) fail('H must preserve focus and cost no daylight');
+  await page.keyboard.press('h');
 }
 
 // Later campaign days deal larger boards (a 4×4 wire grid, more scale tags): every level is toured.

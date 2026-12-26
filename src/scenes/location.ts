@@ -1200,7 +1200,7 @@ export class LocationScene implements Scene {
   onKeyDown(code: string, event: KeyboardEvent): void {
     if (this.state.phase === 'lost' || this.depth.reading) return;
     if (this.puzzle) {
-      if (code === 'Escape') this.puzzle.cancel();
+      this.puzzle.onKeyDown(event);
       return;
     }
     if (code === 'KeyT' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]')) this.toggleSupplies();

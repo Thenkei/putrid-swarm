@@ -1,4 +1,9 @@
 /* The howl: a painted hall (search-props.ts), the waves drawn over it, how loud it is, and the button that takes the mic. */
+.howl-pencil { display: none; }
+.salvage-case[data-hint] .scene-bench:has(.howl-grip[aria-pressed=false]) .howl-pencil {
+  display: inline; fill: none; stroke: #ffdfa2; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  pointer-events: none; filter: drop-shadow(0 1px 1px #261502);
+}
 .howl-wave { fill: none; stroke-linecap: round; }
 .howl-lead { fill: none; stroke-linecap: round; }
 .howl-lead-ink { stroke: #1b130b; stroke-width: 6; }

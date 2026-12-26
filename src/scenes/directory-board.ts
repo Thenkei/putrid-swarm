@@ -24,6 +24,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
   desk.board.append(slip, screen);
 
   const address = (): void => {
+    desk.retireHint();
     screen.dataset.page = 'address';
     const mark = desk.button(s.directoryMark, collect);
     keys.replaceChildren(el('strong', { text: p.found }), el('p', { text: s.directoryCache }), mark);
@@ -88,7 +89,12 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         button.dataset.link = step < 0 || next === undefined ? '' : String(next - i);
         button.classList.toggle('post-goal', i === target?.cell);
         button.classList.toggle('post-last', i === path.at(-1));
-        button.classList.toggle('post-near', step < 0 && path.length > 0 && path.length < length && streetOpen(route.closed, i, path.at(-1)!));
+        const from = path.at(-1);
+        const near = step < 0 && from !== undefined && path.length < length && streetOpen(route.closed, i, from);
+        button.classList.toggle('post-near', near);
+        // A missing address offers every open street, even the dead ends.
+        if (near && target && route.slip[path.length] === null) button.dataset.approach = String(i - from);
+        else delete button.dataset.approach;
       });
       marks.forEach((mark, i) => {
         const cell = path[i];

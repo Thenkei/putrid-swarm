@@ -55,6 +55,18 @@ const heightAt = ({ from, to, drop }: Run, x: number): number => {
   const t = (x - from.x) / (to.x - from.x);
   return from.y + (to.y - from.y) * t + 4 * drop * t * (1 - t);
 };
+/** One short pull above the loose end. The parcel's line and chalk are
+ * mirrored together. Near home there may be too little rope to mark. */
+function pullMark() {
+  const mark = svg('path', { class: 'haul-rub', d: 'M-12 -7L-21 -1L-14 6M-17 1L-9 1M-19 -1Q-8 -2 6 0M11 0L17 0M22 -1L23 -1' });
+  return {
+    mark,
+    place: (line: Run, centre: number) => {
+      const x = Math.min(centre, line.to.x / 2);
+      setSvg(mark, { visibility: x < 24 ? 'hidden' : 'visible', transform: move({ x, y: heightAt(line, x) - 14 }) });
+    },
+  };
+}
 /** Broken, both ends fall. */
 function broken({ from, to }: Run, hang: number): string {
   const half = (to.x - from.x) / 2;
@@ -224,12 +236,13 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
   const [behindLine, beforeLine] = ironEye(eye);
   const grips = load === 'reel' ? pliers(haul, eye) : null;
   const guide = crossing(haul);
+  const pull = pullMark();
   const roll = art();
   return {
     root: svg('g', {}, [
       ...behind, svg('g', lies ? { transform: move(lies) } : { display: 'none' }, [svg('g', { transform: 'translate(0 3)' }, [shade(46, 9)]), heap]),
       behindLine, ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks, beforeLine,
-      tail.root, ...(grips ? [grips.root] : []), guide.root,
+      tail.root, ...(grips ? [grips.root] : []), guide.root, pull.mark,
     ]),
     draw(view) {
       const drawn = view.drawn * SPAN;
@@ -238,6 +251,7 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
       const bend = grips?.draw(view.snapped) ?? 0;
       guide.place(eye);
       const near = run({ x: PULLED_TO, y: 90 - bend * 2 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
+      pull.place(near, grips ? 40 : 72);
       line.along(view.snapped ? broken(near, HANG) + broken(far, HANG) : `M${near.from.x} ${near.from.y}${along(near)}${along(far)}`, drawn);
       if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - view.drawn * 14} ${lies.x + 26} ${lies.y - 2 - view.drawn * 18}`, -drawn);
       setSvg(roll, { transform: `translate(${(-view.strain * gives).toFixed(1)} ${(view.shiver * gives / 6).toFixed(1)})` });
@@ -328,10 +342,11 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
   });
   // The rock disappears under the box, so show the effort where the line pulls on the box.
   const guide = crossing(haul);
+  const pull = pullMark();
   const over = svg('g', {}, [load.over]);
   const outwards = (...drawn: readonly SVGElement[]): SVGElement => svg('g', load.rightwards ? { transform: 'matrix(-1 0 0 1 480 0)' } : {}, drawn);
   return {
-    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, guide.root)]),
+    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, guide.root, pull.mark)]),
     draw(view) {
       const snag = haul.snags[view.passed];
       ridges.forEach((rock, index) => rock.classList.toggle('haul-next', index === view.passed));
@@ -344,6 +359,7 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       setSvg(under, { transform: move({ x: x + load.box.w * 0.55, y: GROUND - 1 }) });
       const pulled = run({ x: PULLED_TO, y: load.line - (lifted ? 31 : 0) }, { x: x + 4, y: y + load.box.h * 0.5 }, view, lifted ? 3 : 15);
       guide.place({ x: Math.max(26, pulled.to.x), y: pulled.to.y });
+      pull.place(pulled, 104);
       line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
     },

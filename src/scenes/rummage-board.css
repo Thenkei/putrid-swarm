@@ -187,6 +187,20 @@
 .rummage-bag.ready { cursor: pointer; }
 .rummage-bag.ready i { filter: brightness(1.12); }
 .rummage-bag.over i { filter: brightness(1.22) drop-shadow(0 0 3px #ffd98a); }
+/* Emphasise the price of a loud test, then point to the bag only once
+   the player has actually identified something worth keeping. */
+.salvage-case[data-hint] .rummage-scene:not(.padded) .loud[data-state=unknown] .rummage-mark {
+  outline: 1.5px solid #ffce87;
+  outline-offset: 2px;
+}
+.salvage-case[data-hint] .rummage-scene:has([data-state=good][aria-pressed=true]) .rummage-bag::after {
+  content: '';
+  position: absolute;
+  left: 48%; top: -4%; width: 18%; height: 23%;
+  background: #ffe4a3;
+  clip-path: polygon(41% 0,58% 0,60% 75%,96% 54%,51% 100%,0 55%,43% 74%);
+  pointer-events: none;
+}
 /* What is in it stands behind its front, leaning the way it fell. */
 .rummage-kept { position: absolute; inset: 0; }
 .rummage-kept span { position: absolute; bottom: 60%; left: 6%; width: 60%; height: 42%; background: center bottom / contain no-repeat; }

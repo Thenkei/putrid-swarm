@@ -81,12 +81,28 @@ try {
       assert.equal(await page.locator('.wire-break').isVisible(), true);
       assert.equal(await page.locator('.wire-signal polyline').evaluate(node => getComputedStyle(node).animationName === 'none'), touch);
       await shot(mode + '-open');
+      const brackets = page.locator('.wire-bracket:visible');
+      const hint = page.locator('.salvage-hint');
+      if (!touch) {
+        assert.equal(await brackets.count(), 0);
+        if (mode === 'keys') await hint.press('Enter');
+        else await hint.click();
+        await brackets.first().waitFor();
+        assert.equal(await brackets.count(), 2);
+        assert.equal((await read()).paidSearch, undefined);
+        await shot(mode + '-terminals');
+      }
       await draw([...path].reverse(), true);
+      if (!touch) assert.equal(await brackets.count(), 0, 'pencil marks leave when a draft starts');
       assert.ok(await fit.isEnabled(), 'the lamp end can draft the same route');
       assert.equal(await cells.evaluateAll(nodes => nodes.reduce((sum, node) => sum + Number(node.dataset.twist || 0), 0)), cost);
       assert.equal((await read()).paidSearch, undefined);
       await pressThing(page.locator('.wire-actions button').first());
 
+      if (!touch) {
+        await hint.click();
+        assert.equal(await brackets.count(), 0);
+      }
       // Deliberately use up the allowance on a spare tile. The same turn price must apply to the drawn line.
       const manual = mode === 'keys' ? circuitFreeTurns(board) : Number(touch);
       const spare = cells.nth(board.tiles.findIndex((_, i) => !path.includes(i)));

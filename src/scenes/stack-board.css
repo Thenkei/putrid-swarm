@@ -58,6 +58,18 @@
   filter: drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 0 1px #2b1a0c) drop-shadow(0 1px 1px #2b1a0c);
 }
 
+/* Circle both chalk marks without choosing a bearing or suggesting an order. */
+.salvage-case[data-hint] .stack-floor:not(.testing,[data-impact]) .stack-chalk::after {
+  content: '';
+  position: absolute;
+  inset: -22% -19%;
+  border: 2px solid #ffe4a3;
+  border-bottom-color: #ffe4a355;
+  border-radius: 45% 55% 52% 43%;
+  transform: rotate(12deg);
+  pointer-events: none;
+}
+
 /* Six rows (tools/stack-planks.mjs), each thirteen times as long as it is wide. */
 .stack-plank .stack-piece {
   background: url('../assets/stack-planks.webp') 0 calc(var(--look) * -1 * var(--wide)) / calc(var(--wide) * 13) calc(var(--wide) * 6);

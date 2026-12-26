@@ -91,7 +91,10 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   const sweep = svg('g', { class: 'howl-sweep' }, [tether, target]);
   const hush = svg('circle', { class: 'howl-hush', r: 23, pathLength: 1, transform: 'rotate(-90)' });
   // The middle of its grille, 11 across and 9.5 down in the picture, is what listens.
-  const body = svg('g', {}, [painted('mic', -11, -9.5, 22, 60)]);
+  const body = svg('g', {}, [
+    painted('mic', -11, -9.5, 22, 60),
+    svg('path', { class: 'howl-pencil', d: 'M-17 8Q-24 -12 -8 -18M8 -18Q24 -10 17 8M-31 0H-17L-23 -5M31 0H17L23 5' }),
+  ]);
   // The brass guard cups the head. Its point faces the weaker echo when there is one.
   const guard = svg('path', { class: 'howl-guard', d: 'M-8 12A15 15 0 1 1 8 12' });
   const echo = svg('circle', { class: 'howl-echo', pathLength: 100 });
@@ -289,6 +292,8 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     uncover(event.type === 'pointerup');
   }, { twoHanded: true });
   grip.addEventListener('keydown', event => {
+    // Shift can be the first half of the hint shortcut. Releasing it then must not cast an echo.
+    if (event.key === '?' && cupping.delete('Shift')) uncover(false);
     if (event.key === 'Shift' || event.key === ' ') {
       if (event.key === ' ') {
         event.preventDefault();

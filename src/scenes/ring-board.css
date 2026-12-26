@@ -55,6 +55,13 @@
 }
 .ring-badge:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -3px; border-radius: 6px; }
 .ring-swallow { stroke: #ffe5a0; stroke-width: 1.4; fill: #3d190688; stroke-linejoin: round; }
+.ring-pencil { display: none; }
+.salvage-case[data-hint] .ring-stage:not(.ring-testing,.ring-reading,.ring-jammed) .ring-pencil {
+  display: inline;
+  fill: none; stroke: #ffe2a2; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #271403);
+  pointer-events: none;
+}
 .ring-reading .ring-swallow, .ring-scene:has(.ring-badge:hover) .ring-swallow { fill: #fff1b9; stroke: #311305; }
 .ring-flight { display: none; fill: #361c0b; stroke: #f8cf82; stroke-width: 1.3; stroke-linejoin: round; }
 .ring-reading .ring-flight { display: inline; }
@@ -148,11 +155,6 @@
 }
 @keyframes ring-rub { 0% { opacity: .38; } 45% { filter: brightness(1.6); } }
 @keyframes ring-jams { 20% { translate: 0 -5px; } 45% { translate: 3px 2px; } 70% { translate: -2px 0; } }
-@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
-  /* The owner's note and the instructions share the page with the lock. */
-  .salvage-sheet:has(.board-rings):has(.salvage-hint[aria-expanded=true]) { padding-block: 14px 10px; }
-  .salvage-sheet:has(.board-rings):has(.salvage-hint[aria-expanded=true]) .salvage-clue { margin-block: 6px; }
-}
 @media (orientation: landscape) and (max-height: 520px) {
   /* The shackle is a touch target too. Fit the whole painting on short screens. */
   .board-rings .scene-bench { max-width: calc(46dvh * 480 / 168); margin-inline: auto; }
