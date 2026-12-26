@@ -4,6 +4,10 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { launch } from './browser.mjs';
+import { aimRecord, slipPath } from './route-hands.mjs';
+import { jamRings, snapWire } from './lock-hands.mjs';
+import { boxes } from './rummage-hands.mjs';
+import { dropTimber, liftTimber } from './timber.mjs';
 
 const [url, dir] = process.argv.slice(2);
 if (dir) await mkdir(dir, {recursive:true});
@@ -80,10 +84,13 @@ try {
       };
       return {kinds:examples,count:all.length};
     });
-    for (const [width,height] of [[844,390],[390,844],[320,568],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720]]) {
+    for (const [width,height] of [[844,390],[390,844],[320,568],[450,320],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720]]) {
       await resize(width,height);
       const failures=await page.evaluate(count=>{
         const bad=[];
+        const subtitle = document.querySelector('#subtitle');
+        subtitle.textContent = 'Noon. Wednesday. The test. Nobody left to hear it, but it’s on time.';
+        subtitle.classList.add('on');
         for (let i=0;i<count;i++) {
           const label=window.showPuzzle(i);
           const root=document.querySelector('.scavenge');
@@ -102,10 +109,21 @@ try {
             if (innerWidth<=1100 && (r.width<43.9 || r.height<43.9)) bad.push([label,'small',b.className,Math.round(r.width),Math.round(r.height)]);
           }
           const back=root.querySelector('.salvage-back'), br=rect(back);
+          if (innerWidth <= 420 && innerHeight > innerWidth) {
+            const play = rect(root.querySelector('.salvage-play'));
+            if (play.bottom > br.top + 1) bad.push([label,'play area below footer',Math.round(play.bottom-br.top)]);
+          }
           if(!back.contains(document.elementFromPoint(br.x+br.width/2,br.y+br.height/2))) bad.push([label,'exit covered']);
+          // A pointer-transparent subtitle can obscure a control without intercepting a click.
+          const words = rect(subtitle);
+          for (const node of root.querySelectorAll('.salvage-status,.salvage-back,.salvage-board')) {
+            const r = rect(node);
+            if (r.width && r.height && words.right > r.left && words.left < r.right && words.bottom > r.top && words.top < r.bottom)
+              bad.push([label,'subtitle over',node.className]);
+          }
           const warning=root.querySelector('.salvage-danger');
           if (warning) {
-            for(const node of [warning,root.querySelector('.catch-action')]) {
+            for(const node of [warning,root.querySelector('.hold-button')]) {
               const box=rect(node);
               if (box.y<0 || box.bottom>br.top+1 || !node.contains(document.elementFromPoint(box.x+box.width/2,box.y+2)))
                 bad.push([label,'lift warning or action clipped']);
@@ -119,6 +137,8 @@ try {
             if(root.querySelector('.search-cost.paid')) bad.push([label,'paid for hint']);
           }
         }
+        subtitle.classList.remove('on');
+        subtitle.textContent = '';
         // Last hour, damaged door, and noise one dot short of losing another search.
         for (let i=0;i<count;i++) {
           const label=window.showPuzzle(i,true);
@@ -126,6 +146,10 @@ try {
           const brief=root.querySelector('.salvage-brief');
           const clock=root.querySelector('.search-return').getBoundingClientRect();
           const back=root.querySelector('.salvage-back').getBoundingClientRect();
+          if (innerWidth <= 420 && innerHeight > innerWidth) {
+            const play=root.querySelector('.salvage-board').getBoundingClientRect();
+            if (play.bottom>back.top+1) bad.push([label,'noisy board under footer', Math.round(play.bottom-back.top)]);
+          }
           if (innerWidth<=1100 && (brief.clientHeight<60 || clock.bottom>back.top)) bad.push([label,'no room to read',brief.clientHeight]);
         }
         return bad;
@@ -145,7 +169,7 @@ try {
         }
       }
     }
-    console.log(lang,examples.count,'spots, 9 layouts');
+    console.log(lang,examples.count,'spots, 10 layouts');
   }
   await resize(844,390);
   await shop();
@@ -157,21 +181,19 @@ try {
   await tap('.salvage-back');
   assert.deepEqual(await save(),start);
   await tap('[data-spot="0"]');
-  const weights=page.locator('.salvage-weights button');
-  const target=parseInt(await page.locator('.scale-target').innerText(),10);
-  const values=await weights.evaluateAll(all=>all.map(b=>Number(b.value)));
-  await weights.first().tap();
+  const touch=locator=>locator.tap();
+  await liftTimber(page,touch);
   assert.equal((await save()).hoursLeft,start.hoursLeft-.5);
   await resize(390,844);
   assert.match(await page.locator('.search-cost').innerText(),/décomptées/);
-  assert.ok(await weights.first().getAttribute('aria-pressed')==='true');
+  assert.equal(await page.locator('.stack-piece.lifted').count(),1);
   await shot('paid');
-  await weights.nth(values.findIndex((v,i)=>i>0 && v+values[0]!==target)).tap();
+  await dropTimber(page,touch);
   assert.match(await page.locator('.search-return').innerText(),/Nouvel essai/);
   await shot('retry');
   await tap('.salvage-retry');
   assert.equal((await save()).hoursLeft,start.hoursLeft-1);
-  await weights.first().tap();
+  await liftTimber(page,touch);
   await tap('.salvage-back');
   assert.equal((await save()).hoursLeft,start.hoursLeft-1,'no double charge on the first move after retry');
   console.log('Free hint, paid first move, rotation, retry and cancel OK');
@@ -182,19 +204,24 @@ try {
     await tap('.place-list-item[data-line="'+index+'"]');
     if(key==='records') {
       await page.locator('.record-albums button').first().tap();
+      await aimRecord(page, 'baskets', true);
+      for (const art of ['cart','sacks']) assert.match(await page.locator('.record-'+art+' image').getAttribute('href'), new RegExp('record-'+art));
       await shot('targets');
-      await page.locator('.record-targets button',{hasText:'Paniers métalliques'}).tap();
-      await tap('.board-records > button');
+      await tap('.record-release');
+      await tap('.record-take');
     } else if(key==='vachette') {
       await page.locator('.vachette-controls button').last().tap();
       for(let gate=0;gate<3;gate++) {
+        const band = await page.locator('.vachette-gate[data-state=active]').boundingBox();
+        await page.touchscreen.tap(band.x+band.width/2,band.y+band.height/2);
         await page.locator('.vachette-arena[data-in-band=true]').waitFor();
         await tap('.vachette-controls button');
       }
       await tap('.vachette-controls button');
     } else {
       await tap('.directory-keys button');
-      await page.locator('.directory-keys button',{hasText:'B / 12'}).tap();
+      for (const i of await slipPath(page)) await page.locator('.post-map button').nth(i).tap();
+      await tap('.post-send');
       await shot('directory');
       await tap('.directory-keys button');
     }
@@ -206,23 +233,26 @@ try {
   console.log('Records, untimed fairground and directory collected in portrait');
 
   // Inspect the exact missed choice. No redeal, payment or extra noise while studying a mistake.
-  for(const [id,key] of [['grocery','records'],['grocery','vachette'],['post','minitel'],['hardware','shelves'],['shed','bench']]) {
+  for(const [id,key] of [['grocery','records'],['grocery','vachette'],['post','minitel'],['hardware','shelves'],['shed','drawers'],['shed','bench']]) {
     const index=await shop('fr',id,key);
     if(await page.locator('.modal.met').isVisible()) await tap('.modal.met .btn-primary');
     await tap('.place-list-item[data-line="'+index+'"]');
     if(key==='records') {
       await page.locator('.record-albums button').first().tap();
-      await page.locator('.record-targets button',{hasText:'Vitrine'}).tap();
+      await aimRecord(page, 'window',true);
+      await tap('.record-release');
       assert.match(await page.locator('.review-noise').innerText(),/\+3.*−1/);
     } else if(key==='vachette') {
       await page.locator('.vachette-controls button').first().tap();
       await page.locator('.review-inspect').waitFor();
     } else if(key==='minitel') {
       await tap('.directory-keys button');
-      await page.locator('.directory-keys button',{hasText:'B / 17'}).tap();
+      for (const i of await slipPath(page,false)) await page.locator('.post-map button').nth(i).tap();
+      await tap('.post-send');
     } else if(key==='shelves') {
-      await page.waitForFunction(()=>!document.querySelector('.lock-housing').classList.contains('aligned'));
-      await tap('.lock-controls button');
+      await snapWire(page);
+    } else if(key==='drawers') {
+      await jamRings(page);
     } else {
       const wrong=await page.evaluate(async () => {
         const { Rummage } = await import('/src/core/rummage.ts');
@@ -233,7 +263,8 @@ try {
         const pile=new Rummage(spotRng(state.seed,'shed','bench',searchAttemptKey(state)),PUZZLE_CURVE[puzzleLevel(state)].rummage);
         return pile.order.findIndex(item=>!pile.reveal(item).good);
       });
-      await page.locator('.rummage-item').nth(wrong).locator('button').last().tap();
+      await boxes(page).nth(wrong).tap();
+      await page.locator('.rummage-actions button').last().tap();
     }
     await page.locator('.search-review').waitFor();
     const saved=await save();
@@ -248,5 +279,5 @@ try {
     await tap('.salvage-back');
   }
   assert.deepEqual(errors,[]);
-  console.log('Record, course, directory, lock and rummage misses reviewed without extra cost');
+  console.log('Record, course, directory, padlock and rummage misses reviewed without extra cost');
 } finally { await browser.close(); }

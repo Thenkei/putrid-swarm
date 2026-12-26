@@ -1,11 +1,212 @@
 /* In the full-size book the clue, the puzzle and the result read top to bottom. */
 .salvage-main, .salvage-brief, .salvage-play { display: contents; }
+#ui > .modal.scavenge { pointer-events: auto; }
+/* Day events can fire on the first paid gesture. Use the margins of the open book. */
+@media (min-width: 1101px) and (min-height: 621px) and (orientation: landscape) {
+  #stage:has(.modal.scavenge) #subtitle {
+    inset: auto auto 36px 8px; width: 215px; padding: 10px 6px;
+    transform: none; font-size: 19px;
+  }
+  #stage:has(.modal.scavenge) #subtitle::before { inset: -10px -8px; mask-image: none; }
+  #stage:has(.modal.scavenge) #toast { inset: 52px 8px auto auto; width: 215px; }
+  #stage:has(.modal.scavenge) .toast { padding: 8px; font-size: 18px; text-align: center; }
+}
+.vachette-rail {
+  position: absolute; bottom: 30px; width: 20%; aspect-ratio: 3.3;
+  background: url('../assets/search/fair-rail.webp') center / contain no-repeat;
+  filter: drop-shadow(2px 3px 1px #442107b5);
+  transform-origin: left center; transform: perspective(320px) rotateY(77deg);
+  pointer-events: none;
+}
+.vachette-rail.closed { transform: perspective(320px) rotateY(0); }
+.vachette-arena .vachette-track { background: linear-gradient(#1a1008ed, #392211ec); }
+.vachette-dust {
+  position: absolute; bottom: 30px; width: 7%; aspect-ratio: 2; pointer-events: none;
+  background: radial-gradient(ellipse at 42% 60%,#ffdfa5 5%,#db9d56a1 31%,transparent 62%),
+    radial-gradient(ellipse at 70% 50%, #f7bd78bf, transparent 44%);
+}
+.vachette-gate b { display: none; }
+.vachette-arena:not(:has(.vachette-guide)) .vachette-gate[data-state=active] b {
+  display: block; position: absolute; left: 50%; translate: -50%; height: 100%;
+  background: #fffce7; box-shadow: 0 0 0 1px #59300c;
+}
+.vachette-arena[data-centred=true] .vachette-marker {
+  background: #ffe67b; box-shadow: 0 0 0 1px #4f2c07, 0 0 7px 3px #fff3ae;
+}
+.vachette-arena[data-impact=miss] .vachette-marker { background: #ff7148; box-shadow: 0 0 7px #ff5b27; }
+.vachette-arena .vachette-gate[data-state=closed] {
+  inset-block: 4px; background: url('../assets/search/fair-bolt.webp') center / contain no-repeat;
+  border: none;
+}
+.vachette-arena[data-in-band=true] .vachette-gate[data-state=active] {
+  border-color: #fffdd1; box-shadow: 0 0 8px #f7ac43, inset 0 0 6px #ffeda3;
+}
+/* The little black and cream arrow is cut into the moving latch. Once the marker
+   reaches it the stripe and catch light up together, clear of the player's thumb. */
+.vachette-arena[data-in-band=false] .vachette-gate[data-state=active]:not([data-slide=still])::after {
+  content: ''; position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: min(18px, 85%); height: 13px;
+  background: #281508;
+  clip-path: polygon(0 34%, 53% 34%, 53% 0, 100% 50%, 53% 100%, 53% 66%, 0 66%);
+}
+.vachette-gate[data-slide=toward]::after { scale: -1 1; }
+.vachette-arena[data-in-band=false] .vachette-gate[data-state=active]:not([data-slide=still])::before {
+  content: ''; position: absolute; inset: 0 14%; background: #ffe3a3c4;
+}
+.vachette-arena[data-in-band=true] + .vachette-controls .salvage-piece {
+  color: #281809; background: linear-gradient(#fff0aa,#efb856); border-color: #ffe7b0;
+  text-shadow: none; box-shadow: inset 0 0 0 2px #8f521c, 0 0 5px #eba748;
+}
+.salvage-case[data-hint] .vachette-gate[data-state=active] {
+  outline: 2px solid #ffebb0;
+  outline-offset: 2px;
+}
+.vachette-arena[data-passed=true] .vachette-marker { background: #ff9169; }
+/* Keep the catch under the thumb as the two-line approach changes to a short cue. */
+@media (max-width: 740px), (max-height: 415px) {
+  .scavenge .vachette-case:has(.vachette-brake) .salvage-status { min-height: 48px; line-height: 1.15; }
+}
+.vachette-arena .vachette-marker::before {
+  content: ''; position: absolute; top: -10px; left: 50%; translate: -50% 0;
+  border: 8px solid transparent; border-top: 11px solid #fffbd4; filter: drop-shadow(0 1px 2px #271203);
+}
+.vachette-arena.braking .vachette-marker { box-shadow: 0 0 2px 3px #a4d5e0; }
+.vachette-guide {
+  position: absolute; width: 100%; height: 54px; left: 0; bottom: 0;
+  margin: 0; opacity: 0; cursor: ew-resize; touch-action: none;
+}
+.vachette-arena:has(.vachette-guide:focus-visible) .vachette-track { outline: 2px solid #ffcc78; outline-offset: -2px; }
+.vachette-controls .vachette-brake {
+  touch-action: none;
+  background: linear-gradient(var(--gauge, #ffd176),#b77929) left bottom / var(--breath,100%) 4px no-repeat, linear-gradient(#635741, #443c30);
+}
+.vachette-brake[data-steady=true] { --gauge: #fffdec; border-color: #ffdf97; }
+@media (prefers-reduced-motion: no-preference) {
+  .vachette-arena[data-impact=miss] .vachette-rail:not(.closed) { animation: gate-clank .26s ease-out; }
+  @keyframes gate-clank {
+    30% { transform: perspective(320px) rotateY(44deg); }
+    70% { transform: perspective(320px) rotateY(86deg); }
+  }
+  .vachette-rail.closed { transition: transform .32s cubic-bezier(.26,.65,.49,1.35); }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .scavenge .salvage-case:has(:is(.board-directory,.board-records)) .salvage-photo { min-height: 65px; }
+  .scavenge .salvage-case:has(:is(.board-directory,.board-records)) .salvage-brief { padding-block: 5px; }
+  .scavenge .salvage-case:has(:is(.board-directory,.board-records)) .salvage-clue { margin-block: 5px; }
+}
 .scavenge .search-cost.paid { color: #ffdfa3; font-weight: 600; }
 .scavenge .vachette-cost .paid { color: #734322; }
+
+/* A pencil note takes the place of the story. Both size the same row so
+   revealing the note never moves a grip, a dial or a timed control. */
+.salvage-foot { display: contents; }
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .scavenge .salvage-brief:has(.salvage-instruction:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) max-content;
+    grid-template-areas: 'title tab' 'words words' 'stakes stakes';
+    grid-auto-rows: max-content;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .salvage-brief h2 { grid-area: title; text-wrap: balance; }
+  .salvage-instruction:not([hidden]) { display: contents; }
+  .salvage-clue, .salvage-note { grid-area: words; }
+  .salvage-stakes {
+    grid-area: stakes;
+    font: 18px/1.2 var(--hud-font);
+    color: #5e4026;
+    padding: 8px 0 11px;
+    border-top: 1px solid #a48c6896;
+  }
+  .scavenge .salvage-instruction span.salvage-note {
+    display: block;
+    padding: 1px 5px 1px 13px;
+    margin-block: 8px 12px;
+    border-left: 2px solid #97521e;
+    color: #593213;
+    font: 18px/1.23 var(--hud-font);
+    text-wrap: pretty;
+    background: linear-gradient(90deg, #ba773418, transparent 90%);
+  }
+  .salvage-case:not([data-hint]) .salvage-note,
+  .salvage-case[data-hint] .salvage-clue { visibility: hidden; }
+  @media (prefers-reduced-motion: no-preference) {
+    .salvage-case[data-hint] .salvage-note { animation: read-note .14s ease-out; }
+    @keyframes read-note { from { opacity: .4; } }
+  }
+  .scavenge .salvage-hint {
+    margin: 0;
+    transform: none;
+    text-decoration: none;
+    grid-area: tab;
+    position: relative;
+    min-height: 44px;
+    min-width: 44px;
+    width: 6.1em;
+    white-space: nowrap;
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    align-items: center;
+    font: 400 19px/1.1 Kalam, 'Segoe Print', 'Bradley Hand', cursive;
+    color: #713411;
+    background: none;
+    border: 0;
+    cursor: pointer;
+  }
+  .salvage-hint::before {
+    content: '?';
+    display: grid;
+    place-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    line-height: 1;
+    padding-top: 2px;
+    border: 1.5px solid currentColor;
+    border-radius: 52% 47% 54% 46%;
+    transform: rotate(-6deg);
+  }
+  .salvage-hint[aria-expanded=true]::before { content: '×'; transform: none; }
+  .scavenge .salvage-hint:is(:hover,:focus-visible) { color: #391e0f; }
+  .salvage-hint:is(:hover,:focus-visible,[aria-expanded=true])::before { background: #ffedba; }
+  .scavenge .salvage-hint:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 4px; }
+  .salvage-foot .salvage-back::before { content: '←'; display: inline-block; margin-right: 5px; }
+  .scavenge .salvage-sheet { padding: 20px 26px 10px; }
+  .scavenge .salvage-brief h2 { font-size: 32px; }
+  .scavenge .salvage-clue { margin-block: 7px 12px; }
+  .salvage-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+    padding-top: 5px;
+  }
+  .salvage-foot .salvage-status { flex: 1; min-height: 1.15em; margin: 0; text-align: right; text-wrap: balance; }
+  .salvage-foot .salvage-back { min-height: 44px; flex: none; font-size: 18px; }
+}
 
 /* The puzzle uses the physical viewport independently of the room behind it. */
 @media (max-width: 1100px), (max-height: 620px), (orientation: portrait) {
   #stage:has(.scavenge) { overflow: visible; }
+  /* The compact book has no margins. Keep spoken lines on the photograph. */
+  #stage:has(.modal.scavenge) #subtitle {
+    inset: calc(50% - (50dvh - 5px) / var(--stage-scale)) auto auto 50%;
+    width: max-content; max-width: min(94vw, 560px); padding: 5px 8px;
+    transform-origin: top center;
+    transform: translateX(-50%) scale(calc(1 / var(--stage-scale)));
+    font-size: 15px; line-height: 1.15; background: #100b07eb;
+  }
+  #stage:has(.modal.scavenge) #subtitle::before { content: none; }
+  @media (orientation: landscape) and (min-width: 450px) {
+    #stage:has(.modal.scavenge) #subtitle {
+      left: calc(50% - min(50vw - 9px, 467px) / var(--stage-scale));
+      max-width: min(100vw - 294px, clamp(186px, 36vw, 342px));
+      transform-origin: top left; transform: scale(calc(1 / var(--stage-scale)));
+    }
+  }
   .modal.scavenge {
     inset: 50% auto auto 50%;
     width: 100vw;
@@ -17,7 +218,8 @@
   .scavenge .salvage-case {
     width: min(100%, 940px);
     height: min(100%, 620px);
-    grid-template-columns: clamp(186px, 36vw, 342px) minmax(0, 1fr);
+    /* A short landscape phone needs the same board width as the 480px layout. */
+    grid-template-columns: min(100vw - 294px, clamp(186px, 36vw, 342px)) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'photo play' 'brief play' 'back status';
     background:
@@ -76,6 +278,8 @@
   }
   .scavenge .salvage-board { padding: 12px; min-width: 0; box-shadow: inset 0 0 0 1px #91806355, 0 5px 10px #0f0b0666; }
   .scavenge .salvage-piece { font-size: 18px; min-height: 44px; min-width: 44px; overflow-wrap: anywhere; }
+  /* It worked: the board lights up while the last gesture plays out. */
+  .scavenge .salvage-board.solved { box-shadow: inset 0 0 0 2px #e6c784, inset 0 0 30px #f0b95459, 0 5px 10px #0f0b0666; transition: box-shadow .18s ease-out; }
   .scavenge .salvage-status, .scavenge .salvage-back {
     min-height: 44px;
     margin: 0;
@@ -86,39 +290,34 @@
   .scavenge .salvage-status { grid-area: status; align-content: center; }
   .scavenge .salvage-back { grid-area: back; text-align: left; }
   .scavenge .salvage-back:focus-visible { outline-offset: -3px; }
-  .scavenge .rummage-pile { grid-template-columns: repeat(auto-fit,minmax(min(100%, 132px), 1fr)); gap: 9px 5px; }
-  .scavenge .rummage-item { min-width: 0; padding: 6px; }
-  .scavenge .rummage-item strong { font-size: 16px; }
-  .scavenge .rummage-item:has(> button:first-child) { grid-template-columns: 21px 1fr; }
-  .scavenge .rummage-item > button:first-child, .scavenge .rummage-actions { grid-column: 1 / -1; }
-  .scavenge .rummage-noise { position: sticky; top: 0; z-index: 1; background: #313329; padding: 3px; }
-  .scavenge :is(.salvage-main,.salvage-play):has(.rummage-noise) { scroll-padding-top: 32px; }
-  .scavenge .rummage-reveal { min-height: 1.55em; }
-  .scavenge .rummage-actions .salvage-piece { font-size: 15px; }
-  .scavenge .salvage-weights { grid-template-columns: repeat(auto-fit,minmax(52px,1fr)); }
-  .scavenge .board-padlock { padding-top: 45px; gap: 14px; }
   .scavenge .board-vachette { padding: 6px; }
   .scavenge .vachette-arena { height: clamp(118px,45cqw,275px); }
   .scavenge .vachette-controls { gap: 5px; }
-  .scavenge .record-albums .salvage-piece, .scavenge .record-targets .salvage-piece { padding-inline: 5px; font-size: 16px; }
+  .scavenge .record-albums .salvage-piece { padding-inline: 5px; font-size: 16px; }
   .scavenge .directory-screen .salvage-piece { font-size: 16px; }
   @media (max-width: 740px), (max-height: 415px) {
     .scavenge .salvage-play { padding: 6px; }
     .scavenge .salvage-brief { padding: 8px; }
-    .scavenge .salvage-board:not(.board-padlock) { padding: 7px; }
-    .scavenge .wire-grid { --tile: 44px; }
+    .scavenge .salvage-board { padding: 7px; }
+    .scavenge .wire-casing { --tile: 44px; --frame: 9px; --room: 4px; }
     .scavenge .board-circuit { padding-block: 4px; }
     .scavenge .board-circuit > .salvage-piece { margin-top: 6px; }
-    .scavenge .wire-grid::before, .scavenge .wire-grid::after { font-size: 22px; }
     .scavenge .salvage-piece { padding-inline: 4px; font-size: 16px; }
     .scavenge .salvage-readout { gap: 14px; }
     .scavenge .salvage-readout b { font-size: 23px; }
     .scavenge .salvage-reveal p { font-size: 16px; }
     .scavenge .salvage-status { font-size: 16px; padding: 4px 7px; }
   }
+  /* Four rows of tiles and the button under them, on the shortest phones held sideways. */
+  @media (orientation: landscape) and (max-height: 340px) {
+    .scavenge .wire-casing { --frame: 5px; --room: 1px; }
+    .scavenge .wire-casing::after { scale: .86; transform-origin: 0 50%; }
+    .scavenge .board-circuit { padding-block: 2px; }
+    .scavenge .board-circuit > .salvage-piece { margin-top: 4px; }
+  }
   /* Give the hint its own hit area next to the heading on short screens.
      The clue and any stakes still belong to the same scrollable page. */
-  @media (orientation: landscape) and (max-height: 520px) {
+  @media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-height: 760px) {
     .scavenge .salvage-brief:has(.salvage-hint) {
       display: grid;
       grid-template-columns: minmax(0,1fr) 44px;
@@ -145,7 +344,7 @@
   }
   /* A noisy street, a damaged door and a late return can all be announced
      at once. Leave the clue and its hint reachable on a short phone. */
-  @media (orientation: landscape) and (max-height: 380px) {
+  @media (orientation: landscape) and (max-height: 380px), (orientation: portrait) and (max-height: 640px) {
     .scavenge :is(.salvage-photo,.vachette-cost) .street-noise {
       display: flex;
       width: fit-content;
@@ -162,9 +361,13 @@
     .scavenge .salvage-caption small { font-size: 15px; line-height: 1.08; }
     .scavenge .salvage-brief { padding: 5px 7px; }
   }
-  /* Portrait has one reading area. The cost and exit stay visible while the
-     player works through the six containers or reads a lengthy hint. */
-  @media (orientation: portrait), (max-width: 465px) {
+  /* On the shortest ones the heading says enough: the name of the spot gives its line to the clue. */
+  @media (orientation: landscape) and (max-height: 330px) {
+    .scavenge .salvage-caption strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .scavenge :is(.salvage-caption small, .vachette-cost) { font-size: 14px; }
+  }
+  /* The cost and exit stay visible while the player reads a lengthy hint. */
+  @media (orientation: portrait), (max-width: 449px) {
     .scavenge .salvage-case {
       width: min(100%, 580px);
       height: auto;
@@ -181,15 +384,27 @@
     .scavenge .salvage-back { padding-inline: 9px; }
     .scavenge .salvage-status { text-align: right; }
   }
+  /* A finger cannot scroll a draggable object out from behind the footer.
+     Give the board its own space. The briefing can scroll independently. */
+  @media (orientation: portrait) and (max-height: 760px) {
+    .scavenge .salvage-main {
+      display: grid;
+      grid-template-areas: 'brief' 'play';
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(68px, 1fr) max-content;
+    }
+    .scavenge .salvage-brief { overflow: auto; padding-block: 4px; }
+    .scavenge .salvage-clue { margin-block: 5px; }
+  }
+  @media (orientation: portrait) and (max-height: 640px) {
+    .scavenge .salvage-caption strong { font-size: 17px; }
+    .scavenge .salvage-brief h2 { font-size: 20px; }
+    .scavenge .salvage-clue { font-size: 15px; line-height: 1.15; margin-block: 3px; }
+    .scavenge .salvage-play { padding-block: 4px; }
+  }
 }
 @container play (max-width: 355px) {
-  .scavenge .directory-screen { padding: 8px; }
-  .scavenge .salvage-weights { grid-template-columns: repeat(auto-fit,minmax(46px,1fr)); gap: 4px; }
-  .scavenge .record-albums, .scavenge .record-targets { gap: 4px; }
-  .scavenge .record-albums .salvage-piece { font-size: 14px; }
-  .scavenge .board-padlock { gap: 6px; padding-inline: 5px; flex-wrap: nowrap; }
-  .scavenge .lock-housing { flex-basis: 132px; }
-  .scavenge .lock-shackle { left: 18px; }
-  .scavenge .lock-controls { gap: 5px; }
-  .scavenge .rummage-pile { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .scavenge .directory-screen { padding-inline: 9%; }
+  .scavenge .record-albums { gap: 4px; }
+  .scavenge .record-albums .salvage-piece { font: 600 15px/1.1 var(--hud-font); }
 }

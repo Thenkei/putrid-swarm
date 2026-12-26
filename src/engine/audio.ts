@@ -86,7 +86,7 @@ export type Sfx =
   | 'step_gravel'
   | 'yard_cat'
   | 'cat_bonnet'
-  | 'village_bell' | 'shop_keys' | 'well_plop' | 'dawn_swallows'
+  | 'village_bell' | 'alarm_clock' | 'shop_keys' | 'well_plop' | 'dawn_swallows'
   | 'chew'
   | 'clap'
   | 'rabbit_bolt'
@@ -279,7 +279,7 @@ interface Hum {
 }
 
 /** Sounds held at a level: the recording of the same name, or a synthesised stand-in. */
-export type HumId = 'radio_static' | 'radio_whistle' | 'relay_hum';
+export type HumId = 'radio_static' | 'radio_whistle' | 'relay_hum' | 'pa_howl';
 /** Seconds a held recording loops over, when its file is longer than its loop (tools/audio-manifest.mjs). */
 const HUM_LOOP_END: Partial<Record<HumId, number>> = { relay_hum: 5.7 };
 
@@ -864,6 +864,15 @@ class AudioEngine {
       osc.connect(amp);
       osc.start();
       return { source: osc, amp, base: 0.035, pitch: osc.frequency };
+    }
+    if (name === 'pa_howl') {
+      // A mic hearing its own speaker: one note, with the edge an overdriven cone puts on it.
+      const osc = this.ctx.createOscillator();
+      osc.setPeriodicWave(this.ctx.createPeriodicWave(new Float32Array([0, 1, 0.34, 0.2, 0.07, 0.04]), new Float32Array(6)));
+      osc.frequency.value = 600;
+      osc.connect(amp);
+      osc.start();
+      return { source: osc, amp, base: 0.055, pitch: osc.frequency };
     }
     if (name === 'relay_hum') {
       // Mains hum through a transformer, until the recording is there.
@@ -1596,6 +1605,16 @@ class AudioEngine {
         this.tone('sine', 2450, 3300, .105, .028);
         this.tone('sine', 3000, 2600, .09, .024, .16);
         this.tone('sine', 2340, 2890, .13, .015, .88);
+        break;
+      case 'alarm_clock':
+        // Spring hammer alternating between two small, slightly mismatched bells.
+        for (let i = 0; i < 9; i++) {
+          const at = i * .058;
+          const pitch = i % 2 ? 1970 : 1770;
+          this.tone('sine', pitch, pitch * .996, .19, .013, at);
+          this.tone('sine', pitch * 2.67, pitch * 2.65, .072, .004, at);
+          this.noise('bandpass', 2400, 1700, .018, .014, at);
+        }
         break;
       case 'village_bell':
         this.tone('sine', 348, 345, 1.4, .04);

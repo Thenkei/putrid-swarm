@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { GATE_HALF_ANGLE, Padlock } from '../src/core/padlock';
+import { planCircuit } from '../src/core/circuit-plan';
 import { createRng } from '../src/core/rng';
 import { catchBands, catchResult, inBand, NEEDLE_PACE, needleAt } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../src/core/difficulty';
 import { probeCost, Rummage, RUMMAGE, type LoudCost, type RummageShape, type TakeResult } from '../src/core/rummage';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, scaleWeights, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitTiles, circuitTurnMinutes, spotRng, traceCircuit, turnTile, type CatchMotion, type CircuitBoard } from '../src/core/scavenge';
 import { LAST_NIGHT } from '../src/core/data/waves';
 import { caseOpened } from '../src/core/crossbow';
 import { LOCATIONS, SEARCH_HOURS } from '../src/core/data/locations';
@@ -13,6 +13,8 @@ import { loseDaylight, newGame, prepareSearch, searchAttemptKey, travelTo } from
 import { deserialize, serialize } from '../src/core/save';
 import { scavengeEn } from '../src/i18n/scavenge-en';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
+import { lockerShellsTaken } from '../src/core/shells';
+import { LOCATION_IDS } from '../src/core/types';
 
 /** The app never advances a frame by more than this (`MAX_FRAME` in engine/app.ts). */
 const SLOWEST_FRAME = 0.1;
@@ -49,7 +51,80 @@ it('banks only one box when Hugo leaves the mower drawer early, including across
   expect(prepareSearch(loaded, index)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
 });
 
+it('allows exactly the five rummages to cash out a box, closing the spot and recording only the actual haul', () => {
+  let count = 0;
+  for (const id of LOCATION_IDS) {
+    const visit = travelTo({ ...newGame(21), day: 4 }, id);
+    if (!visit.ok) throw new Error(id);
+    LOCATIONS[id].spots.forEach((spot, index) => {
+      const entries: Readonly<Record<string, { kind: string }>> = scavengeEn.spots[id];
+      expect(!!spot.splitLot).toBe(entries[spot.key]!.kind === 'rummage');
+      if (!spot.splitLot) return;
+      count++;
+      const attempt = prepareSearch({ ...visit.value.state, encounter: null }, index);
+      if (!attempt.ok) throw new Error(spot.key);
+      for (const finish of ['clean', 'plain', 'rough'] as const) {
+        const one = attempt.value.graded(finish, 'oneBox');
+        const both = attempt.value.graded(finish);
+        for (const [key, full] of Object.entries(both.loot))
+          expect(one.loot[key as keyof typeof one.loot]).toBe(Math.floor(full / 2));
+        expect(one.state.rng).toEqual(both.state.rng);
+        expect(one.state.hoursLeft).toBe(attempt.value.paid.hoursLeft);
+        const loaded = deserialize(serialize(one.state))!;
+        expect(loaded.locations[id].searched).toContain(index);
+        for (const [key, kept] of Object.entries(one.loot)) {
+          const resource = key as keyof typeof one.loot;
+          expect(loaded.outing!.trunk[resource]).toBe(visit.value.state.outing!.trunk[resource] + kept);
+        }
+        if (id === 'police') {
+          expect(one.shells).toBe(Math.floor(both.shells! / 2));
+          expect(loaded.outing?.shells).toBe(one.shells);
+          expect(lockerShellsTaken(loaded)).toEqual({ day: 4, shells: one.shells });
+        }
+      }
+    });
+  }
+  expect(count).toBe(5);
+});
+
 describe('salvage circuits', () => {
+  it('keeps the end of a draft unturned, identifies incompatible pieces and rejects skipped tiles', () => {
+    const board: CircuitBoard = { side: 3, tiles: [5, 6, 9, 12, 3, 10, 5, 6, 3], inlet: 0, outlet: 1, par: 5 };
+    expect(planCircuit(board, [0], 0)).toMatchObject({ state: 'open', turns: 0 });
+    expect(planCircuit(board, [0, 1], 0)).toMatchObject({ state: 'open', turns: 1 });
+    expect(planCircuit(board, [0, 3], 0)).toMatchObject({ state: 'straight', errorAt: 0 });
+    expect(planCircuit(board, [0, 1, 2], 0)).toMatchObject({ state: 'elbow', errorAt: 1 });
+    for (const path of [[1], [0, 2], [0, 1, 0], [0, 1, 5], [0, 1, 4, 5, 8]]) {
+      expect(planCircuit(board, path, 0).state).toBe('gap');
+    }
+    const edge: CircuitBoard = { ...board, tiles: board.tiles.map(() => 10) };
+    expect(planCircuit(edge, [0, 1, 2, 3], 0)).toMatchObject({ state: 'gap', errorAt: 2 });
+  });
+
+  it.each(PUZZLE_LEVELS)('previews the exact rotations and cost of a drawn route at level %i without moving a tile', level => {
+    for (let seed = 0; seed < 100; seed++) {
+      const board = circuitTiles(createRng(seed), PUZZLE_CURVE[level].circuit);
+      const path = solve(board);
+      const before = [...board.tiles];
+      const used = circuitFreeTurns(board) - 1;
+      const plan = planCircuit(board, path, used);
+      expect(board.tiles).toEqual(before);
+      expect(plan.state).toBe('complete');
+      let turned = used, minutes = 0;
+      plan.rotations.forEach((n, cell) => {
+        expect(n).toBeLessThan(4);
+        for (let j = 0; j < n; j++) {
+          board.tiles[cell] = turnTile(board.tiles[cell]!);
+          minutes += circuitTurnMinutes(board, ++turned);
+        }
+      });
+      expect(plan.turns).toBe(turned - used);
+      expect(plan.minutes).toBe(minutes);
+      expect(traceCircuit(board)).toEqual({ complete: true, lit: new Set(path) });
+      expect(planCircuit(board, path, turned)).toMatchObject({ state: 'complete', turns: 0, minutes: 0 });
+    }
+  });
+
   it('only powers pieces joined to the inlet and stops at a broken connection', () => {
     const board: CircuitBoard = { side: 3, tiles: [3, 6, 3, 10, 10, 10, 5, 3, 6], inlet: 1, outlet: 1, par: 0 };
     expect(traceCircuit(board)).toEqual({ lit: new Set([3, 4, 5]), complete: true });
@@ -127,10 +202,10 @@ describe('salvage circuits', () => {
     const visit = travelTo(newGame(7), 'hardware');
     if (!visit.ok) throw new Error('The hardware store is reachable on day one');
     const town = visit.value.state;
-    const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'meshrolls');
+    const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'detector');
     const attempt = prepareSearch(town, index);
-    if (!attempt.ok) throw new Error('The mesh rolls are searchable');
-    const deal = (state: typeof town) => circuitTiles(spotRng(state.seed, 'hardware', 'meshrolls', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);
+    if (!attempt.ok) throw new Error('The detector is searchable');
+    const deal = (state: typeof town) => circuitTiles(spotRng(state.seed, 'hardware', 'detector', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);
     expect(deal(town)).toEqual(deal(town));
     expect(deal(attempt.value.failure)).not.toEqual(deal(town));
   });
@@ -193,38 +268,6 @@ function solve({ side, tiles, inlet, outlet }: CircuitBoard): number[] {
   return route;
 }
 
-describe('padlock rings', () => {
-  it('accepts either edge of twelve o’clock and keeps earlier catches through a miss', () => {
-    const lock = new Padlock(createRng(12), 1);
-    expect(lock.catchRing()).toBe(false);
-    lock.advance((360 - GATE_HALF_ANGLE - lock.angles[0]!) / 94);
-    expect(lock.catchRing()).toBe(true);
-    expect(lock.catchRing()).toBe(false);
-    lock.advance((lock.angles[1]! - GATE_HALF_ANGLE) / 116);
-    expect(lock.catchRing()).toBe(true);
-    lock.advance((360 - lock.angles[2]!) / 142);
-    expect(lock.catchRing()).toBe(true);
-    lock.advance(100);
-    expect(lock.open).toBe(true);
-    expect(lock.angles).toEqual([0, 0, 0]);
-    expect(lock.catchRing()).toBe(false);
-  });
-
-  it.each(PUZZLE_LEVELS)('keeps every gate open long enough, and opens for a player on the slowest frames, at level %i', level => {
-    const pace = PUZZLE_CURVE[level].ringPace;
-    for (const speed of new Padlock(createRng(0), pace).speeds) expect((2 * GATE_HALF_ANGLE) / Math.abs(speed)).toBeGreaterThanOrEqual(FAIR_WINDOW);
-    for (let seed = 0; seed < 300; seed++) {
-      const lock = new Padlock(createRng(seed), pace);
-      // Presses on the first frame the notch shows inside the guide: no ring can jump the gate between two frames.
-      for (let frame = 0; frame < 100 && !lock.open; frame++) {
-        lock.advance(SLOWEST_FRAME);
-        if (lock.aligned) expect(lock.catchRing()).toBe(true);
-      }
-      expect(lock.open).toBe(true);
-    }
-  });
-});
-
 describe('the fairground', () => {
   it('accepts both edges of a gate and distinguishes early and late closures', () => {
     expect(gateResult(GATE_WINDOW.opens - 0.001)).toBe('early');
@@ -256,10 +299,21 @@ describe('the fairground', () => {
 describe('timing bands', () => {
   it('reports the direction of the miss, accepting either edge on both sweeps', () => {
     for (const phase of [.25, 1.75]) {
-      expect(catchResult(phase, .2, .4, .1)).toBe(phase < 1 ? 'early' : 'late');
-      expect(catchResult(phase, .6, .4, .1)).toBe(phase < 1 ? 'late' : 'early');
-      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1)).toBe('caught');
+      expect(catchResult(phase, .2, .4, .1, 'swing')).toBe(phase < 1 ? 'early' : 'late');
+      expect(catchResult(phase, .6, .4, .1, 'swing')).toBe(phase < 1 ? 'late' : 'early');
+      for (const pos of [.4,.45,.5]) expect(catchResult(phase, pos, .4, .1, 'swing')).toBe('caught');
     }
+  });
+  it('tells which side of the band a wheel was on, across the top of the turn as well', () => {
+    for (const phase of [.3, 1.3]) {
+      const result = (position: number, start: number) => catchResult(phase, position, start, .2, 'spin');
+      expect([result(.2, .4), result(.4, .4), result(.6, .4), result(.7, .4)]).toEqual(['early', 'caught', 'caught', 'late']);
+      // Just past twelve o'clock the band at nine is behind the spoke; just before twelve the band at one is ahead of it.
+      expect(result(.05, .75)).toBe('late');
+      expect(result(.95, .1)).toBe('early');
+    }
+    // One way round, a whole turn to each half of the phase, never back.
+    expect([0, .25, .75, 1, 1.25].map(phase => needleAt(phase, 'spin'))).toEqual([0, .25, .75, 0, .25]);
   });
   it.each(PUZZLE_LEVELS)('keeps both bands on the track, apart, and moves the second one between attempts at level %i', level => {
     const width = PUZZLE_CURVE[level].catchWidth;
@@ -280,7 +334,7 @@ describe('timing bands', () => {
     const width = PUZZLE_CURVE[level].catchWidth;
     const starts = new Set<number>();
     for (let seed = 0; seed < 300; seed++) for (const start of catchBands(createRng(seed), width)) starts.add(start);
-    const motions: readonly CatchMotion[] = ['slide', 'swing', 'rise'];
+    const motions: readonly CatchMotion[] = ['swing', 'spin'];
     const samples = 4000;
     for (const motion of motions) {
       // The outward half-sweep, finely sampled; the way back mirrors it.
@@ -289,7 +343,10 @@ describe('timing bands', () => {
         const dwell = track.filter(position => inBand(position, start, width)).length / samples / NEEDLE_PACE;
         expect(dwell).toBeGreaterThanOrEqual(FAIR_WINDOW);
       }
-      const longestStep = Math.max(...track.map((position, i) => Math.abs(needleAt(i / samples + SLOWEST_FRAME * NEEDLE_PACE, motion) - position)));
+      const longestStep = Math.max(...track.map((position, i) => {
+        const step = Math.abs(needleAt(i / samples + SLOWEST_FRAME * NEEDLE_PACE, motion) - position);
+        return Math.min(step, 1 - step); // A wheel goes from the end of one turn straight into the next.
+      }));
       expect(longestStep).toBeLessThan(width);
     }
   });
@@ -408,20 +465,6 @@ describe('rummage', () => {
   });
 });
 
-describe('scale tags', () => {
-  it.each(PUZZLE_LEVELS)('shows distinct tags, two of which always make up the target, at level %i', level => {
-    const shape = PUZZLE_CURVE[level].scale;
-    for (let seed = 0; seed < 300; seed++) {
-      const { weights, target } = scaleWeights(createRng(seed), shape);
-      expect(weights).toHaveLength(shape.tags);
-      expect(new Set(weights).size).toBe(shape.tags);
-      expect(Math.min(...weights)).toBeGreaterThanOrEqual(1);
-      expect(Math.max(...weights)).toBeLessThanOrEqual(shape.heaviest);
-      expect(weights.some((a, i) => weights.some((b, j) => i < j && a + b === target))).toBe(true);
-    }
-  });
-});
-
 describe('the puzzle difficulty curve', () => {
   it('keeps the opening days at the first level and reaches the last on the final day', () => {
     const levels = Array.from({ length: LAST_NIGHT }, (_, i) => puzzleLevel({ day: i + 1 }));
@@ -434,11 +477,25 @@ describe('the puzzle difficulty curve', () => {
       const now = PUZZLE_CURVE[level];
       const before = PUZZLE_CURVE[(level - 1) as PuzzleLevel];
       expect(now.catchWidth).toBeLessThan(before.catchWidth);
-      expect(now.ringPace).toBeGreaterThan(before.ringPace);
       expect(now.circuit.side).toBeGreaterThanOrEqual(before.circuit.side);
       expect(now.circuit.minRoute).toBeGreaterThanOrEqual(before.circuit.minRoute);
       expect(now.scale.tags).toBeGreaterThan(before.scale.tags);
       expect(now.scale.heaviest).toBeGreaterThan(before.scale.heaviest);
+      expect(now.stack.pieces).toBeGreaterThan(before.stack.pieces);
+      expect(now.stack.moves).toBeGreaterThan(before.stack.moves);
+      expect(now.stack.loose).toBeGreaterThanOrEqual(before.stack.loose);
+      expect(now.haul.snags).toBeGreaterThanOrEqual(before.haul.snags);
+      expect(now.haul.bite[0]).toBeGreaterThan(before.haul.bite[0]);
+      expect(now.haul.bite[1]).toBeGreaterThan(before.haul.bite[1]);
+      expect(now.reach.blows).toBeGreaterThan(before.reach.blows);
+      expect(now.reach.pause).toBeLessThan(before.reach.pause);
+      expect(now.reach.warning).toBeLessThan(before.reach.warning);
+      // A deep notch felt from no further off, and shallow ones that come no less close to it.
+      now.rings.slope.forEach((rise, away) => expect(rise).toBeLessThanOrEqual(before.rings.slope[away]!));
+      expect(now.rings.shallow.reduce((a, b) => a + b)).toBeGreaterThan(before.rings.shallow.reduce((a, b) => a + b));
+      expect(now.pins.pins).toBeGreaterThan(before.pins.pins);
+      expect(now.pins.play).toBeLessThan(before.pins.play);
+      expect(now.pins.tell).toBeLessThan(before.pins.tell);
       expect(now.rummage.noise).toBeLessThanOrEqual(before.rummage.noise);
       expect(now.rummage.loudCost).toBeGreaterThanOrEqual(before.rummage.loudCost);
       expect(carelessOdds(now.rummage)).toBeLessThan(carelessOdds(before.rummage));
@@ -464,9 +521,6 @@ describe('the puzzle difficulty curve', () => {
     expect(circuitTiles(createRng(1), opening.circuit)).toMatchObject({ side: 3, tiles: [5, 9, 5, 6, 10, 10, 3, 3, 3], inlet: 1, outlet: 0 });
     expect(circuitTiles(createRng(2), opening.circuit)).toMatchObject({ side: 3, tiles: [10, 3, 10, 3, 9, 10, 12, 5, 3], inlet: 2, outlet: 0 });
     expect(catchBands(createRng(1), opening.catchWidth)).toEqual([0.28, 0.59]);
-    expect(new Padlock(createRng(1), opening.ringPace)).toMatchObject({ angles: [209, 65, 186], speeds: [94, -116, 142] });
-    expect(scaleWeights(createRng(1), opening.scale)).toEqual({ weights: [5, 3, 7, 2, 8], target: 5 });
-    expect(scaleWeights(createRng(2), opening.scale)).toEqual({ weights: [8, 7, 5, 4, 1], target: 6 });
     const pile = (seed: number) => {
       const dealt = new Rummage(createRng(seed), opening.rummage);
       return { order: dealt.order, good: PILE.filter(item => dealt.reveal(item).good), costs: PILE.map(item => dealt.cost(item)), noise: dealt.noiseLeft };

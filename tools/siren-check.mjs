@@ -194,7 +194,7 @@ async function findSteps(phone) {
   const state = await saved(page);
   const board = circuitTiles(spotRng(state.seed, 'townhall', 'siren', searchAttemptKey(state)), PUZZLE_CURVE[puzzleLevel(state)].circuit);
   for (const [cell, turns] of circuitTurns(board)) for (let n = 0; n < turns; n++) await page.locator('.wire-grid button').nth(cell).click();
-  await page.getByRole('button', { name: 'Tester le passage', exact: true }).click();
+  await page.getByRole('button', { name: 'Lampe allumée · Tester', exact: true }).click();
   // No toast telling what to do with it: a card, with the notice and what Hugo makes of it.
   const card = page.locator('dialog.siren-find[open]');
   await card.waitFor();

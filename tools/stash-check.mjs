@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { fillTimberOrder } from './timber.mjs';
 import { clockLabel, concealSpot, newCampaign, travelTo, visitBudget } from '../src/core/game.ts';
 import { LOCATIONS } from '../src/core/data/locations.ts';
 
@@ -129,12 +130,7 @@ async function visit(lang,touch) {
       assert.equal(hit,'0');
     }
     await act(spot);
-    const goal=parseInt(await page.locator('.scale-target').innerText(),10);
-    const weights=page.locator('.salvage-weights button');
-    const values=await weights.evaluateAll(nodes=>nodes.map(b=>Number(b.value)));
-    const a=values.findIndex((v,i)=>values.some((w,j)=>i!==j && v+w===goal));
-    const b=values.findIndex((v,j)=>a!==j && v+values[a]===goal);
-    await click(weights.nth(a)); await click(weights.nth(b));
+    await fillTimberOrder(page,click);
     await page.locator(ribbon).waitFor({state:'detached'});
     assert.deepEqual((await read()).locations.hardware.covered,[]);
     await home();

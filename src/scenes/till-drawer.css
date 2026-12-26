@@ -94,7 +94,7 @@
   .scavenge .salvage-board.till-drawer { padding: 7px; gap: 5px; }
   .till-drawer .salvage-choice { gap: 13px; }
   .till-drawer .salvage-choice .salvage-piece { font-size: clamp(16px, 2.35vw, 19px); }
-  @media (orientation:portrait), (max-width:465px) {
+  @media (orientation:portrait), (max-width:449px) {
     .scavenge .salvage-play:has(.till-drawer) { padding-top: 0; }
     .till-clues:not(:empty) { padding-inline: 5px; }
   }

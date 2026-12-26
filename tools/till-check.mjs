@@ -1,5 +1,5 @@
 // node --import tsx tools/till-check.mjs [dev | URL | extracted game] [screenshots]
-import { catchTwice } from './catch-drawer.mjs';
+import { bringBoth } from './reach-hand.mjs';
 import { shellBoxIndex } from '../src/core/shell-trail.ts';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
@@ -65,7 +65,7 @@ async function run(lang,touch) {
   };
   const open=async()=>{
     await pressThing(page.locator('[data-spot="'+counter+'"]'));
-    await catchTwice(page);
+    await bringBoth(page);
     await page.locator('.till-drawer').waitFor();
   };
   const box=n=>'.till-drawer button:has([data-gauge="'+n+'"])';
@@ -193,7 +193,6 @@ async function run(lang,touch) {
   finally{await page.close()}
 }
 try{
-  await run('fr',true);
-  await run('en',false);
+  await Promise.all([run('fr',true), run('en',false)]);
   assert.deepEqual(errors,[]);
 }finally{await browser.close();await server?.close()}

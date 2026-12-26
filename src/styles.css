@@ -6377,19 +6377,6 @@ button:disabled {
 .salvage-readout { display: flex; gap: 28px; padding-bottom: 14px; }
 .salvage-readout span { display: grid; gap: 2px; color: #dacaab; font-size: 16px; }
 .salvage-readout b { color: #ffe1a8; font: bold 28px/1.1 var(--hud-font); }
-.salvage-measure {
-  position: relative; display: flex; height: 13px; margin: 0 2px 14px; border: 1px solid #85704b;
-  border-radius: 2px; background: repeating-linear-gradient(90deg, #0000 0 calc(10% - 1px), #8a795945 calc(10% - 1px) 10%), #151810;
-  box-shadow: inset 0 2px 3px #0008;
-}
-.salvage-measure i { background: linear-gradient(#e9c384, #9f702f); box-shadow: inset 0 0 0 1px #695332; }
-.salvage-measure i:nth-child(2) { background: linear-gradient(#e7ae6b, #9b6030); }
-.salvage-measure b { position: absolute; left: var(--target); top: -4px; bottom: -4px; width: 2px; background: #e8dfbc; box-shadow: 0 0 2px #151810; }
-@media (prefers-reduced-motion:no-preference) {
-  .salvage-measure i { transition: width .27s cubic-bezier(.15,.55,.3,1); }
-}
-.salvage-weights { display: grid; grid-template-columns: repeat(var(--tags, 5), 1fr); gap: 6px; }
-.salvage-weights .salvage-piece { padding: 8px 2px; border-top: 5px solid #a08960; }
 .directory-screen {
   position: relative;
   isolation: isolate;
@@ -6397,10 +6384,9 @@ button:disabled {
   align-content: center;
   min-height: 204px;
   overflow: hidden;
-  padding: 18px 16px 14px;
-  border: 6px ridge #626350;
+  padding: 32px 42px 44px;
   border-radius: 9px;
-  background: radial-gradient(ellipse at 50% 35%, #213821, transparent 78%), #0a140c;
+  background: url('./assets/search/minitel.webp') center / 100% 100% no-repeat #0a140c;
   box-shadow: inset 0 0 24px #000b;
   color: #c6f4a2;
   font: 17px/1.3 'Courier New', monospace;
@@ -6408,7 +6394,8 @@ button:disabled {
 .directory-screen::before, .directory-screen::after {
   content: '';
   position: absolute;
-  inset: 0;
+  inset: 10% 6% 15%;
+  border-radius: 6%;
   pointer-events: none;
 }
 .directory-screen::before { z-index: -1; background: repeating-linear-gradient(#0000 0 3px, #0003 3px 4px); }
@@ -6418,8 +6405,15 @@ button:disabled {
   gap: 8px;
 }
 .directory-screen p { margin: 4px 2px; text-shadow: 0 0 8px #acd77f61; }
-.directory-screen .salvage-piece { background: #16241b; border-color: #61765b; color: inherit; font: inherit; }
-.directory-screen[data-page=standby] { background-color: #090f0a; }
+.directory-screen .salvage-piece {
+  background: #42774b24;
+  border-color: #8ed97582;
+  color: inherit;
+  text-shadow: 0 0 7px #9ffb7399;
+  box-shadow: inset 0 0 12px #80cf6821;
+  font: inherit;
+}
+.directory-screen[data-page=standby] button::before { content: ''; display: inline-block; width: .56em; height: 1em; margin-right: .55em; vertical-align: middle; background: currentColor; }
 @media (prefers-reduced-motion:no-preference) {
   .directory-screen[data-page=index]::after { animation: directory-wake .36s steps(9, end); }
   .directory-screen[data-page=address]::after { animation: directory-page .28s steps(7, end); }
@@ -6505,82 +6499,129 @@ button:disabled {
 }
 .vachette-arena[data-in-band='true'] .vachette-marker { width: 7px; }
 .vachette-controls { display: flex; justify-content: center; gap: 10px; margin-top: 9px; }
-.record-albums, .record-targets {
+/* A casing opened in front of the place it stands in (scenes/search-rooms.ts): a cable comes in on the left, a test lamp hangs on the right. */
+.board-circuit {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-.record-albums .salvage-piece {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 10px;
-  min-height: 144px;
-  padding: 12px 7px;
-  border: 1px solid #683e33;
-  border-radius: 2px;
-  background: #75403d;
-  color: #fff0ca;
-  font: bold 17px/1.15 var(--slab-font);
-}
-.record-albums [data-cover='1'] { background: #525b36; border-color: #4e4f35; }
-.record-albums [data-cover='2'] { background: #334c5d; border-color: #35404e; }
-.record-albums .salvage-piece::before, .record-flight {
-  content: '';
-  width: 47px;
-  height: 47px;
-  border: 1px solid #170f0c;
-  border-radius: 50%;
-  background: radial-gradient(circle, #141414 0 6%, #e6ab60 7% 31%, transparent 32%),
-    repeating-radial-gradient(circle, #353131 0 1px, #211d1c 2px 3px);
-  box-shadow: 2px 4px 4px #0006;
-}
-.record-targets .salvage-piece { min-height: 52px; }
-.record-lane {
-  position: relative;
-  height: 63px;
-  margin-bottom: 8px;
+  justify-content: center;
   overflow: hidden;
-  border-bottom: 1px solid #ad9570;
+  background: linear-gradient(#1a11088c, #1a11088c), var(--ground, url('./assets/search/ground-counter.webp') center / cover);
 }
-.record-flight {
-  position: absolute;
-  left: var(--record-landing);
-  bottom: 2px;
-  transform: translateX(-50%) rotateX(68deg);
-  animation: record-flight 0.58s linear both;
+.wire-casing {
+  --tile: 48px; --gap: 2px; --frame: 16px; --room: 7px;
+  --brass: linear-gradient(#211306 0 1px, #855020 10%, #ffe1a3 29%, #c8893c 47%, #74431b 74%, #b07637 87%, #211306 96%);
+  --threads: repeating-linear-gradient(90deg, #261608af 0 1px, #ffe0a84a 1px 2px, transparent 2px 4px);
+  position: relative;
+  justify-self: center;
+  width: max-content;
+  padding: var(--room);
+  border: var(--frame) solid #0000;
+  border-image: var(--casing) 26 fill / var(--frame);
+  filter: drop-shadow(0 5px 5px #0c0703b3);
 }
-@keyframes record-flight {
-  0% { left: 50%; bottom: -10px; transform: translateX(-50%) rotateX(50deg) rotateZ(0deg) scale(1.12); }
-  44% { bottom: 22px; transform: translateX(-50%) rotateX(64deg) rotateZ(155deg) scale(0.85); }
-  88% { bottom: 3px; transform: translateX(-50%) rotateX(54deg) rotateZ(325deg) scale(0.63); opacity: 1; }
-  100% { bottom: 0; transform: translateX(-50%) rotateX(72deg) rotateZ(365deg) scale(0.55); opacity: 0; }
+.wire-grid {
+  --wire: #afa583; --shine: #fff3ce; --edge: #594f3e;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--side, 3), var(--tile));
+  gap: var(--gap);
 }
-@media (prefers-reduced-motion: reduce) { .record-flight { animation: none; } }
-.board-circuit { display: grid; justify-content: center; }
-.wire-grid { --tile: 48px; --gap: 2px; position: relative; display: grid; grid-template-columns: repeat(var(--side, 3), var(--tile)); gap: var(--gap); }
-.wire-grid::before, .wire-grid::after { position: absolute; transform: translateY(-50%); content: '➜'; color: #f9bb5c; font-size: 30px; }
-/* Each terminal sits on the centre of its row, whatever the board's side. */
-.wire-grid::before { right: calc(100% + 6px); top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
-.wire-grid::after { left: calc(100% + 6px); top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+/* What leads in and out sits on the centre of its row, whatever the board's side: inside the casing a bare lead… */
+.wire-casing::before, .wire-casing::after, .wire-grid::before, .wire-grid::after { position: absolute; content: ''; translate: 0 -50%; }
+.wire-grid::before, .wire-grid::after {
+  width: var(--room); height: 8px;
+  background: linear-gradient(var(--edge), var(--shine) 34%, var(--wire) 60%, var(--edge));
+  box-shadow: 0 0 0 1.6px #1b120a;
+}
+.wire-grid::before { right: 100%; top: calc(var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+.wire-grid::after { left: 100%; top: calc(var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2); }
+.wire-grid::before, .wire-grid.complete::after, .wire-grid button.connected {
+  --wire: #ff922b; --shine: #ffe294; --edge: #923606;
+}
+/* …outside it the rubber cable, held by a brass gland, and the lamp in its brass cap. Rows are counted from inside the padding. */
+.wire-casing::before {
+  right: 100%; top: calc(var(--room) + var(--inlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
+  width: 400px; height: 18px; margin-right: calc(var(--frame) - 7px);
+  background:
+    var(--brass) right / 5px 100% no-repeat,
+    var(--threads) right / 17px 14px no-repeat,
+    var(--brass) right / 17px 14px no-repeat,
+    repeating-linear-gradient(115deg, #2115084f 0 1px, transparent 1px 5px) center / 100% 10px no-repeat,
+    linear-gradient(#1b120a, #82766a 29%, #473830 49%, #1b120a 83%) center / 100% 12px no-repeat;
+}
+.wire-casing::after {
+  --glass: radial-gradient(circle at 26px 50%, #baa5735c, #725b3585 9px, #301f12 13px, transparent 14px);
+  left: 100%; top: calc(var(--room) + var(--outlet-row, 1) * (var(--tile) + var(--gap)) + var(--tile) / 2);
+  width: 42px; height: 30px; margin-left: calc(var(--frame) - 7px);
+  background:
+    var(--brass) left / 5px 18px no-repeat,
+    var(--threads) left / 14px 14px no-repeat,
+    var(--brass) left / 14px 14px no-repeat,
+    radial-gradient(circle at 26px 50%, #0000 13px, #1b120a 13.5px 15px, #0000 15.5px),
+    radial-gradient(ellipse 4px 2px at 22px 7px, #fff4dce6, transparent),
+    radial-gradient(circle at 33px 21px, #ffdb86 0 1px, transparent 2px),
+    radial-gradient(circle at 26px 50%, transparent 10px, #ffe7b583 12px, transparent 13px),
+    var(--glass),
+    linear-gradient(90deg, #0000 90%, #d29957 90%) 12px center / 16px 8px no-repeat,
+    linear-gradient(#1f120a 2px, #0000 2px 6px, #1f120a 6px) 12px center / 16px 8px no-repeat,
+    radial-gradient(circle at 26px 50%, #42321c 13px, transparent 14px);
+}
+.board-circuit.solved .wire-casing::after {
+  --glass: radial-gradient(circle at 26px 50%, #fffef4 0 5px, #ffc448 11px, #ce570b 13px, transparent 14px);
+  filter: drop-shadow(0 0 7px #ffc95e) drop-shadow(0 0 16px #ffb23a);
+}
 .wire-grid button {
   position: relative;
   height: var(--tile);
   padding: 0;
   overflow: hidden;
-  border: 1px solid #78725c;
-  background: #33382e;
-  box-shadow: inset 0 1px #b1aa7f33;
+  --rivet: radial-gradient(circle, #e6c27f 0 1px, #714225 2px, #21160c 2.5px 3px, #c8b88163 3.5px, #0000 4px);
+  border: 1px solid #1b120a;
+  border-radius: 4px;
+  background:
+    var(--rivet) left top / 12px 12px no-repeat,
+    var(--rivet) right bottom / 12px 12px no-repeat,
+    linear-gradient(140deg, #718975, #3a574c 46%, #1b312a);
+  box-shadow: inset 1px 2px 1px #ede2a864, inset -1px -3px 1px #15190f99, 0 2px 3px #0c070399;
   color: #b5b09c;
   -webkit-tap-highlight-color: transparent;
 }
-.wire-grid button.connected { color: #ffbf54; background: #53422b; }
-.wire-grid.complete::after { color: #ffdea1; text-shadow: 0 0 7px #ffbd68; }
+/* The worn paint on the drawer doubles as scuffs in the enamel. */
+.wire-grid button::before {
+  content: ''; position: absolute; inset: 0;
+  background: url('./assets/search/ground-drawer.webp') var(--wear, 12% 45%) / 280px auto;
+  mix-blend-mode: soft-light;
+  filter: grayscale(1);
+  opacity: .6;
+}
+.wire-grid button:nth-child(2n) { --wear: 70% 22%; }
+.wire-grid button:nth-child(3n) { --wear: 26% 86%; }
+.wire-grid button:nth-child(5n) { --wear: 98% 74%; }
+.wire-grid button.connected { filter: brightness(1.1); }
+.wire-grid button:focus-visible { z-index: 2; }
 .wire-rotor { position: absolute; inset: 0; }
-.wire-rotor::after { content: ''; position: absolute; inset: calc(50% - 5px); border: 1px solid #362e24; border-radius: 50%; background: currentColor; }
-.lead { position: absolute; background: currentColor; }
-.lead-1, .lead-4 { left: calc(50% - 3px); width: 6px; height: 50%; }
-.lead-2, .lead-8 { top: calc(50% - 3px); height: 6px; width: 50%; }
+.wire-rotor::after {
+  content: ''; position: absolute; inset: calc(50% - 8px); border: 2px solid #1b120a; border-radius: 50%;
+  background:
+    linear-gradient(42deg, #0000 40%, var(--edge) 41%, #1b120a 45% 55%, var(--shine) 59%, #0000 61%),
+    radial-gradient(circle at 34% 26%, var(--shine), var(--wire) 52%, var(--edge) 78%);
+  box-shadow: inset 0 1px 1px var(--shine), 0 2px 2px #150c07b3;
+}
+/* A crimped ferrule sits just inside each port, clear of the slot in the screw. */
+.lead {
+  position: absolute; box-shadow: 0 0 0 1.6px #1b120a;
+  background: linear-gradient(var(--across), var(--edge), var(--shine) 29%, var(--wire) 51%, var(--edge) 94%);
+}
+.lead::after {
+  content: ''; position: absolute;
+  border: 1px solid #25170c;
+  background: linear-gradient(var(--across), var(--edge), var(--shine) 33%, var(--edge) 77%, var(--wire));
+}
+.lead-1, .lead-4 { --across: 90deg; left: calc(50% - 4px); width: 8px; height: 50%; }
+.lead-2, .lead-8 { --across: 180deg; top: calc(50% - 4px); height: 8px; width: 50%; }
+.lead-1::after, .lead-4::after { inset-inline: -2px; height: 5px; }
+.lead-2::after, .lead-8::after { inset-block: -2px; width: 5px; }
+.lead-1::after { top: 3px; } .lead-4::after { bottom: 3px; }
+.lead-2::after { right: 3px; } .lead-8::after { left: 3px; }
 .lead-1 { top: 0; } .lead-4 { bottom: 0; }
 .lead-2 { right: 0; } .lead-8 { left: 0; }
 .wire-grid .route-glint {
@@ -6623,197 +6664,6 @@ button:disabled {
   100% { filter: brightness(.64); }
 }
 
-.board-timing { text-align: center; }
-.board-timing .catch-action { display: block; width: 100%; background: transparent; }
-.catch-track { display: block; position: relative; }
-.rummage-item > button:first-child { width: 100%; }
-.rummage-item > button:first-child ~ .rummage-actions { grid-template-columns: 1fr; }
-.catch-band { position: absolute; background: repeating-linear-gradient(135deg, #80945a 0 5px, #52673e 5px 9px); }
-.catch-needle {
-  position: absolute; background: linear-gradient(90deg, #b8813e, #ffe1a0 48%, #9b6530);
-  box-shadow: 0 0 0 1px #382512; border-radius: 2px;
-}
-.catch-slide .catch-needle::after, .catch-rise .catch-needle::after {
-  content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; transform: translate(-50%,-50%);
-  border: 1px solid #674623; border-radius: 3px; background: radial-gradient(circle at 42% 38%, #f7dfa6 1px, #8b5a2c 2px, #c39353 4px, #684829 8px);
-  box-shadow: 0 1px 3px #241b12a6;
-}
-.catch-track[data-impact=caught] .catch-needle { box-shadow: 0 0 0 1px #70683e; }
-.catch-track[data-impact=miss] .catch-needle { background: linear-gradient(90deg, #b96849, #f7c88e 48%, #8d4834); }
-/* Along a bench: the band and needle run left to right. */
-.catch-slide { height: 42px; margin: 9px 12px 18px; border-bottom: 2px solid #ae9973; background: repeating-linear-gradient(90deg, #787565 0 1px, transparent 1px 5%) bottom/100% 8px no-repeat; }
-.catch-slide .catch-band { top: 0; bottom: 0; left: var(--band-start); width: var(--band-size); border-inline: 2px solid #b9d18c; }
-.catch-slide .catch-needle { top: -4px; bottom: -4px; left: var(--needle); width: 4px; transform: translateX(-50%); }
-/* A lid or a load going up and down: the same track stood on end. */
-.catch-rise { width: 72px; height: 150px; margin: 4px auto 16px; border-left: 2px solid #ae9973; background: repeating-linear-gradient(0deg, #787565 0 1px, transparent 1px 10%) left/10px 100% no-repeat; }
-.catch-rise .catch-band { left: 0; right: 0; bottom: var(--band-start); height: var(--band-size); border-block: 2px solid #b9d18c; }
-.catch-rise .catch-needle { left: -6px; right: -6px; bottom: var(--needle); height: 4px; transform: translateY(50%); }
-/* Something hanging from a pivot: the band is a slice of the arc it sweeps. */
-.catch-swing {
-  width: min(300px, 100%);
-  height: 150px;
-  margin: 4px auto 16px;
-  border-radius: 0 0 150px 150px;
-  background:
-    conic-gradient(from 0deg at 50% 0%, transparent 0 var(--band-from), #6f8a4cdd var(--band-from) var(--band-to), transparent var(--band-to)),
-    conic-gradient(from 0deg at 50% 0%, transparent 0 135deg, #ffffff14 135deg 225deg, transparent 225deg);
-}
-.catch-swing .catch-band { display: none; }
-.catch-swing .catch-needle { left: calc(50% - 2px); top: 0; width: 4px; height: 138px; transform-origin: 50% 0; }
-.catch-swing .catch-needle::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 16px; height: 16px; border-radius: 50%; transform: translateX(-50%); background: radial-gradient(circle at 38% 30%, #ffdc94, #b48347 63%, #654026); box-shadow: 0 0 0 1px #382512; }
-.catch-swing::before { content: ''; position: absolute; left: calc(50% - 6px); top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #ae9973; }
-
-/* Keep the six containers and the way out on the page with the hint unfolded. */
-.salvage-sheet:has(.board-rummage) { padding: 14px 20px 10px; }
-.salvage-sheet:has(.board-rummage) .salvage-clue { margin: 6px 0; }
-.salvage-sheet:has(.board-rummage) .salvage-instruction { padding: 4px 0; }
-.salvage-board.board-rummage { padding-block: 12px; }
-.rummage-noise { display: block; margin-bottom: 10px; color: #ffe1a8; font: bold 20px/1.2 var(--hud-font); letter-spacing: .04em; }
-.rummage-pile { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.rummage-item { position: relative; display: grid; gap: 4px; padding: 8px; border: 1px dashed #8d7b5c; border-radius: 4px; background: #2b2d25; }
-.rummage-label { display: flex; align-items: center; gap: 6px; min-height: 23px; }
-.rummage-item strong { font-size: 17px; line-height: 1.1; }
-.rummage-gesture {
-  display: inline-block; flex: 0 0 21px; width: 21px; height: 15px; border: 1px solid #282317;
-  border-top: 3px ridge #c6a579; border-radius: 2px;
-  background: linear-gradient(90deg, transparent 47%, #d1aa655a 48% 58%, transparent 59%), linear-gradient(#91764d, #59472f);
-  box-shadow: 0 1px 2px #08090794; transform-origin: center bottom;
-}
-.rummage-pile[data-gesture=feel] .rummage-gesture {
-  border-radius: 45% 45% 22% 22%; border-top-width: 1px;
-  background: linear-gradient(136deg, #a49369, #5c5644 56%, #93886c);
-}
-.rummage-item.loud .rummage-gesture { --rummage-shake: 6px; }
-.rummage-item[data-state=taken] .rummage-gesture { opacity: .45; }
-@media (prefers-reduced-motion:no-preference) {
-  [data-gesture=shake] .rummage-gesture.probed { animation: rummage-rattle .35s ease-out; }
-  [data-gesture=weigh] .rummage-gesture.probed { animation: rummage-lift .43s ease-out; }
-  [data-gesture=feel] .rummage-gesture.probed { animation: rummage-press .31s ease-out; }
-  .rummage-item[data-state=taken] .rummage-gesture { animation: rummage-take .25s ease-out; }
-}
-@keyframes rummage-rattle {
-  22% { transform: translateX(var(--rummage-shake,3px)) rotate(12deg); }
-  49% { transform: translateX(calc(-1 * var(--rummage-shake,3px))) rotate(-9deg); }
-  70% { transform: translateX(2px) rotate(4deg); }
-}
-@keyframes rummage-lift { 45% { transform: translateY(-7px) rotate(-5deg); } 76% { transform: translateY(3px) rotate(2deg); } }
-@keyframes rummage-press { 43% { transform: scale(1.13,.7); } 78% { transform: scale(.98,1.05); } }
-@keyframes rummage-take { from { opacity: 1; } 44% { transform: translateY(-5px) rotate(-8deg); } }
-/* Set into the top border like a legend, so a loud container is no taller than a quiet one. */
-.rummage-loud {
-  position: absolute;
-  top: 0;
-  right: 8px;
-  padding: 0 4px;
-  transform: translateY(-50%);
-  background: inherit;
-  color: #f0a85a;
-  font-size: 13px;
-  font-style: normal;
-  line-height: 1;
-  white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-}
-.rummage-item.loud { border-color: #b77b3c; }
-.rummage-reveal { min-height: 2.2em; color: #c9bb98; font-size: 15px; line-height: 1.1; }
-.rummage-item[data-state='good'] { border: 1px solid #b9d18c; }
-.rummage-item[data-state='good'] .rummage-reveal { color: #cfe6a3; }
-.rummage-item[data-state='junk'] { opacity: .62; }
-.rummage-item[data-state='taken'] { border: 1px solid #ffcf72; background: #4a3d25; }
-.rummage-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.rummage-actions .salvage-piece { min-height: 34px; padding: 4px 2px; font-size: 15px; }
-
-/* A cutaway padlock. The fixed brass sector and the catch test share one tolerance. */
-.board-padlock {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 28px;
-  min-height: 208px;
-  padding-top: 49px;
-  background: radial-gradient(ellipse at 40% 35%, #46473a, #242921 78%);
-}
-.lock-housing {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: 0 0 160px;
-  height: 138px;
-  border: 3px solid #52412c;
-  border-radius: 18px 18px 24px 24px;
-  background:
-    radial-gradient(circle at 10px 10px, #463d30 2px, #e4cb8d 3px, transparent 4px),
-    radial-gradient(circle at calc(100% - 10px) 10px, #463d30 2px, #e4cb8d 3px, transparent 4px),
-    repeating-linear-gradient(0deg, transparent 0 3px, #382e1f23 3px 4px),
-    linear-gradient(115deg, #ae8c53, #d9b879 37%, #846332 78%, #b59659);
-  box-shadow: inset 0 2px 1px #f5dba5, inset 0 -5px 2px #6f532e, 0 5px 8px #0007;
-}
-.lock-shackle {
-  position: absolute;
-  bottom: 100%;
-  left: 32px;
-  width: 90px;
-  height: 34px;
-  border: 10px solid #b3b8aa;
-  border-bottom: 0;
-  border-radius: 35px 35px 0 0;
-  box-shadow: inset 1px 2px 2px #373c34, 1px -2px 0 #ece7c6;
-  transform-origin: bottom left;
-}
-.lock-housing.unlatched .lock-shackle { transform: translateY(-6px) rotate(-14deg); }
-.lock-dial {
-  position: relative;
-  width: 118px;
-  height: 118px;
-  border: 4px solid #413929;
-  border-radius: 50%;
-  background: #272923;
-  box-shadow: 0 1px 1px #f0d194, inset 0 0 4px #000;
-}
-.lock-ring {
-  position: absolute;
-  inset: 1px;
-  border: 1px solid #282a24;
-  border-radius: 50%;
-  background: conic-gradient(from -4deg, var(--notch, #998977) 0 8deg, transparent 8deg),
-    repeating-conic-gradient(#0002 0 2deg, transparent 2deg 16deg), linear-gradient(135deg, #847e6b, #494b40);
-}
-.lock-ring:nth-child(2) { inset: 15px; }
-.lock-ring:nth-child(3) { inset: 29px; }
-.lock-ring.turning { --notch: #fff4c8; background-color: #b08a44; box-shadow: inset 0 0 0 2px #c6974f; }
-.lock-ring.latched { --notch: #c4e693; box-shadow: inset 0 0 0 2px #718851; }
-.lock-spindle { position: absolute; inset: 44px; border: 2px solid #4d452f; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ebd39b, #876c3b 75%); }
-.lock-guide {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: conic-gradient(from calc(0deg - var(--gate)), #ffe3a9 0 2deg, #ffc85c22 2deg calc(2 * var(--gate) - 2deg), #ffe3a9 calc(2 * var(--gate) - 2deg) calc(2 * var(--gate)), transparent calc(2 * var(--gate)));
-  mask-image: radial-gradient(circle, transparent 0 13px, black 14px);
-}
-.lock-housing.aligned .lock-guide { filter: drop-shadow(0 0 3px #ffe094); }
-.lock-housing[data-impact=miss] .lock-guide { filter: drop-shadow(0 0 5px #c3694a); }
-.lock-controls { display: grid; gap: 14px; justify-items: center; }
-.lock-progress { display: flex; gap: 8px; }
-.lock-progress span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid #797362; color: #c1baa4; }
-.lock-progress .latched { color: #212719; background: #b3c783; }
-@media (prefers-reduced-motion: no-preference) {
-  .lock-ring.latched { animation: lock-seat .25s ease-out; }
-  .lock-housing.unlatched .lock-shackle { animation: shackle-opens .36s ease-out; }
-  .lock-housing[data-impact=miss], .catch-track[data-impact=miss] { animation: catch-recoil .26s ease-out; }
-  .catch-track[data-impact=caught] .catch-needle { animation: catch-caught .29s ease-out; }
-}
-@keyframes lock-seat {
-  0% { scale: 1.035; } 35% { scale: .975; box-shadow: inset 0 0 0 2px #c3d89a; } 100% { scale: 1; }
-}
-@keyframes shackle-opens {
-  0% { transform: none; } 47% { transform: translateY(-10px) rotate(-21deg); } 75% { transform: translateY(-5px) rotate(-12deg); }
-}
-@keyframes catch-recoil {
-  22% { transform: translateX(-5px); } 48% { transform: translateX(3px); } 70% { transform: translateX(-1px); }
-}
-@keyframes catch-caught { 28% { box-shadow: 0 0 0 1px #acb97a, 0 0 7px #c5dc86; } }
 .salvage-danger { display: block; padding: 8px 12px; margin-bottom: 8px; border-left: 4px solid #91372b; background: #e3b49a; color: #481f16; }
 .salvage-retry { display: block; margin-top: 12px; }
 .board-circuit > .salvage-piece { margin-top: 12px; }

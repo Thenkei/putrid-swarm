@@ -1,0 +1,56 @@
+/* The howl: a painted hall (search-props.ts), the waves drawn over it, how loud it is, and the button that takes the mic. */
+.howl-pencil { display: none; }
+.salvage-case[data-hint] .scene-bench:has(.howl-grip[aria-pressed=false]) .howl-pencil {
+  display: inline; fill: none; stroke: #ffdfa2; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  pointer-events: none; filter: drop-shadow(0 1px 1px #261502);
+}
+.howl-wave { fill: none; stroke-linecap: round; }
+.howl-lead { fill: none; stroke-linecap: round; }
+.howl-lead-ink { stroke: #1b130b; stroke-width: 6; }
+.howl-lead-rubber { stroke: #4a463e; stroke-width: 3.4; }
+.howl-lead-shine { stroke: #8f8877; stroke-width: 1; }
+.howl-guard { fill: none; stroke: #ffe192; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 1px 1px #170e07); }
+.howl-cue { fill: #fff3bb; stroke: #291405; stroke-width: 1.8; stroke-linejoin: round; }
+.howl-sweep { stroke: #fff2ca; stroke-width: 2; filter: drop-shadow(0 1px 1px #170e07); }
+.howl-tether { stroke-dasharray: 4 6; opacity: .8; }
+.howl-destination { fill: #45240e; stroke-linejoin: round; }
+.howl-echo, .howl-reflected {
+  fill: none; stroke: #ffdb91; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #211002);
+}
+.howl-returning .howl-echo, .howl-reflected { stroke: #fffbdb; stroke-width: 3.5; }
+.howl-returning .howl-grip.held { background: #fff4bd; color: #431e0c; box-shadow: inset 0 0 0 3px #efa53c; }
+.howl-diverted .howl-grip.held { background: #c9d89c; color: #213019; }
+.howl-diverted .howl-alert { stroke: #d7ed9f; stroke-width: 4; }
+.howl-diverted .howl-alert-track { stroke: #36502b; }
+.howl-grip { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.howl-alert-track, .howl-alert, .howl-startle { fill: none; stroke-linecap: round; }
+.howl-alert-track { stroke: #28170e; stroke-width: 6; }
+.howl-alert { stroke: #ffcf6e; stroke-width: 3; }
+.howl-startle { display: none; stroke: #ffe2a2; stroke-width: 2.7; filter: drop-shadow(1px 1px 1px #170e07); }
+.howl-warning.urgent .howl-alert { stroke: #ff7853; stroke-width: 4; }
+.howl-warning.urgent .howl-startle { display: inline; }
+.howl-grip.urgent.held { background: #e48c60; color: #281004; }
+.howl-pocket {
+  fill: #d3ec813b; stroke: #e4f8ad; stroke-width: 2; stroke-dasharray: 6 4;
+  stroke-linecap: round; filter: drop-shadow(0 1px 1px #211002);
+}
+/* Closes round the mic while the note dies. */
+.howl-hush { fill: none; stroke: #f7ecc4; stroke-width: 3.4; filter: drop-shadow(0 0 1.4px #1b130b) drop-shadow(0 0 1.4px #1b130b); }
+.howl-gauge .scene-track { background: #151810; }
+.howl-level { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
+.howl-gauge.loud .howl-level { background: linear-gradient(#ef9a70, #a33f22); }
+
+/* Those in the street are how far along the danger is: a low sheet shrinks the picture, and never cuts them off. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .howl-scene { width: min(100%, 120dvh); margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .howl-scene { animation: howl-breaks .26s ease-out; }
+}
+@keyframes howl-breaks {
+  22% { transform: translate(-4px, 2px); }
+  52% { transform: translate(3px, -1px); }
+  80% { transform: translateX(-1px); }
+}

@@ -195,7 +195,7 @@ try {
         const turns = circuitTurns(board);
         assert.ok(turns, 'the board can be closed');
         for (const [cell, count] of turns) for (let i = 0; i < count; i++) await page.locator('.wire-grid button').nth(cell).click();
-        await button(page, 'Tester le passage').click();
+        await button(page, 'Lampe allumée · Tester').click();
         const reveal = page.locator('.salvage-reveal');
         await reveal.waitFor();
         const lines = await reveal.locator('p').allInnerTexts();

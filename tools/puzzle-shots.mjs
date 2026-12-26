@@ -88,6 +88,11 @@ function measure() {
   };
   // Absolutely positioned pieces (a record in flight, the vachette cow) move by design; their containers are checked instead.
   const inFlow = (el) => getComputedStyle(el).position !== 'absolute';
+  // A drawing cuts what it shows at its own frame, an arm coming in from outside included: the frame is what is checked.
+  const drawnInside = (el) => {
+    const drawing = el.ownerSVGElement;
+    return drawing !== null && drawing !== undefined && getComputedStyle(drawing).overflow === 'hidden';
+  };
   const contain = (el, frame, frameName) => {
     const r = local(el);
     const past = [
@@ -103,7 +108,7 @@ function measure() {
     contain(column, c, 'case');
     const frame = local(column);
     const name = column.classList.contains('salvage-sheet') ? 'sheet' : 'photo';
-    for (const el of column.querySelectorAll('*')) if (visible(el) && inFlow(el)) contain(el, frame, name);
+    for (const el of column.querySelectorAll('*')) if (visible(el) && inFlow(el) && !drawnInside(el)) contain(el, frame, name);
   }
 
   // 3. Text is never wider or taller than its own box: a clue, instruction, title or label that overflows, wraps out
@@ -111,7 +116,8 @@ function measure() {
   const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
   const TEXT_BOXES = 'h2, .salvage-clue, .salvage-danger, .salvage-instruction, .salvage-status, .salvage-board, .salvage-back, .vachette-cost';
   for (const el of box.querySelectorAll('*')) {
-    if (!visible(el) || el.clientWidth === 0) continue; // inline boxes have no client size; their block parent is checked
+    // Inline boxes have no client size, their block parent is checked; words in a drawing are placed, not laid out in a box.
+    if (!visible(el) || el.clientWidth === 0 || el.ownerSVGElement) continue;
     if (!ownText(el) && !el.matches(TEXT_BOXES)) continue;
     const overX = el.scrollWidth - el.clientWidth;
     const overY = el.scrollHeight - el.clientHeight;
@@ -136,7 +142,7 @@ await page.evaluate(() => {
   localStorage.setItem('putrid-swarm.lang', 'fr');
 });
 await page.reload();
-// The lab reopens the open panel once every asset is in: start after that, so a reopen cannot race a measurement.
+// The lab enables the spots once the location paintings are loaded.
 await page.waitForLoadState('networkidle');
 await page.locator('#lab section').first().waitFor();
 
@@ -154,8 +160,9 @@ for (let location = 0; location < (await sections.count()); location++) {
     const button = spotButton(location, index);
     spots.push({
       location, index, place,
+      key: await button.getAttribute('data-spot'),
       name: (await button.locator('span').textContent()).trim(),
-      kind: (await button.locator('small').textContent()).trim(),
+      kind: await button.getAttribute('data-kind'),
     });
   }
 }
@@ -179,18 +186,48 @@ async function check(spot, lang, file) {
     return;
   }
   if (!(await title.textContent())?.trim()) fail('the panel opened with an empty title');
+  if (!['garage.wreck', 'grocery.records', 'grocery.vachette'].includes(spot.key)) {
+    const preview = await spotButton(spot.location, spot.index).locator('img').getAttribute('src');
+    const portrait = page.locator('.salvage-photo .salvage-detail');
+    if (!await portrait.count()) fail('missing close-up');
+    else if (!await portrait.evaluate(async (img, src) => {
+      await img.decode();
+      return img.getAttribute('src') === src && img.naturalWidth === 304 && img.naturalHeight === 851;
+    }, preview)) fail('the painting differs from its practice preview');
+  }
   await settle();
   const { problems, spare } = await page.evaluate(measure);
   for (const problem of problems) fail(problem);
   if (spare !== null && (!tightest || spare < tightest.spare)) tightest = { spare, where: context };
   await page.locator('#stage').screenshot({ path: join(OUT, file) });
   const hint = page.locator('.salvage-hint');
-  if (await hint.count()) {
-    if (await hint.getAttribute('aria-expanded') !== 'false') fail('instructions visible on first look');
-    await hint.click();
-    if (await hint.getAttribute('aria-expanded') !== 'true') fail('hint did not open');
-    for (const problem of (await page.evaluate(measure)).problems) fail('hint open: ' + problem);
-  }
+  if (await hint.count() !== 1) return fail('expected a single free hint');
+  const board = page.locator('.salvage-board');
+  const note = page.locator('.salvage-note');
+  const clue = page.locator('.salvage-clue');
+  const before = await board.boundingBox();
+  if (await hint.getAttribute('aria-expanded') !== 'false' || await note.isVisible() || !await clue.isVisible())
+    fail('instructions visible on first look');
+  await hint.click();
+  if (await hint.getAttribute('aria-expanded') !== 'true' || !await note.isVisible() || await clue.isVisible() ||
+      await hint.getAttribute('aria-controls') !== await note.getAttribute('id') || !(await note.innerText()).trim())
+    fail('hint did not replace the story');
+  if (await page.locator('.salvage-stakes:not(:visible)').count()) fail('hint obscured the stakes');
+  const after = await board.boundingBox();
+  if (!before || !after || Object.keys(before).some(key => Math.abs(before[key] - after[key]) > .5))
+    fail('the board moved while opening the hint');
+  for (const problem of (await page.evaluate(measure)).problems) fail('hint open: ' + problem);
+  // Reading the page with the mouse can leave focus on the document itself.
+  await note.click();
+  await page.keyboard.press('?');
+  if (await hint.getAttribute('aria-expanded') !== 'false' || !await clue.isVisible() || await note.isVisible() ||
+      await page.locator('.salvage-case[data-hint],.search-cost.paid').count()) fail('keyboard hint failed to close for free');
+  const control = board.locator('button:enabled:visible').first();
+  await control.focus();
+  await page.keyboard.press('h');
+  if (!await note.isVisible() || !await control.evaluate(b => b === document.activeElement) ||
+      await page.locator('.search-cost.paid').count()) fail('H must preserve focus and cost no daylight');
+  await page.keyboard.press('h');
 }
 
 // Later campaign days deal larger boards (a 4×4 wire grid, more scale tags): every level is toured.

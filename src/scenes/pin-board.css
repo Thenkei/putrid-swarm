@@ -1,0 +1,66 @@
+/* The key lock seen through its side: pins pushed up with a wire, where they are seen or by their number. */
+.pin-bore { fill: #1b120c; stroke: #100a07; stroke-width: 1.6; filter: drop-shadow(1px 0 0 #f9bc6eaa); }
+/* A cut let go of anywhere in this band holds. It gets thinner as the week goes by. */
+.pin-band { fill: #ffe3a0; opacity: .82; }
+.pin-band-shell { opacity: .4; }
+.pin-line { fill: none; stroke: #ffe6a6; stroke-width: 1.6; opacity: .85; }
+.pin-edge { fill: none; stroke: #ffe6a6; stroke-width: 1.4; }
+.pin-coil, .pin-wire-ink, .pin-wire, .pin-wire-glint { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pin-spring-back { stroke: #635440; stroke-width: 2.8; }
+.pin-spring { stroke: #a69377; stroke-width: 3; }
+.pin-spring-glint { stroke: #fff1ce; stroke-width: 1.1; }
+.pin-wire-ink { stroke: #1b130b; stroke-width: 6; }
+.pin-wire { stroke: #939384; stroke-width: 3.5; }
+.pin-wire-glint { stroke: #fff0cf; stroke-width: 1.4; transform: translateY(-.7px); }
+.pin-wrap { filter: drop-shadow(0 2px 1px #130a03bd); }
+.pin-wrap-back { fill: #b98548; stroke: #341805; stroke-width: 1.6; }
+.pin-wrap-fold { fill: none; stroke: #764119; stroke-width: 1.8; }
+.pin-wrap-glint { fill: none; stroke: #ffe4a6; stroke-width: 1.7; }
+.pin-scuff, .pin-contact, .pin-sweep { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pin-scuff { stroke: #ffe5a7; stroke-width: 1.1; opacity: .63; filter: drop-shadow(0 1px 0 #361906); }
+.pin-contact, .pin-sweep { display: none; stroke: #ffe5a7; stroke-width: 2.5; filter: drop-shadow(0 1px 1px #1a0e06); }
+.pin-idle .pin-sweep, .pin-caught .pin-contact { display: inline; }
+.pin-rub {
+  display: none; pointer-events: none;
+  fill: none; stroke: #ffd788; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #1a0e06);
+}
+.salvage-case[data-hint] .scene-bench:not([data-impact]) .pin-idle + .pin-rub { display: inline; }
+.pin-feeling .pin-body { filter: brightness(1.2); }
+.pin-caught .pin-body { filter: brightness(1.28) drop-shadow(0 0 2px #ffc769); }
+.pin-caught .pin-spring-glint { stroke: #ffe19a; }
+.pin-feeling:not(.pin-caught) .pin-spring-glint { stroke: #b7aa91; }
+.pin-braced .pin-wrap-back { fill: #fee5a7; }
+.pin-aligned .pin-wrap-back { fill: #ceff97; stroke: #314217; }
+.pin-aligned .pin-wrap-fold { stroke: #587131; }
+.pin-witness { filter: drop-shadow(0 1px 1px #1a0d05); }
+.pin-witness rect { fill: #ffe7a73b; }
+.pin-witness path { fill: none; stroke: #ffe6aa; stroke-width: 2; stroke-linecap: round; }
+.pin-scene:has(.pin-aligned) .pin-witness path { stroke: #ceff97; }
+/* Where the brass pin ends: what has to come level with the edge. */
+.pin-cut { fill: none; stroke: #fff4cf; stroke-width: 2.6; }
+.pin-level .pin-cut { stroke: #fffdf0; stroke-width: 3.6; }
+.pin-held .pin-band { fill: #cfe58f; opacity: 1; }
+.pin-sights { display: none; fill: #ffe6a6; stroke: #2a1206; stroke-width: 1.4; }
+.pin-pressed .pin-sights { display: inline; }
+.pin-pressed .pin-cut { stroke-width: 3; }
+.pin-pressed.pin-level .pin-cut, .pin-held .pin-edge { stroke: #ceff97; stroke-width: 3.6; }
+.pin-pressed.pin-level .pin-sights { fill: #ceff97; }
+.pin-pressed.pin-level .pin-spring-glint { stroke: #ceff97; }
+.pin-scene:has(.pin-pressed.pin-level) + .pin-row .held { background: #d3ec9f; }
+/* With motion turned down, the pinched pin only lights up. */
+.pin-shivers .pin-body { filter: brightness(1.45); }
+
+.pin-row { display: flex; align-items: center; gap: 10px; color: #dacaab; font-size: 18px; }
+.pin-row .salvage-piece { flex: 1 1 0; min-width: 44px; }
+.pin-row .pin-set { border-color: #87935f; background: #39412b; color: #cfe0a4; cursor: default; }
+.pin-row .pin-feeling { border-color: #ecc481; box-shadow: inset 0 -3px 0 #efc579; color: #ffe4a8; }
+/* Five pins need the whole width of a small phone. */
+@container play (max-width: 355px) {
+  .pin-row { gap: 4px; }
+  .pin-row span { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .pin-scene { animation: pin-snaps .26s ease-out; }
+}
+@keyframes pin-snaps { 18% { translate: 6px -2px; } 45% { translate: -4px 1px; } 70% { translate: 2px 0; } }

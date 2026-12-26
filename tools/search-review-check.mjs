@@ -4,10 +4,13 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { getCaught } from './reach-hand.mjs';
+import { dropTimber, fillTimberOrder } from './timber.mjs';
 import { newCampaign, travelTo, prepareSearch, searchAttemptKey, concealSpot } from '../src/core/game.ts';
 import { circuitFreeTurns, circuitTiles, spotRng } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
 import { makeNoise, NOISE_PER_LOST_SEARCH } from '../src/core/street-noise.ts';
+import { distractAfterMiss } from '../src/core/search-review.ts';
 
 const [path, dir, mode] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -50,22 +53,18 @@ async function visit(lang,touch) {
     await page.locator('.loc-leave button').waitFor();
     await page.waitForTimeout(360);
   };
-  const weigh=async correct=>{
-    const goal=parseInt(await text('.scale-target'),10);
-    const weights=page.locator('.salvage-weights button');
-    const values=await weights.evaluateAll(nodes=>nodes.map(b=>Number(b.value)));
-    const a=values.findIndex((v,i)=>values.some((w,j)=>i!==j && (v+w===goal)===correct));
-    const b=values.findIndex((v,j)=>a!==j && (v+values[a]===goal)===correct);
-    assert.ok(a>=0 && b>=0);
-    await click(weights.nth(a)); await click(weights.nth(b));
-    if(!correct) await page.locator('.search-review').waitFor();
+  const lift=async correct=>{
+    if(correct) return fillTimberOrder(page,click);
+    await dropTimber(page,click);
+    await page.locator('.search-review').waitFor();
   };
   try {
     await resume();
     const before=await read();
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     const failed=await read();
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'1');
     const expected=prepareSearch(before,0).value.failure;
     // The first save also writes the opening journal and creates the rewind history.
     for(const field of ['hoursLeft','where','outing','inventory','rng','flags','locations','totals'])
@@ -98,10 +97,11 @@ async function visit(lang,touch) {
     await page.waitForTimeout(150);
     await act('.review-inspect');
     await page.locator('.attempt-frozen').waitFor();
-    assert.equal(await page.locator('.salvage-weights button[aria-pressed=true]').count(),2);
+    assert.equal(await page.locator('.stack-piece.missed-choice').count(),1);
+    assert.ok(await page.locator('.stack-piece.pinning').count()>0,'what was still on it is shown');
     assert.equal(await page.locator('.salvage-board button:enabled').count(),0);
-    assert.match(await text('.salvage-status'),/\d+ m .*\d+ m/);
-    await shot('weighed');
+    assert.match(await text('.salvage-status'),/\d+ (pièce|piece)/);
+    await shot('fallen');
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('.review-inspect:focus').count());
     assert.deepEqual(await read(),failed);
@@ -113,22 +113,28 @@ async function visit(lang,touch) {
     await resume();
     assert.match(await text(spot(0)),/lot réduit|reduced haul/i);
     await act(spot(0));
-    await weigh(false);
+    assert.equal(await page.locator('.salvage-photo .search-window').getAttribute('data-step'),'1');
+    await lift(false);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'2');
     const second=await read();
     await act('.salvage-retry');
+    assert.equal(await page.locator('.salvage-photo .search-window').getAttribute('data-step'),'2');
+    await shot('listening');
     const retry=prepareSearch(second,0).value;
     const {paidSearch,...charged}=await read();
     assert.equal(paidSearch.move.kind,'start');
     assert.deepEqual(charged,retry.paid);
-    await weigh(true);
+    await lift(true);
     await page.locator('.scavenge').waitFor({state:'detached'});
     assert.deepEqual((await read()).outing.trunk,retry.graded('rough').state.outing.trunk);
+    assert.equal(await page.locator('.loot-pop .find-portrait').getAttribute('data-item'),'wood');
+    assert.equal(await page.locator('.find-thought').count(),0);
     assert.equal((await read()).hoursLeft,retry.paid.hoursLeft);
     console.log(lang,'9 layouts, keyboard, escape, reload, paid retry and actual reduced haul OK');
 
     await resume(room('hardware',2.25));
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     const saved=await read();
     assert.equal(await page.locator('.salvage-retry').count(),0);
     assert.match(await text('.salvage-cover'),/19:00/);
@@ -139,10 +145,12 @@ async function visit(lang,touch) {
     assert.ok(await page.locator('[data-spot="0"].covered').count());
     const base=room();
     const one={...base,locations:{...base.locations,hardware:{...base.locations.hardware,searched:[1,2,3,4,5]}}};
-    await resume(makeNoise(one,NOISE_PER_LOST_SEARCH-1));
+    const loud=makeNoise(one,NOISE_PER_LOST_SEARCH-1);
+    await resume(loud);
     await act(spot(0));
-    await weigh(false);
+    await lift(false);
     assert.match(await text('.review-noise'),/−1/);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'3');
     assert.equal(await page.locator('.salvage-retry').count(),0);
     await shot('noise');
     await act('.salvage-home');
@@ -151,11 +159,79 @@ async function visit(lang,touch) {
     assert.equal((await read()).hoursLeft,1);
     console.log(lang,'cover at exact deadline, noise stops retry, direct drive home OK');
 
+    await resume(loud);
+    await act(spot(0));
+    await lift(false);
+    const diverted=distractAfterMiss(loud,await read(),0);
+    assert.ok(diverted);
+    assert.match(await text('.salvage-lure'),/10 min/);
+    await act('.salvage-lure');
+    await page.locator('.review-photo .search-window[data-step="0"]').waitFor();
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    assert.match(await text('.review-stamp'),/40 min/);
+    assert.match(await text('.salvage-retry'),/18:40/);
+    assert.deepEqual(await read(),diverted);
+    await shot('diverted');
+    await act('.review-inspect');
+    await page.keyboard.press('Escape');
+    await page.locator('.salvage-retry').waitFor();
+    await resume();
+    await act(spot(0));
+    await page.locator('.salvage-photo .search-window[data-step="0"]').waitFor({state:'attached'});
+    await lift(true);
+    await page.locator('.scavenge').waitFor({state:'detached'});
+    const retried=prepareSearch(diverted,0).value.graded('rough').state;
+    assert.deepEqual((await read()).outing.trunk,retried.outing.trunk);
+    assert.equal((await read()).hoursLeft,retried.hoursLeft);
+    console.log(lang,'diversion, reload, paid retry and reduced haul OK');
+
+    await resume(makeNoise(room('hardware',8),NOISE_PER_LOST_SEARCH-1));
+    await act(spot(0));
+    await lift(false);
+    assert.equal(await page.locator('.review-option').count(),4);
+    for (const [width,height] of [[320,568],[480,320],[390,844],[1280,720]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(140);
+      await shot(width+'-clock');
+      const overflow=await page.locator('.review-page,.review-option,.review-inspect').evaluateAll(elements=>
+        elements.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className));
+      assert.deepEqual(overflow,[],lang+' clock '+width);
+    }
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(150);
+    await act('.salvage-lure');
+    await page.locator('.review-photo .search-window[data-step="0"]').waitFor();
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    // Let the double-tap protection expire before committing the next half hour.
+    await page.waitForTimeout(520);
+    await act('.salvage-retry');
+    await page.locator('.salvage-photo .search-window[data-step="0"]').waitFor({state:'attached'});
+    await lift(false);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'1');
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    assert.match(await text('.review-stamp'),/30 min/);
+    console.log(lang,'four choices, next noise after the clock OK');
+
+    // This timber is all the house needs. Reach home early enough to use it.
+    const yard=room('hardware',6);
+    await resume({...yard,inventory:{...yard.inventory,wood:0},yard:{...yard.yard,houseHp:84}});
+    await act(spot(0));
+    assert.equal(await page.locator('.search-window').count(),0);
+    await lift(true);
+    await page.locator('.find-thought').waitFor();
+    assert.match(await text('.find-thought'),/temps de réparer|time for repairs/);
+    assert.equal(await page.locator('.loot-pop .find-portrait').getAttribute('data-item'),'wood');
+    await page.waitForTimeout(touch?80:1050);
+    const pop=await page.locator('.loot-pop').boundingBox();
+    assert.ok(pop.x>=0&&pop.y>=0&&pop.x+pop.width<=viewport.width&&pop.y+pop.height<=viewport.height);
+    await shot('wood');
+    console.log(lang,'three street paintings, quiet return, timely wood for repairs OK');
+
     if(!touch) {
       const shop=room();
       await resume(shop);
-      await act(spot(1));
-      const board=circuitTiles(spotRng(shop.seed,'hardware','meshrolls',searchAttemptKey(shop)), PUZZLE_CURVE[puzzleLevel(shop)].circuit);
+      await act(spot(5));
+      const board=circuitTiles(spotRng(shop.seed,'hardware','detector',searchAttemptKey(shop)), PUZZLE_CURVE[puzzleLevel(shop)].circuit);
       for(let n=0;n<circuitFreeTurns(board)+4;n++) await click(page.locator('.wire-grid button').first());
       await act('.board-circuit > button');
       await page.locator('.search-review').waitFor();
@@ -172,26 +248,22 @@ async function visit(lang,touch) {
       console.log(lang,'four extra minutes kept on a failed circuit OK');
       await resume(room());
       await act(spot(2));
-      await page.waitForFunction(()=> {
-        const pos=parseFloat(document.querySelector('.catch-needle')?.style.getPropertyValue('--needle'));
-        return pos<5 || pos>95;
-      });
-      await act('.catch-action');
-      if(await page.locator('.catch-action').count() && !await page.locator('[data-impact=miss]').count()) await act('.catch-action');
+      await getCaught(page);
       await act('.review-inspect');
-      const position=()=>page.locator('.catch-needle').getAttribute('style');
-      const held=await position();
-      await page.waitForTimeout(380);
-      assert.equal(await position(),held);
-      await shot('needle');
+      // The lid lies on the hand as it fell, and the beat has stopped.
+      const scene=()=>page.locator('.scene-bench').innerHTML();
+      const held=await scene();
+      await page.waitForTimeout(900);
+      assert.equal(await scene(),held);
+      await shot('caught');
       await page.keyboard.press('Escape');
       assert.ok(await page.locator('.review-inspect:focus').count());
       if(mode!=='demo') {
         await resume(room('police',7,3));
         await act(spot(1));
-        await weigh(false);
+        await lift(false);
         await act('.salvage-retry');
-        await weigh(false);
+        await lift(false);
         await shot('chief');
         assert.equal(await page.locator('.salvage-home,.salvage-retry').count(),0);
         await act('.salvage-cover');
@@ -204,7 +276,6 @@ async function visit(lang,touch) {
   } finally {await page.close();}
 }
 try {
-  await visit('fr',false);
-  await visit('en',true);
+  await Promise.all([visit('fr',false), visit('en',true)]);
   assert.deepEqual(errors,[]);
 } finally {await browser.close(); await server?.close();}

@@ -1,0 +1,161 @@
+/* The ring padlock: a painted lock, its rings rolled where they are seen, and how far the shackle has come. */
+.ring-stage {
+  overflow: hidden;
+  border-radius: 3px;
+  background: #2d2519;
+  box-shadow: 0 0 0 1px #150e07;
+}
+.ring-scene { position: relative; aspect-ratio: 480 / 168; min-height: 88px; }
+.ring-picture { display: block; width: 100%; height: 100%; }
+.ring-digit {
+  fill: #1f120a;
+  stroke: #ffe4a592;
+  stroke-width: 1.6;
+  paint-order: stroke;
+  font: 700 34px/1 var(--hud-font);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.ring-index, .ring-milling {
+  fill: none;
+  stroke: #3c210f;
+  filter: drop-shadow(0 1px 0 #ffda828a);
+}
+.ring-index { stroke-width: 1.8; }
+.ring-fault { display: none; fill: #7a1d1040; stroke: #d0573c; stroke-width: 3; }
+.ring-jammed .ring-fault { display: inline; }
+.ring-test {
+  position: absolute;
+  left: 18%;
+  top: 0;
+  width: 62%;
+  height: max(44px, 36%);
+  border: none;
+  padding: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.ring-test:active { cursor: grabbing; }
+.ring-test:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 6px; }
+/* The swallow on the rider's case sits on the brass just left of window one. */
+.ring-badge {
+  position: absolute;
+  right: 76.55%;
+  top: 53%;
+  transform: translateY(-50%);
+  height: max(44px, 32%);
+  width: max(44px, 10%);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  touch-action: none;
+}
+.ring-badge:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -3px; border-radius: 6px; }
+.ring-swallow { stroke: #ffe5a0; stroke-width: 1.4; fill: #3d190688; stroke-linejoin: round; }
+.ring-pencil { display: none; }
+.salvage-case[data-hint] .ring-stage:not(.ring-testing,.ring-reading,.ring-jammed) .ring-pencil {
+  display: inline;
+  fill: none; stroke: #ffe2a2; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 1px 1px #271403);
+  pointer-events: none;
+}
+.ring-reading .ring-swallow, .ring-scene:has(.ring-badge:hover) .ring-swallow { fill: #fff1b9; stroke: #311305; }
+.ring-flight { display: none; fill: #361c0b; stroke: #f8cf82; stroke-width: 1.3; stroke-linejoin: round; }
+.ring-reading .ring-flight { display: inline; }
+.ring-reading .ring-numbers { display: none; }
+.ring-wing { fill: #522b0d; }
+.ring-quill { fill: none; stroke: #bf8642; stroke-width: 2; }
+.ring-joined { fill: #291206; stroke: #fff1b4; }
+.ring-joined .ring-quill { stroke: #fff1b4; }
+.ring-flight circle { fill: #fff2bf; stroke: none; }
+.ring-flight .ring-digit { stroke: #e6b662; stroke-width: 3; }
+.ring-flight .ring-digit:nth-last-child(2) { fill: #ffedae; stroke: #361c0b; }
+.ring-grip { fill: none; stroke: #291609; stroke-width: 2.4; filter: drop-shadow(0 1px 0 #ffe7ae); }
+.ring-file { fill: none; stroke: #433325; stroke-width: 1.7; filter: drop-shadow(0 1px 0 #fff1c8); }
+.ring-testing .ring-shackle, .ring-scene:has(.ring-test:hover) .ring-shackle { filter: brightness(1.25) drop-shadow(0 0 2px #eeb462); }
+.ring-marks { display: none; fill: #3e2513; stroke: #2a190d; stroke-width: 1.4; }
+.ring-testing .ring-index { display: none; }
+.ring-testing .ring-near .ring-index {
+  display: inline;
+  stroke: #fff9cb;
+  stroke-width: 5;
+  filter: drop-shadow(0 2px 0 #492303);
+}
+.ring-testing .ring-near { opacity: .94; }
+.ring-testing .ring-marks { display: inline; }
+.ring-marks .ring-gives { fill: #fff1b7; }
+/* Rubbing over the index exposes the scores on the shoulders of the wheel.
+   The return stroke leaves a second, matching cut. */
+.ring-scar { display: none; fill: none; stroke-linecap: round; }
+.ring-groove { stroke: #381e0c; stroke-width: 5; }
+.ring-lip { stroke: #fff3bd; stroke-width: 2.4; }
+.ring-testing .ring-rubbed .ring-near .ring-index { display: none; }
+.ring-testing .ring-rubbed .ring-single .ring-scar:first-of-type,
+.ring-testing .ring-rubbed .ring-paired .ring-scar { display: inline; }
+.ring-testing .ring-rubbed :is(.ring-paired, .ring-single) { opacity: 1; }
+.ring-testing .ring-rubbed .ring-milling { stroke: #5c351b; filter: drop-shadow(0 1px 0 #ffedac); }
+.ring-stage ~ .salvage-piece.held { background: #f5d79d; color: #372914; }
+
+/* Each ring is its own button, a little taller than its window so that a thumb finds it. */
+.ring-roll {
+  position: absolute;
+  top: max(44px, 36%);
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: ns-resize;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.ring-roll::before, .ring-roll::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  border: solid #ffe7ae;
+  border-width: 2px 0 0 2px;
+  filter: drop-shadow(0 0 1px #000);
+  opacity: .5;
+  transform: translateX(-50%) rotate(45deg);
+  transition: opacity .12s;
+}
+.ring-roll::before { top: 5%; }
+.ring-roll::after { bottom: 3px; transform: translateX(-50%) rotate(225deg); }
+.ring-roll:is(:hover, :focus-visible)::before, .ring-roll:is(:hover, :focus-visible)::after { opacity: 1; }
+.ring-reading .ring-roll::before { opacity: .16; }
+.ring-roll:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 4px; }
+
+/* Twelve marks of play: a ring in its deep notch gives four. */
+.ring-gauge .scene-track { background: #151810; }
+.ring-gauge .scene-track i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e9c384, #9f702f); }
+.ring-gauge .scene-track::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#f0e3bb, #f0e3bb) calc(100% / 3) 0 / 2px 100% no-repeat,
+    linear-gradient(#f0e3bb, #f0e3bb) calc(200% / 3) 0 / 2px 100% no-repeat,
+    repeating-linear-gradient(90deg, #0000 0 calc(100% / 12 - 1px), #8a795973 calc(100% / 12 - 1px) calc(100% / 12));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ring-wing path { transition: d .1s ease-out; }
+  .ring-reading .ring-flight { animation: ring-rub .3s ease-out; }
+  .ring-reading .ring-joined { animation: ring-rub .2s ease-out; }
+  .ring-testing .ring-rubbed .ring-scar { animation: ring-rub .26s ease-out; }
+  .ring-gauge .scene-track i { transition: width .12s ease-out; }
+  .ring-testing + .ring-gauge .scene-track i { transition: none; }
+  .scene-bench[data-impact=miss] .ring-stage { animation: ring-jams .26s ease-out; }
+}
+@keyframes ring-rub { 0% { opacity: .38; } 45% { filter: brightness(1.6); } }
+@keyframes ring-jams { 20% { translate: 0 -5px; } 45% { translate: 3px 2px; } 70% { translate: -2px 0; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  /* The shackle is a touch target too. Fit the whole painting on short screens. */
+  .board-rings .scene-bench { max-width: calc(46dvh * 480 / 168); margin-inline: auto; }
+}

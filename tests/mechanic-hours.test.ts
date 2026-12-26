@@ -3,7 +3,7 @@ import { DAY_HOURS, DAY_START_HOUR } from '../src/core/data/locations';
 import { markEpic } from '../src/core/epics';
 import { arriveHome, leaveLocation, newGame, prepareSearch, searchSpot, startNextDay, travelTo } from '../src/core/game';
 import { mechanicAtBench, mechanicOnRoad, mechanicWhereabouts, TOW_TRUCK_HOUR } from '../src/core/mechanic-hours';
-import { mechanicInvoice, MOPED_ANSWER_COUNT, mopedAnswersLeft, recordMopedAnswer } from '../src/core/mechanic-invoice';
+import { mechanicInvoice, mechanicShellsBilled, MOPED_ANSWER_COUNT, mopedAnswersLeft, recordMopedAnswer } from '../src/core/mechanic-invoice';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, Result } from '../src/core/types';
 import { en } from '../src/i18n/en';
@@ -81,6 +81,21 @@ describe('Gérard’s afternoon round', () => {
     expect(mechanicAtBench(attempt.paid)).toBe(false);
     const second = deserialize(serialize(attempt.graded('clean').state))!;
     expect(mechanicInvoice(second).supplies).toBe(1);
+  });
+
+  it('counts the locker and its shells only if collected before the tow truck leaves', () => {
+    const attempt = unwrap(prepareSearch(arrive(newGame(7), 13.25).state, 1));
+    const early = attempt.graded('clean', undefined, at(14) + 1 / 60);
+    expect(mechanicInvoice(early.state).supplies).toBe(1);
+    expect(mechanicShellsBilled(early.state)).toBe(early.shells);
+    for (const hoursLeft of [at(14), at(14) - 1 / 60]) {
+      const late = attempt.graded('clean', undefined, hoursLeft);
+      expect(late.state.hoursLeft).toBe(hoursLeft);
+      expect(mechanicInvoice(late.state).supplies).toBe(0);
+      expect(mechanicShellsBilled(late.state)).toBe(0);
+      expect(late.state.outing).toEqual(early.state.outing);
+      expect(late.state.rng).toBe(early.state.rng);
+    }
   });
 
   it('still minds his garage from the road: nobody else helps themselves until he is gone for good', () => {

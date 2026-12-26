@@ -29,8 +29,10 @@ import { streetWindow } from './place-light';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
-import { reducedHaul, searchReview } from '../core/search-review';
+import { distractAfterMiss, reducedHaul, searchReview } from '../core/search-review';
 import { repairNeed } from '../core/repair-supplies';
+import { searchFind } from '../core/search-find';
+import { findLine, findPortrait } from './search-stories';
 import { haulMarks } from './search-review';
 import { showSupplies, supplyButton } from './repair-supplies';
 import { BARRICADE } from '../core/data/devices';
@@ -46,7 +48,7 @@ import { searchOrigin, type SearchMove } from '../core/search-progress';
 import { puzzleLevel } from '../core/difficulty';
 import { locationPlate } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
-import { makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
+import { divertedAt, makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
 import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -63,6 +65,7 @@ import { shellsOf } from '../core/shells';
 import { EncounterPanel, nameOf, roadPlate } from './encounter';
 import { goAmbush, goEnd, goHomeStretch, goTravel } from './flow';
 import { ScavengePanel } from './scavenge';
+import { warmProps } from './search-props';
 import { caseOpened, hasCrossbow } from '../core/crossbow';
 import { caseAnswersLeft, crossbowChip, rackPlace, recordCaseAnswer, recordSealMissed, sealNumber } from '../core/crossbow-search';
 import { comesTooLate, hasDetector, isDetectorSpot } from '../core/dead-channel';
@@ -216,6 +219,7 @@ export class LocationScene implements Scene {
     this.lootAnnouncement.setAttribute('role', 'status');
     this.app.ui.append(this.hud, this.overlay, this.lootAnnouncement);
     this.stopFitting = fitPlace(this.app, this.frame);
+    warmProps();
     window.addEventListener('pointermove', this.nearThings);
     const returnToRoom = () => {
       this.refresh();
@@ -235,7 +239,11 @@ export class LocationScene implements Scene {
       const spot = location.spots[saved.spot];
       const puzzles: Readonly<Record<string, Puzzle>> = S().scavenge.spots[this.id];
       const kind = saved.move.kind;
-      if (spot && (kind === 'start' || kind === 'reveal' || kind === puzzles[spot.key]?.kind)) {
+      if (spot) {
+        // A spot can have been given another board since the save: its half hour is paid, only the moves mean nothing.
+        if (kind !== 'start' && kind !== 'reveal' && kind !== puzzles[spot.key]?.kind) {
+          this.app.state = { ...this.state, paidSearch: { ...saved, move: { kind: 'start' } } };
+        }
         this.search(saved.spot, platePoint(location.plate, spot.x, spot.y));
         if (this.puzzle) return;
       }
@@ -912,10 +920,11 @@ export class LocationScene implements Scene {
       heard = 0;
       return strayed ? markGaugeStrayed(next) : next;
     };
+    const grade = () => gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
     const collect = (portion?: 'oneBox') => {
       close();
-      const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
-      const success = attempt.graded(finish, portion);
+      const finish = grade();
+      const success = attempt.graded(finish, portion, this.state.hoursLeft);
       this.collect(index, { ...success, state: withCosts(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
       this.checkEscort();
@@ -938,8 +947,8 @@ export class LocationScene implements Scene {
       () => {
         handled = true;
         this.app.state = attempt.paid;
-        // A retry is charged immediately. Other starts save with the first move or outcome.
-        if (retry) progress({ kind: 'start' });
+        // A hold can be cancelled before the first move. Save the half-hour when it is paid.
+        progress({ kind: 'start' });
         this.refresh();
       },
       (message, present = show => show()) => {
@@ -957,18 +966,29 @@ export class LocationScene implements Scene {
         present(() => {
           const report = searchReview(beforeSearch, this.state, index, puzzle.kind);
           if (!report || !this.puzzle) return;
-          this.puzzle.showFailure(message, () => {
-            this.roomLife.disturbed(at);
-            close();
-            this.search(index, at, true);
-          }, {
-            report,
+          const exits = {
             cover: () => {
               close();
               this.hideStash(index, at);
               this.checkEscort();
             },
             leave: () => { close(); this.leave(); },
+          };
+          this.puzzle.showFailure(message, () => {
+            this.roomLife.disturbed(at);
+            close();
+            this.search(index, at, true);
+          }, {
+            report,
+            ...exits,
+            ...(report.lure && { lure: () => {
+              const next = distractAfterMiss(beforeSearch, this.state, index);
+              if (!next) return null;
+              this.app.state = next;
+              this.app.save();
+              this.refresh();
+              return { report: searchReview(beforeSearch, next, index, puzzle.kind)!, ...exits };
+            } }),
           });
         });
       },
@@ -979,9 +999,18 @@ export class LocationScene implements Scene {
         this.updateNoiseGauge();
       },
       { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
+        initialNoise: streetNoise(this.state),
+        divertedAt: divertedAt(this.state),
         ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
+        boxContents: () => {
+          // Use the roll from this attempt. Packing the moped rounds the whole load.
+          const box = attempt.graded(grade(), 'oneBox', this.state.hoursLeft);
+          const kept = epicFlag(this.state, 'loaded') && this.state.outing && box.state.outing
+            ? mopedGain(this.state.outing.trunk, box.state.outing.trunk) : box.loot;
+          return haulMarks({ kept, shells: box.shells ?? 0 });
+        },
         // The Chief's detector, its board mended: the amber screen counts to ten and goes off, then it is his to take.
         // From day 3 on the one night it could serve is over, and the same place says so.
         ...(isDetectorSpot(this.id, spot.key) && { reveal: {
@@ -995,7 +1024,7 @@ export class LocationScene implements Scene {
           this.app.save();
           strayed = true;
           updateCost();
-        }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
+        }, () => attempt.graded(grade()).shells ?? 0) }),
         onFumble: minutes => {
           // Saved as it is lost, so it stands however the attempt ends, backing out included.
           const before = this.state.hoursLeft;
@@ -1019,6 +1048,11 @@ export class LocationScene implements Scene {
 
   /** The street-noise gauge: one dot per noise towards the next lost search, and the searches already lost. */
   private updateNoiseGauge(): void {
+    if (this.puzzle) this.puzzle.hearStreet(streetNoise(this.state), () => this.drawNoiseGauge());
+    else this.drawNoiseGauge();
+  }
+
+  private drawNoiseGauge(): void {
     const s = S().streetNoise;
     const state = this.state;
     const lost = searchesLostToNoise(state, this.id);
@@ -1049,7 +1083,8 @@ export class LocationScene implements Scene {
     const counted = mechanicShellsBilled(result.state) > mechanicShellsBilled(this.state);
     this.roomLife.disturbed(at);
     audio.play('rummage');
-    const found = lootSfx(result.loot) ?? (result.shells ? 'loot' : null);
+    const find = searchFind(this.state, result.state, carried ?? result.loot, result.shells ?? 0);
+    const found = find?.item === 'shells' ? 'loot' : lootSfx(find ? { [find.item]: 1 } : result.loot);
     if (found) this.app.playSceneCue(found, 380);
     this.app.state = result.state;
     this.app.save();
@@ -1088,23 +1123,34 @@ export class LocationScene implements Scene {
       const shells = result.shells ? `${result.shells} ${S().shells.name.toLowerCase()}` : '';
       const packed = carried && supplies ? describeCost(carried) || '0' : '';
       const kept = packed ? S().encounter.arrival.withMoped + ' · ' + packed : '';
-      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent].filter(Boolean).join(' · ');
-      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${Math.max(packed ? 170 : 124, at.y - 34)}px` } }, [
+      const thought = findLine(find);
+      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent, thought].filter(Boolean).join(' · ');
+      const details = el('div', { class: 'find-details' }, [
         packed ? line('Trouvé ', 'Found ') : null,
         supplies ? costLine(result.loot, undefined, '+') : null,
         result.shells ? shellChip(`+${result.shells}`) : null,
         carried && packed ? el('div', { class: 'loot-packed' }, [
           S().encounter.arrival.withMoped + ' ', packed === '0' ? ' +0' : costLine(carried, undefined, '+'),
         ]) : null, clean,
+        thought ? el('span', { class: 'find-thought', text: thought }) : null,
+      ]);
+      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [
+        find ? findPortrait(find.item) : null, details,
       ]);
       if (!calmMotion()) {
         // Leave the opening and the grasp unobstructed, then show the count.
         pop.style.animationDelay = '.56s';
-        pop.style.animationDuration = '1.29s';
+        pop.style.animationDuration = thought ? '3s' : '2s';
         pop.style.animationFillMode = 'both';
       }
+      this.frame.querySelector('.loot-pop')?.remove();
       this.frame.append(pop);
-      window.setTimeout(() => pop.remove(), 1900);
+      const edge = pop.offsetWidth / 2 + 8;
+      pop.style.left = `${Math.max(edge, Math.min(STAGE_W - edge, at.x))}px`;
+      // On the top shelves, leave the daylight and boot readouts in sight.
+      const above = at.y - 34;
+      pop.style.top = `${above - pop.offsetHeight < 110 ? at.y + 52 + pop.offsetHeight : above}px`;
+      window.setTimeout(() => pop.remove(), thought ? 3600 : 2600);
     }
   }
 
@@ -1214,7 +1260,7 @@ export class LocationScene implements Scene {
   onKeyDown(code: string, event: KeyboardEvent): void {
     if (this.state.phase === 'lost' || this.depth.reading) return;
     if (this.puzzle) {
-      if (code === 'Escape') this.puzzle.cancel();
+      this.puzzle.onKeyDown(event);
       return;
     }
     if (code === 'KeyT' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('dialog[open]')) this.toggleSupplies();

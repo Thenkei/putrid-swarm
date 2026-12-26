@@ -1,0 +1,78 @@
+/* The reach: a painted scene (search-props.ts), the strip its beat is marked on, and the hold button. */
+.reach-hollow { fill: #170d07; stroke: #1b130b; stroke-width: 2; }
+.reach-chain path { fill: none; stroke-linecap: round; }
+.reach-chain .reach-ink { stroke: #1b130b; stroke-width: 7; }
+.reach-chain .reach-link { stroke: #9a9484; stroke-width: 3.4; stroke-dasharray: 6 5; }
+.reach-blank { fill: #a99a74; stroke: #1b130b; stroke-width: 2; }
+.reach-arm, .reach-carried { filter: drop-shadow(2px 3px 1.6px #160c06a8); }
+.reach-next { filter: drop-shadow(0 1px 1px #130a03) brightness(1.13); }
+.reach-opening .reach-next { filter: drop-shadow(0 0 3px #ffd891) brightness(1.24); }
+.reach-opening .hold-button { color: #372914; border-color: #ffe3a1; background: linear-gradient(#ffebae, #ebb559); }
+.reach-wait {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.scene-actions .reach-wait[aria-pressed=false]:enabled::after { content: ' »'; color: #ffdd93; }
+.reach-listening .reach-beat .scene-track { border-color: #ebb568; }
+.reach-listening .scene-actions .reach-wait[aria-pressed=true] {
+  background: linear-gradient(90deg, #423324, #805528 70%, #60401e);
+  color: #ffeabe;
+}
+.reach-laden .scene-actions .reach-wait[aria-pressed=true] { color: #ffecbb; background: #882e17; }
+.reach-edge {
+  fill: none;
+  stroke: #f3deaf;
+  stroke-width: 2;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #130a03) drop-shadow(0 0 1px #130a03);
+}
+.reach-alarm { display: none; }
+.reach-rest { display: none; pointer-events: none; stroke: #ffd888; stroke-width: 1.8; }
+.salvage-case[data-hint] .scene-bench:not([data-impact]) .reach-rest { display: inline; }
+.reach-warning .reach-alarm { display: inline; }
+.reach-warning .reach-edge { stroke: #ffb364; stroke-width: 3; }
+.reach-laden .hold-button.held { background: #ffe4a5; box-shadow: inset 0 0 0 2px #fffae5, 0 2px 4px #130a03; }
+.reach-urgent .reach-held { filter: drop-shadow(0 0 2px #ffab66) brightness(1.2); }
+.reach-urgent .hold-button.held { color: #fff3da; background: linear-gradient(#a64426, #712714); }
+/* Every blow leaves a mark, as long as it stayed down, and drifts away as time goes by: the long pause is the wide gap. */
+.reach-beat .scene-track { background: #151810; }
+.reach-warning .reach-beat .scene-track { border-color: #eaa26f; background: linear-gradient(90deg, #151810 64%, #86341f); }
+.reach-warning .reach-beat .scene-track::after {
+  content: '';
+  position: absolute;
+  inset: 3px 2px 3px auto;
+  width: 4px;
+  background: #ffde93;
+}
+.reach-beat i {
+  position: absolute;
+  inset-block: 2px 6px;
+  width: 4%;
+  border-radius: 1px;
+  background: #d9c79c;
+  transform: translateX(100%);
+}
+/* The interval after this knock was a long one. Its length stays true even
+   while fast-listening compresses the time between sounds. */
+.reach-beat .reach-gap::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 40%;
+  width: var(--gap);
+  border-top: 2px dashed #ffcc75;
+}
+.reach-trace { position: absolute; bottom: 1px; height: 3px; background: #eabe71; }
+.reach-trace.released::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: var(--release);
+  width: 2px;
+  height: 6px;
+  background: #fff3ca;
+}
+.scene-bench[data-impact=miss] .reach-trace { background: #ff8555; }
+.scene-bench[data-impact=miss] .reach-beat i:last-child { width: 4px; background: #ff8555; transform: none; }

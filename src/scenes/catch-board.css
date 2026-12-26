@@ -1,0 +1,55 @@
+/* The catch: a painted scene (search-props.ts), the arc to press in, chalked over it, and the button that takes too. */
+.catch-arc path { fill: none; stroke: #1b130bcc; stroke-width: 4.6; stroke-linejoin: round; }
+.catch-arc path + path { fill: #f3eed27a; stroke: #f3eed2; stroke-width: 1.8; }
+.catch-arc.catch-shut path + path { fill: #fff6d8; stroke: #fffdf2; stroke-width: 3; }
+.catch-arc.catch-missed path + path { fill: #9c3f20a6; stroke: #ffaf74; }
+.catch-entry { fill: #ffda84; stroke: #fff0c1; stroke-width: 2; }
+.catch-dot { fill: #ffe09a; stroke: #1b130b; stroke-width: 1.8; }
+.catch-target { filter: drop-shadow(0 1px 1.5px #170f08) brightness(1.13); }
+.catch-breath { fill: none; stroke: #fff3cc; stroke-width: 2.4; filter: drop-shadow(0 0 1px #170f08) drop-shadow(0 0 1px #170f08); }
+.catch-ready .catch-arc path + path { stroke: #fff2bb; fill: #eeb352b0; stroke-width: 2.6; }
+.catch-ready .catch-dot { fill: #fff8df; stroke-width: 2.2; r: 5.2px; }
+.catch-ready .catch-aim.held,
+.catch-ready:not(:has(.catch-aim.held)) .catch-take { border-color: #ffe3a1; box-shadow: inset 0 0 0 1px #ffc356, inset 0 0 12px #f4a93469, 0 3px 0 #171711; }
+/* Where it was when nothing was taken. */
+.catch-miss { fill: none; stroke: #ffab72; stroke-width: 3; filter: drop-shadow(0 0 1.2px #1b130b) drop-shadow(0 0 1.2px #1b130b); }
+.catch-miss path { stroke-width: 2.5; stroke-dasharray: 4 4; stroke-linecap: round; }
+.catch-edge { fill: none; stroke: #1b130b; stroke-width: 2.4; }
+.catch-kept { filter: drop-shadow(1px 2px 1.5px #0c0703a0); }
+.catch-nail { fill: #a79c82; stroke: #1b130b; stroke-width: 1.6; }
+.catch-support { cursor: grab; }
+.catch-support path {
+  fill: none; stroke: #ffe6ad; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1.4px #120c07);
+}
+.catch-brake { opacity: .63; }
+.catch-support .catch-pinch { display: none; pointer-events: none; stroke: #ffd481; stroke-width: 2.4; stroke-linejoin: round; }
+.salvage-case[data-hint] .scene-bench:not([data-impact], :has(.catch-aim.held)) .catch-pinch { display: inline; }
+.catch-clack { display: none; }
+.catch-braceable .catch-clack { display: inline; }
+.catch-braceable .catch-brake, .catch-braced .catch-brake { opacity: 1; stroke: #fff3cc; stroke-width: 4; }
+.catch-braceable .catch-aim:not(.held) { color: #ffe6a0; border-color: #ffd26b; box-shadow: inset 0 0 0 1px #ffcf65; }
+.catch-braced .catch-breath { stroke: #ffce68; stroke-width: 3; }
+.catch-braced .catch-aim.held { background: #e9c27b; }
+.catch-braced.catch-ready .catch-aim.held { background: #fff1b7; }
+
+/* Leave the aim label room to change on release without shifting the scene. */
+@container play (max-width: 355px) {
+  .board-timing .scene-actions { grid-template-columns: minmax(0, 7fr) minmax(0, 6fr); }
+}
+
+/* What is caught goes by near the top as well: a low sheet shrinks the picture, and never cuts it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .scavenge .catch-scene { width: min(100%, 120dvh); margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-bench[data-impact=miss] .catch-scene { animation: catch-recoil .26s ease-out; }
+  .scene-bench[data-impact=miss] .catch-tools :is(.catch-rig, .catch-things) { animation: catch-drops .26s ease-in forwards; }
+  .scene-bench[data-impact=miss] .catch-chairs :is(.catch-rig, .catch-things) { transform-box: view-box; transform-origin: 206px 164px; animation: catch-topples .26s ease-in forwards; }
+}
+@keyframes catch-recoil {
+  22% { transform: translateX(-5px); } 48% { transform: translateX(3px); } 70% { transform: translateX(-1px); }
+}
+@keyframes catch-drops { to { transform: translateY(104px); } }
+@keyframes catch-topples { to { transform: rotate(48deg); } }

@@ -10,17 +10,20 @@ import type { GameState, LocationId } from './types';
 export type Finish = 'clean' | 'plain' | 'rough';
 
 /**
- * Whether a kind of puzzle can be solved well or badly. The graded ones are skill puzzles where a
- * wrong move fails the attempt (a sum, a route, a catch, a ring, a grab), and a rummage can also be
- * heard. Records and the directory are a single choice and the fairground can be run untimed: they
- * always roll.
+ * Grade ordinary searches by slips and noise. The record diversion, postal route and
+ * fairground keep their original story rewards regardless of previous attempts.
  */
 const GRADED: Readonly<Record<Puzzle['kind'], boolean>> = {
   scale: true,
   circuit: true,
   timing: true,
-  padlock: true,
+  rings: true,
+  pins: true,
   rummage: true,
+  stack: true,
+  haul: true,
+  reach: true,
+  howl: true,
   records: false,
   directory: false,
   vachette: false,
@@ -29,7 +32,7 @@ const GRADED: Readonly<Record<Puzzle['kind'], boolean>> = {
 export interface AttemptRecord {
   /** An earlier attempt at this spot failed during the current visit. */
   readonly slipped: boolean;
-  /** Street noise the successful attempt itself made (today only a rummage at its "heard" threshold). */
+  /** Street noise the successful attempt itself made, from rummaging or striking the basket rim. */
   readonly heard: number;
 }
 

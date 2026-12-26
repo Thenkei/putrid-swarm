@@ -1,0 +1,133 @@
+/* The three printed sleeves and their paper labels. */
+.board-records {
+  background: linear-gradient(#1b100761, #160b04a8), url('../assets/search/ground-counter.webp') center / cover;
+}
+.record-albums { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; }
+.board-records :is([data-cover='0'], [data-sleeve='0']) { --art: url('../assets/search/record-rain.webp'); }
+.board-records :is([data-cover='1'], [data-sleeve='1']) { --art: url('../assets/search/record-polka.webp'); }
+.board-records :is([data-cover='2'], [data-sleeve='2']) { --art: url('../assets/search/record-midnight.webp'); }
+.record-albums .salvage-piece {
+  display: grid;
+  align-content: end;
+  min-width: 0;
+  padding: min(61%,100px) 6px 8px;
+  border: 1px solid #241507;
+  border-radius: 3px;
+  background: linear-gradient(transparent 38%, #110b0799 59%, #110b07ba), var(--art) top center / 100% auto no-repeat, #261b11;
+  color: #fff3d4;
+  font: bold 16px/1.1 var(--slab-font);
+  text-wrap: balance;
+  text-shadow: 0 1px 2px #100905;
+  box-shadow: inset 0 0 0 1px #fff0ba55, 1px 3px 0 #23150d, 2px 6px 6px #10060099;
+}
+.record-albums small {
+  justify-self: center;
+  margin-top: 6px;
+  padding: 1px 6px;
+  background: #eacf96; color: #442c1d;
+  font: bold 14px/1.15 var(--hud-font);
+  text-shadow: none; letter-spacing: .05em; text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+.record-aisle {
+  display: block;
+  width: 100%; aspect-ratio: 2.4;
+  box-shadow: 0 0 0 2px #221404, 0 0 0 3px #ffd4836b;
+  border-radius: 2px;
+  cursor: crosshair;
+  touch-action: none; user-select: none;
+}
+.record-aisle[data-hit] { cursor: auto; }
+.record-shopper { filter: drop-shadow(2px 1px 1px #11080585); }
+.record-vinyl { filter: drop-shadow(0 1px 1px #ffdb8d); }
+.record-arc, .record-contact, .record-crack, .record-tip, .record-clink {
+  fill: none; stroke: #ffe6ad; stroke-width: 3;
+  stroke-linecap: round; filter: drop-shadow(0 1px 1px #070400);
+}
+.record-clink { stroke: #ffedc8; stroke-width: 2; }
+.record-tip { stroke-linejoin: round; }
+.record-arc { stroke-dasharray: 1 11; }
+.record-previous {
+  fill: none; stroke: #90d9ff; stroke-width: 2; stroke-dasharray: 6 5;
+  opacity: .8; filter: drop-shadow(0 1px 1px #0e0804);
+}
+.record-contact { fill: #27170fb8; }
+.record-mouth, .record-outline {
+  fill: none; stroke: #ffdf86; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #0e0804);
+}
+.record-outline { display: none; }
+.record-aisle[data-aim=baskets] .record-outline { display: block; fill: #2413098a; }
+.record-aisle[data-aim=baskets] .record-contact { stroke-width: 2; r: 2.5px; }
+.record-aisle[data-guide=full][data-landing=inside] :is(.record-mouth, .record-outline, .record-contact) { stroke: #e1ffaa; }
+.record-aisle[data-guide=partial] :is(.record-contact, .record-outline) { display: none; }
+.record-aisle[data-landing=rim] :is(.record-outline, .record-contact) { stroke: #ffac5c; }
+.record-aisle[data-aim=window] .record-contact { stroke: #ff7851; }
+.record-aisle[data-hit] .record-contact { stroke: #ff7851; }
+.record-crack { stroke: #e5ffff; stroke-width: 1.6; }
+@media (prefers-reduced-motion: no-preference) {
+  .record-aisle[data-hit=baskets][data-landing=rim]:not([data-restored]) .record-cart image {
+    transform-box: fill-box; transform-origin: center bottom; animation: cart-clatter .52s ease-out;
+  }
+  @keyframes cart-clatter {
+    12%,48% { transform: rotate(6deg); }
+    30%,65% { transform: rotate(-4deg); }
+    85% { transform: rotate(1deg); }
+  }
+}
+.record-controls {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(110px, 30%); gap: 10px; margin-top: 10px;
+}
+.record-controls > div { display: grid; gap: 3px; }
+.record-tray { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-top: 10px; }
+.scavenge .record-tray .salvage-piece {
+  display: grid; justify-items: center; align-content: center; gap: 4px; padding: 3px 1px;
+  min-height: 91px; color: #ffe6bf; font: bold 16px/1 var(--hud-font);
+  background: #1d100ab0; border-color: #9c794f;
+}
+.record-tray button::before {
+  content: ''; width: 52px; aspect-ratio: 1; background: var(--art) center / cover;
+  border: 1px solid #e6c89199; transform: rotate(-4deg); box-shadow: 1px 3px 4px #130805;
+}
+.scavenge .record-tray [aria-pressed=true] {
+  background: #644127; border-color: #ffd894; box-shadow: inset 0 0 0 2px #ffd894;
+}
+.record-tray button:is(:hover, :focus-visible)::before { transform: translateY(-2px); }
+.record-controls label {
+  display: grid; grid-template-columns: 3.75em minmax(0,1fr); align-items: center;
+  font: 18px/1 var(--hud-font); text-shadow: 1px 2px 2px #100600;
+}
+.record-controls input {
+  --knob: url('../assets/search/fair-bolt.webp') 54.8% 50% / 945% 227% no-repeat;
+  appearance: none; height: 44px; margin: 0; width: 100%; cursor: ew-resize;
+  background:
+    repeating-linear-gradient(90deg, #f8d69eaa 0 1px, transparent 1px 10%) left 5px / 100% 5px no-repeat,
+    linear-gradient(#1b1005 18%, #38210c 62%, #88532b 70%, #e1b572) center / 100% 8px no-repeat;
+}
+.record-controls input::-webkit-slider-thumb {
+  appearance: none; width: 25px; height: 25px; border: 2px solid #211407; border-radius: 50%;
+  background: var(--knob); box-shadow: 1px 3px 4px #1a0b04;
+}
+.record-controls input::-moz-range-thumb {
+  width: 22px; height: 22px; border: 2px solid #211407; border-radius: 50%;
+  background: var(--knob); box-shadow: 1px 3px 4px #1a0b04;
+}
+.record-controls input:focus-visible { outline: 2px solid #ffd583; }
+.scavenge .record-controls .salvage-piece { padding: 2px 5px; min-height: 44px; }
+.scavenge .record-controls .record-change { font: 16px/1.05 var(--hud-font); background: #291609ad; }
+.record-take { margin-top: 11px; width: 100%; }
+.record-controls .record-change { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.record-change::before {
+  content: ''; flex: 0 0 29px; aspect-ratio: 1; background: var(--art) center / cover;
+  border: 1px solid #e6c89199; transform: rotate(-6deg); box-shadow: 1px 2px 3px #261308;
+}
+@container play (max-width: 396px) {
+  .scavenge .record-controls .record-change { font-size: 15px; gap: 3px; padding-inline: 1px; }
+  .record-change::before { flex-basis: 21px; }
+  .record-controls { gap: 6px; grid-template-columns: minmax(0,1fr) 92px; }
+  .record-controls label { font-size: 15px; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .record-aisle { margin: 0 auto; max-width: min(100%, calc((100dvh - 194px) * 2.4)); }
+  .record-controls, .record-tray { margin-top: 5px; }
+}
