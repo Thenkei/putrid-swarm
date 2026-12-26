@@ -8,23 +8,33 @@ Run `pnpm dev`, then open `/puzzles.html` on that server. Pick French or English
 
 Copy the URL while a board is open to share the deal. For example, `/puzzles.html?spot=post.minitel&level=2&seed=42` opens a seven-stop postal route. The seed fixes the layout. It does not record your moves.
 
+## Before dark
+
+Choose **Challenge** beside a location in the list. Choose your difficulty first. You can also open `/puzzles.html?run=grocery&level=0&seed=42`. The numbered pins sit on the objects in the room. On a phone, use the numbered list.
+
+Earn four points in one visit. A full find gives two points and a one-box ticket gives one. Every claimed spot closes for the visit. You have 100 in-game minutes for up to three attempts. A paid attempt costs 30 minutes plus any time lost on the board. Every three street noises remove another attempt. The clock and the street both limit how many attempts you can start. You can always finish one already in progress.
+
+Looking at a board is free. Leaving after a paid move spends that try. Retrying uses the same deal. Earn six points without noise for **Silent sweep**. When the visit ends, choose **Replay** for the same starting conditions or **New deal** to change the layouts. The link always starts a fresh visit. Reloading clears the current run. Regular practice wins still count, and the campaign save stays separate.
+
+![Choosing a search and returning with three quiet finds](previews/fouilles-defi.webp)
+
 ## What to try
 
 | Search | Try this in the practice room |
 | --- | --- |
-| Stack · `shed.planks` | Hold a plank or hold Space to see what rests on it. Release to leave chalk stripes at the crossings. Pull or tap a loose piece to lift it. Free both chalk marks. |
-| Haul · `shed.mesh` | Hold to draw the wire. Ease off between snags and pull each snag through in one go. The dashed line forecasts strain for your current grip. Rest until the forecast clears the danger zone. |
-| Sort · `shed.bench` | Shake a box to listen. At other spots lift or pull down and hold. A second tap also tests a container. After one good box you can take the paper ticket to leave, or risk the lot on a second box. |
-| Rings · `shed.drawers` | Roll the wheels. Hold the shackle or Shift to compare neighbouring notches. Bright ticks can be false leads. Look for four marks per ring. Use the owner’s clue to deduce the last digit, then pull. |
-| Catch · `post.bicycle` | Watch for a glint on the incoming edge. Press in the arc, or hold Aim for a slower approach and release inside. A missed grab leaves a trace showing how far off you were. |
-| Reach · `garage.workbench` | Wait at the edge and count the blows. Use the long pause and release as soon as the hand closes. Compare the release notch to the next blow. |
-| Pins · `garage.locker` | Watch which pin twitches. Drag it up or hold its button and release at the green line. Pull down slightly to brace the wire before lifting slowly. With Space held, press ↓ to brace and tap ↑ to lift. |
-| Scale · `grocery.crates` | Matching tags give the combined weight of two crates. Weigh one and the other’s weight appears in gold. Return the first crate to the shelf before trying a new pair. |
-| Throw · `grocery.records` | Drag in the aisle or adjust the sliders with the arrow keys. The single leaves more room between the wires but reacts sharply to power. Watch the warped LP dip as it rolls. From day 4, open the free hint to see the rest of the flight. Clipping the wire succeeds with +1 noise. Breaking the window costs +3 in total. |
-| Gates · `grocery.vachette` | Hold the gate control to slow the heifer, then release on the stripes. From day 4, the second stripe moves away and the third comes towards you. In untimed play, position the marker with a drag or the arrows. The stripes stay put. |
-| Route · `post.minitel` | Connect adjacent squares in the order printed on the slip. Each blank takes one unused number. Type the digits or drag across the keys. A fast stroke fills in straight sections. The terminal warns you if the next printed number is out of reach. Backspace undoes one stop. |
-| Circuit · `police.radios` | Turn tiles individually or trace from the cable with a drag or the arrow keys. While sketching, tap to extend or backtrack for free. Corner numbers show quarter-turns. Press Enter to fit the pieces, then test the route. |
-| Howl · `townhall.pa` | Hold in the picture or hold Space and use the arrows. Follow the pointer into the quiet patch. Once per note, release as the returning ring reaches the grille to distract the next listener. A false echo buys more time. Stay in the quiet until the note dies. |
+| Stack · `shed.planks` | Hold a piece and slide to a striped one resting on it. Keep following the chalk, then pull a loose piece away. Release without pulling to keep the marks. On the keyboard hold Space, use ↑ to climb and Enter to lift. Tapping still lifts immediately. |
+| Haul · `shed.mesh` | Compare the forecasts for the two grips for free. Strong grip draws more line but hits a snag harder. On a plain line slide left or press ← just before the snag to ease the pull. The pliers and sling have their own moves. Clear each snag in one pull. |
+| Sort · `shed.bench` | Shake, lift or press a container to test it. Two taps also work. Compare the stamps for free. Once you bag a good box you can leave with it or risk the lot on the second. |
+| Rings · `shed.drawers` | Rub sideways or press R. Paired scratches point towards a deep notch within two clicks, single scratches towards a false notch. Hold the shackle or Shift to compare neighbouring notches. Look for four marks per ring, then pull. |
+| Catch · `post.bicycle` | Tap inside the arc, or hold Aim and release inside. Press Aim or the painted support on the flash and clack to slow the next pass for longer. |
+| Reach · `garage.workbench` | Tap Wait to park or withdraw. Hold it to listen at 2.5× speed at the edge. A long pause leaves a trace. The signal restores normal speed. Slide left or press ← to reach, then let go as the hand closes. |
+| Pins · `garage.locker` | Slide the taped end under the pins or use ← and → to feel the spring resistance for free. Lift at the catch for one braced push. You can also hold the twitching pin, press ↓ to brace, then tap ↑ to lift. Release on the green line. |
+| Scale · `grocery.crates` | Matching tags give the combined weight of two items. Weigh one to reveal the other. Drag an item from the pan onto a replacement or use Swap. The chalk line forecasts the new load when the weights are known. Each incoming item costs one weighing. |
+| Throw · `grocery.records` | Aim in the aisle or use the sliders. Compare sleeves without moving the aim. The dashed blue line shows the previous flight until you adjust the aim. From day 4 the free hint reveals the rest of both paths. Clipping the wire succeeds with +1 noise. Breaking the window costs +3 in total. |
+| Gates · `grocery.vachette` | Hold to slow the heifer, then release on the stripes. Catch the white centre to earn half a second of extra braking at the next gate. From day 4 the second gate slides away and the third comes towards you. In untimed play, position the marker with a drag or the arrows. The stripes stay put. |
+| Route · `post.minitel` | Connect adjacent squares in the order printed on the slip. Each blank takes one unused number. Six-stop slips close one street and seven-stop slips close two. Type digits or drag across the keys. Backspace undoes one stop. |
+| Circuit · `police.radios` | Turn individual tiles or draft a route from either the cable or the lamp with a drag or arrow keys. The pulse follows powered copper to the break. Backtrack for free while sketching. Press Enter to fit the pieces. Look for the lit lamp before testing. |
+| Howl · `townhall.pa` | Drag or hold Space and use the arrows. The line shows where the mic is headed. Release in the quiet patch to brake. Once per note, let go as the ring reaches the grille to distract a listener. False echoes last longer. |
 
 ## Seven places to try the new moves
 
@@ -41,6 +51,8 @@ Copy the URL while a board is open to share the deal. For example, `/puzzles.htm
 | Town hall · `townhall.pa` | Catch a false echo for a longer distraction. Anyone already facing you keeps watching. |
 
 ![A selection of the painted boards](previews/fouilles-peintes.webp)
+
+At the garage, the two heavy boxes share a thread size. Test the quieter box of a pair and you know whether its twin holds parts too. At the town hall, the timber changed polling booths between rounds. Its two cartons differ in both letter and number. Selecting a carton highlights both possible partners.
 
 From day 6, the post office and police station give you four noise points. The fourth alerts the street. In the post office, check two quiet even numbers. If both are duds the third even number belongs to the shipment. Test a quiet neighbour to finish the pair. At the station, sort by the coloured **A** and **Z** seals. The older B-series exhibit numbers belong to a different case. Paid searches from earlier versions keep their five points.
 

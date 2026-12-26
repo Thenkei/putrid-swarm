@@ -17,6 +17,19 @@
 .catch-edge { fill: none; stroke: #1b130b; stroke-width: 2.4; }
 .catch-kept { filter: drop-shadow(1px 2px 1.5px #0c0703a0); }
 .catch-nail { fill: #a79c82; stroke: #1b130b; stroke-width: 1.6; }
+.catch-support { cursor: grab; }
+.catch-support path {
+  fill: none; stroke: #ffe6ad; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1.4px #120c07);
+}
+.catch-brake { opacity: .63; }
+.catch-clack { display: none; }
+.catch-braceable .catch-clack { display: inline; }
+.catch-braceable .catch-brake, .catch-braced .catch-brake { opacity: 1; stroke: #fff3cc; stroke-width: 4; }
+.catch-braceable .catch-aim:not(.held) { color: #ffe6a0; border-color: #ffd26b; box-shadow: inset 0 0 0 1px #ffcf65; }
+.catch-braced .catch-breath { stroke: #ffce68; stroke-width: 3; }
+.catch-braced .catch-aim.held { background: #e9c27b; }
+.catch-braced.catch-ready .catch-aim.held { background: #fff1b7; }
 
 /* Leave the aim label room to change on release without shifting the scene. */
 @container play (max-width: 355px) {

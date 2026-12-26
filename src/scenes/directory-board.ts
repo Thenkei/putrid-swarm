@@ -1,5 +1,5 @@
 import './directory-board.css';
-import { crossedStop, missedStop, neighbours, postRoute, postTarget } from '../core/post-route';
+import { crossedStop, missedStop, neighbours, postRoute, postTarget, streetOpen } from '../core/post-route';
 import type { Rng } from '../core/rng';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -8,10 +8,11 @@ import type { SearchDesk } from './search-desk';
 
 export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, collect: () => void): void {
   const s = S().scavenge, p = s.postal;
-  const route = postRoute(rng, length);
   const saved = desk.resume?.kind === 'directory' ? desk.resume : undefined;
+  const route = postRoute(rng, length, !desk.resume || saved?.roadworks === true);
+  const rules = route.closed ? { roadworks: true as const } : {};
   const path = [...(saved?.path ?? [])];
-  desk.hint(s.directory, p.trace);
+  desk.hint(s.directory, route.closed ? p.works : p.trace);
   const marks = route.slip.map(n => el('b', { text: n === null ? '○' : String(n), data: { stop: n === null ? '' : String(n) } }));
   const slip = el('div', { class: 'post-slip' }, [
     el('strong', { text: p.plan }), el('div', { class: 'post-stops' }, marks),
@@ -66,7 +67,15 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       });
       return button;
     });
+    const closure = (a: number, b: number) => fmt(p.closed, { a: route.stops[a]!, b: route.stops[b]! });
+    for (const [a, b] of route.closed ?? []) {
+      const marker = el('i', { class: 'post-barrier', data: { across: String(b - a) } });
+      marker.setAttribute('aria-hidden', 'true');
+      buttons[a]!.append(marker);
+      for (const i of [a, b]) buttons[i]!.setAttribute('aria-description', closure(a, b));
+    }
     const paint = (): void => {
+      map.querySelector('.post-knock')?.classList.remove('post-knock');
       const wrong = missedStop(route, path);
       const target = wrong === path.length ? postTarget(route, path) : undefined;
       counter.textContent = path.length + ' / ' + length;
@@ -79,7 +88,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         button.dataset.link = step < 0 || next === undefined ? '' : String(next - i);
         button.classList.toggle('post-goal', i === target?.cell);
         button.classList.toggle('post-last', i === path.at(-1));
-        button.classList.toggle('post-near', step < 0 && path.length > 0 && path.length < length && neighbours(i, path.at(-1)!));
+        button.classList.toggle('post-near', step < 0 && path.length > 0 && path.length < length && streetOpen(route.closed, i, path.at(-1)!));
       });
       marks.forEach((mark, i) => {
         const cell = path[i];
@@ -99,7 +108,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       else desk.status(p.check, false);
     };
     const changed = (): void => {
-      desk.progress({ kind: 'directory', page: 'index', path: [...path] });
+      desk.progress({ kind: 'directory', page: 'index', path: [...path], ...rules });
       paint();
     };
     const visit = (i: number): void => {
@@ -112,6 +121,13 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         if (path.length === length) return;
         if (path.length && !neighbours(i, path.at(-1)!)) {
           desk.status(p.adjacent, true);
+          return;
+        }
+        const from = path.at(-1);
+        if (from !== undefined && !streetOpen(route.closed, from, i)) {
+          buttons[Math.min(from, i)]!.querySelector('.post-barrier')?.classList.add('post-knock');
+          audio.play('deny', .35);
+          desk.status(closure(from, i), true);
           return;
         }
         path.push(i);
@@ -135,7 +151,10 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       drawing.last = i;
       if (from !== undefined && from === path.at(-1) && !path.includes(i)) {
         const crossed = crossedStop(from, i);
-        if (crossed !== undefined) visit(crossed);
+        if (crossed !== undefined) {
+          visit(crossed);
+          if (path.at(-1) !== crossed) return;
+        }
       }
       if (i !== path.at(-1)) visit(i);
     };
@@ -173,7 +192,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
   else if (saved) index();
   else keys.append(el('strong', { text: p.open }), desk.button(s.directoryOpen, () => {
     audio.play('radio_squelch', 0.6);
-    desk.progress({ kind: 'directory', page: 'index' });
+    desk.progress({ kind: 'directory', page: 'index', ...rules });
     index();
   }));
 }

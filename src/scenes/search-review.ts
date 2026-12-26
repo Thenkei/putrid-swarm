@@ -11,7 +11,7 @@ import { windowView } from './search-stories';
 import './search-review.css';
 
 export type ReviewActions = {
-  practice: Pick<SearchReview, 'spent' | 'noise'>;
+  practice: Pick<SearchReview, 'spent' | 'noise'> & { street?: number; retry?: boolean; info?: string };
 } | {
   report: SearchReview;
   cover: () => void;
@@ -47,10 +47,11 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   const heading = el('h2', { text: name });
   heading.tabIndex = -1;
   const spent = bill.spent;
-  const lost = report?.lost ?? Math.floor(bill.noise / NOISE_PER_LOST_SEARCH);
+  const street = bill.street ?? bill.noise;
+  const lost = report?.lost ?? (Math.floor(street / NOISE_PER_LOST_SEARCH) - Math.floor((street - bill.noise) / NOISE_PER_LOST_SEARCH));
   const charge = el('strong', { class: 'search-cost paid', text: fmt(s.scavenge.spent, { duration: durationLabel(spent) }) });
   const loss = lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: lost }) : '';
-  const level = (report?.street ?? bill.noise) % NOISE_PER_LOST_SEARCH;
+  const level = street % NOISE_PER_LOST_SEARCH;
   const noise = el('span', { class: 'review-noise', title: s.streetNoise.hint }, [
     s.streetNoise.label + ' +' + bill.noise + ' ',
     el('b', { text: '●'.repeat(level) + '○'.repeat(NOISE_PER_LOST_SEARCH - level) }),
@@ -58,9 +59,11 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
-  const art = el('aside', { class: 'review-photo' }, [windowView(report?.street ?? bill.noise), inspectButton, stamp]);
+  const art = el('aside', { class: 'review-photo' }, [windowView(street), inspectButton, stamp]);
   art.style.backgroundImage = photo.style.backgroundImage;
   art.style.backgroundPosition = photo.style.backgroundPosition;
+  const detail = photo.querySelector('.salvage-detail');
+  if (detail) art.prepend(detail.cloneNode());
   const reason = el('p', { class: 'review-message', text: message });
   reason.setAttribute('role', 'status');
   const stop = !report || report.retry ? '' : report.stop === 'escorted' ? s.loc.escorted
@@ -82,7 +85,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
     choices.append(button);
   };
 
-  if (!report || report.retry) {
+  if (practice ? actions.practice.retry !== false : report?.retry) {
     const haul = report?.reduced;
     const gains = haul ? el('small', { class: 'review-haul' }, [
       haul.loaded ? L('Avec la mob si réussi', 'If solved with moped') : L('Lot réduit en cas de succès', 'Reduced haul if solved'),
@@ -104,7 +107,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const status = report && !report.now.enoughTime ? L('Trop tard pour tout réparer.', 'Too late for all repairs.') : '';
   const covered = report?.covered ? s.stashCover.intact : '';
-  const note = [stop, covered, status].filter(Boolean).join(' ');
+  const note = [stop, covered, status, practice && actions.practice.info].filter(Boolean).join(' ');
   const backButton = el('button', { class: 'salvage-back', text: practice ? L('Retour au carnet', 'Back to practice')
     : L('Rester sur place', 'Back to the room'), onClick: back });
   root.replaceChildren(el('section', { class: 'search-review' }, [

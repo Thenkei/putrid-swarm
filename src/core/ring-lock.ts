@@ -8,6 +8,7 @@ export const RINGS = 3;
 export const RING_DIGITS = 10;
 /** How far a ring in its deep notch lets the shackle rise. It opens with all three there. */
 export const RING_RISE = 4;
+export type RingWear = 'plain' | 'single' | 'paired';
 
 export interface RingShape {
   /** How far it rises one click, then two clicks away from the deep notch. */
@@ -93,6 +94,18 @@ export class RingLock {
   yields(ring: number, by: -1 | 1): boolean {
     const next = (this.digits[ring]! + by + RING_DIGITS) % RING_DIGITS;
     return this.notches[ring]![next]! > this.riseOf(ring);
+  }
+
+  /** Rubbing away grime shows where the pawl has dragged across the brass.
+   *  It scores either of the next two teeth at a local peak. Only the deep
+   *  notch takes the returning stroke when the shackle closes again. */
+  wear(ring: number, by: -1 | 1): RingWear {
+    const height = (steps: number) => this.notches[ring]![(this.digits[ring]! + by * steps + RING_DIGITS) % RING_DIGITS]!;
+    for (const step of [1, 2]) {
+      const peak = height(step);
+      if (peak > height(step - 1) && peak > height(step + 1)) return peak === RING_RISE ? 'paired' : 'single';
+    }
+    return 'plain';
   }
 
   /** The units digit of the owner's tally. Two known wheels suffice to work out the third. */

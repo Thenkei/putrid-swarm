@@ -227,7 +227,7 @@ describe('holding and letting go', () => {
     }
   });
 
-  it('trades speed on clear line for a harder bite, and locks that decision for a pull', () => {
+  it('trades speed on clear line for a harder bite and locks the grip selector during a pull', () => {
     const smooth = new Haul(createRng(3), shape), hard = new Haul(createRng(3), shape);
     hard.setHeave(true);
     expect(smooth.limit).toBe(slackFor(smooth.next!));
@@ -243,6 +243,35 @@ describe('holding and letting go', () => {
     hard.release();
     hard.setHeave(false);
     expect(hard.limit).toBe(smooth.limit);
+  });
+
+  it('only lets a strong hand ease once on clear line without losing strain or paying twice', () => {
+    const haul = new Haul(createRng(7), shape);
+    haul.setHeave(true);
+    expect(haul.soften()).toBe(false);
+    haul.grip();
+    haul.update(.25);
+    const before = haul.strain, at = haul.position, limit = haul.limit;
+    expect(haul.soften()).toBe(true);
+    expect(haul.heaving).toBe(false);
+    expect(haul.limit).toBeGreaterThan(limit);
+    expect(haul.strain).toBe(before);
+    expect(haul.position).toBe(at);
+    expect(haul.pulls).toBe(1);
+    expect(haul.soften()).toBe(false);
+    haul.release();
+    haul.resume(haul.next!.at, 1);
+    haul.setHeave(true);
+    haul.grip();
+    haul.update(.15);
+    expect(haul.soften()).toBe(false);
+    expect(haul.heaving).toBe(true);
+    for (const tool of ['sling', 'pliers'] as const) {
+      const other = new Haul(createRng(7), shape, tool);
+      other.setHeave(true);
+      other.grip();
+      expect(other.soften()).toBe(false);
+    }
   });
 
   it('keeps a safe snag marked safe until it clears, even past the entry mark', () => {

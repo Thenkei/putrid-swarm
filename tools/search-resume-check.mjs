@@ -139,15 +139,18 @@ async function tour(lang, width, height) {
 
     // One snag through, let go, reload: the wire lies where it was left.
     const mesh = await open('hardware',1);
+    const beforeGrip = await read();
     await click('.board-haul .scene-actions button:last-child');
-    assert.deepEqual((await read()).paidSearch.move, { kind: 'start' });
-    await again('.board-haul');
+    assert.deepEqual(await read(), beforeGrip, 'previewing a grip spends no daylight');
+    assert.equal(await page.locator('.board-haul .scene-actions button:last-child').getAttribute('aria-pressed'), 'true');
+    await click('.board-haul .scene-actions button:last-child');
     const hold = page.locator('.hold-button');
     await hold.focus();
     const hands = { grip:()=>page.keyboard.down('Space'), release:()=>page.keyboard.up('Space') };
     await drawHaul(page,{...hands,until:async()=>/[1-9] \/ \d/.test(await page.locator('.salvage-status').innerText())});
     const drawn = (await read()).paidSearch.move, tally = await page.locator('.salvage-status').innerText();
     assert.equal(drawn.kind,'haul');
+    assert.equal((await read()).hoursLeft, beforeGrip.hoursLeft - .5);
     assert.ok(drawn.position>0 && drawn.pulls>0);
     await again('.hold-button');
     assert.deepEqual((await read()).paidSearch.move,drawn);
@@ -319,14 +322,16 @@ async function tour(lang, width, height) {
     await open('grocery',6,2);
     await page.locator('.vachette-controls button').first().click();
     await page.waitForFunction(()=>{
-      if(!document.querySelector('.vachette-arena[data-in-band=true]')) return false;
+      if(!document.querySelector('.vachette-arena[data-centred=true]')) return false;
       document.querySelector('.vachette-controls button').click();
       return true;
     });
+    assert.equal((await read()).paidSearch.move.steady, true);
     await again('.vachette-gate[data-state=closed]');
     await page.waitForTimeout(3000);
     await shot('fair');
     await page.getByRole('button',{name:/reprendre|resume/i}).click();
+    assert.equal(await page.locator('.vachette-brake').getAttribute('data-steady'), 'true');
     await click('.salvage-back');
     assert.equal((await read()).paidSearch,undefined);
     assert.deepEqual(errors,[]);

@@ -5,6 +5,9 @@ Les 43 coins de fouille utilisent 129 images WebP dans `src/assets/search/`. Les
 Les [prompts des planches](ART_SEARCH_PROMPTS.md) décrivent la série complète. Les tableaux ci-dessous servent
 à remplacer une pièce à la fois.
 
+Les [40 gros plans du carnet](ART_SEARCH_VIEWS.md) ont leur propre série de dix planches et leur outil d’export.
+Ils illustrent le lieu précis où Hugo pose la main, y compris dans le bilan d’un échec.
+
 ![Les fouilles en jeu](previews/fouilles-peintes.webp)
 
 ## Remplacer une image

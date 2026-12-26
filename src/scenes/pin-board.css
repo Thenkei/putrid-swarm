@@ -16,6 +16,14 @@
 .pin-wrap-back { fill: #b98548; stroke: #341805; stroke-width: 1.6; }
 .pin-wrap-fold { fill: none; stroke: #764119; stroke-width: 1.8; }
 .pin-wrap-glint { fill: none; stroke: #ffe4a6; stroke-width: 1.7; }
+.pin-scuff, .pin-contact, .pin-sweep { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.pin-scuff { stroke: #ffe5a7; stroke-width: 1.1; opacity: .63; filter: drop-shadow(0 1px 0 #361906); }
+.pin-contact, .pin-sweep { display: none; stroke: #ffe5a7; stroke-width: 2.5; filter: drop-shadow(0 1px 1px #1a0e06); }
+.pin-idle .pin-sweep, .pin-caught .pin-contact { display: inline; }
+.pin-feeling .pin-body { filter: brightness(1.2); }
+.pin-caught .pin-body { filter: brightness(1.28) drop-shadow(0 0 2px #ffc769); }
+.pin-caught .pin-spring-glint { stroke: #ffe19a; }
+.pin-feeling:not(.pin-caught) .pin-spring-glint { stroke: #b7aa91; }
 .pin-braced .pin-wrap-back { fill: #fee5a7; }
 .pin-aligned .pin-wrap-back { fill: #ceff97; stroke: #314217; }
 .pin-aligned .pin-wrap-fold { stroke: #587131; }
@@ -40,6 +48,7 @@
 .pin-row { display: flex; align-items: center; gap: 10px; color: #dacaab; font-size: 18px; }
 .pin-row .salvage-piece { flex: 1 1 0; min-width: 44px; }
 .pin-row .pin-set { border-color: #87935f; background: #39412b; color: #cfe0a4; cursor: default; }
+.pin-row .pin-feeling { border-color: #ecc481; box-shadow: inset 0 -3px 0 #efc579; color: #ffe4a8; }
 /* Five pins need the whole width of a small phone. */
 @container play (max-width: 355px) {
   .pin-row { gap: 4px; }

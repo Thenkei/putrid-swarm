@@ -10,7 +10,7 @@ const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.ar
 const browser = await launch();
 try {
   for (const [lang, touch] of [['en', false], ['fr', true]]) {
-    await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, read, shot, collected }) => {
+    await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, load, read, shot, collected }) => {
       const session = await open('post', 'minitel', { day: 6 });
       await pressThing(page.locator('.directory-keys button'));
       const route = await slipPath(page);
@@ -30,6 +30,27 @@ try {
         else await page.mouse.up();
       };
       const path = async () => (await read()).paidSearch.move.path;
+      const current = await read();
+      assert.equal(current.paidSearch.move.roadworks, true);
+      assert.equal(await page.locator('.post-barrier').count(), 2);
+      // On this slip the first bottom-row street is closed. Neither a fast swipe
+      // nor a number key can jump it. An old paid slip still has all its streets.
+      await stroke(8, 6);
+      assert.deepEqual(await path(), [8]);
+      assert.equal(await page.locator('.post-knock').count(), 1);
+      await buttons.nth(8).focus();
+      await page.keyboard.press(labels[7]);
+      assert.deepEqual(await path(), [8]);
+      await shot('barricade');
+      const old = structuredClone(current);
+      delete old.paidSearch.move.roadworks;
+      await load(old);
+      await buttons.first().waitFor();
+      assert.equal(await page.locator('.post-barrier').count(), 0);
+      await stroke(8, 6);
+      assert.deepEqual(await path(), [8, 7, 6]);
+      await load(current);
+      await buttons.first().waitFor();
       await stroke(0);
       await stroke(2);
       await stroke(0, 4);
@@ -47,6 +68,7 @@ try {
       assert.equal(await page.locator('.post-stops [data-stop=""].post-goal').count(), 0);
       await resume();
       await target.waitFor();
+      assert.equal(await page.locator('.post-barrier').count(), 2);
       assert.deepEqual(await path(), route.slice(0, 2));
       if (touch) await page.setViewportSize({ width: 320, height: 568 });
       await page.waitForFunction(() => document.querySelector('#ui').style.opacity === '1');

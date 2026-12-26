@@ -20,6 +20,20 @@
 }
 .vachette-rail.closed { transform: perspective(320px) rotateY(0); }
 .vachette-arena .vachette-track { background: linear-gradient(#1a1008ed, #392211ec); }
+.vachette-dust {
+  position: absolute; bottom: 30px; width: 7%; aspect-ratio: 2; pointer-events: none;
+  background: radial-gradient(ellipse at 42% 60%,#ffdfa5 5%,#db9d56a1 31%,transparent 62%),
+    radial-gradient(ellipse at 70% 50%, #f7bd78bf, transparent 44%);
+}
+.vachette-gate b { display: none; }
+.vachette-arena:not(:has(.vachette-guide)) .vachette-gate[data-state=active] b {
+  display: block; position: absolute; left: 50%; translate: -50%; height: 100%;
+  background: #fffce7; box-shadow: 0 0 0 1px #59300c;
+}
+.vachette-arena[data-centred=true] .vachette-marker {
+  background: #ffe67b; box-shadow: 0 0 0 1px #4f2c07, 0 0 7px 3px #fff3ae;
+}
+.vachette-arena[data-impact=miss] .vachette-marker { background: #ff7148; box-shadow: 0 0 7px #ff5b27; }
 .vachette-arena .vachette-gate[data-state=closed] {
   inset-block: 4px; background: url('../assets/search/fair-bolt.webp') center / contain no-repeat;
   border: none;
@@ -60,9 +74,15 @@
 .vachette-arena:has(.vachette-guide:focus-visible) .vachette-track { outline: 2px solid #ffcc78; outline-offset: -2px; }
 .vachette-controls .vachette-brake {
   touch-action: none;
-  background: linear-gradient(#ffd176,#b77929) left bottom / var(--breath,100%) 4px no-repeat, linear-gradient(#635741, #443c30);
+  background: linear-gradient(var(--gauge, #ffd176),#b77929) left bottom / var(--breath,100%) 4px no-repeat, linear-gradient(#635741, #443c30);
 }
+.vachette-brake[data-steady=true] { --gauge: #fffdec; border-color: #ffdf97; }
 @media (prefers-reduced-motion: no-preference) {
+  .vachette-arena[data-impact=miss] .vachette-rail:not(.closed) { animation: gate-clank .26s ease-out; }
+  @keyframes gate-clank {
+    30% { transform: perspective(320px) rotateY(44deg); }
+    70% { transform: perspective(320px) rotateY(86deg); }
+  }
   .vachette-rail.closed { transition: transform .32s cubic-bezier(.26,.65,.49,1.35); }
 }
 @media (max-width: 380px) and (orientation: portrait) {
@@ -95,10 +115,10 @@
     font-size: 15px; line-height: 1.15; background: #100b07eb;
   }
   #stage:has(.modal.scavenge) #subtitle::before { content: none; }
-  @media (orientation: landscape) and (min-width: 466px) {
+  @media (orientation: landscape) and (min-width: 450px) {
     #stage:has(.modal.scavenge) #subtitle {
       left: calc(50% - min(50vw - 9px, 467px) / var(--stage-scale));
-      max-width: clamp(186px, 36vw, 342px);
+      max-width: min(100vw - 294px, clamp(186px, 36vw, 342px));
       transform-origin: top left; transform: scale(calc(1 / var(--stage-scale)));
     }
   }
@@ -113,7 +133,8 @@
   .scavenge .salvage-case {
     width: min(100%, 940px);
     height: min(100%, 620px);
-    grid-template-columns: clamp(186px, 36vw, 342px) minmax(0, 1fr);
+    /* A short landscape phone needs the same board width as the 480px layout. */
+    grid-template-columns: min(100vw - 294px, clamp(186px, 36vw, 342px)) minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: 'photo play' 'brief play' 'back status';
     background:
@@ -261,7 +282,7 @@
     .scavenge :is(.salvage-caption small, .vachette-cost) { font-size: 14px; }
   }
   /* The cost and exit stay visible while the player reads a lengthy hint. */
-  @media (orientation: portrait), (max-width: 465px) {
+  @media (orientation: portrait), (max-width: 449px) {
     .scavenge .salvage-case {
       width: min(100%, 580px);
       height: auto;

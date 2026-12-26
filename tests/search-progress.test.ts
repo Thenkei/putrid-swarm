@@ -28,6 +28,18 @@ function pay(state: GameState, spot: number, move: SearchMove): GameState {
 }
 
 describe('resuming a paid search', () => {
+  it('only carries the longer brake between gates on a timed run', () => {
+    const roundTrip = (move: SearchMove) => resume(pay(visit('grocery', 3), 6, move)).paidSearch?.move;
+    for (const gates of [1, 2]) {
+      const old = { kind: 'vachette', gates, untimed: false } as const;
+      expect(roundTrip(old)).toEqual(old);
+      expect(roundTrip({ ...old, steady: true })).toEqual({ ...old, steady: true });
+    }
+    for (const [gates, untimed] of [[0, false], [3, false], [1, true]] as const) {
+      expect(roundTrip({ kind: 'vachette', gates, untimed, steady: true })).toBeUndefined();
+    }
+  });
+
   it('keeps aim and the route in progress, while accepting the older saves without them', () => {
     const roundTrip = (move: SearchMove) => resume(pay(visit(move.kind === 'directory' ? 'post' : 'grocery', 2), 5, move)).paidSearch?.move;
     for (const move of [

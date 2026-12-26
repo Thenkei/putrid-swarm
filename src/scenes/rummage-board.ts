@@ -1,6 +1,6 @@
 import './rummage-board.css';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
-import { Rummage, RUMMAGE, rummageLimit } from '../core/rummage';
+import { Rummage, RUMMAGE, relatedMarks, rummageLimit } from '../core/rummage';
 import type { Rng } from '../core/rng';
 import type { ProbeSound, Puzzle } from '../core/scavenge';
 import { rummageNoise } from '../core/street-noise';
@@ -113,6 +113,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   }
   if (bench) bench.tell(pile.noiseUsed > 0);
   else if (limit) desk.hint(marks?.kind === 'label' ? s.parcelHint : s.sealHint, s.rummageRisk);
+  else if (marks?.kind === 'thread' || marks?.kind === 'booth') desk.hint(s[marks.kind], s.rummageRisk);
   else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), marks ? s.rummageRisk : s.noiseRisk);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -359,19 +360,21 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     telling.replaceChildren(...(box ? [el('strong', { text: box.name })] : []), text);
   };
 
-  // Comparing a label or seal uses only information already on the table.
+  const tagName = (code: string) => fmt(marks?.kind === 'label' ? s.parcelNo : marks?.kind === 'seal' ? s.sealNo
+    : marks?.kind === 'thread' ? s.threadNo : s.boothNo, { code });
   const related = (a: Box, b: Box): boolean => {
     if (!marks || a === b) return false;
     const one = marks.codes[a.item]!, other = marks.codes[b.item]!;
-    return marks.kind === 'seal' ? one === other : Math.abs(Number(one) - Number(other)) === 1;
+    return relatedMarks(marks.kind, one, other);
   };
   const inspect = (box: Box): string => {
     if (!marks) return s.rummageUnknown;
     const code = marks.codes[box.item]!;
     const others = boxes.filter(b => related(box, b));
-    if (marks.kind === 'label') {
+    if (marks.kind === 'thread') return fmt(s.threadPair, { code });
+    if (marks.kind === 'label' || marks.kind === 'booth') {
       const other = others.map(b => marks.codes[b.item]).sort().join(' / ');
-      return fmt(s.parcelPair, { code, other });
+      return fmt(marks.kind === 'label' ? s.parcelPair : s.boothPair, { code, other });
     }
     if (others.some(b => known(b) === 'taken' || known(b) === 'good')) return fmt(s.sealFound, { code });
     return fmt(s.sealLeft, { code, n: others.filter(b => known(b) === 'unknown').length + 1 });
@@ -405,7 +408,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
       box.root.dataset.state = state;
       box.root.disabled = state === 'taken';
       box.root.setAttribute('aria-pressed', String(inHand === box));
-      const tag = marks ? fmt(marks.kind === 'label' ? s.parcelNo : s.sealNo, { code: marks.codes[box.item]! }) : '';
+      const tag = marks ? tagName(marks.codes[box.item]!) : '';
       box.root.setAttribute('aria-label', [box.name, tag, pile.cost(box.item) > 1 ? s.rummageLoud : '',
         told ? said(box) : state === 'taken' ? s.rummageKept : s.rummageUnknown].filter(Boolean).join(' · '));
       box.stamp?.classList.toggle('related', !!reference && related(reference, box));
@@ -431,7 +434,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
           leave.replaceChildren(s.rummageLeave, contents);
           const items = [...contents.querySelectorAll<HTMLElement>('.res')].map(chip => chip.title + ' ' + chip.dataset.amount);
           const label = bag.querySelector('.rummage-stamp')?.textContent;
-          if (marks && label) items.unshift(fmt(marks.kind === 'label' ? s.parcelNo : s.sealNo, { code: label }));
+          if (marks && label) items.unshift(tagName(label));
           leave.setAttribute('aria-description', items.join(', ') || '+0');
         }
       }

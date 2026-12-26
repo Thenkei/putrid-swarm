@@ -64,6 +64,30 @@ describe('the key lock', () => {
     expect(lock.pushes).toBe(3);
   });
 
+  it.each(PUZZLE_LEVELS)('lets the wire feel each spring without lifting or disturbing a partially set lock at level %i', level => {
+    for (const seed of SEEDS.slice(0, 32)) {
+      const lock = deal(seed, level);
+      lock.push(lock.pinched!);
+      lock.update(0.25);
+      lock.release();
+      const restored = deal(seed, level);
+      expect(restored.resume(0, lock.heights[lock.pinched!]!, lock.pushes)).toBe(true);
+      for (const next of lock.order) {
+        const heights = [...restored.heights];
+        const contacts = heights.map((_, pin) => restored.contact(pin));
+        expect(contacts.filter(value => value === 'binding')).toEqual(['binding']);
+        expect(contacts.filter(value => value === 'set')).toHaveLength(restored.held);
+        expect(contacts[next]).toBe('binding');
+        expect(restored.heights).toEqual(heights);
+        expect(restored.pushes).toBe(restored.held + 1);
+        restored.push(next);
+        expect(restored.brace()).toBe(true);
+        restored.lift(restored.cuts[next]! - restored.heights[next]! + 0.02);
+        expect(restored.release()).toContain('set');
+      }
+    }
+  });
+
   it.each(PUZZLE_LEVELS)('lets a hand guide the wire and stop at the edge for one push per pin at level %i', level => {
     const lock = deal(17, level);
     for (const pin of lock.order) {

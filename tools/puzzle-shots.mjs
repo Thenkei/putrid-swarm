@@ -160,6 +160,7 @@ for (let location = 0; location < (await sections.count()); location++) {
     const button = spotButton(location, index);
     spots.push({
       location, index, place,
+      key: await button.getAttribute('data-spot'),
       name: (await button.locator('span').textContent()).trim(),
       kind: await button.getAttribute('data-kind'),
     });
@@ -185,6 +186,15 @@ async function check(spot, lang, file) {
     return;
   }
   if (!(await title.textContent())?.trim()) fail('the panel opened with an empty title');
+  if (!['garage.wreck', 'grocery.records', 'grocery.vachette'].includes(spot.key)) {
+    const preview = await spotButton(spot.location, spot.index).locator('img').getAttribute('src');
+    const portrait = page.locator('.salvage-photo .salvage-detail');
+    if (!await portrait.count()) fail('missing close-up');
+    else if (!await portrait.evaluate(async (img, src) => {
+      await img.decode();
+      return img.getAttribute('src') === src && img.naturalWidth === 304 && img.naturalHeight === 851;
+    }, preview)) fail('the painting differs from its practice preview');
+  }
   await settle();
   const { problems, spare } = await page.evaluate(measure);
   for (const problem of problems) fail(problem);

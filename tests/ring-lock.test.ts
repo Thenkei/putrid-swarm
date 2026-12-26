@@ -79,6 +79,26 @@ describe('the ring padlock', () => {
     expect(lock.clicks).toBe(RING_DIGITS);
   });
 
+  it.each(PUZZLE_LEVELS)('shows local contact wear in both directions without rolling the wheel at level %i', level => {
+    for (const seed of SEEDS.slice(0, 24)) {
+      const lock = deal(seed, shapeOf(level));
+      for (let ring = 0; ring < RINGS; ring++) {
+        const rises = felt(lock, ring);
+        for (let i = 0; i < RING_DIGITS; i++) {
+          const before = [...lock.digits, lock.clicks, lock.rise];
+          for (const by of [-1, 1] as const) {
+            const at = (offset: number) => rises[(lock.digits[ring]! + by * offset + RING_DIGITS) % RING_DIGITS]!;
+            const top = [1, 2].find(step => at(step) > at(step - 1) && at(step) > at(step + 1));
+            const mark = lock.wear(ring, by);
+            expect(mark).toBe(top === undefined ? 'plain' : at(top) === RING_RISE ? 'paired' : 'single');
+          }
+          expect([...lock.digits, lock.clicks, lock.rise]).toEqual(before);
+          lock.roll(ring, 1);
+        }
+      }
+    }
+  });
+
   it.each(PUZZLE_LEVELS)('feels only the next click under tension, and lets the owner’s tally identify the last wheel at level %i', level => {
     let misleading = 0;
     for (const seed of SEEDS.slice(0, 40)) {

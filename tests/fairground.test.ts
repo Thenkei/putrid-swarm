@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PUZZLE_LEVELS, type PuzzleLevel } from '../src/core/difficulty';
-import { BRAKE, COURSE, courseStep, GATE_WINDOW, gateBand, gateResult } from '../src/core/fairground';
+import { BRAKE, COURSE, courseStep, GATE_WINDOW, gateBand, gateCentre, gateResult } from '../src/core/fairground';
 
 // Walk the full course, including past the closing edge. The band keeps moving
 // in real time while the marker follows the heifer, even during a brake.
@@ -19,6 +19,20 @@ function pass(level: PuzzleLevel, gate: number, brakeAt: number, frame: number) 
 }
 
 describe('the heifer and the sliding latches', () => {
+  it('rewards the moving centre without shrinking the ordinary catch', () => {
+    for (const level of PUZZLE_LEVELS) for (const gate of [0, 1]) for (const at of [0, .35, 1.2, 2.4]) {
+      const band = gateBand(level, gate, at);
+      for (const fraction of [0, .32, .34, .5, .66, .68, 1]) {
+        const x = band.opens + (band.closes - band.opens) * fraction;
+        expect(gateResult(x, band)).toBe('caught');
+        expect(gateCentre(x, band)).toBe(fraction > 1 / 3 && fraction < 2 / 3);
+      }
+    }
+    const braked = courseStep(2, BRAKE.duration + BRAKE.bonus, true);
+    expect(braked.left).toBe(0);
+    expect(courseStep(2, BRAKE.duration, true).elapsed - braked.elapsed).toBeCloseTo(.5 * (1 - BRAKE.speed));
+  });
+
   it('keeps the original fixed stripes for the opening days and the untimed course', () => {
     for (const [i, gate] of COURSE.entries()) {
       for (const time of [-.55, 0, 1, 4]) expect(gateBand(0, i, time)).toEqual({ ...GATE_WINDOW, slide: 0 });

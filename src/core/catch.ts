@@ -20,6 +20,15 @@ export const STEADY_SECONDS = 1;
 const STEADY_PACE = 0.4;
 /** Time for the eye to catch the leading edge before the dot crosses it. */
 const APPROACH = 0.15;
+/** A grip timed to the clack of the support catches the next pass.
+ * The mechanism coasts, then brakes just short of the chalk, easing in and out. */
+const BRAKE = { before: .1, after: .13, lead: .095, ramp: .12, duration: 1.85, pace: .26 } as const;
+/** Area under the brake's strength curve, including its two linear ramps. */
+function pressure(seconds: number): number {
+  const { ramp, duration } = BRAKE;
+  const start = Math.min(ramp, seconds), end = Math.max(0, seconds - duration + ramp);
+  return (start * start - end * end) / (2 * ramp) + Math.max(0, seconds - ramp);
+}
 
 /**
  * Where the two bands of a timing puzzle sit, left edges in [0, 1], for bands `width` of the track wide.
@@ -71,6 +80,8 @@ export class Catch {
   private taken = 0;
   private missed = 0;
   private breath = 0;
+  private coast = 0;
+  private brake = false;
 
   constructor(rng: Rng, readonly width: number, readonly motion: CatchMotion) {
     this.bands = catchBands(rng, width);
@@ -92,22 +103,47 @@ export class Catch {
     if (!inBand(needleAt(this.phaseAfter(APPROACH) % 2, this.motion), start, this.width)) return null;
     return this.motion === 'spin' || this.position < start ? 'start' : 'end';
   }
-  get breathLeft(): number { return this.breath / STEADY_SECONDS; }
-  steady(): void { this.breath = STEADY_SECONDS; }
-  relax(): void { this.breath = 0; }
+  /** Turns and reversals share the same clock. A rim brushes its fork once
+   * a turn. A hanging load clacks at either end of its swing (at zero). */
+  canBrace(at: number): boolean {
+    if (this.over || this.done || this.withinReach) return false;
+    const until = aheadOnTurn(this.phase, at);
+    return until <= BRAKE.before || until >= 1 - BRAKE.after;
+  }
+  private toBand(): number {
+    const start = this.bands[this.taken]!;
+    if (this.motion === 'spin') return aheadOnTurn(this.position, start);
+    // Invert the pendulum to get the next crossing on the outward or return stroke.
+    const outward = Math.acos(1 - 2 * start) / Math.PI;
+    const returning = 2 - Math.acos(1 - 2 * (start + this.width)) / Math.PI;
+    const next = this.phase < outward ? outward : this.phase < returning ? returning : 2 + outward;
+    return next - this.phase;
+  }
+  get braced(): boolean { return this.brake; }
+  get breathLeft(): number { return this.breath / (this.brake ? BRAKE.duration : STEADY_SECONDS); }
+  steady(support?: number): void {
+    this.brake = support !== undefined && this.canBrace(support);
+    this.coast = this.brake ? Math.max(0, this.toBand() / NEEDLE_PACE - BRAKE.lead) : 0;
+    this.breath = this.brake ? BRAKE.duration : STEADY_SECONDS;
+  }
+  relax(): void { this.brake = false; this.coast = this.breath = 0; }
   /** Minutes of daylight the last grab at nothing cost. The one that ends the attempt has already lost it all. */
   get toll(): number { return this.missed > CATCH_FUMBLE.free && !this.over ? CATCH_FUMBLE.minutesPerGrab : 0; }
 
   private phaseAfter(dt: number): number {
-    const slowed = Math.min(dt, this.breath);
-    return this.phase + (dt - slowed + slowed * STEADY_PACE) * NEEDLE_PACE;
+    const slowed = Math.min(Math.max(0, dt - this.coast), this.breath);
+    const age = BRAKE.duration - this.breath;
+    const saved = this.brake ? (pressure(age + slowed) - pressure(age)) * (1 - BRAKE.pace) : slowed * (1 - STEADY_PACE);
+    return this.phase + (dt - saved) * NEEDLE_PACE;
   }
 
   /** Goes on turning or swinging. True when it comes round: a pendulum at either end, a wheel once a turn. */
   update(dt: number): boolean {
     const before = Math.floor(this.phase);
     this.phase = this.phaseAfter(dt);
-    this.breath = Math.max(0, this.breath - dt);
+    this.breath = Math.max(0, this.breath - Math.max(0, dt - this.coast));
+    this.coast = Math.max(0, this.coast - dt);
+    if (!this.breath) this.brake = false;
     const round = Math.floor(this.phase) !== before;
     this.phase %= 2;
     return round;

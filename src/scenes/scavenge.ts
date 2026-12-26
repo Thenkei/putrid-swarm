@@ -14,11 +14,12 @@ import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { cssProp, floorOf } from './search-props';
 import { roomOf } from './search-rooms';
+import { searchView } from './search-views';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { streetResponse, windowView } from './search-stories';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
-import { BRAKE, COURSE, courseStep, gateBand, gateResult } from '../core/fairground';
+import { BRAKE, COURSE, SWEET_SPOT, courseStep, gateBand, gateCentre, gateResult } from '../core/fairground';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
@@ -126,6 +127,14 @@ export class ScavengePanel {
       photo.classList.add('records-photo');
     }
     if (url) photo.style.backgroundImage = `url("${url}")`;
+    const view = searchView(plate, spot.key);
+    if (view) {
+      const detail = el('img', { class: 'salvage-detail', style: { objectPosition: view.position } });
+      detail.alt = '';
+      detail.onerror = () => detail.remove();
+      detail.src = view.src;
+      photo.prepend(detail);
+    }
     this.root.setAttribute('role', 'dialog');
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
@@ -391,7 +400,9 @@ export class ScavengePanel {
     const marker = el('i', { class: 'vachette-marker' });
     const saved = this.options.resume?.kind === 'vachette' ? this.options.resume : null;
     let untimed = saved?.untimed ?? false;
-    const gates = COURSE.map(() => el('i', { class: 'vachette-gate' }));
+    const gates = COURSE.map((_, i) => el('i', { class: 'vachette-gate' }, [
+      i < COURSE.length - 1 && el('b', { style: { width: `${100 * SWEET_SPOT}%` } }),
+    ]));
     const placeBand = (i: number, seconds: number) => {
       const gate = COURSE[i]!, band = gateBand(untimed ? 0 : level, i, seconds);
       const span = gate.to - gate.from;
@@ -416,6 +427,9 @@ export class ScavengePanel {
     let latchTime = -leadIn;
     let running = false;
     let holding = false;
+    let steady = saved?.steady ?? false;
+    let centred = false;
+    const capacity = () => BRAKE.duration + (steady ? BRAKE.bonus : 0);
     let breath: number = BRAKE.duration;
     let result: ReturnType<typeof gateResult> = 'early';
     const slow = (): boolean => running && holding && breath > 0;
@@ -425,19 +439,33 @@ export class ScavengePanel {
     };
     this.letGo = release;
     let markerAt: number = COURSE[index]?.from ?? COURSE.at(-1)!.to;
-    const saveGates = () => this.options.progress?.({ kind: 'vachette', gates: index, untimed });
+    const saveGates = () => this.options.progress?.({ kind: 'vachette', gates: index, untimed, ...(steady && { steady: true }) });
     // The marker is the game; the heifer follows it on foot, by the ground she covers.
     const walk = new CowWalk(markerAt);
     const markerSpeed = (): number => {
       const gate = COURSE[index]!;
       return running && elapsed >= 0 ? (gate.to - gate.from) / gate.seconds * (slow() ? BRAKE.speed : 1) : 0;
     };
+    let lastStep = -1;
     const stepCow = (dt: number): void => {
       if (!cowCels || !cow) return;
       if (!still && !untimed) walk.update(dt, markerAt, markerSpeed());
       const { cel, x } = still || untimed ? { cel: COW_STILL, x: markerAt } : walk.frame();
       cow.style.backgroundPosition = cowCelPosition(cel);
       arena.style.setProperty('--vachette-cow', `${x}%`);
+      // The four quarter-strides in the atlas alternate hind and fore hoof contact.
+      if (cel < 16 && !still && !untimed) {
+        const step = Math.floor(cel / 4);
+        if (step !== lastStep && lastStep !== -1 && !slow()) {
+          const dust = el('i', { class: 'vachette-dust', style: { left: `${x + (step % 2 ? 4.3 : -3.4)}%` } });
+          arena.insertBefore(dust, cow);
+          dust.animate([
+            { transform: 'translate(-45%, -10%) scale(.3)', opacity: .8 },
+            { transform: 'translate(-110%, -70%) scale(1.3)', opacity: 0 },
+          ], { duration: 450 }).onfinish = () => dust.remove();
+        }
+        lastStep = step;
+      }
     };
 
     const cueForGate = (): string => {
@@ -454,7 +482,10 @@ export class ScavengePanel {
       const gate = COURSE[index]!;
       markerAt = gate.from + (gate.to - gate.from) * progress;
       arena.style.setProperty('--vachette-position', `${markerAt}%`);
-      result = gateResult(progress, placeBand(index, latchTime));
+      const band = placeBand(index, latchTime);
+      result = gateResult(progress, band);
+      centred = running && index < COURSE.length - 1 && gateCentre(progress, band);
+      arena.dataset.centred = String(centred);
       arena.dataset.inBand = String(result === 'caught');
       arena.dataset.passed = String(result === 'late' && running);
       arena.classList.toggle('braking', slow());
@@ -469,8 +500,10 @@ export class ScavengePanel {
     };
     const setGate = (): void => {
       latchTime = elapsed = -leadIn;
-      breath = BRAKE.duration;
+      breath = capacity();
       release();
+      action.dataset.steady = String(steady);
+      action.textContent = steady ? s.close + ' · ' + s.bonus : s.close;
       action.style.setProperty('--breath', '100%');
       rails.forEach((rail, i) => { rail.classList.toggle('closed', i < index); });
       gates.forEach((gate, i) => { gate.dataset.state = i < index ? 'closed' : i === index ? 'active' : 'pending'; });
@@ -486,7 +519,7 @@ export class ScavengePanel {
     };
     const miss = (when: 'early' | 'late'): void => {
       release();
-      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when]);
+      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when], arena);
     };
     const action = this.button(s.close, () => {
       if (!untimed && elapsed < 0) return;
@@ -495,7 +528,8 @@ export class ScavengePanel {
         return;
       }
       if (result !== 'caught') return miss(result);
-      audio.play('barrier', .56, .93 + index * .06);
+      steady = centred;
+      audio.play('barrier', .56, .93 + index * .06 + (centred ? .16 : 0));
       gates[index]!.dataset.state = 'closed';
       rails[index]!.classList.add('closed');
       index++;
@@ -549,7 +583,7 @@ export class ScavengePanel {
             return;
           }
           const step = courseStep(dt, breath, holding && elapsed >= 0);
-          if (step.left !== breath) action.style.setProperty('--breath', `${100 * step.left / BRAKE.duration}%`);
+          if (step.left !== breath) action.style.setProperty('--breath', `${100 * step.left / capacity()}%`);
           breath = step.left;
           latchTime += dt;
           elapsed += step.elapsed;

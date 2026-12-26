@@ -123,10 +123,25 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   // One note, then a reload: it is dead for good, and so are the heads that had turned.
   await to(followed);
   await page.mouse.down();
-  await to(quietAt(visit, 0, 0));
+  // Sweep beyond the first quiet patch. The destination shows exactly
+  // where the hand is pulling. Lifting in silence brakes the mic there.
+  await to({ x: ROOM.width, y: 20 });
+  await page.waitForFunction(() => Number(document.querySelector('.howl-sweep')?.getAttribute('opacity')) > 0);
+  const marker = await page.locator('.howl-sweep').evaluate(n => {
+    const { e, f } = n.transform.baseVal.getItem(0).matrix;
+    return { x: e - 160, y: f - 76 };
+  });
+  assert.ok(Math.hypot(marker.x - ROOM.width, marker.y - 20) < 2);
+  await shot('howl-sweep');
+  // Don't encode a screenshot between the cue and the lift. The hand
+  // keeps sweeping while Chrome is painting on a busy machine.
   await page.waitForFunction(() => Number(document.querySelector('.howl-pocket')?.getAttribute('opacity')) > .7);
-  await shot('howl-pocket');
   await page.mouse.up();
+  assert.equal(Number(await page.locator('.howl-sweep').getAttribute('opacity')), 0);
+  const stopped = await micAt(page);
+  await page.waitForTimeout(170);
+  assert.ok(Math.abs((await micAt(page)).x - stopped.x) < 3, 'a released mic brakes in the quiet');
+  await shot('howl-pocket');
   await silence(page, visit, 0, to);
   await shot('howl');
   const { move } = (await read()).paidSearch;
@@ -238,9 +253,18 @@ async function phone({ page, read, open, collected, shot }) {
   let at = await place({ x: 60, y: 60 });
   await finger.down(at);
   assert.ok((await micAt(page)).x < 5, 'it does not jump under the finger');
+  // One point moves the mic and another covers its grille. The cover
+  // alone releases the echo, even with the steering finger still down.
+  const grip = await page.locator('.howl-grip').boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
   await page.locator('.howl-returning').waitFor();
-  await finger.up();
+  await page.mouse.up();
   await page.locator('.howl-diverted').waitFor();
+  assert.equal(Number(await page.locator('.howl-guard').getAttribute('opacity')), 0);
+  await finger.move(await place({ x: 90, y: 60 }));
+  await micComes(page, { x: 30, y: ROOM.start.y });
+  await finger.up();
   await shot('howl-diverted');
   const to = async goal => {
     const mic = await micAt(page);
@@ -260,6 +284,14 @@ async function phone({ page, read, open, collected, shot }) {
   assert.equal(await scrolled(), still, 'the sheet does not scroll under the finger');
   await collected(visit, 'townhall', 'pa');
   assert.deepEqual((await read()).locations.townhall.searched, [spotOf('townhall', 'pa')]);
+  // The same echo still works one-handed on the smallest board.
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open('townhall', 'pa');
+  await finger.down(await place({ x: 60, y: 60 }));
+  await page.locator('.howl-returning').waitFor();
+  await finger.up();
+  await page.locator('.howl-diverted').waitFor();
+  await shot('howl-one-hand');
   console.log('phone: silenced by finger');
 }
 

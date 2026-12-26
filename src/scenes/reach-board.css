@@ -8,6 +8,19 @@
 .reach-next { filter: drop-shadow(0 1px 1px #130a03) brightness(1.13); }
 .reach-opening .reach-next { filter: drop-shadow(0 0 3px #ffd891) brightness(1.24); }
 .reach-opening .hold-button { color: #372914; border-color: #ffe3a1; background: linear-gradient(#ffebae, #ebb559); }
+.reach-wait {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.scene-actions .reach-wait[aria-pressed=false]:enabled::after { content: ' »'; color: #ffdd93; }
+.reach-listening .reach-beat .scene-track { border-color: #ebb568; }
+.reach-listening .scene-actions .reach-wait[aria-pressed=true] {
+  background: linear-gradient(90deg, #423324, #805528 70%, #60401e);
+  color: #ffeabe;
+}
+.reach-laden .scene-actions .reach-wait[aria-pressed=true] { color: #ffecbb; background: #882e17; }
 .reach-edge {
   fill: none;
   stroke: #f3deaf;
@@ -38,6 +51,16 @@
   border-radius: 1px;
   background: #d9c79c;
   transform: translateX(100%);
+}
+/* The interval after this knock was a long one. Its length stays true even
+   while fast-listening compresses the time between sounds. */
+.reach-beat .reach-gap::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 40%;
+  width: var(--gap);
+  border-top: 2px dashed #ffcc75;
 }
 .reach-trace { position: absolute; bottom: 1px; height: 3px; background: #eabe71; }
 .reach-trace.released::after {

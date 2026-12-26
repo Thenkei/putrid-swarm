@@ -345,7 +345,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   const tool = load === 'crate' ? 'sling' : load === 'reel' ? 'pliers' : undefined;
   const haul = new Haul(rng, haulShape, tool);
   const duration = durationLabel(HAUL_FUMBLE.minutesPerPull / 60);
-  desk.hint(tool ? `${s.hint} ${s[tool]}` : s.hint, fmt(s.allowance, { free: haul.free, duration }));
+  desk.hint(`${s.hint} ${s[tool ?? 'soften']}`, fmt(s.allowance, { free: haul.free, duration }));
   if (desk.resume?.kind === 'haul') haul.resume(desk.resume.position, desk.resume.pulls);
   let lost = desk.lostBefore;
   let creaked = false;
@@ -361,12 +361,14 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   gauge.setAttribute('aria-valuemin', '0');
   gauge.setAttribute('aria-valuemax', '100');
   const hold = el('button', { class: 'salvage-piece', text: s.hold });
-  if (tool) hold.setAttribute('aria-keyshortcuts', tool === 'sling' ? 'ArrowUp' : 'ArrowUp ArrowDown');
-  const heave = desk.button(s.heave, () => {
+  hold.setAttribute('aria-keyshortcuts', !tool ? 'ArrowLeft' : tool === 'sling' ? 'ArrowUp' : 'ArrowUp ArrowDown');
+  // Comparing the two forecasts costs nothing until an actual pull.
+  const heave = el('button', { class: 'salvage-piece', text: s.heave, onClick: () => {
+    audio.play('click');
     haul.setHeave(!haul.heaving);
     heave.setAttribute('aria-pressed', String(haul.heaving));
     draw();
-  });
+  } });
   heave.setAttribute('aria-pressed', 'false');
   const bench = el('div', { class: 'scene-bench' }, [gauge, el('div', { class: 'scene-actions' }, [hold, heave])]);
   bench.prepend(picture);
@@ -406,7 +408,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const ease = haul.pulling && haul.easeOff;
     bench.classList.toggle('haul-biting', biting);
     bench.classList.toggle('haul-release', ease);
-    // The grip choice is locked for the pull. Borrow its space to teach the
+    // Borrow the grip button during the pull to teach the
     // hand movement, keeping the hold button itself free for the release cue.
     if (tool) {
       const direction = haul.next && !snapped ? haul.stroke(haul.passed) : '';
@@ -420,6 +422,11 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
       if (heave.textContent !== caption) heave.textContent = caption;
       bench.classList.toggle('haul-stroking', showTool);
       bench.classList.toggle('haul-helped', haul.helped);
+    } else {
+      const sliding = haul.pulling && haul.heaving && !biting && !!haul.next && !ease;
+      const caption = sliding ? s.ease : s.heave;
+      if (heave.textContent !== caption) heave.textContent = caption;
+      bench.classList.toggle('haul-stroking', sliding);
     }
     const pulling = ease ? s.release : biting ? s.keep : haul.heaving ? s.heaving : s.pulling;
     const price = haul.heaving ? heaveCost : pullCost;
@@ -449,32 +456,39 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   };
   showHeld(hold, false);
   holdable(hold, picture, { held: () => haul.pulling, take: grip, letGo: release });
-  if (tool) {
-    const stroke = (direction: Stroke): void => {
-      if (!haul.help(direction)) return;
-      if (!haul.easeOff) creaked = false;
-      audio.play(tool === 'sling' ? 'rope_take' : 'bolt_seat', 0.4, 0.8);
-      draw();
-    };
-    hold.addEventListener('keydown', event => {
-      if (!haul.pulling || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-      event.preventDefault();
-      if (!event.repeat) stroke(event.key === 'ArrowUp' ? 'up' : 'down');
-    });
-    // holdable has already captured the pointer. The same hand may slide on
-    // the picture or the button, even if the drag ends outside the panel.
-    let start = 0;
-    bench.addEventListener('pointerdown', event => {
-      if (event.isPrimary && event.button === 0) start = event.clientY;
-    });
-    bench.addEventListener('pointermove', event => {
-      if (!haul.pulling || !event.isPrimary || !(picture.hasPointerCapture(event.pointerId) || hold.hasPointerCapture(event.pointerId))) return;
-      const dy = event.clientY - start;
-      if (!haul.helped && Math.abs(dy) < 16) return;
-      start = event.clientY;
-      if (!haul.helped) stroke(dy < 0 ? 'up' : 'down');
-    });
-  }
+  const stroke = (direction: Stroke | 'left'): void => {
+    if (direction === 'left') {
+      if (!haul.soften()) return;
+      heave.setAttribute('aria-pressed', 'false');
+    } else if (!haul.help(direction)) return;
+    if (!haul.easeOff) creaked = false;
+    audio.play(tool === 'pliers' ? 'bolt_seat' : 'rope_take', .4, .8);
+    draw();
+  };
+  hold.addEventListener('keydown', event => {
+    if (!haul.pulling) return;
+    if (tool ? event.key !== 'ArrowUp' && event.key !== 'ArrowDown' : event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    if (!event.repeat) stroke(!tool ? 'left' : event.key === 'ArrowUp' ? 'up' : 'down');
+  });
+  // holdable has already captured the pointer. The same hand may slide on
+  // the picture or the button, even if the drag ends outside the panel.
+  let start = 0;
+  bench.addEventListener('pointerdown', event => {
+    if (event.isPrimary && event.button === 0) start = tool ? event.clientY : event.clientX;
+  });
+  bench.addEventListener('pointermove', event => {
+    if (!haul.pulling || !event.isPrimary || !(picture.hasPointerCapture(event.pointerId) || hold.hasPointerCapture(event.pointerId))) return;
+    if (!tool) {
+      if (haul.biting) start = event.clientX;
+      if (start - event.clientX >= 24) stroke('left');
+      return;
+    }
+    const dy = event.clientY - start;
+    if (!haul.helped && Math.abs(dy) < 16) return;
+    start = event.clientY;
+    if (!haul.helped) stroke(dy < 0 ? 'up' : 'down');
+  });
   desk.onPause(release);
 
   desk.everyFrame(dt => {

@@ -1,5 +1,7 @@
 // Development only. Play the actual search panels with isolated deals and no campaign.
 import './puzzle-lab.css';
+import { BeforeDark, TARGET } from './before-dark';
+import { platePoint } from '../scenes/common';
 import { FAILED_ATTEMPT_NOISE } from '../core/street-noise';
 import { practiceFind, type FindItem } from '../core/search-find';
 import { findPortrait } from '../scenes/search-stories';
@@ -14,6 +16,7 @@ import { el } from '../engine/dom';
 import { durationLabel, getLang, initLang, line, S, setLang, type Lang } from '../engine/i18n';
 import { ScavengePanel } from '../scenes/scavenge';
 import { warmProps } from '../scenes/search-props';
+import { searchView } from '../scenes/search-views';
 
 const SIDEBAR = 340;
 const lab = document.getElementById('lab')!;
@@ -24,6 +27,11 @@ stage.insertBefore(town, ui);
 const spots = LOCATION_IDS.flatMap(id => LOCATIONS[id].spots.map((spot, index) => ({ id, index, key: id + '.' + spot.key })));
 type Spot = typeof spots[number];
 const params = new URLSearchParams(location.search);
+const fresh = () => Math.floor(Math.random() * 0x100000000);
+const replay = params.get('seed');
+const fixed = replay && /^\d{1,10}$/.test(replay) ? Number(replay) >>> 0 : undefined;
+const place = LOCATION_IDS.find(id => id === params.get('run'));
+const round = place ? new BeforeDark(place, fixed ?? fresh()) : null;
 const compact = matchMedia('(max-width: 1100px), (max-height: 620px), (orientation: portrait)');
 const sessionKey = 'putrid-swarm.lab.solved';
 const solved = new Set<string>();
@@ -48,6 +56,19 @@ function puzzleAt({ id, index }: Spot): Puzzle {
   return book[LOCATIONS[id].spots[index]!.key]!;
 }
 
+function previewFor({ id, index }: Spot, loading: 'lazy' | 'eager') {
+  const { plate, spots } = LOCATIONS[id];
+  const key = spots[index]!.key;
+  const view = searchView(plate, key);
+  const preview = el('img');
+  preview.alt = '';
+  preview.loading = loading;
+  preview.style.objectPosition = view?.position ?? 'center';
+  const src = view?.src ?? assetUrl(key === 'wreck' ? 'plate_lift_raised' : key === 'records' ? 'plate_records' : 'plate_vachette');
+  if (src) preview.src = src;
+  return preview;
+}
+
 function fit(): void {
   const sidebar = compact.matches ? 0 : SIDEBAR;
   lab.hidden = compact.matches && !!panel;
@@ -62,7 +83,10 @@ function fit(): void {
 function address(): void {
   const next = new URL(location.href);
   next.searchParams.set('level', String(level));
-  if (panel && opened) {
+  if (round) {
+    next.searchParams.set('seed', String(round.seed));
+    next.searchParams.delete('spot');
+  } else if (panel && opened) {
     next.searchParams.set('spot', opened.key);
     next.searchParams.set('seed', String(seed));
   } else {
@@ -76,11 +100,15 @@ function close(): void {
   panel?.close();
   panel = null;
   render();
-  lab.querySelector<HTMLElement>('.lab-next')?.focus({ preventScroll: true });
+  lab.querySelector<HTMLElement>(round ? (round.left ? 'section button:enabled' : '.round-again') : '.lab-next')?.focus({ preventScroll: true });
 }
 
-function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void {
-  if (!ready) return;
+function roundInfo(run: BeforeDark): string {
+  return `${run.minutes} min · ${S().streetNoise.label} ${run.noise} · ${line('Essais', 'Tries')} ${run.left}`;
+}
+
+function open(spot: Spot, deal = round?.seed ?? fresh()): void {
+  if (!ready || round && (!round.left || round.earned(spot.key) || spot.id !== round.place)) return;
   panel?.close();
   const s = S();
   const { id, index } = spot;
@@ -95,7 +123,20 @@ function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void 
   costs = '';
   let spent = SEARCH_HOURS;
   let noise = 0;
+  const street = () => round?.noise ?? noise;
+  const update = () => {
+    if (!round) return;
+    const meter = lab.querySelector('.round-meter');
+    if (meter) meter.textContent = roundInfo(round);
+    current.setForecast(roundInfo(round), spent);
+  };
+  const heard = (amount: number) => {
+    noise += amount;
+    if (round) round.noise += amount;
+    current.hearStreet(street(), update);
+  };
   const finish = (full: boolean) => {
+    round?.collect(full);
     if (full) {
       solved.add(spotId(spot));
       try { sessionStorage.setItem(sessionKey, [...solved].join(',')); } catch { /* Keep the in-memory tally. */ }
@@ -107,18 +148,22 @@ function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void 
     close();
   };
   const current: ScavengePanel = new ScavengePanel(puzzle, name, entry, def.plate, spotRng(seed, id, entry.key, 'lab'), level,
-    () => finish(true), close, () => {},
+    () => finish(true), close, () => { round?.start(spot.key); update(); },
     (message, present = show => show()) => {
-      noise += FAILED_ATTEMPT_NOISE;
-      current.hearStreet(noise);
-      present(() => current.showFailure(message, () => open(spot, deal), { practice: { spent, noise } }));
+      heard(FAILED_ATTEMPT_NOISE);
+      present(() => current.showFailure(message, () => open(spot, deal), { practice: {
+        spent, noise, ...(round && { street: round.noise, retry: round.left > 0, info: roundInfo(round) }),
+      } }));
     },
-    amount => { noise += amount; current.hearStreet(noise); }, {
+    heard, {
+      ...(round && { initialNoise: round.noise, forecast: roundInfo(round) }),
       mowerPresent: level === 0, takeBox: () => finish(false),
       onFumble: minutes => {
-        spent += minutes / 60;
-        current.setForecast(undefined, spent);
-        return minutes;
+        const lost = round?.spend(minutes) ?? minutes;
+        spent += lost / 60;
+        if (round) update();
+        else current.setForecast(undefined, spent);
+        return lost;
       },
     },
   );
@@ -134,6 +179,45 @@ function nextSpot(played: ReadonlySet<Puzzle['kind']>): Spot {
   const order = [...spots.slice(start), ...spots.slice(0, start)];
   return order.find(spot => !played.has(puzzleAt(spot).kind))
     ?? order.find(spot => !seen(spot)) ?? order.find(spot => !done(spot)) ?? order[0]!;
+}
+
+function challengeLink(id?: LocationId, seed?: number) {
+  const url = new URL(location.pathname, location.href);
+  url.searchParams.set('level', String(level));
+  if (id) url.searchParams.set('run', id);
+  if (seed !== undefined) url.searchParams.set('seed', String(seed));
+  return url.href;
+}
+
+function roundTitle(run: BeforeDark) {
+  return run.score === 6 && !run.noise ? line('Sans un bruit', 'Silent sweep')
+    : run.score >= TARGET ? line('Contrat rempli', 'Target met') : !panel && !run.left ? line('La nuit tombe', 'Nightfall') : line('Avant la nuit', 'Before dark');
+}
+
+function roundHeader(run: BeforeDark) {
+  const L = line;
+  const ended = !panel && !run.left;
+  const link = (text: string, href: string, cls = '') => {
+    const a = el('a', { text, class: cls });
+    a.href = href;
+    return a;
+  };
+  return el('header', { class: 'lab-round' }, [
+    el('div', { class: 'lab-row' }, [
+      el('h2', { text: roundTitle(run) }),
+      el('b', { class: 'lab-score', text: ended ? run.score + ' pts' : `${run.score} / ${TARGET} pts` }),
+    ]),
+    el('p', { class: 'round-meter', text: roundInfo(run) }),
+    el('p', { text: ended ? L('Fin de la tournée.', 'The visit is over.') :
+      L('Visez 4 pts. Fouille complète +2, une boîte +1. Trois bruits coûtent un essai.',
+        'Aim for 4 pts. Full search +2, one box +1. Three noises cost a try.') }),
+    outcome && el('p', { class: 'round-find', text: outcome + ' · ' + costs }),
+    !panel && el('div', { class: 'lab-row round-links' }, [
+      link(L('Carnet', 'Practice'), challengeLink()),
+      link(L('Rejouer', 'Replay'), challengeLink(run.place, run.seed), 'round-again'),
+      link(L('Nouvelle donne', 'New deal'), challengeLink(run.place)),
+    ]),
+  ]);
 }
 
 function render(): void {
@@ -172,7 +256,7 @@ function render(): void {
   const next = nextSpot(played);
   const nextTitle = (opened ? L('Suivante', 'Next') : L('Commencer', 'Start')) + ' · ' + kinds[puzzleAt(next).kind] + ' →';
   const tally = `${played.size}/${Object.keys(kinds).length} ${L('jeux essayés', 'games tried')}`;
-  const summary = el('header', {}, [
+  const header = round ? roundHeader(round) : el('header', {}, [
     el('div', { class: 'lab-row' }, [
       el('h2', { text: L('Fouilles', 'Scavenging') }),
       el('div', { class: 'lab-switch' }, [language('fr'), language('en')]),
@@ -191,42 +275,81 @@ function render(): void {
       el('span', {}, [el('strong', { text: outcome }), costs]),
     ]) : el('p', { text: opened ? tally + L(' · Rejouer garde la donne.', ' · Replay keeps the deal.') : L('13 jeux à essayer sans toucher à la partie.', 'Try all 13 games without changing your save.') }),
   ]);
-  summary.querySelector('.lab-find')?.setAttribute('role', 'status');
+  header.querySelector('.lab-find')?.setAttribute('role', 'status');
   const pins: HTMLElement[] = [];
-  const groups = LOCATION_IDS.map(id => {
+  const groups = (round ? [round.place] : LOCATION_IDS).map(id => {
     const names = s.spot[id] as Readonly<Record<string, string>>;
     const { pin, plate } = LOCATIONS[id];
     const local = spots.filter(spot => spot.id === id);
     const left = local.find(spot => !done(spot));
     const place = s.location[id].name;
     const tally = `${local.filter(done).length}/${local.length}`;
-    pins.push(el('button', {
+    if (!round) pins.push(el('button', {
       class: 'lab-pin' + (left ? '' : ' done'), disabled: !ready,
       style: { left: pin.x * 100 + '%', top: pin.y * 100 + '%' }, onClick: () => open(left ?? local[0]!),
     }, [el('strong', { text: place }), el('small', { text: left ? tally : '✓' })]));
     const art = assetUrl(plate);
+    const challenge = el('a', { class: 'lab-challenge', text: L('Défi', 'Challenge') + ' ↗' });
+    challenge.href = challengeLink(id);
+    challenge.setAttribute('aria-label', L('Avant la nuit', 'Before dark') + ' · ' + place);
     return el('section', {}, [
-      el('h3', { text: place, style: { backgroundImage: art ? `linear-gradient(90deg, #1d100afb, #170c0459), url("${art}")` : '' } }),
+      el('div', { class: 'lab-place', style: { backgroundImage: art ? `linear-gradient(90deg, #1d100afb, #170c0459), url("${art}")` : '' } },
+        [el('h3', { text: place }), !round && challenge]),
       ...local.map(spot => {
         const { kind } = puzzleAt(spot);
-        const key = LOCATIONS[id].spots[spot.index]!.key;
+        const entry = LOCATIONS[id].spots[spot.index]!;
+        const key = entry.key;
+        const scored = round?.earned(spot.key);
+        const disabled = !ready || !!round && (!!panel || !!scored || !round.left);
+        const rank = scored === 1 ? '½' : scored ? '✓' : String(spot.index + 1);
+        if (round) {
+          const point = platePoint(plate, entry.x, entry.y);
+          const pin = el('button', { class: 'round-pin' + (scored ? ' done' : ''), disabled,
+            title: names[key]!, text: rank, onClick: () => open(spot),
+            style: { left: point.x + 'px', top: point.y + 'px' } });
+          pin.setAttribute('aria-label', names[key]!);
+          pins.push(pin);
+        }
+        const preview = previewFor(spot, 'lazy');
         return el('button', {
-          class: [opened === spot && panel ? 'active' : '', done(spot) ? 'done' : ''].join(' '),
-          data: { spot: spot.key, kind }, disabled: !ready, onClick: () => open(spot),
-        }, [el('span', { text: names[key]! }), el('small', { text: kinds[kind] })]);
+          class: [opened === spot && panel ? 'active' : '', !round && done(spot) ? 'done' : ''].join(' '),
+          data: { spot: spot.key, kind }, disabled, onClick: () => open(spot),
+        }, [preview, el('span', { text: (round ? rank + '  ' : '') + names[key]! }), el('small', { text: kinds[kind] })]);
       }),
     ]);
   });
   const scroll = lab.scrollTop;
-  lab.replaceChildren(summary, ...groups);
+  lab.replaceChildren(header, ...groups);
   lab.scrollTop = scroll;
   if (opened && panel && !compact.matches) {
     const active = lab.querySelector<HTMLElement>('.active')!;
-    if (active.offsetTop < scroll + summary.offsetHeight || active.offsetTop + active.offsetHeight > scroll + lab.clientHeight)
-      lab.scrollTop = active.offsetTop - summary.offsetHeight - 60;
+    if (active.offsetTop < scroll + header.offsetHeight || active.offsetTop + active.offsetHeight > scroll + lab.clientHeight)
+      lab.scrollTop = active.offsetTop - header.offsetHeight - 60;
   }
-  const map = assetUrl(panel && opened ? LOCATIONS[opened.id].plate : 'plate_map');
+  town.classList.toggle('round-town', !!round);
+  const map = assetUrl(round ? LOCATIONS[round.place].plate : panel && opened ? LOCATIONS[opened.id].plate : 'plate_map');
   stage.style.backgroundImage = map ? `url("${map}")` : '';
+  if (round) {
+    town.replaceChildren(...pins, el('h2', { text: s.location[round.place].name }));
+    town.style.setProperty('--sundown', String(.06 + (100 - round.minutes) * .004));
+    if (!panel && !round.left) {
+      const cards = round.attempts.map(({ key, points }) => {
+        const spot = spots.find(item => item.key === key)!;
+        const names = s.spot[spot.id] as Readonly<Record<string, string>>;
+        const name = names[LOCATIONS[spot.id].spots[spot.index]!.key]!;
+        return el('figure', { class: points ? 'kept' : '' }, [
+          previewFor(spot, 'eager'), el('figcaption', { text: name }),
+          el('b', { text: points ? '+' + points : '×' }),
+        ]);
+      });
+      town.replaceChildren(el('div', { class: 'round-result' }, [
+        el('h2', { text: roundTitle(round) + ' · ' + round.score + ' pts' }),
+        el('div', {}, cards),
+        el('p', { text: roundInfo(round) }),
+      ]));
+    }
+    return;
+  }
   town.replaceChildren(...pins, el('div', { class: 'lab-caption' }, [
     outcome && find ? findPortrait(find) : null,
     el('strong', { text: outcome || L('Le village','The village') }),
@@ -253,7 +376,6 @@ void audio.preload().catch(() => {});
 void loadAssets(() => {}).then(() => {
   ready = true;
   const spot = spots.find(item => item.key === params.get('spot'));
-  const replay = params.get('seed');
-  if (spot) open(spot, replay && /^\d{1,10}$/.test(replay) ? Number(replay) >>> 0 : undefined);
+  if (spot && !round) open(spot, fixed);
   else render();
 });

@@ -3,7 +3,7 @@ import { LOCATIONS } from '../src/core/data/locations';
 import { PUZZLE_CURVE, PUZZLE_LEVELS, puzzleLevel } from '../src/core/difficulty';
 import { newCampaign, prepareSearch, searchAttemptKey, travelTo } from '../src/core/game';
 import { createRng } from '../src/core/rng';
-import { probeCost, Rummage, rummageLimit, rummageSpent } from '../src/core/rummage';
+import { probeCost, relatedMarks, Rummage, rummageLimit, rummageSpent } from '../src/core/rummage';
 import { deserialize, serialize } from '../src/core/save';
 import { searchOrigin } from '../src/core/search-progress';
 import { makeNoise, rummageNoise, streetNoise } from '../src/core/street-noise';
@@ -23,7 +23,7 @@ describe.each(PUZZLE_LEVELS)('rummage, level %i', level => {
       expect(rng.state()).toBe(before);
       expect(pile.marks('parcels')).toEqual(labels);
       expect(pile.marks('locker')).toEqual(seals);
-      expect(pile.marks('shelves')).toBeUndefined();
+      expect(pile.marks('bench')).toBeUndefined();
       const serials = labels.codes.map(Number);
       const first = Math.min(...serials);
       expect([...serials].sort()).toEqual([0, 1, 2, 3, 4, 5].map(i => first + i));
@@ -34,6 +34,39 @@ describe.each(PUZZLE_LEVELS)('rummage, level %i', level => {
       expect(useful.map(item => seals.codes[item]).sort()).toEqual(['A', 'Z']);
     }
     expect(pairs.size).toBe(5);
+  });
+
+  it('lets a matching thread or two different booth and round marks identify the real pair', () => {
+    const sizes = new Set<string>(), election = new Set<string>();
+    for (let seed = 0; seed < 100; seed++) {
+      const rng = createRng(seed);
+      const pile = new Rummage(rng, shape);
+      const before = rng.state();
+      const useful = pile.order.filter(item => pile.reveal(item).good);
+      for (const spot of ['shelves', 'leaflets']) {
+        const { codes, kind } = pile.marks(spot)!;
+        const [a, b] = useful.map(item => codes[item]!) as [string, string];
+        expect(relatedMarks(kind, a, b)).toBe(true);
+        for (const i of pile.order) {
+          expect(pile.order.filter(j => i !== j && relatedMarks(kind, codes[i]!, codes[j]!)))
+            .toHaveLength(spot === 'shelves' ? 1 : 2);
+        }
+        if (spot === 'shelves') {
+          expect([...codes].sort()).toEqual(['M10','M10','M6','M6','M8','M8']);
+          expect(a).toBe(b);
+          sizes.add(a);
+        } else {
+          expect([...codes].sort()).toEqual(['A1','A2','B1','B2','C1','C2']);
+          expect(a[0]).not.toBe(b[0]);
+          expect(a[1]).not.toBe(b[1]);
+          election.add([a, b].sort().join());
+        }
+        expect(pile.marks(spot)!.codes).toEqual(codes);
+      }
+      expect(rng.state()).toBe(before);
+    }
+    expect(sizes.size).toBe(3);
+    expect(election.size).toBe(6);
   });
 
   it('can muffle a loud first test exactly once, never a later one or a retest', () => {

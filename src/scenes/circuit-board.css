@@ -5,14 +5,40 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
-.wire-start {
+.wire-start, .wire-finish {
   position: absolute;
-  right: 100%;
-  top: calc(var(--inlet-row) * (var(--tile) + var(--gap)));
-  width: 42px;
+  width: calc(44px + var(--frame) + var(--room));
   height: var(--tile);
   cursor: crosshair;
 }
+.wire-start { right: 100%; top: calc(var(--inlet-row) * (var(--tile) + var(--gap))); }
+.wire-finish { left: 100%; top: calc(var(--outlet-row) * (var(--tile) + var(--gap))); }
+/* On small screens the 44px grip includes the brass fitting. A four-wide
+ * board needs 182px for the tiles, 88px for both ends and 4px of border. */
+@container play (max-width: 310px) {
+  .wire-start, .wire-finish { width: 44px; }
+  .board-circuit { margin-inline: clamp(-5px, 50cqw - 137px, 0px); }
+}
+.wire-casing::before, .wire-casing::after { pointer-events: none; }
+/* The copper ends where the actual rotor points, sometimes against the case. */
+.wire-signal {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  overflow: visible; pointer-events: none; z-index: 3;
+}
+.wire-signal polyline {
+  fill: none; stroke: #fff5b4; stroke-linejoin: round; stroke-linecap: round; stroke-width: .045;
+  stroke-dasharray: .22 1.58; filter: drop-shadow(0 0 1px #ff8e27);
+}
+.wire-break circle { stroke: #441a04; stroke-width: .035; fill: #ffcb68; }
+.wire-break path { stroke: #4a1905; stroke-width: .038; stroke-linecap: round; }
+.wire-grid.grounded .wire-break circle { fill: #ff7950; }
+.wire-grid.complete .wire-break, .wire-grid.planning .wire-signal { display: none; }
+.wire-grid:not(.planning) button.wire-open { border-color: #e69b4c; }
+.wire-casing:has(.wire-grid.complete:not(.planning))::after {
+  --glass: radial-gradient(circle at 26px 50%, #fffef4 0 5px, #ffc448 11px, #ce570b 13px, transparent 14px);
+  filter: drop-shadow(0 0 6px #ffc95e);
+}
+.wire-casing:has(.wire-grid.complete) + button { color: #372914; background: linear-gradient(#f7e2aa, #d7ab6b); }
 .wire-sketch {
   display: none;
   position: absolute;
@@ -88,8 +114,10 @@
   .board-circuit .wire-actions { margin-top: 4px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .wire-signal polyline { animation: wire-current .85s linear infinite; }
   .wire-grid .wire-rotor.turned { animation: wire-assemble calc(.09s + .07s * var(--turns)) ease-out; }
 }
+@keyframes wire-current { to { stroke-dashoffset: -1.8; } }
 @keyframes wire-assemble {
   0% { transform: rotate(calc(-90deg * var(--turns))); }
   80% { transform: rotate(6deg); }

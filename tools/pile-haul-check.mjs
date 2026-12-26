@@ -35,6 +35,31 @@ async function pile({ page, read, open, collected, shot }) {
   for (const i of contacts) assert.ok(await page.locator(`[data-piece="${i}"] .stack-rubbing`).isVisible());
   assert.equal((await read()).paidSearch, undefined, 'chalk inspection is free');
   await shot('pile-rubbing');
+  // Follow the crosses by feel. Releasing a grip without lifting is still free.
+  await page.keyboard.down('Space');
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press('ArrowUp');
+    if (await page.locator('.stack-piece.loose:focus').count()) break;
+  }
+  assert.equal(await page.locator('.stack-piece.loose:focus').count(), 1);
+  await page.keyboard.up('Space');
+  assert.equal((await read()).paidSearch, undefined);
+  // A continuous slide can change pieces several times but lifts only the last.
+  const start = await middle(blocked.locator('.stack-chalk'));
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.locator('.stack-piece.wedged').waitFor();
+  let end = start;
+  for (let i = 0; i < 15 && await page.locator('.stack-piece.wedged').count(); i++) {
+    end = await middle(page.locator('.stack-piece.bearing').first());
+    await page.mouse.move(end.x, end.y);
+  }
+  const held = await page.locator('.stack-piece.loose').getAttribute('data-piece');
+  await page.mouse.move(end.x + 82, end.y);
+  await page.mouse.up();
+  assert.deepEqual((await read()).paidSearch.move.lifted, [Number(held)]);
+  assert.equal(await page.locator('.stack-piece.lifted').count(), 1);
+  await shot('pile-follow');
   const loose = () => page.evaluate(() => {
     const needed = new Set();
     const add = piece => {
@@ -57,6 +82,12 @@ async function pile({ page, read, open, collected, shot }) {
   // By keyboard alone, from the top of the pile down.
   await open('hardware', 'timber');
   await page.locator('.stack-piece:focus').waitFor();
+  await blocked.focus();
+  await page.keyboard.down('Space');
+  for (let i = 0; i < 15 && !await page.locator('.stack-piece.loose:focus').count(); i++) await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await page.keyboard.up('Space');
+  assert.equal(await page.locator('.stack-piece.lifted').count(), 1);
   for (let press = 0; await page.locator('.scavenge').count(); press++) {
     // The last lift has already won. Let the plank slide away before sending any more key presses.
     if (await page.locator('.board-stack.solved').count()) {
@@ -119,8 +150,16 @@ async function haul({ page, read, load, open, shot, status }) {
 
   // Holding on snaps it. The key is still down when the results come, and is no longer a pull.
   await open('post', 'string');
+  const grip = page.locator('.scene-actions [aria-pressed]').last();
+  const before = await read();
+  await grip.click();
+  assert.equal(await grip.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await read(), before, 'comparing the next snag in either grip is free');
   await hold.focus();
   await page.keyboard.down('Space');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await grip.getAttribute('aria-pressed'), 'false');
+  assert.equal((await read()).paidSearch.move.pulls, 1, 'easing into the snag is still the same pull');
   await page.locator('.search-review').waitFor();
   const snapped = await read();
   await page.keyboard.up('Space');

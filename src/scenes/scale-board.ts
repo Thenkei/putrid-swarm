@@ -75,6 +75,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const s = S().scavenge.scales;
   const scales = new Weighing(rng, shape);
   const looks = looksOf(goods, scales, shape.heaviest);
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const duration = durationLabel(SCALE_FUMBLE.minutesPerWeighing / 60);
   desk.hint(s.hint, fmt(s.allowance, { free: scales.free, duration }));
   if (desk.resume?.kind === 'scale') scales.resume(desk.resume.pan, desk.resume.known, desk.resume.weighings);
@@ -83,6 +84,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const carried = svg('g');
   const target = svg('ellipse', { class: 'scale-landing', cx: 0, cy: DROP + 1, rx: 61, ry: 10 });
   const left = tray(painted('weight', -33, DROP - 44, 66, 49)), right = tray(svg('g', {}, [target, carried]));
+  const trial = svg('path', { class: 'scale-trial', d: 'M-61 -6v6H61v-6' });
   const prediction = svg('text', { x: 240, y: 145, class: 'scale-sum', 'text-anchor': 'middle' });
   const caption = svg('text', { x: 240, y: 124, class: 'scale-caption', 'text-anchor': 'middle' });
   const beam = svg('g', {}, [
@@ -96,23 +98,30 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     svg('path', { class: 'scale-strap', d: `M240 -4V${PIVOT.y - 12}M225 86V${PIVOT.y}Q225 ${PIVOT.y - 14} 240 ${PIVOT.y - 14}T255 ${PIVOT.y}V86` }),
     painted('scale-dial', 204, 76, 72, 28),
     svg('path', { class: 'scale-ticks', d: 'M220 85l-3 8M230 88l-1 9M250 88l1 9M260 85l3 8' }), svg('path', { class: 'scale-level', d: 'M240 88V101' }),
-    left, right, beam, caption, prediction,
+    left, right, beam, trial, caption, prediction,
   ]);
-  const lay = (degrees: number): void => {
+  const lay = (degrees: number, sway: number): void => {
     const a = degrees * Math.PI / 180, dx = Math.cos(a) * ARM, dy = Math.sin(a) * ARM;
     setSvg(beam, { transform: `translate(${PIVOT.x} ${PIVOT.y}) rotate(${degrees.toFixed(2)})` });
-    setSvg(left, { transform: move({ x: PIVOT.x - dx, y: PIVOT.y - dy }) });
-    setSvg(right, { transform: move({ x: PIVOT.x + dx, y: PIVOT.y + dy }) });
+    setSvg(left, { transform: move({ x: PIVOT.x - dx, y: PIVOT.y - dy }) + ` rotate(${(-sway * .35).toFixed(2)})` });
+    setSvg(right, { transform: move({ x: PIVOT.x + dx, y: PIVOT.y + dy }) + ` rotate(${sway.toFixed(2)})` });
   };
   /** Counterclockwise while something is missing: the counterweight's side hangs lower. */
-  const leaning = (): number => {
-    const { missing, target } = scales;
+  const leaning = (missing = scales.missing): number => {
+    const { target } = scales;
     return missing === 0 ? 0 : -Math.sign(missing) * (LEAST + (LEAN - LEAST) * Math.min(1, Math.abs(missing) / target));
   };
 
   const reading = el('b');
+  let replacing: number | undefined;
+  const swap = desk.button(s.swap, () => {
+    if (grip) release();
+    replacing = replacing === undefined ? scales.on.at(-1) : undefined;
+    paint();
+  });
+  swap.classList.add('scale-swap');
   const dial = el('div', { class: 'salvage-readout scale-readout' }, [
-    el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${scales.target} ${unit}` })]), el('span', {}, [s.missing, reading]),
+    el('span', {}, [gauge, el('b', { class: 'scale-target', text: `${scales.target} ${unit}` })]), swap, el('span', {}, [s.missing, reading]),
   ]);
   const shelf = el('div', { class: 'scale-goods' });
   const widths = shelved(looks, goods !== 'parts'), widest = Math.max(...widths);
@@ -125,20 +134,33 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   reading.setAttribute('aria-live', 'polite');
 
   // Follow matching labels across the shelf. With a finger, the link stays while the first item is on the pan.
-  const show = (index?: number): void => {
+  const show = (index?: number, outgoing = replacing): void => {
     const followed = index ?? (scales.on.length === 1 ? scales.on[0] : undefined);
     const tag = followed === undefined ? null : scales.tags[followed];
-    buttons.forEach((button, i) => button.classList.toggle('scale-twin', tag?.other === i));
     const removing = index !== undefined && scales.on.includes(index);
-    const current = index === undefined || (!removing && scales.on.length === PAN_ROOM);
-    const load = current ? scales.load : scales.preview(index, true);
+    const swapping = outgoing !== undefined && !removing;
+    buttons.forEach((button, i) => {
+      button.classList.toggle('scale-twin', tag?.other === i);
+      button.classList.toggle('scale-in', swapping && i === index);
+      button.classList.toggle('scale-out', i === outgoing);
+    });
+    carried.childNodes.forEach((node, slot) => (node as SVGElement).classList.toggle('scale-out', scales.on[slot] === outgoing));
+    // Choosing which weight to lift in swap mode doesn't remove it yet.
+    const current = index === undefined || (removing ? outgoing !== undefined : !swapping && scales.on.length === PAN_ROOM);
+    const load = current ? scales.load : scales.preview(index, true, swapping ? outgoing : undefined);
+    // At the predicted height of the planks, chalk a line only for a known load.
+    const angle = leaning(scales.target - (load ?? 0)) * Math.PI / 180;
+    setSvg(trial, current || load === null ? { display: 'none' } : {
+      display: 'inline', transform: move({ x: PIVOT.x + ARM * Math.cos(angle), y: PIVOT.y + ARM * Math.sin(angle) + DROP + 16 }),
+    });
     if (load === null) {
-      caption.textContent = scales.on.length ? s.risk : s.unknown;
-      prediction.textContent = scales.on.length ? `${scales.load} + ?` : '?';
+      const base = scales.load - (outgoing === undefined ? 0 : scales.goods[outgoing]!);
+      caption.textContent = base ? s.risk : s.unknown;
+      prediction.textContent = base ? `${base} + ?` : '?';
       scene.dataset.forecast = 'unknown';
       return;
     }
-    const label = current ? s.load : removing ? s.afterTaking : s.afterAdding;
+    const label = current ? s.load : removing ? s.afterTaking : swapping ? s.afterSwap : s.afterAdding;
     caption.textContent = load > scales.target ? s.over : load === scales.target ? s.level : label;
     prediction.textContent = `${load} ${unit}`;
     scene.dataset.forecast = load > scales.target ? 'heavy' : load === scales.target ? 'level' : 'light';
@@ -149,6 +171,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const release = (): void => {
     grip = null;
     ghost.hidden = true;
+    ghost.classList.remove('exchanging');
     shelf.classList.remove('landing', 'over');
     target.classList.remove('landing', 'over');
     bench.querySelector('.carrying')?.classList.remove('carrying');
@@ -162,6 +185,10 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     const { x, y } = pointIn(right, event);
     return Math.abs(x) <= 76 && y >= DROP - 68 && y <= DROP + 36;
   };
+  const exchangeAt = ({ clientX, clientY }: PointerEvent): number => {
+    const under = document.elementFromPoint(clientX, clientY)?.closest('button');
+    return buttons.findIndex((button, i) => button === under && !scales.on.includes(i));
+  };
   const handle = (node: HTMLElement | SVGElement, index: number, fromPan: boolean): void => {
     pressed(node, event => {
       if (grip || buttons[index]!.disabled) return;
@@ -170,8 +197,12 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     }, event => {
       if (grip?.pointer !== event.pointerId || grip.index !== index) return;
       const commit = event.type === 'pointerup' && (!grip.moved || (!ghost.hidden && over(event, fromPan)));
+      const other = commit && fromPan && grip.moved ? exchangeAt(event) : -1;
       release();
-      if (commit) buttons[index]!.click();
+      if (other >= 0) {
+        replacing = index;
+        buttons[other]!.click();
+      } else if (commit) buttons[index]!.click();
     });
     node.addEventListener('pointermove', raw => {
       const event = raw as PointerEvent;
@@ -180,7 +211,10 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
         if (Math.hypot(event.clientX - grip.x, event.clientY - grip.y) < 7) return;
         grip.moved = true;
         if (scales.on.includes(index) !== fromPan) return;
-        ghost.style.backgroundImage = cssProp(looks[index]!.art);
+        const held = looks[index]!;
+        ghost.style.backgroundImage = cssProp(held.art);
+        ghost.style.width = `${Math.max(9, 100 * held.width / 480)}%`;
+        ghost.style.aspectRatio = String(1 / held.tall);
         ghost.hidden = false;
         node.classList.add('carrying');
         (fromPan ? shelf : target).classList.add('landing');
@@ -190,6 +224,12 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       ghost.style.left = `${100 * (event.clientX - rect.x) / rect.width}%`;
       ghost.style.top = `${100 * (event.clientY - rect.y) / rect.height}%`;
       (fromPan ? shelf : target).classList.toggle('over', over(event, fromPan));
+      if (fromPan) {
+        const other = exchangeAt(event);
+        ghost.classList.toggle('exchanging', other >= 0);
+        if (other >= 0) show(other, index);
+        else show(index);
+      }
     });
     node.addEventListener('pointerenter', event => { if (!grip && (event as PointerEvent).pointerType !== 'touch') show(index); });
     node.addEventListener('pointerleave', () => { if (!grip) show(); });
@@ -198,6 +238,9 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   shelf.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
 
   const paint = (): void => {
+    swap.disabled = !scales.on.length;
+    swap.setAttribute('aria-pressed', String(replacing !== undefined));
+    swap.textContent = replacing === undefined ? s.swap : s.cancel;
     let x = -scales.on.reduce((sum, index) => sum + looks[index]!.width, 0) / 2;
     carried.replaceChildren(...scales.on.map((index, at) => {
       const { art, width, tall } = looks[index]!;
@@ -227,33 +270,71 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       const share = scales.goods[index]! / shape.heaviest;
       const name = goods === 'parts' ? s.parts[looks[index]!.art as keyof typeof s.parts]
         : fmt(s[goods === 'apples' ? 'apple' : 'sack'], { n: index + 1, size: s.sizes[sizeOf(share)]! });
-      const forecast = scales.preview(index, true);
-      const caution = forecast === null ? (!on && scales.on.length === 1 ? s.risk : '')
+      const forecast = scales.preview(index, true, on ? undefined : replacing);
+      const remaining = scales.on.length - Number(replacing !== undefined);
+      const caution = forecast === null ? (!on && remaining === 1 ? s.risk : '')
         : forecast === scales.target ? s.level : forecast > scales.target ? s.over : '';
       const lot = tag && fmt(s.lot, { letter: tag.letter, n: tag.total, unit });
-      button.setAttribute('aria-label', [name, lot, inferred !== null && s.deduced, weight === null ? s.unknown : label, on && s.onPan, caution].filter(Boolean).join(' · '));
+      const state = replacing === index ? s.leaving : on ? s.onPan : replacing !== undefined && s.swap;
+      button.setAttribute('aria-label', [name, lot, inferred !== null && s.deduced, weight === null ? s.unknown : label, state, caution].filter(Boolean).join(' · '));
     });
     const count = lost > 0 ? fmt(s.fumbled, { n: scales.weighings, duration: durationLabel(lost / 60) }) : fmt(s.weighings, { n: scales.weighings, free: scales.free });
     const one = scales.on.length === 1 ? scales.on[0] : undefined;
     const tag = one === undefined ? null : scales.tags[one];
     const inferred = tag ? scales.inferred(tag.other) : null;
-    const next = scales.weighings >= scales.free && scales.on.length < PAN_ROOM;
-    const note = next ? fmt(s.next, { duration }) : tag && inferred !== null
+    const next = scales.weighings >= scales.free;
+    const note = next ? fmt(s.next, { duration }) : replacing !== undefined ? fmt(s.replace, { n: scales.goods[replacing]!, unit }) : tag && inferred !== null
       ? `${tag.letter} · ${tag.total} − ${scales.load} = ${inferred} ${unit}` : '';
     desk.status([count, note].filter(Boolean).join(' · '), lost > 0 || next);
   };
 
+  // The two goods cross in front of the beam. Keep this purely visual: their
+  // new positions, the chalk and the save all change on the same release.
+  const transfer = (index: number, from: DOMRect, to: Element, outward: boolean): void => {
+    const box = bench.getBoundingClientRect(), end = to.getBoundingClientRect();
+    const item = el('i', { class: 'scale-transfer', style: { backgroundImage: cssProp(looks[index]!.art) } });
+    const size = outward ? from : end;
+    item.style.width = `${size.width}px`;
+    item.style.height = `${size.height}px`;
+    const point = (rect: DOMRect) => ({ x: rect.x + rect.width / 2 - box.x, y: rect.y + rect.height / 2 - box.y });
+    const a = point(from), b = point(end);
+    const at = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` });
+    bench.append(item);
+    const flight = item.animate([at(a.x, a.y), at((a.x + b.x) / 2 + (outward ? 17 : -17), (a.y + b.y) / 2 - 20), at(b.x, b.y)],
+      { duration: 250, easing: 'ease-out' });
+    to.animate([{ opacity: 0 }, { opacity: 0, offset: .8 }, { opacity: 1 }], 250);
+    flight.onfinish = () => item.remove();
+  };
+  const cargo = (index: number) => carried.children[scales.on.indexOf(index)]!.querySelector('image')!;
   const buttons = scales.goods.map((_, index) => {
     const button = desk.button('', () => {
       if (grip) release();
-      const result = scales.move(index);
+      if (replacing !== undefined && scales.on.includes(index)) {
+        replacing = replacing === index ? undefined : index;
+        paint();
+        return;
+      }
+      const old = replacing;
+      const before = !still && old !== undefined ? cargo(old).getBoundingClientRect() : null;
+      const was = scales.load;
+      const result = scales.move(index, old);
+      replacing = undefined;
       if (result === 'full') {
         audio.play('deny', 0.4);
         return desk.status(s.full, false);
       }
       if (scales.lastMinutes > 0) lost += desk.fumble(scales.lastMinutes);
-      audio.play(result === 'off' ? 'click' : SOUNDS[goods], 0.5);
+      const weight = scales.goods[index]! / shape.heaviest;
+      audio.play(result === 'off' ? 'click' : SOUNDS[goods], .35 + .25 * weight, 1.24 - .46 * weight);
+      if (!still) {
+        speed += 25 * (scales.load - was) / scales.target;
+        swaySpeed += (12 + 19 * weight) * (index < scales.goods.length / 2 ? -1 : 1);
+      }
       paint();
+      if (before && old !== undefined && result !== 'heavy') {
+        transfer(old, before, buttons[old]!.querySelector('i')!, true);
+        transfer(index, icon.getBoundingClientRect(), cargo(index), false);
+      }
       if (result === 'level') {
         audio.play('bolt_seat', 0.5);
         return desk.succeed();
@@ -285,20 +366,25 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     return button;
   });
 
-  // The beam has some weight to it: it swings past where it will lie and comes back.
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let angle = leaning(), speed = 0;
+  // The beam rocks with the change in load. Independently, the hanging pan
+  // swings on its ropes from the side the hand came in on.
+  let angle = leaning(), speed = 0, sway = 0, swaySpeed = 0;
   const settle = (now: boolean, at = leaning()): void => {
     if (now || still) {
       angle = at;
-      speed = 0;
+      speed = sway = swaySpeed = 0;
     }
-    lay(angle);
+    lay(angle, sway);
   };
   desk.everyFrame(dt => {
-    const step = Math.min(dt, 1 / 30), rest = leaning();
-    speed += ((rest - angle) * 90 - speed * 7) * step;
-    angle += speed * step;
+    const rest = leaning();
+    for (let left = dt; !still && left > 0; left -= 1 / 120) {
+      const step = Math.min(left, 1 / 120);
+      speed += ((rest - angle) * 114 - speed * 10) * step;
+      angle += speed * step;
+      swaySpeed -= (sway * 95 + swaySpeed * 6) * step;
+      sway += swaySpeed * step;
+    }
     settle(false, rest);
   });
 

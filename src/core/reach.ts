@@ -28,6 +28,8 @@ export const REACH = {
   down: 0.4,
   /** The short pauses, in seconds: over before a hand waiting at the lip could be in and out again. */
   short: [0.5, 0.85],
+  /** While listening at the lip, run through the same beats in less time. */
+  listenRate: 2.5,
 } as const;
 
 /**
@@ -70,6 +72,9 @@ export class Reach {
   private falling = true;
   private holding = false;
   private ready = false;
+  private quick = false;
+  /** Time covered by the last update, including the beats heard while listening. */
+  elapsed = 0;
   private heardPause = false;
   private wentLate = false;
   private over = false;
@@ -92,6 +97,15 @@ export class Reach {
   waitAtEdge(): void {
     if (!this.over && !this.holding && this.depth <= REACH.lip) this.ready = true;
   }
+
+  /** Hold at the lip to listen ahead. A tap still parks the hand at normal
+   *  speed. Neither gesture can cross the lip or take the prize. */
+  get listening(): boolean { return this.quick; }
+  listen(): void {
+    this.waitAtEdge();
+    this.quick = this.ready && !this.opening;
+  }
+  stopListening(): void { this.quick = false; }
 
   /** After hearing a whole long pause, a hand at the edge recognises it on the next round.
    *  Leave a third of a second to react to the grab before pulling back. */
@@ -131,12 +145,14 @@ export class Reach {
 
   /** Slides the hand in for as long as it is held. */
   reach(): void {
+    this.stopListening();
     this.ready = false;
     if (!this.over) this.holding = true;
   }
 
   /** Draws it back. */
   release(): void {
+    this.stopListening();
     this.ready = false;
     this.holding = false;
   }
@@ -150,7 +166,19 @@ export class Reach {
   /** What happened during `seconds`, in order. Nothing happens once both things are out or the hand is caught. */
   update(seconds: number): ReachEvent[] {
     const events: ReachEvent[] = [];
-    for (let rest = seconds; rest > 1e-9 && !this.over; rest -= STEP) this.step(Math.min(STEP, rest), events);
+    this.elapsed = 0;
+    const pace = this.quick && this.depth === REACH.lip ? REACH.listenRate : 1;
+    for (let rest = seconds * pace; rest > 1e-9 && !this.over; rest -= STEP) {
+      const step = Math.min(STEP, rest);
+      this.step(step, events);
+      this.elapsed += step;
+      // Stop on the first recognised lift, even on a slow frame. Holding on
+      // never speeds up the opening or starts listening again by itself.
+      if (this.quick && this.opening) {
+        this.stopListening();
+        break;
+      }
+    }
     return events;
   }
 

@@ -69,10 +69,41 @@ try {
       const first = weights.findIndex((a, i) => weights.some((b, j) => i !== j && a + b === target));
       const last = weights.findIndex((b, j) => j !== first && weights[first] + b === target);
       assert.ok(first >= 0 && last >= 0);
-      await weigh(first);
+      // Trade an unwanted load for the first half of the winning pair. A
+      // drag, or the same selection by keyboard, must count exactly once.
+      const spare = weights.findIndex((_, i) => i !== first && i !== last);
+      await weigh(spare);
+      const bed = page.locator('.scale-cargo');
+      if (mode === 'keys') {
+        await page.locator('.scale-swap').press('Enter');
+        await shelf.nth(first).focus();
+      } else {
+        const from = await middle(bed), to = await middle(shelf.nth(first));
+        if (hand) {
+          await hand.down(from);
+          await hand.move(to);
+        } else {
+          await page.mouse.move(from.x, from.y);
+          await page.mouse.down();
+          await page.mouse.move(to.x, to.y, { steps: 4 });
+        }
+      }
+      assert.equal(await page.locator('.scale-trial').getAttribute('display'), 'inline');
+      assert.equal(parseInt(await page.locator('.scale-sum').textContent()), weights[first]);
+      assert.equal((await read()).paidSearch.move.weighings, count + 1);
+      await shot('exchange-' + key);
+      if (mode === 'keys') await shelf.nth(first).press('Space');
+      else if (hand) await hand.up();
+      else await page.mouse.up();
+      const exchanged = (await read()).paidSearch.move;
+      assert.deepEqual(exchanged.pan, [first]);
+      assert.equal(exchanged.weighings, count + 2);
+      await resume();
+      await bed.waitFor();
+      assert.deepEqual((await read()).paidSearch.move, exchanged);
       await weigh(last);
       assert.equal(await collected(session, id, key), minutes(SEARCH_HOURS));
-      console.log(mode, key, count + 2, 'weighings including the winning pair, no overtime, reload OK');
+      console.log(mode, key, count + 3, 'weighings including an exchange, no overtime, reload OK');
     });
   }
 } finally { await browser.close(); }

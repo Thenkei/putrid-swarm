@@ -37,6 +37,9 @@ const STEP = 1 / 240;
  */
 export type PinEvent = 'level' | 'set' | 'open' | 'top' | 'snapped';
 
+/** What the hook feels when slid under a pin without lifting it. */
+export type PinContact = 'set' | 'binding' | 'loose';
+
 export class PinLock {
   /** How far up each pin's cut comes level with the edge. */
   readonly cuts: readonly number[];
@@ -87,6 +90,12 @@ export class PinLock {
 
   holds(pin: number): boolean {
     return this.order.indexOf(pin) < this.held;
+  }
+
+  /** Sweep the wire sideways. A loose spring gives and comes back, the pin
+   *  against the barrel catches the hook. Neither takes a push. */
+  contact(pin: number): PinContact {
+    return this.holds(pin) ? 'set' : pin === this.pinched ? 'binding' : 'loose';
   }
 
   /** Pushes on a pin for as long as it is held. False for one that holds already: the wire finds nothing under it. */

@@ -30,6 +30,10 @@ async function desktop({ page, read, open, collected, shot, status }) {
   assert.equal(await page.locator('.ring-gives').count(), 0);
   assert.equal((await read()).paidSearch, undefined, 'testing an untouched shackle is free');
   const code = RING_CODES.sideboard, [first, second, third] = await digits();
+  await ring(0).press('r');
+  assert.equal(await page.locator('.ring-rubbed').count(), 1);
+  assert.deepEqual(await digits(), [first, second, third]);
+  assert.equal((await read()).paidSearch, undefined, 'rubbing the brass is free');
   let at = await middle(ring(0));
   await page.mouse.move(at.x, at.y);
   await page.mouse.wheel(0, 240);
@@ -44,6 +48,7 @@ async function desktop({ page, read, open, collected, shot, status }) {
   await page.mouse.move(at.x, at.y - clicks[0] * at.height / 4, { steps: 12 });
   await page.mouse.up();
   assert.equal((await digits())[0], code[0], 'dragged up, the next digits follow the mouse');
+  assert.equal(await page.locator('.ring-rubbed').count(), 0, 'each reading belongs to just the examined patch');
   at = await middle(ring(1));
   await page.mouse.move(at.x, at.y);
   for (let click = 0; click < Math.abs(clicks[1]); click++) await page.mouse.wheel(0, 60 * Math.sign(clicks[1]));
@@ -103,6 +108,11 @@ async function desktop({ page, read, open, collected, shot, status }) {
   await open('garage', 'locker');
   const buttons = page.locator('.pin-row button');
   await buttons.first().focus();
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('.pin-column.pin-feeling').count(), 1);
+  assert.ok(await buttons.nth(1).evaluate(node => node === document.activeElement));
+  assert.equal((await read()).paidSearch, undefined, 'feeling the springs is free');
+  await page.keyboard.press('ArrowLeft');
   const next = await middle(buttons.nth(1));
   await page.mouse.move(next.x, next.y);
   await page.mouse.down();
@@ -221,7 +231,7 @@ async function desktop({ page, read, open, collected, shot, status }) {
   console.log('pins: the wire snaps past the edge');
 }
 
-async function phone({ page, read, open, collected, shot }) {
+async function phone({ page, read, open, resume, collected, shot }) {
   const finger = await fingerOn(page);
   const session = await page.context().newCDPSession(page);
   const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
@@ -249,6 +259,18 @@ async function phone({ page, read, open, collected, shot }) {
   const model = ringsOf(batteries, 'batteries');
   const start = await digits();
   let at = await middle(ring(0));
+  await finger.down(at);
+  await finger.move({ x: at.x + 26, y: at.y + 2 });
+  await finger.move({ x: at.x + 32, y: at.y - 20 });
+  await finger.up();
+  await page.locator('.ring-rubbed').waitFor();
+  assert.deepEqual(await digits(), start, 'a sideways wipe cannot spill into a turn');
+  assert.equal((await read()).paidSearch, undefined);
+  for (const mark of ['single', 'paired']) {
+    const expected = [-1, 1].filter(by => model.wear(0, by) === mark).length;
+    assert.equal(await page.locator('.ring-rubbed .ring-' + mark).count(), expected);
+  }
+  await shot('rub');
   // Hold the shackle with one finger. The other turns the wheel exactly once per tap.
   const handle = await middle(page.locator('.ring-test'));
   const thumb = { x: handle.x, y: handle.y, id: 1 };
@@ -291,6 +313,38 @@ async function phone({ page, read, open, collected, shot }) {
   await finger.up();
   await collected(batteries, 'grocery', 'batteries');
   console.log('phone: rings tapped and dragged by finger');
+
+  // Slide the tape beneath the pins. A loose pin moves without counting as
+  // a push. Only lifting from the catch commits the half-hour.
+  const shelf = await open('hardware', 'shelves', { day: 6 });
+  const [stiff, loose] = pinsOf(shelf).order;
+  const tape = await middle(page.locator('.pin-wrap-back'));
+  const under = async pin => ({ x: (await middle(page.locator('.pin-column .pin-edge').nth(pin))).x, y: tape.y });
+  await finger.down(tape);
+  await finger.move(await under(loose));
+  await page.locator('.pin-column.pin-feeling:not(.pin-caught)').waitFor();
+  assert.ok(await page.locator('.pin-row .pin-feeling').nth(0).isVisible());
+  const hook = await under(stiff);
+  await finger.move(hook);
+  await page.locator('.pin-caught').waitFor();
+  assert.equal((await read()).paidSearch, undefined);
+  await shot('sweep');
+  hook.y -= 28;
+  await finger.move(hook);
+  await page.locator('.pin-braced').waitFor();
+  for (let i = 0; i < 36 && !await page.locator('.pin-aligned').count(); i++) {
+    hook.y -= 5;
+    await finger.move(hook);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
+  await finger.up();
+  const pushed = (await read()).paidSearch;
+  assert.equal(pushed.move.pushes, 1);
+  assert.equal(pushed.move.held, 1);
+  await resume();
+  await page.locator('.pin-held').waitFor();
+  assert.deepEqual((await read()).paidSearch, pushed);
+  console.log('phone: swept under loose pins, pushed directly from the catch and resumed');
 
   const cage = await open('post', 'cage');
   const { order } = pinsOf(cage);

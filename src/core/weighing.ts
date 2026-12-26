@@ -60,7 +60,7 @@ export class Weighing {
   readonly goods: readonly number[];
   readonly target: number;
   readonly tags: readonly (ScaleTag | null)[];
-  /** On the pan, in the order they were set on it. */
+  /** On the pan, from left to right. An exchange keeps the other slot in place. */
   on: readonly number[] = [];
   /** Things that have been weighed: their weight is known from then on. */
   readonly known = new Set<number>();
@@ -105,22 +105,30 @@ export class Weighing {
   }
 
   /** What the beam alone can predict, or what follows from a tag if one is being read. */
-  preview(index: number, withTags = false): number | null {
+  preview(index: number, withTags = false, replacing?: number): number | null {
     const weight = this.known.has(index) ? this.goods[index]! : withTags ? this.inferred(index) : null;
     if (weight === null) return null;
+    if (replacing !== undefined) {
+      return this.on.includes(replacing) && !this.on.includes(index) ? this.load - this.goods[replacing]! + weight : null;
+    }
     if (this.on.includes(index)) return this.load - weight;
     return this.on.length < PAN_ROOM ? this.load + weight : null;
   }
 
-  /** Sets a thing on the pan, or takes it off. */
-  move(index: number): Weighed {
+  /** A direct exchange lifts the old weight first, so the two never pull
+   * on the hook together. Only the newly added item counts as a weighing. */
+  move(index: number, replacing?: number): Weighed {
     this.lastMinutes = 0;
-    if (this.on.includes(index)) {
+    if (replacing !== undefined) {
+      if (!this.on.includes(replacing) || this.on.includes(index) || this.goods[index] === undefined) return 'full';
+      this.on = this.on.map(slot => slot === replacing ? index : slot);
+    } else if (this.on.includes(index)) {
       this.on = this.on.filter(i => i !== index);
       return 'off';
+    } else {
+      if (this.on.length >= PAN_ROOM) return 'full';
+      this.on = [...this.on, index];
     }
-    if (this.on.length >= PAN_ROOM) return 'full';
-    this.on = [...this.on, index];
     this.known.add(index);
     this.weighings++;
     if (this.weighings > this.free) this.lastMinutes = SCALE_FUMBLE.minutesPerWeighing;

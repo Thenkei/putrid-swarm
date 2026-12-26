@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 export async function slipPath(page, correct = true) {
   const keys = (await page.locator('.post-map button').allTextContents()).map(Number);
+  const barriers = await page.locator('.post-map button').evaluateAll(nodes =>
+    nodes.map(node => Number(node.querySelector('.post-barrier')?.dataset.across)));
   const slip = (await page.locator('.post-stops b').allTextContents()).map(text => text === '○' ? null : Number(text));
   assert.equal(keys.length, 9);
   assert.equal(slip.filter(Boolean).length, 3);
@@ -14,6 +16,7 @@ export async function slipPath(page, correct = true) {
     for (let i=0; i<9; i++) {
       if (path.includes(i)) continue;
       if (n && Math.abs(prev % 3 - i % 3) + Math.abs(Math.floor(prev/3) - Math.floor(i/3)) !== 1) continue;
+      if (n && barriers[Math.min(prev, i)] === Math.abs(i - prev)) continue;
       if (n === 0 && !correct ? keys[i] === slip[n] : correct && slip[n] && keys[i] !== slip[n]) continue;
       path.push(i);
       if (walk()) return true;

@@ -58,6 +58,43 @@ describe('the catch', () => {
     expect(coarse.caught + coarse.empty).toBe(0);
   });
 
+  it.each(MOTIONS)('brakes through the next arc when held on the clack, but never takes it automatically: %s', motion => {
+    for (let seed = 0; seed < 80; seed++) {
+      const game = deal(seed, motion, .16);
+      for (let nth = 0; nth < CATCHES; nth++) {
+        const centre = game.bands[nth]! + game.width / 2;
+        const support = motion === 'swing' ? 0 : (centre + .5) % 1;
+        for (let i = 0; i < 150 && !game.canBrace(support); i++) game.update(FRAME);
+        game.steady(support);
+        expect(game.braced).toBe(true);
+        expect(game.withinReach).toBe(false);
+        wait(game);
+        game.update(.32);
+        expect(game.caught).toBe(nth);
+        expect(game.grab()).toBe('caught');
+        expect(game.braced).toBe(false);
+        game.update(.25);
+      }
+    }
+  });
+
+  it.each(MOTIONS)('integrates the same coasting and brake ramps across long and short frames: %s', motion => {
+    const coarse = deal(8, motion), fine = deal(8, motion);
+    const at = motion === 'swing' ? 0 : (coarse.bands[0] + coarse.width / 2 + .5) % 1;
+    for (const game of [coarse, fine]) {
+      for (let i = 0; i < 150 && !game.canBrace(at); i++) game.update(FRAME);
+      game.steady(at);
+      expect(game.braced).toBe(true);
+    }
+    for (let i = 0; i < 40; i++) {
+      coarse.update(.1);
+      for (let n = 0; n < 6; n++) fine.update(FRAME);
+      expect(coarse.position).toBeCloseTo(fine.position, 6);
+      expect(coarse.breathLeft).toBeCloseTo(fine.breathLeft, 6);
+    }
+    expect([fine.braced, fine.caught, fine.empty]).toEqual([false, 0, 0]);
+  });
+
   it('lets the player release on the highlighted item, or drop their aim without grabbing', () => {
     const game = deal(14, 'spin');
     const fast = deal(14, 'spin');

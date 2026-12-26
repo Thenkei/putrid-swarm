@@ -1,0 +1,46 @@
+import sharp from 'sharp';
+import { describe, expect, it } from 'vitest';
+import { LOCATIONS } from '../src/core/data/locations';
+import { LOCATION_IDS } from '../src/core/types';
+import { searchView } from '../src/scenes/search-views';
+import manifest from '../tools/search-views.json';
+
+const sheets: Record<string, string[]> = manifest;
+const bespoke = new Set(['garage.wreck', 'grocery.records', 'grocery.vachette']);
+const dir = 'src/assets/search-views';
+
+describe('the painting behind each search', () => {
+  it('gives every other board its own portrait and preserves it when a room changes', () => {
+    const expected: string[] = [];
+    const urls = new Set<string>();
+    for (const id of LOCATION_IDS) {
+      const room = LOCATIONS[id];
+      for (const { key } of room.spots) {
+        const name = id + '.' + key;
+        const view = searchView(room.plate, key);
+        if (bespoke.has(name)) {
+          expect(view).toBeUndefined();
+          continue;
+        }
+        expect(view, name).toBeDefined();
+        urls.add(view!.src);
+        expected.push(name);
+      }
+    }
+    expect(searchView('plate_loc_shed_mower', 'planks')).toEqual(searchView(LOCATIONS.shed.plate, 'planks'));
+    expect(searchView('plate_loc_garage_one_arm', 'locker')).toEqual(searchView(LOCATIONS.garage.plate, 'locker'));
+    expect(urls.size).toBe(expected.length);
+    expect(Object.values(sheets).flat().sort()).toEqual(expected.sort());
+    const files = Object.keys(import.meta.glob('../src/assets/search-views/*.webp'));
+    expect(files.sort()).toEqual(expected.map(k => `../${dir}/${k}.webp`).sort());
+  });
+
+  it.each(Object.keys(sheets))('keeps four clean portrait crops of %s', async sheet => {
+    const source = await sharp('art/raw/search-views/' + sheet + '.png').metadata();
+    expect(source.width! * 2).toBe(source.height! * 3);
+    expect(sheets[sheet]).toHaveLength(4);
+    for (const key of sheets[sheet]!) {
+      expect(await sharp(dir + '/' + key + '.webp').metadata()).toMatchObject({ width: 304, height: 851, format: 'webp' });
+    }
+  });
+});

@@ -7,7 +7,7 @@ import { searchAttemptKey, searchTerms, visitKeyFor } from './game';
 import { Haul } from './haul';
 import { Howl } from './howl';
 import { PinLock } from './pin-lock';
-import { validPath } from './post-route';
+import { postRoute, validPath } from './post-route';
 import type { Aim } from './record-throw';
 import { REACH_THINGS } from './reach';
 import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
@@ -33,8 +33,8 @@ export type SearchMove =
   | { kind: 'reach'; brought: number; trips: number }
   | { kind: 'howl'; dead: number; heads: number }
   | { kind: 'records'; album: number; landed: boolean; aim?: Aim; rim?: true }
-  | { kind: 'directory'; page: 'index' | 'address'; path?: readonly number[] }
-  | { kind: 'vachette'; gates: number; untimed: boolean }
+  | { kind: 'directory'; page: 'index' | 'address'; path?: readonly number[]; roadworks?: true }
+  | { kind: 'vachette'; gates: number; untimed: boolean; steady?: true }
   | { kind: 'reveal'; found: boolean };
 
 export interface PaidSearch {
@@ -127,14 +127,25 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       break;
     }
     case 'directory': {
-      const { path } = raw as Record<string, unknown>;
+      const { path, roadworks } = raw as Record<string, unknown>;
+      if (roadworks !== undefined) {
+        if (roadworks !== true || page !== 'index' || key !== 'minitel' || state.where !== 'post' || tuning.routeLength <= 5) return;
+        const { closed } = postRoute(rng, tuning.routeLength, true);
+        if (path === undefined) return { kind, page, roadworks };
+        if (validPath(path, tuning.routeLength, closed)) return { kind, page, path, roadworks };
+        return;
+      }
       if (path === undefined && (page === 'index' || page === 'address')) return { kind, page };
       if (page === 'index' && validPath(path, tuning.routeLength)) return { kind, page, path };
       break;
     }
-    case 'vachette':
-      if (count(gates, COURSE.length) && typeof untimed === 'boolean') return { kind, gates, untimed };
+    case 'vachette': {
+      if (!count(gates, COURSE.length) || typeof untimed !== 'boolean') break;
+      const { steady } = raw as Record<string, unknown>;
+      if (steady === undefined) return { kind, gates, untimed };
+      if (steady === true && !untimed && gates > 0 && gates < COURSE.length) return { kind, gates, untimed, steady };
       break;
+    }
     case 'reveal':
       if (typeof found === 'boolean' && ((state.where === 'hardware' && key === 'counter') ||
           (!found && isDetectorSpot(state.where, key)))) return { kind, found };

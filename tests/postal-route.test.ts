@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { crossedStop, missedStop, postTarget, validPath } from '../src/core/post-route';
+import { crossedStop, missedStop, postRoute, postTarget, streetOpen, validPath, type PostRoute } from '../src/core/post-route';
+import { createRng } from '../src/core/rng';
 
 const stops = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -34,4 +35,39 @@ it('warns about a blocked street or a premature visit, while allowing both to be
   expect(postTarget(route, early)).toMatchObject({ stop: 4, moves: 2, state: 'used' });
   expect(postTarget(route, [0, 1, 2, 5])).toMatchObject({ stop: 4, moves: 2, state: 'step' });
   expect(missedStop(route, [0, 1, 2, 5, 4, 3])).toBe(-1);
+});
+
+it('treats a blocked street in both directions, including in the distance warning', () => {
+  const route: PostRoute = { stops, slip: [1, null, 5, null, 9], closed: [[1, 4]] };
+  expect(validPath([1, 4], 5, route.closed)).toBe(false);
+  expect(validPath([4, 1], 5, route.closed)).toBe(false);
+  expect(postTarget(route, [0, 1])?.state).toBe('far');
+  expect(postTarget(route, [0, 3])?.state).toBe('step');
+});
+
+it.each([5, 6, 7])('can connect every %i-stop slip from the public numbers and road signs', length => {
+  for (let seed = 0; seed < 300; seed++) {
+    const rng = createRng(seed), old = createRng(seed);
+    const route = postRoute(rng, length, true);
+    expect(route).toMatchObject(postRoute(old, length));
+    expect(rng.state()).toBe(old.state());
+    const closed = route.closed ?? [];
+    expect(closed).toHaveLength(length - 5);
+    expect(new Set(closed.flat()).size).toBe(2 * closed.length);
+    // Nothing here knows which way the postman's original walk went.
+    const solve = (path: number[]): number[] | undefined => {
+      if (path.length === length) return path;
+      const last = path.at(-1), mark = route.slip[path.length];
+      for (let i = 0; i < 9; i++) {
+        if (path.includes(i) || (mark && route.stops[i] !== mark)) continue;
+        if (last !== undefined && !streetOpen(closed, last, i)) continue;
+        const answer = solve([...path, i]);
+        if (answer) return answer;
+      }
+    };
+    const path = solve([])!;
+    expect(validPath(path, length, closed)).toBe(true);
+    expect(missedStop(route, path)).toBe(-1);
+    for (let n = 1; n < length; n++) expect(postTarget(route, path.slice(0, n))?.state).toBe('step');
+  }
 });

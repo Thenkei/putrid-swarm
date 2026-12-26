@@ -1,5 +1,5 @@
 import './ring-board.css';
-import { RING_CODES, RING_DIGITS, RING_FUMBLE, RING_RISE, RINGS, RingLock, type RingShape } from '../core/ring-lock';
+import { RING_CODES, RING_DIGITS, RING_FUMBLE, RING_RISE, RINGS, RingLock, type RingShape, type RingWear } from '../core/ring-lock';
 import type { Rng } from '../core/rng';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -26,6 +26,8 @@ const LEFT = 61;
 const FRAME = { width: 480, height: 168 } as const;
 /** Pixels a press may wander and still be a tap. */
 const TAP_SLACK = 5;
+/** A deliberate sideways wipe. Once it starts, no amount of slipping up or down can buy a click. */
+const RUB = 18;
 /** A tug short of this many screen pixels only tests the play in each wheel. */
 const TUG = 34;
 /** Wheel travel that makes one click. */
@@ -34,6 +36,8 @@ const WHEEL_STEP = 60;
 interface RingView {
   readonly root: SVGElement;
   test(digit: number, rise: number, previous: boolean, next: boolean): void;
+  rub(digit: number, previous: RingWear, next: RingWear): void;
+  clear(): void;
   /** Draws it with that digit on the mark, anywhere between two of them. */
   turn(digit: number): void;
 }
@@ -43,7 +47,15 @@ function ringView(at: number): RingView {
     const text = svg('text', { class: 'ring-digit' });
     text.textContent = String(digit);
     // Two short cuts travel with the number and line up with the pointers on the case.
-    return svg('g', {}, [svg('path', { class: 'ring-index', d: 'M-28 0h11M17 0h11' }), text]);
+    // Two uneven cuts, picked out by a thin bright lip on the polished side.
+    const scar = (d: string) => svg('g', { class: 'ring-scar' }, [
+      svg('path', { class: 'ring-groove', d }), svg('path', { class: 'ring-lip', d, transform: 'translate(0 1.2)' }),
+    ]);
+    return svg('g', {}, [
+      svg('path', { class: 'ring-index', d: 'M-28 0h11M17 0h11' }),
+      scar('M-28 7L-26 -2L-22 -8M17 7L20 -2L21 -7'),
+      scar('M-20 6L-18 2L-15 -8M24 7L27 -1L28 -7'), text,
+    ]);
   });
   const milling = svg('path', { class: 'ring-milling' });
   const middle = { x: at + RING.width / 2, y: RING.top + RING.height / 2 };
@@ -57,6 +69,16 @@ function ringView(at: number): RingView {
   ]);
   return {
     root,
+    rub(digit, previous, next) {
+      root.classList.add('ring-rubbed');
+      digits.forEach((node, i) => {
+        const distance = (i - digit + RING_DIGITS) % RING_DIGITS;
+        const wear = distance === RING_DIGITS - 1 ? previous : distance === 1 ? next : 'plain';
+        node.classList.toggle('ring-single', wear === 'single');
+        node.classList.toggle('ring-paired', wear === 'paired');
+      });
+    },
+    clear() { root.classList.remove('ring-rubbed'); },
     test(digit, rise, previous, next) {
       marks.forEach((mark, i) => mark.classList.toggle('ring-gives', i < rise));
       digits.forEach((node, i) => {
@@ -93,29 +115,43 @@ interface Rolling {
   /** Whether the search has begun. Until then a wheel over a ring only scrolls the page: it must not pay for it. */
   readonly begun: () => boolean;
   readonly tension: () => boolean;
+  readonly rub: () => void;
   readonly roll: (by: 1 | -1, shift: boolean) => void;
   readonly lean: (part: number) => void;
 }
 
 /** Tapped above or below the mark, dragged, wheeled, or rolled with the up and down keys. */
-function rollable(button: HTMLButtonElement, { begun, tension, roll, lean }: Rolling): void {
+function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }: Rolling): void {
   // The button reaches a little past the ring, which is a third of a turn tall.
   const pitch = (): number => button.getBoundingClientRect().height / 4;
   let start = 0;
   let from: number | null = null;
   let pointer: number | null = null;
   let dragged = false;
+  let across = false, rubbed = false, startX = 0;
   button.addEventListener('pointerdown', event => {
     if (event.button !== 0 || pointer !== null || (!event.isPrimary && !tension())) return;
     button.setPointerCapture(event.pointerId);
     pointer = event.pointerId;
     start = from = event.clientY;
-    dragged = false;
+    startX = event.clientX;
+    dragged = across = rubbed = false;
   });
   button.addEventListener('pointermove', event => {
     if (from === null || pointer !== event.pointerId) return;
-    dragged ||= Math.abs(event.clientY - start) > TAP_SLACK;
+    const dx = Math.abs(event.clientX - startX), dy = Math.abs(event.clientY - start);
+    if (!dragged && Math.max(dx, dy) > TAP_SLACK) {
+      dragged = true;
+      across = dx > dy;
+    }
     if (!dragged) return;
+    if (across) {
+      if (!rubbed && dx >= RUB) {
+        rubbed = true;
+        rub();
+      }
+      return;
+    }
     // It clicks over once it is past half way: pushed up, the next digit follows the finger.
     for (let off = from - event.clientY; Math.abs(off) > pitch() / 2; off = from - event.clientY) {
       const by = off > 0 ? 1 : -1;
@@ -148,6 +184,11 @@ function rollable(button: HTMLButtonElement, { begun, tension, roll, lean }: Rol
     for (; Math.abs(wheeled) >= WHEEL_STEP; wheeled -= Math.sign(wheeled) * WHEEL_STEP) roll(wheeled > 0 ? 1 : -1, event.shiftKey);
   }, { passive: false });
   button.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      if (!event.repeat) rub();
+      return;
+    }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
     // Every click counts, so a key left down does not go on rolling.
@@ -170,6 +211,11 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   const shackle = svg('g', { class: 'ring-shackle' }, [
     painted('ring-shackle', 28, 34, 262, 112),
     svg('path', { class: 'ring-grip', d: 'M145 48l6 -4 6 4m3 0 6 -4 6 4' }),
+    // The highest of these old file marks starts just behind the case.
+    ...Array.from({ length: RINGS }, (_, index) => svg('path', {
+      class: 'ring-file', d: 'M35 0l11 -1m225 0l10 1M37 3l6 -1m232 1l4 1',
+      transform: `translate(0 ${72 + index * RISE * RING_RISE})`,
+    })),
   ]);
   const picture = view('ring-picture', [
     ...setting(desk.room, desk.floor),
@@ -195,6 +241,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   let testing = false;
   let travel = 0;
   let tug: { id: number; y: number; wasTesting: boolean; clicks: number } | null = null;
+  const wear = lock.digits.map(() => '');
 
   const rolls = lock.digits.map((_, ring) => {
     const button = el('button', { class: 'ring-roll' });
@@ -202,13 +249,29 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     button.setAttribute('aria-label', fmt(s.ring, { n: ring + 1 }));
     button.setAttribute('aria-valuemin', '0');
     button.setAttribute('aria-valuemax', String(RING_DIGITS - 1));
+    button.setAttribute('aria-keyshortcuts', 'R');
     button.style.left = `${(LEFT + WINDOWS[ring]! * SCALE) / FRAME.width * 100}%`;
     button.style.width = `${RING.width * SCALE / FRAME.width * 100}%`;
     rollable(button, {
       begun: () => lock.clicks > 0,
       tension: () => tug !== null,
+      rub: () => {
+        if (open || button.disabled) return;
+        const digit = lock.digits[ring]!, previous = lock.wear(ring, -1), next = lock.wear(ring, 1);
+        views[ring]!.rub(digit, previous, next);
+        wear[ring] = [
+          previous !== 'plain' && fmt(s[previous], { n: (digit + RING_DIGITS - 1) % RING_DIGITS }),
+          next !== 'plain' && fmt(s[next], { n: (digit + 1) % RING_DIGITS }),
+        ].filter(Boolean).join(' · ') || s.plain;
+        testing = true;
+        audio.play('knob', .24, .65);
+        tell();
+        desk.status(wear[ring]!, false);
+      },
       roll: (by, shift) => {
         if (!desk.gesture()) return;
+        wear[ring] = '';
+        views[ring]!.clear();
         const before = lock.riseOf(ring);
         lock.roll(ring, by);
         testing = shift || tug !== null;
@@ -266,7 +329,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
         views[ring]!.test(digit, rise, previous, next);
         const cue = previous && next ? s.both : previous || next ?
           fmt(s.higher, { n: (digit + (next ? 1 : -1) + RING_DIGITS) % RING_DIGITS }) : '';
-        button.setAttribute('aria-valuetext', [digit, fmt(s.rise, { n: rise, total: RING_RISE }), cue].filter(part => part !== '').join(' · '));
+        button.setAttribute('aria-valuetext', [digit, fmt(s.rise, { n: rise, total: RING_RISE }), wear[ring] || cue].filter(part => part !== '').join(' · '));
       } else button.removeAttribute('aria-valuetext');
     });
     gauge.setAttribute('aria-valuenow', String(lock.rise));

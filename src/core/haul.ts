@@ -112,6 +112,15 @@ export class Haul {
     if (!this.holding && !this.over) this.hard = hard;
   }
 
+  /** Slip back to an ordinary grip on clear line. A long run at that
+   * pace costs more strain per metre, so wait until just before a snag.
+   * The sling and pliers have their own strokes instead. */
+  soften(): boolean {
+    if (this.tool || !this.holding || !this.hard || !this.next || this.biting) return false;
+    this.hard = false;
+    return true;
+  }
+
   /** Loops come off opposite sides of the reel in turn. The sling always takes a lift. */
   stroke(index: number): Stroke { return this.tool === 'pliers' && index % 2 ? 'down' : 'up'; }
   get helped(): boolean { return this.easedFrom !== null; }

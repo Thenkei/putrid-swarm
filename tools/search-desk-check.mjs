@@ -84,7 +84,7 @@ try {
       };
       return {kinds:examples,count:all.length};
     });
-    for (const [width,height] of [[844,390],[390,844],[320,568],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720]]) {
+    for (const [width,height] of [[844,390],[390,844],[320,568],[450,320],[480,320],[568,320],[667,375],[768,1024],[1024,768],[1280,720]]) {
       await resize(width,height);
       const failures=await page.evaluate(count=>{
         const bad=[];
@@ -169,7 +169,7 @@ try {
         }
       }
     }
-    console.log(lang,examples.count,'spots, 9 layouts');
+    console.log(lang,examples.count,'spots, 10 layouts');
   }
   await resize(844,390);
   await shop();

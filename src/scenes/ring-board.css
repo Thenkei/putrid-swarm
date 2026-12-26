@@ -40,6 +40,7 @@
 .ring-test:active { cursor: grabbing; }
 .ring-test:focus-visible { outline: 2px solid #ffe7ae; outline-offset: -2px; border-radius: 6px; }
 .ring-grip { fill: none; stroke: #291609; stroke-width: 2.4; filter: drop-shadow(0 1px 0 #ffe7ae); }
+.ring-file { fill: none; stroke: #433325; stroke-width: 1.7; filter: drop-shadow(0 1px 0 #fff1c8); }
 .ring-testing .ring-shackle, .ring-scene:has(.ring-test:hover) .ring-shackle { filter: brightness(1.25) drop-shadow(0 0 2px #eeb462); }
 .ring-marks { display: none; fill: #3e2513; stroke: #2a190d; stroke-width: 1.4; }
 .ring-testing .ring-index { display: none; }
@@ -52,6 +53,16 @@
 .ring-testing .ring-near { opacity: .94; }
 .ring-testing .ring-marks { display: inline; }
 .ring-marks .ring-gives { fill: #fff1b7; }
+/* Rubbing over the index exposes the scores on the shoulders of the wheel.
+   The return stroke leaves a second, matching cut. */
+.ring-scar { display: none; fill: none; stroke-linecap: round; }
+.ring-groove { stroke: #381e0c; stroke-width: 5; }
+.ring-lip { stroke: #fff3bd; stroke-width: 2.4; }
+.ring-testing .ring-rubbed .ring-near .ring-index { display: none; }
+.ring-testing .ring-rubbed .ring-single .ring-scar:first-of-type,
+.ring-testing .ring-rubbed .ring-paired .ring-scar { display: inline; }
+.ring-testing .ring-rubbed :is(.ring-paired, .ring-single) { opacity: 1; }
+.ring-testing .ring-rubbed .ring-milling { stroke: #5c351b; filter: drop-shadow(0 1px 0 #ffedac); }
 .ring-stage ~ .salvage-piece.held { background: #f5d79d; color: #372914; }
 
 /* Each ring is its own button, a little taller than its window so that a thumb finds it. */
@@ -99,11 +110,18 @@
     repeating-linear-gradient(90deg, #0000 0 calc(100% / 12 - 1px), #8a795973 calc(100% / 12 - 1px) calc(100% / 12));
 }
 @media (prefers-reduced-motion: no-preference) {
+  .ring-testing .ring-rubbed .ring-scar { animation: ring-rub .26s ease-out; }
   .ring-gauge .scene-track i { transition: width .12s ease-out; }
   .ring-testing + .ring-gauge .scene-track i { transition: none; }
   .scene-bench[data-impact=miss] .ring-stage { animation: ring-jams .26s ease-out; }
 }
+@keyframes ring-rub { 0% { opacity: .38; } 45% { filter: brightness(1.6); } }
 @keyframes ring-jams { 20% { translate: 0 -5px; } 45% { translate: 3px 2px; } 70% { translate: -2px 0; } }
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  /* The owner's note and the instructions share the page with the lock. */
+  .salvage-sheet:has(.board-rings):has(.salvage-hint[aria-expanded=true]) { padding-block: 14px 10px; }
+  .salvage-sheet:has(.board-rings):has(.salvage-hint[aria-expanded=true]) .salvage-clue { margin-block: 6px; }
+}
 @media (orientation: landscape) and (max-height: 520px) {
   /* The shackle is a touch target too. Fit the whole painting on short screens. */
   .board-rings .scene-bench { max-width: calc(46dvh * 480 / 168); margin-inline: auto; }

@@ -40,13 +40,15 @@ try {
       const first = cells.nth(path[0]);
       const finger = touch ? await fingerOn(page) : null;
       const draw = async (steps, cable = false) => {
+        const reverse = steps[0] === path.at(-1);
         if (mode === 'keys') {
           await first.focus();
+          if (reverse) await page.keyboard.press('End');
           const keys = { [side]: 'ArrowDown', [-side]: 'ArrowUp', 1: 'ArrowRight', '-1': 'ArrowLeft' };
           for (let i = 1; i < steps.length; i++) await page.keyboard.press(keys[steps[i] - steps[i-1]]);
         } else {
           const points = await Promise.all(steps.map(index => middle(cells.nth(index))));
-          if (cable) points.unshift(await middle(page.locator('.wire-start')));
+          if (cable) points.unshift(await middle(page.locator(reverse ? '.wire-finish' : '.wire-start')));
           if (finger) {
             await finger.down(points[0]);
             for (const point of points.slice(1)) await finger.move(point);
@@ -75,6 +77,14 @@ try {
       }
       await pressThing(page.locator('.wire-actions button').first());
       assert.equal((await read()).paidSearch, undefined);
+      assert.equal(await page.locator('.wire-break').isVisible(), true);
+      assert.equal(await page.locator('.wire-signal polyline').evaluate(node => getComputedStyle(node).animationName === 'none'), touch);
+      await shot(mode + '-open');
+      await draw([...path].reverse(), true);
+      assert.ok(await fit.isEnabled(), 'the lamp end can draft the same route');
+      assert.equal(await cells.evaluateAll(nodes => nodes.reduce((sum, node) => sum + Number(node.dataset.twist || 0), 0)), cost);
+      assert.equal((await read()).paidSearch, undefined);
+      await pressThing(page.locator('.wire-actions button').first());
 
       // Deliberately use up the allowance on a spare tile. The same turn price must apply to the drawn line.
       const manual = mode === 'keys' ? circuitFreeTurns(board) : Number(touch);
@@ -94,6 +104,8 @@ try {
       if (mode === 'keys') await page.keyboard.press('Enter');
       else await pressThing(fit);
       await page.locator('.wire-grid.complete').waitFor();
+      assert.equal(await page.locator('.wire-break').isVisible(), false);
+      assert.match(await page.locator('.board-circuit > button').innerText(), /Lampe|Lamp/i);
       const saved = await read();
       assert.equal(saved.paidSearch.move.turns, manual + cost);
       const expected = 30 + Math.max(0, manual + cost - circuitFreeTurns(board));

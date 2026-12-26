@@ -146,10 +146,21 @@ async function desktop({ page, read, resume, open, collected, shot, status }) {
     const visit = await open(id, key);
     const first = dealt(visit).good[0];
     await box(first).click();
+    const firstTag = await box(first).locator('.rummage-stamp').textContent();
+    const related = page.locator('.rummage-box .rummage-stamp.related');
+    if (key === 'shelves' || key === 'leaflets') {
+      assert.equal(await related.count(), key === 'shelves' ? 1 : 2);
+      const mate = await box(dealt(visit).good[1]).locator('.rummage-stamp.related').textContent();
+      if (key === 'shelves') assert.equal(firstTag, mate);
+      else assert.ok(firstTag[0] !== mate[0] && firstTag[1] !== mate[1]);
+      assert.equal((await read()).paidSearch, undefined);
+      await shot('match-' + key);
+    }
     await page.locator('.rummage-actions button').last().click();
     await leave.waitFor();
     await resume();
     await leave.waitFor();
+    assert.equal(await page.locator('.rummage-bag .rummage-stamp').textContent(), firstTag);
     const index = spotOf(id, key);
     const expected = prepareSearch(visit.game, index).value.graded('clean', 'oneBox');
     const promised = { ...expected.loot, shells: expected.shells ?? 0 };

@@ -102,6 +102,39 @@ describe('the scales', () => {
     expect(restored.weighings).toBe(2);
   });
 
+  it('lets a ticket predict a direct exchange on a full pan, never weighing all three together', () => {
+    const pan = deal(4, 0);
+    // The light member of lot A (1 kg) and another piece (4 kg) sit on the
+    // pan. The other half of A is 7 kg. Replacing the first item makes 11.
+    pan.move(4);
+    pan.move(1);
+    expect(pan.preview(0, true)).toBeNull();
+    expect(pan.preview(0, true, 4)).toBe(pan.target);
+    expect(pan.preview(3, true, 4)).toBeNull();
+    expect(pan.known.has(0)).toBe(false);
+    expect(pan.move(0, 4)).toBe('level');
+    expect(pan.on).toEqual([0, 1]);
+    expect(pan.weighings).toBe(3);
+    expect(pan.known).toEqual(new Set([4, 1, 0]));
+  });
+
+  it('keeps the normal charge, save and overload rules on exchanges', () => {
+    const pan = deal(4, 0);
+    pan.resume([0, 4], [0, 1, 4], pan.free);
+    expect(pan.move(0, 4)).toBe('full');
+    expect(pan.move(2, 1)).toBe('full');
+    expect(pan.weighings).toBe(pan.free);
+    expect(pan.move(3, 0)).toBe('light');
+    expect(pan.lastMinutes).toBe(SCALE_FUMBLE.minutesPerWeighing);
+    expect(pan.on).toEqual([3, 4]);
+    const restored = deal(4, 0);
+    expect(restored.resume(pan.on, [...pan.known], pan.weighings)).toBe(true);
+    expect(restored.load).toBe(pan.load);
+    expect(restored.preview(0, true, 4)).toBeGreaterThan(restored.target);
+    expect(restored.move(0, 4)).toBe('heavy');
+    expect(restored.lastMinutes).toBe(SCALE_FUMBLE.minutesPerWeighing);
+  });
+
   it.each(PUZZLE_LEVELS)('is not to be had by putting two things on and hoping, at level %i', level => {
     const results = SEEDS.map(seed => {
       const scales = deal(seed, level);

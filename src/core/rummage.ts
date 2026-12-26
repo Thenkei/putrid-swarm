@@ -35,8 +35,16 @@ export function rummageSpent(probed: readonly number[], shape: RummageShape, muf
 }
 
 export interface RummageMarks {
-  readonly kind: 'label' | 'seal';
+  readonly kind: 'label' | 'seal' | 'thread' | 'booth';
   readonly codes: readonly string[];
+}
+
+/** Match only the marks in sight. For seals, highlight the other bags in
+ * the same case so the player can cross them off together. */
+export function relatedMarks(kind: RummageMarks['kind'], a: string, b: string): boolean {
+  if (kind === 'label') return Math.abs(Number(a) - Number(b)) === 1;
+  if (kind === 'booth') return a[0] !== b[0] && a[1] !== b[1];
+  return a === b;
 }
 
 /**
@@ -68,11 +76,25 @@ export class Rummage {
   /** Stamp the existing deal, without changing its order, contents or RNG cursor.
    * Never sort either kind of box by its position on the floor. */
   marks(spot: string): RummageMarks | undefined {
-    if (spot !== 'parcels' && spot !== 'locker') return;
+    if (!['parcels', 'locker', 'shelves', 'leaflets'].includes(spot)) return;
     const rng = createRng(this.stampSeed);
     const good = shuffled([...this.good], rng);
     const rest = shuffled(this.order.filter(i => !this.good.has(i)), rng);
     const codes: string[] = [];
+    if (spot === 'shelves') {
+      // The parts share a thread. Weighing one box identifies its mate too.
+      const [pair, a, b] = shuffled(['M6', 'M8', 'M10'], rng);
+      [...good, ...rest].forEach((item, i) => { codes[item] = [pair, pair, a, a, b, b][i]!; });
+      return { kind: 'thread', codes };
+    }
+    if (spot === 'leaflets') {
+      // Two rounds of voting at three booths. The stand changed booths
+      // between the rounds, so any first find leaves two possible partners.
+      const [first, second, other] = shuffled(['A', 'B', 'C'], rng);
+      const tags = [first + '1', second + '2', first + '2', second + '1', other + '1', other + '2'];
+      [...good, ...rest].forEach((item, i) => { codes[item] = tags[i]!; });
+      return { kind: 'booth', codes };
+    }
     if (spot === 'parcels') {
       // Any neighbouring serials could be the two halves of this shipment.
       const start = rng.int(11, 94), first = rng.int(0, RUMMAGE.items - 2);

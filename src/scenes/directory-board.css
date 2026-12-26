@@ -50,14 +50,37 @@
   background: #b6ec85; color: #092511; box-shadow: inset 0 0 10px #4c891699; text-shadow: none;
 }
 .scavenge .post-map button.post-last { background: #e6ffc7; color: #122814; }
-.post-map button:where([data-link]:not([data-link=""]))::after {
-  content: ''; position: absolute; z-index: 1; background: #b6ec85; pointer-events: none;
-  width: 10px; height: 10px; left: calc(50% - 5px); top: calc(50% - 5px);
+.post-map .post-barrier {
+  position: absolute; z-index: 3; pointer-events: none;
+  width: 9px; height: 28px; top: calc(50% - 14px); left: calc(100% - 1.5px);
+  border: 1px solid #ffc45f; border-radius: 2px;
+  background: repeating-linear-gradient(45deg, #261804 0 4px, #ffbf4f 4px 8px);
+  box-shadow: 0 0 0 1px #110c02, 0 0 4px #ffb73877;
 }
-.post-map button[data-link='1']::after { left: calc(100% - 2px); }
-.post-map button[data-link='-1']::after { left: -8px; }
-.post-map button[data-link='3']::after { top: calc(100% - 2px); }
-.post-map button[data-link='-3']::after { top: -8px; }
+.post-map .post-barrier[data-across="3"] {
+  width: 28px; height: 9px; left: calc(50% - 14px); top: calc(100% - 1.5px);
+}
+.post-map .post-barrier.post-knock {
+  border-color: #fff0bf;
+  background: repeating-linear-gradient(45deg, #3e0c03 0 4px, #ff8059 4px 8px);
+  box-shadow: 0 0 0 1px #38130b, 0 0 7px #ff6d43;
+}
+.post-map button:where([data-link]:not([data-link=""]))::after {
+  content: ''; position: absolute; z-index: 2; pointer-events: none;
+  width: 16px; height: 16px; left: calc(50% - 8px); top: calc(50% - 8px);
+  clip-path: polygon(0 40%, 54% 40%, 54% 12%, 100% 50%, 54% 88%, 54% 60%, 0 60%);
+  background: linear-gradient(90deg, #23532b 0 25%, #c8ff90 30% 65%, #23532b 68%);
+}
+.post-map button[data-link='1']::after { left: calc(100% - 5px); }
+.post-map button[data-link='-1']::after { left: -11px; rotate: 180deg; }
+.post-map button[data-link='3']::after { top: calc(100% - 5px); rotate: 90deg; }
+.post-map button[data-link='-3']::after { top: -11px; rotate: -90deg; }
+@media (prefers-reduced-motion: no-preference) {
+  .post-map .post-knock { animation: post-rattle .22s ease-out; }
+  .post-stops .post-used[data-stop=""] { animation: post-ink .18s ease-out; }
+}
+@keyframes post-rattle { 25% { translate: 2px; } 60% { translate: -2px; } }
+@keyframes post-ink { from { opacity: .35; translate: -3px -3px; } }
 .scavenge .directory-screen .post-send:enabled { color: #14240e; background: #ceff97; }
 @container play (max-width: 360px) {
   .scavenge .board-directory { padding: 4px; }
@@ -70,4 +93,10 @@
   .post-slip strong { display: none; }
   .post-stops { margin-top: 0; }
   .scavenge .board-directory .directory-screen { padding-block: 21px 27px; min-height: 188px; }
+}
+@media (orientation: landscape) and (max-height: 380px) {
+  .scavenge .salvage-case:has(.board-directory) .salvage-clue {
+    font: 500 15px/1.1 var(--hud-font);
+    margin-block: 3px;
+  }
 }

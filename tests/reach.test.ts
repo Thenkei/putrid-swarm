@@ -127,6 +127,36 @@ describe.each(PUZZLE_LEVELS)('the reach at level %i', level => {
     }
   });
 
+  it('can listen ahead safely but always gives the full recognised pause and a real-time retreat', () => {
+    for (const seed of SEEDS) {
+      const quick = new Reach(createRng(seed), shape);
+      quick.listen();
+      let heard = 0, real = 0;
+      const frame = [1 / 120, 1 / 30, .1][seed % 3]!;
+      while (!quick.opening && real < 10) {
+        const events = quick.update(frame);
+        if (events.includes('lift') && quick.untilBlow > REACH.short[1]) heard++;
+        real += frame;
+      }
+      expect([heard, quick.opening, quick.listening, quick.depth, quick.trips, quick.brought])
+        .toEqual([2, true, false, REACH.lip, 0, 0]);
+      expect(quick.untilBlow).toBeCloseTo(shape.pause, 1);
+      expect(real).toBeLessThan(6.5);
+      // Holding Wait cannot spend this opening or put Hugo's fingers under.
+      const opening = quick.untilBlow;
+      quick.update(0.25);
+      expect(quick.untilBlow).toBeCloseTo(opening - 0.25);
+      expect(quick.trips).toBe(0);
+      quick.reach();
+      quick.listen();
+      expect(quick.listening).toBe(false);
+      expect(quick.update((1 - REACH.lip) * REACH.in + 0.22)).toContain('grab');
+      quick.release();
+      expect(quick.update(REACH.laden)).toContain('out');
+      expect([quick.trips, quick.brought]).toEqual([1, 1]);
+    }
+  });
+
   it('catches whoever holds on until it comes down', () => {
     for (const seed of SEEDS) expect(play(shape, seed, () => true).end).toBe('caught');
   });
@@ -188,6 +218,25 @@ describe('the hand in a reach', () => {
     reach.release();
     expect(reach.update(1)).not.toContain('caught');
     expect([reach.depth, reach.trips, reach.waiting]).toEqual([0, 0, false]);
+  });
+
+  it('leaves the hand at the edge after listening stops early, and never saves the speed-up', () => {
+    const reach = new Reach(createRng(7), shape);
+    reach.listen();
+    reach.update(0.4);
+    reach.update(0.2);
+    expect(reach.elapsed).toBeCloseTo(0.2 * REACH.listenRate);
+    reach.stopListening();
+    reach.update(0.2);
+    expect(reach.elapsed).toBeCloseTo(0.2);
+    expect([reach.waiting, reach.depth, reach.trips]).toEqual([true, REACH.lip, 0]);
+    reach.listen();
+    reach.release();
+    reach.update(0.5);
+    expect([reach.listening, reach.waiting, reach.depth]).toEqual([false, false, 0]);
+    const restored = new Reach(createRng(7), shape);
+    restored.resume(1, 2);
+    expect([restored.listening, restored.waiting, restored.brought, restored.trips]).toEqual([false, false, 1, 2]);
   });
 
   function park(shape: ReachShape): Reach {

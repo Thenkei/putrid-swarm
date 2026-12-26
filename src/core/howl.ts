@@ -148,6 +148,7 @@ export class Howl {
   /** Uncover on purpose. A blur or a cancelled drag never makes this choice. */
   uncover(intentional: boolean): boolean {
     const caught = intentional && this.echo === 1;
+    this.releaseSweep(intentional);
     this.cupped = false;
     this.echoAge = 0;
     if (!caught) return false;
@@ -187,6 +188,14 @@ export class Howl {
   }
 
   /** Where the hand takes the mic next, as fast as it can. */
+  get destination(): Spot { return this.target; }
+
+  /** Brake in silence. A short correction that stays in the same pocket
+   * can finish, as can a flick in open sound. Cancelling always stops. */
+  releaseSweep(intentional: boolean): void {
+    if (!intentional || (this.level === 0 && this.levelAt(this.target) > 0)) this.target = this.mic;
+  }
+
   carry({ x, y }: Spot): void {
     this.target = { x: Math.max(0, Math.min(ROOM.width, x)), y: Math.max(0, Math.min(ROOM.height, y)) };
   }

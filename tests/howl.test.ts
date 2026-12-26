@@ -186,6 +186,35 @@ describe('the street', () => {
     expect(muffled.heard).toBe(muffled.level);
   });
 
+  it('brakes a long sweep in silence but lets a flick or a fine adjustment finish', () => {
+    const howl = new Howl(createRng(1), { ...shape, drift: 0 });
+    const [edge, inside] = levels(howl).filter(({ level }) => level === 0);
+    howl.cupped = true;
+    howl.carry(edge!.at);
+    howl.update(.05);
+    howl.uncover(true);
+    expect(howl.destination).toEqual(edge!.at);
+    howl.update(.6);
+    expect(howl.level).toBe(0);
+    howl.cupped = true;
+    howl.carry(inside!.at);
+    howl.uncover(true);
+    expect(howl.destination).toEqual(inside!.at);
+    howl.update(.04);
+    const stopped = howl.mic;
+    howl.cupped = true;
+    howl.carry(ROOM.start);
+    howl.releaseSweep(true);
+    expect(howl.cupped).toBe(true);
+    expect(howl.destination).toEqual(stopped);
+    howl.carry(ROOM.start);
+    expect(howl.uncover(true)).toBe(false);
+    expect(howl.destination).toEqual(stopped);
+    expect(howl.update(.25)).not.toContain('back');
+    expect(howl.mic).toEqual(stopped);
+    expect(howl.canEcho).toBe(true);
+  });
+
   it('only throws an echo on a deliberate release while it is at the grille', () => {
     const { returnIn, window, fade } = HOWL.echo;
     const howl = new Howl(createRng(4), { ...shape, drift: 0 });

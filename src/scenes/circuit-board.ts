@@ -1,18 +1,18 @@
 import './circuit-board.css';
-import { planCircuit } from '../core/circuit-plan';
+import { liveContact, planCircuit } from '../core/circuit-plan';
 import type { Rng } from '../core/rng';
-import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitStep, circuitTiles, circuitTurnMinutes, PORTS, traceCircuit, turnTile, type CircuitShape } from '../core/scavenge';
+import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitStep, circuitTiles, circuitTurnMinutes, PORTS, turnTile, type CircuitShape } from '../core/scavenge';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
-import { svg } from '../engine/svg';
+import { setSvg, svg } from '../engine/svg';
 import { pressed } from './hold';
 import type { SearchDesk } from './search-desk';
 import { roomBackground } from './search-rooms';
 
 const ARROWS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 8 };
 
-/** Turn pieces one at a time or chalk a route from the cable. The same clockwise turns cost the same daylight. */
+/** Turn pieces one at a time or chalk a route from either end. Clockwise turns cost the same daylight. */
 export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): void {
   const board = circuitTiles(rng, shape);
   const { tiles, side } = board;
@@ -21,7 +21,9 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   const s = S().scavenge, p = s.circuitPlan;
   const grid = el('div', { class: 'wire-grid' });
   const cable = el('i', { class: 'wire-start' });
+  const lamp = el('i', { class: 'wire-finish' });
   cable.setAttribute('aria-hidden', 'true');
+  lamp.setAttribute('aria-hidden', 'true');
   const casing = el('div', { class: 'wire-casing' }, [grid]);
   casing.style.setProperty('--side', String(side));
   casing.style.setProperty('--inlet-row', String(board.inlet));
@@ -44,16 +46,30 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       : fmt(s.circuitTurns, { n: turns, free }), fumbled > 0);
   };
 
-  let previousRoute: string | null = null;
+  const layer = (name: string, parts: SVGElement[]) => svg('svg', {
+    class: name, viewBox: `0 0 ${side} ${side}`, 'aria-hidden': 'true',
+  }, parts);
+  const center = (i: number) => `${i % side + .5},${Math.floor(i / side) + .5}`;
+  const pulse = svg('polyline');
+  const fault = svg('g', { class: 'wire-break' }, [
+    svg('circle', { r: .13 }), svg('path', { d: 'M-.05,-.05 L.05,.05 M.05,-.05 L-.05,.05' }),
+  ]);
+  const signal = layer('wire-signal', [pulse, fault]);
   const draw = (changes?: readonly number[]): void => {
-    const trace = traceCircuit(board);
-    const order = [...trace.lit];
-    const route = order.map(index => `${index}:${tiles[index]}`).join(',');
-    const traceChange = previousRoute !== null && route !== previousRoute;
-    previousRoute = route;
-    grid.classList.toggle('complete', trace.complete);
+    const { cells, complete, end, port, blocked } = liveContact(board);
+    const x = end % side + (port === 8 ? 0 : port === 2 ? 1 : .5);
+    const y = Math.floor(end / side) + (port === 1 ? 0 : port === 4 ? 1 : .5);
+    const points = [`-.12,${board.inlet + .5}`, ...cells.map(center), `${x},${y}`];
+    setSvg(pulse, { points: points.join(' ') });
+    setSvg(fault, { transform: `translate(${x},${y})` });
+    grid.classList.toggle('complete', complete);
+    grid.classList.toggle('grounded', !complete && blocked === null);
+    const diagnostic = complete ? p.lit : blocked === null ? fmt(p.frame, { n: end + 1 })
+      : fmt(p.contact, { n: blocked + 1 });
+    test.title = diagnostic;
+    test.setAttribute('aria-description', diagnostic);
+    test.textContent = complete ? p.lit : s.routeTest;
     buttons.forEach((button, i) => {
-      const step = order.indexOf(i);
       if (!changes || changes[i]) {
         const ends = PORTS.filter(port => tiles[i]! & port);
         const rotor = el('span', { class: 'wire-rotor' }, ends.map(port => el('i', { class: `lead lead-${port}` })));
@@ -67,16 +83,11 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
         const sides = ends.map(port => s.directions[PORTS.indexOf(port)]).join(' / ');
         button.setAttribute('aria-label', [fmt(s.tile, { n: i + 1 }), sides, i === start ? p.cable : i === goal ? p.lamp : ''].filter(Boolean).join(' · '));
       }
-      if (traceChange) {
-        button.querySelector('.route-glint')?.remove();
-        if (step >= 0) {
-          const glint = el('i', { class: 'route-glint', style: { animationDelay: `${120 + step * 55}ms` } });
-          glint.setAttribute('aria-hidden', 'true');
-          button.append(glint);
-        }
-      }
-      button.classList.toggle('connected', step >= 0);
-      button.classList.toggle('wire-end', !trace.complete && i === order.at(-1));
+      button.classList.toggle('connected', cells.includes(i));
+      button.classList.toggle('wire-end', !complete && i === cells.at(-1));
+      button.classList.toggle('wire-open', i === blocked);
+      if (i === blocked || (!complete && blocked === null && i === end)) button.setAttribute('aria-description', diagnostic);
+      else button.removeAttribute('aria-description');
     });
   };
 
@@ -97,15 +108,14 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
 
   const path: number[] = [];
   const chalk = svg('polyline');
-  const sketch = svg('svg', { class: 'wire-sketch', viewBox: `0 0 ${side} ${side}`, 'aria-hidden': 'true' }, [chalk]);
+  const sketch = layer('wire-sketch', [chalk]);
   const test = desk.button(s.routeTest, () => {
     test.disabled = true;
-    const trace = traceCircuit(board);
-    if (trace.complete) return desk.succeed();
-    const last = [...trace.lit].at(-1);
-    const index = last ?? start;
+    const { blocked, end, complete, cells } = liveContact(board);
+    if (complete) return desk.succeed();
+    const index = blocked ?? end;
     buttons[index]!.classList.add('missed-choice');
-    desk.miss(last === undefined ? s.inletBlocked : fmt(s.routeBroken, { n: index + 1 }), grid);
+    desk.miss(cells.length ? test.title : s.inletBlocked, grid);
   });
   const clear = el('button', { class: 'salvage-piece', text: p.clear, onClick: () => { reset(); buttons[start]!.focus(); } });
   const apply = el('button', { class: 'salvage-piece wire-fit', text: p.fit, onClick: () => {
@@ -145,12 +155,18 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
         button.removeAttribute('aria-description');
       }
     });
-    if (!active) return count();
-    const points = [`0,${board.inlet + .5}`, ...path.map(cell => `${cell % side + .5},${Math.floor(cell / side) + .5}`)];
-    if (plan.state === 'complete') points.push(`${side},${board.outlet + .5}`);
+    if (!active) { draw([]); return count(); }
+    const reverse = path[0] === goal;
+    const left = `0,${board.inlet + .5}`, right = `${side},${board.outlet + .5}`;
+    const points = [reverse ? right : left, ...path.map(center)];
+    if (plan.state === 'complete') points.push(reverse ? left : right);
     chalk.setAttribute('points', points.join(' '));
     if (plan.errorAt !== undefined) {
-      const message = plan.errorAt === goal ? (plan.state === 'straight' ? p.lampStraight : p.lampElbow) : p[plan.state];
+      let message = p[plan.state];
+      if (plan.errorAt === (reverse ? start : goal)) {
+        if (plan.state === 'straight') message = reverse ? p.cableStraight : p.lampStraight;
+        if (plan.state === 'elbow') message = p.lampElbow;
+      }
       desk.status(fmt(message, { n: plan.errorAt + 1 }), true);
       audio.play('deny', .35);
       return;
@@ -186,12 +202,12 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       audio.play('click');
       commit(tiles.map((_, i) => Number(i === index)));
     } });
-    button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Backspace Enter');
-    if (index === start) button.classList.add('wire-inlet');
+    button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Home End Backspace Enter');
+    if (index === start || index === goal) button.classList.add('wire-inlet');
     return button;
   });
 
-  // Keyboard tracing always starts at the cable, whichever tile had focus.
+  // Arrows default to the cable. Home and End put the pencil on a chosen terminal.
   grid.addEventListener('keydown', event => {
     if (test.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Enter' && path.length) {
@@ -199,7 +215,11 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       if (!event.repeat) apply.click();
       return;
     }
-    if (event.key === 'Backspace' && path.length) {
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      path.length = 0;
+      visit(event.key === 'Home' ? start : goal);
+    } else if (event.key === 'Backspace' && path.length) {
       event.preventDefault();
       path.pop();
       preview();
@@ -229,7 +249,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     if (cell === undefined) return;
     if (!grip.tracing) {
       if (cell === grip.from) return;
-      if (grip.from !== start && !path.includes(grip.from)) {
+      if (path.length ? !path.includes(grip.from) : grip.from !== start && grip.from !== goal) {
         grip = null;
         if (!path.length) desk.status(p.begin, false);
         return;
@@ -248,11 +268,14 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   };
   pressed(grid, event => {
     if (grip || test.disabled) return;
-    const tracing = event.target === cable;
-    const from = tracing ? start : at(event);
+    const tracing = event.target === cable || event.target === lamp;
+    const from = event.target === lamp ? goal : event.target === cable ? start : at(event);
     if (from !== undefined) {
       grip = { pointer: event.pointerId, from, tracing };
-      if (tracing) visit(start);
+      if (tracing) {
+        path.length = 0;
+        visit(from);
+      }
     }
   }, event => {
     if (grip?.pointer !== event.pointerId) return;
@@ -263,13 +286,17 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     if (event.type !== 'pointerup') return;
     if (!tracing && at(event) === from) buttons[from]!.click();
   });
-  grid.addEventListener('pointermove', drag);
+  grid.addEventListener('pointermove', event => {
+    if (grip?.pointer !== event.pointerId) return;
+    for (const sample of event.getCoalescedEvents?.() ?? []) drag(sample);
+    drag(event);
+  });
   // Pointer taps were delivered on release. Keep synthetic clicks for keyboard and assistive input.
   grid.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
   test.addEventListener('keydown', event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); });
   desk.onPause(() => { grip = null; });
   draw();
   count();
-  grid.append(...buttons, sketch, cable);
+  grid.append(...buttons, signal, sketch, cable, lamp);
   desk.board.append(casing, test);
 }

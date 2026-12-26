@@ -34,7 +34,14 @@ export function gateBand(level: PuzzleLevel, index: number, elapsed: number) {
 }
 
 /** Once per gate Hugo can ease the heifer into a walk for one breath. */
-export const BRAKE = { duration: 1.15, speed: 0.38 } as const;
+export const BRAKE = { duration: 1.15, bonus: .5, speed: 0.38 } as const;
+
+/** The bright middle third buys a longer breath on the next stretch only. */
+export const SWEET_SPOT = 1 / 3;
+export function gateCentre(progress: number, { opens, closes }: { opens: number; closes: number }): boolean {
+  const inset = (closes - opens) * (1 - SWEET_SPOT) / 2;
+  return progress >= opens + inset && progress <= closes - inset;
+}
 
 /** Integrate both parts of the frame where the breath runs out. */
 export function courseStep(dt: number, left: number, held: boolean) {

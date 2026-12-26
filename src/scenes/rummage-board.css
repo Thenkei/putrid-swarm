@@ -124,6 +124,16 @@
   clip-path: polygon(0 0,100% 0,94% 24%,100% 42%,94% 58%,100% 80%,94% 100%,0 100%,6% 65%,0 45%,5% 23%);
   box-shadow: inset 0 0 0 2px #99561d61;
 }
+.rummage-stamp.thread {
+  padding: 4px; background: linear-gradient(165deg, #f8efcd, #9e9c8b 50%, #ededcd);
+  clip-path: polygon(16% 0,84% 0,100% 50%,84% 100%,16% 100%,0 50%);
+  color: #24201c; text-shadow: 0 1px #fff9; transform: rotate(4deg);
+}
+.rummage-stamp.booth {
+  padding: 2px 4px; transform: rotate(-6deg);
+  background: linear-gradient(90deg, #315c7d 13%, #ffeecd 13% 87%, #bb4131 87%);
+  color: #2f1e13; box-shadow: 0 1px 3px #20150d;
+}
 .rummage-stamp.seal {
   display: grid; place-items: center; width: 24px; height: 24px; border-radius: 53% 46% 52% 42%;
   color: #ffe8c9; background: radial-gradient(at 38% 30%, #b14c2b, #761a0f 65%, #380905);

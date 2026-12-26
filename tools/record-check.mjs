@@ -25,8 +25,31 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   assert.ok(!(await page.locator('.record-contact').isVisible()));
   assert.doesNotMatch(await status(), /inside|wire/i);
   await shot('record-drop');
+  // Compare under the same lift and power. Merely looking at the sleeves
+  // must leave the last paid aim intact, and neither trail can reveal the drop.
+  const compare = page.locator('.record-change');
+  const previous = () => page.locator('.record-previous').getAttribute('d');
+  await compare.press('Enter');
+  assert.equal(await page.locator('[data-cover="2"]').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual((await read()).paidSearch, saved.paidSearch);
+  await shot('record-sleeves');
+  await page.locator('[data-cover="1"]').press('Enter');
+  assert.equal(await previous(), short);
+  assert.notEqual(await arc(), short);
+  assert.deepEqual((await read()).paidSearch.move, { ...saved.paidSearch.move, album: 1 });
+  await shot('record-compare');
+  await hint.click();
+  const long = await previous();
+  assert.notEqual(long, short);
+  await hint.click();
+  assert.equal(await previous(), short);
+  await compare.click();
+  await page.locator('[data-cover="2"]').click();
+  assert.deepEqual((await read()).paidSearch, saved.paidSearch);
+  assert.equal(await arc(), short);
   await hint.click();
   const full = await arc();
+  assert.equal(full, long);
   assert.notEqual(full, short);
   assert.match(await status(), /inside/i);
   const { aim } = saved.paidSearch.move;
@@ -40,6 +63,7 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   await shot('record-guide');
   const power = page.locator('input[data-aim=power]');
   await power.press('ArrowLeft');
+  assert.equal(await previous(), null);
   assert.notEqual(await arc(), full);
   await power.press('ArrowRight');
   assert.equal(await arc(), full);
@@ -103,6 +127,14 @@ async function phone({ page, open, resume, read, collected, shot }) {
   assert.equal(await scene.getAttribute('data-guide'), 'full');
   assert.ok(await page.locator('.record-outline').isVisible());
   await shot('record-single');
+  const single = (await read()).paidSearch.move;
+  await page.locator('.record-change').tap();
+  assert.ok(await page.locator('.record-tray button').evaluateAll(nodes =>
+    nodes.length === 3 && nodes.every(n => n.clientWidth >= 44 && n.scrollWidth <= n.clientWidth && n.clientHeight >= 44)));
+  await shot('record-tray');
+  await page.locator('[data-cover="0"]').tap();
+  assert.deepEqual((await read()).paidSearch.move, { ...single, album: 0 });
+  await shot('record-compare');
   const visit = await open('grocery', 'records', { day: 6 });
   await page.locator('[data-cover="0"]').tap();
   await aimRecord(page, 'rim', true);

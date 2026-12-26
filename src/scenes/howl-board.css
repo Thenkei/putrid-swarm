@@ -6,6 +6,9 @@
 .howl-lead-shine { stroke: #8f8877; stroke-width: 1; }
 .howl-guard { fill: none; stroke: #ffe192; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 1px 1px #170e07); }
 .howl-cue { fill: #fff3bb; stroke: #291405; stroke-width: 1.8; stroke-linejoin: round; }
+.howl-sweep { stroke: #fff2ca; stroke-width: 2; filter: drop-shadow(0 1px 1px #170e07); }
+.howl-tether { stroke-dasharray: 4 6; opacity: .8; }
+.howl-destination { fill: #45240e; stroke-linejoin: round; }
 .howl-echo, .howl-reflected {
   fill: none; stroke: #ffdb91; stroke-width: 2; stroke-linecap: round;
   filter: drop-shadow(0 1px 1px #211002);

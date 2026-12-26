@@ -135,23 +135,32 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
   };
   const aim = (album: number, initial: Aim = INITIAL_AIM, landed = false): void => {
     const customer = shopper();
+    const previous = svg('path', { class: 'record-previous' });
     const arc = svg('path', { class: 'record-arc' });
     const tip = svg('path', { class: 'record-tip', d: 'M-6 -4L0 0 -6 4' });
     const contact = svg('circle', { class: 'record-contact', r: 7 });
-    const { left, right, y, radius } = basketOpening(aisle.cart, album);
-    const marks = svg('path', { class: 'record-mouth', d: `M${left} ${y - 6}v6H${right}v-6` });
-    const outline = svg('ellipse', { class: 'record-outline', rx: radius, ry: radius * .38 });
-    const gleam = svg('g', {}, [marks, arc, tip, outline, contact]);
-    // Keep the colour of the sleeve on the label, with the spindle hole cut through.
-    const label = svg('circle', { r: radius * .22, fill: 'none', stroke: ['#bf4f39', '#d2dc5b', '#64b9b6'][album]!, 'stroke-width': radius * .27 });
-    const vinyl = svg('g', {}, [painted('record-disc', -radius, -radius, radius * 2, radius * 2), label]);
+    const marks = svg('path', { class: 'record-mouth' });
+    const outline = svg('ellipse', { class: 'record-outline' });
+    const gleam = svg('g', {}, [marks, previous, arc, tip, outline, contact]);
+    const vinyl = svg('g');
     const disc = svg('g', { class: 'record-vinyl' }, [vinyl]);
-    const shadow = shade(radius, 4);
+    const shadow = shade(0, 4);
+    const load = (): void => {
+      const { left, right, y, radius } = basketOpening(aisle.cart, album);
+      setSvg(marks, { d: `M${left} ${y - 6}v6H${right}v-6` });
+      setSvg(outline, { rx: radius, ry: radius * .38 });
+      setSvg(shadow, { rx: radius });
+      // Keep the colour of the sleeve on the label, with the spindle hole cut through.
+      const label = svg('circle', { r: radius * .22, fill: 'none', stroke: ['#bf4f39', '#d2dc5b', '#64b9b6'][album]!, 'stroke-width': radius * .27 });
+      vinyl.replaceChildren(painted('record-disc', -radius, -radius, radius * 2, radius * 2), label);
+    };
+    load();
     const scene = svg('svg', { class: 'record-aisle', viewBox: '0 0 480 200', 'aria-hidden': 'true' }, [
       painted('record-aisle', 0, 0, 480, 200), customer.root,
       stack('record-sacks', aisle.sacks), stack('record-cart', aisle.cart), shadow, gleam, disc,
     ]);
     const ready = (onRim: boolean, impact?: Point): void => {
+      const { left, right, y, radius } = basketOpening(aisle.cart, album);
       scene.dataset.hit = 'baskets';
       scene.dataset.landing = onRim ? 'rim' : 'inside';
       if (landed) scene.dataset.restored = 'true';
@@ -202,6 +211,8 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     if (landed) return ready(!!saved?.rim);
     let setting = initial;
     let shot = recordThrow(aisle, album, setting);
+    let comparing = false;
+    let reference: number | null = null;
     let thrown = false;
     const commit = (): void => {
       if (!thrown) desk.progress({ kind: 'records', album, landed: false, aim: setting });
@@ -212,6 +223,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       input.value = String(setting[key]);
       input.oninput = () => {
         if (thrown) return;
+        reference = null;
         setting = { ...setting, [key]: input.valueAsNumber };
         paint();
       };
@@ -228,15 +240,23 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     };
     const teaching = rim === PUZZLE_CURVE[0].basketWidth;
     let guided = teaching;
-    const trace = (full: boolean): void => {
+    const path = (cover: number, flight: typeof shot, full: boolean, line: SVGElement) => {
       // On later days leave the drop past the sacks to the player. Heavy vinyl
       // holds a line longer. Lifting the hint flap restores the full sight.
-      const end = shot.at(shot.time);
-      const blind = [10, 32, 21][album]! * (rim === PUZZLE_CURVE[1].basketWidth ? .6 : 1);
+      const end = flight.at(flight.time);
+      const blind = [10, 32, 21][cover]! * (rim === PUZZLE_CURVE[1].basketWidth ? .6 : 1);
       const until = Math.max(aisle.sacks.x + aisle.sacks.width + 3, aisle.cart.x - blind);
       const length = full ? 1 : Math.min(1, (until - RELEASE.x) / (end.x - RELEASE.x));
-      const points = Array.from({ length: 33 }, (_, i) => shot.at(shot.time * length * i / 32));
-      setSvg(arc, { d: 'M' + points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L') });
+      const points = Array.from({ length: 33 }, (_, i) => flight.at(flight.time * length * i / 32));
+      setSvg(line, { d: 'M' + points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L') });
+      return { end, length, points };
+    };
+    const trace = (full: boolean): void => {
+      // The old sleeve leaves a faint trail at this exact aim. Hiding the
+      // hint shortens both flights to their own visible sections.
+      if (reference !== null) path(reference, recordThrow(aisle, reference, setting), full, previous);
+      else previous.removeAttribute('d');
+      const { end, length, points } = path(album, shot, full, arc);
       const last = points.at(-1)!, before = points.at(-2)!;
       const angle = Math.atan2(last.y - before.y, last.x - before.x) * 180 / Math.PI;
       setSvg(tip, { display: length < 1 ? 'inline' : 'none', transform: move(last) + ` rotate(${angle})` });
@@ -258,7 +278,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
         scene.dataset.guide === 'partial' ? v.flight[album]! :
         shot.hit === 'baskets' ? shot.rim ? v.rim : v.level :
         end.x < aisle.cart.x ? v.short : end.x <= aisle.cart.x + aisle.cart.width ? v.low : v.over;
-      desk.status(tell, false);
+      desk.status(comparing ? v.compare : tell, false);
     };
     desk.hint(s.recordAim, teaching ? v.guide : v.partial, shown => {
       if (!thrown) {
@@ -270,6 +290,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     const steer = (event: PointerEvent): void => {
       if (pointer !== event.pointerId || thrown) return;
       const at = pointIn(scene, event);
+      reference = null;
       setting = { power: bound((at.x - RELEASE.x) / 3.6), loft: bound((TILES - at.y) / 1.65) };
       paint();
     };
@@ -279,7 +300,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     };
     desk.onPause(stop);
     scene.addEventListener('pointerdown', e => {
-      if (e.isPrimary && e.button === 0 && !thrown) {
+      if (e.isPrimary && e.button === 0 && !thrown && !comparing) {
         pointer = e.pointerId;
         scene.setPointerCapture(pointer);
         steer(e);
@@ -287,14 +308,42 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     });
     scene.addEventListener('pointermove', steer);
     scene.addEventListener('lostpointercapture', e => { if (e.pointerId === pointer) stop(); });
+    const nameSleeve = (): void => {
+      change.dataset.sleeve = String(album);
+      change.setAttribute('aria-label', v.change + ' · ' + puzzle.albums[album]);
+      change.title = puzzle.albums[album]!;
+    };
     const change = desk.button(v.change, () => {
       stop();
-      desk.progress({ kind: 'start' });
-      albums();
-      desk.board.querySelectorAll('button')[album]!.focus();
+      comparing = true;
+      desk.status(v.compare, false);
+      const sleeves = puzzle.albums.map((name, cover) => {
+        const button = desk.button(v.pressings[cover]!, () => {
+          comparing = false;
+          if (cover !== album) {
+            reference = album;
+            album = cover;
+            load();
+            nameSleeve();
+            commit();
+          }
+          tray.replaceWith(controls);
+          paint();
+          change.focus();
+        });
+        button.dataset.cover = String(cover);
+        button.setAttribute('aria-label', name + ' · ' + v.pressings[cover]);
+        button.setAttribute('aria-pressed', String(cover === album));
+        return button;
+      });
+      const tray = el('div', { class: 'record-tray' }, sleeves);
+      controls.replaceWith(tray);
+      sleeves[album]!.focus();
     });
     const release = desk.button(v.release, () => {
       thrown = true;
+      reference = null;
+      previous.removeAttribute('d');
       pointer = null;
       desk.board.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,button').forEach(node => { node.disabled = true; });
       const { time, hit, at } = shot;
@@ -328,9 +377,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       });
     });
     change.classList.add('record-change');
-    change.dataset.sleeve = String(album);
-    change.setAttribute('aria-label', v.change + ' · ' + puzzle.albums[album]);
-    change.title = puzzle.albums[album]!;
+    nameSleeve();
     release.classList.add('record-release');
     const controls = el('div', { class: 'record-controls' }, [el('div', {}, [power, loft]), el('div', {}, [release, change])]);
     desk.board.replaceChildren(scene, controls);

@@ -6,7 +6,7 @@ import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
-import { holdable, holdByButton, showHeld } from './hold';
+import { holdable, holdByButton, pressed, showHeld } from './hold';
 import { floor, move, painted, setting, shade, view, within, type Point } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 
@@ -23,6 +23,8 @@ interface Stage {
   readonly things: readonly [SVGElement, SVGElement];
   /** Where each of them is put down once it is taken. */
   readonly kept: readonly [Placed, Placed];
+  /** Where a hand can steady the moving load without touching the prize. */
+  readonly support: Point;
   /** Where the nth of them has got to, from 0 to 1 across the swing or round the turn. */
   at(position: number, nth: number): Placed;
   /** Moves what carries them. */
@@ -87,6 +89,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
         svg('g', {}, [painted('held-shears', -31.5, -99, 36, 103)]),
       ],
       over: [],
+      support: nail,
       at: (position, nth) => {
         const from = hanging(position), end = ends[nth]!;
         return { ...on(from, end.x, end.y), turn: from.turn };
@@ -114,6 +117,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
       ],
       things: [chair(back), chair(back)],
       over: [],
+      support: { x: STACK + 7, y: 158 },
       // The top one, then the next.
       at: (position, nth) => byTheBack(standing(last - nth, position)),
       kept: [byTheBack({ x: 372, y: 160, turn: 0 }), byTheBack({ x: 438, y: 163, turn: 0 })],
@@ -130,6 +134,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
       behind: [painted('bike-room', 0, 0, 480, 168), svg('g', { transform: 'translate(245 153)' }, [shade(48, 5)])],
       things: [letter(78), letter(104)],
       over: [wheel, painted('bike-fork', 0, 0, 480, 168)],
+      support: { x: hub.x - 41, y: hub.y },
       at: ride,
       // Back in the postwoman's bag.
       kept: [{ x: 34, y: 17, turn: -14 }, { x: 58, y: 24, turn: 9 }],
@@ -145,6 +150,7 @@ const STAGES: Readonly<Record<CatchScene, (catching: Catch, desk: SearchDesk) =>
       behind: [...floor(desk.floor), svg('g', { transform: 'translate(252 150)' }, [shade(74, 10)]), wheel],
       things: [nut(), nut()],
       over: [painted('caster-mount', 0, 0, 280, 168)],
+      support: { x: hub.x - 37, y: hub.y },
       at: riding(catching, hub, 37),
       kept: [{ x: 366, y: 134, turn: -20 }, { x: 410, y: 141, turn: 24 }],
       draw: position => setSvg(wheel, { transform: turned({ ...hub, turn: 360 * position }) }),
@@ -161,8 +167,13 @@ const SECONDS = {
   /** How long the ring stays where the thing was. */
   ring: 1.4,
 } as const;
-/** How high it hops on its way. */
-const HOP = 24;
+/** Lift, rebound and flutter differ for a sheet of paper, a steel nut and a whole chair. */
+const FLIGHT = {
+  tools: { lift: 13, bounce: 3, twist: 4, floor: 91 },
+  chairs: { lift: 6, bounce: 2, twist: 1.5, floor: 25 },
+  nuts: { lift: 24, bounce: 6, twist: 13, floor: 19 },
+  letters: { lift: 18, bounce: 0, twist: 21, floor: 22 },
+} as const;
 
 /** Half as wide as the arc is across: the dot goes through it with room to spare. */
 const ARC_HALF = 6.5;
@@ -181,12 +192,21 @@ function chalked(stage: Stage, from: number, width: number, nth: number): string
 export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, width: number, rng: Rng): void {
   const s = S().scavenge.catch;
   const catching = new Catch(rng, width, CATCH_MOTION[scene]);
-  desk.hint(s.hint, fmt(s.allowance, { duration: durationLabel(CATCH_FUMBLE.minutesPerGrab / 60) }));
+  desk.hint(fmt(s.hint, { part: s.part[scene] }), fmt(s.allowance, { duration: durationLabel(CATCH_FUMBLE.minutesPerGrab / 60) }));
   if (desk.resume?.kind === 'timing') catching.resume(desk.resume.caught, desk.resume.empty);
   let lost = desk.lostBefore;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const stage = STAGES[scene](catching, desk);
+  const clack = (): number => stage.brushes?.(catching.caught) ?? 0;
+  const support = svg('g', { class: 'catch-support', transform: move(stage.support) }, [
+    svg('circle', { r: 24, fill: 'transparent' }),
+    // Keep the chalk below the nail, above the foot and on the fork side of a wheel.
+    svg('g', { transform: `rotate(${scene === 'chairs' ? 180 : scene === 'tools' ? 0 : 90})` }, [
+      svg('path', { class: 'catch-brake', d: 'M-10 2A10 10 0 0 0 10 2' }),
+      svg('path', { class: 'catch-clack', d: 'M-10 12l-4 5M0 16v6M10 12l4 5' }),
+    ]),
+  ]);
   // The first to be taken is the last drawn: it is the one on top.
   const things = svg('g', { class: 'catch-things' }, [...stage.things].reverse());
   // Each is drawn where it will be put down as well, in chalk until it is there.
@@ -200,14 +220,14 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   const trail = svg('path');
   const miss = svg('g', { class: 'catch-miss' }, [trail, ring]);
   const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [
-    ...stage.behind, ...wanted, things, ...stage.over, kept, arc, entry.start, entry.end, miss, breath, dot,
+    ...stage.behind, ...wanted, things, ...stage.over, kept, arc, entry.start, entry.end, miss, breath, dot, support,
   ])]);
   const button = el('button', { class: 'salvage-piece catch-take', text: action });
   const aimButton = el('button', { class: 'salvage-piece catch-aim', text: s.aim });
   const bench = el('div', { class: 'scene-bench' }, [el('div', { class: 'scene-actions' }, [button, aimButton])]);
   bench.prepend(picture);
 
-  let aiming = false;
+  let aiming: 'button' | 'support' | null = null;
   let sincePress = Infinity;
   /** Which of them the arc is drawn for: it stays where one was taken until its light goes out. */
   let aimed = -1;
@@ -235,9 +255,15 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     const to = stage.kept[nth]!;
     // The short way round: a wheel has turned it any number of times.
     const turn = from ? ((from.turn - to.turn + 180) % 360 + 360) % 360 - 180 : 0;
-    const at = from && share < 1
-      ? { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share - HOP * Math.sin(share * Math.PI), turn: to.turn + turn * (1 - share) }
-      : to;
+    const { lift, bounce, twist, floor } = FLIGHT[scene];
+    let at = to;
+    if (from && share < 1) {
+      const flight = Math.min(1, share / .76), hop = Math.sin(Math.max(0, share - .76) / .24 * Math.PI);
+      const y = from.y + (to.y - from.y) * flight;
+      const rise = Math.min(Math.max(0, y - floor), lift * 4 * flight * (1 - flight));
+      const angle = to.turn + turn * (1 - flight) + twist * (scene === 'letters' ? Math.sin(4 * Math.PI * flight) : hop);
+      at = { x: from.x + (to.x - from.x) * flight, y: y - rise - bounce * hop, turn: angle };
+    }
     setSvg(stage.things[nth]!, { transform: turned(at) });
     setSvg(wanted[nth]!, { display: 'none' });
   };
@@ -249,7 +275,10 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     if (!lit && !catching.done && aimed !== catching.caught) aim(catching.caught);
     const sought = !catching.done && aimed === catching.caught;
     const ready = sought && !lit && catching.withinReach;
-    const label = aiming ? (ready ? s.now : s.release) : s.aim;
+    const opportunity = sought && !lit && !aiming && catching.canBrace(clack());
+    bench.classList.toggle('catch-braceable', opportunity);
+    bench.classList.toggle('catch-braced', catching.braced);
+    const label = aiming ? ready ? s.now : catching.braced ? s.braking : s.release : opportunity ? s.brace : s.aim;
     if (aimButton.textContent !== label) {
       if (aiming && ready) audio.play('probe_feel', 0.4, 1.3);
       aimButton.textContent = label;
@@ -284,7 +313,7 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
       stage.things[nth]!.classList.remove('catch-target');
       kept.append(stage.things[nth]!);
       audio.play('hand', 0.9, 1.15);
-      cue(SOUNDS[scene].taken);
+      if (still) cue(SOUNDS[scene].taken);
       count();
       if (catching.done) {
         draw();
@@ -312,28 +341,38 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     desk.progress({ kind: 'timing', caught: catching.caught, empty: catching.empty });
     draw();
   };
-  // A press on the picture or the main button still takes instantly. The alternative slows
-  // the approach for one breath, committing on release even if the breath has run out.
+  // The support and Aim share the same brake. A press elsewhere still takes instantly.
   holdable(button, picture, { held: () => false, take, letGo: () => {} });
+  const startAiming = (source: 'button' | 'support'): void => {
+    if (aiming || sincePress < SECONDS.shut || !desk.gesture()) return;
+    aiming = source;
+    catching.steady(clack());
+    if (catching.braced) audio.play('rope_take', .5, .82);
+    showHeld(aimButton, true);
+    draw();
+  };
   const stopAiming = (): void => {
-    aiming = false;
+    aiming = null;
     catching.relax();
     showHeld(aimButton, false);
     draw();
   };
-  aimButton.addEventListener('pointercancel', stopAiming);
-  aimButton.addEventListener('blur', stopAiming);
+  pressed(support, event => {
+    event.stopPropagation();
+    startAiming('support');
+  }, event => {
+    if (aiming !== 'support') return;
+    stopAiming();
+    if (event.type === 'pointerup') take();
+  });
+  const dropButton = (): void => { if (aiming === 'button') stopAiming(); };
+  aimButton.addEventListener('pointercancel', dropButton);
+  aimButton.addEventListener('blur', dropButton);
   desk.onPause(stopAiming);
   showHeld(aimButton, false);
   holdByButton(aimButton, {
-    held: () => aiming,
-    take: () => {
-      if (aiming || sincePress < SECONDS.shut || !desk.gesture()) return;
-      aiming = true;
-      catching.steady();
-      showHeld(aimButton, true);
-      draw();
-    },
+    held: () => aiming === 'button',
+    take: () => startAiming('button'),
     letGo: () => {
       stopAiming();
       take();
@@ -342,7 +381,11 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
 
   desk.everyFrame(dt => {
     sincePress += dt;
-    if (hopping) hopping.since += dt;
+    if (hopping) {
+      const lands = SECONDS.hop * .76;
+      if (hopping.since < lands && hopping.since + dt >= lands) cue(SOUNDS[scene].taken);
+      hopping.since += dt;
+    }
     ringFor = Math.max(0, ringFor - dt);
     const before = catching.position;
     const round = catching.update(dt);

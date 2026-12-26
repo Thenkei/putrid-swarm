@@ -136,6 +136,16 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     }
     grip = null;
   };
+  // Only follow a contact the chalk actually marked. Pointer capture stays on
+  // the first piece, so a slide up the pile still ends in just one release.
+  const follow = (index: number, x: number, y: number): void => {
+    if (!grip || !buttons[index]?.classList.contains('bearing')) return;
+    const pointer = grip.pointer;
+    release();
+    grip = { index, pointer, x, y, elapsed: FEEL, feeling: false, pulled: false };
+    if (pointer === null) buttons[index]!.focus({ preventScroll: true });
+    feel(index);
+  };
   desk.everyFrame(dt => {
     if (grip && !grip.feeling && (grip.elapsed += dt) >= FEEL) feel(grip.index);
   });
@@ -172,25 +182,41 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       if (grip || button.disabled) return;
       grip = { index, pointer: event.pointerId, x: event.clientX, y: event.clientY, elapsed: 0, feeling: false, pulled: false };
     }, event => {
-      if (grip?.pointer !== event.pointerId || grip.index !== index) return;
+      if (grip?.pointer !== event.pointerId) return;
       const lift = event.type === 'pointerup' && (!grip.feeling || grip.pulled);
+      const target = buttons[grip.index]!;
       release();
-      if (lift) button.click();
+      if (lift) target.click();
     });
     button.addEventListener('pointermove', event => {
-      if (grip?.pointer !== event.pointerId || grip.index !== index) return;
+      if (grip?.pointer !== event.pointerId) return;
       const dx = event.clientX - grip.x, dy = event.clientY - grip.y;
       const distance = Math.hypot(dx, dy);
       if (!grip.feeling && distance < 7) return;
-      feel(index);
+      feel(grip.index);
+      const target = buttons[grip.index]!;
+      const loose = target.classList.contains('loose');
+      if (!loose) {
+        const above = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('.stack-piece.bearing');
+        if (above && floor.contains(above)) return follow(Number(above.dataset.piece), event.clientX, event.clientY);
+      }
       const width = floor.getBoundingClientRect().width;
-      grip.pulled = distance >= width * .09;
-      const limit = button.classList.contains('loose') ? 6 : .4;
+      grip.pulled = loose && distance >= width * .09;
+      const limit = loose ? 6 : .4;
       const ratio = Math.min(100 / width, limit / Math.max(1, distance));
-      button.style.setProperty('--tug-x', `${dx * ratio}cqw`);
-      button.style.setProperty('--tug-y', `${dy * ratio}cqw`);
+      target.style.setProperty('--tug-x', `${dx * ratio}cqw`);
+      target.style.setProperty('--tug-y', `${dy * ratio}cqw`);
     });
     button.addEventListener('keydown', event => {
+      if (grip && (event.key === 'ArrowUp' || event.key === 'Enter')) {
+        event.preventDefault();
+        if (event.repeat || grip.pointer !== null || grip.index !== index) return;
+        feel(index);
+        const above = pile.resting(index).at(-1);
+        if (event.key === 'ArrowUp' && above !== undefined) follow(above, 0, 0);
+        if (event.key === 'Enter' && above === undefined) button.click();
+        return;
+      }
       if (event.key !== ' ') return;
       event.preventDefault();
       if (event.repeat || grip) return;

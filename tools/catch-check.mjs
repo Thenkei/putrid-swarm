@@ -42,6 +42,14 @@ async function stopWhen(page, inside) {
 }
 const goOn = page => page.evaluate(() => window.goOn());
 
+/** Wait for the onset, not the last frame of an already visible cue. */
+async function brace(page, down) {
+  await page.waitForFunction(() => !document.querySelector('.catch-braceable'));
+  await page.waitForFunction(() => document.querySelector('.catch-braceable'));
+  await down();
+  assert.equal(await page.locator('.catch-braced').count(), 1);
+}
+
 /** Takes a thing, or nothing, with `press`: a real one, on what the screen shows at that moment. */
 async function take(page, status, press) {
   const [had, all] = numbers(await status());
@@ -82,7 +90,10 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   assert.deepEqual(numbers(await status()).slice(0, 2), [1, 2]);
   assert.equal(await page.locator('.catch-things image').count(), 1, 'the first letter is out of the spokes');
   assert.equal(await page.locator('.catch-kept image').count(), 1, 'and still in the bag');
-  await take(page, status, press);
+  const support = await middle(page.locator('.catch-support'));
+  await page.mouse.move(support.x, support.y);
+  await brace(page, () => page.mouse.down());
+  await take(page, status, () => page.mouse.up());
   assert.equal(await collected(bicycle, 'post', 'bicycle'), minutes(SEARCH_HOURS));
   console.log('letters: both out of the spokes by mouse, through a reload');
 
@@ -143,7 +154,7 @@ async function keyboard({ page, open, collected, read, status, shot, resume }) {
   assert.equal((await read()).hoursLeft, started.hoursLeft);
   assert.deepEqual(numbers(await status()), [0, 2]);
   await page.locator(AIM).focus();
-  await page.keyboard.down('Space');
+  await brace(page, () => page.keyboard.down('Space'));
   await take(page, status, () => page.keyboard.up('Space'));
   assert.deepEqual((await read()).paidSearch.move, {kind: 'timing', caught: 1, empty: 0});
   await page.keyboard.press('Escape');
@@ -169,7 +180,8 @@ async function phone({ page, open, collected, read, status, shot }) {
   await shot('letters');
   await page.waitForFunction(() => document.querySelector('.catch-entry[display="inline"]') && !document.querySelector('.catch-ready'));
   assert.equal((await read()).paidSearch, undefined, 'watching an approach costs nothing');
-  await finger.down(await middle(page.locator(AIM)));
+  const button = await middle(page.locator(AIM));
+  await brace(page, () => finger.down(button));
   assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'true');
   await take(page, status, () => finger.up());
   await take(page, status, press);

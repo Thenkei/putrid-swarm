@@ -29,10 +29,13 @@ export const scavengeFr = {
     late: 'Trop tard pour la quatre : elle remarche, et plus rien ne coupe. Dix secondes qui ne serviront à personne.',
     take: 'Emporter le détecteur',
   },
-  circuit: 'Touchez pour tourner. Tracez depuis le câble au doigt ou aux flèches. Touchez pour avancer ou reculer. Les chiffres comptent les quarts de tour. Assemblez (Entrée), puis testez.',
+  circuit: 'Touchez pour tourner. Tracez depuis un bout ou utilisez Début (câble), Fin (lampe), puis les flèches. Les chiffres comptent les quarts de tour. Assemblez (Entrée), puis testez.',
   circuitPlan: {
     cable: 'Câble', lamp: 'Lampe', fit: 'Assembler', clear: 'Effacer',
-    begin: 'Partez de la pièce reliée au câble.',
+    begin: 'Partez du câble ou de la lampe.',
+    lit: 'Lampe allumée · Tester', trapped: 'Impasse à la pièce {n}. Reculez.',
+    contact: 'Contact ouvert à la pièce {n}.', frame: 'La pièce {n} bute sur le cadre.',
+    cableStraight: 'Entrez par la droite sur la pièce {n}.',
     open: 'Tracé', complete: 'Prêt', one: '1 quart de tour', many: '{n} quarts de tour',
     loss: '−{duration} max.',
     straight: 'Revenez sur la pièce {n} et allez tout droit.',
@@ -45,7 +48,9 @@ export const scavengeFr = {
   tile: 'Pièce {n}', directions: ['haut', 'droite', 'bas', 'gauche'],
   /** Something swings or turns past a hand, with two things to take from it (core/catch.ts). */
   catch: {
-    hint: 'Un bord s’éclaire juste avant le passage. Appuyez quand le point entre dans l’arc, ou maintenez pour viser au ralenti puis relâchez dedans.',
+    hint: 'Touchez quand le point entre dans l’arc. Ou maintenez pour viser puis relâchez dedans. Pour prolonger le ralenti, maintenez {part} ou le bouton dès que les traits s’allument.',
+    part: { tools: 'le clou', chairs: 'le pied de la chaise', letters: 'la fourche', nuts: 'le support de roue' },
+    brace: 'Maintenez !', braking: 'Freinage…',
     aim: 'Tenir pour viser', release: 'Attendez…', now: 'Lâchez !',
     allowance: 'Prises à vide : une gratuite, la deuxième coûte {duration} de jour, la troisième met fin à la fouille.',
     early: 'Trop tôt', late: 'Trop tard',
@@ -61,6 +66,8 @@ export const scavengeFr = {
   take: 'Récupérer le matériel',
   directory: 'Suivez l’avis sans diagonale ni retour sur vos pas. Chaque rond vaut une case au choix. Touchez une case déjà visitée pour revenir en arrière.',
   postal: {
+    works: 'Contournez les barrières. Un rond, un arrêt.',
+    closed: 'Rue {a}–{b} barrée. Faites le détour.',
     head: 'Tournée à reconstituer', open: 'Copie locale · 3615', trace: 'Tapez ou glissez. Un rond, un arrêt au choix.',
     send: 'Envoi', erase: 'Retour', plan: 'Avis de passage', empty: 'libre', start: 'Commencez au {n}.',
     step: 'Atteignez le {stop} en {n} {n:case|cases}.', adjacent: 'Une case voisine, sans diagonale.', check: 'Vérifiez le trajet avant l’envoi.',
@@ -78,7 +85,8 @@ export const scavengeFr = {
     stakes: 'Faites sonner les paniers sans casser la vitre.', pressings: ['Lourd', 'Rapide', 'Voilé'],
     partial: 'Estimez la chute. L’indice montre le point d’impact.',
     flight: ['33 tours · chute rapide', '45 tours · dosez la force', 'Disque voilé · vol ondulé'],
-    power: 'Force', loft: 'Hauteur', release: 'Lancer', change: 'Changer de disque',
+    power: 'Force', loft: 'Hauteur', release: 'Lancer', change: 'Comparer',
+    compare: 'Même geste. Le trait bleu suit le disque précédent.',
     guide: 'Visez entre les repères pour rester discret.', floor: 'Le disque glisse sur le sol. Il ne se retourne même pas.',
     door: 'Le bas de la porte étouffe le choc. Il ne bouge pas.',
     short: 'Trop court', over: 'Trop loin', level: 'En plein panier · rue tranquille', low: 'Trop bas',
@@ -88,7 +96,8 @@ export const scavengeFr = {
   vachette: 'Fermez chaque barrière quand le repère entre dans la bande hachurée.',
   fairground: {
     line: 'Glissez le repère sur les hachures ou utilisez les flèches.',
-    brake: 'Maintenez pour ralentir un instant. Relâchez dans les hachures.',
+    brake: 'Maintenez pour ralentir. Relâchez dans les hachures. Visez le blanc pour freiner plus longtemps à la barrière suivante.',
+    bonus: 'Frein +0,5 s',
     short: 'Passage court.', away: 'La bande file. Attendez.',
     toward: 'La bande revient. Freinez.', spent: 'Elle repart au trot', passed: 'Bande dépassée',
     forward: 'Encore un peu à droite', back: 'Revenez à gauche', now: 'Fermez !', slow: 'Au pas…',
@@ -99,9 +108,9 @@ export const scavengeFr = {
   },
   /** A pile of long things, two of them worth taking (core/stack.ts). */
   pile: {
-    hint: 'Maintenez une pièce ou Espace. Les hachures marquent ce qui la coince. Relâchez, puis touchez ou tirez les pièces libres. Dégagez les deux croix.',
+    hint: 'Dégagez les deux croix. Maintenez puis glissez vers une pièce hachurée. Tirez quand elle est libre. Au clavier, maintenez Espace, ↑ pour remonter, Entrée pour ôter.',
     allowance: 'Maintenez pour vérifier. Après {free} pièces, chaque retrait coûte {duration} de jour.',
-    snag: '{n} {n:pièce bloque|pièces bloquent} le passage. Relâchez.', loose: 'Libre. Tirez pour ôter ou relâchez.',
+    snag: '{n} {n:appui|appuis}. Suivez les hachures ou ↑.', loose: 'Libre. Tirez ou appuyez sur Entrée.',
     moved: 'Ôtées : {n} sur {free}', fumbled: 'Ôtées : {n} · temps perdu : −{duration}', found: 'marquées : {n} / {total}',
     fell: '{n} {n:pièce reposait|pièces reposaient} encore dessus. Tout s’est écroulé.',
     /** Said by a screen reader, piece by piece. */
@@ -109,19 +118,22 @@ export const scavengeFr = {
   },
   /** Things weighed against each other (core/weighing.ts). */
   scales: {
-    hint: 'Pesez l’un pour déduire le poids de l’autre. Touchez ou glissez. Deux objets sur le plateau droit. Trop lourd et tout tombe.',
+    hint: 'Touchez pour poser ou retirer. Pour échanger, glissez du plateau vers un autre objet. Visez le poids exact avec deux objets. Trop lourd et tout tombe.',
+    swap: 'Échanger', cancel: 'Annuler', afterSwap: 'Après échange', replace: 'Remplacez {n} {unit}', leaving: 'À échanger',
     lot: 'Lot {letter} · les deux pèsent {n} {unit}', deduced: 'Poids déduit du lot',
     next: 'Prochaine pesée · {duration} de plus',
     load: 'Sur le plateau', afterAdding: 'Avec cet objet', afterTaking: 'Sans cet objet', level: 'Équilibre', over: 'Trop lourd', risk: 'Chute possible',
     allowance: 'Même lettre, poids total des deux objets. Après {free} pesées, −{duration} par ajout.',
     missing: 'Il manque', weighings: 'Pesées {n}/{free}', fumbled: 'Pesées : {n} · temps perdu : −{duration}',
-    full: 'Le plateau n’en prend que deux. Il faut en ôter un.', dropped: '{n} {unit} de trop. Le plateau a tout lâché.',
+    full: 'Plateau plein. Retirez un objet ou choisissez Échanger.', dropped: '{n} {unit} de trop. Le plateau a tout lâché.',
     unknown: 'poids inconnu', onPan: 'sur le plateau', apple: 'Cagette {n}, {size}', sack: 'Sac {n}, {size}', sizes: ['petite taille', 'taille moyenne', 'grande taille'],
     parts: { battery: 'Batterie', tyres: 'Pneus', alternator: 'Alternateur', jerrycan: 'Jerrican', rim: 'Jante', crate: 'Caisse', muffler: 'Silencieux' },
   },
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
   pull: {
-    hint: 'Le triangle donne la tension à l’accroc. S’il dépasse le trait, faites une pause avant. Passez l’accroc d’une traite. La prise forte tire vite mais force plus.',
+    hint: 'Triangle après le trait ? Reposez la ligne avant l’accroc. Franchissez-le sans lâcher. La prise forte file mais tire sec.',
+    soften: 'En prise forte, glissez à gauche ou pressez ← juste avant l’accroc pour l’aborder en douceur.',
+    ease: '← En douceur',
     sling: 'À mi-pente, la seconde caisse tire plus fort. En tirant, glissez vers le haut ou pressez ↑ avant la secousse pour la caler.',
     pliers: 'En tirant, glissez dans le sens de la flèche ou pressez ↑ ou ↓. Plus tôt la pince redresse le fil, moins il force.',
     slide: 'Glissez {arrow}', braced: 'Calée', straight: 'Redressé', pulling: 'Traction…', heaving: 'Traction forte…',
@@ -139,7 +151,8 @@ export const scavengeFr = {
   },
   /** A live mic moved about until its speaker goes quiet (core/howl.ts). */
   howl: {
-    hint: 'Maintenez dans l’image ou utilisez Espace et les flèches. Suivez la pointe vers le silence. Une fois par note, relâchez quand le cercle se referme pour détourner leur attention. Un faux écho les distrait plus longtemps.',
+    hint: 'Glissez ou utilisez Espace et les flèches. Suivez la pointe vers le silence et lâchez pour freiner. Une fois par note, lâchez quand le cercle se referme pour faire diversion. Un faux écho dure plus longtemps.',
+    brake: 'Lâchez pour freiner',
     cast: 'Relâchez l’écho !', away: 'Ils regardent ailleurs', bait: 'Faux écho · maintenez', caught: 'Ils vous ont repéré',
     allowance: 'Au-delà de {free} têtes tournées, chacune coûte {duration} de jour. La cinquième les fait tous entrer.',
     take: 'Prendre le micro', seek: 'Tenez pour écouter', keep: 'Restez au calme', drops: 'Faux écho · allez plus loin',
@@ -150,7 +163,9 @@ export const scavengeFr = {
   },
   /** A hand slid under something that keeps coming down (core/reach.ts). */
   reach: {
-    hint: 'Comptez les coups. À la longue pause, le bouton s’éclaire. Tenez jusqu’à la prise, puis relâchez. L’encoche marque le moment du lâcher.',
+    start: 'Maintenez Main au bord pour accélérer.',
+    hint: 'Comptez les coups. Touchez « Main au bord » pour attendre ou reculer. Maintenez pour accélérer. Au signal, glissez à gauche ou pressez ←. Lâchez dès la prise. L’encoche marque le lâcher.',
+    listen: 'Maintenez pour accélérer. Au signal, glissez à gauche ou pressez ←.', listening: 'À l’écoute…', slide: '← Glissez', key: 'Touche ←', reaching: 'En avant…', parked: 'Au bord',
     allowance: 'Au-delà de {free} passages de main, chacun coûte {duration} de jour.',
     hold: 'Tenir pour avancer', now: 'Maintenant !', back: 'Relâchez !', beat: 'Cadence', wait: 'Main au bord', withdraw: 'Reculer',
     miss: { short: 'Pause trop courte', late: 'Entrée trop tardive', held: 'Prise trop longue', slow: 'Retrait trop tardif' },
@@ -165,8 +180,9 @@ export const scavengeFr = {
   },
   /** A padlock with numbered rings, felt open (core/ring-lock.ts). */
   rings: {
-    start: 'Touchez l’anse pour sentir les crans.',
-    hint: 'Tenez l’anse ou Maj en tournant. Les traits clairs annoncent plus de jeu. Tirez à quatre traits par bague, sinon l’anse se coince.',
+    start: 'Touchez l’anse ou frottez une bague de côté (R).',
+    hint: 'Tenez l’anse ou Maj. Les traits clairs indiquent plus de jeu. Frottez de côté (R). Deux rayures signalent un bon cran à un ou deux clics, une seule un faux. Tirez à quatre traits par bague.',
+    paired: 'Deux rayures vers le {n}', single: 'Une rayure vers le {n}', plain: 'Pas de rayures à proximité',
     tally: {
       drawers: 'Sur un sachet de graines, « Additionner les chiffres. Le total finit par {n}. »',
       crossbow: 'Sous l’hirondelle, « Le total des trois chiffres finit par {n}. »',
@@ -182,8 +198,9 @@ export const scavengeFr = {
   },
   /** A key lock opened with a wire, pin by pin (core/pin-lock.ts). */
   pins: {
-    start: 'Maintenez celle qui tressaille. Lâchez au vert.',
-    hint: 'Maintenez celle qui tressaille. Descendez pour caler le fil, puis remontez doucement. Au clavier, maintenez Espace, ↓ pour caler, ↑ pour lever. Lâchez au vert ou le fil casse.',
+    start: 'Maintenez celle qui tressaille ou glissez le fil. Lâchez au vert.',
+    hint: 'Glissez le fil par le ruban (← →). Levez là où il accroche. Ou maintenez la goupille qui tressaille. Descendez pour caler le fil. Maintenez Espace avec ↓ pour caler et ↑ pour lever. Lâchez au vert ou le fil casse.',
+    feel: 'Glissez vers la gauche, puis levez.', catches: 'La {n} accroche. Levez doucement.', keyCatch: 'La {n} accroche. Tenez Espace.', spring: 'La {n} cède. Glissez encore.',
     loose: 'La goupille {n} retombe. Essayez une autre.', braced: 'Fil calé. Remontez ou appuyez sur ↑.',
     release: 'Goupille {n} au niveau du trait. Lâchez !',
     allowance: 'Au-delà de {free} poussées, chacune coûte {duration} de jour.',
@@ -191,9 +208,13 @@ export const scavengeFr = {
     pushes: 'Poussées : {n} sur {free}', fumbled: 'Poussées : {n} · temps perdu : −{duration}', set: '{n} sur {total} en place',
     snapped: 'Goupille {n} poussée trop haut. Le fil a cassé dans la serrure.',
   },
-  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'au 2ᵉ rang', 'au 3ᵉ rang', 'en bas'] }, circuitEnds: 'Tournez ou tracez · câble {a} → lampe {b}.',
+  rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'au 2ᵉ rang', 'au 3ᵉ rang', 'en bas'] }, circuitEnds: 'Tournez ou tracez · câble {a} ↔ lampe {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
   rummageRisk: 'La rue écoute. Une erreur et c’est fini.',
+  thread: 'Soupesez le plus discret de chaque paire. Deux paires légères ? Prenez la troisième.',
+  threadNo: 'Filetage {code}', threadPair: 'Les deux {code} vont ensemble.',
+  booth: 'Une lettre par bureau, un chiffre par tour. Touchez un carton pour repérer les deux autres possibles.',
+  boothNo: 'Bureau et tour {code}', boothPair: '{code} ↔ {other}',
   parcelHint: 'Testez deux numéros pairs à ●, puis un voisin à ● du bon.',
   sealHint: 'Testez deux sachets à ● par sceau. Pas de métal dans les deux ? Prenez le troisième.',
   parcelNo: 'N° {code}', parcelPair: 'N° {code} ↔ {other}',
@@ -216,8 +237,8 @@ export const scavengeFr = {
     garage: {
       workbench: reach('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents, puis remord. Entre les mâchoires, un paquet de ressorts. Derrière, une batterie.', 'vice'),
       locker: pins('Quelques clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée. Reste un bout de fil raide.'),
-      storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge', 'parts'),
-      shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
+      storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge visée', 'parts'),
+      shelves: rummage('Les cartons du magasinier', 'Gérard rangeait les pièces par filetage. Les deux cartons de pièces portent le même repère. Si l’un est léger, son jumeau ne vaut rien non plus.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
       toolchest: stack('Le tiroir du bas', 'Les clés ont été jetées en travers du tiroir. Gérard a marqué à la craie les deux qui coincent la boîte de ressorts.', 'wrench'),
       wreck: haul('Fin de course', 'Deux caisses sous l’épave, attachées ensemble. À chaque accroc, le cliquet du pont lâche un cran et la voiture descend d’un doigt.', 'crate'),
       crossbow: rings('La housse du motard', 'Une housse en toile est roulée sous l’établi, la fermeture tenue par un petit cadenas à bagues. Une hirondelle est gravée sur le corps du cadenas. Quelque chose de long et de rigide pèse à l’intérieur.'),
@@ -249,7 +270,7 @@ export const scavengeFr = {
       cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
       bicycle: timing('Dernière tournée', 'Le vélo de la Factrice est sur sa béquille, roue avant encore en mouvement. Deux lettres sont prises dans les rayons. Tant qu’elles y sont, la roue ne se démonte pas.', 'Saisir la lettre', 'letters'),
-      minitel: directory('3615 PLANQUE', 'La pluie a lavé l’avis de passage. Trois numéros ont tenu. Le Minitel du facteur, lui, fonctionne encore.'),
+      minitel: directory('3615 PLANQUE', 'Sur l’avis de passage du facteur, trois numéros ont résisté à la pluie.'),
     },
     police: {
       radios: circuit('Veuillez patienter', 'Les batteries restent prisonnières du chargeur sans courant. Une prise noircie de chaque côté de la carte.'),
@@ -263,7 +284,7 @@ export const scavengeFr = {
       pa: howl('Une minute de larsen', 'La sono de la Maire hurle encore : le micro entend sa propre enceinte. Dans la rue, des têtes se tournent. Débranchée d’un coup, elle claquerait jusqu’à l’église.'),
       sideboard: rings('L’argenterie', 'La Maire a cadenassé son buffet d’apparat : trois bagues, une cocarde, et la seule date qu’elle n’oublie jamais. Dedans, surtout des rallonges, les guirlandes du 14 Juillet roulées avec soin, et le registre des réclamations. Votre nom y figure deux fois, pour la tondeuse.'),
       chairs: timing('Chaises musicales en conseil réduit', 'La pile de chaises tangue. À chaque balancement, le dossier de celle du dessus revient à portée de main. Deux chaises, et j’ai mes ressorts.', 'Attraper la chaise', 'chairs'),
-      leaflets: rummage('Fin de campagne', 'Sous l’estrade, une rangée de cartons de campagne. Deux ne contiennent pas des tracts mais les planches et les ferrures du stand démonté. Chaque carton qu’on tire fait grincer l’estrade.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
+      leaflets: rummage('Fin de campagne', 'Le stand a changé de bureau entre les deux tours. Les deux cartons de bois portent des lettres et des chiffres différents.', 'Soupeser', ['Urne en tôle', 'Caisse à badges', '« Votez utile »', '« Avec vous »', '« Ensemble »', '« Fragile »'], 'Lourd, ça cogne : du bois', ['Léger : des tracts', 'Ça froisse : des affiches'], 'weigh'),
       siren: circuit('L’essai du mercredi', 'Le calendrier des essais est collé dans le boîtier. Sous la poussière, deux contacts en laiton brillent encore.'),
     },
   } satisfies PuzzleBook,
