@@ -144,6 +144,27 @@ describe.each(PUZZLE_LEVELS)('the howl at level %i', level => {
 describe('the street', () => {
   const shape = PUZZLE_CURVE[1].howl;
 
+  it('only reveals a drifting pocket while listening after finding silence on the current note', () => {
+    const howl = new Howl(createRng(7), shape);
+    howl.cupped = true;
+    expect(howl.pocket).toBeNull();
+    const silence = levels(howl).find(p => !p.level)!.at;
+    howl.mic = silence;
+    howl.carry(silence);
+    howl.update(.02);
+    const first = howl.pocket!;
+    expect(first).not.toBeNull();
+    howl.carry(first);
+    howl.update(.25);
+    expect(howl.pocket).not.toEqual(first);
+    howl.cupped = false;
+    expect(howl.pocket).toBeNull();
+    howl.cupped = true;
+    howl.update(HOWL.dying);
+    expect(howl.dead).toBe(1);
+    expect(howl.pocket).toBeNull();
+  });
+
   it('lets a hand over the grille trade reach for a quieter crossing without silencing a note', () => {
     const loud = new Howl(createRng(4), { ...shape, drift: 0 });
     const muffled = new Howl(createRng(4), { ...shape, drift: 0 });

@@ -103,6 +103,16 @@ function on({ x, y, angle }: StackPiece, along: number, across: number): Point {
   return { x: x + Math.cos(a) * along - Math.sin(a) * across, y: y + Math.sin(a) * along + Math.cos(a) * across };
 }
 
+/** Corners of the checked piece, in fractions of the piece resting on it.
+ * The chalk rubbing is clipped to their common area, even on parallel boards. */
+export function rubbing(checked: StackPiece, above: StackPiece): Point[] {
+  const x = checked.length / 2, y = checked.width / 2;
+  return [on(checked, -x, -y), on(checked, x, -y), on(checked, x, y), on(checked, -x, y)].map(corner => {
+    const local = seenFrom(above, corner);
+    return { x: .5 + local.x / above.length, y: .5 + local.y / above.width };
+  });
+}
+
 /** The longest run down the middle of a piece, as wide as a mark, that nothing above it hides; and how far from its centre that run's middle is. */
 function longestVisible(piece: StackPiece, above: readonly StackPiece[]): { readonly run: number; readonly middle: number } {
   const step = 0.5, edge = STACK_MARK.width / 2;

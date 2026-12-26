@@ -15,7 +15,7 @@ import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, probeCost } from './rummage';
 import { spotRng } from './scavenge';
 import { Stack, stackCut } from './stack';
-import { noiseKey, rummageNoise, streetNoise } from './street-noise';
+import { noiseKey, RECORD_RIM_NOISE, rummageNoise, streetNoise } from './street-noise';
 import type { GameState } from './types';
 import { PAN_ROOM, Weighing } from './weighing';
 
@@ -32,7 +32,7 @@ export type SearchMove =
   | { kind: 'haul'; position: number; pulls: number }
   | { kind: 'reach'; brought: number; trips: number }
   | { kind: 'howl'; dead: number; heads: number }
-  | { kind: 'records'; album: number; landed: boolean; aim?: Aim }
+  | { kind: 'records'; album: number; landed: boolean; aim?: Aim; rim?: true }
   | { kind: 'directory'; page: 'index' | 'address'; path?: readonly number[] }
   | { kind: 'vachette'; gates: number; untimed: boolean }
   | { kind: 'reveal'; found: boolean };
@@ -113,7 +113,8 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       break;
     case 'records': {
       if (!count(album, 2) || typeof landed !== 'boolean') return;
-      const { aim } = raw as { aim?: Partial<Aim> };
+      const { aim, rim } = raw as { aim?: Partial<Aim>; rim?: unknown };
+      if (rim !== undefined) return rim === true && landed && aim === undefined ? { kind, album, landed, rim } : undefined;
       if (aim === undefined) return { kind, album, landed };
       if (!landed && aim && count(aim.power, 100) && count(aim.loft, 100)) return { kind, album, landed, aim: { power: aim.power, loft: aim.loft } };
       break;
@@ -147,9 +148,9 @@ export function searchOrigin(state: GameState, saved: PaidSearch) {
     const shape = PUZZLE_CURVE[puzzleLevel(state)].rummage;
     const noise = saved.move.probed.reduce((n, i) => n + probeCost(i, shape), 0);
     heard = rummageNoise(noise, shape.noise);
-    if (heard > streetNoise(state)) return;
-    if (heard) flags[noiseKey(state, where)] = streetNoise(state) - heard;
-  }
+  } else if (saved.move.kind === 'records' && saved.move.rim) heard = RECORD_RIM_NOISE;
+  if (heard > streetNoise(state)) return;
+  if (heard) flags[noiseKey(state, where)] = streetNoise(state) - heard;
   const before: GameState = { ...rest, where, flags, hoursLeft: saved.hoursBefore };
   if (saved.attempt === searchAttemptKey(before)) return { before, heard };
 }

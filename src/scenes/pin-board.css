@@ -12,6 +12,17 @@
 .pin-wire-ink { stroke: #1b130b; stroke-width: 6; }
 .pin-wire { stroke: #939384; stroke-width: 3.5; }
 .pin-wire-glint { stroke: #fff0cf; stroke-width: 1.4; transform: translateY(-.7px); }
+.pin-wrap { filter: drop-shadow(0 2px 1px #130a03bd); }
+.pin-wrap-back { fill: #b98548; stroke: #341805; stroke-width: 1.6; }
+.pin-wrap-fold { fill: none; stroke: #764119; stroke-width: 1.8; }
+.pin-wrap-glint { fill: none; stroke: #ffe4a6; stroke-width: 1.7; }
+.pin-braced .pin-wrap-back { fill: #fee5a7; }
+.pin-aligned .pin-wrap-back { fill: #ceff97; stroke: #314217; }
+.pin-aligned .pin-wrap-fold { stroke: #587131; }
+.pin-witness { filter: drop-shadow(0 1px 1px #1a0d05); }
+.pin-witness rect { fill: #ffe7a73b; }
+.pin-witness path { fill: none; stroke: #ffe6aa; stroke-width: 2; stroke-linecap: round; }
+.pin-scene:has(.pin-aligned) .pin-witness path { stroke: #ceff97; }
 /* Where the brass pin ends: what has to come level with the edge. */
 .pin-cut { fill: none; stroke: #fff4cf; stroke-width: 2.6; }
 .pin-level .pin-cut { stroke: #fffdf0; stroke-width: 3.6; }

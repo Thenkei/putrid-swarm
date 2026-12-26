@@ -116,6 +116,29 @@ export class Haul {
   /** Maximum safe strain at the entrance. The mark stays put while the snag is coming through. */
   get limit(): number { return this.next ? 1 - this.cost(this.next) : 1; }
 
+  /** What the gauge will read on reaching the next snag in this grip. Once it
+   *  bites, keep the entry reading until it clears or the line slips back. */
+  get entryStrain(): number | null {
+    const snag = this.next;
+    if (!snag) return null;
+    const distance = snag.at - this.position;
+    const perLength = distance >= 0 ? this.strainRate / this.speed : this.cost(snag) / SNAG_WIDTH;
+    return this.strain + distance * perLength;
+  }
+
+  /** Is there room for the entire snag and a moment for the player to release? */
+  get tightEntry(): boolean {
+    const entry = this.entryStrain;
+    return entry !== null && this.limit - entry <= 1 - RELEASE_AT;
+  }
+
+  /** Wait until there's room for the next snag or the run home, including
+   *  time to let go. A long stretch may need another pull even at full slack. */
+  get needsRest(): boolean {
+    if (this.pulling || this.strain <= 0.01) return false;
+    return this.next ? this.tightEntry : this.strain + (1 - this.position) / this.speed * this.strainRate >= RELEASE_AT;
+  }
+
   /** A grip that can finish its snag should keep going until it clears, even past the mark.
    *  Allow one last simulation step of strain at the far end of each stretch. */
   get easeOff(): boolean {
@@ -131,8 +154,7 @@ export class Haul {
     if (this.strain >= RELEASE_AT) return true;
     // Let clear line travel. Give a fresh grip at least half the reaction window to get moving.
     const until = (snag.at - this.position) / this.speed;
-    return until <= REACTION && this.strain > this.strainRate * REACTION / 2
-      && this.strain + this.strainRate * until + this.cost(snag) >= RELEASE_AT;
+    return until <= REACTION && this.strain > this.strainRate * REACTION / 2 && this.tightEntry;
   }
 
   /** Takes hold. Returns the minutes of daylight this pull costs. */

@@ -42,7 +42,26 @@ describe('resuming a paid search', () => {
       { kind: 'directory', page: 'address', path: [0] },
       { kind: 'records', album: 0, landed: false, aim: { power: 101, loft: 85 } },
       { kind: 'records', album: 1, landed: false, aim: { power: 100, loft: -1 } },
+      { kind: 'records', album: 0, landed: false, rim: true },
+      { kind: 'records', album: 1, landed: true, rim: true, aim: { power: 50, loft: 85 } },
     ] as const) expect(roundTrip(move)).toBeUndefined();
+  });
+
+  it('keeps the clatter of a rim shot through repeated reloads without charging again', () => {
+    const room = visit('grocery', 2);
+    const move = { kind: 'records', album: 2, landed: true, rim: true } as const;
+    expect(resume(pay(room, 5, move)).paidSearch).toBeUndefined(); // no recorded noise to restore
+    const before = makeNoise(room, 2);
+    const paid = pay(before, 5, move);
+    const saved = resume(resume(makeNoise(paid, 1)));
+    expect(saved.paidSearch?.move).toEqual(move);
+    expect(streetNoise(saved)).toBe(3);
+    const { before: origin, heard } = searchOrigin(saved, saved.paidSearch!)!;
+    expect(heard).toBe(1);
+    expect(streetNoise(origin)).toBe(2);
+    const result = prepare(origin, 5);
+    expect(streetNoise(makeNoise(result.success.state, heard))).toBe(3);
+    expect(result.success.loot).toEqual(prepare(before, 5).success.loot);
   });
 
   it('can finish the last allowed search at the police station, with no more time or allowance for another', () => {

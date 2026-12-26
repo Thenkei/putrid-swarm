@@ -92,6 +92,8 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   await stopWhen(page, false);
   await inPicture();
   assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'it counts as the button goes down');
+  assert.equal(await page.locator('.catch-shut.catch-missed').count(), 1);
+  assert.ok(await page.locator('.catch-miss path').evaluate(path => path.getTotalLength() > 10), 'the miss is chalked back to the arc');
   await page.mouse.up();
   await page.mouse.down();
   await page.mouse.up();
@@ -165,6 +167,8 @@ async function phone({ page, open, collected, read, status, shot }) {
   };
   const visit = await open('post', 'bicycle');
   await shot('letters');
+  await page.waitForFunction(() => document.querySelector('.catch-entry[display="inline"]') && !document.querySelector('.catch-ready'));
+  assert.equal((await read()).paidSearch, undefined, 'watching an approach costs nothing');
   await finger.down(await middle(page.locator(AIM)));
   assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'true');
   await take(page, status, () => finger.up());

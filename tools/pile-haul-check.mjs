@@ -24,6 +24,17 @@ const mouseOn = page => async () => {
 async function pile({ page, read, open, collected, shot }) {
   // Loose pieces come away for nothing, until they do not.
   const { game: rack } = await open('hardware', 'timber');
+  const blocked = page.locator('.stack-piece.marked:not([data-under=""])').first();
+  const contacts = (await blocked.getAttribute('data-under')).split(' ');
+  await blocked.focus();
+  await page.keyboard.down('Space');
+  await page.locator('.stack-piece.wedged').waitFor();
+  await page.keyboard.up('Space');
+  assert.equal(await page.locator('.stack-floor.testing').count(), 0);
+  assert.equal(await page.locator('.stack-rubbing').count(), contacts.length);
+  for (const i of contacts) assert.ok(await page.locator(`[data-piece="${i}"] .stack-rubbing`).isVisible());
+  assert.equal((await read()).paidSearch, undefined, 'chalk inspection is free');
+  await shot('pile-rubbing');
   const loose = () => page.evaluate(() => {
     const needed = new Set();
     const add = piece => {

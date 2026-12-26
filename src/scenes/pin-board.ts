@@ -19,13 +19,15 @@ const TRAVEL = 44;
 const TIP = 148;
 const PIN = { width: 18, longest: 64, driver: 26 } as const;
 /** A deliberate upward drag takes over from the timed push. Allow room to feel the edge on small screens. */
-const DRAG = { slack: 6, travel: 112 } as const;
+const DRAG = { slack: 6, travel: 112, braced: 184 } as const;
 const FINE_STEP = 1 / 16;
 /** Pins stand this far apart, or as far as the window lets the most of them. */
 const APART = 52;
 /** Where the wire comes from, out of the picture, and where it goes in. */
 const OUTSIDE: Point = { x: 494, y: 112 };
 const MOUTH: Point = { x: 346, y: 151 };
+/** Tape wound round the long arm of the pick travels twice as far as the hidden tip. */
+const WRAP = { x: 416, travel: TRAVEL * 2 } as const;
 /** The barrel shuts on a pin again and again: how often it shivers, and for how long. Whoever watches knows which one. */
 const SHIVER = { every: 2.2, seconds: 0.45 } as const;
 
@@ -102,11 +104,20 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   const strandPaths = () => ['pin-wire-ink', 'pin-wire', 'pin-wire-glint'].map(name => svg('path', { class: name }));
   const wire = strandPaths();
   const broken = strandPaths();
+  const tape = svg('g', { class: 'pin-wrap' }, [
+    svg('path', { class: 'pin-wrap-back', d: 'M-14 -5L-7 -6 15 -5 14 5 -11 6 -14 4Z' }),
+    svg('path', { class: 'pin-wrap-fold', d: 'M-9 -5l4 10M-2 -5l4 10M6 -5l4 10' }),
+    svg('path', { class: 'pin-wrap-glint', d: 'M-12 -3h7m3 -.5h8m2 0h5' }),
+  ]);
+  const witness = svg('g', { class: 'pin-witness', transform: move({ x: WRAP.x, y: EDGE }) }, [
+    svg('rect', { x: -40, y: -shape.play * WRAP.travel, width: 80, height: shape.play * WRAP.travel }),
+    svg('path', { d: 'M-43 0h26M17 0h24m-76 -4l5 4 -5 4M35 -4l-5 4 5 4' }),
+  ]);
   const picture = view('pin-scene', [svg('g', {}, [
     ...setting(desk.room, desk.floor), svg('g', { transform: 'translate(190 164)' }, [shade(180, 8)]), shackle, painted(PIN_BODIES[spot]!, 72, 2, 268, 164),
     svg('rect', { class: 'pin-band pin-band-shell', x: WINDOW.left, y: EDGE - shape.play * TRAVEL, width: WINDOW.right - WINDOW.left, height: shape.play * TRAVEL }),
     svg('path', { class: 'pin-line', d: `M${WINDOW.left} ${EDGE}H${WINDOW.right}` }),
-    ...columns.map(({ root }) => root), ...broken, ...wire,
+    ...columns.map(({ root }) => root), witness, ...broken, ...wire, tape,
   ])]);
 
   const buttons = columns.map((_, pin) => el('button', { class: 'salvage-piece', text: String(pin + 1) }));
@@ -118,6 +129,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     const next = lock.pinched;
     if (next !== undefined) desk.progress({ kind: 'pins', held: lock.held, height: lock.heights[next]!, pushes: lock.pushes });
   };
+  let braced = false;
   const tell = (): void => {
     buttons.forEach((button, pin) => {
       const holds = lock.holds(pin);
@@ -126,8 +138,11 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
       // What the eye reads off the picture: which one stands higher than the others, and which are done with.
       button.setAttribute('aria-label', fmt(holds ? s.placed : pin === lock.pinched ? s.pinched : s.pin, { n: pin + 1 }));
     });
-    if (lock.pushing === lock.pinched && lock.heights[lock.pushing]! >= lock.cuts[lock.pushing]!) {
-      return desk.status(fmt(s.release, { n: lock.pushing + 1 }), false);
+    if (!lock.pushes) return desk.status(s.start, false);
+    if (lock.pushing !== null) {
+      if (lock.pushing !== lock.pinched) return desk.status(fmt(s.loose, { n: lock.pushing + 1 }), false);
+      if (lock.heights[lock.pushing]! >= lock.cuts[lock.pushing]!) return desk.status(fmt(s.release, { n: lock.pushing + 1 }), false);
+      if (braced) return desk.status(s.braced, false);
     }
     const pushes = lost > 0 ? fmt(s.fumbled, { n: lock.pushes, duration: durationLabel(lost / 60) }) : fmt(s.pushes, { n: lock.pushes, free: lock.free });
     desk.status(`${pushes} · ${fmt(s.set, { n: lock.held, total: shape.pins })}`, lost > 0);
@@ -156,10 +171,18 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     });
     const { x, y } = tip;
     const hook = `L${(x + 13).toFixed(1)} ${(y + 5).toFixed(1)}Q${(x + 2).toFixed(1)} ${(y + 7).toFixed(1)} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    // The chalk on the bench and the wrap stay visible even when a thumb covers the cut.
+    const binding = lock.pushing === lock.pinched;
+    const gap = lock.cuts[last]! - lock.heights[last]!;
+    const wrap = binding ? EDGE + gap * WRAP.travel : OUTSIDE.y;
+    setSvg(witness, { display: binding ? 'inline' : 'none' });
+    tape.classList.toggle('pin-aligned', binding && gap <= 0);
+    tape.classList.toggle('pin-braced', braced);
+    setSvg(tape, { display: snapped ? 'none' : 'inline', transform: move({ x: WRAP.x, y: wrap }) });
     if (snapped) {
       strand(broken, `M${(x + 30).toFixed(1)} ${(y + 9).toFixed(1)}${hook}`);
       strand(wire, `M${OUTSIDE.x} ${OUTSIDE.y}Q${MOUTH.x + 40} ${MOUTH.y - 6} ${MOUTH.x - 12} ${MOUTH.y - 8}`);
-    } else strand(wire, `M${OUTSIDE.x} ${OUTSIDE.y}Q${MOUTH.x + 40} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
+    } else strand(wire, `M${OUTSIDE.x} ${wrap - 7}L${WRAP.x} ${wrap}C${WRAP.x - 32} ${wrap} ${MOUTH.x + 36} ${MOUTH.y} ${MOUTH.x} ${MOUTH.y}${hook}`);
     // The lock lies on its side: open, the shackle springs out to the left.
     setSvg(shackle, { transform: move({ x: -15 * Math.min(1, open * 1.6), y: 0 }) });
   };
@@ -175,8 +198,15 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     save();
     tell();
   };
+  const brace = (): void => {
+    if (braced || !lock.brace()) return;
+    braced = true;
+    audio.play('knob', 0.26, 0.8);
+    tell();
+  };
   const letGo = (): void => {
     drag = null;
+    braced = false;
     const pin = lock.pushing;
     if (pin === null) return;
     showHeld(buttons[pin]!, false);
@@ -197,21 +227,33 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
     showHeld(button, false);
     holdByButton(button, { held: () => !drag && lock.pushing === pin, take: () => take(pin), letGo });
     button.addEventListener('keydown', event => {
-      if (event.key !== 'ArrowUp' || lock.pushing !== pin) return;
+      if (lock.pushing !== pin || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
       event.preventDefault();
-      if (!event.repeat) advance(0, lock.lift(FINE_STEP));
+      if (event.repeat) return;
+      if (event.key === 'ArrowDown') brace();
+      else advance(0, lock.lift(FINE_STEP));
     });
   });
   holdInPicture(picture, event => {
     if (lock.pushing !== null) return;
     const { x } = pointIn(picture, event);
     take(columns.reduce((nearest, column, pin) => Math.abs(column.x - x) < Math.abs(columns[nearest]!.x - x) ? pin : nearest, 0));
-    if (lock.pushing !== null) drag = { id: event.pointerId, y: event.clientY - DRAG.slack, start: lock.heights[lock.pushing]! };
+    if (lock.pushing !== null) drag = { id: event.pointerId, y: event.clientY, start: lock.heights[lock.pushing]! };
   }, () => { if (drag) letGo(); });
   picture.addEventListener('pointermove', event => {
     const pointer = event as PointerEvent;
     if (!drag || pointer.pointerId !== drag.id || lock.pushing === null) return;
-    const aim = drag.start + (drag.y - pointer.clientY) / DRAG.travel;
+    // Ease down to rest against the barrel at the height already reached. From
+    // here the longer stroke lets a shaky hand work up to the edge in stages.
+    if (pointer.clientY > drag.y + (braced ? 0 : DRAG.slack)) {
+      brace();
+      if (braced) {
+        drag.y = pointer.clientY;
+        drag.start = lock.heights[lock.pushing]!;
+      }
+      return;
+    }
+    const aim = drag.start + (drag.y - pointer.clientY - DRAG.slack) / (braced ? DRAG.braced : DRAG.travel);
     const lift = aim - lock.heights[lock.pushing]!;
     if (lift > 0) advance(0, lock.lift(lift));
   });

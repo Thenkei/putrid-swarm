@@ -66,6 +66,13 @@ try {
       assert.ok(await first.evaluate(cell => cell.classList.contains('snag')));
       assert.ok(await fit.isDisabled());
       await shot(mode + '-snag');
+      if (mode !== 'keys') {
+        await pressThing(first);
+        await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+        for (const i of path.slice(1)) await pressThing(cells.nth(i));
+        assert.ok(await fit.isEnabled(), 'tap to correct and finish a draft after looking away');
+        assert.equal((await read()).paidSearch, undefined, 'editing a draft is free');
+      }
       await pressThing(page.locator('.wire-actions button').first());
       assert.equal((await read()).paidSearch, undefined);
 
@@ -79,6 +86,7 @@ try {
       await draw([path[0], path[1], path[0], ...path.slice(1)], mode === 'mouse');
       assert.ok(await fit.isEnabled(), await status());
       assert.deepEqual(await wire(), wires, 'preview leaves pieces untouched');
+      assert.equal(await cells.evaluateAll(nodes => nodes.reduce((sum, node) => sum + Number(node.dataset.twist || 0), 0)), cost);
       assert.deepEqual((await read()).paidSearch, before.paidSearch, 'preview neither charges nor saves');
       assert.match(await status(), new RegExp(String(cost)));
       if (mode === 'keys') assert.match(await status(), new RegExp('−' + cost + ' min'));

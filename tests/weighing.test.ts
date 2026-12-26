@@ -47,6 +47,61 @@ describe('the scales', () => {
     for (const seed of SEEDS) expect(sizeUp(deal(seed, level))).toBe(0);
   });
 
+  it.each(PUZZLE_LEVELS)('pairs honest tickets, never the answer, and lets a reader finish early at level %i', level => {
+    for (const seed of SEEDS) {
+      const scales = deal(seed, level);
+      const { goods, tags, target } = scales;
+      const lots = new Set<string>();
+      const readings = goods.map((_, i) => scales.preview(i, true));
+      expect(readings.every(weight => weight === null)).toBe(true);
+      for (const [i, tag] of tags.entries()) {
+        if (tag) {
+          expect(tag.other).not.toBe(i);
+          expect(tags[tag.other]).toEqual({ letter: tag.letter, total: tag.total, other: i });
+          expect(tag.total).toBe(goods[i]! + goods[tag.other]!);
+          expect(tag.total).not.toBe(target);
+          if (lots.has(tag.letter)) continue;
+          lots.add(tag.letter);
+        }
+        expect(scales.move(i)).toBe('light');
+        readings[i] = scales.load;
+        if (tag) {
+          readings[tag.other] = tag.total - scales.load;
+          expect(scales.inferred(tag.other)).toBe(readings[tag.other]);
+          expect(scales.preview(tag.other, true)).toBe(tag.total);
+          expect(scales.known.has(tag.other)).toBe(false);
+        }
+        scales.move(i);
+      }
+      expect(lots.size).toBe(Math.floor(goods.length / 2));
+      expect(readings).toEqual(goods);
+      expect(scales.weighings).toBe(Math.ceil(goods.length / 2));
+      const a = readings.findIndex((weight, i) => readings.some((other, j) => j !== i && weight! + other! === target));
+      expect(scales.move(a)).toBe('light');
+      const b = readings.findIndex((weight, i) => i !== a && weight === scales.missing);
+      expect(scales.preview(b, true)).toBe(target);
+      expect(scales.move(b)).toBe('level');
+      expect(scales.weighings).toBeLessThan(scales.free);
+    }
+  });
+
+  it('rebuilds calculated weights from a saved pan and leaves its actual weighings alone', () => {
+    const scales = deal(17, 2);
+    const i = scales.tags.findIndex(Boolean), mate = scales.tags[i]!.other;
+    scales.move(mate);
+    const restored = deal(17, 2);
+    expect(restored.resume(scales.on, [...scales.known], scales.weighings)).toBe(true);
+    expect(restored.tags).toEqual(scales.tags);
+    expect(restored.inferred(i)).toBe(scales.goods[i]);
+    expect(restored.preview(i, true)).toBe(scales.tags[i]!.total);
+    expect(restored.known).toEqual(new Set([mate]));
+    expect(restored.weighings).toBe(1);
+    restored.move(mate);
+    restored.move(i);
+    expect(restored.inferred(i)).toBeNull();
+    expect(restored.weighings).toBe(2);
+  });
+
   it.each(PUZZLE_LEVELS)('is not to be had by putting two things on and hoping, at level %i', level => {
     const results = SEEDS.map(seed => {
       const scales = deal(seed, level);

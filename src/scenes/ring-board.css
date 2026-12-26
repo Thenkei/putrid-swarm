@@ -43,6 +43,13 @@
 .ring-testing .ring-shackle, .ring-scene:has(.ring-test:hover) .ring-shackle { filter: brightness(1.25) drop-shadow(0 0 2px #eeb462); }
 .ring-marks { display: none; fill: #3e2513; stroke: #2a190d; stroke-width: 1.4; }
 .ring-testing .ring-index { display: none; }
+.ring-testing .ring-near .ring-index {
+  display: inline;
+  stroke: #fff9cb;
+  stroke-width: 5;
+  filter: drop-shadow(0 2px 0 #492303);
+}
+.ring-testing .ring-near { opacity: .94; }
 .ring-testing .ring-marks { display: inline; }
 .ring-marks .ring-gives { fill: #fff1b7; }
 .ring-stage ~ .salvage-piece.held { background: #f5d79d; color: #372914; }

@@ -15,12 +15,13 @@ import { Shake } from './shake';
 export interface Earshot {
   /** The street has just heard this much of it. */
   readonly street: (noise: number) => void;
+  /** Leave with one good box and give up the other. */
+  readonly takeBox: (() => void) | undefined;
+  readonly boxContents?: (() => HTMLElement) | undefined;
   /** The Mower's own bench: he is told of when it opens, then again from the first box shaken on. */
   readonly bench?: {
     readonly tell: (shaken: boolean) => void;
     readonly update: (dt: number) => void;
-    /** Goes off with the one box found, and gives up the other. */
-    readonly leave: (() => void) | undefined;
   };
 }
 
@@ -93,7 +94,7 @@ interface Grip {
  * Six containers and a bag. Pressing one takes it in hand; carrying it to and fro, pressing it again or its button tests
  * it, which says what is inside and makes noise; dropping it in the bag keeps it.
  */
-export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, { street, bench }: Earshot): void {
+export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, { street, bench, takeBox, boxContents }: Earshot): void {
   const s = S().scavenge;
   const pile = new Rummage(rng, shape);
   if (desk.resume?.kind === 'rummage') {
@@ -218,7 +219,18 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
 
   const probe = desk.button(puzzle.probe, () => { if (test()) onwards(); });
   const keep = desk.button(s.rummageTake, take);
-  const leave = bench?.leave ? desk.button(s.benchLeave, bench.leave) : null;
+  // A ticket occupies the space the first box left. Don't move either live
+  // control under the finger that just put that box away.
+  const leave = takeBox ? desk.button(s.rummageLeave, () => {
+    if (pile.found === 1 && !grip) takeBox();
+  }) : null;
+  let quotedNoise = -1;
+  if (leave) {
+    leave.classList.add('rummage-leave');
+    leave.setAttribute('aria-label', s.benchLeave);
+    leave.title = s.benchLeave;
+    scene.append(leave);
+  }
   /** What was pressed has done its work: on to the bag with what is worth it, or to the next container. */
   const onwards = (): void => {
     if (wanted(inHand)) keep.focus({ preventScroll: true });
@@ -244,8 +256,10 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
       root.style.removeProperty('--progress');
     }
   };
+  const slot = (at: number) => `${1 + Math.floor(at / COLUMNS)} / ${at % COLUMNS + 1}`;
   boxes.forEach((box, at) => {
     const { root } = box;
+    root.style.gridArea = slot(at);
     root.tabIndex = at === 0 ? 0 : -1;
     pressed(root, event => {
       if (grip || root.disabled) return;
@@ -326,9 +340,22 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     for (const [button, label] of [[probe, puzzle.probe], [keep, s.rummageTake]] as const) button.setAttribute('aria-label', inHand ? `${label} · ${inHand.name}` : label);
     bag.classList.toggle('ready', wanted(inHand));
     if (inHand) say(inHand, !untested ? said(inHand) : canTest ? s.rummageUnknown : s.rummageTooLoud, known(inHand));
+    else if (pile.found === 1 && leave) say(null, s.rummageChoice, 'good');
     else if (last) say(last, s.rummageKept, 'good');
     else say(null, s.rummageHow[puzzle.sound], 'unknown');
-    if (leave) leave.hidden = pile.found !== 1;
+    if (leave) {
+      leave.hidden = pile.found !== 1;
+      if (!leave.hidden) {
+        leave.style.gridArea = slot(boxes.findIndex(box => pile.isTaken(box.item)));
+        if (boxContents && quotedNoise !== heard()) {
+          quotedNoise = heard();
+          const contents = boxContents();
+          leave.replaceChildren(s.rummageLeave, contents);
+          const items = [...contents.querySelectorAll<HTMLElement>('.res')].map(chip => chip.title + ' ' + chip.dataset.amount);
+          leave.setAttribute('aria-description', items.join(', ') || '+0');
+        }
+      }
+    }
     const used = pile.noiseUsed, after = used + (canTest ? pile.cost(inHand!.item) : 0);
     cost.textContent = fmt(s.rummageNoise, { n: used, max: shape.noise });
     const alert = rummageNoise(after, shape.noise) > heard();
@@ -378,7 +405,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     draw(dt);
   });
 
-  const field = el('div', { class: 'scene-bench' }, [meter, scene, telling, el('div', { class: 'rummage-actions' }, [probe, keep]), leave]);
+  const field = el('div', { class: 'scene-bench' }, [meter, scene, telling, el('div', { class: 'rummage-actions' }, [probe, keep])]);
   for (const box of boxes) if (pile.isTaken(box.item)) putIn(box, false);
   paint();
   draw(0);

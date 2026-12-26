@@ -190,6 +190,50 @@ describe('the hand in a reach', () => {
     expect([reach.depth, reach.trips, reach.waiting]).toEqual([0, 0, false]);
   });
 
+  function park(shape: ReachShape): Reach {
+    const reach = new Reach(createRng(7), shape);
+    reach.waitAtEdge();
+    for (let frame = 0; frame < 60 * 20 && !reach.opening; frame++) reach.update(FRAME);
+    expect(reach.opening).toBe(true);
+    return reach;
+  }
+
+  it('warns a laden hand when there is still time to get out, before the vice gives its start', () => {
+    const reach = park(PUZZLE_CURVE[2].reach);
+    reach.reach();
+    for (let frame = 0; frame < 60 * 2 && !reach.lastChance; frame++) reach.update(FRAME);
+    expect([reach.lastChance, reach.warning, reach.laden]).toEqual([true, false, true]);
+    reach.update(0.2);
+    reach.release();
+    expect(reach.update(REACH.laden)).toContain('out');
+    expect(reach.caught).toBeNull();
+  });
+
+  it('recognises a late start even if the player releases the instant they grab', () => {
+    const reach = park(shape);
+    reach.update(reach.untilBlow - 0.8);
+    reach.reach();
+    until(reach, 'grab', true);
+    reach.release();
+    expect(reach.update(REACH.laden)).toContain('caught');
+    expect(reach.caught).toBe('late');
+  });
+
+  it('distinguishes a short gap, going late, holding on and releasing too late', () => {
+    for (const miss of ['short', 'late', 'held', 'slow']) {
+      const reach = miss === 'short' ? new Reach(createRng(7), shape) : park(shape);
+      if (miss === 'late') reach.update(reach.untilBlow - 0.3);
+      reach.reach();
+      if (miss === 'slow') {
+        reach.update(reach.untilBlow - 0.2);
+        expect(reach.laden).toBe(true);
+        reach.release();
+      }
+      expect(reach.update(3)).toContain('caught');
+      expect(reach.caught).toBe(miss);
+    }
+  });
+
   it('waits at the lip while the thing is down, and goes no further', () => {
     const reach = new Reach(createRng(3), shape);
     reach.reach();

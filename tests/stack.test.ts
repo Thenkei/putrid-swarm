@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
 import { createRng } from '../src/core/rng';
-import { contact, covers, Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut } from '../src/core/stack';
+import { contact, covers, rubbing, Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut } from '../src/core/stack';
 
 const SEEDS = Array.from({ length: 60 }, (_, seed) => seed);
 /** One spot for each way a pile is cut: long things, crowd barriers, election boards. */
@@ -15,6 +15,21 @@ function nextUseful(pile: Stack): number {
   for (let above = pile.resting(piece); above.length > 0; above = pile.resting(piece)) piece = above[0]!;
   return piece;
 }
+
+it('projects chalk onto the upper piece at the crossing, including parallel and oblique pieces', () => {
+  const top = { x: 30, y: 28, width: 10, length: 20, angle: 90 };
+  const below = { ...top, x: 35, y: 30, width: 6, length: 36, angle: 0 };
+  const parallel = rubbing(top, top);
+  expect(parallel[0]!.x).toBeCloseTo(0);
+  expect(parallel[2]!.y).toBeCloseTo(1);
+  const points = rubbing(below, top);
+  expect(points[0]!.x).toBeCloseTo(.45);
+  expect(points[2]!.x).toBeCloseTo(.75);
+  expect(points[0]!.y).toBeGreaterThan(1);
+  expect(points[2]!.y).toBeLessThan(0);
+  const skew = rubbing({ ...below, angle: 45 }, top);
+  expect(skew[1]!.x - skew[0]!.x).toBeCloseTo(below.length / Math.SQRT2 / top.length);
+});
 
 describe.each(PILES)('the pile of $spot at level $level', ({ level, spot }) => {
   const shape = PUZZLE_CURVE[level].stack, cut = stackCut(spot);

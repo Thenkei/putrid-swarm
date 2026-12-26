@@ -6,16 +6,17 @@ import { launch } from './browser.mjs';
 import { leadCow } from './route-hands.mjs';
 
 const { newGame, prepareSearch, travelTo } = await tsImport('../src/core/game.ts', import.meta.url);
-const visit = travelTo({...newGame(11),day:3}, 'grocery');
-assert.ok(visit.ok);
-const state = visit.value.state;
-const save = {...state,encounter:null,outing:{...state.outing,major:true}};
-const preview = prepareSearch(save,6);
-assert.ok(preview.ok);
 const browser = await launch();
 
 try {
-  for (const mode of ['timed','untimed','late']) {
+  for (const [mode,day] of [['timed',3],['untimed',3],['late',3],['timed',4],['timed',6],['untimed',6]]) {
+    const visit = travelTo({...newGame(11),day}, 'grocery');
+    assert.ok(visit.ok);
+    const state = visit.value.state;
+    const save = {...state,encounter:null,outing:{...state.outing,major:true}};
+    if (day > 3) save.flags = {...state.flags,'epic.familySeen':day};
+    const preview = prepareSearch(save,6);
+    assert.ok(preview.ok);
     const context = await browser.newContext({ viewport:{width:1280,height:720} });
     const page = await context.newPage();
     const away = await context.newPage();
@@ -28,7 +29,7 @@ try {
     await page.goto(process.argv[2] ?? 'http://localhost:5173/');
     await page.getByRole('button',{name:'Continuer',exact:true}).click();
     // On the first visit the family leaves the grocery before Hugo can enter the fair.
-    await page.getByRole('dialog',{name:'Devant l’épicerie'}).getByRole('button',{name:'OK'}).click();
+    if (day === 3) await page.getByRole('dialog',{name:'Devant l’épicerie'}).getByRole('button',{name:'OK'}).click();
     await away.goto('about:blank');
     // Disable the automation focus override so switching windows generates a real blur.
     for (const tab of [page,away]) {
@@ -73,8 +74,25 @@ try {
       await page.bringToFront();
       for (let gate=0;gate<3;gate++) {
         if (gate && mode === 'untimed') await leadCow(page);
-        await page.locator('.vachette-arena[data-in-band=true]').waitFor();
-        await buttons.click();
+        const stripe = page.locator('.vachette-gate[data-state=active]');
+        const slides = day > 3 && mode === 'timed' && gate > 0;
+        assert.equal(await stripe.getAttribute('data-slide'), !slides ? 'still' : gate === 1 ? 'away' : 'toward');
+        if (slides) {
+          const before = await stripe.evaluate(node => parseFloat(node.style.left));
+          await page.waitForFunction(({before, gate}) => {
+            const x = parseFloat(document.querySelector('.vachette-gate[data-state=active]').style.left);
+            return gate === 1 ? x > before : x < before;
+          }, {before, gate});
+        }
+        if (slides && gate === 2) {
+          // Slow her down as she approaches the oncoming band.
+          await page.waitForFunction(() => parseFloat(document.querySelector('.vachette-arena').style.getPropertyValue('--vachette-position')) >= 69);
+          await page.keyboard.down('Space');
+          await page.locator('.vachette-arena.braking').waitFor();
+        }
+        await page.waitForFunction(() => document.querySelector('.vachette-arena')?.dataset.inBand === 'true');
+        if (slides && gate === 2) await page.keyboard.up('Space');
+        else await buttons.click();
       }
       await buttons.click();
       const homebound = await read();
@@ -82,7 +100,7 @@ try {
       assert.equal(homebound.hoursLeft,preview.value.paid.hoursLeft);
       assert.ok(homebound.locations.grocery.searched.includes(6));
     }
-    console.log(mode+' fairground verified');
+    console.log('Day '+day+', '+mode+' fairground verified');
     await context.close();
   }
 } finally { await browser.close(); }

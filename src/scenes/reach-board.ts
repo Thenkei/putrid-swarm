@@ -151,7 +151,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   ]);
   const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), edge, carried, arm, ...scene.over])]);
 
-  const track = el('div', { class: 'scene-track' });
+  const trace = el('b', { class: 'reach-trace' });
+  const track = el('div', { class: 'scene-track' }, [trace]);
   const strip = el('div', { class: 'scene-gauge reach-beat' }, [el('span', { text: s.beat }), track]);
   // The beat is there to be heard: a reader gains nothing from its marks.
   strip.setAttribute('aria-hidden', 'true');
@@ -182,11 +183,12 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   };
   let time = 0;
   let sinceLift: number = MOTION.rise;
-  let caught = false;
+  // Under the beat, a chalk line records the last trip past the lip. The notch is the release.
+  let trip: { start: number; release?: number; end?: number } | null = null;
   let from: Point = { x: PINCH.back, y: PINCH.y };
   const underBy = (): number => Math.max(0, (reach.depth - REACH.lip) / (1 - REACH.lip));
   const openness = (): number => {
-    if (caught) return scene.stopped(underBy());
+    if (reach.caught) return scene.stopped(underBy());
     if (reach.down) return 0;
     const left = reach.untilBlow;
     const warned = left <= reachShape.warning ? Math.min(1, (reachShape.warning - left) / 0.08) : 0;
@@ -195,16 +197,17 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   };
   const draw = (): void => {
     scene.draw(openness());
-    const danger = reach.warning || caught;
+    const danger = reach.warning || !!reach.caught;
     bench.classList.toggle('reach-warning', danger);
+    bench.classList.toggle('reach-urgent', reach.lastChance);
     bench.classList.toggle('reach-opening', reach.opening);
     bench.classList.toggle('reach-laden', reach.laden);
     const label = reach.waiting ? s.withdraw : s.wait;
     if (wait.textContent !== label) wait.textContent = label;
-    wait.disabled = reach.reaching || reach.depth > REACH.lip || caught || reach.brought === REACH_THINGS;
+    wait.disabled = reach.reaching || reach.depth > REACH.lip || reach.brought === REACH_THINGS;
     wait.setAttribute('aria-pressed', String(reach.waiting));
     const withdraw = reach.reaching && (reach.laden || (danger && reach.depth > REACH.lip));
-    const action = withdraw ? s.back : reach.opening ? s.now : s.hold;
+    const action = reach.caught ? s.miss[reach.caught] : withdraw ? s.back : reach.opening ? s.now : s.hold;
     if (hold.textContent !== action) {
       if (reach.opening) audio.play('hand', 0.4, 1.3);
       hold.textContent = action;
@@ -220,6 +223,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
       const safe = i < reach.brought;
       const held = reach.laden && i === fetching;
       body.classList.toggle('reach-next', i === fetching && !held && !safe);
+      body.classList.toggle('reach-held', held);
       const home = safe || held ? carried : lying;
       if (body.parentNode !== home) home.append(body);
       const along = still ? 1 : flight;
@@ -231,6 +235,17 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
       setSvg(wanted, { display: safe ? 'none' : 'inline' });
     });
     for (const { node, age } of marks) node.style.right = `${(age / HEARD_SECONDS * 100).toFixed(2)}%`;
+    if (trip) {
+      if (reach.depth <= REACH.lip) trip.end ??= time;
+      const end = trip.end ?? time;
+      trace.style.right = `${(time - end) / HEARD_SECONDS * 100}%`;
+      trace.style.width = `${(end - trip.start) / HEARD_SECONDS * 100}%`;
+      if (trip.release !== undefined && end > trip.start) {
+        trace.classList.add('released');
+        trace.style.setProperty('--release', `${(trip.release - trip.start) / (end - trip.start) * 100}%`);
+      }
+      if (time - end > HEARD_SECONDS) trip = null;
+    }
   };
 
   const take = (): void => {
@@ -242,6 +257,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   };
   const letGo = (): void => {
     if (!reach.reaching) return;
+    if (trip && reach.depth > REACH.lip) trip.release = time;
     reach.release();
     showHeld(hold, false);
   };
@@ -265,6 +281,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
         case 'blow': cue(BEAT[trap].blow); mark(); break;
         case 'lift': sinceLift = 0; break;
         case 'under':
+          trip = { start: time };
+          trace.classList.remove('released');
           if (reach.toll > 0) lost += desk.fumble(reach.toll);
           audio.play('hand', 0.6);
           save();
@@ -288,9 +306,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
           break;
         }
         case 'caught':
-          caught = true;
           draw();
-          return desk.miss(s.caught[trap], bench);
+          return desk.miss(`${s.caught[trap]} ${s.miss[reach.caught!]}.`, bench);
       }
     }
     draw();

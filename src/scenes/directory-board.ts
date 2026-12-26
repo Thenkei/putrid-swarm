@@ -1,5 +1,5 @@
 import './directory-board.css';
-import { missedStop, neighbours, postRoute } from '../core/post-route';
+import { crossedStop, missedStop, neighbours, postRoute, postTarget } from '../core/post-route';
 import type { Rng } from '../core/rng';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -67,6 +67,8 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       return button;
     });
     const paint = (): void => {
+      const wrong = missedStop(route, path);
+      const target = wrong === path.length ? postTarget(route, path) : undefined;
       counter.textContent = path.length + ' / ' + length;
       undo.disabled = !path.length;
       send.disabled = path.length !== length;
@@ -75,25 +77,26 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         const next = path[step + 1];
         button.setAttribute('aria-pressed', String(step >= 0));
         button.dataset.link = step < 0 || next === undefined ? '' : String(next - i);
+        button.classList.toggle('post-goal', i === target?.cell);
         button.classList.toggle('post-last', i === path.at(-1));
         button.classList.toggle('post-near', step < 0 && path.length > 0 && path.length < length && neighbours(i, path.at(-1)!));
       });
       marks.forEach((mark, i) => {
         const cell = path[i];
-        const wrong = cell !== undefined && route.slip[i] !== null && route.stops[cell] !== route.slip[i];
-        mark.classList.toggle('post-used', cell !== undefined && !wrong);
-        mark.classList.toggle('post-error', wrong);
+        const mismatch = cell !== undefined && route.slip[i] !== null && route.stops[cell] !== route.slip[i];
+        mark.classList.toggle('post-used', cell !== undefined && !mismatch);
+        mark.classList.toggle('post-error', mismatch);
+        mark.classList.toggle('post-goal', i === target?.index);
         mark.classList.toggle('post-next', i === path.length);
         if (route.slip[i] === null) mark.textContent = cell === undefined ? '○' : String(route.stops[cell]);
       });
-      const n = path.length;
-      const wrong = missedStop(route, path);
-      if (wrong >= 0 && wrong < n) {
+      if (wrong >= 0 && wrong < path.length) {
         desk.status(fmt(p.mismatch, { n: wrong + 1, entered: route.stops[path[wrong]!]!, stop: route.slip[wrong]! }), true);
         return;
       }
-      desk.status(!n ? fmt(p.start, { n: route.slip[0]! }) : n === length ? p.check :
-        fmt(p.step, { n: n + 1, total: length, stop: route.slip[n] ?? p.empty }), false);
+      if (!path.length) desk.status(fmt(p.start, { n: route.slip[0]! }), false);
+      else if (target) desk.status(fmt(p[target.state], { n: target.moves, stop: target.stop }), target.state !== 'step');
+      else desk.status(p.check, false);
     };
     const changed = (): void => {
       desk.progress({ kind: 'directory', page: 'index', path: [...path] });
@@ -117,21 +120,38 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       changed();
     };
     // Capture on the map, so a mouse or finger can draw across the gaps between keys.
-    let drawing: number | null = null;
+    let drawing: { id: number; last?: number } | null = null;
     const touch = (e: PointerEvent): void => {
-      const key = document.elementFromPoint(e.clientX, e.clientY)?.closest('button');
+      if (!drawing || drawing.id !== e.pointerId) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      if (!map.contains(hit)) { delete drawing.last; return; }
+      const key = hit?.closest('button');
       if (!key || key.disabled) return;
       const i = buttons.indexOf(key);
-      if (i !== -1 && i !== path.at(-1)) visit(i);
+      if (i === -1 || drawing.last === i) return;
+      // Fill skips only on a straight stroke from the current tip. An isolated
+      // tap still has to be a neighbour, and tapping an old stop rewinds.
+      const from = drawing.last;
+      drawing.last = i;
+      if (from !== undefined && from === path.at(-1) && !path.includes(i)) {
+        const crossed = crossedStop(from, i);
+        if (crossed !== undefined) visit(crossed);
+      }
+      if (i !== path.at(-1)) visit(i);
     };
     map.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0 || buttons[0]!.disabled) return;
-      drawing = e.pointerId;
-      map.setPointerCapture(drawing);
+      drawing = { id: e.pointerId };
+      map.setPointerCapture(e.pointerId);
       touch(e);
     });
-    map.addEventListener('pointermove', e => { if (drawing === e.pointerId) touch(e); });
-    map.addEventListener('lostpointercapture', e => { if (drawing === e.pointerId) drawing = null; });
+    map.addEventListener('pointermove', e => {
+      if (drawing?.id !== e.pointerId) return;
+      for (const sample of e.getCoalescedEvents?.() ?? []) touch(sample);
+      touch(e);
+    });
+    map.addEventListener('pointerup', touch);
+    map.addEventListener('lostpointercapture', e => { if (drawing?.id === e.pointerId) drawing = null; });
     desk.onPause(() => { drawing = null; });
     keys.onkeydown = e => {
       if (screen.dataset.page !== 'index' || e.altKey || e.ctrlKey || e.metaKey) return;

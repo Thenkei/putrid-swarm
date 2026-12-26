@@ -116,6 +116,12 @@ export class Howl {
     return this.level * (this.cupped ? HOWL.cuppedVolume : 1);
   }
 
+  /** After finding real silence, a hand over the grille can follow it as it moves.
+   * A lost note leaves a brief trace only as long as it can still be recovered. */
+  get pocket(): Spot | null {
+    return this.cupped && this.dying > 0 && !this.over ? this.quiet : null;
+  }
+
   /** Fraction of the noise it takes to turn the next head. */
   get attention(): number {
     return this.noise / HOWL.perHead;

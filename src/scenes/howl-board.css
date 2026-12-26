@@ -13,6 +13,10 @@
 .howl-warning.urgent .howl-alert { stroke: #ff7853; stroke-width: 4; }
 .howl-warning.urgent .howl-startle { display: inline; }
 .howl-grip.urgent.held { background: #e48c60; color: #281004; }
+.howl-pocket {
+  fill: #d3ec813b; stroke: #e4f8ad; stroke-width: 2; stroke-dasharray: 6 4;
+  stroke-linecap: round; filter: drop-shadow(0 1px 1px #211002);
+}
 /* Closes round the mic while the note dies. */
 .howl-hush { fill: none; stroke: #f7ecc4; stroke-width: 3.4; filter: drop-shadow(0 0 1.4px #1b130b) drop-shadow(0 0 1.4px #1b130b); }
 .howl-gauge .scene-track { background: #151810; }

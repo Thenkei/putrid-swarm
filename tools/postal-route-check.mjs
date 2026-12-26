@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// Run against Vite: node --import tsx tools/postal-route-check.mjs [baseUrl] [screenshotDir]
+import assert from 'node:assert/strict';
+import { SEARCH_HOURS } from '../src/core/data/locations.ts';
+import { launch, pressThing } from './browser.mjs';
+import { slipPath } from './route-hands.mjs';
+import { fingerOn, middle, minutes, searchTour } from './search-tour.mjs';
+
+const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
+const browser = await launch();
+try {
+  for (const [lang, touch] of [['en', false], ['fr', true]]) {
+    await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, read, shot, collected }) => {
+      const session = await open('post', 'minitel', { day: 6 });
+      await pressThing(page.locator('.directory-keys button'));
+      const route = await slipPath(page);
+      const buttons = page.locator('.post-map button');
+      const labels = await buttons.allTextContents();
+      const finger = touch ? await fingerOn(page) : null;
+      const stroke = async (start, ...ends) => {
+        const from = await middle(buttons.nth(start));
+        if (finger) await finger.down(from);
+        else { await page.mouse.move(from.x, from.y); await page.mouse.down(); }
+        for (const i of ends) {
+          const to = await middle(buttons.nth(i));
+          if (finger) await finger.move(to);
+          else await page.mouse.move(to.x, to.y);
+        }
+        if (finger) await finger.up();
+        else await page.mouse.up();
+      };
+      const path = async () => (await read()).paidSearch.move.path;
+      await stroke(0);
+      await stroke(2);
+      await stroke(0, 4);
+      assert.deepEqual(await path(), [0], 'no jumps between taps, no inferred turn on a diagonal');
+      await stroke(0, 2, 8);
+      assert.deepEqual(await path(), [0, 1, 2, 5, 8], 'two straight swipes joined at a corner');
+      await stroke(8, 2, 0);
+      assert.deepEqual(await path(), [0]);
+      await pressThing(page.locator('.post-undo'));
+
+      await buttons.first().focus();
+      for (const i of route.slice(0, 2)) await page.keyboard.press(labels[i]);
+      const target = page.locator('.post-map .post-goal');
+      assert.equal(await target.innerText(), labels[route[Math.floor(route.length / 2)]]);
+      assert.equal(await page.locator('.post-stops [data-stop=""].post-goal').count(), 0);
+      await resume();
+      await target.waitFor();
+      assert.deepEqual(await path(), route.slice(0, 2));
+      if (touch) await page.setViewportSize({ width: 320, height: 568 });
+      await page.waitForFunction(() => document.querySelector('#ui').style.opacity === '1');
+      await shot('next-stop');
+      // Only give the browser the corners. The actual slip may admit several turns.
+      const corners = route.filter((i, n) => i - route[n - 1] !== route[n + 1] - i);
+      await stroke(route[1], ...corners.filter(i => route.indexOf(i) > 1));
+      assert.deepEqual(await path(), route);
+      const send = page.locator('.post-send');
+      for (const [width, height] of touch ? [[320, 568], [480, 320]] : [[1280, 720]]) {
+        await page.setViewportSize({ width, height });
+        const box = await send.boundingBox();
+        assert.ok(box.y + box.height <= (await page.locator('.salvage-back').boundingBox()).y);
+        await shot('route-' + width);
+      }
+      await pressThing(send);
+      await pressThing(page.locator('.directory-screen[data-page=address] button'));
+      assert.equal(await collected(session, 'post', 'minitel'), minutes(SEARCH_HOURS));
+      console.log(lang, 'Minitel turns, straight swipes, undo, typed stops, resumed slip and collection OK');
+    });
+  }
+} finally { await browser.close(); }

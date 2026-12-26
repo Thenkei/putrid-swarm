@@ -19,6 +19,8 @@
 .reach-warning .reach-alarm { display: inline; }
 .reach-warning .reach-edge { stroke: #ffb364; stroke-width: 3; }
 .reach-laden .hold-button.held { background: #ffe4a5; box-shadow: inset 0 0 0 2px #fffae5, 0 2px 4px #130a03; }
+.reach-urgent .reach-held { filter: drop-shadow(0 0 2px #ffab66) brightness(1.2); }
+.reach-urgent .hold-button.held { color: #fff3da; background: linear-gradient(#a64426, #712714); }
 /* Every blow leaves a mark, as long as it stayed down, and drifts away as time goes by: the long pause is the wide gap. */
 .reach-beat .scene-track { background: #151810; }
 .reach-warning .reach-beat .scene-track { border-color: #eaa26f; background: linear-gradient(90deg, #151810 64%, #86341f); }
@@ -31,9 +33,21 @@
 }
 .reach-beat i {
   position: absolute;
-  inset-block: 2px;
+  inset-block: 2px 6px;
   width: 4%;
   border-radius: 1px;
   background: #d9c79c;
   transform: translateX(100%);
 }
+.reach-trace { position: absolute; bottom: 1px; height: 3px; background: #eabe71; }
+.reach-trace.released::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: var(--release);
+  width: 2px;
+  height: 6px;
+  background: #fff3ca;
+}
+.scene-bench[data-impact=miss] .reach-trace { background: #ff8555; }
+.scene-bench[data-impact=miss] .reach-beat i:last-child { width: 4px; background: #ff8555; transform: none; }

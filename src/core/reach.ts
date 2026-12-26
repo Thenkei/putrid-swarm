@@ -41,12 +41,15 @@ export const FREE_TRIPS = REACH_THINGS + REACH_FUMBLE.spareTrips;
 
 /** The rules advance in steps this long, so the outcome does not depend on the frame rate. */
 const STEP = 1 / 120;
+/** From the lip to the prize and back to safety, with no delay at the grip. */
+const TRIP_SECONDS = (1 - REACH.lip) * (REACH.in + REACH.laden);
 
 /**
  * `warning`, `blow` and `lift` are the thing's own beat. `under` is the hand going past the lip, `grab` its closing
  * on something, `out` that something being safe, `caught` the end of the attempt.
  */
 export type ReachEvent = 'warning' | 'blow' | 'lift' | 'under' | 'grab' | 'out' | 'caught';
+export type ReachMiss = 'short' | 'late' | 'held' | 'slow';
 
 export class Reach {
   /** Seconds between two blows, in the order they come round. The first one heard follows any of the blows. */
@@ -59,6 +62,8 @@ export class Reach {
   trips = 0;
   /** Something is in the hand, and not out from under yet. */
   laden = false;
+  /** What went wrong at impact, before the blow forces the grip open. */
+  caught: ReachMiss | null = null;
   /** Seconds left of the pause, or of the blow while it is down. */
   private left: number = REACH.down;
   private beat: number;
@@ -66,6 +71,7 @@ export class Reach {
   private holding = false;
   private ready = false;
   private heardPause = false;
+  private wentLate = false;
   private over = false;
 
   constructor(rng: Rng, private readonly shape: ReachShape) {
@@ -90,12 +96,18 @@ export class Reach {
   /** After hearing a whole long pause, a hand at the edge recognises it on the next round.
    *  Leave a third of a second to react to the grab before pulling back. */
   get opening(): boolean {
-    const roundTrip = (1 - REACH.lip) * (REACH.in + REACH.laden);
-    return this.ready && this.heardPause && this.depth >= REACH.lip && this.untilBlow >= roundTrip + 1 / 3;
+    return this.ready && this.heardPause && this.depth >= REACH.lip && this.untilBlow >= TRIP_SECONDS + 1 / 3;
   }
 
   /** A hand already under the trap has to start coming back before the blow. */
   get warning(): boolean { return !this.falling && this.left <= this.shape.warning; }
+
+  /** With a full hand the mechanical warning can arrive after it is too late to
+   *  get back. Give a quarter-second's notice at the fingers themselves. */
+  get lastChance(): boolean {
+    const retreat = (this.depth - REACH.lip) * REACH.laden;
+    return this.holding && this.laden && this.untilBlow <= retreat + 0.25;
+  }
 
   /** It is down: nothing goes past the lip. */
   get down(): boolean {
@@ -162,7 +174,11 @@ export class Reach {
       this.falling = true;
       this.left += REACH.down;
       events.push('blow');
-      if (this.depth > REACH.lip) this.end('caught', events);
+      if (this.depth > REACH.lip) {
+        this.caught = this.pauses[this.beat] !== this.shape.pause ? 'short'
+          : this.wentLate ? 'late' : !this.holding ? 'slow' : 'held';
+        this.end('caught', events);
+      }
     }
   }
 
@@ -174,6 +190,7 @@ export class Reach {
     else if (!this.laden) this.depth = Math.min(this.falling ? REACH.lip : 1, before + dt / REACH.in);
     if (before <= REACH.lip && this.depth > REACH.lip) {
       this.trips++;
+      this.wentLate = this.left < TRIP_SECONDS;
       events.push('under');
     }
     if (!this.laden && this.depth >= 1) {

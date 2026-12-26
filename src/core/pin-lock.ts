@@ -73,6 +73,13 @@ export class PinLock {
     return this.pushed;
   }
 
+  /** Ease off against the barrel to stop the automatic push. Only a binding pin will stay put. */
+  brace(): boolean {
+    if (this.pushed !== this.pinched || this.over) return false;
+    this.manual = true;
+    return true;
+  }
+
   /** Minutes of daylight the last push costs. */
   get toll(): number {
     return this.pushes > this.free ? PIN_FUMBLE.minutesPerPush : 0;

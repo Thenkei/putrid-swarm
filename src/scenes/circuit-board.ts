@@ -120,7 +120,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   } });
   const actions = el('div', { class: 'wire-actions' }, [clear, apply]);
 
-  // A preview never changes a tile, its accessible description or a save. Backtracking erases the pencil line.
+  // A preview never changes a tile, its ports or a save. Backtracking erases the pencil line.
   const preview = (): void => {
     const active = path.length > 0;
     const plan = planCircuit(board, path, turns);
@@ -135,7 +135,15 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       button.classList.toggle('planned', path.includes(i));
       button.classList.toggle('tip', path.at(-1) === i);
       button.classList.toggle('snag', active && plan.errorAt === i);
-      button.style.setProperty('--twist', String(plan.rotations[i]));
+      const n = plan.rotations[i]!;
+      button.style.setProperty('--twist', String(n));
+      if (n) {
+        button.dataset.twist = String(n);
+        button.setAttribute('aria-description', n === 1 ? p.one : fmt(p.many, { n }));
+      } else {
+        delete button.dataset.twist;
+        button.removeAttribute('aria-description');
+      }
     });
     if (!active) return count();
     const points = [`0,${board.inlet + .5}`, ...path.map(cell => `${cell % side + .5},${Math.floor(cell / side) + .5}`)];
@@ -169,16 +177,21 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     preview();
   };
   const buttons = tiles.map((_, index) => {
-    const button = desk.button('', () => {
-      reset();
+    // Once the pencil is down, lifting a finger to see under it and tapping
+    // the next contact must never erase the line or pay for a rotation.
+    const button = el('button', { onClick: () => {
+      if (test.disabled) return;
+      if (path.length) return visit(index);
+      if (!desk.gesture()) return;
+      audio.play('click');
       commit(tiles.map((_, i) => Number(i === index)));
-    });
+    } });
     button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Backspace Enter');
     if (index === start) button.classList.add('wire-inlet');
     return button;
   });
 
-  // Keyboard tracing always starts at the cable, whichever tile had focus. Space still turns that tile.
+  // Keyboard tracing always starts at the cable, whichever tile had focus.
   grid.addEventListener('keydown', event => {
     if (test.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'Enter' && path.length) {
@@ -247,14 +260,14 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     if (!grip) return;
     const { from, tracing } = grip;
     grip = null;
-    if (event.type !== 'pointerup') return reset();
+    if (event.type !== 'pointerup') return;
     if (!tracing && at(event) === from) buttons[from]!.click();
   });
   grid.addEventListener('pointermove', drag);
   // Pointer taps were delivered on release. Keep synthetic clicks for keyboard and assistive input.
   grid.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
   test.addEventListener('keydown', event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); });
-  desk.onPause(() => { grip = null; reset(); });
+  desk.onPause(() => { grip = null; });
   draw();
   count();
   grid.append(...buttons, sketch, cable);

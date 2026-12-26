@@ -109,6 +109,10 @@ try {
             if (innerWidth<=1100 && (r.width<43.9 || r.height<43.9)) bad.push([label,'small',b.className,Math.round(r.width),Math.round(r.height)]);
           }
           const back=root.querySelector('.salvage-back'), br=rect(back);
+          if (innerWidth <= 420 && innerHeight > innerWidth) {
+            const play = rect(root.querySelector('.salvage-play'));
+            if (play.bottom > br.top + 1) bad.push([label,'play area below footer',Math.round(play.bottom-br.top)]);
+          }
           if(!back.contains(document.elementFromPoint(br.x+br.width/2,br.y+br.height/2))) bad.push([label,'exit covered']);
           // A pointer-transparent subtitle can obscure a control without intercepting a click.
           const words = rect(subtitle);
@@ -142,6 +146,10 @@ try {
           const brief=root.querySelector('.salvage-brief');
           const clock=root.querySelector('.search-return').getBoundingClientRect();
           const back=root.querySelector('.salvage-back').getBoundingClientRect();
+          if (innerWidth <= 420 && innerHeight > innerWidth) {
+            const play=root.querySelector('.salvage-board').getBoundingClientRect();
+            if (play.bottom>back.top+1) bad.push([label,'noisy board under footer', Math.round(play.bottom-back.top)]);
+          }
           if (innerWidth<=1100 && (brief.clientHeight<60 || clock.bottom>back.top)) bad.push([label,'no room to read',brief.clientHeight]);
         }
         return bad;

@@ -88,6 +88,18 @@ export class RingLock {
     return this.notches[ring]![this.digits[ring]!]!;
   }
 
+  /** Under tension the next tooth can give a little before the wheel clicks over.
+   * A false notch can feel just as promising from here as the real one. */
+  yields(ring: number, by: -1 | 1): boolean {
+    const next = (this.digits[ring]! + by + RING_DIGITS) % RING_DIGITS;
+    return this.notches[ring]![next]! > this.riseOf(ring);
+  }
+
+  /** The units digit of the owner's tally. Two known wheels suffice to work out the third. */
+  get tally(): number {
+    return this.digits.reduce((sum, _, ring) => sum + this.home(ring), 0) % RING_DIGITS;
+  }
+
   /** Rolls a ring one click, up or down. */
   roll(ring: number, by: 1 | -1): void {
     this.digits[ring] = (this.digits[ring]! + by + RING_DIGITS) % RING_DIGITS;

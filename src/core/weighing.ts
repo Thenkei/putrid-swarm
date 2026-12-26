@@ -1,6 +1,6 @@
 // The scales: goods of unknown weight, a counterweight that says what is asked for, and a pan with room for
-// two. The beam is the only thing that knows, and it only speaks of what it carries: what a thing weighs is
-// learnt by putting it on. Under the mark costs a weighing; over it, the pan comes down.
+// two. Old tags give the total weight of two goods together. Weigh one to find the other by subtraction.
+// Under the mark costs a weighing; over it, the pan comes down.
 
 import type { Rng } from './rng';
 import { shuffled } from './scavenge';
@@ -23,9 +23,43 @@ export const SCALE_FUMBLE = { spareWeighings: 1, minutesPerWeighing: 2 } as cons
 /** `heavy` brings the pan down and ends the attempt; `full` is no weighing at all. */
 export type Weighed = 'light' | 'level' | 'heavy' | 'off' | 'full';
 
+export interface ScaleTag {
+  readonly letter: string;
+  readonly total: number;
+  readonly other: number;
+}
+
+/** Reconstruct the same tickets on every visit, without drawing from the deal again. Each item has
+ * at most one forbidden partner (all weights differ), so a full matching exists for 3+ items.
+ * The last odd item is loose. No ticket ever names a winning pair. */
+function pairTags(goods: readonly number[], target: number): readonly (ScaleTag | null)[] {
+  const tags = goods.map((): ScaleTag | null => null);
+  const pair = (left: number[], letter: number): boolean => {
+    if (left.length < 2) return true;
+    const first = left[0]!, rest = left.slice(1);
+    for (const other of rest) {
+      const total = goods[first]! + goods[other]!;
+      if (total === target || !pair(rest.filter(i => i !== other), letter + 1)) continue;
+      const stamp = { letter: String.fromCharCode(65 + letter), total };
+      tags[first] = { ...stamp, other };
+      tags[other] = { ...stamp, other: first };
+      return true;
+    }
+    return false;
+  };
+  // The target offsets the second half of the shelf, varying which goods share their tags.
+  const indices = goods.map((_, i) => i);
+  const split = Math.floor(goods.length / 2);
+  const far = indices.splice(split);
+  far.push(...far.splice(0, target % far.length));
+  pair(indices.flatMap((i, j) => [i, far[j]!]).concat(far.slice(split)), 0);
+  return tags;
+}
+
 export class Weighing {
   readonly goods: readonly number[];
   readonly target: number;
+  readonly tags: readonly (ScaleTag | null)[];
   /** On the pan, in the order they were set on it. */
   on: readonly number[] = [];
   /** Things that have been weighed: their weight is known from then on. */
@@ -42,6 +76,7 @@ export class Weighing {
     const highest = Math.max(...pairs);
     // One pair at least is too much together, or any two could be tried without a thought.
     this.target = rng.pick(pairs.filter(sum => sum < highest));
+    this.tags = pairTags(this.goods, this.target);
   }
 
   /** The place of each thing by weight, from the lightest (0) up: no two weigh the same. The board draws it, so that what looks heavy is. */
@@ -62,11 +97,19 @@ export class Weighing {
     return this.target - this.load;
   }
 
-  /** What can be predicted without spending another weighing. Never peek at an unweighed item. */
-  preview(index: number): number | null {
-    if (!this.known.has(index)) return null;
-    if (this.on.includes(index)) return this.load - this.goods[index]!;
-    return this.on.length < PAN_ROOM ? this.load + this.goods[index]! : null;
+  /** Chalk from a paired ticket is separate from the pan's readings. Only the latter go into saves. */
+  inferred(index: number): number | null {
+    const tag = this.tags[index];
+    if (!tag || this.known.has(index) || !this.known.has(tag.other)) return null;
+    return tag.total - this.goods[tag.other]!;
+  }
+
+  /** What the beam alone can predict, or what follows from a tag if one is being read. */
+  preview(index: number, withTags = false): number | null {
+    const weight = this.known.has(index) ? this.goods[index]! : withTags ? this.inferred(index) : null;
+    if (weight === null) return null;
+    if (this.on.includes(index)) return this.load - weight;
+    return this.on.length < PAN_ROOM ? this.load + weight : null;
   }
 
   /** Sets a thing on the pan, or takes it off. */

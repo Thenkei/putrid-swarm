@@ -123,6 +123,9 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   // One note, then a reload: it is dead for good, and so are the heads that had turned.
   await to(followed);
   await page.mouse.down();
+  await to(quietAt(visit, 0, 0));
+  await page.waitForFunction(() => Number(document.querySelector('.howl-pocket')?.getAttribute('opacity')) > .7);
+  await shot('howl-pocket');
   await page.mouse.up();
   await silence(page, visit, 0, to);
   await shot('howl');
@@ -164,7 +167,10 @@ async function keyboard({ page, read, open, collected }) {
   await page.locator('.howl-grip').focus();
   await page.keyboard.press('ArrowRight');
   assert.equal((await read()).paidSearch, undefined, 'an arrow moves nothing before the mic is taken');
-  await page.keyboard.press('Enter');
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '1.00');
+  assert.equal((await read()).paidSearch.move.kind, 'howl');
+  await page.keyboard.up('Space');
   const { x } = await micAt(page);
   await page.keyboard.down('Shift');
   await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '1.00');

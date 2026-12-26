@@ -79,6 +79,31 @@ describe('the ring padlock', () => {
     expect(lock.clicks).toBe(RING_DIGITS);
   });
 
+  it.each(PUZZLE_LEVELS)('feels only the next click under tension, and lets the owner’s tally identify the last wheel at level %i', level => {
+    let misleading = 0;
+    for (const seed of SEEDS.slice(0, 40)) {
+      const lock = deal(seed, shapeOf(level));
+      const note = lock.tally;
+      const known = lock.digits.map((_, ring) => {
+        const rises = felt(lock, ring);
+        for (let i = 0; i < RING_DIGITS; i++) {
+          const digit = lock.digits[ring]!, before = lock.clicks;
+          for (const by of [-1, 1] as const) {
+            const next = rises[(digit + by + RING_DIGITS) % RING_DIGITS]!;
+            expect(lock.yields(ring, by)).toBe(next > rises[digit]!);
+            if (next > rises[digit]! && next < RING_RISE) misleading++;
+          }
+          expect(lock.clicks).toBe(before);
+          lock.roll(ring, 1);
+        }
+        return rises.indexOf(RING_RISE);
+      });
+      expect(lock.tally).toBe(note);
+      expect((note - known[0]! - known[1]! + 2 * RING_DIGITS) % RING_DIGITS).toBe(known[2]);
+    }
+    expect(misleading).toBeGreaterThan(0);
+  });
+
   it.each(PUZZLE_LEVELS)('costs next to nothing to whoever keeps going until the full rise, at level %i', level => {
     const minutes = SEEDS.map(seed => {
       const lock = deal(seed, shapeOf(level));

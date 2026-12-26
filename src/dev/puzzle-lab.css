@@ -25,6 +25,7 @@
 }
 .lab-switch .on, .lab-actions .lab-next { background: #edbd78; color: #311d11; border-color: #fcd79f; }
 .lab-actions button { flex: 1; font-size: 19px; }
+.lab-actions .lab-next { flex: 1.8; padding-inline: 3px; font-size: 18px; }
 .lab-switch button:hover, .lab-actions button:hover { filter: brightness(1.18); }
 .lab-score { font: 18px/1 var(--hud-font); color: #f4d296; }
 .lab-progress { display: flex; gap: 2px; margin: 9px 0 10px; }

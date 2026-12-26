@@ -44,7 +44,24 @@
   background: repeating-linear-gradient(135deg, #a8412bb3 0 5px, #5c241ab3 5px 9px);
 }
 .haul-limit.biting { opacity: .45; }
-.haul-limit[hidden] { display: none; }
+.haul-limit[hidden], .haul-forecast[hidden] { display: none; }
+/* The triangle shows where the solid bar will reach at the next knot. Keep the
+   first reading under the bar while it passes, so red hatching is no longer a stop signal. */
+.haul-forecast { position: absolute; inset: 0 auto 0 0; min-width: 6px; max-width: calc(100% - 6px); color: #fff3cc; }
+.haul-forecast::before { content: ''; position: absolute; inset: 48% 0 auto; border-top: 2px dashed currentColor; opacity: .75; }
+.haul-forecast::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  right: -6px;
+  top: 1px;
+  border: 6px solid transparent;
+  border-top: 9px solid currentColor;
+  filter: drop-shadow(0 1px 1px #130a03) drop-shadow(0 0 1px #130a03);
+}
+.haul-forecast.tight { color: #ffc059; }
+.haul-forecast.over { color: #ff8959; }
+.haul-biting .haul-forecast::after { opacity: .75; }
 
 /* The scene gives way before the warning, the gauge or the button do: what goes is the space above it. */
 .salvage-danger + .board-haul .haul-scene { aspect-ratio: 480 / 128; }

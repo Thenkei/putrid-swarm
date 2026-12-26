@@ -2,6 +2,8 @@
 .catch-arc path { fill: none; stroke: #1b130bcc; stroke-width: 4.6; stroke-linejoin: round; }
 .catch-arc path + path { fill: #f3eed27a; stroke: #f3eed2; stroke-width: 1.8; }
 .catch-arc.catch-shut path + path { fill: #fff6d8; stroke: #fffdf2; stroke-width: 3; }
+.catch-arc.catch-missed path + path { fill: #9c3f20a6; stroke: #ffaf74; }
+.catch-entry { fill: #ffda84; stroke: #fff0c1; stroke-width: 2; }
 .catch-dot { fill: #ffe09a; stroke: #1b130b; stroke-width: 1.8; }
 .catch-target { filter: drop-shadow(0 1px 1.5px #170f08) brightness(1.13); }
 .catch-breath { fill: none; stroke: #fff3cc; stroke-width: 2.4; filter: drop-shadow(0 0 1px #170f08) drop-shadow(0 0 1px #170f08); }
@@ -10,7 +12,8 @@
 .catch-ready .catch-aim.held,
 .catch-ready:not(:has(.catch-aim.held)) .catch-take { border-color: #ffe3a1; box-shadow: inset 0 0 0 1px #ffc356, inset 0 0 12px #f4a93469, 0 3px 0 #171711; }
 /* Where it was when nothing was taken. */
-.catch-ring { fill: none; stroke: #f2935f; stroke-width: 3; filter: drop-shadow(0 0 1.2px #1b130b) drop-shadow(0 0 1.2px #1b130b); }
+.catch-miss { fill: none; stroke: #ffab72; stroke-width: 3; filter: drop-shadow(0 0 1.2px #1b130b) drop-shadow(0 0 1.2px #1b130b); }
+.catch-miss path { stroke-width: 2.5; stroke-dasharray: 4 4; stroke-linecap: round; }
 .catch-edge { fill: none; stroke: #1b130b; stroke-width: 2.4; }
 .catch-kept { filter: drop-shadow(1px 2px 1.5px #0c0703a0); }
 .catch-nail { fill: #a79c82; stroke: #1b130b; stroke-width: 1.6; }

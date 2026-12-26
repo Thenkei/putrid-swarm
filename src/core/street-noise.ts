@@ -22,6 +22,9 @@ export const FAILED_ATTEMPT_NOISE = 1;
  */
 export const RECORD_DECOY_NOISE = [0, 2] as const;
 
+/** Striking the wire diverts the shopper, but the clatter carries outside. */
+export const RECORD_RIM_NOISE = 1;
+
 /** A rummage that spends all but this much of its noise budget is heard from the road. */
 const RUMMAGE_HEARD_WITHIN = 1;
 const RUMMAGE_HEARD_NOISE = 1;

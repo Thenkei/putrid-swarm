@@ -1,8 +1,8 @@
 import './record-board.css';
-import { INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
+import { basketOpening, INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
 import type { Rng } from '../core/rng';
 import type { Puzzle } from '../core/scavenge';
-import { RECORD_DECOY_NOISE } from '../core/street-noise';
+import { RECORD_DECOY_NOISE, RECORD_RIM_NOISE } from '../core/street-noise';
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -105,32 +105,57 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     const customer = shopper();
     const arc = svg('path', { class: 'record-arc' });
     const contact = svg('circle', { class: 'record-contact', r: 7 });
-    const gleam = svg('g', {}, [arc, contact]);
-    const vinyl = svg('g', {}, [painted('record-disc', -23, -23, 46, 46)]);
+    const { left, right, y, radius } = basketOpening(aisle.cart, album);
+    const marks = svg('path', { class: 'record-mouth', d: `M${left} ${y - 6}v6H${right}v-6` });
+    const outline = svg('ellipse', { class: 'record-outline', rx: radius, ry: radius * .38 });
+    const gleam = svg('g', {}, [marks, arc, outline, contact]);
+    const vinyl = svg('g', {}, [painted('record-disc', -radius, -radius, radius * 2, radius * 2)]);
     const disc = svg('g', { class: 'record-vinyl' }, [vinyl]);
-    const shadow = shade(23, 4);
+    const shadow = shade(radius, 4);
     const scene = svg('svg', { class: 'record-aisle', viewBox: '0 0 480 200', 'aria-hidden': 'true' }, [
       painted('record-aisle', 0, 0, 480, 200), customer.root,
       stack('record-sacks', aisle.sacks), stack('record-cart', aisle.cart), shadow, gleam, disc,
     ]);
-    const ready = (): void => {
+    const ready = (onRim: boolean, impact?: Point): void => {
       scene.dataset.hit = 'baskets';
+      scene.dataset.landing = onRim ? 'rim' : 'inside';
+      if (landed) scene.dataset.restored = 'true';
       gleam.remove();
-      disc.remove();
-      shadow.remove();
-      let travel = 0;
-      if (still || landed) customer.walk(280);
+      // Quiet shots settle behind the front wire. Hard strikes bounce off and skid on the tiles.
+      const centre = (left + right) / 2;
+      if (!onRim) {
+        shadow.remove();
+        setSvg(disc, { transform: `translate(${centre} ${y + 6}) scale(1 .34)` });
+        scene.append(within(0, 0, 480, y + aisle.cart.height * .106, [disc]));
+      }
+      const rebound = (t: number) => {
+        const far = impact && impact.x > centre;
+        const start = impact ?? { x: aisle.cart.x, y };
+        const distance = (far ? 1 : -1) * (radius + 12);
+        const fall = Math.min(1, t / .41);
+        const bounce = Math.sin(Math.PI * Math.max(0, Math.min(1, (t - .41) / .24)));
+        const x = start.x + distance * t * (2 - t);
+        const h = start.y + (TILES - start.y) * fall * fall - 10 * bounce;
+        setSvg(shadow, { transform: `translate(${x} ${TILES + 2})`, opacity: h / TILES });
+        setSvg(disc, { transform: `translate(${x} ${h}) scale(1 ${.38 - .18 * t})` });
+        setSvg(vinyl, { transform: `rotate(${480 * t})` });
+      };
+      const walkTime = 280 / 138;
+      let elapsed = still || landed ? walkTime : 0;
+      if (onRim) rebound(Math.min(1, elapsed));
+      if (elapsed) customer.walk(280);
       else desk.everyFrame(dt => {
-        if (travel === 280) return;
-        travel = Math.min(280, travel + dt * 138);
-        customer.walk(travel);
+        if (elapsed >= walkTime) return;
+        elapsed += dt;
+        if (onRim && elapsed - dt < 1) rebound(Math.min(1, elapsed));
+        customer.walk(Math.min(280, elapsed * 138));
       });
       const take = el('button', { class: 'salvage-piece record-take', text: s.take, onClick: collect });
       desk.board.replaceChildren(scene, take);
-      desk.status(s.recordClear, false);
+      desk.status(onRim ? v.clatter : s.recordClear, false);
       take.focus();
     };
-    if (landed) return ready();
+    if (landed) return ready(!!saved?.rim);
     let setting = initial;
     let shot = recordThrow(aisle, album, setting);
     let thrown = false;
@@ -164,11 +189,13 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       const bend = 2 * mid.y - (end.y + RELEASE.y) / 2;
       setSvg(arc, { d: `M${RELEASE.x} ${RELEASE.y} Q${mid.x} ${bend} ${end.x} ${end.y}` });
       setSvg(contact, { cx: end.x, cy: end.y });
+      setSvg(outline, { cx: end.x, cy: end.y });
       scene.dataset.aim = shot.hit;
+      scene.dataset.landing = shot.hit === 'baskets' ? shot.rim ? 'rim' : 'inside' : '';
       pose(RELEASE, 0);
       const tell = shot.hit === 'flour' ? puzzle.decoys[0][0] + ' · ' + v.low :
-        shot.hit === 'window' ? puzzle.decoys[1][0] + ' · ' + v.over :
-        shot.hit === 'baskets' ? puzzle.target + ' · ' + v.level :
+        shot.hit === 'window' ? puzzle.decoys[1][0] + ' · ' + v.glass :
+        shot.hit === 'baskets' ? shot.rim ? v.rim : v.level :
         end.x < aisle.cart.x ? v.short : end.x <= aisle.cart.x + aisle.cart.width ? v.low : v.over;
       desk.status(tell, false);
     };
@@ -209,14 +236,18 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       gleam.style.opacity = '0.3';
       audio.play('fling', .6);
       launch({
-        album, hit, miss, noise: hit === 'window' ? RECORD_DECOY_NOISE[1] : RECORD_DECOY_NOISE[0], seconds: time,
+        album, hit, miss, seconds: time,
+        noise: shot.rim ? RECORD_RIM_NOISE : hit === 'window' ? RECORD_DECOY_NOISE[1] : RECORD_DECOY_NOISE[0],
         advance(dt) {
           elapsed = Math.min(time, elapsed + dt);
           pose(at(elapsed), elapsed * 850);
         },
         land() {
-          audio.play(hit === 'baskets' ? 'tin' : hit === 'window' ? 'broken' : 'thud');
-          if (hit === 'baskets') return ready();
+          if (hit === 'baskets') {
+            audio.play('tin', shot.rim ? 1 : .45, shot.rim ? .94 : 1.15);
+            return ready(shot.rim, at(time));
+          }
+          audio.play(hit === 'window' ? 'broken' : 'thud');
           scene.dataset.hit = hit;
           pose(at(time), time * 850);
           gleam.style.opacity = '1';

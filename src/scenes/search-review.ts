@@ -3,18 +3,21 @@ import { units } from '../core/encounters';
 import { clockLabel } from '../core/game';
 import { NOISE_PER_LOST_SEARCH } from '../core/street-noise';
 import type { SearchReview } from '../core/search-review';
+import type { Cost } from '../core/types';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { costLine, shellChip } from './common';
 import './search-review.css';
 
-export interface ReviewActions {
+export type ReviewActions = {
+  practice: Pick<SearchReview, 'spent' | 'noise'>;
+} | {
   report: SearchReview;
   cover: () => void;
   leave: () => void;
-}
+};
 
-export function haulMarks(haul: NonNullable<SearchReview['reduced']>) {
+export function haulMarks(haul: { kept: Cost; shells: number }) {
   const supplies = units(haul.kept);
   return el('span', { class: 'cost' }, [
     supplies ? costLine(haul.kept, undefined, '+') : null,
@@ -35,20 +38,23 @@ function returnTime(option: SearchReview['now'], report: SearchReview) {
 /** Replace the spent puzzle with its consequences. The room photograph and
  * the noise meter belong to the same visit, including the record throw. */
 export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: string, message: string,
-  retry: () => void, back: () => void, inspect: () => void, actions?: ReviewActions) {
-  const report = actions?.report;
+  retry: () => void, back: () => void, inspect: () => void, actions: ReviewActions) {
+  const practice = 'practice' in actions;
+  const report = practice ? undefined : actions.report;
+  const bill = practice ? actions.practice : actions.report;
   const s = S();
   const heading = el('h2', { text: name });
   heading.tabIndex = -1;
-  const spent = report?.spent ?? SEARCH_HOURS;
+  const spent = bill.spent;
+  const lost = report?.lost ?? Math.floor(bill.noise / NOISE_PER_LOST_SEARCH);
   const charge = el('strong', { class: 'search-cost paid', text: fmt(s.scavenge.spent, { duration: durationLabel(spent) }) });
-  const loss = report?.lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: report.lost }) : '';
-  const level = (report?.street ?? 0) % NOISE_PER_LOST_SEARCH;
-  const noise = report ? el('span', { class: 'review-noise', title: s.streetNoise.hint }, [
-    s.streetNoise.label + ' +' + report.noise + ' ',
+  const loss = lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: lost }) : '';
+  const level = (report?.street ?? bill.noise) % NOISE_PER_LOST_SEARCH;
+  const noise = el('span', { class: 'review-noise', title: s.streetNoise.hint }, [
+    s.streetNoise.label + ' +' + bill.noise + ' ',
     el('b', { text: '●'.repeat(level) + '○'.repeat(NOISE_PER_LOST_SEARCH - level) }),
     loss ? ' · ' + loss : '',
-  ]) : null;
+  ]);
   const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
   const art = el('aside', { class: 'review-photo' }, [inspectButton, stamp]);
@@ -81,13 +87,14 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
       haul.loaded ? L('Avec la mob si réussi', 'If solved with moped') : L('Lot réduit en cas de succès', 'Reduced haul if solved'),
       haulMarks(haul),
     ]) : null;
-    add('retry', s.scavenge.ifRetry + durationLabel(report?.retry?.cost ?? SEARCH_HOURS), gains, retry, report?.retry ?? undefined);
+    add('retry', practice ? L('Rejouer la même donne', 'Try this deal again')
+      : s.scavenge.ifRetry + durationLabel(report?.retry?.cost ?? SEARCH_HOURS), gains, retry, report?.retry ?? undefined);
   }
-  if (actions && report?.cover) {
+  if (!practice && report?.cover) {
     add('cover', s.stashCover.target + ' · ' + durationLabel(report.cover.cost),
       L('Moins de risques de pillage', 'Less likely to be looted'), actions.cover, report.cover);
   }
-  if (actions && report?.canLeave) add('home', s.loc.leave, null, actions.leave, report.now);
+  if (!practice && report?.canLeave) add('home', s.loc.leave, null, actions.leave, report.now);
 
   const aim = report?.target === undefined ? '' : L('Objectif ', 'Target ') + clockLabel(report.target / 60);
   const banner = el('div', { class: 'review-columns' }, [
@@ -97,7 +104,8 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   const status = report && !report.now.enoughTime ? L('Trop tard pour tout réparer.', 'Too late for all repairs.') : '';
   const covered = report?.covered ? s.stashCover.intact : '';
   const note = [stop, covered, status].filter(Boolean).join(' ');
-  const backButton = el('button', { class: 'salvage-back', text: L('Rester sur place', 'Back to the room'), onClick: back });
+  const backButton = el('button', { class: 'salvage-back', text: practice ? L('Retour au carnet', 'Back to practice')
+    : L('Rester sur place', 'Back to the room'), onClick: back });
   root.replaceChildren(el('section', { class: 'search-review' }, [
     art, el('div', { class: 'review-page' }, [
       heading, reason, note ? el('p', { class: 'review-stop', text: note }) : null,

@@ -38,8 +38,11 @@ export async function aimRecord(page, target, touch = false) {
   if (target === 'window') return assert.equal(await aim(420,8), target);
   if (target === 'flour') return assert.equal(await aim(306,178), target);
   // Start high and increase horizontal speed until the flight guide meets the wire.
-  for (let x=96; x<=408; x+=12) if (await aim(x,42) === 'baskets') return;
-  assert.fail('could not put a disc into the baskets');
+  for (let x=96; x<=408; x+=target === 'rim' ? 4 : 12) {
+    if (await aim(x,42) !== 'baskets') continue;
+    if (target === 'baskets' || await aisle.getAttribute('data-landing') === target) return;
+  }
+  assert.fail('could not hit ' + target);
 }
 
 export async function leadCow(page) {

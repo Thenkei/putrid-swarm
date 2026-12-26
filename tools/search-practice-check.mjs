@@ -32,6 +32,19 @@ try {
   assert.equal(await el('#lab section button').count(), 43);
   assert.equal(new Set(await el('[data-kind]').evaluateAll(nodes => nodes.map(n => n.dataset.kind))).size, 13);
   assert.equal(await el('.lab-pin').count(), 7);
+  // Even a player who just wants a look can visit all 13 gestures, then all 43 spots.
+  const seen = new Set(), kinds = new Set();
+  for (let n = 0; n < 43; n++) {
+    await click('.lab-next');
+    seen.add(spot());
+    kinds.add(await el('#lab section .active').getAttribute('data-kind'));
+    assert.equal(kinds.size, Math.min(13, n + 1));
+    assert.equal(seen.size, n + 1);
+  }
+  assert.match(await el('#lab header p').innerText(), /13\/13 games tried/);
+  await escape();
+  await page.reload();
+  await el('.lab-pin:enabled').first().waitFor({ timeout: 45000 });
   assert.equal(await score(), '0 / 43 solved');
   await click('.lab-pin');
   assert.equal(spot(), 'shed.planks');
@@ -52,6 +65,11 @@ try {
   await el('.record-aisle[data-hit=flour]').waitFor();
   await escape();
   await el('.search-review').waitFor();
+  assert.match(await el('.review-noise').innerText(), /\+1/);
+  await click('.salvage-retry');
+  assert.equal(page.url(), deal);
+  await click('[data-cover="0"]');
+  assert.equal(await arc(), first);
   await escape();
   await settled();
   assert.equal(await score(), '0 / 43 solved');
@@ -59,10 +77,26 @@ try {
   assert.equal(page.url(), deal);
   await click('[data-cover="0"]');
   assert.equal(await arc(), first);
-  await aimRecord(page, 'baskets');
+  await aimRecord(page, 'inside');
   await click('.record-release');
   await click('.record-take');
   await settled();
+  assert.equal(await score(), '1 / 43 solved');
+  assert.match(await el('#lab header p').innerText(), /30 min · Quiet/);
+  await replay();
+  await click('[data-cover="0"]');
+  await aimRecord(page, 'rim');
+  await click('.record-release');
+  await el('.record-take').waitFor();
+  // The disc gets one bounce, then rests on the tiles.
+  await page.waitForFunction(() => {
+    const disc = document.querySelector('.record-vinyl');
+    return disc.transform.baseVal.getItem(1).matrix.d <= .201;
+  });
+  assert.equal(await el('.record-vinyl').evaluate(disc => disc.transform.baseVal.getItem(0).matrix.f), 182);
+  await click('.record-take');
+  await settled();
+  assert.match(await el('#lab header p').innerText(), /\+1/);
   assert.equal(await score(), '1 / 43 solved');
 
   await click('.lab-next');
@@ -112,10 +146,25 @@ try {
   await click('.review-inspect');
   await el('.record-crack').waitFor();
   await escape();
+  assert.match(await el('.review-noise').innerText(), /\+3.*−1 search/);
   await escape();
   await settled();
   assert.equal(await el('#lab').isVisible(), true);
   assert.equal(await el('.lab-town').isVisible(), false);
+  // Deliberately risk an unknown box, then use what we learned on the same deal.
+  await click('[data-spot="shed.bench"]');
+  const boxes = page.url();
+  for (let i=0; i<6; i++) {
+    await el('.rummage-box').nth(i).tap();
+    await el('.rummage-actions button').last().tap();
+    if (await el('.rummage-leave').isVisible()) break;
+    await click('.salvage-retry');
+    assert.equal(page.url(), boxes);
+  }
+  await el('.rummage-leave').tap();
+  await settled();
+  assert.match(await el('#lab header p').innerText(), /One box of two/);
+  assert.equal(await score(), '2 / 43 solved');
   assert.equal(await page.evaluate(() => localStorage.getItem('putrid-swarm.save.v1')), 'untouched');
   assert.deepEqual(errors, []);
   console.log('Practice map, replay, flight, post slip, gates, phone, per-level progress and campaign isolation OK');

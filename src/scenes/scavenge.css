@@ -27,6 +27,27 @@
 .vachette-arena[data-in-band=true] .vachette-gate[data-state=active] {
   border-color: #fffdd1; box-shadow: 0 0 8px #f7ac43, inset 0 0 6px #ffeda3;
 }
+/* The little black and cream arrow is cut into the moving latch. Once the marker
+   reaches it the stripe and catch light up together, clear of the player's thumb. */
+.vachette-arena[data-in-band=false] .vachette-gate[data-state=active]:not([data-slide=still])::after {
+  content: ''; position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  width: min(18px, 85%); height: 13px;
+  background: #281508;
+  clip-path: polygon(0 34%, 53% 34%, 53% 0, 100% 50%, 53% 100%, 53% 66%, 0 66%);
+}
+.vachette-gate[data-slide=toward]::after { scale: -1 1; }
+.vachette-arena[data-in-band=false] .vachette-gate[data-state=active]:not([data-slide=still])::before {
+  content: ''; position: absolute; inset: 0 14%; background: #ffe3a3c4;
+}
+.vachette-arena[data-in-band=true] + .vachette-controls .salvage-piece {
+  color: #281809; background: linear-gradient(#fff0aa,#efb856); border-color: #ffe7b0;
+  text-shadow: none; box-shadow: inset 0 0 0 2px #8f521c, 0 0 5px #eba748;
+}
+.vachette-arena[data-passed=true] .vachette-marker { background: #ff9169; }
+/* Keep the catch under the thumb as the two-line approach changes to a short cue. */
+@media (max-width: 740px), (max-height: 415px) {
+  .scavenge .vachette-case:has(.vachette-brake) .salvage-status { min-height: 48px; line-height: 1.15; }
+}
 .vachette-arena .vachette-marker::before {
   content: ''; position: absolute; top: -10px; left: 50%; translate: -50% 0;
   border: 8px solid transparent; border-top: 11px solid #fffbd4; filter: drop-shadow(0 1px 2px #271203);
@@ -190,7 +211,7 @@
   }
   /* Give the hint its own hit area next to the heading on short screens.
      The clue and any stakes still belong to the same scrollable page. */
-  @media (orientation: landscape) and (max-height: 520px) {
+  @media (orientation: landscape) and (max-height: 520px), (orientation: portrait) and (max-height: 760px) {
     .scavenge .salvage-brief:has(.salvage-hint) {
       display: grid;
       grid-template-columns: minmax(0,1fr) 44px;
@@ -217,7 +238,7 @@
   }
   /* A noisy street, a damaged door and a late return can all be announced
      at once. Leave the clue and its hint reachable on a short phone. */
-  @media (orientation: landscape) and (max-height: 380px) {
+  @media (orientation: landscape) and (max-height: 380px), (orientation: portrait) and (max-height: 640px) {
     .scavenge :is(.salvage-photo,.vachette-cost) .street-noise {
       display: flex;
       width: fit-content;
@@ -239,8 +260,7 @@
     .scavenge .salvage-caption strong { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .scavenge :is(.salvage-caption small, .vachette-cost) { font-size: 14px; }
   }
-  /* Portrait has one reading area. The cost and exit stay visible while the
-     player works through the six containers or reads a lengthy hint. */
+  /* The cost and exit stay visible while the player reads a lengthy hint. */
   @media (orientation: portrait), (max-width: 465px) {
     .scavenge .salvage-case {
       width: min(100%, 580px);
@@ -257,6 +277,24 @@
     .scavenge .salvage-brief { padding-inline: 12px; }
     .scavenge .salvage-back { padding-inline: 9px; }
     .scavenge .salvage-status { text-align: right; }
+  }
+  /* A finger cannot scroll a draggable object out from behind the footer.
+     Give the board its own space. The briefing can scroll independently. */
+  @media (orientation: portrait) and (max-height: 760px) {
+    .scavenge .salvage-main {
+      display: grid;
+      grid-template-areas: 'brief' 'play';
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(68px, 1fr) max-content;
+    }
+    .scavenge .salvage-brief { overflow: auto; padding-block: 4px; }
+    .scavenge .salvage-clue { margin-block: 5px; }
+  }
+  @media (orientation: portrait) and (max-height: 640px) {
+    .scavenge .salvage-caption strong { font-size: 17px; }
+    .scavenge .salvage-brief h2 { font-size: 20px; }
+    .scavenge .salvage-clue { font-size: 15px; line-height: 1.15; margin-block: 3px; }
+    .scavenge .salvage-play { padding-block: 4px; }
   }
 }
 @container play (max-width: 355px) {

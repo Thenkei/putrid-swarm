@@ -860,9 +860,10 @@ export class LocationScene implements Scene {
       heard = 0;
       return strayed ? markGaugeStrayed(next) : next;
     };
+    const grade = () => gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
     const collect = (portion?: 'oneBox') => {
       close();
-      const finish = gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard });
+      const finish = grade();
       const success = attempt.graded(finish, portion, this.state.hoursLeft);
       this.collect(index, { ...success, state: withCosts(success.state) }, at, portion ? 'plain' : finish);
       this.noticeLostSearch(attempt.paid);
@@ -930,6 +931,13 @@ export class LocationScene implements Scene {
         ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
+        boxContents: () => {
+          // Use the roll from this attempt. Packing the moped rounds the whole load.
+          const box = attempt.graded(grade(), 'oneBox', this.state.hoursLeft);
+          const kept = epicFlag(this.state, 'loaded') && this.state.outing && box.state.outing
+            ? mopedGain(this.state.outing.trunk, box.state.outing.trunk) : box.loot;
+          return haulMarks({ kept, shells: box.shells ?? 0 });
+        },
         // The Chief's detector, its board mended: the amber screen counts to ten and goes off, then it is his to take.
         // From day 3 on the one night it could serve is over, and the same place says so.
         ...(isDetectorSpot(this.id, spot.key) && { reveal: {
@@ -943,7 +951,7 @@ export class LocationScene implements Scene {
           this.app.save();
           strayed = true;
           updateCost();
-        }, () => attempt.graded(gradeFinish(puzzle.kind, { slipped: attempt.slipped, heard })).shells ?? 0) }),
+        }, () => attempt.graded(grade()).shells ?? 0) }),
         onFumble: minutes => {
           // Saved as it is lost, so it stands however the attempt ends, backing out included.
           const before = this.state.hoursLeft;

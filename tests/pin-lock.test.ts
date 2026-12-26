@@ -104,6 +104,28 @@ describe('the key lock', () => {
     expect(lock.push(binding)).toBe(false);
   });
 
+  it.each(PUZZLE_LEVELS)('braces a rising pin without setting it, charging a second push or stopping a loose one at level %i', level => {
+    const lock = deal(12, level);
+    const [pin, loose] = lock.order as readonly [number, number];
+    expect(lock.brace()).toBe(false);
+    lock.push(loose);
+    expect(lock.brace()).toBe(false);
+    expect(lock.update(.4)).toContain('top');
+    lock.release();
+    lock.push(pin);
+    lock.update(toEdge(lock) / 2);
+    const height = lock.heights[pin]!;
+    expect(lock.brace()).toBe(true);
+    expect(lock.update(10)).toEqual([]);
+    expect(lock.heights[pin]).toBe(height);
+    expect(lock.held).toBe(0);
+    expect(lock.lift(lock.cuts[pin]! - height + .02)).toEqual(['level']);
+    expect(lock.release()).toEqual(['set']);
+    expect(lock.pushes).toBe(2);
+    lock.push(loose);
+    expect(lock.update(4)).toEqual(['level', 'snapped']);
+  });
+
   it('snaps the wire on whoever keeps pushing, and is over', () => {
     const lock = deal(9);
     lock.push(lock.pinched!);

@@ -70,12 +70,13 @@ const tray = (load: SVGElement): SVGElement => svg('g', {}, [
   svg('path', { class: 'scale-cord', d: `M0 0L-57 ${DROP + 7}M0 0L57 ${DROP + 7}` }),
 ]);
 
-/** The scales: what a thing weighs is learnt by putting it on, and two of them must bring the beam level. */
+/** The scales: weigh one half of a lot to read the other. Find the two goods that bring the beam level. */
 export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, gauge: string, shape: ScaleShape, rng: Rng): void {
   const s = S().scavenge.scales;
   const scales = new Weighing(rng, shape);
   const looks = looksOf(goods, scales, shape.heaviest);
-  desk.hint(s.hint, fmt(s.allowance, { free: scales.free, duration: durationLabel(SCALE_FUMBLE.minutesPerWeighing / 60) }));
+  const duration = durationLabel(SCALE_FUMBLE.minutesPerWeighing / 60);
+  desk.hint(s.hint, fmt(s.allowance, { free: scales.free, duration }));
   if (desk.resume?.kind === 'scale') scales.resume(desk.resume.pan, desk.resume.known, desk.resume.weighings);
   let lost = desk.lostBefore;
 
@@ -123,11 +124,14 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   bench.append(ghost);
   reading.setAttribute('aria-live', 'polite');
 
-  // Only ink already on the shelf can be used to try a sum. A second unknown is still a gamble.
+  // Follow matching labels across the shelf. With a finger, the link stays while the first item is on the pan.
   const show = (index?: number): void => {
+    const followed = index ?? (scales.on.length === 1 ? scales.on[0] : undefined);
+    const tag = followed === undefined ? null : scales.tags[followed];
+    buttons.forEach((button, i) => button.classList.toggle('scale-twin', tag?.other === i));
     const removing = index !== undefined && scales.on.includes(index);
     const current = index === undefined || (!removing && scales.on.length === PAN_ROOM);
-    const load = current ? scales.load : scales.preview(index);
+    const load = current ? scales.load : scales.preview(index, true);
     if (load === null) {
       caption.textContent = scales.on.length ? s.risk : s.unknown;
       prediction.textContent = scales.on.length ? `${scales.load} + ?` : '?';
@@ -187,7 +191,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
       ghost.style.top = `${100 * (event.clientY - rect.y) / rect.height}%`;
       (fromPan ? shelf : target).classList.toggle('over', over(event, fromPan));
     });
-    node.addEventListener('pointerenter', () => { if (!grip) show(index); });
+    node.addEventListener('pointerenter', event => { if (!grip && (event as PointerEvent).pointerType !== 'touch') show(index); });
     node.addEventListener('pointerleave', () => { if (!grip) show(); });
   };
   // The pointer was handled above. Keep native activation for keyboard and assistive technology.
@@ -211,22 +215,32 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     reading.textContent = `${Math.max(0, scales.missing)} ${unit}`;
     buttons.forEach((button, index) => {
       const known = scales.known.has(index), on = scales.on.includes(index);
+      const tag = scales.tags[index], inferred = scales.inferred(index);
+      const weight = known ? scales.goods[index]! : inferred;
       button.classList.toggle('weighed', known);
+      button.classList.toggle('deduced', inferred !== null);
       button.setAttribute('aria-pressed', String(on));
       // The tours of tools/ read the chalk here, as a player does.
       button.dataset.known = known ? String(scales.goods[index]) : '';
-      const label = known ? `${scales.goods[index]} ${unit}` : '?';
+      const label = weight === null ? '?' : `${weight} ${unit}`;
       button.querySelector('b')!.textContent = label;
       const share = scales.goods[index]! / shape.heaviest;
       const name = goods === 'parts' ? s.parts[looks[index]!.art as keyof typeof s.parts]
         : fmt(s[goods === 'apples' ? 'apple' : 'sack'], { n: index + 1, size: s.sizes[sizeOf(share)]! });
-      const forecast = scales.preview(index);
+      const forecast = scales.preview(index, true);
       const caution = forecast === null ? (!on && scales.on.length === 1 ? s.risk : '')
         : forecast === scales.target ? s.level : forecast > scales.target ? s.over : '';
-      button.setAttribute('aria-label', [name, known ? label : s.unknown, on && s.onPan, caution].filter(Boolean).join(' · '));
+      const lot = tag && fmt(s.lot, { letter: tag.letter, n: tag.total, unit });
+      button.setAttribute('aria-label', [name, lot, inferred !== null && s.deduced, weight === null ? s.unknown : label, on && s.onPan, caution].filter(Boolean).join(' · '));
     });
     const count = lost > 0 ? fmt(s.fumbled, { n: scales.weighings, duration: durationLabel(lost / 60) }) : fmt(s.weighings, { n: scales.weighings, free: scales.free });
-    desk.status(count, lost > 0);
+    const one = scales.on.length === 1 ? scales.on[0] : undefined;
+    const tag = one === undefined ? null : scales.tags[one];
+    const inferred = tag ? scales.inferred(tag.other) : null;
+    const next = scales.weighings >= scales.free && scales.on.length < PAN_ROOM;
+    const note = next ? fmt(s.next, { duration }) : tag && inferred !== null
+      ? `${tag.letter} · ${tag.total} − ${scales.load} = ${inferred} ${unit}` : '';
+    desk.status([count, note].filter(Boolean).join(' · '), lost > 0 || next);
   };
 
   const buttons = scales.goods.map((_, index) => {
@@ -258,7 +272,13 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     });
     const icon = el('i', { style: { backgroundImage: cssProp(looks[index]!.art) } });
     icon.style.setProperty('--share', (widths[index]! / widest).toFixed(3));
-    button.append(icon, el('b'));
+    const tag = scales.tags[index];
+    const ticket = el('span', { class: 'scale-tag' });
+    if (tag) {
+      button.dataset.lot = tag.letter;
+      ticket.append(el('strong', { text: tag.letter }), String(tag.total));
+    }
+    button.append(ticket, icon, el('b'));
     handle(button, index, false);
     button.addEventListener('focus', () => { if (!grip && button.matches(':focus-visible')) show(index); });
     button.addEventListener('blur', () => { if (!grip) show(); });

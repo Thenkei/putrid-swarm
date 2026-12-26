@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Catch, CATCH_FUMBLE, CATCHES, inBand, NEEDLE_PACE, STEADY_SECONDS } from '../src/core/catch';
+import { Catch, catchGap, CATCH_FUMBLE, CATCHES, inBand, NEEDLE_PACE, STEADY_SECONDS } from '../src/core/catch';
 import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
 import { createRng } from '../src/core/rng';
 import type { CatchMotion } from '../src/core/scavenge';
@@ -18,6 +18,34 @@ function wait(game: Catch, wanted = true): Catch {
 }
 
 describe('the catch', () => {
+  it('traces a miss to the nearest edge, even across a wheel’s starting spoke', () => {
+    expect(catchGap(.33, .4, .2, 'swing')).toBeCloseTo(.07);
+    expect(catchGap(.7, .4, .2, 'swing')).toBeCloseTo(-.1);
+    expect(catchGap(.5, .4, .2, 'swing')).toBe(0);
+    expect(catchGap(.97, .1, .2, 'spin')).toBeCloseTo(.13);
+    expect(catchGap(.03, .7, .2, 'spin')).toBeCloseTo(-.13);
+  });
+
+  it.each(MOTIONS)('lights the approaching edge a beat before it counts, even as slow motion ends: %s', motion => {
+    const seen = new Set<string>();
+    for (let seed = 0; seed < 24; seed++) {
+      const game = deal(seed, motion, .16);
+      game.steady();
+      game.update(0.9);
+      for (let frame = 0; frame < 60 * 4; frame++) {
+        const edge = game.entering;
+        if (!edge) { game.update(FRAME); continue; }
+        seen.add(edge);
+        expect(game.withinReach).toBe(false);
+        if (motion === 'swing') expect(edge).toBe(game.position < game.bands[0] ? 'start' : 'end');
+        game.update(.15);
+        expect(game.withinReach).toBe(true);
+        expect(game.entering).toBeNull();
+      }
+    }
+    expect([...seen].sort()).toEqual(motion === 'spin' ? ['start'] : ['end', 'start']);
+  });
+
   it.each(MOTIONS)('slows one breath then returns to the normal pace even on a long frame: %s', motion => {
     const coarse = deal(6, motion), smooth = deal(6, motion);
     coarse.steady();

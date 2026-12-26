@@ -32,7 +32,7 @@ const GRADED: Readonly<Record<Puzzle['kind'], boolean>> = {
 export interface AttemptRecord {
   /** An earlier attempt at this spot failed during the current visit. */
   readonly slipped: boolean;
-  /** Street noise the successful attempt itself made (today only a rummage at its "heard" threshold). */
+  /** Street noise the successful attempt itself made, from rummaging or striking the basket rim. */
   readonly heard: number;
 }
 

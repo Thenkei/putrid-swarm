@@ -51,6 +51,12 @@ describe.each(PUZZLE_LEVELS)('the grocery and post office at difficulty %i', lev
         expect(shoot(0, 0).hit).toBe('floor');
         const hits = Array.from({ length: 101 }, (_, power) => shoot(power, 85)).filter(shot => shot.hit === 'baskets');
         expect(hits.length).toBeGreaterThan(5);
+        const quiet = hits.filter(shot => !shot.rim);
+        expect(quiet.length).toBeGreaterThanOrEqual(5);
+        expect(hits.some(shot => shot.rim)).toBe(true);
+        for (const shot of [quiet[0]!, quiet.at(-1)!]) {
+          expect(shot.at(shot.time).y).toBeCloseTo(TILES - aisle.cart.height);
+        }
         for (const shot of [hits[0]!, hits.at(-1)!]) {
           const end = shot.at(shot.time);
           expect(end.x).toBeGreaterThanOrEqual(aisle.cart.x - 1e-6);

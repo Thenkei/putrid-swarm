@@ -15,6 +15,13 @@ export interface PostRoute {
 export const neighbours = (a: number, b: number): boolean =>
   Math.abs(Math.floor(a / 3) - Math.floor(b / 3)) + Math.abs(a % 3 - b % 3) === 1;
 
+/** Two samples of a continuous drag. Never infer which way someone turned. */
+export function crossedStop(a: number, b: number): number | undefined {
+  const gap = Math.abs(a - b);
+  if (gap === 6 || (gap === 2 && Math.floor(a / 3) === Math.floor(b / 3))) return (a + b) / 2;
+  return undefined;
+}
+
 export function postRoute(rng: Rng, length: number): PostRoute {
   const stops = shuffled(CELLS.map(i => i + 1), rng);
   // Grow an actual walk, backtracking out of dead ends. Never ask the player to guess
@@ -45,4 +52,26 @@ export function validPath(path: unknown, length: number): path is number[] {
 /** First wrong stop on a submitted route, by position on the slip, or -1. */
 export function missedStop({ stops, slip }: PostRoute, path: readonly number[]): number {
   return slip.findIndex((number, n) => n >= path.length || (number !== null && stops[path[n]!] !== number));
+}
+
+/** Count down to the next printed number. Only flag a lost cause: a short way
+ * there doesn't promise that a detour will fit, or that the last leg is clear. */
+export function postTarget({ stops, slip }: PostRoute, path: readonly number[]) {
+  const index = slip.findIndex((stop, i) => i >= path.length && stop !== null);
+  if (index < 0) return undefined;
+  const stop = slip[index]!;
+  const cell = stops.indexOf(stop), moves = index + 1 - path.length;
+  let state: 'step' | 'used' | 'far' = 'step';
+  const last = path.at(-1);
+  if (path.includes(cell)) state = 'used';
+  else if (last !== undefined) {
+    const seen = new Set(path);
+    let edge = [last];
+    for (let n = 0; n < moves && !seen.has(cell); n++) {
+      edge = CELLS.filter(i => !seen.has(i) && edge.some(j => neighbours(i, j)));
+      for (const i of edge) seen.add(i);
+    }
+    if (!seen.has(cell)) state = 'far';
+  }
+  return { index, stop, cell, moves, state };
 }

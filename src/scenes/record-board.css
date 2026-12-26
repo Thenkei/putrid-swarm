@@ -46,11 +46,20 @@
 }
 .record-arc { stroke-dasharray: 1 11; }
 .record-contact { fill: #27170fb8; }
-.record-aisle[data-aim=baskets] .record-contact { stroke: #e1ffaa; }
+.record-mouth, .record-outline {
+  fill: none; stroke: #ffdf86; stroke-width: 2; stroke-linecap: round;
+  filter: drop-shadow(0 1px 1px #0e0804);
+}
+.record-outline { display: none; }
+.record-aisle[data-aim=baskets] .record-outline { display: block; fill: #2413098a; }
+.record-aisle[data-aim=baskets] .record-contact { stroke-width: 2; r: 2.5px; }
+.record-aisle[data-landing=inside] :is(.record-mouth, .record-outline, .record-contact) { stroke: #e1ffaa; }
+.record-aisle[data-landing=rim] :is(.record-outline, .record-contact) { stroke: #ffac5c; }
+.record-aisle[data-aim=window] .record-contact { stroke: #ff7851; }
 .record-aisle[data-hit] .record-contact { stroke: #ff7851; }
 .record-crack { stroke: #e5ffff; stroke-width: 1.6; }
 @media (prefers-reduced-motion: no-preference) {
-  .record-aisle[data-hit=baskets] .record-cart image {
+  .record-aisle[data-hit=baskets][data-landing=rim]:not([data-restored]) .record-cart image {
     transform-box: fill-box; transform-origin: center bottom; animation: cart-clatter .52s ease-out;
   }
   @keyframes cart-clatter {

@@ -62,9 +62,17 @@ async function desktop({ page, read, open, collected, shot, status }) {
 
   // Wandering: as many clicks as are part of the search, then a minute each. Everything by keyboard.
   const drawers = await open('shed', 'drawers');
-  const { free } = ringsOf(drawers, 'drawers');
+  const drawerLock = ringsOf(drawers, 'drawers'), { free } = drawerLock;
   await page.locator('.ring-roll:focus').waitFor();
-  for (let click = 0; click < free; click++) await page.keyboard.press(click % 2 ? 'ArrowUp' : 'ArrowDown');
+  await page.locator('.salvage-hint').click();
+  assert.ok((await page.locator('.salvage-instruction').innerText()).includes('sum ends in ' + drawerLock.tally));
+  await ring(0).press('Shift+ArrowDown');
+  drawerLock.roll(0, -1);
+  assert.equal(await test.getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('.ring-near').count(), drawerLock.digits.reduce((n, _, i) =>
+    n + Number(drawerLock.yields(i, -1)) + Number(drawerLock.yields(i, 1)), 0));
+  await shot('tension');
+  for (let click = 1; click < free; click++) await page.keyboard.press(click % 2 ? 'ArrowUp' : 'ArrowDown');
   assert.equal(minutes(drawers.game.hoursLeft - (await read()).hoursLeft), minutes(SEARCH_HOURS));
   assert.match(await status(), new RegExp(`${free} of ${free}`));
   for (let click = 0; click < 4; click++) await page.keyboard.press(click % 2 ? 'ArrowUp' : 'ArrowDown');
@@ -136,7 +144,13 @@ async function desktop({ page, read, open, collected, shot, status }) {
   const binding = page.locator('.pin-row button[aria-label*="binding"]');
   await binding.focus();
   await page.keyboard.down('Space');
+  await page.keyboard.press('ArrowDown');
+  await page.locator('.pin-braced').waitFor();
+  const braced = await page.locator('.pin-wrap').getAttribute('transform');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.pin-wrap').getAttribute('transform'), braced, 'easing down stops the timed lift');
   for (let i = 0; i < 16 && !await page.locator('.pin-pressed.pin-level').count(); i++) await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('.pin-aligned').count(), 1);
   await page.keyboard.up('Space');
   assert.equal((await read()).paidSearch.move.held, 2);
   assert.equal((await read()).paidSearch.move.pushes, 2, 'fine steps are part of the same push');
@@ -209,6 +223,8 @@ async function desktop({ page, read, open, collected, shot, status }) {
 
 async function phone({ page, read, open, collected, shot }) {
   const finger = await fingerOn(page);
+  const session = await page.context().newCDPSession(page);
+  const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
   const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);
 
   const batteries = await open('grocery', 'batteries');
@@ -217,8 +233,12 @@ async function phone({ page, read, open, collected, shot }) {
   for (const [width, height] of [[940, 320], [1080, 360], [568, 320]]) {
     await page.setViewportSize({ width, height });
     const shackle = page.locator('.ring-test');
-    const bounds = await shackle.boundingBox(), stage = await page.locator('.ring-stage').boundingBox();
-    assert.ok(bounds.height >= 44 && bounds.y >= stage.y && bounds.y + bounds.height <= stage.y + stage.height, 'the full shackle fits');
+    // Wait for the game's own resize frame, then measure both boxes in the same frame.
+    await page.waitForFunction(() => {
+      const bounds = document.querySelector('.ring-test').getBoundingClientRect();
+      const stage = document.querySelector('.ring-stage').getBoundingClientRect();
+      return bounds.height >= 43.99 && bounds.top >= stage.top && bounds.bottom <= stage.bottom;
+    });
     await shackle.tap();
     assert.equal(await shackle.getAttribute('aria-pressed'), 'true');
     await shackle.tap();
@@ -229,6 +249,18 @@ async function phone({ page, read, open, collected, shot }) {
   const model = ringsOf(batteries, 'batteries');
   const start = await digits();
   let at = await middle(ring(0));
+  // Hold the shackle with one finger. The other turns the wheel exactly once per tap.
+  const handle = await middle(page.locator('.ring-test'));
+  const thumb = { x: handle.x, y: handle.y, id: 1 };
+  await touch('touchStart', thumb);
+  for (const by of [1, -1]) {
+    const tip = { x: at.x, y: at.y + by * at.height / 4, id: 2 };
+    await touch('touchStart', thumb, tip);
+    await touch('touchEnd', tip);
+    assert.equal((await digits())[0], (start[0] + (by === 1 ? 1 : 0)) % RING_DIGITS);
+    assert.equal(await page.locator('.ring-test').getAttribute('aria-pressed'), 'true');
+  }
+  await touch('touchEnd', thumb);
   await page.touchscreen.tap(at.x, at.y + at.height / 4);
   assert.equal((await digits())[0], (start[0] + 1) % RING_DIGITS, 'a tap below the mark brings the next digit up');
   await page.touchscreen.tap(at.x, at.y - at.height / 4);
@@ -262,8 +294,6 @@ async function phone({ page, read, open, collected, shot }) {
 
   const cage = await open('post', 'cage');
   const { order } = pinsOf(cage);
-  const session = await page.context().newCDPSession(page);
-  const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
   for (const pin of order) {
     const box = await page.locator('.pin-column .pin-edge').nth(pin).boundingBox();
     const first = { x: box.x + box.width / 2, y: box.y + 14, id: 1 };
@@ -277,6 +307,16 @@ async function phone({ page, read, open, collected, shot }) {
       await touch('touchMove', first, second);
       await touch('touchEnd', second);
       assert.equal(await page.locator('.pin-row button').nth(pin).getAttribute('aria-pressed'), 'true');
+    } else if (pin === order[1]) {
+      first.y += 15;
+      await touch('touchMove', first);
+      await page.locator('.pin-braced').waitFor();
+      for (let i = 0; i < 36 && !await page.locator('.pin-aligned').count(); i++) {
+        first.y -= 5;
+        await touch('touchMove', first);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await shot('pin-brace');
     }
     await page.waitForFunction(n => document.querySelectorAll('.pin-column')[n].classList.contains('pin-level'), pin);
     await touch('touchEnd');

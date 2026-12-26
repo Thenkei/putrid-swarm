@@ -22,6 +22,7 @@
 }
 .post-stops .post-used { color: #0e5451; border-color: currentColor; }
 .post-stops .post-used[data-stop=""] { font-family: Kalam, cursive; transform: rotate(-7deg); }
+.post-stops .post-goal { color: #7d280b; border-color: currentColor; }
 .post-stops .post-next { border-color: #9c381a; background: #e3a34c73; }
 .post-stops .post-error { background: #962f20; color: #fff3da; }
 .post-stops .post-error::after {
@@ -41,6 +42,10 @@
   font-size: 22px; background: #37623320; border-color: #79b56b77;
 }
 .post-map button.post-near { border-style: dashed; border-color: #d3ff99; }
+.scavenge .post-map button.post-goal {
+  color: #ffe59d; border-color: #ffc968; background: #d58e202e;
+  text-shadow: 0 0 7px #ffbd5799; text-decoration: underline; text-underline-offset: 3px;
+}
 .scavenge .post-map button[aria-pressed=true] {
   background: #b6ec85; color: #092511; box-shadow: inset 0 0 10px #4c891699; text-shadow: none;
 }
@@ -59,4 +64,10 @@
   .scavenge .directory-screen { padding-inline: 8%; }
   .post-slip { padding-left: 21%; padding-right: 4%; }
   .scavenge .post-map .salvage-piece { font-size: 20px; }
+}
+@media (orientation: landscape) and (max-height: 360px), (orientation: portrait) and (max-height: 620px) {
+  .post-slip { padding-block: 6px 8px; margin-bottom: 4px; }
+  .post-slip strong { display: none; }
+  .post-stops { margin-top: 0; }
+  .scavenge .board-directory .directory-screen { padding-block: 21px 27px; min-height: 188px; }
 }

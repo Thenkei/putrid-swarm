@@ -33,7 +33,7 @@ const WHEEL_STEP = 60;
 
 interface RingView {
   readonly root: SVGElement;
-  test(rise: number): void;
+  test(digit: number, rise: number, previous: boolean, next: boolean): void;
   /** Draws it with that digit on the mark, anywhere between two of them. */
   turn(digit: number): void;
 }
@@ -57,7 +57,13 @@ function ringView(at: number): RingView {
   ]);
   return {
     root,
-    test: rise => marks.forEach((mark, i) => mark.classList.toggle('ring-gives', i < rise)),
+    test(digit, rise, previous, next) {
+      marks.forEach((mark, i) => mark.classList.toggle('ring-gives', i < rise));
+      digits.forEach((node, i) => {
+        const distance = (i - digit + RING_DIGITS) % RING_DIGITS;
+        node.classList.toggle('ring-near', (distance === RING_DIGITS - 1 && previous) || (distance === 1 && next));
+      });
+    },
     turn(shown) {
       if (shown === last) return;
       last = shown;
@@ -86,56 +92,66 @@ function ringView(at: number): RingView {
 interface Rolling {
   /** Whether the search has begun. Until then a wheel over a ring only scrolls the page: it must not pay for it. */
   readonly begun: () => boolean;
-  readonly roll: (by: 1 | -1) => void;
+  readonly tension: () => boolean;
+  readonly roll: (by: 1 | -1, shift: boolean) => void;
   readonly lean: (part: number) => void;
 }
 
 /** Tapped above or below the mark, dragged, wheeled, or rolled with the up and down keys. */
-function rollable(button: HTMLButtonElement, { begun, roll, lean }: Rolling): void {
+function rollable(button: HTMLButtonElement, { begun, tension, roll, lean }: Rolling): void {
   // The button reaches a little past the ring, which is a third of a turn tall.
   const pitch = (): number => button.getBoundingClientRect().height / 4;
   let start = 0;
   let from: number | null = null;
+  let pointer: number | null = null;
   let dragged = false;
   button.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || pointer !== null || (!event.isPrimary && !tension())) return;
     button.setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
     start = from = event.clientY;
     dragged = false;
   });
   button.addEventListener('pointermove', event => {
-    if (from === null) return;
+    if (from === null || pointer !== event.pointerId) return;
     dragged ||= Math.abs(event.clientY - start) > TAP_SLACK;
     if (!dragged) return;
     // It clicks over once it is past half way: pushed up, the next digit follows the finger.
     for (let off = from - event.clientY; Math.abs(off) > pitch() / 2; off = from - event.clientY) {
       const by = off > 0 ? 1 : -1;
       from -= by * pitch();
-      roll(by);
+      roll(by, event.shiftKey);
     }
     lean((from - event.clientY) / pitch());
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, () => {
+  const tap = (event: MouseEvent): void => {
+    const { top, height } = button.getBoundingClientRect();
+    roll(event.clientY > top + height / 2 ? 1 : -1, event.shiftKey);
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, event => {
+    if (pointer !== event.pointerId) return;
+    // A second finger can turn a ring while the first holds the shackle. It gets no native click.
+    if (type === 'pointerup' && !event.isPrimary && !dragged) tap(event);
+    pointer = null;
     from = null;
     lean(0);
   });
   button.addEventListener('click', event => {
-    if (dragged && event.detail > 0) return;
-    const { top, height } = button.getBoundingClientRect();
-    roll(event.detail === 0 || event.clientY > top + height / 2 ? 1 : -1);
+    if (event.detail === 0) roll(1, event.shiftKey);
+    else if (!dragged) tap(event);
   });
   let wheeled = 0;
   button.addEventListener('wheel', event => {
     if (!begun()) return;
     event.preventDefault();
-    wheeled += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1);
-    for (; Math.abs(wheeled) >= WHEEL_STEP; wheeled -= Math.sign(wheeled) * WHEEL_STEP) roll(wheeled > 0 ? 1 : -1);
+    wheeled += (event.deltaY || (event.shiftKey ? event.deltaX : 0)) * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 33 : 1);
+    for (; Math.abs(wheeled) >= WHEEL_STEP; wheeled -= Math.sign(wheeled) * WHEEL_STEP) roll(wheeled > 0 ? 1 : -1, event.shiftKey);
   }, { passive: false });
   button.addEventListener('keydown', event => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
     // Every click counts, so a key left down does not go on rolling.
-    if (!event.repeat) roll(event.key === 'ArrowUp' ? 1 : -1);
+    if (!event.repeat) roll(event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
   });
 }
 
@@ -143,7 +159,9 @@ function rollable(button: HTMLButtonElement, { begun, roll, lean }: Rolling): vo
 export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng: Rng): void {
   const s = S().scavenge.rings;
   const lock = new RingLock(rng, shape, RING_CODES[spot]);
-  desk.hint(s.hint, fmt(s.allowance, { free: lock.free, duration: durationLabel(RING_FUMBLE.minutesPerClick / 60) }));
+  const clue = s.tally[spot as keyof typeof s.tally];
+  desk.hint(clue ? fmt(clue, { n: lock.tally }) + ' ' + s.hint : s.hint,
+    fmt(s.allowance, { free: lock.free, duration: durationLabel(RING_FUMBLE.minutesPerClick / 60) }));
   if (desk.resume?.kind === 'rings') lock.resume(desk.resume.digits, desk.resume.clicks);
   let lost = desk.lostBefore;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -176,6 +194,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   let open = false;
   let testing = false;
   let travel = 0;
+  let tug: { id: number; y: number; wasTesting: boolean; clicks: number } | null = null;
 
   const rolls = lock.digits.map((_, ring) => {
     const button = el('button', { class: 'ring-roll' });
@@ -187,11 +206,12 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     button.style.width = `${RING.width * SCALE / FRAME.width * 100}%`;
     rollable(button, {
       begun: () => lock.clicks > 0,
-      roll: by => {
+      tension: () => tug !== null,
+      roll: (by, shift) => {
         if (!desk.gesture()) return;
         const before = lock.riseOf(ring);
         lock.roll(ring, by);
-        testing = false;
+        testing = shift || tug !== null;
         turned[ring]!.to += by;
         if (lock.toll > 0) lost += desk.fumble(lock.toll);
         const now = lock.riseOf(ring);
@@ -241,21 +261,26 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     rolls.forEach((button, ring) => {
       button.setAttribute('aria-valuenow', String(lock.digits[ring]));
       if (testing) {
-        views[ring]!.test(lock.riseOf(ring));
-        button.setAttribute('aria-valuetext', `${lock.digits[ring]} · ${fmt(s.rise, { n: lock.riseOf(ring), total: RING_RISE })}`);
+        const digit = lock.digits[ring]!, rise = lock.riseOf(ring);
+        const previous = lock.yields(ring, -1), next = lock.yields(ring, 1);
+        views[ring]!.test(digit, rise, previous, next);
+        const cue = previous && next ? s.both : previous || next ?
+          fmt(s.higher, { n: (digit + (next ? 1 : -1) + RING_DIGITS) % RING_DIGITS }) : '';
+        button.setAttribute('aria-valuetext', [digit, fmt(s.rise, { n: rise, total: RING_RISE }), cue].filter(part => part !== '').join(' · '));
       } else button.removeAttribute('aria-valuetext');
     });
     gauge.setAttribute('aria-valuenow', String(lock.rise));
     bar.style.width = `${lock.rise / MOST * 100}%`;
     // Nothing to pull on while a ring still holds fast: a stray press must not cost the search.
     pull.disabled = !lock.gives;
-    if (testing) return desk.status([s.gauge, ...rolls.map((_, ring) => `${lock.riseOf(ring)}/${RING_RISE}`)].join(' · '), false);
+    if (!testing && !lock.clicks) return desk.status(s.start, false);
     const clicks = lost > 0 ? fmt(s.fumbled, { n: lock.clicks, duration: durationLabel(lost / 60) }) : fmt(s.clicks, { n: lock.clicks, free: lock.free });
-    desk.status(`${clicks} · ${fmt(s.rise, { n: lock.rise, total: MOST })}`, lost > 0);
+    const reading = testing ? rolls.map((_, ring) => `${lock.riseOf(ring)}/${RING_RISE}`).join(' · ') :
+      fmt(s.rise, { n: lock.rise, total: MOST });
+    desk.status(`${clicks} · ${reading}`, lost > 0);
   };
   // Feel each wheel's contribution without spending a click. A deliberate full pull uses
   // the same button action (and carries the same risk of a jam) as the keyboard.
-  let tug: { id: number; y: number; wasTesting: boolean } | null = null;
   const cancelTug = () => {
     tug = null;
     travel = 0;
@@ -265,7 +290,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   grip.addEventListener('pointerdown', event => {
     if (grip.disabled || open || event.button !== 0 || !event.isPrimary) return;
     grip.setPointerCapture(event.pointerId);
-    tug = { id: event.pointerId, y: event.clientY, wasTesting: testing };
+    tug = { id: event.pointerId, y: event.clientY, wasTesting: testing, clicks: lock.clicks };
     testing = true;
     tell();
   });
@@ -277,12 +302,12 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   grip.addEventListener('pointerup', event => {
     if (tug?.id !== event.pointerId) return;
     const commit = tug.y - event.clientY >= TUG && lock.gives;
-    if (tug.wasTesting && Math.abs(tug.y - event.clientY) < TAP_SLACK) testing = false;
+    if (tug.wasTesting && tug.clicks === lock.clicks && Math.abs(tug.y - event.clientY) < TAP_SLACK) testing = false;
     cancelTug();
     tell();
     if (commit) pull.click();
   });
-  grip.addEventListener('lostpointercapture', cancelTug);
+  grip.addEventListener('lostpointercapture', event => { if (tug?.id === event.pointerId) cancelTug(); });
   grip.addEventListener('contextmenu', event => event.preventDefault());
   grip.addEventListener('click', event => {
     if (event.detail === 0) {

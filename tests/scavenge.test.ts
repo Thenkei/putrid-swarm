@@ -13,6 +13,8 @@ import { loseDaylight, newGame, prepareSearch, searchAttemptKey, travelTo } from
 import { deserialize, serialize } from '../src/core/save';
 import { scavengeEn } from '../src/i18n/scavenge-en';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
+import { lockerShellsTaken } from '../src/core/shells';
+import { LOCATION_IDS } from '../src/core/types';
 
 /** The app never advances a frame by more than this (`MAX_FRAME` in engine/app.ts). */
 const SLOWEST_FRAME = 0.1;
@@ -47,6 +49,42 @@ it('banks only one box when Hugo leaves the mower drawer early, including across
   expect(loaded.outing?.trunk).toMatchObject(one.loot);
   expect(loaded.hoursLeft).toBe(attempt.value.paid.hoursLeft);
   expect(prepareSearch(loaded, index)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
+});
+
+it('allows exactly the five rummages to cash out a box, closing the spot and recording only the actual haul', () => {
+  let count = 0;
+  for (const id of LOCATION_IDS) {
+    const visit = travelTo({ ...newGame(21), day: 4 }, id);
+    if (!visit.ok) throw new Error(id);
+    LOCATIONS[id].spots.forEach((spot, index) => {
+      const entries: Readonly<Record<string, { kind: string }>> = scavengeEn.spots[id];
+      expect(!!spot.splitLot).toBe(entries[spot.key]!.kind === 'rummage');
+      if (!spot.splitLot) return;
+      count++;
+      const attempt = prepareSearch({ ...visit.value.state, encounter: null }, index);
+      if (!attempt.ok) throw new Error(spot.key);
+      for (const finish of ['clean', 'plain', 'rough'] as const) {
+        const one = attempt.value.graded(finish, 'oneBox');
+        const both = attempt.value.graded(finish);
+        for (const [key, full] of Object.entries(both.loot))
+          expect(one.loot[key as keyof typeof one.loot]).toBe(Math.floor(full / 2));
+        expect(one.state.rng).toEqual(both.state.rng);
+        expect(one.state.hoursLeft).toBe(attempt.value.paid.hoursLeft);
+        const loaded = deserialize(serialize(one.state))!;
+        expect(loaded.locations[id].searched).toContain(index);
+        for (const [key, kept] of Object.entries(one.loot)) {
+          const resource = key as keyof typeof one.loot;
+          expect(loaded.outing!.trunk[resource]).toBe(visit.value.state.outing!.trunk[resource] + kept);
+        }
+        if (id === 'police') {
+          expect(one.shells).toBe(Math.floor(both.shells! / 2));
+          expect(loaded.outing?.shells).toBe(one.shells);
+          expect(lockerShellsTaken(loaded)).toEqual({ day: 4, shells: one.shells });
+        }
+      }
+    });
+  }
+  expect(count).toBe(5);
 });
 
 describe('salvage circuits', () => {

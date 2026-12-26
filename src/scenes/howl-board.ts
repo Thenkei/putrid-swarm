@@ -83,6 +83,8 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     svg('path', { class: 'howl-startle', d: 'M-25 -37l-4 -5m9 2 -1 -7m-6 15 -5 -1' }),
   ]);
   const amp = svg('g', {}, [painted('amp', 10, 36, 107, 128)]);
+  // A soft patch on the floor moves with the note. The solid timer stays on the mic.
+  const pocket = svg('circle', { class: 'howl-pocket', r: howlShape.quiet, pathLength: 100 });
   const hush = svg('circle', { class: 'howl-hush', r: 23, pathLength: 1, transform: 'rotate(-90)' });
   // The middle of its grille, 11 across and 9.5 down in the picture, is what listens.
   const body = svg('g', {}, [painted('mic', -11, -9.5, 22, 60)]);
@@ -93,7 +95,7 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   const lead = ['ink', 'rubber', 'shine'].map(layer => svg('path', { class: `howl-lead howl-lead-${layer}` }));
   const picture = view('howl-scene', [svg('g', {}, [
     painted('howl-room', 0, 0, 480, 168), ...street.map(({ root }) => root),
-    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, ...lead, warning, mic,
+    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, pocket, ...lead, warning, mic,
   ])]);
 
   const swell = el('i', { class: 'howl-level' });
@@ -104,7 +106,7 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   gauge.setAttribute('aria-valuemax', '100');
   /** The keyboard's hold on the mic, and what to do with it in a few words. */
   const grip = el('button', { class: 'salvage-piece howl-grip' });
-  grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Space');
+  grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Space Shift');
   grip.setAttribute('aria-live', 'polite');
   const bench = el('div', { class: 'scene-bench' }, [gauge, grip]);
   bench.prepend(picture);
@@ -145,6 +147,10 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
       transform: `translate(0 ${Math.min(0, 168 - 25 - CORNER.y - howl.mic.y).toFixed(1)}) rotate(-90)`,
       'stroke-dasharray': `${howl.dying.toFixed(3)} 1`, opacity: howl.dying > 0 ? 1 : 0,
     });
+    const centre = howl.pocket;
+    setSvg(pocket, centre ? {
+      cx: CORNER.x + centre.x, cy: CORNER.y + centre.y, opacity: Math.min(1, howl.dying * 9),
+    } : { opacity: 0 });
     const quieter = live && howl.cupped ? howl.quieter : null;
     setSvg(guard, { opacity: howl.cupped ? 1 : 0, transform: `rotate(${lean.toFixed(1)})` });
     setSvg(cue, { opacity: quieter ? 1 : 0, transform: quieter ? `rotate(${Math.atan2(quieter.y, quieter.x) * 180 / Math.PI})` : '' });
@@ -210,6 +216,10 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   pressed(grip, () => { if (take()) cupping.add('pointer'); }, () => cupping.delete('pointer'), { twoHanded: true });
   grip.addEventListener('keydown', event => {
     if (event.key === 'Shift' || event.key === ' ') {
+      if (event.key === ' ') {
+        event.preventDefault();
+        if (!event.repeat) take();
+      }
       if (live) cupping.add(event.key);
       return;
     }

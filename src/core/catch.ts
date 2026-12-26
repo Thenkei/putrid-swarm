@@ -18,6 +18,8 @@ export const NEEDLE_PACE = 0.62;
 /** Holding one's breath slows the first second of the approach. Letting go makes the grab. */
 export const STEADY_SECONDS = 1;
 const STEADY_PACE = 0.4;
+/** Time for the eye to catch the leading edge before the dot crosses it. */
+const APPROACH = 0.15;
 
 /**
  * Where the two bands of a timing puzzle sit, left edges in [0, 1], for bands `width` of the track wide.
@@ -35,12 +37,19 @@ export type Grab = 'caught' | 'early' | 'late';
 
 export const inBand = (position: number, start: number, width: number): boolean => position >= start && position <= start + width;
 
+/** Signed distance to the nearest edge. On a wheel the shortest way may pass through the top of the turn. */
+export function catchGap(position: number, start: number, width: number, motion: CatchMotion): number {
+  if (inBand(position, start, width)) return 0;
+  if (motion === 'swing') return (position < start ? start : start + width) - position;
+  const forward = aheadOnTurn(position, start), back = aheadOnTurn(start + width, position);
+  return forward < back ? forward : -back;
+}
+
 /** The same side of the band can be early or late depending on the direction of travel. */
 export function catchResult(phase: number, position: number, start: number, width: number, motion: CatchMotion): Grab {
   if (inBand(position, start, width)) return 'caught';
-  // A wheel comes round to the band from behind it only: the nearer edge says which side of the turn it was on.
-  if (motion === 'spin') return aheadOnTurn(position, start) < aheadOnTurn(start + width, position) ? 'early' : 'late';
-  return (phase < 1) === (position < start) ? 'early' : 'late';
+  const gap = catchGap(position, start, width, motion);
+  return (motion === 'spin' || phase < 1) === (gap > 0) ? 'early' : 'late';
 }
 
 /** Share of a turn from one place on a wheel round to another, the way it turns. */
@@ -76,18 +85,29 @@ export class Catch {
   get over(): boolean { return this.missed === CATCH_FUMBLE.last; }
   /** The highlight and the grab use precisely the same edges, whichever way the thing travels. */
   get withinReach(): boolean { return !this.done && !this.over && inBand(this.position, this.bands[this.taken]!, this.width); }
+  /** Which edge is about to be crossed, accounting for the breath ending mid-approach. */
+  get entering(): 'start' | 'end' | null {
+    if (this.done || this.over || this.withinReach) return null;
+    const start = this.bands[this.taken]!;
+    if (!inBand(needleAt(this.phaseAfter(APPROACH) % 2, this.motion), start, this.width)) return null;
+    return this.motion === 'spin' || this.position < start ? 'start' : 'end';
+  }
   get breathLeft(): number { return this.breath / STEADY_SECONDS; }
   steady(): void { this.breath = STEADY_SECONDS; }
   relax(): void { this.breath = 0; }
   /** Minutes of daylight the last grab at nothing cost. The one that ends the attempt has already lost it all. */
   get toll(): number { return this.missed > CATCH_FUMBLE.free && !this.over ? CATCH_FUMBLE.minutesPerGrab : 0; }
 
+  private phaseAfter(dt: number): number {
+    const slowed = Math.min(dt, this.breath);
+    return this.phase + (dt - slowed + slowed * STEADY_PACE) * NEEDLE_PACE;
+  }
+
   /** Goes on turning or swinging. True when it comes round: a pendulum at either end, a wheel once a turn. */
   update(dt: number): boolean {
     const before = Math.floor(this.phase);
-    const slowed = Math.min(dt, this.breath);
-    this.breath -= slowed;
-    this.phase += (dt - slowed + slowed * STEADY_PACE) * NEEDLE_PACE;
+    this.phase = this.phaseAfter(dt);
+    this.breath = Math.max(0, this.breath - dt);
     const round = Math.floor(this.phase) !== before;
     this.phase %= 2;
     return round;

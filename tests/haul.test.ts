@@ -16,7 +16,7 @@ function play(haul: Haul, wants: (seen: Reading, pulling: boolean) => boolean, r
   const seen: Reading[] = [];
   let minutes = 0;
   for (let frame = 0; frame < 60 * 120; frame++) {
-    seen.push({ strain: haul.strain, biting: haul.biting !== null, slack: haul.limit, easeOff: haul.easeOff });
+    seen.push({ strain: haul.strain, biting: haul.biting !== null, slack: haul.limit, easeOff: haul.pulling && haul.easeOff });
     const wanted = wants(seen[Math.max(0, seen.length - 1 - Math.round(reaction / FRAME))]!, haul.pulling);
     if (wanted && !haul.pulling) minutes += haul.grip();
     if (!wanted && haul.pulling) haul.release();
@@ -69,6 +69,18 @@ describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
     }
   });
 
+  it('lets an impatient hand take hold again as soon as the rest cue lifts', () => {
+    for (const hard of [false, true]) {
+      const runs = SEEDS.map(seed => {
+        const haul = deal(seed);
+        haul.setHeave(hard);
+        return play(haul, (seen, pulling) => pulling ? !seen.easeOff : !haul.needsRest, 0.3);
+      });
+      expect(runs.filter(run => run.end !== 'home')).toEqual([]);
+      expect(Math.max(...runs.map(run => run.seconds))).toBeLessThan(30);
+    }
+  });
+
   it('comes home in the pulls it promises with strain to spare', () => {
     // The promise is counted for a hand that stops at 0.92. This one lets go a frame late, so it is given a little more.
     const limit = 0.95;
@@ -104,6 +116,30 @@ describe('holding and letting go', () => {
   const upTo = (haul: Haul, stop: () => boolean): void => {
     for (let i = 0; i < 6000 && !stop(); i++) haul.update(FRAME);
   };
+
+  it('forecasts the entry reading for either grip, holding the mark until the snag clears', () => {
+    for (const hard of [false, true]) {
+      const haul = new Haul(createRng(7), { snags: 1, bite: [0.5, 0.5] });
+      haul.resume(haul.next!.at - 0.1, 1);
+      const ordinary = haul.entryStrain!;
+      haul.setHeave(hard);
+      const projected = haul.entryStrain!;
+      if (hard) expect(projected).toBeLessThan(ordinary);
+      haul.grip();
+      upTo(haul, () => !!haul.biting);
+      expect(haul.strain).toBeCloseTo(projected, 1);
+      const entry = haul.entryStrain;
+      haul.update(0.3);
+      expect(haul.entryStrain).toBeCloseTo(entry!);
+      haul.release();
+      expect(haul.entryStrain).toBe(haul.strain);
+      haul.update(2);
+      expect(haul.entryStrain).toBe(0);
+      haul.grip();
+      upTo(haul, () => haul.passed === 1);
+      expect(haul.entryStrain).toBeNull();
+    }
+  });
 
   it('trades speed on clear line for a harder bite, and locks that decision for a pull', () => {
     const smooth = new Haul(createRng(3), shape), hard = new Haul(createRng(3), shape);
@@ -159,6 +195,10 @@ describe('holding and letting go', () => {
     haul.release();
     expect(haul.position).toBe(haul.next!.at);
     expect(haul.canRest(haul.position)).toBe(true);
+    expect(haul.needsRest).toBe(true);
+    haul.update(2);
+    expect(haul.needsRest).toBe(false);
+    expect(haul.tightEntry).toBe(false);
   });
 
   it('slips a snag back when let go of halfway, and keeps one that came through', () => {

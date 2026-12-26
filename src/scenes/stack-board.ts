@@ -1,7 +1,7 @@
 import './stack-board.css';
 import type { Rng } from '../core/rng';
 import type { StackPieceSkin } from '../core/scavenge';
-import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, stackCut, type StackPiece, type StackShape } from '../core/stack';
+import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, rubbing, stackCut, type StackPiece, type StackShape } from '../core/stack';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
@@ -55,12 +55,25 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       : fmt(s.moved, { n: pile.moved, free: pile.free });
     desk.status(`${spent} · ${fmt(s.found, { n: pile.found, total: STACK_WANTED })}`, lost > 0);
   };
+  // Remember one blocked piece. A check on a loose piece leaves the chalk alone.
+  let checked: number | null = null;
+  const chalk = (index: number): void => {
+    checked = index;
+    floor.querySelectorAll('.stack-rubbing').forEach(mark => mark.remove());
+    for (const i of pile.resting(index)) {
+      const corners = rubbing(pile.pieces[index]!, pile.pieces[i]!);
+      const points = corners.map(p => `${100 * p.x}% ${100 * p.y}%`).join(',');
+      buttons[i]!.append(el('i', { class: 'stack-rubbing', style: { clipPath: `polygon(${points})` } }));
+    }
+  };
   const paint = (): void => {
     buttons.forEach((button, piece) => {
       const lifted = pile.isLifted(piece);
       const under = lifted ? [] : pile.resting(piece);
       button.classList.toggle('lifted', lifted);
       button.disabled = lifted;
+      if (lifted) button.querySelector('.stack-rubbing')?.remove();
+      button.classList.toggle('freed', piece === checked && !lifted && !under.length);
       // The tours of tools/ read the pile here, as a player reads it on the picture (tools/timber.mjs).
       button.dataset.under = under.join(' ');
       button.setAttribute('aria-label', [
@@ -76,6 +89,10 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     if (!grip || grip.feeling) return;
     grip.feeling = true;
     const above = pile.resting(index);
+    if (above.length) {
+      buttons.forEach(button => button.classList.remove('freed'));
+      chalk(index);
+    }
     floor.classList.add('testing');
     buttons[index]!.classList.add(above.length ? 'wedged' : 'loose');
     for (const piece of above) buttons[piece]!.classList.add('bearing');
@@ -106,6 +123,7 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       const focused = document.activeElement === button;
       const result = pile.lift(index);
       if (result === 'fell') {
+        chalk(index);
         for (const i of pinning) buttons[i]!.classList.add('pinning');
         button.classList.add('missed-choice');
         audio.play(FALL_SOUND[skin], 0.8);

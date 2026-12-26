@@ -1,6 +1,7 @@
 // Development only. Play the actual search panels with isolated deals and no campaign.
 import './puzzle-lab.css';
-import { LOCATIONS } from '../core/data/locations';
+import { FAILED_ATTEMPT_NOISE } from '../core/street-noise';
+import { LOCATIONS, SEARCH_HOURS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
 import { PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../core/difficulty';
 import { LOCATION_IDS, type LocationId } from '../core/types';
@@ -8,7 +9,7 @@ import { spotRng, type Puzzle } from '../core/scavenge';
 import { assetUrl, loadAssets } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { getLang, initLang, line, S, setLang, type Lang } from '../engine/i18n';
+import { durationLabel, getLang, initLang, line, S, setLang, type Lang } from '../engine/i18n';
 import { ScavengePanel } from '../scenes/scavenge';
 import { warmProps } from '../scenes/search-props';
 
@@ -33,8 +34,16 @@ let opened: Spot | undefined;
 let seed = 0;
 let level = PUZZLE_LEVELS.find(l => l === Number(params.get('level'))) ?? 0;
 let outcome = '';
+let costs = '';
 let ready = false;
-const done = (spot: Spot) => solved.has(level + '/' + spot.key);
+const tried = new Set<string>();
+const spotId = (spot: Spot) => level + '/' + spot.key;
+const done = (spot: Spot) => solved.has(spotId(spot));
+const seen = (spot: Spot) => done(spot) || tried.has(spotId(spot));
+function puzzleAt({ id, index }: Spot): Puzzle {
+  const book: Readonly<Record<string, Puzzle>> = S().scavenge.spots[id];
+  return book[LOCATIONS[id].spots[index]!.key]!;
+}
 
 function fit(): void {
   const sidebar = compact.matches ? 0 : SIDEBAR;
@@ -74,21 +83,37 @@ function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void 
   const { id, index } = spot;
   const def = LOCATIONS[id];
   const entry = def.spots[index]!;
-  const puzzle = (s.scavenge.spots[id] as Readonly<Record<string, Puzzle>>)[entry.key]!;
+  const puzzle = puzzleAt(spot);
+  tried.add(spotId(spot));
   const name = (s.spot[id] as Readonly<Record<string, string>>)[entry.key]!;
   opened = spot;
   seed = deal;
   outcome = '';
-  const win = (label: string) => {
-    solved.add(level + '/' + spot.key);
-    try { sessionStorage.setItem(sessionKey, [...solved].join(',')); } catch { /* Keep the in-memory tally. */ }
-    outcome = label;
+  costs = '';
+  let spent = SEARCH_HOURS;
+  let noise = 0;
+  const finish = (full: boolean) => {
+    if (full) {
+      solved.add(spotId(spot));
+      try { sessionStorage.setItem(sessionKey, [...solved].join(',')); } catch { /* Keep the in-memory tally. */ }
+    }
+    outcome = (full ? '✓ ' : '½ ') + name;
+    costs = [!full && line('Une boîte sur deux', 'One box of two'), durationLabel(spent),
+      noise ? s.streetNoise.label + ' +' + noise : line('Sans bruit', 'Quiet')].filter(Boolean).join(' · ');
     close();
   };
   const current: ScavengePanel = new ScavengePanel(puzzle, name, entry, def.plate, spotRng(seed, id, entry.key, 'lab'), level,
-    () => win('✓ ' + name), close, () => {},
-    (message, present = show => show()) => present(() => current.showFailure(message, () => open(spot))),
-    undefined, { mowerPresent: level === 0, takeBox: () => win(s.scavenge.benchLeave) },
+    () => finish(true), close, () => {},
+    (message, present = show => show()) => present(() => current.showFailure(message, () => open(spot, deal),
+      { practice: { spent, noise: noise + FAILED_ATTEMPT_NOISE } })),
+    amount => { noise += amount; }, {
+      mowerPresent: level === 0, takeBox: () => finish(false),
+      onFumble: minutes => {
+        spent += minutes / 60;
+        current.setForecast(undefined, spent);
+        return minutes;
+      },
+    },
   );
   panel = current;
   ui.append(current.root);
@@ -96,10 +121,12 @@ function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void 
   current.focus();
 }
 
-function nextSpot(): Spot {
+/** A first lap samples every gesture. Then visit the other rooms before returning to unfinished deals. */
+function nextSpot(played: ReadonlySet<Puzzle['kind']>): Spot {
   const start = opened ? spots.indexOf(opened) + 1 : 0;
   const order = [...spots.slice(start), ...spots.slice(0, start)];
-  return order.find(spot => !done(spot)) ?? order[0]!;
+  return order.find(spot => !played.has(puzzleAt(spot).kind))
+    ?? order.find(spot => !seen(spot)) ?? order.find(spot => !done(spot)) ?? order[0]!;
 }
 
 function render(): void {
@@ -109,6 +136,7 @@ function render(): void {
   const L = line;
   const fr = getLang() === 'fr';
   const refresh = () => {
+    costs = '';
     outcome = '';
     if (opened && panel) open(opened, seed);
     else render();
@@ -126,7 +154,17 @@ function render(): void {
     });
   };
   const count = spots.filter(done).length;
-  const next = nextSpot();
+  const kinds: Record<Puzzle['kind'], string> = fr ? {
+    stack: 'Pile', rings: 'Bagues', pins: 'Goupilles', circuit: 'Circuit', timing: 'Prise', haul: 'Traction', howl: 'Larsen',
+    scale: 'Pesée', rummage: 'Tri', reach: 'Piège', records: 'Lancer', directory: 'Tournée', vachette: 'Course',
+  } : {
+    stack: 'Stack', rings: 'Rings', pins: 'Pins', circuit: 'Circuit', timing: 'Catch', haul: 'Haul', howl: 'Howl',
+    scale: 'Scale', rummage: 'Sort', reach: 'Reach', records: 'Throw', directory: 'Route', vachette: 'Gates',
+  };
+  const played = new Set(spots.filter(seen).map(spot => puzzleAt(spot).kind));
+  const next = nextSpot(played);
+  const nextTitle = (opened ? L('Suivante', 'Next') : L('Commencer', 'Start')) + ' · ' + kinds[puzzleAt(next).kind] + ' →';
+  const tally = `${played.size}/${Object.keys(kinds).length} ${L('jeux essayés', 'games tried')}`;
   const summary = el('header', {}, [
     el('div', { class: 'lab-row' }, [
       el('h2', { text: L('Fouilles', 'Scavenging') }),
@@ -138,22 +176,14 @@ function render(): void {
     ]),
     el('div', { class: 'lab-progress' }, spots.map(spot => el('i', { class: done(spot) ? 'done' : '' }))),
     el('div', { class: 'lab-actions' }, [
-      el('button', { class: 'lab-next', disabled: !ready, text: opened ? L('Suivante', 'Next') + ' →' : L('Commencer','Start') + ' →', onClick: () => open(next) }),
+      el('button', { class: 'lab-next', disabled: !ready, text: nextTitle, onClick: () => open(next) }),
       opened && el('button', { text: L('Rejouer', 'Replay'), onClick: () => open(opened!, seed) }),
     ]),
-    el('p', { text: outcome || (opened ? L('Rejouer garde la même donne.', 'Replay keeps the same deal.') : L('Entraînement sans toucher à la partie.', 'Practice without changing your save.')) }),
+    el('p', { text: costs || (opened ? tally + L(' · Rejouer garde la donne.', ' · Replay keeps the deal.') : L('13 jeux à essayer sans toucher à la partie.', 'Try all 13 games without changing your save.')) }),
   ]);
   const pins: HTMLElement[] = [];
-  const kinds: Record<Puzzle['kind'], string> = fr ? {
-    stack: 'Pile', rings: 'Bagues', pins: 'Goupilles', circuit: 'Circuit', timing: 'Prise', haul: 'Traction', howl: 'Larsen',
-    scale: 'Pesée', rummage: 'Tri', reach: 'Piège', records: 'Lancer', directory: 'Tournée', vachette: 'Course',
-  } : {
-    stack: 'Stack', rings: 'Rings', pins: 'Pins', circuit: 'Circuit', timing: 'Catch', haul: 'Haul', howl: 'Howl',
-    scale: 'Scale', rummage: 'Sort', reach: 'Reach', records: 'Throw', directory: 'Route', vachette: 'Gates',
-  };
   const groups = LOCATION_IDS.map(id => {
     const names = s.spot[id] as Readonly<Record<string, string>>;
-    const book = s.scavenge.spots[id] as Readonly<Record<string, Puzzle>>;
     const { pin, plate } = LOCATIONS[id];
     const local = spots.filter(spot => spot.id === id);
     const left = local.find(spot => !done(spot));
@@ -167,11 +197,12 @@ function render(): void {
     return el('section', {}, [
       el('h3', { text: place, style: { backgroundImage: art ? `linear-gradient(90deg, #1d100afb, #170c0459), url("${art}")` : '' } }),
       ...local.map(spot => {
+        const { kind } = puzzleAt(spot);
         const key = LOCATIONS[id].spots[spot.index]!.key;
         return el('button', {
           class: [opened === spot && panel ? 'active' : '', done(spot) ? 'done' : ''].join(' '),
-          data: { spot: spot.key, kind: book[key]!.kind }, disabled: !ready, onClick: () => open(spot),
-        }, [el('span', { text: names[key]! }), el('small', { text: kinds[book[key]!.kind] })]);
+          data: { spot: spot.key, kind }, disabled: !ready, onClick: () => open(spot),
+        }, [el('span', { text: names[key]! }), el('small', { text: kinds[kind] })]);
       }),
     ]);
   });
@@ -187,7 +218,7 @@ function render(): void {
   stage.style.backgroundImage = map ? `url("${map}")` : '';
   town.replaceChildren(...pins, el('div', { class: 'lab-caption' }, [
     el('strong', { text: outcome || L('Le village','The village') }),
-    el('span', { text: ready ? L('Choisissez un lieu ou une fouille dans le carnet.', 'Choose a location or a search from the list.') : L('Chargement…', 'Loading…') }),
+    el('span', { text: costs || (ready ? L('Choisissez un lieu ou une fouille dans le carnet.', 'Choose a location or a search from the list.') : L('Chargement…', 'Loading…')) }),
   ]));
 }
 

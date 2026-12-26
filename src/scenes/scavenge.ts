@@ -17,7 +17,7 @@ import { roomOf } from './search-rooms';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
-import { BRAKE, COURSE, courseStep, GATE_WINDOW, gateResult } from '../core/fairground';
+import { BRAKE, COURSE, courseStep, gateBand, gateResult } from '../core/fairground';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import type { SearchMove } from '../core/search-progress';
 import type { Rng } from '../core/rng';
@@ -86,6 +86,7 @@ export class ScavengePanel {
       extraMinutes?: number;
       progress?: (move: SearchMove) => void;
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
+      boxContents?: () => HTMLElement;
       /** Daylight lost feeling one's way round a puzzle; answers with the minutes the day actually had left to lose. */
       onFumble?: (minutes: number) => number;
       /**
@@ -166,7 +167,7 @@ export class ScavengePanel {
         recordBoard(this.desk(plate, spot), puzzle, tuning.basketWidth, rng, flight => this.launch(flight), this.solved);
         break;
       case 'directory': directoryBoard(this.desk(plate, spot), tuning.routeLength, rng, this.solved); break;
-      case 'vachette': this.vachette(); break;
+      case 'vachette': this.vachette(level); break;
       case 'stack': stackBoard(this.desk(plate, spot), spot.key, puzzle.piece, tuning.stack, rng); break;
       case 'haul': haulBoard(this.desk(plate, spot), puzzle.load, tuning.haul, rng); break;
       case 'reach': reachBoard(this.desk(plate, spot), puzzle.trap, findsOf(spot), tuning.reach, rng); break;
@@ -244,7 +245,7 @@ export class ScavengePanel {
     this.returnPreview.hidden = !forecast;
   }
 
-  showFailure(message: string, retry: () => void, actions?: ReviewActions): void {
+  showFailure(message: string, retry: () => void, actions: ReviewActions): void {
     this.advance = null;
     const frozen = this.root.querySelector<HTMLElement>('.salvage-case')!;
     const inspect = () => {
@@ -339,7 +340,7 @@ export class ScavengePanel {
     } else this.onFailure(message);
   }
 
-  private vachette(): void {
+  private vachette(level: PuzzleLevel): void {
     const { fairground: s, take, vachette } = S().scavenge;
     this.offerHint(vachette);
     const arenaArt = assetUrl('plate_vachette');
@@ -357,13 +358,19 @@ export class ScavengePanel {
       cow = picture;
     }
     const marker = el('i', { class: 'vachette-marker' });
-    const gates = COURSE.map(gate => {
+    const saved = this.options.resume?.kind === 'vachette' ? this.options.resume : null;
+    let untimed = saved?.untimed ?? false;
+    const gates = COURSE.map(() => el('i', { class: 'vachette-gate' }));
+    const placeBand = (i: number, seconds: number) => {
+      const gate = COURSE[i]!, band = gateBand(untimed ? 0 : level, i, seconds);
       const span = gate.to - gate.from;
-      return el('i', {
-        class: 'vachette-gate',
-        style: { left: `${gate.from + span * GATE_WINDOW.opens}%`, width: `${span * (GATE_WINDOW.closes - GATE_WINDOW.opens)}%` },
-      });
-    });
+      const stripe = gates[i]!;
+      stripe.style.left = `${gate.from + span * band.opens}%`;
+      stripe.style.width = `${span * (band.closes - band.opens)}%`;
+      stripe.dataset.slide = band.slide > 0 ? 'away' : band.slide < 0 ? 'toward' : 'still';
+      return band;
+    };
+    gates.forEach((_, i) => placeBand(i, 0));
     // Swing each real gate shut behind her when she clears its post.
     const rails = COURSE.map(gate => el('i', { class: 'vachette-rail', style: { left: `${gate.from - 6}%` } }));
     const guide = el('input', { class: 'vachette-guide' });
@@ -373,14 +380,13 @@ export class ScavengePanel {
     if (arenaArt) arena.style.backgroundImage = `url("${arenaArt}")`;
     const controls = el('div', { class: 'vachette-controls' });
     const leadIn = 0.55;
-    const saved = this.options.resume?.kind === 'vachette' ? this.options.resume : null;
     let index = saved?.gates ?? 0;
     let elapsed = -leadIn;
-    let untimed = saved?.untimed ?? false;
+    let latchTime = -leadIn;
     let running = false;
     let holding = false;
     let breath: number = BRAKE.duration;
-    let progress = 0;
+    let result: ReturnType<typeof gateResult> = 'early';
     const slow = (): boolean => running && holding && breath > 0;
     const release = (): void => {
       holding = false;
@@ -403,25 +409,35 @@ export class ScavengePanel {
       arena.style.setProperty('--vachette-cow', `${x}%`);
     };
 
+    const cueForGate = (): string => {
+      if (result === 'caught') return s.now;
+      if (untimed) return result === 'early' ? s.forward : s.back;
+      if (result === 'late') return s.passed;
+      if (slow()) return s.slow;
+      if (breath === 0) return s.spent;
+      if (!level) return '';
+      return index === 0 ? s.short : index === 1 ? s.away : s.toward;
+    };
     const paint = (fraction: number): void => {
-      progress = Math.max(0, Math.min(1, fraction));
+      const progress = Math.max(0, Math.min(1, fraction));
       const gate = COURSE[index]!;
       markerAt = gate.from + (gate.to - gate.from) * progress;
       arena.style.setProperty('--vachette-position', `${markerAt}%`);
-      const result = gateResult(progress);
+      result = gateResult(progress, placeBand(index, latchTime));
       arena.dataset.inBand = String(result === 'caught');
+      arena.dataset.passed = String(result === 'late' && running);
       arena.classList.toggle('braking', slow());
+      const cue = cueForGate();
       if (untimed) {
         guide.valueAsNumber = markerAt;
-        guide.setAttribute('aria-valuetext', result === 'caught' ? s.now : result === 'early' ? s.forward : s.back);
+        guide.setAttribute('aria-valuetext', cue);
       }
       if (!untimed && !running) return;
-      const cue = result === 'caught' ? s.now : untimed ? result === 'early' ? s.forward : s.back : slow() ? s.slow : '';
       const message = fmt(s.gate, { n: index + 1, total: COURSE.length }) + (cue ? ' · ' + cue : '');
       if (this.status.textContent !== message) this.status.textContent = message;
     };
     const setGate = (): void => {
-      elapsed = -leadIn;
+      latchTime = elapsed = -leadIn;
       breath = BRAKE.duration;
       release();
       action.style.setProperty('--breath', '100%');
@@ -437,14 +453,17 @@ export class ScavengePanel {
       paint((guide.valueAsNumber - gate.from) / (gate.to - gate.from));
       stepCow(0);
     };
+    const miss = (when: 'early' | 'late'): void => {
+      release();
+      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when]);
+    };
     const action = this.button(s.close, () => {
       if (!untimed && elapsed < 0) return;
-      const result = gateResult(progress);
       if (untimed && result !== 'caught') {
         guide.focus();
         return;
       }
-      if (result !== 'caught') return this.miss(s[result]);
+      if (result !== 'caught') return miss(result);
       audio.play('barrier', .56, .93 + index * .06);
       gates[index]!.dataset.state = 'closed';
       rails[index]!.classList.add('closed');
@@ -483,7 +502,10 @@ export class ScavengePanel {
       running = !untimed;
       if (!resume) saveGates();
       this.offerHint(vachette, untimed ? s.line : s.brake);
-      if (untimed) arena.append(guide);
+      if (untimed) {
+        gates.forEach((_, i) => placeBand(i, 0));
+        arena.append(guide);
+      }
       action.classList.toggle('vachette-brake', running);
       controls.replaceChildren(action);
       action.focus();
@@ -498,19 +520,19 @@ export class ScavengePanel {
           const step = courseStep(dt, breath, holding && elapsed >= 0);
           if (step.left !== breath) action.style.setProperty('--breath', `${100 * step.left / BRAKE.duration}%`);
           breath = step.left;
+          latchTime += dt;
           elapsed += step.elapsed;
           const progress = elapsed / COURSE[index]!.seconds;
-          if (progress >= 1) return this.miss(s.late);
           paint(progress);
           stepCow(dt);
+          if (progress >= 1) miss('late');
         };
       }
     };
     this.advance = stepCow;
     this.board.append(arena, controls);
     if (!saved) {
-      paint(0);
-      stepCow(0);
+      setGate();
       controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
     } else if (index === COURSE.length) complete();
     else if (untimed) begin(true, true);
@@ -526,10 +548,10 @@ export class ScavengePanel {
   private launch(flight: Flight): void {
     this.finished = true;
     let review: (() => void) | undefined;
+    if (flight.noise) this.onNoise(flight.noise);
     if (flight.miss) {
-      this.onNoise(flight.noise);
       this.onFailure(flight.miss, show => { review = show; });
-    } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true });
+    } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true, ...(flight.noise && { rim: true }) });
     this.advance = flight.advance;
     this.settlePresentation(flight.seconds, () => {
       this.instruction.hidden = true;
@@ -586,18 +608,17 @@ export class ScavengePanel {
   /** What each rummage lets out: the street hears them all, and the Mower the one at his own bench. */
   private earshot(spot: string): Earshot {
     const street = this.onNoise;
-    if (spot !== 'bench') return { street };
+    const { mowerPresent, takeBox, boxContents } = this.options;
+    if (spot !== 'bench') return { street, takeBox, boxContents };
     const s = S().scavenge;
-    const { mowerPresent, takeBox } = this.options;
     this.instruction.setAttribute('role', 'status');
-    return { street, bench: {
+    return { street, takeBox, boxContents, bench: {
       tell: shaken => {
         this.instruction.textContent = !shaken ? s.benchListen : mowerPresent ? s.benchHeard : s.benchQuiet;
         if (shaken) this.mower?.startle();
         else if (mowerPresent) this.mower = new MowerAtWork();
       },
       update: dt => this.mower?.update(dt),
-      leave: takeBox,
     } };
   }
 }

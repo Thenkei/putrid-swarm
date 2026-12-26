@@ -48,10 +48,10 @@
 .scavenge .scale-readout { justify-content: space-between; padding: 0 8px; }
 .scale-readout span:last-child { text-align: right; }
 
-.scale-goods { --shelf: 46px; display: grid; grid-template-columns: repeat(var(--goods), minmax(0, 1fr)); gap: 5px; }
+.scale-goods { --shelf: 42px; --ticket: 18px; display: grid; grid-template-columns: repeat(var(--goods), minmax(0, 1fr)); gap: 5px; }
 .scale-goods .salvage-piece {
   display: grid;
-  grid-template-rows: var(--shelf) auto;
+  grid-template-rows: var(--ticket) var(--shelf) auto;
   gap: 2px;
   min-width: 0;
   padding: 5px 2px 3px;
@@ -63,17 +63,42 @@
 /* Chalk on the thing itself, once the scales have told. */
 .scale-goods b { color: #b9a57e; font: 600 17px/1.1 var(--hud-font); }
 .scale-goods .weighed b { color: #fffdf2; }
+.scale-goods .deduced b { color: #ffda7e; }
+/* Two torn ends of one lot ticket. The printed letter carries the same information as the paper colour. */
+.scale-goods [data-lot=A] { --paper: #ffdb8d; }
+.scale-goods [data-lot=B] { --paper: #b7d9d4; }
+.scale-goods [data-lot=C] { --paper: #ecb298; }
+.scale-tag:not(:empty) {
+  display: flex;
+  justify-self: center;
+  width: min(100%, 53px);
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  clip-path: polygon(3% 0, 100% 1%, 95% 37%, 99% 52%, 96% 100%, 0 97%, 4% 62%, 0 41%);
+  background: linear-gradient(165deg, #fff4bf54, transparent 56%, #4a211425), var(--paper);
+  color: #2f1e0f;
+  font: 700 16px/1 var(--hud-font);
+  rotate: -1deg;
+}
+.scale-tag strong { padding-right: 3px; border-right: 1px dashed #5e371da8; font: inherit; }
+.scale-goods button:nth-child(2n) .scale-tag { rotate: 2deg; }
+.scale-twin .scale-tag { filter: brightness(1.2); }
+.scale-goods .scale-twin { border-color: var(--paper); box-shadow: inset 0 0 0 1px var(--paper), inset 0 0 15px #e6cc853d; }
+@media (prefers-reduced-motion: no-preference) {
+  .scale-goods .deduced b { animation: scale-chalk .38s ease-out; }
+}
+@keyframes scale-chalk {
+  from { opacity: .4; translate: 0 2px; }
+  45% { color: #fff4c4; text-shadow: 0 0 6px #ffc66a; }
+}
 .scale-goods .salvage-piece[aria-pressed=true] { background: #6d5228; box-shadow: inset 0 0 0 2px #f0c56f; }
 .scale-goods [aria-pressed=true] i { opacity: .3; }
 .scale-goods .missed-choice { box-shadow: inset 0 0 0 3px #d8492e; }
 
-/* Five to seven things keep a finger's width on a phone: they go on a second row before they shrink. */
-@container play (max-width: 355px) {
-  .scale-goods { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
-}
 @media (orientation: landscape) and (max-height: 520px) {
   .scale-scene { max-height: 38dvh; }
-  .scale-goods { --shelf: 34px; }
+  .scale-goods { --shelf: 30px; --ticket: 16px; }
 }
 /* The shortest phones held sideways: a line to each reading, and the whole shelf above the footer. */
 @media (orientation: landscape) and (max-height: 340px) {
@@ -82,10 +107,32 @@
   .scavenge .scale-readout { display: grid; grid-template-columns: 1fr; gap: 0; padding: 0 4px; }
   .scale-readout span { display: flex; justify-content: space-between; align-items: baseline; }
   .scavenge .scale-readout b { font-size: 19px; }
-  .scale-goods { --shelf: 22px; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 2px; }
-  @container play (min-width: 300px) {
-    .scale-goods { --shelf: 32px; }
+  .scale-goods { gap: 2px; }
+  .scale-goods .salvage-piece { gap: 0; padding-block: 2px; }
+}
+
+/* Short phones: keep the complete load and both rows of goods within a single drag. */
+@media (orientation: portrait) and (max-height: 760px) {
+  .scale-bench { gap: 4px; }
+}
+/* Five to seven things keep a finger's width on a phone: they go on a second row before they shrink. */
+@container play (max-width: 355px) {
+  .scale-goods { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 3px; }
+  .scale-goods .salvage-piece {
+    grid-template-columns: 31px minmax(0, 1fr);
+    grid-template-rows: 18px 18px;
+    padding: 3px 1px;
+    gap: 0;
   }
+  .scale-goods .scale-tag, .scale-goods b { font-size: 15px; }
+  .scale-goods i { grid-row: 1 / 3; grid-column: 2; background-position: center; }
+  @media (orientation: landscape) and (max-height: 340px) {
+    .scale-scene { width: min(100%, 90dvh); margin-inline: auto; }
+  }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .scavenge .board-scale { padding: 4px 5px; }
+  .scale-scene { width: min(100%, 45dvh); margin-inline: auto; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

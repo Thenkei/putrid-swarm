@@ -139,6 +139,35 @@ async function desktop({ page, read, resume, open, collected, shot, status }) {
   await page.locator('.scavenge').waitFor({ state: 'detached' });
   assert.deepEqual((await read()).outing.trunk, prepareSearch(bench.game, spotOf('shed', 'bench')).value.graded('clean', 'oneBox').state.outing.trunk);
   console.log('rummage: the Mower hears, and one box is taken');
+
+  // The ticket left under a recovered box must survive a resume. Cash out
+  // before making any more noise, including at the Chief's ammunition locker.
+  for (const [id, key] of [['garage', 'shelves'], ['post', 'parcels'], ['townhall', 'leaflets'], ['police', 'locker']]) {
+    const visit = await open(id, key);
+    const first = dealt(visit).good[0];
+    await box(first).click();
+    await page.locator('.rummage-actions button').last().click();
+    await leave.waitFor();
+    await resume();
+    await leave.waitFor();
+    const index = spotOf(id, key);
+    const expected = prepareSearch(visit.game, index).value.graded('clean', 'oneBox');
+    const promised = { ...expected.loot, shells: expected.shells ?? 0 };
+    const ticket = await leave.locator('.res').evaluateAll(nodes =>
+      Object.fromEntries(nodes.map(n => [n.dataset.resource, Number(n.dataset.amount)])));
+    assert.deepEqual(ticket, Object.fromEntries(Object.entries(promised).filter(([,n]) => n > 0)));
+    await page.waitForTimeout(330);
+    await shot('one-' + id);
+    await leave.click();
+    await page.locator('.scavenge').waitFor({ state: 'detached' });
+    const after = await read(), one = expected.state;
+    assert.deepEqual(after.outing.trunk, one.outing.trunk);
+    assert.equal(after.outing.shells, one.outing.shells);
+    assert.equal(after.hoursLeft, one.hoursLeft);
+    assert.deepEqual(after.locations[id].searched, [index]);
+    assert.equal(after.paidSearch, undefined);
+  }
+  console.log('one-box tickets restored at all four other locations');
 }
 
 async function phone({ page, read, open, collected, shot }) {
@@ -167,6 +196,10 @@ async function phone({ page, read, open, collected, shot }) {
   await drag(at, await middle(page.locator('.rummage-bag')));
   await finger.up();
   assert.equal(await stateOf(box(good[0])), 'taken');
+  const ticket = page.locator('.rummage-leave');
+  assert.equal(await ticket.isVisible(), true);
+  assert.ok(await ticket.evaluate(node => node.scrollWidth <= node.clientWidth));
+  await shot('one-bench');
   assert.equal(await scrolled(), still, 'the sheet does not scroll under a container');
 
   // The last one ends the search under the finger, which must not open what lies behind.

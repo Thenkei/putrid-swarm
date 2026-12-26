@@ -22,12 +22,19 @@ export function recordAisle(rng: Rng, rim: number): Aisle {
 /** A heavy pressing drops quickly, the single flies fast, a thin LP hangs in the air.
  * Increasing power gives horizontal speed and loft gives the vertical impulse. */
 const PRESSINGS = [
-  { gravity: 625, speed: 440 },
-  { gravity: 550, speed: 510 },
-  { gravity: 420, speed: 400 },
+  { gravity: 625, speed: 440, radius: 21 },
+  { gravity: 550, speed: 510, radius: 14 },
+  { gravity: 420, speed: 400, radius: 19 },
 ] as const;
 
 export const INITIAL_AIM: Aim = { power: 34, loft: 23 };
+
+/** A small single can drop between the wires where an LP would catch the rim.
+ * The aiming marks and the collision test must use the same clearance. */
+export function basketOpening(cart: Obstacle, album: number) {
+  const { radius } = PRESSINGS[album]!;
+  return { left: cart.x + radius, right: cart.x + cart.width - radius, y: TILES - cart.height, radius };
+}
 
 export function recordThrow({ sacks, cart }: Aisle, album: number, { power, loft }: Aim) {
   const { gravity, speed } = PRESSINGS[album]!;
@@ -54,5 +61,8 @@ export function recordThrow({ sacks, cart }: Aisle, album: number, { power, loft
   const time = Math.min(floor, flour, baskets, door);
   const hit = time === flour ? 'flour' : time === baskets ? 'baskets' :
     time === floor ? 'floor' : at(time).y < SILL ? 'window' : 'door';
-  return { hit, time, at } as const;
+  const opening = basketOpening(cart, album);
+  const x = at(time).x;
+  const rim = hit === 'baskets' && (x < opening.left || x > opening.right);
+  return { hit, time, at, rim } as const;
 }

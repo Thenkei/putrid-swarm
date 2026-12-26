@@ -1,5 +1,5 @@
 import './catch-board.css';
-import { Catch, CATCH_FUMBLE, CATCHES } from '../core/catch';
+import { Catch, catchGap, CATCH_FUMBLE, CATCHES } from '../core/catch';
 import type { Rng } from '../core/rng';
 import { CATCH_MOTION, type CatchScene } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
@@ -193,10 +193,15 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   const wanted = stage.things.map((thing, i) => svg('g', { class: 'scene-wanted', transform: turned(stage.kept[i]!) }, [thing.cloneNode(true) as SVGElement]));
   const kept = svg('g', { class: 'catch-kept' });
   const arc = svg('g', { class: 'catch-arc' }, [svg('path'), svg('path')]);
+  const entry = { start: svg('path', { class: 'catch-entry' }), end: svg('path', { class: 'catch-entry' }) };
   const dot = svg('circle', { class: 'catch-dot', r: 4.4 });
   const breath = svg('circle', { class: 'catch-breath', r: 9, pathLength: 1, 'stroke-dasharray': 1 });
-  const ring = svg('circle', { class: 'catch-ring', r: 7.5, display: 'none' });
-  const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [...stage.behind, ...wanted, things, ...stage.over, kept, arc, ring, breath, dot])]);
+  const ring = svg('circle', { class: 'catch-ring', r: 7.5 });
+  const trail = svg('path');
+  const miss = svg('g', { class: 'catch-miss' }, [trail, ring]);
+  const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [
+    ...stage.behind, ...wanted, things, ...stage.over, kept, arc, entry.start, entry.end, miss, breath, dot,
+  ])]);
   const button = el('button', { class: 'salvage-piece catch-take', text: action });
   const aimButton = el('button', { class: 'salvage-piece catch-aim', text: s.aim });
   const bench = el('div', { class: 'scene-bench' }, [el('div', { class: 'scene-actions' }, [button, aimButton])]);
@@ -218,7 +223,11 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   const aim = (nth: number): void => {
     aimed = nth;
     stage.things.forEach((thing, i) => thing.classList.toggle('catch-target', nth === i));
-    for (const path of arc.children) setSvg(path as SVGElement, { d: chalked(stage, catching.bands[nth]!, width, nth) });
+    const start = catching.bands[nth]!;
+    const d = chalked(stage, start, width, nth);
+    for (const path of arc.children) setSvg(path as SVGElement, { d });
+    setSvg(entry.start, { d: chalked(stage, start, width / 5, nth) });
+    setSvg(entry.end, { d: chalked(stage, start + width * 4 / 5, width / 5, nth) });
   };
 
   /** Puts the nth where it goes, or on its way there. */
@@ -247,13 +256,17 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     }
     bench.classList.toggle('catch-ready', ready);
     arc.classList.toggle('catch-shut', lit);
+    arc.classList.toggle('catch-missed', lit && ringFor > 0);
+    const edge = sought && !lit ? catching.entering : null;
+    setSvg(entry.start, { display: edge === 'start' ? 'inline' : 'none' });
+    setSvg(entry.end, { display: edge === 'end' ? 'inline' : 'none' });
     setSvg(arc, { display: lit || sought ? 'inline' : 'none' });
     const at = sought ? move(stage.at(position, aimed)) : '';
     setSvg(dot, { display: sought ? 'inline' : 'none', ...(sought ? { transform: at } : {}) });
     setSvg(breath, aiming && catching.breathLeft > 0
       ? { display: 'inline', transform: `${at} rotate(-90)`, 'stroke-dashoffset': (1 - catching.breathLeft).toFixed(3) }
       : { display: 'none' });
-    setSvg(ring, { display: ringFor > 0 ? 'inline' : 'none', opacity: Math.min(1, ringFor / SECONDS.ring * 2).toFixed(2) });
+    setSvg(miss, { display: ringFor > 0 ? 'inline' : 'none', opacity: Math.min(1, ringFor / SECONDS.ring * 2).toFixed(2) });
     if (hopping) putDown(hopping.nth, hopping.from, hopping.since / SECONDS.hop);
   };
 
@@ -279,14 +292,22 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
       }
     } else {
       ringFor = SECONDS.ring;
+      // Join the missed grip to the actual edge along the swing or the wheel, never through its hub.
+      const gap = catchGap(catching.position, catching.bands[nth]!, width, catching.motion);
+      const trace = Array.from({ length: 17 }, (_, i) => {
+        const { x, y } = stage.at(catching.position + gap * i / 16, nth);
+        return `${x.toFixed(1)} ${y.toFixed(1)}`;
+      });
+      setSvg(trail, { d: `M${trace.join('L')}` });
       setSvg(ring, { transform: move(at) });
+      const verdict = Math.abs(gap) <= width / 3 ? s.close[result] : s[result];
       audio.play('hand', 0.7, 0.8);
       if (catching.over) {
         draw();
-        return desk.miss(`${s[result]}. ${s.over[scene]}`, bench);
+        return desk.miss(`${verdict}. ${s.over[scene]}`, bench);
       }
       if (catching.toll) lost += desk.fumble(catching.toll);
-      count(s[result]);
+      count(verdict);
     }
     desk.progress({ kind: 'timing', caught: catching.caught, empty: catching.empty });
     draw();

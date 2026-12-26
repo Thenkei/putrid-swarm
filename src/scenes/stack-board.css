@@ -111,6 +111,14 @@
 }
 .stack-piece.loose { outline: 2px solid #cfee99; }
 
+/* Rubbing the checked piece leaves short chalk strokes where it bears weight. */
+.stack-rubbing {
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(115deg, #ffe19add 0 .45cqw, #4a260e70 .55cqw .92cqw, transparent 1cqw 1.4cqw);
+}
+.stack-piece.freed { outline: 2px dashed #d1f6a9; outline-offset: -1px; }
+.stack-piece.freed:focus-visible { outline: 3px solid #d1f6a9; outline-offset: 1px; }
+
 /* What was still lying on it, for whoever looks back at the pile. */
 .stack-piece.pinning { outline: 3px solid #d8492e; outline-offset: -1px; }
 .stack-piece.missed-choice { outline: 3px dashed #f7e2ae; outline-offset: -1px; }

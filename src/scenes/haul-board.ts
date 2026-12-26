@@ -280,7 +280,8 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   const picture = view(`haul-scene haul-load-${load}`, [scene.root]);
   const strain = el('i', { class: 'haul-strain' });
   const limit = el('i', { class: 'haul-limit' });
-  const gauge = el('div', { class: 'scene-gauge haul-gauge' }, [el('span', { text: s.gauge[load] }), el('div', { class: 'scene-track' }, [limit, strain])]);
+  const forecast = el('i', { class: 'haul-forecast' });
+  const gauge = el('div', { class: 'scene-gauge haul-gauge' }, [el('span', { text: s.gauge[load] }), el('div', { class: 'scene-track' }, [limit, forecast, strain])]);
   gauge.setAttribute('role', 'meter');
   gauge.setAttribute('aria-label', s.gauge[load]);
   gauge.setAttribute('aria-valuemin', '0');
@@ -301,26 +302,36 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     desk.status(`${pulls} · ${fmt(s.passed, { n: haul.passed, total: haul.snags.length })}`, lost > 0);
   };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const whySnapped = (): string => haul.biting ? s.breakAtSnag : s.breakOnLine;
   let drawn = haul.position;
   let time = 0;
   const draw = (snapped = false): void => {
     const tight = haul.pulling && !still ? Math.max(0, haul.strain - CREAK) / (1 - CREAK) : 0;
     scene.draw({ drawn, strain: haul.strain, passed: haul.passed, snapped, shiver: tight * 1.8 * Math.sin(time * 70) });
     picture.classList.toggle('tight', haul.strain >= CREAK);
-    const tension = Math.round(haul.strain * 100);
+    const tension = Math.round(haul.strain * 10) * 10;
     strain.style.width = `${(haul.strain * 100).toFixed(1)}%`;
     gauge.classList.toggle('tight', haul.strain >= CREAK);
     // A reader is told in steps it can follow.
-    gauge.setAttribute('aria-valuenow', String(Math.round(tension / 10) * 10));
-    const next = haul.next;
-    limit.hidden = !next;
-    if (next) limit.style.left = `${(haul.limit * 100).toFixed(1)}%`;
+    gauge.setAttribute('aria-valuenow', String(tension));
+    const entry = haul.entryStrain;
+    limit.hidden = forecast.hidden = entry === null;
+    if (entry !== null) {
+      limit.style.left = `${(haul.limit * 100).toFixed(1)}%`;
+      forecast.style.width = `${(Math.max(0, Math.min(1, entry)) * 100).toFixed(1)}%`;
+      forecast.classList.toggle('tight', haul.tightEntry);
+      forecast.classList.toggle('over', entry >= haul.limit);
+      const readout = fmt(s.forecast, { tension, entry: Math.round(entry * 100), limit: Math.round(haul.limit * 100) });
+      if (gauge.getAttribute('aria-valuetext') !== readout) gauge.setAttribute('aria-valuetext', readout);
+    } else gauge.removeAttribute('aria-valuetext');
     limit.classList.toggle('biting', haul.biting !== null);
     const biting = haul.pulling && !!haul.biting;
     const ease = haul.pulling && haul.easeOff;
     bench.classList.toggle('haul-biting', biting);
     bench.classList.toggle('haul-release', ease);
-    const label = ease ? s.release : biting ? s.keep : haul.heaving ? s.fast : s.hold;
+    const pulling = ease ? s.release : biting ? s.keep : null;
+    const waiting = haul.needsRest ? s.rest : haul.heaving ? s.fast : s.hold;
+    const label = snapped ? whySnapped() : pulling ?? waiting;
     if (hold.textContent !== label) hold.textContent = label;
     heave.disabled = haul.pulling || snapped;
   };
@@ -363,7 +374,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     if (events.includes('snapped')) {
       draw(true);
       audio.play(SNAP_SOUND[load], 0.7);
-      return desk.miss(s.snapped[load], bench);
+      return desk.miss(`${s.snapped[load]} ${whySnapped()}.`, bench);
     }
     draw();
     if (events.includes('home')) desk.succeed();

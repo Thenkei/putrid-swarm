@@ -87,6 +87,25 @@
 .rummage-box[data-state=junk]:not(.held) :is(.rummage-art, .rummage-name) { opacity: .5; }
 .rummage-box[data-state=taken] { visibility: hidden; }
 
+/* A folded ticket on the patch of floor under the first good box. */
+.scavenge .rummage-scene .rummage-leave {
+  place-self: center; width: min(94%, 92px); min-height: 44px; padding: 3px;
+  background: linear-gradient(135deg, #d5ad6f 7px, transparent 7px),
+    repeating-linear-gradient(3deg, transparent 0 3px, #91531911 3px 4px), #f6e2b9;
+  box-shadow: inset 0 0 0 2px #f4d296, inset 0 0 0 3px #935c36, 1px 3px 4px #180c03ab;
+  border: 0; border-radius: 0; color: #692c14; transform: rotate(-3deg);
+  font: bold 16px/1.05 var(--hud-font); text-shadow: none; text-wrap: balance;
+}
+.scavenge .rummage-scene .rummage-leave:focus-visible { outline-offset: -2px; }
+.rummage-leave .cost { display: flex; flex-wrap: nowrap; gap: 3px; justify-content: center; margin-top: 2px; }
+.rummage-leave .cost .res { gap: 0; font-size: 15px; }
+.rummage-leave .cost .res img { width: 17px; height: 15px; }
+@container play (max-width: 355px) {
+  .scavenge .rummage-scene .rummage-leave { width: 100%; font-size: 15px; transform: none; }
+  .rummage-leave .cost .res img { width: 13px; height: 13px; }
+  .rummage-leave .cost .res { font-size: 13px; }
+}
+
 .rummage-bag {
   position: relative;
   z-index: 2;
@@ -126,6 +145,12 @@
   .rummage-risk { font-size: 14px; }
 }
 /* What is told may take two lines there: the picture gives way beforehand, so that the buttons never move. */
+@media (orientation: portrait) and (max-height: 760px) {
+  .board-rummage .scene-bench { gap: 4px; }
+  .rummage-noise { font-size: 16px; }
+  .rummage-scene { aspect-ratio: auto; height: min(27dvh, 58cqw); }
+  .rummage-telling { min-height: 2.3em; font-size: 15px; line-height: 1.15; align-content: center; }
+}
 @media (orientation: landscape) and (max-height: 520px) {
   .board-rummage .scene-bench { gap: 4px; }
   .rummage-noise { font-size: 16px; }
