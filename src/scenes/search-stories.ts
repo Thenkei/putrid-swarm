@@ -1,5 +1,5 @@
 import type { FindItem, SearchFind } from '../core/search-find';
-import { NOISE_PER_LOST_SEARCH } from '../core/street-noise';
+import { noiseLosses, NOISE_PER_LOST_SEARCH } from '../core/street-noise';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L } from '../engine/i18n';
@@ -30,23 +30,27 @@ export function findLine(find: SearchFind | null): string {
   }
 }
 
-const losses = (noise: number) => Math.floor(noise / NOISE_PER_LOST_SEARCH);
+const streetArt = import.meta.glob<string>('../assets/search-street/*.webp', { eager: true, import: 'default', query: '?url' });
 
-/** The meter rolls over every three marks. The visitor stays at the glass. */
-export function windowView(total: number, previous = total) {
+/** Once distracted, a new noise brings the visitor back at the current level.
+ * The original three paintings belong to the hardware store. */
+export function windowView(place: string | undefined, total: number, divertedAt = 0, previous = total) {
   if (!total) return null;
-  const step = Math.min(total, NOISE_PER_LOST_SEARCH);
+  const step = total === divertedAt ? 0 : divertedAt && noiseLosses(total) === noiseLosses(divertedAt)
+    ? total % NOISE_PER_LOST_SEARCH : Math.min(total, NOISE_PER_LOST_SEARCH);
+  const url = streetArt[`../assets/search-street/${step ? place : 'lure'}.webp`];
   const frame = el('span', { class: 'search-window', data: { step: String(step) }, style: {
-    backgroundImage: cssProp('at-the-window'), backgroundPosition: `center ${(step - 1) * 50}%`,
+    backgroundImage: url ? `url("${url}")` : cssProp('at-the-window'),
+    backgroundPosition: step ? `center ${(step - 1) * 50}%` : 'center',
   } });
   frame.setAttribute('aria-hidden', 'true');
-  if (losses(total) > losses(previous)) frame.classList.add('knock');
+  if (noiseLosses(total) > noiseLosses(previous)) frame.classList.add('knock');
   return frame;
 }
 
 /** Never replay a cue when opening a second board or inspecting a frozen one. */
 export function streetResponse(previous: number, total: number) {
-  if (losses(total) > losses(previous)) audio.play('door', .64);
+  if (noiseLosses(total) > noiseLosses(previous)) audio.play('door', .64);
   else if (total % NOISE_PER_LOST_SEARCH === NOISE_PER_LOST_SEARCH - 1) audio.play('groan', .32);
   else audio.play('step_gravel', .48);
 }

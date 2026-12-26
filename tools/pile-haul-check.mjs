@@ -42,6 +42,11 @@ async function pile({ page, read, open, collected, shot }) {
     if (await page.locator('.stack-piece.loose:focus').count()) break;
   }
   assert.equal(await page.locator('.stack-piece.loose:focus').count(), 1);
+  const previous = await page.locator('.stack-piece.previous').getAttribute('data-piece');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.locator('.stack-piece.wedged:focus').getAttribute('data-piece'), previous);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('.stack-piece.loose:focus').count(), 1);
   await page.keyboard.up('Space');
   assert.equal((await read()).paidSearch, undefined);
   // A continuous slide can change pieces several times but lifts only the last.
@@ -49,13 +54,28 @@ async function pile({ page, read, open, collected, shot }) {
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.locator('.stack-piece.wedged').waitFor();
+  const firstBearing = await middle(page.locator('.stack-piece.bearing').first());
+  await page.mouse.move(firstBearing.x, firstBearing.y);
+  assert.equal(await page.locator('.stack-piece.previous').getAttribute('data-piece'), await blocked.getAttribute('data-piece'));
+  await page.mouse.move(start.x, start.y);
+  assert.equal(await page.locator('.stack-piece.wedged').getAttribute('data-piece'), await blocked.getAttribute('data-piece'));
+  assert.equal((await read()).paidSearch, undefined);
   let end = start;
   for (let i = 0; i < 15 && await page.locator('.stack-piece.wedged').count(); i++) {
     end = await middle(page.locator('.stack-piece.bearing').first());
     await page.mouse.move(end.x, end.y);
   }
   const held = await page.locator('.stack-piece.loose').getAttribute('data-piece');
-  await page.mouse.move(end.x + 82, end.y);
+  // Drawing back to the original touch cancels even an armed lift.
+  const floor = await page.locator('.stack-floor').boundingBox();
+  const edge = end.x > floor.x + floor.width / 2 ? floor.x - 3 : floor.x + floor.width + 3;
+  await page.mouse.move(edge, end.y);
+  assert.equal(await page.locator('.stack-piece.taking').count(), 1);
+  await shot('pile-lift');
+  await page.mouse.move(end.x, end.y);
+  assert.equal(await page.locator('.stack-piece.taking').count(), 0);
+  assert.equal((await read()).paidSearch, undefined);
+  await page.mouse.move(edge, end.y);
   await page.mouse.up();
   assert.deepEqual((await read()).paidSearch.move.lifted, [Number(held)]);
   assert.equal(await page.locator('.stack-piece.lifted').count(), 1);
@@ -85,9 +105,11 @@ async function pile({ page, read, open, collected, shot }) {
   await blocked.focus();
   await page.keyboard.down('Space');
   for (let i = 0; i < 15 && !await page.locator('.stack-piece.loose:focus').count(); i++) await page.keyboard.press('ArrowUp');
+  const underneath = await page.locator('.stack-piece.previous').getAttribute('data-piece');
   await page.keyboard.press('Enter');
   await page.keyboard.up('Space');
   assert.equal(await page.locator('.stack-piece.lifted').count(), 1);
+  assert.equal(await page.locator('.stack-piece:focus').getAttribute('data-piece'), underneath);
   for (let press = 0; await page.locator('.scavenge').count(); press++) {
     // The last lift has already won. Let the plank slide away before sending any more key presses.
     if (await page.locator('.board-stack.solved').count()) {
@@ -208,7 +230,7 @@ async function haul({ page, read, load, open, shot, status }) {
   console.log('wreck: out in one piece, then under it');
 }
 
-async function tools({ page, read, open, resume, shot }) {
+async function tools({ page, read, open, resume, shot, collected }) {
   const hold = holdOn(page);
   const rest = () => page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) === 0);
 
@@ -262,6 +284,53 @@ async function tools({ page, read, open, resume, shot }) {
   await hold.press('Space');
   assert.equal(minutes(saved.hoursLeft - (await read()).hoursLeft), 3);
   console.log('haul: touch sling, pliers both ways, reload and daylight preview');
+
+  // The hand can stop in the painting and still operate the tool. A stroke
+  // never buys a rest until the player actually releases the line.
+  await open('garage', 'wreck', { day: 6 });
+  const picture = await middle(page.locator('.haul-scene'));
+  await finger.down(picture);
+  const gripPoint = { x: picture.x - 42, y: picture.y };
+  await finger.move(gripPoint);
+  await page.locator('.haul-braced').waitFor();
+  const braced = await readHaul(page);
+  assert.ok(braced.strain > 0);
+  await page.waitForTimeout(450);
+  assert.deepEqual(await readHaul(page), braced);
+  await finger.move({ ...gripPoint, y: gripPoint.y - 28 });
+  await page.locator('.haul-helped').waitFor();
+  assert.ok((await readHaul(page)).slack > braced.slack);
+  await shot('sling-braced');
+  await finger.up();
+  await rest();
+  assert.equal((await read()).paidSearch.move.pulls, 1);
+  assert.equal(await page.locator('.haul-braced').count(), 0);
+
+  // A single key at a time, including the first tug and the release.
+  const spool = await open('post', 'string', { day: 6 });
+  await hold.focus();
+  assert.match(await hold.getAttribute('aria-description'), /tap T/);
+  let sawBite = false;
+  for (let steps = 0; steps < 100; steps++) {
+    await page.keyboard.press('t');
+    const reading = await readHaul(page);
+    if (!reading) break;
+    assert.equal(await page.locator('.haul-braced').count(), 1);
+    if (reading.biting && !sawBite) {
+      sawBite = true;
+      assert.ok(await page.locator('.haul-swept').isVisible());
+      await shot('string-braced');
+    }
+    if (await page.locator('.haul-release').count()) {
+      const pulls = (await read()).paidSearch.move.pulls;
+      await page.keyboard.press('Space');
+      assert.equal(await page.locator('.haul-braced').count(), 0);
+      assert.equal((await read()).paidSearch.move.pulls, pulls);
+      await rest();
+    }
+  }
+  assert.ok(sawBite);
+  console.log(`haul: braced by touch, then a complete haul by single keys in ${await collected(spool, 'post', 'string')} minutes`);
 }
 
 const browser = await launch();

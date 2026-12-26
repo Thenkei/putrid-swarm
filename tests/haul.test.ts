@@ -103,6 +103,26 @@ describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
     for (const seed of SEEDS) expect(play(deal(seed), () => true).end).toBe('snapped');
   });
 
+  it('lets a hand work at its own pace in either grip without losing the release cue', () => {
+    for (const hard of [false, true]) {
+      for (const seed of SEEDS) {
+        const haul = deal(seed);
+        haul.setHeave(hard);
+        let end: HaulEvent | undefined;
+        for (let i = 0; i < 100 && !end; i++) {
+          if (haul.easeOff && haul.pulling) {
+            haul.release();
+            haul.update(2);
+          }
+          if (!haul.pulling) haul.grip();
+          end = haul.tug().find(event => event !== 'through');
+          haul.update(5);
+        }
+        expect(end).toBe('home');
+      }
+    }
+  });
+
   it('makes a string of little tugs cost daylight', () => {
     const lost = SEEDS.slice(0, 40).map(seed =>
       play(deal(seed), ({ strain, biting }, pulling) => (pulling ? biting || strain < 0.12 : strain < 0.02)).minutes);
@@ -118,6 +138,34 @@ describe.each(['sling', 'pliers'] as const)('working the %s during a pull', tool
     haul.resume(haul.snags[index]!.at, index + 1);
     return haul;
   };
+
+  it('braces a partway pull without giving back strain or changing what the tool saves', () => {
+    const short = atSnag(), long = atSnag();
+    expect(short.tug()).toEqual([]);
+    expect(short.braced).toBe(false);
+    for (const haul of [short, long]) haul.grip();
+    short.tug();
+    long.update(.15);
+    const { position, strain, pulls } = short;
+    expect(short.update(60)).toEqual([]);
+    expect(short).toMatchObject({ braced: true, position, strain, pulls, pulling: true });
+    for (const haul of [short, long]) haul.help('up');
+    for (let i = 0; i < 5; i++) {
+      expect(short.tug()).toEqual(long.update(.15));
+      expect(short.position).toBeCloseTo(long.position, 6);
+      expect(short.strain).toBeCloseTo(long.strain, 6);
+      expect(short.pulls).toBe(long.pulls);
+    }
+    expect(short.passed).toBe(1);
+    short.release();
+    expect(short.braced).toBe(false);
+    short.update(2);
+    expect(short.strain).toBe(0);
+    short.grip();
+    const start = short.position;
+    short.update(.1);
+    expect(short.position).toBeGreaterThan(start);
+  });
 
   it('takes one stroke in the right direction, and forgets it on release, reload or clearing the snag', () => {
     const haul = atSnag();
@@ -314,6 +362,19 @@ describe('holding and letting go', () => {
     haul.update(2);
     expect(haul.needsRest).toBe(false);
     expect(haul.tightEntry).toBe(false);
+  });
+
+  it('can catch the line at a warning, but deliberate further tugs can still snap it', () => {
+    const haul = new Haul(createRng(5), { snags: 1, bite: [0.76, 0.76] });
+    haul.grip();
+    upTo(haul, () => haul.easeOff);
+    const { position, strain } = haul;
+    haul.tug();
+    haul.update(30);
+    expect(haul).toMatchObject({ position, strain, braced: true, easeOff: true });
+    const events = Array.from({ length: 60 }, () => haul.tug()).flat();
+    expect(events.at(-1)).toBe('snapped');
+    expect(haul).toMatchObject({ pulling: false, braced: false });
   });
 
   it('slips a snag back when let go of halfway, and keeps one that came through', () => {

@@ -6,8 +6,8 @@ import { arriveHome, concealSpot, leaveLocation, loseDaylight, newCampaign, prep
 import { repairSupplies } from '../src/core/repair-supplies';
 import { deserialize, serialize } from '../src/core/save';
 import type { Puzzle } from '../src/core/scavenge';
-import { searchReview } from '../src/core/search-review';
-import { makeNoise, NOISE_PER_LOST_SEARCH } from '../src/core/street-noise';
+import { distractAfterMiss, searchReview } from '../src/core/search-review';
+import { divertedAt, LURE_MINUTES, makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../src/core/street-noise';
 import { LOCATION_IDS, type GameState, type LocationId, type Result } from '../src/core/types';
 import { scavengeFr } from '../src/i18n/scavenge-fr';
 
@@ -59,6 +59,53 @@ describe('after a missed search', () => {
     expect(searchReview(room, makeNoise(miss(room, 5), 2), 5, 'records')).toMatchObject({
       noise: 3, lost: 1, reduced: null, stop: null,
     });
+  });
+
+  it('can buy back one lost search without undoing the slip, rolling loot or erasing noise', () => {
+    const base = trip('hardware', 1, 10);
+    const before = makeNoise(base, 2);
+    const after = miss(before);
+    const saved = serialize(after);
+    const bill = searchReview(before, after, 0, 'scale')!;
+    expect(bill.lure?.cost).toBe(LURE_MINUTES / 60);
+    expect(serialize(after)).toBe(saved);
+    const distracted = deserialize(serialize(distractAfterMiss(before, after, 0)!))!;
+    const updated = searchReview(before, distracted, 0, 'scale')!;
+    expect(updated).toMatchObject({ lure: null, lost: 0, noise: 1, street: 3, divertedAt: 3 });
+    expect(updated.now.home).toBeCloseTo(bill.lure!.home);
+    expect(updated.spent * 60).toBeCloseTo(40);
+    expect(distracted.rng).toBe(before.rng);
+    expect(distracted.locations).toEqual(after.locations);
+    expect(unwrap(prepareSearch(distracted, 0)).slipped).toBe(true);
+    expect(distractAfterMiss(before, distracted, 0)).toBeNull();
+    const next = makeNoise(distracted, 2);
+    const second = miss(next);
+    expect(streetNoise(second)).toBe(6);
+    expect(searchesLostToNoise(second, 'hardware')).toBe(1);
+    expect(searchReview(next, second, 0, 'scale')).toMatchObject({ lure: null, lost: 1 });
+    const home = unwrap(arriveHome(unwrap(leaveLocation(distracted)).state)).state;
+    const later = unwrap(travelTo(home, 'hardware')).state;
+    expect(divertedAt(later)).toBe(0);
+    expect(streetNoise(later)).toBe(0);
+  });
+
+  it('only offers a useful search, including the last possible half hour and the return drive', () => {
+    const room = trip();
+    const before = makeNoise({ ...room, locations: { ...room.locations,
+      hardware: { ...room.locations.hardware, searched: [1,2,3,4,5] } } }, 2);
+    const after = { ...miss(before), hoursLeft: LOCATIONS.hardware.travelHours + SEARCH_HOURS + LURE_MINUTES / 60 };
+    expect(searchReview(before, after, 0, 'scale')).toMatchObject({ retry: null, stop: 'noise' });
+    const last = distractAfterMiss(before, after, 0)!;
+    expect(searchReview(before, last, 0, 'scale')!.retry?.home).toBeCloseTo(0);
+    expect(distractAfterMiss(before, loseDaylight(after, 1), 0)).toBeNull();
+    const full = makeNoise(room, 2);
+    expect(distractAfterMiss(full, miss(full), 0)).toBeNull();
+    const police = makeNoise(trip('police', 3, 10), 2);
+    const restored = distractAfterMiss(police, miss(police, 1), 1)!;
+    expect(searchTerms(restored, 1).ok).toBe(true);
+    expect(searchReview(restored, miss(restored, 1), 1, 'scale')?.stop).toBe('escorted');
+    const once = makeNoise(miss(trip('police', 3, 10), 1), 1);
+    expect(distractAfterMiss(once, miss(once, 1), 1)).toBeNull();
   });
 
   it('keeps the Chief’s escort and never offers a shortcut past a disputed lot or fatal error', () => {

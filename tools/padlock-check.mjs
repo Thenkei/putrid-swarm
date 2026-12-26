@@ -19,11 +19,59 @@ const pinsOf = ({ tuning, rng }) => new PinLock(rng(), tuning.pins);
 const digitsOn = page => () => page.locator('.ring-roll').evaluateAll(rings => rings.map(ring => Number(ring.ariaValueNow)));
 const pullOn = page => page.locator('.ring-stage ~ .salvage-piece');
 
-async function desktop({ page, read, open, collected, shot, status }) {
+/** Use only the middle wheel's play and the two seams, without looking up the rider's code. */
+async function rider({ page, read, open, resume, collected, shot }, finger) {
+  const session = await open('garage', 'crossbow', { day: 6 });
+  const badge = page.locator('.ring-badge'), ring = n => page.locator('.ring-roll').nth(n);
+  const roll = async (n, by) => {
+    if (!finger) return ring(n).press(by > 0 ? 'ArrowUp' : 'ArrowDown');
+    const at = await middle(ring(n));
+    await page.touchscreen.tap(at.x, at.y + by * at.height / 4);
+  };
+  if (finger) {
+    const at = await middle(badge);
+    await finger.down(at);
+    await finger.move({ x: at.x + 65, y: at.y + 3 });
+    await finger.up();
+  } else await badge.press('Space');
+  await page.locator('.ring-reading').waitFor();
+  assert.equal((await read()).paidSearch, undefined, 'wiping the bird is free');
+  const deep = `${RING_RISE} / ${RING_RISE}`;
+  for (let i = 0; i < RING_DIGITS; i++) {
+    if ((await ring(1).getAttribute('aria-valuetext')).includes(deep)) break;
+    await roll(1, 1);
+  }
+  await shot('wings');
+  for (const n of [0, 2]) {
+    for (let i = 0; i < RING_DIGITS; i++) {
+      const shoulder = await ring(n).getAttribute('aria-valuetext');
+      if (/joined|alignée/.test(shoulder)) break;
+      await roll(n, /high|haute/.test(shoulder) ? -1 : 1);
+    }
+    if (n === 0) {
+      const paid = (await read()).paidSearch;
+      await resume();
+      if (finger) await badge.tap(); else await badge.click();
+      assert.deepEqual((await read()).paidSearch, paid);
+    }
+  }
+  assert.equal(await page.locator('.ring-joined').count(), 2);
+  if (shots) await page.locator('.ring-flight').evaluate(bird => Promise.all(bird.getAnimations({ subtree: true }).map(a => a.finished)));
+  await shot('swallow');
+  if (finger) await pullOn(page).tap(); else await pullOn(page).press('Enter');
+  assert.equal(await collected(session, 'garage', 'crossbow'), minutes(SEARCH_HOURS));
+  assert.deepEqual((await read()).locations.garage.searched, [spotOf('garage', 'crossbow')]);
+  console.log('rings: rider’s swallow matched through a reload by', finger ? 'finger' : 'keyboard');
+}
+
+async function desktop(tour) {
+  const { page, read, open, collected, shot, status } = tour;
+  await rider(tour);
   const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);
 
   // The Mayor's code, each ring rolled in a different way. A wheel passing over a ring pays for nothing by itself.
   const dresser = await open('townhall', 'sideboard');
+  assert.equal(await page.locator('.ring-badge').count(), 0);
   const test = page.locator('.ring-test');
   await test.press('Space');
   assert.equal(await test.getAttribute('aria-pressed'), 'true');
@@ -109,6 +157,8 @@ async function desktop({ page, read, open, collected, shot, status }) {
   const buttons = page.locator('.pin-row button');
   await buttons.first().focus();
   await page.keyboard.press('ArrowRight');
+  // The cutaway follows the hook on the next animation frame.
+  await page.locator('.pin-column.pin-feeling').waitFor();
   assert.equal(await page.locator('.pin-column.pin-feeling').count(), 1);
   assert.ok(await buttons.nth(1).evaluate(node => node === document.activeElement));
   assert.equal((await read()).paidSearch, undefined, 'feeling the springs is free');
@@ -231,8 +281,10 @@ async function desktop({ page, read, open, collected, shot, status }) {
   console.log('pins: the wire snaps past the edge');
 }
 
-async function phone({ page, read, open, resume, collected, shot }) {
+async function phone(tour) {
+  const { page, read, open, resume, collected, shot } = tour;
   const finger = await fingerOn(page);
+  await rider(tour, finger);
   const session = await page.context().newCDPSession(page);
   const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
   const ring = n => page.locator('.ring-roll').nth(n), digits = digitsOn(page), pull = pullOn(page);

@@ -14,6 +14,16 @@ Dans [search-views.ts](../src/scenes/search-views.ts), `focus` règle la hauteur
 
 Vérifier le plan de découpe avec `tests/search-views.test.ts`, puis contrôler les vignettes et les cadres des deux langues avec `pnpm puzzles:shots` sur le serveur de développement.
 
+## Les bruits dans la rue
+
+![Les trois distances à chaque fenêtre](previews/fouilles-fenetres.webp)
+
+Le premier bruit fait tourner la tête du passant. Au deuxième, il se penche au carreau. Au troisième, il cogne contre la vitre. Les silhouettes restent distinctes de celles des voisins qu’Hugo peut croiser vivants le même jour. Le camion orange accompagne la routière du garage, les lettres du client de la poste s’envolent au-dessus du canal et le cuivre de la fanfare reste sur le pavé devant la mairie.
+
+La quincaillerie conserve [la planche d’origine](../art/raw/search/at-the-window.png). Elle a servi de référence à la génération des [six autres fenêtres et du réveil](../art/raw/search-street/) avec l’outil d’images de Codex. Chaque planche garde le même regard depuis l’intérieur, le trait à l’encre et les reflets des réverbères sous la pluie. Le réveil montre la ruelle où s’éloignent les silhouettes.
+
+Lancer `node tools/search-street.mjs` pour produire les WebP de `src/assets/search-street/`. Trois vues de 560 × 280 px se superposent dans une même image. La seconde traverse du cabanon tombe à 992 px sur la source, contre 1024 px ailleurs. Le réveil occupe une seule vue. Le scénario de `tools/before-dark-check.mjs` vérifie le passage de la vitre brisée au réveil puis le retour du passant au bruit suivant.
+
 ## Direction commune
 
 Ces vues ont été réalisées avec l’outil de génération d’images de Codex à partir des décors du jeu. Les indications de composition ci-dessous suivent l’ordre des cases de chaque planche.

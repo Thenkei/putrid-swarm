@@ -10,8 +10,12 @@ const focus: Readonly<Record<string, number>> = {
   'post.sacks': 61, 'police.cell': 58, 'townhall.sideboard': 65, 'townhall.leaflets': 63,
 };
 
+export function placeOf(plate: string) {
+  return LOCATION_IDS.find(id => plate === 'plate_loc_' + id || plate.startsWith('plate_loc_' + id + '_'));
+}
+
 export function searchView(plate: string, key: string): { src: string; position: string } | undefined {
-  const place = LOCATION_IDS.find(id => plate === 'plate_loc_' + id || plate.startsWith('plate_loc_' + id + '_'));
+  const place = placeOf(plate);
   if (!place) return;
   const spot = place + '.' + key;
   const src = portraits[`../assets/search-views/${spot}.webp`];

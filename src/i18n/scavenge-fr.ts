@@ -30,6 +30,25 @@ export const scavengeFr = {
     take: 'Emporter le détecteur',
   },
   circuit: 'Touchez pour tourner. Tracez depuis un bout ou utilisez Début (câble), Fin (lampe), puis les flèches. Les chiffres comptent les quarts de tour. Assemblez (Entrée), puis testez.',
+  circuitCheck: {
+    edit: 'Touchez pour poser ou retirer. Un essai.',
+    live: 'Depuis le câble, rang {n}', cold: 'Hors tension', plus: 'Pince +', minus: 'Pince −', horn: 'Sirène',
+    detector: {
+      rule: 'Sondez juste avant ×', select: 'Choisir un cercle', test: 'Tester la sonde', pad: 'Cercle au crayon',
+      hint: 'La fissure coupe le courant. Suivez le cuivre depuis le câble et touchez le cercle juste avant la coupure.',
+      miss: 'Aucun signal. La sonde était de l’autre côté de la fissure.',
+    },
+    radios: {
+      rule: 'Du câble · premier +, dernier −', select: 'Pince +', test: 'Tester le chargeur', pad: 'Borne de charge',
+      hint: 'Suivez les flèches depuis le câble. Posez le + sur la première borne et le − sur la dernière. Laissez celle du milieu libre.',
+      miss: 'Mauvais branchement. Depuis le câble, il fallait le + sur la première borne et le − sur la dernière.',
+    },
+    siren: {
+      rule: 'Pont {n} cases avant la sirène', select: 'Poser le pont', test: 'Tester le pont', pad: 'Contact du pont',
+      hint: 'Partez de la sirène. Remontez le fil à contre-flèche, une case par pas. Touchez le contact à l’arrivée.',
+      miss: 'La sirène s’est réveillée. Il fallait remonter le fil de {n} cases.',
+    },
+  },
   circuitPlan: {
     cable: 'Câble', lamp: 'Lampe', fit: 'Assembler', clear: 'Effacer',
     begin: 'Partez du câble ou de la lampe.',
@@ -108,9 +127,10 @@ export const scavengeFr = {
   },
   /** A pile of long things, two of them worth taking (core/stack.ts). */
   pile: {
-    hint: 'Dégagez les deux croix. Maintenez puis glissez vers une pièce hachurée. Tirez quand elle est libre. Au clavier, maintenez Espace, ↑ pour remonter, Entrée pour ôter.',
+    hint: 'Dégagez les deux croix. Maintenez, glissez vers les hachures ou revenez aux pointillés. Tirez jusqu’au trait plein. Au clavier, maintenez Espace, ↑ ↓ pour suivre les appuis, Entrée pour ôter.',
     allowance: 'Maintenez pour vérifier. Après {free} pièces, chaque retrait coûte {duration} de jour.',
-    snag: '{n} {n:appui|appuis}. Suivez les hachures ou ↑.', loose: 'Libre. Tirez ou appuyez sur Entrée.',
+    snag: '{n} {n:appui|appuis} · hachures ↑', loose: 'Libre · tirez ou Entrée', back: 'Retour ↓',
+    lifting: 'Lâchez pour ôter · reculez pour annuler', liftCost: 'Lâchez · −{duration} · reculez pour annuler',
     moved: 'Ôtées : {n} sur {free}', fumbled: 'Ôtées : {n} · temps perdu : −{duration}', found: 'marquées : {n} / {total}',
     fell: '{n} {n:pièce reposait|pièces reposaient} encore dessus. Tout s’est écroulé.',
     /** Said by a screen reader, piece by piece. */
@@ -131,16 +151,18 @@ export const scavengeFr = {
   },
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
   pull: {
-    hint: 'Triangle après le trait ? Reposez la ligne avant l’accroc. Franchissez-le sans lâcher. La prise forte file mais tire sec.',
-    soften: 'En prise forte, glissez à gauche ou pressez ← juste avant l’accroc pour l’aborder en douceur.',
+    hint: 'Triangle après le trait ? Lâchez avant l’accroc. Sinon, tenez bon. La prise forte tire vite et sec.',
+    soften: 'Glissez à gauche ou pressez ← pour adoucir la prise forte.',
     ease: '← En douceur',
-    sling: 'À mi-pente, la seconde caisse tire plus fort. En tirant, glissez vers le haut ou pressez ↑ avant la secousse pour la caler.',
-    pliers: 'En tirant, glissez dans le sens de la flèche ou pressez ↑ ou ↓. Plus tôt la pince redresse le fil, moins il force.',
+    sling: 'Calez la caisse avant la mi-pente en glissant vers le haut ou avec ↑.',
+    pliers: 'Glissez ou pressez ↑ ↓ selon la flèche. Pliez tôt, le fil forcera moins.',
     slide: 'Glissez {arrow}', braced: 'Calée', straight: 'Redressé', pulling: 'Traction…', heaving: 'Traction forte…',
     pullCost: 'Tirer · −{duration}', heaveCost: 'Tirer fort · −{duration}',
     forecast: '{tension} % · à l’accroc {entry} % · limite {limit} %', rest: 'Donnez du mou…',
     breakAtSnag: 'Accroc trop tendu', breakOnLine: 'Traction trop longue',
-    allowance: 'Au-delà de {free} tractions, chacune coûte {duration} de jour.',
+    allowance: 'Glissez {arrow} ou maintenez. −{duration} par traction après {free}.',
+    byHand: 'Tirez {arrow} par à-coups sur l’image, ou T par cran. Espace pour lâcher.',
+    draw: 'Tirez', step: 'Tirer (T) · Lâcher (Espace)', reset: 'Revenez',
     hold: 'Maintenir pour tirer', heave: 'Prise forte', fast: 'Tenir pour tirer fort', keep: 'Tenez bon', release: 'Relâchez !',
     pulls: 'Tractions : {n} sur {free}', fumbled: 'Tractions : {n} · temps perdu : −{duration}', passed: 'accrocs : {n} / {total}',
     gauge: { wire: 'Tension', reel: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
@@ -181,6 +203,12 @@ export const scavengeFr = {
   /** A padlock with numbered rings, felt open (core/ring-lock.ts). */
   rings: {
     start: 'Touchez l’anse ou frottez une bague de côté (R).',
+    rider: 'Testez l’anse ou touchez l’hirondelle à gauche.',
+    swallow: 'Frotter l’hirondelle gravée',
+    pose: 'Centre {middle}/4 · Ailes {n}/2',
+    flight: 'Frottez l’hirondelle à gauche. Tournez la bague du milieu jusqu’à 4/4, puis raccordez les ailes avec les autres bagues. Tirez à douze traits.',
+    leftWing: { high: 'Gauche haute', low: 'Gauche basse', joined: 'Gauche alignée' },
+    rightWing: { high: 'Droite haute', low: 'Droite basse', joined: 'Droite alignée' },
     hint: 'Tenez l’anse ou Maj. Les traits clairs indiquent plus de jeu. Frottez de côté (R). Deux rayures signalent un bon cran à un ou deux clics, une seule un faux. Tirez à quatre traits par bague.',
     paired: 'Deux rayures vers le {n}', single: 'Une rayure vers le {n}', plain: 'Pas de rayures à proximité',
     tally: {

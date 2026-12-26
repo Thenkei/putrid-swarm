@@ -13,6 +13,12 @@ import type { GameState, LocationId } from './types';
 /** Every this much noise costs the visit one search. */
 export const NOISE_PER_LOST_SEARCH = 3;
 
+/** Wind a clock in the alley once per visit. Keep the actual sound count for grades and saves. */
+export const LURE_MINUTES = 10;
+
+export const noiseLosses = (noise: number, diverted = false) =>
+  Math.max(0, Math.floor(noise / NOISE_PER_LOST_SEARCH) - (diverted ? 1 : 0));
+
 /** A failed attempt (a slip, a clatter, a curse) is always heard. */
 export const FAILED_ATTEMPT_NOISE = 1;
 
@@ -38,6 +44,14 @@ export const rummageNoise = (used: number, budget: number): number =>
 
 export const noiseKey = (state: GameState, id: LocationId): string => `noise:${id}:${state.day}:${state.locations[id].visits}`;
 
+export const lureKey = (state: GameState, id: LocationId) => 'lure:' + noiseKey(state, id);
+
+/** Sound count when the clock rang. The next noise brings the street back. */
+export function divertedAt(state: GameState): number {
+  if (state.where === 'home' || state.where === 'road') return 0;
+  return state.flags[lureKey(state, state.where)] ?? 0;
+}
+
 /** Noise made so far on the current visit; nothing is heard at home or on the road. */
 export function streetNoise(state: GameState): number {
   if (state.where === 'home' || state.where === 'road') return 0;
@@ -52,5 +66,5 @@ export function makeNoise(state: GameState, amount: number): GameState {
 
 /** Searches the current visit at `id` has lost to noise. Any other location is on a later, quiet visit. */
 export function searchesLostToNoise(state: GameState, id: LocationId): number {
-  return state.where === id ? Math.floor(streetNoise(state) / NOISE_PER_LOST_SEARCH) : 0;
+  return state.where === id ? noiseLosses(streetNoise(state), !!divertedAt(state)) : 0;
 }

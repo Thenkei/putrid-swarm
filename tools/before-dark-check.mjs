@@ -87,7 +87,10 @@ try {
   await aimRecord(page,'window',true);
   await el('.record-release').tap();
   await el('.salvage-retry').waitFor();
+  await el('.salvage-lure').waitFor();
+  assert.match(await el('.review-photo .search-window').evaluate(el => el.style.backgroundImage), /grocery/);
   assert.match(await el('.review-stop').innerText(),/70 min.*Tries 1/);
+  await shot('offer');
   await back();
   assert.match(await meter(), /70 min.*3.*Tries 1/);
   await shot('phone');
@@ -101,7 +104,30 @@ try {
   await back();
   assert.equal(await el('#lab section button:enabled').count(),0);
   assert.match(await el('#lab h2').innerText(), /Nightfall/);
+  // Take the clock on a second play. The same miss still stands but both
+  // remaining tries fit into the last hour, even on a narrow phone.
+  await go('?run=grocery&level=0&seed=42');
+  await el('[data-spot="grocery.records"]').tap();
+  await el('[data-cover="0"]').tap();
+  await aimRecord(page,'window',true);
+  await el('.record-release').tap();
+  await el('.salvage-lure').tap();
+  await el('.review-photo .search-window[data-step="0"]').waitFor();
+  assert.match(await el('.review-stamp').innerText(),/40 min/);
+  assert.match(await el('.review-stop').innerText(),/60 min.*Tries 2/);
+  assert.equal(await el('.salvage-lure').count(),0);
+  await shot('clock');
+  await click('.review-inspect');
+  await back();
+  await back();
+  assert.match(await meter(), /60 min.*3.*Tries 2/);
+  await click('[data-spot="grocery.backroom"]');
+  await el('.salvage-photo .search-window[data-step="0"]').waitFor({state:'attached'});
+  await dropTimber(page, b => b.tap());
+  await el('.review-photo .search-window[data-step="1"]').waitFor();
+  assert.match(await el('.review-stop').innerText(), /30 min.*Tries 1/);
+  assert.equal(await el('.salvage-lure').count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem('putrid-swarm.save.v1')), 'original');
   assert.deepEqual(errors,[]);
-  console.log('Before dark: three quiet finds, free look, replay, noise, last try, phone, save isolation OK');
+  console.log('Before dark: three quiet finds, free look, replay, noise, clock, last try, phone, save isolation OK');
 } finally { await browser.close(); }

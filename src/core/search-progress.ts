@@ -1,4 +1,5 @@
 import { Catch, CATCHES, CATCH_FUMBLE } from './catch';
+import { instrumentFor, refit, validContacts } from './circuit-plan';
 import { DAY_HOURS, LOCATIONS, SEARCH_HOURS } from './data/locations';
 import { isDetectorSpot } from './dead-channel';
 import { puzzleLevel, PUZZLE_CURVE } from './difficulty';
@@ -13,7 +14,7 @@ import { REACH_THINGS } from './reach';
 import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
 import { atShutter } from './roadside';
 import { RUMMAGE, Rummage, rummageLimit, rummageSpent } from './rummage';
-import { spotRng } from './scavenge';
+import { circuitTiles, spotRng } from './scavenge';
 import { Stack, stackCut } from './stack';
 import { noiseKey, RECORD_RIM_NOISE, rummageNoise, streetNoise } from './street-noise';
 import type { GameState } from './types';
@@ -23,7 +24,7 @@ import { PAN_ROOM, Weighing } from './weighing';
 export type SearchMove =
   | { kind: 'start' } // A paid attempt before its first committed move.
   | { kind: 'scale'; pan: readonly number[]; known: readonly number[]; weighings: number }
-  | { kind: 'circuit'; turns: number; rotations: readonly number[] }
+  | { kind: 'circuit'; turns: number; rotations: readonly number[]; contacts?: readonly number[] }
   | { kind: 'timing'; caught: number; empty: number }
   | { kind: 'rings'; digits: readonly number[]; clicks: number }
   | { kind: 'pins'; held: number; height: number; pushes: number }
@@ -72,8 +73,15 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       if (!count(turns, Number.MAX_SAFE_INTEGER) || !turns || !Array.isArray(rotations) ||
           rotations.length !== tuning.circuit.side ** 2 || !rotations.every(n => count(n, 3))) return;
       const extra = turns - rotations.reduce((a, b) => a + b, 0);
-      if (extra >= 0 && extra % 4 === 0) return { kind, turns, rotations };
-      break;
+      if (extra < 0 || extra % 4 !== 0) return;
+      // Older paid boards only needed the lamp, even if four tiles wide.
+      if (!('contacts' in raw)) return { kind, turns, rotations };
+      const instrument = instrumentFor(key, tuning.circuit.side);
+      if (!instrument || !items(raw.contacts, 2, rotations.length - 1)) return;
+      const board = circuitTiles(rng, tuning.circuit);
+      refit(board, rotations);
+      if (validContacts(board, instrument, raw.contacts)) return { kind, turns, rotations, contacts: raw.contacts };
+      return;
     }
     case 'padlock':
       // Saved when the rings turned by themselves: the half hour stands, the lock starts over.

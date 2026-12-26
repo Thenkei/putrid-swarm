@@ -46,6 +46,9 @@ const TAIL = 0.05;
 const STEADY = 0.92;
 /** The rules advance in steps this long, so the outcome does not depend on the frame rate. */
 const STEP = 1 / 120;
+/** One short draw of the hand. Advance by whole simulation steps so paying
+ * out a length in little strokes costs exactly as much as holding the line. */
+const HAND_STEPS = 18;
 
 export type HaulEvent = 'through' | 'home' | 'snapped';
 export type HaulTool = 'sling' | 'pliers';
@@ -67,6 +70,7 @@ export class Haul {
   /** Times the line was taken hold of. */
   pulls = 0;
   private holding = false;
+  private byHand = false;
   private hard = false;
   private recoil = 0;
   private over = false;
@@ -104,6 +108,17 @@ export class Haul {
 
   get pulling(): boolean {
     return this.holding;
+  }
+
+  /** After the first deliberate hand stroke, the grip stays braced between
+   * strokes. There is no rest or refund of strain until it is let go. */
+  get braced(): boolean { return this.byHand; }
+  tug(): HaulEvent[] {
+    if (!this.holding) return [];
+    const catching = !this.byHand && this.easeOff;
+    this.byHand = true;
+    // Grabbing a running line on the warning arrests it immediately.
+    return catching ? [] : this.advance(HAND_STEPS * STEP);
   }
 
   /** Choose a grip before taking hold. The normal allowance and the cost per grip stay the same. */
@@ -206,6 +221,7 @@ export class Haul {
   /** Lets go. A snag that was not all the way through slips back to where it caught. */
   release(): void {
     this.holding = false;
+    this.byHand = false;
     this.recoil = 0;
     this.easedFrom = null;
     const snag = this.biting;
@@ -227,6 +243,10 @@ export class Haul {
 
   /** What happened during `seconds`, in order. Nothing happens once it is home or snapped. */
   update(seconds: number): HaulEvent[] {
+    return this.byHand ? [] : this.advance(seconds);
+  }
+
+  private advance(seconds: number): HaulEvent[] {
     const events: HaulEvent[] = [];
     for (let left = seconds; left > 1e-9 && !this.over; left -= STEP) this.step(Math.min(STEP, left), events);
     return events;
@@ -269,6 +289,7 @@ export class Haul {
   private end(event: 'home' | 'snapped', events: HaulEvent[]): void {
     this.over = true;
     this.holding = false;
+    this.byHand = false;
     events.push(event);
   }
 

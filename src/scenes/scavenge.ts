@@ -14,7 +14,7 @@ import { scaleBoard } from './scale-board';
 import type { SearchDesk } from './search-desk';
 import { cssProp, floorOf } from './search-props';
 import { roomOf } from './search-rooms';
-import { searchView } from './search-views';
+import { placeOf, searchView } from './search-views';
 import { showSearchReview, type ReviewActions } from './search-review';
 import { streetResponse, windowView } from './search-stories';
 import { stackBoard } from './stack-board';
@@ -90,6 +90,7 @@ export class ScavengePanel {
     private readonly options: {
       resume?: SearchMove;
       initialNoise?: number;
+      divertedAt?: number;
       extraMinutes?: number;
       progress?: (move: SearchMove) => void;
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
@@ -111,7 +112,8 @@ export class ScavengePanel {
     cost.setAttribute('role', 'status');
     const photo = this.photo;
     this.outside = this.options.initialNoise ?? 0;
-    const visitor = windowView(this.outside);
+    photo.dataset.place = placeOf(plate) ?? '';
+    const visitor = windowView(photo.dataset.place, this.outside, options.divertedAt);
     if (visitor) photo.append(visitor);
     photo.style.backgroundPosition = `${spot.x * 100}% ${spot.y * 100}%`;
     photo.append(el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]));
@@ -171,7 +173,7 @@ export class ScavengePanel {
       case 'scale': scaleBoard(this.desk(plate, spot), puzzle.goods, puzzle.unit, puzzle.gauge, tuning.scale, rng); break;
       case 'circuit':
         this.board.style.setProperty('--casing', cssProp(spot.key === 'radios' ? 'casing-radio' : spot.key === 'siren' ? 'casing-siren' : 'casing'));
-        circuitBoard(this.desk(plate, spot), tuning.circuit, rng);
+        circuitBoard(this.desk(plate, spot), tuning.circuit, rng, spot.key);
         break;
       case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate, spot), spot.key, tuning.pins, rng); break;
@@ -280,7 +282,7 @@ export class ScavengePanel {
     if (total <= this.outside) return;
     streetResponse(this.outside, total);
     this.photo.querySelector('.search-window')?.remove();
-    this.photo.append(windowView(total, this.outside)!);
+    this.photo.append(windowView(this.photo.dataset.place, total, this.options.divertedAt, this.outside)!);
     this.outside = total;
   }
 

@@ -1,6 +1,6 @@
 import './haul-board.css';
 import type { Rng } from '../core/rng';
-import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulShape, type Snag, type Stroke } from '../core/haul';
+import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulEvent, type HaulShape, type Snag, type Stroke } from '../core/haul';
 import type { HaulLoad } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -85,12 +85,29 @@ function snagMark(load: ReelLoad, { bite }: Snag): SVGElement {
   return svg('g', { class: 'haul-snag' }, [
     ...(load === 'string' ? [svg('ellipse', { class: 'haul-ball', rx: r * 0.85, ry: r * 0.7 })] : []),
     ...['ink', 'body'].flatMap(layer => paths.map(d => svg('path', { class: `haul-${layer}`, d }))),
-    snagFlecks(),
   ]);
 }
 
-/** Chalk flecks point out the knot or stone being pulled through, on the line itself. */
-const snagFlecks = (): SVGElement => svg('path', { class: 'haul-flecks', d: 'M-7 -16l-4 -5M0 -19v-7M7 -16l4 -5' });
+/** Chalk directly above the eye or the front of the load. The arc fills in
+ * the direction of travel. A cross means the hand needs to let go. */
+function crossing(haul: Haul) {
+  const arch = { d: 'M19 -18Q10 -38 -3 -36Q-15 -35 -21 -18', pathLength: 100 };
+  const swept = svg('path', { class: 'haul-swept', ...arch });
+  const root = svg('g', { class: 'haul-crossing' }, [
+    svg('path', { class: 'haul-arch', ...arch }), swept,
+    svg('path', { class: 'haul-tick', d: 'M22 -21l-6 4m-9 -21l-1 5m-17 -4l2 5m-9 16l-7 -5' }),
+    svg('path', { class: 'haul-brush', d: 'M10 -21L-10 -21L-3 -28M-10 -21L-4 -15M-7 -23L6 -22' }),
+    svg('path', { class: 'haul-stop', d: 'M-7 -28L8 -14M6 -30L-6 -13M-4 -27L7 -17' }),
+  ]);
+  return {
+    root,
+    place: (point: Point) => {
+      const progress = haul.biting ? (haul.position - haul.biting.at) / SNAG_WIDTH : 0;
+      setSvg(root, { transform: move(point) });
+      setSvg(swept, { 'stroke-dashoffset': (100 * (1 - progress)).toFixed(1) });
+    },
+  };
+}
 
 /** Chalk on the sling or beside the handles. The red release cue always takes precedence. */
 function strokeMark(haul: Haul) {
@@ -206,18 +223,20 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
     svg('ellipse', { class: `haul-${layer}`, cx: (i % 2) * 3, cy: -i * 4.5, rx: 38 - i * 2, ry: 9 })))));
   const [behindLine, beforeLine] = ironEye(eye);
   const grips = load === 'reel' ? pliers(haul, eye) : null;
+  const guide = crossing(haul);
   const roll = art();
   return {
     root: svg('g', {}, [
       ...behind, svg('g', lies ? { transform: move(lies) } : { display: 'none' }, [svg('g', { transform: 'translate(0 3)' }, [shade(46, 9)]), heap]),
       behindLine, ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks, beforeLine,
-      tail.root, ...(grips ? [grips.root] : []),
+      tail.root, ...(grips ? [grips.root] : []), guide.root,
     ]),
     draw(view) {
       const drawn = view.drawn * SPAN;
       const coiled = leftOf(from, view.drawn), [reel] = coiled;
       left.along(`M${coiled.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`, drawn);
       const bend = grips?.draw(view.snapped) ?? 0;
+      guide.place(eye);
       const near = run({ x: PULLED_TO, y: 90 - bend * 2 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
       line.along(view.snapped ? broken(near, HANG) + broken(far, HANG) : `M${near.from.x} ${near.from.y}${along(near)}${along(far)}`, drawn);
       if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - view.drawn * 14} ${lies.x + 26} ${lies.y - 2 - view.drawn * 18}`, -drawn);
@@ -308,11 +327,11 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
     ]);
   });
   // The rock disappears under the box, so show the effort where the line pulls on the box.
-  const flecks = snagFlecks();
+  const guide = crossing(haul);
   const over = svg('g', {}, [load.over]);
   const outwards = (...drawn: readonly SVGElement[]): SVGElement => svg('g', load.rightwards ? { transform: 'matrix(-1 0 0 1 480 0)' } : {}, drawn);
   return {
-    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, flecks)]),
+    root: svg('g', {}, [...load.behind, outwards(under, ...ridges, box), over, outwards(line.root, guide.root)]),
     draw(view) {
       const snag = haul.snags[view.passed];
       ridges.forEach((rock, index) => rock.classList.toggle('haul-next', index === view.passed));
@@ -324,7 +343,7 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       setSvg(box, { transform: `${move({ x, y })} rotate(${(climb * 0.5).toFixed(1)} ${load.box.w} ${load.box.h})` });
       setSvg(under, { transform: move({ x: x + load.box.w * 0.55, y: GROUND - 1 }) });
       const pulled = run({ x: PULLED_TO, y: load.line - (lifted ? 31 : 0) }, { x: x + 4, y: y + load.box.h * 0.5 }, view, lifted ? 3 : 15);
-      setSvg(flecks, { transform: move(pulled.to) });
+      guide.place({ x: Math.max(26, pulled.to.x), y: pulled.to.y });
       line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
     },
@@ -344,8 +363,11 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   const s = S().scavenge.pull;
   const tool = load === 'crate' ? 'sling' : load === 'reel' ? 'pliers' : undefined;
   const haul = new Haul(rng, haulShape, tool);
+  const direction = load === 'parcel' ? 1 : -1;
+  const arrow = direction === 1 ? '→' : '←';
+  const manual = fmt(s.byHand, { arrow });
   const duration = durationLabel(HAUL_FUMBLE.minutesPerPull / 60);
-  desk.hint(`${s.hint} ${s[tool ?? 'soften']}`, fmt(s.allowance, { free: haul.free, duration }));
+  desk.hint(`${s.hint} ${s[tool ?? 'soften']} ${manual}`, fmt(s.allowance, { arrow, free: haul.free, duration }));
   if (desk.resume?.kind === 'haul') haul.resume(desk.resume.position, desk.resume.pulls);
   let lost = desk.lostBefore;
   let creaked = false;
@@ -361,7 +383,9 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   gauge.setAttribute('aria-valuemin', '0');
   gauge.setAttribute('aria-valuemax', '100');
   const hold = el('button', { class: 'salvage-piece', text: s.hold });
-  hold.setAttribute('aria-keyshortcuts', !tool ? 'ArrowLeft' : tool === 'sling' ? 'ArrowUp' : 'ArrowUp ArrowDown');
+  hold.setAttribute('aria-keyshortcuts', `T ${!tool ? 'ArrowLeft' : tool === 'sling' ? 'ArrowUp' : 'ArrowUp ArrowDown'}`);
+  hold.setAttribute('aria-description', `${s[tool ?? 'soften']} ${manual}`);
+  hold.setAttribute('aria-live', 'polite');
   // Comparing the two forecasts costs nothing until an actual pull.
   const heave = el('button', { class: 'salvage-piece', text: s.heave, onClick: () => {
     audio.play('click');
@@ -382,10 +406,11 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   const whySnapped = (): string => haul.biting ? s.breakAtSnag : s.breakOnLine;
   const pullCost = fmt(s.pullCost, { duration }), heaveCost = fmt(s.heaveCost, { duration });
   const prompts = { up: fmt(s.slide, { arrow: '↑' }), down: fmt(s.slide, { arrow: '↓' }) };
+  let hand: { pointer: number; x: number; y: number; picture: boolean; stopped: boolean } | null = null;
   let drawn = haul.position;
   let time = 0;
   const draw = (snapped = false): void => {
-    const tight = haul.pulling && !still ? Math.max(0, haul.strain - CREAK) / (1 - CREAK) : 0;
+    const tight = haul.pulling && !haul.braced && !still ? Math.max(0, haul.strain - CREAK) / (1 - CREAK) : 0;
     scene.draw({ drawn, strain: haul.strain, passed: haul.passed, snapped, shiver: tight * 1.8 * Math.sin(time * 70) });
     picture.classList.toggle('tight', haul.strain >= CREAK);
     const tension = Math.round(haul.strain * 10) * 10;
@@ -408,17 +433,17 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const ease = haul.pulling && haul.easeOff;
     bench.classList.toggle('haul-biting', biting);
     bench.classList.toggle('haul-release', ease);
+    bench.classList.toggle('haul-braced', haul.braced);
     // Borrow the grip button during the pull to teach the
     // hand movement, keeping the hold button itself free for the release cue.
     if (tool) {
-      const direction = haul.next && !snapped ? haul.stroke(haul.passed) : '';
-      if (bench.dataset.stroke !== direction) {
-        bench.dataset.stroke = direction;
-        if (direction) hold.setAttribute('aria-description', `${s[tool]} ${prompts[direction]}`);
-        else hold.removeAttribute('aria-description');
+      const way = haul.next && !snapped ? haul.stroke(haul.passed) : '';
+      if (bench.dataset.stroke !== way) {
+        bench.dataset.stroke = way;
+        hold.setAttribute('aria-description', way ? `${s[tool]} ${prompts[way]} ${manual}` : manual);
       }
-      const showTool = direction !== '' && haul.pulling && !ease;
-      const caption = !showTool ? s.heave : haul.helped ? `✓ ${tool === 'sling' ? s.braced : s.straight}` : prompts[direction];
+      const showTool = way !== '' && haul.pulling && !ease;
+      const caption = !showTool ? s.heave : haul.helped ? `✓ ${tool === 'sling' ? s.braced : s.straight}` : prompts[way];
       if (heave.textContent !== caption) heave.textContent = caption;
       bench.classList.toggle('haul-stroking', showTool);
       bench.classList.toggle('haul-helped', haul.helped);
@@ -428,7 +453,8 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
       if (heave.textContent !== caption) heave.textContent = caption;
       bench.classList.toggle('haul-stroking', sliding);
     }
-    const pulling = ease ? s.release : biting ? s.keep : haul.heaving ? s.heaving : s.pulling;
+    const advance = !hand ? s.step : hand.stopped ? `${s.reset} ${direction === 1 ? '←' : '→'}` : `${s.draw} ${arrow}`;
+    const pulling = ease ? s.release : haul.braced ? advance : biting ? s.keep : haul.heaving ? s.heaving : s.pulling;
     const price = haul.heaving ? heaveCost : pullCost;
     const waiting = haul.needsRest ? s.rest : haul.pulls >= haul.free ? price : haul.heaving ? s.fast : s.hold;
     const label = snapped ? whySnapped() : haul.pulling ? pulling : waiting;
@@ -447,12 +473,14 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     count();
   };
   const release = (): void => {
+    hand = null;
     if (!haul.pulling) return;
     const slips = haul.biting !== null;
     haul.release();
     showHeld(hold, false);
     if (slips) audio.play('yank', 0.3, 0.8);
     save();
+    draw();
   };
   showHeld(hold, false);
   holdable(hold, picture, { held: () => haul.pulling, take: grip, letGo: release });
@@ -465,36 +493,9 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     audio.play(tool === 'pliers' ? 'bolt_seat' : 'rope_take', .4, .8);
     draw();
   };
-  hold.addEventListener('keydown', event => {
-    if (!haul.pulling) return;
-    if (tool ? event.key !== 'ArrowUp' && event.key !== 'ArrowDown' : event.key !== 'ArrowLeft') return;
-    event.preventDefault();
-    if (!event.repeat) stroke(!tool ? 'left' : event.key === 'ArrowUp' ? 'up' : 'down');
-  });
-  // holdable has already captured the pointer. The same hand may slide on
-  // the picture or the button, even if the drag ends outside the panel.
-  let start = 0;
-  bench.addEventListener('pointerdown', event => {
-    if (event.isPrimary && event.button === 0) start = tool ? event.clientY : event.clientX;
-  });
-  bench.addEventListener('pointermove', event => {
-    if (!haul.pulling || !event.isPrimary || !(picture.hasPointerCapture(event.pointerId) || hold.hasPointerCapture(event.pointerId))) return;
-    if (!tool) {
-      if (haul.biting) start = event.clientX;
-      if (start - event.clientX >= 24) stroke('left');
-      return;
-    }
-    const dy = event.clientY - start;
-    if (!haul.helped && Math.abs(dy) < 16) return;
-    start = event.clientY;
-    if (!haul.helped) stroke(dy < 0 ? 'up' : 'down');
-  });
   desk.onPause(release);
 
-  desk.everyFrame(dt => {
-    const events = haul.update(dt);
-    time += dt;
-    drawn += (haul.position - drawn) * (1 - Math.exp(-dt * 22));
+  const respond = (events: HaulEvent[]): void => {
     if (haul.pulling && !creaked && haul.easeOff) {
       creaked = true;
       audio.play(CREAK_SOUND[load], 0.2);
@@ -512,6 +513,75 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     draw();
     if (events.includes('home')) desk.succeed();
     else if (events.includes('through')) save();
+  };
+  desk.everyFrame(dt => {
+    const events = haul.update(dt);
+    time += dt;
+    drawn += (haul.position - drawn) * (1 - Math.exp(-dt * 22));
+    respond(events);
+  });
+  hold.addEventListener('keydown', event => {
+    if (event.key.toLowerCase() === 't' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      if (event.repeat || hand) return;
+      if (!haul.pulling) grip();
+      if (haul.pulling) respond(haul.tug());
+      return;
+    }
+    if (!haul.pulling) return;
+    if (tool ? event.key !== 'ArrowUp' && event.key !== 'ArrowDown' : event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    if (!event.repeat) stroke(!tool ? 'left' : event.key === 'ArrowUp' ? 'up' : 'down');
+  });
+  // Only a deliberate pull along the painting switches to short strokes.
+  // The button keeps the original timed gestures even if the thumb drifts.
+  bench.addEventListener('pointerdown', event => {
+    if (hand || !haul.pulling || !event.isPrimary || event.button !== 0) return;
+    const inPicture = picture.hasPointerCapture(event.pointerId);
+    if (!inPicture && !hold.hasPointerCapture(event.pointerId)) return;
+    hand = { pointer: event.pointerId, x: event.clientX, y: event.clientY, picture: inPicture, stopped: false };
+  });
+  bench.addEventListener('pointermove', event => {
+    if (!hand || hand.pointer !== event.pointerId || !haul.pulling) return;
+    const dx = event.clientX - hand.x, dy = event.clientY - hand.y;
+    if (tool && Math.abs(dy) >= 16 && Math.abs(dy) > Math.abs(dx)) {
+      hand.y = event.clientY;
+      hand.x = event.clientX;
+      if (!haul.helped) stroke(dy < 0 ? 'up' : 'down');
+      return;
+    }
+    // Keep the familiar left stroke for easing a strong grip.
+    if (!tool && haul.heaving && !haul.braced && dx <= -24 && !haul.biting) {
+      stroke('left');
+      if (!hand.picture || direction === 1) return;
+    }
+    if (!hand.picture) return;
+    const along = dx * direction;
+    if (along < -6) {
+      hand.x = event.clientX;
+      hand.stopped = false;
+      return;
+    }
+    if (hand.stopped) {
+      // Remember the end of a long swipe. Even a small reversal from
+      // there can take a fresh stroke without retracing the entire swipe.
+      if (along > 0) hand.x = event.clientX;
+      return;
+    }
+    if (along < (haul.braced ? 13 : 24) || along < Math.abs(dy)) return;
+    const steps = Math.floor(along / 13);
+    hand.x += steps * 13 * direction;
+    hand.y = event.clientY;
+    // Sample by distance even when the browser coalesces many movements.
+    // A long swipe meets a physical stop as the snag clears or the warning
+    // appears. Reaching back deliberately takes another stroke.
+    const events: HaulEvent[] = [];
+    for (let i = 0; i < steps && haul.pulling && !hand.stopped; i++) {
+      events.push(...haul.tug());
+      hand.stopped = events.includes('through') || haul.easeOff;
+    }
+    if (hand.stopped) hand.x = event.clientX;
+    respond(events);
   });
   draw();
   count();

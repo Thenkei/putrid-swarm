@@ -81,16 +81,37 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       : fmt(s.moved, { n: pile.moved, free: pile.free });
     desk.status(`${spent} · ${fmt(s.found, { n: pile.found, total: STACK_WANTED })}`, lost > 0);
   };
-  // Remember one blocked piece. A check on a loose piece leaves the chalk alone.
-  let checked: number | null = null;
-  const chalk = (index: number): void => {
-    checked = index;
-    floor.querySelectorAll('.stack-rubbing').forEach(mark => mark.remove());
-    for (const i of pile.resting(index)) {
-      const corners = rubbing(pile.pieces[index]!, pile.pieces[i]!);
+  // Only keep the path the player actually checked. A faint rubbing at each
+  // earlier joint leads back to the cross, without revealing other branches.
+  const trail: number[] = [];
+  const parentOf = (index: number): number | undefined => {
+    const parent = trail.at(trail.at(-1) === index ? -2 : -1);
+    return parent !== undefined && pile.resting(parent).includes(index) ? parent : undefined;
+  };
+  const chalk = (): void => {
+    floor.querySelectorAll('.stack-rubbing, .stack-trace').forEach(mark => mark.remove());
+    const rub = (lower: number, upper: number, name: string): void => {
+      const corners = rubbing(pile.pieces[lower]!, pile.pieces[upper]!);
       const points = corners.map(p => `${100 * p.x}% ${100 * p.y}%`).join(',');
-      buttons[i]!.append(el('i', { class: 'stack-rubbing', style: { clipPath: `polygon(${points})` } }));
+      buttons[upper]!.append(el('i', { class: name, style: { clipPath: `polygon(${points})` } }));
+    };
+    const checked = trail.at(-1);
+    buttons.forEach((button, i) => {
+      button.classList.toggle('traced', trail.includes(i) && i !== checked);
+      button.classList.toggle('freed', i === checked && !pile.resting(i).length);
+    });
+    if (checked === undefined) return;
+    for (let i = 1; i < trail.length; i++) rub(trail[i - 1]!, trail[i]!, 'stack-trace');
+    for (const i of pile.resting(checked)) rub(checked, i, 'stack-rubbing');
+  };
+  const check = (index: number): void => {
+    const back = trail.indexOf(index);
+    if (back >= 0) trail.length = back + 1;
+    else {
+      if (parentOf(index) === undefined) trail.length = 0;
+      trail.push(index);
     }
+    chalk();
   };
   const paint = (): void => {
     buttons.forEach((button, piece) => {
@@ -98,8 +119,6 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       const under = lifted ? [] : pile.resting(piece);
       button.classList.toggle('lifted', lifted);
       button.disabled = lifted;
-      if (lifted) button.querySelector('.stack-rubbing')?.remove();
-      button.classList.toggle('freed', piece === checked && !lifted && !under.length);
       // The tours of tools/ read the pile here, as a player reads it on the picture (tools/timber.mjs).
       button.dataset.under = under.join(' ');
       button.setAttribute('aria-label', [
@@ -107,6 +126,7 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
         under.length ? fmt(s.under, { list: under.map(i => i + 1).join(', ') }) : s.bare,
       ].filter(Boolean).join(' · '));
     });
+    chalk();
     count();
   };
 
@@ -115,14 +135,14 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     if (!grip || grip.feeling) return;
     grip.feeling = true;
     const above = pile.resting(index);
-    if (above.length) {
-      buttons.forEach(button => button.classList.remove('freed'));
-      chalk(index);
-    }
+    if (above.length) check(index);
+    const parent = parentOf(index);
+    if (parent !== undefined) buttons[parent]!.classList.add('previous');
     floor.classList.add('testing');
     buttons[index]!.classList.add(above.length ? 'wedged' : 'loose');
     for (const piece of above) buttons[piece]!.classList.add('bearing');
-    desk.status(above.length ? fmt(s.snag, { n: above.length }) : s.loose, false);
+    const cue = above.length ? fmt(s.snag, { n: above.length }) : s.loose;
+    desk.status(parent === undefined ? cue : `${cue} · ${s.back}`, false);
     audio.play(above.length ? 'rail_creak' : 'hand', .32);
   };
   const release = (): void => {
@@ -131,15 +151,16 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       floor.classList.remove('testing');
       buttons[grip.index]!.style.removeProperty('--tug-x');
       buttons[grip.index]!.style.removeProperty('--tug-y');
-      for (const button of buttons) button.classList.remove('wedged', 'loose', 'bearing');
+      buttons[grip.index]!.style.removeProperty('--tug');
+      for (const button of buttons) button.classList.remove('wedged', 'loose', 'bearing', 'previous', 'taking');
       count();
     }
     grip = null;
   };
-  // Only follow a contact the chalk actually marked. Pointer capture stays on
-  // the first piece, so a slide up the pile still ends in just one release.
+  // Moving back one piece is free, too. Pointer capture stays on the first
+  // piece, so a slide up and down the pile still ends in just one release.
   const follow = (index: number, x: number, y: number): void => {
-    if (!grip || !buttons[index]?.classList.contains('bearing')) return;
+    if (!grip || !buttons[index]?.matches('.bearing, .previous')) return;
     const pointer = grip.pointer;
     release();
     grip = { index, pointer, x, y, elapsed: FEEL, feeling: false, pulled: false };
@@ -157,10 +178,11 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       release();
       const pinning = pile.resting(index);
       const focused = document.activeElement === button;
+      const parent = parentOf(index);
       const result = pile.lift(index);
       scatter(floor, piece, result === 'fell');
       if (result === 'fell') {
-        chalk(index);
+        check(index);
         for (const i of pinning) buttons[i]!.classList.add('pinning');
         button.classList.add('missed-choice');
         audio.play(FALL_SOUND[skin], 0.8);
@@ -169,11 +191,13 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       }
       audio.play(LIFT_SOUND[skin], 0.6);
       if (pile.lastMinutes > 0) lost += desk.fumble(pile.lastMinutes);
+      if (trail.at(-1) === index) trail.pop();
       paint();
       if (result === 'done') return desk.succeed();
       desk.progress({ kind: 'stack', lifted: pile.lifted });
-      // The piece just taken can no longer hold the focus: the keyboard goes on from the top of what is left.
-      if (focused) topDown.find(other => !other.disabled)?.focus({ preventScroll: true });
+      // Go back to the joint just uncovered, even if it is still carrying weight.
+      if (parent !== undefined) buttons[parent]!.focus({ preventScroll: true });
+      else if (focused) topDown.find(other => !other.disabled)?.focus({ preventScroll: true });
     });
     button.className = 'stack-piece';
     button.dataset.piece = String(index);
@@ -196,24 +220,34 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       feel(grip.index);
       const target = buttons[grip.index]!;
       const loose = target.classList.contains('loose');
-      if (!loose) {
-        const above = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('.stack-piece.bearing');
-        if (above && floor.contains(above)) return follow(Number(above.dataset.piece), event.clientX, event.clientY);
-      }
+      const other = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('.stack-piece:is(.bearing, .previous)');
+      if (other && distance >= 7 && floor.contains(other)) return follow(Number(other.dataset.piece), event.clientX, event.clientY);
       const width = floor.getBoundingClientRect().width;
-      grip.pulled = loose && distance >= width * .09;
+      if (loose) {
+        const tug = Math.min(1, distance / (width * .09));
+        target.style.setProperty('--tug', `${tug * 100}%`);
+        if (grip.pulled !== (tug === 1)) {
+          grip.pulled = tug === 1;
+          target.classList.toggle('taking', grip.pulled);
+          const extra = grip.pulled && pile.moved >= pile.free;
+          const cue = extra ? fmt(s.liftCost, { duration: durationLabel(STACK_FUMBLE.minutesPerPiece / 60) }) : s.lifting;
+          desk.status(grip.pulled ? cue : s.loose, extra);
+        }
+      }
       const limit = loose ? 6 : .4;
       const ratio = Math.min(100 / width, limit / Math.max(1, distance));
       target.style.setProperty('--tug-x', `${dx * ratio}cqw`);
       target.style.setProperty('--tug-y', `${dy * ratio}cqw`);
     });
     button.addEventListener('keydown', event => {
-      if (grip && (event.key === 'ArrowUp' || event.key === 'Enter')) {
+      if (grip && (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'Enter')) {
         event.preventDefault();
         if (event.repeat || grip.pointer !== null || grip.index !== index) return;
         feel(index);
         const above = pile.resting(index).at(-1);
+        const below = parentOf(index);
         if (event.key === 'ArrowUp' && above !== undefined) follow(above, 0, 0);
+        if (event.key === 'ArrowDown' && below !== undefined) follow(below, 0, 0);
         if (event.key === 'Enter' && above === undefined) button.click();
         return;
       }
@@ -230,6 +264,7 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       if (lift) button.click();
     });
     button.addEventListener('blur', () => { if (grip?.pointer === null && grip.index === index) release(); });
+    button.setAttribute('aria-keyshortcuts', 'Space ArrowUp ArrowDown Enter');
     if (pile.wanted.has(index)) {
       button.classList.add('marked');
       button.append(el('i', { class: 'stack-chalk', style: { left: `${(pile.bareAt(index) * 100).toFixed(1)}%` } }));

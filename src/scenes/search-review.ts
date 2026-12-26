@@ -1,22 +1,23 @@
 import { SEARCH_HOURS } from '../core/data/locations';
 import { units } from '../core/encounters';
 import { clockLabel } from '../core/game';
-import { NOISE_PER_LOST_SEARCH } from '../core/street-noise';
+import { LURE_MINUTES, NOISE_PER_LOST_SEARCH, noiseLosses } from '../core/street-noise';
 import type { SearchReview } from '../core/search-review';
 import type { Cost } from '../core/types';
+import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { costLine, shellChip } from './common';
 import { windowView } from './search-stories';
 import './search-review.css';
 
-export type ReviewActions = {
-  practice: Pick<SearchReview, 'spent' | 'noise'> & { street?: number; retry?: boolean; info?: string };
+export type ReviewActions = ({
+  practice: Pick<SearchReview, 'spent' | 'noise'> & { street?: number; divertedAt?: number; retry?: boolean; info?: string };
 } | {
   report: SearchReview;
   cover: () => void;
   leave: () => void;
-};
+}) & { lure?: () => ReviewActions | null };
 
 export function haulMarks(haul: { kept: Cost; shells: number }) {
   const supplies = units(haul.kept);
@@ -48,7 +49,8 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   heading.tabIndex = -1;
   const spent = bill.spent;
   const street = bill.street ?? bill.noise;
-  const lost = report?.lost ?? (Math.floor(street / NOISE_PER_LOST_SEARCH) - Math.floor((street - bill.noise) / NOISE_PER_LOST_SEARCH));
+  const rang = bill.divertedAt === street;
+  const lost = report?.lost ?? (rang ? 0 : noiseLosses(street) - noiseLosses(street - bill.noise));
   const charge = el('strong', { class: 'search-cost paid', text: fmt(s.scavenge.spent, { duration: durationLabel(spent) }) });
   const loss = lost ? fmt(L('−{n} {n:fouille|fouilles}', '−{n} {n:search|searches}'), { n: lost }) : '';
   const level = street % NOISE_PER_LOST_SEARCH;
@@ -59,14 +61,15 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
-  const art = el('aside', { class: 'review-photo' }, [windowView(street), inspectButton, stamp]);
+  const art = el('aside', { class: 'review-photo' }, [windowView(photo.dataset.place, street, bill.divertedAt), inspectButton, stamp]);
   art.style.backgroundImage = photo.style.backgroundImage;
   art.style.backgroundPosition = photo.style.backgroundPosition;
   const detail = photo.querySelector('.salvage-detail');
   if (detail) art.prepend(detail.cloneNode());
   const reason = el('p', { class: 'review-message', text: message });
   reason.setAttribute('role', 'status');
-  const stop = !report || report.retry ? '' : report.stop === 'escorted' ? s.loc.escorted
+  const stop = !report || report.retry ? '' : report.lure ? L('Ils bloquent la fenêtre.', 'They’re at the window.')
+    : report.stop === 'escorted' ? s.loc.escorted
     : report.stop === 'noise' ? s.streetNoise.tooLoud : s.loc.noTime;
 
   const choices = el('div', { class: 'review-options' });
@@ -94,6 +97,16 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
     add('retry', practice ? L('Rejouer la même donne', 'Try this deal again')
       : s.scavenge.ifRetry + durationLabel(report?.retry?.cost ?? SEARCH_HOURS), gains, retry, report?.retry ?? undefined);
   }
+  if (actions.lure) {
+    const wind = actions.lure;
+    add('lure', L('Les éloigner', 'Draw them away') + ' · ' + durationLabel(LURE_MINUTES / 60),
+      L('+1 fouille · une fois par visite', '+1 search · once per visit'), () => {
+        const next = wind();
+        if (!next) return;
+        audio.play('alarm_clock', .7);
+        showSearchReview(root, photo, name, message, retry, back, inspect, next);
+      }, report?.lure ?? undefined);
+  }
   if (!practice && report?.cover) {
     add('cover', s.stashCover.target + ' · ' + durationLabel(report.cover.cost),
       L('Moins de risques de pillage', 'Less likely to be looted'), actions.cover, report.cover);
@@ -107,16 +120,22 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const status = report && !report.now.enoughTime ? L('Trop tard pour tout réparer.', 'Too late for all repairs.') : '';
   const covered = report?.covered ? s.stashCover.intact : '';
-  const note = [stop, covered, status, practice && actions.practice.info].filter(Boolean).join(' ');
+  const diverted = rang ? L('Ils s’éloignent. +1 fouille.', 'They turn away. +1 search.') : '';
+  const note = [diverted, stop, covered, status].filter(Boolean).join(' ');
+  const info = practice ? actions.practice.info : undefined;
+  const summary = note || info ? el('p', { class: 'review-stop' }, [
+    note, info && note ? el('br') : null, info || null,
+  ]) : null;
   const backButton = el('button', { class: 'salvage-back', text: practice ? L('Retour au carnet', 'Back to practice')
     : L('Rester sur place', 'Back to the room'), onClick: back });
   root.replaceChildren(el('section', { class: 'search-review' }, [
     art, el('div', { class: 'review-page' }, [
-      heading, reason, note ? el('p', { class: 'review-stop', text: note }) : null,
+      heading, reason, summary,
       report && choices.childElementCount ? banner : null, choices,
     ]), backButton,
   ]));
   root.setAttribute('aria-label', name + ' · ' + charge.textContent);
+  if (diverted) heading.setAttribute('aria-label', name + '. ' + diverted);
   // A held Enter must never pay for another attempt or start the car.
   heading.addEventListener('keydown', event => {
     if (event.key === 'Tab') {

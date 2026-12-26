@@ -112,7 +112,8 @@
 .stack-wrench .stack-piece:hover:not(:disabled) { filter: brightness(1.32) drop-shadow(calc(var(--shade-x) * 3px) calc(var(--shade-y) * 3px) 2px #0c0703d9); }
 
 /* Holding brings out only the immediate contacts, so the rest of the pile must still be read. */
-.stack-floor.testing .stack-piece:not(.loose, .wedged, .bearing, .lifted) { filter: brightness(.55) saturate(.65); }
+.stack-floor.testing .stack-piece:not(.loose, .wedged, .bearing, .lifted, .previous) { filter: brightness(.55) saturate(.65); }
+.stack-piece.previous { outline: 2px dotted #a7dce4; outline-offset: -1px; }
 .stack-piece.bearing { outline: 2px solid #ffab5d; outline-offset: -1px; }
 .stack-piece:is(.wedged, .loose) {
   translate: var(--tug-x, 0) var(--tug-y, 0);
@@ -120,13 +121,32 @@
   outline: 2px dashed #ffeed0;
   outline-offset: 0;
 }
-.stack-piece.loose { outline: 2px solid #cfee99; }
+.stack-piece.loose { outline: 2px dashed #cfee99; }
+/* Two chalk strokes meet as the piece comes away. The whole edge turns
+   solid at the take point, and goes back to dashes if the hand eases off. */
+.stack-piece.loose::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -2px;
+  background: linear-gradient(90deg, #cfee99, #f8ffdb, #cfee99) center top / var(--tug, 0) 3px no-repeat,
+    linear-gradient(90deg, #cfee99, #f8ffdb, #cfee99) center bottom / var(--tug, 0) 3px no-repeat;
+  filter: drop-shadow(0 1px 1px #170f08);
+}
+.stack-piece.loose.taking {
+  outline-style: solid;
+  filter: brightness(1.25) drop-shadow(1cqw 2cqw 1cqw #100803);
+}
 
 /* Rubbing the checked piece leaves short chalk strokes where it bears weight. */
-.stack-rubbing {
+.stack-rubbing, .stack-trace {
   position: absolute; inset: 0; pointer-events: none;
   background: repeating-linear-gradient(115deg, #ffe19add 0 .45cqw, #4a260e70 .55cqw .92cqw, transparent 1cqw 1.4cqw);
 }
+.stack-trace {
+  background: repeating-linear-gradient(65deg, #b7e5e9ba 0 .4cqw, #231d13a3 .5cqw .75cqw, transparent .8cqw 1.65cqw);
+}
+.stack-piece.traced:not(.previous) { outline: 1px dotted #a7dce4; outline-offset: -1px; }
 .stack-piece.freed { outline: 2px dashed #d1f6a9; outline-offset: -1px; }
 .stack-piece.freed:focus-visible { outline: 3px solid #d1f6a9; outline-offset: 1px; }
 

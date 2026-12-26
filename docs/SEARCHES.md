@@ -16,14 +16,16 @@ Earn four points in one visit. A full find gives two points and a one-box ticket
 
 Looking at a board is free. Leaving after a paid move spends that try. Retrying uses the same deal. Earn six points without noise for **Silent sweep**. When the visit ends, choose **Replay** for the same starting conditions or **New deal** to change the layouts. The link always starts a fresh visit. Reloading clears the current run. Regular practice wins still count, and the campaign save stays separate.
 
+Try breaking the window on the first throw at the grocery. **Draw them away** sets a wind-up alarm in the alley. It costs ten minutes and restores one lost try. That leaves exactly one hour to make two full finds and meet the target. You keep the noise and can only use the clock once per visit.
+
 ![Choosing a search and returning with three quiet finds](previews/fouilles-defi.webp)
 
 ## What to try
 
 | Search | Try this in the practice room |
 | --- | --- |
-| Stack · `shed.planks` | Hold a piece and slide to a striped one resting on it. Keep following the chalk, then pull a loose piece away. Release without pulling to keep the marks. On the keyboard hold Space, use ↑ to climb and Enter to lift. Tapping still lifts immediately. |
-| Haul · `shed.mesh` | Compare the forecasts for the two grips for free. Strong grip draws more line but hits a snag harder. On a plain line slide left or press ← just before the snag to ease the pull. The pliers and sling have their own moves. Clear each snag in one pull. |
+| Stack · `shed.planks` | Hold a piece and slide to a striped one resting on it. Follow the chalk, or slide back to a dotted edge. Pull until the outline is solid and release to lift. Ease back to cancel. Hold Space and use ↑ or ↓ to follow the same trail, then Enter to lift. The chalk returns to the piece you uncovered. A tap still lifts immediately. |
+| Haul · `shed.mesh` | Hold for a steady pull, or drag across the painting in short strokes. Pull left except for the parcel, which comes right. Pause to brace, reach back and pull again. With the pull button focused, tap T to draw in steps and Space to release. Clear the snag before letting go. A strong grip hits harder. Slide left or press ← to ease it on plain lines. |
 | Sort · `shed.bench` | Shake, lift or press a container to test it. Two taps also work. Compare the stamps for free. Once you bag a good box you can leave with it or risk the lot on the second. |
 | Rings · `shed.drawers` | Rub sideways or press R. Paired scratches point towards a deep notch within two clicks, single scratches towards a false notch. Hold the shackle or Shift to compare neighbouring notches. Look for four marks per ring, then pull. |
 | Catch · `post.bicycle` | Tap inside the arc, or hold Aim and release inside. Press Aim or the painted support on the flash and clack to slow the next pass for longer. |
@@ -35,6 +37,18 @@ Looking at a board is free. Leaving after a paid move spends that try. Retrying 
 | Route · `post.minitel` | Connect adjacent squares in the order printed on the slip. Each blank takes one unused number. Six-stop slips close one street and seven-stop slips close two. Type digits or drag across the keys. Backspace undoes one stop. |
 | Circuit · `police.radios` | Turn individual tiles or draft a route from either the cable or the lamp with a drag or arrow keys. The pulse follows powered copper to the break. Backtrack for free while sketching. Press Enter to fit the pieces. Look for the lit lamp before testing. |
 | Howl · `townhall.pa` | Drag or hold Space and use the arrows. The line shows where the mic is headed. Release in the quiet patch to brake. Once per note, let go as the ring reaches the grille to distract a listener. False echoes last longer. |
+
+## The rider’s lock and the late circuits
+
+On `garage.crossbow`, feel for four marks on the middle wheel. Touch the swallow on the left of the lock. Turn the outer wheels until the two wings meet the body. Several poses make a whole bird. Check the shackle before committing.
+
+From day 6, completing the copper path on a 4×4 board exposes the contacts. You can revise your choice until you test. Older saved boards that only needed a lit lamp still open that way.
+
+| Board | Follow the wire |
+| --- | --- |
+| `hardware.detector` | Follow the current from the cable. Probe the pencilled ring just before the crack. |
+| `police.radios` | Clip + to the first marked post and − to the last. Leave the middle one bare. |
+| `townhall.siren` | Count backwards along the wire from the horn. Bridge the contact the indicated number of steps away. |
 
 ## Seven places to try the new moves
 
@@ -58,7 +72,9 @@ From day 6, the post office and police station give you four noise points. The f
 
 ## In the campaign
 
-Each noise brings the man in the cap closer to the window. At the third sound he hits the glass and you lose a search. He stays there for the visit. The dots count towards the next loss. Every new visit starts quiet.
+Each place has [its own visitor](ART_SEARCH_VIEWS.md#les-bruits-dans-la-rue). At the third sound they hit the glass and you lose a search. The dots count towards the next loss. Every new visit starts quiet.
+
+When a miss costs you a search, **Draw them away** buys it back once per visit. Check the return time before spending those ten minutes. The option only appears when you have time to use the extra search and drive home. The Chief still counts the failed attempt. The clock leaves the noise, spent time and reduced haul in place. The next noise brings the visitor back.
 
 After a find, Hugo picks out a supply he can use. His repair estimate accounts for the ride home, damage crossing the yard and the load that fits beside the moped. Taking the last missing part too late gets a different reaction. In practice the picture simply illustrates one item in the lot.
 

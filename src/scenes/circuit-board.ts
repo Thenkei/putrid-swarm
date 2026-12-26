@@ -1,5 +1,5 @@
 import './circuit-board.css';
-import { liveContact, planCircuit } from '../core/circuit-plan';
+import { circuitCheck, instrumentFor, liveContact, planCircuit, refit, setContact, type CircuitCheck } from '../core/circuit-plan';
 import type { Rng } from '../core/rng';
 import { CIRCUIT_FUMBLE, circuitFreeTurns, circuitStep, circuitTiles, circuitTurnMinutes, PORTS, turnTile, type CircuitShape } from '../core/scavenge';
 import { audio } from '../engine/audio';
@@ -13,7 +13,7 @@ import { roomBackground } from './search-rooms';
 const ARROWS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowRight: 2, ArrowDown: 4, ArrowLeft: 8 };
 
 /** Turn pieces one at a time or chalk a route from either end. Clockwise turns cost the same daylight. */
-export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): void {
+export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, key: string): void {
   const board = circuitTiles(rng, shape);
   const { tiles, side } = board;
   const start = board.inlet * side;
@@ -35,13 +35,21 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   desk.hint(s.circuit, `${ends} ${allowance}`);
 
   const saved = desk.resume?.kind === 'circuit' ? desk.resume : null;
+  // A retry can be saved as 'start' before a tile moves. Only actual old
+  // rotations identify a board already being played without the live check.
+  const instrument = saved && !saved.contacts ? null : instrumentFor(key, side);
+  let contacts: readonly number[] = saved?.contacts ?? [];
+  let check: CircuitCheck | null = null;
+  let tested = false;
   const rotations = tiles.map((_, i) => saved?.rotations[i] ?? 0);
-  rotations.forEach((n, i) => {
-    for (let j = 0; j < n; j++) tiles[i] = turnTile(tiles[i]!);
-  });
+  refit(board, rotations);
   let turns = saved?.turns ?? 0;
   let fumbled = desk.lostBefore;
+  const save = (): void => desk.progress({
+    kind: 'circuit', turns, rotations: [...rotations], ...(instrument && { contacts }),
+  });
   const count = (): void => {
+    if (check) return;
     desk.status(fumbled > 0 ? fmt(s.circuitFumbled, { n: turns, duration: durationLabel(fumbled / 60) })
       : fmt(s.circuitTurns, { n: turns, free }), fumbled > 0);
   };
@@ -55,6 +63,64 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     svg('circle', { r: .13 }), svg('path', { d: 'M-.05,-.05 L.05,.05 M.05,-.05 L-.05,.05' }),
   ]);
   const signal = layer('wire-signal', [pulse, fault]);
+  // The line is complete. These contacts are fixed to the actual path,
+  // including when a player found a different way round the board.
+  const checks = s.circuitCheck;
+  const selection = (part: CircuitCheck): void => {
+    const ready = contacts.length === part.answer.length;
+    for (const cell of part.pads) {
+      const button = buttons[cell]!;
+      const clip = contacts.indexOf(cell);
+      button.setAttribute('aria-pressed', String(clip >= 0));
+      button.dataset.clip = clip < 0 || part.kind !== 'radios' ? '' : clip ? '−' : '+';
+      if (part.kind === 'radios' && clip >= 0) button.setAttribute('aria-description', clip ? checks.minus : checks.plus);
+      else button.removeAttribute('aria-description');
+    }
+    test.disabled = !ready;
+    test.textContent = ready ? checks[part.kind].test : contacts.length ? checks.minus : checks[part.kind].select;
+    const rule = fmt(checks[part.kind].rule, { n: part.steps ?? 0 });
+    test.title = rule;
+    test.setAttribute('aria-description', rule);
+    desk.status(rule, false);
+  };
+  const inspect = (part: CircuitCheck, cells: readonly number[]): void => {
+    grid.dataset.instrument = part.kind;
+    const last = part.cut ?? cells.length - 1;
+    const current = cells.slice(0, last + 1);
+    if (part.cut !== undefined) {
+      const a = cells[last]!, b = cells[last + 1]!;
+      const x = (a % side + b % side + 1) / 2, y = (Math.floor(a / side) + Math.floor(b / side) + 1) / 2;
+      setSvg(pulse, { points: [`-.12,${board.inlet + .5}`, ...current.map(center), `${x},${y}`].join(' ') });
+      setSvg(fault, { transform: `translate(${x},${y})` });
+    }
+    // The stamped arrows stay legible even with the animated pulse turned off.
+    for (const [i, a] of current.slice(0, -1).entries()) {
+      const b = current[i + 1]!;
+      const angle = b === a + 1 ? 0 : b === a - 1 ? 180 : b > a ? 90 : -90;
+      signal.append(svg('path', { class: 'wire-arrow', d: 'M.43 -.085L.56 0 .43 .085Z', transform: `translate(${center(a)}) rotate(${angle})` }));
+    }
+    buttons.forEach((button, i) => {
+      const pad = part.pads.includes(i);
+      const live = current.includes(i);
+      const horn = part.kind === 'siren' && i === goal;
+      const label = [button.getAttribute('aria-label')];
+      if (cells.includes(i)) label.push(live ? fmt(checks.live, { n: cells.indexOf(i) + 1 }) : checks.cold);
+      if (pad) label.push(checks[part.kind].pad);
+      if (horn) {
+        label.push(checks.horn);
+        button.append(svg('svg', { class: 'wire-horn', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, [
+          svg('path', { d: 'M3 9H8L15 4V20L8 15H3ZM18 8Q22 12 18 16' }),
+        ]));
+      }
+      button.classList.toggle('connected', live);
+      button.tabIndex = pad ? 0 : -1;
+      if (!pad) button.setAttribute('aria-disabled', 'true');
+      button.setAttribute('aria-label', label.join(' · '));
+      button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Home End Enter Space');
+    });
+    desk.hint(checks[part.kind].hint, checks.edit);
+    selection(part);
+  };
   const draw = (changes?: readonly number[]): void => {
     const { cells, complete, end, port, blocked } = liveContact(board);
     const x = end % side + (port === 8 ? 0 : port === 2 ? 1 : .5);
@@ -89,6 +155,10 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       if (i === blocked || (!complete && blocked === null && i === end)) button.setAttribute('aria-description', diagnostic);
       else button.removeAttribute('aria-description');
     });
+    if (instrument && complete) {
+      check = circuitCheck(instrument, cells);
+      inspect(check, cells);
+    }
   };
 
   const commit = (changes: readonly number[]): void => {
@@ -101,7 +171,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       rotations[i] = (rotations[i]! + n) % 4;
     });
     if (minutes) fumbled += desk.fumble(minutes);
-    desk.progress({ kind: 'circuit', turns, rotations: [...rotations] });
+    save();
     draw(changes);
     count();
   };
@@ -110,7 +180,15 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   const chalk = svg('polyline');
   const sketch = layer('wire-sketch', [chalk]);
   const test = desk.button(s.routeTest, () => {
+    tested = true;
     test.disabled = true;
+    if (check) {
+      const { answer } = check;
+      const wrong = contacts.find((cell, i) => cell !== answer[i]);
+      if (wrong === undefined) return desk.succeed();
+      buttons[wrong]!.classList.add('missed-choice');
+      return desk.miss(fmt(checks[check.kind].miss, { n: check.steps ?? 0 }), grid);
+    }
     const { blocked, end, complete, cells } = liveContact(board);
     if (complete) return desk.succeed();
     const index = blocked ?? end;
@@ -126,7 +204,8 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
       commit(plan.rotations);
       audio.play('bolt_seat', .65);
     }
-    test.focus({ preventScroll: true });
+    const first = check ? buttons[Math.min(...check.pads)]! : test;
+    first.focus({ preventScroll: true });
   } });
   const actions = el('div', { class: 'wire-actions' }, [clear, apply]);
 
@@ -196,7 +275,15 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     // Once the pencil is down, lifting a finger to see under it and tapping
     // the next contact must never erase the line or pay for a rotation.
     const button = el('button', { onClick: () => {
-      if (test.disabled) return;
+      if (tested) return;
+      if (check) {
+        if (!check.pads.includes(index)) return;
+        contacts = setContact(check, contacts, index);
+        save();
+        selection(check);
+        audio.play('bolt_seat', .46);
+        return;
+      }
       if (path.length) return visit(index);
       if (!desk.gesture()) return;
       audio.play('click');
@@ -209,7 +296,18 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
 
   // Arrows default to the cable. Home and End put the pencil on a chosen terminal.
   grid.addEventListener('keydown', event => {
-    if (test.disabled || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (tested || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (check) {
+      const cell = buttons.indexOf(event.target as HTMLButtonElement);
+      if (cell < 0) return;
+      if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      const port = ARROWS[event.key];
+      if (!port && event.key !== 'Home' && event.key !== 'End') return;
+      event.preventDefault();
+      const next = port ? circuitStep(cell, port, side) : event.key === 'Home' ? start : goal;
+      if (next !== null) buttons[next]!.focus({ preventScroll: true });
+      return;
+    }
     if (event.key === 'Enter' && path.length) {
       event.preventDefault();
       if (!event.repeat) apply.click();
@@ -244,7 +342,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
   };
   // A fast swipe can skip a pointer sample. Fill in crossed cells on a straight line only.
   const drag = (event: PointerEvent): void => {
-    if (grip?.pointer !== event.pointerId) return;
+    if (check || grip?.pointer !== event.pointerId) return;
     const cell = at(event);
     if (cell === undefined) return;
     if (!grip.tracing) {
@@ -267,8 +365,9 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng): v
     visit(cell);
   };
   pressed(grid, event => {
-    if (grip || test.disabled) return;
+    if (grip || tested) return;
     const tracing = event.target === cable || event.target === lamp;
+    if (check && tracing) return;
     const from = event.target === lamp ? goal : event.target === cable ? start : at(event);
     if (from !== undefined) {
       grip = { pointer: event.pointerId, from, tracing };

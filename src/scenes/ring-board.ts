@@ -5,6 +5,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
 import { setSvg, svg } from '../engine/svg';
+import { pressed } from './hold';
 import { move, painted, setting, shade, view, within } from './scene-parts';
 import type { SearchDesk } from './search-desk';
 import { RING_BODIES } from './search-props';
@@ -63,7 +64,9 @@ function ringView(at: number): RingView {
   const marks = Array.from({ length: RING_RISE }, (_, i) =>
     svg('rect', { x: middle.x + [-29, -21, 15, 23][i]!, y: middle.y - 5, width: 6, height: 10, rx: 1.5 }));
   const root = svg('g', {}, [
-    within(at, RING.top, RING.width, RING.height, [painted('ring-part', at, RING.top, RING.width, RING.height), milling, ...digits]),
+    within(at, RING.top, RING.width, RING.height, [
+      painted('ring-part', at, RING.top, RING.width, RING.height), milling, svg('g', { class: 'ring-numbers' }, digits),
+    ]),
     svg('g', { class: 'ring-marks' }, marks),
     svg('rect', { class: 'ring-fault', x: at + 1.5, y: RING.top + 1.5, width: RING.width - 3, height: RING.height - 3, rx: 3 }),
   ]);
@@ -108,6 +111,41 @@ function ringView(at: number): RingView {
       setSvg(milling, { d: strokes.join('') });
     },
   };
+}
+
+/** The rider's engraving. Each digit has a different cut at its shoulder.
+ * The numbered faces can show a whole bird in ten poses, only one of which opens the case. */
+function swallow(lock: RingLock) {
+  // Follow the forked tail and the upper rim already engraved on the case.
+  const badge = svg('path', { class: 'ring-swallow', d: 'M11 92L16 92 21 96Q25 88 38 83Q33 92 28 98L34 102 38 109Q30 103 24 103L21 111 16 106Q24 99 11 92Z' });
+  const wings = [0, 2].map(ring => {
+    const shoulder = svg('path'), tip = svg('path'), glint = svg('path', { class: 'ring-quill' });
+    const root = svg('g', { class: 'ring-wing', transform: `scale(${ring - 1} 1)` }, [shoulder, tip, glint]);
+    return { ring, root, shoulder, tip, glint };
+  });
+  const labels = WINDOWS.map(x => svg('text', { class: 'ring-digit', x: x - WINDOWS[1], y: 0 }));
+  const root = svg('g', { class: 'ring-flight', transform: `translate(${WINDOWS[1] + RING.width / 2} ${RING.top + RING.height / 2})` }, [
+    ...wings.map(wing => wing.root),
+    svg('path', { d: 'M-10 -14Q-9 -29 1 -29L6 -28 15 -31 10 -24C8 -17 14 -14 14 -3Q14 9 7 15L17 31 0 20 -17 31 -7 15Q-18 2 -10 -14Z' }),
+    svg('path', { class: 'ring-quill', d: 'M-6 -19Q-2 -16 6 -19M-4 15L0 17 4 15' }),
+    svg('circle', { cx: 3, cy: -24, r: 1.5 }), ...labels,
+  ]);
+  const draw = (): void => {
+    // The top and bottom teeth still leave room for both lips of the cut.
+    const seam = (ring: number) => ((RING_DIGITS - 1) / 2 - lock.feather(ring)) * 4.5;
+    const inner = seam(1);
+    for (const { ring, root, shoulder, tip, glint } of wings) {
+      const outer = seam(ring);
+      root.classList.toggle('ring-joined', inner === outer);
+      // The four-pixel break between the pieces is the actual gap between wheels.
+      setSvg(shoulder, { d: `M7 -12Q21 -14 40 ${inner - 7}v14Q26 ${inner + 4} 9 10L6 0Z` });
+      const feather = outer * .65 - 6;
+      setSvg(tip, { d: `M44 ${outer - 7}C62 ${outer - 14} 70 -34 119 -28Q100 -25 83 -18Q75 -15 64 ${feather}L72 ${feather - 1}Q60 ${outer + 6} 44 ${outer + 7}Z` });
+      setSvg(glint, { d: `M17 -5Q26 ${inner - 3} 40 ${inner}M44 ${outer}Q56 ${outer * .75 - 3} 66 ${feather - 5}` });
+    }
+    labels.forEach((text, ring) => { text.textContent = String(lock.digits[ring]); });
+  };
+  return { badge, root, draw };
 }
 
 /** What can be done to a ring: a click either way, and how far a finger leans it between two of them. */
@@ -166,15 +204,15 @@ function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }
   };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, event => {
     if (pointer !== event.pointerId) return;
-    // A second finger can turn a ring while the first holds the shackle. It gets no native click.
-    if (type === 'pointerup' && !event.isPrimary && !dragged) tap(event);
+    // A second finger on the shackle and a tap just after wiping the brass
+    // can both lose their native click. Count the release exactly once.
+    if (type === 'pointerup' && !dragged) tap(event);
     pointer = null;
     from = null;
     lean(0);
   });
   button.addEventListener('click', event => {
     if (event.detail === 0) roll(1, event.shiftKey);
-    else if (!dragged) tap(event);
   });
   let wheeled = 0;
   button.addEventListener('wheel', event => {
@@ -200,8 +238,10 @@ function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }
 export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng: Rng): void {
   const s = S().scavenge.rings;
   const lock = new RingLock(rng, shape, RING_CODES[spot]);
+  const bird = spot === 'crossbow' ? swallow(lock) : null;
   const clue = s.tally[spot as keyof typeof s.tally];
-  desk.hint(clue ? fmt(clue, { n: lock.tally }) + ' ' + s.hint : s.hint,
+  const hint = bird ? s.flight : s.hint;
+  desk.hint(clue ? fmt(clue, { n: lock.tally }) + ' ' + hint : hint,
     fmt(s.allowance, { free: lock.free, duration: durationLabel(RING_FUMBLE.minutesPerClick / 60) }));
   if (desk.resume?.kind === 'rings') lock.resume(desk.resume.digits, desk.resume.clicks);
   let lost = desk.lostBefore;
@@ -221,6 +261,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     ...setting(desk.room, desk.floor),
     svg('g', { transform: `${move({ x: LEFT, y: FRAME.height * (1 - SCALE) })} scale(${SCALE})` }, [
       svg('g', { transform: 'translate(164 163)' }, [shade(170, 8)]), shackle, painted(RING_BODIES[spot]!, 4, 68, 318, 100), ...views.map(({ root }) => root),
+      ...(bird ? [bird.badge, bird.root] : []),
     ]),
   ]);
 
@@ -239,6 +280,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   let opening = 0;
   let open = false;
   let testing = false;
+  let readingBird = false;
   let travel = 0;
   let tug: { id: number; y: number; wasTesting: boolean; clicks: number } | null = null;
   const wear = lock.digits.map(() => '');
@@ -257,6 +299,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
       tension: () => tug !== null,
       rub: () => {
         if (open || button.disabled) return;
+        readingBird = false;
         const digit = lock.digits[ring]!, previous = lock.wear(ring, -1), next = lock.wear(ring, 1);
         views[ring]!.rub(digit, previous, next);
         wear[ring] = [
@@ -275,6 +318,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
         const before = lock.riseOf(ring);
         lock.roll(ring, by);
         testing = shift || tug !== null;
+        if (testing) readingBird = false;
         turned[ring]!.to += by;
         if (lock.toll > 0) lost += desk.fumble(lock.toll);
         const now = lock.riseOf(ring);
@@ -297,7 +341,22 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   };
   const grip = el('button', { class: 'ring-test', title: s.test });
   grip.setAttribute('aria-label', s.test);
-  const stage = el('div', { class: 'ring-stage' }, [el('div', { class: 'ring-scene' }, [...rolls, grip])]);
+  // The brass swallow at the left of the first window can be wiped clean for free.
+  const badge = bird ? el('button', { class: 'ring-badge', title: s.swallow }) : null;
+  const wipe = () => {
+    if (tug || open) return;
+    readingBird = !readingBird;
+    testing = false;
+    audio.play('knob', .24, .65);
+    tell();
+  };
+  if (badge) {
+    badge.setAttribute('aria-label', s.swallow);
+    // Wiping across a wheel can suppress the click on touch screens.
+    pressed(badge, () => {}, event => { if (event.type === 'pointerup') wipe(); });
+    badge.addEventListener('click', event => { if (!event.detail) wipe(); });
+  }
+  const stage = el('div', { class: 'ring-stage' }, [el('div', { class: 'ring-scene' }, [...rolls, grip, badge])]);
   stage.firstElementChild!.prepend(picture);
   stage.addEventListener('keydown', neighbours);
 
@@ -320,10 +379,21 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   const tell = (): void => {
     grip.setAttribute('aria-pressed', String(testing));
     stage.classList.toggle('ring-testing', testing);
+    badge?.setAttribute('aria-pressed', String(readingBird));
+    stage.classList.toggle('ring-reading', readingBird);
     if (testing) settle();
+    if (readingBird) bird!.draw();
+    let joined = 0;
     rolls.forEach((button, ring) => {
       button.setAttribute('aria-valuenow', String(lock.digits[ring]));
-      if (testing) {
+      if (readingBird) {
+        const side = ring === 0 ? s.leftWing : s.rightWing;
+        const difference = lock.feather(ring) - lock.feather(1);
+        if (ring !== 1 && difference === 0) joined++;
+        const detail = ring === 1 ? fmt(s.rise, { n: lock.riseOf(ring), total: RING_RISE })
+          : difference > 0 ? side.high : difference < 0 ? side.low : side.joined;
+        button.setAttribute('aria-valuetext', `${lock.digits[ring]} · ${detail}`);
+      } else if (testing) {
         const digit = lock.digits[ring]!, rise = lock.riseOf(ring);
         const previous = lock.yields(ring, -1), next = lock.yields(ring, 1);
         views[ring]!.test(digit, rise, previous, next);
@@ -336,8 +406,9 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     bar.style.width = `${lock.rise / MOST * 100}%`;
     // Nothing to pull on while a ring still holds fast: a stray press must not cost the search.
     pull.disabled = !lock.gives;
-    if (!testing && !lock.clicks) return desk.status(s.start, false);
+    if (!testing && !readingBird && !lock.clicks) return desk.status(bird ? s.rider : s.start, false);
     const clicks = lost > 0 ? fmt(s.fumbled, { n: lock.clicks, duration: durationLabel(lost / 60) }) : fmt(s.clicks, { n: lock.clicks, free: lock.free });
+    if (readingBird) return desk.status(`${clicks} · ${fmt(s.pose, { n: joined, middle: lock.riseOf(1) })}`, lost > 0);
     const reading = testing ? rolls.map((_, ring) => `${lock.riseOf(ring)}/${RING_RISE}`).join(' · ') :
       fmt(s.rise, { n: lock.rise, total: MOST });
     desk.status(`${clicks} · ${reading}`, lost > 0);
@@ -354,6 +425,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     if (grip.disabled || open || event.button !== 0 || !event.isPrimary) return;
     grip.setPointerCapture(event.pointerId);
     tug = { id: event.pointerId, y: event.clientY, wasTesting: testing, clicks: lock.clicks };
+    readingBird = false;
     testing = true;
     tell();
   });
@@ -374,6 +446,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   grip.addEventListener('contextmenu', event => event.preventDefault());
   grip.addEventListener('click', event => {
     if (event.detail === 0) {
+      readingBird = false;
       testing = !testing;
       tell();
     }

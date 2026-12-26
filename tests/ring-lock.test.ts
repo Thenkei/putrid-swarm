@@ -140,6 +140,38 @@ describe('the ring padlock', () => {
     }
   });
 
+  it('joins the swallow at every matching offset, but unlocks only at the deep notch', () => {
+    const lock = deal(6, shapeOf(2), [9, 0, 3]);
+    open(lock, [1, 1, 1], deep);
+    for (let turn = 0; turn < RING_DIGITS; turn++) {
+      expect(lock.feather(0)).toBe(lock.feather(1));
+      expect(lock.feather(2)).toBe(lock.feather(1));
+      expect(lock.jammed.length).toBe(turn === 0 ? 0 : RINGS);
+      lock.roll(0, 1);
+      expect(lock.feather(0)).not.toBe(lock.feather(1));
+      lock.roll(1, 1);
+      expect(lock.feather(2)).not.toBe(lock.feather(1));
+      lock.roll(2, 1);
+    }
+  });
+
+  it.each(PUZZLE_LEVELS)('can match the wings after feeling just the middle ring at level %i', level => {
+    for (const seed of SEEDS) {
+      const lock = deal(seed, shapeOf(level));
+      while (!deep(lock, 1)) lock.roll(1, 1);
+      const saved = deal(seed, shapeOf(level));
+      expect(saved.resume(lock.digits, lock.clicks)).toBe(true);
+      for (const ring of [0, 2]) {
+        expect(saved.feather(ring)).toBe(lock.feather(ring));
+        const ahead = (saved.feather(1) - saved.feather(ring) + RING_DIGITS) % RING_DIGITS;
+        const way = ahead <= RING_DIGITS / 2 ? 1 : -1;
+        for (let i = 0; i < Math.min(ahead, RING_DIGITS - ahead); i++) saved.roll(ring, way);
+      }
+      expect(saved.jammed).toEqual([]);
+      expect(saved.toll).toBe(0);
+    }
+  });
+
   it.each(PUZZLE_LEVELS)('jams for whoever stops at the first notch that gives, at level %i', level => {
     const opened = SEEDS.filter(seed => {
       const lock = deal(seed, shapeOf(level));

@@ -113,6 +113,13 @@ export class RingLock {
     return this.digits.reduce((sum, _, ring) => sum + this.home(ring), 0) % RING_DIGITS;
   }
 
+  /** The rider scored the wings across all three wheels while they turned
+   * together. Match the heights and they are in step, even at a false notch.
+   * Only the middle wheel's deep notch tells where to stop the whole bird. */
+  feather(ring: number): number {
+    return (this.digits[ring]! - this.home(ring) + this.home(1) + RING_DIGITS) % RING_DIGITS;
+  }
+
   /** Rolls a ring one click, up or down. */
   roll(ring: number, by: 1 | -1): void {
     this.digits[ring] = (this.digits[ring]! + by + RING_DIGITS) % RING_DIGITS;

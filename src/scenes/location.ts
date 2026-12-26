@@ -25,7 +25,7 @@ import { ShopLife } from './shop-life';
 import { MechanicVisit } from './mechanic-visit';
 import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
-import { reducedHaul, searchReview } from '../core/search-review';
+import { distractAfterMiss, reducedHaul, searchReview } from '../core/search-review';
 import { repairNeed } from '../core/repair-supplies';
 import { searchFind } from '../core/search-find';
 import { findLine, findPortrait } from './search-stories';
@@ -44,7 +44,7 @@ import { searchOrigin, type SearchMove } from '../core/search-progress';
 import { puzzleLevel } from '../core/difficulty';
 import { locationPlate } from '../core/pictures';
 import { spotRevealed } from '../core/planque';
-import { makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
+import { divertedAt, makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, streetNoise } from '../core/street-noise';
 import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -908,18 +908,29 @@ export class LocationScene implements Scene {
         present(() => {
           const report = searchReview(beforeSearch, this.state, index, puzzle.kind);
           if (!report || !this.puzzle) return;
-          this.puzzle.showFailure(message, () => {
-            this.roomLife.disturbed(at);
-            close();
-            this.search(index, at, true);
-          }, {
-            report,
+          const exits = {
             cover: () => {
               close();
               this.hideStash(index, at);
               this.checkEscort();
             },
             leave: () => { close(); this.leave(); },
+          };
+          this.puzzle.showFailure(message, () => {
+            this.roomLife.disturbed(at);
+            close();
+            this.search(index, at, true);
+          }, {
+            report,
+            ...exits,
+            ...(report.lure && { lure: () => {
+              const next = distractAfterMiss(beforeSearch, this.state, index);
+              if (!next) return null;
+              this.app.state = next;
+              this.app.save();
+              this.refresh();
+              return { report: searchReview(beforeSearch, next, index, puzzle.kind)!, ...exits };
+            } }),
           });
         });
       },
@@ -931,6 +942,7 @@ export class LocationScene implements Scene {
       },
       { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
         initialNoise: streetNoise(this.state),
+        divertedAt: divertedAt(this.state),
         ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),

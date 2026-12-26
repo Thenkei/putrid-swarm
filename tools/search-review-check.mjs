@@ -10,6 +10,7 @@ import { newCampaign, travelTo, prepareSearch, searchAttemptKey, concealSpot } f
 import { circuitFreeTurns, circuitTiles, spotRng } from '../src/core/scavenge.ts';
 import { PUZZLE_CURVE, puzzleLevel } from '../src/core/difficulty.ts';
 import { makeNoise, NOISE_PER_LOST_SEARCH } from '../src/core/street-noise.ts';
+import { distractAfterMiss } from '../src/core/search-review.ts';
 
 const [path, dir, mode] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -144,7 +145,8 @@ async function visit(lang,touch) {
     assert.ok(await page.locator('[data-spot="0"].covered').count());
     const base=room();
     const one={...base,locations:{...base.locations,hardware:{...base.locations.hardware,searched:[1,2,3,4,5]}}};
-    await resume(makeNoise(one,NOISE_PER_LOST_SEARCH-1));
+    const loud=makeNoise(one,NOISE_PER_LOST_SEARCH-1);
+    await resume(loud);
     await act(spot(0));
     await lift(false);
     assert.match(await text('.review-noise'),/−1/);
@@ -156,6 +158,59 @@ async function visit(lang,touch) {
     await page.locator('.take-car').waitFor();
     assert.equal((await read()).hoursLeft,1);
     console.log(lang,'cover at exact deadline, noise stops retry, direct drive home OK');
+
+    await resume(loud);
+    await act(spot(0));
+    await lift(false);
+    const diverted=distractAfterMiss(loud,await read(),0);
+    assert.ok(diverted);
+    assert.match(await text('.salvage-lure'),/10 min/);
+    await act('.salvage-lure');
+    await page.locator('.review-photo .search-window[data-step="0"]').waitFor();
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    assert.match(await text('.review-stamp'),/40 min/);
+    assert.match(await text('.salvage-retry'),/18:40/);
+    assert.deepEqual(await read(),diverted);
+    await shot('diverted');
+    await act('.review-inspect');
+    await page.keyboard.press('Escape');
+    await page.locator('.salvage-retry').waitFor();
+    await resume();
+    await act(spot(0));
+    await page.locator('.salvage-photo .search-window[data-step="0"]').waitFor({state:'attached'});
+    await lift(true);
+    await page.locator('.scavenge').waitFor({state:'detached'});
+    const retried=prepareSearch(diverted,0).value.graded('rough').state;
+    assert.deepEqual((await read()).outing.trunk,retried.outing.trunk);
+    assert.equal((await read()).hoursLeft,retried.hoursLeft);
+    console.log(lang,'diversion, reload, paid retry and reduced haul OK');
+
+    await resume(makeNoise(room('hardware',8),NOISE_PER_LOST_SEARCH-1));
+    await act(spot(0));
+    await lift(false);
+    assert.equal(await page.locator('.review-option').count(),4);
+    for (const [width,height] of [[320,568],[480,320],[390,844],[1280,720]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForTimeout(140);
+      await shot(width+'-clock');
+      const overflow=await page.locator('.review-page,.review-option,.review-inspect').evaluateAll(elements=>
+        elements.filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.className));
+      assert.deepEqual(overflow,[],lang+' clock '+width);
+    }
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(150);
+    await act('.salvage-lure');
+    await page.locator('.review-photo .search-window[data-step="0"]').waitFor();
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    // Let the double-tap protection expire before committing the next half hour.
+    await page.waitForTimeout(520);
+    await act('.salvage-retry');
+    await page.locator('.salvage-photo .search-window[data-step="0"]').waitFor({state:'attached'});
+    await lift(false);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'1');
+    assert.equal(await page.locator('.salvage-lure').count(),0);
+    assert.match(await text('.review-stamp'),/30 min/);
+    console.log(lang,'four choices, next noise after the clock OK');
 
     // This timber is all the house needs. Reach home early enough to use it.
     const yard=room('hardware',6);

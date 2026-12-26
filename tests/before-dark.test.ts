@@ -18,6 +18,32 @@ describe('the practice visit before dark', () => {
     expect(visit.score).toBeGreaterThan(TARGET);
   });
 
+  it('only spends the clock on a new lost try that can still fit', () => {
+    const visit = new BeforeDark('grocery', 42);
+    visit.start('records');
+    visit.noise = 3;
+    expect(visit.canDistract(0)).toBe(false);
+    expect(visit.distract(3)).toBe(true);
+    expect(visit.minutes).toBe(60);
+    expect(visit.left).toBe(2);
+    expect(visit.score).toBe(0);
+    expect(visit.noise).toBe(3);
+    visit.start('records');
+    visit.noise += 3;
+    expect(visit.left).toBe(0);
+    expect(visit.distract(3)).toBe(false);
+    expect(visit.minutes).toBe(30);
+    const short = new BeforeDark('post', 9);
+    short.start('a');
+    short.noise = 3;
+    short.spend(1);
+    expect(short.distract(3)).toBe(false);
+    expect(short.minutes).toBe(69);
+    short.start('a');
+    expect(short.left).toBe(0);
+    expect(short.distract(3)).toBe(false);
+  });
+
   it('takes the tighter of the clock and the street allowance', () => {
     const visit = new BeforeDark('grocery', 42);
     visit.start('records');

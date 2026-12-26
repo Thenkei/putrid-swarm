@@ -2,7 +2,7 @@
 import './puzzle-lab.css';
 import { BeforeDark, TARGET } from './before-dark';
 import { platePoint } from '../scenes/common';
-import { FAILED_ATTEMPT_NOISE } from '../core/street-noise';
+import { FAILED_ATTEMPT_NOISE, LURE_MINUTES } from '../core/street-noise';
 import { practiceFind, type FindItem } from '../core/search-find';
 import { findPortrait } from '../scenes/search-stories';
 import { LOCATIONS, SEARCH_HOURS } from '../core/data/locations';
@@ -151,12 +151,21 @@ function open(spot: Spot, deal = round?.seed ?? fresh()): void {
     () => finish(true), close, () => { round?.start(spot.key); update(); },
     (message, present = show => show()) => {
       heard(FAILED_ATTEMPT_NOISE);
-      present(() => current.showFailure(message, () => open(spot, deal), { practice: {
-        spent, noise, ...(round && { street: round.noise, retry: round.left > 0, info: roundInfo(round) }),
-      } }));
+      const bill = () => ({
+        spent, noise, ...(round && { street: round.noise, divertedAt: round.divertedAt, retry: round.left > 0, info: roundInfo(round) }),
+      });
+      present(() => current.showFailure(message, () => open(spot, deal), {
+        practice: bill(),
+        ...(round?.canDistract(noise) && { lure: () => {
+          if (!round.distract(noise)) return null;
+          spent += LURE_MINUTES / 60;
+          update();
+          return { practice: bill() };
+        } }),
+      }));
     },
     heard, {
-      ...(round && { initialNoise: round.noise, forecast: roundInfo(round) }),
+      ...(round && { initialNoise: round.noise, divertedAt: round.divertedAt, forecast: roundInfo(round) }),
       mowerPresent: level === 0, takeBox: () => finish(false),
       onFumble: minutes => {
         const lost = round?.spend(minutes) ?? minutes;

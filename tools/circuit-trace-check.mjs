@@ -31,6 +31,7 @@ try {
     const touch = mode === 'touch';
     await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, read, shot, collected, status }) => {
       const session = await open('hardware', 'detector', { day });
+      if (touch) await page.setViewportSize({ width: 320, height: 568 });
       const board = circuitTiles(session.rng(), session.tuning.circuit);
       const { side } = board;
       const { path, cost } = route(board);
@@ -104,8 +105,25 @@ try {
       if (mode === 'keys') await page.keyboard.press('Enter');
       else await pressThing(fit);
       await page.locator('.wire-grid.complete').waitFor();
-      assert.equal(await page.locator('.wire-break').isVisible(), false);
-      assert.match(await page.locator('.board-circuit > button').innerText(), /Lampe|Lamp/i);
+      assert.equal(await page.locator('.wire-break').isVisible(), side === 4);
+      if (side === 4) {
+        const probe = page.locator('.wire-grid button[data-clip].connected');
+        const cold = page.locator('.wire-grid button[data-clip]:not(.connected)');
+        assert.ok(await page.locator('.board-circuit > button').isDisabled());
+        await page.locator('.wire-grid').evaluate(grid => Promise.all(grid.getAnimations({ subtree: true })
+          .filter(animation => animation.animationName === 'wire-assemble').map(animation => animation.finished)));
+        await shot(mode + '-probe');
+        if (touch) {
+          await cold.tap();
+          await probe.tap();
+        } else {
+          await cold.press('Enter');
+          await probe.press('Space');
+        }
+        assert.equal(await cold.getAttribute('aria-pressed'), 'false');
+        assert.equal(await probe.getAttribute('aria-pressed'), 'true');
+        assert.ok(await page.locator('.board-circuit > button').isEnabled());
+      } else assert.match(await page.locator('.board-circuit > button').innerText(), /Lampe|Lamp/i);
       const saved = await read();
       assert.equal(saved.paidSearch.move.turns, manual + cost);
       const expected = 30 + Math.max(0, manual + cost - circuitFreeTurns(board));
@@ -115,12 +133,91 @@ try {
       await page.locator('.wire-grid.complete').waitFor();
       assert.deepEqual(await wire(), fitted);
       assert.equal((await read()).hoursLeft, saved.hoursLeft);
+      assert.deepEqual((await read()).paidSearch.move, saved.paidSearch.move);
       await page.locator('.salvage-hint').click();
       await shot(mode + '-resume');
       await pressThing(page.locator('.board-circuit > button'));
       await pressThing(page.locator('.salvage-reveal button'));
       assert.equal(await collected(session, 'hardware', 'detector'), expected);
       console.log(mode, side + 'x' + side, cost, 'turns fitted,', expected, 'minutes paid, reload and test OK');
+    });
+  }
+  // Follow the physical route, not the direction it was drawn. Read only
+  // visible posts and the printed countdown to operate the two other devices.
+  for (const [lang, touch] of [['fr', true], ['en', false]]) {
+    await searchTour(browser, { url, shots }, lang, touch, async ({ page, open, resume, load, read, shot, collected, status }) => {
+      if (touch) await page.setViewportSize({ width: 320, height: 568 });
+      for (const [id, key] of [['police', 'radios'], ['townhall', 'siren']]) {
+        const session = await open(id, key, { day: 6 });
+        const { path } = route(circuitTiles(session.rng(), session.tuning.circuit));
+        const cells = page.locator('.wire-grid button');
+        const press = target => touch ? target.tap() : target.press('Enter');
+        const test = page.locator('.board-circuit > button');
+        const panel = page.locator('.wire-grid[data-instrument="' + key + '"]');
+        // Draft backwards from the lamp using actual pieces.
+        await pressThing(page.locator('.wire-finish'));
+        for (const i of [...path].reverse().slice(1)) await pressThing(cells.nth(i));
+        await pressThing(page.locator('.wire-fit'));
+        await panel.waitFor();
+        assert.ok(await test.isDisabled());
+        assert.equal(await panel.locator('.wire-arrow').count(), path.length - 1);
+        const posts = await cells.evaluateAll(nodes => nodes.flatMap((node, i) => node.hasAttribute('data-clip') ? [i] : []));
+        const ordered = path.filter(i => posts.includes(i));
+        assert.equal(ordered.length, 3);
+        const saved = await read();
+        await panel.evaluate(grid => Promise.all(grid.getAnimations({ subtree: true })
+          .filter(animation => animation.animationName === 'wire-assemble').map(animation => animation.finished)));
+        await shot(key + '-live');
+        if (key === 'radios') {
+          await press(cells.nth(ordered[0]));
+          assert.ok(await test.isDisabled());
+          await resume();
+          await panel.waitFor();
+          assert.equal(await cells.nth(ordered[0]).getAttribute('data-clip'), '+');
+          await press(cells.nth(ordered[1]));
+          await press(cells.nth(ordered[1]));
+          assert.ok(await test.isDisabled());
+          await press(cells.nth(ordered[2]));
+          assert.equal(await cells.nth(ordered[2]).getAttribute('data-clip'), '−');
+        } else {
+          const steps = Number((await status()).match(/\d+/)[0]);
+          assert.equal(await cells.nth(path.at(-1)).locator('.wire-horn').count(), 1);
+          const target = path.at(-1 - steps);
+          assert.ok(ordered.includes(target));
+          // A wrong committed bypass fails. Uncommitted choices are reversible.
+          await press(cells.nth(ordered.find(i => i !== target)));
+          await press(test);
+          await page.locator('.search-review').waitFor();
+          await load(saved);
+          await panel.waitFor();
+          await press(cells.nth(target));
+        }
+        assert.ok(await test.isEnabled());
+        const ready = await read();
+        assert.equal(ready.paidSearch.move.turns, saved.paidSearch.move.turns);
+        assert.equal(ready.hoursLeft, saved.hoursLeft);
+        if (!touch) {
+          const legacy = structuredClone(ready);
+          delete legacy.paidSearch.move.contacts;
+          await load(legacy);
+          await page.locator('.wire-grid.complete').waitFor();
+          assert.equal(await panel.count(), 0);
+          assert.match(await test.innerText(), /Lamp/);
+          // A paid retry saved before play has no earlier rotations.
+          legacy.paidSearch.move = { kind: 'start' };
+          await load(legacy);
+          await cells.nth(0).press('Space');
+          assert.deepEqual((await read()).paidSearch.move.contacts, []);
+          await load(ready);
+          await panel.waitFor();
+        }
+        assert.deepEqual((await read()).paidSearch, ready.paidSearch);
+        await page.waitForFunction(() => document.querySelector('#ui').style.opacity === '1');
+        await shot(key + '-set');
+        await press(test);
+        await collected(session, id, key);
+        console.log(lang, key, 'reading the line, changing clips and restoring the board OK');
+      }
     });
   }
 } finally { await browser.close(); }
