@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { whistleInGrass } from '../core/chief-whistle';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { DAY_HOURS } from '../core/data/locations';
@@ -23,6 +24,7 @@ export function yardSetting(state: GameState, previous?: SectorId, aimAge = Infi
     fallenWhistle: whistleInGrass(state),
     packTrail: packTrail(state),
     carPresent: true,
+    wagon: wagonCondition(state),
     ...(epicFlag(state, 'moped') && !epicFlag(state, 'spent') && { parkedMoped: {
       sector: SECTOR_IDS[epicFlag(state, 'lane') % SECTOR_IDS.length]!, previous, aimAge,
     } }),

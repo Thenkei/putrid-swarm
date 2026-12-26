@@ -19,6 +19,12 @@ const profiles: Partial<Record<EnemyTypeId, FallProfile>> = layout.types;
 export const mobFallAssetKey = (type: EnemyTypeId): string => `mob_fall_${type}`;
 export const mobFallLayout = { cellWidth, cellHeight, frames } as const;
 
+/** The shoulder reaches the ground in the tenth painting. */
+export function groundContactAge(type: EnemyTypeId, age: number): number {
+  const duration = profiles[type]?.seconds;
+  return duration ? age - duration * 9 / frames : -1;
+}
+
 export interface FallCel {
   /** Index of the cel in its view's row. */
   readonly frame: number;

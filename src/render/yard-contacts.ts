@@ -7,6 +7,7 @@ import { gardenBase, type Foot } from './registration';
 import { castSilhouette, contactShadow, shadowOutline } from './shadows';
 import { BUILD_SEAT } from './yard-work';
 import { daylightAt, type yardSun } from './sky';
+import { RAIL_HEIGHT } from './rail-load';
 
 type Brush = CanvasRenderingContext2D;
 type Sun = ReturnType<typeof yardSun>;
@@ -96,7 +97,7 @@ const dayOpacity: Record<DeviceTypeId, number> = {
 // The two trestles stand on different rows of the painted log frame.
 const logFit = { shearY: 0, scaleY: 1, support: { slope: .42, interceptPerHeight: .015, ends: [-.31, .31] } } as const;
 
-export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y }: Point, sun: Sun) {
+export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y }: Point, sun: Sun, sink = 0) {
   const { type, facing } = device;
   if (!dayOpacity[type]) return;
   const { zoom, rot } = view;
@@ -106,7 +107,8 @@ export function deviceSunCast(c: Brush, view: View, device: DeviceVisual, { x, y
   const art = deviceArt(type, deep ? 2 : facing, devicePose(device), rot);
   const lean = type === 'fence' && device.hpRatio > 0 ? timberLean(device.hpRatio, art.rear ? -1 : 1) : null;
   const h = art.h * zoom * (lean?.scale ?? 1);
-  const ray = lean ? { x: sun.x - lean.shear * (art.flip ? -1 : 1), y: sun.y } : sun;
+  const scale = 1 - sink / RAIL_HEIGHT;
+  const ray = lean ? { x: scale * (sun.x - lean.shear * (art.flip ? -1 : 1)), y: scale * sun.y } : sun;
   const foot = (dx: number, dy: number) => contactShadow(c, x + dx, y + dy, 10 * zoom, 5 * zoom, .62);
   if (type === 'fence' && (facing === 2 || deep)) {
     // Seen end-on the posts overlap. Project the broad face along the installed axis instead.

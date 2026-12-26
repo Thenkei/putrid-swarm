@@ -4,7 +4,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { calmMotion } from '../render/lighting';
-import { loadRiver, paintPassage } from '../render/river';
+import { loadRiver, paintPassage, type CrossingWear } from '../render/river';
 
 // The new bank has already been saved. A skip, reload or loss of focus
 // cannot charge for the crossing again.
@@ -14,7 +14,7 @@ export class RiverTrip implements Scene {
   private still = false;
 
   constructor(private readonly ui: HTMLElement, private readonly move: Passage, private readonly clock: string,
-    private readonly arrive: () => void, private readonly oneArm = false) {}
+    private readonly arrive: () => void, private readonly oneArm = false, private readonly crossing?: CrossingWear) {}
 
   enter() {
     loadRiver();
@@ -61,7 +61,7 @@ export class RiverTrip implements Scene {
 
   render(ctx: CanvasRenderingContext2D) {
     const still = this.move === 'cross' ? 2.95 : this.move === 'cut' ? 2.28 : 1.28;
-    paintPassage(ctx, this.move, this.still ? still : this.elapsed, this.oneArm);
+    paintPassage(ctx, this.move, this.still ? still : this.elapsed, this.oneArm, this.crossing);
   }
 
   exit() { audio.fadeOut('engine', .18); }

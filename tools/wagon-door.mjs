@@ -6,6 +6,7 @@ import { join } from 'node:path';
 
 const width = 480, height = 363;
 const outline = 'M331 289 L365 192 417 172 435 245 438 258 Q440 305 432 338 L340 379 335 297Z';
+const wheel = 'M276 248 L283 235 Q296 222 325 234 L317 258 312 264Z';
 const glass = 'M345 263 L369 201 Q370 198 375 196 L406 183 Q412 180 414 188 L425 237 Q426 241 422 243 L375 264 Q361 258 345 263Z';
 const mirror = 'M337 279 L340 269 347 265 Q350 258 357 260 L377 264 Q383 265 382 270 L381 283 Q380 288 374 287 L350 283 346 280Z';
 
@@ -22,7 +23,7 @@ function plate(content) {
 // has different body proportions, so register the two panes individually.
 function windows(empty) {
   return plate(`
-    <clipPath id="wheel"><path d="M276 248 L283 235 Q296 222 325 234 L317 258 312 264Z"/></clipPath>
+    <clipPath id="wheel"><path d="${wheel}"/></clipPath>
     <clipPath id="driver"><path d="${glass}"/></clipPath>
     <g clip-path="url(#wheel)">
       <image xlink:href="${empty}" x="1" y="3" width="617" height="482" preserveAspectRatio="none"/>
@@ -102,6 +103,13 @@ function front(source, degrees) {
     </g>`);
 }
 
+// New drawings sit over the parked car. Only replace the door opening
+// and the wheel behind the glass so the original body paint stays put.
+export async function cabinPatch(open) {
+  const mask = await plate(`<path d="${outline} ${wheel}" stroke="black" stroke-width="5"/>`);
+  return sharp(open).composite([{input: mask, blend: 'dest-in'}]).png().toBuffer();
+}
+
 export async function makeDoors(renders) {
   const path = name => join(renders, name + '.png');
   const embed = async name => 'data:image/png;base64,' + (await readFile(path(name))).toString('base64');
@@ -112,7 +120,7 @@ export async function makeDoors(renders) {
     const input = await interior(name !== 'parked');
     await sharp(path(name)).composite([{input}]).png().toFile(path('open-' + name));
   }
-  for (const degrees of [20, 40, 57, 75]) {
+  for (const degrees of [10, 20, 30, 40, 48.5, 57, 66, 75]) {
     const image = await front(source, degrees);
     await sharp(image).toFile(path('door-' + degrees));
   }

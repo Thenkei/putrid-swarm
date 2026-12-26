@@ -1,8 +1,10 @@
 import { sprite } from '../engine/assets';
-import { smoothstep } from './noise';
+import { calmMotion } from './lighting';
+import { hash2, smoothstep } from './noise';
 import { GRID_H, GRID_W } from '../core/map';
-import { project, type View } from './projection';
-import { paintLeaf } from './yard-leaves';
+import { project, viewX, viewY, type View } from './projection';
+import { windAt } from './wind';
+import { leafDrift, paintLeaf } from './yard-leaves';
 
 type Brush = CanvasRenderingContext2D;
 
@@ -30,7 +32,11 @@ export function yardFringe(c: Brush, view: View, time: number) {
   const offset = Math.hypot(x - view.x, y - view.y);
   const strength = (1 - smoothstep(YARD_OVERVIEW, .75, view.zoom)) * (1 - smoothstep(0, 76, offset));
   if (strength <= .005) return;
-  const wind = Math.sin(time * 0.82) * 0.026 + Math.sin(time * 1.57) * 0.012;
+  const still = time <= 0 || calmMotion();
+  // Sample the perimeter on this side of the house. The weight of the
+  // wood delays the larger limbs while the grass follows the gust at once.
+  const push = (gx: number, gy: number, trait: number, lag: number) => still ? 0
+    : windAt(time - lag, viewX(rot, gx), viewY(rot, gy), trait, rot);
   c.save();
   c.beginPath();
   c.rect(view.x, view.y, w, h);
@@ -44,13 +50,13 @@ export function yardFringe(c: Brush, view: View, time: number) {
     -40,
     94,
     -375,
-    Math.PI + 0.35 + wind,
+    Math.PI + 0.35 + .038 * push(0, 11, .38, .23),
   );
-  bough(c, 'forest_stands_birch', w + 62, 104, 420, Math.PI - 0.24 + wind);
-  bough(c, 'orchard_fg_branch', 5, -112, -174, -0.35 + wind * 1.7);
-  bough(c, 'forest_stands_beech', 42, h - 112, 442, 0.19 + wind);
-  bough(c, 'orchard_fg_grass_b', 150, h - 93, -112, -0.52 + wind * 2);
-  if (time > 0) {
+  bough(c, 'forest_stands_birch', w + 62, 104, 420, Math.PI - 0.24 + .046 * push(11, 0, .74, .11));
+  bough(c, 'orchard_fg_branch', 5, -112, -174, -0.35 - .068 * push(0, 11, .42, .07));
+  bough(c, 'forest_stands_beech', 42, h - 112, 442, 0.19 - .042 * push(11, GRID_H, .56, .26));
+  bough(c, 'orchard_fg_grass_b', 150, h - 93, -112, -0.52 - .11 * push(12, GRID_H, .86, 0));
+  if (!still) {
     c.translate(-x, -y);
     nearLeaves(c, view, time);
   }
@@ -65,10 +71,18 @@ function nearLeaves(c: Brush, view: View, time: number) {
   for (let i = 0; i < 10; i++) {
     const k = i * 7.91;
     const depth = 0.3 + (i % 5) * 0.18;
-    const t = (time * (0.116 + depth * 0.087) + i * 0.59) % 1;
-    const x =
-      view.x + (view.w + 400) * ((i * 0.311 + t * 0.45) % 1) - 200 + 35 * Math.sin(k + t * 8);
-    const y = view.y + view.h * t + Math.sin(k + t * 11) * 24;
+    const rate = .116 + depth * .087;
+    const cycle = time * rate + i * .59;
+    const fall = Math.floor(cycle), t = cycle - fall;
+    const age = t / rate;
+    const seed = hash2(i, fall, 23);
+    const start = (i * .311 + .23 * seed) % 1;
+    const drift = leafDrift(time - age, age, GRID_W * start, GRID_H * (1 - start), seed);
+    const bank = k + age * (2.1 + seed);
+    const slip = Math.sin(bank) * (18 + depth * 29);
+    const across = (view.w + 260) * start - 200 + (view.w * .14 * t + drift * (64 + depth * 53)) + slip;
+    const x = view.x + (view.rot ? view.w - across : across);
+    const y = view.y + view.h * t + Math.sin(bank * 2) * 10;
     paintLeaf(
       c,
       x,
@@ -78,8 +92,8 @@ function nearLeaves(c: Brush, view: View, time: number) {
         y,
         height: 20,
         size: 12 * depth,
-        angle: k + t * 7,
-        turning: 0.18 + 0.82 * Math.abs(Math.sin(k + t * 12)),
+        angle: k + t * 7 + .57 * Math.cos(bank),
+        turning: 0.18 + 0.82 * Math.abs(Math.sin(bank)),
         alpha: 0.83 * Math.sin(t * Math.PI),
         colour: i,
       },

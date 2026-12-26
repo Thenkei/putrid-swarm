@@ -5,13 +5,14 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { makeDoors } from './wagon-door.mjs';
+import { cabinPatch, makeDoors } from './wagon-door.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cels = join(root, 'art/cels/hero');
 const sprites = join(root, 'public/assets/sprites');
 const { board, boardTurn } = JSON.parse(await readFile(join(root, 'src/render/hero-acts.json')));
 const walk = JSON.parse(await readFile(join(root, 'src/render/hero-walk.json')));
+const ink = JSON.parse(await readFile(join(root, 'src/render/wagon-board-ink.json')));
 const { cellWidth: width, cellHeight: height, car: [left, top, k, w, h] } = board;
 const blank = (width, height) => sharp({ create: { width, height, channels: 4, background: '#0000' } });
 
@@ -83,8 +84,8 @@ const turnOffset = [42, 19, 8];
 // Keep the soft contact from the walking sprite until the last boot lifts.
 const footfall = [[474,374], [432,374], [428,378], [381,368], [389,372], [411,374], [424,377], [415,355], [353,347], [311,328]];
 const turnFoot = [[458,371], [420,371], [411,377]];
-function contact(turn, cel, variant) {
-  const [x,y] = turn ? turnFoot[cel] : footfall[cel];
+function contact(turn, cel, variant, placement) {
+  const [x,y] = placement ?? (turn ? turnFoot[cel] : footfall[cel]);
   const rx = cel < 7 ? 57 : 38;
   const alpha = cel < 8 ? .36 : cel === 8 ? .25 : .12;
   const input = Buffer.from(`<svg width="${rx * 2}" height="48" xmlns="http://www.w3.org/2000/svg">
@@ -188,7 +189,24 @@ async function pose(renders, turn, strip, cel, variant, suffix) {
   return pose;
 }
 
-async function bake(renders, outputDir, turn) {
+// Six columns of visible bodywork in the lower door area. The first 30
+// poses are the boarding strips, followed by both three-cel turns.
+const sill = { x: 240, y: 172, w: 192, h: 144 };
+const sheet = { width: 6 * sill.w, height: 6 * sill.h };
+async function sillMask(atlas, index, [car, ...covers]) {
+  // Subtract the actual moving layers, including the translucent glass.
+  // The contact shadow belongs behind the car and is added only afterwards.
+  const visible = await blank(width, height)
+    .composite([car, ...covers.map(layer => ({ ...layer, blend: 'dest-out' }))])
+    .extractChannel('alpha').raw().toBuffer();
+  const offset = Math.floor(index / 6) * sill.h * sheet.width + index % 6 * sill.w;
+  for (let y = 0; y < sill.h; y++) {
+    const start = (sill.y + y) * width + sill.x;
+    visible.copy(atlas, offset + y * sheet.width, start, start + sill.w);
+  }
+}
+
+async function bake(renders, outputDir, turn, masks) {
   const columns = turn ? boardTurn.cels : board.columns;
   const rows = turn ? 1 : board.rowsPerVariant;
   const name = turn ? 'board_turn' : 'board';
@@ -198,6 +216,7 @@ async function bake(renders, outputDir, turn) {
     const strip = sharp(join(cels, 'act_' + name + suffix + '.png'));
     for (let i = 0; i < (turn ? boardTurn.cels : board.cels); i++) {
       const layers = await pose(renders, turn, strip, i, variant, suffix);
+      if (masks) await sillMask(masks, (turn ? 30 + 3 * variant : 15 * variant) + i, layers);
       if (i < footfall.length) layers.unshift(contact(turn, i, variant));
       const input = await blank(width, height).composite(layers).png().toBuffer();
       cells.push({ input, left: i % columns * width, top: (variant * rows + Math.floor(i / columns)) * height });
@@ -209,8 +228,70 @@ async function bake(renders, outputDir, turn) {
   console.log(output, info.width, info.height, info.size);
 }
 
-export async function bakeBoarding(renders, outputDir = sprites) {
+// Hand-register whole figures by the contact point of the boots. Each
+// original 4 x 2 sheet uses the same grid, including the knotted sleeve.
+// [source centre, crown, sole, target centre, sole, height]
+const steps = [
+  [226, 10, 434, 447, 375, 247], [661, 12, 432, 423, 378, 241],
+  [1113, 14, 433, 411, 374, 233], [1533, 18, 434, 392, 373, 236],
+  [220, 463, 877, 400, 377, 241], [657, 463, 877, 416, 380, 234],
+  [1097, 465, 877, 401, 371, 226], [1537, 470, 876, 362, 353, 217],
+];
+
+async function breakdowns(renders, sprite) {
+  const cells = [];
+  const open = await cabinPatch(join(renders,'open-parked.png'));
+  for (let variant = 0; variant < 2; variant++) {
+    const suffix = variant ? '_one_arm' : '';
+    const drawings = sharp(join(root, 'art/raw/hugo_board_ink' + suffix + '.png'));
+    const strip = sharp(join(cels, 'act_board' + suffix + '.png'));
+    const seated = await cabinPatch(join(renders, 'open-seated' + suffix + '.png'));
+    const [,profile] = await pose(renders, false, strip, 11, variant, suffix);
+    for (const [i,cel] of ink.after.entries()) {
+      const degrees = (angle[cel] + angle[cel+1]) / 2;
+      const door = {input: join(renders, 'door-' + degrees + '.png'), left, top};
+      const layers = [];
+      if (cel < steps.length) {
+        const [cx, crown, sole, x, y, size] = steps[cel];
+        const scale = size / (sole - crown);
+        const {data,info} = await drawings.clone()
+          .extract({left: cx - 148, top: crown - 6, width: 296, height: sole - crown + 12})
+          .resize({height: Math.round(size + 12 * scale)}).blur(.55).png().toBuffer({resolveWithObject:true});
+        const hero = {input: data, left: x - Math.round(info.width / 2), top: y - size - Math.round(6 * scale)};
+        // Once the leading leg clears the sill it is inside the footwell.
+        // The resting boot still casts a contact shadow outside the door.
+        if (cel === 7) {
+          const well = Buffer.from(`<svg width="${info.width}" height="${info.height}"
+            viewBox="${hero.left} ${hero.top} ${info.width} ${info.height}" xmlns="http://www.w3.org/2000/svg">
+            <path d="M288 272H357V325H288Z"/>
+          </svg>`);
+          hero.input = await sharp(data).composite([{input: well, blend: 'dest-out'}]).png().toBuffer();
+        }
+        layers.push(contact(false, cel, variant, [cel >= 6 ? x + 27 : x, y]));
+        if (degrees) layers.push({input: open, left, top});
+        if (degrees && cel < 6) layers.push(door);
+        layers.push(hero);
+        if (cel >= 6) layers.push(door);
+      } else {
+        layers.push({input: seated, left, top}, profile, door);
+      }
+      const frame = await blank(width, height).composite(layers).png().toBuffer();
+      const input = await sharp(frame).extract({left: ink.x, top: ink.y, width: ink.w, height: ink.h}).png().toBuffer();
+      cells.push({input, left: i % ink.columns * ink.w,
+        top: (variant * ink.rowsPerVariant + Math.floor(i / ink.columns)) * ink.h});
+    }
+  }
+  await sprite('wagon_board_ink', blank(ink.columns * ink.w, 2 * ink.rowsPerVariant * ink.h).composite(cells));
+}
+
+export async function bakeBoarding(renders, outputDir = sprites, sprite) {
   await makeDoors(renders);
-  await bake(renders, outputDir, false);
-  await bake(renders, outputDir, true);
+  const masks = sprite && Buffer.alloc(sheet.width * sheet.height);
+  await bake(renders, outputDir, false, masks);
+  await bake(renders, outputDir, true, masks);
+  if (sprite) {
+    await breakdowns(renders, sprite);
+    const white = sharp({ create: { ...sheet, channels: 3, background: '#fff' } });
+    await sprite('wagon_sill', white.joinChannel(masks, { raw: { ...sheet, channels: 1 } }));
+  }
 }

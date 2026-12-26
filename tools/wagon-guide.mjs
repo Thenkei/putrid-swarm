@@ -1,5 +1,5 @@
-// Optional drawing references for art/raw/wagon_2d_turn_0.png ... _5.png.
-// Run node tools/wagon-guide.mjs from the repository root. Only the six 2×2
+// Optional drawing references for art/raw/wagon_2d_turn_0.png ... _11.png.
+// Run node tools/wagon-guide.mjs from the repository root. Only the twelve 2×2
 // sheets in node_modules/wagon-guide are written. No runtime atlas is needed.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -15,6 +15,12 @@ const sheets = [
   [[28, .48], [30, .475], [32, .38], [34, .22]],
   [[37, .10], [38, .17], [39, .23], [40, .29]],
   [[42, .15], [45, .12], [48, .06], [51, 0]],
+  [[1, -0.12], [2, -0.18], [4, -0.37], [5, -0.49]],
+  [[7, -0.56], [8, -0.56], [10, -0.56], [11, -0.56]],
+  [[13, -0.56], [14, -0.56], [16, -0.56], [17, -0.56]],
+  [[19, -0.56], [20, -0.56], [22, -0.55], [23, -0.53]],
+  [[25, -0.39], [29, 0.48], [31, 0.44], [33, 0.29]],
+  [[35, 0.1], [41, 0.22], [44, 0.13], [49.5, 0.03]],
 ];
 const scratch = resolve('node_modules/wagon-guide');
 await mkdir(scratch, { recursive: true });

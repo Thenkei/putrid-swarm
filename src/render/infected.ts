@@ -14,7 +14,12 @@ import {
   braceCel, FILE_ASSET, fileTurn, FLINCH_TYPES, flinchAssetKey, flinchCel, STRUGGLE_TYPES, struggleAssetKey, struggleCel, struggleOver, VAULT_ASSET, VAULT_FROM, VAULT_TO, vaultMoment,
 } from './infected-moves';
 import { mobCycle, mobGaitAssetKey, mobStrikeAssetKey } from './mob-cycles';
-import { fallCel, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
+import { strideBeat, supportAt, waitingBeat } from './mob-stride';
+import { infectedStride, infectedTrait as trait } from './infected-stride';
+import { fallCel, groundContactAge, mobFallAssetKey, mobFallLayout, recoilFrame } from './mob-falls';
+import { buckle, commonWalker, landingGrit, startle } from './infected-reaction';
+import type { SweepPose } from './log-sweep';
+import type { DefenseMotion } from './defenses';
 import { bossRecoilFrame, mobRecoilAssetKey, mobRecoilCels, mobRecoilFrames } from './mob-recoils';
 import mobGaits from './mob-gaits.json';
 import { drawHoist, drawMobGesture, type MobGesture } from './mob-signatures';
@@ -30,6 +35,7 @@ import { netWrapAt } from './trap-fx';
 import type { DeviceVisual } from './world';
 
 export interface Fallen {
+  readonly sweep?: SweepPose;
   readonly threshold?: SectorId;
   readonly id: number;
   readonly type: EnemyTypeId;
@@ -279,16 +285,12 @@ function mowerFigure(e: Enemy, front: boolean, reduced: boolean): Figure | undef
 
 const TAU = Math.PI * 2;
 const NIGHT_LIFT = 0.32;
-const trait = (id: number): number => {
-  const a = Math.sin(id * 12.9898 + 9.127) * 43758.5453;
-  return a - Math.floor(a);
-};
 const stature = (art: CharacterArt, id: number): number => art.row >= 6 ? 1 : 0.965 + 0.07 * trait(id);
 /** The painted blow of whoever has one: the gait profiles' (src/render/mob-cycles), and the Mower's, who has none. */
 const paintedStrike = (type: EnemyTypeId) => mobCycle(type)?.strike ?? (type === 'mower' ? mowerGait.strike : undefined);
 /** Seconds before a wind-up's blow lands in which the painted blow sets off from the picture the wind-up holds. */
 const STRIKE_LEAD = 0.2;
-const handsOnBoard = (e: Enemy) => e.gripTarget !== null && (e.type === 'shambler' || e.type === 'runner' || e.type === 'brute');
+export const handsOnBoard = (e: Enemy) => e.gripTarget != null && commonWalker(e.type);
 
 /** One clock for the shoulder or jaw and the timber it holds. Positive load pulls
  * toward the attacker; a ram first drives the board into its fixings. */
@@ -369,6 +371,8 @@ interface Movement {
   flash: number;
   step: number;
   gait?: number;
+  stride?: ReturnType<typeof infectedStride>;
+  resting?: boolean;
   /** Phase of the painted blow against a board, for those who have one: it stands in for the pose. */
   blow?: number;
   palmPress?: number;
@@ -406,13 +410,22 @@ export function shoulderAt(view: View, target: LogTarget) {
 
 const grounded: Movement = { pose: 'p', forward: 0, up: 0, lean: 0, squash: 1, flash: 0, step: 1 };
 
+const gaitPhase = (e: Pick<Enemy, 'id' | 'travel'>, stride: number) => (e.travel / stride + trait(e.id)) % 1;
+
+/** A wrap marks an audible plant of the same boot or paw that touches the picture. */
+export function infectedStep(e: Pick<Enemy, 'id' | 'travel' | 'type'>) {
+  const profile = mobCycle(e.type);
+  return profile && strideBeat(e.type, gaitPhase(e, profile.stride))?.step;
+}
+
 // Length and onset of each footfall come from the painted gait. The hind legs
 // of a galloping animal carry one full phase, unlike two alternating boots.
 function locomotion(e: Enemy, art: CharacterArt, m: Movement, reduced: boolean, leader?: Enemy): void {
   const profile = mobCycle(e.type);
-  const cycle = leader ? leader.travel / (mobCycle('chief')?.stride ?? ART.chief.stride) + trait(leader.id)
-    : e.travel / (profile?.stride ?? art.stride) + trait(e.id);
-  const phase = cycle % 1;
+  const stride = !leader && !reduced && commonWalker(e.type)
+    ? infectedStride(e) : undefined;
+  const phase = leader ? gaitPhase(leader, mobCycle('chief')?.stride ?? ART.chief.stride)
+    : stride?.phase ?? gaitPhase(e, profile?.stride ?? art.stride);
   const segment = Math.floor(phase * 4);
   const run = e.action === 'charge' || e.moveSpeed >= 1.45 || e.hasteFor > 0;
   m.pose = segment === 0 ? 'a' : segment === 1 ? (run ? 'run' : 'walk') : segment === 2 ? 'b' : 'p';
@@ -426,42 +439,37 @@ function locomotion(e: Enemy, art: CharacterArt, m: Movement, reduced: boolean, 
     m.step = step;
     return;
   }
-  const step = art.animal ? phase : (phase * 2) % 1;
-  const lift = Math.sin(Math.PI * step) ** 2;
   m.gait = reduced ? 0 : phase;
+  if (reduced) return;
+  const beat = strideBeat(e.type, phase);
+  if (beat) {
+    Object.assign(m, beat);
+    if (stride) {
+      m.stride = stride;
+      m.lean += stride.lean;
+      m.squash -= stride.dip;
+      m.forward += stride.drive;
+    }
+    if (leader && e.type === 'shambler') {
+      m.lean = .077;
+      m.squash = .93;
+    }
+    return;
+  }
+  const step = (phase * 2) % 1;
+  const lift = Math.sin(Math.PI * step) ** 2;
   m.step = step;
   m.up = lift * art.bounce;
   m.lean = 0.012 + Math.sin(TAU * phase) * 0.023;
   m.squash = 1 - (1 - lift) * (art.heavy ? 0.046 : 0.023);
   switch (e.type) {
-    case 'shambler':
-      if (leader) {
-        m.lean = 0.077;
-        m.squash = 0.93;
-        break;
-      }
-      m.up *= phase < 0.53 ? 0.92 : 0.22;
-      m.lean *= phase < 0.53 ? 1.6 : -1.1;
-      break;
-    case 'runner':
     case 'mail':
       m.up = Math.sin(Math.PI * smoothstep(0.14, 0.82, step)) * 0.083;
       m.lean += 0.054;
       break;
-    case 'brute':
     case 'chief':
       m.up *= 0.52;
       m.squash -= 0.044 * (1 - smoothstep(0.03, 0.22, step));
-      break;
-    case 'dog':
-    case 'deer':
-      m.up = Math.sin(Math.PI * smoothstep(0.36, 1, phase)) * (e.type === 'deer' ? 0.13 : 0.08);
-      m.lean = 0.064 * Math.cos(TAU * phase);
-      break;
-    case 'boar':
-      m.lean = 0.05 * Math.sin(TAU * phase);
-      m.up *= 0.73;
-      m.squash -= 0.042 * (1 - smoothstep(0, 0.24, phase));
       break;
     case 'mechanic':
     case 'mayor':
@@ -643,6 +651,11 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       // own painted recoil instead (struckBoss), or, where that cannot start from his stride, the older one.
       const cel = recoilFrame(e.type, t);
       if (cel !== undefined) m.recoil = cel;
+      if (commonWalker(e.type) && !e.nettedFor && !e.stunnedFor) {
+        const weight = buckle(e.type, t);
+        m.lean += weight.lean;
+        m.squash -= weight.compression;
+      }
     }
   } else if (e.nettedFor > 0 || e.stunnedFor > 0 || (e.action === 'idle' && e.crawlDepth > 0)) {
     const low = Math.max(e.crawlDepth, e.hitCrawlDepth ?? 0);
@@ -722,7 +735,8 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       // the lunge of an animal on its hind legs: the body is only carried to the board, as the gripping pose was.
       // A boss's blow is painted reaching the door from where he stands, his machine or cart planted: nothing carries him.
       m.blow = t;
-      if (e.def.boss) m.forward = 0;
+      // The soles are already registered to the palms at a doorway.
+      if (e.def.boss || (commonWalker(e.type) && typeof e.gripTarget === 'string')) m.forward = 0;
       else if (!art.animal) m.forward = .11 * reach;
       m.lean = 0;
       m.squash = 1;
@@ -797,7 +811,13 @@ function motion(e: Enemy, art: CharacterArt, reduced: boolean, leader?: Enemy, h
       m.lean = 0.17 * Math.sin(TAU * vault);
       m.squash = 1 - 0.15 * smoothstep(0.76, 0.91, vault) * (1 - smoothstep(0.92, 1, vault));
     } else locomotion(e, art, m, reduced, leader);
-  } else if (e.action === 'idle') m.pose = planted;
+  } else if (e.action === 'idle') {
+    m.pose = planted;
+    if (!reduced && !leader && !e.def.boss) {
+      m.resting = true;
+      Object.assign(m, waitingBeat(e.type, e.actionSeconds, trait(e.id)));
+    }
+  }
   // The Factrice's painted steps into her first knock and out of her last, over her run.
   const step = reduced ? undefined : mailStep(e, e.action === 'walk' && m.gait !== undefined);
   if (step) {
@@ -1001,39 +1021,49 @@ function pressIntoBoard(ctx: CanvasRenderingContext2D, front: boolean, press: nu
 const neck = {
   shambler: [61,67,68,60,59,60,62,63,60,64,68,66,62,58,60,62, 58,60,62,59,59,59,58,57,55,56,61,61,58,58,57,57],
   brute: [55,57,57,55,54,55,58,54,54,56,57,55,54,55,56,57, 52,59,59,55,52,50,49,52,56,61,61,58,53,51,51,51],
+  runner: [69,59,61,65,75,73,61,62,69,59,61,65,75,73,61,62, 51,45,50,50,56,56,51,51,51,45,50,50,56,70,51,51],
 };
 
-function gaitAccent(e: Enemy, figure: Figure, front: boolean, glareAge: number, hornAge?: number) {
-  if ((e.type !== 'shambler' && e.type !== 'brute') || figure.source !== sprite(mobGaitAssetKey(e.type))) return;
-  const heavy = e.type === 'brute';
-  const cycle = e.travel / (mobCycle(e.type)?.stride ?? ART[e.type].stride) + trait(e.id);
+const gaitIndex = (f: Figure) => f.sy / f.sh * mobGaits.columns + f.sx / f.sw;
+
+function gaitAccent(type: EnemyTypeId, figure: Figure, front: boolean, phase: number, e?: Enemy, glareAge = 0,
+  hornAge?: number, stride?: Movement['stride']) {
+  if ((type !== 'shambler' && type !== 'brute' && type !== 'runner') || figure.source !== sprite(mobGaitAssetKey(type))) return;
+  const heavy = type === 'brute';
+  const cycle = stride?.phase ?? (e ? e.travel / (mobCycle(type)?.stride ?? ART[type].stride) + trait(e.id) : phase);
+  const seed = e ? trait(e.id) : 0;
   const reach = front ? -1 : 1;
-  const sway = Math.sin(TAU * cycle + trait(e.id) * .8);
+  const sway = Math.sin(TAU * cycle + seed * .8);
   const look = hornAge === undefined ? 0 : smoothstep(0, .09, hornAge) * (1 - smoothstep(.16, .45, hornAge));
-  const blink = e.lit ? smoothstep(.34, .48, glareAge) * (1 - smoothstep(.5, .82, glareAge)) : 0;
-  // A toe catches once in several strides. Distance, not the clock, drives
-  // the catch and the following recovery. A stopped walker holds its pose.
-  const beat = (cycle + 7 * trait(e.id + 4)) % (5 + e.id % 4);
-  const catchStep = heavy || hornAge !== undefined ? 0 :
-    smoothstep(.06, .23, beat) * (1 - smoothstep(.25, .53, beat)) -
-    .35 * smoothstep(.37, .57, beat) * (1 - smoothstep(.58, .86, beat));
-  const transfer = heavy ? .15 : .045 + .06 * trait(e.id);
-  const index = figure.sy / figure.sh * mobGaits.columns + figure.sx / figure.sw;
+  const blink = e?.lit ? smoothstep(.34, .48, glareAge) * (1 - smoothstep(.5, .82, glareAge)) : 0;
+  const collar = neck[type][gaitIndex(figure)]! / mobGaits.cellHeight;
+  const catchStep = stride?.stumble ?? 0;
+  const lag = stride?.twist ?? 0;
+  if (type === 'runner') {
+    // The pulling shoulder leads the arm swing. The head counters it and
+    // settles a beat after the boot lands, while the pack trails the back.
+    const landing = Math.cos(2 * TAU * cycle);
+    return { neck: collar, shoulder: .12 * sway + reach * (.07 * landing - .15 * blink + .23 * catchStep),
+      dip: .038 * landing + .14 * catchStep, head: -.14 * sway + reach * (.25 * look - .21 * blink + lag) };
+  }
+  const transfer = heavy ? .15 : .075 + .03 * seed;
   return {
-    neck: neck[e.type][index]! / mobGaits.cellHeight,
+    neck: collar,
     shoulder: sway * transfer + reach * (.32 * catchStep - .17 * blink),
     dip: .17 * catchStep + (heavy ? .09 * Math.cos(2 * TAU * cycle) : 0),
-    head: reach * (.37 * look - .29 * blink + .18 * catchStep) - sway * .085,
+    head: reach * (.37 * look - .29 * blink + lag) - sway * .085,
   };
 }
 
 type Accent = NonNullable<ReturnType<typeof gaitAccent>>;
-function articulatedWalk(ctx: CanvasRenderingContext2D, ink: HTMLCanvasElement, w: number, h: number, pose: Accent) {
+function articulatedWalk(ctx: CanvasRenderingContext2D, f: Figure, baked: HTMLCanvasElement | undefined, w: number, h: number, pose: Accent) {
+  const ink = baked ?? f.source.img;
+  const sx = baked ? 0 : f.sx, sy = baked ? 0 : f.sy;
   const belt = .61 * h;
   const collar = pose.neck * h;
   const seam = .5;
   function band(y: number, bottom: number) {
-    ctx.drawImage(ink, 0, y * ink.height / h, ink.width, (bottom - y) * ink.height / h, -w / 2, y, w, bottom - y);
+    ctx.drawImage(ink, sx, sy + y * f.sh / h, f.sw, (bottom - y) * f.sh / h, -w / 2, y, w, bottom - y);
   }
   ctx.save();
   ctx.translate(0, -h);
@@ -1055,8 +1085,8 @@ function drawFigure(
   if (f.crawlMount) ctx.translate(f.crawlMount[0] * height * crawlDepth, f.crawlMount[1] * height * crawlDepth);
   if (f.reverse) ctx.scale(-1, 1);
   const baked = night ? cameraCel(f, exposure) : undefined;
-  if (baked && accent) {
-    articulatedWalk(ctx, baked, w, h, accent);
+  if (accent) {
+    articulatedWalk(ctx, f, baked, w, h, accent);
   } else if (signature?.kind === 'hoist' && f.sw === (front ? 331 : 302) && f.sh === (front ? 269 : 268)) {
     drawHoist(ctx, front, w, h, signature, () => {
       if (baked) ctx.drawImage(baked, -w / 2, -h, w, h);
@@ -1084,16 +1114,29 @@ function drawFigure(
   ctx.restore();
 }
 
-/** The finale walks the same painted cels along a side-scrolling lane. */
+/** Keep the lowest paw or boot on the ground through pitch and compression.
+ * In flight, let the body turn about its centre as the legs change places. */
+function strideBase(foot: number, padding: number, lean: number, squash: number, up: number) {
+  const plant = 1 - smoothstep(0, .04, up);
+  return padding * squash * Math.cos(lean) - foot * plant * Math.sin(lean) - up;
+}
+
+/** The finale, VHS targets and route replays share the yard's stride. */
 export function drawMobStride(ctx: CanvasRenderingContext2D, type: EnemyTypeId, phase: number, height: number): boolean {
   const reduced = calmMotion();
-  const f = gaitFigure(type, ART[type], true, reduced ? 0 : phase);
+  const cycle = reduced ? 0 : phase - Math.floor(phase);
+  const f = gaitFigure(type, ART[type], true, cycle);
   if (!f) return false;
   ctx.save();
-  const airborne = type === 'runner' || type === 'dog';
-  const lift = reduced ? 0 : Math.sin(Math.PI * (type === 'dog' ? phase : (2 * phase) % 1)) ** 2;
-  ctx.translate(0, height * ((f.groundPadding ?? 0) - lift * (airborne ? 0.075 : 0.016)));
-  drawFigure(ctx, f, height, 'live', false);
+  const beat = reduced ? undefined : strideBeat(type, cycle);
+  if (beat) {
+    const foot = supportAt(type, gaitIndex(f), f.reverse)!;
+    ctx.translate(0, height * strideBase(foot, f.groundPadding!, -beat.lean, beat.squash, beat.up));
+    ctx.rotate(-beat.lean);
+    ctx.scale(1, beat.squash);
+  } else ctx.translate(0, height * (f.groundPadding ?? 0));
+  const accent = reduced ? undefined : gaitAccent(type, f, true, cycle);
+  drawFigure(ctx, f, height, 'live', false, 0, true, undefined, 0, 0, 0, accent);
   ctx.restore();
   return true;
 }
@@ -1137,8 +1180,13 @@ function attackWarning(ctx: CanvasRenderingContext2D, enemy: Enemy, x: number, t
   ctx.restore();
 }
 
-type EnemyFrame = Moment & { devices: readonly DeviceVisual[]; entrance?: EntrancePerformance };
-type Actor = Enemy & { threshold?: SectorId };
+type EnemyFrame = Moment & {
+  devices: readonly DeviceVisual[];
+  entrance?: EntrancePerformance;
+  fallen?: readonly Fallen[];
+  defenseMotion?: DefenseMotion;
+};
+type Actor = Enemy & { threshold?: SectorId; sweep?: SweepPose };
 
 const nightShapes = new WeakMap<Figure, HTMLCanvasElement>();
 function nightShape(f: Figure) {
@@ -1250,26 +1298,58 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
     movement.up += Math.max(0, 1 - f.height) * (flight ? 0.8 : 0.45);
   }
 
+  const sweep = reduced ? undefined : enemy.sweep;
+  if (sweep) {
+    movement.up += sweep.lift;
+    movement.squash -= sweep.compression;
+  }
   const groundX = p.x + forwardX * movement.forward * h, groundY = p.y + forwardY * movement.forward * h;
   const support = f?.crawlMount ? smoothstep(0, 1, low) : 0;
+  const mirrored = turn?.flip ?? flip;
+  const lean = forwardX * movement.lean + (view.rot ? -1 : 1) * (sweep?.roll ?? 0);
+  const foot = f && !reduced && movement.gait !== undefined && f === moveCel && movement.fileCel === undefined
+    ? supportAt(enemy.type, gaitIndex(f), mirrored !== f.reverse) : undefined;
   const accent = frame.night && f && !reduced && !leader && !arrival && (enemy.action === 'walk' || (enemy.action === 'idle' && facingTarget)) && !enemy.threshold
     && enemy.nettedFor <= 0 && enemy.stunnedFor <= 0 && enemy.hitFlash <= 0 && enemy.crawlDepth <= 0
-    ? gaitAccent(enemy, f, front, glareAge, facingTarget?.activeAge) : undefined;
+    ? gaitAccent(enemy.type, f, front, movement.gait ?? 0, enemy, glareAge, facingTarget?.activeAge, movement.stride) : undefined;
+  const brush = accent && frame.defenseMotion?.shoulder(enemy.id);
+  if (brush && accent && f) {
+    const side = Boolean(view.rot) === (mirrored !== f.reverse) ? 1 : -1;
+    const deflect = (brush.x - brush.y) * side * brush.force;
+    accent.shoulder -= .19 * deflect;
+    accent.head += .14 * deflect;
+    accent.dip += .105 * brush.force;
+  }
+  if (accent && frame.fallen?.length && f) {
+    const flinch = startle(enemy, frame.fallen, view.rot, mirrored !== f.reverse);
+    if (flinch) {
+      accent.head += flinch.head;
+      accent.shoulder += flinch.shoulder;
+      accent.dip += flinch.dip;
+    }
+  }
   const edge = Math.min(enemy.x, enemy.y, GRID_W - enemy.x, GRID_H - enemy.y);
   const rim = (light?.rim ?? 0) * (1 - smoothstep(.5, 4, edge));
   const cast = f && light && !enemy.threshold ? () => {
     const height = f.height * h * posture * movement.squash;
     const shape = nightShape(f);
     for (const ray of light.casts) {
-      const facingLeft = (turn?.flip ?? flip) !== f.reverse;
-      const skew = accent ? (facingLeft ? -1 : 1) * (accent.shoulder * .36 + accent.head * .15) : 0;
+      const facingLeft = mirrored !== f.reverse;
+      const skew = lean + (accent ? (facingLeft ? -1 : 1) * (accent.shoulder * .36 + accent.head * .15) : 0);
       const reach = { x: ray.reach.x + skew, y: ray.reach.y };
-      castSilhouette(ctx, shape, groundX, groundY, height * (1 - .32 * (accent?.dip ?? 0)), facingLeft,
+      castSilhouette(ctx, shape, groundX + reach.x * h * (sweep?.lift ?? 0), groundY + reach.y * h * (sweep?.lift ?? 0),
+        height * (1 - .32 * (accent?.dip ?? 0)), facingLeft,
         ray.alpha, reach, [.5, 1 - (f.groundPadding ?? 0) / f.height]);
     }
   } : undefined;
   const draw = () => {
-    contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z, 0.58 - movement.up);
+    const air = foot === undefined ? 0 : smoothstep(0, .038, movement.up);
+    contactShadow(ctx, groundX, groundY + z, 18 * enemy.def.size * z, 7 * enemy.def.size * z,
+      foot === undefined ? .58 - movement.up : .47 - .21 * air);
+    if (foot !== undefined && air < 1) {
+      contactShadow(ctx, groundX + foot * h, groundY, h * (art.animal ? .165 : .11), h * .039, .58 * (1 - air));
+    }
+    if (sweep?.landed) landingGrit(ctx, enemy.id, groundX, groundY, h, sweep.landed * .30);
     if (caught) drawCatchLine(ctx,view,caught,frame.time-caught.at,groundX,groundY,reduced);
     const burst = enemy.burst;
     if (burst && burst.stage !== 'ready' && !enemy.threshold) {
@@ -1297,15 +1377,21 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
       const t = movement.step / 0.24;
       ctx.fillStyle = 'rgba(172,154,121,' + (0.19 * (1 - t)) + ')';
       ctx.beginPath();
-      ctx.ellipse(groundX - forwardX * h * 0.06, groundY + z - forwardY * h * 0.06, h * (0.08 + t * 0.12), h * (0.025 + t * 0.032), 0, 0, TAU);
+      ctx.ellipse(groundX + (foot ?? 0) * h - forwardX * h * t * .1, groundY + z - forwardY * h * t * .1,
+        h * (0.08 + t * 0.12), h * (0.025 + t * 0.032), 0, 0, TAU);
       ctx.fill();
     }
     ctx.save();
     // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
     const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel || f === actCel ? 3 * z : 0);
-    ctx.translate(groundX, groundY + padding * (1 - support) - h * movement.up);
-    ctx.rotate(forwardX * movement.lean);
-    ctx.scale((turn?.flip ?? flip) ? -1 : 1, posture * movement.squash);
+    const base = foot === undefined ? padding * (1 - support) - h * movement.up
+      : h * strideBase(foot, padding / h, lean, movement.squash, movement.up);
+    ctx.translate(groundX, groundY + base);
+    if (movement.resting && movement.flinchCel === undefined) {
+      // Head and shoulders can search for the noise without rocking the planted paws.
+      ctx.transform(1, 0, -lean, 1, 0, 0);
+    } else ctx.rotate(lean);
+    ctx.scale(mirrored ? -1 : 1, posture * movement.squash);
     if (rim > .01) {
       ctx.shadowColor = 'rgba(152,206,255,' + rim + ')';
       ctx.shadowOffsetX = (view.rot ? 1 : -1) * 1.4 * z;
@@ -1418,9 +1504,8 @@ function struckBoss(e: Enemy, art: CharacterArt, front: boolean, reduced: boolea
   return { figure, movement };
 }
 
-// A painted fall (src/render/mob-falls.ts) goes down through its own drawings, so nothing tilts or squashes it:
-// the body is only carried, as the older poses were, by the same slide, and moved onto its resting point by the
-// share of the way each cel was baked for. Its last cel is the resting painting, drawn where drawFallen then draws it.
+// The fall has its own drawings. A log can carry the body through the
+// first few, but the last cel always meets the same resting painting.
 const fallCels = new Map<string, Figure>();
 function fallFigure(type: EnemyTypeId, front: boolean, frame: number): Figure | undefined {
   const key = `${type}:${front ? 'front' : 'back'}:${frame}`;
@@ -1446,11 +1531,17 @@ function drawPaintedFall(ctx: CanvasRenderingContext2D, view: View, frame: Momen
   const { front, flip, forwardY } = facing(view, body.fx, body.fy);
   const { cel, prone } = painted;
   const y = project(view, body.x, body.y).y + view.zoom * 3 * (1 - prone) - forwardY * distance;
-  contactShadow(ctx, x, y - h * collapse * (1 - prone) * 0.075, h * (0.22 + 0.15 * collapse), h * (0.075 + 0.03 * collapse), 0.51 * opacity);
+  const sweep = body.sweep;
+  contactShadow(ctx, x, y - h * collapse * (1 - prone) * 0.075, h * (0.22 + 0.15 * collapse), h * (0.075 + 0.03 * collapse),
+    (0.51 - (sweep?.lift ?? 0)) * opacity);
+  if (commonWalker(body.type) && !body.threshold) {
+    landingGrit(ctx, body.id, x, y, h, groundContactAge(body.type, body.age));
+  }
   ctx.save();
   ctx.globalAlpha *= opacity;
-  ctx.translate(x, y);
-  ctx.scale(flip ? -1 : 1, 1);
+  ctx.translate(x, y - h * (sweep?.lift ?? 0));
+  if (sweep) ctx.rotate((view.rot ? -1 : 1) * sweep.roll);
+  ctx.scale(flip ? -1 : 1, 1 - (sweep?.compression ?? 0));
   const [cx, cy] = RESTING_CENTRES[art.row]![front ? 0 : 1];
   const pixel = 2 * h / mobFallLayout.cellWidth;
   ctx.translate((112 - cx) * pixel * prone, (144 - cy) * pixel * prone);

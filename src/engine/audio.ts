@@ -47,6 +47,7 @@ export type Sfx =
   | 'engine'
   | 'engine_depart'
   | 'wagon_gravel'
+  | 'rail_creak' | 'wagon_spring' | 'effort_breath'
   | 'news'
   | 'exhale'
   | 'marcel_cough'
@@ -172,8 +173,15 @@ interface Sample {
   decoding: Promise<void> | null;
 }
 
-interface Playing {
-  readonly source: AudioBufferSourceNode;
+/** Effects keep a little signal in both ears. A microphone behind the house
+ * also loses the sharp edge of a sound before it reaches the main feed. */
+export interface SoundField {
+  readonly pan: number;
+  readonly lowpass?: number;
+}
+
+interface Playing<T extends AudioScheduledSourceNode = AudioBufferSourceNode> {
+  readonly source: T;
   readonly amp: GainNode;
 }
 
@@ -241,6 +249,7 @@ const PITCH_DRIFT: Partial<Record<Sfx, number>> = { hit: 0.1, kill: 0.08, door: 
 const MIN_GAP: Partial<Record<Sfx, number>> = { hit: 0.09, kill: 0.14, door: 0.35, spikes: 0.08, groan: 1.5 };
 const CUE_SECONDS: Partial<Record<Sfx, number>> = {
   mechanic_chain: .72, chief_watch: .22, chief_dawn_whistle: 1.04, wagon_gravel: .46,
+  rail_creak: .28, wagon_spring: .32, effort_breath: .47,
 };
 const LOOPING_MUSIC: ReadonlySet<Music> = new Set<Music>(['title', 'day', 'night', 'boss', 'orchard', 'shed', 'panic']);
 const LOOP_CROSSFADE = 1.4;
@@ -303,7 +312,8 @@ class AudioEngine {
   private voiceBus: GainNode | null = null;
   private loopToken = 0;
   private voice: Playing | null = null;
-  private readonly sounding = new Map<Sfx, Set<Playing>>();
+  private readonly sounding = new Map<Sfx, Set<Playing<AudioScheduledSourceNode>>>();
+  private synthField: { name: Sfx; volume: number; field: SoundField } | null = null;
   private readonly decks = new Decks<string>();
   private voiceEndsAt = 0;
   private musicKind: Music = 'none';
@@ -495,7 +505,8 @@ class AudioEngine {
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain, t + 0.012);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    osc.connect(amp).connect(this.master);
+    osc.connect(amp);
+    this.sendSynth(osc, amp);
     osc.start(t);
     osc.stop(t + duration + 0.05);
   }
@@ -515,12 +526,50 @@ class AudioEngine {
     amp.gain.setValueAtTime(0.0001, t);
     amp.gain.exponentialRampToValueAtTime(gain, t + 0.015);
     amp.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-    source.connect(biquad).connect(amp).connect(this.master);
+    source.connect(biquad).connect(amp);
+    this.sendSynth(source, amp);
     source.start(t, Math.random());
     source.stop(t + duration + 0.05);
   }
 
   // ───────────────────────────── Effects ─────────────────────────────
+
+  private sendSynth(source: AudioScheduledSourceNode, envelope: GainNode): void {
+    if (!this.master || !this.ctx) return;
+    const mix = this.synthField;
+    if (!mix || !this.sfxBus) {
+      envelope.connect(this.master);
+      return;
+    }
+    // Keep the envelope independent of a volume change or a fade on skip.
+    const amp = this.ctx.createGain();
+    amp.gain.value = mix.volume;
+    envelope.connect(amp);
+    this.sendEffect(source, amp, this.sfxBus, mix.field);
+    this.track(mix.name, { source, amp });
+  }
+
+  private sendEffect(source: AudioScheduledSourceNode, amp: GainNode, bus: AudioNode, field?: SoundField): void {
+    if (!field || !this.ctx) {
+      amp.connect(bus);
+      return;
+    }
+    let tail: AudioNode = amp;
+    if (field.lowpass) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = field.lowpass;
+      filter.Q.value = .55;
+      tail = tail.connect(filter);
+    }
+    if (field.pan && this.ctx.createStereoPanner) {
+      const pan = this.ctx.createStereoPanner();
+      pan.pan.value = field.pan;
+      tail = tail.connect(pan);
+    }
+    tail.connect(bus);
+    source.addEventListener('ended', () => tail.disconnect(), { once: true });
+  }
 
   /** These short cues are synchronised to poses. A buffer can seek or stop even before the recording loads. */
   private fallbackCue(name: Sfx, ctx: AudioContext): AudioBuffer | null {
@@ -546,6 +595,36 @@ class AudioEngine {
         if (Math.random() < (75 + 230 * t) / ctx.sampleRate) crack = .12 + .37 * Math.random();
         const weight = Math.min(1, t / .08, (seconds - t) / .16);
         waveform[i] = weight * (.22 * tyre + crack * (grit - tyre));
+      }
+    } else if (name === 'effort_breath') {
+      // Short unvoiced breath. Its high end closes first as the air runs out.
+      const noise = this.noiseBuffer?.getChannelData(0);
+      const chest = 1 - Math.exp(-2 * Math.PI * 330 / ctx.sampleRate);
+      let low = 0, high = 0;
+      for (let i = 0; i < waveform.length; i++) {
+        const u = i / waveform.length;
+        const air = noise?.[i] ?? 0;
+        low += (air - low) * chest;
+        high += (air - high) * (1 - Math.exp(-2 * Math.PI * (2350 - 1650 * u) / ctx.sampleRate));
+        waveform[i] = .34 * (high - low) * Math.sin(Math.PI * u ** .62) * (1 - .5 * u);
+      }
+    } else if (name === 'rail_creak' || name === 'wagon_spring') {
+      // Uneven slips along the grain excite the timber. On the wagon a
+      // low seat thump comes first, then a short metallic spring rebound.
+      const timber = name === 'rail_creak';
+      const noise = this.noiseBuffer?.getChannelData(0);
+      let phase = 0, scrape = 0;
+      const decay = Math.exp(-1 / (ctx.sampleRate * .012));
+      for (let i = 0; i < waveform.length; i++) {
+        const t = i / ctx.sampleRate, u = t / seconds;
+        const grain = noise?.[i] ?? 0;
+        scrape *= decay;
+        if (grain > 1 - 100 / ctx.sampleRate) scrape = 1;
+        const hz = timber ? 183 + 62 * u + 9 * Math.sin(72 * t) : 326 - 76 * Math.sin(Math.PI * u);
+        phase += 2 * Math.PI * hz / ctx.sampleRate;
+        const rub = (.3 + .7 * scrape) * (.13 * Math.sin(phase) + .064 * Math.sin(phase * 2.08) + .043 * grain);
+        const weight = timber ? 0 : .27 * Math.sin(2 * Math.PI * (90 - 64 * t) * t) * Math.exp(-22 * t);
+        waveform[i] = Math.min(1, t * 270, (1 - u) * 5) * (weight + rub * Math.sin(Math.PI * u) * (timber ? 1 : .53));
       }
     } else if (name === 'chief_dawn_whistle') {
       const breath = this.noiseBuffer?.getChannelData(0);
@@ -580,7 +659,7 @@ class AudioEngine {
    * `volume` scales it (1 = normal); `rate` replays it faster and higher, for one recording played as several notes.
    * A nonzero `offset` resumes a recording at that many seconds.
    */
-  play(name: Sfx, volume = 1, rate = 1, offset = 0): void {
+  play(name: Sfx, volume = 1, rate = 1, offset = 0, field?: SoundField): void {
     if (!this.ctx || !this.enabled) return;
     // Collapse bursts of the same sound (twenty hits in one frame should not clip).
     const now = this.ctx.currentTime;
@@ -593,11 +672,16 @@ class AudioEngine {
     if (buffer && this.sfxBus) {
       if (offset >= buffer.duration) return;
       const drift = PITCH_DRIFT[name] ?? 0;
-      const playing = this.playBuffer(buffer, this.sfxBus, (sample?.entry.gain ?? 1) * volume, rate * (1 + (Math.random() * 2 - 1) * drift), offset);
+      const playing = this.playBuffer(buffer, this.sfxBus, (sample?.entry.gain ?? 1) * volume, rate * (1 + (Math.random() * 2 - 1) * drift), offset, field);
       if (playing) this.track(name, playing);
       return;
     }
-    if (offset === 0) this.synth(name, rate);
+    if (offset !== 0) return;
+    // The fallback builds all its oscillators synchronously, including any
+    // delayed ones. Give them the same perspective as a decoded recording.
+    this.synthField = field ? { name, volume, field } : null;
+    try { this.synth(name, rate); }
+    finally { this.synthField = null; }
   }
 
   /** Play the indoor report through the narrow-band microphone on the yard camera. */
@@ -649,7 +733,7 @@ class AudioEngine {
     return id === undefined ? undefined : this.samples.get(id);
   }
 
-  private track(name: Sfx, playing: Playing): void {
+  private track(name: Sfx, playing: Playing<AudioScheduledSourceNode>): void {
     let set = this.sounding.get(name);
     if (!set) this.sounding.set(name, (set = new Set()));
     const owner = set;
@@ -657,20 +741,21 @@ class AudioEngine {
     playing.source.addEventListener('ended', () => owner.delete(playing), { once: true });
   }
 
-  private playBuffer(buffer: AudioBuffer, bus: AudioNode, gain: number, rate = 1, offset = 0): Playing | null {
+  private playBuffer(buffer: AudioBuffer, bus: AudioNode, gain: number, rate = 1, offset = 0, field?: SoundField): Playing | null {
     if (!this.ctx) return null;
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate;
     const amp = this.ctx.createGain();
     amp.gain.value = gain;
-    source.connect(amp).connect(bus);
+    source.connect(amp);
+    this.sendEffect(source, amp, bus, field);
     source.start(0, offset);
     return { source, amp };
   }
 
   /** Fades a playing buffer to silence, then stops it. */
-  private release(playing: Playing, seconds: number): void {
+  private release(playing: Playing<AudioScheduledSourceNode>, seconds: number): void {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     try {
@@ -1699,6 +1784,24 @@ class AudioEngine {
   }
 
   // ───────────────────────────── Ambience ─────────────────────────────
+
+  /** The woods fall quiet on the first sight of a neighbour. Only this
+   * particular bed dips. The camera, traps, radio and speech stay clear. */
+  hushWoods(): void {
+    if (this.ambienceKind !== 'night' || !this.bed || !this.ctx) return;
+    const gain = this.bed.group.gain, t = this.ctx.currentTime;
+    const level = gain.value;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(level, t);
+    gain.linearRampToValueAtTime(.055, t + .18);
+    gain.setTargetAtTime(1, t + 1.65, .6);
+  }
+
+  /** Gravel and air recede with wheel speed. The engine is a separate cue. */
+  roadNoise(speedFraction: number): void {
+    if (this.ambienceKind !== 'car' || !this.bed || !this.ctx) return;
+    this.bed.group.gain.setTargetAtTime(.14 + .86 * speedFraction, this.ctx.currentTime, .085);
+  }
 
   /** Switches the background bed. The old one fades out while the new one fades in over `fadeIn` seconds. */
   setAmbience(kind: Ambience, fadeIn = BED_FADE_IN): void {

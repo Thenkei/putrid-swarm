@@ -1,4 +1,3 @@
-import { PARKED_CAR } from '../core/map';
 import { sprite, type Sprite } from '../engine/assets';
 import { clipAtSill, doorSwing, houseDamageStage } from './house';
 import { DOOR_OUTWARD, THRESHOLDS } from '../house-layout';
@@ -6,18 +5,29 @@ import WALK from './hero-walk.json';
 import ACTS from './hero-acts.json';
 import { calmMotion } from './lighting';
 import { clamp01, smoothstep } from './noise';
-import { TH, TW, unproject, type Point, type View } from './projection';
+import { project, TH, TW, unproject, type Point, type View } from './projection';
 import { HOUSE_PAINT_SCALE, houseOffset } from './registration';
 import { groundTerrainAt } from './terrainfield';
+import { drawHeroRun } from './hero-run';
+import { climbDrawing, drawClimb } from './hero-climb';
+import { GRIP, ASTRIDE, LET_GO, TOUCHDOWN } from './rail-load';
+import { drawHeroStep, pivotAt, pivotBetween, type Pivot } from './hero-pose';
+import { heroRoute } from './hero-route';
+import { PARKED } from '../core/car-path';
+import type { DeviceInstance } from '../core/types';
 
 type Start = 'portail' | 'window' | 'grange';
 type Foot = readonly [number, number];
 type Cue = { readonly at: number; readonly sound: 'moped_door' | 'step_shed' | 'hand' | 'step_grass' | 'step_gravel'; readonly position?: Point };
 const STARTS: readonly Start[] = ['portail', 'window', 'grange'];
 const HERO_HEIGHT = 78;
-const WALK_STEP = 0.135;
-const WALK_SPEED = 3.9;
-const SLOW_AT_CAR = 0.30;
+const WALK_STEP = 0.15;
+const WALK_SPEED = 2.60;
+const MAX_STRIDES_PER_SECOND = 1.44;
+const FRONT_CORNER = { x: 17.49, y: 16.15 };
+const BARN_CORNER = { x: 17.75, y: 12.28 };
+// The first boarding drawing contains the last painted halt at this spot.
+const CAR_STEP = { x: PARKED.x + 1.83, y: PARKED.y - .28 };
 const TURN_AT_CAR = 0.20;
 const UNLATCH_AT = 0.20;
 const FIRST_STEP = 0.51;
@@ -29,6 +39,7 @@ const FULL_HANG = .76;
 const RELEASE = .80;
 const LAND = .89;
 const EDGE_GRIP = .41;
+export { GRIP, ASTRIDE, LET_GO, TOUCHDOWN };
 type GripPose = 0 | 1 | 2 | 3;
 // Source landmarks on the load-bearing right hand and the lowest boot. The final pose
 // belongs to the original walk sheet, where the fingers extend above the nominal cell.
@@ -55,9 +66,10 @@ const LEFT_FEET: readonly Foot[] = [[216, 433], [213, 417], [217, 434], [218, 42
 // on 30 pixels of picture. The step is how far a planted boot goes back through the cel between two contacts; the
 // way he walks on screen is the opposite of it, and each stretch of path is walked by the painting whose way is
 // nearest its own, so that the planted boot holds still. What is left over is the angle between the two.
-export type WalkWay = 'right' | 'left' | 'down' | 'up' | 'up_left';
+export type WalkWay = 'right' | 'left' | 'down' | 'up' | 'up_left' | 'profile_right' | 'profile_left' | 'away';
 /** The order of the walks in both atlases. */
 const WAYS: readonly WalkWay[] = ['right', 'left', 'down', 'up', 'up_left'];
+const COMPASS: readonly WalkWay[] = [...WAYS,'profile_right','profile_left','away'];
 const stepPx = (way: WalkWay) => Math.hypot(WALK[way].step[0]!, WALK[way].step[1]!) * HERO_HEIGHT / WALK[way].height;
 const stridePx = (way: WalkWay) => 2 * stepPx(way);
 const heading = (way: WalkWay) => Math.atan2(-WALK[way].step[1]!, -WALK[way].step[0]!);
@@ -65,14 +77,8 @@ const turn = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math
 /** The painted walk for a stretch of ground: the one heading nearest to where the stretch goes on screen. */
 export function wayFor(dx: number, dy: number): WalkWay {
   const angle = Math.atan2((dx + dy) * TH / 2, (dx - dy) * TW / 2);
-  return WAYS.reduce((best, way) => turn(heading(way), angle) < turn(heading(best), angle) ? way : best);
+  return COMPASS.reduce((best, way) => turn(heading(way), angle) < turn(heading(best), angle) ? way : best);
 }
-/** Rows of the walk atlas: two per painting (a stride is 16 cels on rows of 8), in WAYS order, two-armed then one. */
-const WALK_ROWS = 2 * WAYS.length * WALK.frames / WALK.columns;
-/** The halt atlas has one row of WALK.haltFrames per contact a halt can start from, in the same order. */
-const HALT_ROWS = 2 * WAYS.length * 2;
-/** The cel shown when motion is reduced: the passing pose, standing tall on one leg, reads as walking without moving. */
-const CALM_CEL = 4;
 /** The halt cel he stands on once the trailing boot is down, and the passing cel the halt reaches by distance. */
 const STANDING = WALK.haltFrames - 1;
 const HALT_PASSING = 4;
@@ -115,6 +121,10 @@ interface PlanLeg {
 export interface StridePlan {
   readonly legs: readonly PlanLeg[];
   readonly length: number;
+  /** Distance of the fixed porch landing. The window route has no threshold. */
+  readonly doorstep?: number;
+  /** Straight legs over intact fences, indexed from the start of the walk. */
+  readonly crossings?: ReadonlyMap<number, DeviceInstance>;
   readonly lead: number;
   readonly scale: number;
   readonly halts: boolean;
@@ -127,7 +137,13 @@ export interface StridePlan {
   readonly turns: readonly { readonly phase: number; readonly way: WalkWay }[];
 }
 
-export function stridePlan(route: readonly Point[], options: { readonly lead?: number; readonly halts?: boolean } = {}): StridePlan {
+export function stridePlan(route: readonly Point[], options: {
+  readonly lead?: number;
+  readonly halts?: boolean;
+  readonly strideCells?: number;
+  readonly boarding?: boolean;
+  readonly crossings?: ReadonlyMap<number, DeviceInstance>;
+} = {}): StridePlan {
   const lead = options.lead ?? .25;
   const halts = options.halts ?? true;
   const legs: PlanLeg[] = [];
@@ -137,19 +153,48 @@ export function stridePlan(route: readonly Point[], options: { readonly lead?: n
     const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy);
     if (length < 1e-6) continue;
     const way = wayFor(dx, dy);
-    const rate = screenLength(dx, dy) / length / stridePx(way);
+    // The foreshortened front drawing can otherwise demand almost twice
+    // the footfall cadence of the side walk when rounding a corner.
+    const natural = screenLength(dx, dy) / length / stridePx(way);
+    // At the wagon every bend is choreographed. Arrange for one foot to
+    // pass the other at the apex, so that he can pivot over the planted boot.
+    let rate = Math.min(.72, natural);
+    if (options.strideCells) rate = 1 / options.strideCells;
+    else if (options.boarding) {
+      const steps = Math.max(1, Math.round(2 * length * Math.min(.68, natural)));
+      // The short front-facing drawing needs one more left/right pair
+      // across the yard. Keep the same supporting foot at both bends.
+      const pair = way === 'down' && 2 * length * natural >= steps + 1 ? 2 : 0;
+      rate = (steps + pair) / (2 * length);
+    }
     legs.push({ from, to, length, way, start, strides, rate });
     start += length;
     strides += length * rate;
   }
   // A whole number of half strides from the first passing pose to the last, the halt's included.
-  const scale = halts && strides > 0 ? Math.max(1, Math.round(2 * strides)) / (2 * strides) : 1;
+  // The door animation starts with the left foot planted, so all three
+  // approaches need an odd number of steps from their right-foot start.
+  const steps = options.boarding ? 2 * Math.floor(strides) + 1 : Math.round(2 * strides);
+  // Absorb a change of supporting foot inside the climb, where both boots
+  // leave the ground. Stretching every leg can leave him frozen mid-stride
+  // on either side of the fence instead of at a passing pose.
+  const crossing = options.crossings?.keys().next().value;
+  if (options.boarding && crossing !== undefined && steps / 2 > strides + 1e-8) {
+    const leg = legs[crossing]!;
+    legs[crossing] = { ...leg, rate: leg.rate + .5 / leg.length };
+    for (let i = crossing + 1; i < legs.length; i++) {
+      legs[i] = { ...legs[i]!, strides: legs[i]!.strides + .5 };
+    }
+    strides += .5;
+  }
+  const scale = halts && strides > 0 ? Math.max(1, steps) / (2 * strides) : 1;
   const turns: { phase: number; way: WalkWay }[] = [];
   for (const leg of legs.slice(1)) {
     const bend = lead + scale * leg.strides;
     turns.push({ phase: Math.round((bend - .25) * 2) / 2 + .25, way: leg.way });
   }
-  return { legs, length: start, lead, scale, halts, end: lead + scale * strides, turns };
+  return { legs, length: start, lead, scale, halts, end: lead + scale * strides, turns,
+    ...(options.crossings && { crossings: options.crossings }) };
 }
 
 function lastWhere<T>(items: readonly T[], test: (item: T) => boolean): T | undefined {
@@ -164,8 +209,8 @@ function phaseAt(plan: StridePlan, distance: number): number {
   return plan.lead + plan.scale * (leg.strides + (at - leg.start) * leg.rate);
 }
 
-function distanceAtPhase(plan: StridePlan, phase: number): number {
-  const strides = (phase - plan.lead) / plan.scale;
+export function distanceAtPhase(plan: StridePlan, phase: number): number {
+  const strides = Math.max(0, phase - plan.lead) / plan.scale;
   const leg = lastWhere(plan.legs, candidate => candidate.strides <= strides + 1e-9) ?? plan.legs[0];
   if (!leg) return 0;
   return Math.min(leg.start + leg.length, leg.start + (strides - leg.strides) / leg.rate);
@@ -182,6 +227,7 @@ export function pointAlong(plan: StridePlan, distance: number): Point {
 /** Which painted cel he is on. */
 export interface Stride {
   readonly way: WalkWay;
+  readonly pivot?: Pivot;
   /** Strides into the walk, its fraction being the place in the cycle (see walkPhase). */
   readonly phase: number;
   /** When he is stopping, standing or setting off: the cel of the halt row, 0 at its contact to STANDING. */
@@ -205,7 +251,10 @@ export function strideAt(plan: StridePlan, distance: number, stood = 0, waiting?
   }
   const phase = phaseAt(plan, distance);
   const way = wayAt(plan, phase);
-  if (!plan.halts || phase < plan.end - .25 - 1e-9) return { way, phase };
+  if (!plan.halts || phase < plan.end - .25 - 1e-9) {
+    const pivot = pivotAt(plan, phase);
+    return pivot ? { way, phase, pivot } : { way, phase };
+  }
   const contact = plan.end - .25;
   const halt = distance >= plan.length
     ? HALT_PASSING + (STANDING - HALT_PASSING) * Math.min(1, Math.max(0, stood) / SETTLE)
@@ -243,6 +292,99 @@ interface WalkSegment {
   readonly left: boolean;
 }
 
+interface Pace {
+  readonly at: number;
+  readonly distance: number;
+  readonly speed: number;
+}
+
+interface Crossing {
+  readonly fence: DeviceInstance;
+  readonly from: Point;
+  readonly to: Point;
+}
+
+interface Climb extends Crossing {
+  readonly leg: number;
+  readonly at: number;
+  readonly duration: number;
+}
+
+/** Match the hand, seat and leading boot of the drawings to the same rail.
+ * The integral of each eased speed change is its mean speed times duration.
+ * After touchdown both boots stay put while he straightens. */
+function climbPace(pace: Pace[], leg: PlanLeg, index: number, fence: DeviceInstance, oneArmed: boolean): Climb {
+  const at = pace[pace.length - 1]!.at;
+  const duration = oneArmed ? 1.65 : 1.15;
+  const pull = .5 / (ASTRIDE - GRIP / 2);
+  const drop = (1 - pull * (LET_GO - ASTRIDE)) / (TOUCHDOWN - ASTRIDE);
+  function key(t: number, along: number, speed: number) {
+    pace.push({ at: at + t * duration, distance: leg.start + along * leg.length, speed: speed * leg.length / duration });
+  }
+  key(GRIP, pull * GRIP / 2, pull);
+  key(ASTRIDE, .5, pull);
+  key(LET_GO, 1 - drop * (TOUCHDOWN - LET_GO) / 2, drop);
+  key(TOUCHDOWN, 1, 0);
+  key(1, 1, 0);
+  return { at, duration, from: leg.from, to: leg.to, fence, leg: index };
+}
+
+/** Integrate smooth changes of speed between the turns once, when the
+ * shot is planned. The heel sounds and the drawing then use the same clock. */
+function approachPace(plan: StridePlan, intro: number, door: number, oneArmed: boolean) {
+  const speed = WALK_SPEED * (oneArmed ? .94 : 1);
+  const cruise = (leg: PlanLeg) => {
+    const cadence = leg.way === 'down' ? 1.65 : MAX_STRIDES_PER_SECOND;
+    return Math.min(speed, cadence / (leg.rate * plan.scale));
+  };
+  const pace: Pace[] = [];
+  const climbs: Climb[] = [];
+  const legs = plan.legs;
+  // Carry momentum on a shallow bend. At the sharp turn on the porch he
+  // puts his weight onto one boot before pushing back the other way.
+  function corner(i: number) {
+    const a = legs[i - 1], b = legs[i];
+    if (!a || !b || plan.crossings?.has(i - 1) || plan.crossings?.has(i)) return 0;
+    const dot = ((a.to.x - a.from.x) * (b.to.x - b.from.x) +
+      (a.to.y - a.from.y) * (b.to.y - b.from.y)) / (a.length * b.length);
+    return Math.min(cruise(a), cruise(b)) * (.66 + .34 * dot);
+  }
+  const first = door ? 1 : 0;
+  const exit = corner(first);
+  if (door) {
+    // He starts moving behind the opening door. Fit the stride to the
+    // existing sill cue, arriving there at the speed of the first turn.
+    const start = UNLATCH_AT + .10, push = .16, brake = .28;
+    const hall = (door - exit * brake / 2) / (intro - start - (push + brake) / 2);
+    pace.push({ at: start, distance: 0, speed: 0 },
+      { at: start + push, distance: hall * push / 2, speed: hall },
+      { at: intro - brake, distance: door - (hall + exit) * brake / 2, speed: hall });
+  }
+  pace.push({ at: intro, distance: door, speed: exit });
+  function reach(distance: number, target: number) {
+    const prev = pace[pace.length - 1]!;
+    const at = prev.at + 2 * (distance - prev.distance) / (prev.speed + target);
+    pace.push({ at, distance, speed: target });
+  }
+  for (let i = first; i < legs.length; i++) {
+    const leg = legs[i]!;
+    const fence = plan.crossings?.get(i);
+    if (fence) {
+      climbs.push(climbPace(pace, leg, i, fence, oneArmed));
+      continue;
+    }
+    const end = leg.start + leg.length;
+    const ramp = Math.min(.66, leg.length * .36);
+    // At the door he takes a shorter step, checks his weight on the last
+    // heel and brings the other boot in without hanging in the passing pose.
+    const last = i === legs.length - 1;
+    reach(leg.start + ramp, last ? .84 * speed : cruise(leg));
+    reach(end - (last ? ramp * .42 : ramp), last ? .73 * speed : cruise(leg));
+    reach(end, corner(i + 1));
+  }
+  return { pace, climbs };
+}
+
 export interface ApproachShot {
   readonly start: Start;
   readonly right: Sprite;
@@ -266,6 +408,8 @@ export interface ApproachShot {
   readonly duration: number;
   readonly walk: readonly WalkSegment[];
   readonly distance: number;
+  readonly pace: readonly Pace[];
+  readonly climbs: readonly Climb[];
   /** From the hall, or from under the window, to the car: what the painted strides are spread on. */
   readonly plan: StridePlan;
   /** From the hall to the landing, stopping there, for the night he only steps out (see sampleApproach). */
@@ -277,7 +421,18 @@ export interface ApproachShot {
 
 export interface ApproachingHero {
   readonly shot: ApproachShot;
+  readonly run?: boolean;
+  readonly clock?: number;
+  readonly alert?: number;
+  readonly fatigue?: number;
+  /** Bearing of the walker he can see while standing watch. */
+  readonly watch?: WalkWay | null;
+  /** Ground point under the hips at heel strike, before the next painting. */
+  readonly plant?: Point;
   readonly position: Point;
+  readonly climb?: Crossing & { readonly progress: number };
+  /** Keep the complete walk paintings in the close-up on the way to the wagon. */
+  readonly wholePose?: boolean;
   readonly lift: number;
   readonly frame: number;
   /** The painted cel, when he is on the painted walk: see Stride. */
@@ -310,29 +465,53 @@ function stepFromSill(sector: 'portail' | 'grange', distance: number): Point {
   return { x: sill.gx + nx * distance, y: sill.gy + ny * distance };
 }
 
-export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth: number): ApproachShot | null {
-  const right = sprite(oneArmed ? 'hero_departure_one_arm' : 'hero_departure');
-  const left = sprite('hero_departure_left');
-  if (!right || !left) return null;
-  let start = STARTS[outings % STARTS.length] ?? 'portail';
-  const damage = houseDamageStage(houseHealth);
-  if (damage === 5) start = 'grange';
-  else if (start === 'window' && damage >= 3) start = 'portail';
-  const descent = start === 'window' ? sprite('hero_window_descent') : undefined;
-  if (start === 'window' && !descent) start = 'portail';
-
-  // Where he stops beside the wagon, with one arm or two. The boarding starts from his halt there.
-  const tail = { x: PARKED_CAR.x + 2.83, y: PARKED_CAR.y + 1.22 };
-  const landing = start === 'window' ? LANDING : stepFromSill(start, OUTSIDE_SILL);
+function exitRoute(start: Start, devices: readonly DeviceInstance[], ruined: boolean) {
+  let landing = start === 'window' ? LANDING : stepFromSill(start, OUTSIDE_SILL);
+  const hall = start === 'window' ? [] : [stepFromSill(start, INSIDE_SILL)];
+  // The barn's painted double door spans more than its protected entry
+  // cell. If the porch itself is blocked, use the other door. In a ruin
+  // only the barn is left, so step out at its unobstructed jamb.
+  if (start === 'grange') {
+    const blocked = (x: number, y: number) =>
+      devices.some(d => d.type === 'fence' && !d.broken && d.x === x && d.y === y);
+    if (blocked(13, 9) || blocked(14, 9)) {
+      if (!ruined) return null;
+      const y = blocked(13, 10) ? 11.2 : 10.4;
+      landing = { x: blocked(14, Math.floor(y)) ? 13.65 : landing.x, y };
+      hall[0] = { x: hall[0]!.x, y };
+    }
+  }
   // The bends are laid so that each stretch runs the way one of the painted walks goes (see wayFor): along the
   // house toward the car, down past the end of the fence toward the camera, along the front of the wagon. A
   // stretch at a slant between two paintings would make the planted boot skate sideways. Only the last steps up
   // the side of the wagon to its door go a way none of them walks.
-  const points = start === 'grange'
-    ? [landing, { x: 15.41, y: 9.66 }, { x: 17.75, y: 12.28 }, tail]
+  // The last fence occupies [14,15] × [16,17]. Pass the post on the
+  // wagon side and keep walking beyond the bumper before rounding it.
+  const original = start === 'grange'
+    ? [landing, { x: 15.41, y: 9.66 }, BARN_CORNER, CAR_STEP]
     : start === 'window'
-      ? [landing, { x: 14.88, y: 16.5 }, { x: 17.25, y: 16.12 }, tail]
-      : [landing, { x: 11.69, y: 12.96 }, { x: 14.88, y: 16.5 }, { x: 17.25, y: 16.12 }, tail];
+      ? [landing, { x: 15.72, y: 16.39 }, FRONT_CORNER, CAR_STEP]
+      : [landing, { x: 11.69, y: 12.96 }, { x: 15.72, y: 16.39 }, FRONT_CORNER, CAR_STEP];
+  const { points, crossings } = heroRoute(original, devices);
+  return points.length ? { start, landing, hall, points, crossings } : null;
+}
+
+export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth: number,
+  devices: readonly DeviceInstance[] = []): ApproachShot | null {
+  const right = sprite(oneArmed ? 'hero_departure_one_arm' : 'hero_departure');
+  const left = sprite('hero_departure_left');
+  if (!right || !left) return null;
+  const damage = houseDamageStage(houseHealth);
+  let first = STARTS[outings % STARTS.length] ?? 'portail';
+  if (damage === 5) first = 'grange';
+  else if (first === 'window' && damage >= 3) first = 'portail';
+  const descent = first === 'window' ? sprite('hero_window_descent') : undefined;
+  if (first === 'window' && !descent) first = 'portail';
+  const route = exitRoute(first, devices, damage === 5) ??
+    (damage === 5 ? null : exitRoute(first === 'grange' ? 'portail' : 'grange', devices, false));
+  // No safe foothold, even after trying another exit. Start on the wagon.
+  if (!route) return null;
+  const { start, landing, hall, points, crossings } = route;
   const walk = points.slice(1).map((to, index) => {
     const from = points[index]!;
     const dx = to.x - from.x;
@@ -341,7 +520,6 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
   });
   const distance = walk.reduce((total, segment) => total + segment.distance, 0);
   const intro = start === 'window' ? (oneArmed ? 2.50 : 2.08) : (oneArmed ? 1.51 : 1.31);
-  const duration = intro + distance / WALK_SPEED + SLOW_AT_CAR / 2 + TURN_AT_CAR;
   const cycle = sprite('hero_walk');
   const halts = sprite('hero_halt');
   const tin = sprite('hero_tin');
@@ -351,10 +529,12 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
   const fallArt = falling && ACTS.fall.variants > (oneArmed ? 1 : 0) ? falling : undefined;
   // Through the door he is on the painted walk from the hall onward, so the steps out and the steps across the
   // yard are one stride; under the window it starts where he lands.
-  const hall = start === 'window' ? [] : [stepFromSill(start, INSIDE_SILL)];
-  const plan = stridePlan([...hall, ...points]);
   const doorway = start === 'window' ? undefined : stridePlan([...hall, landing]);
   const door = doorway?.length ?? 0;
+  const rails = new Map(crossings.map(({ leg, fence }) => [leg + hall.length, fence]));
+  const plan = { ...stridePlan([...hall, ...points], { boarding: true, crossings: rails }), doorstep: door };
+  const { pace, climbs } = approachPace(plan, intro, door, oneArmed);
+  const duration = pace[pace.length - 1]!.at + TURN_AT_CAR;
   const cues: Cue[] = [];
   if (start === 'window') {
     cues.push({ at: intro * EDGE_GRIP, sound: 'hand' }, { at: intro * LAND, sound: 'step_shed' });
@@ -362,53 +542,81 @@ export function heroApproachShot(outings: number, oneArmed: boolean, houseHealth
     cues.push({ at: UNLATCH_AT, sound: 'moped_door' });
     if (!cycle) cues.push({ at: FIRST_STEP + .24, sound: 'step_shed' }, { at: intro - .09, sound: 'step_shed' });
   }
-  const shot = { start, right, left, descent, cycle, halts, tin, window, fallArt, oneArmed, intro, duration, walk, distance, plan, doorway, door, cues };
-  if (!cycle) {
-    for (let stride = WALK_STEP * WALK_SPEED; stride < distance; stride += 2 * WALK_STEP * WALK_SPEED) {
-      const at = timeAt(shot, door + stride);
-      const { position } = sampleApproach(shot, at);
-      cues.push({ at, position, sound: footstepSound(position) });
-    }
-    return shot;
-  }
-  // The painted stride lands a heel at each half stride: find where on the route, then when he is there. The
-  // boards of the hall and the step sound hollow, as the two steps out of the older cels did; the yard sounds of
-  // what it is made of, where the boot comes down.
-  for (const strike of strikesBetween(plan, 0, plan.length)) {
+  const shot = { start, right, left, descent, cycle, halts, tin, window, fallArt, oneArmed, intro, duration, walk, distance, pace, climbs, plan, doorway, door, cues };
+  const step = (strike: number) => {
     const at = timeAt(shot, strike);
-    const { position } = sampleApproach(shot, at);
+    const { position, climb } = sampleApproach(shot, at);
+    if (climb) return;
     cues.push(strike <= door + 1e-6 ? { at, sound: 'step_shed' } : { at, position, sound: footstepSound(position) });
+  };
+  if (!cycle) {
+    for (let stride = WALK_STEP * WALK_SPEED; stride < distance; stride += 2 * WALK_STEP * WALK_SPEED) step(door + stride);
+  } else {
+    for (const strike of strikesBetween(plan, 0, plan.length)) step(strike);
+    // The trailing boot comes down beside the other once he has stopped at the car.
+    cues.push({ at: duration - TURN_AT_CAR + SETTLE * .8, position: CAR_STEP, sound: footstepSound(CAR_STEP) });
   }
-  // And the trailing boot coming down beside the other once he has stopped at the car.
-  cues.push({ at: duration - TURN_AT_CAR + SETTLE * .8, position: tail, sound: footstepSound(tail) });
+  for (const climb of climbs) {
+    cues.push({ at: climb.at + GRIP * climb.duration, sound: 'hand' },
+      { at: climb.at + TOUCHDOWN * climb.duration, position: climb.to, sound: footstepSound(climb.to) });
+  }
+  if (climbs.length) cues.sort((a, b) => a.at - b.at);
   return shot;
 }
 
 /** Ground he has covered along shot.plan at a time of the departure. */
 function travelled(shot: Omit<ApproachShot, 'cues'>, time: number): number {
-  const door = shot.door;
-  if (time < shot.intro) {
-    if (shot.start === 'window') return 0;
-    // Out of the hall he gathers speed until he walks at the pace of the yard, and reaches the landing at the
-    // same moment as before: no stop there, so the steps out run into the first stride across the yard.
-    const run = shot.intro - FIRST_STEP, ramp = Math.min(run, Math.max(.05, 2 * (run - door / WALK_SPEED)));
-    const out = Math.max(0, time - FIRST_STEP);
-    const covered = out < ramp ? WALK_SPEED * out * out / (2 * ramp) : WALK_SPEED * (out - ramp / 2);
-    return Math.min(door, covered);
-  }
-  const remaining = Math.max(0, shot.duration - TURN_AT_CAR - time);
-  const walked = remaining < SLOW_AT_CAR ? shot.distance - WALK_SPEED * remaining * remaining / (2 * SLOW_AT_CAR) : WALK_SPEED * (time - shot.intro);
-  return door + Math.min(shot.distance, walked);
+  const next = shot.pace.findIndex(key => key.at > time);
+  if (next < 0) return shot.plan.length;
+  if (next === 0) return 0;
+  const a = shot.pace[next - 1]!, b = shot.pace[next]!;
+  const elapsed = time - a.at, t = elapsed / (b.at - a.at);
+  // Integral of smoothstep velocity, with no speed jump at the waypoints.
+  return a.distance + elapsed * (a.speed + (b.speed - a.speed) * t * t * (1 - .5 * t));
 }
 
 /** When he has covered a distance along shot.plan: travelled() never goes back, so halve the interval. */
 function timeAt(shot: Omit<ApproachShot, 'cues'>, distance: number): number {
-  let low = shot.start === 'window' ? shot.intro : FIRST_STEP, high = shot.duration - TURN_AT_CAR;
+  let low = shot.pace[0]!.at, high = shot.duration - TURN_AT_CAR;
   for (let i = 0; i < 48; i++) {
     const middle = (low + high) / 2;
     if (travelled(shot, middle) < distance) low = middle; else high = middle;
   }
   return high;
+}
+
+function walkToCar(shot:ApproachShot,covered:number,time:number) {
+  const {plan}=shot;
+  const position=roundBend(plan,covered);
+  if(!shot.cycle)return {position};
+  const step = strideAt(plan, covered, TURN_AT_CAR - (shot.duration - time));
+  // Complete the turn on the planted foot before reaching for the wood.
+  // Leave the stride and its footfall sounds on the distance clock.
+  if (step.halt === undefined) for (const c of shot.climbs) {
+    const entering = time < c.at;
+    const elapsed = entering ? c.at - time : time - (c.at + c.duration);
+    const turn = entering ? .26 : .18;
+    if (elapsed < 0 || elapsed > turn) continue;
+    const facing = c.to.x - c.from.x < c.to.y - c.from.y ? 'left' : 'right';
+    const path = plan.legs[c.leg + (entering ? -1 : 1)]?.way ?? facing;
+    const pivot = entering ? pivotBetween(path, facing, 1 - elapsed / turn) : pivotBetween(facing, path, elapsed / turn);
+    // The climb sheet opens and closes on the original halt drawings.
+    // Let the free boot lift from there before resuming the walking cycle.
+    const join = entering ? 5 : 6;
+    const halt = pivot.body === facing && elapsed < .12
+      ? join - (join - HALT_PASSING) * elapsed / .12 : undefined;
+    const stride = halt === undefined ? { ...step, pivot } : { ...step, pivot, halt, row: 0 as const };
+    return { position, stride, wholePose: true, clock: time };
+  }
+  // The two boarding sequences start on the up and left halts. A detour
+  // can also arrive from the side, in which case he faces the handle.
+  const stride = step.halt !== undefined && step.way !== 'left' ? { ...step, way: 'up' as const } : step;
+  // Sample the original bend, including the doorway, at the exact sound
+  // cue. Seeking midway through a step must give the same support point.
+  const heel = Math.floor(2 * stride.phase + 1e-9) / 2;
+  const plant = heel >= plan.lead && stride.phase - heel < .25 && !stride.pivot
+    ? roundBend(plan, distanceAtPhase(plan, heel)) : undefined;
+  return {position,stride,wholePose:true,clock:time,...(plant && {plant})};
 }
 
 /**
@@ -429,8 +637,8 @@ export function sampleApproach(shot: ApproachShot, time: number, onLanding = fal
   if (shot.start !== 'window' && time < shot.intro) {
     const covered = travelled(shot, time);
     const emergence = covered / shot.door;
-    return { shot, position: pointAlong(shot.plan, covered), frame: Math.floor(emergence * 4) % 4, lift: 0,
-      left: shot.start === 'portail', opening, emergence, ...(shot.cycle && { stride: strideAt(shot.plan, covered) }) };
+    return { shot, ...walkToCar(shot,covered,time), frame: Math.floor(emergence * 4) % 4, lift: 0,
+      left: shot.start === 'portail', opening, emergence };
   }
   if (shot.start === 'window' && time < shot.intro && shot.window) {
     // The painted cels hold where he is on the house; lift is only how high his boots are, for his shadow.
@@ -460,15 +668,45 @@ export function sampleApproach(shot: ApproachShot, time: number, onLanding = fal
   const remaining = Math.max(0, shot.duration - TURN_AT_CAR - time);
   const last = shot.walk[shot.walk.length - 1]!;
   const covered = travelled(shot, time);
-  const stride = shot.cycle ? strideAt(shot.plan, covered, time - (shot.duration - TURN_AT_CAR)) : undefined;
-  if (remaining === 0) return { shot, position: last.to, frame: 1, left: true, lift: 0, opening, ...(stride && { stride }) };
+  const climb = shot.climbs.find(c => time >= c.at && time < c.at + c.duration);
+  if (climb) {
+    const { from, to, fence } = climb;
+    const progress = (time - climb.at) / climb.duration;
+    const lift = 24 * smoothstep(GRIP, .45, progress) * (1 - smoothstep(.54, TOUCHDOWN, progress));
+    const position = progress >= TOUCHDOWN ? to : pointAlong(shot.plan, covered);
+    return { shot, position, frame: 0, opening, lift, left: to.x - from.x < to.y - from.y,
+      climb: { fence, from, to, progress } };
+  }
+  const walk = walkToCar(shot, covered, time);
+  if (remaining === 0) return { shot, ...walk, position: last.to, frame: 1, left: true, lift: 0, opening };
   const walked = covered - shot.door;
   const segment = shot.walk.find((step, index) => {
     const before = shot.walk.slice(0, index).reduce((total, s) => total + s.distance, 0);
     return walked <= before + step.distance;
   }) ?? last;
-  return { shot, position: pointAlong(shot.plan, covered), frame: Math.floor(walked / (WALK_SPEED * WALK_STEP)) % 4,
-    left: segment.left, lift: 0, opening, ...(stride && { stride }) };
+  return { shot, ...walk, frame: Math.floor(walked / (WALK_SPEED * WALK_STEP)) % 4,
+    left: segment.left, lift: 0, opening };
+}
+
+// A tangent arc about the waypoint lets the hips follow the change in
+// direction without stopping or cutting the corner with a single long step.
+export function roundBend(plan: StridePlan, distance: number): Point {
+  const p = pointAlong(plan, distance);
+  for (let i = 1; i < plan.legs.length; i++) {
+    if (plan.crossings?.has(i - 1) || plan.crossings?.has(i)) continue;
+    const leg = plan.legs[i]!, prev = plan.legs[i - 1]!;
+    const r = Math.min(.56, prev.length * .36, leg.length * .36);
+    const gap = Math.abs(distance - leg.start);
+    if (gap >= r) continue;
+    // A quadratic Bézier rounds an ordinary bend. At the porch, two
+    // cubic arcs pass through the exact landing instead. Both constructions
+    // share the mean of the incoming and outgoing tangents at the apex.
+    const offset = (leg.start === plan.doorstep ? -.5 * gap : .25 * r) * (1 - gap / r) ** 2;
+    const dx = (leg.to.x - leg.from.x) / leg.length - (prev.to.x - prev.from.x) / prev.length;
+    const dy = (leg.to.y - leg.from.y) / leg.length - (prev.to.y - prev.from.y) / prev.length;
+    return { x: p.x + offset * dx, y: p.y + offset * dy };
+  }
+  return p;
 }
 
 export const YARD_ESTABLISHING_ZOOM = 1.48;
@@ -479,18 +717,34 @@ export function approachView(shot: ApproachShot, time: number, boarding: View): 
   const from = shot.start === 'grange' ? { cx: 11.42, cy: 7.94 }
     : { cx: 9.25, cy: 10.11 };
   const progress = smoothstep(shot.intro * .5, shot.duration, time);
-  return {
+  const view = {
     ...boarding,
     cx: from.cx + (boarding.cx - from.cx) * progress,
     cy: from.cy + (boarding.cy - from.cy) * progress,
     zoom: YARD_ESTABLISHING_ZOOM + (boarding.zoom - YARD_ESTABLISHING_ZOOM) * progress,
   };
+  // A long detour can go far beyond the original framing. Ease the camera
+  // along with his ground position near the margins, leaving headroom for
+  // a climb and avoiding a vertical camera bob as his boots leave the dirt.
+  const p = roundBend(shot.plan, travelled(shot, time));
+  const foot = project(view, p.x, p.y);
+  const z = view.zoom, ramp = 24 * z;
+  const pan = (over: number) => over <= 0 ? 0 : over < ramp ? over * over / (2 * ramp) : over - ramp / 2;
+  const dx = pan(foot.x + 68 * z - view.x - view.w) - pan(view.x + 68 * z - foot.x);
+  const dy = pan(foot.y + 32 * z - view.y - view.h) - pan(view.y + 118 * z - foot.y);
+  if (!dx && !dy) return view;
+  const { gx, gy } = unproject(view, view.x + view.w / 2 + dx, view.y + view.h / 2 + dy);
+  return { ...view, cx: gx, cy: gy };
 }
 
 export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: ApproachingHero, foot: Point, view: View): void {
   const { shot, frame, left } = hero;
   if (hero.emergence === 0) return;
   const zoom = view.zoom;
+  if (hero.climb) {
+    const pose = climbDrawing(hero);
+    if (pose) return drawClimb(ctx, pose, foot, zoom);
+  }
   if (hero.windowCel !== undefined && shot.window) {
     drawWindowCel(ctx, hero, shot.window, foot, zoom);
     return;
@@ -532,6 +786,7 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
     drawReachCel(ctx, shot.tin, hero.act, shot.oneArmed, foot, view.zoom, hero.lift);
     return;
   }
+  if (hero.run && drawHeroRun(ctx, hero, foot, view)) return;
   if (shot.cycle && hero.stride) {
     drawWalkCel(ctx, hero, hero.stride, foot, view);
     return;
@@ -553,9 +808,6 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
   }
   if (hero.emergence !== undefined && shot.start !== 'window') {
     clipAtSill(ctx, view, shot.start, left ? -1 : 1);
-    // Duck under the lintel and straighten as the trailing boot comes out onto the step.
-    const upright = .76 + .24 * smoothstep(.5, .94, hero.emergence);
-    ctx.translate(foot.x, foot.y); ctx.scale(1, upright); ctx.translate(-foot.x, -foot.y);
   }
   ctx.drawImage(picture.img, rawX * picture.w / rawW, rawY * picture.h / rawH, cellW * picture.w / rawW, cellH * picture.h / rawH,
     foot.x - x * scale, foot.y - y * scale - hero.lift * zoom, cellW * scale, cellH * scale);
@@ -564,40 +816,21 @@ export function drawApproachingHero(ctx: CanvasRenderingContext2D, hero: Approac
 
 /**
  * One painted cel, the point under him on `foot`: a cel of the walk, or of a halt when he stops, stands or sets
- * off. Stepping out of the door it is cut at the sill and ducks under the lintel like the older cels; a fall tips
- * it over like them.
+ * off. The painted doorway masks the body until he clears the sill.
  */
 function drawWalkCel(ctx: CanvasRenderingContext2D, hero: ApproachingHero, stride: Stride, foot: Point, view: View): void {
   const { shot } = hero;
-  const { frames, columns, cellWidth, cellHeight, haltFrames } = WALK;
-  const { footX, footY, height } = WALK[stride.way];
-  const variant = 2 * WAYS.indexOf(stride.way) + (shot.oneArmed ? 1 : 0);
-  const halting = stride.halt !== undefined && shot.halts;
-  let art: Sprite, column: number, row: number, rows: number;
-  if (halting) {
-    // Standing still is a steady pose already; on the move, motion reduced keeps him on it.
-    // A halt row is one row of the atlas (haltFrames ≤ columns).
-    const cel = calmMotion() ? STANDING : Math.min(haltFrames - 1, Math.floor(stride.halt! + 1e-6));
-    art = shot.halts!; column = cel; row = 2 * variant + (stride.row ?? 0); rows = HALT_ROWS;
-  } else {
-    const cel = calmMotion() ? CALM_CEL : Math.floor(walkPhase(stride.phase) * frames) % frames;
-    art = shot.cycle!; column = cel % columns; row = 2 * variant + Math.floor(cel / columns); rows = WALK_ROWS;
-  }
   const zoom = view.zoom;
-  const sx = art.w / (columns * cellWidth);
-  const sy = art.h / (rows * cellHeight);
-  const scale = zoom * HERO_HEIGHT / height;
   ctx.save();
   if (hero.fall) {
     ctx.translate(foot.x, foot.y); ctx.rotate(-1.43 * hero.fall); ctx.scale(1, 1 - .35 * hero.fall); ctx.translate(-foot.x, -foot.y);
   }
   if (hero.emergence !== undefined && shot.start !== 'window') {
     clipAtSill(ctx, view, shot.start, hero.left ? -1 : 1);
-    const upright = .76 + .24 * smoothstep(.5, .94, hero.emergence);
-    ctx.translate(foot.x, foot.y); ctx.scale(1, upright); ctx.translate(-foot.x, -foot.y);
   }
-  ctx.drawImage(art.img, column * cellWidth * sx, row * cellHeight * sy, cellWidth * sx, cellHeight * sy,
-    foot.x - footX * scale, foot.y - footY * scale - hero.lift * zoom, cellWidth * scale, cellHeight * scale);
+  ctx.translate(foot.x, foot.y - hero.lift * zoom);
+  ctx.scale(zoom, zoom);
+  drawHeroStep(ctx, hero, stride);
   ctx.restore();
 }
 

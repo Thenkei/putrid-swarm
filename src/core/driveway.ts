@@ -1,6 +1,6 @@
 import { carManeuver, departureTiming, PARKED, REVERSE_SECONDS, type DepartureRoute } from './car-path';
 import { idx, inGrid, isBuildable } from './map';
-import type { Cell, DeviceInstance, DeviceTypeId, GameState, YardState } from './types';
+import type { Cell, DeviceInstance, DeviceTypeId, GameState, WagonWear, YardState } from './types';
 
 interface Contact {
   readonly at: number;
@@ -110,9 +110,12 @@ export function drivewayImpacts(yard: YardState, route = departurePlan(yard).rou
   return impacts;
 }
 
+const visits = (state: Pick<GameState, 'locations'>) =>
+  Object.values(state.locations).reduce((n, location) => n + location.visits, 0);
+
 /** Match the upcoming departure, including the alternating exits on clear repeat trips. */
 export function wagonPlan(state: Pick<GameState, 'yard' | 'locations'>) {
-  const outings = Object.values(state.locations).reduce((n, location) => n + location.visits, 0);
+  const outings = visits(state);
   const plan = departurePlan(state.yard, outings);
   const impacts = drivewayImpacts(state.yard, plan.route);
   // Only a warning makes the driver take a cleared forward exit to avoid a collision.
@@ -130,4 +133,33 @@ export function driveThroughYard(yard: YardState, impacts = drivewayImpacts(yard
   if (!impacts.length) return yard;
   const changed = new Map(impacts.map(({ after }) => [after.id, after]));
   return { ...yard, devices: yard.devices.map(device => changed.get(device.id) ?? device) };
+}
+
+// Each trip spatters a fraction of the still-clean paint. On old saves the
+// current outbound stop is the one departure that hasn't earned a visit yet.
+const CLEAN_FRACTION = .85;
+
+export function wagonWear(state: GameState): WagonWear {
+  return state.wagon ?? {
+    mud: 1 - CLEAN_FRACTION ** (visits(state) + Number(!!state.outbound)),
+    scratches: 0,
+  };
+}
+
+export function scuffedBy(scratches: number, hit: DrivewayImpact): number {
+  return Math.min(1, scratches + (hit.after.broken ? .32 : .12));
+}
+
+/** Commit the same contacts to the car and yard, even when the drive is skipped.
+ * A roadside stop, its continuation and the return all share one departure. */
+export function passDriveway(state: GameState): GameState {
+  if (state.phase !== 'day' || state.outbound || (state.where !== 'home' && state.where !== 'road')) return state;
+  const { impacts } = wagonPlan(state);
+  const wear = wagonWear(state);
+  const mud = state.where === 'home' ? 1 - CLEAN_FRACTION * (1 - wear.mud) : wear.mud;
+  return {
+    ...state,
+    yard: driveThroughYard(state.yard, impacts),
+    wagon: { mud, scratches: impacts.reduce(scuffedBy, wear.scratches) },
+  };
 }

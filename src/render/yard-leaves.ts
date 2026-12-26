@@ -1,4 +1,5 @@
 import { HOUSE_CENTER, PROPS } from '../core/map';
+import { calmMotion } from './lighting';
 import { clamp01, hash2, smoothstep } from './noise';
 import { TH, TW, type Rot } from './projection';
 import { DEPTH_SORTED_TREES } from './scenery';
@@ -45,8 +46,23 @@ export function settleLeaf(leaf: YardLeaf, age: number, alongX: number, alongY: 
     alpha: leaf.alpha * (1 - smoothstep(.62 * linger, linger, age)) };
 }
 
+/** Accumulate the push of the gust since release, in wind-seconds. A dying
+ * gust slows a leaf without pulling it back towards the branch. Integrating
+ * between fixed samples keeps the path independent of frame rate and seeks. */
+export function leafDrift(released: number, age: number, x: number, y: number, trait: number): number {
+  let drift = 0, from = windAt(released, x, y, trait, 0);
+  for (let second = 0; second < age; second++) {
+    const to = windAt(released + second + 1, x, y, trait, 0);
+    const dt = Math.min(1, age - second);
+    drift += dt * (from + .5 * dt * (to - from));
+    from = to;
+  }
+  return drift;
+}
+
 /** One yard clock and the same gust that bends the branches, sampled along each fall. */
 export function* fallingLeaves(time: number): Generator<YardLeaf> {
+  if (calmMotion()) return;
   for (const [i, source] of sources.entries()) {
     const cycle = Math.floor((time + source.start) / source.period);
     const released = cycle * source.period - source.start;
@@ -57,17 +73,18 @@ export function* fallingLeaves(time: number): Generator<YardLeaf> {
     if (age >= fall + linger) continue;
 
     const t = Math.min(age, fall), progress = t / fall;
-    const sample = windAt(released + t * .52, source.x, source.y, trait, 0);
-    const twitch = (Math.sin(t * (2.1 + trait) + i) - Math.sin(i)) * .16 * progress;
-    const gust = t * (.16 + .58 * sample) + twitch;
+    const drift = leafDrift(released, t, source.x, source.y, trait);
+    const bank = t * (2.8 + trait) + i;
+    const flutter = Math.sin(bank) * .32 * Math.sin(progress * Math.PI);
+    const gust = t * .16 + .58 * drift + flutter;
     const spread = hash2(i, cycle, 63) - .5;
     const alongX = .65 * gust + source.inwardX * (.38 + t * .34) - source.inwardY * spread;
     const alongY = -.60 * gust + source.inwardY * (.38 + t * .34) + source.inwardX * spread;
     const leaf: YardLeaf = {
       x: source.x + alongX, y: source.y + alongY,
       height: Math.max(0, source.height * (1 - progress ** 1.34) + Math.sin(t * 3.9 + i) * 6 * progress * (1 - progress)),
-      size: 2.6 + hash2(i, 3, 25) * 1.85, angle: i + t * (1.1 + 1.7 * trait) + .32 * Math.sin(t * 1.9 + i),
-      turning: .38 + .62 * Math.abs(Math.sin(t * (2.8 + trait) + i)),
+      size: 2.6 + hash2(i, 3, 25) * 1.85, angle: i + t * (1.1 + 1.7 * trait) + .45 * Math.cos(bank),
+      turning: .22 + .78 * Math.abs(Math.sin(bank)),
       alpha: .88 * smoothstep(0, .34, age), colour: i,
     };
     yield age < fall ? leaf : settleLeaf(leaf, age - fall, alongX / fall * .38, alongY / fall * .38, linger);

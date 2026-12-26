@@ -1,3 +1,4 @@
+import { wagonCondition } from '../core/wagon-condition';
 import { shouldPlayCrossing } from '../core/crossing';
 import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
 import { journey, roadMotion } from '../core/journey';
@@ -165,7 +166,8 @@ export class RoadsideScene implements Scene {
     const time = parked?.seconds ?? (calmMotion() ? 0 : journey(state, true, this.stop).seconds);
     const metres = parked?.metres ?? roadMotion(time, true).remaining;
     const dusk = 1 - state.hoursLeft / DAY_HOURS;
-    if (!countryRoad(ctx, state.seed + state.day * 17, metres, 0, 0, true, this.stop, time, dusk, oneArmed(state))) return;
+    if (!countryRoad(ctx, state.seed + state.day * 17, metres, 0, 0, true, this.stop, time, dusk,
+      oneArmed(state), { ...wagonCondition(state), load: 0 })) return;
     applyDayGrade(ctx, { x: 0, y: 0, w: STAGE_W, h: STAGE_H }, dusk);
     return frame;
   }

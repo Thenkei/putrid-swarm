@@ -1,12 +1,15 @@
+import { wagonCondition } from '../core/wagon-condition';
 // A short beat in the old break between the refuge and the village, and back with the boot full.
 
 import { refugeWear } from '../core/refuge';
 import type { Approach } from '../core/journey';
 import { RoadDrive } from './road-drive';
+import { DepartureAudio } from './departure-audio';
+import { departureBrush, landingLeaves } from '../render/departure-ground';
 import { stoveOnPorch } from '../core/stove';
 import { HOUSE_MAX_HP } from '../core/data/devices';
 import { MOON_NIGHT, packTrail, wreckSector } from '../core/epics';
-import { wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
+import { scuffedBy, wagonPlan, type WagonPlan, type DrivewayImpact } from '../core/driveway';
 import { DAY_HOURS } from '../core/data/locations';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import type { GameState } from '../core/types';
@@ -24,11 +27,11 @@ import { approachView, heroApproachShot, sampleApproach, type ApproachShot } fro
 import { applyDayGrade, calmMotion } from '../render/lighting';
 import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
-import { CAT_BONNET_AT, CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
+import { CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { drivewayDevices } from '../render/driveway-devices';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type View } from '../render/world';
 import { drawPlate, oneArmed, tripLine } from './common';
-import { leavingValley } from '../core/journey';
+import { BRAKING_SECONDS, leavingValley, roadMotion } from '../core/journey';
 import { houseInMirror } from '../render/escape-film';
 
 // On an uneventful repeat outing, join the same shot mid-turn.
@@ -76,6 +79,9 @@ export class TravelScene implements Scene {
   private disembark: ReturnType<typeof carDepartureShot> = null;
   private approach: ApproachShot | null = null;
   private catWake: number | null = null;
+  private contacts?: DepartureAudio;
+  private passage?: ReturnType<typeof departureBrush>;
+  private yardStart = 0;
   private stills = false;
   private boardingStart = 0;
   private roadStart = 0;
@@ -123,11 +129,16 @@ export class TravelScene implements Scene {
       const plate = variants[outings % variants.length];
       if (plate && sprite(plate)) this.plate = plate;
       const armless = oneArmed(departure);
-      const full = !outings || (armless && !departure.flags['fm:thought:arm']) || !!this.plan?.warning || this.impacts.size > 0;
+      const eventful = !outings || (armless && !departure.flags['fm:thought:arm']) || !!this.plan?.warning || this.impacts.size > 0;
       this.stills = calmMotion();
-      if (full || !this.stills) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      if (eventful || !this.stills) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
+      // Check the yard before the wagon leaves. A climb is worth showing
+      // even on a repeat outing with a completely clear driving route.
+      const approach = this.shot ? heroApproachShot(this.stills ? 0 : outings, armless,
+        departure.yard.houseHp / HOUSE_MAX_HP, departure.yard.devices) : null;
+      const full = eventful || !!approach?.climbs.length;
       if (this.shot && full) {
-        this.approach = heroApproachShot(this.stills ? 0 : outings, armless, departure.yard.houseHp / HOUSE_MAX_HP);
+        this.approach = approach;
         if (this.approach && sprite('yard_cat')) this.catWake = catWakeTime(this.approach);
         if (this.stills && !this.approach) this.shot = null;
       }
@@ -152,6 +163,11 @@ export class TravelScene implements Scene {
       }
       if (full && !this.approach) this.departureLine(departure);
       if (this.firstBreak && !this.shot) this.reactToBreak();
+      if (this.shot && !this.stills) {
+        this.yardStart = this.app.time;
+        this.passage = departureBrush(this.approach, this.shot.route, this.boardingStart + this.shot.rollAt, this.yardStart);
+        this.contacts = new DepartureAudio(this.shot, this.approach, this.boardingStart, this.impacts, departure.yard, this.catWake);
+      }
     }
     if (cargo?.resume) {
       this.engineStopped = true;
@@ -263,10 +279,12 @@ export class TravelScene implements Scene {
     if (this.options.departure) {
       // The boarding line uses the shared voice channel, unlike the radio.
       hush();
-      audio.fadeOut('yard_cat', .08);
-      audio.fadeOut('moped_door', .12);
-      audio.fadeOut('car_latch', 0.18);
-      audio.fadeOut('wagon_gravel', .06);
+      if (this.contacts) this.contacts.stop();
+      else {
+        audio.fadeOut('moped_door', .12);
+        audio.fadeOut('car_latch', 0.18);
+      }
+      if (!this.approach) audio.fadeOut('wagon_gravel', .06);
     }
     // A roadside conversation starts on the same painted stop, even if the
     // player skipped during boarding. Never capture the fade or a moving pose.
@@ -314,38 +332,17 @@ export class TravelScene implements Scene {
     const approach = this.approach;
     const { boardingStart, roadStart } = this;
     const crossed = (at: number): boolean => previous < at && this.time >= at;
+    this.contacts?.advance(previous, this.time);
     if (approach) {
       const doorIntact = approach.start !== 'window' && (this.options.departure?.yard.barricades[approach.start].hp ?? 0) > 0;
-      for (const cue of approach.cues) {
-        const audible = cue.sound === 'moped_door' ? doorIntact : !this.stills;
-        if (audible && crossed(cue.at)) {
-          if (cue.sound === 'step_gravel') audio.play(cue.sound, .32, 1 + .06 * Math.sin(cue.at * 11));
-          else audio.play(cue.sound, .6);
-        }
-      }
-      if (!this.stills && this.catWake !== null) {
-        if (crossed(this.catWake + .07)) audio.play('yard_cat', .85);
-        if (crossed(this.catWake + CAT_BONNET_AT)) audio.play('cat_bonnet', .65);
-        if (crossed(this.catWake + CAT_LANDS_AT)) audio.play('step_gravel', .30, 1.32);
-      }
+      if (this.stills && doorIntact && approach.cues.some(cue => cue.sound === 'moped_door' && crossed(cue.at))) audio.play('moped_door', .6);
       if (this.options.departure && crossed(boardingStart)) this.departureLine(this.options.departure);
     }
     if (shot) {
-      if (crossed(this.stills ? STILL_SEATED : boardingStart + shot.latchAt)) audio.play('car_latch');
+      if (this.stills && crossed(STILL_SEATED)) audio.play('car_latch');
       if (crossed(this.stills ? STILL_SEATED + .12 : boardingStart + shot.ignitionAt)) this.startEngine();
       if (crossed(this.stills ? STILL_ROAD : boardingStart + shot.forwardAt)) audio.setAmbience('car', 1);
-      if (!this.stills) {
-        if (shot.reverseEnd && crossed(boardingStart + shot.rollAt + .15)) audio.play('wagon_gravel', .6, .84);
-        if (crossed(boardingStart + shot.forwardAt + .23)) audio.play('wagon_gravel', .8, 1.08);
-        if (crossed(roadStart - .25)) audio.play('hedge_leaves', .32, .78);
-        for (const hit of this.impacts.values()) {
-          if (crossed(boardingStart + shot.rollAt + hit.at)) {
-            if (hit.after.broken) audio.play('broken', .8);
-            else audio.play('horn', .42);
-            if (hit === this.firstBreak) this.reactToBreak();
-          }
-        }
-      }
+      if (!this.stills && this.firstBreak && crossed(boardingStart + shot.rollAt + this.firstBreak.at)) this.reactToBreak();
       if (crossed(roadStart)) {
         this.summary.hidden = false;
         if (this.stills && this.firstBreak) this.reactToBreak();
@@ -357,6 +354,10 @@ export class TravelScene implements Scene {
     if (this.drive && this.time >= roadStart) {
       const wasDriving = this.drive.driving;
       this.drive.update(Math.min(dt, this.time - roadStart));
+      const left = this.drive.secondsToStop - (this.recapAt === null ? 0 : this.time - this.recapAt);
+      if (left < BRAKING_SECONDS && left + dt > 0) {
+        audio.roadNoise(roadMotion(left, true).speed / roadMotion(BRAKING_SECONDS, true).speed);
+      }
       if (this.drive.driving) {
         if (this.readLoad) this.saveDrive();
         return;
@@ -396,13 +397,14 @@ export class TravelScene implements Scene {
     if (!showBoot && (this.held || !shot)) return this.paintRoad(ctx, 'stop');
     if (!this.held && shot && (!showBoot || age < shot.latchAt + .18)) {
       const yard = state.yard;
+      const wagon = wagonCondition(state);
       const houseHpRatio = yard.houseHp / HOUSE_MAX_HP;
       const time = this.app.time;
       drawWorld(ctx, BOARDING_VIEW, {
         time, night: false, daylightProgress: dusk, wear: refugeWear(state),
         mopedWreck: wreckSector(state), porchStove: stoveOnPorch(state), laundrySheet: state.day === MOON_NIGHT,
-        packTrail: packTrail(state), houseHpRatio, carPresent: true, exhaustAge: age,
-        departingCar: departingCar(shot, Math.max(0, shot.latchAt + .1 - age), dusk),
+        packTrail: packTrail(state), houseHpRatio, carPresent: true, wagon, exhaustAge: age,
+        departingCar: departingCar(shot, Math.max(0, shot.latchAt + .1 - age), dusk, undefined, undefined, wagon.load),
         devices: yard.devices.map(d => dayDeviceVisual(d)), barricades: yard.barricades, decals: yard.decals, enemies: [], particles: [],
       });
       applyDaylight(ctx, BOARDING_VIEW, dusk, houseLights(BOARDING_VIEW.rot, yard.barricades, houseHpRatio), time);
@@ -469,8 +471,16 @@ export class TravelScene implements Scene {
         }
       }
       const devices = drivewayDevices(yard, this.impacts, this.stills ? -1 : boardingTime - shot.rollAt, particles);
+      const wagon = wagonCondition(departure);
+      let scratches = wagon.scratches;
+      for (const hit of this.impacts.values()) {
+        if (boardingTime >= shot.rollAt + hit.at) scratches = scuffedBy(scratches, hit);
+      }
       drawWorld(ctx, view, {
-        time: this.app.time,
+        wagon: { ...wagon, scratches },
+        time: this.stills ? this.app.time : this.yardStart + this.time,
+        ...(this.passage && { brushPassage: this.passage }),
+        ...(!this.stills && approach?.climbs.length && { disturbedLeaves: landingLeaves(approach, this.time) }),
         night: false,
         daylightProgress: dusk,
         wear: refugeWear(departure),
@@ -485,7 +495,8 @@ export class TravelScene implements Scene {
         departureRoute: shot.route,
         homesteadLife: { day: departure.day, hornAge: this.stills || boardingTime < shot.ignitionAt ? -1 : boardingTime - shot.ignitionAt },
         ...(cat && { yardCat: cat }),
-        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk, this.approach && sampleApproach(this.approach, this.approach.duration).stride?.way) }),
+        ...(hero ? { approachingHero: hero } : { departingCar: departingCar(shot, boardingTime, dusk,
+          approach?.plan.legs.at(-1)?.way, this.impacts, wagon.load) }),
         ...(hero && hero.shot.start !== 'window' && hero.opening > 0 && { houseDoor: { sector: hero.shot.start, open: hero.opening } }),
         devices,
         barricades: yard.barricades,
@@ -529,7 +540,7 @@ export class TravelScene implements Scene {
     else if (!this.done && this.readLoad) this.saveDrive();
   }
 
-  exit(): void { this.drive?.stop(); }
+  exit(): void { this.contacts?.stop(); this.drive?.stop(); }
   onKeyDown(code: string, event?: KeyboardEvent): void {
     if (event?.ctrlKey || event?.metaKey || event?.altKey) return;
     if (code === 'KeyT' && this.held && this.options.load?.report.repairs) return this.finish(true);

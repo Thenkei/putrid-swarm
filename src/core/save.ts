@@ -387,6 +387,11 @@ export function deserialize(raw: string, night: 'yard' | 'nightfall' = 'yard'): 
 
   // A count that is not one is dropped: the run then has what a new one starts with (core/shells.ts).
   if (!isCount(campaign['shells'])) delete campaign['shells'];
+  // Only permanent wear is saved. The boot and the ford follow the current trip.
+  const wagon = campaign['wagon'];
+  if (isRecord(wagon) && isFraction(wagon.mud) && isFraction(wagon.scratches)) {
+    campaign['wagon'] = { mud: wagon.mud, scratches: wagon.scratches };
+  } else delete campaign['wagon'];
   const parsed = { ...campaign, ...(journal && { journal }), ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.
   const tracks = validTracks(parsed.lastNight?.tracks) ? parsed.lastNight.tracks : undefined;
