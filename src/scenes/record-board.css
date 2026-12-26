@@ -40,10 +40,12 @@
 .record-aisle[data-hit] { cursor: auto; }
 .record-shopper { filter: drop-shadow(2px 1px 1px #11080585); }
 .record-vinyl { filter: drop-shadow(0 1px 1px #ffdb8d); }
-.record-arc, .record-contact, .record-crack {
+.record-arc, .record-contact, .record-crack, .record-tip, .record-clink {
   fill: none; stroke: #ffe6ad; stroke-width: 3;
   stroke-linecap: round; filter: drop-shadow(0 1px 1px #070400);
 }
+.record-clink { stroke: #ffedc8; stroke-width: 2; }
+.record-tip { stroke-linejoin: round; }
 .record-arc { stroke-dasharray: 1 11; }
 .record-contact { fill: #27170fb8; }
 .record-mouth, .record-outline {
@@ -53,7 +55,8 @@
 .record-outline { display: none; }
 .record-aisle[data-aim=baskets] .record-outline { display: block; fill: #2413098a; }
 .record-aisle[data-aim=baskets] .record-contact { stroke-width: 2; r: 2.5px; }
-.record-aisle[data-landing=inside] :is(.record-mouth, .record-outline, .record-contact) { stroke: #e1ffaa; }
+.record-aisle[data-guide=full][data-landing=inside] :is(.record-mouth, .record-outline, .record-contact) { stroke: #e1ffaa; }
+.record-aisle[data-guide=partial] :is(.record-contact, .record-outline) { display: none; }
 .record-aisle[data-landing=rim] :is(.record-outline, .record-contact) { stroke: #ffac5c; }
 .record-aisle[data-aim=window] .record-contact { stroke: #ff7851; }
 .record-aisle[data-hit] .record-contact { stroke: #ff7851; }

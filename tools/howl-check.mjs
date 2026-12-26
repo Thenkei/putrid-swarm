@@ -174,7 +174,13 @@ async function keyboard({ page, read, open, collected }) {
   const { x } = await micAt(page);
   await page.keyboard.down('Shift');
   await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '1.00');
+  await page.locator('.howl-returning').waitFor();
+  const attention = () => page.locator('.howl-alert').evaluate(node => parseFloat(node.getAttribute('stroke-dasharray')));
+  const before = await attention();
   await page.keyboard.up('Shift');
+  await page.locator('.howl-diverted').waitFor();
+  await page.waitForFunction(before => parseFloat(document.querySelector('.howl-alert').getAttribute('stroke-dasharray')) < before, before);
+  assert.equal((await read()).paidSearch.move.heads, 0, 'throwing the echo calms the listener without turning a head');
   await page.waitForFunction(() => document.querySelector('.howl-guard')?.getAttribute('opacity') === '0.00');
   await page.keyboard.down('ArrowRight');
   // Wait on the game's clamped movement, not the wall clock on a busy machine.
@@ -232,7 +238,10 @@ async function phone({ page, read, open, collected, shot }) {
   let at = await place({ x: 60, y: 60 });
   await finger.down(at);
   assert.ok((await micAt(page)).x < 5, 'it does not jump under the finger');
+  await page.locator('.howl-returning').waitFor();
   await finger.up();
+  await page.locator('.howl-diverted').waitFor();
+  await shot('howl-diverted');
   const to = async goal => {
     const mic = await micAt(page);
     // Let the last note die without starting a new touch just as the real room comes back.

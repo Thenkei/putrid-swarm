@@ -1,6 +1,8 @@
 // Development only. Play the actual search panels with isolated deals and no campaign.
 import './puzzle-lab.css';
 import { FAILED_ATTEMPT_NOISE } from '../core/street-noise';
+import { practiceFind, type FindItem } from '../core/search-find';
+import { findPortrait } from '../scenes/search-stories';
 import { LOCATIONS, SEARCH_HOURS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
 import { PUZZLE_LEVELS, puzzleLevel, type PuzzleLevel } from '../core/difficulty';
@@ -34,6 +36,7 @@ let opened: Spot | undefined;
 let seed = 0;
 let level = PUZZLE_LEVELS.find(l => l === Number(params.get('level'))) ?? 0;
 let outcome = '';
+let find: FindItem | undefined;
 let costs = '';
 let ready = false;
 const tried = new Set<string>();
@@ -98,15 +101,19 @@ function open(spot: Spot, deal = Math.floor(Math.random() * 0x100000000)): void 
       try { sessionStorage.setItem(sessionKey, [...solved].join(',')); } catch { /* Keep the in-memory tally. */ }
     }
     outcome = (full ? '✓ ' : '½ ') + name;
+    find = practiceFind(entry, full);
     costs = [!full && line('Une boîte sur deux', 'One box of two'), durationLabel(spent),
       noise ? s.streetNoise.label + ' +' + noise : line('Sans bruit', 'Quiet')].filter(Boolean).join(' · ');
     close();
   };
   const current: ScavengePanel = new ScavengePanel(puzzle, name, entry, def.plate, spotRng(seed, id, entry.key, 'lab'), level,
     () => finish(true), close, () => {},
-    (message, present = show => show()) => present(() => current.showFailure(message, () => open(spot, deal),
-      { practice: { spent, noise: noise + FAILED_ATTEMPT_NOISE } })),
-    amount => { noise += amount; }, {
+    (message, present = show => show()) => {
+      noise += FAILED_ATTEMPT_NOISE;
+      current.hearStreet(noise);
+      present(() => current.showFailure(message, () => open(spot, deal), { practice: { spent, noise } }));
+    },
+    amount => { noise += amount; current.hearStreet(noise); }, {
       mowerPresent: level === 0, takeBox: () => finish(false),
       onFumble: minutes => {
         spent += minutes / 60;
@@ -179,8 +186,12 @@ function render(): void {
       el('button', { class: 'lab-next', disabled: !ready, text: nextTitle, onClick: () => open(next) }),
       opened && el('button', { text: L('Rejouer', 'Replay'), onClick: () => open(opened!, seed) }),
     ]),
-    el('p', { text: costs || (opened ? tally + L(' · Rejouer garde la donne.', ' · Replay keeps the deal.') : L('13 jeux à essayer sans toucher à la partie.', 'Try all 13 games without changing your save.')) }),
+    outcome ? el('p', { class: 'lab-find' }, [
+      find ? findPortrait(find) : null,
+      el('span', {}, [el('strong', { text: outcome }), costs]),
+    ]) : el('p', { text: opened ? tally + L(' · Rejouer garde la donne.', ' · Replay keeps the deal.') : L('13 jeux à essayer sans toucher à la partie.', 'Try all 13 games without changing your save.') }),
   ]);
+  summary.querySelector('.lab-find')?.setAttribute('role', 'status');
   const pins: HTMLElement[] = [];
   const groups = LOCATION_IDS.map(id => {
     const names = s.spot[id] as Readonly<Record<string, string>>;
@@ -217,6 +228,7 @@ function render(): void {
   const map = assetUrl(panel && opened ? LOCATIONS[opened.id].plate : 'plate_map');
   stage.style.backgroundImage = map ? `url("${map}")` : '';
   town.replaceChildren(...pins, el('div', { class: 'lab-caption' }, [
+    outcome && find ? findPortrait(find) : null,
     el('strong', { text: outcome || L('Le village','The village') }),
     el('span', { text: costs || (ready ? L('Choisissez un lieu ou une fouille dans le carnet.', 'Choose a location or a search from the list.') : L('Chargement…', 'Loading…')) }),
   ]));

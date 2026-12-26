@@ -39,11 +39,12 @@ function passerBy(i: number, still: boolean): { readonly root: SVGElement; turn(
   const left = x + i * step, middle = left + width / 2;
   const [away, turned] = (['street-away', 'street-turned'] as const).map(name =>
     svg('g', {}, [within(left, y, width, height, [painted(name, left - i * width, y, width * HOWL.heads, height)])])) as [SVGElement, SVGElement];
-  const root = svg('g', {}, [away, turned]);
+  const pose = svg('g', {}, [away, turned]);
+  const root = svg('g', { class: 'howl-listener' }, [pose]);
   let goal = 0, at = 0;
   const show = (): void => {
     // Edge on halfway round, which is where one drawing takes over from the other.
-    setSvg(root, { transform: `translate(${middle} 0) scale(${Math.max(0.05, Math.abs(1 - 2 * at)).toFixed(3)} 1) translate(${-middle} 0)` });
+    setSvg(pose, { transform: `translate(${middle} 0) scale(${Math.max(0.05, Math.abs(1 - 2 * at)).toFixed(3)} 1) translate(${-middle} 0)` });
     setSvg(away, { display: at < 0.5 ? 'inline' : 'none' });
     setSvg(turned, { display: at < 0.5 ? 'none' : 'inline' });
   };
@@ -90,12 +91,14 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   const body = svg('g', {}, [painted('mic', -11, -9.5, 22, 60)]);
   // The brass guard cups the head. Its point faces the weaker echo when there is one.
   const guard = svg('path', { class: 'howl-guard', d: 'M-8 12A15 15 0 1 1 8 12' });
+  const echo = svg('circle', { class: 'howl-echo', pathLength: 100 });
+  const reflected = svg('path', { class: 'howl-reflected', d: 'M-4 -14Q8 0 -4 14 M-9 -9Q-2 0 -9 9' });
   const cue = svg('path', { class: 'howl-cue', d: 'M18 -6L29 0 18 6 20 0Z' });
-  const mic = svg('g', {}, [body, guard, cue, hush]);
+  const mic = svg('g', {}, [body, guard, echo, cue, hush]);
   const lead = ['ink', 'rubber', 'shine'].map(layer => svg('path', { class: `howl-lead howl-lead-${layer}` }));
   const picture = view('howl-scene', [svg('g', {}, [
     painted('howl-room', 0, 0, 480, 168), ...street.map(({ root }) => root),
-    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, pocket, ...lead, warning, mic,
+    svg('g', { transform: 'translate(72 160)' }, [shade(66, 9)]), amp, ...waves, pocket, ...lead, warning, reflected, mic,
   ])]);
 
   const swell = el('i', { class: 'howl-level' });
@@ -123,6 +126,8 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
 
   let time = 0;
   let level = howl.level;
+  let origin = howl.mic;
+  let returning = false;
   /** How far behind it swings, and where it was a frame ago. */
   let swung = 0;
   let before = howl.mic.x;
@@ -131,6 +136,17 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     before = howl.mic.x;
     const goal = still ? 0 : Math.max(-MIC.swing, Math.min(MIC.swing, speed * 0.09));
     swung += (goal - swung) * (1 - Math.exp(-dt * 9));
+  };
+  const prompt = (quieter: Point | null): string => {
+    if (howl.heads === HOWL.heads) return s.caught;
+    if (!live) return s.take;
+    if (howl.level === 0) return s.keep;
+    if (returning) return s.cast;
+    if (howl.distraction > 0) return s.away;
+    if (howl.dipped) return howl.canEcho ? s.bait : s.drops;
+    if (!howl.cupped) return s.seek;
+    if (!quieter) return s.sweep;
+    return quieter.x > 0 ? s.right : quieter.x < 0 ? s.left : quieter.y < 0 ? s.up : s.down;
   };
   const draw = (): void => {
     const shake = live && !still ? level : 0;
@@ -154,11 +170,40 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     const quieter = live && howl.cupped ? howl.quieter : null;
     setSvg(guard, { opacity: howl.cupped ? 1 : 0, transform: `rotate(${lean.toFixed(1)})` });
     setSvg(cue, { opacity: quieter ? 1 : 0, transform: quieter ? `rotate(${Math.atan2(quieter.y, quieter.x) * 180 / Math.PI})` : '' });
-    const urgent = howl.attention >= 0.65 && howl.level > 0;
+    // The echo closes on the grille. Uncover as it arrives to send it over
+    // the wall. A listener leans in toward the mic, or away after the throw.
+    const ring = live ? howl.echo : null;
+    if (ring === 1 && !returning) audio.play('radio_knob', .26, 1.25);
+    returning = ring === 1;
+    const relief = live ? howl.distraction : 0;
+    setSvg(echo, ring === null ? { opacity: 0 } : {
+      r: still ? 19 : 17 + 15 * (1 - ring), opacity: Math.min(1, ring * 3),
+      'stroke-dasharray': `${100 * ring} 100`, transform: 'rotate(-90)',
+    });
+    bench.classList.toggle('howl-returning', returning);
+    bench.classList.toggle('howl-diverted', relief > 0);
+    const listener = { x: STREET.x + STREET.step * howl.heads + STREET.width / 2, y: STREET.y + STREET.height + 4 };
+    if (!still) {
+      const lean = live ? relief > 0 ? 9 * Math.sin(Math.PI * relief) : -6 * howl.attention : 0;
+      street.forEach(({ root }, i) => {
+        if (i === howl.heads) setSvg(root, { transform: `rotate(${lean.toFixed(2)} ${listener.x} ${listener.y})` });
+        else root.removeAttribute('transform');
+      });
+      const along = Math.min(1, (1 - relief) * 2.8);
+      if (along < 1) {
+        const x = CORNER.x + origin.x, y = CORNER.y + origin.y;
+        const dx = listener.x - x, dy = listener.y - y;
+        setSvg(reflected, {
+          opacity: Math.min(1, (1 - along) * 4),
+          transform: move({ x: x + along * dx, y: y + along * dy }) + ` rotate(${Math.atan2(dy, dx) * 180 / Math.PI})`,
+        });
+      } else setSvg(reflected, { opacity: 0 });
+    } else setSvg(reflected, { opacity: 0 });
+    const urgent = relief === 0 && howl.attention >= 0.65 && howl.level > 0;
     warning.classList.toggle('urgent', urgent);
     setSvg(warning, {
       opacity: live ? 1 : 0,
-      transform: move({ x: STREET.x + STREET.step * howl.heads + STREET.width / 2, y: STREET.y + STREET.height + 4 }),
+      transform: move(listener),
     });
     setSvg(alert, { 'stroke-dasharray': `${howl.attention.toFixed(3)} 1` });
     waves.forEach((wave, i) => {
@@ -176,21 +221,21 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     gauge.classList.toggle('loud', level > 0.66);
     // A reader is told in steps it can follow, and of silence only when it is one.
     gauge.setAttribute('aria-valuenow', String(Math.ceil(howl.heard * 10) * 10));
-    const guide = !quieter ? s.sweep : quieter.x > 0 ? s.right : quieter.x < 0 ? s.left : quieter.y < 0 ? s.up : s.down;
-    const told = !live ? s.take : howl.level === 0 ? s.keep : howl.dipped ? s.drops : howl.cupped ? guide : s.seek;
-    grip.classList.toggle('urgent', live && urgent);
-    const message = live && urgent ? `${s.warn} · ${told}` : told;
+    const told = prompt(quieter);
+    const warn = live && urgent && !returning;
+    grip.classList.toggle('urgent', warn);
+    const message = warn ? `${s.warn} · ${told}` : told;
     if (grip.textContent !== message) grip.textContent = message;
   };
   const sing = (): void => {
     const note = NOTES[Math.min(howl.dead, NOTES.length - 1)]!;
     // It never quite holds its pitch.
-    audio.hum('pa_howl', live && howl.level > 0 ? 0.1 + 0.9 * level : 0, note * (1 + 0.34 * howl.level) * (1 + 0.008 * Math.sin(time * 33)));
+    audio.hum('pa_howl', live && howl.level > 0 ? 0.1 + 0.9 * level : 0, note * (1 + 0.34 * howl.level - .12 * howl.distraction) * (1 + 0.008 * Math.sin(time * 33)));
   };
   const quiet = (): void => {
     live = false;
     pushing = null;
-    howl.cupped = false;
+    howl.uncover(false);
     cupping.clear();
     held.clear();
     showHeld(grip, false);
@@ -200,6 +245,14 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
 
   const held = new Set<string>();
   const cupping = new Set<string>();
+  const uncover = (intentional: boolean): void => {
+    if (!live || pushing !== null || cupping.size) return;
+    if (howl.uncover(intentional)) {
+      origin = howl.mic;
+      audio.play('radio_squelch', .28, .85);
+    }
+    draw();
+  };
   const take = (): boolean => {
     if (live) return true;
     if (!desk.gesture()) return false;
@@ -213,7 +266,10 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   showHeld(grip, false);
   grip.addEventListener('click', take);
   // One finger may keep the cover on while the other moves the mic.
-  pressed(grip, () => { if (take()) cupping.add('pointer'); }, () => cupping.delete('pointer'), { twoHanded: true });
+  pressed(grip, () => { if (take()) cupping.add('pointer'); }, event => {
+    cupping.delete('pointer');
+    uncover(event.type === 'pointerup');
+  }, { twoHanded: true });
   grip.addEventListener('keydown', event => {
     if (event.key === 'Shift' || event.key === ' ') {
       if (event.key === ' ') {
@@ -227,8 +283,11 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     event.preventDefault();
     if (live) held.add(event.key);
   });
-  grip.addEventListener('keyup', event => { held.delete(event.key); cupping.delete(event.key); });
-  grip.addEventListener('blur', () => { held.clear(); cupping.clear(); });
+  grip.addEventListener('keyup', event => {
+    held.delete(event.key);
+    if (cupping.delete(event.key)) uncover(true);
+  });
+  grip.addEventListener('blur', () => { held.clear(); cupping.clear(); uncover(false); });
 
   /** From the pointer to the mic: a finger pushes it from wherever it lies, so as not to cover it; a mouse has it in hand. */
   let from: Point = { x: 0, y: 0 };
@@ -236,13 +295,19 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
     const { x, y } = pointIn(picture, event);
     howl.carry({ x: x + from.x, y: y + from.y });
   };
+  let lifted = false;
+  picture.addEventListener('pointerup', event => { lifted = (event as PointerEvent).pointerId === pushing; });
   holdInPicture(picture, event => {
     if (!take()) return;
     const { x, y } = pointIn(picture, event);
     pushing = event.pointerId;
     from = event.pointerType === 'mouse' ? { x: -CORNER.x, y: -CORNER.y } : { x: howl.mic.x - x, y: howl.mic.y - y };
     follow(event);
-  }, () => { pushing = null; }, { twoHanded: true });
+  }, () => {
+    pushing = null;
+    uncover(lifted);
+    lifted = false;
+  }, { twoHanded: true });
   picture.addEventListener('pointermove', event => {
     const pointer = event as PointerEvent;
     if (!live || (pushing === null ? pointer.pointerType !== 'mouse' : pointer.pointerId !== pushing)) return;
@@ -288,6 +353,7 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
           return desk.succeed();
         case 'found':
           listen();
+          for (const one of street) one.update(TURN_SECONDS);
           count();
           quiet();
           return desk.miss(s.found, bench);

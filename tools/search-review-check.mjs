@@ -63,6 +63,7 @@ async function visit(lang,touch) {
     await act(spot(0));
     await lift(false);
     const failed=await read();
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'1');
     const expected=prepareSearch(before,0).value.failure;
     // The first save also writes the opening journal and creates the rewind history.
     for(const field of ['hoursLeft','where','outing','inventory','rng','flags','locations','totals'])
@@ -111,9 +112,13 @@ async function visit(lang,touch) {
     await resume();
     assert.match(await text(spot(0)),/lot réduit|reduced haul/i);
     await act(spot(0));
+    assert.equal(await page.locator('.salvage-photo .search-window').getAttribute('data-step'),'1');
     await lift(false);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'2');
     const second=await read();
     await act('.salvage-retry');
+    assert.equal(await page.locator('.salvage-photo .search-window').getAttribute('data-step'),'2');
+    await shot('listening');
     const retry=prepareSearch(second,0).value;
     const {paidSearch,...charged}=await read();
     assert.equal(paidSearch.move.kind,'start');
@@ -121,6 +126,8 @@ async function visit(lang,touch) {
     await lift(true);
     await page.locator('.scavenge').waitFor({state:'detached'});
     assert.deepEqual((await read()).outing.trunk,retry.graded('rough').state.outing.trunk);
+    assert.equal(await page.locator('.loot-pop .find-portrait').getAttribute('data-item'),'wood');
+    assert.equal(await page.locator('.find-thought').count(),0);
     assert.equal((await read()).hoursLeft,retry.paid.hoursLeft);
     console.log(lang,'9 layouts, keyboard, escape, reload, paid retry and actual reduced haul OK');
 
@@ -141,6 +148,7 @@ async function visit(lang,touch) {
     await act(spot(0));
     await lift(false);
     assert.match(await text('.review-noise'),/−1/);
+    assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'3');
     assert.equal(await page.locator('.salvage-retry').count(),0);
     await shot('noise');
     await act('.salvage-home');
@@ -148,6 +156,21 @@ async function visit(lang,touch) {
     await page.locator('.take-car').waitFor();
     assert.equal((await read()).hoursLeft,1);
     console.log(lang,'cover at exact deadline, noise stops retry, direct drive home OK');
+
+    // This timber is all the house needs. Reach home early enough to use it.
+    const yard=room('hardware',6);
+    await resume({...yard,inventory:{...yard.inventory,wood:0},yard:{...yard.yard,houseHp:84}});
+    await act(spot(0));
+    assert.equal(await page.locator('.search-window').count(),0);
+    await lift(true);
+    await page.locator('.find-thought').waitFor();
+    assert.match(await text('.find-thought'),/temps de réparer|time for repairs/);
+    assert.equal(await page.locator('.loot-pop .find-portrait').getAttribute('data-item'),'wood');
+    await page.waitForTimeout(touch?80:1050);
+    const pop=await page.locator('.loot-pop').boundingBox();
+    assert.ok(pop.x>=0&&pop.y>=0&&pop.x+pop.width<=viewport.width&&pop.y+pop.height<=viewport.height);
+    await shot('wood');
+    console.log(lang,'three street paintings, quiet return, timely wood for repairs OK');
 
     if(!touch) {
       const shop=room();

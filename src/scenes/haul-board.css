@@ -24,7 +24,21 @@
 .haul-iron { fill: none; stroke: #5a5145; stroke-width: 5; filter: drop-shadow(0 0 .8px #120c06) drop-shadow(0 0 .8px #120c06) drop-shadow(1px 1px 1px #120c06); }
 .haul-plate { fill: #4b4339; stroke: #1b130b; stroke-width: 1.6; }
 .haul-gap { fill: #0f0a06; }
-.haul-tie { fill: none; stroke: #d8b273; stroke-width: 4; }
+.haul-tie { fill: none; stroke: #d8b273; stroke-width: 3; filter: drop-shadow(0 1px 1px #170e08); }
+.haul-pliers, .haul-sling { stroke: #22150f; stroke-width: 1.8; filter: drop-shadow(1px 2px 1.3px #100905e6); }
+.haul-rivet { fill: #947856; stroke: #291a12; }
+.haul-rust, .haul-score { fill: none; stroke: #9c4a24; stroke-width: 2.6; }
+.haul-score { stroke: #ffe599; stroke-width: 1.4; }
+.haul-stroke { fill: none; stroke: #ffe3a2; stroke-width: 3.6; filter: drop-shadow(0 1px 1px #241308) drop-shadow(0 0 1.2px #241308); }
+.haul-release .haul-stroke, .scene-bench[data-impact] .haul-stroke { display: none; }
+.scavenge .haul-stroking .scene-actions .salvage-piece:disabled {
+  color: #ffdfa3;
+  background: #312719;
+  box-shadow: inset 0 0 9px #0e0904;
+  border-color: #8e7143;
+  opacity: 1;
+}
+.scavenge .haul-stroking.haul-helped .scene-actions .salvage-piece:disabled { color: #ceebbc; }
 .haul-stone { filter: drop-shadow(1px 2px 1.5px #0c0703e6); }
 .haul-next { filter: drop-shadow(0 1px 1px #0c0703) drop-shadow(0 0 1.4px #ffc166) brightness(1.16); }
 .haul-flecks { display: none; fill: none; stroke: #ffe4a3; stroke-width: 2; filter: drop-shadow(0 0 1px #150f07); }

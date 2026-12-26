@@ -7,6 +7,7 @@ import type { Cost } from '../core/types';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, line as L, S } from '../engine/i18n';
 import { costLine, shellChip } from './common';
+import { windowView } from './search-stories';
 import './search-review.css';
 
 export type ReviewActions = {
@@ -57,7 +58,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
-  const art = el('aside', { class: 'review-photo' }, [inspectButton, stamp]);
+  const art = el('aside', { class: 'review-photo' }, [windowView(report?.street ?? bill.noise), inspectButton, stamp]);
   art.style.backgroundImage = photo.style.backgroundImage;
   art.style.backgroundPosition = photo.style.backgroundPosition;
   const reason = el('p', { class: 'review-message', text: message });

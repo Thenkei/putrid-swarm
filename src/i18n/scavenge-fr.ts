@@ -7,7 +7,9 @@ export const scavengeFr = {
   retry: 'Réessayer · {duration}', spent: 'Tentative ratée · −{duration}', routeTest: 'Tester le passage', routeBroken: 'Le passage s’arrête à la pièce {n}.', inletBlocked: 'La première pièce bloque l’entrée.',
   cleanJob: 'Travail propre · le meilleur du lot',
   liftWarning: 'Le cliquet grince. À chaque secousse, la caisse du haut glisse un peu plus.',
-  benchListen: 'Secouez une boîte. Écoutez.',
+  benchListen: 'Au « Top », le moteur couvre la première secousse. Il reste ●.',
+  benchRag: 'Le chiffon amortit la première secousse. Même le fer coûte ●.',
+  benchWait: 'Attendez', benchNow: 'Top', benchWrap: 'Chiffon', benchSaved: 'Amorti −{n}',
   benchHeard: 'La tondeuse se tait. Des pas crissent derrière le cabanon.',
   benchQuiet: 'Le bruit de la boîte résonne dans le cabanon vide.',
   benchLeave: 'Partir avec cette boîte et laisser le reste',
@@ -73,7 +75,9 @@ export const scavengeFr = {
   records: 'Le 33 tours lourd retombe vite. Le petit 45 tours passe plus facilement. Le disque fin plane longtemps.',
   recordAim: 'Glissez ou réglez les curseurs. Visez entre les repères. Le bord résonne (+1 bruit). La vitre coûte une fouille (+3).',
   vinyl: {
-    stakes: 'Faites sonner les paniers sans casser la vitre.', pressings: ['Lourd', 'Rapide', 'Planeur'],
+    stakes: 'Faites sonner les paniers sans casser la vitre.', pressings: ['Lourd', 'Rapide', 'Voilé'],
+    partial: 'Estimez la chute. L’indice montre le point d’impact.',
+    flight: ['33 tours · chute rapide', '45 tours · dosez la force', 'Disque voilé · vol ondulé'],
     power: 'Force', loft: 'Hauteur', release: 'Lancer', change: 'Changer de disque',
     guide: 'Visez entre les repères pour rester discret.', floor: 'Le disque glisse sur le sol. Il ne se retourne même pas.',
     door: 'Le bas de la porte étouffe le choc. Il ne bouge pas.',
@@ -118,6 +122,10 @@ export const scavengeFr = {
   /** Something drawn in by hand that catches on its way (core/haul.ts). */
   pull: {
     hint: 'Le triangle donne la tension à l’accroc. S’il dépasse le trait, faites une pause avant. Passez l’accroc d’une traite. La prise forte tire vite mais force plus.',
+    sling: 'À mi-pente, la seconde caisse tire plus fort. En tirant, glissez vers le haut ou pressez ↑ avant la secousse pour la caler.',
+    pliers: 'En tirant, glissez dans le sens de la flèche ou pressez ↑ ou ↓. Plus tôt la pince redresse le fil, moins il force.',
+    slide: 'Glissez {arrow}', braced: 'Calée', straight: 'Redressé', pulling: 'Traction…', heaving: 'Traction forte…',
+    pullCost: 'Tirer · −{duration}', heaveCost: 'Tirer fort · −{duration}',
     forecast: '{tension} % · à l’accroc {entry} % · limite {limit} %', rest: 'Donnez du mou…',
     breakAtSnag: 'Accroc trop tendu', breakOnLine: 'Traction trop longue',
     allowance: 'Au-delà de {free} tractions, chacune coûte {duration} de jour.',
@@ -131,7 +139,8 @@ export const scavengeFr = {
   },
   /** A live mic moved about until its speaker goes quiet (core/howl.ts). */
   howl: {
-    hint: 'Maintenez dans l’image ou gardez Espace enfoncée avec les flèches. Suivez la pointe, puis gardez le micro dans le cercle pointillé. Le mur annonce qui se retourne.',
+    hint: 'Maintenez dans l’image ou utilisez Espace et les flèches. Suivez la pointe vers le silence. Une fois par note, relâchez quand le cercle se referme pour détourner leur attention. Un faux écho les distrait plus longtemps.',
+    cast: 'Relâchez l’écho !', away: 'Ils regardent ailleurs', bait: 'Faux écho · maintenez', caught: 'Ils vous ont repéré',
     allowance: 'Au-delà de {free} têtes tournées, chacune coûte {duration} de jour. La cinquième les fait tous entrer.',
     take: 'Prendre le micro', seek: 'Tenez pour écouter', keep: 'Restez au calme', drops: 'Faux écho · allez plus loin',
     right: 'Vers la droite', left: 'Vers la gauche', up: 'Vers le haut', down: 'Vers le bas',
@@ -184,6 +193,11 @@ export const scavengeFr = {
   },
   rows: { 3: ['en haut', 'au milieu', 'en bas'], 4: ['en haut', 'au 2ᵉ rang', 'au 3ᵉ rang', 'en bas'] }, circuitEnds: 'Tournez ou tracez · câble {a} → lampe {b}.',
   rummageTimes: { 2: 'le double', 3: 'le triple' },
+  rummageRisk: 'La rue écoute. Une erreur et c’est fini.',
+  parcelHint: 'Testez deux numéros pairs à ●, puis un voisin à ● du bon.',
+  sealHint: 'Testez deux sachets à ● par sceau. Pas de métal dans les deux ? Prenez le troisième.',
+  parcelNo: 'N° {code}', parcelPair: 'N° {code} ↔ {other}',
+  sealNo: 'Sceau {code}', sealLeft: 'Sceau {code} · {n} à tester', sealFound: 'Sceau {code} · métal trouvé',
   rummageHow: { shake: 'Secouez un objet ou touchez-le deux fois.', weigh: 'Soulevez et maintenez, ou touchez deux fois.', feel: 'Glissez vers le bas et maintenez, ou touchez deux fois.' },
   rummageWarn: 'La rue entendra', rummageHeard: 'La rue a entendu',
   rummage: 'Chaque test fait du bruit, {times} pour un contenant bruyant. Les deux bons vont dans le sac.', rummageLoud: 'Bruyant',
@@ -200,7 +214,7 @@ export const scavengeFr = {
       'parcel-cache': haul('Désolé de vous avoir manqué', 'Tournée B, arrêt 12. Le colis est sous la cuve pleine, ficelé serré. Il bute sur chaque pavé.', 'parcel'),
     },
     garage: {
-      workbench: reach('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents, puis remord. Entre les mâchoires, une batterie. Derrière, un paquet de ressorts.', 'vice'),
+      workbench: reach('L’étau a le hoquet', 'Au hoquet du compresseur, l’étau desserre les dents, puis remord. Entre les mâchoires, un paquet de ressorts. Derrière, une batterie.', 'vice'),
       locker: pins('Quelques clics avant la fermeture', 'Le mécano a monté un cadenas en coupe sur son armoire pour frimer. La clé est dedans, évidemment, avec ses chutes de tôle et une boîte de cartouches entamée. Reste un bout de fil raide.'),
       storeroom: scale('Inventaire au kilo', 'Deux places dans le monte-charge. Sur la grille, Gérard a écrit « AU KILO PRÈS » et souligné trois fois.', 'kg', 'Charge du monte-charge', 'parts'),
       shelves: rummage('Les cartons du magasinier', 'L’étagère du haut ploie sous des cartons sans étiquette. Deux pèsent le poids des vraies pièces. Chaque carton qu’on soulève fait trembler tout le rayonnage.', 'Soupeser', ['Caisse métallique', 'Bidon carré', 'Carton graisseux', 'Carton scotché', 'Carton Peugeot', 'Carton sans nom'], 'Lourd et dense : des pièces', ['Léger : des notices', 'Mou : des chiffons'], 'weigh'),
@@ -230,7 +244,7 @@ export const scavengeFr = {
       vachette: vachette('La Vachette', 'Derrière l’épicerie, une vachette infectée bloque le stand de lots. Trois barrières mènent à l’enclos.'),
     },
     post: {
-      parcels: rummage('Retour à l’expéditeur', 'Le chariot déborde de colis jamais livrés. Deux cliquettent de piles et de ressorts. Chaque secousse résonne sous la verrière du tri.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe à bulles', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
+      parcels: rummage('Retour à l’expéditeur', 'Les deux colis de piles portent des numéros consécutifs.', 'Secouer', ['Boîte en fer-blanc', 'Colis « Fragile »', 'Colis kraft', 'Enveloppe à bulles', 'Colis ficelé', 'Tube en carton'], 'Ça cliquette : des piles', ['Du papier qui glisse', 'Quelque chose de mou'], 'shake'),
       string: haul('Le nœud du facteur', 'Le préposé a noué la ficelle au premier crochet, le fil de fer au dernier. Entre les deux, toute une carrière.', 'string'),
       cage: pins('Cadenas recommandé', 'Le facteur s’est envoyé la clé de la cage en recommandé. On voit l’enveloppe derrière les barreaux. On voit aussi les goupilles du cadenas : il a perdu sa plaque.'),
       sacks: scale('Dernière levée', 'Deux sacs par levée. Le poids du dernier envoi est encore sur le bordereau.', 'kg', 'Bordereau', 'sacks'),
@@ -240,7 +254,7 @@ export const scavengeFr = {
     police: {
       radios: circuit('Veuillez patienter', 'Les batteries restent prisonnières du chargeur sans courant. Une prise noircie de chaque côté de la carte.'),
       barriers: stack('Maintien de l’ordre à deux', 'Les barrières se sont couchées les unes sur les autres, sans doute pour protester. Deux portent encore leur marque à la craie. La remorque n’en prend pas plus.', 'barrier'),
-      locker: rummage('Sous scellés', 'Le casier à scellés est ouvert, plein de sachets plastique. Deux contiennent de la tôle et des cartouches de chasse. Le plastique crisse sous les doigts, et la rue n’est pas loin.', 'Palper', ['Sachet à bulles', 'Sac kraft', 'Scellé B-102', 'Scellé B-205', 'Scellé B-307', 'Scellé B-409'], 'Du métal sous le plastique', ['Du tissu', 'Des papiers'], 'feel'),
+      locker: rummage('Sous scellés', 'Métal et cartouches dans deux sachets, un A et un Z.', 'Palper', ['Sachet à bulles', 'Sac kraft', 'Scellé B-102', 'Scellé B-205', 'Scellé B-307', 'Scellé B-409'], 'Du métal sous le plastique', ['Du tissu', 'Des papiers'], 'feel'),
       cell: reach('Extinction des feux', 'La couchette retombe par à-coups au bout de ses chaînes. Dessous, des maillons tordus et une poignée de ressorts.', 'bunk'),
       desk: reach('Le coup de tampon', 'Le tampon du Chef frappe à vide. Entre deux coups, j’aperçois dessous le boîtier à piles et son câble.', 'stamp'),
     },

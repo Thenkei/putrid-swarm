@@ -16,6 +16,11 @@ export class MowerAtWork {
     audio.play('mower', 0.32);
   }
 
+  /** The clatter builds through each turn, even with sounds muted. */
+  get rev(): number {
+    return this.since / ENGINE_EVERY;
+  }
+
   /** He heard that. */
   startle(): void {
     if (!this.running) return;

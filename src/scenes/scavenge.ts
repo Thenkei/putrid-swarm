@@ -15,6 +15,7 @@ import type { SearchDesk } from './search-desk';
 import { cssProp, floorOf } from './search-props';
 import { roomOf } from './search-rooms';
 import { showSearchReview, type ReviewActions } from './search-review';
+import { streetResponse, windowView } from './search-stories';
 import { stackBoard } from './stack-board';
 import { SEARCH_HOURS, type SearchSpot } from '../core/data/locations';
 import { BRAKE, COURSE, courseStep, gateBand, gateResult } from '../core/fairground';
@@ -54,6 +55,10 @@ export const findsOf = ({ loot, shells }: Pick<SearchSpot, 'loot' | 'shells'>): 
 export class ScavengePanel {
   readonly root = el('div', { class: 'modal scavenge' });
   private readonly photo = el('aside', { class: 'salvage-photo' });
+  private outside = 0;
+  private airborne = false;
+  private atImpact: (() => void) | undefined;
+  private lastBreath = -Infinity;
   private readonly board = el('div', { class: 'salvage-board' });
   private readonly status = el('div', { class: 'salvage-status' });
   private readonly instruction = el('p', { class: 'salvage-instruction' });
@@ -83,6 +88,7 @@ export class ScavengePanel {
     private readonly onNoise: (amount: number) => void = () => {},
     private readonly options: {
       resume?: SearchMove;
+      initialNoise?: number;
       extraMinutes?: number;
       progress?: (move: SearchMove) => void;
       forecast?: string; mowerPresent?: boolean; takeBox?: () => void;
@@ -103,6 +109,9 @@ export class ScavengePanel {
     cost.textContent = fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) });
     cost.setAttribute('role', 'status');
     const photo = this.photo;
+    this.outside = this.options.initialNoise ?? 0;
+    const visitor = windowView(this.outside);
+    if (visitor) photo.append(visitor);
     photo.style.backgroundPosition = `${spot.x * 100}% ${spot.y * 100}%`;
     photo.append(el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]));
     const closeUp = puzzle.kind === 'records' ? 'plate_records' : spot.fatalMiss === 'lift' ? 'plate_lift_raised' : null;
@@ -158,7 +167,7 @@ export class ScavengePanel {
       case 'rings': ringBoard(this.desk(plate, spot), spot.key, tuning.rings, rng); break;
       case 'pins': pinBoard(this.desk(plate, spot), spot.key, tuning.pins, rng); break;
       case 'timing': catchBoard(this.desk(plate, spot), puzzle.action, puzzle.scene, tuning.catchWidth, rng); break;
-      case 'rummage': rummageBoard(this.desk(plate, spot), spot.key, puzzle, tuning.rummage, rng, this.earshot(spot.key)); break;
+      case 'rummage': rummageBoard(this.desk(plate, spot), spot.key, puzzle, level, rng, this.earshot(spot.key)); break;
       case 'records':
         if (options.resume?.kind === 'records' && options.resume.landed) {
           this.instruction.hidden = true;
@@ -184,7 +193,7 @@ export class ScavengePanel {
       lostBefore: this.options.extraMinutes ?? 0,
       gesture: () => this.gesture(),
       button: (label, action) => this.button(label, action),
-      hint: (rule, stakes) => this.offerHint(rule, stakes),
+      hint: (rule, stakes, onToggle) => this.offerHint(rule, stakes, onToggle),
       status: (text, fumbling) => {
         this.status.textContent = text;
         this.status.classList.toggle('fumbling', fumbling);
@@ -193,7 +202,14 @@ export class ScavengePanel {
         // A line let go of because the panel went away is not a move: that search is over, or already put down.
         if (!this.closed) this.options.progress?.(move);
       },
-      fumble: minutes => this.options.onFumble?.(minutes) ?? minutes,
+      fumble: minutes => {
+        const lost = this.options.onFumble?.(minutes) ?? minutes;
+        if (lost > 0 && performance.now() - this.lastBreath > 2800) {
+          this.lastBreath = performance.now();
+          audio.play('effort_breath', .32);
+        }
+        return lost;
+      },
       everyFrame: step => { this.advance = step; },
       onPause: letGo => { this.letGo = letGo; },
       succeed: () => this.succeed(),
@@ -202,7 +218,7 @@ export class ScavengePanel {
   }
 
   // Looking closer never calls button(), which commits the first gesture and spends daylight.
-  private offerHint(rule: string, stakes = ''): void {
+  private offerHint(rule: string, stakes = '', onToggle?: (shown: boolean) => void): void {
     const s = S().scavenge;
     const hint = el('span', { text: rule });
     hint.hidden = true;
@@ -211,6 +227,7 @@ export class ScavengePanel {
       toggle.textContent = hint.hidden ? s.hint : s.hideHint;
       toggle.setAttribute('aria-label', toggle.textContent);
       toggle.setAttribute('aria-expanded', String(!hint.hidden));
+      onToggle?.(!hint.hidden);
       if (!hint.hidden) hint.scrollIntoView({ block: 'nearest' });
     } });
     toggle.setAttribute('aria-expanded', 'false');
@@ -245,8 +262,22 @@ export class ScavengePanel {
     this.returnPreview.hidden = !forecast;
   }
 
+  hearStreet(total: number, gauge?: () => void): void {
+    if (this.airborne) {
+      this.atImpact = () => this.hearStreet(total, gauge);
+      return;
+    }
+    gauge?.();
+    if (total <= this.outside) return;
+    streetResponse(this.outside, total);
+    this.photo.querySelector('.search-window')?.remove();
+    this.photo.append(windowView(total, this.outside)!);
+    this.outside = total;
+  }
+
   showFailure(message: string, retry: () => void, actions: ReviewActions): void {
     this.advance = null;
+    this.photo.querySelector('.knock')?.classList.remove('knock');
     const frozen = this.root.querySelector<HTMLElement>('.salvage-case')!;
     const inspect = () => {
       const review = this.root.firstElementChild!;
@@ -547,6 +578,8 @@ export class ScavengePanel {
   /** A throwing decision is final even when the game closes while the disc is in the air. */
   private launch(flight: Flight): void {
     this.finished = true;
+    // Commit at release, let the street react only at impact.
+    this.airborne = true;
     let review: (() => void) | undefined;
     if (flight.noise) this.onNoise(flight.noise);
     if (flight.miss) {
@@ -557,6 +590,9 @@ export class ScavengePanel {
       this.instruction.hidden = true;
       if (flight.hit !== 'floor' && flight.hit !== 'door') this.photo.style.backgroundImage = cssProp(`record-${flight.hit}`);
       flight.land();
+      this.airborne = false;
+      this.atImpact?.();
+      this.atImpact = undefined;
       if (review) {
         // The failure is already saved. Let the player see the impact before showing the bill.
         const show = review;
@@ -613,8 +649,9 @@ export class ScavengePanel {
     const s = S().scavenge;
     this.instruction.setAttribute('role', 'status');
     return { street, takeBox, boxContents, bench: {
+      rev: () => this.mower?.rev,
       tell: shaken => {
-        this.instruction.textContent = !shaken ? s.benchListen : mowerPresent ? s.benchHeard : s.benchQuiet;
+        this.instruction.textContent = shaken ? (mowerPresent ? s.benchHeard : s.benchQuiet) : (mowerPresent ? s.benchListen : s.benchRag);
         if (shaken) this.mower?.startle();
         else if (mowerPresent) this.mower = new MowerAtWork();
       },

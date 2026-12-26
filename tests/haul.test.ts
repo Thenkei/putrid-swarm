@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PUZZLE_CURVE, PUZZLE_LEVELS } from '../src/core/difficulty';
-import { Haul, HAUL_FUMBLE, slackFor, SNAG_WIDTH, type HaulEvent } from '../src/core/haul';
+import { Haul, HAUL_FUMBLE, slackFor, SNAG_SECONDS, SNAG_WIDTH, type HaulEvent } from '../src/core/haul';
 import { createRng } from '../src/core/rng';
 
 const FRAME = 1 / 60;
@@ -108,6 +108,92 @@ describe.each(PUZZLE_LEVELS)('the haul at level %i', level => {
       play(deal(seed), ({ strain, biting }, pulling) => (pulling ? biting || strain < 0.12 : strain < 0.02)).minutes);
     expect(Math.min(...lost)).toBeGreaterThanOrEqual(HAUL_FUMBLE.minutesPerPull);
     expect(lost.reduce((sum, minutes) => sum + minutes, 0) / lost.length).toBeGreaterThan(3 * HAUL_FUMBLE.minutesPerPull);
+  });
+});
+
+describe.each(['sling', 'pliers'] as const)('working the %s during a pull', tool => {
+  const shape = PUZZLE_CURVE[2].haul;
+  const atSnag = (index = 0) => {
+    const haul = new Haul(createRng(7), shape, tool);
+    haul.resume(haul.snags[index]!.at, index + 1);
+    return haul;
+  };
+
+  it('takes one stroke in the right direction, and forgets it on release, reload or clearing the snag', () => {
+    const haul = atSnag();
+    const limit = haul.limit;
+    expect(haul.help('up')).toBe(false);
+    haul.grip();
+    expect(haul.help('down')).toBe(false);
+    expect(haul.limit).toBe(limit);
+    expect(haul.help('up')).toBe(true);
+    expect(haul.help('up')).toBe(false);
+    expect(haul.limit).toBeGreaterThan(limit);
+    haul.update(0.3);
+    haul.release();
+    expect(haul.limit).toBe(limit);
+    expect(haul.position).toBe(haul.next!.at);
+    const restored = new Haul(createRng(7), shape, tool);
+    restored.resume(haul.position, haul.pulls);
+    restored.grip();
+    expect(restored.help('up')).toBe(true);
+    expect(restored.update(SNAG_SECONDS + 0.02)).toEqual(['through']);
+    expect(restored.helped).toBe(false);
+    expect(restored.stroke(1)).toBe(tool === 'sling' ? 'up' : 'down');
+    expect(restored.help(restored.stroke(1))).toBe(true);
+  });
+
+  it('rewards early handling, keeps the entry reading, and gives no strain back for a late correction', () => {
+    const finish = (fraction: number) => {
+      const haul = atSnag();
+      haul.grip();
+      haul.update(fraction * SNAG_SECONDS);
+      const before = haul.strain;
+      expect(haul.help('up')).toBe(true);
+      expect(haul.strain).toBe(before);
+      expect(haul.entryStrain).toBeCloseTo(0, 6);
+      const forecast = 1 - haul.limit;
+      expect(haul.update((1 - fraction) * SNAG_SECONDS + 0.01)).toEqual(['through']);
+      expect(haul.strain).toBeCloseTo(forecast, 1);
+      return forecast;
+    };
+    const start = finish(0), mid = finish(0.45);
+    if (tool === 'sling') expect(mid).toBeCloseTo(start);
+    else expect(mid).toBeGreaterThan(start);
+    expect(finish(0.8)).toBeGreaterThan(mid);
+    expect(finish(0.9)).toBeLessThan(atSnag().next!.bite);
+  });
+
+  it('loads the rear crate late and the wire evenly, preserving the deal, allowance and unassisted peak', () => {
+    const haul = atSnag(), plain = new Haul(createRng(7), shape);
+    expect(haul.snags).toEqual(plain.snags);
+    expect(haul.free).toBe(plain.free);
+    plain.resume(haul.position, haul.pulls);
+    for (const hand of [plain, haul]) {
+      hand.grip();
+      hand.update(SNAG_SECONDS / 2);
+    }
+    if (tool === 'sling') expect(haul.strain).toBeLessThan(plain.strain);
+    else expect(haul.strain).toBeCloseTo(plain.strain);
+    expect(haul.entryStrain).toBeCloseTo(0, 6);
+    for (const hand of [plain, haul]) hand.update(SNAG_SECONDS / 2 + 0.01);
+    expect(haul.strain).toBeCloseTo(plain.strain, 6);
+    expect(haul.position).toBe(plain.position);
+  });
+
+  it('keeps the release warning safe at either speed even when a stroke comes late or is missed', () => {
+    for (const hard of [false, true]) {
+      for (const seed of SEEDS) {
+        const haul = new Haul(createRng(seed), shape, tool);
+        haul.setHeave(hard);
+        const game = play(haul, (seen, pulling) => {
+          if (pulling && haul.biting && !haul.helped && haul.passed % 2 === seed % 2 &&
+            haul.position - haul.biting.at >= SNAG_WIDTH * (seed % 10) / 10) haul.help(haul.stroke(haul.passed));
+          return pulling ? !seen.easeOff : seen.strain < 0.01;
+        }, 0.3);
+        expect(game.end).toBe('home');
+      }
+    }
   });
 });
 

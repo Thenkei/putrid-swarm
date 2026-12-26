@@ -19,7 +19,7 @@ export interface SearchDesk {
   gesture(): boolean;
   /** A button whose press is a gesture. */
   button(label: string, action: () => void): HTMLButtonElement;
-  hint(rule: string, stakes: string): void;
+  hint(rule: string, stakes: string, onToggle?: (shown: boolean) => void): void;
   status(text: string, fumbling: boolean): void;
   progress(move: SearchMove): void;
   /** Loses daylight; answers with the minutes the day really had left to lose. */

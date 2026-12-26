@@ -7,6 +7,30 @@
 .rummage-pips .spent { background: #ffe1a8; }
 .rummage-pips .pending { border: 2px solid #ffbc50; box-shadow: 0 0 4px #dca247; }
 .rummage-risk { margin-left: auto; font: 600 16px/1 var(--hud-font); color: #ffcd8e; }
+.rummage-risk:empty { display: none; }
+/* The Mower's rising clatter. The words are the cue too, even with no sound or motion. */
+.rummage-rev:not([hidden]) {
+  display: flex; align-items: center; gap: 7px; margin-left: auto;
+  color: #f1d092; font: 600 16px/1 var(--hud-font);
+}
+.rummage-rev strong { min-width: 3.65em; text-align: center; }
+.rummage-engine {
+  position: relative; width: clamp(45px, 16cqw, 95px); height: 11px;
+  border: 1px solid #aa8555; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0 5px, #170e08a8 5px 6px),
+    linear-gradient(90deg, #21150c var(--from), #658e3a var(--from) var(--to), #21150c var(--to));
+}
+.rummage-engine i {
+  position: absolute; top: -3px; bottom: -3px; width: 3px; left: 0;
+  background: #ffe4a7; box-shadow: 0 0 2px #1a1109;
+}
+.rummage-rev.ready { color: #d3f79c; }
+.rummage-rev.ready .rummage-engine { border-color: #dbff98; }
+.rummage-scene.padded .loud .rummage-mark { background: #466924; color: #ebffb7; box-shadow: 0 0 0 1px #bcdd81; }
+@media (prefers-reduced-motion: reduce) {
+  .rummage-engine i { display: none; }
+  .rummage-rev.ready .rummage-engine { background: #8eb95e; }
+}
 .rummage-meter.alarming .rummage-risk { color: #ffab7b; }
 .rummage-meter.alarming .pending { border-color: #ff8955; box-shadow: 0 0 4px #ff8955; }
 .rummage-actions .alarming { border-color: #ff8955; color: #ffceac; }
@@ -71,7 +95,7 @@
 /* What a test of it would cost, in the noise meter's own dots, then what the test said. */
 .rummage-mark {
   position: absolute;
-  top: 2px;
+  top: 5px;
   right: 6px;
   padding: 1px 5px;
   border-radius: 8px;
@@ -86,6 +110,38 @@
 .rummage-box[data-state=junk] .rummage-mark { background: #4b2d1f; color: #e8c3a3; }
 .rummage-box[data-state=junk]:not(.held) :is(.rummage-art, .rummage-name) { opacity: .5; }
 .rummage-box[data-state=taken] { visibility: hidden; }
+
+/* A torn corner of the parcel label, or a thumb-sized police wax seal. */
+.rummage-stamp {
+  position: absolute; top: 10px; left: 5px; pointer-events: none;
+  font: bold 16px/1 'Courier New', monospace;
+  filter: drop-shadow(1px 2px 1px #170804ba);
+}
+.rummage-stamp.label {
+  padding: 3px 5px;
+  background: linear-gradient(117deg, #b78550, #ffeac0 28%, #debb83);
+  color: #42220f; transform: rotate(-7deg);
+  clip-path: polygon(0 0,100% 0,94% 24%,100% 42%,94% 58%,100% 80%,94% 100%,0 100%,6% 65%,0 45%,5% 23%);
+  box-shadow: inset 0 0 0 2px #99561d61;
+}
+.rummage-stamp.seal {
+  display: grid; place-items: center; width: 24px; height: 24px; border-radius: 53% 46% 52% 42%;
+  color: #ffe8c9; background: radial-gradient(at 38% 30%, #b14c2b, #761a0f 65%, #380905);
+  box-shadow: inset 1px 1px 1px #ffbc8f99, inset -1px -1px 2px #280c03;
+  text-shadow: 0 1px #190b04; transform: rotate(5deg);
+}
+.rummage-stamp.seal[data-code=Z] {
+  background: radial-gradient(at 38% 30%, #336878, #143444 65%, #06111f);
+  border-radius: 45% 51% 47% 54%; transform: rotate(-5deg);
+}
+.rummage-stamp.seal::before {
+  content: ''; position: absolute; inset: 2px; border-radius: 50%; border: 1px solid #ffdc9969;
+}
+.rummage-stamp.related {
+  filter: drop-shadow(0 0 1px #fffccd) drop-shadow(0 0 3px #ffd471);
+  text-decoration: underline;
+}
+.rummage-bag .rummage-stamp { top: 47%; left: 49%; translate: -50% -50%; }
 
 /* A folded ticket on the patch of floor under the first good box. */
 .scavenge .rummage-scene .rummage-leave {
@@ -143,6 +199,9 @@
   .rummage-pips { gap: 2px; }
   .rummage-pips i { width: 8px; height: 8px; }
   .rummage-risk { font-size: 14px; }
+  .rummage-stamp { left: 1px; font-size: 15px; }
+  .rummage-box:has(.rummage-stamp) .rummage-mark { padding-inline: 3px; }
+  .rummage-rev:not([hidden]) { gap: 3px; font-size: 14px; }
 }
 /* What is told may take two lines there: the picture gives way beforehand, so that the buttons never move. */
 @media (orientation: portrait) and (max-height: 760px) {
@@ -157,6 +216,21 @@
   .rummage-scene { aspect-ratio: auto; height: min(100dvh - 200px, 43cqw); }
   .rummage-name { display: none; }
   .rummage-telling { min-height: 2.3em; font-size: 15px; line-height: 1.15; align-content: center; }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .scavenge .salvage-case:has(.rummage-stamp) {
+    .salvage-clue { font: 500 16px/1.1 var(--hud-font); margin-block: 4px; }
+    .salvage-instruction span { font-size: 15px; }
+  }
+}
+/* On a small sheet the hint borrows the warning's line so its close button stays in reach. */
+@media (orientation: portrait) and (max-height: 640px), (orientation: landscape) and (max-height: 340px) {
+  .scavenge .salvage-case:has(.rummage-stamp) .salvage-brief:has(.salvage-hint[aria-expanded=true]) {
+    padding-block: 2px;
+    .salvage-clue { margin-block: 2px; }
+    .salvage-stakes { display: none; }
+    .salvage-instruction span { padding-block: 2px; font-size: 15px; line-height: 1.08; }
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

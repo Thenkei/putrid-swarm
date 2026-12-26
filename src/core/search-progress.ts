@@ -12,7 +12,7 @@ import type { Aim } from './record-throw';
 import { REACH_THINGS } from './reach';
 import { RING_CODES, RING_DIGITS, RINGS, RingLock } from './ring-lock';
 import { atShutter } from './roadside';
-import { RUMMAGE, Rummage, probeCost } from './rummage';
+import { RUMMAGE, Rummage, rummageLimit, rummageSpent } from './rummage';
 import { spotRng } from './scavenge';
 import { Stack, stackCut } from './stack';
 import { noiseKey, RECORD_RIM_NOISE, rummageNoise, streetNoise } from './street-noise';
@@ -27,7 +27,7 @@ export type SearchMove =
   | { kind: 'timing'; caught: number; empty: number }
   | { kind: 'rings'; digits: readonly number[]; clicks: number }
   | { kind: 'pins'; held: number; height: number; pushes: number }
-  | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[] }
+  | { kind: 'rummage'; probed: readonly number[]; taken: readonly number[]; muffled?: number; limit?: 4 }
   | { kind: 'stack'; lifted: readonly number[] }
   | { kind: 'haul'; position: number; pulls: number }
   | { kind: 'reach'; brought: number; trips: number }
@@ -89,8 +89,15 @@ function parseMove(state: GameState, raw: unknown, key: string, deal: string): S
       break;
     case 'rummage': {
       if (!items(probed, RUMMAGE.items) || !items(taken, RUMMAGE.wanted - 1)) return;
-      const pile = new Rummage(rng, tuning.rummage);
-      if (probed.every(i => pile.probe(i)) && taken.every(i => pile.reveal(i).good)) return { kind, probed, taken };
+      const { muffled, limit: savedLimit } = raw as Record<string, unknown>;
+      if (muffled !== undefined && (state.where !== 'shed' || key !== 'bench' ||
+          !count(muffled, tuning.rummage.loud - 1) || muffled !== probed[0])) return;
+      const limit = savedLimit === undefined ? undefined : rummageLimit(key, puzzleLevel(state));
+      if (savedLimit !== limit || (limit && state.where !== 'police' && state.where !== 'post')) return;
+      const pile = new Rummage(rng, tuning.rummage, limit);
+      if (probed.every(i => pile.probe(i, i === muffled)) && taken.every(i => pile.reveal(i).good)) {
+        return { kind, probed, taken, ...(muffled !== undefined && { muffled }), ...(limit && { limit }) };
+      }
       break;
     }
     case 'stack': {
@@ -146,7 +153,7 @@ export function searchOrigin(state: GameState, saved: PaidSearch) {
   let heard = 0;
   if (saved.move.kind === 'rummage') {
     const shape = PUZZLE_CURVE[puzzleLevel(state)].rummage;
-    const noise = saved.move.probed.reduce((n, i) => n + probeCost(i, shape), 0);
+    const noise = rummageSpent(saved.move.probed, shape, saved.move.muffled);
     heard = rummageNoise(noise, shape.noise);
   } else if (saved.move.kind === 'records' && saved.move.rim) heard = RECORD_RIM_NOISE;
   if (heard > streetNoise(state)) return;

@@ -98,7 +98,7 @@ export function contact(a: StackPiece, b: StackPiece, cut: StackCut): 'cross' | 
 }
 
 /** A point of the floor under a piece, that far along it from its centre and that far across. */
-function on({ x, y, angle }: StackPiece, along: number, across: number): Point {
+export function pointOnPiece({ x, y, angle }: StackPiece, along: number, across: number): Point {
   const a = angle * Math.PI / 180;
   return { x: x + Math.cos(a) * along - Math.sin(a) * across, y: y + Math.sin(a) * along + Math.cos(a) * across };
 }
@@ -107,7 +107,7 @@ function on({ x, y, angle }: StackPiece, along: number, across: number): Point {
  * The chalk rubbing is clipped to their common area, even on parallel boards. */
 export function rubbing(checked: StackPiece, above: StackPiece): Point[] {
   const x = checked.length / 2, y = checked.width / 2;
-  return [on(checked, -x, -y), on(checked, x, -y), on(checked, x, y), on(checked, -x, y)].map(corner => {
+  return [pointOnPiece(checked, -x, -y), pointOnPiece(checked, x, -y), pointOnPiece(checked, x, y), pointOnPiece(checked, -x, y)].map(corner => {
     const local = seenFrom(above, corner);
     return { x: .5 + local.x / above.length, y: .5 + local.y / above.width };
   });
@@ -118,7 +118,7 @@ function longestVisible(piece: StackPiece, above: readonly StackPiece[]): { read
   const step = 0.5, edge = STACK_MARK.width / 2;
   let run = 0, best = { run: 0, middle: 0 };
   for (let at = -piece.length / 2; at <= piece.length / 2; at += step) {
-    run = [0, -edge, edge].some(across => above.some(other => covers(other, on(piece, at, across)))) ? 0 : run + step;
+    run = [0, -edge, edge].some(across => above.some(other => covers(other, pointOnPiece(piece, at, across)))) ? 0 : run + step;
     // The points found bare go from `at` back to one step short of the run.
     if (run > best.run) best = { run, middle: at - (run - step) / 2 };
   }

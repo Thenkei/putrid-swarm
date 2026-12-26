@@ -41,6 +41,9 @@ const LIFTED = 12;
 /** What is safe waits up here, drawn in chalk until then. */
 const SAFE: readonly Point[] = [{ x: 358, y: 14 }, { x: 430, y: 14 }];
 const FLIGHT_SECONDS = 0.28;
+// How much of the wrist's lift each load takes up. It changes the drawing,
+// never the time the player has to get clear of the jaws.
+const HEFT: Record<ReachFind, number> = { wood: .55, scrap: .8, battery: 1, springs: .36, wire: .5, shells: .25 };
 
 const pinchAt = (depth: number, goal: number): number => depth <= REACH.lip
   ? PINCH.back + (PINCH.lip - PINCH.back) * depth / REACH.lip
@@ -140,7 +143,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   const scene = TRAPS[trap](lying, desk.floor);
   const raised = scene.raised ?? 0;
   // Each thing is drawn twice: in chalk, up where it will be safe, and as itself wherever it has got to.
-  const things = finds.map((find, i) => ({ body: drawing(find), wanted: svg('g', { class: 'scene-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
+  const things = finds.map((find, i) => ({ body: drawing(find), heft: HEFT[find],
+    wanted: svg('g', { class: 'scene-wanted', transform: move(SAFE[i]!) }, [drawing(find)]), flight: 1 }));
   const [open, shut] = (['hand-open', 'hand-shut'] as const).map(name => painted(name, -14 * HAND, -30 * HAND, 224 * HAND, 158 * HAND)) as [SVGElement, SVGElement];
   const arm = svg('g', { class: 'reach-arm' }, [svg('g', { transform: `rotate(${ARM_TURN})` }, [open, shut])]);
   const carried = svg('g', { class: 'reach-carried' });
@@ -186,6 +190,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   // Under the beat, a chalk line records the last trip past the lip. The notch is the release.
   let trip: { start: number; release?: number; end?: number } | null = null;
   let from: Point = { x: PINCH.back, y: PINCH.y };
+  let grabbedAt = 0;
   const underBy = (): number => Math.max(0, (reach.depth - REACH.lip) / (1 - REACH.lip));
   const openness = (): number => {
     if (reach.caught) return scene.stopped(underBy());
@@ -213,13 +218,21 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
       hold.textContent = action;
     }
     const fetching = Math.min(reach.brought, REACH_THINGS - 1);
-    const lifted = reach.laden ? LIFTED * Math.min(1, (1 - reach.depth) / 0.12) : 0;
-    const grip = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() };
-    setSvg(arm, { transform: move(grip) });
+    const weight = things[fetching]!.heft;
+    const retreat = 1 - underBy();
+    const settling = still ? 0 : Math.min(1, (time - grabbedAt) / .16);
+    const lifted = reach.laden ? LIFTED * Math.min(1, Math.max((1 - reach.depth) / .12, settling * .5)) : 0;
+    // At full reach the fingers dip over the object. On the way back the wrist
+    // takes its weight and the load trails behind, turning about the same pinch.
+    const swing = !still && reach.laden ? Math.sin(retreat * Math.PI) : 0;
+    const press = still || reach.laden ? 0 : Math.sin(underBy() * Math.PI);
+    const grip = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() + 5 * swing * weight - 5 * press };
+    const wrist = 4 * press - 6 * swing * weight;
+    setSvg(arm, { transform: `${move(grip)} rotate(${wrist.toFixed(1)})` });
     pictureOf.dataset.hand = reach.laden ? 'laden' : 'empty';
     setSvg(open, { display: reach.laden ? 'none' : 'inline' });
     setSvg(shut, { display: reach.laden ? 'inline' : 'none' });
-    things.forEach(({ body, wanted, flight }, i) => {
+    things.forEach(({ body, wanted, flight, heft }, i) => {
       const safe = i < reach.brought;
       const held = reach.laden && i === fetching;
       body.classList.toggle('reach-next', i === fetching && !held && !safe);
@@ -229,9 +242,10 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
       const along = still ? 1 : flight;
       const goal = SAFE[i]!;
       const at = held ? grip : safe
-        ? { x: from.x + (goal.x - from.x) * along, y: from.y + (goal.y - from.y) * along - 26 * Math.sin(along * Math.PI) }
+        ? { x: from.x + (goal.x - from.x) * along, y: from.y + (goal.y - from.y) * along - (30 - 14 * heft) * 4 * along * (1 - along) }
         : { x: PINCH.things[i]!, y: PINCH.y - raised };
-      setSvg(body, { transform: move(at) });
+      const tip = held ? (9 + 9 * heft) * swing : safe ? -12 * Math.sin(along * Math.PI * 2) : 0;
+      setSvg(body, { transform: `${move(at)} rotate(${tip.toFixed(1)})` });
       setSvg(wanted, { display: safe ? 'none' : 'inline' });
     });
     for (const { node, age } of marks) node.style.right = `${(age / HEARD_SECONDS * 100).toFixed(2)}%`;
@@ -273,7 +287,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     time += dt;
     sinceLift += dt;
     for (const each of marks) each.age += dt;
-    for (const thing of things) thing.flight = Math.min(1, thing.flight + dt / FLIGHT_SECONDS);
+    for (const thing of things) thing.flight = Math.min(1, thing.flight + dt / (FLIGHT_SECONDS * (.8 + .35 * thing.heft)));
     while (marks[0] && marks[0].age > HEARD_SECONDS + 1) marks.shift()!.node.remove();
     for (const event of reach.update(dt)) {
       switch (event) {
@@ -289,7 +303,8 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
           count();
           break;
         case 'grab':
-          audio.play('hand', 0.9, 1.15);
+          grabbedAt = time;
+          audio.play('hand', 0.9, 1.25 - .35 * things[reach.brought]!.heft);
           break;
         case 'out': {
           const thing = reach.brought - 1;

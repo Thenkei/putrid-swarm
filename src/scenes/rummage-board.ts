@@ -1,5 +1,6 @@
 import './rummage-board.css';
-import { Rummage, RUMMAGE, type RummageShape } from '../core/rummage';
+import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
+import { Rummage, RUMMAGE, rummageLimit } from '../core/rummage';
 import type { Rng } from '../core/rng';
 import type { ProbeSound, Puzzle } from '../core/scavenge';
 import { rummageNoise } from '../core/street-noise';
@@ -20,6 +21,7 @@ export interface Earshot {
   readonly boxContents?: (() => HTMLElement) | undefined;
   /** The Mower's own bench: he is told of when it opens, then again from the first box shaken on. */
   readonly bench?: {
+    readonly rev: () => number | undefined;
     readonly tell: (shaken: boolean) => void;
     readonly update: (dt: number) => void;
   };
@@ -52,6 +54,9 @@ const TESTING = 0.42;
 /** A deliberate pause at the top of a lift, or pressing down to feel through a packet. */
 const STEADY = 0.55;
 
+/** Loud part of the engine sound, followed by a little slack for the reaction. */
+const ENGINE_COVER = [0.34, 0.88] as const;
+
 interface Pose {
   readonly x: number;
   readonly y: number;
@@ -72,6 +77,7 @@ interface Box {
   readonly root: HTMLButtonElement;
   readonly art: HTMLElement;
   readonly mark: HTMLElement;
+  readonly stamp: HTMLElement | null;
   /** Where it is drawn, counted from its place in the row. */
   at: { x: number; y: number };
 }
@@ -94,15 +100,20 @@ interface Grip {
  * Six containers and a bag. Pressing one takes it in hand; carrying it to and fro, pressing it again or its button tests
  * it, which says what is inside and makes noise; dropping it in the bag keeps it.
  */
-export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puzzle, { kind: 'rummage' }>, shape: RummageShape, rng: Rng, { street, bench, takeBox, boxContents }: Earshot): void {
+export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puzzle, { kind: 'rummage' }>, level: PuzzleLevel, rng: Rng, { street, bench, takeBox, boxContents }: Earshot): void {
   const s = S().scavenge;
-  const pile = new Rummage(rng, shape);
-  if (desk.resume?.kind === 'rummage') {
-    for (const item of desk.resume.probed) pile.probe(item);
-    for (const item of desk.resume.taken) pile.take(item);
+  const shape = PUZZLE_CURVE[level].rummage;
+  const saved = desk.resume?.kind === 'rummage' ? desk.resume : undefined;
+  const limit = desk.resume ? saved?.limit : rummageLimit(spot, level);
+  const pile = new Rummage(rng, shape, limit);
+  const marks = pile.marks(spot);
+  if (saved) {
+    for (const item of saved.probed) pile.probe(item, item === saved.muffled);
+    for (const item of saved.taken) pile.take(item);
   }
   if (bench) bench.tell(pile.noiseUsed > 0);
-  else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
+  else if (limit) desk.hint(marks?.kind === 'label' ? s.parcelHint : s.sealHint, s.rummageRisk);
+  else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), marks ? s.rummageRisk : s.noiseRisk);
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const boxes = pile.order.map((item): Box => {
@@ -110,9 +121,15 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     const holds = CONTAINERS[spot]![item]!, share = `${100 * (CONTAINER_SIZES[holds] ?? 1)}%`;
     const art = el('span', { class: 'rummage-art', style: { backgroundImage: cssProp(holds), width: share, height: share } });
     const mark = el('i', { class: 'rummage-mark' });
-    const root = el('button', { class: pile.cost(item) > 1 ? 'rummage-box loud' : 'rummage-box' }, [art, el('span', { class: 'rummage-name', text: name }), mark]);
-    return { item, name, root, art, mark, at: { x: 0, y: 0 } };
+    const stamp = stampFor(item);
+    const root = el('button', { class: pile.cost(item) > 1 ? 'rummage-box loud' : 'rummage-box' }, [art, el('span', { class: 'rummage-name', text: name }), mark, stamp]);
+    return { item, name, root, art, mark, stamp, at: { x: 0, y: 0 } };
   });
+  function stampFor(item: number): HTMLElement | null {
+    if (!marks) return null;
+    const code = marks.codes[item]!;
+    return el('span', { class: 'rummage-stamp ' + marks.kind, text: code, data: { code } });
+  }
   const kept = el('span', { class: 'rummage-kept' });
   const bag = el('div', { class: 'rummage-bag' }, [
     el('i', { style: { backgroundImage: cssProp('bag-back') } }), kept, el('i', { style: { backgroundImage: cssProp('bag-front') } }),
@@ -125,7 +142,13 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   pips.setAttribute('aria-hidden', 'true');
   const risk = el('span', { class: 'rummage-risk' });
   risk.setAttribute('role', 'status');
-  const meter = el('div', { class: 'rummage-meter' }, [cost, pips, risk]);
+  const cue = el('strong');
+  const needle = el('i');
+  const engine = el('span', { class: 'rummage-engine' }, [needle]);
+  engine.style.setProperty('--from', ENGINE_COVER[0] * 100 + '%');
+  engine.style.setProperty('--to', ENGINE_COVER[1] * 100 + '%');
+  const rev = bench ? el('span', { class: 'rummage-rev' }, [engine, cue]) : null;
+  const meter = el('div', { class: 'rummage-meter' }, [cost, pips, rev, risk]);
   const telling = el('p', { class: 'rummage-telling' });
   telling.setAttribute('role', 'status');
 
@@ -147,8 +170,17 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   /** One known to be junk is not worth the bag. */
   const wanted = (box: Box | null): box is Box => box !== null && ['good', 'unknown'].includes(known(box));
   const save = (): void => desk.progress({
-    kind: 'rummage', probed: pile.order.filter(i => pile.isProbed(i)), taken: pile.order.filter(i => pile.isTaken(i)),
+    kind: 'rummage', probed: pile.checks, taken: pile.order.filter(i => pile.isTaken(i)),
+    ...(limit && { limit }),
+    ...(pile.muffled !== undefined && { muffled: pile.muffled }),
   });
+
+  /** There is only one first shake. When the Mower has left, use his rag instead. */
+  const covered = (): boolean => {
+    if (!bench || pile.noiseUsed) return false;
+    const turn = bench.rev();
+    return turn === undefined || (turn >= ENGINE_COVER[0] && turn <= ENGINE_COVER[1]);
+  };
 
   const pick = (box: Box): void => {
     if (inHand === box) return;
@@ -164,8 +196,9 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     if (known(box) === 'unknown') {
       if (!pile.canProbe(box.item) || !desk.gesture()) return false;
       const before = heard();
-      if (pile.noiseUsed === 0) bench?.tell(true);
-      pile.probe(box.item);
+      const first = pile.noiseUsed === 0;
+      pile.probe(box.item, covered());
+      if (first) bench?.tell(true);
       const louder = heard() - before;
       if (louder > 0) street(louder);
       save();
@@ -174,7 +207,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     const inside = pile.reveal(box.item);
     const [gesture, sound] = HEARD[spot]![inside.good ? 0 : inside.found === 0 ? 1 : 2];
     // Louder for a container the game calls loud.
-    audio.play(gesture, pile.cost(box.item) > 1 ? 0.7 : 0.5);
+    audio.play(gesture, box.item === pile.muffled ? 0.3 : pile.cost(box.item) > 1 ? 0.7 : 0.5);
     answer = sound ? { left: ANSWERS_AFTER, sound } : null;
     if (!grip && !still) testing = 0;
     return true;
@@ -207,6 +240,9 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   const putIn = (box: Box, seen: boolean): void => {
     const thing = el('span', { style: { backgroundImage: box.art.style.backgroundImage } });
     kept.append(thing);
+    // Keep the first number or seal in view for comparison, including after reload.
+    const tag = pile.found === 1 && stampFor(box.item);
+    if (tag) bag.append(tag);
     if (!seen) return;
     const from = box.art.getBoundingClientRect(), to = thing.getBoundingClientRect();
     if (!to.height) return;
@@ -323,23 +359,65 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
     telling.replaceChildren(...(box ? [el('strong', { text: box.name })] : []), text);
   };
 
+  // Comparing a label or seal uses only information already on the table.
+  const related = (a: Box, b: Box): boolean => {
+    if (!marks || a === b) return false;
+    const one = marks.codes[a.item]!, other = marks.codes[b.item]!;
+    return marks.kind === 'seal' ? one === other : Math.abs(Number(one) - Number(other)) === 1;
+  };
+  const inspect = (box: Box): string => {
+    if (!marks) return s.rummageUnknown;
+    const code = marks.codes[box.item]!;
+    const others = boxes.filter(b => related(box, b));
+    if (marks.kind === 'label') {
+      const other = others.map(b => marks.codes[b.item]).sort().join(' / ');
+      return fmt(s.parcelPair, { code, other });
+    }
+    if (others.some(b => known(b) === 'taken' || known(b) === 'good')) return fmt(s.sealFound, { code });
+    return fmt(s.sealLeft, { code, n: others.filter(b => known(b) === 'unknown').length + 1 });
+  };
+
+  // Refresh only the prices at a change of engine note. Leave live regions alone.
+  let discount = false;
+  const prices = (): void => {
+    discount = covered();
+    if (rev) {
+      rev.hidden = pile.noiseUsed > 0;
+      engine.hidden = bench!.rev() === undefined;
+      cue.textContent = engine.hidden ? s.benchWrap : discount ? s.benchNow : s.benchWait;
+      rev.classList.toggle('ready', discount);
+      scene.classList.toggle('padded', discount);
+    }
+    for (const { item, mark } of boxes) {
+      if (!pile.isProbed(item)) mark.textContent = '●'.repeat(pile.cost(item, discount));
+    }
+    const amount = inHand && known(inHand) === 'unknown' ? pile.cost(inHand.item, discount) : 0;
+    probe.textContent = amount ? puzzle.probe + ' ' + '●'.repeat(amount) : puzzle.probe;
+    const used = pile.noiseUsed, after = used + (probe.disabled ? 0 : amount);
+    pips.replaceChildren(...Array.from({ length: pile.budget }, (_, i) =>
+      el('i', { class: i < used ? 'spent' : i < after ? 'pending' : '' })));
+  };
+
   const paint = (): void => {
+    const reference = inHand ?? boxes.find(b => known(b) === 'taken' || known(b) === 'good');
     for (const box of boxes) {
       const state = known(box), told = state === 'good' || state === 'junk';
       box.root.dataset.state = state;
       box.root.disabled = state === 'taken';
       box.root.setAttribute('aria-pressed', String(inHand === box));
-      box.root.setAttribute('aria-label', [box.name, ...(pile.cost(box.item) > 1 ? [s.rummageLoud] : []), told ? said(box) : state === 'taken' ? s.rummageKept : s.rummageUnknown].join(' · '));
-      box.mark.textContent = { taken: '', good: '✓', junk: '✕', unknown: '●'.repeat(pile.cost(box.item)) }[state];
+      const tag = marks ? fmt(marks.kind === 'label' ? s.parcelNo : s.sealNo, { code: marks.codes[box.item]! }) : '';
+      box.root.setAttribute('aria-label', [box.name, tag, pile.cost(box.item) > 1 ? s.rummageLoud : '',
+        told ? said(box) : state === 'taken' ? s.rummageKept : s.rummageUnknown].filter(Boolean).join(' · '));
+      box.stamp?.classList.toggle('related', !!reference && related(reference, box));
+      if (told) box.mark.textContent = state === 'good' ? '✓' : '✕';
     }
     const untested = inHand !== null && known(inHand) === 'unknown';
     const canTest = untested && pile.canProbe(inHand!.item);
-    probe.textContent = untested ? `${puzzle.probe} ${'●'.repeat(pile.cost(inHand!.item))}` : puzzle.probe;
     probe.disabled = !canTest;
     keep.disabled = !wanted(inHand);
     for (const [button, label] of [[probe, puzzle.probe], [keep, s.rummageTake]] as const) button.setAttribute('aria-label', inHand ? `${label} · ${inHand.name}` : label);
     bag.classList.toggle('ready', wanted(inHand));
-    if (inHand) say(inHand, !untested ? said(inHand) : canTest ? s.rummageUnknown : s.rummageTooLoud, known(inHand));
+    if (inHand) say(inHand, !untested ? said(inHand) : canTest || marks ? inspect(inHand) : s.rummageTooLoud, known(inHand));
     else if (pile.found === 1 && leave) say(null, s.rummageChoice, 'good');
     else if (last) say(last, s.rummageKept, 'good');
     else say(null, s.rummageHow[puzzle.sound], 'unknown');
@@ -352,20 +430,22 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
           const contents = boxContents();
           leave.replaceChildren(s.rummageLeave, contents);
           const items = [...contents.querySelectorAll<HTMLElement>('.res')].map(chip => chip.title + ' ' + chip.dataset.amount);
+          const label = bag.querySelector('.rummage-stamp')?.textContent;
+          if (marks && label) items.unshift(fmt(marks.kind === 'label' ? s.parcelNo : s.sealNo, { code: label }));
           leave.setAttribute('aria-description', items.join(', ') || '+0');
         }
       }
     }
-    const used = pile.noiseUsed, after = used + (canTest ? pile.cost(inHand!.item) : 0);
-    cost.textContent = fmt(s.rummageNoise, { n: used, max: shape.noise });
+    prices();
+    const used = pile.noiseUsed, after = used + (canTest ? pile.cost(inHand!.item, discount) : 0);
+    cost.textContent = fmt(s.rummageNoise, { n: used, max: pile.budget });
     const alert = rummageNoise(after, shape.noise) > heard();
-    pips.replaceChildren(...Array.from({ length: shape.noise }, (_, i) =>
-      el('i', { class: i < used ? 'spent' : i < after ? 'pending' : '' })));
     meter.classList.toggle('alarming', alert);
-    risk.textContent = alert ? s.rummageWarn : heard() ? s.rummageHeard : '';
+    risk.textContent = alert ? s.rummageWarn : heard() ? s.rummageHeard :
+      pile.muffled !== undefined ? fmt(s.benchSaved, { n: shape.loudCost - 1 }) : '';
     probe.classList.toggle('alarming', alert);
     if (alert) probe.setAttribute('aria-label', `${puzzle.probe} · ${inHand!.name} · ${s.rummageWarn}`);
-    const quiet = boxes.every(({ item }) => !pile.canProbe(item));
+    const quiet = boxes.every(({ item }) => pile.isTaken(item) || !pile.canProbe(item));
     desk.status(`${fmt(s.rummageFound, { n: pile.found, total: RUMMAGE.wanted })}${quiet ? ` · ${s.rummageQuiet}` : ''}`, false);
   };
 
@@ -382,11 +462,17 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
       const { x, y, turn } = pose;
       const squash = pose.squash + (puzzle.sound === 'feel' ? holding * .18 : 0);
       box.art.style.translate = box.mark.style.translate = `${(box.at.x + x).toFixed(1)}px ${(box.at.y + y).toFixed(1)}px`;
+      if (box.stamp) box.stamp.style.translate = box.art.style.translate;
       box.art.style.transform = `rotate(${turn.toFixed(1)}deg) scale(${(1 + squash * 0.6).toFixed(3)}, ${(1 - squash).toFixed(3)})`;
     }
   };
   desk.everyFrame(dt => {
     bench?.update(dt);
+    if (rev && !rev.hidden) {
+      const turn = bench!.rev();
+      if (turn !== undefined && !still) needle.style.left = turn * 100 + '%';
+      if (covered() !== discount) prices();
+    }
     if (inHand && grip && grip.steady !== null) {
       grip.steady += dt;
       inHand.root.style.setProperty('--progress', `${100 * grip.steady / STEADY}%`);

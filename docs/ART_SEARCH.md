@@ -1,6 +1,6 @@
 # Images des fouilles
 
-Les 43 coins de fouille utilisent 127 images WebP dans `src/assets/search/`. Les 126 peintures de
+Les 43 coins de fouille utilisent 129 images WebP dans `src/assets/search/`. Les 128 planches de
 [`art/raw/search/`](../art/raw/search/) comprennent un seul sac pour les deux plans qui entourent le butin.
 Les [prompts des planches](ART_SEARCH_PROMPTS.md) décrivent la série complète. Les tableaux ci-dessous servent
 à remplacer une pièce à la fois.
@@ -254,6 +254,18 @@ Le jeu inscrit les titres, le parcours et les destinations dans la langue choisi
 | `record-flour` | 396×396 | F | peinture | Sacs de farine | Three tied flour sacks in a grocery shop |
 | `record-window` | 396×396 | F | peinture | Vitrine | Reflections on a shop window overlooking a village street |
 | `minitel` | 1100×500 | F | peinture | Annuaire | Olive CRT bezel with amber power light and blank green glass, straight on |
+
+## La rue et les trouvailles
+
+Ces deux planches opaques restent entières à l’export. La première se lit de haut en bas, par tranches
+de 320 pixels. Le rôdeur ne s’éloigne pas quand les trois points de bruit retombent à zéro. La seconde
+se lit de gauche à droite, sur deux rangées de trois carrés de 220 pixels. Les six objets suivent l’ordre
+bois, ferraille, ressorts, batterie, fil, cartouches. Le jeu inscrit les quantités à côté.
+
+| Fichier | Taille | Préfixe | Gabarit | Où | Prompt |
+| --- | --- | --- | --- | --- | --- |
+| `at-the-window` | 640×960 | F | peinture | Bruit dans la rue | Three views through a scratched window as the infected man in the cap approaches |
+| `first-find` | 660×440 | F | peinture | Butin | Six close-ups of Hugo lifting each type of supply, in his mustard work jacket |
 
 ## Ce qui n'a pas de fichier
 

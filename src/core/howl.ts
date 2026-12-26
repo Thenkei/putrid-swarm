@@ -31,6 +31,9 @@ export const HOWL = {
   cuppedHand: 86,
   cuppedVolume: 0.55,
   handspan: 16,
+  /** Seconds for an echo to return to a covered mic, to catch it, then to die away.
+   * Throw it back once per note. The shallow dips give a longer distraction. */
+  echo: { returnIn: .75, window: .5, fade: .4, distract: .8, falseLead: 1.3, loss: .9 },
   /** How far a note's quiet place is, at least, from where the mic is when it starts: against the speaker, then in the last one. */
   apart: [130, 95],
   /** Heads in the street. The last one to turn brings them in. */
@@ -80,6 +83,10 @@ export class Howl {
   private noise = 0;
   private hushed = false;
   private over = false;
+  private echoAge = 0;
+  private spent = false;
+  private diverted = 0;
+  private duration = 0;
 
   constructor(rng: Rng, private readonly shape: HowlShape) {
     const [first, next] = HOWL.apart;
@@ -125,6 +132,28 @@ export class Howl {
   /** Fraction of the noise it takes to turn the next head. */
   get attention(): number {
     return this.noise / HOWL.perHead;
+  }
+
+  /** The returning echo closes on the grille. At 1, lifting the hand
+   * throws it down the street. Holding too long lets it pass. */
+  get echo(): number | null {
+    if (!this.cupped || !this.canEcho || this.level === 0 || this.echoAge >= HOWL.echo.returnIn + HOWL.echo.window) return null;
+    return Math.min(1, this.echoAge / HOWL.echo.returnIn);
+  }
+
+  get canEcho(): boolean { return !this.over && !this.spent; }
+  /** How much longer the next listener is looking away, as a share of the diversion. */
+  get distraction(): number { return this.diverted > 0 ? this.diverted / this.duration : 0; }
+
+  /** Uncover on purpose. A blur or a cancelled drag never makes this choice. */
+  uncover(intentional: boolean): boolean {
+    const caught = intentional && this.echo === 1;
+    this.cupped = false;
+    this.echoAge = 0;
+    if (!caught) return false;
+    this.spent = true;
+    this.duration = this.diverted = this.dipped ? HOWL.echo.falseLead : HOWL.echo.distract;
+    return true;
   }
 
   /** Listen one handspan either side of the mic. A flat spot gives no direction,
@@ -184,11 +213,15 @@ export class Howl {
     this.heading = heading;
     this.dying = 0;
     this.hushed = false;
+    this.spent = false;
+    this.echoAge = this.diverted = 0;
   }
 
   private step(dt: number, events: HowlEvent[]): void {
     this.move(dt);
     const { heard } = this;
+    const { returnIn, window, fade, loss } = HOWL.echo;
+    this.echoAge = this.cupped && !this.spent && heard > 0 ? (this.echoAge + dt) % (returnIn + window + fade) : 0;
     if ((heard === 0) !== this.hushed) {
       this.hushed = heard === 0;
       events.push(this.hushed ? 'hush' : 'back');
@@ -201,7 +234,13 @@ export class Howl {
       if (!this.over) this.ring();
       return;
     }
-    this.noise += heard * dt;
+    // The listener's attention ebbs, but the live mic can still hear itself.
+    // A thrown echo never kills a note or undoes a head that already turned.
+    if (this.diverted > 0) {
+      const away = Math.min(this.diverted, dt);
+      this.diverted -= away;
+      this.noise = Math.max(0, this.noise - away * loss) + heard * (dt - away);
+    } else this.noise += heard * dt;
     if (this.noise < HOWL.perHead) return;
     this.noise -= HOWL.perHead;
     this.heads++;

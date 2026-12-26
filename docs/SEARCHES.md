@@ -20,15 +20,35 @@ Copy the URL while a board is open to share the deal. For example, `/puzzles.htm
 | Reach · `garage.workbench` | Wait at the edge and count the blows. Use the long pause and release as soon as the hand closes. Compare the release notch to the next blow. |
 | Pins · `garage.locker` | Watch which pin twitches. Drag it up or hold its button and release at the green line. Pull down slightly to brace the wire before lifting slowly. With Space held, press ↓ to brace and tap ↑ to lift. |
 | Scale · `grocery.crates` | Matching tags give the combined weight of two crates. Weigh one and the other’s weight appears in gold. Return the first crate to the shelf before trying a new pair. |
-| Throw · `grocery.records` | Compare the three records. Drag in the aisle or adjust power and loft with the arrow keys on each slider. Clear the flour and land between the brass marks. The smaller single leaves more room. Hitting the wire succeeds with +1 noise. Breaking the window costs +3 noise in total. |
+| Throw · `grocery.records` | Drag in the aisle or adjust the sliders with the arrow keys. The single leaves more room between the wires but reacts sharply to power. Watch the warped LP dip as it rolls. From day 4, open the free hint to see the rest of the flight. Clipping the wire succeeds with +1 noise. Breaking the window costs +3 in total. |
 | Gates · `grocery.vachette` | Hold the gate control to slow the heifer, then release on the stripes. From day 4, the second stripe moves away and the third comes towards you. In untimed play, position the marker with a drag or the arrows. The stripes stay put. |
 | Route · `post.minitel` | Connect adjacent squares in the order printed on the slip. Each blank takes one unused number. Type the digits or drag across the keys. A fast stroke fills in straight sections. The terminal warns you if the next printed number is out of reach. Backspace undoes one stop. |
 | Circuit · `police.radios` | Turn tiles individually or trace from the cable with a drag or the arrow keys. While sketching, tap to extend or backtrack for free. Corner numbers show quarter-turns. Press Enter to fit the pieces, then test the route. |
-| Howl · `townhall.pa` | Hold in the picture or hold Space and use arrows to muffle the feedback. Follow the pointer. The dotted patch appears when you find silence and drifts with the note. Stay inside until the ring fills. Watch the heads over the wall. |
+| Howl · `townhall.pa` | Hold in the picture or hold Space and use the arrows. Follow the pointer into the quiet patch. Once per note, release as the returning ring reaches the grille to distract the next listener. A false echo buys more time. Stay in the quiet until the note dies. |
+
+## Seven places to try the new moves
+
+![A warped record at the grocery, the third noise and a timely delivery of timber](previews/fouilles-vivantes.webp)
+
+| Place | What to watch |
+| --- | --- |
+| Shed · `shed.bench` | Time the first test of a loud box with the engine rev. Look for the timing cue if the sound is off. When the Mower is gone, use the rag on the first test. |
+| Garage · `garage.wreck` | The rear crate tugs halfway up each obstacle. Slide up or press ↑ while pulling to steady it. Practise here before betting a campaign on the lift. |
+| Hardware shop · `hardware.meshrolls` | Bend each kink with the pliers. While pulling, slide in the arrow’s direction or press ↑ or ↓. Correcting early saves more strain. |
+| Grocery · `grocery.records` | Compare a quiet landing with a rim shot. Watch the shopper as the sound reaches him. |
+| Post office · `post.parcels` | The shipment has two consecutive serial numbers. Keep the first label on the bag in sight. |
+| Police station · `police.locker` | Find one metal exhibit under each seal. After two duds under one seal you can take the third bag untested. |
+| Town hall · `townhall.pa` | Catch a false echo for a longer distraction. Anyone already facing you keeps watching. |
 
 ![A selection of the painted boards](previews/fouilles-peintes.webp)
 
+From day 6, the post office and police station give you four noise points. The fourth alerts the street. In the post office, check two quiet even numbers. If both are duds the third even number belongs to the shipment. Test a quiet neighbour to finish the pair. At the station, sort by the coloured **A** and **Z** seals. The older B-series exhibit numbers belong to a different case. Paid searches from earlier versions keep their five points.
+
 ## In the campaign
+
+Each noise brings the man in the cap closer to the window. At the third sound he hits the glass and you lose a search. He stays there for the visit. The dots count towards the next loss. Every new visit starts quiet.
+
+After a find, Hugo picks out a supply he can use. His repair estimate accounts for the ride home, damage crossing the yard and the load that fits beside the moped. Taking the last missing part too late gets a different reaction. In practice the picture simply illustrates one item in the lot.
 
 The hint is free. The first paid gesture spends half an hour, even if you interrupt a hold before completing the move. Continue reopens the paid attempt with its committed moves, noise and time costs. Leaving it gives up the attempt and keeps those costs. Inspecting a miss lets you see what happened before you decide whether to pay for a retry.
 

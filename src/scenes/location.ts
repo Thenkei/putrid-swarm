@@ -27,6 +27,8 @@ import { ChiefStation } from './chief-station';
 import { CONCEAL_HOURS, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS, SEARCH_HOURS, SPRING_RECEIPT_OFFER } from '../core/data/locations';
 import { reducedHaul, searchReview } from '../core/search-review';
 import { repairNeed } from '../core/repair-supplies';
+import { searchFind } from '../core/search-find';
+import { findLine, findPortrait } from './search-stories';
 import { haulMarks } from './search-review';
 import { showSupplies, supplyButton } from './repair-supplies';
 import { BARRICADE } from '../core/data/devices';
@@ -928,6 +930,7 @@ export class LocationScene implements Scene {
         this.updateNoiseGauge();
       },
       { forecast: forecast(saved ? this.state.hoursLeft : attempt.paid.hoursLeft), progress,
+        initialNoise: streetNoise(this.state),
         ...(saved && { resume: saved.move, extraMinutes: (attempt.paid.hoursLeft - this.state.hoursLeft) * 60 }),
         mowerPresent: this.id === 'shed' && neighborStatus('mower', this.state.day) === 'alive',
         takeBox: () => collect('oneBox'),
@@ -975,6 +978,11 @@ export class LocationScene implements Scene {
 
   /** The street-noise gauge: one dot per noise towards the next lost search, and the searches already lost. */
   private updateNoiseGauge(): void {
+    if (this.puzzle) this.puzzle.hearStreet(streetNoise(this.state), () => this.drawNoiseGauge());
+    else this.drawNoiseGauge();
+  }
+
+  private drawNoiseGauge(): void {
     const s = S().streetNoise;
     const state = this.state;
     const lost = searchesLostToNoise(state, this.id);
@@ -1005,7 +1013,8 @@ export class LocationScene implements Scene {
     const counted = mechanicShellsBilled(result.state) > mechanicShellsBilled(this.state);
     this.roomLife.disturbed(at);
     audio.play('rummage');
-    const found = lootSfx(result.loot) ?? (result.shells ? 'loot' : null);
+    const find = searchFind(this.state, result.state, carried ?? result.loot, result.shells ?? 0);
+    const found = find?.item === 'shells' ? 'loot' : lootSfx(find ? { [find.item]: 1 } : result.loot);
     if (found) this.app.playSceneCue(found, 380);
     this.app.state = result.state;
     this.app.save();
@@ -1044,23 +1053,34 @@ export class LocationScene implements Scene {
       const shells = result.shells ? `${result.shells} ${S().shells.name.toLowerCase()}` : '';
       const packed = carried && supplies ? describeCost(carried) || '0' : '';
       const kept = packed ? S().encounter.arrival.withMoped + ' · ' + packed : '';
-      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent].filter(Boolean).join(' · ');
-      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${Math.max(packed ? 170 : 124, at.y - 34)}px` } }, [
+      const thought = findLine(find);
+      this.lootAnnouncement.textContent = [line('Trouvé', 'Found'), supplies, kept, shells, clean?.textContent, thought].filter(Boolean).join(' · ');
+      const details = el('div', { class: 'find-details' }, [
         packed ? line('Trouvé ', 'Found ') : null,
         supplies ? costLine(result.loot, undefined, '+') : null,
         result.shells ? shellChip(`+${result.shells}`) : null,
         carried && packed ? el('div', { class: 'loot-packed' }, [
           S().encounter.arrival.withMoped + ' ', packed === '0' ? ' +0' : costLine(carried, undefined, '+'),
         ]) : null, clean,
+        thought ? el('span', { class: 'find-thought', text: thought }) : null,
+      ]);
+      const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [
+        find ? findPortrait(find.item) : null, details,
       ]);
       if (!calmMotion()) {
         // Leave the opening and the grasp unobstructed, then show the count.
         pop.style.animationDelay = '.56s';
-        pop.style.animationDuration = '1.29s';
+        pop.style.animationDuration = thought ? '3s' : '2s';
         pop.style.animationFillMode = 'both';
       }
+      this.frame.querySelector('.loot-pop')?.remove();
       this.frame.append(pop);
-      window.setTimeout(() => pop.remove(), 1900);
+      const edge = pop.offsetWidth / 2 + 8;
+      pop.style.left = `${Math.max(edge, Math.min(STAGE_W - edge, at.x))}px`;
+      // On the top shelves, leave the daylight and boot readouts in sight.
+      const above = at.y - 34;
+      pop.style.top = `${above - pop.offsetHeight < 110 ? at.y + 52 + pop.offsetHeight : above}px`;
+      window.setTimeout(() => pop.remove(), thought ? 3600 : 2600);
     }
   }
 

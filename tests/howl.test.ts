@@ -186,6 +186,58 @@ describe('the street', () => {
     expect(muffled.heard).toBe(muffled.level);
   });
 
+  it('only throws an echo on a deliberate release while it is at the grille', () => {
+    const { returnIn, window, fade } = HOWL.echo;
+    const howl = new Howl(createRng(4), { ...shape, drift: 0 });
+    const cup = (seconds: number) => {
+      howl.cupped = true;
+      howl.update(seconds);
+    };
+    cup(returnIn - .1);
+    expect(howl.uncover(true)).toBe(false);
+    cup(returnIn + .1);
+    expect(howl.echo).toBe(1);
+    expect(howl.uncover(false)).toBe(false);
+    expect(howl.distraction).toBe(0);
+    cup(returnIn + window + .1);
+    expect(howl.echo).toBeNull();
+    cup(fade + returnIn);
+    expect(howl.uncover(true)).toBe(true);
+    const attention = howl.attention;
+    howl.update(.3);
+    expect(howl.attention).toBeLessThan(attention);
+    expect(howl.heard).toBeGreaterThan(0);
+    expect(howl.dying).toBe(0);
+    cup(returnIn + .1);
+    expect(howl.uncover(true)).toBe(false);
+    expect(howl.distraction).toBe(0);
+    const silence = levels(howl).find(({ level }) => level === 0)!.at;
+    howl.mic = silence;
+    howl.carry(silence);
+    howl.update(HOWL.dying + .02);
+    expect(howl.dead).toBe(1);
+    expect(howl.canEcho).toBe(true);
+  });
+
+  it('lets a false echo buy a longer crossing without undoing any head or silencing the mic', () => {
+    const howl = new Howl(createRng(8), { ...shape, drift: 0 });
+    howl.resume(1, HOWL.heads - 1);
+    const dip = levels(howl).find(p => p.level === HOWL.dip)!.at;
+    howl.mic = dip;
+    howl.carry(dip);
+    howl.update(2.5);
+    howl.cupped = true;
+    howl.update(HOWL.echo.returnIn + .1);
+    expect(howl.uncover(true)).toBe(true);
+    howl.carry(ROOM.start);
+    howl.update(HOWL.echo.distract + .05);
+    expect(howl.distraction).toBeGreaterThan(0);
+    expect(howl.attention).toBeLessThan(.2);
+    expect([howl.heads, howl.dead, howl.dying]).toEqual([HOWL.heads - 1, 1, 0]);
+    howl.update(HOWL.echo.falseLead - HOWL.echo.distract);
+    expect(howl.distraction).toBe(0);
+  });
+
   it('points to a locally weaker echo, never through a false dip or out of a quiet spot', () => {
     const howl = new Howl(createRng(7), shape);
     howl.resume(shape.notes - 1, 0);

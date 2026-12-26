@@ -8,7 +8,7 @@ import { SEARCH_HOURS } from '../src/core/data/locations.ts';
 import { prepareSearch, searchAttemptKey } from '../src/core/game.ts';
 import { restoreSearch } from '../src/core/search-progress.ts';
 import { launch } from './browser.mjs';
-import { middle, minutes, SAVE, searchTour, spotOf } from './search-tour.mjs';
+import { fingerOn, middle, minutes, SAVE, searchTour, spotOf } from './search-tour.mjs';
 import { drawHaul, fillTimberOrder, readHaul } from './timber.mjs';
 
 const [url = process.env.PS_URL ?? 'http://localhost:5173/', shots] = process.argv.slice(2);
@@ -169,7 +169,63 @@ async function haul({ page, read, load, open, shot, status }) {
   console.log('wreck: out in one piece, then under it');
 }
 
+async function tools({ page, read, open, resume, shot }) {
+  const hold = holdOn(page);
+  const rest = () => page.waitForFunction(() => parseFloat(document.querySelector('.haul-strain').style.width) === 0);
+
+  // A stroke on the painting takes a load off the lift. Taking it off early
+  // gives up the sling without charging a second pull.
+  await open('garage', 'wreck', { day: 6 });
+  const finger = await fingerOn(page);
+  const crate = await middle(page.locator('.haul-stroke'));
+  const before = await readHaul(page);
+  await finger.down(crate);
+  await finger.move({ ...crate, y: crate.y - 28 });
+  await page.locator('.haul-helped').waitFor();
+  assert.ok((await readHaul(page)).slack > before.slack);
+  await shot('sling');
+  await finger.up();
+  await rest();
+  assert.equal((await readHaul(page)).slack, before.slack);
+  assert.equal((await read()).paidSearch.move.pulls, 1);
+  await page.keyboard.press('Escape');
+
+  // Turn the pliers against the curl. A stroke with the curl is harmless.
+  await open('hardware', 'meshrolls', { day: 6 });
+  const original = await readHaul(page);
+  await hold.focus();
+  await page.keyboard.down('Space');
+  await page.keyboard.press('ArrowDown');
+  assert.equal((await readHaul(page)).slack, original.slack);
+  await page.keyboard.press('ArrowUp');
+  assert.ok((await readHaul(page)).slack > original.slack);
+  await shot('pliers');
+  await page.locator('.scene-bench[data-stroke=down]').waitFor();
+  await page.keyboard.up('Space');
+  const saved = await read();
+  await resume();
+  await hold.waitFor();
+  assert.deepEqual((await read()).paidSearch, saved.paidSearch);
+  const point = await middle(hold);
+  await finger.down(point);
+  await finger.move({ ...point, y: point.y + 24 });
+  await page.locator('.haul-helped').waitFor();
+  await finger.up();
+  await rest();
+
+  // The next pull warns of the price before it is charged.
+  const untilPaid = await page.locator('.salvage-status').innerText();
+  const free = Number(untilPaid.match(/of (\d+)/)[1]);
+  for (let i = 2; i < free; i++) await hold.press('Space');
+  await rest();
+  await page.getByRole('button', { name: /−3 min/ }).waitFor();
+  assert.equal((await read()).hoursLeft, saved.hoursLeft);
+  await hold.press('Space');
+  assert.equal(minutes(saved.hoursLeft - (await read()).hoursLeft), 3);
+  console.log('haul: touch sling, pliers both ways, reload and daylight preview');
+}
+
 const browser = await launch();
 try {
-  await Promise.all([pile, haul].map(tour => searchTour(browser, { url, shots }, 'en', false, tour)));
+  await Promise.all([pile, haul, tools].map(tour => searchTour(browser, { url, shots }, 'en', tour === tools, tour)));
 } finally { await browser.close(); }

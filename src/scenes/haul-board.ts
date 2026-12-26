@@ -1,6 +1,6 @@
 import './haul-board.css';
 import type { Rng } from '../core/rng';
-import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulShape, type Snag } from '../core/haul';
+import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulShape, type Snag, type Stroke } from '../core/haul';
 import type { HaulLoad } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -92,6 +92,18 @@ function snagMark(load: ReelLoad, { bite }: Snag): SVGElement {
 /** Chalk flecks point out the knot or stone being pulled through, on the line itself. */
 const snagFlecks = (): SVGElement => svg('path', { class: 'haul-flecks', d: 'M-7 -16l-4 -5M0 -19v-7M7 -16l4 -5' });
 
+/** Chalk on the sling or beside the handles. The red release cue always takes precedence. */
+function strokeMark(haul: Haul) {
+  const arrow = svg('path', { class: 'haul-stroke', d: 'M-9 -2L0 -12L9 -2M0 -10L-1 12M2 5L2 -7' });
+  return {
+    arrow,
+    place: (x: number, y: number) => {
+      setSvg(arrow, { display: haul.next && !haul.helped ? 'inline' : 'none',
+        transform: `${move({ x, y })} scale(1 ${haul.stroke(haul.passed) === 'up' ? 1 : -1})` });
+    },
+  };
+}
+
 type ReelLoad = 'wire' | 'reel' | 'string' | 'copper';
 interface Reel {
   /** Laid over the same thing in the painting of its place (search-rooms.ts), to lean after the line. */
@@ -146,6 +158,41 @@ function ironEye({ x, y, foot }: Reel['eye']): readonly [behind: SVGElement, fro
   ];
 }
 
+/** The shopkeeper left his pliers on the wire. As the jaws close, the handles lever
+ *  the loop against the rusty eye. Each half pivots on the same beaten rivet. */
+function pliers(haul: Haul, eye: Point) {
+  const jaw = () => svg('g', { class: 'haul-jaw' }, [
+    svg('path', { fill: '#776653', d: 'M-65 -12Q-25 -14 -7 -5L-2 -8L7 -7L12 1L25 1L24 6L14 8L7 6L0 8L-11 0Q-41 -8 -63 -5Z' }),
+    svg('path', { fill: '#ae4926', d: 'M-62 -15Q-40 -16 -18 -11L-20 -2Q-39 -6 -61 -3L-67 -6L-66 -12Z' }),
+    svg('path', { class: 'haul-score', d: 'M-63 -11L-47 -12L-33 -11M-25 -10L-22 -10M-12 -5L-6 -3M11 3L22 3' }),
+    svg('path', { class: 'haul-rust', d: 'M-64 -7L-58 -7M-27 -6L-20 -5M10 6L15 7M19 5L22 4' }),
+  ]);
+  const upper = jaw(), lower = jaw(), mark = strokeMark(haul);
+  const tool = svg('g', { class: 'haul-pliers' }, [
+    lower, upper,
+    svg('circle', { class: 'haul-rivet', r: 5.5 }),
+    svg('path', { class: 'haul-score', d: 'M-4 -1L-2 -4L2 -4M-2 2L2 -1' }),
+  ]);
+  const eyeWear = svg('g', { transform: move(eye) }, [
+    svg('path', { class: 'haul-rust', d: 'M-2 -10L-5 -7L-6 -1M-5 5L-3 9L1 10M6 -5L9 -4' }),
+    svg('path', { class: 'haul-score', d: 'M-4 -8L-2 -10L1 -10M-6 2L-5 4M-3 8L0 9' }),
+  ]);
+  return {
+    root: svg('g', {}, [eyeWear, tool, mark.arrow]),
+    draw: (snapped: boolean) => {
+      const tilt = haul.stroke(haul.passed) === 'up' ? 1 : -1;
+      const bend = haul.helped ? tilt * 16 : 0;
+      const gape = haul.helped ? 0 : 7;
+      setSvg(tool, { transform: `translate(${eye.x - 31} ${eye.y + 2}) rotate(${bend} 24 0)` });
+      setSvg(upper, { transform: `rotate(${gape})` });
+      setSvg(lower, { transform: `scale(1 -1) rotate(${gape})` });
+      mark.place(eye.x - 119, eye.y + 7);
+      setSvg(tool, { display: snapped ? 'none' : 'inline' });
+      return bend;
+    },
+  };
+}
+
 /** Line off a roll: the snags ride on it to an eye too small for them, and what came through is coiled below. */
 function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): HaulScene {
   const { art, from, mouth, gives, eye, heap: lies } = REELS[load];
@@ -158,18 +205,20 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
   const heap = svg('g', { class: 'haul-line' }, [0, 1, 2, 3, 4].map(i => svg('g', {}, ['ink', 'body', 'lay'].map(layer =>
     svg('ellipse', { class: `haul-${layer}`, cx: (i % 2) * 3, cy: -i * 4.5, rx: 38 - i * 2, ry: 9 })))));
   const [behindLine, beforeLine] = ironEye(eye);
+  const grips = load === 'reel' ? pliers(haul, eye) : null;
   const roll = art();
   return {
     root: svg('g', {}, [
       ...behind, svg('g', lies ? { transform: move(lies) } : { display: 'none' }, [svg('g', { transform: 'translate(0 3)' }, [shade(46, 9)]), heap]),
       behindLine, ...(from.length > 1 ? [roll, left.root, line.root] : [line.root, roll]), ...marks, beforeLine,
-      tail.root,
+      tail.root, ...(grips ? [grips.root] : []),
     ]),
     draw(view) {
       const drawn = view.drawn * SPAN;
       const coiled = leftOf(from, view.drawn), [reel] = coiled;
       left.along(`M${coiled.map(({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`, drawn);
-      const near = run({ x: PULLED_TO, y: 90 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
+      const bend = grips?.draw(view.snapped) ?? 0;
+      const near = run({ x: PULLED_TO, y: 90 - bend * 2 }, eye, view, HANG * 0.6), far = run(eye, reel, view, HANG);
       line.along(view.snapped ? broken(near, HANG) + broken(far, HANG) : `M${near.from.x} ${near.from.y}${along(near)}${along(far)}`, drawn);
       if (lies) tail.along(`M${PULLED_TO} 112C6 122 ${lies.x + 18} ${lies.y - 26 - view.drawn * 14} ${lies.x + 26} ${lies.y - 2 - view.drawn * 18}`, -drawn);
       setSvg(roll, { transform: `translate(${(-view.strain * gives).toFixed(1)} ${(view.shiver * gives / 6).toFixed(1)})` });
@@ -178,7 +227,9 @@ function reelScene(haul: Haul, load: ReelLoad, behind: readonly SVGElement[]): H
         const x = eye.x + (haul.snags[i]!.at + SNAG_WIDTH / 2 - view.drawn) * SPAN;
         // Not merely hidden: what is still on the roll would widen the drawing past the sheet.
         const visible = !view.snapped && x > PULLED_TO && x < mouth;
-        setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y: heightAt(x > eye.x ? far : near, x) }) });
+        const straight = i < view.passed || (i === view.passed && haul.helped);
+        const kink = grips ? ` scale(1 ${(haul.stroke(i) === 'up' ? 1 : -1) * (straight ? 0.28 : 1)})` : '';
+        setSvg(mark, { display: visible ? 'inline' : 'none', transform: move({ x, y: heightAt(x > eye.x ? far : near, x) }) + kink });
         mark.classList.toggle('haul-next', i === view.passed);
       });
     },
@@ -193,6 +244,8 @@ interface GroundLoad {
   readonly box: { readonly w: number; readonly h: number };
   readonly behind: readonly SVGElement[];
   readonly pieces: readonly SVGElement[];
+  /** One crate can shift against its mate as the tie takes the load. */
+  readonly shift?: (inside: number, climb: number) => void;
   readonly over: SVGElement;
   /** How far what stands over the load has come down. */
   readonly drop: (view: HaulView) => number;
@@ -213,12 +266,29 @@ function parcelLoad(behind: readonly SVGElement[]): GroundLoad {
 }
 
 /** Played in the painting the car comes down in (render/lift-ending.ts): the same posts, the same car, the same crates. */
-function wreckLoad(): GroundLoad {
+function wreckLoad(haul: Haul): GroundLoad {
+  const rear = painted('crate', 58, -13, 84, 45);
+  const tie = svg('path', { class: 'haul-tie' });
+  const mark = strokeMark(haul);
+  const sling = svg('g', { class: 'haul-sling' }, [
+    svg('path', { fill: '#8a4726', d: 'M20 5L28 5L26 42L19 42L21 23L19 21Z' }),
+    svg('path', { class: 'haul-score', d: 'M22 6L22 13M21 32L21 40M26 9L25 14' }),
+    svg('path', { class: 'haul-rivet', d: 'M18 18L29 17L29 26L18 27ZM21 21V24L26 23V20Z', 'fill-rule': 'evenodd' }),
+    svg('path', { class: 'haul-score', d: 'M18 23V18L24 18M26 26L28 25' }),
+  ]);
   return {
     line: 118, start: 252, span: 236, box: { w: 84, h: 45 },
     behind: [painted('wreck-room', 0, -22.5, 480, 190.5)],
     // Two crates, tied one behind the other.
-    pieces: [painted('crate', 58, -13, 84, 45), svg('path', { class: 'haul-tie', d: 'M80 14L64 12' }), painted('crate', 0, 0, 84, 45)],
+    pieces: [rear, tie, painted('crate', 0, 0, 84, 45), sling, mark.arrow],
+    shift: (inside, climb) => {
+      // The leading crate pulls ahead. Halfway over the stone the tie snaps taut
+      // and the second one catches up. Lifting the sling keeps them together.
+      const gap = Math.min(inside, 1 - inside) * (haul.helped ? 5 : 28);
+      setSvg(rear, { transform: `translate(${gap} ${climb - gap / 4}) rotate(${-gap * 0.6} 63 29)` });
+      setSvg(tie, { d: `M70 18Q82 ${haul.helped ? 8 : 24 - gap} ${94 + gap} ${3 + climb}` });
+      mark.place(24, 21);
+    },
     over: painted('wreck-car', 101, -3, 301, 100),
     // A finger with every snag already through, and a little more while the ratchet strains.
     drop: ({ strain, passed, snapped }) => snapped ? 46 : passed * 5 + strain * 4,
@@ -247,11 +317,13 @@ function groundScene(haul: Haul, load: GroundLoad): HaulScene {
       const snag = haul.snags[view.passed];
       ridges.forEach((rock, index) => rock.classList.toggle('haul-next', index === view.passed));
       const inside = snag ? Math.max(0, Math.min(1, (view.drawn - snag.at) / SNAG_WIDTH)) : 0;
-      const climb = snag ? Math.sin(inside * Math.PI / 2) * (3 + snag.bite * 10) * (1 - inside * 0.35) : 0;
+      const lifted = load.shift && haul.helped;
+      const climb = (snag ? Math.sin(inside * Math.PI / 2) * (3 + snag.bite * 10) * (1 - inside * 0.35) : 0) + (lifted ? 5 : 0);
+      load.shift?.(inside, climb);
       const x = load.start - view.drawn * load.span, y = GROUND - load.box.h - climb;
       setSvg(box, { transform: `${move({ x, y })} rotate(${(climb * 0.5).toFixed(1)} ${load.box.w} ${load.box.h})` });
       setSvg(under, { transform: move({ x: x + load.box.w * 0.55, y: GROUND - 1 }) });
-      const pulled = run({ x: PULLED_TO, y: load.line }, { x: x + 4, y: y + load.box.h * 0.5 }, view, 15);
+      const pulled = run({ x: PULLED_TO, y: load.line - (lifted ? 31 : 0) }, { x: x + 4, y: y + load.box.h * 0.5 }, view, lifted ? 3 : 15);
       setSvg(flecks, { transform: move(pulled.to) });
       line.along(view.snapped ? broken(pulled, 15) : `M${pulled.from.x} ${pulled.from.y}${along(pulled)}`, view.drawn * load.span);
       setSvg(over, { transform: move({ x: 0, y: load.drop(view) + view.shiver * 0.4 }) });
@@ -263,15 +335,17 @@ function sceneFor(haul: Haul, load: HaulLoad, { room, floor }: SearchDesk): Haul
   switch (load) {
     case 'wire': case 'reel': case 'string': case 'copper': return reelScene(haul, load, setting(room, floor));
     case 'parcel': return groundScene(haul, parcelLoad(setting(room, floor)));
-    case 'crate': return groundScene(haul, wreckLoad());
+    case 'crate': return groundScene(haul, wreckLoad(haul));
   }
 }
 
 /** The haul: hold to draw it in, let go to slacken, and take each snag through in one pull. */
 export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape, rng: Rng): void {
   const s = S().scavenge.pull;
-  const haul = new Haul(rng, haulShape);
-  desk.hint(s.hint, fmt(s.allowance, { free: haul.free, duration: durationLabel(HAUL_FUMBLE.minutesPerPull / 60) }));
+  const tool = load === 'crate' ? 'sling' : load === 'reel' ? 'pliers' : undefined;
+  const haul = new Haul(rng, haulShape, tool);
+  const duration = durationLabel(HAUL_FUMBLE.minutesPerPull / 60);
+  desk.hint(tool ? `${s.hint} ${s[tool]}` : s.hint, fmt(s.allowance, { free: haul.free, duration }));
   if (desk.resume?.kind === 'haul') haul.resume(desk.resume.position, desk.resume.pulls);
   let lost = desk.lostBefore;
   let creaked = false;
@@ -287,6 +361,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   gauge.setAttribute('aria-valuemin', '0');
   gauge.setAttribute('aria-valuemax', '100');
   const hold = el('button', { class: 'salvage-piece', text: s.hold });
+  if (tool) hold.setAttribute('aria-keyshortcuts', tool === 'sling' ? 'ArrowUp' : 'ArrowUp ArrowDown');
   const heave = desk.button(s.heave, () => {
     haul.setHeave(!haul.heaving);
     heave.setAttribute('aria-pressed', String(haul.heaving));
@@ -303,6 +378,8 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   };
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const whySnapped = (): string => haul.biting ? s.breakAtSnag : s.breakOnLine;
+  const pullCost = fmt(s.pullCost, { duration }), heaveCost = fmt(s.heaveCost, { duration });
+  const prompts = { up: fmt(s.slide, { arrow: '↑' }), down: fmt(s.slide, { arrow: '↓' }) };
   let drawn = haul.position;
   let time = 0;
   const draw = (snapped = false): void => {
@@ -329,9 +406,25 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const ease = haul.pulling && haul.easeOff;
     bench.classList.toggle('haul-biting', biting);
     bench.classList.toggle('haul-release', ease);
-    const pulling = ease ? s.release : biting ? s.keep : null;
-    const waiting = haul.needsRest ? s.rest : haul.heaving ? s.fast : s.hold;
-    const label = snapped ? whySnapped() : pulling ?? waiting;
+    // The grip choice is locked for the pull. Borrow its space to teach the
+    // hand movement, keeping the hold button itself free for the release cue.
+    if (tool) {
+      const direction = haul.next && !snapped ? haul.stroke(haul.passed) : '';
+      if (bench.dataset.stroke !== direction) {
+        bench.dataset.stroke = direction;
+        if (direction) hold.setAttribute('aria-description', `${s[tool]} ${prompts[direction]}`);
+        else hold.removeAttribute('aria-description');
+      }
+      const showTool = direction !== '' && haul.pulling && !ease;
+      const caption = !showTool ? s.heave : haul.helped ? `✓ ${tool === 'sling' ? s.braced : s.straight}` : prompts[direction];
+      if (heave.textContent !== caption) heave.textContent = caption;
+      bench.classList.toggle('haul-stroking', showTool);
+      bench.classList.toggle('haul-helped', haul.helped);
+    }
+    const pulling = ease ? s.release : biting ? s.keep : haul.heaving ? s.heaving : s.pulling;
+    const price = haul.heaving ? heaveCost : pullCost;
+    const waiting = haul.needsRest ? s.rest : haul.pulls >= haul.free ? price : haul.heaving ? s.fast : s.hold;
+    const label = snapped ? whySnapped() : haul.pulling ? pulling : waiting;
     if (hold.textContent !== label) hold.textContent = label;
     heave.disabled = haul.pulling || snapped;
   };
@@ -356,6 +449,32 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
   };
   showHeld(hold, false);
   holdable(hold, picture, { held: () => haul.pulling, take: grip, letGo: release });
+  if (tool) {
+    const stroke = (direction: Stroke): void => {
+      if (!haul.help(direction)) return;
+      if (!haul.easeOff) creaked = false;
+      audio.play(tool === 'sling' ? 'rope_take' : 'bolt_seat', 0.4, 0.8);
+      draw();
+    };
+    hold.addEventListener('keydown', event => {
+      if (!haul.pulling || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      if (!event.repeat) stroke(event.key === 'ArrowUp' ? 'up' : 'down');
+    });
+    // holdable has already captured the pointer. The same hand may slide on
+    // the picture or the button, even if the drag ends outside the panel.
+    let start = 0;
+    bench.addEventListener('pointerdown', event => {
+      if (event.isPrimary && event.button === 0) start = event.clientY;
+    });
+    bench.addEventListener('pointermove', event => {
+      if (!haul.pulling || !event.isPrimary || !(picture.hasPointerCapture(event.pointerId) || hold.hasPointerCapture(event.pointerId))) return;
+      const dy = event.clientY - start;
+      if (!haul.helped && Math.abs(dy) < 16) return;
+      start = event.clientY;
+      if (!haul.helped) stroke(dy < 0 ? 'up' : 'down');
+    });
+  }
   desk.onPause(release);
 
   desk.everyFrame(dt => {

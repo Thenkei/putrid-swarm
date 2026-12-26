@@ -48,6 +48,8 @@ const STEADY = 0.92;
 const STEP = 1 / 120;
 
 export type HaulEvent = 'through' | 'home' | 'snapped';
+export type HaulTool = 'sling' | 'pliers';
+export type Stroke = 'up' | 'down';
 
 /** The most strain a snag of this size leaves room for when it is reached. */
 export const slackFor = (snag: Pick<Snag, 'bite'>): number => 1 - snag.bite;
@@ -68,8 +70,10 @@ export class Haul {
   private hard = false;
   private recoil = 0;
   private over = false;
+  /** How much work the snag had already taken when the hand helped it along. */
+  private easedFrom: number | null = null;
 
-  constructor(rng: Rng, shape: HaulShape) {
+  constructor(rng: Rng, shape: HaulShape, readonly tool?: HaulTool) {
     const room = 1 - LEAD - TAIL - shape.snags * SNAG_WIDTH - (shape.snags - 1) * GAP;
     // The spare line is cut at random between the snags, so their spacing cannot be learnt.
     const cuts = Array.from({ length: shape.snags }, () => rng.next()).sort((a, b) => a - b);
@@ -108,7 +112,33 @@ export class Haul {
     if (!this.holding && !this.over) this.hard = hard;
   }
 
-  private cost(snag: Snag): number { return snag.bite * (this.hard ? HEAVE.bite : 1); }
+  /** Loops come off opposite sides of the reel in turn. The sling always takes a lift. */
+  stroke(index: number): Stroke { return this.tool === 'pliers' && index % 2 ? 'down' : 'up'; }
+  get helped(): boolean { return this.easedFrom !== null; }
+
+  /** A stroke during this pull can only ease the remaining work, never undo strain or add any. */
+  help(direction: Stroke): boolean {
+    if (!this.tool || !this.pulling || !this.next || this.helped || direction !== this.stroke(this.passed)) return false;
+    // The sling carries the rear crate only. There is until halfway to get it
+    // under the load. Pliers can work the wire from the very first turn.
+    const start = this.tool === 'sling' ? 0.5 : 0;
+    this.easedFrom = this.work(Math.max(start, (this.position - this.next.at) / SNAG_WIDTH));
+    return true;
+  }
+
+  /** On the lift the leading crate climbs first. The rear crate takes more of the
+   *  effort when the tie draws taut halfway up. Same total and never ahead of the forecast. */
+  private work(share: number): number {
+    if (this.tool !== 'sling') return share;
+    return share - 0.36 * Math.max(0, Math.min(share, 1 - share));
+  }
+
+  private cost(snag: Snag, share = 1): number {
+    const work = this.work(share);
+    const relief = this.tool === 'sling' ? 0.45 : 0.3;
+    const saved = this.easedFrom === null ? 0 : Math.max(0, work - this.easedFrom) * relief;
+    return snag.bite * (this.hard ? HEAVE.bite : 1) * (work - saved);
+  }
   private get speed(): number { return this.hard ? HEAVE.speed : HAUL_SPEED; }
   private get strainRate(): number { return this.hard ? HEAVE.strain : HAUL_STRAIN; }
   private get snagTime(): number { return this.hard ? HEAVE.seconds : SNAG_SECONDS; }
@@ -122,8 +152,8 @@ export class Haul {
     const snag = this.next;
     if (!snag) return null;
     const distance = snag.at - this.position;
-    const perLength = distance >= 0 ? this.strainRate / this.speed : this.cost(snag) / SNAG_WIDTH;
-    return this.strain + distance * perLength;
+    return distance >= 0 ? this.strain + distance * this.strainRate / this.speed
+      : this.strain - this.cost(snag, -distance / SNAG_WIDTH);
   }
 
   /** Is there room for the entire snag and a moment for the player to release? */
@@ -148,8 +178,7 @@ export class Haul {
       return this.strain >= RELEASE_AT && this.strain + (left + STEP) * this.strainRate >= 1;
     }
     if (this.position > snag.at) {
-      const left = (snag.at + SNAG_WIDTH - this.position) / SNAG_WIDTH;
-      return this.strain + this.cost(snag) * (left + STEP / this.snagTime) >= 1;
+      return this.entryStrain! + this.cost(snag, 1 + STEP / this.snagTime) >= 1;
     }
     if (this.strain >= RELEASE_AT) return true;
     // Let clear line travel. Give a fresh grip at least half the reaction window to get moving.
@@ -169,6 +198,7 @@ export class Haul {
   release(): void {
     this.holding = false;
     this.recoil = 0;
+    this.easedFrom = null;
     const snag = this.biting;
     if (snag) this.position = snag.at;
   }
@@ -205,10 +235,13 @@ export class Haul {
     }
     const snag = this.next;
     if (snag && this.position >= snag.at) {
+      const step = dt / this.snagTime;
+      const share = (this.position - snag.at) / SNAG_WIDTH;
       this.position += SNAG_WIDTH / this.snagTime * dt;
-      this.strain += this.cost(snag) / this.snagTime * dt;
+      this.strain += this.cost(snag, share + step) - this.cost(snag, share);
       if (this.strain < 1 && this.position >= snag.at + SNAG_WIDTH) {
         this.passed++;
+        this.easedFrom = null;
         if (this.hard) this.recoil = HEAVE.recoil;
         events.push('through');
       }

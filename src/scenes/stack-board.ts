@@ -1,10 +1,11 @@
 import './stack-board.css';
 import type { Rng } from '../core/rng';
 import type { StackPieceSkin } from '../core/scavenge';
-import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, rubbing, stackCut, type StackPiece, type StackShape } from '../core/stack';
+import { Stack, STACK_FLOOR, STACK_FUMBLE, STACK_MARK, STACK_WANTED, pointOnPiece, rubbing, stackCut, type StackPiece, type StackShape } from '../core/stack';
 import { audio, type Sfx } from '../engine/audio';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, S } from '../engine/i18n';
+import { calmMotion } from '../render/lighting';
 import { pressed } from './hold';
 import type { SearchDesk } from './search-desk';
 import { cssProp } from './search-props';
@@ -18,6 +19,31 @@ const FALL_SOUND: Readonly<Record<StackPieceSkin, Sfx>> = { plank: 'crate', boar
 const LIGHT = { x: 0.5, y: 1 } as const;
 /** A deliberate hold tests the weight. From then on only a pull can lift the piece. */
 const FEEL = 0.3;
+
+/** Lift the dust from the long edges of the moving piece. Even the last chips
+ * fall back onto the same spot on the floor, with a much smaller second bounce. */
+function scatter(floor: HTMLElement, piece: StackPiece, fallen: boolean): void {
+  if (calmMotion()) return;
+  const count = fallen ? 24 : 12;
+  for (let i = 0; i < count; i++) {
+    const side = i % 2 ? 1 : -1;
+    const at = pointOnPiece(piece, ((i + .5) / count - .5) * piece.length, side * piece.width / 2);
+    const fleck = el('i', { class: 'stack-fleck', style: { left: `${at.x}cqw`, top: `${at.y}cqw` } });
+    floor.append(fleck);
+    const drift = side * (2 + i % 5);
+    const height = (fallen ? 8 : 3) + i * 7 % 4;
+    const path = Array.from({ length: 13 }, (_, j) => {
+      const t = j / 9;
+      const rise = t < 1 ? t * (1 - t) : (t - 1) * (4 / 3 - t);
+      return {
+        transform: `translate(${drift * t}cqw, ${-4 * height * rise}cqw) rotate(${side * t * 280}deg)`,
+        opacity: Math.min(.95, (12 - j) / 5),
+      };
+    });
+    const flight = fleck.animate(path, { duration: 340 + height * 21, delay: i * 17 % 70, fill: 'both' });
+    flight.onfinish = () => fleck.remove();
+  }
+}
 
 function place(button: HTMLElement, piece: StackPiece, index: number): void {
   const lean = piece.angle * Math.PI / 180;
@@ -122,6 +148,7 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
       const pinning = pile.resting(index);
       const focused = document.activeElement === button;
       const result = pile.lift(index);
+      scatter(floor, piece, result === 'fell');
       if (result === 'fell') {
         chalk(index);
         for (const i of pinning) buttons[i]!.classList.add('pinning');

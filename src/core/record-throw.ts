@@ -19,12 +19,12 @@ export function recordAisle(rng: Rng, rim: number): Aisle {
   };
 }
 
-/** A heavy pressing drops quickly, the single flies fast, a thin LP hangs in the air.
- * Increasing power gives horizontal speed and loft gives the vertical impulse. */
+/** The heavy LP drops promptly but is easy to judge. The small single reacts
+ * sharply to power. The thin LP stays up longer, dipping as its warped edge rolls. */
 const PRESSINGS = [
-  { gravity: 625, speed: 440, radius: 21 },
-  { gravity: 550, speed: 510, radius: 14 },
-  { gravity: 420, speed: 400, radius: 19 },
+  { gravity: 625, speed: 440, radius: 21, warp: 0 },
+  { gravity: 550, speed: 510, radius: 14, warp: 0 },
+  { gravity: 420, speed: 380, radius: 19, warp: 4 },
 ] as const;
 
 export const INITIAL_AIM: Aim = { power: 34, loft: 23 };
@@ -37,19 +37,37 @@ export function basketOpening(cart: Obstacle, album: number) {
 }
 
 export function recordThrow({ sacks, cart }: Aisle, album: number, { power, loft }: Aim) {
-  const { gravity, speed } = PRESSINGS[album]!;
-  const vx = 90 + (speed - 90) * power / 100;
+  const { gravity, speed, warp } = PRESSINGS[album]!;
+  const drive = power / 100;
+  // The single stays quickest even on a light throw. At the top of the
+  // scale a small adjustment sends it noticeably farther down the aisle.
+  const vx = 90 + (speed - 90) * drive * (album === 1 ? .85 + .15 * drive : 1);
   const vy = Math.sqrt(2 * gravity * 96) * loft / 100;
-  const at = (t: number) => ({ x: RELEASE.x + vx * t, y: RELEASE.y - vy * t + gravity * t * t / 2 });
+  const roll = (t: number) => warp * Math.sin(9 * t);
+  const at = (t: number) => ({
+    x: RELEASE.x + vx * t,
+    y: RELEASE.y - vy * t + gravity * t * t / 2 + warp * (1 - Math.cos(9 * t)),
+  });
   const across = (x: number) => (x - RELEASE.x) / vx;
   // Time the disc crosses a height on the way down. Also check the front of a
   // stack: a low shot can hit its side, a high one can clear it altogether.
-  const down = (y: number) => (vy + Math.sqrt(Math.max(0, vy * vy + 2 * gravity * (y - RELEASE.y)))) / gravity;
+  const down = (y: number, from = 0) => {
+    let to = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * gravity * (y - RELEASE.y)))) / gravity;
+    if (!warp) return to;
+    // The undisturbed flight is an upper bound on the time. Even at full roll
+    // gravity exceeds the wobble's acceleration (4 × 9²), so there is just one descent.
+    for (let i = 0; i < 22; i++) {
+      const mid = (from + to) / 2;
+      if (at(mid).y < y) from = mid;
+      else to = mid;
+    }
+    return to;
+  };
   const contact = ({ x, width, height }: Obstacle) => {
     const front = across(x);
     const top = TILES - height;
     if (at(front).y >= top) return front;
-    const t = down(top);
+    const t = down(top, front);
     return t <= across(x + width) ? t : Infinity;
   };
   const floor = down(TILES);
@@ -64,5 +82,5 @@ export function recordThrow({ sacks, cart }: Aisle, album: number, { power, loft
   const opening = basketOpening(cart, album);
   const x = at(time).x;
   const rim = hit === 'baskets' && (x < opening.left || x > opening.right);
-  return { hit, time, at, rim } as const;
+  return { hit, time, at, rim, roll } as const;
 }

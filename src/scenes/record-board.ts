@@ -1,5 +1,6 @@
 import './record-board.css';
 import { basketOpening, INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
+import { PUZZLE_CURVE } from '../core/difficulty';
 import type { Rng } from '../core/rng';
 import type { Puzzle } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, RECORD_RIM_NOISE } from '../core/street-noise';
@@ -27,20 +28,47 @@ export interface Flight {
  * uses his rear view, walking toward the door. His steps follow distance travelled. */
 function shopper() {
   const url = assetUrl('mob_gait_shambler');
+  const startled = assetUrl('mob_flinch_shambler');
   const { columns, frames, cellWidth, cellHeight, groundInset } = layout;
   const scale = 0.94;
-  const sheet = picture(url ?? '', 0, 0, columns * cellWidth, Math.ceil(2 * frames / columns) * cellHeight);
-  const cel = within(0, 0, cellWidth, cellHeight, [sheet]);
+  const atlas = (source: string) => picture(source, 0, 0, columns * cellWidth, Math.ceil(2 * frames / columns) * cellHeight);
+  const gait = atlas(url ?? ''), flinch = startled && atlas(startled);
+  const cel = within(0, 0, cellWidth, cellHeight, flinch ? [gait, flinch] : [gait]);
   const body = svg('g', { transform: `scale(${scale}) translate(${-cellWidth / 2} ${groundInset - cellHeight})` }, [cel]);
   const root = svg('g', { class: 'record-shopper' }, url ? [shade(28, 4), body] : []);
-  const walk = (distance: number): void => {
-    // Both endpoints are planted poses, three and a half walking cycles apart.
-    const frame = frames + (1 + Math.floor(distance / 80 * frames)) % frames;
+  const show = (distance: number, key = 0): void => {
+    // Both atlases start in the same planted pose. The flinch keys lift an
+    // arm, duck behind it, then peer over it without sliding the feet.
+    const sheet = key && flinch ? flinch : gait;
+    const frame = frames + (sheet === gait ? (1 + Math.floor(distance / 80 * frames)) % frames : key);
     setSvg(root, { transform: move({ x: 93 + distance, y: 170 }) });
+    if (flinch) setSvg(flinch, { display: sheet === gait ? 'none' : 'inline' });
+    setSvg(gait, { display: sheet === gait ? 'inline' : 'none' });
     setSvg(sheet, { x: -(frame % columns) * cellWidth, y: -Math.floor(frame / columns) * cellHeight });
   };
-  walk(0);
-  return { root, walk };
+  const startle = (age: number, loud: boolean): void => {
+    const key = age < 0 || age > .36 ? 0 : age < .07 ? 1 : loud && age < .24 ? 2 : 3;
+    show(0, key);
+  };
+  show(0);
+  return { root, show, startle };
+}
+
+/** A clink travels from the struck wire to the shopper's ear. A rim strike
+ * sends two fronts out across the aisle, the inner bowl only one. */
+function clink(scene: SVGElement, point: Point, loud: boolean) {
+  const distance = Math.hypot(point.x - 100, point.y - 78);
+  const angle = Math.atan2(point.y - 78, point.x - 100) * 180 / Math.PI;
+  const front = svg('path', { d: loud ? 'M0 -21 Q-15 0 0 21 M8 -13 Q-1 0 8 13' : 'M0 -12 Q-8 0 0 12' });
+  const waves = svg('g', { class: 'record-clink', transform: move(point) + ` rotate(${angle})` }, [front]);
+  scene.append(waves);
+  return (age: number): void => {
+    if (age >= 1) return waves.remove();
+    setSvg(front, {
+      transform: `translate(${-distance * age} 0) scale(1 ${.35 + age})`,
+      opacity: Math.min(1, (1 - age) * 4),
+    });
+  };
 }
 
 function stack(name: 'record-cart' | 'record-sacks', { x, width, height }: Obstacle): SVGElement {
@@ -54,7 +82,7 @@ const bound = (x: number) => Math.round(Math.max(0, Math.min(100, x)));
 
 // The glass breaks in the pane. Its shards fall under gravity while flour hangs
 // in the air. Neither effect consumes a random number from the player's deal.
-function scatter(scene: SVGElement, point: Point, glass: boolean, still: boolean, desk: SearchDesk): void {
+function scatter(scene: SVGElement, point: Point, glass: boolean, still: boolean, desk: SearchDesk, customer: ReturnType<typeof shopper>): void {
   if (glass) scene.append(within(402, 0, 70, 126, [
     svg('path', { class: 'record-crack', transform: move(point),
       d: 'M0 0l17 12 -3 8 25 14 M0 0l9 -21 19 -3 7 -13 M0 0l30 -3 16 -14 M0 0l5 23 -4 6 13 14 M9 -21l-7 -13 M30 -3l8 7' }),
@@ -66,8 +94,13 @@ function scatter(scene: SVGElement, point: Point, glass: boolean, still: boolean
   const burst = svg('g', { transform: move(point), class: 'record-burst' }, chips);
   scene.append(burst);
   let t = 0;
+  const sound = glass ? clink(scene, point, true) : null;
   desk.everyFrame(dt => {
     t += dt;
+    if (sound) {
+      sound(t / .23);
+      customer.startle(t - .23, true);
+    } else customer.show(0);
     const fade = Math.max(0, 1 - t * 2);
     if (!fade) return burst.remove();
     chips.forEach((chip, i) => {
@@ -101,15 +134,17 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     })));
   };
   const aim = (album: number, initial: Aim = INITIAL_AIM, landed = false): void => {
-    desk.hint(s.recordAim, v.guide);
     const customer = shopper();
     const arc = svg('path', { class: 'record-arc' });
+    const tip = svg('path', { class: 'record-tip', d: 'M-6 -4L0 0 -6 4' });
     const contact = svg('circle', { class: 'record-contact', r: 7 });
     const { left, right, y, radius } = basketOpening(aisle.cart, album);
     const marks = svg('path', { class: 'record-mouth', d: `M${left} ${y - 6}v6H${right}v-6` });
     const outline = svg('ellipse', { class: 'record-outline', rx: radius, ry: radius * .38 });
-    const gleam = svg('g', {}, [marks, arc, outline, contact]);
-    const vinyl = svg('g', {}, [painted('record-disc', -radius, -radius, radius * 2, radius * 2)]);
+    const gleam = svg('g', {}, [marks, arc, tip, outline, contact]);
+    // Keep the colour of the sleeve on the label, with the spindle hole cut through.
+    const label = svg('circle', { r: radius * .22, fill: 'none', stroke: ['#bf4f39', '#d2dc5b', '#64b9b6'][album]!, 'stroke-width': radius * .27 });
+    const vinyl = svg('g', {}, [painted('record-disc', -radius, -radius, radius * 2, radius * 2), label]);
     const disc = svg('g', { class: 'record-vinyl' }, [vinyl]);
     const shadow = shade(radius, 4);
     const scene = svg('svg', { class: 'record-aisle', viewBox: '0 0 480 200', 'aria-hidden': 'true' }, [
@@ -140,16 +175,25 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
         setSvg(disc, { transform: `translate(${x} ${h}) scale(1 ${.38 - .18 * t})` });
         setSvg(vinyl, { transform: `rotate(${480 * t})` });
       };
-      const walkTime = 280 / 138;
+      const notice = .19;
+      const speed = onRim ? 166 : 124;
+      const start = notice + (onRim ? .29 : .4);
+      const walkTime = start + 280 / speed;
       let elapsed = still || landed ? walkTime : 0;
       if (onRim) rebound(Math.min(1, elapsed));
-      if (elapsed) customer.walk(280);
-      else desk.everyFrame(dt => {
-        if (elapsed >= walkTime) return;
-        elapsed += dt;
-        if (onRim && elapsed - dt < 1) rebound(Math.min(1, elapsed));
-        customer.walk(Math.min(280, elapsed * 138));
-      });
+      if (elapsed || !impact) customer.show(280);
+      else {
+        const sound = clink(scene, impact, onRim);
+        desk.everyFrame(dt => {
+          if (elapsed >= walkTime) return;
+          elapsed += dt;
+          if (elapsed - dt < notice) sound(elapsed / notice);
+          if (elapsed - dt < notice && elapsed >= notice) audio.play('groan', onRim ? .32 : .18, onRim ? 1.1 : .86);
+          if (onRim && elapsed - dt < 1) rebound(Math.min(1, elapsed));
+          if (elapsed < start) customer.startle(elapsed - notice, onRim);
+          else customer.show(Math.min(280, (elapsed - start) * speed));
+        });
+      }
       const take = el('button', { class: 'salvage-piece record-take', text: s.take, onClick: collect });
       desk.board.replaceChildren(scene, take);
       desk.status(onRim ? v.clatter : s.recordClear, false);
@@ -175,30 +219,53 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       return el('label', {}, [el('span', { text: v[key] }), input]);
     };
     const power = slider('power'), loft = slider('loft');
-    const pose = (point: Point, spin: number): void => {
-      setSvg(disc, { transform: move(point) + ' scale(1 .38)' });
-      setSvg(vinyl, { transform: `rotate(${spin})` });
+    const pose = (elapsed: number): void => {
+      const point = shot.at(elapsed);
+      const roll = still ? 0 : shot.roll(elapsed);
+      setSvg(disc, { transform: move(point) + ` rotate(${roll * 2.5}) scale(1 ${.38 + roll * .025})` });
+      setSvg(vinyl, { transform: `rotate(${elapsed * 850})` });
       setSvg(shadow, { transform: `translate(${point.x} ${TILES})`, opacity: point.y / TILES });
+    };
+    const teaching = rim === PUZZLE_CURVE[0].basketWidth;
+    let guided = teaching;
+    const trace = (full: boolean): void => {
+      // On later days leave the drop past the sacks to the player. Heavy vinyl
+      // holds a line longer. Lifting the hint flap restores the full sight.
+      const end = shot.at(shot.time);
+      const blind = [10, 32, 21][album]! * (rim === PUZZLE_CURVE[1].basketWidth ? .6 : 1);
+      const until = Math.max(aisle.sacks.x + aisle.sacks.width + 3, aisle.cart.x - blind);
+      const length = full ? 1 : Math.min(1, (until - RELEASE.x) / (end.x - RELEASE.x));
+      const points = Array.from({ length: 33 }, (_, i) => shot.at(shot.time * length * i / 32));
+      setSvg(arc, { d: 'M' + points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L') });
+      const last = points.at(-1)!, before = points.at(-2)!;
+      const angle = Math.atan2(last.y - before.y, last.x - before.x) * 180 / Math.PI;
+      setSvg(tip, { display: length < 1 ? 'inline' : 'none', transform: move(last) + ` rotate(${angle})` });
+      setSvg(contact, { cx: end.x, cy: end.y });
+      setSvg(outline, { cx: end.x, cy: end.y });
+      scene.dataset.guide = length < 1 ? 'partial' : 'full';
     };
     const paint = (): void => {
       shot = recordThrow(aisle, album, setting);
       power.querySelector('input')!.valueAsNumber = setting.power;
       loft.querySelector('input')!.valueAsNumber = setting.loft;
-      // A quadratic Bézier with the same midpoint describes the actual flight exactly.
-      const end = shot.at(shot.time), mid = shot.at(shot.time / 2);
-      const bend = 2 * mid.y - (end.y + RELEASE.y) / 2;
-      setSvg(arc, { d: `M${RELEASE.x} ${RELEASE.y} Q${mid.x} ${bend} ${end.x} ${end.y}` });
-      setSvg(contact, { cx: end.x, cy: end.y });
-      setSvg(outline, { cx: end.x, cy: end.y });
+      trace(guided);
+      const end = shot.at(shot.time);
       scene.dataset.aim = shot.hit;
       scene.dataset.landing = shot.hit === 'baskets' ? shot.rim ? 'rim' : 'inside' : '';
-      pose(RELEASE, 0);
+      pose(0);
       const tell = shot.hit === 'flour' ? puzzle.decoys[0][0] + ' · ' + v.low :
         shot.hit === 'window' ? puzzle.decoys[1][0] + ' · ' + v.glass :
+        scene.dataset.guide === 'partial' ? v.flight[album]! :
         shot.hit === 'baskets' ? shot.rim ? v.rim : v.level :
         end.x < aisle.cart.x ? v.short : end.x <= aisle.cart.x + aisle.cart.width ? v.low : v.over;
       desk.status(tell, false);
     };
+    desk.hint(s.recordAim, teaching ? v.guide : v.partial, shown => {
+      if (!thrown) {
+        guided = teaching || shown;
+        paint();
+      }
+    });
     let pointer: number | null = null;
     const steer = (event: PointerEvent): void => {
       if (pointer !== event.pointerId || thrown) return;
@@ -234,13 +301,15 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       const miss = hit === 'baskets' ? null : hit === 'floor' || hit === 'door' ? v[hit] : puzzle.decoys[hit === 'window' ? 1 : 0][1];
       let elapsed = 0;
       gleam.style.opacity = '0.3';
-      audio.play('fling', .6);
+      const passing = time * (74 - RELEASE.x) / (at(time).x - RELEASE.x);
+      audio.play('fling', .6, [.82, 1.2, .98][album]!);
       launch({
         album, hit, miss, seconds: time,
         noise: shot.rim ? RECORD_RIM_NOISE : hit === 'window' ? RECORD_DECOY_NOISE[1] : RECORD_DECOY_NOISE[0],
         advance(dt) {
           elapsed = Math.min(time, elapsed + dt);
-          pose(at(elapsed), elapsed * 850);
+          pose(elapsed);
+          if (at(passing).y < 122) customer.startle(elapsed - passing, true);
         },
         land() {
           if (hit === 'baskets') {
@@ -249,10 +318,12 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
           }
           audio.play(hit === 'window' ? 'broken' : 'thud');
           scene.dataset.hit = hit;
-          pose(at(time), time * 850);
+          pose(time);
+          trace(true);
+          customer.show(0);
           gleam.style.opacity = '1';
           contact.classList.add('missed-choice');
-          if (hit === 'window' || hit === 'flour') scatter(scene, at(time), hit === 'window', still, desk);
+          if (hit === 'window' || hit === 'flour') scatter(scene, at(time), hit === 'window', still, desk, customer);
         },
       });
     });

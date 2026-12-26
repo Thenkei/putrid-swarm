@@ -3,6 +3,7 @@
 const FILES = import.meta.glob<string>('../assets/search/*.webp', { eager: true, import: 'default', query: '?url' });
 
 export type PropName =
+  | 'at-the-window' | 'first-find'
   | 'alternator' | 'amp' | 'apples' | 'barrier' | 'battery' | 'boards' | 'butt' | 'casing' | 'caster' | 'crate' | 'fridge' | 'howl-room' | 'mic' | 'street-away' | 'street-turned' | 'jerrycan' | 'muffler' | 'pan' | 'parcel'
   | 'reel' | 'rim' | 'rolls' | 'sack' | 'spools' | 'tyres' | 'weight' | 'wheel' | 'wreck-car' | 'wreck-room' | 'wrench'
   | 'bike-fork' | 'bike-room' | 'caster-mount' | 'tool-plank' | 'tool-wall'

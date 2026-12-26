@@ -66,6 +66,7 @@ try {
   await escape();
   await el('.search-review').waitFor();
   assert.match(await el('.review-noise').innerText(), /\+1/);
+  assert.equal(await el('.review-photo .search-window').getAttribute('data-step'), '1');
   await click('.salvage-retry');
   assert.equal(page.url(), deal);
   await click('[data-cover="0"]');
@@ -147,6 +148,7 @@ try {
   await el('.record-crack').waitFor();
   await escape();
   assert.match(await el('.review-noise').innerText(), /\+3.*−1 search/);
+  assert.equal(await el('.review-photo .search-window').getAttribute('data-step'), '3');
   await escape();
   await settled();
   assert.equal(await el('#lab').isVisible(), true);
@@ -164,6 +166,8 @@ try {
   await el('.rummage-leave').tap();
   await settled();
   assert.match(await el('#lab header p').innerText(), /One box of two/);
+  assert.equal(await el('.lab-find .find-portrait').getAttribute('data-item'), 'scrap');
+  assert.ok(await el('.lab-find .find-portrait').isVisible());
   assert.equal(await score(), '2 / 43 solved');
   assert.equal(await page.evaluate(() => localStorage.getItem('putrid-swarm.save.v1')), 'untouched');
   assert.deepEqual(errors, []);
