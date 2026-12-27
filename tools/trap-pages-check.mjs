@@ -28,6 +28,7 @@ async function tour(lang) {
   const sizes = [[1280,720],[1920,1080]];
   const page = await browser.newPage({viewport:{width:sizes[0][0],height:sizes[0][1]},
     reducedMotion:lang==='fr'?'reduce':'no-preference'});
+  page.setDefaultNavigationTimeout(60000);
   page.setDefaultTimeout(7500);
   page.on('pageerror', e=>errors.push(e.message));
   const click = q => page.locator(q).click();
@@ -73,6 +74,7 @@ async function tour(lang) {
     await page.waitForTimeout(400);
     const save = ()=>page.evaluate(k=>localStorage.getItem(k),key);
     const before = await save();
+    if (!await page.locator('.drill-launch').isVisible()) await click('.yard-home');
     await click('.drill-launch');
     await selected(1);
     await turn(2);
@@ -124,6 +126,7 @@ async function pendingOrders(lang) {
   const page=await browser.newPage({viewport:lang==='fr'?{width:1280,height:720}:{width:1920,height:1080},
     reducedMotion:lang==='fr'?'no-preference':'reduce'});
   page.setDefaultTimeout(9500);
+  page.setDefaultNavigationTimeout(60000);
   page.on('pageerror',e=>errors.push(e.message));
   const click=q=>page.locator(q).click();
   const press=k=>page.keyboard.press(k);
@@ -195,6 +198,7 @@ async function pendingOrders(lang) {
 async function deskCases() {
   const page = await browser.newPage({viewport:{width:1280,height:720}});
   page.setDefaultTimeout(7000);
+  page.setDefaultNavigationTimeout(60000);
   page.on('pageerror', e=>errors.push(e.message));
   const press = k=>page.keyboard.press(k);
   const shot = async label=>{

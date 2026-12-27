@@ -47,7 +47,7 @@ async function run(lang, width, height) {
     await page.goto(url);
     await wait(title);
     assert.match(await page.locator('.crt-note').textContent(),/19:00/);
-    const demo = (await page.locator('.crt-version').innerText()).toLowerCase().includes('demo');
+    const demo = await page.locator('.crt-inset .crt-version').count() > 0;
     await click(title);
     await wait('.yard-desk');
     await click('.day-actions > button:last-child');

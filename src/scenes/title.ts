@@ -234,11 +234,10 @@ export class TitleScene implements Scene {
     const logo = logoUrl ? el('img', { class: 'logo' }) : el('div', { class: 'logo-text', html: 'PUTRID<b>SWARM</b>' });
     if (logoUrl) (logo as HTMLImageElement).src = logoUrl;
 
-    const item = (id: string, label: string, onClick: () => void, disabled = false): HTMLButtonElement =>
+    const item = (id: string, label: string, onClick: () => void): HTMLButtonElement =>
       el('button', {
         data: { menuItem: id },
         text: label,
-        disabled,
         onClick: () => {
           audio.play('click');
           onClick();
@@ -247,6 +246,15 @@ export class TitleScene implements Scene {
 
     let menu: HTMLElement;
     if (this.view === 'options') {
+      const setting = (id: string, label: string, value: string, change: () => void, on?: boolean) => {
+        const button = item(id, label, () => {
+          change();
+          this.build(id);
+        });
+        if (on !== undefined) button.setAttribute('aria-pressed', String(on));
+        button.append(el('span', { text: value }));
+        return button;
+      };
       const adjust = (up: boolean) => {
         const button = item(up ? 'volume-up' : 'volume', up ? '+' : '−', () =>
           this.setVolume(audio.volume + (up ? 1 : -1) * VOLUME_STEP_CLICK));
@@ -255,18 +263,9 @@ export class TitleScene implements Scene {
       };
       const level = el('output', { text: s.title.volume + ' ' + Math.round(audio.volume * 100) + ' %' });
       menu = el('div', { class: 'menu options' }, [
-        item('language', `${s.title.language} · ${s.lang}`, () => {
-          setLang(getLang() === 'fr' ? 'en' : 'fr');
-          this.build();
-        }),
-        item('sound', `${s.title.sound} · ${audio.enabled ? s.title.on : s.title.off}`, () => {
-          audio.setEnabled(!audio.enabled);
-          this.build();
-        }),
-        item('music', `${s.title.music} · ${audio.musicEnabled ? s.title.on : s.title.off}`, () => {
-          audio.setMusicEnabled(!audio.musicEnabled);
-          this.build();
-        }),
+        setting('language', s.title.language, s.lang, () => setLang(getLang() === 'fr' ? 'en' : 'fr')),
+        setting('sound', s.title.sound, audio.enabled ? s.title.on : s.title.off, () => audio.setEnabled(!audio.enabled), audio.enabled),
+        setting('music', s.title.music, audio.musicEnabled ? s.title.on : s.title.off, () => audio.setMusicEnabled(!audio.musicEnabled), audio.musicEnabled),
         el('div', { class: 'crt-volume' }, [adjust(false), level, adjust(true)]),
         item('back', s.title.back, () => {
           this.view = 'main';
@@ -275,52 +274,53 @@ export class TitleScene implements Scene {
       ]);
     } else if (this.view === 'confirm') {
       menu = el('div', { class: 'menu' }, [
+        el('p', { class: 'crt-confirm', text: s.title.confirmNew }),
         // A second tap at the position of Start must never replace a save.
         item('keep', s.title.no, () => {
           this.view = 'main';
           this.build('start');
         }),
-        el('p', { class: 'crt-confirm', text: s.title.confirmNew }),
         item('replace', s.title.yes, () => this.begin()),
       ]);
     } else {
       menu = el('div', { class: 'menu' }, [
-        item('start', s.title.start, () => {
+        saved && item('continue', s.title.continue, () => this.whenReady(() => resumeGame(this.app, saved))),
+        canRewind
+          ? item('rewind', getLang() === 'fr' ? 'Reprendre à…' : rewindLabel(), () => this.whenReady(() => this.app.go(() => new RewindScene(this.app, saved))))
+          : null,
+        item('start', saved ? L('Recommencer', 'New game') : s.title.start, () => {
           if (saved) {
             this.view = 'confirm';
             this.build('keep');
           } else this.begin();
         }),
-        item(
-          'continue',
-          s.title.continue,
-          () => {
-            if (saved) this.whenReady(() => resumeGame(this.app, saved));
-          },
-          !saved,
-        ),
-        canRewind
-          ? item('rewind', getLang() === 'fr' ? 'Reprendre à…' : rewindLabel(), () => this.whenReady(() => this.app.go(() => new RewindScene(this.app, saved))))
-          : null,
         item('options', s.title.options, () => {
           this.view = 'options';
           this.build('language');
         }),
-        item('credits', S().credits.menu, () => this.whenReady(() => this.app.go(() => new CreditsScene(this.app)))),
       ]);
     }
 
     const newsUrl = assetUrl('plate_news');
     const inset = el('div', { class: 'crt-inset' }, [el('span', { text: s.intro.live })]);
+    if (import.meta.env.MODE === 'demo' && this.view === 'main') inset.append(versionLabel());
     if (newsUrl) inset.style.backgroundImage = `url(${newsUrl})`;
 
-    const note = saved && this.view !== 'options' ? resumeLabel(saved)
+    const note = saved ? resumeLabel(saved)
       : import.meta.env.MODE === 'demo' ? L('Deux nuits et le verger', 'Two nights and the orchard') : '';
-    // Endings seen, in a corner of the screen, once there is at least one: nothing to count before that.
-    const seen = albumButton('crt',(id,snapshot)=>this.whenReady(()=>replayChapter(this.app,id,snapshot)));
-    if (seen && this.view === 'confirm') seen.disabled = true;
-    const controls = el('div', { class: 'crt-controls', data: { view: this.view, rows: canRewind ? '5' : '4' } }, [
-      menu, el('div', { class: 'crt-note', text: note }), seen, versionLabel(),
+    const status = el('div', { class: 'crt-note', text: this.view === 'options' ? '' : note });
+    status.id = 'crt-current-save';
+    const resume = menu.querySelector('[data-menu-item=continue]');
+    if (resume) resume.setAttribute('aria-describedby', status.id);
+    if (this.view === 'confirm') {
+      menu.setAttribute('role', 'group');
+      menu.setAttribute('aria-label', s.title.confirmNew);
+    }
+    // Keep the footer's space during confirmation so Cancel stays under New game.
+    const credits = this.view === 'main' && item('credits', s.credits.menu, () => this.whenReady(() => this.app.go(() => new CreditsScene(this.app))));
+    const seen = this.view === 'main' && albumButton('crt', (id, snapshot) => this.whenReady(() => replayChapter(this.app, id, snapshot)));
+    const controls = el('div', { class: 'crt-controls', data: { view: this.view, rows: canRewind ? '4' : saved ? '3' : '2' } }, [
+      menu, status, credits, seen, this.view === 'options' && versionLabel(),
     ]);
     const wake = el('button', { class: 'crt-return', onClick: () => {
       this.awake();
@@ -331,7 +331,7 @@ export class TitleScene implements Scene {
     if (this.mire) this.root.append(this.mire.node);
     if (this.saver) this.root.append(this.saver.node);
     this.syncMenuAvailability();
-    if (focusItem) menu.querySelector<HTMLButtonElement>(`[data-menu-item="${CSS.escape(focusItem)}"]`)?.focus();
+    if (focusItem) controls.querySelector<HTMLButtonElement>(`[data-menu-item="${CSS.escape(focusItem)}"]`)?.focus();
   }
 
   private begin(): void {
@@ -384,11 +384,14 @@ export class TitleScene implements Scene {
       items[next]?.focus();
       return;
     }
-    if (this.view === 'options' && (code === 'ArrowLeft' || code === 'ArrowRight')
-      && document.activeElement?.closest('.crt-volume')) {
-      event.preventDefault();
-      this.setVolume(audio.volume + (code === 'ArrowRight' ? 1 : -1) * VOLUME_STEP_CLICK);
-      return;
+    if (this.view === 'options' && (code === 'ArrowLeft' || code === 'ArrowRight') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const button = document.activeElement;
+      if (button instanceof HTMLButtonElement && button.closest('.menu.options') && button.dataset.menuItem !== 'back') {
+        event.preventDefault();
+        if (button.closest('.crt-volume')) this.setVolume(audio.volume + (code === 'ArrowRight' ? 1 : -1) * VOLUME_STEP_CLICK);
+        else button.click();
+        return;
+      }
     }
     // The way out of a sub-menu never depends on reaching its last line.
     if (code === 'Escape' && this.view !== 'main') {

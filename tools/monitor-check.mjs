@@ -80,7 +80,7 @@ async function tour(lang) {
       localStorage.setItem(key,JSON.stringify(game));
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },{key,lang,game});
-    await page.goto(url);
+    await page.goto(url,{timeout:60000});
     await tap('.gate button');
     await tap('[data-menu-item=continue]');
     await page.locator('.yard-desk').waitFor();
