@@ -96,7 +96,7 @@ export class MechanicVisit {
   constructor(host: HTMLElement, private readonly meeting: NeighborMeeting, search: () => void, leave: () => void,
     /** His moped is no longer against the wall. He does not know where it went. */
     private readonly mopedGone = false,
-    /** What the day's note says once the pencil is down. */
+    /** The day's note after the invoice, or a remark about a previous search on a return visit. */
     note = '',
     /** The day of his night: the same paintings, with the blood gone from them. */
     pale = false,
@@ -139,10 +139,8 @@ export class MechanicVisit {
     this.painting.addEventListener('load', () => this.draw(), { once: true });
     this.painting.src = paintingUrl;
     this.moves.src = movesUrl;
-    if (meeting.first) {
-      this.cargo.append(costLine(meeting.gift, undefined, '+'));
-      this.note.textContent = note;
-    }
+    if (meeting.first) this.cargo.append(costLine(meeting.gift, undefined, '+'));
+    this.note.textContent = note;
     // The keys of the place behind are not for this scene. Escape goes on to the search, which costs nothing; the
     // way back to the refuge is only ever pressed.
     this.root.addEventListener('keydown', event => {
@@ -163,10 +161,11 @@ export class MechanicVisit {
     this.frame.dataset.pose = pose;
     this.draw();
     this.cargo.hidden = pose !== 'invoice' && pose !== 'gift';
-    // The note belongs under the pencil stroke, on the first visit of the day. An answer of his stays up.
-    this.note.hidden = this.heard === 0 && (pose !== 'invoice' || !this.note.textContent);
+    // On a return visit the scene ends at the hoist. An answer of his stays up.
+    const settled = pose === (this.meeting.first ? 'invoice' : 'taut');
+    this.note.hidden = this.heard === 0 && (!settled || !this.note.textContent);
     // The question waits for the scene to come to rest, so that it never cuts his gestures short.
-    for (const { button } of this.asking) button.hidden = pose !== 'invoice' && (this.meeting.first || pose !== 'taut');
+    for (const { button } of this.asking) button.hidden = !settled;
     switch (pose) {
       case 'stop':
         this.caption.textContent = line('Une paume noire de cambouis vous barre le passage. « Bougez pas. »', 'He holds up a palm black with grease. “Hold it.”');

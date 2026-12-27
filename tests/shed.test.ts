@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chapterOfFate, chapterWaiting, dawnOf } from '../src/core/chapters';
 import { BOSS } from '../src/core/data/enemies';
 import { HOUSE_REPAIR } from '../src/core/data/devices';
+import { epicFlag, markEpic } from '../src/core/epics';
 import { BOSS_NIGHT, DAY_HOURS } from '../src/core/data/locations';
 import { concludeNight, newGame, retryChapter, settleOrchard, settleShed, startNextDay, startNight, travelTo, yardBeforeShed } from '../src/core/game';
 import { outboundStop } from '../src/core/outbound';
@@ -17,6 +18,7 @@ import {
   awaitsShed,
   briefingFor,
   canAsk,
+  errandOf,
   hoursInside,
   nightBySector,
   press,
@@ -512,6 +514,59 @@ const report = (night: number, extra: Partial<NightReport> = {}): NightReport =>
 
 /** The morning after night 4, someone in the shed. */
 const shedMorning = (seed = 5): GameState => ({ ...newGame(seed), day: SHED.night, phase: 'morning', hoursLeft: 0, orchard: 'spared', shed: 'waiting', lastNight: report(SHED.night) });
+
+describe('the fourth knock', () => {
+  const morning = () => markEpic(markEpic(shedMorning(), 'band.pane', 3), 'found.wifeNote', 4);
+  const run = (shed: Shed) => deserialize(serialize(unwrap(settleShed(morning(), resultOf(shed)!))))!;
+
+  it('requires the recording, an empty hand and a quiet moment at the post', () => {
+    const post = { ...new Player().walkIn().shed, knowsKnocks: true };
+    expect(promptsOf(post)).toContainEqual({ id: 'knock' });
+    for (const change of [{ knowsKnocks: false }, { named: true }, { hurt: true }, { holding: 'hammer' },
+      { holding: 'bowl' }, { place: 'bench' }, { heading: 'shelf' }, { close: true }, { hold: .2 }] as const) {
+      const busy = { ...post, ...change };
+      expect(promptsOf(busy).map(p => p.id)).not.toContain('knock');
+      expect(press(busy, 'knock').shed).toBe(busy);
+    }
+  });
+
+  it('waits after three taps, makes one reply, and still needs a human gesture', () => {
+    const p = new Player();
+    p.shed = startShed(true, true);
+    p.walkIn().press('knock').hold(2.5).press('knock');
+    expect(p.cues.filter(c => c.type === 'tap')).toEqual(Array(3).fill({ type: 'tap', reply: false }));
+    expect(p.shed.trail).not.toContain('knocked');
+    expect(tick(p.shed, 0).shed).toBe(p.shed);
+    p.hold(3);
+    expect(p.cues.filter(c => c.type === 'tap' && c.reply)).toHaveLength(1);
+    expect(p.shed.presence).toBeLessThan(SHED.lucid);
+    expect(p.shed.named).toBe(false);
+    expect(press(p.shed, 'knock').shed).toBe(p.shed);
+    p.until(s => s.named, { act: true }).waitFlash();
+    p.until(s => s.beat === 'over', { back: true });
+    const day = run(p.shed);
+    expect(day.shed).toBe('chained');
+    expect(epicFlag(day, 'fourthKnock')).toBe(1);
+    expect(errandOf(day)).toBe('passed');
+    expect(errandOf(run({ ...startShed(true), ending: 'freed' }))).toBe('unsaid');
+    expect(epicFlag(run({ ...p.shed, ending: 'bitten' }), 'fourthKnock')).toBe(0);
+  });
+
+  it('keeps only the fragments he had time to speak and lets Hugo retry the missing one', () => {
+    const p = new Player().walkIn();
+    p.shed = { ...p.shed, named: true, presence: SHED.lucid + .01 };
+    p.ask('first').listen();
+    expect(p.cues).toContainEqual({ type: 'cut', question: 'first', fragment: null });
+    expect(p.shed.trail).not.toContain('first');
+    expect(epicFlag(run({ ...p.shed, ending: 'chained' }), 'firstFragments')).toBe(0);
+    for (let i = 1; i <= 3; i++) {
+      p.sit().water().ask('first').listen();
+      expect(p.shed.fragments).toBe(i);
+      expect(epicFlag(run({ ...p.shed, ending: 'chained' }), 'firstFragments')).toBe(i);
+    }
+    expect(press(p.shed, 'ask_first').shed).toBe(p.shed);
+  });
+});
 
 describe('the shed: choosing the yard first', () => {
   const reload = (s: GameState) => deserialize(serialize(s))!;

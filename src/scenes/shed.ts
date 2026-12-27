@@ -1,4 +1,5 @@
 import { discover } from './scene-evidence';
+import { remembers } from '../core/band';
 import { chapterLook, chapterReport } from './chapter-look';
 // The shed, the morning after night 4: a cut-scene that is played.
 //
@@ -34,6 +35,7 @@ import {
   startShed,
   tick,
   voiceSeconds,
+  replySeconds,
   zoneOf,
   type Cue,
   type Ending,
@@ -47,7 +49,7 @@ import {
   type Shed,
   type Zone,
 } from '../core/shed';
-import { weekdayOf } from '../core/calendar';
+import { shedWhen } from './shed-clock';
 import { endingId } from '../core/endings';
 import { endingsTally, rememberEnding as remember } from '../engine/progress';
 import type { GameState } from '../core/types';
@@ -56,7 +58,7 @@ import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
-import { hush, pickLine, say, sayAny, type VoiceId } from '../engine/voice';
+import { hush, pickLine, say, sayAny, showSubtitle, type VoiceId } from '../engine/voice';
 import { Atmosphere, drawArm } from './atmosphere';
 import { goDay, goEnd, goTitle } from './flow';
 import './orchard.css';
@@ -195,7 +197,7 @@ const smooth = (t: number): number => {
 
 // ───────────────────────────── Keys and prompts ─────────────────────────────
 
-type KeyName = 'up' | 'down' | 'left' | 'right' | 'space' | '1' | '2' | '3' | '4';
+type KeyName = 'up' | 'down' | 'left' | 'right' | 'space' | '1' | '2' | '3' | '4' | 'T';
 type How = 'hold' | 'now';
 
 interface PromptSpec {
@@ -217,6 +219,7 @@ const RIGHT = 1000;
 const LOW = 604;
 
 const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
+  knock: { keys: ['T'], tap: 'knock' },
   walk_in: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: MID, y: LOW } },
   approach: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: MID, y: LOW } },
   silence: { keys: ['space'], how: 'hold', hold: 'act', at: { x: LEFT, y: LOW } },
@@ -430,7 +433,7 @@ export class ShedScene implements Scene {
   constructor(private readonly app: App) {
     this.oneArm = app.state ? !hasLeftArm(app.state) : false;
     // Whoever read the note left in the mailbox walks in carrying her message.
-    this.shed = startShed(app.state ? carriesWifeNote(app.state) : false);
+    this.shed = app.state ? startShed(carriesWifeNote(app.state), remembers(app.state, 'pane')) : startShed();
   }
 
   private get state(): GameState {
@@ -444,10 +447,7 @@ export class ShedScene implements Scene {
     audio.setAmbience('day');
     audio.setMusic('shed');
     const s = S();
-    const day = this.state.day;
-    const when = shedInYard(this.state)
-      ? fmt(s.day.day, { n: day, weekday: s.weekday[weekdayOf(day)] }) + ' · ' + clockLabel(this.state.hoursLeft)
-      : fmt(s.shed.when, { n: day + 1, weekday: s.weekday[weekdayOf(day + 1)] });
+    const when = shedWhen(this.state);
     this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.shed.title }), el('p', { text: when })]);
     this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.questionsEl = el('div', { class: 'shed-questions' });
@@ -466,6 +466,7 @@ export class ShedScene implements Scene {
     this.gaugeEl = el('div', { class: 'shed-gauge' }, [el('div', { class: 'row' }, [bands, this.zoneEl]), this.remnantEl]);
     this.windowEl = el('div', { class: 'shed-window', text: s.shed.window });
     this.noteEl = el('div', { class: 'orchard-note' });
+    this.noteEl.setAttribute('role', 'status');
     this.gestureStatus = el('span', { style: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' } });
     this.gestureStatus.setAttribute('role', 'status');
     this.overlay = el('div');
@@ -524,6 +525,7 @@ export class ShedScene implements Scene {
     if (this.phase !== 'play' || this.paused || this.flourInsert !== null) return false;
     const turn = press(this.shed, key);
     const changed = turn.shed !== this.shed;
+    if (changed && key === 'knock') hush();
     this.apply(turn);
     return changed;
   }
@@ -532,6 +534,10 @@ export class ShedScene implements Scene {
 
   private onCue(cue: Cue): void {
     switch (cue.type) {
+      case 'tap':
+        audio.play('stick_tap', cue.reply ? .95 : .68, cue.reply ? .7 : 1);
+        if (cue.reply) this.nextMumble = this.time + 5;
+        break;
       case 'arrived':
         // Stop at the post long enough to act. A fresh press is required to cross
         // the room or crouch within reach, even when the key is still repeating.
@@ -544,7 +550,9 @@ export class ShedScene implements Scene {
         if (cue.place === 'post' && !this.greeted) {
           this.greeted = true;
           this.errandFrom = this.time + GREETING_DELAY + 0.1;
-          this.after(GREETING_DELAY, () => { this.errandFrom = this.time + this.once('vo_shed_see'); });
+          this.after(GREETING_DELAY, () => {
+            if (this.shed.beat !== 'knocking') this.errandFrom = this.time + this.once('vo_shed_see');
+          });
         }
         if (cue.place === 'shelf' && !this.sawTarp) {
           this.sawTarp = true;
@@ -612,7 +620,18 @@ export class ShedScene implements Scene {
       case 'asked': {
         hush();
         const id = cue.question === 'first' ? FIRST[this.shed.fragments] ?? 'vo_baker_first_3' : ANSWER[cue.question];
-        this.after(0.15, () => this.line(id, true));
+        this.after(0.15, () => {
+          const current = this.shed;
+          if (current.beat !== 'answer' || current.asking !== cue.question) return;
+          const left = replySeconds(current, cue.question) - current.clock;
+          const voice = voiceSeconds(current);
+          if (voice >= left) { this.line(id, true); return; }
+          // A full subtitle on the first frame would reveal words he never gets to say.
+          const words = S().voice[id].split(' ');
+          const heard = words.slice(0, Math.floor(words.length * voice / left)).join(' ');
+          say(id, { interrupt: true, subtitle: false });
+          showSubtitle(heard.replace(/[.,…]+$/, '') + '…', voice + .1);
+        });
         this.nextIdle = this.time + 10;
         break;
       }
@@ -743,7 +762,9 @@ export class ShedScene implements Scene {
           ? fmt(s.shed.learned.chief, { n: BOSS_NIGHT.chief })
           : s.shed.learned.tonight,
     );
-    if (this.shed.fragments > 0) learned.push(fmt(s.shed.learned.first, { n: this.shed.fragments }));
+    if (result.knocked) learned.push(line('Au snack, mardi, quelqu’un avait répondu à ma place. Lui aussi connaît nos trois coups.',
+      'On Tuesday someone answered for me at the snack bar. He knows our three knocks too.'));
+    if (this.shed.fragments > 0) learned.push(fmt(s.shed.learned.first, { n: this.shed.fragments }) + ' ' + s.voice[FIRST[this.shed.fragments - 1]!]);
     const cost = fmt(text.cost, { duration: durationLabel(result.hours), n: SHED.delivery.wood ?? 0, upkeep: durationLabel(SHED.upkeepHours) });
     const fromYard = shedInYard(this.state);
     const dressing = this.oneArm && !fromYard ? line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours) : '';
@@ -783,6 +804,10 @@ export class ShedScene implements Scene {
     }
     if (this.paused) return;
     if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
+    if (code === 'KeyT' && !event.repeat && this.send('knock')) {
+      event.preventDefault();
+      return;
+    }
     const name = KEY_OF[code];
     if (!name) return;
     if (this.phase === 'card') {
@@ -952,7 +977,7 @@ export class ShedScene implements Scene {
 
     // He is heard wherever we stand: the chain, the snarls, the old words.
     const zone = zoneOf(o.presence);
-    if (zone === 'feral' && this.time >= this.nextRattle) {
+    if (zone === 'feral' && o.beat !== 'knocking' && this.time >= this.nextRattle) {
       this.nextRattle = this.time + 1.8 + Math.random() * 2.2;
       audio.play('chain', o.place === 'post' ? 0.8 : 0.45);
     }
@@ -1299,7 +1324,7 @@ export class ShedScene implements Scene {
     this.titleEl.classList.toggle('on', titleOn);
 
     const inPlay = this.phase === 'play' && this.flourInsert === null;
-    this.root.toggleAttribute('data-talking', o.named && this.phase === 'play');
+    this.root.toggleAttribute('data-talking', (o.named || o.knowsKnocks) && this.phase === 'play');
     const prompts = inPlay && !this.paused ? promptsOf(o) : [];
     const signature = prompts.map((p) => `${p.id}:${p.to ?? ''}:${p.id === 'silence' ? o.named : ''}`).join('|');
     if (signature !== this.promptSignature) {
@@ -1319,10 +1344,11 @@ export class ShedScene implements Scene {
       node.style.setProperty('--p', String(clamp01(prompt.progress ?? (prompt.id === 'silence' ? o.presence / silenceCeilingOf(o) : 0))));
       const spec = SPEC[prompt.id];
       node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
-      if (spec.ask && spec.ask !== 'first') {
-        // Leave one frame of margin when estimating whether he can finish.
-        const fragile = voiceSeconds(o) < SHED.answerSeconds[spec.ask] + .1;
-        const state = fragile ? line('Voix fragile', 'Fading voice') : line('Voix stable', 'Steady voice');
+      if (spec.ask) {
+        const fragile = voiceSeconds(o) < replySeconds(o, spec.ask) + .1;
+        const state = spec.ask === 'first'
+          ? (o.fragments + 1) + '/' + SHED.firstCuts.length + (fragile ? line(' · fragile', ' · fading') : line(' · stable', ' · steady'))
+          : fragile ? line('Voix fragile', 'Fading voice') : line('Voix stable', 'Steady voice');
         const hint = node.querySelector('small')!;
         if (hint.textContent !== state) hint.textContent = state;
         node.classList.toggle('fragile', fragile);
@@ -1354,7 +1380,13 @@ export class ShedScene implements Scene {
     this.windowEl.classList.toggle('on', !!tip);
     this.windowEl.classList.toggle('danger', draining || o.beat === 'lunge' || (o.near > 0 && o.presence < SHED.feral));
 
-    const note = this.phase === 'outro' && this.ending === 'chained' && this.phaseTime > 1.8 ? s.shed.later : '';
+    const tapping = o.beat === 'knocking';
+    const note = tapping ? (o.clock >= SHED.knocks[3]
+      ? line('Son ongle contre le poteau. Quatre.', 'His nail against the post. Four.')
+      : o.clock >= SHED.knocks[2] ? line('Toc. Toc. Toc…', 'Tap. Tap. Tap…')
+      : o.clock >= SHED.knocks[1] ? line('Toc. Toc.', 'Tap. Tap.') : o.clock >= SHED.knocks[0] ? line('Toc.', 'Tap.') : '')
+      : this.phase === 'outro' && this.ending === 'chained' && this.phaseTime > 1.8 ? s.shed.later : '';
+    this.noteEl.classList.toggle('knocks', tapping);
     if (this.noteEl.textContent !== note) this.noteEl.textContent = note;
     this.noteEl.classList.toggle('on', note !== '');
   }
@@ -1396,17 +1428,12 @@ export class ShedScene implements Scene {
     const node = el(
       'button',
       {
-        class: `qte qte-${prompt.id}${spec.how ? ` how-${spec.how}` : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}`,
+        class: `qte qte-${prompt.id}${spec.how ? ` how-${spec.how}` : ''}${spec.big ? ' big' : ''}${spec.ask || prompt.id === 'knock' ? ' ask' : ''}`,
         style: spec.at ? { left: `${spec.at.x}px`, top: `${spec.at.y}px` } : {},
       },
       [el('span', { class: 'keys' }, keys), el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how[spec.how] }) : null])],
     );
-    if (spec.ask) {
-      const first = spec.ask === 'first';
-      node.querySelector('.what')!.append(el('small', {
-        text: !first ? '' : o.fragments ? line('Bribes', 'Fragments') + ' · ' + o.fragments : line('Inconnu', 'Unknown'),
-      }));
-    }
+    if (spec.ask) node.querySelector('.what')!.append(el('small'));
     bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
     const item = PICKUP[prompt.id];
     if (item) {

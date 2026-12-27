@@ -11,12 +11,12 @@ import type { PlaceThings } from './place-things';
 
 export function flowerWords(action: FlowerAction): string {
   switch (action) {
-    case 'seen': return L('Treize marguerites à la place de la tondeuse. Sur la ficelle, un bout de bordereau. « Tournée B ». Je connais cette sacoche.',
-      'Thirteen daisies where the mower stood. A scrap of paper tied to the string. “Round B.” I know that satchel.');
-    case 'asked': return L('« Il m’en laissait une sur la boîte chaque jeudi. Pour ma boutonnière. J’en avais cueilli quatorze, une par bande. » Elle en sort une de sa sacoche. « Tu peux lui remettre la dernière avant jeudi soir ? »',
-      '“Every Thursday he left one on the mailbox for my buttonhole. I picked fourteen. One for each stripe.” She takes one out of her satchel. “Could you take him the last one by Thursday evening?”');
-    case 'laid': return L('J’ai défait la ficelle et tout recommencé. Quatorze, bien droites. En repartant, j’ai fait attention à la bordure.',
-      'I undid the string and started over. Fourteen in a straight line. Minded the edging on my way out.');
+    case 'seen': return L('Treize marguerites à la place de la tondeuse. Un bout de bordereau sur la ficelle. « Tournée B ». Au bout, une quatorzième boucle. Vide.',
+      'Thirteen daisies where the mower stood. A scrap of delivery slip on the string. “Round B.” At the end, a fourteenth loop. Empty.');
+    case 'asked': return L('« Chaque jeudi, il m’en laissait une sur sa boîte. Pour ma boutonnière. Alors j’en ai cueilli une par bande. » Elle compte sur ses doigts. À treize, elle ouvre sa sacoche. « Vous pourriez lui porter la dernière avant jeudi soir ? »',
+      '“Every Thursday he left one for my buttonhole on his letterbox. So I picked one for each stripe.” She counts on her fingers. At thirteen she opens her satchel. “Could you take him the last one by Thursday evening?”');
+    case 'laid': return L('La tige a glissé dans la boucle vide. J’ai refait toute la rangée. Quatorze, bien droites. En repartant, j’ai fait attention à la bordure.',
+      'The stem slipped through the empty loop. I straightened the whole row. Fourteen, all in line. Minded the edging on my way out.');
   }
 }
 

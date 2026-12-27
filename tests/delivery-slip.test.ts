@@ -85,8 +85,10 @@ describe('the back of the slip', () => {
     const read = turnSlip(fresh);
     expect(lines(keepBeatsSeen(read, withBeatSeen(read, 'arrival:mail')))).toEqual([[]]);
     expect(fr.beat.arrival.mail.back).toBe('Au dos de l’avis : “Le préposé frappe deux fois et attend. Tout geste contre le préposé vaut refus.”');
-    // Nobody else's account page has grown.
-    expect(Object.keys(ARRIVAL_MORE)).toEqual(['mail']);
+    // Reading the slip changes only her page. Gérard has his own, unrelated recall.
+    for (const other of ['mower', 'mechanic', 'chief', 'mayor'] as const) {
+      expect(beatSteps(read, `arrival:${other}`)).toEqual(beatSteps(fresh, `arrival:${other}`));
+    }
   });
 });
 

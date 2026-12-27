@@ -73,7 +73,7 @@ export function illustration(url: string, alt: string) {
 type Line = [string, VoiceId];
 export function convoyTape(): { title: string; lines: Line[] } {
   return {
-    title: L('Vendredi · Bande CB', 'Friday · CB recording'),
+    title: L('Vendredi · 6 h 55 · Bande CB', 'Friday · 6:55 am · CB tape'),
     lines: [[L('Le Radioamateur', 'The Ham'), 'vo_band_convoy'], [L('La Brocanteuse', 'The Dealer'), 'vo_band_bridge']],
   };
 }
@@ -82,7 +82,8 @@ function recordings() {
   const cook = L('Le Cuistot', 'The Cook');
   return {
     message: { title: L('Samedi dernier · 18 h 42', 'Last Saturday · 6:42 pm'), lines: [[cook, 'vo_band_msg'], ['Hugo', 'vo_band_oops']] },
-    thanks: { title: L('Mardi soir · La fenêtre', 'Tuesday night · The window'), lines: [[cook, 'vo_band_thanks'], ['Hugo', 'vo_band_idiot'], [cook, 'vo_band_saturday'], ['Hugo', 'vo_band_laugh']] },
+    pane: { title: L('Mardi · 6 h 12', 'Tuesday · 6:12 am'), lines: [[cook, 'vo_band_pane'], [cook, 'vo_band_fourth'], ['Hugo', 'vo_band_alibi']] },
+    thanks: { title: L('Mardi soir · La fenêtre', 'Tuesday night · The window'), lines: [[cook, 'vo_band_thanks'], ['Hugo', 'vo_band_idiot'], [cook, 'vo_band_saturday'], ['Hugo', 'vo_band_laugh'], [cook, 'vo_band_flour']] },
     dance: { title: L('Samedi · Un appel d’en face', 'Saturday · Across the street'), lines: [[cook, 'vo_band_bad'], ['Hugo', 'vo_band_what'], [cook, 'vo_band_dance'], [cook, 'vo_band_here']] },
     convoy: convoyTape(),
   } satisfies Record<string, { title: string; lines: Line[] }>;
@@ -148,6 +149,11 @@ function playCall(app: App, body: HTMLElement, key: Recording, back: () => void)
     const words = el('blockquote', { text: S().voice[id] });
     // Retire the old subtitle so a late audio load cannot interrupt the current line.
     line.replaceChildren(words);
+    if (last && key === 'message') line.append(el('p', { text: L('Sous le numéro, notre vieux code. Trois coups de lui. Le quatrième, c’est moi.', 'Under his number, our old signal. Three knocks from him. The fourth is mine.') }));
+    if (last && key === 'pane') {
+      audio.play('hedge_chimes', .45);
+      line.append(el('p', { text: L('Au bout de la bande, le grelot de la porte du snack.', 'At the very end of the tape, the little bell over the snack bar door.') }));
+    }
     if (last && key === 'convoy') line.append(el('p', { text: L('J’ai attendu sur le canal. Aucun des deux n’a confirmé.', 'I waited on the channel. Neither confirmed it.') }));
     transcript.scrollTop = 0;
     if (index === 0 && document.activeElement === previous) forward.focus({ preventScroll: true });
@@ -371,7 +377,9 @@ export function bandPhoto(app: App, things: PlaceThings) {
       body.replaceChildren(el('div', {class:'band-back', text: garage ?
         L('Vous me devez toujours une rallonge de 25 mètres.\nGérard', 'You still owe me an extension lead. 25 metres.\nGérard') :
         L('43 entrées.\n68 bières.\n1 plainte.', '43 tickets.\n68 beers.\n1 complaint.') }),
-        el('article', {}, [words, back]));
+        el('article', {}, [words, garage ? null : el('p', { text:L(
+          'Sous le « 1 », un ajout au crayon. « Hugo, regarde derrière l’affiche de samedi. »',
+          'Pencilled in under the “1”. “Hugo, look behind Saturday’s poster.”') }), back]));
       back.focus();
       speakIn(words, id);
     };

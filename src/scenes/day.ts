@@ -1168,7 +1168,7 @@ export class DayScene implements Scene {
     }
     // Every morning after the shed, not only the first: the picture is what says he is still there.
     const visit = shedVisit(state);
-    if (visit) this.bakerVisit ??= bakerMorning(visit === 'bundle');
+    if (visit) this.bakerVisit ??= bakerMorning(state);
     else this.bakerVisit = null;
     // His bundle lies at the gate; the bowl is for the shed, out by the barn's hedge.
     if (this.bakerVisit) {
@@ -1553,7 +1553,7 @@ export class DayScene implements Scene {
     const lines: HTMLElement[] = [];
     const ally = allyFor(state);
     if (ally) lines.push(el('div', { text: fmt(s.day.briefAlly, { name, sector: s.sector[ally.sector] }) }));
-    if (guestOf(state)) lines.push(el('div', { text: fmt(s.day.briefGuest, { name }) }));
+    if (guestOf(state)) lines.push(el('div', { text: fmt(state.shed === 'chained' ? s.day.briefShared : s.day.briefGuest, { name }) }));
     const lookout = lookoutFor(state);
     if (lookout) {
       if (lookout.rows.length === 0) lines.push(el('div', { text: s.day.briefLookoutNone }));

@@ -1,5 +1,5 @@
 import type { WagonCondition } from '../core/wagon-condition';
-import type { Route } from '../core/escape';
+import { BUS_RIDERS, type Route } from '../core/escape';
 import { audio, type Sfx } from '../engine/audio';
 import { watched, markWatched } from '../engine/replays';
 import { el } from '../engine/dom';
@@ -14,24 +14,24 @@ import guitar from '../assets/band-guitar.mp3';
 
 type Cue = [number, Sfx, number?];
 const cues: Record<Shot, Cue[]> = {
-  farewell: [[.45,'vhs_knock'],[.93,'vhs_knock'],[1.41,'vhs_knock'],[3.5,'rummage']],
-  forest: [[.35,'cub_whine'],[1.25,'wolf_howl',.35]],
+  farewell: [[.45,'stick_tap'],[.93,'stick_tap'],[1.41,'stick_tap'],[3.5,'rummage']],
+  forest: [[.35,'step_grass'],[.74,'step_grass',.35],[1.04,'step_grass',.45]],
   cold: [[.26,'marcel_cough'],[1.5,'heartbeat'],[2.6,'scuffle'],[3.24,'snarl'],[3.86,'broken'],[4.4,'washer']],
-  bus: [[.4,'shed_door'],[1.6,'step_gravel'],[2.94,'radio_knob'],[4.6,'radio_knob'],[6.28,'radio_knob'],[7,'car_door']],
+  bus: [[.4,'shed_door'],[1.6,'step_gravel'],[7,'car_door']],
   detour: [[.25,'car_latch'],[1.35,'engine_stop'],[3.65,'hedge_twig']],
   survivors: [[.22,'dawn'],[1.6,'radio_squelch',.2]],
   ridge: [[.12,'radio_ptt'],[.65,'stick_tap'],[1.12,'stick_tap'],[1.59,'stick_tap']],
-  sunday: [[.12,'engine_depart'],[3.55,'stick_tap'],[4.02,'stick_tap']],
+  sunday: [[.05,'radio_ptt'],[.45,'stick_tap'],[.82,'engine_depart'],[3.55,'stick_tap'],[4.02,'stick_tap'],[4.49,'stick_tap'],[4.96,'stick_tap']],
 };
 
 function caption(shot: Shot, drummer: boolean) {
   switch (shot) {
     case 'farewell': return drummer ? L('Toc. Toc. Toc.', 'Tap. Tap. Tap.') : L('La fenêtre est noire.', 'The window is dark.');
-    case 'cold': return L('Marcel ?','Marcel?');
+    case 'cold': return L('Samedi, à la nuit tombée · Marcel ?','Saturday at nightfall · Marcel?');
     case 'detour': return L('Je devais la redresser dimanche.', 'I was going to straighten it on Sunday.');
     case 'bus': return L('Prochain arrêt… le cimetière.', 'Next stop… the cemetery.');
     case 'survivors': return L('Dimanche · De l’autre côté du col', 'Sunday · Beyond the ridge');
-    case 'sunday': return L('Un… deux…', 'One… two…');
+    case 'sunday': return L('Un coup en réponse. Puis le décompte.', 'One tap in reply. Then the count-in.');
     case 'ridge': return L('Dimanche · Sur la CB, trois coups de baguette.', 'Sunday · Three taps of a drumstick on the CB.');
     case 'forest': return '';
   }
@@ -102,18 +102,20 @@ export class Screening {
     const { week } = this.route;
     if (this.shot === 'forest' && !week?.wolves) return;
     for (const [at, sound, volume] of cues[this.shot]) {
-      if (sound === 'vhs_knock' && !week?.drummer) continue;
+      if (this.shot === 'farewell' && sound === 'stick_tap' && !week?.drummer) continue;
       if (crossed(at)) audio.play(sound, volume ?? .62);
     }
+    if (this.shot === 'bus') BUS_RIDERS.forEach((who,i) => {
+      if ((!week || week.bus.includes(who)) && crossed(2.94 + i * 1.72)) audio.play('radio_knob', .62);
+    });
     if (this.shot === 'ridge' && crossed(2)) this.startBand(false);
-    if (this.shot === 'sunday' && crossed(4.49)) this.startBand(true);
+    if (this.shot === 'sunday' && crossed(5.43)) this.startBand(true);
     if (this.running && this.age >= seconds[this.shot]) { markWatched(this.film); this.finish(); }
   }
 
   draw(ctx: CanvasRenderingContext2D) {
-    const still = this.shot === 'forest' ? 4 : this.shot === 'cold' ? 3.52 : this.shot === 'bus' ? 5.85 : seconds[this.shot];
-    const week = this.route.week;
-    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,!!week?.drummer,!!week?.wolves,!!week?.oneArm,this.wagon);
+    const still = this.shot === 'forest' ? 4 : this.shot === 'cold' ? 3.52 : seconds[this.shot];
+    paintFilm(ctx,this.shot,calmMotion() ? still : this.age,this.route.week,this.wagon);
   }
 
   stop() {

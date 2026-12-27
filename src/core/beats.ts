@@ -60,7 +60,7 @@ const met = (boss: NeighborId, day: number): string => `met:${boss}:${day}`;
  * does not show the line.
  */
 export const ARRIVAL_RECALLS: Readonly<Record<NeighborId, FlagTest>> = {
-  // « Je vous ai écrit », at his shed on day 1, or met there pale on day 2.
+  // « Je vous ai écrit » on day 1, « Vous l’avez reçue, ma lettre ? » on day 2.
   mower: { flag: [met('mower', 1), met('mower', 2)] },
   // The moped came home with Hugo (core/epics.ts unloadMoped); by night 4 it can only have left by then.
   mechanic: { flag: 'epic.moped' },
@@ -74,11 +74,15 @@ export const ARRIVAL_RECALLS: Readonly<Record<NeighborId, FlagTest>> = {
 };
 
 /**
- * What else a neighbour's account page recalls, each line under its own flag. La Factrice: the small print on the
+ * What else a neighbour's account page recalls, each line under its own flag. Gérard answered the horn only
+ * when the battery actually changed hands. La Factrice: the small print on the
  * back of her delivery slip, for whoever turned it over by day (core/registered-letter.ts). It is the night's
  * criterion, said on a page the night already stops for, a few seconds before she waits.
  */
 export const ARRIVAL_MORE: Readonly<Partial<Record<NeighborId, readonly BeatLine[]>>> = {
+  mechanic: [
+    { text: 'beat.arrival.mechanic.battery', when: { flag: 'road:battery' } },
+  ],
   mail: [
     { text: 'beat.arrival.mail.back', when: { flag: SLIP_BACK_FLAG } },
     { text: 'beat.arrival.mail.flowers', when: { flag: FLOWERS.laid } },
@@ -86,7 +90,14 @@ export const ARRIVAL_MORE: Readonly<Partial<Record<NeighborId, readonly BeatLine
   ],
 };
 
-const name = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, camera: true, text: `beat.arrival.${boss}.see` });
+// Keep the dance on the camera page. The account already carries the slip and the flower count.
+export const MAIL_STEPS: readonly BeatLine[] = [
+  { text: 'beat.arrival.mail.step', when: { flag: 'dance:posted' } },
+  { text: 'beat.arrival.mail.reply', when: { flag: 'dance:asked' }, unless: { flag: 'dance:posted' } },
+  { text: 'beat.arrival.mail.unsaid', when: { flag: 'dance:carried' }, unless: { flag: 'dance:asked' } },
+];
+const name = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, camera: true, text: `beat.arrival.${boss}.see`,
+  ...(boss === 'mail' && { more: MAIL_STEPS }) });
 const account = (boss: NeighborId): BeatStep =>
   ({ title: `enemy.${boss}`, text: `beat.arrival.${boss}.account`, more: [{ text: `beat.arrival.${boss}.if`, when: ARRIVAL_RECALLS[boss] }, ...(ARRIVAL_MORE[boss] ?? [])] });
 const sighting = (boss: NeighborId): BeatStep => ({ title: `enemy.${boss}`, voice: `vo_boss_${boss}` });

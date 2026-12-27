@@ -2,7 +2,7 @@
 // Carrier's slip sharing the mailbox on day 4, the latch on night 4, and her message in the shed on day 5.
 //   node --import tsx tools/bread-bags-check.mjs [screenshot-directory] [only,…]
 // Starts its own dev server on PS_PORT (5208 by default) and stops it when done.
-// Steps: dawn2, dawn4, mailbox, night, shed (all by default).
+// Steps: dawn2, dawn4, mailbox, night, shed, return (all by default).
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -43,7 +43,7 @@ async function open(state, phone) {
   }, state);
   await page.goto(server.resolvedUrls.local[0]);
   if (phone) await page.locator('.gate button').tap();
-  await page.getByRole('button', { name: 'Continuer', exact: true }).click();
+  await page.locator('[data-menu-item=continue]').click();
   await page.waitForTimeout(900);
   return page;
 }
@@ -238,6 +238,43 @@ try {
       }
     }
     console.log('notebook on day 5 ok');
+  }
+
+  if (wants('return')) {
+    // Load each morning independently. Seeing the second clue should not require opening Friday's scene.
+    for (const [shed, friday, saturday] of [
+      ['freed', /Trois encoches/, /une autre clé/],
+      ['chained', /les trois coups/, /tirer sur sa chaîne/],
+    ]) {
+      for (const n of [6, 7]) {
+        const page = await open({ ...day(n, 9, { 'epic.fourthKnock': 1, 'epic.firstFragments': 2 }), shed }, n === 7);
+        const mark = page.locator('.yard-mark').filter({ hasText: /Un fagot au portail|Apporter l’eau à la remise/ });
+        await mark.waitFor({ state: 'attached' });
+        await page.evaluate(async () => {
+          const { audio } = await import('/src/engine/audio.ts');
+          const play = audio.play.bind(audio);
+          window.visitSounds = [];
+          audio.play = (name, ...args) => {
+            if (['shop_keys', 'stick_tap', 'chain', 'baker_bowl_slide'].includes(name)) window.visitSounds.push(name);
+            play(name, ...args);
+          };
+        });
+        await mark.evaluate(button => button.click());
+        const visit = page.locator('.baker-scene[open]');
+        await visit.waitFor();
+        assert.match(await visit.locator('.lived-note').innerText(), n === 6 ? friday : saturday);
+        const sounds = shed === 'freed' ? Array(n === 6 ? 1 : 2).fill('shop_keys')
+          : ['baker_bowl_slide', ...(n === 6 ? Array(4).fill('stick_tap') : ['shop_keys', 'chain'])];
+        await page.waitForFunction(count => window.visitSounds.length >= count, sounds.length);
+        await page.waitForTimeout(800);
+        assert.deepEqual(await page.evaluate(() => window.visitSounds), sounds);
+        await shot(page, 'retour-' + shed + '-' + n);
+        await visit.locator('.lived-leave').click();
+        await visit.waitFor({ state: 'detached' });
+        await page.close();
+      }
+    }
+    console.log('Friday and Saturday after the fourth knock ok');
   }
 
   if (wants('night')) {

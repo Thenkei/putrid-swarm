@@ -67,6 +67,7 @@ body {
   cursor: url('./cursors/dismantle.png') 2 2, crosshair;
 }
 
+#ui .map-pins .pin.locked,
 #game[data-yard-cursor='inspect'] {
   cursor: url('./cursors/inspect.svg') 12 12, pointer;
 }
@@ -96,7 +97,7 @@ body {
   #game[data-yard-cursor='unavailable'],
   #ui .yard-desktop :is(.take-car, .tool-row button):disabled,
   #ui .repairs .repair-accept:disabled,
-  #ui .map-pins .pin:is(.locked, .late),
+  #ui .map-pins .pin.late,
   #ui .map-actions button:disabled,
   #ui .place-art .place-point:disabled,
   #ui .place-art .place-point[aria-disabled='true']:not(:has([data-action='stash'])) {
@@ -5170,6 +5171,27 @@ button:disabled {
   text-shadow: 0 2px 6px #000;
 }
 
+.finale-next {
+  font-family: var(--hud-font);
+  min-width: max(44px, calc(44px / var(--stage-scale, 1)));
+  min-height: max(44px, calc(44px / var(--stage-scale, 1)));
+  padding: 0 12px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.finale-next:disabled { visibility: hidden; }
+.finale-next:hover, .finale-next:focus-visible { color: #fff6e0; }
+@media (pointer: coarse) {
+  .finale-next {
+    background: #100e0dc9;
+    color: #fff6e0;
+    font-size: max(20px, calc(14px / var(--stage-scale, 1)));
+    padding: 0 calc(12px / var(--stage-scale, 1));
+    border-radius: 6px;
+  }
+}
+
 .finale-title,
 .finale-swarm {
   position: absolute;
@@ -5179,8 +5201,11 @@ button:disabled {
   font-family: var(--slab-font);
   color: #fff6e0;
   text-shadow: 0 3px 16px rgba(0, 0, 0, 0.95);
-  animation: qte-in 0.8s ease-out both;
-  transform: none;
+  animation: finale-in 0.8s ease-out both;
+}
+
+@keyframes finale-in {
+  from { opacity: 0; }
 }
 
 .finale-title {
@@ -5223,6 +5248,31 @@ button:disabled {
 .finale-swarm .quote {
   font-style: italic;
   color: var(--cream-dim);
+}
+
+/* The ending is read over the painting on wide screens. On a tall phone,
+   keep the picture between the heading and Hugo's last words. */
+@media (max-width: 1000px), (max-height: 560px) {
+  .finale-swarm { top: 46%; translate: 0 -50%; }
+  .finale-swarm p {
+    max-width: min(91%, 40em);
+    font-size: max(24px, calc(14px / var(--stage-scale, 1)));
+    line-height: 1.28;
+  }
+}
+
+@media (max-aspect-ratio: 2/3) and (max-width: 1000px) {
+  #stage:has(.finale-swarm) { overflow: visible; }
+  .finale-swarm { top: 100%; translate: none; background: none; padding: 40px 0 0; }
+  .finale-swarm h1 {
+    position: absolute;
+    bottom: calc(100% + 790px);
+    width: 100%;
+    font-size: max(62px, calc(19px / var(--stage-scale, 1)));
+    color: #ffce91;
+  }
+  .finale-swarm p { font-size: max(24px, calc(15px / var(--stage-scale, 1))); }
+  .finale-swarm .quote { margin-top: 30px; }
 }
 
 .jam-meter {

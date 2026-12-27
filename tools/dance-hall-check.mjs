@@ -196,7 +196,7 @@ try {
       await pageIs('poster');
       assert.equal(await flag('poster'),4);
       await views('poster');
-      await click('[data-section=poster] article button');
+      await click('[data-section=poster] .poster-actions button:first-child');
       assert.equal(await page.locator('.hall-lens.lit').count(),1);
       await views('test');
       await lens(1);

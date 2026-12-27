@@ -1,0 +1,16 @@
+{
+  "id": "vo_band_fourth",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "flowId": "VGiQNS3ady9PCRKIHaNv",
+  "generationId": "N1q3oVjpeJr3vf8WMTw2",
+  "request": {
+    "text": "[whispering] Quelqu’un a tapé le quatrième. De l’autre côté. [pause] Hugo, dis-moi que c’était toi.",
+    "model_id": "eleven_v4",
+    "voice_id": "A7zEkeWGohmgSvEAQHDG"
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-27T17:52:57.597Z",
+  "bytes": 115389,
+  "sha256": "b569c09734304d65b452cfc7c4abf565d5898af11d1497b37eaf094f673004c1"
+}

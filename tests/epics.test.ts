@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calls, remember, remembers } from '../src/core/band';
 import { epicFlag, markEpic, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS, mopedPath, unloadMoped } from '../src/core/epics';
 import { THRESHOLDS } from '../src/house-layout';
 import { mopedDoorOpen, mopedStruckPose } from '../src/render/moped';
@@ -223,6 +224,22 @@ describe('daily epics', () => {
       expect(epicFlag(morning, outcome)).toBe(Number(rescued));
       expect(epicFlag(morning, 'spent')).toBe(1);
     }
+  });
+  it('keeps the Tuesday recording but rolls back the callback with an unfinished rescue', () => {
+    const tuesday = remember({ ...newGame(17), day: 3 }, 'pane');
+    const heard = remember(markEpic({ ...tuesday, phase: 'night' }, 'neighbor'), 'thanks');
+    for (const mode of ['nightfall', 'yard'] as const) {
+      const replay = deserialize(serialize(heard), mode)!;
+      expect(remembers(replay, 'pane')).toBe(true);
+      expect(remembers(replay, 'thanks')).toBe(false);
+      expect(remembers(replay, 'flour')).toBe(false);
+      expect(calls({ ...replay, day: 4 })).not.toContain('thanks');
+      expect(calls(markEpic({ ...replay, day: 4 }, 'neighbor'))).toContain('thanks');
+    }
+    const saved = deserialize(serialize({ ...heard, phase: 'morning' }))!;
+    expect(remembers(saved, 'thanks')).toBe(true);
+    expect(remembers(saved, 'flour')).toBe(true);
+    expect(calls({ ...saved, day: 4 })).toContain('thanks');
   });
   it.each([[2, 'sootyLock'], [3, 'garagePrint']] as const)('restores the night %i print only after its night is concluded', (day, print) => {
     const state = markEpic({ ...newGame(17), day, phase: 'night' }, print);

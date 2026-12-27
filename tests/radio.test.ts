@@ -39,6 +39,7 @@ import {
   promptsOf,
   resultOf,
   rollCall,
+  shedAtFinale,
   sightedOf,
   signalAt,
   silenceOf,
@@ -64,6 +65,7 @@ import { nightBySector } from '../src/core/shed';
 import type { GameState, Inventory, NightReport, Standing } from '../src/core/types';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
+import { radioNote } from '../src/scenes/radio-note';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
@@ -753,6 +755,35 @@ describe('the radio: what each answer leads to', () => {
 const done = (call: Call, answer: AnswerId | null, ending: RadioChapter['ending'], extra: Partial<RadioChapter> = {}): RadioChapter => ({ ...QUIET_RADIO, stage: 'done', call, answer, ending, ...extra });
 
 describe('the radio: the last day and the last night', () => {
+  it('records each answer in Hugo’s words without giving away anything he may have missed on the air', () => {
+    const notes = new Set<string>();
+    for (const caller of CALLERS) {
+      for (const option of SCRIPTS[caller].options) {
+        const note = (secret: boolean) => {
+          const day = unwrap(settleRadio(waiting(callOf(caller, secret)), result(option.kind, option.id)));
+          return radioNote(day.radio, day.shed);
+        };
+        expect(note(true)).toBe(note(false));
+        expect(note(true)).toBeTruthy();
+        notes.add(note(true)!);
+      }
+    }
+    expect(notes.size).toBe(ANSWERS.length);
+    expect(radioNote(QUIET_RADIO, 'chained')).toBeNull();
+    for (const ending of ['off', 'silence'] as const) {
+      expect(radioNote(done(callOf('ham'), null, ending), 'chained')).toBeTruthy();
+    }
+  });
+
+  it('remembers a promise differently when the stock was short and only mentions the baker if he is still there', () => {
+    const battery = done(callOf('camper_grudge'), 'battery', 'bargained');
+    const planks = done(callOf('dealer_grudge'), 'planks', 'bargained');
+    expect(radioNote(battery, 'chained')).not.toBe(radioNote({ ...battery, paid: { battery: 1 } }, 'chained'));
+    expect(radioNote(planks, 'chained')).not.toBe(radioNote({ ...planks, paid: { wood: RADIO.planks } }, 'chained'));
+    const guest = done(callOf('camper_owes'), 'shed', 'bargained');
+    expect(radioNote(guest, 'chained')).toContain('boulanger');
+    expect(radioNote(guest, 'freed')).not.toContain('boulanger');
+  });
   it('hands the night the door held only on the last night, after someone said to come', () => {
     const radio = done(callOf('camper_owes'), 'shelter', 'trusted');
     expect(allyFor({ day: LAST_NIGHT, radio })).toEqual(allyOf(radio.call as Call, 'shelter'));
@@ -799,6 +830,7 @@ describe('the radio: the last day and the last night', () => {
     }
     expect(turned).toBe(true);
     expect(sim.waveIndex).toBe(RADIO.ally.turnWave);
+    expect(sim.report().allyTurned).toBe(true);
     expect(sim.barricades[RADIO.ally.door].hp).toBeLessThanOrEqual(Math.round(before * (1 - RADIO.ally.turnLoss)) + 1);
     expect(sim.heldDoor).toBeNull();
   });
@@ -902,6 +934,7 @@ describe('the radio: the last day and the last night', () => {
   it('leaves a last line for the end of the run, by what the call led to', () => {
     const cases: [RadioChapter, ReturnType<typeof epilogueOf>][] = [
       [done(callOf('camper_owes'), 'shelter', 'trusted'), 'held'],
+      [done(callOf('camper_grudge'), 'invite', 'trusted'), 'alone'],
       [done(callOf('camper_owes', true), 'shelter', 'trusted'), 'turned'],
       [done(callOf('camper_owes'), 'shed', 'bargained'), 'guest'],
       [done(callOf('camper_owes', true), 'shed', 'bargained'), 'guest_turned'],
@@ -914,7 +947,48 @@ describe('the radio: the last day and the last night', () => {
       [done(callOf('ham'), null, 'off'), null],
       [QUIET_RADIO, null],
     ];
-    for (const [radio, epilogue] of cases) expect(epilogueOf({ radio })).toBe(epilogue);
+    for (const [radio, epilogue] of cases) expect(epilogueOf({ radio, phase: 'held', lastNight: report(LAST_NIGHT) })).toBe(epilogue);
+  });
+
+  it('keeps Saturday deaths from revealing a bite that has yet to take effect', () => {
+    const day = unwrap(settleRadio(waiting(callOf('camper_owes', true)), result('trusted', 'shelter')));
+    const lost = { ...day, phase: 'lost' as const };
+    const garage: GameState = { ...lost, fate: 'lift', where: 'garage' };
+    expect(epilogueOf(garage)).toBeNull();
+    const sim = new NightSim(LAST_NIGHT, day.yard, day.seed, null, null, allyFor(day));
+    const atDesk = () => deserialize(serialize({ ...lost, lastNight: sim.report() }))!;
+    expect(epilogueOf(atDesk())).toBe('holding');
+    for (let t = 0; t < 60 * 400 && sim.waveIndex < RADIO.ally.turnWave; ++t) sim.step(STEP);
+    expect(epilogueOf(atDesk())).toBe('turned');
+    const older = atDesk();
+    const { allyTurned: _absent, ...legacy } = older.lastNight!;
+    expect(epilogueOf({ ...older, lastNight: legacy })).toBe('holding');
+    expect(epilogueOf({ ...older, phase: 'held', lastNight: legacy })).toBe('turned');
+  });
+
+  it('only claims an entire night of static on Sunday', () => {
+    const radio = done(callOf('ham'), null, 'silence');
+    for (const night of [RADIO.night, LAST_NIGHT]) {
+      expect(epilogueOf({ radio, phase: 'lost', lastNight: report(night, night !== LAST_NIGHT) })).toBeNull();
+    }
+  });
+
+  it.each([false, true])('remembers both occupants without giving away the camper’s condition on Saturday (bitten %s)', secret => {
+    const call = callOf('camper_owes', secret);
+    const day = unwrap(settleRadio({ ...waiting(call), shed: 'chained' }, result('bargained', 'shed')));
+    expect(shedAtFinale(day)).toBeNull();
+    expect(epilogueOf({ ...day, phase: 'lost' })).toBeNull();
+    const night = { ...day, phase: 'lost' as const, lastNight: report(LAST_NIGHT, false) };
+    expect(shedAtFinale(night)).toBeNull();
+    expect(epilogueOf(night)).toBe('locked');
+    const dawn = deserialize(serialize({ ...day, phase: 'held', lastNight: report(LAST_NIGHT) }))!;
+    expect(epilogueOf(dawn)).toBe(secret ? 'guest_turned' : 'guest');
+    expect(shedAtFinale(dawn)).toBe(secret ? 'shedBothTurned' : 'shedBoth');
+    expect(shedAtFinale({ ...dawn, radio: QUIET_RADIO })).toBe('shedBaker');
+    for (const shed of ['freed', 'finished', 'emptied'] as const) {
+      expect(shedAtFinale({ ...dawn, shed })).toBe(secret ? 'shedGuestTurned' : 'shedGuest');
+      expect(shedAtFinale({ ...dawn, shed, radio: QUIET_RADIO })).toBeNull();
+    }
   });
 });
 

@@ -1,9 +1,12 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { dayPeriod } from '../core/day-rhythm';
+import { canAskDance, canPostDance } from '../core/last-dance';
 import { confirmConvoy } from './day-choices';
 import { passingSound } from './day-signs';
 import { bandPhoto } from './band-memories';
 import { hallDoor } from './dance-hall';
+import { danceReplySpot } from './dance-reply';
+import { danceLetterbox } from './dance-letterbox';
 import { drawSpare, spareSpot } from './migration';
 import { drawFlowers, flowerSpot } from './flowers';
 import { notebookButton } from './field-notebook';
@@ -649,6 +652,15 @@ export class LocationScene implements Scene {
       if (spare) art.append(spare);
       const flowers = flowerSpot(this.app, things, () => this.refresh());
       if (flowers) art.append(flowers);
+      if (this.id === 'post') {
+        const ticket = danceReplySpot(this.app, things, (portrait, lines) =>
+          this.showGreeting(portrait, s.neighbor.mail.name, lines, () => this.refresh()));
+        if (ticket) art.append(ticket);
+      }
+      if (this.id === 'shed') {
+        const box = danceLetterbox(this.app, things, () => this.refresh());
+        if (box) art.append(box);
+      }
     }
     // Keep the terms of loading the moped together with the action.
     const load = !this.concealing && !this.finds.length && !this.stop ? epicObject(this.app, () => this.refresh()) : null;
@@ -775,8 +787,9 @@ export class LocationScene implements Scene {
       this.hud.inert = true;
       const mechanic = S().neighbor.mechanic;
       // Under the day's note: the moped he misses or where he has asked about it, each said once, then the hour he leaves at.
-      const moped = meeting.missesMoped ? mechanic.mopedMissed : meeting.askedRound ? mechanic.mopedAskedRound : null;
-      const notes = [today.lastDay ? note : remark ?? note, moped, mechanic.towNote].filter(Boolean).join(' ');
+      const moped = meeting.missesMoped ? (today.lastDay ? mechanic.mopedLast : mechanic.mopedMissed)
+        : meeting.askedRound ? mechanic.mopedAskedRound : null;
+      const notes = meeting.first ? [note, moped, mechanic.towNote].filter(Boolean).join(' ') : remark ?? '';
       const answers = (left: readonly number[], all: readonly string[]) => left.map(index => all[index]).filter(answer => answer !== undefined);
       // Asking costs no daylight: each answer is only counted, so that he never gives it twice.
       const count = (record: (state: GameState) => GameState) => () => {
@@ -824,6 +837,7 @@ export class LocationScene implements Scene {
       firstNote = el('p', { class: 'note', text: heard ? `${note} ${s.neighbor.mayor.sirenHeard}` : note });
     }
     let greeting = meeting.first ? lines.first : remark ?? later;
+    if (meeting.first && today.lastDay && 'lastGreeting' in lines) greeting = lines.lastGreeting;
     if (meeting.first && meeting.neighbor === 'mail' && this.state.flags['road:mail'] && this.state.day === 3) {
       greeting = epicFlag(this.state, 'menu')
         ? line('« Vous l’avez trouvé, son dessin ? Il dessinait aussi sur mes cornets. Des petits vélos. »',
@@ -875,6 +889,8 @@ export class LocationScene implements Scene {
     const { paidSearch: _, ...rest } = this.state;
     this.app.state = rest;
     this.app.save();
+    // A paid puzzle hides the ticket, even if Hugo backs out without making a sound.
+    if (canAskDance(rest) || canPostDance(rest)) this.refresh();
   }
 
   private search(index: number, at: { x: number; y: number }, retry?: { hint: boolean }, confirmed = false): void {

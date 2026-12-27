@@ -1,5 +1,5 @@
 import { RADIO, canTurn, clarity, hoursOnAir, type AnswerId, type Radio } from '../core/radio';
-import type { Inventory } from '../core/types';
+import type { Inventory, ShedChapter } from '../core/types';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, durationLabel, line } from '../engine/i18n';
@@ -11,10 +11,10 @@ export const mhz = (dial: number): string => (26.965 + dial * .44).toFixed(3);
 
 // Only terms Hugo can know before transmitting. A hidden listener or a bite should
 // be inferred from what came through on the air, never from the price of an answer.
-export function offerNote(id: AnswerId, stock: Inventory): string {
+export function offerNote(id: AnswerId, stock: Inventory, shed: ShedChapter): string {
   switch (id) {
     case 'landmark': return line('Trajet', 'Trip') + ' · ' + durationLabel(RADIO.fetchHours);
-    case 'shed': return line('Aide', 'Help') + ' · +' + durationLabel(RADIO.helperHours) + ' max';
+    case 'shed': return (shed === 'chained' ? line('Avec le boulanger', 'With the baker') : line('Aide', 'Help')) + ' · +' + durationLabel(RADIO.helperHours) + ' max';
     case 'planks': return (stock.wood < RADIO.planks
       ? line('Stock insuffisant', 'Short on wood')
       : line('Bois', 'Wood') + ' −' + RADIO.planks) + ' · ' + durationLabel(RADIO.crossroadsHours);

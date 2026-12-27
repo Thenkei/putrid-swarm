@@ -2,6 +2,9 @@ import gateUrl from '../assets/baker-gate.webp';
 import thresholdUrl from '../assets/baker-threshold.webp';
 import reachUrl from '../assets/baker-reach.webp';
 import bowlUrl from '../assets/baker-bowl.webp';
+import { epicFlag } from '../core/epics';
+import { SHED } from '../core/shed';
+import type { GameState } from '../core/types';
 import { bakerKindling } from '../render/baker-kindling';
 import { calmMotion } from '../render/lighting';
 import { el } from '../engine/dom';
@@ -51,6 +54,28 @@ function drawBundle(ctx: CanvasRenderingContext2D, bundle: HTMLImageElement, age
   light.addColorStop(1, fold > 0 ? `rgba(255, 227, 163, ${.26 * fold})` : `rgba(55, 33, 18, ${-.32 * fold})`);
   ctx.fillStyle = light;
   ctx.fillRect(308, 0, 111, 63);
+  ctx.restore();
+}
+
+/** Cut across the grain on the exposed end of the top log. Hugo's fresh cut is paler. */
+function drawNotches(ctx: CanvasRenderingContext2D, age: number, still: boolean) {
+  ctx.save();
+  ctx.translate(198, 173);
+  ctx.rotate(-.27);
+  for (const [i, x] of [0, 10, 21, 37].entries()) {
+    const depth = i === 3 && !still ? eased((age - .8) / .56) : 1;
+    if (!depth) continue;
+    const tip = x + (i % 2 ? 3 : 2) * depth;
+    const bottom = (i === 1 ? 12 : 14) * depth;
+    ctx.fillStyle = '#331708';
+    ctx.beginPath();
+    ctx.moveTo(x - 1, 0); ctx.lineTo(x + 2, 1); ctx.lineTo(tip, bottom);
+    ctx.fill();
+    ctx.fillStyle = i === 3 ? '#ffdb91' : '#e3a358';
+    ctx.beginPath();
+    ctx.moveTo(x + 2, 1); ctx.lineTo(x + 3, 3); ctx.lineTo(tip + 1, bottom - 2); ctx.lineTo(tip, bottom);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -110,10 +135,23 @@ function drawSlip(ctx: CanvasRenderingContext2D, hand: HTMLImageElement, bowl: H
  * visit, including on a restored day: something lying in the yard (scenes/yard-things.ts) that is gone to, its
  * painting the whole screen and what Hugo sees told under it (scenes/lived-scene.ts).
  */
-export function bakerMorning(freed: boolean) {
+export function bakerMorning(state: GameState) {
+  const freed = state.shed === 'freed';
   const label = freed ? line('Un fagot au portail', 'A bundle at the gate')
     : line('Apporter l’eau à la remise', 'Take water to the shed');
-  const description = freed ? line('Le nœud est encore serré. Sur le morceau de sac, un épi et le tampon de la boulangerie.',
+  const key = state.day === 7 && epicFlag(state, 'firstFragments') >= 2;
+  const signal = !key && epicFlag(state, 'fourthKnock') > 0;
+  const description = key ? (freed
+    ? line('Tu ramasses le fagot. Ta clé tinte contre le portail. De l’autre côté de la haie, une autre clé lui répond.',
+      'Your key clinks against the gate as you pick up the bundle. Beyond the hedge, another key answers.')
+    : line('Ta clé tinte contre le bol. Il rentre la main d’un coup. Derrière la porte, tu l’entends tirer sur sa chaîne.',
+      'Your key clinks against the bowl. His hand jerks back. Behind the door you hear him pulling at his chain.'))
+    : signal ? (freed
+      ? line('Trois encoches dans le bois du dessus. Avec la pointe de ta clé, tu creuses la quatrième.',
+        'Three notches in the top stick. With the tip of your key you carve the fourth.')
+      : line('Il pousse le bol vide jusqu’au seuil. Cette fois, c’est lui qui tape les trois coups. Tu lui rends le quatrième.',
+        'He pushes the empty bowl to the sill. This time he knocks three times. You answer with the fourth.'))
+    : freed ? line('Le nœud est encore serré. Sur le morceau de sac, un épi et le tampon de la boulangerie.',
     'The knot is still tight. On the strip of flour sack, a wheat ear and the bakery stamp.')
     : line('Il pousse le bol vide jusqu’au seuil et retire sa main.', 'He pushes the empty bowl over to the sill and draws his hand back.');
   const canvas = el('canvas');
@@ -144,6 +182,7 @@ export function bakerMorning(freed: boolean) {
   const hand = freed ? null : painting(reachUrl);
   const bowl = freed ? null : painting(bowlUrl);
   if (!freed) void audio.prepareSample('baker_bowl_slide');
+  if (key || (freed && signal)) void audio.prepareSample('shop_keys');
   const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0;
   const ctx = canvas.getContext('2d');
   let age = 0, finished = false;
@@ -169,13 +208,24 @@ export function bakerMorning(freed: boolean) {
       ctx.fillRect(-129, -129, 258, 258);
       ctx.restore();
       drawBundle(ctx, bundle, age, still);
+      if (signal) drawNotches(ctx, age, still);
       ctx.restore();
-      finished = still || age >= 1.3;
+      if ((signal || key) && before < .8 && age >= .8) audio.play('shop_keys', .72);
+      if (key && before < 2.4 && age >= 2.4) audio.play('shop_keys', .44, .85);
+      finished = key ? age >= 2.4 : signal ? age >= 1.4 : still || age >= 1.3;
     } else if (bowl && hand) {
       ctx.drawImage(background, 0, 0, WIDTH, HEIGHT);
       drawSlip(ctx, hand, bowl, age, still);
       if (before < CONTACT && age >= CONTACT) audio.play('baker_bowl_slide', .60);
-      finished = age >= 2.25;
+      if (key && before < RELEASE && age >= RELEASE) audio.play('shop_keys', .72);
+      if (key && before < 1.8 && age >= 1.8) audio.play('chain', .55);
+      if (signal) {
+        for (const tap of SHED.knocks) {
+          const at = RELEASE + tap;
+          if (before < at && age >= at) audio.play('stick_tap', .75, tap === SHED.knocks[3] ? 1 : .7);
+        }
+      }
+      finished = age >= (signal ? RELEASE + SHED.knocks[3] : 2.25);
     }
   }
   return { thing, open, update, label, freed };

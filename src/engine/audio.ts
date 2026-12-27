@@ -1449,9 +1449,9 @@ class AudioEngine {
         }
         break;
       case 'stick_tap':
-        this.noise('highpass', 3700, 1700, .026, .09);
-        this.tone('triangle', 1680, 1290, .046, .105);
-        this.tone('sine', 884, 832, .083, .064);
+        this.noise('highpass', 3700 * rate, 1700 * rate, .026, .09);
+        this.tone('triangle', 1680 * rate, 1290 * rate, .046, .105);
+        this.tone('sine', 884 * rate, 832 * rate, .083, .064);
         break;
       case 'exhale':
         this.noise('bandpass', 1400, 400, 2.4, 0.3, 0, 0.6);

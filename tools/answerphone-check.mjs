@@ -142,18 +142,27 @@ try {
 
       // No callback if he did not get home, and no dance before Saturday.
       await desk(7,false,{'epic.gardenWalk':2});
-      assert.deepEqual(await keys(),['convoy','message']);
+      assert.deepEqual(await keys(),['convoy','pane','message']);
       await leave();
       await desk(4,true,{'epic.band.thanks':3});
-      assert.deepEqual(await keys(),['thanks','message']);
-      assert.equal(await page.locator('.unheard').count(),1);
+      assert.deepEqual(await keys(),['thanks','pane','message']);
+      assert.equal(await page.locator('.unheard').count(),2);
+      await pickUp();
+      await count('1 / 3');
+      await next();
+      assert.match(await page.locator('.tape-line').innerText(),/quatrième|fourth/);
+      assert.equal(await flag('pane'),undefined);
+      await next();
+      assert.equal(await flag('pane'),4);
+      await views('pane');
+      await next();
       await pickUp();
       await page.locator('.tape-player[data-recording=message]').waitFor();
       await tap('.band-exit');
       await leave();
 
       await desk(7,true);
-      assert.deepEqual(await keys(),['dance','convoy','thanks','message']);
+      assert.deepEqual(await keys(),['dance','convoy','thanks','pane','message']);
       await views('inbox');
       if(!touch) {
         await page.locator('.band-phone .band-point[data-item=date]').hover();
@@ -210,13 +219,13 @@ try {
       await count('3 / 4');
       await next();
       await next();
-      assert.equal(await page.locator('.tape-list .unheard').count(),3);
+      assert.equal(await page.locator('.tape-list .unheard').count(),4);
       await pickUp();
       await page.locator('.tape-player[data-recording=convoy]').waitFor();
       await next();
       await views('convoy');
       await next();
-      for(const [key,n] of [['thanks',4],['message',2]]) {
+      for(const [key,n] of [['thanks',5],['pane',3],['message',2]]) {
         await pickUp();
         await page.locator('.tape-player[data-recording='+key+']').waitFor();
         for(let i=0;i<n;i++)await next();

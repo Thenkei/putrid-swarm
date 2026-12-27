@@ -3,6 +3,7 @@ import { snackLead, windowLead } from './find-notes';
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { detectorLead } from '../core/dead-channel';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
+import { danceStage, danceTraceDue } from '../core/last-dance';
 import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
 import { dayPeriod } from '../core/day-rhythm';
@@ -15,6 +16,7 @@ import { sleeveSeen, tapeLead } from '../core/tape';
 import { repairNeed, repairSupplies } from '../core/repair-supplies';
 import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
 import { describeCost, line as L, S } from '../engine/i18n';
+import { openingNews } from './village-access';
 
 export interface OutingNote {
   place: LocationId;
@@ -64,7 +66,17 @@ export function outingNotes(state: GameState): OutingNote[] {
     L('Le chariot des colis', 'The parcel trolley'), 'tape');
   if (sirenLead(state)) add('townhall', L('D’où ils la font sonner, cette sirène ?', 'Where do they switch that siren on?'), s.siren.lead, 'siren', true);
 
-  if (day >= 4 && !remembers(state, 'mix') && (day === 7 || remembers(state, 'date') || remembers(state, 'message') || remembers(state, 'fair')))
+  const dance = danceStage(state);
+  const beforeRound = day >= LOCATIONS.townhall.unlockDay && day <= BOSS_NIGHT.mail;
+  if (danceTraceDue(state)) add('shed', L('Ça sent l’herbe coupée. Aller voir si le billet est toujours dans la boîte du 12.',
+    'Smells of cut grass. See if the ticket is still in the letterbox at stop 12.'), undefined, 'dance');
+  if (beforeRound && dance === 'carried') add('post', L('Montrer le billet rose à la Factrice avant jeudi soir.', 'Show the Mail Carrier the pink ticket before Thursday night.'), undefined, 'dance');
+  if (beforeRound && dance === 'answered') add('shed', L('Arrêt 12. Glisser sa réponse dans la boîte sous la fenêtre avant la tournée de jeudi soir.',
+    'Stop 12. Post her reply under the window before Thursday night’s round.'), undefined, 'dance');
+  if (beforeRound && epicFlag(state, 'band.feedback') !== day && (dance === 'read' || (dance === 'hidden' && remembers(state, 'fair'))))
+    add('townhall', dance === 'read' ? L('Reprendre le billet rose derrière l’affiche du bal.', 'Pick up the pink ticket behind the dance poster.')
+      : L('Une seule plainte en 2009. Regarder derrière l’affiche dans la salle des fêtes.', 'One complaint in 2009. Look behind the poster in the village hall.'), undefined, 'dance');
+  else if (day >= 4 && !remembers(state, 'mix') && (day === 7 || remembers(state, 'date') || remembers(state, 'message') || remembers(state, 'fair')))
     add('townhall', L('Les lampions du bal sont encore allumés derrière la mairie.', 'The dance lanterns are still lit behind the town hall.'));
   const flower = flowerAction(state);
   if (flower === 'seen') add('shed', L('Des fleurs devant le cabanon. Qui est passé ?', 'Flowers at the shed. Who’s been there?'));
@@ -76,7 +88,7 @@ export function outingNotes(state: GameState): OutingNote[] {
   if (day === 2 && flags['met:mower:1'] && !flags['met:mower:2']) add('shed', L('Il a laissé une bande de travers. Aller voir si ça va.', 'He left one stripe crooked. Check on him.'));
   if (!flags['met:mechanic:' + day] && mechanicWhereabouts(day, hoursLeft - LOCATIONS.garage.travelHours, flags) === 'bench')
     add('garage', L('Voir Gérard avant 14 h. Il me gardera bien une pièce.', 'Catch Gérard before 2 pm. He might spare a part.'));
-  if (day === BOSS_NIGHT.mail && !flags['met:mail:' + day] && flower !== 'asked')
+  if (day === BOSS_NIGHT.mail && !flags['met:mail:' + day] && flower !== 'asked' && dance !== 'carried')
     add('post', L('La Factrice n’est pas passée. Voir au guichet.', 'No mail today. Check the counter.'));
   if (day === BOSS_NIGHT.chief && !flags['met:chief:' + day])
     add('police', L('Le gyrophare tourne depuis ce matin. Voir si le Chef est là.', 'The blue light’s been going all morning. See if the Chief is in.'));
@@ -114,9 +126,13 @@ export function villageLine(state: GameState): string {
     return L('Les volets se ferment. Garder de quoi rentrer avant la nuit.', 'Shutters are closing. Leave time to get home before dark.');
   if (period === 'afternoon' && mechanicWhereabouts(state.day, state.hoursLeft, state.flags) === 'road')
     return L('Le camion a quitté la cour du garage. La porte est restée ouverte.', 'The tow truck has left the garage. The door is still open.');
+  if (period === 'early' || period === 'morning') {
+    const opening = openingNews(state);
+    if (opening) return opening;
+  }
   switch (state.day) {
     case 1: return period === 'noon' ? L('Midi. Il tond encore.', 'Noon. He’s still mowing.')
-      : L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
+      : L('Dimanche. La Poste et l’épicerie sont fermées. Le Tondeur a déjà commencé.', 'Sunday. The post office and grocery are shut. The Mower’s already at work.');
     case 2: return L('Une seule bande abîmée, tout au bout. Il doit être furieux.', 'One stripe trampled at the far end. He must be furious.');
     case 3: return L('La trace de la tondeuse traverse la haie. Personne n’a refermé.', 'The mower track cuts through the hedge. Nobody shut the gate.');
     case 4: return L('Les volets de l’épicerie sont cloués. La porte de côté reste ouverte.', 'The grocery windows are boarded up. The side door’s still open.');

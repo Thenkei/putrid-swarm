@@ -6,7 +6,8 @@ import { locationPlate } from '../core/pictures';
 import { shellsOf } from '../core/shells';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, sprite } from '../engine/assets';
+import { drawClosedFront, hasFront } from '../render/village-access';
 import { el } from '../engine/dom';
 import { S, daylightLabel, durationLabel, fmt, line as L } from '../engine/i18n';
 import { daylightMeter, heroArt, inventoryBar, oneArmed, resourceChip } from './common';
@@ -79,6 +80,18 @@ export function routePreview(state: GameState, place: LocationDef, note: string)
 
 /** A still from the journey or the destination. Closed interiors remain unseen. */
 export function mapCover(state: GameState, text: string, place?: LocationDef) {
+  if (place && !isUnlocked(place, state.day) && hasFront(place.id)) {
+    const art = sprite('plate_map');
+    const canvas = el('canvas');
+    canvas.width = 600;
+    canvas.height = 364;
+    canvas.setAttribute('aria-hidden', 'true');
+    const ctx = canvas.getContext('2d');
+    if (art && ctx) {
+      drawClosedFront(ctx, art.img, place.id, state);
+      return el('h3', { class: 'map-cover map-front' }, [canvas, el('span', { text })]);
+    }
+  }
   const key = !place ? 'plate_village' : isUnlocked(place, state.day) ? locationPlate(place.id, state.day) : 'plate_town';
   const picture = assetUrl(heroArt(key, oneArmed(state)));
   const image = el('img');

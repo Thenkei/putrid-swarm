@@ -12,7 +12,7 @@ try {
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: 'en-GB' });
   const errors = [];
   p.on('pageerror', error => errors.push(error.message));
-  const state = { ...newGame(11), day: 7, hoursLeft: 0, orchard: 'spared', flags: { 'epic.neighbor': 1, 'epic.cub': 1 } };
+  const state = { ...newGame(11), day: 7, hoursLeft: 0, orchard: 'spared', flags: { 'epic.neighbor': 1, 'epic.cub': 1, 'epic.band.pane': 3 } };
   for (const gate of Object.values(state.yard.barricades)) gate.hp = 100000;
   state.yard.houseHp = 100000;
   await p.addInitScript(save => {
@@ -21,7 +21,7 @@ try {
   }, state);
   await p.goto(server.resolvedUrls.local[0]);
   const button = name => p.getByRole('button', { name, exact: true });
-  await button('Continue').click();
+  await p.locator('[data-menu-item=continue]').click();
   await button('Wait for night').click();
   await button('Take the desk').click();
   await p.locator('.night-alert').waitFor({ state: 'attached' });
@@ -70,6 +70,7 @@ try {
   await button('Close notebook').click();
   const review = p.getByRole('button', { name: /View camera/ });
   await review.waitFor();
+  assert.match(await p.locator('.relay-clue').innerText(), /click of your mic makes four/);
   await p.clock.install();
   const now = await p.evaluate(() => Date.now());
   await p.clock.pauseAt(now + 100);

@@ -96,15 +96,18 @@ async function tour(lang, width, height, mode) {
     await start('map',4);
     assert.deepEqual(await pins(),['townhall']);
 
+    // The 06:12 recording arrives before the crossing, whichever way it ends.
+    await start('day',3);
+    assert.equal(await page.locator(fresh).textContent(),'2');
     const drummer = { flags: {'epic.neighbor':1} };
     await start('day',4,drummer);
-    assert.equal(await page.locator(fresh).textContent(),'2');
+    assert.equal(await page.locator(fresh).textContent(),'3');
     await start('day',5,drummer);
     assert.equal(await page.locator(fresh).count(),0,'Older unread calls stay quiet');
     await start('day',6);
-    assert.equal(await page.locator(fresh).textContent(),'2');
+    assert.equal(await page.locator(fresh).textContent(),'3');
     await start('day',7,drummer);
-    assert.equal(await page.locator(fresh).textContent(),'4');
+    assert.equal(await page.locator(fresh).textContent(),'5');
     await page.reload({waitUntil:'domcontentloaded',timeout:90000});
     await ready();
     await start('day',6);

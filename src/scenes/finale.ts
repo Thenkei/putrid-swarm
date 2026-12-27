@@ -1,6 +1,7 @@
 import { remembers } from '../core/band';
 import { drawRig, prepareBand } from '../render/band-show';
 import { BandCredits } from './band-credits';
+import { danceCoda } from './dance-ticket';
 import duo from '../assets/band-duo.mp3';
 import solo from '../assets/band-solo.mp3';
 import { discover } from './scene-evidence';
@@ -18,7 +19,7 @@ import { endingsOf, FINAL_CHORD, FINALE, GUITAR, JAM, JAM_MODES, SONG, chartOf, 
 import { hasLeftArm } from '../core/orchard';
 import { fallenDeskArm, fallenDeskPicture, type Picture } from '../core/pictures';
 import { epicFlag } from '../core/epics';
-import { guestOf } from '../core/radio';
+import { guestOf, shedAtFinale } from '../core/radio';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
@@ -264,6 +265,8 @@ export class FinaleScene implements Scene {
     this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
       prepareFinaleDawn();
+      if (this.state.shed === 'chained') void audio.prepareSample('baker_bowl_slide');
+      if (guestOf(this.state) === 'turned') void audio.prepareSample('camper_inside_knock');
       if (this.state.flags['fm:riff']) void audio.prepareSample('vo_fm_play');
       this.band = prepareBand(this.helped.includes('neighbour'));
       if (this.helped.includes('neighbour')) void audio.prepareSample('vo_band_count');
@@ -289,8 +292,19 @@ export class FinaleScene implements Scene {
     this.queue.push({ at: this.time + seconds, run });
   }
 
+  private skipButton(): HTMLButtonElement {
+    const skip = el('button', { class: 'finale-skip finale-next', disabled: this.stageTime < .9, onClick: () => {
+      if (this.pausedAt === null) this.advance();
+    } }, [
+      el('span', { class: 'jam-key-hint', text: S().finale.skip }),
+      el('span', { class: 'jam-touch-hint', text: line('Passer', 'Skip') }),
+    ]);
+    if (skip.disabled) this.after(.9 - this.stageTime, () => { skip.disabled = false; });
+    return skip;
+  }
+
   private skipNote(): void {
-    this.root.replaceChildren(el('div', { class: 'finale-skip', text: S().finale.skip }));
+    this.root.replaceChildren(this.skipButton());
   }
 
   // ───────────────────────────── Stages ─────────────────────────────
@@ -309,11 +323,11 @@ export class FinaleScene implements Scene {
           el('div', { class: 'finale-title dawn' }, [when ? el('p', { class: 'finale-when', text: when }) : null, el('h1', { text: text.title }), el('p', { text: text.sub }), mayor ? el('p', { class: 'finale-mayor', text: mayor }) : null]);
         // The day and the hour of the complaint in the registered letter, before anyone is in the picture.
         // Her ending is said here, nothing being reported after her night: stopped, over the lectern in the grass; standing, once she is seen.
-        this.root.replaceChildren(card(s.finale.calm, s.finale.calm.when, this.mayor === 'stopped' ? s.neighbor.mayor.defeated : undefined), el('div', { class: 'finale-skip', text: s.finale.skip }));
+        this.root.replaceChildren(card(s.finale.calm, s.finale.calm.when, this.mayor === 'stopped' ? s.neighbor.mayor.defeated : undefined), this.skipButton());
         this.after(DAWN.reveal, () => {
           audio.setMusic('none');
           audio.play('groan');
-          this.root.replaceChildren(card(s.finale.still, undefined, this.mayor === 'standing' ? s.finale.mayorStanding : undefined), el('div', { class: 'finale-skip', text: s.finale.skip }));
+          this.root.replaceChildren(card(s.finale.still, undefined, this.mayor === 'standing' ? s.finale.mayorStanding : undefined), this.skipButton());
         });
         this.after(DAWN.reveal + 0.9, () => audio.play('groan', 0.7));
         this.after(DAWN.line, () => say('vo_finale_dawn', { interrupt: true }));
@@ -345,12 +359,14 @@ export class FinaleScene implements Scene {
         if (document.hidden || !document.hasFocus()) this.pause(true);
         break;
       }
-      case 'shed':
+      case 'shed': {
+        const occupants = shedAtFinale(this.state);
         audio.setMusic('none');
         if (!this.carriesLetter) audio.play('shed_door');
         this.shake = 10;
         // The camper who turned in there overnight: his one knock from inside, before Hugo says a word.
-        if (this.app.state && guestOf(this.app.state) === 'turned') this.after(0.35, () => audio.play('camper_inside_knock'));
+        if (guestOf(this.state) === 'turned') this.after(0.35, () => audio.play('camper_inside_knock'));
+        if (this.state.shed === 'chained') this.after(0.1, () => audio.play('baker_bowl_slide', .6));
         this.after(0.9, () => this.speakCue('vo_finale_shed_dawn'));
         this.after(1.6, () => audio.play('amp_on'));
         if (!this.carriesLetter) this.after(3.4, () => audio.play('mower_start'));
@@ -360,8 +376,7 @@ export class FinaleScene implements Scene {
           el('div', { class: 'finale-title' }, [
             el('h1', { text: s.finale.shed }),
             el('p', { text: s.finale.shedSub }),
-            // Whoever the radio put in the shed for the night is still in it.
-            this.app.state && guestOf(this.app.state) ? el('p', { text: guestOf(this.app.state) === 'turned' ? s.finale.shedGuestTurned : s.finale.shedGuest }) : null,
+            occupants ? el('p', { text: s.finale[occupants] }) : null,
           ]),
           // How to play it is chosen here, before the engine drowns everything out.
           el('div', { class: 'jam-modes' }, [
@@ -383,6 +398,7 @@ export class FinaleScene implements Scene {
         this.pickMode(this.mode);
         if (document.hidden || !document.hasFocus()) this.pause(true);
         break;
+      }
       case 'practice':
         if (this.state.flags['fm:riff']) say('vo_fm_play', { interrupt: true, subtitle: false });
         this.buildPractice();
@@ -407,11 +423,11 @@ export class FinaleScene implements Scene {
         // No numbers here: the tally waits on the end screen, over this same picture.
         this.root.replaceChildren(
           el('div', { class: 'finale-swarm' }, [
-            el('h1', { text: s.finale.swarmTitle }),
-            el('p', { text: this.playedOut ? s.finale.swarmFull : s.finale.swarmEarly }),
+            el('h1', { text: this.playedOut ? s.finale.swarmTitle : line('Le silence', 'Silence') }),
+            el('p', { text: danceCoda(this.state, this.playedOut) ?? (this.playedOut ? s.finale.swarmFull : s.finale.swarmEarly) }),
             el('p', { class: 'quote', text: `« ${s.voice[last]} »` }),
           ]),
-          el('div', { class: 'finale-skip', text: s.finale.skip }),
+          this.skipButton(),
         );
         break;
       }

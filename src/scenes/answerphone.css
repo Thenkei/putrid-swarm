@@ -350,3 +350,10 @@ dialog.phone-room[open] {
     background:linear-gradient(#ffc24d,#e08a17); border-color:#7a4a0a; color:#201405;
   }
 }
+
+/* Five recordings fit on Saturday, even on a small desk. */
+.phone-room .tape-list:has(:nth-child(5)) { gap:6px; }
+.phone-room .tape-list:has(:nth-child(5)) .btn:not(:only-child):has(.tape-label) { padding-block:4px; }
+@media (orientation:landscape) and (max-height:365px) {
+  .phone-room .tape-list:has(:nth-child(5)) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

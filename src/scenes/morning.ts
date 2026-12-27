@@ -1,4 +1,5 @@
 import { charges } from '../core/watch';
+import { drummerHome, remembers } from '../core/band';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 // The morning after: what the night cost, told by the yard itself.
 
@@ -338,10 +339,16 @@ export class MorningScene implements Scene {
       el('h2', {}, [dawnIcon('dawn'), day, el('small', { text: fmt(s.morning.survived, { n: night }) })]),
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
+        night === 1 && el('p', { class: 'note alarm', text: line('Sur le loquet de la remise, un sac se gonfle et se dégonfle. Le vent est tombé.', 'A bag on the shed latch swells and falls. The wind has dropped.') }),
         chapter ? el('p', { class: 'note alarm', text: yardFirst
           ? line('À l’aube, tu as enchaîné l’infecté pris dans la remise. Le fer cogne encore. Va le voir avant de prendre le break, au plus tard à ',
             'At dawn you chained up the infected man trapped in the shed. The chain still rattles. Check on him before driving out, no later than ') + clockLabel(SHED_RESERVE) + '.'
           : s.chapter[chapter].note }) : null,
+        night === 3 && remembers(state, 'pane') && el('p', { class: 'note alarm', text: drummerHome(state) && remembers(state, 'flour')
+          ? line('De la farine, il a dit. Tu en as sur le pouce. Tu viens de toucher le loquet de la remise.',
+            'Flour, he said. There’s some on your thumb. You just touched the shed latch.')
+          : line('Un sac a glissé sur le loquet de la remise. Le papier cogne contre le bois. Un coup, puis plus rien.',
+            'A bag slips on the shed latch. Paper taps against wood. One knock, then nothing.') }),
         atHedge && el('p', { class: 'note dawn-wire', text: atHedge }),
         tapeJammed(state) ? el('p', { class: 'note tape-reminder',
           text: line('Coin télé · ', 'TV corner · ') + durationLabel(TAPE_FREE_HOURS) +
