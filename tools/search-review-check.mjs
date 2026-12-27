@@ -224,6 +224,30 @@ async function visit(lang,touch) {
     assert.match(await text('.review-stamp'),/30 min/);
     console.log(lang,'four choices, next noise after the clock OK');
 
+    if (!touch && mode!=='demo') {
+      // Saturday. The first search gets us home at exactly 10:00.
+      const saturday=makeNoise(room('hardware',11,7),NOISE_PER_LOST_SEARCH-1);
+      await resume(saturday);
+      await act(spot(0));
+      await lift(false);
+      const unspent=await read();
+      for (const [offer,arrival] of [['retry','10:30'],['cover','10:15'],['lure','10:10']]) {
+        const button='.salvage-'+offer;
+        await act(button);
+        await page.locator('.convoy-choice[open]').waitFor();
+        assert.ok((await text('.convoy-choice strong')).includes(arrival));
+        await page.keyboard.press('Escape');
+        await page.locator('.convoy-choice').waitFor({state:'detached'});
+        assert.deepEqual(await read(),unspent);
+        assert.ok(await page.locator(button).isEnabled());
+      }
+      await act('.salvage-lure');
+      await act('.convoy-choice .btn:last-child');
+      await page.locator('.review-photo .search-window[data-step="0"]').waitFor();
+      assert.deepEqual(await read(),distractAfterMiss(saturday,unspent,0));
+      console.log(lang,'convoy cancellation preserves offers, diversion charged once OK');
+    }
+
     // This timber is all the house needs. Reach home early enough to use it.
     const yard=room('hardware',6);
     await resume({...yard,inventory:{...yard.inventory,wood:0},yard:{...yard.yard,houseHp:84}});

@@ -4,6 +4,7 @@ import { archiveReplay, type Replay } from './replays';
 import { CampaignStorage, type Checkpoint } from './campaign-storage';
 import { S } from './i18n';
 import type { GameState, LocationId } from '../core/types';
+import { shedInYard } from '../core/shed-time';
 import { audio, type Sfx } from './audio';
 import { el } from './dom';
 import { hearKey } from './keys';
@@ -375,7 +376,8 @@ export class App {
   save(moment?: 'outing', destination?: LocationId): void {
     if (!this.state || this.replaying) return;
     this.saves.save(this.state, moment, destination);
-    if (this.chapterEntry && (this.state.phase === 'day' || this.state.phase === 'lost')) {
+    // A close-up in the shed can save a photograph before the chapter ends.
+    if (this.chapterEntry && !shedInYard(this.state) && (this.state.phase === 'day' || this.state.phase === 'lost')) {
       const { id, state } = this.chapterEntry;
       this.chapterEntry = null;
       if (state.seed === this.state.seed) archiveReplay(id,state);

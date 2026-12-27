@@ -2,6 +2,43 @@
    on it and the inspection camera. Give the paper a readable type size
    when the stage is scaled down, with its own scrolling body. */
 .morning-layout { display: contents; }
+.dawn-call {
+  position:absolute; top:42px; left:187px; display:flex; align-items:center;
+  background:#251b12f2; color:#ffdaa0; border:1px solid #dca354; border-radius:6px;
+  font:19px/1.1 var(--hud-font); text-transform:uppercase; letter-spacing:.04em;
+  box-shadow:0 3px 9px #1609038f; overflow:hidden; padding:0;
+}
+.dawn-call i { width:80px; height:56px; background:center/cover; }
+.dawn-call span { padding:9px 13px; }
+.dawn-call[data-chapter=orchard] i { filter:sepia(.4) grayscale(.85); }
+.dawn-call[data-chapter=shed] { left:auto; right:490px; }
+.dawn-call[data-chapter=shed] i { background-size:185% auto; background-position:56% 22%; }
+.dawn-call[data-chapter=radio] { left:34px; }
+.dawn-call:is(:hover,:focus-visible) { color:var(--amber); outline:2px solid currentColor; }
+.morning-inspect-caption:not([hidden]) ~ .dawn-call, #ui:has(.vcr-deck:not([hidden])) .dawn-call { visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .dawn-call[data-chapter=shed] i { animation:dawn-rattle 5s 1.6s 2; }
+  .dawn-call:not([data-chapter=shed]) i { animation:dawn-signal 4s 1s 2; }
+}
+@keyframes dawn-rattle { 4%, 9% { transform:translateX(2px); } 0%, 6%, 12%, 100% { transform:none; } }
+@keyframes dawn-signal { 6%, 12% { opacity:.48; } 0%, 9%, 18%, 100% { opacity:1; } }
+.report.compact { bottom:auto; max-height:calc(100% - 56px); }
+.report.compact tr:not(.dawn-key) { display:none; }
+.report:not(.compact) .dawn-wire { display:none; }
+.report .dawn-wire { border-left:3px solid #996126; padding-left:10px; }
+.report-toggle {
+  align-self:flex-start; flex:none; margin:5px 0 0; padding:5px 0;
+  font-size:19px; color:#613a1f; text-decoration:underline dotted; text-underline-offset:4px;
+}
+.report-toggle::before { content:'＋ '; }
+.report-toggle[aria-expanded=true]::before { content:'− '; }
+.report-toggle:is(:focus-visible,:hover) { text-decoration-style:solid; color:#8d3c13; }
+.report .dawn-yard {
+  flex:none; margin-top:7px; padding:7px 10px;
+  border:1px solid #916638; border-radius:4px; background:#9d662016;
+  color:#502f15; font:20px/1.1 var(--hud-font);
+}
+.report .dawn-yard:is(:hover,:focus-visible) { background:#9d662035; outline:1px solid #613a1f; }
 
 .morning-device-link {
   padding: 2px 6px 2px 0;

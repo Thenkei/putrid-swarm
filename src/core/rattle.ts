@@ -91,9 +91,15 @@ export const tinsBack = (state: Pick<GameState, 'day' | 'flags'>): boolean => {
 
 // ───────────────────────────── The wire, by day ─────────────────────────────
 
-export function canRigRattle(state: GameState): boolean {
-  return state.phase === 'day' && state.where === 'home' && wireOffered(state) && !wireForNight(state)
+/** A reminder can lead Hugo to the tins before he has picked them up.
+ * The player still has to examine them and choose a hedge and height. */
+export function canPrepareRattle(state: GameState): boolean {
+  return state.phase === 'day' && state.where === 'home' && (tinsCall(state) || wireOffered(state)) && !wireForNight(state)
     && hasDaylight(state, RATTLE_HOURS) && canAfford(state.inventory, RATTLE_COST);
+}
+
+export function canRigRattle(state: GameState): boolean {
+  return wireOffered(state) && canPrepareRattle(state);
 }
 
 /** Two stakes, a wire, the tins in the middle: across any of the four hedges, at ankle or knee height. */

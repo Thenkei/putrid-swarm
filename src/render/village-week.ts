@@ -1,8 +1,10 @@
 import { BOSS_NIGHT } from '../core/data/locations';
 import { FLOWERS } from '../core/flowers';
+import { mechanicAtBench } from '../core/mechanic-hours';
 import type { GameState } from '../core/types';
 import { hash2 } from './noise';
 import { contactShadow } from './prop-paint';
+import { drawVillageLife } from './village-life';
 
 type Brush = CanvasRenderingContext2D;
 type Frame = { x: number; y: number; w: number; h: number };
@@ -63,11 +65,56 @@ function board(c: Brush, x: number, y: number, end: number, rise: number) {
   c.fillStyle = '#2c1e19'; c.fillRect(x + 2, y - 1, 2, 2); c.fillRect(end - 4, rise, 2, 2);
 }
 
+// The hoist, cable and hook silhouette distinguish Gérard's truck from the wreck by the bay.
+function towTruck(c: Brush) {
+  c.save();
+  c.translate(185, 345);
+  c.transform(1, -.14, 0, 1, 0, 0);
+  contactShadow(c, 47, 7, 63, 12, 0, .66);
+  c.lineJoin = 'round';
+  const paint = (colour: string, ...points: number[]) => {
+    c.beginPath();
+    for (let i = 0; i < points.length; i += 2) c.lineTo(points[i]!, points[i + 1]!);
+    c.closePath(); c.fillStyle = colour; c.fill(); c.strokeStyle = '#391f13'; c.lineWidth = 1.6; c.stroke();
+  };
+  paint('#623623', 0,-12, 88,-14, 97,-7, 97,1, 8,3);
+  paint('#aa4e21', 0,-15, 54,-16, 54,-6, 3,-5);
+  stroke(c,'#f3bf63',2,3,-13,50,-14);
+  for (const x of [19, 76]) {
+    for (const [radius, colour] of [[10,'#251f1b'], [6,'#604633'], [4,'#c39660'], [2,'#432d20']] as const) {
+      c.fillStyle = colour; c.beginPath(); c.arc(x, 0, radius, 0, Math.PI * 2); c.fill();
+    }
+  }
+  paint('#c86124', 49,-34, 69,-34, 78,-21, 86,-19, 86,-6, 49,-5);
+  paint('#f4b959', 49,-34, 43,-40, 63,-40, 69,-34);
+  paint('#78402b', 43,-40, 49,-34, 49,-5, 43,-12);
+  paint('#403a30', 53,-30, 67,-30, 73,-20, 53,-20);
+  paint('#d39044', 78,-21, 88,-23, 96,-16, 86,-13);
+  paint('#5b3321', 86,-13, 96,-16, 97,-6, 86,-5);
+  stroke(c, '#f3d09a', 2, 55,-16, 60,-16);
+  stroke(c, '#d7e4c0', 1, 56,-22, 61,-29);
+  stroke(c, '#ffdb8d', 4, 88,-10, 91,-11);
+  stroke(c, '#462519', 8, 54,-40, 54,-44);
+  stroke(c, '#ffba34', 5, 54,-40, 54,-44);
+  stroke(c, '#251e1a', 2, -4,-41, -4,-22);
+  c.beginPath(); c.arc(-2,-22,3,0,Math.PI); c.stroke();
+  for (const [size, colour] of [[7,'#34251a'], [4,'#b68541'], [1,'#ffcb71']] as const) {
+    stroke(c, colour, size, 15,-16, 23,-24);
+    stroke(c, colour, size, 37,-16, -5,-41);
+  }
+  c.restore();
+}
+
 // Coordinates refer to the 978 × 652 map. Scenery never draws from the campaign RNG.
 export function drawVillageWeek(c: Brush, frame: Frame, state: GameState, t: number) {
   const { day, flags } = state;
   c.save();
+  c.translate(frame.x, frame.y); c.scale(frame.w / 1280, frame.h / 853);
+  drawVillageLife(c, state, t);
+  c.restore();
+  c.save();
   c.translate(frame.x, frame.y); c.scale(frame.w / 978, frame.h / 652);
+  if (mechanicAtBench(state)) towTruck(c);
   if (day >= BOSS_NIGHT.mower) {
     // The last stripe, then the tracks all the way out onto the road.
     for (let i = 0; i < (day === 2 ? 55 : 300); i++) {

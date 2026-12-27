@@ -21,6 +21,7 @@ try {
     const game=newGame(41);
     a.state={...game,inventory:{...game.inventory,...stock},day:incidents[id],flags:{'week.version':1,['week.date.'+id]:incidents[id]}};
     a.swap(new DayScene(a));
+    a.ui.querySelector('.tonight-toggle').click();
   },{id,stock});
   await day('parcel');
   await page.mouse.move(350,550);

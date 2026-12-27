@@ -1,14 +1,15 @@
 import { hasDaylight } from './calendar';
 import { canTrySignal } from './lamp';
 import { GRID_H, GRID_W } from './map';
-import { canRigRattle } from './rattle';
+import { canPrepareRattle } from './rattle';
 import { healthAt, repairSites, repairStep } from './repairs';
 import { scheduleSiren } from './siren';
 import { kitchenWork } from './stove';
 import { canWindTape } from './tape';
 import { DEVICE_TYPE_IDS, SECTOR_IDS, type DeviceTypeId, type GameState } from './types';
 import { approachCounts, prepareWatch, watchFor } from './watch';
-import { decision, today, tonightPlan } from './week';
+import { tonightPlan } from './week';
+import { pendingIncident } from './day-rhythm';
 import { affordableCount, placementProblem } from './yard';
 
 export function expectedSectors(state: GameState) {
@@ -46,11 +47,10 @@ function hasRoom(state: GameState, type: DeviceTypeId) {
  * Even at zero minutes, an unanswered incident, a misplaced rig or an unpowered
  * siren can still change tonight. */
 export function duskChoices(state: GameState) {
-  const id = today(state);
-  const incident = id && !decision(state, id) ? id : null;
+  const incident = pendingIncident(state);
   const repair = firstRepair(state);
   const watch = hedgeWork(state);
-  const tins = canRigRattle(state);
+  const tins = canPrepareRattle(state);
   const siren = scheduleSiren(state) !== null;
   const lamp = canTrySignal(state);
   const tape = canWindTape(state);

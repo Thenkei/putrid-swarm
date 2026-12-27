@@ -3772,6 +3772,15 @@ button:disabled {
   opacity: 0.9;
 }
 
+.location-readouts details.stash { display:block; pointer-events:auto; }
+.location-readouts .stash summary { cursor:pointer; padding:3px 1px; color:var(--cream-dim); }
+.location-readouts .stash summary:is(:hover,:focus-visible) { color:var(--amber); }
+.location-readouts .stash[open] .cost { padding:2px 0 5px; }
+.cargo-stock [data-amount="0"]:not([data-change]),
+.cargo-stock:not(:has([data-amount]:not([data-amount="0"]), [data-change])):has(.trunk-empty) .muted,
+.cargo-stock:has([data-amount]:not([data-amount="0"]), [data-change]) .trunk-empty,
+.cargo-stock:not(:has([data-amount]:not([data-amount="0"]), [data-change])) .cost { display:none; }
+
 .street-noise {
   margin-inline-end: auto;
 }

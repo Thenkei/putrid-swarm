@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { chapterOfFate, chapterWaiting, dawnOf } from '../src/core/chapters';
 import { BOSS } from '../src/core/data/enemies';
+import { HOUSE_REPAIR } from '../src/core/data/devices';
 import { BOSS_NIGHT, DAY_HOURS } from '../src/core/data/locations';
-import { concludeNight, newGame, retryChapter, settleOrchard, settleShed, startNextDay, startNight } from '../src/core/game';
+import { concludeNight, newGame, retryChapter, settleOrchard, settleShed, startNextDay, startNight, travelTo, yardBeforeShed } from '../src/core/game';
+import { outboundStop } from '../src/core/outbound';
+import { signSlip, turnSlip } from '../src/core/registered-letter';
+import { repairHouse } from '../src/core/yard';
 import { NightSim } from '../src/core/night';
 import { ORCHARD } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
 import {
   NOTHING_HELD,
   SHED,
+  SHED_RESERVE,
   awaitsShed,
   briefingFor,
   canAsk,
@@ -21,6 +26,7 @@ import {
   shedDawn,
   shedDoorBangs,
   shedDoorSign,
+  shedInYard,
   shedVisit,
   startShed,
   tick,
@@ -506,6 +512,67 @@ const report = (night: number, extra: Partial<NightReport> = {}): NightReport =>
 
 /** The morning after night 4, someone in the shed. */
 const shedMorning = (seed = 5): GameState => ({ ...newGame(seed), day: SHED.night, phase: 'morning', hoursLeft: 0, orchard: 'spared', shed: 'waiting', lastNight: report(SHED.night) });
+
+describe('the shed: choosing the yard first', () => {
+  const reload = (s: GameState) => deserialize(serialize(s))!;
+  const damagedMorning = () => {
+    const dawn = shedMorning();
+    return { ...dawn, yard: { ...dawn.yard, houseHp: dawn.yard.houseHp - 36 }, orchard: 'maimed' as const };
+  };
+
+  it('only offers the choice on the right morning and never advances twice', () => {
+    const dawn = shedMorning();
+    for (const other of [newGame(5), { ...dawn, day: 3 }, { ...dawn, shed: 'quiet' as const }]) {
+      expect(yardBeforeShed(other)).toBe(other);
+    }
+    const home = yardBeforeShed(reload(dawn));
+    expect(shedInYard(home)).toBe(true);
+    expect(yardBeforeShed(home)).toBe(home);
+    expect(chapterWaiting(reload(home))).toBe('shed');
+    expect(travelTo(home, 'garage')).toEqual({ ok: false, error: { code: 'busy' } });
+    expect(outboundStop(home, 'hardware', new Map())).toBeNull();
+    expect(startNight(home)).toEqual({ ok: false, error: { code: 'busy' } });
+  });
+
+  it.each(['freed', 'finished', 'chained', 'emptied'] as const)('pays exactly the same costs either side of a repair, ending %s', ending => {
+    const dawn = damagedMorning();
+    const result: ShedResult = { ending, learned: ['tonight', 'stash'], hours: 2.75 };
+    const direct = unwrap(repairHouse(unwrap(settleShed(dawn, result))));
+    const home = yardBeforeShed(dawn);
+    expect(home.hoursLeft).toBe(DAY_HOURS - ORCHARD.dressingHours);
+    const after = unwrap(settleShed(reload(unwrap(repairHouse(home))), result));
+    expect(after.intel).toEqual(direct.intel);
+    expect(reload(after)).toEqual(reload(direct));
+    expect(chapterWaiting(after)).toBeNull();
+    expect(settleShed(after, result).ok).toBe(false);
+    expect(travelTo(after, 'garage').ok).toBe(true);
+    expect(startNight(after).ok).toBe(true);
+    expect(reload(startNextDay({ ...after, phase: 'morning' }))).toEqual(reload(startNextDay({ ...direct, phase: 'morning' })));
+  });
+
+  it('reserves the longest possible visit without charging it up front or locking out free reading', () => {
+    const max = resultOf({ ...startShed(), ending: 'emptied', learned: ['stash'], elapsed: 600 })!;
+    expect(max.hours).toBe(SHED_RESERVE);
+    const home = yardBeforeShed(damagedMorning());
+    const last = unwrap(repairHouse({ ...home, hoursLeft: SHED_RESERVE + HOUSE_REPAIR.hours }));
+    expect(last.hoursLeft).toBe(SHED_RESERVE);
+    expect(repairHouse(last)).toMatchObject({ ok: false, error: { code: 'no_time' } });
+    expect(signSlip(last)).toBe(last);
+    expect(turnSlip(last).hoursLeft).toBe(last.hoursLeft);
+    expect(unwrap(settleShed(last, max)).hoursLeft).toBe(0);
+    expect(unwrap(settleShed(last, { ending: 'chained', learned: [], hours: 1 })).hoursLeft).toBe(SHED_RESERVE - 1);
+  });
+
+  it('retries a fatal bite from the exact entry after a reload without granting any intel or stock', () => {
+    const work = unwrap(repairHouse(yardBeforeShed(damagedMorning())));
+    const over = reload(unwrap(settleShed(work, { ending: 'bitten', learned: ['stash'], hours: 3 })));
+    expect(over).toMatchObject({ day: 5, phase: 'lost', fate: 'bitten', intel: [] });
+    const again = unwrap(retryChapter(over));
+    expect(again).toEqual({ chapter: 'shed', state: reload(work) });
+    const survived = unwrap(settleShed(again.state, { ending: 'freed', learned: [], hours: 1 }));
+    expect(survived).toMatchObject({ day: 5, phase: 'day', hoursLeft: work.hoursLeft - 1, inventory: work.inventory });
+  });
+});
 
 describe('the shed: in the campaign', () => {
   it('is opened by night 4 and only by night 4, once, and only if it was won', () => {

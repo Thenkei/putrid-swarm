@@ -103,6 +103,7 @@ try {
     await page.keyboard.press('Escape');
   }
   await page.evaluate(()=>window.yard(true,1));
+  await page.locator('.work-toggle').click();
   const dismantle=page.getByRole('button',{name:'Démonter',exact:true});
   await dismantle.click();
   await page.mouse.move(p.x,p.y);

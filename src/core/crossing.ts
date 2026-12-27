@@ -64,7 +64,7 @@ export function crossingSearches(state: GameState, planned: LocationId, route: C
 export function chooseCrossing(state: GameState, planned: LocationId, route: CrossingRoute, yardMinutes?: number): (TravelOutcome & { id: LocationId }) | null {
   const trip = crossingDeparture(state, planned, route);
   if (!trip) return null;
-  const result = travelTo(trip.state, trip.id, yardMinutes);
+  const result = travelTo(trip.state, trip.id, yardMinutes, state.hoursLeft);
   if (!result.ok) return null;
   const { state: arrived, meeting } = result.value;
   const outing = arrived.outing && { ...arrived.outing, quiet: false };

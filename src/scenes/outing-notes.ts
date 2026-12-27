@@ -5,6 +5,9 @@ import { detectorLead } from '../core/dead-channel';
 import { flowerAction, FLOWER_HOURS, FLOWERS } from '../core/flowers';
 import { isUnlocked, knownStash, roundTripHours, visitBudget } from '../core/game';
 import { mechanicWhereabouts } from '../core/mechanic-hours';
+import { dayPeriod } from '../core/day-rhythm';
+import { spareOffered } from '../core/stove';
+import { epicFlag } from '../core/epics';
 import { hasUnclaimedPlanque } from '../core/planque';
 import { isShellPlace, shellLead } from '../core/shell-trail';
 import { sirenLead } from '../core/siren';
@@ -50,6 +53,11 @@ export function outingNotes(state: GameState): OutingNote[] {
   if (snack) add('grocery', snack.words, L('Le snack, au fond', 'The snack, at the back'), 'snack');
   const sill = windowLead(state);
   if (sill) add('grocery', sill.words, L('Sous la caisse', 'Under the till'), 'window');
+  if (spareOffered(state) && hoursLeft >= roundTripHours(LOCATIONS.grocery)) add('grocery',
+    epicFlag(state, 'grillTalk')
+      ? L('D’après le Campeur, la Brocanteuse garde une bouteille de gaz pour le bal.', 'The camper says the dealer is saving a gas bottle for the dance.')
+      : L('Sur la porte de l’épicerie, une affiche pour le bal. Une bouteille de gaz en réserve.', 'A poster on the grocery door. One gas bottle set aside for the dance.'),
+    L('Bouteille du bal', 'Gas for the dance'), 'spare');
   if (tapeLead(state)) add('post', sleeveSeen(state)
     ? L('J’ai laissé la jaquette sur le chariot. La reprendre.', 'I left the sleeve on the trolley. Go get it.')
     : L('Retrouver la jaquette sur le chariot des colis.', 'Find the sleeve on the parcel trolley.'),
@@ -101,8 +109,14 @@ export function reachableNotes(state: GameState): OutingNote[] {
 }
 
 export function villageLine(state: GameState): string {
+  const period = dayPeriod(state.hoursLeft);
+  if (period === 'evening' || period === 'night')
+    return L('Les volets se ferment. Garder de quoi rentrer avant la nuit.', 'Shutters are closing. Leave time to get home before dark.');
+  if (period === 'afternoon' && mechanicWhereabouts(state.day, state.hoursLeft, state.flags) === 'road')
+    return L('Le camion a quitté la cour du garage. La porte est restée ouverte.', 'The tow truck has left the garage. The door is still open.');
   switch (state.day) {
-    case 1: return L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
+    case 1: return period === 'noon' ? L('Midi. Il tond encore.', 'Noon. He’s still mowing.')
+      : L('Dimanche matin. Il tond déjà.', 'Sunday morning. He’s mowing already.');
     case 2: return L('Une seule bande abîmée, tout au bout. Il doit être furieux.', 'One stripe trampled at the far end. He must be furious.');
     case 3: return L('La trace de la tondeuse traverse la haie. Personne n’a refermé.', 'The mower track cuts through the hedge. Nobody shut the gate.');
     case 4: return L('Les volets de l’épicerie sont cloués. La porte de côté reste ouverte.', 'The grocery windows are boarded up. The side door’s still open.');

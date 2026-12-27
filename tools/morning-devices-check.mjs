@@ -90,6 +90,7 @@ async function tour(lang,repair) {
     await page.goto(url);
     const resume=async()=>{
       await click('[data-menu-item=continue]');
+      await click('.report-toggle');
       await page.locator('.morning-device-link').first().waitFor();
       await page.waitForTimeout(380);
     };

@@ -49,6 +49,7 @@ try {
       await page.reload();
       if (phone) await press('.gate button');
       await press('[data-menu-item=continue]');
+      await press('.tonight-toggle');
       await page.locator('[data-incident]').waitFor();
       await page.evaluate(()=>document.fonts.ready);
     };

@@ -16,6 +16,7 @@ import { stoveReserved } from '../core/stove';
 import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
+import { SHED_TIME } from '../core/shed-time';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
 import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
@@ -107,7 +108,8 @@ export class EndScene implements Scene {
     const night = state?.lastNight?.night ?? state?.day ?? 1;
     const totals = state?.totals ?? { kills: 0, triggers: 0, searches: 0 };
     // Nights held: all of them at the seventh dawn; up to the lost one otherwise; the orchard comes the morning after its night.
-    const held = dawn ? LAST_NIGHT : (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves') ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
+    const held = dawn ? LAST_NIGHT : (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves')
+      ? Math.max(0, (state?.day ?? 1) - 1) : fate === 'bitten' ? SHED_TIME.night : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
 
     const counts = { ...totals, held };
     const stats = el('ul', { class: 'end-stats' }, (['held', 'kills', 'triggers', 'searches'] as const).map(key =>

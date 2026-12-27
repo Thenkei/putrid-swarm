@@ -38,6 +38,7 @@ try {
           ...(day>=5 && {shed:'freed',intel:['tonight','chief']}),
           ...(day===7 && {radio:{...base.radio,stage:'done',answer:'stay',sighted:['portail','grange','verger','arriere'],call:{caller:'ham'}}})};
         a.swap(new DayScene(a));
+        a.ui.querySelector('.tonight-toggle').click();
       },{day,wire});
       await page.evaluate(()=>document.fonts.ready);
       await page.waitForTimeout(100);

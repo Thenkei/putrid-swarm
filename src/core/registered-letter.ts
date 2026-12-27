@@ -10,6 +10,7 @@
 // receipt card at the foot of the door, her box ticked all the same.
 
 import { BOSS } from './data/enemies';
+import { hasDaylight } from './calendar';
 import { epicFlag, markEpic } from './epics';
 import { slipInBox } from './mailbox';
 import type { GameState, NightReport } from './types';
@@ -38,7 +39,7 @@ export const slipSigned = (state: GameState): boolean => epicFlag(state, SIGNED)
 
 /** Offered while the slip is in the box, once a run, and while the day still has the quarter of an hour. */
 export const canSignSlip = (state: GameState): boolean =>
-  slipInBox(state) && !slipSigned(state) && state.hoursLeft + 1e-9 >= SIGN_SLIP_HOURS;
+  slipInBox(state) && !slipSigned(state) && hasDaylight(state, SIGN_SLIP_HOURS);
 
 /** Costs its daylight, changes nothing that night, and shows the back: the same state comes back when it is not open. */
 export function signSlip(state: GameState): GameState {

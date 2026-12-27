@@ -133,7 +133,10 @@ async function tour(lang, mode='') {
       console.log(lang,'damaged house and two doors, 6 to 2 searches, two hours reserved in the outing OK');
       return;
     }
-    if(!mode) await click('.morning-door-link[data-sector=grange]');
+    if(!mode) {
+      await click('.report-toggle');
+      await click('.morning-door-link[data-sector=grange]');
+    }
     await click(open);
     await p.locator('.repairs[open]').waitFor();
     assert.ok(await p.locator('.repair-accept').isDisabled());

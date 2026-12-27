@@ -48,6 +48,9 @@ describe('reading the boot before unloading', () => {
     const start = { ...stopped, inventory: NO_STOCK, hoursLeft: .75,
       yard: { ...stopped.yard, houseHp: 88 } };
     const plan = returnReport(start)!;
+    expect(plan.unlocked.map(site => site.key)).toEqual(['house']);
+    expect(returnReport({ ...start, hoursLeft: .49 })?.unlocked).toEqual([]);
+    expect(returnReport({ ...start, inventory: trip.trunk })?.unlocked).toEqual([]);
     expect(plan.buildable).toContain('log');
     expect(plan.repairs?.after).toEqual({ hours: .25, buildable: ['fence'] });
     const home = unwrap(arriveHome(start)).state;

@@ -67,6 +67,7 @@ dialog.dusk-check[open] {
 }
 .dusk-hedges button { flex:1; text-align:center; text-transform:uppercase; letter-spacing:.04em; }
 .dusk-hedges button[aria-pressed=true] { color:#251504; background:#efb456; border-color:#ffd994; }
+.dusk-hedges .breach::before { content:'!'; margin-right:6px; padding:0 6px; color:#ffe3bf; background:#973e27; border-radius:3px; }
 .dusk-picture {
   position:relative;
   display:grid;
@@ -141,6 +142,11 @@ dialog.dusk-check[open] {
 .dusk-task i { font:26px/1 var(--hud-font); color:#ffcc77; }
 .dusk-task[data-task=incident] { border-color:#b88846; background:#49321b; }
 .dusk-task[data-task=incident] b { color:#ffcd75; }
+.dusk-task.convoy-warning { border-color:#c27744; color:#ffc388; }
+.dusk-plans { border-top:1px solid var(--edge); margin-top:5px; }
+.dusk-plans summary { padding:12px 4px; color:#ffcd75; cursor:pointer; }
+.dusk-plans summary:is(:hover,:focus-visible) { color:#fff6e0; }
+.dusk-tasks > p { font:italic 18px/1.35 Georgia,serif; }
 .dusk-tasks b { font-weight:normal; display:block; }
 .dusk-tasks small { display:flex; flex-wrap:wrap; align-items:center; gap:1px 5px; font-size:16px; color:#d5bf98; }
 .dusk-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }

@@ -15,6 +15,7 @@ export type ReviewActions = ({
   practice: Pick<SearchReview, 'spent' | 'noise'> & { street?: number; divertedAt?: number; retry?: boolean; info?: string };
 } | {
   report: SearchReview;
+  confirm: (home: number, proceed: () => void) => boolean;
   cover: () => void;
   leave: () => void;
 }) & { lure?: () => ReviewActions | null };
@@ -77,8 +78,15 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   const add = (kind: string, label: string, detail: string | HTMLElement | null, action: () => void, option?: SearchReview['now']) => {
     const button = el('button', { class: 'review-option salvage-' + kind, onClick: event => {
       if (!button.isConnected || button.disabled || event.detail > 1) return;
-      button.disabled = true;
-      action();
+      const proceed = () => {
+        if (!button.isConnected || button.disabled) return;
+        button.disabled = true;
+        action();
+      };
+      // Check the projected return before closing the review. Cancelling
+      // leaves every offer available, including the ten-minute diversion.
+      if (!practice && option && option.cost > 0 && !actions.confirm(option.home, proceed)) return;
+      proceed();
     } }, [
       el('span', { class: 'review-offer' }, [
         el('strong', { class: kind === 'retry' ? 'search-return' : '', text: label }),

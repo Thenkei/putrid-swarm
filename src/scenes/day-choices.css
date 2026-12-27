@@ -1,0 +1,28 @@
+dialog.convoy-choice {
+  width: 480px;
+  margin: auto;
+  padding: 22px 24px;
+  color: var(--paper);
+  background: linear-gradient(147deg,#35271b,#1d1610);
+  border: 2px solid #977042;
+  border-radius: 9px;
+  box-shadow: 0 16px 70px #100a05a6;
+}
+.convoy-choice::backdrop { background: #100a058c; }
+.convoy-choice .label-strong, .convoy-choice strong { color: var(--amber); }
+.convoy-choice h2 { font-size: 26px; margin: 8px 0; }
+.convoy-choice p { line-height: 1.35; margin: 0 0 10px; }
+.convoy-choice .actions { display: flex; justify-content: space-between; gap: 12px; margin-top: 20px; }
+.shed-deadline {
+  display: grid; gap: 7px; color: var(--cream); background: #21180ff5;
+  padding: 8px; border: 1px solid var(--edge); border-radius: 6px;
+}
+.shed-deadline span { font-size: 16px; text-align: center; }
+.passing-sound {
+  position: absolute; left: 50%; top: 76px; z-index: 3; transform: translateX(-50%);
+  font: italic 17px/1.35 var(--slab-font); color: var(--cream); pointer-events: none;
+  background: #21180fe8; padding: 6px 16px; border-radius: 4px; animation: distant-sound 5s both;
+}
+@keyframes distant-sound { 0%, 100% { opacity:0 } 8%, 85% { opacity:1 } }
+#ui .yard-moment[data-lying=camper] .yard-mark { top: 6px; }
+#ui .yard-moment[data-lying=camper] .yard-mark::after { display:none; }

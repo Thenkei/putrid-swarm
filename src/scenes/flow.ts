@@ -2,6 +2,7 @@
 // which keeps the phase order (day → night → morning → …) readable and avoids import knots.
 
 import { epicFlag } from '../core/epics';
+import { shedInYard } from '../core/shed-time';
 import type { ChapterId } from '../core/chapters';
 import { LOCATIONS } from '../core/data/locations';
 import { LAST_NIGHT } from '../core/data/waves';
@@ -45,7 +46,11 @@ export function goDay(app: App, options: DayOptions = {}): void {
   if (pastDemo(app)) return app.go(() => new DemoEnd(app));
   app.go(() => new DayScene(app, options));
 }
-export const goMap = (app: App, lead?: LocationId | MapDraft): void => app.go(() => new MapScene(app, lead));
+export function goMap(app: App, lead?: LocationId | MapDraft): void {
+  // The notebook can also request a trip directly from a lead.
+  if (app.state && shedInYard(app.state)) return app.toast(L('Passe à la remise avant de prendre le break.', 'Check the shed before driving out.'));
+  app.go(() => new MapScene(app, lead));
+}
 /** Both the drive and Continue enter the same uncommitted road choice. */
 export function goOutbound(app: App, windscreen?: HTMLCanvasElement, seamless = false): void {
   const state = app.state;
@@ -62,6 +67,7 @@ export const goAmbush = (app: App): void => app.go(() => new AmbushScene(app));
 export const goTravel = (app: App, options: TravelOptions): void => app.go(() => new TravelScene(app, options));
 export function goNightfall(app: App, dusk?: DuskView): void {
   if (pastDemo(app)) return app.go(() => new DemoEnd(app));
+  if (app.state && shedInYard(app.state)) return app.toast(L('Passe à la remise avant la nuit.', 'Check the shed before nightfall.'));
   app.go(() => new NightfallScene(app, dusk));
 }
 export const goNight = (app: App): void => app.go(() => new NightScene(app));

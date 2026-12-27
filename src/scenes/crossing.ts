@@ -1,5 +1,6 @@
 import { chooseCrossing, crossingBudget, farmTrackFindsWorkshopOpen, HERD_DAWN_HOURS, HERD_WAIT_HOURS, herdHour, roadLineDue, withRoadLineSaid, type CrossingRoute } from '../core/crossing';
 import { clockLabel, daylightMinutes } from '../core/game';
+import { confirmConvoy } from './day-choices';
 import { turnBack } from '../core/outbound';
 import { DAY_HOURS } from '../core/data/locations';
 import { smoothstep } from '../core/math';
@@ -247,9 +248,13 @@ export class CrossingScene implements Scene {
     });
   }
 
-  private choose(route: CrossingRoute): void {
+  private choose(route: CrossingRoute, confirmed = false): void {
     if (this.leaving) return;
     const state = this.app.state;
+    if (state && !confirmed) {
+      const returnTime = crossingBudget(state, this.planned, route, this.yardMinutes)?.earliest;
+      if (returnTime !== undefined && !confirmConvoy(state, returnTime, () => this.choose(route, true))) return;
+    }
     const trip = state && chooseCrossing(state, this.planned, route, this.yardMinutes);
     if (!trip) {
       this.back();

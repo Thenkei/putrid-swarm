@@ -12,13 +12,15 @@
 import { BOSS, ENEMIES } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
 import { epicFlag } from './epics';
+import { SHED_TIME, shedInYard } from './shed-time';
 import { tonightPlan } from './week';
 import type { Cost, EnemyTypeId, GameState, Intel, NightReport, SectorId } from './types';
 import { SECTOR_IDS } from './types';
 
+export { SHED_RESERVE, shedInYard } from './shed-time';
+
 export const SHED = {
-  /** He is found the morning after this night. */
-  night: 4,
+  ...SHED_TIME,
   /** That night, past its middle, the shed door bangs once on the barn camera: the only sign before the morning. */
   doorSign: { sector: 'grange' as SectorId, at: 0.6 },
 
@@ -85,13 +87,9 @@ export const SHED = {
   // ── What it costs the campaign ──
   /** The morning is gone whatever happens: the least it takes, the most, and what each second inside adds. */
   baseHours: 0.75,
-  maxHours: 4.5,
   hoursPerSecond: 1 / 30,
-  /** What is in his van, and the walk down the lane to fetch it. */
+  /** What is in his van. */
   stash: { wood: 6, battery: 2 } as Cost,
-  stashHours: 0.5,
-  /** A hole behind the shed. */
-  digHours: 0.5,
   /** Left chained: every morning after, water and a look at the chain. */
   upkeepHours: 0.25,
   /** Let go: every morning after, a bundle of oven wood at the gate. He still does his round. */
@@ -146,7 +144,8 @@ export function errandOf(state: GameState): Errand | null {
 export const opensShed = (state: GameState, report: NightReport): GameState =>
   report.survived && report.night === SHED.night && state.shed === 'quiet' ? { ...state, shed: 'waiting' } : state;
 
-export const awaitsShed = (state: Pick<GameState, 'phase' | 'shed'>): boolean => state.phase === 'morning' && state.shed === 'waiting';
+export const awaitsShed = (state: Pick<GameState, 'phase' | 'shed' | 'where' | 'day'>): boolean =>
+  (state.phase === 'morning' && state.shed === 'waiting') || shedInYard(state);
 
 /** What the shed still does to the start of a day, once it has been played: from the day after it on. */
 export function shedDawn(state: Pick<GameState, 'day' | 'shed'>): { hours: number; gift: Cost } {

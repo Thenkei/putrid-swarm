@@ -10,7 +10,7 @@
   /* A stage shown small keeps its marks large enough to read. */
   --mark-font:max(15px, calc(13px / var(--stage-scale, 1)));
   --mark-high:34px;
-  position:absolute; left:292px; top:56px; width:976px; height:652px; pointer-events:none;
+  position:absolute; inset:56px 12px 12px; pointer-events:none;
 }
 @media (pointer:coarse) {
   .yard-things { --mark-high:max(34px, calc(44px / var(--stage-scale, 1))); }

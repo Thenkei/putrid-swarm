@@ -79,6 +79,19 @@
 }
 .meeting .choice-deals { display:contents; }
 .meeting .choice .when { letter-spacing:.02em; }
+.meeting-time b.preview { padding-left:9px; border-left:3px solid currentColor; }
+.meeting-time b.preview.late { color:#ffac8c; }
+@media (min-width:1101px) and (min-height:621px) {
+  .place-hud[inert]:has(~ div .meeting) :is(.location-readouts, .street-noise) { visibility:hidden; }
+  .modal.meeting .card.met .choices:has(> :nth-child(3)) {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 12px;
+  }
+  .modal.meeting .card.met .choices > .choice:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .meeting .choices:has(.choice:is(:hover,:focus-visible)) .choice:not(:hover,:focus-visible,.blocked) {
+    border-color:#745737;
+  }
+  .meeting .choice:focus-visible { outline:2px solid var(--amber); outline-offset:-2px; }
+}
 .meeting .choice-return { display:block; font-size:15px; color:#cdd7ac; text-transform:none; }
 .meeting .choice-return.late { color:#ffa789; }
 .meeting .choice.blocked { opacity:1; background:#221d18; border-color:#56452f; }
@@ -91,6 +104,88 @@
 .meeting .pay-refused { color:#eeac90; font-size:16px; }
 .meeting .pay-row .btn.step { min-height:44px; }
 .meeting .pay-row .count { color:#ffd58b; font-variant-numeric:tabular-nums; }
+
+/* Painted props live on the same plane as the portrait. The dialogue
+   remains the only input surface, including during a reply preview. */
+.meeting-figure, .meeting-road, .meeting-lot { display:none; pointer-events:none; }
+@media (min-width:1101px) and (min-height:621px) {
+  .meeting-figure {
+    display:block; position:relative;
+    grid-area:1 / 1; align-self:end; justify-self:start;
+    height:min(360px,calc(100% - 17px)); margin:0 0 -53px 77px;
+    transform-origin:50% 90%;
+    filter:drop-shadow(3px 5px 10px #130a03cd);
+  }
+  .meeting .camper-study .meeting-figure { margin:0; width:auto; height:100%; align-self:end; flex:none; }
+  .meeting-figure .meeting-face, .meeting-figure svg, .meeting-road svg {
+    position:absolute; inset:0; width:100%; height:100%;
+  }
+  .meeting-figure svg { overflow:visible; }
+  .meeting-figure :is(.meeting-face,.meeting-witness,svg) { mask-image:linear-gradient(#000 84%,transparent 99%); }
+  .meeting-witness {
+    position:absolute; bottom:4%; left:82%; width:auto; height:83%;
+    filter:brightness(.80) sepia(.18);
+    transform-origin:50% 87%;
+  }
+  .meeting-figure[data-standing=grudge] .meeting-face { filter:contrast(1.05) brightness(.93); }
+  /* Keep the orchard path free to the left until the crew steps aside
+     to restart the van. At that point its headlamp has to be in view. */
+  .meeting .card[data-speaker=van]:not([data-outcome=bargained]) .meeting-figure { justify-self:end; margin:0 68px -53px 0; }
+  .meeting .card[data-speaker=van]:not([data-outcome=bargained]) .meeting-witness { left:auto; right:82%; }
+  .meeting .card[data-speaker=van]:not([data-outcome=bargained]) .meeting-return { left:26px; right:auto; }
+  .meeting .card:has(.pay) .meeting-figure { max-height:290px; }
+  .meeting-road { display:block; position:absolute; inset:0; }
+  .meeting-lot {
+    display:block; position:absolute; bottom:0; left:89%; width:clamp(69px,52%,112px); aspect-ratio:107 / 96;
+    background:50% 100% / contain no-repeat;
+    filter:drop-shadow(2px 6px 6px #130a03dc);
+  }
+  .meeting .camper-study .meeting-lot { left:-34px; bottom:4%; }
+  .meeting-lot img { position:absolute; width:41%; height:42%; object-fit:contain; filter:drop-shadow(0 2px 1px #351708ba); }
+  .meeting .card[data-reply=share] .meeting-lot [data-side=hugo] { transform:translate(24px, -13px) rotate(8deg); }
+  .meeting .card[data-reply=share] .meeting-lot [data-side=rival] { transform:translate(-14px, -4px) rotate(-8deg); }
+  .meeting .card:is([data-reply=trade],[data-reply=favor],[data-reply=grab]) .meeting-lot { transform:translateX(21px); }
+  .meeting .card:is([data-reply=concede],[data-reply=yield]) .meeting-lot { transform:translateX(-22px); }
+  .meeting .card:is([data-reply=threaten],[data-reply=defend],[data-reply=fight],[data-reply=shove]) .meeting-figure {
+    translate:0 -6px;
+  }
+  .meeting .card[data-reply=favor] .meeting-witness { filter:none; rotate:-5deg; }
+  .meeting .card[data-reply=bargain] .toll-mark, .meeting .toll-mark.missing { opacity:.25; }
+  .meeting .card[data-reply=pay] .toll-mark, .meeting .card:has(.pay) .toll-mark:not(.missing) { stroke:#a42d17; }
+  .meeting-figure :is(.dealer-ticket,.spec-glint,.camper-ink,.lamp-glint,.toll-stamp,.tin-rattle,.copper-glint,.clack,.bar-glint),
+  .meeting-road :is(.meeting-track,.van-light) { opacity:0; }
+  .meeting .card:is([data-reply=appraise],[data-reply=showReceipt],[data-reply=favor]) .dealer-ticket,
+  .meeting .card:is([data-reply=play],[data-reply=trade],[data-reply=threaten],[data-reply=appraise]) .spec-glint,
+  .meeting .card:is([data-reply=share],[data-reply=favor],[data-reply=trade]) .camper-ink,
+  .meeting .card:is([data-reply=threaten],[data-reply=fight],[data-reply=grab]) .lamp-glint,
+  .meeting .card:is([data-outcome=paid],[data-outcome=bargained],[data-outcome=waved]) .toll-stamp,
+  .meeting .card:is([data-reply=pay],[data-reply=bargain]) :is(.tin-rattle,.copper-glint,.clack),
+  .meeting .card:is([data-reply=defend],[data-reply=shove],[data-reply=grab]) .bar-glint,
+  .meeting .card:is([data-reply=detour],[data-outcome=detour]) .meeting-track,
+  .meeting .card[data-outcome=bargained] .van-light { opacity:1; }
+}
+@media (min-width:1101px) and (min-height:621px) and (prefers-reduced-motion:no-preference) {
+  .meeting-figure, .meeting-witness { transition:translate .18s, filter .22s, rotate .24s; }
+  .meeting-lot, .meeting-lot img { transition:transform .24s cubic-bezier(.15,.82,.22,1); }
+  .meeting .card[data-reply=play] .tin-washer { animation:tin-hop .43s ease-out; }
+  .meeting .card[data-reply=play] g:nth-child(2) > .tin-washer { animation-delay:.06s; }
+  .meeting .card[data-reply=play] g:nth-child(3) > .tin-washer { animation-delay:.1s; }
+  .meeting .card:is([data-reply=appraise],[data-reply=showReceipt],[data-reply=favor]) .dealer-ticket { animation:ticket-rise .22s ease-out; }
+  .meeting .card:is([data-reply=trade],[data-reply=favor],[data-reply=share]) path.camper-ink { animation:trace-pencil .42s ease-out; }
+  .meeting .card:is([data-reply=pay],[data-reply=bargain]) :is(.tin-rattle,.clack) { animation:clink .4s ease-out forwards; }
+  .meeting .card[data-reply=detour] .meeting-track { animation:footpath .65s ease-out; }
+  .meeting .card[data-outcome=bargained] .van-light { animation:van-start 1.1s ease-in; }
+}
+@keyframes tin-hop {
+  32% { transform:translateY(-28px) rotate(33deg); }
+  62% { transform:translateY(0); }
+  79% { transform:translateY(-6px); }
+}
+@keyframes ticket-rise { from { translate:-5px 20px; opacity:0; } }
+@keyframes trace-pencil { from { stroke-dasharray:100; stroke-dashoffset:100; } to { stroke-dasharray:100; stroke-dashoffset:0; } }
+@keyframes clink { from { translate:-5px 0; } to { translate:4px 0; opacity:0; } }
+@keyframes footpath { from { stroke-dashoffset:40; opacity:0; } }
+@keyframes van-start { 0%,35%,60% { opacity:0; } 18% { opacity:.53; } 82% { opacity:1; } }
 
 /* At small sizes the dialog gets its own viewport. Keep the character
    and the return forecast in sight as long choices scroll. */
@@ -125,7 +220,7 @@
     box-shadow:none;
     border:0;
   }
-  #ui .meeting .encounter > :is(img.portrait,.camper-study) {
+  #ui .meeting .encounter > :is(.meeting-figure,.camper-study) {
     grid-area:portrait;
     align-self:end;
     justify-self:center;
@@ -143,13 +238,17 @@
     align-items:end;
     justify-items:center;
   }
-  #ui .meeting .encounter .camper-study img.portrait {
+  #ui .meeting .encounter .meeting-figure { display:contents; }
+  #ui .meeting .encounter .meeting-figure :is(svg,.meeting-witness,.meeting-lot) { display:none; }
+  #ui .meeting .encounter .meeting-face {
+    grid-area:portrait;
     width:100%;
     height:100%;
     min-height:0;
     align-self:end;
     object-fit:contain;
   }
+  #ui .meeting .encounter .camper-study .meeting-face { grid-area:auto; }
   #ui .meeting .encounter .camper-pocket {
     width:min(100%,44dvh,225px);
     margin:0;
@@ -266,7 +365,7 @@
       grid-template-areas:'portrait forecast' 'story story';
       align-content:center;
     }
-    #ui .meeting .encounter > img.portrait { height:clamp(84px,13dvh,155px); }
+    #ui .meeting .encounter .meeting-face { height:clamp(84px,13dvh,155px); }
     .meeting .meeting-return { align-self:center; }
     #ui .meeting .encounter .body { align-self:start; }
     #ui .meeting .encounter:has(.camper-study) {

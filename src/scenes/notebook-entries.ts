@@ -1,4 +1,6 @@
 import { remembers } from '../core/band';
+import { signNotes } from '../core/day-signs';
+import { signWords } from './day-signs';
 import { FLOWERS, type FlowerAction } from '../core/flowers';
 import { flowerWords } from './flowers';
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
@@ -28,6 +30,9 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   const entries: NotebookEntry[] = [];
   const add = (id: string, topic: string, text: string, picture?: EvidencePicture) =>
     entries.push({ id, topic, text, ...(picture && { picture }) });
+  for (const { sign, sector } of signNotes(state)) {
+    add('yard.' + sign.id, 'home', S().sector[sector] + ' · ' + signWords(sign)[2]);
+  }
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
   if (remembers(state, 'box')) add('band.box', 'home', L('Le carton a fait sept ans dans la chambre. Moi aussi.', 'The box spent seven years in that room. So did I.'));
   if (remembers(state, 'message') || remembers(state, 'date')) add('band.date', 'home', L('Samedi, 21 h. Il nous a inscrits au bal. Entrée par la mairie.', 'Saturday, 9 pm. He signed us up for the dance. Go in through the town hall.'));

@@ -97,6 +97,7 @@ try {
     const next='.report .actions .btn';
     const door=sector=>'.morning-door-link[data-sector='+sector+']';
     await show('first');
+    assert.ok(await page.locator('.report.compact').isVisible());
     await layout(report);
     await marksClear(page);
     const things=page.locator('.morning-mail > details');
@@ -124,6 +125,7 @@ try {
     await press('.tape-launch');
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('.vcr-deck').isHidden());
+    await press('.report-toggle');
     for(const sector of ['portail','grange','verger','arriere']){
       await press(door(sector));
       assert.equal(await page.locator(door(sector)).getAttribute('aria-expanded'),'true');
@@ -170,6 +172,7 @@ try {
       assert.equal(state.morningTape,undefined);
     }
     await show('quiet');
+    await press('.report-toggle');
     assert.equal(await page.locator('.morning-headline').count(),0);
     await layout(report);
     await press(door('portail'));
@@ -187,6 +190,7 @@ try {
       await putBack(page);
     }
     await show('orchard');
+    await press('.report-toggle');
     assert.equal(await page.locator('.report .repairs-open').count(),0);
     await layout(report);
     const chapter=await page.locator(next).innerText();

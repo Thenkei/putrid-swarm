@@ -32,6 +32,13 @@ it('leaves room for Hugo’s replies before the second line or the arrival cut',
   }
 });
 
+it('keeps sunset out of a morning delivery, even on a quiet drive', () => {
+  for (const oneArmed of [false, true]) {
+    expect(linesFor('home', oneArmed, true, 10)).not.toContain('vo_home_8');
+    expect(linesFor('home', oneArmed, true, 3)).toContain('vo_home_8');
+  }
+});
+
 it('reserves the empty-road remarks for a confirmed quiet outing', () => {
   for (const oneArmed of [false, true]) {
     for (const line of ['vo_home_4', 'vo_home_10'] as const) {

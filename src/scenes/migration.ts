@@ -69,7 +69,9 @@ export function grillVisit(app: App, after?: () => void): void {
   const lines: VoiceId[] = ['vo_fifth_grill', 'vo_fifth_woods', forecast, 'vo_fifth_darn'];
   const advance = (index: number) => {
     const last = index === lines.length - 1;
-    const hint = L('Il se retourne en partant. « Au fait, la Brocanteuse en garde une à l’épicerie. Pour le bal, qu’elle dit. »',
+    const hint = epicFlag(state, 'spare')
+      ? L('Il reconnaît la bouteille du bal et repart en hochant la tête.', 'He recognises the gas bottle from the dance and nods as he leaves.')
+      : L('Il se retourne en partant. « Au fait, la Brocanteuse en garde une à l’épicerie. Pour le bal, qu’elle dit. »',
       'He looks back as he leaves. “By the way, the dealer’s keeping one at the grocery. For the dance, she says.”');
     show(last ? 'hero' : 'camper', lines[index]!, last ? hint : '', [
       el('button', { class: 'btn', text: last ? L('Le regarder repartir', 'Watch him go') : L('Écouter', 'Listen'),
