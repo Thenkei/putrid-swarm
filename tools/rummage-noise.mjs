@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { tsImport } from 'tsx/esm/api';
 import { launch } from './browser.mjs';
+import { bagBox, bagBoth, boxes, loudBoxes, nameOf, quietBoxes, shakeBox } from './rummage-hands.mjs';
 
 const { newGame, travelTo, prepareSearch } = await tsImport('../src/core/game.ts', import.meta.url);
 const { makeNoise } = await tsImport('../src/core/street-noise.ts', import.meta.url);
@@ -32,25 +33,20 @@ try {
     await resume();
     await page.locator('[data-spot="3"]').click();
     // The four quiet probes and one loud probe reveal all but one box.
-    const quiet = await page.locator('.rummage-item:not(.loud)').all();
-    const tested = [...quiet, page.locator('.rummage-item.loud').first()];
-    for (const card of tested) {
-      if (outcome === 'failure' && await card.locator('strong').innerText() === junkName) continue;
-      await card.locator('button').first().click();
+    for (const box of [...await quietBoxes(page).all(), loudBoxes(page).first()]) {
+      if (outcome === 'failure' && await nameOf(box) === junkName) continue;
+      await shakeBox(page, box);
     }
     const paid = await read();
     assert.equal(paid.flags[noiseKey], 3);
     assert.ok(paid.hoursLeft < save.hoursLeft);
     if (outcome === 'leave') await page.keyboard.press('Escape');
     if (outcome === 'success') {
-      const good = await page.locator('.rummage-item[data-state=good]').all();
-      junkName = await page.locator('.rummage-item:not(.loud)[data-state=junk] strong').first().innerText();
-      if (good.length === 1) good.push(page.locator('.rummage-item[data-state=unknown]'));
-      for (const card of good) await card.locator('button').last().click();
+      junkName = await nameOf(page.locator('.rummage-box:not(.loud)[data-state=junk]').first());
+      await bagBoth(page);
     }
     if (outcome === 'failure') {
-      const wrong = page.locator('.rummage-item[data-state=unknown]').filter({hasText:junkName});
-      await wrong.locator('button').last().click();
+      await bagBox(page, boxes(page, 'unknown').filter({ hasText: junkName }));
     }
     await page.reload();
     await resume();

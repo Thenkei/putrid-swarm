@@ -392,7 +392,8 @@ describe('the words of the trail', () => {
     expect(fr.shellTrail.gauge.text).toContain('comme les tiennes');
     expect(scavengeFr.spots.hardware.counter.clue).toContain('pile de secours');
     expect(scavengeFr.spots.hardware.counter.clue).not.toMatch(/Prends|Prenez/);
-    expect(scavengeFr.timing.slide).toMatch(/^Attrapez/);
+    expect(scavengeFr.spots.hardware.counter.clue).not.toContain('Comptez');
+    expect(scavengeFr.reach.hint).toContain('Comptez les coups');
     expect(scavengeEn.spots.hardware.counter.clue).toContain('spare battery');
     expect(scavengeEn.spots.hardware.counter.clue).not.toMatch(/Take/);
     expect(JSON.stringify(fr.shellTrail)).not.toMatch(/\b(vous|votre|vos)\b/i);

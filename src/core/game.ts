@@ -465,8 +465,8 @@ export interface SearchAttempt {
   readonly success: SearchOutcome;
   /** An earlier attempt at this spot failed during the current visit (see core/finish.ts). */
   readonly slipped: boolean;
-  /** The success as graded by the puzzle. Every finish leaves the same RNG state behind. */
-  readonly graded: (finish: Finish, portion?: 'oneBox') => SearchOutcome;
+  /** Use the clock at collection if the puzzle spent extra daylight. Every finish leaves the same RNG state behind. */
+  readonly graded: (finish: Finish, portion?: 'oneBox', hoursLeft?: number) => SearchOutcome;
 }
 
 /** Eligibility and price only. Showing the way out of a failed attempt never deals the next one. */
@@ -524,13 +524,15 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
     },
   };
   const failed = recordSlip(makeNoise(paid, FAILED_ATTEMPT_NOISE), location.id, spotIndex);
-  const graded = (finish: Finish, portion?: 'oneBox'): SearchOutcome => {
+  const graded = (finish: Finish, portion?: 'oneBox', hoursLeft = paid.hoursLeft): SearchOutcome => {
+    // Taking a single box closes the spot. Split each resource after grading,
+    // including the shells that the Chief will enter into his ledger.
+    const share = (n: number) => portion === 'oneBox' && spot.splitLot ? Math.floor(n / 2) : n;
     const loot: Partial<Record<ResourceId, number>> = {};
     for (const { id, range, roll } of rolls) {
-      const amount = lootFor(finish, range, roll);
-      loot[id] = portion === 'oneBox' && location.id === 'shed' && spot.key === 'bench' ? Math.floor(amount / 2) : amount;
+      loot[id] = share(lootFor(finish, range, roll));
     }
-    const shells = shellRoll ? lootFor(finish, shellRoll.range, shellRoll.roll) : 0;
+    const shells = shellRoll ? share(lootFor(finish, shellRoll.range, shellRoll.roll)) : 0;
     // Shells leave a trace where they are taken: Hugo's own line in the sales book, the Chief's count (core/shells.ts).
     const flags = withShellsTaken(paid.flags, location.id, state.day, progress.visits, shells);
     return {
@@ -538,10 +540,11 @@ export function prepareSearch(state: GameState, spotIndex: number): Result<Searc
       ...(shells > 0 && { shells }),
       state: {
         ...paid,
+        hoursLeft,
         rng: rngAfter,
         // What leaves Gérard's shelves while he is at his bench goes on his bill: the hour is the one the lot is taken at.
         // Gérard counts the shells of his locker one by one, and names them.
-        flags: location.neighbor === 'mechanic' ? recordMechanicSearch(flags, state.day, paid.hoursLeft, shells)
+        flags: location.neighbor === 'mechanic' ? recordMechanicSearch(flags, state.day, hoursLeft, shells)
           // The Chief's detector leaves the counter: the day is kept, for what the week makes of it (core/dead-channel.ts).
           : isDetectorSpot(location.id, spot.key) ? withDetectorFound(flags, state.day) : flags,
         outing: { ...outing, trunk: gain(outing.trunk, loot), ...(shells > 0 && { shells: (outing.shells ?? 0) + shells }) },

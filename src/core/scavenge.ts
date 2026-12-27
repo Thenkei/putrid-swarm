@@ -6,12 +6,20 @@ import type { LocationId } from './types';
 type Three = readonly [string, string, string];
 type Six = readonly [string, string, string, string, string, string];
 
-/** `gauge` names the number the two tags must make up: a gap, a height, an overload. */
-export const scale = (title: string, clue: string, unit: string, gauge: string) => ({ kind: 'scale' as const, title, clue, unit, gauge });
+/** What is weighed. It changes the pictures and the sound, never the rules: see `Weighing`. */
+export type ScaleGoods = 'parts' | 'apples' | 'sacks';
+/** `gauge` names what hangs on the other side: a lift's load, a counterweight, a slip. */
+export const scale = (title: string, clue: string, unit: string, gauge: string, goods: ScaleGoods) => ({ kind: 'scale' as const, title, clue, unit, gauge, goods });
 export const circuit = (title: string, clue: string) => ({ kind: 'circuit' as const, title, clue });
-/** `slide` runs along a bench, `swing` hangs from a pivot, `rise` lifts and drops. */
-export type CatchMotion = 'slide' | 'swing' | 'rise';
-export const timing = (title: string, clue: string, action: string, motion: CatchMotion = 'slide') => ({ kind: 'timing' as const, title, clue, action, motion });
+/** `swing` leans one way then the other, `spin` turns one way like a wheel. */
+export type CatchMotion = 'swing' | 'spin';
+/** What is caught, on what moves it: see `Catch`. */
+export const CATCH_MOTION = { tools: 'swing', chairs: 'swing', letters: 'spin', nuts: 'spin' } as const satisfies Record<string, CatchMotion>;
+export type CatchScene = keyof typeof CATCH_MOTION;
+export const timing = (title: string, clue: string, action: string, scene: CatchScene) => ({ kind: 'timing' as const, title, clue, action, scene });
+/** What comes down over the hand. It changes the picture and the sound, never the rules: see `Reach`. */
+export type ReachTrap = 'stamp' | 'vice' | 'lid' | 'till' | 'bunk';
+export const reach = (title: string, clue: string, trap: ReachTrap) => ({ kind: 'reach' as const, title, clue, trap });
 /** What a rummage test sounds like: a container rattled, lifted and set down, or plastic felt through. */
 export type ProbeSound = 'shake' | 'weigh' | 'feel';
 /**
@@ -20,13 +28,24 @@ export type ProbeSound = 'shake' | 'weigh' | 'feel';
  */
 export const rummage = (title: string, clue: string, probe: string, items: Six, good: string, junk: readonly [string, string], sound: ProbeSound) =>
   ({ kind: 'rummage' as const, title, clue, probe, items, good, junk, sound });
-export const padlock = (title: string, clue: string) => ({ kind: 'padlock' as const, title, clue });
+/** A padlock with three numbered rings, felt open: see `RingLock`. */
+export const rings = (title: string, clue: string) => ({ kind: 'rings' as const, title, clue });
+/** A key lock whose key is out of reach, opened pin by pin with a wire: see `PinLock`. */
+export const pins = (title: string, clue: string) => ({ kind: 'pins' as const, title, clue });
 /** The distraction lands at a safe target, or at one of two targets with distinct consequences. */
 export const records = (title: string, clue: string, albums: Three, target: string, decoys: readonly [readonly [string, string], readonly [string, string]]) =>
   ({ kind: 'records' as const, title, clue, albums, target, decoys });
-export const directory = (title: string, clue: string, entries: Three) => ({ kind: 'directory' as const, title, clue, entries });
+export const directory = (title: string, clue: string) => ({ kind: 'directory' as const, title, clue });
 export const vachette = (title: string, clue: string) => ({ kind: 'vachette' as const, title, clue });
-export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof padlock | typeof records | typeof directory | typeof vachette>;
+/** What the pile is made of. It changes the picture and the sound, never the rules: see `Stack`. */
+export type StackPieceSkin = 'plank' | 'board' | 'barrier' | 'wrench';
+export const stack = (title: string, clue: string, piece: StackPieceSkin) => ({ kind: 'stack' as const, title, clue, piece });
+/** A live mic moved about until its speaker goes quiet: see `Howl`. */
+export const howl = (title: string, clue: string) => ({ kind: 'howl' as const, title, clue });
+/** What is drawn in by hand: line off a roll, or a load over the ground. The rules are the same: see `Haul`. */
+export type HaulLoad = 'wire' | 'reel' | 'string' | 'copper' | 'parcel' | 'crate';
+export const haul = (title: string, clue: string, load: HaulLoad) => ({ kind: 'haul' as const, title, clue, load });
+export type Puzzle = ReturnType<typeof scale | typeof circuit | typeof timing | typeof rummage | typeof rings | typeof pins | typeof records | typeof directory | typeof vachette | typeof stack | typeof haul | typeof reach | typeof howl>;
 export type PuzzleBook = { readonly [L in LocationId]: Record<SpotKey<L>, Puzzle> };
 
 /**
@@ -62,8 +81,8 @@ export interface CircuitShape {
 
 const WEST = 8;
 const EAST = 2;
-const opposite = (port: number): number => ((port << 2) | (port >> 2)) & 15;
-const step = (cell: number, port: number, side: number): number | null => {
+export const circuitOpposite = (port: number): number => ((port << 2) | (port >> 2)) & 15;
+export const circuitStep = (cell: number, port: number, side: number): number | null => {
   const row = Math.floor(cell / side);
   const col = cell % side;
   if (port === 1) return row > 0 ? cell - side : null;
@@ -104,8 +123,8 @@ export function traceCircuit({ side, tiles, inlet, outlet }: CircuitBoard): { li
     lit.add(cell);
     const exit: number = tiles[cell]! ^ entry;
     if (exit === EAST && cell === outlet * side + side - 1) return { lit, complete: true };
-    cell = step(cell, exit, side);
-    entry = opposite(exit);
+    cell = circuitStep(cell, exit, side);
+    entry = circuitOpposite(exit);
   }
   return { lit, complete: false };
 }
@@ -121,7 +140,7 @@ function routes(side: number, inlet: number, outlet: number): number[][] {
       return;
     }
     for (const port of PORTS) {
-      const next = step(cell, port, side);
+      const next = circuitStep(cell, port, side);
       if (next !== null && !path.includes(next)) walk([...path, next]);
     }
   };
@@ -142,8 +161,8 @@ export function circuitTiles(rng: Rng, { side, minRoute }: CircuitShape): Circui
 
   const solved = Array<number>(side * side).fill(0);
   route.forEach((cell, i) => {
-    const from = i === 0 ? WEST : PORTS.find(port => step(cell, port, side) === route[i - 1])!;
-    const to = i === route.length - 1 ? EAST : PORTS.find(port => step(cell, port, side) === route[i + 1])!;
+    const from = i === 0 ? WEST : PORTS.find(port => circuitStep(cell, port, side) === route[i - 1])!;
+    const to = i === route.length - 1 ? EAST : PORTS.find(port => circuitStep(cell, port, side) === route[i + 1])!;
     solved[cell] = from | to;
   });
   // Off-route cells hold spare pieces that look just as plausible as the real ones.
@@ -167,16 +186,4 @@ export function circuitTiles(rng: Rng, { side, minRoute }: CircuitShape): Circui
     const board = { side, tiles, inlet, outlet, par };
     if (scrambled >= Math.min(MIN_SCRAMBLED, route.length) && !traceCircuit(board).complete) return board;
   }
-}
-
-/** The scale shows `tags` distinct weights drawn from 1 to `heaviest`. */
-export interface ScaleShape {
-  readonly tags: number;
-  readonly heaviest: number;
-}
-
-/** Weights in display order, and a target that two of them always make up. Any pair that does is accepted. */
-export function scaleWeights(rng: Rng, { tags, heaviest }: ScaleShape): { weights: number[]; target: number } {
-  const drawn = shuffled(Array.from({ length: heaviest }, (_, i) => i + 1), rng).slice(0, tags);
-  return { weights: shuffled(drawn, rng), target: drawn[0]! + drawn[1]! };
 }

@@ -39,12 +39,40 @@
   font:inherit;
 }
 .review-inspect:is(:focus-visible,:hover) { outline:2px solid #ffd178; outline-offset:2px; background:#4a3118; }
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .search-review [aria-keyshortcuts]::after {
+    display:inline-grid;
+    place-items:center;
+    min-width:1.55em;
+    height:1.55em;
+    margin-left:8px;
+    border:1px solid #e6ba7277;
+    border-radius:3px;
+    color:#f3cd92;
+    font:600 15px/1 var(--hud-font);
+    vertical-align:1px;
+  }
+  .review-inspect::after { content:'H'; }
+  .salvage-retry[aria-keyshortcuts]::after { content:'R'; }
+}
 .scavenge .attempt-frozen .salvage-board button:disabled { opacity:1; cursor:default; }
 .scavenge .attempt-frozen .missed-choice { outline:3px solid #ff9369; outline-offset:-2px; }
 .attempt-frozen .salvage-board *, .attempt-frozen .salvage-board *::after { animation:none !important; transition:none !important; }
-.attempt-frozen .record-flight { display:none; }
 .attempt-frozen .salvage-board { pointer-events:none; }
 .attempt-frozen .salvage-status { color:#82361d; }
+.review-advice { display:none; }
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .review-advice {
+    display:block;
+    margin:10px 0 16px;
+    padding:3px 4px 2px 12px;
+    color:#6f3915;
+    font:400 18px/1.26 Kalam, 'Segoe Print', cursive;
+    border-left:2px solid #99531e;
+    text-wrap:pretty;
+    background:linear-gradient(90deg, #ba773418, transparent);
+  }
+}
 .review-stamp {
   display:flex;
   flex-direction:column;
@@ -56,6 +84,7 @@
 }
 .review-stamp .search-cost { text-wrap:balance; }
 .review-stamp .review-noise { color:#ffc19d; }
+.review-photo:has([data-step="0"]) .review-noise { color:#f8df98; }
 .review-noise b { font-weight:400; letter-spacing:.12em; white-space:nowrap; }
 .place-list-item .cost .res { font-size:inherit; }
 .place-list-item .cost .res img { width:20px; height:18px; }
@@ -98,6 +127,17 @@
   font:inherit;
 }
 .review-option.salvage-retry { background:linear-gradient(115deg,#4c442a,#37341d); }
+.review-option.salvage-lure { background:linear-gradient(115deg,#66341e,#30201b); }
+.salvage-lure::before {
+  content:'';
+  background:url('../assets/search-street/lure.webp') left center / cover;
+  width:44px;
+  height:44px;
+  flex:none;
+  border:1px solid #d5ab73;
+  border-radius:50%;
+}
+.salvage-lure .review-offer { flex:1; }
 .review-offer { display:grid; gap:3px; }
 .review-option strong { font-weight:600; }
 .review-option small { font-size:.86em; color:#e4cfad; }
@@ -132,6 +172,15 @@
   }
   .review-stamp { flex-flow:row wrap; justify-content:space-between; gap:3px 8px; padding:24px 12px 9px; }
   .review-photo { box-shadow:none; }
+  .review-photo:has([data-step="0"]) .review-inspect {
+    max-width:27%;
+    font-size:16px;
+    padding:3px;
+  }
+  .review-photo .search-window[data-step="0"] {
+    width:min(73%, 34dvh);
+    mask-image:linear-gradient(90deg, transparent, #000 14%);
+  }
 }
 @media (max-height:440px), (max-width:360px) {
   .search-review { --pad:8px; font-size:16px; }

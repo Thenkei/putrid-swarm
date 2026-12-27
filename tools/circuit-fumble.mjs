@@ -14,9 +14,9 @@ const { PUZZLE_CURVE, puzzleLevel } = await tsImport('../src/core/difficulty.ts'
 const visit = travelTo(newGame(7), 'hardware');
 assert.ok(visit.ok);
 const save = { ...visit.value.state, encounter: null, outing: { ...visit.value.state.outing, major: true } };
-const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'meshrolls');
+const index = LOCATIONS.hardware.spots.findIndex(spot => spot.key === 'detector');
 assert.ok(prepareSearch(save, index).ok);
-const board = circuitTiles(spotRng(save.seed, 'hardware', 'meshrolls', searchAttemptKey(save)), PUZZLE_CURVE[puzzleLevel(save)].circuit);
+const board = circuitTiles(spotRng(save.seed, 'hardware', 'detector', searchAttemptKey(save)), PUZZLE_CURVE[puzzleLevel(save)].circuit);
 const free = circuitFreeTurns(board);
 const url = process.argv[2] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const shots = process.argv[3];

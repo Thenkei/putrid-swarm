@@ -1,11 +1,12 @@
-import { CONCEAL_HOURS, LOCATIONS, type SearchSpot } from './data/locations';
+import { CONCEAL_HOURS, LOCATIONS, SEARCH_HOURS, type SearchSpot } from './data/locations';
 import { epicFlag, mopedGain } from './epics';
 import { NO_STOCK } from './encounters';
 import { gradeFinish, hasSlipped } from './finish';
-import { concealableSpots, returnMargin, searchStop, searchTerms } from './game';
+import { concealableSpots, returnMargin, searchStop, searchTerms, visitSearchesLeft } from './game';
+import { GARAGE_WORKBENCH, hasViceLeftovers } from './garage-vice';
 import { repairNeed } from './repair-supplies';
 import type { Puzzle } from './scavenge';
-import { searchesLostToNoise, streetNoise } from './street-noise';
+import { divertedAt, LURE_MINUTES, lureKey, searchesLostToNoise, streetNoise } from './street-noise';
 import { RESOURCE_IDS, type GameState } from './types';
 import { gain } from './yard';
 
@@ -21,6 +22,23 @@ export function reducedHaul(state: GameState, spot: SearchSpot, kind: Puzzle['ki
   const loaded = !!epicFlag(state, 'loaded');
   const kept = loaded ? mopedGain(before, gain(before, loot)) : loot;
   return { kept, shells: spot.shells?.[0] ?? 0, loaded };
+}
+
+/** Only offer the clock for a slot lost on this miss, and only if the
+ * additional search and the drive back will actually fit before night. */
+export function distractAfterMiss(before: GameState, state: GameState, index: number): GameState | null {
+  const { where } = state;
+  if (state.phase !== 'day' || where === 'home' || where === 'road' || state.outing?.to !== where ||
+      before.where !== where || lureKey(before, where) !== lureKey(state, where) || state.paidSearch ||
+      divertedAt(state) || !hasSlipped(state, where, index) || LOCATIONS[where].spots[index]?.fatalMiss ||
+      searchesLostToNoise(state, where) <= searchesLostToNoise(before, where)) return null;
+  const next = { ...state, hoursLeft: state.hoursLeft - LURE_MINUTES / 60,
+    flags: { ...state.flags, [lureKey(state, where)]: streetNoise(state) } };
+  if (!searchTerms(next, index).ok) return null;
+  const location = LOCATIONS[where];
+  const slots = visitSearchesLeft(next, location);
+  const free = hasViceLeftovers(next, where, GARAGE_WORKBENCH) && searchTerms(next, GARAGE_WORKBENCH).ok;
+  return next.hoursLeft + 1e-9 >= location.travelHours + (slots - Number(free)) * SEARCH_HOURS ? next : null;
 }
 
 /** A decision after a real miss, based on the saved state. Do not spend,
@@ -43,6 +61,8 @@ export function searchReview(before: GameState, state: GameState, index: number,
     spent: before.hoursLeft - state.hoursLeft,
     noise: streetNoise(state) - streetNoise(before),
     street: streetNoise(state),
+    divertedAt: divertedAt(state),
+    lure: distractAfterMiss(before, state, index) ? option(LURE_MINUTES / 60) : null,
     lost: searchesLostToNoise(state, where) - searchesLostToNoise(before, where),
     stop,
     retry: terms.ok ? option(terms.value.searchHours) : null,

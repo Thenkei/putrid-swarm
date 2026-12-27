@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
+import { openRings } from './lock-hands.mjs';
 import { newCampaign, travelTo, visitKeyFor } from '../src/core/game.ts';
 import { rackParcels, registerRead, rackPlace, registerDigit, receiptDigit, parcelBroken, wrongSeals } from '../src/core/crossbow-search.ts';
 import { LOCATIONS } from '../src/core/data/locations.ts';
@@ -112,13 +113,9 @@ try {
     };
     const openCase = async () => {
       await inspect('[data-spot="'+caseIndex+'"]');
-      await page.locator('.lock-housing').waitFor();
-      // Use the rendered ring alignment to press the same action as the player.
-      await page.waitForFunction(()=>{
-        const body = document.querySelector('.lock-housing');
-        if (body?.matches('.aligned,.unlatched')) document.querySelector('.lock-controls button').click();
-        return !!document.querySelector('.crossbow-reveal');
-      },null,{timeout:35000});
+      await page.locator('.ring-stage').waitFor();
+      await openRings(page);
+      await page.locator('.crossbow-reveal').waitFor();
       await page.locator('.crossbow-art').evaluate(image=>image.decode());
     };
 
