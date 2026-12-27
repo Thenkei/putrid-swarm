@@ -20,7 +20,7 @@ import { createRng, type Rng } from './rng';
 import { spotRevealed } from './planque';
 import { FAILED_ATTEMPT_NOISE, makeNoise, searchesLostToNoise } from './street-noise';
 import { hasSlipped, lootFor, recordSlip, type Finish } from './finish';
-import { unloadMoped } from './epics';
+import { markEpic, unloadMoped } from './epics';
 import type { Cost, DeviceInstance, GameState, Inventory, LocationId, LocationProgress, NeighborId, NightReport, Outing, OutingMark, ResourceId, Result } from './types';
 import { LOCATION_IDS, RESOURCE_IDS, err, ok } from './types';
 import { DEVICES } from './data/devices';
@@ -746,7 +746,11 @@ export function settleShed(state: GameState, result: ShedResult): Result<GameSta
   const learned = [...new Set([...state.intel, ...result.learned])];
   const stocked = learned.includes('stash') && !state.intel.includes('stash') ? gain(state.inventory, SHED.stash) : state.inventory;
   // The yard entry has already started Thursday. No second dressing or dawn.
-  const settled = { ...state, shed: result.ending, intel: learned, inventory: stocked };
+  let witnessed = state;
+  if (result.errand) witnessed = markEpic(witnessed, 'errand.' + result.errand);
+  if (result.knocked) witnessed = markEpic(witnessed, 'fourthKnock');
+  if (result.fragments) witnessed = markEpic(witnessed, 'firstFragments', result.fragments);
+  const settled = { ...witnessed, shed: result.ending, intel: learned, inventory: stocked };
   const day = state.phase === 'morning' ? startNextDay(settled) : settled;
   return ok({ ...day, hoursLeft: Math.max(0, day.hoursLeft - result.hours) });
 }

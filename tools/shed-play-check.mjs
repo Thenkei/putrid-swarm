@@ -7,7 +7,7 @@ import { SHED } from '../src/core/shed.ts';
 import { markEpic } from '../src/core/epics.ts';
 import { launch } from './browser.mjs';
 
-const [path='dev', dir, chosen='freed,water,flour,current,finished,emptied,bitten,replay,supplies'] = process.argv.slice(2);
+const [path='dev', dir, chosen='freed,water,flour,current,finished,emptied,bitten,replay,supplies,knock,knockKeys'] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
 const server=path==='dev' ? await createServer({ server: { host:'127.0.0.1', port:4979, hmr:false, open:false } }) : null;
 await server?.listen();
@@ -35,11 +35,12 @@ function checkLayout(){
 }
 
 async function play(branch) {
-  const replay=branch==='replay', phone=!['current','bitten'].includes(branch);
-  const lang=['water','finished','replay'].includes(branch)?'en':'fr';
+  const knocks=branch==='knock'||branch==='knockKeys';
+  const replay=branch==='replay', phone=!['current','bitten','knockKeys'].includes(branch);
+  const lang=['water','finished','replay','knockKeys'].includes(branch)?'en':'fr';
   const home=phone?(branch==='water'||branch==='flour'?[568,320]:[390,844]):[1280,720];
   const base={...newCampaign(83),day:SHED.night,phase:'morning',orchard:branch==='water'?'maimed':'spared',shed:'waiting'};
-  const morning=branch==='freed'||replay?markEpic(base,'found.wifeNote'):base;
+  const morning=knocks?markEpic(markEpic(base,'found.wifeNote'),'band.pane',3):branch==='freed'||replay?markEpic(base,'found.wifeNote'):base;
   const initial=replay?newCampaign(72):morning;
   const page=await browser.newPage({viewport:{width:home[0],height:home[1]},hasTouch:phone,isMobile:phone,reducedMotion:phone?'reduce':'no-preference'});
   page.setDefaultTimeout(18000);
@@ -65,6 +66,8 @@ async function play(branch) {
   const resize=async ([width,height])=>{
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    // Resizing from handset to desktop starts the key entrance animation again.
+    await page.evaluate(()=>Promise.all(document.getAnimations().filter(a=>a.animationName==='qte-in').map(a=>a.finished.catch(()=>{}))));
   };
   // Aim at the painting itself, independent of the DOM button positions.
   const pick=async (item,action)=>{
@@ -130,7 +133,39 @@ async function play(branch) {
     await hold('walk_in','.qte-approach',branch==='freed'||branch==='current'?2150:0);
     await see('.qte-silence');
     const entered=await ropeDraws();
-    if(branch==='freed'||replay){
+    if(knocks){
+      await see('.qte-knock');
+      await measure('knock');
+      if(phone)await tap('.qte-knock');
+      else await page.keyboard.press('t');
+      await page.getByText(/Toc. Toc. Toc|Tap. Tap. Tap/).waitFor();
+      await tap('.orchard-pause');await see('.pause');
+      await page.waitForTimeout(500);
+      await tap('.pause .btn-primary');
+      await page.getByText(/Son ongle|His nail/).waitFor();
+      await shot('answer');
+      await see('.qte-approach');
+      assert.equal(await page.locator('.qte-knock').count(),0);
+      await hold('silence');
+      await see('.qte-ask_first');
+      if (!phone) {
+        await see('.qte-ask_first.fragile');
+        await tap('.qte-ask_first');
+        const partial = page.locator('#subtitle.on').filter({hasText:/The first/});
+        await partial.waitFor();
+        assert.doesNotMatch(await partial.innerText(), /bread|wanted/);
+        await see('.qte-silence');
+        await hold('silence',65);
+        assert.match(await page.locator('.qte-ask_first').innerText(),/1\/3/);
+      }
+      await measure('ask');
+      await hold('silence',79);
+      await see('.qte-ask_first:not(.fragile)');
+      await tap('.qte-ask_first');
+      await gone('.qte-ask_first');
+      await see('.qte-leave');
+      await hold('leave');
+    }else if(branch==='freed'||replay){
       assert.match(await page.locator('.qte-silence').textContent(),/commission|message/);
       await hold('silence');
       await see('.qte-ask_stash.fragile');
@@ -247,6 +282,13 @@ async function play(branch) {
           assert.equal(end.inventory.battery,morning.inventory.battery+SHED.stash.battery);
         }
         if(branch==='current')assert.ok(end.intel.includes('tonight'));
+        if(knocks){
+          assert.equal(end.flags['epic.fourthKnock'],1);
+          assert.equal(end.flags['epic.firstFragments'],1);
+          assert.ok(end.journal.some(item=>item.id==='shed.first.0'&&item.day===5));
+          assert.ok(end.journal.some(item=>item.id==='shed.fourth'));
+          assert.ok(end.journal.some(item=>item.id==='shed.errand.passed'));
+        }
       }
     }
     if(!replay){

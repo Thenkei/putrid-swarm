@@ -1,8 +1,10 @@
-import { remembers } from '../core/band';
+import { drummerHome, remembers } from '../core/band';
 import { signNotes } from '../core/day-signs';
 import { signWords } from './day-signs';
 import { FLOWERS, type FlowerAction } from '../core/flowers';
 import { flowerWords } from './flowers';
+import { DANCE, DANCE_TRACE, danceStage } from '../core/last-dance';
+import { danceAnswer, danceInvite } from './dance-ticket';
 import { beatSeen, chiefNotebookNotes } from '../core/beats';
 import { caseOpened } from '../core/crossbow';
 import { parcelBroken, rackParcels, receiptDigit, registerDigit, registerRead } from '../core/crossbow-search';
@@ -23,6 +25,7 @@ import { observations } from './chapter-observations';
 import { needsBothPapers, papers, seenFind, story, type Find } from './find-notes';
 import { discoveredEvidence, type EvidencePicture } from './scene-evidence';
 import { parcelContent } from './seal-rack';
+import { radioNote } from './radio-note';
 
 export interface NotebookEntry { id: string; topic: string; text: string; picture?: EvidencePicture; tracing?: number }
 
@@ -36,6 +39,15 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   add('opening', 'home', L('Si je laisse ce carnet près des clés, je penserai peut-être à le prendre en sortant. Le crayon tient dans la reliure.', 'If I leave this by my keys, maybe I’ll remember to take it when I go out. The pencil fits in the binding.'));
   if (remembers(state, 'box')) add('band.box', 'home', L('Le carton a fait sept ans dans la chambre. Moi aussi.', 'The box spent seven years in that room. So did I.'));
   if (remembers(state, 'message') || remembers(state, 'date')) add('band.date', 'home', L('Samedi, 21 h. Il nous a inscrits au bal. Entrée par la mairie.', 'Saturday, 9 pm. He signed us up for the dance. Go in through the town hall.'));
+  if (remembers(state, 'pane')) add('band.pane', 'home', L(
+    'Mardi, 6 h 12. Il a fait nos trois coups à la vitre du snack. Quelqu’un a fait le mien. J’ai rembobiné deux fois.',
+    'Tuesday, 6:12. He tapped our three knocks on the snack bar window. Someone did mine. I rewound it twice.'));
+  if (drummerHome(state) && remembers(state, 'flour')) add('band.flour', 'photo', L(
+    'Il en a parlé juste avant de raccrocher. De la farine sur la main, côté rue.',
+    'He told me just before hanging up. Flour on that hand, street side.'));
+  if (drummerHome(state) && remembers(state, 'dance')) add('band.dance', 'home', L(
+    'Il m’a dit « je suis toujours là ». J’ai laissé le combiné contre mon oreille jusqu’à la tonalité.',
+    'He said “I’m still here.” I held the receiver to my ear until I got the dial tone.'));
   if (remembers(state, 'fair')) add('band.fair', 'home', L('Saint-Jean 2009. Quarante-trois entrées. Je me rappelle les quarante-trois têtes.', 'Midsummer 2009. Forty-three tickets. I remember all forty-three faces.'));
   if (remembers(state, 'mix')) add('band.mix', 'home', L('Prise 4. Il comptait toujours trop vite.', 'Take 4. He always counted us in too fast.'));
   if (remembers(state, 'lights')) add('band.lights', 'home', L('Quatre spots dans le coffre. Il reste à trouver un public.', 'Four stage lights in the boot. All we need is an audience.'));
@@ -47,11 +59,11 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     'J’ai récupéré la dernière bouteille de la Brocanteuse. On n’ira pas danser cette année.',
     'I got the last bottle from the dealer. No dancing for us this year.'));
   if (state.flags['road:mail']) add('road:mail', 'menu', L(
-    'La Factrice a coupé sa tournée pour me prévenir. Ils se regroupent dans le bois derrière chez moi. Le cuistot a laissé un dessin au snack de l’épicerie.',
-    'The mail carrier broke off her round to warn me. They’re gathering in the woods behind my house. The cook left a drawing at the grocery snack counter.'));
+    'La Factrice a débouché du raccourci derrière le mur pour me prévenir. Ils se regroupent dans le bois derrière chez moi. Le cuistot a laissé un dessin au snack de l’épicerie.',
+    'The mail carrier came down the shortcut behind the wall to warn me. They’re gathering in the woods behind my house. The cook left a drawing at the grocery snack counter.'));
   if (state.flags['road:camper']) add('road:camper', 'garage', L(
-    'Une batterie à mon nom chez Gérard. Deux coups de klaxon derrière le garage, d’après le Campeur.',
-    'A battery for me at Gérard’s. Two honks round the back, says the camper.'));
+    'La batterie du Campeur est chez Gérard. Deux coups de klaxon derrière le garage. Lui dire qu’ils sont quittes.',
+    'The camper’s battery is at Gérard’s. Two honks round the back. Tell him they’re even.'));
   if (state.flags['road:asked']) add('road:asked', 'garage', L(
     'Le Campeur a oublié un détail. Gérard avait dit « avant quatorze heures ».',
     'The camper left two words out of Gérard’s instructions. “Before two.”'));
@@ -60,6 +72,25 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   for (const action of Object.keys(FLOWERS) as FlowerAction[]) {
     if (state.flags[FLOWERS[action]]) add(FLOWERS[action], action === 'asked' ? 'mail' : 'mower', flowerWords(action));
   }
+  if (state.flags[DANCE.read]) add(DANCE.read, 'mower', L(
+    'Saint-Jean 2009. La fille à la marguerite lui avait tendu la main. J’ai débranché l’ampli. J’avais le dernier bus à prendre.',
+    'Midsummer 2009. The girl with the daisy held out her hand to him. I unplugged the amp. I had a bus to catch.'));
+  if (state.flags[DANCE.carried]) add(DANCE.carried, 'mail', L(
+    'Sur le billet rose de samedi, il lui demande « ' + danceInvite() + ' » Le montrer à la Factrice.',
+    'On the pink ticket for Saturday he asks her “' + danceInvite() + '” Show it to the Mail Carrier.'));
+  if (state.flags[DANCE.answered]) add(DANCE.answered, 'mail', L(
+    'Sa réponse à l’encre bleue. « ' + danceAnswer() + ' » Elle m’a fait promettre de jouer jusqu’au bout.',
+    'Her reply in blue ink. “' + danceAnswer() + '” She made me promise to play the whole song.'));
+  if (state.flags[DANCE.posted]) add(DANCE.posted, 'mower', L(
+    'Arrêt 12. J’ai glissé le billet dans sa boîte. Sous la fenêtre, à la craie, il avait dessiné les pas.',
+    'Stop 12. I put the ticket in his letterbox. He’d chalked the steps on the paving stones under the window.'));
+  const pastCounter = state.day > BOSS_NIGHT.mail || (state.day === BOSS_NIGHT.mail && state.phase !== 'day');
+  if (state.flags[DANCE_TRACE]) add(DANCE_TRACE, 'mower', L(
+    'Le billet a disparu. À l’abribus, j’ai posé ma main sur la trace verte. Il me manque une phalange à chaque doigt pour faire sa taille.',
+    'The ticket’s gone. At the bus stop I put my hand over the green print. His fingers are a knuckle longer than mine.'));
+  if (pastCounter && beatSeen(state, 'arrival:mail') && danceStage(state) === 'answered') add('dance:late', 'mail', L(
+    'Elle m’a tendu la main au portail. En fouillant dans ma poche, j’ai trouvé son « oui ».',
+    'She held out her hand at the gate. I reached into my pocket and found her “yes”.'));
   if (state.flags['roof:damage']) add('refuge.roof', 'home', L(
     'Le premier trou, je l’ai repéré depuis mon lit. Je voyais la Grande Ourse. J’ai monté la bâche du break.',
     'I spotted the first hole from bed. I could see the Big Dipper. I hauled the tarp up from the car.'));
@@ -92,7 +123,7 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     trail: [L('Les deux raies ont le même écart jusqu’au pied de l’établi. Une caisse qu’on a traînée, je pense.', 'The grooves stay the same distance apart all the way to the bench leg. A crate somebody dragged, I think.'),
       L('Quatre doigts et un coussinet. La petite patte tient tout entière dans le pas de la grande. Les griffes vont vers la sortie.', 'Four toes and a pad. The little paw fits right inside the big print. Claws pointing out.'),
       L('J’ai marqué le petit pas à la craie en laissant les griffes bien visibles.', 'Marked the little print in chalk. Left the claw marks clear.')],
-    photo: [L('Une addition au crayon. Quelqu’un a posé sa tasse sur les chiffres.', 'A pencilled sum. Somebody put their cup down on the figures.'),
+    photo: [L('À la caisse du snack. Trois traces sur la vitre, et une quatrième, blanche, à l’extérieur.', 'By the snack bar till. Three marks on the glass and a fourth, white, on the outside.'),
       L('Je reconnais l’éclat de mon cendrier. Il a pris la photo de chez lui ! Au dos : « De chez moi, je vois encore ta fenêtre. Je passe au snack et je rentre avant la nuit. »', 'I know that chip in my ashtray. He took the picture from his place! On the back: “I can still see your window from mine. I’m stopping by the snack counter and I’ll be home before dark.”'),
       L('J’ai emporté le tirage. Le papier quadrillé est encore sous la caisse.', 'Took the photo with me. Left the squared paper under the till.')],
   };
@@ -190,11 +221,23 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
     finished: L('Un seul coup. Ce qui a pris du temps, c’est de creuser derrière la remise.', 'One blow. Digging behind the shed was what took time.'),
     emptied: L('J’ai laissé le courant trop longtemps. À la fin je regardais le mur.', 'I left the current on too long. By the end I was looking at the wall.'),
   };
+  if (epicFlag(state, 'fourthKnock')) add('shed.fourth', 'shed', L(
+    'J’ai tapé trois fois. Son ongle a fait le quatrième. Quand on séchait l’école, il nous laissait répéter derrière le fournil. Il connaissait le signal.',
+    'I knocked three times. His nail made the fourth. When we skipped school he let us rehearse behind the bakery. He knew the signal.'));
+  const fragments = epicFlag(state, 'firstFragments');
+  for (const [i, id] of (['vo_baker_first_1', 'vo_baker_first_2', 'vo_baker_first_3'] as const).entries()) {
+    if (i < fragments) add('shed.first.' + i, 'shed', S().voice[id]);
+  }
+  if (fragments >= 2) add('shed.key', 'shed', L(
+    'J’ai commencé la liste de ceux qui ont une clé. Arrivé à mon nom, j’ai retourné la page.',
+    'I started listing everyone with a key. When I got to my own name I turned the page.'));
   if (state.shed !== 'quiet' && state.shed !== 'waiting') add('shed.' + state.shed, 'shed', shed[state.shed]);
   // Whoever read the baker's wife's note walked in with her message: under the outcome, what became of it.
   const errand = errandOf(state);
   if (errand) add('shed.errand.' + errand, 'shed', {
     done: L('J’ai fait la commission. Il est reparti donner la réponse lui-même.', 'I passed her message on. He has gone to give her the answer himself.'),
+    passed: L('Je lui ai parlé d’elle. Maintenant c’est à moi de lui écrire. J’ai déjà usé la gomme.', 'I told him about her. Now I have to write back. I’ve worn the eraser down already.'),
+    unsaid: L('Il était déjà au bout du chemin quand j’ai retrouvé le mot dans ma poche.', 'He was at the end of the lane when I found the note in my pocket again.'),
     kept: L('Le mot de la boulangère est dans ma poche. Lui est dans la remise. Je n’ai pas répondu.', 'His wife’s note is in my pocket. He is in the shed. I have not answered.'),
     late: L('Le mot de la boulangère est toujours dans ma poche. Elle attend une réponse. Pas aujourd’hui.', 'His wife’s note is still in my pocket. She is waiting for an answer. Not today.'),
   }[errand]);
@@ -204,17 +247,8 @@ export function notebookEntries(state: GameState): NotebookEntry[] {
   // the moped while it is nailed up: once written, the line stays. Then, the night the Mail Carrier comes, the film's double.
   if (tapeEcho(state) || state.journal?.some(line => line.id === 'tape.echo')) add('tape.echo', 'vhs', L('Au jour 4, j’ai dit que la cassette n’était pas perdue, qu’elle était chez moi. Sur le double de Gérard, ce matin : « Une mobylette, retrouvée chez le client. »', 'On day 4 I said the tape was not lost, that it was at my place. On Gérard’s carbon copy this morning: “One moped, found at the customer’s.”'));
   if (tapeRelief(state)) add('tape.relief', 'vhs', L('Dans le film, le titulaire avait une doublure. Sa remplaçante n’en a pas.', 'In the film, the regular postman had a double. His relief has none.'));
-  if (state.radio.ending) {
-    const calls = {
-      trusted: L('J’ai donné ma parole au micro. Maintenant je me demande qui sera au portail.', 'Gave my word over the radio. Now I wonder who’ll be at the gate.'),
-      bargained: L('Même avec tout ce souffle, on a réussi à marchander. Je me serais cru au marché.', 'Even through all that static we managed to haggle. Just like market day.'),
-      lied: L('J’ai menti. C’était plus facile sans voir le visage en face.', 'I lied. Easier when I couldn’t see the face at the other end.'),
-      refused: L('J’ai dit non. J’avais encore le pouce sur le bouton quand ça s’est tu.', 'I said no. My thumb was still on the button when it went quiet.'),
-      silence: L('J’ai trop attendu pour reprendre le micro. Quand j’ai parlé, il n’y avait plus personne.', 'I waited too long to pick up the mic. When I spoke, nobody was there.'),
-      off: L('J’ai coupé le poste. Pour aujourd’hui, ça suffisait.', 'I switched the set off. Enough for today.'),
-    };
-    add('radio.' + state.radio.ending, 'radio', calls[state.radio.ending]);
-  }
+  const call = radioNote(state.radio, state.shed);
+  if (call) add('radio.' + state.radio.ending, 'radio', call);
   return entries;
 }
 

@@ -12,7 +12,7 @@ import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, subtitleActive, type VoiceId } from '../engine/voice';
-import { bulletin, dialName, frequency, relay, thoughts } from './road-lines';
+import { bulletin, dialName, frequency, missingRound, relay, thoughts } from './road-lines';
 
 const CHANNEL = 'break';
 const DRIVER = 'break-driver';
@@ -89,7 +89,7 @@ export class RoadRadio {
       'vo_fm_field',
       'vo_fm_dead',
       'vo_fm_musette',
-      ...STATIONS.map((s) => relay(s, this.day)),
+      ...STATIONS.map((s) => relay(s, this.state)),
     ])
       if (id) void audio.prepareSample(id);
   }
@@ -188,7 +188,7 @@ export class RoadRadio {
     } else if (station === 'off' && !manual && (this.plan.chapter === 'hum' || this.plan.thought === 'dance')) {
       this.song = audio.carSong(this.plan.thought ? whim : hum, true);
     } else {
-      const id = relay(station, this.day);
+      const id = relay(station, this.state);
       if (id && station !== 'town') this.speak(id);
       if (station === 'town') audio.play('village_bell', 0.36);
     }
@@ -199,7 +199,8 @@ export class RoadRadio {
     const { chapter, thought } = this.plan;
     if (this.voice && this.age < this.signal) return '« ' + S().voice[this.voice] + ' »';
     if (this.station === 'town' && this.age < 4.1) return bulletin(this.day);
-    if (this.station === 'town' && this.age < 8.5) return villageBulletin(this.state);
+    if (this.station === 'town' && this.age < 8.5)
+      return villageBulletin(this.state) || (this.voice ? '' : missingRound(this.state.shed));
     if (
       this.station === 'dance' &&
       this.age >= 0.45 &&
@@ -267,7 +268,10 @@ export class RoadRadio {
       this.speak('vo_cb_news_1');
       this.refresh();
     }
-    if (!this.voice && this.station === 'town' && this.age >= 4.1) this.speak(relay('town', this.day)!);
+    if (!this.voice && this.station === 'town' && this.age >= 4.1) {
+      const clip = relay('town', this.state);
+      if (clip) this.speak(clip);
+    }
     audio.hum('radio_static', volume * (weak ? 0.35 : dead ? 0.14 : this.voice ? 0.032 : 0));
     if (this.voice) audio.levelOn(CHANNEL, volume * 0.82);
     const caption = this.text(approaching);

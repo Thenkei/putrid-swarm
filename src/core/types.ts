@@ -174,6 +174,8 @@ export interface NightReport {
   readonly dry?: true;
   /** He was caught outside his own front door, the key not yet turned: that is how the night was lost. */
   readonly caughtOnPorch?: true;
+  /** The Camper actually turned at the back door. A bite alone does not establish this on a lost night. */
+  readonly allyTurned?: true;
   readonly letterDelivered?: true;
   /** A blow reached la Factrice while she waited at the gate: the letter fell in the mud. Absent in older saves. */
   readonly letterRefused?: true;

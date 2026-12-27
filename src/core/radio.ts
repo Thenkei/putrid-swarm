@@ -1,8 +1,8 @@
 // The morning on the radio, after night 6.
 //
 // A played cut-scene like the orchard and the shed, but nothing here is done fast or pushed hard: it is
-// listened to. Among the salvage on the desk, an old CB set that has only ever given static catches a
-// living voice. First it has to be found — a dial turned through the static, a voice that drifts and has
+// listened to. After six nights of static and a recorded broadcast on Friday, somebody on the old CB
+// calls Hugo directly. First they have to be found — a dial turned through the static, a voice that drifts and has
 // to be held — and what gets through of each line depends on how well the set is tuned at the moment the
 // words are said. Then they want something, and the player answers into the microphone with whatever got
 // through. Who calls is whoever the run left a mark on; a run that met nobody gets the man on the hill.
@@ -525,6 +525,18 @@ export function guestOf(state: Pick<GameState, 'radio'>): 'guest' | 'turned' | n
   return radio.call.secret ? 'turned' : 'guest';
 }
 
+/** Who is waiting beside the mower when Hugo opens the shed on Sunday. */
+export function shedAtFinale(state: Pick<GameState, 'phase' | 'radio' | 'shed'>) {
+  if (state.phase !== 'held') return null;
+  const guest = guestOf(state);
+  if (state.shed === 'chained') {
+    if (!guest) return 'shedBaker';
+    return guest === 'turned' ? 'shedBothTurned' : 'shedBoth';
+  }
+  if (!guest) return null;
+  return guest === 'turned' ? 'shedGuestTurned' : 'shedGuest';
+}
+
 /** What the man on the hill said about tonight that got through, door by door from the wave table; null if he was not asked. */
 export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'> & Partial<Pick<GameState, 'flags'>>): { readonly rows: readonly SectorCount[]; readonly missed: number } | null {
   const { radio } = state;
@@ -536,17 +548,28 @@ export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'> & P
 }
 
 /** A last line for the end of the run: who was on the radio, and what came of it. */
-export type Epilogue = 'held' | 'turned' | 'guest' | 'guest_turned' | 'lookout' | 'silence' | 'lied' | 'visited' | 'load';
+export type Epilogue = 'held' | 'alone' | 'holding' | 'turned' | 'locked' | 'guest' | 'guest_turned' | 'lookout' | 'silence' | 'lied' | 'visited' | 'load';
 
-export function epilogueOf(state: Pick<GameState, 'radio'>): Epilogue | null {
-  const { radio } = state;
-  if (radio.stage !== 'done' || !radio.call) return null;
+export function epilogueOf(state: Pick<GameState, 'radio' | 'phase' | 'lastNight'>): Epilogue | null {
+  const { radio, phase, lastNight } = state;
+  if (radio.stage !== 'done' || !radio.call || (phase !== 'held' && phase !== 'lost')) return null;
+  // A garage death still has Friday's report. A lost house may never have seen the second wave.
+  const dawn = phase === 'held';
+  const atNight = dawn || lastNight?.night === LAST_NIGHT;
   const ally = allyOf(radio.call, radio.answer);
-  if (ally) return ally.turnsAtWave === null ? 'held' : 'turned';
+  if (ally) {
+    if (!atNight) return null;
+    if (ally.turnsAtWave !== null && (dawn || lastNight?.allyTurned === true)) return 'turned';
+    if (!dawn) return 'holding';
+    return radio.answer === 'invite' ? 'alone' : 'held';
+  }
   const guest = guestOf(state);
-  if (guest) return guest === 'turned' ? 'guest_turned' : 'guest';
-  if (radio.call.caller === 'ham' && radio.answer && LOOKOUT[radio.answer]) return 'lookout';
-  if (radio.ending === 'silence') return 'silence';
+  if (guest) {
+    if (!dawn) return atNight ? 'locked' : null;
+    return guest === 'turned' ? 'guest_turned' : 'guest';
+  }
+  if (atNight && radio.call.caller === 'ham' && radio.answer && LOOKOUT[radio.answer]) return 'lookout';
+  if (dawn && radio.ending === 'silence') return 'silence';
   if (radio.ending === 'lied') return 'lied';
   if (RESOURCE_IDS.some((id) => (radio.took[id] ?? 0) > 0)) return 'visited';
   if ((radio.call.caller === 'dealer_owes' && (radio.answer === 'address' || radio.answer === 'landmark'))) return 'load';

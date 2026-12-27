@@ -686,8 +686,10 @@ export class EpicNight {
     const answered = () => {
       // The witnesses have said what they had to say: the line under the set now tells who watches.
       clue.textContent = [
+        ...(watch.back && this.flag('band.pane') && this.flag('found.flashes') ? [L('Trois éclats de lui. Le quatrième, c’est le déclic de ton micro.', 'Three flashes from him. The click of your mic makes four.')] : []),
         ...(watch.back ? [L('Sa lampe reste sur ta porte arrière jusqu’à l’aube.', 'His lamp stays on your back door until dawn.')] : []),
-        ...(watch.gate ? [L('Le petit et ses parents passent sur la route. Dans le jardin, toutes les têtes se tournent vers le portail.', 'The little one and his parents pass on the road. In the yard, every head turns to the gate.')] : []),
+        ...(watch.gate ? [L('Le petit et ses parents passent. Des têtes se tournent vers le portail.', 'The little one and his parents pass by. Heads turn to the gate.')] : []),
+        ...(watch.gate && this.sim.enemies.some(e => e.alive && e.type === 'mayor') ? [L('La Maire garde les yeux sur toi.', 'The Mayor keeps her eyes on you.')] : []),
       ].join(' ') || L('Personne ne répond.', 'Nobody answers.');
       this.note.replaceChildren(clue);
       const resume = button(L('Reprendre la veille', 'Back to the desk'), () => { leave(); this.tuneCamera(target); });
@@ -1304,7 +1306,10 @@ export class EpicNight {
       const turn = (index: number) => {
         const step = steps[index];
         if (!step) { this.windows(true); return; }
-        const words = [index === 0 ? method : '', told(step.text ?? ''), ...(step.more ?? []).map(more => told(more.text))].filter(Boolean).join(' ');
+        const signal = index === 0 && this.flag('band.pane')
+          ? L('Tes doigts se lèvent pour le quatrième coup. Tu les replies. Qui lui a répondu ce matin ?',
+            'You lift your fingers for the fourth knock. Curl them back in. Who answered him this morning?') : '';
+        const words = [index === 0 ? method : '', signal, told(step.text ?? ''), ...(step.more ?? []).map(more => told(more.text))].filter(Boolean).join(' ');
         this.stage(title, words, false);
         // What is told is the man at the wicket: the story goes on from him. The first page is his alone, the painting held on the white jacket.
         const view = this.paint(neighbourPlate, KITCHEN_RATIO, [], { at: WICKET, choices: [choice(S().beat.next, () => turn(index + 1))] },

@@ -28,6 +28,7 @@ export function windowLead(state: GameState) {
   const seen = seenFind(state, 'photo');
   if (seen & 2) return { words: L('J’ai laissé son tirage sous la caisse. Le rapporter à la fenêtre.', 'I left his print under the till. Bring it back to the window.') };
   if (seen & 1) return { words: L('Sous la caisse, un coin de papier dépasse encore de l’addition.', 'Under the till, a corner still sticks out behind the bill.') };
+  if (epicFlag(state, 'band.pane')) return { words: L('6 h 12. Il a appelé du snack. Voir près de la caisse.', '6:12. He rang from the snack bar. Look by the till.') };
   return ashtrayLead(state) ? { words: L('Le voisin passait au snack. Regarder sous la caisse.', 'He stopped at the snack counter. Look under the till.') } : null;
 }
 
@@ -74,7 +75,7 @@ export function story(kind: Find) {
     case 'photo': return {
       title: L('Au pied de la caisse', 'Beside the till'), first: L('Papier quadrillé', 'Squared paper'), second: L('Coin de tirage', 'Photograph corner'),
       opening: L('Un bord blanc dépasse sous la caisse. Le papier brille là où un pouce a frotté.', 'A white edge sticks out beneath the till. A thumb has polished the paper.'),
-      other: L('Une addition au crayon. Un fond de tasse a laissé un cercle sur les chiffres.', 'A pencilled sum. A cup has left a ring across the figures.'),
+      other: L('Une addition au crayon. Sur la vitre juste au-dessus, trois traces de doigts gras. Tu frottes la quatrième. La poudre blanche est de l’autre côté.', 'A pencilled bill. Three greasy fingerprints on the window just above it. You rub at the fourth. The white dust is on the other side.'),
       clue: L('Ton cendrier ébréché, photographié de chez lui, à travers ta vitre. Au dos, il a écrit « ', 'Your chipped ashtray, photographed from his place, through your windowpane. On the back he wrote “') + printMessage() + L(' »', '”'),
       act: L('Emporter le tirage', 'Take the photograph'), result: L('La feuille quadrillée reste sous la caisse. Sur le tirage en poche, la lumière accroche l’encoche du cendrier.', 'The squared paper stays under the till. In your pocket print, light catches the chip in the ashtray.')
     };

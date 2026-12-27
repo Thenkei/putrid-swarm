@@ -1,7 +1,7 @@
 import { BOSS_NIGHT } from '../core/data/locations';
 import { FLOWERS } from '../core/flowers';
 import { mechanicAtBench } from '../core/mechanic-hours';
-import type { GameState } from '../core/types';
+import type { GameState, LocationId } from '../core/types';
 import { hash2 } from './noise';
 import { contactShadow } from './prop-paint';
 import { drawVillageLife } from './village-life';
@@ -106,11 +106,11 @@ function towTruck(c: Brush) {
 }
 
 // Coordinates refer to the 978 × 652 map. Scenery never draws from the campaign RNG.
-export function drawVillageWeek(c: Brush, frame: Frame, state: GameState, t: number) {
+export function drawVillageWeek(c: Brush, frame: Frame, state: GameState, t: number, opening?: ReadonlySet<LocationId>) {
   const { day, flags } = state;
   c.save();
   c.translate(frame.x, frame.y); c.scale(frame.w / 1280, frame.h / 853);
-  drawVillageLife(c, state, t);
+  drawVillageLife(c, state, t, opening);
   c.restore();
   c.save();
   c.translate(frame.x, frame.y); c.scale(frame.w / 978, frame.h / 652);

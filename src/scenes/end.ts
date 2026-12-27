@@ -17,6 +17,7 @@ import { shellLeadLeftBehind } from '../core/shell-trail';
 import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
 import { SHED_TIME } from '../core/shed-time';
+import { shedWhen } from './shed-clock';
 import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
 import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
@@ -167,7 +168,10 @@ export class EndScene implements Scene {
 
     const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
     const text = fate
-      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves' ? 0 : 1) })
+      ? fmt(s.end.fate[fate].text, {
+        n: (state?.day ?? 2) + Number(fate === 'throat' || fate === 'turned' || fate === 'bled'),
+        when: state && fate === 'bitten' ? shedWhen(state) : '',
+      })
       : dawn
         ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
         : this.fallenText(state, night);

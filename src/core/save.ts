@@ -28,7 +28,8 @@ const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held', 'es
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
 /** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
 const NIGHT_OUTCOMES: Readonly<Partial<Record<number, readonly string[]>>> = {
-  [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.garagePrintHeld', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut'],
+  // The dawn recording survives a restart. The callback exists only if the Cook gets home again.
+  [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.garagePrintHeld', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut', 'epic.band.thanks', 'epic.band.flour'],
   [FORMER_MOON_NIGHT]: ['epic.cub', 'epic.packExit', 'epic.moonPact'],
 };
 

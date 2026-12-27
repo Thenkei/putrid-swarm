@@ -2363,6 +2363,30 @@
     "seconds": 1.855,
     "gain": 1
   },
+  "vo_band_pane": {
+    "file": "vo_band_pane.mp3",
+    "kind": "voice",
+    "seconds": 5.642,
+    "gain": 1
+  },
+  "vo_band_fourth": {
+    "file": "vo_band_fourth.mp3",
+    "kind": "voice",
+    "seconds": 5.642,
+    "gain": 1
+  },
+  "vo_band_alibi": {
+    "file": "vo_band_alibi.mp3",
+    "kind": "voice",
+    "seconds": 3.657,
+    "gain": 1
+  },
+  "vo_band_flour": {
+    "file": "vo_band_flour.mp3",
+    "kind": "voice",
+    "seconds": 6.557,
+    "gain": 1
+  },
   "vo_band_box": {
     "file": "vo_band_box.mp3",
     "kind": "voice",

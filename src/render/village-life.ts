@@ -6,6 +6,7 @@ import { LOCATION_IDS, type GameState, type LocationId } from '../core/types';
 import { sprite } from '../engine/assets';
 import { drawAnimal } from './life-art';
 import { smoothstep } from './noise';
+import { dancePoster, drawVillageAccess } from './village-access';
 
 type Brush = CanvasRenderingContext2D;
 // Pixels on plate_map, independent of how the whole illustration is fitted.
@@ -83,7 +84,7 @@ function tracks(c: Brush, visits: number, [x, y, angle]: readonly [number, numbe
   c.restore();
 }
 
-export function drawVillageLife(c: Brush, state: GameState, t: number) {
+export function drawVillageLife(c: Brush, state: GameState, t: number, opening?: ReadonlySet<LocationId>) {
   const hours = DAY_START_HOUR + DAY_HOURS - state.hoursLeft;
   const night = smoothstep(15.5, 18.5, hours);
   const dawn = 1 - smoothstep(7, 10, hours);
@@ -91,6 +92,8 @@ export function drawVillageLife(c: Brush, state: GameState, t: number) {
   const quiet = state.day === MIGRATION_NIGHT;
   const taken = (id: LocationId, key: string) =>
     state.locations[id].searched.some(i => LOCATIONS[id].spots[i]?.key === key);
+  const emptyCrate = taken('grocery', 'crates');
+  drawVillageAccess(c, state, t, emptyCrate, opening);
   clock(c, hours);
   // A warm kitchen in the morning. The porch and the square take over at dusk.
   lamp(c, 218, 610, 35, .72 * light);
@@ -130,24 +133,20 @@ export function drawVillageLife(c: Brush, state: GameState, t: number) {
     c.strokeStyle = '#cd955b'; c.lineWidth = 2;
     c.stroke(new Path2D('M598 459 L619 458 M604 463 L624 462'));
   }
-  if (taken('grocery', 'crates')) {
+  if (emptyCrate) {
     c.fillStyle = '#452819'; c.fill(new Path2D('M974 466 L982 448 L1002 453 L996 470Z M936 453 L946 446 L969 446 L964 456Z'));
     c.strokeStyle = '#784626'; c.lineWidth = 2;
     c.stroke(new Path2D('M980 463 L995 466 M983 458 L998 461 M944 451 L965 453'));
   }
   if (spareOffered(state)) {
     // The dance notice remains pinned here even if the Camper was missed.
-    c.save(); c.translate(1044, 441); c.rotate(.12);
-    c.fillStyle = '#eacf92'; c.fillRect(0, 0, 16, 20);
-    c.fillStyle = '#8d321f'; c.fillRect(2, 2, 12, 4); c.fillRect(5, 10, 6, 8);
-    c.fillStyle = '#403328'; c.fillRect(7, 8, 2, 2);
-    c.restore();
+    dancePoster(c, 1044, 441, .12);
   }
   lamp(c, 656, 351, 35, night);
   // Redbreast at the fruit stall in daylight, a field mouse after the shutters close.
   if (!quiet) {
     if (hours < 17) {
-      drawAnimal(c, 0, t % 2.7 > 2.31 ? 1 : 0, taken('grocery', 'crates') ? 969 : 1008, 485, 29, hours < 12);
+      drawAnimal(c, 0, t % 2.7 > 2.31 ? 1 : 0, emptyCrate ? 969 : 1008, 485, 29, hours < 12);
     } else {
       drawAnimal(c, 3, t % 5 > 3.8 ? 3 : 0, 716, 463, 33);
     }

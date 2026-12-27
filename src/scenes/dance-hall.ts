@@ -1,6 +1,7 @@
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { checkMix, hallAction, hallOpen, HALL_HOURS, MIX, remember, remembers, type HallAction, type Levels } from '../core/band';
-import { LOCATIONS } from '../core/data/locations';
+import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
+import { danceStage, readDance, takeDance } from '../core/last-dance';
 import { clockLabel, returnMargin, searchStop } from '../core/game';
 import { FAILED_ATTEMPT_NOISE } from '../core/street-noise';
 import type { App } from '../engine/app';
@@ -9,6 +10,7 @@ import { audio } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
 import { durationLabel, line as L, S } from '../engine/i18n';
 import { bandButton, bandDialog, illustration, speakIn } from './band-memories';
+import { danceTicket } from './dance-ticket';
 import type { PlaceThings } from './place-things';
 import hall from '../assets/band-hall.webp';
 import drums from '../assets/band-kit.mp3';
@@ -16,6 +18,7 @@ import bass from '../assets/band-bass.mp3';
 import guitar from '../assets/band-guitar.mp3';
 
 import './dance-hall.css';
+import './dance-ticket.css';
 
 type RepairWarning = (remaining: number) => string;
 
@@ -61,6 +64,7 @@ function openHall(app: App, title: string, refresh: () => void, repairWarning: R
   const lights = L('Les projecteurs', 'Stage lights');
   const board = L('La table de mixage', 'Mixing desk');
   const flyer = L('Lire l’affiche', 'Read the poster');
+  const complaint = L('La dernière danse', 'The last dance');
   const name = (t: string) => el('h3', { text:t });
   const note = (t: string) => el('p', { text:t });
   const color = [L('Rouge','Red'), L('Vert','Green'), L('Jaune','Yellow'), L('Bleu','Blue')] as const;
@@ -124,6 +128,7 @@ function openHall(app: App, title: string, refresh: () => void, repairWarning: R
     stop = () => {};
     spill.replaceChildren();
     targets.replaceChildren();
+    scene.querySelector('.dance-paper')?.remove();
     section = body.dataset.section = id;
     body.classList.toggle('hall-cleared', remembers(app.state!, 'lights'));
     leave.textContent = id === 'overview' || id === 'feedback' ? L('‹ Mairie', '‹ Town hall') : L('‹ Salle', '‹ Hall');
@@ -140,7 +145,7 @@ function openHall(app: App, title: string, refresh: () => void, repairWarning: R
     const today = app.state!.day === 7;
     const options = [
       ['mix', board, consoleView, tape ? L('Réécouter', 'Replay') : durationLabel(HALL_HOURS.mix), 20,77,39,43],
-      ['poster', flyer, poster, L('Ordre du test', 'Test order'), 92,23,10,20],
+      ['poster', flyer, poster, danceStage(app.state!) === 'hidden' ? L('Un coin rose', 'Pink corner') : L('Ordre du test', 'Test order'), 92,23,10,20],
       ['rack', lights, rack, packed ? L('Chargés', 'Loaded') : durationLabel(HALL_HOURS.lights), 76,68,19,40],
     ] as const;
     const buttons = options.map(([key,text,action,price]) => {
@@ -163,7 +168,7 @@ function openHall(app: App, title: string, refresh: () => void, repairWarning: R
       spot.setAttribute('aria-label',label);
       targets.append(spot);
     }
-    const selected = current === 'take' ? 'mix' : current === 'packed' ? 'rack' : current;
+    const selected = current === 'take' ? 'mix' : current === 'packed' ? 'rack' : current === 'dance' ? 'poster' : current;
     buttons.find(button => button.dataset.station === selected)?.focus({ preventScroll: true });
   }
   function poster() {
@@ -176,14 +181,72 @@ function openHall(app: App, title: string, refresh: () => void, repairWarning: R
       item.style.setProperty('--bulb', lenses[i]![2]);
       return item;
     }));
+    const slip = bandButton(danceStage(state) === 'hidden' ? L('Le coin rose', 'Pink corner') : L('La plainte', 'Complaint'), unfold);
+    slip.dataset.dance = 'unfold';
+    const rackButton = bandButton(lights, rack);
     page('poster', flyer, el('div', { class: 'band-flyer' }, [
       el('small', {text:L('COMITÉ DES FÊTES','VILLAGE COMMITTEE')}),
       el('h3', {text:L('Grand bal','Village dance')}),
       el('b', {text:L('Samedi · 21 h','Saturday · 9 pm')}),
       note(L('« Les quatre d’avant. Enfin, les deux qui restent. »','“All four of us. Well, both of us.”')),
     ]), note(L('Au dos, le test des spots de Gérard.', 'On the back, Gérard’s lighting test.')),
-      sequence, bandButton(lights, rack));
+      sequence, el('div', { class:'poster-actions' }, [rackButton, slip]));
     targets.append(el('span', { class:'band-poster', text:L('BAL','DANCE') }));
+  }
+  function unfold() {
+    const state = app.state!;
+    const next = readDance(state);
+    if (state !== next) { app.state = next; app.save(); }
+    audio.play('letter_fold', .7);
+    const found = remembers(next, 'fair');
+    const stillHere = danceStage(next) === 'read';
+    const sheet = el('div', { class:'dance-paper' }, [
+      el('div', { class:'fair-complaint' }, [
+        el('b', { text:L('Saint-Jean · 2009', 'Midsummer · 2009') }),
+        el('span', { text:L('Réclamation n° 1', 'Complaint no. 1') }),
+        el('em', { text:L('… Vous avez débranché.', '… You pulled the plug.') }),
+        el('em', { class:'fair-name', text:L('Votre voisin', 'Your neighbour') }),
+        el('div', { class:'fair-count' }, Array.from({length:14}, () => el('i'))),
+        el('strong', { text:L('Sans suite', 'No action taken') }),
+        stillHere ? el('div', { class:'stub-corner' }) : null,
+      ]),
+    ]);
+    const back = bandButton(L('Revoir l’affiche','Back to the poster'), poster);
+    const turn = bandButton(L('Déplier le billet rose','Unfold the pink ticket'), ticket);
+    turn.dataset.dance = 'turn';
+    page('dance', complaint,
+      note(found ? L('La seule plainte du bal de 2009. Elle était punaisée derrière l’affiche.', 'The one complaint from the 2009 dance. Pinned behind the poster.')
+        : L('Derrière l’affiche de samedi, une réclamation pliée en quatre. Saint-Jean 2009.', 'A complaint folded into quarters behind Saturday’s poster. Midsummer 2009.')),
+      el('blockquote', {text:L('« J’ai mis toute la soirée à inviter la fille à la marguerite. Elle m’a tendu la main. Vous avez débranché. »',
+        '“It took me all evening to ask the girl with the daisy to dance. She held out her hand. You pulled the plug.”')}),
+      note(L('Signé « Votre voisin ». Quatorze petits traits sous la signature.', 'Signed “Your neighbour”. Fourteen little strokes beneath the signature.')),
+      stillHere ? turn : back);
+    scene.append(sheet);
+  }
+  function ticket() {
+    const live = app.state!.day <= BOSS_NIGHT.mail;
+    const take = bandButton(L('Le porter à la poste', 'Take it to the post office'), () => {
+      const state = app.state!;
+      const next = takeDance(state);
+      if (next === state) return;
+      app.state = next;
+      app.save();
+      audio.play('letter_fold', .65);
+      page('dance', complaint,
+        note(L('Le billet dépasse de ta poche. Tu le pousses du pouce pour ne pas froisser la fleur.',
+          'The ticket sticks out of your pocket. You tuck it in with your thumb, careful of the petals.')),
+        note(L('Passe voir la Factrice à la poste avant jeudi soir.', 'Catch the Mail Carrier at the post office before Thursday night.')),
+        bandButton(L('Revenir dans la salle', 'Back to the hall'), overview));
+    });
+    take.dataset.dance = 'take';
+    audio.play('letter_fold', .48);
+    page('dance', complaint,
+      note(L('Un mot au crayon daté de dimanche matin. « Hugo, vous lui donnerez ? La dame à la marguerite, tournée B. » Le Tondeur écrit ses B à l’envers.',
+        'A pencil note dated Sunday morning. “Hugo, will you give her this? The lady with the daisy, Round B.” The Mower writes his Bs backwards.')),
+      note(live ? L('Il reste une place au dos pour sa réponse.', 'There’s room on the back for her answer.')
+        : L('J’aurais pu passer à la poste jeudi. À cette heure-ci, il n’y a plus personne au guichet.', 'I could have gone to the post office on Thursday. There’s nobody behind the counter now.')),
+      ...(live ? [take] : []), bandButton(L('Le laisser sous la punaise', 'Leave it under the pin'), overview));
+    scene.append(el('div', { class:'dance-paper' }, [danceTicket()]));
   }
   function rack() {
     if (remembers(app.state!, 'lights')) {

@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
+import { beatSteps, withBeatSeen } from '../src/core/beats';
 import { chooseCrossing, shouldPlayCrossing } from '../src/core/crossing';
+import { markEpic } from '../src/core/epics';
 import { newGame, retryChapter, routeBudget, travelTo } from '../src/core/game';
 import { mechanicInvoice, mechanicOwed } from '../src/core/mechanic-invoice';
 import { atShutter, hearTip, honkTwice, passBy, roadStop, shutterMeeting, walkRound } from '../src/core/roadside';
@@ -40,6 +42,19 @@ it('a deferred promise can be collected once before two and rides home in the bo
   expect(gift.outing!.trunk.battery).toBe(arrival.outing!.trunk.battery + 1);
   expect(honkTwice(gift)).toBe(gift);
   expect(roadStop({ ...heard, flags: gift.flags }, 'garage')).toBeNull();
+});
+
+it('Gérard remembers opening the shutter only after both honks, even when he also found his moped', () => {
+  const heard = hearTip(leave(4, 8), 'camper');
+  const arrival = garage(heard);
+  const recalls = (s: GameState) => beatSteps(s, 'arrival:mechanic').flatMap(step => step.more?.map(line => line.text) ?? []);
+  expect(recalls(heard)).toEqual([]);
+  expect(recalls(walkRound(arrival))).toEqual([]);
+  const taken = deserialize(serialize(walkRound(honkTwice(arrival))))!;
+  expect(recalls(taken)).toEqual(['beat.arrival.mechanic.battery']);
+  const both = markEpic(taken, 'moped');
+  expect(recalls(both)).toEqual(['beat.arrival.mechanic.if', 'beat.arrival.mechanic.battery']);
+  expect(recalls(withBeatSeen(both, 'arrival:mechanic'))).toEqual([]);
 });
 
 it('keeps the original deadline even after hearing a cheaper or more expensive suggestion', () => {

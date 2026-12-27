@@ -2,7 +2,7 @@ import type { WagonCondition } from '../core/wagon-condition';
 import { parkedWear, wetTyres } from './wagon-wear';
 import valleyUrl from '../assets/escape-valley.webp';
 import peopleUrl from '../assets/escape-passengers.webp';
-import type { EscapeEnding } from '../core/escape';
+import { BUS_RIDERS, type EscapeEnding, type Route } from '../core/escape';
 import { sprite } from '../engine/assets';
 import { drawDepartingCar, drawRearWheels, wagonTurn } from './car-departure';
 import { TH, TW } from './projection';
@@ -10,7 +10,6 @@ import { WAGON } from './registration';
 import { wagonContact } from './yard-contacts';
 import { contactShadow } from './shadows';
 import { drawMobStride } from './infected';
-import { cub, wolf, WOLF_RUN } from './moon-pack';
 import { smoothstep as ease, clamp01, hash2 } from './noise';
 
 type Ctx = CanvasRenderingContext2D;
@@ -123,6 +122,19 @@ function mirrorAttack(c: Ctx, t: number) {
   c.translate(748,92 + 190*close); c.scale(zoom,zoom); c.translate(-748,-92);
   const cabin = sprite('plate_drive_cabin');
   if (cabin) c.drawImage(cabin.img,0,0,1280,720);
+  // The trip began in daylight. By the time the sleeve slips, the only
+  // warmth left outside is a thin strip of sky above the valley.
+  const dusk = c.createLinearGradient(0,0,0,720);
+  dusk.addColorStop(0,'#1b2649');
+  dusk.addColorStop(.31,'#454267');
+  dusk.addColorStop(.39,'#9b615c');
+  dusk.addColorStop(.51,'#343553');
+  dusk.addColorStop(1,'#22223f');
+  c.save();
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = dusk;
+  c.fillRect(0,0,1280,720);
+  c.restore();
   c.save(); mirror(c);
   c.fillStyle = '#201719'; c.fillRect(615,52,268,88);
   const cough = 10 * (Math.max(0, Math.cos((t-.26)*2*Math.PI/.39))**4) * (t < .83 ? 1 : 0);
@@ -145,7 +157,7 @@ function mirrorAttack(c: Ctx, t: number) {
   shade(c,.12 + .85*(ease(3.66,3.94,t)-ease(4.05,4.76,t)));
 }
 
-function lastBus(c: Ctx, t: number) {
+function lastBus(c: Ctx, t: number, week: Route['week']) {
   landscape(c,2);
   if (!valley.naturalWidth) return;
   const open = ease(.42,1.4,t) - ease(6.88,7.65,t);
@@ -163,8 +175,8 @@ function lastBus(c: Ctx, t: number) {
       286 + (side < 0 ? -57 : 0) + side*55*open,264,58,294);
   }
   c.restore();
-  const cast = ['mail','mechanic','mayor'] as const;
-  cast.forEach((type,i) => {
+  BUS_RIDERS.forEach((type,i) => {
+    if (week && !week.bus.includes(type)) return;
     const entry = t - i*1.72;
     const climb = ease(2.35,3.28,entry);
     if (climb >= 1) {
@@ -248,9 +260,9 @@ export function drawFilmWagon(c: Ctx, x: number, y: number, width: number,
 
 function sunrise(c: Ctx, t: number, returning: boolean, parked: boolean, oneArm: boolean, wagon?: WagonCondition) {
   landscape(c,1);
-  const u = returning ? 1-ease(.1,3.5,t) : parked ? .46 : .06 + .91 * (1-(1-clamp01(t/6))**1.45);
+  const u = returning ? 1-ease(.1,3.5,t) : parked ? .34 : .06 + .91 * (1-(1-clamp01(t/6))**1.45);
   // Follow the bend as it recedes, with the wheels on the gravel.
-  const x = 440 + 760*u;
+  const x = 440 + 760*u - 60*ease(.62,1,u);
   const y = 667 - 350*u + 64*Math.sin(u*Math.PI);
   const width = 337/(1+5*u);
   // At the near end, one unit of u covers about eight tiles. Integrate
@@ -312,37 +324,49 @@ function ferryman(c: Ctx, t: number) {
   c.restore();
 }
 
-export function paintFilm(c: Ctx, shot: Shot, t: number, drummer: boolean, pack: boolean, oneArm = false, wagon?: WagonCondition) {
+// The moon has set. At the path beside the shelter the boy looks back
+// between his parents, in the same clothes as in the final garden.
+function atThePath(c: Ctx) {
+  const family = sprite('finale_family');
+  if (!family) return;
+  const h = 213, w = h * family.w / family.h;
+  c.save();
+  c.translate(432,573);
+  c.beginPath();
+  c.ellipse(0,-3,w * .57,10,-.04,0,Math.PI*2);
+  c.fillStyle = '#21160977';
+  c.fill();
+  c.drawImage(family.img,-w / 2,-h,w,h);
+  c.restore();
+}
+
+export function paintFilm(c: Ctx, shot: Shot, t: number, week: Route['week'], wagon?: WagonCondition) {
+  const oneArm = !!week?.oneArm;
   c.save();
   switch (shot) {
     case 'detour': house(c,t); break;
     case 'cold': mirrorAttack(c,t); break;
-    case 'bus': lastBus(c,t); break;
+    case 'bus': lastBus(c,t,week); break;
     case 'survivors': sunrise(c,t,false,false,oneArm,wagon); break;
     case 'ridge': sunrise(c,t,false,true,oneArm,wagon); break;
     case 'sunday':
       if (t < 3.5) sunrise(c,t,true,false,oneArm,wagon);
       else {
         const hall = sprite('plate_finale_shed');
-        if (hall) c.drawImage(hall.img,0,0,1280,720);
+        // Frame the shed from inside. The moon stays out of this Sunday
+        // morning shot, and the Cook covers the guitar on the mower now
+        // that Hugo is playing it in the foreground.
+        if (hall) c.drawImage(hall.img,384,112,896,504,0,0,1280,720);
         cutout(c,2,185,85,652);
         cutout(c,3,-48,360 + 12*Math.sin(t*7),530);
       }
       shade(c,1-ease(0,.42,Math.abs(t-3.5)));
       break;
-    case 'farewell': farewell(c,t,drummer); break;
+    case 'farewell': farewell(c,t,!!week?.drummer); break;
     case 'forest':
       landscape(c,3);
       ferryman(c,t);
-      if (pack) {
-        const distance = 646*ease(.2,3.8,t);
-        wolf(c,955-distance,627,1.52,-1,t,0, distance < 646 ? { gait:'run',phase: distance/(1.52*WOLF_RUN.stride) } : undefined);
-        c.save();
-        c.translate(0, 661-338*1.6);
-        c.scale(1.6,1.6);
-        cub(c, (740-563*ease(0,3.2,t))/1.6, -1, t, t<3.2);
-        c.restore();
-      }
+      if (week?.wolves) atThePath(c);
       break;
   }
   c.restore();

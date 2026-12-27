@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { markEpic } from '../src/core/epics';
 import { newGame, travelTo } from '../src/core/game';
 import { journey, roadMotion, STATIONS, tuned } from '../src/core/journey';
+import { rollCall } from '../src/core/radio';
+import { createRng } from '../src/core/rng';
 import { passBy, roadStop, honkTwice } from '../src/core/roadside';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
+import { missingRound, relay } from '../src/scenes/road-lines';
 
 const start = (day: number, flags: Record<string, number> = {}): GameState => ({ ...newGame(33), day, flags });
 function visit(state: GameState, target: 'garage' | 'grocery' = 'garage') {
@@ -14,6 +17,35 @@ function visit(state: GameState, target: 'garage' | 'grocery' = 'garage') {
 }
 
 describe('on the road', () => {
+  it('leaves the baker’s slot silent before Thursday and after any outcome except release', () => {
+    for (const day of [1, 2, 3, 4]) expect(relay('town', start(day))).toBeUndefined();
+    for (const shed of ['waiting', 'chained', 'finished', 'emptied'] as const) {
+      for (const day of [5, 6, 7]) expect(relay('town', { ...start(day), shed })).toBeUndefined();
+    }
+    expect(missingRound('quiet')).not.toMatch(/chaîne|remise/);
+    expect(missingRound('chained')).toContain('chaîne');
+    expect(missingRound('finished')).toBe(missingRound('emptied'));
+  });
+
+  it('returns the baker to the air after release, and keeps the morning delivery in the morning', () => {
+    const freed = deserialize(serialize({ ...start(6), shed: 'freed' }))!;
+    expect(relay('town', { ...freed, hoursLeft: 8 })).toBe('vo_cb_baker_1');
+    expect(relay('town', { ...freed, hoursLeft: 7 })).toBe('vo_cb_baker_2');
+    expect(relay('town', { ...freed, hoursLeft: 5 })).toBe('vo_cb_baker_3');
+  });
+
+  it('does not make the ham dismiss a real answer as the wind', () => {
+    const s = start(7);
+    const call = rollCall(s, createRng(s.seed));
+    expect(call.caller).toBe('ham');
+    const radio = { ...s.radio, stage: 'done' as const, call };
+    expect(relay('pirate', { ...s, radio })).toBe('vo_cb_ham_gone');
+    for (const answer of ['stay', 'many', 'info'] as const) {
+      expect(relay('pirate', { ...s, radio: { ...radio, answer } })).toBeUndefined();
+    }
+    expect(relay('news', s)).toBe('vo_cb_news_3');
+  });
+
   it('airs at most one chapter per day, independently of the number of stops', () => {
     const sequence = ['discover', 'beat', 'fading', 'alert', 'dead', 'hum', 'quiet'];
     for (const [index, chapter] of sequence.entries()) {

@@ -1,4 +1,7 @@
+import { dayPeriod } from '../core/day-rhythm';
 import type { Station, Thought } from '../core/journey';
+import { SHED_TIME } from '../core/shed-time';
+import type { GameState, ShedChapter } from '../core/types';
 import { line as L } from '../engine/i18n';
 import type { VoiceId } from '../engine/voice';
 
@@ -22,9 +25,13 @@ export function dialName(station: Station) {
   }[station];
 }
 
-export function relay(station: Station, day: number): VoiceId | undefined {
+type Broadcast = Pick<GameState, 'day' | 'hoursLeft' | 'radio' | 'shed'>;
+
+export function relay(station: Station, { day, hoursLeft, radio, shed }: Broadcast): VoiceId | undefined {
   if (station === 'news') return day <= 2 ? 'vo_cb_news_2' : day <= 4 ? 'vo_cb_news_1' : 'vo_cb_news_3';
-  if (station === 'pirate')
+  if (station === 'pirate') {
+    // “It was only the wind” belongs to a call that went unanswered.
+    if (radio.call?.caller === 'ham' && radio.answer) return;
     return day < 3
       ? 'vo_cb_ham_call_1'
       : day < 6
@@ -32,7 +39,22 @@ export function relay(station: Station, day: number): VoiceId | undefined {
         : day === 6
           ? 'vo_cb_ham_call_3'
           : 'vo_cb_ham_gone';
-  if (station === 'town') return day < 3 ? 'vo_cb_baker_1' : day < 5 ? 'vo_cb_baker_2' : 'vo_cb_baker_3';
+  }
+  // The same man as on Saturday's CB. He can resume his round only if Hugo let him go.
+  if (station === 'town' && day > SHED_TIME.night && shed === 'freed') {
+    const period = dayPeriod(hoursLeft);
+    if (period === 'early' || period === 'morning') return 'vo_cb_baker_1';
+    return period === 'noon' ? 'vo_cb_baker_2' : 'vo_cb_baker_3';
+  }
+}
+
+/** Hugo, after the village bell. No word about the shed before Thursday. */
+export function missingRound(shed: ShedChapter) {
+  if (shed === 'chained')
+    return L('C’est l’heure du boulanger. Même ici, j’entends sa chaîne.', 'The baker’s slot. Even here I can hear his chain.');
+  if (shed === 'finished' || shed === 'emptied')
+    return L('C’est l’heure du boulanger. J’ai monté le son. Quel con.', 'The baker’s slot. I turned the volume up. Idiot.');
+  return L('D’habitude, après la cloche, le boulanger annonce sa tournée.', 'Usually, after the bell, the baker calls out his round.');
 }
 
 export function bulletin(day: number) {

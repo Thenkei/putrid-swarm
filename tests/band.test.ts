@@ -18,16 +18,28 @@ describe('the kitchen window', () => {
     const start = newGame(16);
     const home = markEpic(start, 'neighbor');
     expect(calls(start)).toEqual(['message']);
-    expect(calls({ ...home, day: 4 })).toEqual(['thanks', 'message']);
-    expect(calls({ ...home, day: 6 })).toEqual(['convoy', 'thanks', 'message']);
+    expect(calls({ ...start, day: 2 })).toEqual(['message']);
+    expect(calls({ ...start, day: 3 })).toEqual(['pane', 'message']);
+    expect(calls({ ...home, day: 4 })).toEqual(['thanks', 'pane', 'message']);
+    expect(calls({ ...home, day: 6 })).toEqual(['convoy', 'thanks', 'pane', 'message']);
     expect(calls({ ...home, day: 7 })[0]).toBe('dance');
-    expect(calls({ ...markEpic(start, 'gardenWalk', 2), day: 7 })).toEqual(['convoy', 'message']);
+    expect(calls({ ...markEpic(start, 'gardenWalk', 2), day: 7 })).toEqual(['convoy', 'pane', 'message']);
+  });
+
+  it('requires hearing the longer callback before recording its last clue on an older save', () => {
+    const old = markEpic({ ...newGame(4), day: 5 }, 'band.thanks', 3);
+    expect(remembers(old, 'flour')).toBe(false);
+    const heard = remember(old, 'thanks');
+    expect(heard.flags['epic.band.thanks']).toBe(3);
+    expect(heard.flags['epic.band.flour']).toBe(5);
+    expect(remember(heard, 'thanks')).toBe(heard);
   });
 
   it('builds the prints from this run only and ends on the four friends', () => {
     const start = newGame(5);
     const player = remember({ ...start, flags: { 'met:chief:6': 1, 'road:mail': 1 }, shed: 'freed' }, 'fair');
     expect(albumPrints(remember(player, 'mix'))).toEqual([0, 2, 3, 5, 7, 8]);
+    expect(albumPrints(markEpic({ ...start, shed: 'finished' }, 'fourthKnock'))).toEqual([0, 3, 8]);
     expect(albumPrints(start)).toEqual([0, 8]);
   });
 });

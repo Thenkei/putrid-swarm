@@ -618,7 +618,7 @@ export class RadioScene implements Scene {
     if (after.hours > 0) lines.push(fmt(s.radio.follow.hours, { duration: durationLabel(after.hours) }));
     if (after.hours < 0) lines.push(fmt(s.radio.follow.helper, { duration: durationLabel(-after.hours) }));
     if (after.ally) lines.push(fmt(s.radio.follow.ally, { name, sector: s.sector[after.ally.sector] }));
-    if (after.guest) lines.push(fmt(s.radio.follow.guest, { name }));
+    if (after.guest) lines.push(fmt(state.shed === 'chained' ? s.radio.follow.shared : s.radio.follow.guest, { name }));
     if (after.lookout) lines.push(sighted > 0 ? s.radio.follow.lookout : s.radio.follow.lookoutNone);
     const before = rivalOf(call.caller) ? state.people[rivalOf(call.caller) as 'dealer' | 'camper']?.standing : undefined;
     if (after.standing && after.standing !== before) {
@@ -965,7 +965,7 @@ export class RadioScene implements Scene {
       return node;
     }
     const keys = spec.keys.map((key) => el('kbd', { class: `key-${key}`, text: key in s.orchard.key ? s.orchard.key[key as keyof typeof s.orchard.key] : key }));
-    const hint = prompt.answer ? offerNote(prompt.answer, this.state.inventory) : spec.how ? s.orchard.how.hold : '';
+    const hint = prompt.answer ? offerNote(prompt.answer, this.state.inventory, this.state.shed) : spec.how ? s.orchard.how.hold : '';
     const node = el(
       prompt.id === 'hand' ? 'div' : 'button',
       {

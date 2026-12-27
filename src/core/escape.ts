@@ -4,6 +4,8 @@ import { drummerHome, remembers } from './band';
 import { epicFlag } from './epics';
 import { decision } from './week';
 import { hasLeftArm } from './orchard';
+import { neighborsStopped } from './game';
+import { danceStage } from './last-dance';
 
 export const ESCAPE_ENDINGS = ['detour', 'cold', 'bus', 'survivors', 'sunday'] as const;
 export type EscapeEnding = typeof ESCAPE_ENDINGS[number];
@@ -17,16 +19,26 @@ export const PASS_SAVING = 8;
 export const knowsPostalRoute = (s: Pick<GameState,'flags'>) =>
   Boolean(s.flags['road:mail']) || decision(s,'parcel') === 'help';
 
+// By the time the last bus reaches the cemetery it is dark. Leave a seat
+// empty for each neighbour who fell in the yard earlier in this run.
+export const BUS_RIDERS = ['mail', 'mechanic', 'mayor'] as const;
+
 // Old journeys start with "pack". Keep their clocks and decisions intact on reload and rewind.
 function history(s: GameState) {
   const pact = epicFlag(s, 'moonPact');
+  const stopped = neighborsStopped(s);
   return {
     drummer: drummerHome(s),
     mixed: remembers(s, 'mix'),
+    heardPane: remembers(s, 'pane'),
+    bus: BUS_RIDERS.filter(who => !stopped.includes(who)),
+    dance: danceStage(s),
+    mowerStopped: stopped.includes('mower'),
     mail: knowsPostalRoute(s),
     depotKey: decision(s,'rail') === 'help',
     permit: decision(s,'toll') === 'help',
     wolves: pact === 1 || (!pact && Boolean(epicFlag(s, 'cub'))),
+    familySeen: !!epicFlag(s, 'familySeen'),
     oneArm: !hasLeftArm(s),
     grudge: s.people.dealer?.standing === 'grudge',
     clearance: 25 + ((s.seed >>> 0) % 3) * 10,

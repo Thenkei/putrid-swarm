@@ -21,6 +21,7 @@ import { digitShortcut } from '../engine/bindings';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { outingNotes, reachableNotes, villageLine } from './outing-notes';
+import { openingDate, villageAccess } from './village-access';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
@@ -51,6 +52,7 @@ export class MapScene implements Scene {
   private stopFitting?: () => void;
   private plan!: HTMLElement;
   private readonly pins = new Map<LocationId, HTMLButtonElement>();
+  private readonly opening = new Set<LocationId>();
   private selected: LocationId | null = null;
   private pickedAt = 0;
   private readonly searches = new Map<LocationId, number>();
@@ -115,9 +117,9 @@ export class MapScene implements Scene {
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
       const late = unlocked && state.hoursLeft + 1e-9 < roundTripHours(location);
-      const justOpened = state.day > 1 && state.day === location.unlockDay && !late
-        && !state.locations[id].visits && firstHudCue(state.seed, `place.${id}`);
-      const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay })
+      const notice = villageAccess(state, id);
+      const justOpened = notice?.status === 'open' && firstHudCue(state.seed, `place.${id}`);
+      const sub = !unlocked ? openingDate(location.unlockDay)
         : late ? L('Trop tard', 'Too late')
         : left ? fmt(s.map.left, { n: left })
         : id === 'hardware' && state.springReceipt === 'left' ? s.springReceipt.found : s.map.empty;
@@ -158,10 +160,14 @@ export class MapScene implements Scene {
         ],
       );
       if (notes.some(n => n.place === id) && unlocked && !late) pin.classList.add('has-lead');
-      if (justOpened) pin.classList.add('just-opened');
+      if (justOpened) {
+        pin.classList.add('just-opened');
+        this.opening.add(id);
+      }
       pin.setAttribute('aria-label', [s.location[id].name, sub, note, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
       pin.setAttribute('aria-keyshortcuts', key);
-      const description = [justOpened && L('Nouveau lieu', 'New location'), cache && s.scavenge.directoryCache, preview?.querySelector('.map-preview-time')?.textContent,
+      const description = [justOpened && L('Nouveau lieu', 'New location'), notice?.title, notice?.words,
+        cache && s.scavenge.directoryCache, preview?.querySelector('.map-preview-time')?.textContent,
         preview?.querySelector('.map-risk')?.textContent, ...Array.from(preview?.querySelectorAll('img') ?? [], icon => icon.alt)];
       if (description.some(Boolean)) pin.setAttribute('aria-description', description.filter(Boolean).join(' · '));
       pin.setAttribute('aria-pressed', 'false');
@@ -181,7 +187,8 @@ export class MapScene implements Scene {
 
   private select(id: LocationId | null): void {
     if (this.selected === id) return;
-    audio.play('click');
+    if (id && !isUnlocked(LOCATIONS[id], this.state.day)) audio.play('letter_fold', .45);
+    else audio.play('click');
     this.selected = id;
     this.pickedAt = this.time;
     for (const [place, pin] of this.pins) {
@@ -226,6 +233,16 @@ export class MapScene implements Scene {
     const lines: HTMLElement[] = [
       mapCover(state, s.location[id].name, location),
     ];
+    const notice = villageAccess(state, id);
+    if (notice) {
+      const paper = el('div', { class:'map-access', data:{access:notice.status} }, [
+        el('strong', { text:notice.title }),
+        el('p', { text:notice.words }),
+        !unlocked && el('span', { text:openingDate(location.unlockDay) }),
+      ]);
+      paper.setAttribute('role', 'status');
+      lines.push(paper);
+    }
     if (unlocked) lines.push(
       ...(id === 'garage' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road'
         ? [el('p', { class: 'village-line', text: L('À l’arrivée · ', 'On arrival · ') + s.neighbor.mechanic.onRoad })] : []),
@@ -235,12 +252,13 @@ export class MapScene implements Scene {
     );
     // The herd's rule, visible: only on the trips it would cut, at the hours it is on the road, until it has been passed.
     if (unlocked && enough && shouldPlayCrossing(state, id)) lines.push(el('span', { class: 'map-route map-hooves', text: s.map.hooves }));
-    const reason = !unlocked ? fmt(s.map.locked, { n: location.unlockDay }) : !enough ? s.map.noTime : '';
-    if (reason) {
-      lines.push(el('p', { style: { color: '#ff8a78' }, text: reason }));
-      const single = unlocked && singleSearchPlan(state, id);
+    if (!unlocked) {
+      if (!notice) lines.push(el('p', { text: openingDate(location.unlockDay) }));
+    } else if (!enough) {
+      lines.push(el('p', { style: { color: '#ff8a78' }, text: s.map.noTime }));
+      const single = singleSearchPlan(state, id);
       if (single) lines.push(single);
-      if (unlocked) lines.push(el('p', {
+      lines.push(el('p', {
         text: L('Retour au plus tôt à ', 'Earliest return at ') + clockLabel(state.hoursLeft - roundTripHours(location))
           + L(' · nuit à ', ' · nightfall at ') + clockLabel(0),
       }));
@@ -321,6 +339,15 @@ export class MapScene implements Scene {
   update(dt: number): void {
     const previous = this.time;
     this.time += dt;
+    // The hinges move once per run with the same cue as the ring on the pin.
+    if (previous < .18 && this.time >= .18) {
+      if (this.opening.has('grocery')) audio.play('moped_door', .34);
+      if (this.opening.has('police')) audio.play('barrier', .32);
+    }
+    if (previous < .82 && this.time >= .82) {
+      if (this.opening.has('post')) audio.play('ready', .32);
+      if (this.opening.has('townhall')) audio.play('loot_wood', .36);
+    }
     if (this.toll && previous < BELL_AT && this.time >= BELL_AT) {
       lastToll.set(this.app, this.hour);
       audio.play('village_bell', .77);
@@ -339,7 +366,7 @@ export class MapScene implements Scene {
     ctx.clip();
     ctx.drawImage(art.img, frame.x, frame.y, frame.w, frame.h);
     const still = calmMotion();
-    drawVillageWeek(ctx, frame, this.state, still ? 0 : this.time);
+    drawVillageWeek(ctx, frame, this.state, still ? 0 : this.time, still ? undefined : this.opening);
     if (this.state.day !== MIGRATION_NIGHT) drawClockPigeons(ctx, { x: frame.x + frame.w * .934, y: frame.y + frame.h * .158 },
       { x: frame.x + frame.w * .538, y: frame.y + frame.h * .322 }, this.toll ? this.time - BELL_AT : 6, still);
     // Late light as the day runs out.

@@ -58,6 +58,7 @@ try {
       window.atWindow=(lamp,seed,first)=>{
         const state={...newCampaign(seed),day:3,orchard:'spared'};
         if(lamp)state.flags['epic.lamp']=1;
+        if(first)state.flags['epic.band.pane']=3;
         a.state=startNight(first?state:withBeatSeen(state,'garden')).value;
         a.swap(new NightScene(a));
         const scene=a.scene,sim=scene.sim;
@@ -171,8 +172,10 @@ try {
       await choose(/Décrocher|Pick up/i);
       await page.locator('.band-room[open]').waitFor();
       await shot('phone');
-      for(let n=0;n<3;n++)await choose(/^(Suite|Next)$/i);
+      for(let n=0;n<4;n++)await choose(/^(Suite|Next)$/i);
+      assert.match(await page.locator('.tape-line').innerText(),/farine|flour/);
       assert.equal((await advance(0)).flags['epic.band.thanks'],3);
+      assert.equal((await advance(0)).flags['epic.band.flour'],3);
       await choose(/Raccrocher|Hang up/i);
       await page.locator('.band-room').waitFor({state:'detached'});
       await dawn('home');

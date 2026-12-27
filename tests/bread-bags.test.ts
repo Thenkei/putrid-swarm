@@ -199,7 +199,7 @@ describe('the shed, for whoever carries her message', () => {
 
   it('costs the morning what the seconds inside cost, and nothing else', () => {
     const left = (briefed: boolean) => resultOf({ ...atThePost(briefed), elapsed: 20, beat: 'over', ending: 'chained' });
-    expect(left(true)).toEqual(left(false));
+    expect(left(true)).toEqual({ ...left(false), errand: 'unsaid' });
   });
 
   it('saves the first trip to the shelf: sooner there than with a bowl of water', () => {

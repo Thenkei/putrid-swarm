@@ -73,10 +73,12 @@ export class GarageShutter implements Scene {
     this.view.setAttribute('aria-pressed', String(close));
     this.caption.textContent = close ? L('Reculer', 'Step back') : L('Regarder sous le rideau', 'Look under the shutter');
     this.note.textContent = this.present
-      ? close ? L('Les chaussures de Gérard. À droite, la batterie bleue, prête à partir.', 'Gérard’s boots. On the right, a blue battery ready to go.')
+      ? close ? L('Les grosses chaussures de Gérard. Entre les deux, une goutte tombe. Puis une autre. À droite, la batterie bleue.', 'Gérard’s big boots. A drop lands between them. Then another. The blue battery is on the right.')
         : L('La dépanneuse est là. Gérard tousse derrière le rideau. « Une seconde, je finis ma colonne ! »', 'The tow truck is here. Gérard coughs behind the shutter. “One second, just adding this up!”')
-      : close ? L('Des doigts gris crochètent le gravier. Une deuxième main se glisse sous la tôle.', 'Grey fingers claw at the gravel. A second hand slips under the steel.')
-        : L('Deux traces fraîches de pneus. Quelque chose racle le gravier derrière le rideau.', 'Fresh tyre tracks. Something scrapes the gravel behind the shutter.');
+      : close ? L('Pas de chaussures. Des doigts gris crochètent le gravier. Une deuxième main se glisse sous la tôle.', 'No boots. Grey fingers claw at the gravel. A second hand slips under the steel.')
+        : this.arrival.flags['road:asked']
+          ? L('« Avant deux heures. » Gérard m’avait prévenu. Maintenant, ça gratte sur toute la largeur du rideau.', '“Before two.” Gérard warned me. Now the scratching runs the whole width of the shutter.')
+          : L('Deux traces fraîches de pneus. Quelque chose racle le gravier derrière le rideau.', 'Fresh tyre tracks. Something scrapes the gravel behind the shutter.');
   }
 
   onKeyDown(code: string): void {

@@ -19,8 +19,8 @@ type Story = [inspect: string, title: string, scene: string, clue: string, help:
 const story = (id: Incident): Story => {
   const stories: Record<Incident,Story> = {
     visitor: [L('Examiner le brassard', 'Inspect the armband'), L('Le visiteur','The visitor'),
-      L('Un homme frappe au volet. « Je peux dormir dans le bois. Je voudrais juste attendre le jour ici. »',
-        'A man taps on the shutter. “I can sleep in the woods. Just let me wait for daylight here.”'),
+      L('Un homme frappe au volet. « J’ai dormi dans le bois. En me réveillant, j’avais des feuilles sur moi. Quelqu’un m’avait recouvert. Je peux rester cette nuit ? »',
+        'A man taps on the shutter. “I slept in the woods. Woke up under a pile of leaves. Somebody tucked me in. Can I stay tonight?”'),
       L('Il porte le brassard des patrouilles du mardi. Il s’appuie sur une caisse de planches.',
         'He wears the Tuesday patrol armband. He leans on a crate of planks.'),
       L('Faire un lit dans la grange','Make a bed in the barn'), L('Garder la caisse, fermer la porte','Keep the crate and lock up'),
@@ -61,7 +61,8 @@ const story = (id: Incident): Story => {
       L('Les six premiers coureurs viendront du verger. Une planche récupérée.', 'The first six runners will come from the orchard. One plank salvaged.')],
     rail: [L('Regarder par la vitre','Look through the window'),L('La clé du dépôt','The depot key'),
       L('Un cheminot appelle depuis la cabine d’aiguillage. La porte est coincée.', 'A railwayman is calling from the signal box. The door is jammed.'),
-      L('Une clé frappée du pin du dépôt pend au levier. La grille de la cabine est descellée.', 'A key with the depot’s pine emblem hangs from the lever. The window grate is loose.'),
+      L('Au levier, la clé du dépôt. « Marcel, mon collègue, a le double. Il devait me relever à six heures. » La grille est descellée.',
+        'The depot key hangs from a lever. “My mate Marcel has the spare. He was due to take over at six.” The window grate is loose.'),
       L('Dégager la porte','Free the door'),L('Emporter la grille','Take the grate'),
       L('Le cheminot laisse la clé. Samedi, la voie de service sera ouverte même sans Marcel.', 'He left the key. On Saturday the service road opens even without Marcel.'),
       L('Deux ferrailles. Il faudra encore un cheminot pour ouvrir la voie.', 'Two pieces of scrap. We’ll still need a railwayman to unlock the gate.')],

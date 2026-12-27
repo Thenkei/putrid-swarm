@@ -33,8 +33,8 @@ export class RoadsideScene implements Scene {
     const mail = speaker === 'mail';
     this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
       mail ? 'por_mail_alive' : 'por_rival_camper', null,
-      mail ? L('Elle court sur le bas-côté, le sac ouvert. Une enveloppe s’envole.', 'She runs along the verge, her bag open. A letter blows away.')
-        : L('Il brandit un papier plié en quatre. Il a reconnu le break.', 'He waves a folded sheet of paper. He recognised the wagon.'),
+      mail ? L('Son vélo est dans le fossé. La roue tourne encore. Elle court sur le bas-côté, la sacoche ouverte.', 'Her bike lies in the ditch. The wheel is still spinning. She runs along the verge, her satchel open.')
+        : L('Il brandit un papier plié en quatre. De l’autre main, il montre deux doigts.', 'He waves a folded sheet of paper. With his other hand he holds up two fingers.'),
       [this.button(L('S’arrêter', 'Pull over'), () => this.listen(speaker, false)),
        this.button(L('Ralentir et baisser la vitre', 'Slow down and wind down the window'), () => this.listen(speaker, true)),
        this.button(L('Continuer sans s’arrêter', 'Drive on'), () => {
@@ -80,14 +80,14 @@ export class RoadsideScene implements Scene {
     this.show(mail ? S().enemy.mail : L('Le Campeur', 'The Camper'),
       mail ? 'por_mail_alive' : 'por_rival_camper', windowOnly ? null : mail ? 'vo_road_mail' : 'vo_road_camper',
       windowOnly ? mail
-        ? L('« Hugo ! Le bois derrière chez vous… Le dessin du cuistot ! À l’épicerie ! »', '“Hugo! The woods behind your place… The cook’s drawing! At the grocer’s!”')
-        : L('« Une batterie chez Gérard ! Deux coups de klaxon derrière le garage ! »', '“A battery at Gérard’s! Honk twice behind the garage!”')
-      : mail ? L('Elle a laissé son vélo dans le fossé. La roue tourne encore.', 'Her bike lies in the ditch. The wheel is still spinning.')
+        ? L('« Hugo ! Ils se regroupent dans le bois derrière chez vous ! Le dessin du cuistot, au snack de l’épicerie ! »', '“Hugo! They’re gathering in the woods behind your house! The cook’s drawing, at the grocery snack counter!”')
+        : L('« Ma batterie, chez Gérard ! Deux coups de klaxon derrière le garage ! Dites-lui qu’on est quittes ! »', '“My battery’s at Gérard’s! Honk twice behind the garage! Tell him we’re even!”')
+      : mail ? L('Elle frappe deux coups sur ma vitre. À la lisière du bois, les têtes se tournent toutes ensemble.', 'She taps twice on my window. At the edge of the woods the heads all turn at once.')
         : this.departure.people.camper?.standing === 'grudge'
-          ? L('Il a reconnu le break de loin. La dernière fois, il m’avait promis de me le faire payer.', 'He spotted the wagon a mile off. Last time he promised I’d pay for it.')
+          ? L('Il me tend le papier à bout de bras. Dès que je touche à la portière, il recule.', 'He holds the paper out at arm’s length. As soon as I touch the door, he steps back.')
           : this.departure.people.camper?.standing === 'owes'
-            ? L('Il me devait un service. Il a même dessiné le chemin au dos de la facture.', 'He owed me a favour. He’s even sketched the way on the back of the invoice.')
-            : L('Au dos d’une facture, il dessine le chemin jusqu’au rideau de fer.', 'He sketches the way to the shutter on the back of an invoice.'),
+            ? L('Il me doit un service. Sur son plan, il a même dessiné les deux énormes godasses de Gérard sous le rideau.', 'He owes me a favour. On his map he’s even drawn Gérard’s two enormous boots under the shutter.')
+            : L('Au dos d’une facture, il dessine le rideau de fer. En dessous, deux chaussures.', 'He draws the steel shutter on the back of an invoice. Under it, a pair of boots.'),
       [route(this.planned, L('Continuer', 'Keep going')), ...(this.planned === suggested ? [] : [route(suggested, L('Bifurquer', 'Turn off'))])]);
   }
 

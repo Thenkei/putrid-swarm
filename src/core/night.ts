@@ -2851,6 +2851,7 @@ export class NightSim {
       ...(this.shellsFired > 0 && { shellsFired: this.shellsFired }),
       ...(this.dry && { dry: true as const }),
       ...(this.caughtOnPorch && { caughtOnPorch: true as const }),
+      ...(this.ally && this.heldDoor === null && { allyTurned: true as const }),
       bossDefeated: this.bossDefeated,
       ...(this.bossArrived && { bossArrived: this.bossArrived }),
       ...(this.letterDelivered && { letterDelivered: true as const }),

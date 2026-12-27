@@ -8,6 +8,14 @@ import { fr } from '../src/i18n/fr';
 const recorded: Record<string, unknown> = Object.values(import.meta.glob<Record<string, unknown>>('../public/assets/audio/manifest.json', { eager: true, import: 'default' }))[0] ?? {};
 const MOMENTS = Object.keys(LINES) as Moment[];
 
+it('keeps the call from the snack bar and its late reply audible and readable', () => {
+  for (const id of ['vo_band_pane', 'vo_band_fourth', 'vo_band_alibi', 'vo_band_flour'] as const) {
+    expect(recorded[id]).toMatchObject({ kind: 'voice', file: id + '.mp3' });
+    expect(fr.voice[id]).toBeTruthy();
+    expect(en.voice[id]).toBeTruthy();
+  }
+});
+
 it('ships the daily episodes with recorded action cues and both subtitle languages', () => {
   for (const id of ['epic_flare', 'moped_door', 'moped_blade_contact', 'epic_mob', 'epic_mob_blast', 'epic_tape', 'vhs_eject', 'epic_pack', 'baker_bowl_slide', 'letter_fold', 'camper_zip', 'camper_breath', 'camper_inside_knock', 'mechanic_chain', 'chief_watch', 'chief_dawn_whistle', 'chief_pocket']) {
     expect(recorded[id]).toMatchObject({ kind: 'sfx', file: id + '.mp3' });

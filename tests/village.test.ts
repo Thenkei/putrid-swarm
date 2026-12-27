@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { beatSteps, withBeatSeen } from '../src/core/beats';
 import { FLOWERS, FLOWER_HOURS, flowerAction, tendFlowers } from '../src/core/flowers';
 import { hearTip, passBy } from '../src/core/roadside';
@@ -6,11 +6,13 @@ import { markEpic } from '../src/core/epics';
 import { LOCATIONS } from '../src/core/data/locations';
 import { VICE_ATTEMPT_DAY } from '../src/core/garage-vice';
 import { shellBoxIndex } from '../src/core/shell-trail';
-import { arriveHome, leaveLocation, newGame, travelTo, visitBudget } from '../src/core/game';
+import { arriveHome, leaveLocation, newGame, roundTripHours, travelTo, visitBudget } from '../src/core/game';
 import { noteFailingCamera } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
-import type { GameState, LocationId, Result } from '../src/core/types';
+import { LOCATION_IDS, type GameState, type LocationId, type Result } from '../src/core/types';
+import { setLang } from '../src/engine/i18n';
 import { reachableNotes, villageLine } from '../src/scenes/outing-notes';
+import { openingDate, openingNews, villageAccess } from '../src/scenes/village-access';
 
 function unwrap<T>(result: Result<T, unknown>): T {
   if (!result.ok) throw new Error(JSON.stringify(result.error));
@@ -20,6 +22,49 @@ const home = (s: GameState) => unwrap(arriveHome(unwrap(leaveLocation(s)).state)
 const visit = (s: GameState, id: LocationId) => unwrap(travelTo(s, id)).state;
 const day = (n: number): GameState => ({ ...newGame(54), day: n });
 const lines = (s: GameState) => beatSteps(s, 'arrival:mail').flatMap(step => step.more?.map(l => l.text) ?? []);
+
+describe('the village opens for the week', () => {
+  it('explains every closed destination and only announces a new route on its first day', () => {
+    for (const id of LOCATION_IDS) {
+      const { unlockDay } = LOCATIONS[id];
+      const clues = new Set<string>();
+      for (let n = 1; n <= 7; n++) {
+        const state = day(n);
+        const before = serialize(state);
+        const notice = villageAccess(state, id);
+        expect(serialize(state)).toBe(before);
+        const trip = travelTo(state, id);
+        if (!trip.ok) {
+          expect(trip.error).toEqual({ code: 'locked', unlockDay });
+          expect(notice?.status).toBe('closed');
+        } else if (n === unlockDay && n > 1) {
+          expect(notice?.status).toBe('open');
+          const hoursLeft = roundTripHours(LOCATIONS[id]);
+          expect(villageAccess({ ...state, hoursLeft }, id)).toEqual(notice);
+          expect(villageAccess({ ...state, hoursLeft: hoursLeft - .25 }, id)).toBeNull();
+          expect(villageAccess(deserialize(serialize(home(trip.value.state)))!, id)).toBeNull();
+        } else expect(notice).toBeNull();
+        if (notice) clues.add(notice.words);
+      }
+      expect(clues.size).toBe(unlockDay === 1 ? 0 : unlockDay);
+    }
+  });
+
+  it('counts down to the local weekday and lets either of Monday’s errands come first', () => {
+    vi.stubGlobal('document', { documentElement: {} });
+    onTestFinished(() => { setLang('fr'); vi.unstubAllGlobals(); });
+    expect([2, 3, 4].map(openingDate)).toEqual(['Ouverture lundi · Jour 2', 'Ouverture mardi · Jour 3', 'Ouverture mercredi · Jour 4']);
+    setLang('en');
+    expect([2, 3, 4].map(openingDate)).toEqual(['Opens Monday · Day 2', 'Opens Tuesday · Day 3', 'Opens Wednesday · Day 4']);
+    const monday = day(2);
+    expect(villageLine(monday)).toMatch(/grocery.*post office/);
+    const afterPost = home(visit(monday, 'post'));
+    expect(openingNews(afterPost)).toContain('grocery');
+    expect(openingNews(home(visit(monday, 'grocery')))).toContain('post office');
+    expect(openingNews(home(visit(afterPost, 'grocery')))).toBeNull();
+    expect(villageLine({ ...monday, hoursLeft: 7 })).not.toBe(villageLine(monday));
+  });
+});
 
 describe('the fourteenth daisy', () => {
   it('survives the drive and a reload, costs one quarter hour once and changes what Hugo remembers at the gate', () => {

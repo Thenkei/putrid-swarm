@@ -1,4 +1,6 @@
 import { albumPrints } from '../core/band';
+import { epicFlag } from '../core/epics';
+import { DANCE } from '../core/last-dance';
 import type { GameState } from '../core/types';
 import type { App, Scene } from '../engine/app';
 import { audio } from '../engine/audio';
@@ -24,12 +26,12 @@ function openAlbum(app: App, state: GameState, credits?: () => void) {
   const captions = [
     L('Les deux qui restent', 'The two who stayed'),
     L('Chez Gérard, le jour de l’ouverture', 'Gérard’s opening day'),
-    L('Avant qu’on lui donne la mobylette', 'Before they gave her the moped'),
-    L('Les premiers debout', 'First ones up'),
-    L('Prix du plus beau jardin, trois ans de suite', 'Best garden, three years running'),
+    state.flags[DANCE.answered] ? L('Elle m’a appris deux pas au guichet.', 'She taught me two steps at the counter.') : L('Avant qu’on lui donne la mobylette', 'Before they gave her the moped'),
+    epicFlag(state, 'fourthKnock') ? L('Il nous laissait répéter derrière le fournil.', 'He let us rehearse behind the bakery.') : L('Les premiers debout', 'First ones up'),
+    state.flags[DANCE.posted] ? L('Pied gauche d’abord.', 'Left foot first.') : L('Prix du plus beau jardin, trois ans de suite', 'Best garden, three years running'),
     L('Il a fini par la remettre à l’eau.', 'He did let it go in the end.'),
     L('Inauguration de la salle des fêtes', 'Opening day at the village hall'),
-    L('Saint-Jean 2009 · Une seule plainte', 'Midsummer 2009 · Only one complaint'),
+    state.flags[DANCE.read] ? L('2009 · On aurait dû en jouer une de plus.', '2009 · We should have played one more.') : L('Saint-Jean 2009 · Une seule plainte', 'Midsummer 2009 · Only one complaint'),
     L('Putrid Swarm · Tous les quatre', 'Putrid Swarm · All four of us'),
   ];
   const dialog = el('dialog', { class: 'band-roll' });
