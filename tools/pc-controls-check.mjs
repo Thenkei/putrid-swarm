@@ -208,8 +208,20 @@ try {
       await goto();
       await prefs();
       await tab(2);
-      await click('.pc-reset');
-      await click('.pc-reset');
+      // Enter auto-repeat fires native button clicks even if the app ignores
+      // repeated shortcuts. The second activation must require a fresh press.
+      const savedKeys = () => page.evaluate(() => localStorage.getItem('putrid-swarm.bindings.v1'));
+      const beforeReset = await savedKeys();
+      await locator('.pc-reset').focus();
+      await page.keyboard.down('Enter');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      assert.equal(await savedKeys(), beforeReset, 'holding Enter must not confirm reset');
+      assert.match(await locator('.pc-reset').innerText(), /Confirm/i);
+      await key('Escape');
+      assert.equal(await savedKeys(), beforeReset);
+      await key('Enter');
+      await key('Enter');
       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('putrid-swarm.bindings.v1')));
       assert.equal(saved.cam2,undefined);
       assert.equal(saved.notebook.key,'B');

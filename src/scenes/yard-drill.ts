@@ -116,14 +116,14 @@ export class DrillPanel {
   onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const { controls, manual } = this.run;
-    const side = SECTOR_IDS[nightSlot(cameraKeys, event.code)];
+    const side = SECTOR_IDS[nightSlot(cameraKeys, event)];
     if (side) {
       event.preventDefault();
       this.selectControls(side);
       return;
     }
     if (this.pages.keyDown(event, controls, manual.length)) return;
-    const slot = nightSlot(trapKeys, event.code);
+    const slot = nightSlot(trapKeys, event);
     if (slot < 0) return;
     const trap = this.pages.visible(controls, manual)[slot];
     if (trap) this.fire(trap.id);

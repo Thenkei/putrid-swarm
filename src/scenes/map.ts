@@ -17,6 +17,7 @@ import { LOCATION_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
+import { digitShortcut } from '../engine/bindings';
 import { el } from '../engine/dom';
 import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { outingNotes, reachableNotes, villageLine } from './outing-notes';
@@ -252,6 +253,17 @@ export class MapScene implements Scene {
       if (planner.single) lines.push(planner.single);
       lines.push(planner.loot);
     }
+    const drive = el('button', {
+      class: 'btn btn-primary',
+      text: s.map.drive,
+      disabled: !unlocked || !enough,
+      onClick: () => this.drive(id),
+    });
+    // Enter on a pin moves focus here. A repeat still belongs to that
+    // first keypress and must not commit the trip via a native button click.
+    drive.addEventListener('keydown', event => {
+      if (event.repeat && event.key === 'Enter') event.preventDefault();
+    });
     return el('div', { class: 'panel map-card' }, [
       el('div', { class: 'map-details' }, lines),
       notes.length ? el('button', { class: 'map-notes-back', onClick: () => {
@@ -261,15 +273,7 @@ export class MapScene implements Scene {
         el('span', { text: L('‹ Avant la nuit', '‹ Before dark') }),
         el('span', { class: 'short-notes', text: L('‹ Pistes', '‹ Leads') }),
       ]) : null,
-      el('div', { class: 'map-actions' }, [
-        el('button', {
-          class: 'btn btn-primary',
-          text: s.map.drive,
-          disabled: !unlocked || !enough,
-          onClick: () => this.drive(id),
-        }),
-        back,
-      ]),
+      el('div', { class: 'map-actions' }, [drive, back]),
     ]);
   }
 
@@ -391,10 +395,11 @@ export class MapScene implements Scene {
         return;
       }
     }
-    const digit = /^(?:Digit|Numpad)([1-7])$/.exec(code);
-    if (digit && !(event.altKey && code.startsWith('Numpad'))) {
+    const digit = digitShortcut(event);
+    const destination = digit && LOCATION_IDS[Number(digit) - 1];
+    if (destination && !(event.altKey && code.startsWith('Numpad'))) {
       event.preventDefault();
-      this.follow(LOCATION_IDS[Number(digit[1]) - 1]!);
+      this.follow(destination);
     }
   }
 }

@@ -118,8 +118,17 @@ try {
     await key('Digit3');
     await key('Escape');
     await pin('hardware').locator('.map-preview').waitFor();
-    await key('Enter');
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', {
+      code: 'Numpad2', key: 'ArrowDown', cancelable: true,
+    })));
+    assert.equal(await page.locator('.pin[aria-pressed=true]').count(), 0, label + ' Num Lock off leaves the map alone');
+    // The second down, before up, is a native auto-repeat on Drive.
+    await page.keyboard.down('Enter');
     await page.locator('.map-actions .btn-primary:focus').waitFor();
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    assert.equal(await state(), start, label + ' a held Enter must only select the pin');
+    assert.equal(await pin('hardware').getAttribute('aria-pressed'), 'true');
     await page.locator('.map-notes-back').click();
     await page.locator('.map-notes [data-route=shed]').first().click();
     assert.equal(await pin('shed').getAttribute('aria-pressed'),'true');
@@ -147,5 +156,12 @@ try {
     }
     console.log(label, 'hover, focus, shortcuts, free plans, time limits, leads and crossing warnings OK');
   }
+  await visit('en', 1, 12);
+  await key('Digit3');
+  await key('Escape');
+  await key('Enter');
+  await page.locator('.map-actions .btn-primary:focus').waitFor();
+  await key('Enter');
+  assert.equal(await page.evaluate(() => window.__app.state.where), 'hardware', 'fresh Enter commits the trip');
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

@@ -136,6 +136,11 @@ export function openPreferences() {
 
   panel.addEventListener('keydown', event => {
     event.stopPropagation();
+    // Reset and Confirm share a button. Holding Enter must not activate both.
+    if (event.repeat && event.key === 'Enter') {
+      event.preventDefault();
+      return;
+    }
     if (event.code === 'Escape') {
       event.preventDefault();
       if (event.repeat) return;

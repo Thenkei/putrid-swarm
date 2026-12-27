@@ -142,6 +142,10 @@ try {
       await shot(label + '-keys');
       await page.keyboard.up('Alt');
       assert.equal(await page.locator('.place-marker kbd:visible').count(), 0, label + ' shortcuts clear');
+      await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', {
+        code: 'Numpad2', key: 'ArrowDown', cancelable: true,
+      })));
+      assert.equal(await page.locator('.scavenge').count(), 0, label + ' Num Lock off does not open a puzzle');
       await key('Digit1');
       await page.locator('.salvage-case').waitFor();
       assert.equal(await page.locator('.salvage-caption strong').innerText(), names[0], label + ' shortcut');
@@ -198,6 +202,38 @@ try {
       console.log(label, points.length, 'spots, hover, keyboard and stash passed');
     }
   }
+  // Captured pointer releases still reach the board while native help is
+  // modal. Test a free first gesture and one where aiming has already paid.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const campaign = () => page.evaluate(() => ({
+    live: window.__app.state, save: localStorage.getItem('putrid-swarm.save.v1'),
+  }));
+  for (const [id, digit, target, button] of [
+    ['hardware', 1, '.stack-piece:enabled', 'left'],
+    ['shed', 4, '.ring-roll', 'left'],
+    ['shed', 5, '.catch-scene', 'right'],
+  ]) {
+    await visit(id, 'en');
+    await key('Digit' + digit);
+    await page.locator(target).first().hover();
+    await page.mouse.down({ button });
+    const before = await campaign();
+    assert.ok(before.save);
+    assert.equal(before.live.paidSearch?.move.kind, button === 'right' ? 'start' : undefined);
+    await page.keyboard.down('F1');
+    await page.locator('.key-guide[open]').waitFor();
+    await page.mouse.up({ button });
+    assert.deepEqual(await campaign(), before, target + ' releasing a captured pointer under F1 cannot commit a move');
+    await page.keyboard.up('F1');
+    assert.deepEqual(await campaign(), before, target + ' releasing F1 does not replay the gesture');
+    if (target === '.ring-roll') {
+      await page.locator(target).first().click();
+      assert.equal((await campaign()).live.paidSearch?.move.kind, 'rings', 'a new gesture still turns the dial');
+    }
+    await key('Escape');
+    await page.locator('.scavenge').waitFor({ state: 'detached' });
+  }
+  console.log('F1 cancels captured stack, ring and timing gestures without changing the campaign or save');
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

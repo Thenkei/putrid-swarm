@@ -100,6 +100,11 @@ try {
       await count('1 / 2');
       await views('message');
       const replay='.tape-controls .btn:nth-child(2)';
+      await page.keyboard.down('F1');
+      const guideKeys=await page.locator('.key-guide dd kbd').allTextContents();
+      assert.equal(guideKeys.includes('R'),await page.locator(replay).isEnabled(),'only offer Replay with sound');
+      assert.ok(guideKeys.includes('→')&&!guideKeys.includes('←'),'first excerpt only allows going forward');
+      await page.keyboard.up('F1');
       if(touch)assert.ok(await page.locator(replay).isDisabled());
       else {
         const playing='.tape-progress .now[style]';

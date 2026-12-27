@@ -160,7 +160,7 @@ interface Rolling {
 }
 
 /** Tapped above or below the mark, dragged, wheeled, or rolled with the up and down keys. */
-function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }: Rolling): void {
+function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }: Rolling): () => void {
   // The button reaches a little past the ring, which is a third of a turn tall.
   const pitch = (): number => button.getBoundingClientRect().height / 4;
   let start = 0;
@@ -203,14 +203,17 @@ function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }
     const { top, height } = button.getBoundingClientRect();
     roll(event.clientY > top + height / 2 ? 1 : -1, event.shiftKey);
   };
+  const cancel = (): void => {
+    pointer = null;
+    from = null;
+    lean(0);
+  };
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) button.addEventListener(type, event => {
     if (pointer !== event.pointerId) return;
     // A second finger on the shackle and a tap just after wiping the brass
     // can both lose their native click. Count the release exactly once.
     if (type === 'pointerup' && !dragged) tap(event);
-    pointer = null;
-    from = null;
-    lean(0);
+    cancel();
   });
   button.addEventListener('click', event => {
     if (event.detail === 0) roll(1, event.shiftKey);
@@ -233,6 +236,7 @@ function rollable(button: HTMLButtonElement, { begun, tension, roll, lean, rub }
     // Every click counts, so a key left down does not go on rolling.
     if (!event.repeat) roll(event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
   });
+  return cancel;
 }
 
 /** The ring padlock: roll the rings, watch how far the shackle comes, and pull once all three let it go. */
@@ -291,6 +295,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
   let tug: { id: number; y: number; wasTesting: boolean; clicks: number } | null = null;
   const wear = lock.digits.map(() => '');
 
+  const cancelRolls: (() => void)[] = [];
   const rolls = lock.digits.map((_, ring) => {
     const button = el('button', { class: 'ring-roll' });
     button.setAttribute('role', 'spinbutton');
@@ -300,7 +305,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     button.setAttribute('aria-keyshortcuts', 'R');
     button.style.left = `${(LEFT + WINDOWS[ring]! * SCALE) / FRAME.width * 100}%`;
     button.style.width = `${RING.width * SCALE / FRAME.width * 100}%`;
-    rollable(button, {
+    cancelRolls.push(rollable(button, {
       begun: () => lock.clicks > 0,
       tension: () => tug !== null,
       rub: () => {
@@ -335,7 +340,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
         tell();
       },
       lean: part => { turned[ring]!.lean = part; },
-    });
+    }));
     return button;
   });
   const neighbours = (event: KeyboardEvent): void => {
@@ -426,7 +431,10 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     travel = 0;
     pull.classList.remove('held');
   };
-  desk.onPause(cancelTug);
+  desk.onPause(() => {
+    cancelTug();
+    for (const cancel of cancelRolls) cancel();
+  });
   grip.addEventListener('pointerdown', event => {
     if (grip.disabled || open || event.button !== 0 || !event.isPrimary) return;
     grip.setPointerCapture(event.pointerId);

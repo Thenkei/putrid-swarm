@@ -1,7 +1,7 @@
 import { buildRow, cameraRow, dayKey } from '../engine/bindings';
 import { el } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
-import { alertLabel, physicalRow } from '../engine/keys';
+import { alertLabel } from '../engine/keys';
 import './shortcut-guide.css';
 
 // Read the current controls once on press. Overlays take precedence over the
@@ -31,7 +31,7 @@ function puzzleKeys(board: Element | null): Row[] {
   if (board.matches('.board-reach')) return [[space, L('Maintenir pour écouter', 'Hold to listen')], ['←', L('Glisser la main', 'Reach in')]];
   if (board.matches('.board-howl')) return [[space, L('Couvrir le micro', 'Cover the mic')], move];
   if (board.matches('.board-timing')) return [[L('Clic droit', 'Right click'), L('Maintenir pour viser', 'Hold to aim')]];
-  if (board.matches('.board-vachette')) return [[space, L('Maintenir pour freiner', 'Hold to brake')]];
+  if (board.querySelector('.vachette-brake:enabled')) return [[space, L('Maintenir pour freiner', 'Hold to brake')]];
   if (board.matches('.board-directory') && board.querySelector('.post-undo')) return [
     move, ['1 – 9', L('Choisir un arrêt', 'Select a stop')], ['⌫', L('Annuler le dernier arrêt', 'Undo last stop')]];
   if (board.matches('.board-rummage')) return [move];
@@ -48,6 +48,11 @@ function currentGuide(): Guide {
     return style.visibility === 'visible' && !!node.getClientRects().length;
   };
   const has = (selector: string) => [...document.querySelectorAll(selector)].some(visible);
+  const shortcut = (selector: string, label: string): Row => {
+    const button = document.querySelector(selector);
+    const key = button?.getAttribute('aria-keyshortcuts');
+    return button && key && visible(button) && !button.matches(':disabled,[aria-disabled=true]') ? [key, label] : false;
+  };
   const enter = L('Entrée', 'Enter'), esc = L('Échap', 'Esc'), space = S().night.space;
   const choose: Row = [enter, L('Valider', 'Confirm')];
   const navigate: Row = ['Tab', L('Parcourir les commandes', 'Move between controls')];
@@ -63,7 +68,8 @@ function currentGuide(): Guide {
   ];
   if (dialog?.matches('.band-room')) {
     if (has('.tape-player')) return [L('Répondeur', 'Messages'),
-      ['← →', L('Extrait précédent ou suivant', 'Previous or next excerpt')], ['R', L('Réécouter', 'Replay')], back];
+      has('.tape-controls [aria-keyshortcuts=ArrowLeft]:enabled') && ['←', L('Extrait précédent', 'Previous excerpt')],
+      ['→', L('Suite', 'Continue')], shortcut('.tape-controls [aria-keyshortcuts=R]', L('Réécouter', 'Replay')), back];
     if (has('.tape-tabs')) return [L('Répondeur', 'Messages'),
       ['← →', L('Messages ou souvenirs', 'Messages or keepsakes')], arrows, choose, back];
   }
@@ -72,6 +78,11 @@ function currentGuide(): Guide {
   if (dialog?.matches('.rewind')) return [L('Reprendre à…', 'Rewind'), arrows, ['Home / End', L('Premier ou dernier moment', 'First or last checkpoint')], choose, back];
   if (dialog?.matches('.pc-settings')) return [L('Écran et touches', 'Display & keys'),
     ['← →', L('Changer de page ou de valeur', 'Change page or value')], arrows, choose, back];
+  if (dialog?.matches('.device-survey')) return [L('Défenses', 'Defenses'),
+    dialog.matches('[data-mode=move]') ? ['← ↑ ↓ →', L('Déplacer', 'Move')] : ['← →', L('Changer de défense', 'Select defense')],
+    [dayKey('flip'), S().day.flip], [dayKey('rotate'), L('Tourner', 'Rotate')], navigate, choose, back];
+  if ((!dialog || dialog.querySelector('.vhs-track')) && has('.vhs-track') && !has('.pause')) return ['VHS',
+    ['← →', L('Changer de voie', 'Change lane')], [space, L('Tirer', 'Fire')], pause];
   const drill = !!dialog?.matches('.yard-drill');
   if (dialog && !drill) return [dialog.getAttribute('aria-label') || L('Commandes', 'Controls'), navigate, choose, back];
   if (has('.pause')) return ['Pause', navigate, choose, has('.notebook-open') && book, back];
@@ -90,11 +101,18 @@ function currentGuide(): Guide {
   if (has('.epic-night')) return [L('Intervention', 'Intervention'), navigate, choose, pause];
   if (has('.crossbow-actions')) return [L('Arbalète', 'Crossbow'),
     ['← →', L('Choisir une cible', 'Cycle targets')], [space, L('Tirer', 'Fire')], back];
+  // Lessons accept only the highlighted action. Reuse its live key legend,
+  // including the alternate alert key offered during camera training.
+  const lesson = document.querySelector('.night-desk .coach.on.hold');
+  const lessonKey = lesson?.querySelector('kbd')?.textContent;
+  const lessonAction = lesson?.querySelector('.coach-action')?.textContent;
+  if (lesson && lessonKey && lessonAction && visible(lesson)) return [L('Défense de nuit', 'Night defence'),
+    [lessonKey, lessonAction], pause];
   if (drill || has('.night-desk')) {
-    const trapLabels = [...document.querySelectorAll<HTMLElement>(drill ? '.yard-drill button:not([hidden]) kbd' : '.trap-bar .trap .key b')]
-      .filter(node => node.offsetWidth && !node.closest('.drill-sectors')).map(node => node.textContent).join(' ');
+    const trapLabels = [...document.querySelectorAll(drill ? '.yard-drill button[data-trap]:enabled kbd' : '.trap-bar .trap .key b')]
+      .filter(visible).map(node => node.textContent).join(' ');
     return [drill ? L('Exercice', 'Practice') : L('Défense de nuit', 'Night defence'),
-      [cameraRow(), L('Changer de caméra', 'Switch camera')],
+      (!drill || has('.drill-sectors button:enabled')) && [cameraRow(), L('Changer de caméra', 'Switch camera')],
       !drill && ['Tab', L('Caméra suivante', 'Next camera')],
       !!trapLabels && [trapLabels, L('Déclencher un piège', 'Fire a trap')],
       has('.trap-tabs') && ['PgUp / PgDn', L('Changer de rangée', 'Switch trap page')],
@@ -128,9 +146,17 @@ function currentGuide(): Guide {
     has('.morning-inspect-caption') && back];
   if (has('.crossing-back')) return [L('Traversée', 'Crossing'),
     has('.crossing-card') ? ['↑ / ←', L('Attendre ou contourner', 'Wait or detour')] : [space, L('Voir les chemins', 'Show routes')], back];
-  if (has('.travel-hud')) return [L('En route', 'On the road'),
-    has('.fm-deck') && ['← →', L('Changer de station', 'Change station')], has('.fm-deck') && ['R', 'Radio'],
-    has('.travel-inspect') && ['C', L('Coffre', 'Boot')], [space, S().map.skipTravel]];
+  if (has('.travel-hud')) {
+    const parked = has('.travel-hud .reading');
+    const proceed = document.querySelector('.travel-skip')?.textContent || S().map.skipTravel;
+    return [parked ? L('Retour au refuge', 'Back home') : L('En route', 'On the road'),
+      !parked && has('.fm-deck') && ['← →', L('Changer de station', 'Change station')],
+      !parked && shortcut('.fm-power', 'Radio'),
+      !parked && shortcut('.fm-listen', document.querySelector('.fm-listen')?.textContent ?? ''),
+      shortcut('.travel-inspect', L('Coffre', 'Boot')),
+      parked && shortcut('.travel-repairs button', L('Décharger et voir les travaux', 'Unload and review repairs')),
+      [space, proceed]];
+  }
   if (has('.yard-guide-overlay, .modal, .notice, .rewind-sheet')) return [L('Commandes', 'Controls'), navigate, choose];
   if (has('.yard-desk .topbar')) return [L('La cour', 'Yard'),
     [buildRow(), L('Choisir une défense', 'Choose defense')],
@@ -145,7 +171,14 @@ function currentGuide(): Guide {
     has('.menu.options,.crt-confirm') && back];
   if (has('.intro')) return [L('Introduction','Introduction'), [space, L('Continuer','Continue')], navigate, choose];
   if (has('.credits')) return [S().credits.menu, back];
-  if (has('.finale')) return [L('Concert', 'Concert'), [physicalRow().join(' '), L('Accords', 'Chords')], [space, L('Jouer', 'Strum')], pause];
+  if (has('.finale')) {
+    const keys = [...document.querySelectorAll('.jam-keys button:enabled')].map(button => button.textContent).join(' ');
+    if (keys) return ['Concert', [keys, L('Accords', 'Chords')], [space, L('Jouer', 'Strum')],
+      has('.jam-swap') && ['Tab', L('Changer de mode', 'Switch mode')],
+      has('.jam-out:enabled') && [enter, S().finale.out], pause];
+    if (has('.jam-modes')) return ['Concert', ['← →', L('Choisir le mode', 'Select mode')], [space, L('Commencer', 'Start')]];
+    return ['Concert', [space, L('Continuer', 'Continue')], has('.finale-letter') && pause];
+  }
   if (has('.orchard')) return [L('Commandes','Controls'), ['← ↑ ↓ →', L('Suivre les flèches', 'Follow the arrows')], [space, L('Agir', 'Interact')], pause];
   return [L('Commandes', 'Controls'), navigate, choose];
 }

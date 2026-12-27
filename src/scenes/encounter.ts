@@ -26,6 +26,7 @@ import {
   type Step,
 } from '../core/encounters';
 import { clockLabel, daylightMinutes } from '../core/game';
+import { digitShortcut } from '../engine/bindings';
 import type { Ambush, Cost, Dispute, Encounter, Fight, GameState, GroupId, ResourceId, RivalId } from '../core/types';
 import { RESOURCE_IDS, RIVAL_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -176,8 +177,8 @@ export class EncounterPanel {
       }
       return true;
     }
-    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
-    const handler = digit ? this.keys[Number(digit[1]) - 1] : activate && this.resolution ? this.keys[0] : undefined;
+    const digit = digitShortcut(event);
+    const handler = digit ? this.keys[Number(digit) - 1] : activate && this.resolution ? this.keys[0] : undefined;
     if (handler) { event.preventDefault(); handler(); }
     return true;
   }

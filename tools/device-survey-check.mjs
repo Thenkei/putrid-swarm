@@ -42,6 +42,9 @@ async function visit(width,height,lang) {
   const same = async before => assert.deepEqual(await save(),before);
   await page.addInitScript(({key,lang,start})=>{
     if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(start));
+    if(lang==='en') localStorage.setItem('putrid-swarm.bindings.v1', JSON.stringify({
+      flip:{ key:'J', legend:'J' }, rotate:{ key:'K', legend:'K' },
+    }));
     for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
   },{key,lang,start});
   const resume = async () => {
@@ -81,6 +84,21 @@ async function visit(width,height,lang) {
   await shot('record');
   await fit();
   assert.equal(await page.locator('.device-forecast').count(),0);
+  const [flip, rotate] = lang === 'en' ? ['J', 'K'] : ['R', 'F'];
+  assert.equal(await panel.locator('.device-tools [aria-keyshortcuts]').getAttribute('aria-keyshortcuts'),flip);
+  assert.equal(await panel.locator('[data-action=turn]').getAttribute('aria-keyshortcuts'),rotate);
+  await page.keyboard.down('F1');
+  const shortcuts = await page.locator('.key-guide kbd').allTextContents();
+  assert.ok(shortcuts.includes(flip) && shortcuts.includes(rotate), 'inspector guide follows the yard bindings');
+  await page.keyboard.up('F1');
+  if (rotate !== 'F') {
+    await press('f');
+    assert.equal(await panel.getAttribute('data-mode'),'inspect','old turn key is inactive');
+  }
+  await press(rotate.toLowerCase());
+  assert.equal(await panel.getAttribute('data-mode'),'turn');
+  await press(rotate.toLowerCase());
+  assert.equal(await panel.getAttribute('data-mode'),'inspect');
   await act('.device-trace');
   assert.match(await page.locator('.device-legend').innerText(),/Hier|Last night/);
   await act('.device-trace');
@@ -97,6 +115,20 @@ async function visit(width,height,lang) {
   await press('ArrowLeft');
   await act('[data-action=move]');
   assert.ok(await page.locator(ok).isDisabled());
+  // Right moves one tile west from the flipped camera, east from the original one.
+  if (flip !== 'R') {
+    await press('r');
+    await press('ArrowRight');
+    assert.match(await page.locator('.device-legend').innerText(),/11, 14/, 'old camera key is inactive');
+    await press('ArrowLeft');
+  }
+  await press(flip.toLowerCase());
+  await press('ArrowRight');
+  assert.match(await page.locator('.device-legend').innerText(),/9, 14/);
+  await press(flip.toLowerCase());
+  await press('ArrowRight');
+  assert.match(await page.locator('.device-legend').innerText(),/10, 14/);
+  await same(before);
   const point = async (x,y) => {
     const rect=await panel.locator('canvas').boundingBox();
     const zoom=Math.min(rect.width/1210,rect.height/700);

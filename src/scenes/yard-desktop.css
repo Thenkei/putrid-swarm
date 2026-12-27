@@ -147,6 +147,10 @@
   border:1px solid #a27a45; border-radius:4px; box-shadow:0 3px 12px #09060391;
 }
 #ui .yard-desktop .info-card:empty { display:none; }
+/* On a large touch screen the first tap moves the quote off the intended tile. */
+@media (any-pointer:coarse) {
+  #ui .yard-desktop .info-card.info-above:not(.by-pointer) { top:calc(72px * var(--hud-scale)); bottom:auto; }
+}
 #ui .yard-desktop .info-card.by-pointer {
   top:var(--tip-y); left:var(--tip-x); bottom:auto; translate:var(--sx,0%) var(--sy,0%);
 }

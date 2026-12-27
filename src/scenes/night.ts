@@ -1885,7 +1885,7 @@ export class NightScene implements Scene {
       this.scan();
       return;
     }
-    const camIndex = nightSlot(cameraKeys, code);
+    const camIndex = nightSlot(cameraKeys, event);
     if (camIndex >= 0) {
       this.switchCam(SECTOR_IDS[camIndex] as SectorId);
       return;
@@ -1897,7 +1897,7 @@ export class NightScene implements Scene {
       this.switchCam(SECTOR_IDS[(SECTOR_IDS.indexOf(from) + (event.shiftKey ? SECTOR_IDS.length - 1 : 1)) % SECTOR_IDS.length] as SectorId);
       return;
     }
-    if (nightSlot(['alert'], code) >= 0) {
+    if (nightSlot(['alert'], event) >= 0) {
       if (code === 'Space' && (event.target === this.coachButton || (this.coach?.kind === 'fire' && this.trapButtons.get(this.coach.deviceId)?.root === event.target))) return;
       event.preventDefault();
       this.jumpToAlert();
@@ -1905,7 +1905,7 @@ export class NightScene implements Scene {
     }
     const sector = this.sim.trapCamera;
     if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, sector, this.sim.manualDevicesIn(sector).length)) return;
-    const trapIndex = nightSlot(trapKeys, code);
+    const trapIndex = nightSlot(trapKeys, event);
     // A trap key stands for a trap of the camera on screen when the hand gets to it.
     if (trapIndex >= 0) {
       const devices = this.sim.manualDevicesIn(sector);

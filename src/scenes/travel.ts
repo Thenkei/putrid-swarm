@@ -18,6 +18,7 @@ import { returnLoad } from './return-load';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
+import { dayKey } from '../engine/bindings';
 import { el, keepTab } from '../engine/dom';
 import { S, line } from '../engine/i18n';
 import { impactCount } from './driveway';
@@ -98,6 +99,7 @@ export class TravelScene implements Scene {
   private readonly impacts: Map<number, DrivewayImpact>;
   private readonly plan: WagonPlan | null;
   private readonly firstBreak: DrivewayImpact | undefined;
+  private readonly bootKey = dayKey('boot');
   private reactionEnds = 0;
   private crushPending = false;
 
@@ -193,14 +195,15 @@ export class TravelScene implements Scene {
 
     const state = this.app.state ?? departure;
     if (state) {
-      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds, cargo?.resume);
+      this.drive = new RoadDrive(state, !!departure, this.options.approach, this.summary, this.arrivalSeconds,
+        cargo?.resume, cargo ? this.bootKey : undefined);
     }
     this.proceed = el('button', { class: 'btn skip travel-skip', text: s.map.skipTravel, onClick: () => this.finish() });
     if (load) {
       this.readLoad = el('button', { class: 'btn travel-inspect', text: line('Coffre', 'Boot'), onClick: () => this.inspectLoad() });
-      this.readLoad.prepend(el('kbd', { text: 'C' }));
-      this.readLoad.setAttribute('aria-keyshortcuts', 'C');
-      this.readLoad.title = line('Lire le bilan du retour', 'Read the return report') + ' (C)';
+      this.readLoad.prepend(el('kbd', { text: this.bootKey }));
+      this.readLoad.setAttribute('aria-keyshortcuts', this.bootKey);
+      this.readLoad.title = line('Lire le bilan du retour', 'Read the return report') + ' (' + this.bootKey + ')';
       load.addEventListener('wheel', () => this.inspectLoad(), { passive: true });
       load.addEventListener('touchstart', () => this.inspectLoad(), { passive: true });
     }
@@ -219,7 +222,7 @@ export class TravelScene implements Scene {
   // Reading is free. Only the normal completion callback unloads the car.
   private showLoad(): void {
     if (!this.readLoad) return;
-    this.readLoad.replaceChildren(el('kbd', { text: 'C' }), line('Lire le bilan', 'Read report'));
+    this.readLoad.replaceChildren(el('kbd', { text: this.bootKey }), line('Lire le bilan', 'Read report'));
     if (!this.options.load?.resume) this.saveDrive('return');
     this.proceed.textContent = line('Décharger', 'Unload');
     this.proceed.classList.add('btn-primary');
@@ -546,8 +549,9 @@ export class TravelScene implements Scene {
     if (code === 'KeyT' && this.held && this.options.load?.report.repairs) return this.finish(true);
     if (event && event.target instanceof HTMLButtonElement && (code === 'Enter' || code === 'Space')) return;
     if (code.startsWith('Arrow')) event?.preventDefault();
-    if (code === 'KeyC') this.inspectLoad();
-    this.drive?.key(code);
+    const key = event?.key.length === 1 ? event.key.toUpperCase() : code.replace(/^Key/, '');
+    if (this.readLoad && key === this.bootKey) return this.inspectLoad();
+    this.drive?.key(key);
     if (code === 'Space' || code === 'Enter' || code === 'Escape') this.finish();
   }
 }

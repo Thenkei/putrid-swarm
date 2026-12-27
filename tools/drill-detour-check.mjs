@@ -67,7 +67,12 @@ try {
   await press('PageDown');
   await press('Digit1');
   await current('portail','ready');
-  await press('Numpad2');
+  // The same key navigates with Num Lock off and selects the barn with it on.
+  const keypad = key => page.evaluate(key => window.dispatchEvent(
+    new KeyboardEvent('keydown', {code:'Numpad2',key,bubbles:true,cancelable:true})), key);
+  await keypad('ArrowDown');
+  await current('portail','ready');
+  await keypad('2');
   await current('grange','ready');
   assert.ok(await page.locator('[data-trap="'+log+'"]').isVisible());
   await press('PageUp');

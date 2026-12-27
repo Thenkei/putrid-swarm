@@ -9,15 +9,16 @@ if (dir) await mkdir(dir, { recursive: true });
 const server = await createServer({ server: { host: '127.0.0.1', port: 4968, hmr: false, open: false, watch: null } });
 const browser = await launch();
 
-async function tour(lang) {
-  const page = await browser.newPage({ locale: lang, reducedMotion: 'reduce' });
+async function tour(lang, hasTouch = false) {
+  const page = await browser.newPage({ locale: lang, reducedMotion: 'reduce', hasTouch });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.text().includes('[app] frame failed')) errors.push(msg.text()); });
   await page.addInitScript(lang => {
     for (const [k, v] of Object.entries({ lang, warned: '1', coach: '1', sound: 'off' })) localStorage.setItem('putrid-swarm.' + k, v);
   }, lang);
-  await page.goto(server.resolvedUrls.local[0]);
+  await page.goto(server.resolvedUrls.local[0], { waitUntil: 'domcontentloaded', timeout: 90000 });
+  if (hasTouch) await page.locator('.gate button').tap();
   await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, { timeout: 90000 });
   const reset = () => page.evaluate(async () => {
     const { newCampaign } = await import('/src/core/game.ts');
@@ -40,6 +41,30 @@ async function tour(lang) {
     const p = project(scene.view, x + .5, y + .5);
     return [rect.left + p.x * rect.width / 1280, rect.top + p.y * rect.height / 720];
   }, [x, y]);
+  if (hasTouch) {
+    // At 1280 × 720 a tablet uses the same hotbar as a desktop.
+    await reset();
+    await page.locator('.yard-desktop .dev-card').nth(1).tap();
+    const [x, y] = await cell(16, 18);
+    const covered = () => page.locator('.info-card').evaluate((node, [x, y]) => {
+      const r = node.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }, [x, y]);
+    const before = await yard();
+    assert.ok(await covered(), 'the quote initially covers the target');
+    await page.touchscreen.tap(x, y);
+    assert.deepEqual(await yard(), before, 'first tap is free');
+    assert.ok(!await covered(), 'first tap uncovers the target');
+    await page.touchscreen.tap(x, y);
+    const after = await yard();
+    assert.equal(after.yard.devices.length, before.yard.devices.length + 1);
+    const placed = after.yard.devices.at(-1);
+    assert.deepEqual([placed.type, placed.x, placed.y], ['spikes', 16, 18]);
+    await page.close();
+    assert.deepEqual(errors, []);
+    console.log(lang, 'tablet quote moved and second tap placed stakes');
+    return;
+  }
   for (const [width, height] of [[1920, 1080], [1366, 768], [1024, 768]]) {
     await page.setViewportSize({ width, height });
     await page.mouse.move(1, 1);
@@ -170,6 +195,28 @@ async function tour(lang) {
     assert.match(await cursor(), /16 16, not-allowed$/, 'late departure unavailable');
     console.log(lang, width, 'desktop controls, messages, notebook, placement and undo OK');
   }
+  await page.setViewportSize({ width: 860, height: 640 });
+  await reset();
+  await page.locator('.yard-scroll').waitFor();
+  const zoom = () => page.evaluate(() => window.__app.scene.view.zoom);
+  const initial = await zoom();
+  await press('Equal');
+  const zoomed = await zoom();
+  assert.ok(zoomed > initial);
+  const send = (code, key) => page.evaluate(([code, key]) =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, key, cancelable: true })), [code, key]);
+  await send('Numpad0', 'Insert');
+  assert.equal(await zoom(), zoomed, 'Insert with NumLock off keeps the camera in place');
+  await send('Digit0', 'à');
+  assert.equal(await zoom(), initial, 'the AZERTY zero key recenters');
+  const mapKey = await page.locator('.take-car').getAttribute('aria-keyshortcuts');
+  assert.equal(mapKey, 'M');
+  await page.keyboard.down('F1');
+  assert.ok((await page.locator('.key-guide kbd').allTextContents()).includes(mapKey));
+  await page.keyboard.up('F1');
+  await press(mapKey.toLowerCase());
+  await page.locator('.travel-map').waitFor();
+  console.log(lang, 'compact window, recenter and F1 map shortcut OK');
   await page.close();
   assert.deepEqual(errors, []);
 }
@@ -177,6 +224,7 @@ async function tour(lang) {
 try {
   await server.listen();
   for (const lang of ['fr', 'en']) await tour(lang);
+  await tour('en', true);
 } finally {
   await browser.close();
   await server.close();

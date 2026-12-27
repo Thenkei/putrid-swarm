@@ -96,8 +96,14 @@ export function playVhs(field: HTMLElement, actions: HTMLElement, note: HTMLElem
   const dialog = field.closest<HTMLElement>('.epic-night') ?? field.parentElement!;
   const listeners = new AbortController();
   const opts = { signal: listeners.signal };
+  const steering = new Map([['ArrowLeft', -1], ['KeyA', -1], ['ArrowRight', 1], ['KeyD', 1]]);
+  const book = dialog.querySelector<HTMLElement>('.notebook-open');
+  if (book) {
+    book.dataset.localKeys = [...steering.keys()].join(' ');
+    listeners.signal.addEventListener('abort', () => { delete book.dataset.localKeys; }, { once: true });
+  }
   dialog.addEventListener('keydown', (e) => {
-    const direction = ['ArrowLeft', 'KeyA'].includes(e.code) ? -1 : ['ArrowRight', 'KeyD'].includes(e.code) ? 1 : 0;
+    const direction = steering.get(e.code);
     if (direction) { e.preventDefault(); if (!e.repeat) flank(direction); }
     if (e.code === 'Space' && e.target === canvas) { e.preventDefault(); if (!e.repeat) keyFire = tapped = true; }
   }, opts);

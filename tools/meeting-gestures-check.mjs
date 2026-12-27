@@ -110,6 +110,11 @@ async function run(lang, width, height, reducedMotion) {
     assert.equal(await card.locator('.tin-washer').count(),3);
     const before = await save();
     const bounds = await reply('share').boundingBox();
+    await page.evaluate(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+      code:'Numpad1', key:'End', bubbles:true, cancelable:true,
+    })));
+    assert.equal(await save(),before,'keypad End cannot take the first deal');
+    assert.ok(await reply('share').isVisible());
     await page.keyboard.press('ArrowDown');
     assert.ok(await reply('share').evaluate(n=>n===document.activeElement));
     assert.equal(await card.locator('.reply-tip').innerText(),await reply('share').locator('.what small').textContent());

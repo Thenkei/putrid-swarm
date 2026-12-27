@@ -57,7 +57,7 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
 import { el } from '../engine/dom';
-import { dayKey } from '../engine/bindings';
+import { dayKey, digitShortcut } from '../engine/bindings';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
@@ -1219,6 +1219,12 @@ export class LocationScene implements Scene {
     }
   }
 
+  onHelpOpen(): void {
+    // A puzzle can retain pointer capture after the modal takes focus.
+    // Cancel its gesture before a release can lift a piece or take a shot.
+    this.puzzle?.releaseGesture();
+  }
+
   onBlur(): void {
     this.hud.classList.remove('show-keys');
     this.chiefStation?.pause();
@@ -1320,9 +1326,9 @@ export class LocationScene implements Scene {
       this.hud.querySelector<HTMLElement>('.stash summary')?.click();
       return;
     }
-    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+    const digit = digitShortcut(event);
     if (!digit || event.altKey && code.startsWith('Numpad')) return;
-    const i = (Number(digit[1]) + 9) % 10;
+    const i = (Number(digit) + 9) % 10;
     const button = this.hud.querySelector<HTMLButtonElement>(`.place-point[data-line="${i}"]:enabled`);
     if (!button || button.getAttribute('aria-disabled') === 'true') return;
     event.preventDefault();

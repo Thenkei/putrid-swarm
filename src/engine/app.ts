@@ -41,6 +41,9 @@ export interface Scene {
   onKeyUp?(code: string, event: KeyboardEvent): void;
   /** The window lost focus or the document was hidden. */
   onBlur?(): void;
+  /** F1 stops frame updates. Scenes also own captured gestures and real-time clocks. */
+  onHelpOpen?(): void;
+  onHelpClose?(): void;
   /** The keyboard turned out not to be the one guessed: key labels on screen are out of date. */
   onKeyLabels?(): void;
   onWheel?(deltaY: number, pointer: Pointer): void;
@@ -214,6 +217,7 @@ export class App {
       event.stopImmediatePropagation();
       if (event.repeat || this.pendingScene || event.isComposing) return;
       this.cancelPointer();
+      this.scene?.onHelpOpen?.();
       this.help = build();
       document.body.append(this.help);
       this.help.showModal();
@@ -231,6 +235,7 @@ export class App {
     this.help.close();
     this.help.remove();
     this.help = null;
+    this.scene?.onHelpClose?.();
     this.refreshPointer();
   }
 

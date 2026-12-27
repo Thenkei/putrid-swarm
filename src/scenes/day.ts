@@ -965,8 +965,8 @@ export class DayScene implements Scene {
     const visitShed = () => goChapter(this.app, 'shed');
     const shedHint = line('Entrer au plus tard à ', 'Enter by ') + clockLabel(SHED_RESERVE);
     const prep = (watch || week) && el('div', { class: 'day-prep' }, [watch, week]);
+    takeCar.setAttribute('aria-keyshortcuts', dayKey('map'));
     if (this.desktop) {
-      takeCar.setAttribute('aria-keyshortcuts', dayKey('map'));
       doors.id = 'yard-management';
       doors.hidden = !this.doorsOpen;
       const close = el('button', { text: '×', title: line('Fermer', 'Close'), onClick: () => this.setManagement(false) });
@@ -3523,7 +3523,7 @@ export class DayScene implements Scene {
     }
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (!this.buildWheel) {
-      if (this.desktop && input === dayKey('map') && !event.repeat && !document.querySelector('dialog[open]')) {
+      if (input === dayKey('map') && !event.repeat && !document.querySelector('dialog[open]')) {
         this.root.querySelector<HTMLButtonElement>('.take-car')?.click();
         return;
       }
@@ -3532,7 +3532,7 @@ export class DayScene implements Scene {
         this.openInspection(this.hoverDevice?.id);
         return;
       }
-      if (code === 'Home' || code === 'Digit0' || code === 'Numpad0') {
+      if (code === 'Home' || input === '0') {
         event.preventDefault();
         this.recenter();
         return;

@@ -6,6 +6,7 @@ import { RESOURCE_IDS, SECTOR_IDS, type Cell, type DeviceInstance, type GameStat
 import { deviceLoss, deviceTrace, dismantle, isFresh, moveDevice, repairDevice, tallyOf, turnDevice, type YardError } from '../core/yard';
 import { coversRoute, routeCoverage, yardForecast, type YardForecast } from '../core/yard-forecast';
 import type { Work } from '../core/yard-history';
+import { dayInput, dayKey } from '../engine/bindings';
 import { el } from '../engine/dom';
 import { durationLabel, fmt, healthLabel, line as L, S } from '../engine/i18n';
 import { paintDevice } from '../render/device-survey';
@@ -93,6 +94,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   const legend = el('span', { class: 'device-legend' });
   const zoom = el('button', { class: 'device-zoom', onClick: () => { close = !close; refresh(); } });
   const flip = el('button', { text: L('Autre côté', 'Other side'), onClick: () => { rot = rot ? 0 : 1; refresh(); } });
+  flip.setAttribute('aria-keyshortcuts', dayKey('flip'));
+  flip.title = `${flip.textContent} (${dayKey('flip')})`;
   const traces = el('button', { class: 'device-trace', onClick: () => { history = !history; refresh(); } });
   const directions = {
     ArrowLeft: [-1, 0, '↖'], ArrowUp: [0, -1, '↗'], ArrowDown: [0, 1, '↙'], ArrowRight: [1, 0, '↘'],
@@ -100,9 +103,14 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   const arrows = el('div', { class: 'device-arrows' }, Object.values(directions).map(([dx, dy, arrow]) =>
     el('button', { text: arrow, onClick: () => nudge(dx, dy) })));
   const actions = { move: L('Déplacer', 'Move'), turn: L('Tourner', 'Turn'), repair: L('Réparer', 'Repair'), dismantle: s.day.dismantle };
-  const buttons = (Object.keys(actions) as Action[]).map(action => ({
-    action, button: el('button', { text: actions[action], data: { action }, onClick: () => choose(action) }),
-  }));
+  const buttons = (Object.keys(actions) as Action[]).map(action => {
+    const button = el('button', { text: actions[action], data: { action }, onClick: () => choose(action) });
+    if (action === 'turn') {
+      button.setAttribute('aria-keyshortcuts', dayKey('rotate'));
+      button.title = `${actions.turn} (${dayKey('rotate')})`;
+    }
+    return { action, button };
+  });
   const detail = el('div', { class: 'device-detail' });
   const note = el('div', { class: 'device-note' });
   const report = el('div', { class: 'device-report' });
@@ -292,8 +300,9 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       const [x, y] = directions[e.key as keyof typeof directions];
       nudge(x, y);
     } else if (!e.repeat) {
-      if (e.code === 'KeyR') flip.click();
-      if (e.code === 'KeyF') choose('turn');
+      const input = dayInput(e);
+      if (input === dayKey('flip')) flip.click();
+      if (input === dayKey('rotate')) choose('turn');
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') select(e.key === 'ArrowLeft' ? -1 : 1);
     }
   });

@@ -25,6 +25,7 @@ export class RoadDrive {
     private readonly summary: HTMLElement,
     arrivalSeconds: number,
     resumeLoad = false,
+    bootKey?: string,
   ) {
     this.plan = journey(state, outbound, approach);
     this.duration = this.plan.seconds + arrivalSeconds;
@@ -36,7 +37,7 @@ export class RoadDrive {
       this.stopped = true;
       return;
     }
-    this.radio = new RoadRadio(state, this.plan, summary);
+    this.radio = new RoadRadio(state, this.plan, summary, bootKey);
     summary.classList.add('on-road');
   }
 
@@ -47,7 +48,7 @@ export class RoadDrive {
     return calmMotion() ? { metres: 0, seconds: 0 }
       : { metres: roadMotion(this.duration, true).remaining + this.extraDistance, seconds: this.duration };
   }
-  key(code: string) { if (!this.summary.hidden) this.radio?.key(code); }
+  key(key: string) { if (!this.summary.hidden) this.radio?.key(key); }
 
   stop(arrived = false) {
     if (this.stopped) return;

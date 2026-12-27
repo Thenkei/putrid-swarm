@@ -175,6 +175,7 @@ export class FinaleScene implements Scene {
   private clock = 0;
   private startedAt = 0;
   private pausedAt: number | null = null;
+  private helpAt: number | null = null;
   private labelsChanged = false;
   private cue: { id: JamCue; until: number } | null = null;
   private drift = 0;
@@ -851,6 +852,25 @@ export class FinaleScene implements Scene {
     if (this.stage === 'jam' || this.stage === 'shed' || this.stage === 'practice' || this.stage === 'letter') this.pause(true);
   }
 
+  // The song and its fallback clock advance independently of the scene loop.
+  // Opening the guide over the pause menu must leave that pause in charge.
+  onHelpOpen(): void {
+    if (this.stage !== 'jam' || this.pausedAt !== null || this.left) return;
+    this.helpAt = performance.now();
+    audio.setMusicPaused(true);
+  }
+
+  onHelpClose(): void {
+    if (this.helpAt === null) return;
+    this.resumeSong(this.helpAt);
+    this.helpAt = null;
+  }
+
+  private resumeSong(since: number): void {
+    this.startedAt += performance.now() - since;
+    audio.setMusicPaused(false);
+  }
+
   private pause(auto: boolean, finishSong = false): void {
     if (this.left || this.pausedAt !== null) return;
     this.pausedAt = performance.now();
@@ -894,10 +914,7 @@ export class FinaleScene implements Scene {
 
   private resume(): void {
     if (this.left || this.pausedAt === null) return;
-    if (this.stage === 'jam') {
-      this.startedAt += performance.now() - this.pausedAt;
-      audio.setMusicPaused(false);
-    }
+    if (this.stage === 'jam') this.resumeSong(this.pausedAt);
     this.pausedAt = null;
     this.pauseMenu.close();
     if (this.cue && this.time < this.cue.until) this.speakCue(this.cue.id);

@@ -109,6 +109,11 @@ try {
       await layout(lesson.kind);
       assert.equal(lesson.kind,i===2?'fire':'switch');
       assert.equal(cam,i===1?'grange':'portail');
+      const lessonKey = await page.locator('.coach.on.hold kbd').textContent();
+      await page.keyboard.down('F1');
+      assert.deepEqual(await page.locator('.key-guide dd kbd').allTextContents(),
+        [lessonKey, lang === 'fr' ? 'Échap' : 'Esc'], 'only the required lesson action and pause are available');
+      await page.keyboard.up('F1');
       await page.waitForTimeout(270);
       await shot(lesson.kind+'-'+i);
       if(i<2){

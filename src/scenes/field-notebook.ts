@@ -95,6 +95,9 @@ export function bindNotebookShortcut(app: App) {
     if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))) return;
     const buttons = app.ui.querySelectorAll<HTMLButtonElement>('.notebook-open:enabled, .notebook-close:enabled');
     for (const button of buttons) {
+      // The current scene may need this physical key. Its pause menu and
+      // the notebook's own close button still have independent shortcuts.
+      if (button.dataset.localKeys?.split(' ').includes(event.code)) continue;
       const r = button.getBoundingClientRect();
       if (!r.width || !r.height || !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) continue;
       event.preventDefault();

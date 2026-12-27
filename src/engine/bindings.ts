@@ -20,19 +20,27 @@ export type Bindings = Partial<Record<Action, Binding>>;
 const allActions: readonly Action[] = [...dayActions, ...nightActions];
 const night = (action: Action): action is NightAction => (nightActions as readonly Action[]).includes(action);
 const letter = (s: string) => /^\p{L}$/u.test(s);
-const digit = (code: string) => /^(?:Digit|Numpad)[0-9]$/.test(code);
+type KeyStroke = Pick<KeyboardEvent, 'key' | 'code'>;
+
+/** The top row works by position on AZERTY too. A keypad navigation event
+ * (e.g. Numpad2 producing ArrowDown) must stay available for navigation. */
+export function digitShortcut({ code, key }: KeyStroke): string | null {
+  if (/^Digit\d$/.test(code)) return code.slice(-1);
+  return /^Numpad\d$/.test(code) && /^\d$/.test(key) ? key : null;
+}
 
 /** Navigation, camera cycling, fixed tools and browser chords keep their keys. */
 export function capture(action: Action, code: string, key: string): Binding | null {
-  const legend = digit(code) ? code.slice(-1) : key.toUpperCase();
+  const digit = digitShortcut({ code, key });
+  const legend = digit ?? key.toUpperCase();
   if (night(action)) {
     if (action === 'alert' && code === 'Space') return { key: 'Space', legend: 'Space' };
-    if (digit(code)) return { key: 'Digit' + legend, legend };
+    if (digit) return { key: 'Digit' + digit, legend };
     if (!/^(Key[A-Z]|Semicolon|Comma|Period|Quote|BracketLeft|BracketRight|Slash)$/.test(code)
       || ['KeyP','KeyG','KeyC'].includes(code) || !letter(legend)) return null;
     return { key: code, legend };
   }
-  if (digit(code) ? (!action.startsWith('build') || legend === '0') : !letter(legend)) return null;
+  if (digit ? (!action.startsWith('build') || digit === '0') : !letter(legend)) return null;
   if (legend === 'I' || (legend === 'T' && action !== 'supplies')) return null;
   return { key: legend, legend };
 }
@@ -75,13 +83,13 @@ export function saveBindings(next: Bindings): boolean {
   try { localStorage.setItem(storageKey, JSON.stringify(current)); return true; } catch { return false; }
 }
 
-export function dayInput(event: Pick<KeyboardEvent, 'key'|'code'>): string {
-  return digit(event.code) && (!event.code.startsWith('Numpad') || /^\d$/.test(event.key))
-    ? event.code.slice(-1) : event.key.toUpperCase();
+export function dayInput(event: KeyStroke): string {
+  return digitShortcut(event) ?? event.key.toUpperCase();
 }
 
-export function nightSlot(keys: readonly NightAction[], code: string): number {
-  const physical = code.replace(/^Numpad(\d)$/, 'Digit$1');
+export function nightSlot(keys: readonly NightAction[], event: KeyStroke): number {
+  const digit = digitShortcut(event);
+  const physical = digit ? 'Digit' + digit : event.code;
   return keys.findIndex(action => nightCode(action) === physical);
 }
 

@@ -436,9 +436,14 @@ export class ScavengePanel {
     this.advance?.(dt);
   }
 
+  /** F1 already stops the scene clock. Only losing the window needs a manual resume. */
+  releaseGesture(): void {
+    this.letGo?.();
+  }
+
   pauseCourse(): void {
     if (this.onAway) this.onAway();
-    else this.letGo?.();
+    else this.releaseGesture();
   }
 
   /** The first gesture pays for the search. False once the attempt is over and gestures no longer count. */

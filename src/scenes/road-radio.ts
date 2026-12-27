@@ -46,12 +46,19 @@ export class RoadRadio {
   private readonly deck = el('div', { class: 'fm-deck' });
   private previous: Station;
   private readonly day: number;
+  private readonly powerKey: string;
+  private readonly listenKey: string;
 
   constructor(
     private readonly state: GameState,
     private readonly plan: Journey,
     host: HTMLElement,
+    bootKey?: string,
   ) {
+    // Only the drive home has a boot report. If its binding takes a
+    // radio key, give that control the now-free C for this leg.
+    this.powerKey = bootKey === 'R' ? 'C' : 'R';
+    this.listenKey = bootKey === 'L' ? 'C' : 'L';
     this.day = state.day;
     this.station = plan.station;
     this.previous = this.station === 'off' ? tuned(state) : this.station;
@@ -98,11 +105,11 @@ export class RoadRadio {
       el('b', { text: dialName(this.station) }),
       el('small', { text: off ? L('Allumer', 'Power on') : 'FM ' + frequency[this.station] }),
     );
-    label(this.power, off ? L('Allumer la radio', 'Turn radio on') : L('Éteindre la radio', 'Turn radio off'), 'R');
+    label(this.power, off ? L('Allumer la radio', 'Turn radio on') : L('Éteindre la radio', 'Turn radio off'), this.powerKey);
     this.listen.textContent = this.holding
       ? L('Reprendre le trajet', 'Continue trip')
       : L('Écouter la suite', 'Keep listening');
-    label(this.listen, this.listen.textContent, 'L');
+    label(this.listen, this.listen.textContent, this.listenKey);
     this.listen.setAttribute('aria-pressed', String(this.holding));
     this.listen.hidden = !this.song || off || this.song.done;
   }
@@ -119,12 +126,12 @@ export class RoadRadio {
   private turn(step: number) {
     this.tune(STATIONS[(STATIONS.indexOf(this.station) + step + STATIONS.length) % STATIONS.length]!);
   }
-  key(code: string) {
+  key(key: string) {
     if (this.stopped) return;
-    if (code === 'ArrowLeft') this.turn(-1);
-    if (code === 'ArrowRight') this.turn(1);
-    if (code === 'KeyR') this.powerToggle();
-    if (code === 'KeyL') this.toggleListen();
+    if (key === 'ArrowLeft') this.turn(-1);
+    if (key === 'ArrowRight') this.turn(1);
+    if (key === this.powerKey) this.powerToggle();
+    if (key === this.listenKey) this.toggleListen();
   }
 
   private speak(id: VoiceId) {
