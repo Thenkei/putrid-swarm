@@ -18,6 +18,7 @@ export interface Flight {
   readonly hit: ReturnType<typeof recordThrow>['hit'];
   readonly album: number;
   readonly miss: string | null;
+  readonly advice: string;
   readonly noise: number;
   readonly seconds: number;
   advance(dt: number): void;
@@ -145,13 +146,13 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     const vinyl = svg('g');
     const disc = svg('g', { class: 'record-vinyl' }, [vinyl]);
     const shadow = shade(0, 4);
-    const load = (): void => {
-      const { left, right, y, radius } = basketOpening(aisle.cart, album);
+    const load = (cover = album): void => {
+      const { left, right, y, radius } = basketOpening(aisle.cart, cover);
       setSvg(marks, { d: `M${left} ${y - 6}v6H${right}v-6` });
       setSvg(outline, { rx: radius, ry: radius * .38 });
       setSvg(shadow, { rx: radius });
       // Keep the colour of the sleeve on the label, with the spindle hole cut through.
-      const label = svg('circle', { r: radius * .22, fill: 'none', stroke: ['#bf4f39', '#d2dc5b', '#64b9b6'][album]!, 'stroke-width': radius * .27 });
+      const label = svg('circle', { r: radius * .22, fill: 'none', stroke: ['#bf4f39', '#d2dc5b', '#64b9b6'][cover]!, 'stroke-width': radius * .27 });
       vinyl.replaceChildren(painted('record-disc', -radius, -radius, radius * 2, radius * 2), label);
     };
     load();
@@ -211,7 +212,9 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     if (landed) return ready(!!saved?.rim);
     let setting = initial;
     let shot = recordThrow(aisle, album, setting);
-    let comparing = false;
+    // A sleeve can be tried against the current aim without committing
+    // a swap. Only choosing it changes the saved record.
+    let preview: number | null = null;
     let reference: number | null = null;
     let thrown = false;
     const commit = (): void => {
@@ -254,9 +257,10 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     const trace = (full: boolean): void => {
       // The old sleeve leaves a faint trail at this exact aim. Hiding the
       // hint shortens both flights to their own visible sections.
-      if (reference !== null) path(reference, recordThrow(aisle, reference, setting), full, previous);
+      const ghost = preview === null ? reference : preview === album ? null : album;
+      if (ghost !== null) path(ghost, recordThrow(aisle, ghost, setting), full, previous);
       else previous.removeAttribute('d');
-      const { end, length, points } = path(album, shot, full, arc);
+      const { end, length, points } = path(preview ?? album, shot, full, arc);
       const last = points.at(-1)!, before = points.at(-2)!;
       const angle = Math.atan2(last.y - before.y, last.x - before.x) * 180 / Math.PI;
       setSvg(tip, { display: length < 1 ? 'inline' : 'none', transform: move(last) + ` rotate(${angle})` });
@@ -265,7 +269,8 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       scene.dataset.guide = length < 1 ? 'partial' : 'full';
     };
     const paint = (): void => {
-      shot = recordThrow(aisle, album, setting);
+      const shown = preview ?? album;
+      shot = recordThrow(aisle, shown, setting);
       power.querySelector('input')!.valueAsNumber = setting.power;
       loft.querySelector('input')!.valueAsNumber = setting.loft;
       trace(guided);
@@ -275,10 +280,12 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       pose(0);
       const tell = shot.hit === 'flour' ? puzzle.decoys[0][0] + ' · ' + v.low :
         shot.hit === 'window' ? puzzle.decoys[1][0] + ' · ' + v.glass :
-        scene.dataset.guide === 'partial' ? v.flight[album]! :
+        scene.dataset.guide === 'partial' ? v.flight[shown]! :
         shot.hit === 'baskets' ? shot.rim ? v.rim : v.level :
         end.x < aisle.cart.x ? v.short : end.x <= aisle.cart.x + aisle.cart.width ? v.low : v.over;
-      desk.status(comparing ? v.compare : tell, false);
+      // The highlighted sleeve already names the pressing. Leave the line
+      // below the board for the part of its flight the player can judge.
+      desk.status(preview === album ? v.compare : tell, false);
     };
     desk.hint(s.recordAim, teaching ? v.guide : v.partial, shown => {
       if (!thrown) {
@@ -287,6 +294,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       }
     });
     let pointer: number | null = null;
+    let beforeDrag = setting;
     const steer = (event: PointerEvent): void => {
       if (pointer !== event.pointerId || thrown) return;
       const at = pointIn(scene, event);
@@ -300,7 +308,8 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
     };
     desk.onPause(stop);
     scene.addEventListener('pointerdown', e => {
-      if (e.isPrimary && e.button === 0 && !thrown && !comparing) {
+      if (e.isPrimary && e.button === 0 && !thrown && preview === null) {
+        beforeDrag = setting;
         pointer = e.pointerId;
         scene.setPointerCapture(pointer);
         steer(e);
@@ -313,23 +322,55 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       change.setAttribute('aria-label', v.change + ' · ' + puzzle.albums[album]);
       change.title = puzzle.albums[album]!;
     };
+    const choose = (cover: number): void => {
+      preview = null;
+      if (cover !== album) {
+        reference = album;
+        album = cover;
+        nameSleeve();
+        commit();
+      }
+      desk.board.querySelector('.record-tray')!.replaceWith(controls);
+      load();
+      paint();
+      change.focus({ preventScroll: true });
+    };
+    desk.onEscape(() => {
+      if (preview !== null) choose(album);
+      else if (pointer !== null) {
+        pointer = null;
+        setting = beforeDrag;
+        paint();
+      } else return false;
+      return true;
+    });
     const change = desk.button(v.change, () => {
       stop();
-      comparing = true;
-      desk.status(v.compare, false);
+      const trySleeve = (cover: number) => {
+        if (cover === preview || !tray.isConnected) return;
+        preview = cover;
+        sleeves.forEach((sleeve, i) => sleeve.classList.toggle('trying', cover === i && i !== album));
+        load(cover);
+        paint();
+      };
       const sleeves = puzzle.albums.map((name, cover) => {
-        const button = desk.button(v.pressings[cover]!, () => {
-          comparing = false;
-          if (cover !== album) {
-            reference = album;
-            album = cover;
-            load();
-            nameSleeve();
-            commit();
-          }
-          tray.replaceWith(controls);
-          paint();
-          change.focus();
+        const button = desk.button(v.pressings[cover]!, () => choose(cover));
+        // Opening the tray places a sleeve under the pointer. Wait for
+        // deliberate motion before changing a keyboard player's preview.
+        button.addEventListener('pointermove', event => {
+          if (event.pointerType !== 'mouse' || cover === preview) return;
+          // Enter should pick the sleeve being previewed, even if the
+          // player switched from the arrows to a mouse mid-comparison.
+          if (tray.contains(document.activeElement)) button.focus({ preventScroll: true });
+          trySleeve(cover);
+        });
+        button.addEventListener('focus', () => trySleeve(cover));
+        button.addEventListener('keydown', event => {
+          if (event.altKey || event.ctrlKey || event.metaKey) return;
+          const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+          if (!step) return;
+          event.preventDefault();
+          sleeves[(cover + step + sleeves.length) % sleeves.length]!.focus();
         });
         button.dataset.cover = String(cover);
         button.setAttribute('aria-label', name + ' · ' + v.pressings[cover]);
@@ -337,8 +378,13 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
         return button;
       });
       const tray = el('div', { class: 'record-tray' }, sleeves);
+      tray.addEventListener('pointerleave', () => {
+        const focused = sleeves.findIndex(button => button === document.activeElement);
+        trySleeve(focused < 0 ? album : focused);
+      });
       controls.replaceWith(tray);
       sleeves[album]!.focus();
+      trySleeve(album);
     });
     const release = desk.button(v.release, () => {
       thrown = true;
@@ -352,8 +398,12 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       gleam.style.opacity = '0.3';
       const passing = time * (74 - RELEASE.x) / (at(time).x - RELEASE.x);
       audio.play('fling', .6, [.82, 1.2, .98][album]!);
+      const { nextTry } = s;
+      const end = at(time).x;
       launch({
         album, hit, miss, seconds: time,
+        advice: hit === 'flour' ? nextTry.records : end < aisle.cart.x ? nextTry.short :
+          end > aisle.cart.x + aisle.cart.width ? nextTry.overshot : nextTry.records,
         noise: shot.rim ? RECORD_RIM_NOISE : hit === 'window' ? RECORD_DECOY_NOISE[1] : RECORD_DECOY_NOISE[0],
         advance(dt) {
           elapsed = Math.min(time, elapsed + dt);

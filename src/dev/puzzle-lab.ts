@@ -107,7 +107,7 @@ function roundInfo(run: BeforeDark): string {
   return `${run.minutes} min · ${S().streetNoise.label} ${run.noise} · ${line('Essais', 'Tries')} ${run.left}`;
 }
 
-function open(spot: Spot, deal = round?.seed ?? fresh()): void {
+function open(spot: Spot, deal = round?.seed ?? fresh(), withHint = false): void {
   if (!ready || round && (!round.left || round.earned(spot.key) || spot.id !== round.place)) return;
   panel?.close();
   const s = S();
@@ -154,7 +154,7 @@ function open(spot: Spot, deal = round?.seed ?? fresh()): void {
       const bill = () => ({
         spent, noise, ...(round && { street: round.noise, divertedAt: round.divertedAt, retry: round.left > 0, info: roundInfo(round) }),
       });
-      present(() => current.showFailure(message, () => open(spot, deal), {
+      present(() => current.showFailure(message, again => open(spot, deal, again.hint), {
         practice: bill(),
         ...(round?.canDistract(noise) && { lure: () => {
           if (!round.distract(noise)) return null;
@@ -179,7 +179,7 @@ function open(spot: Spot, deal = round?.seed ?? fresh()): void {
   panel = current;
   ui.append(current.root);
   render();
-  current.focus();
+  current.focus(withHint);
 }
 
 /** A first lap samples every gesture. Then visit the other rooms before returning to unfinished deals. */

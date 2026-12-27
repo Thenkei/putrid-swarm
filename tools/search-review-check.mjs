@@ -117,7 +117,19 @@ async function visit(lang,touch) {
     await lift(false);
     assert.equal(await page.locator('.review-photo .search-window').getAttribute('data-step'),'2');
     const second=await read();
-    await act('.salvage-retry');
+    if (touch) await act('.salvage-retry');
+    else {
+      await page.keyboard.press('r');
+      assert.deepEqual(await read(),second,'R never spends campaign time');
+      await page.keyboard.press('h');
+      await page.locator('.attempt-frozen .salvage-note').waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('.salvage-retry').focus();
+      await page.keyboard.down('Enter');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      assert.ok(await page.locator('.salvage-note').isVisible(),'retry keeps a requested hint');
+    }
     assert.equal(await page.locator('.salvage-photo .search-window').getAttribute('data-step'),'2');
     await shot('listening');
     const retry=prepareSearch(second,0).value;

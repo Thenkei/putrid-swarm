@@ -40,13 +40,13 @@ try {
       const wire = () => cells.evaluateAll(nodes => nodes.map(button => button.ariaLabel));
       const first = cells.nth(path[0]);
       const finger = touch ? await fingerOn(page) : null;
+      const direction = { [side]: 'ArrowDown', [-side]: 'ArrowUp', 1: 'ArrowRight', '-1': 'ArrowLeft' };
       const draw = async (steps, cable = false) => {
         const reverse = steps[0] === path.at(-1);
         if (mode === 'keys') {
           await first.focus();
           if (reverse) await page.keyboard.press('End');
-          const keys = { [side]: 'ArrowDown', [-side]: 'ArrowUp', 1: 'ArrowRight', '-1': 'ArrowLeft' };
-          for (let i = 1; i < steps.length; i++) await page.keyboard.press(keys[steps[i] - steps[i-1]]);
+          for (let i = 1; i < steps.length; i++) await page.keyboard.press(direction[steps[i] - steps[i-1]]);
         } else {
           const points = await Promise.all(steps.map(index => middle(cells.nth(index))));
           if (cable) points.unshift(await middle(page.locator(reverse ? '.wire-finish' : '.wire-start')));
@@ -65,10 +65,37 @@ try {
       const firstStraight = [5, 10].includes(board.tiles[path[0]]);
       const wrong = PORTS.map(port => circuitStep(path[0], port, side))
         .find(cell => cell !== null && (cell === path[0] + 1) !== firstStraight);
-      await draw([path[0], wrong]);
+      await draw([path[0], wrong], mode === 'mouse');
       assert.ok(await first.evaluate(cell => cell.classList.contains('snag')));
       assert.ok(await fit.isDisabled());
       await shot(mode + '-snag');
+      if (!touch) {
+        const stop = page.locator('.wire-stop');
+        const tip = () => cells.evaluateAll(nodes => nodes.findIndex(n => n.matches('.tip:focus')));
+        assert.ok(await stop.isVisible());
+        assert.equal(await tip(), path[0], 'a wrong exit leaves the pencil at the last good contact');
+        assert.equal(await page.locator('.wire-grid .planned').count(), 1);
+        // Continue a mouse stroke with one arrow or a keyboard path with a click.
+        if (mode === 'mouse') await page.keyboard.press(direction[path[1] - path[0]]);
+        else await cells.nth(path[1]).click();
+        assert.equal(await tip(), path[1]);
+        assert.ok(!await stop.isVisible());
+        await page.keyboard.press('Backspace');
+        assert.equal(await tip(), path[0]);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.wire-grid:not(.planning)').count(), 1);
+        if (mode === 'mouse') {
+          const { x, y } = await middle(page.locator('.wire-finish'));
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await page.keyboard.press('Escape');
+          await page.mouse.up();
+          assert.ok(await cells.nth(path.at(-1)).evaluate(cell => cell === document.activeElement));
+          assert.equal(await page.locator('.wire-grid.planning').count(), 0, 'lifting after cancel cannot draw or turn');
+        }
+        assert.equal((await read()).paidSearch, undefined);
+        await draw([path[0], wrong]);
+      }
       if (mode !== 'keys') {
         await pressThing(first);
         await page.evaluate(() => window.dispatchEvent(new Event('blur')));
@@ -110,6 +137,12 @@ try {
       else for (let i = 0; i < manual; i++) await spare.press('Space');
       if (manual) assert.equal((await read()).paidSearch.move.turns, manual);
       const wires = await wire(), before = await read();
+      if (mode === 'keys') {
+        await draw(path.slice(0, 3));
+        await page.keyboard.press('Escape');
+        assert.deepEqual((await read()).paidSearch, before.paidSearch, 'Escape leaves paid turns alone');
+        assert.deepEqual(await wire(), wires);
+      }
       await draw([path[0], path[1], path[0], ...path.slice(1)], mode === 'mouse');
       assert.ok(await fit.isEnabled(), await status());
       assert.deepEqual(await wire(), wires, 'preview leaves pieces untouched');
@@ -201,9 +234,14 @@ try {
           const target = path.at(-1 - steps);
           assert.ok(ordered.includes(target));
           // A wrong committed bypass fails. Uncommitted choices are reversible.
+          const bypassHint = !touch && await page.locator('.salvage-note').textContent();
           await press(cells.nth(ordered.find(i => i !== target)));
           await press(test);
           await page.locator('.search-review').waitFor();
+          if (!touch) {
+            assert.equal(await page.locator('.review-advice').textContent(), bypassHint);
+            await shot('siren-advice');
+          }
           await load(saved);
           await panel.waitFor();
           await press(cells.nth(target));

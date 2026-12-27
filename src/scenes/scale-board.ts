@@ -180,6 +180,16 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     show();
   };
   desk.onPause(release);
+  desk.onEscape(() => {
+    if (!grip && replacing === undefined) return false;
+    if (grip) release();
+    if (replacing !== undefined) {
+      replacing = undefined;
+      paint();
+      swap.focus({ preventScroll: true });
+    }
+    return true;
+  });
   const over = (event: PointerEvent, fromPan: boolean): boolean => {
     const rect = (fromPan ? shelf : scene).getBoundingClientRect();
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) return false;
@@ -295,10 +305,13 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const transfer = (index: number, from: DOMRect, to: Element, outward: boolean): void => {
     const box = bench.getBoundingClientRect(), end = to.getBoundingClientRect();
     const item = el('i', { class: 'scale-transfer', style: { backgroundImage: cssProp(looks[index]!.art) } });
+    // The stage scales with the desktop window. Animate in the bench’s
+    // own pixels, or a load will jump past the pan on a large display.
+    const scale = bench.clientWidth / box.width;
     const size = outward ? from : end;
-    item.style.width = `${size.width}px`;
-    item.style.height = `${size.height}px`;
-    const point = (rect: DOMRect) => ({ x: rect.x + rect.width / 2 - box.x, y: rect.y + rect.height / 2 - box.y });
+    item.style.width = `${size.width * scale}px`;
+    item.style.height = `${size.height * scale}px`;
+    const point = (rect: DOMRect) => ({ x: (rect.x + rect.width / 2 - box.x) * scale, y: (rect.y + rect.height / 2 - box.y) * scale });
     const a = point(from), b = point(end);
     const at = (x: number, y: number) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%)` });
     bench.append(item);
@@ -363,6 +376,13 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
     }
     button.append(ticket, icon, el('b'));
     handle(button, index, false);
+    button.addEventListener('keydown', event => {
+      if (grip || event.altKey || event.ctrlKey || event.metaKey) return;
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      event.preventDefault();
+      buttons[(index + step + buttons.length) % buttons.length]!.focus({ preventScroll: true });
+    });
     button.addEventListener('focus', () => { if (!grip && button.matches(':focus-visible')) show(index); });
     button.addEventListener('blur', () => { if (!grip) show(); });
     return button;

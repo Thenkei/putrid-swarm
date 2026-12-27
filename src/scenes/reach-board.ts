@@ -159,7 +159,12 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     svg('path', { d: 'M-4 -24L0 -18L4 -24M-4 36L0 30L4 36' }),
     svg('path', { class: 'reach-alarm', d: 'M-4 -43L-3 -57M3 -39L12 -51M9 -33L23 -38' }),
   ]);
-  const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), edge, carried, arm, ...scene.over])]);
+  // Two chalk cuts meet when the fingers close. A hand withdrawn empty
+  // leaves its last cut in place for one glance at how far short it fell.
+  const cut = svg('path', { class: 'reach-cut' });
+  const gap = svg('path', { class: 'reach-distance' });
+  const contact = svg('g', { class: 'reach-contact' }, [gap, cut]);
+  const pictureOf = view(`reach-scene reach-${trap}`, [svg('g', {}, [...scene.behind, ...things.map(({ wanted }) => wanted), edge, carried, arm, ...scene.over, contact])]);
 
   const trace = el('b', { class: 'reach-trace' });
   const track = el('div', { class: 'scene-track' }, [trace]);
@@ -171,6 +176,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   wait.setAttribute('aria-description', s.listen);
   wait.setAttribute('aria-keyshortcuts', 'ArrowLeft');
   let grip: { owner: number | string; age: number; x: number; phase: 'tap' | 'listen' | 'reach' } | null = null;
+  let restoreWait = false;
   const bench = el('div', { class: 'scene-bench' }, [strip, el('div', { class: 'scene-actions' }, [hold, wait])]);
   bench.prepend(pictureOf);
 
@@ -200,6 +206,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   let sinceLift: number = MOTION.rise;
   // Under the beat, a chalk line records the last trip past the lip. The notch is the release.
   let trip: { start: number; release?: number; end?: number } | null = null;
+  let short: { depth: number; until: number } | null = null;
   let from: Point = { x: PINCH.back, y: PINCH.y };
   let grabbedAt = 0;
   const underBy = (): number => Math.max(0, (reach.depth - REACH.lip) / (1 - REACH.lip));
@@ -222,14 +229,21 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     const listening = grip?.phase === 'listen';
     bench.classList.toggle('reach-listening', reach.listening);
     const signal = typeof grip?.owner === 'number' ? s.slide : s.key;
-    const label = sliding ? (reach.laden ? s.back : s.reaching)
+    const withdraw = reach.reaching && (reach.laden || (danger && reach.depth > REACH.lip));
+    const label = sliding ? (withdraw ? s.back : s.reaching)
       : listening ? (reach.opening ? signal : reach.listening ? s.listening : s.parked)
       : reach.waiting ? s.withdraw : s.wait;
     if (wait.textContent !== label) wait.textContent = label;
     wait.disabled = !!reach.caught || reach.brought === REACH_THINGS || (!sliding && (reach.reaching || reach.depth > REACH.lip));
+    // Disabling Wait on the way out blurs it. Continue from the same
+    // control unless the player chose to put the focus elsewhere.
+    if (restoreWait && !wait.disabled) {
+      restoreWait = false;
+      if (document.activeElement === document.body && document.hasFocus()) wait.focus({ preventScroll: true });
+    }
     wait.setAttribute('aria-pressed', String(reach.waiting || sliding));
-    const withdraw = reach.reaching && (reach.laden || (danger && reach.depth > REACH.lip));
-    const action = reach.caught ? s.miss[reach.caught] : withdraw ? s.back : reach.opening ? s.now : s.hold;
+    hold.disabled = sliding;
+    const action = reach.caught ? s.miss[reach.caught] : withdraw && !sliding ? s.back : reach.opening ? s.now : s.hold;
     if (hold.textContent !== action) {
       if (reach.opening) audio.play('hand', 0.4, 1.3);
       hold.textContent = action;
@@ -246,6 +260,19 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     const hand = { x: pinchAt(reach.depth, PINCH.things[fetching]!), y: PINCH.y - lifted - raised * underBy() + 5 * swing * weight - 5 * press };
     const wrist = 4 * press - 6 * swing * weight;
     setSvg(arm, { transform: `${move(hand)} rotate(${wrist.toFixed(1)})` });
+    const marking = !reach.caught && (short !== null || (reach.reaching && reach.depth > REACH.lip));
+    setSvg(contact, { display: marking ? 'inline' : 'none' });
+    if (marking) {
+      const x = PINCH.things[fetching]!;
+      const distance = pinchAt(short?.depth ?? reach.depth, x) - x;
+      const end = distance.toFixed(1);
+      contact.classList.toggle('reach-short', !!short);
+      setSvg(contact, { transform: move({ x, y: PINCH.y - raised + 43 }) });
+      setSvg(gap, { d: `M0 0H${end}` });
+      setSvg(cut, { d: reach.laden
+        ? 'M-5 0L-1 4L6 -6M12 -1L29 -1L22 -7M29 -1L22 5'
+        : `M-5 -6L0 -1L5 -6M${end} 1l-5 5m5 -5l5 5` });
+    }
     pictureOf.dataset.hand = reach.laden ? 'laden' : 'empty';
     setSvg(open, { display: reach.laden ? 'none' : 'inline' });
     setSvg(shut, { display: reach.laden ? 'inline' : 'none' });
@@ -281,14 +308,22 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
 
   const take = (): void => {
     if ((grip && grip.phase !== 'reach') || reach.reaching || !desk.gesture()) return;
+    short = null;
+    restoreWait = false;
     reach.reach();
-    showHeld(hold, true);
+    showHeld(hold, grip?.phase !== 'reach');
     save();
     count();
   };
   const letGo = (): void => {
     if (!reach.reaching) return;
-    if (trip && reach.depth > REACH.lip) trip.release = time;
+    if (trip && reach.depth > REACH.lip) {
+      trip.release = time;
+      if (!reach.laden) {
+        short = { depth: reach.depth, until: time + 1.4 };
+        desk.status(s.early, false);
+      }
+    }
     reach.release();
     showHeld(hold, false);
   };
@@ -297,6 +332,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
 
   const park = (listen: boolean): void => {
     if (wait.disabled || !desk.gesture()) return;
+    short = null;
     if (listen) reach.listen();
     else if (reach.waiting) reach.release();
     else reach.waitAtEdge();
@@ -312,7 +348,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     if (!grip && !wait.disabled) grip = { owner, age: 0, x, phase: 'tap' };
   };
   const slide = (): void => {
-    if (grip?.phase !== 'listen' || !reach.opening) return;
+    if (!grip || grip.phase === 'reach' || !reach.opening) return;
     grip.phase = 'reach';
     take();
     draw();
@@ -320,8 +356,10 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   const end = (tap: boolean): void => {
     const phase = grip?.phase;
     grip = null;
-    if (phase === 'reach') letGo();
-    else if (phase === 'listen') {
+    if (phase === 'reach') {
+      restoreWait = document.activeElement === wait;
+      letGo();
+    } else if (phase === 'listen') {
       reach.stopListening();
       count();
     }
@@ -338,9 +376,13 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     if (grip.x - event.clientX >= SLIDE) slide();
   });
   wait.addEventListener('keydown', event => {
-    if (event.key === 'ArrowLeft' && grip?.phase === 'listen') {
+    if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      if (!event.repeat) slide();
+      if (event.repeat || !reach.opening) return;
+      // A parked hand may take the signal directly. An arrow held before
+      // the signal never dives under on keyboard repeat.
+      if (!grip) start(event.key);
+      slide();
     } else if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
       if (!event.repeat) start(event.key);
@@ -363,6 +405,10 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
     }
     const events = reach.update(dt);
     time += reach.elapsed;
+    if (short && time >= short.until) {
+      short = null;
+      count();
+    }
     sinceLift += reach.elapsed;
     for (const each of marks) each.age += reach.elapsed;
     for (const thing of things) thing.flight = Math.min(1, thing.flight + dt / (FLIGHT_SECONDS * (.8 + .35 * thing.heft)));

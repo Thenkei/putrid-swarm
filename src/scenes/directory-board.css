@@ -30,6 +30,11 @@
   border: 1.5px solid #8a3215; border-radius: 48% 53% 46% 57%;
 }
 .post-stops .post-error { background: #962f20; color: #fff3da; }
+.post-stops .post-stranded { color: #8d2917; }
+.post-stops .post-stranded::after {
+  content: ''; position: absolute; inset: 52% 12% auto;
+  height: 2px; background: currentColor; rotate: -25deg;
+}
 .post-stops .post-error::after {
   content: '×'; position: absolute; top: -6px; right: -3px;
   width: 14px; border-radius: 50%; color: #802018; background: #fff3da; font: bold 15px/14px sans-serif;
@@ -46,6 +51,8 @@
 .scavenge .post-map .salvage-piece {
   font-size: 22px; background: #37623320; border-color: #79b56b77;
 }
+/* A focus ring in the gutter would cover a closed street. */
+.scavenge .post-map .salvage-piece:focus-visible { outline-width: 2px; outline-offset: -2px; }
 .post-map button.post-near { border-style: dashed; border-color: #d3ff99; }
 .scavenge .post-map button.post-goal {
   color: #ffe59d; border-color: #ffc968; background: #d58e202e;
@@ -55,7 +62,20 @@
   background: #b6ec85; color: #092511; box-shadow: inset 0 0 10px #4c891699; text-shadow: none;
 }
 .scavenge .post-map button.post-last { background: #e6ffc7; color: #122814; }
-.salvage-case[data-hint] .post-map button.post-goal[aria-pressed=false]::before {
+.scavenge .post-map button[aria-invalid], .scavenge .post-map button.post-refused {
+  color: #ffe8be; background: #68250e; border-color: #ff9165;
+  box-shadow: inset 0 0 10px #e5602f66; text-shadow: 0 0 5px #ff9165aa;
+}
+.scavenge .post-map button.post-refused {
+  background: #441c13a8; border-style: dashed; box-shadow: none;
+}
+.scavenge .post-map button:is([aria-invalid], .post-refused)::before {
+  content: ''; position: absolute; left: 9%; top: 50%; translate: 0 -50%;
+  width: 10px; height: 10px; pointer-events: none;
+  background: linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
+}
+.salvage-case[data-hint] .post-map button.post-goal[aria-pressed=false]:not(.post-refused)::before {
   content: ''; position: absolute; pointer-events: none; inset: 3px;
   border: 2px solid #ffdc8c;
   mask: linear-gradient(90deg, #000 9px, transparent 9px calc(100% - 9px), #000 0),
@@ -97,9 +117,11 @@
 .post-map button[data-link='-3']::after { top: -11px; rotate: -90deg; }
 @media (prefers-reduced-motion: no-preference) {
   .post-map .post-knock { animation: post-rattle .22s ease-out; }
+  .post-map button[data-link]:not([data-link=""])::after { animation: post-link .15s steps(3) both; }
   .post-stops .post-used[data-stop=""] { animation: post-ink .18s ease-out; }
 }
 @keyframes post-rattle { 25% { translate: 2px; } 60% { translate: -2px; } }
+@keyframes post-link { from { scale: .6; filter: brightness(1.7); } }
 @keyframes post-ink { from { opacity: .35; translate: -3px -3px; } }
 .scavenge .directory-screen .post-send:enabled { color: #14240e; background: #ceff97; }
 @container play (max-width: 360px) {

@@ -182,7 +182,13 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
 
   const path: number[] = [];
   const chalk = svg('polyline');
-  const sketch = layer('wire-sketch', [chalk]);
+  // Point the stub at the rejected contact. Keep the cross upright even
+  // when the player tried to jump diagonally across the board.
+  const cross = svg('path', { d: 'M.44 -.06L.56 .06 M.56 -.06L.44 .06' });
+  const stop = svg('g', { class: 'wire-stop' }, [
+    svg('path', { d: 'M.08 0H.37' }), svg('circle', { cx: .5, r: .14 }), cross,
+  ]);
+  const sketch = layer('wire-sketch', [chalk, stop]);
   const test = desk.button(s.routeTest, () => {
     tested = true;
     test.disabled = true;
@@ -191,7 +197,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
       const wrong = contacts.find((cell, i) => cell !== answer[i]);
       if (wrong === undefined) return desk.succeed();
       buttons[wrong]!.classList.add('missed-choice');
-      return desk.miss(fmt(checks[check.kind].miss, { n: check.steps ?? 0 }), grid);
+      return desk.miss(fmt(checks[check.kind].miss, { n: check.steps ?? 0 }), grid, checks[check.kind].hint);
     }
     const { blocked, end, complete, cells } = liveContact(board);
     if (complete) return desk.succeed();
@@ -199,7 +205,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     buttons[index]!.classList.add('missed-choice');
     desk.miss(cells.length ? test.title : s.inletBlocked, grid);
   });
-  const clear = el('button', { class: 'salvage-piece', text: p.clear, onClick: () => { reset(); buttons[start]!.focus(); } });
+  const clear = el('button', { class: 'salvage-piece', text: p.clear, onClick: () => cancelDraft() });
   const apply = el('button', { class: 'salvage-piece wire-fit', text: p.fit, onClick: () => {
     const plan = planCircuit(board, path, turns);
     if (plan.state !== 'complete') return;
@@ -213,10 +219,26 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
   } });
   const actions = el('div', { class: 'wire-actions' }, [clear, apply]);
 
-  // A preview never changes a tile, its ports or a save. Backtracking erases the pencil line.
-  const preview = (): void => {
+  // Reject only the stroke, not the draft. The next click or arrow still
+  // starts from the last good contact. Even its loose rotor stays put.
+  let rejected: number | undefined;
+  const preview = (next?: number): void => {
+    const plan = planCircuit(board, next === undefined ? path : [...path, next], turns);
+    rejected = undefined;
+    if (next !== undefined) {
+      if (plan.errorAt === undefined) path.push(next);
+      else rejected = next;
+    }
     const active = path.length > 0;
-    const plan = planCircuit(board, path, turns);
+    const tip = path.at(-1);
+    const drawn = rejected === undefined ? plan : planCircuit(board, path, turns);
+    if (rejected !== undefined && tip !== undefined) {
+      const dx = rejected % side - tip % side;
+      const dy = Math.floor(rejected / side) - Math.floor(tip / side);
+      const degrees = Math.atan2(dy, dx) * 180 / Math.PI;
+      setSvg(stop, { transform: `translate(${center(tip)}) rotate(${degrees})` });
+      setSvg(cross, { transform: `rotate(${-degrees} .5 0)` });
+    } else stop.removeAttribute('transform');
     if (active && test.parentNode) {
       test.replaceWith(actions);
       // Changing the preview must not replay old rotations when the pencil lifts.
@@ -226,9 +248,9 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     grid.classList.toggle('planning', active);
     buttons.forEach((button, i) => {
       button.classList.toggle('planned', path.includes(i));
-      button.classList.toggle('tip', path.at(-1) === i);
+      button.classList.toggle('tip', tip === i);
       button.classList.toggle('snag', active && plan.errorAt === i);
-      const n = plan.rotations[i]!;
+      const n = drawn.rotations[i]!;
       button.style.setProperty('--twist', String(n));
       if (n) {
         button.dataset.twist = String(n);
@@ -238,7 +260,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
         button.removeAttribute('aria-description');
       }
     });
-    if (!active) { draw([]); return count(); }
+    if (tip === undefined) { draw([]); return count(); }
     const reverse = path[0] === goal;
     const left = `0,${board.inlet + .5}`, right = `${side},${board.outlet + .5}`;
     const points = [reverse ? right : left, ...path.map(center)];
@@ -250,7 +272,9 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
         if (plan.state === 'straight') message = reverse ? p.cableStraight : p.lampStraight;
         if (plan.state === 'elbow') message = p.lampElbow;
       }
-      desk.status(fmt(message, { n: plan.errorAt + 1 }), true);
+      const reason = fmt(message, { n: plan.errorAt + 1 });
+      buttons[tip]!.setAttribute('aria-description', reason);
+      desk.status(reason, true);
       audio.play('deny', .35);
       return;
     }
@@ -265,15 +289,24 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     path.length = 0;
     preview();
   };
+  const cancelDraft = (): boolean => {
+    if (!path.length) return false;
+    const origin = path[0]!;
+    grip = null;
+    reset();
+    buttons[origin]!.focus({ preventScroll: true });
+    return true;
+  };
+  desk.onEscape(cancelDraft);
   const visit = (cell: number): void => {
-    if (cell === path.at(-1)) return;
+    if (cell === (rejected ?? path.at(-1))) return;
     const prior = path.indexOf(cell);
-    if (prior >= 0) path.length = prior + 1;
-    else {
-      if (path.length && planCircuit(board, path, turns).state !== 'open') return;
-      path.push(cell);
+    if (prior >= 0) {
+      path.length = prior + 1;
+      preview();
+    } else if (!path.length || planCircuit(board, path, turns).state === 'open') {
+      preview(cell);
     }
-    preview();
   };
   const buttons = tiles.map((_, index) => {
     // Once the pencil is down, lifting a finger to see under it and tapping
@@ -288,12 +321,16 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
         audio.play('bolt_seat', .46);
         return;
       }
-      if (path.length) return visit(index);
+      if (path.length) {
+        visit(index);
+        buttons[path.at(-1)!]!.focus({ preventScroll: true });
+        return;
+      }
       if (!desk.gesture()) return;
       audio.play('click');
       commit(tiles.map((_, i) => Number(i === index)));
     } });
-    button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Home End Backspace Enter');
+    button.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowRight ArrowDown ArrowLeft Home End Backspace Enter Escape');
     if (index === start || index === goal) button.classList.add('wire-inlet');
     return button;
   });
@@ -320,10 +357,11 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
       path.length = 0;
-      visit(event.key === 'Home' ? start : goal);
+      preview(event.key === 'Home' ? start : goal);
     } else if (event.key === 'Backspace' && path.length) {
       event.preventDefault();
-      path.pop();
+      if (path.length === 1 && rejected === undefined) { cancelDraft(); return; }
+      if (rejected === undefined) path.pop();
       preview();
     } else {
       const port = ARROWS[event.key];
@@ -351,20 +389,24 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     if (cell === undefined) return;
     if (!grip.tracing) {
       if (cell === grip.from) return;
-      if (path.length ? !path.includes(grip.from) : grip.from !== start && grip.from !== goal) {
+      if (!path.length && grip.from !== start && grip.from !== goal) {
         grip = null;
-        if (!path.length) desk.status(p.begin, false);
+        desk.status(p.begin, false);
         return;
       }
       grip.tracing = true;
       visit(grip.from);
     }
     const last = path.at(-1);
-    if (last === undefined || last === cell) return;
+    if (last === undefined || cell === (rejected ?? last)) return;
+    if (last === cell) return visit(cell);
     const stride = Math.floor(cell / side) === Math.floor(last / side) ? 1 : cell % side === last % side ? side : 0;
     if (stride) {
       const step = stride * Math.sign(cell - last);
-      for (let i = last + step; i !== cell; i += step) visit(i);
+      for (let i = last + step; i !== cell; i += step) {
+        visit(i);
+        if (rejected !== undefined) return;
+      }
     }
     visit(cell);
   };
@@ -377,7 +419,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
       grip = { pointer: event.pointerId, from, tracing };
       if (tracing) {
         path.length = 0;
-        visit(from);
+        preview(from);
       }
     }
   }, event => {
@@ -387,6 +429,7 @@ export function circuitBoard(desk: SearchDesk, shape: CircuitShape, rng: Rng, ke
     const { from, tracing } = grip;
     grip = null;
     if (event.type !== 'pointerup') return;
+    if (tracing && path.length) buttons[path.at(-1)!]!.focus({ preventScroll: true });
     if (!tracing && at(event) === from) buttons[from]!.click();
   });
   grid.addEventListener('pointermove', event => {

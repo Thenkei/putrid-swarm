@@ -38,7 +38,11 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
     map.setAttribute('role', 'group');
     map.setAttribute('aria-label', p.head);
     const counter = el('span', { class: 'post-count' });
-    const undo = desk.button(p.erase, () => { path.pop(); changed(); });
+    const undo = desk.button(p.erase, () => {
+      const erased = path.pop()!;
+      changed();
+      buttons[path.at(-1) ?? erased]!.focus({ preventScroll: true });
+    });
     const send = desk.button(p.send, () => {
       const wrong = missedStop(route, path);
       if (wrong >= 0) {
@@ -75,10 +79,19 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       buttons[a]!.append(marker);
       for (const i of [a, b]) buttons[i]!.setAttribute('aria-description', closure(a, b));
     }
-    const paint = (): void => {
+    const clearBump = (): void => {
       map.querySelector('.post-knock')?.classList.remove('post-knock');
+      map.querySelector('.post-refused')?.classList.remove('post-refused');
+    };
+    const paint = (): void => {
+      clearBump();
       const wrong = missedStop(route, path);
       const target = wrong === path.length ? postTarget(route, path) : undefined;
+      // Mark the same entry in pencil and on screen. Only flag what the slip
+      // already tells us, never check whether the next choice would work.
+      const problem = target?.state === 'far' ? path.length - 1
+        : target?.state === 'used' ? path.indexOf(target.cell) : wrong;
+      const from = path.at(-1);
       counter.textContent = path.length + ' / ' + length;
       undo.disabled = !path.length;
       send.disabled = path.length !== length;
@@ -86,10 +99,12 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         const step = path.indexOf(i);
         const next = path[step + 1];
         button.setAttribute('aria-pressed', String(step >= 0));
+        if (step >= 0 && step === problem) button.setAttribute('aria-invalid', 'true');
+        else button.removeAttribute('aria-invalid');
         button.dataset.link = step < 0 || next === undefined ? '' : String(next - i);
         button.classList.toggle('post-goal', i === target?.cell);
-        button.classList.toggle('post-last', i === path.at(-1));
-        const from = path.at(-1);
+        button.classList.toggle('post-last', i === from);
+        button.toggleAttribute('data-initial-focus', i === from);
         const near = step < 0 && from !== undefined && path.length < length && streetOpen(route.closed, i, from);
         button.classList.toggle('post-near', near);
         // A missing address offers every open street, even the dead ends.
@@ -101,6 +116,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
         const mismatch = cell !== undefined && route.slip[i] !== null && route.stops[cell] !== route.slip[i];
         mark.classList.toggle('post-used', cell !== undefined && !mismatch);
         mark.classList.toggle('post-error', mismatch);
+        mark.classList.toggle('post-stranded', cell !== undefined && i === problem && !mismatch);
         mark.classList.toggle('post-goal', i === target?.index);
         mark.classList.toggle('post-next', i === path.length);
         if (route.slip[i] === null) mark.textContent = cell === undefined ? '○' : String(route.stops[cell]);
@@ -121,19 +137,19 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       if (!desk.gesture()) return;
       const at = path.indexOf(i);
       if (at >= 0) {
-        if (at === path.length - 1) return;
+        if (at === path.length - 1) return paint();
         path.length = at + 1;
       } else {
         if (path.length === length) return;
-        if (path.length && !neighbours(i, path.at(-1)!)) {
-          desk.status(p.adjacent, true);
-          return;
-        }
         const from = path.at(-1);
         if (from !== undefined && !streetOpen(route.closed, from, i)) {
-          buttons[Math.min(from, i)]!.querySelector('.post-barrier')?.classList.add('post-knock');
+          clearBump();
+          const adjacent = neighbours(from, i);
+          if (adjacent) buttons[Math.min(from, i)]!.querySelector('.post-barrier')?.classList.add('post-knock');
+          buttons[i]!.classList.add('post-refused');
           audio.play('deny', .35);
-          desk.status(closure(from, i), true);
+          desk.status(adjacent ? closure(from, i) : p.adjacent, true);
+          buttons[from]!.focus({ preventScroll: true });
           return;
         }
         path.push(i);
@@ -162,7 +178,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
           if (path.at(-1) !== crossed) return;
         }
       }
-      if (i !== path.at(-1)) visit(i);
+      if (i !== path.at(-1) || map.querySelector('.post-refused')) visit(i);
     };
     map.addEventListener('pointerdown', e => {
       if (!e.isPrimary || e.button !== 0 || buttons[0]!.disabled) return;
@@ -175,7 +191,12 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
       for (const sample of e.getCoalescedEvents?.() ?? []) touch(sample);
       touch(e);
     });
-    map.addEventListener('pointerup', touch);
+    map.addEventListener('pointerup', e => {
+      if (drawing?.id !== e.pointerId) return;
+      touch(e);
+      // Continue a drag with the arrows from its end, not the initial key.
+      if (path.length) buttons[path.at(-1)!]!.focus({ preventScroll: true });
+    });
     map.addEventListener('lostpointercapture', e => { if (drawing?.id === e.pointerId) drawing = null; });
     desk.onPause(() => { drawing = null; });
     keys.onkeydown = e => {
@@ -191,7 +212,7 @@ export function directoryBoard(desk: SearchDesk, length: number, rng: Rng, colle
     map.append(...buttons);
     keys.replaceChildren(map, el('div', { class: 'post-controls' }, [counter, undo, send]));
     paint();
-    buttons[0]!.focus();
+    buttons[path.at(-1) ?? 0]!.focus();
   };
 
   if (saved?.page === 'address') address();

@@ -39,7 +39,7 @@ function returnTime(option: SearchReview['now'], report: SearchReview) {
 
 /** Replace the spent puzzle with its consequences. The room photograph and
  * the noise meter belong to the same visit, including the record throw. */
-export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: string, message: string,
+export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: string, message: string, advice: string,
   retry: () => void, back: () => void, inspect: () => void, actions: ReviewActions) {
   const practice = 'practice' in actions;
   const report = practice ? undefined : actions.report;
@@ -61,6 +61,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
   ]);
   const stamp = el('div', { class: 'review-stamp' }, [charge, noise]);
   const inspectButton = el('button', { class: 'review-inspect', text: L('Revoir le geste', 'Review attempt'), onClick: inspect });
+  inspectButton.setAttribute('aria-keyshortcuts', 'H ?');
   const art = el('aside', { class: 'review-photo' }, [windowView(photo.dataset.place, street, bill.divertedAt), inspectButton, stamp]);
   art.style.backgroundImage = photo.style.backgroundImage;
   art.style.backgroundPosition = photo.style.backgroundPosition;
@@ -85,6 +86,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
       ]),
       option && report ? returnTime(option, report) : null,
     ]);
+    if (kind === 'retry' && practice) button.setAttribute('aria-keyshortcuts', 'R');
     choices.append(button);
   };
 
@@ -104,7 +106,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
         const next = wind();
         if (!next) return;
         audio.play('alarm_clock', .7);
-        showSearchReview(root, photo, name, message, retry, back, inspect, next);
+        showSearchReview(root, photo, name, message, advice, retry, back, inspect, next);
       }, report?.lure ?? undefined);
   }
   if (!practice && report?.cover) {
@@ -130,7 +132,7 @@ export function showSearchReview(root: HTMLElement, photo: HTMLElement, name: st
     : L('Rester sur place', 'Back to the room'), onClick: back });
   root.replaceChildren(el('section', { class: 'search-review' }, [
     art, el('div', { class: 'review-page' }, [
-      heading, reason, summary,
+      heading, reason, choices.querySelector('.salvage-retry') && el('p', { class: 'review-advice', text: advice }), summary,
       report && choices.childElementCount ? banner : null, choices,
     ]), backButton,
   ]));

@@ -42,6 +42,7 @@ async function keyboard({ page, open, resume, read, collected, shot }) {
   await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).paidSearch?.move.brought === 1, SAVE);
   const first = (await read()).paidSearch;
   assert.deepEqual(first.move, { kind: 'reach', trips: 1, brought: 1 });
+  assert.ok(await wait.evaluate(button => button === document.activeElement), 'the next listen keeps the focus');
   await resume();
   await wait.waitFor();
   assert.equal(await wait.getAttribute('aria-pressed'), 'false');
@@ -49,6 +50,45 @@ async function keyboard({ page, open, resume, read, collected, shot }) {
   await bringOne(page);
   assert.equal(await collected(search, 'hardware', 'springbin'), minutes(SEARCH_HOURS));
   console.log('reach: keyboard listening, one grab, resume and a counted round at the original price');
+
+  const vice = await open('garage', 'workbench', { day: 6 });
+  await wait.focus();
+  const park = async () => {
+    await page.keyboard.down('Space');
+    // Sample the onset each frame. Polling a locator may pick up the
+    // closing frame and leave no time for the second physical gesture.
+    await page.waitForFunction(() => !!document.querySelector('.reach-opening'));
+    await page.keyboard.up('Space');
+  };
+  await park();
+  // A parked hand takes a fresh arrow directly. Releasing it immediately
+  // shows how far short the fingers stopped without pretending to take loot.
+  await page.keyboard.down('ArrowLeft');
+  await page.locator('.reach-contact').waitFor();
+  await page.keyboard.up('ArrowLeft');
+  await page.locator('.reach-short').waitFor();
+  await page.locator('.reach-wait:focus:enabled').waitFor();
+  assert.deepEqual((await read()).paidSearch.move, { kind: 'reach', trips: 1, brought: 0 });
+  await shot('short');
+  await park();
+  await page.keyboard.down('ArrowLeft');
+  await page.locator('.reach-scene[data-hand=laden]').waitFor();
+  await page.keyboard.up('ArrowLeft');
+  await page.waitForFunction(key => JSON.parse(localStorage.getItem(key)).paidSearch?.move.brought === 1, SAVE);
+  await page.locator('.reach-wait:focus:enabled').waitFor();
+  assert.deepEqual((await read()).paidSearch.move, { kind: 'reach', trips: 2, brought: 1 });
+
+  // A fresh left drag from Wait can take a recognised opening before the
+  // long-hold threshold. A short click still parks or withdraws as above.
+  const at = await middle(wait);
+  await page.mouse.move(at.x, at.y);
+  await park();
+  await page.mouse.down();
+  await page.mouse.move(at.x - 42, at.y);
+  await page.locator('.reach-scene[data-hand=laden]').waitFor();
+  await page.mouse.up();
+  assert.equal(await collected(vice, 'garage', 'workbench'), minutes(SEARCH_HOURS));
+  console.log('reach: empty-hand feedback, direct arrow and mouse slide from the edge');
 }
 
 async function touch({ page, open, read, shot }) {

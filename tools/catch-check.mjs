@@ -102,6 +102,29 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   assert.equal(await collected(bicycle, 'post', 'bicycle'), minutes(SEARCH_HOURS));
   console.log('letters: both out of the spokes by mouse, through a reload');
 
+  // Keep the pointer on the arc. A cancelled secondary grip neither
+  // spends a miss nor grabs on the eventual mouse-up.
+  const wheel = await open('grocery', 'trolley', { day: 6 });
+  const target = await middle(page.locator('.catch-arc'));
+  const right = { button: 'right' };
+  await page.mouse.move(target.x, target.y);
+  await page.mouse.down(right);
+  assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'true');
+  await page.keyboard.press('Escape');
+  await page.mouse.up(right);
+  assert.equal(await page.locator(AIM).getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(numbers(await status()), [0, 2]);
+  await brace(page, () => page.mouse.down(right));
+  await take(page, status, async () => {
+    await page.mouse.up(right);
+    assert.ok(await page.locator('.catch-grip').isVisible());
+    await shot('wheel-contact');
+  });
+  assert.deepEqual((await read()).paidSearch.move, { kind: 'timing', caught: 1, empty: 0 });
+  await take(page, status, press);
+  assert.equal(await collected(wheel, 'grocery', 'trolley'), minutes(SEARCH_HOURS));
+  console.log('wheel: cancelled a right grip, then braked on the painting and caught with either button');
+
   // The chairs, on the narrowest band. The first press for nothing is free, the second costs, the third brings the pile down.
   const chairs = await open('townhall', 'chairs', { day: 6 });
   const lost = async () => minutes(chairs.game.hoursLeft - (await read()).hoursLeft);
@@ -109,7 +132,9 @@ async function mouse({ page, read, resume, open, collected, shot, status }) {
   await inPicture();
   assert.deepEqual(numbers(await status()).slice(0, 4), [0, 2, 1, CATCH_FUMBLE.last], 'it counts as the button goes down');
   assert.equal(await page.locator('.catch-shut.catch-missed').count(), 1);
-  assert.ok(await page.locator('.catch-miss path').evaluate(path => path.getTotalLength() > 10), 'the miss is chalked back to the arc');
+  assert.ok(await page.locator('.catch-trail').evaluate(path => path.getTotalLength() > 10), 'the miss is chalked back to the arc');
+  assert.ok(await page.locator('.catch-heading').isVisible());
+  assert.ok(await page.locator('.catch-edge-mark').isVisible());
   await page.mouse.up();
   await page.mouse.down();
   await page.mouse.up();

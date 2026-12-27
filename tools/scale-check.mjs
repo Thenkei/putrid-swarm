@@ -94,6 +94,13 @@ try {
       await weigh(spare);
       const bed = page.locator('.scale-cargo');
       if (mode === 'keys') {
+        const before = await read();
+        await page.locator('.scale-swap').press('Enter');
+        await shelf.nth(1).press('ArrowLeft');
+        assert.ok(await shelf.first().evaluate(b => b === document.activeElement));
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.scale-swap').getAttribute('aria-pressed'),'false');
+        assert.deepEqual((await read()).paidSearch,before.paidSearch);
         await page.locator('.scale-swap').press('Enter');
         await shelf.nth(first).focus();
       } else {

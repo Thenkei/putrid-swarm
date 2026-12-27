@@ -29,7 +29,9 @@ export interface SearchDesk {
   everyFrame(step: (dt: number) => void): void;
   /** Called when the game loses the player's attention. */
   onPause(letGo: () => void): void;
+  /** Escape first backs out of an uncommitted gesture. Return false to leave the search. */
+  onEscape(cancel: () => boolean): void;
   succeed(): void;
   /** Ends the attempt; `struck` takes the blow before the results are shown. */
-  miss(message: string, struck: HTMLElement): void;
+  miss(message: string, struck: HTMLElement, advice?: string): void;
 }

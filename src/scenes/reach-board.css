@@ -29,6 +29,15 @@
   filter: drop-shadow(0 1px 1px #130a03) drop-shadow(0 0 1px #130a03);
 }
 .reach-alarm { display: none; }
+.reach-contact {
+  fill: none; stroke: #ffe4ad; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #170e08) drop-shadow(0 0 1px #170e08);
+}
+.reach-contact.reach-short { stroke: #ff9a67; }
+.reach-distance { stroke-width: 1.8; stroke-dasharray: 4 5; }
+.reach-laden .reach-cut { stroke: #fff3bb; stroke-width: 3; }
+.reach-urgent .reach-cut { stroke: #ffa569; }
 .reach-rest { display: none; pointer-events: none; stroke: #ffd888; stroke-width: 1.8; }
 .salvage-case[data-hint] .scene-bench:not([data-impact]) .reach-rest { display: inline; }
 .reach-warning .reach-alarm { display: inline; }

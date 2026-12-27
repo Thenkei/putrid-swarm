@@ -42,6 +42,25 @@ try {
       await page.keyboard.press(labels[7]);
       assert.deepEqual(await path(), [8]);
       await shot('barricade');
+      if (!touch) {
+        const focused = () => buttons.evaluateAll(nodes => nodes.indexOf(document.activeElement));
+        assert.equal(await page.locator('.post-refused').innerText(), labels[7]);
+        await stroke(8, 2);
+        assert.deepEqual(await path(), [8, 5, 2]);
+        assert.equal(await focused(), 2);
+        assert.equal(await page.locator('.post-knock, .post-refused').count(), 0);
+        assert.equal(await page.locator('.post-stranded').innerText(), labels[2]);
+        assert.equal(await page.locator('.post-map [aria-invalid]').innerText(), labels[2]);
+        await shot('stranded');
+        await page.keyboard.press('Backspace');
+        assert.equal(await focused(), 5);
+        assert.equal(await page.locator('.post-stranded, .post-map [aria-invalid]').count(), 0);
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Enter');
+        assert.deepEqual(await path(), [8, 5, 4], 'switch from a drag to correcting the route by keyboard');
+        await buttons.nth(8).click();
+        assert.deepEqual(await path(), [8]);
+      }
       const old = structuredClone(current);
       delete old.paidSearch.move.roadworks;
       await load(old);
@@ -55,6 +74,7 @@ try {
       await stroke(2);
       await stroke(0, 4);
       assert.deepEqual(await path(), [0], 'no jumps between taps, no inferred turn on a diagonal');
+      if (!touch) assert.equal(await page.locator('.post-refused').innerText(), labels[4]);
       await stroke(0, 2, 8);
       assert.deepEqual(await path(), [0, 1, 2, 5, 8], 'two straight swipes joined at a corner');
       await stroke(8, 2, 0);
@@ -68,6 +88,7 @@ try {
       assert.equal(await page.locator('.post-stops [data-stop=""].post-goal').count(), 0);
       await resume();
       await target.waitFor();
+      if (!touch) assert.equal(await page.locator('.post-map button:focus').innerText(), labels[route[1]]);
       assert.equal(await page.locator('.post-barrier').count(), 2);
       assert.deepEqual(await path(), route.slice(0, 2));
       if (touch) await page.setViewportSize({ width: 320, height: 568 });

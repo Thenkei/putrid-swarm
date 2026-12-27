@@ -188,6 +188,14 @@ function chalked(stage: Stage, from: number, width: number, nth: number): string
   return `M${[...edge(ARC_HALF), ...edge(-ARC_HALF).reverse()].join('L')}Z`;
 }
 
+/** Place a chalk stroke across the actual track, including on the way back
+ * from the end of a swing. On wheels at() also works across a full turn. */
+function onTrack(stage: Stage, position: number, nth: number, direction = 1): string {
+  const here = stage.at(position, nth);
+  const next = stage.at(position + .001 * direction, nth);
+  return `${move(here)} rotate(${Math.atan2(next.y - here.y, next.x - here.x) * 180 / Math.PI})`;
+}
+
 /** The catch: something swings or turns past, over and over, and is taken by a press as it goes through the arc. */
 export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, width: number, rng: Rng): void {
   const s = S().scavenge.catch;
@@ -219,17 +227,27 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   const dot = svg('circle', { class: 'catch-dot', r: 4.4 });
   const breath = svg('circle', { class: 'catch-breath', r: 9, pathLength: 1, 'stroke-dasharray': 1 });
   const ring = svg('circle', { class: 'catch-ring', r: 7.5 });
-  const trail = svg('path');
-  const miss = svg('g', { class: 'catch-miss' }, [trail, ring]);
+  const trail = svg('path', { class: 'catch-trail' });
+  // Keep the travel direction and the edge distinct even on a miss so
+  // close that the dotted trail vanishes underneath the player's ring.
+  const direction = svg('path', { class: 'catch-heading', d: 'M-19 0L-10 0M-14 -4L-9 0L-14 4' });
+  const edgeMark = svg('path', { class: 'catch-edge-mark', d: 'M0 -10L0 -5M0 5L0 10' });
+  const miss = svg('g', { class: 'catch-miss' }, [trail, ring, direction, edgeMark]);
+  // Keep the dot pinned between the fingers during the short flash.
+  const grip = svg('g', { class: 'catch-grip' }, [
+    svg('path', { d: 'M-4 -11L0 -7L4 -11M-4 11L0 7L4 11' }),
+    svg('circle', { r: 3.8 }),
+  ]);
   const picture = view(`catch-scene catch-${scene}`, [svg('g', {}, [
-    ...stage.behind, ...wanted, things, ...stage.over, kept, arc, entry.start, entry.end, miss, breath, dot, support,
+    ...stage.behind, ...wanted, things, ...stage.over, kept, arc, entry.start, entry.end, miss, grip, breath, dot, support,
   ])]);
   const button = el('button', { class: 'salvage-piece catch-take', text: action });
   const aimButton = el('button', { class: 'salvage-piece catch-aim', text: s.aim });
   const bench = el('div', { class: 'scene-bench' }, [el('div', { class: 'scene-actions' }, [button, aimButton])]);
   bench.prepend(picture);
 
-  let aiming: 'button' | 'support' | null = null;
+  // A secondary mouse grip owns the captured pointer until it lets go.
+  let aiming: 'button' | 'support' | number | null = null;
   let sincePress = Infinity;
   /** Which of them the arc is drawn for: it stays where one was taken until its light goes out. */
   let aimed = -1;
@@ -277,24 +295,26 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     if (!lit && !catching.done && aimed !== catching.caught) aim(catching.caught);
     const sought = !catching.done && aimed === catching.caught;
     const ready = sought && !lit && catching.withinReach;
-    const opportunity = sought && !lit && !aiming && catching.canBrace(clack());
+    const held = aiming !== null;
+    const opportunity = sought && !lit && !held && catching.canBrace(clack());
     bench.classList.toggle('catch-braceable', opportunity);
     bench.classList.toggle('catch-braced', catching.braced);
-    const label = aiming ? ready ? s.now : catching.braced ? s.braking : s.release : opportunity ? s.brace : s.aim;
+    const label = held ? ready ? s.now : catching.braced ? s.braking : s.release : opportunity ? s.brace : s.aim;
     if (aimButton.textContent !== label) {
-      if (aiming && ready) audio.play('probe_feel', 0.4, 1.3);
+      if (held && ready) audio.play('probe_feel', 0.4, 1.3);
       aimButton.textContent = label;
     }
     bench.classList.toggle('catch-ready', ready);
     arc.classList.toggle('catch-shut', lit);
     arc.classList.toggle('catch-missed', lit && ringFor > 0);
+    setSvg(grip, { display: lit && ringFor === 0 ? 'inline' : 'none' });
     const edge = sought && !lit ? catching.entering : null;
     setSvg(entry.start, { display: edge === 'start' ? 'inline' : 'none' });
     setSvg(entry.end, { display: edge === 'end' ? 'inline' : 'none' });
     setSvg(arc, { display: lit || sought ? 'inline' : 'none' });
     const at = sought ? move(stage.at(position, aimed)) : '';
     setSvg(dot, { display: sought ? 'inline' : 'none', ...(sought ? { transform: at } : {}) });
-    setSvg(breath, aiming && catching.breathLeft > 0
+    setSvg(breath, held && catching.breathLeft > 0
       ? { display: 'inline', transform: `${at} rotate(-90)`, 'stroke-dashoffset': (1 - catching.breathLeft).toFixed(3) }
       : { display: 'none' });
     setSvg(miss, { display: ringFor > 0 ? 'inline' : 'none', opacity: Math.min(1, ringFor / SECONDS.ring * 2).toFixed(2) });
@@ -303,12 +323,13 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
 
   const cue = ([sound, volume, rate]: Cue): void => audio.play(sound, volume, rate);
   const take = (): void => {
-    if (aiming || sincePress < SECONDS.shut || !desk.gesture()) return;
+    if (aiming !== null || sincePress < SECONDS.shut || !desk.gesture()) return;
     const nth = catching.caught;
     const at = stage.at(catching.position, nth);
     const result = catching.grab();
     sincePress = 0;
     if (result === 'caught') {
+      setSvg(grip, { transform: onTrack(stage, catching.position, nth) });
       if (hopping) putDown(hopping.nth, null, 1);
       hopping = { nth, from: at, since: still ? SECONDS.hop : 0 };
       ringFor = 0;
@@ -331,6 +352,8 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
       });
       setSvg(trail, { d: `M${trace.join('L')}` });
       setSvg(ring, { transform: move(at) });
+      setSvg(direction, { transform: onTrack(stage, catching.position, nth, Math.sign(gap) * (result === 'early' ? 1 : -1)) });
+      setSvg(edgeMark, { transform: onTrack(stage, catching.position + gap, nth) });
       const verdict = Math.abs(gap) <= width / 3 ? s.close[result] : s[result];
       audio.play('hand', 0.7, 0.8);
       if (catching.over) {
@@ -345,8 +368,8 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   };
   // The support and Aim share the same brake. A press elsewhere still takes instantly.
   holdable(button, picture, { held: () => false, take, letGo: () => {} });
-  const startAiming = (source: 'button' | 'support'): void => {
-    if (aiming || sincePress < SECONDS.shut || !desk.gesture()) return;
+  const startAiming = (source: NonNullable<typeof aiming>): void => {
+    if (aiming !== null || sincePress < SECONDS.shut || !desk.gesture()) return;
     aiming = source;
     catching.steady(clack());
     if (catching.braced) audio.play('rope_take', .5, .82);
@@ -359,6 +382,21 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
     showHeld(aimButton, false);
     draw();
   };
+  // Aim without moving the mouse away from the chalk. The same brake and
+  // the same release window apply as when holding the support or button.
+  picture.addEventListener('pointerdown', event => {
+    const down = event as PointerEvent;
+    if (down.pointerType !== 'mouse' || down.button !== 2 || !down.isPrimary || down.shiftKey || down.ctrlKey) return;
+    down.preventDefault();
+    startAiming(down.pointerId);
+    if (aiming === down.pointerId) picture.setPointerCapture(down.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) picture.addEventListener(type, event => {
+    const up = event as PointerEvent;
+    if (aiming !== up.pointerId) return;
+    stopAiming();
+    if (type === 'pointerup' && up.button === 2) take();
+  });
   pressed(support, event => {
     event.stopPropagation();
     startAiming('support');
@@ -369,8 +407,14 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   });
   const dropButton = (): void => { if (aiming === 'button') stopAiming(); };
   aimButton.addEventListener('pointercancel', dropButton);
+  aimButton.addEventListener('lostpointercapture', dropButton);
   aimButton.addEventListener('blur', dropButton);
   desk.onPause(stopAiming);
+  desk.onEscape(() => {
+    if (aiming === null) return false;
+    stopAiming();
+    return true;
+  });
   showHeld(aimButton, false);
   holdByButton(aimButton, {
     held: () => aiming === 'button',

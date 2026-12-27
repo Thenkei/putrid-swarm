@@ -355,6 +355,11 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   });
   bag.addEventListener('click', take);
   desk.onPause(putDown);
+  desk.onEscape(() => {
+    if (!grip) return false;
+    putDown();
+    return true;
+  });
 
   const say = (box: Box | null, text: string, state: string): void => {
     telling.dataset.state = state;

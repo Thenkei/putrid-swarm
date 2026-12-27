@@ -53,7 +53,7 @@
 .vachette-arena[data-in-band=false] .vachette-gate[data-state=active]:not([data-slide=still])::before {
   content: ''; position: absolute; inset: 0 14%; background: #ffe3a3c4;
 }
-.vachette-arena[data-in-band=true] + .vachette-controls .salvage-piece {
+.vachette-arena[data-in-band=true]:not([data-paused]) + .vachette-controls .salvage-piece {
   color: #281809; background: linear-gradient(#fff0aa,#efb856); border-color: #ffe7b0;
   text-shadow: none; box-shadow: inset 0 0 0 2px #8f521c, 0 0 5px #eba748;
 }
@@ -71,16 +71,30 @@
   border: 8px solid transparent; border-top: 11px solid #fffbd4; filter: drop-shadow(0 1px 2px #271203);
 }
 .vachette-arena.braking .vachette-marker { box-shadow: 0 0 2px 3px #a4d5e0; }
+.vachette-arena[data-paused] .vachette-marker::before {
+  top: -15px; width: 4px; height: 12px;
+  border: none; border-inline: 4px solid #fffbd4; box-sizing: content-box;
+  filter: drop-shadow(0 1px 2px #1a1008);
+}
 .vachette-guide {
   position: absolute; width: 100%; height: 54px; left: 0; bottom: 0;
   margin: 0; opacity: 0; cursor: ew-resize; touch-action: none;
 }
 .vachette-arena:has(.vachette-guide:focus-visible) .vachette-track { outline: 2px solid #ffcc78; outline-offset: -2px; }
-.vachette-controls .vachette-brake {
-  touch-action: none;
-  background: linear-gradient(var(--gauge, #ffd176),#b77929) left bottom / var(--breath,100%) 4px no-repeat, linear-gradient(#635741, #443c30);
+.vachette-controls :is(.vachette-brake,.vachette-resume) { position: relative; touch-action: none; }
+.vachette-controls :is(.vachette-brake,.vachette-resume)::after {
+  content: ''; pointer-events: none; position: absolute; bottom: 0; left: 0;
+  width: var(--breath,100%); height: 4px; border-radius: 0 0 3px 3px;
+  background: linear-gradient(var(--gauge, #ffd176),#b77929);
 }
 .vachette-brake[data-steady=true] { --gauge: #fffdec; border-color: #ffdf97; }
+.vachette-arena[data-in-band=true] + .vachette-controls .vachette-brake::after {
+  background: #754412;
+}
+@media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  /* The grip stays under the mouse as the longer brake is earned and spent. */
+  .vachette-controls :is(.vachette-brake,.vachette-resume) { width: 340px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .vachette-arena[data-impact=miss] .vachette-rail:not(.closed) { animation: gate-clank .26s ease-out; }
   @keyframes gate-clank {
@@ -100,7 +114,25 @@
 /* A pencil note takes the place of the story. Both size the same row so
    revealing the note never moves a grip, a dial or a timed control. */
 .salvage-foot { display: contents; }
+.salvage-tick { display: none; }
 @media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .salvage-instruction:has(.salvage-tick) .salvage-hint { visibility: hidden; }
+  .salvage-tick {
+    display: block;
+    grid-area: tab;
+    justify-self: end;
+    width: 68px;
+    fill: none;
+    stroke: #536027;
+    stroke-width: 3.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .salvage-tick path { stroke-dasharray: 1; animation: salvage-check .29s ease-out both; }
+    @keyframes salvage-check { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  }
   .scavenge .salvage-brief:has(.salvage-instruction:not([hidden])) {
     display: grid;
     grid-template-columns: minmax(0,1fr) max-content;

@@ -171,6 +171,11 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     if (grip && !grip.feeling && (grip.elapsed += dt) >= FEEL) feel(grip.index);
   });
   desk.onPause(release);
+  desk.onEscape(() => {
+    if (!grip) return false;
+    release();
+    return true;
+  });
   // Pointer releases below activate once, including taps on touch screens. Native keyboard clicks still work.
   floor.addEventListener('click', event => { if (event.detail > 0) event.stopPropagation(); }, true);
   const buttons = pile.pieces.map((piece, index) => {

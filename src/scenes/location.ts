@@ -799,7 +799,7 @@ export class LocationScene implements Scene {
     this.app.save();
   }
 
-  private search(index: number, at: { x: number; y: number }, retry = false): void {
+  private search(index: number, at: { x: number; y: number }, retry?: { hint: boolean }): void {
     if (this.puzzle || this.meeting || this.panel.open) return;
     const s = S();
     const saved = this.state.paidSearch;
@@ -916,10 +916,10 @@ export class LocationScene implements Scene {
             },
             leave: () => { close(); this.leave(); },
           };
-          this.puzzle.showFailure(message, () => {
+          this.puzzle.showFailure(message, again => {
             this.roomLife.disturbed(at);
             close();
-            this.search(index, at, true);
+            this.search(index, at, again);
           }, {
             report,
             ...exits,
@@ -980,7 +980,7 @@ export class LocationScene implements Scene {
     this.overlay.append(this.puzzle.root);
     this.updateNoiseGauge();
     if (retry) this.puzzle.start();
-    this.puzzle.focus();
+    this.puzzle.focus(retry?.hint);
   }
 
   /** Says so when the noise since `before` has just cost this visit a search. */

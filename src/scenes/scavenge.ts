@@ -26,6 +26,7 @@ import type { Rng } from '../core/rng';
 import type { Puzzle } from '../core/scavenge';
 import { audio, type Sfx } from '../engine/audio';
 import { el, keepTab } from '../engine/dom';
+import { svg } from '../engine/svg';
 import { fmt, S, line, durationLabel } from '../engine/i18n';
 import { assetUrl } from '../engine/assets';
 import { COW_ATLAS_SIZE, COW_STILL, CowWalk, cowCelPosition } from '../render/vachette-cow';
@@ -70,10 +71,13 @@ export class ScavengePanel {
   private finishPresentation: (() => void) | null = null;
 
   private returnToReview: (() => void) | null = null;
+  private practiceRetry: (() => void) | null = null;
+  private advice: string;
   private mower: MowerAtWork | null = null;
   private started = false;
   private finished = false;
-  private coursePaused = false;
+  private onAway: (() => void) | null = null;
+  private dismiss: (() => boolean) | null = null;
   private closed = false;
   /** Lets go of whatever the player is holding on to: nothing is held while they look away, or on the way out. */
   private letGo: (() => void) | null = null;
@@ -107,6 +111,7 @@ export class ScavengePanel {
     } = {},
   ) {
     const s = S().scavenge;
+    this.advice = s.nextTry[puzzle.kind];
     this.setForecast(options.forecast);
     const cost = this.cost;
     cost.textContent = fmt(s.cost, { duration: durationLabel(SEARCH_HOURS) });
@@ -139,6 +144,14 @@ export class ScavengePanel {
       photo.prepend(detail);
     }
     this.root.setAttribute('role', 'dialog');
+    // Holding Enter through a change of focus must not pay for the next
+    // move. Space still has its original down and up for held gestures.
+    this.root.addEventListener('keydown', event => {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-label', puzzle.title);
@@ -226,24 +239,53 @@ export class ScavengePanel {
       },
       everyFrame: step => { this.advance = step; },
       onPause: letGo => { this.letGo = letGo; },
+      onEscape: cancel => { this.dismiss = cancel; },
       succeed: () => this.succeed(),
-      miss: (message, struck) => this.miss(message, struck),
+      miss: (message, struck, advice) => this.miss(message, struck, advice),
     };
   }
 
   onKeyDown(event: KeyboardEvent): void {
-    if (event.key === 'Escape') return this.cancel();
-    if ((event.key !== '?' && event.key.toLowerCase() !== 'h') || event.altKey || event.ctrlKey ||
-        event.metaKey || event.repeat || event.defaultPrevented || this.finished || this.instruction.hidden ||
-        !this.instruction.isConnected || this.root.closest('[inert]') || document.querySelector('dialog[open]')) return;
+    if (event.repeat || event.defaultPrevented || this.root.closest('[inert]') || document.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape') {
+      if (!this.finished && this.dismiss?.()) {
+        event.preventDefault();
+        return;
+      }
+      return this.cancel();
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key.toLowerCase() === 'r') {
+      // Only a free replay can be reached with a single key. A campaign
+      // retry charges immediately and always goes through the offer.
+      const replay = this.root.querySelector<HTMLButtonElement>('.salvage-retry[aria-keyshortcuts="R"]');
+      if (replay || this.practiceRetry) event.preventDefault();
+      if (replay) replay.click();
+      else this.practiceRetry?.();
+      return;
+    }
+    if (event.key !== '?' && event.key.toLowerCase() !== 'h') return;
+    const inspect = this.root.querySelector<HTMLButtonElement>('.review-inspect');
+    if (inspect) {
+      event.preventDefault();
+      inspect.click();
+      this.openHint();
+      return;
+    }
+    if ((this.finished && !this.returnToReview) || this.instruction.hidden || !this.instruction.isConnected) return;
     event.preventDefault();
     this.instruction.querySelector('button')?.click();
+  }
+
+  private openHint(): void {
+    if (!this.instruction.hidden) this.instruction.querySelector<HTMLButtonElement>('button[aria-expanded=false]')?.click();
   }
 
   // Looking closer never calls button(), which commits the first gesture and spends daylight.
   private offerHint(rule: string, stakes: string | HTMLElement = '', onToggle?: (shown: boolean) => void): HTMLSpanElement {
     const s = S().scavenge;
     const book = this.instruction.closest<HTMLElement>('.salvage-case')!;
+    const keepOpen = book.hasAttribute('data-hint');
     book.removeAttribute('data-hint');
     const hint = el('span', { class: 'salvage-note', text: rule });
     hint.hidden = true;
@@ -260,6 +302,10 @@ export class ScavengePanel {
       onToggle?.(shown);
     } });
     toggle.title = s.hint + ' (H)';
+    // The mouse can turn the note over without dropping a keyboard grip.
+    toggle.addEventListener('mousedown', event => {
+      if (event.button === 0 && this.board.contains(document.activeElement)) event.preventDefault();
+    });
     toggle.setAttribute('aria-keyshortcuts', 'H ?');
     toggle.setAttribute('aria-controls', hint.id);
     toggle.setAttribute('aria-expanded', 'false');
@@ -270,6 +316,7 @@ export class ScavengePanel {
       line.classList.add('salvage-stakes');
       this.instruction.append(line);
     }
+    if (keepOpen) this.openHint();
     return hint;
   }
 
@@ -318,36 +365,41 @@ export class ScavengePanel {
     this.outside = total;
   }
 
-  showFailure(message: string, retry: () => void, actions: ReviewActions): void {
+  showFailure(message: string, retry: (again: { hint: boolean }) => void, actions: ReviewActions): void {
     this.advance = null;
     this.photo.querySelector('.knock')?.classList.remove('knock');
     const frozen = this.root.querySelector<HTMLElement>('.salvage-case')!;
+    const again = () => retry({ hint: frozen.hasAttribute('data-hint') });
     const inspect = () => {
       const review = this.root.firstElementChild!;
       const back = frozen.querySelector<HTMLButtonElement>('.salvage-back')!;
       frozen.classList.add('attempt-frozen');
       // Keep exactly what was on screen. Never redeal the pieces or restart a timer.
-      for (const button of this.board.querySelectorAll('button')) button.disabled = true;
+      for (const control of this.board.querySelectorAll<HTMLInputElement | HTMLButtonElement>('button,input')) control.disabled = true;
       this.status.textContent = message;
       this.status.classList.remove('fumbling');
       this.cost.textContent = line('Geste précédent', 'Last attempt');
       this.setForecast();
       back.textContent = line('Retour au bilan', 'Back to results');
+      if (review.querySelector('.salvage-retry[aria-keyshortcuts="R"]')) this.practiceRetry = again;
       this.root.replaceChildren(frozen);
       back.focus({ preventScroll: true });
       this.returnToReview = () => {
         this.returnToReview = null;
+        this.practiceRetry = null;
         this.root.replaceChildren(review);
         review.querySelector<HTMLButtonElement>('.review-inspect')?.focus({ preventScroll: true });
       };
     };
-    showSearchReview(this.root, this.photo, this.spotName, message, retry, this.onCancel, inspect, actions);
+    showSearchReview(this.root, this.photo, this.spotName, message, this.advice, again, this.onCancel, inspect, actions);
   }
 
-  focus(): void {
+  focus(withHint = false): void {
+    if (withHint) this.openHint();
     const title = this.board.matches('.till-drawer[data-stage="choose"]') && this.root.querySelector('h3');
     if (title) title.focus();
-    else this.board.querySelector<HTMLElement>('button:enabled,input:enabled')?.focus();
+    else (this.board.querySelector<HTMLElement>('button[data-initial-focus]:enabled')
+      ?? this.board.querySelector<HTMLElement>('button:enabled,input:enabled'))?.focus();
   }
 
   cancel(): void {
@@ -364,8 +416,8 @@ export class ScavengePanel {
   }
 
   pauseCourse(): void {
-    this.coursePaused = true;
-    this.letGo?.();
+    if (this.onAway) this.onAway();
+    else this.letGo?.();
   }
 
   /** The first gesture pays for the search. False once the attempt is over and gestures no longer count. */
@@ -403,7 +455,8 @@ export class ScavengePanel {
     };
   }
 
-  private miss(message: string, struck?: HTMLElement): void {
+  private miss(message: string, struck?: HTMLElement, advice?: string): void {
+    if (advice) this.advice = advice;
     this.mower?.stop(0.08);
     this.finished = true;
     this.advance = null;
@@ -416,7 +469,7 @@ export class ScavengePanel {
 
   private vachette(level: PuzzleLevel): void {
     const { fairground: s, take, vachette } = S().scavenge;
-    this.offerHint(vachette);
+    const timing = level ? `${s.centre} ${s.slide}` : s.centre;
     const arenaArt = assetUrl('plate_vachette');
     // She walks on her painted cels (src/render/vachette-cow.ts); without them her older painting slides.
     const cowCels = assetUrl('vachette_cow_cels');
@@ -460,15 +513,15 @@ export class ScavengePanel {
     let elapsed = -leadIn;
     let latchTime = -leadIn;
     let running = false;
-    let holding = false;
+    let holding: 'space' | number | null = null;
     let steady = saved?.steady ?? false;
     let centred = false;
     const capacity = () => BRAKE.duration + (steady ? BRAKE.bonus : 0);
     let breath: number = BRAKE.duration;
     let result: ReturnType<typeof gateResult> = 'early';
-    const slow = (): boolean => running && holding && breath > 0;
+    const slow = (): boolean => running && holding !== null && breath > 0;
     const release = (): void => {
-      holding = false;
+      holding = null;
       arena.classList.remove('braking');
     };
     this.letGo = release;
@@ -538,7 +591,7 @@ export class ScavengePanel {
       release();
       action.dataset.steady = String(steady);
       action.textContent = steady ? s.close + ' · ' + s.bonus : s.close;
-      action.style.setProperty('--breath', '100%');
+      controls.style.setProperty('--breath', '100%');
       rails.forEach((rail, i) => { rail.classList.toggle('closed', i < index); });
       gates.forEach((gate, i) => { gate.dataset.state = i < index ? 'closed' : i === index ? 'active' : 'pending'; });
       paint(0);
@@ -553,10 +606,11 @@ export class ScavengePanel {
     };
     const miss = (when: 'early' | 'late'): void => {
       release();
-      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when], arena);
+      const tip = when === 'early' ? s.waitForLight : breath === 0 ? s.saveBrake : undefined;
+      this.miss(fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s[when], arena, tip);
     };
     const action = this.button(s.close, () => {
-      if (!untimed && elapsed < 0) return;
+      if (!untimed && (!running || elapsed < 0 || holding !== null)) return;
       if (untimed && result !== 'caught') {
         guide.focus();
         return;
@@ -571,14 +625,27 @@ export class ScavengePanel {
       if (index < COURSE.length) setGate();
       else complete();
     });
-    // A brief press still closes the gate on release. Holding the catch buys precision.
-    const brake = () => { if (running && !this.finished) holding = true; };
-    action.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0) brake(); });
-    action.addEventListener('keydown', e => {
-      if (e.key === ' ') brake();
-      if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
+    // Let only the hand on the brake release it. Looking at the note with
+    // H, moving the mouse, or a stale keyup after a pause are all harmless.
+    action.addEventListener('pointerdown', e => {
+      if (running && holding === null && e.isPrimary && e.button === 0) holding = e.pointerId;
     });
-    for (const event of ['keyup', 'pointerup', 'pointerleave', 'pointercancel', 'blur']) action.addEventListener(event, release);
+    for (const event of ['pointerup', 'pointerleave', 'pointercancel'] as const) {
+      action.addEventListener(event, e => { if (holding === e.pointerId) release(); });
+    }
+    action.addEventListener('keydown', e => {
+      if (!running || e.key !== ' ') return;
+      e.preventDefault();
+      if (!e.repeat && holding === null) holding = 'space';
+    });
+    action.addEventListener('keyup', e => {
+      if (!running || e.key !== ' ') return;
+      e.preventDefault();
+      if (holding !== 'space') return;
+      release();
+      action.click();
+    });
+    action.addEventListener('blur', release);
     const complete = (): void => {
       this.retireHint();
       // She walks on into the pen and halts there.
@@ -601,7 +668,7 @@ export class ScavengePanel {
       untimed = withoutTimer;
       running = !untimed;
       if (!resume) saveGates();
-      this.offerHint(vachette, untimed ? s.line : s.brake);
+      this.offerHint(untimed ? vachette : timing, untimed ? s.line : s.brake);
       if (untimed) {
         gates.forEach((_, i) => placeBand(i, 0));
         arena.append(guide);
@@ -611,14 +678,32 @@ export class ScavengePanel {
       action.focus();
       setGate();
       if (!untimed) {
+        let justResumed = false;
+        // A separate button keeps the end of the interrupted press from
+        // closing a gate. Resume this exact stride, not a fresh run-up.
+        const resumeRun = el('button', { class: 'salvage-piece vachette-resume', text: s.resume, onClick: () => {
+          if (running || this.finished || document.hidden || !document.hasFocus()) return;
+          running = justResumed = true;
+          arena.removeAttribute('data-paused');
+          controls.replaceChildren(action);
+          action.focus({ preventScroll: true });
+          paint(elapsed / COURSE[index]!.seconds);
+        } });
+        this.onAway = () => {
+          if (!running || this.finished) return;
+          running = false;
+          release();
+          arena.setAttribute('data-paused', '');
+          this.status.textContent = fmt(s.gate, { n: index + 1, total: COURSE.length }) + ' · ' + s.paused;
+          controls.replaceChildren(resumeRun);
+          resumeRun.focus({ preventScroll: true });
+        };
         this.advance = dt => {
-          if (this.coursePaused) {
-            // The first frame back still measures time since an unfocused frame.
-            this.coursePaused = document.hidden || !document.hasFocus();
-            return;
-          }
-          const step = courseStep(dt, breath, holding && elapsed >= 0);
-          if (step.left !== breath) action.style.setProperty('--breath', `${100 * step.left / capacity()}%`);
+          if (!running) return;
+          // Do not bill time since the frame before the resume click.
+          if (justResumed) { justResumed = false; return; }
+          const step = courseStep(dt, breath, holding !== null && elapsed >= 0);
+          if (step.left !== breath) controls.style.setProperty('--breath', `${100 * step.left / capacity()}%`);
           breath = step.left;
           latchTime += dt;
           elapsed += step.elapsed;
@@ -632,15 +717,17 @@ export class ScavengePanel {
     this.advance = stepCow;
     this.board.append(arena, controls);
     if (!saved) {
+      this.offerHint(`${s.brake} ${s.centre}`, s.choice);
       setGate();
       controls.append(this.button(s.start, () => begin(false)), this.button(s.untimed, () => begin(true)));
     } else if (index === COURSE.length) complete();
     else if (untimed) begin(true, true);
     else {
+      this.offerHint(timing, s.brake);
       setGate();
       this.status.textContent = fmt(s.gate, { n: index + 1, total: COURSE.length });
       // The clock cannot run while the player is still reading the restored scene.
-      controls.append(this.button(line('Reprendre', 'Resume'), () => begin(false, true)));
+      controls.append(this.button(s.resume, () => begin(false, true)));
     }
   }
 
@@ -652,11 +739,12 @@ export class ScavengePanel {
     let review: (() => void) | undefined;
     if (flight.noise) this.onNoise(flight.noise);
     if (flight.miss) {
+      this.advice = flight.advice;
       this.onFailure(flight.miss, show => { review = show; });
     } else this.options.progress?.({ kind: 'records', album: flight.album, landed: true, ...(flight.noise && { rim: true }) });
     this.advance = flight.advance;
     this.settlePresentation(flight.seconds, () => {
-      this.retireHint();
+      if (!flight.miss) this.retireHint();
       if (flight.hit !== 'floor' && flight.hit !== 'door') this.photo.style.backgroundImage = cssProp(`record-${flight.hit}`);
       flight.land();
       this.airborne = false;
@@ -679,6 +767,12 @@ export class ScavengePanel {
     if (reveal) this.options.progress?.({ kind: 'reveal', found: false });
     this.finished = true;
     this.board.classList.add('solved');
+    // Sign the margin during the existing settling beat. No extra wait
+    // and no overlay on the object the player just set in motion.
+    const tick = svg('svg', { class: 'salvage-tick', viewBox: '0 0 74 42', 'aria-hidden': 'true' }, [
+      svg('path', { pathLength: 1, d: 'M12 20 Q20 24 25 34 Q41 14 65 4 M61 5 Q42 13 25 32' }),
+    ]);
+    this.instruction.append(tick);
     this.settlePresentation(SOLVED_SECONDS, () => {
       this.finished = false;
       if (reveal) this.unveil(reveal);
