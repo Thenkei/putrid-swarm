@@ -17,25 +17,6 @@
 .travel-map .map-rest .map-details { gap:16px; }
 .travel-map .map-rest .village-line { padding:0 6px; }
 .travel-map .map-rest .map-details > p:not(.village-line) { color:var(--cream-dim); padding:0 6px; }
-/* The standing hit area is the building, independent of the height of its sign. */
-@media (min-width:1025px) {
-  .travel-map .map-pins .pin {
-    transform:translate(-50%,-50%); width:21%; height:18%; justify-content:center;
-  }
-  .travel-map .map-pins .pin.home, .travel-map .map-pins [data-pin=shed] { width:27%; height:24%; }
-  .travel-map .map-pins [data-pin=garage] { width:26%; }
-  .travel-map .map-pins :is([data-pin=garage],[data-pin=hardware],[data-pin=grocery])::after {
-    content:''; position:absolute; inset:98% 0 -18%;
-  }
-  .travel-map .pin > * { pointer-events:none; }
-  .travel-map .pin .dot { position:absolute; margin:0; box-shadow:0 0 0 2px #fff3ccaf,0 2px 6px 2px #190e05cc; }
-  .travel-map .pin.has-lead .dot { background:#ffdf8a; transform:rotate(45deg); border-radius:3px; }
-  .travel-map .pin .tag { pointer-events:auto; position:absolute; bottom:calc(50% + 24px); }
-  .travel-map .pin .stem { position:absolute; bottom:calc(50% + 7px); height:18px; }
-  .travel-map:not(.show-names) .pin:not(.sel,:hover,:focus-visible) :is(.tag,.stem) { visibility:hidden; }
-  .travel-map .pin:is(:hover,:focus-visible) { z-index:2; }
-  .travel-map .pin:is(:hover,:focus-visible) .dot { background:#fff1b7; box-shadow:0 0 15px 6px #f7bd4c; }
-}
 .map-card .village-line { font:italic 17px/1.35 Georgia,serif; color:#f0d7a4; }
 .map-notes { padding:14px 14px 7px; color:#382a1b; border-radius:2px 6px 3px 4px;
   background:linear-gradient(110deg,#c7a972,#f5e5bb 15%,#e0c58f 98%); box-shadow:1px 3px 5px #09070380; }
@@ -53,7 +34,7 @@
 .outing-notes { border-bottom:1px solid #987d5588; margin-bottom:16px; }
 /* On a small screen the painting and the buttons share a single rectangle.
    Resize only the canvas. The controls stay in CSS pixels on either axis. */
-@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+@media (max-width:1100px) and (hover:none), (max-height:620px) and (hover:none), (width < 900px), (height < 500px), (orientation:portrait) {
   #stage:has(.travel-map) {
     overflow:visible;
     --gap:clamp(4px, .75vw, 8px);
@@ -154,7 +135,7 @@
     .travel-map .topbar { flex-wrap:wrap; justify-content:center; gap:0 6px; padding:2px 4px; }
     .travel-map .topbar .cost { flex-basis:100%; justify-content:center; }
   }
-  @media (max-width:400px) {
+  @media (max-width:460px) {
     .travel-map .topbar .meter { display:none; }
   }
   @media (max-aspect-ratio:6/5), (max-width:465px) {

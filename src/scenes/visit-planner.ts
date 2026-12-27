@@ -10,6 +10,14 @@ import { singleSearchPlan } from './stash';
 import type { OutingNote } from './outing-notes';
 import { resourceChip, shellChip } from './common';
 
+/** Use the same disclosure rules for the pin and the chosen trip. */
+export function possibleLoot(state: GameState, place: LocationDef, spots: ReturnType<typeof visitBudget>['spots']) {
+  const chips = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]))
+    .map(resource => resourceChip(resource, ''));
+  if (spots.some(spot => spot.shells) && showsShellsOnMap(state, place.id)) chips.push(shellChip(''));
+  return chips;
+}
+
 /** Recalculate estimates in place. Keep the buttons stable for repeated
  * taps, keyboard focus and the scroll position of a small map card. */
 export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void, notes: OutingNote[]) {
@@ -73,6 +81,8 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
     el('span', { class: 'stash-time', text: L('Sans fouille · retour ', 'No searches · home ') + clockLabel(direct) }),
   ]) : null;
   const plan = el('section', { class: 'map-plan' }, [directTrip, limit ? stepper : title, budget, times, warning]);
+  // Keep the search buttons stationary when an extra search brings up the repair warning.
+  plan.classList.toggle('has-repairs', repairs.hours > 0);
   times.setAttribute('aria-live', 'polite');
   times.setAttribute('aria-atomic', 'true');
   function update() {
@@ -112,14 +122,12 @@ export function visitPlanner(state: GameState, place: LocationDef, requested: nu
 
     // Keep unrevealed caches and cartridges secret. A free pickup is available
     // even if the player plans to leave without searching a single lot.
-    const materials = RESOURCE_IDS.filter(resource => spots.some(spot => spot.loot[resource]));
-    const shells = spots.some(spot => spot.shells) && showsShellsOnMap(state, place.id);
+    const materials = possibleLoot(state, place, spots);
     loot.replaceChildren();
     // A lack of daylight says nothing about the materials left on the shelf.
-    if (materials.length || shells || (!pickup && limit > 0)) {
-      loot.append(el('span', { class: 'muted', text: materials.length || shells ? s.loot : !paid && limit ? L('Pas de fouille prévue', 'No search planned') : s.noMaterials }),
-        ...materials.map(resource => resourceChip(resource, '')));
-      if (shells) loot.append(shellChip(''));
+    if (materials.length || (!pickup && limit > 0)) {
+      loot.append(el('span', { class: 'muted', text: materials.length ? s.loot : !paid && limit ? L('Pas de fouille prévue', 'No search planned') : s.noMaterials }),
+        ...materials);
     }
     if (pickup) loot.append(el('span', { class: 'map-pickup' }, [
       resourceChip(pickup, ''), S().res[pickup] + L(' · sans délai', ' · no time cost'),

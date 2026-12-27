@@ -18,15 +18,14 @@ import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, daylightLabel, durationLabel, fmt, line as L } from '../engine/i18n';
+import { S, durationLabel, fmt, line as L } from '../engine/i18n';
 import { outingNotes, reachableNotes, villageLine } from './outing-notes';
 import { drawVillageWeek } from '../render/village-week';
 import './village.css';
 import { soundNoonTest } from './siren-box';
 import { singleSearchPlan } from './stash';
 import { visitPlanner } from './visit-planner';
-import { daylightMeter, inventoryBar, periodChip } from './common';
-import { shellsOf } from '../core/shells';
+import { arrangeMap, mapCover, routePreview, villageFrame } from './map-desktop';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
@@ -35,7 +34,6 @@ import { drawVillageRoad } from '../render/village-roads';
 import { confirmConvoy } from './day-choices';
 
 const MAP_PLATE = 'plate_map';
-const MAP_FRAME = { x: 12, y: 56, w: 652 * STAGE_W / 853, h: 652 };
 const pinPosition = ({ x, y }: { x: number; y: number }) => ({ left: `${100 * x}%`, top: `${100 * y}%` });
 const BELL_AT = 1.35;
 const lastToll = new WeakMap<App, string>();
@@ -48,6 +46,7 @@ export interface MapDraft {
 
 export class MapScene implements Scene {
   private root!: HTMLElement;
+  private stopFitting?: () => void;
   private plan!: HTMLElement;
   private readonly pins = new Map<LocationId, HTMLButtonElement>();
   private selected: LocationId | null = null;
@@ -93,7 +92,8 @@ export class MapScene implements Scene {
 
   private follow(place: LocationId): void {
     this.select(place);
-    this.plan.querySelector<HTMLButtonElement>('.btn-primary')?.focus({ preventScroll: true });
+    const drive = this.plan.querySelector<HTMLButtonElement>('.btn-primary:enabled');
+    (drive ?? this.pins.get(place))?.focus({ preventScroll: true });
   }
 
   private build(): void {
@@ -102,28 +102,13 @@ export class MapScene implements Scene {
     const s = S();
     const state = this.state;
 
-    const labels = el('button', { class: 'btn map-labels', text: L('Noms des lieux', 'Place names'), onClick: () => {
-      labels.setAttribute('aria-pressed', String(this.root.classList.toggle('show-names')));
-    } });
-    labels.setAttribute('aria-pressed', 'false');
-    const topbar = el('div', { class: 'topbar' }, [
-      el('span', { class: 'label-strong', text: s.map.title }),
-      el('span', { class: 'sep' }),
-      el('span', { text: clockLabel(state.hoursLeft) }),
-      periodChip(state.hoursLeft),
-      daylightMeter(state.hoursLeft),
-      el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
-      labels,
-      inventoryBar(state.inventory, shellsOf(state)),
-    ]);
-
     const names = {
       shed: L('Cabanon', 'Shed'), garage: 'Garage', hardware: L('Quincaillerie', 'Hardware'),
       grocery: L('Épicerie', 'Grocery'), post: L('Poste', 'Post office'), police: 'Police',
       townhall: L('Mairie', 'Town hall'),
     };
     const notes = outingNotes(state);
-    const pins = LOCATION_IDS.map((id) => {
+    const pins = LOCATION_IDS.map((id, index) => {
       const location = LOCATIONS[id];
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
@@ -147,26 +132,33 @@ export class MapScene implements Scene {
       const onRoad = neighbor === 'mechanic' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road';
       const note = !neighbor || !unlocked ? '' : neighborStatus(neighbor, state.day) === 'gone' ? neighbor === 'mower' ? s.neighbor.mower[mowerGoneNote(state.day)] : s.neighbor[neighbor].gone
         : onRoad ? s.neighbor.mechanic.onRoad : '';
+      const preview = routePreview(state, location, note);
+      const key = String(index + 1);
       const pin = el(
         'button',
         {
           class: !unlocked ? 'pin locked' : late ? 'pin late' : 'pin',
           style: pinPosition(location.pin),
           data: { pin: id, ...(stash && { stash: 'true' }) },
-          title: [note, stash?.words, cache ? s.scavenge.directoryCache : ''].filter(Boolean).join('\n'),
-          onClick: () => this.select(id),
+          onClick: event => event.detail === 0 ? this.follow(id) : this.select(id),
         },
         [
           el('span', { class: 'tag' }, [
+            el('kbd', { text: key }),
             el('span', { class: 'pin-full' }, [s.location[id].name, el('small', { text: sub })]),
             el('span', { class: 'pin-short' }, [names[id], el('small', { text: short })]),
             ...reminders.values(),
+            preview,
           ]),
           el('span', { class: 'stem' }), el('span', { class: 'dot' }),
         ],
       );
       if (notes.some(n => n.place === id) && unlocked && !late) pin.classList.add('has-lead');
       pin.setAttribute('aria-label', [s.location[id].name, sub, note, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
+      pin.setAttribute('aria-keyshortcuts', key);
+      const description = [cache && s.scavenge.directoryCache, preview?.querySelector('.map-preview-time')?.textContent,
+        preview?.querySelector('.map-risk')?.textContent, ...Array.from(preview?.querySelectorAll('img') ?? [], icon => icon.alt)];
+      if (description.some(Boolean)) pin.setAttribute('aria-description', description.filter(Boolean).join(' · '));
       pin.setAttribute('aria-pressed', 'false');
       this.pins.set(id, pin);
       return pin;
@@ -177,7 +169,9 @@ export class MapScene implements Scene {
     ]);
     home.setAttribute('aria-label', s.map.stayHome);
     this.plan = this.card();
-    this.root.replaceChildren(topbar, el('div', { class: 'map-pins' }, [...pins, home]), this.plan);
+    const doors = el('div', { class: 'map-pins' }, [...pins, home]);
+    this.root.replaceChildren(doors, this.plan);
+    this.stopFitting = arrangeMap(this.root, state, doors);
   }
 
   private select(id: LocationId | null): void {
@@ -208,7 +202,7 @@ export class MapScene implements Scene {
     const notes = reachableNotes(state);
     if (!this.selected) return el('div', { class: 'map-card map-rest' }, [
       el('div', { class: 'map-details' }, [
-        el('p', { class: 'village-line', text: villageLine(state) }),
+        mapCover(state, villageLine(state)),
         el('p', { text: s.map.choose }),
         notes.length ? el('section', { class: 'map-notes' }, [
           el('b', { text: L('Avant la nuit', 'Before dark') }),
@@ -225,7 +219,7 @@ export class MapScene implements Scene {
     const enough = state.hoursLeft + 1e-9 >= roundTripHours(location);
     const freeVisits = notes.filter(n => n.place === id && (n.tag === 'snack' || n.tag === 'window' || n.tag === 'tape'));
     const lines: HTMLElement[] = [
-      el('h3', { text: s.location[id].name }),
+      mapCover(state, s.location[id].name, location),
     ];
     if (unlocked) lines.push(
       ...(id === 'garage' && mechanicWhereabouts(state.day, state.hoursLeft - location.travelHours, state.flags) === 'road'
@@ -330,7 +324,7 @@ export class MapScene implements Scene {
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     const art = sprite(MAP_PLATE);
     if (!art) return;
-    const frame = MAP_FRAME;
+    const frame = villageFrame();
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(frame.x, frame.y, frame.w, frame.h, 6);
@@ -357,11 +351,46 @@ export class MapScene implements Scene {
     ctx.stroke();
   }
 
-  onKeyDown(code: string): void {
-    if (code !== 'Escape') return;
-    if (!this.selected) return goDay(this.app);
-    const pin = this.pins.get(this.selected);
-    this.select(null);
-    pin?.focus({ preventScroll: true });
+  exit(): void {
+    this.stopFitting?.();
+  }
+
+  onKeyUp(code: string): void {
+    if (code === 'AltLeft' || code === 'AltRight') this.onBlur();
+  }
+
+  onBlur(): void {
+    this.root.classList.remove('show-keys');
+  }
+
+  onKeyDown(code: string, event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.isComposing || document.querySelector('dialog[open]')) return;
+    if (code === 'Escape') {
+      if (!this.selected) return goDay(this.app);
+      const pin = this.pins.get(this.selected);
+      this.select(null);
+      pin?.focus({ preventScroll: true });
+      return;
+    }
+    if ((code === 'AltLeft' || code === 'AltRight') && this.root.classList.contains('map-desktop')) {
+      event.preventDefault();
+      this.root.classList.add('show-keys');
+      return;
+    }
+    // On AZERTY, '-' is Digit6. Give an open search stepper priority
+    // over the physical number row, keeping Alt+6 for the destination.
+    if (this.selected && !event.altKey && (event.key === '+' || event.key === '-')) {
+      const step = this.plan.querySelector<HTMLButtonElement>(`[data-adjust="${event.key === '+' ? 1 : -1}"]`);
+      if (step) {
+        event.preventDefault();
+        step.click();
+        return;
+      }
+    }
+    const digit = /^(?:Digit|Numpad)([1-7])$/.exec(code);
+    if (digit && !(event.altKey && code.startsWith('Numpad'))) {
+      event.preventDefault();
+      this.follow(LOCATION_IDS[Number(digit[1]) - 1]!);
+    }
   }
 }

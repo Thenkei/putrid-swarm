@@ -26,6 +26,7 @@ try {
   for (const [lang,width,height,phone] of [['fr',1280,720,false],['en',390,844,true],['fr',844,390,true]]) {
     const page = await browser.newPage({viewport:{width,height},hasTouch:phone,isMobile:phone,reducedMotion:'reduce'});
     page.setDefaultTimeout(16000);
+    page.setDefaultNavigationTimeout(90000);
     page.on('pageerror', e=>errors.push(e.message));
     await page.addInitScript(({lang,home})=>{
       const key='putrid-swarm.save.v1';
@@ -73,8 +74,10 @@ try {
     await shot('dusk');
     const less = '[data-adjust="-1"]', more = '[data-adjust="1"]';
     assert.match(await text('.map-repairs'),/23 min.*2/);
+    const minusTop=(await page.locator(less).boundingBox()).y;
     await click('button.map-repairs');
     assert.match(await text('.map-searches'),/2\/3/);
+    if (!phone) assert.equal((await page.locator(less).boundingBox()).y,minusTop,'repair warning keeps the controls in place');
     assert.equal(await text('.return-time dd'),'18:30');
     assert.equal(await page.locator('.map-repairs').isVisible(),false);
     assert.deepEqual(await save(),before);
@@ -108,7 +111,8 @@ try {
     assert.equal(await page.locator('.place-shape.supply-target').count(),1);
     assert.equal(await page.locator('.spot.supply-target').getAttribute('data-spot'),'0');
     assert.equal(await page.locator('.place-list-item.supply-target').getAttribute('data-line'),'0');
-    assert.equal(await page.locator('.stash').isVisible(),false);
+    assert.equal(await page.locator('.home-stocks').isVisible(),false);
+    assert.equal(await page.locator('.stash').isVisible(),!phone, 'Desktop boot remains available during tracking');
     await shot('supplies');
     await click('.supply-toggle');
     assert.equal(await page.locator('.supply-target').count(),0);
@@ -145,6 +149,8 @@ try {
     const loaded=await save();
     assert.ok(loaded.outing.trunk.wood>0);
     assert.equal(await page.locator('.supply-target').count(),0);
+    // On desktop the pickup briefly occupies the supply readout's space.
+    await page.locator('.supply-status').waitFor();
     assert.match(await text('.supply-status'),/tout est là|all packed/i);
     await shot('loaded');
     await resume();
@@ -212,6 +218,7 @@ try {
       const packed=(await save()).outing.trunk.springs;
       assert.equal(await page.locator('.loot-packed [data-resource=springs]').getAttribute('data-amount'),'+'+Math.floor(packed/2));
       assert.equal(await page.locator('.supply-target').count(),0);
+      await page.locator('.supply-status').waitFor();
       assert.match(await text('.supply-status'),/tout est là/i);
       await shot('moped');
     }

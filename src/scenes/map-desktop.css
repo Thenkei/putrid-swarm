@@ -1,0 +1,152 @@
+/* Same clock and fixed stage as the yard. The compact game continues to
+   share its original map, touch targets, time budget and scroll position. */
+.travel-map:not(.map-desktop) .map-cover img { display:none; }
+.travel-map :is(.map-preview,.tag kbd,.map-labels kbd) { display:none; }
+.map-desktop .topbar > .label-strong {
+  position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center;
+  gap:.78em; font-size:1.16em; font-weight:600; color:#f5deb6; letter-spacing:.11em;
+}
+.map-desktop .topbar > .label-strong::before, .map-desktop .topbar > .label-strong::after {
+  content:''; width:3.3em; height:1px; background:linear-gradient(90deg,transparent,#bc8d4a);
+}
+.map-desktop .topbar > .label-strong::after { rotate:180deg; }
+.map-desktop .topbar .cost { gap:.7em; }
+.map-desktop .topbar .res { font-size:1.06em; gap:.18em; }
+.map-desktop .topbar .res img { width:1.36em; height:1.28em; }
+.map-desktop .map-labels {
+  position:absolute; bottom:17px; left:18px; margin:0; min-height:46px; gap:.62em; padding:0 .8em;
+  font-size:18px; background:var(--wood); box-shadow:var(--depth); border:1px solid var(--trim); border-radius:5px;
+  transform-origin:bottom left; scale:var(--hud-scale);
+}
+.map-desktop .map-labels:is(:hover,:focus-visible,[aria-pressed=true]), .map-desktop.show-keys .map-labels {
+  color:#ffd084; border-color:#ffc66e;
+}
+.map-desktop .map-labels kbd, .map-desktop:is(.show-keys,.show-names) .tag kbd {
+  display:inline-block; font:17px/1 var(--hud-font); padding:3px 6px; color:#ffdc98; border:1px solid #b98f54;
+  border-bottom-width:2px; border-radius:3px; background:#1b130d;
+}
+#stage:has(.map-desktop) > #subtitle { left:40%; bottom:10px; }
+
+/* A door's hit area never depends on which sign is showing. */
+.map-desktop .map-pins .pin {
+  transform:translate(-50%,-50%); width:21%; height:18%; justify-content:center;
+}
+.map-desktop .map-pins .pin.home, .map-desktop .map-pins [data-pin=shed] { width:27%; height:24%; }
+.map-desktop .map-pins [data-pin=garage] { width:26%; }
+.map-desktop .map-pins :is([data-pin=garage],[data-pin=hardware],[data-pin=grocery])::after {
+  content:''; position:absolute; inset:98% 0 -18%;
+}
+.map-desktop .pin > * { pointer-events:none; }
+.map-desktop .pin .dot {
+  position:absolute; margin:0; width:17px; height:17px;
+  box-shadow:0 0 0 2px #fff3ccaf,0 2px 6px 2px #190e05cc;
+}
+.map-desktop .pin.locked .dot { width:13px; height:13px; }
+.map-desktop .pin.has-lead .dot { background:#ffdf8a; transform:rotate(45deg); border-radius:3px; }
+.map-desktop .pin[data-stash] .dot { background:#a8defa; }
+.map-desktop .pin .tag {
+  position:absolute; bottom:calc(50% + 24px); display:flex; align-items:center; justify-content:center;
+  flex-wrap:wrap; width:max-content; max-width:264px; gap:4px 8px; padding:8px 12px;
+  color:#ffebc4; border:1px solid #b78a54; border-radius:4px; background:var(--wood);
+  box-shadow:var(--depth); font-size:20px; letter-spacing:.04em;
+}
+.map-desktop .pin[data-pin=townhall] .tag { right:0; }
+.map-desktop .pin .pin-full { white-space:normal; text-wrap:balance; }
+.map-desktop .pin.home .tag small { display:none; }
+.map-desktop:is(.show-keys,.show-names) .pin .pin-full { display:none; }
+.map-desktop:is(.show-keys,.show-names) .pin .pin-short { display:block; }
+.map-desktop .pin.locked .tag { background:#2b231c; color:#d5c9b3; border-color:#857056; }
+.map-desktop .pin.sel .tag { border-color:#ffca6f; color:#ffd084; }
+.map-desktop .pin .tag small { font-size:16px; line-height:1.16; letter-spacing:.01em; text-transform:none; }
+.map-desktop .pin .map-cache { flex-basis:100%; white-space:normal; }
+.map-desktop .pin .stem { position:absolute; bottom:calc(50% + 7px); height:18px; background:#cfa670; }
+.map-desktop:not(.show-names,.show-keys) .pin:not(.sel,:hover,:focus-visible) :is(.tag,.stem) { visibility:hidden; }
+.map-desktop .pin:is(:hover,:focus-visible) { z-index:2; }
+.map-desktop .pin:is(:hover,:focus-visible) .dot { background:#fff1b7; box-shadow:0 0 15px 6px #f7bd4c; }
+.map-desktop .pin:is(:hover,:focus-visible) .tag { border-color:#f8bf71; }
+.map-desktop .pin:not(.sel):is(:hover,:focus-visible) .map-preview {
+  display:grid; justify-items:center; gap:5px; flex-basis:100%; padding-top:7px; border-top:1px solid #715335;
+  font-size:18px; text-transform:none; letter-spacing:0; line-height:1.12; white-space:normal;
+}
+.map-preview-time { display:flex; align-items:center; gap:.35em; color:#ffc66e; }
+.map-preview .res img { width:30px; height:27px; }
+.map-preview .map-risk { color:#ffa77f; }
+.map-preview .map-neighbor { color:#e4c49d; }
+.map-desktop .pin:is([data-pin=police],[data-pin=post],[data-pin=townhall]) .tag { bottom:calc(50% + 20px); }
+.map-desktop .pin:is([data-pin=police],[data-pin=post],[data-pin=townhall]) .map-cache {
+  font-size:15px; flex-basis:auto;
+}
+.map-desktop .pin:is([data-pin=police],[data-pin=post],[data-pin=townhall]):has(.map-cache) .tag small:not(.map-cache) { display:none; }
+.map-desktop:not(.show-keys) .pin:not(.sel):is(:hover,:focus-visible):has(.map-preview) {
+  .tag { top:50%; bottom:auto; left:calc(50% + 24px); transform:translateY(-50%); }
+  .stem { top:50%; bottom:auto; left:calc(50% + 7px); height:3px; width:18px; }
+  &:is([data-pin=police],[data-pin=post],[data-pin=townhall]) .tag { margin-top:25px; }
+  &:is([data-pin=shed],[data-pin=grocery],[data-pin=townhall]) {
+    .tag { left:auto; right:calc(50% + 24px); }
+    .stem { left:auto; right:calc(50% + 7px); }
+  }
+}
+.map-desktop.show-keys .map-pins .pin:not(.sel):is(:hover,:focus-visible) .map-preview { display:none; }
+.map-desktop.show-keys .pin .map-cache { display:none; }
+@media (hover:hover) {
+  .map-desktop:not(.show-keys) .map-pins:has(.pin:not(.sel):is(:hover,:focus-visible) .map-preview)
+    .pin:not(:hover,:focus-visible) :is(.tag,.stem) { visibility:hidden; }
+}
+@media (hover:none) {
+  .map-desktop .map-labels kbd, .map-desktop.show-names .pin .tag kbd { display:none; }
+  .map-desktop .pin .tag { pointer-events:auto; }
+}
+
+/* The photograph changes in place. Keep the route and return clock before
+   optional leads and the departure button reachable even with many leads. */
+.map-desktop .map-card {
+  inset:calc(57px * var(--hud-scale)) 0 0 auto; width:300px; max-height:none; gap:10px; padding:0 0 16px;
+  pointer-events:auto; border:0; border-left:1px solid var(--trim); border-radius:0;
+  background:linear-gradient(164deg,#312419,#19120c 78%); box-shadow:-4px 0 12px #16090380;
+}
+.map-desktop .map-card .map-details {
+  padding:0 16px 6px; gap:12px; overflow-x:hidden; scrollbar-width:thin;
+}
+.map-desktop .map-card .map-cover {
+  position:relative; margin:0 -16px; padding:0;
+  min-height:132px; display:flex; align-items:end; border-bottom:1px solid var(--trim);
+}
+.map-desktop .map-cover img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 42%; }
+.map-desktop .map-cover span {
+  position:relative; width:100%; padding:38px 16px 14px; background:linear-gradient(transparent,#190f07da 48%,#190f07);
+  font:500 24px/1.1 var(--slab-font); color:#ffebc7; letter-spacing:0; text-transform:none; text-wrap:balance;
+}
+.map-desktop .map-rest .map-cover { min-height:182px; }
+.map-desktop .map-details:has(.map-single,.map-hooves,.map-plan.has-repairs) {
+  gap:8px;
+  .map-cover { min-height:96px; }
+}
+.map-desktop .map-rest .map-cover span { font-size:20px; font-style:italic; padding-top:58px; }
+.map-desktop .map-rest .map-details:has(.map-notes) > p:not(.map-cover) { display:none; }
+.map-desktop .map-rest .map-notes { margin-top:5px; }
+.map-desktop .map-notes button { padding:11px 0; }
+.map-desktop .map-notes strong { font-weight:600; margin-bottom:3px; }
+.map-desktop .map-notes button:is(:hover,:focus-visible) { background:#ffe8b557; }
+.map-desktop .map-card .map-route { font-size:18px; }
+.map-desktop .map-card .map-hooves { color:#ffaf7c; }
+.map-desktop .map-details:has(.map-plan) .village-line {
+  order:1; color:#ecd3ab; font:italic 17px/1.23 var(--slab-font);
+}
+.map-desktop .map-searches { grid-template-columns:44px 1fr 44px; }
+.map-desktop .map-searches button { min-height:44px; }
+.map-desktop .map-searches h4 { font-size:21px; }
+.map-desktop .map-searches small { font-size:16px; }
+.map-desktop .map-budget { height:6px; margin:12px 0; }
+.map-desktop .map-plan dl { margin:0; grid-template-columns:1fr; gap:4px; }
+.map-desktop .map-plan dl > div { display:flex; justify-content:space-between; align-items:baseline; }
+.map-desktop .map-plan dl .return-time { order:1; }
+.map-desktop .map-plan dt { min-height:0; font-size:18px; }
+.map-desktop .map-plan .return-time dt { color:inherit; }
+.map-desktop .map-plan .return-time dd { font-size:25px; }
+.map-desktop .map-loot { display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+.map-desktop .map-loot .muted { font-size:17px; margin-right:4px; }
+.map-desktop .map-card .map-notes-back { padding:4px 16px; font-size:19px; }
+.map-desktop .map-actions { padding:0 16px; }
+.map-desktop .map-actions .btn { border-width:1px; border-radius:4px; min-height:46px; font-size:19px; }
+.map-desktop .map-actions .btn-primary { min-height:54px; font-size:23px; letter-spacing:.08em; }
+.map-desktop .map-actions .btn-primary:focus-visible { outline:2px solid #ffe4a3; outline-offset:2px; }
