@@ -58,11 +58,18 @@ async function visit(lang,touch) {
   const pick=async i=>act(touch?'.place-list-item[data-line="'+i+'"]':'[data-spot="'+i+'"]');
   try {
     await resume();
-    await act('.conceal-button');
-    await page.locator('.place-shape.is-target').first().waitFor();
-    assert.equal(await page.locator('.place-shape.is-target').count(),5);
-    await shot('choose');
-    await pick(0);
+    if (touch) {
+      await act('.conceal-button');
+      await page.locator('.place-shape.is-target').first().waitFor();
+      assert.equal(await page.locator('.place-shape.is-target').count(),5);
+      await shot('choose');
+      await pick(0);
+    } else {
+      await page.locator(spot).click({ button:'right' });
+      await see('.stash-choice[open]');
+      await shot('choose');
+      await act('.stash-choice .btn-primary');
+    }
     await see(ribbon);
     assert.deepEqual((await read()).locations,concealSpot(start,0).locations);
     assert.equal((await read()).hoursLeft,start.hoursLeft-.25);

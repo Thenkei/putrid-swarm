@@ -1,7 +1,7 @@
 /*
  * Each thing keeps its name and state inside its button. The outline underneath
  * brightens as the pointer approaches (--heat) and can also mark repair supplies.
- * The line at the foot of the room describes the thing under the pointer.
+ * The desktop quote and the compact list both describe the same object.
  */
 .place-shapes { position:absolute; left:0; top:0; width:1280px; height:720px; overflow:visible; pointer-events:none; }
 .place-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1.5px; stroke-linejoin:round; filter:drop-shadow(0 0 2px #ffdc9c66); }
@@ -19,14 +19,7 @@
 /* The ring and the label are the button's words, not its looks. */
 .spot.place-point > .ring, .spot.place-point > .tag { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; animation:none; border:0; padding:0; margin:0; }
 
-/* The line at the foot: the thing under the pointer, its state, what it holds, what pressing it comes to. */
-.loc-title:has(.place-thing:not([hidden])) { flex-wrap:wrap; row-gap:0; }
-.loc-title .place-thing { flex:0 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:0 0 2px; font-size:18px; line-height:1.25; color:var(--cream); }
-.loc-title .place-thing[hidden] { display:none; }
-.loc-title .place-thing b { font-family:var(--hud-font); font-weight:600; letter-spacing:.04em; text-transform:uppercase; }
-.loc-title .place-thing .cost { display:inline-flex; gap:2px; }
-.loc-title .place-thing-state { color:#ffd58c; }
-.loc-title .place-thing-comes { color:var(--cream-dim); }
+.place-thing, .place-markers { display:none; }
 /* What is read or opened lies on or in front of what is searched (a book on a counter, a rack behind a cell's door): it is pressed first. */
 .spot.seal-spot.place-point { z-index:1; }
 /* The place's name takes the focus the scene places itself (so that no thing is lit by it): it shows no ring for it. */
@@ -42,7 +35,8 @@
 .place-art, .place-desk, .place-over, .place-under, .place-window { display:contents; }
 .place-list { display:contents; }
 .place-list-item { display:none; }
-@media (max-width:1100px), (max-height:620px), (orientation:portrait) {
+/* Compact counterpart of desktopPlace in location-hud.ts. */
+@media (max-width:1100px) and (hover:none), (max-height:620px) and (hover:none), (width < 900px), (height < 500px), (orientation:portrait) {
   #stage:has(.place-desk) { overflow:visible; background:transparent; }
   #stage:has(.place-desk) #game, .place-art {
     position:absolute;
@@ -198,7 +192,6 @@
     overscroll-behavior:contain;
   }
   .place-under .loc-title p { font-size:15px; flex:1 1 65px; }
-  .place-under .loc-title .place-thing { display:none; }
   .place-under .loc-title .conceal-button { min-height:44px; padding:4px 7px; font-size:15px; letter-spacing:.02em; }
   .place-under .loc-title .search-warning { flex-basis:100%; font-size:14px; margin:0; }
   .place-under .loc-leave { position:static; width:auto; }
@@ -206,8 +199,8 @@
   .place-under .loc-leave .btn { min-height:48px; font-size:19px; padding:5px 7px; }
   .place-under .loc-leave .btn small { font-size:14px; }
   .place-window .loot-pop {
-    left:50% !important;
-    top:50% !important;
+    left:50%;
+    top:50%;
     transform:translate(-50%,-50%);
     max-width:100%;
     width:max-content;

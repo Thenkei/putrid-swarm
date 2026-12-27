@@ -2,8 +2,27 @@ import { circuit, directory, haul, howl, pins, reach, records, rings, rummage, s
 import type { scavengeFr } from './scavenge-fr';
 
 export const scavengeEn: typeof scavengeFr = {
-  hint: 'A hint', hideHint: 'Hide', noiseRisk: 'Noise carries outside. One wrong pick ends the search.',
-  back: 'Leave it', cost: '{duration} on your first move',
+  hint: 'Hint', hideHint: 'Hide', noiseRisk: 'Noise carries outside. One wrong pick ends the search.',
+  back: 'Put back', cost: '{duration} on your first move',
+  goal: {
+    stack: {
+      plank: 'Pull out the two marked planks', timber: 'Pull out the two marked beams',
+      wrench: 'Free the two marked spanners', barrier: 'Remove the two marked barriers',
+      board: 'Free the two marked signs',
+    },
+    haul: {
+      wire: 'Untangle the mesh', reel: 'Unwind the wire', copper: 'Free the copper coil',
+      string: 'Undo the string', parcel: 'Pull in the parcel', crate: 'Pull both crates clear',
+    },
+    timing: {
+      tools: 'Unhook both tools', chairs: 'Catch two chairs',
+      letters: 'Grab both letters', nuts: 'Remove both nuts',
+    },
+    scale: 'Match the weight with two items', circuit: 'Restore power',
+    rings: 'Align the three rings', pins: 'Set the pins', reach: 'Take the haul without getting caught',
+    rummage: 'Find the two good packages', records: 'Lure the infected to the baskets',
+    directory: 'Retrace the route', vachette: 'Guide the heifer into the pen', howl: 'Stop the feedback',
+  },
   paid: '{duration} already spent', ifRetry: 'If you retry · ',
   retry: 'Retry · {duration}', spent: 'Attempt lost · {duration} spent.', routeTest: 'Test the route', routeBroken: 'The line stops at tile {n}.', inletBlocked: 'The first tile blocks the inlet.',
   cleanJob: 'Clean job · the best of the lot',
@@ -149,10 +168,11 @@ export const scavengeEn: typeof scavengeFr = {
   },
   pile: {
     hint: 'Hold a marked piece. Drag to the stripes or back to the dots. Pull until the outline turns solid, then release. Or hold Space, use ↑ ↓ and press Enter to lift.',
-    allowance: 'Click to lift, hold to check. {free} lifts included, then {duration} each.',
+    allowance: '{free} lifts, then +{duration} per lift',
+    tip: 'Click to lift · Hold to check',
     snag: '{n} on top · follow stripes ↑', loose: 'Free · pull or press Enter', back: 'Back ↓',
     lifting: 'Release to lift · ease back to cancel', liftCost: 'Release to lift · −{duration} · ease back to cancel',
-    moved: 'Moved: {n} of {free}', fumbled: 'Moved: {n} · time lost: −{duration}', found: 'chalked: {n} / {total}',
+    moved: 'Lifts · {n} / {free}', fumbled: 'Lifts · {n} (−{duration})', found: 'Marked · {n} / {total}',
     fell: '{n} {n:piece was|pieces were} still resting on it. The whole lot came down.',
     piece: 'Piece {n}', marked: 'marked in chalk', under: 'under: {list}', bare: 'nothing on top',
   },

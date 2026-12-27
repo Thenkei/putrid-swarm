@@ -1,14 +1,15 @@
 /* In the full-size book the clue, the puzzle and the result read top to bottom. */
 .salvage-main, .salvage-brief, .salvage-play { display: contents; }
+.salvage-story { display: none; }
 #ui > .modal.scavenge { pointer-events: auto; }
 /* Day events can fire on the first paid gesture. Use the margins of the open book. */
 @media (min-width: 1101px) and (min-height: 621px) and (orientation: landscape) {
   #stage:has(.modal.scavenge) #subtitle {
-    inset: auto auto 36px 8px; width: 215px; padding: 10px 6px;
+    inset: auto auto 36px 8px; width: 158px; padding: 10px 6px;
     transform: none; font-size: 19px;
   }
   #stage:has(.modal.scavenge) #subtitle::before { inset: -10px -8px; mask-image: none; }
-  #stage:has(.modal.scavenge) #toast { inset: 52px 8px auto auto; width: 215px; }
+  #stage:has(.modal.scavenge) #toast { inset: 52px 8px auto auto; width: 158px; }
   #stage:has(.modal.scavenge) .toast { padding: 8px; font-size: 18px; text-align: center; }
 }
 .vachette-rail {
@@ -111,11 +112,40 @@
 .scavenge .search-cost.paid { color: #ffdfa3; font-weight: 600; }
 .scavenge .vachette-cost .paid { color: #734322; }
 
-/* A pencil note takes the place of the story. Both size the same row so
+/* A pencil note takes the place of the objective. Both size the same row so
    revealing the note never moves a grip, a dial or a timed control. */
 .salvage-foot { display: contents; }
 .salvage-tick { display: none; }
 @media (width > 1100px) and (height > 620px) and (orientation: landscape) {
+  .scavenge .salvage-case:not(.vachette-case) {
+    grid-template-columns: 228px 700px;
+    border: 2px solid #422912;
+    box-shadow: 0 0 0 1px #bd8f55, 0 10px 44px #100a04ad;
+    background: radial-gradient(ellipse at 65% 50%, #fff5d8, #e6cca2 85%);
+  }
+  .scavenge .salvage-photo { border-right: 1px solid #674924; contain: size; }
+  .scavenge .salvage-photo :is(.street-noise,.salvage-caption) { flex-shrink: 0; }
+  .scavenge .salvage-caption { padding: 60px 20px 24px; background: linear-gradient(transparent, #180d07ea 51%, #120a04); }
+  .scavenge .salvage-caption strong { font-size: 23px; text-wrap: balance; }
+  .scavenge .salvage-caption small { font-size: 19px; line-height: 1.12; color: #ffce75; }
+  .scavenge .salvage-caption .search-return { color: #ffebc9; }
+  /* The longer story is available with the hint, leaving the working surface free.
+     The fairground has no photograph, so its clue stays on the page. */
+  .salvage-case:not(.vachette-case) .salvage-context { display: none; }
+  .salvage-case[data-hint] .salvage-story {
+    display: block;
+    margin: auto 10px 0;
+    min-height: 0;
+    overflow: auto;
+    padding: 10px;
+    background: #21150bf5;
+    border: 1px solid #aa7742;
+    border-radius: 4px;
+    font: 17px/1.16 var(--hud-font);
+    color: #f3dfb2;
+  }
+  .salvage-story strong { display: block; margin-bottom: 6px; color: #ffd58c; }
+  .salvage-case[data-hint] .salvage-caption { padding-top: 20px; }
   .salvage-instruction:has(.salvage-tick) .salvage-hint { visibility: hidden; }
   .salvage-tick {
     display: block;
@@ -141,20 +171,19 @@
     align-items: center;
     column-gap: 10px;
   }
-  .salvage-brief h2 { grid-area: title; text-wrap: balance; }
+  .salvage-brief h2, .salvage-note { grid-area: title; text-wrap: balance; }
   .salvage-instruction:not([hidden]) { display: contents; }
-  .salvage-clue, .salvage-note { grid-area: words; }
+  .salvage-context { grid-area: words; }
   .salvage-stakes {
     grid-area: stakes;
-    font: 18px/1.2 var(--hud-font);
+    font: 500 19px/1.2 var(--hud-font);
     color: #5e4026;
-    padding: 8px 0 11px;
-    border-top: 1px solid #a48c6896;
+    padding: 10px 0 13px;
   }
   .scavenge .salvage-instruction span.salvage-note {
     display: block;
     padding: 1px 5px 1px 13px;
-    margin-block: 8px 12px;
+    margin-block: 0;
     border-left: 2px solid #97521e;
     color: #593213;
     font: 18px/1.23 var(--hud-font);
@@ -167,57 +196,63 @@
     .salvage-case[data-hint] .salvage-note { animation: read-note .14s ease-out; }
     @keyframes read-note { from { opacity: .4; } }
   }
-  .scavenge .salvage-hint {
+  .scavenge .salvage-hint, .salvage-foot .salvage-back {
     margin: 0;
+    padding: 7px 12px;
     transform: none;
     text-decoration: none;
-    grid-area: tab;
     position: relative;
     min-height: 44px;
-    min-width: 44px;
-    width: 6.1em;
     white-space: nowrap;
     display: flex;
-    gap: 6px;
-    justify-content: flex-end;
+    gap: 8px;
+    justify-content: center;
     align-items: center;
-    font: 400 19px/1.1 Kalam, 'Segoe Print', 'Bradley Hand', cursive;
-    color: #713411;
-    background: none;
-    border: 0;
+    font: 500 19px/1.1 var(--hud-font);
+    color: #683819;
+    background: #dfc19159;
+    border: 1px solid #a87d45;
+    border-radius: 4px;
     cursor: pointer;
   }
-  .salvage-hint::before {
-    content: '?';
+  .scavenge .salvage-hint { grid-area: tab; width: 118px; }
+  .scavenge .salvage-hint::before, .salvage-foot .salvage-back::before {
+    content: 'H';
     display: grid;
     place-content: center;
     flex: none;
-    width: 22px;
-    height: 22px;
-    line-height: 1;
-    padding-top: 2px;
-    border: 1.5px solid currentColor;
-    border-radius: 52% 47% 54% 46%;
-    transform: rotate(-6deg);
+    box-sizing: border-box;
+    min-width: 23px;
+    height: 23px;
+    padding-inline: 5px;
+    background: #ffefd3;
+    border: 1px solid #99724b;
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    color: #603c20;
+    font: 600 15px/1 var(--hud-font);
   }
-  .salvage-hint[aria-expanded=true]::before { content: '×'; transform: none; }
-  .scavenge .salvage-hint:is(:hover,:focus-visible) { color: #391e0f; }
-  .salvage-hint:is(:hover,:focus-visible,[aria-expanded=true])::before { background: #ffedba; }
-  .scavenge .salvage-hint:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; border-radius: 4px; }
-  .salvage-foot .salvage-back::before { content: '←'; display: inline-block; margin-right: 5px; }
-  .scavenge .salvage-sheet { padding: 20px 26px 10px; }
-  .scavenge .salvage-brief h2 { font-size: 32px; }
-  .scavenge .salvage-clue { margin-block: 7px 12px; }
+  .salvage-foot .salvage-back::before { content: 'Esc'; }
+  .scavenge .salvage-hint:is(:hover,:focus-visible,[aria-expanded=true]), .salvage-foot .salvage-back:is(:hover,:focus-visible) {
+    background: #fff1d2;
+    border-color: #694018;
+    color: #4f260f;
+  }
+  .scavenge .salvage-hint:focus-visible, .salvage-foot .salvage-back:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .scavenge .salvage-sheet { padding: 22px 24px 18px; }
+  .scavenge .salvage-brief h2 { margin: 0; font: bold 27px/1.1 var(--slab-font); letter-spacing: -.02em; }
+  .scavenge .salvage-brief:has(.salvage-instruction[hidden]) h2 { margin-bottom: 14px; }
+  .scavenge :is(.salvage-context,p.salvage-clue) { margin-block: 6px 10px; color: #644426; font: 18px/1.23 var(--hud-font); text-wrap: pretty; }
   .salvage-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     min-height: 50px;
-    padding-top: 5px;
+    padding-top: 12px;
   }
-  .salvage-foot .salvage-status { flex: 1; min-height: 1.15em; margin: 0; text-align: right; text-wrap: balance; }
-  .salvage-foot .salvage-back { min-height: 44px; flex: none; font-size: 18px; }
+  .salvage-foot .salvage-status { flex: 1; min-height: 1.15em; margin: 0; text-align: right; text-wrap: balance; font-size: 19px; }
+  .salvage-foot .salvage-back { flex: none; }
 }
 
 /* The puzzle uses the physical viewport independently of the room behind it. */
@@ -294,8 +329,8 @@
     scrollbar-color: #936e43 transparent;
   }
   .scavenge .salvage-brief { grid-area: brief; display: block; padding: 12px; }
-  .scavenge .salvage-brief h2 { font-size: clamp(20px, 2.8vw, 26px); overflow-wrap: anywhere; }
-  .scavenge .salvage-clue { margin: 7px 0; font-size: 16px; line-height: 1.24; }
+  .scavenge .salvage-brief h2 { font-size: clamp(20px, 2.8vw, 26px); overflow-wrap: anywhere; margin: 0; }
+  .scavenge :is(.salvage-context,p.salvage-clue) { margin: 7px 0; font: 16px/1.24 var(--hud-font); }
   .scavenge .salvage-instruction { padding: 5px 0 0; font-size: 16px; }
   .scavenge .salvage-hint { min-height: 44px; margin-left: 6px; padding: 0 5px; font-size: 19px; }
   .scavenge .salvage-play {
@@ -357,7 +392,7 @@
       align-items: center;
       gap: 0 4px;
     }
-    .scavenge .salvage-brief .salvage-clue, .scavenge .salvage-instruction span { grid-column: 1 / -1; }
+    .scavenge .salvage-brief :is(.salvage-context,p.salvage-clue), .scavenge .salvage-instruction span { grid-column: 1 / -1; }
     .scavenge .salvage-instruction:has(.salvage-hint):not([hidden]) { display: contents; }
     .scavenge .salvage-hint {
       grid-area: 1 / 2;

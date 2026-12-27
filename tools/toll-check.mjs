@@ -93,7 +93,8 @@ async function visit(lang,touch) {
     await act('.travel-skip');
     await see('.take-car');
     assert.deepEqual((await read()).inventory,kept);
-    await act('.build-panel .repairs-open');
+    if(!touch) await act('.yard-home[aria-expanded=false]');
+    await act(touch?'.build-panel .repairs-open':'#yard-management .repairs-open');
     await act('.repair-add');
     await act('.repair-accept');
     await page.locator('.repairs[open]').waitFor({state:'detached'});

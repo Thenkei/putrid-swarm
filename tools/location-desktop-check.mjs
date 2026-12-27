@@ -1,0 +1,154 @@
+// node tools/location-desktop-check.mjs [dev | Vite dev URL] [capture directory]
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'vite';
+import { launch } from './browser.mjs';
+
+const [target = 'dev', shots] = process.argv.slice(2);
+if (shots) await mkdir(shots, { recursive: true });
+const server = target === 'dev' ? await createServer({ server: { host: '127.0.0.1', port: 4965, hmr: false } }) : null;
+const browser = await launch();
+try {
+  await server?.listen();
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  const errors = [];
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => {
+    for (const [k, v] of Object.entries({ coach: '1', sound: 'off', warned: '1' })) localStorage.setItem('putrid-swarm.' + k, v);
+  });
+  await page.goto(server?.resolvedUrls.local[0] ?? target, { waitUntil: 'domcontentloaded', timeout: 90000 });
+  await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, { timeout: 90000 });
+  const ids = await page.evaluate(async () => Object.keys((await import('/src/core/data/locations.ts')).LOCATIONS));
+  const visit = (id, lang) => page.evaluate(async ({ id, lang }) => {
+    const { LOCATIONS, SEARCH_HOURS, CONCEAL_HOURS } = await import('/src/core/data/locations.ts');
+    const { newCampaign, travelTo, clockLabel } = await import('/src/core/game.ts');
+    const { LocationScene } = await import('/src/scenes/location.ts');
+    const { setLang, S } = await import('/src/engine/i18n.ts');
+    setLang(lang);
+    const place = LOCATIONS[id];
+    const { state } = travelTo({ ...newCampaign(11), day: place.unlockDay }, id, 60).value;
+    // Resume just after the greeting, as in search-tour.mjs.
+    const app = window.__app;
+    app.state = { ...state, encounter: null, flags: { ...state.flags, 'epic.familySeen': state.day }, outing: { ...state.outing, major: true } };
+    app.swap(new LocationScene(app, id, null));
+    app.save();
+    await document.fonts.ready;
+    const home = state.hoursLeft - place.travelHours;
+    return {
+      names: place.spots.map(spot => S().spot[id][spot.key]),
+      arrival: clockLabel(home), afterSearch: clockLabel(home - SEARCH_HOURS), afterStash: clockLabel(home - CONCEAL_HOURS),
+    };
+  }, { id, lang });
+  const snapshot = () => page.evaluate(() => {
+    const { hoursLeft, locations, where, outing, paidSearch } = window.__app.state;
+    return { hoursLeft, covered: locations[where].covered, trunk: outing.trunk, paidSearch };
+  });
+  const key = k => page.keyboard.press(k);
+  const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
+  const first = page.locator('.place-art [data-spot="0"]');
+  const preview = page.locator('.place-thing');
+  const choice = page.locator('.stash-choice[open]');
+
+  for (const [lang, width, height] of [['fr', 1280, 720], ['en', 1024, 640], ['fr', 1920, 1080], ['en', 960, 540]]) {
+    await page.setViewportSize({ width, height });
+    for (const id of ids) {
+      const label = lang + '-' + width + '-' + id;
+      const { names, arrival, afterSearch, afterStash } = await visit(id, lang);
+      await page.locator('.place-hud.place-desktop:not([inert])').waitFor({ state: 'attached' });
+      const before = await snapshot();
+      assert.ok((await page.locator('.loc-leave button').innerText()).includes(arrival), label + ' return time');
+      const points = await page.evaluate(() => {
+        const game = document.querySelector('#game').getBoundingClientRect();
+        const center = el => {
+          const r = el.getBoundingClientRect();
+          const x = r.x + r.width / 2, y = r.y + r.height / 2;
+          if (!el.contains(document.elementFromPoint(x, y))) throw new Error('Covered control ' + el.getAttribute('aria-label'));
+          return { x, y };
+        };
+        for (const selector of ['.notebook-open', '.stash summary', '.loc-leave button', '.place-desktop .topbar .icon-btn']) {
+          const el = document.querySelector(selector);
+          const r = el.getBoundingClientRect();
+          if (r.left < game.left - 1 || r.right > game.right + 1 || r.top < game.top - 1 || r.bottom > game.bottom + 1)
+            throw new Error('Clipped control ' + selector);
+          center(el);
+        }
+        return [...document.querySelectorAll('.place-art [data-spot]')].map(el => ({ ...center(el), index: Number(el.dataset.spot) }));
+      });
+      for (const { x, y, index } of points) {
+        await page.mouse.move(x, y);
+        await preview.waitFor();
+        assert.ok((await preview.textContent()).includes(names[index]), label + ' hover ' + names[index]);
+        const fits = await preview.evaluate((el, p) => {
+          const box = el.getBoundingClientRect(), stage = document.querySelector('#game').getBoundingClientRect();
+          // The arrow intentionally protrudes from the card. Only the content must fit inside it.
+          const contents = document.createRange();
+          contents.selectNodeContents(el);
+          const text = contents.getBoundingClientRect();
+          return box.left >= stage.left - 1 && box.right <= stage.right + 1 && box.top >= stage.top - 1 &&
+            box.bottom <= stage.bottom + 1 && text.left >= box.left - 1 && text.right <= box.right + 1 &&
+            !(box.left < p.x && box.right > p.x && box.top < p.y && box.bottom > p.y);
+        }, { x, y });
+        assert.ok(fits, label + ' preview clips or obscures ' + names[index]);
+        if (index === 0) {
+          assert.ok((await preview.locator('.place-cost').textContent()).includes(afterSearch), label + ' search forecast');
+          await shot(label);
+        }
+      }
+      await page.mouse.move(width / 2, 20);
+      await preview.waitFor({ state: 'hidden' });
+      if (id === 'hardware') {
+        const noise = page.locator('.place-noise');
+        await noise.click();
+        assert.equal(await noise.getAttribute('aria-expanded'), 'true', label + ' noise explained');
+        await key('Escape');
+        assert.equal(await noise.getAttribute('aria-expanded'), 'false', label + ' noise collapsed');
+        await page.locator('.place-desktop .topbar .icon-btn').click();
+        await page.locator('.place-controls[open]').waitFor();
+        await key('Digit1');
+        assert.equal(await page.locator('.scavenge').count(), 0, label + ' menu owns the keyboard');
+        await key('Escape');
+        await page.locator('.place-controls[open]').waitFor({ state: 'detached' });
+      }
+      await key('n');
+      await page.locator('.notebook-close:focus').waitFor();
+      await key('Escape');
+      await page.locator('.field-notebook').waitFor({ state: 'detached' });
+      await key('c');
+      await page.locator('.stash[open] .home-stocks [data-resource]').first().waitFor();
+      await key('Escape');
+      assert.equal(await page.locator('.stash[open]').count(), 0, label + ' trunk closes');
+      await page.keyboard.down('Alt');
+      const numbers = await page.locator('.place-marker kbd:visible').allTextContents();
+      assert.ok(points.every((_, i) => numbers.includes(String(i + 1))), label + ' reveal shortcuts ' + numbers);
+      await shot(label + '-keys');
+      await page.keyboard.up('Alt');
+      assert.equal(await page.locator('.place-marker kbd:visible').count(), 0, label + ' shortcuts clear');
+      await key('Digit1');
+      await page.locator('.salvage-case').waitFor();
+      assert.equal(await page.locator('.salvage-caption strong').innerText(), names[0], label + ' shortcut');
+      await key('c');
+      await key('n');
+      assert.equal(await page.locator('.stash[open], .field-notebook').count(), 0, label + ' puzzle owns the keyboard');
+      await key('Escape');
+      await page.locator('.scavenge').waitFor({ state: 'detached' });
+      assert.ok(await first.evaluate(el => document.activeElement === el), label + ' focus returns');
+      await first.click({ button: 'right' });
+      await choice.locator('.btn-primary').waitFor();
+      assert.ok((await choice.innerText()).includes(afterStash), label + ' stash forecast');
+      await key('Escape');
+      await choice.waitFor({ state: 'detached' });
+      assert.deepEqual(await snapshot(), before, label + ' previews and cancellation are free');
+      if (id === 'hardware') {
+        await first.click({ button: 'right' });
+        await choice.locator('.btn-primary').click();
+        assert.deepEqual(await snapshot(), { ...before, covered: [0], hoursLeft: before.hoursLeft - .25 });
+      }
+      console.log(label, points.length, 'spots, hover, keyboard and stash passed');
+    }
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+  await server?.close();
+}

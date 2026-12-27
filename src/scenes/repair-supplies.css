@@ -14,7 +14,7 @@
 .place-shape.supply-target:is(.is-on,.is-linked) { fill:#ffcb5c3b; stroke:#fff8ce; stroke-width:4px; }
 .place-desk .place-list-item.supply-target { border-color:#ffca66; background:#483318; box-shadow:inset 4px 0 #ffca66; padding-left:10px; }
 .place-desk .place-list-item.supply-target:is(:hover,:focus-visible,.is-linked) { background:#64451b; }
-.location-readouts:has(.supply-status) .stash { display:none; }
+.location-readouts:has(.supply-status) > .stash { display:none; }
 .location-readouts .supply-status { border-color:#bd8f42; flex-wrap:wrap; opacity:1; }
 .supply-status b { font-weight:600; color:#ffda8d; }
 .supply-status .late { color:#ffad90; }

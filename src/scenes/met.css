@@ -82,3 +82,13 @@
 .modal.met .card.met .actions { gap:4px 34px; flex-wrap:wrap; }
 /* What Hugo says aloud is heard above them while they speak: the foot is theirs. */
 #stage:has(.modal.met) #subtitle { top:88px; bottom:auto; }
+
+/* A visitor with a single reply doesn't need a full-width answer row. */
+.place-hud[inert]:has(~ div .greeting) :is(.place-marker,.place-noise,.location-readouts,.loc-leave,.loc-title) { visibility:hidden; }
+@media (width > 1100px) and (height > 620px) and (orientation:landscape) {
+  .modal.met .card.greeting .body { display:grid; grid-template-columns: minmax(0,1fr) auto; gap:0 40px; }
+  .modal.met .card.greeting .body > :is(h2,p) { grid-column:1; }
+  .modal.met .card.greeting .body p.note { font:18px/1.26 var(--hud-font); }
+  .modal.met .card.greeting .actions { grid-column:2; grid-row:1 / 5; align-self:end; }
+  .modal.met .card.greeting .actions .btn::after { content:'↵'; color:#ffcb77; font-family:sans-serif; }
+}

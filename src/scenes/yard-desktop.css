@@ -1,6 +1,6 @@
 /* A fixed 1280 × 720 game stage. Cap control growth on larger displays without
    changing the projection, pointer coordinates or the positions of world objects. */
-.yard-desktop {
+:is(.yard-desktop, .place-desktop, .map-desktop) {
   --hud-scale:clamp(.7, calc(.99 / var(--stage-scale, 1)), 1);
   --bar-bottom:calc(30px + 100px * var(--hud-scale));
   --trim:#89653e;
@@ -16,7 +16,7 @@
 }
 #stage:has(.yard-desktop) #subtitle { bottom:126px; }
 #stage:has(.yard-desktop) #toast { inset:78px 325px auto; text-align:center; }
-.yard-desktop .topbar {
+:is(.yard-desktop, .place-desktop, .map-desktop) .topbar {
   inset:0 0 auto; height:calc(57px * var(--hud-scale)); z-index:4;
   gap:.65em; padding:0 1em; background:linear-gradient(#110d09fa,#1d140eef);
   border:0; border-radius:0; border-bottom:1px solid var(--trim); box-shadow:0 3px 8px #0e080460;
@@ -37,12 +37,12 @@
   background:#1b130aee; border-radius:3px; padding:0 .4em .15em; font-size:.8em;
   pointer-events:none; font-variant-numeric:tabular-nums;
 }
-.yard-desktop .topbar .icon-btn {
+:is(.yard-desktop, .place-desktop) .topbar .icon-btn {
   background:none; box-shadow:none; border:none; font-size:1.15em; min-height:0;
   width:1.7em; height:1.7em; padding:0;
 }
-.yard-desktop .yard-clock, .yard-home { display:flex; align-items:center; gap:.54em; }
-.yard-desktop .yard-clock time { font-size:1.46em; color:#fff0d3; }
+.yard-clock, .yard-home { display:flex; align-items:center; gap:.54em; }
+.yard-clock time { font-size:1.46em; color:#fff0d3; }
 .yard-clock .yard-symbol { width:1.92em; color:#ffce72; }
 .yard-symbol, .yard-symbol svg { display:block; width:1.34em; height:auto; }
 .yard-clock .yard-symbol svg { width:100%; fill:currentColor; }
@@ -52,7 +52,7 @@
 .yard-clock .daylight i::before, .yard-clock .daylight i::after { display:none; }
 .yard-home { margin-left:auto; position:relative; font-size:1em; padding:.3em; border-radius:3px; }
 .yard-home .meter { width:5.7em; height:.5em; border:none; }
-.yard-home:is(:hover,:focus-visible,[aria-expanded=true]), .yard-desktop .topbar .icon-btn:hover { background:#ffc06622; color:var(--amber); }
+.yard-home:is(:hover,:focus-visible,[aria-expanded=true]), :is(.yard-desktop, .place-desktop) .topbar .icon-btn:hover { background:#ffc06622; color:var(--amber); }
 .yard-home.attention::after {
   content:''; position:absolute; top:.1em; right:0; width:.43em; height:.43em;
   border-radius:50%; background:#ffbe50; box-shadow:0 0 6px #f89334;

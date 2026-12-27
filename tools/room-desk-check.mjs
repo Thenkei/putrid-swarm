@@ -17,7 +17,7 @@ try {
   });
   const tap = selector=>page.locator(selector).tap();
   const shot = async name=>{ if(dir) await page.screenshot({path:dir+'/'+name+'.png'}); };
-  await page.goto(url);
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await tap('.gate button');
   await page.waitForFunction(()=>window.__app && !window.__app.pendingScene && !document.querySelector('.loading'),null,{timeout:90000});
 
@@ -110,7 +110,7 @@ try {
   const hours=()=>page.evaluate(()=>window.__app.state.hoursLeft);
   const start=await hours();
   await tap('.place-list-item[data-line="0"]');
-  await page.locator('.scale-target').waitFor();
+  await page.locator('.board-stack').waitFor();
   await resize(844,390);
   await tap('.salvage-back');
   assert.equal(await hours(),start);
@@ -153,9 +153,21 @@ try {
   await shot('desktop');
   assert.ok(await page.evaluate(()=>{
     const cargo=document.querySelector('.garage-loaded-moped').getBoundingClientRect();
-    const foot=document.querySelector('.loc-title').getBoundingClientRect();
-    return foot.left>=cargo.left+cargo.width*.8;
+    const foot=document.querySelector('.place-shelf').getBoundingClientRect();
+    const inspect=document.querySelector('.garage-boot-inspect');
+    const r=inspect.getBoundingClientRect();
+    return foot.left>=cargo.left+cargo.width*.8 && inspect.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
   }),'desktop cargo remains visible');
+  await visit('fr','load');
+  await shot('wide-load');
+  await tap('.garage-load-button');
+  await tap('.garage-boot-actions button');
+  assert.equal(await page.evaluate(()=>window.__app.state.flags['epic.loaded']),1);
+  await visit();
+  const wideStart=await hours();
+  await tap('.conceal-button');
+  await page.locator('.place-art .cover-target').first().tap();
+  assert.equal(await hours(),wideStart-.25,'a large touch screen can stash without a mouse');
   await visit();
   await page.evaluate(()=>window.__app.scene.focusSearch());
   await page.keyboard.press('Tab');

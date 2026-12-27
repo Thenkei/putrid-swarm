@@ -1,8 +1,27 @@
 import { circuit, directory, haul, howl, pins, reach, records, rings, rummage, scale, stack, timing, vachette, type PuzzleBook } from '../core/scavenge';
 
 export const scavengeFr = {
-  hint: 'Un indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte dans la rue. Une erreur met fin à la fouille.',
-  back: 'Laisser tomber', cost: '{duration} dès le premier geste',
+  hint: 'Indice', hideHint: 'Masquer', noiseRisk: 'Le bruit porte dans la rue. Une erreur met fin à la fouille.',
+  back: 'Reposer', cost: '{duration} au premier geste',
+  goal: {
+    stack: {
+      plank: 'Retirez les deux planches marquées', timber: 'Retirez les deux chevrons marqués',
+      wrench: 'Dégagez les deux clés marquées', barrier: 'Retirez les deux barrières marquées',
+      board: 'Dégagez les deux panneaux marqués',
+    },
+    haul: {
+      wire: 'Démêlez le grillage', reel: 'Déroulez le fil', copper: 'Dégagez le serpentin',
+      string: 'Défaites la ficelle', parcel: 'Ramenez le colis', crate: 'Dégagez les deux caisses',
+    },
+    timing: {
+      tools: 'Décrochez les deux outils', chairs: 'Attrapez deux chaises',
+      letters: 'Saisissez les deux lettres', nuts: 'Retirez les deux écrous',
+    },
+    scale: 'Pesez deux objets au kilo près', circuit: 'Rétablissez le courant',
+    rings: 'Alignez les trois bagues', pins: 'Calez les goupilles', reach: 'Prenez le lot sans vous faire pincer',
+    rummage: 'Trouvez les deux bons paquets', records: 'Attirez l’infecté vers les paniers',
+    directory: 'Reconstituez la tournée', vachette: 'Guidez la vachette vers l’enclos', howl: 'Coupez le larsen',
+  },
   paid: '{duration} déjà décomptées', ifRetry: 'Nouvel essai · ',
   retry: 'Réessayer · {duration}', spent: 'Tentative ratée · −{duration}', routeTest: 'Tester le passage', routeBroken: 'Le passage s’arrête à la pièce {n}.', inletBlocked: 'La première pièce bloque l’entrée.',
   cleanJob: 'Travail propre · le meilleur du lot',
@@ -153,10 +172,11 @@ export const scavengeFr = {
   /** A pile of long things, two of them worth taking (core/stack.ts). */
   pile: {
     hint: 'Maintenez le clic sur une croix. Suivez les hachures, revenez par les pointillés. Tirez jusqu’au trait plein puis lâchez. Au clavier, maintenez Espace, ↑ ↓ pour suivre, Entrée pour retirer.',
-    allowance: 'Clic bref pour retirer, long pour vérifier. Après {free} pièces, −{duration} chacune.',
+    allowance: '{free} retraits, puis +{duration} par retrait',
+    tip: 'Clic pour retirer · Maintenir pour vérifier',
     snag: '{n} {n:appui|appuis} · hachures ↑', loose: 'Libre · tirez ou Entrée', back: 'Retour ↓',
     lifting: 'Lâchez pour ôter · reculez pour annuler', liftCost: 'Lâchez · −{duration} · reculez pour annuler',
-    moved: 'Ôtées : {n} sur {free}', fumbled: 'Ôtées : {n} · temps perdu : −{duration}', found: 'marquées : {n} / {total}',
+    moved: 'Retraits · {n} / {free}', fumbled: 'Retraits · {n} (−{duration})', found: 'Croix · {n} / {total}',
     fell: '{n} {n:pièce reposait|pièces reposaient} encore dessus. Tout s’est écroulé.',
     /** Said by a screen reader, piece by piece. */
     piece: 'Pièce {n}', marked: 'marquée à la craie', under: 'sous : {list}', bare: 'rien dessus',

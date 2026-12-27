@@ -50,6 +50,17 @@ export type Reveal = {
 /** How long a solved board stays up before the lot is taken. */
 const SOLVED_SECONDS = 0.55;
 
+/** Give the player the immediate objective. The illustration keeps its story title. */
+function objective(puzzle: Puzzle, spot: SearchSpot): string {
+  const { goal } = S().scavenge;
+  switch (puzzle.kind) {
+    case 'stack': return goal.stack[spot.key === 'timber' ? 'timber' : puzzle.piece];
+    case 'haul': return goal.haul[puzzle.load];
+    case 'timing': return goal.timing[puzzle.scene];
+    default: return goal[puzzle.kind];
+  }
+}
+
 /** What a search of the spot can bring back, in the order its results name it. */
 export const findsOf = ({ loot, shells }: Pick<SearchSpot, 'loot' | 'shells'>): readonly ReachFind[] =>
   [...Object.keys(loot) as (keyof typeof loot)[], ...(shells ? ['shells' as const] : [])];
@@ -63,6 +74,8 @@ export class ScavengePanel {
   private atImpact: (() => void) | undefined;
   private lastBreath = -Infinity;
   private readonly board = el('div', { class: 'salvage-board' });
+  private readonly heading = el('h2', { class: 'salvage-clue' });
+  private readonly storyTitle: string;
   private readonly status = el('div', { class: 'salvage-status' });
   private readonly instruction = el('div', { class: 'salvage-instruction' });
   private readonly cost = el('small', { class: 'search-cost' });
@@ -111,6 +124,7 @@ export class ScavengePanel {
     } = {},
   ) {
     const s = S().scavenge;
+    this.storyTitle = puzzle.title;
     this.advice = s.nextTry[puzzle.kind];
     this.setForecast(options.forecast);
     const cost = this.cost;
@@ -122,7 +136,10 @@ export class ScavengePanel {
     const visitor = windowView(photo.dataset.place, this.outside, options.divertedAt);
     if (visitor) photo.append(visitor);
     photo.style.backgroundPosition = `${spot.x * 100}% ${spot.y * 100}%`;
-    photo.append(el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]));
+    photo.append(
+      el('div', { class: 'salvage-story' }, [el('strong', { text: puzzle.title }), puzzle.clue]),
+      el('div', { class: 'salvage-caption' }, [el('strong', { text: spotName }), cost, this.returnPreview]),
+    );
     const closeUp = puzzle.kind === 'records' ? 'plate_records' : spot.fatalMiss === 'lift' ? 'plate_lift_raised' : null;
     const url = (closeUp && assetUrl(closeUp)) || assetUrl(plate);
     if (spot.fatalMiss === 'lift') {
@@ -154,13 +171,13 @@ export class ScavengePanel {
     }, true);
     this.root.addEventListener('keydown', event => keepTab(this.root, event));
     this.root.setAttribute('aria-modal', 'true');
-    this.root.setAttribute('aria-label', puzzle.title);
+    this.heading.textContent = objective(puzzle, spot);
+    this.root.setAttribute('aria-label', this.heading.textContent);
     this.status.setAttribute('role', 'status');
     this.board.classList.add(`board-${puzzle.kind}`);
     const fairground = puzzle.kind === 'vachette';
     const brief = el('div', { class: 'salvage-brief' }, [
-      el('h2', { text: puzzle.title }), el('p', { class: 'salvage-clue', text: puzzle.clue }),
-      this.instruction,
+      this.heading, el('p', { class: 'salvage-context', text: puzzle.clue }), this.instruction,
     ]);
     const main = el('div', { class: 'salvage-main' }, [
       brief, el('div', { class: 'salvage-play' }, [
@@ -169,11 +186,11 @@ export class ScavengePanel {
         this.board,
       ]),
     ]);
+    const back = el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() });
+    back.setAttribute('aria-keyshortcuts', 'Escape');
     const sheet = el('div', { class: 'salvage-sheet' }, [
       fairground ? el('div', { class: 'vachette-cost' }, [cost, this.returnPreview]) : null,
-      main, el('div', { class: 'salvage-foot' }, [
-        el('button', { class: 'salvage-back', text: s.back, onClick: () => this.cancel() }), this.status,
-      ]),
+      main, el('div', { class: 'salvage-foot' }, [back, this.status]),
     ]);
     this.root.append(el('div', { class: fairground ? 'salvage-case vachette-case' : 'salvage-case' }, [fairground ? null : photo, sheet]));
     if (options.resume) {
@@ -196,7 +213,7 @@ export class ScavengePanel {
       case 'rummage': rummageBoard(this.desk(plate, spot), spot.key, puzzle, level, rng, this.earshot(spot.key)); break;
       case 'records':
         if (options.resume?.kind === 'records' && options.resume.landed) {
-          this.instruction.hidden = true;
+          this.retireHint();
           photo.style.backgroundImage = cssProp('record-baskets');
         }
         recordBoard(this.desk(plate, spot), puzzle, tuning.basketWidth, rng, flight => this.launch(flight), this.solved);
@@ -321,6 +338,9 @@ export class ScavengePanel {
   }
 
   private retireHint(): void {
+    // The puzzle is over. Keep its title while the player reads or takes the find.
+    this.heading.textContent = this.storyTitle;
+    this.root.setAttribute('aria-label', this.storyTitle);
     this.instruction.closest('.salvage-case')?.removeAttribute('data-hint');
     this.instruction.hidden = true;
   }

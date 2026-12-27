@@ -37,10 +37,19 @@ async function run(lang, width, height, reducedMotion) {
       const {LocationScene} = await import('/src/scenes/location.ts');
       const {AmbushScene} = await import('/src/scenes/encounter.ts');
       const app = window.__app, base = deserialize(save);
-      app.state = {...base,flags:{...base.flags,'epic.familySeen':1},...patch};
+      app.state = {...base,...patch};
       app.swap(base.where==='road'?new AmbushScene(app):new LocationScene(app,base.where,null));
       await document.fonts.ready;
     },{save:saves[id],patch});
+    if(id==='camper'){
+      const greeting=page.getByRole('dialog',{name:lang==='fr'?'Devant l’épicerie':'Outside the grocery'});
+      await greeting.getByRole('button',{name:'OK',exact:true}).waitFor();
+      await shot('greeting-family');
+      await page.keyboard.press('Enter');
+      // The camper takes focus straight from the family, with no keyboard input to the room.
+      assert.equal(await page.locator('.place-hud[inert]').count(),1);
+      assert.ok(await card.evaluate(node=>node===document.activeElement));
+    }
     await card.locator('.choices').waitFor();
     await card.locator('.meeting-face').evaluate(img=>img.decode());
     await page.waitForTimeout(280);
@@ -53,6 +62,8 @@ async function run(lang, width, height, reducedMotion) {
     assert.deepEqual(bad,[],lang+' '+id+' layout '+JSON.stringify(bad));
   };
   const gesture = async (id, selector) => {
+    // Reopening a meeting can put the cursor on a different choice.
+    await page.mouse.move(1,1);
     await card.focus();
     const before = await save();
     const original = await clock.innerText();
@@ -63,7 +74,9 @@ async function run(lang, width, height, reducedMotion) {
     if (selector) assert.equal(await card.locator(selector).evaluate(node=>getComputedStyle(node).opacity),'1');
     await page.mouse.move(1,1);
     assert.equal(await clock.innerText(),original);
-    await reply(id).focus();
+    const position = await reply(id).evaluate(node=>[...node.closest('.meeting').querySelectorAll('button:not(:disabled)')].indexOf(node));
+    for(let i=0;i<=position;i++)await page.keyboard.press('Tab');
+    assert.ok(await reply(id).evaluate(node=>node.matches(':focus-visible')),id+' keyboard highlight');
     assert.equal(await card.getAttribute('data-reply'),id);
     assert.equal(await save(),before);
     if (reducedMotion==='reduce') assert.equal(await card.evaluate(node=>node.getAnimations({subtree:true}).length),0);
@@ -72,8 +85,42 @@ async function run(lang, width, height, reducedMotion) {
   try {
     await page.goto(server.resolvedUrls.local[0],{timeout:60000});
     await page.waitForFunction(()=>window.__app && !window.__app.pendingScene && !document.querySelector('.loading'),null,{timeout:90000});
+    for (const [id,day,key] of [['shed',1,'Enter'],['post',2,'Space'],['townhall',4,'Escape']]) {
+      await page.evaluate(async ({id,day})=>{
+        const {newGame,travelTo}=await import('/src/core/game.ts');
+        const {LocationScene}=await import('/src/scenes/location.ts');
+        const trip=travelTo({...newGame(11),day},id).value;
+        const app=window.__app;
+        app.state=trip.state;
+        app.swap(new LocationScene(app,id,trip.meeting));
+      },{id,day});
+      await page.locator('.greeting .btn-primary:focus').waitFor();
+      assert.equal(await page.locator('.place-hud[inert]').count(),1);
+      const greetingState=await save();
+      for (const action of ['Tab','Shift+Tab','c','n','Digit1']) await page.keyboard.press(action);
+      assert.equal(await page.locator('.scavenge, .field-notebook, .stash[open]').count(),0);
+      assert.equal(await page.locator('.greeting .btn-primary:focus').count(),1);
+      await shot('greeting-'+id);
+      await page.keyboard.press(key);
+      await page.locator('.greeting').waitFor({state:'detached'});
+      assert.equal(await page.locator('.place-hud:focus:not([inert])').count(),1);
+      assert.equal(await save(),greetingState);
+    }
     await meet('dispute');
     assert.equal(await card.locator('.tin-washer').count(),3);
+    const before = await save();
+    const bounds = await reply('share').boundingBox();
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await reply('share').evaluate(n=>n===document.activeElement));
+    assert.equal(await card.locator('.reply-tip').innerText(),await reply('share').locator('.what small').textContent());
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await reply('concede').evaluate(n=>n===document.activeElement));
+    assert.deepEqual(await reply('share').boundingBox(),bounds,'preview does not move the choices');
+    await page.keyboard.press('Escape');
+    await card.waitFor({state:'detached'});
+    assert.equal(await save(),before,'looking around is free');
+    await page.locator('.spot.claimed').click();
+    await card.locator('.choices').waitFor();
     await gesture('play','.spec-glint');
     await gesture('share');
     assert.equal(await card.locator('[data-side=hugo]').count(),2);
@@ -82,15 +129,23 @@ async function run(lang, width, height, reducedMotion) {
     await reply('share').click();
     await card.locator('[data-transfer=gained]').waitFor();
     await meet('dispute',{people:{dealer:{standing:'owes',met:1,fought:false}},springReceipt:'held'});
+    assert.equal(await card.locator('.choice').count(),7);
+    assert.ok(await card.locator('.body').evaluate(n=>n.scrollHeight<=n.clientHeight+1),'all replies and actions fit');
+    assert.ok((await card.locator('.meeting-figure').boundingBox()).height>height*.29,'character stays visible');
     await gesture('favor');
     await gesture('showReceipt');
-    await meet('camper',{flags:{'camper:pocketDay':3,'epic.familySeen':1}});
+    await meet('camper',{flags:{'camper:pocketDay':3}});
     await gesture('share','path.camper-ink');
     await meet('camper',{people:{camper:{standing:'grudge',met:1,fought:true}}});
     await gesture('threaten','.lamp-glint');
     assert.equal(await card.locator('.camper-ink').count(),0);
     for (const id of ['committee','van']) {
       await meet(id);
+      assert.ok(await page.locator('.road-ambush .topbar').evaluate(top=>{
+        const title=top.querySelector('.place-name').getBoundingClientRect();
+        return top.querySelector('.yard-clock').getBoundingClientRect().right<title.left &&
+          top.querySelector('.cargo-stock').getBoundingClientRect().left>title.right;
+      }),'road clock and boot flank the title');
       assert.equal(await card.locator('.meeting-witness').getAttribute('data-standing'),id==='van'?'grudge':'owes');
       if (id==='committee') {
         assert.equal(await card.locator('.toll-mark').count(),4);

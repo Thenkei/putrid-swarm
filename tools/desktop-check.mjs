@@ -76,9 +76,9 @@ async function outing(locale, width, height) {
 
     const spot = '[data-spot="0"]';
     await page.locator('.trunk-empty').waitFor();
-    assert.equal(await page.locator('.stash [data-resource]:visible').count(), 0);
+    assert.equal(await page.locator('.home-stocks [data-resource]:visible').count(), 0);
     await click('.stash summary');
-    assert.ok(await page.locator('.stash [data-resource]:visible').count());
+    assert.ok(await page.locator('.home-stocks [data-resource]:visible').count());
     await click('.stash summary');
     await click(spot);
     const arrival = await save();
