@@ -931,7 +931,7 @@ PROPS = {
     "held-shears": shears,
     "held-letter": letter,
     "held-nut": wing_nut,
-   
+
     "bike-room": bike_room,
     "bike-fork": bike_fork,
     "caster-mount": caster_mount,
