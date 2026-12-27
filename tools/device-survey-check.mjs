@@ -45,16 +45,16 @@ async function visit(width,height,lang) {
     for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
   },{key,lang,start});
   const resume = async () => {
-    if (page.url().startsWith('http')) await page.reload(); else await page.goto(url);
+    if (page.url().startsWith('http')) await page.reload({timeout:60000}); else await page.goto(url, {timeout:60000});
     await act('[data-menu-item=continue]');
-    await page.locator(undo).waitFor();
+    await page.locator('.yard-desktop .topbar').waitFor();
     await page.waitForTimeout(420);
   };
   await resume();
   const before = await save();
   const box = await page.locator('#game').boundingBox();
   const cell = (x,y,dy=0) => {
-    const p = project({x:292,y:56,w:976,h:652,cx:11,cy:11,rot:0,zoom:.69},x+.5,y+.5);
+    const p = project({x:0,y:0,w:1280,h:720,cx:11,cy:11,rot:0,zoom:.78},x+.5,y+.5);
     return {x:box.x+p.x*box.width/1280,y:box.y+(p.y+dy)*box.height/720,id:1};
   };
   const hit = ({x,y}) => page.mouse.click(x,y);
@@ -80,13 +80,16 @@ async function visit(width,height,lang) {
   await inspect();
   await shot('record');
   await fit();
+  assert.equal(await page.locator('.device-forecast').count(),0);
+  await act('.device-trace');
+  assert.match(await page.locator('.device-legend').innerText(),/Hier|Last night/);
   await act('.device-trace');
   assert.match(await page.locator('.device-legend').innerText(),/10, 14/);
   await act('.device-zoom');
-  await shot('routes');
+  await shot('wide');
   await press('Escape');
   await same(before);
-  await act('.device-inspect-open');
+  await hit(cell(log.x,log.y,-2));
   await inspect();
   await press('ArrowRight');
   assert.equal(await panel.getAttribute('data-device'),'11');
@@ -133,7 +136,7 @@ async function visit(width,height,lang) {
   assert.deepEqual((await save()).yard.devices,after.yard.devices);
   const fence = cell(6,16,-7);
   await page.mouse.move(fence.x,fence.y);
-  await press('i');
+  await hit(fence);
   await panel.waitFor();
   assert.equal(await panel.getAttribute('data-device'),'2');
   await act('[data-action=repair]');
@@ -143,18 +146,20 @@ async function visit(width,height,lang) {
   assert.equal((await save()).yard.devices.find(d=>d.id===2).hp,140);
   await press('Control+z');
   await same(after);
-  await act('.device-inspect-open');
+  await hit(fence);
   await act('[data-action=dismantle]');
   await same(after);
   await act(ok);
   assert.equal((await save()).yard.devices.length,after.yard.devices.length-1);
   await act(undo);
   await same(after);
+  await page.keyboard.down('Shift');
   await hit(fence);
+  await page.keyboard.up('Shift');
   assert.equal((await save()).yard.devices.find(d=>d.id===2).hp,140);
   assert.ok(await panel.isHidden());
   await page.close();
-  console.log(lang,width,'last night, forecast, move, turn, cost, undo, reload and quick repair OK');
+  console.log(lang,width,'last night, footprints, move, turn, cost, undo, reload and quick repair OK');
 }
 try {
   await visit(1280,720,'fr');

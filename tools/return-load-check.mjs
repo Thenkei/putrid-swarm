@@ -54,7 +54,7 @@ async function tour(lang,width,height) {
     };
     const roadImage=()=>page.screenshot({clip:{x:0,y:Math.floor(height*.2),width,height:Math.floor(height*.4)}});
     const verifyDelivery=async (expected,bike=false)=>{
-      await wait('.tonight');
+      await wait('.yard-desk .topbar');
       const home=await read();
       assert.equal(home.where,'home');
       assert.equal(home.outing,null);

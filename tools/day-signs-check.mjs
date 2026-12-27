@@ -60,7 +60,7 @@ async function tour(lang, width, height) {
     await yard(3,10,{'epic.burnNight':2});
     const free=await snapshot();
     assert.equal(await page.locator('.migration-talk, [data-lying=camper]').count(),0);
-    await click('.work-toggle');
+    await click('.yard-home');
     await wait(cue('camper'));
     assert.equal(await page.locator('.migration-talk').count(),0);
     await shot('gate');
@@ -72,7 +72,12 @@ async function tour(lang, width, height) {
     await shot('birds');
     await wait(cue('sign'));
     await click(cue('sign'));
-    assert.equal(await page.evaluate(()=>window.__app.scene.trail.sector),'arriere');
+    assert.ok(await page.evaluate(async () => {
+      const { cameraView } = await import('/src/render/projection.ts');
+      const scene = window.__app.scene, v = scene.view;
+      const back = cameraView('arriere', v, v.zoom);
+      return !scene.showRoutes && v.rot === back.rot && v.cx === back.cx && v.cy === back.cy;
+    }));
     await shot('trail');
 
     await yard(6,2.1,{'yard.signAway':6});
@@ -86,12 +91,13 @@ async function tour(lang, width, height) {
     assert.deepEqual(await snapshot(),atMoon);
     await page.reload({timeout:60000});
     await click('[data-menu-item=continue]');
-    await wait('.yard-desk');
+    await wait('.yard-desktop .topbar');
     assert.equal(await page.locator(cue('sign')).count(),0);
     assert.ok(await page.evaluate(()=>window.__app.state.flags['yard.sign.moon']));
     console.log(lang,'visitor, camper, sounds, tracks, no time spent reading, reload OK');
 
     await yard(7,9);
+    await click('.yard-home');
     const before=await snapshot();
     await click('[data-door=portail] .icon-btn');
     await wait('.convoy-choice[open]');

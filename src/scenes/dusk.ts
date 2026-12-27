@@ -112,7 +112,25 @@ function tasks(work: Work, leave: (choice: Choice) => void, hoursLeft: number) {
   ];
 }
 
-export function openDusk(state: GameState, work: Work, picture: Picture, done: (choice: Choice) => void) {
+/** Keep the consequences of a breach or an unguarded approach visible on PC,
+ * without plotting the walkers' paths or opening a second construction bar. */
+function warnings(state: GameState) {
+  const breaches = new Set<SectorId>();
+  const bare: SectorId[] = [];
+  for (const sector of expectedSectors(state)) {
+    const { doors, cover } = approachFrom(state.yard, { sector, type: 'shambler' });
+    const broken = doors.filter(door => state.yard.barricades[door].hp <= 0);
+    for (const door of broken) breaches.add(door);
+    if (doors.length && !broken.length && !cover) bare.push(sector);
+  }
+  const names = (sectors: SectorId[]) => sectors.map(id => S().sector[id]).join(', ');
+  return [
+    breaches.size > 0 && el('div', { class: 'breach', text: L('Brèche · ', 'Breach · ') + names([...breaches]) }),
+    bare.length > 0 && el('div', { class: 'bare', text: L('Aucun piège à portée · ', 'No traps in range · ') + names(bare) }),
+  ];
+}
+
+export function openDusk(state: GameState, work: Work, getPicture: () => Picture, done: (choice: Choice) => void, desktop = false) {
   const s = S();
   const dialog = el('dialog', { class: 'modal dusk-check' });
   const leave = (choice: Choice) => {
@@ -121,8 +139,9 @@ export function openDusk(state: GameState, work: Work, picture: Picture, done: (
     dialog.remove();
     done(choice);
   };
-  const routes = approaches(state, picture, leave);
-  const plans = work.build.map(type => {
+  const picture = desktop ? null : getPicture();
+  const routes = picture && approaches(state, picture, leave);
+  const plans = picture && routes ? work.build.map(type => {
     const art = deviceArt(type, 0, type === 'fence' ? 'resting' : 'armed', picture.view.rot);
     const img = el('img');
     img.alt = '';
@@ -133,23 +152,24 @@ export function openDusk(state: GameState, work: Work, picture: Picture, done: (
       img, el('span', {}, [el('b', { text: s.device[type].name }),
         el('small', {}, [durationLabel(def.buildHours), costLine(def.cost)])]),
     ]);
-  });
+  }) : [];
   const choices = el('div', { class: 'dusk-tasks' }, [
     canLeave(state) && el('button', { class: 'dusk-task convoy-warning', onClick: () => leave('stay') }, [
       el('span', {}, [el('b', { text: L('Le convoi partira sans toi', 'The convoy will leave without you') }),
         el('small', { text: L('Revenir à la cour · départ jusqu’à 10 h', 'Back to the yard · leave by 10 am') })]),
     ]),
-    el('h3', { text: L('Encore possible aujourd’hui', 'Still possible today') }),
+    ...(desktop ? warnings(state) : [el('h3', { text: L('Encore possible aujourd’hui', 'Still possible today') })]),
     ...tasks(work, leave, state.hoursLeft),
     plans.length ? el('details', { class: 'dusk-plans' }, [
       el('summary', { text: L('Travaux disponibles', 'Available defenses') + ' · ' + plans.length }),
       el('div', { class: 'dusk-tools' }, plans),
     ]) : null,
   ]);
-  if (choices.childElementCount === 1) choices.replaceChildren(el('p', { class:'muted',
+  if (!desktop && choices.childElementCount === 1) choices.replaceChildren(el('p', { class:'muted',
     text:L('Plus de travaux à temps. Vérifie une dernière fois les accès.', 'No time for more work. Check the approaches one last time.') }));
   const minutes = daylightMinutes(state.hoursLeft);
-  dialog.classList.toggle('dusk-brief', !plans.length && choices.childElementCount < 3);
+  dialog.classList.toggle('dusk-compact', desktop);
+  dialog.classList.toggle('dusk-brief', !desktop && !plans.length && choices.childElementCount < 3);
   const stay = el('button', { class: 'btn', text: s.day.waitNo, onClick: () => leave('stay') });
   const wait = el('button', { class: 'btn btn-primary', text: minutes ? s.day.waitYes : L('Commencer la nuit', 'Start the night'), onClick: () => leave('wait') });
   const question = el('h2', { text: minutes
@@ -157,10 +177,11 @@ export function openDusk(state: GameState, work: Work, picture: Picture, done: (
     : L('La nuit tombe. Tout est prêt ?', 'Night is falling. Ready?') });
   question.id = 'wait-night-question';
   dialog.setAttribute('aria-labelledby', question.id);
-  const stock = inventoryBar(state.inventory);
-  stock.setAttribute('aria-label', L('Réserves au refuge', 'Stock at home'));
-  dialog.append(el('header', {}, [el('time', { text: clockLabel(state.hoursLeft) }), question, stock]),
-    routes.node, choices, el('footer', {}, [stay, wait]));
+  const stock = desktop ? null : inventoryBar(state.inventory);
+  stock?.setAttribute('aria-label', L('Réserves au refuge', 'Stock at home'));
+  dialog.append(el('header', {}, [el('time', { text: clockLabel(state.hoursLeft) }), question, stock]));
+  if (routes) dialog.append(routes.node);
+  dialog.append(choices, el('footer', {}, [stay, wait]));
   dialog.addEventListener('keydown', event => event.stopPropagation());
   dialog.addEventListener('cancel', event => { event.preventDefault(); leave('stay'); });
   document.body.append(dialog);

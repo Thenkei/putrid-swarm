@@ -215,7 +215,7 @@ async function play(which) {
     await page.waitForTimeout(500);
     await shot('trip');
     await tap('.pin.home');
-    await see('.tonight');
+    await see('.yard-desk .topbar');
     assert.equal((await read()).hoursLeft,before.hoursLeft);
   } finally { await page.close(); }
 }

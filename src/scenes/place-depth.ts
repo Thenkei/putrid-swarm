@@ -1,6 +1,6 @@
-import { drawSearch, takeFind, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
+import { drawSearch, roomDetails, roomLight, SEARCH_SECONDS, type SearchMotion } from './place-light';
 import { isGarageVice } from '../core/garage-vice';
-import { RESOURCE_IDS, type Cost, type LocationId, type LocationProgress } from '../core/types';
+import type { LocationId, LocationProgress } from '../core/types';
 import { STAGE_H, STAGE_W } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
@@ -188,10 +188,10 @@ export class PlaceDepth {
     this.details = undefined;
   }
 
-  collect(index: number, loot: Cost) {
+  collect(index: number) {
     this.scuffs.delete(index);
     this.details = undefined;
-    this.motion = { index, item: RESOURCE_IDS.find(k => (loot[k] ?? 0) > 0), age: 0 };
+    this.motion = { index, age: 0 };
   }
 
   surfaces(ctx: CanvasRenderingContext2D, day: number, progress: LocationProgress) {
@@ -201,10 +201,6 @@ export class PlaceDepth {
     }
     ctx.drawImage(this.details, 0, 0);
     if (this.motion) drawSearch(ctx, this.id, day, this.motion);
-  }
-
-  pickup(ctx: CanvasRenderingContext2D, day: number) {
-    if (this.motion) takeFind(ctx, this.id, day, this.motion);
   }
 
   fixtures(ctx: CanvasRenderingContext2D) {

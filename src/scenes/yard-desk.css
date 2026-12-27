@@ -66,7 +66,7 @@
 
 /* Leave the work itself visible. Use the edge opposite the inspection card,
    clear of the resource changes that hang beneath the top bar. */
-@media (min-width: 1025px) {
+@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) {
   #stage:has(.yard-desk) #toast { inset: 78px 306px auto 300px; text-align: center; }
   #stage:has(.yard-desk .info-card.info-above) #toast { top: auto; bottom: 22px; }
 }
@@ -86,7 +86,7 @@
 .yard-guide-piece .plan-price { margin-top: 6px; }
 .yard-guide-piece .plan-price .bad { color: #ffaba0; }
 
-@media (max-width: 1024px) {
+@media (max-width: 1024px) and ((hover: none) or (width < 900px)) {
   /* Position the 976 × 652 yard in screen pixels. Both the canvas and its rim
      use this rectangle, and App.stagePoint reads the canvas for every contact. */
   #stage:has(.yard-desk) {
@@ -392,7 +392,7 @@
 /* Side by side. Keep the whole playable rectangle free, including the hedges.
    On a shorter, wider screen the selected piece sits above the cards. When
    there is room under the camera strip, use it for the piece instead. */
-@media (min-width: 480px) and (max-width: 1024px) and (orientation: landscape) {
+@media (min-width: 480px) and (max-width: 1024px) and ((hover: none) or (width < 900px)) and (orientation: landscape) {
   #stage:has(.yard-desk) {
     --safe-x: env(safe-area-inset-left);
     --safe-y: env(safe-area-inset-top);

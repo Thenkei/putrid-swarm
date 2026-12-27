@@ -61,10 +61,10 @@ export class DrillPanel {
     this.sync();
   } });
 
-  constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void) {
+  constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void, private readonly desktop = false) {
     const title = L('Essai à blanc', 'Practice run');
     const close = el('button', { class: 'drill-close', text: L('Retour à la cour', 'Back to yard'), onClick: () => this.close() });
-    const trace = el('button', { class: 'drill-trace', text: L('Voir le trajet', 'Show route'),
+    const trace = el('button', { class: 'drill-trace', text: desktop ? L('Voir la porte', 'View door') : L('Voir le trajet', 'Show route'),
       onClick: () => this.close(this.run.trail) });
     const tabs = SECTOR_IDS.map(side => el('button', {
       text: S().sector[side], data:{ side }, onClick: () => {
@@ -235,6 +235,7 @@ export class DrillPanel {
       case 'ready': return run.path.cover
         ? fmt(L('{n} {n:piège|pièges} à portée · Arrêtez les trois villageois avant la porte.',
           '{n} {n:trap|traps} in range · Stop all three villagers before the door.'), { n:run.path.cover })
+        : this.desktop ? L('Aucun piège à portée. Renforcez cette porte.', 'No traps in range. Reinforce this door.')
         : L('Aucun piège à portée. « Voir le trajet » permet de préparer cette défense dans la cour.',
           'No traps in range. Choose “Show route” to defend this approach in the yard.');
       case 'paused': return L('Essai en pause.', 'Practice paused.');

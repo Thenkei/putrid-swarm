@@ -18,11 +18,12 @@ import './device-survey.css';
 export function deviceCoverage(device: Pick<DeviceInstance, 'type' | 'x' | 'y'>, routes: YardForecast) {
   const s = S();
   const doors = SECTOR_IDS.filter(sector => coversRoute(device, routes.byDoor[sector]));
+  const blocked = !doors.length && routeCoverage(device, routes) === 'blocked';
   const text = doors.length ? [s.day.onRoute, ...doors.map(d => s.sector[d])].join(' · ')
-    : routeCoverage(device, routes) === 'blocked'
+    : blocked
       ? L('Klaxon inaccessible · ouvrez un passage.', 'Horn blocked · clear a path.')
       : s.day.offRoute;
-  return { covered: doors.length > 0, text };
+  return { covered: doors.length > 0, blocked, text };
 }
 
 export function deviceLossText(state: GameState, device: DeviceInstance): string {
@@ -64,17 +65,17 @@ type Change = { state: GameState; work: Work };
 /** No changes leave the workbench until confirmed. The pointer and the arrow
  * keys move a tile cursor, never a live device or the underlying day camera. */
 export function openDeviceSurvey(start: GameState, id: number | undefined, errorText: (error: YardError) => string,
-  leave: (change?: Change) => void, remove = false) {
+  leave: (change?: Change) => void, remove = false, desktop = false) {
   const s = S();
   const devices = start.yard.devices;
-  const before = yardForecast(devices);
+  const before = desktop ? undefined : yardForecast(devices);
   let origin = devices.find(d => d.id === id) ?? devices.find(d => tallyOf(start, d)?.sighting) ?? devices[0]!;
   let mode: Action | null = null;
   let cursor: Cell = origin;
   let facing = origin.facing;
   let rot = sectorRotation(sectorOf(origin.x, origin.y));
   let close = true;
-  let history = true;
+  let history = !desktop;
   let pending: Change | undefined;
   let pick: ReturnType<typeof paintDevice>;
   const root = el('dialog', { class: 'device-survey' });
@@ -105,13 +106,14 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   const detail = el('div', { class: 'device-detail' });
   const note = el('div', { class: 'device-note' });
   const report = el('div', { class: 'device-report' });
-  const forecast = el('div', { class: 'device-forecast' });
+  const forecast = desktop ? null : el('div', { class: 'device-forecast' });
   const price = el('div', { class: 'device-price' });
   price.setAttribute('aria-live', 'polite');
   const cancel = el('button', { text: L('Annuler', 'Cancel'), onClick: () => reset() });
   const accept = el('button', { class: 'device-confirm', onClick: () => { if (pending) finish(pending); } });
   const footer = el('footer', {}, [price, cancel, accept]);
-  detail.append(el('div', { class: 'device-actions' }, buttons.map(b => b.button)), note, report, forecast);
+  detail.append(el('div', { class: 'device-actions' }, buttons.map(b => b.button)), note, report);
+  if (forecast) detail.append(forecast);
   root.append(el('header', {}, [prev, index, next, name, quit]),
     el('div', { class: 'device-picture' }, [canvas, legend]),
     el('div', { class: 'device-tools' }, [zoom, flip, traces, arrows]),
@@ -129,7 +131,7 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
   function select(step: number) {
     origin = devices[(devices.indexOf(origin) + step + devices.length) % devices.length]!;
     rot = sectorRotation(sectorOf(origin.x, origin.y));
-    history = true;
+    history = !desktop;
     reset();
   }
   function reset() {
@@ -209,10 +211,10 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     // Show a turn at the starting tile without treating it as a valid move.
     let state = pending?.state ?? start;
     if (moving && atStart && facing !== origin.facing) {
-      const preview = turnDevice(start, id, facing);
-      if (preview.ok) state = preview.value;
+      const turn = turnDevice(start, id, facing);
+      if (turn.ok) state = turn.value;
     }
-    const routes = pending ? yardForecast(state.yard.devices, before) : before;
+    const preview = before && { before, after: pending ? yardForecast(state.yard.devices, before) : before };
     const impacts = wagonPlan(state).impacts;
     root.dataset.device = String(id);
     root.dataset.mode = mode ?? 'inspect';
@@ -221,7 +223,8 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     index.textContent = (devices.indexOf(origin) + 1) + ' / ' + devices.length;
     zoom.textContent = close ? L('Vue large', 'Wide view') : L('Agrandir', 'Zoom in');
     traces.hidden = !trace || !!mode;
-    traces.textContent = footprints ? L('Trajets prévus', 'Forecast') : L('Empreintes', 'Footprints');
+    traces.textContent = !footprints ? L('Empreintes', 'Footprints')
+      : desktop ? L('Cour', 'Yard') : L('Trajets prévus', 'Forecast');
     arrows.hidden = !moving;
     const place = L('Caméra ', 'Camera ') + s.sector[sectorOf(cursor.x, cursor.y)] + ' · ' + cursor.x + ', ' + cursor.y;
     legend.textContent = footprints ? L('Hier · ', 'Last night · ') + s.enemy[footprints.track.type] + ' · ' + s.sector[footprints.track.sector] : place;
@@ -239,20 +242,23 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     report.replaceChildren();
     if (moving) report.append(isFresh(origin, start.day) ? L('Pose du jour · déplacement gratuit', 'Built today · free move')
       : L('Démontage et reconstruction, récupération déduite.', 'Rebuild cost includes credit for salvage.'));
-    const active = subject;
-    if (active && !active.broken && isTrap(type)) {
-      const coverage = deviceCoverage(active, routes);
+    // A fenced-in horn still needs a warning and a cutaway in the plain yard view.
+    const coverage = subject && !subject.broken && isTrap(type) && (preview || type === 'horn')
+      ? deviceCoverage(subject, preview?.after ?? yardForecast(state.yard.devices)) : null;
+    if (coverage && (!desktop || coverage.blocked)) {
       report.append(el('div', { class: coverage.covered ? '' : 'risk', text: coverage.text }));
     }
     const risk = impacts.length ? L('Break · ', 'Wagon · ') + impactNames(impacts) : '';
     if (risk && !pending) report.append(el('div', { class: 'risk', text: risk }));
-    forecast.replaceChildren(el('div', { text: L('Pièges sur les trajets prévus à pied', 'Traps on predicted walking routes') }),
-      ...SECTOR_IDS.map(d => {
-        const a = before.cover[d], b = routes.cover[d];
-        return el('span', { class: a > b ? 'risk' : a < b ? 'gain' : '' }, [
-          s.sector[d], el('b', { text: a === b ? String(a) : a + ' → ' + b }),
-        ]);
-      }));
+    if (forecast && preview) {
+      forecast.replaceChildren(el('div', { text: L('Pièges sur les trajets prévus à pied', 'Traps on predicted walking routes') }),
+        ...SECTOR_IDS.map(d => {
+          const a = preview.before.cover[d], b = preview.after.cover[d];
+          return el('span', { class: a > b ? 'risk' : a < b ? 'gain' : '' }, [
+            s.sector[d], el('b', { text: a === b ? String(a) : a + ' → ' + b }),
+          ]);
+        }));
+    }
     footer.hidden = !mode;
     accept.disabled = !pending;
     accept.textContent = L('Confirmer', 'Confirm') + (pending ? ' · ' + clockLabel(state.hoursLeft) : '');
@@ -274,7 +280,7 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     const focused = document.activeElement;
     if (root.open && (!root.contains(focused) || focused?.closest('[hidden], :disabled'))) root.focus({ preventScroll: true });
     photo = { state, origin, subject, cursor, rot, close, editing: moving || mode === 'repair', invalid: !!error,
-      before, forecast: routes, impacts, footprints };
+      preview, hornBlocked: coverage?.blocked ?? false, impacts, footprints };
     paint();
   }
 

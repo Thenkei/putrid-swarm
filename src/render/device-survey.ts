@@ -2,7 +2,7 @@ import { DEVICES, isTrap } from '../core/data/devices';
 import { GRID_H, GRID_W } from '../core/map';
 import type { TraceMark } from '../core/night-tracks';
 import type { Cell, DeviceInstance, GameState } from '../core/types';
-import { routeCoverage, type YardForecast } from '../core/yard-forecast';
+import type { YardForecast } from '../core/yard-forecast';
 import type { DrivewayImpact } from '../core/driveway';
 import { drawDrivewayImpacts } from './car-departure';
 import { depthOf, project, unproject, type Rot, type View } from './projection';
@@ -19,8 +19,8 @@ interface Photo {
   close: boolean;
   editing: boolean;
   invalid: boolean;
-  before: YardForecast;
-  forecast: YardForecast;
+  preview: { before: YardForecast; after: YardForecast } | undefined;
+  hornBlocked: boolean;
   impacts: readonly DrivewayImpact[];
   footprints: TraceMark | undefined;
 }
@@ -33,7 +33,7 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo) {
   const scale = Math.min(2, 1480 / box.width, 1024 / box.height);
   canvas.width = Math.round(box.width * scale);
   canvas.height = Math.round(box.height * scale);
-  const { state, origin, subject, cursor, rot, close, editing, invalid, before, forecast, impacts, footprints } = photo;
+  const { state, origin, subject, cursor, rot, close, editing, invalid, preview, hornBlocked, impacts, footprints } = photo;
   const def = DEVICES[origin.type];
   const focus = { x: cursor.x + .5, y: cursor.y + .5 };
   const zoom = close ? Math.min(3.2, canvas.width / 315, canvas.height / 188)
@@ -46,17 +46,16 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo) {
   const ctx = canvas.getContext('2d')!;
   // A horn can be hidden along with the posts enclosing it. Bring those posts
   // into the same inspection layer, with the selected mechanism painted last.
-  const blocked = subject?.type === 'horn' && !subject.broken && routeCoverage(subject, forecast) === 'blocked';
   const devices = state.yard.devices.map(d => {
     const selected = d.id === subject?.id;
-    const post = blocked && !d.broken && d.type === 'fence' && Math.abs(d.x - subject.x) + Math.abs(d.y - subject.y) === 1;
+    const post = hornBlocked && !!subject && !d.broken && d.type === 'fence' && Math.abs(d.x - subject.x) + Math.abs(d.y - subject.y) === 1;
     return { ...dayDeviceVisual(d, selected), cutaway: selected || post };
   });
-  if (blocked) devices.sort((a, b) => Number(a.highlight) - Number(b.highlight));
+  if (hornBlocked) devices.sort((a, b) => Number(a.highlight) - Number(b.highlight));
   const scene = yardStill(state);
   const foreground = close ? inspectionForeground(camera, focus) : undefined;
   const active = subject && !subject.broken;
-  const changed = before.routes !== forecast.routes && yardRouteChange(before.routes, forecast.routes);
+  const changed = preview && preview.before.routes !== preview.after.routes && yardRouteChange(preview.before.routes, preview.after.routes);
   drawYardPicture(ctx, camera, state, {
     ...scene,
     inspectionSpot: focus, hoverCell: cursor,
@@ -64,7 +63,7 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo) {
     hoverRadius: active && isTrap(origin.type) && origin.type !== 'barrier' ? def.reach : 0,
     ...(active && origin.type === 'barrier' && { hoverBarrier: subject.facing }),
     ...(editing && { workTarget: { ...point, depth: depthOf(rot, focus.x, focus.y) + .3 } }),
-    ...(footprints ? { footprints } : { routes: forecast.routes, traffic: forecast.traffic,
+    ...(footprints ? { footprints } : preview && { routes: preview.after.routes, traffic: preview.after.traffic,
       ...(changed && { routeChange: changed }) }),
   }, { devices, particles: [] });
   // A chalk outline marks the actual cell, including on the far side of the house.

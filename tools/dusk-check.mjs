@@ -51,6 +51,7 @@ async function visit(lang,touch) {
     }
     if(touch) await act('.gate button');
     await act('[data-menu-item=continue]');
+    await see(touch ? '.yard-desk .topbar' : '.yard-home');
     await see(ask);
     await page.waitForTimeout(360);
   };
@@ -60,7 +61,7 @@ async function visit(lang,touch) {
   };
   const task=name=>act(root+' [data-task='+name+']');
   const layout=async label=>{
-    for(const [width,height] of touch?sizes:[[1280,720],[1920,1080]]) {
+    for(const [width,height] of touch?sizes:[[1024,768],[1280,720],[1920,1080]]) {
       await page.setViewportSize({width,height});
       await page.waitForTimeout(120);
       const issues=await page.evaluate(()=>{
@@ -69,8 +70,8 @@ async function visit(lang,touch) {
         const panel=document.querySelector('.dusk-check');
         const list=panel.querySelector('.dusk-tasks');
         const picture=panel.querySelector('.dusk-picture');
-        if(r(picture).height<95||r(list).height<44)issues.push(['short',r(picture).height,r(list).height]);
-        if(r(picture).right>r(list).left+1&&r(picture).bottom>r(list).top+1) issues.push('overlap');
+        if((picture && r(picture).height<95)||r(list).height<44)issues.push(['short',picture && r(picture).height,r(list).height]);
+        if(picture && r(picture).right>r(list).left+1&&r(picture).bottom>r(list).top+1) issues.push('overlap');
         for(const n of [panel,...panel.querySelectorAll('button,h2,canvas,.dusk-tasks,.dusk-caption,.dusk-follow')]) {
           const box=r(n);
           if(box.left<-.6||box.right>innerWidth+.6||n.scrollWidth>n.clientWidth+1)
@@ -95,36 +96,44 @@ async function visit(lang,touch) {
     await dusk();
     await see(root);
     assert.match(await page.locator('#wait-night-question').innerText(),/45 min/);
-    assert.equal(await page.locator('.dusk-hedges button').count(),4);
-    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),duskChoices(parcel).build);
+    assert.equal(await page.locator('.dusk-hedges button').count(),touch ? 4 : 0);
+    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),touch ? duskChoices(parcel).build : []);
     assert.match(await page.locator('[data-task=repair]').innerText(),/53 → 68/);
     await layout('evening');
-    const trace=()=>page.locator('.dusk-picture canvas:last-of-type').evaluate(n=>n.toDataURL());
-    await act('[data-hedge=grange]');
-    const barn=await trace();
-    await act('[data-hedge=verger]');
-    assert.notEqual(await trace(),barn);
+    if (touch) {
+      const trace=()=>page.locator('.dusk-picture canvas:last-of-type').evaluate(n=>n.toDataURL());
+      await act('[data-hedge=grange]');
+      const barn=await trace();
+      await act('[data-hedge=verger]');
+      assert.notEqual(await trace(),barn);
+    } else {
+      assert.equal(await page.locator('.dusk-picture, .dusk-plans, .dusk-routes').count(),0);
+      assert.ok(await page.locator('.dusk-compact .bare').isVisible());
+    }
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Escape');
     await page.locator(root).waitFor({state:'detached'});
     assert.deepEqual(await read(),before);
     assert.ok(await page.locator(ask).evaluate(n=>document.activeElement===n));
-    await dusk();
-    await act('[data-hedge=arriere]');
-    await act('.dusk-picture');
-    await see('.view-tools [data-trail=arriere]');
-    await dusk();
-    await act('[data-hedge=grange]');
-    await act('.dusk-plans summary');
-    await act('.dusk-build[data-build=spikes]');
-    await see('.view-tools [data-trail=grange]');
-    await see('.dev-card.sel[title="2"]');
+    if (touch) {
+      await dusk();
+      await act('[data-hedge=arriere]');
+      await act('.dusk-picture');
+      await see('.view-tools [data-trail=arriere]');
+      await dusk();
+      await act('[data-hedge=grange]');
+      await act('.dusk-plans summary');
+      await act('.dusk-build[data-build=spikes]');
+      await see('.view-tools [data-trail=grange]');
+      await see('.dev-card.sel[title="2"]');
+    } else {
+      await page.keyboard.press('Digit2');
+      await see('.dev-card[aria-pressed=true]');
+    }
     assert.deepEqual(await read(),before);
     await shot('in-yard');
     const frame=await page.locator('.yard-frame').boundingBox();
-    // The desktop sidebar covers part of the frame. Aim at the fork to
-    // the right of the wagon on either side of the responsive breakpoint.
-    const fork=touch?[.53,.62]:[.30,.53];
+    const fork=touch?[.53,.62]:[.34,.64];
     for(const [fx,fy] of [fork,[fork[0],fork[1]+.08],[fork[0]+.06,fork[1]],[.44,.54],[.58,.65]]) {
       const x=frame.x+frame.width*fx, y=frame.y+frame.height*fy;
       if(!await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id==='game',[x,y])) continue;
@@ -164,7 +173,7 @@ async function visit(lang,touch) {
     await dusk();
     await see(root);
     assert.equal(await page.locator('[data-task=repair]').count(),0);
-    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),['fence']);
+    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),touch ? ['fence'] : []);
     await shot('quarter');
     await task('watch');
     await act('.watch-pin[data-sector=grange]');
@@ -228,7 +237,7 @@ async function visit(lang,touch) {
       await see('.refuge-room');
       assert.equal((await read()).inventory.battery,ready.inventory.battery);
     }
-    console.log(lang,touch?'touch':'mouse','routes, build, survey, rig, free decision, reload, night and optional tools OK');
+    console.log(lang,touch?'touch routes':'desktop warnings','build, survey, rig, free decision, reload, night and optional tools OK');
   } finally {
     if(dir) await shot('end');
     await page.close();

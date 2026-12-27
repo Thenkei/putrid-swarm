@@ -25,7 +25,7 @@ async function tour(lang, phone) {
   const resume = async () => {
     await page.goto(process.env.PS_URL ?? 'http://localhost:5173/');
     if (phone) await click('.gate button');
-    await button(lang === 'fr' ? 'Continuer' : 'Continue').click();
+    await page.locator('[data-menu-item=continue]').click({ timeout: 30000 });
   };
   const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('putrid-swarm.save.v1')));
   await page.addInitScript(s => {
@@ -35,8 +35,12 @@ async function tour(lang, phone) {
   }, { ...newGame(54), day: 3, orchard: 'spared', hoursLeft: 9, flags: { 'road:crossing': 1 } });
   try {
     await resume();
-    await page.locator('.tonight').waitFor();
-    assert.match(await page.locator('.tonight .crowd-warning').innerText(), lang === 'fr' ? /oiseaux.*branches/ : /bird.*branches/);
+    await page.locator('.yard-desk .topbar').waitFor();
+    const reports = phone ? '.tonight' : '.yard-reports';
+    const toggleReports = () => click(phone ? '.tonight-toggle' : '.yard-home');
+    await toggleReports();
+    assert.match(await page.locator(reports + ' .crowd-warning').innerText(), lang === 'fr' ? /oiseaux.*branches/ : /bird.*branches/);
+    await toggleReports();
     await click('.notebook-shelf');
     await page.locator('.outing-notes').waitFor();
     await shot('notebook');
@@ -65,6 +69,7 @@ async function tour(lang, phone) {
       assert.equal(before.hoursLeft - after.hoursLeft, step === 'laid' ? .25 : 0);
       if (step === 'seen') await resume();
       await click('.loc-leave button');
+      await click('.travel-skip');
       await page.locator('.notebook-shelf').waitFor();
     }
     assert.equal((await read()).journal.filter(e => e.id.startsWith('flowers:')).length, 3);
@@ -75,7 +80,9 @@ async function tour(lang, phone) {
       app.state = { ...newGame(54), day: 2 };
       goDay(app);
     });
-    const warning = page.locator('.tonight .crowd-warning:has(strong)');
+    const warning = page.locator(reports + ' .crowd-warning:has(strong)');
+    await warning.waitFor({ state: 'attached' });
+    await toggleReports();
     await warning.waitFor();
     assert.match(await warning.innerText(), lang === 'fr' ? /dans le bois.*chaque matin/ : /in the woods.*every morning/);
     assert.doesNotMatch(await warning.innerText(), /cinquante|fifty/i);

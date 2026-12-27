@@ -25,7 +25,7 @@
 .yard-loupe.outside canvas { opacity:.26; }
 #ui .yard-loupe.risk { border-color:#ff9473; }
 .yard-loupe.risk > div { color:#ffad92; }
-@media (max-width:1024px) {
+@media (max-width: 1024px) and ((hover: none) or (width < 900px)) {
   #ui .yard-loupe {
     left:50%;
     transform:translateX(-50%);
@@ -43,11 +43,11 @@
   #ui .yard-desk:has(.yard-loupe) .plan-price .res img { width:17px; height:17px; }
   #ui .yard-desk:has(.yard-loupe) :is(.build-panel, .day-actions, .door-chips .row, .yard-things > :not(.info-card)) { opacity:.15; }
 }
-@media (max-width:479px), (max-width:1024px) and (orientation:portrait) {
+@media (max-width:479px), (max-width: 1024px) and ((hover: none) or (width < 900px)) and (orientation:portrait) {
   #ui .yard-desk:has(.yard-loupe) .view-tools { visibility:hidden; }
   #ui .yard-desk:has(.yard-loupe) .info-card { top:var(--tools-y); }
 }
-@media (min-width:480px) and (max-width:1024px) and (orientation:landscape) {
+@media (min-width:480px) and (max-width: 1024px) and ((hover: none) or (width < 900px)) and (orientation:landscape) {
   #ui .yard-loupe {
     left:calc(var(--safe-x) + var(--field) + var(--rail) / 2);
     width:min(360px, var(--rail) - 12px);

@@ -1093,7 +1093,7 @@ export class LocationScene implements Scene {
     this.hud.querySelector<HTMLButtonElement>(`[data-spot="${index}"]`)?.focus({ preventScroll: true });
     if (!calmMotion()) {
       this.searchDust = { ...at, age: 0 };
-      this.depth.collect(index, result.loot);
+      this.depth.collect(index);
     }
     const pencil = () => this.app.toast(counted ? S().shellTrail.garage.count : line('Un trait de crayon de plus sur le carbone.', 'One more pencil stroke through the carbon copy.'));
     // Over the reveal card it would cover the title: Gérard's pencil is heard once the card is put away.
@@ -1138,12 +1138,7 @@ export class LocationScene implements Scene {
       const pop = el('div', { class: 'loot-pop', style: { left: `${at.x}px`, top: `${at.y - 34}px` } }, [
         find ? findPortrait(find.item) : null, details,
       ]);
-      if (!calmMotion()) {
-        // Leave the opening and the grasp unobstructed, then show the count.
-        pop.style.animationDelay = '.56s';
-        pop.style.animationDuration = thought ? '3s' : '2s';
-        pop.style.animationFillMode = 'both';
-      }
+      if (!calmMotion()) pop.style.animationDuration = thought ? '3s' : '2s';
       this.frame.querySelector('.loot-pop')?.remove();
       this.frame.append(pop);
       const edge = pop.offsetWidth / 2 + 8;
@@ -1231,7 +1226,6 @@ export class LocationScene implements Scene {
     this.roomLife.draw(ctx, calmMotion());
     drawFlowers(ctx, this.state);
     drawSpare(ctx, this.state);
-    this.depth.pickup(ctx, this.state.day);
     const dusk = 1 - this.state.hoursLeft / DAY_HOURS;
     ctx.fillStyle = `rgba(40, 30, 90, ${Math.max(0, dusk - 0.55) * 0.5})`;
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

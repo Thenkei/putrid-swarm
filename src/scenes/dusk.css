@@ -202,3 +202,12 @@ dialog.dusk-check[open] {
   .dusk-task, .dusk-build { padding:4px; }
   .dusk-follow, .dusk-caption { padding:2px 4px; font-size:14px; }
 }
+
+dialog.dusk-check.dusk-compact[open] {
+  grid-template: 'head' auto 'work' minmax(0,1fr) 'foot' auto / minmax(0,1fr);
+  width:min(580px,96vw);
+}
+.dusk-compact h2 { text-wrap:balance; }
+.dusk-compact .breach, .dusk-compact .bare { color:#ffb390; }
+.dusk-compact .breach::before { content:'⚠ '; }
+.dusk-compact:has(.dusk-tasks:empty) header { border-bottom:0; padding-bottom:0; }

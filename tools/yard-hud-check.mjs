@@ -1,0 +1,152 @@
+// node tools/yard-hud-check.mjs [screenshots]
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { createServer } from 'vite';
+import { launch } from './browser.mjs';
+
+const dir = process.argv[2];
+if (dir) await mkdir(dir, { recursive: true });
+const server = await createServer({ server: { host: '127.0.0.1', port: 4968, hmr: false, open: false, watch: null } });
+const browser = await launch();
+
+async function tour(lang) {
+  const page = await browser.newPage({ locale: lang, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', msg => { if (msg.text().includes('[app] frame failed')) errors.push(msg.text()); });
+  await page.addInitScript(lang => {
+    for (const [k, v] of Object.entries({ lang, warned: '1', coach: '1', sound: 'off' })) localStorage.setItem('putrid-swarm.' + k, v);
+  }, lang);
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, { timeout: 90000 });
+  const reset = () => page.evaluate(async () => {
+    const { newCampaign } = await import('/src/core/game.ts');
+    const { DayScene } = await import('/src/scenes/day.ts');
+    const app = window.__app;
+    app.state = newCampaign(11);
+    app.swap(new DayScene(app));
+    await document.fonts.ready;
+  });
+  const press = key => page.keyboard.press(key);
+  const yard = () => page.evaluate(() => {
+    const { yard, inventory, hoursLeft } = window.__app.state;
+    return { yard, inventory, hoursLeft };
+  });
+  const cell = (x, y) => page.evaluate(async ([x, y]) => {
+    const { project } = await import('/src/render/projection.ts');
+    const { canvas, scene } = window.__app;
+    const rect = canvas.getBoundingClientRect();
+    const p = project(scene.view, x + .5, y + .5);
+    return [rect.left + p.x * rect.width / 1280, rect.top + p.y * rect.height / 720];
+  }, [x, y]);
+  for (const [width, height] of [[1920, 1080], [1366, 768], [1024, 768]]) {
+    await page.setViewportSize({ width, height });
+    await page.mouse.move(1, 1);
+    await reset();
+    await page.locator('.yard-desktop .dev-card').first().waitFor();
+    const { header, shelf, tools, actions } = await page.evaluate(() => {
+      const box = el => {
+        const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
+        return { left, top, right, bottom, hit: el.contains(document.elementFromPoint(left + width / 2, top + height / 2)) };
+      };
+      const all = selector => [...document.querySelectorAll(selector)].map(box);
+      return {
+        header: box(document.querySelector('.topbar')),
+        shelf: all('.band-shelf .band-desk, .band-shelf .notebook-shelf'),
+        tools: all('.dev-card'),
+        actions: all('.day-actions > button'),
+      };
+    });
+    assert.equal(shelf.length, 2);
+    assert.equal(tools.length, 7);
+    assert.equal(actions.length, 2);
+    assert.ok(header.bottom > header.top && header.bottom < height / 3);
+    assert.equal(await page.locator('.topbar [data-resource]:visible').count(), 6);
+    assert.ok(await page.locator('.day-actions .take-car').isVisible());
+    assert.ok(await page.locator('.day-actions').getByText(lang === 'fr' ? 'Attendre la nuit' : 'Wait for night').isVisible());
+    assert.equal(await page.locator('.tonight-toggle:visible, .device-inspect-open:visible').count(), 0);
+    for (const b of [...shelf, ...tools, ...actions]) {
+      assert.ok(b.hit && b.left >= 0 && b.right <= width + 1 && b.top > height / 2 && b.bottom <= height + 1, JSON.stringify(b));
+    }
+    const strip = [...shelf, ...tools, actions[0]];
+    for (let i = 1; i < strip.length; i++) assert.ok(strip[i - 1].right <= strip[i].left + 1);
+    assert.ok(actions[0].bottom <= actions[1].top + 1);
+    if (dir) await page.screenshot({ path: dir + '/' + lang + '-' + width + '.png' });
+
+    assert.ok(await page.locator('.info-card').isHidden());
+    assert.equal(await page.locator('.yard-camera button:visible').count(), 2);
+    await page.locator('.yard-home').focus();
+    await press('Enter');
+    assert.ok(await page.locator('#yard-management').isVisible());
+    await page.locator('.guide-toggle').click();
+    const keys = await page.locator('.yard-guide-sections kbd').allTextContents();
+    assert.ok(keys.includes('M') && !keys.includes('I') && !keys.includes('T'));
+    await press('Escape');
+    await press('Escape');
+    assert.ok(await page.locator('#yard-management').isHidden());
+    assert.ok(await page.locator('.yard-home:focus').count());
+
+    const stakes = await cell(10, 16);
+    await page.mouse.move(...stakes);
+    await press('KeyI');
+    await press('KeyT');
+    assert.equal(await page.locator('.device-survey[open]').count(), 0);
+    assert.ok(await page.evaluate(() => !window.__app.scene.showRoutes));
+    await page.mouse.click(...stakes);
+    await page.locator('.device-survey[open]').waitFor();
+    assert.equal(await page.locator('.device-survey .device-forecast').count(), 0);
+    await press('Escape');
+    await page.locator('.device-survey').waitFor({ state: 'detached' });
+    await page.locator('.band-desk').click();
+    await page.locator('.band-room[open] .band-exit').click();
+    await page.locator('.band-room').waitFor({ state: 'detached' });
+    await page.locator('.notebook-shelf').click();
+    await page.locator('.field-notebook[open]').waitFor();
+    await press('n');
+    await page.locator('.field-notebook').waitFor({ state: 'detached' });
+
+    const before = await yard();
+    for (const [slot, type] of [[2, 'spikes'], [1, 'fence']]) {
+      if (slot === 2) await page.locator('.dev-card').nth(slot - 1).click();
+      else await press('Digit1');
+      assert.equal(await page.locator('.dev-card').nth(slot - 1).getAttribute('aria-pressed'), 'true');
+      const [x, y] = await cell(10, 19);
+      await page.mouse.move(x, y);
+      assert.ok(await page.evaluate(() => !window.__app.scene.showRoutes));
+      assert.ok(await page.locator('.info-card.by-pointer .plan-end').isVisible());
+      if (slot === 2) {
+        assert.match(await page.locator('.info-card .plan-end').innerText(), /07:30/);
+        assert.equal(await page.locator('.topbar [data-resource=scrap]').getAttribute('data-spend'), '−2');
+        assert.equal(await page.locator('.topbar [data-resource=springs]').getAttribute('data-spend'), '−1');
+        if (dir) await page.screenshot({ path: dir + '/' + lang + '-' + width + '-placement.png' });
+      }
+      await page.mouse.click(x, y);
+      const placed = await yard();
+      assert.equal(placed.yard.devices.length, before.yard.devices.length + 1);
+      assert.equal(placed.yard.devices.at(-1).type, type);
+      assert.ok(placed.hoursLeft < before.hoursLeft);
+      await press('Control+z');
+      assert.deepEqual(await yard(), before);
+      await press('Escape');
+    }
+    // On AZERTY, the unshifted key for the sixth slot sends a minus sign.
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit6', key: '-', cancelable: true })));
+    assert.equal(await page.locator('.dev-card.sel').getAttribute('aria-keyshortcuts'), '6');
+    await press('Escape');
+    await page.mouse.click(...await cell(10, 19), { button: 'right' });
+    await page.locator('.build-wheel').waitFor();
+    await press('Escape');
+    assert.ok(await page.locator('.build-wheel').isHidden());
+    console.log(lang, width, 'desktop controls, messages, notebook, placement and undo OK');
+  }
+  await page.close();
+  assert.deepEqual(errors, []);
+}
+
+try {
+  await server.listen();
+  for (const lang of ['fr', 'en']) await tour(lang);
+} finally {
+  await browser.close();
+  await server.close();
+}
