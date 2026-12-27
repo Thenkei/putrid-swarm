@@ -11,6 +11,19 @@
   box-shadow: inset 0 0 0 1px #ff9465, 0 1px 5px #160600;
 }
 .band-desk .tape-unread { position: absolute; top: 4px; right: 4px; }
+.band-desk .just-recorded {
+  background:#b43e1d; box-shadow:inset 0 0 0 1px #ffcd8b, 0 0 0 2px #4e190e, 0 0 9px #ff743b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .band-desk .just-recorded::before {
+    content:''; position:absolute; inset:-2px; border:2px solid #ffc278; border-radius:50%;
+    pointer-events:none; opacity:0; animation:tape-arrival .68s .3s ease-out 2;
+  }
+  @keyframes tape-arrival {
+    12% { opacity:1; }
+    to { transform:scale(1.85); opacity:0; }
+  }
+}
 dialog.phone-room[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);

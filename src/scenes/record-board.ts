@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './record-board.css';
 import { basketOpening, INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
 import { PUZZLE_CURVE } from '../core/difficulty';
@@ -120,7 +121,7 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
   const s = S().scavenge, v = s.vinyl;
   const saved = desk.resume?.kind === 'records' ? desk.resume : undefined;
   const aisle = recordAisle(rng, rim);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
   const albums = (): void => {
     desk.hint(s.records, v.stakes);
     desk.status('', false);

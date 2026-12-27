@@ -57,6 +57,7 @@ import { assetUrl, sprite } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
 import { el } from '../engine/dom';
+import { dayKey } from '../engine/bindings';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { hush, say } from '../engine/voice';
 import { calmMotion } from '../render/lighting';
@@ -410,6 +411,9 @@ export class LocationScene implements Scene {
 
     const canStillSearch = state.hoursLeft + 1e-9 >= SEARCH_HOURS + location.travelHours;
     const afterSearch = state.hoursLeft - SEARCH_HOURS;
+    const afterStash = state.hoursLeft - CONCEAL_HOURS;
+    const searchReturn = { arrival: this.returnClock(afterSearch), warning: this.returnWarning(afterSearch) };
+    const stashReturn = { arrival: this.returnClock(afterStash), warning: this.returnWarning(afterStash) };
     const freeVice = location.spots.some((_, index) =>
       !progress.searched.includes(index) && hasViceLeftovers(state, this.id, index)) && !this.stop;
     const freeReceipt = this.id === 'hardware' && state.springReceipt === 'left' && progress.looted.includes(HARDWARE_SPRING_BIN);
@@ -444,8 +448,7 @@ export class LocationScene implements Scene {
       const blocked = !done && !receipt && !this.concealing && ((!canStillSearch && !opened) || this.stop !== null);
       const canSearch = !done && !receipt && !opened && !blocked && !this.concealing;
       const canHide = !this.concealing && coverTargets.includes(index);
-      const after = canSearch ? afterSearch : state.hoursLeft - CONCEAL_HOURS;
-      const quote = canSearch || canHide ? searchQuote(canSearch, canHide, this.returnClock(after), this.returnWarning(after)) : null;
+      const quote = canSearch || canHide ? searchQuote(canSearch ? searchReturn : null, canHide ? stashReturn : null) : null;
       const repeat = !done && !blocked && !this.concealing && hasSlipped(state, this.id, index)
         ? reducedHaul(state, spot, puzzles[spot.key]!.kind) : null;
       const reduced = repeat ? [line('Lot réduit', 'Reduced haul'), repeat.loaded && s.encounter.arrival.withMoped].filter(Boolean).join(' · ') : null;
@@ -486,13 +489,13 @@ export class LocationScene implements Scene {
         ],
       );
       button.setAttribute('aria-label', [name, status, button.title, canSearch && fmt(s.loc.search, { duration: durationLabel(SEARCH_HOURS) }),
-        canSearch && this.searchForecast(afterSearch), canHide && fmt(s.stashCover.start, { n: CONCEAL_HOURS * 60 })].filter(Boolean).join(' · '));
+        canSearch && this.searchForecast(afterSearch), canHide && fmt(s.stashCover.start, { n: CONCEAL_HOURS * 60 }),
+        canHide && this.searchForecast(afterStash)].filter(Boolean).join(' · '));
       if (canHide) button.addEventListener('contextmenu', event => {
         event.preventDefault();
         if (!this.roomActive()) return;
-        const remaining = this.state.hoursLeft - CONCEAL_HOURS;
         button.focus({ preventScroll: true });
-        confirmStash(this.app, name, this.returnClock(remaining), this.returnWarning(remaining), () => this.hideStash(index, p));
+        confirmStash(this.app, name, stashReturn.arrival, stashReturn.warning, () => this.hideStash(index, p));
       });
       if ((done && !receipt) || blocked) button.setAttribute('aria-disabled', 'true');
       things.dress(button, spot.key);
@@ -1304,7 +1307,7 @@ export class LocationScene implements Scene {
       else if (this.closeStocks()) event.preventDefault();
       return;
     }
-    if (code === 'KeyT' && !event.altKey) return this.toggleSupplies();
+    if (event.key.toUpperCase() === dayKey('supplies') && !event.altKey) return this.toggleSupplies();
     if (!desktopPlace?.matches) return;
     if (code === 'AltLeft' || code === 'AltRight') {
       event.preventDefault();
@@ -1312,7 +1315,7 @@ export class LocationScene implements Scene {
       this.hud.classList.add('show-keys');
       return;
     }
-    if (code === 'KeyC' && !event.altKey) {
+    if (event.key.toUpperCase() === dayKey('boot') && !event.altKey) {
       event.preventDefault();
       this.hud.querySelector<HTMLElement>('.stash summary')?.click();
       return;

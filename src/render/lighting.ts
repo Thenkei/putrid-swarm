@@ -7,6 +7,7 @@
 
 import { daylightAt, moonPhase } from './sky';
 import { HOUSE_CENTER } from '../core/map';
+import { calmMotion } from '../engine/motion';
 import { hash2, periodicFbm, seeded, smoothstep, valueNoise } from './noise';
 import { TH, TW, groundMatrix, project, viewBounds, type Point, type Rot, type View } from './projection';
 
@@ -32,14 +33,7 @@ export interface Light {
   readonly round?: boolean;
 }
 
-let motionQuery: MediaQueryList | null | undefined;
-
-/** True when the player asked their system for less motion: what only decorates then holds still. */
-export function calmMotion(): boolean {
-  // Asked once: the list stays live, so a change of the setting is seen without asking again.
-  if (motionQuery === undefined) motionQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  return motionQuery?.matches === true;
-}
+export { calmMotion };
 
 /** 0..1, wandering smoothly: how bright a flame is at a given moment. Each `seed` wanders on its own. */
 const waver = (time: number, seed: number): number => valueNoise(time * 5.5, seed * 7.31, 5) * 0.65 + valueNoise(time * 13, seed * 3.17, 6) * 0.35;

@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './scale-board.css';
 import type { Rng } from '../core/rng';
 import type { ScaleGoods } from '../core/scavenge';
@@ -75,7 +76,7 @@ export function scaleBoard(desk: SearchDesk, goods: ScaleGoods, unit: string, ga
   const s = S().scavenge.scales;
   const scales = new Weighing(rng, shape);
   const looks = looksOf(goods, scales, shape.heaviest);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
   const duration = durationLabel(SCALE_FUMBLE.minutesPerWeighing / 60);
   desk.hint(s.hint, fmt(s.allowance, { free: scales.free, duration }));
   if (desk.resume?.kind === 'scale') scales.resume(desk.resume.pan, desk.resume.known, desk.resume.weighings);

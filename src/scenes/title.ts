@@ -18,6 +18,7 @@ import { hush, say, sayOnce } from '../engine/voice';
 import { SAVER_AFTER, SAVER_CORNER_AT, saverAt } from '../engine/saver';
 import { drawPlate } from './common';
 import { CreditsScene } from './credits';
+import { openPreferences, preferencesName } from './pc-settings';
 import { JOINT, MUG, POWER, SPEAKER, VOLUME_STEP_CLICK, VOLUME_STEP_WHEEL, desk, inside } from './desk';
 import { goDay, goTitle, resumeGame, replayChapter } from './flow';
 import { calmMotion } from '../render/lighting';
@@ -267,6 +268,7 @@ export class TitleScene implements Scene {
         setting('sound', s.title.sound, audio.enabled ? s.title.on : s.title.off, () => audio.setEnabled(!audio.enabled), audio.enabled),
         setting('music', s.title.music, audio.musicEnabled ? s.title.on : s.title.off, () => audio.setMusicEnabled(!audio.musicEnabled), audio.musicEnabled),
         el('div', { class: 'crt-volume' }, [adjust(false), level, adjust(true)]),
+        item('preferences', preferencesName(), openPreferences),
         item('back', s.title.back, () => {
           this.view = 'main';
           this.build('options');
@@ -386,7 +388,7 @@ export class TitleScene implements Scene {
     }
     if (this.view === 'options' && (code === 'ArrowLeft' || code === 'ArrowRight') && !event.altKey && !event.ctrlKey && !event.metaKey) {
       const button = document.activeElement;
-      if (button instanceof HTMLButtonElement && button.closest('.menu.options') && button.dataset.menuItem !== 'back') {
+      if (button instanceof HTMLButtonElement && button.closest('.menu.options') && !button.matches('[data-menu-item=back], [data-menu-item=preferences]')) {
         event.preventDefault();
         if (button.closest('.crt-volume')) this.setVolume(audio.volume + (code === 'ArrowRight' ? 1 : -1) * VOLUME_STEP_CLICK);
         else button.click();

@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './ring-board.css';
 import { RING_CODES, RING_DIGITS, RING_FUMBLE, RING_RISE, RINGS, RingLock, type RingShape, type RingWear } from '../core/ring-lock';
 import type { Rng } from '../core/rng';
@@ -245,7 +246,7 @@ export function ringBoard(desk: SearchDesk, spot: string, shape: RingShape, rng:
     fmt(s.allowance, { free: lock.free, duration: durationLabel(RING_FUMBLE.minutesPerClick / 60) }));
   if (desk.resume?.kind === 'rings') lock.resume(desk.resume.digits, desk.resume.clicks);
   let lost = desk.lostBefore;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const views = WINDOWS.map(ringView);
   const shackle = svg('g', { class: 'ring-shackle' }, [

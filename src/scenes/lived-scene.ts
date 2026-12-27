@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import './lived-scene.css';
@@ -241,7 +242,7 @@ export function livedScene(options: LivedOptions): Lived {
 
   /** The picture answers each move with a short push that way, or a shudder when the gesture is dropped. */
   function shake(board: HTMLElement | undefined, [dx, dy]: readonly [number, number], dropped = false) {
-    if (!board || !board.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    if (!board || !board.animate || calmMotion()) return;
     const frames = dropped
       ? [{ translate: '-4px 0' }, { translate: '4px 0' }, { translate: '-2px 0' }, { translate: '0 0' }]
       : [{ translate: `${dx * 9}px ${dy * 9}px` }, { translate: '0 0' }];

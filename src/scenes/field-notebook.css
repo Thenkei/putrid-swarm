@@ -3,7 +3,7 @@
 .notebook-shelf { position:relative; align-self:flex-end; width:108px; aspect-ratio:1.5; padding:0; border:0; pointer-events:auto;
   background:transparent url('../assets/refuge-notebook.webp') center / contain no-repeat; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .notebook-shelf::after, .field-notebook .notebook-close::after {
-  content:'N'; display:inline-grid; place-items:center; box-sizing:border-box; width:21px; height:21px;
+  content:attr(data-key); display:inline-grid; place-items:center; box-sizing:border-box; width:21px; height:21px;
   font:700 14px/1 var(--hud-font); border:1px solid; border-radius:4px;
 }
 .notebook-shelf::after {

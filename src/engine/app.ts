@@ -74,6 +74,7 @@ export class App {
   private canvasPointer: { id: number; button: number; buttons: number; touch: boolean } | null = null;
   private pinch: { contacts: [Contact, Contact]; move: (to: Pinch) => void } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
+  private help: HTMLDialogElement | null = null;
 
   constructor(private readonly recordDiscoveries: (state: GameState) => GameState) {
     this.canvas = document.getElementById('game') as HTMLCanvasElement;
@@ -127,6 +128,7 @@ export class App {
       }
     };
     window.addEventListener('pointermove', (event) => {
+      if (this.help) return;
       if (this.pinch) {
         const contact = this.pinch.contacts.find(p => p.id === event.pointerId);
         if (!contact || this.pendingScene) return;
@@ -185,6 +187,7 @@ export class App {
     });
     window.addEventListener('keyup', (event) => this.scene?.onKeyUp?.(event.code, event));
     const blur = () => {
+      this.closeHelp();
       this.clientPointer = null;
       this.cancelPointer();
       this.scene?.onBlur?.();
@@ -194,6 +197,41 @@ export class App {
       if (document.hidden) blur();
     });
     this.ui.addEventListener('pointerdown', () => audio.unlock(), true);
+  }
+
+  /** Intercept F1 before even a focused modal can take the shortcut. Native
+   * modal focus keeps pointer clicks out of the game and restores focus on release. */
+  bindHelp(build: () => HTMLDialogElement): void {
+    window.addEventListener('keydown', event => {
+      if (this.help) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (event.code === 'Escape') this.closeHelp();
+        return;
+      }
+      if (event.code !== 'F1' || event.altKey || event.metaKey || event.ctrlKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat || this.pendingScene || event.isComposing) return;
+      this.cancelPointer();
+      this.help = build();
+      document.body.append(this.help);
+      this.help.showModal();
+    }, true);
+    window.addEventListener('keyup', event => {
+      if (event.code !== 'F1') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.closeHelp();
+    }, true);
+  }
+
+  private closeHelp(): void {
+    if (!this.help) return;
+    this.help.close();
+    this.help.remove();
+    this.help = null;
+    this.refreshPointer();
   }
 
   private cancelPointer(): void {
@@ -275,6 +313,7 @@ export class App {
   }
 
   private swap(scene: Scene): void {
+    this.closeHelp();
     this.cancelPointer();
     this.scene?.exit?.();
     this.ui.replaceChildren();
@@ -287,6 +326,8 @@ export class App {
   }
 
   private tick(dt: number): void {
+    // The animation-frame clock keeps advancing. No catch-up on release.
+    if (this.help) return;
     this.time += dt;
     try {
       if (this.fade !== this.fadeTarget) {

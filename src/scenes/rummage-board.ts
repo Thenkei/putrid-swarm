@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './rummage-board.css';
 import { PUZZLE_CURVE, type PuzzleLevel } from '../core/difficulty';
 import { Rummage, RUMMAGE, relatedMarks, rummageLimit } from '../core/rummage';
@@ -116,7 +117,7 @@ export function rummageBoard(desk: SearchDesk, spot: string, puzzle: Extract<Puz
   else if (marks?.kind === 'seal') desk.hint(s.sealHint, s.rummageRisk);
   else if (marks?.kind === 'thread' || marks?.kind === 'booth') desk.hint(s[marks.kind], s.rummageRisk);
   else desk.hint(fmt(s.rummage, { times: s.rummageTimes[shape.loudCost] }), s.noiseRisk);
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const boxes = pile.order.map((item): Box => {
     const name = puzzle.items[item]!;

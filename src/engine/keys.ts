@@ -6,6 +6,7 @@
 // (everywhere), and a guess from the language.
 
 import { getLang } from './i18n';
+import { bindings, nightLabel, trapKeys } from './bindings';
 
 /** The physical top-left letter row: under the left hand on any layout. */
 export const TRAP_KEY_CODES = ['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'] as const;
@@ -92,8 +93,22 @@ export function hearKey(code: string, key: string): boolean {
 }
 
 /** The six labels as they should be shown now. The same array until something changes, so it is cheap to ask every frame. */
-export function trapKeyLabels(): Row {
+export function physicalRow(): Row {
   const lang = getLang();
   if (shown?.of !== current || shown.lang !== lang) shown = { of: current, lang, row: rowOf(current, lang) };
   return shown.row;
+}
+
+let consoleRow: { physical: Row; keys: ReturnType<typeof bindings>; row: Row } | undefined;
+export function trapKeyLabels(): Row {
+  const physical = physicalRow(), keys = bindings();
+  if (consoleRow?.physical !== physical || consoleRow.keys !== keys) {
+    const row = trapKeys.map((action, i) => keys[action] ? nightLabel(action) : physical[i]!);
+    consoleRow = { physical, keys, row };
+  }
+  return consoleRow.row;
+}
+
+export function alertLabel(): string {
+  return bindings().alert ? nightLabel('alert') : getLang() === 'fr' ? 'Espace' : 'Space';
 }

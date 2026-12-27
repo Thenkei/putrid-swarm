@@ -28,6 +28,7 @@ async function tour(lang) {
     await document.fonts.ready;
   });
   const press = key => page.keyboard.press(key);
+  const cursor = () => page.locator('#game').evaluate(node => getComputedStyle(node).cursor);
   const yard = () => page.evaluate(() => {
     const { yard, inventory, hoursLeft } = window.__app.state;
     return { yard, inventory, hoursLeft };
@@ -86,8 +87,11 @@ async function tour(lang) {
     assert.ok(await page.locator('#yard-management').isHidden());
     assert.ok(await page.locator('.yard-home:focus').count());
 
+    await page.mouse.move(...await cell(15, 14));
+    assert.match(await cursor(), /13 3, pointer$/, 'the wagon is interactive');
     const stakes = await cell(10, 16);
     await page.mouse.move(...stakes);
+    assert.match(await cursor(), /12 12, pointer$/, 'inspect an intact trap');
     await press('KeyI');
     await press('KeyT');
     assert.equal(await page.locator('.device-survey[open]').count(), 0);
@@ -110,8 +114,11 @@ async function tour(lang) {
       if (slot === 2) await page.locator('.dev-card').nth(slot - 1).click();
       else await press('Digit1');
       assert.equal(await page.locator('.dev-card').nth(slot - 1).getAttribute('aria-pressed'), 'true');
+      await page.mouse.move(...stakes);
+      assert.match(await cursor(), /16 16, not-allowed$/, 'occupied cell');
       const [x, y] = await cell(10, 19);
       await page.mouse.move(x, y);
+      assert.equal(await cursor(), 'crosshair', 'available cell');
       assert.ok(await page.evaluate(() => !window.__app.scene.showRoutes));
       assert.ok(await page.locator('.info-card.by-pointer .plan-end').isVisible());
       if (slot === 2) {
@@ -137,6 +144,30 @@ async function tour(lang) {
     await page.locator('.build-wheel').waitFor();
     await press('Escape');
     assert.ok(await page.locator('.build-wheel').isHidden());
+    // A damaged trap still opens its inspection. The tool badge signals
+    // the Shift + click option only while the repair can be paid for.
+    await page.evaluate(() => {
+      const { state, scene } = window.__app;
+      const stake = state.yard.devices.find(d => d.x === 10 && d.y === 16);
+      stake.hp--;
+      scene.refresh();
+    });
+    await page.mouse.move(...stakes);
+    assert.match(await cursor(), /11 11, pointer$/, 'repair available');
+    await page.keyboard.down('Shift');
+    await page.mouse.click(...stakes);
+    await page.keyboard.up('Shift');
+    assert.ok((await yard()).hoursLeft < before.hoursLeft, 'quick repair was applied');
+    assert.match(await cursor(), /12 12, pointer$/, 'repaired trap returns to inspection');
+    await page.evaluate(() => {
+      const { state, scene } = window.__app;
+      state.hoursLeft = 0;
+      state.yard.devices.find(d => d.x === 10 && d.y === 16).hp--;
+      scene.refresh();
+    });
+    assert.match(await cursor(), /12 12, pointer$/, 'inspection remains available without repair time');
+    await page.mouse.move(...await cell(15, 14));
+    assert.match(await cursor(), /16 16, not-allowed$/, 'late departure unavailable');
     console.log(lang, width, 'desktop controls, messages, notebook, placement and undo OK');
   }
   await page.close();

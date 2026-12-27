@@ -87,12 +87,15 @@
 .place-object > .cost:empty { display:none; }
 .place-thing .cost img { width:1.65em !important; height:1.48em !important; }
 .place-thing > :is(.place-thing-state,.place-thing-comes,.place-quote) { color:#edd0a3; }
-.place-quote { display:grid; gap:.4em; }
-.place-cost, .place-inputs { display:flex; align-items:center; gap:.44em; color:#ffce78; }
-.place-inputs { border-top:1px solid var(--edge); padding-top:.45em; font-size:.9em; color:#efdab9; }
-.place-inputs .place-icon { width:1em; color:#ffd282; }
-.place-inputs svg + svg { margin-left:.5em; }
-.place-warning, .place-quote:has(.place-warning) .place-cost { color:#ffa585; }
+.place-quote { display:grid; gap:.4em; border-top:1px solid var(--edge); padding-top:.45em; }
+.place-action { display:grid; grid-template-columns:1fr auto; gap:.18em 1em; align-items:center; }
+.place-cost, .place-inputs { display:flex; align-items:center; gap:.4em; white-space:nowrap; }
+.place-cost { color:#ffce78; }
+.place-inputs { color:#efdab9; }
+.place-action .place-icon { width:1em; }
+.place-inputs .place-icon { color:#ffd282; }
+.place-warning { grid-column:1/-1; font-size:.93em; }
+.place-warning, .place-action:has(.place-warning) .place-cost { color:#ffa585; }
 
 /* Keep the book and today's haul together. The safe inventory opens above
    the boot, without moving the trigger or changing any hit areas. */
@@ -137,6 +140,9 @@
    messages and expose the player's return target when it is relevant. */
 .place-desktop .loc-title :is(.place-prompt,.conceal-button:not(.is-cancelling)) { display:none; }
 .place-desktop .loc-title:not(:has(.place-notice,.search-warning)) { display:none; }
+/* The hovered search already names the door and the lost repair time. */
+.place-desktop:has(> .place-thing:not([hidden]) [data-action=search] .place-warning)
+  :is(.loc-title:not(:has(.place-notice)), .loc-title .search-warning) { display:none; }
 #ui .place-desktop .place-under .loc-title {
   left:50%; bottom:calc(33px + 90px * var(--hud-scale)); max-width:580px; width:max-content;
   transform:translateX(-50%); pointer-events:none; text-align:center;

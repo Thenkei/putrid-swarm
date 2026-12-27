@@ -35,7 +35,7 @@ import { calmMotion } from '../render/lighting';
 import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
 import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
-import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { TRAP_KEY_CODES, physicalRow as trapKeyLabels } from '../engine/keys';
 import { drawControlRoom, drawPlate } from './common';
 import type { EndOptions } from './end';
 import { goEnd } from './flow';

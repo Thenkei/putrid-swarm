@@ -6,6 +6,7 @@ import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
 import type { PlaceThings } from './place-things';
+import { firstHudCue } from './hud-cues';
 import desk from '../assets/band-desk.webp';
 import album from '../assets/band-album.webp';
 import './band.css';
@@ -334,10 +335,21 @@ function deskScene(app: App, done: () => void) {
 export function deskButton(app: App) {
   const button = el('button', { class: 'band-desk', onClick: () => deskScene(app, update) });
   function update() {
-    const count = calls(app.state!).filter(k => !remembers(app.state!, k)).length;
+    const state = app.state!;
+    const pending = calls(state).filter(k => !remembers(state, k));
+    const count = pending.length;
     button.classList.toggle('has-mail', count > 0);
     button.textContent = count ? L('Répondeur', 'Messages') : L('Bureau', 'Desk');
-    if (count) button.append(el('span', { class: 'tape-unread', text: String(count) }));
+    button.removeAttribute('aria-description');
+    if (!count) return;
+    const badge = el('span', { class: 'tape-unread', text: String(count) });
+    const yesterday = state.day > 1 ? calls({ ...state, day: state.day - 1 }) : [];
+    const fresh = pending.find(key => !yesterday.includes(key));
+    if (fresh && firstHudCue(state.seed, `call.${fresh}`)) {
+      badge.classList.add('just-recorded');
+      button.setAttribute('aria-description', L('Nouveau message · ', 'New message · ') + recordings()[fresh].title);
+    }
+    button.append(badge);
   }
   update();
   return button;

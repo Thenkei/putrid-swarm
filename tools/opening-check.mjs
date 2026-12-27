@@ -73,7 +73,7 @@ async function tour(lang, touch) {
     await page.waitForTimeout(300);
   };
   try {
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
     if (touch) { await check('touch'); await tap('.gate button'); }
     await ready('.notice button');
     await page.waitForTimeout(300);

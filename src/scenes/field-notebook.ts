@@ -3,6 +3,7 @@ import { journalDate, writeNote } from '../core/journal';
 import type { JournalLine, LocationId } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
+import { dayKey } from '../engine/bindings';
 import { fmt, line as L, S } from '../engine/i18n';
 import { svg } from '../engine/svg';
 import { calmMotion } from '../render/lighting';
@@ -88,7 +89,7 @@ function settlePrint(figure: HTMLElement, line: JournalLine): void {
  * This also handles a pause menu on top of a scene with its own notebook. */
 export function bindNotebookShortcut(app: App) {
   window.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'n' || event.repeat || event.isComposing || event.defaultPrevented
+    if (event.key.toUpperCase() !== dayKey('notebook') || event.repeat || event.isComposing || event.defaultPrevented
       || event.altKey || event.ctrlKey || event.metaKey || app.pointer.down) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))) return;
@@ -108,9 +109,10 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
   const title = L('Carnet de terrain', 'Field notebook');
   const shelf = !!planTrip;
   const button = el('button', { class: shelf ? 'notebook-open notebook-shelf' : 'btn notebook-open',
-    title: title + ' (N)', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
+    title: title + ' (' + dayKey('notebook') + ')', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
   button.setAttribute('aria-label', title);
-  button.setAttribute('aria-keyshortcuts', 'N');
+  button.setAttribute('aria-keyshortcuts', dayKey('notebook'));
+  button.dataset.key = dayKey('notebook');
   button.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
@@ -132,7 +134,8 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     };
     const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => dialog.close() });
     close.setAttribute('aria-label', close.textContent!);
-    close.setAttribute('aria-keyshortcuts', 'N Escape');
+    close.setAttribute('aria-keyshortcuts', dayKey('notebook') + ' Escape');
+    close.dataset.key = dayKey('notebook');
     const index = el('nav', { class: 'notebook-index' });
     index.setAttribute('aria-label', L('Pages du carnet', 'Notebook pages'));
     const leaf = el('article', { class: 'notebook-leaf' });

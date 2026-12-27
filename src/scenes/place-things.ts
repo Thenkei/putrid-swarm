@@ -162,7 +162,10 @@ export function placeThings(plate: string): PlaceThings {
   const tell = (button: HTMLButtonElement, tip: string): void => {
     if (shown === button) return;
     shown = button;
-    const [name, state, goods, note, quote] = tellOf(button, tip);
+    // Keep a global stop or dusk notice in the room, once. A right-click
+    // stash can still be available after the last possible search.
+    const notice = tip && line.parentElement?.querySelector('.place-notice')?.textContent;
+    const [name, state, goods, note, quote] = tellOf(button, tip === notice ? '' : tip);
     line.replaceChildren(el('span', { class: 'place-object' }, [goods, name]));
     for (const part of [state, note, quote]) if (part) line.append(part);
     line.hidden = false;

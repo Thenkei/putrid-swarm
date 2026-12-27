@@ -1,6 +1,7 @@
 import { DEVICES } from '../core/data/devices';
 import type { DeviceTypeId } from '../core/types';
 import { el } from '../engine/dom';
+import { dayKey } from '../engine/bindings';
 import { line, S } from '../engine/i18n';
 import type { Pointer } from '../engine/app';
 import './yard-desktop.css';
@@ -34,14 +35,14 @@ export function desktopHome(meter: HTMLElement, hp: number, alert: boolean, open
 }
 
 export function desktopView(flip: HTMLButtonElement, center: HTMLButtonElement, rotate: HTMLButtonElement | null) {
-  flip.title = S().day.flip + ' (R)';
+  flip.title = S().day.flip + ' (' + dayKey('flip') + ')';
   flip.setAttribute('aria-label', flip.title);
-  flip.setAttribute('aria-keyshortcuts', 'R');
-  flip.replaceChildren(symbol('M4 9a9 9 0 0 1 16-2m0-4v5h-5M20 15a9 9 0 0 1-16 2m0 4v-5h5'), el('kbd', { text: 'R' }));
+  flip.setAttribute('aria-keyshortcuts', dayKey('flip'));
+  flip.replaceChildren(symbol('M4 9a9 9 0 0 1 16-2m0-4v5h-5M20 15a9 9 0 0 1-16 2m0 4v-5h5'), el('kbd', { text: dayKey('flip') }));
   center.append(el('kbd', { text: '0' }));
   if (rotate) {
-    rotate.append(el('kbd', { text: 'F' }));
-    rotate.setAttribute('aria-keyshortcuts', 'F');
+    rotate.append(el('kbd', { text: dayKey('rotate') }));
+    rotate.setAttribute('aria-keyshortcuts', dayKey('rotate'));
   }
   return el('div', { class: 'yard-camera' }, [flip, center, rotate]);
 }

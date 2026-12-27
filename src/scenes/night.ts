@@ -81,7 +81,8 @@ import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
 import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
-import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { alertLabel, trapKeyLabels } from '../engine/keys';
+import { cameraKeys, cameraLabel, cameraRow, nightLabel, nightSlot, trapKeys } from '../engine/bindings';
 import { defenseSummary, drawControlRoom, oneArmed } from './common';
 import { goDay, goFinale, goMorning, goNight, goTitle } from './flow';
 import { HandGauge, handCoached, withHandCoached } from './hand';
@@ -509,7 +510,7 @@ export class NightScene implements Scene {
     // text render at display density; supersampling three small video buffers competes with it.
     const miniPixelRatio = Math.min(1.25, this.app.pixelRatio);
     for (const sector of SECTOR_IDS) {
-      const key = String(SECTOR_IDS.indexOf(sector) + 1);
+      const key = cameraLabel(SECTOR_IDS.indexOf(sector));
       const count = el('span', { class: 'count' });
       const cue = el('span', { class: 'cue-tag', text: s.night.now });
       const result = el('span', { class: 'trap-outcome' });
@@ -544,7 +545,7 @@ export class NightScene implements Scene {
 
     this.alertLabel = el('span');
     this.alertButton = el('button', { class: 'night-alert', onClick: () => this.jumpToAlert() }, [
-      el('kbd', { class: 'alert-shortcut', text: s.night.space }), ' ', this.alertLabel, this.alertTrap,
+      el('kbd', { class: 'alert-shortcut', text: alertLabel() }), ' ', this.alertLabel, this.alertTrap,
     ]);
     this.doorContactState = el('span', { class: 'door-contact-state' });
     const contactLamp = el('i', { class: 'door-contact-lamp' });
@@ -718,7 +719,7 @@ export class NightScene implements Scene {
     if (sector) {
       this.coach = { kind: 'switch', sector };
       this.showCoach(fmt(ready.length ? s.night.coachLogCamera : s.night.coachSwitch, { sector: s.sector[sector] }),
-        s.night.coachSwitchAction, `${SECTOR_IDS.indexOf(sector) + 1} · ${s.night.space}`);
+        s.night.coachSwitchAction, `${cameraLabel(SECTOR_IDS.indexOf(sector))} · ${alertLabel()}`);
       say('vo_switch', { subtitle: false, interrupt: true });
     }
   }
@@ -1233,7 +1234,7 @@ export class NightScene implements Scene {
 
   private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, breakIn: number | null): void {
     const s = S();
-    // The warning belongs to the failing door. Space follows the actual control.
+    // The warning belongs to the failing door. The shortcut follows the actual control.
     this.alertTarget = alert && { sector: signal?.sector ?? alert.sector, signal };
     const here = this.alertTarget?.sector === this.sim.trapCamera;
     const changePage = !!signal && !this.trapButtons.has(signal.device.id);
@@ -1256,7 +1257,7 @@ export class NightScene implements Scene {
     if (this.crossbow.choosing) {
       this.alertButton.removeAttribute('aria-keyshortcuts');
       this.crossbow.warn(urgent && alert.sector !== this.cam ? label : '');
-    } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
+    } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', nightLabel('alert'));
   }
 
   private viewFor(sector: SectorId, rect: { x: number; y: number; w: number; h: number }, zoom: number): View {
@@ -1323,7 +1324,8 @@ export class NightScene implements Scene {
     this.autoTrapSignature = '';
     children.push(this.autoTrapList);
     if (this.hand) children.push(this.hand.root);
-    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: s.night.cameras }), this.pages.root, this.alertButton, this.doorContact]));
+    const cameras = fmt(s.night.cameras, { keys: cameraRow() });
+    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: cameras }), this.pages.root, this.alertButton, this.doorContact]));
     this.trapBar.replaceChildren(...children);
     if (focusedTrap !== undefined) (this.trapButtons.get(focusedTrap)?.root ?? this.camFrame).focus({ preventScroll: true });
     else if (focusedPage) focused.focus({ preventScroll: true });
@@ -1883,9 +1885,7 @@ export class NightScene implements Scene {
       this.scan();
       return;
     }
-    const digit = (DIGIT_CODES as readonly string[]).indexOf(code);
-    const numpad = (NUMPAD_CODES as readonly string[]).indexOf(code);
-    const camIndex = digit >= 0 ? digit : numpad;
+    const camIndex = nightSlot(cameraKeys, code);
     if (camIndex >= 0) {
       this.switchCam(SECTOR_IDS[camIndex] as SectorId);
       return;
@@ -1897,15 +1897,15 @@ export class NightScene implements Scene {
       this.switchCam(SECTOR_IDS[(SECTOR_IDS.indexOf(from) + (event.shiftKey ? SECTOR_IDS.length - 1 : 1)) % SECTOR_IDS.length] as SectorId);
       return;
     }
-    if (code === 'Space') {
-      if (event.target === this.coachButton || (this.coach?.kind === 'fire' && this.trapButtons.get(this.coach.deviceId)?.root === event.target)) return;
+    if (nightSlot(['alert'], code) >= 0) {
+      if (code === 'Space' && (event.target === this.coachButton || (this.coach?.kind === 'fire' && this.trapButtons.get(this.coach.deviceId)?.root === event.target))) return;
       event.preventDefault();
       this.jumpToAlert();
       return;
     }
     const sector = this.sim.trapCamera;
     if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, sector, this.sim.manualDevicesIn(sector).length)) return;
-    const trapIndex = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
+    const trapIndex = nightSlot(trapKeys, code);
     // A trap key stands for a trap of the camera on screen when the hand gets to it.
     if (trapIndex >= 0) {
       const devices = this.sim.manualDevicesIn(sector);

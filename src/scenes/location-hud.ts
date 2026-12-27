@@ -4,6 +4,7 @@ import { clockLabel } from '../core/game';
 import type { GameState } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
+import { dayKey } from '../engine/bindings';
 import { S, daylightLabel, durationLabel, fmt, line as L } from '../engine/i18n';
 import { svg } from '../engine/svg';
 import { daylightMeter, periodChip } from './common';
@@ -36,19 +37,22 @@ function mouse(right: boolean) {
   ]);
 }
 
-/** Only show actions available on this particular object. */
-export function searchQuote(canSearch: boolean, canHide: boolean, arrival: string, warning: string) {
-  const hints = el('span', { class: 'place-inputs' }, [
-    canSearch && mouse(false), canSearch && L('Fouiller', 'Search'),
-    canHide && mouse(true), canHide && L('Cacher', 'Stash'),
-  ]);
+interface ReturnEstimate { arrival: string; warning: string }
+
+/** A stash can still get Hugo home in time when a search would make him late. */
+export function searchQuote(search: ReturnEstimate | null, stash: ReturnEstimate | null) {
+  const row = (action: 'search' | 'stash', { arrival, warning }: ReturnEstimate) => {
+    const hide = action === 'stash';
+    return el('span', { class: 'place-action', data: { action } }, [
+      el('span', { class: 'place-inputs' }, [mouse(hide), hide ? L('Cacher', 'Stash') : L('Fouiller', 'Search')]),
+      el('span', { class: 'place-cost' }, [
+        durationLabel(hide ? CONCEAL_HOURS : SEARCH_HOURS), el('span', { text: '→' }), placeIcon('home'), el('time', { text: arrival }),
+      ]),
+      warning && el('span', { class: 'place-warning', text: warning }),
+    ]);
+  };
   return el('span', { class: 'place-quote' }, [
-    el('span', { class: 'place-cost' }, [
-      placeIcon('clock'), durationLabel(canSearch ? SEARCH_HOURS : CONCEAL_HOURS),
-      el('span', { text: '→' }), placeIcon('home'), arrival,
-    ]),
-    warning && el('span', { class: 'place-warning', text: warning }),
-    hints,
+    search && row('search', search), stash && row('stash', stash),
   ]);
 }
 
@@ -89,9 +93,9 @@ function showControls(app: App, repairs: boolean, menu: () => void) {
     row(L('Cacher une réserve', 'Hide a stash'), L('Clic droit', 'Right click')),
     row(L('Repérer les objets', 'Reveal objects'), 'Alt'),
     row(L('Interagir', 'Interact'), '1 – 9, 0'),
-    row(L('Carnet', 'Notebook'), 'N'),
-    row(L('Coffre', 'Boot'), 'C'),
-    repairs && row(L('Travaux', 'Repairs'), 'T'),
+    row(L('Carnet', 'Notebook'), dayKey('notebook')),
+    row(L('Coffre', 'Boot'), dayKey('boot')),
+    repairs && row(L('Travaux', 'Repairs'), dayKey('supplies')),
   ]), L('Reprendre', 'Resume'), S().end.menu, menu);
 }
 
@@ -136,8 +140,8 @@ export function arrangeLocation(app: App, state: GameState, previous: GameState 
       if (supplies) topbar.append(supplies);
       topbar.append(sound, openMenu);
       summary.replaceChildren(placeIcon('wagon'), cargo ?? s.loc.trunk);
-      summary.title = L('Coffre et réserves au refuge', 'Boot and home supplies') + ' (C)';
-      summary.setAttribute('aria-keyshortcuts', 'C');
+      summary.title = L('Coffre et réserves au refuge', 'Boot and home supplies') + ' (' + dayKey('boot') + ')';
+      summary.setAttribute('aria-keyshortcuts', dayKey('boot'));
       shelf.replaceChildren(notebook, stash);
       readouts.prepend(shelf);
       if (equipment) stocks.append(equipment);

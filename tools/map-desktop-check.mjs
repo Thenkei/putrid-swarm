@@ -43,6 +43,7 @@ try {
   const state = () => page.evaluate(() => JSON.stringify(window.__app.state));
   const key = k => page.keyboard.press(k);
   const pin = id => page.locator('[data-pin=' + id + ']');
+  const cursor = id => pin(id).evaluate(node => getComputedStyle(node).cursor);
   const fit = () => page.evaluate(() => {
     const bounds = node => node.getBoundingClientRect();
     const stage = bounds(document.querySelector('#game'));
@@ -130,6 +131,7 @@ try {
         const context = label + ' day ' + day + ' at ' + hours + ' ' + id;
         const door = pin(id);
         await door.hover();
+        assert.match(await cursor(id), available ? /13 3, pointer$/ : /16 16, not-allowed$/, context + ' destination cursor');
         assert.equal(await door.locator('.map-preview').isVisible(), available, context);
         if (available) assert.equal(await page.locator('.map-pins .tag:visible').count(), 1, context + ' single preview');
         if (herd) assert.ok(await door.locator('.map-risk').isVisible(), context + ' crossing');

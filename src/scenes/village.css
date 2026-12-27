@@ -13,6 +13,26 @@
 .map-card .map-loot:empty { display:none; }
 .travel-map .map-labels { font-size:16px; padding:4px 11px; margin-left:12px; }
 .map-labels[aria-pressed=true] { border-color:var(--amber); color:var(--amber); }
+/* Compact maps sometimes have signs only. Give those the same amber edge. */
+.travel-map:not(.map-desktop) .pin.just-opened:not(.sel) .tag {
+  border-color:#ffce6f; box-shadow:0 0 0 1px #4f2a0a,0 0 7px #ffb13e;
+}
+.map-desktop .pin.just-opened .dot::before,
+.map-desktop .pin.just-opened .dot::after {
+  content:''; position:absolute; inset:-9px; border-radius:50%; pointer-events:none;
+  border:2px solid #ffdc84; box-shadow:0 0 0 1px #4d2706, inset 0 0 0 1px #4d2706;
+}
+.map-desktop .pin.just-opened .dot::after { opacity:0; }
+.map-desktop .pin.just-opened.sel .dot::before, .map-desktop .pin.just-opened.sel .dot::after { visibility:hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .map-desktop .pin.just-opened .dot::after {
+    animation:door-opens .96s .3s ease-out 2;
+  }
+  @keyframes door-opens {
+    18% { opacity:1; }
+    to { transform:scale(2); opacity:0; }
+  }
+}
 .travel-map .map-rest { padding:12px 6px; gap:18px; }
 .travel-map .map-rest .map-details { gap:16px; }
 .travel-map .map-rest .village-line { padding:0 6px; }

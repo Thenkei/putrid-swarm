@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './scavenge.css';
 import { catchBoard } from './catch-board';
 import { circuitBoard } from './circuit-board';
@@ -456,7 +457,7 @@ export class ScavengePanel {
   }
 
   private settlePresentation(seconds: number, finish: () => void): void {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (calmMotion()) {
       this.advance = null;
       finish();
       return;
@@ -494,7 +495,7 @@ export class ScavengePanel {
     // She walks on her painted cels (src/render/vachette-cow.ts); without them her older painting slides.
     const cowCels = assetUrl('vachette_cow_cels');
     const cowArt = assetUrl('vachette_cow');
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const still = calmMotion();
     let cow: HTMLElement | null = null;
     if (cowCels) {
       cow = el('div', { class: 'vachette-cow', style: { backgroundImage: `url("${cowCels}")`, backgroundSize: COW_ATLAS_SIZE } });

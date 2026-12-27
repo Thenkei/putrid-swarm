@@ -20,14 +20,17 @@ try {
   await page.goto(server?.resolvedUrls.local[0] ?? target, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.waitForFunction(() => window.__app && !window.__app.pendingScene && !document.querySelector('.loading'), null, { timeout: 90000 });
   const ids = await page.evaluate(async () => Object.keys((await import('/src/core/data/locations.ts')).LOCATIONS));
-  const visit = (id, lang) => page.evaluate(async ({ id, lang }) => {
+  const visit = (id, lang, spareMinutes) => page.evaluate(async ({ id, lang, spareMinutes }) => {
     const { LOCATIONS, SEARCH_HOURS, CONCEAL_HOURS } = await import('/src/core/data/locations.ts');
     const { newCampaign, travelTo, clockLabel } = await import('/src/core/game.ts');
     const { LocationScene } = await import('/src/scenes/location.ts');
     const { setLang, S } = await import('/src/engine/i18n.ts');
     setLang(lang);
     const place = LOCATIONS[id];
-    const { state } = travelTo({ ...newCampaign(11), day: place.unlockDay }, id, 60).value;
+    const campaign = newCampaign(11);
+    const hoursLeft = spareMinutes === undefined ? campaign.hoursLeft : 2 * place.travelHours + spareMinutes / 60;
+    const { state } = travelTo({ ...campaign, day: place.unlockDay, hoursLeft }, id, spareMinutes === undefined ? 60 : 15).value;
+    if (spareMinutes !== undefined) state.yard.barricades.portail = { hp: 100, level: 0 };
     // Resume just after the greeting, as in search-tour.mjs.
     const app = window.__app;
     app.state = { ...state, encounter: null, flags: { ...state.flags, 'epic.familySeen': state.day }, outing: { ...state.outing, major: true } };
@@ -39,14 +42,21 @@ try {
       names: place.spots.map(spot => S().spot[id][spot.key]),
       arrival: clockLabel(home), afterSearch: clockLabel(home - SEARCH_HOURS), afterStash: clockLabel(home - CONCEAL_HOURS),
     };
-  }, { id, lang });
+  }, { id, lang, spareMinutes });
   const snapshot = () => page.evaluate(() => {
     const { hoursLeft, locations, where, outing, paidSearch } = window.__app.state;
     return { hoursLeft, covered: locations[where].covered, trunk: outing.trunk, paidSearch };
   });
   const key = k => page.keyboard.press(k);
+  const help = async () => {
+    await page.keyboard.down('F1');
+    const text = await page.locator('.key-guide[open]').innerText();
+    await page.keyboard.up('F1');
+    return text;
+  };
   const shot = async name => { if (shots) await page.screenshot({ path: shots + '/' + name + '.png' }); };
   const first = page.locator('.place-art [data-spot="0"]');
+  const firstCursor = () => first.evaluate(node => getComputedStyle(node).cursor);
   const preview = page.locator('.place-thing');
   const choice = page.locator('.stash-choice[open]');
 
@@ -91,7 +101,15 @@ try {
         }, { x, y });
         assert.ok(fits, label + ' preview clips or obscures ' + names[index]);
         if (index === 0) {
-          assert.ok((await preview.locator('.place-cost').textContent()).includes(afterSearch), label + ' search forecast');
+          const search = preview.locator('[data-action="search"]');
+          const stash = preview.locator('[data-action="stash"]');
+          assert.match(await firstCursor(), /12 12, zoom-in$/, 'search lens');
+          assert.match(await search.textContent(), /30 min/);
+          assert.equal(await search.locator('time').textContent(), afterSearch, label + ' search forecast');
+          assert.match(await stash.textContent(), /15 min/);
+          assert.equal(await stash.locator('time').textContent(), afterStash, label + ' stash forecast');
+          const spoken = await first.getAttribute('aria-label');
+          assert.ok(spoken.includes(afterSearch) && spoken.includes(afterStash), label + ' accessible forecasts');
           await shot(label);
         }
       }
@@ -127,6 +145,10 @@ try {
       await key('Digit1');
       await page.locator('.salvage-case').waitFor();
       assert.equal(await page.locator('.salvage-caption strong').innerText(), names[0], label + ' shortcut');
+      const puzzle = await help();
+      assert.match(puzzle, /indice|hint/i, label + ' hint shortcut');
+      if (id === 'hardware' || id === 'shed') assert.match(puzzle, /pile|stack/i, label + ' stack controls');
+      if (id === 'garage') assert.match(puzzle, /écouter|listen/i, label + ' reach controls');
       await key('c');
       await key('n');
       assert.equal(await page.locator('.stash[open], .field-notebook').count(), 0, label + ' puzzle owns the keyboard');
@@ -143,6 +165,35 @@ try {
         await first.click({ button: 'right' });
         await choice.locator('.btn-primary').click();
         assert.deepEqual(await snapshot(), { ...before, covered: [0], hoursLeft: before.hoursLeft - .25 });
+        await first.hover();
+        await preview.locator('[data-action="search"]').waitFor();
+        assert.equal(await preview.locator('[data-action="stash"]').count(), 0, 'a covered lot only offers search');
+        await visit(id, lang, 30);
+        await first.hover();
+        const lateSearch = await preview.locator('[data-action="search"] .place-warning').innerText();
+        assert.match(lateSearch, /15 min/);
+        assert.match(lateSearch, /réparer|repair/);
+        assert.equal(await preview.locator('[data-action="stash"] .place-warning').count(), 0, 'only searching misses the target');
+        assert.ok(await page.locator('.loc-title .search-warning').isHidden(), 'no duplicate risk banner while reading a quote');
+        await shot(label + '-late');
+        await page.mouse.move(8, 8);
+        await page.locator('.loc-title .search-warning').waitFor();
+        await visit(id, lang, 15);
+        await first.hover();
+        await preview.locator('[data-action="stash"]').waitFor();
+        assert.match(await preview.locator('[data-action="stash"] .place-warning').innerText(), /réparer|repair/);
+        assert.equal(await preview.locator('.place-thing-comes').count(), 0, 'dusk notice already visible on the room');
+        assert.equal(await preview.locator('[data-action="search"]').count(), 0, 'a quarter hour permits only stashing');
+        assert.match(await firstCursor(), /13 3, pointer$/, 'the right click remains available');
+        await shot(label + '-stash');
+        const stashHelp = await help();
+        assert.match(stashHelp, /Clic droit|Right click/i);
+        assert.doesNotMatch(stashHelp, /Fouiller|Search/i);
+        await visit(id, lang, 0);
+        await first.hover();
+        assert.match(await firstCursor(), /16 16, not-allowed$/, 'neither action is available');
+        assert.equal(await preview.locator('.place-quote').count(), 0);
+        assert.doesNotMatch(await help(), /Clic droit|Right click|Fouiller|Search/i);
       }
       console.log(label, points.length, 'spots, hover, keyboard and stash passed');
     }

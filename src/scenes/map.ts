@@ -26,6 +26,7 @@ import { soundNoonTest } from './siren-box';
 import { singleSearchPlan } from './stash';
 import { visitPlanner } from './visit-planner';
 import { arrangeMap, mapCover, routePreview, villageFrame } from './map-desktop';
+import { firstHudCue } from './hud-cues';
 import { drawClockPigeons } from '../render/clock-pigeons';
 import { calmMotion } from '../render/lighting';
 import { shouldPlayCrossing } from '../core/crossing';
@@ -113,6 +114,8 @@ export class MapScene implements Scene {
       const unlocked = isUnlocked(location, state.day);
       const left = remainingSearches(state, location);
       const late = unlocked && state.hoursLeft + 1e-9 < roundTripHours(location);
+      const justOpened = state.day > 1 && state.day === location.unlockDay && !late
+        && !state.locations[id].visits && firstHudCue(state.seed, `place.${id}`);
       const sub = !unlocked ? fmt(s.map.locked, { n: location.unlockDay })
         : late ? L('Trop tard', 'Too late')
         : left ? fmt(s.map.left, { n: left })
@@ -154,9 +157,10 @@ export class MapScene implements Scene {
         ],
       );
       if (notes.some(n => n.place === id) && unlocked && !late) pin.classList.add('has-lead');
+      if (justOpened) pin.classList.add('just-opened');
       pin.setAttribute('aria-label', [s.location[id].name, sub, note, ...reminders.keys(), stash?.words].filter(Boolean).join(' · '));
       pin.setAttribute('aria-keyshortcuts', key);
-      const description = [cache && s.scavenge.directoryCache, preview?.querySelector('.map-preview-time')?.textContent,
+      const description = [justOpened && L('Nouveau lieu', 'New location'), cache && s.scavenge.directoryCache, preview?.querySelector('.map-preview-time')?.textContent,
         preview?.querySelector('.map-risk')?.textContent, ...Array.from(preview?.querySelectorAll('img') ?? [], icon => icon.alt)];
       if (description.some(Boolean)) pin.setAttribute('aria-description', description.filter(Boolean).join(' · '));
       pin.setAttribute('aria-pressed', 'false');
