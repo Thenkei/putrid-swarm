@@ -64,7 +64,7 @@
  * is full on the thing, where the pointer turns into a magnifying glass: the same light as in a painted room
  * (scenes/lived-scene.css). What has been looked at keeps less of it still.
  */
-@media (min-width: 1025px) {
+@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) {
   #ui .yard-thing > .yard-mark, #ui .yard-thing[data-side=left] > .yard-mark {
     --rest:.16; left:calc(var(--mark-high) / -2); right:auto; justify-content:center; width:var(--mark-high); border-radius:50%; filter:none;
     cursor:url('../cursors/inspect.svg') 12 12, pointer;
@@ -84,12 +84,12 @@
   /* While the yard is being built on, the lights go out with the names. */
   #ui .yard-things-aside .yard-thing > .yard-mark::before { opacity:0; }
 }
-@media (min-width: 1025px) and (pointer:coarse) {
+@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) and (pointer:coarse) {
   /* A finger cannot come near: a little more shows at rest. */
   #ui .yard-thing > .yard-mark { --rest:.34; }
   #ui .yard-thing.held-read > .yard-mark { --rest:.1; }
 }
-@media (min-width: 1025px) and (prefers-reduced-motion:no-preference) {
+@media ((min-width: 1025px) or ((min-width: 900px) and (hover: hover))) and (prefers-reduced-motion:no-preference) {
   .yard-thing > .yard-mark::before { transition:opacity .22s ease-out; }
   .yard-thing:not(.held-read) > .yard-mark::before { animation:yard-glint 3.4s ease-in-out infinite; }
 }
@@ -102,7 +102,7 @@
  * On a small screen reserve the whole picture for building, panning and zooming.
  * The House shortcut in yard-desk.ts brings these named objects into reach.
  */
-@media (max-width: 1024px) {
+@media (max-width: 1024px) and ((hover: none) or (width < 900px)) {
   #ui .yard-things {
     --mark-font:16px; --mark-high:44px;
     position:static; display:flex; flex-wrap:wrap; width:100%; height:auto; pointer-events:auto;
@@ -123,7 +123,7 @@
  * In the list on a small screen the things are a list of the desk, not papers: each a line in its hand,
  * an amber dot before it while it has not been looked at.
  */
-@media (max-width: 1024px) {
+@media (max-width: 1024px) and ((hover: none) or (width < 900px)) {
   #ui .yard-things { gap:6px 8px; }
   #ui .yard-thing > .yard-mark, #ui .yard-things > .house-room { filter:none; }
   #ui .yard-things :is(.yard-tag, .house-words), #ui .yard-things .yard-thing[data-side=left] .yard-tag {

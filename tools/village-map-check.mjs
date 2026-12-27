@@ -55,8 +55,11 @@ try {
           const rect = el => el.getBoundingClientRect();
           const canvas = rect(document.querySelector('#game'));
           const map = rect(document.querySelector('.map-pins'));
-          const left = canvas.x + 12 * canvas.width / 1280, top = canvas.y + 56 * canvas.height / 720;
-          if (Math.abs(map.x-left)>1 || Math.abs(map.y-top)>1 || Math.abs(map.width-652*canvas.width/853)>1 || Math.abs(map.height-652*canvas.height/720)>1)
+          const desktop = document.querySelector('.map-desktop');
+          const left = canvas.x + (desktop ? -72 : 12) * canvas.width / 1280;
+          const top = canvas.y + (desktop ? 0 : 56) * canvas.height / 720;
+          const h = desktop ? 720 : 652;
+          if (Math.abs(map.x-left)>1 || Math.abs(map.y-top)>1 || Math.abs(map.width-h*canvas.width/853)>1 || Math.abs(map.height-h*canvas.height/720)>1)
             bad.push('painting out of register');
           for (const el of document.querySelectorAll('.topbar > *, .map-actions button, .map-searches button, .map-notes-back, .pin, .map-plan dd')) {
             const b = rect(el);

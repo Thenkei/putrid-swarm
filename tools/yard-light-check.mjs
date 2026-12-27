@@ -103,7 +103,7 @@ try {
     await page.keyboard.press('Escape');
   }
   await page.evaluate(()=>window.yard(true,1));
-  await page.locator('.work-toggle').click();
+  await page.locator('.yard-home').click();
   const dismantle=page.getByRole('button',{name:'Démonter',exact:true});
   await dismantle.click();
   await page.mouse.move(p.x,p.y);
@@ -124,9 +124,11 @@ try {
   assert.deepEqual(await resources(),before,'Escape cancels the repair under the apple tree');
   assert.equal(await page.locator('.device-survey').count(),0);
   assert.deepEqual(await sample(),[.5,1,1]);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.waitForTimeout(540);
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   assert.deepEqual((await resources()).slice(0,3),[140,before[1]-1,before[2]-.05]);
   assert.deepEqual(await sample(),[1,1,1]);
   await page.mouse.move(92,30);

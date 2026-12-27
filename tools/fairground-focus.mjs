@@ -38,8 +38,8 @@ try {
       localStorage.setItem('putrid-swarm.save.v1',JSON.stringify(save));
     },save);
     await page.bringToFront();
-    await page.goto(process.argv[2] ?? 'http://localhost:5173/');
-    await page.getByRole('button',{name:'Continuer',exact:true}).click();
+    await page.goto(process.argv[2] ?? 'http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.locator('[data-menu-item=continue]').click({ timeout: 90000 });
     // On the first visit the family leaves the grocery before Hugo can enter the fair.
     if (day === 3) await page.getByRole('dialog',{name:'Devant l’épicerie'}).getByRole('button',{name:'OK'}).click();
     await away.goto('about:blank');
@@ -57,7 +57,21 @@ try {
     assert.ok((await page.locator('.salvage-note').innerText()).includes(copy.fairground.brake));
     await page.keyboard.press('h');
     assert.deepEqual(await read(), before, 'brake instructions are free before the clock starts');
+    const checkHelp = async active => {
+      await page.keyboard.down('F1');
+      const guide = await page.locator('.key-guide[open]').innerText();
+      assert.equal(guide.includes('Maintenir pour freiner'), active, 'F1 offers the brake only during a timed run');
+      if (active) {
+        const frozen = await page.evaluate(course);
+        await page.waitForTimeout(300);
+        assert.deepEqual(await page.evaluate(course), frozen);
+      }
+      await page.keyboard.up('F1');
+      assert.equal(await page.locator('.vachette-resume').count(), 0, 'leaving help resumes the course automatically');
+    };
+    if (day === 3 && mode === 'timed') await checkHelp(false);
     await buttons.nth(mode === 'untimed' ? 1 : 0).click();
+    if (day === 3 && (mode === 'timed' || mode === 'untimed')) await checkHelp(mode === 'timed');
     assert.equal((await read()).hoursLeft,preview.value.paid.hoursLeft);
     if (mode === 'late' || mode === 'spent' || mode === 'early') {
       if (mode === 'spent') await page.keyboard.down('Space');

@@ -87,7 +87,7 @@ async function tour(lang,repair) {
       for(const [k,v] of Object.entries({warned:'1',sound:'off',lang})) localStorage.setItem('putrid-swarm.'+k,v);
       if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(dawn));
     },{key,dawn,lang});
-    await page.goto(url);
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
     const resume=async()=>{
       await click('[data-menu-item=continue]');
       await click('.report-toggle');

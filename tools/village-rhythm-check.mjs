@@ -42,7 +42,7 @@ async function run(lang, width, height) {
       a.state = { ...newGame(11), day, hoursLeft, flags: id ? { 'week.version':1, ['week.date.'+id]:day } : {} };
       a.swap(new DayScene(a));
     }, { day, hoursLeft, id });
-    await wait('.yard-desk');
+    await wait('.yard-home');
   };
   const cue = key => '.yard-moment[data-lying=' + key + '] .yard-mark';
   try {
@@ -128,7 +128,7 @@ async function run(lang, width, height) {
       a.scene.refresh();
     });
     await click('.day-actions > button:last-child');
-    await wait('.dusk-hedges .breach[aria-pressed=true]');
+    await wait('.dusk-compact .breach');
     await shot('breach');
     await page.keyboard.press('Escape');
     assert.deepEqual(await resources(),after);

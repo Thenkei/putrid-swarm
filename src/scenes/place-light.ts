@@ -1,4 +1,4 @@
-import { LOCATION_IDS, type GameState, type LocationId, type LocationProgress, type ResourceId } from '../core/types';
+import { LOCATION_IDS, type GameState, type LocationId, type LocationProgress } from '../core/types';
 import { DAY_HOURS, DAY_START_HOUR, LOCATIONS } from '../core/data/locations';
 import { MIGRATION_NIGHT } from '../core/data/waves';
 import { visitKeyFor } from '../core/game';
@@ -337,67 +337,13 @@ function parcel(c: Brush, opening: number) {
 
 export interface SearchMotion {
   readonly index: number;
-  readonly item: ResourceId | undefined;
   age: number;
 }
 
-export const SEARCH_SECONDS = .94;
+export const SEARCH_SECONDS = .35;
 
 export function drawSearch(c: Brush, id: LocationId, day: number, motion: SearchMotion) {
   const { age, index } = motion;
   const plate = locationPlate(id, day);
-  traces(c, id, plate, [index], smoothstep(0, .35, age));
-}
-
-export function takeFind(c: Brush, id: LocationId, day: number, motion: SearchMotion) {
-  const { age, item, index } = motion;
-  if (!item) return;
-  const plate = locationPlate(id, day);
-  const spot = LOCATIONS[id].spots[index]!;
-  const drawer = rooms[id].drawer;
-  const art = sprite('icons_' + item);
-  if (!art) return;
-  const source = drawer?.[0] === spot.key
-    ? { x: drawer[1] + drawer[3] / 2 - 7, y: drawer[2] + 11 }
-    : spot.key === 'parcels' ? { x: 402, y: 250 }
-    : spot.key === 'springbin' ? { x: 581, y: 511 }
-    : spot.key === 'batteries' ? { x: 238, y: 323 }
-    : platePoint(plate, spot.x, spot.y);
-  const lift = smoothstep(.16, .46, age);
-  const pull = smoothstep(.51, SEARCH_SECONDS, age);
-  const size = 25 + lift * 32 + 73 * pull;
-  const x = source.x + 10 * lift + (682 - source.x) * .48 * pull;
-  const y = source.y - 33 * lift + (830 - source.y) * pull;
-  c.save();
-  c.translate(x, y);
-  c.rotate(-.16 * lift + .28 * pull);
-  c.globalAlpha *= smoothstep(.13, .24, age);
-  c.shadowColor = '#201008b0'; c.shadowBlur = 5; c.shadowOffsetY = 4;
-  const h = size * art.h / art.w;
-  c.drawImage(art.img, -size / 2, -h / 2, size, h);
-  c.restore();
-  // Pull the painted right hand back along its forearm. Keep the left
-  // hand free even when both are available, as in the one-arm story.
-  const hand = sprite('radio_hands_dial');
-  if (!hand) return;
-  const reach = smoothstep(.08, .35, age);
-  const handWidth = 98 + 85 * pull;
-  c.save();
-  c.translate(x + size * .28, y + size * .04);
-  c.rotate(-.18 + .42 * (source.x - 640) / 640);
-  const length = handWidth * hand.h / hand.w;
-  c.translate(0, (1 - reach) * 780);
-  // The wrist stays small at the back of the room. Widen the sleeve
-  // towards the elbow in the foreground without stretching the hand.
-  const cuff = hand.h * .44;
-  const lengthOnScreen = Math.max(.56 * length, (797 - y) * 1.15);
-  c.drawImage(hand.img, 0, 0, hand.w, cuff, -.4 * handWidth, -.125 * length, handWidth, .44 * length);
-  const bands = 32;
-  for (let i = 0; i < bands; ++i) {
-    const t = i / bands;
-    const width = handWidth + t * Math.max(0, lengthOnScreen * .32 - handWidth * .19);
-    c.drawImage(hand.img, 0, cuff + t * (hand.h - cuff), hand.w, (hand.h - cuff) / bands,
-      -.4 * width, .315 * length + t * lengthOnScreen - 1, width, lengthOnScreen / bands + 1);
-  }
-  c.restore();
+  traces(c, id, plate, [index], smoothstep(0, SEARCH_SECONDS, age));
 }

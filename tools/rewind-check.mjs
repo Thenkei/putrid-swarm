@@ -185,7 +185,7 @@ async function play(which) {
     await tap(opener);
     await tap(departure);
     await tap(confirm);
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     const restored = await read();
     assert.equal(restored.day,2);
     assert.equal(restored.hoursLeft,9);

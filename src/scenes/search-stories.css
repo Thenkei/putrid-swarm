@@ -108,7 +108,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .search-window { animation: window-light .24s ease-out; }
   .salvage-photo .search-window.knock { animation: window-knock .28s ease-out; }
-  .loot-pop .find-portrait { animation: find-lift .36s .56s ease-out both; }
+  .loot-pop .find-portrait { animation: find-lift .36s ease-out both; }
   @keyframes window-light { from { filter: brightness(.68); } }
   @keyframes window-knock {
     0% { filter: brightness(1.45); }

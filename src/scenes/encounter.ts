@@ -2,6 +2,7 @@
 // costs, and how it ended. The rules live in core/encounters; nothing here decides an outcome.
 
 import { DAY_HOURS, LOCATIONS } from '../core/data/locations';
+import { weekdayOf } from '../core/calendar';
 import { radioAppraisal } from '../core/appraisal';
 import { epicFlag } from '../core/epics';
 import { ENCOUNTER } from '../core/data/rivals';
@@ -25,6 +26,7 @@ import {
   type Step,
 } from '../core/encounters';
 import { clockLabel, daylightMinutes } from '../core/game';
+import { digitShortcut } from '../engine/bindings';
 import type { Ambush, Cost, Dispute, Encounter, Fight, GameState, GroupId, ResourceId, RivalId } from '../core/types';
 import { RESOURCE_IDS, RIVAL_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
@@ -39,6 +41,8 @@ import { WashersBoard, type Landing, type Side } from './washers';
 import { choiceDetails, paymentWork } from './meeting-work';
 import { CamperPocket } from './camper-pocket';
 import { meetingFigure, roadGesture } from './meeting-gestures';
+import { desktopClock } from './yard-desktop';
+import './location-hud.css';
 import './met.css';
 import './meeting.css';
 
@@ -146,7 +150,7 @@ export class EncounterPanel {
   /** Returns true when the key was for the panel. */
   onKeyDown(code: string, event: KeyboardEvent): boolean {
     if (!this.modal) return false;
-    if (event.defaultPrevented) return true;
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing || event.repeat) return true;
     if (this.payment && code === 'Escape') {
       event.preventDefault();
       this.cancelPayment();
@@ -158,8 +162,23 @@ export class EncounterPanel {
       if (activate) { event.preventDefault(); this.board.throw(); }
       return true;
     }
-    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code);
-    const handler = digit ? this.keys[Number(digit[1]) - 1] : activate && this.resolution ? this.keys[0] : undefined;
+    if (code === 'Escape') {
+      const later = this.modal.querySelector<HTMLButtonElement>('.meeting-later');
+      if (later) { event.preventDefault(); later.click(); }
+      return true;
+    }
+    if (code === 'ArrowDown' || code === 'ArrowUp') {
+      const answers = [...this.modal.querySelectorAll<HTMLButtonElement>('.choices > .choice')];
+      if (answers.length) {
+        event.preventDefault();
+        const index = answers.findIndex(button => button === document.activeElement);
+        const next = code === 'ArrowDown' ? index + 1 : (index < 0 ? 0 : index) - 1;
+        answers[(next + answers.length) % answers.length]?.focus();
+      }
+      return true;
+    }
+    const digit = digitShortcut(event);
+    const handler = digit ? this.keys[Number(digit) - 1] : activate && this.resolution ? this.keys[0] : undefined;
     if (handler) { event.preventDefault(); handler(); }
     return true;
   }
@@ -278,12 +297,20 @@ export class EncounterPanel {
       // The deal can be taken immediately. His hands finish their gesture on the receipt.
       illustration = el('div', { class: 'camper-study' }, [portrait, this.pocket.figure]);
     }
+    // Keep the speaker and the replies in separate columns on a PC. The
+    // same text and actions flow in reading order on a narrow display.
+    const offers = body.findIndex(item => item?.classList.contains('choices'));
+    const content = offers < 0 ? body : [
+      el('div', { class: 'meeting-words' }, body.slice(0, offers)),
+      body[offers],
+      ...body.slice(offers + 1),
+    ];
     const card = el('div', { class: `card dialogue encounter met ${layout}`, data: {
       motion: opening ? 'enter' : reaction, speaker: who, outcome: this.resolution?.outcome ?? '',
     } }, [
       this.arrival?.kind === 'ambush' ? roadGesture(this.arrival.group) : null,
       layout === 'side' ? illustration : null,
-      summary, el('div', { class: 'body' }, body),
+      summary, el('div', { class: 'body' }, content),
     ]);
     card.tabIndex = -1;
     card.setAttribute('role', 'dialog');
@@ -323,6 +350,16 @@ export class EncounterPanel {
     const heading = card.querySelector('h2');
     const story = choices?.parentElement;
     if (!choices || !heading || !story) return;
+    const replies = [...choices.querySelectorAll<HTMLButtonElement>('.choice')];
+    card.querySelector('.meeting-later')?.setAttribute('aria-keyshortcuts', 'Escape');
+    replies.forEach((button, index) => {
+      if (!button.classList.contains('blocked')) button.setAttribute('aria-keyshortcuts', String(index + 1));
+    });
+    // Keep combat outcomes beside each move. For a negotiation show only
+    // the selected explanation on desktop, with fixed space for two lines.
+    const tip = el('div', { class: 'reply-tip' });
+    tip.setAttribute('aria-hidden', 'true');
+    if (choices.querySelector('.when')) choices.after(tip);
     // Keep the original estimate visible until a player examines a choice.
     // No action is committed by hovering or tabbing between replies.
     const clock = card.querySelector<HTMLElement>('.meeting-time b');
@@ -330,6 +367,7 @@ export class EncounterPanel {
       const original = clock.textContent;
       const preview = (button: HTMLElement | null) => {
         card.dataset.reply = button && !button.classList.contains('blocked') ? button.dataset.choice ?? '' : '';
+        tip.textContent = button?.querySelector('.what > small')?.textContent ?? '';
         const forecast = button?.querySelector('.choice-return');
         clock.textContent = forecast?.textContent ?? original;
         clock.classList.toggle('late', !!forecast?.classList.contains('late'));
@@ -408,8 +446,8 @@ export class EncounterPanel {
   private choiceButton(index: number, choice: Choice, label: string, hint: string, extra: readonly (HTMLElement | null)[] = []): HTMLElement {
     const s = S().encounter;
     const deal: (HTMLElement | string)[] = [];
-    if (choice.gives) deal.push(el('span', { class: 'deal' }, [s.gives, ' ', costLine(choice.gives, undefined, '−')]));
-    if (choice.gains) deal.push(el('span', { class: 'deal' }, [s.yours, ' ', costLine(choice.gains, undefined, '+')]));
+    if (choice.gives) deal.push(el('span', { class: 'deal give' }, [el('span', { class: 'deal-label', text: s.gives }), costLine(choice.gives, undefined, '−')]));
+    if (choice.gains) deal.push(el('span', { class: 'deal gain' }, [el('span', { class: 'deal-label', text: s.yours }), costLine(choice.gains, undefined, '+')]));
     deal.push(...choiceDetails(this.state, choice));
     const run = (): void => this.choose(choice);
     this.keys[index] = run;
@@ -457,7 +495,7 @@ export class EncounterPanel {
         ? el('div', { class: 'actions' }, [
             receipt ? el('button', { class: 'btn btn-primary', text: springReceipt.show, data: { choice: receipt.id }, onClick: () => this.choose(receipt) }) : null,
             later ? el('button', {
-              class: 'btn',
+              class: 'btn meeting-later',
               text: s.later,
               onClick: () => {
                 audio.play('click');
@@ -791,7 +829,8 @@ export class AmbushScene implements Scene {
   enter(): void {
     audio.setAmbience('day');
     audio.setMusic('day');
-    this.hud = el('div', { class: 'road-ambush' });
+    // On compact screens the meeting already carries the time and cargo.
+    this.hud = el('div', { class: 'road-ambush place-desktop' });
     const overlay = el('div');
     this.app.ui.append(this.hud, overlay);
     this.panel = new EncounterPanel(this.app, overlay, this.hud, {
@@ -806,13 +845,11 @@ export class AmbushScene implements Scene {
   private refresh(): void {
     const s = S();
     const state = this.state;
+    const day = fmt(s.day.day, { n: state.day, weekday: s.weekday[weekdayOf(state.day)] });
     this.hud.replaceChildren(
       el('div', { class: 'topbar' }, [
-        el('span', { class: 'label-strong', text: s.encounter.road.title }),
-        el('span', { class: 'sep' }),
-        el('span', { text: clockLabel(state.hoursLeft) }),
-        daylightMeter(state.hoursLeft),
-        el('span', { class: 'muted', text: daylightLabel(state.hoursLeft) }),
+        desktopClock(day, clockLabel(state.hoursLeft), daylightLabel(state.hoursLeft), daylightMeter(state.hoursLeft)),
+        el('span', { class: 'place-name', text: s.encounter.road.title }),
         returnCargoBar(state),
       ]),
     );

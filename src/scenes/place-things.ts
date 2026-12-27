@@ -1,8 +1,5 @@
-// The things of a place, as they are painted. Nothing is laid on the painting of a place to mark what can be searched
-// or read there: no ring, no label. Each thing has its outline (`place-shapes.ts`, in percent of the painting): it
-// shows nothing at rest, a little as the pointer comes near, and lights up soberly under it; what the thing is, what
-// it holds and what it costs are told on the line at the foot of the place. The buttons stay what they were (their
-// name, their state, their keyboard order): only what is drawn changes.
+// One button per painted object. Desktop markers, hover quotes and the
+// compact list all use the same hit area, name, state and action.
 
 import { el } from '../engine/dom';
 import { STAGE_H, STAGE_W, type App } from '../engine/app';
@@ -60,28 +57,49 @@ function stageOutline(plate: string, key: string, at: { x: number; y: number }, 
   return { traced: false, points: Array.from({ length: 20 }, (_, i) => [at.x + 34 * Math.cos(i * Math.PI / 10), at.y + 34 * Math.sin(i * Math.PI / 10)] as [number, number]) };
 }
 
-/**
- * What the line at the foot says of a thing, read off its button: its name, its state, what it holds, and what
- * pressing it comes to (the button's `title`, when it says more than the state).
- */
-function tellOf(button: HTMLButtonElement): (Node | string | null)[] {
+function tellOf(button: HTMLButtonElement, comes: string): (Node | string | null)[] {
   const tag = button.querySelector('.tag');
   const name = [...(tag?.childNodes ?? [])].filter(node => node.nodeType === Node.TEXT_NODE).map(node => node.textContent).join('').trim();
   const state = tag?.querySelector('small')?.textContent?.trim() ?? '';
   const holds = tag?.querySelector('.cost')?.cloneNode(true) ?? null;
-  const comes = button.title.trim();
+  const quote = tag?.querySelector('.place-quote');
   return [
     el('b', { text: name || (button.getAttribute('aria-label') ?? '') }),
     state ? el('span', { class: 'place-thing-state', text: state }) : null,
     holds,
     comes && comes !== state ? el('span', { class: 'place-thing-comes', text: comes }) : null,
+    quote?.cloneNode(true) ?? null,
   ];
+}
+
+/** Stay alongside the painted object, clear of the clock and the lower controls. */
+function positionQuote(card: HTMLElement, button: HTMLButtonElement, markers: HTMLElement) {
+  const x = parseFloat(button.style.left), y = parseFloat(button.style.top);
+  const left = x > STAGE_W / 2;
+  const edge = parseFloat(button.style.width) / 2 + 16;
+  const height = card.offsetHeight;
+  const limit = STAGE_H - 132 - height;
+  const side = left ? x - edge - card.offsetWidth : x + edge;
+  const start = Math.max(12, Math.min(side, STAGE_W - card.offsetWidth - 12));
+  let top = Math.max(70, Math.min(limit, y - height / 2));
+  // Avoid hiding the next glint, e.g. wire rolls beside the timber rack.
+  for (const mark of markers.querySelectorAll<HTMLElement>('.place-marker:not(.is-on)')) {
+    const mx = parseFloat(mark.style.left), my = parseFloat(mark.style.top);
+    if (mx < start - 14 || mx > start + card.offsetWidth + 14 || my < top - 14 || my > top + height + 14) continue;
+    const clear = my <= y ? my + 18 : my - height - 18;
+    if (clear >= 70 && clear <= limit && Math.abs(clear + height / 2 - y) < height / 2 + 38) top = clear;
+  }
+  card.classList.toggle('to-left', left);
+  card.style.left = start + 'px';
+  card.style.top = top + 'px';
+  card.style.setProperty('--pin', Math.max(14, Math.min(y - top, height - 14)) + 'px');
 }
 
 export interface PlaceThings {
   /** The outlines, drawn under the buttons: laid in the place before them. */
   readonly layer: SVGSVGElement;
-  /** What is under the pointer or the focus, told at the foot of the place. Empty, and hidden, when nothing is. */
+  readonly markers: HTMLElement;
+  /** What is under the pointer or the focus. */
   readonly line: HTMLElement;
   /**
    * On compact screens the same actions are also available by name beside or below the room.
@@ -89,8 +107,7 @@ export interface PlaceThings {
   readonly list: HTMLElement;
   /**
    * Give a button of the place the shape of its thing. `key` names its outline on the painting; the button stands
-   * where its old mark stood, which is where a thing without a traced outline keeps a round. What the line at the
-   * foot says of it is read off the button itself (its name, its state, what it holds). `rest` keeps a little of the
+   * where its old mark stood, which is where a thing without a traced outline keeps a round. `rest` keeps a little of the
    * outline lit while the pointer is away: for a state of the place (a lot somebody stands on), never for a hint.
    */
   dress(button: HTMLButtonElement, key: string, rest?: boolean, own?: readonly (readonly [number, number])[]): HTMLButtonElement;
@@ -136,26 +153,30 @@ export function placeThings(plate: string): PlaceThings {
   layer.setAttribute('viewBox', `0 0 ${STAGE_W} ${STAGE_H}`);
   layer.setAttribute('aria-hidden', 'true');
   const line = el('p', { class: 'place-thing' });
+  const markers = el('div', { class: 'place-markers' });
+  markers.setAttribute('aria-hidden', 'true');
   line.hidden = true;
   const list = el('div', { class: 'place-list' });
   const dressed: { button: HTMLButtonElement; path: SVGPathElement; item: HTMLButtonElement }[] = [];
   let shown: HTMLButtonElement | null = null;
-  const tell = (button: HTMLButtonElement | null, told?: () => (Node | string | null)[]): void => {
-    if (button === null) {
-      // The line empties only when the thing it told of is the one left.
-      line.replaceChildren();
-      line.hidden = true;
-      shown = null;
-      return;
-    }
+  const tell = (button: HTMLButtonElement, tip: string): void => {
+    if (shown === button) return;
     shown = button;
-    line.replaceChildren(...(told?.() ?? []).filter((part): part is Node | string => part !== null));
+    // Keep a global stop or dusk notice in the room, once. A right-click
+    // stash can still be available after the last possible search.
+    const notice = tip && line.parentElement?.querySelector('.place-notice')?.textContent;
+    const [name, state, goods, note, quote] = tellOf(button, tip === notice ? '' : tip);
+    line.replaceChildren(el('span', { class: 'place-object' }, [goods, name]));
+    for (const part of [state, note, quote]) if (part) line.append(part);
     line.hidden = false;
+    positionQuote(line, button, markers);
   };
   return {
-    layer, line, list,
+    layer, line, list, markers,
     dress(button, key, rest = false, own) {
-      const told = (): (Node | string | null)[] => tellOf(button);
+      const tip = button.title.trim();
+      // Avoid a second browser tooltip covering the live preview.
+      button.removeAttribute('title');
       const { points, traced } = stageOutline(plate, key, { x: parseFloat(button.style.left) || 0, y: parseFloat(button.style.top) || 0 }, own);
       const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -174,17 +195,33 @@ export function placeThings(plate: string): PlaceThings {
       }
       Object.assign(button.style, { left: `${(x0 + x1) / 2}px`, top: `${(y0 + y1) / 2}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
       if (fitted) button.style.setProperty('--outline', `polygon(${points.map(p => `${((p[0] - x0) / (x1 - x0) * 100).toFixed(2)}% ${((p[1] - y0) / (y1 - y0) * 100).toFixed(2)}%`).join(',')})`);
+      const digit = dressed.length < 10 ? String((dressed.length + 1) % 10) : '';
+      const inactive = button.disabled || button.getAttribute('aria-disabled') === 'true';
+      const mark = button.matches('.claimed, .has-receipt') ? el('span', { class: 'attention', text: '!' })
+        : button.classList.contains('looted') ? el('span', { class: 'lost', text: '×' })
+        : button.classList.contains('done') ? el('span', { text: '✓' }) : null;
+      const marker = el('span', {
+        class: 'place-marker', style: { left: button.style.left, top: button.style.top, animationDelay: -dressed.length * .57 + 's' },
+      }, [mark, digit && el('kbd', { text: digit })]);
+      marker.classList.toggle('is-muted', inactive || button.classList.contains('covered'));
+      if (digit && !inactive) button.setAttribute('aria-keyshortcuts', digit);
+      markers.append(marker);
       const lit = (): void => {
         const on = button.matches(':hover, :focus-visible');
+        marker.classList.toggle('is-on', on);
         path.classList.toggle('is-on', on);
         item.classList.toggle('is-linked', on);
         path.classList.toggle('is-focus', button.matches(':focus-visible'));
-        if (on) tell(button, told);
-        else if (shown === button) tell(null);
+        if (on) tell(button, tip);
+        else if (shown === button) {
+          line.replaceChildren();
+          line.hidden = true;
+          shown = null;
+        }
       };
       for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) button.addEventListener(type, lit);
       // The list and the painting activate the same action and light up together.
-      const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, told().slice(0, 3).filter((part): part is Node | string => part !== null));
+      const item = el('button', { class: 'place-list-item', onClick: () => button.click() }, tellOf(button, tip).slice(0, 3));
       item.type = 'button';
       item.disabled = button.disabled || button.getAttribute('aria-disabled') === 'true';
       if (rest) item.classList.add('is-held');
@@ -195,7 +232,7 @@ export function placeThings(plate: string): PlaceThings {
       if (button.classList.contains('covered')) {
         item.dataset.ribbon = button.classList.contains('looted') ? 'torn' : 'tied';
       }
-      if (button.classList.contains('blocked')) item.title = button.title;
+      if (button.classList.contains('blocked')) item.title = tip;
       const link = (event: Event) => path.classList.toggle('is-linked',
         !item.disabled && (event.type === 'pointerenter' || item.matches(':focus-visible')));
       for (const type of ['pointerenter', 'pointerleave', 'focus', 'blur']) item.addEventListener(type, link);

@@ -7,7 +7,7 @@ import { newCampaign } from '../src/core/game.ts';
 import { LOOKOUT, QUIET_RADIO, lookoutFor } from '../src/core/radio.ts';
 import { briefingFor } from '../src/core/shed.ts';
 import { prepareWatch } from '../src/core/watch.ts';
-import { project } from '../src/render/projection.ts';
+import { cameraView, project } from '../src/render/projection.ts';
 import { launch } from './browser.mjs';
 
 const [path='dev', dir, cases='radio,baker,partial,info,lost,chief'] = process.argv.slice(2);
@@ -17,7 +17,8 @@ await server?.listen();
 const url=server?.resolvedUrls.local[0] ?? path;
 const browser=await launch();
 const errors=[];
-const layouts=[[320,568],[390,844],[480,320],[568,320],[740,360],[844,390],[768,1024],[960,540],[1280,720]];
+const touchLayouts=[[320,568],[390,844],[480,320],[568,320],[740,360],[844,390],[768,1024],[960,540]];
+const desktopLayouts=[[1024,768],[1280,720],[1366,768],[1920,1080]];
 
 function checkLayout() {
   const issues=[];
@@ -56,7 +57,10 @@ async function play(which) {
   const resize=async ([width,height])=>{await page.setViewportSize({width,height});await page.waitForTimeout(100)};
   const summary='.evening-report > summary';
   const active='.view-tools [data-trail]';
-  const open=async()=>{await tap(summary);await page.locator('.brief-row[aria-pressed=true]').waitFor()};
+  const reveal=async()=>{
+    if(!await page.locator(summary).isVisible())await tap(phone?'.tonight-toggle':'.yard-home');
+  };
+  const open=async()=>{await reveal();await tap(summary);await page.locator('.brief-row[aria-pressed=true]').waitFor()};
   const budget=()=>page.evaluate(()=>{
     const {hoursLeft,inventory,yard}=JSON.parse(localStorage.getItem('putrid-swarm.save.v1'));
     return [hoursLeft,inventory,yard];
@@ -67,10 +71,10 @@ async function play(which) {
     for(const [k,v] of Object.entries(data)) localStorage.setItem('putrid-swarm.'+k,v);
   },{state,lang});
   try {
-    await page.goto(url);
+    await page.goto(url,{timeout:60000});
     if(phone)await tap('.gate button');
     await tap('[data-menu-item=continue]');
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     await page.evaluate(()=>document.fonts.ready);
     const before=await budget();
     if(which==='lost'){
@@ -79,6 +83,7 @@ async function play(which) {
       return;
     }
     if(which==='chief'){
+      await reveal();
       await tap(summary);
       await page.locator('.held-sheet[open] .brief-figures').waitFor();
       assert.equal(await page.locator('.approach-map').count(),0);
@@ -102,10 +107,16 @@ async function play(which) {
         await tap(kind(type));
         await selected(kind(type));
         assert.equal(await page.locator(kind(type)+' b').innerText(),'×'+count);
-        assert.ok(await page.locator('.approach-trace').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+        if(phone)assert.ok(await page.locator('.approach-trace').evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v)));
+        else {
+          assert.equal(await page.locator('.view-tools, .approach-trace').count(),0);
+          const sector=await page.locator(pin(row.sector)+' span').textContent();
+          const enemy=await page.locator(kind(type)+' span').textContent();
+          assert.equal(await page.locator('.approach-notes strong').textContent(),sector+' · '+enemy);
+        }
       }
       if(['radio','baker'].includes(which) && row.kinds.length>=4) {
-        for(const layout of layouts) {
+        for(const layout of phone?touchLayouts:desktopLayouts) {
           await resize(layout);
           const issues=await page.evaluate(checkLayout);
           if(issues.length)await shot('failed-'+layout[0]);
@@ -120,7 +131,7 @@ async function play(which) {
     await tap(pin(where));
     await tap(kind(type));
     const note=await page.locator('.approach-notes').innerText();
-    if(which==='radio')assert.match(note,/Arrière \/ Verger/);
+    if(which==='radio')assert.match(note,/Grange · Rôdeur/i);
     if(which==='partial')assert.match(note,/jusqu’à 2 arrêts/);
     await shot('paper');
     await page.keyboard.press('Escape');
@@ -128,17 +139,30 @@ async function play(which) {
     assert.equal(await page.locator(active).count(),0);
     await open();
     await selected(pin(where)); await selected(kind(type));
-    if(phone)await tap('.approach-go');
-    else await page.locator('.approach-go').press('Enter');
-    await page.locator(active+'[data-trail='+where+'][data-kind='+type+']').waitFor();
+    if(phone) {
+      await tap('.approach-go');
+      await page.locator(active+'[data-trail='+where+'][data-kind='+type+']').waitFor();
+    } else {
+      await page.locator('.approach-go').press('Enter');
+      await page.locator('.yard-home[aria-expanded=false]').waitFor();
+      assert.match(await page.locator('.info-card').innerText(),/Porte · Grange/i);
+      assert.equal(await page.locator('.view-tools, .approach-trace').count(),0);
+      if(server) {
+        const view=await page.evaluate(()=>window.__app.scene.view);
+        assert.deepEqual(view,cameraView(where,{x:0,y:0,w:1280,h:720},view.zoom));
+      }
+    }
     await page.waitForTimeout(340);
     await shot('yard');
     await page.keyboard.press('r');
-    await open(); await selected(pin(where)); await selected(kind(type));
+    await open();
+    if(phone) { await selected(pin(where)); await selected(kind(type)); }
+    else assert.equal(await page.locator('.approach-trace').count(),0);
     await shot('turned');
-    await tap('.held-back');
+    await tap('.approach-report .held-back');
     await page.waitForFunction(()=>document.activeElement?.matches('.evening-report summary'));
     if(!phone) {
+      await page.keyboard.press('Escape');
       await page.keyboard.press('r');
       await page.keyboard.press('Digit2');
       await page.locator('.dev-card.sel').waitFor();
@@ -146,22 +170,27 @@ async function play(which) {
         const view=await page.evaluate(()=>window.__app.scene.view);
         const p=project(view,10.5,5.5);
         await page.mouse.move(p.x,p.y);
-        await page.waitForFunction(()=>window.__app.scene.trailPreview?.doors.join(',')==='verger');
-        assert.match(await page.locator('.info-card').innerText(),/Rôdeur → Verger/);
+        assert.ok(await page.evaluate(()=>!window.__app.scene.showRoutes && !window.__app.scene.trailPreview));
+        assert.doesNotMatch(await page.locator('.info-card').innerText(),/Rôdeur →/);
         await shot('new-trap');
         assert.deepEqual(await budget(),before,'reading and previewing spend nothing');
         await page.mouse.click(p.x,p.y);
-        await page.waitForFunction(()=>window.__app.scene.trailPath?.doors.join(',')==='verger');
+        const built=(await budget())[2].devices;
+        assert.equal(built.length,before[2].devices.length+1);
+        assert.equal(built.at(-1).type,'spikes');
         await page.keyboard.press('Backspace');
-        await page.waitForFunction(()=>window.__app.scene.trailPath?.doors.length===2);
-        // Undo refunds daylight and material. A built device's identifier is never reused.
-        before[2].nextDeviceId++;
       }
       await page.keyboard.press('Escape');
-      await selected(active);
       await page.keyboard.press('t');
-    } else await tap(active);
+      assert.equal(await page.locator('.view-tools, .approach-trace').count(),0);
+      assert.deepEqual(await budget(),before);
+      return;
+    }
+    await selected(active);
+    await tap(active);
     assert.equal(await page.locator(active).count(),0);
+    assert.equal(await page.locator('.view-tools [aria-pressed]').getAttribute('aria-pressed'),'false');
+    await page.keyboard.press('t');
     await selected('.view-tools [aria-pressed]');
     await page.keyboard.press('t');
     assert.equal(await page.locator('.view-tools [aria-pressed]').getAttribute('aria-pressed'),'false');

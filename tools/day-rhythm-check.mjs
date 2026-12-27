@@ -37,7 +37,7 @@ async function run(lang, width, height) {
         flags: id ? { 'week.version': 1, ['week.date.' + id]: 2 } : {} };
       a.swap(new DayScene(a));
     }, { id, hours });
-    await wait('.yard-desk');
+    await wait('.yard-desktop .topbar');
   };
   const skipTo = async hours => page.evaluate(hoursLeft => {
     const a = window.__app;
@@ -59,11 +59,12 @@ async function run(lang, width, height) {
   const view = () => page.evaluate(() => window.__app.scene.view);
   const initial = await view();
   await shot('morning');
-  assert.equal(await page.locator('.dev-card:visible,.door-chips .row:visible,.day-prep:visible').count(), 0);
-  await click('.work-toggle');
+  assert.equal(await page.locator('.door-chips .row:visible,.day-prep:visible').count(), 0);
   assert.equal(await page.locator('.dev-card:visible').count(), 7);
+  await click('.yard-home');
+  assert.equal(await page.locator('.door-chips [data-door]:visible').count(), 4);
   assert.deepEqual(await view(), initial);
-  await click('.work-toggle');
+  await click('.yard-home');
   await press('Digit2');
   await wait('.dev-card.sel');
   await shot('building');
@@ -116,7 +117,9 @@ async function run(lang, width, height) {
   await click('[data-wire-act=rig]');
   await wait('[data-wire-act=unrig]');
   await click('.wire-scene .lived-leave');
+  await click('.yard-home');
   await wait('.rattle-rigged');
+  await press('Escape');
   assert.equal((await state()).hoursLeft, .25);
   assert.equal((await state()).inventory.wire, first.inventory.wire - 1);
   assert.equal(await page.locator('.yard-moment').count(), 0);

@@ -1,0 +1,130 @@
+/* Player preferences apply to text and controls, leaving the painted stage at 1280 × 720. */
+:root[data-text-size=large] {
+  #subtitle { font-size:27px; max-width:860px; }
+  #toast .toast { font-size:24px; }
+  .save-status { font-size:17px; }
+  #ui .notebook-leaf p, .field-notebook .notebook-ink { font-size:clamp(26px,3.3vw,34px); }
+  #ui .notebook-leaf .outing-notes p { font-size:clamp(24px,2.4vw,28px); }
+  .field-notebook :is(.notebook-result,.notebook-result b,.notebook-more) { font-size:20px; }
+  .phone-room .tape-list .btn .tape-label { font-size:clamp(18px,1.7vw,22px); }
+  .phone-room .tape-list .btn .tape-label small { font-size:18px; }
+  /* The short landscape player must fit the transcript above its transport. */
+  @media (min-height:420px) {
+    .phone-room .band-body blockquote { font-size:1.35em; }
+  }
+  .passing-sound { font-size:20px; }
+
+  /* At high resolutions the usual automatic HUD reduction can be gentler.
+     At 720p the construction tray already uses all the width. Grow its type
+     inside the fixed slots instead of enlarging the row. */
+  :is(.yard-desktop,.place-desktop,.map-desktop) {
+    --hud-scale:clamp(.83, calc(1.16 / var(--stage-scale,1)), 1);
+    .topbar { font-size:calc(23px * var(--hud-scale)); gap:.45em; padding-inline:.75em; }
+    .topbar .cost { gap:.56em; }
+    .topbar .res img { width:1.28em; height:1.18em; }
+    .topbar :is(.place-name,.label-strong) { letter-spacing:.04em; }
+    .topbar > :is(.place-name,.label-strong)::before, .topbar > :is(.place-name,.label-strong)::after { width:1em; }
+  }
+  .yard-hotbar .dev-card :is(kbd,.stock-count), .yard-camera kbd { font-size:21px; }
+  .yard-desktop .day-actions .btn { font-size:24px; letter-spacing:.035em; padding-inline:10px; }
+  .yard-desktop .day-actions .btn-primary { font-size:27px; }
+  .yard-desktop .band-desk { font-size:23px; }
+  #ui .yard-desktop .info-card { font-size:21px; }
+  .yard-price .muted, .yard-desktop .undo-build button { font-size:19px; }
+  .place-desktop > .place-thing:not([hidden]) { font-size:calc(23px * var(--hud-scale)); }
+  .place-shelf .cargo-stock .muted { font-size:20px; }
+  .place-shelf :is(.res,.trunk-empty) { font-size:24px; }
+  .place-desktop .loc-leave .btn { font-size:26px; }
+  .place-marker kbd { font-size:23px; }
+  #ui dialog.place-choice { font-size:22px; }
+  .map-desktop .map-card {
+    :is(.map-route,.map-plan dt,.map-plan dd,.map-notes-back,.map-notes button) { font-size:21px; }
+    :is(.map-searches small,.map-loot .muted) { font-size:19px; }
+    .map-loot { gap:3px; }
+    .map-searches h4 { font-size:24px; }
+    .map-plan .return-time dd { font-size:29px; }
+    .map-actions .btn { font-size:22px; padding-inline:10px; letter-spacing:.035em; }
+    .map-actions .btn-primary { font-size:27px; }
+  }
+  .map-desktop .pin .tag { font-size:22px; letter-spacing:.02em; }
+  .map-desktop .pin .tag small { font-size:18px; }
+
+  /* The composition and the camera cutouts are also the canvas hit targets. */
+  @media (hover:hover) and (pointer:fine) {
+    .night-desk {
+      .night-top { font-size:23px; letter-spacing:.025em; }
+      .mini .name, .mini .count { font-size:22px; }
+      .night-alert { font-size:19px; letter-spacing:.02em; }
+      .door-contact { font-size:18px; gap:5px; }
+      .coach.on { font-size:24px; }
+      .coach-action { font-size:23px; }
+      .trap .key { font-size:min(25px,13.5cqw); letter-spacing:.01em; }
+      @container (max-width:135px) {
+        /* When the hand queue and six devices share the console, the key
+           can sit above the name instead of shrinking the longest word. */
+        .trap .key { flex-direction:column; gap:1px; font-size:min(21px,16.75cqw); letter-spacing:0; }
+        .trap .key b { align-self:start; }
+        .trap .power-cost { top:6px; right:4px; font-size:16px; }
+      }
+    }
+  }
+  @media (width > 1100px) and (height > 620px) and (orientation:landscape) {
+    .scavenge :is(.salvage-stakes,.salvage-hint,.salvage-back,.salvage-caption small) { font-size:22px; }
+    .scavenge .salvage-instruction span.salvage-note, .salvage-case[data-hint] .salvage-story { font-size:21px; }
+    .meeting .card.met .meeting-words p { font-size:22px; }
+    .meeting .choice .what b { font-size:23px; letter-spacing:.025em; }
+    .meeting .choice .when, .meeting .choice-return { font-size:20px; }
+    .morning-layout .report {
+      :is(table,p,.report-tools button,.report-links button) { font-size:22px; }
+      .door-label { font-size:20px; }
+    }
+  }
+}
+
+:root[data-high-contrast] {
+  --cream:#fff;
+  --cream-dim:#f6e8cd;
+  --amber:#ffce66;
+  --edge:#c4aa7f;
+  --edge-soft:#9b8465;
+  --paper:#fff1cd;
+  --paper-ink:#191007;
+  --green:#c0ef82;
+  --red:#ff9177;
+  #subtitle, .toast, .topbar, .trap-bar, .map-card, .panel, .night-desk .mini .name {
+    background:#100c08;
+    color:white;
+  }
+  #subtitle { border-radius:4px; }
+  :is(.yard-desktop,.place-desktop,.map-desktop) { --trim:#d2b88a; --wood:#100c08; }
+  .yard-clock .label-strong, .map-desktop .map-plan dt, .night-desk .wave-cell.calm .label-strong { color:#fff; }
+  .yard-hotbar .dev-card, .night-desk .mini:not(.alert,.priority,.danger,.cue,.queued) { border-color:#ddc39d; }
+  .yard-hotbar .dev-card.sel { border-color:#ffcf54; box-shadow:inset 0 0 0 2px #ffcf54; }
+  .night-desk .mini .name { text-shadow:none; }
+  .night-desk .mini .door-bar { box-shadow:0 0 0 1px #fff3da; }
+  .btn-primary { background:#ffd36d; color:#130b04; }
+  .btn:disabled { opacity:.7; }
+  #ui :is(button,input,summary,textarea):focus-visible {
+    outline:3px solid #fff; outline-offset:-4px; box-shadow:inset 0 0 0 6px #160e04;
+  }
+  .field-notebook { --ink:#100d08; --pencil:#2f2112; }
+  .morning-layout .report, .scavenge .salvage-case { background-color:#fff1cd; color:#190f07; }
+  .title-desk .crt-controls :is(.crt-note,.crt-version,.crt-endings,[data-menu-item=credits]) { color:#fff6e3; }
+}
+
+/* Finish decorative CSS movement in place. Retain the final frame and the
+   animationend event used for cleanup. Captions and banners keep their full
+   reading time and inventory deltas stay visible until the game clears them. */
+:root[data-reduced-motion] {
+  #stage, #stage *, #stage *::before, #stage *::after {
+    transition:none !important;
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    animation-delay:0s !important;
+    scroll-behavior:auto !important;
+  }
+  #stage .passing-sound { animation-duration:5s !important; }
+  #stage .banner div:not(.leaving) { animation-duration:3.2s !important; transform:none !important; }
+  #stage .loot-pop, #stage .res[data-change]::after { animation:none !important; }
+  .night-power .power-trace { display:none; }
+}

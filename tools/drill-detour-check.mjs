@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { newCampaign } from '../src/core/game.ts';
 import { build } from '../src/core/yard.ts';
+import { cameraView } from '../src/render/projection.ts';
 import { launch } from './browser.mjs';
 
 const [path = 'dev', dir] = process.argv.slice(2);
@@ -50,8 +51,9 @@ try {
   },{key,state});
   await page.goto(url);
   await click('[data-menu-item=continue]');
-  await page.locator('.tonight').waitFor();
+  await page.locator('.yard-desk .topbar').waitFor();
   const before = await snapshot();
+  await click('.yard-home');
   await click('.drill-launch');
   await phase('ready');
   await current('grange','ready');
@@ -65,7 +67,12 @@ try {
   await press('PageDown');
   await press('Digit1');
   await current('portail','ready');
-  await press('Numpad2');
+  // The same key navigates with Num Lock off and selects the barn with it on.
+  const keypad = key => page.evaluate(key => window.dispatchEvent(
+    new KeyboardEvent('keydown', {code:'Numpad2',key,bubbles:true,cancelable:true})), key);
+  await keypad('ArrowDown');
+  await current('portail','ready');
+  await keypad('2');
   await current('grange','ready');
   assert.ok(await page.locator('[data-trap="'+log+'"]').isVisible());
   await press('PageUp');
@@ -103,11 +110,17 @@ try {
   await current('portail','reached');
   await press('Digit2');
   assert.match(await page.locator('[data-trap="'+log+'"] small').innerText(),/^2 /);
+  assert.match(await page.locator('.drill-trace').innerText(),/Voir la porte/i);
   await click('.drill-trace');
-  await page.locator('.view-tools [data-trail=portail]').waitFor();
-  assert.match(await page.locator('.info-card').innerText(),/Grange/);
+  await page.locator('.yard-home[aria-expanded=false]').waitFor();
+  assert.match(await page.locator('.info-card').innerText(),/Porte · Grange/i);
+  assert.equal(await page.locator('.view-tools, .approach-trace').count(),0);
+  if (path === 'dev') {
+    const view = await page.evaluate(()=>window.__app.scene.view);
+    assert.deepEqual(view,cameraView('grange',{x:0,y:0,w:1280,h:720},view.zoom));
+  }
   await shot('cour');
   assert.equal(await snapshot(),before);
   assert.deepEqual(errors,[]);
-  console.log('FR gate to barn, paused and live controls, page memory, guide lock, two log hits and return to the original route OK');
+  console.log('FR gate to barn, paused and live controls, page memory, guide lock, two log hits and focus on the barn door OK');
 } finally { await browser.close(); await server?.close(); }

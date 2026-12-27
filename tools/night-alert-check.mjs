@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { newGame } from '../src/core/game.ts';
 import { build } from '../src/core/yard.ts';
+import { project } from '../src/render/projection.ts';
 import { launch } from './browser.mjs';
 
 const [path = 'dev', dir] = process.argv.slice(2);
@@ -45,23 +46,32 @@ async function sealedHorn(lang) {
   const horn = state.yard.devices[0].id;
   const click = q => page.locator(q).click();
   const key = k => page.keyboard.press(k);
+  const inspectHorn = async () => {
+    if (await page.locator('.yard-home[aria-expanded=true]').count()) await key('Escape');
+    // The house hides the horn. Start on its visible south post and cycle to the horn.
+    const box = await page.locator('#game').boundingBox();
+    const p = project({x:0,y:0,w:1280,h:720,rot:0,cx:11,cy:11,zoom:.78},6.5,11.5);
+    await page.mouse.click(box.x + p.x * box.width / 1280, box.y + p.y * box.height / 720);
+    await page.locator('.device-survey[open]').waitFor();
+    await key('ArrowRight');
+    await page.locator('.device-survey[data-device="'+horn+'"]').waitFor();
+  };
   const shot = async name=>{ if(dir) await page.screenshot({path:dir+'/'+lang+'-'+name+'.png'}); };
   try {
     await page.addInitScript(({lang,state})=>{
       localStorage.setItem('putrid-swarm.save.v1',JSON.stringify(state));
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang})) localStorage.setItem('putrid-swarm.'+k,v);
     },{lang,state});
-    await page.goto(url);
+    await page.goto(url, {timeout:30000});
     await click('[data-menu-item=continue]');
-    await page.locator('.tonight').waitFor();
-    await page.mouse.move(2,2);
-    await key('KeyI');
+    await page.locator('.yard-desk .topbar').waitFor();
+    await inspectHorn();
     const report = page.locator('.device-report');
     assert.match(await report.innerText(),/Klaxon inaccessible|Horn blocked/i);
     await shot('enclosed');
     await key('Escape');
     const check = async blocked=>{
-      if (!await page.locator('.drill-launch').isVisible()) await click('.tonight-toggle');
+      if (!await page.locator('.drill-launch').isVisible()) await click('.yard-home');
       await click('.drill-launch');
       await page.locator('.yard-drill[data-phase=ready]').waitFor();
       await key('Digit4');
@@ -72,9 +82,7 @@ async function sealedHorn(lang) {
       await click('.drill-close');
     };
     await check(true);
-    await page.mouse.move(2,2);
-    await key('KeyI');
-    await page.locator('.device-survey').waitFor();
+    await inspectHorn();
     if (lang === 'fr') {
       // The north-facing close-up puts the south post one tile up and to the right.
       const point = await page.locator('.device-picture canvas').evaluate(canvas=>{
@@ -88,7 +96,7 @@ async function sealedHorn(lang) {
     await click('.device-actions [data-action=dismantle]');
     await click('.device-confirm');
     await check(false);
-    if (!await page.locator('[data-work=undo]').isVisible()) await click('.work-toggle');
+    if (await page.locator('.yard-home[aria-expanded=true]').count()) await key('Escape');
     await click('[data-work=undo]');
     await check(true);
     console.log(lang,'enclosed horn, inspection, open a path, retest and undo');
@@ -147,7 +155,7 @@ async function tour(lang, remote) {
     },{game:remote?rescue:game,lang});
     await page.goto(url);
     await act('[data-menu-item=continue]');
-    await page.locator('.yard-desk').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     await page.waitForTimeout(340);
     if(await page.locator('.yard-jumps').isVisible()) await act('.yard-jumps button:last-child');
     await act('.day-actions > button:last-child');

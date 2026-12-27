@@ -55,12 +55,14 @@ async function show(lang) {
   };
   const state={...newGame(54),day:4,where:'home',hoursLeft:0,orchard:lang==='fr'?'spared':'maimed',
     flags:{'epic.vhs':1,'epic.moped':1,'epic.spent':1}};
+  const notebook=lang==='fr'?'d':'n';
   try {
     await page.addInitScript(({lang,state})=>{
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang,'save.v1':JSON.stringify(state)}))
         localStorage.setItem('putrid-swarm.'+k,v);
+      if(lang==='fr') localStorage.setItem('putrid-swarm.bindings.v1', JSON.stringify({notebook:{key:'D',legend:'D'}}));
     },{lang,state});
-    await page.goto(url);
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
     await act('[data-menu-item=continue]');
     await act(button('Attendre la nuit','Wait for night'));
     await act(button('Prendre le poste','Take the desk'));
@@ -112,20 +114,33 @@ async function show(lang) {
     const track=page.locator('.vhs-track:focus');
     const resume=page.locator('.pause .btn-primary:focus');
     await track.waitFor();
+    await page.keyboard.down('F1');
+    const help=await page.locator('.key-guide[open]').innerText();
+    assert.match(help,/←.*→/);
+    assert.match(help,/Espace|Space/i);
+    await page.keyboard.up('F1');
+    await track.waitFor();
+    const selected=async lane=>page.locator('.vhs-lane[aria-pressed=true][data-lane="'+lane+'"]').waitFor({timeout:2000});
+    await page.keyboard.press('d');
+    assert.equal(await page.locator('.field-notebook').count(),0,'The VHS owns the lane keys during play');
+    await selected(1);
+    await page.keyboard.press('a');
+    await selected(0);
     await page.keyboard.press('Space');
     assert.equal(await page.locator('.field-notebook').count(),0,'Fire should not reopen the notebook');
     await act('.epic-pause');
     await resume.waitFor();
     await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('n');
+    await page.keyboard.press(notebook);
     await page.locator('.field-notebook[open]').waitFor();
-    await page.keyboard.press('n');
+    await page.keyboard.press(notebook);
     await resume.waitFor();
     await page.keyboard.press('Enter');
     await track.waitFor();
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.equal(await page.locator('.vhs-lane[aria-pressed=true]').getAttribute('data-lane'),'0','No steering behind pause');
-    await page.keyboard.press('n');
+    if(lang==='fr') await act('.epic-night .notebook-open');
+    else await page.keyboard.press(notebook);
     await page.locator('.field-notebook[open]').waitFor();
     await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
     await page.keyboard.press('Escape');
@@ -137,7 +152,6 @@ async function show(lang) {
     const x=b.x+b.width*.16, y=b.y+b.height*.48;
     await page.mouse.move(x,y);
     await page.mouse.down();
-    const selected=async lane=>page.locator('.vhs-lane[aria-pressed=true][data-lane="'+lane+'"]').waitFor({timeout:2000});
     await selected(-1);
     await page.mouse.move(x+b.width*.67,y,{steps:5});
     await selected(1);

@@ -33,6 +33,23 @@ try {
             issues.push([node.className,'covered']);
         }
         const rect=s=>document.querySelector(s)?.getBoundingClientRect();
+        // Hugo's four physical screens are cut into a painted 1280×720 desk.
+        // Compare the actual glass edges with their original positions after each cut.
+        const game=rect('#game'), unit=game.width/1280;
+        const verify=(r,x,y,w,h)=>{
+          if(Math.abs(r.left-game.left-x*unit)>.6||Math.abs(r.top-game.top-y*unit)>.6||
+             Math.abs(r.width-w*unit)>.6||Math.abs(r.height-h*unit)>.6) issues.push(['monitor moved',r.toJSON()]);
+        };
+        verify(rect('.cam-frame'),9,51,890,503);
+        const sides=all('.mini').filter(el=>el.offsetWidth).sort((a,b)=>a.offsetTop-b.offsetTop);
+        if(sides.length!==3) issues.push('expected three secondary monitors');
+        sides.forEach((side,i)=>{
+          verify(side.getBoundingClientRect(),903,51+169*i,368,165);
+          if(side.querySelector('kbd').textContent!==side.getAttribute('aria-keyshortcuts')) issues.push('camera shortcut mismatch');
+        });
+        for(const trap of all('.trap')) {
+          if(trap.querySelector('.key b').textContent!==trap.getAttribute('aria-keyshortcuts')) issues.push('trap shortcut mismatch');
+        }
         if(rect('.epic-crossbow')?.top<rect('.night-top').bottom) issues.push('crossbow covers dashboard');
         if(rect('.coach.on')?.bottom>rect('.trap-bar').top) issues.push('lesson covers controls');
         return issues;
@@ -77,6 +94,12 @@ try {
     });
     await shot('intro');
     await layout('intro');
+    assert.equal(await page.locator('.night-alert.quiet').isVisible(),false);
+    const side=page.locator('.mini[aria-keyshortcuts="2"]');
+    await side.hover();
+    assert.match(await side.getAttribute('aria-description'),/100%/);
+    assert.match(await side.evaluate(node=>getComputedStyle(node,'::after').content),/100%/);
+    await shot('hover');
     await press('.night-top .icon-btn');
     await shot('pause');
     await press('.pause .btn-primary');
@@ -86,6 +109,11 @@ try {
       await layout(lesson.kind);
       assert.equal(lesson.kind,i===2?'fire':'switch');
       assert.equal(cam,i===1?'grange':'portail');
+      const lessonKey = await page.locator('.coach.on.hold kbd').textContent();
+      await page.keyboard.down('F1');
+      assert.deepEqual(await page.locator('.key-guide dd kbd').allTextContents(),
+        [lessonKey, lang === 'fr' ? 'Échap' : 'Esc'], 'only the required lesson action and pause are available');
+      await page.keyboard.up('F1');
       await page.waitForTimeout(270);
       await shot(lesson.kind+'-'+i);
       if(i<2){
@@ -132,11 +160,21 @@ try {
       await window.deskFixture('seen');
     });
     assert.equal(await page.locator('.coach.on').count(),0,'Help is remembered');
+    // The mouse may still rest on the key used in the fire lesson.
+    await page.mouse.move(width/2, 20);
     await page.evaluate(()=>window.deskFixture('full'));
     await page.waitForTimeout(100);
     await shot('full');
     await layout('full');
     assert.equal(await page.locator('.trap').count(),6);
+    const first=page.locator('.trap.idle').first();
+    const light=()=>first.locator('.status').evaluate(n=>getComputedStyle(n).backgroundImage.startsWith('radial-gradient'));
+    assert.ok(await light());
+    await first.hover();
+    await page.evaluate(()=>window.stepDesk(1));
+    assert.ok(!await light());
+    assert.match(await first.locator('.status').innerText(),/prêt|ready/i);
+    await shot('focus');
     await press('.trap:nth-child(2)');
     await press('.mini[aria-keyshortcuts="2"]');
     await page.evaluate(()=>window.stepDesk(8));
@@ -145,6 +183,7 @@ try {
     await layout('queue');
     await page.evaluate(()=>window.stepDesk(50));
     assert.equal(await page.evaluate(()=>window.__app.scene.cam),'grange');
+    await layout('queued switch');
     await page.evaluate(()=>{
       localStorage.removeItem('putrid-swarm.coach');
       return window.deskFixture('removed');

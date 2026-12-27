@@ -88,7 +88,7 @@ export function trailCaption(trail: Trail, forecast: Forecast) {
 /** Only put reported entrances and the kinds actually heard there on Hugo's photo.
  * Refresh the exposure each time the folded sheet is opened, including after a turn. */
 export function approachReport(source: 'radio' | 'baker', rows: readonly SectorCount[], missed: number,
-  state: GameState, expose: () => Picture, follow: (trail: Trail) => void, previous: Trail | null) {
+  state: GameState, expose: () => Picture, follow: (trail: Trail) => void, previous: Trail | null, desktop = false) {
   const s = S();
   const title = source === 'radio' ? L('Relevé du radioamateur', 'Radio operator’s report') : L('La tournée du boulanger', 'The baker’s round');
   const map = el('div', { class: 'approach-map' });
@@ -98,7 +98,7 @@ export function approachReport(source: 'radio' | 'baker', rows: readonly SectorC
   const hint = el('span');
   const notes = el('div', { class: 'approach-notes' }, [prediction, hint]);
   notes.setAttribute('role', 'status');
-  const action = el('button', { class: 'approach-go', text: L('Suivre dans la cour', 'Follow in the yard') + ' →' });
+  const action = el('button', { class: 'approach-go', text: (desktop ? L('Voir la porte', 'View door') : L('Suivre dans la cour', 'Follow in the yard')) + ' →' });
   const report = pickUp(el('details', { class: 'evening-report approach-report held-read', data: { lying: source } }, [
     el('summary', { text: title }),
     el('div', { class: 'approach-layout' }, [
@@ -124,10 +124,13 @@ export function approachReport(source: 'radio' | 'baker', rows: readonly SectorC
     if (!report.open || !sheet.open) return;
     const picture = expose();
     const { canvas, view } = picture;
-    const trace = el('canvas', { class: 'approach-trace' });
-    trace.width = canvas.width;
-    trace.height = canvas.height;
-    map.replaceChildren(canvas, trace);
+    map.replaceChildren(canvas);
+    const trace = desktop ? null : el('canvas', { class: 'approach-trace' });
+    if (trace) {
+      trace.width = canvas.width;
+      trace.height = canvas.height;
+      map.append(trace);
+    }
 
     function choose(row: SectorCount) {
       const { sector } = row;
@@ -140,9 +143,11 @@ export function approachReport(source: 'radio' | 'baker', rows: readonly SectorC
       function plot(type: EnemyTypeId, count: number) {
         for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.type === type));
         selected = { sector, type };
-        const path = approachFrom(state.yard, selected);
-        markPaths(picture, trace, path);
-        prediction.textContent = trailCaption(selected, path);
+        if (trace) {
+          const path = approachFrom(state.yard, selected);
+          markPaths(picture, trace, path);
+          prediction.textContent = trailCaption(selected, path);
+        } else prediction.textContent = s.sector[sector] + ' · ' + s.enemy[type];
         hint.textContent = trackNote(state, selected, count);
         action.setAttribute('aria-description', s.sector[sector] + ' · ' + s.enemy[type]);
       }

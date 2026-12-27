@@ -89,6 +89,31 @@ async function run(sound, touch = false) {
     await page.waitForFunction(() => window.beatTime > 0.8);
     if (sound) await page.waitForFunction(() => window.song?.currentTime > 0.3);
 
+    const read = () => page.evaluate(() => ({
+      beat: window.beatTime,
+      song: window.song?.currentTime ?? null,
+      halted: window.song?.paused ?? true,
+      tally: document.querySelector('.jam-count b')?.textContent,
+      score: document.querySelector('.jam-score b')?.textContent,
+    }));
+    // Hold the guide through the first scoring window. Neither the audio
+    // nor the muted fallback clock may skip ahead when the guide closes.
+    const chords = await page.locator('.jam-keys button').allTextContents();
+    assert.equal(chords.length, 3);
+    await page.keyboard.down('F1');
+    const guide = page.locator('.key-guide[open]');
+    await guide.waitFor();
+    assert.ok((await guide.locator('dd kbd').allTextContents()).includes(chords.join(' ')), 'Show only playable chords');
+    const reading = await read();
+    assert.ok(reading.halted);
+    await page.waitForTimeout(3000);
+    assert.deepEqual(await read(), reading);
+    await page.keyboard.up('F1');
+    await page.waitForFunction(t => window.beatTime > t + .15, reading.beat);
+    const returned = await read();
+    assert.ok(returned.beat < reading.beat + .8, 'F1 must not cost any notes');
+    if (sound) assert.ok(!returned.halted && returned.song > reading.song, 'F1 releases the playhead');
+
     await page.keyboard.down('KeyQ');
     await page.locator('.jam-keys .held').waitFor();
     await page.keyboard.press('Space');
@@ -104,7 +129,13 @@ async function run(sound, touch = false) {
       const box = await pause.boundingBox();
       assert.ok(box.width >= 44 && box.height >= 44);
       await pause.tap();
-    } else await leaveWindow(page);
+    } else {
+      await page.keyboard.down('F1');
+      await guide.waitFor();
+      await leaveWindow(page);
+      await guide.waitFor({ state: 'detached' });
+      await page.keyboard.up('F1');
+    }
     await page.keyboard.up('KeyQ');
     await dialog.waitFor();
     assert.equal(await page.locator('.pause-reason').count(), sound ? 1 : 0);
@@ -121,15 +152,12 @@ async function run(sound, touch = false) {
     await page.keyboard.press('Tab');
     const leave = dialog.getByRole('button').last();
     assert.ok(await leave.evaluate(node => document.activeElement === node));
-    const read = () => page.evaluate(() => ({
-      beat: window.beatTime,
-      song: window.song?.currentTime ?? null,
-      halted: window.song?.paused ?? true,
-      tally: document.querySelector('.jam-count b')?.textContent,
-      score: document.querySelector('.jam-score b')?.textContent,
-    }));
     const frozen = await read();
     assert.ok(frozen.halted);
+    await page.keyboard.down('F1');
+    await guide.waitFor();
+    await page.keyboard.up('F1');
+    assert.ok(await leave.evaluate(node => document.activeElement === node), 'F1 preserves the existing pause');
     await page.waitForTimeout(1500);
     assert.deepEqual(await read(), frozen);
     if (out) await page.screenshot({ path: join(out, touch ? 'pause-touch.png' : 'pause.png') });
@@ -165,7 +193,7 @@ async function run(sound, touch = false) {
     assert.equal(record?.score, Number(frozen.score));
     assert.equal(await page.locator('.jam-total b').textContent(), frozen.score);
     assert.deepEqual(errors, []);
-    console.log((sound ? 'FR with music' : 'EN muted') + ': shed cue, held chord, pause, resume, mode switch and exit verified');
+    console.log((sound ? 'FR with music' : 'EN muted') + ': shed cue, F1, held chord, pause, resume, mode switch and exit verified');
   } finally { await page.close(); }
 }
 

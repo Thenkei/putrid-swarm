@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import { discover } from './scene-evidence';
 import { audio } from '../engine/audio';
 import type { App } from '../engine/app';
@@ -231,7 +232,7 @@ export function searchGarageKeys(app: App, place: GarageFind, plate: string | un
         if (!afterClose) return;
         // The outcome is already saved. Leaving during the insert still gets the same follow-up.
         dialog.addEventListener('close', afterClose, { once: true });
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (calmMotion()) {
           dialog.close();
           return;
         }

@@ -20,6 +20,7 @@ const saveKey = 'putrid-swarm.save.v1';
 const base = { ...newCampaign(2616), journal: [{ id:'opening', day:1, night:false }] };
 const fixtures = {
   story: { ...base, day:2, flags:{ 'road:asked':1, 'epic.found.dial':1, 'epic.garageTracing':1 },
+    locations:{ ...base.locations, shed:{...base.locations.shed,covered:[0]}, hardware:{...base.locations.hardware,covered:[0]} },
     checkpoints:[{ moment:'morning', state:base }] },
   week: { ...base, day:7, hoursLeft:2, flags:{ 'road:mail':1, 'road:asked':1, 'epic.found.dial':1,
     'epic.found.rope':1, 'epic.found.table':1, 'epic.found.cone':1 },
@@ -54,6 +55,7 @@ async function play(which) {
     reducedMotion:touch?'reduce':'no-preference' });
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(15500);
+  page.setDefaultNavigationTimeout(90000);
   const tap = q => touch ? page.locator(q).tap() : page.locator(q).click();
   const shot = async label => { if (dir) await page.screenshot({path:dir+'/'+which+'-'+label+'.png'}); };
   const read = () => page.evaluate(key=>JSON.parse(localStorage.getItem(key)), saveKey);
@@ -82,7 +84,8 @@ async function play(which) {
     await tap(shelf);
     await see('.field-notebook[open]');
     await page.evaluate(()=>document.fonts.ready);
-    if(!touch) await page.waitForTimeout(620);
+    if(!touch) await page.locator('.field-notebook').evaluate(dialog=>Promise.all(
+      dialog.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{}))));
   };
   await page.addInitScript(({initial,lang})=>{
     if (sessionStorage.getItem('seeded')) return;
@@ -99,6 +102,10 @@ async function play(which) {
       await check('page');
       await tap(lookup);
       await check('index');
+      await tap('[data-kind=pictures]');
+      await see('.notebook-gallery .notebook-result:first-child figure');
+      await check('pictures');
+      await tap('[data-kind=all]');
       await search.fill('nuit ENCOCHE');
       assert.equal(await page.locator(query).count(),1);
       await tap(query);
@@ -119,8 +126,27 @@ async function play(which) {
     }
     await see('.outing-notes');
     await shot('leads');
+    const folded='.outing-notes [data-entry="trip.2"]';
+    assert.ok(!(await page.locator(folded).isVisible()));
+    assert.equal(await page.locator('.outing-notes [data-entry]:visible').count(),2);
+    await tap('.notebook-more');
+    await see(folded);
+    await tap('.notebook-more');
+    await tap(lookup);
+    await tap(query+'[data-line="trip.2"]');
+    await see(folded+'.notebook-match');
+    assert.equal(await page.locator('.notebook-more').getAttribute('aria-expanded'),'true');
+    assert.deepEqual(await read(),initial);
+    await shot('unfolded');
     if(touch) await tap(lookup);
     else {
+      await press('/');
+      await see('.notebook-query:focus');
+      await press('ArrowDown');
+      await see(query+':first-child:focus');
+      await press('ArrowUp');
+      await see('.notebook-query:focus');
+      await press('Escape');
       await press('Control+f');
       await see('.notebook-query:focus');
     }
@@ -133,6 +159,17 @@ async function play(which) {
     await search.fill('');
     await tap('[data-kind=pictures]');
     assert.equal(await page.locator(query).count(),2);
+    await see('.notebook-gallery .notebook-result canvas');
+    await see('.notebook-gallery .notebook-result .notebook-crop img');
+    await shot('gallery');
+    if(!touch) {
+      await press('Control+f');
+      await press('ArrowDown');
+      await press('ArrowRight');
+      await see(query+':nth-child(2):focus');
+      await press('ArrowLeft');
+      await see(query+':first-child:focus');
+    }
     for(const id of ['found.dial','garage.tracing.0']) {
       await tap(query+'[data-line="'+id+'"]');
       const loupe=entry+'[data-entry="'+id+'"] .notebook-loupe';
@@ -215,7 +252,7 @@ async function play(which) {
     await page.waitForTimeout(500);
     await shot('trip');
     await tap('.pin.home');
-    await see('.tonight');
+    await see('.yard-desk .topbar');
     assert.equal((await read()).hoursLeft,before.hoursLeft);
   } finally { await page.close(); }
 }

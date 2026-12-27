@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './howl-board.css';
 import { Howl, HOWL, HOWL_FUMBLE, type HowlShape } from '../core/howl';
 import type { Rng } from '../core/rng';
@@ -71,7 +72,7 @@ export function howlBoard(desk: SearchDesk, howlShape: HowlShape, rng: Rng): voi
   desk.hint(s.hint, fmt(s.allowance, { free: HOWL_FUMBLE.freeHeads, duration: durationLabel(HOWL_FUMBLE.minutesPerHead / 60) }));
   if (desk.resume?.kind === 'howl') howl.resume(desk.resume.dead, desk.resume.heads);
   let lost = desk.lostBefore;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const street = Array.from({ length: HOWL.heads }, (_, i) => passerBy(i, still));
   // The nearest to the speaker hears it first.

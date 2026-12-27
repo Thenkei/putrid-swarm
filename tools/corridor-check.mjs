@@ -89,7 +89,7 @@ async function tour(lang,touch) {
     if(await page.locator('.yard-jumps').isVisible())await act('.yard-jumps button:last-child');
     await act('.day-actions > button:last-child');
     await act('.nightfall .btn');
-    await page.locator('.night-alert').waitFor();
+    await page.locator('.night-desk .cam-frame').waitFor();
     await act('.mini[aria-keyshortcuts="4"]');
     const hold=page.locator('.corridor');
     const step=time=>page.evaluate(t=>window.advance(t),time);

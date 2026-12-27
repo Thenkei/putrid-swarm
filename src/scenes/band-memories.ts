@@ -6,6 +6,7 @@ import { el, keepTab } from '../engine/dom';
 import { line as L, S } from '../engine/i18n';
 import { hush, say, type VoiceId } from '../engine/voice';
 import type { PlaceThings } from './place-things';
+import { firstHudCue } from './hud-cues';
 import desk from '../assets/band-desk.webp';
 import album from '../assets/band-album.webp';
 import './band.css';
@@ -115,11 +116,20 @@ function playCall(app: App, body: HTMLElement, key: Recording, back: () => void)
     button.setAttribute('aria-label', button.title);
   }
   previous.setAttribute('aria-keyshortcuts', 'ArrowLeft');
+  if (!replay.disabled) {
+    replay.setAttribute('aria-keyshortcuts', 'R');
+    replay.title += ' (R)';
+  }
   forward.setAttribute('aria-keyshortcuts', 'ArrowRight');
   const controls = el('div', { class: 'tape-controls' }, [previous, replay, forward]);
   controls.onkeydown = event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.repeat && (event.key === 'Enter' || event.code === 'Space')) event.preventDefault();
+    if (event.code === 'KeyR') {
+      event.preventDefault();
+      if (!event.repeat) replay.click();
+      return;
+    }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     if (!event.repeat) (event.key === 'ArrowLeft' ? previous : forward).click();
@@ -165,7 +175,7 @@ export function cookCall(app: App) {
 }
 
 function deskScene(app: App, done: () => void) {
-  const { dialog, body, leave } = phoneDialog(app, L('Chez Hugo', 'Hugo’s place'), done);
+  const { dialog, body, leave } = phoneDialog(app, L('Bureau d’Hugo', 'Hugo’s desk'), done);
   const view = illustration(desk, L('Sur le bureau, un répondeur et une photo retournée.', 'An answering machine and a face-down photo.'));
   view.classList.add('band-phone');
   const pane = el('article');
@@ -193,12 +203,35 @@ function deskScene(app: App, done: () => void) {
     take(key, true);
     playCall(app, body, key, open);
   }
+  // The tabs and the keys act on the same drawer. A visit never starts a
+  // tape or marks it heard just by moving focus between the labels.
+  pane.onkeydown = event => {
+    if (reading || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      const tab = pane.querySelector<HTMLButtonElement>(event.key === 'ArrowLeft' ? '.tape-tabs button:first-child' : '.tape-tabs button:last-child');
+      if (tab?.getAttribute('aria-pressed') === 'false') tab.click();
+      pane.querySelector<HTMLButtonElement>('.tape-list button')?.focus();
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+    const buttons = [...pane.querySelectorAll<HTMLButtonElement>('.tape-list button')];
+    const active = buttons.findIndex(btn => btn === document.activeElement);
+    const last = buttons.length - 1;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? last
+      : event.key === 'ArrowUp' ? active < 0 ? last : Math.max(0, active - 1) : Math.min(active + 1, last);
+    event.preventDefault();
+    buttons[next]?.focus();
+  };
   function open() {
     hush();
     reading = false;
     leave.textContent = L('‹ La cour', '‹ Yard');
     const pending = unheard();
     view.classList.toggle('has-mail', pending.length > 0);
+    for (const point of view.querySelectorAll<HTMLElement>('[data-item]')) {
+      point.classList.toggle('seen', remembers(app.state!, point.dataset.item as Item));
+    }
     body.replaceChildren(view, pane);
     pane.className = 'tape-menu';
     const list = el('div', { class: 'tape-list' });
@@ -207,11 +240,14 @@ function deskScene(app: App, done: () => void) {
         messages = index === 0;
         fill();
       });
+      tab.setAttribute('aria-keyshortcuts', index === 0 ? 'ArrowLeft' : 'ArrowRight');
+      tab.title = label + (index === 0 ? ' (←)' : ' (→)');
       if (index === 0 && pending.length) tab.append(el('span', { class: 'tape-unread', text: String(pending.length) }));
       return tab;
     });
     function fill() {
       tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(messages === (i === 0))));
+      list.classList.toggle('tape-objects', !messages);
       list.replaceChildren();
       if (messages) {
         for (const key of inbox) {
@@ -227,8 +263,17 @@ function deskScene(app: App, done: () => void) {
         }
       } else {
         for (const key of items) {
-          const button = bandButton(labels[key], () => inspect(key));
+          const button = bandButton('', () => inspect(key));
           button.dataset.memory = key;
+          const seen = remembers(app.state!, key);
+          const picture = seen && (key === 'car' || key === 'bike') ? printImage(key === 'bike' ? 3 : 0)
+            : el('span', { class: 'tape-thumbnail' });
+          picture.setAttribute('aria-hidden', 'true');
+          button.append(picture, labels[key]);
+          if (seen) {
+            button.classList.add('seen');
+            button.setAttribute('aria-label', labels[key] + L(' · déjà vu', ' · seen'));
+          }
           list.append(button);
         }
       }
@@ -271,15 +316,16 @@ function deskScene(app: App, done: () => void) {
     archive(app, key);
   }
   const spots = [
-    [46,65,48,35,L('Répondeur', 'Answering machine'), () => {
+    [46,65,48,35,L('Répondeur', 'Answering machine'), undefined, () => {
       listen(unheard()[0] ?? inbox[0]!);
     }],
-    [57,32,31,22,labels.box, () => inspect('box')],
-    [87,21,21,37,labels.date, () => inspect('date')],
-    [84,83,22,21,labels.car, () => inspect('car')],
+    [57,32,31,22,labels.box, 'box', () => inspect('box')],
+    [87,21,21,37,labels.date, 'date', () => inspect('date')],
+    [84,83,22,21,labels.car, 'car', () => inspect('car')],
   ] as const;
-  for (const [x,y,w,h,title,onClick] of spots) {
-    const point = el('button', { class:'band-point', title, onClick, style: { left:x+'%', top:y+'%', width:w+'%', height:h+'%' } });
+  for (const [x,y,w,h,title,item,onClick] of spots) {
+    const point = el('button', { class:'band-point', onClick, style: { left:x+'%', top:y+'%', width:w+'%', height:h+'%' } });
+    if (item) point.dataset.item = item;
     point.setAttribute('aria-label', title);
     view.append(point);
   }
@@ -289,10 +335,21 @@ function deskScene(app: App, done: () => void) {
 export function deskButton(app: App) {
   const button = el('button', { class: 'band-desk', onClick: () => deskScene(app, update) });
   function update() {
-    const count = calls(app.state!).filter(k => !remembers(app.state!, k)).length;
+    const state = app.state!;
+    const pending = calls(state).filter(k => !remembers(state, k));
+    const count = pending.length;
     button.classList.toggle('has-mail', count > 0);
     button.textContent = count ? L('Répondeur', 'Messages') : L('Bureau', 'Desk');
-    if (count) button.append(el('span', { class: 'tape-unread', text: String(count) }));
+    button.removeAttribute('aria-description');
+    if (!count) return;
+    const badge = el('span', { class: 'tape-unread', text: String(count) });
+    const yesterday = state.day > 1 ? calls({ ...state, day: state.day - 1 }) : [];
+    const fresh = pending.find(key => !yesterday.includes(key));
+    if (fresh && firstHudCue(state.seed, `call.${fresh}`)) {
+      badge.classList.add('just-recorded');
+      button.setAttribute('aria-description', L('Nouveau message · ', 'New message · ') + recordings()[fresh].title);
+    }
+    button.append(badge);
   }
   update();
   return button;

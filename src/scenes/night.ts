@@ -81,7 +81,8 @@ import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
 import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
-import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { alertLabel, trapKeyLabels } from '../engine/keys';
+import { cameraKeys, cameraLabel, cameraRow, nightLabel, nightSlot, trapKeys } from '../engine/bindings';
 import { defenseSummary, drawControlRoom, oneArmed } from './common';
 import { goDay, goFinale, goMorning, goNight, goTitle } from './flow';
 import { HandGauge, handCoached, withHandCoached } from './hand';
@@ -460,6 +461,8 @@ export class NightScene implements Scene {
     paintMoon(moon.getContext('2d')!, 40, 40, 27, this.sim.night);
     this.pipsEl = el('span', { class: 'pips' });
     const pauseButton = el('button', { class: 'btn icon-btn', text: 'II', title: s.night.paused, onClick: () => this.togglePause() });
+    pauseButton.setAttribute('aria-label', s.night.paused);
+    pauseButton.setAttribute('aria-keyshortcuts', 'Escape P');
     const topbar = el('div', { class: 'topbar night-top' }, [
       el('span', { class: 'cell label-strong', text: fmt(s.night.night, { n: this.sim.night }) }),
       el('span', { class: 'sep' }),
@@ -507,6 +510,7 @@ export class NightScene implements Scene {
     // text render at display density; supersampling three small video buffers competes with it.
     const miniPixelRatio = Math.min(1.25, this.app.pixelRatio);
     for (const sector of SECTOR_IDS) {
+      const key = cameraLabel(SECTOR_IDS.indexOf(sector));
       const count = el('span', { class: 'count' });
       const cue = el('span', { class: 'cue-tag', text: s.night.now });
       const result = el('span', { class: 'trap-outcome' });
@@ -517,7 +521,7 @@ export class NightScene implements Scene {
         'button',
         { class: 'mini', style: { left: `${MINI.x - 3}px`, width: `${MINI.w + 6}px`, height: `${MINI.h + 6}px` }, onClick: () => this.switchCam(sector) },
         [
-          el('span', { class: 'name', text: `${SECTOR_IDS.indexOf(sector) + 1} · ${s.sector[sector]}` }),
+          el('span', { class: 'name' }, [el('kbd', { text: key }), ' ', s.sector[sector]]),
           warn,
           cue,
           result,
@@ -525,7 +529,7 @@ export class NightScene implements Scene {
           doorMeter,
         ],
       );
-      root.setAttribute('aria-keyshortcuts', String(SECTOR_IDS.indexOf(sector) + 1));
+      root.setAttribute('aria-keyshortcuts', key);
       this.miniEls.set(sector, { root, count, cue, result, door, doorMeter, warn });
       minis.push(root);
       const canvas = document.createElement('canvas');
@@ -541,7 +545,7 @@ export class NightScene implements Scene {
 
     this.alertLabel = el('span');
     this.alertButton = el('button', { class: 'night-alert', onClick: () => this.jumpToAlert() }, [
-      el('span', { class: 'alert-shortcut', text: `${s.night.space} · ` }), this.alertLabel, this.alertTrap,
+      el('kbd', { class: 'alert-shortcut', text: alertLabel() }), ' ', this.alertLabel, this.alertTrap,
     ]);
     this.doorContactState = el('span', { class: 'door-contact-state' });
     const contactLamp = el('i', { class: 'door-contact-lamp' });
@@ -715,7 +719,7 @@ export class NightScene implements Scene {
     if (sector) {
       this.coach = { kind: 'switch', sector };
       this.showCoach(fmt(ready.length ? s.night.coachLogCamera : s.night.coachSwitch, { sector: s.sector[sector] }),
-        fmt(s.night.coachSwitchAction, { sector: s.sector[sector] }), `${SECTOR_IDS.indexOf(sector) + 1} · ${s.night.space}`);
+        s.night.coachSwitchAction, `${cameraLabel(SECTOR_IDS.indexOf(sector))} · ${alertLabel()}`);
       say('vo_switch', { subtitle: false, interrupt: true });
     }
   }
@@ -1230,7 +1234,7 @@ export class NightScene implements Scene {
 
   private syncAlert(alert: CameraPriority | null, signal: TrapSignal | null, breakIn: number | null): void {
     const s = S();
-    // The warning belongs to the failing door. Space follows the actual control.
+    // The warning belongs to the failing door. The shortcut follows the actual control.
     this.alertTarget = alert && { sector: signal?.sector ?? alert.sector, signal };
     const here = this.alertTarget?.sector === this.sim.trapCamera;
     const changePage = !!signal && !this.trapButtons.has(signal.device.id);
@@ -1253,7 +1257,7 @@ export class NightScene implements Scene {
     if (this.crossbow.choosing) {
       this.alertButton.removeAttribute('aria-keyshortcuts');
       this.crossbow.warn(urgent && alert.sector !== this.cam ? label : '');
-    } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', 'Space');
+    } else if (!this.alertButton.hasAttribute('aria-keyshortcuts')) this.alertButton.setAttribute('aria-keyshortcuts', nightLabel('alert'));
   }
 
   private viewFor(sector: SectorId, rect: { x: number; y: number; w: number; h: number }, zoom: number): View {
@@ -1311,6 +1315,7 @@ export class NightScene implements Scene {
           fill,
         ],
       );
+      if (keycap.textContent) root.setAttribute('aria-keyshortcuts', keycap.textContent);
       this.trapButtons.set(device.id, { root, keycap, status, fill, lastClass: '', lastStatus: '' });
       return root;
     });
@@ -1319,7 +1324,8 @@ export class NightScene implements Scene {
     this.autoTrapSignature = '';
     children.push(this.autoTrapList);
     if (this.hand) children.push(this.hand.root);
-    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: s.night.cameras }), this.pages.root, this.alertButton, this.doorContact]));
+    const cameras = fmt(s.night.cameras, { keys: cameraRow() });
+    children.push(el('div', { class: 'trap-hint' }, [el('span', { text: cameras }), this.pages.root, this.alertButton, this.doorContact]));
     this.trapBar.replaceChildren(...children);
     if (focusedTrap !== undefined) (this.trapButtons.get(focusedTrap)?.root ?? this.camFrame).focus({ preventScroll: true });
     else if (focusedPage) focused.focus({ preventScroll: true });
@@ -1542,6 +1548,13 @@ export class NightScene implements Scene {
       mini.door.style.width = `${ratio * 100}%`;
       mini.door.style.background = doorColor(ratio);
       mini.doorMeter.style.setProperty('--door-loss', `${trail * 100}%`);
+      // The number belongs to this feed. A failed camera must not reveal it.
+      const strength = dark ? '' : s.night.doorContact.label + ' · ' + Math.ceil(ratio * 100) + '%';
+      if (mini.root.dataset.strength !== strength) {
+        mini.root.dataset.strength = strength;
+        if (strength) mini.root.setAttribute('aria-description', strength);
+        else mini.root.removeAttribute('aria-description');
+      }
 
       // Someone just reached a door we are not watching, or the neighbour did: the thumbnail says the rest.
       if (this.doorAlerts.contact(sector, sim.time, threat.atDoor, threat.bossAtDoor, sector === this.cam)) doorNews = true;
@@ -1639,6 +1652,7 @@ export class NightScene implements Scene {
       } else {
         const opportunity = sim.opportunity(id);
         cls += opportunity.now ? ' ready now' : ' ready';
+        if (!opportunity.now && !opportunity.targets) cls += ' idle';
         status = opportunity.now ? trapCue(opportunity) : opportunity.targets > 0 ? `${s.night.ready} ×${opportunity.targets}` : s.night.ready;
       }
       if (fireAwaited.has(id)) {
@@ -1871,9 +1885,7 @@ export class NightScene implements Scene {
       this.scan();
       return;
     }
-    const digit = (DIGIT_CODES as readonly string[]).indexOf(code);
-    const numpad = (NUMPAD_CODES as readonly string[]).indexOf(code);
-    const camIndex = digit >= 0 ? digit : numpad;
+    const camIndex = nightSlot(cameraKeys, event);
     if (camIndex >= 0) {
       this.switchCam(SECTOR_IDS[camIndex] as SectorId);
       return;
@@ -1885,15 +1897,15 @@ export class NightScene implements Scene {
       this.switchCam(SECTOR_IDS[(SECTOR_IDS.indexOf(from) + (event.shiftKey ? SECTOR_IDS.length - 1 : 1)) % SECTOR_IDS.length] as SectorId);
       return;
     }
-    if (code === 'Space') {
-      if (event.target === this.coachButton || (this.coach?.kind === 'fire' && this.trapButtons.get(this.coach.deviceId)?.root === event.target)) return;
+    if (nightSlot(['alert'], event) >= 0) {
+      if (code === 'Space' && (event.target === this.coachButton || (this.coach?.kind === 'fire' && this.trapButtons.get(this.coach.deviceId)?.root === event.target))) return;
       event.preventDefault();
       this.jumpToAlert();
       return;
     }
     const sector = this.sim.trapCamera;
     if ((code === 'PageDown' || code === 'PageUp') && this.pages.keyDown(event, sector, this.sim.manualDevicesIn(sector).length)) return;
-    const trapIndex = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
+    const trapIndex = nightSlot(trapKeys, event);
     // A trap key stands for a trap of the camera on screen when the hand gets to it.
     if (trapIndex >= 0) {
       const devices = this.sim.manualDevicesIn(sector);

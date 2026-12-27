@@ -11,7 +11,7 @@ import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-y
 import { BARRICADE, DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
 import { departureTiming, PARKED } from '../core/car-path';
 import type { RepairKey } from '../core/repairs';
-import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
+import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, inGrid, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
 import type { DeviceRuntimeState, Enemy, LogTarget, NightSim } from '../core/night';
 import type { Cell, Decal, DeviceInstance, DeviceTypeId, Facing, GroundContact, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
@@ -255,6 +255,7 @@ export interface WorldFrame {
   /** Dim everything outside this camera's sector. */
   readonly focusSector?: SectorId;
   readonly showBuildable?: boolean;
+  readonly placementGrid?: boolean;
   readonly doorHighlight?: SectorId | null;
   /** HP after one affordable repair on the highlighted door. */
   readonly doorRepairHp?: number | null;
@@ -1364,7 +1365,21 @@ function drawGroundOverlays(ctx: CanvasRenderingContext2D, view: View, frame: Wo
     for (const post of groundPosts) drawBuildTile(ctx, view, post, post);
     ctx.restore();
   }
-  if (frame.showBuildable && frame.hoverCell && !coveredPlacement) drawBuildTile(ctx, view, frame.hoverCell, frame.ghost);
+  if (frame.showBuildable && frame.hoverCell && !coveredPlacement) {
+    // A small reference grid stays under the cursor. Only the center tile indicates validity.
+    if (frame.placementGrid && !frame.fencePlan) {
+      const { x, y } = frame.hoverCell;
+      ctx.lineWidth = 1;
+      for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+        const distance = Math.abs(dx) + Math.abs(dy);
+        if (!distance || distance > 2 || !inGrid(x + dx, y + dy)) continue;
+        ctx.strokeStyle = distance === 1 ? '#ffe4ad66' : '#ffe4ad36';
+        diamond(ctx, view, x + dx, y + dy);
+        ctx.stroke();
+      }
+    }
+    drawBuildTile(ctx, view, frame.hoverCell, frame.ghost);
+  }
 
   const { hoverCell, hoverRadius, inspectionSpot } = frame;
   const centre = inspectionSpot ?? (hoverRadius && hoverCell ? { x: hoverCell.x + .5, y: hoverCell.y + .5 } : null);

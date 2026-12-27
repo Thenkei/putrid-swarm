@@ -78,7 +78,8 @@ try {
       if(issues.length)problems.push([label,page.viewportSize().width,issues]);
     };
     const views=async label=>{
-      for(const size of (touch?[[320,568],[390,844],[480,320],[568,320],[844,390],[768,1024],[360,640],[667,375],[960,540]]:[[1280,720],[1024,600],[320,568],[480,320],[740,360],[900,645],[1280,640],[820,820]])){
+      const desktop=[[860,601],[900,645],[1024,768],[1080,720],[1280,720],[1920,1080]];
+      for(const size of [...(touch?[[320,568],[390,844],[480,320],[568,320],[844,390],[768,1024],[360,640],[667,375],[960,540]]:[[1280,640],[1024,600],[320,568],[480,320],[740,360],[820,820]]),...desktop]){
         await resize(size);
         await layout(label);
         await shot(label);
@@ -99,6 +100,11 @@ try {
       await count('1 / 2');
       await views('message');
       const replay='.tape-controls .btn:nth-child(2)';
+      await page.keyboard.down('F1');
+      const guideKeys=await page.locator('.key-guide dd kbd').allTextContents();
+      assert.equal(guideKeys.includes('R'),await page.locator(replay).isEnabled(),'only offer Replay with sound');
+      assert.ok(guideKeys.includes('→')&&!guideKeys.includes('←'),'first excerpt only allows going forward');
+      await page.keyboard.up('F1');
       if(touch)assert.ok(await page.locator(replay).isDisabled());
       else {
         const playing='.tape-progress .now[style]';
@@ -107,6 +113,10 @@ try {
         await tap(replay);
         await page.locator(playing).waitFor();
         assert.equal(await original.evaluate(node=>node.isConnected),false);
+        const replayed=await page.locator(playing).elementHandle();
+        await page.keyboard.press('r');
+        await page.locator(playing).waitFor();
+        assert.equal(await replayed.evaluate(node=>node.isConnected),false);
         assert.ok(await page.evaluate(async()=>(await import('/src/engine/audio.ts')).audio.speaking));
       }
       await count('1 / 2');
@@ -145,6 +155,23 @@ try {
       await desk(7,true);
       assert.deepEqual(await keys(),['dance','convoy','thanks','message']);
       await views('inbox');
+      if(!touch) {
+        await page.locator('.band-phone .band-point[data-item=date]').hover();
+        await shot('desk-hover');
+        await page.mouse.move(0,0);
+      }
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await active(),'convoy');
+      await page.keyboard.press('End');
+      assert.equal(await active(),'message');
+      await page.keyboard.press('Home');
+      assert.equal(await active(),'dance');
+      await page.keyboard.press('ArrowRight');
+      assert.equal(await active(),'box');
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(await active(),'dance');
+      assert.equal(await flag('box'),undefined);
+      assert.equal(await flag('dance'),undefined);
       await tap(objects);
       assert.deepEqual(await keys(),['box','date','car','bike']);
       await views('items');
@@ -155,8 +182,11 @@ try {
         await views(key);
         await tap('.tape-keepsake .btn');
         assert.equal(await active(),key);
+        assert.equal(await page.locator('.tape-list .seen').count(),index+1);
+        assert.equal(await page.locator('.band-phone .band-point.seen').count(),Math.min(index+1,3));
         assert.equal(await page.locator(objects).getAttribute('aria-pressed'),'true');
       }
+      await shot('inspected');
       await tap(messages);
       await record('dance');
       await count('1 / 4');

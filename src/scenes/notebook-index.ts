@@ -55,7 +55,7 @@ export function searchNotes(rows: IndexRow[], query: string, kind: Kind) {
 
 /** A loose index tucked into the notebook. Keep the query and the reader's place
  * between visits, but rebuild the results from current ink whenever it opens. */
-export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) => void) {
+export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) => void, print: (id: string) => HTMLElement | undefined) {
   let rows: IndexRow[] = [];
   let kind: Kind = 'all';
   let last: string | undefined;
@@ -81,16 +81,27 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
   function render(follow?: string) {
     filters.forEach(btn => btn.setAttribute('aria-pressed', String(kind === btn.dataset.kind)));
     const found = searchNotes(rows, input.value, kind);
-    count.textContent = fmt(L('{n} {n:ligne|lignes}', '{n} {n:line|lines}'), { n: found.length });
+    const label = kind === 'pictures' ? L('{n} {n:image|images}', '{n} {n:picture|pictures}')
+      : L('{n} {n:ligne|lignes}', '{n} {n:line|lines}');
+    count.textContent = fmt(label, { n: found.length });
     let focus: HTMLButtonElement | undefined;
+    results.classList.toggle('notebook-gallery', kind === 'pictures' && found.length > 0);
+    results.classList.toggle('notebook-filtered', !!input.value.trim());
     results.replaceChildren(...found.map(row => {
+      const picture = kind === 'pictures' ? print(row.id) : undefined;
+      const title = row.date + ' · ' + row.topic;
       const button = el('button', { class: 'notebook-result', data: { line: row.id }, onClick: () => {
         last = row.id;
         choose(row);
       } }, [
-        el('b', { text: row.date + ' · ' + row.topic }),
-        el('span', { text: row.excerpt }),
+        picture,
+        el('b', { text: title }),
+        !picture && el('span', { text: row.excerpt }),
       ]);
+      if (picture) {
+        button.title = row.excerpt;
+        button.setAttribute('aria-label', title + ' · ' + row.excerpt);
+      }
       if (row.id === follow) focus = button;
       return button;
     }));
@@ -104,10 +115,25 @@ export function notebookIndex(read: () => IndexRow[], choose: (row: IndexRow) =>
     } else results.scrollTop = 0;
   }
   input.addEventListener('input', () => render());
-  input.addEventListener('keydown', event => {
-    if (event.key !== 'Enter' || event.isComposing) return;
+  root.addEventListener('keydown', event => {
+    if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (event.key === 'Enter' && event.target === input) {
+      event.preventDefault();
+      results.querySelector('button')?.click();
+      return;
+    }
+    if (!event.key.startsWith('Arrow')) return;
+    const buttons = [...results.querySelectorAll('button')];
+    const i = buttons.findIndex(button => event.target === button);
+    if (i < 0 && event.target !== input) return;
+    const cols = results.classList.contains('notebook-gallery') ? getComputedStyle(results).gridTemplateColumns.split(' ').length : 1;
+    const step = event.key === 'ArrowDown' ? cols : event.key === 'ArrowUp' ? -cols
+      : i >= 0 && event.key === 'ArrowLeft' ? -1 : i >= 0 && event.key === 'ArrowRight' ? 1 : 0;
+    if (!step || (i < 0 && step < 0)) return;
     event.preventDefault();
-    results.querySelector('button')?.click();
+    const next = i < 0 ? 0 : i + step;
+    if (next < 0) input.focus();
+    else buttons[Math.min(next, buttons.length - 1)]?.focus();
   });
   return { root, show(focusSearch: boolean) {
     rows = read();

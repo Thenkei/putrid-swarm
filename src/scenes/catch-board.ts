@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './catch-board.css';
 import { Catch, catchGap, CATCH_FUMBLE, CATCHES } from '../core/catch';
 import type { Rng } from '../core/rng';
@@ -203,7 +204,7 @@ export function catchBoard(desk: SearchDesk, action: string, scene: CatchScene, 
   desk.hint(fmt(s.hint, { part: s.part[scene] }), fmt(s.allowance, { duration: durationLabel(CATCH_FUMBLE.minutesPerGrab / 60) }));
   if (desk.resume?.kind === 'timing') catching.resume(desk.resume.caught, desk.resume.empty);
   let lost = desk.lostBefore;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const stage = STAGES[scene](catching, desk);
   const clack = (): number => stage.brushes?.(catching.caught) ?? 0;

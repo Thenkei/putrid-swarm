@@ -98,12 +98,25 @@ try {
     const door=sector=>'.morning-door-link[data-sector='+sector+']';
     await show('first');
     assert.ok(await page.locator('.report.compact').isVisible());
+    assert.equal(await page.locator('.report.compact .morning-door-link:visible').count(),4);
+    assert.equal(await page.locator('.report.compact .morning-count:visible').count(),2);
+    for (const [sector, doorState] of Object.entries(morning.yard.barricades)) {
+      const bar=page.locator('.morning-door').filter({ has:page.locator(door(sector)) }).locator('.morning-door-track');
+      const ratio=await bar.evaluate(track=>track.querySelector('.remaining').getBoundingClientRect().width/track.getBoundingClientRect().width);
+      const max=await page.evaluate(async level=>(await import('/src/core/data/devices.ts')).BARRICADE.maxHp[level],doorState.level);
+      assert.ok(Math.abs(ratio-doorState.hp/max)<.001,sector+' gauge must show remaining strength');
+    }
+    await layout('.report-links button,.report-tools button,.morning-door-link');
     await layout(report);
     await marksClear(page);
     const things=page.locator('.morning-mail > details');
     assert.equal(await things.count(),2);
-    for(const thing of await things.all()){
-      await pickUp(page,thing);
+    for(const [index,thing] of (await things.all()).entries()){
+      await press('.dawn-left');
+      assert.equal(await thing.locator('summary:focus').count(),1);
+      assert.match(await page.locator('.dawn-left').innerText(),new RegExp(index+' / 2'));
+      await page.keyboard.press('Enter');
+      await thing.locator('.held-sheet[open]').waitFor();
       await putBack(page);
     }
     assert.ok(await page.locator('.dawn-left').isHidden());
@@ -179,7 +192,11 @@ try {
     await page.keyboard.press('Escape');
     await press(next);
     await page.locator('.yard-frame').waitFor({timeout:4500});
-    assert.equal(await page.evaluate(async()=>window.__app.scene.view.zoom===(await import('/src/render/yard-depth.ts')).YARD_OVERVIEW),true);
+    // The full-screen desktop yard and the compact yard use different overviews.
+    assert.equal(await page.evaluate(async()=>{
+      const {DayScene}=await import('/src/scenes/day.ts');
+      return window.__app.scene.view.zoom===new DayScene(window.__app).view.zoom;
+    }),true);
     await page.waitForFunction(()=>!window.__app.pendingScene&&window.__app.fade===0);
     if(width===1280){
       await show('five');

@@ -3,6 +3,7 @@ import { clockLabel } from '../core/game';
 import { repairNeed, repairSupplies } from '../core/repair-supplies';
 import type { GameState } from '../core/types';
 import { el } from '../engine/dom';
+import { dayKey } from '../engine/bindings';
 import { describeCost, line as L } from '../engine/i18n';
 import { costLine } from './common';
 import type { PlaceThings } from './place-things';
@@ -13,11 +14,11 @@ export function supplyButton(toggle: () => void) {
   const icon = el('img');
   icon.src = repairIcon;
   icon.alt = '';
-  const button = el('button', { class: 'btn supply-toggle', title: title + ' (T)', onClick: toggle }, [
+  const button = el('button', { class: 'btn supply-toggle', title: title + ' (' + dayKey('supplies') + ')', onClick: toggle }, [
     icon, el('span', { text: L('Travaux', 'Repairs') }),
   ]);
   button.setAttribute('aria-label', title);
-  button.setAttribute('aria-keyshortcuts', 'T');
+  button.setAttribute('aria-keyshortcuts', dayKey('supplies'));
   return button;
 }
 

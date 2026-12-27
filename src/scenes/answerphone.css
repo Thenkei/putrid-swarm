@@ -11,6 +11,19 @@
   box-shadow: inset 0 0 0 1px #ff9465, 0 1px 5px #160600;
 }
 .band-desk .tape-unread { position: absolute; top: 4px; right: 4px; }
+.band-desk .just-recorded {
+  background:#b43e1d; box-shadow:inset 0 0 0 1px #ffcd8b, 0 0 0 2px #4e190e, 0 0 9px #ff743b;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .band-desk .just-recorded::before {
+    content:''; position:absolute; inset:-2px; border:2px solid #ffc278; border-radius:50%;
+    pointer-events:none; opacity:0; animation:tape-arrival .68s .3s ease-out 2;
+  }
+  @keyframes tape-arrival {
+    12% { opacity:1; }
+    to { transform:scale(1.85); opacity:0; }
+  }
+}
 dialog.phone-room[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -19,6 +32,23 @@ dialog.phone-room[open] {
   overflow: hidden;
 }
 .phone-room header { gap: 12px; }
+.phone-room .band-exit:is(:hover, :focus-visible) { color: #ffce75; }
+.phone-room .band-phone .band-point { background: none; }
+.phone-room .band-phone .band-point:hover:not(:focus-visible) { outline: none; }
+.band-phone .band-point:not(:first-of-type,.seen)::before {
+  content: ''; position: absolute; width: 18px; height: 18px; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); background: #fff3bb;
+  clip-path: polygon(50% 0,60% 39%,100% 50%,61% 60%,50% 100%,39% 60%,0 50%,38% 39%);
+}
+.band-phone .band-point { filter: drop-shadow(0 1px 2px #241606) drop-shadow(0 0 4px #ffb34e); }
+@media (hover: hover) {
+  .band-phone .band-point:is(:hover,:focus-visible)::after {
+    content: attr(aria-label); position: absolute; z-index: 1; bottom: calc(50% + 15px); left: 50%;
+    transform: translateX(-50%); padding: 6px 10px; white-space: nowrap; border: 1px solid #c08b47;
+    background: #21160e; color: #ffe4ad; font: 18px/1.2 var(--hud-font); border-radius: 4px; pointer-events: none;
+  }
+  .band-phone .band-point:nth-of-type(n+3)::after { left: auto; right: 0; transform: none; }
+}
 .phone-room h2 { text-align: right; }
 .phone-room .band-exit { min-height: 44px; flex: none; }
 .phone-room .band-body {
@@ -83,13 +113,35 @@ dialog.phone-room[open] {
 }
 .tape-list .unheard::before { background: #ff6946; box-shadow: 0 0 6px #f8310c; }
 .tape-list .unheard { border-color: #d29f58; background: linear-gradient(#59402b, #3c2616); }
-.tape-menu:has(.tape-tabs button:last-child[aria-pressed=true]) .tape-list .btn::before {
+.tape-objects .btn::before {
   border-radius: 1px;
   width: 12px;
   height: 15px;
   background: #885735;
   border: 2px solid #f1d8a8;
   transform: rotate(-6deg);
+}
+.tape-objects :is(.tape-thumbnail, .band-print-image) { display:none; }
+.tape-objects .seen::after { content:'✓' / ''; margin-left:auto; padding-inline:5px; color:#e7dc9f; }
+.tape-objects .btn[data-memory=box] .tape-thumbnail { background-position:61% 27%; }
+.tape-objects .btn[data-memory=date] .tape-thumbnail { background-position:99% 7%; }
+.tape-objects .btn[data-memory=car] .tape-thumbnail { background-position:95% 99%; }
+.tape-objects .btn[data-memory=bike] .tape-thumbnail {
+  background: #392414 url('../assets/paper-bread-bag.webp') center / contain no-repeat;
+}
+.phone-room .tape-list .btn:is(:hover,:focus-visible) { border-color:#ffcd7d; filter:brightness(1.09); }
+.phone-room .tape-list .btn:is(:hover,:focus-visible) .tape-reels {
+  box-shadow:inset 0 2px 6px #0009, 0 0 0 1px #ffcb78; position:relative;
+}
+@media (min-width:860px) and (max-width:1050px) and (min-height:601px) and (orientation:landscape) {
+  .phone-room .tape-menu .tape-list { gap:8px; }
+  .phone-room .tape-menu .tape-list .btn:not(:only-child):has(.tape-label) { padding:5px 7px; }
+  .phone-room .tape-menu .tape-list .btn:not(:only-child) .tape-label { padding:4px 8px; }
+  .phone-room .tape-list .btn:not(:only-child) .tape-reels { display:none; }
+}
+.tape-list .btn:is(:hover,:focus-visible) .tape-reels::after {
+  content:''; position:absolute; width:.64em; height:.76em; background:#ffda90;
+  left:50%; top:50%; transform:translate(-45%,-50%); clip-path:polygon(0 0,100% 50%,0 100%);
 }
 .phone-room .tape-player { grid-template-rows: auto minmax(0, 1fr) auto; }
 .tape-player > small, .tape-count { font: 500 1.02em/1.12 var(--hud-font); letter-spacing: .045em; }
@@ -244,5 +296,57 @@ dialog.phone-room[open] {
     background: radial-gradient(circle at 15% 65%, #0c0a08 4px, transparent 5px),
       radial-gradient(circle at 85% 65%, #0c0a08 4px, transparent 5px), #3b342a;
     clip-path: polygon(6% 0,94% 0,100% 100%,0 100%);
+  }
+}
+
+/* Multiple cassettes lie spine up. The shuffled snapshots only reveal their
+   printed side once Hugo has actually turned the keepsake over. */
+@media (min-width: 860px) and (min-height: 601px) and (orientation: landscape) {
+  .phone-room header { background:linear-gradient(#110d09,#21170f); }
+  .phone-room header h2 { font:600 20px/1 var(--hud-font); letter-spacing:.08em; text-transform:uppercase; }
+  .phone-room .band-exit { font:20px/1.1 var(--hud-font); }
+  .phone-room .band-exit::after, .phone-room .tape-controls .btn::after {
+    content:'Esc' / ''; display:inline-block; font:600 15px/1 var(--hud-font);
+    text-transform:none; letter-spacing:0; border:1px solid currentColor; border-radius:3px;
+    padding:3px 5px; margin-left:8px;
+  }
+  .phone-room .tape-controls .btn::after { content:'←' / ''; margin-left:0; }
+  .phone-room .tape-controls .btn:nth-child(2)::after { content:'R' / ''; }
+  .phone-room .tape-controls .btn:last-child::after { content:'→' / ''; }
+  .phone-room .tape-controls .btn:disabled::after { display:none; }
+  .phone-room .tape-list { gap:14px; }
+  .phone-room .tape-list .btn:not(:only-child):has(.tape-label) {
+    border-radius:5px; background:linear-gradient(#473e30,#211d18); border-color:#735b41;
+    padding:9px; gap:9px; box-shadow:inset 0 2px 0 #f7ce9a42, 0 3px #0e0906, 0 5px 12px #10090561;
+  }
+  .phone-room .tape-list .btn:not(:only-child) .tape-label {
+    padding:6px 10px; flex:1; font-size:clamp(16px,1.45vw,19px); letter-spacing:.025em;
+    background:linear-gradient(175deg,#e1cca0,#bc9c6a); color:#321e0c;
+    border-radius:3px; border-left:5px solid #5b614d;
+  }
+  .phone-room .tape-list .btn.unheard:not(:only-child) .tape-label {
+    background:linear-gradient(175deg,#fff1ce,#edd198); border-color:#b2472c;
+  }
+  .phone-room .tape-list .btn:not(:only-child) .tape-label small {
+    color:#39200f; font:italic 16px/1.1 Georgia,serif;
+  }
+  .phone-room .tape-list .btn:not(:only-child):is(:hover,:focus-visible) { border-color:#ffc16a; }
+  .phone-room .tape-objects .btn {
+    background:none; border:none; border-bottom:1px dashed #846347;
+    gap:16px; border-radius:0; box-shadow:none; padding:7px; text-transform:none;
+    font:clamp(21px,2.1vw,26px)/1.14 'La Belle Aurore',cursive;
+  }
+  .tape-objects .btn:is(:hover,:focus-visible) { background:#ffc06616; }
+  .tape-objects .btn::before { display:none; }
+  .tape-objects .btn :is(.tape-thumbnail, .band-print-image) {
+    display:block; flex:none; transform:rotate(-3deg); width:clamp(64px,6.4vw,86px);
+    aspect-ratio:1.5; outline:3px solid #f7e5bf; box-shadow:1px 4px 5px #0b0402; clip-path:none;
+  }
+  .tape-objects .btn:nth-child(2n) :is(.tape-thumbnail, .band-print-image) { transform:rotate(3deg); }
+  .tape-objects .tape-thumbnail {
+    background-image:url('../assets/band-desk.webp'); background-size:390% auto;
+  }
+  .phone-room .band-body .tape-controls .btn:last-child {
+    background:linear-gradient(#ffc24d,#e08a17); border-color:#7a4a0a; color:#201405;
   }
 }

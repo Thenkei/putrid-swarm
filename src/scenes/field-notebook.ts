@@ -3,7 +3,9 @@ import { journalDate, writeNote } from '../core/journal';
 import type { JournalLine, LocationId } from '../core/types';
 import type { App } from '../engine/app';
 import { el } from '../engine/dom';
-import { line as L, S } from '../engine/i18n';
+import { dayKey } from '../engine/bindings';
+import { fmt, line as L, S } from '../engine/i18n';
+import { svg } from '../engine/svg';
 import { calmMotion } from '../render/lighting';
 import { reachableNotes } from './outing-notes';
 import { notebookPage } from './garage-key-art';
@@ -15,6 +17,15 @@ import './field-notebook.css';
 
 const readLines = new WeakSet<JournalLine>();
 const seenPrints = new WeakSet<JournalLine>();
+
+function penMark(shape: 'map' | 'write' | 'search') {
+  const paths = {
+    map: 'M12 21S5 14 5 9a7 7 0 1 1 14 0c0 5-7 12-7 12ZM9.5 9a2.5 2.5 0 1 0 5 0 2.5 2.5 0 0 0-5 0',
+    write: 'M3 21l1-5L17 3q2-2 4 0t0 4L8 20Zm2-6 4 4m5-13 4 4',
+    search: 'M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0m12 5 6 6',
+  };
+  return svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'notebook-mark' }, [svg('path', { d: paths[shape] })]);
+}
 
 /** Uncover the ink along each actual line of handwriting, including when a sentence wraps on a phone. */
 function writeOn(p: HTMLElement, line: JournalLine) {
@@ -50,7 +61,10 @@ function print(p: EvidencePicture, fallback: string) {
     img.style.height = (100 / h) + '%';
     img.style.left = (-100 * x / w) + '%';
     img.style.top = (-100 * y / h) + '%';
-    img.addEventListener('load', () => { crop.style.aspectRatio = String(img.naturalWidth * w / (img.naturalHeight * h)); });
+    img.addEventListener('load', () => {
+      crop.style.aspectRatio = String(img.naturalWidth * w / (img.naturalHeight * h));
+      crop.style.setProperty('--crop-ratio', crop.style.aspectRatio);
+    });
     figure.append(crop);
   } else figure.append(img);
   img.src = p.url;
@@ -75,12 +89,15 @@ function settlePrint(figure: HTMLElement, line: JournalLine): void {
  * This also handles a pause menu on top of a scene with its own notebook. */
 export function bindNotebookShortcut(app: App) {
   window.addEventListener('keydown', event => {
-    if (event.key.toLowerCase() !== 'n' || event.repeat || event.isComposing || event.defaultPrevented
+    if (event.key.toUpperCase() !== dayKey('notebook') || event.repeat || event.isComposing || event.defaultPrevented
       || event.altKey || event.ctrlKey || event.metaKey || app.pointer.down) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=range]), textarea, select'))) return;
     const buttons = app.ui.querySelectorAll<HTMLButtonElement>('.notebook-open:enabled, .notebook-close:enabled');
     for (const button of buttons) {
+      // The current scene may need this physical key. Its pause menu and
+      // the notebook's own close button still have independent shortcuts.
+      if (button.dataset.localKeys?.split(' ').includes(event.code)) continue;
       const r = button.getBoundingClientRect();
       if (!r.width || !r.height || !button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) continue;
       event.preventDefault();
@@ -95,9 +112,10 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
   const title = L('Carnet de terrain', 'Field notebook');
   const shelf = !!planTrip;
   const button = el('button', { class: shelf ? 'notebook-open notebook-shelf' : 'btn notebook-open',
-    title: title + ' (N)', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
+    title: title + ' (' + dayKey('notebook') + ')', text: shelf ? '' : L('Carnet', 'Notebook'), onClick: open });
   button.setAttribute('aria-label', title);
-  button.setAttribute('aria-keyshortcuts', 'N');
+  button.setAttribute('aria-keyshortcuts', dayKey('notebook'));
+  button.dataset.key = dayKey('notebook');
   button.setAttribute('aria-haspopup', 'dialog');
 
   function open() {
@@ -119,15 +137,18 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     };
     const close = el('button', { class: 'notebook-close', text: L('Refermer', 'Close notebook'), onClick: () => dialog.close() });
     close.setAttribute('aria-label', close.textContent!);
-    close.setAttribute('aria-keyshortcuts', 'N Escape');
+    close.setAttribute('aria-keyshortcuts', dayKey('notebook') + ' Escape');
+    close.dataset.key = dayKey('notebook');
     const index = el('nav', { class: 'notebook-index' });
     index.setAttribute('aria-label', L('Pages du carnet', 'Notebook pages'));
     const leaf = el('article', { class: 'notebook-leaf' });
     const dayName = (day: number) => day ? s.weekday[weekdayOf(day)] : L('Sans date', 'Undated');
     const dayLabel = (day: number) => day ? L('Jour ', 'Day ') + day : dayName(day);
-    const look = el('button', { class: 'notebook-lookup', text: 'Index', onClick: () => toggleIndex() });
+    const look = el('button', { class: 'notebook-lookup', title: L('Chercher', 'Search') + ' (Ctrl+F)', onClick: () => toggleIndex() },
+      [penMark('search'), 'Index']);
+    look.setAttribute('aria-keyshortcuts', 'Control+f Meta+f /');
     look.setAttribute('aria-pressed', 'false');
-    const write = el('button', { class: 'notebook-write', text: L('Écrire', 'Write'), onClick: addNote });
+    const write = el('button', { class: 'notebook-write', onClick: addNote }, [penMark('write'), L('Écrire', 'Write')]);
     write.title = L('Écrire une ligne pour aujourd’hui', 'Write a line for today');
     write.setAttribute('aria-label', write.title);
     const trips = reachableNotes(state);
@@ -135,7 +156,11 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     const catalog = notebookIndex(() => [
       ...trips.map((n, i) => ({ id: 'trip.' + i, day: today.day, date: beforeDark, topic: s.location[n.place].name, words: n.words })),
       ...indexRows(lines(), entries, topics, day => day ? dayLabel(day) + ' · ' + dayName(day) : dayName(day)),
-    ], row => turn(row.day, row.id, undefined, true));
+    ], row => turn(row.day, row.id, undefined, true), id => {
+      const entry = entries.get(id);
+      if (entry?.tracing !== undefined) return notebookPage(state.seed, entry.tracing);
+      if (entry?.picture) return print(entry.picture, entry.text);
+    });
     const pageFrame = el('div', { class: 'notebook-page-frame' }, [leaf, catalog.root]);
     const bookmark = el('aside', { class: 'notebook-binding' }, [
       el('h2', { text: L('Mon carnet', 'My notebook') }), el('span', { class: 'notebook-owner', text: 'Hugo' }),
@@ -145,6 +170,7 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     dialog.setAttribute('aria-label', title);
     let activeDay: number | undefined;
     let turning: HTMLElement | null = null;
+    let unfolded = false;
 
     function size(input: HTMLTextAreaElement) {
       input.style.height = 'auto';
@@ -243,13 +269,33 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
       let target: HTMLElement | undefined;
       if (day === today.day && trips.length) {
         const leads = el('section', { class: 'notebook-entry outing-notes' }, [el('h4', { text: beforeDark })]);
-        trips.forEach(({ place, words, tag }, i) => {
-          const note = el('p', { data: { entry: 'trip.' + i, ...(tag && { lead: tag }) } }, [el('strong', { text: s.location[place].name }), ' · ', words]);
-          if (planTrip) note.append(el('button', { class: 'notebook-trip', data: { place },
-            text: L('Voir sur la carte', 'Show on map'), onClick: () => { dialog.close(); planTrip(place); } }));
-          if (note.dataset.entry === anchor) target = note;
-          leads.append(note);
+        const notes = trips.map(({ place, words, tag }, i) => {
+          const label = s.location[place].name;
+          const name = planTrip ? el('button', { class: 'notebook-trip', data: { place },
+            title: L('Voir sur la carte', 'Show on map'), onClick: () => { dialog.close(); planTrip(place); } },
+          [penMark('map'), label]) : el('strong', { text: label });
+          if (planTrip) name.setAttribute('aria-label', label + ' · ' + name.title);
+          const note = el('p', { data: { entry: 'trip.' + i, ...(tag && { lead: tag }) } }, [name, ' ', words]);
+          if (note.dataset.entry === anchor) {
+            target = note;
+            if (i >= 2) unfolded = true;
+          }
+          return note;
         });
+        leads.append(...notes);
+        // Leave room for today's writing. Looking up a hidden lead always unfolds it.
+        if (notes.length > 2) {
+          const more = el('button', { class: 'notebook-more', onClick: () => fold(!unfolded) });
+          const fold = (open: boolean) => {
+            unfolded = open;
+            more.setAttribute('aria-expanded', String(open));
+            more.textContent = open ? L('Replier', 'Fold up')
+              : fmt(L('+ {n} {n:piste|pistes}', '+ {n} more {n:lead|leads}'), { n: notes.length - 2 });
+            for (const note of notes.slice(2)) note.hidden = !open;
+          };
+          fold(unfolded);
+          leads.append(more);
+        }
         leaf.append(leads);
       }
       let previous = '';
@@ -339,12 +385,14 @@ export function notebookButton(app: App, preferred?: string, onRead?: (open: boo
     viewport?.addEventListener('scroll', fitKeyboard);
     dialog.addEventListener('keydown', e => {
       e.stopPropagation();
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+      const typing = e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement;
+      if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') ||
+          (!typing && e.key === '/' && !e.altKey && !e.ctrlKey && !e.metaKey)) {
         e.preventDefault();
         toggleIndex(true);
         return;
       }
-      if (!catalog.root.hidden || e.target instanceof HTMLTextAreaElement || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (!catalog.root.hidden || typing || e.altKey || e.metaKey || e.ctrlKey) return;
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
         e.preventDefault();
         const i = days.indexOf(activeDay!) + (e.key === 'ArrowRight' ? 1 : -1);

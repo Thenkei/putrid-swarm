@@ -7,7 +7,8 @@ import type { Trail } from '../core/yard-forecast';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { fmt, line as L, S } from '../engine/i18n';
-import { DIGIT_CODES, NUMPAD_CODES, TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
+import { trapKeyLabels } from '../engine/keys';
+import { cameraLabel, cameraKeys, trapKeys, nightSlot } from '../engine/bindings';
 import { trapCue } from './trap-camera';
 import { recentTrap, trapEffect, trapMessage, visibleEffect } from './trap-result';
 import { DrillCamera } from './drill-camera';
@@ -39,8 +40,8 @@ export class DrillPanel {
   private readonly route = el('span', { class:'drill-route' });
   private readonly sectors = SECTOR_IDS.map((side, i) => {
     const button = el('button', { data: { controls:side }, onClick: () => this.selectControls(side) },
-      [el('kbd', { text:String(i+1) }), S().sector[side]]);
-    button.setAttribute('aria-keyshortcuts', String(i+1));
+      [el('kbd', { text:cameraLabel(i) }), S().sector[side]]);
+    button.setAttribute('aria-keyshortcuts', cameraLabel(i));
     return button;
   });
   private readonly energy = el('span');
@@ -61,10 +62,10 @@ export class DrillPanel {
     this.sync();
   } });
 
-  constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void) {
+  constructor(private readonly state: GameState, sector: SectorId, private readonly leave: (path?: Trail) => void, private readonly desktop = false) {
     const title = L('Essai à blanc', 'Practice run');
     const close = el('button', { class: 'drill-close', text: L('Retour à la cour', 'Back to yard'), onClick: () => this.close() });
-    const trace = el('button', { class: 'drill-trace', text: L('Voir le trajet', 'Show route'),
+    const trace = el('button', { class: 'drill-trace', text: desktop ? L('Voir la porte', 'View door') : L('Voir le trajet', 'Show route'),
       onClick: () => this.close(this.run.trail) });
     const tabs = SECTOR_IDS.map(side => el('button', {
       text: S().sector[side], data:{ side }, onClick: () => {
@@ -115,14 +116,14 @@ export class DrillPanel {
   onKeyDown(event: KeyboardEvent) {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const { controls, manual } = this.run;
-    const side = SECTOR_IDS[DIGIT_CODES.findIndex((code,i) => event.code === code || event.code === NUMPAD_CODES[i])];
+    const side = SECTOR_IDS[nightSlot(cameraKeys, event)];
     if (side) {
       event.preventDefault();
       this.selectControls(side);
       return;
     }
     if (this.pages.keyDown(event, controls, manual.length)) return;
-    const slot = TRAP_KEY_CODES.findIndex(code => code === event.code);
+    const slot = nightSlot(trapKeys, event);
     if (slot < 0) return;
     const trap = this.pages.visible(controls, manual)[slot];
     if (trap) this.fire(trap.id);
@@ -235,6 +236,7 @@ export class DrillPanel {
       case 'ready': return run.path.cover
         ? fmt(L('{n} {n:piège|pièges} à portée · Arrêtez les trois villageois avant la porte.',
           '{n} {n:trap|traps} in range · Stop all three villagers before the door.'), { n:run.path.cover })
+        : this.desktop ? L('Aucun piège à portée. Renforcez cette porte.', 'No traps in range. Reinforce this door.')
         : L('Aucun piège à portée. « Voir le trajet » permet de préparer cette défense dans la cour.',
           'No traps in range. Choose “Show route” to defend this approach in the yard.');
       case 'paused': return L('Essai en pause.', 'Practice paused.');

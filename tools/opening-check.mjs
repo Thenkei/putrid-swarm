@@ -42,7 +42,7 @@ function issues(touch) {
 
 async function tour(lang, touch) {
   const first = touch ? [390,844] : [1280,720];
-  const sizes = touch ? layouts.slice(0,-1) : [layouts[3], ...layouts.slice(-3)];
+  const sizes = touch ? layouts : [layouts[3], ...layouts.slice(-3)];
   const page = await browser.newPage({ locale:lang, hasTouch:touch, isMobile:touch, reducedMotion:touch?'reduce':'no-preference',
     viewport:{width:first[0],height:first[1]} });
   page.on('pageerror', e => errors.push(e.message));
@@ -73,7 +73,7 @@ async function tour(lang, touch) {
     await page.waitForTimeout(300);
   };
   try {
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
     if (touch) { await check('touch'); await tap('.gate button'); }
     await ready('.notice button');
     await page.waitForTimeout(300);
@@ -82,12 +82,20 @@ async function tour(lang, touch) {
     await ready(menu('start'));
     await page.waitForTimeout(300);
     await check('desk');
-    assert(await page.locator(menu('continue')).isDisabled());
+    assert.equal(await page.locator(menu('continue')).count(), 0, 'No continue without a save');
+    assert.deepEqual(await page.locator('.menu button').evaluateAll(nodes=>nodes.map(b=>b.dataset.menuItem)),['start','options']);
     await tap(menu('options'));
+    await ready('.crt-version');
     await check('options');
     await tap(menu('language'));
     assert.notEqual(await page.locator('html').getAttribute('lang'),lang);
     await tap(menu('language'));
+    await page.locator(menu('music')).focus();
+    const music=await page.locator(menu('music')).getAttribute('aria-pressed');
+    await press('ArrowRight');
+    assert.notEqual(await page.locator(menu('music')).getAttribute('aria-pressed'),music);
+    await press('ArrowLeft');
+    assert.equal(await page.locator(menu('music')).getAttribute('aria-pressed'),music);
     await tap(menu('volume'));
     assert.match(await page.locator('.crt-volume').innerText(),/75/);
     if (touch) await tap(menu('volume-up')); else await press('ArrowRight');
@@ -144,6 +152,8 @@ async function tour(lang, touch) {
     await page.reload();
     await boot();
     await ready(menu('rewind'));
+    await press('Home');
+    assert.equal(await focus(),'continue');
     assert((await page.locator('.crt-note').innerText()).includes(clockLabel(9.5)));
     await check('resume');
     await tap(menu('options'));
@@ -163,6 +173,8 @@ async function tour(lang, touch) {
     await ready('.ending-album[open]');
     await press('Escape');
     await ready(menu('start'));
+    await tap(menu('credits'));
+    await ready('.credits');
     console.log(lang, sizes.length, 'layouts, intro, volume, continue, save protection, album');
   } finally { await page.close(); }
 }

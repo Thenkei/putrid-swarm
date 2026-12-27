@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './pin-board.css';
 import { PIN_FUMBLE, PinLock, type PinEvent, type PinShape } from '../core/pin-lock';
 import type { Rng } from '../core/rng';
@@ -101,7 +102,7 @@ export function pinBoard(desk: SearchDesk, spot: string, shape: PinShape, rng: R
   desk.hint(s.hint, fmt(s.allowance, { free: lock.free, duration: durationLabel(PIN_FUMBLE.minutesPerPush / 60) }));
   if (desk.resume?.kind === 'pins') lock.resume(desk.resume.held, desk.resume.height, desk.resume.pushes);
   let lost = desk.lostBefore;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const apart = Math.min(APART, (WINDOW.right - WINDOW.left - 24) / shape.pins);
   const columns = lock.cuts.map((cut, pin) => pinView(WINDOW.middle + (pin - (shape.pins - 1) / 2) * apart, cut, shape.play));

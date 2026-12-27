@@ -257,6 +257,9 @@ async function visit(lang,touch) {
     await page.locator('.find-thought').waitFor();
     assert.match(await text('.find-thought'),/temps de réparer|time for repairs/);
     assert.equal(await page.locator('.loot-pop .find-portrait').getAttribute('data-item'),'wood');
+    const delays=await page.locator('.loot-pop, .loot-pop .find-portrait')
+      .evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).animationDelay));
+    assert.deepEqual(delays,['0s','0s'],'the haul and its portrait appear together on collection');
     await page.waitForTimeout(touch?80:1050);
     const pop=await page.locator('.loot-pop').boundingBox();
     assert.ok(pop.x>=0&&pop.y>=0&&pop.x+pop.width<=viewport.width&&pop.y+pop.height<=viewport.height);

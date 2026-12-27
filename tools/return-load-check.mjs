@@ -31,6 +31,13 @@ async function tour(lang,width,height) {
   const click=selector=>page.locator(selector).click();
   const press=key=>page.keyboard.press(key);
   const wait=selector=>page.locator(selector).waitFor();
+  const guide=async()=>{
+    await page.keyboard.down('F1');
+    const rows=await page.locator('.key-guide[open] dt').evaluateAll(nodes=>Object.fromEntries(
+      nodes.map(n=>[n.textContent,n.nextElementSibling.textContent])));
+    await page.keyboard.up('F1');
+    return rows;
+  };
   const shot=async label=>{ if(dir) await page.screenshot({path:dir+'/'+lang+'-'+label+'.png'}); };
   const again=async state=>{
     if (state) await page.evaluate(({state,key})=>localStorage.setItem(key,JSON.stringify(state)),{state,key});
@@ -42,7 +49,8 @@ async function tour(lang,width,height) {
     await page.addInitScript(lang=>{
       for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
     },lang);
-    await page.goto(url);
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000});
+    await page.locator('[data-menu-item=options]').waitFor({timeout:90000});
     const checkSize = async () => {
       const bad = await page.locator('.travel-load,.return-item,.travel-controls button:visible,.travel-repairs button:visible')
         .evaluateAll(nodes=>nodes.filter(el=>{
@@ -54,7 +62,7 @@ async function tour(lang,width,height) {
     };
     const roadImage=()=>page.screenshot({clip:{x:0,y:Math.floor(height*.2),width,height:Math.floor(height*.4)}});
     const verifyDelivery=async (expected,bike=false)=>{
-      await wait('.tonight');
+      await wait('.yard-desk .topbar');
       const home=await read();
       assert.equal(home.where,'home');
       assert.equal(home.outing,null);
@@ -206,8 +214,49 @@ async function tour(lang,width,height) {
     await shot('short');
     await page.waitForFunction(k=>JSON.parse(localStorage.getItem(k)).where==='home',key);
     await verifyDelivery(arriveHome(leaveLocation(poor).value.state).value.state);
-    assert.deepEqual(errors,[]);
     console.log(lang,'empty boot, missed repair window and automatic unload OK');
+
+    // R and L already control the radio. A rebound boot keeps the same key
+    // as on site and leaves the displaced radio action available on C.
+    const boot=lang==='fr'?'L':'R';
+    await page.reload();
+    await click('[data-menu-item=options]');
+    await click('[data-menu-item=preferences]');
+    await click('button[data-page="1"]');
+    if (boot==='R') {
+      await click('.pc-bind[data-action=flip]');
+      await press('KeyJ');
+    }
+    await click('.pc-bind[data-action=boot]');
+    await press('Key'+boot);
+    assert.equal(await page.locator('.pc-bind[data-action=boot] kbd').innerText(),boot);
+    await again(shop);
+    await press('Key'+boot);
+    await wait('.stash[open]');
+    await press('Escape');
+    await click('.loc-leave button');
+    await wait('.fm-power');
+    assert.equal(await page.locator('.travel-inspect').getAttribute('aria-keyshortcuts'),boot);
+    assert.equal(await page.locator('.travel-inspect kbd').innerText(),boot);
+    assert.equal(await page.locator(boot==='R'?'.fm-power':'.fm-listen').getAttribute('aria-keyshortcuts'),'C');
+    const driving=await guide();
+    assert.equal(driving[lang==='fr'?'Coffre':'Boot'],boot);
+    await press('KeyC');
+    assert.equal(await page.locator('.travel-summary.reading').count(),0);
+    const radio=await page.locator('.fm-deck').evaluate(node=>node.classList.contains('fm-off'));
+    if (boot==='R') assert.equal(radio,false,'C turns on the radio');
+    await press('Key'+boot);
+    await wait('.travel-summary.reading .return-stock');
+    const parked=await guide();
+    const unload=await page.locator('.travel-skip').textContent();
+    assert.ok(parked[unload], 'F1 identifies the current unload action');
+    assert.ok(Object.values(parked).includes('T'), 'F1 includes the available repairs action');
+    assert.ok(!Object.values(parked).includes(boot), 'the boot is already open');
+    assert.equal((await read()).where,'road');
+    await press('Space');
+    await verifyDelivery(arriveHome(leaveLocation(shop).value.state).value.state);
+    assert.deepEqual(errors,[]);
+    console.log(lang,boot,'boot binding, radio collision and on-road/parked F1 OK');
   } catch(e) {
     await shot('error');
     throw e;

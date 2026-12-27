@@ -41,6 +41,7 @@ import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/
 import { assetUrl } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
+import { svg } from '../engine/svg';
 import { S, durationLabel, fmt, line } from '../engine/i18n';
 import { THRESHOLDS } from '../house-layout';
 import { applyDayGrade, calmMotion } from '../render/lighting';
@@ -77,6 +78,17 @@ const MARK_REACH = 110;
 const NAME_LINE = 46;
 /** Whether a pointer hovers here: a finger does not. */
 const HOVERS = typeof matchMedia === 'function' ? matchMedia('(hover: hover)') : null;
+
+const dawnIcons = {
+  dawn: 'M2 17h20M6 21h12M6 17a6 6 0 0 1 12 0M12 3v4M2 7l3 3M22 7l-3 3M1 13h2M23 13h-2',
+  house: 'M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10',
+  stopped: 'M9 19v-2C1 16 2 3 12 3s11 13 3 14v4H9zM8 11h1v2H8zM15 11h1v2h-1zM12 19v2',
+  shells: 'M4 20V6l3-3 3 3v14zM4 16h6M14 20V6l3-3 3 3v14zM14 16h6',
+  find: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6M10 7v6',
+};
+function dawnIcon(name: keyof typeof dawnIcons) {
+  return svg('svg', { class: 'dawn-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, [svg('path', { d: dawnIcons[name] })]);
+}
 
 interface YardInspection {
   readonly sector: SectorId;
@@ -195,7 +207,8 @@ export class MorningScene implements Scene {
 
     const silent = silentTraps(state);
     const broken = brokenAtDawn(state);
-    const row = (label: string, value: string, tone: '' | 'bad' | 'good' | 'warn' = ''): HTMLElement => el('tr', {}, [el('td', { text: label }), el('td', { class: tone, text: value })]);
+    const row = (label: string, value: string, tone: '' | 'bad' | 'good' | 'warn' = '', icon?: keyof typeof dawnIcons): HTMLElement =>
+      el('tr', {}, [el('td', {}, [icon && dawnIcon(icon), label]), el('td', { class: tone, text: value })]);
     const devicesRow = (kind: 'broken' | 'silent', items: DeviceInstance[], label: string, count = items.length) => {
       const result = row(label, String(count), kind === 'silent' ? 'warn' : count ? 'bad' : 'good');
       if (!items.length) return result;
@@ -209,7 +222,7 @@ export class MorningScene implements Scene {
       result.firstElementChild!.replaceChildren(button);
       return result;
     };
-    const house = row(s.morning.house, `${state.yard.houseHp} / ${HOUSE_MAX_HP}${report && report.houseDamage > 0 ? `  (−${report.houseDamage})` : ''}`, report && report.houseDamage > 0 ? 'bad' : 'good');
+    const house = row(s.morning.house, `${state.yard.houseHp} / ${HOUSE_MAX_HP}${report && report.houseDamage > 0 ? `  (−${report.houseDamage})` : ''}`, report && report.houseDamage > 0 ? 'bad' : 'good', 'house');
     house.className = 'morning-house';
     // Keep the actual inspection controls in the short report. Rank breached
     // doors first, then the worst loss of the night, without moving the rows.
@@ -217,8 +230,10 @@ export class MorningScene implements Scene {
       .sort((a, b) => Number(state.yard.barricades[b].hp <= 0) - Number(state.yard.barricades[a].hp <= 0)
         || (report?.barricadeDamage[b] ?? 0) - (report?.barricadeDamage[a] ?? 0))[0];
     const losses = devicesRow('broken', broken, s.morning.devices, report?.devicesBroken ?? 0);
-    const stopped = row(s.morning.kills, String(kills), 'good');
-    const shells = row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn');
+    const stopped = row(s.morning.kills, String(kills), 'good', 'stopped');
+    const shells = row(s.morning.shells, `${shellsOf(state)}${report?.shellsFired ? `  (−${report.shellsFired})` : ''}`, shellStage(shellsOf(state)) === 'plenty' ? '' : 'warn', 'shells');
+    stopped.classList.add('morning-count');
+    shells.classList.add('morning-count');
     if (report?.houseDamage) house.classList.add('dawn-key');
     if (report?.devicesBroken) losses.classList.add('dawn-key');
     if (!worst && !report?.devicesBroken && !report?.houseDamage) stopped.classList.add('dawn-key');
@@ -245,8 +260,10 @@ export class MorningScene implements Scene {
         const label = fmt(s.day.door, { sector: s.sector[sector] });
         const detail = `${barricade.hp} / ${max}${lost > 0 ? `  (−${lost})` : ''}`;
         const threshold = THRESHOLDS[sector];
-        const button = el('button', { class: 'morning-door-link', text: label, data: { sector },
-          onClick: () => this.inspect({ sector, spot: { x: threshold.gx, y: threshold.gy }, label, detail }, button) });
+        const button = el('button', { class: 'morning-door-link', data: { sector },
+          onClick: () => this.inspect({ sector, spot: { x: threshold.gx, y: threshold.gy }, label, detail }, button) },
+          [el('span', { class: 'report-label', text: label }), el('span', { class: 'door-label', text: s.sector[sector] })]);
+        button.setAttribute('aria-label', label + ' · ' + detail);
         button.setAttribute('aria-controls', this.inspectCaption.id);
         button.setAttribute('aria-expanded', 'false');
         const before = Math.min(max, barricade.hp + lost);
@@ -259,7 +276,9 @@ export class MorningScene implements Scene {
           track.style.setProperty('--door-before', `${before / max * 100}%`);
         }
         track.setAttribute('aria-hidden', 'true');
-        return el('tr', { class: sector === worst ? 'morning-door dawn-key' : 'morning-door' }, [el('th', {}, [button]), el('td', { class: barricade.hp <= 0 ? 'bad' : lost > 0 ? 'warn' : '', text: detail }, [track])]);
+        return el('tr', { class: sector === worst ? 'morning-door dawn-key' : 'morning-door' }, [el('th', {}, [button]), el('td', {
+          class: barricade.hp <= 0 ? 'bad' : lost > 0 ? 'warn' : '',
+        }, [el('span', { class: 'report-label', text: detail }), el('span', { class: 'door-label', text: barricade.hp + ' / ' + max }), track])]);
       }),
     ];
 
@@ -272,7 +291,16 @@ export class MorningScene implements Scene {
     const dark = chapter !== null ? report?.cameraLost ?? null : null;
     if (dark) rows.push(row(fmt(s.night.cam, { i: String(SECTOR_IDS.indexOf(dark) + 1).padStart(2, '0'), name: s.sector[dark] }), s.morning.signal, 'bad'));
     // What the night left is not marked on the picture: the report only says how much of it is still to be found.
-    const left = el('p', { class: 'note dawn-left' });
+    const left = el('button', { class: 'dawn-left', onClick: () => {
+      if (this.inspecting) this.closeInspection(false);
+      if (this.cassette && !this.cassette.root.hidden) this.cassette.close();
+      const unread = this.marks.find(({ thing }) => !thing.classList.contains('held-read'));
+      if (!unread) return;
+      unread.summary.focus();
+      unread.summary.classList.add('located');
+      unread.summary.addEventListener('blur', () => unread.summary.classList.remove('located'), { once: true });
+      name(unread.summary);
+    } });
     left.hidden = true;
     this.nextLabel = chapter ? s.chapter[chapter].go : fmt(s.morning.next, { n: state.day + 1 });
     this.nextButton = el('button', { class: 'btn btn-primary', text: this.nextLabel, onClick: () => this.next() });
@@ -291,10 +319,23 @@ export class MorningScene implements Scene {
       this.layMarksAgain();
     } });
     expand.setAttribute('aria-expanded', 'false');
+    expand.setAttribute('aria-controls', 'morning-details');
+    const day = fmt(s.day.day, { n: state.day + 1, weekday: s.weekday[weekdayOf(state.day + 1)] });
+    const tools = el('div', { class: 'report-tools' }, [
+      nightTraces(this.app.ui, state, {
+        label: line('Voir sur place', 'Inspect spot'),
+        inspect: (target, dialog, button) => {
+          dialog.close();
+          this.inspect(target, button);
+        },
+      }),
+      this.sites.length ? el('button', {
+        class: 'repairs-open', text: line('Réparations', 'Plan repairs') + ' · ' + this.sites.length,
+        onClick: () => this.planRepairs(),
+      }) : null,
+    ]);
     const card = el('div', { class: `card report compact${chapter ? ' tight' : ''}` }, [
-      el('h2', { text: s.morning.title }),
-      // The morning belongs to the day that is about to start: its number and its weekday, then the night behind it.
-      el('p', { text: `${fmt(s.day.day, { n: state.day + 1, weekday: s.weekday[weekdayOf(state.day + 1)] })} — ${fmt(s.morning.survived, { n: night })}` }),
+      el('h2', {}, [dawnIcon('dawn'), day, el('small', { text: fmt(s.morning.survived, { n: night }) })]),
       // Rows and notes scroll under the action row, so a long chapter note never pushes its button off the card.
       el('div', { class: 'report-body' }, [
         chapter ? el('p', { class: 'note alarm', text: yardFirst
@@ -306,22 +347,11 @@ export class MorningScene implements Scene {
           text: line('Coin télé · ', 'TV corner · ') + durationLabel(TAPE_FREE_HOURS) +
             line(' pour dégager la bande et enregistrer la nuit prochaine.', ' to free the tape and record the next night.'),
         }) : null,
-        nightTraces(this.app.ui, state, {
-          label: line('Voir sur place', 'Inspect spot'),
-          inspect: (target, dialog, button) => {
-            dialog.close();
-            this.inspect(target, button);
-          },
-        }),
-        this.sites.length ? el('button', {
-          class: 'repairs-open', text: line('Prévoir les réparations', 'Plan repairs') + ' · ' + this.sites.length,
-          onClick: () => this.planRepairs(),
-        }) : null,
         el('table', {}, rows),
-        el('p', { class: 'note', text: bossLine }),
-        left,
+        el('p', { class: boss || invoice || whistle ? 'note' : 'note quiet', text: bossLine }),
+        tools,
       ]),
-      expand,
+      el('div', { class: 'report-links' }, [expand, left]),
       yardFirst && el('button', { class: 'dawn-yard', text: line('Passer d’abord par la cour', 'Check the yard first'), onClick: () => {
         const day = yardBeforeShed(this.state);
         if (day === this.state) return;
@@ -487,7 +517,7 @@ export class MorningScene implements Scene {
       if (summary) named.replaceChildren(el('b', { text: summary.textContent ?? '' }), line('Cliquer pour lire', 'Click to read'));
     };
     letters.addEventListener('pointerover', event => name((event.target as Element).closest<HTMLElement>('.morning-mail > details > summary')));
-    letters.addEventListener('pointerout', () => name(letters.querySelector<HTMLElement>(':scope > details > summary:focus-visible')));
+    letters.addEventListener('pointerout', () => name(letters.querySelector<HTMLElement>(':scope > details > summary:is(:focus-visible,.located)')));
     letters.addEventListener('focusin', event => { if ((event.target as Element).matches('summary:focus-visible')) name(event.target as HTMLElement); });
     letters.addEventListener('focusout', () => name(null));
     this.marks = [...letters.querySelectorAll<HTMLDetailsElement>(':scope > details')].flatMap((thing) => {
@@ -499,9 +529,8 @@ export class MorningScene implements Scene {
     const tellLeft = () => {
       const all = this.marks.length, n = this.marks.filter(({ thing }) => !thing.classList.contains('held-read')).length;
       left.hidden = n === 0;
-      left.textContent = n === all
-        ? (n === 1 ? line('La nuit a laissé une chose derrière elle.', 'The night left one thing behind.') : fmt(line('La nuit a laissé {n} choses derrière elle.', 'The night left {n} things behind.'), { n }))
-        : (n === 1 ? line('Encore une à trouver.', 'One more to find.') : fmt(line('Encore {n} à trouver.', '{n} more to find.'), { n }));
+      left.replaceChildren(dawnIcon('find'), line('Indices', 'Finds') + ' · ' + (all - n) + ' / ' + all);
+      left.setAttribute('aria-label', line('Repérer le prochain indice', 'Locate next find') + ' · ' + (all - n) + ' / ' + all);
     };
     for (const { thing } of this.marks) thing.addEventListener('toggle', () => {
       tellLeft();
@@ -514,6 +543,7 @@ export class MorningScene implements Scene {
     if (letters.childElementCount) layout.append(letters, named);
     // Reinforced doors badly hit make figures long enough to fold the labels beside them: set tighter, it all fits.
     const body = card.querySelector<HTMLElement>('.report-body');
+    if (body) body.id = 'morning-details';
     if (body && body.scrollHeight > body.clientHeight) card.classList.add('tight');
     // Still too long once tightened: fade the last line until it is scrolled into view.
     body?.addEventListener('scroll', this.fadeUnread, { passive: true });

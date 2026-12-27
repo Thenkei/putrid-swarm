@@ -20,19 +20,21 @@ async function outing(locale, width, height) {
     await click('[data-menu-item=start]');
     await page.locator('.intro').waitFor();
     for (let i = 0; i < 3; i++) await press('Space');
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     const initial = await save();
     await click('.topbar .icon-btn');
     await page.locator('[data-menu-item=rewind]').waitFor();
     await page.locator('[data-menu-item=start]').dblclick();
     await click('[data-menu-item=continue]');
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     // With the floodlight selected, even the last shortcut should fit.
     await press('Digit7');
+    await click('.yard-home');
     await click('.guide-toggle');
     await page.locator('.yard-guide-piece').waitFor();
     assert.ok(await page.locator('.yard-guide-sections').evaluate(el => el.scrollHeight <= el.clientHeight + 1));
     await press('Escape');
+    if (await page.locator('.yard-home[aria-expanded=true]').count()) await press('Escape');
     await press('Escape');
     const trip = page.locator('.day-actions .btn-primary');
     await trip.focus();
@@ -74,9 +76,9 @@ async function outing(locale, width, height) {
 
     const spot = '[data-spot="0"]';
     await page.locator('.trunk-empty').waitFor();
-    assert.equal(await page.locator('.stash [data-resource]:visible').count(), 0);
+    assert.equal(await page.locator('.home-stocks [data-resource]:visible').count(), 0);
     await click('.stash summary');
-    assert.ok(await page.locator('.stash [data-resource]:visible').count());
+    assert.ok(await page.locator('.home-stocks [data-resource]:visible').count());
     await click('.stash summary');
     await click(spot);
     const arrival = await save();
@@ -84,6 +86,8 @@ async function outing(locale, width, height) {
     assert.equal(arrival.where, 'hardware');
     assert.equal(arrival.checkpoints.find(p => p.moment === 'outing')?.destination, 'hardware');
     await click('.salvage-hint');
+    // Clicking a hint preserves the board's keyboard focus. Start the Tab loop on the hint.
+    await page.locator('.salvage-hint').focus();
     await press('Shift+Tab');
     assert.ok(await page.locator('.salvage-back:focus').count());
     await press('Tab');
@@ -110,7 +114,7 @@ async function outing(locale, width, height) {
     await press('KeyR');
     assert.equal(await station.innerText(), chosen, 'Power restores the last station after reloading');
     await click('.travel-skip');
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     const home = await save();
     assert.equal(home.where, 'home');
     assert.equal(await page.locator('.topbar [data-resource=wood]').getAttribute('data-delta'), gain);
@@ -125,7 +129,7 @@ async function outing(locale, width, height) {
     assert.equal((await save()).hoursLeft, home.hoursLeft);
     await press('Enter');
     await click('.rewind-sheet .btn-primary');
-    await page.locator('.tonight').waitFor();
+    await page.locator('.yard-desk .topbar').waitFor();
     const restored = await save();
     assert.equal(restored.hoursLeft, initial.hoursLeft);
     assert.deepEqual(restored.inventory, initial.inventory);

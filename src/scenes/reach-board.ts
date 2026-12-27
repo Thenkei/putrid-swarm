@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './reach-board.css';
 import { FREE_TRIPS, Reach, REACH, REACH_FUMBLE, REACH_THINGS, type ReachShape } from '../core/reach';
 import type { Rng } from '../core/rng';
@@ -140,7 +141,7 @@ export function reachBoard(desk: SearchDesk, trap: ReachTrap, finds: readonly Re
   desk.hint(s.hint, fmt(s.allowance, { free: FREE_TRIPS, duration: durationLabel(REACH_FUMBLE.minutesPerTrip / 60) }));
   if (desk.resume?.kind === 'reach') reach.resume(desk.resume.brought, desk.resume.trips);
   let lost = desk.lostBefore;
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
 
   const lying = svg('g');
   const scene = TRAPS[trap](lying, desk.floor);

@@ -77,7 +77,7 @@ async function tour(lang,touch){
       localStorage.setItem('putrid-swarm.save.v1',JSON.stringify(game));
       for(const [k,v] of Object.entries({warned:'1',sound:'off',coach:'1',lang}))localStorage.setItem('putrid-swarm.'+k,v);
     },{game,lang});
-    await page.goto(url);
+    await page.goto(url,{timeout:60000});
     if(touch)await act('.gate button');
     await act('[data-menu-item=continue]');
     await page.locator('.yard-desk').waitFor();
@@ -85,7 +85,7 @@ async function tour(lang,touch){
     if(await page.locator('.yard-jumps').isVisible())await act('.yard-jumps button:last-child');
     await act('.day-actions > button:last-child');
     await act('.nightfall .btn');
-    await alert.waitFor();
+    await page.locator('.night-desk .cam-frame').waitFor();
     await act('.mini[aria-keyshortcuts="4"]');
     assert.match(await page.locator('.door-strength').innerText(),/4 · 100%/);
     if(dev){

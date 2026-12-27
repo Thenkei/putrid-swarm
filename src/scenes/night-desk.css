@@ -219,6 +219,76 @@
 }
 .night-desk .mini:focus-visible { outline: 4px solid #ffe3af; outline-offset: -6px; }
 
+/* Keep the four monitor cutouts and the console fixed. Only the legends
+   change, from a quiet channel number to a lit key when action is due. */
+.night-desk .mini kbd, .night-desk .alert-shortcut { font: inherit; }
+.night-desk .coach {
+  color: #ffebc4;
+  background: linear-gradient(#2c2116f7,#160e08fa);
+  border: 1px solid #ba8c4a;
+  box-shadow: 0 3px 12px #08050199;
+  border-radius: 5px;
+}
+.night-desk .coach-action {
+  background: linear-gradient(#ffc453,#de8a16);
+  border-color: #ebaf4c;
+  color: #231406;
+}
+.night-desk .coach-action:is(:hover,:focus-visible) { background: #ffdc80; outline-color: #ffd177; }
+.night-desk .coach kbd { color: #ffdc80; }
+@media (hover: hover) and (pointer: fine) {
+  .night-desk .coach.on {
+    left: 454px; translate: -50% 0; width: max-content; max-width: 700px;
+    bottom: 178px; padding: 8px 14px; font-size: 20px;
+  }
+  .night-desk .coach.on.hold { padding: 6px 9px 6px 16px; }
+  .night-desk .mini .name {
+    display: flex; align-items: center; gap: 7px; padding: 2px 8px 2px 2px;
+    background: #110e0bc9; border-radius: 4px; font-size: 19px; letter-spacing: .07em;
+  }
+  .night-desk .mini kbd {
+    min-width: 24px; padding: 2px 4px; border-radius: 3px;
+    color: #ffe5b5; border: 1px solid #bd9561; line-height: 1; text-align: center;
+  }
+  .night-desk .mini:is(:hover,:focus-visible,.priority,.queued) kbd {
+    background: #ffd274; color: #191009; text-shadow: none; border-color: #ffdc82;
+  }
+  .night-desk .mini.danger kbd { background: #842717; color: #fff3da; border-color: #ff967b; }
+  .night-desk .mini .count:not(:empty) {
+    padding: 1px 5px; background: #1c110bde; border-radius: 3px; color: #ffdb93;
+    font-variant-numeric: tabular-nums;
+  }
+  .night-desk .mini:not(.dark,.cue):is(:hover,:focus-visible)::after {
+    content: attr(data-strength); position: absolute; bottom: 21px; right: 10px;
+    padding: 2px 5px; border-radius: 3px; font-size: 16px; color: #ffe6b7; background: #1c110bef;
+    pointer-events: none;
+  }
+  .night-desk .night-alert.quiet { visibility: hidden; }
+  .night-desk .trap-hint:has(.night-alert:not(.quiet)) > span { visibility: hidden; }
+  .night-desk .alert-shortcut {
+    font-weight: 700; font-size: .9em; margin-right: 2px;
+    padding: 0 4px; border-radius: 3px; border: 1px solid currentColor;
+  }
+  .night-desk .night-alert:enabled:is(:hover,:focus-visible) {
+    outline: 2px solid #ffd480; outline-offset: 2px;
+  }
+  .night-desk .trap.idle:not(.suggested,.focus,:hover,:focus-visible) {
+    border-color: #84653d; background: linear-gradient(#392d20,#251c12);
+  }
+  .night-desk .trap.idle:not(.suggested,.focus,:hover,:focus-visible) .key b {
+    color: #f9d590; background: #271b0f; box-shadow: inset 0 0 0 1px #b58b51;
+  }
+  .night-desk .trap.idle:not(.suggested,.focus,:hover,:focus-visible) .status {
+    color: #c3d6a0; font-size: 16px; background: transparent;
+  }
+  /* With several armed traps, show one ready light per key. A hover,
+     a keyboard focus, a target or a warning restores the full readout. */
+  .night-desk .trap-bar:has(> .trap:nth-child(3)) .trap.idle:not(.suggested,.focus,:hover,:focus-visible) .status {
+    color: transparent;
+    background: radial-gradient(circle at center, #bfd994 4px, #100f08 5px 6px, transparent 7px);
+  }
+}
+
 @media (pointer: coarse) {
   @media (min-aspect-ratio: 1/1) and (max-height: 600px) {
     .night-desk:not(.night-held) .dead-channel {

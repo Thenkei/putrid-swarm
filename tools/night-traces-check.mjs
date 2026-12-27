@@ -172,9 +172,16 @@ async function test(which){
       }
       const live=await read();
       assert.equal(JSON.parse(live).day,2);
-      assert.equal(await page.locator('[data-footprints]').getAttribute('data-footprints'),candidate.type);
+      if(dev)assert.equal(await page.evaluate(()=>window.__app.scene.footprints.track.type),candidate.type);
+      if(mobile)assert.equal(await page.locator('[data-footprints]').getAttribute('data-footprints'),candidate.type);
       await page.keyboard.press('r');
-      await tap('[data-footprints]');
+      if(mobile){
+        await tap('.yard-jumps button:nth-child(3)');
+        if(await page.locator('.door-toggle').getAttribute('aria-expanded')==='false')await tap('.door-toggle');
+      }
+      // The desktop yard clears the inspection with the camera's recenter button.
+      await tap(mobile?'[data-footprints]':'.yard-recenter');
+      if(dev)assert.equal(await page.evaluate(()=>window.__app.scene.footprints),null);
       assert.equal(await page.locator('[data-footprints]').count(),0);
       assert.equal(await read(),live);
     }else{

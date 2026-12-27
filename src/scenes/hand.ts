@@ -10,6 +10,7 @@ import { assetUrl } from '../engine/assets';
 import { el } from '../engine/dom';
 import { line, S } from '../engine/i18n';
 import { trapKeyLabels } from '../engine/keys';
+import { cameraLabel } from '../engine/bindings';
 import { trapPage, TRAPS_PER_PAGE } from './trap-pages';
 import { calmMotion } from '../render/lighting';
 import { smoothstep } from '../render/noise';
@@ -26,7 +27,7 @@ function queuedLabel(slot: number) {
 function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {
   switch (press.kind) {
     case 'look':
-      return String(SECTOR_IDS.indexOf(press.sector) + 1);
+      return cameraLabel(SECTOR_IDS.indexOf(press.sector));
     case 'key':
       return queuedLabel(press.slot) ?? '?';
     case 'fire': {
@@ -35,7 +36,7 @@ function keyOf(press: DeskPress, sim: NightSim, camera: SectorId): string {
       const sector = sectorOf(device.x, device.y);
       const slot = sim.manualDevicesIn(sector).findIndex(d => d.id === device.id);
       const label = queuedLabel(slot) ?? S().device[device.type].name.slice(0, 1);
-      return sector === camera ? label : `${SECTOR_IDS.indexOf(sector) + 1}·${label}`;
+      return sector === camera ? label : `${cameraLabel(SECTOR_IDS.indexOf(sector))}·${label}`;
     }
   }
 }

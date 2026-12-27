@@ -62,7 +62,13 @@ function place(button: HTMLElement, piece: StackPiece, index: number): void {
 export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin, shape: StackShape, rng: Rng): void {
   const s = S().scavenge.pile;
   const pile = new Stack(rng, shape, stackCut(spot));
-  desk.hint(s.hint, fmt(s.allowance, { free: pile.free, duration: durationLabel(STACK_FUMBLE.minutesPerPiece / 60) }));
+  const marks = Array.from({ length: STACK_WANTED }, () => el('i'));
+  const found = el('b');
+  found.setAttribute('role', 'status');
+  const allowance = fmt(s.allowance, { free: pile.free, duration: durationLabel(STACK_FUMBLE.minutesPerPiece / 60) });
+  desk.hint(s.hint, el('span', { class: 'stack-goal' }, [
+    el('strong', {}, [...marks, found]), allowance,
+  ]));
   if (desk.resume?.kind === 'stack') for (const piece of desk.resume.lifted) pile.lift(piece);
   let lost = desk.lostBefore;
 
@@ -79,7 +85,9 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
     const spent = lost > 0
       ? fmt(s.fumbled, { n: pile.moved, duration: durationLabel(lost / 60) })
       : fmt(s.moved, { n: pile.moved, free: pile.free });
-    desk.status(`${spent} · ${fmt(s.found, { n: pile.found, total: STACK_WANTED })}`, lost > 0);
+    marks.forEach((mark, i) => mark.classList.toggle('taken', i < pile.found));
+    found.textContent = fmt(s.found, { n: pile.found, total: STACK_WANTED });
+    desk.status(spent, lost > 0);
   };
   // Only keep the path the player actually checked. A faint rubbing at each
   // earlier joint leads back to the cross, without revealing other branches.
@@ -282,4 +290,5 @@ export function stackBoard(desk: SearchDesk, spot: string, skin: StackPieceSkin,
   paint();
   floor.append(...topDown);
   desk.board.append(floor);
+  desk.board.after(el('div', { class: 'stack-tip', text: s.tip }));
 }

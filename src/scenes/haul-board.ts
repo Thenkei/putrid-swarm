@@ -1,3 +1,4 @@
+import { calmMotion } from '../engine/motion';
 import './haul-board.css';
 import type { Rng } from '../core/rng';
 import { Haul, HAUL_FUMBLE, SNAG_WIDTH, type HaulEvent, type HaulShape, type Snag, type Stroke } from '../core/haul';
@@ -418,7 +419,7 @@ export function haulBoard(desk: SearchDesk, load: HaulLoad, haulShape: HaulShape
     const pulls = lost > 0 ? fmt(s.fumbled, { n: haul.pulls, duration: durationLabel(lost / 60) }) : fmt(s.pulls, { n: haul.pulls, free: haul.free });
     desk.status(`${pulls} · ${fmt(s.passed, { n: haul.passed, total: haul.snags.length })}`, lost > 0);
   };
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const still = calmMotion();
   const whySnapped = (): string => haul.biting ? s.breakAtSnag : s.breakOnLine;
   const pullCost = fmt(s.pullCost, { duration }), heaveCost = fmt(s.heaveCost, { duration });
   const prompts = { up: fmt(s.slide, { arrow: '↑' }), down: fmt(s.slide, { arrow: '↓' }) };
