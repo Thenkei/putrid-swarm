@@ -6,7 +6,7 @@ import { strideBeat, supportAt, waitingBeat } from '../src/render/mob-stride';
 
 const actors = ['shambler', 'brute', 'runner', 'dog', 'boar', 'deer'] as const;
 const mode = vi.hoisted(() => ({ reduced: false }));
-const atlas = vi.hoisted(() => ({ img: { naturalWidth: 1536, naturalHeight: 608 } }));
+const atlas = vi.hoisted(() => ({ img: { width: 1536, height: 608 } }));
 vi.mock('../src/render/lighting', () => ({ calmMotion: () => mode.reduced }));
 vi.mock('../src/engine/assets', () => ({ sprite: (key: string) => key.startsWith('mob_gait_') ? atlas : undefined }));
 

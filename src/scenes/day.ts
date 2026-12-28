@@ -104,6 +104,8 @@ import { dayInput, dayKey, buildKeys, buildLabel, buildRow } from '../engine/bin
 import { S, decimalLabel, daylightLabel, durationLabel, fmt, healthLabel, line } from '../engine/i18n';
 import { hush, say, sayAny, sayOnce } from '../engine/voice';
 import { depthOf } from '../render/projection';
+import { yardArt } from '../render/art-sets';
+import { prepareYard } from '../render/prepare';
 import { applyDaylight, barricadeDepth, cameraView, dayDeviceVisual, doorSill, drawWorld, hitsHouse, houseLights, inView, pickDevice, pickDoor, pickProp, prepareWorld, project, unproject, yardItemVisible, type Ghost, type Particle, type Rot, type SceneryAction, type View, type WorldFrame } from '../render/world';
 import { WELL_CLINK_AT } from '../render/well-water';
 import { mailboxPaper, parcelPoint } from '../render/mailbox-paper';
@@ -429,6 +431,29 @@ export class DayScene implements Scene {
       if (site) this.delivery = { stock: app.state.inventory, site };
     }
     this.reveal = options.reveal ? 2.8 : 0;
+    if (options.inspectDriveway) {
+      this.inspectDriveway = true;
+      // Centre the manoeuvre in the gap between the two side panels.
+      this.zoom = 1.28;
+      this.cx = 19;
+      this.cy = 10.6;
+    } else if (options.morningView) {
+      // Keep the inspected spot between the build menu and the doors, on the same side of the house.
+      const { rot, zoom, cx, cy } = options.morningView;
+      this.footprints = options.footprints ?? null;
+      this.rot = rot;
+      this.zoom = zoom;
+      this.moveView(project(this.view, cx, cy), { x: (BUILD_EDGE + SIDEBAR_X) / 2, y: this.rect.y + this.rect.h / 2 }, 1);
+    }
+  }
+
+  prepare(): Promise<void> {
+    return prepareYard(yardArt(), this.bothSides);
+  }
+
+  /** The house can be turned at any time: its far side is painted with the near one. */
+  private get bothSides(): [View, View] {
+    return [{ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view];
   }
 
   private get state(): GameState {
@@ -457,22 +482,8 @@ export class DayScene implements Scene {
       // A campaign started before rewind has no morning yet. Keep the first yard we see.
       if (this.state.hoursLeft > 0 && !this.app.history(this.state).some(p => p.moment === 'morning' && p.state.day === this.state.day)) this.app.save();
     }
-    // Painted while the screen is still dark from the scene change, not during the first frame.
-    if (this.options.inspectDriveway) {
-      this.inspectDriveway = true;
-      // Centre the manoeuvre in the gap between the two side panels.
-      this.zoom = 1.28;
-      this.cx = 19;
-      this.cy = 10.6;
-    } else if (this.options.morningView) {
-      // Keep the inspected spot between the build menu and the doors, on the same side of the house.
-      const { rot, zoom, cx, cy } = this.options.morningView;
-      this.footprints = this.options.footprints ?? null;
-      this.rot = rot;
-      this.zoom = zoom;
-      this.moveView(project(this.view, cx, cy), { x: (BUILD_EDGE + SIDEBAR_X) / 2, y: this.rect.y + this.rect.h / 2 }, 1);
-    }
-    prepareWorld({ ...this.view, rot: this.rot === 0 ? 1 : 0 }, this.view);
+    // Whatever `prepare` had no time for, while the screen is still dark.
+    prepareWorld(...this.bothSides);
     this.root = el('div');
     this.app.ui.append(this.root);
     // A sheet held up to the screen was put back (scenes/held-thing.ts): the yard catches up with what changed under

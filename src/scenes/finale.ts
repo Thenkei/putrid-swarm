@@ -22,7 +22,8 @@ import { epicFlag } from '../core/epics';
 import { guestOf, shedAtFinale } from '../core/radio';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { sprite } from '../engine/assets';
+import { sprite, warmArt } from '../engine/assets';
+import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, line } from '../engine/i18n';
@@ -123,7 +124,7 @@ const PAINTED_SPIN = 0.3;
 function drawThrown(ctx: CanvasRenderingContext2D, type: Walker['kind']['type'], thrown: NonNullable<Walker['thrown']>, standing: number): boolean {
   const atlas = sprite(mobFallAssetKey(type));
   const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
-  if (!atlas || atlas.img.naturalWidth !== frames * sw) return false;
+  if (!atlas || atlas.img.width !== frames * sw) return false;
   // Reduced motion keeps the struck painting, turned no further than it was thrown.
   const still = calmMotion();
   const frame = still ? 0 : fallCel(type, true, thrown.age)?.frame ?? frames - 1;
@@ -251,6 +252,10 @@ export class FinaleScene implements Scene {
     return this.jam.mown + this.passive;
   }
 
+  prepare(): Promise<void> {
+    return warmArt([...artOf('finale'), 'plate_victory']);
+  }
+
   enter(): void {
     audio.setAmbience(this.dawn ? 'day' : 'night');
     audio.setMusic('none');
@@ -269,6 +274,7 @@ export class FinaleScene implements Scene {
       if (guestOf(this.state) === 'turned') void audio.prepareSample('camper_inside_knock');
       if (this.state.flags['fm:riff']) void audio.prepareSample('vo_fm_play');
       this.band = prepareBand(this.helped.includes('neighbour'));
+      audio.prepareMusic(this.take);
       if (this.helped.includes('neighbour')) void audio.prepareSample('vo_band_count');
       if (remembers(this.state, 'mix')) void audio.prepareSample('vo_band_rehearse');
       this.go(this.options.encore ? 'shed' : 'dawn');
@@ -547,8 +553,13 @@ export class FinaleScene implements Scene {
     this.go('jam');
   }
 
+  /** The recording the guitar plays along to. */
+  private get take(): string {
+    return this.helped.includes('neighbour') ? duo : solo;
+  }
+
   private startJam(): void {
-    audio.setMusic('finale', this.helped.includes('neighbour') ? duo : solo);
+    audio.setMusic('finale', this.take);
     this.speakCue('vo_finale_go');
     this.clock = 0;
     this.startedAt = performance.now();

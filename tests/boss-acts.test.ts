@@ -16,7 +16,7 @@ import mowerGait from '../src/render/mower-gait.json';
 import { NEIGHBOR_ENTRANCES, neighborEntranceAt, type EntrancePerformance } from '../src/render/neighbor-entrance';
 import type { View } from '../src/render/projection';
 
-const assets = vi.hoisted(() => new Map<string, { w: number; h: number; img: { key: string; naturalWidth: number; naturalHeight: number } }>());
+const assets = vi.hoisted(() => new Map<string, { w: number; h: number; img: { key: string; width: number; height: number } }>());
 const shadow = vi.hoisted(() => vi.fn<(ctx: unknown, x: number, y: number) => void>());
 const motion = vi.hoisted(() => ({ reduced: false }));
 vi.mock('../src/engine/assets', () => ({ sprite: (key: string) => assets.get(key) }));
@@ -24,7 +24,7 @@ vi.mock('../src/render/shadows', () => ({ contactShadow: shadow }));
 vi.mock('../src/render/lighting', () => ({ calmMotion: () => motion.reduced }));
 beforeAll(() => {
   for (const [key, entry] of Object.entries({ ...manifest, ...mobGaitSheets })) {
-    assets.set(key, { ...entry, img: { key, naturalWidth: entry.w, naturalHeight: entry.h } });
+    assets.set(key, { ...entry, img: { key, width: entry.w, height: entry.h } });
   }
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => null }) });
 });

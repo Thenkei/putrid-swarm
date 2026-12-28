@@ -56,7 +56,8 @@ import { divertedAt, makeNoise, NOISE_PER_LOST_SEARCH, searchesLostToNoise, stre
 import type { Cost, Dispute, GameState, LocationId, NeighborId, SectorId } from '../core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { assetUrl, sprite, warmArt } from '../engine/assets';
+import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { rememberEnding } from '../engine/progress';
 import { el } from '../engine/dom';
@@ -221,6 +222,10 @@ export class LocationScene implements Scene {
   private get dispute(): Dispute | null {
     const encounter = this.state.encounter;
     return encounter?.kind === 'dispute' && encounter.location === this.id ? encounter : null;
+  }
+
+  prepare(): Promise<void> {
+    return warmArt([locationPlate(this.id, this.state.day), ...artOf(this.id)]);
   }
 
   enter(): void {

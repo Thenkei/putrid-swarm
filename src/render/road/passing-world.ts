@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { sprite } from '../../engine/assets';
+import { spriteElement } from '../../engine/assets';
 import gait from '../mob-gaits.json';
 import type { RoadView } from './drive';
 import { LENGTH, point, pitch, yaw } from './land';
@@ -233,10 +233,10 @@ function barrier(scene: T.Scene) {
 function procession(scene: T.Scene) {
   const random = rng(631);
   const people = group(scene);
-  const atlas = sprite('mob_gait_shambler');
+  const atlas = spriteElement('mob_gait_shambler');
   if (!atlas) return () => {};
   const poses = Array.from({ length: 4 }, () => {
-    const map = texture(atlas.img);
+    const map = texture(atlas);
     map.repeat.set(1 / gait.columns, 0.25);
     return paint(0x917567, map, { alphaTest: 0.36 });
   });
@@ -260,10 +260,10 @@ function procession(scene: T.Scene) {
 }
 
 function herd(scene: T.Scene) {
-  const atlas = sprite('crossing_deer_gallop');
+  const atlas = spriteElement('crossing_deer_gallop');
   if (!atlas) return () => {};
   const deer = Array.from({ length: 4 }, () => {
-    const map = texture(atlas.img);
+    const map = texture(atlas);
     map.repeat.set(0.25, 0.25);
     return { map, obj: mesh(scene, new T.PlaneGeometry(2.4, 1.86), paint(0xddc099, map, { alphaTest: 0.32 })) };
   });

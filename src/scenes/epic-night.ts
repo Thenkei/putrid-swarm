@@ -49,7 +49,8 @@ import { LAST_WATCH, relayAnswers, relayExplained, relayWatch, whistleInPocket, 
 import type { NightSim } from '../core/night';
 import { SECTOR_IDS, type SectorId } from '../core/types';
 import type { App } from '../engine/app';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, warmArt } from '../engine/assets';
+import { moonArt } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { hush, say } from '../engine/voice';
 import { el, keepTab } from '../engine/dom';
@@ -1255,6 +1256,7 @@ export class EpicNight {
   }
 
   private moon() {
+    void warmArt(moonArt(this.sim.night));
     this.tuneCamera('grange');
     this.page(L('Pleine lune', 'Full moon'), '');
     this.outside = true; // Keep the actual second wave moving during the surveillance shot.

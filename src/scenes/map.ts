@@ -15,7 +15,8 @@ import { hasUnclaimedPlanque } from '../core/planque';
 import type { GameState, LocationId } from '../core/types';
 import { LOCATION_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { sprite } from '../engine/assets';
+import { sprite, warmArt } from '../engine/assets';
+import { travelArt } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { digitShortcut } from '../engine/bindings';
 import { el } from '../engine/dom';
@@ -77,10 +78,16 @@ export class MapScene implements Scene {
     return this.app.state;
   }
 
+  prepare(): Promise<void> {
+    return warmArt([MAP_PLATE]);
+  }
+
   enter(): void {
     this.toll = this.state.day !== MIGRATION_NIGHT && lastToll.get(this.app) !== this.hour;
     audio.setAmbience(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
     audio.setMusic(this.state.day === MIGRATION_NIGHT ? 'none' : 'day');
+    // The wagon leaves as soon as a destination is chosen: its sheets are the heaviest of the game.
+    void warmArt(travelArt());
     this.root = el('div', { class: 'travel-map' });
     this.app.ui.append(this.root);
     this.build();

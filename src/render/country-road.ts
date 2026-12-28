@@ -21,7 +21,25 @@ const HALF_HEIGHT = 848;
 const SLOPE = sweep.slope;
 const HEIGHT = 226;
 const PX_PER_TILE = TW / 2 * HEIGHT / WAGON.yardHeight;
-let surface: CanvasPattern | null = null;
+const VIEW_WIDTH = 1280;
+let surface: HTMLCanvasElement | null = null;
+
+/**
+ * One period of the road and the start of the next, so that any view of it is a single copy. As a repeating pattern,
+ * a picture this large was read back from the graphics card and sent again on every frame of the drive.
+ */
+export function prepareRoad(): HTMLCanvasElement {
+  if (surface) return surface;
+  const tile = roadSurface();
+  surface = document.createElement('canvas');
+  // One more column than the view: the last one is filtered with its neighbour.
+  surface.width = PERIOD + VIEW_WIDTH + 1;
+  surface.height = tile.height;
+  const c = surface.getContext('2d')!;
+  c.drawImage(tile, 0, 0);
+  c.drawImage(tile, PERIOD, 0);
+  return surface;
+}
 
 // Paint in coordinates along and across the road. Opposite ends of the strip
 // share the same verge and wheel ruts. The whole ground moves as one plane.
@@ -228,8 +246,7 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
   outbound:boolean, approach:Approach|undefined, time:number, dusk:number, oneArm:boolean, condition?:WagonCondition) {
   const turn=wagonTurn(oneArm);
   if (!turn) return false;
-  surface ??= c.createPattern(roadSurface(),'repeat');
-  if (!surface) return false;
+  const road=prepareRoad();
   // Pan the ground, verge and wagon together. Anchor the pan at the stop
   // so the caller and the trees also match a reloaded conversation.
   const caller=outbound && (approach==='camper'||approach==='mail');
@@ -242,9 +259,7 @@ export function countryRoad(c:Brush, seed:number, metres:number, speed:number, r
   c.translate(0,cy+cx*SLOPE);
   // A single isometric transform fixes every tyre and verge to the same road.
   c.transform(1,-SLOPE,0,1,0,0);
-  surface.setTransform(new DOMMatrix().translate(-(offset%PERIOD),-HALF_HEIGHT));
-  c.fillStyle=surface;
-  c.fillRect(0,-HALF_HEIGHT,1280,2*HALF_HEIGHT);
+  c.drawImage(road,(offset%PERIOD+PERIOD)%PERIOD,0,VIEW_WIDTH,road.height,0,-HALF_HEIGHT,VIEW_WIDTH,road.height);
   c.restore();
   // Project the same axles, cast shadow and low beams as at the gate.
   // The sun keeps its direction even when the scenery is mirrored.

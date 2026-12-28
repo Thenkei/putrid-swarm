@@ -21,8 +21,8 @@ export function patrolCel(ctx: CanvasRenderingContext2D, x: number, y: number, h
   // cool, so no shambler can be mistaken for the neighbour in his white jacket.
   if (!nightPatrol) {
     const graded = document.createElement('canvas');
-    graded.width = atlas.img.naturalWidth;
-    graded.height = atlas.img.naturalHeight;
+    graded.width = atlas.img.width;
+    graded.height = atlas.img.height;
     const ink = graded.getContext('2d');
     if (ink) {
       ink.filter = 'saturate(.23) brightness(.92)';
