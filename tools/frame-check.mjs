@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Checks that the game keeps its frame rate where it is hardest to: the yard turned and zoomed under the pointer, the
-// night the whole gate comes in, the full moon played over a live yard, the drive home. Only frames that are seen
+// night the whole gate comes in, the full moon played over a live yard, the dawn and its report, the drive home. Only frames that are seen
 // count: what is painted behind the black screen between two scenes is reported apart.
 //   node tools/frame-check.mjs [baseUrl]
 //   PS_CPU=4 slows the processor down by that much: the figures are then printed without being judged.
+//   PS_ONLY=morning,drive plays these scenes only.
 //   PS_TRIES=3 is how often a scene is played before it is said to fail. The best try counts: what the rest of the
 //   machine does can only make a try look worse.
 import { chromium } from 'playwright-core';
@@ -109,7 +110,7 @@ async function play(scenario) {
       await sleep(8000);
     } else {
       // [night, the second it is joined at]: it is wound forward out of sight, then played at its own pace.
-      const [day, from] = { crowd: [5, 112], moon: [6, 44] }[scenario];
+      const [day, from] = { crowd: [5, 112], moon: [6, 44], morning: [5, Infinity] }[scenario];
       const night = game.startNight({ ...start, day });
       if (!night.ok) throw new Error(JSON.stringify(night));
       app.state = night.value;
@@ -117,10 +118,28 @@ async function play(scenario) {
       await arrived();
       const { sim } = app.scene;
       measuring = false;
-      while (sim.time < from && sim.outcome === 'ongoing') { op.operate(sim); sim.step(1 / 60); sim.drainEvents(); }
+      // What the last step has to say is left to the scene: it ends the night on being told that it is over.
+      while (sim.time < from && sim.outcome === 'ongoing') { sim.drainEvents(); op.operate(sim); sim.step(1 / 60); }
       await sleep(1500);
       measuring = true;
-      for (let i = 0; i < 840; i++) {
+      if (scenario === 'morning') {
+        // The sun comes up, then the scene goes to its report by itself. There is no tape in it: a night wound forward
+        // out of sight is not recorded.
+        for (let waited = 0; !document.querySelector('.morning-layout'); waited += 100) {
+          if (waited > 15000) throw new Error(`No morning after a night that ended ${sim.outcome}`);
+          await sleep(100);
+        }
+        await arrived();
+        await sleep(3000);
+        const links = [...document.querySelectorAll('.morning-door-link, .morning-device-link')].filter(link => !link.disabled);
+        if (!links.length) throw new Error('The report offers nothing to inspect');
+        for (let i = 0; i < 8; i++) {
+          links[i % links.length].click();
+          await sleep(700);
+          press('ArrowRight');
+          await sleep(700);
+        }
+      } else for (let i = 0; i < 840; i++) {
         if (i % 3 === 0) op.operate(sim);
         if (i % 180 === 179) press(`Digit${1 + Math.floor(i / 180) % 4}`);
         if (scenario === 'crowd') point(i);
@@ -151,7 +170,7 @@ const faults = ({ result, errors }) => [
 ];
 
 let failed = false;
-for (const scenario of ['yard', 'crowd', 'moon', 'drive']) {
+for (const scenario of process.env.PS_ONLY?.split(',') ?? ['yard', 'crowd', 'moon', 'morning', 'drive']) {
   let best;
   for (let tries = 1; tries <= TRIES; tries++) {
     const attempt = await play(scenario);
