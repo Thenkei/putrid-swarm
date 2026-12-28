@@ -1,0 +1,25 @@
+/*
+ * Gérard at his bench (scenes/mechanic-visit.ts), lived as the scenes of the house are (scenes/lived-scene.css):
+ * the workshop is the screen, what he does is told at its foot, the way back to the wagon is at the top left.
+ * The painting is shown whole, three wide for two high.
+ */
+/* As wide as the screen, or as high as the picture's place above the strip the story is told over. */
+.mechanic-visit .mechanic-picture { display:grid; place-items:start center; overflow:hidden; container-type:size; }
+.mechanic-frame { position:relative; width:min(100cqw, calc((100cqh - 34px) * 1.5)); aspect-ratio:3 / 2; overflow:hidden; background:#59412d center / contain no-repeat; }
+.mechanic-cels { display:block; width:100%; height:100%; }
+.mechanic-frame.pale { filter:var(--pallor); }
+/* The foot is high enough, from his raised palm on, for the note and the load that come under the caption at the
+   pencil stroke: the picture does not move when they do. A longer note on a narrow screen lets it grow. */
+.mechanic-visit .lived-story { height:auto; min-height:clamp(196px,30dvh,250px); max-height:52dvh; }
+.mechanic-visit .mechanic-note { margin:6px auto 0; color:#d8c9a6; font:clamp(14px,2.3vh,18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:pretty; }
+.mechanic-visit .mechanic-cargo { margin:6px auto 0; }
+.mechanic-visit .mechanic-note[hidden], .mechanic-visit .mechanic-cargo[hidden], .mechanic-visit .lived-choices button[hidden] { display:none; }
+@media (orientation:portrait) {
+  /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
+  .lived.mechanic-visit .lived-picture { height:auto; aspect-ratio:3 / 2; overflow:hidden; mask-image:none; }
+  .mechanic-frame { width:100cqw; }
+  .mechanic-visit .lived-story { min-height:0; max-height:none; }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .mechanic-visit .lived-story { min-height:clamp(120px,40dvh,170px); max-height:60dvh; }
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_ebb_again_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[mocking] C’est ça. Allez chercher les copains.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:23.668Z",
+  "bytes": 41838,
+  "sha256": "9ac44be126b7b43fad46ce6489a65dc55395d70d3a8b19eea4524cdbe2130e69"
+}

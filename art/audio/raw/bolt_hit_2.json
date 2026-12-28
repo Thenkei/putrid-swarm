@@ -1,0 +1,15 @@
+{
+  "id": "bolt_hit_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One heavy crossbow bolt thudding into a body through a wool jacket at short range: a tight wet thup and a tiny rip of cloth. Short, dry, under half a second. No voice, groan, whoosh, ricochet, metal or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:21.182Z",
+  "bytes": 10492,
+  "sha256": "6e3d809eda8ff913d85ba220d5826a662c3b4b6eef41966bc889740cfd2d84df"
+}

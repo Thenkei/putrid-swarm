@@ -5,18 +5,85 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { newGame } from '../src/core/game';
 import { NightSim } from '../src/core/night';
-import { GRID_H, GRID_W, HOUSE, HOUSE_CENTER, LANES, PROPS, SPAWN_CELLS } from '../src/core/map';
+import { GRID_H, GRID_W, HOUSE, HOUSE_CENTER, LANES, PARKED_CAR, PROPS, SPAWN_CELLS } from '../src/core/map';
 import { DEVICE_TYPE_IDS, SECTOR_IDS } from '../src/core/types';
-import { deviceArt, floodlightEmitter } from '../src/render/defenses';
+import { carManeuver, wagonFrame } from '../src/render/car-departure';
+import { defensePaintMatrix, deviceArt, floodlightEmitter, type DefenseArt } from '../src/render/defenses';
 import { fbm, hash2, periodicFbm, seeded, smoothstep, valueNoise } from '../src/render/noise';
-import { cameraView, depthOf, groundMatrix, project, unproject, viewBounds, type Rot, type View } from '../src/render/projection';
+import { cameraView, depthOf, groundMatrix, project, TH, TW, unproject, viewBounds, type Rot, type View } from '../src/render/projection';
 import { TREES, TREE_ROWS, treesIn } from '../src/render/scenery';
-import { FIELD_MARGIN, GROUND_TERRAINS, buildTerrainField, groundTerrainAt, layerAlpha, onTrack, vergeCover, weightAt } from '../src/render/terrainfield';
-import { pickDoor, propSpriteKey } from '../src/render/world';
+import { FIELD_MARGIN, GROUND_TERRAINS, buildTerrainField, groundTerrainAt, layerAlpha, onTrack, roadCentre, vergeCover, weightAt } from '../src/render/terrainfield';
+import { drawBarrierFootprint, drawParticle, pickDoor, propSpriteKey } from '../src/render/world';
+import { drawHornWaves, netFlightAt, netWrapAt } from '../src/render/trap-fx';
+import { yardSun } from '../src/render/sky';
+import { castSilhouette } from '../src/render/shadows';
 import { DOOR_OPENINGS, VISIBLE_DOORS, THRESHOLDS, doorStance } from '../src/render/house';
+import { stanceReach } from '../src/house-layout';
 import { HOUSE_PAINT_SCALE, PROP_FEET, houseOffset, propRoot, spriteRect } from '../src/render/registration';
 
 const view = (rot: Rot, zoom = 1, cx = 11, cy = 11): View => ({ rot, zoom, cx, cy, x: 292, y: 56, w: 976, h: 652 });
+
+describe('departure maneuver', () => {
+  it('reverses clear of the parking spot and pauses before making the left-hand turn', () => {
+    const parked = carManeuver(0);
+    expect(parked.position).toEqual({ x: PARKED_CAR.x + PARKED_CAR.w / 2, y: PARKED_CAR.y + PARKED_CAR.h / 2 });
+    const reverse = carManeuver(0.5);
+    expect(reverse.position.y).toBeLessThan(parked.position.y);
+    expect(reverse.yaw).toBeLessThan(parked.yaw);
+    const shifted = carManeuver(1.2);
+    const beforeShift = carManeuver(1.15);
+    expect(shifted).toMatchObject({ position: beforeShift.position, yaw: beforeShift.yaw, distance: beforeShift.distance });
+    expect(shifted.steer).toBeGreaterThan(beforeShift.steer);
+    const moving = carManeuver(1.85);
+    expect(moving.position.x).toBeGreaterThan(shifted.position.x);
+    expect(moving.position.y).toBeGreaterThan(shifted.position.y);
+    expect(moving.yaw).toBeLessThan(shifted.yaw);
+  });
+
+  it('stays on gravel and follows the barn road past the tree line', () => {
+    for (let frame = 0; frame <= 240; frame++) {
+      const { position: { x, y } } = carManeuver(frame / 60);
+      expect(groundTerrainAt(x, y)).toBe('gravel');
+    }
+    const road = carManeuver(2.6);
+    const outside = carManeuver(4);
+    expect(road.position.y).toBe(roadCentre('barn', road.position.x));
+    expect(road.yaw).toBeCloseTo(-Math.PI / 2);
+    expect(outside.position.x).toBeGreaterThan(GRID_W);
+    expect(outside.position.y).toBe(roadCentre('barn', outside.position.x));
+    expect(onTrack(outside.position.x, outside.position.y)).toBe(true);
+  });
+
+  it('rolls through every painted angle of the nose-first bend without a jump in speed', () => {
+    const fps = 60;
+    let previous = carManeuver(0, 'forward'), speed = 0;
+    for (let frame = 1; frame <= 3.5 * fps; frame++) {
+      const pose = carManeuver(frame / fps, 'forward');
+      const degrees = Math.abs(pose.yaw - previous.yaw) * 180 / Math.PI;
+      expect(degrees).toBeLessThan(2.5); // Finest interval in the painted turn.
+      expect(Math.abs(wagonFrame(pose.yaw) - wagonFrame(previous.yaw))).toBeLessThanOrEqual(1);
+      const nextSpeed = (pose.distance - previous.distance) * fps;
+      expect(nextSpeed).toBeGreaterThan(0);
+      expect(Math.abs(nextSpeed - speed) * fps).toBeLessThan(7); // cells/s²
+      previous = pose;
+      speed = nextSpeed;
+    }
+    expect(previous.position.y).toBe(roadCentre('barn', previous.position.x));
+  });
+
+  it('unwinds the front wheels progressively as the nose-first departure joins the road', () => {
+    const tick = 1 / 60;
+    let previous = carManeuver(2.95, 'forward').steer;
+    expect(previous).toBeLessThan(-.15);
+    for (let frame = 1; frame <= 24; frame++) {
+      const angle = carManeuver(2.95 + frame*tick, 'forward').steer;
+      expect(angle).toBeGreaterThanOrEqual(previous);
+      expect(angle - previous).toBeLessThan(Math.PI / 180);
+      previous = angle;
+    }
+    expect(previous).toBeCloseTo(0, 6);
+  });
+});
 
 describe('noise', () => {
   it('gives the same value for the same place, within 0..1', () => {
@@ -170,6 +237,173 @@ describe('projection', () => {
 });
 
 describe('sprite registration through a camera change', () => {
+  async function paintedContacts(art: DefenseArt, samples: readonly (readonly [x: number, y: number])[]) {
+    const { data, info } = await sharp(`public/assets/sprites/${art.key}.webp`).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const [a, b, , d, e, f] = defensePaintMatrix(art, info.width / info.height);
+    return samples.map(([x, nearY]) => {
+      const alpha = (y: number) => data[(y * info.width + x) * 4 + 3] ?? 0;
+      for (let y = nearY - 2; y <= nearY + 2; y++) {
+        if (alpha(y) < 160 || alpha(y + 1) >= 160) continue;
+        const u = (x + 0.5) * 200 / info.width, v = (y + 1) * 200 / info.height;
+        return { x: (a * u + e) * (art.flip ? -1 : 1), y: b * u + d * v + f };
+      }
+      throw new Error(`No timber edge near (${x}, ${nearY}) in ${art.key}`);
+    });
+  }
+
+  // Sample the underside of the timber at its left, near and right corners. A short
+  // vertical search excludes loose springs and splinters below the broken frame.
+  const spikeBases = [
+    [0, 'resting',   [[13, 81], [66, 103], [113, 71]]],
+    [0, 'armed',     [[3, 84],  [55, 106], [103, 73]]],
+    [0, 'triggered', [[14, 78], [64, 99],  [106, 67]]],
+    [0, 'broken',    [[2, 78],  [49, 94],  [93, 69]]],
+    [1, 'resting',   [[16, 96], [70, 127], [118, 74]]],
+    [1, 'armed',     [[15, 95], [70, 127], [117, 75]]],
+    [1, 'triggered', [[16, 96], [71, 127], [118, 74]]],
+    [1, 'broken',    [[18, 90], [74, 124], [118, 74]]],
+  ] as const;
+
+  it.each(spikeBases)('keeps the painted spike base on its grid axes in camera %i, pose %s', async (rot, pose, corners) => {
+    for (const facing of [0, 1] as const) {
+      const screen = await paintedContacts(deviceArt('spikes', facing, pose, rot), corners);
+      const left = screen[0]!, near = screen[1]!, right = screen[2]!;
+      expect(Math.hypot((left.x + right.x) / 2, (left.y + right.y) / 2)).toBeLessThan(2);
+      const width = (right.x - left.x) * (facing === 0 ? 1 : -1);
+      expect(Math.abs(width - 39)).toBeLessThan(4);
+      for (const end of [left, right]) {
+        const gridRise = Math.abs(near.x - end.x) * TH / TW;
+        expect(Math.abs(near.y - end.y - gridRise)).toBeLessThan(1.25);
+      }
+    }
+  });
+
+  // Bottom tips of the two net or fence posts and the two feet under the long barrier rail.
+  it.each([
+    ['net', 0, 'resting', [[43, 185], [146, 158]]],
+    ['net', 1, 'resting', [[50, 173], [156, 153]]],
+    ['net', 0, 'armed', [[26, 183], [131, 159]]],
+    ['net', 1, 'armed', [[50, 174], [156, 154]]],
+    ['barrier', 0, 'resting', [[65, 161], [166, 139]]],
+    ['barrier', 1, 'resting', [[47, 167], [164, 147]]],
+    ['barrier', 0, 'triggered', [[51, 158], [153, 136]]],
+    ['barrier', 1, 'triggered', [[38, 167], [156, 147]]],
+    ['fence', 0, 'resting', [[25, 110], [149, 148]]],
+    ['fence', 1, 'resting', [[22, 106], [147, 147]]],
+  ] as const)('aligns the %s supports with the installed axis in camera %i, pose %s', async (type, rot, pose, ends) => {
+    for (const facing of [0, 1] as const) {
+      const art = deviceArt(type, facing, pose, rot);
+      const screen = await paintedContacts(art, ends);
+      const left = screen[0]!, right = screen[1]!;
+      const slope = (type === 'fence' ? 1 : -1) * (facing === 0 ? 1 : -1) * TH / TW;
+      expect(Math.abs((right.y - left.y) - (right.x - left.x) * slope)).toBeLessThan(1.25);
+      // A post tip is at ground level, so its shadow and paint meet at the same pixel.
+      for (const reach of [.85, yardSun(rot, .1), yardSun(rot, .5), yardSun(rot, .8)]) {
+        const matrices: number[][] = [];
+        const ctx = { save() {}, restore() {}, drawImage() {}, transform: (...m: number[]) => matrices.push(m) };
+        castSilhouette(ctx as unknown as CanvasRenderingContext2D, { width: 40, height: 40 } as HTMLCanvasElement,
+          0, 0, art.h, art.flip, 1, reach, art.foot, art.fit);
+        const cast = matrices[0]!;
+        if (typeof reach !== 'number') {
+          expect(-cast[2]!).toBeCloseTo(reach.x);
+          expect(-cast[3]!).toBeCloseTo(reach.y);
+        }
+        for (const tip of screen) {
+          const x = tip.x * (art.flip ? -1 : 1);
+          expect(Math.abs(cast[0]! * x + cast[2]! * tip.y + cast[4]! - tip.x)).toBeLessThan(1);
+          expect(Math.abs(cast[1]! * x + cast[3]! * tip.y + cast[5]! - tip.y)).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it('turns the barrier hatching with the installed rail while keeping its clipped square', () => {
+    for (const rot of [0, 1] as const) for (const facing of [0, 1] as const) {
+      const v = view(rot, 1.45, 5, 13);
+      const paths: { gx: number; gy: number }[][] = [];
+      const vertex = (x: number, y: number) => paths.at(-1)!.push(unproject(v, x, y));
+      let clipped = -1;
+      const ctx = { beginPath() { paths.push([]); }, moveTo: vertex, lineTo: vertex, closePath() {},
+        clip() { clipped = paths.length - 1; }, save() {}, restore() {}, fill() {}, stroke() {} };
+      drawBarrierFootprint(ctx as unknown as CanvasRenderingContext2D, v, { x: 11, y: 14 }, facing);
+      expect(clipped).toBe(0);
+      const corners = paths[clipped]!;
+      expect(corners).toHaveLength(4);
+      for (const corner of corners) {
+        expect(Math.abs(corner.gx - 11.5)).toBeCloseTo(.45);
+        expect(Math.abs(corner.gy - 14.5)).toBeCloseTo(.45);
+      }
+      for (const [start, end] of paths.slice(1)) {
+        expect(end!.gx - start!.gx).toBeCloseTo(facing ? 1 : .44);
+        expect(end!.gy - start!.gy).toBeCloseTo(facing ? .44 : 1);
+      }
+    }
+  });
+
+  it.each(['spikes', 'barrier'] as const)('scatters %s grit on the same ground after a half turn', rig => {
+    const p = { kind: 'burst', rig, facing: 1, x: 8.5, y: 9.5, age: 1, life: 1 } as const;
+    const landings = ([0, 1] as const).map(rot => {
+      const v = view(rot, rot ? .69 : 1.45, 7.1, 10.2);
+      const root = project(v, p.x, p.y);
+      const offsets: { x: number; y: number }[] = [];
+      const ctx = { save() {}, restore() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, fill() {},
+        scale() {}, rotate() {}, translate(x: number, y: number) { offsets.push({ x, y }); } };
+      drawParticle(ctx as unknown as CanvasRenderingContext2D, v, p);
+      return offsets.slice(1).map(offset => unproject(v, root.x + v.zoom * offset.x, root.y + v.zoom * offset.y));
+    });
+    expect(landings[0]).toHaveLength(7);
+    for (const [i, point] of landings[0]!.entries()) {
+      expect(landings[1]![i]!.gx).toBeCloseTo(point.gx);
+      expect(landings[1]![i]!.gy).toBeCloseTo(point.gy);
+    }
+  });
+
+  it('sends the net from its trap to the victim before the ropes settle, and keeps the reduced-motion catch readable', () => {
+    const target = { x: 10.1, y: 7.7, nettedFor: 4, netCatch: { x: 8.5, y: 8.5, at: 20 } };
+    expect(netFlightAt(target, 19.99)).toBeNull();
+    expect(netFlightAt(target, 20)).toMatchObject({ x: 8.5, y: 8.5 });
+    const halfway = netFlightAt(target, 20.15)!;
+    expect(halfway.x).toBeCloseTo(9.3);
+    expect(halfway.y).toBeCloseTo(8.1);
+    expect(halfway.lift).toBeGreaterThan(35);
+    expect(netWrapAt(target, 20.09, false)).toBe(0);
+    expect(netWrapAt(target, 20.09, true)).toBe(1);
+    expect(netWrapAt(target, 20.27, false)).toBeGreaterThan(0);
+    expect(netFlightAt(target, 20.31)).toBeNull();
+    expect(netWrapAt({ ...target, nettedFor: .12 }, 23, false)).toBeLessThan(.5);
+    expect(netWrapAt({ ...target, nettedFor: 0 }, 24, true)).toBe(0);
+  });
+
+  it('puts the horn reach at the same world anchor and radius in reduced motion', () => {
+    const frames = ([0, 1] as const).map(rot => {
+      const v = view(rot, rot ? .7 : 1.4);
+      const bounds: [number, number, number][] = [];
+      const ctx = { beginPath() {}, stroke() {}, save() {}, restore() {}, setLineDash() {},
+        ellipse(x: number, y: number, r: number) { bounds.push([x, y, r]); } };
+      drawHornWaves(ctx as unknown as CanvasRenderingContext2D, v, 8.5, 9.5, 7, .8, 6, true);
+      expect(bounds).toHaveLength(1);
+      const [x, y, r] = bounds[0]!;
+      return { ...unproject(v, x, y), radius: r / v.zoom / (Math.SQRT2 * TW / 2) };
+    });
+    for (const pulse of frames) {
+      expect(pulse.gx).toBeCloseTo(8.5);
+      expect(pulse.gy).toBeCloseTo(9.5);
+      expect(pulse.radius).toBeCloseTo(7);
+    }
+  });
+
+  it('keeps the working lamp glow on its leaning pole after a strike', () => {
+    for (const rot of [0, 1] as const) for (const facing of [0, 1] as const) {
+      const healthy = floodlightEmitter(facing, rot);
+      const worn = floodlightEmitter(facing, rot, .1);
+      const hit = floodlightEmitter(facing, rot, .1, .025, 1);
+      const direction = (rot ? -1 : 1) * (facing ? -1 : 1);
+      expect((healthy.dx - worn.dx) * direction).toBeGreaterThan(3);
+      expect((worn.dx - hit.dx) * direction).toBeGreaterThan(3);
+      expect(hit.lift).toBeLessThan(worn.lift);
+    }
+  });
+
   it('keeps the footprint centre under a cropped sprite when rotating a multi-cell prop', () => {
     const car = PROPS.find(p => p.kind === 'car')!;
     const planter = PROPS.find(p => p.kind === 'veg')!;
@@ -237,7 +471,7 @@ describe('sprite registration through a camera change', () => {
         const sill = THRESHOLDS[posed.threshold], opening = DOOR_OPENINGS[posed.threshold];
         // Follow the actual planted feet inward to the board. The contact falls inside the jamb,
         // at the bottom of its sloping leaf, independently of the attacker's original route cell.
-        const reach = Math.min(0.66, 0.32 * e.def.size + 0.07);
+        const reach = stanceReach(e);
         const x = posed.x + posed.fx * reach, y = posed.y + posed.fy * reach;
         const p = project(sill.view, x, y);
         const across = p.x - sill.sx;

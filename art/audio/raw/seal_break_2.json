@@ -1,0 +1,15 @@
+{
+  "id": "seal_break_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A wax seal snapped off a long kraft-paper parcel on a wooden counter: one sharp dry crack and a few wax crumbs ticking onto the wood, a thin string pulled away, then the heavy brown paper wrapping ripped open along its length with a papery tear. Short, close, dry. No voice, music or room ambience.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:30.396Z",
+  "bytes": 24702,
+  "sha256": "3972dfc95a8ccbe43a0f7182c82e2fe4d8bf2d5cc6065e4d00a4edf11c563407"
+}

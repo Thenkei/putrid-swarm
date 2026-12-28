@@ -1,0 +1,15 @@
+{
+  "id": "shutter_close_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Nailing an old wooden window shutter shut again from the inside at night, as quietly as possible: the shutter is pulled closed with a soft wooden knock against the frame, then a hammer drives two nails back into their old holes with short careful muffled blows, a few taps each. About three and a half seconds, close, dry. No loud banging, power tools, glass, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 3.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:26.291Z",
+  "bytes": 58139,
+  "sha256": "a7296c438684e01abc79be7e9e76ede211bf5daa6aad37bb7de0117c1bb7490a"
+}

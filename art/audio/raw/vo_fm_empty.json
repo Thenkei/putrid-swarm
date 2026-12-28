@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_empty",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[deadpan] Au moins, ça fait plus de bruit dans le coffre.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:07.762Z",
+  "bytes": 41838,
+  "sha256": "0766a21f1e2b178758c927ce622911a567ec0629acaf0fef5c53faa67cc98b76"
+}

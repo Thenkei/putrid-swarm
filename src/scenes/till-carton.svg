@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 160" aria-hidden="true">
+  <!-- One ink on straw card. The gauge is set as text by the drawer. -->
+  <path d="M7 6L230 4L236 13L235 147L226 156H12L4 149V14Z" fill="#402312" stroke="#1b110d" stroke-width="3"/>
+  <path fill="#955f38" d="M5 137L234 135V146L226 154L13 155L5 148Z"/>
+  <path fill="#be854d" d="M9 132L230 135V146L200 150L16 149Z"/>
+  <path fill="currentColor" d="M11 132H229V146L213 149H12Z"/>
+  <path d="M5 8L10 5H79L84 7L114 5H222L231 8L233 50L230 57L234 61L232 137L216 140L63 139L60 137L57 139L6 137Z" fill="#f3d9a1" stroke="#542f17" stroke-width="2"/>
+  <path fill="currentColor" d="M9 9L229 10V133H9ZM16 23V120H221V23Z" fill-rule="evenodd"/>
+  <path fill="none" stroke="#f8dfa7" d="M13 18H224M13 125H224" stroke-width="1.5"/>
+  <path stroke="currentColor" fill="none" stroke-width="2" d="M22 30H217V114H22ZM119 33V110"/>
+  <path stroke="currentColor" d="M26 34H114V110H26Z" fill="none"/>
+  <!-- The marsh, a skein of ducks and the reeds in the foreground. -->
+  <circle cx="70" cy="72" r="36" stroke="currentColor" fill="none" stroke-width="2"/>
+  <circle cx="86" cy="63" r="11" fill="#e69f52"/>
+  <path d="M37 68L45 64L54 68L61 65L74 70L82 68L95 71L103 69M39 76H102M47 86H97M55 89H88M66 92H77" fill="none" stroke="currentColor"/>
+  <path fill="currentColor" d="M35 73L39 70L44 72L55 70L62 73L75 71L83 74L91 70L105 72L103 75H35ZM40 80H77L52 82H41ZM67 83L101 79L99 83ZM43 90L59 94L64 99L69 96L78 101L100 91Q70 123 43 90Z"/>
+  <g fill="currentColor" stroke="#f3d9a1" stroke-linejoin="round" stroke-width="1.3">
+    <path d="M34 64L51 58L43 47L36 42L47 42L55 45L62 51L66 54L78 50L84 51Q88 46 92 49L99 51L90 53L85 57L77 57L63 64L50 64L42 67L45 63Z"/>
+    <path d="M54 62L69 57L66 68L51 77L44 77L52 71L43 74Z"/>
+  </g>
+  <path fill="none" stroke="currentColor" stroke-width="1.7" d="M57 100Q51 76 41 74M53 98L45 73M54 99Q55 83 63 77M88 98Q89 78 100 74M87 101Q87 85 81 80M92 96L97 72M71 45Q76 43 79 46Q80 41 86 41"/>
+  <path stroke="currentColor" stroke-linecap="round" stroke-width="3.3" d="M45 75L43 68M96 77L99 67M82 83L80 78"/>
+  <g fill="currentColor" text-anchor="middle" font-family="Georgia,serif" font-weight="900">
+    <text x="167" y="49" font-size="16" letter-spacing="3">CAL.</text>
+    <text x="167" y="96" font-size="57" class="carton-number"/>
+    <path d="M128 104H158L163 106L158 108H128ZM207 104H177L172 106L177 108H207ZM167 100L172 106L167 112L162 106Z"/>
+  </g>
+  <path opacity=".6" stroke="#fce4ae" fill="none" stroke-width="1.7" d="M5 49L23 43M16 11L31 34L22 19M74 11L97 15M203 121L217 127L227 124M13 125L10 131M37 142L51 145M181 13H194M228 93L234 62M204 105L227 115M69 103L81 93"/>
+  <path fill="#7c4824" opacity=".23" d="M13 6L19 64L14 137L6 136L6 15ZM227 9L232 51L226 101L232 137H179L205 121L202 74ZM19 111L89 139L7 136L11 91Z"/>
+  <path stroke="#50270e" stroke-width="1.5" opacity=".6" d="M8 138L230 139M12 146L89 148M124 147L185 146"/>
+</svg>

@@ -1,0 +1,53 @@
+/* The same shelf as the trap keys. Never cover the live camera or the pause button. */
+.night-desk .desk-away.corridor:not([hidden]) {
+  display:grid; grid-template-columns: 1fr .85fr 1fr; align-items:center;
+  text-align:center; gap:0; padding:6px 26px; font:600 24px/1.1 var(--hud-font);
+  font-variant-numeric:tabular-nums; color:#ffe8b5;
+  background:linear-gradient(#2b2118, #191510 80%); border-color:#ae8857;
+  box-shadow:inset 0 2px #f7c17f32, inset 0 -3px #100c0a;
+}
+.corridor > div { display:grid; justify-items:center; align-content:center; gap:6px; min-height:76px; }
+.corridor > div:nth-child(2) { border-inline:1px solid #97704273; }
+.corridor .corridor-door {
+  color:#ffcb86; letter-spacing:.12em; font-size:.88em; text-transform:uppercase;
+}
+.corridor strong { color:#fff2d6; letter-spacing:0; }
+.corridor small { font-size:.8em; color:#cbb592; }
+.corridor .corridor-clock { color:#cbe59d; }
+.night-desk .desk-away.corridor.short:not([hidden]) { border-color:#d58260; }
+.corridor.short .corridor-clock { color:#ffa585; }
+.corridor .corridor-shot {
+  position:absolute; bottom:6px; left:0; width:35%; color:#ffd27f; letter-spacing:.03em;
+}
+.corridor-shells { display:flex; gap:7px; align-items:flex-end; min-height:31px; }
+.corridor-shells i {
+  position:relative; width:13px; height:30px; border-radius:3px 3px 1px 1px;
+  background:linear-gradient(90deg,#701d14,#ff8162 30%,#c63120 58%,#7e221a);
+  box-shadow:inset 0 2px #ffd0a580,0 1px 4px #0b0807;
+}
+.corridor-shells i:not(.missing)::after {
+  content:''; position:absolute; inset:auto -1px 0; height:30%;
+  background:linear-gradient(90deg,#8c5734,#fff2b0 32%,#dd973f 69%,#683f15);
+  border-bottom:2px solid #efbc6d;
+}
+.corridor-shells .spent { height:22px; background:#72503b; opacity:.65; transform:rotate(22deg); }
+.corridor-shells .missing { border:1px dashed #ff9976; background:transparent; box-shadow:none; }
+.corridor-shells .missing::before { content:'×'; color:#ff9976; font:700 16px/28px var(--hud-font); }
+@media (max-height:510px), (max-width:880px) {
+  .night-desk .desk-away.corridor:not([hidden]) { font-size:clamp(24px, calc(14px / var(--stage-scale)), 34px); padding:4px; }
+  .corridor > div { gap:3px; }
+  .corridor .corridor-shot { bottom:2px; font-size:.76em; }
+}
+@media (pointer:coarse) and (max-aspect-ratio:4/5) and (min-height:560px) {
+  .night-desk .desk-away.corridor:not([hidden]) {
+    grid-template-columns:1fr 1fr; padding:9px 5px; gap:4px 0; font-size:clamp(16px,4.7vw,21px);
+  }
+  .corridor > div { min-height:0; gap:4px; }
+  .corridor > div:first-child { grid-column:1/-1; display:flex; justify-content:center; align-items:center; gap:12px; }
+  .corridor > div:nth-child(2) { border-left:0; }
+  .corridor .corridor-shot { position:static; width:100%; grid-column:1/-1; font-size:.88em; }
+  .corridor .corridor-shot:empty { display:none; }
+  .corridor-shells { gap:5px; min-height:26px; }
+  .corridor-shells i { width:10px; height:26px; }
+  .corridor-shells .spent { height:18px; }
+}

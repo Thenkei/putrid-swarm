@@ -1,0 +1,16 @@
+{
+  "id": "relay_hum",
+  "kind": "loop",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "The steady warm hum of an old valve radio transmitter left on in a quiet room at night: a soft low mains transformer hum with gentle harmonics and a very faint high tube whine. Even and calm, no crackle, no static bursts, no clicks, no voices, no music. Seamless loop.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 6,
+    "prompt_influence": 0.4,
+    "loop": true
+  },
+  "generatedAt": "2026-11-29T16:10:02.293Z",
+  "bytes": 97009,
+  "sha256": "68741fd50b3c77c85621229ad4b67e9f061631fa9849289c0d11107bca409057"
+}

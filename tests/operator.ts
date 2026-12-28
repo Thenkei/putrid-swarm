@@ -167,6 +167,8 @@ interface Spot {
   readonly units: number;
   readonly hours: number;
   readonly from: number;
+  /** Shotgun shells it holds on average, beside its units. */
+  readonly shells: number;
 }
 
 /** Every spot of the village, richest per hour first. Places are emptied for good, so this is all there is. */
@@ -176,6 +178,7 @@ const SPOTS: readonly Spot[] = Object.values(LOCATIONS)
       units: Object.values(spot.loot).reduce((sum, [min, max]) => sum + (min + max) / 2, 0),
       hours: SEARCH_HOURS + (location.travelHours * 2) / location.spots.length,
       from: location.unlockDay,
+      shells: spot.shells ? (spot.shells[0] + spot.shells[1]) / 2 : 0,
     })),
   )
   .sort((a, b) => b.units / b.hours - a.units / a.hours);
@@ -185,16 +188,32 @@ const SPOTS: readonly Spot[] = Object.values(LOCATIONS)
  * less the upkeep, goes into searching the richest spots open that day and building the reference
  * order as soon as there is enough to build the next piece. Resources are counted as interchangeable
  * units; encounters and the boot's limits are left out. The yard is whole every evening, so this is
- * the best case — for both runs alike.
+ * the best case — for both runs alike. With `hunt`, the player goes for the shells: each spot that
+ * holds some is searched first thing on the first day it is open, its drive shared like any other.
+ * A day number instead of `true` starts that hunt on that day only: the map no longer shows where the
+ * shells are before their trail is read (core/shell-trail.ts), and the trail starts with the hulls of the
+ * first night the gun fired, so a player who follows it goes for them from the morning after.
+ * `shells` is what was found by that evening, on purpose or along the way.
  */
-export function yardBy(base: GameState, days: readonly number[], night: number): { state: GameState; steps: number; units: number } {
+export function yardBy(base: GameState, days: readonly number[], night: number, hunt: boolean | number = false): { state: GameState; steps: number; units: number; shells: number } {
+  const huntFrom = hunt === true ? 1 : hunt === false ? Infinity : hunt;
   let s: GameState = { ...base, inventory: { ...RICH }, hoursLeft: 999 };
   const left = [...SPOTS];
   let stock = 0;
   let steps = 0;
   let found = 0;
+  let shells = 0;
   for (let day = 1; day <= night; day++) {
     let hours = ((days[day - 1] ?? DAY_HOURS) - (day > 1 ? UPKEEP_HOURS : 0)) * USEFUL_SHARE;
+    for (let i = left.length - 1; day >= huntFrom && i >= 0; i--) {
+      const spot = left[i] as Spot;
+      if (spot.shells === 0 || spot.from > day || spot.hours > hours) continue;
+      left.splice(i, 1);
+      stock += spot.units;
+      found += spot.units;
+      shells += spot.shells;
+      hours -= spot.hours;
+    }
     for (;;) {
       const step = BUILD_ORDER[steps];
       const next = step ? apply(s, step) : null;
@@ -210,10 +229,11 @@ export function yardBy(base: GameState, days: readonly number[], night: number):
       const [taken] = left.splice(spot, 1) as [Spot];
       stock += taken.units;
       found += taken.units;
+      shells += taken.shells;
       hours -= taken.hours;
     }
   }
-  return { state: { ...s, inventory: base.inventory, hoursLeft: base.hoursLeft }, steps, units: Math.round(found) };
+  return { state: { ...s, inventory: base.inventory, hoursLeft: base.hoursLeft }, steps, units: Math.round(found), shells };
 }
 
 /** How far along the reference tiers a number of build steps is, as "tier 3 + 2". */
@@ -231,3 +251,95 @@ export const layoutCost = (state: GameState): Record<string, number> => {
 };
 
 export const doors = ENTRIES;
+
+/** Night 5's page opens on this many bodies against the front door, or on any once the door is down to this share (scenes/epic-night.ts). */
+export const PORCH_OPENS = { press: 4, giving: 0.45 } as const;
+
+/**
+ * Night 5 played to its end by the desk operator, with or without the stove on the porch. With it, he goes out
+ * when the game offers it (the crowd of the last wave pressed against the front door), lets the stove spit, then
+ * throws a burst down the busiest line once three are in it or one is close, until the bottle is empty or one of
+ * them is on the doorstep; the key takes him a few seconds more. Nothing is fired from the desk meanwhile. The
+ * flame is a cone from the doorstep, a little narrower than the painted one: a player who aims, not a perfect one.
+ */
+export function playStoveNight(sim: NightSim, stove: boolean, bursts: number): { burnt: number; left: number } {
+  const door = ENTRIES.portail;
+  const from = { x: door.x + 0.5, y: door.y + 0.5 };
+  const gate = sim.barricades.portail.hp;
+  const alive = () => sim.enemies.filter((e) => e.alive).length;
+  let where: 'desk' | 'porch' | 'key' | 'back' = stove ? 'desk' : 'back';
+  let left = bursts;
+  let since = 0;
+  let next = 0.9;
+  let key = 0;
+  let burnt = 0;
+  for (let tick = 0; tick < 60 * 900 && sim.outcome === 'ongoing'; tick++) {
+    const dt = 1 / 60;
+    const threat = sim.threat('portail');
+    if (where === 'desk' && sim.waveIndex >= sim.waveCount && (threat.atDoor >= PORCH_OPENS.press || (threat.atDoor > 0 && sim.barricades.portail.hp < gate * PORCH_OPENS.giving))) {
+      where = 'porch';
+      sim.standOnDoorstep('portail');
+      const before = alive();
+      sim.clearDoorstep('portail');
+      burnt += before - alive();
+    }
+    if (where === 'porch') {
+      since += dt;
+      const near = sim.enemies.filter((e) => e.alive && Math.hypot(e.x - from.x, e.y - from.y) < 4.4);
+      if (since > 1.2 && sim.threat('portail').atDoor > 0) {
+        where = 'key';
+        key = 2.2;
+      } else if (since >= next && left > 0) {
+        let line: number[] = [];
+        for (let angle = 0; angle < Math.PI; angle += 0.1) {
+          const hit = near.filter((e) => {
+            const off = Math.atan2(e.y - from.y, e.x - from.x) - angle;
+            return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.34;
+          });
+          if (hit.length > line.length) line = hit.map((e) => e.id);
+        }
+        const nearest = Math.min(9, ...near.map((e) => Math.hypot(e.x - from.x, e.y - from.y)));
+        if (line.length >= 3 || (line.length > 0 && nearest < 2.6)) {
+          const before = alive();
+          sim.epicStrike('portail', 'flame', new Set(line));
+          burnt += before - alive();
+          left--;
+          next = since + 0.6;
+          if (left === 0) {
+            where = 'key';
+            key = 3;
+          }
+        } else if (since > 30) {
+          where = 'key';
+          key = 3;
+        }
+      }
+    } else if (where === 'key') {
+      key -= dt;
+      if (key <= 0) {
+        where = 'back';
+        sim.standOnDoorstep(null);
+      }
+    } else operateDesk(sim);
+    sim.step(dt, where === 'porch' || where === 'key');
+  }
+  return { burnt, left };
+}
+
+/** Everything the same number of build steps pays for, laid on the gate lane and the gate door: one door armoured, three left as they were. */
+export function gateYard(base: GameState, steps: number): GameState {
+  let s: GameState = { ...base, inventory: { ...RICH }, hoursLeft: 999 };
+  const plan: readonly (readonly [DeviceTypeId, number, number])[] = [['log', 2, 1], ['spikes', 3, 0], ['net', 5, 0], ['spikes', 1, 0], ['log', 4, -1], ['barrier', 4, 0], ['spikes', 5, 1], ['net', 3, 1], ['log', 6, 1], ['spikes', 7, 0]];
+  let done = 0;
+  for (const [type, back, side] of plan) {
+    if (done >= steps) break;
+    const before = s.yard.devices.length;
+    s = place(s, 'portail', type, back, side);
+    if (s.yard.devices.length > before) done++;
+  }
+  if (done < steps) {
+    const door = reinforceBarricade(s, 'portail');
+    if (door.ok) s = door.value;
+  }
+  return { ...s, inventory: base.inventory, hoursLeft: base.hoursLeft };
+}

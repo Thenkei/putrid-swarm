@@ -1,28 +1,41 @@
-import { sprite } from '../engine/assets';
-import { depthOf, project, unproject, viewX, viewY, world, type Rot, type View } from './projection';
-import { BOTTOM_CENTRE, spriteRect, type Foot } from './registration';
-import { treesIn, type Tree } from './scenery';
+import { carManeuver, MANEUVER_SECONDS } from '../core/car-path';
+import { GRID_H, GRID_W, roadCentre } from '../core/map';
+import { sprite, type ArtImage, type Sprite } from '../engine/assets';
+import type { Steps } from '../engine/staged';
+import { depthOf, project, unproject, viewX, viewY, world, type Point, type Rot, type View } from './projection';
+import { PROP_FEET, spriteRect, type Foot } from './registration';
+import { DEPTH_SORTED_TREES, isDepthSortedTree, treesIn, type Tree } from './scenery';
 import { castShadow, contactShadow } from './shadows';
+import { foliageAt } from './painted-pixel';
 import { windAt } from './wind';
 import { vegetationView } from './vegetation';
+import type { Drawable, WorkTarget } from './world';
 
 const TILE = 384;
 const PAD = 2;
 // Includes the nearer foliage masks as well as the padded canopy pictures, across both sides.
-const MAX_PIXELS = 7 * 1024 * 1024;
+const MAX_PIXELS = 12 * 1024 * 1024;
+const MAX_TILES = 72;
 const tiles = new Map<string, ForestTile | null>();
 let residentPixels = 0;
 const shade: readonly number[] = [0, 0.08, 0.16, 0.26];
 const tinted = new Map<string, HTMLCanvasElement>();
 
 export interface Stand {
-  key: string; image: HTMLImageElement | HTMLCanvasElement; x: number; y: number; w: number; h: number; mirror: boolean;
+  key: string; art: Sprite; tint: HTMLCanvasElement | undefined; x: number; y: number; w: number; h: number; mirror: boolean;
   rootX: number; rootY: number; foot: Foot;
 }
 interface Stamp { tree: Tree; s: Stand }
 interface Crown extends Stamp { x: number; y: number; w: number; h: number; cover: HTMLCanvasElement | null }
-interface ForestTile { picture: HTMLCanvasElement; crowns: Crown[]; pixels: number }
-const movingCrown = (t: Tree): boolean => t.row > 0 && t.trait > 0.835;
+interface ForestTile {
+  picture: HTMLCanvasElement;
+  crowns: Crown[];
+  foreground: Stamp[];
+  pixels: number;
+}
+/** Asked for on every draw: a tile keeps its stands for longer than the art store keeps their pixels. */
+const paint = (s: Stand): ArtImage | HTMLCanvasElement => s.tint ?? s.art.img;
+const movingCrown = (t: Tree): boolean => t.trait > 0.835 && !isDepthSortedTree(t);
 const hinge = (s: Stand): number => s.y - s.h * 0.59;
 
 /** Register each painted face at the same planting point, with the same physical crown height. */
@@ -31,11 +44,11 @@ export function projectStand(view: View, tree: Tree): Stand | undefined {
   const key = painted?.key ?? (tree.key.includes('fir') ? 'obj_trees_pine' : 'obj_trees_oak');
   const art = painted?.art ?? sprite(key);
   if (!art) return;
-  const foot = painted?.foot ?? BOTTOM_CENTRE;
+  const foot: Foot = painted?.foot ?? (key === 'obj_trees_pine' ? [121 / 218, 404 / 430] : PROP_FEET.oak[0]);
   const h = tree.h * view.zoom / foot[1];
   const p = project(view, tree.gx, tree.gy);
   const layer = shade[tree.row] ?? 0;
-  let image: Stand['image'] = art.img;
+  let tint: HTMLCanvasElement | undefined;
   if (layer > 0) {
     const id = `${key}:${tree.row}`;
     let canvas = tinted.get(id);
@@ -51,13 +64,13 @@ export function projectStand(view: View, tree: Tree): Stand | undefined {
         tinted.set(id, canvas);
       }
     }
-    if (tinted.has(id)) image = canvas;
+    if (tinted.has(id)) tint = canvas;
   }
   const w = h * art.w / art.h;
   const mirror = painted?.mirror ?? (tree.flip !== (view.rot === 1));
   const rect = spriteRect(p, w, h, foot, mirror);
   return {
-    key, image, x: rect.x + w / 2, y: rect.y + h,
+    key, art, tint, x: rect.x + w / 2, y: rect.y + h,
     w, h, rootX: p.x, rootY: p.y, mirror, foot,
   };
 }
@@ -66,11 +79,11 @@ export function drawStand(ctx: CanvasRenderingContext2D, stand: Stand, lean = 0,
   ctx.save(); ctx.globalAlpha *= alpha;
   const sign = stand.mirror ? -1 : 1;
   ctx.transform(sign, 0, -lean, 1, stand.x - lean * (stand.y - stand.rootY), stand.y);
-  if (part === 0) ctx.drawImage(stand.image, -stand.w / 2, -stand.h, stand.w, stand.h);
+  if (part === 0) ctx.drawImage(paint(stand), -stand.w / 2, -stand.h, stand.w, stand.h);
   else {
     // A brushed sapling yields above the lower trunk. Both pieces share the same
     // hinge and the lower bark keeps exactly the ambient sway of its neighbours.
-    const img = stand.image;
+    const img = paint(stand);
     const cut = Math.round(img.height * stand.foot[1] * 0.78);
     const crown = stand.h * cut / img.height;
     const trunk = stand.h - crown;
@@ -82,12 +95,65 @@ export function drawStand(ctx: CanvasRenderingContext2D, stand: Stand, lean = 0,
   ctx.restore();
 }
 
+export function standAt(s: Stand, point: Point, lean = 0, pivotY = s.rootY): boolean {
+  const dx = point.x - s.x + lean * (point.y - pivotY);
+  return foliageAt(paint(s), .5 + (s.mirror ? -dx : dx) / s.w, 1 + (point.y - s.y) / s.h, s.w / s.h);
+}
+
 function fixedStand(ctx: CanvasRenderingContext2D, {s, tree}: Stamp): void {
-  if (tree.row === 0) return;
+  if (isDepthSortedTree(tree)) return;
   if (!movingCrown(tree)) { drawStand(ctx, s); return; }
   ctx.save();
   ctx.beginPath(); ctx.rect(s.x - s.w / 2 - 1, hinge(s), s.w + 2, s.h); ctx.clip();
   drawStand(ctx, s); ctx.restore();
+}
+
+function crownShear(tree: Tree, time: number, rot: Rot): number {
+  return windAt(time, tree.gx, tree.gy, tree.trait, rot) * (tree.key.includes('fir') ? .042 : .064);
+}
+
+function stampAt({s, tree}: Stamp, point: Point, time: number, rot: Rot): boolean {
+  if (point.y < s.y - s.h || point.y > s.y || Math.abs(point.x - s.x) > s.w / 2 + 8) return false;
+  if (point.y < hinge(s) && movingCrown(tree)) return standAt(s, point, crownShear(tree, time, rot), hinge(s));
+  return standAt(s, point);
+}
+
+function crownInWind(ctx: CanvasRenderingContext2D, { s, tree }: Stamp, time: number, rot: Rot): void {
+  const shear = crownShear(tree, time, rot);
+  ctx.transform(1, 0, -shear, 1, shear * hinge(s), 0);
+  drawStand(ctx, s);
+}
+
+const tileDepths: [Map<string, number>, Map<string, number>] = [new Map(), new Map()];
+
+// A tile outside every interactive silhouette can stay completely baked. Inside the
+// clearing, only trees in front of its farthest possible actor enter the painter's pass.
+function interactiveDepth(rot: Rot, tx: number, ty: number): number {
+  const depths = tileDepths[rot];
+  if (!depths.size) {
+    const mark = (gx: number, gy: number, radius: number, up: number, down: number) => {
+      const p = world(rot, gx, gy), depth = depthOf(rot, gx, gy);
+      for (let y = Math.floor((p.y - up) / TILE); y <= Math.floor((p.y + down) / TILE); y++) {
+        for (let x = Math.floor((p.x - radius) / TILE); x <= Math.floor((p.x + radius) / TILE); x++) {
+          const key = x + '/' + y;
+          depths.set(key, Math.min(depths.get(key) ?? Infinity, depth));
+        }
+      }
+    };
+    // Include the edge of each walkable cell and the station wagon's full exit along the barn road.
+    for (let gy = 0; gy <= GRID_H; gy++) for (let gx = 0; gx <= GRID_W; gx++) mark(gx, gy, 100, 155, 32);
+    const exit = carManeuver(MANEUVER_SECONDS).position.x;
+    for (let gx = GRID_W; gx <= exit + 1; gx++) mark(gx, roadCentre('barn', gx), 120, 140, 45);
+    for (const tree of DEPTH_SORTED_TREES) mark(tree.gx, tree.gy, tree.h, tree.h + 4, tree.h * .15);
+  }
+  return depths.get(tx + '/' + ty) ?? Infinity;
+}
+
+function drawStampShadows(c: CanvasRenderingContext2D, stamps: Stamp[]): void {
+  for (const {tree, s} of stamps) {
+    contactShadow(c, s.rootX, s.rootY, s.w * 0.36, s.w * 0.14, 0.49);
+    castShadow(c, s.key, s.rootX, s.rootY, s.h, s.mirror, tree.row < 2 ? 0.27 : 0.19, 0.8, s.foot);
+  }
 }
 
 function bakeTile(rot: Rot, tx: number, ty: number): ForestTile | null {
@@ -106,14 +172,15 @@ function bakeTile(rot: Rot, tx: number, ty: number): ForestTile | null {
   const c = canvas.getContext('2d');
   if (!c) return null;
   c.translate(PAD, PAD);
-  for (const {tree, s} of visible) {
-    contactShadow(c, s.rootX, s.rootY, s.w * 0.36, s.w * 0.14, 0.49);
-    castShadow(c, s.key, s.rootX, s.rootY, s.h, s.mirror, tree.row < 2 ? 0.27 : 0.19, 0.8, s.foot);
-  }
+  drawStampShadows(c, visible);
   visible.sort((a,b) => depthOf(rot,a.tree.gx,a.tree.gy) - depthOf(rot,b.tree.gx,b.tree.gy));
+  const split = interactiveDepth(rot, tx, ty);
+  const foreground = visible.filter(({ tree, s }) => !isDepthSortedTree(tree) && depthOf(rot, tree.gx, tree.gy) >= split &&
+    s.x + s.w / 2 + 7 > -PAD && s.x - s.w / 2 - 7 < TILE + PAD && s.y > -PAD && s.y - s.h < TILE + PAD);
+  const backdrop = visible.filter(({ tree }) => !isDepthSortedTree(tree) && depthOf(rot, tree.gx, tree.gy) < split);
   const crowns: Crown[] = [];
   let pixels = canvas.width * canvas.height;
-  for (const [index, stamp] of visible.entries()) {
+  for (const [index, stamp] of backdrop.entries()) {
     fixedStand(c, stamp);
     if (!movingCrown(stamp.tree)) continue;
     const s = stamp.s;
@@ -123,8 +190,8 @@ function bakeTile(rot: Rot, tx: number, ty: number): ForestTile | null {
     const h = Math.min(TILE + PAD, Math.ceil(hinge(s))) - y;
     if (w <= 0 || h <= 0) continue;
     // Keep any branches in front of this moving crown in their correct depth order.
-    const nearer = visible.slice(index + 1).filter(({s:n, tree}) =>
-      tree.row > 0 && n.x + n.w / 2 >= x && n.x - n.w / 2 < x+w && n.y >= y && n.y - n.h < y+h);
+    const nearer = backdrop.slice(index + 1).filter(({s:n}) =>
+      n.x + n.w / 2 >= x && n.x - n.w / 2 < x+w && n.y >= y && n.y - n.h < y+h);
     let cover: HTMLCanvasElement | null = null;
     if (nearer.length) {
       cover = document.createElement('canvas'); cover.width = w; cover.height = h;
@@ -137,7 +204,7 @@ function bakeTile(rot: Rot, tx: number, ty: number): ForestTile | null {
     }
     crowns.push({ ...stamp, x, y, w, h, cover });
   }
-  return { picture: canvas, crowns, pixels };
+  return { picture: canvas, crowns, foreground, pixels };
 }
 
 function tile(rot: Rot, tx: number, ty: number): ForestTile | null {
@@ -146,7 +213,7 @@ function tile(rot: Rot, tx: number, ty: number): ForestTile | null {
   if (image !== undefined) tiles.delete(id);
   else {
     image = bakeTile(rot, tx, ty);
-    while (tiles.size && (tiles.size >= 50 || residentPixels + (image?.pixels ?? 0) > MAX_PIXELS)) {
+    while (tiles.size && (tiles.size >= MAX_TILES || residentPixels + (image?.pixels ?? 0) > MAX_PIXELS)) {
       const oldest = tiles.keys().next().value!;
       const evicted = tiles.get(oldest);
       if (evicted) {
@@ -172,16 +239,33 @@ function forestBounds(view: View) {
   };
 }
 
-/** The scene calls this during its existing dark transition, before its first interactive frame. */
-export function prepareForest(view: View): void {
+/** Painted while the screen is dark, or beside the scene before, ahead of the first frame that shows them. */
+export function* forestSteps(view: View): Steps {
   const bounds = forestBounds(view);
   for (let ty = bounds.y0; ty < bounds.y1; ty++) {
-    for (let tx = bounds.x0; tx < bounds.x1; tx++) tile(view.rot, tx, ty);
+    for (let tx = bounds.x0; tx < bounds.x1; tx++) {
+      tile(view.rot, tx, ty);
+      yield;
+    }
   }
 }
 
+/** A tree over the work site may straddle a seam between two forest tiles. */
+function drawTileStand(ctx: CanvasRenderingContext2D, stamp: Stamp, time: number, rot: Rot, opacity: number): void {
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  fixedStand(ctx, stamp);
+  if (movingCrown(stamp.tree)) {
+    ctx.beginPath();
+    ctx.rect(-PAD, -PAD, TILE + 2 * PAD, Math.max(0, hinge(stamp.s) + PAD));
+    ctx.clip();
+    crownInWind(ctx, stamp, time, rot);
+  }
+  ctx.restore();
+}
+
 /** Transparent canopy tiles sit over the continuous forest floor, with identical border stamps. */
-export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0): void {
+export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0, foreground?: Drawable[], work: readonly WorkTarget[] = []): void {
   const { left, top, x0, y0, x1, y1 } = forestBounds(view);
   const z = view.zoom;
   const transform = ctx.getTransform();
@@ -195,20 +279,39 @@ export function drawForest(ctx: CanvasRenderingContext2D, view: View, time = 0):
       const y = view.y + (ty * TILE - top) * z;
       // Give adjoining tiles the same physical-pixel edge. Their gutters supply real
       // neighbouring pixels to the resampler at fractional stage scales.
-      ctx.save(); ctx.beginPath();
-      ctx.rect(snapX(x), snapY(y), snapX(x + TILE * z) - snapX(x), snapY(y + TILE * z) - snapY(y)); ctx.clip();
-      ctx.translate(x, y); ctx.scale(z, z);
+      const tileLeft = snapX(x), tileTop = snapY(y), w = snapX(x + TILE * z) - tileLeft, h = snapY(y + TILE * z) - tileTop;
+      const tileSpace = () => {
+        ctx.beginPath(); ctx.rect(tileLeft, tileTop, w, h); ctx.clip();
+        ctx.translate(x, y); ctx.scale(z, z);
+      };
+      // Background trees never obscure a repair or placement.
+      ctx.save(); tileSpace();
       ctx.drawImage(chunk.picture, -PAD, -PAD);
       for (const crown of chunk.crowns) {
-        const {s, tree} = crown;
-        const wind = windAt(time, tree.gx, tree.gy, tree.trait, view.rot);
-        const shear = wind * (tree.key.includes('fir') ? 0.042 : 0.064);
-        ctx.save(); ctx.beginPath(); ctx.rect(crown.x, crown.y, crown.w, Math.min(crown.h, hinge(s)-crown.y)); ctx.clip();
-        ctx.transform(1,0,-shear,1,shear * hinge(s),0);
-        drawStand(ctx, s); ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.rect(crown.x, crown.y, crown.w, Math.min(crown.h, hinge(crown.s)-crown.y)); ctx.clip();
+        crownInWind(ctx, crown, time, view.rot); ctx.restore();
         if (crown.cover) ctx.drawImage(crown.cover, crown.x, crown.y);
       }
       ctx.restore();
+      if (!chunk.foreground.length) continue;
+      const targets = work.length ? work.map(p => ({ x: (p.x - x) / z, y: (p.y - y) / z, depth: p.depth })) : work;
+      for (const stamp of chunk.foreground) {
+        const depth = depthOf(view.rot, stamp.tree.gx, stamp.tree.gy);
+        const s = stamp.s, radius = s.w / 2 + 7;
+        if (x + (s.x + radius) * z < view.x || x + (s.x - radius) * z > view.x + view.w ||
+          y + s.y * z < view.y || y + (s.y - s.h) * z > view.y + view.h) continue;
+        const crossesEdge = s.x - radius < 1 || s.x + radius > TILE - 1 || s.y - s.h < 1 || s.y > TILE - 1;
+        const draw = () => {
+          ctx.save();
+          if (crossesEdge) tileSpace();
+          else { ctx.translate(x, y); ctx.scale(z, z); }
+          const coversWork = targets.length && targets.some(p => depth > p.depth && stampAt(stamp, p, time, view.rot));
+          drawTileStand(ctx, stamp, time, view.rot, coversWork ? .5 : 1);
+          ctx.restore();
+        };
+        if (foreground) foreground.push({ depth, draw });
+        else draw();
+      }
     }
   }
 }

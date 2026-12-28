@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_miss_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, under his breath] Allez, allez, allez…",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T13:07:46.702Z",
+  "bytes": 34315,
+  "sha256": "c7cca4a71e6366bdbd989800db721fc6534fb9549de3984e6f7147851a10fd57"
+}

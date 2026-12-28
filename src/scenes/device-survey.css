@@ -1,0 +1,156 @@
+.device-reviews {
+  display:flex;
+  grid-column:1 / -1;
+  gap:5px;
+}
+.build-panel .device-reviews button {
+  flex:1 0 auto;
+  min-height:26px;
+  padding:2px 4px;
+  font:17px var(--hud-font);
+  letter-spacing:.015em;
+  color:#ffd78b;
+  border:1px solid #936d38;
+  border-radius:4px;
+  background:#462f1b;
+}
+.build-panel .device-inspect-open:hover, .device-inspect-open:focus-visible { filter:brightness(1.25); }
+@media (max-width:1024px) {
+  .yard-desk .device-reviews button { min-height:44px; }
+}
+
+.device-survey::backdrop { background:#0f0906e8; }
+.device-survey[open] {
+  --gap:clamp(7px,1.3vmin,16px);
+  display:grid;
+  grid-template:
+    "head head" auto
+    "photo detail" minmax(0,1fr)
+    "photo price" auto
+    "tools price" auto / minmax(0,1fr) clamp(315px,33vw,410px);
+  width:min(1200px,97vw);
+  height:min(710px,95dvh);
+  max-width:100vw;
+  max-height:100dvh;
+  overflow:hidden;
+  color:var(--cream);
+  background:#1b140e;
+  border:2px solid #816441;
+  border-radius:10px;
+  box-shadow:0 12px 55px #000b;
+  font:21px/1.15 var(--hud-font);
+  padding:0;
+}
+.device-survey [hidden] { display:none; }
+.device-survey button {
+  min-width:44px;
+  min-height:44px;
+  background:linear-gradient(#493823,#271e16);
+  border:1px solid #906e42;
+  border-radius:5px;
+  padding:4px 9px;
+  font:inherit;
+  color:inherit;
+  touch-action:manipulation;
+}
+.device-survey button:focus-visible { outline:2px solid white; outline-offset:-3px; }
+.device-survey button:enabled:hover { filter:brightness(1.25); }
+.device-survey button:disabled { color:#9e8d76; background:#221910; border-color:#4c3d2c; }
+.device-survey :is(button[aria-pressed=true], button.device-confirm:enabled) {
+  background:linear-gradient(#ffe5a0,#dfa05a);
+  border-color:#ffda8f;
+  color:#23190e;
+}
+.device-survey header {
+  display:flex;
+  grid-area:head;
+  align-items:center;
+  gap:var(--gap);
+  padding:4px var(--gap);
+  background:linear-gradient(#3a2c20,#261f16);
+  border-bottom:1px solid var(--edge);
+}
+.device-survey header button { font:28px/1 sans-serif; }
+.device-survey header strong { flex:1; font-size:1.2em; color:#ffda8f; }
+.device-picture { grid-area:photo; min-height:0; position:relative; background:#16140b; }
+.device-picture canvas { width:100%; height:100%; display:block; cursor:pointer; touch-action:manipulation; }
+.device-survey[data-mode=move] canvas { cursor:crosshair; }
+.device-legend {
+  position:absolute;
+  left:var(--gap);
+  top:var(--gap);
+  font-size:.92em;
+  padding:4px 7px;
+  background:#140e09e0;
+  border-radius:4px;
+  pointer-events:none;
+}
+.device-tools {
+  display:flex;
+  grid-area:tools;
+  gap:5px;
+  justify-content:center;
+  padding:var(--gap) 3px;
+  border-top:1px solid var(--edge);
+}
+.device-arrows { display:flex; gap:3px; }
+.device-arrows button { font:20px/1 sans-serif; }
+.device-detail {
+  overflow:auto;
+  overscroll-behavior:contain;
+  grid-area:detail;
+  border-left:1px solid var(--edge);
+  padding:calc(1.5 * var(--gap));
+  scrollbar-color:#866444 #1b140e;
+}
+.device-actions, .device-survey footer, .device-forecast { display:grid; grid-template-columns:1fr 1fr; gap:var(--gap); }
+.device-note { color:#ffda8f; margin:1em 0 .6em; }
+.device-report > div { margin-top:.5em; }
+.device-forecast { padding-top:.7em; margin-top:.8em; border-top:1px dashed #846846; }
+.device-forecast > div { grid-column:1/-1; color:#cebb9d; }
+.device-forecast span { display:flex; gap:4px; justify-content:space-between; padding:6px; background:#362b1e; }
+.device-price .risk { flex-basis:100%; overflow:auto; max-height:2.4em; font-size:.9em; }
+.device-survey .risk { color:#ff9f80; }
+.device-survey .gain { color:#c2ee94; }
+.device-survey footer {
+  grid-area:price;
+  align-content:end;
+  grid-template-columns:auto 1fr;
+  border-top:1px solid #997144;
+  background:#302315;
+  padding:var(--gap);
+}
+.device-price { grid-column:1/-1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+@media (max-width:780px), (max-height:540px) {
+  .device-survey[open] { width:100vw; height:100dvh; border:0; border-radius:0; font-size:18px; --gap:5px; }
+  .device-survey header strong { font-size:1em; }
+  .device-survey header span { white-space:nowrap; }
+  .device-survey button { padding:2px 5px; }
+  .device-tools { flex-wrap:wrap; gap:3px; }
+  .device-note, .device-forecast { margin-top:.5em; }
+}
+@media (max-width:740px) and (orientation:portrait), (max-width:479px) {
+  .device-survey[open] {
+    grid-template:
+      "head" auto
+      "photo" minmax(0, .98fr)
+      "tools" auto
+      "detail" minmax(0,1fr)
+      "price" auto / minmax(0,1fr);
+  }
+  .device-detail { border-left:0; border-top:1px solid var(--edge); }
+  .device-actions { grid-template-columns:repeat(4,1fr); gap:3px; }
+  .device-survey .device-actions button { padding:2px; }
+  .device-tools { font-size:17px; }
+  .device-survey .device-legend { font-size:15px; }
+}
+@media (min-width:480px) and (max-width:740px) and (orientation:landscape) {
+  .device-survey[open] { grid-template-columns:minmax(0,1fr) max(220px,40vw); font-size:16px; }
+  .device-tools { padding:2px; }
+}
+@media (max-height:400px) {
+  .device-survey header { padding-block:0; }
+  .device-survey .device-price { font-size:16px; }
+  .device-detail { padding:4px; }
+  .device-legend { font-size:14px; padding:2px 5px; }
+}

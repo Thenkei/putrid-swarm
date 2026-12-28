@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_refused_breached",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, quietly] Par là, ils entrent.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:04.620Z",
+  "bytes": 30554,
+  "sha256": "33d21eb361585feb0aed49ed15dfd88b2f1ea2b26018cf24563d1d90408a98b4"
+}

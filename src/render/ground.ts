@@ -5,15 +5,17 @@
 // under the trees and the shadow of the house. What does change (the edge of the world as the
 // view pans, the darkness closing in beyond the clearing) is drawn live by `drawGround`.
 
-import { GRID_H, GRID_W, HOUSE } from '../core/map';
+import { GRID_H, GRID_W } from '../core/map';
 import { sprite, type Sprite } from '../engine/assets';
+import { Staged, type Steps } from '../engine/staged';
 import { fbm, smoothstep } from './noise';
 import { TH, TW, groundMatrix, project, viewBounds, viewX, viewY, world, type Rot, type View } from './projection';
 import { SHADOW_RGB } from './shadows';
-import { FIELD_MARGIN, GROUND_TERRAINS, TRACKS, layerAlpha, roadCentre, terrainField, type GroundTerrain, type TerrainField } from './terrainfield';
+import { FIELD_MARGIN, GROUND_TERRAINS, TRACKS, layerAlpha, lotField, roadCentre, type GroundTerrain, type TerrainField } from './terrainfield';
 import { dressYardFloor } from './yard-floor';
 import { drawForest } from './forest';
-import { drawWindPlants, drawYardPlants } from './yard-plants';
+import type { Drawable, WorkTarget } from './world';
+import { drawWindPlants, drawYardPlants, vegetableRowDrawables } from './yard-plants';
 import type { BrushPassage } from './brush';
 
 const MARGIN = FIELD_MARGIN;
@@ -225,16 +227,20 @@ interface FieldArt {
   readonly shade: HTMLCanvasElement;
 }
 
-let fieldArt: FieldArt | null = null;
-
 /** The field as pictures. Shared by both sides of the house: they are the same ground. */
-function fieldPictures(): FieldArt {
-  if (fieldArt) return fieldArt;
-  const field = terrainField();
-  const masks = Object.fromEntries(GROUND_TERRAINS.map((terrain) => [terrain, terrain === 'forest' ? null : alphaCanvas(layerAlpha(field, terrain), field.size)])) as Record<GroundTerrain, HTMLCanvasElement | null>;
-  fieldArt = { field, masks, blend: alphaCanvas(field.blend, field.size), tone: toneCanvas(field), shade: shadeCanvas(field) };
-  return fieldArt;
-}
+const fieldPictures = new Staged<FieldArt>(function* () {
+  const field = yield* lotField.wait();
+  const masks = {} as Record<GroundTerrain, HTMLCanvasElement | null>;
+  for (const terrain of GROUND_TERRAINS) {
+    masks[terrain] = terrain === 'forest' ? null : alphaCanvas(layerAlpha(field, terrain), field.size);
+    yield;
+  }
+  const blend = alphaCanvas(field.blend, field.size);
+  yield;
+  const tone = toneCanvas(field);
+  yield;
+  return { field, masks, blend, tone, shade: shadeCanvas(field) };
+});
 
 /** Sets a context of the cache to grid coordinates for a side of the house. */
 function toGrid(target: CanvasRenderingContext2D, rot: Rot): void {
@@ -245,32 +251,6 @@ function toGrid(target: CanvasRenderingContext2D, rot: Rot): void {
     target.translate(GRID_W, GRID_H);
     target.scale(-1, -1);
   }
-}
-
-/** Cache pixel of a point given in view cells (the grid as that side of the house sees it). */
-const cachePoint = (vx: number, vy: number): { x: number; y: number } => ({
-  x: (((vx - vy) * TW) / 2 - GROUND_X0) * GROUND_SCALE,
-  y: (((vx + vy) * TH) / 2 - GROUND_Y0) * GROUND_SCALE,
-});
-
-/**
- * Fills a polygon, given in cache pixels, as a blurred patch of shadow ink. The blur is the
- * canvas's own drop shadow of a shape drawn off the picture, which every browser has, unlike the
- * blur filter; it is paid once, when the ground is built.
- */
-function softPolygon(ctx: CanvasRenderingContext2D, points: readonly { x: number; y: number }[], blur: number, alpha: number): void {
-  const away = 20000;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.shadowColor = `rgba(${SHADOW_RGB}, ${alpha})`;
-  ctx.shadowBlur = blur;
-  ctx.shadowOffsetX = away;
-  ctx.fillStyle = '#000';
-  ctx.beginPath();
-  points.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x - away, p.y) : ctx.lineTo(p.x - away, p.y)));
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
 }
 
 /** Two wheel ruts along the gravel track, worn darker, running out under the trees. */
@@ -296,8 +276,8 @@ function paintRuts(ctx: CanvasRenderingContext2D, rot: Rot): void {
   }
 }
 
-function buildGround(rot: Rot): HTMLCanvasElement {
-  const { field, masks, blend, tone, shade } = fieldPictures();
+function* buildGround(rot: Rot): Steps<HTMLCanvasElement> {
+  const { field, masks, blend, tone, shade } = yield* fieldPictures.wait();
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(GROUND_W * GROUND_SCALE);
   canvas.height = Math.round(GROUND_H * GROUND_SCALE);
@@ -325,6 +305,7 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   };
 
   for (const terrain of GROUND_TERRAINS) {
+    yield;
     // 1. The swatch, laid flat on the ground plane…
     wipe(lay);
     toGrid(lay, rot);
@@ -368,6 +349,7 @@ function buildGround(rot: Rot): HTMLCanvasElement {
     ctx.drawImage(lay.canvas, 0, 0);
   }
 
+  yield;
   paintRuts(ctx, rot);
   ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0);
   dressYardFloor(ctx, bakingView(rot), field);
@@ -381,20 +363,11 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   ctx.globalAlpha = 1;
   ctx.drawImage(shade, ...span);
 
+  yield;
   // Raised foliage shares the crisp light and ink of the standing scenery. Bake it over the
   // ground colour wash, then let the house and mature trees throw their shadows across it.
   ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0);
   drawYardPlants(ctx, bakingView(rot), field);
-
-  // The house: dark where it meets the ground, and its shadow thrown behind it to the right.
-  const x0 = Math.min(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
-  const x1 = Math.max(viewX(rot, HOUSE.x0), viewX(rot, HOUSE.x1 + 1));
-  const y0 = Math.min(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
-  const y1 = Math.max(viewY(rot, HOUSE.y0), viewY(rot, HOUSE.y1 + 1));
-  const grow = 0.22;
-  softPolygon(ctx, [cachePoint(x0 - grow, y0 - grow), cachePoint(x1 + grow, y0 - grow), cachePoint(x1 + grow, y1 + grow), cachePoint(x0 - grow, y1 + grow)], 16 * GROUND_SCALE, 0.5);
-  const reach = 2.3;
-  softPolygon(ctx, [cachePoint(x0 + 0.3, y0 - reach), cachePoint(x1 - 0.1, y0 - reach), cachePoint(x1, y0 + 0.4), cachePoint(x0, y0 + 0.4)], 11 * GROUND_SCALE, 0.34);
 
   // The cache ends in forest floor; its last cells fade out so the live ground beyond takes over unseen.
   toGrid(ctx, rot);
@@ -417,6 +390,7 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   ctx.globalCompositeOperation = 'source-over';
 
   // What stands on it for good.
+  yield;
   if (dresser) {
     ctx.setTransform(GROUND_SCALE, 0, 0, GROUND_SCALE, 0, 0);
     ctx.imageSmoothingQuality = 'high';
@@ -432,21 +406,15 @@ function buildGround(rot: Rot): HTMLCanvasElement {
   return canvas;
 }
 
-const groundCache: Partial<Record<Rot, HTMLCanvasElement>> = {};
-
-function ground(rot: Rot): HTMLCanvasElement {
-  let canvas = groundCache[rot];
-  if (!canvas) {
-    canvas = buildGround(rot);
-    groundCache[rot] = canvas;
-  }
-  return canvas;
-}
+const grounds: Readonly<Record<Rot, Staged<HTMLCanvasElement>>> = {
+  0: new Staged(() => buildGround(0)),
+  1: new Staged(() => buildGround(1)),
+};
 
 /** Paints both sides of the house ahead of time, so the first frame of a scene does not pay for it. */
-export function prepareGround(): void {
-  ground(0);
-  ground(1);
+export function* groundSteps(): Steps {
+  yield* grounds[0].wait();
+  yield* grounds[1].wait();
 }
 
 // ───────────────────────────── Live ─────────────────────────────
@@ -485,7 +453,7 @@ function outerRoad(ctx: CanvasRenderingContext2D, road: keyof typeof TRACKS, fro
 }
 
 /** Draws the ground for a view. The context is expected to be clipped to the view already. */
-export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage): void {
+export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, passage?: BrushPassage, foreground?: Drawable[], work?: readonly WorkTarget[]): void {
   const z = view.zoom;
   const bounds = viewBounds(view);
 
@@ -508,12 +476,19 @@ export function drawGround(ctx: CanvasRenderingContext2D, view: View, time = 0, 
   const c = world(view.rot, view.cx, view.cy);
   const gx0 = view.x + view.w / 2 + (GROUND_X0 - c.x) * z;
   const gy0 = view.y + view.h / 2 + (GROUND_Y0 - c.y) * z;
-  ctx.drawImage(ground(view.rot), gx0, gy0, GROUND_W * z, GROUND_H * z);
+  ctx.drawImage(grounds[view.rot].finish(), gx0, gy0, GROUND_W * z, GROUND_H * z);
   // Moving tops belong to the same undergrowth as their baked roots, below the woodland canopy.
   drawWindPlants(ctx, view, time, passage);
-  drawForest(ctx, view, time);
+  const vegetables = vegetableRowDrawables(ctx, view, time, passage);
+  if (foreground) foreground.push(...vegetables);
+  else for (const plant of vegetables) plant.draw();
+  drawForest(ctx, view, time, foreground, work);
+  if (!foreground) drawWoodlandShade(ctx, view);
+}
 
-  // The lot reads as a clearing: the further into the wood, the less light gets down.
+/** Apply the light falloff once, after the forest and its interleaved figures are in place. */
+export function drawWoodlandShade(ctx: CanvasRenderingContext2D, view: View): void {
+  const z = view.zoom;
   const centre = project(view, GRID_W / 2, GRID_H / 2);
   const reaches = (sx: number, sy: number): boolean => Math.hypot(sx - centre.x, (sy - centre.y) * 2) > CLEARING * z;
   if (!reaches(view.x, view.y) && !reaches(view.x + view.w, view.y) && !reaches(view.x, view.y + view.h) && !reaches(view.x + view.w, view.y + view.h)) return;

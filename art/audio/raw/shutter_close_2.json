@@ -1,0 +1,15 @@
+{
+  "id": "shutter_close_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A wooden shutter swung shut and held with one hand, then quickly re-nailed from inside a dark room: a dull knock of wood on the frame, a nail tapped in with four restrained hammer blows, a second nail with three, the last one softer. About three and a half seconds, close, dry, quiet. No loud banging, glass, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 3.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:27.376Z",
+  "bytes": 58139,
+  "sha256": "8c294a96c546fe661f403404879df70ba3aa5955c6ac9df9d49edf7290daaeea"
+}

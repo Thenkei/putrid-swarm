@@ -1,0 +1,16 @@
+{
+  "id": "vo_band_flour",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "flowId": "VGiQNS3ady9PCRKIHaNv",
+  "generationId": "elUNpvr2RHi5o897AjmD",
+  "request": {
+    "text": "[hesitant] Hugo, attends. [pause] La main, ce matin, sur la vitre du snack… [lowering voice] Elle était pleine de farine.",
+    "model_id": "eleven_v4",
+    "voice_id": "A7zEkeWGohmgSvEAQHDG"
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-27T17:52:58.387Z",
+  "bytes": 129600,
+  "sha256": "47b7e38777161e922e85646544deaf9f161b46e54f0df767fae4a0a306e0ce83"
+}

@@ -1,3 +1,5 @@
+import { discover } from './scene-evidence';
+import { chapterLook, chapterReport } from './chapter-look';
 // The radio, the morning after night 6: a cut-scene that is played by listening.
 //
 // core/radio.ts decides what every input does. This file frames it (the desk from the chair, then close on
@@ -5,8 +7,16 @@
 // hook — makes it heard through the static, and puts the keys on screen. Nothing here changes the campaign
 // except `settle`, once, at the very end.
 
-import { settleRadio } from '../core/game';
-import { hasLeftArm } from '../core/orchard';
+import { PauseMenu } from './pause';
+import { bindPromptButton, promptLayer, replacePrompts } from './prompt-pointer';
+import { calmMotion } from '../render/lighting';
+import HANDS from '../render/fp-hands.json';
+import './orchard.css';
+import './radio.css';
+import { TRACE_SPAN, mhz, offerNote, radioPanel } from './radio-panel';
+import { clockLabel, settleRadio } from '../core/game';
+import { SHED } from '../core/shed';
+import { ORCHARD, hasLeftArm } from '../core/orchard';
 import { createRng } from '../core/rng';
 import {
   RADIO,
@@ -21,11 +31,13 @@ import {
   press,
   resultOf,
   rivalOf,
+  silenceOf,
   signalAt,
   startRadio,
   stockAfter,
   strength,
   tick,
+  turnDial,
   type Cue,
   type Ending,
   type Held,
@@ -36,13 +48,15 @@ import {
   type Radio,
   type Station,
 } from '../core/radio';
+import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
 import { RESOURCE_IDS, type Cost, type GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { assetUrl, sprite, warmArt } from '../engine/assets';
+import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt, hours } from '../engine/i18n';
+import { S, fmt, durationLabel, line } from '../engine/i18n';
 import { endingsTally, rememberEnding as remember } from '../engine/progress';
 import { hush, say, sayAny, type VoiceId } from '../engine/voice';
 import { Atmosphere, drawArm } from './atmosphere';
@@ -111,9 +125,6 @@ function frameShot(shot: Shot, cam: Cam): Cam {
   return { zoom, x: clamp(cam.x, CX / zoom, PLATE.w - CX / zoom), y: clamp(cam.y, top + CY / zoom, top + PLATE.h - CY / zoom) };
 }
 
-/** The band, in megahertz, as the readout shows it. */
-const mhz = (dial: number): string => (26.965 + dial * 0.44).toFixed(3);
-
 // ───────────────────────────── Keys and prompts ─────────────────────────────
 
 type KeyName = 'up' | 'down' | 'left' | 'right' | 'space' | '1' | '2' | '3';
@@ -123,25 +134,21 @@ interface PromptSpec {
   readonly how?: 'hold';
   readonly hold?: keyof Held;
   readonly tap?: Press;
-  readonly at: Point;
   readonly big?: boolean;
-  /** One of the answers: laid out in a column. */
+  /** One of the answers: separate from the hand controls. */
   readonly ask?: boolean;
 }
 
-const LOW = 604;
-const askAt = (row: number): Point => ({ x: 404, y: 204 + row * 42 });
-
 const SPEC: Readonly<Record<PromptId, PromptSpec>> = {
-  lean: { keys: ['up'], how: 'hold', hold: 'forward', at: { x: CX, y: LOW } },
-  tune: { keys: ['left', 'right'], how: 'hold', at: { x: 196, y: LOW } },
-  hello: { keys: ['space'], tap: 'act', at: { x: 676, y: LOW }, big: true },
-  answer_1: { keys: ['1'], tap: 'answer_1', at: askAt(0), ask: true },
-  answer_2: { keys: ['2'], tap: 'answer_2', at: askAt(1), ask: true },
-  answer_3: { keys: ['3'], tap: 'answer_3', at: askAt(2), ask: true },
-  off: { keys: ['down'], how: 'hold', hold: 'back', at: { x: 1086, y: LOW } },
-  hang_up: { keys: ['down'], how: 'hold', hold: 'back', at: { x: 1086, y: LOW } },
-  hand: { keys: [], at: { x: CX, y: LOW } },
+  lean: { keys: ['up'], how: 'hold', hold: 'forward' },
+  tune: { keys: ['left', 'right'], how: 'hold' },
+  hello: { keys: ['space'], tap: 'act', big: true },
+  answer_1: { keys: ['1'], tap: 'answer_1', ask: true },
+  answer_2: { keys: ['2'], tap: 'answer_2', ask: true },
+  answer_3: { keys: ['3'], tap: 'answer_3', ask: true },
+  off: { keys: ['down'], how: 'hold', hold: 'back' },
+  hang_up: { keys: ['down'], how: 'hold', hold: 'back' },
+  hand: { keys: [] },
 };
 
 /** Physical keys, so the same fingers work on AZERTY and QWERTY. */
@@ -194,6 +201,61 @@ const PANEL_HAND = 730;
 const NEAR_HAND = 860;
 /** Fraction of the trip to the mouth at which the fingers close around the hanging mic. */
 const MIC_PICKUP = 0.36;
+/** With one hand: the fingers leave the knob over this first part of the trip, before the hand travels. */
+const KNOB_RELEASE = 0.14;
+/** The microphone is in the fist and leaves the hook here. */
+const MIC_TAKEN = 0.55;
+
+/**
+ * The hands are painted key by key (`tools/fp-hands.py`): on the knob, five holds through a turn and the
+ * fingers taking it again; at the microphone, the hand arriving, closing on it and lifting it off. Each cel
+ * is placed by its anchor, the centre of the knob or of the microphone, in plate pixels times the zoom.
+ */
+const HAND_ATLAS = 'radio_hands_cels';
+interface HandCel {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly ax: number;
+  readonly ay: number;
+  /** The middle of the hand, to hand a gesture over from one prop to the other. */
+  readonly hx: number;
+  readonly hy: number;
+}
+const CELS = HANDS.radio_hands_cels as {
+  readonly scale: number;
+  readonly cels: readonly HandCel[];
+  readonly dial: { readonly turn: readonly number[]; readonly regrip: readonly number[]; readonly arrive: readonly number[] };
+  readonly mic: { readonly travel: number; readonly grasp: readonly number[] };
+};
+/** The part of a turn of the knob the fingers hold it, the rest being spent taking it again. */
+const HOLD = 0.8;
+const pick = (cels: readonly number[], u: number): number => cels[Math.round(clamp01(u) * (cels.length - 1))]!;
+/** Height of the hanging microphone, in plate pixels. */
+const MIC_HEIGHT = 252;
+
+/** Draws a hand cel with its anchor on `at`, `zoom` stage pixels per plate pixel, turned and mirrored about it. */
+function drawHandCel(ctx: CanvasRenderingContext2D, atlas: { img: CanvasImageSource }, index: number, at: Point, zoom: number, lean = 0, mirror = false): void {
+  const cel = CELS.cels[index];
+  if (!cel) return;
+  const k = zoom / CELS.scale;
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate(lean);
+  ctx.scale(mirror ? -k : k, k);
+  ctx.drawImage(atlas.img, cel.x, cel.y, cel.w, cel.h, -cel.ax, -cel.ay, cel.w, cel.h);
+  ctx.restore();
+}
+
+/** Where to put the anchor of cel `to` so that its hand is where the hand of cel `from`, anchored on `at`, is. */
+function handOver(from: number, to: number, at: Point, zoom: number): Point {
+  const a = CELS.cels[from];
+  const b = CELS.cels[to];
+  if (!a || !b) return at;
+  const k = zoom / CELS.scale;
+  return { x: at.x + (a.hx - a.ax - (b.hx - b.ax)) * k, y: at.y + (a.hy - a.ay - (b.hy - b.ay)) * k };
+}
 const rememberEnding = (ending: Ending): boolean => remember(endingId('radio', ending));
 
 type Phase = 'intro' | 'play' | 'outro' | 'card';
@@ -209,14 +271,19 @@ interface Shown {
 export class RadioScene implements Scene {
   private radio: Radio;
   private phase: Phase = 'intro';
+  private opening!: ReturnType<typeof chapterLook>;
   private time = 0;
   private phaseTime = 0;
   private paused = false;
+  private pausedCallerAt: number | null = null;
+  private pausedFoleyAt: number | null = null;
+  private foley: { sound: 'camper_zip' | 'camper_breath'; until: number; caption: string } | null = null;
   private left = false;
   private readonly oneArm: boolean;
 
   private readonly keys = new Set<string>();
   private pointerHold: keyof Held | null = null;
+  private keyHold: { code: string; action: keyof Held } | null = null;
 
   private readonly cam: Cam = { zoom: 1.04, x: CX, y: CY };
   private shake = 0;
@@ -242,6 +309,8 @@ export class RadioScene implements Scene {
 
   private readonly atmo = new Atmosphere({ motes: 70 });
   private dialReach = 0;
+  private displayPower = 0;
+  private transmit = 0;
   /** 0 at the dial (left hand offscreen), 1 holding the mic, in either direction. */
   private micTravel = 0;
   private micRaised = 0;
@@ -254,13 +323,19 @@ export class RadioScene implements Scene {
   private logPrev!: HTMLElement;
   private logWho!: HTMLElement;
   private logLine!: HTMLElement;
-  private waitEl!: HTMLElement;
-  private waitFill!: HTMLElement;
-  private weakEl!: HTMLElement;
+  private logFoley!: HTMLElement;
+  private readonly panel = radioPanel(delta => {
+    if (this.paused || this.phase !== 'play' || this.left) return;
+    const before = this.radio.dial;
+    this.radio = turnDial(this.radio, delta);
+    this.detents(before);
+  });
   private answersEl!: HTMLElement;
   private promptsEl!: HTMLElement;
-  private noteEl!: HTMLElement;
+  private missedUntil = 0;
   private overlay!: HTMLElement;
+  private pauseMenu!: PauseMenu;
+  private pauseButton!: HTMLButtonElement;
   private promptSignature = '';
   private readonly promptEls = new Map<PromptId, HTMLElement>();
 
@@ -277,25 +352,44 @@ export class RadioScene implements Scene {
     return this.app.state;
   }
 
+  prepare(): Promise<void> {
+    // The wide view in the dark, the close-ups and the cels while it is being looked at.
+    const first = warmArt(['plate_radio']);
+    void warmArt(artOf('radio'));
+    return first;
+  }
+
   enter(): void {
     audio.setAmbience('room');
     audio.setMusic('none');
     const s = S();
-    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.radio.title }), el('p', { text: fmt(s.radio.when, { n: this.state.day + 1 }) })]);
+    this.titleEl = el('div', { class: 'orchard-title' }, [el('h1', { text: s.radio.title }), el('p', { text: fmt(s.radio.when, { n: this.state.day + 1, weekday: s.weekday[weekdayOf(this.state.day + 1)] }) })]);
     this.logPrev = el('p', { class: 'prev' });
     this.logWho = el('b');
     this.logLine = el('p', { class: 'line' });
-    this.logEl = el('div', { class: 'radio-log' }, [this.logPrev, this.logWho, this.logLine]);
-    this.waitFill = el('i');
-    this.waitEl = el('div', { class: 'radio-wait' }, [el('span', { text: s.radio.waiting }), el('span', { class: 'bar' }, [this.waitFill])]);
-    this.weakEl = el('div', { class: 'radio-weak', text: s.radio.prompt.weak });
+    this.logFoley = el('p', { class: 'radio-foley' });
+    this.logFoley.setAttribute('role', 'status');
+    this.logEl = el('div', { class: 'radio-log' }, [this.logPrev, this.logWho, this.logLine, this.logFoley]);
     // The answers sit on a panel of their own, under what was said, while they wait.
     this.answersEl = el('div', { class: 'radio-answers' });
-    this.promptsEl = el('div', { class: 'qte-layer' });
-    this.noteEl = el('div', { class: 'orchard-note' });
+    this.promptsEl = promptLayer(() => { this.pointerHold = null; });
     this.overlay = el('div');
-    this.root = el('div', { class: 'orchard radio' }, [this.titleEl, this.logEl, this.answersEl, this.waitEl, this.weakEl, this.promptsEl, this.noteEl, this.overlay]);
+    const pauseOverlay = el('div');
+    this.pauseButton = el('button', { class: 'btn orchard-pause', text: s.finale.pause });
+    // Like the dial, pause must still work when a swipe suppresses the next synthetic click.
+    bindPromptButton(this.pauseButton, this.promptsEl, 'pause', false, () => this.togglePause());
+    this.root = el('div', { class: 'orchard orchard-run orchard-scene radio' }, [this.titleEl, this.panel.plate, this.panel.status, this.logEl, this.answersEl, this.promptsEl, this.pauseButton, this.overlay, pauseOverlay]);
+    this.root.tabIndex = -1;
+    this.root.setAttribute('aria-label', s.radio.title);
+    this.pauseMenu = new PauseMenu(this.app, pauseOverlay, this.root);
+    this.opening = chapterLook(this.app, 'radio');
+    this.opening.layer.hidden = true;
+    this.root.append(this.opening.layer);
     this.app.ui.append(this.root);
+    if (rivalOf(this.radio.call.caller) === 'camper') {
+      void audio.prepareSample('camper_zip');
+      if (this.radio.call.caller === 'camper_owes' && this.radio.call.secret) void audio.prepareSample('camper_breath');
+    }
     this.after(1.2, () => this.once('vo_radio_arrive'));
   }
 
@@ -310,6 +404,7 @@ export class RadioScene implements Scene {
     audio.hum('radio_static', 0);
     audio.hum('radio_whistle', 0);
     for (const channel of ['caller', 'news', 'baker']) audio.hushOn(channel, 0.3);
+    audio.hushOn('radio-foley', .06);
   }
 
   // ───────────────────────────── Small machinery ─────────────────────────────
@@ -325,7 +420,7 @@ export class RadioScene implements Scene {
   }
 
   private held(): Held {
-    const down = (name: keyof Held): boolean => this.pointerHold === name || [...this.keys].some((code) => KEY_OF[code] === name);
+    const down = (name: keyof Held): boolean => this.pointerHold === name || this.keyHold?.action === name || [...this.keys].some((code) => KEY_OF[code] === name);
     return { forward: down('forward'), back: down('back'), left: down('left'), right: down('right') };
   }
 
@@ -351,13 +446,24 @@ export class RadioScene implements Scene {
   private onCue(cue: Cue): void {
     const o = this.radio;
     switch (cue.type) {
+      case 'foley':
+        // At the speaker Hugo stops talking to listen, even if he just crossed the news band.
+        hush();
+        this.foley = {
+          sound: cue.sound, until: this.time + 2.1,
+          caption: cue.sound === 'camper_zip'
+            ? line('Une fermeture accroche. Au deuxième coup, elle cède.', 'A zip catches. The second pull frees it.')
+            : line('Une manche frotte le micro. Son souffle se coupe.', 'A sleeve brushes the mic. His breath catches.'),
+        };
+        audio.receiveFoley(cue.sound, this.voiceLevel());
+        break;
       case 'leaned':
         audio.play('radio_knob', 0.5);
         break;
       case 'found':
+        discover(this.app, 'caller');
         this.flicker = 0.5;
-        // With one hand, the first thing that comes to mind is what the set asks for.
-        this.after(0.4, () => this.once(this.oneArm ? 'vo_radio_one_hand' : 'vo_radio_found'));
+        if (rivalOf(o.call.caller) !== 'camper') this.after(0.4, () => this.once(this.oneArm ? 'vo_radio_one_hand' : 'vo_radio_found'));
         break;
       case 'line': {
         const known = o.trail.includes('hailed') || o.beat === 'answer' || o.beat === 'response';
@@ -369,9 +475,14 @@ export class RadioScene implements Scene {
       case 'line_end':
         audio.hushOn('caller', cue.cut ? 0.08 : 0.3);
         if (!cue.cut) audio.play('radio_squelch', 0.25 + 0.5 * clarity(o));
+        if (!cue.cut && o.beat === 'hail' && rivalOf(o.call.caller) === 'camper') {
+          this.once(this.oneArm ? 'vo_radio_one_hand' : 'vo_radio_found');
+        }
         break;
       case 'tuned':
-        this.after(0.7, () => this.once(cue.station === 'news' ? 'vo_radio_news' : 'vo_radio_baker'));
+        this.after(0.7, () => {
+          if (!this.foley) this.once(cue.station === 'news' ? 'vo_radio_news' : 'vo_radio_baker');
+        });
         break;
       case 'losing':
         if (this.time >= this.nextLost && !audio.speaking) {
@@ -383,13 +494,15 @@ export class RadioScene implements Scene {
         audio.play('hand', 0.6);
         break;
       case 'keyed':
+        this.foley = null;
+        audio.hushOn('radio-foley', .06);
         audio.play('radio_ptt');
         audio.hushOn('caller', 0.08);
         this.after(0.15, () => say(cue.line as VoiceId, { interrupt: true }));
         break;
       case 'unkeyed':
         audio.play('radio_squelch', 0.5);
-        if (!cue.reached) this.note(S().radio.missed, 3);
+        if (!cue.reached) this.missedUntil = this.time + 3;
         break;
       case 'ended':
         this.finish(cue.ending);
@@ -398,11 +511,15 @@ export class RadioScene implements Scene {
   }
 
   private finish(ending: Ending): void {
+    this.foley = null;
+    audio.hushOn('radio-foley', .06);
     this.ending = ending;
     this.phase = 'outro';
     this.phaseTime = 0;
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     rememberEnding(ending);
     this.hungUp = this.radio.trail.includes('hung_up') || ending === 'off';
     if (this.hungUp) {
@@ -412,12 +529,6 @@ export class RadioScene implements Scene {
       this.shake = 5;
     }
     this.after(this.hungUp ? 1 : 0.7, () => say(END_LINE[ending], { interrupt: true }));
-  }
-
-  private note(text: string, seconds: number): void {
-    this.noteEl.textContent = text;
-    this.noteEl.classList.add('on');
-    this.after(seconds, () => this.noteEl.classList.remove('on'));
   }
 
   /** Writes the outcome into the campaign and leaves. */
@@ -448,7 +559,7 @@ export class RadioScene implements Scene {
     const o = this.radio;
     const caller = o.call.caller;
     const state = this.state;
-    const said = result.answer ? (s.radio.said[caller] as Record<string, string>)[result.answer] ?? '' : this.ending === 'silence' ? s.radio.said.silence : s.radio.said.off;
+    const said = result.answer ? (s.radio.said[caller] as Record<string, string>)[result.answer] ?? '' : this.ending === 'silence' ? (silenceOf(o) === 'unheard' ? s.radio.said.unheard : s.radio.said.silence) : s.radio.said.off;
 
     // What came through of what they said: every line once answered, piece by piece.
     const script = SCRIPTS[caller];
@@ -460,24 +571,43 @@ export class RadioScene implements Scene {
 
     const follows = this.follows(result.answer, result.sighted.length);
     const seen = endingsTally('radio');
-    const portrait = assetUrl(rivalOf(caller) ? `por_rival_${rivalOf(caller)}` : 'por_ham');
+    const known = o.trail.includes('hailed');
+    const portrait = known && assetUrl(rivalOf(caller) ? `por_rival_${rivalOf(caller)}` : 'por_ham');
     const face = el('img', { class: 'radio-face' });
-    if (portrait) (face as HTMLImageElement).src = portrait;
-    const card = el('div', { class: `card orchard-card radio-card ${this.ending}` }, [
+    face.alt = '';
+    if (portrait) face.src = portrait;
+    const next = settleRadio(state, result);
+    const morning = [
+      this.oneArm && line('Pansement', 'Dressing') + ' · ' + durationLabel(ORCHARD.dressingHours),
+      state.shed === 'chained' && line('Eau à la remise', 'Water at the shed') + ' · ' + durationLabel(SHED.upkeepHours),
+    ].filter(Boolean).join('   /   ');
+    const record = el('div', { class: 'orchard-record' }, [
       portrait ? face : null,
       el('h2', { text: s.radio.ending[this.ending].title }),
-      el('p', { class: 'who', text: this.callerName() }),
+      el('p', { class: 'who', text: known ? this.callerName() : s.radio.unknown }),
       el('p', { text: said }),
       el('ol', { class: 'trail' }, o.trail.map((step) => el('li', { text: s.radio.step[step] }))),
-      transcript.length > 0 ? el('div', { class: 'radio-heard' }, [el('b', { text: s.radio.heard }), el('ol', {}, transcript)]) : null,
       el('div', { class: 'radio-follows' }, [el('b', { text: s.radio.follows }), el('ul', {}, follows.map((line) => el('li', { text: line })))]),
-      el('p', { class: 'cost bad', text: fmt(s.radio.cost, { h: hours(result.hours) }) }),
+      el('p', { class: 'cost bad', text: fmt(s.radio.cost, { duration: durationLabel(result.hours) }) }),
+      morning && el('div', { class: 'radio-morning', text: morning }),
+      transcript.length > 0 ? el('details', { class: 'radio-heard' }, [
+        el('summary', { text: s.radio.heard + ' · ' + transcript.length }), el('ol', {}, transcript),
+      ]) : null,
+    ]);
+    const card = el('div', { class: `card orchard-card radio-card ${this.ending}` }, [
+      record,
       el('div', { class: 'actions' }, [
-        el('span', { class: 'paths', text: fmt(s.radio.paths, { n: seen.seen, total: seen.total }) }),
-        el('button', { class: 'btn btn-primary', text: fmt(s.radio.next, { n: state.day + 1 }), onClick: () => this.settle() }),
+        el('div', { class: 'radio-return' }, [
+          next.ok && el('div', { class: 'orchard-hour', text: line('Retour', 'Back home') + ' · ' + clockLabel(next.value.hoursLeft) }),
+          el('span', { class: 'paths', text: fmt(s.radio.paths, { n: seen.seen, total: seen.total }) }),
+        ]),
+        el('button', { class: 'btn btn-primary', text: this.app.replaying ? s.end.menu : fmt(s.radio.next, { n: state.day + 1 }), onClick: () => this.settle() }),
       ]),
     ]);
+    chapterReport(card, line('Revoir le poste', 'Look at the set'));
     this.overlay.replaceChildren(el('div', { class: 'modal orchard-modal' }, [card]));
+    record.tabIndex = -1;
+    record.focus({ preventScroll: true });
   }
 
   /** What the day will bring, as far as anyone can say this morning. */
@@ -493,10 +623,10 @@ export class RadioScene implements Scene {
     if (has(after.gift)) lines.push(fmt(answer === 'landmark' ? s.radio.follow.fetched : s.radio.follow.gift, { list: describeCost(after.gift) }));
     if (has(after.pay)) lines.push(fmt(s.radio.follow.paid, { list: describeCost(after.pay) }));
     if (has(took)) lines.push(fmt(s.radio.follow.took, { who: call.caller.startsWith('dealer') ? s.radio.who.committee : s.radio.who.van, list: describeCost(took) }));
-    if (after.hours > 0) lines.push(fmt(s.radio.follow.hours, { h: hours(after.hours) }));
-    if (after.hours < 0) lines.push(fmt(s.radio.follow.helper, { h: hours(-after.hours) }));
+    if (after.hours > 0) lines.push(fmt(s.radio.follow.hours, { duration: durationLabel(after.hours) }));
+    if (after.hours < 0) lines.push(fmt(s.radio.follow.helper, { duration: durationLabel(-after.hours) }));
     if (after.ally) lines.push(fmt(s.radio.follow.ally, { name, sector: s.sector[after.ally.sector] }));
-    if (after.guest) lines.push(fmt(s.radio.follow.guest, { name }));
+    if (after.guest) lines.push(fmt(state.shed === 'chained' ? s.radio.follow.shared : s.radio.follow.guest, { name }));
     if (after.lookout) lines.push(sighted > 0 ? s.radio.follow.lookout : s.radio.follow.lookoutNone);
     const before = rivalOf(call.caller) ? state.people[rivalOf(call.caller) as 'dealer' | 'camper']?.standing : undefined;
     if (after.standing && after.standing !== before) {
@@ -512,14 +642,18 @@ export class RadioScene implements Scene {
       this.togglePause();
       return;
     }
+    if (this.paused) return;
+    if (event.target === this.pauseButton && (code === 'Enter' || code === 'Space')) return;
     const name = KEY_OF[code];
     if (!name) return;
-    event.preventDefault();
-    if (this.paused) return;
     if (this.phase === 'card') {
-      if (name === 'act' && this.phaseTime > 0.6) this.settle();
+      if (name !== 'act' || this.overlay.querySelector('.chapter-revisit[open]')) return;
+      if (event.target instanceof HTMLElement && event.target.closest('summary')) return;
+      event.preventDefault();
+      if (!event.repeat && this.phaseTime > 0.6) this.settle();
       return;
     }
+    event.preventDefault();
     if (this.phase === 'intro' && this.phaseTime > 0.8) this.phaseTime = INTRO_SECONDS;
     if (!isHeld(name)) {
       if (!event.repeat) this.send(name);
@@ -530,50 +664,58 @@ export class RadioScene implements Scene {
 
   onKeyUp(code: string): void {
     this.keys.delete(code);
+    if (this.keyHold?.code === code) this.keyHold = null;
   }
 
   onBlur(): void {
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
+    if (!this.paused) this.togglePause(true);
   }
 
-  onPointerUp(): void {
-    this.pointerHold = null;
-  }
-
-  private promptDown(id: PromptId, event: PointerEvent): void {
+  private promptDown(id: PromptId, code?: string): void {
+    if (this.paused || this.phase !== 'play') return;
     const spec = SPEC[id];
-    if (id === 'tune') {
-      const leftKey = (event.currentTarget as HTMLElement).querySelector('.key-left');
-      this.pointerHold = leftKey && event.clientX <= leftKey.getBoundingClientRect().right ? 'left' : 'right';
-    } else if (spec.hold) this.pointerHold = spec.hold;
+    if (spec.hold) this.holdPrompt(spec.hold, code);
     else if (spec.tap) this.send(spec.tap);
   }
 
-  private togglePause(): void {
+  private holdPrompt(action: keyof Held, code?: string): void {
+    if (this.paused || this.phase !== 'play') return;
+    if (code) this.keyHold = { code, action };
+    else this.pointerHold = action;
+  }
+
+  private togglePause(auto = false): void {
     if (this.phase === 'card' || this.left) return;
     this.paused = !this.paused;
+    this.panel.cancel();
     this.keys.clear();
     this.pointerHold = null;
+    this.keyHold = null;
     if (!this.paused) {
-      this.overlay.replaceChildren();
+      this.pauseMenu.close();
+      if (this.radio.on && this.pausedCallerAt !== null) {
+        audio.sayOn('caller', this.radio.on.line, this.voiceLevel(), this.pausedCallerAt);
+      }
+      this.pausedCallerAt = null;
+      if (this.foley && this.pausedFoleyAt !== null) audio.receiveFoley(this.foley.sound, this.voiceLevel(), this.pausedFoleyAt);
+      this.pausedFoleyAt = null;
       return;
     }
+    this.pausedCallerAt = audio.positionOn('caller');
+    this.pausedFoleyAt = audio.positionOn('radio-foley');
     hush();
     this.silence();
-    const s = S();
-    this.overlay.replaceChildren(
-      el('div', { class: 'modal pause' }, [
-        el('h1', { text: s.night.paused }),
-        el('button', { class: 'btn btn-primary', text: s.night.resume, onClick: () => this.togglePause() }),
-        el('button', { class: 'btn', text: s.end.menu, onClick: () => goTitle(this.app) }),
-      ]),
-    );
+    this.pauseMenu.open(() => this.togglePause(), () => goTitle(this.app), auto);
   }
 
   // ───────────────────────────── Loop ─────────────────────────────
 
   update(dt: number): void {
+    if (this.opening.dialog.open) return;
     if (this.paused || this.left) return;
     this.time += dt;
     this.phaseTime += dt;
@@ -606,6 +748,10 @@ export class RadioScene implements Scene {
   private play(dt: number): void {
     const before = this.radio.dial;
     this.apply(tick(this.radio, dt, this.held()));
+    this.detents(before);
+  }
+
+  private detents(before: number): void {
     // Carry the fraction of the last detent into the next turn.
     const moved = this.radio.dial - before;
     this.turnedSince += Math.abs(moved);
@@ -626,12 +772,21 @@ export class RadioScene implements Scene {
     if (this.paused || this.left || this.phase === 'card') return;
     const o = this.radio;
     const signal = signalAt(o, o.dial);
-    const glowTarget = this.dead ? 0 : this.phase === 'intro' ? 0 : signal;
+    const still = calmMotion();
+    const powered = !this.dead && this.phase !== 'intro';
+    this.displayPower = lerp(this.displayPower, powered ? 1 : 0, 1 - Math.exp(-dt * (powered ? 9 : 13)));
+    this.transmit = lerp(this.transmit, powered && o.said ? 1 : 0, 1 - Math.exp(-dt * 22));
+    const glowTarget = powered ? signal : 0;
     this.glow = lerp(this.glow, glowTarget, 1 - Math.exp(-dt * 6));
-    // The needle has weight: it overshoots a little and settles, and static makes it tremble.
-    const target = this.dead ? 0 : clamp01(signal * 0.94 + (1 - signal) * 0.06 * Math.random());
-    this.needleSpeed += (target - this.needle) * 70 * dt - this.needleSpeed * 9 * dt;
-    this.needle = clamp(this.needle + this.needleSpeed * dt, 0, 1.05);
+    const noise = still ? 0 : Math.sin(this.time * 17) * .023 + Math.sin(this.time * 31) * .009;
+    const target = powered ? clamp01(signal * .94 + (1 - signal) * (.025 + noise)) : 0;
+    if (still) {
+      this.needle = lerp(this.needle, target, 1 - Math.exp(-dt * 9));
+      this.needleSpeed = 0;
+    } else {
+      this.needleSpeed += (target - this.needle) * 70 * dt - this.needleSpeed * 9 * dt;
+      this.needle = clamp(this.needle + this.needleSpeed * dt, 0, 1.05);
+    }
     if (this.dead) return;
 
     const intro = this.phase === 'intro' ? clamp01(this.phaseTime / 1.6) * 0.7 : 1;
@@ -640,9 +795,11 @@ export class RadioScene implements Scene {
     const near = Math.max(...(['caller', 'news', 'baker'] as const).map((station) => strength(o, station)));
     const whistle = near > 0.03 && near < 0.75 ? near * (1 - near) * 1.6 : 0;
     audio.hum('radio_whistle', whistle * intro, 180 + (1 - near) * 1500);
-    if (Math.random() < dt * (1 - signal) * 2.5) this.crackle = 0.6 + Math.random() * 0.4;
+    const noiseTick = Math.floor(this.time * 12);
+    if (!still && noiseTick !== Math.floor((this.time - dt) * 12) && createRng(noiseTick).next() < (1 - signal) * .17) this.crackle = .86;
 
     audio.levelOn('caller', this.voiceLevel());
+    if (this.foley) audio.levelOn('radio-foley', this.voiceLevel());
     for (const station of ['news', 'baker'] as const) {
       const level = strength(o, station);
       if (station === 'baker' && o.call.baker === null) continue;
@@ -668,7 +825,8 @@ export class RadioScene implements Scene {
       }
     } else {
       const pickup = onSet && o.beat !== 'search';
-      this.micTravel = clamp01(this.micTravel + (pickup ? dt : -dt) / RADIO.crossSeconds);
+      const duration = pickup && o.said ? .24 : RADIO.crossSeconds;
+      this.micTravel = clamp01(this.micTravel + (pickup ? dt : -dt) / duration);
     }
     const atDesk = onSet || (this.oneArm && this.micTravel > 0);
     this.dialReach = lerp(this.dialReach, atDesk ? 1 : 0, 1 - Math.exp(-dt * 7));
@@ -678,16 +836,17 @@ export class RadioScene implements Scene {
   /** The camera eases toward where the moment wants it. */
   private follow(dt: number): void {
     const o = this.radio;
-    const target: Cam = { zoom: 1.04, x: CX + Math.sin(this.time * 0.4) * 5, y: CY + Math.cos(this.time * 0.31) * 3 };
-    if (o.beat === 'talk' || o.beat === 'response') {
+    const still = calmMotion();
+    const target: Cam = { zoom: 1.04, x: CX + (still ? 0 : Math.sin(this.time * 0.4) * 5), y: CY + (still ? 0 : Math.cos(this.time * 0.31) * 3) };
+    if (!still && (o.beat === 'talk' || o.beat === 'response')) {
       // Leaning in to a voice that comes through.
       target.zoom = 1.06 + 0.06 * this.glow;
       target.y -= 10 * this.glow;
     }
     if (o.beat === 'answer') target.zoom = 1.03;
     if (this.phase === 'outro') {
-      target.zoom = 1.04 + this.phaseTime * 0.012;
-      target.x = lerp(target.x, SPOT.meter.x + 200, clamp01(this.phaseTime / 4));
+      target.zoom = 1.04 + (still ? 0 : this.phaseTime * 0.012);
+      if (!still) target.x = lerp(target.x, SPOT.meter.x + 200, clamp01(this.phaseTime / 4));
     }
     const k = 1 - Math.exp(-dt * 2.5);
     this.cam.zoom = lerp(this.cam.zoom, target.zoom, k);
@@ -703,6 +862,7 @@ export class RadioScene implements Scene {
   // ───────────────────────────── HUD ─────────────────────────────
 
   private syncHud(): void {
+    this.opening.layer.hidden = this.phase !== 'play' || this.radio.beat !== 'arrive' || this.radio.lean > .01;
     const s = S();
     const o = this.radio;
     this.titleEl.classList.toggle('on', this.phase === 'intro' && this.phaseTime > 0.3 && this.phaseTime < INTRO_SECONDS - 0.5);
@@ -712,7 +872,10 @@ export class RadioScene implements Scene {
     if (signature !== this.promptSignature) {
       this.promptSignature = signature;
       this.promptEls.clear();
-      this.promptsEl.replaceChildren(...prompts.map((prompt) => this.buildPrompt(prompt)));
+      const controls: HTMLElement[] = [], answers: HTMLElement[] = [];
+      for (const prompt of prompts) (SPEC[prompt.id].ask ? answers : controls).push(this.buildPrompt(prompt));
+      replacePrompts(this.promptsEl, controls, this.root, false);
+      replacePrompts(this.answersEl, answers, this.root, false);
     }
     const held = this.held();
     for (const prompt of prompts) {
@@ -727,16 +890,24 @@ export class RadioScene implements Scene {
         node.classList.toggle('held', spec.hold !== undefined && held[spec.hold]);
       }
       node.classList.toggle('weak', prompt.weak === true);
+      if (spec.tap && node instanceof HTMLButtonElement) node.disabled = o.off > 0;
     }
-    const weak = prompts.some((p) => p.weak);
-    this.weakEl.classList.toggle('on', weak);
-    this.weakEl.classList.toggle('low', prompts.some((p) => p.id === 'hello'));
+    this.panel.sync(o, this.phase === 'play' && !this.paused, this.time < this.missedUntil, this.onScreen(SPOT.knob),
+      this.onScreen(SPOT.readout.a), this.onScreen(SPOT.readout.b), this.cam.zoom);
 
     // Whose voice is on the set, and what of it comes through.
     this.updateShown();
     const shown = this.shown;
-    const on = shown !== null && this.phase !== 'card' && !this.dead;
+    if (this.foley && this.time >= this.foley.until) this.foley = null;
+    const caption = this.foley && clarity(o) >= RADIO.hearFloor ? this.foley.caption : '';
+    if (this.logFoley.textContent !== caption) this.logFoley.textContent = caption;
+    const on = (shown !== null || caption !== '') && this.phase !== 'card' && !this.dead;
     this.logEl.classList.toggle('on', on);
+    if (!shown && this.logWho.textContent) {
+      this.logWho.textContent = '';
+      this.logLine.textContent = '';
+      this.logPrev.textContent = '';
+    }
     if (shown && on) {
       const text = s.voice[shown.line as VoiceId] ?? '';
       let line: string;
@@ -762,11 +933,7 @@ export class RadioScene implements Scene {
     this.root.dataset['peak'] = (callerAt(o.call, o.elapsed) - o.dial).toFixed(4);
     this.root.dataset['beat'] = this.phase === 'play' ? o.beat : this.phase;
 
-    const waiting = this.phase === 'play' && o.beat === 'answer' && o.said === null;
-    this.waitEl.classList.toggle('on', waiting);
-    this.answersEl.classList.toggle('on', prompts.some((p) => SPEC[p.id].ask));
     this.logEl.classList.toggle('asking', o.beat === 'answer');
-    if (waiting) this.waitFill.style.width = `${(1 - clamp01(o.clock / RADIO.answerWindow)) * 100}%`;
   }
 
   /** The line to show: theirs while they are on air or were last, or another station when the dial sits on one. */
@@ -793,21 +960,29 @@ export class RadioScene implements Scene {
     const s = S();
     const spec = SPEC[prompt.id];
     const label = prompt.answer ? s.radio.answer[prompt.answer] : s.radio.prompt[prompt.id as keyof typeof s.radio.prompt];
+    if (prompt.id === 'tune') {
+      const buttons = (['left', 'right'] as const).map(direction => {
+        const label = direction === 'left' ? line('Baisser la fréquence', 'Tune to a lower frequency') : line('Monter la fréquence', 'Tune to a higher frequency');
+        const button = el('button', { class: 'qte radio-direction' }, [el('kbd', { class: `key-${direction}`, text: s.orchard.key[direction] })]);
+        button.setAttribute('aria-label', label);
+        bindPromptButton(button, this.promptsEl, `tune-${direction}`, true, code => this.holdPrompt(direction, code));
+        return button;
+      });
+      const node = el('div', { class: 'qte-tune radio-tuning' }, [...buttons, el('span', { class: 'what', text: label })]);
+      this.promptEls.set(prompt.id, node);
+      return node;
+    }
     const keys = spec.keys.map((key) => el('kbd', { class: `key-${key}`, text: key in s.orchard.key ? s.orchard.key[key as keyof typeof s.orchard.key] : key }));
-    const row = spec.ask ? Number(prompt.id.slice(-1)) - 1 : 0;
+    const hint = prompt.answer ? offerNote(prompt.answer, this.state.inventory, this.state.shed) : spec.how ? s.orchard.how.hold : '';
     const node = el(
-      'button',
+      prompt.id === 'hand' ? 'div' : 'button',
       {
-        class: `qte qte-${prompt.id}${spec.how ? ` how-${spec.how}` : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}${prompt.id === 'tune' ? ' how-both' : ''}`,
-        style: { left: `${spec.at.x}px`, top: `${spec.ask ? askAt(row).y : spec.at.y}px` },
+        class: `qte qte-${prompt.id}${spec.how || prompt.id === 'hand' ? ' how-hold' : ''}${spec.big ? ' big' : ''}${spec.ask ? ' ask' : ''}`,
       },
-      [keys.length > 0 ? el('span', { class: 'keys' }, keys) : null, el('span', { class: 'what' }, [label, spec.how ? el('small', { text: s.orchard.how.hold }) : null])],
+      [keys.length > 0 ? el('span', { class: 'keys' }, keys) : null, el('span', { class: 'what' }, [label, hint ? el('small', { text: hint }) : null])],
     );
-    node.addEventListener('pointerdown', (event) => {
-      event.preventDefault();
-      audio.unlock();
-      this.promptDown(prompt.id, event);
-    });
+    if (node instanceof HTMLButtonElement) bindPromptButton(node, this.promptsEl, prompt.id, !!spec.hold, code => this.promptDown(prompt.id, code));
+    else node.setAttribute('role', 'status');
     this.promptEls.set(prompt.id, node);
     return node;
   }
@@ -843,7 +1018,7 @@ export class RadioScene implements Scene {
     ctx.clip();
     // The lamp behind the face, brighter as the voice comes in.
     const light = ctx.createRadialGradient(x, y + r * 0.2, r * 0.1, x, y, r);
-    light.addColorStop(0, `rgba(255, 214, 140, ${0.18 + this.glow * 0.45})`);
+    light.addColorStop(0, `rgba(255, 214, 140, ${this.displayPower * (0.18 + this.glow * 0.45)})`);
     light.addColorStop(1, 'rgba(255, 190, 110, 0)');
     ctx.fillStyle = light;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -917,9 +1092,11 @@ export class RadioScene implements Scene {
     ctx.clip();
     ctx.fillStyle = 'rgba(4, 10, 6, 0.55)';
     ctx.fillRect(a.x, a.y, w, h);
-    if (!this.dead && this.phase !== 'intro') {
+    if (this.displayPower > .015) {
+      ctx.save();
+      ctx.globalAlpha *= this.displayPower;
       // A span of the band either side of the dial: peaks are stations.
-      const span = 0.16;
+      const span = TRACE_SPAN;
       const base = a.y + h * 0.84;
       const tall = h * 0.58;
       ctx.lineWidth = 2;
@@ -932,7 +1109,7 @@ export class RadioScene implements Scene {
         const f = i / steps;
         const band = o.dial - span / 2 + f * span;
         const level = band < 0 || band > 1 ? 0 : signalAt(o, band);
-        const grass = (this.grain() - 0.5) * (0.06 + (1 - level) * 0.08);
+        const grass = (this.grain() - 0.5) * (0.06 + (1 - level) * 0.08) * (1 - this.transmit * .65);
         const py = base - (level * 0.9 + 0.05 + grass) * tall;
         if (i === 0) ctx.moveTo(a.x + f * w, py);
         else ctx.lineTo(a.x + f * w, py);
@@ -952,14 +1129,18 @@ export class RadioScene implements Scene {
       ctx.textBaseline = 'top';
       ctx.fillText(`${mhz(o.dial)} ${S().radio.mhz}`, b.x - 10, a.y + 6);
       ctx.textAlign = 'left';
-      ctx.fillStyle = `rgba(255, 176, 64, ${0.35 + this.glow * 0.6})`;
+      const onAir = this.transmit;
+      ctx.fillStyle = `rgba(255, ${Math.round(176 + onAir * 28)}, ${Math.round(64 + onAir * 46)}, ${Math.max(onAir, .38 + this.glow * .58)})`;
+      ctx.shadowColor = '#f6ac54';
+      ctx.shadowBlur = onAir * 9;
       ctx.fillText(o.said ? 'TX' : 'RX', a.x + 10, a.y + 6);
+      ctx.restore();
     }
     // The glass, and the grain of a cheap tube on it.
     ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.fillRect(a.x, a.y, w, h * 0.35);
-    if (!this.dead) {
-      ctx.fillStyle = 'rgba(200, 255, 210, 0.08)';
+    if (this.displayPower > .015) {
+      ctx.fillStyle = `rgba(200, 255, 210, ${this.displayPower * .08})`;
       for (let i = 0; i < 26; i++) ctx.fillRect(a.x + this.grain() * w, a.y + this.grain() * h, 2, 1);
     }
     ctx.restore();
@@ -1007,13 +1188,15 @@ export class RadioScene implements Scene {
   private drawMic(ctx: CanvasRenderingContext2D): void {
     const art = sprite('radio_parts_mic');
     if (!art || this.micTravel >= MIC_PICKUP) return;
-    const height = 252;
+    const height = MIC_HEIGHT;
     const width = (art.w / art.h) * height;
-    const sway = Math.sin(this.time * 1.3) * 0.02;
+    const sway = calmMotion() ? 0 : Math.sin(this.time * 1.3) * 0.009;
     const top = { x: SPOT.hook.x, y: SPOT.hook.y - 20 };
     ctx.save();
     ctx.translate(top.x, top.y);
     ctx.rotate(sway);
+    // With two arms the left hand takes it, painted as the right hand mirrored: so is the microphone it holds.
+    if (!this.oneArm && sprite(HAND_ATLAS)) ctx.scale(-1, 1);
     ctx.drawImage(art.img, -width / 2, 0, width, height);
     ctx.restore();
   }
@@ -1032,7 +1215,7 @@ export class RadioScene implements Scene {
     if (this.phase === 'intro' || o.beat === 'arrive') {
       // From the chair, leaning in toward the set.
       const w = smooth(o.lean);
-      const cam: Cam = { zoom: 1.02 + this.time * 0.004 + w * 0.7, x: lerp(CX, SPOT.wideSet.x, w), y: lerp(CY, SPOT.wideSet.y - 40, w) };
+      const cam: Cam = { zoom: 1.02 + (calmMotion() ? 0 : Math.min(this.time, INTRO_SECONDS) * .004) + w * .7, x: lerp(CX, SPOT.wideSet.x, w), y: lerp(CY, SPOT.wideSet.y - 40, w) };
       this.drawShot(ctx, WIDE, cam, 1);
       const arriving = clamp01((o.lean - 0.7) / 0.3);
       if (arriving > 0) this.drawSet(ctx, { zoom: 1.2 - 0.16 * arriving, x: CX, y: CY }, arriving);
@@ -1045,6 +1228,73 @@ export class RadioScene implements Scene {
   /** The hands that come into the picture. */
   private drawBody(ctx: CanvasRenderingContext2D): void {
     if (this.phase === 'card') return;
+    const atlas = sprite(HAND_ATLAS);
+    if (!atlas) {
+      this.drawBodyRigid(ctx);
+      return;
+    }
+    const zoom = this.cam.zoom;
+    const knob = this.onScreen(SPOT.knob);
+    if ((!this.oneArm || this.micTravel === 0) && this.dialReach > 0.01) {
+      const { cel, at } = this.dialCel(knob);
+      drawHandCel(ctx, atlas, cel, at, zoom);
+    }
+    if (this.micTravel > 0) this.drawMicCel(ctx, atlas, knob, zoom);
+  }
+
+  /** The cel of the hand on the knob, and where its anchor goes. */
+  private dialCel(knob: Point): { cel: number; at: Point } {
+    const { turn, regrip, arrive } = CELS.dial;
+    const reach = this.dialReach;
+    if (reach < 0.985) {
+      // Coming in from below, along the forearm, and taking the knob at the end.
+      const away = (1 - reach) * 760;
+      return { cel: pick(arrive, (reach - 0.7) / 0.28), at: { x: knob.x + away * 0.31, y: knob.y + away * 0.95 } };
+    }
+    // Eight detents with the fingers on the rim, the knob and the hand turning together; then the fingers let
+    // go, the hand turns back and they take the rim again. Turned the other way the same cels run backwards.
+    const phase = (this.radio.dial / (10 * DETENT)) % 1;
+    return { cel: phase < HOLD ? pick(turn, phase / HOLD) : pick(regrip, (phase - HOLD) / (1 - HOLD)), at: knob };
+  }
+
+  /**
+   * The hand that takes the microphone: with one arm the hand leaves the knob for it, with two the left hand
+   * comes up from below (the right hand's cels, mirrored). It closes on the microphone on its hook, lifts it
+   * off and brings it to the mouth.
+   */
+  private drawMicCel(ctx: CanvasRenderingContext2D, atlas: { img: CanvasImageSource }, knob: Point, zoom: number): void {
+    const t = this.micTravel;
+    const left = !this.oneArm;
+    const { travel, grasp } = CELS.mic;
+    const dock = this.onScreen({ x: SPOT.hook.x, y: SPOT.hook.y - 20 + MIC_HEIGHT / 2 });
+    if (t >= MIC_TAKEN) {
+      // Off the hook, toward the mouth.
+      const u = smooth((t - MIC_TAKEN) / (1 - MIC_TAKEN));
+      const end = left ? { x: lerp(360, 520, this.micRaised), y: lerp(560, 430, this.micRaised) }
+        : { x: lerp(640, 610, this.micRaised), y: lerp(500, 440, this.micRaised) };
+      const at = { x: lerp(dock.x, end.x, u), y: lerp(dock.y, end.y, u) - Math.sin(u * Math.PI) * 40 };
+      const lean = u * (left ? lerp(0.22, 0.1, this.micRaised) : lerp(-0.12, -0.05, this.micRaised));
+      drawHandCel(ctx, atlas, grasp[grasp.length - 1]!, at, zoom * lerp(1, NEAR_HAND / PANEL_HAND, u), lean, left);
+      return;
+    }
+    if (t >= MIC_PICKUP) {
+      drawHandCel(ctx, atlas, pick(grasp, (t - MIC_PICKUP) / (MIC_TAKEN - MIC_PICKUP)), dock, zoom, 0, left);
+      return;
+    }
+    if (!left && t < KNOB_RELEASE) {
+      // The fingers let go of the knob.
+      drawHandCel(ctx, atlas, pick(CELS.dial.arrive, 1 - t / KNOB_RELEASE), knob, zoom);
+      return;
+    }
+    // On the way, open, the hand where the last cel left it; with one arm it goes under the microphone, not across it.
+    const from = left ? { x: 770, y: STAGE_H + 200 } : handOver(CELS.dial.arrive[0]!, travel, knob, zoom);
+    const u = smooth((t - (left ? 0 : KNOB_RELEASE)) / (MIC_PICKUP - (left ? 0 : KNOB_RELEASE)));
+    const at = { x: lerp(from.x, dock.x, u), y: lerp(from.y, dock.y, u) + Math.sin(u * Math.PI) * (left ? 0 : 110) };
+    drawHandCel(ctx, atlas, travel, at, zoom, 0, left);
+  }
+
+  /** The hands as they were before they were painted key by key: rigid pictures turned and slid. */
+  private drawBodyRigid(ctx: CanvasRenderingContext2D): void {
     const knob = this.onScreen(SPOT.knob);
     // Turn through eight detents with the knob, then slide the fingers back around its rim.
     const phase = (this.radio.dial / (10 * DETENT)) % 1;
@@ -1077,13 +1327,14 @@ export class RadioScene implements Scene {
     const dock = { x: hook.x + (left ? -1 : 1) * panelHeight * 0.067, y: hook.y + panelHeight * 0.04 };
     const held = t >= MIC_PICKUP;
     const start = left ? { x: 770, y: STAGE_H + 100 } : dial;
-    const end = left ? { x: lerp(330, 500, this.micRaised), y: lerp(554, 405, this.micRaised) } : { x: 580, y: 405 };
+    const end = left ? { x: lerp(330, 500, this.micRaised), y: lerp(554, 405, this.micRaised) }
+      : { x: lerp(605, 580, this.micRaised), y: lerp(462, 405, this.micRaised) };
     const from = held ? dock : start;
     const to = held ? end : dock;
     const turn = smooth(held ? (t - MIC_PICKUP) / (1 - MIC_PICKUP) : t / MIC_PICKUP);
     const height = held ? lerp(panelHeight, NEAR_HAND, turn) : panelHeight;
     const tip = { x: lerp(from.x, to.x, turn), y: lerp(from.y, to.y, turn) - Math.sin(turn * Math.PI) * (held ? 52 : 20) };
-    const lean = held ? lerp(0, left ? lerp(0.42, 0.16, this.micRaised) : -0.12, turn) : lerp(left ? 0.70 : dialLean, 0, turn);
+    const lean = held ? lerp(0, left ? lerp(.42, .16, this.micRaised) : lerp(-.18, -.07, this.micRaised), turn) : lerp(left ? .7 : dialLean, 0, turn);
     const art = sprite(held ? 'radio_hands_mic' : left ? 'desk_hand_open' : 'radio_hands_dial') ?? sprite('desk_hand_open');
     drawArm(ctx, art, tip, { height, lean, mirror: left });
   }
@@ -1127,11 +1378,12 @@ export class RadioScene implements Scene {
 
   render(ctx: CanvasRenderingContext2D): void {
     // Sample the tube noise at a fixed rate. A paused scene redraws exactly the same glass and static.
-    this.grain = createRng(Math.floor(this.time * 30)).next;
+    const still = calmMotion();
+    this.grain = createRng(still ? 0 : Math.floor(this.time * 24)).next;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     ctx.save();
-    ctx.translate((this.grain() * 2 - 1) * this.shake, (this.grain() * 2 - 1) * this.shake);
+    if (!still) ctx.translate((this.grain() * 2 - 1) * this.shake, (this.grain() * 2 - 1) * this.shake);
     this.drawGround(ctx);
     this.atmo.drawFront(ctx, -(this.cam.x - CX) * 0.4, 0.8);
     ctx.restore();

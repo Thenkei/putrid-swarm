@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_musette",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[disgusted, dry] Ah non. On va pas mourir en écoutant ça.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:58:56.881Z",
+  "bytes": 52287,
+  "sha256": "b86c68a26c17da720a08bd27146ff4561b5f75ada022f92a20931d4aabaf9566"
+}

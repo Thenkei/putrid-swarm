@@ -1,0 +1,19 @@
+{
+  "id": "vo_shells_hull",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[reading the brass, to himself] Du douze. [short pause] [dryly, matter-of-fact] Par ici, on en vend à côté des clous.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T23:28:56.643Z",
+  "bytes": 74021,
+  "sha256": "6c5c3c13e5c111959565163403760567be822a5bcbe8885c5d8d51c289abeb04"
+}

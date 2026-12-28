@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_woods",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[worried] T’as pas tout brûlé, au moins ? J’en ai compté cinquante dans le bois. Après, j’ai arrêté de compter.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T19:18:21.307Z",
+  "bytes": 88232,
+  "sha256": "f47b34eab252d6a6239cb71f70c2559c7644896063330b6b531acfed0a2d5646"
+}

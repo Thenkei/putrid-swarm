@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_closer_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[focused] Mieux, déjà.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:26.572Z",
+  "bytes": 28046,
+  "sha256": "01fc14ecc9c6710445889759738a43331953a6c1bc58ca62a411914a2f38dc4a"
+}

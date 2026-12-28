@@ -6,8 +6,11 @@
 // Everything is computed in grid coordinates and without a canvas: both sides of the house and all
 // four cameras paint from the same field, and it can be checked without a browser.
 
-import { GRID_H, GRID_W, LANES, inGrid, terrainAt, type Terrain } from '../core/map';
+import { Staged, finish, type Steps } from '../engine/staged';
+import { GRID_H, GRID_W, LANES, roadCentre, inGrid, terrainAt, type Terrain } from '../core/map';
 import { clamp01, fbm, smoothstep } from './noise';
+
+export { TRACKS, roadCentre } from '../core/map';
 
 export type GroundTerrain = Exclude<Terrain, 'house'>;
 
@@ -34,14 +37,6 @@ export interface TerrainField {
   readonly blend: Float32Array;
 }
 
-/** The two ways out of the lot run on past the tree line: the drive to the gate and the track to the barn road. */
-export const TRACKS = {
-  /** The allée: cells x 10..11, leaving through the gate side (+y). */
-  gate: { x0: 10, x1: 12 },
-  /** The gravel track: cells y 11..12, leaving on the barn side (+x). */
-  barn: { y0: 11, y1: 13 },
-} as const;
-
 // A narrow trampled strip continues through the lawn where the orchard and kitchen lanes
 // have no paved surface. Both standing plants and loose leaves thin out at its shoulders.
 const laneBounds = Object.values(LANES).map(cells => {
@@ -61,16 +56,6 @@ export function vergeCover(gx: number, gy: number): number {
     nearest = Math.min(nearest, dx * dx + dy * dy);
   }
   return smoothstep(0.52, 1.55, Math.sqrt(nearest));
-}
-
-/** The gateways stay straight across the lot; deeper in the woods their tracks find a way between stands. */
-export function roadCentre(road: keyof typeof TRACKS, along: number): number {
-  const gate = road === 'gate';
-  const distance = Math.max(0, along - (gate ? GRID_H : GRID_W) - 1.8);
-  const turn = smoothstep(0, 7, distance);
-  const bend = gate ? 2.3 * Math.sin(distance * 0.23) + 1.2 * Math.sin(distance * 0.11) :
-    -2.0 * Math.sin(distance * 0.26) - 1.65 * Math.sin(distance * 0.08);
-  return (gate ? (TRACKS.gate.x0 + TRACKS.gate.x1) : (TRACKS.barn.y0 + TRACKS.barn.y1)) / 2 + turn * bend;
 }
 
 /** True on a way out beyond the lot, or within `clearance` cells of one: nothing grows there. */
@@ -150,16 +135,18 @@ function boxBlur(source: Float32Array, size: number, radius: number): Float32Arr
   return result;
 }
 
-let cached: TerrainField | null = null;
+/** Samples along one cell of the field the ground is painted from. */
+const PX_PER_CELL = 20;
+/** Rows of the field computed between two pauses: about a millisecond of noise. */
+const ROWS_PER_STEP = 8;
 
 /** The field for the lot as mapped. Built once: the map never changes during a run. */
-export function terrainField(pxPerCell = 20): TerrainField {
-  if (cached && cached.pxPerCell === pxPerCell) return cached;
-  cached = buildTerrainField(pxPerCell);
-  return cached;
-}
+export const lotField = new Staged(() => terrainFieldSteps(PX_PER_CELL));
+export const terrainField = (): TerrainField => lotField.finish();
 
-export function buildTerrainField(pxPerCell: number): TerrainField {
+export const buildTerrainField = (pxPerCell: number): TerrainField => finish(terrainFieldSteps(pxPerCell));
+
+function* terrainFieldSteps(pxPerCell: number): Steps<TerrainField> {
   const extent = Math.max(GRID_W, GRID_H) + 2 * FIELD_MARGIN;
   const size = extent * pxPerCell;
   const origin = -FIELD_MARGIN;
@@ -175,6 +162,7 @@ export function buildTerrainField(pxPerCell: number): TerrainField {
   const tone = new Float32Array(count);
   const blend = new Float32Array(count);
   for (let py = 0; py < size; py++) {
+    if (py % ROWS_PER_STEP === 0) yield;
     const gy = origin + (py + 0.5) / pxPerCell;
     for (let px = 0; px < size; px++) {
       const gx = origin + (px + 0.5) / pxPerCell;
@@ -190,7 +178,11 @@ export function buildTerrainField(pxPerCell: number): TerrainField {
   // 2. Softened into gradients, then frayed: each terrain's share plus its own fine noise is its
   //    "height", and the tallest wins, with a narrow band where two of them are level.
   const radius = Math.max(1, Math.round(SOFTEN * pxPerCell));
-  const soft = Object.fromEntries(GROUND_TERRAINS.map((terrain) => [terrain, boxBlur(boxBlur(indicator[terrain], size, radius), size, Math.max(1, radius >> 1))])) as Record<GroundTerrain, Float32Array>;
+  const soft = {} as Record<GroundTerrain, Float32Array>;
+  for (const terrain of GROUND_TERRAINS) {
+    yield;
+    soft[terrain] = boxBlur(boxBlur(indicator[terrain], size, radius), size, Math.max(1, radius >> 1));
+  }
   const weights: Record<GroundTerrain, Float32Array> = {
     forest: new Float32Array(count),
     path: new Float32Array(count),
@@ -199,6 +191,7 @@ export function buildTerrainField(pxPerCell: number): TerrainField {
   };
   const height = [0, 0, 0, 0];
   for (let py = 0; py < size; py++) {
+    if (py % ROWS_PER_STEP === 0) yield;
     const gy = origin + (py + 0.5) / pxPerCell;
     for (let px = 0; px < size; px++) {
       const gx = origin + (px + 0.5) / pxPerCell;

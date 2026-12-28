@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_bill",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[softly] La première fois que je lui ai ramené cette caisse, il m’a même pas fait payer.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:49.997Z",
+  "bytes": 62318,
+  "sha256": "bc6cbf7573ab73bd7fc9bcff003352f07766d1c25df1c943b959d69b25b8775e"
+}

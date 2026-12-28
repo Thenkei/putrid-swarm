@@ -1,0 +1,19 @@
+{
+  "id": "vo_siren_noon",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[flatly, not looking up] Midi. Mercredi. L’essai. [short pause] [dryly] Y a plus personne pour l’entendre, mais il est à l’heure.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-07T00:25:12.440Z",
+  "bytes": 95755,
+  "sha256": "36cb187f76a149992e939b4b3aa8bffe794a9279709df08132047545eb165bf7"
+}

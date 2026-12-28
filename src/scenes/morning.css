@@ -1,0 +1,302 @@
+/* The canvas remains the coordinate system for the painting, the marks
+   on it and the inspection camera. Give the paper a readable type size
+   when the stage is scaled down, with its own scrolling body. */
+.morning-layout { display: contents; }
+.dawn-call {
+  position:absolute; top:42px; left:187px; display:flex; align-items:center;
+  background:#251b12f2; color:#ffdaa0; border:1px solid #dca354; border-radius:6px;
+  font:19px/1.1 var(--hud-font); text-transform:uppercase; letter-spacing:.04em;
+  box-shadow:0 3px 9px #1609038f; overflow:hidden; padding:0;
+}
+.dawn-call i { width:80px; height:56px; background:center/cover; }
+.dawn-call span { padding:9px 13px; }
+.dawn-call[data-chapter=orchard] i { filter:sepia(.4) grayscale(.85); }
+.dawn-call[data-chapter=shed] { left:auto; right:490px; }
+.dawn-call[data-chapter=shed] i { background-size:185% auto; background-position:56% 22%; }
+.dawn-call[data-chapter=radio] { left:34px; }
+.dawn-call:is(:hover,:focus-visible) { color:var(--amber); outline:2px solid currentColor; }
+.morning-inspect-caption:not([hidden]) ~ .dawn-call, #ui:has(.vcr-deck:not([hidden])) .dawn-call { visibility:hidden; }
+@media (prefers-reduced-motion:no-preference) {
+  .dawn-call[data-chapter=shed] i { animation:dawn-rattle 5s 1.6s 2; }
+  .dawn-call:not([data-chapter=shed]) i { animation:dawn-signal 4s 1s 2; }
+}
+@keyframes dawn-rattle { 4%, 9% { transform:translateX(2px); } 0%, 6%, 12%, 100% { transform:none; } }
+@keyframes dawn-signal { 6%, 12% { opacity:.48; } 0%, 9%, 18%, 100% { opacity:1; } }
+.report.compact { bottom:auto; max-height:calc(100% - 56px); }
+.report.compact tr:not(.dawn-key) { display:none; }
+.report:not(.compact) .dawn-wire { display:none; }
+.report .dawn-wire { border-left:3px solid #996126; padding-left:10px; }
+.report .dawn-icon {
+  width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.8;
+  stroke-linecap:round; stroke-linejoin:round; flex:none;
+}
+.morning-layout .report h2 {
+  display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin-bottom:6px; padding-bottom:9px;
+  font:600 25px/1.1 var(--hud-font); letter-spacing:.045em; color:#38210f;
+}
+.report h2 small { margin-left:auto; font-size:.72em; font-weight:500; color:#76502b; }
+.report td .dawn-icon, .report .door-label, .report.compact .quiet { display:none; }
+.report-links, .report-tools:not(:empty) {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 10px;
+}
+.report-tools:empty { display:none; }
+.report-links { flex:none; }
+.morning-layout .report .report-tools button {
+  width:auto; flex:1; margin:4px 0; font:500 18px/1.1 var(--hud-font);
+}
+.report-toggle, .report .dawn-left {
+  display:flex; align-items:center; gap:5px; padding:4px 0; min-height:40px;
+  font:500 18px/1 var(--hud-font); color:#613a1f; text-decoration:underline dotted; text-underline-offset:4px;
+}
+.report .dawn-left[hidden] { display:none; }
+.report-toggle::before { content:'＋ '; }
+.report-toggle[aria-expanded=true]::before { content:'− '; }
+.report-links button:is(:focus-visible,:hover) { text-decoration-style:solid; color:#8d3c13; }
+.report .dawn-yard {
+  flex:none; margin-top:7px; padding:7px 10px;
+  border:1px solid #916638; border-radius:4px; background:#9d662016;
+  color:#502f15; font:20px/1.1 var(--hud-font);
+}
+.report .dawn-yard:is(:hover,:focus-visible) { background:#9d662035; outline:1px solid #613a1f; }
+
+.morning-device-link {
+  padding: 2px 6px 2px 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: #613a1f;
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+  cursor: pointer;
+}
+.morning-device-link::after { content: '  →'; }
+.morning-device-link:hover, .morning-device-link[aria-expanded=true] {
+  background: #a56d2e25;
+  text-decoration-style: solid;
+}
+.morning-device-link:focus-visible { outline: 2px solid #945315; }
+.morning-browse:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+.morning-loss { color: #ffba89; }
+.morning-browse b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.morning-browse button, .morning-quote {
+  background: #46321e;
+  border: 1px solid #b79661;
+  border-radius: 4px;
+  color: #ffe6b4;
+  font: inherit;
+  min-width: 40px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.morning-browse button { font-size: 26px; line-height: 1; }
+.morning-quote { padding: 4px 12px; font-size: 17px; color: #ffdc84; }
+.morning-browse button:is(:hover, :focus-visible), .morning-quote:is(:hover, :focus-visible) {
+  border-color: #ffdf97;
+  background: #73502d;
+}
+.morning-layout .morning-inspect-caption:has(.morning-browse:not([hidden]), .morning-quote:not([hidden])) {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.morning-inspect-caption:has(.morning-browse:not([hidden])) .morning-inspect-label {
+  flex-basis: 100%;
+  line-height: 1.24;
+}
+.morning-browse:not([hidden]) ~ .btn { margin-left: auto; }
+
+/* The red band is the loss. Don't animate a breached door through a
+   half-full green state while its readout already says zero. */
+.morning-layout .morning-door-track.damaged .remaining { animation:none; }
+
+/* One sheet and one set of inspection buttons. In the short version every
+   door is its own clickable gauge, with the exact losses on inspection. */
+@media (width > 1100px) and (height > 610px) {
+  .morning-layout .report { padding:18px 20px; }
+  .morning-layout .report .actions { padding-top:5px; }
+  .morning-layout .report .actions .btn { min-height:48px; }
+  .morning-layout .report p { font:18px/1.2 var(--hud-font); margin:7px 0; }
+  .morning-layout .report .note:not(.alarm) { color:#624220; }
+  .morning-layout .report table { font:19px/1.2 var(--hud-font); font-variant-numeric:tabular-nums; }
+  .morning-layout .report.compact table {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:4px 0 12px;
+  }
+  .morning-layout .report.compact tr:is(.dawn-key,.morning-count,.morning-house) {
+    display:flex; grid-column:1 / -1; align-items:center; justify-content:space-between;
+    border-bottom:1px dashed #7e512c66; padding:4px 3px;
+  }
+  .morning-layout .report.compact :is(th,td) { border:none; padding:0; }
+  .morning-layout .report.compact td .dawn-icon { display:inline-block; vertical-align:middle; margin-right:6px; color:#7f5025; }
+  .morning-layout .report.compact tr.morning-door {
+    display:grid; position:relative; grid-column:span 1; justify-content:stretch; align-content:start;
+    gap:4px; padding:6px; border:1px solid #aa8558; border-radius:4px; background:#fff0c348;
+  }
+  .morning-layout .report.compact .morning-door:has(.bad) { border-color:#a63a22; background:#ab381616; }
+  .morning-layout .report.compact .morning-door:has(:hover,:focus-visible,[aria-expanded=true]) {
+    border-color:#874318; box-shadow:inset 0 0 0 1px #874318; background:#fff0c6;
+  }
+  .report.compact .report-label { display:none; }
+  .report.compact .door-label { display:block; text-align:center; font-size:17px; }
+  .report.compact .morning-door-link { width:100%; min-height:0; padding:0; font-weight:600; }
+  .report.compact .morning-door-link::after { content:''; position:absolute; inset:0; }
+  .report.compact .morning-door-track { width:100%; height:5px; margin-top:5px; }
+  .morning-layout .morning-headline {
+    color:var(--cream); background:linear-gradient(#2b1f13f5,#140f0bf5); border:1px solid #866036;
+    border-radius:5px; font:19px/1.2 var(--hud-font);
+  }
+  .morning-layout .morning-headline strong { color:#ffce7e; letter-spacing:.04em; }
+}
+@media (min-width:901px), (orientation:landscape) {
+  #ui .morning-mail > details > summary.located { outline:2px solid #ffe4a0; box-shadow:0 0 14px #f6a238; }
+  #ui .morning-mail > details > summary.located::before { opacity:1; }
+}
+@media (max-width: 1100px), (max-height: 610px) {
+  .morning-layout {
+    --unit: calc(1px / var(--stage-scale));
+    --paper: clamp(440px, calc(314 * var(--unit)), 614px);
+  }
+  .morning-layout .report {
+    inset: 12px 12px 12px auto;
+    width: var(--paper);
+    padding: calc(9 * var(--unit)) calc(11 * var(--unit));
+  }
+  .morning-layout .report h2 {
+    margin: 0; gap: 0 6px; padding-bottom: calc(4 * var(--unit));
+    font-size: calc(19 * var(--unit));
+    letter-spacing: .025em;
+  }
+  .morning-layout .report :is(.report-links,.report-tools) button {
+    min-height:calc(44 * var(--unit)); font-size:calc(15 * var(--unit));
+  }
+  .morning-layout .report p {
+    margin: calc(5 * var(--unit)) 0;
+    font-size: calc(14 * var(--unit));
+    line-height: 1.25;
+  }
+  .morning-layout .report .actions { padding-top: calc(6 * var(--unit)); }
+  .morning-layout .btn, .morning-layout .tape-launch {
+    padding: calc(5 * var(--unit)) calc(8 * var(--unit));
+    font-size: calc(15 * var(--unit));
+    min-height: calc(44 * var(--unit));
+    line-height: 1.1;
+    letter-spacing: .02em;
+  }
+  .morning-layout .report-body { touch-action: pan-y; }
+  .morning-layout .report table {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: calc(6 * var(--unit));
+    margin: 0;
+    font-size: calc(14 * var(--unit));
+    line-height: 1.22;
+  }
+  .morning-layout tr {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(3 * var(--unit));
+    padding: calc(1.5 * var(--unit)) 0;
+    border-bottom: 1px dashed #63431c66;
+  }
+  .morning-layout .report :is(th,td) { padding: 0; border: 0; }
+  .morning-layout .morning-house { order: -2; }
+  .morning-layout .morning-door {
+    order: -1;
+    position: relative;
+    grid-column: span 1;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding: calc(4 * var(--unit)) calc(3 * var(--unit));
+    min-height: calc(50 * var(--unit));
+  }
+  .morning-layout .morning-door :is(.morning-door-link, td) {
+    display: block;
+    text-align: left;
+    min-height: 0;
+    padding: 0;
+    font-size: calc(13 * var(--unit));
+  }
+  /* The whole readout responds, including the damage figure and its bar. */
+  .morning-layout .morning-door-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+  .morning-layout .morning-door:has([aria-expanded=true], :focus-visible) { background: #9c6a3240; }
+  .morning-layout .morning-door-track { width: 100%; margin-top: calc(3 * var(--unit)); height: calc(3 * var(--unit)); }
+  .morning-layout .morning-headline, .morning-layout .morning-inspect-caption {
+    left: 12px;
+    right: calc(var(--paper) + 24px);
+    max-width: none;
+    padding: calc(6 * var(--unit));
+    font-size: calc(14 * var(--unit));
+    gap: calc(6 * var(--unit));
+  }
+  .morning-layout .morning-headline {
+    bottom: 46px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    line-height: 1.18;
+  }
+  .morning-layout .morning-headline > div { grid-column: 1 / -1; }
+  .morning-layout .morning-headline strong { margin-right: .4em; }
+  .morning-layout .morning-headline strong::after { content: ' ·'; }
+  .morning-layout .morning-headline > div > div { display: inline; }
+  .morning-layout .tape-launch { gap: calc(4 * var(--unit)); font-size: calc(13 * var(--unit)); }
+  .morning-layout .tape-mini { font-size: calc(10 * var(--unit)); }
+  .morning-layout .morning-inspect-caption { top: 12px; flex-wrap: nowrap; justify-content: space-between; }
+  .morning-layout .morning-inspect-caption .btn { max-width: 45%; }
+  .morning-layout .dawn-line { left: 12px; max-width: calc(100% - var(--paper) - 36px); }
+  @media (pointer: coarse) {
+    .morning-layout .morning-headline { bottom: 12px; }
+    .morning-layout .dawn-line { display: none; }
+  }
+}
+
+/* In portrait the whole painting goes above the journal. Keep the centre
+   of the shot on a short screen and use the full width for door inspections. */
+@media (max-width: 900px) and (orientation: portrait) {
+  #stage:has(.morning-layout) {
+    --dawn-centre: min(28.125vw, 17dvh);
+    top: var(--dawn-centre);
+    overflow: visible;
+  }
+  #ui .morning-layout {
+    --unit: 1px;
+    display: grid;
+    grid-template-areas: 'headline' 'finds' 'report';
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    position: absolute;
+    top: calc(50% + var(--dawn-centre) / var(--stage-scale));
+    left: 0;
+    width: 100vw;
+    height: calc(100dvh - 2 * var(--dawn-centre));
+    transform-origin: top left;
+    transform: scale(calc(1 / var(--stage-scale)));
+    background: #15100b;
+    padding: 5px max(6px, (100vw - 600px) / 2) max(6px, env(safe-area-inset-bottom));
+  }
+  .morning-layout .morning-headline {
+    position: static;
+    grid-area: headline;
+    padding: 4px 5px 7px;
+    color: #f3e7cb;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .morning-layout .morning-headline strong { color: #f8c575; }
+  .morning-layout .morning-inspect-caption { inset: auto 5px calc(100% + 4px); }
+  .morning-layout .report { position: static; grid-area: report; width: auto; min-height: 0; }
+  .morning-layout .report h2 { font-size: clamp(20px, 5vw, 26px); }
+  .morning-layout .report table { font-size: clamp(14px, 3.9vw, 17px); }
+  .morning-layout .report :is(.morning-door-link, .morning-door td) { font-size: clamp(13px, 3.8vw, 16px); }
+  .morning-layout .report .actions .btn { font-size: 17px; }
+  #stage:has(.morning-layout) #ui .vcr-deck { top: calc(50% + (50dvh - var(--dawn-centre)) / var(--stage-scale)); }
+  @media (max-height: 650px) {
+    #ui .morning-layout { padding: 3px 4px 4px; }
+    .morning-layout .morning-headline { font-size: 13px; padding: 3px 2px 4px; gap: 3px; }
+    .morning-layout .report { padding: 5px 8px; }
+    .morning-layout .report h2 { font-size: 17px; }
+    .morning-layout .report p { margin: 3px 0; font-size: 13px; }
+  }
+}

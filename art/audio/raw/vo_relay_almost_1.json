@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_almost_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[tense, low] Presque. Un cran.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:32.074Z",
+  "bytes": 35569,
+  "sha256": "18ef85caac6c565ab3abe9216726a95007ac1f314faeae553266329f44f6dee1"
+}

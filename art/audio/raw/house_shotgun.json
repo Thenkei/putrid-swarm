@@ -1,0 +1,11 @@
+{
+  "id": "house_shotgun",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "model": "eleven_text_to_sound_v2",
+  "generationId": "Q3tWxsplkeEX1VDQGIpw",
+  "generatedAt": "2026-11-24T12:21:31.169Z",
+  "prompt": "Single massive bass-heavy cinematic pump shotgun blast from inside a wooden farmhouse. Immediate sharp dry crack above a chesty low-mid thud, floorboards resonate briefly, then one distinct metallic double pump clack about half a second later. Tight one-shot video game sound, ends in silence before the next shot at 0.85 seconds. No voices, no music.",
+  "bytes": 34305,
+  "sha256": "a374ebbfeadefb1ec8ad14564305093a95b6331654d5c44d707ccd57ce41705f"
+}

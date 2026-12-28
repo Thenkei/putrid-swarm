@@ -3,12 +3,39 @@
 // Axes: +y runs toward the gate ("portail"), +x toward the barn ("grange"),
 // -y toward the back garden ("arrière"), -x toward the orchard ("verger").
 
+import { smoothstep } from './math';
 import type { Cell, SectorId } from './types';
 
 export const GRID_W = 22;
 export const GRID_H = 22;
 
+/** The two ways out of the lot run on past the tree line: the drive to the gate and the track to the barn road. */
+export const TRACKS = {
+  /** The allée: cells x 10..11, leaving through the gate side (+y). */
+  gate: { x0: 10, x1: 12 },
+  /** The gravel track: cells y 11..12, leaving on the barn side (+x). */
+  barn: { y0: 11, y1: 13 },
+} as const;
+
+/** The gateways stay straight across the lot; deeper in the woods their tracks find a way between stands. */
+export function roadCentre(road: keyof typeof TRACKS, along: number): number {
+  const gate = road === 'gate';
+  const distance = Math.max(0, along - (gate ? GRID_H : GRID_W) - 1.8);
+  const turn = smoothstep(0, 7, distance);
+  const bend = gate ? 2.3 * Math.sin(distance * 0.23) + 1.2 * Math.sin(distance * 0.11) :
+    -2.0 * Math.sin(distance * 0.26) - 1.65 * Math.sin(distance * 0.08);
+  return (gate ? (TRACKS.gate.x0 + TRACKS.gate.x1) : (TRACKS.barn.y0 + TRACKS.barn.y1)) / 2 + turn * bend;
+}
+
 export const HOUSE = { x0: 9, y0: 9, x1: 12, y1: 12 } as const;
+/** Grass on the north edge of the property, one row inside the trees. */
+export const CLOTHESLINE = { x: 16.35, y: 3.25 } as const;
+// The vegetable beds run along grid X. Plant both uprights on the same row.
+export const CLOTHESLINE_POSTS = [
+  { x: CLOTHESLINE.x - 1.4, y: CLOTHESLINE.y },
+  { x: CLOTHESLINE.x + 1.4, y: CLOTHESLINE.y },
+] as const;
+
 export const HOUSE_CENTER = { x: 11, y: 11 } as const;
 
 export type Terrain = 'grass' | 'path' | 'gravel' | 'forest' | 'house';
@@ -36,9 +63,13 @@ export interface Prop {
   readonly h: number;
 }
 
+export const PARKED_CAR = { kind: 'car', x: 15, y: 13, w: 2, h: 3 } as const satisfies Prop;
+
+export const MAILBOX = { kind: 'mailbox', x: 12, y: 19, w: 1, h: 1 } as const satisfies Prop;
+
 /** Fixed scenery. Every prop blocks movement and building on its footprint. */
 export const PROPS: readonly Prop[] = [
-  { kind: 'car', x: 15, y: 13, w: 2, h: 3 },
+  PARKED_CAR,
   { kind: 'woodpile', x: 14, y: 8, w: 1, h: 1 },
   { kind: 'barrel', x: 13, y: 13, w: 1, h: 1 },
   { kind: 'veg', x: 8, y: 4, w: 2, h: 1 },
@@ -49,7 +80,7 @@ export const PROPS: readonly Prop[] = [
   { kind: 'apple', x: 3, y: 14, w: 1, h: 1 },
   { kind: 'oak', x: 5, y: 4, w: 1, h: 1 },
   { kind: 'rock', x: 17, y: 17, w: 1, h: 1 },
-  { kind: 'mailbox', x: 12, y: 19, w: 1, h: 1 },
+  MAILBOX,
   { kind: 'bush', x: 6, y: 17, w: 1, h: 1 },
   { kind: 'bush', x: 17, y: 4, w: 1, h: 1 },
 ];
@@ -79,9 +110,19 @@ for (const prop of PROPS) {
   for (let dy = 0; dy < prop.h; dy++) for (let dx = 0; dx < prop.w; dx++) staticBlocked[idx(prop.x + dx, prop.y + dy)] = 1;
 }
 
+/**
+ * Where the stake of Hugo's reversing radar stands (core/rattle.ts): the edge of the gravel the wagon sleeps on. It
+ * is drawn, not scenery: nothing walks round it, the wagon does not reach it, and its cell stays the yard's. Closing
+ * the cell to building would move where the wagon pushes what stands in its way (core/driveway.ts), a rule of its own.
+ */
+export const TIN_STAKE = { x: 18.26, y: 13.85 } as const;
+
 export const terrainAt = (x: number, y: number): Terrain => terrain[idx(x, y)] ?? 'forest';
 /** House walls and scenery: never walkable, never buildable. */
 export const isStaticBlocked = (x: number, y: number): boolean => !inGrid(x, y) || staticBlocked[idx(x, y)] === 1;
+
+// The two footings occupy the ends of the line. The space underneath stays clear.
+const clotheslineFeet = new Set(CLOTHESLINE_POSTS.map(post => idx(Math.floor(post.x), Math.floor(post.y))));
 
 const entryCells = new Set(Object.values(ENTRIES).map((c) => idx(c.x, c.y)));
 export const isEntryCell = (x: number, y: number): boolean => entryCells.has(idx(x, y));
@@ -94,6 +135,7 @@ export function isBuildable(x: number, y: number): boolean {
   if (x < 2 || y < 2 || x > GRID_W - 3 || y > GRID_H - 3) return false;
   if (isStaticBlocked(x, y)) return false;
   if (isEntryCell(x, y)) return false;
+  if (clotheslineFeet.has(idx(x, y))) return false;
   return true;
 }
 

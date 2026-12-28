@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_what",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[worried] Quoi ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:52.206Z",
+  "bytes": 17597,
+  "sha256": "738671b1cd692cb4f61a6d313970aec9622404aff0595b119ba147884254d646"
+}

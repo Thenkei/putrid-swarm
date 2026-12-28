@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 124">
+  <defs>
+    <filter id="grain" x="-4%" y="-8%" width="108%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency=".22" numOctaves="3" seed="23" result="dirt"/>
+      <feDisplacementMap in="SourceGraphic" in2="dirt" scale="8" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <pattern id="scratches" width="9" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+      <path d="M1 0v13m3-8v6m4-11v8" stroke="#632d13" opacity=".56" stroke-width="1.6"/>
+    </pattern>
+    <g id="bolt">
+      <path d="M-15 0l7-13h16l8 13-8 13H-8z" fill="#613822" opacity=".6" filter="url(#grain)"/>
+      <path d="M-10 0l5-9H5l5 9-5 9H-5z" fill="#baa181" stroke="#38251a" stroke-width="2"/>
+      <path d="M-9-1l4-7H4" stroke="#fff1cd" stroke-width="2" fill="none"/>
+      <circle r="5" fill="#4a3326"/>
+    </g>
+    <path id="mark" d="M23 63L96 9v20h226l10 7v55l-8 5H96v18Z"/>
+  </defs>
+  <g filter="url(#grain)" stroke-linejoin="round">
+    <use href="#mark" fill="#bf662a" fill-opacity=".29" stroke="#b3612d" stroke-width="9" opacity=".65"/>
+    <use href="#mark" fill="url(#scratches)" stroke="#823814" stroke-width="3.7"/>
+    <path d="M52 51l37-28v12h174m18 0h38l5 4v38m-5 11H91v10l-55-35" fill="none" stroke="#683c22" opacity=".65" stroke-width="2"/>
+    <path d="M68 37l21-18 2 44m100-40 1 43m127-33 4 41m-216 16 151 1" stroke="#a54414" fill="none" opacity=".64" stroke-width="5"/>
+  </g>
+  <use href="#bolt" x="195" y="46"/>
+  <use href="#bolt" x="195" y="80"/>
+  <path d="M216 48l19-4m-22-3 15-10m-15 46 20-6m-15 12 22 3" stroke="#4e2c17" opacity=".7" stroke-width="1.6"/>
+</svg>

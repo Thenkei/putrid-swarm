@@ -1,0 +1,19 @@
+{
+  "id": "vo_herd_road",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[calmly, to himself] Des cerfs sur la route. [short pause] [dryly, reassuring himself] Jusque-là, rien d’anormal.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T22:54:59.297Z",
+  "bytes": 72767,
+  "sha256": "d35bef2a65a3212dc748468afd30a47ea37fc4320354c1188adcff6c21783cb0"
+}

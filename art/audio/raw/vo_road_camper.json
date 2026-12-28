@@ -1,0 +1,19 @@
+{
+  "id": "vo_road_camper",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[friendly] Vous avez toujours le break ? J’ai une batterie chez Gérard. Deux coups de klaxon derrière le garage, il vous la sort. Dites-lui qu’on est quittes.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T18:07:34.149Z",
+  "bytes": 104950,
+  "sha256": "cc0338482b89dcd22c4feda5326584d74eeb62c9797a5a6461d426e7efdffa10"
+}

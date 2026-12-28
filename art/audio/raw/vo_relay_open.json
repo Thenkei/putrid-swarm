@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_open",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[low, focused] Le relais de la ferme du haut. Dernière nuit. Si quelqu’un écoute encore, c’est maintenant.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:08:53.513Z",
+  "bytes": 89486,
+  "sha256": "d444ecdfa8116b0ac52ecc169ffb5cd21326bb77f57cb03f3573220ce5f98042"
+}

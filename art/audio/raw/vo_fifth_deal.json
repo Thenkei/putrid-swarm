@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_deal",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/uFA9UGUhpwqGjVhz3lA2",
+  "request": {
+    "text": "[brisk] Celle-là, je l’ai mise de côté pour le bal. Enfin, vu ce qu’il reste de l’orchestre… T’as du fil ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Christine",
+  "generatedAt": "2026-12-12T19:18:25.976Z",
+  "bytes": 82798,
+  "sha256": "b1920241708642b21c31a608dab8b56f0e89bbdd9586801bc635c1990d2118ad"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "shotgun_dry_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An empty pump shotgun: the slide yanked back hard and slammed home on nothing with a light hollow clack, then the trigger clicks dry. Close and dry in a small wooden room. No gunshot, no voices, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.2,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:33:08.624Z",
+  "bytes": 20105,
+  "sha256": "ca50736206c4033cf2f021fcfe2037c8eda96af450e11ba4756d3046f9dfb770"
+}

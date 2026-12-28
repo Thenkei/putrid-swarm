@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_in",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[out of breath, relieved] Dedans. [short pause] Verrou. [long exhale] [flat] Plus jamais.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T13:07:48.254Z",
+  "bytes": 75275,
+  "sha256": "3102487102aa32763fa3d74d2713610a1e9b2cb70e4025167e439c8a138bcdea"
+}

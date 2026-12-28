@@ -1,0 +1,19 @@
+{
+  "id": "vo_tape_rewound",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[satisfied, dryly] Rembobinée. [pause] [defiant, under his breath] Qu’ils viennent me la réclamer, maintenant.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T23:50:48.447Z",
+  "bytes": 75275,
+  "sha256": "5b847ea6edab0ad7a7d32bc5580841463df1b555cca009d2c2123214b8b706e2"
+}

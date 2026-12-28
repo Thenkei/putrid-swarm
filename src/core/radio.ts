@@ -1,8 +1,8 @@
 // The morning on the radio, after night 6.
 //
 // A played cut-scene like the orchard and the shed, but nothing here is done fast or pushed hard: it is
-// listened to. Among the salvage on the desk, an old CB set that has only ever given static catches a
-// living voice. First it has to be found — a dial turned through the static, a voice that drifts and has
+// listened to. After six nights of static and a recorded broadcast on Friday, somebody on the old CB
+// calls Hugo directly. First they have to be found — a dial turned through the static, a voice that drifts and has
 // to be held — and what gets through of each line depends on how well the set is tuned at the moment the
 // words are said. Then they want something, and the player answers into the microphone with whatever got
 // through. Who calls is whoever the run left a mark on; a run that met nobody gets the man on the hill.
@@ -15,7 +15,7 @@
 
 import { GROUPS } from './data/rivals';
 import { LAST_NIGHT } from './data/waves';
-import { seize } from './encounters';
+import { NOBODY_AWAY, seize, type Away } from './encounters';
 import { createRng, type Rng } from './rng';
 import { nightBySector, type SectorCount } from './shed';
 import type { Cost, GameState, Inventory, NightReport, ResourceId, RivalId, SectorId, Standing } from './types';
@@ -63,6 +63,8 @@ export const RADIO = {
   /** Between two lines of theirs, and between two calls while nobody answers. */
   gap: 0.7,
   callGap: 2.4,
+  /** Space on the carrier for the two pulls of the pocket zip, then for his voice. */
+  zipLead: 1.6,
   /** One hand, from the dial to the microphone or back. */
   crossSeconds: 1.1,
   /** How long they wait for an answer, and when they ask whether anyone is there. */
@@ -503,6 +505,19 @@ export function allyFor(state: Pick<GameState, 'day' | 'radio'>): Ally | null {
   return allyOf(radio.call, radio.answer);
 }
 
+/**
+ * Who the call takes off the road for the last day: the camper who nails at the refuge or has a door to
+ * hold tonight is not in town, and the van people keep their word once the battery was left for them.
+ * A save from before `paid` was kept reads as nothing paid: they are out as they always were.
+ */
+export function offRoad(state: Pick<GameState, 'day' | 'radio'>): Away {
+  const { radio } = state;
+  if (state.day !== LAST_NIGHT || radio.stage !== 'done' || !radio.call) return NOBODY_AWAY;
+  const camper = rivalOf(radio.call.caller) === 'camper' && (guestOf(state) !== null || allyOf(radio.call, radio.answer) !== null);
+  const van = radio.call.caller === 'camper_grudge' && radio.answer === 'battery' && (radio.paid.battery ?? 0) >= 1;
+  return { rivals: camper ? ['camper'] : [], groups: van ? ['van'] : [] };
+}
+
 /** The camper locked in the shed tonight, and whether what bit him has done its work by the end. */
 export function guestOf(state: Pick<GameState, 'radio'>): 'guest' | 'turned' | null {
   const { radio } = state;
@@ -510,28 +525,51 @@ export function guestOf(state: Pick<GameState, 'radio'>): 'guest' | 'turned' | n
   return radio.call.secret ? 'turned' : 'guest';
 }
 
+/** Who is waiting beside the mower when Hugo opens the shed on Sunday. */
+export function shedAtFinale(state: Pick<GameState, 'phase' | 'radio' | 'shed'>) {
+  if (state.phase !== 'held') return null;
+  const guest = guestOf(state);
+  if (state.shed === 'chained') {
+    if (!guest) return 'shedBaker';
+    return guest === 'turned' ? 'shedBothTurned' : 'shedBoth';
+  }
+  if (!guest) return null;
+  return guest === 'turned' ? 'shedGuestTurned' : 'shedGuest';
+}
+
 /** What the man on the hill said about tonight that got through, door by door from the wave table; null if he was not asked. */
-export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'>): { readonly rows: readonly SectorCount[]; readonly missed: number } | null {
+export function lookoutFor(state: Pick<GameState, 'day' | 'phase' | 'radio'> & Partial<Pick<GameState, 'flags'>>): { readonly rows: readonly SectorCount[]; readonly missed: number } | null {
   const { radio } = state;
   if (state.phase !== 'day' || state.day !== LAST_NIGHT || radio.stage !== 'done' || !radio.answer) return null;
   const said = LOOKOUT[radio.answer];
   if (!said || radio.call?.caller !== 'ham') return null;
-  const rows = nightBySector(LAST_NIGHT).filter((row) => radio.sighted.includes(row.sector));
+  const rows = nightBySector(LAST_NIGHT, state).filter((row) => radio.sighted.includes(row.sector));
   return { rows, missed: said.marks.length - rows.length };
 }
 
 /** A last line for the end of the run: who was on the radio, and what came of it. */
-export type Epilogue = 'held' | 'turned' | 'guest' | 'guest_turned' | 'lookout' | 'silence' | 'lied' | 'visited' | 'load';
+export type Epilogue = 'held' | 'alone' | 'holding' | 'turned' | 'locked' | 'guest' | 'guest_turned' | 'lookout' | 'silence' | 'lied' | 'visited' | 'load';
 
-export function epilogueOf(state: Pick<GameState, 'radio'>): Epilogue | null {
-  const { radio } = state;
-  if (radio.stage !== 'done' || !radio.call) return null;
+export function epilogueOf(state: Pick<GameState, 'radio' | 'phase' | 'lastNight'>): Epilogue | null {
+  const { radio, phase, lastNight } = state;
+  if (radio.stage !== 'done' || !radio.call || (phase !== 'held' && phase !== 'lost')) return null;
+  // A garage death still has Friday's report. A lost house may never have seen the second wave.
+  const dawn = phase === 'held';
+  const atNight = dawn || lastNight?.night === LAST_NIGHT;
   const ally = allyOf(radio.call, radio.answer);
-  if (ally) return ally.turnsAtWave === null ? 'held' : 'turned';
+  if (ally) {
+    if (!atNight) return null;
+    if (ally.turnsAtWave !== null && (dawn || lastNight?.allyTurned === true)) return 'turned';
+    if (!dawn) return 'holding';
+    return radio.answer === 'invite' ? 'alone' : 'held';
+  }
   const guest = guestOf(state);
-  if (guest) return guest === 'turned' ? 'guest_turned' : 'guest';
-  if (radio.call.caller === 'ham' && radio.answer && LOOKOUT[radio.answer]) return 'lookout';
-  if (radio.ending === 'silence') return 'silence';
+  if (guest) {
+    if (!dawn) return atNight ? 'locked' : null;
+    return guest === 'turned' ? 'guest_turned' : 'guest';
+  }
+  if (atNight && radio.call.caller === 'ham' && radio.answer && LOOKOUT[radio.answer]) return 'lookout';
+  if (dawn && radio.ending === 'silence') return 'silence';
   if (radio.ending === 'lied') return 'lied';
   if (RESOURCE_IDS.some((id) => (radio.took[id] ?? 0) > 0)) return 'visited';
   if ((radio.call.caller === 'dealer_owes' && (radio.answer === 'address' || radio.answer === 'landmark'))) return 'load';
@@ -601,6 +639,8 @@ export interface Radio {
   readonly heard: readonly Heard[];
   readonly answer: AnswerId | null;
   readonly nudged: boolean;
+  /** An answer was said into the microphone too far off the voice: they never heard it. */
+  readonly unheard: boolean;
   /** 0..1 of the switch held down. */
   readonly off: number;
   readonly fading: number;
@@ -629,6 +669,7 @@ export const startRadio = (call: Call, oneArmed: boolean): Radio => ({
   heard: [],
   answer: null,
   nudged: false,
+  unheard: false,
   off: 0,
   fading: 0,
   noticed: [],
@@ -651,6 +692,7 @@ export type Press = 'act' | 'answer_1' | 'answer_2' | 'answer_3';
 export type Cue =
   | { readonly type: 'leaned' }
   | { readonly type: 'found' }
+  | { readonly type: 'foley'; readonly sound: 'camper_zip' | 'camper_breath' }
   /** One of their lines goes on air. */
   | { readonly type: 'line'; readonly line: LineId }
   | { readonly type: 'line_end'; readonly line: LineId; readonly cut: boolean }
@@ -711,6 +753,16 @@ export const clarity = (radio: Radio): number => (radio.said ? 0 : strength(radi
 
 /** The one hand is free to turn the dial (with two, the dial hand always is). */
 export const canTurn = (radio: Radio): boolean => radio.beat !== 'arrive' && radio.beat !== 'over' && (!radio.oneArmed || radio.hand === 'dial');
+
+/** Apply the same physical stop and hand constraint to the keys and the painted dial.
+ * A sweep out of range breaks reception even if the pointer returns between two frames. */
+export function turnDial(radio: Radio, delta: number): Radio {
+  if (!canTurn(radio) || !Number.isFinite(delta)) return radio;
+  const dial = clamp01(radio.dial + delta);
+  if (radio.dial === dial) return radio;
+  const losesLock = radio.beat === 'search' && radio.lockFor > 0 && strength(radio, 'caller', dial) < RADIO.lock;
+  return { ...radio, dial, lockFor: losesLock ? 0 : radio.lockFor };
+}
 
 /** The set can be switched off, or hung up, while nobody is speaking into it. */
 export const canSwitchOff = (radio: Radio): boolean => ['search', 'hail', 'talk', 'answer', 'response'].includes(radio.beat) && radio.said === null && radio.pending === null;
@@ -808,6 +860,12 @@ function listen(radio: Radio, dt: number, cues: Cue[]): Radio {
   if (fading >= RADIO.fadeSeconds && radio.fading < RADIO.fadeSeconds) cues.push({ type: 'losing' });
   if (clock < seconds) return { ...radio, heard, fading, on: { line: on.line, clock } };
   cues.push({ type: 'line_end', line: on.line, cut: false });
+  // Let the sleeve and intake of breath through only when the receiver also caught
+  // the admission. The word "bitten" falls at .118 of the English line, "mordre" at .253 in French.
+  if (on.line === 'vo_cb_camper_owes_2a' && level >= RADIO.notice && wordHeard(slots, 9 / 76) && wordHeard(slots, 19 / 75)) {
+    cues.push({ type: 'foley', sound: 'camper_breath' });
+    return { ...radio, heard, fading: 0, on: null, wait: 1.55 };
+  }
   return { ...radio, heard, fading: 0, on: null, wait: radio.beat === 'search' || radio.beat === 'hail' ? RADIO.callGap : RADIO.gap };
 }
 
@@ -822,6 +880,13 @@ function speak(radio: Radio, cues: Cue[]): Turn | Radio {
   switch (radio.beat) {
     case 'search':
     case 'hail':
+      // Only a camper is fishing the mic out of his pocket. Hear the zip before any
+      // of the repeated calls can identify him, even after a long sweep of the band.
+      if (rivalOf(radio.call.caller) === 'camper' && !radio.noticed.includes('caller')) {
+        if (strength(radio, 'caller') < RADIO.notice) return radio;
+        cues.push({ type: 'foley', sound: 'camper_zip' });
+        return { ...radio, noticed: [...radio.noticed, 'caller'], wait: RADIO.zipLead };
+      }
       return air({ ...radio, calls: radio.calls + 1 }, script.calls[radio.calls % script.calls.length] as LineId);
     case 'talk': {
       const [next, ...rest] = radio.queue;
@@ -883,7 +948,7 @@ function talkInto(radio: Radio, dt: number, cues: Cue[]): Radio {
   }
   if (!said.reached) {
     // They did not hear it: still waiting, and asking right away whether anyone is there.
-    return { ...free, beat: 'answer', clock: Math.max(radio.clock, RADIO.nudgeAt), trail: step(free, 'missed') };
+    return { ...free, beat: 'answer', clock: Math.max(radio.clock, RADIO.nudgeAt), unheard: true, trail: step(free, 'missed') };
   }
   const chosen = optionOf(radio.call.caller, said.answer);
   return { ...free, beat: 'response', clock: 0, answer: said.answer, queue: chosen ? [...chosen.replies] : [], trail: step(free, 'answered') };
@@ -904,7 +969,7 @@ export function tick(radio: Radio, dt: number, held: Held = NOTHING_HELD): Turn 
   // ── Hands ──
   next = moveHand(next, dt, cues);
   const wanted = held.left === held.right ? 0 : held.left ? -1 : 1;
-  if (wanted !== 0 && canTurn(next)) next = { ...next, dial: clamp01(next.dial + wanted * RADIO.turnRate * dt) };
+  if (wanted !== 0) next = turnDial(next, wanted * RADIO.turnRate * dt);
   const switching = held.back && canSwitchOff(next);
   if (switching || next.off > 0) {
     const off = clamp01(next.off + (switching ? dt : -dt * RADIO.retreat) / RADIO.offSeconds);
@@ -1021,6 +1086,12 @@ export interface RadioResult {
 
 /** Daylight spent at the set, to the quarter hour above. */
 export const hoursOnAir = (elapsed: number): number => Math.min(RADIO.maxHours, Math.ceil((RADIO.baseHours + elapsed * RADIO.hoursPerSecond) * 4 - 1e-9) / 4);
+
+/**
+ * The two ways a call ends in silence: the microphone was never taken again after the hello, or an answer
+ * was said that did not reach them. The card tells them apart.
+ */
+export const silenceOf = (radio: Pick<Radio, 'unheard'>): 'unanswered' | 'unheard' => (radio.unheard ? 'unheard' : 'unanswered');
 
 export function resultOf(radio: Radio): RadioResult | null {
   if (radio.ending === null) return null;

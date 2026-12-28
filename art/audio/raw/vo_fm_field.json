@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_field",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[puzzled, under his breath] … Ils vont où, tous ces cons ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:58:58.073Z",
+  "bytes": 31807,
+  "sha256": "f66cb49fa4ebadc58172562503a44691d0da574b05f01bc91982c68a9400bb6a"
+}

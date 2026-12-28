@@ -1,0 +1,16 @@
+{
+  "id": "vo_band_alibi",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "flowId": "VGiQNS3ady9PCRKIHaNv",
+  "generationId": "s7NlH6Ph5MR1jlmyDQyM",
+  "request": {
+    "text": "[quietly, shaken] Six heures douze… [pause] J’étais là, devant les écrans.",
+    "model_id": "eleven_v4",
+    "voice_id": "DbbNuBL7lf62XwY7arQb"
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-27T17:52:58.982Z",
+  "bytes": 83624,
+  "sha256": "a571e229019263516765890a47451527e08fbd7924aac9de8646ad80ed2b3afe"
+}

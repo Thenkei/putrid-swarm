@@ -1,0 +1,33 @@
+{
+  "how": "Registration of the two sheets of the man across the street (epic-neighbour.webp, 3x2, and garden-neighbour-gestures.webp, 3x1). cel, anchor, feet, stand and scale are chosen; walk and gestures are measured and written by tools/neighbour-cels.mjs, which bakes every pose with its lowest boot row on `feet` and its body on the `anchor` column. tops is the highest painted row of each pose, palm the top of the lifting hand, split the column of clear air between the legs of the lifting pose and the row it starts from. Never set them by hand: run the tool.",
+  "cel": 256,
+  "anchor": 128,
+  "feet": 250,
+  "stand": 246,
+  "scale": 0.335,
+  "walk": {
+    "tops": [
+      4,
+      4,
+      4,
+      54,
+      91,
+      88
+    ]
+  },
+  "gestures": {
+    "tops": [
+      62,
+      62,
+      30
+    ],
+    "palm": [
+      232,
+      32
+    ],
+    "split": [
+      125,
+      180
+    ]
+  }
+}

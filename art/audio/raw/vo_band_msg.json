@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_msg",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/A7zEkeWGohmgSvEAQHDG",
+  "request": {
+    "text": "[impatient] Bon, Hugo, tu fais chier. C’est samedi prochain. J’ai récupéré les amplis. J’ai dit à tout le monde que t’étais chaud. Donc maintenant, t’es chaud. Rappelle-moi, ducon.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-12T20:15:44.870Z",
+  "bytes": 134207,
+  "sha256": "1d010c1203b80ce590461a4483cbd8d269e0e49131340e278e69f3009ee74544"
+}

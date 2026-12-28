@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_dance",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[amused, caught off guard] Ah, merde. Je la connais.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:10.331Z",
+  "bytes": 44764,
+  "sha256": "7719db3024fd06c9e8008de1e01a3b15117ce47274d539cd9747a24017c98be8"
+}

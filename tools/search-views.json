@@ -1,0 +1,12 @@
+{
+  "shed": ["shed.planks", "shed.mesh", "shed.bench", "shed.drawers"],
+  "tools": ["shed.toolwall", "shed.parcel-cache", "garage.workbench", "garage.locker"],
+  "garage": ["garage.storeroom", "garage.shelves", "garage.toolchest", "garage.crossbow"],
+  "hardware": ["hardware.timber", "hardware.meshrolls", "hardware.springbin", "hardware.shelves"],
+  "counter": ["hardware.counter", "hardware.detector", "grocery.batteries", "grocery.crates"],
+  "grocery": ["grocery.fridge", "grocery.trolley", "grocery.backroom", "post.parcels"],
+  "post": ["post.string", "post.cage", "post.sacks", "post.bicycle"],
+  "station": ["post.minitel", "police.radios", "police.barriers", "police.locker"],
+  "municipal": ["police.cell", "police.desk", "townhall.boards", "townhall.pa"],
+  "townhall": ["townhall.sideboard", "townhall.chairs", "townhall.leaflets", "townhall.siren"]
+}

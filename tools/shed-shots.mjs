@@ -16,7 +16,7 @@ const URL = process.argv[4] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const LANG = process.env.PS_LANG ?? 'fr';
 mkdirSync(OUT, { recursive: true });
 
-const saves = JSON.parse(execFileSync('npx', ['tsx', 'tools/shed-saves.ts'], { cwd: ROOT, encoding: 'utf8' }));
+const saves = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', 'tools/shed-saves.ts'], { cwd: ROOT, encoding: 'utf8' }));
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, locale: LANG === 'fr' ? 'fr-FR' : 'en-GB' });
 // The content warning is said once per browser: these tours are not here to read it.
@@ -40,6 +40,18 @@ const hold = async (key, ms) => {
   await page.keyboard.down(key);
   await wait(ms);
   await page.keyboard.up(key);
+};
+/**
+ * Taps a key on a prompt and sees the tap taken: the prompt goes. A tap sent the instant a prompt shows up was once
+ * lost (one run in sixteen), so it is sent again while the prompt is still there.
+ */
+const tapOn = async (key, id) => {
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press(key);
+    const gone = await page.waitForFunction(cls => document.querySelector(`.qte-${cls}`) === null, id, { timeout: 700 }).then(() => true, () => false);
+    if (gone) return;
+  }
+  throw Error(`The tap on ${id} was never taken.`);
 };
 /** Holds a key until a prompt shows up (or goes away). */
 const holdUntil = async (key, id, present = true, timeout = 12000) => {
@@ -82,7 +94,7 @@ async function open(save) {
   await wait(1200);
 }
 
-const T = LANG === 'fr' ? { toShed: 'Aller à la cabane', retry: 'Retourner à la cabane' } : { toShed: 'Go to the shed', retry: 'Back to the shed' };
+const T = LANG === 'fr' ? { toShed: 'Aller à la remise', retry: 'Retourner à la remise' } : { toShed: 'Go to the shed', retry: 'Back to the shed' };
 
 /** From the morning report to the post. */
 async function walkIn(tag, save = saves.morning) {
@@ -243,9 +255,9 @@ for (const branch of BRANCHES) {
   if (branch === 'emptied') {
     await walkIn(null);
     await holdUntil('ArrowLeft', 'take_leads');
-    await page.keyboard.press('Space');
+    await tapOn('Space', 'take_leads');
     await holdUntil('ArrowRight', 'clip');
-    await page.keyboard.press('Space');
+    await tapOn('Space', 'clip');
     await holdUntil('ArrowLeft', 'current');
     await page.keyboard.down('Space');
     await page.waitForFunction(() => document.querySelector('.qte') === null, null, { timeout: 8000 });

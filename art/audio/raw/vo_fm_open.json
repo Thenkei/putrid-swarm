@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_open",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[deadpan] Et puis je leur ai ouvert.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:05.670Z",
+  "bytes": 33061,
+  "sha256": "19dcc56db1a664d9ac1ec0097fafb00a2a63f38338823b2ec7ee810241710f0c"
+}

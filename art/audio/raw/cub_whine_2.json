@@ -1,0 +1,15 @@
+{
+  "id": "cub_whine_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One frightened wolf cub gives two small trembling whines in one breath, the second lower and dying away, close and quiet in a damp wood at night. It starts at once and is over in a little more than a second. Clean isolated animal recording. No howl, bark, growl, other animals, wind, music or voice.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.4,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-05T11:59:04.842Z",
+  "bytes": 23030,
+  "sha256": "4085d70e7121875a62b2e05a2474b2982bfbca0b03228224d0db88b3e5d5645d"
+}

@@ -1,3 +1,4 @@
+import { RESOURCE_IDS, type Cost } from '../core/types';
 import { en } from '../i18n/en';
 import { fr, type Strings } from '../i18n/fr';
 
@@ -32,8 +33,16 @@ export function setLang(lang: Lang): void {
 
 export const getLang = (): Lang => current;
 
+export const line = (french: string, english: string): string => current === 'fr' ? french : english;
+
 /** Typed access to the whole table, for structured lookups (`S().device[type].name`). */
 export const S = (): Strings => TABLES[current];
+
+export function describeCost(cost: Cost): string {
+  return RESOURCE_IDS.filter((id) => (cost[id] ?? 0) > 0)
+    .map((id) => `${cost[id]} ${isSingular(cost[id] ?? 0) ? S().resOne[id] : S().res[id].toLowerCase()}`)
+    .join(', ');
+}
 
 /** French counts zero and one as singular; English only one. */
 export const isSingular = (n: number): boolean => (current === 'fr' ? Math.abs(n) < 2 : n === 1);
@@ -45,9 +54,28 @@ export function fmt(template: string, params: Readonly<Record<string, string | n
     .replace(/\{(\w+)\}/g, (match, key: string) => (key in params ? String(params[key]) : match));
 }
 
-/** Hours as the game shows them: `0.5` → "0,5" in French, "0.5" in English. */
-export function hours(value: number): string {
-  const rounded = Math.round(value * 100) / 100;
-  const text = Number.isInteger(rounded) ? String(rounded) : String(rounded);
+/** A localized decimal for measurements such as seconds or distance. */
+export function decimalLabel(value: number): string {
+  const text = String(Math.round(value * 100) / 100);
   return current === 'fr' ? text.replace('.', ',') : text;
+}
+
+/** Fractional damage must never make a surviving defense look destroyed. */
+export function healthLabel(hp: number): string {
+  return hp > 0 && hp < .01 ? '< ' + decimalLabel(.01) : decimalLabel(hp);
+}
+
+/** A daylight budget or travel duration, distinct from a clock time such as 10:15. */
+export function durationLabel(hours: number): string {
+  const total = Math.round(hours * 60);
+  const whole = Math.floor(total / 60);
+  const minutes = total % 60;
+  if (!whole) return `${minutes} min`;
+  const hourPart = current === 'fr' ? `${whole} h` : `${whole}h`;
+  if (!minutes) return hourPart;
+  return current === 'fr' ? `${hourPart} ${minutes}` : `${hourPart} ${minutes}m`;
+}
+
+export function daylightLabel(hours: number): string {
+  return Math.round(hours * 60) <= 0 ? S().map.dusk : fmt(S().day.hoursLeft, { duration: durationLabel(hours) });
 }

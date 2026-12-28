@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_toll",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[weary] J’ai vérifié trois fois que le coffre fermait.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:05.054Z",
+  "bytes": 47272,
+  "sha256": "e3ae6c094a5011b03d3cdcdd56e4d00edf77365792c147f0b784e8aca042459d"
+}

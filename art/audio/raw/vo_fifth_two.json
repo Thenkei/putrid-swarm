@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_two",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[serious] À la vitesse où ils descendent, après-demain soir, ils sont chez toi.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T19:18:22.260Z",
+  "bytes": 59811,
+  "sha256": "f30b1e589a72cbb8e7121cda2bda63d0811fd1965e87a0ce268655b83bcf7a8b"
+}

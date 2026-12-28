@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { LOCATIONS } from '../src/core/data/locations';
+import { radioAppraisal } from '../src/core/appraisal';
+import { HARDWARE_SPRING_BIN, LOCATIONS } from '../src/core/data/locations';
 import { ENCOUNTER, WASHERS } from '../src/core/data/rivals';
-import { NO_STOCK, act, choicesOf, fightHours, greetingOf, seize, splitLot, units, washerScore, type Action, type Step } from '../src/core/encounters';
-import { arriveHome, leaveLocation, newGame, searchSpot, startNextDay, travelTo } from '../src/core/game';
+import { NO_STOCK, act, choicesOf, deliveryAfterPayment, fightHours, greetingOf, rollAmbush, rollDispute, seize, splitLot, suggestPayment, units, washerScore, worth, type Action, type Away, type Step } from '../src/core/encounters';
+import { arriveHome, leaveLocation, newGame, searchSpot, startNextDay, takeSpringReceipt, travelTo } from '../src/core/game';
+import { choiceReturn, repairOffer } from '../src/core/encounter-return';
+import { repairEstimate, repairPlan, repairReserve } from '../src/core/repairs';
+import { missingFor } from '../src/core/yard';
+import { QUIET_RADIO, type Call, type RadioChapter } from '../src/core/radio';
+import { createRng } from '../src/core/rng';
 import { deserialize, serialize } from '../src/core/save';
 import type { Ambush, Dispute, Fight, GameState, Inventory, Stance } from '../src/core/types';
 import { RESOURCE_IDS } from '../src/core/types';
@@ -66,6 +72,109 @@ const play = (state: GameState, ...actions: Action[]): Step => {
 
 const trunkOf = (state: GameState): Inventory => state.outing?.trunk ?? NO_STOCK;
 
+describe('Repairs after meeting someone on the way home', () => {
+  const yard = newGame(3).yard;
+  const damage = { yard: { ...yard, houseHp: yard.houseHp - 10 }, inventory: NO_STOCK };
+
+  it('can pay the same toll and still repair the house, without changing the original offer', () => {
+    const state = stopped({ wood: 2, scrap: 5 }, damage);
+    const ambush = state.encounter as Ambush;
+    const reserve = repairReserve(state);
+    const before = serialize(state);
+    expect(reserve).toEqual({ required: { wood: 2, scrap: 1 }, hours: 0.5 });
+    const cheapest = suggestPayment(state, ambush);
+    const alternate = repairOffer(state, ambush, reserve.required)!;
+    expect(cheapest).toEqual(stock({ wood: 2, scrap: 1 }));
+    expect(alternate).toEqual(stock({ scrap: 3 }));
+    expect(serialize(state)).toBe(before);
+    for (const payment of [cheapest, alternate]) {
+      const home = unwrap(arriveHome(play(state, { type: 'pay', payment }).state)).state;
+      const repaired = repairPlan(home, repairEstimate(home.yard).actions);
+      expect(repaired.ok).toBe(payment === alternate);
+      if (repaired.ok) expect(repaired.value.yard.houseHp).toBe(yard.houseHp);
+    }
+    const stocked = { ...state, inventory: stock({ wood: 2, scrap: 1 }) };
+    expect(repairOffer(stocked, ambush, repairReserve(stocked).required)).toBeNull();
+  });
+
+  it('compares legal deliveries by missing materials then by value, even with partial supplies', () => {
+    const road = stopped({ wood: 4, wire: 3, battery: 3 });
+    for (const aboard of [0, 1]) for (const accepts of [['wood', 'wire', 'battery'], ['wire', 'battery']] as const) {
+      for (let toll = 2; toll <= ENCOUNTER.tollMax + 1; toll++) {
+        const encounter = { ...road.encounter as Ambush, accepts, toll };
+        const state = { ...road, encounter, flags: { 'epic.loaded': aboard } };
+        const required = { wood: 3, wire: 1, scrap: 2 };
+        const payment = repairOffer(state, encounter, required)!;
+        const delivered = unwrap(arriveHome(play(state, { type: 'pay', payment }).state)).brought;
+        const short = units(missingFor(delivered, required));
+        for (let wood = 0; wood <= (accepts.length === 3 ? 4 : 0); wood++) for (let wire = 0; wire <= 3; wire++) {
+          const battery = toll - wood - wire;
+          if (battery < 0 || battery > 3) continue;
+          const other = deliveryAfterPayment(state, { wood, wire, battery });
+          const deficit = units(missingFor(other, required));
+          expect(deficit).toBeGreaterThanOrEqual(short);
+          if (deficit === short) expect(worth(other)).toBeLessThanOrEqual(worth(delivered));
+        }
+      }
+    }
+  });
+
+  it('charges the drive once, and only forecasts known outcomes, including the moped after a trade', () => {
+    const state = disputed({}, { ...damage, flags: { 'epic.loaded': 1 },
+      outing: { to: 'hardware', trunk: stock({ wood: 4, scrap: 1 }), parted: NO_STOCK, major: true, marks: [] } });
+    for (const choice of choicesOf(state)) {
+      const quote = choiceReturn(state, choice);
+      if (choice.id !== 'share' && choice.id !== 'trade' && choice.id !== 'concede') {
+        expect(quote).toBeNull();
+        continue;
+      }
+      const dealt = play(state, { type: choice.id }).state;
+      const home = unwrap(arriveHome(unwrap(leaveLocation(dealt)).state));
+      expect(quote?.after).toEqual(home.brought);
+      expect(quote?.missing).toEqual(repairReserve(home.state).required);
+      if (choice.id === 'trade') expect(quote).toMatchObject({ missing: { wood: 2 }, changed: true });
+    }
+    const road = { ...stopped({ wood: 2, scrap: 5 }, damage), hoursLeft: 0.75 };
+    const detour = choicesOf(road).find(choice => choice.id === 'detour')!;
+    expect(choiceReturn(road, detour)).toMatchObject({ shortHours: 0.25, missing: {} });
+    const blocked = choicesOf(road).find(choice => choice.id === 'bargain')!;
+    expect(choiceReturn(road, blocked)).toBeNull();
+  });
+});
+
+describe('Le Dernier Prix', () => {
+  it('keeps the radio clue and guesses stable after a reload and resolves each outcome once', () => {
+    const offered = disputed();
+    const begun = play(offered, { type: 'appraise' }).state;
+    const loaded = deserialize(serialize(begun))!;
+    expect(loaded).toEqual(begun);
+    expect(fail(searchSpot(loaded, 0))).toBe('busy');
+    expect(fail(act(loaded, { type: 'estimate', francs: -1 }))).toBe('not_offered');
+    const round = radioAppraisal(loaded, loaded.encounter as Dispute);
+    expect(round).toEqual(radioAppraisal(begun, begun.encounter as Dispute));
+    for (const [guess, outcome, springs] of [
+      [round.correct, 'game_won', 3],
+      [round.dealer, 'game_tied', 1],
+      [round.correct + 10, 'game_lost', 0],
+    ] as const) {
+      const result = play(loaded, { type: 'estimate', francs: guess });
+      expect(result.resolution).toMatchObject({ outcome, appraisal: { correct: round.correct, yours: guess } });
+      expect(trunkOf(result.state).springs).toBe(springs);
+      expect(result.state.hoursLeft).toBe(offered.hoursLeft - ENCOUNTER.hours.game);
+      expect(fail(act(result.state, { type: 'estimate', francs: guess }))).toBe('no_encounter');
+      expect(choicesOf(disputed({}, { flags: result.state.flags })).some(choice => choice.id === 'appraise')).toBe(false);
+    }
+  });
+
+  it('leaves a started wager to the dealer when driving away', () => {
+    const begun = play(disputed(), { type: 'appraise' }).state;
+    const left = unwrap(leaveLocation(begun));
+    expect(left.forfeit?.outcome).toBe('game_lost');
+    expect(trunkOf(left.state)).toEqual(NO_STOCK);
+    expect(left.state.hoursLeft).toBe(begun.hoursLeft - ENCOUNTER.hours.game - LOCATIONS.hardware.travelHours);
+  });
+});
+
 describe('lots', () => {
   it('shares a lot piece by piece, rarest first, the rival picking first', () => {
     expect(splitLot({ springs: 3, scrap: 1 })).toEqual({ theirs: { springs: 2 }, yours: { springs: 1, scrap: 1 } });
@@ -92,6 +201,51 @@ describe('lots', () => {
 });
 
 describe('meeting someone at a lot', () => {
+  it('lets the player keep the wire once and follow the marked springs to the dealer', () => {
+    const first = unwrap(travelTo(newGame(7), 'hardware')).state;
+    const searched = unwrap(searchSpot(first, 0)).state;
+    const home = unwrap(arriveHome(unwrap(leaveLocation(searched)).state)).state;
+    const dayTwo = startNextDay({ ...home, phase: 'morning', rng: 7, flags: { disputes: 1 } });
+    const shop = unwrap(travelTo(dayTwo, 'hardware')).state;
+    expect(shop.locations.hardware.looted).toEqual([HARDWARE_SPRING_BIN]);
+    expect(shop.springReceipt).toBe('left');
+    expect(trunkOf(shop)).toEqual(NO_STOCK);
+
+    const savedShop = deserialize(serialize(shop))!;
+    const receipt = takeSpringReceipt(savedShop);
+    expect(receipt.springReceipt).toBe('held');
+    expect(trunkOf(receipt)).toEqual(stock({ wire: 1 }));
+    expect(receipt.hoursLeft).toBe(shop.hoursLeft);
+    expect(takeSpringReceipt(deserialize(serialize(receipt))!)).toEqual(receipt);
+    const unloaded = unwrap(arriveHome(unwrap(leaveLocation(receipt)).state));
+    expect(unloaded.brought).toEqual(stock({ wire: 1 }));
+
+    // Seed 4 would miss a normal repeat encounter. The receipt brings up the dealer.
+    const nextTrip = { ...unloaded.state, rng: 4 };
+    expect(unwrap(travelTo({ ...nextTrip, springReceipt: 'none' }, 'grocery')).state.encounter).toBeNull();
+    const market = unwrap(travelTo(nextTrip, 'grocery')).state;
+    expect(market.encounter).toMatchObject({ kind: 'dispute', rival: 'dealer', stage: 'open' });
+    expect(choicesOf(market).some((choice) => choice.id === 'showReceipt')).toBe(true);
+    expect(fail(act({ ...market, springReceipt: 'none' }, { type: 'showReceipt' }))).toBe('not_offered');
+
+    const leftUnshown = unwrap(arriveHome(unwrap(leaveLocation(market)).state)).state;
+    const later = startNextDay({ ...leftUnshown, phase: 'morning', rng: 4 });
+    expect(later.springReceipt).toBe('held');
+    expect(unwrap(travelTo(later, 'grocery')).state.encounter).toBeNull();
+    const ordinaryMeeting = unwrap(travelTo({ ...later, rng: 7 }, 'grocery')).state;
+    expect(ordinaryMeeting.encounter).toMatchObject({ kind: 'dispute', rival: 'dealer' });
+    expect(choicesOf(ordinaryMeeting).some((choice) => choice.id === 'showReceipt')).toBe(true);
+
+    const { state: answered, resolution } = unwrap(act(market, { type: 'showReceipt' }));
+    expect(resolution).toBeNull();
+    expect(answered).toMatchObject({ springReceipt: 'answered', encounter: { ...market.encounter, receiptAnswered: true } });
+    expect(answered.outing).toBe(market.outing);
+    expect(answered.hoursLeft).toBe(market.hoursLeft);
+    expect(deserialize(serialize(answered))).toEqual(answered);
+    expect(fail(act(answered, { type: 'showReceipt' }))).toBe('not_offered');
+    expect(act(answered, { type: 'share' }).ok).toBe(true);
+  });
+
   it('lets the first rummage go undisturbed, then puts the dealer on the best lot left', () => {
     const first = unwrap(travelTo(newGame(1), 'hardware')).state;
     expect(first.encounter).toBeNull();
@@ -375,6 +529,45 @@ describe('the load is not safe until the refuge', () => {
     expect(arrival.state.inventory.wood).toBe(state.inventory.wood + 3);
   });
 
+  it('offers spare singles first beside the moped, but lets the player pay with pairs instead', () => {
+    const stoppedCar = stopped({ wood: 6, springs: 3 });
+    const ambush = stoppedCar.encounter as Ambush;
+    expect(suggestPayment(stoppedCar, ambush)).toEqual(stock({ wood: 3 }));
+    const state = { ...stoppedCar, flags: { ...stoppedCar.flags, 'epic.loaded': 1 } };
+    const offer = suggestPayment(state, ambush);
+    expect(offer).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, offer)).toEqual(stock({ wood: 2, springs: 1 }));
+    expect(deliveryAfterPayment(state, { wood: 3 })).toEqual(stock({ wood: 1, springs: 1 }));
+    for (const payment of [offer, { wood: 3 }, { springs: 3 }]) {
+      const paid = play(state, { type: 'pay', payment });
+      expect(unwrap(arriveHome(paid.state)).brought).toEqual(deliveryAfterPayment(state, payment));
+    }
+    expect(trunkOf(state)).toEqual(stock({ wood: 6, springs: 3 }));
+  });
+
+  it('protects the value of the delivery for every toll, including refusals and odd loads', () => {
+    const road = stopped({ wood: 6, springs: 3 });
+    for (const aboard of [0, 1]) for (const accepts of [['wood', 'wire', 'battery'], ['wire', 'battery']] as const) {
+      for (const wood of [3, 4]) for (const wire of [2, 3]) for (const battery of [3, 4]) {
+        const state = { ...road, flags: { 'epic.loaded': aboard }, outing: { ...road.outing!, trunk: stock({ wood, wire, battery }) } };
+        for (let toll = 1; toll <= ENCOUNTER.tollMax + 1; toll++) {
+          const ambush = { ...road.encounter as Ambush, accepts, toll };
+          const payment = suggestPayment(state, ambush);
+          expect(units(payment)).toBe(toll);
+          const paid = play({ ...state, encounter: ambush }, { type: 'pay', payment });
+          const delivered = unwrap(arriveHome(paid.state)).brought;
+          expect(delivered).toEqual(deliveryAfterPayment(state, payment));
+          let best = 0;
+          for (let w = 0; w <= (accepts.length === 3 ? wood : 0); w++) for (let i = 0; i <= wire; i++) {
+            const b = toll - w - i;
+            if (b >= 0 && b <= battery) best = Math.max(best, worth(deliveryAfterPayment(state, { wood: w, wire: i, battery: b })));
+          }
+          expect(worth(delivered)).toBe(best);
+        }
+      }
+    }
+  });
+
   it('strangers with no use for planks say so, unless planks are all there is', () => {
     const seen = { ambushes: 1 };
     const pick = (trunk: Partial<Inventory>): Ambush => {
@@ -467,6 +660,46 @@ describe('the load is not safe until the refuge', () => {
     expect(deserialize(JSON.stringify({ ...road, outing: { ...road.outing, trunk: { wood: -1 } } }))).toMatchObject({ where: 'home', outing: null });
   });
 
+  it('whoever the morning’s call keeps at the refuge is neither at a lot nor at a roadblock, and a group that was settled with stays in', () => {
+    const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);
+    const camperAway: Away = { rivals: ['camper'], groups: [] };
+    const vanAway: Away = { rivals: [], groups: ['van'] };
+
+    // At a lot, on a day when both could be there.
+    const town: GameState = { ...newGame(3), day: 7, flags: { disputes: 1 }, totals: { kills: 0, triggers: 0, searches: 4 } };
+    const atLot = (away?: Away) => SEEDS.map((seed) => rollDispute(town, LOCATIONS.hardware, false, createRng(seed), away)?.encounter.rival ?? null);
+    expect(atLot()).toContain('camper');
+    expect(atLot(camperAway)).not.toContain('camper');
+    expect(atLot(camperAway)).toContain('dealer');
+    expect(atLot(vanAway)).toContain('camper');
+
+    // On the road home, once the first roadblock is behind.
+    const road = loaded({ wood: 6, springs: 3 }, { day: 7, flags: { ambushes: 1 }, people: { camper: { standing: 'grudge', met: 1, fought: false } } });
+    const barred = (away?: Away) => SEEDS.map((seed) => rollAmbush({ ...road, where: 'road' }, createRng(seed), away)?.encounter ?? null);
+    const vans = barred().filter((a) => a?.group === 'van');
+    expect(vans.length).toBeGreaterThan(0);
+    expect(vans.every((a) => a?.member === 'camper' && a.toll === 4)).toBe(true);
+    expect(barred(vanAway).some((a) => a?.group === 'van')).toBe(false);
+    expect(barred(vanAway).some((a) => a?.group === 'committee')).toBe(true);
+    // He is nailing at the refuge: the van may still bar the road, without him and without his grudge in the price.
+    const without = barred(camperAway).filter((a) => a?.group === 'van');
+    expect(without.length).toBeGreaterThan(0);
+    expect(without.every((a) => a?.member === null && a.toll === 3)).toBe(true);
+  });
+
+  it('reads who is away from the call itself when the break leaves a place on the last day', () => {
+    const call: Call = { caller: 'camper_grudge', secret: false, at: 0.7, phase: 0, news: 0.26, baker: null };
+    const dealt: RadioChapter = { ...QUIET_RADIO, stage: 'done', call, ending: 'bargained', answer: 'battery', paid: { battery: 1 } };
+    const leaving = (seed: number, radio: RadioChapter) => unwrap(leaveLocation({ ...loaded({ wood: 6, springs: 3 }, { day: 7, flags: { ambushes: 1 }, radio }), rng: createRng(seed).state() })).state.encounter;
+    const SEEDS = Array.from({ length: 80 }, (_, i) => i + 1);
+    const group = (radio: RadioChapter) => SEEDS.map((seed) => { const e = leaving(seed, radio); return e?.kind === 'ambush' ? e.group : null; });
+    expect(group(QUIET_RADIO)).toContain('van');
+    expect(group(dealt)).not.toContain('van');
+    expect(group(dealt)).toContain('committee');
+    // Promised but not there to leave: they came to the gate and helped themselves, and nothing holds them back.
+    expect(group({ ...dealt, paid: {} })).toContain('van');
+  });
+
   it('a new day starts at the refuge with no trip in progress', () => {
     const morning: GameState = { ...newGame(1), phase: 'morning' };
     expect(startNextDay(morning)).toMatchObject({ where: 'home', outing: null, encounter: null });
@@ -481,12 +714,15 @@ describe('every branch', () => {
       check(state, path);
       return 1;
     }
-    const actions: Action[] =
-      encounter.kind === 'dispute' && encounter.stage === 'game'
-        ? [{ type: 'throw', aim: WASHERS.tin }, { type: 'throw', aim: 0.1 }]
-        : choicesOf(state)
-            .filter((c) => !c.blocked)
-            .map((c): Action => (c.id === 'pay' ? { type: 'pay', payment: seize(trunkOf(state), (encounter as Ambush).toll, (encounter as Ambush).accepts) } : { type: c.id }));
+    let actions: Action[];
+    if (encounter.kind === 'dispute' && encounter.stage === 'game') {
+      actions = [{ type: 'throw', aim: WASHERS.tin }, { type: 'throw', aim: 0.1 }];
+    } else if (encounter.kind === 'dispute' && encounter.stage === 'price') {
+      actions = radioAppraisal(state, encounter).bids.map(francs => ({ type: 'estimate', francs }));
+    } else {
+      actions = choicesOf(state).filter(c => !c.blocked).map((c): Action =>
+        c.id === 'pay' ? { type: 'pay', payment: seize(trunkOf(state), (encounter as Ambush).toll, (encounter as Ambush).accepts) } : { type: c.id });
+    }
     expect(actions.length).toBeGreaterThan(0);
     return actions.reduce((ends, action) => ends + explore(unwrap(act(state, action)).state, check, [...path, action.type]), 0);
   };

@@ -33,7 +33,8 @@ describe('boards under attack', () => {
   it('moves the struck palisade inward on a boar’s impact and holds still during the wind-up', () => {
     const yard = newGame(42).yard;
     const fence = yard.devices.find(d => d.type === 'fence')!;
-    const devices = Array.from({ length: 10 }, (_, index) => ({ ...fence, id: index + 1, x: 5, y: index + 5 }));
+    // A line too long to walk round: the boar goes through it on its way in, whatever the doors and the house do later.
+    const devices = Array.from({ length: 16 }, (_, index) => ({ ...fence, id: index + 1, x: 5, y: index + 4 }));
     const sim = new NightSim(7, { ...yard, devices }, 42);
     const motion = new DefenseMotion();
     let waited = false;

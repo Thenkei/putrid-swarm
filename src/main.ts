@@ -5,14 +5,20 @@ import { readPointers, touchOnly } from './engine/device';
 import { el } from './engine/dom';
 import { S, initLang } from './engine/i18n';
 import { resolveKeyLabels } from './engine/keys';
-import { WarningScene, keyboardGate, warningSeen } from './scenes/notice';
+import { LIVE_BUDGET_MS } from './engine/staged';
+import { yardArt } from './render/art-sets';
+import { prepareYard } from './render/prepare';
+import { WarningScene, touchGate, warningSeen } from './scenes/notice';
 import { TitleScene } from './scenes/title';
+import { recordDiscoveries } from './scenes/notebook-entries';
+import { bindNotebookShortcut } from './scenes/field-notebook';
+import { shortcutGuide } from './scenes/shortcut-guide';
 
-/** Shown while the art loads; replaced by the title as soon as everything is in. */
+/** Used at boot and when a player leaves the desk before the campaign art is ready. */
 class LoadingScene implements Scene {
   private readonly bar = el('i');
 
-  constructor(private readonly app: App) {}
+  constructor(private readonly app: App, private readonly advance: () => void) {}
 
   enter(): void {
     this.app.ui.append(el('div', { class: 'loading' }, [S().title.loading, el('div', { class: 'meter' }, [this.bar])]));
@@ -22,7 +28,7 @@ class LoadingScene implements Scene {
     this.bar.style.width = `${total > 0 ? (done / total) * 100 : 100}%`;
   }
 
-  update(): void {}
+  update(): void { this.advance(); }
 
   render(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#0d0b09';
@@ -32,18 +38,39 @@ class LoadingScene implements Scene {
 
 async function boot(): Promise<void> {
   initLang();
-  // Said before anything heavy is fetched: on a phone there is no point in loading the game to find out.
-  if (touchOnly(readPointers())) await keyboardGate();
-  const app = new App();
-  const loading = new LoadingScene(app);
+  // Let mobile visitors choose when to start the large download.
+  if (touchOnly(readPointers())) await touchGate();
+  const app = new App(recordDiscoveries);
+  app.bindHelp(shortcutGuide);
+  bindNotebookShortcut(app);
+  let campaignReady = false;
+  let queued: (() => void) | null = null;
+  const loading = new LoadingScene(app, () => {
+    if (campaignReady && queued) {
+      const launch = queued;
+      queued = null;
+      launch();
+    }
+  });
+  const whenReady = (launch: () => void): void => {
+    if (campaignReady) launch();
+    else {
+      queued = launch;
+      app.go(() => loading);
+    }
+  };
+  const title = (): Scene => new TitleScene(app, whenReady);
+  const openDesk = (): void => app.go(warningSeen() ? title : () => new WarningScene(app, title));
   app.start(loading);
 
+  audio.open();
   // Sound loads alongside the art but never holds the game back: a failure only means synthesised effects.
-  const [report] = await Promise.all([loadAssets((done, total) => loading.progress(done, total)), resolveKeyLabels(), audio.preload()]);
+  void audio.preload().catch(error => console.warn('[audio] preload failed; using available audio', error));
+  const [report] = await Promise.all([loadAssets((done, total) => loading.progress(done, total), openDesk), resolveKeyLabels()]);
+  campaignReady = true;
+  // Every campaign goes through the yard, and its ground is the longest thing to paint: begun beside the title.
+  void prepareYard(yardArt(), [], LIVE_BUDGET_MS).catch(error => console.warn('[boot] the yard was not painted ahead', error));
   if (report.failed.length > 0) console.warn(`[assets] ${report.failed.length} asset(s) missing, using placeholders:`, report.failed);
-
-  const title = (): Scene => new TitleScene(app);
-  app.go(warningSeen() ? title : () => new WarningScene(app, title));
 
   // Handy in development: `__app.state` in the console.
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;

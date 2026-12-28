@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { chapterWaiting, dawnOf } from '../src/core/chapters';
 import { DAY_HOURS } from '../src/core/data/locations';
-import { LAST_NIGHT } from '../src/core/data/waves';
+import { LAST_NIGHT, planForNight } from '../src/core/data/waves';
+import { ENTRIES } from '../src/core/map';
 import { ALL_ENDINGS, ENDINGS, tallyOf } from '../src/core/endings';
 import { concludeNight, newGame, retryChapter, settleRadio, settleShed, startNextDay, startNight } from '../src/core/game';
 import { NightSim } from '../src/core/night';
@@ -31,18 +32,22 @@ import {
   hoursOnAir,
   lineSeconds,
   lookoutFor,
+  offRoad,
   openingOf,
   opensRadio,
   press,
   promptsOf,
   resultOf,
   rollCall,
+  shedAtFinale,
   sightedOf,
   signalAt,
+  silenceOf,
   startRadio,
   stockAfter,
   strength,
   tick,
+  turnDial,
   wordHeard,
   type AnswerId,
   type Call,
@@ -60,6 +65,7 @@ import { nightBySector } from '../src/core/shed';
 import type { GameState, Inventory, NightReport, Standing } from '../src/core/types';
 import { en } from '../src/i18n/en';
 import { fr } from '../src/i18n/fr';
+import { radioNote } from '../src/scenes/radio-note';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
@@ -150,6 +156,42 @@ class Player {
 
 const words = (id: string): number => fr.voice[id as keyof typeof fr.voice].split(' ').length;
 
+describe('the camper on the CB', () => {
+  it.each(['camper_owes', 'camper_grudge'] as const)('receives the two pulls before %s identifies himself, once per call', caller => {
+    const p = new Player(callOf(caller)).leanIn().hold(8);
+    expect(p.said('foley')).toBe(false);
+    p.tunedUntil(() => p.said('foley'));
+    expect(p.said('line')).toBe(false);
+    expect(p.cues.at(-1)).toEqual({ type: 'foley', sound: 'camper_zip' });
+    p.tuned(18);
+    expect(p.cues.filter(cue => cue.type === 'foley')).toHaveLength(1);
+    expect(p.said('line')).toBe(true);
+  });
+
+  it('hears his breath after the bite admission, never for the healthy camper or either grudge secret', () => {
+    for (const [caller, secret, breath] of [
+      ['camper_owes', true, true], ['camper_owes', false, false],
+      ['camper_grudge', true, false], ['camper_grudge', false, false],
+      ['dealer_owes', true, false], ['ham', false, false],
+    ] as const) {
+      const p = new Player(callOf(caller, secret)).hear();
+      const foley = p.cues.filter(cue => cue.type === 'foley');
+      expect(foley.some(cue => cue.sound === 'camper_zip')).toBe(caller.startsWith('camper'));
+      expect(foley.some(cue => cue.sound === 'camper_breath')).toBe(breath);
+    }
+  });
+
+  it('does not explain a missed admission when the dial returns at the end of the line', () => {
+    const p = new Player(callOf('camper_owes', true)).find().press('act');
+    p.tunedUntil(r => r.on?.line === 'vo_cb_camper_owes_2a');
+    p.radio = { ...p.radio, dial: .02 };
+    p.hold(2.5);
+    p.radio = { ...p.radio, dial: callerAt(p.radio.call, p.radio.elapsed) };
+    p.tunedUntil(r => r.beat === 'answer');
+    expect(p.cues).not.toContainEqual({ type: 'foley', sound: 'camper_breath' });
+  });
+});
+
 // ───────────────────────────── Finding the voice ─────────────────────────────
 
 describe('the radio: finding the voice', () => {
@@ -170,6 +212,25 @@ describe('the radio: finding the voice', () => {
     expect(signalAt(r, RADIO.dialStart)).toBeLessThan(0.01);
     expect(strength(r, 'caller')).toBeLessThan(0.01);
     expect(signalAt(r, r.call.news)).toBeCloseTo(1, 5);
+  });
+
+  it('allows fine tuning between frames but never keeps a lock through a sweep', () => {
+    const call = callOf('ham');
+    const dial = callerAt(call, 0);
+    const radio: Radio = { ...startRadio(call, true), beat: 'search', dial, lockFor: 0.8 };
+    expect(turnDial(radio, .001).lockFor).toBe(.8);
+    const back = turnDial(turnDial(radio, -.4), .4);
+    expect(back.dial).toBeCloseTo(dial);
+    expect(tick(back, .12).radio.beat).toBe('search');
+    expect(turnDial(radio, -2).dial).toBe(0);
+    expect(turnDial(radio, 2).dial).toBe(1);
+    expect(turnDial(radio, NaN)).toBe(radio);
+    for (const hand of ['to_mic', 'mic', 'to_dial'] as const) {
+      const busy = { ...radio, hand };
+      expect(turnDial(busy, .3)).toBe(busy);
+    }
+    const chair = startRadio(call, false);
+    expect(turnDial(chair, .1)).toBe(chair);
   });
 
   it('turns with ← and →, at its own pace, and stops at the ends of the band', () => {
@@ -284,6 +345,31 @@ describe('the radio: talking', () => {
     expect(p.radio.answer).toBeNull();
     expect(p.radio.on?.line).toBe(SCRIPTS.ham.nudge);
     expect(p.radio.trail).toContain('missed');
+  });
+
+  it('tells the two silences apart: the microphone never taken again, or an answer that never reached them', () => {
+    const quiet = new Player(callOf('ham')).hear().tunedUntil((r) => r.beat === 'over');
+    expect(quiet.radio.ending).toBe('silence');
+    expect(quiet.radio.trail).toContain('hailed');
+    expect(silenceOf(quiet.radio)).toBe('unanswered');
+
+    const lost = new Player(callOf('ham')).hear().hold(1, { left: true });
+    lost.press('answer_1').until((r) => r.beat === 'over');
+    expect(lost.radio.ending).toBe('silence');
+    expect(resultOf(lost.radio)).toMatchObject({ ending: 'silence', answer: null });
+    expect(silenceOf(lost.radio)).toBe('unheard');
+
+    // A hello they missed is not an answer they missed.
+    const hello = new Player(callOf('ham')).find().hold(1.3, { left: true }).press('act');
+    hello.until((r) => r.said === null);
+    expect(hello.radio.trail).toContain('missed');
+    expect(silenceOf(hello.radio)).toBe('unanswered');
+
+    // Each has its own sentence on the card, and neither says the microphone was never touched.
+    for (const s of [fr, en]) {
+      expect(s.radio.said.unheard).not.toBe(s.radio.said.silence);
+      expect(s.radio.said.silence).not.toMatch(/sans toucher au micro|without touching the mic/);
+    }
   });
 
   it('answers each of the three ways, hears what they say back, and ends as that answer is', () => {
@@ -669,6 +755,35 @@ describe('the radio: what each answer leads to', () => {
 const done = (call: Call, answer: AnswerId | null, ending: RadioChapter['ending'], extra: Partial<RadioChapter> = {}): RadioChapter => ({ ...QUIET_RADIO, stage: 'done', call, answer, ending, ...extra });
 
 describe('the radio: the last day and the last night', () => {
+  it('records each answer in Hugo’s words without giving away anything he may have missed on the air', () => {
+    const notes = new Set<string>();
+    for (const caller of CALLERS) {
+      for (const option of SCRIPTS[caller].options) {
+        const note = (secret: boolean) => {
+          const day = unwrap(settleRadio(waiting(callOf(caller, secret)), result(option.kind, option.id)));
+          return radioNote(day.radio, day.shed);
+        };
+        expect(note(true)).toBe(note(false));
+        expect(note(true)).toBeTruthy();
+        notes.add(note(true)!);
+      }
+    }
+    expect(notes.size).toBe(ANSWERS.length);
+    expect(radioNote(QUIET_RADIO, 'chained')).toBeNull();
+    for (const ending of ['off', 'silence'] as const) {
+      expect(radioNote(done(callOf('ham'), null, ending), 'chained')).toBeTruthy();
+    }
+  });
+
+  it('remembers a promise differently when the stock was short and only mentions the baker if he is still there', () => {
+    const battery = done(callOf('camper_grudge'), 'battery', 'bargained');
+    const planks = done(callOf('dealer_grudge'), 'planks', 'bargained');
+    expect(radioNote(battery, 'chained')).not.toBe(radioNote({ ...battery, paid: { battery: 1 } }, 'chained'));
+    expect(radioNote(planks, 'chained')).not.toBe(radioNote({ ...planks, paid: { wood: RADIO.planks } }, 'chained'));
+    const guest = done(callOf('camper_owes'), 'shed', 'bargained');
+    expect(radioNote(guest, 'chained')).toContain('boulanger');
+    expect(radioNote(guest, 'freed')).not.toContain('boulanger');
+  });
   it('hands the night the door held only on the last night, after someone said to come', () => {
     const radio = done(callOf('camper_owes'), 'shelter', 'trusted');
     expect(allyFor({ day: LAST_NIGHT, radio })).toEqual(allyOf(radio.call as Call, 'shelter'));
@@ -679,20 +794,27 @@ describe('the radio: the last day and the last night', () => {
 
   it('halves what the held door takes, and changes nothing else of the night', () => {
     const state = layout(newGame(9), 3);
-    const run = (ally: Parameters<typeof allyOf>[1] | null, bitten = false) => {
-      const sim = new NightSim(LAST_NIGHT, state.yard, 9, null, null, ally ? allyOf(callOf('camper_owes', bitten), ally) : null);
-      for (let t = 0; t < 60 * 120; t++) sim.step(STEP);
-      return sim;
-    };
-    const alone = run(null);
-    const held = run('shelter');
     const door = RADIO.ally.door;
     const lost = (sim: NightSim) => state.yard.barricades[door].hp - sim.barricades[door].hp;
+    const night = (ally: Parameters<typeof allyOf>[1] | null) => new NightSim(LAST_NIGHT, state.yard, 9, null, null, ally ? allyOf(callOf('camper_owes'), ally) : null);
+    // Compared while the door still stands on its own: a door that has fallen has nothing left to halve.
+    const alone = night(null);
+    let ticks = 0;
+    while (lost(alone) < state.yard.barricades[door].hp / 3 && ticks < 60 * 120) {
+      alone.step(STEP);
+      ticks++;
+    }
     expect(lost(alone)).toBeGreaterThan(0);
+    expect(alone.barricades[door].hp).toBeGreaterThan(0);
+    const held = night('shelter');
+    const same = night(null);
+    for (let t = 0; t < ticks; t++) {
+      held.step(STEP);
+      same.step(STEP);
+    }
+    expect(lost(held)).toBeGreaterThan(0);
     expect(lost(held)).toBeLessThan(lost(alone));
     expect(held.heldDoor).toBe(door);
-    const same = new NightSim(LAST_NIGHT, state.yard, 9);
-    for (let t = 0; t < 60 * 120; t++) same.step(STEP);
     expect(same.barricades).toEqual(alone.barricades);
   });
 
@@ -708,8 +830,23 @@ describe('the radio: the last day and the last night', () => {
     }
     expect(turned).toBe(true);
     expect(sim.waveIndex).toBe(RADIO.ally.turnWave);
+    expect(sim.report().allyTurned).toBe(true);
     expect(sim.barricades[RADIO.ally.door].hp).toBeLessThanOrEqual(Math.round(before * (1 - RADIO.ally.turnLoss)) + 1);
     expect(sim.heldDoor).toBeNull();
+  });
+
+  it.each([[0.8, 1], [0, 0]])('counts the camper’s blow exactly once with %s HP left on the rear jamb', (hp, breaches) => {
+    const { yard } = newGame(11);
+    const ally = allyOf(callOf('camper_owes', true), 'shelter')!;
+    const injured = { ...yard, barricades: { ...yard.barricades, arriere: { ...yard.barricades.arriere, hp } } };
+    const sim = new NightSim(LAST_NIGHT, injured, 11, null, null, { ...ally, turnsAtWave: 1 });
+    while (!sim.waveIndex) sim.step(STEP);
+    const events = sim.drainEvents().filter(e => e.type === 'ally_turned' || e.type === 'breach');
+    expect(events.map(e => e.type)).toEqual(breaches ? ['ally_turned', 'breach'] : ['ally_turned']);
+    expect(sim.barricades.arriere.hp).toBe(0);
+    expect(sim.report().breaches).toBe(breaches);
+    const sill = ENTRIES.arriere;
+    expect(sim.decals.filter(d => d.kind === 'debris' && d.x === sill.x && d.y === sill.y)).toHaveLength(breaches);
   });
 
   it('lays out the last night door by door from the wave table, only the doors that got through', () => {
@@ -724,6 +861,70 @@ describe('the radio: the last day and the last night', () => {
     expect(lookoutFor({ day: LAST_NIGHT, phase: 'day', radio: done(callOf('ham'), 'many', 'lied') })).toBeNull();
   });
 
+  it('sends the last night the way the man on the hill says it: mostly the gate, a lot by the back, fewer by the orchard, almost nothing by the barn', () => {
+    const rows = nightBySector(LAST_NIGHT);
+    expect(rows.map((row) => [row.sector, row.total])).toEqual([['portail', 54], ['arriere', 42], ['verger', 19], ['grange', 2]]);
+    expect(rows[0]?.boss).toEqual({ type: 'mayor', wave: 2 });
+    const [gate, back, orchard, barn] = rows.map((row) => row.total) as [number, number, number, number];
+    expect(gate).toBeGreaterThan(back);
+    expect(orchard).toBeLessThanOrEqual(back * 0.6);
+    expect(barn).toBeLessThanOrEqual(3);
+    // What the night weighs, and wave by wave: the heaviest of the week, its assaults growing to the last.
+    const bodies: Record<string, number> = {};
+    for (const wave of planForNight(LAST_NIGHT).waves) for (const pack of wave.groups) bodies[pack.type] = (bodies[pack.type] ?? 0) + pack.count;
+    expect(bodies).toEqual({ shambler: 41, runner: 33, dog: 26, boar: 3, deer: 8, brute: 5, mayor: 1 });
+    expect(planForNight(LAST_NIGHT).waves.map((wave) => wave.groups.reduce((n, pack) => n + pack.count, 0))).toEqual([12, 22, 21, 23, 39]);
+  });
+
+  it('gives the same advice in every variant of his call, in both languages', () => {
+    // Asked only where they come from, he names the busiest door and no other.
+    expect(LOOKOUT.info?.marks.map((m) => m.sector)).toEqual([nightBySector(LAST_NIGHT)[0]?.sector]);
+    const order = (text: string, doors: readonly string[]): number[] => doors.map((door) => text.indexOf(door));
+    const rising = (at: number[]): boolean => at.every((n, i) => n >= 0 && (i === 0 || n > (at[i - 1] as number)));
+    expect(rising(order(fr.voice.vo_cb_ham_re_stay, ['portail', 'arrière', 'verger', 'grange']))).toBe(true);
+    expect(rising(order(en.voice.vo_cb_ham_re_stay, ['gate', 'back', 'orchard', 'barn']))).toBe(true);
+    expect(fr.voice.vo_cb_ham_re_stay).toContain('Presque rien par la grange');
+    expect(fr.voice.vo_cb_ham_re_stay).toContain('Moins par le verger');
+    expect(fr.voice.vo_cb_ham_re_info).toContain('Surtout par le portail');
+    expect(en.voice.vo_cb_ham_re_info).toContain('Mostly by the gate');
+    // The lie gets no door at all.
+    expect(LOOKOUT.many).toBeUndefined();
+  });
+
+  it('takes off the road, for the last day only, the camper who is at the refuge and the van that got its battery', () => {
+    const day = (radio: RadioChapter, at = LAST_NIGHT) => offRoad({ day: at, radio });
+    // He nails with Hugo all day, or has a door to hold tonight: bitten or not, he is not in town.
+    for (const bitten of [false, true]) {
+      expect(day(done(callOf('camper_owes', bitten), 'shed', 'bargained'))).toEqual({ rivals: ['camper'], groups: [] });
+      expect(day(done(callOf('camper_owes', bitten), 'shelter', 'trusted'))).toEqual({ rivals: ['camper'], groups: [] });
+    }
+    expect(day(done(callOf('camper_grudge', false), 'invite', 'trusted'))).toEqual({ rivals: ['camper'], groups: [] });
+    // Invited alone while the others stood next to him: they came to the gate, and he is still theirs.
+    expect(day(done(callOf('camper_grudge', true), 'invite', 'trusted'))).toEqual({ rivals: [], groups: [] });
+    expect(day(done(callOf('camper_owes'), 'no', 'refused'))).toEqual({ rivals: [], groups: [] });
+
+    // "Et on vous laisse tranquille": kept once the battery was really left for them.
+    expect(day(done(callOf('camper_grudge'), 'battery', 'bargained', { paid: { battery: 1 } }))).toEqual({ rivals: [], groups: ['van'] });
+    expect(day(done(callOf('camper_grudge'), 'battery', 'bargained'))).toEqual({ rivals: [], groups: [] });
+    expect(day(done(callOf('camper_grudge', true), 'refuse', 'refused'))).toEqual({ rivals: [], groups: [] });
+
+    // Nobody else, and no other day.
+    expect(day(done(callOf('dealer_owes'), 'address', 'trusted'))).toEqual({ rivals: [], groups: [] });
+    expect(day(done(callOf('ham'), 'stay', 'trusted'))).toEqual({ rivals: [], groups: [] });
+    expect(day(QUIET_RADIO)).toEqual({ rivals: [], groups: [] });
+    expect(day(done(callOf('camper_owes'), 'shed', 'bargained'), LAST_NIGHT - 1)).toEqual({ rivals: [], groups: [] });
+  });
+
+  it('keeps the battery left for the van through a save, and reads an older save as nothing paid', () => {
+    const stocked = { ...base({ camper: { standing: 'grudge', met: 1, fought: false } }), phase: 'morning' as const, radio: { ...QUIET_RADIO, stage: 'waiting' as const, call: callOf('camper_grudge') } };
+    const settled = unwrap(settleRadio(stocked, { ending: 'bargained', answer: 'battery', sighted: [], hours: 0.25 }));
+    expect(settled.radio.paid).toEqual({ battery: 1 });
+    expect(offRoad(settled).groups).toEqual(['van']);
+    expect(offRoad(deserialize(serialize(settled)) as GameState).groups).toEqual(['van']);
+    const { paid: _paid, ...older } = settled.radio;
+    expect(offRoad(deserialize(JSON.stringify({ ...settled, radio: older })) as GameState).groups).toEqual([]);
+  });
+
   it('keeps the camper in the shed for the end, turned or not', () => {
     expect(guestOf({ radio: done(callOf('camper_owes'), 'shed', 'bargained') })).toBe('guest');
     expect(guestOf({ radio: done(callOf('camper_owes', true), 'shed', 'bargained') })).toBe('turned');
@@ -733,6 +934,7 @@ describe('the radio: the last day and the last night', () => {
   it('leaves a last line for the end of the run, by what the call led to', () => {
     const cases: [RadioChapter, ReturnType<typeof epilogueOf>][] = [
       [done(callOf('camper_owes'), 'shelter', 'trusted'), 'held'],
+      [done(callOf('camper_grudge'), 'invite', 'trusted'), 'alone'],
       [done(callOf('camper_owes', true), 'shelter', 'trusted'), 'turned'],
       [done(callOf('camper_owes'), 'shed', 'bargained'), 'guest'],
       [done(callOf('camper_owes', true), 'shed', 'bargained'), 'guest_turned'],
@@ -745,7 +947,48 @@ describe('the radio: the last day and the last night', () => {
       [done(callOf('ham'), null, 'off'), null],
       [QUIET_RADIO, null],
     ];
-    for (const [radio, epilogue] of cases) expect(epilogueOf({ radio })).toBe(epilogue);
+    for (const [radio, epilogue] of cases) expect(epilogueOf({ radio, phase: 'held', lastNight: report(LAST_NIGHT) })).toBe(epilogue);
+  });
+
+  it('keeps Saturday deaths from revealing a bite that has yet to take effect', () => {
+    const day = unwrap(settleRadio(waiting(callOf('camper_owes', true)), result('trusted', 'shelter')));
+    const lost = { ...day, phase: 'lost' as const };
+    const garage: GameState = { ...lost, fate: 'lift', where: 'garage' };
+    expect(epilogueOf(garage)).toBeNull();
+    const sim = new NightSim(LAST_NIGHT, day.yard, day.seed, null, null, allyFor(day));
+    const atDesk = () => deserialize(serialize({ ...lost, lastNight: sim.report() }))!;
+    expect(epilogueOf(atDesk())).toBe('holding');
+    for (let t = 0; t < 60 * 400 && sim.waveIndex < RADIO.ally.turnWave; ++t) sim.step(STEP);
+    expect(epilogueOf(atDesk())).toBe('turned');
+    const older = atDesk();
+    const { allyTurned: _absent, ...legacy } = older.lastNight!;
+    expect(epilogueOf({ ...older, lastNight: legacy })).toBe('holding');
+    expect(epilogueOf({ ...older, phase: 'held', lastNight: legacy })).toBe('turned');
+  });
+
+  it('only claims an entire night of static on Sunday', () => {
+    const radio = done(callOf('ham'), null, 'silence');
+    for (const night of [RADIO.night, LAST_NIGHT]) {
+      expect(epilogueOf({ radio, phase: 'lost', lastNight: report(night, night !== LAST_NIGHT) })).toBeNull();
+    }
+  });
+
+  it.each([false, true])('remembers both occupants without giving away the camper’s condition on Saturday (bitten %s)', secret => {
+    const call = callOf('camper_owes', secret);
+    const day = unwrap(settleRadio({ ...waiting(call), shed: 'chained' }, result('bargained', 'shed')));
+    expect(shedAtFinale(day)).toBeNull();
+    expect(epilogueOf({ ...day, phase: 'lost' })).toBeNull();
+    const night = { ...day, phase: 'lost' as const, lastNight: report(LAST_NIGHT, false) };
+    expect(shedAtFinale(night)).toBeNull();
+    expect(epilogueOf(night)).toBe('locked');
+    const dawn = deserialize(serialize({ ...day, phase: 'held', lastNight: report(LAST_NIGHT) }))!;
+    expect(epilogueOf(dawn)).toBe(secret ? 'guest_turned' : 'guest');
+    expect(shedAtFinale(dawn)).toBe(secret ? 'shedBothTurned' : 'shedBoth');
+    expect(shedAtFinale({ ...dawn, radio: QUIET_RADIO })).toBe('shedBaker');
+    for (const shed of ['freed', 'finished', 'emptied'] as const) {
+      expect(shedAtFinale({ ...dawn, shed })).toBe(secret ? 'shedGuestTurned' : 'shedGuest');
+      expect(shedAtFinale({ ...dawn, shed, radio: QUIET_RADIO })).toBeNull();
+    }
   });
 });
 

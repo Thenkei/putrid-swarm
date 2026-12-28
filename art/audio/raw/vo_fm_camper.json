@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_camper",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[defensive] Il se serait pas arrêté pour moi.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:03.316Z",
+  "bytes": 29300,
+  "sha256": "a55fb2e0683ed417688a7b5378d5f6d074b7ddad6ce6969a37231f2f848652e7"
+}

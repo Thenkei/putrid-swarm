@@ -1,0 +1,2 @@
+/* The baker's morning (scenes/baker-morning.ts): its painting is drawn, and fills the board of the scene. */
+.baker-scene .room-painting canvas { display:block; width:100%; height:100%; background:#2e2920; }

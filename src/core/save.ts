@@ -1,19 +1,37 @@
 // Save-game (de)serialisation. Parsing is defensive: a corrupt or foreign blob yields null,
 // never a half-valid GameState.
 
-import type { Acquaintance, Ambush, Cost, DeviceInstance, Dispute, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
+import type { Acquaintance, Ambush, Cost, DeviceInstance, DeviceLoss, Dispute, EnemyTypeId, Encounter, ChapterFate, Fate, Fight, GameState, Intel, Inventory, LocationId, LocationProgress, NightHighlight, OrchardChapter, Outing, Phase, RivalId, SectorId, ShedChapter, Stance, Standing, TrapTally } from './types';
+import { validCorridor, validPass, validTracks, type NightTrack } from './night-tracks';
+import { validWatchReport } from './watch';
+import { isMorningTape } from './cassette';
+import { restoreJournal } from './journal';
+import { readParkedView } from './journey';
+import { restoreSearch } from './search-progress';
+import { restoreOutbound } from './outbound';
+import { chiefFall } from './chief-whistle';
 import { chapterOfFate, chapterWaiting } from './chapters';
 import { CALLERS, ENDINGS as RADIO_ENDINGS, QUIET_RADIO, optionOf, rollCall, type AnswerId, type Call, type CallerId, type Ending as RadioEnding, type RadioStage } from './radio';
 import { createRng } from './rng';
 import { facingsOf } from './data/devices';
 import { ENCOUNTER } from './data/rivals';
-import { LOCATIONS } from './data/locations';
-import { GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
+import { FORMER_MOON_NIGHT, GARDEN_NIGHT, MOON_NIGHT } from './epics';
+import { BOSS_NIGHT, DAY_HOURS, HARDWARE_SPRING_BIN, LOCATIONS } from './data/locations';
+import { DEVICE_TYPE_IDS, ENEMY_TYPE_IDS, GROUP_IDS, INTEL_IDS, LOCATION_IDS, RESOURCE_IDS, RIVAL_IDS, SECTOR_IDS } from './types';
+import { LAST_NIGHT } from './data/waves';
+import { GRID_H, GRID_W } from './map';
+import { canLeave, escapeGear, route } from './escape';
 
 export const SAVE_VERSION = 1;
-const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held'];
+const PHASES: readonly Phase[] = ['day', 'night', 'morning', 'lost', 'held', 'escape'];
 /** Saved when holding the seventh night still counted as winning: the same run, under its new name. */
 const LEGACY_PHASES: Readonly<Record<string, Phase>> = { won: 'held' };
+/** Awarded during that night's playable scene, settled with the rest of its report at dawn. */
+const NIGHT_OUTCOMES: Readonly<Partial<Record<number, readonly string[]>>> = {
+  // The dawn recording survives a restart. The callback exists only if the Cook gets home again.
+  [GARDEN_NIGHT]: ['epic.garagePrint', 'epic.garagePrintHeld', 'epic.neighbor', 'epic.gardenWalk', 'epic.gardenNight', 'epic.gardenShut', 'epic.band.thanks', 'epic.band.flour'],
+  [FORMER_MOON_NIGHT]: ['epic.cub', 'epic.packExit', 'epic.moonPact'],
+};
 
 export const serialize = (state: GameState): string => JSON.stringify(state);
 
@@ -33,22 +51,56 @@ function withFacing(devices: readonly DeviceInstance[]): DeviceInstance[] {
   });
 }
 
-/** A day a device says it was laid on is only kept if it is one: anything else is a piece that has always been there. */
-function withBuiltDay(devices: readonly DeviceInstance[]): DeviceInstance[] {
-  return devices.map((d) => {
+function restoreDevices(devices: readonly DeviceInstance[]): DeviceInstance[] {
+  return withFacing(devices).map((d) => {
     const { builtDay, ...rest } = d;
-    return isNumber(builtDay) && Number.isInteger(builtDay) && builtDay >= 1 ? d : rest;
+    const saved = isNumber(builtDay) && Number.isInteger(builtDay) && builtDay >= 1 ? d : rest;
+    // Older dawns rounded a survivor's last fraction of HP to zero. Its working state survived the save.
+    return saved.hp === 0 && saved.broken === false ? { ...saved, hp: 1 } : saved;
   });
 }
 
+const isCount = (v: unknown): v is number => isNumber(v) && Number.isInteger(v) && v >= 0;
+
+function parseTrace(mark: unknown, tracks: readonly NightTrack[] | undefined, enemy?: EnemyTypeId) {
+  if (!isRecord(mark) || !isCount(mark['index']) || !isCount(mark['step'])) return;
+  const track = tracks?.[mark['index']];
+  if (!track || (enemy && track.type !== enemy) || mark['step'] >= track.cells.length) return;
+  return { index: mark['index'], step: mark['step'] };
+}
+
+/** Discard an ambiguous list as a whole. A missing track only costs the footprints. */
+function parseLosses(value: unknown, count: number, tracks: readonly NightTrack[] | undefined) {
+  if (!Array.isArray(value) || !count || value.length !== count) return;
+  const losses: DeviceLoss[] = [];
+  const ids = new Set<number>();
+  for (const raw of value) {
+    if (!isRecord(raw)) return;
+    const id = raw['deviceId'], cause = raw['cause'], enemy = raw['enemy'] as EnemyTypeId;
+    if (!isCount(id) || id === 0 || ids.has(id) || !ENEMY_TYPE_IDS.includes(enemy)) return;
+    if (cause !== 'attack' && cause !== 'trample' && cause !== 'gnaw' && cause !== 'charge') return;
+    ids.add(id);
+    const trace = parseTrace(raw['trace'], tracks, enemy);
+    losses.push({ deviceId: id, cause, enemy, ...(trace && { trace }) });
+  }
+  return losses;
+}
+
 /** Reports saved before traps were tallied have nothing per trap; a malformed entry is dropped. */
-function parseTallies(v: unknown): Record<number, TrapTally> {
+function parseTallies(v: unknown, tracks: readonly NightTrack[] | undefined): Record<number, TrapTally> {
   if (!isRecord(v)) return {};
   const tallies: Record<number, TrapTally> = {};
   for (const [id, raw] of Object.entries(v)) {
-    const count = (n: unknown): n is number => isNumber(n) && Number.isInteger(n) && n >= 0;
-    if (Number.isInteger(Number(id)) && isRecord(raw) && count(raw['fired']) && count(raw['hits']) && count(raw['kills'])) {
-      tallies[Number(id)] = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'] };
+    if (Number.isInteger(Number(id)) && isRecord(raw) && isCount(raw['fired']) && isCount(raw['hits']) && isCount(raw['kills'])) {
+      const base = { fired: raw['fired'], hits: raw['hits'], kills: raw['kills'],
+        ...(raw['fired'] > 0 && isCount(raw['contacts']) && { contacts: raw['contacts'] }) };
+      tallies[Number(id)] = base;
+      const seen = raw['sighting'];
+      if (base.fired || !isRecord(seen) || !isCount(seen['targets']) || seen['targets'] < 1 || seen['targets'] > 512) continue;
+      const reason = seen['reason'];
+      if (reason !== 'manual' && reason !== 'power' && reason !== 'away' && reason !== 'threshold' && reason !== 'signature') continue;
+      const trace = parseTrace(seen['trace'], tracks);
+      tallies[Number(id)] = { ...base, sighting: { targets: seen['targets'], reason, ...(trace && { trace }) } };
     }
   }
   return tallies;
@@ -60,12 +112,38 @@ function parseTallies(v: unknown): Record<number, TrapTally> {
 
 const STANDINGS: readonly Standing[] = ['grudge', 'stranger', 'owes'];
 const STANCES: readonly Stance[] = ['guard', 'rush', 'falter'];
-const isCount = (v: unknown): v is number => isNumber(v) && Number.isInteger(v) && v >= 0;
+
+/** The night's account of the tins on their wire (core/rattle.ts), as a report keeps it. */
+const isRattleNight = (v: unknown): boolean => isRecord(v) && SECTOR_IDS.includes(v['sector'] as SectorId) && (v['height'] === 'low' || v['height'] === 'knee')
+  && isCount(v['rings']) && isCount(v['seen']) && (v['fate'] === 'held' || v['fate'] === 'torn' || v['fate'] === 'low');
 const isLocation = (v: unknown): v is (typeof LOCATION_IDS)[number] => LOCATION_IDS.includes(v as (typeof LOCATION_IDS)[number]);
 const isRival = (v: unknown): v is RivalId => RIVAL_IDS.includes(v as RivalId);
 const isStock = (v: unknown): v is Inventory => isRecord(v) && RESOURCE_IDS.every((id) => isCount(v[id]));
 const isCost = (v: unknown): v is Cost => isRecord(v) && Object.entries(v).every(([id, n]) => RESOURCE_IDS.includes(id as (typeof RESOURCE_IDS)[number]) && isCount(n));
 const isFraction = (v: unknown): v is number => isNumber(v) && v >= 0 && v <= 1;
+
+function parseLocations(v: unknown, day: number): GameState['locations'] | null {
+  if (!isRecord(v)) return null;
+  const locations = {} as Record<LocationId, LocationProgress>;
+  for (const id of LOCATION_IDS) {
+    const progress = v[id];
+    if (!isRecord(progress) || !Array.isArray(progress['searched'])) return null;
+    const searched = [...new Set(progress['searched'].filter((index) => isCount(index) && index < LOCATIONS[id].spots.length))];
+    const rawLooted = progress['looted'];
+    const looted = Array.isArray(rawLooted) ? searched.filter((index) => rawLooted.includes(index)) : [];
+    const rawCovered = progress['covered'];
+    const covers = Array.isArray(rawCovered)
+      ? [...new Set(rawCovered.filter((index) => isCount(index) && index < LOCATIONS[id].spots.length))]
+      : [];
+    const unopenedCover = covers.find((index) => !searched.includes(index));
+    const covered = covers.filter((index) => index === unopenedCover || looted.includes(index));
+    const checked = progress['lootCheckedDay'];
+    // Older saves know what was emptied, but not when. Start counting from the saved day.
+    const lootCheckedDay = checked === undefined && searched.length > 0 ? day : isCount(checked) && checked >= 1 && checked <= day ? checked : null;
+    locations[id] = { searched, looted, covered, lootCheckedDay, visits: isCount(progress['visits']) ? progress['visits'] : 0 };
+  }
+  return locations;
+}
 
 const isFight = (v: unknown): v is Fight =>
   isRecord(v) &&
@@ -88,7 +166,9 @@ function parseDispute(v: Record<string, unknown>): Dispute | null {
     isCost(v['price']) &&
     typeof v['yields'] === 'boolean' &&
     typeof v['plays'] === 'boolean' &&
-    ['open', 'refused', 'game', 'fight'].includes(v['stage'] as string) &&
+    (v['receiptAnswered'] === undefined || (v['receiptAnswered'] === true && v['rival'] === 'dealer')) &&
+    ['open', 'refused', 'game', 'price', 'fight'].includes(v['stage'] as string) &&
+    (v['stage'] !== 'price' || v['rival'] === 'dealer') &&
     isRecord(game) &&
     Array.isArray(game['theirs']) &&
     game['theirs'].length === ENCOUNTER.throws &&
@@ -116,10 +196,26 @@ function parseAmbush(v: Record<string, unknown>): Ambush | null {
   return valid ? (v as unknown as Ambush) : null;
 }
 
-function parseOuting(v: unknown): Outing | null {
+function parseOuting(v: unknown, onRoad: boolean): Outing | null {
   if (!isRecord(v) || !isLocation(v['to']) || !isStock(v['trunk']) || !isStock(v['parted'])) return null;
   const marks = Array.isArray(v['marks']) ? v['marks'].filter((m) => isRecord(m) && typeof m['who'] === 'string' && typeof m['outcome'] === 'string') : [];
-  return { to: v['to'], trunk: v['trunk'], parted: v['parted'], major: v['major'] === true, marks: marks as Outing['marks'] };
+  const lootNotice = v['lootNotice'];
+  const yardMinutes = v['yardMinutes'];
+  const pending = v['shutter'];
+  const shutter: Outing['shutter'] = !onRoad && v['to'] === 'garage' && isRecord(pending)
+    && isCount(pending['visit']) && isCost(pending['gift']) ? {
+      visit: pending['visit'], gift: pending['gift'],
+      ...(pending['missesMoped'] === true && { missesMoped: true }),
+      ...(pending['askedRound'] === true && { askedRound: true }),
+    } : undefined;
+  return {
+    to: v['to'], trunk: v['trunk'], parted: v['parted'], major: v['major'] === true, marks: marks as Outing['marks'],
+    ...(isCount(yardMinutes) && yardMinutes <= DAY_HOURS * 60 ? { yardMinutes } : {}),
+    ...(shutter && { shutter }),
+    ...(typeof v['quiet'] === 'boolean' ? { quiet: v['quiet'] } : {}),
+    ...(!onRoad && isCount(lootNotice) && lootNotice > 0 ? { lootNotice } : {}),
+    ...(isCount(v['shells']) && v['shells'] > 0 ? { shells: v['shells'] } : {}),
+  };
 }
 
 function parsePeople(v: unknown): GameState['people'] {
@@ -139,7 +235,7 @@ function parseTrip(data: Record<string, unknown>, where: GameState['where']): Pi
   const people = parsePeople(data['people']);
   if (where === 'home') return { where, outing: null, encounter: null, people };
 
-  const outing = parseOuting(data['outing']);
+  const outing = parseOuting(data['outing'], where === 'road');
   // On the road with nothing to say what was loaded: the drive is over, nothing was lost.
   if (where === 'road' && !outing) return { where: 'home', outing: null, encounter: null, people };
   const trip: Outing = outing ?? { to: where as Outing['to'], trunk: { wood: 0, scrap: 0, springs: 0, wire: 0, battery: 0 }, parted: { wood: 0, scrap: 0, springs: 0, wire: 0, battery: 0 }, major: false, marks: [] };
@@ -155,7 +251,19 @@ function parseTrip(data: Record<string, unknown>, where: GameState['where']): Pi
       encounter = parseAmbush(raw);
     }
   }
-  return { where, outing: trip, encounter, people };
+  if (where !== 'road' || encounter || !isRecord(data['outing'])) return { where, outing: trip, encounter, people };
+  const returnStop = readParkedView(data['outing']['returnStop']);
+  const favor = data['outing']['returnFavor'];
+  let returnFavor: Outing['returnFavor'];
+  if (isRecord(favor)) {
+    const { rival, before, after } = favor;
+    if (isRival(rival) && people[rival]?.standing === after &&
+      trip.marks.some(mark => mark.who === rival && mark.outcome === 'conceded') &&
+      ((before === 'grudge' && after === 'stranger') || (before === 'stranger' && after === 'owes'))) {
+      returnFavor = { rival, before, after };
+    }
+  }
+  return { where, outing: { ...trip, ...(returnStop && { returnStop }), ...(returnFavor && { returnFavor }) }, encounter, people };
 }
 
 // ───────────────────────────── The orchard ─────────────────────────────
@@ -216,6 +324,11 @@ function parseRadio(data: Record<string, unknown>, people: GameState['people'], 
 
 /** A fate only means something on a run a chapter ended, on the morning that chapter was waiting. */
 function parseFate(data: Record<string, unknown>, state: GameState): Fate | null {
+  if (data['fate'] === 'werewolves' || data['fate'] === 'outside') {
+    return state.phase === 'lost' && (state.day === MOON_NIGHT || state.day === FORMER_MOON_NIGHT) ? data['fate'] : null;
+  }
+  if (data['fate'] === 'charred') return state.phase === 'lost' && state.day >= 2 && state.day <= 7 && state.where === 'home' ? 'charred' : null;
+  if (data['fate'] === 'horn') return state.phase === 'lost' && state.day === 4 && state.where === 'garage' ? 'horn' : null;
   if (data['fate'] === 'lift') return state.phase === 'lost' && state.where === 'garage' ? 'lift' : null;
   const fate = FATES.includes(data['fate'] as ChapterFate) ? (data['fate'] as ChapterFate) : null;
   if (fate === null || state.phase !== 'lost') return null;
@@ -228,7 +341,8 @@ function isNightHighlight(value: unknown): value is NightHighlight {
   return isCount(value.deviceId) && (value.kind === 'broken' || (value.kind === 'catch' && isCount(value.kills) && value.kills > 0));
 }
 
-export function deserialize(raw: string): GameState | null {
+/** A saved night always rolls back to dusk. The title and rewind menu can offer the desk directly. */
+export function deserialize(raw: string, night: 'yard' | 'nightfall' = 'yard'): GameState | null {
   let data: unknown;
   try {
     data = JSON.parse(raw);
@@ -237,6 +351,7 @@ export function deserialize(raw: string): GameState | null {
   }
   if (!isRecord(data) || data['version'] !== SAVE_VERSION) return null;
   if (!isNumber(data['seed']) || !isNumber(data['rng']) || !isNumber(data['day']) || !isNumber(data['hoursLeft'])) return null;
+  if (!Number.isInteger(data.day) || data.day < 1 || data.day > LAST_NIGHT) return null;
   const phase = LEGACY_PHASES[data['phase'] as string] ?? data['phase'];
   if (!PHASES.includes(phase as Phase)) return null;
   if (data['where'] !== 'home' && data['where'] !== 'road' && !isLocation(data['where'])) return null;
@@ -246,33 +361,100 @@ export function deserialize(raw: string): GameState | null {
 
   const yard = data['yard'];
   if (!isRecord(yard) || !Array.isArray(yard['devices']) || !Array.isArray(yard['decals'])) return null;
+  // Validate before migrating old devices. A broken snapshot must not prevent loading its parent save.
+  if (!yard.devices.every(d => isRecord(d) && DEVICE_TYPE_IDS.includes(d.type as DeviceInstance['type'])
+    && isCount(d.id) && isCount(d.x) && d.x < GRID_W && isCount(d.y) && d.y < GRID_H
+    && isNumber(d.hp) && typeof d.broken === 'boolean')) return null;
+  if (!yard.decals.every(d => isRecord(d) && isNumber(d.x) && isNumber(d.y)
+    && (d.kind === 'mown' || d.kind === 'splat' || d.kind === 'debris'))) return null;
   if (!isNumber(yard['houseHp']) || !isNumber(yard['nextDeviceId'])) return null;
   const barricades = yard['barricades'];
   if (!isRecord(barricades) || !SECTOR_IDS.every((s) => isRecord(barricades[s]) && isNumber((barricades[s] as Record<string, unknown>)['hp']))) return null;
 
-  const locations = data['locations'];
-  if (!isRecord(locations) || !LOCATION_IDS.every((id) => isRecord(locations[id]) && Array.isArray((locations[id] as Record<string, unknown>)['searched']))) {
-    return null;
-  }
+  const locations = parseLocations(data['locations'], data['day']);
+  if (!locations) return null;
   if (!isRecord(data['flags']) || !isRecord(data['totals'])) return null;
 
-  // A night in progress is not resumable: restart that night from the evening.
-  const parsed = { ...data, phase } as unknown as GameState;
+  const receipt = data['springReceipt'];
+  const springReceipt = locations.hardware.looted.includes(HARDWARE_SPRING_BIN) && (receipt === 'left' || receipt === 'held' || receipt === 'answered') ? receipt : 'none';
+  const { checkpoints: _history, morningTape, moonPrints, chapterPrints, journal: savedJournal, escape, escapeGear: controls, outbound, paidSearch, ...campaign } = data;
+  const journal = restoreJournal(savedJournal);
+  const webp = (v: unknown, limit: number) => typeof v === 'string' && v.length < limit && /^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/.test(v);
+  const crops = isRecord(chapterPrints) ? Object.fromEntries(Object.entries(chapterPrints).filter(
+    ([id, value]) => /^(orchard|shed|radio|finale)[01]$/.test(id) && webp(value, 95000))) : {};
+  const prints = Array.isArray(moonPrints) && moonPrints.length <= 3 && moonPrints.every(print =>
+    isRecord(print) && [0, 1, 2].includes(print.camera as number) && webp(print.image, 240000))
+    ? moonPrints : [];
+
+  // A count that is not one is dropped: the run then has what a new one starts with (core/shells.ts).
+  if (!isCount(campaign['shells'])) delete campaign['shells'];
+  // Only permanent wear is saved. The boot and the ford follow the current trip.
+  const wagon = campaign['wagon'];
+  if (isRecord(wagon) && isFraction(wagon.mud) && isFraction(wagon.scratches)) {
+    campaign['wagon'] = { mud: wagon.mud, scratches: wagon.scratches };
+  } else delete campaign['wagon'];
+  const parsed = { ...campaign, ...(journal && { journal }), ...(Object.keys(crops).length && { chapterPrints: crops }), ...(prints.length && { moonPrints: prints }), phase, locations, springReceipt, ...(phase === 'morning' && isMorningTape(morningTape) && { morningTape }) } as unknown as GameState;
   // Reports saved before automatic traps existed have no count for them.
+  const tracks = validTracks(parsed.lastNight?.tracks) ? parsed.lastNight.tracks : undefined;
   const lastNight = parsed.lastNight && {
     ...parsed.lastNight,
     autoTriggers: isNumber(parsed.lastNight.autoTriggers) ? parsed.lastNight.autoTriggers : 0,
     // Reports saved before a camera could go dark have none.
     cameraLost: SECTOR_IDS.includes(parsed.lastNight.cameraLost as SectorId) ? parsed.lastNight.cameraLost : null,
-    traps: parseTallies((parsed.lastNight as { traps?: unknown }).traps),
+    traps: parseTallies(parsed.lastNight.traps, tracks),
   };
+  if (lastNight && !tracks) delete lastNight.tracks;
+  if (lastNight?.deviceLosses !== undefined) {
+    const losses = parseLosses(lastNight.deviceLosses, lastNight.devicesBroken, tracks);
+    if (losses) lastNight.deviceLosses = losses;
+    else delete lastNight.deviceLosses;
+  }
+  if (lastNight && !validCorridor(lastNight)) delete lastNight.corridor;
+  if (lastNight && !validPass(lastNight.moped, tracks)) delete lastNight.moped;
+  if (lastNight && !validWatchReport(lastNight.watch)) delete lastNight.watch;
   if (lastNight && !isNightHighlight(lastNight.highlight)) delete lastNight.highlight;
+  if (lastNight && !chiefFall(lastNight)) delete lastNight.chiefFellAt;
+  if (lastNight && !isRattleNight(lastNight.rattle)) delete lastNight.rattle;
+  if (lastNight && (lastNight.night !== BOSS_NIGHT.mechanic || !SECTOR_IDS.includes(lastNight.mechanicStoppedAt as SectorId))) delete lastNight.mechanicStoppedAt;
   const shed = parseShed(data);
   const radio = parseRadio(data, parsePeople(data['people']), shed.shed, data['seed'] as number);
   const chaptered: GameState = { ...parsed, lastNight, ...parseOrchard(data), ...shed, ...radio, fate: null };
   const reported: GameState = { ...chaptered, fate: parseFate(data, chaptered) };
   // Outside the day nobody is out: the trip, if a save still carries one, is over.
-  const trip = reported.fate === 'lift' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
-  const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: withBuiltDay(withFacing(reported.yard.devices)) } };
-  return state.phase === 'night' ? { ...state, phase: 'day', where: 'home', hoursLeft: 0 } : state;
+  const trip = reported.fate === 'lift' || reported.fate === 'horn' ? { where: 'garage' as const, outing: null, encounter: null, people: parsePeople(data['people']) } : parseTrip(data, parsed.phase === 'day' ? parsed.where : 'home');
+  const state: GameState = { ...reported, ...trip, yard: { ...reported.yard, devices: restoreDevices(reported.yard.devices) } };
+  const search = restoreSearch(state, paidSearch);
+  if (search) return { ...state, paidSearch: search };
+  if (parsed.where === 'home') {
+    const stop = restoreOutbound(state, outbound);
+    if (stop) return { ...state, outbound: stop };
+  }
+  if (state.phase === 'escape') {
+    const home = { ...state, phase: 'day' as const };
+    if (!canLeave(home) || !Array.isArray(escape)) return home;
+    const r = route(state.hoursLeft, escape, state);
+    if (!r) return home;
+    const gear = escapeGear(r, escape, controls);
+    return { ...state, escape, ...(gear && { escapeGear: gear }) };
+  }
+  if (state.phase !== 'night') return state;
+  // The desk saves immediately when the single-use moped leaves. Rewind the night's
+  // unfinished encounter alongside its simulation, preserving the spent moped and earlier nights.
+  const flags = { ...state.flags };
+  // Restart only this night's outing. A bottle spent on a previous night stays spent.
+  if (flags['epic.burnNight'] === state.day || (!flags['epic.burnNight'] && state.day === 2)) {
+    delete flags['epic.burnNight'];
+    delete flags['epic.stoveFired'];
+    delete flags['epic.sootyLock'];
+  }
+  if (flags['epic.stoveCarried'] === state.day || state.day === 2) delete flags['epic.stoveCarried'];
+  if (flags['epic.bolts'] === state.day) delete flags['epic.bolts'];
+  if (flags['epic.spareSpent'] === state.day) delete flags['epic.spareSpent'];
+  for (const outcome of NIGHT_OUTCOMES[state.day] ?? []) delete flags[outcome];
+  if (state.day === MOON_NIGHT && flags['epic.gardenNight'] !== GARDEN_NIGHT) {
+    // An old night-six checkpoint may have saved a still-unsettled escort.
+    delete flags['epic.neighbor'];
+    delete flags['epic.gardenWalk'];
+  }
+  return { ...state, flags, phase: night === 'nightfall' ? 'night' : 'day', where: 'home', hoursLeft: 0 };
 }

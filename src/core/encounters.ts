@@ -9,8 +9,12 @@
 //     no time to drive home; one way out always costs nothing;
 //   - a closed encounter is gone: its lot is spent once, and acting on it again is an error.
 
+import { epicFlag, mopedCargo } from './epics';
+import { wavedThrough } from './week';
 import { ENCOUNTER, GROUPS, RESOURCE_VALUE, RIVALS, WASHERS, type StanceWeights } from './data/rivals';
 import { LOCATIONS, type LocationDef, type SearchSpot } from './data/locations';
+import { APPRAISAL_FLAG, radioAppraisal } from './appraisal';
+import { hasViceLeftovers } from './garage-vice';
 import type { Rng } from './rng';
 import type {
   Acquaintance,
@@ -29,6 +33,7 @@ import type {
   RivalId,
   Stance,
   Standing,
+  StandingChange,
 } from './types';
 import { GROUP_IDS, RESOURCE_IDS, RIVAL_IDS, err, ok } from './types';
 
@@ -65,6 +70,37 @@ const without = (lot: Cost, taken: Cost): Cost => {
 
 const missing = (stock: Inventory, cost: Cost): Cost => without(cost, stock);
 const covers = (stock: Inventory, cost: Cost): boolean => units(missing(stock, cost)) === 0;
+
+/** What would actually reach the refuge after handing over these items.
+ * The toll comes out of the full boot before the moped takes its share. */
+export function deliveryAfterPayment(state: GameState, payment: Cost, received: Cost = {}): Inventory {
+  const cargo = minus(plus(state.outing?.trunk ?? NO_STOCK, received), payment);
+  return epicFlag(state, 'loaded') ? mopedCargo(cargo).kept : cargo;
+}
+
+/** Start the offer with the least loss at home. With the moped aboard,
+ * odd singles cost nothing. Each pair then costs one delivered item, so
+ * finish the cheapest pair before breaking another one. */
+export function suggestPayment(state: GameState, ambush: Ambush): Inventory {
+  const trunk = state.outing?.trunk ?? NO_STOCK;
+  const payment = { ...NO_STOCK };
+  const accepted = [...ambush.accepts].sort((a, b) => RESOURCE_VALUE[a] - RESOURCE_VALUE[b]);
+  let left = ambush.toll;
+  if (epicFlag(state, 'loaded')) {
+    for (const id of accepted) {
+      if (left && trunk[id] % 2) {
+        payment[id]++;
+        left--;
+      }
+    }
+  }
+  for (const id of accepted) {
+    const n = Math.min(left, trunk[id] - payment[id]);
+    payment[id] += n;
+    left -= n;
+  }
+  return payment;
+}
 
 /** Rarest first; pieces worth the same keep the inventory order. */
 const BY_WORTH: readonly ResourceId[] = [...RESOURCE_IDS].sort((a, b) => RESOURCE_VALUE[b] - RESOURCE_VALUE[a]);
@@ -192,6 +228,16 @@ function priceFor(rival: RivalId, lot: Cost, standing: Standing): Cost {
   return { [wanted]: pieces };
 }
 
+/**
+ * Who is not on the road today, whatever the dice say: handed in by the campaign from the morning's call
+ * (`offRoad` in core/radio.ts), since the radio already builds on this module and not the other way round.
+ */
+export interface Away {
+  readonly rivals: readonly RivalId[];
+  readonly groups: readonly GroupId[];
+}
+export const NOBODY_AWAY: Away = { rivals: [], groups: [] };
+
 export interface Meeting<E extends Encounter> {
   readonly encounter: E;
   readonly flags: GameState['flags'];
@@ -201,24 +247,28 @@ export interface Meeting<E extends Encounter> {
  * Decides whether someone is already there when the break pulls up, and who claims what.
  * Rivals keep to places with nobody left to mind them: a neighbour still at home is encounter enough.
  */
-export function rollDispute(state: GameState, location: LocationDef, neighborAtHome: boolean, rng: Rng): Meeting<Dispute> | null {
+export function rollDispute(state: GameState, location: LocationDef, neighborAtHome: boolean, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Dispute> | null {
   const { day, flags } = state;
   if (neighborAtHome) return null;
   if (state.totals.searches < ENCOUNTER.searchesBeforeFirst) return null;
   if ((flags[majorsKey(day)] ?? 0) >= ENCOUNTER.majorsPerDay) return null;
   if (flags[flagToday('dispute', location.id, day)]) return null;
 
-  const searched = state.locations[location.id].searched;
-  const open = location.spots.map((spot, index) => ({ spot, index })).filter(({ index }) => !searched.includes(index));
+  const { searched, covered } = state.locations[location.id];
+  const open = location.spots.map((spot, index) => ({ spot, index })).filter(({ spot, index }) =>
+    !spot.requiresDirectory && !searched.includes(index) && !covered.includes(index)
+    && !hasViceLeftovers(state, location.id, index) && expectedWorth(spot) > 0);
   if (open.length === 0) return null;
 
-  const candidates = RIVAL_IDS.filter((id) => RIVALS[id].fromDay <= day && !flags[flagToday('rival', id, day)]);
+  const candidates = RIVAL_IDS.filter((id) => RIVALS[id].fromDay <= day && !flags[flagToday('rival', id, day)] && !away.rivals.includes(id));
   if (candidates.length === 0) return null;
 
   // The first one is certain, and is the dealer: she is the one who offers every way out.
   const first = !flags['disputes'];
-  if (!first && !rng.chance(ENCOUNTER.disputeChance)) return null;
-  const rival = first && candidates.includes('dealer') ? 'dealer' : rng.pick(candidates);
+  // Give the receipt one reliable follow-up. Later meetings use the ordinary odds even if it went unshown.
+  const receiptMeeting = state.springReceipt === 'held' && !flags['spring-receipt:dealer'] && candidates.includes('dealer');
+  if (!first && !receiptMeeting && !rng.chance(ENCOUNTER.disputeChance)) return null;
+  const rival = receiptMeeting || (first && candidates.includes('dealer')) ? 'dealer' : rng.pick(candidates);
   const def = RIVALS[rival];
   const who = acquaintance(state, rival);
 
@@ -252,6 +302,7 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
     encounter,
     flags: {
       ...flags,
+      ...(receiptMeeting ? { 'spring-receipt:dealer': 1 } : {}),
       disputes: (flags['disputes'] ?? 0) + 1,
       [majorsKey(day)]: (flags[majorsKey(day)] ?? 0) + 1,
       [flagToday('dispute', location.id, day)]: 1,
@@ -261,16 +312,16 @@ export function rollDispute(state: GameState, location: LocationDef, neighborAtH
 }
 
 /** Decides whether a group bars the road as the break leaves with what it loaded. */
-export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
+export function rollAmbush(state: GameState, rng: Rng, away: Away = NOBODY_AWAY): Meeting<Ambush> | null {
   const { day, flags, outing } = state;
   if (!outing || outing.major) return null;
-  if (day < ENCOUNTER.ambushFromDay) return null;
+  if (wavedThrough(state) || day < ENCOUNTER.ambushFromDay) return null;
   const load = units(outing.trunk);
   if (load < ENCOUNTER.ambushMinLoad) return null;
   if ((flags[majorsKey(day)] ?? 0) >= ENCOUNTER.majorsPerDay) return null;
   if (flags[`ambush:${day}`]) return null;
 
-  const candidates = GROUP_IDS.filter((id) => GROUPS[id].fromDay <= day);
+  const candidates = GROUP_IDS.filter((id) => GROUPS[id].fromDay <= day && !away.groups.includes(id));
   if (candidates.length === 0) return null;
   const first = !flags['ambushes'];
   if (!first && !rng.chance(ENCOUNTER.ambushChance)) return null;
@@ -279,7 +330,8 @@ export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
   const def = GROUPS[group];
 
   const known = acquaintance(state, def.member);
-  const member = known.met > 0 ? def.member : null;
+  // Someone who is at the refuge today cannot be standing with them.
+  const member = known.met > 0 && !away.rivals.includes(def.member) ? def.member : null;
   const asked = Math.min(ENCOUNTER.tollMax, Math.max(ENCOUNTER.tollMin, Math.ceil(load * ENCOUNTER.tollShare - EPS)));
   // Someone in the group remembers being pushed around.
   const toll = Math.min(load, asked + (member && known.standing === 'grudge' ? 1 : 0));
@@ -306,7 +358,7 @@ export function rollAmbush(state: GameState, rng: Rng): Meeting<Ambush> | null {
 
 // ───────────────────────────── Choices ─────────────────────────────
 
-export type ChoiceId = 'share' | 'trade' | 'favor' | 'play' | 'threaten' | 'concede' | 'fight' | 'pay' | 'bargain' | 'detour' | 'defend' | FightMove;
+export type ChoiceId = 'share' | 'trade' | 'favor' | 'play' | 'appraise' | 'threaten' | 'concede' | 'fight' | 'pay' | 'bargain' | 'detour' | 'defend' | 'showReceipt' | FightMove;
 
 export interface Choice {
   readonly id: ChoiceId;
@@ -359,10 +411,12 @@ export function choicesOf(state: GameState): readonly Choice[] {
     switch (encounter.stage) {
       case 'open': {
         const list: Choice[] = [];
+        if (encounter.rival === 'dealer' && state.springReceipt === 'held') list.push(choice('showReceipt', 0));
         if (acquaintance(state, encounter.rival).standing === 'owes') list.push(choice('favor', H.favor, { gains: lot }));
         list.push(choice('share', H.share, { gains: splitLot(lot).yours }));
         list.push(choice('trade', H.trade, { gains: lot, gives: encounter.price }));
         if (encounter.plays) list.push(choice('play', H.game));
+        if (encounter.rival === 'dealer' && !state.flags[APPRAISAL_FLAG]) list.push(choice('appraise', H.game));
         list.push(choice('threaten', 0, { maxHours: H.threat }));
         list.push(choice('concede', 0));
         return list;
@@ -370,6 +424,7 @@ export function choicesOf(state: GameState): readonly Choice[] {
       case 'refused':
         return [scuffle('fight'), choice('concede', 0)];
       case 'game':
+      case 'price':
         return [];
       case 'fight':
         return moves(encounter.fight);
@@ -398,7 +453,14 @@ export type EncounterError =
 export type Action =
   | { readonly type: Exclude<ChoiceId, 'pay'> }
   | { readonly type: 'pay'; readonly payment: Cost }
-  | { readonly type: 'throw'; readonly aim: number };
+  | { readonly type: 'throw'; readonly aim: number }
+  | { readonly type: 'estimate'; readonly francs: number };
+
+interface AppraisalResult {
+  readonly correct: number;
+  readonly yours: number;
+  readonly dealer: number;
+}
 
 /** How an encounter ended, for the player to read and for the outing's report. */
 export interface Resolution {
@@ -411,8 +473,9 @@ export interface Resolution {
   /** What the other side kept of a disputed lot. */
   readonly theirs: Cost;
   readonly hours: number;
+  readonly appraisal?: AppraisalResult;
   /** How the survivor concerned stood before and stands now; null when nobody the player knows was involved. */
-  readonly standing: { readonly rival: RivalId; readonly before: Standing; readonly after: Standing } | null;
+  readonly standing: StandingChange | null;
 }
 
 /** What one exchange of a scuffle did, to show before the next. */
@@ -442,6 +505,7 @@ interface Closing {
   readonly standing?: Standing;
   readonly fought?: boolean;
   readonly exchange?: Exchange | null;
+  readonly appraisal?: AppraisalResult;
 }
 
 function close(state: GameState, outing: Outing, encounter: Encounter, closing: Closing): Result<Step, EncounterError> {
@@ -477,6 +541,7 @@ function close(state: GameState, outing: Outing, encounter: Encounter, closing: 
           [dispute.location]: {
             ...state.locations[dispute.location],
             searched: [...new Set([...state.locations[dispute.location].searched, dispute.spot])],
+            lootCheckedDay: units(gained) > 0 ? state.day : state.locations[dispute.location].lootCheckedDay,
           },
         }
       : state.locations,
@@ -490,6 +555,7 @@ function close(state: GameState, outing: Outing, encounter: Encounter, closing: 
       lost,
       theirs: dispute ? without(dispute.lot, gained) : {},
       hours,
+      ...(closing.appraisal ? { appraisal: closing.appraisal } : {}),
       standing: rival && before && after ? { rival, before: before.standing, after: after.standing } : null,
     },
     exchange: closing.exchange ?? null,
@@ -530,6 +596,20 @@ function actOnDispute(state: GameState, outing: Outing, dispute: Dispute, action
     });
   }
 
+  if (dispute.stage === 'price') {
+    if (action.type !== 'estimate') return err({ code: 'not_offered' });
+    const round = radioAppraisal(state, dispute);
+    if (!round.bids.includes(action.francs)) return err({ code: 'not_offered' });
+    const wins = action.francs === round.correct;
+    const ties = action.francs === round.dealer;
+    return close(state, outing, dispute, {
+      outcome: wins ? 'game_won' : ties ? 'game_tied' : 'game_lost',
+      gained: wins ? dispute.lot : ties ? split.yours : {},
+      hours: H.game,
+      appraisal: { correct: round.correct, yours: action.francs, dealer: round.dealer },
+    });
+  }
+
   if (dispute.stage === 'fight') {
     if (action.type === 'throw' || action.type === 'pay') return err({ code: 'not_offered' });
     const played = playExchange(dispute.fight, action.type as FightMove);
@@ -550,6 +630,8 @@ function actOnDispute(state: GameState, outing: Outing, dispute: Dispute, action
   if (offered.blocked) return err(offered.blocked);
 
   switch (action.type) {
+    case 'showReceipt':
+      return going({ ...state, springReceipt: 'answered', encounter: { ...dispute, receiptAnswered: true } });
     case 'share':
       // A fair share settles an old score, no more.
       return close(state, outing, dispute, { outcome: 'shared', gained: split.yours, hours: H.share, standing: who.standing === 'grudge' ? 'stranger' : who.standing });
@@ -559,6 +641,8 @@ function actOnDispute(state: GameState, outing: Outing, dispute: Dispute, action
       return close(state, outing, dispute, { outcome: 'favor', gained: dispute.lot, hours: H.favor, standing: 'stranger' });
     case 'play':
       return going({ ...state, encounter: { ...dispute, stage: 'game' } });
+    case 'appraise':
+      return going({ ...state, flags: { ...state.flags, [APPRAISAL_FLAG]: 1 }, encounter: { ...dispute, stage: 'price' } });
     case 'threaten':
       if (dispute.yields) return close(state, outing, dispute, { outcome: 'scared', gained: dispute.lot, hours: H.threat, standing: 'grudge' });
       // The threat was made whether or not it worked: it is remembered from now on.
@@ -644,6 +728,6 @@ export function act(state: GameState, action: Action): Result<Step, EncounterErr
 export function walkAway(state: GameState): Result<Step, EncounterError> {
   const { encounter, outing } = state;
   if (!encounter || !outing || encounter.kind !== 'dispute') return err({ code: 'no_encounter' });
-  if (encounter.stage === 'game') return close(state, outing, encounter, { outcome: 'game_lost', hours: ENCOUNTER.hours.game });
+  if (encounter.stage === 'game' || encounter.stage === 'price') return close(state, outing, encounter, { outcome: 'game_lost', hours: ENCOUNTER.hours.game });
   return act(state, { type: encounter.stage === 'fight' ? 'yield' : 'concede' });
 }

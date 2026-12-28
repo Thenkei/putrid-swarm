@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_here",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/A7zEkeWGohmgSvEAQHDG",
+  "request": {
+    "text": "[softly] Par contre, si jamais t’as envie de jouer… Je suis toujours là.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-12T20:15:53.712Z",
+  "bytes": 59811,
+  "sha256": "5fa2e32bcfe22cdf7de752f238d946309638e2c103143158dc2107497eaf1b04"
+}

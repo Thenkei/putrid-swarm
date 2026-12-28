@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/release/
 art/raw/_test_*
 art/logs/
 .DS_Store
@@ -8,3 +9,7 @@ art/logs/
 # Local secrets (never commit)
 .env
 .env.*
+
+# Python bakers (tools/*.py)
+__pycache__/
+art/refs/gait-pairs/

@@ -1,0 +1,176 @@
+/* The readout, knob and hands share one camera, independently of the size of the HUD. */
+.radio-plate { position:absolute; inset:0; pointer-events:none; }
+.radio-plate > * { position:absolute; min-height:44px; pointer-events:auto; touch-action:none; }
+.radio-knob { min-width:44px; aspect-ratio:1; transform:translate(-50%,-50%); border-radius:50%; cursor:grab; }
+.radio-knob:active { cursor:grabbing; }
+.radio-trace { transform:translateY(-50%); border-radius:6px; cursor:crosshair; }
+@media (hover:hover) {
+  .radio-plate > :hover { outline:2px dashed #ffdc8d9c; outline-offset:2px; }
+}
+.radio-status:not([hidden]) {
+  position:absolute; top:0; left:22px; display:flex; align-items:center; gap:18px; height:54px;
+  font:500 19px/1.05 var(--hud-font); font-variant-numeric:tabular-nums; color:#f7ead1;
+}
+.radio-status b { white-space:nowrap; color:#ffbb5a; }
+.radio-status time { white-space:nowrap; color:#cbc2ab; }
+.radio-status.waiting time, .radio-status.locking span { color:#b5ed9c; }
+.radio-status.weak span { color:#ff956d; }
+.radio-status:is(.waiting,.locking)::after {
+  content:''; position:absolute; bottom:1px; width:100%; height:3px;
+  background:linear-gradient(to right,#ffbc5a var(--level),#ffffff24 0);
+}
+.radio .orchard-pause { min-height:44px; }
+.radio:has(.orchard-card) .orchard-pause { display:none; }
+.radio .radio-log { pointer-events:none; }
+@media (aspect-ratio > 5/4) {
+  body:has(.radio.orchard-scene) .replay-exit { top:3px; left:auto; right:calc(50vw - min(50vw,88.89dvh) + 145px); transform:none; }
+}
+@media (max-width:1100px) and (aspect-ratio > 5/4), (max-height:610px) and (aspect-ratio > 5/4) {
+  body:has(.radio.orchard-scene) .replay-exit { right:84px; }
+  body:has(.replay-exit) .radio .radio-status:not([hidden]) { max-width:calc(100vw - 245px); }
+}
+.radio .radio-log .line { text-wrap:pretty; }
+.radio :is(.radio-answers,.qte-layer) {
+  position:absolute; inset:auto auto 3px 50%; transform:translateX(-50%);
+  width:96%; height:50px; display:flex; justify-content:center; gap:8px; padding:0;
+}
+.radio .radio-answers { bottom:62px; height:68px; max-width:1130px; }
+.radio .radio-answers:empty { display:none; }
+.radio .chapter-point::before { left:auto; right:0; }
+.radio-tuning { order:-1; display:flex; gap:5px; flex:1 1 0; max-width:230px; }
+.radio-tuning > .what { display:none; }
+#ui .radio .qte {
+  position:relative; inset:auto; transform:none; animation:none; pointer-events:auto; opacity:1;
+  flex:1 1 0; min-width:0; max-width:330px; min-height:44px; gap:7px; padding:3px 8px; filter:none;
+  flex-direction:row; justify-content:center; background:linear-gradient(#35291df7,#211911fa);
+  border:1px solid #866d47; border-radius:5px; color:#fff1d2;
+}
+#ui .radio .qte.ask { max-width:none; border-color:#c29556; background:linear-gradient(#372919fc,#19110afa); }
+#ui .radio .qte-hello { border-color:#bfd88c; color:#d5f5ac; }
+#ui .radio .qte-hand { pointer-events:none; }
+#ui .radio .qte:is(:hover,:focus-visible,:active,.held) { background:#593c1c; border-color:#ffd783; color:#fff; }
+#ui .radio .qte:disabled { opacity:.62; }
+#ui .radio .qte .what {
+  position:static; width:auto; height:auto; margin:0; clip-path:none; overflow:visible;
+  white-space:normal; font-size:19px; line-height:1.04; letter-spacing:.01em;
+  text-transform:none; align-items:center; text-align:center;
+}
+#ui .radio .qte .what small { margin:2px 0 0; font-size:14px; letter-spacing:.04em; color:#ffc879; }
+#ui .radio .qte .what::after { display:none; }
+#ui .radio .qte.how-hold::before {
+  content:''; position:absolute; left:2px; right:2px; bottom:1px; height:3px;
+  background:linear-gradient(to right,#ffb439 calc(var(--p) * 100%),#ffffff20 0);
+}
+#ui .radio .qte kbd { min-width:29px; height:29px; font-size:18px; padding:0 6px; box-shadow:none; }
+#ui .radio .qte kbd.key-space { min-width:62px; font-size:15px; }
+#ui .radio .qte.radio-direction kbd { min-width:33px; font-size:22px; }
+.radio .radio-card:not(:has(.chapter-revisit[open])) {
+  display:grid; grid-template-rows:minmax(0,1fr) auto auto; max-height:100%;
+}
+.radio .orchard-record { display:block; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain; }
+.radio .radio-face { float:right; height:96px; max-width:28%; object-fit:contain; margin-left:6px; }
+.radio .radio-card .who { letter-spacing:.08em; }
+.radio .radio-card .trail { clear:both; }
+.radio .radio-card h2 { text-wrap:balance; letter-spacing:.025em; }
+.radio .radio-return { flex:1 1 124px; }
+.radio .radio-return .orchard-hour { margin:0 0 3px; line-height:1.04; }
+.radio .radio-card .actions { border-top:1px solid #885e3444; padding-top:8px; }
+.radio .radio-follows li { text-wrap:pretty; }
+.radio .orchard-hour, .radio-morning {
+  position:static; color:#654326; margin-top:5px; font:600 17px/1.1 var(--hud-font);
+}
+.radio .radio-heard summary {
+  cursor:pointer; padding:12px 0; min-height:44px; color:#624127;
+  letter-spacing:.07em; font-weight:600; font-size:16px; border-top:1px solid #885e3444;
+}
+.radio .radio-heard li { margin-bottom:5px; }
+.radio .radio-heard li small { color:#785833; }
+@media (pointer:coarse), (max-width:1100px), (max-height:610px) {
+  #stage:has(.orchard-scene.radio) {
+    --head:clamp(72px,18dvh,108px); --foot:clamp(86px,20dvh,124px); --speech:0px;
+    --shot:min(100vw,(100dvh - var(--head) - var(--foot)) * 1280 / 612);
+  }
+  .radio-plate {
+    inset:calc(50% + var(--shift)) auto auto 50%; transform:translate(-50%,-50%);
+    width:var(--shot); height:calc(var(--shot) * 9 / 16);
+  }
+  #ui .radio .orchard-pause { top:calc(var(--upper) - var(--head) + 2px); right:5px; }
+  .radio .radio-status:not([hidden]) {
+    top:calc(var(--upper) - var(--head)); left:8px; height:44px; max-width:calc(100vw - 90px);
+    gap:10px; font-size:clamp(15px,2.1vw,18px);
+  }
+  .radio.orchard-scene .radio-log {
+    top:calc(var(--upper) - var(--head) + 46px); bottom:auto; transform:translateX(-50%);
+    width:min(100vw,790px); padding:3px 6px; background:#090806d9;
+  }
+  .radio .radio-log .prev { display:none; }
+  .radio .radio-log b { font-size:14px; letter-spacing:.08em; }
+  .radio .radio-log :is(.line,.radio-foley) { font-size:clamp(15px,2vw,18px); line-height:1.14; }
+  .radio.orchard-scene :is(.radio-answers,.qte-layer) {
+    --controls:clamp(53px,12dvh,65px);
+    inset:auto auto calc(100dvh - var(--lower) - var(--foot)) 50%;
+    transform:translateX(-50%); width:min(100vw,940px); height:var(--controls); padding:3px 5px;
+    display:flex; gap:5px; justify-content:center;
+  }
+  .radio.orchard-scene .radio-answers {
+    bottom:calc(100dvh - var(--lower) - var(--foot) + var(--controls)); height:72px;
+  }
+  #ui .radio .qte { padding:3px 4px; gap:4px; }
+  #ui .radio .qte .what { font-size:clamp(15px,2.2vw,18px); }
+  #ui .radio .qte .what small { font-size:13px; letter-spacing:.01em; }
+  #ui .radio .qte kbd { min-width:22px; height:23px; font-size:15px; }
+  #ui .radio .qte.radio-direction kbd { height:32px; }
+  .radio .radio-follows ul { font-size:16px; }
+  .radio .radio-face { height:70px; }
+  .radio .radio-card h2 { font-size:clamp(20px,5.7vw,25px); }
+  .radio .radio-return .orchard-hour { font-size:15px; }
+  .radio .radio-card .actions { padding-top:6px; }
+  #stage:has(.radio .radio-answers:not(:empty)) #subtitle { display:none; }
+}
+@media (pointer:coarse), (max-width:580px) {
+  #ui .radio .qte .keys { display:none; }
+}
+@media (max-aspect-ratio:5/4) and (max-width:1100px) and (min-height:520px), (pointer:coarse) and (orientation:portrait) and (min-height:520px) {
+  #stage:has(.orchard-scene.radio) { --head:168px; --foot:234px; }
+  #ui .radio .orchard-pause { top:4px; }
+  .radio .radio-status:not([hidden]) {
+    top:max(51px,calc(var(--upper) - 142px)); max-width:calc(100vw - 16px); left:50%; transform:translateX(-50%);
+    width:min(96vw,590px); justify-content:space-between; height:36px;
+  }
+  .radio.orchard-scene .radio-log { top:auto; bottom:calc(100dvh - var(--upper) + 3px); padding:3px 6px; }
+  @media (max-height:610px) {
+    .radio.orchard-scene .radio-log b { display:inline; font-size:13px; }
+    .radio.orchard-scene .radio-log :is(.line,.radio-foley):not(:empty) { display:inline; margin-left:4px; font-size:14px; }
+  }
+  .radio.orchard-scene :is(.radio-answers,.qte-layer) { width:min(100vw,620px); }
+  .radio.orchard-scene .qte-layer { top:calc(var(--lower) + 4px); bottom:auto; height:62px; }
+  .radio.orchard-scene .radio-answers {
+    top:calc(var(--lower) + 68px); bottom:auto; height:166px; flex-direction:column;
+  }
+  .radio.orchard-scene .radio-tuning { flex:0 0 32%; }
+  #ui .radio .qte .what { font-size:clamp(15px,4.4vw,19px); }
+  #ui .radio .radio-answers .what { font-size:clamp(17px,4.4vw,19px); }
+  #stage:has(.orchard-scene.radio) #subtitle {
+    top:calc(360px + (var(--shift) + var(--picture) / 2 + 72px) / var(--stage-scale));
+    transform:var(--unscale) translateX(-50%);
+  }
+}
+@media (max-width:580px) and (aspect-ratio > 5/4) {
+  .radio .radio-log b { display:inline; font-size:13px; }
+  .radio .radio-log :is(.line,.radio-foley) { display:inline; margin-left:5px; font-size:14px; }
+  .radio .radio-status:not([hidden]) { gap:6px; font-size:14px; }
+  .radio.orchard-scene .radio-answers { height:66px; }
+  #ui .radio .radio-answers .what { font-size:14px; }
+  #ui .radio .radio-answers .what small { font-size:12px; }
+}
+@media (max-height:435px) and (min-width:450px) {
+  .radio .radio-card:not(:has(.chapter-revisit[open])) { grid-template-rows:minmax(0,1fr) auto; }
+  .radio .radio-face { height:55px; }
+  .radio .radio-return { text-align:center; }
+}
+@media (max-width:365px) {
+  .radio .radio-card h2 { font-size:19px; }
+  .radio .radio-face { height:52px; }
+  .radio .radio-card .btn { max-width:45%; }
+  .radio .radio-card .actions { justify-content:space-between; }
+}

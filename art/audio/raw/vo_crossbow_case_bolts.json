@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_case_bolts",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[satisfied, quietly] Trois carreaux. Juste ce qu’il manquait à l’arbalète.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:07.015Z",
+  "bytes": 56049,
+  "sha256": "fd06fb2585f81a2ff0b8f4d4847809eebd851f1a9b8c18e26f5176b5b4051746"
+}

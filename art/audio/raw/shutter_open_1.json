@@ -1,0 +1,15 @@
+{
+  "id": "shutter_open_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Prying an old wooden window shutter free from the inside at night, trying to stay quiet: the claw of a hammer bites under a plank, two long rusty nails squeal slowly out of the wood one after the other, and one nail drops onto a stone windowsill with a small tick. Close, dry, under three seconds. No hammering, glass, hinge, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 2.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:24.389Z",
+  "bytes": 45182,
+  "sha256": "18bb653f1e8ba4c55c65548790f406197c08ce41174e835748e4d8c9bd045031"
+}

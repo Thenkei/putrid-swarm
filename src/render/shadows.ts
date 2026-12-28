@@ -1,13 +1,13 @@
 // Shadows: what makes a sprite stand on the ground instead of floating over it.
 //
-// The art is lit from the upper left of the screen on both sides of the house, so shadows fall
-// to the upper right of whatever casts them, along a grid axis: they read as lying on the ground.
+// The yard sun supplies the projected direction by day. Other scenes use a fixed grid axis.
 // Two kinds: a soft blob where something touches the ground, and the thing's own outline laid
 // flat for anything tall enough to throw one. Outlines are kept very small: stretched back to
 // size they come out soft, with no blur filter anywhere.
 
+import type { Point } from './projection';
 import { sprite } from '../engine/assets';
-import { BOTTOM_CENTRE, type Foot } from './registration';
+import { BOTTOM_CENTRE, type Foot, type PaintFit } from './registration';
 
 /** Where the top of a sprite of height 1 lands, in screen units, relative to its foot. */
 export const SHADOW_REACH = { x: 0.62, y: -0.31 } as const;
@@ -44,19 +44,33 @@ export function shadowOutline(key: string): HTMLCanvasElement | null {
  * The shadow thrown by a standing sprite whose foot is at (x, y) and which is drawn `height` tall.
  * `length` scales how far it reaches (1 = as far as the thing is tall, along the light).
  */
-export function castShadow(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, flip: boolean, alpha: number, length = 1, foot: Foot = BOTTOM_CENTRE): void {
+export function castShadow(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, flip: boolean, alpha: number, length = 1, foot: Foot = BOTTOM_CENTRE, fit?: PaintFit): void {
   const shape = shadowOutline(key);
   if (!shape || alpha <= 0) return;
-  castSilhouette(ctx, shape, x, y, height, flip, alpha, length, foot);
+  castSilhouette(ctx, shape, x, y, height, flip, alpha, length, foot, fit);
 }
 
 /** Project a silhouette made from an articulated pose using the same light as the scenery. */
-export function castSilhouette(ctx: CanvasRenderingContext2D, shape: HTMLCanvasElement, x: number, y: number, height: number, flip: boolean, alpha: number, length: number, foot: Foot = BOTTOM_CENTRE): void {
+export function castSilhouette(ctx: CanvasRenderingContext2D, shape: HTMLCanvasElement, x: number, y: number, height: number, flip: boolean, alpha: number, reach: number | Point, foot: Foot = BOTTOM_CENTRE, fit?: PaintFit): void {
   const width = (shape.width / shape.height) * height;
   ctx.save();
   ctx.globalAlpha *= alpha;
-  // Sprite space has y running up the figure as negative: its top (0, -height) lands on the tip.
-  ctx.transform(flip ? -1 : 1, 0, -SHADOW_REACH.x * length, -SHADOW_REACH.y * length, x, y);
+  // At horizontal position u, the supporting ground is at slope*u + intercept. Only the
+  // height above that line casts sideways; either end of a sloping rail stays on its foot.
+  const slope = fit?.support?.slope ?? 0;
+  const intercept = (fit?.support?.interceptPerHeight ?? 0) * height;
+  const rx = typeof reach === 'number' ? SHADOW_REACH.x * reach : reach.x;
+  const ry = typeof reach === 'number' ? SHADOW_REACH.y * reach : reach.y;
+  const sign = flip ? -1 : 1;
+  if (typeof reach !== 'number' && !fit?.support) {
+    // A single upright projects across the sun ray on the isometric ground.
+    // Keeping its width horizontal would erase its shadow at sunrise and sunset.
+    const distance = Math.hypot(rx, 2 * ry) || 1;
+    ctx.transform(-2 * ry * sign / distance, .5 * rx * sign / distance, -rx, -ry, x, y);
+  } else {
+    ctx.transform(sign + rx * slope, (1 + ry) * slope, -rx, -ry, x + rx * intercept, y + (1 + ry) * intercept);
+  }
+  if (fit) ctx.transform(1, fit.shearY, 0, fit.scaleY, 0, 0);
   ctx.drawImage(shape, -width * foot[0], -height * foot[1], width, height);
   ctx.restore();
 }

@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_convoy",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/3BZLNrQEzQVYs6kPOW4S",
+  "request": {
+    "text": "[urgent] Pour ceux qui m’entendent encore, le convoi passera demain au pont. À la fraîche.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Justin Doré",
+  "generatedAt": "2026-12-12T20:15:50.690Z",
+  "bytes": 67752,
+  "sha256": "064b5db8cc650fbc50a61837f1fca9e1e3fce09ee94ba227508d3a25ada7d426"
+}

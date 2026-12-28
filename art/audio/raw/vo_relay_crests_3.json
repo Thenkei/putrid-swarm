@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_crests_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[focused] Le compte y est. Reste la phase.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:44:26.378Z",
+  "bytes": 39331,
+  "sha256": "0a211b022fe11aca9d966f7c7d41e54ed319475db8691591a9b0a5170b18259d"
+}

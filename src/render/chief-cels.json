@@ -1,0 +1,39 @@
+{
+  "signal": {
+    "frames": 6,
+    "cellW": 300,
+    "cellH": 300,
+    "x": 530,
+    "y": 112
+  },
+  "turn": {
+    "frames": 2,
+    "cellW": 192,
+    "cellH": 152
+  },
+  "pocket": {
+    "frames": 19,
+    "columns": 5,
+    "cellW": 960,
+    "cellH": 480,
+    "keys": [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18
+    ]
+  },
+  "hedge": {
+    "frames": 5,
+    "cellW": 126,
+    "cellH": 256
+  },
+  "station": {
+    "frames": 2,
+    "cellW": 512,
+    "cellH": 512
+  }
+}

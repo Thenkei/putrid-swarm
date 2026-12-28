@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_dead",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quietly, disappointed] Quatre-vingt-seize sept. C’était bien ça.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:58:59.639Z",
+  "bytes": 49780,
+  "sha256": "1559d1a58d999dd037e846d904d0e5c84cbcdb27a44a8506c46f0b50e3a20773"
+}

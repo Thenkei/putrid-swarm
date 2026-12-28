@@ -1,0 +1,15 @@
+{
+  "id": "relay_spring_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An old chrome toggle switch flicked halfway and springing back: a quick light click up, then a firmer clack back down with a faint spring buzz. Very close, dry, under half a second. No hum, no voice, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:09:55.215Z",
+  "bytes": 10492,
+  "sha256": "0902fd124b84c837b9a45acfa5ff644512c317f2ac2f815893480c75b4ee0f53"
+}

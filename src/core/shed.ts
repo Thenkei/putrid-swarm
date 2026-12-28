@@ -11,13 +11,18 @@
 
 import { BOSS, ENEMIES } from './data/enemies';
 import { BOSS_NIGHT } from './data/locations';
-import { planForNight } from './data/waves';
+import { epicFlag } from './epics';
+import { SHED_TIME, shedInYard } from './shed-time';
+import { tonightPlan } from './week';
 import type { Cost, EnemyTypeId, GameState, Intel, NightReport, SectorId } from './types';
 import { SECTOR_IDS } from './types';
 
+export { SHED_RESERVE, shedInYard } from './shed-time';
+
 export const SHED = {
-  /** He is found the morning after this night. */
-  night: 4,
+  ...SHED_TIME,
+  /** That night, past its middle, the shed door bangs once on the barn camera: the only sign before the morning. */
+  doorSign: { sector: 'grange' as SectorId, at: 0.6 },
 
   /** From the shed door to the post. */
   walkInSeconds: 2.6,
@@ -61,11 +66,14 @@ export const SHED = {
   /** The current through the chain: fast, with no ceiling, and paid for with what is left of him. */
   shockRate: 0.55,
   shockWear: 0.22,
-  /** Wear per second spent above `breaking`. */
+  /** Wear per second spent above `breaking`, for a man the current has gone through: flour alone never uses him up. */
   breakWear: 0.6,
 
   /** The first time he is there, he says something nobody asked for. */
   flashSeconds: 4,
+  /** Three even taps, then a conspicuously late reply. The hand moves before the man can speak. */
+  knocks: [.16, .6, 1.04, 2.55],
+  knockSeconds: 5.2,
   /** Where it leaves him: a little above the threshold, for a first question that is short enough. */
   flashLift: 0.1,
   /** How long each answer takes to get out (the length of the line); the first one is never let out whole (see `firstCuts`). */
@@ -82,18 +90,57 @@ export const SHED = {
   // ── What it costs the campaign ──
   /** The morning is gone whatever happens: the least it takes, the most, and what each second inside adds. */
   baseHours: 0.75,
-  maxHours: 4.5,
   hoursPerSecond: 1 / 30,
-  /** What is in his van, and the walk down the lane to fetch it. */
+  /** What is in his van. */
   stash: { wood: 6, battery: 2 } as Cost,
-  stashHours: 0.5,
-  /** A hole behind the shed. */
-  digHours: 0.5,
   /** Left chained: every morning after, water and a look at the chain. */
   upkeepHours: 0.25,
   /** Let go: every morning after, a bundle of oven wood at the gate. He still does his round. */
   delivery: { wood: 2 } as Cost,
 } as const;
+
+// ───────────────────────────── The week before ─────────────────────────────
+//
+// Hugo's tradition was the last delivery of the baker's round, hung in a paper bag on the latch of the shed.
+// The infected keep their habits: he still comes at night, the bag empty. That is why it is that door.
+
+export const BREAD = {
+  /** The dawn after this night finds the first empty bag on the shed latch. */
+  firstBagNight: 1,
+  /** The dawn after this night finds three, one a night, and his wife's note in the mailbox. */
+  noteNight: 3,
+} as const;
+
+/** A sheet beside the dawn report: one bag on the latch, his wife's note in the mailbox, three bags on the latch. */
+export type BreadSheet = 'bag' | 'note' | 'bags';
+
+/** What his round adds beside the report of the night just survived, in reading order. Nothing on the orchard's morning. */
+export const breadSheets = (night: number): readonly BreadSheet[] =>
+  night === BREAD.firstBagNight ? ['bag'] : night === BREAD.noteNight ? ['note', 'bags'] : [];
+
+/** Her note has been read: Hugo carries her message. */
+export const carriesWifeNote = (state: GameState): boolean => epicFlag(state, 'found.wifeNote') > 0;
+
+/** Left unread at dawn, her note waits in the mailbox for the whole of that day. After the night, it is gone. */
+export const wifeNoteWaits = (state: GameState): boolean =>
+  state.phase === 'day' && state.day === BREAD.noteNight + 1 && !carriesWifeNote(state);
+
+/** He unhooked the three bags at dawn and left the latch up: nobody shut the baker in, the latch only dropped. */
+export const latchLeftUp = (state: GameState): boolean => epicFlag(state, 'found.breadBags') > 0;
+
+/** Older saves only remember his fate. New visits also record whether Hugo spoke to him about her. */
+export type Errand = 'done' | 'passed' | 'unsaid' | 'kept' | 'late';
+export function errandOf(state: GameState): Errand | null {
+  if (!carriesWifeNote(state)) return null;
+  const told = epicFlag(state, 'errand.told');
+  switch (state.shed) {
+    case 'freed': return epicFlag(state, 'errand.unsaid') ? 'unsaid' : 'done';
+    case 'chained': return told ? 'passed' : 'kept';
+    case 'finished':
+    case 'emptied': return told ? 'passed' : 'late';
+    default: return null;
+  }
+}
 
 // ───────────────────────────── The campaign ─────────────────────────────
 
@@ -101,7 +148,8 @@ export const SHED = {
 export const opensShed = (state: GameState, report: NightReport): GameState =>
   report.survived && report.night === SHED.night && state.shed === 'quiet' ? { ...state, shed: 'waiting' } : state;
 
-export const awaitsShed = (state: Pick<GameState, 'phase' | 'shed'>): boolean => state.phase === 'morning' && state.shed === 'waiting';
+export const awaitsShed = (state: Pick<GameState, 'phase' | 'shed' | 'where' | 'day'>): boolean =>
+  (state.phase === 'morning' && state.shed === 'waiting') || shedInYard(state);
 
 /** What the shed still does to the start of a day, once it has been played: from the day after it on. */
 export function shedDawn(state: Pick<GameState, 'day' | 'shed'>): { hours: number; gift: Cost } {
@@ -110,6 +158,20 @@ export function shedDawn(state: Pick<GameState, 'day' | 'shed'>): { hours: numbe
   if (state.shed === 'freed') return { hours: 0, gift: SHED.delivery };
   return { hours: 0, gift: {} };
 }
+
+/** The picture a later morning opens on: his bundle at the gate, or the bowl he pushes back. Every morning, not only the first. */
+export function shedVisit(state: Pick<GameState, 'day' | 'shed'>): 'bundle' | 'bowl' | null {
+  if (state.day <= SHED.night + 1) return null;
+  return state.shed === 'freed' ? 'bundle' : state.shed === 'chained' ? 'bowl' : null;
+}
+
+/** Whether tonight is the night the shed door bangs, and on which camera at what share of the night. */
+export const shedDoorSign = (state: Pick<GameState, 'day' | 'shed'>): { readonly sector: SectorId; readonly at: number } | null =>
+  state.day === SHED.night && state.shed === 'quiet' ? SHED.doorSign : null;
+
+/** True on the one step that takes the night across the sign. `before` and `now` are the night's progress, 0 at dusk, 1 at dawn. */
+export const shedDoorBangs = (sign: { readonly at: number } | null, before: number, now: number): boolean =>
+  sign !== null && before < sign.at && now >= sign.at;
 
 /** What he said that is still worth something today, if anything. */
 export type Briefing = { readonly kind: 'tonight'; readonly sectors: readonly SectorCount[] } | { readonly kind: 'chief'; readonly chief: ChiefNotes };
@@ -137,8 +199,8 @@ export interface ChiefNotes {
 }
 
 /** Everything a night is made of, door by door: what he knows of the round. */
-export function nightBySector(night: number): SectorCount[] {
-  const plan = planForNight(night);
+export function nightBySector(night: number, campaign?: Partial<Pick<GameState, 'flags'>>): SectorCount[] {
+  const plan = tonightPlan(night, campaign);
   return SECTOR_IDS.map((sector) => {
     const counts = new Map<EnemyTypeId, number>();
     let boss: SectorCount['boss'] = null;
@@ -168,9 +230,9 @@ export const chiefNotes = (): ChiefNotes => ({
 });
 
 /** What the "tonight" card says on top of the tracks, today. */
-export function briefingFor(state: Pick<GameState, 'day' | 'phase' | 'intel'>): Briefing | null {
+export function briefingFor(state: Pick<GameState, 'day' | 'phase' | 'intel'> & Partial<Pick<GameState, 'flags'>>): Briefing | null {
   if (state.phase !== 'day') return null;
-  if (state.day === SHED.night + 1 && state.intel.includes('tonight')) return { kind: 'tonight', sectors: nightBySector(state.day) };
+  if (state.day === SHED.night + 1 && state.intel.includes('tonight')) return { kind: 'tonight', sectors: nightBySector(state.day, state) };
   if (state.day === BOSS_NIGHT.chief && state.intel.includes('chief')) return { kind: 'chief', chief: chiefNotes() };
   return null;
 }
@@ -194,6 +256,7 @@ export type Beat =
   | 'play'
   /** The first time he is there: he says who is waiting for him. */
   | 'flash'
+  | 'knocking'
   /** He is answering. */
   | 'answer'
   /** He goes for you: step back, now. */
@@ -206,8 +269,8 @@ export type Outcome = Exclude<Ending, 'bitten'>;
 export const ENDINGS: readonly Ending[] = ['freed', 'finished', 'chained', 'emptied', 'bitten'];
 export const isShedFate = (ending: Ending): ending is 'bitten' => ending === 'bitten';
 
-/** What was done, in order, for the recap at the end. Each step is kept once. */
-export type Step = 'sat' | 'watered' | 'floured' | 'wired' | 'shocked' | 'named' | 'stash' | 'tonight' | 'chief' | 'first' | 'cut' | 'dodged' | 'unlocked' | 'struck' | 'left' | 'emptied' | 'late';
+/** What was done, in order, for the recap at the end. Each step is kept once. `told` is her message, passed on before he has named her. */
+export type Step = 'sat' | 'told' | 'knocked' | 'watered' | 'floured' | 'wired' | 'shocked' | 'named' | 'stash' | 'tonight' | 'chief' | 'first' | 'cut' | 'dodged' | 'unlocked' | 'struck' | 'left' | 'emptied' | 'late';
 
 export interface Shed {
   readonly beat: Beat;
@@ -237,6 +300,9 @@ export interface Shed {
   readonly hurt: boolean;
   /** He has said who waits for him at home. */
   readonly named: boolean;
+  /** Hugo read her note before coming in: he can say who waits for him before the baker does. */
+  readonly briefed: boolean;
+  readonly knowsKnocks: boolean;
   readonly asking: Question | null;
   readonly learned: readonly Intel[];
   /** How far he got, each time, about the first one. */
@@ -247,7 +313,7 @@ export interface Shed {
   readonly trail: readonly Step[];
 }
 
-export const startShed = (): Shed => ({
+export const startShed = (briefed = false, knowsKnocks = false): Shed => ({
   beat: 'arrive',
   place: 'post',
   clock: 0,
@@ -264,6 +330,8 @@ export const startShed = (): Shed => ({
   wired: false,
   hurt: false,
   named: false,
+  briefed,
+  knowsKnocks,
   asking: null,
   learned: [],
   fragments: 0,
@@ -281,10 +349,11 @@ export interface Held {
 }
 export const NOTHING_HELD: Held = { forward: false, back: false, left: false, right: false, act: false };
 
-export type Press = 'act' | 'up' | 'down' | 'left' | 'right' | `ask_${Question}`;
+export type Press = 'act' | 'up' | 'down' | 'left' | 'right' | 'knock' | `ask_${Question}`;
 
 /** What just happened, for whoever draws and plays it. */
 export type Cue =
+  | { readonly type: 'tap'; readonly reply: boolean }
   | { readonly type: 'arrived'; readonly place: Place }
   | { readonly type: 'took'; readonly what: Item }
   | { readonly type: 'put'; readonly what: Item }
@@ -301,7 +370,7 @@ export type Cue =
   | { readonly type: 'cut'; readonly question: Question; readonly fragment: number | null }
   | { readonly type: 'surge' }
   | { readonly type: 'lunge' }
-  | { readonly type: 'dodged'; readonly dropped: Item | null }
+  | { readonly type: 'dodged'; readonly dropped: Item | null; readonly at: number }
   | { readonly type: 'ended'; readonly ending: Ending };
 
 export interface Turn {
@@ -328,7 +397,15 @@ export const zoneOf = (presence: number): Zone =>
   presence < SHED.feral ? 'feral' : presence < SHED.lucid ? 'drift' : presence <= SHED.breaking ? 'lucid' : 'breaking';
 
 /** He is there, nothing else is going on, and there is something left to ask. */
-export const canAsk = (shed: Shed): boolean => shed.beat === 'play' && shed.presence >= SHED.lucid && questionsLeft(shed).length > 0;
+export const canAsk = (shed: Shed): boolean => shed.beat === 'play' && shed.hold === 0 && shed.presence >= SHED.lucid && questionsLeft(shed).length > 0;
+
+/** Seconds he could keep speaking if asked now, before the next surge. */
+const speechDrain = (shed: Shed): number => pullOf(shed) + SHED.answerDrain;
+export const voiceSeconds = (shed: Shed): number => Math.max(0, shed.presence - SHED.lucid) / speechDrain(shed);
+
+/** Time needed for the next piece, including the broken-off replies about the first visitor. */
+export const replySeconds = (shed: Shed, question: Question): number =>
+  question === 'first' ? SHED.firstCuts[shed.fragments] ?? 0 : SHED.answerSeconds[question];
 
 export const questionsLeft = (shed: Pick<Shed, 'learned' | 'fragments'>): Question[] =>
   QUESTIONS.filter((q) => (q === 'first' ? shed.fragments < SHED.firstCuts.length : !shed.learned.includes(q)));
@@ -336,8 +413,18 @@ export const questionsLeft = (shed: Pick<Shed, 'learned' | 'fragments'>): Questi
 /** Standing still at a place, not crouched, not on the way somewhere. */
 const standing = (shed: Shed, place: Place): boolean => shed.place === place && shed.heading === null && !shed.close && shed.near === 0;
 
+/** Once, before the first lucid spell. A reply is a habit, not an answer to a question. */
+const canKnock = (s: Shed) => s.knowsKnocks && !s.named && !s.hurt && !s.trail.includes('knocked')
+  && standing(s, 'post') && s.holding === null && s.hold === 0;
+
 /** Nothing threatening in hand: he calms down for someone who just sits there. */
 const quietHands = (shed: Shed): boolean => shed.holding !== 'leads' && shed.holding !== 'hammer';
+
+/** Sitting still works on its own once someone has spoken of her: he has, or Hugo carries her message. */
+export const spokenOf = (shed: Pick<Shed, 'named' | 'briefed'>): boolean => shed.named || shed.briefed;
+
+/** How far sitting out of his reach can bring him: silence alone stops short of him, her name does not. */
+export const silenceCeilingOf = (shed: Pick<Shed, 'named' | 'briefed'>): number => (spokenOf(shed) ? SHED.silenceNamedCeiling : SHED.silenceCeiling);
 
 /** What is being done right now with the keys that are held. One thing at a time. */
 export type Doing = 'silence' | 'drinking' | 'current' | 'unlock' | 'leave' | 'approach' | null;
@@ -407,6 +494,17 @@ export function tick(shed: Shed, dt: number, held: Held = NOTHING_HELD): Turn {
       if (walk < 1) return same({ ...timed, walk });
       return { shed: { ...timed, beat: 'play', clock: 0, walk: 0 }, cues: [{ type: 'arrived', place: 'post' }] };
     }
+    case 'knocking': {
+      const cues: Cue[] = [];
+      let next = timed;
+      for (const at of SHED.knocks) {
+        if (shed.clock >= at || timed.clock < at) continue;
+        const reply = at === SHED.knocks[3];
+        cues.push({ type: 'tap', reply });
+        if (reply) next = { ...next, presence: Math.max(next.presence, SHED.silenceCeiling), trail: step(next, 'knocked') };
+      }
+      return { shed: timed.clock < SHED.knockSeconds ? next : { ...next, beat: 'play', clock: 0 }, cues };
+    }
     case 'flash':
       // Nobody pulls at him while he says it.
       if (timed.clock < SHED.flashSeconds) return same(timed);
@@ -426,12 +524,15 @@ export function tick(shed: Shed, dt: number, held: Held = NOTHING_HELD): Turn {
 function answering(shed: Shed, dt: number): Turn {
   const question = shed.asking;
   if (question === null) return same({ ...shed, beat: 'play', clock: 0 });
-  const next: Shed = { ...shed, presence: clamp01(shed.presence - (pullOf(shed) + SHED.answerDrain) * dt) };
+  const next: Shed = { ...shed, presence: clamp01(shed.presence - speechDrain(shed) * dt) };
   const cues: Cue[] = [];
   if (question === 'first') {
     // That one, the virus never lets out whole.
-    const at = SHED.firstCuts[shed.fragments] ?? 0;
+    const at = replySeconds(shed, question);
     if (next.clock < at && next.presence >= SHED.lucid) return same(next);
+    // Losing him before the end of the clip cannot unlock the next clue.
+    if (next.clock < at) return surge({ ...next, trail: step(next, 'cut') },
+      [{ type: 'cut', question, fragment: null }]);
     const fragments = shed.fragments + 1;
     cues.push({ type: 'cut', question, fragment: fragments });
     return surge({ ...next, fragments, answers: next.answers + 1, trail: step({ ...next, trail: step(next, 'first') }, 'cut') }, cues);
@@ -453,16 +554,18 @@ function playing(shed: Shed, held: Held, dt: number): Turn {
   // ── Where he is ──
   let presence = shed.presence;
   let remnant = shed.remnant;
-  if (now === 'silence') presence = toward(presence, SHED.silenceRate, shed.named ? SHED.silenceNamedCeiling : SHED.silenceCeiling, dt);
+  if (now === 'silence') presence = toward(presence, SHED.silenceRate, silenceCeilingOf(shed), dt);
   else if (now === 'drinking') presence = toward(presence, SHED.waterRate, SHED.waterCeiling, dt);
   else if (now === 'current') {
     presence = clamp01(presence + SHED.shockRate * dt);
     remnant -= SHED.shockWear * dt;
   } else presence = clamp01(presence - pullOf(shed) * dt);
-  if (presence > SHED.breaking) remnant -= SHED.breakWear * dt;
+  // Only the current breaks him: the ending it leads to says so, and its bar is on screen from the first shock.
+  if (presence > SHED.breaking && (shed.hurt || now === 'current')) remnant -= SHED.breakWear * dt;
   remnant = Math.max(0, remnant);
   next = { ...next, presence, remnant };
-  if (now === 'silence') next = { ...next, trail: step(next, 'sat') };
+  // With her note in his pocket and before the baker has named her, what Hugo does at the post is pass her message on.
+  if (now === 'silence') next = { ...next, trail: step(next, shed.briefed && !shed.named ? 'told' : 'sat') };
   if (now === 'drinking') {
     const water = Math.max(0, shed.water - dt / SHED.bowlSeconds);
     next = { ...next, water, trail: step(next, 'watered') };
@@ -517,7 +620,7 @@ export function press(shed: Shed, key: Press): Turn {
     const dropped = shed.holding === 'bowl' || shed.holding === 'flour' ? shed.holding : null;
     return {
       shed: { ...shed, beat: 'play', clock: 0, close: false, near: 0, hold: 0, holding: dropped ? null : shed.holding, water: dropped === 'bowl' ? 0 : shed.water, trail: step(shed, 'dodged') },
-      cues: [{ type: 'dodged', dropped }],
+      cues: [{ type: 'dodged', dropped, at: shed.clock }],
     };
   }
   if (shed.beat === 'answer') {
@@ -527,9 +630,11 @@ export function press(shed: Shed, key: Press): Turn {
   }
   if (shed.beat !== 'play') return same(shed);
 
+  if (key === 'knock') return canKnock(shed) ? same({ ...shed, beat: 'knocking', clock: 0 }) : same(shed);
+
   if (key.startsWith('ask_')) {
     const question = key.slice(4) as Question;
-    if (!canAsk(shed) || !questionsLeft(shed).includes(question) || shed.hold > 0) return same(shed);
+    if (!canAsk(shed) || !questionsLeft(shed).includes(question)) return same(shed);
     return { shed: { ...shed, beat: 'answer', clock: 0, asking: question }, cues: [{ type: 'asked', question }] };
   }
 
@@ -579,6 +684,7 @@ export function press(shed: Shed, key: Press): Turn {
 // ───────────────────────────── What the screen offers ─────────────────────────────
 
 export type PromptId =
+  | 'knock'
   | 'walk_in'
   | 'approach'
   | 'silence'
@@ -643,8 +749,9 @@ export function promptsOf(shed: Shed): Prompt[] {
       }
       const still = shed.heading === null;
       if (still && shed.place === 'post') {
+        if (canKnock(shed)) prompts.push({ id: 'knock' });
         if (shed.hold === 0) prompts.push({ id: 'approach', progress: shed.near });
-        if (shed.holding === 'leads') prompts.push({ id: 'clip' });
+        if (shed.holding === 'leads' && shed.near === 0 && shed.hold === 0) prompts.push({ id: 'clip' });
         else if (shed.near === 0 && shed.hold === 0 && quietHands(shed)) prompts.push({ id: 'silence' });
         if (shed.near === 0) prompts.push({ id: 'leave', progress: shed.hold });
       }
@@ -672,6 +779,7 @@ export function promptsOf(shed: Shed): Prompt[] {
     case 'lunge':
       prompts.push({ id: 'dodge', progress: 1 - shed.clock / SHED.lungeSeconds });
       break;
+    case 'knocking':
     case 'flash':
     case 'over':
       break;
@@ -683,6 +791,9 @@ export function promptsOf(shed: Shed): Prompt[] {
 
 /** What the scene hands to the campaign once it is over. */
 export interface ShedResult {
+  readonly errand?: 'told' | 'unsaid';
+  readonly fragments?: number;
+  readonly knocked?: boolean;
   readonly ending: Ending;
   readonly learned: readonly Intel[];
   /** Daylight the morning took, everything included. */
@@ -696,5 +807,10 @@ export function resultOf(shed: Shed): ShedResult | null {
   if (shed.ending === null) return null;
   const dig = shed.ending === 'finished' || shed.ending === 'emptied' ? SHED.digHours : 0;
   const fetch = shed.learned.includes('stash') ? SHED.stashHours : 0;
-  return { ending: shed.ending, learned: shed.learned, hours: hoursInside(shed.elapsed) + dig + fetch };
+  return {
+    ending: shed.ending, learned: shed.learned, hours: hoursInside(shed.elapsed) + dig + fetch,
+    ...(shed.briefed && { errand: shed.trail.includes('told') ? 'told' : 'unsaid' }),
+    ...(shed.fragments > 0 && { fragments: shed.fragments }),
+    ...(shed.trail.includes('knocked') && { knocked: true }),
+  };
 }

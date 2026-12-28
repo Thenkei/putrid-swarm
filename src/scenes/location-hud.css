@@ -1,0 +1,200 @@
+/* Desktop uses the same fixed stage, clock and sizing as the yard. */
+.place-icon {
+  display:block; flex:none; width:1.18em; height:auto; stroke:currentColor; stroke-width:1.85;
+  stroke-linecap:round; stroke-linejoin:round; fill:none;
+}
+.place-desktop .topbar .place-name {
+  position:absolute; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:.78em;
+  font-size:1.16em; font-weight:600; color:#f5deb6; letter-spacing:.11em;
+}
+.place-desktop .place-name::before, .place-desktop .place-name::after {
+  content:''; width:3.3em; height:1px; background:linear-gradient(90deg,transparent,#bc8d4a);
+}
+.place-desktop .place-name::after { rotate:180deg; }
+.place-desktop .yard-clock { margin-right:auto; }
+.place-desktop .topbar .icon-btn { display:grid; place-items:center; color:#f4dfba; }
+.place-desktop .topbar .supply-toggle { margin:0; font-size:.9em; min-height:2em; }
+.place-desktop .place-noise, .place-desktop .street-noise {
+  display:flex; align-items:center; gap:.42em; letter-spacing:.055em; color:#f4dfba;
+}
+.place-noise .street-noise b { font-size:1.12em; }
+.place-noise > .place-icon { order:-1; color:#e4c28e; }
+.place-desktop .place-noise { font:inherit; letter-spacing:inherit; text-transform:inherit; padding:.32em; border-radius:4px; }
+.place-noise:is(:hover,:focus-visible,[aria-expanded=true]) { background:#ffc06622; }
+.place-noise[aria-expanded=true]::after {
+  content:attr(data-hint); position:absolute; top:calc(100% + .5em); right:1em; width:17em;
+  padding:.62em .85em; font-size:.94em; line-height:1.3; letter-spacing:normal; text-transform:none; white-space:normal;
+  text-align:left; color:var(--cream); background:var(--wood); border:1px solid var(--trim); border-radius:4px; box-shadow:var(--depth);
+}
+.place-noise[aria-expanded=true] .noise-warning { visibility:hidden; }
+.place-noise .noise-warning {
+  position:absolute; top:calc(100% + .5em); right:1em; border:1px solid #995a3f;
+  background:#28190e; border-radius:4px; padding:.32em .6em; pointer-events:none;
+}
+.place-desktop:has(.street-noise small) .supply-toggle span { display:none; }
+.place-desktop .place-quote, .place-desktop .place-name, .place-desktop .loc-leave { font-variant-numeric:tabular-nums; }
+.place-desktop .place-art .place-shape.is-on:not(.is-target,.is-held) {
+  stroke:#ffdc89; stroke-opacity:1; stroke-width:2px; fill:#ffe6901f;
+  filter:drop-shadow(0 0 4px #ffbb46) drop-shadow(0 0 1px #472000);
+}
+
+/* The points sit above the painting but never take a click, even over
+   irregular and overlapping silhouettes. Alt trades glints for bindings. */
+.place-desktop .place-markers { display:contents; }
+.place-marker {
+  position:absolute; z-index:2; width:20px; height:20px; transform:translate(-50%,-50%);
+  display:grid; place-items:center; filter:drop-shadow(0 1px 2px #140b00) drop-shadow(0 0 4px #ffb34e);
+  pointer-events:none;
+}
+.place-marker:not(.is-muted,.is-on,:has(span))::before {
+  content:''; position:absolute; inset:0; background:#fff5cb;
+  clip-path:polygon(50% 0,60% 39%,100% 50%,61% 60%,50% 100%,39% 60%,0 50%,38% 39%);
+}
+.place-marker kbd, .place-marker span {
+  position:absolute; display:grid; place-items:center; font:600 19px/1 var(--hud-font);
+  width:31px; height:31px; color:#ffcb77; background:#1b130d; border:1.5px solid #c19153; border-radius:50%;
+}
+.place-marker span { color:#d5e999; }
+.place-marker .attention { color:#ffcb77; }
+.place-marker .lost { color:#ffa585; }
+.place-marker kbd, .show-keys .place-marker:has(kbd)::before, .show-keys .place-marker:has(kbd) span { display:none; }
+.show-keys .place-marker kbd { display:grid; }
+.place-marker.is-muted kbd { color:#cfba9c; border-color:#997750; }
+.place-marker:has(span), .show-keys .place-marker { filter:drop-shadow(0 2px 3px #140b00); }
+@media (prefers-reduced-motion:no-preference) {
+  .place-desktop:not(.show-keys) .place-marker:not(.is-muted,.is-on,:has(span)) {
+    animation-name:place-glint; animation-duration:4.2s; animation-iteration-count:infinite;
+  }
+  @keyframes place-glint { 0%,50%,100% { opacity:.78; } 60% { opacity:1; filter:drop-shadow(0 0 5px #ffab20) brightness(1.3); } }
+}
+
+/* The quote is measured in stage coordinates and never obstructs its object. */
+.place-desktop > .place-thing:not([hidden]) {
+  position:absolute; z-index:6; display:grid; gap:.26em;
+  width:max-content; max-width:18.5em; margin:0; padding:.64em .84em;
+  font-size:calc(20px * var(--hud-scale)); line-height:1.2; color:#fff0d3;
+  background:linear-gradient(150deg,#2c1e12,#17110b); border:1px solid #c08b47; border-radius:5px;
+  box-shadow:var(--depth); pointer-events:none;
+}
+.place-thing::before {
+  content:''; position:absolute; left:-.4em; top:var(--pin); width:.7em; height:.7em;
+  transform:translateY(-50%) rotate(45deg); background:#2c1e12; border:solid #c08b47; border-width:0 0 1px 1px;
+}
+.place-thing.to-left::before { left:auto; right:-.4em; transform:translateY(-50%) rotate(225deg); background:#1d130d; }
+.place-desktop:is([inert],.show-keys,:has(.loot-pop,.stash[open])) > .place-thing { visibility:hidden; }
+.place-object { display:flex; align-items:center; gap:.44em; font-size:1.13em; }
+.place-object > .cost { display:inline-flex; gap:.18em; }
+.place-object > .cost:empty { display:none; }
+.place-thing .cost img { width:1.65em !important; height:1.48em !important; }
+.place-thing > :is(.place-thing-state,.place-thing-comes,.place-quote) { color:#edd0a3; }
+.place-quote { display:grid; gap:.4em; border-top:1px solid var(--edge); padding-top:.45em; }
+.place-action { display:grid; grid-template-columns:1fr auto; gap:.18em 1em; align-items:center; }
+.place-cost, .place-inputs { display:flex; align-items:center; gap:.4em; white-space:nowrap; }
+.place-cost { color:#ffce78; }
+.place-inputs { color:#efdab9; }
+.place-action .place-icon { width:1em; }
+.place-inputs .place-icon { color:#ffd282; }
+.place-warning { grid-column:1/-1; font-size:.93em; }
+.place-warning, .place-action:has(.place-warning) .place-cost { color:#ffa585; }
+
+/* Keep the book and today's haul together. The safe inventory opens above
+   the boot, without moving the trigger or changing any hit areas. */
+.home-stocks > strong { display:none; }
+.place-desktop .location-status { inset:auto auto 17px 18px; z-index:4; transform-origin:bottom left; scale:var(--hud-scale); }
+.place-desktop .location-readouts { display:block; }
+.place-desktop .location-readouts .place-shelf {
+  display:flex; align-items:center; gap:9px; height:94px; padding:7px; border:1px solid var(--trim);
+  background:var(--wood); box-shadow:var(--depth); border-radius:6px; opacity:1; pointer-events:auto;
+}
+.place-shelf .notebook-shelf { width:108px; align-self:center; }
+.place-shelf .stash, .place-shelf .stash summary { height:100%; }
+.place-shelf .stash summary {
+  display:flex; align-items:center; list-style:none; gap:.7em; padding:0 .9em;
+  border:1px solid #78522e; border-radius:4px; color:#fff0d3; background:linear-gradient(#271d12,#1b130c);
+}
+.place-shelf summary::-webkit-details-marker { display:none; }
+.place-shelf .stash:is([open],:hover,:focus-within) summary { border-color:#ffc86a; color:#ffe4ad; }
+.place-shelf .place-icon { width:2.9em; color:#eabe79; }
+.place-shelf .cargo-stock { display:grid; gap:4px; font-size:20px; }
+.place-shelf .cargo-stock .muted { font-size:17px; color:#dbc099; letter-spacing:.08em; }
+.place-desktop .place-shelf .cargo-stock:has(.trunk-empty) .muted { display:block; }
+.place-shelf .trunk-empty { font-size:21px; text-transform:none; }
+.place-shelf .res { font-size:21px; gap:3px; }
+.place-shelf .res img { width:29px; height:26px; }
+.place-shelf .res[data-change]::after { top:auto; bottom:calc(100% + 36px); }
+.place-shelf .home-stocks, .place-desktop .location-readouts .supply-status {
+  position:absolute; bottom:calc(100% + 10px); left:0; padding:12px 16px; width:max-content; max-width:445px;
+  background:var(--wood); box-shadow:var(--depth); border:1px solid var(--trim); border-radius:5px;
+  font-size:19px; line-height:1.16;
+}
+.place-shelf .home-stocks > strong { display:block; margin-bottom:5px; color:#ffd68b; }
+.place-shelf .equipment-chip { display:block; margin-top:.5em; }
+.place-desktop .location-readouts .supply-status { opacity:1; }
+.place-desktop .location-readouts:has(.stash[open]) .supply-status { display:none; }
+.place-desktop:has(.loot-pop) .supply-status { visibility:hidden; }
+.place-desktop:has(.garage-loaded-moped) .location-status { left:31%; }
+.place-desktop:has(.garage-loaded-moped) .place-shelf .cost { flex-wrap:wrap; max-width:250px; gap:3px 6px; }
+.place-desktop :is(.garage-load,.garage-moped-memory:not([hidden])) { bottom:125px; }
+
+/* No permanent instructions at the foot of the room. Keep consequential
+   messages and expose the player's return target when it is relevant. */
+.place-desktop .loc-title :is(.place-prompt,.conceal-button:not(.is-cancelling)) { display:none; }
+.place-desktop .loc-title:not(:has(.place-notice,.search-warning)) { display:none; }
+/* The hovered search already names the door and the lost repair time. */
+.place-desktop:has(> .place-thing:not([hidden]) [data-action=search] .place-warning)
+  :is(.loc-title:not(:has(.place-notice)), .loc-title .search-warning) { display:none; }
+#ui .place-desktop .place-under .loc-title {
+  left:50%; bottom:calc(33px + 90px * var(--hud-scale)); max-width:580px; width:max-content;
+  transform:translateX(-50%); pointer-events:none; text-align:center;
+}
+.place-desktop .loc-title .place-notice { color:var(--cream); }
+.place-desktop .loc-title .conceal-button { pointer-events:auto; }
+#ui .place-desktop:has(.garage-load,.garage-moped-memory:not([hidden]),.supply-status,.stash[open]) .place-under .loc-title {
+  top:74px; bottom:auto;
+}
+@media (hover:none) {
+  .place-desktop .place-under .loc-title:has(.conceal-button) { display:flex; }
+  .place-desktop .loc-title .conceal-button:not(.is-cancelling) { display:inline-flex; min-height:44px; }
+}
+.place-desktop:has(.loot-pop) .loc-title { visibility:hidden; }
+.place-desktop .loc-leave {
+  width:max-content; right:18px; bottom:17px; transform-origin:bottom right; scale:var(--hud-scale); z-index:3;
+}
+.place-desktop .loc-leave .btn {
+  flex-direction:row; gap:.85em; font-size:23px; letter-spacing:.065em; padding:0 1em;
+  min-height:72px; border:1px solid #754915; border-radius:5px; box-shadow:0 2px 8px #130901b3;
+}
+.place-desktop .loc-leave .btn small {
+  display:flex; align-items:center; gap:.35em; color:inherit; border-left:1px solid #935016aa;
+  padding-left:.8em; margin:0; font:inherit; letter-spacing:.01em;
+}
+.place-hud:not(.place-desktop) .loc-leave :is(.place-icon,time,.place-forfeit),
+.place-desktop .loc-leave .place-arrival { display:none; }
+.place-desktop .loc-leave :is(.return-aim,.place-forfeit) {
+  width:max-content; margin:0 0 .4em auto; padding:.35em .72em; background:#24150c; border-color:#b97c42;
+}
+.place-desktop .loc-leave .place-forfeit { display:block; font-size:18px; color:#ffbc83; }
+.place-desktop .loc-leave:not(:hover,:focus-within) .return-aim.ahead { display:none; }
+.place-desktop .place-window .loot-pop {
+  left:50%; bottom:calc(40px + 91px * var(--hud-scale)); transform:translateX(-50%);
+  transform-origin:bottom left; scale:var(--hud-scale); max-width:520px; background:var(--wood);
+  box-shadow:var(--depth); padding:12px 19px; border-radius:6px;
+}
+.place-desktop .loot-pop .find-portrait { width:62px; animation:none; }
+.place-desktop .loot-pop .find-details .res { font-size:23px; }
+.place-desktop .loot-pop .find-details img { width:36px; height:30px; }
+.place-desktop .loot-pop .loot-clean { font-size:19px; }
+#stage:has(.place-desktop:not([inert])) #subtitle { bottom:128px; }
+#stage:has(.place-desktop:not([inert])) #toast { inset:76px 280px auto; text-align:center; }
+
+#ui dialog.place-choice {
+  pointer-events:auto; width:min(440px,93vw); margin:auto; padding:22px; background:linear-gradient(160deg,#38281a,#1e140d 80%);
+  color:var(--cream); border:1px solid #ad7843; border-radius:6px; box-shadow:0 7px 30px #130802bd,inset 0 0 0 2px #1d1008;
+  font-size:19px;
+}
+.place-choice::backdrop { background:#100902a6; }
+.place-choice h2 { font:600 24px/1.16 var(--slab-font); margin:0 0 18px; }
+.place-choice .actions { display:flex; gap:12px; margin-top:18px; }
+.place-choice .btn { flex:1; }
+.place-bindings > div { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--edge); padding:.38em 0; }
+.place-bindings kbd { font:inherit; color:#ffd48b; }

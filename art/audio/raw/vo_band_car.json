@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_car",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[deadpan] Dès que le break passe le contrôle technique, je me casse.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:45.352Z",
+  "bytes": 48526,
+  "sha256": "e917f7bcd1e6dc6041d9fa7cb80080ec4d07b702119ea7590a9f0c0d22b58c21"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "bolt_hit_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A wooden-shafted bolt sinking into the torso of a standing man in a dark garden: a single deep blunt thock with a little wet give, then silence. Quiet, close, dry. No scream, groan, whoosh, metal or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:20.910Z",
+  "bytes": 10492,
+  "sha256": "920bd4f9b5d2c0a849a862a65b3ecc8c4bf54486f07d2435bf6d0167d4102a70"
+}

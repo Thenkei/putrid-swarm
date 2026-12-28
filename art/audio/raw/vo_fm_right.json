@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_right",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[doubtful, quietly] … Hein ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:03.475Z",
+  "bytes": 31807,
+  "sha256": "bdfc0f3ab0ca8db088d551c9f5e0ab938bbe52a383630d0c781eeedda96f4f5a"
+}

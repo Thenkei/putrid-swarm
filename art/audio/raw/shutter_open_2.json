@@ -1,0 +1,15 @@
+{
+  "id": "shutter_open_2",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A small crowbar levering nails out of a boarded-up farmhouse window shutter, slowly and carefully: wood creaks, a nail shrieks out in two short pulls, a second nail comes free with a dry scrape, then the plank loosens with a soft knock. Close, dry, quiet, under three seconds. No hammering, glass, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 2.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:25.932Z",
+  "bytes": 45182,
+  "sha256": "818a297df60c0996b0db3a312e8e269b5b37cc0d298e1708af637d3f2b450b5a"
+}

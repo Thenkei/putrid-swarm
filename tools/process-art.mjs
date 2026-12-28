@@ -5,18 +5,21 @@
 //   node tools/process-art.mjs --only en_dog,logo
 //
 // - plates   → resized opaque webp
+// - overlays → a picture laid over a plate: resized like it, cut to what it covers, its place kept in the manifest
 // - sprites  → magenta keyed out, trimmed, resized, webp with alpha
 // - splits   → cut into cells at the empty gaps, then as sprites
 // - textures → cut at exact fractions (inner crop), resized
 // - poses    → animation frames of one character: cut like a split, then scaled by one common factor
 //              and centred on the body, so the frames can be swapped without the figure jumping
-// Writes public/assets/manifest.json describing every produced file.
+// Writes public/assets/manifest.json describing the runtime files.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { ART } from './art-manifest.mjs';
+import { buildMowerGait } from './mower-gait.mjs';
+import { buildMobGaits } from './mob-gaits.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_DIR = join(ROOT, 'art', 'raw');
@@ -30,6 +33,10 @@ const only = onlyIndex >= 0 ? args[onlyIndex + 1].split(',') : null;
 for (const dir of ['plates', 'sprites', 'textures']) mkdirSync(join(OUT_DIR, dir), { recursive: true });
 
 const manifest = existsSync(MANIFEST_PATH) ? JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')) : {};
+// Keep the source paintings available to the artists and wagon baker.
+const wagonSources = new Set([
+  'obj_car_front', 'obj_car_back', 'car_driver', 'car_turn_road', 'car_boarding', 'car_boarding_one_arm',
+]);
 
 // ───────────────────────────── Chroma key ─────────────────────────────
 
@@ -151,6 +158,20 @@ async function writeSprite(img, box, entry, name) {
   const resize = entry.h ? { height: Math.min(entry.h, height) } : { width: Math.min(entry.w ?? width, width) };
   pipeline = pipeline.resize({ ...resize, kernel: 'lanczos3' });
   if (entry.mirrorSprites?.includes(name)) pipeline = pipeline.flop();
+  // Perspective in these reverse paintings shortened the vegetable bed and wheelbase.
+  // Re-space the source columns at the near post or tyres without leaning the uprights.
+  const columns = name === 'yard_rear_veg' ? [[0, 0], [252, 219], [342, 342]]
+    : name === 'obj_car_back' ? [[0, 0], [175, 137], [281, 268], [320, 320]] : undefined;
+  if (columns) {
+    const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
+    const strips = [];
+    for (let i = 1; i < columns.length; i++) {
+      const [start, left] = columns[i - 1], [end, right] = columns[i];
+      const source = sharp(data, { raw: info }).extract({ left: start, top: 0, width: end - start, height: info.height });
+      strips.push({ left, top: 0, input: await source.resize(right - left, info.height, { fit: 'fill' }).png().toBuffer() });
+    }
+    pipeline = sharp({ create: { width: info.width, height: info.height, channels: 4, background: '#00000000' } }).composite(strips);
+  }
   if (['dev_log', 'dev_spikes', 'dev_net', 'dev_barrier', 'dev_floodlight', 'dev_horn'].includes(entry.id) && name.endsWith('_triggered')) {
     // The concept sheet included detached comic rays, dust and action strokes. Keep the
     // actual apparatus: sound waves, light and impact fragments are animated in the game.
@@ -171,8 +192,17 @@ async function writeSprite(img, box, entry, name) {
   }
   const file = `sprites/${name}.webp`;
   const info = await pipeline.webp({ quality: 90, alphaQuality: 95, effort: 5 }).toFile(join(OUT_DIR, file));
-  manifest[name] = { file, w: info.width, h: info.height };
-  if (/^(forest_stands|yard_flora|yard_scatter)(_back)?$/.test(entry.id)) {
+  if (!wagonSources.has(name)) manifest[name] = { file, w: info.width, h: info.height };
+  // On these single-stemmed shrubs, most ink near the ground belongs to hanging
+  // leaves and fruit. The cut end of the woody stem is the planting point.
+  const stem = {
+    yard_flora_bramble: [19.5, 132], yard_flora_back_bramble: [148, 133],
+    yard_flora_hazel: [63, 133], yard_flora_back_hazel: [92, 134],
+  }[name];
+  if (stem) {
+    manifest[name].footX = Number((stem[0] / info.width).toFixed(4));
+    manifest[name].footY = Number((stem[1] / info.height).toFixed(4));
+  } else if (/^(forest_stands|yard_flora|yard_scatter)(_back)?$/.test(entry.id)) {
     // A leaning seed head or asymmetric crown puts the stem well off the centre of the
     // trimmed picture. Register both paintings by the opaque feet near the soil line.
     const { data, info: rgba } = await sharp(join(OUT_DIR, file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -269,7 +299,32 @@ async function processPlate(entry, source) {
   const atlas = entry.kind === 'atlas';
   const file = `${atlas ? 'sprites' : 'plates'}/${entry.id}.webp`;
   const info = await sharp(source).resize({ width: entry.w, withoutEnlargement: true }).webp({ quality: atlas ? 90 : 84, effort: 5 }).toFile(join(OUT_DIR, file));
-  manifest[entry.id] = { file, w: info.width, h: info.height };
+  if (!wagonSources.has(entry.id)) manifest[entry.id] = { file, w: info.width, h: info.height };
+}
+
+/**
+ * A picture laid over a plate (tools/week-traces.mjs): scaled exactly as the plate is, then cut to what it covers.
+ * Its place on the plate goes into the manifest, in pixels of the plate, so the game lays it back to the pixel.
+ */
+async function processOverlay(entry, source) {
+  const { data, info } = await sharp(source).ensureAlpha().resize({ width: entry.w, withoutEnlargement: true }).raw().toBuffer({ resolveWithObject: true });
+  let left = info.width, top = info.height, right = -1, bottom = -1;
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (!data[(y * info.width + x) * 4 + 3]) continue;
+      if (x < left) left = x;
+      if (x > right) right = x;
+      if (y < top) top = y;
+      if (y > bottom) bottom = y;
+    }
+  }
+  if (right < 0) throw new Error('nothing in the picture');
+  const file = `plates/${entry.id}.webp`;
+  const cut = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .extract({ left, top, width: right - left + 1, height: bottom - top + 1 })
+    .webp({ quality: 88, alphaQuality: 100, effort: 5 })
+    .toFile(join(OUT_DIR, file));
+  manifest[entry.id] = { file, w: cut.width, h: cut.height, x: left, y: top };
 }
 
 async function processSprite(entry, source) {
@@ -395,12 +450,17 @@ async function processPoses(entry, source) {
       .extract({ left: box.x0, top: box.y0, width, height })
       .extend({ left, right: Math.max(0, half * 2 - left - width), top: 2, bottom: 0, background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .toBuffer({ resolveWithObject: true })
-      .then(({ data, info: raw }) =>
-        sharp(data, { raw: { width: raw.width, height: raw.height, channels: 4 } })
+      .then(async ({ data, info: raw }) => {
+        // These boss effects are drawn in motion. Strip the loose painted
+        // clippings, envelopes and sound lines while preserving the figure.
+        if (name === 'x' && /^boss_(mower|mail|chief|mayor)_/.test(entry.base)) {
+          keepMechanism(data, raw.width, raw.height);
+        }
+        return sharp(data, { raw: { width: raw.width, height: raw.height, channels: 4 } })
           .resize({ height: Math.max(1, Math.round(raw.height * scale)), kernel: 'lanczos3' })
           .webp({ quality: 90, alphaQuality: 95, effort: 5 })
-          .toFile(join(OUT_DIR, file)),
-      );
+          .toFile(join(OUT_DIR, file));
+      });
     manifest[`${entry.base}_${name}`] = { file, w: info.width, h: info.height };
   }
 }
@@ -427,7 +487,7 @@ async function processTexture(entry, source) {
 
 // ───────────────────────────── Main ─────────────────────────────
 
-const processors = { plate: processPlate, atlas: processPlate, sprite: processSprite, split: processSplit, texture: processTexture, poses: processPoses };
+const processors = { plate: processPlate, overlay: processOverlay, atlas: processPlate, sprite: processSprite, split: processSplit, texture: processTexture, poses: processPoses };
 const missing = [];
 const failed = [];
 
@@ -446,6 +506,25 @@ for (const entry of ART) {
   } catch (error) {
     failed.push(entry.id);
     console.error(`✗ ${entry.id}: ${error.message}`);
+  }
+}
+
+if (!only || only.includes('boss_mower_gait')) {
+  try {
+    manifest.boss_mower_gait = await buildMowerGait(OUT_DIR);
+    console.log('✓ boss_mower_gait');
+  } catch (error) {
+    failed.push('boss_mower_gait');
+    console.error(`✗ boss_mower_gait: ${error.message}`);
+  }
+}
+
+if (!only || only.some((id) => id === 'mob_gaits' || id.startsWith('mob_gait_'))) {
+  try {
+    await buildMobGaits(OUT_DIR, only);
+  } catch (error) {
+    failed.push('mob_gaits');
+    console.error(`✗ mob_gaits: ${error.message}`);
   }
 }
 

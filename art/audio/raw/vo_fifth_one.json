@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_one",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/NBjtCdChq5Ph56VnCM8Z",
+  "request": {
+    "text": "[serious] Ils ont passé le lavoir. Demain soir, ils sont chez toi.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Théo",
+  "generatedAt": "2026-12-12T19:18:22.580Z",
+  "bytes": 56049,
+  "sha256": "d3e7e87999a769b94c72c386e719c15eadebcc08bd72ab7761bd7c05369e0e38"
+}

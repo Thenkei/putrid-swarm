@@ -26,6 +26,7 @@ const LANDING_SECONDS = 0.22;
 const PAUSE_SECONDS = 0.55;
 const SETTLE_SECONDS = 0.9;
 const WASHER_R = 13;
+const TIN_RADIUS = ART.tinR * ART.scale;
 
 export type Side = 'theirs' | 'yours';
 export type Landing = 'tin' | 'ring' | 'plank' | 'off';
@@ -81,8 +82,6 @@ export class WashersBoard {
     this.canvas = document.createElement('canvas');
     this.canvas.width = Math.round(BOARD_W * pixelRatio);
     this.canvas.height = Math.round(BOARD_H * pixelRatio);
-    this.canvas.style.width = `${BOARD_W}px`;
-    this.canvas.style.height = `${BOARD_H}px`;
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not available');
     this.ctx = ctx;
@@ -104,11 +103,10 @@ export class WashersBoard {
     const dx = xOf(washer.position) - TIN_X;
     const radius = Math.hypot(dx, washer.drift);
     // The score is along one axis. Keep the cosmetic scatter on the painted scoring surface.
-    const tinR = ART.tinR * ART.scale;
     let distance = radius;
     switch (landingOf(washer.position)) {
-      case 'tin': distance = Math.min(radius, tinR - WASHER_R - 3); break;
-      case 'ring': distance = Math.max(tinR + 7, Math.min(radius, WASHERS.ringHalf * UNIT - 5)); break;
+      case 'tin': distance = Math.min(radius, TIN_RADIUS - WASHER_R - 3); break;
+      case 'ring': distance = Math.max(TIN_RADIUS + 7, Math.min(radius, WASHERS.ringHalf * UNIT - 5)); break;
     }
     const scale = radius > 0 ? distance / radius : 1;
     return { x: TIN_X + dx * scale, y: MID_Y + washer.drift * scale };
@@ -224,28 +222,61 @@ export class WashersBoard {
     const settle = Math.max(0, Math.min(1, (age - FLIGHT_SECONDS) / LANDING_SECONDS));
     const still = calmMotion();
     const arc = 4 * t * (1 - t);
-    const skid = landing === 'tin' ? 5 : 14;
+    const inTin = landing === 'tin';
+    const off = landing === 'off';
+    const skid = inTin ? 17 : landing === 'ring' ? 8 : 19;
+    const contactX = off ? xOf(WASHERS.end) : rest.x - skid;
     const fromX = LINE_X - 46;
-    const x = fromX + (rest.x - skid - fromX) * t + skid * (1 - (1 - settle) ** 2);
+    const move = still ? Number(settle > 0) : 1 - (1 - settle) ** 3;
+    const x = fromX + (contactX - fromX) * t + (off ? Math.max(26, rest.x - contactX) : skid) * move;
     const y = MID_Y + (rest.y - MID_Y) * t;
-    const rebound = still || landing === 'off' ? 0 : Math.sin(Math.PI * settle) * (1 - settle);
-    const lift = arc * (still ? 10 : 54) + rebound * (landing === 'tin' ? 8 : 16);
-    const depthScale = landing === 'tin' ? 1 - 0.14 * settle : 1;
+    const fade = 1 - settle;
+    const wobble = still || off ? 0 : fade ** 2 * Math.sin(settle * Math.PI * (inTin ? 3 : 4));
+    const rebound = !still && !inTin && !off ? Math.abs(wobble) * (landing === 'ring' ? 11 : 22) : 0;
+    const lift = arc * (still ? 8 : 56) + rebound;
+    const drop = off && !still ? 78 * settle ** 2 : 0;
+    const depthScale = inTin ? 1 - 0.14 * move : 1;
     ctx.save();
-    if (landing === 'off') ctx.globalAlpha *= 1 - settle;
+    if (off) ctx.globalAlpha *= still ? Number(settle === 0) : 1 - settle ** 2;
     const shadowR = WASHER_R * depthScale * (1 + arc * 0.16);
-    ctx.strokeStyle = `rgba(25, 16, 7, ${(0.26 - 0.16 * arc) * (1 - settle)})`;
+    ctx.strokeStyle = `rgba(25, 16, 7, ${(0.26 - 0.16 * arc) * fade * (off ? fade : 1)})`;
     ctx.lineWidth = shadowR * 0.54;
     ctx.beginPath();
     ctx.ellipse(x, y + 2, shadowR * 0.72, shadowR * 0.52, 0, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.translate(x, y - lift + (landing === 'off' ? 26 * settle * settle : 0));
-    if (!still) {
-      ctx.rotate((washer.side === 'yours' ? 1 : -1) * (arc * 0.45 + rebound * 0.24));
-      ctx.scale(1, 1 - arc * (0.38 + 0.4 * Math.sin(t * Math.PI * 2) ** 2) - rebound * 0.32);
+    if (inTin && settle > 0) {
+      // The near lip sits in front of the washer as it drops into the tin.
+      ctx.beginPath();
+      ctx.ellipse(TIN_X, MID_Y + 2, TIN_RADIUS - 4, 66, 0, 0, Math.PI * 2);
+      ctx.clip();
     }
-    this.drawWasher(ctx, 0, 0, depthScale + arc * 0.12, washer.side, landing === 'tin' ? 1 - 0.18 * settle : 1);
+    ctx.translate(x, y - lift + drop);
+    if (!still) {
+      ctx.rotate((washer.side === 'yours' ? 1 : -1) * (arc * .45 + wobble * .38 + (off ? settle * 2.8 : 0)));
+      ctx.scale(1, 1 - arc * (.38 + .4 * Math.sin(t * Math.PI * 2) ** 2) - Math.abs(wobble) * .54);
+    }
+    this.drawWasher(ctx, 0, 0, depthScale + arc * 0.12, washer.side, inTin ? 1 - 0.18 * move : 1);
     ctx.restore();
+
+    if (!still && settle > 0 && !off) this.drawContact(ctx, landing, contactX, y, settle);
+  }
+
+  private drawContact(ctx: CanvasRenderingContext2D, landing: 'tin' | 'ring' | 'plank', x: number, y: number, settle: number): void {
+    const fade = (1 - settle) ** 2;
+    if (landing === 'tin') {
+      // A short glint travels around the rim with the clack, while the plank stays still.
+      ctx.strokeStyle = `rgba(246, 222, 171, ${.66 * fade})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(TIN_X, MID_Y - 1, TIN_RADIUS, 68, 0, Math.PI * (.21 + settle), Math.PI * (.65 + settle), false);
+      ctx.stroke();
+      return;
+    }
+    // Chalk lifts in pale grains, while the bare plank gives a shorter, darker scuff.
+    ctx.fillStyle = landing === 'ring' ? `rgba(244, 230, 193, ${.68 * fade})` : `rgba(190, 135, 80, ${.58 * fade})`;
+    for (let i = 0; i < (landing === 'ring' ? 6 : 4); i++) {
+      ctx.fillRect(Math.round(x - 6 - settle * (8 + 4 * i)), Math.round(y + (i - 2) * 3 - 10 * settle), 2, 2);
+    }
   }
 
   private drawPlank(ctx: CanvasRenderingContext2D): void {
@@ -270,7 +301,7 @@ export class WashersBoard {
     ctx.setLineDash([]);
     ctx.fillStyle = '#3a342c';
     ctx.beginPath();
-    ctx.arc(TIN_X, MID_Y, ART.tinR * ART.scale, 0, Math.PI * 2);
+    ctx.arc(TIN_X, MID_Y, TIN_RADIUS, 0, Math.PI * 2);
     ctx.fill();
   }
 

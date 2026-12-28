@@ -1,0 +1,16 @@
+{
+  "id": "vo_band_pane",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "flowId": "VGiQNS3ady9PCRKIHaNv",
+  "generationId": "YrOuvLh1vqui7RGY7wH3",
+  "request": {
+    "text": "[quietly, nervous] Hugo ? Je suis au snack. J’ai tapé nos trois coups sur la vitre. [pause] Tu sais, comme quand on était mômes.",
+    "model_id": "eleven_v4",
+    "voice_id": "A7zEkeWGohmgSvEAQHDG"
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-27T17:52:56.914Z",
+  "bytes": 115389,
+  "sha256": "c7d46688be1fc731f5990e66d4fabd5a3fc3eaaf114b99f4cd67fe15f6560350"
+}

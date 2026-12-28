@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_saturday",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/A7zEkeWGohmgSvEAQHDG",
+  "request": {
+    "text": "[teasing] Ouais. Du coup, pour samedi…",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-12T20:15:47.517Z",
+  "bytes": 49780,
+  "sha256": "56af3d45034d92c922d7de3df5a006521353f3b37603025da9a272721bddadd7"
+}

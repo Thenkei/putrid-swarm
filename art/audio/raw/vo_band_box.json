@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_box",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[wry] J’étais revenu pour trois mois. Ça va faire sept ans en avril.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:44.205Z",
+  "bytes": 62318,
+  "sha256": "45cde59aec9685826b37f803e8ff38b416dd4699b010d5b97cf71507c0136a5c"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_shells_last_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[uneasy] Plus rien dans le fusil.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:15.313Z",
+  "bytes": 25538,
+  "sha256": "0d37a060b0bb46d8622c3967c3fb3e2fda83bb55fd2d3d9089ba3f0bcba6da0e"
+}

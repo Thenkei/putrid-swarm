@@ -1,0 +1,58 @@
+.room-mat { position:absolute; inset:0; display:grid; place-items:center; container-type:size; background:#161510; }
+.room-board { width:min(100cqw,calc(100cqh * var(--ratio))); aspect-ratio:var(--ratio); position:relative; overflow:hidden; }
+.room-painting,.room-painting img { width:100%; height:100%; }
+.room-painting img { display:block; }
+/*
+ * A thing of the room. Nothing is laid on the picture to mark it: the thing has its outline, as it is painted
+ * (`shape` in painted-room.ts), drawn under the points. It shows next to nothing while the hand is away, a little as
+ * it comes near (`--heat`), and lights up soberly under it, where the pointer turns into a magnifying glass. The
+ * point itself is the box about the outline; with a mouse, a thing large enough is pressed on the outline itself.
+ */
+.room-point { position:absolute; transform:translate(-50%,-50%); min-width:44px; min-height:44px; padding:0; border:0; border-radius:14px; background:none; outline:0; cursor:url('../cursors/inspect.svg') 12 12, zoom-in; }
+@media (hover:hover) and (pointer:fine) { .room-point-fitted { min-width:0; min-height:0; border-radius:0; clip-path:var(--outline); } }
+.room-shapes { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
+.room-shape { --rest:0; --lit:max(var(--rest), var(--heat, 0)); fill:none; stroke:#fff0cc; stroke-opacity:calc(.6 * var(--lit)); stroke-width:1px; stroke-linejoin:round; vector-effect:non-scaling-stroke; filter:drop-shadow(0 0 2px #ffdc9c66); }
+@media (pointer:coarse) { .room-shape { --rest:.3; } }
+.room-shape.is-on { --lit:1; }
+.room-shape.is-focus { stroke:#f2a531; stroke-opacity:.9; stroke-width:1.5px; }
+@media (prefers-reduced-motion:no-preference) { .room-shape { transition:stroke-opacity .25s ease-out; } }
+.is-close .room-shapes { visibility:hidden; }
+.is-close .room-point { visibility:hidden; }
+.room-wide[hidden] { display:none; }
+.room-painting[data-window-light] > img { filter:brightness(.83) saturate(.74); }
+.room-lamp,.room-lamp::before,.room-lamp::after { position:absolute; inset:0; pointer-events:none; }
+.room-lamp::before,.room-lamp::after { content:''; }
+.room-lamp::before { background:radial-gradient(ellipse 20% 58% at 8% 67%,#24232bb8 20%,transparent 100%); }
+.room-lamp::after {
+  opacity:0;
+  background:url('../assets/epic-neighbour.webp') center / 100% 100% no-repeat;
+  mask-image:radial-gradient(ellipse 23% 69% at 7% 66%,#000 46%,transparent 100%),
+    radial-gradient(ellipse 38% 36% at 20% 104%,#000 33%,transparent 90%);
+}
+[data-window-light=true] .room-lamp::before { opacity:0; }
+[data-window-light=true] .room-lamp::after { opacity:1; }
+@media(prefers-reduced-motion:no-preference) {
+  .room-lamp::before,.room-lamp::after { transition:opacity .55s cubic-bezier(.15,.55,.3,1); }
+}
+/* A gesture with what it would come to written under its button. */
+.room-act { display:grid; gap:3px; justify-items:stretch; max-width:min(100%,300px); }
+.room-act small { color:#d9c391; font-size:clamp(13px,2vw,15px); line-height:1.25; }
+@media(prefers-reduced-motion:no-preference) { .room-painting { transition:transform .22s ease-out; } }
+
+/* Something drawn over the whole painting in its own coordinates: the film stuck in the recorder of the television corner. */
+.room-overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.room-material { position:absolute; pointer-events:none; }
+.mark-curtain { left:0; top:4%; width:7%; height:33%; background:linear-gradient(75deg,#281d2080,transparent); }
+/* A tortoiseshell plectrum in the ash of the windowsill ashtray, drawn over the painting in its own ink, celluloid and ash, with a soft contact shadow. */
+.mark-plectrum { left:13.28%; top:84.63%; width:2.344%; height:4.074%; background:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 30 22%22%3E%3Cdefs%3E%3CradialGradient id=%22c%22 cx=%22.34%22 cy=%22.26%22 r=%22.9%22%3E%3Cstop offset=%220%22 stop-color=%22%23ad7444%22/%3E%3Cstop offset=%22.55%22 stop-color=%22%2380461f%22/%3E%3Cstop offset=%221%22 stop-color=%22%2352291a%22/%3E%3C/radialGradient%3E%3Cfilter id=%22b%22 x=%22-40%25%22 y=%22-40%25%22 width=%22180%25%22 height=%22180%25%22%3E%3CfeGaussianBlur stdDeviation=%22.9%22/%3E%3C/filter%3E%3Cfilter id=%22m%22 x=%22-20%25%22 y=%22-20%25%22 width=%22140%25%22 height=%22140%25%22%3E%3CfeGaussianBlur stdDeviation=%22.75%22/%3E%3C/filter%3E%3Cfilter id=%22s%22 x=%22-20%25%22 y=%22-20%25%22 width=%22140%25%22 height=%22140%25%22%3E%3CfeGaussianBlur stdDeviation=%22.35%22/%3E%3C/filter%3E%3CclipPath id=%22k%22%3E%3Cpath d=%22M11 25C6.5 19 1 12.5 1 7.2 1 3 5.2 1 11 1s10 2 10 6.2C21 12.5 15.5 19 11 25Z%22/%3E%3C/clipPath%3E%3C/defs%3E%3Cg transform=%22translate(.5 1.1)%22 opacity=%22.6%22 filter=%22url(%23b)%22%3E%3Cpath transform=%22translate(15 11) scale(1 .68) rotate(-62) translate(-11 -13)%22 d=%22M11 25C6.5 19 1 12.5 1 7.2 1 3 5.2 1 11 1s10 2 10 6.2C21 12.5 15.5 19 11 25Z%22 fill=%22%231d110c%22/%3E%3C/g%3E%3Cg transform=%22translate(15 11) scale(1 .68) rotate(-62) translate(-11 -13)%22%3E%3Cpath d=%22M11 25C6.5 19 1 12.5 1 7.2 1 3 5.2 1 11 1s10 2 10 6.2C21 12.5 15.5 19 11 25Z%22 fill=%22url(%23c)%22/%3E%3Cg clip-path=%22url(%23k)%22 fill=%22%233a1b0d%22 filter=%22url(%23m)%22%3E%3Cpath d=%22M2 9.5c2.5-1.2 5-.6 6.8 1.1 1.4 1.3 1.1 3-.4 3.2-2.2.3-4.4-1-6.4-2.6Z%22 opacity=%22.68%22/%3E%3Cpath d=%22M12.5 3.2c2.6-.3 5.4.7 6.4 2.4.6 1.1-.4 1.8-1.8 1.5-1.7-.4-3.4-1.4-4.6-2.6Z%22 opacity=%22.58%22/%3E%3Cpath d=%22M11.8 11.6c1.9-.7 3.8.1 4.2 1.6.3 1.4-1.2 3.6-2.6 4.4-1.2-1.6-2-3.6-1.6-6Z%22 opacity=%22.5%22/%3E%3C/g%3E%3Cpath d=%22M4.6 5.4c2.2-1.7 5.4-2.2 8.6-1.5%22 fill=%22none%22 stroke=%22%23e2b086%22 stroke-width=%22.9%22 stroke-linecap=%22round%22 opacity=%22.42%22/%3E%3Cpath d=%22M11 25C6.5 19 1 12.5 1 7.2 1 3 5.2 1 11 1s10 2 10 6.2C21 12.5 15.5 19 11 25Z%22 fill=%22none%22 stroke=%22%233d1f12%22 stroke-width=%221%22 stroke-linejoin=%22round%22 opacity=%22.82%22/%3E%3Cg filter=%22url(%23s)%22%3E%3Cpath d=%22M5.4 19.3c2-1.3 4.2-1 6 .1 1.7-1.2 3.9-1.9 5.8-1.3-.5 2.8-3.1 5.6-6.6 6.9-2.1-1.6-4-3.5-5.2-5.7Z%22 fill=%22%23946355%22 opacity=%22.95%22/%3E%3Cpath d=%22M7 19.8c1.5-.5 3-.3 4.3.5 1.3-.6 2.7-1 4-.8%22 fill=%22none%22 stroke=%22%23b88b76%22 stroke-width=%22.9%22 stroke-linecap=%22round%22 opacity=%22.85%22/%3E%3C/g%3E%3Ccircle cx=%229%22 cy=%2222.3%22 r=%22.5%22 fill=%22%236f4a3c%22/%3E%3Ccircle cx=%2213.4%22 cy=%2221.6%22 r=%22.45%22 fill=%22%236f4a3c%22/%3E%3Ccircle cx=%2215.8%22 cy=%2219.6%22 r=%22.4%22 fill=%22%23c49a84%22/%3E%3Ccircle cx=%227.6%22 cy=%2218.6%22 r=%22.35%22 fill=%22%23b88b76%22/%3E%3C/g%3E%3C/svg%3E") center/100% 100% no-repeat; }
+.room-painting[data-window-light=false] .mark-plectrum { filter:brightness(.64) saturate(.65); }
+@media(prefers-reduced-motion:no-preference) {
+  .mark-curtain { animation:window-stir 3.5s ease-in-out infinite alternate; }
+}
+@keyframes window-stir { to { transform:translateX(10%); opacity:.32; } }
+
+/* The hour, in the heading of a room whose work is paid in daylight. */
+.room-clock { margin-left:auto; color:#d9c391; font-size:clamp(14px,2.2vw,17px); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.room-clock[hidden] { display:none; }
+.room-clock-spent { color:#f2c261; }
+

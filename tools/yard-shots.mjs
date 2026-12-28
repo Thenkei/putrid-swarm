@@ -16,7 +16,7 @@ const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: LANG === 'en' ? 'en-GB' : 'fr-FR' });
 await page.addInitScript((lang) => {
   localStorage.setItem('putrid-swarm.warned', '1');
-  localStorage.setItem('putrid-swarm.hint.v2', '1');
+  localStorage.setItem('putrid-swarm.hint.v3', '1');
   localStorage.setItem('putrid-swarm.lang', lang);
 }, LANG);
 const errors = [];
@@ -107,10 +107,10 @@ await page.keyboard.press('Backspace');
 await wait(500);
 await shot('06-taken-back');
 
-await page.getByRole('button', { name: /Tout réparer|Repair all/ }).hover();
+await page.locator('.tool-row button.btn-alert').hover();
 await wait(300);
 await shot('07-repair-all-hover');
-await page.getByRole('button', { name: /Tout réparer|Repair all/ }).click();
+await page.locator('.tool-row button.btn-alert').click();
 await wait(500);
 await shot('08-repaired');
 

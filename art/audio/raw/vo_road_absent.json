@@ -1,0 +1,19 @@
+{
+  "id": "vo_road_absent",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[hesitant] Il est parti avec la dépanneuse. Alors… qui c’est qui gratte ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T18:07:36.196Z",
+  "bytes": 67752,
+  "sha256": "13cfc1ea57c71c2c9a1bbc36761633c23d0770da33285638ecb431e6b3b19570"
+}

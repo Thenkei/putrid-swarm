@@ -1,0 +1,19 @@
+{
+  "id": "vo_rattle_idea",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[fondly, to himself] Mon radar de recul. [dryly] Ça sonne quand je vois pas derrière. [slowly, it dawns on him] Et la quatre qui voit plus grand-chose… [wry] Ça me donne une idée.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-07T01:32:13.656Z",
+  "bytes": 132954,
+  "sha256": "5e1699baa07f73f2053c7ea7c536efd91e9c15ba5b5bbd2d1d073d4a6f1a7067"
+}

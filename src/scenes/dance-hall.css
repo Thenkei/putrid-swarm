@@ -1,0 +1,157 @@
+/* Keep the hall in view while operating the rack or listening to a take. */
+dialog.hall-room[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(96vw, 1220px);
+  height: min(94dvh, 58vw, 594px);
+  min-height: min(94dvh, 475px);
+  overflow: hidden;
+}
+.hall-room header { gap: 12px; }
+.hall-room h2 { text-align: center; }
+.hall-room .band-exit { min-height: 44px; flex: none; }
+.hall-budget { display: grid; text-align: right; font: 18px/1.1 var(--hud-font); font-variant-numeric: tabular-nums; }
+.hall-warning { font-size: 16px; color: #ff9a76; }
+.hall-room .band-body {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+}
+.hall-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+  background: #100d0b;
+}
+.hall-room .band-view {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(100cqw, 150cqh);
+  max-width: none;
+  aspect-ratio: 1.5;
+  translate: -50% -50%;
+}
+.hall-room .band-view img { width: 100%; height: 100%; }
+.hall-room [data-section=mix] .band-view,
+.hall-room [data-section=take] .band-view { width: max(175cqw, 215cqh); translate: 0 -100%; top: 100%; left: 0; }
+.hall-room [data-section=rack] .band-view {
+  width: clamp(820px, min(440cqh, 420cqw), 1900px);
+  translate: -76% -61%;
+}
+.hall-targets { position: absolute; inset: 0; }
+.hall-room .band-point { min-width: 44px; min-height: 44px; }
+.hall-lens {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: max(44px, 5.3%);
+  aspect-ratio: 1;
+  background: none;
+  border: 2px solid #fff4bb44;
+  border-radius: 50%;
+  color: #1a1208;
+  font: bold clamp(22px, 6cqw, 38px)/1 var(--hud-font);
+  touch-action: manipulation;
+}
+.hall-lens:hover { box-shadow: 0 0 15px var(--bulb); border-color: var(--bulb); }
+.hall-lens.lit { border-color: #fff3cc; text-shadow: 0 1px 5px white; }
+/* Look to the stage once the lamp stand has gone to the wagon. Keep its old
+   corner off camera on every shot, including a return to the poster. */
+.hall-room .hall-cleared:is([data-section=overview],[data-section=feedback]) .band-view {
+  width: max(156cqw, 156cqh);
+  left: 0;
+  top: 76%;
+  translate: 0 -76%;
+}
+.hall-room .hall-cleared .band-point { max-height: 36cqh; max-width: 75cqw; }
+.hall-room [data-section=packed] .band-view {
+  width: max(322cqw, 550cqh);
+  translate: -55% -32%;
+}
+.hall-room [data-section=poster] .band-view {
+  width: max(210cqw, 305cqh);
+  top: 0;
+  left: 100%;
+  translate: -100% 0;
+}
+.hall-room [data-section=poster] .band-poster { font-size: clamp(14px, 5cqw, 36px); }
+.hall-room .band-body article {
+  gap: clamp(10px, 2dvh, 18px);
+  font-size: clamp(16px, 1.42vw, 20px);
+  padding: clamp(14px, 2vw, 26px);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  max-height: 100%;
+  overflow: auto;
+}
+.hall-room .band-body article .btn {
+  min-height: 46px;
+  padding: 7px 10px;
+  min-width: 0;
+  font-size: clamp(16px, 1.6vw, 20px);
+  line-height: 1.15;
+  touch-action: manipulation;
+}
+.hall-room [data-station] { justify-content: space-between; text-align: left; }
+.hall-room [data-station] small { text-align: right; font-size: .9em; }
+.hall-room .hot { color: #ff9a76; }
+.hall-room .band-strips label { grid-template-columns: 4.7em minmax(0, 1fr) 1.25em; }
+.hall-room .band-strips input { min-width: 0; height: 44px; touch-action: pan-y; }
+.hall-room .band-strips input:focus-visible { outline: 2px solid #f5cb91; }
+.hall-room .band-strips .at-mark output { color: #b6e997; }
+.hall-room .band-strips .at-mark input { accent-color: #92cd76; }
+.hall-room .band-strips .at-mark input::-webkit-slider-thumb { border: 2px solid #ace483; }
+.hall-room .band-strips label { color: #f9dfbb; }
+.hall-room .band-strips + button:enabled,
+.hall-room [data-section=rack] article > button:last-child:enabled {
+  background: linear-gradient(#ffd28b,#e5a84c);
+  border-color: #ffcf78;
+  color: #24160d;
+}
+.hall-room .band-strips.hot + button:enabled { color: #ffe8d9; background: #772517; border-color: #ffa488; }
+.hall-room [role=status]:is(p) { min-height: 2.6em; line-height: 1.3; }
+.hall-room .band-lamps button { min-width: 0; }
+.hall-room .band-lamps .lit::before { content: '✓'; }
+.hall-sequence { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; padding: 0; margin: 0; gap: 5px; }
+.hall-sequence li { border-top: 6px solid var(--bulb); padding-top: 3px; text-align: center; font: 18px/1.15 var(--hud-font); }
+
+@media (orientation: portrait) {
+  dialog.hall-room[open] { width: min(100vw, 850px); height: min(100dvh, 65vw + 438px); max-height: 100dvh; }
+  .hall-room header { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; padding: 0 12px 6px; }
+  .hall-room h2 { text-align: right; }
+  .hall-budget { grid-column: 1 / -1; text-align: center; }
+  .hall-room .band-body { grid-template-columns: 1fr; grid-template-rows: min(64vw, 38dvh) minmax(0, 1fr); }
+  .hall-room .band-body article { padding: 10px 14px; }
+}
+@media (max-width: 850px), (max-height: 580px) {
+  .hall-room header { font-size: 15px; }
+  .hall-room .band-body article { gap: 7px; padding: 8px 12px; font-size: 15px; line-height: 1.22; }
+  .hall-room .band-body article .btn { padding: 4px 7px; min-height: 44px; font-size: 16px; letter-spacing: .03em; }
+  .hall-room .band-strips { padding: 3px 8px; gap: 0; }
+  .hall-room .band-strips label { grid-template-columns: 4.4em minmax(0, 1fr) 1em; gap: 7px; }
+  .hall-room .band-flyer { padding: 8px 12px; font-size: 15px; }
+  .hall-room .band-flyer p { margin-top: 4px; }
+  .hall-sequence li { font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 580px) {
+  dialog.hall-room[open] { width: 100vw; height: 100dvh; max-height: 100dvh; border: 0; }
+  .hall-room .band-body { grid-template-columns: minmax(0, 1fr) max(46%, 280px); }
+  .hall-room header { padding: 0 10px; gap: 5px; }
+  .hall-room .hall-budget { font-size: 16px; }
+  .hall-room .hall-warning { font-size: 14px; }
+  .hall-room .band-flyer { padding: 6px 10px; font-size: 14px; }
+  .hall-room .band-body article { gap: 6px; }
+}
+@media (orientation: portrait) and (max-height: 650px) {
+  .hall-room .band-body { grid-template-rows: min(62vw, 34dvh) minmax(0, 1fr); }
+  .hall-room .hall-warning { font-size: 14px; }
+}

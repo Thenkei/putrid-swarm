@@ -1,32 +1,52 @@
+import { remembers } from '../core/band';
+import { drawRig, prepareBand } from '../render/band-show';
+import { BandCredits } from './band-credits';
+import { danceCoda } from './dance-ticket';
+import duo from '../assets/band-duo.mp3';
+import solo from '../assets/band-solo.mp3';
+import { discover } from './scene-evidence';
+import { chapterLook } from './chapter-look';
 // The end of a run: every run ends with the village in the garden.
 //
-// A house lost before the fifth night is brief: the control room door gives way. From the fifth night
-// on — and at the seventh dawn, when they do not leave — it goes out through the shed: a ride-on mower
-// with a blade on the front and two amplifier stacks on the back, and the keyboard played like a
-// guitar: a top-row key holds a chord, Space hits the strings. core/finale.ts holds the song, its chart
-// and what a strum is worth; nothing played here changes how it ends. What it was worth is handed to
-// the end screen, which is the last picture of this scene held still.
+// A lost house is brief, whichever night it fell: the control room door gives way. Only the seventh
+// dawn, when they do not leave, goes out through the shed: a ride-on mower with a blade on the front
+// and two amplifier stacks on the back, and the keyboard played like a guitar: a top-row key holds a
+// chord, Space hits the strings. core/finale.ts holds the song, its chart and what a strum is worth;
+// nothing played here changes how it ends. What it was worth is handed to the end screen, which is
+// the last picture of this scene held still.
 
-import { endingsOf, FINAL_CHORD, FINALE, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, finaleOf, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Jam, type JamMode, type Note, type Verdict } from '../core/finale';
+import { endingsOf, FINAL_CHORD, FINALE, GUITAR, JAM, JAM_MODES, SONG, chartOf, chordRate, chordsOf, fallenHouseOf, finaleOf, helpedOf, keptOnLeaving, leftBeforeSong, mayorAtDawn, songStarted, recordMode, sectionAt, settle, startJam, strum, type FinaleKind, type Helped, type Jam, type JamMode, type LeftStage, type MayorAtDawn, type Note, type Verdict } from '../core/finale';
 import { hasLeftArm } from '../core/orchard';
-import { guestOf } from '../core/radio';
+import { fallenDeskArm, fallenDeskPicture, type Picture } from '../core/pictures';
+import { epicFlag } from '../core/epics';
+import { guestOf, shedAtFinale } from '../core/radio';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { sprite } from '../engine/assets';
+import { sprite, warmArt } from '../engine/assets';
+import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt } from '../engine/i18n';
-import { keepJam, rememberEnding } from '../engine/progress';
+import { S, fmt, line } from '../engine/i18n';
+import { archiveReplay } from '../engine/replays';
+import { endingsTally, keepJam, rememberEnding } from '../engine/progress';
 import { hush, say } from '../engine/voice';
+import { drawMobStride } from '../render/infected';
+import { fallCel, mobFallAssetKey, mobFallLayout } from '../render/mob-falls';
+import { drawStrummingRider, riderFrame, strokeAt, STRUM, type Stroke } from '../render/finale-strum';
+import { calmMotion } from '../render/lighting';
+import { drawFinaleLetter, LETTER, prepareFinaleLetter } from '../render/finale-letter';
+import { clearLectern, drawDawnCrowd, drawWatchingWindow, prepareFinaleDawn } from '../render/finale-dawn';
 import { Atmosphere, drawArm } from './atmosphere';
-import { TRAP_KEY_CODES, trapKeyLabels } from '../engine/keys';
-import { drawPlate } from './common';
+import { TRAP_KEY_CODES, physicalRow as trapKeyLabels } from '../engine/keys';
+import { drawControlRoom, drawPlate } from './common';
 import type { EndOptions } from './end';
 import { goEnd } from './flow';
+import { PauseMenu } from './pause';
 
-type Stage = 'dawn' | 'fall' | 'devoured' | 'shed' | 'jam' | 'swarm';
+type Stage = 'dawn' | 'fall' | 'devoured' | 'letter' | 'shed' | 'practice' | 'jam' | 'swarm';
+type JamCue = 'vo_finale_shed_dawn' | 'vo_finale_one_arm' | 'vo_finale_go';
 
-const SECONDS: Readonly<Record<Exclude<Stage, 'jam'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, shed: 9, swarm: 9 };
+const SECONDS: Readonly<Record<Exclude<Stage, 'jam' | 'practice'>, number>> = { dawn: 10.4, fall: 3, devoured: 5.6, letter: LETTER.end, shed: 9, swarm: 9 };
 /** The seventh dawn: the quiet picture, then the same picture with everyone in it. */
 const DAWN = { reveal: 4.4, dissolve: 1.8, line: 6.4 } as const;
 
@@ -64,10 +84,10 @@ const GRABS = [
 const GRAVITY = 1500;
 
 const WALKERS = [
-  { key: 'en_shambler', height: 128, speed: 150, weight: 6 },
-  { key: 'en_runner', height: 124, speed: 250, weight: 3 },
-  { key: 'en_dog', height: 74, speed: 300, weight: 2 },
-  { key: 'en_brute', height: 168, speed: 120, weight: 1 },
+  { type: 'shambler', height: 128, speed: 150, weight: 6 },
+  { type: 'runner', height: 124, speed: 250, weight: 3 },
+  { type: 'dog', height: 74, speed: 300, weight: 2 },
+  { type: 'brute', height: 168, speed: 120, weight: 1 },
 ] as const;
 const WALK_CYCLE = ['a', 'p', 'b', 'p'] as const;
 
@@ -77,7 +97,7 @@ interface Walker {
   readonly groundY: number;
   phase: number;
   /** Null while on its feet; once hit it is a thing in the air. */
-  thrown: { y: number; vx: number; vy: number; spin: number; angle: number } | null;
+  thrown: { y: number; vx: number; vy: number; spin: number; angle: number; age: number } | null;
 }
 
 interface Ring {
@@ -92,21 +112,51 @@ interface Pop {
   readonly text: string;
   readonly color: string;
   age: number;
-  /** A moment of the song rather than a verdict: larger, and longer on screen. */
-  readonly big?: boolean;
+}
+
+/** Of the spin a blow gives a body, what a painted fall shows: the drawings do most of the tumbling. */
+const PAINTED_SPIN = 0.3;
+
+/**
+ * A walker in the air, at (0, 0): its painted fall (the struck painting, the reel, the crumple, the limp body,
+ * tools/mob-falls.py) played from the blow, turning a little about its middle. False without that atlas.
+ */
+function drawThrown(ctx: CanvasRenderingContext2D, type: Walker['kind']['type'], thrown: NonNullable<Walker['thrown']>, standing: number): boolean {
+  const atlas = sprite(mobFallAssetKey(type));
+  const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
+  if (!atlas || atlas.img.width !== frames * sw) return false;
+  // Reduced motion keeps the struck painting, turned no further than it was thrown.
+  const still = calmMotion();
+  const frame = still ? 0 : fallCel(type, true, thrown.age)?.frame ?? frames - 1;
+  // The cels are drawn as the yard draws them: twice the standing height wide, feet on the bottom edge.
+  const w = 2 * standing;
+  const h = (w * sh) / sw;
+  ctx.translate(0, -h / 2);
+  if (!still) ctx.rotate(thrown.angle * PAINTED_SPIN);
+  ctx.drawImage(atlas.img, frame * sw, 0, sw, sh, -w / 2, -h / 2, w, h);
+  return true;
 }
 
 const CENTRE = { x: STAGE_W / 2, y: STAGE_H / 2 } as const;
-const popLife = (pop: Pop): number => (pop.big ? 1.4 : 0.7);
-/** The horde picture of each ending, and how dark it ends: the end screen takes it up from there. */
-export const SWARMED = { night: 'plate_finale_swarmed', dawn: 'plate_finale_swarmed_dawn', veil: 0.6, zoom: (t: number): number => 1.03 + t * 0.012 } as const;
+const POP_LIFE = 1.4;
+/** The horde picture the song ends on, and how dark it ends: the end screen takes it up from there. */
+export const SWARMED = { plate: 'plate_finale_swarmed_dawn', veil: 0.6, zoom: (t: number): number => 1.03 + t * 0.012 } as const;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 export class FinaleScene implements Scene {
   private readonly kind: FinaleKind;
   private readonly oneArmed: boolean;
+  /** Who comes through the door depends on the night: nobody who was still alive that day. */
+  private readonly deskPlate: Picture;
+  /** And whose sleeves reach in after them: the same rule, arm by arm. */
+  private readonly grabs: readonly { key: string; tip: { x: number; y: number }; lean: number; at: number }[];
+  private readonly carriesLetter: boolean;
+  /** What the seventh dawn shows of la Maire, and of those Hugo helped: null and nobody when the house fell. */
+  private readonly mayor: MayorAtDawn | null;
+  private readonly helped: readonly Helped[];
   private stage: Stage = 'fall';
+  private opening?: ReturnType<typeof chapterLook>;
   private time = 0;
   private stageTime = 0;
   private left = false;
@@ -126,6 +176,10 @@ export class FinaleScene implements Scene {
   /** Seconds since the song was started, off the wall clock: a slow frame must not put the notes late. */
   private clock = 0;
   private startedAt = 0;
+  private pausedAt: number | null = null;
+  private helpAt: number | null = null;
+  private labelsChanged = false;
+  private cue: { id: JamCue; until: number } | null = null;
   private drift = 0;
   /** Chord keys held, oldest first: the last one pressed is the one that sounds. */
   private readonly chords: number[] = [];
@@ -136,8 +190,14 @@ export class FinaleScene implements Scene {
   private passive = 0;
   private scroll = 0;
   private punch = 0;
+  private lastStroke = -Infinity;
+  /** The rider's last stroke on the strings, in beats of the song: his picking hand follows the player's. */
+  private stroke: Stroke | null = null;
   private flash = 0;
   private playedOut = false;
+  private band?: ReturnType<typeof prepareBand>;
+  private saluted = false;
+  private tapePlayed = false;
   /** Every way the song was played this time: switching halfway decides which record it counts for. */
   private readonly played = new Set<JamMode>();
   /** What goes on to the end screen. */
@@ -147,9 +207,14 @@ export class FinaleScene implements Scene {
   private warned = false;
 
   private root!: HTMLElement;
+  private readonly overlay = el('div', { class: 'finale-overlay' });
+  private pauseMenu!: PauseMenu;
   private countEl!: HTMLElement;
+  private scoreEl!: HTMLElement;
+  private replyEl!: HTMLElement;
+  private replyUntil = 0;
   private comboEl!: HTMLElement;
-  private outEl!: HTMLElement;
+  private outEl!: HTMLButtonElement;
   private hintEl!: HTMLElement;
   private readonly keyEls: HTMLElement[] = [];
   private spaceEl!: HTMLElement;
@@ -162,6 +227,12 @@ export class FinaleScene implements Scene {
     // A run that is not over has no business here; it is shown the short way out.
     this.kind = finaleOf(state) ?? 'desk';
     this.oneArmed = !hasLeftArm(state);
+    const fellOn = fallenHouseOf(state).night;
+    this.deskPlate = fallenDeskPicture(fellOn);
+    this.grabs = GRABS.map((grab) => ({ ...grab, key: fallenDeskArm(grab.key, fellOn) }));
+    this.carriesLetter = this.kind === 'dawn' && !options.encore && Boolean(epicFlag(state, 'readComplaint'));
+    this.mayor = this.kind === 'dawn' ? mayorAtDawn(state) : null;
+    this.helped = this.kind === 'dawn' ? helpedOf(state) : [];
   }
 
   private get dawn(): boolean {
@@ -181,24 +252,39 @@ export class FinaleScene implements Scene {
     return this.jam.mown + this.passive;
   }
 
+  prepare(): Promise<void> {
+    return warmArt([...artOf('finale'), 'plate_victory']);
+  }
+
   enter(): void {
     audio.setAmbience(this.dawn ? 'day' : 'night');
     audio.setMusic('none');
-    this.root = el('div', { class: 'finale' });
-    this.app.ui.append(this.root);
-    if (this.options.encore && this.kind !== 'desk') {
-      this.go('shed');
-      return;
+    if (this.carriesLetter) {
+      prepareFinaleLetter();
+      void audio.prepareSample('letter_fold');
+      void audio.prepareSample('mower_start');
     }
+    this.root = el('div', { class: 'finale' });
+    this.root.tabIndex = -1;
+    this.pauseMenu = new PauseMenu(this.app, this.overlay, this.root);
+    this.app.ui.append(this.root, this.overlay);
     if (this.dawn) {
-      this.go('dawn');
+      prepareFinaleDawn();
+      if (this.state.shed === 'chained') void audio.prepareSample('baker_bowl_slide');
+      if (guestOf(this.state) === 'turned') void audio.prepareSample('camper_inside_knock');
+      if (this.state.flags['fm:riff']) void audio.prepareSample('vo_fm_play');
+      this.band = prepareBand(this.helped.includes('neighbour'));
+      audio.prepareMusic(this.take);
+      if (this.helped.includes('neighbour')) void audio.prepareSample('vo_band_count');
+      if (remembers(this.state, 'mix')) void audio.prepareSample('vo_band_rehearse');
+      this.go(this.options.encore ? 'shed' : 'dawn');
       return;
     }
     audio.play('breach');
     this.shake = 20;
     this.red = 0.8;
     this.after(0.5, () => audio.play('inside'));
-    this.after(0.7, () => say(this.kind === 'desk' ? 'vo_finale_desk' : 'vo_finale_no', { interrupt: true }));
+    this.after(0.7, () => say('vo_finale_desk', { interrupt: true }));
     this.skipNote();
   }
 
@@ -212,8 +298,19 @@ export class FinaleScene implements Scene {
     this.queue.push({ at: this.time + seconds, run });
   }
 
+  private skipButton(): HTMLButtonElement {
+    const skip = el('button', { class: 'finale-skip finale-next', disabled: this.stageTime < .9, onClick: () => {
+      if (this.pausedAt === null) this.advance();
+    } }, [
+      el('span', { class: 'jam-key-hint', text: S().finale.skip }),
+      el('span', { class: 'jam-touch-hint', text: line('Passer', 'Skip') }),
+    ]);
+    if (skip.disabled) this.after(.9 - this.stageTime, () => { skip.disabled = false; });
+    return skip;
+  }
+
   private skipNote(): void {
-    this.root.replaceChildren(el('div', { class: 'finale-skip', text: S().finale.skip }));
+    this.root.replaceChildren(this.skipButton());
   }
 
   // ───────────────────────────── Stages ─────────────────────────────
@@ -228,12 +325,15 @@ export class FinaleScene implements Scene {
         // The quiet that winning used to be: its picture, its music, its line. Then they are all there.
         audio.setMusic('won');
         this.after(0.9, () => say('vo_won', { interrupt: true }));
-        const card = (text: { title: string; sub: string }): HTMLElement => el('div', { class: 'finale-title dawn' }, [el('h1', { text: text.title }), el('p', { text: text.sub })]);
-        this.root.replaceChildren(card(s.finale.calm), el('div', { class: 'finale-skip', text: s.finale.skip }));
+        const card = (text: { title: string; sub: string }, when?: string, mayor?: string): HTMLElement =>
+          el('div', { class: 'finale-title dawn' }, [when ? el('p', { class: 'finale-when', text: when }) : null, el('h1', { text: text.title }), el('p', { text: text.sub }), mayor ? el('p', { class: 'finale-mayor', text: mayor }) : null]);
+        // The day and the hour of the complaint in the registered letter, before anyone is in the picture.
+        // Her ending is said here, nothing being reported after her night: stopped, over the lectern in the grass; standing, once she is seen.
+        this.root.replaceChildren(card(s.finale.calm, s.finale.calm.when, this.mayor === 'stopped' ? s.neighbor.mayor.defeated : undefined), this.skipButton());
         this.after(DAWN.reveal, () => {
           audio.setMusic('none');
           audio.play('groan');
-          this.root.replaceChildren(card(s.finale.still), el('div', { class: 'finale-skip', text: s.finale.skip }));
+          this.root.replaceChildren(card(s.finale.still, undefined, this.mayor === 'standing' ? s.finale.mayorStanding : undefined), this.skipButton());
         });
         this.after(DAWN.reveal + 0.9, () => audio.play('groan', 0.7));
         this.after(DAWN.line, () => say('vo_finale_dawn', { interrupt: true }));
@@ -248,23 +348,41 @@ export class FinaleScene implements Scene {
         this.after(0.3, () => audio.play('groan'));
         this.after(2.6, () => audio.play('lost'));
         this.skipNote();
-        this.ending = { firstTime: this.remember() };
+        this.ending = this.remember();
         break;
-      case 'shed':
+      case 'letter': {
+        discover(this.app, 'sunday');
+        hush();
         audio.setMusic('none');
         audio.play('shed_door');
+        this.after(LETTER.fold, () => audio.play('letter_fold', .62));
+        this.after(LETTER.turn, () => audio.play('mower_start'));
+        this.skipNote();
+        const insert = el('div', { class: 'finale-letter' });
+        insert.setAttribute('role', 'img');
+        insert.setAttribute('aria-label', line('Hugo relit « dimanche à 7 h 12 », glisse le recommandé sous la sangle et tourne la clé.', 'Hugo rereads “Sunday at 7:12”, slips the letter under the strap and turns the key.'));
+        this.root.prepend(insert);
+        if (document.hidden || !document.hasFocus()) this.pause(true);
+        break;
+      }
+      case 'shed': {
+        const occupants = shedAtFinale(this.state);
+        audio.setMusic('none');
+        if (!this.carriesLetter) audio.play('shed_door');
         this.shake = 10;
-        this.after(0.9, () => say(this.dawn ? 'vo_finale_shed_dawn' : 'vo_finale_shed', { interrupt: true }));
+        // The camper who turned in there overnight: his one knock from inside, before Hugo says a word.
+        if (guestOf(this.state) === 'turned') this.after(0.35, () => audio.play('camper_inside_knock'));
+        if (this.state.shed === 'chained') this.after(0.1, () => audio.play('baker_bowl_slide', .6));
+        this.after(0.9, () => this.speakCue('vo_finale_shed_dawn'));
         this.after(1.6, () => audio.play('amp_on'));
-        this.after(3.4, () => audio.play('mower_start'));
-        if (this.oneArmed) this.after(3.6, () => say('vo_finale_one_arm', { interrupt: true }));
+        if (!this.carriesLetter) this.after(3.4, () => audio.play('mower_start'));
+        if (this.oneArmed) this.after(3.6, () => this.speakCue('vo_finale_one_arm'));
         this.modeEls.clear();
         this.root.replaceChildren(
           el('div', { class: 'finale-title' }, [
             el('h1', { text: s.finale.shed }),
             el('p', { text: s.finale.shedSub }),
-            // Whoever the radio put in the shed for the night is still in it.
-            this.app.state && guestOf(this.app.state) ? el('p', { text: guestOf(this.app.state) === 'turned' ? s.finale.shedGuestTurned : s.finale.shedGuest }) : null,
+            occupants ? el('p', { text: s.finale[occupants] }) : null,
           ]),
           // How to play it is chosen here, before the engine drowns everything out.
           el('div', { class: 'jam-modes' }, [
@@ -275,12 +393,29 @@ export class FinaleScene implements Scene {
               return node;
             }),
           ]),
-          el('div', { class: 'finale-skip', text: s.finale.start }),
+          el('button', { class: 'finale-skip jam-start', onClick: () => this.advance() }, [
+            el('span', { class: 'jam-key-hint', text: s.finale.start }),
+            el('span', { class: 'jam-touch-hint', text: s.finale.touchStart }),
+          ]),
         );
+        this.opening = chapterLook(this.app, 'finale');
+        this.opening.layer.inert = true;
+        this.root.append(this.opening.layer);
         this.pickMode(this.mode);
+        if (document.hidden || !document.hasFocus()) this.pause(true);
+        break;
+      }
+      case 'practice':
+        if (this.state.flags['fm:riff']) say('vo_fm_play', { interrupt: true, subtitle: false });
+        this.buildPractice();
+        this.root.focus();
         break;
       case 'jam':
         this.startJam();
+        if (this.app.state && songStarted(this.app.state) !== this.app.state) {
+          this.app.state = songStarted(this.app.state);
+          this.app.save();
+        }
         break;
       case 'swarm': {
         hush();
@@ -288,18 +423,17 @@ export class FinaleScene implements Scene {
         audio.play('amp_die');
         audio.play('horde');
         this.shake = 14;
-        const last = this.dawn ? 'vo_finale_end_dawn' : 'vo_finale_end';
+        const last = 'vo_finale_end_dawn';
         this.after(1.8, () => say(last, { subtitle: false }));
-        this.after(4.2, () => audio.play('devour', 0.7));
         this.keepSong();
         // No numbers here: the tally waits on the end screen, over this same picture.
         this.root.replaceChildren(
           el('div', { class: 'finale-swarm' }, [
-            el('h1', { text: s.finale.swarmTitle }),
-            el('p', { text: this.playedOut ? s.finale.swarmFull : s.finale.swarmEarly }),
+            el('h1', { text: this.playedOut ? s.finale.swarmTitle : line('Le silence', 'Silence') }),
+            el('p', { text: danceCoda(this.state, this.playedOut) ?? (this.playedOut ? s.finale.swarmFull : s.finale.swarmEarly) }),
             el('p', { class: 'quote', text: `« ${s.voice[last]} »` }),
           ]),
-          el('div', { class: 'finale-skip', text: s.finale.skip }),
+          this.skipButton(),
         );
         break;
       }
@@ -317,7 +451,10 @@ export class FinaleScene implements Scene {
 
   private pickMode(mode: JamMode): void {
     this.mode = mode;
-    for (const [id, node] of this.modeEls) node.classList.toggle('on', id === mode);
+    for (const [id, node] of this.modeEls) {
+      node.classList.toggle('on', id === mode);
+      node.setAttribute('aria-pressed', String(id === mode));
+    }
     try {
       localStorage.setItem(MODE_KEY, mode);
     } catch {
@@ -326,17 +463,19 @@ export class FinaleScene implements Scene {
   }
 
   /** Counts the endings this last scene reached. Says whether its scene was seen for the first time. */
-  private remember(): boolean {
-    const [scene, ...more] = endingsOf(this.kind, this.playedOut);
-    const first = scene ? rememberEnding(scene) : false;
-    for (const id of more) rememberEnding(id);
-    return first;
+  private remember(): EndOptions {
+    // The full song can add both the dawn and the last chord, or just the chord on an encore.
+    const before = endingsTally().seen;
+    for (const id of endingsOf(this.kind, this.playedOut)) rememberEnding(id);
+    if (this.dawn && !this.app.replaying) archiveReplay('finale',this.state);
+    return { firstTime: endingsTally().seen > before, previousCount: before };
   }
 
   /** The song is over, one way or the other: weigh it against the record, and keep it for the end screen. */
   private keepSong(): void {
-    const result = { mode: recordMode([...this.played]), mown: this.tally, best: this.jam.best, perfect: this.jam.perfect, full: this.playedOut };
-    this.ending = { song: { result, record: keepJam(result) }, firstTime: this.remember() };
+    const { score, best, perfect, good } = this.jam;
+    const result = { mode: recordMode([...this.played]), mown: this.tally, score, best, perfect, hits: perfect + good, full: this.playedOut };
+    this.ending = { song: { result, record: keepJam(result) }, ...this.remember() };
   }
 
   /** Changing one's mind mid-song: the other chart takes over from the next bar, the tally carries on. */
@@ -350,7 +489,7 @@ export class FinaleScene implements Scene {
     this.chords.length = 0;
     this.buildJamHud();
     const text = S().finale.mode[this.mode].name.toUpperCase();
-    this.pops.push({ text, color: '#fff6e0', age: 0 });
+    this.showReply(text);
   }
 
   /** The stage that follows the current one, or the end screen. */
@@ -358,13 +497,17 @@ export class FinaleScene implements Scene {
     if (this.left) return;
     switch (this.stage) {
       case 'dawn':
-        this.go('shed');
+        this.go(this.carriesLetter ? 'letter' : 'shed');
         break;
       case 'fall':
-        this.go(this.kind === 'desk' ? 'devoured' : 'shed');
+        this.go('devoured');
+        break;
+      case 'letter':
+        if (this.stageTime < LETTER.turn) audio.play('mower_start');
+        this.go('shed');
         break;
       case 'shed':
-        this.go('jam');
+        this.go('practice');
         break;
       case 'jam':
         this.go('swarm');
@@ -372,22 +515,59 @@ export class FinaleScene implements Scene {
       case 'devoured':
       case 'swarm':
         this.left = true;
-        goEnd(this.app, this.ending);
+        const ending = { ...this.ending, ...(this.stage === 'swarm' && this.stageTime >= SECONDS.swarm && { swarmTime: this.stageTime }) };
+        if (this.stage === 'swarm' && this.playedOut && !this.options.encore) {
+          this.app.go(() => new BandCredits(this.app, this.state, () => goEnd(this.app, ending)));
+        } else goEnd(this.app, ending);
         break;
     }
   }
 
   // ───────────────────────────── The jam ─────────────────────────────
 
+  /** A stationary first chord. Only the song itself owns a clock, a score and a record. */
+  private buildPractice(): void {
+    const s = S().finale;
+    const label = trapKeyLabels()[0]!;
+    const pad = el('button', { text: label, onClick: () => this.playPractice() });
+    pad.setAttribute('aria-label', fmt(s.playChord, { key: label }));
+    this.spaceEl = el('kbd', { class: 'space', text: s.space });
+    this.root.replaceChildren(el('div', { class: 'jam-practice' }, [
+      el('h2', { text: this.state.flags['fm:riff'] ? '96.7 FM · ' + S().voice.vo_fm_play : s.practice }),
+      el('p', {}, [el('span', { class: 'jam-key-hint', text: fmt(s.practiceKey, { key: label, space: s.space }) }),
+        el('span', { class: 'jam-touch-hint', text: s.practiceTap })]),
+      el('div', { class: 'jam-keys' }, [pad, this.spaceEl]),
+      el('div', { class: 'jam-rules' }, [
+        el('b', { text: `${s.verdict.good} +${GUITAR.good}  ·  ${s.verdict.perfect} +${GUITAR.perfect}` }),
+        el('span', { text: fmt(s.scoring, { streak: GUITAR.streak }) }),
+      ]),
+      el('button', { class: 'btn', text: s.pause, onClick: () => this.pause(false) }),
+    ]));
+    this.spaceEl.classList.toggle('hit', this.chords.includes(0));
+  }
+
+  private playPractice(): void {
+    if (this.stage !== 'practice' || this.pausedAt !== null) return;
+    audio.play('chord', 1, chordRate(0, this.mode));
+    this.chords.length = 0;
+    this.go('jam');
+  }
+
+  /** The recording the guitar plays along to. */
+  private get take(): string {
+    return this.helped.includes('neighbour') ? duo : solo;
+  }
+
   private startJam(): void {
-    audio.setMusic('finale');
-    say('vo_finale_go', { interrupt: true });
+    audio.setMusic('finale', this.take);
+    this.speakCue('vo_finale_go');
     this.clock = 0;
     this.startedAt = performance.now();
     this.drift = 0;
     this.shake = 12;
     this.chart = chartOf(this.mode);
     this.jam = startJam();
+    this.stroke = null;
     this.played.clear();
     this.played.add(this.mode);
     this.buildJamHud();
@@ -400,25 +580,48 @@ export class FinaleScene implements Scene {
     const labels = trapKeyLabels();
     this.keyEls.length = 0;
     const keys = Array.from({ length: this.chordCount }, (_, i) => {
-      const key = el('kbd', { text: labels[i] ?? '', style: { borderColor: CHORD_COLORS[i] ?? '#fff' } });
+      const label = labels[i] ?? '';
+      const key = el('button', { text: label, style: { borderColor: CHORD_COLORS[i] ?? '#fff' } });
+      key.setAttribute('aria-label', fmt(s.finale.playChord, { key: label }));
+      // Strike on contact so the note lands on the beat even if the finger lingers.
+      key.addEventListener('pointerdown', event => {
+        if (event.button === 0) this.hitStrings(i);
+      });
+      key.addEventListener('click', event => {
+        if (event.detail === 0) this.hitStrings(i);
+      });
       this.keyEls.push(key);
       return key;
     });
     this.spaceEl = el('kbd', { class: 'space', text: s.finale.space });
-    this.countEl = el('b', { text: '0' });
-    this.comboEl = el('div', { class: 'jam-combo' });
-    this.hintEl = el('div', { class: 'jam-hint', text: fmt(s.finale.hint, { keys: labels.slice(0, this.chordCount).join(' '), space: s.finale.space }) });
+    this.countEl = el('b', { text: String(this.tally) });
+    this.scoreEl = el('b', { text: String(this.jam.score) });
+    this.comboEl = el('b', { text: String(this.jam.combo) });
+    this.replyEl = el('div', { class: 'jam-reply' });
+    const meter = el('div', { class: 'jam-meter' }, [
+      el('div', { class: 'jam-score' }, [s.finale.guitar, this.scoreEl]),
+      this.replyEl,
+      el('div', { class: 'jam-count' }, [this.countEl, s.finale.mown]),
+      el('div', { class: 'jam-combo' }, [s.finale.combo, this.comboEl]),
+    ]);
+    this.hintEl = el('div', { class: 'jam-hint' }, [
+      el('span', { class: 'jam-key-hint', text: fmt(s.finale.hint, { keys: labels.slice(0, this.chordCount).join(' '), space: s.finale.space }) }),
+      el('span', { class: 'jam-touch-hint', text: s.finale.tapHint }),
+    ]);
     const other = s.finale.mode[this.mode === 'soft' ? 'hard' : 'soft'].name;
     const swap = el('button', { class: 'jam-swap', onClick: () => this.switchMode() }, [el('kbd', { text: 'TAB' }), el('span', { text: fmt(s.finale.swap, { mode: other }) })]);
-    this.outEl = el('button', { class: 'jam-out', onClick: () => this.bowOut() }, [el('kbd', { text: s.finale.enter }), el('span', {}, [s.finale.out, el('small', { text: s.finale.outNote })])]);
+    this.outEl = el('button', { class: 'jam-out', disabled: this.now < FINALE.skipAfter, onClick: () => this.bowOut() }, [el('kbd', { text: s.finale.enter }), el('span', {}, [s.finale.out, el('small', { text: s.finale.outNote })])]);
+    const actions = el('div', { class: 'jam-actions' }, [swap, this.outEl,
+      el('button', { class: 'jam-pause', text: s.finale.pause, onClick: () => this.pause(false) }),
+    ]);
     this.root.replaceChildren(
-      el('div', { class: 'jam' }, [el('div', { class: 'jam-count' }, [this.countEl, el('span', { text: s.finale.mown })]), this.comboEl, el('div', { class: 'jam-keys' }, [...keys, this.spaceEl]), this.hintEl, swap, this.outEl]),
+      el('div', { class: 'jam' }, [meter, el('div', { class: 'jam-keys' }, [...keys, this.spaceEl]), this.hintEl, actions]),
     );
   }
 
   /** Leaving before the end of the song, once it has been offered. */
   private bowOut(): void {
-    if (this.stage === 'jam' && this.now >= FINALE.skipAfter) this.go('swarm');
+    if (this.stage === 'jam' && this.now >= FINALE.skipAfter) this.pause(false, true);
   }
 
   private spawn(x = STAGE_W + 40 + Math.random() * 160): void {
@@ -429,15 +632,36 @@ export class FinaleScene implements Scene {
   }
 
   private throwWalker(walker: Walker, power: number): void {
-    walker.thrown = { y: walker.groundY, vx: 160 + Math.random() * 420 * power, vy: -(420 + Math.random() * 520) * power, spin: (Math.random() * 2 - 1) * 14, angle: 0 };
+    walker.thrown = { y: walker.groundY, vx: 160 + Math.random() * 420 * power, vy: -(420 + Math.random() * 520) * power, spin: (Math.random() * 2 - 1) * 14, angle: 0, age: 0 };
   }
 
-  private hitStrings(): void {
-    const chord = this.chords.at(-1) ?? null;
+  // One fixed readout for the most recent stroke, even in a run of quavers.
+  private showReply(text: string, verdict?: Verdict): void {
+    this.replyEl.textContent = text;
+    this.replyEl.dataset.verdict = verdict ?? '';
+    this.replyUntil = this.time + .75;
+  }
+
+  private updateMeter(): void {
+    const set = (node: HTMLElement, value: number) => {
+      if (node.textContent !== String(value)) node.textContent = String(value);
+    };
+    set(this.countEl, this.tally);
+    set(this.scoreEl, this.jam.score);
+    set(this.comboEl, this.jam.combo);
+    if (this.time >= this.replyUntil && this.replyEl.textContent) this.replyEl.textContent = '';
+  }
+
+  private hitStrings(chord = this.chords.at(-1) ?? null): void {
     const result = strum(this.jam, this.chart, this.now, chord, this.mode);
+    const gained = result.jam.score - this.jam.score;
     this.jam = result.jam;
-    const verdict: Verdict = result.verdict;
-    const s = S();
+    this.updateMeter();
+    const verdict = result.verdict;
+    const text = S().finale.verdict[verdict];
+    this.showReply(gained ? `${text} +${gained}` : text, verdict);
+    this.lastStroke = this.time;
+    this.stroke = strokeAt(this.stroke, (this.now - FINALE.offset) / (60 / FINALE.bpm));
     this.spaceEl.classList.add('hit');
     window.setTimeout(() => this.spaceEl.classList.remove('hit'), 90);
 
@@ -449,26 +673,32 @@ export class FinaleScene implements Scene {
     const color = CHORD_COLORS[chord] ?? '#fff';
     if (verdict === 'perfect' || verdict === 'good') audio.play('chord', verdict === 'perfect' ? 1 : 0.85, rate);
     else audio.play('chug', verdict === 'wrong' ? 0.7 : 0.9, rate);
-    if (verdict === 'perfect' && this.jam.combo % 8 === 0) audio.play('blast');
+    if (verdict === 'perfect' && this.jam.combo % GUITAR.streak === 0) audio.play('blast');
 
     // The amplifiers do the rest: the better the note, the further it carries.
     const reach = verdict === 'perfect' ? Math.min(620, 400 + this.jam.combo * 3) : verdict === 'good' ? 330 : 230;
+    this.after(.075, () => this.pulseAmp(color, reach, verdict));
+    this.after(.12, () => this.scatterCrowd(reach, verdict, result.mown));
+  }
+
+  private pulseAmp(color: string, reach: number, verdict: Verdict): void {
     this.rings.push({ x: MOWER.x - 60, y: GROUND - 150, color, reach, age: 0 });
     this.punch = verdict === 'perfect' ? 1 : 0.6;
     // The valves spit when they are pushed that hard.
     if (verdict === 'perfect') this.atmo.spray(MOWER.x - 120, GROUND - 290, 8, color, { angle: -Math.PI / 2, spread: 2, speed: 380, size: 2.6, gravity: 600, life: 0.6 });
     this.shake = Math.max(this.shake, verdict === 'perfect' ? 9 : 5);
     this.flash = verdict === 'perfect' ? 0.22 : 0.1;
+  }
+
+  private scatterCrowd(reach: number, verdict: Verdict, mown: number): void {
     // However good the note, there are always more of them than it knocks over.
-    let toThrow = Math.min(result.mown, 7);
+    let toThrow = Math.min(mown, 7);
     for (const walker of [...this.walkers].sort((a, b) => a.x - b.x)) {
       if (toThrow <= 0) break;
       if (walker.thrown || walker.x > BLADE_X + reach) continue;
       this.throwWalker(walker, verdict === 'perfect' ? 1.25 : 1);
       toThrow--;
     }
-    const text = s.finale.verdict[verdict];
-    if (text) this.pops.push({ text, color: verdict === 'wrong' ? '#ff9a88' : color, age: 0 });
   }
 
   private updateJam(dt: number): void {
@@ -477,6 +707,14 @@ export class FinaleScene implements Scene {
     // The song is the clock when it can be heard; the scene's own clock otherwise, eased onto it.
     if (heard !== null && heard > 0.05) this.drift = lerp(this.drift, heard - this.clock, 0.08);
     const now = this.now;
+    if (!this.saluted && now >= 6.35 && this.helped.includes('neighbour')) {
+      this.saluted = true;
+      say('vo_band_count', { interrupt: true });
+    }
+    if (!this.tapePlayed && now >= 38.53 && remembers(this.state, 'mix')) {
+      this.tapePlayed = true;
+      say('vo_band_rehearse', { interrupt: true });
+    }
     this.jam = settle(this.jam, this.chart, now, this.mode);
     const progress = clamp01(now / FINALE.seconds);
 
@@ -498,6 +736,7 @@ export class FinaleScene implements Scene {
         walker.thrown.vy += GRAVITY * dt;
         walker.x += walker.thrown.vx * dt;
         walker.thrown.angle += walker.thrown.spin * dt;
+        walker.thrown.age += dt;
         if (walker.thrown.y > STAGE_H + 220 || walker.x > STAGE_W + 300) this.walkers.splice(i, 1);
         continue;
       }
@@ -521,16 +760,14 @@ export class FinaleScene implements Scene {
     for (const ring of this.rings) ring.age += dt;
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i] as Ring).age > 0.5) this.rings.splice(i, 1);
     for (const pop of this.pops) pop.age += dt;
-    for (let i = this.pops.length - 1; i >= 0; i--) if ((this.pops[i] as Pop).age > popLife(this.pops[i] as Pop)) this.pops.splice(i, 1);
+    for (let i = this.pops.length - 1; i >= 0; i--) if ((this.pops[i] as Pop).age > POP_LIFE) this.pops.splice(i, 1);
 
     // HUD.
-    const count = String(this.tally);
-    if (this.countEl.textContent !== count) this.countEl.textContent = count;
-    const combo = this.jam.combo >= 4 ? `${S().finale.combo} ×${this.jam.combo}` : '';
-    if (this.comboEl.textContent !== combo) this.comboEl.textContent = combo;
+    this.updateMeter();
     const sounding = this.chords.at(-1);
     this.keyEls.forEach((key, i) => key.classList.toggle('held', i === sounding));
     this.outEl.classList.toggle('on', now >= FINALE.skipAfter);
+    if (this.outEl.disabled && now >= FINALE.skipAfter) this.outEl.disabled = false;
     this.hintEl.classList.toggle('on', now < 14);
     this.markTheSong(now);
 
@@ -547,7 +784,7 @@ export class FinaleScene implements Scene {
     const section = sectionAt(now)?.kind ?? null;
     if (section !== this.section) {
       if (section === 'solo') {
-        this.pops.push({ text: s.solo, color: '#fff1c9', age: 0, big: true });
+        this.pops.push({ text: s.solo, color: '#fff1c9', age: 0 });
         this.flash = Math.max(this.flash, 0.3);
         this.shake = Math.max(this.shake, 10);
       }
@@ -556,14 +793,45 @@ export class FinaleScene implements Scene {
     const warn = FINAL_CHORD - 2 * (60 / FINALE.bpm);
     if (!this.warned && now >= warn) {
       this.warned = true;
-      this.pops.push({ text: s.last, color: '#f2a531', age: 0, big: true });
+      this.pops.push({ text: s.last, color: '#f2a531', age: 0 });
     }
   }
 
   // ───────────────────────────── Input ─────────────────────────────
 
   onKeyDown(code: string, event: KeyboardEvent): void {
+    if (this.pausedAt !== null) {
+      if (code === 'Escape') {
+        event.preventDefault();
+        this.resume();
+      }
+      return;
+    }
+    if (this.stage === 'practice') {
+      if (code === TRAP_KEY_CODES[0]) {
+        event.preventDefault();
+        if (!this.chords.includes(0)) this.chords.push(0);
+        this.spaceEl.classList.add('hit');
+      } else if (code === 'Space' && (this.chords.includes(0) || event.target === this.root)) {
+        event.preventDefault();
+        if (this.chords.includes(0)) this.playPractice();
+      } else if (code === 'Escape') {
+        event.preventDefault();
+        this.pause(false);
+      }
+      return;
+    }
+    if (this.stage === 'letter' && (code === 'Escape' || code === 'KeyP')) {
+      event.preventDefault();
+      this.pause(false);
+      return;
+    }
     if (this.stage === 'jam') {
+      if (code === 'Escape') {
+        event.preventDefault();
+        this.pause(false);
+        return;
+      }
       const chord = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
       if (chord >= 0 && chord < this.chordCount) {
         event.preventDefault();
@@ -576,12 +844,20 @@ export class FinaleScene implements Scene {
       } else if (code === 'Space') {
         event.preventDefault();
         this.hitStrings();
-      } else if (code === 'Enter') this.bowOut();
+      } else if (code === 'Enter') {
+        event.preventDefault();
+        this.bowOut();
+      }
       return;
     }
-    if (this.stage === 'shed' && (code === 'ArrowLeft' || code === 'ArrowRight' || code === 'Tab')) {
+    if (this.stage === 'shed' && event.target instanceof HTMLButtonElement) {
+      // Enter selects the focused mode. Space starts only once that mode is selected.
+      if (code === 'Enter' || (code === 'Space' && event.target !== this.modeEls.get(this.mode))) return;
+    }
+    if (this.stage === 'shed' && (code === 'ArrowLeft' || code === 'ArrowRight')) {
       event.preventDefault();
       this.pickMode(this.mode === 'soft' ? 'hard' : 'soft');
+      this.modeEls.get(this.mode)?.focus({ preventScroll: true });
       audio.play('click');
       return;
     }
@@ -596,22 +872,103 @@ export class FinaleScene implements Scene {
     const chord = (TRAP_KEY_CODES as readonly string[]).indexOf(code);
     const held = this.chords.indexOf(chord);
     if (held >= 0) this.chords.splice(held, 1);
+    if (this.stage === 'practice' && chord === 0) this.spaceEl.classList.remove('hit');
   }
 
   onBlur(): void {
+    if (this.stage === 'jam' || this.stage === 'shed' || this.stage === 'practice' || this.stage === 'letter') this.pause(true);
+  }
+
+  // The song and its fallback clock advance independently of the scene loop.
+  // Opening the guide over the pause menu must leave that pause in charge.
+  onHelpOpen(): void {
+    if (this.stage !== 'jam' || this.pausedAt !== null || this.left) return;
+    this.helpAt = performance.now();
+    audio.setMusicPaused(true);
+  }
+
+  onHelpClose(): void {
+    if (this.helpAt === null) return;
+    this.resumeSong(this.helpAt);
+    this.helpAt = null;
+  }
+
+  private resumeSong(since: number): void {
+    this.startedAt += performance.now() - since;
+    audio.setMusicPaused(false);
+  }
+
+  private pause(auto: boolean, finishSong = false): void {
+    if (this.left || this.pausedAt !== null) return;
+    this.pausedAt = performance.now();
     this.chords.length = 0;
+    if (this.stage === 'practice') this.spaceEl.classList.remove('hit');
+    this.keyEls.forEach(key => key.classList.remove('held'));
+    if (this.stage === 'jam') audio.setMusicPaused(true);
+    hush();
+    if (finishSong) {
+      this.pauseMenu.open(() => this.resume(), () => {
+        this.resume();
+        this.go('swarm');
+      }, false, line('Couper le moteur', 'Cut the engine'), {
+        title: line('La main sur le contact', 'Hand on the ignition'),
+        note: line('Il reste du morceau. Si tu tournes la clé maintenant, le riff s’arrête ici.', 'There’s music left. Turn the key now and this is where the riff ends.'),
+        resume: line('Reprendre le riff', 'Keep playing'),
+      });
+      return;
+    }
+    this.pauseMenu.open(() => this.resume(), () => this.leave(), auto, S().finale.leaveSong);
+  }
+
+  /** Out through the pause menu. The run is over all the same: the end screen gets what was reached. */
+  private leave(): void {
+    const stage = this.stage as LeftStage;
+    if (keptOnLeaving(stage).song) this.keepSong();
+    else this.ending = this.remember();
+    // The end text, even reopened later, must know whether the song was ever played.
+    if (this.app.state && leftBeforeSong(this.app.state, stage, Boolean(this.options.encore)) !== this.app.state) {
+      this.app.state = leftBeforeSong(this.app.state, stage, Boolean(this.options.encore));
+      this.app.save();
+    }
+    this.left = true;
+    goEnd(this.app, this.ending);
+  }
+
+  private speakCue(id: JamCue): void {
+    const duration = say(id, { interrupt: true });
+    this.cue = { id, until: this.time + duration };
+  }
+
+  private resume(): void {
+    if (this.left || this.pausedAt === null) return;
+    if (this.stage === 'jam') this.resumeSong(this.pausedAt);
+    this.pausedAt = null;
+    this.pauseMenu.close();
+    if (this.cue && this.time < this.cue.until) this.speakCue(this.cue.id);
+    if (this.stage === 'jam') {
+      if (this.labelsChanged) this.buildJamHud();
+      this.labelsChanged = false;
+      this.root.focus();
+    }
   }
 
   onKeyLabels(): void {
-    if (this.stage === 'jam') this.buildJamHud();
+    if (this.stage === 'practice') { this.buildPractice(); return; }
+    if (this.stage !== 'jam') return;
+    if (this.pausedAt !== null) this.labelsChanged = true;
+    else this.buildJamHud();
   }
 
   // ───────────────────────────── Loop ─────────────────────────────
 
   update(dt: number): void {
-    if (this.left) return;
+    if (this.opening?.dialog.open) return;
+    if (this.left || this.pausedAt !== null) return;
     this.time += dt;
     this.stageTime += dt;
+    // The shed's inspection points refer to the wide shot, after the sticker insert.
+    if (this.stage === 'shed' && this.opening?.layer.inert && this.stageTime >= 3.55)
+      this.opening.layer.inert = false;
     this.shake = Math.max(0, this.shake - dt * 30);
     this.red = Math.max(0, this.red - dt * 0.9);
     for (let i = this.queue.length - 1; i >= 0; i--) {
@@ -622,7 +979,7 @@ export class FinaleScene implements Scene {
       }
     }
     if (this.stage === 'jam') this.updateJam(dt);
-    else if (this.stageTime >= SECONDS[this.stage]) this.advance();
+    else if (this.stage !== 'practice' && this.stageTime >= SECONDS[this.stage]) this.advance();
     // The door goes on being hit while it holds.
     if (this.stage === 'fall' && Math.floor(this.stageTime / 0.55) !== Math.floor((this.stageTime - dt) / 0.55)) {
       audio.play('door');
@@ -642,7 +999,7 @@ export class FinaleScene implements Scene {
         }
       }
     }
-    if (this.stage === 'shed' && this.stageTime > 3.5) {
+    if (this.stage === 'shed' && (this.carriesLetter || this.stageTime > 3.5)) {
       // The engine has caught: the whole shed shakes with it, and it smokes.
       this.shake = Math.max(this.shake, 2.5);
       if ((this.smokeDue -= dt) <= 0) {
@@ -693,7 +1050,6 @@ export class FinaleScene implements Scene {
   private drawJam(ctx: CanvasRenderingContext2D): void {
     const now = this.now;
     const beat = 60 / FINALE.bpm;
-    const onBeat = 1 - (((now - FINALE.offset) % beat) + beat) % beat / beat;
 
     // The lane, scrolled past: the picture and its mirror image, side by side for ever.
     const art = sprite('plate_finale_run');
@@ -713,8 +1069,8 @@ export class FinaleScene implements Scene {
       ctx.drawImage(art.img, 0, 0, width, height);
       ctx.restore();
     }
-    if (this.dawn) this.daybreak(ctx, 0.75);
-    else this.veil(ctx, '#06070d', 0.22);
+    this.daybreak(ctx, 0.75);
+    if (remembers(this.state, 'lights')) drawRig(ctx, now);
 
     // Headlights.
     const cone = ctx.createLinearGradient(BLADE_X - 60, 0, BLADE_X + 620, 0);
@@ -731,7 +1087,7 @@ export class FinaleScene implements Scene {
     // Everything standing on the lane, the furthest first.
     const walking = (walker: Walker): void => {
       const frame = WALK_CYCLE[Math.floor(walker.phase) % WALK_CYCLE.length] as string;
-      const base = `${walker.kind.key}_front`;
+      const base = `en_${walker.kind.type}_front`;
       const stride = sprite(`${base}_a`);
       const pose = sprite(`${base}_${frame}`) ?? stride ?? sprite(base);
       if (!pose) return;
@@ -748,6 +1104,14 @@ export class FinaleScene implements Scene {
         ctx.beginPath();
         ctx.ellipse(0, 0, w * 0.34, 7, 0, 0, Math.PI * 2);
         ctx.fill();
+        if (drawMobStride(ctx, walker.kind.type, (walker.phase % WALK_CYCLE.length) / WALK_CYCLE.length, standing)) {
+          ctx.restore();
+          return;
+        }
+      }
+      if (walker.thrown && drawThrown(ctx, walker.kind.type, walker.thrown, standing)) {
+        ctx.restore();
+        return;
       }
       ctx.translate(0, -lift - h / 2);
       if (walker.thrown) ctx.rotate(walker.thrown.angle);
@@ -758,19 +1122,23 @@ export class FinaleScene implements Scene {
     const ahead = this.walkers.filter((w) => !w.thrown && w.groundY > GROUND + 6).sort((a, b) => a.groundY - b.groundY);
     behind.forEach(walking);
 
-    // The mower: shaking with its engine, nodding with the beat, kicked forward by a good chord.
-    const rider = sprite(this.oneArmed ? 'finale_mower_rider_one_arm' : 'finale_mower_rider');
-    if (rider) {
+    // The mower: shaking with its engine, kicked forward by a good chord. Its rider strikes the strings when the
+    // player does, painted cel by cel, and waits with his hand raised when the player does not; without that
+    // atlas, the still painting.
+    const atlas = sprite('finale_strum_atlas');
+    const rider = atlas ? null : sprite(this.oneArmed ? 'finale_mower_rider_one_arm' : 'finale_mower_rider');
+    if (atlas || rider) {
       const h = MOWER.height * (1 + this.punch * 0.035);
-      const w = (rider.w / rider.h) * h;
+      const w = rider ? (rider.w / rider.h) * h : (STRUM.mower.w / STRUM.mower.h) * h;
       ctx.save();
       ctx.translate(MOWER.x + this.punch * 10, GROUND + 14 + Math.sin(this.time * 46) * 1.4);
-      ctx.rotate(-0.012 * onBeat * onBeat - this.punch * 0.02);
+      ctx.rotate(-this.punch * 0.02);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.beginPath();
       ctx.ellipse(10, -4, w * 0.44, 12, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.drawImage(rider.img, -w / 2, -h, w, h);
+      if (atlas) drawStrummingRider(ctx, atlas, this.oneArmed, h, riderFrame(this.stroke, (now - FINALE.offset) / beat, calmMotion(), this.time - this.lastStroke));
+      else if (rider) ctx.drawImage(rider.img, -w / 2, -h, w, h);
       ctx.restore();
     }
     ahead.forEach(walking);
@@ -790,30 +1158,42 @@ export class FinaleScene implements Scene {
     this.atmo.drawFront(ctx);
     this.veil(ctx, '#fff', this.flash);
 
-    // The notes: coming in from the right along the top, due at the ring.
-    ctx.fillStyle = 'rgba(6, 6, 10, 0.62)';
-    ctx.fillRect(0, LANE.y - 36, STAGE_W, 72);
+    this.band?.window(ctx, now);
+  }
+
+  /** Keep the timing target steady when a chord shakes the garden. Grow the
+   * letters on small screens without moving the beat or shortening the lead. */
+  private drawChart(ctx: CanvasRenderingContext2D): void {
+    const now = this.now;
+    const beat = 60 / FINALE.bpm;
+    const onBeat = 1 - (((now - FINALE.offset) % beat) + beat) % beat / beat;
+    const scale = Math.min(innerWidth / STAGE_W, innerHeight / STAGE_H);
+    const font = Math.max(26, Math.min(56, Math.round(14 / scale)));
+    const half = Math.round(font * .8);
+    const lane = half + 15;
+    ctx.fillStyle = 'rgba(6, 6, 10, 0.72)';
+    ctx.fillRect(0, LANE.y - lane, STAGE_W, lane * 2);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     for (let b = Math.ceil((now - FINALE.offset) / beat); ; b++) {
       const x = LANE.hitX + (FINALE.offset + b * beat - now) * this.laneSpeed;
       if (x > STAGE_W) break;
-      ctx.fillRect(x - 1, LANE.y - 36, 2, 72);
+      ctx.fillRect(x - 1, LANE.y - lane, 2, lane * 2);
     }
     const labels = trapKeyLabels();
-    ctx.font = "700 26px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif";
+    ctx.font = `700 ${font}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = this.jam.next; i < this.chart.length; i++) {
       const note = this.chart[i] as Note;
       const x = LANE.hitX + (note.time - now) * this.laneSpeed;
-      if (x > STAGE_W + 30) break;
+      if (x > STAGE_W + half + 20) break;
       // The last one is the final chord: bigger, and ringed.
-      const size = i === this.chart.length - 1 ? 30 : 21;
+      const size = i === this.chart.length - 1 ? half + 9 : half;
       ctx.fillStyle = CHORD_COLORS[note.chord] ?? '#fff';
       ctx.beginPath();
       ctx.roundRect(x - size, LANE.y - size, size * 2, size * 2, 9);
       ctx.fill();
-      if (size > 21) {
+      if (size > half) {
         ctx.strokeStyle = '#fff6e0';
         ctx.lineWidth = 3 + onBeat * 3;
         ctx.beginPath();
@@ -826,24 +1206,20 @@ export class FinaleScene implements Scene {
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 4 + onBeat * onBeat * 4;
     ctx.beginPath();
-    ctx.roundRect(LANE.hitX - 27, LANE.y - 27, 54, 54, 12);
+    const ring = half + 6;
+    ctx.roundRect(LANE.hitX - ring, LANE.y - ring, ring * 2, ring * 2, 12);
     ctx.stroke();
     for (const pop of this.pops) {
-      const t = pop.age / popLife(pop);
+      const t = pop.age / POP_LIFE;
       ctx.globalAlpha = 1 - t * t;
+      // Clear of the score and touch controls even on a short landscape screen.
+      const rise = calmMotion() ? 0 : t;
+      const y = 418 - rise * 20;
+      ctx.font = `700 ${Math.round(78 + rise * 26)}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.fillText(pop.text, STAGE_W / 2 + 104, y + 4, 872);
       ctx.fillStyle = pop.color;
-      if (pop.big) {
-        // Across the middle of the picture, growing as it fades.
-        ctx.font = `700 ${Math.round(78 + t * 26)}px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif`;
-        // A hard drop shadow: no blur.
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-        ctx.fillText(pop.text, STAGE_W / 2 + 124, 276 - t * 20);
-        ctx.fillStyle = pop.color;
-        ctx.fillText(pop.text, STAGE_W / 2 + 120, 272 - t * 20);
-      } else {
-        ctx.font = "700 34px 'DIN Condensed', 'Bahnschrift Condensed', 'Arial Narrow', sans-serif";
-        ctx.fillText(pop.text, LANE.hitX + 40, LANE.y + 62 + t * 18);
-      }
+      ctx.fillText(pop.text, STAGE_W / 2 + 100, y, 872);
       ctx.globalAlpha = 1;
     }
     ctx.textAlign = 'left';
@@ -860,12 +1236,17 @@ export class FinaleScene implements Scene {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
     ctx.save();
-    ctx.translate((Math.random() * 2 - 1) * this.shake, (Math.random() * 2 - 1) * this.shake);
+    const still = calmMotion();
+    if (!still && this.shake > 0) {
+      const x = .68 * Math.sin(this.time * 38) + .28 * Math.sin(this.time * 57);
+      const y = .57 * Math.sin(this.time * 47 + .5);
+      ctx.translate(x * this.shake, y * this.shake);
+    }
     const t = this.stageTime;
     // Leaving the desk (or the garden at dawn) and landing on the next picture is one turn of the head, not a cut.
     const out = this.stage === 'fall' || this.stage === 'dawn' ? clamp01((t - (SECONDS[this.stage] - WHIP)) / WHIP) : 0;
     const into = this.stage === 'devoured' || this.stage === 'shed' ? 1 - clamp01(t / WHIP) : 0;
-    const whip = out > 0 ? -out * out * STAGE_W : into * into * STAGE_W;
+    const whip = still ? 0 : out > 0 ? -out * out * STAGE_W : into * into * STAGE_W;
     const smeared = (draw: () => void): void => {
       if (whip === 0) {
         draw();
@@ -883,58 +1264,76 @@ export class FinaleScene implements Scene {
     switch (this.stage) {
       case 'dawn': {
         // The same garden twice: empty, then — without a cut — full.
-        const zoom = 1.02 + t * 0.008;
+        const zoom = still ? 1.02 : 1.02 + t * 0.008;
         const full = clamp01((t - DAWN.reveal) / DAWN.dissolve);
+        const there = full * full * (3 - 2 * full);
         smeared(() => {
-          drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
-          if (full > 0) drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: full * full * (3 - 2 * full) });
+          const quiet = drawPlate(ctx, 'plate_victory', { zoom, focusY: 0.45 });
+          const plate = (full > 0 ? drawPlate(ctx, 'plate_finale_dawn', { zoom, focusY: 0.45, alpha: there }) : null) ?? quiet;
+          if (!plate) return;
+          // Both paintings have her lectern on its side: not when she is still standing at it.
+          if (this.mayor === 'standing') clearLectern(ctx, plate, 1 - there);
+          drawDawnCrowd(ctx, plate, this.mayor, this.helped, there);
         });
         break;
       }
       case 'fall':
-        smeared(() => drawPlate(ctx, 'plate_control_room', { zoom: 1.06 + t * 0.02, focusY: 0.42, oneArmed: this.oneArmed }));
+        smeared(() => drawControlRoom(ctx, this.state, still ? 1.06 : 1.06 + t * .02, t));
         this.atmo.drawFront(ctx);
         break;
       case 'devoured': {
         // Turned round in the chair, and they are already at arm's length.
-        smeared(() => drawPlate(ctx, 'plate_finale_desk', { zoom: 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
+        smeared(() => drawPlate(ctx, this.deskPlate, { zoom: still ? 1.04 : 1.04 + t * 0.07, focusX: 0.55, focusY: 0.4 }));
         this.atmo.drawFront(ctx);
-        for (const grab of GRABS) {
+        for (const grab of this.grabs) {
           const since = t - grab.at;
           if (since <= 0) continue;
-          // In fast, then closer and closer.
-          const reach = 1 - Math.pow(1 - clamp01(since / 0.32), 3);
-          const closing = Math.min(1, since / 3);
-          drawArm(ctx, sprite(grab.key), { x: lerp(grab.tip.x, CENTRE.x, closing * 0.5) + Math.sin(this.time * 31 + grab.at * 9) * 4, y: lerp(grab.tip.y, CENTRE.y, closing * 0.4) }, { height: 720 + closing * 520, lean: grab.lean, reach, travel: 900 });
+          // In fast, then closer and closer, with a held gesture in reduced motion.
+          const reach = still ? 1 : 1 - Math.pow(1 - clamp01(since / 0.32), 3);
+          const closing = still ? .46 : Math.min(1, since / 3);
+          const tremor = still ? 0 : Math.sin(this.time * 31 + grab.at * 9) * 4;
+          drawArm(ctx, sprite(grab.key), { x: lerp(grab.tip.x, CENTRE.x, closing * 0.5) + tremor, y: lerp(grab.tip.y, CENTRE.y, closing * 0.4) }, { height: 720 + closing * 520, lean: grab.lean, reach, travel: 900 });
         }
         break;
       }
+      case 'letter':
+        if (!drawFinaleLetter(ctx, t)) drawPlate(ctx, 'plate_finale_shed');
+        this.daybreak(ctx, .22);
+        break;
       case 'shed': {
-        const start = clamp01((t - 3.5) / 0.6);
-        smeared(() => drawPlate(ctx, 'plate_finale_shed', { zoom: 1.2 - Math.min(1, t / 5) * 0.16, focusX: 0.55, focusY: 0.55 }));
-        if (this.dawn) this.daybreak(ctx, 0.6);
+        const start = this.carriesLetter ? 1 : clamp01((t - 3.5) / 0.6);
+        smeared(() => {
+          const zoom = still ? 1.04 : 1.2 - Math.min(1, t / 5) * 0.16;
+          const plate = drawPlate(ctx, 'plate_finale_shed', { zoom, focusX: 0.55, focusY: 0.55 });
+          if (plate && this.helped.includes('neighbour')) drawWatchingWindow(ctx, plate);
+        });
+        this.daybreak(ctx, 0.6);
         // The headlights come up with the engine.
-        if (start > 0) this.veil(ctx, '#ffdf9a', start * (0.1 + Math.sin(this.time * 38) * 0.03));
+        if (start > 0) this.veil(ctx, '#ffdf9a', start * (still ? .1 : .1 + Math.sin(this.time * 38) * .03));
         this.atmo.drawFront(ctx);
         // The two doors, thrown open from the middle.
-        const open = 1 - Math.pow(1 - clamp01((t - 0.15) / 0.55), 3);
-        if (open < 1) {
+        const open = still ? Number(t >= .34) : 1 - Math.pow(1 - clamp01((t - 0.15) / 0.55), 3);
+        if (!this.carriesLetter && open < 1) {
           ctx.fillStyle = '#060403';
           ctx.fillRect(0, 0, CENTRE.x * (1 - open), STAGE_H);
           ctx.fillRect(STAGE_W - CENTRE.x * (1 - open), 0, CENTRE.x * (1 - open), STAGE_H);
         }
+        this.band?.amp(ctx, t);
         break;
       }
+      case 'practice':
+        drawPlate(ctx, 'plate_finale_shed', { zoom: 1.04, focusX: .55, focusY: .55 });
+        break;
       case 'jam':
         this.drawJam(ctx);
         break;
       case 'swarm':
-        drawPlate(ctx, this.dawn ? SWARMED.dawn : SWARMED.night, { zoom: SWARMED.zoom(t), focusY: 0.5, oneArmed: this.oneArmed });
-        this.atmo.drawFront(ctx);
+        drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(still ? SECONDS.swarm : t), focusY: 0.5, oneArmed: this.oneArmed });
+        if (!still) this.atmo.drawFront(ctx, 0, clamp01((SECONDS.swarm - t) / .85));
         break;
     }
     ctx.restore();
-    this.veil(ctx, '#000', this.flicker * 0.5);
+    if (!still) this.veil(ctx, '#000', this.flicker * 0.5);
 
     this.veil(ctx, '#7a0d06', this.red * 0.55);
     if (this.stage === 'devoured') {
@@ -942,12 +1341,16 @@ export class FinaleScene implements Scene {
       this.veil(ctx, '#000', clamp01((t - 3.6) / 1.6));
     }
     if (this.stage === 'shed') this.veil(ctx, '#fff', clamp01((t - (SECONDS.shed - 0.35)) / 0.35));
-    if (this.stage === 'jam') this.veil(ctx, '#fff', 1 - this.clock / 0.4);
+    if (this.stage === 'jam') {
+      this.veil(ctx, '#fff', 1 - this.clock / 0.4);
+      this.drawChart(ctx);
+    }
     if (this.stage === 'dawn') this.veil(ctx, '#fff8e8', 1 - t / 0.9);
     if (this.stage === 'swarm') {
       this.veil(ctx, '#fff', 1 - t / 0.5);
-      // It does not go to black: the end screen holds this picture, this dark.
+      // Keep the frame for the recap when leaving early or replaying the song.
       this.veil(ctx, '#0a0604', 0.3 + clamp01((t - 5.5) / 3.2) * (SWARMED.veil - 0.3));
+      if (this.playedOut && !this.options.encore) this.veil(ctx, '#000', clamp01((t - 7) / 1.8));
     }
   }
 }

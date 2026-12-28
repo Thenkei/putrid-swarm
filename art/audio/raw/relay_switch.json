@@ -1,0 +1,15 @@
+{
+  "id": "relay_switch",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One heavy bat-handle toggle switch on an old steel radio cabinet thrown firmly upwards: a stiff spring resists, then one solid metallic clack as it seats. Very close, dry. Start immediately, all in the first half second. No hum, no voice, no music, no echo.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.5,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:09:51.393Z",
+  "bytes": 8820,
+  "sha256": "2fa92036ff923fc88d38d8529804c6f77daa113ff0fa2a2ce06436123d6341c6"
+}

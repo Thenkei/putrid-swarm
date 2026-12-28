@@ -1,0 +1,21 @@
+/*
+ * The Chief at his station (scenes/chief-station.ts), lived as the scenes of the house are (scenes/lived-scene.css):
+ * the station is the screen, what he does is told at its foot, the way back to the wagon is at the top left.
+ * The painting is square and shown whole.
+ */
+/* As wide as the screen, or as high as the picture's place above the strip the story is told over. */
+.chief-station .chief-picture { display:grid; place-items:start center; overflow:hidden; container-type:size; }
+.chief-frame { width:min(100cqw, calc(100cqh - 34px)); aspect-ratio:1; overflow:hidden; background:#35362d center / cover no-repeat; }
+.chief-cel { display:block; width:100%; height:100%; }
+.chief-frame.pale { filter:var(--pallor); }
+.chief-station .lived-story { height:auto; min-height:clamp(150px,25dvh,210px); max-height:50dvh; }
+.chief-station .chief-note { margin:6px auto 0; color:#d1c7aa; font:clamp(14px,2.3vh,18px)/1.4 Georgia,'Times New Roman',serif; text-wrap:pretty; }
+@media (orientation:portrait) {
+  /* A phone held upright shows the whole painting across its width, not a strip of it to slide. */
+  .lived.chief-station .lived-picture { height:auto; aspect-ratio:1; overflow:hidden; mask-image:none; }
+  .chief-frame { width:100cqw; }
+  .chief-station .lived-story { min-height:0; max-height:none; }
+}
+@media (orientation:landscape) and (max-height:480px) {
+  .chief-station .lived-story { min-height:clamp(96px,34dvh,150px); max-height:60dvh; }
+}

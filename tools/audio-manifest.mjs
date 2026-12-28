@@ -14,6 +14,7 @@ export const MODELS = {
 export const VOICES = {
   anchor: { id: 'm5U7XCsc8v988k2RJAqN', name: 'Manon' },
   hero: { id: 'DbbNuBL7lf62XwY7arQb', name: 'Hugo' },
+  neighbor: { id: 'A7zEkeWGohmgSvEAQHDG', name: 'Ash - Warm French Narrator' },
   mayor: { id: 'QMNPncWXVcTVhJ9rDEQO', name: 'Stephyra' },
   mail: { id: 'uFA9UGUhpwqGjVhz3lA2', name: 'Christine' },
   chief: { id: '5l4ttmr4SKNgi0HnOelT', name: 'Paul K' },
@@ -34,7 +35,195 @@ const loop = (id, seconds, text, extra = {}) => ({ id, kind: 'loop', seconds, te
 const music = (id, seconds, text, extra = {}) => ({ id, kind: 'music', seconds, text, gain: 1, ...extra });
 const voice = (id, role, text, extra = {}) => ({ id, kind: 'voice', role, text, stability: 0.45, similarity: 0.8, gain: 1, ...extra });
 
+// The generated take is a single short throttle pull. Overlap the exhaust pulses,
+// winding each one a little higher until the moped reaches the end of its lane.
+const mopedRun = [
+  'aresample=44100,asplit=6[a][b][c][d][e][f]',
+  '[a]atrim=end=0.39,asetpts=PTS-STARTPTS[a0]',
+  ...['b', 'c', 'd', 'e', 'f'].map((part, i) =>
+    `[${part}]atrim=start=0.06:end=0.42,asetpts=PTS-STARTPTS,asetrate=${Math.round(44100 * (1.03 + .09 * i))},aresample=44100[${part}0]`),
+  '[a0][b0]acrossfade=d=0.03[ab]',
+  '[ab][c0]acrossfade=d=0.03[abc]',
+  '[abc][d0]acrossfade=d=0.03[abcd]',
+  '[abcd][e0]acrossfade=d=0.03[abcde]',
+  '[abcde][f0]acrossfade=d=0.03',
+].join(';');
+
+// The floor takes the bass. A short crack carries on small speakers and the latch
+// gives the pump two distinct movements in the gap before the next shot.
+const houseShotgun = [
+  'aformat=channel_layouts=mono,volume=13dB,acompressor=threshold=0.15:ratio=3:attack=6:release=95[boom]',
+  'amovie=art/audio/raw/epic_tape.mp3,atrim=duration=0.14,highpass=f=430,lowpass=f=3500,afade=t=out:st=0.025:d=0.115,volume=0.85[crack]',
+  'amovie=art/audio/raw/ready.mp3,atrim=start=0.09:end=0.27,asetpts=PTS-STARTPTS,asplit[back][forward]',
+  '[back]lowpass=f=1550,volume=2.2,adelay=395[slide]',
+  '[forward]highpass=f=550,volume=2.8,adelay=525[latch]',
+  // A short floor resonance centred around 90 Hz, with a harmonic audible above 160 Hz.
+  "aevalsrc='exp(-13*t)*(0.56*sin(2*PI*(78*t+0.75*(1-exp(-35*t))))+0.25*sin(2*PI*167*t))':d=0.32:s=44100,afade=t=in:d=0.003[floor]",
+  '[boom][floor][crack][slide][latch]amix=inputs=5:duration=first:dropout_transition=0,aformat=channel_layouts=mono,volume=8,alimiter=limit=0.86:attack=2:release=35',
+].join(';');
+
+// Bring the play key and the capstan run-up together on the first arcade frame.
+const vhsTransport = [
+  'asplit[key][motor]',
+  '[key]atrim=start=0.14:end=0.245,asetpts=PTS-STARTPTS[keyDown]',
+  '[motor]atrim=start=1.06:end=2.29,asetpts=PTS-STARTPTS,atempo=1.7,afade=t=out:st=0.61:d=0.1[spin]',
+  '[keyDown][spin]concat=n=2:v=0:a=1',
+].join(';');
+
+const vhsEjection = [
+  'asplit=3[key][motor][tray]',
+  '[key]atrim=start=0.09:end=0.22,asetpts=PTS-STARTPTS,volume=0.60[release]',
+  '[motor]atrim=start=1.71:end=2.30,asetpts=PTS-STARTPTS,atempo=1.6,volume=2.8[whirr]',
+  '[tray]atrim=start=2.38:end=2.78,asetpts=PTS-STARTPTS,atempo=1.24,volume=1.45[clunk]',
+  '[release][whirr][clunk]concat=n=3:v=0:a=1',
+].join(';');
+
+// Keep the insect and wind passages. The calls in the original night bed
+// would otherwise play irrespective of whether the yard was clear.
+const quietNightBed = [
+  'asplit=3[a][b][c]',
+  '[a]atrim=start=2.4:end=5.2,asetpts=PTS-STARTPTS,afade=t=out:st=2.765:d=0.035[first]',
+  '[b]atrim=start=7.2:end=11.2,asetpts=PTS-STARTPTS,afade=t=in:d=0.035,afade=t=out:st=3.965:d=0.035[second]',
+  '[c]atrim=start=14:end=21.9,asetpts=PTS-STARTPTS,afade=t=in:d=0.035[tail]',
+  '[first][second][tail]concat=n=3:v=0:a=1',
+].join(';');
+
 export const AUDIO = [
+  sfx('chief_pocket', .85, 'One tiny close foley gesture of slipping an old brass whistle into a worn work trouser pocket. A short soft dry rustle of coarse cotton, a little leather lanyard brushing a seam, one quiet muted brass tap inside fabric, then stillness. All in the first second. Absolutely no blown whistle, high ringing, keys jingling, voices, movement afterwards, music or ambience.', { gain: .78, peak: -10, maxSeconds: .85, tail: .06 }),
+  sfx('chief_watch', .24, 'A single close dry foley of a worn police pocket watch being snapped shut by a thumb. One tiny soft metal hinge movement then a decisive crisp high double click of the lid seating against brass. Intimate, easily recognizable from a desk or a quiet garden, no repeat. Start instantly, done in a quarter second. No clock ticking, background, footsteps, music, voices or echo.', {
+    // Keep the hinge and the lid seating, close together like one movement of the thumb.
+    edit: 'asplit=2[a][b];[a]atrim=end=0.095,asetpts=PTS-STARTPTS,volume=0.58[hinge];[b]atrim=start=1.50:end=1.63,asetpts=PTS-STARTPTS[seat];[hinge][seat]concat=n=2:v=0:a=1',
+    gain: .95, peak: -5, maxSeconds: .24, tail: .018,
+  }),
+  sfx('chief_dawn_whistle', 1.05, "A single hesitant breath blown into an old metal pea whistle, close and exposed in a quiet French country garden. Air leaks at first, then a brief clear slightly wavering policeman's whistle, tapering off as a tired man runs out of breath. One tentative short note in less than a second. No second blast, voices, birds, echo or music. Isolated clean game foley.", {
+    // Hugo tries a single, breath-led note on the Chief's old whistle.
+    edit: 'atrim=start=0.83:end=1.91,asetpts=PTS-STARTPTS', gain: .66, peak: -8, maxSeconds: 1.05, tail: .075,
+  }),
+  sfx('mechanic_chain', 1, 'One second of close dry game foley. An old garage chain hoist being pulled hand over hand, four irregular sharp metallic link clatters over a pulley, ending in a tiny distinct seating tick as slack runs out. Abruptly completely still. Start immediately. No voice, music, engine, dropped weight, bass impact or reverb.', {
+    // Spaces between four real link sounds let the final seating tick fall into silence.
+    edit: [
+      'asplit=4[a][b][c][d]',
+      '[a]atrim=start=0.27:end=0.44,asetpts=PTS-STARTPTS,afade=t=out:st=0.15:d=0.02,apad,atrim=end=0.23[first]',
+      '[b]atrim=start=0.69:end=0.89,asetpts=PTS-STARTPTS,afade=t=out:st=0.18:d=0.02,apad,atrim=end=0.30[second]',
+      '[c]atrim=start=1.36:end=1.51,asetpts=PTS-STARTPTS,afade=t=out:st=0.13:d=0.02,apad,atrim=end=0.33[third]',
+      '[d]atrim=start=1.675:end=1.80,asetpts=PTS-STARTPTS[seat]',
+      '[first][second][third][seat]concat=n=4:v=0:a=1,atempo=1.36',
+    ].join(';'),
+    gain: .95, peak: -4, maxSeconds: .72, tail: .018,
+  }),
+  sfx('baker_bowl_slide', 1, 'One quiet close-miked Foley gesture lasting about one second. An empty chipped enamel soup bowl is gently pushed across the dusty packed-earth floor of an old wooden shed. A gritty low scrape travels a short distance, a few grains tick against thin metal, then a tiny hollow wobble as the bowl settles. Intimate and tentative, softly made by a tired hand. No spoon or water, no falling impact, no voice, no music or ambience.', { peak: -8, gain: .78, maxSeconds: 1, tail: .07 }),
+  sfx('camper_zip', 1.45, 'Isolated close Foley, one old metal zipper on a rust-orange fleece jacket chest pocket, a distinctive double pull lasting 1.2 seconds in total. First a short raspy zrrt which catches abruptly, a short still hesitation, then a longer descending zrrrrip and a delicate little brass tab tick. Two clearly separate pulls, the second releases. Dry soft fabric under it. Start immediately. No speech, footsteps, ambience, music or other objects.', {
+    // The tight teeth hold between pulls. Keep the hesitation audible even through the CB filter.
+    edit: "volume='1-0.9*max(0,min(1,min((t-0.23)/0.04,(0.4-t)/0.04)))':eval=frame",
+    peak: -6, gain: .90, maxSeconds: 1.45, tail: .07,
+  }),
+  sfx('camper_breath', 0.9, 'Very short isolated natural Foley, under one second. A middle aged man quietly inhaling through his nose while his hiking jacket sleeve brushes his wrist, a momentary catch in the middle of the breath, then suppresses it. Intimate, discreet, dry close microphone, suitable as a small radio story clue. No words, cough, gasp, growl, static, music or background.', { peak: -6, gain: .90, maxSeconds: 0.9, tail: .07 }),
+  sfx('camper_inside_knock', 0.95, 'Single isolated heavy muffled wooden thud, a shoulder bumps against the inside face of a shut thick timber back door. A short woody low-mid wall resonance with just a tiny latch chatter at the end. The recording position is on the outside, so the impact is dull and enclosed. One impact only, less than one second. No knocking pattern, footsteps, voice, music or outside ambience.', { peak: -6, gain: .90, maxSeconds: 0.95, tail: .07 }),
+  sfx('letter_fold', .8, 'One short close-miked paper Foley, about three quarters of a second. A careful hand folds a single old sheet of dry airmail paper back along its existing crease. A soft papery sweep followed immediately by the short crisp whisper of a thumb smoothing the fold, then silence. Intimate, understated, warm. No tearing, crumpling, envelope ripping, percussion, voice, music or room ambience.', { peak: -8, gain: .8, maxSeconds: .8, tail: .055 }),
+  sfx("owl_call", 1.5, "One real tawny owl in a French farmyard at night, a single rounded low woody hoo-oo, with a softly wavering second syllable. From a nearby tree, intimate but outdoors. Begins immediately, finishes in a second and a half, isolated clean recording. No other birds, wildlife, crickets, music or voice.", { gain: 0.79, peak: -5, maxSeconds: 1.5, tail: .085 }),
+  sfx("hedge_leaves", 1.1, "One small animal brushes past a patch of dry hazel leaves in a still French hedge. A soft papery shiver travelling through a few leaves, short swish then settle within one second. Quiet isolated close field foley. No footsteps, twigs breaking, bird calls, wind bed, voice or music.", { gain: 0.66, peak: -6, maxSeconds: 1.1, tail: .085, edit: 'highpass=f=190' }),
+  sfx("hedge_twig", 0.65, "A single little dry twig snaps delicately under a small unseen animal in the grass. Fine woody tick, then the soft end of the twig taps a leaf. Small-scale, intimate, quiet, compact, finished in half a second. No falling tree, heavy footstep, gunshot, music, voice or ambience.", { gain: 0.69, peak: -6, maxSeconds: 0.52, tail: .06, edit: 'aformat=channel_layouts=mono,highpass=f=140,lowpass=f=5600,volume=8dB,acompressor=threshold=0.085:ratio=3:attack=1:release=38' }),
+  sfx('bolt_slide', 0.55, "One short gritty scrape of an old iron barrel bolt pushed a few centimetres along a wooden farmhouse door. Starts moving immediately, intimate low rasp of steel against its guides, fades out cleanly. No closing impact, knocking, room tone, voices or music.", { gain: 0.55, peak: -6, maxSeconds: 0.55, tail: .045 }),
+  sfx('bolt_seat', 0.55, "Single thick iron barrel bolt seating in its keeper on an old oak door. Immediate compact, weighty metal-on-metal ka-chunk with a tiny wooden resonance. Less than half a second. Isolated dry foley, no jingling keys or door slam.", { gain: 0.8, peak: -4, maxSeconds: 0.55, tail: .045 }),
+  sfx('photo_dip', 0.65, "Close quiet darkroom foley. One small sheet of stiff photographic paper touches a shallow enamel tray of water and slides under the surface. Delicate paper-edge skiff and low soft slosh in one gesture, stops in half a second. No running water, pouring, large splash, music or voice.", { edit: 'atrim=start=0.48:end=1.2,asetpts=PTS-STARTPTS,atempo=1.12', gain: 0.7, peak: -6, maxSeconds: 0.65, tail: .045 }),
+  sfx('photo_lift', 0.78, "One wet photographic print lifted from a shallow darkroom tray. A soft sticky peel from the water and two small clear droplets falling back into the tray. Start immediately, delicate quiet close dry Foley. Complete in three quarters of a second, no running water or background.", { gain: 0.72, peak: -6, maxSeconds: 0.78, tail: .045 }),
+  sfx('vhs_play', 0.85, "Close mechanical one-shot of a 1980s domestic VHS deck engaging PLAY. A solid plastic key clack, followed by a low short motor whirr spinning up as the tape threads. Tactile worn mechanism, finished in under one second. No beep, television static, music or speech.", { edit: vhsTransport, gain: 0.73, peak: -5, maxSeconds: 0.85, tail: .045 }),
+  sfx('vhs_eject', 0.85, "Isolated sound of a 1980s VHS player ejecting a cassette. Start with the little motor winding down, then the tape carriage rises with a very distinct hollow plastic double clunk and stops. Compact 0.8 second close mechanical foley, no beep, music or speech.", { edit: vhsEjection, gain: 0.74, peak: -5, maxSeconds: 0.85, tail: .045 }),
+  sfx('moped_door', .75, 'One quiet close-miked wooden shed door opening, isolated French rural game Foley. Start immediately with a distinct small iron thumb latch lifting out of its keeper: click-clack. A short worn hinge creaks upward as the timber door swings open. The sound settles cleanly within seven tenths of a second. Intimate, tangible and dry, no slam, closing sound, impact, footsteps, motor, music, or background.', { edit: 'atrim=start=0.12:end=0.74,asetpts=PTS-STARTPTS,volume=16dB,atempo=0.67', peak: -8, gain: .76, maxSeconds: .72, tail: .055 }),
+  sfx('epic_flare', 0.65, 'A single 0.65 second burst of stylized fire for a retro French horror videogame, close dry gas ignition fwoomp and a crisp rushing flame tail, isolated sound effect, no ambience or speech.', { peak: -5, gain: 0.78, maxSeconds: 0.68 }),
+  sfx('epic_mob', 1.65, 'Isolated arcade game vehicle cue, 1.6 seconds of rapid acceleration on a scrappy old French two-stroke moped. Immediate dry put-put-put kick, then a rising raspy, nasal engine buzz as the tiny machine races down a lane. Front-loaded start, quick rev increase already within its first second, high rev by 1.4 seconds. Motor only. No horn, crash, impact, blast, background, music, or voice.', { edit: mopedRun, peak: -8, gain: .78, maxSeconds: 1.64, tail: .045 }),
+  sfx('epic_mob_blast', 1, 'Single stylized cartoon arcade explosion from a 1980s French horror-comedy game. Immediate bold short low drum whump and crunchy torn-paper crack, followed by a handful of descending metallic junk clatters rattling to rest. One cohesive slightly absurd cabinet impact, punchy and dry, around 0.85 seconds. No motor, horn, siren, voices, music, or lingering ambience.', { peak: -7, gain: .85, maxSeconds: .96, tail: .09 }),
+  sfx('epic_tape', 3, 'One single dry, explosive arcade machine-gun shot sampled for a gritty 1980s action tape. One front-loaded sharp broadband crack fused with a compact low drum-like thump and a tight metallic clack just behind it. One trigger pull. The sound is spent within 0.12 seconds followed by silence. Close mono arcade cabinet sample, percussive, mildly gritty. No laser chirp, pitched sweep, music, echo, voice or extra shots.', { peak: -4, gain: 0.65, maxSeconds: 0.125, tail: 0.018 }),
+  sfx('epic_pack', 2, 'A young wolf cub gives one questioning high whine from nearby, followed by a low soft answering howl in a French orchard at night. Two seconds of clean isolated animal foley, no music.', { peak: -5, gain: 0.72 }),
+  sfx('cub_whine_1', 1.1, 'One frightened wolf cub gives a single short high thin whimper, almost a squeak, close and quiet in a damp wood at night. It starts at once and is over within a second. Clean isolated animal recording. No howl, bark, growl, other animals, wind, music or voice.', { peak: -6, gain: 0.7, maxSeconds: 1.1, tail: .12 }),
+  sfx('cub_whine_2', 1.4, 'One frightened wolf cub gives two small trembling whines in one breath, the second lower and dying away, close and quiet in a damp wood at night. It starts at once and is over in a little more than a second. Clean isolated animal recording. No howl, bark, growl, other animals, wind, music or voice.', { peak: -6, gain: 0.7, maxSeconds: 1.4, tail: .15 }),
+  sfx('wolf_lunge', 1.3, 'One large adult wolf attacks: an explosive deep snarling roar with a hard snap of jaws, bursting out at once and cut short within a second. Close, dry, ferocious. Clean isolated animal recording. No howl, whine, human voice, music or echo.', { peak: -4, gain: 0.85, maxSeconds: 1.3, tail: .15 }),
+  sfx('wolf_howl', 4, 'One adult wolf howls once in a forest at night, some distance away: a single long low howl that rises, holds and falls away among the trees. Lonely and natural, no pack answering. Clean isolated animal recording. No whine, bark, wind, crickets, music or voice.', { peak: -6, gain: 0.7, tail: .6 }),
+  sfx('moped_blade_contact', .5, 'One single very short dry metallic scrape on an old moped fork, followed immediately by one small muted spring clack. Close rural comedy game Foley under an existing motor track. Crisp onset, slightly raspy midrange, quick natural stop, half a second. Isolated, no voices, no engine or music.', { peak: -5, gain: .86, maxSeconds: .48, tail: .045 }),
+  voice('vo_moped_discovery', 'hero', '[conversational] Ah tiens, c’est pas la mob de Gérard ? Depuis le temps qu’on le voit dessus… [dryly] Surtout pour aller au bar. [thoughtful] Tiens… Si les clés traînent encore dans le coin, ça me donne une idée.', { peak: -4 }),
+  voice('vo_moped_load', 'hero', '[matter-of-fact] Allez, on l’embarque.', { peak: -4 }),
+  voice('vo_moped_alibi', 'hero', '[dryly] Bon. Pour Gérard, on dit qu’on l’a pas trouvée.', { peak: -4 }),
+  voice('vo_epic_stove', 'hero', '[dryly] Bon. Ce soir, on mange froid.', { peak: -4 }),
+  // The page pinned to the snack's wall: he preaches, then comes to terms with himself in the same breath.
+  voice('vo_stove_napalm', 'hero', '[disgusted, low] Du napalm. Sur des gens. Quelle saloperie. [pause] [dryly] Bon. Griller du zombie, par contre, ça me va.', { peak: -4 }),
+  voice('vo_stove_idea', 'hero', '[thoughtful] Un réservoir, un tuyau, une lance. [slowly] Une bouteille de gaz, un tuyau… et une gazinière qui crache. [wry] Ça me donne une idée.', { peak: -4 }),
+  // The kitchen taken apart, then the porch: the bottle runs dry, the door has shut, and the key will not hold still.
+  voice('vo_stove_rig', 'hero', '[dryly, taking stock] Une gazinière, une ceinture, une tringle à rideaux. [pause] [deadpan] Si ça saute, au moins, ça ira vite.', { peak: -4 }),
+  voice('vo_stove_empty', 'hero', '[flat, out of breath] Vide. [sighs] Évidemment. [urgent, low] Bon. On rentre.', { peak: -4 }),
+  voice('vo_stove_close', 'hero', '[startled, sharp] Trop près. [louder, panicked] Trop près ! [urgent] On rentre !', { peak: -4 }),
+  voice('vo_stove_key', 'hero', '[panicked, muttering fast] La clé. La clé, la clé, la clé…', { peak: -4 }),
+  voice('vo_stove_miss_1', 'hero', '[exasperated, hissing at his own hand] Mais tremble pas !', { peak: -4 }),
+  voice('vo_stove_miss_2', 'hero', '[tense, under his breath] Allez, allez, allez…', { peak: -4 }),
+  voice('vo_stove_miss_3', 'hero', '[frightened, strained] Pas maintenant. Pas maintenant !', { peak: -4 }),
+  voice('vo_stove_in', 'hero', '[out of breath, relieved] Dedans. [short pause] Verrou. [long exhale] [flat] Plus jamais.', { peak: -4 }),
+  voice('vo_epic_pack', 'hero', '[whispering] Attends. Y a un petit sous la grille.', { peak: -4 }),
+  voice('vo_moon_threshold', 'hero', '[quietly] Ils l’ont tous suivi. Si je fais rien, ce petit loup va mourir. [hesitates] Et moi… est-ce que j’ai envie de mourir ce soir ?', { peak: -4 }),
+  // Day 3, at the foot of the grocery's till: the cook's print of Hugo's own ashtray, read for the first time. Said once a run.
+  voice('vo_lamp_print', 'hero', '[flatly, recognising it] Mon cendrier. [pause] [dryly] Pris de chez lui. [deadpan, under his breath] Bon à savoir.', { peak: -4 }),
+  // The rented film of night 4 (core/tape.ts): the sleeve read at the post office, then, at the red gate, the tape
+  // stuck in the recorder or rewound. Each said once a run.
+  voice('vo_tape_sleeve', 'hero', '[grumbling, mimicking the label] Non rendue, non rendue… [pause] [dryly, defensive] Elle est pas perdue. [flatly] Elle est chez moi.', { peak: -4 }),
+  // The sleeve pocketed at the post office: what he means to do with the film, and when. Said once, as he takes it.
+  voice('vo_tape_tonight', 'hero', '[under his breath, almost pleased with himself] Ce soir, avant qu’ils rappliquent… [short pause] [dryly, savouring it] je me la passe enfin.', { peak: -4 }),
+  voice('vo_tape_jam', 'hero', '[flat, resigned] Bon. [short pause] [dryly] Mamie attendra.', { peak: -4 }),
+  voice('vo_tape_rewound', 'hero', '[satisfied, dryly] Rembobinée. [pause] [defiant, under his breath] Qu’ils viennent me la réclamer, maintenant.', { peak: -4 }),
+  voice('vo_epic_neighbor', 'hero', '[quietly] Ça y est. Il a rallumé sa cuisine.', { peak: -4 }),
+  voice('vo_epic_neighbor_relay', 'neighbor', '[relieved, quietly] Je te reçois. De ma fenêtre, je vois ta porte arrière. Je veille.', { fx: 'radio', peak: -4 }),
+  // ───────────── The relay of the last night: Hugo at the instrument, and the set coming back to life ─────────────
+  voice('vo_relay_open', 'hero', '[low, focused] Le relais de la ferme du haut. Dernière nuit. Si quelqu’un écoute encore, c’est maintenant.', { peak: -4 }),
+  voice('vo_relay_how', 'hero', '[matter-of-fact] Le trait plein, c’est moi. Je le cale sur les pointillés, et je bascule sur OK.', { peak: -4 }),
+  voice('vo_relay_again_1', 'hero', '[matter-of-fact] Le relais. Le trait plein sur les pointillés.', { peak: -4 }),
+  voice('vo_relay_again_2', 'hero', '[tired, dry] Encore le relais. On cale, et on bascule.', { peak: -4 }),
+  voice('vo_relay_again_3', 'hero', '[matter-of-fact] Le relais. Deux curseurs, un interrupteur.', { peak: -4 }),
+  voice('vo_relay_far_1', 'hero', '[muttering] Non. Ça s’éloigne.', { peak: -4 }),
+  voice('vo_relay_far_2', 'hero', '[muttering] Pas par là.', { peak: -4 }),
+  voice('vo_relay_far_3', 'hero', '[annoyed, low] Là, je le perds.', { peak: -4 }),
+  voice('vo_relay_closer_1', 'hero', '[focused] Ça se rapproche.', { peak: -4 }),
+  voice('vo_relay_closer_2', 'hero', '[focused] Mieux, déjà.', { peak: -4 }),
+  voice('vo_relay_closer_3', 'hero', '[focused] Voilà. Ça vient.', { peak: -4 }),
+  voice('vo_relay_crests_1', 'hero', '[focused] Autant de crêtes. Maintenant, la phase.', { peak: -4 }),
+  voice('vo_relay_crests_2', 'hero', '[focused] Les crêtes y sont. Reste à les faire glisser.', { peak: -4 }),
+  voice('vo_relay_crests_3', 'hero', '[focused] Le compte y est. Reste la phase.', { peak: -4 }),
+  voice('vo_relay_almost_1', 'hero', '[tense, low] Presque. Un cran.', { peak: -4 }),
+  voice('vo_relay_almost_2', 'hero', '[tense, low] Encore un cran.', { peak: -4 }),
+  voice('vo_relay_almost_3', 'hero', '[tense, low] Elles se touchent presque.', { peak: -4 }),
+  voice('vo_relay_caught_1', 'hero', '[satisfied] Là. Il accroche.', { peak: -4 }),
+  voice('vo_relay_caught_2', 'hero', '[relieved] Ça y est. Plus qu’à basculer.', { peak: -4 }),
+  voice('vo_relay_caught_3', 'hero', '[relieved] Voilà. Elles tiennent.', { peak: -4 }),
+  voice('vo_relay_early_1', 'hero', '[curt] Pas encore.', { peak: -4 }),
+  voice('vo_relay_early_2', 'hero', '[curt] Trop tôt.', { peak: -4 }),
+  voice('vo_relay_early_3', 'hero', '[annoyed, dry] Il décroche. D’abord caler.', { peak: -4 }),
+  voice('vo_relay_call_1', 'hero', '[into a microphone, steady] Ici le chemin du lavoir. Quelqu’un m’entend ?', { peak: -4 }),
+  voice('vo_relay_call_2', 'hero', '[into a microphone, steady] Chemin du lavoir. S’il y a quelqu’un, répondez.', { peak: -4 }),
+  voice('vo_relay_call_3', 'hero', '[into a microphone, slowly, clearly] Chemin du lavoir, à qui m’entend.', { peak: -4 }),
+  voice('vo_relay_family_1', 'hero', '[quietly, moved] Des pas sur la route. Le petit, avec ses parents.', { peak: -4 }),
+  voice('vo_relay_family_2', 'hero', '[quietly, moved] Sur la route… Le petit et ses parents.', { peak: -4 }),
+  voice('vo_relay_family_3', 'hero', '[quietly, moved] Ils passent sur la route. Le petit et ses parents.', { peak: -4 }),
+  voice('vo_relay_nobody_1', 'hero', '[flat, tired] Personne. Bon.', { peak: -4 }),
+  voice('vo_relay_nobody_2', 'hero', '[sighs] Rien. On aura essayé.', { peak: -4 }),
+  voice('vo_relay_nobody_3', 'hero', '[flat, tired] Personne. Juste le poste qui grésille.', { peak: -4 }),
+  sfx('relay_switch', 0.5, 'One heavy bat-handle toggle switch on an old steel radio cabinet thrown firmly upwards: a stiff spring resists, then one solid metallic clack as it seats. Very close, dry. Start immediately, all in the first half second. No hum, no voice, no music, no echo.', { gain: .8, peak: -6, maxSeconds: .5, tail: .08 }),
+  sfx('relay_spring_1', 0.6, 'A heavy toggle switch on an old metal radio set is pushed up but not far enough and snaps back down: a short scrape, a dull metal clack and a tiny twang of its return spring. Very close, dry, under half a second. No hum, no voice, no music.', { gain: .75, peak: -6, maxSeconds: .6, tail: .1 }),
+  sfx('relay_spring_2', 0.6, 'An old chrome toggle switch flicked halfway and springing back: a quick light click up, then a firmer clack back down with a faint spring buzz. Very close, dry, under half a second. No hum, no voice, no music.', { gain: .75, peak: -6, maxSeconds: .6, tail: .1 }),
+  sfx('relay_spring_3', 0.6, 'A stiff metal lever switch on a vintage receiver nudged up and released: it slaps back into its rest position with a dull clunk and a brief ringing of a small spring. Very close, dry, under half a second. No hum, no voice, no music.', { gain: .75, peak: -6, maxSeconds: .6, tail: .1 }),
+  sfx('relay_power', 2.6, 'An old valve radio transmitter powering up after its switch is thrown: a low mains transformer hum swells softly from nothing, a faint thin whine rises as the tubes warm, a tiny relay tick inside the cabinet, then the hum settles steady and warm. Close, dry, no static bursts, no voice, no music.', {
+    // The take opens on its own switch click (relay_switch is heard instead) and its swell sits 20 dB under its tick: drop one, lift the other.
+    edit: 'atrim=start=0.1,asetpts=PTS-STARTPTS,acompressor=threshold=-44dB:ratio=12:attack=40:release=300:makeup=4,afade=t=in:d=0.2',
+    gain: .6, peak: -8, tail: .6,
+  }),
+  loop('relay_hum', 6, 'The steady warm hum of an old valve radio transmitter left on in a quiet room at night: a soft low mains transformer hum with gentle harmonics and a very faint high tube whine. Even and calm, no crackle, no static bursts, no clicks, no voices, no music. Seamless loop.', {
+    // Its own end flows into its start over 0.3 s: 5.7 s that loop without a tick (the engine loops it at 5.7 s, under the encoder's padding).
+    edit: [
+      'asplit=3[a][b][c]',
+      '[a]atrim=start=5.7:end=6,asetpts=PTS-STARTPTS,afade=t=out:d=0.3[t]',
+      '[b]atrim=end=0.3,asetpts=PTS-STARTPTS,afade=t=in:d=0.3[h]',
+      '[t][h]amix=inputs=2:normalize=0[x]',
+      '[c]atrim=start=0.3:end=5.7,asetpts=PTS-STARTPTS[m]',
+      '[x][m]concat=n=2:v=0:a=1',
+    ].join(';'),
+    gain: .4,
+  }),
+  sfx('relay_carrier', 1.8, 'An old radio receiver locking onto a distant carrier: a thin heterodyne whistle slides quickly down in pitch to silence as the tuning meets, a soft click of the squelch opening, then a short clean breath of open channel hiss that fades away. Close, dry, no voice, no music.', { gain: .6, peak: -8, tail: .5 }),
   // ───────────── Traps ─────────────
   sfx('spikes', 0.9, 'Sharpened wooden stakes springing up out of the ground: a metal spring twang, then a hard wooden clack. Close, dry, no reverb.'),
   sfx('log', 1.8, 'A heavy tree trunk hung on ropes swings down: rope creak, a deep whoosh, then one massive dull thud. Close, dry.'),
@@ -124,9 +313,29 @@ export const AUDIO = [
   sfx('scuffle_3', 1.2, 'A brief struggle over a wooden crate: two people pulling, feet stamping, wood creaking, a sharp exhale. No words, dry.', { gain: 0.8 }),
   sfx('crate_1', 1.2, 'A wooden crate full of loose metal parts being wrenched away and hugged to the chest: wood scraping, springs and bolts rattling. Close, dry.', { gain: 0.8 }),
   sfx('crate_2', 1.1, 'A heavy wooden crate of ironmongery dragged off a shop floor and lifted with a grunt: scrape, metal jangle. Close, dry.', { gain: 0.8 }),
+  // Rummage puzzles: a container tested before it is taken, by the verb its spot uses. Heard over and
+  // over on one board, under the button click: short, quiet, and four of each.
+  sfx('probe_shake_1', 0.8, 'A small cardboard box picked up and shaken twice by hand: a few small loose things inside rattle and slide. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_shake_2', 0.8, 'A small closed tin box shaken quickly next to the ear: a short muffled rattle of loose contents against thin metal. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_shake_3', 0.8, 'A string-tied brown paper parcel shaken once: paper crinkling and something shifting inside with a soft knock. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_shake_4', 1.0, 'A lidded glass jar shaken twice by hand, then held still: a short dry rattle of small loose things against the glass, then silence. Very close, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_weigh_1', 0.9, 'A cardboard box lifted off a wooden shelf in both hands and set back down: a cardboard creak and one soft muffled thump. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_weigh_2', 0.9, 'A small wooden crate hefted a few centimetres and lowered back onto planks: a dry wood creak and a dull knock. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_weigh_3', 0.9, 'A taped carton slid along a shelf, weighed in the hands and put back: a cardboard scrape, a creak, a soft bump. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_weigh_4', 0.9, 'A heavy cardboard box raised from a wooden floor and set down again: the box creaks under its weight and lands with a soft dull thud. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_feel_1', 0.8, 'Fingers squeezing a thick sealed plastic bag: a crisp crackle of plastic. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_feel_2', 0.8, 'A hand patting and kneading a plastic evidence bag: plastic crinkling and rustling under the fingertips. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
+  sfx('probe_feel_3', 0.8, 'Fingertips running over a padded bubble envelope: a soft plastic crackle and a muffled shift of what is inside. Very close, quiet, dry, nothing else.', { gain: 0.55, tail: 0.25 }),
+  sfx('probe_feel_4', 0.8, 'A thin plastic bag pressed and turned over in the hands: a short burst of crackling plastic, then it settles. Very close, quiet, dry, nothing else.', { gain: 0.55 }),
   // The orchard, the morning after night 2: a camera that went dark, and what had chewed its cable.
   sfx('signal_lost', 1.6, 'An old CCTV monitor losing its video signal: a harsh burst of static, a short descending electronic whine, then a quiet steady hiss of white noise that fades out.', { gain: 0.75, tail: 0.5 }),
   sfx('step_grass_1', 0.6, 'One single slow footstep in tall wet grass: a soft swish and a damp squelch. Very close, dry, nothing else.', { gain: 0.6 }),
+  sfx('well_plop', .6, "One small frog drops into still water in a stone well. Single rounded low plop, followed immediately by two tiny liquid droplets and a faint short stone reflection. Quiet rural Foley, fully finished within half a second. No croak, birds, music or ambience.", { gain: .7, peak: -6, maxSeconds: .72, tail: .07 }),
+  sfx('shop_keys', .65, "One short, delicate jingle of three old loose brass keys brushing together on a hook. A small bright chink, a softer answering tick, then silence. Close and dry workshop Foley, under half a second. No lock, handles, doors, ambience or music.", { gain: .64, peak: -7, maxSeconds: .7, tail: .06 }),
+  sfx('village_bell', 2.2, "A single distant, mellow bronze French village town-hall clock bell toll, struck just once. Clear soft attack and a gently decaying open-air resonance over two seconds. Unaccompanied, no other tolls, birds, music or background noise.", { gain: .64, peak: -6, maxSeconds: 2.3, tail: .15 }),
+  sfx('yard_cat', 0.7, "Single sleepy greeting trill from a real adult ginger farm cat, one soft short closed-mouth 'mrrrp' rising gently and falling off, within half a second, paws still. Close dry outdoor field recording, isolated with silence before and after, natural and warm. No human voice, music, birds, second meow or background.", { gain: .76, peak: -5, maxSeconds: .75, tail: .065 }),
+  sfx('step_gravel', 0.5, "Exactly one boot planting on fine dry driveway gravel, a firm quiet thud with a handful of small pebbles ticking under the sole immediately afterwards. Short sharp attack, entire contact within 0.24 seconds. Close outdoor Foley, clean isolated recording with no echo, no other steps, no gait sequence, no music or other sound.", { gain: .64, peak: -5, maxSeconds: .27, tail: .045 }),
+  sfx('cat_bonnet', 0.5, "A cat's two soft forepaws landing almost together on a stationary old car's metal bonnet. One quiet padded pa-dum with a very short, low hollow sheet-metal resonance underneath. Close-up game Foley, finished completely in a quarter second. No voices, claws, meow, ringing, keys, engine or ambience.", { gain: .65, peak: -8, maxSeconds: .32, tail: .065 }),
   sfx('step_grass_2', 0.6, 'One single careful footstep in wet grass and dead leaves: a light crunch and a rustle. Very close, dry, nothing else.', { gain: 0.6 }),
   sfx('step_grass_3', 0.6, 'One single heavy boot step in long dewy grass: a swish, then a soft thud on damp earth. Very close, dry, nothing else.', { gain: 0.6 }),
   sfx('step_grass_4', 0.6, 'One single hurried footstep through wet grass: a quick brushing swish and a small squelch. Very close, dry, nothing else.', { gain: 0.6 }),
@@ -215,12 +424,13 @@ export const AUDIO = [
   sfx('news', 2.6, 'A regional TV news channel breaking-news jingle: short urgent synth brass and timpani sting, 1990s broadcast sound.', { gain: 0.8 }),
   sfx('exhale', 3.2, 'A man takes one long slow drag on a hand-rolled cigarette, paper crackling, then exhales slowly. Very close microphone.'),
   sfx('dawn', 4.5, 'Dawn in a French village: a rooster crows once, a distant church bell rings twice, first birds waking. Calm, relieved.', { gain: 0.9 }),
+  sfx('dawn_swallows', 3, 'One natural close barn swallow makes two liquid, cheerful twittering calls in the morning, answered by one softer more distant swallow a moment later. A two-second field recording in a rural French garden with clean silence at both ends. Only the small birds, no continuous ambience, no other animals, music or voices.', { gain: .74, peak: -5, tail: .18 }),
   sfx('lost', 3.2, 'A dark defeat sting: a deep impact, then a low drone sinking in pitch into silence. Horror, no melody.'),
 
   // ───────────── Beds (seamless loops) ─────────────
   loop('amb_room', 18, 'Room tone of a small quiet study at night: the electric hum of an old CRT monitor, a faint computer fan. Steady, no music, no voices.', { gain: 0.5 }),
   loop('amb_day', 22, 'Daytime ambience of a deserted French countryside village: birdsong, a light breeze in leaves, one distant dog. Too quiet. No music, no voices.', { gain: 0.5 }),
-  loop('amb_night', 22, 'Night ambience at the edge of a forest: crickets, slow wind in the trees, an occasional distant owl. Uneasy. No music, no voices.', { gain: 0.55 }),
+  loop('amb_night', 22, 'Night ambience at the edge of a forest: crickets, slow wind in the trees, an occasional distant owl. Uneasy. No music, no voices.', { gain: 0.55, edit: quietNightBed }),
   loop('amb_car', 14, 'Interior of an old diesel station wagon driving on a rough country road: steady engine drone, dashboard rattles, tyres on gravel. No music.', { gain: 0.6 }),
 
   // ───────────── Music (instrumental) ─────────────
@@ -265,7 +475,15 @@ export const AUDIO = [
   voice('vo_coffee_3', 'hero', '[grumbling] On ne me parle pas avant mon café.'),
   voice('vo_coffee_4', 'hero', '[satisfied sigh] Garder son calme. Boire son café.'),
   voice('vo_day1', 'hero', 'Douze heures de jour. Fouiller, clouer, et rentrer avant la nuit.'),
+  voice('vo_looted', 'hero', '[puzzled] Attends… J’avais laissé du matériel ici. Quelqu’un est passé.'),
+  voice('vo_looted_again', 'hero', '[grumbling] Encore ? Les sales voisins… Je parie que c’est eux.'),
+  voice('vo_looted_again_2', 'hero', '[dry] Ils auraient pu laisser un mot de remerciement.'),
+  voice('vo_looted_again_3', 'hero', '[irritated] Bon. La prochaine fois, j’embarque tout au premier voyage.'),
   voice('vo_car', 'hero', 'Allez, ma vieille. Encore un tour.'),
+  voice('vo_car_crush', 'hero', '[muttering] Je suis idiot d’avoir placé ça là, moi…'),
+  voice('vo_car_watch_barriers', 'hero', '[muttering] Ah oui… Je fais attention aux barrières.'),
+  voice('vo_car_watch_traps', 'hero', '[muttering] Ah oui… Je fais attention aux pièges.'),
+  voice('vo_car_placement', 'hero', '[puzzled] Attends… mais comment je vais sortir la voiture, moi ?'),
   voice('vo_car_2', 'hero', '[pleading] Démarre. S’il te plaît, démarre.'),
   voice('vo_car_3', 'hero', 'Un plein, quatre pneus, zéro voisin. Ça ira.'),
   voice('vo_car_4', 'hero', 'On fait vite. La nuit n’attend pas.'),
@@ -312,11 +530,106 @@ export const AUDIO = [
   voice('vo_good_2', 'hero', 'Ça, c’est fait.'),
   voice('vo_good_3', 'hero', '[short laugh] Joli.'),
   voice('vo_breach', 'hero', '[alarmed] La porte a lâché !'),
+  sfx('house_shotgun', .85, "Single massive bass-heavy cinematic pump shotgun blast from inside a wooden farmhouse. Immediate sharp dry crack above a chesty low-mid thud, floorboards resonate briefly, then one distinct metallic double pump clack about half a second later. Tight one-shot video game sound, ends in silence before the next shot at 0.85 seconds. No voices, no music.", { edit: houseShotgun, gain: 1, peak: -2, maxSeconds: .82, tail: .04 }),
+  voice('vo_house_effort', 'hero', '[angry grunt] Rrrah !', { gain: .73 }),
+  voice('vo_house_victory_1', 'hero', '[sighs in relief] [satisfied] Ils ont eu leur compte.'),
+  voice('vo_house_victory_2', 'hero', '[exhales] [triumphant] Ça, c’est fait !'),
+  voice('vo_house_victory_3', 'hero', '[relieved sigh] [triumphant] Voilà ! Je vous ai détruits !'),
+  voice('vo_house_victory_4', 'hero', '[exhales] [teasing] Maintenant… c’est qui, le boss ?'),
+  voice('vo_house_shotgun_1', 'hero', '[defiant] Allez, venez ! Je vais dégommer du zombie !'),
+  voice('vo_house_shotgun_2', 'hero', '[angry] Putain, mais je vais tous vous exploser !'),
+  voice('vo_house_shotgun_3', 'hero', '[exasperated] C’est chez moi, ici ! Essuyez-vous les pieds, au moins !'),
+  // The shotgun's shells (core/shells.ts): the trigger on an empty chamber, and Hugo back at the desk with few or none left.
+  sfx('shotgun_dry_1', 1.2, 'A pump-action shotgun dry-fired on an empty chamber inside a wooden house: one sharp metallic trigger click, then the slide racked back and forward on nothing, a hollow empty clack. Close and dry. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
+  sfx('shotgun_dry_2', 1.2, 'The trigger of an empty shotgun pulled in a narrow wooden hallway: a single dry metallic click, a short silence, then a second click. Close and dry. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
+  sfx('shotgun_dry_3', 1.2, 'An empty pump shotgun: the slide yanked back hard and slammed home on nothing with a light hollow clack, then the trigger clicks dry. Close and dry in a small wooden room. No gunshot, no voices, no music.', { gain: 0.85, peak: -4 }),
+  voice('vo_shells_low_1', 'hero', '[worried] Ça baisse, les cartouches.'),
+  voice('vo_shells_low_2', 'hero', '[tense] Il m’en reste plus des masses.'),
+  voice('vo_shells_low_3', 'hero', '[grim] Va falloir compter, maintenant.'),
+  voice('vo_shells_last_1', 'hero', '[out of breath] C’était la dernière.'),
+  voice('vo_shells_last_2', 'hero', '[uneasy] Plus rien dans le fusil.'),
+  voice('vo_shells_last_3', 'hero', '[grim] Vide. Plus personne ne rentre, alors.'),
+  // The shells' trail (core/shell-trail.ts): a hull from the corridor in his hand, then Gérard's line in the hardware
+  // shop's sales book. Each said once a run.
+  voice('vo_shells_hull', 'hero', '[reading the brass, to himself] Du douze. [short pause] [dryly, matter-of-fact] Par ici, on en vend à côté des clous.', { peak: -4 }),
+  voice('vo_shells_credit', 'hero', '[reading, flatly] Gérard, à crédit. [pause] [deadpan, savouring it] Lui.', { peak: -4 }),
+  // The last few of a wave turn back (core/ebb-lines.ts): the first three ebbs of a run, then one remark a night.
+  voice('vo_ebb_1', 'hero', '[surprised] Ah. Ils repartent.'),
+  voice('vo_ebb_2', 'hero', '[puzzled] Ils repartent encore. Dès qu’ils sont trop peu.'),
+  voice('vo_ebb_3', 'hero', '[thoughtful] Seuls, ils ne tiennent pas. Ils retournent chercher les autres.'),
+  voice('vo_ebb_again_1', 'hero', '[wary] Ils repartent. Ça va revenir.'),
+  voice('vo_ebb_again_2', 'hero', '[mocking] C’est ça. Allez chercher les copains.'),
+  voice('vo_ebb_again_3', 'hero', '[relieved] Demi-tour. Je souffle.'),
+  voice('vo_ebb_again_4', 'hero', '[grim] Ils reviendront avec les autres. Ils reviennent toujours avec les autres.'),
   voice('vo_inside', 'hero', '[panicked] Ils sont dedans !'),
   voice('vo_battery', 'hero', '[frustrated] Plus de batterie.'),
   voice('vo_trap_broken', 'hero', 'Ils m’ont cassé un piège.'),
+  voice('vo_band_msg', 'neighbor', '[impatient] Bon, Hugo, tu fais chier. C’est samedi prochain. J’ai récupéré les amplis. J’ai dit à tout le monde que t’étais chaud. Donc maintenant, t’es chaud. Rappelle-moi, ducon.', { fx: 'radio' }),
+  voice('vo_band_oops', 'hero', '[hesitant] Ah ouais… Merde.'),
+  voice('vo_band_pane', 'neighbor', '[quietly, nervous] Hugo ? Je suis au snack. J’ai tapé nos trois coups sur la vitre. [pause] Tu sais, comme quand on était mômes.', { fx: 'radio' }),
+  voice('vo_band_fourth', 'neighbor', '[whispering] Quelqu’un a tapé le quatrième. De l’autre côté. [pause] Hugo, dis-moi que c’était toi.', { fx: 'radio' }),
+  voice('vo_band_alibi', 'hero', '[quietly, shaken] Six heures douze… [pause] J’étais là, devant les écrans.'),
+  voice('vo_band_flour', 'neighbor', '[hesitant] Hugo, attends. [pause] La main, ce matin, sur la vitre du snack… [lowering voice] Elle était pleine de farine.', { fx: 'radio' }),
+  voice('vo_band_box', 'hero', '[wry] J’étais revenu pour trois mois. Ça va faire sept ans en avril.'),
+  voice('vo_band_car', 'hero', '[deadpan] Dès que le break passe le contrôle technique, je me casse.'),
+  voice('vo_band_fair', 'hero', '[chuckles] C’était une bonne soirée, ça.'),
+  voice('vo_band_thanks', 'neighbor', '[relieved] Putain, merci mec. J’y voyais que dalle.', { fx: 'radio' }),
+  voice('vo_band_idiot', 'hero', '[fondly] T’es vraiment un gros con.'),
+  voice('vo_band_saturday', 'neighbor', '[teasing] Ouais. Du coup, pour samedi…', { fx: 'radio' }),
+  voice('vo_band_laugh', 'hero', '[laughing] Va te faire foutre !'),
+  voice('vo_band_rehearse', 'neighbor', '[playful] Hugo, c’est après le quatre. Un, deux, trois, quatre !'),
+  voice('vo_band_bike', 'hero', '[quietly] Putain… C’est lui qui m’a appris à faire du vélo.'),
+  voice('vo_band_bill', 'hero', '[softly] La première fois que je lui ai ramené cette caisse, il m’a même pas fait payer.'),
+  voice('vo_band_convoy', 'ham', '[urgent] Pour ceux qui m’entendent encore, le convoi passera demain au pont. À la fraîche.', { fx: 'radio' }),
+  voice('vo_band_bridge', 'dealer', '[incredulous] Quel pont ? Ça fait trois jours que je dors devant. Pas vu une bagnole.', { fx: 'radio' }),
+  voice('vo_band_bad', 'neighbor', '[serious] Bon… J’ai une mauvaise nouvelle.', { fx: 'radio' }),
+  voice('vo_band_what', 'hero', '[worried] Quoi ?'),
+  voice('vo_band_dance', 'neighbor', '[dryly] Je crois que le bal, ça va être compliqué.', { fx: 'radio' }),
+  voice('vo_band_here', 'neighbor', '[softly] Par contre, si jamais t’as envie de jouer… Je suis toujours là.', { fx: 'radio' }),
+  voice('vo_band_count', 'hero', '[laughs] Ah, le con !'),
+  voice('vo_band_again', 'neighbor', '[breathless, laughing] Bon, on en refait une ?'),
+  voice('vo_fifth_grill', 'camper', '[teasing] Dis donc, t’as fait des grillades hier soir ? On sentait ça jusqu’au camping.'),
+  voice('vo_fifth_woods', 'camper', '[worried] T’as pas tout brûlé, au moins ? J’en ai compté cinquante dans le bois. Après, j’ai arrêté de compter.'),
+  voice('vo_fifth_two', 'camper', '[serious] À la vitesse où ils descendent, après-demain soir, ils sont chez toi.'),
+  voice('vo_fifth_one', 'camper', '[serious] Ils ont passé le lavoir. Demain soir, ils sont chez toi.'),
+  voice('vo_fifth_now', 'camper', '[tense] Ils ont traversé le champ cette nuit. Ce soir, ils sont chez toi.'),
+  voice('vo_fifth_darn', 'hero', '[deadpan] Ah… Merde.'),
+  voice('vo_fifth_ticket', 'hero', '[wry] Consignée. Et évidemment, j’ai pas le ticket.'),
+  voice('vo_fifth_deal', 'dealer', '[brisk] Celle-là, je l’ai mise de côté pour le bal. Enfin, vu ce qu’il reste de l’orchestre… T’as du fil ?'),
+  voice('vo_fifth_horde', 'hero', '[shocked] Oh putain… C’est tout le village.'),
+  voice('vo_fifth_back', 'hero', '[hesitant] Tiens… Y avait quelque chose d’écrit au dos.'),
+  // Inside the wagon, dry and close. Only the broadcasts come through the speaker.
+  voice('vo_fm_rock', 'hero', '[quiet satisfaction] Ah… voilà. Ça, c’est bon.'),
+  voice('vo_fm_musette', 'hero', '[disgusted, dry] Ah non. On va pas mourir en écoutant ça.'),
+  voice('vo_fm_signal', 'hero', '[coaxing, softly] Allez… reste là…'),
+  voice('vo_fm_field', 'hero', '[puzzled, under his breath] … Ils vont où, tous ces cons ?'),
+  voice('vo_fm_dead', 'hero', '[quietly, disappointed] Quatre-vingt-seize sept. C’était bien ça.'),
+  voice('vo_fm_arm', 'hero', '[matter-of-fact] J’ai encore tendu la main pour fermer la portière.'),
+  voice('vo_fm_left', 'hero', '[quiet realization] La gauche.'),
+  voice('vo_fm_bottle', 'hero', '[wry] Cette fois, on attend les invités.'),
+  voice('vo_fm_mail', 'hero', '[uneasy] Elle faisait de grands signes, quand même.'),
+  voice('vo_fm_slower', 'hero', '[regretful, softly] J’aurais pu ralentir.'),
+  voice('vo_fm_camper', 'hero', '[defensive] Il se serait pas arrêté pour moi.'),
+  voice('vo_fm_right', 'hero', '[doubtful, quietly] … Hein ?'),
+  voice('vo_fm_sleep', 'hero', '[exhausted] J’ai dormi combien, moi ? Vingt minutes ?'),
+  voice('vo_fm_toll', 'hero', '[weary] J’ai vérifié trois fois que le coffre fermait.'),
+  voice('vo_fm_open', 'hero', '[deadpan] Et puis je leur ai ouvert.'),
+  voice('vo_fm_shared', 'hero', '[reassuring himself] On a partagé. C’est ce qu’on fait, entre voisins.'),
+  voice('vo_fm_before', 'hero', '[uncertain] Avant aussi, on faisait ça ?'),
+  voice('vo_fm_empty', 'hero', '[deadpan] Au moins, ça fait plus de bruit dans le coffre.'),
+  voice('vo_fm_drummer', 'hero', '[wistful] Ça va faire drôle de rejouer à deux.'),
+  voice('vo_fm_chorus', 'hero', '[smiles] Il accélère toujours au refrain.'),
+  voice('vo_fm_moped', 'hero', '[muttering] Si ça se trouve, elle rentrait en travers.'),
+  voice('vo_fm_dance', 'hero', '[amused, caught off guard] Ah, merde. Je la connais.'),
+  voice('vo_fm_play', 'hero', '[softly, determined] À moi de la jouer.'),
+  voice('vo_fm_hum', 'hero', '[hums softly, closed mouth, sustained notes, no accompaniment] Mmmmm… Mmm, mmm, mmmmm…'),
+  voice('vo_road_mail', 'mail', '[concerned] Hugo ! Ils sont des dizaines dans le bois, derrière chez vous. Le cuistot vous a laissé un dessin, au snack de l’épicerie. Il a dit que vous comprendriez.'),
+  voice('vo_road_camper', 'camper', '[friendly] Vous avez toujours le break ? J’ai une batterie chez Gérard. Deux coups de klaxon derrière le garage, il vous la sort. Dites-lui qu’on est quittes.'),
+  voice('vo_road_absent', 'hero', '[hesitant] Il est parti avec la dépanneuse. Alors… qui c’est qui gratte ?'),
+  voice('vo_road_invoice', 'mechanic', '[dryly] Le Campeur vous a dit qu’on était quittes ? Ah, très bien. Je mets la batterie sur votre note.'),
   voice('vo_boss_mower', 'hero', '[incredulous] C’est… le voisin ? Il tond. À cette heure-ci.'),
   voice('vo_boss_mechanic', 'hero', 'Le dépanneur. Avec son palan. Et sa facture.'),
+  voice('vo_mechanic_bill', 'mechanic', '[matter-of-fact, with a small smile] Je vous mets ça sur la facture.'),
   voice('vo_boss_mail', 'hero', 'La factrice. Elle finit sa tournée.'),
   voice('vo_boss_chief', 'hero', 'Le chef. Il fait encore la circulation.'),
   voice('vo_boss_mayor', 'hero', '[weary] Madame le maire. Toujours en campagne.'),
@@ -330,8 +643,25 @@ export const AUDIO = [
   voice('vo_lost', 'hero', '[quietly] C’est fini. La maison est à eux.'),
   voice('vo_won', 'hero', 'Sept nuits. Plus personne ne frappe à la porte.'),
 
+  // ───────────── The herd on the road ─────────────
+  // On the road when the choices appear, days 2 and 3 only (no jumper has come yet); then at the desk on night 3, in the
+  // breath after they first come over the fence, for whoever met the herd. Each said once a run.
+  voice('vo_herd_road', 'hero', '[calmly, to himself] Des cerfs sur la route. [short pause] [dryly, reassuring himself] Jusque-là, rien d’anormal.', { peak: -4 }),
+  voice('vo_herd_yard', 'hero', '[low, recognising it] La feuille de chêne. Ceux de la route. [dryly, annoyed with himself] Rien d’anormal, j’avais dit.', { peak: -4 }),
+
+  // ───────────── The town hall siren ─────────────
+  // The Wednesday test at noon on day 4, the notice under the lid of the box, the call on its night (core/siren.ts).
+  // Each said once a run.
+  voice('vo_siren_noon', 'hero', '[flatly, not looking up] Midi. Mercredi. L’essai. [short pause] [dryly] Y a plus personne pour l’entendre, mais il est à l’heure.', { peak: -4 }),
+  voice('vo_siren_idea', 'hero', '[reading, to himself] Un cycle, personne ne se dérange. Trois, tout le monde rapplique au pied du machin. [slowly, it dawns on him] Tout le monde… [wry] Ça me donne une idée.', { peak: -4 }),
+  voice('vo_siren_call', 'hero', '[counting, low] Trois cycles. [dryly, to them] C’est pas l’essai, les gars.', { peak: -4 }),
   // ───────────── The orchard ─────────────
   voice('vo_cam_lost', 'hero', '[annoyed] La quatre. Plus d’image. C’est pas le moment.'),
+  // Taking the Chief's motion detector from the hardware shop's counter: the promise he will not keep. Said once a run.
+  voice('vo_detector_promise', 'hero', '[matter-of-fact] C’est au Chef. [dryly, in no hurry] Je le lui rapporte dès que ça se calme.', { peak: -4 }),
+  // A hand on the tins by the wagon, on the day the orchard screen jumps: his reversing radar gives him the idea of the
+  // wire across a hedge (core/rattle.ts). The fourth « Ça me donne une idée ». Said once a run.
+  voice('vo_rattle_idea', 'hero', '[fondly, to himself] Mon radar de recul. [dryly] Ça sonne quand je vois pas derrière. [slowly, it dawns on him] Et la quatre qui voit plus grand-chose… [wry] Ça me donne une idée.', { peak: -4 }),
   voice('vo_orchard_arrive', 'hero', '[quietly] Caméra quatre. Plus rien depuis cette nuit. Allons voir.'),
   voice('vo_orchard_see', 'hero', '[surprised, softly] Un lapin. C’est toi qui bouffes mon câble ?'),
   voice('vo_orchard_saw', 'hero', 'La vieille scie. Rouillée jusqu’au manche.'),
@@ -505,6 +835,41 @@ export const AUDIO = [
   voice('vo_cb_baker_1', 'baker', '[cheerful, a little slurred] Tournée du matin. Deux baguettes pour la mairie. Une tradition bien cuite…', { fx: 'radio', stability: 0.35 }),
   voice('vo_cb_baker_2', 'baker', '[cheerful, far away] Le pain de campagne est en retard. Je m’excuse auprès de la clientèle…', { fx: 'radio', stability: 0.35 }),
   voice('vo_cb_baker_3', 'baker', '[mumbling, kind] Trois croissants… pour personne. Je les laisse sur le muret…', { fx: 'radio', stability: 0.35 }),
+
+  // ───────────── The crossbow ─────────────
+  // Its whole point is that it is quiet: every effect is mastered well under the shotgun and dealt from a pool.
+  // Three bolts in a week, so three takes of the shot and of the impact are heard once each.
+  sfx('crossbow_shot_1', .9, 'One single release of a heavy old wooden crossbow, close and dry. A taut thick string snaps forward with a deep dull thwack against the wooden stock and a short low twang of the bow limbs, then silence. Quiet and compact, under one second. No gunshot, no whoosh, no arrow flight, no impact, no echo, music or voice.', { peak: -4, gain: .6, maxSeconds: .8, tail: .1 }),
+  sfx('crossbow_shot_2', .9, 'A heavy old hunting crossbow fired once at close range outdoors at night: a small trigger nut clicks, the thick string slaps forward with a hard dry thump and a brief woody hum of the bow, finished in under a second. Understated and muffled, nothing else. No gunshot, explosion, whoosh, arrow flight, impact, voice or music.', { peak: -4, gain: .6, maxSeconds: .8, tail: .1 }),
+  sfx('crossbow_shot_3', .9, 'Close foley of an old crossbow loosing one bolt: a tiny metallic trigger tick, then a single dry percussive thwock of the string hitting its stops, the limbs buzzing very briefly. Short, quiet, dry. No gunshot, whoosh, flying arrow, target impact, reverb, voices or music.', { edit: 'atrim=start=0.27,asetpts=PTS-STARTPTS', peak: -4, gain: .6, maxSeconds: .6, tail: .1 }),
+  sfx('bolt_hit_1', .6, 'A short crossbow bolt striking a person in the chest a few metres away: one dull muffled thunk into a thick coat and flesh, a faint soft crack. Quiet, dry, close, under half a second. No scream, gunshot, whoosh, metal clang, voice or music.', { peak: -5, gain: .7, maxSeconds: .55, tail: .08 }),
+  sfx('bolt_hit_2', .6, 'One heavy crossbow bolt thudding into a body through a wool jacket at short range: a tight wet thup and a tiny rip of cloth. Short, dry, under half a second. No voice, groan, whoosh, ricochet, metal or music.', { peak: -5, gain: .7, maxSeconds: .55, tail: .08 }),
+  sfx('bolt_hit_3', .6, 'A wooden-shafted bolt sinking into the torso of a standing man in a dark garden: a single deep blunt thock with a little wet give, then silence. Quiet, close, dry. No scream, groan, whoosh, metal or music.', { peak: -5, gain: .7, maxSeconds: .55, tail: .08 }),
+  // Cocking ends on the latch: the scene starts it so that the click lands when the bolt is on the string.
+  sfx('crossbow_cock_1', 2.2, 'An old heavy crossbow being cocked by hand: a boot steps into the metal stirrup at the front with a small scrape, the thick string is hauled back with a strained rising creak of the wooden bow, then one crisp metallic click as the string seats on its latch. Two seconds, close, dry, quiet. No voice, breathing, gunshot or music.', { peak: -6, gain: .6, maxSeconds: 1.85, tail: .1 }),
+  sfx('crossbow_cock_2', 2.2, 'Close foley of re-cocking a heavy crossbow: a foot set in the iron stirrup, two hands pulling the string back steadily, wood and cord creaking under the load, a short slide, and a sharp click of the latch catching the string. About two seconds, dry, quiet. No voice, breathing, gunshot or music.', { peak: -6, gain: .6, maxSeconds: 1.8, tail: .1 }),
+  sfx('crossbow_cock_one_arm', 3.4, 'A heavy old crossbow cocked with one hand only: a boot pins the metal stirrup to the floorboards, the single hand hauls the thick string back in two slow strained pulls with a pause between them, the wooden bow creaking under the load, a small slip and scrape, then one crisp metallic click as the string seats on its latch. Slow and laboured, three seconds, close, dry, quiet. No voice, breathing, gunshot or music.', { peak: -6, gain: .6, maxSeconds: 3.35, tail: .1 }),
+  // A window is opened from the inside, as quietly as a man can pull nails at night.
+  sfx('shutter_open_1', 2.8, 'Prying an old wooden window shutter free from the inside at night, trying to stay quiet: the claw of a hammer bites under a plank, two long rusty nails squeal slowly out of the wood one after the other, and one nail drops onto a stone windowsill with a small tick. Close, dry, under three seconds. No hammering, glass, hinge, voice or music.', { peak: -6, gain: .6, maxSeconds: 2.8, tail: .12 }),
+  sfx('shutter_open_2', 2.8, 'A small crowbar levering nails out of a boarded-up farmhouse window shutter, slowly and carefully: wood creaks, a nail shrieks out in two short pulls, a second nail comes free with a dry scrape, then the plank loosens with a soft knock. Close, dry, quiet, under three seconds. No hammering, glass, voice or music.', { peak: -6, gain: .6, maxSeconds: 2.8, tail: .12 }),
+  sfx('shutter_close_1', 3.6, 'Nailing an old wooden window shutter shut again from the inside at night, as quietly as possible: the shutter is pulled closed with a soft wooden knock against the frame, then a hammer drives two nails back into their old holes with short careful muffled blows, a few taps each. About three and a half seconds, close, dry. No loud banging, power tools, glass, voice or music.', { peak: -6, gain: .6, maxSeconds: 3.6, tail: .15 }),
+  sfx('shutter_close_2', 3.6, 'A wooden shutter swung shut and held with one hand, then quickly re-nailed from inside a dark room: a dull knock of wood on the frame, a nail tapped in with four restrained hammer blows, a second nail with three, the last one softer. About three and a half seconds, close, dry, quiet. No loud banging, glass, voice or music.', { peak: -6, gain: .6, maxSeconds: 3.6, tail: .15 }),
+  // The police rack: a wax seal on a string, and the kraft paper round a long parcel.
+  sfx('seal_break_1', 1.5, 'Close foley of breaking an old red wax seal on a string-tied parcel: a brittle crack of hard wax under a thumb, the twine slipping free, then stiff brown kraft paper torn and peeled back off a long narrow package in one rough rip and a crinkle. About one and a half seconds, dry, quiet. No voice, music, scissors or room ambience.', { peak: -6, gain: .75, maxSeconds: 1.5, tail: .12 }),
+  sfx('seal_break_2', 1.5, 'A wax seal snapped off a long kraft-paper parcel on a wooden counter: one sharp dry crack and a few wax crumbs ticking onto the wood, a thin string pulled away, then the heavy brown paper wrapping ripped open along its length with a papery tear. Short, close, dry. No voice, music or room ambience.', { peak: -6, gain: .75, maxSeconds: 1.5, tail: .12 }),
+  sfx('crossbow_lift', 1.2, 'An old heavy wooden crossbow lifted out of torn brown kraft paper in both hands: paper rustles and falls away, the wooden stock knocks softly against a counter, the drawn string gives a faint low creak under its tension. About one second, close, quiet, dry. No firing, click, voice or music.', { peak: -7, gain: .75, maxSeconds: 1.2, tail: .12 }),
+  // Hugo at the opening, under his breath; and at the garage, over the case.
+  voice('vo_crossbow_first', 'hero', '[whispering] Le fusil, ça les appelle. Ça, non.', { peak: -4 }),
+  voice('vo_crossbow_count_1', 'hero', '[counting] Un.', { peak: -4 }),
+  voice('vo_crossbow_count_2', 'hero', '[counting] Deux.', { peak: -4 }),
+  voice('vo_crossbow_count_3', 'hero', '[whispering] Trois. Plus rien.', { peak: -4 }),
+  voice('vo_crossbow_neighbour_he', 'hero', '[whispering, grim] Il a son compte. Il finit d’abord.', { peak: -4 }),
+  voice('vo_crossbow_neighbour_she', 'hero', '[whispering, grim] Elle a son compte. Elle finit d’abord.', { peak: -4 }),
+  voice('vo_crossbow_refused_breached', 'hero', '[tense, quietly] Par là, ils entrent.', { peak: -4 }),
+  voice('vo_crossbow_refused_threshold', 'hero', '[tense, quietly] Ils sont sur le seuil.', { peak: -4 }),
+  voice('vo_crossbow_refused_cub', 'hero', '[quietly, firm] Pas ce soir. Pas tant que le petit court.', { peak: -4 }),
+  voice('vo_crossbow_case_bolts', 'hero', '[satisfied, quietly] Trois carreaux. Juste ce qu’il manquait à l’arbalète.', { peak: -4 }),
+  voice('vo_crossbow_case_idea', 'hero', '[puzzled] Trois carreaux, et pas d’arbalète. Un reçu du Chef… [thoughtful] Si elle dort encore au poste, ça me donne une idée.', { peak: -4 }),
 
   // ───────────── The end ─────────────
   voice('vo_finale_desk', 'hero', '[resigned, quietly] Bon. Ils ont trouvé le bureau.'),

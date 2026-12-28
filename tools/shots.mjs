@@ -79,7 +79,7 @@ await shot('09b-drive');
 await page.keyboard.press('Space');
 await wait(1200);
 await shot('10-location');
-await page.locator('.spot').first().click();
+await page.locator('.spot[data-spot]').first().click();
 await wait(700);
 await shot('11-search');
 await fillTimberOrder(page);

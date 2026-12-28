@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_laugh",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[laughing] Va te faire foutre !",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:47.527Z",
+  "bytes": 38077,
+  "sha256": "58b97296041c89da3c2214fb8e3cba60e96870f73d0565f96a02b5336fb13a7a"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_crests_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[focused] Les crêtes y sont. Reste à les faire glisser.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:30.750Z",
+  "bytes": 46018,
+  "sha256": "d63ae9f83db329be85eb4b4bec4350fa08a76f5a3e9412a545e67db61695d965"
+}

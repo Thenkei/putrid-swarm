@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_napalm",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[disgusted, low] Du napalm. Sur des gens. Quelle saloperie. [pause] [dryly] Bon. Griller du zombie, par contre, ça me va.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T01:30:08.330Z",
+  "bytes": 122505,
+  "sha256": "dae7ae7126a8dd56234973600577409cc8cb9b31cb95f0fd32b189f16daf8031"
+}

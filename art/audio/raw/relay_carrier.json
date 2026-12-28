@@ -1,0 +1,15 @@
+{
+  "id": "relay_carrier",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "An old radio receiver locking onto a distant carrier: a thin heterodyne whistle slides quickly down in pitch to silence as the tuning meets, a soft click of the squelch opening, then a short clean breath of open channel hiss that fades away. Close, dry, no voice, no music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.8,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-29T16:10:04.088Z",
+  "bytes": 29300,
+  "sha256": "28de21baa10b2a7992501e585ee0d04f5f6f8d9ed21f9bb31fd65e6c8a91cf64"
+}

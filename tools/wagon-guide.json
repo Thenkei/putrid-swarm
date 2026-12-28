@@ -1,0 +1,15 @@
+{
+  "width": 384,
+  "height": 304,
+  "columns": 7,
+  "frames": 55,
+  "resolution": 1.5,
+  "pivot": [192, 224],
+  "unit": 256,
+  "stepDegrees": 2.5,
+  "slope": 0.43,
+  "axles": [96, -98],
+  "halfTrack": 63,
+  "cabin": { "x": 112, "y": 80, "w": 160, "h": 120 },
+  "tyre": { "cell": 88, "columns": 8, "radius": 35, "halfWidth": 11 }
+}

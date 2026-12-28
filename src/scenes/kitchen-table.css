@@ -1,0 +1,79 @@
+/* The tea towel hangs over the front edge of the table. The two sheets
+   lie flat on the gingham, in front of the glass, in every kitchen plate. */
+.kitchen-pages {
+  position:absolute; left:53.2%; top:64.6%; translate:-50% -50%;
+  width:9.5%; height:8%;
+  padding:0; border:0; background:none; cursor:zoom-in;
+}
+.paper-pair { display:block; position:relative; pointer-events:none; }
+.kitchen-pages .paper-pair {
+  width:100%; height:156%;
+  transform:translateY(-18%) skewX(-38deg) scaleY(.42);
+  filter:drop-shadow(1px 3px 2px #3a1708a8) sepia(.17) brightness(.93);
+}
+.kitchen-pages::before {
+  content:""; position:absolute; width:max(44px,100%); height:max(44px,100%);
+  top:50%; left:50%; translate:-50% -50%;
+}
+.paper-pair img { position:absolute; width:61%; height:100%; left:0; top:0; transform:rotate(-8deg); }
+.paper-pair img + img { left:40%; transform:rotate(11deg); }
+.kitchen-pages:is(:focus-visible,:hover) .paper-pair { filter:drop-shadow(0 0 4px #fff5c8) brightness(1.13); }
+.kitchen-pages:focus-visible { outline:2px solid #ffd88c; }
+.is-close .kitchen-pages { pointer-events:none; }
+
+.kitchen-progress .paper-pair { width:42px; height:34px; filter:drop-shadow(1px 2px 3px #000b); }
+.kitchen-marks { display:flex; gap:5px; }
+.kitchen-marks i { width:9px; height:16px; border:1px solid #89724f; transform:skewX(-11deg); }
+.kitchen-marks .checked { border-color:#ebd39a; background:#eac888; }
+@media (max-width:600px) {
+  .kitchen-progress .paper-pair { flex:0 0 32px; height:27px; }
+  .kitchen-marks { gap:3px; }
+  .kitchen-marks i { width:6px; height:13px; }
+}
+
+/* A closer look at the same checkered cloth, with the original prints. */
+.kitchen-table {
+  width:min(940px,100vw); height:min(730px,100dvh); max-width:none; max-height:none;
+  margin:auto; padding:0; border:1px solid #97714c; background:#120e0a; color:#f4deb2;
+  overflow:hidden; font:18px/1.2 var(--hud-font); pointer-events:auto;
+}
+.kitchen-table[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.kitchen-table::backdrop { background:#0a0805cf; }
+.kitchen-table header, .kitchen-table footer {
+  display:flex; align-items:center; justify-content:space-between; gap:6px 16px;
+  padding:6px clamp(8px,2vw,24px);
+}
+.kitchen-table h2 { margin:0; font:inherit; text-transform:uppercase; letter-spacing:.1em; }
+.kitchen-table footer { padding-block:14px; flex-wrap:wrap; justify-content:center; text-align:center; }
+.kitchen-table footer span { color:#ffb885; }
+.table-cloth {
+  display:flex; gap:4%; justify-content:center; align-items:center; container-type:size;
+  background-color:#ceaf87;
+  background-image:
+    radial-gradient(ellipse farthest-corner at 31% 29%,#fff5cf3b,transparent 54%,#290b07ad),
+    repeating-linear-gradient(86deg,transparent 0 63px,#ffe4bb12 85px,#27080023 106px,transparent 132px),
+    repeating-linear-gradient(89deg,transparent 0 2px,#3e0c041c 2px 3px),
+    repeating-linear-gradient(1deg,transparent 0 2px,#40140024 2px 3px),
+    repeating-linear-gradient(89deg,#8b292875 0 24px,transparent 24px 48px),
+    repeating-linear-gradient(1deg,#8b292875 0 24px,transparent 24px 48px);
+  box-shadow:inset 0 1px 24px #251409a3;
+}
+.table-cloth figure {
+  position:relative; margin:0; width:min(42cqw,56cqh); rotate:-5deg;
+  filter:drop-shadow(2px 4px 2px #301004ad) drop-shadow(6px 8px 10px #33100666);
+}
+.table-cloth figure + figure { rotate:6deg; }
+.table-cloth figure img { width:100%; display:block; }
+.table-cloth .notebook-loupe {
+  position:absolute; inset:0; background:none; border:0; cursor:zoom-in;
+}
+.table-cloth .notebook-loupe:is(:hover,:focus-visible) { outline:3px solid #ffecad; outline-offset:3px; }
+@media (max-aspect-ratio:3/4) {
+  .table-cloth { flex-direction:column; gap:1%; }
+  .table-cloth figure { width:min(72cqw,34cqh); translate:-16% 0; }
+  .table-cloth figure + figure { translate:16% 0; }
+}
+@media (max-width:640px), (max-height:460px) {
+  .kitchen-table h2 { display:none; }
+  .kitchen-table header, .kitchen-table footer { padding-block:4px; font-size:16px; }
+}

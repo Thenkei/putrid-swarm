@@ -1,0 +1,103 @@
+{
+  "brace": {
+    "loop": false,
+    "types": {
+      "mower": [
+        "back"
+      ],
+      "mechanic": [
+        "front",
+        "back"
+      ],
+      "mail": [
+        "front",
+        "back"
+      ],
+      "mayor": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "rev": {
+    "loop": true,
+    "types": {
+      "mower": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "speech": {
+    "loop": true,
+    "types": {
+      "mayor": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "rise": {
+    "loop": false,
+    "types": {
+      "mayor": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "haul": {
+    "loop": false,
+    "types": {
+      "mechanic": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "jam": {
+    "loop": false,
+    "types": {
+      "mower": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "whistle": {
+    "loop": false,
+    "types": {
+      "chief": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "settle": {
+    "loop": false,
+    "types": {
+      "mail": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "depart": {
+    "loop": false,
+    "types": {
+      "mail": [
+        "front",
+        "back"
+      ]
+    }
+  },
+  "offer": {
+    "loop": false,
+    "types": {
+      "mail": [
+        "front",
+        "back"
+      ]
+    }
+  }
+}

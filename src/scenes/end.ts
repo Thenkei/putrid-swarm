@@ -1,20 +1,41 @@
 // Where every run stops. There is no screen for a run that was won: the house falls, or the seventh
 // dawn comes and they do not leave — or, once, the orchard. After the mower, this is the last picture
-// of that scene held still, with what the song was worth written over it.
+// of that scene held still, with what the song was worth written over it. A fallen house is told in
+// one sentence: the neighbour's, if it was his night and he was in the yard (core/finale.ts).
 
+import { nightTraces, type TraceSpot } from './night-traces';
+import { sectorRotation } from '../render/projection';
+import './end.css';
+import { drawLastMenu } from '../render/last-menu';
+import { MIGRATION_NIGHT } from '../core/data/waves';
+import { hush, say } from '../engine/voice';
+import { drawWindscreen } from '../render/windscreen';
+import { openRewind, rewindLabel } from './rewind';
+import { daybreakOf, legacyEvening, lostNight, offersDayAgain, replayState } from './day-retry';
+import { stoveReserved } from '../core/stove';
+import { shellLeadLeftBehind } from '../core/shell-trail';
+import moonPorchUrl from '../assets/moon-outside-barn.webp';
 import { chapterOfFate } from '../core/chapters';
-import { finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
+import { SHED_TIME } from '../core/shed-time';
+import { shedWhen } from './shed-clock';
+import { dawnSongOf, fallenHouseOf, finaleOf, type FinaleKind, type JamResult, type RecordOutcome } from '../core/finale';
 import { LAST_NIGHT } from '../core/data/waves';
-import { newGame, retryChapter } from '../core/game';
+import { clockLabel, neighborsStopped, newCampaign, retryChapter } from '../core/game';
+import { fallenGardenPicture } from '../core/pictures';
 import { hasLeftArm } from '../core/orchard';
 import { allyOf, epilogueOf } from '../core/radio';
 import type { GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
-import { S, fmt } from '../engine/i18n';
+import { S, fmt, line as L } from '../engine/i18n';
+import { calmMotion } from '../render/lighting';
+import { drawLiftEnding, LIFT_FALL, LIFT_IMPACT, LIFT_RECAP } from '../render/lift-ending';
+import { smoothstep } from '../render/noise';
 import { CreditsScene } from './credits';
+import { bandPhotosButton } from './band-credits';
 import { endingsTally } from '../engine/progress';
+import { albumButton } from './ending-album';
 import { drawPlate, oneArmed } from './common';
 import { SWARMED } from './finale';
 import { chapterEndPlate, goChapter, goDay, goFinale, goNightfall, goTitle } from './flow';
@@ -25,24 +46,30 @@ export interface EndOptions {
   readonly song?: { readonly result: JamResult; readonly record: RecordOutcome };
   /** This ending had never been seen in this browser. */
   readonly firstTime?: boolean;
+  readonly previousCount?: number;
   readonly playLiftCollapse?: boolean;
+  /** The montage has reached its last frame, which the recap can share without a fade through black. */
+  readonly swarmTime?: number;
 }
 
 /** The swarm picture fades in from where the last scene left it: this many seconds into it. */
 const SWARM_SECONDS = 9;
-const LIFT_DROP = 0.85;
-const LIFT_IMPACT = 1.18;
-const LIFT_RECAP = 2.8;
 
 export class EndScene implements Scene {
   private time = 0;
-  private left = false;
+  private recapAt = 0;
+  private skip: HTMLButtonElement | null = null;
+  private recordStamped = false;
+  private discoveryStamped = false;
+  private album: HTMLButtonElement | null = null;
   private collapse = false;
   private recap!: HTMLElement;
-  /** Null when the orchard ended the run. */
+  /** Null for an ending with its own scene, such as the orchard or garage. */
   private readonly kind: FinaleKind | null;
   /** The evening before the lost night, so "replay this night" restores exactly what was at stake. */
   private readonly retry: GameState | null = null;
+  /** The morning of the lost night's day, on the nights whose answer was in their day. */
+  private readonly dayRetry: GameState | null = null;
 
   constructor(
     private readonly app: App,
@@ -51,17 +78,20 @@ export class EndScene implements Scene {
     const state = app.state;
     this.kind = state ? finaleOf(state) : null;
     // Nobody replays a night after holding all seven: only a lost house offers it.
-    if (state && state.phase === 'lost' && state.fate === null) {
-      try {
-        const raw = sessionStorage.getItem('putrid-swarm.evening');
-        this.retry = raw ? (JSON.parse(raw) as GameState) : null;
-      } catch {
-        this.retry = null;
-      }
+    if (state && lostNight(state)) {
+      const points = app.history(state).filter(point => point.state.day === state.day);
+      const dusk = points.find(point => point.moment === 'night');
+      const saved = dusk?.state ?? legacyEvening(state);
+      this.retry = saved ? replayState({ moment: 'night', state: saved }, state) : null;
+      const morning = offersDayAgain(state) && (points.find(point => point.moment === 'morning')?.state ?? daybreakOf(state));
+      this.dayRetry = morning ? replayState({ moment: 'morning', state: morning }, state) : null;
     }
   }
 
+  private readonly moonLane = new Image();
+
   enter(): void {
+    if (this.app.state?.fate === 'outside' || this.app.state?.fate === 'werewolves') this.moonLane.src = moonPorchUrl;
     const state = this.app.state;
     const fate = state?.fate ?? null;
     const dawn = this.kind === 'dawn';
@@ -69,10 +99,23 @@ export class EndScene implements Scene {
     // The quiet theme of the seventh dawn comes back once it is all over: it was never a victory.
     audio.setMusic(dawn ? 'won' : 'none');
     const s = S();
+    if (fate === 'charred') {
+      hush();
+      audio.play('epic_flare', .65, .76);
+      void audio.prepareSample('vo_fifth_back').then(() => {
+        if (this.recap?.isConnected) say('vo_fifth_back', { interrupt: true, subtitle: false });
+      });
+    }
     const night = state?.lastNight?.night ?? state?.day ?? 1;
     const totals = state?.totals ?? { kills: 0, triggers: 0, searches: 0 };
     // Nights held: all of them at the seventh dawn; up to the lost one otherwise; the orchard comes the morning after its night.
-    const held = dawn ? LAST_NIGHT : fate === 'lift' ? Math.max(0, (state?.day ?? 1) - 1) : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
+    const held = dawn ? LAST_NIGHT : (fate === 'charred' || fate === 'horn' || fate === 'lift' || fate === 'outside' || fate === 'werewolves')
+      ? Math.max(0, (state?.day ?? 1) - 1) : fate === 'bitten' ? SHED_TIME.night : fate ? (state?.day ?? 0) : Math.max(0, night - 1);
+
+    const counts = { ...totals, held };
+    const stats = el('ul', { class: 'end-stats' }, (['held', 'kills', 'triggers', 'searches'] as const).map(key =>
+      el('li', {}, [el('b', { text: String(counts[key]) }), ' ', fmt(s.end.stats[key], { n: counts[key] })])));
+    if (state && !hasLeftArm(state)) stats.append(el('li', { class: 'end-arm', text: s.end.oneArm }));
 
     const buttons: HTMLElement[] = [];
     const primary = (label: string, onClick: () => void): HTMLElement => el('button', { class: `btn ${buttons.length === 0 ? 'btn-primary' : ''}`, text: label, onClick });
@@ -98,44 +141,134 @@ export class EndScene implements Scene {
         }),
       );
     }
+    const morning = this.dayRetry;
+    if (morning) buttons.push(primary(s.end.retryDay, () => this.retryDay(morning)));
     // The song again, from the shed: the run stays where it ended, only the record can move.
-    if (this.kind === 'rampage' || dawn) buttons.push(primary(s.end.encore, () => goFinale(this.app, { encore: true })));
+    // Left before its first note, the song was never played: the same action plays it, not again.
+    const encore = state && dawnSongOf(state) === 'unplayed' ? s.end.encoreFirst : s.end.encore;
+    if (dawn) buttons.push(primary(encore, () => goFinale(this.app, { encore: true })));
+    if (dawn && state && this.options.song?.result.full) buttons.push(bandPhotosButton(this.app, state));
+    if (state && this.app.history(state).length) {
+      buttons.push(primary(rewindLabel(), () => openRewind(this.app, state)));
+    }
     buttons.push(
-      primary(s.end.newGame, () => {
-        // A new run starts from a clean state: nothing of the previous one survives.
-        this.app.state = newGame((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-        this.app.save();
-        goDay(this.app, { reveal: true });
-      }),
+      primary(s.end.newGame, () => this.confirm(
+        L('Remplacer cette partie ?', 'Replace this run?'),
+        L('Tu repartiras au jour 1. Les points de reprise de cette partie seront effacés. Tu garderas tes fins et tes records.',
+          'You’ll start on day 1 and lose the checkpoints for this run. Your endings and records will stay.'),
+        s.end.newGame, () => {
+          this.app.state = newCampaign((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
+          this.app.save();
+          goDay(this.app, { reveal: true });
+        },
+      )),
       el('button', { class: 'btn', text: s.end.menu, onClick: () => goTitle(this.app) }),
       el('button', { class: 'btn', text: s.credits.menu, onClick: () => this.app.go(() => new CreditsScene(this.app)) }),
     );
 
-    const title = fate ? s.end.fate[fate].title : this.kind === 'dawn' ? s.end.dawn.title : this.kind === 'rampage' ? s.end.rampage.title : s.end.lostTitle;
+    const title = fate ? s.end.fate[fate].title : dawn ? s.end.dawn.title : s.end.lostTitle;
     const text = fate
-      ? fmt(s.end.fate[fate].text, { n: (state?.day ?? 2) + (fate === 'lift' ? 0 : 1) })
-      : this.kind === 'dawn'
-        ? s.end.dawn.text
-        : fmt(this.kind === 'rampage' ? s.end.rampage.text : s.end.lostText, { n: night });
-    const endings = endingsTally();
-    this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      ? fmt(s.end.fate[fate].text, {
+        n: (state?.day ?? 2) + Number(fate === 'throat' || fate === 'turned' || fate === 'bled'),
+        when: state && fate === 'bitten' ? shedWhen(state) : '',
+      })
+      : dawn
+        ? (state && dawnSongOf(state) === 'unplayed' ? s.end.dawn.unplayed : s.end.dawn.text)
+        : this.fallenText(state, night);
+    this.collapse = fate === 'lift' && this.options.playLiftCollapse === true && !calmMotion();
+    this.recapAt = this.collapse ? LIFT_RECAP : 0;
+    const heading = el('h1', { text: title });
+    heading.tabIndex = -1;
+    this.album = albumButton('end');
+    if (this.album && this.options.firstTime && !calmMotion()) {
+      const { seen, total } = endingsTally();
+      const n = this.options.previousCount ?? Math.max(0, seen - 1);
+      this.album.textContent = fmt(s.end.seen, { n, total });
+    }
+    const tracks = state && nightTraces(this.app.ui, state, morning ? {
+      label: L('Reprendre ici', 'Retry here'),
+      inspect: (target, dialog) => {
+        const hour = clockLabel(morning.hoursLeft);
+        this.confirm(
+          L(`Reprendre le jour ${morning.day} à ${hour} ?`, `Retry day ${morning.day} at ${hour}?`),
+          target.label + ' · ' + target.detail + '. ' +
+            L('Tu retrouveras ces pas en blanc dans le jardin. La suite de cette partie sera remplacée.',
+              'You’ll see these steps in white in the yard. Progress after this point will be replaced.'),
+          s.end.retryDay, () => {
+            dialog.close();
+            this.retryDay(morning, target);
+          },
+        );
+      },
+    } : undefined);
     this.recap = el('div', { class: `center-col end ${fate === 'lift' ? 'lift-ending' : this.kind ?? 'fate'}` }, [
-      this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
-      el('h1', { text: title }),
-      el('p', { text }),
-      this.songCard(),
-      this.radioLine(state),
-      el('p', { class: 'muted', text: `${fmt(s.end.stats, { ...totals, held })}${state && !hasLeftArm(state) ? ` · ${s.end.oneArm}` : ''}` }),
-      el('div', { class: 'row' }, buttons),
-      el('p', { class: 'end-seen', text: fmt(s.end.seen, { n: endings.seen, total: endings.total }) }),
+      el('div', { class: 'end-details' }, [
+        this.options.firstTime ? el('div', { class: 'end-new', text: s.end.newEnding }) : null,
+        heading,
+        el('p', { class: 'end-story', text }),
+        this.songCard(),
+        this.radioLine(state),
+        stats,
+      ]),
+      el('div', { class: 'row end-actions' }, buttons),
+      el('div', { class: 'end-links' }, [tracks, this.album]),
     ]);
     this.recap.hidden = this.collapse;
     this.app.ui.append(this.recap);
-    if (this.options.song?.record.beaten) window.setTimeout(() => !this.left && audio.play('blast'), 900);
+    if (this.collapse) {
+      this.skip = el('button', { class: 'btn ending-skip', text: s.end.recap, onClick: () => this.showRecap() });
+      this.app.ui.append(this.skip);
+    }
   }
 
-  exit(): void {
-    this.left = true;
+  /** A marked step is a visual aid only. Both ways back restore the exact same checkpoint. */
+  private retryDay(morning: GameState, target?: TraceSpot): void {
+    const dawn = this.app.history(morning).find(p => p.moment === 'morning' && p.state.day === morning.day);
+    if (dawn) this.app.rewind(dawn, morning);
+    else {
+      this.app.state = morning;
+      this.app.save();
+    }
+    goDay(this.app, target ? {
+      morningView: { rot: sectorRotation(target.sector), zoom: 1.2, cx: target.spot.x, cy: target.spot.y },
+      footprints: { ...target.trace, previousAttempt: true },
+    } : { reveal: true });
+  }
+
+  private confirm(title: string, text: string, label: string, proceed: () => void): void {
+    const back = el('button', { class: 'btn', text: S().title.back, onClick: () => dialog.close() });
+    const accept = el('button', { class: 'btn btn-primary', text: label, onClick: () => {
+      dialog.close();
+      proceed();
+    } });
+    const dialog = el('dialog', { class: 'end-confirm' }, [
+      el('h2', { text: title }), el('p', { text }), el('footer', {}, [back, accept]),
+    ]);
+    dialog.setAttribute('aria-label', title);
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    this.app.ui.append(dialog);
+    dialog.showModal();
+    back.focus({ preventScroll: true });
+    // The second tap of a double tap can land on the newly opened dialog.
+    accept.disabled = true;
+    window.setTimeout(() => { accept.disabled = false; }, 320);
+  }
+
+  /** A fallen house: the sentence of that night's neighbour or the plain one, then the tarp nobody has lifted. */
+  private fallenText(state: GameState | null, night: number): string {
+    const s = S().end;
+    const fallen = state ? fallenHouseOf(state) : { night, neighbor: null, tarp: false, dry: false, porch: false };
+    if (fallen.porch) return fmt(s.lostPorch, { n: fallen.night });
+    const plain = fallen.dry ? s.lostDry : s.lostText;
+    const sentence = fmt(fallen.neighbor ? s.lostTo[fallen.neighbor] : plain, { n: fallen.night });
+    const dry = fallen.neighbor && fallen.dry ? `${sentence} ${s.lostDryTail}` : sentence;
+    // The gun was empty and he held the lead to a box he never went for: the job left undone is said, like the tarp's.
+    const box = state ? shellLeadLeftBehind(state) : null;
+    const how = box ? `${dry} ${S().shellTrail.end[box]}` : dry;
+    // The village arrives after the mail carrier.
+    const crowd = state && fallen.night === MIGRATION_NIGHT && !stoveReserved(state) ? `${how} ${s.lostCrowd}` : how;
+    return fallen.tarp ? `${crowd} ${s.lostTarp}` : crowd;
   }
 
   /** One line about the morning on the radio, if it led anywhere. */
@@ -154,15 +287,23 @@ export class EndScene implements Scene {
     const s = S().end.jam;
     const { result, record } = song;
     const mode = S().finale.mode[result.mode].name;
-    const standing = record.beaten
-      ? el('div', { class: 'jam-record beaten' }, [el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous?.mown ?? 0 }) })])
-      : record.previous === null
-        ? el('div', { class: 'jam-record first' }, [el('span', { text: fmt(s.firstRecord, { mode }) })])
-        : el('div', { class: 'jam-record' }, [el('span', { text: fmt(s.record, { mode, n: record.record.mown }) })]);
+    const standing = el('div', { class: 'jam-record' });
+    if (!record.record?.score) {
+      standing.textContent = s.noScore;
+    } else if (record.beaten && record.previous) {
+      standing.classList.add('beaten');
+      standing.append(el('b', { text: s.newRecord }), el('span', { text: fmt(s.previous, { n: record.previous.score }) }));
+    } else if (!record.previous?.score) {
+      standing.classList.add('first');
+      standing.textContent = fmt(s.firstRecord, { mode });
+    } else {
+      standing.textContent = fmt(s.record, { mode, n: record.record.score });
+    }
     return el('div', { class: 'jam-result' }, [
-      el('div', { class: 'jam-total' }, [el('b', { text: String(result.mown) }), el('span', { text: fmt(s.mown, { n: result.mown }) })]),
+      el('div', { class: 'jam-total' }, [el('b', { text: String(result.score) }), el('span', { text: S().finale.guitar })]),
       el('div', { class: 'jam-lines' }, [
-        el('span', { text: fmt(s.detail, { best: result.best, perfect: result.perfect, mode }) }),
+        el('span', { text: fmt(s.detail, { hits: result.hits, best: result.best, perfect: result.perfect }) }),
+        el('span', { text: `${result.mown} ${fmt(s.mown, { n: result.mown })} · ${mode}` }),
         el('span', { class: result.full ? 'full' : 'early', text: result.full ? s.full : s.early }),
       ]),
       standing,
@@ -173,34 +314,82 @@ export class EndScene implements Scene {
     const previous = this.time;
     this.time += dt;
     if (this.collapse) {
-      if (previous < LIFT_IMPACT && this.time >= LIFT_IMPACT) audio.play('thud');
-      if (this.time >= LIFT_RECAP) {
-        this.collapse = false;
-        this.recap.hidden = false;
+      if (calmMotion()) this.showRecap();
+      else {
+        if (previous < LIFT_FALL - .14 && this.time >= LIFT_FALL - .14) audio.play('tin', .46);
+        if (previous < LIFT_IMPACT && this.time >= LIFT_IMPACT) audio.play('thud');
+        if (this.time >= LIFT_RECAP) this.showRecap();
       }
     }
+    if (!this.discoveryStamped && this.options.firstTime && !this.collapse && this.time >= this.recapAt + .5) {
+      this.discoveryStamped = true;
+      audio.play('stamp');
+      this.recap.classList.add('stamped');
+      if (this.album) {
+        const { seen, total } = endingsTally();
+        this.album.textContent = fmt(S().end.seen, { n: seen, total });
+      }
+    }
+    if (!this.recordStamped && this.options.song?.record.beaten && this.time >= this.recapAt + .90) {
+      this.recordStamped = true;
+      audio.play('blast');
+    }
+  }
+
+  private showRecap(): void {
+    const focused = document.activeElement === this.skip;
+    this.skip?.remove();
+    this.skip = null;
+    this.collapse = false;
+    this.recapAt = this.time;
+    this.recap.hidden = false;
+    if (focused) this.recap.querySelector('h1')?.focus({ preventScroll: true });
+  }
+
+  onKeyDown(code: string, event: KeyboardEvent): void {
+    if (!this.collapse || !['Space', 'Enter', 'Escape'].includes(code)) return;
+    event.preventDefault();
+    this.showRecap();
   }
 
   render(ctx: CanvasRenderingContext2D): void {
     const state = this.app.state;
+    const still = calmMotion();
+    const settle = still ? 0 : smoothstep(0, 1.6, this.time);
+    if (state?.fate === 'charred') {
+      drawLastMenu(ctx, still ? 3 : this.time);
+      return;
+    }
+    if (state?.fate === 'horn') {
+      drawWindscreen(ctx, 1);
+      return;
+    }
     if (state?.fate === 'lift') {
-      if (this.collapse && this.time < LIFT_DROP) drawPlate(ctx, 'plate_lift_raised');
-      else if (this.collapse && this.time < LIFT_IMPACT) {
-        // Punch in on the falling car for a run where the survivor has already lost an arm.
-        drawPlate(ctx, 'plate_lift_fall', oneArmed(state) ? { zoom: 1.8, focusX: 1, focusY: 0 } : {});
-      } else drawPlate(ctx, 'plate_lift_end');
+      drawLiftEnding(ctx, this.time, oneArmed(state), !this.collapse || still);
+      return;
+    }
+    if (state?.fate === 'outside' || state?.fate === 'werewolves') {
+      if (this.moonLane.complete && this.moonLane.naturalWidth) ctx.drawImage(this.moonLane, 0, 0, STAGE_W, STAGE_H);
       return;
     }
     if (state?.fate) {
-      drawPlate(ctx, chapterEndPlate(chapterOfFate(state.fate)), { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+      drawPlate(ctx, chapterEndPlate(chapterOfFate(state.fate)), { zoom: 1.02 + settle * .012, focusY: 0.45 });
       return;
     }
     if (this.kind === 'desk' || this.kind === null) {
-      drawPlate(ctx, 'plate_gameover', { zoom: 1.02 + this.time * 0.003, focusY: 0.45 });
+      // The garden of the night it fell on: her lectern only once she has come, his mower only if he was stopped.
+      const garden = fallenGardenPicture(state?.lastNight?.night ?? state?.day ?? 1, { stopped: state ? neighborsStopped(state) : [], arrived: state?.lastNight?.bossArrived ?? null });
+      drawPlate(ctx, garden, { zoom: 1.02 + settle * .012, focusY: 0.45 });
       return;
     }
+    // Left before the first note: the garden where they wait, never the picture of a concert he has not seen.
+    if (state && dawnSongOf(state) === 'unplayed') drawPlate(ctx, 'plate_victory', { zoom: 1.02 + settle * .012, focusY: 0.45 });
     // The last picture of the mower, where the scene left it: still closing in, very slowly.
-    drawPlate(ctx, this.kind === 'dawn' ? SWARMED.dawn : SWARMED.night, { zoom: SWARMED.zoom(SWARM_SECONDS + this.time * 0.25), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+    else {
+      const last = still ? SWARM_SECONDS : this.options.swarmTime ?? SWARM_SECONDS;
+      const coast = still ? 0 : .4 * (1 - Math.exp(-this.time / .4));
+      drawPlate(ctx, SWARMED.plate, { zoom: SWARMED.zoom(last + coast), focusY: 0.5, oneArmed: state ? !hasLeftArm(state) : false });
+    }
     ctx.globalAlpha = SWARMED.veil;
     ctx.fillStyle = '#0a0604';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);

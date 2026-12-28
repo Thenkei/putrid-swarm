@@ -1,0 +1,352 @@
+/* Keep the controls in screen pixels and the road in the same frame up to
+   the moment someone at the verge begins speaking. */
+#stage:has(.travel-hud, .road-talk) {
+  --road-gap: clamp(7px, 2vmin, 22px);
+  --road-right: max(var(--road-gap), env(safe-area-inset-right));
+  --road-left: max(var(--road-gap), env(safe-area-inset-left));
+  --road-top: max(var(--road-gap), env(safe-area-inset-top));
+  --road-bottom: max(var(--road-gap), env(safe-area-inset-bottom));
+  overflow: visible;
+}
+#ui .travel-hud {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 100vw;
+  height: 100dvh;
+  transform: translate(-50%, -50%) scale(calc(1 / var(--stage-scale)));
+  --dial: clamp(248px, 40vw, 404px);
+}
+.travel-controls {
+  position: absolute;
+  inset: var(--road-top) var(--road-right) auto auto;
+  display: flex;
+  gap: var(--road-gap);
+}
+.travel-controls .btn {
+  min-height: 44px;
+  padding: 4px clamp(8px, 1.4vw, 18px);
+  font-size: clamp(15px, 1.65vw, 21px);
+  letter-spacing: .035em;
+}
+.travel-controls [hidden] { display: none; }
+.travel-summary .center-col.hit {
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: var(--road-top) var(--road-right) var(--road-bottom) var(--road-left);
+  background: linear-gradient(#140d07a8, transparent 26%, transparent 62%, #140d0791);
+}
+.travel-summary header {
+  max-width: calc(100% - clamp(153px, 23vw, 260px));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 12px;
+  text-align: left;
+  text-shadow: 0 2px 6px #000;
+}
+.travel-summary:has(.travel-load) header { max-width: calc(100% - clamp(266px, 32vw, 380px)); }
+.travel-summary .center-col h1 {
+  width: 100%;
+  font-size: clamp(16px, 2.1vw, 28px);
+  letter-spacing: .035em;
+  line-height: 1.08;
+}
+.travel-summary .center-col p {
+  font: clamp(15px, 1.55vw, 20px)/1.15 var(--hud-font);
+  letter-spacing: .015em;
+  text-wrap: pretty;
+}
+.travel-summary .center-col .travel-arrival { color: #ffce81; }
+.travel-summary .center-col .driveway-report {
+  flex-basis: fit-content;
+  padding: 2px 7px;
+  border-left: 3px solid #e5a450;
+  color: #ffce81;
+  background: #21150de6;
+}
+.travel-summary.on-road .travel-load { display: none; }
+.travel-load {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  width: fit-content;
+  max-width: min(100%, 980px);
+  max-height: 34dvh;
+  padding: 10px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(110deg, #211710f5, #281b13ee);
+  border-block: 1px solid #a87a46;
+  border-radius: 6px;
+  scrollbar-color: #926b42 #2a1b10;
+}
+.travel-load p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+}
+.travel-summary .travel-load .moped-delivery { gap: 5px; }
+.travel-summary .moped-delivery img { width: 52px; height: 30px; }
+.travel-load .travel-repairs { color:#ffda8d; flex-basis:100%; }
+.travel-load .travel-repairs button { min-height:44px; padding:4px 10px; white-space:normal; font-size:inherit; }
+.travel-summary:not(.reading) .travel-repairs button { display:none; }
+.travel-summary:not(.reading) .travel-load .muted,
+.travel-summary:not(.reading) .travel-repairs strong + .repair-advice { display:none; }
+.travel-repairs strong { color:#d3eba1; font-weight:normal; }
+.travel-load .travel-cargo { color: #d3eba1; }
+.travel-load :is(.res, .cost) { gap: 3px; font-size: inherit; }
+.travel-load .res img { width: 1.35em; height: 1.1em; }
+.travel-load .muted { flex-basis: 100%; color: #d3b88e; }
+.travel-hud .btn kbd {
+  display: inline-block;
+  margin-right: .55em;
+  padding: .08em .34em;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: inherit;
+  line-height: 1.05;
+  opacity: .8;
+}
+.travel-summary.reading .travel-load {
+  width: min(1120px, 100%);
+  max-width: 100%;
+  max-height: 36dvh;
+  border-color: #f6b94e;
+  background: linear-gradient(110deg, #211710fa, #281b13fa);
+  box-shadow: 0 5px 25px #150b06aa;
+}
+.travel-summary.reading .travel-cargo, .return-stock { display: none; }
+.travel-summary.reading .return-stock {
+  flex: 0 0 100%;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr 1fr 1.25fr 1fr 1fr;
+  align-items: center;
+  font: clamp(15px, 1.48vw, 19px)/1.13 var(--hud-font);
+  color: #dec7a1;
+  border-bottom: 1px solid #916b4288;
+  padding: 1px 0 8px;
+}
+.return-stock > strong { color: #ffda8d; text-wrap: balance; text-align: left; }
+.return-item { border-left: 1px solid #916b4277; font-variant-numeric: tabular-nums; }
+.return-item > :is(span, div) { display: flex; justify-content: center; gap: .35em; }
+.return-item > span { align-items: center; font-size: .94em; }
+.return-item > div { margin-top: 4px; align-items: baseline; }
+.return-item b { font-weight: normal; color: #ac9476; }
+.return-item .gain { color: #d3eba1; }
+.return-item strong { color: #fff3d4; font-size: 1.12em; }
+@media (prefers-reduced-motion: no-preference) {
+  .travel-load { animation: road-arrival .16s ease-out; }
+  @keyframes road-arrival { from { opacity: 0; } }
+}
+
+.fm-deck {
+  position: relative;
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 60px;
+  align-items: stretch;
+  gap: 7px;
+  padding: 9px 13px;
+  background: linear-gradient(#624533, #36271c 16%, #211813 84%, #38281b);
+  border: 2px solid #211711;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 2px #bc977476,
+    0 4px 1px #0e0908,
+    0 7px 14px #1108059e;
+}
+.fm-deck button:focus-visible {
+  outline: 3px solid #ffdc92;
+  outline-offset: 3px;
+}
+.fm-deck button:hover {
+  filter: brightness(1.25);
+}
+.fm-key {
+  border-radius: 50%;
+  align-self: center;
+  height: 60px;
+  width: 60px;
+  justify-self: center;
+  color: #e7ca9e;
+  font:
+    21px/1 Georgia,
+    serif;
+  border: 3px solid #20150f;
+  box-shadow:
+    inset 0 2px #856b57,
+    0 3px 4px #0c0806;
+  background: radial-gradient(circle at 50% 40%, #4e4031 10%, #30271f 55%, #191511 59%, #554235);
+}
+.fm-power {
+  background: #211608;
+  border: 1px solid #84623e;
+  box-shadow: inset 0 4px 9px #0a0503;
+  color: #ffbd66;
+  text-shadow: 0 0 7px #ff830873;
+}
+.fm-display {
+  display: grid;
+  gap: 3px;
+  padding: 7px 0;
+}
+.fm-display b {
+  font: bold 22px/1.1 var(--slab-font);
+}
+.fm-display small {
+  font: bold 16px/1 monospace;
+  letter-spacing: 0.14em;
+}
+.fm-off .fm-power {
+  color: #b79c7d;
+  text-shadow: none;
+  background: #1b1714;
+}
+.fm-listen {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 60px;
+  left: 60px;
+  min-height: 44px;
+  background: linear-gradient(#483626, #241a14);
+  color: #ffe0a6;
+  font-size: 19px;
+  border: 1px solid #916b42;
+  border-radius: 4px;
+}
+.fm-listen[aria-pressed='true'] {
+  color: #ffbd66;
+  border-color: #ffbd66;
+}
+/* The radio stays in place when a song ends or the station is changed. */
+.travel-summary.on-road:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--dial);
+  align-items: end;
+  gap: var(--road-gap);
+  padding: 0 var(--road-right) var(--road-bottom) var(--road-left);
+}
+.fm-deck {
+  grid-column: 2;
+  grid-row: 1;
+  margin-bottom: 48px;
+}
+.fm-caption {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  max-width: 680px;
+  max-height: 34dvh;
+  overflow: auto;
+  padding: 8px 13px;
+  background: #160e09e6;
+  border-left: 3px solid #e5a450;
+  color: #fff1d2;
+  font: clamp(15px, 2vw, 24px)/1.18 var(--slab-font);
+  text-shadow: 0 2px 3px #160e09;
+  pointer-events: auto;
+}
+.fm-caption:empty, .fm-listen[hidden] { display: none; }
+#stage:has(.travel-hud) #subtitle {
+  bottom: auto;
+  top: calc(96px / var(--stage-scale));
+  max-width: 74%;
+  font-size: max(23px, calc(14px / var(--stage-scale)));
+}
+@media (max-width: 900px), (max-height: 520px) {
+  .fm-deck { padding: 4px; gap: 3px; grid-template-columns: 46px 1fr 46px; }
+  .fm-key { width: 44px; height: 44px; font-size: 15px; }
+  .fm-display { padding: 4px 0; }
+  .fm-display b { font-size: 16px; }
+  .fm-display small { font-size: 13px; }
+  .fm-listen { left: 16px; right: 16px; font-size: 16px; }
+  .travel-load { padding: 5px 8px; gap: 3px 12px; }
+  .travel-summary .center-col p { font-size: 15px; }
+  .travel-summary .moped-delivery img { width: 38px; height: 24px; }
+  .fm-caption { padding: 6px 9px; }
+}
+/* The camera can crop a little canopy on a wide phone, keeping the wagon
+   and the verge in frame with no vertical bars under the controls. */
+@media (min-aspect-ratio: 16/9) {
+  #stage:has(.travel-hud, .road-talk.at-stop) #game {
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: min(1664px, calc(100vw / var(--stage-scale)));
+    height: auto;
+  }
+}
+/* The radio has not appeared yet. Leave the roof and windscreen clear
+   during the ignition close-up, even on a short landscape phone. */
+#stage:has(.travel-summary[hidden]) #subtitle {
+  top: auto;
+  bottom: calc(var(--road-bottom) / var(--stage-scale));
+  width: max-content;
+}
+@media (orientation: portrait) {
+  #stage:has(.travel-hud, .road-talk) {
+    --road-height: min(94vw, 44dvh);
+    --road-y: calc(46dvh - var(--road-height) / 2);
+    --road-end: calc(var(--road-y) + var(--road-height));
+  }
+  #stage:has(.travel-hud, .road-talk.at-stop) #game {
+    inset: calc(360px - 4dvh / var(--stage-scale)) auto auto 50%;
+    transform: translate(-50%, -50%);
+    height: calc(var(--road-height) / var(--stage-scale));
+    width: calc(var(--road-height) * 16 / 9 / var(--stage-scale));
+  }
+  .travel-controls { top: max(var(--road-top), var(--road-y) - 138px); }
+  .travel-summary .center-col.hit {
+    padding-top: max(calc(var(--road-top) + 52px), var(--road-y) - 84px);
+    justify-content: flex-start;
+    background: none;
+  }
+  .travel-summary .center-col header { max-width: 100%; }
+  .travel-summary header h1 { font-size: clamp(17px, 4.9vw, 25px); }
+  .travel-summary .travel-load, .travel-summary.reading .travel-load {
+    position: absolute;
+    top: calc(var(--road-end) + 5px);
+    max-width: calc(100% - var(--road-left) - var(--road-right));
+    max-height: calc(100dvh - var(--road-end) - var(--road-bottom) - 6px);
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .travel-load p { flex: none; }
+  .travel-summary.reading .return-stock {
+    flex: none;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px 0;
+  }
+  .return-stock > strong { grid-column: 1 / -1; text-align: center; }
+  .travel-summary.on-road:not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: calc(var(--road-end) + var(--road-gap));
+  }
+  .fm-deck { width: min(100%, 404px); }
+  .fm-caption {
+    width: min(100%, 560px);
+    max-height: calc(100dvh - var(--road-end) - 108px - 2 * var(--road-gap) - var(--road-bottom));
+    flex: none;
+  }
+  #stage:has(.travel-hud) #subtitle {
+    top: calc(360px + (var(--road-y) - 50dvh + 8px) / var(--stage-scale));
+    max-width: 96%;
+  }
+  #stage:has(.travel-summary[hidden]) #subtitle {
+    top: calc(360px + (var(--road-end) - 50dvh + 12px) / var(--stage-scale));
+    bottom: auto;
+    max-width: 90%;
+  }
+}

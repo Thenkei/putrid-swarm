@@ -1,0 +1,19 @@
+{
+  "id": "vo_ebb_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[surprised] Ah. Ils repartent.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:18.045Z",
+  "bytes": 29300,
+  "sha256": "124517fb4a197ed60bc2be12db49f1fa5b1c3c35e52dec91e1323a6560e00064"
+}

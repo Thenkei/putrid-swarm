@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_nobody_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[flat, tired] Personne. Bon.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:48.586Z",
+  "bytes": 31807,
+  "sha256": "6ca2d6e09672652c2a32ec60393034cd4b4304061fd6c6046be0e931b562b55f"
+}

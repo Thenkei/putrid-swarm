@@ -1,0 +1,19 @@
+{
+  "id": "vo_fifth_ticket",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[wry] Consignée. Et évidemment, j’ai pas le ticket.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T19:18:24.949Z",
+  "bytes": 61065,
+  "sha256": "9759021154420bbf24c59ddf8a9609e296d3eff21d766ec63bd89efc45173cef"
+}

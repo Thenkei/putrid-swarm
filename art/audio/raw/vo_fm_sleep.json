@@ -1,0 +1,19 @@
+{
+  "id": "vo_fm_sleep",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[exhausted] J’ai dormi combien, moi ? Vingt minutes ?",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-13T10:59:04.538Z",
+  "bytes": 52287,
+  "sha256": "7bb59449b351dae07af70bf27c7fe7931ac83308b25f58b70541e4ad36c6353a"
+}

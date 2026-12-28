@@ -1,0 +1,15 @@
+{
+  "id": "cub_whine_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "One frightened wolf cub gives a single short high thin whimper, almost a squeak, close and quiet in a damp wood at night. It starts at once and is over within a second. Clean isolated animal recording. No howl, bark, growl, other animals, wind, music or voice.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 1.1,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-12-05T11:59:02.841Z",
+  "bytes": 18433,
+  "sha256": "4237914e5eb04dbb913588eafc49376228a75700e9a3156b257871278d792511"
+}

@@ -1,0 +1,48 @@
+/* The shotgun's shells: a chip like the resources', and the count on the desk's top bar. */
+
+.night-top .shells-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.night-top .shells-cell .res {
+  font-size: inherit;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.night-top .shells-cell .res img {
+  width: 20px;
+  height: 18px;
+}
+
+/* Few left: a calm amber, nothing that beats. */
+.night-top .shells-cell.low .res {
+  color: #f0b45a;
+}
+
+.night-top .shells-cell.last .res,
+.night-top .shells-cell.empty .res {
+  color: #ff8a78;
+}
+
+.night-top .shells-cell.empty .res img {
+  opacity: 0.45;
+}
+
+.night-top .shells-mark {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 1px 5px 0;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  color: #ff8a78;
+}
+
+/* The sales book as it lies on the hardware shop's counter: the page that is held to be read, small, turned to the
+   worktop's plane (its long edge runs up to the right, its short one down to the right). */
+.cash-book-lying { position:absolute; width:34px; height:20px; margin:-10px 0 0 -17px; pointer-events:none;
+  background:#d9bd86 center / 100% 100% no-repeat; transform:matrix(.965,-.261,.946,.325,0,0);
+  box-shadow:1px 2px 0 #3b2616, 2px 4px 5px #0009; filter:brightness(calc(.92 - var(--veil, 0) * .9)) saturate(calc(1 - var(--veil, 0))); }

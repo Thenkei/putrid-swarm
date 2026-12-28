@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_call_3",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[into a microphone, slowly, clearly] Chemin du lavoir, à qui m’entend.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:44:43.816Z",
+  "bytes": 48526,
+  "sha256": "ae15f35fc9436b61bed30b5ad22414bc14dfc43e09e0021d69cb9431277734f9"
+}

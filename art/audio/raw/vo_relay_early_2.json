@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_early_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[curt] Trop tôt.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:39.220Z",
+  "bytes": 15089,
+  "sha256": "81b0ac07795e465da2c5496426c3f202cf3f7fe46090b440bcc3f15bc1e3940c"
+}

@@ -1,0 +1,19 @@
+dialog.migration-talk {
+  margin:auto; padding:0; width:min(740px,94vw); max-height:92dvh; overflow:auto;
+  pointer-events:auto; background:#251b14; color:#fff0d3; border:solid #ac8255; border-width:2px 0;
+  box-shadow:0 12px 50px #100905a6; font:clamp(17px,2.1vw,22px)/1.35 var(--slab-font);
+}
+.migration-talk::backdrop { background:#160e097d; }
+.migration-talk section { display:flex; gap:4%; align-items:center; padding:clamp(14px,3vw,30px); }
+.migration-talk img { width:26%; max-height:49dvh; object-fit:contain; }
+.migration-talk section > div { flex:1; }
+.migration-talk h2 { margin:0 0 8px; color:#ffc67b; font-size:1.28em; }
+.migration-talk blockquote { margin:0; }
+.migration-talk p { font:italic .92em/1.35 Georgia,serif; color:#e4cbaa; margin:10px 0; }
+.migration-choices { display:grid; gap:6px; margin-top:16px; }
+.migration-choices .btn { font-size:clamp(16px,2vw,19px); white-space:normal; }
+@media (max-width:520px) {
+  .migration-talk section { display:block; }
+  .migration-talk img { float:right; margin:0 0 8px 12px; }
+  .migration-choices { clear:both; }
+}

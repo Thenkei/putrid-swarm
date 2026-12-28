@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { COMBAT, DEVICES } from '../src/core/data/devices';
-import { LOCATIONS } from '../src/core/data/locations';
-import { NIGHTS } from '../src/core/data/waves';
-import { arriveHome, concludeNight, leaveLocation, newGame, plannedSearches, prepareSearch, retryChapter, searchSpot, startNextDay, startNight, travelTo } from '../src/core/game';
+import { CONCEAL_HOURS, LOCATIONS } from '../src/core/data/locations';
+import { GARAGE_WORKBENCH, hasViceLeftovers } from '../src/core/garage-vice';
+import { NIGHTS, NIGHT_LEAD_IN } from '../src/core/data/waves';
+import { arriveHome, concealSpot, concludeNight, leaveLocation, newGame, planVisit, prepareSearch, retryChapter, searchSpot, startNextDay, startNight, travelTo } from '../src/core/game';
 import { ENTRIES, SPAWN_CELLS, idx, isBuildable } from '../src/core/map';
 import { NightSim, type Enemy } from '../src/core/night';
 import { auditRoutes, computeField } from '../src/core/pathing';
 import { deserialize, serialize } from '../src/core/save';
+import { SHELLS } from '../src/core/shells';
 import type { GameState } from '../src/core/types';
 import { RESOURCE_IDS, SECTOR_IDS } from '../src/core/types';
 import { affordableCount, build, dismantle, fenceCells, isFresh, lastFresh, placementProblem, refundOf, repairAll, repairAllCost, repairBarricade, repairDevice, silentTraps, tallyOf, turnDevice, undoLastBuild, wasSilent } from '../src/core/yard';
@@ -198,8 +200,8 @@ describe('what each trap did last night', () => {
     expect(fired).toBe(report.triggers + report.autoTriggers);
     expect(fired).toBeGreaterThan(0);
     const kills = Object.values(report.kills).reduce((sum, n) => sum + (n ?? 0), 0);
-    // Every kill is a trap's: nothing else hurts them.
-    expect(Object.values(report.traps).reduce((sum, t) => sum + t.kills, 0)).toBe(kills);
+    const trapKills = Object.values(report.traps).reduce((sum, t) => sum + t.kills, 0);
+    expect(trapKills + (report.indoorKills ?? 0)).toBe(kills);
   });
 
   it('marks a working trap nobody walked into as silent, and never one laid since or broken', () => {
@@ -324,7 +326,7 @@ describe('turning a device', () => {
       state = unwrap(turnDevice(state, fence));
       seen.push(state.yard.devices.find((d) => d.id === fence)?.facing as number);
     }
-    expect(seen).toEqual([1, 2, 3, 0]);
+    expect(seen).toEqual([3, 1, 2, 0]);
   });
 
   it('refuses a diagonal facing for anything but a palisade', () => {
@@ -369,6 +371,33 @@ describe('turning a device', () => {
     expect(facingAt(6, 16)).toBe(0);
     expect(loaded?.yard.devices.every((d) => d.facing === 0 || d.facing === 1)).toBe(true);
   });
+
+  it('keeps fractional damage and facing through dawn, reload and the next night', () => {
+    const night = unwrap(startNight(unwrap(build(rich(newGame(5)), 'horn', 6, 15, 1))));
+    const sim = new NightSim(1, night.yard, night.seed);
+    const fence = sim.devices.find(d => d.type === 'fence')!, horn = sim.devices.find(d => d.type === 'horn')!;
+    fence.hp = DEVICES.fence.maxHp / 2 + .4;
+    horn.hp = 1 / 3;
+    sim.outcome = 'survived';
+    const day = startNextDay(deserialize(serialize(concludeNight(night, sim)))!);
+    const next = new NightSim(day.day, day.yard, day.seed);
+    expect(next.device(fence.id)).toMatchObject({ hp: fence.hp, state: 'passive' });
+    expect(next.device(horn.id)).toMatchObject({ hp: horn.hp, state: 'armed', facing: 1 });
+    const repaired = unwrap(repairDevice(day, horn.id));
+    expect(repaired.yard.devices.find(d => d.id === horn.id)).toMatchObject({ hp: DEVICES.horn.maxHp, facing: 1 });
+    const salvaged = unwrap(dismantle(day, horn.id));
+    expect(salvaged.inventory.battery - day.inventory.battery).toBe(1);
+    expect(salvaged.inventory.scrap - day.inventory.scrap).toBe(1);
+  });
+
+  it('recovers an explicitly working device rounded to zero in an older save and keeps a wreck broken', () => {
+    const state = newGame(5);
+    const damaged = state.yard.devices.slice(0, 2).map((d, i) => ({ ...d, hp: 0, broken: i === 1 }));
+    const saved = { ...state, yard: { ...state.yard, devices: damaged } };
+    const devices = deserialize(serialize(saved))!.yard.devices;
+    expect(devices).toEqual([{ ...damaged[0], hp: 1 }, damaged[1]]);
+    expect(refundOf(devices[1]!)).toEqual({});
+  });
 });
 
 describe('night simulation', () => {
@@ -394,12 +423,15 @@ describe('night simulation', () => {
   // door, the first device and the biggest catch are the ones kept. `seen` is the order of events
   // that makes each night a test of that rule, so a rebalance that changes the night fails here by name.
   it.each([
-    { why: 'nothing was lost', night: 1, tier: 0, kind: 'catch', seen: ['catch'], never: ['door', 'device'] },
-    { why: 'a device was lost between two catches', night: 1, tier: 3, kind: 'broken', seen: ['catch', 'device', 'catch'], never: ['door'] },
-    { why: 'a device was lost, then a door', night: 2, tier: 2, kind: 'breach', seen: ['catch', 'device', 'door'], never: [] },
-    { why: 'two doors were lost, then a device', night: 2, tier: 0, kind: 'breach', seen: ['door', 'door', 'device'], never: [] },
-  ] as const)('remembers a night for its $kind when $why', ({ night, tier, kind, seen, never }) => {
-    const sim = new NightSim(night, layout(newGame(11), tier).yard, 11);
+    { why: 'nothing was lost', night: 1, tier: 0, seed: 11, kind: 'catch', seen: ['catch'], never: ['door', 'device'] },
+    { why: 'a device was lost between two catches', night: 1, tier: 3, seed: 11, kind: 'broken', seen: ['catch', 'device', 'catch'], never: ['door'] },
+    { why: 'a device was lost, then a door', night: 2, tier: 2, seed: 1, kind: 'breach', seen: ['catch', 'device', 'door'], never: [] },
+    { why: 'two doors were lost, then a device', night: 2, tier: 0, seed: 11, kind: 'breach', seen: ['door', 'door', 'device'], never: [] },
+  ] as const)('remembers a night for its $kind when $why', ({ night, tier, seed, kind, seen, never }) => {
+    let state = layout(newGame(seed), tier);
+    // The mower can flatten a palisade in one pass.
+    if (night === 2) state = unwrap(build(rich(state), 'fence', 10, 19));
+    const sim = new NightSim(night, state.yard, seed);
     run(sim, 900, operate);
     const events = sim.drainEvents();
     const order = events.flatMap((event) => (event.type === 'breach' ? ['door'] : event.type === 'device_broken' ? ['device'] : event.type === 'trigger' && event.kills > 0 ? ['catch'] : []));
@@ -529,14 +561,19 @@ describe('night simulation', () => {
     expect(sim.device(spikes.id)?.state).toBe('armed');
 
     const autoFires: number[] = [];
+    let allAuto = 0;
     run(sim, 60, (s) => {
-      for (const event of s.drainEvents()) if (event.type === 'trigger' && event.deviceId === spikes.id && event.auto) autoFires.push(s.time);
+      for (const event of s.drainEvents()) {
+        if (event.type !== 'trigger' || !event.auto) continue;
+        allAuto++;
+        if (event.deviceId === spikes.id) autoFires.push(s.time);
+      }
     });
     expect(autoFires.length).toBeGreaterThan(0);
     // Never faster than its own cycle: one effect per arming.
     const cycle = DEVICES.spikes.activeSeconds + DEVICES.spikes.rearmSeconds;
     for (let i = 1; i < autoFires.length; i++) expect(autoFires[i]! - autoFires[i - 1]!).toBeGreaterThanOrEqual(cycle - 0.05);
-    expect(sim.report().autoTriggers).toBe(autoFires.length);
+    expect(sim.report().autoTriggers).toBe(allAuto);
     expect(sim.report().triggers).toBe(0);
   });
 
@@ -589,7 +626,9 @@ describe('night simulation', () => {
 
   it.each(NIGHTS.map((_, i) => i + 1))('night %i always ends, undefended, and never leaves the phase stuck', (night) => {
     const yard = { ...newGame(1).yard, devices: [] };
-    const sim = new NightSim(night, yard, 1);
+    // With the shells a run starts with, as the game gives every night its count: he holds the corridor for as long
+    // as the gun does, and a gun that never emptied would hold the third night by itself.
+    const sim = new NightSim(night, yard, 1, null, null, null, null, null, SHELLS.start);
     run(sim, 900);
     expect(sim.outcome).not.toBe('ongoing');
     const outcomes = sim.drainEvents().filter((e) => e.type === 'outcome');
@@ -616,38 +655,127 @@ describe('night simulation', () => {
     expect(sim.report().bossDefeated).toBeNull();
   });
 
-  it('the mower flattens palisades in his lane and only mauls the traps', () => {
-    let state = rich(newGame(1));
+  it.each(['armed', 'active', 'rearming'] as const)('the mower breaks a palisade and a log (%s) in its charge lane', (logState) => {
+    const base = newGame(1);
+    let state = rich({ ...base, yard: { ...base.yard, devices: [] } });
     state = unwrap(build(state, 'fence', 10, 19));
     state = unwrap(build(state, 'log', 10, 18));
-    const fence = state.yard.devices.find((d) => d.x === 10 && d.y === 19)!;
-    const log = state.yard.devices.find((d) => d.x === 10 && d.y === 18)!;
+    state = unwrap(build(state, 'log', 11, 18));
+    const fence = state.yard.devices[0]!;
+    const log = state.yard.devices[1]!;
+    const besideLane = state.yard.devices[2]!;
     const sim = new NightSim(2, state.yard, 1);
-    let mown = false;
-    run(sim, 200, (s) => {
-      mown ||= s.decals.some((d) => d.kind === 'mown' && d.x === 10 && d.y === 17);
-    });
-    expect(mown).toBe(true);
+    // The lane is what is tested: nobody gets in, so nothing calls the operator away from the log's key.
+    for (const barricade of Object.values(sim.barricades)) barricade.hp = 1e6;
+    const inLane = sim.device(log.id)!;
+    const triggerAt = logState === 'active' ? 'charge' : 'rev';
+    let reachedLog = false;
+    let stateBeforeContact = inLane.state;
+    for (let t = 0; t < 200 * 60 && sim.outcome === 'ongoing' && !reachedLog; t++) {
+      const mower = sim.enemies.find((e) => e.type === 'mower');
+      if (logState !== 'armed' && mower?.action === triggerAt && inLane.state === 'armed') unwrap(sim.trigger(inLane.id));
+      stateBeforeContact = inLane.state;
+      sim.step(1 / 60);
+      reachedLog = mower?.action === 'charge' && Math.floor(mower.x) === log.x && Math.floor(mower.y) === log.y;
+    }
+    expect(reachedLog).toBe(true);
+    expect(stateBeforeContact).toBe(logState);
     expect(sim.device(fence.id)?.state).toBe('broken');
-    const mauled = sim.device(log.id)!;
-    expect(mauled.hp).toBeLessThan(DEVICES.log.maxHp);
+    expect(inLane).toMatchObject({ state: 'broken', hp: 0, timer: 0 });
+    expect(sim.device(besideLane.id)?.state).toBe('armed');
+    const report = sim.report();
+    const loss = report.deviceLosses?.find(d => d.deviceId === inLane.id);
+    expect(loss).toMatchObject({ enemy: 'mower', cause: 'charge' });
+    const mark = loss!.trace!;
+    expect(report.tracks![mark.index]!.cells[mark.step]).toBe(idx(log.x, log.y));
+    expect(sim.toYard(state.yard).devices.find((d) => d.id === inLane.id)).toMatchObject({ broken: true, hp: 0 });
   });
 
-  it('a raised barrier in the lane stops the charge', () => {
+  it('a well-timed log can stop the mower before it reaches the trap', () => {
+    const base = newGame(1);
+    const state = unwrap(build(rich({ ...base, yard: { ...base.yard, devices: [] } }), 'log', 10, 18));
+    const log = state.yard.devices[0]!;
+    // He comes after the crowd at the gate: the doors hold it, so the night lasts until his charge.
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(2, { ...state.yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 1);
+    let mower: Enemy | undefined;
+    for (let t = 0; t < 320 * 60 && sim.outcome === 'ongoing'; t++) {
+      mower = sim.enemies.find((e) => e.type === 'mower');
+      if (mower?.action === 'charge' && mower.y < log.y + 0.5 + DEVICES.log.reach) {
+        unwrap(sim.trigger(log.id));
+        sim.step(1 / 60);
+        break;
+      }
+      sim.step(1 / 60);
+    }
+    expect(mower?.action).toBe('jam');
+    expect(sim.device(log.id)).toMatchObject({ state: 'active', hp: DEVICES.log.maxHp });
+  });
+
+  it('the mower breaks a lowered barrier and carries on charging', () => {
+    const base = newGame(1);
+    const state = unwrap(build(rich({ ...base, yard: { ...base.yard, devices: [] } }), 'barrier', 10, 18));
+    const barrier = state.yard.devices[0]!;
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(2, { ...state.yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 1);
+    run(sim, 320);
+    expect(sim.decals.some((d) => d.kind === 'mown' && d.x === barrier.x && d.y === barrier.y - 1)).toBe(true);
+    expect(sim.device(barrier.id)).toMatchObject({ state: 'broken', hp: 0 });
+  });
+
+  it.each([false, true])('a raised barrier stops the charge and records the impact (fatal: %s)', (fatal) => {
     let state = rich(newGame(1));
     state = unwrap(build(state, 'barrier', 10, 18));
     const barrier = state.yard.devices.at(-1)!;
-    const sim = new NightSim(2, state.yard, 1);
+    // Keep the operator at the desk for the mower's charge.
+    const door = { level: 1 as const, hp: 9999 };
+    const sim = new NightSim(2, { ...state.yard, barricades: { portail: door, grange: door, arriere: door, verger: door } }, 1);
     let jammed = false;
     run(sim, 200, (s) => {
       const mower = s.enemies.find((e) => e.type === 'mower');
-      if (mower?.action === 'rev' && s.device(barrier.id)?.state === 'armed') s.trigger(barrier.id);
+      if (mower?.action === 'rev' && s.device(barrier.id)?.state === 'armed') {
+        if (fatal) mower.hp = 80;
+        s.trigger(barrier.id);
+      }
       if (mower?.action === 'jam' && mower.y > 14) jammed = true;
     });
-    expect(jammed).toBe(true);
+    if (!fatal) expect(jammed).toBe(true);
+    expect(sim.device(barrier.id)?.state).toBe('broken');
+    const record = sim.report().traps[barrier.id];
+    expect(record?.contacts).toBeGreaterThan(0);
+    expect(record?.kills).toBe(fatal ? 1 : 0);
   });
 
   describe('trap effects', () => {
+    it.each(['shambler', 'deer'] as const)('keeps a raised barrier in the path of a horn-lured %s', type => {
+      const base = newGame(1);
+      let state = rich({ ...base, yard: { ...base.yard, devices: [] } });
+      state = unwrap(build(state, 'barrier', 17, 8));
+      state = unwrap(build(state, 'horn', 17, 6));
+      const sim = new NightSim(3, state.yard, 11);
+      while (!sim.enemies.some(e => e.type === type) && sim.outcome === 'ongoing') sim.step(1 / 60);
+      const enemy = sim.enemies.find(e => e.type === type)!;
+      const [barrier, horn] = sim.devices;
+      enemy.x = 17.5;
+      enemy.y = 9.55;
+      expect(sim.trigger(barrier!.id).ok).toBe(true);
+      expect(sim.trigger(horn!.id).ok).toBe(true);
+      run(sim, 3.5);
+      expect(enemy.lureDevice).toBe(horn!.id);
+      expect(horn!.activation?.contacts?.has(enemy.id)).toBe(true);
+      expect(barrier!.activation?.contacts?.has(enemy.id)).toBe(type !== 'deer');
+      const jumped = sim.drainEvents().some(e => e.type === 'jump' && e.x === 17.5 && e.y === 8.5);
+      if (type === 'deer') {
+        expect(jumped).toBe(true);
+        expect(enemy.y).toBeLessThan(8);
+      } else {
+        expect(jumped).toBe(false);
+        expect(enemy.y).toBeGreaterThanOrEqual(9);
+        expect(enemy.gripTarget).toBe(barrier!.id);
+        expect(barrier!.hp).toBeLessThan(DEVICES.barrier.maxHp);
+      }
+    });
+
     /** A yard with one extra device, and the first villager of night 1 walked up to `reach` cells from it. */
     const scenario = (type: 'horn' | 'floodlight' | 'barrier' | 'log', x: number, y: number, reach: number) => {
       const state = unwrap(build(rich({ ...newGame(1), yard: { ...newGame(1).yard, devices: [] } }), type, x, y));
@@ -713,11 +841,41 @@ describe('night simulation', () => {
       expect(sim.trigger(device.id).ok).toBe(true);
       sim.step(1 / 60);
       expect(target.lit).toBe(true);
+      const firstContact = sim.time;
+      expect(target.glareAt).toBe(firstContact);
       const from = { x: target.x, y: target.y };
       run(sim, 2);
+      expect(target.glareAt).toBe(firstContact);
       const litDistance = Math.hypot(target.x - from.x, target.y - from.y);
       expect(litDistance).toBeLessThan(target.def.speed * 2 * 0.7);
       expect(litDistance).toBeGreaterThan(0.2);
+    });
+
+    it('approaching walkers skirt the light, then take the direct route again when it dies', () => {
+      const { sim, device, target } = scenario('floodlight', 8, 18, 5.2);
+      const doorHp = sim.barricades.portail.hp;
+      Object.assign(target, { x: 12.5, y: 21.5, target: 'portail', offsetX: 0, offsetY: 0 });
+      expect(sim.trigger(device.id).ok).toBe(true);
+      let enteredLight = false;
+      run(sim, 7, () => { enteredLight ||= target.lit; });
+      expect(enteredLight || target.lit).toBe(false);
+      expect(target.x).toBeGreaterThan(13);
+      expect(target.y).toBeLessThan(18);
+      expect(target.target).toBe('portail');
+      run(sim, 6);
+      expect(sim.device(device.id)?.state).toBe('rearming');
+      expect(target.x).toBeLessThan(11.8);
+      expect(sim.barricades.portail.hp).toBeLessThan(doorHp);
+    });
+
+    it('walkers cross the light if it covers the only way to their door', () => {
+      const { sim, device, target } = scenario('floodlight', 10, 16, 5.6);
+      Object.assign(target, { x: 12.5, y: 21.5, target: 'portail', offsetX: 0, offsetY: 0 });
+      expect(sim.trigger(device.id).ok).toBe(true);
+      run(sim, 3);
+      expect(target.lit).toBe(true);
+      expect(target.y).toBeLessThan(21);
+      expect(target.x).toBeLessThan(12);
     });
 
     it('a raised barrier holds the queue, and only while it is up', () => {
@@ -756,7 +914,8 @@ describe('night simulation', () => {
       }
 
       function until(sim: NightSim, matches: (enemy: Enemy) => boolean): Enemy {
-        for (let step = 0; step < 1200; step++) {
+        // The first wave sets out once the quiet at dusk is over.
+        for (let step = 0; step < 60 * (NIGHT_LEAD_IN + 20); step++) {
           sim.step(1 / 60);
           const e = sim.enemies.find((enemy) => enemy.alive && matches(enemy));
           if (e) return e;
@@ -862,6 +1021,129 @@ describe('campaign', () => {
     expect(home.hoursLeft).toBe(state.hoursLeft - 2 * LOCATIONS.hardware.travelHours - 0.5);
   });
 
+  it('discovers a stolen lot on return, persists it, and counts each discovery once', () => {
+    const there = unwrap(travelTo(newGame(7), 'hardware')).state;
+    const searched = unwrap(searchSpot(there, 0)).state;
+    const home = unwrap(arriveHome(unwrap(leaveLocation(searched)).state)).state;
+    const dayTwo = startNextDay({ ...home, phase: 'morning', rng: 7 });
+    const back = unwrap(travelTo(dayTwo, 'hardware')).state;
+    expect(back.outing?.lootNotice).toBe(1);
+    expect(back.encounter).toBeNull();
+    expect(back.totals).toEqual(dayTwo.totals);
+    expect(back.inventory).toEqual(dayTwo.inventory);
+    expect(Object.values(back.outing!.trunk)).toEqual([0, 0, 0, 0, 0]);
+
+    const progress = back.locations.hardware;
+    expect(progress.looted).toHaveLength(1);
+    const stolen = progress.looted[0]!;
+    expect(stolen).not.toBe(0);
+    expect(progress.searched).toEqual([0, stolen]);
+    const resumed = deserialize(serialize(back))!;
+    expect(resumed).toEqual(back);
+    expect(prepareSearch(resumed, stolen)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
+    const open = LOCATIONS.hardware.spots.findIndex((_, index) => !progress.searched.includes(index));
+    expect(prepareSearch(resumed, open).ok).toBe(true);
+
+    const returned = unwrap(arriveHome(unwrap(leaveLocation(resumed)).state)).state;
+    expect(planVisit(returned, LOCATIONS.hardware).searches).toBe(LOCATIONS.hardware.spots.length - 2);
+    expect(unwrap(travelTo({ ...returned, rng: 7 }, 'hardware')).state.outing?.lootNotice).toBeUndefined();
+    const dayThree = startNextDay({ ...returned, phase: 'morning', rng: 7 });
+    const repeat = unwrap(travelTo(dayThree, 'hardware')).state;
+    expect(repeat.outing?.lootNotice).toBe(2);
+    expect(repeat.locations.hardware.looted).toHaveLength(2);
+  });
+
+  it('rolls only for partially scavenged, unattended locations and raises the odds over time', () => {
+    // Seed 0 starts with a roll between the one-day and two-day chances.
+    const base = newGame(0);
+    const partial = { ...base.locations.hardware, searched: [0], lootCheckedDay: 1 };
+    const locations = { ...base.locations, hardware: partial, shed: partial };
+    const returned = (state: GameState, id: 'hardware' | 'shed' | 'grocery' = 'hardware') => unwrap(travelTo(state, id)).state.outing?.lootNotice;
+    expect(returned({ ...base, locations, day: 2 })).toBeUndefined();
+    expect(returned({ ...base, locations, day: 3 })).toBe(1);
+    expect(returned({ ...base, locations, day: 3, rng: 7 }, 'grocery')).toBeUndefined();
+    expect(returned({ ...base, locations, day: 2, rng: 7 }, 'shed')).toBeUndefined();
+    expect(returned({ ...base, locations, day: 3, rng: 7 }, 'shed')).toBe(1);
+    const spent = { ...partial, searched: [0, 1, 2, 3, 4] };
+    expect(returned({ ...base, locations: { ...locations, hardware: spent }, day: 3, rng: 7 })).toBeUndefined();
+  });
+
+  it('starts counting from the saved day for partially searched legacy locations', () => {
+    const base = newGame(7);
+    const save = { ...base, day: 2, locations: { ...base.locations, hardware: { visits: 1, searched: [0] } } };
+    const upgraded = deserialize(JSON.stringify(save))!;
+    expect(upgraded.locations.hardware).toEqual({ visits: 1, searched: [0], looted: [], covered: [], lootCheckedDay: 2 });
+    expect(unwrap(travelTo(upgraded, 'hardware')).state.outing?.lootNotice).toBeUndefined();
+    const nextDay = startNextDay({ ...upgraded, phase: 'morning' });
+    expect(unwrap(travelTo(nextDay, 'hardware')).state.outing?.lootNotice).toBe(1);
+  });
+
+  it('leaves the garage equipment case searchable when the material lots are gone', () => {
+    const base = newGame(7);
+    const caseIndex = LOCATIONS.garage.spots.findIndex((spot) => spot.key === 'crossbow');
+    const searched = LOCATIONS.garage.spots.map((_, index) => index).filter((index) => index !== caseIndex);
+    const garage = { ...base.locations.garage, searched, lootCheckedDay: 4 };
+    const { state } = unwrap(travelTo({ ...base, day: 5, locations: { ...base.locations, garage } }, 'garage'));
+    expect(state.outing?.lootNotice).toBeUndefined();
+    expect(state.locations.garage.searched).not.toContain(caseIndex);
+    expect(prepareSearch(state, caseIndex).ok).toBe(true);
+  });
+
+  it('covers one lot within the daylight reserve and saves whether it held or was pulled aside', () => {
+    const destination = LOCATIONS.grocery;
+    const target = destination.spots.findIndex((spot) => spot.key === 'backroom');
+    const there = unwrap(travelTo({ ...newGame(7), day: 2 }, 'grocery')).state;
+    const searched = destination.spots.flatMap((_, index) => index === target ? [] : [index]);
+    const progress = { ...there.locations.grocery, searched, lootCheckedDay: 2 };
+    const short = { ...there, locations: { ...there.locations, grocery: progress }, hoursLeft: destination.travelHours };
+    expect(concealSpot(short, target)).toBe(short);
+    const enough = { ...short, hoursLeft: short.hoursLeft + CONCEAL_HOURS };
+    const covered = concealSpot(enough, target);
+    expect(covered.hoursLeft).toBe(destination.travelHours);
+    expect(covered.locations.grocery.covered).toEqual([target]);
+    expect(covered.outing).toBe(enough.outing);
+    expect(concealSpot({ ...covered, hoursLeft: 12 }, target).locations.grocery.covered).toEqual([target]);
+
+    const home = unwrap(arriveHome(unwrap(leaveLocation(covered)).state)).state;
+    const dayThree = startNextDay({ ...home, phase: 'morning', rng: 7, totals: { ...home.totals, searches: 1 } });
+    const reload = deserialize(serialize(dayThree))!;
+    const exposed = { ...reload, locations: { ...reload.locations, grocery: progress } };
+    expect(unwrap(travelTo(exposed, 'grocery')).state.locations.grocery.looted).toEqual([target]);
+    const intact = unwrap(travelTo(reload, 'grocery')).state;
+    expect(intact.locations.grocery).toMatchObject({ covered: [target], looted: [] });
+    expect(intact.encounter).toBeNull();
+    expect(unwrap(searchSpot(intact, target)).state.locations.grocery.covered).toEqual([]);
+
+    // Seed 9 succeeds both at looting and at finding the covered lot.
+    const torn = unwrap(travelTo({ ...reload, rng: 9 }, 'grocery')).state;
+    expect(deserialize(serialize(torn))?.locations.grocery).toMatchObject({ covered: [target], looted: [target] });
+    expect(prepareSearch(torn, target)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
+  });
+
+  it('leaves only springs in a vice abandoned after a paid attempt and opened on a later day', () => {
+    const there = unwrap(travelTo(newGame(7), 'garage')).state;
+    const preview = unwrap(prepareSearch(there, GARAGE_WORKBENCH));
+    expect(preview.success.loot.battery).toBe(1);
+    const homeFrom = (at: GameState) => unwrap(arriveHome(unwrap(leaveLocation(at)).state)).state;
+    const tomorrowFrom = (at: GameState) => startNextDay({ ...homeFrom(at), phase: 'morning' });
+    const hasLeftovers = (state: GameState) => hasViceLeftovers(state, 'garage', GARAGE_WORKBENCH);
+    expect(hasLeftovers(unwrap(travelTo(tomorrowFrom(there), 'garage')).state)).toBe(false);
+    expect(hasLeftovers(unwrap(travelTo(homeFrom(preview.failure), 'garage')).state)).toBe(false);
+    expect(hasLeftovers(unwrap(travelTo(tomorrowFrom(concealSpot(preview.failure, GARAGE_WORKBENCH)), 'garage')).state)).toBe(false);
+
+    const next = deserialize(serialize(tomorrowFrom(preview.failure)))!;
+    const back = unwrap(travelTo({ ...next, hoursLeft: 2 * LOCATIONS.garage.travelHours }, 'garage')).state;
+    expect(hasLeftovers(back)).toBe(true);
+    const reloaded = deserialize(serialize(back))!;
+    const collected = unwrap(searchSpot(reloaded, GARAGE_WORKBENCH));
+    expect(collected.loot).toEqual({ springs: expect.any(Number) });
+    expect(collected.loot.springs).toBeGreaterThanOrEqual(3);
+    expect(collected.state.hoursLeft).toBe(reloaded.hoursLeft);
+    expect(collected.state.outing?.trunk.battery).toBe(reloaded.outing?.trunk.battery);
+    expect(prepareSearch(collected.state, GARAGE_WORKBENCH)).toMatchObject({ ok: false, error: { code: 'already_searched' } });
+    expect(planVisit({ ...homeFrom(back), hoursLeft: 2 * LOCATIONS.garage.travelHours }, LOCATIONS.garage)).toEqual({ searches: 1, hoursAfterReturn: 0 });
+  });
+
   it('keeps the price of a miss across reload and charges the next attempt once', () => {
     const start = unwrap(travelTo(newGame(5), 'garage')).state;
     const miss = unwrap(prepareSearch(start, 0)).failure;
@@ -903,22 +1185,25 @@ describe('campaign', () => {
 
   it('quotes a shed visit after the greeting and keeps the return drive affordable', () => {
     const home = { ...newGame(5), hoursLeft: 1 };
-    expect(plannedSearches(home, LOCATIONS.shed)).toBe(0);
+    const firstTrip = planVisit(home, LOCATIONS.shed);
+    expect(firstTrip).toEqual({ searches: 0, hoursAfterReturn: 0.25 });
     const visit = unwrap(travelTo(home, 'shed')).state;
     expect(prepareSearch(visit, 0)).toMatchObject({ ok: false, error: { code: 'no_time' } });
+    expect(unwrap(leaveLocation(visit)).state.hoursLeft).toBe(firstTrip.hoursAfterReturn);
     const later = { ...home, flags: visit.flags };
-    expect(plannedSearches(later, LOCATIONS.shed)).toBe(1);
+    const nextTrip = planVisit(later, LOCATIONS.shed);
+    expect(nextTrip).toEqual({ searches: 1, hoursAfterReturn: 0 });
     const searched = unwrap(searchSpot(unwrap(travelTo(later, 'shed')).state, 0)).state;
-    expect(searched.hoursLeft).toBe(LOCATIONS.shed.travelHours);
+    expect(unwrap(leaveLocation(searched)).state.hoursLeft).toBe(nextTrip.hoursAfterReturn);
   });
 
   it('caps the map estimate by the visit limit and the spots still stocked', () => {
     const home = { ...newGame(5), day: 3 };
     const station = LOCATIONS.police;
-    expect(plannedSearches(home, station)).toBe(2);
-    expect(plannedSearches({ ...home, day: 7 }, station)).toBe(station.spots.length);
+    expect(planVisit(home, station)).toEqual({ searches: 2, hoursAfterReturn: 9 });
+    expect(planVisit({ ...home, day: 7 }, station)).toEqual({ searches: station.spots.length, hoursAfterReturn: 7.5 });
     const locations = { ...home.locations, police: { ...home.locations.police, searched: [0, 1, 2, 3] } };
-    expect(plannedSearches({ ...home, locations }, station)).toBe(1);
+    expect(planVisit({ ...home, locations }, station)).toEqual({ searches: 1, hoursAfterReturn: 9.5 });
   });
 
   it('keeps later destinations locked until their day', () => {

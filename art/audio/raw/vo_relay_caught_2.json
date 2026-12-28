@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_caught_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[relieved] Ça y est. Plus qu’à basculer.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:37.334Z",
+  "bytes": 40585,
+  "sha256": "97d448efcdb194b882f70c7233b4a307c9bc50c1bad064d64101df7f6d0ecb6f"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "bolt_hit_1",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "A short crossbow bolt striking a person in the chest a few metres away: one dull muffled thunk into a thick coat and flesh, a faint soft crack. Quiet, dry, close, under half a second. No scream, gunshot, whoosh, metal clang, voice or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.6,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:19.307Z",
+  "bytes": 10492,
+  "sha256": "3d6fc7997d42a92bcfe1fa12d10356aa8ae583b26d134de53ce54a3132b87753"
+}

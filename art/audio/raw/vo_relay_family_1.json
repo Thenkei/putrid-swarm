@@ -1,0 +1,19 @@
+{
+  "id": "vo_relay_family_1",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[quietly, moved] Des pas sur la route. Le petit, avec ses parents.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:09:45.958Z",
+  "bytes": 57303,
+  "sha256": "4f6c0bd6ac37dceb3fc15d170b75cc97c024f655ffdde9a31b62eee9ad6651e4"
+}

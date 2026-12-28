@@ -1,0 +1,19 @@
+{
+  "id": "vo_ebb_2",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[puzzled] Ils repartent encore. Dès qu’ils sont trop peu.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-29T16:33:19.540Z",
+  "bytes": 47272,
+  "sha256": "2fcd63c67e53bdbc3ecdf92d288829bc7995b16d3cde9f1ee0ec650b475acb91"
+}

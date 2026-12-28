@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_count",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[laughs] Ah, le con !",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-12T20:15:53.717Z",
+  "bytes": 35569,
+  "sha256": "73275bf6579c19dd284ef60538a0521a55259bee0d8f857ce43db1311464c191"
+}

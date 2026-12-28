@@ -1,0 +1,19 @@
+{
+  "id": "vo_crossbow_case_idea",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[puzzled] Trois carreaux, et pas d’arbalète. Un reçu du Chef… [thoughtful] Si elle dort encore au poste, ça me donne une idée.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-11-28T20:07:07.546Z",
+  "bytes": 114981,
+  "sha256": "fdd756f1571cd9d5b29d97488b71f7720b831134debe2aa6078f70f7d26e710f"
+}

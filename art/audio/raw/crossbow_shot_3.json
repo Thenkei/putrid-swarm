@@ -1,0 +1,15 @@
+{
+  "id": "crossbow_shot_3",
+  "kind": "sfx",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/sound-generation",
+  "request": {
+    "text": "Close foley of an old crossbow loosing one bolt: a tiny metallic trigger tick, then a single dry percussive thwock of the string hitting its stops, the limbs buzzing very briefly. Short, quiet, dry. No gunshot, whoosh, flying arrow, target impact, reverb, voices or music.",
+    "model_id": "eleven_text_to_sound_v3",
+    "duration_seconds": 0.9,
+    "prompt_influence": 0.45
+  },
+  "generatedAt": "2026-11-28T20:05:19.381Z",
+  "bytes": 15089,
+  "sha256": "f3dc8659a644d538f4ed51fc23dbf394f6efbf5c58d02f2a4f3b2533aa73eda4"
+}

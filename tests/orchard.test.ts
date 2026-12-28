@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DAY_HOURS } from '../src/core/data/locations';
-import { concludeNight, newGame, retryOrchard, settleOrchard, startNextDay, startNight } from '../src/core/game';
+import { endingId } from '../src/core/endings';
+import { clockLabel, concludeNight, newGame, retryOrchard, settleOrchard, startNextDay, startNight } from '../src/core/game';
 import { NightSim, type SimEvent } from '../src/core/night';
 import {
   NOTHING_HELD,
   ORCHARD,
   awaitsOrchard,
   daylight,
+  deskFor,
+  handCoached,
   hasLeftArm,
   infectionPace,
   outageFor,
@@ -14,6 +17,7 @@ import {
   promptsOf,
   startOrchard,
   tick,
+  withHandCoached,
   type Cue,
   type Held,
   type Orchard,
@@ -21,6 +25,7 @@ import {
 } from '../src/core/orchard';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState } from '../src/core/types';
+import { rememberEnding } from '../src/engine/progress';
 import { layout, operate } from './operator';
 
 const STEP = 1 / 60;
@@ -111,9 +116,9 @@ describe('the orchard: walking in on it', () => {
     expect(player.cues).toContainEqual({ type: 'arrived', place: 'pole' });
   });
 
-  it('offers to go closer or to clap, and the way to the tree and the fence', () => {
+  it('first offers the rabbit and the two side paths', () => {
     const ids = promptsOf(new Player().walkIn().orchard).map((p) => p.id);
-    expect(ids).toEqual(['approach', 'clap', 'go_left', 'go_right']);
+    expect(ids).toEqual(['approach', 'go_left', 'go_right']);
   });
 
   it('lets the saw and the rope be looked at before anything happens, and not taken', () => {
@@ -141,8 +146,52 @@ describe('the orchard: walking in on it', () => {
 });
 
 describe('the orchard: clapping', () => {
+  const offered = (p: Player) => promptsOf(p.orchard).some(prompt => prompt.id === 'clap');
+
+  it('starts the idle wait when the walk-in control is released at the pole', () => {
+    const p = new Player().walkIn().hold(ORCHARD.clapWaitSeconds - .1).press('clap');
+    expect(p.orchard.beat).toBe('watch');
+    expect(offered(p)).toBe(false);
+    p.hold(.11);
+    expect(offered(p)).toBe(true);
+  });
+
+  it('recognises the walk-in key as an approach if it carries the player toward the rabbit', () => {
+    const p = new Player().walkIn().hold(.45, { forward: true }).press('clap');
+    expect(p.orchard.beat).toBe('watch');
+    expect(offered(p)).toBe(false);
+    p.hold(STEP);
+    expect(offered(p)).toBe(true);
+  });
+
+  it('ignores an early clap and lets the player discover it after a quiet 3.5 seconds', () => {
+    const player = new Player().walkIn().hold(.05, {forward: true}).hold(.15);
+    player.press('clap').hold(3.25).press('clap');
+    expect(player.orchard.beat).toBe('watch');
+    expect(offered(player)).toBe(false);
+    player.hold(.3);
+    expect(offered(player)).toBe(true);
+    expect(player.press('clap').said('clapped')).toBe(true);
+  });
+
+  it('offers the clap on letting go after a deliberate step, and remembers it on returning to the pole', () => {
+    const player = new Player().walkIn().hold(.1).hold(.1, { forward: true });
+    expect(offered(player)).toBe(false);
+    player.hold(STEP);
+    expect(offered(player)).toBe(true);
+    player.hold(.3).walkTo('tree');
+    expect(offered(player)).toBe(false);
+    player.walkTo('pole');
+    expect(offered(player)).toBe(true);
+  });
+
+  it('does not count time spent watching another part of the orchard', () => {
+    const p = new Player().walkIn().walkTo('fence').hold(5).walkTo('pole');
+    expect(offered(p)).toBe(false);
+  });
+
   it('sends it off, and the cable can be mended with both arms', () => {
-    const player = new Player().walkIn().press('clap');
+    const player = new Player().walkIn().hold(3.6).press('clap');
     expect(player.orchard.beat).toBe('mend');
     expect(player.said('clapped')).toBe(true);
     expect(promptsOf(player.orchard).map((p) => p.id)).toContain('splice');
@@ -158,7 +207,7 @@ describe('the orchard: clapping', () => {
   });
 
   it('needs the splice held to the end', () => {
-    const player = new Player().walkIn().press('clap').hold(ORCHARD.spliceSeconds * 0.7, { act: true }).hold(3);
+    const player = new Player().walkIn().hold(3.6).press('clap').hold(ORCHARD.spliceSeconds * 0.7, { act: true }).hold(3);
     expect(player.orchard).toMatchObject({ beat: 'mend', hold: 0, ending: null });
   });
 });
@@ -182,9 +231,11 @@ describe('the orchard: going up to it', () => {
   });
 
   it('takes the bite on the left arm when the arm comes up in time', () => {
-    const player = new Player().goUpToIt().hold(ORCHARD.guardSeconds * 0.8).press('act');
+    const player = new Player().goUpToIt().hold(ORCHARD.guardSeconds * 0.8);
+    const contact = player.orchard.clock;
+    player.press('act');
     expect(player.orchard.beat).toBe('clamped');
-    expect(player.said('guarded')).toBe(true);
+    expect(player.cues).toContainEqual({ type: 'guarded', at: contact });
     expect(infectionPace(player.orchard)).toBeGreaterThan(0);
   });
 
@@ -341,10 +392,11 @@ describe('the orchard: in the campaign', () => {
     expect(startNextDay(state)).toBe(state);
   });
 
-  it('starts day 3 whole and on time when the rabbit was shooed off', () => {
+  it('starts day 3 a quarter of an hour in, after a scene dated ten past seven, when the rabbit was shooed off', () => {
     const { state } = dawnOfNight2();
     const day = unwrap(settleOrchard(state, 'spared'));
-    expect(day).toMatchObject({ phase: 'day', day: 3, orchard: 'spared', fate: null, hoursLeft: DAY_HOURS, where: 'home' });
+    expect(day).toMatchObject({ phase: 'day', day: 3, orchard: 'spared', fate: null, hoursLeft: DAY_HOURS - ORCHARD.sparedHours, where: 'home' });
+    expect(clockLabel(day.hoursLeft)).toBe('07:15');
     expect(hasLeftArm(day)).toBe(true);
     expect(outageFor(day)).toBeNull();
   });
@@ -406,5 +458,48 @@ describe('the orchard: in saves', () => {
     const report = { night: 1, survived: true, kills: {}, breaches: 0, houseDamage: 0, devicesBroken: 0, barricadeDamage: { portail: 0, grange: 0, arriere: 0, verger: 0 }, triggers: 0, autoTriggers: 0, bossDefeated: null, durationSeconds: 90 };
     const loaded = deserialize(JSON.stringify({ ...state, phase: 'morning', lastNight: report }));
     expect(loaded?.lastNight?.cameraLost).toBeNull();
+  });
+});
+
+describe('the orchard: the one hand at the desk, explained once per run', () => {
+  const dawnOfNight2: GameState = { ...newGame(11), day: ORCHARD.night, phase: 'morning', orchard: 'cut' };
+
+  it('has it unexplained in a run that has just lost the arm, and explained once it has been', () => {
+    const maimed = unwrap(settleOrchard(dawnOfNight2, 'maimed'));
+    expect(deskFor(maimed)).not.toBeNull();
+    expect(handCoached(maimed)).toBe(false);
+    const coached = withHandCoached(maimed);
+    expect(handCoached(coached)).toBe(true);
+    expect(handCoached(maimed)).toBe(false);
+    expect(withHandCoached(coached)).toBe(coached);
+  });
+
+  it('keeps it through the save and the following days, and forgets it with the run', () => {
+    const coached = withHandCoached(unwrap(settleOrchard(dawnOfNight2, 'maimed')));
+    const loaded = deserialize(serialize(coached));
+    expect(loaded && handCoached(loaded)).toBe(true);
+    expect(handCoached(startNextDay({ ...coached, phase: 'morning' }))).toBe(true);
+    // A second run in the same browser starts from a clean state: the notes and the line come again.
+    expect(handCoached(unwrap(settleOrchard({ ...dawnOfNight2, ...newGame(12), day: ORCHARD.night, phase: 'morning', orchard: 'cut' }, 'maimed')))).toBe(false);
+  });
+
+  it('reads a one-armed save made before this was kept as not yet explained', () => {
+    const old: GameState = { ...newGame(5), day: 4, orchard: 'maimed' };
+    const loaded = deserialize(JSON.stringify(old));
+    expect(loaded && deskFor(loaded)).not.toBeNull();
+    expect(loaded && handCoached(loaded)).toBe(false);
+  });
+});
+
+describe('the orchard: endings seen', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // What the scene hands to the end screen, which writes "new ending" over a death seen for the first time.
+  it.each(['throat', 'turned', 'bled'] as const)('counts "%s" as new the first time it ends a run in this browser, and only then', (fate) => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) });
+    expect(rememberEnding(endingId('orchard', fate))).toBe(true);
+    // « Retourner au verger », and the same death again.
+    expect(rememberEnding(endingId('orchard', fate))).toBe(false);
   });
 });

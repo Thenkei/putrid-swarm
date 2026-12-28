@@ -1,0 +1,19 @@
+{
+  "id": "vo_stove_rig",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/DbbNuBL7lf62XwY7arQb",
+  "request": {
+    "text": "[dryly, taking stock] Une gazinière, une ceinture, une tringle à rideaux. [pause] [deadpan] Si ça saute, au moins, ça ira vite.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Hugo",
+  "generatedAt": "2026-12-06T13:07:45.343Z",
+  "bytes": 111220,
+  "sha256": "891798ea487cfc3ec8834c5257d3ea380947238d1dec03408635192e697bea68"
+}

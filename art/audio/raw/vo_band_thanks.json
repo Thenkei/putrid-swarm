@@ -1,0 +1,19 @@
+{
+  "id": "vo_band_thanks",
+  "kind": "voice",
+  "provider": "elevenlabs",
+  "endpoint": "/v1/text-to-speech/A7zEkeWGohmgSvEAQHDG",
+  "request": {
+    "text": "[relieved] Putain, merci mec. J’y voyais que dalle.",
+    "model_id": "eleven_v4",
+    "language_code": "fr",
+    "voice_settings": {
+      "stability": 0.45,
+      "similarity_boost": 0.8
+    }
+  },
+  "voice": "Ash - Warm French Narrator",
+  "generatedAt": "2026-12-12T20:15:46.368Z",
+  "bytes": 53541,
+  "sha256": "b014161317b49f3e01eada2fc65ebaa799951727323fa0f1c73d25f27d96347e"
+}

@@ -20,6 +20,8 @@ export const ORCHARD = {
   walkInSeconds: 3,
   /** The last steps to the rabbit; letting go steps back. */
   approachSeconds: 1.9,
+  /** Time watching the rabbit from the pole before the idea of clapping occurs. */
+  clapWaitSeconds: 3.5,
   /** How fast a step is taken back when a held move is let go, against walking pace. */
   retreat: 1.7,
   /** It stops chewing, it turns round. Nothing can be done yet. */
@@ -42,6 +44,8 @@ export const ORCHARD = {
 
   /** Daylight lost on the day itself, lying in the grass. */
   faintHours: 3,
+  /** The walk to the pole and the splice, when nothing worse happened: the scene is dated ten past seven. */
+  sparedHours: 0.25,
   /** Daylight lost every morning afterwards: a dressing takes two hands, and there is one. */
   dressingHours: 1.5,
 } as const;
@@ -58,6 +62,24 @@ export interface CameraOutage {
 export const outageFor = (state: Pick<GameState, 'day' | 'orchard'>): CameraOutage | null =>
   state.day === ORCHARD.night && state.orchard === 'quiet' ? { sector: ORCHARD.sector, wave: ORCHARD.wave, delay: ORCHARD.outageDelay } : null;
 
+/**
+ * The sign of it by day, at the desk: that camera's picture jumps, freezes and comes back. It is there on the day of
+ * the outage only, written in the « Unstable camera » fold of the refuge's Tonight card (scenes/day.ts), and it is what
+ * the stories about the dark camera start from: the lead to the hardware shop's counter (core/dead-channel.ts), the
+ * tins by the hedge (core/rattle.ts). Null on every other day, and once the camera has gone.
+ */
+export const failingCamera = (state: Pick<GameState, 'day' | 'orchard'>): SectorId | null => outageFor(state)?.sector ?? null;
+
+const FAILING_SEEN = 'camera:failingSeen';
+
+/** Hugo has looked at that screen today: the camera is known to be failing. Kept with the run as the day it was seen. */
+export const failingCameraKnown = (state: Pick<GameState, 'day' | 'orchard' | 'flags'>): boolean =>
+  failingCamera(state) !== null && state.flags[FAILING_SEEN] === state.day;
+
+/** The fold was opened: from now on the day knows he saw it. The same state on any day without the sign, or seen already. */
+export const noteFailingCamera = (state: GameState): GameState =>
+  failingCamera(state) === null || failingCameraKnown(state) ? state : { ...state, flags: { ...state.flags, [FAILING_SEEN]: state.day } };
+
 /** A camera is dark and nobody has been to look: the day does not start before that. */
 export const awaitsOrchard = (state: Pick<GameState, 'phase' | 'orchard'>): boolean => state.phase === 'morning' && state.orchard === 'cut';
 
@@ -68,6 +90,14 @@ export const daylight = (state: Pick<GameState, 'orchard'>): number => (hasLeftA
 
 /** How the night's desk is worked: with one hand, once the orchard has taken the other. Null is two hands. */
 export const deskFor = (state: Pick<GameState, 'orchard'>): OneHand | null => (hasLeftArm(state) ? null : ONE_HAND);
+
+const HAND_COACHED = 'hand:coached';
+
+/** Whether the one-handed desk has been explained in this run. A save from before this was kept reads as not yet. */
+export const handCoached = (state: Pick<GameState, 'flags'>): boolean => state.flags[HAND_COACHED] === 1;
+
+/** The run with that explanation given: it is kept with the save, so every run that loses the arm gets it once. */
+export const withHandCoached = (state: GameState): GameState => (handCoached(state) ? state : { ...state, flags: { ...state.flags, [HAND_COACHED]: 1 } });
 
 // ───────────────────────────── The scene ─────────────────────────────
 
@@ -114,6 +144,8 @@ export interface Orchard {
   readonly walk: number;
   /** 0..1 of whatever is being held: the approach, the knot, the splice. */
   readonly hold: number;
+  /** Quiet time at the pole. Null until the forward key used to walk in has been released. */
+  readonly clapWait: number | null;
   /** 0 at the bite, 1 at the shoulder. */
   readonly infection: number;
   readonly tugs: number;
@@ -133,6 +165,7 @@ export const startOrchard = (): Orchard => ({
   heading: null,
   walk: 0,
   hold: 0,
+  clapWait: null,
   infection: 0,
   tugs: 0,
   rope: false,
@@ -162,7 +195,7 @@ export type Cue =
   | { readonly type: 'clapped' }
   | { readonly type: 'turned' }
   | { readonly type: 'lunge' }
-  | { readonly type: 'guarded' }
+  | { readonly type: 'guarded'; readonly at: number }
   | { readonly type: 'tug'; readonly left: number }
   | { readonly type: 'torn' }
   | { readonly type: 'took'; readonly what: 'saw' | 'rope' }
@@ -218,6 +251,21 @@ function stride(orchard: Orchard, held: Held, dt: number): Turn {
 /** Something held fills up; let go, it runs back down. */
 const fill = (value: number, holding: boolean, seconds: number, dt: number): number => clamp01(value + (holding ? dt : -dt * ORCHARD.retreat) / seconds);
 
+function watchRabbit(o: Orchard, held: Held, dt: number): number | null {
+  const ready = ORCHARD.clapWaitSeconds;
+  if (o.clapWait === ready) return ready;
+  if (o.place !== 'pole' || o.heading !== null || held.left !== held.right) return 0;
+  if (held.forward) return o.clapWait === null ? null : 0;
+  if (o.hold > 0) {
+    // A few frames of the walk-in key spilling across the cut do not count as a second approach.
+    return o.clapWait !== null || o.hold * ORCHARD.approachSeconds >= .16 ? ready : null;
+  }
+  return Math.min(ready, (o.clapWait ?? 0) + dt);
+}
+
+const canClap = (o: Orchard): boolean => o.beat === 'watch' && o.clapWait === ORCHARD.clapWaitSeconds
+  && o.place === 'pole' && o.walk < .3 && o.hold < 1;
+
 /** Time passing, with whatever is held down. */
 export function tick(orchard: Orchard, dt: number, held: Held = NOTHING_HELD): Turn {
   if (orchard.beat === 'over' || dt <= 0) return same(orchard);
@@ -233,6 +281,7 @@ export function tick(orchard: Orchard, dt: number, held: Held = NOTHING_HELD): T
       return { orchard: { ...next, beat: 'watch', clock: 0, walk: 0 }, cues: [{ type: 'arrived', place: 'pole' }] };
     }
     case 'watch': {
+      next = { ...next, clapWait: watchRabbit(next, held, dt) };
       // Going closer is done facing it, from the pole, and not while wandering off.
       const approaching = next.place === 'pole' && next.heading === null && held.forward;
       if (approaching || next.hold > 0) {
@@ -284,7 +333,7 @@ export function press(orchard: Orchard, key: Press): Turn {
   switch (orchard.beat) {
     case 'watch':
     case 'mend': {
-      if (key === 'clap' && orchard.beat === 'watch' && orchard.place === 'pole' && orchard.walk < 0.3 && orchard.hold < 1) {
+      if (key === 'clap' && canClap(orchard)) {
         // Both hands: it is gone before the echo. What is left is a cable in two pieces.
         return { orchard: { ...orchard, beat: 'mend', clock: 0, heading: null, walk: 0, hold: 0, trail: [...orchard.trail, 'clapped'] }, cues: [{ type: 'clapped' }] };
       }
@@ -295,7 +344,7 @@ export function press(orchard: Orchard, key: Press): Turn {
     }
     case 'guard':
       if (key !== 'act') return same(orchard);
-      return { orchard: { ...orchard, beat: 'clamped', clock: 0, hold: 0, trail: [...orchard.trail, 'guarded'] }, cues: [{ type: 'guarded' }] };
+      return { orchard: { ...orchard, beat: 'clamped', clock: 0, hold: 0, trail: [...orchard.trail, 'guarded'] }, cues: [{ type: 'guarded', at: orchard.clock }] };
     case 'clamped': {
       if (key !== 'act') return same(orchard);
       const tugs = orchard.tugs + 1;
@@ -379,7 +428,7 @@ export function promptsOf(orchard: Orchard): Prompt[] {
     case 'watch':
       if (orchard.place === 'pole' && still) {
         prompts.push({ id: 'approach', progress: orchard.hold });
-        if (orchard.hold < 1) prompts.push({ id: 'clap' });
+        if (canClap(orchard)) prompts.push({ id: 'clap' });
       }
       if (still && orchard.place === 'tree') prompts.push({ id: 'look_saw' });
       if (still && orchard.place === 'fence') prompts.push({ id: 'look_rope' });

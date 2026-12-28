@@ -28,7 +28,7 @@ const URL = process.argv[4] ?? process.env.PS_URL ?? 'http://localhost:5173/';
 const LANG = process.env.PS_LANG ?? 'fr';
 mkdirSync(OUT, { recursive: true });
 
-const saves = JSON.parse(execFileSync('npx', ['tsx', 'tools/radio-saves.ts'], { cwd: ROOT, encoding: 'utf8' }));
+const saves = JSON.parse(execFileSync(process.execPath, ['--import', 'tsx', 'tools/radio-saves.ts'], { cwd: ROOT, encoding: 'utf8' }));
 const browser = await launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, locale: LANG === 'fr' ? 'fr-FR' : 'en-GB' });
 // The content warning is said once per browser: these tours are not here to read it.
@@ -266,18 +266,28 @@ for (const branch of BRANCHES) {
     await wait(1800);
     await shot('j-01-night-ally');
     await page.keyboard.press('F4');
-    await page.waitForFunction(() => [...document.querySelectorAll('.banner *')].some((n) => /retourné|turned/.test(n.textContent ?? '')), null, { timeout: 120000 }).catch(() => console.log('  (he did not turn in time)'));
+    await page.waitForFunction(() => [...document.querySelectorAll('.banner *')].some((n) => /de l’intérieur|from inside/.test(n.textContent ?? '')), null, { timeout: 120000 }).catch(() => console.log('  (he did not turn in time)'));
     await shot('j-02-turned');
   }
   if (branch === 'finale') {
-    await open(saves.doomedGuest);
+    await open(saves.heldGuest);
     await wait(1200);
     await page.getByText(T.night, { exact: true }).click();
     await wait(1200);
     await page.getByText(T.begin, { exact: true }).click();
     await wait(1500);
     await page.keyboard.press('F4');
-    await page.waitForSelector('.finale-title', { state: 'attached', timeout: 120000 });
+    // The seventh dawn comes first; the shed is the picture with the choice of how to play.
+    // A neighbour who comes into the yard stops the night on a page, and so does the relay late in the night: each
+    // is turned or left, or the dawn never comes.
+    for (const until = Date.now() + 300000; !(await page.locator('.jam-modes').count());) {
+      if (Date.now() > until) { await shot('k-00-no-dawn'); throw Error('The seventh dawn did not come: ' + await page.evaluate(() => document.querySelector('.topbar, .night-top')?.textContent?.slice(0, 120))); }
+      const turn = page.locator('.night-beat button').first();
+      if (await turn.isVisible().catch(() => false)) await turn.click().catch(() => {});
+      const back = page.getByRole('button', { name: /^(Reprendre la veille|Back to the desk)$/ }).first();
+      if (await back.isVisible().catch(() => false)) await back.click().catch(() => {});
+      await wait(400);
+    }
     await wait(1500);
     await shot('k-01-shed');
     console.log('shed:', (await page.locator('.finale-title').innerText()).replace(/\n+/g, ' | '));
