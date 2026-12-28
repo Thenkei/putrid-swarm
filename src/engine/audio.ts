@@ -4,6 +4,7 @@
 // Sound is a reinforcement only: every state it signals also has a visible equivalent.
 
 import { Decks } from './deck';
+import { Track } from './track';
 
 export type Sfx =
   | 'epic_flare' | 'moped_door' | 'moped_blade_contact' | 'epic_mob' | 'epic_mob_blast' | 'epic_tape' | 'epic_pack'
@@ -291,13 +292,18 @@ interface Channel {
 }
 
 interface FadingTrack {
-  readonly element: HTMLAudioElement;
+  readonly track: Track;
   readonly base: number;
   level: number;
 }
 
+const contextClass = (): typeof AudioContext | undefined =>
+  window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
 class AudioEngine {
   private ctx: AudioContext | null = null;
+  /** Opened behind the loading screen, silent until the first gesture makes it `ctx`. */
+  private opened: AudioContext | null = null;
   private master: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private readonly fallbackCues = new Map<Sfx, AudioBuffer>();
@@ -319,7 +325,9 @@ class AudioEngine {
   private musicKind: Music = 'none';
   private musicTake: string | undefined;
   private musicPaused = false;
-  private musicEl: HTMLAudioElement | null = null;
+  private music: Track | null = null;
+  /** Decoded ahead of the scene that will ask for it (prepareMusic). */
+  private preparedMusic: Track | null = null;
   private musicLevel = 0;
   private musicBase = 0;
   private musicTimer: number | null = null;
@@ -348,7 +356,7 @@ class AudioEngine {
 
   /**
    * Fetches the recorded sounds. Safe to call before any user gesture: bytes are only decoded once
-   * an AudioContext exists. Music is streamed on demand and is not fetched here.
+   * an AudioContext exists. Music is fetched when it is asked for (engine/track.ts), and not here.
    */
   async preload(): Promise<void> {
     const queue = await (this.manifestReady ??= this.readManifest());
@@ -424,6 +432,20 @@ class AudioEngine {
     return sample.decoding;
   }
 
+  /**
+   * Asks the system for its sound output, which holds the page up for a fifth of a second the first time. Called
+   * while the loading screen is up, so that the first click does not pay for it; `unlock` does without it.
+   */
+  open(): void {
+    if (this.ctx || this.opened) return;
+    try {
+      const Ctor = contextClass();
+      if (Ctor) this.opened = new Ctor();
+    } catch (error) {
+      console.warn('[audio] output not opened ahead', error);
+    }
+  }
+
   /** Browsers only allow audio after a user gesture; call this from the first click or key press. */
   unlock(): void {
     if (this.ctx) {
@@ -432,9 +454,11 @@ class AudioEngine {
       return;
     }
     try {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Ctor = contextClass();
       if (!Ctor) return;
-      this.ctx = new Ctor();
+      this.ctx = this.opened ?? new Ctor();
+      this.opened = null;
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
       this.master = this.ctx.createGain();
       this.master.gain.value = this.masterLevel;
       this.master.connect(this.ctx.destination);
@@ -709,14 +733,13 @@ class AudioEngine {
 
   /** Seconds into the music track that is playing, or null when there is none to go by (sound off, not started). */
   musicTime(): number | null {
-    const element = this.musicEl;
-    if (!element || element.paused || !this.enabled || !this.musicEnabled) return null;
-    return element.currentTime;
+    if (!this.music?.sounding || !this.enabled || !this.musicEnabled) return null;
+    return this.music.time;
   }
 
   /** Whether the current music track has played to its end. */
   get musicEnded(): boolean {
-    return this.musicEl?.ended ?? false;
+    return this.music?.ended ?? false;
   }
 
   /** Fades out every recording of an effect that is still sounding (a long sound outliving its scene). */
@@ -974,45 +997,38 @@ class AudioEngine {
 
   // ───────────────────────────── Music ─────────────────────────────
 
-  /** Stream the same take as the finale, through a dashboard speaker. This
+  /** Play the same take as the finale, through a dashboard speaker. This
    * playhead never owns the music clock used to judge the guitar chart. */
   carSong(url: string, inCabin = false) {
     const ctx = this.ctx;
     if (!ctx || !this.bedBus || !this.enabled || !this.musicEnabled) return;
-    const song = new Audio(url);
-    let source: MediaElementAudioSourceNode;
-    try {
-      source = ctx.createMediaElementSource(song);
-    } catch (error) {
-      console.warn('[audio] Car radio unavailable', error);
-      return;
-    }
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    if (inCabin) source.connect(gain);
-    else {
+    gain.connect(this.bedBus);
+    let entry: AudioNode = gain;
+    if (!inCabin) {
       const speaker = ctx.createBiquadFilter();
       speaker.type = 'bandpass';
       speaker.frequency.value = 1350;
       speaker.Q.value = .46;
-      source.connect(speaker).connect(gain);
+      speaker.connect(gain);
+      entry = speaker;
     }
-    gain.connect(this.bedBus);
-    let closed = false, failed = false;
-    void song.play().catch(() => { failed = true; });
+    const song = new Track(url);
+    song.level(1);
+    song.play(ctx, entry);
+    let closed = false;
     return {
-      get time() { return song.currentTime; },
-      get done() { return failed || song.ended || !!song.error; },
+      get time() { return song.time; },
+      get done() { return song.failed || song.ended; },
       level: (volume: number) => gain.gain.setTargetAtTime(this.musicEnabled ? volume : 0, ctx.currentTime, .043),
       stop() {
         if (closed) return;
         closed = true;
         gain.gain.setTargetAtTime(0, ctx.currentTime, .025);
         window.setTimeout(() => {
-          song.pause();
-          song.removeAttribute('src');
-          song.load();
-          source.disconnect();
+          song.stop();
+          entry.disconnect();
           gain.disconnect();
         }, 125);
       },
@@ -1060,7 +1076,15 @@ class AudioEngine {
     } };
   }
 
-  /** Streams a music track, cross-fading from whatever was playing. */
+  /** Decodes a take before it is asked for: a scene that plays along to it must not wait for its first bar. */
+  prepareMusic(take: string): void {
+    if (this.preparedMusic?.url === take) return;
+    this.preparedMusic?.stop();
+    this.preparedMusic = new Track(take);
+    if (this.ctx) void this.preparedMusic.load(this.ctx);
+  }
+
+  /** Plays a music track, cross-fading from whatever was playing. */
   setMusic(kind: Music, take?: string): void {
     if (kind === this.musicKind && take === this.musicTake) return;
     this.musicTake = take;
@@ -1068,18 +1092,23 @@ class AudioEngine {
     this.musicPaused = false;
     this.retireMusic();
     this.startRequestedMusic();
+    // Another track than the one that was prepared: that scene was left before its song.
+    if (kind !== 'none') {
+      this.preparedMusic?.stop();
+      this.preparedMusic = null;
+    }
     if (this.dying.length > 0) this.ensureMusicTimer();
   }
 
   /** Hold this track's playhead, including while waiting for a gesture or the manifest. */
   setMusicPaused(paused: boolean): void {
     this.musicPaused = paused;
-    if (paused) this.musicEl?.pause();
+    if (paused) this.music?.pause();
     else this.resumeMusic();
   }
 
   private startRequestedMusic(): void {
-    if (this.musicEl || this.musicKind === 'none') return;
+    if (this.music || this.musicKind === 'none') return;
     const sample = this.samples.get(`mus_${this.musicKind}`);
     if (!sample) return;
     this.musicBase = sample.entry.gain;
@@ -1091,27 +1120,27 @@ class AudioEngine {
     if (this.musicTimer === null) this.musicTimer = window.setInterval(() => this.fadeMusic(), MUSIC_TICK_MS);
   }
 
-  private startMusic(url: string): void {
-    const element = new Audio(url);
-    element.volume = 0;
-    element.preload = 'auto';
-    this.musicEl = element;
+  private startMusic(url: string, track?: Track): void {
+    if (!track && this.preparedMusic?.url === url) {
+      track = this.preparedMusic;
+      this.preparedMusic = null;
+    }
+    this.music = track ?? new Track(url);
     this.musicLevel = 0;
     this.resumeMusic();
   }
 
   /** Hands the current track to the fade-out list. */
   private retireMusic(): void {
-    if (this.musicEl) this.dying.push({ element: this.musicEl, base: this.musicBase, level: this.musicLevel });
-    this.musicEl = null;
+    if (this.music) this.dying.push({ track: this.music, base: this.musicBase, level: this.musicLevel });
+    this.music = null;
     this.musicLevel = 0;
   }
 
   private resumeMusic(): void {
-    const element = this.musicEl;
-    if (!element || !element.paused || element.ended || this.musicPaused || !this.enabled || !this.musicEnabled) return;
-    // Rejected until the first user gesture; unlock() calls back here.
-    element.play().catch(() => undefined);
+    // There is no context before the first user gesture; unlock() calls back here.
+    if (!this.ctx || !this.music || this.musicPaused || !this.enabled || !this.musicEnabled) return;
+    this.music.play(this.ctx, this.ctx.destination);
   }
 
   private musicVolumeFor(base: number, level: number): number {
@@ -1120,33 +1149,31 @@ class AudioEngine {
   }
 
   private applyMusicVolume(): void {
-    if (this.musicEl) this.musicEl.volume = this.musicVolumeFor(this.musicBase, this.musicLevel);
-    for (const track of this.dying) track.element.volume = this.musicVolumeFor(track.base, track.level);
+    this.music?.level(this.musicVolumeFor(this.musicBase, this.musicLevel));
+    for (const { track, base, level } of this.dying) track.level(this.musicVolumeFor(base, level));
   }
 
   private fadeMusic(): void {
-    // A looping track is restarted under its own tail: `loop = true` on an MP3 jumps audibly, and
-    // the generated tracks do not all end where they begin.
-    const current = this.musicEl;
+    // A looping track is restarted under its own tail: the generated tracks do not all end where they begin.
+    const current = this.music;
     const loops = LOOPING_MUSIC.has(this.musicKind);
-    if (current && loops && !current.paused && Number.isFinite(current.duration) && current.duration - current.currentTime < MUSIC_LOOP_OVERLAP) {
-      const url = current.src;
+    if (current && loops && current.sounding && current.duration - current.time < MUSIC_LOOP_OVERLAP) {
       this.retireMusic();
-      this.startMusic(url);
+      this.startMusic(current.url, current.again());
     }
-    this.musicLevel = Math.min(1, this.musicLevel + MUSIC_RISE);
+    // It rises once it can be heard, and not while it is being decoded.
+    if (!this.music || this.music.sounding) this.musicLevel = Math.min(1, this.musicLevel + MUSIC_RISE);
     for (let i = this.dying.length - 1; i >= 0; i--) {
-      const track = this.dying[i] as FadingTrack;
-      track.level = Math.max(0, track.level - MUSIC_FALL);
-      if (track.level <= 0 || track.element.ended) {
-        track.element.pause();
-        track.element.removeAttribute('src');
+      const fading = this.dying[i] as FadingTrack;
+      fading.level = Math.max(0, fading.level - MUSIC_FALL);
+      if (fading.level <= 0 || fading.track.ended) {
+        fading.track.stop();
         this.dying.splice(i, 1);
       }
     }
     this.applyMusicVolume();
     const settled = this.musicLevel >= 1 && this.dying.length === 0;
-    if (settled && (!this.musicEl || !loops) && this.musicTimer !== null) {
+    if (settled && (!this.music || !loops) && this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;
     }

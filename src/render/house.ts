@@ -1,6 +1,6 @@
 import type { SectorId } from '../core/types';
 import { HOUSE_CENTER } from '../core/map';
-import { paintingImage, sprite, type Sprite } from '../engine/assets';
+import { sprite, type Sprite } from '../engine/assets';
 import { foundationEdge } from './house-footing';
 import { depthOf, project, type Rot, type View } from './projection';
 import { houseOffset, HOUSE_PAINT_SCALE } from './registration';
@@ -37,9 +37,9 @@ export function facadeForStage(rot: Rot, key: string, intact: Sprite, stage: num
   const ruin = stage === 5 && sprite(`${key}_ruin`);
   if (ruin) return exposedInterior(rot, intact, ruin);
   const image = damagedFacade(key, stage);
-  if (image) return paintingImage(image);
+  if (image) return image.img;
   const damage = stage > 0 && sprite(`${key}_damaged`);
-  return damage ? wornFacade(rot, intact, damage) : paintingImage(intact);
+  return damage ? wornFacade(rot, intact, damage) : intact.img;
 }
 
 /** Through the missing wall and roof, the camera sees the far wall and the loft floor. Keep
@@ -87,7 +87,7 @@ function exposedInterior(rot: Rot, intact: Sprite, ruin: Sprite): HTMLCanvasElem
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(intact.img, 0, 0, canvas.width, canvas.height);
   ctx.globalCompositeOperation = 'source-over';
-  ctx.drawImage(paintingImage(ruin), 0, 0, canvas.width, canvas.height);
+  ctx.drawImage(ruin.img, 0, 0, canvas.width, canvas.height);
   exposedInteriors.set(rot, canvas);
   return canvas;
 }
@@ -114,7 +114,7 @@ function wornFacade(rot: Rot, intact: Sprite, damage: Sprite): HTMLCanvasElement
   ctx.fillRect(-intact.w, -intact.h * 2, intact.w * 2, intact.h * 4);
   ctx.restore();
   ctx.globalCompositeOperation = 'destination-over';
-  ctx.drawImage(paintingImage(intact), 0, 0);
+  ctx.drawImage(intact.img, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   worn.set(rot, canvas);
   return canvas;

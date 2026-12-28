@@ -172,7 +172,7 @@ function gaitFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, phase:
   if (cached) return cached;
   const atlas = sprite(blow ? mobStrikeAssetKey(type) : mobGaitAssetKey(type));
   const rows = Math.ceil(2 * frames / columns);
-  if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * rows) return;
+  if (!atlas || atlas.img.width !== sw * columns || atlas.img.height !== sh * rows) return;
   const figure = {
     source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
     sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
@@ -190,7 +190,7 @@ function movedGaitFigure(assetKey: string, art: CharacterArt, front: boolean, ph
   const atlas = sprite(assetKey);
   const cached = gaitCels.get(key);
   if (cached?.source === atlas) return cached;
-  if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * Math.ceil(2 * frames / columns)) return;
+  if (!atlas || atlas.img.width !== sw * columns || atlas.img.height !== sh * Math.ceil(2 * frames / columns)) return;
   const figure = {
     source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
     sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
@@ -211,7 +211,7 @@ function crawlFigure(type: EnemyTypeId, front: boolean, cel: number): Figure | u
   const atlas = sprite(assetKey);
   const cached = gaitCels.get(key);
   if (cached?.source === atlas) return cached;
-  if (!atlas || atlas.img.naturalWidth !== sw * CRAWL_COLUMNS || atlas.img.naturalHeight !== sh * 2 * CRAWL_SLOTS / CRAWL_COLUMNS) return;
+  if (!atlas || atlas.img.width !== sw * CRAWL_COLUMNS || atlas.img.height !== sh * 2 * CRAWL_SLOTS / CRAWL_COLUMNS) return;
   // Its supporting limbs, not its lowest ink, stand on the ground point once it is down, as the older crawl's did.
   const mount = crawlMount(type, front);
   const figure: Figure = {
@@ -232,7 +232,7 @@ function actFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, act: Bo
   const cached = gaitCels.get(key);
   if (cached) return cached;
   const atlas = sprite(bossActAssetKey(act.name, type));
-  if (!atlas || atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * Math.ceil(2 * frames / columns)) return;
+  if (!atlas || atlas.img.width !== sw * columns || atlas.img.height !== sh * Math.ceil(2 * frames / columns)) return;
   const figure = {
     source: atlas, sx: index % columns * sw, sy: Math.floor(index / columns) * sh,
     sw, sh, width: sw / inkHeight, height: sh / inkHeight, groundPadding: groundInset / inkHeight,
@@ -268,7 +268,7 @@ function mowerFigure(e: Enemy, front: boolean, reduced: boolean): Figure | undef
   const sw = cellWidth * atlasScale;
   const sh = cellHeight * atlasScale;
   const rows = Math.ceil(4 * cycleFrames / columns);
-  if (atlas.img.naturalWidth !== sw * columns || atlas.img.naturalHeight !== sh * rows) return;
+  if (atlas.img.width !== sw * columns || atlas.img.height !== sh * rows) return;
 
   return mowerCels[index] ??= {
     source: atlas,
@@ -1056,23 +1056,69 @@ function gaitAccent(type: EnemyTypeId, figure: Figure, front: boolean, phase: nu
 }
 
 type Accent = NonNullable<ReturnType<typeof gaitAccent>>;
-function articulatedWalk(ctx: CanvasRenderingContext2D, f: Figure, baked: HTMLCanvasElement | undefined, w: number, h: number, pose: Accent) {
+/** `pad` is the room left around the cel in its own pixels, for a light that spills over its edges. */
+function articulatedWalk(ctx: CanvasRenderingContext2D, f: Figure, baked: HTMLCanvasElement | undefined, w: number, h: number, pose: Accent, pad = 0) {
   const ink = baked ?? f.source.img;
-  const sx = baked ? 0 : f.sx, sy = baked ? 0 : f.sy;
+  const sx = baked ? pad : f.sx, sy = baked ? pad : f.sy;
   const belt = .61 * h;
   const collar = pose.neck * h;
   const seam = .5;
+  const across = pad * w / f.sw, along = pad * h / f.sh;
   function band(y: number, bottom: number) {
-    ctx.drawImage(ink, sx, sy + y * f.sh / h, f.sw, (bottom - y) * f.sh / h, -w / 2, y, w, bottom - y);
+    ctx.drawImage(ink, sx - pad, sy + y * f.sh / h, f.sw + 2 * pad, (bottom - y) * f.sh / h, -w / 2 - across, y, w + 2 * across, bottom - y);
   }
   ctx.save();
   ctx.translate(0, -h);
-  band(belt, h);
+  band(belt, h + along);
   ctx.transform(1, 0, -pose.shoulder, 1 - pose.dip, belt * pose.shoulder, belt * pose.dip);
   band(collar, belt + seam);
   ctx.transform(1, 0, -pose.head, 1, collar * pose.head, 0);
-  band(0, collar + seam);
+  band(-along, collar + seam);
   ctx.restore();
+}
+
+// The moon behind whoever comes out of the hedge. A canvas shadow costs a layer on the graphics card for each piece
+// of each walker on each camera, over a hundred a frame on a crowded night: its blurred light is baked once per cel.
+const RIM_COLOR = 'rgb(152,206,255)';
+interface Rim { readonly canvas: HTMLCanvasElement; readonly pad: number }
+const rims = new WeakMap<Figure, Map<number, Rim>>();
+/** `blur` is the deviation of the light's blur, in pixels of the cel. */
+function rimCel(f: Figure, blur: number): Rim | undefined {
+  let sizes = rims.get(f);
+  if (!sizes) rims.set(f, sizes = new Map());
+  const known = sizes.get(blur);
+  if (known) return known;
+  const pad = Math.ceil(3 * blur);
+  const canvas = document.createElement('canvas');
+  canvas.width = f.sw + 2 * pad;
+  canvas.height = f.sh + 2 * pad;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return undefined;
+  // The cel stays outside the canvas: only its shadow falls on it.
+  ctx.shadowColor = RIM_COLOR;
+  ctx.shadowBlur = 2 * blur;
+  ctx.shadowOffsetX = canvas.width;
+  paintCel(ctx, f, pad - canvas.width, pad, f.sw, f.sh);
+  const rim = { canvas, pad };
+  sizes.set(blur, rim);
+  return rim;
+}
+
+/**
+ * Drawn under the figure and registered on it. `scale` is the pixels of the screen in a unit of the stage: the light
+ * keeps its width in screen pixels, whichever monitor it is seen on.
+ */
+function drawRim(ctx: CanvasRenderingContext2D, f: Figure, height: number, zoom: number, scale: number, crawlDepth: number, accent?: Accent): void {
+  const w = f.width * height;
+  const h = f.height * height;
+  const blur = Math.max(.5, Math.round(2 * zoom * f.sh / (scale * h)) / 2);
+  const rim = rimCel(f, blur);
+  if (!rim) return;
+  if (f.crawlMount) ctx.translate(f.crawlMount[0] * height * crawlDepth, f.crawlMount[1] * height * crawlDepth);
+  if (f.reverse) ctx.scale(-1, 1);
+  if (accent) return articulatedWalk(ctx, f, rim.canvas, w, h, accent, rim.pad);
+  const across = rim.pad * w / f.sw, along = rim.pad * h / f.sh;
+  ctx.drawImage(rim.canvas, -w / 2 - across, -h - along, w + 2 * across, h + 2 * along);
 }
 
 function drawFigure(
@@ -1381,23 +1427,28 @@ export function prepareEnemy(ctx: CanvasRenderingContext2D, view: View, frame: E
         h * (0.08 + t * 0.12), h * (0.025 + t * 0.032), 0, 0, TAU);
       ctx.fill();
     }
-    ctx.save();
     // A painted blow stands where the pose it replaces stood, so that its hands meet the same board.
     const padding = f?.groundPadding === undefined ? 3 * z : f.groundPadding * h + (f === blowCel || f === actCel ? 3 * z : 0);
     const base = foot === undefined ? padding * (1 - support) - h * movement.up
       : h * strideBase(foot, padding / h, lean, movement.squash, movement.up);
-    ctx.translate(groundX, groundY + base);
-    if (movement.resting && movement.flinchCel === undefined) {
-      // Head and shoulders can search for the noise without rocking the planted paws.
-      ctx.transform(1, 0, -lean, 1, 0, 0);
-    } else ctx.rotate(lean);
-    ctx.scale(mirrored ? -1 : 1, posture * movement.squash);
-    if (rim > .01) {
-      ctx.shadowColor = 'rgba(152,206,255,' + rim + ')';
-      ctx.shadowOffsetX = (view.rot ? 1 : -1) * 1.4 * z;
-      ctx.shadowOffsetY = -z;
-      ctx.shadowBlur = 2 * z;
+    const stand = (dx: number, dy: number) => {
+      ctx.translate(groundX + dx, groundY + base + dy);
+      if (movement.resting && movement.flinchCel === undefined) {
+        // Head and shoulders can search for the noise without rocking the planted paws.
+        ctx.transform(1, 0, -lean, 1, 0, 0);
+      } else ctx.rotate(lean);
+      ctx.scale(mirrored ? -1 : 1, posture * movement.squash);
+    };
+    if (f && rim > .01) {
+      const scale = ctx.getTransform().a || 1;
+      ctx.save();
+      stand((view.rot ? 1 : -1) * 1.4 * z / scale, -z / scale);
+      ctx.globalAlpha *= rim;
+      drawRim(ctx, f, h, z, scale, support, accent);
+      ctx.restore();
     }
+    ctx.save();
+    stand(0, 0);
     if (f) drawFigure(ctx, f, h, enemy.threshold ? 'door' : 'live', frame.night, movement.flash, front, movement.signature, support, movement.palmPress, netWrapAt(enemy, frame.time, reduced), accent);
     else {
       ctx.fillStyle = enemy.def.boss ? '#a8433a' : '#7d9a58';
@@ -1468,7 +1519,7 @@ function recoilFigure(type: EnemyTypeId, art: CharacterArt, front: boolean, fram
   const known = recoilCels.get(key);
   if (known?.source === atlas) return known;
   const { cellWidth: sw, cellHeight: sh } = cels;
-  if (atlas.img.naturalWidth !== mobRecoilFrames * sw || atlas.img.naturalHeight !== 2 * sh) return;
+  if (atlas.img.width !== mobRecoilFrames * sw || atlas.img.height !== 2 * sh) return;
   const mower = type === 'mower';
   const unit = mower ? mowerGait.standingHeight * mowerGait.atlasScale : mobGaits.inkHeight;
   const cel = {
@@ -1513,7 +1564,7 @@ function fallFigure(type: EnemyTypeId, front: boolean, frame: number): Figure | 
   if (known) return known;
   const { cellWidth: sw, cellHeight: sh, frames } = mobFallLayout;
   const atlas = sprite(mobFallAssetKey(type));
-  if (!atlas || atlas.img.naturalWidth !== frames * sw || atlas.img.naturalHeight !== 2 * sh) return;
+  if (!atlas || atlas.img.width !== frames * sw || atlas.img.height !== 2 * sh) return;
   const cel = { source: atlas, sx: frame * sw, sy: front ? 0 : sh, sw, sh, width: 2, height: 2 * sh / sw, reverse: false };
   fallCels.set(key, cel);
   return cel;

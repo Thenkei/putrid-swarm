@@ -3,7 +3,7 @@
 // thing they pointed at, from nearer.
 
 import type { LocationId } from '../core/types';
-import { sprite } from '../engine/assets';
+import { assetUrl, sprite } from '../engine/assets';
 import type { SearchSpot } from '../core/data/locations';
 
 export interface Room {
@@ -31,11 +31,11 @@ export const VIEWS: Readonly<Partial<Record<LocationId, Readonly<Record<string, 
 
 /** Null where the painting is missing: scenes then fall back on a piece of floor. */
 export function roomOf(plate: string, { key, x, y }: SearchSpot): Room | null {
-  const painting = sprite(plate);
-  if (!painting) return null;
+  const painting = sprite(plate), href = assetUrl(plate);
+  if (!painting || !href) return null;
   const place = (Object.keys(VIEWS) as LocationId[]).find(id => plate.includes(`_${id}`));
   const [across, down, share] = (place && VIEWS[place]![key]) ?? [x, y, CLOSE];
-  return { painting: { href: painting.img.src, width: painting.w, height: painting.h }, x: across, y: down, share };
+  return { painting: { href, width: painting.w, height: painting.h }, x: across, y: down, share };
 }
 
 /** Where a view of the painting starts, as a share of what it leaves out on either side: 0 is one edge, 1 the other. */

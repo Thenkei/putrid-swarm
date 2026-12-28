@@ -8,10 +8,15 @@ import { shedInYard } from '../core/shed-time';
 import { audio, type Sfx } from './audio';
 import { el } from './dom';
 import { hearKey } from './keys';
+import { Pace } from './pace';
 
 export const STAGE_W = 1280;
 export const STAGE_H = 720;
 const MAX_FRAME = 0.1;
+/** The longest a scene is made ready behind the black screen. What is missing by then is painted by its first frames. */
+const PREPARE_LIMIT = 2.5;
+/** Frames a new scene draws in the dark: its first ones send their pictures to the graphics card. */
+const DARK_FRAMES = 2;
 
 export interface Pointer {
   x: number;
@@ -28,6 +33,11 @@ function pinchOf([a, b]: [Contact, Contact]): Pinch {
 }
 
 export interface Scene {
+  /**
+   * Decodes and paints what the first frames draw, a little at a time behind the black screen, before `enter`. It must
+   * not touch the page or the sound: the scene before is still in place. Skipped by a cut, which has no dark to use.
+   */
+  prepare?(): Promise<void>;
   enter?(): void;
   exit?(): void;
   update(dt: number): void;
@@ -69,11 +79,15 @@ export class App {
   private readonly saveStatus = el('div', { class: 'save-status' });
   private scale = 1;
   private dpr = 1;
+  private readonly pace = new Pace();
   private last = 0;
   private fade = 0;
   private fadeTarget = 0;
   private pendingScene: (() => Scene) | null = null;
   private cutPending = false;
+  /** The next scene, built and being made ready while the screen is black. */
+  private arriving: { readonly scene: Scene; ready: boolean; waited: number } | null = null;
+  private darkFrames = 0;
   private canvasPointer: { id: number; button: number; buttons: number; touch: boolean } | null = null;
   private pinch: { contacts: [Contact, Contact]; move: (to: Pinch) => void } | null = null;
   private clientPointer: { x: number; y: number } | null = null;
@@ -266,10 +280,23 @@ export class App {
     this.scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
     this.stage.style.setProperty('--stage-scale', String(this.scale));
     this.stage.style.transform = `translate(-50%, -50%) scale(${this.scale})`;
-    this.dpr = Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * Math.min(1.5, this.scale)));
-    this.canvas.width = Math.round(STAGE_W * this.dpr);
-    this.canvas.height = Math.round(STAGE_H * this.dpr);
+    this.setDensity();
     this.refreshPointer();
+  }
+
+  /** Never below one pixel for one of the stage, and only touched when it changes: it empties the canvas. */
+  private setDensity(): void {
+    const full = Math.min(2, Math.max(1, (window.devicePixelRatio || 1) * Math.min(1.5, this.scale)));
+    this.dpr = Math.max(1, full * this.pace.quality.density);
+    const width = Math.round(STAGE_W * this.dpr), height = Math.round(STAGE_H * this.dpr);
+    if (this.canvas.width === width && this.canvas.height === height) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
+  }
+
+  /** Share of their full rate at which a scene refreshes the pictures beside its main one (engine/pace.ts). */
+  get sideRate(): number {
+    return this.pace.quality.side;
   }
 
   /** Re-evaluate the stationary cursor after a stage resize or a covering panel closes. */
@@ -289,9 +316,13 @@ export class App {
     this.swap(scene);
     this.last = performance.now();
     const frame = (now: number): void => {
-      const dt = Math.min(MAX_FRAME, (now - this.last) / 1000);
+      const gap = now - this.last;
       this.last = now;
-      this.tick(dt);
+      const started = performance.now();
+      this.tick(Math.max(0, Math.min(MAX_FRAME, gap / 1000)));
+      if (this.help || this.arriving) return void requestAnimationFrame(frame);
+      this.pace.frame(gap, performance.now() - started);
+      this.setDensity();
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -326,8 +357,29 @@ export class App {
     this.pointer.down = false;
     this.clearToast();
     this.scene = scene;
+    this.pace.enter(scene.constructor);
+    this.setDensity();
     if (this.replayOrigin) this.replayOrigin.exit.hidden = false;
     scene.enter?.();
+  }
+
+  /** Builds the scene that was asked for, once the screen is black. */
+  private summon(factory: () => Scene): void {
+    try {
+      const scene = factory();
+      const arriving = { scene, ready: this.cutPending || !scene.prepare, waited: 0 };
+      this.arriving = arriving;
+      if (arriving.ready) return;
+      void scene.prepare!()
+        .catch((error: unknown) => console.error('[app] scene not fully prepared', error))
+        .finally(() => { arriving.ready = true; });
+    } catch (error) {
+      this.arriving = null;
+      this.pendingScene = null;
+      this.cutPending = false;
+      this.fadeTarget = 0;
+      throw error;
+    }
   }
 
   private tick(dt: number): void {
@@ -335,17 +387,24 @@ export class App {
     if (this.help) return;
     this.time += dt;
     try {
-      if (this.fade !== this.fadeTarget) {
+      if (this.darkFrames > 0) this.darkFrames--;
+      else if (this.fade !== this.fadeTarget) {
         const step = dt / 0.22;
         this.fade = this.fadeTarget > this.fade ? Math.min(this.fadeTarget, this.fade + step) : Math.max(this.fadeTarget, this.fade - step);
       }
       // A scene may request its successor during enter(), while the screen is already black.
-      if (this.pendingScene && (this.fade === 1 || this.cutPending)) {
-        const factory = this.pendingScene;
+      if (this.pendingScene && !this.arriving && (this.fade === 1 || this.cutPending)) this.summon(this.pendingScene);
+      if (this.arriving) {
+        const { scene, ready } = this.arriving;
+        if (!ready && (this.arriving.waited += dt) < PREPARE_LIMIT) return this.blackout();
+        this.arriving = null;
         this.pendingScene = null;
+        this.darkFrames = this.cutPending ? 0 : DARK_FRAMES;
         this.cutPending = false;
         this.fadeTarget = 0;
-        this.swap(factory());
+        this.swap(scene);
+        // Its set-up is not time that has passed: the fade would skip its beginning.
+        this.last = performance.now();
       }
       this.scene?.update(dt);
       const ctx = this.ctx;
@@ -366,6 +425,15 @@ export class App {
       // A scene bug must be loud in the console but must not freeze the loop silently.
       console.error('[app] frame failed', error);
     }
+  }
+
+  private blackout(): void {
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.ctx.globalAlpha = 1;
+    this.ctx.globalCompositeOperation = 'source-over';
+    this.ctx.fillStyle = '#000';
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ui.style.opacity = '0';
   }
 
   // ───────────────────────────── Feedback ─────────────────────────────

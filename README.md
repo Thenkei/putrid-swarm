@@ -471,6 +471,8 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node tools/home-shots.mjs <dir> [url]` photographs the home phase on a running dev server: the yard by day from both sides, up close, at the edge of the world and at four hours of the day, then the night desk on each camera. `node tools/home-perf.mjs [url]` prints what that costs: the one-off painting of the ground, and the frame pace and scene work by day and at the night desk (`PS_GPU=1` to rasterise on the GPU).
 
+`node tools/frame-check.mjs [url]` checks that the game holds 60 frames a second where that is hardest: the yard under a moving pointer, zoomed and turned, a crowded night, the full moon and the drive home. It fails when more than 4 % of the frames are late or one lasts over 120 ms, in the best of three tries (`PS_TRIES`). Close other heavy programs first. `PS_CPU=4` plays the same scenes on a processor four times slower and only prints the figures.
+
 `node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
 
 `node tools/yard-controls-check.mjs <dev URL>` checks mouse and keyboard construction, fractional cursor positions, zoom and cancellation. `node tools/yard-light-check.mjs <dev URL> [screenshots]` checks fence visibility through the orchard, repairs and both facades. Start a fresh Vite server for these checks.

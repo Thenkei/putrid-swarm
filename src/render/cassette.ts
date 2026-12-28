@@ -40,6 +40,8 @@ export class CassetteRecorder {
   private readonly times: number[] = [];
   private written = 0;
   private bucket = -1;
+  /** Feeds of the last exposure still to be copied, one a frame: four cameras painted at once is a frame dropped. */
+  private due: { readonly id: SectorId; readonly slot: number }[] = [];
   private selected: NightHighlight | DefenseTake | undefined;
   private readonly shots: number[] = [];
   private exposedShots = 0;
@@ -52,8 +54,9 @@ export class CassetteRecorder {
     if (this.shots.length < TAPE_SHOTS && !(this.selected?.kind === 'defense' && !this.pending)) this.shots.push(time);
   }
 
-  record(time: number, highlight: NightHighlight | DefenseTake | undefined, sector: SectorId | undefined, awayFromDesk: boolean, copy: CopyFeed): void {
-    if (this.selected?.kind === 'defense' && !this.pending) return;
+  /** True when this frame has paid for a camera of the tape. */
+  record(time: number, highlight: NightHighlight | DefenseTake | undefined, sector: SectorId | undefined, awayFromDesk: boolean, copy: CopyFeed): boolean {
+    if (this.selected?.kind === 'defense' && !this.pending) return false;
     if (highlight && sector && highlight !== this.selected) {
       this.selected = highlight;
       // Leave the swing or falling boards on screen before keeping the clip.
@@ -66,19 +69,34 @@ export class CassetteRecorder {
     const returned = this.pending && this.selected?.kind === 'defense' && !awayFromDesk;
     const flash = highlight?.kind === 'defense' && this.shots.length > this.exposedShots;
     // Expose the flash and the return even when the regular VHS frame is not due yet.
-    if (bucket === this.bucket && ((!flash && !returned) || time === this.times[(this.written - 1) % frames])) return;
+    if (bucket === this.bucket && ((!flash && !returned) || time === this.times[(this.written - 1) % frames])) {
+      return this.copyNext(copy);
+    }
     if (flash) this.exposedShots = this.shots.length;
     this.bucket = bucket;
     const slot = this.written++ % frames;
     this.times[slot] = time;
-    for (const id of SECTOR_IDS) {
-      if (highlight?.kind === 'defense' && id !== highlight.feed) continue;
-      const buffer = this.buffers.get(id) ?? sheet();
-      if (!buffer) continue;
-      this.buffers.set(id, buffer);
-      copy(id, buffer, x(slot), y(slot));
-    }
+    const kept = highlight?.kind === 'defense' ? highlight.feed : this.pending?.sector;
+    // A machine too slow to have copied the last exposure catches up here. Once the tape has its camera, the
+    // others are no longer kept.
+    if (highlight?.kind === 'defense') this.due = this.due.filter(({ id }) => id === kept);
+    while (this.copyNext(copy));
+    // The camera the clip will be cut from is exposed on time, the others in the frames that follow.
+    const feeds = highlight?.kind === 'defense' ? [highlight.feed] : [...SECTOR_IDS].sort((a, b) => Number(b === kept) - Number(a === kept));
+    this.due = feeds.map(id => ({ id, slot }));
+    this.copyNext(copy);
     if (this.pending && (returned || time >= this.pending.until)) this.freeze();
+    return true;
+  }
+
+  private copyNext(copy: CopyFeed): boolean {
+    const next = this.due.shift();
+    if (!next) return false;
+    const buffer = this.buffers.get(next.id) ?? sheet();
+    if (!buffer) return true;
+    this.buffers.set(next.id, buffer);
+    copy(next.id, buffer, x(next.slot), y(next.slot));
+    return true;
   }
 
   private freeze(): void {
@@ -106,6 +124,7 @@ export class CassetteRecorder {
   }
 
   private releaseBuffers(): void {
+    this.due = [];
     for (const buffer of this.buffers.values()) buffer.canvas.width = 0;
     this.buffers.clear();
   }

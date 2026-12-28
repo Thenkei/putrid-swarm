@@ -161,7 +161,7 @@ function gradedSheet(key: string): HTMLCanvasElement | undefined {
   let out = graded.get(key);
   if (!out) {
     out = document.createElement('canvas');
-    out.width = atlas.img.naturalWidth; out.height = atlas.img.naturalHeight;
+    out.width = atlas.img.width; out.height = atlas.img.height;
     const ink = out.getContext('2d');
     if (!ink) return undefined;
     ink.filter = 'saturate(.23) brightness(.92)';

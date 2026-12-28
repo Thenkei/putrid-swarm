@@ -1,4 +1,4 @@
-import { sprite } from '../engine/assets';
+import { sprite, type ArtImage } from '../engine/assets';
 import type { NightSim } from '../core/night';
 import { THRESHOLDS, VISIBLE_DOORS } from '../house-layout';
 import { clipAtSill, doorSwing, outsideSillDepth } from './house';
@@ -67,7 +67,7 @@ export function drawPaintedMoped(ctx: CanvasRenderingContext2D, rotation = 0, fo
   return true;
 }
 
-function paintWheelCel(ctx: CanvasRenderingContext2D, image: HTMLImageElement, rotation: number) {
+function paintWheelCel(ctx: CanvasRenderingContext2D, image: ArtImage, rotation: number) {
   ctx.drawImage(image, -31, -34, 62, 41.33);
   ctx.save();
   ctx.translate(20.8, -4.5);

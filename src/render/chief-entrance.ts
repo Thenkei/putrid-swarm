@@ -77,8 +77,8 @@ function turnCel(ctx: CanvasRenderingContext2D, x: number, y: number, height: nu
   if (!art) return false;
   if (!gradedTurn) {
     const graded = document.createElement('canvas');
-    graded.width = art.img.naturalWidth;
-    graded.height = art.img.naturalHeight;
+    graded.width = art.img.width;
+    graded.height = art.img.height;
     const ink = graded.getContext('2d');
     if (!ink) return false;
     ink.filter = 'saturate(.23) brightness(.92)';

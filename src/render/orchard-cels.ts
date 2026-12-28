@@ -81,7 +81,7 @@ const pieces = new Map<string, { img: HTMLCanvasElement; w: number; h: number }>
 export function celArt(set: CelSet, frame: number): { img: HTMLCanvasElement; w: number; h: number } | undefined {
   const layout = CELS[set];
   const art = sprite(layout.sprite);
-  if (!art || !art.img.complete) return undefined;
+  if (!art) return undefined;
   const i = Math.max(0, Math.min(layout.frames - 1, Math.floor(frame)));
   const key = `${set}:${i}`;
   let piece = pieces.get(key);

@@ -39,7 +39,8 @@ import type { DefenseTake } from '../core/cassette';
 import type { Cell, DeviceInstance, GameState, NightHighlight, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, warmArt } from '../engine/assets';
+import { yardArt } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { svg } from '../engine/svg';
@@ -156,6 +157,10 @@ export class MorningScene implements Scene {
   private get state(): GameState {
     if (!this.app.state) throw new Error('MorningScene needs a running game');
     return this.app.state;
+  }
+
+  prepare(): Promise<void> {
+    return warmArt(yardArt());
   }
 
   enter(): void {

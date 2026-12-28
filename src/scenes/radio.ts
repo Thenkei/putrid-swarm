@@ -52,7 +52,8 @@ import { weekdayOf } from '../core/calendar';
 import { endingId } from '../core/endings';
 import { RESOURCE_IDS, type Cost, type GameState } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { assetUrl, sprite } from '../engine/assets';
+import { assetUrl, sprite, warmArt } from '../engine/assets';
+import { artOf } from '../render/art-sets';
 import { audio } from '../engine/audio';
 import { el } from '../engine/dom';
 import { S, fmt, durationLabel, line } from '../engine/i18n';
@@ -349,6 +350,13 @@ export class RadioScene implements Scene {
   private get state(): GameState {
     if (!this.app.state) throw new Error('RadioScene needs a running game');
     return this.app.state;
+  }
+
+  prepare(): Promise<void> {
+    // The wide view in the dark, the close-ups and the cels while it is being looked at.
+    const first = warmArt(['plate_radio']);
+    void warmArt(artOf('radio'));
+    return first;
   }
 
   enter(): void {

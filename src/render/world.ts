@@ -23,7 +23,8 @@ import { drawMailboxPaper, drawParcel } from './mailbox-paper';
 import type { MailboxPaper } from '../core/mailbox';
 import { whistleDrawable } from './fallen-whistle';
 import sillCamperUrl from '../assets/camper-sill-figure.webp';
-import { paintingImage, preparePaintings, sprite, type Sprite } from '../engine/assets';
+import { sprite, type Sprite } from '../engine/assets';
+import { finish, type Steps } from '../engine/staged';
 import { defensePaintMatrix, deviceArt, deviceLean, timberLean, devicePose, doorPose, drawDefense, drawDeviceCast, floodlightEmitter, logAim, logLayerDepth, stillLogLayer, type DefenseArt, type DefenseMotion, type LogLayer } from './defenses';
 import { drawFacadeWear, drawTracks } from './refuge';
 import type { RefugeWear } from '../core/refuge';
@@ -33,7 +34,7 @@ import type { EntrancePerformance } from './neighbor-entrance';
 import { drawHornWaves, drawNetFlight, drawTrapGrit, netFlightAt } from './trap-fx';
 import { prepareEnemy, drawFallen, FALL_SECONDS, letterOrigin, type Fallen } from './infected';
 import { drawLetterTransfer, LETTER_DELIVERY_SECONDS, type LetterTransfer } from './registered-paper';
-import { drawGround, drawWoodlandShade, prepareGround, setGroundDresser } from './ground';
+import { drawGround, drawWoodlandShade, groundSteps, setGroundDresser } from './ground';
 import { BARN_GLASS, barnLamp, curtainShadow, type BarnLanternPose, type BarnMoth, type IndoorPassage } from './house-reactions';
 import type { GateHedge } from './gate-hedge';
 import { foxHedge } from './fox-passage';
@@ -55,7 +56,7 @@ import { smoothstep } from './noise';
 import { TH, TW, depthOf, groundMatrix, inView, project, unproject, viewX, viewY, type Rot, type View } from './projection';
 import { BOTTOM_CENTRE, HOUSE_PAINT_SCALE, WAGON, houseOffset, propMount, propRoot, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES } from './scenery';
-import { drawStand, prepareForest, projectStand, standAt } from './forest';
+import { drawStand, forestSteps, projectStand, standAt } from './forest';
 import { crownWind, windAt } from './wind';
 import type { BrushPassage } from './brush';
 import { fallingLeaves, paintLeaf, type YardLeaf } from './yard-leaves';
@@ -448,7 +449,7 @@ function drawPicture(ctx: CanvasRenderingContext2D, art: Picture, x: number, y: 
 
 function drawSprite(ctx: CanvasRenderingContext2D, key: string, x: number, y: number, height: number, flip = false, alpha = 1, lean = 0, foot: Foot = BOTTOM_CENTRE) {
   const art = sprite(key);
-  return art ? drawPicture(ctx, art, x, y, height, flip, alpha, lean, foot, paintingImage(art)) : null;
+  return art ? drawPicture(ctx, art, x, y, height, flip, alpha, lean, foot) : null;
 }
 
 /** Coordinates are relative to the top left of the painted car, before camera zoom. */
@@ -538,27 +539,17 @@ setGroundDresser(yardContacts);
 // ───────────────────────────── Main entry ─────────────────────────────
 
 /** Paints whatever is painted once (the ground of both sides of the house), ahead of the first frame. */
-export function prepareWorld(...views: View[]): void {
-  prepareGround();
-  for (const view of views) prepareForest(view);
-}
+export const prepareWorld = (...views: View[]): void => finish(worldSteps(...views));
 
-let preparedHouseStage = -1;
-
-/** The first monitor faces the gate. Prepare the reverse paintings while that side is on screen. */
-function prepareRearPaintings(health: number): void {
-  const stage = houseDamageStage(health);
-  if (stage === preparedHouseStage) return;
-  preparedHouseStage = stage;
-  const rear = HOUSE_ART[1].key;
-  const art = [damagedFacade(rear, stage) ?? sprite(rear), ...PROPS.map(prop => sprite(propSpriteKey(prop.kind, 1)))];
-  void preparePaintings(new Set(art.filter((item): item is Sprite => item !== undefined)));
+/** The same, a few strokes at a time (engine/staged.ts). */
+export function* worldSteps(...views: View[]): Steps {
+  yield* groundSteps();
+  for (const view of views) yield* forestSteps(view);
 }
 
 /** Return the positioned actors so the porch view can target the frame it just painted. */
 export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: WorldFrame, revealedProps?: Set<Prop>): readonly Enemy[] {
   revealedProps?.clear();
-  prepareRearPaintings(frame.houseHpRatio);
   const z = view.zoom;
   ctx.save();
   ctx.beginPath();

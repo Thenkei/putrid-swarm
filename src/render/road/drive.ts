@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Cost } from '../../core/types';
-import { sprite } from '../../engine/assets';
+import { sprite, spriteElement } from '../../engine/assets';
 import { surface, rng, clamp, PI, TAU, shade, group, rod, box, bake, paint, radial } from './lib';
 import { landscape, point, pitch, yaw, LENGTH } from './land';
 import { wagon } from './wagon';
@@ -81,9 +81,9 @@ export function getRoad() {
   if (road) return road;
   const art: Record<string, HTMLImageElement> = {};
   for (const [key, name] of Object.entries(images)) {
-    const image = sprite(name);
+    const image = spriteElement(name);
     if (!image) return;
-    art[key] = image.img;
+    art[key] = image;
   }
   const canvas = document.createElement('canvas');
   if (!canvas.getContext('webgl2', { antialias: true, alpha: false })) return;

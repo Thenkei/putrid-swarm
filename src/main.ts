@@ -5,6 +5,9 @@ import { readPointers, touchOnly } from './engine/device';
 import { el } from './engine/dom';
 import { S, initLang } from './engine/i18n';
 import { resolveKeyLabels } from './engine/keys';
+import { LIVE_BUDGET_MS } from './engine/staged';
+import { yardArt } from './render/art-sets';
+import { prepareYard } from './render/prepare';
 import { WarningScene, touchGate, warningSeen } from './scenes/notice';
 import { TitleScene } from './scenes/title';
 import { recordDiscoveries } from './scenes/notebook-entries';
@@ -60,10 +63,13 @@ async function boot(): Promise<void> {
   const openDesk = (): void => app.go(warningSeen() ? title : () => new WarningScene(app, title));
   app.start(loading);
 
+  audio.open();
   // Sound loads alongside the art but never holds the game back: a failure only means synthesised effects.
   void audio.preload().catch(error => console.warn('[audio] preload failed; using available audio', error));
   const [report] = await Promise.all([loadAssets((done, total) => loading.progress(done, total), openDesk), resolveKeyLabels()]);
   campaignReady = true;
+  // Every campaign goes through the yard, and its ground is the longest thing to paint: begun beside the title.
+  void prepareYard(yardArt(), [], LIVE_BUDGET_MS).catch(error => console.warn('[boot] the yard was not painted ahead', error));
   if (report.failed.length > 0) console.warn(`[assets] ${report.failed.length} asset(s) missing, using placeholders:`, report.failed);
 
   // Handy in development: `__app.state` in the console.

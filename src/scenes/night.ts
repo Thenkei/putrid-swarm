@@ -56,7 +56,7 @@ import { createRng } from '../core/rng';
 import type { DeviceTypeId, GameState, NeighborId, SectorId } from '../core/types';
 import { SECTOR_IDS } from '../core/types';
 import { STAGE_H, STAGE_W, type App, type Pointer, type Scene } from '../engine/app';
-import { assetUrl } from '../engine/assets';
+import { assetUrl, warmArt } from '../engine/assets';
 import { audio, type Sfx } from '../engine/audio';
 import { NightTreads, yardSound } from './yard-audio';
 import { addTrapLights, trapCue, trapTargets, trapVisuals, TRIGGER_SOUND } from './trap-camera';
@@ -80,6 +80,8 @@ import { calmMotion, drawNoSignal, drawRetune, drawSignalKnock, SIGNAL_BREAKUP_S
 import { smoothstep } from '../render/noise';
 import { SUNRISE_SECONDS, SWALLOW_CALL_AT, sunlight } from '../render/sunrise';
 import { LogReactions } from '../render/log-sweep';
+import { nightArt, yardArt } from '../render/art-sets';
+import { prepareYard } from '../render/prepare';
 import { applyCctv, applyDaylight, applyNight, cameraView, drawWorld, FALL_SECONDS, houseLights, indoorShotLights, inView, pickDevice, prepareWorld, type DeviceVisual, type Fallen, type Light, type Particle, type Rot, type View, type WorldFrame } from '../render/world';
 import { alertLabel, trapKeyLabels } from '../engine/keys';
 import { cameraKeys, cameraLabel, cameraRow, nightLabel, nightSlot, trapKeys } from '../engine/bindings';
@@ -144,6 +146,10 @@ export class NightfallScene implements Scene {
 
   constructor(private readonly app: App, private readonly dusk?: DuskView) {}
 
+  async prepare(): Promise<void> {
+    if (this.dusk && !calmMotion()) await prepareYard(yardArt(), [this.view()]);
+  }
+
   private view(): View {
     return { x: 0, y: 0, w: STAGE_W, h: STAGE_H, cx: HOUSE_CENTER.x, cy: HOUSE_CENTER.y, zoom: 1.24, rot: this.dusk?.rot ?? 0 };
   }
@@ -155,6 +161,8 @@ export class NightfallScene implements Scene {
     const s = S().night;
     const state = this.app.state;
     if (!state) throw new Error('Nightfall needs a running game');
+    // The night's own art is decoded while its title is read.
+    void warmArt(nightArt(state.day));
     const label = fmt(s.night, { n: state.day });
     const begin = el('button', { class: 'btn btn-primary', text: s.begin, onClick: () => this.begin() });
     if (!this.dusk) {
@@ -293,8 +301,9 @@ export class NightScene implements Scene {
   private focusedBarrier: DeviceRuntime | null = null;
 
   private readonly minis = new Map<SectorId, HTMLCanvasElement>();
-  private miniCursor = 0;
-  private miniExposure = -1;
+  private miniWaits = false;
+  private nextMini = 0;
+  private readonly miniAt = new Map<SectorId, number>();
   private readonly doorAlerts = new DoorAlerts();
   private readonly warnings = new WarningGate();
   private readonly bannerQueue = new BannerQueue();
@@ -431,13 +440,22 @@ export class NightScene implements Scene {
     return this.app.state;
   }
 
+  prepare(): Promise<void> {
+    return prepareYard(nightArt(this.sim.night), this.feeds);
+  }
+
+  /** Both sides of the house are on the monitors at once. */
+  private get feeds(): View[] {
+    return SECTOR_IDS.map(sector => this.viewFor(sector, MAIN, MAIN_ZOOM));
+  }
+
   enter(): void {
     audio.setAmbience('night');
     audio.setMusic('night');
     for (const clip of [...LINES.houseDefense, ...LINES.houseVictory, 'vo_house_effort', 'house_shotgun']) void audio.prepareSample(clip);
     for (const cue of ['owl_call', 'hedge_leaves', 'hedge_twig']) void audio.prepareSample(cue);
-    // Both sides of the house are on the monitors at once: painted now, while the screen is dark.
-    prepareWorld(...SECTOR_IDS.map(sector => this.viewFor(sector, MAIN, MAIN_ZOOM)));
+    // Whatever `prepare` had no time for, while the screen is still dark.
+    prepareWorld(...this.feeds);
     const s = S();
     this.waveEl = el('span', { class: 'label-strong' });
     this.waveCell = el('span', { class: 'cell wave-cell' }, [this.waveEl]);
@@ -2680,6 +2698,7 @@ export class NightScene implements Scene {
     const mctx = canvas.getContext('2d');
     if (!mctx) return;
     const ratio = canvas.width / MINI.w;
+    this.miniAt.set(sector, this.time);
     mctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     const rect = { x: 0, y: 0, w: MINI.w, h: MINI_FEED_H };
     this.drawCameraFeed(mctx, sector, this.viewFor(sector, rect, (MAIN_ZOOM * MINI.w) / MAIN.w));
@@ -2716,14 +2735,23 @@ export class NightScene implements Scene {
     drawPlantedBolts(mctx, view, drawn);
   }
 
-  /** Tape records the camera itself. The desk's retune, aim zoom and thumbnails have their own clocks. */
-  private recordTape(): void {
-    if (this.held || this.sim.night >= LAST_NIGHT) return;
+  /**
+   * Tape records the camera itself, on its own clock: the desk's retune and aim zoom are not on it. A thumbnail is the
+   * same camera in the same frame, so the exposure of one that is on the desk is painted there and copied.
+   */
+  private recordTape(): boolean {
+    if (this.held || this.sim.night >= LAST_NIGHT) return false;
     const highlight = this.sim.firstHouseDefense ?? this.sim.currentHighlight;
     const device = highlight && 'deviceId' in highlight ? this.sim.device(highlight.deviceId) : null;
     const sector = highlight && 'sector' in highlight ? highlight.sector : device ? sectorOf(device.x, device.y) : undefined;
     const time = this.sim.time;
-    this.recorder.record(time, highlight, sector, this.sim.awayFromDesk, (id, into, x, y) => {
+    return this.recorder.record(time, highlight, sector, this.sim.awayFromDesk, (id, into, x, y) => {
+      const mini = id !== this.cam && highlight?.kind !== 'defense' && !this.ending && !this.isDark(id) && this.minis.get(id);
+      if (mini) {
+        this.renderMini(id);
+        into.drawImage(mini, 0, 0, mini.width, MINI_FEED_H * mini.width / MINI.w, x, y, TAPE.width, TAPE.height);
+        return;
+      }
       const rect = { x: 0, y: 0, w: TAPE.width, h: TAPE.height };
       const zoom = MAIN_ZOOM * TAPE.width / MAIN.w;
       const view = highlight?.kind === 'defense'
@@ -2747,9 +2775,12 @@ export class NightScene implements Scene {
   render(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = '#0d0b09';
     ctx.fillRect(0, 0, STAGE_W, STAGE_H);
-    // An opaque insert owns the screen while the simulation is held. The live porch
-    // still records the yard for the morning replay.
-    if (this.epic.holdsDesk) return;
+    // An opaque page owns the screen. When the yard is live behind it, the cameras still
+    // record it for the morning replay; nobody sees the desk.
+    if (this.epic.active) {
+      if (!this.epic.holdsDesk) this.recordTape();
+      return;
+    }
     if (this.beat?.hasShot) {
       this.beat.drawFeed(ctx, { x: 0, y: 0, w: STAGE_W, h: STAGE_H });
       return;
@@ -2797,13 +2828,19 @@ export class NightScene implements Scene {
     }
 
     // Stagger the small monitor exposures so high refresh displays do not speed their redraw cadence.
+    const taped = this.recordTape();
     const others = this.otherSectors();
-    const exposure = Math.floor(this.time * MINI_EXPOSURES_PER_SECOND);
-    if (!this.held && exposure > this.miniExposure) {
-      this.miniExposure = exposure;
-      const refresh = others[this.miniCursor % others.length];
-      this.miniCursor++;
-      if (refresh) this.renderMini(refresh);
+    const due = !this.held && this.time >= this.nextMini;
+    const late = this.time - 1 / MINI_EXPOSURES_PER_SECOND;
+    // A thumbnail gives way once to a camera of the tape: a frame draws one picture beside the main one.
+    if (due && taped && !this.miniWaits && !others.some(sector => this.miniAt.get(sector) === this.time)) this.miniWaits = true;
+    else if (due) {
+      this.miniWaits = false;
+      this.nextMini = Math.max(this.nextMini, late) + 1 / (MINI_EXPOSURES_PER_SECOND * this.app.sideRate);
+      // The one seen longest ago, unless this frame has already painted one for the tape.
+      const age = (sector: SectorId) => this.time - (this.miniAt.get(sector) ?? -Infinity);
+      const refresh = [...others].sort((a, b) => age(b) - age(a))[0];
+      if (refresh && !others.some(sector => age(sector) === 0)) this.renderMini(refresh);
     }
     others.forEach((sector, slot) => {
       const canvas = this.minis.get(sector);
@@ -2813,7 +2850,6 @@ export class NightScene implements Scene {
         MINI.x, MINI.ys[slot] as number, MINI.w, MINI.h);
     });
 
-    this.recordTape();
     if (this.debug) this.drawDebug(ctx);
   }
 

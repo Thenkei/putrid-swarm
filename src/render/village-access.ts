@@ -1,5 +1,6 @@
 import { BOSS_NIGHT, LOCATIONS } from '../core/data/locations';
 import { DANCE } from '../core/last-dance';
+import type { ArtImage } from '../engine/assets';
 import type { GameState, LocationId } from '../core/types';
 import { smoothstep } from './noise';
 
@@ -156,7 +157,7 @@ export function drawVillageAccess(c: Brush, state: GameState, t: number, emptyCr
 }
 
 /** Let the player recognise the exact building and its notice without seeing any loot. */
-export function drawClosedFront(c: Brush, art: HTMLImageElement, id: Front, state: GameState) {
+export function drawClosedFront(c: Brush, art: ArtImage, id: Front, state: GameState) {
   const [x, y, width] = fronts[id];
   const scale = c.canvas.width / width;
   c.save();

@@ -226,6 +226,18 @@ const rearScars: Partial<typeof scars> = {
   log: [140, 87], horn: [99, 98], floodlight: [116, 105],
 };
 
+/**
+ * A surface for a part cut out of a painting. It stays in main memory because the pointer's test on a moving trap
+ * draws these parts to read one pixel (movingPixel, render/world.ts): from the graphics card, each reading waits
+ * for everything the card still has to do, up to a tenth of a second.
+ */
+function cutting(width: number, height: number): CanvasRenderingContext2D | null {
+  const surface = document.createElement('canvas');
+  surface.width = width;
+  surface.height = height;
+  return surface.getContext('2d', { willReadFrequently: true });
+}
+
 const worn = new Map<string, CanvasImageSource>();
 
 function finish(art: Sprite, key: string, type: Kind, ratio: number): CanvasImageSource {
@@ -234,10 +246,7 @@ function finish(art: Sprite, key: string, type: Kind, ratio: number): CanvasImag
   const cacheKey = `${key}:${level}`;
   const cached = worn.get(cacheKey);
   if (cached) return cached;
-  const surface = document.createElement('canvas');
-  surface.width = art.w;
-  surface.height = art.h;
-  const c = surface.getContext('2d');
+  const c = cutting(art.w, art.h);
   if (!c) return art.img;
   c.drawImage(art.img, 0, 0);
   c.scale(art.w / 200, art.h / 200);
@@ -258,8 +267,8 @@ function finish(art: Sprite, key: string, type: Kind, ratio: number): CanvasImag
     c.beginPath(); c.moveTo(0, -12); c.lineTo(2.1, -1); c.lineTo(-0.8, 3); c.lineTo(3, 10); c.lineTo(-3, 2); c.closePath(); c.fill();
     c.restore();
   }
-  worn.set(cacheKey, surface);
-  return surface;
+  worn.set(cacheKey, c.canvas);
+  return c.canvas;
 }
 
 // Moving parts traced on the firing paintings. Their fixed frame is prepared once at native resolution.
@@ -322,11 +331,10 @@ function cut(art: Sprite, image: CanvasImageSource, outline: readonly number[], 
   if (!byImage) { byImage = new WeakMap(); layers.set(outline, byImage); }
   const cached = byImage.get(image);
   if (cached) return cached;
-  const pair = { base: document.createElement('canvas'), moving: document.createElement('canvas') };
-  for (const [key, c] of Object.entries(pair)) {
-    c.width = art.w; c.height = art.h;
-    const ctx = c.getContext('2d');
-    if (!ctx) return null;
+  const base = cutting(art.w, art.h), moving = cutting(art.w, art.h);
+  if (!base || !moving) return null;
+  const pair = { base: base.canvas, moving: moving.canvas };
+  for (const [key, ctx] of [['base', base], ['moving', moving]] as const) {
     ctx.drawImage(image, 0, 0);
     ctx.scale(art.w / 200, art.h / 200);
     // A flexing slat exposes a narrow, unlit strip of the timber behind it.
@@ -513,9 +521,7 @@ const backRigs = new WeakMap<CanvasImageSource, HTMLCanvasElement>();
 function backRig(ready: Sprite, resting: Sprite, image: CanvasImageSource): HTMLCanvasElement | undefined {
   const cached = backRigs.get(image);
   if (cached) return cached;
-  const base = document.createElement('canvas');
-  base.width = ready.w; base.height = ready.h;
-  const c = base.getContext('2d');
+  const c = cutting(ready.w, ready.h);
   if (!c) return;
   c.scale(ready.w / 200, ready.h / 200); c.drawImage(image, 0, 0, 200, 200);
   c.save(); trace(c, backLoadHole); c.clip(); c.clearRect(0, 0, 200, 200);
@@ -524,8 +530,8 @@ function backRig(ready: Sprite, resting: Sprite, image: CanvasImageSource): HTML
   c.drawImage(resting.img, 0, 0, 200, 200); c.restore();
   // The mask for the hoisted load also touches the near leg.
   trace(c, nearLeg); c.clip(); c.drawImage(image, 0, 0, 200, 200);
-  backRigs.set(image, base);
-  return base;
+  backRigs.set(image, c.canvas);
+  return c.canvas;
 }
 
 function drawBackLog(ctx: CanvasRenderingContext2D, ratio: number, release: number, aimX = 0, aimY = 0, pass?: LogLayer): boolean {
@@ -856,16 +862,14 @@ function fractureFrame(d: DefenseDrawing, w: Readonly<Wear>, art: Sprite, pose: 
   let views = fractureFrames.get(w);
   const cached = views?.get(key);
   if (cached) return cached;
-  const c = document.createElement('canvas');
-  c.width = art.w; c.height = art.h;
-  const ctx = c.getContext('2d');
+  const ctx = cutting(art.w, art.h);
   if (!ctx) return image;
   const def = DEVICES[d.kind];
   ctx.scale(art.w / 200, art.h / 200);
   drawOperation(ctx, { ...d, art: pose, state: w.beforeState, hpRatio: ratio, activeAge: def.activeSeconds - w.beforeTimer, rearm: 1 - w.beforeTimer / def.rearmSeconds }, art, image, false);
   if (!views) { views = new Map(); fractureFrames.set(w, views); }
-  views.set(key, c);
-  return c;
+  views.set(key, ctx.canvas);
+  return ctx.canvas;
 }
 
 /** Draw about a fixed ground contact. All local articulation coordinates use a 200×200 painting. */

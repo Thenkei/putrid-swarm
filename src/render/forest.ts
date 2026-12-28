@@ -1,6 +1,7 @@
 import { carManeuver, MANEUVER_SECONDS } from '../core/car-path';
 import { GRID_H, GRID_W, roadCentre } from '../core/map';
-import { sprite } from '../engine/assets';
+import { sprite, type ArtImage, type Sprite } from '../engine/assets';
+import type { Steps } from '../engine/staged';
 import { depthOf, project, unproject, viewX, viewY, world, type Point, type Rot, type View } from './projection';
 import { PROP_FEET, spriteRect, type Foot } from './registration';
 import { DEPTH_SORTED_TREES, isDepthSortedTree, treesIn, type Tree } from './scenery';
@@ -13,14 +14,15 @@ import type { Drawable, WorkTarget } from './world';
 const TILE = 384;
 const PAD = 2;
 // Includes the nearer foliage masks as well as the padded canopy pictures, across both sides.
-const MAX_PIXELS = 7 * 1024 * 1024;
+const MAX_PIXELS = 12 * 1024 * 1024;
+const MAX_TILES = 72;
 const tiles = new Map<string, ForestTile | null>();
 let residentPixels = 0;
 const shade: readonly number[] = [0, 0.08, 0.16, 0.26];
 const tinted = new Map<string, HTMLCanvasElement>();
 
 export interface Stand {
-  key: string; image: HTMLImageElement | HTMLCanvasElement; x: number; y: number; w: number; h: number; mirror: boolean;
+  key: string; art: Sprite; tint: HTMLCanvasElement | undefined; x: number; y: number; w: number; h: number; mirror: boolean;
   rootX: number; rootY: number; foot: Foot;
 }
 interface Stamp { tree: Tree; s: Stand }
@@ -31,6 +33,8 @@ interface ForestTile {
   foreground: Stamp[];
   pixels: number;
 }
+/** Asked for on every draw: a tile keeps its stands for longer than the art store keeps their pixels. */
+const paint = (s: Stand): ArtImage | HTMLCanvasElement => s.tint ?? s.art.img;
 const movingCrown = (t: Tree): boolean => t.trait > 0.835 && !isDepthSortedTree(t);
 const hinge = (s: Stand): number => s.y - s.h * 0.59;
 
@@ -44,7 +48,7 @@ export function projectStand(view: View, tree: Tree): Stand | undefined {
   const h = tree.h * view.zoom / foot[1];
   const p = project(view, tree.gx, tree.gy);
   const layer = shade[tree.row] ?? 0;
-  let image: Stand['image'] = art.img;
+  let tint: HTMLCanvasElement | undefined;
   if (layer > 0) {
     const id = `${key}:${tree.row}`;
     let canvas = tinted.get(id);
@@ -60,13 +64,13 @@ export function projectStand(view: View, tree: Tree): Stand | undefined {
         tinted.set(id, canvas);
       }
     }
-    if (tinted.has(id)) image = canvas;
+    if (tinted.has(id)) tint = canvas;
   }
   const w = h * art.w / art.h;
   const mirror = painted?.mirror ?? (tree.flip !== (view.rot === 1));
   const rect = spriteRect(p, w, h, foot, mirror);
   return {
-    key, image, x: rect.x + w / 2, y: rect.y + h,
+    key, art, tint, x: rect.x + w / 2, y: rect.y + h,
     w, h, rootX: p.x, rootY: p.y, mirror, foot,
   };
 }
@@ -75,11 +79,11 @@ export function drawStand(ctx: CanvasRenderingContext2D, stand: Stand, lean = 0,
   ctx.save(); ctx.globalAlpha *= alpha;
   const sign = stand.mirror ? -1 : 1;
   ctx.transform(sign, 0, -lean, 1, stand.x - lean * (stand.y - stand.rootY), stand.y);
-  if (part === 0) ctx.drawImage(stand.image, -stand.w / 2, -stand.h, stand.w, stand.h);
+  if (part === 0) ctx.drawImage(paint(stand), -stand.w / 2, -stand.h, stand.w, stand.h);
   else {
     // A brushed sapling yields above the lower trunk. Both pieces share the same
     // hinge and the lower bark keeps exactly the ambient sway of its neighbours.
-    const img = stand.image;
+    const img = paint(stand);
     const cut = Math.round(img.height * stand.foot[1] * 0.78);
     const crown = stand.h * cut / img.height;
     const trunk = stand.h - crown;
@@ -93,7 +97,7 @@ export function drawStand(ctx: CanvasRenderingContext2D, stand: Stand, lean = 0,
 
 export function standAt(s: Stand, point: Point, lean = 0, pivotY = s.rootY): boolean {
   const dx = point.x - s.x + lean * (point.y - pivotY);
-  return foliageAt(s.image, .5 + (s.mirror ? -dx : dx) / s.w, 1 + (point.y - s.y) / s.h, s.w / s.h);
+  return foliageAt(paint(s), .5 + (s.mirror ? -dx : dx) / s.w, 1 + (point.y - s.y) / s.h, s.w / s.h);
 }
 
 function fixedStand(ctx: CanvasRenderingContext2D, {s, tree}: Stamp): void {
@@ -209,7 +213,7 @@ function tile(rot: Rot, tx: number, ty: number): ForestTile | null {
   if (image !== undefined) tiles.delete(id);
   else {
     image = bakeTile(rot, tx, ty);
-    while (tiles.size && (tiles.size >= 50 || residentPixels + (image?.pixels ?? 0) > MAX_PIXELS)) {
+    while (tiles.size && (tiles.size >= MAX_TILES || residentPixels + (image?.pixels ?? 0) > MAX_PIXELS)) {
       const oldest = tiles.keys().next().value!;
       const evicted = tiles.get(oldest);
       if (evicted) {
@@ -235,11 +239,14 @@ function forestBounds(view: View) {
   };
 }
 
-/** The scene calls this during its existing dark transition, before its first interactive frame. */
-export function prepareForest(view: View): void {
+/** Painted while the screen is dark, or beside the scene before, ahead of the first frame that shows them. */
+export function* forestSteps(view: View): Steps {
   const bounds = forestBounds(view);
   for (let ty = bounds.y0; ty < bounds.y1; ty++) {
-    for (let tx = bounds.x0; tx < bounds.x1; tx++) tile(view.rot, tx, ty);
+    for (let tx = bounds.x0; tx < bounds.x1; tx++) {
+      tile(view.rot, tx, ty);
+      yield;
+    }
   }
 }
 

@@ -16,7 +16,7 @@ import type { GameState } from '../core/types';
 import type { ReturnReport } from '../core/return-report';
 import { returnLoad } from './return-load';
 import { STAGE_H, STAGE_W, type App, type Scene } from '../engine/app';
-import { sprite } from '../engine/assets';
+import { sprite, warmArt } from '../engine/assets';
 import { audio } from '../engine/audio';
 import { dayKey } from '../engine/bindings';
 import { el, keepTab } from '../engine/dom';
@@ -30,6 +30,9 @@ import { drawDrivingCabin } from '../render/travel-cabin';
 import { smoothstep } from '../render/noise';
 import { CAT_LANDS_AT, CAT_SETTLES_AT, catWakeTime, sampleYardCat } from '../render/yard-cat';
 import { drivewayDevices } from '../render/driveway-devices';
+import { groundArt, travelArt, yardArt } from '../render/art-sets';
+import { prepareRoad } from '../render/country-road';
+import { prepareYard } from '../render/prepare';
 import { applyDaylight, dayDeviceVisual, drawWorld, houseLights, prepareWorld, type View } from '../render/world';
 import { drawPlate, oneArmed, tripLine } from './common';
 import { BRAKING_SECONDS, leavingValley, roadMotion } from '../core/journey';
@@ -115,6 +118,21 @@ export class TravelScene implements Scene {
     this.firstBreak = hits.find(hit => hit.after.broken);
   }
 
+  async prepare(): Promise<void> {
+    const { departure, load } = this.options;
+    // The road is drawn whatever comes before it.
+    const road = warmArt([...groundArt(), ...travelArt()]).then(() => { prepareRoad(); });
+    if (!departure && (!load || load.resume || calmMotion())) return road;
+    const approach = departure ? this.approachOf(departure) : null;
+    const views = approach && !calmMotion() ? [approachView(approach, 0, BOARDING_VIEW)] : [];
+    await Promise.all([road, prepareYard([...yardArt(), ...travelArt(approach)], [...views, calmMotion() ? STILL_VIEW : BOARDING_VIEW])]);
+  }
+
+  private approachOf(departure: GameState): ApproachShot | null {
+    return heroApproachShot(calmMotion() ? 0 : this.plan?.outings ?? 0, oneArmed(departure),
+      departure.yard.houseHp / HOUSE_MAX_HP, departure.yard.devices);
+  }
+
   enter(): void {
     audio.setMusic('none');
     const { title, sub, arrival, departure, load: cargo } = this.options;
@@ -136,8 +154,7 @@ export class TravelScene implements Scene {
       if (eventful || !this.stills) this.shot = carDepartureShot(armless, this.plan?.route, !!this.plan?.warning);
       // Check the yard before the wagon leaves. A climb is worth showing
       // even on a repeat outing with a completely clear driving route.
-      const approach = this.shot ? heroApproachShot(this.stills ? 0 : outings, armless,
-        departure.yard.houseHp / HOUSE_MAX_HP, departure.yard.devices) : null;
+      const approach = this.shot ? this.approachOf(departure) : null;
       const full = eventful || !!approach?.climbs.length;
       if (this.shot && full) {
         this.approach = approach;

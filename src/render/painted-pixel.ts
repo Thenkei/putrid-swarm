@@ -9,7 +9,8 @@ function sourceMask(source: CanvasImageSource, aspect: number, width: number): I
     const surface = document.createElement('canvas');
     surface.width = width;
     surface.height = Math.max(1, Math.round(width / aspect));
-    const context = surface.getContext('2d');
+    // Kept in main memory: reading a canvas back from the graphics card stalls the frame that hovers it.
+    const context = surface.getContext('2d', { willReadFrequently: true });
     if (!context) return;
     context.drawImage(source, 0, 0, surface.width, surface.height);
     mask = context.getImageData(0, 0, surface.width, surface.height);
