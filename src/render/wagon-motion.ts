@@ -6,8 +6,7 @@ import { smoothstep } from './noise';
 
 type Driving = Extract<DepartingCar, { kind: 'driving' }>;
 
-// Sample an impulse at any instant. There is no spring state to reset when
-// the player scrubs the driveway or a frame spans two different contacts.
+// Sample each impulse independently, even when a frame spans two contacts.
 function spring(age: number, frequency: number, drag: number) {
   return age <= 0 ? 0 : Math.sin(age * frequency) * Math.exp(-drag * age);
 }

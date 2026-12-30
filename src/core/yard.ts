@@ -171,8 +171,7 @@ export function dismantle(state: GameState, deviceId: number): Result<GameState,
   });
 }
 
-/** A single transaction, also used to clear the wagon's path. Never salvage
- * first if the new spot, daylight or supplies make the rebuild impossible. */
+/** Never salvage first if the new spot, daylight or supplies make the rebuild impossible. */
 export function moveDevice(state: GameState, id: number, at: Cell, facing?: Facing): Result<{
   state: GameState; target: DeviceInstance;
 }, YardError> {

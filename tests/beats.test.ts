@@ -264,7 +264,7 @@ describe('seen, in the run', () => {
 });
 
 describe('when an arrival is shown', () => {
-  const at: Watch = { away: false, insert: false, coaching: false, over: false };
+  const at: Watch = { away: false, insert: false, over: false };
 
   it('at once when Hugo is at the monitor with nothing else on screen', () => {
     expect(arrivalShowsNow(at)).toBe(true);
@@ -273,7 +273,6 @@ describe('when an arrival is shown', () => {
   it.each([
     ['in the house or out with the crossbow', { away: true }],
     ['inside a sequence of the night', { insert: true }],
-    ['held by the first night’s lesson', { coaching: true }],
     ['the night decided', { over: true }],
   ] as const)('not while he is %s: it waits', (_, change) => {
     expect(arrivalShowsNow({ ...at, ...change })).toBe(false);

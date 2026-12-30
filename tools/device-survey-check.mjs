@@ -160,12 +160,16 @@ async function visit(width,height,lang) {
   await point(17,11);
   await shot('wagon');
   await fit();
-  assert.match(await page.locator('.device-price .risk').innerText(),/Break|Wagon/);
+  assert.match(await page.locator('.device-legend').innerText(),/17, 11/);
+  assert.ok(await page.locator(ok).isEnabled());
+  const drivewayPrice = await page.locator('.device-price').innerText();
+  assert.doesNotMatch(await panel.innerText(),/Break|Wagon/i);
   await same(before);
   await point(7,14);
   await fit();
   await shot('move');
   assert.match(await page.locator('.device-price').innerText(),/45/);
+  assert.equal(await page.locator('.device-price').innerText(),drivewayPrice);
   await act('.device-arrows button:last-child');
   assert.match(await page.locator('.device-legend').innerText(),/8, 14/);
   await act('.device-zoom');

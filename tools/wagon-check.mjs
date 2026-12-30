@@ -37,7 +37,9 @@ try {
         if (!result.ok) throw new Error(JSON.stringify(result.error));
         a.state=result.value;
       }
-      a.swap(new DayScene(a));
+      const scene = new DayScene(a);
+      await scene.prepare();
+      a.swap(scene);
       if (centre) Object.assign(a.scene,{cx:centre[0]+.5,cy:centre[1]+.5,zoom:1.28});
     },{fixtures,centre});
     const stock=()=>page.evaluate(()=>{const s=window.__app.state;return [s.inventory,s.hoursLeft,s.yard];});
@@ -47,7 +49,9 @@ try {
       // cut. A different body or pivot at ignition should fail visibly here.
       const seams = await page.evaluate(async () => {
         const {carDepartureShot,departingCar,drawDepartingCar}=await import('/src/render/car-departure.ts');
-        const {sprite}=await import('/src/engine/assets.ts');
+        const {sprite,warmArt}=await import('/src/engine/assets.ts');
+        const {travelArt}=await import('/src/render/art-sets.ts');
+        await warmArt([...travelArt(), 'wagon_front', 'wagon_cabin_one_arm']);
         const {WAGON}=await import('/src/render/registration.ts');
         const surface=document.createElement('canvas');
         surface.width=600; surface.height=444;
@@ -79,87 +83,64 @@ try {
       });
       console.log('Parked, boarding and ignition overlap',seams);
       for (const {arrival,turn,ignition} of seams) assert.ok(Math.min(arrival,turn,ignition)>.98);
-      // Hugo can pull out nose first past the log. Only closing that exit
-      // with the next placement should make him ask how he will get out.
-      await yard([],[15,11]);
-      await page.keyboard.press('Digit4');
-      await page.mouse.click(780,382);
-      assert.match(await text(),/Marche avant/i);
-      assert.doesNotMatch(await page.locator('#subtitle').innerText(),/comment je vais sortir/i);
+      // Close the forward exit with a real placement. The quote, receipt
+      // and subtitle must leave the fate of the log for the trip itself.
       await yard([['log',15,11]],[17,15]);
-      await page.locator('.take-car').hover();
-      assert.match(await text(),/Marche avant/i);
-      assert.equal(await page.locator('.driveway-count').count(),0);
       const before=await stock();
-      await page.mouse.move(660,337);
       await page.keyboard.press('Digit2');
-      await page.mouse.move(780,382);
-      assert.match(await text(),/Casse prévue · Rondin/);
+      const cell=await page.evaluate(async () => {
+        const {project}=await import('/src/render/projection.ts');
+        const {scene,canvas}=window.__app, box=canvas.getBoundingClientRect();
+        const p=project(scene.view,17.5,15.5);
+        return [box.x+p.x*box.width/1280,box.y+p.y*box.height/720];
+      });
+      await page.mouse.move(...cell);
+      assert.match(await text(),/Pieux/);
+      assert.doesNotMatch(await text(),/Break|Rondin|Marche avant/i);
       assert.deepEqual(await stock(),before);
       await shot('front');
-      await page.mouse.click(780,382);
-      assert.match(await text(),/Casse prévue · Rondin/);
-      assert.equal(await page.locator('.driveway-count').innerText(),'1');
-      assert.match(await page.locator('#subtitle.on').innerText(),/comment je vais sortir/i);
+      await page.mouse.click(...cell);
+      const placed=(await stock())[2].devices.at(-1);
+      assert.deepEqual([placed.type,placed.x,placed.y],['spikes',17,15]);
+      assert.doesNotMatch(await text(),/Break|Rondin/i);
+      assert.doesNotMatch(await page.locator('#subtitle').textContent(),/comment je vais sortir/i);
       await page.keyboard.press('Backspace');
-      assert.equal(await page.locator('.driveway-count').count(),0);
-      await yard([['spikes',17,15],['horn',18,12],['spikes',17,13],['spikes',18,13]],[19,13]);
-      await page.keyboard.press('Digit2');
-      await page.mouse.move(780,382);
-      assert.match(await text(),/Klaxon coincé/);
-      await yard([['spikes',17,15],['log',15,11]],[15,11]);
-      await page.evaluate(async()=>{
-        const a=window.__app, {DayScene}=await import('/src/scenes/day.ts');
-        const devices=a.state.yard.devices.map(d=>d.x===15 && d.y===11 ? {...d,hp:0,broken:true}:d);
-        a.state={...a.state,yard:{...a.state.yard,devices}};
-        a.swap(new DayScene(a));
-        Object.assign(a.scene,{cx:15.5,cy:11.5,zoom:1.28});
-      });
-      await page.mouse.move(780,380);
-      assert.match(await text(),/Casse prévue · Rondin/);
-      assert.equal(await page.locator('.driveway-count').count(),0);
-      await page.mouse.click(780,380);
-      assert.equal(await page.locator('.driveway-count').innerText(),'1');
+      assert.deepEqual(await stock(),before);
     }
 
-    await yard([['log',15,11],['spikes',17,15],['horn',18,12]]);
+    const layout = [['log',15,11],['spikes',17,15],['horn',18,12]];
+    const report = lang==='fr' ? 'Break · Rondin cassé · Klaxon déplacé' : 'Wagon · Log broken · Horn moved';
+    await yard(layout);
     const before = await stock();
-    assert.equal(await page.locator('.driveway-count').innerText(),'2');
+    assert.equal(await page.locator('.driveway-count,.take-car[aria-description]').count(),0);
     if (!phone) {
+      await page.mouse.move(...await page.evaluate(async () => {
+        const {project}=await import('/src/render/projection.ts');
+        const {scene}=window.__app, p=project(scene.view,15.5,14.5);
+        return [p.x,p.y];
+      }));
+      assert.match(await text(),/klaxonner/i);
+      assert.doesNotMatch(await text(),/Allée|Rondin|Marche arrière/i);
+      await page.locator('.take-car').focus();
       await page.locator('.take-car').hover();
-      assert.match(await text(),/Rondin.*Klaxon/);
+      assert.ok(await page.locator('.info-card').isHidden());
+      assert.equal(await page.locator('.cover[data-next]').count(),0);
       await shot('hover');
     }
     await click('.take-car');
-    await page.waitForSelector('.check-driveway');
-    await check('.check-driveway');
     await click('[data-pin=garage]');
     await check('.map-actions .btn-primary');
-    await check('.check-driveway');
-    if (height > width) {
-      const plan=await page.locator('.map-plan').boundingBox();
-      const details=await page.locator('.map-details').boundingBox();
-      assert.ok(plan.y+plan.height<=details.y+details.height+1,'return time visible before the loot list');
-    }
+    assert.equal(await page.locator('.check-driveway,.map-plan.has-repairs').count(),0);
     await shot('map');
-    await click('.check-driveway');
+    await click('.map-actions .btn:not(.btn-primary)');
     await page.waitForSelector('.take-car');
     await page.waitForFunction(()=>!window.__app.pendingScene);
     assert.deepEqual(await stock(),before);
-    assert.match(await text(),/Rondin.*Klaxon|log.*horn/i);
-    await check('.info-card');
-    await page.waitForTimeout(380);
-    await shot('inspect');
-    if (!phone) {
-      await page.keyboard.press('r');
-      await shot('flipped');
-      await page.keyboard.press('Home');
-      assert.equal(await page.evaluate(()=>window.__app.scene.inspectDriveway),false);
-    }
     await click('.take-car');
     await click('[data-pin=garage]');
     await click('.map-actions .btn-primary');
     await page.waitForFunction(()=>window.__app.scene.drive?.plan && !window.__app.pendingScene);
+    assert.ok(await page.locator('.driveway-report').isHidden(),'no result while boarding');
     const [, , result]=await stock();
     assert.equal(result.devices.find(d=>d.type==='log' && d.x===15).broken,true);
     assert.equal(result.devices.find(d=>d.type==='spikes' && d.x===17).broken,false);
@@ -177,6 +158,7 @@ try {
       });
       if (leg==='out') {
         await check('.driveway-report');
+        assert.equal(await page.locator('.driveway-report').innerText(),report);
         await check('.travel-summary h1');
         if (height > width) {
           const report=await page.locator('.driveway-report').boundingBox();
@@ -201,7 +183,7 @@ try {
       assert.equal(painted,true,'the painted wagon must remain during the receipt');
       await page.waitForSelector('.travel-summary:not(.on-road) h1');
       await check('.travel-summary h1');
-      await check(leg==='home' ? '.travel-load .muted' : '.travel-summary .driveway-report');
+      await check(leg==='home' ? '.travel-load' : '.travel-summary .driveway-report');
       await page.waitForTimeout(220);
       await shot(leg+'-arrived');
     };
@@ -230,23 +212,36 @@ try {
     await click('.travel-skip');
     await page.waitForSelector('.take-car');
     assert.deepEqual((await stock())[2].devices,result.devices);
+    // Skip before the contact. Damage persists and the result follows
+    // the player into the village, after the mechanic's greeting.
+    await yard(layout);
+    await click('.take-car');
+    await click('[data-pin=garage]');
+    await click('.map-actions .btn-primary');
+    await click('.travel-skip');
+    await click('.mechanic-visit .lived-choices .btn-primary');
+    await page.locator('#toast .toast').filter({ hasText:report }).waitFor();
+    assert.deepEqual((await stock())[2].devices,result.devices);
     // A clear repeat trip joins the actual manoeuvre in progress. A driver
     // who chose reduced motion still goes straight to the road.
     for (const visits of [1,2]) {
-      const start = await page.evaluate(async visits=>{
+      await page.evaluate(async visits=>{
         const {newGame}=await import('/src/core/game.ts');
         const {MapScene}=await import('/src/scenes/map.ts');
         const a=window.__app, base=newGame(11);
-        base.locations.garage.visits=visits;
+        base.locations.garage={...base.locations.garage,visits};
         a.state=base;
         a.swap(new MapScene(a));
         a.scene.drive('garage');
-        a.tick(.23);
-        const s=a.scene;
+      },visits);
+      await page.waitForFunction(()=>window.__app.scene.drive?.plan && !window.__app.pendingScene);
+      assert.equal(await page.locator('.driveway-report').count(),0);
+      const start = await page.evaluate(()=>{
+        const s=window.__app.scene;
         s.update=()=>{};
         return {route:s.shot?.route, road:s.roadStart, hidden:s.summary.hidden, walking:!!s.approach,
           cruising:s.drive.elapsed>0, started:s.engineStarted};
-      },visits);
+      });
       const reduced=width===390;
       assert.equal(start.walking,false);
       assert.equal(start.started,true);
@@ -270,7 +265,7 @@ try {
       await page.waitForFunction(()=>!window.__app.pendingScene);
     }
     assert.deepEqual(errors,[]);
-    console.log(lang,width,'driveway preview, map, departure, damage, both arrival frames and unloading OK');
+    console.log(lang,width,'quiet placement and map, impact report, skip, arrival and unloading OK');
     await page.close();
   }
 } finally { await browser.close(); }

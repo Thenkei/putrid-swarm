@@ -57,7 +57,6 @@
       .night-alert { font-size:19px; letter-spacing:.02em; }
       .door-contact { font-size:18px; gap:5px; }
       .coach.on { font-size:24px; }
-      .coach-action { font-size:23px; }
       .trap .key { font-size:min(25px,13.5cqw); letter-spacing:.01em; }
       @container (max-width:135px) {
         /* When the hand queue and six devices share the console, the key

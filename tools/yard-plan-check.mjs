@@ -215,7 +215,7 @@ try {
     const note=page.locator('.repair-note');
     await shot('survey-risks');
     assert.match(await note.innerText(),/manque|short/i);
-    assert.match(await note.innerText(),/Break|Wagon/i);
+    assert.doesNotMatch(await note.innerText(),/Break|Wagon/i);
     assert.match(await note.innerText(),/Arrière 1 → 0|Back 1 → 0/i);
     await page.locator('.repair-reset').click();
     assert.doesNotMatch(await note.innerText(),/manque|short|Break|Wagon|1 → 0/i);
@@ -232,12 +232,12 @@ try {
       await page.keyboard.press('Digit'+i);
       await page.mouse.move(780,382);
       await checkCard(780,382);
-      assert.match(await info.innerText(),/break|wagon/i);
+      assert.doesNotMatch(await info.innerText(),/break|wagon/i);
     }
     await page.keyboard.press('Digit6');
     await shot('wagon');
     assert.deepEqual(errors,[]);
-    console.log(lang,'stroke, cost, route switch, lost coverage, undo, spikes, dismantle, repairs, held click, survey, stock and seven wagon warnings OK');
+    console.log(lang,'stroke, cost, route switch, lost coverage, undo, spikes, dismantle, repairs, held click, survey, stock and seven placements without wagon forecasts OK');
     await page.close();
   }
 } finally { await browser.close(); }

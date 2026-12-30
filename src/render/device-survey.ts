@@ -3,9 +3,7 @@ import { GRID_H, GRID_W } from '../core/map';
 import type { TraceMark } from '../core/night-tracks';
 import type { Cell, DeviceInstance, GameState } from '../core/types';
 import type { YardForecast } from '../core/yard-forecast';
-import type { DrivewayImpact } from '../core/driveway';
 import { magnified } from '../engine/dom';
-import { drawDrivewayImpacts } from './car-departure';
 import { sizeCanvas, type Seen } from './photo-camera';
 import { depthOf, project, unproject, type Rot, type View } from './projection';
 import { dayDeviceVisual, inspectionForeground, pickDevice, type Ghost } from './world';
@@ -23,7 +21,6 @@ interface Photo {
   invalid: boolean;
   preview: { before: YardForecast; after: YardForecast } | undefined;
   hornBlocked: boolean;
-  impacts: readonly DrivewayImpact[];
   footprints: TraceMark | undefined;
   /** The defence as it would stand on the tile under the pointer. */
   ghost: Ghost | undefined;
@@ -39,7 +36,7 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo, seen: Seen 
   if (!box.width || !box.height) return;
   const scale = Math.min(2, 1480 / box.width, 1024 / box.height);
   sizeCanvas(canvas, box.width * scale, box.height * scale);
-  const { state, origin, subject, cursor, rot, close, editing, invalid, preview, hornBlocked, impacts, footprints, ghost, lit } = photo;
+  const { state, origin, subject, cursor, rot, close, editing, invalid, preview, hornBlocked, footprints, ghost, lit } = photo;
   const def = DEVICES[origin.type];
   const focus = { x: cursor.x + .5, y: cursor.y + .5 };
   const zoom = close ? Math.min(3.2, canvas.width / 315, canvas.height / 188)
@@ -106,10 +103,8 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo, seen: Seen 
   ctx.lineTo(point.x + radius, point.y);
   ctx.lineTo(point.x, point.y + radius / 2);
   ctx.closePath();
-  const hit = impacts.find(impact => impact.before.id === subject?.id);
-  outline(invalid || !subject || hit?.after.broken ? '#ff7555' : moved && !hit ? '#ceff8d' : '#ffe290');
+  outline(invalid || !subject ? '#ff7555' : moved ? '#ceff8d' : '#ffe290');
   ctx.restore();
-  if (impacts.length) drawDrivewayImpacts(ctx, camera, impacts);
   return (event: MouseEvent) => {
     const rect = canvas.getBoundingClientRect();
     const x = (event.clientX - rect.x) * canvas.width / rect.width;

@@ -102,8 +102,9 @@ async function tour(lang, mode='') {
     },{key,run:base,lang});
     await p.goto(url);
     await click('[data-menu-item=continue]');
-    const open=mode?'.build-panel .repairs-open':'.report .repairs-open';
-    await p.locator(open).waitFor();
+    const open=mode?'#yard-management .repairs-open':'.report .repairs-open';
+    if(mode && mode!=='trip') await click('.yard-home');
+    await p.locator(mode==='trip'?'.take-car':open).waitFor();
     await p.waitForTimeout(500);
     const before=await save();
     await shot('start');
@@ -153,7 +154,9 @@ async function tour(lang, mode='') {
         await shot('missing');
         await click(row('house')+'.repair-less');
         await click(row(last)+'.repair-more');
-        assert.match(await p.locator('.repair-note').innerText(),/Break|Wagon/i);
+        const note=await p.locator('.repair-note').innerText();
+        assert.match(note,/Pièges à portée|Traps in range/);
+        assert.doesNotMatch(note,/Break|Wagon/i);
         await check('log');
         await click('.repair-accept');
         const result=await save();
@@ -224,7 +227,8 @@ async function tour(lang, mode='') {
     const retry=await p.evaluate(()=>JSON.parse(sessionStorage.getItem('putrid-swarm.daybreak')));
     assert.deepEqual(retry.yard,daytime.yard);
     assert.equal(retry.hoursLeft,daytime.hoursLeft);
-    await click('.build-panel .repairs-open');
+    await click('.yard-home');
+    await click('#yard-management .repairs-open');
     await click(row('grange')+'.repair-site');
     await shot('left');
     assert.match(await p.locator('.repair-add').innerText(),new RegExp('\\+'+(160-expected.yard.barricades.grange.hp)+' '));
@@ -235,7 +239,7 @@ async function tour(lang, mode='') {
     for(let i=0;i<3;i++)complete=repairBarricade(complete,'portail').value;
     assert.deepEqual((await save()).yard,complete.yard);
     assert.equal((await save()).hoursLeft,10);
-    assert.equal(await p.locator('.build-panel .repairs-open').count(),0);
+    assert.equal(await p.locator('#yard-management .repairs-open').count(),0);
     const paid=await save();
     await p.reload();
     await click('[data-menu-item=continue]');

@@ -9,7 +9,6 @@ import { LOCATIONS } from '../src/core/data/locations.ts';
 import { noteFailingCamera } from '../src/core/orchard.ts';
 import { pokeTins } from '../src/core/rattle.ts';
 import { hangSiren, setSirenCall } from '../src/core/siren.ts';
-import { duskChoices } from '../src/core/dusk.ts';
 
 const [path, dir] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -36,13 +35,15 @@ async function visit(lang,touch) {
 
 
   const base=newCampaign(11);
+  // Night one only uses the gate and barn. A real breach at the orchard still matters.
+  const dayOne={...base,yard:{...base.yard,barricades:{...base.yard.barricades,verger:{...base.yard.barricades.verger,hp:0}}}};
   const parcel={...base,day:2,hoursLeft:.75,yard:{...base.yard,houseHp:53}};
   const root='.dusk-check[open]';
   const ask='.day-actions > button:last-child';
   await page.addInitScript(({key,lang,start})=>{
     if(!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(start));
     for (const [k,v] of Object.entries({lang,coach:'1',sound:'off',warned:'1'})) localStorage.setItem('putrid-swarm.'+k,v);
-  },{key,lang,start:parcel});
+  },{key,lang,start:dayOne});
   const resume=async state=>{
     if(!page.url().startsWith('http')) await page.goto(url);
     else {
@@ -69,10 +70,8 @@ async function visit(lang,touch) {
         const r=n=>n.getBoundingClientRect();
         const panel=document.querySelector('.dusk-check');
         const list=panel.querySelector('.dusk-tasks');
-        const picture=panel.querySelector('.dusk-picture');
-        if((picture && r(picture).height<95)||r(list).height<44)issues.push(['short',picture && r(picture).height,r(list).height]);
-        if(picture && r(picture).right>r(list).left+1&&r(picture).bottom>r(list).top+1) issues.push('overlap');
-        for(const n of [panel,...panel.querySelectorAll('button,h2,canvas,.dusk-tasks,.dusk-caption,.dusk-follow')]) {
+        if(r(list).height<44)issues.push(['short',r(list).height]);
+        for(const n of [panel,...panel.querySelectorAll('button,h2,.dusk-tasks')]) {
           const box=r(n);
           if(box.left<-.6||box.right>innerWidth+.6||n.scrollWidth>n.clientWidth+1)
             issues.push(['width',n.className||n.tagName,box.x,box.width,n.scrollWidth,n.clientWidth]);
@@ -92,44 +91,39 @@ async function visit(lang,touch) {
   };
   try {
     await resume();
+    const first=await read();
+    await dusk();
+    await see(root);
+    assert.match(await page.locator(root+' .breach').innerText(),/Verger|Orchard/);
+    assert.match(await page.locator(root+' [data-task=drill]').innerText(),/Temps et stock intacts|No time or supplies spent/);
+    await task('drill');
+    await see('.yard-drill[open] .drill-play:focus');
+    await act('.drill-play');
+    await see('.yard-drill[data-phase=running]');
+    await page.keyboard.press('Escape');
+    await page.locator('.yard-drill').waitFor({state:'detached'});
+    await see(ask+':focus');
+    assert.deepEqual(await read(),first);
+
+    await resume(parcel);
     const before=await read();
     await dusk();
     await see(root);
     assert.match(await page.locator('#wait-night-question').innerText(),/45 min/);
-    assert.equal(await page.locator('.dusk-hedges button').count(),touch ? 4 : 0);
-    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),touch ? duskChoices(parcel).build : []);
+    assert.equal(await page.locator('.dusk-check :is(.dusk-routes,.dusk-picture,.dusk-plans,.bare,.breach,canvas)').count(),0);
+    assert.doesNotMatch(await page.locator(root).innerText(),/Aucun piège à portée|No traps in range/);
     assert.match(await page.locator('[data-task=repair]').innerText(),/53 → 68/);
     await layout('evening');
-    if (touch) {
-      const trace=()=>page.locator('.dusk-picture canvas:last-of-type').evaluate(n=>n.toDataURL());
-      await act('[data-hedge=grange]');
-      const barn=await trace();
-      await act('[data-hedge=verger]');
-      assert.notEqual(await trace(),barn);
-    } else {
-      assert.equal(await page.locator('.dusk-picture, .dusk-plans, .dusk-routes').count(),0);
-      assert.ok(await page.locator('.dusk-compact .bare').isVisible());
-    }
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Escape');
     await page.locator(root).waitFor({state:'detached'});
     assert.deepEqual(await read(),before);
     assert.ok(await page.locator(ask).evaluate(n=>document.activeElement===n));
     if (touch) {
-      await dusk();
-      await act('[data-hedge=arriere]');
-      await act('.dusk-picture');
-      await see('.view-tools [data-trail=arriere]');
-      await dusk();
-      await act('[data-hedge=grange]');
-      await act('.dusk-plans summary');
-      await act('.dusk-build[data-build=spikes]');
-      await see('.view-tools [data-trail=grange]');
-      await see('.dev-card.sel[title="2"]');
-    } else {
-      await page.keyboard.press('Digit2');
-      await see('.dev-card[aria-pressed=true]');
-    }
+      if(await page.locator('.yard-jumps').isVisible()) await act('.yard-jumps button:first-child');
+      await act('.dev-card[title="2"]');
+    } else await page.keyboard.press('Digit2');
+    await see('.dev-card.sel');
     assert.deepEqual(await read(),before);
     await shot('in-yard');
     const frame=await page.locator('.yard-frame').boundingBox();
@@ -173,7 +167,7 @@ async function visit(lang,touch) {
     await dusk();
     await see(root);
     assert.equal(await page.locator('[data-task=repair]').count(),0);
-    assert.deepEqual(await page.locator('.dusk-build').evaluateAll(nodes=>nodes.map(n=>n.dataset.build)),touch ? ['fence'] : []);
+    assert.equal(await page.locator(root+' .dusk-build').count(),0);
     await shot('quarter');
     await task('watch');
     await act('.watch-pin[data-sector=grange]');
@@ -181,7 +175,7 @@ async function visit(lang,touch) {
     assert.equal((await read()).hoursLeft,0);
     await dusk();
     await see(root);
-    assert.equal(await page.locator('.dusk-tasks button').count(),1);
+    assert.deepEqual(await page.locator(root+' [data-task]').evaluateAll(nodes=>nodes.map(n=>n.dataset.task)),['drill','incident']);
     await layout('last-answer');
     await task('incident');
     await act('.week-picture');
@@ -233,11 +227,12 @@ async function visit(lang,touch) {
       assert.equal(ready.hoursLeft,0);
       await resume(ready);
       await dusk();
+      assert.equal(await page.locator(root+' [data-task=drill]').count(),0);
       await task('siren');
       await see('.refuge-room');
       assert.equal((await read()).inventory.battery,ready.inventory.battery);
     }
-    console.log(lang,touch?'touch routes':'desktop warnings','build, survey, rig, free decision, reload, night and optional tools OK');
+    console.log(lang,touch?'touch':'desktop','breach, optional practice, focus, build, survey, rig, free decision, reload, night and optional tools OK');
   } finally {
     if(dir) await shot('end');
     await page.close();

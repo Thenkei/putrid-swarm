@@ -6,7 +6,6 @@ import { smoothstep } from '../core/math';
 import { calmMotion } from '../engine/motion';
 import './record-board.css';
 import { basketOpening, INITIAL_AIM, recordAisle, recordThrow, RELEASE, TILES, type Aim, type Obstacle } from '../core/record-throw';
-import { PUZZLE_CURVE } from '../core/difficulty';
 import type { Rng } from '../core/rng';
 import type { Puzzle } from '../core/scavenge';
 import { RECORD_DECOY_NOISE, RECORD_RIM_NOISE } from '../core/street-noise';
@@ -300,32 +299,29 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       setSvg(vinyl, { transform: `rotate(${elapsed * 850})` });
       setSvg(shadow, { transform: `translate(${point.x} ${TILES})`, opacity: point.y / TILES });
     };
-    const teaching = rim === PUZZLE_CURVE[0].basketWidth;
-    let guided = teaching;
-    const path = (cover: number, flight: typeof shot, full: boolean, line: SVGElement) => {
-      // On later days leave the drop past the sacks to the player. Heavy vinyl
-      // holds a line longer. Lifting the hint flap restores the full sight.
-      const end = flight.at(flight.time);
-      const blind = [10, 32, 21][cover]! * (rim === PUZZLE_CURVE[1].basketWidth ? .6 : 1);
-      const until = Math.max(aisle.sacks.x + aisle.sacks.width + 3, aisle.cart.x - blind);
-      const length = full ? 1 : Math.min(1, (until - RELEASE.x) / (end.x - RELEASE.x));
-      const points = Array.from({ length: 33 }, (_, i) => flight.at(flight.time * length * i / 32));
+    let guided = false;
+    const path = (flight: typeof shot, full: boolean, line: SVGElement) => {
+      // Stop before the sacks, even when the disc would clear them. At .4 s
+      // even the heaviest flat throw is still above the tiles.
+      const speed = flight.at(1).x - RELEASE.x;
+      const duration = full ? flight.time : Math.min(.4, (aisle.sacks.x - RELEASE.x - 8) / speed);
+      const points = Array.from({ length: 33 }, (_, i) => flight.at(duration * i / 32));
       setSvg(line, { d: 'M' + points.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L') });
-      return { end, length, points };
+      return points;
     };
     const trace = (full: boolean): void => {
       // The old sleeve leaves a faint trail at this exact aim. Hiding the
       // hint shortens both flights to their own visible sections.
       const ghost = preview === null ? reference : preview === album ? null : album;
-      if (ghost !== null) path(ghost, recordThrow(aisle, ghost, setting), full, previous);
+      if (ghost !== null) path(recordThrow(aisle, ghost, setting), full, previous);
       else previous.removeAttribute('d');
-      const { end, length, points } = path(preview ?? album, shot, full, arc);
+      const points = path(shot, full, arc);
       const last = points.at(-1)!, before = points.at(-2)!;
       const angle = Math.atan2(last.y - before.y, last.x - before.x) * 180 / Math.PI;
-      setSvg(tip, { display: length < 1 ? 'inline' : 'none', transform: move(last) + ` rotate(${angle})` });
-      setSvg(contact, { cx: end.x, cy: end.y });
-      setSvg(outline, { cx: end.x, cy: end.y });
-      scene.dataset.guide = length < 1 ? 'partial' : 'full';
+      setSvg(tip, { display: full ? 'none' : 'inline', transform: move(last) + ` rotate(${angle})` });
+      setSvg(contact, { cx: last.x, cy: last.y });
+      setSvg(outline, { cx: last.x, cy: last.y });
+      scene.dataset.guide = full ? 'full' : 'partial';
     };
     const paint = (): void => {
       const shown = preview ?? album;
@@ -337,18 +333,18 @@ export function recordBoard(desk: SearchDesk, puzzle: Records, rim: number, rng:
       scene.dataset.aim = shot.hit;
       scene.dataset.landing = shot.hit === 'baskets' ? shot.rim ? 'rim' : 'inside' : '';
       pose(0);
-      const tell = shot.hit === 'flour' ? puzzle.decoys[0][0] + ' · ' + v.low :
+      const tell = !guided ? v.flight[shown]! :
+        shot.hit === 'flour' ? puzzle.decoys[0][0] + ' · ' + v.low :
         shot.hit === 'window' ? puzzle.decoys[1][0] + ' · ' + v.glass :
-        scene.dataset.guide === 'partial' ? v.flight[shown]! :
         shot.hit === 'baskets' ? shot.rim ? v.rim : v.level :
         end.x < aisle.cart.x ? v.short : end.x <= aisle.cart.x + aisle.cart.width ? v.low : v.over;
       // The highlighted sleeve already names the pressing. Leave the line
       // below the board for the part of its flight the player can judge.
       desk.status(preview === album ? v.compare : tell, false);
     };
-    desk.hint(s.recordAim, teaching ? v.guide : v.partial, shown => {
+    desk.hint(s.recordAim, v.partial, shown => {
       if (!thrown) {
-        guided = teaching || shown;
+        guided = shown;
         paint();
       }
     });

@@ -215,7 +215,7 @@ async function deskCases() {
       const {NightScene}=await import('/src/scenes/night.ts');
       const a=window.__app;
       window.fixture=kind=>{
-        if(kind==='coach') localStorage.removeItem('putrid-swarm.coach');
+        if(kind==='first') localStorage.removeItem('putrid-swarm.coach');
         else localStorage.setItem('putrid-swarm.coach','1');
         const barnLight = {...game.yard.devices.find(d=>d.id===50),id:62,x:16,y:10};
         const yard = {...game.yard,devices:[...game.yard.devices,barnLight],nextDeviceId:63};
@@ -230,7 +230,6 @@ async function deskCases() {
         for(let i=0;i<6500&&!sim.opportunity(60).now;i++) sim.step(1/60);
         if(!sim.opportunity(60).now) throw Error('log out of range');
         sim.drainEvents();
-        if(kind==='coach') desk.maybeCoach();
         desk.syncHud();
       };
       window.fixture('signal');
@@ -266,12 +265,12 @@ async function deskCases() {
     await press('KeyQ');
     await page.locator('.trap.active[data-trap="60"]').waitFor();
     await shot('blind');
-    await page.evaluate(()=>window.fixture('coach'));
-    await page.locator('.trap.coaching-target[data-trap="60"]').waitFor();
-    await press('PageUp');
-    assert.equal(await page.locator('.trap-tabs [aria-pressed=true]').innerText(),'2');
-    assert.equal(await page.locator('.coach kbd').innerText(),await page.locator('.trap.coaching-target .key b').innerText());
-    await shot('coach');
+    await page.evaluate(()=>window.fixture('first'));
+    await page.locator('.trap-tabs .ready[data-page="2"]').waitFor();
+    assert.equal(await page.locator('.trap-tabs [aria-pressed=true]').innerText(),'1','The first opportunity leaves my page selected');
+    await press('PageDown');
+    await page.locator('.trap.now[data-trap="60"]').waitFor();
+    await shot('first');
     await press('KeyQ');
     await page.locator('.trap.active[data-trap="60"]').waitFor();
     await page.evaluate(()=>window.fixture('hand'));
@@ -408,7 +407,7 @@ async function deskCases() {
     assert.equal(await page.locator('.trap-pages:visible').count(),0);
     assert.equal(await page.locator('.trap').count(),6);
     assert.match(await page.locator('.trap-auto').innerText(),/Pieux/i);
-    console.log('Other-page cue, signal loss, coach, queued presses and temporary controls at the gate');
+    console.log('Other-page cue, signal loss, first-night page selection, queued presses and temporary controls at the gate');
   } finally { await page.close(); }
 }
 

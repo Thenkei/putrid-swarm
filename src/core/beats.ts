@@ -242,8 +242,6 @@ export interface Watch {
   readonly away: boolean;
   /** A sequence of the night has the screen (the moped, the moon, the relay), even one that lets the night run. */
   readonly insert: boolean;
-  /** The first night's lesson is holding the desk. */
-  readonly coaching: boolean;
   /** The night is decided. */
   readonly over: boolean;
 }
@@ -252,7 +250,7 @@ export interface Watch {
  * A neighbour's arrival is seen on the monitor, so it waits until Hugo is back at it with nothing else on screen.
  * Meanwhile the neighbour walks on: the hold never takes time from the night or gives any.
  */
-export const arrivalShowsNow = (watch: Watch): boolean => !watch.away && !watch.insert && !watch.coaching && !watch.over;
+export const arrivalShowsNow = (watch: Watch): boolean => !watch.away && !watch.insert && !watch.over;
 
 /** Reads a string by its path in a string table; undefined when the path does not end on a string. */
 export function textAt(table: unknown, path: string): string | undefined {

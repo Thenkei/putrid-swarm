@@ -9,7 +9,7 @@ import { lotDetails, moonScenery, type MoonAction, type MoonLot } from './moon-y
 // One renderer serves the daytime yard and all four night cameras, so the views cannot disagree.
 
 import { BARRICADE, DEVICES, HOUSE_MAX_HP } from '../core/data/devices';
-import { departureTiming, PARKED } from '../core/car-path';
+import { PARKED, type DepartureRoute } from '../core/car-path';
 import type { RepairKey } from '../core/repairs';
 import { ENTRIES, GRID_W, HOUSE_CENTER, PROPS, inGrid, propAt, sectorOf, type Prop, type PropKind } from '../core/map';
 import type { DeviceRuntimeState, Enemy, LogTarget, NightSim } from '../core/night';
@@ -64,7 +64,6 @@ import { crownWind, windAt } from './wind';
 import type { BrushPassage } from './brush';
 import { fallingLeaves, paintLeaf, type YardLeaf } from './yard-leaves';
 import { contactShadow, groundPatch, shadowOutline } from './shadows';
-import type { DepartureRoute } from '../core/car-path';
 import { drawDepartingCar, drawHeadlightPools, tyreTracks, wagonLeaves, type DepartingCar } from './car-departure';
 import { drawApproachWindow, drawApproachingHero, type ApproachingHero } from './hero-approach';
 import { castHeroStep } from './hero-pose';
@@ -224,8 +223,7 @@ export interface WorldFrame {
   readonly departingCar?: DepartingCar;
   readonly secondsSinceCarRoll?: number;
   readonly departureRoute?: DepartureRoute;
-  readonly drivewayPreview?: DepartureRoute;
-  /** In clearance and practice views, reveal only the route or pieces actually under the wagon. */
+  /** In practice, reveal the path where it passes behind the parked wagon. */
   readonly drivewayTargets?: readonly Cell[];
   /** Seconds since the car shut off after returning from an outing. */
   readonly exhaustAge?: number;
@@ -659,9 +657,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, view: View, frame: Worl
     glowing(ctx, frame.thingGlow?.['sign'], z, () => groundSign(ctx, view, sign));
     groundSign(ctx, view, sign);
   }
-  if (frame.drivewayPreview) {
-    tyreTracks(ctx, view, frame.drivewayPreview, departureTiming(frame.drivewayPreview).duration, true);
-  } else if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
+  if (frame.departureRoute && frame.secondsSinceCarRoll !== undefined) {
     tyreTracks(ctx, view, frame.departureRoute, frame.secondsSinceCarRoll);
   }
   /** Shadows go down before anything stands on them; they are collected as the scene is. */

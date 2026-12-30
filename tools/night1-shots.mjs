@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Dev aid: plays the opening, the first day and the first night the way a new player meets them,
-// and saves a screenshot at each lesson (placement guidance, coaching holds, firing cue).
+// and captures the opening controls, live trap cues and morning.
 //   node tools/night1-shots.mjs <outDir> [baseUrl]
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -29,8 +29,6 @@ const shot = async (name) => {
 };
 const wait = (ms) => page.waitForTimeout(ms);
 const clickText = async (text) => page.getByText(text, { exact: false }).first().click();
-const coach = () => page.locator('.coach.on').textContent({ timeout: 200 }).catch(() => null);
-const held = () => page.locator('.coach.hold').count();
 
 await page.goto(URL);
 await page.evaluate(() => localStorage.clear());
@@ -84,22 +82,11 @@ await clickText('Prendre le poste');
 await wait(2500);
 await shot('10-night-intro');
 
-// Play the way the desk asks: obey each coaching hold, and otherwise go where a trap is flagged and fire it.
-const lessons = [];
+// Follow live camera alerts and fire on contact.
 let cues = 0;
 for (let i = 0; i < 900; i++) {
   await wait(200);
   if ((await page.locator('.report').count()) > 0) break;
-  if ((await held()) > 0) {
-    const text = await coach();
-    lessons.push(text);
-    await shot(`11-hold-${lessons.length}`);
-    if (/Espace|Space/.test(text ?? '')) await page.keyboard.press('Space');
-    else await page.keyboard.press('KeyQ');
-    await wait(500);
-    await shot(`12-after-hold-${lessons.length}`);
-    continue;
-  }
   if ((await page.locator('.trap.now').count()) > 0) {
     if (cues++ === 1) await shot('13-cue');
     await page.locator('.trap.now').first().click({ force: true });
@@ -108,7 +95,7 @@ for (let i = 0; i < 900; i++) {
     await page.keyboard.press('Space');
   }
 }
-console.log('lessons:', JSON.stringify(lessons), 'cues fired:', cues);
+console.log('cues fired:', cues);
 
 await wait(800);
 await shot('14-morning');

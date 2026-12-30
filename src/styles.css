@@ -1506,17 +1506,6 @@ dialog.window-trace.window-trace::backdrop { background: none; }
   line-height: 1;
 }
 
-.take-car { position: relative; }
-.driveway-count {
-  position: absolute;
-  right: 7px;
-  min-width: 24px;
-  padding: 3px;
-  border-radius: 12px;
-  background: #612818;
-  color: #ffedc5;
-  font: bold 16px/18px var(--slab-font);
-}
 .day-actions > .btn-primary {
   min-height: 47px;
   font-size: 23px;
@@ -2210,12 +2199,6 @@ dialog.window-trace.window-trace::backdrop { background: none; }
   flex-wrap: wrap;
 }
 
-.map-actions .check-driveway {
-  flex-direction: column;
-  gap: 4px;
-  border-color: #e29b5c;
-}
-.check-driveway small { font-size: .85em; line-height: 1.1; color: #ffca75; }
 .map-actions .btn {
   flex: 1 1 100%;
   min-height: 44px;
@@ -3418,65 +3401,6 @@ dialog.window-trace.window-trace::backdrop { background: none; }
 
 .coach.on {
   display: block;
-}
-
-.coach.on.hold {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content max-content;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  text-align: left;
-  font-size: 20px;
-}
-
-.coach:not(.hold) .coach-action,
-.coach:not(.hold) kbd {
-  display: none;
-}
-
-.coach-action {
-  min-height: 44px;
-  padding: 4px 12px;
-  pointer-events: auto;
-  font: inherit;
-  font-weight: bold;
-  border: 1px solid #130e06;
-  border-radius: 4px;
-  background: #33210d;
-  color: #fff3d4;
-  cursor: pointer;
-}
-
-.coach-action:hover,
-.coach-action:focus-visible {
-  background: #130e06;
-  outline: 2px solid #130e06;
-  outline-offset: 3px;
-}
-
-.coach kbd {
-  font: inherit;
-  font-size: .75em;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  padding: 2px 5px;
-}
-
-.mini.coaching-target,
-.trap.coaching-target {
-  outline: 3px solid #ffd23c;
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .coach.hold { animation: later-ink .2s ease-out; }
-  .mini.coaching-target,
-  .trap.coaching-target { animation: coach-target .9s ease-in-out infinite alternate; }
-}
-
-@keyframes coach-target {
-  to { outline-color: #fff0a8; outline-offset: 4px; }
 }
 
 .banner {
