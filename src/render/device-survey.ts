@@ -65,7 +65,7 @@ export function paintDevice(canvas: HTMLCanvasElement, photo: Photo, seen: Seen 
   const changed = preview && preview.before.routes !== preview.after.routes && yardRouteChange(preview.before.routes, preview.after.routes);
   drawYardPicture(ctx, camera, state, {
     ...scene,
-    inspectionSpot: ghost ? { x: ghost.x + .5, y: ghost.y + .5 } : focus, hoverCell: ghost ?? cursor,
+    inspectionSpot: ghost ? { x: ghost.x + .5, y: ghost.y + .5 } : focus, hoverCell: ghost ?? { ...cursor, type: origin.type },
     ...(ghost && { ghost, showBuildable: true }),
     ...(foreground && { inspectionForeground: foreground }),
     hoverRadius: active && isTrap(origin.type) && origin.type !== 'barrier' ? def.reach : 0,

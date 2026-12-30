@@ -1029,7 +1029,7 @@ export class LocationScene implements Scene {
           this.app.state = attempt.failure;
           this.app.save();
           this.puzzle!.root.inert = true;
-          goEnd(this.app, { firstTime: rememberEnding('town.lift'), playLiftCollapse: true });
+          goEnd(this.app, { firstTime: rememberEnding('town.lift'), liftFailure: message });
           return;
         }
         this.depth.disturb(index);

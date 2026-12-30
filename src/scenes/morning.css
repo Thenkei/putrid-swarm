@@ -82,6 +82,7 @@
 .morning-device-link:focus-visible { outline: 2px solid #945315; }
 .morning-browse:not([hidden]) { display: flex; align-items: center; gap: 12px; }
 .morning-loss { color: #ffba89; }
+.morning-inspect-label { white-space: pre-line; }
 .morning-browse b { font-size: 17px; font-variant-numeric: tabular-nums; }
 .morning-browse button, .morning-quote {
   background: #46321e;

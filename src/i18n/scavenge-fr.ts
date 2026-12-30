@@ -213,7 +213,11 @@ export const scavengeFr = {
     gauge: { wire: 'Tension', reel: 'Tension', string: 'Tension', copper: 'Tension', parcel: 'Tension', crate: 'Cliquet' },
     snapped: {
       wire: 'Le fil a cassé net.', reel: 'Le fil a cassé net.', string: 'La ficelle a cassé.', copper: 'Le tube s’est fendu. Un demi-serpentin ne vaut plus rien.',
-      parcel: 'La ficelle a cassé. Le colis reste sous la cuve.', crate: 'Le cliquet a lâché.',
+      parcel: 'La ficelle a cassé. Le colis reste sous la cuve.',
+      crate: {
+        snag: 'La sangle était trop tendue quand la caisse a buté.',
+        pull: 'Vous avez tiré trop longtemps sans relâcher la sangle.',
+      },
     },
   },
   /** A live mic moved about until its speaker goes quiet (core/howl.ts). */

@@ -87,19 +87,20 @@ const BUILD_ORDER: readonly BuildStep[] = [
   at(2, 'arriere', 'log', 2, 1),
 
   at(3, 'verger', 'log', 2, 1),
-  ...all(3, 'spikes', 1, 0),
-  at(3, 'grange', 'net', 5, 0),
+  // Give the pressure plates a direct step before the turn onto the doorstep.
+  ...all(3, 'spikes', 2, 0),
+  at(3, 'grange', 'net', 1, 0),
   at(3, 'arriere', 'net', 5, 0),
   at(3, 'portail', 'barrier', 4, 0),
   ...SECTOR_IDS.map((sector): BuildStep => ({ tier: 3, kind: 'door', sector })),
 
   at(4, 'verger', 'net', 5, 0),
-  ...all(4, 'floodlight', 3, -1),
   ...all(4, 'log', 4, -1),
+  ...all(4, 'floodlight', 3, -1),
   at(4, 'portail', 'horn', 6, 2),
   at(4, 'grange', 'barrier', 4, 0),
 
-  ...all(5, 'spikes', 5, 1),
+  ...all(5, 'spikes', 6, 0),
   ...all(5, 'net', 3, 1),
   at(5, 'arriere', 'barrier', 4, 0),
   at(5, 'verger', 'barrier', 4, 0),

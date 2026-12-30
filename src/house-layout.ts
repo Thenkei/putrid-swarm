@@ -46,9 +46,17 @@ export function stanceReach(e: Pick<EnemyImpact, 'type' | 'def'>): number {
   }
 }
 
-/** The simulation resolves a bite within a radius around the entry cell. Carry the last step
- * to the painted boards, leaving pathfinding, collision and trap targeting in simulation space. */
-export function doorStance<T extends EnemyImpact & { boss?: { sector: SectorId } | null; unbarred?: boolean }>(e: T): T & { threshold?: SectorId } {
+type Approaching = EnemyImpact & { boss?: { sector: SectorId } | null; unbarred?: boolean };
+type Stance = Pick<EnemyImpact, 'x' | 'y' | 'fx' | 'fy'> & { threshold?: SectorId };
+
+export function doorStance<T extends Approaching>(e: T): T & { threshold?: SectorId } {
+  const stance = doorFoot(e);
+  return stance === e ? e : { ...e, ...stance };
+}
+
+/** Pathfinding stops near the entry cell. Carry the last step to the painted boards.
+ * A pressure plate only needs the feet, not a copy of the whole enemy per check. */
+export function doorFoot(e: Approaching): Stance {
   const mower = e.type === 'mower', sector = mower && e.boss ? e.boss.sector : e.target;
   const foot = approachDoor(e, sector, mower ? 0.12 : DOOR_REACH);
   const exit = e.mailExit;
@@ -57,11 +65,11 @@ export function doorStance<T extends EnemyImpact & { boss?: { sector: SectorId }
   if (weight <= 0) return foot;
   const knocking = e.gripTarget === exit.sector;
   const [nx, ny] = DOOR_OUTWARD[exit.sector];
-  return { ...foot, x: foot.x + exit.dx * weight, y: foot.y + exit.dy * weight,
+  return { x: foot.x + exit.dx * weight, y: foot.y + exit.dy * weight,
     fx: knocking ? -nx : foot.fx, fy: knocking ? -ny : foot.fy, threshold: foot.threshold ?? exit.sector };
 }
 
-function approachDoor<T extends EnemyImpact & { unbarred?: boolean }>(e: T, sector: SectorId, contactDistance: number): T & { threshold?: SectorId } {
+function approachDoor(e: Approaching, sector: SectorId, contactDistance: number): Stance {
   const entry = ENTRIES[sector];
   const distance = Math.hypot(e.x - entry.x - 0.5, e.y - entry.y - 0.5);
   const approach = 0.92;
@@ -87,6 +95,6 @@ function approachDoor<T extends EnemyImpact & { unbarred?: boolean }>(e: T, sect
   // With no plank left to lean on, they come straight up the steps like the others.
   const brace = e.type === 'brute' && !e.unbarred ? (nx + ny) * .28 : 0;
   const ox = brace ? ny + brace : nx, oy = brace ? nx + brace : ny;
-  return { ...e, x: e.x + (at.gx + ox * reach - e.x) * t, y: e.y + (at.gy + oy * reach - e.y) * t,
+  return { x: e.x + (at.gx + ox * reach - e.x) * t, y: e.y + (at.gy + oy * reach - e.y) * t,
     fx: e.fx + (-ox - e.fx) * t, fy: e.fy + (-oy - e.fy) * t, threshold: sector };
 }

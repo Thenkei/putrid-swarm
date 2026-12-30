@@ -19,7 +19,7 @@ import { CUB_REACHES_WOOD, planCubRun, type CubPose, type PackChoice } from './m
 import { computeField, doorFields, flankScore, FLANK_VARIATION, HornPaths, nextStep, walkingDoor, type Field } from './pathing';
 import { MOON_NIGHT, MOON_WAVE, bladeContact, mopedLane, mopedPath, MOPED_BLAST_RADIUS, MOPED_EXIT_SECONDS, MOPED_RUN_SECONDS } from './epics';
 import { createRng, type Rng } from './rng';
-import { DOOR_REACH, doorStance } from '../house-layout';
+import { DOOR_REACH, doorFoot, doorStance } from '../house-layout';
 import type { Cell, Decal, DeviceLoss, DeviceTypeId, EnemyTypeId, Facing, GroundContact, NeighborId, NightHighlight, NightReport, Result, SectorId, TrapSighting, WireFate, YardState } from './types';
 import { SECTOR_IDS, err, ok } from './types';
 
@@ -200,7 +200,14 @@ const clearsLog = (e: Enemy, log: DeviceRuntime): boolean =>
 
 /** Physical sweep shared by the lever, the letter warning and the door alert. */
 export function catchesEnemy(device: DeviceRuntime, e: Enemy): boolean {
-  return e.alive && Math.hypot(e.x - device.x - .5, e.y - device.y - .5) <= DEVICES[device.type].radius + e.def.size * .15 &&
+  if (!e.alive) return false;
+  if (device.type === 'spikes') {
+    // At a door the feet have already left the approach tile where pathfinding stops.
+    const foot = doorFoot(e);
+    const half = DEVICES.spikes.radius;
+    return Math.abs(foot.x - device.x - .5) <= half && Math.abs(foot.y - device.y - .5) <= half;
+  }
+  return Math.hypot(e.x - device.x - .5, e.y - device.y - .5) <= DEVICES[device.type].radius + e.def.size * .15 &&
     !(device.type === 'log' && clearsLog(e, device));
 }
 
@@ -1028,7 +1035,8 @@ export class NightSim {
       const hoist = device.type === 'log' && e.type === 'mechanic';
       const pull = hoist ? hoistAge(e) : null;
       const reach = pull !== null ? def.radius + e.def.size * 0.15 : def.reach;
-      if (!e.alive || Math.hypot(e.x - cx, e.y - cy) > reach) continue;
+      const inReach = device.type === 'spikes' ? catchesEnemy(device, e) : e.alive && Math.hypot(e.x - cx, e.y - cy) <= reach;
+      if (!inReach) continue;
       if (device.type === 'log' && clearsLog(e, device)) continue;
       // The horn means nothing to a boss or to the chief's file; the floodlight adds nothing to the already dazzled.
       if (device.type === 'horn' && !this.canDistract(device, e)) continue;
@@ -1209,9 +1217,11 @@ export class NightSim {
     this.settledFor = null;
     this.neighbourDueAt = null;
     for (const group of wave.groups) {
+      const escort = group.approach === 'file' && !ENEMIES[group.type].boss &&
+        wave.groups.some(other => other.type === 'chief' && other.sector === group.sector);
       for (let n = 0; n < group.count; n++) {
         this.pending.push({ time: this.time + group.delay + n * group.every, wave: this.launched, delay: group.delay, sector: group.sector,
-          type: group.type, approach: group.approach, ...(group.approach === 'file' && !ENEMIES[group.type].boss && { fileRank: n + 1 }) });
+          type: group.type, approach: group.approach, ...(escort && { fileRank: n + 1 }) });
       }
     }
     this.pending.sort((a, b) => a.time - b.time);
@@ -1456,16 +1466,18 @@ export class NightSim {
         const def = DEVICES[device.type];
         const auto = def.mode === 'auto';
         const tally = this.tallies.get(device.id);
-        if (!auto && (!tally || tally.fired)) continue;
         // Automatic traps wait for a manual order while the carrier holds out her pen.
         const waiting = auto && held !== null && sectorOf(device.x, device.y) === held;
         const { count, pressing, witness } = this.underTrap(device);
         if (auto && !waiting && (count >= def.targets || pressing)) {
           this.autoTriggers++;
           this.fire(device, true);
-        } else if (count && tally && !tally.fired) {
+        } else if (count && tally) {
           const reason = waiting ? 'signature' : auto ? 'threshold' : this.awayFromDesk || this.operatorOutside
             ? 'away' : this.energy < def.energy ? 'power' : 'manual';
+          // fire() clears the previous witness. Only record a later group the desk could act on.
+          if (tally.fired && (reason !== 'manual' || this.cameraLost === sectorOf(device.x, device.y) ||
+            (held && this.reachesCarrier(device.id)))) continue;
           const last = tally.sighting;
           // Prefer the largest usable group over a crowd seen with an empty battery.
           const samePriority = (reason === 'manual') === (last?.reason === 'manual');

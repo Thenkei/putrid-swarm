@@ -223,7 +223,7 @@ async function recapSeries(page, check) {
     const {EndScene}=await import('/src/scenes/end.ts');
     const {recordAfter}=await import('/src/core/finale.ts');
     const app=window.__app, original=app.state;
-    window.recap = (fate,collapse=false) => {
+    window.recap = (fate,liftFailure) => {
       const song = fate==='song';
       const result={mode:'soft',mown:740,score:105,hits:32,best:21,perfect:12,full:true};
       const day=({horn:4,bitten:4,werewolves:6,outside:6,charred:5,song:7})[fate]??original.day;
@@ -238,21 +238,24 @@ async function recapSeries(page, check) {
         state.radio={...state.radio,stage:'done',ending:'silence',call:{caller:'ham',secret:false,at:.3,phase:0,news:0,baker:null}};
       }
       app.state=state;
-      const options={firstTime:true,playLiftCollapse:collapse};
+      const options={firstTime:true,liftFailure};
       if(song) options.song={result,record:recordAfter({mown:539,best:11,score:82},result)};
       app.swap(new EndScene(app,options));
     };
   });
-  await page.evaluate(()=>window.recap('lift',true));
+  const cause = 'La sangle était trop tendue quand la caisse a buté.';
+  await page.evaluate(message=>window.recap('lift',message),cause);
   const skip=page.locator('.ending-skip');
   await skip.focus();
   assert.ok(await page.locator('.end').isHidden());
   await page.keyboard.press('Space');
   await page.locator('.end-actions').waitFor();
   assert.ok(await page.locator('.end h1').evaluate(n=>n===document.activeElement));
+  assert.equal(await page.locator('.lift-cause').innerText(),cause);
   for (const fate of ['lift','horn','charred','werewolves','outside','throat','turned','bled','bitten','song']) {
     await page.evaluate(fate=>window.recap(fate),fate);
     await page.locator('.end.stamped').waitFor();
+    assert.equal(await page.locator('.lift-cause').count(),0,'no last gesture on a reloaded ending');
     await page.locator('.end').evaluate(n=>Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished)));
     for(const size of [[320,568],[480,320],[390,844],[1280,720]]) {
       await check(fate,size);

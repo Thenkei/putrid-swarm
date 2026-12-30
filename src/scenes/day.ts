@@ -2069,7 +2069,7 @@ export class DayScene implements Scene {
     const plan = this.drag?.plan;
     const row = plan ? [...plan.posts, ...plan.gaps] : this.placed?.row ?? [];
     this.quoteAt = positionYardQuote(this.info, pointer,
-      !!(this.inspectedCard || this.panelDoor || this.overThing || this.overRoom), {
+      !!(this.drag?.loupe || this.inspectedCard || this.panelDoor || this.overThing || this.overRoom), {
         row: row.map(at => project(this.view, at.x + .5, at.y + .5)), held: this.quoteAt,
         panel: this.root.querySelector<HTMLElement>('#yard-management:not([hidden])'),
         label: this.overThing?.node.querySelector<HTMLElement>('.yard-mark') ?? null,

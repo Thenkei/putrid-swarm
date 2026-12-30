@@ -2613,7 +2613,7 @@ export class NightScene implements Scene {
       particles: main ? this.particles : this.particles.filter((particle) => particle.kind !== 'text'),
       lanes: this.ending ? [] : this.sim.telegraphedLanes(),
       focusSector: sector,
-      hoverCell: previewCell ? { x: previewCell.x, y: previewCell.y } : null,
+      hoverCell: previewCell ? { x: previewCell.x, y: previewCell.y, ...(previewCell.type === 'spikes' && { type: previewCell.type }) } : null,
       hoverRadius: hovered ? DEVICES[hovered.type].radius : 0,
       ...(showBarrier && { hoverBarrier: inspected.facing }),
     };

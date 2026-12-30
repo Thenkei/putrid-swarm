@@ -104,10 +104,10 @@ function vulnerableDoors(home: SectorId, yard: YardState) {
   return scored.filter(d => d.score < lowest + FLANK_VARIATION).map(d => d.sector);
 }
 
-/** A raised barrier blocks only its own cell. A trap can also catch a diagonal midway along the step. */
+/** Boards and barriers require direct footfall. Wider traps can also catch a diagonal midway along a step. */
 export function routeCoverage({ type, x, y }: Cell & { type: DeviceTypeId }, path: Approach): 'covered' | 'blocked' | 'distant' {
   if (!isTrap(type)) return 'distant';
-  if (type === 'barrier') return path.traffic.has(idx(x, y)) ? 'covered' : 'distant';
+  if (type === 'barrier' || type === 'spikes') return path.traffic.has(idx(x, y)) ? 'covered' : 'distant';
   const reach = DEVICES[type].reach;
   const field = type === 'horn' ? path.horns.to({ x, y }) : null;
   let blocked = false;

@@ -54,13 +54,14 @@ const STARTING_INVENTORY: Inventory = { wood: 10, scrap: 5, springs: 2, wire: 3,
 /**
  * What is already in place when the smoke clears, so the first night teaches by example:
  * a palisade across the drive with one gap and automatic stakes in it, a log hung over the
- * front step to drop by hand on whatever got through, and stakes on the barn doorstep.
+ * front step to drop by hand on whatever got through, and stakes on the straight barn track
+ * before the final turn toward the door.
  */
 const STARTING_DEVICES: readonly Omit<DeviceInstance, 'id' | 'hp' | 'broken' | 'facing'>[] = [
   { type: 'spikes', x: 10, y: 16 },
   ...[6, 7, 8, 9, 11, 12, 13, 14].map((x) => ({ type: 'fence', x, y: 16 }) as const),
   { type: 'log', x: 10, y: 14 },
-  { type: 'spikes', x: 14, y: 11 },
+  { type: 'spikes', x: 18, y: 11 },
 ];
 
 import { beginWeek } from './week';

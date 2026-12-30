@@ -229,9 +229,10 @@ try {
     await day(rot, 5.5, 2.5);
     await page.keyboard.press('Digit2');
     await moveTo(5, 2);
-    // The coverage of a preview is counted at its door, in the house panel.
-    assert.equal(await page.locator('[data-door="arriere"] .cover').getAttribute('data-next'), '1',
-      'A diagonal route passes within trigger range of the spikes');
+    const back = page.locator('[data-door="arriere"] .cover');
+    assert.equal(await back.getAttribute('data-next'), null, 'A diagonal near miss leaves the door uncovered');
+    await moveTo(6, 2);
+    assert.equal(await back.getAttribute('data-next'), '1', 'A step on the spikes covers the door');
 
     await day(rot, 2.5, 2.5);
     await page.keyboard.press('Digit6');
