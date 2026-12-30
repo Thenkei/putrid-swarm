@@ -101,13 +101,6 @@ function currentGuide(): Guide {
   if (has('.epic-night')) return [L('Intervention', 'Intervention'), navigate, choose, pause];
   if (has('.crossbow-actions')) return [L('Arbalète', 'Crossbow'),
     ['← →', L('Choisir une cible', 'Cycle targets')], [space, L('Tirer', 'Fire')], back];
-  // Lessons accept only the highlighted action. Reuse its live key legend,
-  // including the alternate alert key offered during camera training.
-  const lesson = document.querySelector('.night-desk .coach.on.hold');
-  const lessonKey = lesson?.querySelector('kbd')?.textContent;
-  const lessonAction = lesson?.querySelector('.coach-action')?.textContent;
-  if (lesson && lessonKey && lessonAction && visible(lesson)) return [L('Défense de nuit', 'Night defense'),
-    [lessonKey, lessonAction], pause];
   if (drill || has('.night-desk')) {
     const trapLabels = [...document.querySelectorAll(drill ? '.yard-drill button[data-trap]:enabled kbd' : '.trap-bar .trap .key b')]
       .filter(visible).map(node => node.textContent).join(' ');

@@ -40,11 +40,11 @@ In the full campaign, the baker and the radio operator can give Hugo an early lo
 
 ## Alpha 0.14 · On the hedge
 
-From the second night of a new campaign, runners pause before sprinting and dogs pair up for a burst. Two yellow marks give you time to interrupt them with light. Check the hedge tracks from the yard after deciding where to send the migration. Select spring wire for runners or chimes for dogs, then press an entrance on a picture of your yard. The numbers count that night's matching arrivals. Setting one rig takes 15 minutes. Take it down before dark to recover both the time and the parts if the route changes. The first three matches lose their burst and stop for three seconds. One spring or bell comes off with each catch and the matching camera shows how many are left. This camera holds a wider stretch of the hedge in frame all night. The runner trips and works a foot loose, while a dog backs away from the ringing. Each catch has its own sound and a visible cue that also works with sound off and reduced motion. The morning report counts interceptions, sprints and pairs.
+From the second night of a new campaign, runners pause before sprinting and dogs pair up for a burst. Two yellow marks on the camera signal a sprint. Check the hedge tracks from the yard after deciding where to send the migration. Select spring wire for runners or chimes for dogs, then press an entrance on a picture of your yard. You can see which hedges have tracks. The size of each group becomes clear during the night. Setting one rig takes 15 minutes. Take it down before dark to recover both the time and the parts if the route changes. The first three matches lose their burst and stop for three seconds. One spring or bell comes off with each catch and the matching camera shows how many are left. This camera holds a wider stretch of the hedge in frame all night. The runner trips and works a foot loose, while a dog backs away from the ringing. Each catch has its own sound and a visible cue that also works with sound off and reduced motion. The morning report counts interceptions, sprints and pairs.
 
 ## Alpha 0.12 · Et si… ?
 
-New campaigns draw two or three of eight village events. A marked button in the yard opens the current scene. Examine the photograph before choosing. The outcome is written on the same page, and what Hugo mends shows mended in the photograph. Later, the week's notes and the town station recall the outcome. The dates survive reload and rewind. The yard stays fixed as you move the pointer. The wagon uses the yard's illustrated wheels and body all the way to the village.
+New campaigns draw two or three of eight village events. A marked button in the yard opens the current scene. Examine the photograph for clues. Each option shows the time, the supplies you spend or receive and anything you lack. Once you choose, the outcome appears on the same page and the photograph shows what Hugo mended. Later, the week's notes and the town station recall the outcome. The dates survive reload and rewind. The yard stays fixed as you move the pointer. The wagon uses the yard's illustrated wheels and body all the way to the village.
 
 Select the endings counter for **Le Courrier de la Vallée**. Each discovered ending gets an illustrated clipping. Sealed issues offer optional hints. From the title screen, replay the orchard, shed, CB, convoy and concert after completing them in this version. The latest entry snapshot for each chapter is stored separately. Replays can add clippings but cannot replace your campaign. The checkbox skips previously watched opening and convoy films.
 
@@ -132,7 +132,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 
 ### Controls
 
-**Test traps** in the **House** panel opens a practice camera in the yard. Choose a starting hedge in the top row. Three villagers follow the same lane each time. If fences lead them to another door, the strip below the picture shows the detour. The first page with a trap in range opens for each sector. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
+**Test traps** opens a practice camera in the yard. Find it in the **House** panel or in the **Wait for night** confirmation on the first two days. The confirmation lists any broken doors and lets you return to the yard. Choose a starting hedge in the top row. Three villagers follow the same lane each time. If fences lead them to another door, the strip below the picture shows the detour. The first page with a trap in range opens for each sector. The actual night has its own waves. Practice leaves your time, supplies, traps and save intact. Building back in the yard costs the usual materials and daylight.
 
 | When | Input | Action |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | point at a damaged defense or door with an empty hand | check the cost and finish time. With **Build** closed, click to inspect. Shift + click repairs directly. With **Build** open, click to repair |
 | Day | click the wagon | open the map. Shift + click sounds the horn |
 | Day | click an intact defense | check condition and last night’s tally. Compare a move, turn, repair or removal before confirming |
-| Inspect | select **Move**, then click a tile or use the arrow keys | check the price, finish time, door coverage and wagon hazards. Use **Zoom in** for a closer look or `R` for the other side |
+| Inspect | select **Move**, then click a tile or use the arrow keys | check the price and finish time. Use **Zoom in** for a closer look or `R` for the other side |
 | Day | "Tout réparer" | repair every broken device the stock and the daylight allow |
 | Day | point at a trap | what it did last night, and how far it reaches |
 | Day | wheel | rotate the piece in hand, or zoom while panning, drawing a fence, or using an empty hand |
@@ -158,10 +158,6 @@ Use keyboard and mouse for gameplay and layout checks. `pnpm check:desktop` chec
 | Day | `+` or `-` | zoom at the cursor, even while drawing a row. At the camera limit, the row stops if the cursor slips onto another tile |
 | Day | `Home`, `0` or the target between the view buttons | return to the overview while keeping the camera side, selected defense and facing |
 | Day | click the house itself (a window is lit on it and it stands out under the pointer), the mailbox or the tins by the wagon; whatever can be pressed is named on the line at the foot of the yard (each is also a button for `Tab` and `Enter`) | enter that room of the house (one room a day: the kitchen on day 2, the window on day 3, the TV corner on day 4 and for as long as the tape is stuck); take out every paper the mailbox holds; ring the tins |
-| Day | hover or focus “Prendre le break” | See the wagon’s route through the yard. A cross marks what will break. An arrow shows where a horn will land. Use “Revoir l’allée” on the village map to inspect the damage before driving. |
-| Driveway | click a marked defense or **Clear path** | review the wagon’s route, including equipment blocking the forward exit |
-| Driveway | play or scrub the maneuver | watch the wagon move and see which traps it touches. Red marks show breaks, gold marks show pushes |
-| Driveway | use ← / → to switch defenses, then press A, B or C, click a spot or choose **Dismantle** | compare trap coverage after departure, supplies, daylight and the return trip. **Before** restores the original preview. Changes apply only on confirmation |
 | Village map | select a destination, then use the − and + buttons beside the search count | Compare the return time and remaining daylight. Plan fewer searches to set a target for this trip. Waiting for the herd, searching again or losing time at a puzzle can put you behind schedule. You can still change your mind. |
 | Roadside | ↑ / ↓ and Enter, or click a reply | Continue resumes the conversation with the Mail Carrier or the Camper. The original return target follows you if you change roads. |
 | Herd | ↑ to wait, ← for the farm track, Esc to turn back | Check the earliest return before choosing. Turning back restores the original map selection and search counts. Any damage from leaving the yard remains. Rewind to the departure checkpoint to go back before the collision. |
@@ -258,11 +254,8 @@ The detector measures the nearest movement within nine cells of the orchard door
 ## The loop as built
 
 1. **Day — 12 hours.** Driving, searching and building all draw on the same daylight. The car must be home before dark, so an outing is refused if the drive back no longer fits.
-   On the barn track, the wagon crushes palisades, log traps, nets, barriers and floodlights in its path. It rolls safely over retracted stakes. A horn is pushed onto a free shoulder tile or crushed if it has nowhere to go. The placement hint shows what will happen. Hugo reacts to a new collision risk. If he can pull out safely the hint shows the maneuver.
+   The wagon takes its own way out of the yard. Watch what happens as it goes. The road report names anything it broke or moved. If you skip the departure, a brief message follows you into the village. You can move a defense yourself by inspecting it in the yard.
 
-   Hover over the departure button to see how many traps will still cover each door after the wagon passes. The village map warns you if a door will lose its last trap.
-
-   **Clear path** offers up to three nearby moves per defense. If several pieces block a safer forward exit, dashed rings mark the other obstacles. Clear them one by one. The preview keeps showing any remaining collisions until the route is safe. An intact piece you laid today moves for free. Older or damaged equipment uses the regular dismantling refund and rebuilding cost. The map remembers the selected destination and planned searches while you check the driveway. Rebuilding can leave time for fewer searches, so the estimate updates before you confirm.
    [Watch Hugo leave the refuge and take the barn road.](docs/previews/hero-car-departure.mp4) On a clear repeat trip, the camera joins the wagon mid-turn. If Hugo has to check the driveway or hit a defense, you see the full departure. You can skip the drive at any time.
    **What is found is not yet brought home.** A search loads the boot; the refuge's stock only grows when the break pulls into the yard. Between the two, someone may want the same thing:
    - **A disputed lot.** Where no neighbour minds the place any more, a survivor may already be standing at the best spot left. That spot cannot be searched behind their back; it is settled with them: share it, trade for it from the boot, wager it on three washers (or, once per run with the Brocanteuse, on Le Dernier Prix), insist, come to blows over it, or leave it. The rest of the place can be searched first, which is how the boot gets something to trade. Driving off leaves them the lot.
@@ -332,7 +325,7 @@ The house falls when its integrity reaches zero; infected only get in through a 
 
 **Endings seen.** The game keeps, in this browser, which endings have been reached: the orchard's five, the shed's five, the radio's six, the garage lift death, the full moon's two deaths and the last scene's three (the desk, the mower at the seventh dawn, and the song played to its last chord). The end screen counts them, and so does a corner of the title monitor once there is one to count. The concert after a house lost on nights 5 to 7 no longer exists: a browser that saw it keeps it, and no count includes it.
 
-**The first night teaches itself.** The yard starts with a palisade across the drive, automatic stakes in its one gap, a log over the front step and stakes on the barn doorstep. The night holds still twice, the first time each thing matters: once until the log has been dropped, once until the camera has been switched. After that the yellow key is the only prompt.
+**The first night.** A short note shows where to find the cameras and trap buttons. The night keeps moving while you choose a camera and decide when to release the log. A yellow key shows how many targets are in range. The camera reports hits and misses. Hold `F1` for the controls or use **Pause at log** in practice to learn the timing.
 
 **Planning a defense.** The yard shows the cost and finish time before you build. Dragging a palisade shows the total for the posts you can build. The row costs nothing until you release the mouse in the yard. Switching windows cancels the draft. In the **House** panel, each door counts the working traps within reach of its walking routes. A fresh sign by a hedge gives away one of tonight’s approaches: click it to see the door it leads to. The game explains why it refuses a palisade that would cut a stretch of tree line off from every door.
 
@@ -340,7 +333,7 @@ The house falls when its integrity reaches zero; infected only get in through a 
 
 **A misplaced piece costs a click.** Anything laid today can be taken back whole until the night — its materials and the daylight it took — one piece at a time, the last first (`Backspace`). Once it has been through a night it is part of the yard: dismantling gives half back, as before. Each build card says how many pieces the stock and daylight still pay for. The quick repair button fixes broken defenses oldest first, skipping any it cannot afford or that would close the last route into the yard.
 
-**Damage survey.** Open Plan repairs from the morning report or Damage survey in the yard. Select a door, the house or a damaged defense to see it up close. Click the health gain on the picture or use `+` to add one repair. Use `−` to take one back. The list ends with the cost of the remaining work. You can include it all if supplies and time allow, then adjust individual jobs or clear the plan. The picture, health bars, supplies and finish time follow the proposed work. The plan flags changes to trap coverage and new collisions with the wagon, even if you run out of supplies for the next job. Confirm to pay once, or cancel to keep the morning untouched. A chapter due at dawn comes first. The village map includes all these repairs and the wagon’s predicted damage in its time estimate. When a shorter trip leaves enough daylight, the Repairs button adjusts the planned searches. The return target stays advisory.
+**Damage survey.** Open Plan repairs from the morning report or Damage survey in the yard. Select a door, the house or a damaged defense to see it up close. Click the health gain on the picture or use `+` to add one repair. Use `−` to take one back. The list ends with the cost of the remaining work. You can include it all if supplies and time allow, then adjust individual jobs or clear the plan. The picture, health bars, supplies and finish time follow the proposed work. The plan flags changes to trap coverage, even if you run out of supplies for the next job. Confirm to pay once, or cancel to keep the morning untouched. A chapter due at dawn comes first. The village map budgets for damage already present in the yard. The estimate updates after you drive out. When a shorter trip leaves enough daylight, the Repairs button adjusts the planned searches. The return target stays advisory.
 
 | Device | Fires | Role |
 | --- | --- | --- |
@@ -480,7 +473,7 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node tools/frame-check.mjs [url]` checks that the game holds 60 frames a second where that is hardest: the yard under a moving pointer, zoomed and turned, a crowded night, the full moon, the morning report and the drive home. It fails when more than 4 % of the frames are late or one lasts over 120 ms, in the best of three tries (`PS_TRIES`). Close other heavy programs first. `PS_ONLY=morning,drive` plays only those scenes. `PS_CPU=4` plays them all on a processor four times slower and only prints the figures. `node tools/sharpness-check.mjs [url]` checks that no frame is shown empty when a late machine gives up some of the picture's sharpness or takes it back, nor when the window is resized with the help open.
 
-`node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs, the driveway and a shorter trip on desktop. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
+`node --import tsx tools/repairs-check.mjs dev <dir>` runs the first night and checks planning, cancellation, the original dawn checkpoint, payment, reload, late repairs and a shorter trip on desktop. Replace `dev` with a preview URL or the extracted demo’s `game` folder to test a build.
 
 `node tools/yard-controls-check.mjs <dev URL>` checks mouse and keyboard construction, fractional cursor positions, zoom and cancellation. `node tools/yard-light-check.mjs <dev URL> [screenshots]` checks fence visibility through the orchard, repairs and both facades. Start a fresh Vite server for these checks.
 
@@ -494,7 +487,7 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node tools/before-dark-check.mjs <URL>` plays a quiet visit and a noisy last try on a phone. `node --import tsx tools/reach-listen-check.mjs <URL>` exercises listening at the edge, touch and keyboard movement, pausing and reloading.
 
-`node --import tsx tools/rummage-clues-check.mjs <dev URL> [screenshots]` plays the shed, post office and police station using the engine cue, labels and seals. `tools/record-check.mjs` checks the flight guide, warped record, impact and reload. `tools/search-review-check.mjs` follows a walker to the window and brings the last of the wood home in time for repairs.
+`node --import tsx tools/rummage-clues-check.mjs <dev URL> [screenshots]` plays the shed, post office and police station using the engine cue, labels and seals. `tools/record-check.mjs` checks the short opening arc, optional full flight, warped record, impact and reload. `tools/search-review-check.mjs` follows a walker to the window and brings the last of the wood home in time for repairs.
 
 `node --import tsx tools/search-resume-check.mjs <URL> [screenshots]` reloads paid searches in French and English on desktop. It checks the last half-hour, interrupted holds, retries, noise, extra time, cancellation and taking the find.
 
@@ -510,7 +503,7 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node --import tsx tools/road-choices-check.mjs <URL> [screenshots]` checks both roadside conversations, returning to the map, the herd, a detour, the garage shutter and the parked view across reloads. Run this against the full game to include day four.
 
-`node --import tsx tools/clear-driveway-check.mjs dev` checks the maneuver, cancellation, clearing two obstacles, undo and redo, last-trap warnings, lost searches on a late trip, salvage with limited supplies and the actual departure at four desktop resolutions. Use a URL or the demo’s extracted `game` folder instead of `dev` to check a production copy.
+`node tools/wagon-check.mjs <dev URL> [screenshots]` checks that the yard and map keep the maneuver hidden, the road report matches the collision, and skipping the drive preserves both the damage and the report.
 
 `node --import tsx tools/trap-pages-check.mjs dev` checks trap pages, camera changes, firing with one hand and undo during a live night. The production URL and demo’s extracted `game` folder work too. These tests use a saved yard with the one-arm condition already set, so both builds can exercise the controls on night one.
 
@@ -518,7 +511,7 @@ Older tours below include historical phone and tablet scenarios. These are outsi
 
 `node --import tsx tools/night-alert-check.mjs dev` checks French and English desktop alerts. Open a path to a blocked horn, undo the change, protect the gate from the orchard’s second page and check the log result on the other camera. `node --import tsx tools/device-survey-check.mjs dev` checks the inspection window, moving, rotating, repairing and undoing work. Both accept a production URL or the demo’s extracted `game` folder in place of `dev`.
 
-`node --import tsx tools/drill-check.mjs dev` tries the gate and barn at three desktop sizes, builds a log on the highlighted route, tests it again and undoes the build. It also checks that practice leaves the campaign and the night lesson untouched. `node --import tsx tools/drill-detour-check.mjs dev` sends the file from the gate to the barn and checks keyboard and mouse controls across sectors, the log behind the wagon, the second trap page and the return to the original trail.
+`node --import tsx tools/drill-check.mjs dev` tries the gate and barn at three desktop sizes, builds a log on the highlighted route, tests it again and undoes the build. It also checks that practice leaves the campaign and first-night controls note untouched. `node --import tsx tools/drill-detour-check.mjs dev` sends the file from the gate to the barn and checks keyboard and mouse controls across sectors, the log behind the wagon, the second trap page and the return to the original trail.
 
 `node --import tsx tools/opening-check.mjs dev` exercises the desktop requirements, the first warning, the desk controls, the opening broadcast, the return to the yard and the protection against replacing a save with a double tap. Substitute a preview URL or the demo’s extracted `game` directory for `dev` to test a built copy.
 

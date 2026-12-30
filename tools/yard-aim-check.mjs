@@ -163,7 +163,7 @@ async function visit(width,height,lang,full,touch=true) {
     await shot('wagon');
     assert.equal(await page.locator('#toast .toast').count(),0, 'No stale rejection over the new preview');
     assert.doesNotMatch(await page.locator('.info-card').innerText(),/Break|Wagon/);
-    assert.match(await page.locator('.yard-loupe.risk').innerText(),/Break|Wagon/);
+    assert.ok(await page.locator('.yard-loupe:not(.risk)').isVisible());
     await page.keyboard.press('Escape');
     await lift();
     await unchanged();

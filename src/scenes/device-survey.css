@@ -115,7 +115,6 @@
 .device-forecast { padding-top:.7em; margin-top:.8em; border-top:1px dashed #846846; }
 .device-forecast > div { grid-column:1/-1; color:#cebb9d; }
 .device-forecast span { display:flex; gap:4px; justify-content:space-between; padding:6px; background:#362b1e; }
-.device-price .risk { flex-basis:100%; overflow:auto; max-height:2.4em; font-size:.9em; }
 .device-survey .risk { color:#ff9f80; }
 .device-survey .gain { color:#c2ee94; }
 .device-survey footer {

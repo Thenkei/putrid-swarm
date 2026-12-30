@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { drivewayChoices, drivewayObstacles } from '../src/core/clear-driveway';
 import { newCampaign } from '../src/core/game';
 import { repairPlan } from '../src/core/repairs';
 import { deserialize, serialize } from '../src/core/save';
 import type { GameState, Result } from '../src/core/types';
 import { answerIncident } from '../src/core/week';
-import { build, dismantle, reinforceBarricade, repairAll, repairDevice, repairHouse } from '../src/core/yard';
+import { build, dismantle, moveDevice, reinforceBarricade, repairAll, repairDevice, repairHouse } from '../src/core/yard';
 import { FencePlan } from '../src/core/fence-plan';
 import { YardHistory } from '../src/core/yard-history';
 
@@ -146,9 +145,8 @@ describe('revising work during a visit to the yard', () => {
     const history = new YardHistory();
     const front = unwrap(build(home, 'spikes', 17, 15));
     const start = { ...unwrap(build(front, 'log', 15, 11)), day: 3 };
-    const obstacle = drivewayObstacles(start).find(o => o.device.x === 15)!;
-    const move = drivewayChoices(start, obstacle).choices[0]!;
-    expect(move.target!.id).toBe(start.yard.nextDeviceId);
+    const move = unwrap(moveDevice(start, start.yard.devices.at(-1)!.id, { x: 18, y: 10 }));
+    expect(move.target.id).toBe(start.yard.nextDeviceId);
     history.record(start, move.state, { kind: 'move', type: 'log' });
     const back = history.take(move.state, 'undo')!.state;
     expect(back).toEqual(start);

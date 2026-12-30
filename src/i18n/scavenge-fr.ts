@@ -140,11 +140,11 @@ export const scavengeFr = {
   recordAim: 'Visez à la souris ou avec les curseurs. Passez au-dessus des sacs, entre les repères. Bord du panier +1 bruit. Vitre brisée +3.',
   vinyl: {
     stakes: 'Faites sonner les paniers sans casser la vitre.', pressings: ['Lourd', 'Rapide', 'Voilé'],
-    partial: 'L’indice prolonge la trajectoire jusqu’à l’impact.',
+    partial: 'L’indice gratuit montre toute la trajectoire.',
     flight: ['33 tours · chute rapide', '45 tours · dosez la force', 'Disque voilé · vol ondulé'],
     power: 'Force', loft: 'Hauteur', release: 'Lancer', change: 'Comparer',
     compare: 'Survolez ou utilisez ← →. Votre disque en bleu. Échap pour le garder.',
-    guide: 'Visez entre les repères pour rester discret.', floor: 'Le disque glisse sur le sol. Il ne se retourne même pas.',
+    floor: 'Le disque glisse sur le sol. Il ne se retourne même pas.',
     door: 'Le bas de la porte étouffe le choc. Il ne bouge pas.',
     short: 'Trop court', over: 'Trop loin', level: 'En plein panier · rue tranquille', low: 'Trop bas',
     rim: 'Sur le bord · bruit +1', glass: 'Bruit +3', clatter: 'Il accourt. Le fracas porte jusque dans la rue. Bruit +1.',

@@ -96,18 +96,18 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
         : reason || L('Choisissez la haie où poser le piège', 'Choose a hedge to set the rig') + ' · ' + fee;
       map.replaceChildren();
       for (const sector of SECTOR_IDS) {
-        const n = count(sector, kind);
         const here = built?.sector === sector;
-        if (!n && !here) continue;
+        if (!here && !count(sector, kind)) continue;
         const { x, y } = picture.hedges[sector];
         const pin = el('button', {
           class: 'watch-pin' + (here ? ' placed' : ''),
           data: { rig:kind, sector, side:y < 50 ? 'top' : 'bottom' },
           style: { left:x+'%', top:y+'%' },
+          text: sectorName[sector],
           disabled: !!built || !!reason,
           onClick: () => commit(prepareWatch(current,kind,sector)),
-        }, [el('span',{text:sectorName[sector]}), el('strong',{text:'×'+n})]);
-        pin.setAttribute('aria-label', [name[kind],sectorName[sector],prey[kind]+' × '+n].join(' · '));
+        });
+        pin.setAttribute('aria-label', [name[kind],sectorName[sector],prey[kind]].join(' · '));
         map.append(pin);
       }
     };
@@ -120,8 +120,8 @@ export function watchButton(app: App, refresh: () => void, still: WireYard['stil
     const first = types.find(kind => !Object.keys(missingFor(current.inventory,rigs[kind].cost)).length) ?? types[0];
     if (first) select(first);
     dialog.append(heading, el('div', { class:'watch-layout' }, [choices,map]), note,
-      el('p', {text: L('Les nombres indiquent les passages prévus. Les trois premiers perdent leur élan et restent bloqués 3 s. Deux traits jaunes à la caméra ? Éclairez-les avant le départ.',
-        'Numbers show how many will arrive. The first three lose their burst and stop for 3 s. Two yellow marks on the monitor? Shine a light before they take off.')}));
+      el('p', {text: L(`Le piège peut se déclencher ${charges} fois. Il immobilise sa cible un instant. Deux traits jaunes à l’écran annoncent un sprint.`,
+        `The rig can trigger up to ${charges} times, briefly stopping its target. Two yellow marks on camera signal a sprint.`)}));
     dialog.addEventListener('keydown', e => e.stopPropagation());
     dialog.addEventListener('close', () => {
       dialog.remove();

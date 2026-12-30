@@ -4,10 +4,9 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createServer, preview } from 'vite';
 import { launch } from './browser.mjs';
-import { newGame, clockLabel, travelTo } from '../src/core/game.ts';
-import { mechanicAtBench } from '../src/core/mechanic-hours.ts';
-import { answerIncident, incidents, incidentIds, tonightPlan } from '../src/core/week.ts';
-import { prepareWatch, approachCounts, watchFor } from '../src/core/watch.ts';
+import { newGame, clockLabel } from '../src/core/game.ts';
+import { answerIncident, incidents, incidentIds, offers } from '../src/core/week.ts';
+import { prepareWatch } from '../src/core/watch.ts';
 
 const [path, dir] = process.argv.slice(2);
 if (dir) await mkdir(dir,{recursive:true});
@@ -22,9 +21,9 @@ const errors = [];
 const layouts = [[1024,640],[1366,768],[1920,1080],[1280,720]];
 const only = process.argv.find(arg=>arg.startsWith('--lang='))?.slice(7);
 
-function game(id, hoursLeft=12, stock={}, extra={}) {
+function game(id, hoursLeft=12, stock={}) {
   const base = newGame(57), day = incidents[id];
-  const flags = {'week.version':1,['week.date.'+id]:day,...extra};
+  const flags = {'week.version':1,['week.date.'+id]:day};
   if (day>=4) Object.assign(flags,{'week.date.visitor':1,'week.answer.visitor':2,'siren:night':day,'siren:approach':2});
   if (day===6) Object.assign(flags,{'week.date.fuse':4,'week.answer.fuse':1});
   const state = {...base,day,hoursLeft,flags,inventory:{...base.inventory,...stock}};
@@ -92,6 +91,7 @@ try {
       if (demo && incidents[id]>2) continue;
       const answer=helps?'help':'keep';
       const state=game(id,id==='tow' && !helps ? 6 : 12);
+      if (id==='parcel' && !helps) state.flags['road:mail']=1;
       const next=answerIncident(state,id,answer);
       const [width,height]=[1280,720];
       await page.setViewportSize({width,height});
@@ -113,25 +113,16 @@ try {
         assert.deepEqual(await saved(),before,'reading costs nothing');
         await inspect(id);
       }
+      // The photograph supplies the clue. Each answer gives the action and what changes hands now.
+      assert.ok(await page.locator('.case-detail').isVisible());
       for (const pick of ['help','keep']) {
-        const proposed=answerIncident(state,id,pick);
+        const { minutes, cost, loot }=offers[id][pick];
         const choice=page.locator('[data-answer='+pick+']');
-        const text=await choice.innerText();
-        if (id==='tow') {
-          const actual=travelTo(proposed,'garage').value.state;
-          assert.ok(text.includes(clockLabel(actual.hoursLeft)));
-          assert.equal(/sur place|at his bench/i.test(text),mechanicAtBench(actual));
-        }
-        if (id==='fuse') {
-          const delay = tonightPlan(state.day,proposed).waves[0].groups.find(g=>g.type==='dog').delay;
-          assert.ok(text.includes(delay+' s'));
-        }
-        const rig=watchFor(state,state.day);
-        if (rig) {
-          const count = s=>approachCounts(s)(rig.sector,rig.kind);
-          if (count(state) === count(proposed)) assert.equal(await choice.locator('.case-rig').count(),0);
-          else assert.ok(text.includes(count(state)+' → '+count(proposed)),text);
-        }
+        const label=await choice.locator('b').textContent();
+        const chips=Object.entries(cost ?? loot ?? {}).map(([id,n])=>[id,(cost?'−':'+')+n]);
+        assert.deepEqual(await choice.locator('[data-resource]').evaluateAll(nodes=>nodes.map(el=>
+          [el.dataset.resource,el.textContent])),chips);
+        assert.equal(await choice.textContent(),label+(minutes?minutes+' min':'')+chips.map(([,text])=>text).join(''));
       }
       await page.setViewportSize({width,height});
       const asked=await places();
@@ -144,9 +135,11 @@ try {
       await page.locator('[data-entry='+id+']').waitFor();
       const committed=await saved();
       assert.equal(committed.flags['week.answer.'+id],helps?1:2);
+      if (state.flags['road:mail']) assert.equal(committed.flags['road:mail'],1);
       assert.equal(committed.hoursLeft,next.hoursLeft);
       assert.deepEqual(committed.inventory,next.inventory);
       assert.equal(await page.locator('.case-choice').count(),0);
+      assert.ok(await page.locator('.case-outcome p').isVisible());
       assert.ok((await page.locator('.case-book header').innerText()).includes(clockLabel(next.hoursLeft)));
       assert.deepEqual(await places(),asked,id+': the page moved when it was answered');
       // The photograph of what he mends or shuts shows it so, and only once he has done it.
@@ -176,14 +169,13 @@ try {
     for (const [id,state,needle] of [
       ['visitor',game('visitor',.1),'9 min'],
       ['toll',game('toll',12,{wood:1}),'1 / 2'],
-      ['parcel',game('parcel',12,{},{'road:mail':1}),lang==='fr'?'déjà connu':'already known'],
     ]) {
       if (demo && incidents[id]>2) continue;
       await page.setViewportSize({width:1280,height:720});
       await resume(state);
       await inspect(id);
-      assert.ok((await page.locator('[data-answer=help]').innerText()).includes(needle),needle);
-      assert.equal(await page.locator('[data-answer=help]').isDisabled(),id!=='parcel');
+      assert.ok((await page.locator('[data-answer=help] .case-shortage').innerText()).includes(needle),needle);
+      assert.ok(await page.locator('[data-answer=help]').isDisabled());
       await shot(id+'-limited');
       await press('[data-answer=keep]');
       assert.equal((await saved()).flags['week.answer.'+id],2);

@@ -137,11 +137,11 @@ export const scavengeEn: typeof scavengeFr = {
   recordAim: 'Drag or use the sliders. Clear the sacks and aim between the marks. Rim noise +1. Broken glass +3.',
   vinyl: {
     stakes: 'Rattle the baskets without breaking the glass.', pressings: ['Heavy', 'Fast', 'Warped'],
-    partial: 'The hint traces the flight all the way to impact.',
+    partial: 'The free hint shows the full flight.',
     flight: ['Heavy LP · steep drop', 'Single · fine power adjustments', 'Warped LP · dips in flight'],
     power: 'Power', loft: 'Loft', release: 'Throw', change: 'Compare',
     compare: 'Hover or use ← →. Your disc is blue. Esc keeps it.',
-    guide: 'Aim between the marks to keep the street quiet.', floor: 'The disc skids across the tiles. It doesn’t even look up.',
+    floor: 'The disc skids across the tiles. It doesn’t even look up.',
     door: 'A dull knock against the foot of the door. It stays put.',
     short: 'Too short', over: 'Too far', level: 'Inside the basket · quiet outside', low: 'Too low',
     rim: 'On the wire · noise +1', glass: 'Noise +3', clatter: 'It follows the clatter. The street heard it too. +1 noise.',

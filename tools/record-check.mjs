@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { SEARCH_HOURS } from '../src/core/data/locations.ts';
 import { streetNoise } from '../src/core/street-noise.ts';
-import { recordAisle, recordThrow, TILES } from '../src/core/record-throw.ts';
+import { recordAisle, recordThrow, RELEASE, TILES } from '../src/core/record-throw.ts';
 import { launch } from './browser.mjs';
 import { aimRecord } from './route-hands.mjs';
 import { minutes, searchTour } from './search-tour.mjs';
@@ -22,6 +22,16 @@ const remains = page => page.locator('.record-aisle').evaluate(aisle => ({
 }));
 const FLOUR_LEFT = { flying: false, drawn: 0, spill: 1, panes: 0, glass: [] };
 
+async function partialGuide(page) {
+  const scene = page.locator('.record-aisle');
+  assert.equal(await scene.getAttribute('data-guide'), 'partial');
+  assert.ok(await page.locator('.salvage-hint').isVisible());
+  assert.ok(await scene.locator('.record-tip').isVisible());
+  assert.ok(!(await scene.locator('.record-contact').isVisible()));
+  assert.ok(!(await scene.locator('.record-outline').isVisible()));
+  return scene.locator('.record-arc').evaluate(path => path.getPointAtLength(path.getTotalLength()).x);
+}
+
 async function desktop({ page, open, resume, read, status, collected, shot }) {
   const visit = await open('grocery', 'records', { day: 6 });
   const scene = page.locator('.record-aisle'), hint = page.locator('.salvage-hint');
@@ -31,8 +41,7 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   await aimRecord(page, 'inside');
   const short = await arc();
   const saved = await read();
-  assert.equal(await scene.getAttribute('data-guide'), 'partial');
-  assert.ok(!(await page.locator('.record-contact').isVisible()));
+  await partialGuide(page);
   assert.doesNotMatch(await status(), /inside|wire/i);
   await shot('record-drop');
   // Compare under the same lift and power. Merely looking at the sleeves
@@ -120,10 +129,37 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   assert.equal(await collected(visit, 'grocery', 'records'), minutes(SEARCH_HOURS));
   console.log('Records: the hint predicts the warped flight, the saved aim survives, the shopper ducks and follows the clink.');
 
-  // The result is committed at release, but neither the meter nor the window
-  // should give it away until the flying disc actually hits the glass.
+  // The unassisted guide stops before even an early impact. Changing the
+  // target must not change the sleeve note or announce a miss in advance.
   await open('grocery', 'records', { day: 2 });
   await page.locator('[data-cover="0"]').click();
+  const sleeve = await status();
+  assert.match(sleeve, /heavy LP/i);
+  await power.press('Home');
+  await page.locator('input[data-aim=loft]').press('Home');
+  for (const target of ['floor', 'flour', 'inside', 'window']) {
+    if (target === 'floor') assert.equal(await scene.getAttribute('data-aim'), target);
+    else await aimRecord(page, target);
+    const tip = await partialGuide(page);
+    assert.equal(await status(), sleeve);
+    if (target === 'inside') await shot('record-first');
+    const beforeHint = await read();
+    await page.keyboard.press('h');
+    assert.equal(await scene.getAttribute('data-guide'), 'full');
+    const contact = page.locator('.record-contact');
+    assert.ok(await contact.isVisible());
+    assert.ok(tip > RELEASE.x && tip < Number(await contact.getAttribute('cx')), target);
+    assert.notEqual(await status(), sleeve);
+    if (target === 'inside') await shot('record-first-hint');
+    await page.keyboard.press('h');
+    assert.equal(await partialGuide(page), tip);
+    assert.equal(await status(), sleeve);
+    assert.deepEqual(await read(), beforeHint, 'a hint is free and keeps the aim');
+  }
+  console.log('Day 2: H reveals where the throw lands, even on a short throw.');
+
+  // The result is committed at release, but neither the meter nor the window
+  // should give it away until the flying disc actually hits the glass.
   await aimRecord(page, 'window');
   const atRelease = await page.locator('.record-release').evaluate(button => {
     button.click();
@@ -141,6 +177,8 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   assert.equal(await pane.getAttribute('data-step'), '3');
   await shot('window');
   await page.locator('.review-inspect').click();
+  assert.equal(await scene.getAttribute('data-guide'), 'full');
+  assert.ok(await page.locator('.record-contact').isVisible());
   assert.equal(await pane.getAttribute('data-step'), '3');
   assert.equal(await page.locator('.search-window.knock').count(), 0);
   assert.deepEqual(await read(), atRelease.save);
@@ -151,9 +189,11 @@ async function desktop({ page, open, resume, read, status, collected, shot }) {
   console.log('Glass is paid on release, heard on impact and quiet on inspection.');
 
   // The puff of flour rolls up out of the sacks, and is on the tiles by the time the gesture is looked at again.
-  await open('grocery', 'records', { day: 2 });
+  await open('grocery', 'records', { day: 4 });
   await page.locator('[data-cover="0"]').click();
   await aimRecord(page, 'flour');
+  await partialGuide(page);
+  assert.equal(await status(), sleeve);
   await page.locator('.record-release').click();
   // Read in the frame that shows it: it is gone in less than a second.
   const burst = await page.waitForFunction(() => {
@@ -173,9 +213,12 @@ async function phone({ page, open, resume, read, collected, shot }) {
   const scene = page.locator('.record-aisle');
   await page.locator('[data-cover="1"]').tap();
   await aimRecord(page, 'inside', true);
+  await partialGuide(page);
+  await shot('record-single');
+  await page.locator('.salvage-hint').tap();
   assert.equal(await scene.getAttribute('data-guide'), 'full');
   assert.ok(await page.locator('.record-outline').isVisible());
-  await shot('record-single');
+  await page.locator('.salvage-hint').tap();
   const single = (await read()).paidSearch.move;
   await page.locator('.record-change').tap();
   assert.ok(await page.locator('.record-tray button').evaluateAll(nodes =>
@@ -209,7 +252,7 @@ async function phone({ page, open, resume, read, collected, shot }) {
   await page.locator('.review-inspect').tap();
   await page.locator('.record-aisle[data-hit=flour]').waitFor();
   assert.deepEqual(await remains(page), FLOUR_LEFT);
-  console.log('Records: on a small phone the early guide is complete and a noisy rim strike survives reload.');
+  console.log('Records: tapping the hint shows the full flight and a noisy rim strike survives reload.');
 }
 
 const browser = await launch();

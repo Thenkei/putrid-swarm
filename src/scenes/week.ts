@@ -1,12 +1,9 @@
 import { weekdayOf } from '../core/calendar';
 import { pendingIncident } from '../core/day-rhythm';
-import { LOCATIONS } from '../core/data/locations';
-import { knowsPostalRoute, PASS_SAVING } from '../core/escape';
-import { clockLabel, roundTripHours } from '../core/game';
-import { mechanicAtBench } from '../core/mechanic-hours';
+import { PASS_SAVING } from '../core/escape';
+import { clockLabel } from '../core/game';
 import { RESOURCE_IDS, type GameState } from '../core/types';
-import { approachCounts, watchFor } from '../core/watch';
-import { answerIncident, decision, incidentIds, incidents, offers, today, tonightPlan, wavedThrough, type Answer, type Incident } from '../core/week';
+import { answerIncident, decision, incidentIds, incidents, offers, today, wavedThrough, type Answer, type Incident } from '../core/week';
 import { missingFor } from '../core/yard';
 import type { App } from '../engine/app';
 import { audio } from '../engine/audio';
@@ -120,45 +117,6 @@ export function villageBulletin(s: GameState) {
       '“Let the wagon through the roadblock. We’ve got the planks.”');
 }
 
-function prospect(s: GameState, id: Incident, answer: Answer, next: GameState): string {
-  const help = answer === 'help';
-  const beyondDemo = import.meta.env?.MODE === 'demo' ? L(' (hors démo)', ' (full game)') : '';
-  switch (id) {
-    case 'visitor':
-      return help ? L('Mardi, retour sans barrage', 'Tuesday · no roadblock on return')+beyondDemo
-        : L('La patrouille ne me connaît pas', 'The patrol won’t know me');
-    case 'parcel':
-      if (knowsPostalRoute(s)) return L('Raccourci déjà connu', 'Shortcut already known');
-      return help ? L('Samedi, raccourci de la Factrice', 'Saturday · postal shortcut')+beyondDemo
-        : L('Le colis reste ici', 'The parcel stays here');
-    case 'tow': {
-      const garage = LOCATIONS.garage;
-      if (next.hoursLeft + 1e-9 < roundTripHours(garage)) return L('Trop tard pour l’aller-retour', 'Too late for a round trip');
-      const arrival = next.hoursLeft - garage.travelHours;
-      const atBench = mechanicAtBench({ ...next, hoursLeft:arrival });
-      return L('Garage à ', 'Garage at ')+clockLabel(arrival)+(atBench
-        ? L(' · Gérard sur place', ' · Gérard at his bench') : L(' · Gérard absent', ' · Gérard away'));
-    }
-    case 'toll':
-      return help ? L('Jeudi, passage libre · Samedi, −', 'Thursday, free pass · Saturday, −')+PASS_SAVING+' min'
-        : L('Sans laissez-passer', 'No priority pass');
-    case 'rail':
-      return help ? L('Samedi, voie ouverte sans Marcel', 'Saturday · siding opens without Marcel')
-        : L('Marcel devra ouvrir la voie', 'Marcel must unlock the siding');
-    case 'fuse':
-    case 'tracks':
-    case 'flood': {
-      const runner = id === 'tracks';
-      const pack = tonightPlan(s.day,next).waves[0]?.groups.find(g => g.type === (runner ? 'runner' : 'dog'));
-      if (!pack) return '';
-      const lane = S().sector[pack.sector];
-      const count = pack.count+(runner ? L(' coureurs', ' runners') : L(' chiens', ' dogs'));
-      const time = id === 'fuse' ? L(' à ', ' at ')+pack.delay+' s' : '';
-      return L('Vague 1 · ', 'Wave 1 · ')+lane+' · '+count+time;
-    }
-  }
-}
-
 function shortage(s: GameState, id: Incident, answer: Answer) {
   const offer = offers[id][answer];
   const missing = missingFor(s.inventory,offer.cost ?? {});
@@ -177,21 +135,12 @@ function price(id: Incident, answer: Answer) {
 }
 
 function option(s: GameState, id: Incident, answer: Answer, label: string, commit: (next: GameState) => void) {
-  // Forecast both paths from the same immutable state, including paid hedge rigs.
   const next = answerIncident(s,id,answer);
-  const rig = watchFor(s,s.day);
-  let change = '';
-  if (next && rig) {
-    const before = approachCounts(s)(rig.sector,rig.kind);
-    const after = approachCounts(next)(rig.sector,rig.kind);
-    if (after !== before) change = S().night.rig[rig.kind]+' · '+S().sector[rig.sector]+' · '+before+' → '+after+L(' passages',' arrivals');
-  }
   return el('button',{
     class:'case-choice', data:{answer}, disabled:!next, onClick:()=>{ if (next) commit(next); },
   },[
     el('b',{text:label}),price(id,answer),
-    el('span',{class:'case-impact',text:next ? prospect(s,id,answer,next) : shortage(s,id,answer)}),
-    change && el('span',{class:'case-rig',text:change}),
+    !next && el('span',{class:'case-shortage',text:shortage(s,id,answer)}),
   ]);
 }
 

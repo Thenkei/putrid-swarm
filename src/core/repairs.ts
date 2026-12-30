@@ -67,9 +67,10 @@ export function repairEstimate(yard: YardState) {
   return { cost, hours, blocked, actions };
 }
 
-/** Materials the wagon must bring back, including damage from crossing the yard. */
+/** At home, budget for existing damage only. On the road, include the
+ * return crossing in the unload estimate, including for older saves. */
 export function repairReserve(state: GameState) {
-  const { cost, hours } = repairEstimate(driveThroughYard(state.yard));
+  const { cost, hours } = repairEstimate(state.where === 'home' ? state.yard : driveThroughYard(state.yard));
   return { required: missingFor(state.inventory, cost), hours };
 }
 

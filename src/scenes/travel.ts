@@ -17,7 +17,7 @@ import { audio } from '../engine/audio';
 import { dayKey } from '../engine/bindings';
 import { el, keepTab } from '../engine/dom';
 import { S, line } from '../engine/i18n';
-import { impactCount } from './driveway';
+import { drivewayReport } from './driveway';
 import { hush, say } from '../engine/voice';
 import { BOARDING_VIEW, carDepartureShot, departingCar, departureView, drawCanopyCut, wagonDust } from '../render/car-departure';
 import { approachView, heroApproachShot, sampleApproach, type ApproachShot } from '../render/hero-approach';
@@ -56,6 +56,19 @@ function paintFade(ctx: CanvasRenderingContext2D, opacity: number): void {
   if (opacity <= 0) return;
   ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
   ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+}
+
+/** A greeting can cover the room on arrival. Let it finish before using its message bar. */
+function skippedDeparture(app: App, report: string): void {
+  const notify = () => { if (!app.ui.inert && !app.noted) app.toast(report); };
+  const room = app.ui.querySelector<HTMLElement>('.place-hud[inert]');
+  if (!room) return notify();
+  const greeting = new MutationObserver(() => {
+    if (room.inert) return;
+    greeting.disconnect();
+    if (room.isConnected) notify();
+  });
+  greeting.observe(room, { attributeFilter: ['inert'] });
 }
 
 const STILL_VIEW: View = { ...STAGE, rot: 0, zoom: 1.65, cx: 13.5, cy: 13.2 };
@@ -106,6 +119,7 @@ export class TravelScene implements Scene {
   private engineStopped = false;
   private plate: string;
   private readonly impacts: Map<number, DrivewayImpact>;
+  private readonly report: string;
   private readonly plan: WagonPlan | null;
   private readonly firstBreak: DrivewayImpact | undefined;
   /** The yard on either side of the drive, with whoever waits there. */
@@ -123,6 +137,7 @@ export class TravelScene implements Scene {
     this.plan = departure ? wagonPlan(departure) : null;
     const hits = this.plan?.impacts ?? [];
     this.impacts = new Map(hits.map(hit => [hit.before.id, hit]));
+    this.report = drivewayReport(hits);
     this.firstBreak = hits.find(hit => hit.after.broken);
     const yard = departure ?? (options.load && app.state ? { ...app.state, where: 'home' as const } : null);
     this.yard = yard && yardAround(yard, options.approach, this.plan?.route);
@@ -212,7 +227,7 @@ export class TravelScene implements Scene {
         el('h1', { text: title }),
         sub ? el('p', { class: 'travel-time', text: sub }) : null,
         arrival ? el('p', { class: 'travel-arrival', text: arrival }) : null,
-        this.impacts.size ? el('p', { class: 'driveway-report', text: line('Allée', 'Driveway') + ' · ' + impactCount([...this.impacts.values()]) }) : null,
+        this.report ? el('p', { class: 'driveway-report', text: this.report }) : null,
       ]),
       load,
     ]);
@@ -576,7 +591,15 @@ export class TravelScene implements Scene {
     else if (!this.done && this.readLoad) this.saveDrive();
   }
 
-  exit(): void { this.contacts?.stop(); this.drive?.stop(); }
+  exit(): void {
+    this.contacts?.stop();
+    this.drive?.stop();
+    // A skip can cut straight from boarding to the village. App.swap clears
+    // toasts after exit, so let the destination enter and take priority first.
+    if (this.done && this.report && this.time < this.roadStart + 2) {
+      queueMicrotask(() => skippedDeparture(this.app, this.report));
+    }
+  }
   onKeyDown(code: string, event?: KeyboardEvent): void {
     if (event?.ctrlKey || event?.metaKey || event?.altKey) return;
     if (code === 'KeyT' && this.held && this.options.load?.report.repairs) return this.finish(true);

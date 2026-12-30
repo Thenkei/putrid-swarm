@@ -6,6 +6,8 @@ import { DAY_HOURS } from '../src/core/data/locations';
 import { arriveHome, newGame, travelTo } from '../src/core/game';
 import { deserialize, serialize } from '../src/core/save';
 import type { DeviceTypeId, GameState, Result } from '../src/core/types';
+import { repairReserve } from '../src/core/repairs';
+import { drivewayDevices } from '../src/render/driveway-devices';
 import { build, repairDevice } from '../src/core/yard';
 
 function unwrap<T, E>(result: Result<T, E>): T {
@@ -142,5 +144,33 @@ describe('the wagon crossing the prepared yard', () => {
     expect(moved).toHaveLength(2);
     expect(new Set(moved.map(hit => [hit.after.x, hit.after.y].join(','))).size).toBe(2);
     expect(moved.every(hit => !onDriveway(hit.after.x, hit.after.y))).toBe(true);
+  });
+
+  it('quotes repairs only once the wagon has actually left the yard', () => {
+    const start = { ...withHorn, inventory: { ...withHorn.inventory, wood: 0 } };
+    expect(repairReserve(start)).toEqual({ required: {}, hours: 0 });
+    const away = unwrap(travelTo(start, 'garage')).state;
+    const returned = unwrap(arriveHome({ ...away, where: 'road' })).state;
+    const estimate = repairReserve(away);
+    expect(estimate.hours).toBeGreaterThan(0);
+    expect(estimate.required.wood).toBeGreaterThan(0);
+    expect(repairReserve(returned)).toEqual(estimate);
+  });
+
+  it('shows the break and shove at contact without changing the source yard', () => {
+    const { impacts } = wagonPlan(withHorn);
+    const byId = new Map(impacts.map(hit => [hit.before.id, hit]));
+    const [crush, shove] = impacts;
+    function frame(t: number) {
+      return drivewayDevices(withHorn.yard, byId, t, []).slice(-2);
+    }
+    const start = frame(0);
+    expect(frame(crush!.at - .001)).toEqual(start);
+    expect(frame(crush!.at)[0]?.state).toBe('broken');
+    expect(frame(shove!.at + .16)[1]?.y).toBeCloseTo(12.75);
+    expect(frame(shove!.at + .4)[1]?.y).toBe(13);
+    expect(frame(0)).toEqual(start);
+    expect(withHorn.yard.devices.at(-2)?.broken).toBe(false);
+    expect(withHorn.yard.devices.at(-1)?.y).toBe(12);
   });
 });

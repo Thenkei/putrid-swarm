@@ -118,10 +118,7 @@ export function wagonPlan(state: Pick<GameState, 'yard' | 'locations'>) {
   const outings = visits(state);
   const plan = departurePlan(state.yard, outings);
   const impacts = drivewayImpacts(state.yard, plan.route);
-  // Only a warning makes the driver take a cleared forward exit to avoid a collision.
-  const frontBlockers = plan.route === 'carefulReverse'
-    ? state.yard.devices.filter(d => !d.broken && crossedByWagon('forward', d.x, d.y)) : [];
-  return { ...plan, outings, impacts, frontBlockers };
+  return { ...plan, outings, impacts };
 }
 export type WagonPlan = ReturnType<typeof wagonPlan>;
 

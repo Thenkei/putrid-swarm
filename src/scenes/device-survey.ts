@@ -1,5 +1,4 @@
 import { DEVICES, isTrap, turned } from '../core/data/devices';
-import { wagonPlan } from '../core/driveway';
 import { clockLabel } from '../core/game';
 import { GRID_H, GRID_W, sectorOf } from '../core/map';
 import { RESOURCE_IDS, SECTOR_IDS, type Cell, type DeviceInstance, type GameState, type TrapTally } from '../core/types';
@@ -15,7 +14,6 @@ import { PhotoCamera } from '../render/photo-camera';
 import { sectorRotation } from '../render/projection';
 import { trapEffect } from './trap-result';
 import { resourceChip } from './common';
-import { impactNames } from './driveway';
 import './device-survey.css';
 
 export function deviceCoverage(device: Pick<DeviceInstance, 'type' | 'x' | 'y'>, routes: YardForecast) {
@@ -261,7 +259,6 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
       if (turn.ok) state = turn.value;
     }
     const preview = before && { before, after: pending ? yardForecast(state.yard.devices, before) : before };
-    const impacts = wagonPlan(state).impacts;
     root.dataset.device = String(id);
     root.dataset.mode = mode ?? 'inspect';
     name.textContent = s.device[type].name + ' · ' + healthLabel(origin.hp) +
@@ -294,8 +291,6 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     if (coverage && (!desktop || coverage.blocked)) {
       report.append(el('div', { class: coverage.covered ? '' : 'risk', text: coverage.text }));
     }
-    const risk = impacts.length ? L('Break · ', 'Wagon · ') + impactNames(impacts) : '';
-    if (risk && !pending) report.append(el('div', { class: 'risk', text: risk }));
     if (forecast && preview) {
       forecast.replaceChildren(el('div', { text: L('Pièges sur les trajets prévus à pied', 'Traps on predicted walking routes') }),
         ...SECTOR_IDS.map(d => {
@@ -319,7 +314,6 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
         if (change) price.append(resourceChip(r, (change > 0 ? '+' : '−') + Math.abs(change)));
       }
       if (!price.childNodes.length) price.append(mode === 'dismantle' ? L('Aucune récupération', 'No salvage') : L('Gratuit', 'Free'));
-      if (risk) price.append(el('span', { class: 'risk', text: risk }));
     } else price.append(L('Choisissez une autre case.', 'Choose another tile.'));
     // A selected control can disappear on the next device (e.g. no footprints)
     // or when cancelling a quote. Keep arrow keys inside the open dialog.
@@ -328,7 +322,7 @@ export function openDeviceSurvey(start: GameState, id: number | undefined, error
     if (photo?.origin !== origin || photo.rot !== rot || photo.close !== close) pointed = undefined;
     if (root.open && (!root.contains(focused) || focused?.closest('[hidden], :disabled'))) root.focus({ preventScroll: true });
     photo = { state, origin, subject, cursor, rot, close, editing: moving || mode === 'repair', invalid: !!error,
-      preview, hornBlocked: coverage?.blocked ?? false, impacts, footprints, ...underPointer() };
+      preview, hornBlocked: coverage?.blocked ?? false, footprints, ...underPointer() };
     canvas.classList.toggle('answers', !!photo.ghost || photo.lit !== undefined);
     camera.show();
   }

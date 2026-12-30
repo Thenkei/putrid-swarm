@@ -22,7 +22,7 @@ try {
       const errors=await page.evaluate(()=>{
         const issues=[];
         const all=query=>[...document.querySelectorAll(query)];
-        for(const node of all('.night-top, .trap-bar, .trap, .trap .key, .trap .status, .hand-gauge, .hand-queue, .hand-title, .hand-undo:enabled, .epic-crossbow, .coach-action, .night-alert, .night-top button')){
+        for(const node of all('.night-top, .trap-bar, .trap, .trap .key, .trap .status, .hand-gauge, .hand-queue, .hand-title, .hand-undo:enabled, .epic-crossbow, .coach.on, .night-alert, .night-top button')){
           const r=node.getBoundingClientRect();
           if(!r.width) continue;
           if(r.left<-.5||r.top<-.5||r.right>innerWidth+.5||r.bottom>innerHeight+.5)
@@ -51,7 +51,7 @@ try {
           if(trap.querySelector('.key b').textContent!==trap.getAttribute('aria-keyshortcuts')) issues.push('trap shortcut mismatch');
         }
         if(rect('.epic-crossbow')?.top<rect('.night-top').bottom) issues.push('crossbow covers dashboard');
-        if(rect('.coach.on')?.bottom>rect('.trap-bar').top) issues.push('lesson covers controls');
+        if(rect('.coach.on')?.bottom>rect('.trap-bar').top) issues.push('opening note covers controls');
         return issues;
       });
       assert.deepEqual(errors,[],width+' '+label+' '+JSON.stringify(errors));
@@ -100,10 +100,10 @@ try {
         const scene=window.__app.scene;
         const update=scene.update.bind(scene);
         scene.update=()=>{};
-        window.stepDesk=(frames=3600)=>{
-          for(let i=0;i<frames&&!scene.coach&&!scene.ending;i++) update(1/30);
+        window.stepDesk=(frames,until=()=>false)=>{
+          for(let i=0;i<frames&&!scene.ending&&!until(scene);i++) update(1/30);
           scene.syncHud();
-          return [scene.coach,scene.cam,scene.sim.time];
+          return scene.sim.time;
         };
       };
       window.holdClock();
@@ -119,41 +119,44 @@ try {
     await press('.night-top .icon-btn');
     await shot('pause');
     await press('.pause .btn-primary');
-    let at;
-    for(let i=0;i<3;i++){
-      const [lesson,cam,time]=await page.evaluate(()=>window.stepDesk());
-      await layout(lesson.kind);
-      assert.equal(lesson.kind,i===2?'fire':'switch');
-      assert.equal(cam,i===1?'grange':'portail');
-      const lessonKey = await page.locator('.coach.on.hold kbd').textContent();
-      await page.keyboard.down('F1');
-      assert.deepEqual(await page.locator('.key-guide dd kbd').allTextContents(),
-        [lessonKey, lang === 'fr' ? 'Échap' : 'Esc'], 'only the required lesson action and pause are available');
-      await page.keyboard.up('F1');
-      await page.waitForTimeout(270);
-      await shot(lesson.kind+'-'+i);
-      if(i===0){
-        await page.keyboard.press('Digit4');
-        assert.ok(await page.locator('.coach.on.hold').evaluate(node=>node.getAnimations().some(move=>!(move instanceof CSSAnimation))),
-          'a key the lesson does not take gets an answer');
-        assert.equal(await page.evaluate(()=>window.__app.scene.cam),cam);
-      }
-      if(i<2){
-        assert.equal(lesson.sector,i===1?'portail':'grange');
-        assert.equal(await page.locator('.night-alert').isEnabled(),true);
-        at=time;
-        if(lang==='fr') await page.keyboard.press('Space');
-        else await press(i===0?'.mini.coaching-target':'.night-alert');
-      }else{
-        assert.equal(time,at,'No lost frames on returning to the log');
-        assert.ok(await page.locator('.night-alert').isDisabled());
-        assert.ok(await page.locator('.trap.now.coaching-target').isVisible());
-        if(lang==='fr') await page.keyboard.press('KeyQ');
-        else await press('.trap.now');
-        assert.equal(await page.evaluate(id=>window.__app.scene.sim.device(id).state,lesson.deviceId),'active');
-        assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
-      }
-    }
+    assert.match(await page.locator('.coach.on').innerText(),/pièges manuels|manual traps/i);
+    assert.equal(await page.locator('.coach button').count(),0);
+    // Let the first movement go by. It must not pin the player to the suggested camera.
+    const movement=await page.evaluate(()=>window.stepDesk(3600,s=>s.sim.threat('grange').count>0));
+    assert.ok(await page.evaluate(()=>window.stepDesk(6))>movement);
+    await page.keyboard.press('Digit4');
+    assert.equal(await page.evaluate(()=>window.__app.scene.cam),'verger');
+    assert.ok(await page.locator('.night-alert').isEnabled());
+    const alert=await page.evaluate(()=>window.__app.scene.alertTarget.sector);
+    if(lang==='fr') await page.keyboard.press('Space');
+    else await press('.night-alert');
+    assert.equal(await page.evaluate(()=>window.__app.scene.cam),alert);
+    await layout('alert');
+    await shot('alert');
+
+    // Keep watching the barn while a target is under the gate log.
+    await page.keyboard.press('Digit2');
+    const contact=await page.evaluate(()=>window.stepDesk(3600,s=>s.sim.devices.some(d=>d.type==='log'&&s.sim.opportunity(d.id).now)));
+    assert.equal(await page.evaluate(()=>window.__app.scene.cam),'grange');
+    assert.equal(await page.locator('.coach.on').count(),0);
+    assert.ok(await page.evaluate(()=>window.stepDesk(2))>contact,'The first firing opportunity does not freeze time');
+    if(lang==='fr') await page.keyboard.press('Digit1');
+    else await press('.mini[aria-keyshortcuts="1"]');
+    const trap=page.locator('.trap.now').first();
+    assert.match(await trap.locator('.status').innerText(),/\d+ (cible|target)/i);
+    await layout('contact');
+    await shot('contact');
+    await page.keyboard.down('F1');
+    const shortcuts=await page.locator('.key-guide dl').innerText();
+    assert.match(shortcuts,/Changer de caméra|Switch camera/i);
+    assert.match(shortcuts,/Déclencher un piège|Fire a trap/i);
+    await page.keyboard.up('F1');
+    await page.waitForTimeout(270);
+    const id=Number(await trap.getAttribute('data-trap'));
+    if(lang==='fr') await page.keyboard.press('KeyQ');
+    else await press('.trap.now');
+    assert.equal(await page.evaluate(id=>window.__app.scene.sim.device(id).state,id),'active');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
     await page.evaluate(()=>window.stepDesk(8));
     await shot('end');
     await page.evaluate(async ()=>{
@@ -183,7 +186,7 @@ try {
       await window.deskFixture('seen');
     });
     assert.equal(await page.locator('.coach.on').count(),0,'Help is remembered');
-    // The mouse may still rest on the key used in the fire lesson.
+    // The mouse may still rest on the log button.
     await page.mouse.move(width/2, 20);
     await page.evaluate(()=>window.deskFixture('full'));
     await page.waitForTimeout(100);
@@ -211,20 +214,20 @@ try {
       localStorage.removeItem('putrid-swarm.coach');
       return window.deskFixture('removed');
     });
-    assert.doesNotMatch(await page.locator('.coach-text').innerText(),/rondin|log/i);
-    assert.equal((await page.evaluate(()=>window.stepDesk()))[0].kind,'switch');
-    await press('.coach-action');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
+    assert.match(await page.locator('.coach.on').innerText(),/automatique|automatically/i);
+    assert.ok(await page.evaluate(()=>window.stepDesk(30))>.9);
     await page.evaluate(()=>{
       localStorage.removeItem('putrid-swarm.coach');
       return window.deskFixture('early');
     });
-    const [early]=await page.evaluate(()=>window.stepDesk());
-    assert.equal(early.kind,'fire');
-    await press('.coach-action');
-    assert.equal((await page.evaluate(()=>window.stepDesk()))[0].kind,'switch');
-    await press('.night-alert');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('putrid-swarm.coach')),'1');
+    // Trying a trap before a target arrives is allowed, and the empty swing has a result.
+    await press('.trap.ready');
+    await page.evaluate(()=>window.stepDesk(1));
+    assert.ok(await page.locator('.trap.active').isVisible());
+    assert.equal(await page.locator('.coach.on').count(),0,'The note leaves once the player has fired');
+    await page.evaluate(()=>window.stepDesk(35));
+    assert.match(await page.locator('.cam-frame .trap-outcome.miss').innerText({timeout:1500}),/À vide|Missed/);
+    await shot('miss');
     // At the foot of the last night's picture, who is in the house, the moped, the whistle and Hugo's longest line each have their lane.
     await page.evaluate(()=>window.deskFixture('last'));
     const lanes=await page.evaluate(async ()=>{
@@ -296,7 +299,7 @@ try {
       await shot(survived?'dawn':'fallen');
     }
     assert.deepEqual(errors,[]);
-    console.log(width,lang,'day → desk, both lesson orders, dismantled log, six keys, one-handed queue, the lanes of the last night, one banner at a time, a double click and the last word');
+    console.log(width,lang,'day → desk, optional cues, early release, dismantled log, six keys, one-handed queue, the lanes of the last night, one banner at a time, a double click and the last word');
     await page.close();
   }
 } finally { await browser.close(); }

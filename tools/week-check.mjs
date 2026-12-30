@@ -21,9 +21,15 @@ try {
     const game=newGame(41);
     a.state={...game,inventory:{...game.inventory,...stock},day:incidents[id],flags:{'week.version':1,['week.date.'+id]:incidents[id]}};
     a.swap(new DayScene(a));
-    a.ui.querySelector('.tonight-toggle').click();
+    a.ui.querySelector('.yard-home').click();
   },{id,stock});
   await day('parcel');
+  // Start the pan in the wide view. The default desktop framing crops the foreground branches.
+  await page.locator('.yard-home').click();
+  await page.evaluate(async () => {
+    const {YARD_OVERVIEW} = await import('/src/render/yard-depth.ts');
+    window.__app.scene.zoom = YARD_OVERVIEW;
+  });
   await page.mouse.move(350,550);
   await page.waitForTimeout(500);
   // Observe the actual draw call, not a flag. A press used to drop all the
@@ -93,7 +99,13 @@ try {
   await page.locator('[data-watch=open]').click();
   await page.locator('[data-tool=chimes]').click();
   const barn = page.locator('[data-rig=chimes][data-sector=grange]');
-  assert.equal(await barn.locator('strong').innerText(),'×13');
+  // Tracks identify the hedge and the animal, even when the size of the pack changes.
+  const checkTracks = async () => {
+    assert.equal(await barn.textContent(),'Grange');
+    assert.equal(await barn.getAttribute('aria-label'),'Carillon · Grange · Chiens');
+    assert.doesNotMatch(await page.locator('.watch-paper p').innerText(),/passages prévus|éclairez/i);
+  };
+  await checkTracks();
   await barn.click();
   await page.locator('[data-watch=chimes]').waitFor();
   await page.locator('[data-incident=flood]').click();
@@ -102,7 +114,7 @@ try {
   await page.locator('.week-close').click();
   await page.locator('[data-incident=log]').waitFor();
   await page.locator('[data-watch=chimes]').click();
-  assert.equal(await barn.locator('strong').innerText(),'×9');
+  await checkTracks();
   await page.locator('.watch-undo').click();
   await page.locator('[data-watch=open]').click();
   await page.locator('[data-tool=chimes]').click();

@@ -37,6 +37,7 @@
 .ending-album li b { font:15px monospace; color:#963822; }
 /* It lies over the stage from outside it, and is drawn at its scale like the windows are. */
 body > .replay-exit { zoom:var(--magnify); position:fixed; z-index:45; top:4px; left:50%; transform:translateX(-50%); padding:5px 15px 4px; font-size:16px; letter-spacing:.02em; }
+body > .replay-exit[hidden] { display:none; }
 /* On a computer's screen it is a button like the others, in the corner that every last scene leaves free. */
 @media (min-width:1101px) and (min-height:611px) and (min-aspect-ratio:5/4) {
   body > .replay-exit { top:8px; left:14px; transform:none; padding:6px 18px 4px; font-size:21px; letter-spacing:.06em; }

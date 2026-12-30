@@ -1,4 +1,3 @@
-import { wagonPlan } from '../core/driveway';
 import { clockLabel } from '../core/game';
 import { healthAt, repairEstimate, repairPlan, repairStep, type RepairKey, type RepairSite } from '../core/repairs';
 import { RESOURCE_IDS, SECTOR_IDS, type Cost, type GameState } from '../core/types';
@@ -11,7 +10,6 @@ import { closeOnAnswer, closeSoftly, type Under } from '../engine/shade';
 import { PhotoCamera } from '../render/photo-camera';
 import { paintRepair } from '../render/repairs';
 import { costLine, resourceChip } from './common';
-import { drivewayNote } from './driveway';
 import './repairs.css';
 
 export function repairName(site: RepairSite) {
@@ -36,7 +34,6 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
   let preview = start;
   const steps: RepairKey[] = [];
   const original = yardForecast(start.yard.devices);
-  const departure = wagonPlan(start);
   const time = el('strong');
   const supplies = el('div', { class: 'repair-supplies' });
   const caption = el('div', { class: 'repair-caption' });
@@ -189,8 +186,6 @@ export function openRepairs(start: GameState, sites: RepairSite[], dawn: boolean
     }
     const forecast = yardForecast(preview.yard.devices, original);
     const changed = SECTOR_IDS.filter(s => forecast.cover[s] !== original.cover[s]);
-    const car = drivewayNote(departure, wagonPlan(preview));
-    if (car?.danger) note.append(el('div', { class: 'risk', text: car.text }));
     const lanes = changed.length ? changed : sector ? [sector] : [];
     if (changed.length || !note.childElementCount) {
       const loss = changed.some(s => forecast.cover[s] < original.cover[s]);

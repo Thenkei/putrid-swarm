@@ -1,4 +1,3 @@
-import { driveThroughYard } from '../core/driveway';
 import { SEARCH_HOURS, type LocationDef } from '../core/data/locations';
 import { clockLabel, roundTripHours, visitBudget } from '../core/game';
 import { showsShellsOnMap } from '../core/shell-trail';
@@ -23,7 +22,7 @@ export function possibleLoot(state: GameState, place: LocationDef, spots: Return
 export function visitPlanner(state: GameState, place: LocationDef, requested: number | undefined, change: (paid: number | undefined) => void, notes: OutingNote[]) {
   const s = S().map;
   const oneWay = place.travelHours;
-  const repairs = repairEstimate(driveThroughYard(state.yard));
+  const repairs = repairEstimate(state.yard);
   const loot = el('div', { class: 'map-loot' });
   const title = el('h4');
   const budget = el('div', { class: 'map-budget' });

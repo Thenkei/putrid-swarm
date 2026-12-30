@@ -41,7 +41,6 @@
 }
 .watch-pin[data-side=top]::after { top:100%; border-top:11px solid #e7ad55; }
 .watch-pin[data-side=bottom]::after { bottom:100%; border-bottom:11px solid #e7ad55; }
-.watch-pin strong { color:#ffd483; }
 .watch-paper button:is(:hover,:focus-visible):enabled:not(.week-close) {
   background:#583713; border-color:#ffcf77; color:white; outline:2px solid #fff2cc; outline-offset:1px;
 }
